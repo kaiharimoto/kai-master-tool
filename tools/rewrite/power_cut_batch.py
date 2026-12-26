@@ -16,7 +16,8 @@ power_cut.py, and of them --most are taken by chance. On each, b starts as the a
   LEFT      a half-written file still lies in b's own folder after its sync, which is said and is no fault
 
 In the scene back the later sync is cut too, and before the next one the person puts a backup back, made while they still had what a has
-since deleted. It is asked then:
+since deleted: a deck, a web, which keeps the time it had, a skill and a file of Ai's. An effect they copy back by hand, with its old time. It
+is asked then:
 
   GONE      what was deleted here before the cut and put back by the person is not on both devices: it was deleted a second time
   APART     the two devices do not hold the same
@@ -181,6 +182,9 @@ def scene(args, name, app, base, out):
 
     a.start(now)
     changes(a, range(24), "one")
+    if name == "back":
+        web = json.loads(next(held for path, held in a.do(now, "holds").items() if path.startswith("webs/")))
+        a.do(now, "web", text=json.dumps({**web, "id": "cut-web", "name": "Made up one"}))
     a.sync(now)
     now += MINUTE
     b.start(now)
@@ -196,6 +200,8 @@ def scene(args, name, app, base, out):
         if name in ("again", "back"):
             changes(a, range(8, 34), "two")
             a.do(now, "dropdeck", id="cut-1")
+            if name == "back":
+                a.do(now, "dropweb", id="cut-web")
             for path in files(1, ""):
                 os.remove(f"{a.data}/{path}")
             for of, way in (("book", ("chapters", "summary")), ("notes", ("marks", "note")), ("suggestions", ("items", "text"))):
@@ -231,6 +237,10 @@ def scene(args, name, app, base, out):
     b.close(now)
     shutil.copytree(f"{base}/disk", f"{out}/was", symlinks=True)
     shutil.copytree(a.home, f"{out}/a", symlinks=True)
+    if name == "back":
+        path = f"effects/{CARD + 101}.js"
+        with open(f"{b.data}/{path}") as file:
+            by_hand = [path, file.read(), os.stat(f"{b.data}/{path}").st_mtime_ns]
     trace = f"{out}/trace"
     b.start(now, trace)
     step = "restore" if name == "restore" else "sync"
@@ -247,7 +257,16 @@ def scene(args, name, app, base, out):
     b.start(now)
     plan = {"scene": name, "app": app, "now": now, "more": more, "was": was, "is": b.do(now, "holds"), "unread": unread, "said": said, "a_was": a_was}
     b.close(now)
+    if name == "back":
+        plan["by_hand"] = by_hand
     plan.update(after(a, b, plan))
+    if name == "back":
+        # With no cut at all it stays, or there is nothing to compare with.
+        gone = sorted(plan["was"].keys() - plan["is"].keys())
+        if not {"decks/cut-1.json", "webs/cut-web.json", "ai/decks/cut-1.md", "ai/skills/cut-1/SKILL.md", by_hand[0]} <= set(gone):
+            raise Fault(f"the step deleted only {gone}")
+        wrong = [path for path in gone if not plan["was"][path] == plan["b"].get(path) == plan["a"].get(path)]
+        print(f"{app}, back, with no cut: {'GONE ' + ', '.join(wrong) + ' again' if wrong else 'all that was put back stays'}")
     with open(f"{out}/uncut.json", "w") as file:
         json.dump(plan, file)
     return plan
@@ -261,6 +280,9 @@ def after(a, b, plan):
         b.start(now)
         b.do(now, "restore", **plan["more"])
         b.close(now)
+        path, held, at = plan["by_hand"]
+        b.write(path, held, now)
+        os.utime(f"{b.data}/{path}", ns=(at, at))
         now += MINUTE
         for _ in range(2):
             for device, which in ((b, "b"), (a, "a")):
