@@ -626,7 +626,16 @@ fn a_crowd_leaves_the_app_its_files() {
         crowd.push(call(port));
         assert_eq!(get(port, "/api/me", &[]).status, 401, "after {} came", crowd.len());
     }
-    let files: Vec<_> = (0..40).map(|_| std::fs::File::open("Cargo.toml").expect("a file is opened still")).collect();
+    // Whoever went for the last who came is let go of a moment after they are answered.
+    let since = Instant::now();
+    let opens = || loop {
+        match std::fs::File::open("Cargo.toml") {
+            Ok(file) => break file,
+            Err(why) => assert!(since.elapsed() < Duration::from_secs(5), "a file is opened still: {why}"),
+        }
+        thread::sleep(Duration::from_millis(5));
+    };
+    let files: Vec<_> = (0..40).map(|_| opens()).collect();
     assert_eq!(files.len(), 40);
     assert!(ended(&mut crowd[0]) && !ended(&mut crowd[79]));
     neue_net::handles::ask_for_more();
