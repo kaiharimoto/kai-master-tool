@@ -1489,9 +1489,16 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "banlist-plan",
         file: BAN_STORE,
-        from: "now.wrapping_sub(doc.checked) >= WEEK_MS)",
-        to: "now.wrapping_sub(doc.checked) > WEEK_MS)",
+        from: "at > now || now.wrapping_sub(at) >= WEEK_MS",
+        to: "at > now || now.wrapping_sub(at) > WEEK_MS",
         what: "a category read a week ago to the millisecond not due",
+    },
+    Mutant {
+        lane: "banlist-plan",
+        file: BAN_STORE,
+        from: "at > now || now.wrapping_sub(at) >= WEEK_MS",
+        to: "now.wrapping_sub(at) >= WEEK_MS",
+        what: "a list read in a time still to come trusted until that day (B577)",
     },
     Mutant {
         lane: "banlist-plan",
