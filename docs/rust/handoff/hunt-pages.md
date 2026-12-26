@@ -177,5 +177,7 @@
   its dialogs with it. In Light, Dark and Material, standard and High contrast, each word's own pixels against what is under them: B1118. At 200 %
   on a phone both ways and on tablets of 600, 800 and 1,280 dp, by Android's own curve: what has no 24 dp, what is off its row or its window, what
   is cut that is not at 100 %: B1119 to B1121. Marks that are no words (lines, icons, rings) were not measured, nor a scene's look at 200 %.
+  Then the dialogs as the pages' own tests open them, in the same six looks and at 200 % on the same five sizes: B1122, and no more. Which of the
+  82 kinds were met was not counted this time, and the card's large view was met only as it fades in, so its looks are not measured there.
 - **Left at 200 %**: the duel's table on a phone on its side and on small tablets, whose rail has the life points and phases cut across, is
   hunt/duel's. A long name is still cut. Letters up to 130 % draw what they drew, but for Format and a replay on a small tablet.
