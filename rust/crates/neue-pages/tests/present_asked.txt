@@ -493,8 +493,8 @@ Cancel:
 Add to the presentation: slide 2; .slides# one,two,three,four > one,new 1,two,three,four; new 1 nothing > there; new 1.elements# nothing > new 2,new 3; new 1.elements/new 2 nothing > there; new 1.elements/new 2.anchor nothing > "STAGE"; new 1.elements/new 2.h nothing > 0.1; new 1.elements/new … {d850202588dfc677}
 == check
 Review: asks
-Outline: asks; - Recording | 0 of 42 card pictures attached | Attach pictures | 0 of 2 guide chapters cited | In OBS, capture Neue Master Tool · Slides. Notes stay in the presenter window. | Camera on a 1920 × 1080 canvas    480 × 270 px    Left 100    Top 100 | Present for … {dfca6802989fd20b}
-Guide: asks; - Recording | 0 of 42 card pictures attached | Attach pictures | 0 of 2 guide chapters cited | In OBS, capture Neue Master Tool · Slides. Notes stay in the presenter window. | Camera on a 1920 × 1080 canvas    480 × 270 px    Left 100    Top 100 | Present for … {a1365a065e4c3acc}
+Outline: asks; - Recording | 0 of 42 card pictures attached | Attach pictures | 0 of 2 guide chapters cited | In OBS, capture Neue Master Tool · Slides. Notes stay in the presenter window. | Camera on a 1920 × 1080 canvas    480 × 270 px    Left 100    Top 100 | Present for … {167df357ab0b5e30}
+Guide: asks; - Recording | 0 of 42 card pictures attached | Attach pictures | 0 of 2 guide chapters cited | In OBS, capture Neue Master Tool · Slides. Notes stay in the presenter window. | Camera on a 1920 × 1080 canvas    480 × 270 px    Left 100    Top 100 | Present for … {a89ec374cd1ba069}
 Attach pictures: asks; + 42 card pictures are unavailable. Check the HD art library and try again.; says "42 card pictures are unavailable. Check the HD art library and try again."
 Present for OBS: shows it
 Export travel copy: asks; + Check the profile | Some prints are missing. Attach all card pictures and export again. | Close
@@ -516,7 +516,7 @@ Slide 3: slide 3
 Slide 4: slide 4
 Done: 
 == outline
-Review: asks; - Find a slide, chapter or speaker cue |  | 01 | All | Present | 02 | Step | Present | Part | 03 | Ground | Present | and 3 more + Recording | 0 of 42 card pictures attached | Attach pictures | 0 of 2 guide chapters cited | In OBS, capture Neue Master Tool · S… {8304665e7866e5fd}
+Review: asks; - Find a slide, chapter or speaker cue |  | 01 | All | Present | 02 | Step | Present | Part | 03 | Ground | Present | and 3 more + Recording | 0 of 42 card pictures attached | Attach pictures | 0 of 2 guide chapters cited | In OBS, capture Neue Master Tool · S… {1bcd26cb88b99c20}
 Outline: asks
 Guide: asks; - Find a slide, chapter or speaker cue |  | 01 | All | Present | 02 | Step | Present | Part | 03 | Ground | Present | and 3 more + Slide 1    All | No chapter linked to this slide. | Player’s guide | Chapter | Ebb… | Slow water. | Open chapter | Insert after s… {9fdcd9e3dd3c5b0c}
 Find a slide, chapter or speaker cue: asks; - Find a slide, chapter or speaker cue |  | 01 | All | Present | 02 | Step | Present | Part | 03 | Ground | Present | and 3 more + Made up | No slides match.
@@ -530,7 +530,7 @@ Present: slide 3; shows it
 Present: slide 4; shows it
 Done: 
 == guide
-Review: asks; - Slide 1    All | No chapter linked to this slide. | Player’s guide | Chapter | Ebb… | Slow water. | Open chapter | Insert after slide 1 + Recording | 0 of 42 card pictures attached | Attach pictures | 0 of 2 guide chapters cited | In OBS, capture Neue Master… {b42f9d8ae67f8cd4}
+Review: asks; - Slide 1    All | No chapter linked to this slide. | Player’s guide | Chapter | Ebb… | Slow water. | Open chapter | Insert after slide 1 + Recording | 0 of 42 card pictures attached | Attach pictures | 0 of 2 guide chapters cited | In OBS, capture Neue Master… {b0d8da2c200f4e95}
 Outline: asks; - Slide 1    All | No chapter linked to this slide. | Player’s guide | Chapter | Ebb… | Slow water. | Open chapter | Insert after slide 1 + Find a slide, chapter or speaker cue |  | 01 | All | Present | 02 | Step | Present | Part | 03 | Ground | Present | and … {045ed37061b5cbb4}
 Guide: asks
 Chapter › Ebb: asks
