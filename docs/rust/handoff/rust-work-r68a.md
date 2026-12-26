@@ -472,9 +472,12 @@ Read on Linux, in the same unhurried night of 12 hours, with counters that were 
   The line names what was refused and what was still to be written: `closed · not kept in time: the deck · ended while it waited for the deck · memory …`.
   15 s and not Kotlin's five, because a drive that slept may need ten to turn, and the deck is worth them. Until then the window stands, and does not answer:
   one that is gone would tell the person to pull the stick out.
-- **How it is held**: `neue-host/tests/asleep.rs`, on a disk that waits because another connection holds the file; `last.rs` on its own; and the real app over a
+- **How it is held**: `neue-host/tests/asleep.rs`, on a disk that waits because another connection holds the file; `neue-store/tests/shelf.rs`; `last.rs` on its own; and the real app over a
   folder that was stopped under it (`bindfs`, `SIGSTOP`), on Linux alone. Seven pages went on drawing. Closed there by its cross and by SIGTERM it ended after 17 s,
   where it had never ended before; with the drive back after 6 s and after 11, the card taken out was in the library.
 - **Still so**: where the whole folder is dead, its log takes no last line either, and the next start counts an end without a word. The first opening of Duel,
   World, Shootout and Present, opening another deck, and a person's *Duplicate* still read or write on the window's thread. Nobody is told that a drive sleeps.
   On a phone the close and going out of sight wait without an end, as they did; the system ends such an app by itself. Neither a Mac nor Windows was tried.
+- **Not measured anew**: how long the window is held on a stick and on a laptop's disk with this in. What it waits for by itself is 40 ms at most (`PATIENCE`), as
+  Decks opens and as a cut is weighed.
+- **Red here and not from this**: `present_asked` on the base 922536f18. Its kept answers say *Settings › Data & offline › Device sync* and the page now says *Settings › Sync*.
