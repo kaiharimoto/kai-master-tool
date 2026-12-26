@@ -42,5 +42,9 @@
   {"name": "ai-supervised", "args": ["--page=shootout", "--shootout=demo", "--shootout-names=made-up", "--shootout-web=<repo>/fixtures/ui/format/field.ydkw", "--shootout-teach=supervised", "--ai-off=false"]},
   {"name": "ai-supervised-phone", "args": ["--page=shootout", "--shootout=demo", "--shootout-names=made-up", "--shootout-web=<repo>/fixtures/ui/format/field.ydkw", "--shootout-teach=supervised", "--touch=true", "--form=phone", "--width=1080", "--height=2400", "--density=2.625", "--ai-off=false"]},
   {"name": "ai-judging", "args": ["--page=shootout", "--shootout=demo", "--shootout-names=made-up", "--shootout-web=<repo>/fixtures/ui/format/field.ydkw", "--shootout-teach=judging", "--ai-off=false"]},
-  {"name": "ai-sitting", "args": ["--page=shootout", "--shootout=demo", "--shootout-names=made-up", "--shootout-web=<repo>/fixtures/ui/format/field.ydkw", "--shootout-teach=exam-running", "--ai-off=false"]}
+  {"name": "ai-sitting", "args": ["--page=shootout", "--shootout=demo", "--shootout-names=made-up", "--shootout-web=<repo>/fixtures/ui/format/field.ydkw", "--shootout-teach=exam-running", "--ai-off=false"]},
+  {"name": "setup-lying", "args": ["--page=shootout", "--shootout=demo", "--shootout-names=made-up", "--shootout-view=setup", "--shootout-answers=0", "--touch=true", "--form=phone", "--width=2400", "--height=1080", "--density=2.625"]},
+  {"name": "trial-lying-alone", "args": ["--page=shootout", "--shootout=demo", "--shootout-names=made-up", "--shootout-answers=0", "--touch=true", "--form=phone", "--width=2400", "--height=1080", "--density=2.625"]},
+  {"name": "trial-lying-two", "args": ["--page=shootout", "--shootout=demo", "--shootout-names=made-up", "--shootout-answers=23", "--touch=true", "--form=phone", "--width=2400", "--height=1080", "--density=2.625"]},
+  {"name": "trial-lying-three", "args": ["--page=shootout", "--shootout=demo", "--shootout-names=made-up", "--shootout-web=<repo>/fixtures/ui/format/field.ydkw", "--shootout-answers=23", "--touch=true", "--form=phone", "--width=2400", "--height=1080", "--density=2.625"]}
 ]

@@ -1,7 +1,7 @@
 //! Fine Tuning's ways in and Learn About You's: what each way says and asks, why a start waits, and that nothing begins but by
 //! the person's own press.
 
-mod common;
+use neue_pages_common as common;
 
 use common::ai::{DESK, Made, called, open};
 use common::window::Window;

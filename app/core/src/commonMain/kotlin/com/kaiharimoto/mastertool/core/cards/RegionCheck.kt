@@ -67,8 +67,8 @@ data class RegionDoc(
 ) {
     fun names(): RegionNames = RegionNames(tcg, ocg)
 
-    /** Whether it is old enough to read again: a week, or never read whole. */
-    fun stale(now: Long): Boolean = tcg.isEmpty() || ocg.isEmpty() || now - checked > WEEK_MS
+    /** Whether it is old enough to read again: a week, never read whole, or read in a time still to come, by a clock that was wrong (B577). */
+    fun stale(now: Long): Boolean = tcg.isEmpty() || ocg.isEmpty() || checked > now || now - checked > WEEK_MS
 
     companion object {
         const val FILE = "regions.json"

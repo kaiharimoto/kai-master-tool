@@ -5,7 +5,7 @@ use std::rc::Rc;
 
 use neue_core::duel::net::{duel_wire, pair_code};
 use neue_kit::kit::{ActionStyle, Kit};
-use neue_kit::layout::{Bias, INFINITY, Modifier, Node, Painter};
+use neue_kit::layout::{Bias, Constraints, INFINITY, Modifier, Node, Painter, measure};
 use neue_kit::press::Press;
 use neue_kit::tokens::tokens;
 
@@ -47,15 +47,16 @@ const WAITS: [(&str, &str); 4] = [
     (duel_wire::ALWAYS, "Every move waits"),
 ];
 
-/// `NetBar`: over the table's top edge while something waits, `over_table` pixels wide; on a phone a row of its own.
-pub(super) fn bar(kit: &Kit, duels: &Duels, over_table: Option<i32>) -> Option<Node> {
+/// `NetBar`, `across` pixels wide: `over` the table's top edge while something waits; on a phone a row of its own.
+pub(super) fn bar(kit: &Kit, duels: &Duels, across: i32, over_table: bool) -> Option<Node> {
     let role = duels.net.role?;
     let (waiting, me) = (duels.waiting_for(), duels.my_seat());
     let asked = duels.net.asked.is_some_and(|seat| seat != me);
     if let Some(words) = duels.leaving() {
-        return Some(leaving(kit, words, over_table));
+        return Some(leaving(kit, words, across, over_table));
     }
-    if over_table.is_some() && !asked && waiting.is_none() {
+    let absent = duels.absent();
+    if over_table && !asked && waiting.is_none() && absent.is_none() {
         return None;
     }
     // In a Lounge room the table is named for the room, and whoever asks is the other seat's player.
@@ -63,44 +64,65 @@ pub(super) fn bar(kit: &Kit, duels: &Duels, over_table: Option<i32>) -> Option<N
     let them = other.map_or_else(|| duels.net.them(), |seat| seat.name.as_str());
     let plain = ActionStyle::default;
     let primary = || ActionStyle { primary: true, ..ActionStyle::default() };
-    let status = duels.net.status.as_deref().unwrap_or_default();
-    let mut row = Vec::new();
-    row.extend((!duels.net.gone).then(|| kit.label("Online", waiting != Some(me))));
-    row.push(line_of(kit, status, false, false, 1).with(Modifier::FillMaxWidth).weighted(1.0, true));
     let code = duels.net.code.as_deref().filter(|_| role == Role::Host && duels.net.peer.is_none());
-    row.extend(code.map(|code| kit.words(code, true, false).outside(vec![key(code)])));
+    let mut said: Vec<Node> =
+        code.map(|code| kit.words(code, true, false).outside(vec![key(code)])).into_iter().collect();
+    let mut answers = Vec::new();
     if asked {
-        row.push(kit.words(&format!("{them} asks to take back their last move"), true, false));
-        row.push(action(kit, REFUSE, "No", plain(), None));
-        row.push(action(kit, ALLOW, "Allow", primary(), None));
+        said.push(kit.words(&format!("{them} asks to take back their last move"), true, false));
+        answers.push(action(kit, REFUSE, "No", plain(), None));
+        answers.push(action(kit, ALLOW, "Allow", primary(), None));
     } else if waiting == Some(me) {
-        row.push(kit.words(&format!("{them} waits: respond, or pass"), true, false));
-        row.push(action(kit, RESPOND, "Respond", plain(), None));
-        row.push(action(kit, PASS, "Pass", plain(), None));
-    } else if waiting.is_some() {
-        row.push(kit.words(&format!("Waiting for {them} to respond"), false, false));
-        row.push(action(kit, ANYWAY, "Go on anyway", plain(), None));
+        said.push(kit.words(&format!("{them} waits: respond, or pass"), true, false));
+        answers.push(action(kit, RESPOND, "Respond", plain(), None));
+        answers.push(action(kit, PASS, "Pass", plain(), None));
+    } else if waiting.is_some() || absent.is_some() {
+        // Nobody responds who is not there.
+        let words = absent.unwrap_or_else(|| format!("Waiting for {them} to respond"));
+        said.push(kit.words(&words, false, false));
+        answers.extend(waiting.map(|_| action(kit, ANYWAY, "Go on anyway", plain(), None)));
     }
-    let mut room = vec![over_table.map_or(Modifier::FillMaxWidth, Modifier::Width)];
-    room.push(Modifier::HeightIn(kit.px(ROW), INFINITY));
-    if over_table.is_some() {
+    let mut room = vec![Modifier::Width(across), Modifier::HeightIn(kit.px(ROW), INFINITY)];
+    if over_table {
         room.push(over(kit));
     } else if duels.can_leave() {
-        row.push(action(kit, LEAVE, "Leave", plain(), None));
+        answers.push(action(kit, LEAVE, "Leave", plain(), None));
     }
-    room.push(Modifier::Padding(kit.px(12.0), 0, kit.px(4.0), 0));
-    Some(Node::row(kit.px(10.0), Bias::CENTER, row).outside(room))
+    let (before, after) = (kit.px(12.0), kit.px(4.0));
+    room.push(Modifier::Padding(before, 0, after, 0));
+    let label = (!duels.net.gone).then(|| kit.label("Online", waiting != Some(me)));
+    let status = duels.net.status.as_deref().unwrap_or_default();
+    let status = line_of(kit, status, false, false, 1);
+    Some(line_or_two(kit, across - before - after, label, status, said, answers).outside(room))
+}
+
+/// `LineOrTwo`: `rest` in what the others leave of a line `width` pixels wide. Where they leave none, the answers have a line of
+/// their own under what is asked, and `rest` is not said: on a phone the last of them had no width, so nobody could answer
+/// (B960).
+fn line_or_two(kit: &Kit, width: i32, label: Option<Node>, rest: Node, said: Vec<Node>, answers: Vec<Node>) -> Node {
+    let gap = kit.px(10.0);
+    let across = |node: &Node| measure(node, Constraints::up_to(INFINITY, INFINITY)).bounds.width + gap;
+    let taken: i32 = label.iter().chain(&said).chain(&answers).map(across).sum();
+    if taken <= width {
+        // No wider than its words, in all the room there is.
+        let rest = Node::stack((Bias::START, Bias::CENTER), vec![rest]);
+        let parts = label.into_iter().chain([rest.weighted(1.0, true)]).chain(said).chain(answers);
+        return Node::row(gap, Bias::CENTER, parts.collect());
+    }
+    let asks = Node::row(gap, Bias::CENTER, label.into_iter().chain(said).collect());
+    let answers = Node::stack((Bias::END, Bias::CENTER), vec![Node::row(gap, Bias::CENTER, answers)]);
+    Node::column(0, Bias::START, vec![asks, answers.with(Modifier::FillMaxWidth)])
 }
 
 /// Asked of this player themselves, so before what the other waits on: the words on lines of their own, for a phone, and the
 /// answer that keeps the duel last.
-fn leaving(kit: &Kit, words: &str, over_table: Option<i32>) -> Node {
+fn leaving(kit: &Kit, words: &str, across: i32, over_table: bool) -> Node {
     let stay = ActionStyle { primary: true, ..ActionStyle::default() };
     let presses =
         vec![action(kit, GO, "Leave the duel", ActionStyle::default(), None), action(kit, STAY, "Stay", stay, None)];
-    let presses = Node::row(0, Bias::CENTER, presses).outside(vec![kit.flush_start()]);
-    let mut room = vec![over_table.map_or(Modifier::FillMaxWidth, Modifier::Width)];
-    room.extend(over_table.map(|_| over(kit)));
+    let presses = kit.across(0, presses).outside(vec![kit.flush_start()]);
+    let mut room = vec![Modifier::Width(across)];
+    room.extend(over_table.then(|| over(kit)));
     room.push(Modifier::Padding(kit.px(12.0), kit.px(8.0), kit.px(4.0), 0));
     Node::column(0, Bias::START, vec![kit.words(words, true, false), presses]).outside(room)
 }
@@ -140,7 +162,7 @@ fn choices(kit: &Kit, name: &str, now: usize, options: &[String]) -> Node {
         .iter()
         .enumerate()
         .map(|(i, words)| kit.chosen_word(words, i == now, i == now).pressing(Press::new(format!("{name}{i}"))));
-    Node::row(0, Bias::CENTER, words.collect()).outside(vec![kit.flush_start()])
+    kit.across(0, words.collect()).outside(vec![kit.flush_start()])
 }
 
 /// `OnlineSetup`: a table opened, its code to share; or the code of one typed.
@@ -197,7 +219,7 @@ pub(super) fn setup(kit: &Kit, app: &App, with: &Setup<'_>) -> Vec<Node> {
     let mut row = vec![kit.action("Join the table", style).pressing(press)];
     let unit = kit.px(tokens().grid.unit as f32);
     row.extend(status(Role::Guest).map(|s| kit.words(s, false, false).with(Modifier::Padding(unit, 0, unit, 0))));
-    let row = Node::row(0, Bias::CENTER, row).outside(vec![kit.flush_start()]);
+    let row = kit.across(0, row).outside(vec![kit.flush_start()]);
     parts.push(Node::column(0, Bias::START, vec![field, row]).with(Modifier::FillMaxWidth));
     parts
 }

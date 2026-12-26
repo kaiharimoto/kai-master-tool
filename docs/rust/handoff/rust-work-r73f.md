@@ -120,3 +120,51 @@ the lead's order: first what needs no tool of Ai's, then the seat, its cues, its
   again. The builder's laying out is a small part of it (17.0 million instructions, above).
   The World's row adds some 35 MB to the most memory held in the run (221 to 258, of 300): the words set lately, which are kept
   up to a number. Turned through 2,400 times more, the script took no more after the first 400.
+
+- **How long a change takes to prove**, 25 December, on four cores with CI's settings (level 1, no debug information, nothing
+  incremental). CI's Linux job (run 51769543936) tested for 60 minutes: 26 building, 34 running.
+
+  | | Before, at b5721386f | With the two changes |
+  | --- | --- | --- |
+  | Everything built after a line changed in neue-core | 1,820 s | 1,055 s, on 233f49192 |
+  | The same in neue-pages | 1,106 s | 798 s |
+  | Of that, neue-pages' test programs, all added up | 2,449 to 2,678 s | 708 to 914 s |
+  | Every test run | 2,647 s | 2,739 s, more tests |
+
+  **Linking is not it**: 531 links take 275 s of 6,900 s of work, 0.6 s each, by the lld that Rust brings. It is less than was thought
+  because nothing has debug information; at level 0 a program is 228 MB and takes 2 s, and all of them do not fit in 49 GB.
+
+  What was dear was `neue-pages/tests/common`, compiled as a part of each of 196 programs: it is a crate now, `neue-pages-common`,
+  over the same files. And the parity lanes were built a second time for one unit test, which is in `tests/stale.rs` now. Every test of
+  before is there after, by name (`--list`, both sorted): only that one moved, and the three tests in `common`, which ran 196 times,
+  run once.
+
+  What is left, by size: `parity.rs`, 13 of the 44 minutes of running, on one core for most of it (`a_changed_answer_is_noticed_every_time`,
+  810 s; two others answer all lanes twice over, about 200 s each); neue-pages and its 411 unit tests, each a build of its own of five
+  minutes; and 441 programs run one after another, which keep the four cores busy 42 % of the time.
+
+  **Level 0 for neue-pages and its tests** (CI builds at level 1): its library 124 s of work for 454 and its unit tests 106 for 344, its
+  210 programs 1,814 s to run for 1,343, and 13 GB more of disk. So a whole run gains nothing by it, and one file of tests after a
+  small change gains: that is what `cargo test -p neue-pages --test <name>` does by itself, for level 0 is Cargo's own.
+
+  `cargo build --release --workspace` takes in neue-profile's `testing`, by which a data folder outside the temporary one is refused.
+  neue-app and neue-android refuse to be built so for a release; `-p neue-app`, as every workflow builds it, is as it was.
+
+  **The lanes are answered four at once** (`neue_lanes::shared`), and the two tests that ask for all of them read one answer. `parity.rs`:
+  868 s before and 380 s after, on four cores, the processor's work 1,329 and 1,467 s, the most memory held 259 and 457 MB. The same
+  404 lanes, 68,229 cases, 1,210 folders and 2,294,914 changed answers. A lane made to panic on 8 of its cases failed alone, by name.
+
+- **Tests that failed now and then**, 25 December, each made to fail on purpose first:
+
+  | Test | Why | Mended in |
+  | --- | --- | --- |
+  | Kotlin's `WindowHandoverTest` | The app: the last frame's picture was taken of a layer nothing had been drawn into. 29 of 22,000 under load; 0 of 24,000 after | `WindowHandover.kt` |
+  | Kotlin's `LabFixtureTest` | A run stopped is still being written when the trial says it is over. 3 of 116 under load, always with 0.3 s put into the writing | the test |
+  | `two_lines_opened_at_once_leave_one_that_works` | The desk answers no more than two of one address that it has not read yet, and lines let go of were among them. 8 of 1,500; 0 of 3,000 | the test |
+  | `a_stop_ends_every_task_within_a_second_…`, and three beside it | The wall's clock went on while the machine ran nothing. The program stopped for 1.2 s: 7 of 60; 0 of 60 | the test |
+  | `cards::wikitext`'s, and four like it in neue-core | The same, for work. 8 s of the wall for 0.45 s of work | the tests, `own_time.rs`; on Windows still the wall's |
+  | `panics`' frame | Asked for a name that a stripped program has not | the test |
+
+  Mended before, and steady now: `the_ring_is_a_square_…` (`7b794fca9`; 0 of 890 beside 48 others) and the sync's "what a thread says
+  wakes the window" (`502ac3c65`, by reading alone). **Left**: `PageWidthTest`. Nothing in it can come in another order: about 150
+  runs beside seven others passed, and it failed only when so starved that a test of two seconds took its whole minute.

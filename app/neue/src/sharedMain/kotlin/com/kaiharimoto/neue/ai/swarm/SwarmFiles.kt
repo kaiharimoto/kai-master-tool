@@ -61,13 +61,10 @@ internal object SwarmFiles {
         return step
     }
 
-    /** A campaign restored from a backup, paused: a line of its log, so it waits for the person's Go on. */
-    fun pauseRestored(root: File, campaign: String) {
-        val f = File(root, SwarmPaths.log(campaign))
-        if (!f.isFile) return
-        val all = CampaignLog.read(f.readText())
-        append(f, CampaignLog.line(CampaignEntry(CampaignLog.next(all), System.currentTimeMillis(), CampaignKinds.PAUSED, why = RESTORED)))
-        DiagnosticLog.event("heavy-swarm campaign $campaign paused: $RESTORED")
+    /** The [log] of a campaign that comes from a backup, with the line that pauses it: it waits for the person's Go on from the moment it is here. */
+    fun paused(log: String): String {
+        val ended = if (log.isEmpty() || log.endsWith('\n')) log else log + "\n"
+        return ended + CampaignLog.line(CampaignEntry(CampaignLog.next(CampaignLog.read(log)), System.currentTimeMillis(), CampaignKinds.PAUSED, why = RESTORED))
     }
 
     const val RESTORED = "restored from a backup: press Go on to run it again"

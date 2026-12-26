@@ -2,7 +2,7 @@
 //! `SeminarFilesTest` holds them to: a seminar the app closed on is kept whole, a failed write loses nothing, a deleted one is
 //! never written back, and nobody's voice outlives it.
 
-mod common;
+use neue_pages_common as common;
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -164,7 +164,7 @@ fn window(computer: &Arc<Desk>) -> Window {
     app.builder.renew_pool(CardIndex::build(cards));
     let (at, name) = (library::now(), "Lanterns".to_string());
     let entry = DeckEntry { id: DECK.into(), name, deck, created_at: at, updated_at: at, notes: String::new() };
-    decks::put(app.library.as_ref().unwrap(), &StoredDeck { entry, extended: None }).expect("kept");
+    decks::put(app.library.as_deref().unwrap(), &StoredDeck { entry, extended: None }).expect("kept");
     assert!(library::load(app, DECK));
     seminars::opened_by(app, Arc::clone(computer) as Arc<dyn Ways>);
     w.settled();
@@ -986,7 +986,7 @@ fn deck_again(w: &mut Window) {
     let deck = Deck { main: vec![cards()[1].id], ..Deck::default() };
     let (id, name) = (DECK.to_string(), "Lanterns".to_string());
     let entry = DeckEntry { id, name, deck, created_at: 1, updated_at: 1, notes: String::new() };
-    decks::put(app.library.as_ref().unwrap(), &StoredDeck { entry, extended: None }).expect("kept");
+    decks::put(app.library.as_deref().unwrap(), &StoredDeck { entry, extended: None }).expect("kept");
     assert!(library::load(app, DECK));
     w.settled();
 }

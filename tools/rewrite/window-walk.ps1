@@ -24,6 +24,7 @@ public static class Hands {
     [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window);
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr window, int how);
     [DllImport("user32.dll")] static extern IntPtr SendMessageTimeout(IntPtr window, uint what, IntPtr w, IntPtr l, uint how, uint ms, out IntPtr said);
     // Whether the window's own thread hears a message that asks nothing of it, within a second.
     public static bool Answers(IntPtr window) {
@@ -84,12 +85,19 @@ $folders = Join-Path ([IO.Path]::GetTempPath()) ('neue-walk-' + [Guid]::NewGuid(
 New-Item -ItemType Directory $folders | Out-Null
 $data = Join-Path $folders 'data'
 
+# A look that throws while the window is being built is made again: Windows PowerShell's own `ArgumentException` ("Argument
+# types do not match"), or a thing gone between two words of it. It is said, and thrown if it is still so at the end.
 function Wait-For([string] $what, [scriptblock] $asks, [double] $seconds = 15) {
     $end = (Get-Date).AddSeconds($seconds)
     while ($true) {
-        $said = & $asks
+        $said = $null; $threw = $null
+        try { $said = & $asks }
+        catch [ArgumentException], [Windows.Automation.ElementNotAvailableException] {
+            $threw = $_
+            Write-Host "      looking for ${what}: $_ $(($_.ScriptStackTrace -split "`n")[0])"
+        }
         if ($said) { return $said }
-        if ((Get-Date) -gt $end) { throw "never came: $what" }
+        if ((Get-Date) -gt $end) { if ($threw) { throw $threw } else { throw "never came: $what" } }
         Start-Sleep -Milliseconds 150
     }
 }
@@ -120,6 +128,20 @@ function Find-Thing([string] $name, [string] $kind = '') {
 
 function Get-Shown([string] $name, [string] $kind = '', [double] $seconds = 12) {
     Wait-For "$kind called '$name'" { Find-Thing $name $kind } $seconds
+}
+
+# A card of the pool, and not its namesake in the deck. In a narrow window the pool is folded away, and is brought out over
+# the deck as a person does; an Escape puts it away again.
+function Get-Pooled([string] $name) {
+    if (-not (Find-Thing 'Search [\d,]+ cards' 'Edit')) { Press-Thing (Get-Shown 'Show cards' 'Button') }
+    $up = [Windows.Automation.TreeWalker]::ControlViewWalker
+    Wait-For "a card of the pool called '$name'" {
+        Get-Things | Where-Object {
+            $said = $_.Current
+            $said.Name -match "^(?:$name)(,.*)?$" -and $said.ControlType.ProgrammaticName -eq 'ControlType.ListItem' -and
+                $said.BoundingRectangle.Width -gt 0 -and $up.GetParent($_).Current.Name -notmatch '^(Main|Extra|Side) deck'
+        } | Select-Object -First 1
+    }
 }
 
 function Get-Middle($thing) {
@@ -190,12 +212,47 @@ function Get-Cards {
 
 function Assert-Cards([int] $many) { [void](Wait-For "$many cards in the Main deck" { (Get-Cards) -eq $many }) }
 
+# The frames the program's own log counts in the first minute that began at `$after` or later.
+function Get-Minute([datetime] $after) {
+    $log = Join-Path $data 'logs/neue.log'
+    # The log's clock is in whole seconds.
+    $from = $after.AddSeconds(61)
+    $line = Wait-For "a minute's line in the log" {
+        foreach ($one in Get-Content $log -Encoding UTF8) {
+            if ($one -match '^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)  memory .*?(\d+) frames in the last minute') {
+                $frames = $Matches[2]
+                if ([datetime]::ParseExact($Matches[1], 'yyyy-MM-dd HH:mm:ss', [Globalization.CultureInfo]::InvariantCulture) -ge $from) {
+                    return "frames $frames"
+                }
+            }
+        }
+    } ([Math]::Max(0, ($from - (Get-Date)).TotalSeconds) + 70)
+    [int]($line -replace 'frames ')
+}
+
+# The frame meter shown, or put away again.
+function Switch-Meter {
+    Press-Key 'ctrl+k'
+    Type-Words 'frame times'
+    Press-Key 'enter'
+    Start-Sleep 1
+}
+
 function Save-Picture([string] $name) {
     $room = [Windows.Forms.SystemInformation]::VirtualScreen
     $picture = New-Object Drawing.Bitmap $room.Width, $room.Height
     $on = [Drawing.Graphics]::FromImage($picture)
     try { $on.CopyFromScreen($room.Location, [Drawing.Point]::Empty, $room.Size); $picture.Save((Join-Path $Out "$name.png")) }
     finally { $on.Dispose(); $picture.Dispose() }
+}
+
+# Settings at its backups, by the presses a person makes: only one of its sections is open at a time.
+function Show-Backups {
+    Press-Key 'ctrl+comma'
+    [void](Get-Shown 'Data & offline' 'Button')
+    if (-not (Find-Thing 'Backups & restore' 'Button')) { Press-Thing (Get-Shown 'Data & offline' 'Button') }
+    if (-not (Find-Thing 'Back up now' 'Button')) { Press-Thing (Get-Shown 'Backups & restore' 'Button') }
+    [void](Get-Shown 'Back up now' 'Button')
 }
 
 # `-Unread`: nothing asks for what is in the window, as on a computer with no screen reader.
@@ -209,12 +266,13 @@ function Start-Program([string] $folder, [switch] $Unread) {
     [void]$script:app.Handle
     $window = Wait-For 'the window' { Get-Window } 60
     $script:began = Get-Date
-    if (-not $Unread) { [void](Wait-For 'the page' { (Get-Things).Count -gt 3 } 30) }
+    if (-not $Unread) { [void](Wait-For 'the page' { @(Get-Things).Count -gt 3 } 30) }
     # Nothing after it would mean anything.
-    foreach ($thing in $(if (-not $Unread) { Get-Things })) {
-        if ($thing.Current.Name -like 'Nothing you do here will be kept*') {
+    if (-not $Unread) {
+        $not = Find-Thing 'Nothing you do here will be kept.*'
+        if ($not) {
             Save-Picture 'not-kept'
-            Write-Host "the program opened no folder of its own: $($thing.Current.Name)"
+            Write-Host "the program opened no folder of its own: $($not.Current.Name)"
             $script:app.Kill()
             exit 1
         }
@@ -338,21 +396,26 @@ $steps = [ordered]@{
         Press-Key 'ctrl+n'
         if ($asked = Find-Thing "(Don't save|New deck|Leave it|Discard.*)" 'Button') { Press-Thing $asked }
         Assert-Cards 0
-        foreach ($name in 'Abacus', 'Anchor', 'Anchor', 'Awning') { Press-Thing (Get-Shown "Made-up $name(,.*)?" 'ListItem') -Right }
+        foreach ($name in 'Abacus', 'Anchor', 'Anchor', 'Awning') { Press-Thing (Get-Pooled "Made-up $name") -Right }
         Assert-Cards 4
+        Press-Key 'escape'
     }
     'by-keys'      = {
         Press-Key 'slash'
         Type-Words 'bobbin'
+        [void](Get-Pooled 'Made-up Bobbin')
         [void](Wait-For 'the others gone' { -not (Find-Thing 'Made-up Chisel(,.*)?' 'ListItem') })
         Press-Key 'down', 'enter', 'enter'
         Assert-Cards 6
         Press-Key 'ctrl+a', 'back', 'escape'
     }
     'dragged'      = {
-        $card = Get-Middle (Get-Shown 'Made-up Chisel(,.*)?' 'ListItem')
-        Drag-Hand $card (Get-Middle (Get-Shown 'Main deck, \d+ cards?'))
+        $card = Get-Middle (Get-Pooled 'Made-up Chisel')
+        # The deck's right end: a pool out over the deck covers its middle.
+        $deck = (Get-Shown 'Main deck, \d+ cards?').Current.BoundingRectangle
+        Drag-Hand $card @([int]($deck.Right - 40), [int]($deck.Y + $deck.Height / 2))
         Assert-Cards 7
+        Press-Key 'escape'
     }
     'undone'       = {
         Press-Key 'ctrl+z'
@@ -390,11 +453,123 @@ $steps = [ordered]@{
         Press-Key 'ctrl+1'
         [void](Get-Shown 'Deck name' 'Edit')
     }
+    # Left with nobody there and the pointer still on a card, and then minimised with something that asks for every frame: nothing
+    # is drawn.
+    'left-alone'   = {
+        $at = Get-Middle (Get-Shown 'Made-up Anchor(,.*)?' 'ListItem')
+        Move-Hand $at[0] $at[1]
+        # Awake for a minute after the last hand on it (docs/PERFORMANCE.md).
+        $drew = Get-Minute (Get-Date).AddSeconds(62)
+        if ($drew -ne 0) { throw "$drew frames in a minute with nobody there" }
+        Switch-Meter
+        $drew = Get-Minute (Get-Date).AddSeconds(-45)
+        if ($drew -le 100) { throw "the frame meter asks for every frame, and $drew came in a minute" }
+        $window = Get-Window
+        [void][Hands]::ShowWindow($window, 6)
+        try {
+            $drew = Get-Minute (Get-Date).AddSeconds(1)
+            if ($drew -ne 0) { throw "$drew frames in a minute, minimised" }
+        } finally {
+            [void][Hands]::ShowWindow($window, 9)
+            [void](Wait-For 'the program in front' {
+                [Hands]::Button(1)
+                [void][Hands]::SetForegroundWindow($window)
+                [Hands]::GetForegroundWindow() -eq $window
+            })
+        }
+        $drew = Get-Minute (Get-Date).AddSeconds(-45)
+        if ($drew -eq 0) { throw 'it never drew again' }
+        Switch-Meter
+    }
     'opened-again' = {
         Stop-Program
         Start-Program $data
         Assert-Cards 7
         if ((Get-Written 'Deck name') -ne ('Walk' + [char]0xE9)) { throw "the deck is called $(Get-Written 'Deck name')" }
+    }
+    # Started while it is open (B1125): its window comes up from the taskbar, from behind another and as it fills the screen, and the second
+    # start leaves by itself.
+    'second-start' = {
+        $window = Get-Window
+        $other = Start-Process notepad -PassThru
+        try {
+            $files = Wait-For 'the other window' { $w = [Hands]::Shown($other.Id); if ($w -ne [IntPtr]::Zero) { $w } }
+            foreach ($how in 'minimised', 'behind', 'filling the screen') {
+                if ($how -eq 'filling the screen') { Press-Key 'f11'; Start-Sleep -Seconds 1 }
+                if ($how -eq 'minimised') { [void][Hands]::ShowWindow($window, 6) }
+                [void](Wait-For "another window in front, $how" {
+                    [Hands]::Button(1)
+                    [void][Hands]::SetForegroundWindow($files)
+                    [Hands]::GetForegroundWindow() -eq $files
+                })
+                $began = Get-Date
+                $second = Start-Process -FilePath $Program -PassThru -NoNewWindow
+                [void]$second.Handle
+                if (-not $second.WaitForExit(20000)) { $second.Kill(); throw "${how}: the second start stays" }
+                if ($second.ExitCode -ne 0) { throw "${how}: the second start ended with $($second.ExitCode)" }
+                Write-Host ("      {0}: the second start left after {1:n1} s" -f $how, ((Get-Date) - $began).TotalSeconds)
+                [void](Wait-For "the window in front, $how" { [Hands]::GetForegroundWindow() -eq $window } 5)
+                Save-Picture "second-start-$(($how -split ' ')[0])"
+            }
+            Press-Key 'f11'
+            [void](Get-Shown 'Deck name' 'Edit')
+        } finally {
+            if (-not $other.HasExited) { $other.Kill() }
+        }
+    }
+    # A backup made by hand, the deck changed and saved, and the backup put back: the deck is as it was.
+    'backed-up'    = {
+        $kept = { @(Get-ChildItem (Join-Path $data 'backups') -Filter '*.nmtbackup' -ErrorAction SilentlyContinue | Where-Object { $_.Length -gt 0 }) }
+        $before = (& $kept).Count
+        Show-Backups
+        Press-Thing (Get-Shown 'Back up now')
+        [void](Wait-For 'one backup more' { (& $kept).Count -gt $before } 60)
+        [void](Get-Shown 'Back up now')
+        Press-Key 'ctrl+1'
+        Press-Thing (Get-Pooled 'Made-up Abacus') -Right
+        Assert-Cards 8
+        Press-Key 'escape', 'ctrl+s'
+        [void](Wait-For 'it saved' { Find-Thing 'Saved' 'Button' })
+        Show-Backups
+        $row = Get-Middle (Get-Shown 'Restore')
+        Press-Thing (Get-Shown 'Restore')
+        [void](Get-Shown 'Restore a backup')
+        # The newest is the first in the dialog, whose own word it is and not the row's behind it.
+        $one = Wait-For 'a backup to put back' {
+            Get-Things | Where-Object {
+                $of = $_.Current; $r = $of.BoundingRectangle
+                $of.Name -eq 'Restore' -and $r.Width -gt 0 -and ([Math]::Abs($r.X + $r.Width / 2 - $row[0]) -gt 3 -or [Math]::Abs($r.Y + $r.Height / 2 - $row[1]) -gt 3)
+            } | Sort-Object { $_.Current.BoundingRectangle.Y } | Select-Object -First 1
+        }
+        Press-Thing $one
+        [void](Wait-For 'it is put back' { Get-Things | Where-Object { $_.Current.Name -like 'Restored * decks from *' } } 60)
+        Stop-Program
+        Start-Program $data
+        Assert-Cards 7
+    }
+    # A deck's file opened by a double click, once a person has told Windows that this program opens them (B574).
+    'opened-with'  = {
+        Stop-Program
+        $name = 'Zo' + [char]0xEB + ' ' + [char]0x65E5 + [char]0x672C
+        $file = Join-Path $folders "$name.ydk"
+        [IO.File]::WriteAllText($file, "#main`r`n900000001`r`n900000002`r`n900000003`r`n#extra`r`n!side`r`n")
+        New-Item -Force 'HKCU:\Software\Classes\.ydk' -Value 'NeueWalk.deck' | Out-Null
+        New-Item -Force 'HKCU:\Software\Classes\NeueWalk.deck\shell\open\command' -Value "`"$full`" `"%1`"" | Out-Null
+        try {
+            $was = @(Get-Process ([IO.Path]::GetFileNameWithoutExtension($full)) -ErrorAction SilentlyContinue | ForEach-Object { $_.Id })
+            $env:NEUE_RS_DATA_DIR = $data
+            Invoke-Item $file
+            $script:app = Wait-For 'the program, opened by its file' {
+                Get-Process ([IO.Path]::GetFileNameWithoutExtension($full)) -ErrorAction SilentlyContinue | Where-Object { $_.Id -notin $was } | Select-Object -First 1
+            }
+            [void]$script:app.Handle
+            $window = Wait-For 'its window' { Get-Window } 60
+            [void](Wait-For 'the program in front' { [Hands]::Button(1); [void][Hands]::SetForegroundWindow($window); [Hands]::GetForegroundWindow() -eq $window })
+            Assert-Cards 3
+            if ((Get-Written 'Deck name') -ne $name) { throw "the deck is called $(Get-Written 'Deck name')" }
+        } finally {
+            Remove-Item -Recurse -Force 'HKCU:\Software\Classes\.ydk', 'HKCU:\Software\Classes\NeueWalk.deck' -ErrorAction SilentlyContinue
+        }
     }
 }
 
@@ -405,6 +580,7 @@ foreach ($name in $steps.Keys) {
     } catch {
         $script:failed += $name
         Write-Host "FAIL  ${name}: $_"
+        $_.ScriptStackTrace -split "`n" | ForEach-Object { Write-Host "      $($_.Trim())" }
         try {
             Show-Stuck $name
             # How long it lasts: it was two and a half minutes, and then it heard everything at once.

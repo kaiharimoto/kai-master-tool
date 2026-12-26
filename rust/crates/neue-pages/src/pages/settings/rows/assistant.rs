@@ -16,16 +16,18 @@ use neue_core::settings::settings_catalog::{self as catalog, SettingsTopic};
 use neue_core::stored::generated::{AiConnection, AiPrefs, TierCeiling};
 use neue_kit::kit::ActionStyle;
 use neue_kit::layout::{Along, Bias, Modifier, Node};
+use neue_kit::press::Press;
 use neue_kit::reader::{Is, What};
 
 use super::super::forms::{Forms, LINE, Line};
 use super::super::seminar;
 use super::{Sheet, Switch, at, set, shows};
 use crate::ai::usage::Usage;
-use crate::ai::{face, hands, voice};
+use crate::ai::{face, hands, hearing, voice};
 use crate::chessy::stage;
 use crate::menus::Ask;
 use crate::shell::{App, Drawn, Menu, Row};
+use crate::sound::Sound;
 
 /// The connection: set up or changed, one of those kept chosen, and the one in use forgotten.
 const SET_UP: &str = "settings:ai:set-up";
@@ -51,6 +53,7 @@ pub(in crate::pages::settings) static NAME: Line = Line {
 };
 const RENAME: &str = "settings:ai:rename";
 const LANGUAGE: &str = "settings:seminars:language";
+const FETCH: &str = "settings:seminars:fetch";
 /// Who answers, Ai or Chessy; and how she broke in, played again.
 const PERSONA: &str = "settings:ai:persona:";
 const PLAY: &str = "settings:ai:takeover";
@@ -386,11 +389,27 @@ impl Sheet<'_> {
         }
     }
 
+    /// The speech models, and the chosen one's download where it is not here: this is where a person is sent for it.
+    fn speech_model(&self) -> Node {
+        let choice = voice::choice(self.kit, self.app);
+        let wanted = hearing::model(self.app);
+        if !self.app.held::<Sound>().is_some_and(|sound| sound.needs_model(wanted)) {
+            return choice;
+        }
+        let fetch = match hearing::fetched(self.app) {
+            Some(here) => self.kit.words(&format!("Downloading the speech model \u{b7} {here}%"), false, true),
+            None => self.kit.action(&voice::download(self.app), ActionStyle::default()).pressing(Press::new(FETCH)),
+        };
+        let fetch = if hearing::fetching(self.app) { fetch } else { fetch.outside(vec![self.kit.flush_start()]) };
+        Node::column(self.px(8.0), Bias::START, vec![choice, fetch])
+    }
+
     fn seminars(&mut self) {
         let name = self.app.assistant();
         let model = format!("What writes your seminars out, on this computer: the same model as {name}'s voice.");
         self.seminar("Seminars");
-        self.row("Seminar speech model", &model, None, voice::choice(self.kit, self.app));
+        let model_choice = self.speech_model();
+        self.row("Seminar speech model", &model, None, model_choice);
         let any = self.app.settings().ai.voice_model == "base";
         let language = if any {
             "The language you speak in your seminars. Auto lets the model tell."
@@ -659,6 +678,11 @@ pub(super) fn chose(app: &mut App, forms: &mut Forms, drawn: &Drawn<'_>, name: &
     }
     if let Some((id, _)) = at(name, REASONING).and_then(|at| REASONINGS.get(at)) {
         set(app, |s| s.ai.show_reasoning = (*id).to_string());
+        return true;
+    }
+    if name == FETCH {
+        // As the setup fetches it: nothing listens once it is here.
+        hearing::fetch(app, true);
         return true;
     }
     if voice::chose(app, name) {

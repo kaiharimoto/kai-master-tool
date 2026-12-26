@@ -7,6 +7,7 @@ use super::{CliLaunch, CliWeb, MCP_NAME, event, long, put, str};
 use crate::ai::agent_loop::BackendEvent;
 use crate::ai::chat::{StopReason, Usage};
 use crate::ai::take;
+use crate::ai::wire::provider_trouble;
 use crate::json::{Element, Object};
 use crate::kotlin;
 
@@ -91,7 +92,8 @@ pub struct CodexStream {
 }
 
 fn failed(message: &str, auth: bool) -> BackendEvent {
-    BackendEvent::Failed { message: message.to_string(), auth, retryable: false }
+    let (words, passes) = provider_trouble::of_a_program(message);
+    BackendEvent::Failed { message: words, auth, retryable: passes || message.contains(LIMIT) }
 }
 
 impl CodexStream {
@@ -149,11 +151,7 @@ impl CodexStream {
             Some("turn.failed") => {
                 let said = o.get("error").and_then(Element::as_object).and_then(|e| str(e, "message"));
                 let message = said.or(self.last_error.as_deref()).unwrap_or("Codex stopped with an error.");
-                self.result = Some(BackendEvent::Failed {
-                    message: message.to_string(),
-                    auth: looks_like_auth(message) || message.contains("401"),
-                    retryable: message.contains(LIMIT),
-                });
+                self.result = Some(failed(message, looks_like_auth(message) || message.contains("401")));
             }
             _ => {}
         }

@@ -1,7 +1,7 @@
 //! A window on screen and what draws into it: a frame drawn by Skia on the CPU, handed over by softbuffer.
 
 use std::num::NonZeroU32;
-use std::rc::Rc;
+use std::sync::Arc;
 
 use skia_safe::{AlphaType, Canvas, ColorType, ImageInfo, surfaces};
 use winit::event_loop::ActiveEventLoop;
@@ -10,14 +10,14 @@ use winit::window::{Window, WindowAttributes};
 /// The window and what draws into it.
 pub struct Shown {
     /// The window.
-    pub window: Rc<Window>,
-    surface: softbuffer::Surface<Rc<Window>, Rc<Window>>,
+    pub window: Arc<Window>,
+    surface: softbuffer::Surface<Arc<Window>, Arc<Window>>,
 }
 
 impl Shown {
     /// The window `attributes` asks for, or none where the system gives none.
     pub fn open(event_loop: &ActiveEventLoop, attributes: WindowAttributes) -> Option<Self> {
-        let window = Rc::new(event_loop.create_window(attributes).ok()?);
+        let window = Arc::new(event_loop.create_window(attributes).ok()?);
         let context = softbuffer::Context::new(window.clone()).ok()?;
         let surface = softbuffer::Surface::new(&context, window.clone()).ok()?;
         Some(Shown { window, surface })

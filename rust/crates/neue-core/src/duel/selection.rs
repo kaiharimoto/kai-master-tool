@@ -89,6 +89,10 @@ pub fn verbs(
     if live.len() < 2 {
         return Vec::new();
     }
+    // An Extra Deck monster by itself is offered the Extra Deck alone. Among others it takes nothing from them: sent to a hand
+    // with the rest it goes back to the Extra Deck, and into a Deck it is left out, and said to be.
+    let extra = |u: i32| s.card(u).is_some_and(|c| c.extra_deck);
+    let mixed = !live.iter().all(|u| extra(*u));
     let mut common = MANY.to_vec();
     for u in live {
         let own = if !plays(u) {
@@ -96,7 +100,11 @@ pub fn verbs(
         } else if !sees(u) {
             blind_verbs(s, u)
         } else {
-            verbs::offered(s, seat_for(u), u, catalog, None)
+            let mut own = verbs::offered(s, seat_for(u), u, catalog, None);
+            if mixed && extra(u) && own.contains(&DuelVerb::Extra) {
+                own.extend([DuelVerb::Hand, DuelVerb::DeckTop, DuelVerb::DeckBottom, DuelVerb::DeckShuffle]);
+            }
+            own
         };
         common.retain(|v| own.contains(v));
     }

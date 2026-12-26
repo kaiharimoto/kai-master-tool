@@ -103,15 +103,17 @@ impl Scene {
     ) -> Option<Self> {
         let state = duels.state()?.clone();
         let prefs = &app.settings().duel;
+        let asked = shortcut_window::beside_the_table(app, duels);
         let layout = Rc::new(solve(&Asked {
             width: size.0,
             height: size.1,
             two_sided: prefs.two_sided && !state.solo,
             form: form_of(app.builder.form),
             bottom: duels.bottom,
-            // A question on a phone lying down stands in the card's column, where there is one or not: the cards are as large
-            // beside it, and the table is seen whole (B998).
-            want_rails: prefs.log_shown || shortcut_window::beside_the_table(app, duels),
+            // A question on a phone lying down stands in the card's column, and the table is seen whole (B998). Where there is
+            // no such column one is made.
+            want_rails: prefs.log_shown || asked,
+            column: asked,
         }));
         let viewers = duels.viewers(app);
         let seen = Seen {

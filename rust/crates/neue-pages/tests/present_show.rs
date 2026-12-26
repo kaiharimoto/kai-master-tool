@@ -1,7 +1,7 @@
 //! A presentation shown and its hands: the slides over the window, what moves on them and when it rests, and the presenter's view
 //! with the slides in a window of their own.
 
-mod common;
+use neue_pages_common as common;
 
 use std::time::{Duration, Instant};
 

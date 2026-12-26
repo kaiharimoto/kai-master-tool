@@ -347,10 +347,7 @@ fn a_stop_while_the_login_shell_is_asked_is_answered_at_once() {
     use std::os::unix::fs::PermissionsExt;
     let folder = tempfile::tempdir().expect("a folder");
     let shell = folder.path().join("shell");
-    // By another process: a file this one holds open to write as another test starts a program cannot be run then.
-    let written =
-        std::process::Command::new("sh").args(["-c", "printf '#!/bin/sh\nsleep 100\n' > \"$0\""]).arg(&shell).status();
-    assert!(written.expect("a shell").success());
+    fs::write(&shell, "#!/bin/sh\nsleep 100\n").expect("written");
     fs::set_permissions(&shell, fs::Permissions::from_mode(0o755)).expect("set");
     let ran = std::process::Command::new(std::env::current_exe().expect("this test"))
         .args(["--exact", "an_app_whose_login_shell_is_silent", "--ignored"])

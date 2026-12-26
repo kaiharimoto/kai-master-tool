@@ -70,7 +70,7 @@ fn nothing_sent_holds_a_word_of_the_persons() {
     // The deck cannot be saved, nor the settings: the table they go in is gone.
     host.app.builder.name = format!("{DECK} Parade");
     host.app.builder.dirty = true;
-    let library = host.app.library.as_ref().expect("the library");
+    let library = host.app.library.as_deref().expect("the library");
     library.execute_batch("DROP TABLE deckEntity; DROP TABLE preferenceEntity").expect("dropped");
     host.save();
     host.app.update_settings(|s| s.auto_save_on = !s.auto_save_on);
@@ -101,7 +101,7 @@ fn nothing_sent_holds_a_word_of_the_persons() {
     crash::leave(&root, "here", &trace);
     let caught = Caught { trace, headline: format!("panic: {message}"), thread: "main".into() };
     crash::caught(&root, &caught, "1.2.3", "here", &log.session, &log.last_lines(), &CrashScene::default());
-    health.closed();
+    health.closed(" \u{b7} not kept: the deck");
 
     let sent = neue_store::diagnostics::files(&root);
     let kinds: Vec<&str> = sent.iter().map(|(name, _)| name.split('/').next().unwrap_or_default()).collect();

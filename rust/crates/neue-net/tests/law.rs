@@ -33,9 +33,12 @@ const ENDS: &str = "ends.rs";
 /// The remote's way through the Lounge's door, the phone's end and the desk's.
 const RELAY: &str = "door_relay.rs";
 
+/// A second start of the app and the open one, which speak of its window alone.
+const SECOND: &str = "second_start.rs";
+
 fn source() -> String {
     let own = |name: &str| LOUNGE.contains(&name) || REMOTE.contains(&name);
-    read(|name| ![TABLE, PLACES, SIGN_IN, LIVE, KNOCK, DOOR, RELAY, ENDS].contains(&name) && !own(name))
+    read(|name| ![TABLE, PLACES, SIGN_IN, LIVE, KNOCK, DOOR, RELAY, ENDS, SECOND].contains(&name) && !own(name))
 }
 
 fn read(which: impl Fn(&str) -> bool) -> String {
@@ -270,6 +273,22 @@ fn a_door_answers_and_asks_nobody() {
     assert!(
         judged < code.find("from.just(n)").expect("read") && judged < code.find("serves.answer(").expect("answered")
     );
+}
+
+/// The open app listens to this computer alone, reads one line, and looks at its word before it asks for the window.
+#[test]
+fn a_second_start_reaches_the_open_app_alone_and_asks_for_its_window() {
+    let second = read(|name| name == SECOND);
+    let code = second.split("#[cfg(test)]").next().expect("the code");
+    for word in
+        ["ureq", "http", "UdpSocket", "ToSocketAddrs", "lookup_host", "println", "UNSPECIFIED", "read_to", "fs::"]
+    {
+        assert!(!code.contains(word), "{word}");
+    }
+    assert_eq!((code.matches("TcpListener::bind").count(), code.matches("TcpStream::connect").count()), (1, 2));
+    assert_eq!((code.matches("Ipv4Addr::LOCALHOST").count(), code.matches(".read(").count()), (3, 1));
+    let known = code.find("line(asked)? != word").expect("its word");
+    assert!(known < code.find("window.show()").expect("the window"));
 }
 
 /// The remote listens in one place, after its address is judged; the phone's link reaches the desk a code names and nobody

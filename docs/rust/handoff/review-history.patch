@@ -1,0 +1,314 @@
+Applies to fd1f80543 (rust-work/r713) once tools/rewrite/after-the-switch.sh --do-it has been run on it: git apply docs/rust/handoff/review-history.patch
+The stored half of no. 80 of docs/IMPROVEMENTS.md, a trial: the page, the CSV and the public errata are not made. Left out, since commands write them: the lanes
+ai-settings, stored-docs, stored-schema and sync-items, and --test tools. Asked anew by hand, one case in guide-review and two in sync-guide-merge, also left out.
+
+diff --git a/fixtures/old/documents.json b/fixtures/old/documents.json
+index a6c6457c0..261c7365e 100644
+--- a/fixtures/old/documents.json
++++ b/fixtures/old/documents.json
+@@ -228,5 +228,7 @@
+ {"test":"theMappersTrainingAsI10WritesItReadsAndALaterOnesKeysAreSkipped","reads":"GateSet.decode","text":"{\"version\":1,\"print\":\"p1\",\"budget\":20000,\"hands\":[{\"deal\":{\"hand\":[900000601,900000600],\"first\":false,\"seed\":3,\n            \"fodder\":[900000609]},\"front\":[\"00112233aabbccdd\"],\"most\":{\"interruptions\":2.0},\"moves\":900,\"bare\":0.4,\"later\":1}],\n            \"skipped\":2,\"later\":1}"},
+ {"test":"theMappersTrainingAsI10WritesItReadsAndALaterOnesKeysAreSkipped","reads":"NeuePreferences","text":"{\"mapperTrain\":{\"on\":true,\"python\":\"/usr/bin/python3\",\"plan\":{\"tier\":\"M\",\"batch\":32,\"personal\":true},\n            \"probe\":{\"device\":\"cuda\",\"memory_bytes\":8589934592,\"later\":1},\"later\":1}}"},
+ {"test":"tracesCrewLogsAndConversationsFromBeforeTheServedModelStillRead","reads":"TraceBook.read","text":"{\"version\":1,\"id\":\"s1-5\",\"session\":\"s1\",\"mode\":\"chat\",\"provider\":\"claude-code\",\"model\":\"fable\",\"started\":5,\"ended\":905,\"end\":\"done\"}"},
+-{"test":"tracesCrewLogsAndConversationsFromBeforeTheServedModelStillRead","reads":"CrewLog.read","text":"{\"seq\":1,\"at\":1,\"from\":\"t1\",\"to\":\"root\",\"kind\":\"spawned\",\"text\":\"Read\",\"role\":\"scout\",\"parent\":\"root\",\"steps\":12,\"lane\":\"cli:c1\"}\n{\"seq\":2,\"at\":2,\"from\":\"t1\",\"kind\":\"spent\",\"input\":120,\"output\":30}\n{\"seq\":3,\"at\":3,\"from\":\"t1\",\"to\":\"root\",\"kind\":\"ended\",\"state\":\"failed\",\"text\":\"Stalled: nothing for 10 minutes.\"}"}
++{"test":"tracesCrewLogsAndConversationsFromBeforeTheServedModelStillRead","reads":"CrewLog.read","text":"{\"seq\":1,\"at\":1,\"from\":\"t1\",\"to\":\"root\",\"kind\":\"spawned\",\"text\":\"Read\",\"role\":\"scout\",\"parent\":\"root\",\"steps\":12,\"lane\":\"cli:c1\"}\n{\"seq\":2,\"at\":2,\"from\":\"t1\",\"kind\":\"spent\",\"input\":120,\"output\":30}\n{\"seq\":3,\"at\":3,\"from\":\"t1\",\"to\":\"root\",\"kind\":\"ended\",\"state\":\"failed\",\"text\":\"Stalled: nothing for 10 minutes.\"}"},
++{"test":"aGuidesNotesFromBeforeTheReviewHistoryStillRead","reads":"BookNotes.read","text":"{\"version\":1,\"marks\":[{\"block\":\"start/why\",\"highlight\":true,\"at\":5}],\"reviews\":{\"start/why\":{\"revision\":\"r1\",\"status\":\"VERIFIED\",\"evidence\":\"Made up\",\"reviewer\":\"Robin\",\"at\":10}},\"reviewScope\":\"All of it\"}"},
++{"test":"settingsFromBeforeTheReviewHistoryStillRead","reads":"NeuePreferences","text":"{\"theme\":\"INK\",\"genesys\":true,\"genesysCap\":150}"}
+ ]
+diff --git a/rust/crates/neue-core/src/ai/ai_settings.rs b/rust/crates/neue-core/src/ai/ai_settings.rs
+index c70f18c7e..85efe6f0a 100644
+--- a/rust/crates/neue-core/src/ai/ai_settings.rs
++++ b/rust/crates/neue-core/src/ai/ai_settings.rs
+@@ -171,6 +171,10 @@ pub const DESCRIBED: &[(&str, &str)] = &[
+     ),
+     ("genesysCap", "The Genesys points cap the builder checks against (10–1000); 100 unless an event sets another."),
+     (SEARCH_EFFECTS, "Card searches read the printed text as well as names."),
++    (
++        "reviewHistory",
++        "How many earlier decisions the Review Center keeps for each passage of a guide (0–100); 0 keeps none.",
++    ),
+ ];
+ 
+ /// `AiSettings.INTERNAL`: keys Ai may read but not set, or not see.
+diff --git a/rust/crates/neue-core/src/ai/report/book/book_notes.rs b/rust/crates/neue-core/src/ai/report/book/book_notes.rs
+index c3e094562..2ae2058a9 100644
+--- a/rust/crates/neue-core/src/ai/report/book/book_notes.rs
++++ b/rust/crates/neue-core/src/ai/report/book/book_notes.rs
+@@ -21,6 +21,10 @@ const NOTE_MAX: usize = 2_000;
+ /// `BookNotes.JSON`.
+ const JSON: Config = Config { ignore_unknown_keys: true, pretty_print: true, ..Config::DEFAULT };
+ 
++/// The decisions taken back, beside the ones that stand: by passage, then by when each was made. It is no field of a decision,
++/// which builds before it read strictly, and no list, of which their sync takes one device's whole; objects it joins by key.
++const HISTORY: &str = "reviewHistory";
++
+ /// `BookNotes.markFields`.
+ const MARK_FIELDS: &[&str] = &["block", "highlight", "note", "at", "ticks", "got", "missed"];
+ 
+@@ -144,6 +148,42 @@ impl BookNotes {
+         self.reviews.iter().find(|(k, _)| k == key).map(|(_, r)| r)
+     }
+ 
++    /// The decisions on the passage of `key` that later ones took the place of, the newest first. One that does not read is
++    /// passed over.
++    #[must_use]
++    pub fn history(&self, key: &str) -> Vec<ReviewRecord> {
++        let of = self.preserved.get(HISTORY).and_then(Element::as_object).and_then(|all| all.get(key));
++        let read = |e: &Element| kotlinx::from_tree::<ReviewRecord>(e, &JSON).ok();
++        let past = of.and_then(Element::as_object).into_iter().flat_map(Object::entries);
++        let mut out: Vec<ReviewRecord> = past.filter_map(|(_, e)| read(e)).collect();
++        out.sort_by_key(|r| std::cmp::Reverse(r.at));
++        out
++    }
++
++    /// `past`, which another decision on the passage of `key` takes the place of, put into its history, of which the newest
++    /// `keep` stay. A history of a shape this build does not know is left as it is.
++    pub fn remember(&mut self, key: &str, past: &ReviewRecord, keep: usize) {
++        let mut all = match self.preserved.get(HISTORY) {
++            None => Object::default(),
++            Some(Element::Object(all)) => all.clone(),
++            Some(_) => return,
++        };
++        let mut own = match all.get(key) {
++            None => Object::default(),
++            Some(Element::Object(own)) => own.clone(),
++            Some(_) => return,
++        };
++        let Ok(written) = past.write(&JSON) else { return };
++        own.put(past.at.to_string(), written);
++        let mut times: Vec<i64> = own.keys().filter_map(|at| at.parse().ok()).collect();
++        times.sort_unstable_by_key(|at| std::cmp::Reverse(*at));
++        let gone: Vec<String> = times.iter().skip(keep).map(i64::to_string).collect();
++        let mut kept = Object::default();
++        own.entries().filter(|(at, _)| !gone.iter().any(|g| g == at)).for_each(|(at, e)| kept.put(at, e.clone()));
++        all.put(key, Element::Object(kept));
++        self.preserved.put(HISTORY, Element::Object(all));
++    }
++
+     /// `of(block)`.
+     #[must_use]
+     pub fn of(&self, block: &str) -> Option<&Mark> {
+diff --git a/rust/crates/neue-core/src/stored/generated.rs b/rust/crates/neue-core/src/stored/generated.rs
+index 628386d25..1f36c04db 100644
+--- a/rust/crates/neue-core/src/stored/generated.rs
++++ b/rust/crates/neue-core/src/stored/generated.rs
+@@ -236,6 +236,8 @@ kotlinx_class! {
+         "lab" => pub lab: LabPrefs = kotlinx::constant(r#"{"allowed":false,"dayCents":1000,"dayTokens":60000000,"runCents":200,"runTokens":8000000,"totalCents":2000}"#),
+         /// `restGiveBack`.
+         "restGiveBack" => pub rest_give_back: bool = true,
++        /// How many earlier decisions on a guide's passage its review keeps; none, 0.
++        "reviewHistory" => pub review_history: i32 = 20,
+     }
+ }
+ 
+diff --git a/rust/crates/neue-core/src/stored/sanitise.rs b/rust/crates/neue-core/src/stored/sanitise.rs
+index a8627dfee..1d7820035 100644
+--- a/rust/crates/neue-core/src/stored/sanitise.rs
++++ b/rust/crates/neue-core/src/stored/sanitise.rs
+@@ -62,6 +62,7 @@ impl NeuePreferences {
+         Self {
+             legal_as_of: if legality::is_date(legal) { legal.to_string() } else { String::new() },
+             genesys_cap: self.genesys_cap.clamp(10, 1000),
++            review_history: self.review_history.clamp(0, 100),
+             scale: finite_or(self.scale, SCALES.0, SCALES.1, 1.0),
+             pool_width: finite_or(self.pool_width, 280.0, 960.0, 440.0),
+             inspector_width: finite_or(self.inspector_width, 320.0, 640.0, 400.0),
+diff --git a/rust/crates/neue-core/src/sync/synced_prefs.rs b/rust/crates/neue-core/src/sync/synced_prefs.rs
+index 1b5a07937..ba073f037 100644
+--- a/rust/crates/neue-core/src/sync/synced_prefs.rs
++++ b/rust/crates/neue-core/src/sync/synced_prefs.rs
+@@ -59,6 +59,7 @@ pub const SYNCED: &[&str] = &[
+     "legalAsOf",
+     "genesys",
+     "genesysCap",
++    "reviewHistory",
+ ];
+ 
+ /// `SyncedPrefs.DEVICE`: the settings that stay on this device.
+diff --git a/rust/crates/neue-core/tests/review_history.rs b/rust/crates/neue-core/tests/review_history.rs
+new file mode 100644
+index 000000000..862db028a
+--- /dev/null
++++ b/rust/crates/neue-core/tests/review_history.rs
+@@ -0,0 +1,111 @@
++//! The decisions a review of a guide took back, kept beside the ones that stand: how many, what a build that knows nothing of
++//! them does with them, and two devices that each decided.
++#![allow(clippy::expect_used)] // A test says what is missing by failing.
++
++use neue_core::ai::report::book::book_notes::{self, BookNotes};
++use neue_core::ai::report::book::review_record::{ReviewRecord, ReviewStatus};
++use neue_core::kotlinx;
++use neue_core::stored::generated::NeuePreferences;
++use neue_core::sync::guide_merge;
++use neue_core::sync::sync::ConflictRule;
++
++fn decided(status: ReviewStatus, at: i64) -> ReviewRecord {
++    let mut one: ReviewRecord = kotlinx::constant(r#"{"revision":"r1","status":"OPEN","reviewer":"Robin"}"#);
++    (one.status, one.at) = (status, at);
++    one
++}
++
++fn times(notes: &BookNotes, key: &str) -> Vec<i64> {
++    notes.history(key).iter().map(|r| r.at).collect()
++}
++
++/// A file as a build before the history wrote it.
++fn before() -> BookNotes {
++    book_notes::read(Some(
++        r#"{"version":1,"marks":[{"block":"a","note":"Mine","at":5}],"reviews":{"p":{"revision":"r1","status":"VERIFIED","at":10}},
++            "reviewScope":"All of it"}"#,
++    ))
++}
++
++#[test]
++fn a_file_from_before_has_no_history_and_is_written_as_it_was() {
++    let old = before();
++    assert!(old.history("p").is_empty());
++    assert!(!book_notes::write(&old).expect("written").contains("reviewHistory"));
++}
++
++#[test]
++fn so_many_of_a_passage_are_kept_the_newest_first() {
++    let mut notes = before();
++    for at in 1..=5 {
++        notes.remember("p", &decided(ReviewStatus::Testing, at), 3);
++    }
++    notes.remember("q", &decided(ReviewStatus::Remove, 9), 3);
++    assert_eq!((times(&notes, "p"), times(&notes, "q")), (vec![5, 4, 3], vec![9]));
++    let again = book_notes::read(Some(&book_notes::write(&notes).expect("written")));
++    assert_eq!(again, notes);
++    assert_eq!(again.history("p")[0], decided(ReviewStatus::Testing, 5));
++    // None from now on: what the passage had goes with its next decision, and no other passage's.
++    notes.remember("p", &decided(ReviewStatus::Open, 11), 0);
++    assert_eq!((times(&notes, "p"), times(&notes, "q")), (vec![], vec![9]));
++}
++
++/// A build that knows nothing of the history keeps it, and reads every decision still. A field put into a decision would have
++/// made that build take the decision itself for one it cannot read.
++#[test]
++fn an_older_build_reads_the_decisions_and_writes_the_history_back() {
++    let mut notes = before();
++    notes.remember("p", &decided(ReviewStatus::Testing, 4), 20);
++    let file = book_notes::write(&notes).expect("written");
++    let opened = book_notes::read(Some(&file));
++    assert!(opened.review("p").is_some() && opened.unread_reviews.is_empty() && opened.review_storage_readable());
++    let edited = opened.tick("a", 1, true, 12);
++    assert_eq!(times(&book_notes::read(Some(&book_notes::write(&edited).expect("written"))), "p"), [4]);
++    let inside = file.replacen(r#""status": "VERIFIED""#, r#""status": "VERIFIED", "past": []"#, 1);
++    assert_ne!(inside, file);
++    assert!(book_notes::read(Some(&inside)).review("p").is_none(), "decisions are read strictly");
++}
++
++/// One in it that does not read is passed over and kept, and a history of another shape is never written over.
++#[test]
++fn what_does_not_read_is_left_alone() {
++    let text = r#"{"reviewHistory":{"p":{"7":{"revision":"r1","status":"LATER","at":7}}}}"#;
++    let mut notes = book_notes::read(Some(text));
++    assert!(notes.history("p").is_empty());
++    notes.remember("p", &decided(ReviewStatus::Open, 8), 20);
++    let out = book_notes::write(&notes).expect("written");
++    assert!(times(&notes, "p") == [8] && out.contains("LATER"), "{out}");
++    let mut other = book_notes::read(Some(r#"{"reviewHistory":["a later build's"]}"#));
++    other.remember("p", &decided(ReviewStatus::Open, 8), 20);
++    assert!(book_notes::write(&other).expect("written").contains("a later build's"));
++}
++
++/// Two devices that each took a decision back since they last met, as builds before this one join them too: neither's is lost,
++/// and what one of them let go for its age does not come back.
++#[test]
++fn both_devices_histories_are_joined() {
++    let file = |notes: &BookNotes| book_notes::write(notes).expect("written").into_bytes();
++    let mut base = before();
++    for at in 1..=3 {
++        base.remember("p", &decided(ReviewStatus::Testing, at), 3);
++    }
++    let (mut mine, mut theirs) = (base.clone(), base.clone());
++    mine.remember("p", &decided(ReviewStatus::Author, 20), 3);
++    theirs.remember("p", &decided(ReviewStatus::External, 30), 20);
++    theirs.remember("q", &decided(ReviewStatus::Remove, 31), 20);
++    for newer in [true, false] {
++        let met = guide_merge::merge(ConflictRule::GuideNotes, Some(&file(&base)), &file(&mine), &file(&theirs), newer);
++        let met = met.expect("joined");
++        let notes = book_notes::read(std::str::from_utf8(&met.bytes).ok());
++        assert_eq!((times(&notes, "p"), times(&notes, "q")), (vec![30, 20, 3, 2], vec![31]));
++        assert!(!met.recover, "nothing competes");
++        assert_eq!(notes.review("p"), base.review("p"));
++    }
++}
++
++#[test]
++fn how_many_are_kept_is_twenty_unless_chosen_and_never_past_a_hundred() {
++    let kept = |text: &str| kotlinx::constant::<NeuePreferences>(text).sanitised().review_history;
++    assert_eq!([kept("{}"), kept(r#"{"reviewHistory":0}"#)], [20, 0]);
++    assert_eq!([kept(r#"{"reviewHistory":-3}"#), kept(r#"{"reviewHistory":5000}"#)], [0, 100]);
++}
+diff --git a/rust/crates/neue-lanes/tests/coverage.rs b/rust/crates/neue-lanes/tests/coverage.rs
+index dd5eb6b03..b8872cfff 100644
+--- a/rust/crates/neue-lanes/tests/coverage.rs
++++ b/rust/crates/neue-lanes/tests/coverage.rs
+@@ -1520,6 +1520,16 @@ const NAMED_AS: &[(&str, &str)] = &[
+ /// somewhere besides where it is declared, and no runner names it (an entry a runner has made needless fails).
+ const THROUGH: &[(&str, &str, &str)] = &[
+     ("ai/course/browse_guard.rs", "is_link", "course-guard's click reaches it through click_refusal"),
++    (
++        "ai/report/book/book_notes.rs",
++        "history",
++        "neue-core's own tests/review_history.rs: Rust's own, with no Kotlin; its file is asked by guide-review and sync-guide-merge",
++    ),
++    (
++        "ai/report/book/book_notes.rs",
++        "remember",
++        "neue-core's own tests/review_history.rs: Rust's own, with no Kotlin; its file is asked by guide-review and sync-guide-merge",
++    ),
+     (
+         "ai/swarm/keep/keeper_verdict.rs",
+         "ONE_MAKER",
+diff --git a/rust/crates/neue-pages/src/reader/reviewing.rs b/rust/crates/neue-pages/src/reader/reviewing.rs
+index 4da7a6c6d..4b1f64eeb 100644
+--- a/rust/crates/neue-pages/src/reader/reviewing.rs
++++ b/rust/crates/neue-pages/src/reader/reviewing.rs
+@@ -110,6 +110,9 @@ pub fn save(app: &App, id: &str, base: &BookNotes, with: Checked<'_>, change: &C
+             if let Some(problem) = guide_review::problem(item, &record, shelf::now()) {
+                 return Err(problem);
+             }
++            if let Some(past) = latest.review(&key).filter(|past| **past != record) {
++                next.remember(&key, past, usize::try_from(app.settings().review_history).unwrap_or(0));
++            }
+             match next.reviews.iter_mut().find(|(k, _)| *k == key) {
+                 Some((_, was)) => *was = record,
+                 None => next.reviews.push((key, record)),
+diff --git a/rust/crates/neue-pages/tests/guide_reviews.rs b/rust/crates/neue-pages/tests/guide_reviews.rs
+index 0e22fcc0d..8830dfa5b 100644
+--- a/rust/crates/neue-pages/tests/guide_reviews.rs
++++ b/rust/crates/neue-pages/tests/guide_reviews.rs
+@@ -187,6 +187,30 @@ fn changed_text_or_scope_cannot_receive_an_older_decision() {
+     assert!(desk.notes().reviews.is_empty());
+ }
+ 
++/// The decision that another takes the place of stays behind it, as many as the person keeps.
++#[test]
++fn a_decision_changed_stays_in_the_passages_history() {
++    let mut desk = Desk::wide();
++    desk.save(&scoped(), &Change::Decision("a", question("a"))).expect("saved");
++    assert!(desk.notes().history("a").is_empty());
++    let decided = |desk: &Desk, status: ReviewStatus, at: i64| {
++        let record = ReviewRecord { status, at, ..desk.notes().review("a").expect("decided").clone() };
++        desk.save(&desk.notes(), &Change::Decision("a", record)).expect("saved");
++    };
++    let first = desk.notes().review("a").expect("decided").clone();
++    decided(&desk, ReviewStatus::Testing, first.at + 1);
++    decided(&desk, ReviewStatus::Open, first.at + 2);
++    let past = desk.notes().history("a");
++    assert_eq!(past.iter().map(|r| r.status).collect::<Vec<_>>(), [ReviewStatus::Testing, first.status]);
++    desk.hands.app.update_settings(|s| s.review_history = 1);
++    decided(&desk, ReviewStatus::Testing, first.at + 3);
++    assert_eq!(desk.notes().history("a").len(), 1);
++    // The same decision saved again takes nobody's place.
++    let same = desk.notes().review("a").expect("decided").clone();
++    desk.save(&desk.notes(), &Change::Decision("a", same)).expect("saved");
++    assert_eq!(desk.notes().history("a").len(), 1);
++}
++
+ #[test]
+ fn importing_questions_is_version_bound_and_searchable() {
+     let desk = Desk::wide();

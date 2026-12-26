@@ -6,7 +6,7 @@
 use std::time::{Duration, UNIX_EPOCH};
 
 use neue_core::sync::sha256;
-use neue_profile::DataRoot;
+use neue_profile::{DataRoot, Refusal};
 
 /// The duel in play (`Duels.CURRENT`).
 pub const CURRENT: &str = "current.json";
@@ -149,11 +149,20 @@ impl Store {
 
     /// `write(name, text)`: why it could not be, when it could not.
     pub fn write(&self, name: &str, text: &str) -> Result<(), String> {
+        self.put(name, |root, file| root.write(file, text.as_bytes()))
+    }
+
+    /// The same for what took hours, tried again for half a minute where another program holds the file (B1085). Never on the window's
+    /// thread.
+    pub fn insist(&self, name: &str, text: &str) -> Result<(), String> {
+        self.put(name, |root, file| neue_profile::insist(|| root.write(file, text.as_bytes())))
+    }
+
+    fn put(&self, name: &str, write: impl FnOnce(&DataRoot, &str) -> Result<(), Refusal>) -> Result<(), String> {
         let Some(root) = &self.root else { return Ok(()) };
         let file = self.path(name);
         let folder = file.rsplit_once('/').map_or(self.folder, |(folder, _)| folder);
-        root.create_dir(folder).map_err(|refusal| refusal.to_string())?;
-        root.write(&file, text.as_bytes()).map_err(|refusal| refusal.to_string())
+        root.create_dir(folder).and_then(|()| write(root, &file)).map_err(|refusal| refusal.to_string())
     }
 
     /// `list(folder, ends)`: the files of a folder under the page's own whose names end so, in no order.

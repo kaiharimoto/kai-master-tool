@@ -111,7 +111,8 @@ fn asks(input: &Value) -> Value {
         let none = said(l.room(None).map(|r| r.id.clone()));
         let named = said(l.room(Some("r1")).map(|r| r.name.clone()));
         let leaving = said(l.room(Some("r1")).and_then(|r| r.leaving("m1")));
-        json!([answer, format!("{} {} {nick} {none} {named} {leaving}", rooms.join(" "), seats.join(" "))])
+        let absent = said(l.room(Some("r1")).and_then(|r| r.absent("m1")).map(|(i, why)| format!("{i} {why}")));
+        json!([answer, format!("{} {} {nick} {none} {named} {leaving} {absent}", rooms.join(" "), seats.join(" "))])
     };
     list(input, "asks").iter().map(one).collect()
 }

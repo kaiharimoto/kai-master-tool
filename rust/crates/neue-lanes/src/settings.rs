@@ -8,6 +8,7 @@ use neue_core::prep::dates;
 use neue_core::settings::settings_catalog::{self, SettingsFamily, SettingsTopic};
 use neue_core::start::start_steps::{self, StartState, StartStep};
 use neue_core::stored::generated::StartPrefs;
+use neue_core::update::notes_text;
 use neue_core::update::release_track::{self, CpuArch, DesktopOs, Release, ReleaseAsset, Track, Update};
 use serde_json::{Value, json};
 
@@ -257,6 +258,10 @@ pub fn release_track(input: &Value) -> Value {
         "name" => {
             let name = release_track::installer_name(text(input, "version"), system(input), arch(input));
             json!(name.split('-').collect::<Vec<&str>>())
+        }
+        "notes" => {
+            let lines = notes_text::lines(text(input, "notes"));
+            json!(lines.iter().map(|line| json!([line.text, line.heading])).collect::<Vec<Value>>())
         }
         other => panic!("no op {other:?}"),
     }

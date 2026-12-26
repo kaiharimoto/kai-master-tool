@@ -3,8 +3,8 @@
 
 use super::sim_judge::SimJudge;
 use super::synthetic_deck::{PAIR_EFFECTS, SyntheticDeck};
+use crate::everywhere::exp;
 use crate::shootout::bench::shootout_run::fit;
-use crate::shootout::math::everywhere::exp;
 use crate::shootout::math::logistic::Normal;
 use crate::shootout::model::fitter::Fit;
 use crate::shootout::model::ratings::{Contrast, Target};

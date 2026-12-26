@@ -13,6 +13,7 @@ pub mod files;
 pub mod judge;
 pub mod keeper;
 mod land;
+mod looks;
 pub mod measures;
 pub mod review;
 pub mod scheduler;
@@ -42,6 +43,7 @@ use crate::crews::running::{App, Crews};
 use crate::remote::{Files, kept};
 use crate::sleep::Sleep;
 use campaigns::Campaigns;
+use looks::Looks;
 pub use measures::{Series, Told as SeriesTold, Verdict as SeriesVerdict};
 use unit::Unit;
 
@@ -58,6 +60,8 @@ pub(crate) fn held<T: ?Sized>(of: &Mutex<T>) -> MutexGuard<'_, T> {
     of.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
 /// A moment as this desk's calendar has it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Local {
@@ -67,6 +71,8 @@ pub struct Local {
     pub hour: i32,
     /// The ISO week, `2099-W05`.
     pub week: String,
+    /// The moment in words, as the app's lists say one: `31 Jan 2099, 07:05`.
+    pub words: String,
 }
 
 impl Local {
@@ -82,9 +88,12 @@ impl Local {
         let (of_year, _, _) = civil(thursday);
         let first = days_to(of_year);
         let hour = i32::try_from(here.rem_euclid(86_400_000) / 3_600_000).unwrap_or(0);
+        let minute = here.rem_euclid(3_600_000) / 60_000;
+        let of_month = usize::try_from(month - 1).ok().and_then(|m| MONTHS.get(m)).copied().unwrap_or_default();
         Self {
             day: format!("{year:04}-{month:02}-{day:02}"),
             hour,
+            words: format!("{day} {of_month} {year}, {hour:02}:{minute:02}"),
             week: format!("{of_year}-W{:02}", (thursday - first) / 7 + 1),
         }
     }
@@ -155,6 +164,23 @@ pub trait Home: Send + Sync {
     fn tells(&self, words: &str);
     /// What is shown of Heavy Swarm is another.
     fn changed(&self);
+    /// A test's seam: how long a campaign's loop rests between two steps.
+    fn tick_ms(&self) -> i64 {
+        campaigns::TICK_MS
+    }
+    /// A test's seam: called in moments another hand could fall into, for the test to hold them open.
+    fn moment(&self, _: Moment) {}
+}
+
+/// The moments a test can hold open ([`Home::moment`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Moment {
+    /// The last look of the loop over waiting drafts found none, and it has not ended.
+    HandLoopEnds,
+    /// What an app that ended left under way was read, and is about to be queued again.
+    LoopBegins,
+    /// No campaign was seen to run, and the computer is still held awake.
+    NoneRuns,
 }
 
 /// Heavy Swarm, for the app's life.
@@ -179,8 +205,8 @@ pub(crate) struct Of {
     /// Raised by each draft saved: what [`Swarms::drafts_of`] read is read again after it.
     pub drafts_at: AtomicU64,
     pub drafts_read: Mutex<BTreeMap<String, (u64, Vec<Draft>)>>,
-    /// The hand's drafts that wait are being tried again.
-    pub hand_waits: AtomicBool,
+    /// The loop that tries the hand's drafts that wait again.
+    pub hand_waits: Looks,
     /// Ends every loop and unit when it is let go of.
     pub closing: Stop,
     pub feed: Mutex<Option<SwarmFeed>>,
@@ -259,7 +285,7 @@ impl Swarms {
                 judging: Turnstile::default(),
                 drafts_at: AtomicU64::new(0),
                 drafts_read: Mutex::default(),
-                hand_waits: AtomicBool::new(false),
+                hand_waits: Looks::default(),
                 closing: Stop::new(),
                 feed: Mutex::default(),
                 reading: AtomicBool::new(false),

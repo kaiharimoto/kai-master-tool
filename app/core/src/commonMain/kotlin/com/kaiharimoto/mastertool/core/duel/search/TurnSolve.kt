@@ -29,6 +29,11 @@ object TurnSolve {
     /** The same, when the seat sees everything (full knowledge): their cards are known, and still used for nothing. */
     const val ASSUMES_SEEN = "Assuming they use nothing they hold, and that battle goes by the printed ATK and DEF."
 
+    /** Said where the line has no step in it: every line was searched, or the search was cut short before it found a better one (B175). */
+    fun nothing(complete: Boolean): String =
+        if (complete) "Nothing is worth doing: end the turn as it stands."
+        else "The search was cut short before it found anything better than ending the turn as it stands."
+
     /** Why [seat] cannot have its turn solved on [game] now, or null. */
     fun refusal(game: DuelGame, seat: Int): String? {
         val s = game.state

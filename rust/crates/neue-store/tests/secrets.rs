@@ -252,3 +252,32 @@ fn a_folder_that_cannot_be_listed_loses_nothing() {
         after.remove("b").expect("gone");
     }
 }
+
+/// On Windows a keys file another program has open, and shares for reading alone, cannot be replaced: the person is told, every key is
+/// as it was, no copy lies beside them, and once the program lets go the key is kept (B1012).
+#[cfg(windows)]
+#[test]
+fn keys_held_by_another_program_are_whole_and_a_new_one_is_not_called_kept() {
+    use std::os::windows::fs::OpenOptionsExt;
+    const FILE_SHARE_READ: u32 = 1;
+    let (_dir, root) = root();
+    let secrets = Secrets::new(root.clone(), None);
+    secrets.put("one", "1").expect("kept");
+    let at = root.file_path("secrets/credentials.json").expect("its place");
+    let before = std::fs::read(&at).expect("read");
+    let held = std::fs::OpenOptions::new().read(true).share_mode(FILE_SHARE_READ).open(&at).expect("held");
+    let said = Err("The keys file could not be written.".to_string());
+    assert_eq!((secrets.put("two", "2"), secrets.remove("one")), (said.clone(), said));
+    assert_eq!((secrets.get("one").as_deref(), secrets.get("two")), (Some("1"), None));
+    assert_eq!(std::fs::read(&at).expect("read"), before);
+    let there = std::fs::read_dir(at.parent().expect("its folder")).expect("read").count();
+    assert_eq!(there, 1, "and no other copy is left");
+    // Let go of while the key is being kept, as a virus scanner does: it is tried again, and nobody is told anything.
+    let scanner = std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        drop(held);
+    });
+    secrets.put("two", "2").expect("kept as soon as it is let go");
+    scanner.join().expect("let go");
+    assert_eq!((secrets.get("one").as_deref(), secrets.get("two").as_deref()), (Some("1"), Some("2")));
+}

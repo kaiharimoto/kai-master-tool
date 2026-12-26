@@ -706,8 +706,9 @@ data class NeuePreferences(
         const val MAX_INSPECTOR_WIDTH = 640f
         const val MIN_POOL_COLUMNS = 2
         const val MAX_POOL_COLUMNS = 12
-        const val MIN_WINDOW_WIDTH = 1024f
-        const val MIN_WINDOW_HEIGHT = 680f
+        /** The least a window kept is taken for one: less than any screen has room for (`WindowPlace.least` is a screen's own). */
+        const val MIN_WINDOW_WIDTH = 320f
+        const val MIN_WINDOW_HEIGHT = 240f
         const val DEFAULT_FOIL = "holo"
         const val DEFAULT_FOIL_NAMES = "foil"
         const val CONTRAST_STANDARD = "standard"

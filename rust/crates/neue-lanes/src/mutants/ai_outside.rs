@@ -395,8 +395,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "web-guard",
         file: CACHE,
-        from: "age < WEEK && ",
-        to: "age <= WEEK && ",
+        from: "(-SKEW..WEEK)",
+        to: "(-SKEW..=WEEK)",
         what: "served a week and no less",
     },
     Mutant {

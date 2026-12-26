@@ -273,4 +273,8 @@ impl Typed for Cards {
         self.len() == other.len()
             && self.uids.iter().zip(&self.held).all(|(u, card)| other.get(*u).is_some_and(|theirs| card.same(theirs)))
     }
+
+    fn samples<M: kotlinx::samples::Maker>(maker: &mut M) -> Vec<Element> {
+        kotlinx::Map::<i32, CardInst>::samples(maker)
+    }
 }

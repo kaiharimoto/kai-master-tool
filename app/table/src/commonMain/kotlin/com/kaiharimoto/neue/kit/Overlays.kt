@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
+import com.kaiharimoto.mastertool.core.input.DeskShortcuts
 import com.kaiharimoto.mastertool.core.input.TouchMetrics
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.mutableStateListOf
@@ -123,8 +124,8 @@ data class MenuEntry(
     val onClick: (() -> Unit)? = null,
 )
 
-/** A menu open at a point in the window, one at a time. */
-data class MenuSpec(val at: Offset, val entries: List<MenuEntry>)
+/** A menu open at a point in the window, one at a time. [beneath] hears where a press that closes it fell; most menus spend it. */
+data class MenuSpec(val at: Offset, val entries: List<MenuEntry>, val beneath: ((Offset) -> Unit)? = null)
 
 /**
  * Something anchored above the page but inside the window's own layer: a
@@ -185,16 +186,17 @@ fun OverlayLayer(overlays: Overlays) {
  * that closes it on a press anywhere else — the press is spent on closing.
  */
 @Composable
-fun AnchoredBox(at: Offset, onDismiss: () -> Unit, content: @Composable () -> Unit) {
+fun AnchoredBox(at: Offset, onDismiss: () -> Unit, beneath: ((Offset) -> Unit)? = null, content: @Composable () -> Unit) {
     Box(Modifier.fillMaxSize()) {
         Box(
-            Modifier.fillMaxSize().pointerInput(Unit) {
+            Modifier.fillMaxSize().pointerInput(beneath) {
                 awaitPointerEventScope {
                     while (true) {
                         val event = awaitPointerEvent()
                         if (event.type == PointerEventType.Press) {
                             event.changes.forEach { it.consume() }
                             onDismiss()
+                            beneath?.invoke(event.changes.first().position)
                         }
                     }
                 }
@@ -220,7 +222,7 @@ fun MenuLayer(spec: MenuSpec?, onDismiss: () -> Unit) {
     // In the window's own layer rather than a Popup, so the cursor is drawn over it.
     // Esc reaches it through the window's key handler (NeueState.dismissTop).
     // Taller than the window (a phone lying down, v1.3.5), the menu scrolls inside it.
-    AnchoredBox(spec.at, onDismiss) { Box(Modifier.verticalScroll(rememberScrollState())) { Menu(spec.entries, onDismiss) } }
+    AnchoredBox(spec.at, onDismiss, spec.beneath) { Box(Modifier.verticalScroll(rememberScrollState())) { Menu(spec.entries, onDismiss) } }
 }
 
 /**
@@ -231,6 +233,7 @@ fun MenuLayer(spec: MenuSpec?, onDismiss: () -> Unit) {
  */
 @Composable
 fun Menu(entries: List<MenuEntry>, onDismiss: () -> Unit, modifier: Modifier = Modifier.widthIn(min = MENU_MIN, max = 320.dp)) {
+    val keys = LocalHardwareKeyboard.current
     Column(Modifier.holdOver().padding(horizontal = MENU_INSET - WORD_PAD, vertical = NuGrid.unit * 2).then(modifier)) {
         entries.forEachIndexed { i, entry ->
             if (entry.separatorBefore && i > 0) Spacer(Modifier.height(NuGrid.line / 2))
@@ -240,7 +243,8 @@ fun Menu(entries: List<MenuEntry>, onDismiss: () -> Unit, modifier: Modifier = M
             } else {
                 MenuRow(
                     text = entry.label,
-                    hint = entry.hint,
+                    // A key is said only where there are keys (B1277).
+                    hint = entry.hint?.takeIf { keys || it !in CHORDS },
                     danger = entry.danger,
                     enabled = entry.enabled,
                     reason = entry.reason,
@@ -253,6 +257,9 @@ fun Menu(entries: List<MenuEntry>, onDismiss: () -> Unit, modifier: Modifier = M
     }
 }
 
+/** Every key the app answers to, as a menu writes it. */
+private val CHORDS by lazy { DeskShortcuts.all.mapTo(HashSet()) { DeskShortcuts.kbd(it.chord) } }
+
 /** Swallows clicks so nothing under an overlay reacts. */
 private fun Modifier.blockClicks() = pointerInput(Unit) {
     awaitPointerEventScope { while (true) awaitPointerEvent() }
@@ -263,6 +270,9 @@ private val LOW = 260.dp
 
 /** What a body that scrolls itself is given there, about what a phone lying down gives it with no keyboard. */
 private val LOW_BODY = 240.dp
+
+/** About what stands round a dialog's body: its margins, its title, a line or two of description and its actions. */
+private val AROUND = 200.dp
 
 /**
  * A dialog (§6.10): **words on a paper field** over the veil. The page recedes behind it and the dialog stands on an
@@ -275,6 +285,10 @@ private val LOW_BODY = 240.dp
  * line rather than run off the edge. [scrolls] is false for a body that scrolls itself (a lazy grid) at a height it sets;
  * that height is capped by the window all the same. In a window under [LOW] all of it scrolls, title and footer too, and a
  * body that scrolls itself has [LOW_BODY] at the most.
+ *
+ * [least] is the least height a body of several parts that scrolls itself can be used in (Ai's brain, Replays). In a window that
+ * leaves less for it, by about what a title, a line of description and a footer take, all of it scrolls round a body a third as
+ * tall again.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -286,6 +300,7 @@ fun NuDialog(
     description: String? = null,
     footer: (@Composable RowScope.() -> Unit)? = null,
     scrolls: Boolean = true,
+    least: Dp = 0.dp,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val overlays = LocalOverlays.current
@@ -312,7 +327,9 @@ fun NuDialog(
         val field = margin
         // Where a soft keyboard leaves too little of the window, the title and the actions go with what they stand round:
         // between them its words had no room at all on a phone lying down.
-        val low = tall < LOW
+        val letters = LocalDensity.current.fontScale
+        val low = tall < LOW || (least > 0.dp && tall < (least + AROUND) * letters)
+        val lowBody = maxOf(LOW_BODY, least * letters * (4f / 3f))
         val rows = rememberScrollState()
         // The field with the keys is brought back into sight as the dialog turns low, where a keyboard comes in one step (Android
         // before 11): what scrolls is another box from then on, which keeps no field in sight that it did not show before.
@@ -346,7 +363,7 @@ fun NuDialog(
             ) {
                 if (description != null) Words(description, Modifier.padding(top = NuGrid.unit * 2), maxLines = 6)
                 Column(
-                    Modifier.padding(top = NuGrid.line).then(if (low && !scrolls) Modifier.heightIn(max = LOW_BODY) else Modifier),
+                    Modifier.padding(top = NuGrid.line).then(if (low && !scrolls) Modifier.heightIn(max = lowBody) else Modifier),
                     content = content,
                 )
             }

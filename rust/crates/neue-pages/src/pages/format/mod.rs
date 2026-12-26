@@ -9,7 +9,7 @@ mod matchups;
 use neue_core::kotlin;
 use neue_core::stored::generated::DeckWeb;
 use neue_kit::kit::{ActionStyle, Kit, Role};
-use neue_kit::layout::{Along, Bias, Modifier, Node};
+use neue_kit::layout::{Along, Bias, INFINITY, Modifier, Node};
 use neue_kit::press::Press;
 use neue_store::decks::StoredDeck;
 use skia_safe::textlayout::TextAlign;
@@ -69,6 +69,9 @@ const SHARES: [i32; 9] = [5, 10, 15, 20, 25, 30, 35, 40, 50];
 
 /// Sizes in dp: the list of webs, a row of it, a cover, and the least a tile is wide.
 const LIST: f32 = 248.0;
+
+/// The page's width, in dp, under which its webs stand over the one open, as on a phone.
+const ONE_COLUMN: f32 = 460.0;
 const LISTED: f32 = 36.0;
 const COVER: (f32, f32) = (40.0, 58.0);
 const TILE_LEAST: f32 = 208.0;
@@ -83,7 +86,7 @@ impl Page for Format {
 
     fn body(&self, kit: &Kit, app: &App, room: Room) -> Node {
         let Some(webs) = app.held::<Webs>() else { return Node::space().with(Modifier::FillMaxSize) };
-        Sheet { kit, app, webs, page: self, phone: app.builder.form.phone() }.draw(room)
+        Sheet { kit, app, webs, page: self, phone: parts::headed_under(kit, app, room, ONE_COLUMN) }.draw(room)
     }
 
     fn bar<'a>(&'a self, kit: &'a Kit, app: &'a App, room: Room) -> Bar<'a> {
@@ -360,10 +363,9 @@ fn export_menu(web: &str, at: (f32, f32)) -> Menu {
 
 /// The web as a `.ydkw`, kept where the person says or handed to the share sheet.
 fn export(app: &mut App, web: &str, share: bool) {
-    let Some(webs) = app.held::<Webs>() else { return };
-    let Some(web) = webs.library().by_id(Some(web)) else { return };
+    let Some(web) = app.held::<Webs>().and_then(|webs| webs.library().by_id(Some(web))).cloned() else { return };
     let name = format!("{}.ydkw", if kotlin::is_blank(&web.name) { "web" } else { &web.name });
-    match webs.file_text(web) {
+    match app.with(|webs: &mut Webs, app| webs.file_text(app, &web)) {
         Ok(text) if share => app.asked.push(Ask::ShareFile { name, text }),
         Ok(text) => app.asked.push(Ask::Keep { name, text }),
         Err(why) => app.note(format!("{name} could not be written: {why}")),
@@ -380,7 +382,7 @@ fn ask_delete(app: &mut App, web: &DeckWeb) {
             "The web and its {} decks will be removed from this {here}. Export it as a .ydkw first to keep a copy. This \
              cannot be undone.",
             web.entries.len()
-        ),
+        ) + crate::sync::deletes_too(app),
         does: "Delete the web".into(),
         width: 420.0,
         deed: std::rc::Rc::new(move |app: &mut App| {
@@ -405,7 +407,7 @@ fn ask_remove(app: &mut App, deck: &str) {
             "The deck leaves {} and is deleted: a web's decks are nowhere else. Copy it to your library first to \
              keep it. This cannot be undone.",
             web.name
-        ),
+        ) + crate::sync::deletes_too(app),
         does: "Remove the deck".into(),
         width: 420.0,
         deed: std::rc::Rc::new(move |app: &mut App| {
@@ -638,9 +640,17 @@ impl Sheet<'_> {
     /// The web's name, written where it stands.
     fn name(&self, web: &DeckWeb) -> Node {
         let (said, caret) = parts::written(self.page.writing.as_ref(), NAME, &web.name);
-        self.kit.typed_as(said, Role::Title, caret, None).outside(vec![
+        let mut field = self.kit.typed_as(said, Role::Title, caret, None);
+        let mut high = self.px(4.0) + (28.0 * self.kit.sp(Role::Title)).ceil() as i32;
+        if self.kit.touch {
+            // As high as a finger is given, the space under it with it (B1053).
+            let least = self.px(44.0);
+            field = Node::stack((Bias::START, Bias::CENTER), vec![field]).with(Modifier::HeightIn(least, INFINITY));
+            high = high.max(self.px(4.0) + least);
+        }
+        field.outside(vec![
             Modifier::FillMaxWidth,
-            Modifier::HeightIn(0, self.px(4.0) + (28.0 * self.kit.sp(Role::Title)).ceil() as i32),
+            Modifier::HeightIn(0, high),
             Modifier::Clip,
             Modifier::Press(Press::field(NAME).caption("Rename")),
             Modifier::Padding(0, 0, 0, self.px(4.0)),
@@ -681,7 +691,7 @@ impl Sheet<'_> {
             let on = *v == view;
             kit.chosen_word(v.title(), on, on).pressing(Press::new(format!("{VIEW}{i}")))
         });
-        let mut line = vec![Node::row(0, Bias::CENTER, words.collect())];
+        let mut line = vec![kit.across(0, words.collect())];
         if !self.phone {
             let said = match view {
                 View::Matchups => "How each of your decks sides against the field.".to_string(),

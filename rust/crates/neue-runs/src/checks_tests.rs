@@ -119,13 +119,8 @@ fn a_wrong_claim_is_said_under_the_answer_and_put_right_once() {
         assert!(!looks.contains(&format!("\"name\":\"{tool}\"")), "{tool}");
     }
     assert!(!looks.contains("Can it attack?"), "a fresh mind is told the answer and not the talk");
-    // It is written by a thread of its own, a moment after it is said.
-    let at = format!("ai/sessions/{}.json", talk.id);
-    let kept = |room: &Room| {
-        let kept = room.root.read(&at).ok()?;
-        String::from_utf8_lossy(&kept).contains("The lantern attacks for 9000").then_some(())
-    };
-    room.until("the check to be kept with its conversation", |room| kept(room));
+    let kept = room.root.read(&format!("ai/sessions/{}.json", talk.id)).expect("kept");
+    assert!(String::from_utf8_lossy(&kept).contains("The lantern attacks for 9000"));
     assert!(reads(&mut room).contains(SAID));
 }
 

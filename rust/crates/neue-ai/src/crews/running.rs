@@ -25,6 +25,7 @@ use neue_core::ai::crew::crew_history::{self, CrewHistory};
 use neue_core::ai::crew::crew_log::{self, CrewEntry};
 use neue_core::ai::crew::crew_rules::CrewBounds;
 use neue_core::ai::crew::run_profile::{self, RunProfile};
+use neue_core::ai::crew::schedules;
 use neue_core::ai::memory::ai_memory;
 use neue_core::ai::providers::prices;
 use neue_core::ai::providers::providers::{self, Wire};
@@ -106,6 +107,13 @@ pub trait App: Send + Sync {
     fn session(&self, conversation: &str) -> Option<AiSession>;
     /// `ai.files.saveSession(s)`: a conversation kept that is not the panel's.
     fn keep(&self, session: &AiSession);
+    /// A scheduled run's report kept in its conversation: in the panel's own copy where it is open there, or the next save of the
+    /// panel's would write over it.
+    fn report(&self, conversation: &str, words: &str, now: i64) {
+        if let Some(run) = self.session(conversation) {
+            self.keep(&schedules::reported(&run, words, now));
+        }
+    }
     /// Waits until every conversation kept so far is on the disk.
     fn saved(&self);
     /// Whether `conversation` is the panel's, and whether it answers now.
@@ -579,6 +587,11 @@ impl Crews {
         held(&self.0.jobs_alive).remove(holder);
     }
 
+    /// The same for the app that closes, `most` at the longest: a Stop of a moment ago is not to be undone by its next launch.
+    pub fn settle_within(&self, most: Duration) -> bool {
+        self.0.keeper.settle_within(most)
+    }
+
     /// Until everything written so far is on the disk.
     pub fn settle(&self) {
         self.0.keeper.settle();
@@ -604,6 +617,21 @@ impl Crews {
         })
     }
 
+    /// `left(conversation)`: its crew as it stands: the open one, or as its latest log leaves it, which [`Crews::of`] would begin
+    /// anew once its run is over. None when it has none.
+    ///
+    /// # Errors
+    ///
+    /// Its log is there and does not read.
+    pub(super) fn left(&self, conversation: &str) -> Result<Option<CrewSnapshot>, String> {
+        if let Some(open) = self.opened(conversation).filter(|open| !open.shut) {
+            return Ok(Some(open.crew.snapshot()));
+        }
+        let latest = self.latest_log(&folder(conversation));
+        let text = latest.map_or(Ok(None), |(_, file)| kept(&*self.0.files, &file))?;
+        Ok(text.map(|text| crew_fold::fold(&crew_log::read(&text), true)))
+    }
+
     /// `providersBegunOn(conversation, task)`: the providers of the connections its tasks began on, `task`'s alone when it is
     /// given: a task taken up again runs there, whatever the panel and the routes use now. Read from its latest log while the crew
     /// is not open.
@@ -612,13 +640,7 @@ impl Crews {
     ///
     /// That log is there and does not read, so where they began is not known.
     pub fn providers_begun_on(&self, conversation: &str, task: Option<&str>) -> Result<Vec<String>, String> {
-        let crew = if let Some(open) = self.opened(conversation).filter(|open| !open.shut) {
-            open.crew.snapshot()
-        } else {
-            let latest = self.latest_log(&folder(conversation));
-            let text = latest.map_or(Ok(None), |(_, file)| kept(&*self.0.files, &file))?;
-            crew_fold::fold(&text.map(|text| crew_log::read(&text)).unwrap_or_default(), true)
-        };
+        let crew = self.left(conversation)?.unwrap_or_default();
         let tasks = crew.tasks.iter().filter(|t| task.is_none_or(|task| t.id == task));
         let began: Vec<&str> = tasks.filter_map(|t| Some(t.lane.split_once(':')?.1)).collect();
         let on = self.0.app.prefs().connections.into_iter().filter(|c| began.contains(&c.id.as_str()));

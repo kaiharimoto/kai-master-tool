@@ -1,7 +1,7 @@
 //! What holds the window, measured and never held to a number a machine might miss:
 //! `cargo test --release -p neue-pages --test speed -- --ignored --nocapture --test-threads 1`.
 
-mod common;
+use neue_pages_common as common;
 
 use std::time::{Duration, Instant};
 

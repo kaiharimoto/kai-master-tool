@@ -289,6 +289,13 @@ pub const MUTANTS: &[Mutant] = &[
         what: "a hand-made chain link taken as spell speed 3",
     },
     Mutant {
+        lane: "fx-rules",
+        file: RULES,
+        from: "Some(c) if c.type_ == CardType::Trap => 2,",
+        to: "Some(c) if c.type_ == CardType::Trap => 3,",
+        what: "a Normal Trap as fast as a Counter Trap",
+    },
+    Mutant {
         lane: "fx-codec",
         file: SCRIPT,
         from: "bare.filter(|bare| !matches!(bare, Element::Object(_)))",

@@ -221,7 +221,7 @@ fn is_picture(bytes: &[u8]) -> bool {
 /// What a picture that could not be kept stands for: by the system's number for it, for its words are in the person's
 /// language, and by those words alone, for the path beside them may have any in it.
 fn unkept(why: &Refusal) -> &'static str {
-    let Refusal::Io { error, .. } = why else { return AWAY };
+    let (Refusal::Io { error, .. } | Refusal::Held { error, .. }) = why else { return AWAY };
     if why.is_full() || kotlin::contains_ignore_case(error, "space") { FULL } else { AWAY }
 }
 

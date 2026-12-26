@@ -194,14 +194,13 @@ impl WorldDesk {
         app.by == AI && self.opened.get(&app.slug).copied().unwrap_or(0) < app.version
     }
 
-    /// What waits to be written, written now.
-    pub fn flush(&mut self) {
+    /// What waits to be written, written now. Whether nothing was refused.
+    pub fn flush(&mut self) -> bool {
         if self.save_at.take().is_none() || !self.kept {
-            return;
+            return true;
         }
-        if let (Some(id), Ok(text)) = (&self.world, desk_codec::encode(&self.desk)) {
-            let _ = WorldFiles::new(self.root.clone()).write(&Self::file(id), &text);
-        }
+        let (Some(id), Ok(text)) = (&self.world, desk_codec::encode(&self.desk)) else { return true };
+        WorldFiles::new(self.root.clone()).write(&Self::file(id), &text).is_ok()
     }
 
     /// When a desk that changed is to be written, on the wall's clock.

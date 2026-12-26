@@ -6,7 +6,7 @@ pub mod pick;
 
 use neue_core::ai::lab::lab_budget::Day;
 use neue_core::ai::lab::lab_judge::Pick;
-use neue_core::kotlin;
+use neue_core::ai::usage::dollars::{self as typed_dollars, Read};
 use neue_core::prep::prep_plan;
 
 use crate::lab::{Labs, waiting};
@@ -103,13 +103,13 @@ fn heard(app: &mut App) -> bool {
 
 /// Cents as dollars are typed (`dollars`).
 pub fn dollars(cents: i32) -> String {
-    format!("{}.{:0>2}", cents / 100, (cents % 100).to_string())
+    typed_dollars::typed(i64::from(cents))
 }
 
-/// What was typed as cents (`cents`); none where it is no number.
+/// What was typed as cents (`cents`); none where it is no plain sum (B1195).
 pub fn cents(text: &str) -> Option<i32> {
-    let cents = (kotlin::to_double_or_null(text)? * 100.0).round_ties_even();
-    Some(cents.clamp(f64::from(i32::MIN), f64::from(i32::MAX)) as i32)
+    let Read::Sum(cents) = typed_dollars::read(text) else { return None };
+    i32::try_from(cents).ok().filter(|_| cents <= typed_dollars::MOST)
 }
 
 #[cfg(test)]
@@ -120,10 +120,9 @@ mod tests {
     fn dollars_are_typed_and_read_as_kotlin_does() {
         assert_eq!([dollars(200), dollars(5), dollars(0), dollars(123_456)], ["2.00", "0.05", "0.00", "1234.56"]);
         assert_eq!(
-            [cents("2"), cents("2."), cents(".5"), cents("0.125"), cents("0.135")],
-            [200, 200, 50, 12, 14].map(Some)
+            [cents("2"), cents("2."), cents(".5"), cents("2,50"), cents("1,250")],
+            [200, 200, 50, 250, 125_000].map(Some)
         );
-        assert_eq!([cents(""), cents("."), cents("1.2.3")], [None; 3]);
-        assert_eq!(cents("9999999999"), Some(i32::MAX));
+        assert_eq!([cents(""), cents("."), cents("1.2.3"), cents("2.500"), cents("10000000")], [None; 5]);
     }
 }

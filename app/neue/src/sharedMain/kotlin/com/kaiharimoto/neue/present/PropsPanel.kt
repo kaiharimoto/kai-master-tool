@@ -190,9 +190,11 @@ private fun SlideProps(h: NeueHolders, p: Presentation, slide: Slide, ctx: Slide
                 Action("Refresh", {
                     scope.launch {
                         val o = h.present.open ?: return@launch
-                        when (val r = ModuleData.refreshed(h, o, slide)) {
+                        val r = ModuleData.refreshed(h, o, slide)
+                        val now = h.present.open ?: return@launch
+                        when (r) {
                             is com.kaiharimoto.mastertool.core.present.modules.Modules.Refreshed.Made ->
-                                h.present.commit(PresentEdits.updateSlide(o, slide.id) { r.slide }, "Refresh ${com.kaiharimoto.mastertool.core.present.modules.Modules.name(ref.type).lowercase()}")
+                                h.present.commit(PresentEdits.updateSlide(now, slide.id) { r.slide }, "Refresh ${com.kaiharimoto.mastertool.core.present.modules.Modules.name(ref.type).lowercase()}")
                             is com.kaiharimoto.mastertool.core.present.modules.Modules.Refreshed.Gone -> h.neue.note = com.kaiharimoto.neue.Note(r.why)
                         }
                     }

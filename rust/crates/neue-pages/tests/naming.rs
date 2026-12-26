@@ -1,6 +1,6 @@
 //! The deck's name typed where it stands in the bar (`DeckNameField`), as a window's hands type it.
 
-mod common;
+use neue_pages_common as common;
 
 use common::hands::Hands;
 use neue_kit::reader::What;

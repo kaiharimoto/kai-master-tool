@@ -156,7 +156,7 @@ impl Crews {
         let me = call.me.map_or(crew_log::ROOT, |me| me.task.as_str());
         Some(match name {
             "agent_roles" => ok(roles(), "Read the roles"),
-            "agent_spawn" => self.spawn_tool(call.me, conversation, asks, input).unwrap_or_else(fail),
+            "agent_spawn" => self.spawn_tool(call, conversation, asks, input).unwrap_or_else(fail),
             "agent_wait" => self.wait_tool(conversation, me, input, call.stop),
             "agent_send" => self.send_tool(conversation, me, input),
             "agent_inbox" => {
@@ -187,7 +187,7 @@ impl Crews {
 
     fn spawn_tool(
         &self,
-        me: Option<&CrewRun>,
+        call: Call<'_>,
         conversation: &str,
         asks: &dyn Asks,
         input: &Object,
@@ -207,7 +207,8 @@ impl Crews {
             return Err(format!("A {} only reads: start a worker to write.", role.name));
         }
         let ask = Ask {
-            caller: me,
+            caller: call.me,
+            stop: Some(call.stop),
             steps: tool_spec::int(input, "steps"),
             claims,
             wait_claims: tool_spec::bool(input, "wait").unwrap_or(true),

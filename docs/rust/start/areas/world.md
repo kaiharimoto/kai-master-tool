@@ -36,6 +36,8 @@ and results. It may never write, reach a file or a network, or say what is hidde
 
 - **A second door.** A script has `ygo.*` and `print`. `neue-script --test shut_in` tries the ways out.
 - **A script on the window's thread**, or one that cannot be stopped.
+- **A script written where an instrument answers.** Ai is told to look for one first; a number only a script printed is said to be a script's, and
+  is no proof.
 - **A window moved past the reducer**: the desk's file and the screen part.
 - **Python switched on by anything but the person.** It has the whole disk.
 

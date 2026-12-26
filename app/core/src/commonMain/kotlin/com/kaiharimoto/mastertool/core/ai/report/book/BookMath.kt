@@ -43,11 +43,16 @@ object BookMath {
         f.message
     }
 
+    /** The deepest nesting read. Past it a formula is refused, where the parser would run out of its stack and close the app. */
+    private const val DEPTH = 300
+
     private class Parser(val s: String) {
         var i = 0
+        private var depth = 0
 
         /** A run of items until a top-level ", " or ")" closes it ([top]: until the end). */
         fun row(top: Boolean): Node {
+            if (++depth > DEPTH) throw Fault("The formula nests past $DEPTH at column ${i + 1}.", i + 1)
             val items = mutableListOf<Node>()
             val words = StringBuilder()
             fun flush() {
@@ -98,6 +103,7 @@ object BookMath {
                 i++
             }
             flush()
+            depth--
             return if (items.size == 1) items[0] else Row(items)
         }
 

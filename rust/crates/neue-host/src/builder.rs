@@ -22,6 +22,7 @@ use neue_pages::scene;
 use neue_pages::shell::{App, Note};
 use neue_pages::webs;
 use neue_profile::DataRoot;
+use neue_store::shelf::Shelf;
 
 /// How long a window that keeps nothing says so.
 const UNKEPT: i64 = 10 * 60 * 1000;
@@ -113,7 +114,7 @@ fn from_scene(folder: &Path) -> Result<App, String> {
 
 /// The pool, the settings and the deck to open with, kept in `root`.
 fn from_root(root: &DataRoot) -> Result<App, String> {
-    let connection = neue_store::open(root).map_err(|why| format!("the database cannot be used: {why}"))?;
+    let connection = neue_store::open(root).map_err(|why| why.to_string())?;
     let cards = neue_store::cards::all(&connection).map_err(|why| why.to_string())?;
     let decks = neue_store::decks::all(&connection).map_err(|why| why.to_string())?;
     let stored = neue_store::prefs::neue_ui(&connection).map_err(|why| why.to_string())?.value;
@@ -138,11 +139,10 @@ fn from_root(root: &DataRoot) -> Result<App, String> {
         state.renew_pool(cards);
     }
     let mut app = App::new(state, Faces::new()).with_settings(stored);
-    app.library = Some(connection);
+    app.library = Some(Shelf::new(connection));
     app.folder = Some(root.clone());
     library::set_aside(&mut app);
     webs::start(&mut app);
-    library::sweep_versions(&app);
     Ok(app)
 }
 
@@ -156,7 +156,7 @@ fn today() -> String {
 /// The pool kept in `root`, read and made ready to search, for the thread that has just brought it up to date: the window stands
 /// still for as long as its own thread reads fourteen thousand cards, a tenth of a second here and more on a small computer.
 pub fn pool_in(root: &DataRoot) -> Result<Arc<CardIndex>, String> {
-    let connection = neue_store::open(root).map_err(|why| format!("the database cannot be used: {why}"))?;
+    let connection = neue_store::open(root).map_err(|why| why.to_string())?;
     let index = CardIndex::build(neue_store::cards::all(&connection).map_err(|why| why.to_string())?);
     Ok(Arc::new(banlists::with_regions(root, &index).unwrap_or(index)))
 }

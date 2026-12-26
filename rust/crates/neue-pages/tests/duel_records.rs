@@ -1,7 +1,7 @@
 //! The finished duels' results: one a duel, under its own id, written as it ends and taken back with the end; what the library
 //! counts of them; and the practice game Prep keeps.
 
-mod common;
+use neue_pages_common as common;
 
 use common::table::{MOMENT, Table, header};
 use neue_core::duel::action::{self, DuelAction};
@@ -59,7 +59,7 @@ fn a_finished_duel_leaves_its_result_once_and_undo_takes_it_back() {
     t.duels(|d, app| d.undo(app));
     assert!(files(&t).is_empty(), "the end taken back, the result goes");
     assert!(t.duel().records.results.is_empty());
-    t.duels(|d, _| d.redo());
+    t.duels(|d, app| d.redo(app));
     assert_eq!(on_disk(&t, "made-up.json").winner, Some(0), "and comes with it again");
     // Ended otherwise, it is another result under the same id.
     t.duels(|d, app| d.undo(app));
