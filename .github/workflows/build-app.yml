@@ -14,6 +14,7 @@ on:
       - 'tools/budgets.json'
       - 'tools/budgets.py'
       - 'tools/compare.py'
+      - 'tools/test_compare.py'
       - 'tools/configs/**'
       - 'tools/harness/**'
       - 'tools/mapper-train/**'
@@ -444,6 +445,7 @@ jobs:
       - name: The same shot twice
         run: |
           tools/shoot.sh --out="$RUNNER_TEMP/again" --measure=true --page=builder --name=builder --groups=true
+          python3 -m unittest discover -s tools -p 'test_compare.py'
           python3 tools/compare.py "$RUNNER_TEMP/studio" "$RUNNER_TEMP/again" "$RUNNER_TEMP/again-compare" --fail-over 0.05
 
       # As shots.yml refuses one: a page with too few colours is a pool that did not sync, or a page that never drew.

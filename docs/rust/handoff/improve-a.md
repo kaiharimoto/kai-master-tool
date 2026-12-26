@@ -189,3 +189,5 @@ hint about a long swipe, whose words six of the studio's pictures hold: to do on
 and B1275 to B1277, from the rows on `r62-book` and `r72a-decks`, since that join is not pushed. Not told, being read still: B1269 to B1271 and B1273.
 
 **26 December, 12:30.** Critic A: **yes** to 113 at `58f3019e6`. 118 named the wrong card on its first hands; mended, for their second round.
+
+**26 December, 12:38.** Critic A: **yes** to 118 at `6d8dc0a0e`. 84 is built: `tools/compare.py` fails where it could not compare, with tests that the studio job runs.

@@ -15,6 +15,10 @@ obvious the moment it is multiplied. A change that moves *nothing* is a change
 that did not happen, and the loop should find that out here rather than on a
 tablet.
 
+    Exits 1 when a shot of `after` could not be compared, since it has another size or none before it, and names it at
+    the end: "nothing moved" is never said of a picture nobody compared. Shots that are in `before` alone are named too, and fail nothing: one
+    page is often shot again and held to a whole folder.
+
     tools/compare.py before after --zoom 520,680,1100,950
         crops both to that box first, for looking at one card rather than a room.
 
@@ -155,11 +159,12 @@ def main():
         return 1
 
     thumbs = [] if sheet_path else None
-    still, barely, moved = [], [], {}
+    still, barely, moved, uncompared = [], [], {}, []
     for name in names:
         old = os.path.join(before, name)
         if not os.path.isfile(old):
             print(f"{name:28s} new — nothing to compare against")
+            uncompared.append(f"{name} (new)")
             if thumbs is not None:
                 thumbs.append((name, "new: nothing to compare against", None, small(load(os.path.join(after, name), box)), None))
             continue
@@ -174,6 +179,8 @@ def main():
             elif pct < BARELY:
                 barely.append(name)
             moved[name] = pct
+        else:
+            uncompared.append(f"{name} (another size)")
 
     print(f"\nsheets in {out}/")
     over = sorted(n for n, pct in moved.items() if fail_over is not None and pct >= fail_over)
@@ -185,8 +192,12 @@ def main():
         print(f"contact sheet: {sheet_path} ({len(thumbs)} shots moved or new)")
     if over:
         print(f"moved {fail_over}% or more: " + ", ".join(f"{n} {moved[n]:.2f}%" for n in over))
-        return 1
-    return 0
+    gone = sorted(set(n for n in os.listdir(before) if n.endswith(".png")) - set(names)) if os.path.isdir(before) else []
+    if gone:
+        print("only before: " + ", ".join(gone))
+    if uncompared:
+        print("not compared: " + ", ".join(uncompared))
+    return 1 if over or uncompared else 0
 
 
 if __name__ == "__main__":
