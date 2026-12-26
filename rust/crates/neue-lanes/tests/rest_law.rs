@@ -438,19 +438,22 @@ fn shipped() -> Vec<(String, String)> {
     for name in APP {
         sources(&crates.join(name).join("src"), &mut files);
     }
-    // What a file brings in for its tests alone stands in a file of its own, in the folder of its name.
+    // What a file brings in for its tests alone stands in a file of its own, in the folder of its name, or beside it where the
+    // file is its folder's own; and what that one brings in, in a folder of its name in turn.
     let of_tests: Vec<PathBuf> = files
         .iter()
         .flat_map(|path| {
             let text = fs::read_to_string(path).expect("a source");
             let names = text.split("#[cfg(test)]\nmod ").skip(1).filter_map(|rest| rest.split_once(';'));
             let names = names.filter(|(name, _)| name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'));
-            names.map(|(name, _)| path.with_extension("").join(format!("{name}.rs"))).collect::<Vec<_>>()
+            let own = ["mod.rs", "lib.rs", "main.rs"].iter().any(|name| path.ends_with(name));
+            let folder = if own { path.parent().expect("a folder").to_path_buf() } else { path.with_extension("") };
+            names.map(|(name, _)| folder.join(format!("{name}.rs"))).collect::<Vec<_>>()
         })
         .collect();
     files
         .into_iter()
-        .filter(|path| !of_tests.contains(path))
+        .filter(|path| !of_tests.iter().any(|of| path == of || path.starts_with(of.with_extension(""))))
         .map(|path| {
             let name = path.strip_prefix(&crates).expect("one of the crates").to_string_lossy().replace('\\', "/");
             let text = fs::read_to_string(&path).expect("a source");
