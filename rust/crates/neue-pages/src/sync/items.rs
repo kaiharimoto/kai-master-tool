@@ -752,6 +752,8 @@ impl SyncLocal for Items<'_> {
         self.together.borrow_mut().settle();
         let told = self.told.take();
         if let Some(over) = self.agrees.borrow().as_ref().filter(|_| !told.is_empty()) {
+            // Every test of a sync asks it: a power cut in between would have it said here, and gone.
+            debug_assert!(!self.together.borrow().owes(), "written down before its folder was waited for");
             memory::took(&self.root, over, told);
         }
     }
