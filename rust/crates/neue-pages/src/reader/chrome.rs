@@ -17,8 +17,8 @@ use super::contents::{Title, rail_opacity};
 use super::item::{Page, WRITE};
 use super::list::{List, first_at};
 use super::page::{
-    CLEAR, CLOSE, CONTENTS, COVER, DRAWER, EDIT, FIND, GO, HEAD_ROOM, HEADING, INDEX, LIST, OTHER, PUBLISH, RETURN,
-    Reader, SHEET, SHEET_BACK, SHEET_CLOSE, SHEET_GO, STILL, STYLE, SUGGEST, TOOLS, UPDATE,
+    BEGIN, CLEAR, CLOSE, CONTENTS, COVER, DRAWER, EDIT, FIND, GO, HEAD_ROOM, HEADING, INDEX, LIST, OTHER, RETURN,
+    Reader, SHARE, SHEET, SHEET_BACK, SHEET_CLOSE, SHEET_GO, STILL, STYLE, SUGGEST, TOOLS, UPDATE,
 };
 use super::tools;
 use crate::parts;
@@ -95,6 +95,8 @@ fn top(reader: &Reader, kit: &Kit, (width, deck): (i32, &str), view: Option<&Vie
     let (authoring, suggesting) = (reader.authoring(), reader.suggesting);
     let plain = ActionStyle::default();
     let on = |on: bool| ActionStyle { toggled: Some(on), ..plain };
+    // What is not on is something to press, and in ink: quiet, it read as switched off for good.
+    let turns = |on: bool| ActionStyle { toggled: on.then_some(true), ..plain };
     let opens = ActionStyle { opens: true, ..plain };
     let act = |words: &str, style: ActionStyle, press: Press| kit.action(words, style).pressing(press);
     let mut row = vec![kit.glyph("\u{d7}", false, false).pressing(Press::labelled(CLOSE, "Close"))];
@@ -121,16 +123,16 @@ fn top(reader: &Reader, kit: &Kit, (width, deck): (i32, &str), view: Option<&Vie
             }
             _ => {}
         }
-        if !suggesting && (!short || authoring) {
+        if !suggesting && room.edit {
             let (words, caption) = if authoring { ("Done", "Finish editing") } else { ("Edit", "Edit the guide") };
-            row.push(act(words, on(authoring), Press::new(EDIT).caption(caption)));
+            row.push(act(words, turns(authoring), Press::new(EDIT).caption(caption)));
         }
         if !authoring && !compact {
             let words = if suggesting { "Suggesting" } else { "Suggest" };
-            row.push(act(words, on(suggesting), Press::new(SUGGEST)));
+            row.push(act(words, turns(suggesting), Press::new(SUGGEST)));
         }
         if !compact {
-            row.push(act("Publish", opens, Press::new(PUBLISH)));
+            row.push(act("Share", opens, Press::new(SHARE)));
         }
         if room.update {
             row.push(act(if stale { "Update (!)" } else { "Update" }, plain, Press::new(UPDATE)));
@@ -306,7 +308,9 @@ impl<'a> View<'a> {
             column.push(self.title(title, current));
         }
         let status = Modifier::Padding(0, self.px(32.0), 0, 0);
-        column.push(sync_status(kit, self.app, &self.reader.deck).outside(vec![Modifier::FillMaxWidth, status]));
+        if crate::sync::on(self.app) {
+            column.push(sync_status(kit, self.app, &self.reader.deck).outside(vec![Modifier::FillMaxWidth, status]));
+        }
         let name = if self.first { CONTENTS } else { "still:reader-contents" };
         let list = Node::column(0, Bias::START, column).outside(vec![
             Modifier::FillMaxWidth,
@@ -526,7 +530,9 @@ fn empty(reader: &Reader, kit: &Kit, app: &App, (width, height): (i32, i32)) -> 
             false,
         ));
     }
-    column.push(sync_status(kit, app, &reader.deck));
+    if crate::sync::on(app) {
+        column.push(sync_status(kit, app, &reader.deck));
+    }
     if let Some((id, title)) = reader.others.first() {
         let more = if reader.others.len() > 1 { ". See Decks for all guides." } else { "." };
         column.push(kit.words(&format!("Guides belong to a saved deck. Another deck has a guide{more}"), false, true));
@@ -535,19 +541,26 @@ fn empty(reader: &Reader, kit: &Kit, app: &App, (width, height): (i32, i32)) -> 
         column.push(open.outside(vec![kit.flush_start()]));
     }
     column.push(kit.words(
-        &format!(
-            "{ai} writes a book about this deck for you to read: what to remember, every line with the board after each \
-             play, where it breaks, each matchup and hands to solve \u{2014} a chapter at a time, from what it knows of the \
-             deck."
-        ),
+        "A guide is a small book about this deck, to read before an event or to give to a friend.",
         false,
         false,
     ));
+    // A file this version cannot read is never begun again over.
+    if !reader.unreadable {
+        let goes = ActionStyle { goes: true, ..ActionStyle::default() };
+        let mine = kit.action("Write it myself", goes).pressing(Press::new(BEGIN));
+        column.push(mine.outside(vec![kit.flush_start()]));
+        column.push(kit.words("Begin with one paragraph. Add more whenever you like.", false, true));
+    }
     let off = !reader.on_builder(app);
     let style = ActionStyle { primary: true, goes: true, disabled: off, ..ActionStyle::default() };
     let press = Press::new(WRITE).unless(off, Some("Open the deck in the builder first"));
-    let write = kit.action("Write the player's guide", style).pressing(press);
-    column.push(write.outside(vec![kit.flush_start()]));
+    if app.settings().ai.enabled {
+        let write = kit.action(&format!("Have {ai} write it"), style).pressing(press);
+        column.push(write.outside(vec![kit.flush_start()]));
+        let does = "It reads the deck and writes a chapter at a time: ten minutes or so. You can change every word.";
+        column.push(kit.words(does, false, true));
+    }
     let pad = kit.px(24.0);
     let words = Node::column(kit.px(14.0), Bias::START, column).outside(vec![Modifier::WidthIn(0, kit.px(480.0))]);
     Node::stack((Bias::CENTER, Bias::CENTER), vec![words])

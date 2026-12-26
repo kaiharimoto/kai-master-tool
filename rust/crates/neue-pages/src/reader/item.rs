@@ -9,7 +9,7 @@ use neue_core::ai::report::book::book_flow::{BookFlow, Piece};
 use neue_core::ai::report::book::book_freshness;
 use neue_core::ai::report::book::book_grid;
 use neue_core::ai::report::book::book_notes::Mark;
-use neue_core::ai::report::book::guide_book::{Block, Hands, LineBlock, Odds, Stepper, Text};
+use neue_core::ai::report::book::guide_book::{self, Block, Hands, LineBlock, Odds, Stepper, Text};
 use neue_core::ai::report::book::ink::Drawing;
 use neue_core::kotlin;
 use neue_kit::kit::{ActionStyle, Kit};
@@ -24,7 +24,7 @@ use super::exports;
 use super::fitted;
 use super::home;
 use super::list::{Flows, List, beside};
-use super::page::{DESIGN, Reader, TAGLINE, WORDS};
+use super::page::{CHAPTER, DESIGN, PARAGRAPH, Reader, TAGLINE, WORDS};
 use super::rows::{self, At, Laid, ORPHANS, Row, SOURCES};
 use crate::parts;
 use crate::shell::App;
@@ -186,8 +186,34 @@ impl Page<'_, '_> {
             let shift = self.px(self.reader.shift(lay));
             (shift, self.px(lay.column * lay.scale), self.px(lay.gap(row.before) * lay.scale))
         };
-        let node = self.inside(row).outside(vec![Modifier::Width(wide), Modifier::Padding(0, above, 0, 0)]);
+        let mut node = self.inside(row);
+        if let Some(adds) = self.adding(i) {
+            node = Node::column(0, Bias::START, vec![node, adds]).with(Modifier::FillMaxWidth);
+        }
+        let node = node.outside(vec![Modifier::Width(wide), Modifier::Padding(0, above, 0, 0)]);
         ((Bias::CENTER.place(wide, room) + shift, 0), node)
+    }
+
+    /// While the guide is being written, under a chapter's last row: another paragraph of it, and under the last another chapter.
+    fn adding(&self, i: usize) -> Option<Node> {
+        let (row, book) = (&self.list.rows[i], self.reader.book.as_ref()?);
+        let at = usize::try_from(row.chapter).ok().filter(|_| self.reader.authoring() && !row.cover)?;
+        let next = self.list.rows.get(i + 1);
+        if next.is_some_and(|next| next.chapter == row.chapter) {
+            return None;
+        }
+        let chapter = book.chapters.get(at).filter(|chapter| !guide_book::is_view(chapter));
+        let word = |words: &str, name: String| {
+            let style = ActionStyle { opens: true, ..ActionStyle::default() };
+            self.kit.action(words, style).pressing(Press::new(name)).outside(vec![self.kit.flush_start()])
+        };
+        let mut words: Vec<Node> = chapter
+            .map(|chapter| word("+ Add a paragraph", format!("{PARAGRAPH}{}", chapter.id)))
+            .into_iter()
+            .collect();
+        words.extend(next.is_none().then(|| word("+ Add a chapter", CHAPTER.to_string())));
+        let above = Modifier::Padding(self.px(self.body_x()), self.px(book_grid::LINE), 0, self.px(book_grid::LINE));
+        (!words.is_empty()).then(|| Node::column(0, Bias::START, words).outside(vec![above]))
     }
 
     /// Whether a row is a stepper's frame that is not the one shown.
@@ -587,7 +613,7 @@ impl Page<'_, '_> {
                 parts::written(noting.map(|n| &n.writing), &name, begun.map_or("", |b| b.text.as_str()));
             let base = noting.map(|n| &n.base).or(begun.map(|b| &b.base));
             let of = |word: &str| if noting.is_some() { word.to_string() } else { format!("{NOTE_OF}{block}|{word}") };
-            let field = self.kit.field_typed(said, None, "What to remember here", caret, None);
+            let field = self.kit.field_typed(said, None, "What to remember here. Only you see it.", caret, None);
             let mut own =
                 vec![field.outside(vec![Modifier::FillMaxWidth, Modifier::Press(Press::field(&name))]).named(&name)];
             let mut words = Vec::new();

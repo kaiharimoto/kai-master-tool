@@ -8,7 +8,7 @@ use neue_kit::tokens::tokens;
 use super::chrome::sync_status;
 use super::exports::{self, Kind};
 use super::item::OPEN;
-use super::page::{DESIGN, EDIT, PASS, PUBLISH, REVIEWS, Reader, STYLE, SUGGEST, TAGLINE, TEACHING, UPDATE};
+use super::page::{DESIGN, EDIT, PASS, REVIEWS, Reader, SHARE, STYLE, SUGGEST, TAGLINE, TEACHING, UPDATE};
 use super::shelf::Books;
 use crate::present::holder;
 use crate::shell::{After, App, Dialog, Drawn, PageId};
@@ -25,7 +25,7 @@ pub fn open_guide(app: &mut App, deck: &str) -> Result<(), String> {
 
 const CLOSE: &str = "tools:close";
 /// What each of the reader's own rows is called, here and on the reader.
-const ASKS: [&str; 10] = [EDIT, SUGGEST, UPDATE, PUBLISH, STYLE, REVIEWS, PASS, TEACHING, OPEN, COPIES];
+const ASKS: [&str; 10] = [EDIT, SUGGEST, UPDATE, SHARE, STYLE, REVIEWS, PASS, TEACHING, OPEN, COPIES];
 
 /// The dialog, for the guide open now: what is asked of the reader is done by the reader, once this has gone.
 #[allow(clippy::struct_excessive_bools)] // What the reader is doing, each on its own.
@@ -34,7 +34,7 @@ pub struct Tools {
     pages: bool,
     book: bool,
     compact: bool,
-    short: bool,
+    edit: bool,
     /// Whether Update stands in the bar.
     update: bool,
     authoring: bool,
@@ -55,7 +55,7 @@ impl Tools {
             pages: reader.has_pages(),
             book: reader.book.is_some(),
             compact: room.compact,
-            short: room.short,
+            edit: room.edit,
             update: room.update,
             authoring: reader.authoring(),
             suggesting: reader.suggesting,
@@ -89,7 +89,7 @@ impl Dialog for Tools {
         };
         let mut writing = Vec::new();
         if self.compact && self.pages {
-            if self.short && !self.authoring && !self.suggesting {
+            if !self.edit && !self.suggesting {
                 writing.push(act("Edit", EDIT, plain));
             }
             if !self.authoring {
@@ -131,9 +131,9 @@ impl Dialog for Tools {
                 export.push(act("Make a deck profile", PROFILE, opens));
             }
             if self.compact {
-                export.push(act("Publish", PUBLISH, opens));
+                export.push(act("Share", SHARE, opens));
             }
-            let mut export = group(if self.compact { "Export and publish" } else { "Export" }, export);
+            let mut export = group(if self.compact { "Export and share" } else { "Export" }, export);
             if self.marked {
                 export.children.insert(1, include(kit, self.marks));
             }

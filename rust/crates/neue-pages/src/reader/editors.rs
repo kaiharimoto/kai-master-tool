@@ -25,7 +25,7 @@ use crate::menus::Ask;
 use crate::parts::{self, Writing, Wrote};
 use crate::shell::{After, App, Dialog, Field};
 
-const DESK_UPDATES: &str = "Your desk is updating this guide. Pause the campaign or edit on the desk.";
+pub(super) const DESK_UPDATES: &str = "Your desk is updating this guide. Pause the campaign or edit on the desk.";
 const CANCEL: &str = "editor:cancel";
 const SAVE: &str = "editor:save";
 const FIELD: &str = "editor:field:";

@@ -1044,7 +1044,7 @@ fn a_mark_whose_part_has_gone_waits_at_the_end_until_it_is_removed() {
 #[test]
 fn every_control_of_the_bar_is_in_a_window_360_dp_wide() {
     let reading = Reading::new(Form::Phone { tall: true }, (720, 1_280), 2.0, Some(GUIDE));
-    for name in [page::CLOSE, page::INDEX, page::UPDATE, page::TOOLS] {
+    for name in [page::CLOSE, page::INDEX, "reader:edit", page::TOOLS] {
         let r = reading.hands.page.press_at(name).unwrap_or_else(|| panic!("{name}"));
         assert!(r[0] >= 0.0 && r[2] <= 720.0, "{name}: {r:?}");
     }
@@ -1155,6 +1155,47 @@ fn a_deck_with_no_guide_offers_another_s_and_turns_the_reader_alone() {
     reading.click(&format!("reader:other:{copy}"));
     assert!(reading.says("Lantern Parade") && reading.has(page::INDEX), "{:?}", reading.said());
     assert_eq!(reading.hands.app.builder.deck_id, Some(deck));
+}
+
+#[test]
+fn a_guide_is_begun_by_hand_and_added_to_and_given_to_a_friend() {
+    let mut reading = Reading::desk();
+    let deck = reading.deck.clone();
+    reading.click(page::CLOSE);
+    let root = reading.hands.app.folder.clone().expect("the folder");
+    let file = format!("ai/{}", guide_book::path(&deck));
+    root.remove_file(&file).expect("gone");
+    reading.open();
+    assert!(reading.says("Write it myself"), "{:?}", reading.said());
+    reading.click("reader:begin");
+    reading.typed("Lamps first, kettles after.");
+    reading.click("adding:save");
+    // It goes on being written, with the ways to add to it under what is there.
+    assert!(reading.says("+ Add a paragraph") && reading.says("+ Add a chapter"), "{:?}", reading.said());
+    let made = guide_book::read(shelf::read(&reading.hands.app, &guide_book::path(&deck)).as_deref()).expect("a guide");
+    assert_eq!((made.chapters.len(), made.chapters[0].title.as_str()), (1, "How I play it"));
+    let id = made.chapters[0].id.clone();
+    reading.click(&format!("reader:add-paragraph:{id}"));
+    reading.typed("Never both in one turn.");
+    reading.click("adding:save");
+    reading.click("reader:add-chapter");
+    reading.typed("Going second");
+    reading.click("adding:text");
+    reading.typed("Wait for them.");
+    reading.click("adding:save");
+    let text = shelf::read(&reading.hands.app, &guide_book::path(&deck)).expect("the file");
+    let made = guide_book::read(Some(&text)).expect("a guide");
+    let blocks: Vec<usize> = made.chapters.iter().map(|c| c.sections[0].blocks.0.len()).collect();
+    assert_eq!((blocks, made.chapters[1].title.as_str()), (vec![2, 1], "Going second"));
+    // A file this version cannot read is never begun again over.
+    reading.click("reader:share");
+    assert!(reading.says("A file that opens in any browser") && reading.says("A PDF"), "{:?}", reading.said());
+    reading.click("share:close");
+    reading.click(page::CLOSE);
+    root.write(&file, b"{broken").expect("written");
+    shelf::changed(&mut reading.hands.app);
+    reading.open();
+    assert!(!reading.has("reader:begin"), "{:?}", reading.said());
 }
 
 // ---- writing in it by hand -------------------------------------------------------------------------------------------

@@ -34,6 +34,7 @@ use neue_store::decks::{self, StoredDeck};
 use neue_store::guide_art;
 use skia_safe::Image;
 
+use super::adding::{Adding, Share, Where};
 use super::contents::{Decks, Search, Title, rail_opacity};
 use super::drawing::{Look, Pictures, TAG, card_places};
 use super::editors::{HomeEditor, TaglineEditor, TextEditor};
@@ -82,6 +83,13 @@ pub const RETURN: &str = "reader:back";
 pub(super) const EDIT: &str = "reader:edit";
 pub(super) const SUGGEST: &str = "reader:suggest";
 pub(super) const PUBLISH: &str = "reader:publish";
+/// The ways to give the guide to somebody.
+pub(super) const SHARE: &str = "reader:share";
+/// The guide begun by hand.
+pub(super) const BEGIN: &str = "reader:begin";
+/// Another chapter written by hand, and another paragraph of the chapter named after it.
+pub(super) const CHAPTER: &str = "reader:add-chapter";
+pub(super) const PARAGRAPH: &str = "reader:add-paragraph:";
 /// One of the bar's and the sheet's own controls.
 pub const UPDATE: &str = "reader:update";
 /// One of the bar's and the sheet's own controls.
@@ -1922,6 +1930,9 @@ impl Reader {
             }
             TEACHING => crate::ai::hands::open_notes(app, Some(&self.deck)),
             PUBLISH => crate::site::ask(app, &self.deck),
+            SHARE => app.open_dialog(Share { deck: self.deck.clone() }),
+            BEGIN | CHAPTER => self.adds(app, name),
+            name if name.starts_with(PARAGRAPH) => self.adds(app, name),
             tools::SYNC_NOW => sync::sync_now(app),
             tools::COPIES => app.open_dialog(Recovered::new(&self.deck)),
             _ => {
@@ -1930,6 +1941,22 @@ impl Reader {
                 if let Some(edit) = at.parse::<usize>().ok().and_then(|at| edits.into_iter().nth(at)) {
                     app.open_dialog(TextEditor::new(app, &self.deck, edit));
                 }
+            }
+        }
+    }
+
+    /// Something to be written by hand: the guide begun, another chapter, another paragraph.
+    fn adds(&self, app: &mut App, name: &str) {
+        match name {
+            BEGIN => {
+                let named = if self.on_builder(app) { Some(app.builder.name.clone()) } else { None };
+                let named = named.or_else(|| self.stored(app).map(|d| d.entry.name)).unwrap_or_default();
+                app.open_dialog(Adding::new(&self.deck, Where::Chapter(named), true));
+            }
+            CHAPTER => app.open_dialog(Adding::new(&self.deck, Where::Chapter(String::new()), false)),
+            _ => {
+                let chapter = name.strip_prefix(PARAGRAPH).unwrap_or_default().to_string();
+                app.open_dialog(Adding::new(&self.deck, Where::Paragraph(chapter), false));
             }
         }
     }
