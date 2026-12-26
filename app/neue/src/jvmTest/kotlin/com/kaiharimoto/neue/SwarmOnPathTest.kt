@@ -298,7 +298,7 @@ class SwarmOnPathTest {
     }
 
     /**
-     * A deck that is gone is studied no more, whoever deleted it (B1302): its campaign went on for ever, a unit paid for after
+     * A deck that is gone is studied no more, whoever deleted it (B1320): its campaign went on for ever, a unit paid for after
      * another, and wrote a playbook and a book of a deck nobody can open.
      */
     @Test

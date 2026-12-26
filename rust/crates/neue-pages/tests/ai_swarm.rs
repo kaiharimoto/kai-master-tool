@@ -445,7 +445,7 @@ fn the_journal_is_read_again_once_one_was_turned_round() {
     until(&mut w, |w| w.has("ai:journal:keep:2:one") && !w.has("ai:journal:undo:1:one"));
 }
 
-/// Whoever deletes a deck, Heavy Swarm is told (B1302): with its switch off too, since a campaign it left running is taken up again.
+/// Whoever deletes a deck, Heavy Swarm is told (B1320): with its switch off too, since a campaign it left running is taken up again.
 #[test]
 fn a_deck_deleted_is_studied_no_more() {
     let (mut w, _) = window();

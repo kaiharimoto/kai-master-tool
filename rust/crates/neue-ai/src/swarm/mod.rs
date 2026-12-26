@@ -212,7 +212,7 @@ pub(crate) struct Of {
     pub feed: Mutex<Option<SwarmFeed>>,
     pub reading: AtomicBool,
     pub last_unit: Mutex<String>,
-    /// The decks deleted since the app opened: a unit that was at work there as it went has its draft judged by nobody (B1302).
+    /// The decks deleted since the app opened: a unit that was at work there as it went has its draft judged by nobody (B1320).
     pub gone: Mutex<BTreeSet<String>>,
     pub campaigns: Campaigns,
 }
