@@ -185,6 +185,28 @@ class SyncEngine(
             return out
         }
 
+        /**
+         * What this device holds as it was agreed, and the place has no longer, put there again under the version it has (B1162): every
+         * other device stops at it, and nobody else may have it. Before anything is taken in, or two devices that each lack one of the
+         * other's would both stop first. What another device deleted or changed since is not sent.
+         */
+        suspend fun sendMissing() {
+            if (known?.looksNow(clock()) == false) return
+            for ((path, v) in agreed) {
+                val here = snapshot[path] ?: continue
+                if (v.content == null || here.hash != v.content || remote[path]?.content != v.content || v.hash in blobs()) continue
+                // Changed or gone since it was looked at, it is the next sync's.
+                val bytes = try { here.bytes() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { continue }
+                if (Sha256.hex(bytes) != v.hash) continue
+                store.write("${Sync.BLOBS}/${v.hash}", bytes)
+                blobs() += v.hash
+                lengths[v.hash] = bytes.size.toLong()
+                sent++
+            }
+            known?.looked(clock())
+        }
+
+        sendMissing()
         for (step in steps) {
             when (step) {
                 is SyncPlan.Step.Agree -> if (step.path in snapshot || local.takes(step.path)) agreed[step.path] = step.version else refuse(step.path)
@@ -372,10 +394,25 @@ class SyncEngine(
 class ManifestCache {
     private val known = HashMap<String, Pair<String, Manifest>>()
 
+    /** When a sync last looked whether the place still has every file it should. */
+    private var lookedAt: Long? = null
+
+    /** Whether to look again: a list of thousands of files is not asked for at every look, but as the app starts and once an hour. */
+    fun looksNow(now: Long): Boolean = lookedAt?.let { now - it !in 0 until LOOKS_MS } ?: true
+
+    fun looked(now: Long) { lookedAt = now }
+
+    /** The next sync looks: the person asked for it. */
+    fun lookAgain() { lookedAt = null }
+
     /** The manifest [name] held when its stamp was [stamp], or null when it is not known so. */
     fun get(name: String, stamp: String?): Manifest? = stamp?.let { s -> known[name]?.takeIf { it.first == s }?.second }
 
     fun put(name: String, stamp: String?, manifest: Manifest) {
         if (stamp == null) known.remove(name) else known[name] = stamp to manifest
+    }
+
+    private companion object {
+        const val LOOKS_MS = 3_600_000L
     }
 }
