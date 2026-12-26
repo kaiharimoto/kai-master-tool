@@ -6,8 +6,10 @@
 
 use super::remote_approval::{SKEW_MS, SignatureCheck};
 use super::remote_devices::RemoteDevice;
+use super::remote_feed;
 use super::remote_messages::{self, RemoteMessage};
 use crate::ai::distinct;
+use crate::ai::swarm::campaign;
 use crate::kotlin;
 use crate::kotlinx::{self, Config, Failure, Map};
 use crate::kotlinx_class;
@@ -25,6 +27,26 @@ pub const MAX_AGE_MS: i64 = 3 * 24 * 3_600_000;
 pub const MOST: usize = 30;
 /// `RemoteMail.LETTER_BYTES`: the largest letter file read at all.
 pub const LETTER_BYTES: usize = remote_messages::MOST * 2 * 4;
+
+/// `RemoteMail.HOUR_MS`: how old the hour in a feed that stands may be while a campaign runs. A phone believes one that runs for half
+/// an hour from it, and leaves its deck's guide alone meanwhile. No phone reads the hour otherwise.
+pub const HOUR_MS: i64 = 15 * 60_000;
+
+/// `RemoteMail.feedStands(stands, next, now)`: whether the feed that stands sealed in sync says what `next` does, its hour aside, so
+/// that nothing is to be written. Sealed anew at every sync, though nothing in it changed, it was something to send each time, and two
+/// open devices woke each other without end (B1190).
+#[must_use]
+pub fn feed_stands(stands: Option<&str>, next: &str, now: i64) -> bool {
+    let Some(mut feed) = remote_feed::decode(next) else { return false };
+    let Some(was) = stands.and_then(remote_feed::decode) else { return false };
+    let at = was.swarm.map_or(0, |swarm| swarm.at);
+    let mut runs = false;
+    if let Some(swarm) = &mut feed.swarm {
+        swarm.at = at;
+        runs = swarm.campaigns.iter().any(|card| card.state == campaign::RUNNING);
+    }
+    remote_feed::encode(&feed).ok().as_deref() == stands && (!runs || (0..HOUR_MS).contains(&now.wrapping_sub(at)))
+}
 
 /// `RemoteMail.folder(phone)`: the first sixteen hex of its fingerprint, safe as a path.
 #[must_use]

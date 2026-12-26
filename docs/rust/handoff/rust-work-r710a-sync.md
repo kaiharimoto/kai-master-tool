@@ -379,3 +379,13 @@ r64b's `219cac4c4` (B1185, the books' lock during a sync's write): yes, by readi
 - Asked for by one listing, at most once an hour (`ManifestCache`), as the app starts, and at Sync now, which is what the words on the other
   device tell the person to do. On Drive the listing is there already.
 - B1163 to B1169 lose no work and stop nothing for good: they stay rows.
+
+## B1190 mended (sync at rest with a phone paired), Kotlin apart from Rust
+
+- The feed and each of the journal's pages are sealed and written only where they say something else than what stands there sealed by this desk.
+  What stands and is somebody else's, or cut off, is written over as before.
+- **Who reads the hour**: one place alone, on the phone (`swarmWritesOnDesk`): a campaign that runs is believed for half an hour from the feed's
+  hour, and keeps the phone from writing its deck's guide. So while a campaign runs the feed is written again once its hour is a quarter of an
+  hour old; otherwise the hour is left. Nothing on the phone says that the desk is gone by it, in 1.3.7 either.
+- The counted hour is a test in both apps: 180 whole syncs each before, 20 to 25 now (a running campaign: at most 36), and 4 files in the place.
+- Not changed: a crew at work changes what the feed says as it goes, and is written at each sync, as before.
