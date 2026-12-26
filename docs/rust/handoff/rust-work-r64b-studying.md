@@ -449,3 +449,9 @@ of `swarm.rs` and `sleep.rs`. Every place in `crews/`, `sleep/` and `swarm/` tha
     its clock moves it a second at a time (`pass`), and `sleeps` is the lid.
   - A budget by the day asks `IsoDate.counts` (`prep_plan::counts`), never whether two days are the same.
   - Whatever waits until a moment of the wall clock asks too whether that moment is further off than it was ever put.
+- **Paused on 26 December, 17:57 UTC**, on kai's word, until the lead writes after Monday 28 December, 18:00 UTC. Nothing unfinished lies here.
+  - Read with a yes, and told to the lead: B1337 (r78a), B1348, B1316 and B1351 (r76b).
+  - B1354 (r76b, d762d54e1, Rust: a scanned deck keeps its covers): read, and right. Its tests, `decks`, `hurt` and the pages' own pass. **The yes is
+    not told yet, neither to r76b nor to the lead.**
+  - Next: r713's B1357 (a backup restored over unsaved edits) once its hashes come; it has six points of mine to go by. Then the Mac's second five hours,
+    whose number the lead sends: read `memory.txt`, and put it in `docs/release/NIGHT.md`. Ask the lead before any workflow is started.
