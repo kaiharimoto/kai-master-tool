@@ -64,7 +64,6 @@ import com.kaiharimoto.mastertool.ui.Exported
 import com.kaiharimoto.mastertool.ui.ImportedFile
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.NeueRoot
-import com.kaiharimoto.neue.Page
 import com.kaiharimoto.neue.platform.MAX_PICTURE_SIDE
 import com.kaiharimoto.neue.platform.HandedFile
 import com.kaiharimoto.neue.platform.PickedFile
@@ -77,6 +76,7 @@ import com.kaiharimoto.neue.platform.sharedFile
 import com.kaiharimoto.mastertool.core.data.DatabaseFactory
 import com.kaiharimoto.neue.platform.QrScan
 import com.kaiharimoto.neue.makeHolders
+import com.kaiharimoto.neue.takeOpenedDeck
 import com.kaiharimoto.neue.update.NeueUpdates
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -456,8 +456,7 @@ class MainActivity : ComponentActivity(), DeckFileAccess {
                 // A deck opened from another app, once the builder is there to take it.
                 LaunchedEffect(h) {
                     if (incoming != null) {
-                        h.neue.page = Page.BUILDER
-                        h.builder.importFromFile()
+                        h.takeOpenedDeck()
                     }
                 }
                 Box(
@@ -574,8 +573,7 @@ class MainActivity : ComponentActivity(), DeckFileAccess {
         incoming = file
         incomingFrom = intent.data?.toString()
         holders?.let { h ->
-            h.neue.page = Page.BUILDER
-            h.builder.importFromFile()
+            h.takeOpenedDeck()
         }
     }
 
