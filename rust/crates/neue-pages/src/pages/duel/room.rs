@@ -228,7 +228,7 @@ impl Duels {
         }
         self.net.asks.hears(&wire);
         if let Some(why) = self.net.asks.lost() {
-            self.problem = Some(why.into());
+            self.problem = Some(why);
         }
         match wire {
             Wire::Update(update) => {

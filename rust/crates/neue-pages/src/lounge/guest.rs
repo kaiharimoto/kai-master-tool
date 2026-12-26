@@ -42,6 +42,10 @@ pub const PREFS: &str = "lounge.duelPrefs";
 
 /// `RECONNECT_FOR_MS`: how long a dropped page keeps trying, which is how long a seat is held.
 const TRIES_FOR: i64 = 3 * 60_000;
+/// How often a page that gave up still knocks, by the longest of the pauses: for an hour. The host may only sleep, where no seat is
+/// lost.
+const KNOCKS: usize = 240;
+const KNOCKING: &str = ". This page keeps trying.";
 /// `RECONNECT_STEPS_MS`: its pauses.
 const PAUSES: [i64; 5] = [1_000, 2_000, 4_000, 8_000, 15_000];
 /// Said to whoever comes back later than that.
@@ -193,6 +197,8 @@ pub struct Guest {
     left: Option<Left>,
     /// A dropped connection is being tried again: how often it was, and since when on the wall's clock.
     tries: Option<(usize, i64)>,
+    /// How often it knocked since it gave up; none while it does not.
+    knocks: Option<usize>,
     lobby: Lobby,
     pub(super) decks: Decks,
     writing: Option<Writing>,
@@ -220,6 +226,7 @@ impl Held for Guest {
             refused: false,
             open: false,
             tries: None,
+            knocks: None,
             lobby: Lobby::default(),
             decks: Decks::default(),
             writing: None,
@@ -303,6 +310,7 @@ impl Guest {
                 self.stage = Stage::Passcode;
                 self.writing = Some(secret(""));
             }
+            Answer::Me(_) if self.knocks.is_some() => self.gives_up("kai's computer did not answer"),
             Answer::Me(_) => self.stage = Stage::Away("kai's computer did not answer".into()),
             Answer::Entered(204, _) => {
                 (self.code, self.problem) = (String::new(), None);
@@ -352,7 +360,7 @@ impl Guest {
                 app.with(|client: &mut Client, _| self.decks.brought(client, name, text));
             }
             Answer::Time => {
-                if self.tries.is_some() {
+                if self.tries.is_some() || (self.knocks.is_some() && matches!(self.stage, Stage::Away(_))) {
                     self.connect();
                 }
             }
@@ -408,11 +416,12 @@ impl Guest {
                     self.asks.push(Asks::Keep(NICK, Some(self.nick.clone())));
                 }
                 (self.stage, self.tries, self.problem, self.writing) = (Stage::In, None, None, None);
+                self.knocks = None;
                 self.decks.away = false;
                 app.with(|client: &mut Client, _| client.ask(LoungeWire::Decks));
             }
             LoungeWire::Rejected(w) => {
-                self.tries = None;
+                (self.tries, self.knocks) = (None, None);
                 self.stage = Stage::Away(w.reason.clone());
                 // The one mark there is of it, in both apps' words.
                 self.outdated = w.reason.contains("another version of the Lounge");
@@ -450,6 +459,17 @@ impl Guest {
         app.with(|client: &mut Client, app| app.with(|duels: &mut Duels, app| client.hear(app, duels, wire)));
     }
 
+    /// It says why it stopped, with the way back beside it, and knocks on by itself for as long as it may.
+    fn gives_up(&mut self, why: &str) {
+        let knocks = self.knocks.unwrap_or(0);
+        let on = knocks < KNOCKS;
+        self.knocks = on.then_some(knocks + 1);
+        self.stage = Stage::Away(format!("{why}{}", if on { KNOCKING } else { "" }));
+        if on {
+            self.asks.push(Asks::Wait(PAUSES[PAUSES.len() - 1]));
+        }
+    }
+
     /// The connection went: tried again after a while, each longer than the last, until no seat would be held any more.
     fn closed(&mut self, app: &mut App, ago: i64) {
         self.open = false;
@@ -458,7 +478,9 @@ impl Guest {
         if let Some(room) = app.held::<Client>().and_then(Client::dueling).filter(|_| self.left.is_none()) {
             self.left = Some(Left { room, at: now.saturating_sub(ago) });
         }
-        if matches!(self.stage, Stage::Away(_) | Stage::Name | Stage::Passcode) {
+        if self.knocks.is_none() && matches!(self.stage, Stage::Away(_))
+            || matches!(self.stage, Stage::Name | Stage::Passcode)
+        {
             return;
         }
         // Counted from when it was known, and anew after a sleep: a phone that slept for longer tries as long as any.
@@ -469,7 +491,7 @@ impl Guest {
             self.asks.push(Asks::Wait(pause));
         } else {
             self.tries = None;
-            self.stage = Stage::Away("The connection to kai's computer closed".into());
+            self.gives_up("The connection to kai's computer closed");
             app.with(|client: &mut Client, app| app.with(|duels: &mut Duels, _| client.lost(duels)));
         }
     }

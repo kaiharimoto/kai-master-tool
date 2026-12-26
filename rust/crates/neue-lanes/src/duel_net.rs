@@ -395,13 +395,14 @@ fn asked(input: &Value) -> Value {
                     waiting_for: None,
                     take_back_from: None,
                     heard: number(2),
+                    unmade: p.get(3).map(ToString::to_string),
                     deck: None,
                 }));
             }
             "refused" => a.hears(&Wire::Refused(Refused { seq: number(1).expect("which"), reason: "No".into() })),
             "again" => a.again(),
             "back" => a.back(),
-            "lost" => return a.lost().map(str::to_string),
+            "lost" => return a.lost(),
             "waiting" => return Some(a.waiting().to_string()),
             _ => a.hears(&Wire::Bye),
         }

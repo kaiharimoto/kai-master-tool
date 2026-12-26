@@ -582,6 +582,7 @@ pub fn update(
         waiting_for: game.state.window.as_ref().map(|w| w.responder),
         take_back_from,
         heard: None,
+        unmade: None,
         deck: None,
     })
 }
