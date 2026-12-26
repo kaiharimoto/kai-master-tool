@@ -22,6 +22,9 @@ pub const LOOKS: std::time::Duration = std::time::Duration::from_millis(100);
 /// How large its window opens on a desk, in dp.
 pub const SIZE: (f64, f64) = (560.0, 220.0);
 
+/// The same for the window that waits for the library ([`held`]), whose words take more lines.
+pub const HELD_SIZE: (f64, f64) = (560.0, 260.0);
+
 /// The room round its words, in dp.
 const PADDING: f32 = 32.0;
 
@@ -52,6 +55,18 @@ pub fn words(far: Far, desk: bool) -> [String; 3] {
         (false, false) => "Nothing of yours is changed meanwhile. Keep Neue open until it is done.",
     };
     [title.to_string(), progress, promise.to_string()]
+}
+
+/// What the page says while another program has the library (`CrashReport.kt`'s `LibraryHeld`).
+#[must_use]
+pub fn held() -> [String; 3] {
+    [
+        "Another program is using your library",
+        "Neue opens by itself as soon as it lets go. It may be the Neue before this one, still closing, or a backup, a cloud folder \
+         or a virus scanner reading the file.",
+        "Nothing of yours is changed meanwhile. Close this window to stop waiting.",
+    ]
+    .map(String::from)
 }
 
 /// The page drawn on `canvas`, `size` pixels large at `density` pixels a dp, clear of the system's `insets` (left, top, right, bottom).
@@ -149,14 +164,18 @@ mod tests {
     #[test]
     fn its_words_stand_inside_the_window() {
         let fonts = Fonts::new().expect("the family");
-        for (size, density, insets, desk) in
-            [((560, 220), 1.0, (0, 0, 0, 0), true), ((720, 1_560), 2.0, (0, 96, 0, 48), false)]
-        {
+        let copy = |desk| words(far(1_204, 5_988), desk);
+        for (size, density, insets, said) in [
+            ((560, 220), 1.0, (0, 0, 0, 0), copy(true)),
+            ((720, 1_560), 2.0, (0, 96, 0, 48), copy(false)),
+            ((560, 260), 1.0, (0, 0, 0, 0), held()),
+        ] {
             let mut surface = skia_safe::surfaces::raster_n32_premul(size).expect("a surface");
-            paint(surface.canvas(), &fonts, (size, density), insets, &words(far(1_204, 5_988), desk));
+            paint(surface.canvas(), &fonts, (size, density), insets, &said);
             if let Ok(folder) = std::env::var("NEUE_WAITING_PICTURES") {
                 let picture = surface.image_snapshot().encode(None, skia_safe::EncodedImageFormat::PNG, None);
-                std::fs::write(format!("{folder}/{}.png", size.0), &*picture.expect("a picture")).expect("written");
+                std::fs::write(format!("{folder}/{}x{}.png", size.0, size.1), &*picture.expect("a picture"))
+                    .expect("written");
             }
             let pixels = surface.peek_pixels().expect("its pixels");
             let paper = pixels.get_color((0, 0));

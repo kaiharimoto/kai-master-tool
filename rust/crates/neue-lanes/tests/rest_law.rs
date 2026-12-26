@@ -99,7 +99,11 @@ const SLEEPS: &[(&str, usize, &str)] = &[
     ("neue-ai/src/talks.rs", 1, "for the conversations' files as the app closes, a few seconds at most"),
     ("neue-android/src/fetch.rs", 1, "between two requests, no faster than the site allows"),
     ("neue-app/src/pictures.rs", 1, "between two requests, no faster than the site allows"),
-    ("neue-app/src/waiting.rs", 1, "once, for the first copy to be done before a window is made for it"),
+    (
+        "neue-app/src/waiting.rs",
+        2,
+        "once, for the first copy to be done before a window is made for it; and before the library another program has is asked for again, until it lets go or the window is closed",
+    ),
     (
         "neue-core/src/duel/mapper/map_work.rs",
         1,
