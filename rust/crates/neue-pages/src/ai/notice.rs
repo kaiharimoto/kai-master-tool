@@ -1,12 +1,12 @@
 //! What a phone's notification says of Ai: what it does while the app is out of sight, and that it answered (`WorkNotice`, as
 //! `AiState` and `finish` ask it). The window reads both, and puts them where the system shows them.
 
-use neue_core::ai::chat::{AiSession, ChatTurn, Role};
+use neue_core::ai::chat::{AiSession, ChatTurn, MODE_DUEL, Role};
 use neue_core::ai::work_notice;
 use neue_core::kotlin;
 
 use super::AiState;
-use crate::pages::duel::ai_name;
+use crate::pages::duel::{ai_name, as_the_log_says};
 use crate::shell::App;
 use crate::tools::units;
 
@@ -30,8 +30,13 @@ pub(super) struct Ended {
 }
 
 impl Ended {
-    pub(super) fn of(session: Option<&AiSession>, problem: Option<&str>) -> Self {
-        Self { said: session.and_then(last_line), problem: problem.map(str::to_string) }
+    /// At its own table it says no more there than the log writes of its words.
+    pub(super) fn of(app: &mut App, session: Option<&AiSession>, problem: Option<&str>) -> Self {
+        let said = session.and_then(|s| {
+            let words = answer(s)?;
+            Some(first_line(&if s.mode == MODE_DUEL { as_the_log_says(app, words) } else { words }))
+        });
+        Self { said, problem: problem.map(str::to_string) }
     }
 }
 
