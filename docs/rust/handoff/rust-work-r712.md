@@ -536,3 +536,14 @@ How long the host takes to answer one message, on four cores, the network left o
   shares. Whatever else of the Kotlin app stands on it waits then too; only the Lounge's door was taken out.
 - A swarm is the network's and not the cores': its agents wait for their providers. Read, not run.
 - **Not measured**: the window's own painting beside it, and a computer short of memory.
+
+## The evenings again, on the lead's base c93e80b3c (26 December)
+
+- `evening.py` and the three walks did not catch the page's line any more since the page asks at `/ws?asks`: no line would have dropped
+  there, and no phone slept. Mended; its two phones now have a phone's line as well (400 ms each way, one message in ten late by a
+  second or more), hurried with the hours.
+- Run here with Chromium alone: one hour ten times as fast with five duels at the one table, and three hours twenty times as fast with
+  twenty. Both went well: the tunnel ended twice, the app was closed and was killed in the middle of duels, phones slept for 4 and 10
+  minutes. 9 and 26 duels ended and as many were written down; the app held at most 33 MB in the first; nobody was sent a card that
+  was not theirs to see, nor asked for its picture.
+- Firefox and WebKit are the workflow's to run.
