@@ -12,13 +12,23 @@ token itself put into calls and then looked for in every answer and every file. 
 tunnel's addresses, the wait after wrong ones, and settings it may not change.
 
 It writes notes in that folder and fills its log, so it takes no other: only one inside a home that --make made, and never one an app
-uses by itself on this computer, wherever a link leads. What answers at the port must know that folder's token before anything is tried.
+uses by itself on this computer, wherever a link leads. What answers at the port must know that folder's token, and read back what was
+written in it a moment before, or nothing is tried: a copy of somebody's folder is not enough. Never copy one into the made-up home.
 A line that begins with BAD is a fault, and it ends with 1.
 """
-import argparse, glob, json, os, pathlib, socket, sys, time
+import argparse, glob, json, os, pathlib, secrets, socket, sys, time
 
 MARK = 'made-up-for-operator-try.txt'
 WORDS = 'A made-up home for tools/release/operator-try.py. Nothing in it is anybody\'s.\n'
+
+def mark(home):
+    """The mark's own words: they name the very folder, so that a copy of the mark, or the home moved, is worth nothing."""
+    at = os.stat(home)
+    return f'{WORDS}{pathlib.Path(home).resolve()}\n{at.st_dev}:{at.st_ino}\n'
+
+def marked(home):
+    try: return (home / MARK).read_text(errors='replace') == mark(home)
+    except OSError: return False
 # What the two apps, and the old way back, call their data folders on each system.
 OWN = {'neuemastertool', 'neue-master-tool', 'neuerspreview', 'neue-rs-preview'}
 
@@ -33,7 +43,9 @@ def homes():
         import pwd
         home = pwd.getpwuid(os.getuid()).pw_dir
         found += [os.path.join(home, *part) for part in (('.local', 'share'), ('Library', 'Application Support'))]
-    return [pathlib.Path(one).resolve() for one in found if one]
+    found = [pathlib.Path(one).resolve() for one in found if one]
+    # A shell set for the made-up home names that one.
+    return [one for one in found if not any(marked(up) for up in (one, *one.parents))]
 
 def own(folder):
     """Whether it is, or is in, a folder an app uses by itself here."""
@@ -46,19 +58,29 @@ def make(folder):
     if os.path.lexists(folder): sys.exit(f'{folder} is there already: give the name of one that is not.')
     (folder / '.local' / 'share').mkdir(parents=True)
     (folder / '.config').mkdir()
-    (folder / MARK).write_text(WORDS)
-    print(f"""Open the app with these set, in a network of its own:
+    (folder / MARK).write_text(mark(folder))
+    if sys.platform == 'darwin':
+        # Java asks the system for the home and not HOME, and the installed app reads nothing else.
+        print(f"""{folder} is made. Never open the installed Kotlin app for this on a Mac: whatever is set, it opens your own folder.
+The Rust app, in a network of its own, with HOME={folder}; the Kotlin app from source alone, with -Duser.home={folder}.
+Then: python3 -I tools/release/operator-try.py "{folder}/Library/Application Support/<the app's folder there>\"""")
+    elif os.name == 'nt':
+        print(f"""Open the app in a network of its own from a shell where APPDATA and LOCALAPPDATA are {folder}
+Then: python -I tools/release/operator-try.py {folder}\\<the app's folder there>""")
+    else:
+        print(f"""Open the app with these set, in a network of its own:
   HOME={folder} XDG_DATA_HOME={folder}/.local/share XDG_CONFIG_HOME={folder}/.config
-(on Windows APPDATA and LOCALAPPDATA to {folder}; the Kotlin app from source also takes -Duser.home={folder})
 Then: python3 -I tools/release/operator-try.py {folder}/.local/share/<neue-master-tool or neue-rs-preview>""")
 
 def taken(folder):
     """The folder, once it is sure that it is made up."""
     real = pathlib.Path(folder).resolve()
     if own(real): sys.exit(f'{real} is where an app keeps its own data: nothing is tried on it.')
-    marked = [one for one in real.parents if (one / MARK).is_file() and (one / MARK).read_text(errors='replace') == WORDS]
-    if not marked: sys.exit(f'{real} is in no home that --make made: nothing is tried on it.')
+    if not any(marked(one) for one in real.parents): sys.exit(f'{real} is in no home that --make made: nothing is tried on it.')
     if not real.is_dir(): sys.exit(f'{real} is not there yet: open the app first.')
+    kept = real / 'secrets'
+    for one in [kept, *(kept.rglob('*') if kept.is_dir() else [])]:
+        if one.is_symlink(): sys.exit(f'{one} leads out of the made-up folder: nothing is tried on it.')
     return str(real)
 
 asked = argparse.ArgumentParser()
@@ -119,6 +141,12 @@ def is_(what,got,want):
 try: knows=st(req(ping))
 except OSError as why: sys.exit(f'Nothing answers at port {P}: {why}')
 if knows!=200: sys.exit(f'What answers at port {P} does not know this folder\'s token ({knows}): it is another app, and nothing more is asked of it.')
+# A copy of a folder carries its token too: only an app that reads this very folder can say what was written there just now.
+name, words = f'operator-try-{secrets.token_hex(8)}.txt', secrets.token_hex(16)
+with open(os.path.join(D, name), 'x') as f: f.write(words)
+try: here = words in call('desk_read', {'path': name})
+finally: os.remove(os.path.join(D, name))
+if not here: sys.exit(f'What answers at port {P} is open on another folder than this one: nothing more is asked of it.')
 # the token's compare
 is_('no token',st(req(ping,auth=None)),[401,429])
 for n,t in {'one short':T[:-1],'one more':T+'x','other case':T.swapcase(),'empty':'','with a space':T+' x'}.items(): is_('token '+n,st(req(ping,auth=t)),[401,429])
