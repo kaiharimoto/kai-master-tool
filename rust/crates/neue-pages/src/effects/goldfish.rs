@@ -25,7 +25,6 @@ use neue_core::json::Element;
 use neue_core::kotlin;
 
 use super::{Effects, Recipe};
-use crate::free_id;
 use crate::library::now;
 use crate::pages::duel::duels::Duels;
 use crate::pages::duel::solve::read_back;
@@ -248,8 +247,7 @@ fn filed(store: &Store, job: Job) -> Filed {
     if next == was {
         return Filed { did: Some(does), ..as_it_is(if none { Kept::None } else { Kept::Read(was) }) };
     }
-    let written = next.encode().map_err(String::from).and_then(|text| store.write(&path, &text));
-    match written {
+    match store.write(&path, &next.encode()) {
         Ok(()) => Filed { did: Some(does), ..as_it_is(Kept::Read(next)) },
         Err(why) => {
             let problem = Some(format!("It could not be kept: {why}"));
@@ -362,11 +360,10 @@ impl GoldfishRuns {
             let made = if same.is_some_and(|t| t.by != AI) {
                 Err(format!("\u{201c}{label}\u{201d} is the person's target: name the package's differently."))
             } else {
-                let id = same.map(|t| t.id.clone()).unwrap_or_default();
+                let id = same.map_or_else(|| format!("ai-{at}"), |t| t.id.clone());
                 goldfish_result::target(&id, &label, &of, Some(&all), AI, at).map_err(|why| format!("Not kept: {why}"))
             };
             match made {
-                Ok(target) if target.id.is_empty() => free_id::target(doc, &target),
                 Ok(target) => doc.put_target(&target),
                 Err(why) => {
                     *says.lock().unwrap_or_else(PoisonError::into_inner) = Some(why);

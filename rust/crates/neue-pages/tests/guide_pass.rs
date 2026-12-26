@@ -2,7 +2,7 @@
 //! (`ChapterPassTest`), and the dialog from the request to what is kept. Every card and guide here is made up.
 #![allow(clippy::expect_used, clippy::panic)] // A test says what is missing by failing.
 
-use neue_pages_common as common;
+mod common;
 
 use std::sync::{Arc, Mutex};
 use std::time::Duration;

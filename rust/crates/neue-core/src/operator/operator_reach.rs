@@ -82,12 +82,8 @@ pub const REFUSED_PREFS: &[&str] = &["world", "mapperTrain", "lab"];
 pub const REFUSED_AI_PREFS: &[&str] = &["connections", "courseBrowser"];
 /// `REFUSED_SYNC_PREFS`: where sync's password and token are sent.
 pub const REFUSED_SYNC_PREFS: &[&str] = &["service", "folder", "webdavUrl", "webdavUser", "account"];
-/// `REFUSED_LOUNGE_PREFS`: the Lounge's address: the links friends are given are made from it, and they type the passcode there
-/// (B1201).
-pub const REFUSED_LOUNGE_PREFS: &[&str] = &["address"];
 /// `REFUSED_UNDER`: each settings object with fields the operator may not change, and those fields.
-pub const REFUSED_UNDER: &[(&str, &[&str])] =
-    &[("ai", REFUSED_AI_PREFS), ("sync", REFUSED_SYNC_PREFS), ("lounge", REFUSED_LOUNGE_PREFS)];
+pub const REFUSED_UNDER: &[(&str, &[&str])] = &[("ai", REFUSED_AI_PREFS), ("sync", REFUSED_SYNC_PREFS)];
 
 /// `shellRefusal(providers, what)`: why a run may not start on these connections, or none: none may be an app with its own
 /// shell.
@@ -190,7 +186,7 @@ pub fn refusal(patch: &Object) -> Option<String> {
             Element::Object(o) => refused.iter().find(|f| o.get(f).is_some())?,
             _ => refused.first()?,
         };
-        Some(format!("{parent}.{hit} is the person's alone: it names a program to run or an address a key or a passcode is given to."))
+        Some(format!("{parent}.{hit} is the person's alone: it names a program to run or an address a key is sent to."))
     })
 }
 

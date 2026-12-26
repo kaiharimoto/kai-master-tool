@@ -108,10 +108,6 @@ public final class ScanActivity extends ComponentActivity {
     @Override
     protected void onPause() {
         super.onPause();
-        // Known by this on every Android: 16 closes an activity at Back and calls nothing of it first.
-        if (isFinishing() && !done) {
-            Say.line(SCAN, "Back: the scanner closes with nothing read");
-        }
         view.pause();
     }
 
@@ -142,6 +138,12 @@ public final class ScanActivity extends ComponentActivity {
                 view.setStatusText(part[1] + " of " + part[2] + " codes read. Keep the camera moving across them");
             }
         }
+    }
+
+    @Override
+    public void onBackPressed() {
+        Say.line(SCAN, "Back: the scanner closes with nothing read");
+        super.onBackPressed();
     }
 
     private void finishWith(String text, boolean noCamera) {

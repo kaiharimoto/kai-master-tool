@@ -11,8 +11,6 @@ internal actual object DiagnosticSystem {
 
     actual fun onExit(block: () -> Unit) = Unit
 
-    actual fun ending(): String = "closed"
-
     /** Android ends an app for memory itself: no guard there. */
     actual fun guardReading(): GuardReading? = null
 }

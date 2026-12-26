@@ -1,7 +1,7 @@
 //! Replays on the duel page: a duel kept and watched again, stepped, scrubbed and played either way, edited, noted and
 //! played on from, the library that holds them, and what cannot be read left as it is.
 
-use neue_pages_common as common;
+mod common;
 
 use common::table::{MOMENT, NAMES, Table, onto, zone};
 use neue_core::board::board_card::DuelPhase;
@@ -745,11 +745,10 @@ fn what_no_longer_fits_is_known_when_it_is_opened() {
 fn the_step_cut_is_the_one_just_played() {
     let mut t = desk();
     let entries = replay(&t).record.entries.clone();
-    // The clock stands: each kept is a file of its own under the next moment (B1269).
-    for (own, to) in [(MOMENT + 1, 4), (MOMENT + 2, 7), (MOMENT + 3, 9)] {
+    for to in [4, 7, 9] {
         t.duels(|d, _| d.close_replay());
         t.duels(|d, app| assert!(d.save_replay(app, "Again")));
-        t.duels(|d, _| assert!(d.open_replay(&format!("r{own}"), Some(to))));
+        t.duels(|d, _| assert!(d.open_replay(&format!("r{MOMENT}"), Some(to))));
         let from = replays::previous(&entries, to, ReplayUnit::Group);
         t.duels(|d, _| d.delete_step());
         let kept: Vec<_> = entries[..from].iter().chain(&entries[to..]).map(|e| e.action.clone()).collect();

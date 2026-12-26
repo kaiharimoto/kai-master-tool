@@ -10,10 +10,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 
 /**
@@ -188,16 +186,9 @@ object Nu {
 /** Whatever text a component draws unless it says otherwise: the text style in ink, set by [NuTheme]. */
 val LocalNuText = staticCompositionLocalOf { TextStyle.Default }
 
-/**
- * The theme for every window of the app and the Lounge's page: the look's colours, the family and the text style. Read and laid
- * out from the left on every system: the app is English, and one in Arabic or Hebrew had all of it mirrored (B578).
- */
+/** The theme for every window of the app and the Lounge's page: the look's colours, the family and the text style. */
 @Composable
-fun NuTheme(look: NuLook, high: Boolean = false, content: @Composable () -> Unit) =
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) { Themed(look, high, content) }
-
-@Composable
-private fun Themed(look: NuLook, high: Boolean, content: @Composable () -> Unit) {
+fun NuTheme(look: NuLook, high: Boolean = false, content: @Composable () -> Unit) {
     val nu = NuColors.of(look, high)
     val fonts = NuType.rememberFamilies()
     // One measurer for the window's reserved widths (§6.5), kept for the theme's lifetime: its own cache is ours.

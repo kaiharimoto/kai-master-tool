@@ -18,7 +18,6 @@ use neue_core::ai::text::chat_markdown;
 use neue_core::duel::Thrown;
 use neue_core::duel::record::duel_results::{self, DuelResult};
 use neue_core::kotlin;
-use neue_core::settings::settings_catalog::SettingsTopic;
 use neue_core::stored::generated::{AiConnection, PrepEvent, TestGame};
 use neue_kit::kit::{ActionStyle, Kit, Role};
 use neue_kit::layout::{Bias, Modifier, Node};
@@ -279,7 +278,7 @@ impl Trust {
             let chosen = times == self.tries;
             kit.chosen_word(words, chosen, chosen).pressing(Press::new(format!("{TRIES}{times}")))
         });
-        let row = kit.across(0, words.into()).outside(vec![kit.flush_start()]);
+        let row = Node::row(0, Bias::CENTER, words.into()).outside(vec![kit.flush_start()]);
         let times = Node::column(0, Bias::START, vec![kit.label("Tries", false), row]);
         if app.builder.form.phone() {
             return Node::column(kit.px(12.0), Bias::START, vec![connection, times]);
@@ -309,8 +308,7 @@ impl Trust {
         if set.checker {
             let name = app.assistant();
             let about = format!(
-                "The pass that checks {name}'s answers after it replies ({}).",
-                crate::places::to(SettingsTopic::Connections, Some("Chat settings"), "Ai \u{203a} Fact-check")
+                "The pass that checks {name}'s answers after it replies (Settings \u{203a} Ai \u{203a} Fact-check)."
             );
             parts.push(under(kit, kit.words(&about, false, true)));
         }
@@ -442,7 +440,8 @@ impl Trust {
             let mut words = chat_markdown::inline(&miss.question);
             let lead = if words.is_empty() { "" } else { " \u{2014} " };
             words.push(chat_markdown::Inline::Text(format!("{lead}{}", miss.verdict)));
-            sheet.tailed(&words, &format!("  \u{b7}  {}", miss.id))
+            words.push(chat_markdown::Inline::Text(format!("  \u{b7}  {}", miss.id)));
+            sheet.text(&words)
         };
         let mut lines: Vec<Node> = missed.iter().take(NAMED).map(line).collect();
         if missed.len() > NAMED {

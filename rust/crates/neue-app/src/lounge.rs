@@ -12,7 +12,6 @@ use neue_net::lounge_door::{self as door, Behind};
 use neue_net::table::lan_address;
 use neue_net::tunnel::{self, LOUNGE, Tunnel};
 use neue_net::ws;
-use neue_pages::card_back;
 use neue_pages::faces;
 use neue_pages::lounge::center::{Ended, House, Line, Opened, Says, TUNNEL, Ways};
 use neue_profile::DataRoot;
@@ -28,15 +27,6 @@ mod page {
 /// The page's files, each copied out once.
 static PAGE: LazyLock<HashMap<&str, Arc<Vec<u8>>>> =
     LazyLock::new(|| page::FILES.iter().map(|(name, bytes)| (*name, Arc::new(bytes.to_vec()))).collect());
-
-/// Where Kotlin's page has the back of a card.
-const KOTLINS_BACK: &str = "composeResources/com.kaiharimoto.table.res/drawable/card_back.png";
-
-/// A file of the page. A page of Kotlin's that is still open once this app stands in its place fetches one thing late, as its
-/// first table is drawn, and stops for good without it.
-fn served(path: &str) -> Option<Arc<Vec<u8>>> {
-    PAGE.get(path).cloned().or_else(|| (path == KOTLINS_BACK).then(|| Arc::new(card_back::ART.to_vec())))
-}
 
 /// This computer's ways.
 pub struct Desk {
@@ -112,7 +102,7 @@ impl Behind for Doorman {
     }
 
     fn page(&self, path: &str) -> Option<Arc<Vec<u8>>> {
-        served(path)
+        PAGE.get(path).cloned()
     }
 
     fn cards(&self) -> (u64, Arc<Vec<u8>>) {
@@ -174,24 +164,3 @@ impl Behind for Doorman {
 mod browser;
 #[cfg(test)]
 mod phones;
-
-#[cfg(test)]
-mod tests {
-    use std::fs;
-
-    use super::{KOTLINS_BACK, served};
-
-    #[test]
-    fn a_page_of_kotlins_still_open_has_the_back_of_a_card() {
-        let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../app/table");
-        // Named as Kotlin's build names it: the module's package, and the file as it lies there.
-        let build = fs::read_to_string(format!("{folder}/build.gradle.kts")).expect("Kotlin's build");
-        let (package, file) =
-            KOTLINS_BACK.strip_prefix("composeResources/").and_then(|p| p.split_once('/')).expect("a package");
-        assert!(build.contains(&format!("packageOfResClass = \"{package}\"")), "{package}");
-        let theirs = fs::read(format!("{folder}/src/commonMain/composeResources/{file}")).expect("Kotlin's file");
-        let same = served(KOTLINS_BACK).is_some_and(|ours| *ours == theirs);
-        assert!(same, "another picture");
-        assert!(served("composeResources/another.png").is_none());
-    }
-}

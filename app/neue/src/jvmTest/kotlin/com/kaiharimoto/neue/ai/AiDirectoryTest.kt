@@ -34,7 +34,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -175,12 +174,8 @@ class AiDirectoryTest {
     }
 
     @OptIn(ExperimentalTestApi::class)
-    /**
-     * The window's effects are posted, as the app's are. Left to the harness, one runs in the middle of the frame that began
-     * it, and the list asked to scroll there composes rows the same frame had not put in yet (one run in a few hundred).
-     */
     @Test
-    fun narrowHeaderFitsAndGroupEditsKeepTheDirectoryQuery() = runComposeUiTest(effectContext = StandardTestDispatcher()) {
+    fun narrowHeaderFitsAndGroupEditsKeepTheDirectoryQuery() = runComposeUiTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         try {
             val h = TestHolders.make(scope)

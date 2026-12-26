@@ -54,7 +54,6 @@ internal fun AiState.respond(start: AiSession, connection: AiConnection, correct
         return false
     }
     running = true
-    handed = false
     cutShort = false
     queueMidRun = model.takesQueueMidRun
     runConnection = connection
@@ -86,8 +85,7 @@ internal fun AiState.respond(start: AiSession, connection: AiConnection, correct
         // Thinking hard at the table is reading more before moving: the playbook, the course, the cards.
         AiSession.MODE_DUEL -> DuelPrefs.steps(h.neue.prefs.duel.aiStrength, AgentLoop.MAX_STEPS)
         // A crew's root takes its rounds from its profile (G1, IMPROVEMENTS #12): an overnight answer is not 24 rounds long.
-        // Only while its run counts them (B1302).
-        else -> crews.budgeted(start.id)?.takeIf { it.limited == null }?.let { crews.profileOf(start.id) }?.sanitised()?.rootRounds ?: AgentLoop.MAX_STEPS
+        else -> crews.profileOf(start.id)?.sanitised()?.rootRounds ?: AgentLoop.MAX_STEPS
     }
     // A matchup learned with the deck (wave 1) is a second study in the same run: half as many rounds again.
     val matchupRounds = if (start.againstId != null && start.mode in AiSession.DECK_MODES) (if (start.mode == AiSession.MODE_TUNE) intensity.questions * 2 else intensity.steps / 2) else 0
@@ -104,7 +102,6 @@ internal fun AiState.respond(start: AiSession, connection: AiConnection, correct
     // This run's own token and conversation (1.0.98, the red team): a Stop ends it at once, and its coroutine's
     // late end can then touch neither a newer run nor a newer conversation.
     val token = ++runToken
-    crews.looks.remove(start.id)
     val runSession = start.id
     ranResults = emptyMap()
     runningCall = null
@@ -317,13 +314,13 @@ internal fun AiState.finish(token: Int, runSession: String) {
             }
         }
         session?.answer()?.let {
-            lastReply = host.firstLineOf(it.text)
+            lastReply = AiState.firstLine(it.text)
             repliedAt = System.currentTimeMillis()
         }
     }
     // Answered out of sight, on a phone or a tablet: a notification says so (1.0.61).
     if (!stopping) {
-        val said = session?.answer()?.text?.let { host.firstLineOf(it) }
+        val said = session?.answer()?.text?.let { AiState.firstLine(it) }
         val (title, line) = WorkNotice.answered(name, said, problem?.first)
         Platform.answered(title, line)
     }

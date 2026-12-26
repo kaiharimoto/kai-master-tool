@@ -39,7 +39,6 @@ use neue_core::present::present_model::{Element, Fill, Presentation, Slide};
 use neue_kit::kit::Kit;
 use neue_kit::layout::{Modifier, Node};
 
-use crate::brought::{self, For};
 use crate::desk::{Input, Outcome};
 use crate::fingers::FingerPhase;
 use crate::menus::Ask;
@@ -48,7 +47,7 @@ use crate::parts::{self, Writing, Wrote};
 use crate::present::holder::{Asks, Presentations};
 use crate::present::service::Made;
 use crate::present::{actions, archive, service};
-use crate::shell::{App, Beside, Command, Drawn, Field, Page, PageId, Pointer, Room};
+use crate::shell::{App, Beside, Command, Drawn, Field, Held, Page, PageId, Pointer, Room};
 use editor::Editor;
 pub(crate) use export::under_way as exporting;
 pub(crate) use taken::follow as show_takes;
@@ -82,13 +81,15 @@ pub(super) struct Present {
 
 /// What a picture is asked of the system's picker for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Picks {
+enum Picks {
     /// A picture of its own on the slide.
     New,
     /// The slide's background.
     Background,
     /// Another for the one selected.
     Replace,
+    /// No picture: a talk's file.
+    Talk,
 }
 
 /// A picture kept with the presentations, by the name it is drawn by.
@@ -102,63 +103,43 @@ fn keep_picture(app: &mut App, bytes: &[u8]) -> Result<String, String> {
 }
 
 /// A picture asked for, to be put where `what` says once it comes.
-fn ask_picture(app: &mut App, what: Picks, by: Ask) {
-    let spot = spot(app, what);
-    brought::ask(app, For::Slide(what, spot), by);
+fn ask_picture(app: &mut App, what: Picks) {
+    app.with(|asked: &mut Asked, _| asked.0 = Some(what));
+    app.asked.push(Ask::ChoosePicture);
 }
 
-/// A presentation, the slide of it in view, and what is chosen on it where that is what the picture is for.
-pub type Spot = (String, Option<String>, Vec<String>);
+/// What the picture asked for is for; none for one that comes unasked.
+struct Asked(Option<Picks>);
 
-fn spot(app: &App, what: Picks) -> Option<Spot> {
-    let present = app.held::<Presentations>()?;
-    let chosen = if what == Picks::Replace { present.selection.clone() } else { Vec::new() };
-    Some((present.open()?.id.clone(), present.slide().map(|slide| slide.id.clone()), chosen))
+impl Held for Asked {
+    fn make(_: &App) -> Self {
+        Asked(None)
+    }
 }
 
-/// A talk's file, read.
-pub(crate) fn talk(app: &mut App, bytes: &[u8]) {
-    let bytes = bytes.to_vec();
-    export::job(app, |present, _| service::import(present, bytes));
-}
-
-/// A file dropped on the page: a picture is put on the slide in view.
+/// A file dropped on the page, chosen or pasted: a picture is put where it was asked for, or on the slide in view.
 fn take(app: &mut App, name: &str, bytes: &[u8]) -> bool {
-    if kotlin::lowercase(name).ends_with(&format!(".{}", archive::EXT)) {
-        talk(app, bytes);
+    let ends = |of: &str| kotlin::lowercase(name).ends_with(&format!(".{of}"));
+    let asked = app.held::<Asked>().is_some_and(|asked| asked.0 == Some(Picks::Talk));
+    if ends(archive::EXT) || asked && (ends("json") || ends("zip")) {
+        app.with(|asked: &mut Asked, _| asked.0 = None);
+        let bytes = bytes.to_vec();
+        export::job(app, |present, _| service::import(present, bytes));
         return true;
     }
     if !editing(app) || !own_art::is_picture(bytes) {
         return false;
     }
-    put(app, Picks::New, bytes);
-    true
-}
-
-/// A picture chosen or pasted for the page, put where it was asked for. Whether that is there still: another slide is not it.
-pub(crate) fn chosen(app: &mut App, what: Picks, at: Option<&Spot>, bytes: &[u8]) -> bool {
-    let there = app.taking.is_some() && at.is_some() && spot(app, what).as_ref() == at;
-    if there {
-        put(app, what, bytes);
-    }
-    there
-}
-
-/// A picture chosen or pasted for whoever is thanked on the module's dialog. Whether they are there still.
-pub(crate) fn thanked(app: &mut App, whom: (usize, usize), bytes: &[u8]) -> bool {
-    module::thanked(app, whom, bytes)
-}
-
-fn put(app: &mut App, what: Picks, bytes: &[u8]) {
-    if what == Picks::New {
+    let what = app.with(|asked: &mut Asked, _| asked.0.take()).filter(|what| ![Picks::New, Picks::Talk].contains(what));
+    let Some(what) = what else {
         let extension = own_art::kind(bytes).unwrap_or("png");
         menus::with(app, |present| actions::insert_picture(present, bytes.to_vec(), extension));
-        return;
-    }
+        return true;
+    };
     match keep_picture(app, bytes) {
         Err(why) => app.note(why),
         Ok(name) => app.with(|present: &mut Presentations, _| match what {
-            Picks::New => {}
+            Picks::New | Picks::Talk => {}
             Picks::Background => actions::on_slide(present, "Background", None, |s| {
                 let fill = Fill { media: Some(name.clone()), scrim: 0.35, ..Fill::solid("@bg") };
                 Slide { background: Some(fill), ..s }
@@ -169,6 +150,7 @@ fn put(app: &mut App, what: Picks, bytes: &[u8]) {
             }
         }),
     }
+    true
 }
 
 /// Shows the presentation open.
@@ -178,6 +160,7 @@ fn present(app: &mut App, start: Start) {
 
 /// An outline or a travel copy, from the system's picker.
 fn import(app: &mut App) {
+    app.with(|asked: &mut Asked, _| asked.0 = Some(Picks::Talk));
     app.asked.push(Ask::ChooseTalk);
 }
 
@@ -403,12 +386,6 @@ impl Page for Present {
 
     fn typing(&self) -> Option<&str> {
         self.writing.as_ref().map(|w| w.name.as_str())
-    }
-
-    /// Words written on the slide: the slide stands over the soft keyboard (B1298).
-    fn raised_for(&self, app: &App) -> Option<&str> {
-        let slide = || app.held::<Presentations>().is_some_and(|present| present.writing.is_some());
-        self.typing().or_else(|| slide().then_some(canvas::CANVAS))
     }
 
     fn many_lines(&self) -> bool {

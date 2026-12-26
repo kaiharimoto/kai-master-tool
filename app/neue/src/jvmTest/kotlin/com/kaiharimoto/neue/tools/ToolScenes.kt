@@ -248,14 +248,14 @@ private fun played(cards: List<Card>, scene: Scene, whole: File?): String {
     try {
         return runBlocking {
             withContext(Dispatchers.Main) {
-                // A region's lists that a scene was not given are held with nothing in them; the ones it was are read just now.
-                Format.entries.forEach { h.banlists.use(it, BanlistDoc(region = it)) }
+                // No region's lists are asked for from here: one that a scene was not given is held with nothing in it.
+                Format.entries.forEach { h.banlists.use(it, BanlistDoc(region = it, checked = 4_000_000_000_000L)) }
                 h.neue.update { scene.settings }
                 h.builder.onFormatChange(scene.format)
                 h.prep.load()
                 h.prep.stamp = { h.withOpponentCards(it) }
                 scene.open?.let(h.builder::load)
-                scene.banlists.forEach { h.banlists.use(it.region, it.copy(checked = System.currentTimeMillis())) }
+                scene.banlists.forEach { h.banlists.use(it.region, it) }
                 h.builder.rules = h.legalityRules(h.neue.prefs, scene.format)
                 h.neue.go(scene.page)
                 h.ai.session = scene.session
@@ -328,8 +328,6 @@ private fun played(cards: List<Card>, scene: Scene, whole: File?): String {
                 before = after
                 line.toString()
             }
-            // The duel is written once more 300 ms after a move, which is by then another scene's folder.
-            h.duel.scope.cancel()
             // An empty list is asked for again, and a real one would be written down: a scene that reads one is given one.
             check(File(data, "banlists").list().isNullOrEmpty()) { "${scene.name} read real banlists: give it made-up ones" }
             "{\"name\":${JsonPrimitive(scene.name)},\"given\":${given(scene).toString().let { if (scene.near) near(it) else it }},\"calls\":[\n${calls.joinToString(",\n")}\n]}"

@@ -115,17 +115,7 @@ object ContextBreakdown {
  * can be found again. Ranked by how many of the words a turn holds, then by how recent it is.
  */
 object Recall {
-    /** [by] is whose words these are where they stand in the person's place and are not theirs (`ChatTurn.by`), else empty. */
-    data class Hit(val session: String, val title: String, val at: Long, val who: Role, val excerpt: String, val score: Int, val by: String = "") {
-        /** Who said it, as Ai is told: never the person for words another put in their place (a cue, a schedule, Claude's). */
-        val speaker: String
-            get() = when {
-                by == OperatorWords.BY -> "Claude"
-                by.isNotEmpty() -> "the app"
-                who == Role.USER -> "the person"
-                else -> "you"
-            }
-    }
+    data class Hit(val session: String, val title: String, val at: Long, val who: Role, val excerpt: String, val score: Int)
 
     fun words(query: String): List<String> =
         query.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length >= 2 }.distinct()
@@ -152,8 +142,7 @@ object Recall {
                     if (found == 0 || found < (words.size + 1) / 2) return@mapNotNull null
                     val first = placeIn(text, at.filter { it >= 0 }.minOrNull() ?: 0)
                     val excerpt = text.substring((first - 100).coerceAtLeast(0), (first + 260).coerceAtMost(text.length)).replace('\n', ' ').trim()
-                    val by = if (who != Role.USER || text in mine) "" else if (OperatorWords.isLed(text)) OperatorWords.BY else t.by
-                    Hit(s.id, s.title, t.at, if (text in mine) Role.USER else who, excerpt, found, by)
+                    Hit(s.id, s.title, t.at, if (text in mine) Role.USER else who, excerpt, found)
                 }
             }
         }.sortedWith(compareByDescending<Hit> { it.score }.thenByDescending { it.at }).take(limit)

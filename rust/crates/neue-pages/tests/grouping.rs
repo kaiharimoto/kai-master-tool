@@ -1,16 +1,15 @@
 //! The deck's groups edited on their rows and drawn up on the deck (`GroupsPanel.kt`), by a mouse, by the keys and by a finger.
 #![allow(clippy::expect_used, clippy::panic)] // A test says what is missing by failing.
 
-use neue_pages_common as common;
+mod common;
 
 use common::window::Window;
 use neue_core::deck::deck_groups::DeckGroup;
 use neue_core::hand::hand_goal::HandGoal;
 use neue_core::model::deck::DeckSection;
 use neue_kit::layout::Property;
-use neue_kit::reader::Does;
 use neue_pages::builder::{Form, GROUPS, Selection};
-use neue_pages::desk::{Ask, Button, Input};
+use neue_pages::desk::{Button, Input};
 use neue_pages::drafting::{self, CARDS, DELETE, DOWN, HUE, NAME, ROW, SQUARE, UP};
 use neue_pages::fingers::FingerPhase;
 use neue_pages::markers;
@@ -284,9 +283,6 @@ fn a_finger_taps_the_colours_out_and_holds_a_line_for_its_menu() {
         let hue = |h: i32| format!("{HUE}{h}:{}", group.id);
         w.tap(&square);
         assert!(w.has(&hue(3)) && w.hands.app.builder.alone.is_none(), "{form:?}");
-        // Under a phone's dock they may stand lower than it shows.
-        w.hands.dispatch(Input::Asked(&Does::Press(hue(3)), Ask::Show));
-        w.settled();
         w.tap(&hue(3));
         assert_eq!((groups(&w)[0].color, w.has(&hue(3))), (3, false), "{form:?}");
         w.tap(&square);

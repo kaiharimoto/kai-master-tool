@@ -185,11 +185,8 @@ fn a_table_that_is_not_there_is_not_found() {
     let (table, _guests) = open();
     let port = table.1;
     drop(table);
-    let begun = Instant::now();
-    while table::dial("127.0.0.1", port).is_ok() {
-        assert!(begun.elapsed() < SOON, "it is found still");
-        std::thread::sleep(Duration::from_millis(5));
-    }
+    std::thread::sleep(Duration::from_millis(200));
+    assert!(table::dial("127.0.0.1", port).is_err());
     assert!(table::dial("example.org", port).is_err(), "a code names an address, and no name is ever looked up");
     assert!(table::talk(Box::new("no socket"), Box::new(|_| {})).is_err());
 }

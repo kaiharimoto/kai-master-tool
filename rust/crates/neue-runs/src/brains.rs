@@ -16,7 +16,6 @@ use neue_core::ai::playbook::playbook_edits;
 use neue_core::ai::swarm::campaign::RouteStep;
 use neue_core::ai::swarm::keep::keep_journal::{DESK, JournalOutcome, OPERATOR};
 use neue_core::ai::swarm::rate::parts::WebDeck;
-use neue_core::ai::swarm::swarm_paths;
 use neue_core::duel::matches::series::player_series::Verdict;
 use neue_core::kotlin;
 use neue_core::stored::generated::AiConnection;
@@ -29,7 +28,6 @@ use neue_pages::brain_work;
 use neue_pages::mapper;
 use neue_pages::reader::shelf;
 use neue_pages::shell::BookLock;
-use neue_pages::tools::Until;
 use neue_pages::tools::crews::Unit;
 use neue_profile::DataRoot;
 use neue_store::secrets::Secrets;
@@ -180,10 +178,6 @@ impl swarm::Home for Brains {
         brain_work::deck_name(&self.wishes, deck)
     }
 
-    fn deck_is_gone(&self, deck: &str) -> bool {
-        brain_work::deck_is_gone(&self.wishes, deck)
-    }
-
     fn card(&self, name: &str) -> Option<(String, String)> {
         brain_work::card(&self.wishes, name)
     }
@@ -243,17 +237,24 @@ impl swarm::Home for Brains {
 pub struct Asleep {
     pub sleep: Sleep,
     pub wishes: Wishes,
-}
-
-/// `does` with a Stop that comes with the end of `until`, which may have come already.
-fn ended_by<T>(until: &Until, does: impl FnOnce(&Stop) -> T) -> T {
-    let stop = Stop::new();
-    let ends = stop.clone();
-    let _held = until(Box::new(move || ends.stop()));
-    does(&stop)
+    /// What ends the ones that ask a model, by their decks.
+    pub going: Mutex<Vec<(String, Stop)>>,
 }
 
 impl Asleep {
+    fn going(&self) -> std::sync::MutexGuard<'_, Vec<(String, Stop)>> {
+        self.going.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// `does`, ended by [`Sleeps::stop`] on its deck.
+    fn until_stopped<T>(&self, deck: &str, does: impl FnOnce(&Stop) -> T) -> T {
+        let stop = Stop::new();
+        self.going().push((deck.to_string(), stop.clone()));
+        let done = does(&stop);
+        self.going().retain(|(of, own)| of != deck || !own.stopped());
+        done
+    }
+
     fn profile(&self) -> neue_core::stored::generated::SleepProfile {
         self.wishes.seen().prefs.map_or_else(|| neue_core::kotlinx::constant("{}"), |prefs| prefs.sleep.clone())
     }
@@ -264,12 +265,18 @@ impl Sleeps for Asleep {
         self.sleep.connection(&self.profile()).is_some()
     }
 
+    fn stop(&self, deck: &str) {
+        for (_, stop) in self.going().iter().filter(|(of, _)| of == deck) {
+            stop.stop();
+        }
+    }
+
     fn sleeps(&self, deck: &str) -> Vec<SleepRecord> {
         self.sleep.sleeps(deck)
     }
 
-    fn resume(&self, deck: &str, until: &Until) -> Result<Option<SleepRecord>, String> {
-        ended_by(until, |stop| self.sleep.resume(deck, stop))
+    fn resume(&self, deck: &str) -> Result<Option<SleepRecord>, String> {
+        self.sleep.resume(deck, &Stop::new())
     }
 
     fn suggestion(&self, deck: &str) -> Option<String> {
@@ -280,16 +287,16 @@ impl Sleeps for Asleep {
         self.sleep.light(deck)
     }
 
-    fn with_ai(&self, deck: &str, minutes: i32, until: &Until) -> Result<SleepRecord, String> {
-        ended_by(until, |stop| self.sleep.with_ai(deck, minutes, &self.profile(), stop))
+    fn with_ai(&self, deck: &str, minutes: i32) -> Result<SleepRecord, String> {
+        self.until_stopped(deck, |stop| self.sleep.with_ai(deck, minutes, &self.profile(), stop))
     }
 
     fn estimate(&self, deck: &str) -> String {
         self.sleep.deep_estimate(deck)
     }
 
-    fn deep(&self, deck: &str, minutes: i32, until: &Until) -> Result<SleepRecord, String> {
-        ended_by(until, |stop| self.sleep.deep(deck, minutes, &self.profile(), stop))
+    fn deep(&self, deck: &str, minutes: i32) -> Result<SleepRecord, String> {
+        self.until_stopped(deck, |stop| self.sleep.deep(deck, minutes, &self.profile(), stop))
     }
 
     fn decide(&self, deck: &str, n: i32, op: i32, keep: bool) -> Result<SleepRecord, String> {
@@ -299,7 +306,6 @@ impl Sleeps for Asleep {
 
 /// Heavy Swarm, made when it is first wanted: with its switch off nothing of it is built.
 pub struct Standing {
-    pub root: DataRoot,
     pub made: Arc<OnceLock<Swarms>>,
     pub makes: Box<dyn Fn() -> Swarms + Send + Sync>,
 }
@@ -349,14 +355,6 @@ impl Campaigns for Standing {
 
     fn stop(&self, campaign: &str) -> Result<(), String> {
         self.swarms().stop(campaign)
-    }
-
-    fn deck_gone(&self, deck: &str) {
-        // A campaign it left running is taken up as it is switched on, though nothing of it runs now.
-        let ever = || self.root.file_path(&format!("ai/{}", swarm_paths::ROOT)).is_ok_and(|at| at.is_dir());
-        if self.made.get().is_some() || ever() {
-            self.swarms().deck_gone(deck);
-        }
     }
 
     fn reverse(&self, campaign: &str, n: i32, keep: bool) -> String {

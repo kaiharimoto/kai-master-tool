@@ -1,10 +1,7 @@
 package com.kaiharimoto.mastertool.core.world.apps
 
-import com.kaiharimoto.mastertool.core.files.WholeFiles
-import com.kaiharimoto.mastertool.core.files.writeWhole
 import com.kaiharimoto.mastertool.core.world.WorldEvent
 import java.io.File
-import java.io.IOException
 
 /**
  * A world's apps on disk (`docs/world/DESKTOP.md` §8.2): `<world>/apps/<slug>/` with `app.json`, `main.js`, `state.json`
@@ -90,7 +87,11 @@ class AppStore(private val world: File) {
         val read = AppCodec.readState(f.takeIf { it.isFile }?.readText())
         if (read is StateRead.Broken) {
             val aside = file(slug, AppPaths.BROKEN)
-            moveOver(f, aside)
+            aside.delete()
+            if (!f.renameTo(aside)) {
+                aside.writeText(f.readText())
+                f.delete()
+            }
         }
         return read
     }
@@ -107,15 +108,9 @@ class AppStore(private val world: File) {
         val f = file(slug, AppPaths.STATE)
         if (!f.isFile) return
         val prev = file(slug, AppPaths.PREVIOUS)
-        moveOver(f, prev)
-    }
-
-    /** [f] in [kept]'s place; copied there, then deleted, where the file itself will not move. */
-    private fun moveOver(f: File, kept: File) {
-        try {
-            WholeFiles.place(f, kept)
-        } catch (e: IOException) {
-            kept.writeWhole(f.readBytes())
+        prev.delete()
+        if (!f.renameTo(prev)) {
+            prev.writeText(f.readText())
             f.delete()
         }
     }
@@ -133,5 +128,16 @@ class AppStore(private val world: File) {
     private fun event(m: AppManifest, text: String, now: Long, by: String = m.by) =
         WorldEvent(now, WorldEvent.Kind.APP, by, path = AppPaths.code(m.slug), text = text, app = m.slug)
 
-    private fun write(f: File, text: String) = f.writeWhole(text)
+    private fun write(f: File, text: String) {
+        f.parentFile?.mkdirs()
+        val tmp = File(f.path + ".tmp")
+        tmp.writeText(text)
+        if (!tmp.renameTo(f)) {
+            f.delete()
+            if (!tmp.renameTo(f)) {
+                f.writeText(text)
+                tmp.delete()
+            }
+        }
+    }
 }

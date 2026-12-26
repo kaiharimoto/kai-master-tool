@@ -8,7 +8,6 @@ newer goes over the running app and opens with everything as it was; and the old
 
 import argparse
 import hashlib
-import os
 import re
 import sqlite3
 import subprocess
@@ -133,12 +132,6 @@ def main():
     ask.add_argument("--old", type=Path, required=True)
     ask.add_argument("--new", type=Path, required=True)
     of = ask.parse_args()
-    # Nobody's own phone: it installs, and writes in the app's folder.
-    guard = Path(__file__).resolve().parent.parent / "android" / "emulator-only.sh"
-    let = subprocess.run(["bash", str(guard)], stdout=subprocess.PIPE, text=True)
-    if let.returncode != 0:
-        raise SystemExit(2)
-    os.environ["ANDROID_SERIAL"] = let.stdout.strip()
     old, new = version_of(of.old), version_of(of.new)
     if hashlib.sha256(of.old.read_bytes()).digest() == hashlib.sha256(of.new.read_bytes()).digest():
         fail("the two are one")

@@ -36,7 +36,7 @@ const holds = (is, what) => { console.log(`${is ? 'ok' : 'FAILED'}: ${who}: ${wh
     };
   });
   const said = [], told = [], sockets = [];
-  await page.routeWebSocket(/\/ws(\?|$)/, ws => {
+  await page.routeWebSocket(/\/ws$/, ws => {
     const door = ws.connectToServer();
     ws.onMessage(text => { said.push([Date.now(), String(text)]); door.send(text); });
     door.onMessage(text => { told.push(String(text)); ws.send(text); });

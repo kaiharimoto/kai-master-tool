@@ -1344,8 +1344,8 @@ Instrument Sans in two weights and three sizes. Master UI is history (`docs/mast
     - **the site**: a publish by Claude's hand carries the note "Claude, for kai" (K.2 offers no site tool yet; one that
       comes goes through the person's own click path, never an action name, so `SiteLawTest` still holds).
     It is never an exception to: keys (`OperatorFiles`, `SecretStore`), Python on or a World's Python, any run on a
-    connection whose app has its own shell (`BlindWork`'s Codex), an address a key or a passcode is given to (`ai.connections`, `sync`'s
-    service and addresses, `lounge.address` — a parent reset with null counts as touching them), or widening itself (`desk_set_prefs` refuses
+    connection whose app has its own shell (`BlindWork`'s Codex), an address a key is sent to (`ai.connections`, `sync`'s
+    service and addresses — a parent reset with null counts as touching them), or widening itself (`desk_set_prefs` refuses
     `OperatorPrefs` but `{"on":false}`, and `WorldPrefs`; `OperatorReach`, `OperatorPatch`) — with one exception kai made
     on 2026-12-08: it may set Keep Neue running either way (`OperatorPatch.OWN`, an allowlist; said in a note, held by the
     target lock and the 30-day law; never the door, the port, the hostname, Only Claude or turning itself on). A duel move by Claude's hand

@@ -9,7 +9,6 @@ import com.kaiharimoto.mastertool.core.ai.ToolRunner
 import com.kaiharimoto.mastertool.core.ai.TurnRequest
 import com.kaiharimoto.mastertool.core.ai.brain.BrainState
 import com.kaiharimoto.mastertool.core.ai.brain.sleep.BrainView
-import com.kaiharimoto.mastertool.core.ai.crew.CrewFailure
 import com.kaiharimoto.mastertool.core.ai.crew.Roles
 import com.kaiharimoto.mastertool.core.ai.playbook.LineCheck
 import com.kaiharimoto.mastertool.core.ai.playbook.Play
@@ -352,8 +351,6 @@ internal class SwarmScheduler(private val swarms: Swarms, private val ai: AiStat
         c: Campaign, parts: List<Part>, ratings: Map<String, Rating>, board: GapBoard, connection: AiConnection,
         /** What its rounds used, said once it ends however it ends: the campaign's spend counts the planner too. */
         spent: (Usage, Boolean) -> Unit = { _, _ -> },
-        /** Why it could not be asked, with the typed reason in front ([CrewFailure]): the next of the order is asked instead. */
-        failed: (String) -> Unit = {},
     ): PlanAdmit.Admission? {
         val calls = ArrayList<JsonObject>()
         val take: suspend (ChatPart.ToolUse) -> ChatPart.ToolResult = { call ->
@@ -371,24 +368,22 @@ internal class SwarmScheduler(private val swarms: Swarms, private val ai: AiStat
         val brief = board.words() + "\n\nThe person's marks:\n" + marks.ifBlank { "none" } + "\n\nRefused last time:\n" + refused.ifBlank { "nothing" } +
             "\n\nTargets you may name (entries, decks): " + targets.take(200).joinToString()
         val served = if (runsAsCli(connection)) ai.ownMcp(listOf(PlanAdmit.SPEC), take) ?: return null else null
-        val model = runCatching { if (served != null) ai.newBackend(connection, served) else ai.newBackend(connection) }.getOrElse { served?.stop(); failed(it.message.orEmpty()); return null }
+        val model = runCatching { if (served != null) ai.newBackend(connection, served) else ai.newBackend(connection) }.getOrElse { served?.stop(); return null }
         var used = Usage()
         var measured = true
-        var why = ""
         try {
             AgentLoop(model, ToolRunner { take(it) }, maxSteps = Roles.PLANNER.steps, now = System::currentTimeMillis, budget = ai.budgetFor(connection))
                 .run(TurnRequest(PlanAdmit.SYSTEM, listOf(ChatTurn.user(brief)), listOf(PlanAdmit.SPEC), connection.model, Roles.PLANNER.effort))
                 .tracedFor(ai, AiSession.MODE_PLANNER, "planner-${c.id}", connection).collect { e ->
                     when (e) {
                         is AgentEvent.Round -> { used = used.plus(e.usage); if (!e.measured) measured = false }
-                        is AgentEvent.Failed -> { why = CrewFailure.word(e.message, e.auth, e.retryable); error(e.message) }
+                        is AgentEvent.Failed -> error(e.message)
                         else -> {}
                     }
                 }
         } catch (e: CancellationException) {
             throw e
         } catch (t: Throwable) {
-            failed(why.ifEmpty { t.message.orEmpty() })
             return null
         } finally {
             closeBackend(model)

@@ -254,10 +254,6 @@ macro_rules! messages {
             fn same(&self, other: &Self) -> bool {
                 self == other
             }
-
-            fn samples<M: kotlinx::samples::Maker>(maker: &mut M) -> Vec<Element> {
-                crate::kotlinx_kinds!(maker, $( $serial: $kind ),*)
-            }
         }
     };
 }
@@ -311,9 +307,6 @@ pub const CAMPAIGN_OPS: &[&str] = &["start", "pause", "stop"];
 pub const SWARM_BATCH: usize = 20;
 /// `RemoteMessages.UNKNOWN_KIND`.
 pub const UNKNOWN_KIND: &str = "a message of a kind this desk does not read: update Neue on the desk";
-/// `RemoteMessages.NOT_KNOWN`: said on the phone when a message left it and no answer came: the desk may still have done it.
-pub const NOT_KNOWN: &str =
-    "Not known: this was sent, and the desk did not say what came of it. Look at your desk before you send it again.";
 /// `RemoteMessages.MOST`: the most a message may be, in characters.
 pub const MOST: usize = 8_000;
 /// `RemoteMessages.INSIDE_ONLY`: what a Start that reads nothing outside adds to the id it signs.

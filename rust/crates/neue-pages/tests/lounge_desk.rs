@@ -3,7 +3,7 @@
 
 #![allow(clippy::unwrap_used)]
 
-use neue_pages_common as common;
+mod common;
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
@@ -13,8 +13,6 @@ use common::players::connected;
 use common::table::{Table, onto, zone};
 use common::window::Window;
 use neue_core::duel::action::{Draw, DuelAction, OpeningRoll};
-use neue_core::duel::ai::combos::Combo;
-use neue_core::duel::log::{DuelGame, DuelHeader, SeatSetup};
 use neue_core::duel::lounge::lounge_auth;
 use neue_core::duel::lounge::lounge_wire::{
     self, Create, Enter, LoungeWire, Ready, RoomSet, Say, Sit, Table as TableWire,
@@ -26,7 +24,6 @@ use neue_pages::desk::Input;
 use neue_pages::lounge::center::{self, Center, PASSCODE, TUNNEL};
 use neue_pages::lounge::client::Client;
 use neue_pages::menus::Ask;
-use neue_pages::pages::duel::net::{OTHERS, THEIRS_TO_KEEP};
 use neue_pages::shell::PageId;
 use neue_store::secrets::Secrets;
 
@@ -269,82 +266,6 @@ fn a_table_of_ones_own_is_ones_own_again_when_the_room_is_left() {
     assert!(t.pile(0, PileKind::Gy).contains(&uid), "a table of one's own is one's own again");
 }
 
-/// A duel of the window's own, left under the room's.
-fn own(t: &mut Table) -> DuelHeader {
-    let seat = |name: &str, card| SeatSetup { name: name.into(), main: vec![card; 40], ..SeatSetup::default() };
-    let seats = vec![seat("Ash", 900_000_003), seat("Kim", 900_000_004)];
-    let header = DuelHeader { id: "own".into(), seed: 5, seats, ..DuelHeader::default() };
-    let game = DuelGame::start(&header, 0).unwrap();
-    t.duels(|d, _| d.game = Some(game));
-    header
-}
-
-/// `TableOfOthersTest.theSeatHadBeforeARoomIsTheSeatComeBackTo`: whichever the room's was.
-#[test]
-fn the_seat_had_before_a_room_is_the_seat_come_back_to() {
-    let (mut t, door) = opened();
-    own(&mut t);
-    t.duels(|d, app| d.swap(app));
-    assert_eq!(t.bottom(), 1);
-    let ash = Friend::at(&door, 1, "Ash");
-    tick(&mut t);
-    ash.says(&LoungeWire::Create(Create { name: "Theirs".into() }));
-    tick(&mut t);
-    t.click("lounge:go:0");
-    tick(&mut t);
-    assert!(t.duel().in_room() && t.bottom() == 0);
-    t.duels(|d, _| d.leave_table());
-    tick(&mut t);
-    assert!(!t.duel().in_room());
-    assert_eq!(t.bottom(), 1);
-}
-
-/// `TableOfOthersTest.noDuelIsDealtAtATableOfOthers`, `.theDuelUnderATableOfOthersIsNotKeptInItsPlace`.
-#[test]
-fn no_duel_is_dealt_at_a_table_of_others_nor_the_one_under_it_kept_for_it() {
-    let (mut t, _door, mira, _kim) = dealt();
-    roll(&mut t, &mira);
-    let header = own(&mut t);
-    t.duels(|d, app| {
-        d.start(app, &DuelHeader { id: "test-hand".into(), ..header.clone() });
-        assert_eq!(d.problem.take().as_deref(), Some(OTHERS));
-        assert_eq!(d.game.as_ref().unwrap().header.id, "own");
-        let game = d.game.clone().unwrap();
-        d.open_game("A game", &game);
-        d.branch(app);
-        assert_eq!(d.problem.take().as_deref(), Some(OTHERS));
-        assert!(d.replay.is_some(), "it is still there to play on from");
-        d.close_replay();
-    });
-    let gives = DuelAction::Concede(neue_core::duel::action::Concede { seat: 0 });
-    t.duels(|d, app| assert!(d.do_one(app, gives)));
-    tick(&mut t);
-    assert_eq!(t.duel().keep_refusal(), Some(THEIRS_TO_KEEP), "over, it is the host's to keep");
-}
-
-/// `TableOfOthersTest.nothingMeantForTheOwnDuelIsPlayedAtATableOfOthers`.
-#[test]
-fn a_combo_under_way_is_not_played_on_at_a_table_of_others() {
-    let (mut t, _door, mira, _kim) = dealt();
-    roll(&mut t, &mira);
-    let life = t.state().seats[0].lp;
-    own(&mut t);
-    t.duels(|d, app| {
-        // Begun at the table left under it, and its next step due here.
-        let at_the_room = d.net.role.take();
-        let steps = vec!["lp me -100".to_string(); 3];
-        let (id, needs, notes) = (String::new(), Vec::new(), String::new());
-        let combo = Combo { id, name: "Lanterns".into(), deck_id: None, needs, steps, notes, created: 0 };
-        d.play_out(app, &combo, 0, 0);
-        d.net.role = at_the_room;
-        assert!(d.playing.is_some());
-        d.moments(app);
-        assert!(d.playing.is_none());
-    });
-    tick(&mut t);
-    assert_eq!(t.state().seats[0].lp, life);
-}
-
 #[test]
 fn closing_says_goodbye_and_keeps_the_duel() {
     let (mut t, door, mira, _kim) = dealt();
@@ -475,22 +396,6 @@ fn a_days_tokens_are_chosen_in_the_settings() {
     assert_eq!(t.window.hands.app.settings().lounge.ai_daily_tokens, 2_000_000);
 }
 
-/// B1039: Ctrl A chooses all a field of its settings says, and what is typed takes its place.
-#[test]
-fn the_fields_of_its_settings_are_chosen_in() {
-    let mut t = Table::bare(Form::Desk, (1920, 2400), 1.0);
-    let secrets = Secrets::new(t.window.hands.app.folder.clone().unwrap(), None);
-    center::opened_by(&mut t.window.hands.app, Box::new(Door::default()), secrets);
-    t.window.go(PageId::Settings);
-    t.window.click("settings:find");
-    t.window.hands.dispatch(Input::Typed("passcode"));
-    t.window.hands.dispatch(Input::Key("enter", false, false, false));
-    t.window.settled();
-    for name in ["settings:lounge:nick", "settings:lounge:address"] {
-        t.window.works_with(name, "reed pond");
-    }
-}
-
 #[test]
 fn it_is_set_up_in_the_settings() {
     let mut t = Table::bare(Form::Desk, (1920, 2400), 1.0);
@@ -596,8 +501,8 @@ fn it_is_set_up_in_the_settings() {
     assert_eq!(door.0.lock().unwrap().wants, 2);
     t.window.click("settings:lounge:open:1");
     assert!(!center(&t).is_open());
-    // A port in use is said; it may be typed in the figures of another script (B1200).
-    typed(&mut t, "settings:lounge:port", "\u{0661}\u{0660}\u{0662}\u{0664}");
+    // A port in use is said.
+    typed(&mut t, "settings:lounge:port", "1024");
     t.window.hands.dispatch(Input::Key("enter", false, false, false));
     t.window.click("settings:lounge:open:0");
     let why = "The door could not open on port 1024: it is in use. Choose another port.";
@@ -710,16 +615,6 @@ fn without_a_token_the_tunnel_is_not_begun_and_that_is_said() {
     t.click("loungedesk:open");
     assert_eq!(center(&t).tunnel.as_deref(), Some("No tunnel token yet: friends can only come in on this network"));
     assert_eq!(door.0.lock().unwrap().wants, 0);
-
-    // The address it gives is one a friend can open, and there is one to copy only then (B1037).
-    assert!(t.window.says("http://localhost:47380") && !t.window.has("loungedesk:copy"));
-    t.window.hands.app.update_settings(|s| s.lounge.lan = true);
-    t.window.hands.lay_out();
-    assert!(t.window.says("http://192.168.0.7:47380"), "{:?}", t.window.said());
-    t.click("loungedesk:copy");
-    assert!(
-        matches!(t.window.hands.app.asked.pop(), Some(Ask::Copy { text, .. }) if text == "http://192.168.0.7:47380")
-    );
 }
 
 #[test]
@@ -749,7 +644,7 @@ fn the_decks_to_bring_are_in_the_order_they_were_last_changed() {
     let forty = (0..40).collect::<Vec<usize>>();
     for (id, name, at) in [("a", "Middle", 5), ("b", "Newest", 9), ("c", "Oldest", 2)] {
         t.window.keep(id, name, &forty, None);
-        let library = t.window.hands.app.library.as_deref().unwrap();
+        let library = t.window.hands.app.library.as_ref().unwrap();
         let mut deck = neue_store::decks::all(library).unwrap().into_iter().find(|d| d.entry.id == id).unwrap();
         deck.entry.updated_at = at;
         neue_store::decks::put(library, &deck).unwrap();

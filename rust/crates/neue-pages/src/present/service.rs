@@ -101,7 +101,7 @@ impl Source {
 
 /// The library's deck called `id`.
 pub fn saved(app: &App, id: &str) -> Option<Source> {
-    let stored = neue_store::decks::by_id(app.library.as_deref()?, id).ok()??;
+    let stored = neue_store::decks::by_id(app.library.as_ref()?, id).ok()??;
     Some(Source::stored(&stored))
 }
 

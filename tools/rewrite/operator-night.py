@@ -152,11 +152,6 @@ class Night:
         """What the app holds now."""
         return THIS.holds(self.app.pid)
 
-    def tells_what_is_inside(self):
-        """For whoever reads the night: nothing is held to it."""
-        for line in THIS.inside(self.app.pid):
-            print(f"         {line}")
-
     def files(self):
         """Every file's size by its place, a crew's own and a campaign's told as one."""
         sizes = {}
@@ -309,7 +304,6 @@ def night(app, hours, faster, hurried):
                 THIS.kills(app.ran()[-1])
                 app.opened("began its tunnel again", lambda: len(app.ran()) > tunnels)
         if once("the app is closed and opened", 0.5):
-            of.tells_what_is_inside()
             app.closes()
             app.comes_up()
         if once("the app is ended by force and opened", 0.8):
@@ -324,7 +318,6 @@ def night(app, hours, faster, hurried):
     if most > first + MORE:
         of.failed.append(f"it held {first:.0f} MB, and came to {most:.0f}")
     print(f"{of.asked} calls in {hours} hours; the model was asked {app.model.counts}")
-    of.tells_what_is_inside()
     morning(of)
     print("What the folder holds, largest first:")
     for name, (count, size) in sorted(of.files().items(), key=lambda one: -one[1][1])[:24]:

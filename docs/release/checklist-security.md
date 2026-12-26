@@ -10,7 +10,6 @@ lead and kept off this page until it is mended.
 | ☑ | Every branch, tag and pull request, whole history | Run: gitleaks, and patterns of our own over all 23,218 files ever committed. The patterns again on 24 December over 38,244 | One old Google browser key, in 2025 and 2026 history only. **Open: K1**. Nothing since: what is new and looks like a key is made up, for the tests of what hides keys |
 | ☑ | Commit messages, pictures' hidden data | Run | Nothing. 1,391 pictures carry no place, camera or owner |
 | ☑ | The newest desktop, Android and preview files | Run on the `.deb`, the APK and the preview | Google's desktop client id and secret, which every installed copy must carry and Google does not treat as secret. No key of kai's |
-| ☐ | What else the five released files show somebody who unpacks them | Run on 1.3.6 / 1.5.12, 25 December: every file, and every file in every package within them (141,415) | No path, address or e-mail of a person's: the paths are GitHub's machines' and the libraries' own makers', the e-mails are in the libraries' notices. No test, source, debug file or note is packed, and the APK cannot be debugged. The maker is "kaiharimoto". **Found**: a sample guide no page shows, with a real player's name and event, taken out by `968f462d1`. 1.3.7 still has it, as every release before (the lead's decision: it takes nothing new), and **the release after must not**; and some hundred sentences that say "kai" ([entry 107](../IMPROVEMENTS.md)). To be run again on 1.3.7's |
 | ☑ | Logs of the last three release builds | Run | Nothing |
 | ☐ | Older releases and logs, and 9,595 build artifacts | Not read one by one | |
 | ☐ | The workflows | Read, and `rust-release.yml` on 24 December | No secret reaches a pull request from outside. Release jobs that hold secrets run other people's actions by a movable tag: pin each to a commit. `main` is not protected: **K7** |
@@ -54,10 +53,9 @@ registered name; several keys for one name are.
 
 | | Item | How | Found |
 | --- | --- | --- | --- |
-| ☑ | A first start, both apps | Run in a closed network with every request read | [The list](privacy.md#what-the-app-asks-for-by-itself), watched again on 25 December (Rust, and Kotlin 1.3.6 and 1.3.7). `tools/release/network-watch.py` holds it at every release |
-| ☑ | Full-size pictures wait for a yes | Run on both | The Rust app asks first. Kotlin does from 1.3.7; 1.3.6 was seen to begin at once, and whoever pressed *Later* there is not asked again |
-| ☐ | The four things asked by themselves are said in the app, or can be turned off | Read | Neither: [the words are ready](../rust/LATER.md#37-what-the-app-says-of-the-network) for after the switch. Only [the page on the web](../../site/privacy.html) says so, since 25 December |
-| ☐ | Everything the person turns on | Read, not run: it needs accounts | [The list](privacy.md#what-the-app-asks-for-once-the-person-says-so) |
+| ☑ | A first start, both apps | Run in a closed network with every request read | [The list](privacy.md#what-leaves-without-being-asked-for). Nothing else |
+| ☐ | Full-size pictures begin before the setup asks | Run | About 2 GB for each new person, from a free service: **K4**. The Rust app does not do it yet, and should ask first |
+| ☐ | Everything the person turns on | Read, not run: it needs accounts | [The list](privacy.md#what-leaves-once-the-person-turns-it-on-or-asks) |
 
 ## 3. Keys and logins
 
@@ -74,11 +72,9 @@ registered name; several keys for one name are.
 
 | | Door | How | Found |
 | --- | --- | --- | --- |
-| ☑ | The Rust app's phone remote, attacked on a wire | A desk and a phone, each a process of its own and the app's own code, with a third between them that has everything but the keys (`neue-ai/tests/remote_attacked.rs`, `neue-core/tests/remote_signed.rs`) | Nothing passed can be read or played again; altered, doubled, cut or late it is not done; a pairing code is good for one phone; a phone's line without its owner's approval grants nothing; every field of a signed message is in what is signed |
 | ☑ | What is off until asked | Read, and no listening socket on a first start | The Lounge, the operator, the remote, network duels, sync, Python: all off |
 | ☑ | The operator, Ai's local server, the sign-in's return | Read | Loopback only, token or state checked, sizes bounded |
-| ☑ | The operator in the Rust app, attacked while the app ran | Run: `tools/release/operator-try.py` beside the real window, on a made-up folder in a network of its own | It holds: a wrong token, another Origin, the tunnel's header forged, bodies without end, too many calls in one message, every road to the keys, and settings it may not change. Its own token, put into calls, is in no answer and no file. Not run on the Kotlin app |
-| ☑ | The Lounge in the Rust app, as a friend with the passcode and a page of their own | Read whole, and tried against the host with made-up friends | Nobody reads a hand, a Deck, a file or a key that is not theirs, and nobody comes in without the passcode. What one friend can take up of an evening is bounded. Not run over the internet |
+| ☐ | The Lounge | Read | With the lead |
 | ☑ | Deck, web and guide files, codes, room messages, card data, in Rust | Run: 6.2 million damaged ones, and very deep and very long ones | No crash. A 6 MB guide of brackets takes 2 seconds |
 | ☐ | Backups | Read and run | With the lead. In Rust, contents out of proportion are refused |
 | ☐ | Pages Ai reads | Read | Kept to public addresses and marked as other people's words. A public name that points at a private address still gets through: the Rust port should check the address it connects to |
@@ -109,4 +105,4 @@ This was written by a program, **not a lawyer**. Rows marked § are for one.
 | K15 | The signing key and the package's name | Above | Rotate, then register, both before the public release |
 | K16 | Guides saved as HTML or PDF | They leave out the person's own highlights and notes unless asked for each time | Done, as kai decided on 24 December 2026 (B169) |
 | K17 | Android's own backup in the Kotlin app | On. Decks and conversations go to the person's Google account; keys go too, and cannot be opened elsewhere | Off, as in the Rust app: a restore from it leaves a keys file nothing can read, and the app's own backup and sync do the same work openly |
-| K14 § | A privacy page for the EU and UK: who is responsible, and on what ground | [The page](../../site/privacy.html) is up since 25 December, without these parts. [What waits](privacy.md#the-public-page) | Have the final page read once by a lawyer |
+| K14 § | A privacy page for the EU and UK: who is responsible, and on what ground | [Changes needed](privacy.md#what-the-public-page-must-change) | Have the final page read once by a lawyer |

@@ -28,7 +28,7 @@ use neue_core::search::card_index::CardIndex;
 use neue_profile::DataRoot;
 use neue_store::decks;
 
-use super::decks::{DECK_IS_GONE, is_gone, stored};
+use super::decks::stored;
 use super::{Answer, Desk, Group, Reply, brain, crews, files, units};
 use crate::effects;
 use crate::library::now;
@@ -74,10 +74,6 @@ impl Group for Learn {
             return Some(Answer::fail("No deck in view: open one, or name it with deck_id.").into());
         };
         let of = of.as_str();
-        // What is kept of a deck went with it, and is not begun again (B1303).
-        if name == "playbook_write" && is_gone(desk.app, of) {
-            return Some(Answer::fail(DECK_IS_GONE).into());
-        }
         let app = &mut *desk.app;
         Some(match name {
             "playbook_search" => search(app, of, i, None).into(),
@@ -171,7 +167,7 @@ pub(crate) fn deck_name(app: &App, deck: &str) -> String {
 
 /// `deckNames[deck]`: a deck's name in the library; none where it is not there.
 pub(crate) fn known_name(app: &App, deck: &str) -> Option<String> {
-    let kept = decks::by_id(app.library.as_deref()?, deck).ok()??;
+    let kept = decks::by_id(app.library.as_ref()?, deck).ok()??;
     Some(kept.entry.name)
 }
 
@@ -423,7 +419,7 @@ fn reader<'a>(desk: &'a Desk<'_>, of: &str, book: &Playbook) -> Result<Reader<'a
     }
     let known = book.entries.iter().flat_map(Play::all_cards).filter(|name| app.builder.cards.by_name(name).is_some());
     near.extend(known);
-    let library = app.library.as_deref().and_then(|l| decks::all(l).ok()).unwrap_or_default();
+    let library = app.library.as_ref().and_then(|l| decks::all(l).ok()).unwrap_or_default();
     let decks: Vec<(String, String)> = library.into_iter().map(|d| (d.entry.id, d.entry.name)).collect();
     let run = against.map(|(id, s)| {
         let kept = || decks.iter().find(|(kept, _)| *kept == id).map(|(_, name)| name.clone()).unwrap_or_default();

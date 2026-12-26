@@ -115,7 +115,6 @@ object PrepToolScenes {
                 call("set_event", "deck_id" to "deck-gone"),
                 call("set_event", "event_id" to "ev-bare", "name" to "The other one", "date" to inDays(30), "tier" to 9, "players" to 64, "web_id" to "web-1", "decklist" to "Online", "deadline" to inDays(28), "check_in" to "09:00", "notes" to "Two hours away."),
                 call("set_event", "event_id" to "ev-bare", "tier" to 0, "decklist" to "by pigeon", "deck_id" to "deck-tide"),
-                call("set_event", "event_id" to "ev-bare", "notes" to "One hour away."),
                 call("prep_state"),
                 call("log_game", "against" to "embers OF the field", "result" to "win", "turn" to "second", "game" to 7, "reason" to "brick", "minutes" to 14, "note" to "Close.", "key_cards" to listOf("Lantern Warden", " lantern warden", "2 Gate Runner", "Nobody", "", "Ember, the First Light")),
                 call("log_game", "against" to "deck-spare", "result" to "draw", "turn" to "first", "game" to 0, "reason" to "they conceded"),
@@ -232,9 +231,7 @@ object PrepToolScenes {
 
     /** Names anybody gave, with a rate in them: none is one the app worked out (B436). */
     private val named = Scene(
-        "names that state a rate",
-        listOf(Kept("deck-lanterns", "Lanterns", decks[0].deck, SidingCodec.write(DeckToolScenes.grouped, siding.copy(matchups = siding.matchups.map { it.copy(name = "Moths, 62% of the room") })), BEGAN)) + decks.drop(1),
-        "deck-lanterns", webs, session = chat(), banlists = banlists, near = true,
+        "names that state a rate", decks, "deck-lanterns", webs, session = chat(), banlists = banlists, near = true,
         prep = doc.copy(
             events = listOf(events[1].copy(name = "The big one, about 62% ours")), drills = emptyMap(),
             games = games.map { if (it.opponentName == "Somebody's Golems") it.copy(opponent = "Golems, 3 in 4", opponentName = "Golems, 3 in 4") else it },

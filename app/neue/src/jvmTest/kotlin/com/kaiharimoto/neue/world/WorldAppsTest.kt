@@ -2,7 +2,6 @@ package com.kaiharimoto.neue.world
 
 import com.kaiharimoto.mastertool.core.ai.library.LibraryKind
 import com.kaiharimoto.mastertool.core.ai.library.Shelf
-import com.kaiharimoto.mastertool.core.files.WholeFiles
 import com.kaiharimoto.mastertool.core.model.Card
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.model.Deck
@@ -401,25 +400,5 @@ class WorldAppsTest {
         listOf("w1/desk.json", "w1/apps/hand-odds/app.json", "w1/apps/hand-odds/main.js", "w1/apps/hand-odds/state.json", "w1/apps/hand-odds/versions/2.js", "w1/apps/hand-odds/state.broken.json", "w1/files/out/k3.log")
             .forEach { assertTrue(NeueSyncLocal.worldSyncs(it), it) }
         listOf("w1/desk.json.tmp", "w1/apps/hand-odds/state.json.tmp", "w1/.py/ygo.py").forEach { assertFalse(NeueSyncLocal.worldSyncs(it), it) }
-    }
-
-    /** B1085: a state that did not read and could not be set aside left the app's window waiting without a word. */
-    @Test
-    fun aBrokenStateThatCannotBeSetAsideIsSaidAndStays() = runBlocking {
-        val w = worlds()
-        main { w.create("Apps", null) }
-        assertTrue(main { w.apps.make(AppManifest("counter", name = "Counter", kind = "tracker"), counter, WorldEvent.AI) }.isSuccess)
-        val file = File(w.dir, "${w.open!!.id}/${AppPaths.state("counter")}")
-        file.writeText("{ half")
-        val place = WholeFiles.place
-        WholeFiles.place = { _, _ -> throw java.io.IOException("held") }
-        try {
-            val h = main { w.apps.host("counter") }
-            until("it is said") { h.failure != null }
-            assertTrue("could not be read or set aside" in h.failure!!.words, h.failure!!.words)
-            assertEquals("{ half", file.readText())
-        } finally {
-            WholeFiles.place = place
-        }
     }
 }

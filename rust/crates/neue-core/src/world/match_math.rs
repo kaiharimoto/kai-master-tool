@@ -3,7 +3,6 @@
 //!
 //! Parity lane: `prep-odds`.
 
-use crate::everywhere::{cos, ln, pow};
 use crate::kotlin::random::Random;
 use crate::layout::double_to_int;
 use crate::prep::policy::ROUND_MINUTES;
@@ -158,7 +157,7 @@ fn gamma(random: &mut Random, shape: f64) -> f64 {
     if shape < 1.0 {
         let above = gamma(random, shape + 1.0);
         let u = random.next_double();
-        return above * pow(if u < 1e-300 { 1e-300 } else { u }, 1.0 / shape);
+        return above * (if u < 1e-300 { 1e-300 } else { u }).powf(1.0 / shape);
     }
     let d = shape - 1.0 / 3.0;
     let c = 1.0 / (9.0 * d).sqrt();
@@ -172,7 +171,7 @@ fn gamma(random: &mut Random, shape: f64) -> f64 {
         };
         let cube = root * root * root;
         let u = random.next_double();
-        if u < 1.0 - 0.0331 * x * x * x * x || ln(u) < 0.5 * x * x + d * (1.0 - cube + ln(cube)) {
+        if u < 1.0 - 0.0331 * x * x * x * x || u.ln() < 0.5 * x * x + d * (1.0 - cube + cube.ln()) {
             return d * cube;
         }
     }
@@ -181,5 +180,5 @@ fn gamma(random: &mut Random, shape: f64) -> f64 {
 fn normal(random: &mut Random) -> f64 {
     let u = 1.0 - random.next_double();
     let v = random.next_double();
-    (-2.0 * ln(u)).sqrt() * cos(2.0 * std::f64::consts::PI * v)
+    (-2.0 * u.ln()).sqrt() * (2.0 * std::f64::consts::PI * v).cos()
 }

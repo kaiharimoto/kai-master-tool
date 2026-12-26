@@ -45,14 +45,7 @@ fn files(folder: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
 
 /// A sync as the app itself makes it.
 fn past(desk: &Device, place: &FolderPlace, at: &str) -> SyncReport {
-    let who = Who {
-        switched: true,
-        name: desk.name,
-        root: &desk.root,
-        version: &desk.version,
-        clock: Rc::new(now),
-        books: &BookLock::default(),
-    };
+    let who = Who { switched: true, name: desk.name, root: &desk.root, version: &desk.version, clock: Rc::new(now) };
     run_once(place, at, &who, desk, None).0.expect("synced")
 }
 
@@ -123,7 +116,7 @@ fn a_desk_the_kotlin_app_synced_goes_on_syncing() {
     // A card more, a deck deleted, a line in what the tablet wrote.
     {
         let app = desk.app.borrow();
-        let library = app.library.as_deref().expect("a library");
+        let library = app.library.as_ref().expect("a library");
         let mut stored =
             decks::all(library).expect("read").into_iter().find(|d| d.entry.id == "example-lanterns").expect("it");
         stored.entry.deck.side.push(CardId(900_000_036));
@@ -161,7 +154,7 @@ fn handed_over() -> Pair {
     pair.desk.root.remove_file("sync/library.txt").expect("gone");
     let app = pair.desk.app.borrow();
     app.library
-        .as_deref()
+        .as_ref()
         .expect("a library")
         .execute("DELETE FROM preferenceEntity WHERE prefKey = ?1", [memory::ROW])
         .expect("gone");
@@ -258,7 +251,7 @@ fn it_is_taken_over_as_often_as_a_kotlin_app_was_there() {
 
     // The way back: the library of then with the agreement of then, neither with a mark (`adopt::put_back`).
     let app = pair.desk.app.borrow();
-    let library = app.library.as_deref().expect("a library");
+    let library = app.library.as_ref().expect("a library");
     library.execute("DELETE FROM preferenceEntity WHERE prefKey = ?1", [memory::ROW]).expect("gone");
     drop(app);
     for (at, text) in &files {
@@ -309,7 +302,7 @@ fn a_mark_the_kotlin_app_left_is_gone_by() {
     let webs = |device: &Device| device.app.borrow_mut().with(|webs: &mut Webs, _| webs.library().webs.len());
     assert_eq!((webs(&pair.desk), webs(&pair.phone)), (1, 1));
     let gone = |app: &App| {
-        neue_store::prefs::upsert(app.library.as_deref().expect("a library"), "neue.webs", r#"{"webs":[]}"#)
+        neue_store::prefs::upsert(app.library.as_ref().expect("a library"), "neue.webs", r#"{"webs":[]}"#)
             .expect("written");
     };
     gone(&pair.desk.app.borrow());

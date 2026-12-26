@@ -1,7 +1,5 @@
 package com.kaiharimoto.neue
 
-import com.kaiharimoto.mastertool.core.model.CardId
-import com.kaiharimoto.mastertool.core.model.Deck
 import com.kaiharimoto.mastertool.core.prefs.AiConnection
 import com.kaiharimoto.mastertool.core.ai.AiSession
 import com.kaiharimoto.mastertool.core.ai.BackendEvent
@@ -71,7 +69,6 @@ class StudyCrewProofTest {
         h.neue.update { it.copy(ai = it.ai.copy(connections = listOf(conn), active = conn.id, studyAsCrew = asCrew)) }
         h.ai.backend = "${conn.id}:${conn.model}:${conn.baseUrl}:${conn.program}" to Study(deck, against, refused)
         h.ai.now = { 1_764_547_200_000L }
-        h.deps.deckRepository.save(deck, "Proof deck", Deck(List(40) { CardId(12580477) }, emptyList(), emptyList()))
         val start = AiSession(
             "s-proof-$deck", turns = listOf(ChatTurn.user("Learn it.")), mode = mode, deckId = deck, deckName = "Proof deck",
             againstId = against, againstName = against?.let { "Their deck" },
@@ -130,7 +127,6 @@ class StudyCrewProofTest {
         h.neue.update { it.copy(ai = it.ai.copy(connections = listOf(conn), active = conn.id, studyAsCrew = true)) }
         val own = "own-" + UUID.randomUUID().toString().take(8)
         val other = "other-" + UUID.randomUUID().toString().take(8)
-        h.deps.deckRepository.save(own, "Proof deck", Deck(List(40) { CardId(12580477) }, emptyList(), emptyList()))
         val start = AiSession("s-$own", mode = AiSession.MODE_STUDY, deckId = own, deckName = "Own deck")
         h.ai.session = start
         assertEquals(null, h.ai.tuneCrew(start.copy(id = "s-teach-$own", mode = AiSession.MODE_TUNE)), "the person's own teaching is never a crew")

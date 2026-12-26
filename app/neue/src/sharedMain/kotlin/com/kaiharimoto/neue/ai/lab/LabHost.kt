@@ -58,7 +58,7 @@ internal class LabHost(
     /** The run's turns so far: what its tools computed, for the number checks. */
     private val turns: () -> List<ChatTurn>,
     /** Writes the run's book and notes to its own folder. */
-    private val save: suspend (book: GuideBook, notes: String) -> Unit,
+    private val save: (book: GuideBook, notes: String) -> Unit,
     startBook: GuideBook,
 ) : ToolRunner {
     var book: GuideBook = startBook
@@ -106,7 +106,7 @@ internal class LabHost(
         return Part.ToolResult(call.id, call.name, answer.content, answer.isError, answer.summary)
     }
 
-    private suspend fun readerGuide(i: JsonObject): Pair<MetaAnswer, String?> {
+    private fun readerGuide(i: JsonObject): Pair<MetaAnswer, String?> {
         val out = LabBook.run(i, book, ctx, turns(), AiMemory.parse(notes).entries, partial, appFacts)
         if (out.result.ok && out.result.book != book) {
             book = out.result.book.copy(notesHash = ReaderGuide.hashOf(notes))
@@ -129,7 +129,7 @@ internal class LabHost(
     }
 
     /** The guide's notes, the run's copy: add, replace, remove, a number held to what the run computed as the shipped tool holds it. */
-    private suspend fun memory(i: JsonObject): MetaAnswer {
+    private fun memory(i: JsonObject): MetaAnswer {
         if (ToolArgs.string(i, "scope") != "guide") return MetaAnswer("This conversation writes to the deck's guide only (scope guide).", "Not available", isError = true)
         val text = ToolArgs.string(i, "text")
         val old = ToolArgs.string(i, "old_text")

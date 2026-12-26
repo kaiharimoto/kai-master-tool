@@ -6,7 +6,6 @@ use std::sync::OnceLock;
 use std::time::Duration;
 
 use neue_core::ai::voice::voice_model::VoiceModel;
-use neue_core::ai::wire::unreachable;
 use ureq::Agent;
 
 use crate::NetError;
@@ -50,14 +49,6 @@ fn agent() -> &'static Agent {
 /// The most that is read of the model at `url`: a byte past its own length, which says that it is another.
 fn ceiling(url: &str) -> u64 {
     VoiceModel::ALL.iter().find(|model| model.url() == url).map_or(0, |model| model.bytes() + 1)
-}
-
-/// Why a model did not come, for the person who asked: never how the request says it.
-pub fn said(why: &NetError, url: &str) -> String {
-    match why {
-        NetError::Failed(words) => unreachable::say(url, Some(words), None),
-        _ => why.to_string(),
-    }
 }
 
 /// The speech model at `url`, handed to `piece` as it comes, until one is answered with false.

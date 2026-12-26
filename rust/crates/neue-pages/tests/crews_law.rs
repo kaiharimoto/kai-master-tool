@@ -21,7 +21,7 @@ const SLEEP: &str = "ai/memory/sleep.rs";
 const SWARM: &str = "pages/settings/swarm.rs";
 
 /// What asks, and where it may: a press's own file. Sleep's are the brain's pane's.
-const LAW: [(&str, &[&str]); 25] = [
+const LAW: [(&str, &[&str]); 24] = [
     ("engine.start(", &["ai/crew/start.rs"]),
     ("engine.keep(", &[BLOCK]),
     ("engine.undo(", &[BLOCK]),
@@ -48,12 +48,10 @@ const LAW: [(&str, &[&str]); 25] = [
     ("swarm.switched(", &[SWARM]),
     ("swarm.keep_awake(", &[SWARM]),
     ("swarm.login_start(", &[SWARM]),
-    // Good, Not good and Not now, which Claude reads and nobody gives for the person.
-    ("feedback::tap(", &[BLOCK, "ai/swarm/journal.rs"]),
 ];
 
 /// Who may have what runs them at all: another name for it would be another way round the list.
-const HOLDS: [&str; 13] = [
+const HOLDS: [&str; 12] = [
     "ai/crew/listed.rs",
     "ai/crew/schedules.rs",
     "ai/crew/start.rs",
@@ -61,8 +59,6 @@ const HOLDS: [&str; 13] = [
     "ai/hands.rs",
     "ai/memory.rs",
     "ai/swarm/journal.rs",
-    // A deck that is deleted, here or on another device, ends what studies it, and decides nothing else.
-    "ai/swarm/mod.rs",
     "ai/swarm/start.rs",
     BLOCK,
     RUNS,
@@ -108,7 +104,7 @@ fn what_decides_of_the_crews_is_the_persons_own_press() {
 /// or start as the person does, by a name neither law looks for.
 #[test]
 fn nothing_else_of_the_app_can_ask_as_the_page_does() {
-    const ANSWERS: [&str; 8] = [
+    const ANSWERS: [&str; 7] = [
         "neue-runs/src/brains.rs",
         "neue-runs/src/crews.rs",
         "neue-runs/src/crews_played_tests.rs",
@@ -116,7 +112,6 @@ fn nothing_else_of_the_app_can_ask_as_the_page_does() {
         "neue-runs/src/evening_tests.rs",
         "neue-runs/src/learning_tests.rs",
         "neue-runs/src/swarm_tests.rs",
-        "neue-runs/src/whole_tests.rs",
     ];
     let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
     let mut wrong = Vec::new();
