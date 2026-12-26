@@ -17,7 +17,7 @@ Kotlin app and in the Rust one, most serious first. It is brought up to date wit
 
 Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 
-**In the Rust app: 54.** The row of each says the rest, and why some wait on purpose.
+**In the Rust app: 53.** The row of each says the rest, and why some wait on purpose.
 
 *Serious*
 
@@ -41,7 +41,6 @@ Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 - **B1192** A Field Spell cannot be Set, activated or placed over one's own
 - **B40** (Rust alone) On Windows, the wall that keeps the preview out of the real app's folder cannot see a second name for one file, or a mounted folder
 - **B176** A match between two devices stops after its first game
-- **B614** A question in the Shortcut window outlives the table it was asked on
 - **B1035** The app's own player (*Search*) never attacks a face-down monster, so one card Set in a Monster Zone holds it off for as long as its player likes
 - **B1163** Where Google Drive hands out an older copy of another device's list just after naming the new one's mark, the old list is kept under the new mark
 - **B1166** Google Drive refusing a token before its hour is up (the device's clock set back, access taken away) is said as "has signed this device out
@@ -503,7 +502,7 @@ These give a wrong answer, or stop one piece of work, and someone would notice.
 | B611 | A combo being played goes on into whatever is opened meanwhile: a replay, or another duel just dealt. | `app/table/…/neue/duel/DuelCombos.kt` (`playOut`) | Mended in both: it stops, and says that another table was opened. |
 | B612 | A combo recorded with a Shortcut in it can never be played again: playing out is handed no effects, so that step is refused. | `app/table/…/neue/duel/DuelCombos.kt` (`playOut`) | Mended in both on `hunt/duel`: playing out is handed the table's effects, and their marks go on the log. With two copies of a card in reach the first is taken, since a combo names cards. |
 | B613 | *Record this turn* with a replay open writes the turn of the duel in play into the combos of the replay's deck. | `app/table/…/neue/duel/DuelCombos.kt` | Mended in both on `hunt/duel`: over a replay the replay's turn is recorded, into its own deck, and none is offered where it names no deck. |
-| B614 | A question in the Shortcut window outlives the table it was asked on: after an undo it still offers the cards it did. | `app/table/…/neue/duel/DuelShortcuts.kt` | Open in both, but for its first part, which Rust has mended: Mended in Rust (R7.3d); open in Kotlin. Two like it are open in both: a Shortcut half answered goes on by its answers' places on a table the search has moved, and a zone chosen inside the other seat's move asks its question again |
+| B614 | A question in the Shortcut window outlives the table it was asked on: after an undo it still offers the cards it did. | `app/table/…/neue/duel/DuelShortcuts.kt` | Mended in Kotlin and in Rust: a question goes with its table the moment that moves, is put away or gives way to another duel or a replay, but for words said meanwhile, and the person is told where the same duel moved on. A choice inside the other seat's move is asked again on the table as it is, a move begun at one duel is not made at the next, and a zone's position is asked once. Tests: `DuelEffectTableTest`, `duel_shortcuts`, `search_seat` |
 | B632 | An answer of Ai's is lost at its very end when Anthropic's safety check declines a question and another model takes over. Every word has been shown and paid for, then the app says that it could not read the answer. The app asks for that takeover itself but does not know the mark it leaves in the answer. Only with an Anthropic key, with no advisor, on the four models it is asked for; it should be rare. What stood before the mark (a tool call, thinking) must also not be run or sent back. Run against a made-up server on the app's own version of the library. | `neue/ai/AnthropicBackend.kt` `:226-228` (what is asked), `plainTurn` (what is read) | Mended in Kotlin on `hunt/ai`, for the patch after 1.3.2, and in Rust with R6.7b |
 | B631 | When Anthropic says in the middle of an answer that it is overloaded, the app says "Anthropic answered 200" and does not try again, where it does for the same word at the start. | `neue/ai/AnthropicBackend.kt` `:179` | Mended in Kotlin on `hunt/ai`, for the patch after 1.3.2, and in Rust with R6.7b |
 | B686 | Deleting a deck on the Format page, or a whole web, leaves what Ai learned of its decks: its notes, playbook and guide stay on the disk with no deck. Deleting from the Decks page and by Ai forgets them. | `neue/web/Webs.kt` (`remove`, `delete`) | Mended in both with B426 (Kotlin `8ddda37c3`, `DeckGoneTest`): every deletion goes one way |
