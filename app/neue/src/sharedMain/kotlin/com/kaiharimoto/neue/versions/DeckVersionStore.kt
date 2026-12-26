@@ -7,6 +7,7 @@ import com.kaiharimoto.mastertool.core.async.Background
 import com.kaiharimoto.mastertool.core.deck.DeckVersion
 import com.kaiharimoto.mastertool.core.deck.DeckVersionCodec
 import com.kaiharimoto.mastertool.core.deck.DeckVersions
+import com.kaiharimoto.mastertool.core.files.writeWhole
 import com.kaiharimoto.mastertool.core.model.Card
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.model.Deck
@@ -64,14 +65,7 @@ class DeckVersionStore(private val root: File) {
         if (next == null) return null
         val file = File(root, DeckVersions.path(next.deckId, next.print).removePrefix(DeckVersions.FOLDER + "/"))
         val ok = runCatching {
-            file.parentFile?.mkdirs()
-            // Written whole then moved, so a half-written version is never read.
-            val tmp = File(file.parentFile, file.name + ".tmp")
-            tmp.writeText(DeckVersionCodec.encode(next))
-            if (!tmp.renameTo(file)) {
-                file.writeText(tmp.readText())
-                tmp.delete()
-            }
+            file.writeWhole(DeckVersionCodec.encode(next))
         }.isSuccess
         if (!ok) return null
         cache[next.deckId] = (cache[next.deckId].orEmpty() + next).sortedBy { it.at }

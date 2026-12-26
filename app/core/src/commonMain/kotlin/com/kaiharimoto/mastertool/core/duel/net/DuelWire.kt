@@ -43,6 +43,8 @@ sealed class Wire {
         val actions: List<@Serializable(with = LenientAction::class) DuelAction>,
         val force: Boolean = false,
         val seen: Int? = null,
+        /** [Update.deck] as the guest had it, when the moves were made with its Deck open: what a [DuelMirror.nameRef] is read by. */
+        val deck: List<Int>? = null,
     ) : Wire()
 
     /** Asks to take back the last move (the other player decides), or answers such a request. */
@@ -53,13 +55,20 @@ sealed class Wire {
     @Serializable @SerialName("windows")
     data class SetWindows(val windows: String) : Wire()
 
+    /** The guest laid its own Deck open, or shut it: while it is open it is told what is in it ([Update.deck]). A host that does not say it [Welcome.looks] never answers. */
+    @Serializable @SerialName("look")
+    data class Look(val open: Boolean) : Wire()
+
     @Serializable @SerialName("bye")
     data object Bye : Wire()
 
     // ---- host to guest ------------------------------------------------------------------------------
 
     @Serializable @SerialName("welcome")
-    data class Welcome(val seat: Int, val token: String, val hostName: String = "", val proto: Int = PROTO) : Wire()
+    data class Welcome(val seat: Int, val token: String, val hostName: String = "", val proto: Int = PROTO,
+        /** This host answers [Look]. */
+        val looks: Boolean = false,
+    ) : Wire()
 
     /** The table as the guest's seat sees it now, the log lines it has not had, and whose response is awaited. */
     @Serializable @SerialName("update")
@@ -71,6 +80,13 @@ sealed class Wire {
         val takeBackFrom: Int? = null,
         /** The last [Intent.seq] of this guest's that the host has answered, made or refused; null from an app that does not say. */
         val heard: Int? = null,
+        /** Why the [heard] one was not made, when it was refused: its answer may have gone with a line that died. */
+        val unmade: String? = null,
+        /**
+         * What is in this seat's own Deck while it lies open on their screen ([Look]), by name ([DuelHost.deck]): never the
+         * Deck's order, a place in it or a uid. Empty where nothing is told; null when it is not open.
+         */
+        val deck: List<Int>? = null,
     ) : Wire()
 
     /** The guest's intent [seq] was not made, and why. */

@@ -27,6 +27,8 @@ use super::{take, uuid};
 const TICK: Duration = Duration::from_mins(1);
 /// `WAIT_MS`: how long a run's report is waited for.
 const WAIT_MS: i64 = 24 * 60 * 60_000;
+/// How often a run that stands as the app closed under it is looked at, until it goes on.
+const LOOK: Duration = Duration::from_secs(1);
 
 /// The tool's name, which is also what its card is about.
 const RUN: &str = "schedule_run";
@@ -107,22 +109,66 @@ impl Crews {
             ..Ask::new(conversation, Some(&scout), &s.brief)
         };
         let spawned = self.spawn(&ask);
-        let Some(task) = spawned.task else { return failed(&spawned.refused.unwrap_or_default()) };
+        if spawned.task.is_none() {
+            return failed(&spawned.refused.unwrap_or_default());
+        }
         // No conversation answers above it: its run is over when its agent ends.
-        let crew = self.of(conversation);
-        crew.root_done(None);
-        let (crews, to) = (self.clone(), conversation.to_string());
+        self.of(conversation).root_done(None);
+        self.report_of(conversation);
+    }
+
+    /// A run's report, kept in its conversation when its agent ends. One that never came in this run of the app is still owed.
+    fn report_of(&self, conversation: &str) {
+        // One whose run is over, or that has no swarm at all, is not opened again: that would begin another.
+        match self.left(conversation) {
+            Ok(Some(left)) if !left.over => {}
+            Ok(left) => {
+                if let Some(words) = core::report(&left.unwrap_or_default()) {
+                    self.0.app.report(conversation, &words, self.now());
+                }
+                return;
+            }
+            Err(why) => {
+                let said = format!("{conversation}: its swarm's log could not be read, so its report waits: {why}");
+                return self.0.app.event(&said);
+            }
+        }
+        let (crews, to, crew) = (self.clone(), conversation.to_string(), self.of(conversation));
+        let until = crews.now().saturating_add(WAIT_MS);
         let reports = move || {
-            let view = crew.wait(&[task], true, WAIT_MS, None, &Stop::new()).ok().and_then(|v| v.into_iter().next());
-            let said = view.and_then(|v| [v.report, v.why].into_iter().find(|w| !kotlin::is_blank(w)));
-            let words = said.unwrap_or_else(|| "The run ended without a report.".to_string());
-            let Some(mut kept) = crews.0.app.session(&to) else { return };
-            kept.turns.push(ChatTurn::assistant(&words, 0));
-            kept.updated_at = crews.now();
-            crews.0.app.keep(&kept);
+            loop {
+                let now = crew.snapshot();
+                if let Some(words) = core::report(&now) {
+                    return crews.0.app.report(&to, &words, crews.now());
+                }
+                let left = until.saturating_sub(crews.now());
+                if left <= 0 {
+                    return;
+                }
+                match now.tasks.first() {
+                    Some(agent) if !agent.state.ended() => {
+                        let _ = crew.wait(std::slice::from_ref(&agent.id), true, left, None, &Stop::new());
+                    }
+                    // It stands as the app closed under it, until it goes on.
+                    _ => thread::sleep(LOOK),
+                }
+            }
         };
         if thread::Builder::new().name("neue-schedule".into()).spawn(reports).is_err() {
-            failed("no thread could be begun for its report");
+            self.0.app.event(&format!("{conversation}: no thread could be begun for its report"));
+        }
+    }
+
+    /// `owed()`: the reports the app closed before. A run whose conversation holds its brief alone is waited for again, or told at
+    /// once where its swarm's log has the end. At launch, once what the app closed under is taken up, and before any new run
+    /// takes the place of a schedule's last one.
+    pub fn owed_reports(&self) {
+        let own = self.0.schedules.id();
+        let mine = self.0.schedules.read().into_iter().filter(|s| Some(&s.desk) == own.as_ref());
+        for run in mine.map(|s| s.last_conversation).filter(|c| !kotlin::is_blank(c)) {
+            if self.0.app.session(&run).is_some_and(|kept| core::owed(&kept)) {
+                self.report_of(&run);
+            }
         }
     }
 

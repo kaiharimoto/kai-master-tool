@@ -17,6 +17,9 @@ object WindowPlace {
     private const val HOLD_ACROSS = 96f
     private const val HOLD_DOWN = 24f
 
+    /** How far a window may reach past its screen with nothing of it lost: its frame, which the system counts to it. */
+    private const val EDGE = 16f
+
     /** The size a window opens at the first time, and the least one is made. */
     private const val USUAL_WIDTH = 1440f
     private const val USUAL_HEIGHT = 900f
@@ -40,12 +43,45 @@ object WindowPlace {
     fun least(screen: Screen?): Pair<Float, Float> =
         if (screen == null) LEAST_WIDTH to LEAST_HEIGHT else min(LEAST_WIDTH, screen.width) to min(LEAST_HEIGHT, screen.height - BARS)
 
-    /** Whether a window left at [kept] can be taken hold of on one of [screens]; one that names none is taken at its word. */
-    fun reachable(kept: WindowBounds, screens: List<Screen>): Boolean {
-        if (!kept.x.isFinite() || !kept.y.isFinite()) return false
-        fun shared(from: Float, long: Float, corner: Float, size: Float) = min(from + long, corner + size) - max(from, corner)
-        return screens.isEmpty() || screens.any { s ->
-            shared(kept.x, kept.width, s.x, s.width) >= HOLD_ACROSS && shared(kept.y, HOLD_DOWN, s.y, s.height) >= HOLD_DOWN / 2
+    /** The least a window is made where it may be moved from one of [screens] to another: what the smallest has room for. */
+    fun least(screens: List<Screen>): Pair<Float, Float> =
+        screens.map(::least).fold(LEAST_WIDTH to LEAST_HEIGHT) { (w, h), (width, height) -> min(w, width) to min(h, height) }
+
+    /**
+     * The size a window left at [kept] opens at: its own, but where its screen is gone no larger than the [first] has room for.
+     * In the middle of a smaller screen, a larger one has its bar above the edge, where nobody can take hold of it.
+     */
+    fun again(kept: WindowBounds, screens: List<Screen>, first: Screen?): Pair<Float, Float> =
+        if (first == null || reachable(kept, screens)) kept.width to kept.height
+        else min(kept.width, first.width) to min(kept.height, first.height - BARS)
+
+    /**
+     * A window left at [kept] as it is, or over all of its screen where that has not the room for it and it hangs off: an app
+     * that made every window as large as usual left it so (B569). One that fits hangs where somebody put it, and stays.
+     */
+    fun whole(kept: WindowBounds, screens: List<Screen>): WindowBounds {
+        val own = screens.filter { held(kept, it) }.maxByOrNull { max(0f, shared(kept.x, kept.width, it.x, it.width)) * max(0f, shared(kept.y, kept.height, it.y, it.height)) } ?: return kept
+        val right = kept.x + kept.width
+        val bottom = kept.y + kept.height
+
+        /** Whether some of the box is on none of the screens. */
+        fun lost(x: Float, y: Float, toX: Float, toY: Float): Boolean {
+            val seen = screens.sumOf { max(0f, shared(x, toX - x, it.x, it.width)).toDouble() * max(0f, shared(y, toY - y, it.y, it.height)) }
+            return seen < (toX - x).toDouble() * (toY - y) * 0.999
         }
+        val across = kept.width >= own.width && lost(kept.x + EDGE, max(kept.y, own.y), right - EDGE, min(bottom, own.y + own.height))
+        val down = kept.height >= own.height - BARS && lost(max(kept.x, own.x), kept.y + EDGE, min(right, own.x + own.width), bottom - EDGE)
+        if (!across && !down) return kept
+        val (width, height) = least(own)
+        return WindowBounds(own.x + (own.width - width) / 2, own.y + (own.height - BARS - height) / 2, width, height, maximised = true)
     }
+
+    private fun shared(from: Float, long: Float, corner: Float, size: Float) = min(from + long, corner + size) - max(from, corner)
+
+    private fun held(kept: WindowBounds, on: Screen) =
+        shared(kept.x, kept.width, on.x, on.width) >= HOLD_ACROSS && shared(kept.y, HOLD_DOWN, on.y, on.height) >= HOLD_DOWN / 2
+
+    /** Whether a window left at [kept] can be taken hold of on one of [screens]; one that names none is taken at its word. */
+    fun reachable(kept: WindowBounds, screens: List<Screen>): Boolean =
+        kept.x.isFinite() && kept.y.isFinite() && (screens.isEmpty() || screens.any { held(kept, it) })
 }

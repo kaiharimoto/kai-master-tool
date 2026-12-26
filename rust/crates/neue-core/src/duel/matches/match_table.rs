@@ -639,7 +639,13 @@ impl MatchTable {
     }
 
     fn plan(&self, s: &Rc<DuelState>, seat: i32, op: &str) -> Result<combos::ComboRun, Thrown> {
-        let playing = Playing { catalog: &*self.catalog, secret: self.game.header.seed, shortcuts: None, guess: None };
+        let playing = Playing {
+            catalog: &*self.catalog,
+            secret: self.game.header.seed,
+            shortcuts: None,
+            guess: None,
+            over: false,
+        };
         combos::plan(s, seat, &[op.to_string()], playing)
     }
 

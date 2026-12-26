@@ -58,6 +58,12 @@ must go back to it (`wire/`). Its host goes on the list of `neue-net`.
 - **A number without its proof.** A percentage in a guide is refused unless a tool of the same conversation computed it. A new tool that
   computes joins the lists in `evidence/`.
 - **A stored conversation's shape.** A new `Part` makes an older build drop the turn: add a field with a default instead.
+- **A memory file put whole into a prompt.** What is known has no cap, so a file may be a megabyte. `memory_budget.rs` (`pick`) takes the entries
+  that matter to this question and says how many more there are; `tagged` marks them, or the panel counts them as the page's.
+- **A picture's bytes in a conversation.** The file is kept beside it and its bytes are put in as it is sent.
+- **What an agent, a schedule or Claude wrote read as the person's.** Such a turn says who wrote it (`ChatTurn`'s `by`). What the person said is
+  asked of `person_words`, and it alone can prove a number or be remembered of them.
+- **Work kept back from Ai sent to an app that reads the disk**: an exam, a blind judging. Ask `blind_work` first.
 - **A changed prompt in a running conversation.** Its first instructions are written once; a change is told in the next message.
 - **A model's name written from memory.** They come from `providers/model_names.rs`, and never stand in a commit.
 

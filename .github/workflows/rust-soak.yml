@@ -1,8 +1,7 @@
 # A night of the Rust app (docs/PERFORMANCE.md §4, docs/rust/R8.md row 12): the program as it ships, used for a while in every
 # quarter of an hour, a crew at work for an hour and the last hour behind another window, on made-up data and with no network.
 # tools/soak/night.py says what it does and what fails it. A whole night is five hours of a Windows machine and is started by hand;
-# a push that changes the soak itself runs half an hour of it. With `test` it is no night: one file of tests, five hundred times on one
-# system, for a test that failed there once and nobody can say why.
+# a push that changes the soak itself runs half an hour of it.
 name: A night of the Rust app
 
 on:
@@ -29,16 +28,12 @@ on:
         description: 'No night: time the first start on 1,000, 6,000 and 20,000 made-up files, on Windows and a Mac'
         type: boolean
         default: false
-      test:
-        description: 'No night: a crate and a file of its tests to run 500 times on that system, as "neue-pages eval_pictures"'
-        type: string
-        default: ''
 
 permissions:
   contents: read
 
 concurrency:
-  group: rust-soak-${{ github.ref }}-${{ inputs.first_start && 'first-start' || inputs.system || 'windows' }}${{ inputs.library == 'large' && '-large' || '' }}${{ inputs.test && '-test' || '' }}
+  group: rust-soak-${{ github.ref }}-${{ inputs.first_start && 'first-start' || inputs.system || 'windows' }}${{ inputs.library == 'large' && '-large' || '' }}
   cancel-in-progress: false
 
 env:
@@ -50,7 +45,7 @@ jobs:
   # Whether a folder like a person's is taken over within the time an update waits (docs/rust/R8.md, tools/rewrite/first-start.sh).
   first-start:
     name: The first start (${{ matrix.os }})
-    if: ${{ inputs.first_start && !inputs.test }}
+    if: ${{ inputs.first_start }}
     strategy:
       fail-fast: false
       matrix:
@@ -84,63 +79,9 @@ jobs:
           said=$(tools/rewrite/first-start.sh "$(cygpath -u "$RUNNER_TEMP")/first-start" 6000)
           echo; echo "$said" | tee -a "$GITHUB_STEP_SUMMARY"
 
-  # As rust.yml builds and runs it, on the same machines, but alone and again and again: its every failure's own words are kept.
-  test:
-    name: ${{ inputs.test }}, 500 times (${{ inputs.system || 'windows' }})
-    if: ${{ inputs.test }}
-    runs-on: ${{ inputs.system == 'linux' && 'ubuntu-22.04' || inputs.system == 'macos' && 'macos-15' || 'windows-latest' }}
-    timeout-minutes: 180
-    defaults:
-      run:
-        shell: bash
-    env:
-      ASKED: ${{ inputs.test }}
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          persist-credentials: false
-
-      - name: Install the pinned toolchain
-        run: |
-          channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust/rust-toolchain.toml)
-          until rustup toolchain install "$channel" --profile minimal --no-self-update; do [ $((tries+=1)) -lt 3 ]; sleep 30; done
-
-      - name: Skia's Linux link libraries, and what sound is built with
-        if: (inputs.system || 'windows') == 'linux'
-        run: sudo apt-get update -q && sudo apt-get install -y -q libfreetype-dev libfontconfig1-dev libasound2-dev clang cmake
-
-      - name: Where Windows keeps libclang
-        if: (inputs.system || 'windows') == 'windows'
-        run: |
-          test -f "/c/Program Files/LLVM/bin/libclang.dll"
-          echo 'LIBCLANG_PATH=C:\Program Files\LLVM\bin' >> "$GITHUB_ENV"
-
-      - name: Five hundred times
-        working-directory: rust
-        run: |
-          [[ "$ASKED" =~ ^[a-z-]+\ [a-z0-9_]+$ ]] || { echo "say a crate and a file of its tests"; exit 2; }
-          read -r crate file <<< "$ASKED"
-          cargo test --locked -p "$crate" --test "$file" --no-run
-          # On Windows every other run begins as on a machine just started: the system's own cache of fonts stopped and thrown away.
-          cache=/c/Windows/ServiceProfiles/LocalService/AppData/Local/FontCache
-          failed=0; cold=0
-          for n in $(seq 500); do
-            began=warm
-            if [ "${RUNNER_OS}" = Windows ] && [ $((n % 2)) = 1 ]; then
-              began=cold; net stop FontCache > cold.txt 2>&1; rm -rf "$cache"/* 2>> cold.txt; left=$(ls -A "$cache" 2>/dev/null | wc -l)
-              net start FontCache >> cold.txt 2>&1
-              [ "$n" = 1 ] && { cat cold.txt; echo "left in the cache: $left"; }
-            fi
-            cargo test --locked -p "$crate" --test "$file" > said.txt 2>&1 && continue
-            failed=$((failed+1)); [ "$began" = warm ] || cold=$((cold+1))
-            echo "== run $n, $began"; grep -a -A12 'panicked at' said.txt | head -60
-          done
-          echo "$ASKED: $failed of 500 runs failed, $cold of them begun cold" | tee -a "$GITHUB_STEP_SUMMARY"
-          [ "$failed" = 0 ]
-
   build:
     name: Build (${{ inputs.system || 'windows' }})
-    if: ${{ !inputs.first_start && !inputs.test }}
+    if: ${{ !inputs.first_start }}
     runs-on: ${{ inputs.system == 'linux' && 'ubuntu-22.04' || inputs.system == 'macos' && 'macos-15' || 'windows-2022' }}
     timeout-minutes: 75
     defaults:
@@ -193,7 +134,7 @@ jobs:
   # A folder the Kotlin app writes, with one of everything, made a year's. The runner has an Android SDK, and nothing here may use it.
   library:
     name: A year's library
-    if: ${{ inputs.library == 'large' && !inputs.first_start && !inputs.test }}
+    if: ${{ inputs.library == 'large' && !inputs.first_start }}
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:

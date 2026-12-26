@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# The only whole games there are, as Kotlin played them: the engine's trace (every move of a table and what it left), the ladder's
+# games at Fast and Strong, and the Mapper's maps at the app's own budgets (500 hands a deck, a stress run, three puzzles). Written by Kotlin's last run, just before `switched.sh`, and kept from then on in `fixtures/whole/`.
+#
+#   tools/rewrite/whole-games.sh        writes them: some quarter of an hour, and no Android SDK is used
+set -euo pipefail
+root="$(cd "$(dirname "$0")/../.." && pwd)"
+[ ! -e "$root/fixtures/SWITCHED" ] || { echo "whole-games: fixtures/SWITCHED is there: Kotlin writes no answers any more" >&2; exit 1; }
+at="$(mktemp -d)"
+trap 'rm -rf "$at"' EXIT
+mkdir "$at/trace" "$at/ladder" "$at/mapper"
+(cd "$root/app" && NEUE_PERF_TRACE="$at/trace" NEUE_LADDER_TRACE="$at/ladder" NEUE_MAPPER_TRACE="$at/mapper" ./gradlew :core:jvmTest -Pmastertool.android=false \
+    --tests '*EngineTraceTest' --tests '*LadderTraceTest' --tests '*MapperTraceTest' --rerun)
+files=(trace/trace.jsonl trace/kotlin.txt ladder/games.jsonl ladder/cues.jsonl ladder/kotlin.txt mapper/cases.jsonl mapper/kotlin.txt)
+for file in "${files[@]}"; do [ -s "$at/$file" ] || { echo "whole-games: Kotlin wrote no $file; nothing is kept" >&2; exit 1; }; done
+for file in "${files[@]}"; do
+    mkdir -p "$root/fixtures/whole/${file%/*}"
+    # With no name and no time in it, so that the same games are the same file.
+    gzip -9 -n -c "$at/$file" > "$root/fixtures/whole/$file.gz"
+done
+du -sh "$root/fixtures/whole"

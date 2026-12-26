@@ -18,6 +18,8 @@ const REACHES: &[&str] =
 /// down, the lane that asks it and that lane's lists, and the memory guard's test, which waits for a made-up site taken down.
 /// Nothing under `ai/` ever does.
 const MAY: &[&str] = &[
+    // What an older build reads of each made-up document, the site's file among them: a tool of the desk's, in no app.
+    "xtask/src/older_kinds.rs",
     // The round trip of every store: a made-up guide put up on a stand-in, by its Publish.
     "neue-app/tests/every_store.rs",
     "neue-app/tests/every_store/stands.rs",
@@ -34,6 +36,10 @@ const MAY: &[&str] = &[
     "neue-lanes/src/mutants/site.rs",
     "neue-lanes/src/site.rs",
     "neue-lanes/tests/coverage.rs",
+    // Every reader of a stored file handed a hurt one: it reads the site's file and writes it as text, and puts nothing up.
+    "neue-lanes/tests/hurt/again.rs",
+    // Names the file's path alone, among those whose sentences say the settings' old places until the switch.
+    "neue-lanes/tests/settings_places.rs",
     "neue-lanes/tests/site_law.rs",
     "neue-lanes/tests/sync_pins.rs",
     "neue-pages/src/pages/settings/site.rs",

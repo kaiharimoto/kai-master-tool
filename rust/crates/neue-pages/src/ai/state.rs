@@ -16,6 +16,7 @@ use neue_core::ai::chat::{
 };
 use neue_core::ai::chessy::chessy::SlashCommand;
 use neue_core::ai::crew::knowledge_reach::KnowledgeReach;
+use neue_core::ai::crew::schedules;
 use neue_core::ai::operator_words;
 use neue_core::ai::prompt::prompt_builder;
 use neue_core::ai::proposals::proposals::Proposal;
@@ -23,6 +24,7 @@ use neue_core::ai::providers::providers;
 use neue_core::ai::text::chat_follow::ChatFollow;
 use neue_core::ai::text::chat_markdown::Block;
 use neue_core::ai::text::markdown_memo::MarkdownMemo;
+use neue_core::duel::ai::cue;
 use neue_core::duel::effects::fx_asks::FxAsked;
 use neue_core::json::Element;
 use neue_core::kotlin;
@@ -51,7 +53,7 @@ use super::unsent::Unsent;
 use super::video_key::Card;
 use crate::library::now;
 use crate::shell::{App, Field, Held, UNREACHED, Waker};
-use crate::tools::{Calls, Host, helpers, told};
+use crate::tools::{Calls, Host, Stood, helpers, told};
 
 /// The cards whose effects the person has asked for (`Effects.asked`).
 const ASKED: &str = "effects/asked.json";
@@ -79,6 +81,8 @@ pub(crate) struct Cued<'a> {
     pub fresh: bool,
     /// The person's own words, whose answer is coaching and is checked.
     pub asked: bool,
+    /// It hands Ai the move, so that its answer is that and no more.
+    pub handed: bool,
     /// How its decks play, told once a conversation.
     pub guide: Option<Guide>,
 }
@@ -262,6 +266,8 @@ pub struct AiState {
     pub(super) in_world: InWorld,
     /// The conversations left that are read back for what to remember.
     pub(super) reflections: Reflections,
+    /// The conversation last written in, and what it was about then: of this run of the app, as a conversation keeps none of it.
+    stood: Option<(String, Stood)>,
     /// The lesson under way, when the conversation on screen is one.
     pub(super) lesson: Option<Lesson>,
     /// The reviews a later one came before the person over, the newest last (`reviewsUnder`).
@@ -300,6 +306,10 @@ pub struct AiState {
     checking: bool,
     /// The last thing sent at the duel's table was the person's own words, and not a cue (`duelAsked`).
     duel_asked: bool,
+    /// How many answers have begun, so that one can be told from the next.
+    runs: u64,
+    /// The answer under way was handed the move at the duel's table, by a cue or by its seat's turn; not asked in words.
+    handed: bool,
     /// The way from the run under way to the tools.
     calls: Option<Calls>,
     /// How many turns that hold queued words the conversation had when it was last told.
@@ -382,6 +392,21 @@ impl AiState {
             Some("Old tool results are sent cut short from now on; the conversation keeps them whole.".to_string());
     }
 
+    /// A scheduled run's report kept in the conversation on screen, where `conversation` is that one: kept beside it, the next save
+    /// of this copy would write over it. Whether it was.
+    pub fn takes_report(&mut self, app: &mut App, conversation: &str, words: &str, now: i64) -> bool {
+        let Some(open) = self.session.as_ref().filter(|s| s.id == conversation) else { return false };
+        let next = schedules::reported(open, words, now);
+        if self.answering.is_some() && self.run.as_mut().is_some_and(|run| run.reported(words, now)) {
+            return true;
+        }
+        if let Err(why) = self.keeps(app, &next) {
+            app.note(format!("The conversation could not be kept: {why}"));
+        }
+        self.show(Some(next));
+        true
+    }
+
     /// The model the provider last said answered.
     pub fn answered_by(&self) -> Option<&str> {
         self.served.as_ref().map(|(_, _, served)| served.as_str())
@@ -439,7 +464,8 @@ impl AiState {
     /// begun leaves it too, and never comes here: what a chat taught is no part of what the lesson learned.
     pub(super) fn leaves_for(&mut self, next: Option<&str>) {
         if let Some(left) = self.session.as_ref().filter(|s| Some(s.id.as_str()) != next) {
-            self.reflections.left(left);
+            let about = self.stood.as_ref().filter(|(id, _)| *id == left.id).map(|(_, stood)| stood.clone());
+            self.reflections.left(left, about);
         }
     }
 
@@ -514,6 +540,26 @@ impl AiState {
     /// What went wrong, in the panel's words.
     pub fn wrong(&self) -> Option<&str> {
         self.problem.as_ref().map(|problem| problem.message.as_str())
+    }
+
+    /// The answer under way, wherever it was asked: which it is, and whether it was handed the move at the duel's table.
+    pub(crate) fn under_way(&self) -> Option<(u64, bool)> {
+        self.running().then_some((self.runs, self.handed))
+    }
+
+    /// Whether what went wrong is the connection's key or login.
+    pub fn wrong_key(&self) -> bool {
+        self.problem.as_ref().is_some_and(|problem| problem.auth)
+    }
+
+    /// What it says at the end of an answer.
+    pub fn notice(&self) -> Option<&str> {
+        self.notice.as_deref()
+    }
+
+    /// What stands in the message box.
+    pub fn in_the_box(&self) -> &str {
+        self.draft.text()
     }
 
     /// Whether an answer is on its way.
@@ -655,6 +701,7 @@ impl AiState {
         self.passed.push(Passed::Asked { thanks: own_words && is_thanks(&words) });
         let renamed = self.renamed.take();
         let mut given = Vec::new();
+        self.stood = Some((session.id.clone(), told::stood(app, &session)));
         let context = told::message(app, &mut session, &connection, &words, renamed.as_deref(), &mut given);
         self.given.extend(given.into_iter().map(|reach| (session.id.clone(), reach)));
         // Claude's are led by Claude's lead, so that the model sees who spoke; any other's come led by whoever says them.
@@ -738,12 +785,15 @@ impl AiState {
             session.voice_shown = Some(told::voice(app).to_string());
         }
         let context = prompt_builder::context(&lines, None, None, false);
-        session.turns.push(ChatTurn::user(&words, Some(&context), at, Vec::new()));
+        // The person's own words, or the app's cue (B62).
+        let by = if cued.asked { String::new() } else { cue::BY.to_string() };
+        session.turns.push(ChatTurn { by, ..ChatTurn::user(&words, Some(&context), at, Vec::new()) });
         session.updated_at = at;
         let session = session.titled();
         let id = session.id.clone();
         self.show(Some(session.clone()));
         self.begin(app, session, connection, Work::Answer);
+        self.handed = cued.handed;
         self.running().then_some(id)
     }
 
@@ -895,6 +945,7 @@ impl AiState {
             Ok(()) => {
                 self.queue.reads(true);
                 self.answering = Some(id);
+                (self.runs, self.handed) = (self.runs + 1, false);
                 self.calls = Some(its_calls);
             }
             Err(message) => {
@@ -913,10 +964,22 @@ impl AiState {
 
     /// Stops the answer: what was written is kept, and the queue goes back to the box.
     pub(super) fn stop(&mut self) {
+        if self.running() {
+            let left = self.run.as_mut().and_then(|run| run.stop());
+            self.left(left);
+        }
+    }
+
+    /// The app closes, whether it answers or not: its last words may still be on their way to the disk.
+    pub(super) fn closes(&mut self) {
+        let left = self.run.as_mut().and_then(|run| run.closes());
+        self.left(left);
+    }
+
+    fn left(&mut self, left: Option<AiSession>) {
         let Some(id) = self.answering.take() else { return };
         self.ended(true);
         self.passed.push(Passed::Stopped);
-        let left = self.run.as_mut().and_then(|run| run.stop());
         if let Some(left) = left.filter(|s| s.id == id) {
             self.told(left);
         }
@@ -1016,6 +1079,15 @@ impl AiState {
             while let Some(told) = ai.run.as_mut().filter(|_| ai.answering.is_some()).and_then(|run| run.next()) {
                 heard = true;
                 ai.take(app, told);
+            }
+            if let Some((title, why)) = ai.run.as_mut().and_then(|run| run.unkept()) {
+                heard = true;
+                let which = if kotlin::is_blank(&title) {
+                    "A conversation".to_string()
+                } else {
+                    format!("The conversation \u{201c}{title}\u{201d}")
+                };
+                app.note(format!("{which} could not be saved: {why}"));
             }
             if ai.history_open && ai.directory.is_behind(app) {
                 super::hands::look(ai, app);

@@ -42,10 +42,21 @@ its cache, because a skipped test writes nothing. Setting both is refused.
 
 ## `duel-evening/`
 
-Twelve whole duels, a line each: who won, how, in which turn, after how many cues and moves, the print of the log, and every
-move a seat was refused. `DuelEveningTest` (`app/core/src/jvmTest/.../core/duel/`) plays them and writes the file with
-`NEUE_PARITY_WRITE=1`; `rust/crates/neue-core/tests/duel_evening.rs` plays them again and has to write the same lines. Both play
-any number more when told to: the head of each says how.
+`prints.txt`: a thousand whole duels between the app's own players, each a number and the print of its line: the first sixteen signs
+of its SHA-256. A line says who won, how, in which turn, after how many cues and moves, the print of the log, how the same duel went at
+a room's table, and every move a seat was refused. Kotlin plays them in `DuelEveningTest` (`app/core/src/jvmTest/.../core/duel/`; its head
+says how), and `cargo run --release -p xtask -- duel-gate` plays them in Rust and compares. Two stand whole in `parity/duel-evening.json`.
+
+`hands.txt`: the same of a thousand tables played by hand (`HandsEvening.kt`; `duel-gate --hands`): any row or key of a card's verbs on any
+card, each move taken back and made again, the replay stepped, cut and branched, the record read back, and a match of three with
+siding between. Eight stand whole in `parity/duel-hands.json`.
+
+## `old/duels/`
+
+Two duels of each of seven releases, 1.0.76 to 1.3.6, made up and written by that release's own code with everything it knew (tokens, locks,
+attacks, dice, chains, moves put into the past, who made each move, the engine's marks, a fork's own table), and `told.txt`: the SHA-256 of
+what this tree's Kotlin makes of each, the table and the words at every step. `neue-lanes/tests/long_ago.rs` holds the Rust to them.
+`tools/rewrite/long-ago.py` writes hundreds more and says where the two part; the prints are its `.now` files'.
 
 ## `takes/`
 
@@ -208,7 +219,7 @@ step everything the page says, in the order it is read, what is kept of it, and 
 another deck sided, and plans that Ai or another device writes meanwhile. `prep.json` is Prep on its five tabs (`prep_asked.rs`):
 the event's fields and choices, games and rounds logged and taken back, versions and sources, siding plans drilled, with the whole
 document after each step; its days are written by how far off they are, and its moments and new ids as none in particular. `format.json` is Format
-(`format_asked.rs`): webs and their decks, menus, files picked and handed out, the matchups and the event. `decks.json` is Decks (`decks_asked.rs`), and `shootout.json` Shootout (`shootout_asked.rs`): hands judged, one card against another, the results and the hands behind them, with every hand as it is kept. `present.json` is Present (`present_page_asked.rs`): presentations made, found, copied and deleted, and one made in the editor by its bar, list, panel, dialogs and keys, with the presentation as it stands. A step's `words` are where they differ from those before,
+(`format_asked.rs`): webs and their decks, menus, files picked and handed out, the matchups and the event. `decks.json` is Decks (`decks_asked.rs`), and `shootout.json` Shootout (`shootout_asked.rs`): hands judged, one card against another, the results and the hands behind them, with every hand as it is kept. `present.json` is Present (`present_page_asked.rs`): presentations made, found, copied and deleted, and one made in the editor by its bar, list, panel, dialogs and keys, with the presentation as it stands. `world.json` is Ai World's desktop (`world_asked.rs`): icons, windows, the taskbar, the launcher, files, scripts run, pages and the studies, with the desk and every file of the worlds. A step's `words` are where they differ from those before,
 how many went and what came; a card is `[its place in cards]`, a field's words stand after `=`. `PageFixtureTest` (`:neue`) holds
 and writes them as `builder/` is, with the same variables. A script of 1000 or more, with `"phone":true`, is played on a phone: upright, or lying down for Present.
 
@@ -298,3 +309,9 @@ are still compared. `rust/trials/README.md` has the trials' protocol and what ea
 ```bash
 cd rust && cargo xtask specimen --candidate <folder> --require quarter --report report.json --differences <folder>
 ```
+
+## `ai/`: a provider's bad days
+
+`bad-days.json` is what a provider sends on them, byte for byte, written by `tools/rewrite/bad-days.py` alone; every name in it is
+made up. `bad-days-told.json` is what came of each in the Kotlin app, written by `BadDaysTest` with `NEUE_BAD_DAYS_WRITE=1`. That
+test and Rust's `bad_days_tests` (`neue-runs`) live every day over a connection of their own and are held to it.

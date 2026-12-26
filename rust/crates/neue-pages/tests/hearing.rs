@@ -1,7 +1,7 @@
 //! Speaking to Ai (`AiVoice.kt`): the microphone at the box, talk mode, an answer read aloud, the speech model fetched, and the
 //! one microphone shared with the table, over a voice of the tests' own.
 
-mod common;
+use neue_pages_common as common;
 
 use common::ai::{Made, ai, connected, draft, long, open, show};
 use common::mouth::{Mouth, until};
@@ -11,6 +11,7 @@ use neue_core::ai::chat::{ChatTurn, MODE_CHAT, MODE_DUEL};
 use neue_core::ai::voice::voice_model::VoiceModel;
 use neue_core::duel::text::spotlight::Mode;
 use neue_core::input::desk_shortcuts::DeskAction;
+use neue_core::settings::settings_catalog::SettingsTopic;
 use neue_pages::ai::hearing;
 use neue_pages::ai::run::{Problem, Told};
 use neue_pages::builder::Form;
@@ -656,4 +657,27 @@ fn talk_mode_begun_as_the_model_comes_for_the_table_listens_once_it_is_here() {
         }
         assert_eq!(mouth.kept().asks.len(), usize::from(talks));
     }
+}
+
+#[test]
+fn the_model_is_fetched_from_its_row_in_settings_where_people_are_sent_for_it() {
+    const FETCH: &str = "settings:seminars:fetch";
+    let (mut w, _, mouth) = desk();
+    mouth.kept().lacks = true;
+    w.go(PageId::Settings);
+    let topic = SettingsTopic::Teaching;
+    let place = SettingsTopic::ENTRIES.iter().position(|t| *t == topic).expect("a topic");
+    w.click(&format!("settings:family:{}", topic.family().ordinal()));
+    w.click(&format!("settings:topic:{place}"));
+    w.settled();
+    assert!(w.says("Download 147 MB"));
+    w.click(FETCH);
+    assert!(!w.has(FETCH) && hearing::fetching(&w.hands.app));
+    mouth.kept().pieces.push_back(Ok(VoiceModel::BaseEn.bytes() / 2 + 1));
+    until(&mut w, "half", |w| w.says("Downloading the speech model \u{b7} 50%"));
+    mouth.kept().pieces.push_back(Ok(VoiceModel::BaseEn.bytes()));
+    until(&mut w, "here", |w| !hearing::fetching(&w.hands.app));
+    w.settled();
+    assert!(!w.has(FETCH) && !w.mentions("Downloading the speech model"));
+    assert!(mouth.kept().asks.is_empty(), "nobody listens for it");
 }

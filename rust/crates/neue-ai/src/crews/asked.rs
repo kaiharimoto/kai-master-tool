@@ -24,8 +24,10 @@ use super::agent::{CrewRun, Holding};
 use super::hosted::{Crew, Stopped, Task};
 use super::running::{
     API, Agent, CHECKS, CLI, Crews, DELEGATE_WAIT, Job, MATCHES, Open, REOPEN_WINDOW_MS, SHOOTOUT, SLEEPS, STUDIES,
-    TRAY_DEADLINE_MS, folder, held, kind, priced, runs_as_cli, study_crew,
+    TRAY_DEADLINE_MS, folder, held, is_log, kind, priced, runs_as_cli, study_crew,
 };
+use crate::remote::kept;
+
 use super::tray::{Answer, Row};
 
 /// How [`Crews::spawn`] is asked for an agent; what it says nothing of is the panel's conversation's.
@@ -124,6 +126,24 @@ impl Crews {
     #[must_use]
     pub fn profile_of(&self, conversation: &str) -> Option<RunProfile> {
         self.opened(conversation)?.profile
+    }
+
+    /// `heldToKeep(conversation)`: whether what it writes waits for the person's Keep, now or by what is kept of it: its root read
+    /// from outside, or a crew of it ran under a profile. A record or a log that cannot be read says so too.
+    #[must_use]
+    pub fn held_to_keep(&self, conversation: &str) -> bool {
+        if self.profile_of(conversation).is_some()
+            || !self.reviews().outside().of(conversation, crew_log::ROOT).is_empty()
+        {
+            return true;
+        }
+        let (of, files) = (folder(conversation), &*self.0.files);
+        // The profile is a log's first entry.
+        let profiled = |name: &String| {
+            let text = kept(files, &format!("{of}/{name}")).ok().flatten().unwrap_or_default();
+            crew_log::read(text.lines().next().unwrap_or_default()).first().is_none_or(|e| e.kind == crew_log::PROFILE)
+        };
+        files.list(&of).iter().filter(|name| is_log(name).is_some()).any(profiled)
     }
 
     /// `budgeted(conversation)`: its crew when the person started it under a profile, and its run is not over.
@@ -331,8 +351,9 @@ impl Crews {
         let crew = self.of(conversation);
         let goes_on = self.profile_of(conversation).is_some_and(|profile| profile.resume);
         let cut_off = self.root_cut_off(conversation);
-        if goes_on && cut_off == Some(true) {
-            // Before its agents go on, which may be done in a moment.
+        if cut_off == Some(true) {
+            // Before its agents go on, which may be done in a moment; and where they wait for the person's Go on, too: their
+            // reports are its to join, whoever has them go on (B752).
             crew.taken_up(true);
         }
         let mut stopped = crew.snapshot().tasks;

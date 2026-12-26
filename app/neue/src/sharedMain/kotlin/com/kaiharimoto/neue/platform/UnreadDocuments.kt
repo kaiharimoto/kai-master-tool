@@ -2,6 +2,7 @@ package com.kaiharimoto.neue.platform
 
 import com.kaiharimoto.mastertool.core.data.PreferencesRepository
 import com.kaiharimoto.mastertool.core.data.Unread
+import com.kaiharimoto.mastertool.core.files.writeWhole
 import com.kaiharimoto.mastertool.core.prefs.NeuePreferences
 import com.kaiharimoto.mastertool.core.prep.PrepDoc
 import com.kaiharimoto.mastertool.core.sync.Sha256
@@ -52,10 +53,7 @@ object UnreadDocuments : Unread {
         if (reads(bytes.decodeToString())) return false
         val kept = File(folder(), "duel-${Sha256.hex(bytes).take(12)}.txt")
         if (!kept.isFile || !kept.readBytes().contentEquals(bytes)) {
-            folder().mkdirs()
-            val half = File(folder(), ".${kept.name}.tmp")
-            half.writeBytes(bytes)
-            java.nio.file.Files.move(half.toPath(), kept.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            kept.writeWhole(bytes)
         }
         kept.readBytes().contentEquals(bytes) && file.delete()
     }.getOrDefault(false)
