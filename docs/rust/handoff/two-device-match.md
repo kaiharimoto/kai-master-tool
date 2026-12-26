@@ -24,13 +24,14 @@ brought, card for card. The Lounge has used it since its rooms played matches, a
 it reads the result from the duel on the table at the moment it takes the first *ready*, so a last move can be taken back until then
 (and a *ready* taken back with it). Once the next game is dealt, *Undo* never goes back past it.
 
-**The messages.** One new, and three fields, each with a default. `PROTO` does not rise, or an app of before could not sit down.
+**The messages.** Two new, and three fields, each with a default. `PROTO` does not rise, or an app of before could not sit down.
 
 | | From | Holds |
 | --- | --- | --- |
 | `next` (new) | guest | ready, with the deck for the next game: `main`, `extra`, `side`; `first`, from the one who chooses; or no longer ready |
 | `Hello.side` | guest | the Side Deck it brings, which the host holds the sided deck to |
 | `Welcome.matches` | host | that this host plays matches: without it a guest offers none |
+| `played` (new) | either | the name of the deck it played, when its player says so at the end |
 | `Update.match` | host | the score as `MatchScore`, for the line by the names; none before the first game ends |
 
 The host answers a deck that is not the one brought with the `refused` there is today. What a friend sided is never sent to anybody:
@@ -46,7 +47,7 @@ the host's app has to hold it, as it holds their hand today, and shows neither.
 switch. `TestGame` has all of it already: the game's number in the match, who went first, the deck and its print, a source that is people.
 The guest has no log of the duel, only its table, which says how it ended; it leaves the opening hand out. The host's record of each
 game stays as today. Whom it was against: a deck of the event's field where the names match, else the friend's own name, and never a
-guess. The host knows the guest's deck by name already; the guest is told the host's when the match is over.
+guess. A deck's name comes from the other device only when its player presses *Say what you played* at the end.
 
 **The way back.** No stored document gains a field, and no file is new. (One in `duel/` would sync to every device.) A match lives as long as the
 table does.
@@ -61,8 +62,7 @@ board, about as much again.
 
 **Left out**: a table over the internet, a clock that ends a game, more than three games, and rooms of the Lounge, which play matches already.
 
-**To be decided by the lead or kai:**
-
-1. Is a table for two always best of three once *Next game* is pressed? I would say yes, with no new question in New duel, which asks too much
-   before the code already.
-2. May the guest be told the host's deck by name at the end of the match? Prep needs it to count the matchup. I would say yes, at the end alone.
+**Decided by the lead, 26 December:** best of three once *Next game* is pressed, with no new question in New duel. A deck's name is its
+player's own words, so it goes to the other device only when they press *Say what you played*, which each is offered at the end; the
+other's Prep takes it then, and without it the matchup is left for them to name. That holds for the guest's towards the host as well,
+except where it is sent today (`Hello.deckName`).
