@@ -19,7 +19,7 @@ const PINS: &[(&str, &str, &str)] = &[
     (
         "tools (decks, edits, settings)",
         "AiDeckTools.kt",
-        "c742bb146fd6a3cefde84f4acc78f3e188d958c33d6e913a624039a72a12f58e",
+        "06e9b188f1b13e9de0a4f7f5890633bea2e7d174409a2676f3f958df22d2b6bd",
     ),
     ("tools::webs", "AiWebs.kt", "49d5bef26de7f0c26e0e8efecc2f093b7dee47c6b0b5f242521cb06a5acf93bd"),
     ("study::shelf", "course/ReplayShelf.kt", "87afa5d9270232eca9411e0c2dbc95661a611e3e29110ae5b58bc053602f3a89"),
@@ -92,7 +92,7 @@ const PINS: &[(&str, &str, &str)] = &[
         "a17c091ab894b1b597ef40cce01e3e74ca83eb6bf9ec8fdd8c5c0d3bbbc32cb0",
     ),
     ("tools::present", "AiPresent.kt", "e9cd40bf8f440367c3587cd73e4755fe0991d926a45665e3dc84a7eca146d734"),
-    ("tools::prep", "AiPrep.kt", "dcefc32dd0eeb95a1d45e411e7ef507009cb5c4caffd6671a245b17eab7b1c52"),
+    ("tools::prep", "AiPrep.kt", "22f7d262bde16dc5eb356dd3990f882e42cd0a1783da36744c11f89a19655291"),
     ("tools::predict", "AiPredict.kt", "34858e9d520e2977767eeb2fab987e93913a23672e22aba373fc3f24945f419f"),
     (
         "tools::shootout, shootout::asks",
@@ -140,7 +140,7 @@ const PINS: &[(&str, &str, &str)] = &[
     (
         "tools::learn, playbooks (save)",
         "AiLearn.kt",
-        "2c9541df99ab3a98261f4e7cb517dacab4b0a8c65871913fda2a79424028f61d",
+        "3b3c4c917fc93080ddd06b5613b47129d7fef94ec6453cbdfd62c12bfc682339",
     ),
     (
         "tools::learn (replays)",
@@ -168,7 +168,7 @@ const PINS: &[(&str, &str, &str)] = &[
     (
         "tools::edits (steps_refused) and tools::Law",
         "OperatorDeckLaw.kt",
-        "ef2406e52317053908ad0e3f7e233c2ac2afa40a5016a8c75455487f3717cd08",
+        "84bf993b459f49a747f5a54b277928423c7aaed778c6250dd04580db6ea23618",
     ),
 ];
 
