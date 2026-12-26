@@ -73,7 +73,8 @@ fn every_walk_refuses_a_persons_phone_before_it_does_anything() {
     let (update, rotation) = (at("tools/android/rehearse-update.sh"), at("tools/android/rehearse-rotation.sh"));
     let (switch, keeps) = (at("tools/rewrite/switch-android.sh"), at("tools/rewrite/switch-android-keeps.sh"));
     let (start, over) = (at("tools/release/start.sh"), at("tools/rewrite/update-walk-android.py"));
-    let walks: [(&str, Vec<&str>); 10] = [
+    let trial = at("rust/trials/android/walk.sh");
+    let walks: [(&str, Vec<&str>); 11] = [
         ("day", vec!["python3", "-B", &day, "--apk", "made-up.apk", "out"]),
         ("versions", vec!["python3", "-B", &versions, "--apk", "made-up.apk", "out", "--kotlin", "made-up.apk"]),
         ("walk", vec!["bash", &walk, "made-up.apk", "out"]),
@@ -83,6 +84,7 @@ fn every_walk_refuses_a_persons_phone_before_it_does_anything() {
         ("switch", vec!["bash", &switch, "a.apk", "b.apk", "said"]),
         ("keeps", vec!["bash", &keeps, "a.apk", "b.apk", "said", "pictures"]),
         ("start", vec!["bash", &start, "android", "1.0.0", "a.apk"]),
+        ("trial", vec!["bash", &trial, "a.apk", "out"]),
         ("over", vec!["python3", "-B", &over, "--old", "a.apk", "--new", "b.apk"]),
     ];
     for (case, words) in walks {
