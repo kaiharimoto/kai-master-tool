@@ -432,6 +432,38 @@ fn a_finger_s_hands_keep_their_shape_and_their_answers_their_words() {
     }
 }
 
+/// B1151: a deck with no groups had "Cards" under every card of a hand, the name the bench gives its one role, and room kept for it
+/// that the cards lack on a phone.
+#[test]
+fn a_deck_with_no_groups_has_no_word_under_its_cards() {
+    let window = |plain: bool| {
+        let mut window = Window::over(Form::Desk, (1920, 720), 1.0, PageId::Builder);
+        let (ids, main) = (window.ids(), (0..40).map(|i| i / 3).collect::<Vec<_>>());
+        let groups =
+            r#"{"groups":{"cards":{"900000001":"g"},"defs":[{"color":0,"id":"g","name":"Starters","order":0}]}}"#;
+        window.keep("plain", "Made-up", &main, (!plain).then_some(groups));
+        window.hands.app.with(|s: &mut Shootouts, app| {
+            s.clock = began;
+            s.prepare(app, Some("plain".into()), Some(ids[1].clone()));
+        });
+        window.go(PageId::Shootout);
+        wait(&mut window);
+        window.hands.app.with(|s: &mut Shootouts, app| {
+            s.start();
+            s.settle(app);
+        });
+        window.settled();
+        assert!(s(&window).running() && s(&window).grouped() != plain);
+        window
+    };
+    let (grouped, plain) = (window(false), window(true));
+    never(&plain, "Cards");
+    let wide = |w: &Window| boxes(w, &called(w, "shootout:card:")[0])[0];
+    let width = |b: [f32; 4]| b[2] - b[0];
+    let (plain, grouped) = (width(wide(&plain)), width(wide(&grouped)));
+    assert!(plain > grouped, "the line's room is the cards': {plain} beside {grouped}");
+}
+
 /// `log`'s first hand as another device kept it, a hand for each of `ids`: it never had this one's.
 fn from_the_phone(log: &ShootoutLog, ids: &[&str]) -> String {
     let theirs = |id: &&str| StoredTrial { id: (*id).to_string(), at: log.trials[0].at + 1, ..log.trials[0].clone() };
