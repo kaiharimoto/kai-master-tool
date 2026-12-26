@@ -12,6 +12,7 @@
 
 kai_master_tool.db | Decks, the card pool and the settings documents | opened | neue-store/src/schema.rs :: user_version
   core/data/DatabaseFactory.kt : kai_master_tool.db
+  neue/sync/NeueSyncLocal.kt : @"kai_master_tool.db" kai_master_tool.db
   neue/Main.kt : @DatabaseFactory.DATABASE_NAME
 neue.lock | Held while the app is open | none
   neue/platform/InstanceLock.kt : @FILE neue.lock
@@ -64,6 +65,7 @@ ai/guides/*.suggestions.json | The person's suggestions to a guide's writer | op
 ai/sessions/*.json | Conversations with Ai | opened | neue-ai/src/talks.rs :: sessions
   neue/ai/AiFiles.kt : *.json sessions/*.json
   neue/ai/AiClaudeTurns.kt : ai/sessions/*.json
+  neue/ai/AiChat.kt : ai/sessions/*.json
   neue/ai/crew/CrewReviews.kt : sessions/*.json
 ai/images/ | Pictures shown to Ai in a conversation | opened | neue-ai/src/talks.rs :: images/
 ai/skills/*/SKILL.md | Skills written for Ai | opened | neue-pages/src/tools/memory.rs :: fn skill_manage
@@ -272,6 +274,7 @@ backups/*.nmtbackup | Backups, the version last seen, and the one a backup is ow
 backups/unread/ | Stored documents that did not read, kept whole | opened | neue-pages/src/library.rs :: backups/unread
   neue/platform/UnreadDocuments.kt : *-*.json duel-*.txt @"backups/unread" told.txt
 sync/state.json, seen.json, place.txt, copies.txt, folders.json | What this device last sent and took | opened | neue-pages/src/sync/memory.rs :: state.json
+  neue/ai/AiChat.kt : @"sync"
   neue/sync/SyncCenter.kt : *.json @"ai" @"sync" seen.json
   neue/sync/SyncMemory.kt : aside.txt copies.txt library.txt lists.txt place.txt state.json taken.jsonl
   neue/sync/SyncStores.kt : **/x.json @folder @root folders.json

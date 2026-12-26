@@ -81,7 +81,7 @@ class SyncTakenTest {
         assertEquals(gone, memory().read("here") { "desk" }.items["decks/a.json"])
         // The last word is what is here, though it be the older: met while the list with the newer edit was away.
         val older = gone.copy(at = 25)
-        cut.took("decks/a.json", came.copy(at = 40))
+        cut.took(mapOf("decks/a.json" to came.copy(at = 40)))
         cut.deletes("decks/a.json", older)
         assertEquals(older, memory().read("here") { "desk" }.items["decks/a.json"])
         val taken = File(dir, "taken.jsonl")
