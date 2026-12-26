@@ -46,8 +46,8 @@ enum Then {
     Cue(String, Memo),
     /// What it was cut off in is gone on with.
     Resume,
-    /// Its run is over, for this reason: words that waited for its answer's end were not sent after all.
-    Over(String),
+    /// Its run is over, given up on (why) or not, for this reason: words that waited for its answer's end were not sent after all.
+    Over(Option<String>, String),
 }
 
 /// How a root's answer ended.
@@ -108,23 +108,26 @@ impl Crews {
             failed: how.failed,
         };
         let memo = held(&self.0.memos).get(conversation).copied().unwrap_or_default();
-        let about = [format!("crew:{conversation}")];
         match core::next(&parts, &app.plan(conversation), ended, self.work_done(session), memo) {
-            // What the person wrote meanwhile is still this run's to answer, and that answer's end decides (B1302).
-            Next::End { reason, .. } if how.waits && reason == core::DONE => {
-                self.looks(conversation, Then::Over(reason.clone())).then_some(reason)
+            // Done, or given up on: what the person wrote meanwhile is still this run's to answer, and at that answer's end it is asked
+            // again, by the same count of cues (B1302).
+            Next::End { why, reason } if how.waits && (why.is_some() || reason == core::DONE) => {
+                let begun = !self.looks(conversation, Then::Over(why.clone(), reason.clone()));
+                (!begun).then(|| self.ends(conversation, why, reason))
             }
-            Next::End { why, reason } => {
-                held(&self.0.memos).remove(conversation);
-                if let Some(why) = why {
-                    let line = format!("crew {conversation}: {why}");
-                    app.event(&line);
-                    app.tell(kind::NOTICE, &line, &about);
-                }
-                Some(reason)
-            }
+            Next::End { why, reason } => Some(self.ends(conversation, why, reason)),
             Next::Cue { words, memo } => self.looks(conversation, Then::Cue(words, memo)).then_some(UNSENT.to_string()),
         }
+    }
+
+    /// The reason a run ends for, said to Claude where the supervisor gave it up.
+    fn ends(&self, conversation: &str, why: Option<String>, reason: String) -> String {
+        if let Some(why) = why {
+            let line = format!("crew {conversation}: {why}");
+            self.0.app.event(&line);
+            self.0.app.tell(kind::NOTICE, &line, &[format!("crew:{conversation}")]);
+        }
+        reason
     }
 
     /// Looks a moment later whether `conversation`'s root is idle, and does `then` once it is. An answer begun meanwhile is looked
@@ -168,7 +171,7 @@ impl Crews {
         // Where one could not be sent since an answer had just begun, that answer's end decides.
         let sent = |words: &str| app.cue(conversation, words);
         match then {
-            Then::Over(why) => self.root_done(conversation, Some(&why)),
+            Then::Over(why, reason) => self.root_done(conversation, Some(&self.ends(conversation, why, reason))),
             Then::Cue(..) if !there => {
                 let why = "the supervisor's cue found the crew stopped or another conversation open";
                 self.root_done(conversation, Some(why));

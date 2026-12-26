@@ -705,7 +705,10 @@ impl Running {
             // Working time on its crew's clock.
             crews.root_busy(&session.id);
         }
-        let rounds = profile.as_ref().map(|p| usize::try_from(p.sanitised().root_rounds()).unwrap_or(0)).or(rounds);
+        // Its profile's rounds are for a run that counts them.
+        let counted = |crews: &Crews| crews.budgeted(&session.id).is_some_and(|crew| crew.limited().is_none());
+        let counted = profile.as_ref().filter(|_| crews.as_ref().is_some_and(counted));
+        let rounds = counted.map(|p| usize::try_from(p.sanitised().root_rounds()).unwrap_or(0)).or(rounds);
         let (effort, steps) = pace(&session, &prefs, &connection, &strength, rounds);
         if budget > 0 {
             self.summarised(&connection, &mut *model, &*desk, &tools, budget, None)?;
