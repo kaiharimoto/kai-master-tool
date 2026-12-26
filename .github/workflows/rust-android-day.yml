@@ -90,6 +90,11 @@ jobs:
           cargo install cargo-ndk --version 4.1.2 --locked
           cargo ndk --version
 
+      # Maven Central answers so many callers with "too many requests" (run 51900558186, three times in nine minutes): its files come from
+      # Google's mirror, each held to Maven Central's own sum. Where that fails Gradle asks Maven Central, as ever.
+      - name: Kotlin's packages, from the mirror and checked
+        run: tools/rewrite/maven.sh || echo "::warning::the mirror did not give them all, so Gradle asks Maven Central"
+
       # cargo-ndk builds the library for x86_64 and arm64-v8a inside Gradle's build (apk/build.gradle.kts).
       - name: Build the APK
         working-directory: rust/crates/neue-android
@@ -187,6 +192,11 @@ jobs:
           until rustup toolchain install "$channel" --profile minimal --component clippy,rustfmt --target aarch64-linux-android,x86_64-linux-android --no-self-update; do [ $((tries+=1)) -lt 3 ]; sleep 30; done
           cargo install cargo-ndk --version 4.1.2 --locked
           cargo ndk --version
+
+      # Maven Central answers so many callers with "too many requests" (run 51900558186, three times in nine minutes): its files come from
+      # Google's mirror, each held to Maven Central's own sum. Where that fails Gradle asks Maven Central, as ever.
+      - name: Kotlin's packages, from the mirror and checked
+        run: tools/rewrite/maven.sh || echo "::warning::the mirror did not give them all, so Gradle asks Maven Central"
 
       # cargo-ndk builds the library for x86_64 and arm64-v8a inside Gradle's build (apk/build.gradle.kts).
       - name: Build the APK
