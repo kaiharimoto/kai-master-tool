@@ -96,11 +96,10 @@ impl SyncEngine<'_> {
             agreed: HashOrdered::of(base.0),
             report: SyncReport::default(),
         };
-        for step in steps {
-            pass.step(step)?;
-        }
+        pass.all(steps)?;
         pass.mend()?;
         self.local.sync_guide_art(self.store, &pass.agreed, pass.listed.as_ref())?;
+        self.local.settle();
         let now = (self.clock)();
         let agreed: Vec<(&str, &Version)> = pass.agreed.entries();
         let items = Map(agreed.iter().map(|(p, v)| ((*p).to_string(), (*v).clone())).collect());
@@ -116,6 +115,7 @@ impl SyncEngine<'_> {
                 app: app.map(str::to_string),
             };
             let list = encode(&manifest)?;
+            self.store.settle();
             self.local.publishes(manifest.at)?;
             self.store.write(&format!("{DEVICES}/{}.json", self.device), list.as_bytes())?;
         }
@@ -240,6 +240,9 @@ fn valid_hash(hash: &str) -> bool {
 fn line(v: &Version) -> Vec<String> {
     v.guide.iter().flat_map(|g| g.bases.clone()).collect()
 }
+
+/// So many steps are looked at ahead: their files are held in memory.
+const AHEAD: usize = 32;
 
 /// One sync under way.
 struct Pass<'a> {
@@ -509,6 +512,59 @@ impl Pass<'_> {
         let Some(remote) = remote.filter(|_| self.engine.local.has_fields(path)).cloned() else { return Ok(None) };
         let sent = self.fetch(&remote)?;
         Ok(self.told(path, &sent, &remote)?.map(|_| remote))
+    }
+
+    /// Every step in its order, some at a time where the store is a folder here. However they end, what came is on the disk and
+    /// written down.
+    fn all(&mut self, steps: Vec<Step>) -> Result<(), SyncError> {
+        let at_once = if self.engine.store.near() { AHEAD } else { 1 };
+        let mut steps = steps.into_iter().peekable();
+        while steps.peek().is_some() {
+            let some: Vec<Step> = steps.by_ref().take(at_once).collect();
+            if at_once > 1 {
+                self.ahead(&some);
+            }
+            let done = some.into_iter().try_for_each(|step| self.step(step));
+            self.engine.local.settle();
+            done?;
+        }
+        Ok(())
+    }
+
+    /// The files of the next `steps` written ahead, those that only go out and those that only come in. What does not read, or has changed
+    /// by the time its step comes, is that step's to meet.
+    fn ahead(&mut self, steps: &[Step]) {
+        let (mut out, mut into) = (Vec::new(), Vec::new());
+        for step in steps {
+            match step {
+                Step::Send { path, .. } if guide_deck(path).is_none() && !self.engine.local.has_fields(path) => {
+                    let Some(hash) = self.snapshot.get(path).map(|item| item.hash.clone()) else { continue };
+                    if self.holds(&hash).is_ok_and(|held| !held)
+                        && let Ok(bytes) = self.current(path)
+                    {
+                        out.push((format!("{BLOBS}/{}", sha256::hex(&bytes)), bytes));
+                    }
+                }
+                Step::Take { path, version, .. }
+                    if guide_deck(path).is_none()
+                        && !self.engine.local.has_fields(path)
+                        && version.content().is_some() =>
+                {
+                    let Ok(bytes) = self.fetch(version) else { continue };
+                    let rule = self.engine.local.rule(path);
+                    if rule == ConflictRule::Merge || sync_merges::reads(path, rule, &bytes) {
+                        into.push((path.clone(), bytes));
+                    }
+                }
+                _ => {}
+            }
+        }
+        if !out.is_empty() {
+            self.engine.store.ahead(out);
+        }
+        if !into.is_empty() {
+            self.engine.local.coming(into);
+        }
     }
 
     fn step(&mut self, step: Step) -> Result<(), SyncError> {

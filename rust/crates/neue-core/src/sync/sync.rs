@@ -229,6 +229,18 @@ pub trait SyncStore {
     /// The file could not be written.
     fn write(&self, name: &str, bytes: &[u8]) -> Result<(), SyncError>;
 
+    /// `near`: whether [`SyncStore::ahead`] is any help, and a file is read here at no cost: a folder on this computer.
+    fn near(&self) -> bool {
+        false
+    }
+
+    /// `ahead(files)`: what is about to be written, by name, for a store on this computer to write beside its places and wait for
+    /// together. Only a help: each is still [`SyncStore::write`]'s to put in its place, and to say what went wrong.
+    fn ahead(&self, _files: Vec<(String, Vec<u8>)>) {}
+
+    /// Everything written has its name on the disk, before a list says it is there: a folder's to wait for.
+    fn settle(&self) {}
+
     /// `delete(name)`.
     ///
     /// # Errors
@@ -354,6 +366,12 @@ pub trait SyncLocal {
     /// `path` is here as `version`, which another device published: agreed, whatever becomes of the rest of this sync. Not
     /// Kotlin's, which agrees nothing of a sync that ends early (`docs/rust/BUGS.md`, B551). A guide is not told of.
     fn took(&self, _path: &str, _version: &Version) {}
+
+    /// `coming(files)`: what is about to be [`SyncLocal::apply`]'d, by path: a help as [`SyncStore::ahead`] is.
+    fn coming(&self, _files: Vec<(String, Vec<u8>)>) {}
+
+    /// Everything applied so far has its name on the disk, and only then is what [`SyncLocal::took`] said written down.
+    fn settle(&self) {}
 
     /// This device's list is about to be put into the store, saying `at`. Written down, and let go once what was agreed is saved, it
     /// tells a sync that ended in between from a device put back to an older copy of itself: [`Self::published`] knows only the

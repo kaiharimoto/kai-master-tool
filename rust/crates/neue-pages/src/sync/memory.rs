@@ -153,9 +153,10 @@ pub(crate) fn resume(root: &DataRoot, state: &mut SyncState, place: &str, mark: 
     true
 }
 
-/// `path` came as `version`, for the library marked `mark`. One that cannot be written down is only as it was before.
-pub(crate) fn took(root: &DataRoot, mark: &str, path: &str, version: &Version) {
-    let items = Map(vec![(path.to_string(), version.clone())]);
+/// Each of `came` came as its version, for the library marked `mark`: a line of all of them. What cannot be written down is only as it was
+/// before.
+pub(crate) fn took(root: &DataRoot, mark: &str, came: Vec<(String, Version)>) {
+    let items = Map(came);
     if let Ok(line) = sync::encode(&SyncState { items, ..SyncState::new(mark) }) {
         let _ = root.append(TAKEN, format!("\n{line}\n").as_bytes());
     }

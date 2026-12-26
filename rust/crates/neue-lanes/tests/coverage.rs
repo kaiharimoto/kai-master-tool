@@ -569,6 +569,7 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("kotlinx.rs", "Failure"),
     ("kotlinx/samples.rs", "samples"),
     ("kotlin.rs", "kotlin"),
+    ("everywhere.rs", "everywhere"),
     ("sync/sha256.rs", "hashing"),
     ("update/app_version.rs", "AppVersion"),
     ("model/card.rs", "CardId"),
@@ -1525,6 +1526,13 @@ const NAMED_AS: &[(&str, &str)] = &[
 /// An entry is a claim, and the test holds the part of it that text can hold: the port's own code uses the name
 /// somewhere besides where it is declared, and no runner names it (an entry a runner has made needless fails).
 const THROUGH: &[(&str, &str, &str)] = &[
+    ("duel/matches/series/player_series.rs", "chance", "the series' sentence says it, which match-series asks"),
+    ("everywhere.rs", "exp", "`logistic` and `test_stats` go by it, whose lanes ask, and its own test holds its bits"),
+    ("everywhere.rs", "ln", "ai-calc's ln is it, and its own test holds its bits"),
+    ("everywhere.rs", "log10", "ai-calc's log is it, and its own test holds its bits"),
+    ("everywhere.rs", "pow", "ai-calc's powers are it, and its own test holds its bits"),
+    ("everywhere.rs", "sin", "`graph_layout` goes by it, whose lane asks, and its own test holds its bits"),
+    ("everywhere.rs", "cos", "`graph_layout` goes by it, whose lane asks, and its own test holds its bits"),
     ("ai/course/browse_guard.rs", "is_link", "course-guard's click reaches it through click_refusal"),
     (
         "ai/swarm/keep/keeper_verdict.rs",

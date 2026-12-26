@@ -234,6 +234,12 @@ fn what_a_restore_puts_back_stands_over_what_was_still_to_be_kept() {
     host.keep_settings();
     made(&mut host.app, 10);
     host.tick();
+    // The decks are back, and the settings go in: more of it while they do, and the window moved once more.
+    over.recv_timeout(Duration::from_mins(1)).expect("its second thread ended");
+    made(&mut host.app, 12);
+    let bounds = WindowBounds { x: 44.0, ..bounds };
+    host.stands(bounds.clone());
+    host.tick();
     assert_eq!(held(&host.app), backed, "in the app");
     assert_eq!(stored(&root), backed, "and in the store");
     let said = host.lay_out().expect("a page").placed.readings();

@@ -27,7 +27,7 @@ use neue_store::secrets::Secrets;
 use neue_store::{decks, prefs};
 
 use super::items::{Items, Window};
-use super::window::{self, Came, Here, Put};
+use super::window::{self, Came, DeckCame, Here, Put};
 use super::{Drive, Ways, Who, memory, reached_by, run_once, seen};
 use crate::builder::BuilderState;
 use crate::faces::Faces;
@@ -84,6 +84,9 @@ impl Window for Device {
     fn put(&self, came: Came, was: Option<&str>) -> Result<Put, SyncError> {
         window::put(&mut self.app.borrow_mut(), came, was, now())
     }
+    fn put_decks(&self, decks: Vec<DeckCame>) -> Result<Vec<Option<Put>>, SyncError> {
+        Ok(window::put_decks(&self.app.borrow(), &decks, now()))
+    }
     fn copy(&self, deck: SyncedDeck, from: &str) -> Result<(), SyncError> {
         window::copy(&self.app.borrow(), &deck, from, now())
     }
@@ -103,7 +106,7 @@ fn builder() -> BuilderState {
     BuilderState::new(Vec::new(), Deck::default(), "", StoredGroups::default(), "2026-12-15")
 }
 
-fn app(root: &DataRoot) -> App {
+pub(crate) fn app(root: &DataRoot) -> App {
     let library = neue_store::open(root).expect("a library");
     let settings = prefs::neue_ui(&library).expect("settings").value;
     let mut app = App::new(builder(), Faces::new()).with_settings(settings);
@@ -739,15 +742,15 @@ fn a_line_under_another_librarys_mark_is_passed_over() {
     let kept = memory::on_disk(root).expect("a state");
     let was = kept.items.0.iter().find(|(path, _)| path == "decks/a.json").expect("agreed").1.clone();
     let version = |at: i64| Version { hash: "f".repeat(64), at, ..was.clone() };
-    memory::took(root, "another", "decks/a.json", &version(was.at + 9));
-    memory::took(root, &mark, "decks/a.json", &version(was.at - 1));
+    memory::took(root, "another", vec![("decks/a.json".to_string(), version(was.at + 9))]);
+    memory::took(root, &mark, vec![("decks/a.json".to_string(), version(was.at - 1))]);
     let resumed = |state: &SyncState| {
         let mut state = state.clone();
         assert!(memory::resume(root, &mut state, "here", &mark));
         state.items.0
     };
     assert_eq!(resumed(&kept), kept.items.0);
-    memory::took(root, &mark, "decks/a.json", &version(was.at + 1));
+    memory::took(root, &mark, vec![("decks/a.json".to_string(), version(was.at + 1))]);
     assert!(resumed(&kept).contains(&("decks/a.json".to_string(), version(was.at + 1))));
 }
 
@@ -2114,4 +2117,39 @@ fn a_guide_saved_here_as_another_devices_comes_is_not_written_over() {
         assert!(came.is_err_and(|why| why.to_string().contains("Your edits are safe")), "{file}");
         assert_eq!(desk.read(&at).as_deref(), Some("the person's own"), "{file}");
     }
+}
+
+/// The library's own count of the steps written to it, which a slow disk is waited for one by one.
+fn steps(device: &Device) -> u32 {
+    let library = std::fs::read(device.dir.path().join("data").join(neue_store::FILE)).expect("a library");
+    u32::from_be_bytes(library[24..28].try_into().expect("four bytes"))
+}
+
+#[test]
+fn decks_that_come_together_are_one_step_of_the_library_and_the_persons_own_is_never_under_them() {
+    let pair = Pair::new();
+    let ids: Vec<String> = (0..40).map(|n| format!("d{n:02}")).collect();
+    for id in &ids {
+        pair.desk.deck(id, &format!("Lantern {id}"), &[1]);
+    }
+    pair.sync(&pair.desk);
+    let before = steps(&pair.phone);
+    assert_eq!(pair.sync(&pair.phone).received, 40);
+    let took = steps(&pair.phone) - before;
+    assert!(took < 10, "{took} steps for forty decks");
+    pair.settle();
+    // Each is changed there, and one here too, after the sync has looked at it.
+    for id in &ids {
+        pair.desk.deck(id, &format!("Kite {id}"), &[2]);
+    }
+    pair.sync(&pair.desk);
+    pair.phone.meanwhile.replace(Some(Box::new(|phone: &Device| phone.deck("d03", "Mine", &[3]))));
+    let why = pair.phone.sync(&pair.place()).expect_err("it changed as it was synced");
+    assert!(why.to_string().contains("Sync again"), "{why}");
+    let held = pair.phone.decks();
+    assert!(held.contains(&"Mine".to_string()) && !held.contains(&"Kite d03".to_string()), "{held:?}");
+    pair.settle();
+    let held = pair.phone.decks();
+    assert_eq!((held.len(), held.iter().filter(|name| name.starts_with("Kite")).count()), (41, 40), "{held:?}");
+    assert!(held.iter().any(|name| name.starts_with("Mine")), "{held:?}");
 }

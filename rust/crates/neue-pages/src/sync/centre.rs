@@ -36,7 +36,7 @@ use neue_store::secrets::Secrets;
 use super::art::Art;
 use super::items::{Changed, Window};
 use super::queue::{Checks, Queue, Request};
-use super::window::{self, Came, Here, Put};
+use super::window::{self, Came, DeckCame, Here, Put};
 use super::{Who, memory, run_once};
 use crate::kept_pages;
 use crate::library;
@@ -126,6 +126,7 @@ type Found = Box<dyn FnOnce(&mut SyncPrefs) + Send>;
 enum Told {
     Here(Sender<Result<Here, SyncError>>),
     Put(Came, Option<String>, Sender<Result<Put, SyncError>>),
+    PutDecks(Vec<DeckCame>, Sender<Result<Vec<Option<Put>>, SyncError>>),
     Copy(Box<SyncedDeck>, String, Sender<Result<(), SyncError>>),
     Mark(Sender<Result<String, SyncError>>),
     MarkAgain(String, String, Sender<Result<bool, SyncError>>),
@@ -188,6 +189,9 @@ impl Window for Remote {
     }
     fn put(&self, came: Came, was: Option<&str>) -> Result<Put, SyncError> {
         self.ask(|done| Told::Put(came, was.map(str::to_string), done))
+    }
+    fn put_decks(&self, decks: Vec<DeckCame>) -> Result<Vec<Option<Put>>, SyncError> {
+        self.ask(|done| Told::PutDecks(decks, done))
     }
     fn copy(&self, deck: SyncedDeck, from: &str) -> Result<(), SyncError> {
         self.ask(|done| Told::Copy(Box::new(deck), from.to_string(), done))
@@ -802,6 +806,10 @@ impl SyncCenter {
                 let shown = matches!(came, Came::Deck(..));
                 drop(to.send(window::put(app, came, was.as_deref(), now)));
                 return shown;
+            }
+            Told::PutDecks(decks, to) => {
+                drop(to.send(Ok(window::put_decks(app, &decks, now))));
+                return true;
             }
             Told::Copy(deck, from, to) => drop(to.send(window::copy(app, &deck, &from, now))),
             Told::Mark(to) => drop(to.send(window::mark(app))),

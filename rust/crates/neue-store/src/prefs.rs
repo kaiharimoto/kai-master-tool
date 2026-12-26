@@ -31,9 +31,10 @@ pub fn get(connection: &Connection, key: &str) -> rusqlite::Result<Option<String
 ///
 /// SQLite fails.
 pub fn upsert(connection: &Connection, key: &str, value: &str) -> rusqlite::Result<()> {
-    connection
-        .execute("INSERT OR REPLACE INTO preferenceEntity(prefKey, prefValue) VALUES (?, ?)", params![key, value])
-        .map(|_| ())
+    // One that says the same is not written again: a slow disk would be waited for with nothing to keep.
+    let changed = "INSERT OR REPLACE INTO preferenceEntity(prefKey, prefValue) SELECT ?1, ?2 WHERE NOT EXISTS \
+                   (SELECT 1 FROM preferenceEntity WHERE prefKey = ?1 AND prefValue = ?2)";
+    connection.execute(changed, params![key, value]).map(|_| ())
 }
 
 /// Every row's key, in order.
@@ -292,6 +293,20 @@ pub fn replace_classic_ui(connection: &Connection, text: &str) -> Result<(), Sav
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_says_the_same_is_not_written_again() {
+        let connection = database();
+        let writes = |value: &str| {
+            let before = connection.total_changes();
+            upsert(&connection, "made.up", value).expect("written");
+            (connection.total_changes() - before, get(&connection, "made.up").expect("read"))
+        };
+        assert_eq!(writes("one"), (1, Some("one".to_string())));
+        assert_eq!(writes("one"), (0, Some("one".to_string())));
+        assert_eq!(writes("two").1, Some("two".to_string()));
+        assert_eq!(writes("").1, Some(String::new()));
+    }
 
     fn database() -> Connection {
         let mut connection = Connection::open_in_memory().expect("an in-memory database");
