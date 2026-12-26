@@ -29,7 +29,7 @@ use neue_core::ai::crew::crew_clearing::{DAY_MS, LOOKS, Looks, Stays};
 use neue_core::ai::crew::routes::{CUSTOM, Resolved};
 use neue_core::ai::crew::run_profile::RunProfile;
 use neue_core::ai::evidence::evidence::Source as Evidence;
-use neue_core::ai::playbook::playbook::{Check, Kind, Play, Playbook, Source, Step, line_print};
+use neue_core::ai::playbook::playbook::{self, Check, Kind, Play, Playbook, Source, Step, line_print};
 use neue_core::ai::playbook::playbook_edits;
 use neue_core::ai::playbook::playbook_ids;
 use neue_core::ai::report::book::guide_book;
@@ -71,6 +71,8 @@ struct Desk {
     checked: Mutex<Vec<Vec<String>>>,
     engine: Mutex<bool>,
     sitting: Mutex<Option<String>>,
+    /// The deck that is in the library no more.
+    lost: Mutex<Option<String>>,
     web: Mutex<Vec<WebDeck>>,
     corrected: Mutex<Vec<playbook_edits::Draft>>,
     notes: Mutex<Vec<String>>,
@@ -133,6 +135,10 @@ impl Home for Desk {
 
     fn deck_name(&self, deck: &str) -> Option<String> {
         Some(format!("Made {deck}"))
+    }
+
+    fn deck_is_gone(&self, deck: &str) -> bool {
+        held(&self.lost).as_deref() == Some(deck)
     }
 
     fn card(&self, name: &str) -> Option<(String, String)> {
@@ -304,6 +310,7 @@ fn bed() -> Bed {
         checked: Mutex::default(),
         engine: Mutex::default(),
         sitting: Mutex::default(),
+        lost: Mutex::default(),
         web: Mutex::default(),
         corrected: Mutex::default(),
         notes: Mutex::default(),
@@ -2186,6 +2193,23 @@ fn the_persons_keep_is_proved_too_and_never_twice() {
     bed.line(&JournalEntry { undo: applied.undo, ..entry(&c, 1, JournalOutcome::Held) });
     let said = bed.reverse(&c.id, 1, JournalOutcome::Kept);
     assert_eq!(said, "Not kept: its entries are still in the playbook from before. Undo them there first.");
+}
+
+/// A draft held for the person whose deck was deleted meanwhile (B1353): kept, it began that deck's playbook again.
+#[test]
+fn a_held_draft_is_not_kept_for_a_deck_that_is_gone() {
+    let bed = bed();
+    let c = bed.campaign("deck-lost");
+    let d = Draft { state: HELD.into(), ..adding(&c, &principle("principle-1")) };
+    bed.put(&d);
+    bed.line(&entry(&c, 1, JournalOutcome::Held));
+    *held(&bed.desk.lost) = Some(c.deck.clone());
+    let said = bed.reverse(&c.id, 1, JournalOutcome::Kept);
+    assert_eq!(said, "Not kept: its deck is not in the library any more. The draft stays as it is.");
+    assert_eq!((bed.state(&d).as_str(), bed.files().read(&playbook::path(&c.deck))), (HELD, None));
+    // There again, from a backup, it is kept as any other.
+    *held(&bed.desk.lost) = None;
+    assert_eq!(bed.reverse(&c.id, 1, JournalOutcome::Kept), "Kept.");
 }
 
 /// A folder where a file belongs: it is there, and neither reads nor is written.
