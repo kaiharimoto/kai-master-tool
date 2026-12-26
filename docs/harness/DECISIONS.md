@@ -1302,3 +1302,23 @@ decisions are at the top of each section, each with its date (UTC).
     and it is theirs only when critic A would begin day 1 with it.
   - **A sum of money a person types is read by one function** (B1195): "2,50" was 250 dollars in both apps. What can be read two ways is refused in words.
   - **A script that drives a device refuses any that is not an emulator**, in its first line of work and with no way round it.
+- **The night of 26 December, 00:30 to 01:20 UTC.** Decided on the way:
+  - **The sync release's Rust run went again, twice in ten minutes, before it had cost more than its start.** Nine planted mistakes named lines that Shootout's new arithmetic had moved, and one
+    test looked before its program had said who it was. Both are tests' text; the other three runs do not read it and were kept. From now on: whoever changes a line of `neue-core` or
+    `neue-pages` asks `cargo test -p neue-lanes --test stale` before pushing, and a release's tree is asked for its pins and its planted mistakes before its run begins.
+  - **Undo against the app's own player waits for the person** (B1160), both apps: nobody is cued on a table put back by Undo or Redo until the person moves or says *Go on*.
+  - **Sync that never rests goes first with r710a-sync** (B1190). **Sending again what a sync place lost waits** (B1161, B1162): with a place put back to an earlier day it could stop the other
+    devices for good; without it such a place heals by itself.
+  - **A new Field Spell over one's own** (B1192): the person's road is mended now, Search's and the referee's with the other mends after the switch.
+  - **B923, B1151 and LATER 35 go before the switch**: each is small, and each is met in the first hour.
+  - **Say the moves aloud** (B617): at a table with another player one's own face-down card is "a card" too, whoever listens.
+  - **Android's Back that leaves the app** (B1182) is a fault of the Rust app alone. Its mend had been joined to Kotlin on a reading; the walk of the released app showed Kotlin right, and it was
+    taken out again. What Kotlin does is asked of the released app before it is changed.
+  - **A screen reader ended the Rust app on Android 8 and 9, and was told an empty page first on all** (B1196). Neither mend joins before one run says it on every version.
+  - **Android 9's emulator ends as its camera starts**: the scanner is "not tried" there, by name, and the rest is walked.
+  - **An app that cannot finish closing on a disk that no longer answers hides its window and ends itself** (B1181), both apps, 3 seconds past the limit.
+  - **The phone remote**, both apps, after 1.3.7: the desk says which phone was paired just now and how to unpair it, and an answer that did not come is "not known". A Start that came by sync
+    lives a day, not three (after the switch).
+  - **A card's plate under 40 dp stays empty** (B1065): on a phone 360 dp wide the opened card and a screen reader say the numbers.
+  - **Another Kotlin release goes out before day 1 of the switch**, with what both apps had mended since 1.3.7.
+  - **The boxes of kai's week** run by themselves whenever their page or their script changes. A server's Windows is told to let a person install, as a personal one does, and says so.

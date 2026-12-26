@@ -971,6 +971,14 @@ word on why, never deleted.
 - **To know**: what an installer registers has a name that is kept for good. An uninstall takes it away again.
 - **Size**: M. **Release**: the Rust app, before many people have it.
 
+### 117. The number that battles, under a card on the narrowest phones
+
+- **What happens now** (left by B1065, 2026-12-26): on a phone 360 dp wide a card on the duel table is under 40 dp, and its plate is left out. The
+  opened card and a screen reader say its ATK and DEF; the table does not.
+- **Change**: one number, the one that battles, would fit. Whether it is worth covering that much of so small a card is for a person who holds such
+  a phone to say.
+- **Size**: S. **Release**: after the switch.
+
 ## Done
 
 ### 1. A crew keeps going until its work is done, not until the orchestrator says so
