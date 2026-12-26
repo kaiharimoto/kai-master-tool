@@ -234,7 +234,7 @@ class Swarms(private val h: NeueHolders) {
     /** A test's seam: called in each [Moment]. */
     internal var moment: (Moment) -> Unit = {}
 
-    /** The decks deleted since the app opened: a unit that was at work there as it went has its draft judged by nobody (B1302). */
+    /** The decks deleted since the app opened: a unit that was at work there as it went has its draft judged by nobody (B1320). */
     private val gone = ConcurrentHashMap.newKeySet<String>()
 
     internal fun lost(deck: String) {

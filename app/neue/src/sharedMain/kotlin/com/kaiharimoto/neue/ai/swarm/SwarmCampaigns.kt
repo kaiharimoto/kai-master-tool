@@ -189,7 +189,7 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
     }
 
     /**
-     * The deck [deck] is out of the library, whoever deleted it (B1302): its campaign is stopped for good, and so is a unit started
+     * The deck [deck] is out of the library, whoever deleted it (B1320): its campaign is stopped for good, and so is a unit started
      * by hand there; what waited for an advisor asks none. Returns once their loops have ended, for what is kept for the deck to go
      * next, or after a moment where one will not.
      */

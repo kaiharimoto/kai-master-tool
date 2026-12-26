@@ -43,7 +43,7 @@ suspend fun NeueHolders.deckGone(id: String) {
 }
 
 /**
- * Heavy Swarm studies the deck [id] no more (B1302). Asked of it where it runs or ever has: a campaign it left running is taken
+ * Heavy Swarm studies the deck [id] no more (B1320). Asked of it where it runs or ever has: a campaign it left running is taken
  * up as it is switched on, and with none it is not built.
  */
 suspend fun NeueHolders.swarmLoses(id: String) {

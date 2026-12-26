@@ -9,7 +9,7 @@ use neue_profile::DataRoot;
 
 use crate::shell::App;
 
-/// The deck called `id` was deleted, here or on another device: Heavy Swarm studies it no more (B1302). `kept` where what is kept
+/// The deck called `id` was deleted, here or on another device: Heavy Swarm studies it no more (B1320). `kept` where what is kept
 /// for it goes with it, which goes again once what was at work there has ended.
 pub(crate) fn deck_gone(app: &mut App, id: &str, kept: Option<DataRoot>) {
     let id = id.to_string();

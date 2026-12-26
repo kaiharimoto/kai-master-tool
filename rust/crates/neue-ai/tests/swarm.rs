@@ -1390,7 +1390,7 @@ fn a_campaign_works_and_stop_ends_it_within_a_second() {
     assert!(logs().is_empty(), "{:?}", logs());
 }
 
-/// A deck that is gone is studied no more, whoever deleted it (B1302): its campaign went on for ever, a unit paid for after
+/// A deck that is gone is studied no more, whoever deleted it (B1320): its campaign went on for ever, a unit paid for after
 /// another, and wrote a playbook and a book of a deck nobody can open.
 #[test]
 fn a_campaign_ends_with_its_deck() {

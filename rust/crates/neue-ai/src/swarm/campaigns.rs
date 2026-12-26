@@ -291,7 +291,7 @@ impl Swarms {
         done.map(|_| ())
     }
 
-    /// `deckGone(deck)`: the deck is out of the library, whoever deleted it (B1302): its campaign is stopped for good, and so is a
+    /// `deckGone(deck)`: the deck is out of the library, whoever deleted it (B1320): its campaign is stopped for good, and so is a
     /// unit started by hand there; what waited for an advisor asks none. Returns once their loops have ended, for what is kept
     /// for the deck to go next, or after a moment where one will not: never on the window's thread, which they ask.
     pub fn deck_gone(&self, deck: &str) {
