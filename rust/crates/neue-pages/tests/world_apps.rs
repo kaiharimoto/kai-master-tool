@@ -320,7 +320,8 @@ fn one_closed_in_the_middle_of_a_call_is_let_go_with_what_it_had() {
     let mut w = window();
     let slow = COUNTER.replace("else if (e.id === 'boom') {", "else if (e.id === 'boom') { while (true) {}");
     made(&mut w, "counter", &slow);
-    on(&mut w, |x, _| x.desk.avatar.shown = true);
+    // The clock stands still: what it had is kept half a second after its last event, which has not gone by here.
+    on(&mut w, |x, _| (x.desk.avatar.shown, x.clock) = (true, || 5_000_000));
     press(&mut w, "counter", "add");
     answered(&mut w, "counter", 1);
     assert_eq!(file(&mut w, "apps/counter/state.json"), None, "half a second after the last event");
