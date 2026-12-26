@@ -45,6 +45,22 @@ pub struct Entry {
     pub groups: Option<StoredGroups>,
 }
 
+impl Entry {
+    /// The step that brings a saved deck back as it is saved.
+    fn of(stored: &StoredDeck) -> Self {
+        let StoredDeck { entry, extended } = stored;
+        Entry {
+            deck: entry.deck.clone(),
+            identity: Some(Identity {
+                name: entry.name.clone(),
+                id: Some(entry.id.clone()),
+                extended: extended.clone(),
+            }),
+            groups: Some(deck_groups_codec::read(extended.as_ref())),
+        }
+    }
+}
+
 /// The two stacks, the newest step last in each.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct History {
@@ -182,6 +198,46 @@ impl BuilderState {
         self.history = History::default();
         self.edited();
         self.dirty = false;
+    }
+
+    /// The decks before this one that undo or redo would bring back, by their ids.
+    pub(crate) fn decks_behind(&self) -> Vec<String> {
+        let entries = self.history.undo.iter().chain(&self.history.redo);
+        let mut ids: Vec<String> = entries.filter_map(|entry| entry.identity.as_ref()?.id.clone()).collect();
+        ids.sort_unstable();
+        ids.dedup();
+        ids
+    }
+
+    /// `cameElsewhere`: a saved deck was changed where the builder did not do it, by sync or a backup. Where undo or redo would
+    /// bring that deck back, it is this one they bring, and not what it was, which the next save would put over it. Its steps
+    /// from before are of a deck that is no more.
+    pub(crate) fn came_elsewhere(&mut self, stored: &StoredDeck) {
+        let history = &mut self.history;
+        for stack in [&mut history.undo, &mut history.redo] {
+            let mut its = false;
+            // The newest first: a step that brings a deck back stands over the steps made on it.
+            let mut kept: Vec<Entry> = std::mem::take(stack)
+                .into_iter()
+                .rev()
+                .filter_map(|entry| {
+                    let Some(who) = &entry.identity else { return (!its).then_some(entry) };
+                    its = who.id.as_ref() == Some(&stored.entry.id);
+                    Some(if its { Entry::of(stored) } else { entry })
+                })
+                .collect();
+            kept.reverse();
+            *stack = kept;
+        }
+    }
+
+    /// `changeBehind`: what deck `id` holds beside its cards, changed the same in every step that would bring it back.
+    pub(crate) fn change_behind(&mut self, id: &str, change: impl Fn(Option<&Object>) -> Option<Object>) {
+        let history = &mut self.history;
+        let entries = history.undo.iter_mut().chain(&mut history.redo);
+        for who in entries.filter_map(|entry| entry.identity.as_mut()).filter(|who| who.id.as_deref() == Some(id)) {
+            who.extended = change(who.extended.as_ref());
+        }
     }
 
     /// `setCards`: another deck's cards in place of this one's, as one step of undo, `said` as it is done. The same cards
