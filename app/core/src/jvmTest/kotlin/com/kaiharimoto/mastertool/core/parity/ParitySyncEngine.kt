@@ -36,6 +36,7 @@ internal object ParitySyncEngine {
         written(a)
         cuts(a)
         drawn(a)
+        emptied(a)
         return listOf(ParityLane("sync-engine", "com.kaiharimoto.mastertool.core.sync: SyncEngine.run over a store and a device in memory, with GuideHistory, SyncPlan, SyncMerges and ManifestCache", a.cases))
     }
 
@@ -201,6 +202,22 @@ internal object ParitySyncEngine {
     private fun shared(vararg files: Pair<String, String>) = files.map { put("desk", it.first, it.second) } + listOf(sync("desk"), sync("phone"))
     private fun version(v: Version) = Manifest("tab", "Tab", 5, mapOf("webs/w.json" to v))
     private fun text(m: Manifest) = Sync.json.encodeToString(Manifest.serializer(), m)
+
+    /** What a power cut left with nothing in it is damaged, and no word that its entries were taken out (B1265). */
+    private fun emptied(a: Asking) {
+        // Notes with no heading are empty once their last line is taken out, on either side.
+        script(a, "the last line taken out of notes with no heading", shared("ai/MEMORY.md" to "- One\n") + put("desk", "ai/MEMORY.md", "") + sync("desk") + sync("phone") + put("phone", "ai/MEMORY.md", "- Two\n") + rounds("phone", "desk"))
+        val memory = "# Notes\n\n- Goes first\n"
+        fun ask(name: String, vararg steps: List<Step>) = script(a, name, steps.toList().flatten())
+        for (left in listOf("", "hex:000000")) {
+            val marked = "{\"version\":1,\"passes\":[{\"id\":\"p\",\"name\":\"One\",\"at\":1}],\"items\":[{\"id\":\"s\",\"pass\":\"p\",\"kind\":\"note\",\"text\":\"Made up\",\"at\":2}]}"
+            val of = listOf("ai/MEMORY.md" to memory, NOTED to marked, BOOK to book, "ai/skills/a/SKILL.md" to "# A", "world/w/a.json" to "{}", "ai/guide-recovery/a.json" to "x", "effects/1.js" to "// a")
+            val cut = of.map { put("desk", it.first, left) }
+            ask("files a power cut left ${if (left == "") "empty" else "as noughts"}, alone", shared(*of.toTypedArray()), cut, rounds("desk", "phone"))
+            ask("files a power cut left ${if (left == "") "empty" else "as noughts"}, changed and deleted elsewhere", shared(*of.toTypedArray()), cut, listOf(put("phone", "ai/MEMORY.md", "$memory- More\n"), del("phone", NOTED), sync("phone")), rounds("desk", "phone"))
+            ask("files a power cut left ${if (left == "") "empty" else "as noughts"}, sent before that was known", shared(*of.toTypedArray()), of.map { put("tab", it.first, left) }, listOf(sync("tab")), rounds("desk", "phone", "tab"))
+        }
+    }
 
     private fun written(a: Asking) {
         val deck = "{\"name\":\"Fox\"}"

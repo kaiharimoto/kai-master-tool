@@ -1,6 +1,7 @@
 package com.kaiharimoto.neue.sync
 
 import com.kaiharimoto.mastertool.core.data.PreferencesRepository
+import com.kaiharimoto.mastertool.core.files.WholeFiles
 import com.kaiharimoto.mastertool.core.sync.Sync
 import com.kaiharimoto.mastertool.core.sync.SyncState
 import com.kaiharimoto.mastertool.core.sync.Version
@@ -112,9 +113,13 @@ internal class SyncMemory(
         val finished = finished()
         if (held) files.write(markFile.name, "$was\n$next") else files.write(placeFile.name, "")
         if (held) carryOver(next)
+        // The names are waited for before each word that is built on them (B1266): these before the library is another, the state before
+        // the mark that says it is this one's, and that before what tells of the rest is let go.
+        WholeFiles.settle(dir)
         // Another library than the sync was made with keeps its own mark, and so what was agreed is not its.
         if (library.mark() == was) library.mark(next)
         files.write(stateFile.name, Sync.json.encodeToString(SyncState.serializer(), state))
+        WholeFiles.settle(dir)
         if (known.isNotEmpty()) files.write(asideFile.name, known.joinToString("\n"))
         if (!held) {
             files.write(markFile.name, "$was\n$next")
@@ -123,6 +128,7 @@ internal class SyncMemory(
         stores?.write(onDisk?.items.orEmpty(), state.items, every = !finished)
         files.write(markFile.name, next)
         onDisk = state
+        WholeFiles.settle(dir)
         ended()
     }
 
@@ -165,11 +171,11 @@ internal class SyncMemory(
         if (again.isNotEmpty()) takenFile.appendText(again.joinToString("") { line(next, it.items) })
     }
 
-    /** [path] came as [version] in the sync that [read] began. Not before something was agreed with its place: until then it is met afresh. */
-    fun took(path: String, version: Version) {
-        if (!goesOn) return
+    /** Each of [came] came as its version in the sync that [read] began. Not before something was agreed with its place: until then it is met afresh. */
+    fun took(came: Map<String, Version>) {
+        if (!goesOn || came.isEmpty()) return
         // One that cannot be written down is only as it was before.
-        runCatching { takenFile.appendText(line(was, mapOf(path to version))) }
+        runCatching { takenFile.appendText(line(was, came)) }
     }
 
     /** Whether what was agreed is written down to its end: the library has one mark. */

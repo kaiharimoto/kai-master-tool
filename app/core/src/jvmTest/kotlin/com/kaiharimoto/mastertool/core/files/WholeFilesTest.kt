@@ -125,11 +125,13 @@ class WholeBatchTest {
     private val dir: File = Files.createTempDirectory("batch").toFile()
     private val wasPlace = WholeFiles.place
     private val wasFlush = WholeFiles.flush
+    private val wasSettle = WholeFiles.settle
 
     @AfterTest
     fun clean() {
         WholeFiles.place = wasPlace
         WholeFiles.flush = wasFlush
+        WholeFiles.settle = wasSettle
         dir.deleteRecursively()
     }
 
@@ -193,6 +195,31 @@ class WholeBatchTest {
         }
         assertEquals(listOf("new 0", "newer", "old", "old"), listOf(first, second, third, fourth).map { it.readText() })
         assertEquals(emptyList(), left())
+    }
+
+    /** What says that they are here is written after [WholeBatch.settle]: each folder once, those that were made and what lost a name too (B1266). */
+    @Test
+    fun theFoldersAreWaitedForOnceAndNotTheOnesThatStood() = runBlocking {
+        val settled = ArrayList<String>()
+        WholeFiles.settle = { folder ->
+            wasSettle(folder)
+            settled += folder.relativeTo(dir).invariantSeparatorsPath
+        }
+        WholeBatch().use { batch ->
+            val files = some(20, "new")
+            batch.ahead(files)
+            files.forEach { (file, bytes) -> batch.put(file, bytes) }
+            batch.named(File(dir, "gone/a.md"))
+            assertEquals(emptyList(), settled)
+            batch.settle()
+            assertEquals(listOf("", "f0", "f1", "f2", "gone"), settled.sorted())
+            batch.settle()
+            assertEquals(5, settled.size)
+            batch.put(File(dir, "f0/0.json"), byteArrayOf(1))
+            batch.settle()
+            assertEquals("f0", settled.last())
+            assertEquals(6, settled.size)
+        }
     }
 
     @Test

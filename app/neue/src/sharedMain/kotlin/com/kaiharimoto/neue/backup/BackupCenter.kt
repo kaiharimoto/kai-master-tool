@@ -294,6 +294,8 @@ class BackupCenter(private val h: NeueHolders) {
                 }
                 if (file) names.made(root, rel)
             }
+            // Before anything is said of them.
+            withContext(Dispatchers.IO) { beside.settle() }
             // One that Heavy Swarm holds open here is paused through its own lock too, which tells its page.
             if (h.swarmStarted) campaigns.forEach { id ->
                 runCatching { h.swarm.campaigns.append(id) { n -> CampaignEntry(n, System.currentTimeMillis(), CampaignKinds.PAUSED, why = SwarmFiles.RESTORED) } }
@@ -373,7 +375,8 @@ class BackupCenter(private val h: NeueHolders) {
             // whole zip was built in memory first, without holding it (twice) as it was copied out.
             withContext(Dispatchers.IO) {
                 try {
-                    ZipOutputStream(temp.outputStream().buffered()).use { zip ->
+                    val out = temp.outputStream()
+                    ZipOutputStream(out.buffered()).use { zip ->
                         fun add(name: String, data: ByteArray) {
                             zip.putNextEntry(ZipEntry(name))
                             zip.write(data)
@@ -422,6 +425,10 @@ class BackupCenter(private val h: NeueHolders) {
                                 BackupManifest(version = Platform.version, at = now, reason = reason, device = SyncPlatform.deviceName, decks = decks, files = files),
                             ).encodeToByteArray(),
                         )
+                        // Whole on the disk before it has its name: it is the way back from the restore that comes after it (B1267).
+                        zip.finish()
+                        zip.flush()
+                        WholeFiles.flush(out, target)
                     }
                 } catch (e: Throwable) {
                     temp.delete()
@@ -432,6 +439,7 @@ class BackupCenter(private val h: NeueHolders) {
                 // A backup that never came to its place was not made, and a rename only says so by its answer.
                 try {
                     WholeFiles.place(temp, target)
+                    WholeFiles.settle(dir)
                 } catch (e: IOException) {
                     temp.delete()
                     throw e
@@ -498,7 +506,7 @@ class BackupCenter(private val h: NeueHolders) {
 
     private suspend fun put(target: File, data: ByteArray) = withContext(Dispatchers.IO) {
         if (!target.canonicalPath.startsWith(Platform.dataDir.canonicalPath + File.separator)) throw IOException("outside the data folder")
-        target.parentFile?.mkdirs()
+        target.parentFile?.let(beside::make)
         if (target.isDirectory) throw IOException("a folder of its name is here")
         writes(target, data)
     }
@@ -513,7 +521,7 @@ class BackupCenter(private val h: NeueHolders) {
     private suspend fun ahead(order: List<Map.Entry<String, ByteArray>>): Int {
         val some = WholeBatch.next(order) { it.value.size.toLong() }
         beside.ahead(
-            some.filter { (name, _) -> '/' in name && !name.startsWith("decks/") && campaign(name) == null && InboundPath.restorable(name) != null && InboundPath.named(name, windows) }
+            some.filter { (name, _) -> '/' in name && !name.startsWith("decks/") && !name.startsWith("prefs/") && campaign(name) == null && InboundPath.restorable(name) != null && InboundPath.named(name, windows) }
                 .associate { (name, data) ->
                     if (!name.startsWith("ai/")) File(Platform.dataDir, name) to data
                     else File(h.ai.files.root, name.removePrefix("ai/")) to if (safe(name)) Restores.file(name, data) else data

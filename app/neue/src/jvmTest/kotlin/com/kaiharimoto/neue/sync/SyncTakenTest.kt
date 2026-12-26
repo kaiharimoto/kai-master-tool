@@ -28,13 +28,13 @@ class SyncTakenTest {
         val first = memory()
         // Nothing was ever agreed with this place: it is met afresh, whatever came.
         first.read("here") { "desk" }
-        first.took("ai/MEMORY.md", came)
+        first.took(mapOf("ai/MEMORY.md" to came))
         assertTrue(memory().read("here") { "desk" }.items.isEmpty())
         first.write(SyncState("desk", mapOf("ai/MEMORY.md" to Version("b".repeat(64), 10, "desk"))), "here")
         val cut = memory()
         cut.read("here") { "desk" }
-        cut.took("ai/MEMORY.md", came)
-        cut.took("decks/a.json", came)
+        cut.took(mapOf("ai/MEMORY.md" to came))
+        cut.took(mapOf("decks/a.json" to came))
         // Cut off in the middle of a line.
         File(dir, "taken.jsonl").appendText("\n{\"device\":\"desk\",\"items\":{\"decks/b")
         assertEquals(mapOf("ai/MEMORY.md" to came, "decks/a.json" to came), memory().read("here") { "desk" }.items)
@@ -95,7 +95,7 @@ class SyncTakenTest {
         repeat(3) { round ->
             val cut = memory()
             val state = cut.read("here") { "desk" }
-            if (round == 0) listOf("decks/a.json", "decks/b.json").forEach { cut.took(it, came) }
+            if (round == 0) listOf("decks/a.json", "decks/b.json").forEach { cut.took(mapOf(it to came)) }
             val was = mark
             assertTrue(runCatching { cut.write(state, "here") }.isFailure)
             assertFalse(mark == was, "the library is marked")
