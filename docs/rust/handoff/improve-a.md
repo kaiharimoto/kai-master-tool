@@ -140,3 +140,7 @@ Ai's seat has its test (`a_cue_that_cannot_begin_leaves_nobody_waiting`). The mi
 **26 December.** kai's page after critic A's three musts: e3a4b2605, its boxes now 6 and 10 to 14 and 16; none has been pasted into PowerShell yet. R8 and DATA say nothing of kai's part: 3f873fe55. The notes of 2.0.0 are a draft, 6bfbf8e0f
 (`docs/releases/drafts/2.0.0.md`); what is still to fill in stands in its last lines. Written from the documents and the code: no Mac and no phone was at hand.
 The faults a person will meet with the new app are in `docs/release/what-is-left.md`: 14 of the 44 open rows are mended on branches not joined yet, and six that matter are not in the base's list. Critic A said yes to `kais-week.md` at e3a4b2605.
+
+**26 December, 04:00.** B923 (841e6c715c with 6f9f434014, Rust c00e2e0a91), B1151 (add82dfe48, Rust f21ad381d6) and LATER 35 (1f84bce880, Rust alone) are built on the base c3e3ed9ddc and wait for critic A. Kotlin's whole desktop suite: 1,518 tests, two red, both green since (the hold in
+`UnknownNumberTest` pressed the wrong place; `AfterUndoTest` timed out under the load and passes alone). All of neue-pages' tests ran on the base before it, and what they showed red was mended or the old base's own. Not run: Android, the web build, the whole Rust suite on the new base.
+With kai: whether an Overnight swarm goes on unasked past four fifths of its budget.
