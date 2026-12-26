@@ -561,6 +561,8 @@ impl App {
         neue_net::browser::close_all();
         neue_pages::lab::shut(&mut self.host.app);
         neue_pages::seminars::shut(&mut self.host.app);
+        // Before what is half written to Ai is kept: what waited behind its answer is put back with it.
+        neue_pages::ai::hands::shut(&mut self.host.app);
         self.host.closing();
         neue_pages::sound::closing(&mut self.host.app);
         if let Some(operator) = &self.operator {
@@ -905,6 +907,7 @@ fn hosted(
     let guard = own.then(crashes::guard).flatten();
     if let Some(folder) = host.app.folder.clone().filter(|_| guard.is_some()) {
         host.restarted(&folder);
+        crashes::copies(host.standing());
     }
     Ok(App {
         fonts,
@@ -1032,7 +1035,7 @@ fn sounding(app: &mut neue_pages::shell::App) {
     let fetch = |url: &str, piece: &mut dyn FnMut(&[u8]) -> bool| {
         neue_net::speech::model(url, piece).map_err(|why| match why {
             neue_net::NetError::Status(code) => Unfetched::Status(code),
-            other => Unfetched::Failed(other.to_string()),
+            other => Unfetched::Failed(neue_net::speech::said(&other, url)),
         })
     };
     let microphones = Box::new(SystemMicrophones);
@@ -1218,7 +1221,7 @@ fn unkept_copy(root: Option<&neue_profile::DataRoot>, why: &Stops) -> String {
         (Stops::Damaged(_), Some(library)) => format!(
             "Your library could not be read, and nothing was changed. It is this file: {}\n\nOpen Neue once more first. If this comes back, \
              move the file somewhere else, with any beside it whose name begins the same. Do not delete it. Neue then opens with an \
-             empty library, and Settings \u{203a} Backups brings your newest backup back.",
+             empty library, and Settings \u{203a} Data & offline \u{203a} Backups & restore brings your newest backup back.",
             library.display()
         ),
         _ => why.to_string(),
@@ -1331,7 +1334,7 @@ fn main() -> std::process::ExitCode {
     match event_loop.run_app_on_demand(&mut preview) {
         Ok(()) if preview.failed => std::process::ExitCode::FAILURE,
         Ok(()) => {
-            if preview.app.is_some_and(|app| app.again) {
+            if preview.app.is_some_and(|app| app.again) && !launch::a_script_waits() {
                 starts_again();
             }
             std::process::ExitCode::SUCCESS
@@ -1411,7 +1414,7 @@ fn stops_when_asked(proxy: EventLoopProxy<AppEvent>) {
 fn said(verdict: Result<Vec<String>, Vec<String>>) -> std::process::ExitCode {
     let ended = if verdict.is_ok() { std::process::ExitCode::SUCCESS } else { std::process::ExitCode::FAILURE };
     // All of it where a pipe reads it, a loss too: on Windows a released app has no window of words of its own, and what it said of
-    // a loss went nowhere (`docs/rust/R8.md`, "Trying it on kai's own computer").
+    // a loss went nowhere (`docs/release/kais-week.md`).
     for line in verdict.unwrap_or_else(|said| said) {
         println!("{line}");
     }
@@ -1470,6 +1473,7 @@ mod tests {
             "WindowEvent::Occluded(hidden) => {\n                self.covered = hidden;\n                self.follow_hidden();",
             "self.again |= self.host.guard(guard, &memory);",
             "self.again |= self.host.start_again(guard, memory::read);",
+            "if preview.app.is_some_and(|app| app.again) && !launch::a_script_waits() {",
             "operator.follow(&mut self.host);",
             // An input method: let in where a field has the keys, its words drawn and then typed, and its keys its own.
             "if self.writes.is_some() {\n                shown.window.set_ime_allowed(false);\n            }\n            if writes.is_some() {\n                shown.window.set_ime_allowed(true);",
@@ -1586,7 +1590,7 @@ mod tests {
         let root = neue_profile::DataRoot::open_taken_at(&folder).expect("the folder");
         let said = super::unkept_copy(Some(&root), &super::Stops::Damaged("made up".into()));
         assert!(said.contains(&folder.display().to_string()) && said.contains(neue_store::check::DATABASE), "{said}");
-        assert!(said.contains("Do not delete it") && said.contains("Settings \u{203a} Backups"), "{said}");
+        assert!(said.contains("Do not delete it") && said.contains("Backups & restore"), "{said}");
         let open = super::unkept_copy(Some(&root), &super::Stops::Open);
         assert!(open == super::Stops::Open.to_string() && !open.contains("move"), "{open}");
         // Both ends of a start over a folder that is there go through it, and a folder that is away is left away.
@@ -1616,7 +1620,7 @@ mod tests {
         // The Lounge is closed first, and what runs is stopped: whatever they keep then is owed like anything else.
         assert!(closing.starts_with("        neue_pages::lounge::center::shut(&mut self.host.app);"), "{closing}");
         let (before, after) = closing.split_once("self.host.closing();").expect("what is owed is kept");
-        for shut in ["study::shut(", "browser::close_all(", "lab::shut(", "seminars::shut("] {
+        for shut in ["study::shut(", "browser::close_all(", "lab::shut(", "seminars::shut(", "hands::shut("] {
             assert!(before.contains(shut) && !after.contains(shut), "{shut}: {closing}");
         }
         assert!(after.contains("operator.close();"), "{closing}");

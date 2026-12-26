@@ -188,8 +188,8 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "withContext(Dispatchers.Main) {",
             "h.layout.update { restored }",
             "webs?.let { h.webs.restore(it) }",
-            "prep?.let { h.prep.commit(it) }",
-            "h.builder.deckId?.let { id -> if (!h.builder.dirty) h.builder.load(id) }",
+            "prep?.let { h.prep.putBack(it) }",
+            "h.builder.deckId?.let(h.builder::offer)",
             "val connect = if (Restores.toConnect(neue, h.neue.prefs)) \". Connect Ai again in Settings: a backup does not bring that\" else \"\"",
             "h.neue.note = Note(if (full) Restores.full(decks) else \"Restored $decks decks from ${date(manifest.at)}$out$same$stays$connect\")",
             "val out = Restores.without(unread) + Restores.leftOut(unnamed, unwritten)",
@@ -319,6 +319,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
         &[
             "val first = remember { WindowPlace.opening(firstScreen()) }",
             "val inTime = withTimeoutOrNull(3_000) { snapshotFlow { h.neue.ready }.first { it } } != null",
+            "val saved = h.neue.prefs.window?.let { WindowPlace.whole(it, screens) }",
             "val (width, height) = WindowPlace.again(saved, screens, firstScreen())",
             "if (saved?.maximised ?: first.maximised) windowState.placement = WindowPlacement.Maximized",
             "delay(600)",
@@ -450,7 +451,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "private val stamp = DateTimeFormatter.ofPattern(\"yyyy-MM-dd HH:mm:ss\")",
             "CrashJournal.lastRun(text) ?: File(file.parentFile, \"neue.1.log\").takeIf { it.isFile }?.let { CrashJournal.lastRun(it.readText()) }",
             "write(\"started · ${Platform.systemLine()}",
-            "write(\"closed · memory",
+            "write(\"${DiagnosticSystem.ending()} · memory",
         ],
     ),
 ];

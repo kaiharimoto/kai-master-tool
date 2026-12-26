@@ -507,15 +507,19 @@ fn a_line_that_ends_by_itself_is_let_go_of() {
 /// Asked for twice at once, one line stands, and it is the one that is used.
 #[test]
 fn two_lines_opened_at_once_leave_one_that_works() {
-    let one = One::paired();
+    // A desk of its own each time: it answers no more than two of one address that it has not yet read who they are, and one let
+    // go of as fast as here is among them until it has.
     for _ in 0..10 {
+        let one = One::paired();
+        one.phone.connect().expect("a line");
+        assert!(one.phone.send(&stop(), now(), ""), "{}", one.note());
         let opening = [one.phone.clone(), one.phone.clone()].map(|phone| thread::spawn(move || phone.connect()));
         for opened in opening {
             assert_eq!(opened.join().expect("answered"), Ok(()));
         }
         assert!(one.phone.seen().connected && one.phone.send(&stop(), now(), ""), "{}", one.note());
+        assert_eq!(one.applied(), 2, "the one that stood, and the one that took its place");
     }
-    assert_eq!(one.applied(), 10);
 }
 
 /// The desk lets go of the oldest of more than two that have not shown who they are, so lines are opened one at a time; and how

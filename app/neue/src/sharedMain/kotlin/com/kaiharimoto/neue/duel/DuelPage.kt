@@ -155,7 +155,7 @@ internal fun DuelPage(h: NeueHolders) {
     // Ai takes its seat's turns by itself when asked to (1.0.76): once a turn, when the turn passes to it.
     val live = duels.game
     // Search in Ai's seat (E.3b): every change to the table asks whether anything waits on it.
-    LaunchedEffect(live?.cursor, live?.state?.window, prefs.aiPlayer, prefs.aiPlays, prefs.aiSeat, duels.shortcutPart.open, h.searchSeat.thinking, duels.replay, duels.spectating) {
+    LaunchedEffect(live?.cursor, live?.state?.window, prefs.aiPlayer, prefs.aiPlays, prefs.aiSeat, duels.shortcutPart.open, h.searchSeat.thinking, duels.replay, duels.spectating, duels.aiWatch.putBack) {
         h.searchSeat.poke()
     }
     // A duel that ends against a known deck is a practice game on Prep (1.0.80).
@@ -200,7 +200,7 @@ internal fun DuelPage(h: NeueHolders) {
     // One effect, in order (1.0.86, the red team): Ai's answer is settled — the person's moves go on, a held change is
     // made, the turn's opening resumes — before Ai is woken on its watches, a kept cue, or its own turn. Two effects
     // raced, and Ai was asked to play its turn while its opening still waited.
-    LaunchedEffect(duels.fired, duels.queuedCue, h.ai.running, watching, live?.state?.turn, live?.state?.active, prefs.aiPlays, duels.aiAnswering, duels.held, duels.spectating) {
+    LaunchedEffect(duels.fired, duels.queuedCue, h.ai.running, watching, live?.state?.turn, live?.state?.active, prefs.aiPlays, duels.aiAnswering, duels.held, duels.spectating, duels.aiWatch.putBack) {
         if (h.ai.running) return@LaunchedEffect
         // An Ai vs Ai match on the table: the duel in play waits behind it, and no one is asked to play it.
         if (duels.spectating) return@LaunchedEffect
@@ -216,7 +216,8 @@ internal fun DuelPage(h: NeueHolders) {
             // Ai takes its seat's turns by itself when asked to (1.0.76): once a turn, once its opening is made.
             g != null && prefs.aiPlays && !search && neue.prefs.ai.enabled && !g.state.solo && g.state.active == prefs.aiSeat &&
                 duels.aiAskedTurn != g.state.turn && duels.replay == null && !duels.waitingOnAi && !duels.opening &&
-                !g.state.beforeTurnOne -> askAiToPlay(h)
+                // Nor on a table Undo or Redo put back, until the person has moved on it (B1160).
+                !g.state.beforeTurnOne && !duels.aiWatch.putBack -> askAiToPlay(h)
         }
     }
 

@@ -36,6 +36,7 @@ fun AiState.submit(text: String) {
     queued = queued + QueuedMessage(++queuedIds, words, pictures)
     draft = ""
     attached = emptyList()
+    keepUnsent()
     focusTick++
 }
 

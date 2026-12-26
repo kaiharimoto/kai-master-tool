@@ -359,6 +359,5 @@ fn hands_are_judged_as_on_kotlin_s_page() {
 #[test]
 fn on_a_phone_of_its_real_height_a_finger_reaches_all_of_it() {
     let asked = Asked::read("shootout");
-    // A hand's cards are small under what else is said over them, in both apps (B1053).
-    by_fingers(&asked, &["shootout:card:"], |script| Played::of(&asked, script));
+    by_fingers(&asked, &[], |script| Played::of(&asked, script));
 }

@@ -89,6 +89,11 @@ class DeckSidingTest {
         val written = SidingCodec.write(legacy, read)!!
         assertEquals(legacy["sidingPatterns"], written["sidingPatterns"])
         assertEquals(read, SidingCodec.read(written))
+        // Every plan taken out, none of the old ones comes back (B1096).
+        val cleared = SidingCodec.write(written, DeckSiding.EMPTY)!!
+        assertEquals(legacy["sidingPatterns"], cleared["sidingPatterns"])
+        assertEquals(DeckSiding.EMPTY, SidingCodec.read(cleared))
+        assertEquals(setOf("sidingPatterns"), SidingCodec.write(obj("""{"sidingPatterns":{"Broken":1}}"""), DeckSiding.EMPTY)!!.keys)
     }
 
     @Test
@@ -99,6 +104,17 @@ class DeckSidingTest {
         assertEquals(loose, siding.against("deck-other", " tenpai dragon "))
         // A name only finds a matchup with no deck of its own.
         assertNull(siding.against("deck-other", "Yubel"))
+    }
+
+    /** B23: a deck may hold a plan by an opponent's deck and another by its name. The later one with anything in it is used. */
+    @Test
+    fun ofTwoPlansForOneOpponentTheLaterIsUsedAndBothAreKept() {
+        val named = Matchup("m-2", "yubel ", second = SidePlan(listOf(ash)))
+        val both = DeckSiding(listOf(yubel, named))
+        assertEquals(named, both.against("deck-yubel", "Yubel"))
+        assertEquals(yubel, DeckSiding(listOf(named, yubel)).against("deck-yubel", "Yubel"))
+        assertEquals(yubel, both.put(Matchup("m-2", "Yubel")).against("deck-yubel", "Yubel"), "one with nothing in it takes no plan's place")
+        assertEquals(both, SidingCodec.read(SidingCodec.write(null, both)))
     }
 
     @Test

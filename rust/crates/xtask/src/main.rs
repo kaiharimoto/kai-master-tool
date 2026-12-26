@@ -23,6 +23,8 @@
 //! - `stored [--check]`: the stored documents' types written into the port from Kotlin's serializers, or checked.
 //! - `stored --against <tag>…`: every key a Kotlin release stores in its settings, webs and Prep rows is one the port knows.
 //! - `kept <tag>…`: every field a release stores is read here as it reads it (`docs/rust/start/areas/storage.md`).
+//! - `older <tag or commit>`: every document this build stores, each field set to something, read and written again by an
+//!   older build, Kotlin or Rust: what it refuses, drops or changes.
 //! - `update-scripts <a new folder>`: the scripts an update runs, for a real Windows and a real Mac to try.
 //! - `stores [--check]`: every store the Kotlin app keeps, found in its source, and what the Rust app does with each,
 //!   written to `docs/release/STORES.md`, or checked.
@@ -56,6 +58,8 @@ mod ladder;
 mod mapper;
 mod mutants;
 mod notices;
+mod older;
+mod older_kinds;
 mod packaging;
 mod parity;
 mod specimen;
@@ -102,6 +106,7 @@ cargo xtask exchange --write <folder> | --read <folder>
 cargo xtask stored [--check] [--from <folder>] | --against <tag or file>…
 cargo xtask stores [--check]
 cargo xtask kept <tag or file>…
+cargo xtask older <tag or commit>
 cargo xtask update-scripts <a new folder>
 cargo xtask traced [--check] [--from <folder>]
 cargo xtask guest
@@ -131,6 +136,7 @@ fn main() -> ExitCode {
         Some("stored") => stored::run(&args[1..]),
         Some("stores") => stores::run(&args[1..]),
         Some("kept") => kept::run(&args[1..]),
+        Some("older") => older::run(&args[1..]),
         Some("update-scripts") => update_scripts::run(&args[1..]),
         Some("traced") => traced::run(&args[1..]),
         Some("copy-check") => copy_check::run(&args[1..]),

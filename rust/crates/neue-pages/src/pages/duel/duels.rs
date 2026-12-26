@@ -344,6 +344,8 @@ impl Held for Duels {
         match left {
             Kept::Read((game, record)) => {
                 duels.origin = record.parent.map(|id| (id, record.parent_at.unwrap_or(0)));
+                // Read with moves taken back, it stands as Undo left it.
+                duels.ai.answer.put_back = game.can_redo();
                 duels.game = Some(game);
                 duels.read_back();
             }
@@ -558,8 +560,15 @@ impl Duels {
         if let Some(live) = self.matches.live().filter(|_| !self.net.guest()) {
             return Some(live);
         }
-        let played = if self.net.guest() { self.net.remote.as_ref() } else { self.game.as_ref() };
+        let played =
+            if self.net.guest() { self.net.deck.game().or(self.net.remote.as_ref()) } else { self.game.as_ref() };
         self.replay.as_ref().map(Replay::game).or(played)
+    }
+
+    /// What the deck `seat` sat down with is called, where it has a name.
+    pub(super) fn deck_at(&self, seat: i32) -> Option<String> {
+        let name = &self.shown()?.header.seats.get(usize::try_from(seat).ok()?)?.deck_name;
+        (!kotlin::is_blank(name)).then(|| name.clone())
     }
 
     /// The game of the table shown where it is no replay: a match being watched, else the duel in play.
@@ -774,6 +783,10 @@ impl Duels {
         }
         self.changed(acted.game);
         self.problem = None;
+        // Whatever moves the table but Ai's seat is the person's; a word is no move.
+        if self.acting.is_none() && !self.auto_acting && actions.iter().any(|a| !a.social()) {
+            self.person_moved(&before);
+        }
         if self.auto_acting && self.auto_group.is_none() {
             self.auto_group = self.game.as_ref().and_then(|g| g.entries.get(g.cursor.checked_sub(1)?)).map(|e| e.group);
         }
@@ -808,10 +821,14 @@ impl Duels {
 
     /// `DuelReplays.insertPast(at, actions, seat)`: a move put into a phase gone by. It never re-deals what was dealt since.
     pub fn insert_past(&mut self, app: &App, at: i32, actions: &[DuelAction], seat: Option<i32>) -> bool {
+        let before = self.game.clone();
         match self.past(app, at, actions, seat) {
             Ok(Ok(game)) => {
                 self.changed(game);
                 self.problem = None;
+                if let Some(before) = before.filter(|_| self.acting.is_none()) {
+                    self.person_moved(&before);
+                }
                 self.save();
                 true
             }
@@ -1098,11 +1115,12 @@ impl Duels {
         self.problem = None;
         self.attacking = None;
         self.follow_uses();
+        self.table_put_back(app);
         self.save();
     }
 
     /// `redo()`.
-    pub fn redo(&mut self) {
+    pub fn redo(&mut self, app: &App) {
         if self.spectating() {
             return;
         }
@@ -1126,6 +1144,7 @@ impl Duels {
         self.placed = None;
         self.attacking = None;
         self.follow_uses();
+        self.table_put_back(app);
         self.save();
     }
 
@@ -1179,7 +1198,7 @@ impl Duels {
         let pings = self.pings().len();
         went |= pings < self.pinged;
         self.pinged = pings;
-        went |= self.keep_look(app);
+        went |= self.keep_look(app) | self.looks_in_the_deck(app);
         went |= self.pass_by_itself(app);
         went |= self.play_on(app);
         went |= self.hear_the_voice(app);

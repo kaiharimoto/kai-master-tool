@@ -32,13 +32,14 @@ use neue_core::ai::crew::crew_form::Fields;
 use neue_core::ai::crew::crew_history::CrewHistory;
 use neue_core::ai::crew::crew_review::{BOOK, CrewWrite};
 use neue_core::ai::crew::run_profile::RunProfile;
-use neue_core::ai::crew::schedules::Schedule;
+use neue_core::ai::crew::schedules::{self, Schedule};
 use neue_core::ai::playbook::playbook::Playbook;
 use neue_core::ai::swarm::keep::keep_journal::JournalOutcome;
 use neue_core::ai::tool_spec::ToolSpec;
 use neue_core::kotlinx;
 use neue_core::stored::generated::{AiConnection, AiPrefs};
 use neue_net::live::Stop;
+use neue_pages::ai::AiState;
 use neue_pages::ai::crews::{self as page, Beat, Campaigns, Routed, Row, Wish, Wishes};
 use neue_pages::playbooks;
 use neue_pages::reader::shelf;
@@ -68,7 +69,7 @@ pub struct Window {
     beat: Beat,
     root: DataRoot,
     files: Arc<AiFiles>,
-    talks: Talks,
+    pub(crate) talks: Talks,
     models: Models,
     calls: Calls,
     books: BookLock,
@@ -131,6 +132,16 @@ impl App for Window {
 
     fn keep(&self, session: &AiSession) {
         self.talks.save(session);
+    }
+
+    fn report(&self, conversation: &str, words: &str, now: i64) {
+        let (talks, conversation, words) = (self.talks.clone(), conversation.to_string(), words.to_string());
+        self.wishes.make(Wish::Does(Box::new(move |app| {
+            let there = app.with(|ai: &mut AiState, app| ai.takes_report(app, &conversation, &words, now));
+            if !there && let Some(run) = talks.stored(&conversation) {
+                talks.save(&schedules::reported(&run, &words, now));
+            }
+        })));
     }
 
     fn saved(&self) {
@@ -403,6 +414,7 @@ impl Runs {
             if neue_core::edition::SWITCHED {
                 crews.start_clearing(move || neue_store::start::began(&root));
             }
+            crews.owed_reports();
             if crews.schedules().any_here() {
                 crews.start_schedules();
             }

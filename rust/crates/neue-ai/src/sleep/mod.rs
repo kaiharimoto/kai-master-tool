@@ -184,8 +184,16 @@ impl Sleep {
         out
     }
 
+    /// `lastSleep(deck)`: the highest number a sleep of it has, by its file's name too: one that cannot be read, or not by this
+    /// version, is a sleep all the same, and the next one never takes its number and its file (B1141). Zero before the first.
+    fn last(&self, deck: &str) -> i32 {
+        let named = self.0.files.list(&sleep::sleeps_path(deck));
+        let named = named.iter().filter_map(|name| name.strip_suffix(".json")?.parse::<i32>().ok()).max();
+        named.max(self.sleeps(deck).first().map(|r| r.n)).unwrap_or(0)
+    }
+
     fn keep(&self, r: &SleepRecord) -> Result<(), String> {
-        self.0.files.write(&sleep::record_path(&r.deck, r.n), Some(&sleep::write_record(r)))
+        self.0.files.write(&sleep::record_path(&r.deck, r.n), Some(&sleep::write_record(r)?))
     }
 
     /// `sleepLight(deck)`: a light sleep, by code alone, kept as its record: the changeset waits for the person.
@@ -200,7 +208,11 @@ impl Sleep {
 
     fn light_now(&self, deck: &str) -> Result<SleepRecord, String> {
         let sight = self.sight(deck).ok_or(UNREAD)?;
-        let n = self.sleeps(deck).first().map_or(0, |r| r.n).wrapping_add(1);
+        let n = self.last(deck).wrapping_add(1);
+        // Where the folder could not be listed for a moment, none is seen in it: never written where one stands.
+        if self.0.files.size(&sleep::record_path(deck, n)).is_some() {
+            return Err("This deck's sleeps could not be read just now, so none was made. Try again.".to_string());
+        }
         let print = self.0.home.open_print(deck);
         let (view, items) = sight.read(&sight.view);
         // The stale ones run again by the app's own checks: their records proposed, never written until the person keeps them.
@@ -233,7 +245,7 @@ impl Sleep {
         let files = &self.0.files;
         let record = sleep::read_record(kept(&**files, &sleep::record_path(deck, n))?.as_deref());
         let mut record = record.ok_or("That sleep is gone.")?;
-        if self.sleeps(deck).first().map(|r| r.n) != Some(n) {
+        if self.last(deck) != n {
             return Err("Only the latest sleep's changes can be kept or undone: the ones before are folded in.".into());
         }
         let o = record.ops.iter().find(|o| o.n == op).ok_or("That change is not in the sleep.")?;
@@ -252,7 +264,7 @@ impl Sleep {
             o.status = if keep { KEPT } else { UNDONE }.to_string();
             o.refused = String::new();
         }
-        files.write(&sleep::record_path(deck, n), Some(&sleep::write_record(&record)))?;
+        files.write(&sleep::record_path(deck, n), Some(&sleep::write_record(&record)?))?;
         Ok(record)
     }
 
@@ -284,10 +296,10 @@ impl Sleep {
             self.0.home.save(&after.book)?;
         }
         if after.marks != before.marks {
-            files.write(&sleep::marks_path(deck), Some(&sleep::write_marks(&after.marks)))?;
+            files.write(&sleep::marks_path(deck), Some(&sleep::write_marks(&after.marks)?))?;
         }
         if after.archive != before.archive {
-            files.write(&sleep::archive_path(deck), Some(&sleep::write_archive(&after.archive)))?;
+            files.write(&sleep::archive_path(deck), Some(&sleep::write_archive(&after.archive)?))?;
         }
         if after.checks != before.checks {
             files.write(&brain_checks::path(deck), Some(&brain_checks::write(&after.checks)))?;
