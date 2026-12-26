@@ -734,7 +734,8 @@ fn a_device_put_back_to_an_older_copy_takes_nothing_out() {
     }
 }
 
-/// A line is a word on the library whose mark it says, and on no other; and one older than the state is no word on it.
+/// A line is a word on the library whose mark it says, and on no other; and on the state it was laid over it is the last word, though it be
+/// the older. Of another state's it says only what is newer.
 #[test]
 fn a_line_under_another_librarys_mark_is_passed_over() {
     let pair = Pair::new();
@@ -744,16 +745,23 @@ fn a_line_under_another_librarys_mark_is_passed_over() {
     let kept = memory::on_disk(root).expect("a state");
     let was = kept.items.0.iter().find(|(path, _)| path == "decks/a.json").expect("agreed").1.clone();
     let version = |at: i64| Version { hash: "f".repeat(64), at, ..was.clone() };
-    memory::took(root, "another", "decks/a.json", &version(was.at + 9));
-    memory::took(root, &mark, "decks/a.json", &version(was.at - 1));
+    let (now, before) = ((mark.clone(), kept.last_sync), (mark.clone(), kept.last_sync - 1));
+    memory::took(root, &("another".into(), kept.last_sync), "decks/a.json", &version(was.at + 9));
+    memory::took(root, &before, "decks/a.json", &version(was.at - 1));
     let resumed = |state: &SyncState| {
         let mut state = state.clone();
         assert!(memory::resume(root, &mut state, "here", &mark));
         state.items.0
     };
     assert_eq!(resumed(&kept), kept.items.0);
-    memory::took(root, &mark, "decks/a.json", &version(was.at + 1));
-    assert!(resumed(&kept).contains(&("decks/a.json".to_string(), version(was.at + 1))));
+    let holds = |version: Version| resumed(&kept).contains(&("decks/a.json".to_string(), version));
+    memory::took(root, &before, "decks/a.json", &version(was.at + 1));
+    assert!(holds(version(was.at + 1)));
+    for (over, at) in [(&now, was.at + 20), (&now, was.at + 10), (&now, was.at - 5)] {
+        let gone = Version { hash: String::new(), at, deleted: true, ..was.clone() };
+        memory::deletes(root, over, "decks/a.json", &gone).expect("written");
+        assert!(holds(gone), "the last word, at {at}");
+    }
 }
 
 /// A journal says nothing to a library it was not written for, nor to one that meets its place afresh.

@@ -226,7 +226,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "val state = if (stored != null && goesOn) resumed(stored)",
             "goesOn = stored != null && stored.device.isNotBlank() && holds",
             ".filter { it.device == mark }",
-            "if (items[path]?.let(v::newerThan) != false) items[path] = v",
+            "if (over || items[path]?.let(v::newerThan) != false) items[path] = v",
             "if (held) carryOver(next)",
             "private val listsFile = File(dir, \"lists.txt\")",
             "fun published(at: Long): Boolean = at.toString() in listsFile.readTextOrNull().orEmpty().lines()",

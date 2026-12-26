@@ -104,7 +104,7 @@ pub(super) struct Items<'a> {
     /// What went and came of the guides' artwork.
     pub art: Cell<Art>,
     /// The library's mark, where what comes may be written down as agreed before the sync ends.
-    pub agrees: RefCell<Option<String>>,
+    pub agrees: RefCell<Option<memory::Over>>,
     /// The folders as the sync began with them.
     pub stores: RefCell<Option<Stores>>,
     names: Names,
@@ -428,6 +428,11 @@ impl<'a> Items<'a> {
         other.map_err(|why| SyncError::Fault(why.to_string()))
     }
 
+    /// Whether what came for `path` waits on the shelf, since this app cannot read it.
+    fn unread(&self, path: &str) -> bool {
+        self.shelf.borrow().items().iter().any(|(at, item)| at == path && item.unread)
+    }
+
     /// Whether `item`, which could not be put at `path`, may be now: another version of the app may read it, and what had its name
     /// or its place may be gone.
     fn may_now(&self, path: &str, item: &Shelved) -> Result<bool, SyncError> {
@@ -637,8 +642,7 @@ impl SyncLocal for Items<'_> {
 
     fn own(&self, path: &str, bytes: &[u8]) -> Result<Option<Vec<u8>>, SyncError> {
         // What this app cannot read waits as it came: nothing is said over it.
-        let waits = self.shelf.borrow().items().iter().any(|(at, item)| at == path && item.unread);
-        if waits { Ok(None) } else { self.known(path, bytes) }
+        if self.unread(path) { Ok(None) } else { self.known(path, bytes) }
     }
 
     fn completed(&self, path: &str, bytes: &[u8], ancestors: Ancestors<'_>) -> Result<Option<Vec<u8>>, SyncError> {
@@ -684,13 +688,17 @@ impl SyncLocal for Items<'_> {
     fn took(&self, path: &str, version: &Version) {
         // What this device made something else of is not here as it came, and only the shelf, written at the end, knows of it.
         let whole = !self.shelf.borrow().items().iter().any(|(on, _)| on == path);
-        if let Some(mark) = self.agrees.borrow().as_ref().filter(|_| whole) {
-            memory::took(&self.root, mark, path, version);
+        if let Some(over) = self.agrees.borrow().as_ref().filter(|_| whole) {
+            memory::took(&self.root, over, path, version);
         }
     }
 
     fn deletes(&self, path: &str, version: &Version) -> Result<(), SyncError> {
-        self.agrees.borrow().as_ref().map_or(Ok(()), |mark| memory::deletes(&self.root, mark, path, version))
+        // One that waits unread is on the shelf until the sync ends: said to be gone, it would go out again as made here.
+        if self.unread(path) {
+            return Ok(());
+        }
+        self.agrees.borrow().as_ref().map_or(Ok(()), |over| memory::deletes(&self.root, over, path, version))
     }
 
     fn keep_copy(&self, path: &str, bytes: &[u8], from: &str) -> Result<bool, SyncError> {

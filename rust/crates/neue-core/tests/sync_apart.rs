@@ -1049,3 +1049,37 @@ fn an_app_ended_as_it_deletes_what_came_deleted_takes_nobodys_change_with_it() {
         }
     }
 }
+
+/// B907: the same where the deletion is the older, and the list of who made the change is away for that one sync. The change came in a sync
+/// that ended early, before this device's own list said so.
+#[test]
+fn an_older_deletion_met_while_the_list_with_the_change_is_away_takes_it_nowhere() {
+    for (path, was, is) in [(MEMORY, "- a\n", "- a\n- b\n"), (DECK, r#"{"name":"a"}"#, r#"{"name":"b"}"#)] {
+        for ends in [None, Some(false), Some(true)] {
+            let (desk, tablet, phone) = (Device::new("Desk"), Device::new("Tablet"), Device::new("Phone"));
+            let all = [&desk, &tablet, &phone];
+            desk.put(path, Some(was));
+            settled(&all);
+            desk.now.set(desk.now.get() + 500);
+            desk.put(path, Some(is));
+            phone.put(path, None);
+            desk.sync().expect("sent");
+            phone.sync().expect("sent");
+            carry(&desk, &tablet, |_| true);
+            // Ended as soon as the change is here.
+            let cut = (1..12).any(|answers| {
+                tablet.left.set(answers);
+                tablet.sync().is_err() && tablet.holds(path).as_deref() == Some(is)
+            });
+            assert!(cut);
+            tablet.left.set(u32::MAX);
+            carry(&phone, &tablet, |_| true);
+            tablet.store.borrow_mut().remove("devices/desk.json");
+            tablet.falls.set(ends);
+            assert_eq!(tablet.sync().is_err(), ends.is_some());
+            assert_eq!(tablet.holds(path).is_none(), ends != Some(false), "the older is taken");
+            settled(&all);
+            assert_eq!(desk.holds(path).as_deref(), Some(is), "{path}, ended after it: {ends:?}");
+        }
+    }
+}
