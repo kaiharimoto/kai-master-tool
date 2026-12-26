@@ -49,6 +49,8 @@ import com.kaiharimoto.mastertool.core.duel.nameOf
 import com.kaiharimoto.mastertool.core.layout.DuelFocus
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.search.CardIndex
+import kotlin.concurrent.Volatile
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -509,6 +511,8 @@ class Duels(val store: DuelStore) {
         aiWatch.otherDuel()
         loaded = false
         ours = false
+        saveJob?.cancel()
+        owed = null
         game = null
         network.dealt()
         load()
@@ -924,8 +928,13 @@ class Duels(val store: DuelStore) {
 
     private var saveJob: Job? = null
 
+    /** The duel as it is to be written, until a write of it has gone well: one that failed is tried again by the next move, and as the app closes. */
+    @Volatile
+    private var owed: DuelGame? = null
+
     fun save() {
         val g = game ?: return
+        owed = g
         saveJob?.cancel()
         saveJob = scope.launch {
             delay(300)
@@ -935,17 +944,16 @@ class Duels(val store: DuelStore) {
 
     /**
      * The duel's unsaved change, taken to be written now, or null when nothing waits: the app is closing, and the
-     * caller writes it and waits ([saveNow]; the desk's `flushNow`).
+     * caller writes it and waits ([saveNow]; the desk's `flushNow`). One whose write failed waits too.
      */
     fun takeUnsaved(): DuelGame? {
-        val g = game ?: return null
-        if (saveJob?.isActive != true) return null
+        val g = owed ?: return null
         saveJob?.cancel()
         return g
     }
 
-    /** [g] written now, waited for. */
-    suspend fun saveNow(g: DuelGame) = write(g)
+    /** [g] written now, waited for. Whether it is in its file. */
+    suspend fun saveNow(g: DuelGame): Boolean = write(g)
 
     /** The duel written now: the window closing. */
     fun flush() {
@@ -974,20 +982,34 @@ class Duels(val store: DuelStore) {
     /** The duel this was last said of, as not kept. */
     private var unkept: String? = null
 
-    /** [g] written, unless the file holds a duel that neither reads nor can be set aside, which is left as it is and said once a duel. */
-    private suspend fun write(g: DuelGame) {
+    /** [g] written, unless the file holds a duel that neither reads nor can be set aside, which is left as it is. Whether it was; that it was not is said once a duel. */
+    private suspend fun write(g: DuelGame): Boolean {
         io.withLock {
             if (!ours) {
                 val there = onDisk()
                 if (there == OnDisk.Unread || there == OnDisk.Busy) {
-                    if (unkept != g.header.id) problem = if (there == OnDisk.Unread) NOT_KEPT else NOT_KEPT_NOW
-                    unkept = g.header.id
-                    return
+                    notKept(g, if (there == OnDisk.Unread) NOT_KEPT else NOT_KEPT_NOW)
+                    return false
                 }
                 ours = true
             }
-            store.write(CURRENT, DuelCodec.encode(g.record(parent = replayer.origin?.first, parentAt = replayer.origin?.second)))
+            try {
+                store.write(CURRENT, DuelCodec.encode(g.record(parent = replayer.origin?.first, parentAt = replayer.origin?.second)))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                notKept(g, NOT_WRITTEN)
+                return false
+            }
+            unkept = null
+            if (owed === g) owed = null
+            return true
         }
+    }
+
+    private fun notKept(g: DuelGame, why: String) {
+        if (unkept != g.header.id) problem = why
+        unkept = g.header.id
     }
 
     // ---- two players over the network (1.0.77): DuelNet ------------------------------------------------
@@ -1156,6 +1178,7 @@ class Duels(val store: DuelStore) {
             "A newer version may have written it: update Neue. If it is damaged, put it back from a backup."
         private const val NOT_KEPT = "This duel is not kept: duel/$CURRENT holds one this version cannot read, and is left as it is."
         private const val NOT_KEPT_NOW = "This duel is not kept just now: another program is holding duel/$CURRENT. The next move tries again."
+        private const val NOT_WRITTEN = "This duel is not kept just now: duel/$CURRENT could not be written. The next move tries again."
         /** The Spotlight's history (1.0.87): one line made per line of text. */
         const val LINES = "lines.txt"
 

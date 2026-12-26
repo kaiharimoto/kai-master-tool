@@ -562,7 +562,7 @@ class Worlds(val dir: File) {
                 slug != null -> apps.keep(slug, text)
                 mounted == null -> put(File(filesDir(w), safe), text)
                 mounted.first.writable(mounted.second) && mounted.first.refuse(mounted.second, WorldEvent.YOU) == null -> put(File(mounted.first.dir, mounted.second), text)
-                else -> return true
+                else -> return false
             }
             if (editorText == text) edited = false
         }.onFailure { DiagnosticLog.event("The World's editor was not saved as the app closed: ${it::class.simpleName}") }.isSuccess
