@@ -140,10 +140,10 @@ About a quarter of an hour.
 | 2 | In `Neue week`, open `neue-master-tool-1.90.n.msi` | Perhaps "Windows protected your PC". Click *More info*. The name there must be that file's, then *Run anyway* | Another name, or no such button: *Don't run*, and tell Claude |
 | 3 | Wait | A small window comes and goes. Nothing opens by itself | "Files are in use": press *Cancel*, close Neue, do 2 again |
 | 4 | Open Neue by its usual icon | Perhaps a small window that counts files: "Making a copy of your data before the first start". Let it finish. Then Neue | "Another program is using your library": the old Neue is still ending, or a backup program reads the file. Leave the window open, and Neue opens by itself |
-| 5 | Look at the bottom right, soon after it opens | "This is the new Neue. Your … decks are here." **It is the number you wrote down**, or more if you have made one since | If the note is gone already, press *Restore* as in line 20 above and look at the first line, then *Cancel*. If it is smaller, and you deleted none since, close Neue and tell Claude |
+| 5 | Look at the bottom right, soon after it opens | "This is the new Neue. Your … decks are here." **It is the number you wrote down**, or more if you have made one since | It may say instead that a file could not be read and was left as it is: that is no fault of yours, but tell Claude the sentence. Then, or if the note is gone already, press *Restore* as in line 20 above and look at the first line, then *Cancel*. If it is smaller, and you deleted none since, close Neue and tell Claude |
 | 6 | Look at the foot of the list on the left | v1.90.n | Tell Claude |
 | 7 | Open the page *Decks*, and *Format* if you have a web | Your decks. *Decks* shows fewer than the number, since those in a web are under *Format* | |
-| 8 | Make two new decks. Call them `Week one` and `Week two`, and put a few cards in each. Change `Week one`. Delete `Week two`. **Use none of your own decks for this** | `Week one` is in *Decks*, `Week two` is not | Tell Claude |
+| 8 | Make two new decks. Call them `Week one` and `Week two`, and put a few cards in each. Change `Week one`. Delete `Week two`. (Press Ctrl S after each if you turned *Auto save* off.) **Use none of your own decks for this** | `Week one` is in *Decks*, `Week two` is not | Tell Claude |
 | 9 | Close Neue and open it again | `Week one` as you left it, and no `Week two` | Tell Claude |
 
 If the counting window is closed, or the power goes, nothing is lost. Open Neue again, and it begins anew.
@@ -193,7 +193,7 @@ Whatever looks or works differently from before: tell Claude what it was, and at
 | | Do this | You see | If not |
 | --- | --- | --- | --- |
 | 1 | Ask Ai something about a deck | It answers, and knows what you told it before | If it says that it has no connection, tell Claude. Do not set it up again |
-| 2 | In the evening, start a swarm with a small budget, one or two dollars, and leave Neue open for the night. | In the morning its report is there | Tell Claude |
+| 2 | In the evening, in Ai's panel press *Swarm…*. Write what it should look into, choose *Overnight* and *Minutes*, type `20`, and press *Start the swarm* | After about 16 minutes it asks: "Go on with the swarm?" **Every agent waits until you say yes**, so stay until then. In the morning its report is there | Tell Claude |
 | 3 | Ask Claude, if you use it at your desk, to restart Neue | Neue closes, and opens again by itself | Open it yourself, and tell Claude |
 | 4 | Shut Windows down while Neue is open, and start it again | Neue opens as always, and says nothing of a crash | Tell Claude what it says |
 
@@ -272,7 +272,7 @@ If Claude gives you a newer 1.90 in the week, open its installer over the one yo
 1. Close Neue on the tablet and the phone, so that the fault does not travel.
 2. On the PC, in the Neue you have now: Settings › Data & offline › Device sync, and beside *By itself* press *Off*.
 3. Settings › Data & offline › Backups & restore › *Restore*. A list opens, each line with its day, why it was made, and how many decks it holds.
-4. Press *Restore…* beside the last line from **before** the fault. "Before 1.90.n (from 1.3.n)" with day 1's date is everything as the old Neue left it. It begins at once.
+4. The newest line is on top. Go down from there to the first one that is **older than the fault**, and press *Restore…* beside it. "Before 1.90.n (from 1.3.n)" is everything as the old Neue left it; after day 2 there are two of them, and the lower one is day 1's. It begins at once.
 5. It says "Restored … decks". Look for the deck. What you made since is still there, and how things were a moment ago is in the list too, as "Before restoring".
 6. If it is still wrong, or the list no longer has that day: *Restore*, *From a file…*, and the file you exported before day 1.
 7. Tell Claude, also when it is good again. Do not go on with the days before you have an answer.
