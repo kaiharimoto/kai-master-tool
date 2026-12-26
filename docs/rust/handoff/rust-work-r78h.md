@@ -435,7 +435,7 @@ stands ready now from when anything begins to read the screen (`reader.rs`, `STA
 - On Android 9 the emulator ends as its camera is opened, phone and tablet, each time. Not tried there, and red with it.
 
 **Held to the one emulator** (reviewer C): the guard says the name it let through, and every script holds adb to it (`ANDROID_SERIAL`), so that a walk whose emulator ends goes on with
-nothing else that is there; `tests/walks.rs` plays that for all thirteen. **Who listens**: the page is told to whatever reads the screen, a keeper of passwords too, but a person
+nothing else that is there; `tests/walks.rs` plays that for all fourteen. **Who listens**: the page is told to whatever reads the screen, a keeper of passwords too, but a person
 listens only where a service speaks, shows braille or has the finger explore (`Rust.reading(on, speaks)`), and only that keeps zen from coming by itself. The base bc39cd54b is joined.
 
 What telling the page costs, measured in a release build on a cloud machine, milliseconds in the middle of 120 frames, each with a change (the 95th in a hundred is within 0.05 of it):
@@ -461,3 +461,7 @@ room. Each video is read frame by frame against what the take wrote down: its si
 slide where the camera stands, sound, and no sound where the microphone was off. Neither app has a switch for the microphone while a take runs, so the phone's own (its quick settings) is what is turned.
 The app says its passing notes in a debug build's log, where a walk has to know which one stood. Read against made-up videos, right and wrong ones; **not run on an emulator yet**. `walk.sh` had
 recorded and rendered a take on Android 14 before, of one blank slide: 380 frames, 12.67 seconds for a take of 12.65, its camera in its corner.
+
+**Whether TalkBack speaks** (the lead, 26 December). `talks.py`, by hand with `talks`: Android 14 and 16 on Google's image with its own apps, which is under the licence that was accepted (`android-sdk-license`;
+no other is asked). Nobody hears it there, so Android is asked which sounds began and whose they were: at Android's own settings first, which says whether the emulator has a voice at all, then at the
+app's first page and the next three things. **Not run yet**, and that the image has TalkBack with a voice is not known either: without one it says so, ends red, and B1196's row then says "never heard".
