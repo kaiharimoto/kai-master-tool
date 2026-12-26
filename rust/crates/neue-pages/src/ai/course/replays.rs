@@ -444,7 +444,7 @@ impl Dialog for Library {
     }
 
     /// The fields, the shelf, and what can be done with a replay over some turns of it; one over the other on a narrow window.
-    fn least(&self, kit: &Kit, room: i32) -> f32 {
+    fn least(&self, kit: &Kit, _: &App, room: i32) -> f32 {
         kit.text_scale * if room < kit.px(BESIDE) { 600.0 } else { 300.0 }
     }
 

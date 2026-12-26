@@ -42,6 +42,11 @@ pub(crate) fn headed_under(kit: &Kit, app: &App, room: Room, least: f32) -> bool
     app.builder.form.phone() || under(kit, room.width, least)
 }
 
+/// Whether it is a phone lying down (`lyingDown`): width for two parts side by side, and height for one.
+pub(crate) fn lying(app: &App) -> bool {
+    app.builder.form == (crate::builder::Form::Phone { tall: false })
+}
+
 /// Whether `width` pixels are under `least` dp, which is more as the letters are larger.
 pub(crate) fn under(kit: &Kit, width: i32, least: f32) -> bool {
     (width as f32 / kit.density) < least * kit.text_scale

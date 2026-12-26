@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -98,6 +99,7 @@ import com.kaiharimoto.neue.kit.muClickable
 import com.kaiharimoto.neue.kit.onContextMenu
 import com.kaiharimoto.neue.pages.EndsOrLines
 import com.kaiharimoto.neue.pages.PageHeader
+import com.kaiharimoto.neue.shootout.lyingDown
 import com.kaiharimoto.neue.theme.Nu
 import com.kaiharimoto.neue.theme.NuGrid
 import kotlin.math.max
@@ -141,11 +143,21 @@ fun MapperPage(h: NeueHolders) {
             if (!phone) m.inspecting = false
         }
         val moment = moment(h)
-        Column(Modifier.fillMaxSize()) {
+        // On a phone lying down the page's own lines and a tab's took all of its height, and no board or starter had a row (B1250):
+        // the page scrolls there, and what a tab lists under them is as high as the page.
+        val lying = lyingDown(h)
+        val high = maxHeight
+        val lists = when (m.tab) {
+            MapperTab.LIBRARY -> moment !in UNMAPPED
+            MapperTab.STARTERS -> m.side.starters != null && (moment == Moment.FIRST_RUN || moment !in UNMAPPED)
+            else -> false
+        }
+        val room = high.takeIf { lying }
+        Column(Modifier.fillMaxSize().let { if (lying) it.verticalScroll(rememberScrollState()) else it }) {
             PageHeader(numeral = 10, title = "Gameplay Mapper", subtitle = subtitle(h), barRoom = BAR_ROOM) { HeaderActions(h, phone) }
             // Puzzles are positions, not the deck's boards: no deck's runs over them.
             if (m.tab != MapperTab.PUZZLES && m.tab != MapperTab.TRAINING) RunLine(h, phone, moment)
-            Box(Modifier.weight(1f).fillMaxWidth()) {
+            Box((if (!lying) Modifier.weight(1f) else if (lists) Modifier else Modifier.height(high)).fillMaxWidth()) {
                 if (m.tab == MapperTab.PUZZLES) PuzzlesTab(h, phone) else if (m.tab == MapperTab.TRAINING) TrainingTab(h, phone) else when (moment) {
                     Moment.NO_DECK -> EmptyState("Nothing to map yet.", "Save the deck first: its boards are kept with it.") {
                         Action("Save the deck", { h.builder.save { h.decksReload++ } }, Modifier.flushStart(), primary = true, goes = true)
@@ -155,10 +167,10 @@ fun MapperPage(h: NeueHolders) {
                         "This deck's boards could not be read.",
                         "${m.side.unreadable.joinToString()} was written by a newer version: update the app to read it. Nothing is written over it.",
                     )
-                    Moment.FIRST_RUN -> if (m.tab == MapperTab.STARTERS && m.side.starters != null) StartersTab(h, phone) else FirstRun(h, phone)
+                    Moment.FIRST_RUN -> if (m.tab == MapperTab.STARTERS && m.side.starters != null) StartersTab(h, phone, room) else FirstRun(h, phone)
                     else -> when (m.tab) {
-                        MapperTab.LIBRARY -> LibraryTab(h, phone, moment)
-                        MapperTab.STARTERS -> StartersTab(h, phone)
+                        MapperTab.LIBRARY -> LibraryTab(h, phone, moment, room)
+                        MapperTab.STARTERS -> StartersTab(h, phone, room)
                         MapperTab.STRESS -> StressTab(h, phone)
                         MapperTab.PUZZLES -> PuzzlesTab(h, phone)
                         MapperTab.TRAINING -> TrainingTab(h, phone)
@@ -410,9 +422,10 @@ private fun StepBox(n: Int, title: String, line: String, actions: @Composable ()
 /**
  * The library: what to ask of a board and how to see the answer over it, the boards in sections, and — only for a board
  * chosen — the inspector beside them. The weights, bounds and card rules stand on the left only while asked for ([Mappers.tuning]).
+ * [high]: how high the boards are where the page scrolls, on a phone lying down.
  */
 @Composable
-private fun LibraryTab(h: NeueHolders, phone: Boolean, moment: Moment) {
+private fun LibraryTab(h: NeueHolders, phone: Boolean, moment: Moment, high: Dp?) {
     val m = h.mapper
     val lib = m.side.library
     val boards = m.ordered()
@@ -420,7 +433,7 @@ private fun LibraryTab(h: NeueHolders, phone: Boolean, moment: Moment) {
         Column(Modifier.fillMaxSize()) {
             AskBar(h, phone = true, boards.size)
             if (moment == Moment.UNCOUNTED) UncountedNote(h, phone = true) else DepthStrip(h, phone = true)
-            Boards(h, boards, phone = true, Modifier.weight(1f))
+            Boards(h, boards, phone = true, if (high != null) Modifier.height(high) else Modifier.weight(1f))
         }
         if (m.tuning) NuDialog("Weights and filters", { m.tuning = false }) { QueryPanel(h, Modifier.fillMaxWidth()) }
         return
@@ -1280,7 +1293,7 @@ internal fun name(h: NeueHolders, id: Int): String = if (id == 0) "Token" else h
 // ---- the starters -------------------------------------------------------------------------------------------------
 
 @Composable
-private fun StartersTab(h: NeueHolders, phone: Boolean) {
+private fun StartersTab(h: NeueHolders, phone: Boolean, high: Dp?) {
     val m = h.mapper
     val t = m.side.starters
     if (t == null) {
@@ -1318,7 +1331,7 @@ private fun StartersTab(h: NeueHolders, phone: Boolean) {
             }
             val taps = remember { TapSurface(repeats = false) }
             val print = remember(h.builder.deck, h.builder.index) { h.goldfishDeck().fingerprint }
-            LazyColumn(Modifier.fillMaxSize()) {
+            LazyColumn(if (high != null) Modifier.fillMaxWidth().height(high) else Modifier.fillMaxSize()) {
                 items(rows, key = { it.cards.joinToString(",") }) { row ->
                     StarterRowView(h, row, phone, taps, print)
                 }

@@ -193,7 +193,7 @@ the button itself, short of its word (32), the screen reader and the sections (3
 a phone lying down with no card in it. Upright, the dock at Pool has a row of cards at every size but 320 by 640 and 360 by 640 at the
 very largest, where the phone lying down now has one.
 
-B1251 to B1253. Every page's scenes were laid out at 640 by 360 dp, lying down, and each box that scrolls was asked for its height:
+B1261 to B1263. Every page's scenes were laid out at 640 by 360 dp, lying down, and each box that scrolls was asked for its height:
 `tests/lying_room.rs` keeps the question. The Mapper's page scrolls there and its lists are as high as the page (`high`, `Sheet::lying`).
 A page's field that is in no such box is raised with the whole page over the keyboard (`Shell::raise_page`, `Page::raised_for`).
 

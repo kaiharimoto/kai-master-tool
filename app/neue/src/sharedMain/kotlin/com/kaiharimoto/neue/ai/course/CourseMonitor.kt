@@ -23,6 +23,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import com.kaiharimoto.neue.ai.AiState
+import com.kaiharimoto.neue.kit.LocalPhone
 import com.kaiharimoto.neue.kit.Action
 import com.kaiharimoto.neue.kit.Label
 import com.kaiharimoto.neue.kit.Labelled
@@ -52,7 +53,8 @@ fun CourseMonitor(ai: AiState) {
         footer = { Action("Close", { m.open = false }) },
     ) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val wide = maxWidth >= 720.dp
+            // A phone lying down has the width for two and the height for one: under what is read, what is written had none (B1251).
+            val wide = maxWidth >= 720.dp || LocalPhone.current && maxWidth >= 480.dp
             if (wide) {
                 Row(Modifier.fillMaxWidth().heightIn(max = 620.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                     Column(Modifier.weight(1f)) { Reading(m) }

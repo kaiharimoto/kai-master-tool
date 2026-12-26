@@ -122,6 +122,12 @@ impl Sheet<'_> {
         let view = (from, self.app.scrolled(BODY).max(0) + room.height);
         let list = Node::column(0, Bias::START, in_view(&heights, 0, view, one)).with(Modifier::FillMaxWidth);
         let reach = Modifier::VerticalScrolled(self.px(30.0), self.app.scrolled(BODY));
+        if self.lying() {
+            // The page scrolls, and the starters are as high as it.
+            let high = Modifier::Height(room.height);
+            column.push(list.outside(vec![Modifier::FillMaxWidth, high, reach]).named(BODY));
+            return Node::column(0, Bias::START, column).with(Modifier::FillMaxWidth);
+        }
         column.push(list.outside(vec![Modifier::FillMaxWidth, reach]).named(BODY).weighted(1.0, true));
         let column = Node::column(0, Bias::START, column).with(Modifier::FillMaxHeight);
         let mut panes = vec![column.with(Modifier::Width(width))];

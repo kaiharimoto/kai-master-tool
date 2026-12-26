@@ -121,7 +121,7 @@ pub trait Dialog: Any {
 
     /// The least height, in dp, in which a body that scrolls parts of itself can be used, `room` pixels wide. Where the window
     /// leaves less, the whole dialog scrolls round a body a third as tall again.
-    fn least(&self, _kit: &Kit, _room: i32) -> f32 {
+    fn least(&self, _kit: &Kit, _app: &App, _room: i32) -> f32 {
         LEAST_BODY
     }
 
@@ -383,7 +383,7 @@ fn middle(kit: &Kit, app: &App, dialog: &dyn Dialog, scroll: &str, (width, heigh
     let within = Constraints { min_height: 0, max_height: INFINITY, ..Constraints::up_to(room, 0) };
     let taken = children.iter().chain(&body).chain(&footer).map(|part| measure(part, within).bounds.height);
     let left = kit.px(most) - 2 * kit.px(field) - kit.px(24.0) - taken.sum::<i32>();
-    let least = dialog.least(kit, room);
+    let least = dialog.least(kit, app, room);
     let low = tall < LOW || !dialog.scrolls() && left < kit.px(least);
     let low_body = kit.px(LOW_BODY.max(least * LOW_BODY / LEAST_BODY));
     let content = if dialog.fitted() {

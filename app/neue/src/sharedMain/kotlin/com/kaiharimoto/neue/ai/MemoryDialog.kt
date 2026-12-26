@@ -149,11 +149,13 @@ fun MemoryDialog(ai: AiState) {
         // A narrow or short window (a phone; the red team, 2026-10): the files stand above the file read, and the reader is
         // as tall as the window leaves it, never a fixed 460 dp that ran under the dialog's foot.
         BoxWithConstraints {
-            val narrow = LocalPhone.current || maxWidth < 600.dp
+            // On a phone lying down they stand beside it: under them one line of the file was left to read (B1251).
+            val lying = LocalPhone.current && maxWidth >= 480.dp
+            val narrow = !lying && (LocalPhone.current || maxWidth < 600.dp)
             val listMax = if (narrow) minOf(maxHeight * .3f, 180.dp) else 520.dp
             // what stands over the reader: the files when stacked, the file's name and Read | Edit, a large file's page row
             val above = (if (narrow) listMax + 12.dp else 0.dp) + 58.dp + (if (editing && loaded?.paged == true) 42.dp else 0.dp)
-            val pane = (maxHeight - above).coerceIn(140.dp, 460.dp)
+            val pane = (maxHeight - above).coerceIn(if (lying) 48.dp else 140.dp, 460.dp)
             // The files, by what they are.
             val list: @Composable (Modifier) -> Unit = { m ->
                 // The files by what they are: each group's name in Label, a line above it; the open file in Medium (§6.5 A).
@@ -229,7 +231,7 @@ fun MemoryDialog(ai: AiState) {
                 }
             } else {
                 Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                    list(Modifier.width(260.dp).heightIn(max = listMax))
+                    list(Modifier.width(if (lying) 200.dp else 260.dp).heightIn(max = listMax))
                     reader(Modifier.weight(1f))
                 }
             }

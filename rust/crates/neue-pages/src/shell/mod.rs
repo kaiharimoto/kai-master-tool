@@ -123,6 +123,9 @@ pub struct Shell {
     pressing: Option<editing::Pressing>,
     /// The field last brought into sight.
     followed: Option<Followed>,
+    /// How far a phone lying down has its page raised over the soft keyboard, in pixels, while the field typed in is in no part
+    /// of it that scrolls.
+    raised: Option<i32>,
     /// How tall each box that scrolls was when it was last laid out.
     rooms: HashMap<String, i32>,
 }
@@ -176,6 +179,7 @@ impl Shell {
             caret: Vec::new(),
             pressing: None,
             followed: None,
+            raised: None,
             rooms: HashMap::new(),
         }
     }
@@ -386,7 +390,7 @@ impl Shell {
         };
         // A page being typed in stands clear of the soft keyboard; one that has no field of its own to show, as the builder,
         // keeps its height, or every card of the deck would jump.
-        let ime = if page.typing().is_some() { self::over(kit, app, height - top) } else { 0 };
+        let ime = if page.typing().is_some() && self.raised.is_none() { self::over(kit, app, height - top) } else { 0 };
         let tabs = below;
         let below = below.max(ime);
         // Ai's panel takes its width off every page but the builder, whose side column it stands in.
@@ -434,7 +438,14 @@ impl Shell {
         } else if below > 0 && !crate::GUESTS_ALONE {
             column.push(rail::tabs(kit, self.on, width));
         }
-        let mut layers = vec![Node::column(0, Bias::START, column).with(Modifier::FillMaxSize)];
+        let column = Node::column(0, Bias::START, column).with(Modifier::FillMaxSize);
+        let mut layers = vec![match self.raised {
+            Some(by) if by > 0 => {
+                let column = column.outside(vec![Modifier::Width(width), Modifier::Height(height)]);
+                Node::place(vec![(0, -by)], vec![column]).with(Modifier::FillMaxSize)
+            }
+            _ => column,
+        }];
         // These are the page's own: the bar and the index stand clear of their veil.
         let own = standing(app, |stands| stands == Stands::Right).chain(standing(app, |stands| stands == Stands::Page));
         for (at, dialog) in own {
@@ -699,7 +710,7 @@ impl Shell {
         self.rest(app, drawn);
         let dressed = crate::own_art::dress(app);
         // The whole field first, then the line its caret is on where it is taller than what the page shows.
-        let moved = self.follow_field(app, drawn) | self.follow_caret(app, drawn);
+        let moved = self.follow_field(app, drawn) | self.raise_page(app, drawn) | self.follow_caret(app, drawn);
         let over = app.settle_dialogs(drawn);
         let panel = crate::ai::hands::settle(app) | face::settle(app, drawn);
         let at = self.pointer().filter(|_| !app.covered() && !app.builder.form.touch());
@@ -777,6 +788,26 @@ impl Shell {
             (up, moved) = (up + by as f32, moved || by != 0);
         }
         moved
+    }
+
+    /// A phone lying down has some 160 dp over its keyboard, and a field its page does not scroll was squeezed to nothing there, or
+    /// lay under the keyboard: the page keeps its height, and is raised until the field is clear (Android does it for Kotlin's
+    /// window). Whether it moved.
+    fn raise_page(&mut self, app: &App, drawn: &Drawn<'_>) -> bool {
+        let lying = app.builder.form == (Form::Phone { tall: false }) && app.ime > 0 && !app.covered();
+        let name = self.shown().raised_for(app).filter(|_| lying);
+        let scrolls = |name: &&str| {
+            let round = drawn.placed.standing("scroll:", name).unwrap_or_default();
+            round.iter().any(|(list, ..)| !pointer::flat(list))
+        };
+        let field = name.filter(|name| !scrolls(name)).and_then(|name| drawn.placed.whole(name));
+        let clear = drawn.placed.bounds.height - app.ime;
+        let to = field.and_then(|[_, top, _, foot]| match self.raised {
+            Some(by) => Some((foot.ceil() as i32 + by - clear).clamp(0, app.ime)),
+            // Its page is as high as what the keyboard leaves: once it has its own height, the field stands where it does.
+            None => (foot - top < CLEAR / 2.0 * drawn.density || foot > clear as f32).then_some(0),
+        });
+        std::mem::replace(&mut self.raised, to) != to
     }
 
     /// When a tick is next wanted, at `time` on the clock the inputs are on: a note that is to go, what the page on show was

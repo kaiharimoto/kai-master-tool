@@ -65,6 +65,8 @@ const WRITING: &str = "scroll:dialog:memory:writing";
 
 /// How wide the files are beside the one read, and how tall that is at most, in dp.
 const LIST_WIDE: f32 = 260.0;
+/// The same on a phone lying down.
+const LIST_LYING: f32 = 200.0;
 const LIST_TALL: f32 = 520.0;
 const LIST_OVER: f32 = 180.0;
 const PANE: f32 = 460.0;
@@ -556,8 +558,8 @@ impl Dialog for Memory {
     }
 
     /// The files, the head of the one read, and some lines of it; the files stand over it on a narrow window.
-    fn least(&self, kit: &Kit, room: i32) -> f32 {
-        kit.text_scale * if parts::under(kit, room, BESIDE) { 300.0 } else { 180.0 }
+    fn least(&self, kit: &Kit, app: &App, room: i32) -> f32 {
+        kit.text_scale * if parts::under(kit, room, BESIDE) && !parts::lying(app) { 300.0 } else { 180.0 }
     }
 
     fn fitted(&self) -> bool {
@@ -565,7 +567,9 @@ impl Dialog for Memory {
     }
 
     fn body_in(&self, kit: &Kit, app: &App, (width, height): (i32, i32)) -> Node {
-        if parts::under(kit, width, BESIDE) {
+        // On a phone lying down the files stand beside the one read: under them one line of it was left (B1262).
+        let lying = parts::lying(app);
+        if !lying && parts::under(kit, width, BESIDE) {
             let gap = kit.px(12.0);
             let most = (height * 3 / 10).min(kit.px(LIST_OVER));
             let list = self.files(kit, app, (width, most));
@@ -574,7 +578,7 @@ impl Dialog for Memory {
             let pane = self.pane(kit, app, (width, height - taken));
             return Node::column(gap, Bias::START, vec![list, pane]);
         }
-        let (gap, wide) = (kit.px(20.0), kit.px(LIST_WIDE));
+        let (gap, wide) = (kit.px(20.0), kit.px(if lying { LIST_LYING } else { LIST_WIDE }));
         let list = self.files(kit, app, (wide, height.min(kit.px(LIST_TALL))));
         let pane = self.pane(kit, app, (width - wide - gap, height));
         Node::row(gap, Bias::START, vec![list, pane])

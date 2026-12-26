@@ -8,11 +8,20 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.test.runSkikoComposeUiTest
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.width
@@ -38,10 +47,15 @@ import com.kaiharimoto.mastertool.core.duel.mapper.BoardLibrary
 import com.kaiharimoto.mastertool.core.duel.mapper.BoardPreset
 import com.kaiharimoto.mastertool.core.duel.mapper.MapperPaths
 import com.kaiharimoto.mastertool.core.duel.mapper.stress.StressSet
+import com.kaiharimoto.mastertool.core.layout.FormFactor
+import com.kaiharimoto.mastertool.core.layout.Posture
+import com.kaiharimoto.mastertool.core.model.Attribute as CardAttribute
 import com.kaiharimoto.mastertool.core.model.Card
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.search.CardIndex
 import com.kaiharimoto.neue.duel.Duels
+import com.kaiharimoto.neue.kit.LocalPhone
+import com.kaiharimoto.neue.kit.LocalTouchFirst
 import com.kaiharimoto.neue.mapper.MapperPage
 import com.kaiharimoto.neue.mapper.MapperTab
 import com.kaiharimoto.neue.mapper.Mappers
@@ -49,13 +63,6 @@ import com.kaiharimoto.neue.shell.BarSlot
 import com.kaiharimoto.neue.shell.LocalBarSlot
 import com.kaiharimoto.neue.theme.NuLook
 import com.kaiharimoto.neue.theme.NuTheme
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withContext
 import java.io.File
 import java.nio.file.Files
 import kotlin.test.Test
@@ -64,7 +71,14 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
-import com.kaiharimoto.mastertool.core.model.Attribute as CardAttribute
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 
 /**
  * Gameplay Mapper's holder end to end (Phase M step M1): the starter table and dealt hands mapped off the frame thread and
@@ -407,6 +421,43 @@ class MappersTest {
             assertTrue(said.width > 240.dp, "$dp dp, letters $size: ${said.width}")
         }
         scope.cancel()
+    }
+
+    /** B1250: on a phone lying down the page's lines and the tab's took all of its height, and no board or starter had a row. */
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun theBoardsAndTheStartersAreReachedOnAPhoneLyingDown() {
+        for (tab in listOf(MapperTab.LIBRARY, MapperTab.STARTERS)) runSkikoComposeUiTest(Size(640f, 304f), Density(1f)) {
+            mainClock.autoAdvance = false
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val h = TestHolders.make(scope)
+            h.neue.form = FormFactor.PHONE
+            h.neue.posture = Posture.WIDE
+            h.neue.touchOverride = true
+            val saved = CompletableDeferred<Any>()
+            runOnUiThread { h.builder.save(quiet = true) { saved.complete(it) } }
+            runBlocking { withTimeout(5_000) { saved.await() } }
+            h.mapper.demo(deck.copy(id = h.builder.deckId), kit, 6, 2_000)
+            h.mapper.tab = tab
+            setContent {
+                CompositionLocalProvider(LocalDensity provides Density(1f), LocalPhone provides true, LocalTouchFirst provides true) {
+                    NuTheme(NuLook.LIGHT) { Box(Modifier.width(640.dp).height(304.dp)) { MapperPage(h) } }
+                }
+            }
+            fun rest() {
+                mainClock.advanceTimeBy(700)
+                waitForIdle()
+            }
+            rest()
+            fun row() = onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.ScrollToIndex)).fetchSemanticsNodes().maxOfOrNull { it.boundsInRoot.height } ?: 0f
+            repeat(20) {
+                if (row() >= 200f) return@repeat
+                onAllNodes(isRoot()).onFirst().performTouchInput { swipe(Offset(630f, 290f), Offset(630f, 200f), 200) }
+                rest()
+            }
+            assertTrue(row() >= 200f, "$tab: ${row()} dp of what it lists")
+            scope.cancel()
+        }
     }
 
     private companion object {
