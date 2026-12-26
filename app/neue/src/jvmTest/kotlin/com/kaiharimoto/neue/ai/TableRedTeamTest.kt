@@ -116,6 +116,24 @@ class TableRedTeamTest {
         }
     }
 
+    /** What Ai looks for and what it found may name a card of its hand: said beside its work only where its thinking is shown. */
+    @Test
+    fun whatItWorksAtNamesNoCardAtTheTable() = runBlocking {
+        val h = TestHolders.make(scope)
+        duel(h, DuelBrief.SELF)
+        val search = AiTools.all.first { it.name == "search_cards" }
+        val name = h.builder.index.byId(CardId(RAIGEKI))!!.name
+        for ((mode, thinking, shows) in listOf(Triple(AiSession.MODE_DUEL, false, false), Triple(AiSession.MODE_DUEL, true, true), Triple(AiSession.MODE_CHAT, false, true))) {
+            h.neue.update { it.copy(duel = it.duel.copy(aiThinking = thinking)) }
+            h.ai.session = AiSession("s-works", mode = mode)
+            val line = h.ai.host.doing(search, buildJsonObject { put("query", name) })
+            val came = h.ai.host.cameOf("Found $name", isError = false)
+            assertEquals(shows, name in line, "$mode: $line")
+            assertEquals(shows, name in came, "$mode: $came")
+            if (!shows) assertEquals("Searching cards" to "Done", line to came)
+        }
+    }
+
     @Test
     fun aCorrectionAtTheTableMovesNothing() = runBlocking {
         val h = TestHolders.make(scope)

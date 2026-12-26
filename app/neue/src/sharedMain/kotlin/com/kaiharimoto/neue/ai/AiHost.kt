@@ -265,7 +265,7 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
         }
         // The crew's root, under a budget (O.2): it waits while the person is asked, and stops reaching for tools once spent.
         ai.session?.id?.let { ai.crews.budgeted(it) }?.beforeRootTool()?.let { return result(call, fail("$it Write your answer now, with what the swarm found: no more tools.")) }
-        val line = describe(spec, call.input)
+        val line = doing(spec, call.input)
         ai.working(line)
         ai.tool = spec.name
         // Chessy, busy: a copy of her blinks in beside what this tool touches and says what she is doing (kai, 2026-10)
@@ -293,7 +293,7 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
         } finally {
             ai.working(null)
             ai.tool = null
-            copy?.let { id -> said.let { a -> ai.crew.done(id, a?.summary ?: "Stopped", a?.isError ?: true) } }
+            copy?.let { id -> said.let { a -> ai.crew.done(id, a?.let { cameOf(it.summary, it.isError) } ?: "Stopped", a?.isError ?: true) } }
         }
         // Something found: the face lights up for a moment.
         if (!answer.isError && spec.name in MoodTracker.finding && !answer.summary.startsWith("No ")) ai.mood.found(ai.clock())
@@ -357,6 +357,20 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
         "present_view" -> "Looking at slide " + (ToolArgs.element(input, "slide")?.toString()?.trim('"') ?: "")
         else -> spec.name.replace('_', ' ').replaceFirstChar(Char::titlecase)
     }
+
+    /**
+     * Whether what Ai asks of a tool and what it found are its own to know: at its own table either may name a card of its hand,
+     * which the log shows only where its thinking is shown.
+     */
+    private val keepsToItself: Boolean
+        get() = ai.session?.mode == AiSession.MODE_DUEL && !neue.prefs.duel.aiThinking &&
+            h.duel.role == null && h.duel.game?.state?.solo == false
+
+    /** What a tool is doing, as the screen and a phone's notification say it. */
+    internal fun doing(spec: ToolSpec, input: JsonObject): String = describe(spec, if (keepsToItself) JsonObject(emptyMap()) else input)
+
+    /** What came of it, as Chessy's copy beside its work says it. */
+    internal fun cameOf(summary: String, isError: Boolean): String = if (!keepsToItself) summary else if (isError) "Not done" else "Done"
 
     private suspend fun dispatch(
         spec: ToolSpec,
