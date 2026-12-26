@@ -16,6 +16,7 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::time::{Duration, Instant};
 
 use neue_core::ai::playbook::playbook::Playbook;
+use neue_core::board::board_card::DuelPhase;
 use neue_core::duel::action::{self, DuelAction};
 use neue_core::duel::ai::{brief, combos};
 use neue_core::duel::battle::DuelBattle;
@@ -185,6 +186,10 @@ fn answer(input: Input, asked: &Asked, tell: &Tell<Told>, answers: &Receiver<Ans
         tell,
         answers,
     };
+    // The person sees that their turn is over, and what it drew, before it plays.
+    if door.game.state.active == door.seat && door.game.state.phase == DuelPhase::Draw {
+        door.wait();
+    }
     player.cue(&mut door);
 }
 
@@ -554,6 +559,11 @@ impl Duels {
         let seat = app.settings().duel.ai_seat;
         let s = self.state().filter(|_| self.search_on(app, false))?;
         Some((seat_name(s, seat), s.active == seat))
+    }
+
+    /// Whether what an attack of this seat comes to is the app's to apply, so that the person is not asked to.
+    pub(super) fn applies_its_own(&self, app: &App, seat: i32) -> bool {
+        self.search_on(app, false) && self.search.busy() && app.settings().duel.ai_seat == seat
     }
 
     /// Why the person does not end the turn now: the app is at it. An End turn pressed twice ended their own next one.

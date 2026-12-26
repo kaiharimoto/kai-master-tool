@@ -607,7 +607,14 @@ fn foot(v: &View<'_>, width: i32) -> Option<Node> {
         // The app takes its turns by itself: whose it is, and nothing to hand over.
         AiCue::YourMove if duels.the_apps_seat(app).is_some() => {
             let (who, its) = duels.the_apps_seat(app).unwrap_or_default();
-            let whose = if its { format!("{who}'s turn") } else { "Your turn".to_string() };
+            let rolls = duels.state().and_then(|s| s.opening.as_ref()).is_some_and(|o| !o.decided());
+            let whose = if rolls {
+                String::new()
+            } else if its {
+                format!("{who}'s turn")
+            } else {
+                "Your turn".to_string()
+            };
             vec![says(&whose, false)]
         }
         AiCue::YourMove => {

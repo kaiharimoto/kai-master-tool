@@ -609,7 +609,9 @@ fn its_attack_is_seen_before_what_it_comes_to() {
             let attacks =
                 |e: &neue_core::duel::log::DuelEntry| matches!(e.action, DuelAction::Attack(_)) && e.seat == Some(1);
             made.set(game.entries.iter().filter(|e| attacks(e)).count());
-            seen.set(seen.get() + usize::from(game.entries.last().is_some_and(attacks)));
+            let shows = game.entries.last().is_some_and(attacks);
+            seen.set(seen.get() + usize::from(shows));
+            assert!(!shows || !t.window.has("duel:battle:apply"), "it applies its own battles");
             t.state().turn == turn && idle(t)
         });
     }
