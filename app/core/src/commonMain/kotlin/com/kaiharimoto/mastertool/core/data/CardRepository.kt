@@ -141,7 +141,8 @@ class CardRepository(
         // A pool stored before 1.1.0 has no release data (Phase B): fetched again once, whatever its age.
         if (!force && !current.isEmpty && record()?.misc == true) {
             val age = current.lastSyncEpochMs?.let { clock() - it }
-            if (age != null && age < maxAgeMs) {
+            // Fetched in a time still to come, while the clock stood ahead, it is not young (B1307); a clock put right by a little is.
+            if (age != null && age in -AN_HOUR_MS until maxAgeMs) {
                 return SyncResult.UpToDate(current.cardCount)
             }
         }
@@ -223,6 +224,8 @@ class CardRepository(
     companion object {
         /** Banlists move monthly; a week keeps the pool fresh without nagging. */
         const val DEFAULT_MAX_AGE_MS: Long = 7L * 24 * 60 * 60 * 1000
+
+        private const val AN_HOUR_MS = 3_600_000L
 
         /** Cards written between two reports of the saving's progress. */
         private const val SAVE_STEP = 500
