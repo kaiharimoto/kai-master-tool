@@ -770,7 +770,7 @@ impl Shell {
         let page = self.shown();
         let typing = page
             .typing()
-            .or_else(|| page.typing_over())
+            .or_else(|| page.typing_over(app))
             .filter(|_| app.builder.form.touch() && !app.covered())
             .map(str::to_string);
         // Every box round it that scrolls down, whole: one inside another is cut as the other is scrolled, and has not changed.

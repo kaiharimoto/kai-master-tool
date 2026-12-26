@@ -97,6 +97,11 @@ impl Filling {
         parts::edits(&mut self.writing, change)
     }
 
+    /// What the field being written is called.
+    pub(crate) fn written(&self) -> Option<&str> {
+        self.writing.as_ref().map(|w| w.name.as_str())
+    }
+
     /// The keys taken from it.
     pub(crate) fn let_go(&mut self) {
         self.writing = None;

@@ -41,7 +41,7 @@ impl Page for Nested {
         scrolls(kit, app, OUTER, 500.0, vec![space(kit, 400.0), inner, space(kit, 2_000.0)])
     }
 
-    fn typing_over(&self) -> Option<&str> {
+    fn typing_over<'a>(&'a self, _app: &'a App) -> Option<&'a str> {
         Some(FIELD)
     }
 }

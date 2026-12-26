@@ -442,6 +442,8 @@ pub struct BuilderState {
     /// How tall the pool's header was last laid out on an upright phone, in dp: what the dock's Split keeps room for
     /// (`TallBuilder`'s `header`).
     pub pool_header: Cell<f32>,
+    /// How much of the page's foot the soft keyboard covers while something of the page is typed, in pixels.
+    pub(crate) covered: Cell<i32>,
     /// The part of a phone's pool on show (`PhonePool`'s `tab`).
     pub dock_pane: DockPane,
     /// The group being drawn up, while one is (`groupDraft`): a click on a card of the deck puts it in or takes it out.
@@ -577,6 +579,7 @@ impl BuilderState {
             judged: None,
             effect: None,
             fetching: false,
+            covered: Cell::new(0),
             chosen: None,
             cards: Arc::new(CardIndex::build(cards)),
             loads: 0,
@@ -1418,12 +1421,14 @@ fn panes(kit: &Kit, state: &BuilderState, faces: &Faces, frame: &Frame, docked: 
     let px = |dp: i32| physical(dp, frame.density, state.prefs.scale);
     let budget = frame.budget;
     let mut row = Vec::new();
+    // What the soft keyboard leaves of the panes' height; the deck keeps its own.
+    let clear = (frame.height - state.covered.get()).max(0);
     if budget.pool > 0 {
         // The pool's cells are the deck's card at the size that fills its column (`deckCardWidth`).
         let card = frame.pool_card();
         row.push(
-            pool(kit, state, faces, frame, card, px(budget.pool), frame.height)
-                .with(Modifier::FillMaxHeight)
+            pool(kit, state, faces, frame, card, px(budget.pool), clear)
+                .with(Modifier::Height(clear))
                 .outside(vec![Modifier::Named(POOL.into()), Modifier::Width(px(budget.pool))]),
         );
         row.push(Node::space().with(Modifier::Width(px(pane_budget::PANE_GAP))));
@@ -1434,8 +1439,9 @@ fn panes(kit: &Kit, state: &BuilderState, faces: &Faces, frame: &Frame, docked: 
     }
     if budget.column > 0 {
         row.push(Node::space().with(Modifier::Width(px(pane_budget::PANE_GAP))));
-        let column = side_column(kit, state, faces, budget.holds, (px(budget.column), frame.height), docked);
-        row.push(column.with(Modifier::FillMaxHeight).outside(vec![Modifier::Width(px(budget.column))]));
+        let tall = if budget.holds == Holds::Ai { frame.height } else { clear };
+        let column = side_column(kit, state, faces, budget.holds, (px(budget.column), tall), docked);
+        row.push(column.with(Modifier::Height(tall)).outside(vec![Modifier::Width(px(budget.column))]));
     }
     let margin = px(pane_budget::MARGIN);
     let page = Node::row(0, Bias::START, row).with(Modifier::FillMaxSize).with(Modifier::Padding(margin, 0, margin, 0));
@@ -1443,12 +1449,15 @@ fn panes(kit: &Kit, state: &BuilderState, faces: &Faces, frame: &Frame, docked: 
     // The panes the width hid, out over the deck when asked for: the deck is not fitted again, so no card jumps.
     if state.pool_out && budget.pool_layer {
         let width = px(budget.pool_layer_width());
-        let cards = pool(kit, state, faces, frame, frame.pool_card(), width, frame.height).named(POOL);
+        let cards = pool(kit, state, faces, frame, frame.pool_card(), width, clear).named(POOL);
+        let cards = cards.outside(vec![Modifier::Height(clear)]);
         layers.extend(panes::layer(kit, cards, (0, width, frame.height), margin));
     }
     if state.column_out && budget.column_layer {
         let width = px(budget.column_layer_width());
-        let column = side_column(kit, state, faces, budget.holds, (width, frame.height), docked);
+        let tall = if budget.holds == Holds::Ai { frame.height } else { clear };
+        let column = side_column(kit, state, faces, budget.holds, (width, tall), docked);
+        let column = column.outside(vec![Modifier::Height(tall)]);
         let left = frame.deck_left + frame.deck_width + margin - width - 2 * margin;
         layers.extend(panes::layer(kit, column, (left, width, frame.height), margin));
     }
@@ -1558,7 +1567,8 @@ fn lying(kit: &Kit, state: &BuilderState, faces: &Faces, frame: &Frame) -> Node 
     let margin = kit.px(phone::MARGIN_DP as f32);
     let pool = frame.deck_left - margin - if frame.budget.pool > 0 { kit.px(pane_budget::RULE) } else { 0 };
     if pool > 0 {
-        row.push(phone_pool(kit, state, faces, frame, pool, frame.height));
+        let clear = (frame.height - state.covered.get()).max(0);
+        row.push(phone_pool(kit, state, faces, frame, pool, clear).outside(vec![Modifier::Height(clear)]));
         row.push(Node::space().with(Modifier::Width(kit.px(pane_budget::RULE))));
     }
     let deck = deck(kit, state, faces, frame).outside(vec![Modifier::Padding(margin, 0, margin, 0)]);
@@ -1587,7 +1597,10 @@ fn upright(kit: &Kit, state: &BuilderState, faces: &Faces, frame: &Frame) -> Nod
         .map(|stop| (format!("{DOCK}{}", stop.name()), phone::stop_words(*stop), None, *stop == dock.stop))
         .collect();
     let width = frame.deck_width + 2 * margin;
-    let below = dock.shown - kit.px(phone::ROW_DP as f32);
+    // The soft keyboard lifts it, and it is no taller than what that leaves.
+    let covered = state.covered.get();
+    let shown = dock.shown.min(dock.metrics.window_height as i32 - covered).max(0);
+    let below = shown - kit.px(phone::ROW_DP as f32);
     let mut parts = vec![tabs(kit, stops, margin, 0).named(dock::GRAB).outside(vec![state.zen.quiet()])];
     if below > 0 {
         parts.push(phone_pool(kit, state, faces, frame, width, below).weighted(1.0, true));
@@ -1596,10 +1609,10 @@ fn upright(kit: &Kit, state: &BuilderState, faces: &Faces, frame: &Frame) -> Nod
     // `TallBuilder`'s dock is held (`.hold()`), so a raised card at the deck's foot goes under it.
     let docked = Node::column(0, Bias::START, parts)
         .with(Modifier::Width(width))
-        .with(Modifier::Height(dock.shown))
+        .with(Modifier::Height(shown))
         .with(Modifier::Ground(Ground::Paper(kit.colors.paper)))
         .with(Modifier::Clip);
-    let over = dock.metrics.window_height as i32 - dock.shown;
+    let over = dock.metrics.window_height as i32 - covered - shown;
     let mut stands = vec![Modifier::Above(height), Modifier::Width(width)];
     if dock.stop == PoolStop::Full {
         stands.push(state.zen.homeless());
@@ -1673,7 +1686,8 @@ fn pool(
         let most = if phone {
             px(FILTERS_MOST).min(((height - header_height) as f32 * PHONE_FILTER_SHARE) as i32)
         } else {
-            px(FILTERS_MOST)
+            // And never more than there is, as a soft keyboard may leave little.
+            px(FILTERS_MOST).min(height - header_height)
         };
         let filters = panel.draw().with(Modifier::Padding(pad, pad, pad, pad));
         let filters = if lying {

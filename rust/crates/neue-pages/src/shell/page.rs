@@ -398,7 +398,7 @@ pub trait Page {
 
     /// The field of its own that is typed in, in a part of the page that makes room for the soft keyboard by itself: it is
     /// brought into sight as [`Page::typing`]'s is, and the page keeps its size.
-    fn typing_over(&self) -> Option<&str> {
+    fn typing_over<'a>(&'a self, _app: &'a App) -> Option<&'a str> {
         None
     }
 

@@ -142,3 +142,57 @@ fn two_parts_stand_side_by_side_only_on_a_phone_lying_down() {
         }
     }
 }
+
+/// The box a field is typed in, and what stands round it on the builder, whose deck keeps its room (B1298): the filters' numbers
+/// and a group's name were typed blind under the keyboard of every phone, and of a tablet lying down.
+#[test]
+fn what_is_typed_on_the_builder_is_seen_over_the_keyboard() {
+    const LOW: &str = "pool:filter:atk:low";
+    let shapes = [
+        (Form::Phone { tall: false }, (2100, 945), 200),
+        (Form::Phone { tall: false }, (1680, 945), 200),
+        (Form::Phone { tall: true }, (1080, 2400), 300),
+        (Form::Tablet, (3360, 2100), 350),
+    ];
+    for (form, size, keyboard) in shapes {
+        for field in [LOW, "draft:name"] {
+            let mut w = Window::over(form, size, 2.625, PageId::Builder);
+            if field == LOW {
+                w.hands.app.builder.prefs.filters_open = true;
+                w.settled();
+                w.settled();
+                let lists = ["scroll:pool-filters", "scroll:pool-head"];
+                let list = lists.into_iter().find(|list| w.hands.page.whole(list).is_some()).expect("the filters' box");
+                let (at, r) = (w.hands.page.whole(LOW).expect("the field"), w.hands.page.whole(list).expect("its box"));
+                let was = w.hands.app.scrolls.get(list).copied().unwrap_or_default();
+                w.hands.app.scrolls.insert(list.into(), was + at[3] - r[3]);
+            } else {
+                w.hands.app.builder.set_groups(true);
+                w.hands.app.builder.start_draft(None);
+            }
+            w.settled();
+            w.settled();
+            w.tap(field);
+            assert!(w.hands.shell.field(&w.hands.app).is_some(), "{form:?}: {field} has the keys");
+            let deck = |w: &Window| w.hands.page.whole("card:main:0");
+            let stood = deck(&w);
+            w.hands.app.ime = (keyboard as f32 * 2.625) as i32;
+            for _ in 0..3 {
+                w.settled();
+            }
+            let clear = (size.1 - w.hands.app.ime) as f32;
+            let seen = w.hands.page.press_at(field).expect("the field");
+            let whole = w.hands.page.whole(field).expect("the field");
+            // Its words, which stand in its middle.
+            let words = f32::midpoint(whole[1], whole[3]) + 8.0 * 2.625;
+            assert!(
+                seen[3] <= clear && seen[3] >= words && seen[1] <= whole[1] + 1.0,
+                "{form:?} {size:?}: {field} {whole:?}, seen {seen:?}, clear above {clear}"
+            );
+            assert_eq!(deck(&w), stood, "{form:?}: no card of the deck jumps");
+            w.typed("7");
+            w.settled();
+            assert!(w.hands.shell.field(&w.hands.app).is_some_and(|said| said.ends_with('7')));
+        }
+    }
+}

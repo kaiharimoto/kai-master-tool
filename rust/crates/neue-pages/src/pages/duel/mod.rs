@@ -787,7 +787,7 @@ impl Page for Duel {
     }
 
     /// The Shortcut window's own fields: it makes room for the keyboard by itself, and the table stays as it is.
-    fn typing_over(&self) -> Option<&str> {
+    fn typing_over<'a>(&'a self, _app: &'a App) -> Option<&'a str> {
         self.writing.as_ref().map(|w| w.name.as_str()).filter(|name| name.starts_with(shortcut_window::WINDOW))
     }
 
