@@ -2,8 +2,7 @@
 """A year of use on several devices, over a synced folder as people's folders are (docs/rust/R8.md). What fortnight.py leaves out:
 
     two_years.py <folder> --home <a folder Kotlin wrote> --classpath <file> --rust <test program> --cut <librename-cut.so>
-                 [--devices rk,kk,rkr] [--minutes 60] [--seed 1] [--late] [--before] [--older <file>] [--one-name <n>]
-                 [--full <n> [--full-place]]
+                 [--devices rk,kk,rkr] [--minutes 60] [--seed 1] [--late] [--before] [--older <file>]
 
 The devices are fortnight.py's own (FortnightDevice, and its twin in Rust), a letter each: k for Kotlin's app, r for one switched to
 Rust's after its first sync, and o for a Kotlin app of the release before (--older, its class path), which is brought up to the others'
@@ -16,21 +15,12 @@ brains and seminars, 12 webs and 400 games), and each of the others begins with 
   - with --late each has a copy of the synced folder of its own, as a cloud's program keeps one: what changed reaches the others in
     any order, some of it later, some of it cut short at first
 
-With --one-name the device of that number (from 1; not the first) keeps its data on a disk that has one file for `Notes` and `notes`
-(one_name.py), and files are given names that differ from their own, or from another's, in capitals alone.
-
-With --full the device of that number (from 1) keeps its data on a small disk of its own, which is full for a day or so in every other
-round: it syncs, is written in, has things deleted on it and is opened anew meanwhile, and what of that is refused is no fault. Then
-there is room again, and the round is asked what every round is. With --full-place its copy of the synced folder (--late) lies on
-that disk too. It wants root, for the disk.
-
 After each round everything arrives, all sync until there is no more to say, and it is asked that all hold the same, and of every
 thing touched: what the last to know of it wrote is there, nothing that was written over or deleted is back, no version of a deck
 that two changed is gone; and that whatever nobody touched is as it was. With --before the Kotlin app
 is one of before B900 was mended, and what it loses is counted apart, as it is while a device is an o. How long the syncs took is said at the end.
 tools/rewrite/two-years.sh builds what this needs and runs it."""
 import argparse
-import errno
 import hashlib
 import json
 import os
@@ -127,36 +117,9 @@ class Copy(Device):
         if args.late:
             self.place = f"{base}/{self.name}/place"
         self.had, self.book, self.began = {}, {}, 0.0
-        self.one_name = args.one_name == n + 1
-        if self.one_name:
-            os.makedirs(f"{base}/{self.name}/disk")
-            os.makedirs(self.data)
-            subprocess.Popen([sys.executable, f"{HERE}/one_name.py", f"{base}/{self.name}/disk", self.data], start_new_session=True)
-            while not os.path.ismount(self.data):
-                time.sleep(0.1)
-        self.full = args.full == n + 1
-        if self.full:
-            self.disk = f"{base}/{self.name}/xdg"
-            os.makedirs(self.disk)
-            # As large as a year and what is made in it, twice where the synced folder lies there too.
-            with open(f"{self.disk}.img", "wb") as image:
-                image.truncate((900 if args.full_place else 400) << 20)
-            subprocess.run(["mkfs.ext4", "-q", "-m", "0", "-N", "100000", f"{self.disk}.img"], check=True)
-            subprocess.run(["mount", "-o", "loop", f"{self.disk}.img", self.disk], check=True)
-            if args.full_place:
-                self.place = f"{self.disk}/place"
         self.args = argparse.Namespace(**vars(args))
         # What it wrote last, which it may take back: the way to write it, what was there before, and what stands now.
         self.last = None
-
-    def read(self, path):
-        """By exactly its own name, which a disk with one for both does not ask for."""
-        at = self.file(path)
-        while self.one_name and len(at) > len(self.data):
-            at, name = os.path.split(at)
-            if not os.path.isdir(at) or name not in os.listdir(at):
-                return None
-        return super().read(path)
 
     def tells(self, now, what):
         self.began = time.monotonic()
@@ -168,36 +131,12 @@ class Copy(Device):
         if held is None:
             os.remove(self.file(path))
             return
-        beside = f"{self.data}/harness.tmp" if self.one_name or self.full else f"{self.base}/tmp/{self.name}"
-        try:
-            with open(beside, "wb") as file:
-                file.write(held)
-        except OSError:
-            os.remove(beside)
-            raise
+        beside = f"{self.base}/tmp/{self.name}"
+        with open(beside, "wb") as file:
+            file.write(held)
         self.stamp(beside, now)
         os.makedirs(os.path.dirname(self.file(path)), exist_ok=True)
         os.replace(beside, self.file(path))
-
-
-    def fills(self, left):
-        """The disk is full but for `left` bytes."""
-        with open(f"{self.disk}/ballast", "ab", buffering=0) as ballast:
-            for size in (1 << 20, 4096):
-                while True:
-                    free = os.statvfs(self.disk)
-                    if free.f_bavail * free.f_frsize < left + size:
-                        break
-                    try:
-                        ballast.write(b"\0" * size)
-                    except OSError as why:
-                        if why.errno != errno.ENOSPC:
-                            raise
-                        break
-                os.fsync(ballast.fileno())
-
-    def empties(self):
-        os.remove(f"{self.disk}/ballast")
 
 
 class Cloud:
@@ -240,16 +179,8 @@ class Cloud:
                     # Cut short: the rest comes with a later pass.
                     self.short += 1
                     theirs = theirs[:len(theirs) // 2]
-                try:
-                    with open(f"{at}.part", "wb") as file:
-                        file.write(theirs)
-                except OSError as why:
-                    # It comes when there is room.
-                    os.remove(f"{at}.part")
-                    if why.errno != errno.ENOSPC or whole:
-                        raise
-                    continue
-                os.replace(f"{at}.part", at)
+                with open(at, "wb") as file:
+                    file.write(theirs)
                 self.has(d, path, hashlib.sha256(theirs).hexdigest())
 
     @staticmethod
@@ -304,15 +235,11 @@ class Years:
         self.wrote, self.over, self.files = {}, {}, set()
         self.gone, self.kept, self.by, self.crossed, self.unseen, self.back = set(), set(), {}, False, [], set()
         self.times = {"k": [], "r": []}
-        self.told = {"at once": 0, "during a sync": 0, "refused for a while": 0, "decks gone whole": 0, "taken back": 0, "edits": 0, "renamed in capitals": 0, "beside one in capitals": 0,
-                     "days with a full disk": 0, "done on it": 0, "refused on it": 0, "opened on it": 0, "not opened on it": 0}
-        self.refusals = {}
+        self.told = {"at once": 0, "during a sync": 0, "refused for a while": 0, "decks gone whole": 0, "taken back": 0, "edits": 0}
         os.makedirs(f"{self.base}/place")
         os.makedirs(f"{self.base}/tmp")
         self.cloud = Cloud(self.r) if args.late else None
         self.updated = 0
-        # Every name given that differs from another in capitals alone.
-        self.capitals = set()
         # Every card's script touched in any round.
         self.scripts = set()
         self.devices = [Copy(args, self.base, n) for n in range(len(letters))]
@@ -412,10 +339,7 @@ class Years:
     # ---- what people do
 
     def any(self):
-        kinds = {"learned": 9, "shared": 3, "whole": 4, "new": 3, "gone": 2, "deck": 6, "web": 2, "settings": 1, "prep": 2}
-        if self.args.one_name:
-            kinds["capitals"] = 5
-        kind = self.r.choices(list(kinds), list(kinds.values()))[0]
+        kind = self.r.choices(["learned", "shared", "whole", "new", "gone", "deck", "web", "settings", "prep"], [9, 3, 4, 3, 2, 6, 2, 1, 2])[0]
         return kind, self.r.randrange(10_000)
 
     def edit(self, d, about, files=False):
@@ -462,10 +386,8 @@ class Years:
             path = path.format(self.tokens + 900_100_000 if "effects" in path else token)
             self.file(d, path, rewritten(path, self.like[like], token))
             self.say(f"  {d.name} makes {path}")
-        elif kind == "capitals":
-            self.named(d, which, token)
         elif kind == "gone":
-            made = [p for p in sorted(d.book) if p in self.whole or "tok-" in p.lower() and not p.startswith(("decks/", "webs/"))]
+            made = [p for p in sorted(d.book) if p in self.whole or "tok-" in p and not p.startswith(("decks/", "webs/"))]
             path = made[which % len(made)]
             if d.read(path) is not None:
                 self.file(d, path, None)
@@ -510,39 +432,6 @@ class Years:
                 games.append(dict(games[0], id=token, note="Made up"))
             self.tell(d, "prefs/prep.json", "prep", json.dumps(doc), text=json.dumps(doc))
             self.say(f"  {d.name} prep {token}")
-
-    def named(self, d, which, token):
-        """A World's file given a name that differs from its own in capitals alone, or another written beside it by such a name."""
-        like, folder = "world/made-up/files/one.js", "world/made-up/files/"
-        there = [p for p in sorted(d.book) if p.startswith(folder + "t") or p.startswith(folder + "T")]
-        there = [p for p in there if d.read(p) is not None]
-        if len(there) < 3:
-            path = f"{folder}{token}.js"
-            self.file(d, path, rewritten(path, self.like[like], token))
-            return self.say(f"  {d.name} makes {path}")
-        path = there[which % len(there)]
-        word = path[len(folder):]
-        # Never a name that was one before: what another device has by it is another thing.
-        free = [f"{folder}{a}{b}{c}{word[3:]}" for a in "tT" for b in "oO" for c in "kK"]
-        free = [p for p in free if p not in self.capitals and p not in d.book]
-        if not free:
-            return
-        name = self.r.choice(free)
-        self.capitals |= {name, path}
-        if d.one_name or self.r.random() < 0.6:
-            held = d.read(path)
-            os.rename(d.file(path), d.file(name))
-            d.stamp(d.file(name), self.now)
-            d.book[path], d.book[name] = None, held
-            self.notes(d, path, held, None)
-            self.notes(d, name, None, held)
-            self.told["renamed in capitals"] += 1
-            self.say(f"  {d.name} renames {path} to {name}")
-        else:
-            self.file(d, name, rewritten(name, self.like[like], token))
-            self.told["beside one in capitals"] += 1
-            self.say(f"  {d.name} makes {name} beside {path} {token}")
-        d.last = None
 
     def goes(self, d, other):
         """A deck deleted with everything kept for it, while `other`, who does not know, may write in some of it."""
@@ -639,11 +528,6 @@ class Years:
         first = self.devices[0]
         for d in self.devices[1:]:
             differ = [p for p in sorted(set(first.book) | set(d.book)) if first.book.get(p) != d.book.get(p)]
-            if d.one_name:
-                # Of two whose names differ in capitals alone it has one, and the other waits.
-                names = [p.lower() for p, held in first.book.items() if held is not None]
-                has = {p.lower() for p, held in d.book.items() if held is not None}
-                differ = [p for p in differ if d.book.get(p) is not None or names.count(p.lower()) < 2 or p.lower() not in has]
             if differ:
                 self.fault(f"not the same on {first.name} and {d.name}: {len(differ)}, {differ[:4]}")
 
@@ -689,84 +573,6 @@ class Years:
                 lost = [i for i in parts(path, base.get(path)) if i not in there and (path, i) not in self.wrote]
                 if lost:
                     self.fault(f"{path} has lost {len(lost)} that nobody touched: {lost[:3]}")
-
-    # ---- a day with a full disk
-
-    def tried(self, d, what):
-        """`what` on a full disk: that it is refused is no fault, that the app ends is."""
-        try:
-            what()
-            self.told["done on it"] += 1
-            return True
-        except (Fault, OSError) as why:
-            if isinstance(why, OSError) and why.errno != errno.ENOSPC:
-                raise
-            if d.proc.poll() is not None:
-                raise Fault(f"{d.name} ({d.engine}) ended on a full disk: {why}")
-            self.told["refused on it"] += 1
-            said = re.sub(r"[0-9a-f]{6,}|\d+", "#", str(why).replace(d.base, ""))[:160]
-            self.refusals[said] = self.refusals.get(said, 0) + 1
-            self.say(f"  {d.name} could not: {str(why)[:300]}")
-            return False
-
-    def looked(self, d, before):
-        """What `d` holds after something was refused: what of it was done all the same is known as done."""
-        self.looks(d)
-        for path in sorted(set(before) | set(d.book)):
-            if path.startswith("decks/") and before.get(path) != d.book.get(path):
-                self.notes(d, path, before.get(path), d.book.get(path))
-
-    def full_day(self):
-        r, others = self.r, [d for d in self.devices if not d.full]
-        d = next(d for d in self.devices if d.full)
-        left = r.choice([0, 0, 4096, 40_960, 409_600, 2 << 20])
-        self.told["days with a full disk"] += 1
-        self.say(f"  {d.name}'s disk is full but for {left}")
-        d.fills(left)
-        d.last, shut = None, False
-        for _ in range(r.randint(4, 10)):
-            self.now += r.randint(30, 200) * MINUTE
-            for _ in range(r.randint(0, 3)):
-                self.edit(r.choice(others), self.any())
-            if r.random() < 0.6:
-                self.syncs(r.sample(others, r.randint(1, len(others))), False)
-            if r.random() < 0.3:
-                # Something else on it is written, or goes: what is left is never the same for long.
-                d.empties()
-                d.fills(r.choice([0, 4096, 40_960, 409_600]))
-            what = r.random()
-            if what < 0.2 or shut:
-                if not shut:
-                    self.tried(d, lambda: d.do(self.now, "close"))
-                    d.proc.kill()
-                    d.proc.wait()
-                shut = True
-                try:
-                    d.start("kotlin" if d.engine == "kotlin" else "rust", self.now)
-                    self.looks(d)
-                    self.told["opened on it"] += 1
-                    shut = False
-                except (Fault, OSError, TypeError, BrokenPipeError) as why:
-                    d.proc.kill()
-                    d.proc.wait()
-                    self.told["not opened on it"] += 1
-                    self.say(f"  {d.name} does not open: {str(why)[:300]}")
-            elif what < 0.45:
-                about = self.any()
-                while about[0] in ("web", "settings", "prep"):
-                    about = self.any()
-                before = dict(d.book)
-                if not self.tried(d, lambda: self.edit(d, about)):
-                    self.tried(d, lambda: self.looked(d, before))
-            else:
-                self.tried(d, lambda: self.syncs([d], False))
-                self.tried(d, lambda: self.looks(d))
-        d.empties()
-        self.say(f"  {d.name} has room again")
-        if shut:
-            d.start("kotlin" if d.engine == "kotlin" else "rust", self.now)
-        d.last = None
-        self.looks(d)
 
     # ---- the whole of it
 
@@ -839,8 +645,6 @@ class Years:
             else:
                 some = self.devices if what < 0.95 else [r.choice(self.devices)]
                 self.syncs(some, False, during=r.random() < 0.4)
-        if self.args.full and self.rounds % 2:
-            self.full_day()
         self.settle()
         self.judged(base)
 
@@ -856,12 +660,7 @@ def main():
     p.add_argument("--late", action="store_true")
     p.add_argument("--before", action="store_true", help="the Kotlin app of --classpath is one of before B900 was mended")
     p.add_argument("--older", help="the class path of a Kotlin app of before B900 was mended, for a device that is an o")
-    p.add_argument("--one-name", type=int, default=0, help="the device, from 2, whose disk has one file for two names that differ in capitals")
-    p.add_argument("--full", type=int, default=0, help="the device, from 1, whose disk is full for a day in every other round")
-    p.add_argument("--full-place", action="store_true", help="its copy of the synced folder lies on that disk too")
     args = p.parse_args()
-    if args.full_place and not (args.full and args.late):
-        p.error("--full-place wants --full and --late")
     if "o" in args.devices and not args.older:
         p.error("an o wants --older")
     args.folder = os.path.realpath(args.folder)
@@ -885,17 +684,10 @@ def main():
             for d in play.devices:
                 if d.proc and d.proc.poll() is None:
                     d.proc.kill()
-                    d.proc.wait()
-                if d.one_name:
-                    subprocess.run(["fusermount", "-u", d.data], check=False)
-                if d.full:
-                    subprocess.run(["umount", d.disk], check=False)
         # Two of Kotlin's are the measure: what goes wrong there too is Kotlin's.
         wrong += len(play.wrong) if "r" in letters or "o" in letters else 0
         told = ", ".join(f"{n} {what}" for what, n in play.told.items())
         print(f"{letters}: {play.rounds} rounds{f' (updated after {play.updated})' if play.updated else ''}, {len(play.wrong)} wrong, {len(play.unseen)} lost unseen; {told}" + (f", {play.cloud.short} cut short" if play.cloud else ""))
-        for said, n in sorted(play.refusals.items(), key=lambda one: -one[1])[:12]:
-            print(f"    refused {n} times: {said}")
         for engine, took in play.times.items():
             if took:
                 print(f"    {'Kotlin' if engine == 'k' else 'Rust'}: {len(took)} syncs, {statistics.median(took):.2f} s each and {max(took):.2f} at the most")

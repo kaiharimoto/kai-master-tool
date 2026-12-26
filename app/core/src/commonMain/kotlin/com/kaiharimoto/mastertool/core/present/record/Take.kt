@@ -33,7 +33,7 @@ data class TakeEvent(
         const val INK_CLEAR = "INK_CLEAR"
         /** A moment the creator marked, for a chapter or a cut. */
         const val MARK = "MARK"
-        /** Another app took the microphone, or the phone's own switch turned it off: from here on the take has no sound (B993). */
+        /** Another app took the microphone: from here on the take has no sound (B993). */
         const val MIC_OFF = "MIC_OFF"
         /** The microphone is this app's again. */
         const val MIC_ON = "MIC_ON"
@@ -156,7 +156,7 @@ object TakeTimeline {
     /** Frames a second as they are drawn: [fps], or a take's own 30 where a damaged one says none (B55). */
     fun rate(fps: Int): Int = if (fps > 0) fps else 30
 
-    /** The parts of a take of [durationMs] with no sound because another app had the microphone or it was off, from and to in take ms. */
+    /** The parts of a take of [durationMs] with no sound because another app had the microphone, from and to in take ms. */
     fun silences(events: List<TakeEvent>, durationMs: Long): List<Pair<Long, Long>> {
         val out = ArrayList<Pair<Long, Long>>()
         var since: Long? = null

@@ -209,7 +209,6 @@ class OperatorDecisionsTest {
         assertEquals("{\"changes\":[{", store.readText(), "left as it is")
         val off = call(OperatorTools.SET_PREFS, """{"patch":{"operator":{"on":false}}}""")
         assertFalse(off.error, off.text)
-        assertEquals("{\"changes\":[{", store.readText(), "and not written over with that change alone (B1102)")
         assertTrue(store.delete())
         val applied = call(OperatorTools.SET_PREFS, """{"patch":{"duel":{"facing":true}}}""")
         assertFalse(applied.error, applied.text)
@@ -234,20 +233,6 @@ class OperatorDecisionsTest {
         h.ai.files.words = { it.readText() }
         assertTrue(r.error, r.text)
         assertTrue(CrewReview.read(asked.readText()).single().pending, "it waits still")
-    }
-
-    /** B1102: held at the moment it is written down, a change is known to the law all the same, and goes with the next. */
-    @Test
-    fun aChangeThatCouldNotBeWrittenDownIsKnownAndGoesWithTheNext() = runBlocking {
-        val h = fresh()
-        val at = "${OperatorLog.FOLDER}/${ClaudeSettings.FILE}"
-        val store = File(Platform.dataDir, at).also { it.deleteRecursively(); assertTrue(it.mkdirs()) }
-        h.operator.keepSettings(listOf(SettingChange(now, "made.first", "1", "2")))
-        assertTrue(store.isDirectory && store.delete())
-        assertEquals(listOf("made.first"), h.operator.settingDecisions().all.map { it.what }.filter { it.startsWith("made.") })
-        h.operator.keepSettings(listOf(SettingChange(now, "made.second", "1", "2")))
-        assertEquals(listOf("made.first", "made.second"), ClaudeSettings.known(store.readText())!!.map { it.path })
-        assertEquals(2, h.operator.settingDecisions().all.count { it.what.startsWith("made.") }, "each once")
     }
 
     private companion object {

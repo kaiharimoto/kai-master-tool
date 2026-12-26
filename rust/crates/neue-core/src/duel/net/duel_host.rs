@@ -17,12 +17,11 @@ use crate::duel::effects::script_book::ScriptBook;
 use crate::duel::log::{Acted, DuelGame, SeatSetup};
 use crate::duel::provenance::Provenance;
 use crate::duel::reach::DuelReach;
-use crate::duel::record::duel_results;
 use crate::duel::rules::{self, Outcome};
 use crate::duel::shortcuts::NO_SHORTCUTS;
 use crate::duel::state::{DuelState, PileKind, ResponseWindow, ZoneKind};
 use crate::duel::text::words::{self, seat_name};
-use crate::duel::verbs::{self, Cancels, CardKind, DuelCatalog, DuelVerb, With, name_of};
+use crate::duel::verbs::{self, Cancels, CardKind, DuelCatalog, DuelVerb, With};
 use crate::duel::view::{DuelSight, DuelView};
 use crate::duel::word::Word;
 use crate::kotlin;
@@ -94,8 +93,7 @@ pub const MOVED_ON: &str = "The table moved on while that was on its way. Look a
 
 /// `DuelHost.late(game, seat, actions, seen)`: why moves made by a seat at the table as it stood at entry `seen` are not made now,
 /// or none. Over a slow line the table a guest acts on is one that was: a Pass would answer a window they never saw, and a link
-/// resolved by both players at once would take the one under it too. Nor is a window answered that has closed: whoever opened it
-/// has gone on. Every other move names its cards, and is held to those.
+/// resolved by both players at once would take the one under it too. Every other move names its cards, and is held to those.
 ///
 /// # Errors
 ///
@@ -108,8 +106,8 @@ pub fn late(
 ) -> Result<Option<&'static str>, Thrown> {
     let cursor = i32::try_from(game.cursor).expect("a log");
     let Some(seen) = seen.filter(|seen| *seen != cursor) else { return Ok(None) };
-    let stands = game.state.window.as_ref().is_some_and(|w| w.responder == seat && w.entry < seen);
-    if !stands && actions.iter().any(|a| matches!(a, DuelAction::Answer(_))) {
+    let window = game.state.window.as_ref().filter(|w| w.responder == seat && w.entry >= seen);
+    if window.is_some() && actions.iter().any(|a| matches!(a, DuelAction::Answer(_))) {
         return Ok(Some(MOVED_ON));
     }
     let chain = |a: &DuelAction| matches!(a, DuelAction::ChainResolve | DuelAction::ChainClear | DuelAction::Negate(_));
@@ -238,51 +236,6 @@ fn cut_word(word: &Word) -> Word {
     if kotlin::length(word) <= MAX_TEXT { word.clone() } else { Word::from(cut(word)) }
 }
 
-const NOT_THERE: &str = "That card is no longer in the deck";
-/// `TAKE_IT_OUT`: why a card is not used where it lies in an open Deck: shown there, its place would be told.
-pub const TAKE_IT_OUT: &str = "Take that card out of your Deck first";
-
-/// `ONE_AT_A_TIME`: why a message that names a card in an open Deck does nothing else inside that Deck: the two together would
-/// tell where the card lay.
-pub const ONE_AT_A_TIME: &str = "Take that card out of your Deck first, and do the rest after it";
-
-/// Whether a Deck tells nothing now, and answers nothing.
-fn silent(s: &DuelState) -> bool {
-    s.before_turn_one() || duel_results::ending(s).is_some()
-}
-
-/// `DuelHost.deck(s, seat, catalog)`: what is in a seat's own Deck, for them alone while it lies open on their screen: its cards
-/// by name, and of one name by passcode, so nothing of its order is in it. None before anybody has chosen who goes first, when
-/// what is missing would tell their hand, and none once the duel is over.
-#[must_use]
-pub fn deck(s: &DuelState, seat: i32, catalog: &dyn DuelCatalog) -> Vec<i32> {
-    if silent(s) {
-        return Vec::new();
-    }
-    let Ok(held) = s.seat(seat) else { return Vec::new() };
-    let cards = held.deck.iter().filter_map(|uid| s.cards.get(*uid));
-    let mut cards: Vec<(String, i32)> = cards.map(|card| (name_of(catalog, card), card.code)).collect();
-    cards.sort_by(|a, b| kotlin::compare(&a.0, &b.0).then(a.1.cmp(&b.1)));
-    cards.into_iter().map(|(_, code)| code).collect()
-}
-
-/// Whether somebody knows where a card lies.
-fn placed(s: &DuelState, uid: i32) -> bool {
-    s.seen.0.iter().any(|(of, seats)| *of == uid && !seats.0.is_empty())
-}
-
-/// Whether taking a card out of a Deck would show whether it lay over or under one whose place somebody knows: one with unknown
-/// cards on both sides.
-fn tells_places(s: &DuelState, seat: i32) -> bool {
-    let Ok(held) = s.seat(seat) else { return false };
-    let known: Vec<bool> = held.deck.iter().map(|uid| placed(s, *uid)).collect();
-    let unknown = |known: &bool| !known;
-    match (known.iter().position(unknown), known.iter().rposition(unknown)) {
-        (Some(first), Some(last)) => known[first..last].contains(&true),
-        _ => false,
-    }
-}
-
 /// A guest's moves being read against the table: its first problem ends the reading.
 struct Resolver<'a> {
     s: &'a DuelState,
@@ -290,12 +243,6 @@ struct Resolver<'a> {
     secret: i64,
     by_veil: Option<HashMap<i32, i32>>,
     problem: Option<String>,
-    /// What the guest was told is in its Deck, when it lies open there.
-    deck: Option<&'a [i32]>,
-    /// The cards named out of it, each by the ref that named it.
-    named: Vec<(i32, i32)>,
-    /// Some move of the message names one.
-    names: bool,
 }
 
 impl Resolver<'_> {
@@ -315,49 +262,15 @@ impl Resolver<'_> {
         by_veil.get(&reference).copied()
     }
 
-    /// The copy a named card stands for, taken out of the Deck by the first Move of it: any of that name, the host's to choose.
-    /// One nobody knows the place of comes first, then the lowest uid, so which it was says nothing of where it lay.
-    fn take(&mut self, reference: i32) {
-        let (Some((of, i)), Some(told)) = (duel_mirror::name_of(reference), self.deck) else { return };
-        if self.problem.is_some() || self.named.iter().any(|(r, _)| *r == reference) {
-            return;
-        }
-        let may = of == self.seat;
-        let code = usize::try_from(i).ok().and_then(|i| told.get(i)).filter(|_| may);
-        let held = self.s.seat(self.seat).ok();
-        let copy = held.zip(code).and_then(|(held, code)| {
-            let free = |uid: &&i32| {
-                let of_it = self.s.cards.get(**uid).is_some_and(|c| c.code == *code);
-                of_it && !self.named.iter().any(|(_, taken)| taken == *uid)
-            };
-            held.deck.iter().filter(free).min_by_key(|uid| (placed(self.s, **uid), **uid)).copied()
-        });
-        match copy {
-            Some(copy) => self.named.push((reference, copy)),
-            None => self.refuse(NOT_THERE),
-        }
-    }
-
     /// The card a ref names, or the ref itself once there is a problem.
     fn uid(&mut self, reference: i32) -> i32 {
         if self.problem.is_some() {
             return reference;
         }
-        if self.deck.is_some() && duel_mirror::name_of(reference).is_some() {
-            let taken = self.named.iter().find(|(r, _)| *r == reference).map(|(_, uid)| *uid);
-            if taken.is_none() {
-                self.refuse(TAKE_IT_OUT);
-            }
-            return taken.unwrap_or(reference);
-        }
-        if self.names && duel_mirror::deck_of(reference).is_some_and(|(seat, _)| seat == self.seat) {
-            self.refuse(ONE_AT_A_TIME);
-            return reference;
-        }
         if let Some((seat, i)) = duel_mirror::deck_of(reference) {
             let held = self.s.seat(seat).ok().and_then(|x| x.deck.get(usize::try_from(i).ok()?).copied());
             if held.is_none() {
-                self.refuse(NOT_THERE);
+                self.refuse("That card is no longer in the deck");
             }
             return held.unwrap_or(reference);
         }
@@ -366,26 +279,14 @@ impl Resolver<'_> {
                 self.refuse("No such card");
             } else if !DuelSight::sees(self.s, reference, Some(self.seat)) {
                 self.refuse("That card is not one you can see");
-            } else if self.in_own(reference) {
-                self.refuse(ONE_AT_A_TIME);
             }
             return reference;
         }
-        // Of a card in their Deck they are not shown, a veil says no more than one that stands for nothing.
         let held = self.veiled(reference);
-        let held = held.filter(|uid| !self.in_own(*uid) || DuelSight::sees(self.s, *uid, Some(self.seat)));
-        match held {
-            None => self.refuse("That card has moved out of reach"),
-            Some(uid) if self.in_own(uid) => self.refuse(ONE_AT_A_TIME),
-            Some(_) => {}
+        if held.is_none() {
+            self.refuse("That card has moved out of reach");
         }
         held.unwrap_or(reference)
-    }
-
-    /// Whether a card lies in the Deck a message names one out of. Said only of a card its player is shown: they know every
-    /// card's number, which goes by the decklist, so it would tell which of them were drawn.
-    fn in_own(&self, uid: i32) -> bool {
-        self.names && self.s.seat(self.seat).is_ok_and(|own| own.deck.contains(&uid))
     }
 
     fn one(&mut self, reference: Option<i32>) -> Option<i32> {
@@ -404,13 +305,6 @@ impl Resolver<'_> {
     fn place(&mut self, p: Place) -> Place {
         match p {
             Place::Under(u) => Place::Under(action::Under { host: self.uid(u.host), ..u }),
-            // On its top or at its bottom a card stays there whatever is taken from between.
-            Place::Pile(at) if self.names && at.seat == self.seat && at.kind == PileKind::Deck => {
-                if !matches!(at.at, None | Some(0 | -1)) {
-                    self.refuse(ONE_AT_A_TIME);
-                }
-                p
-            }
             other => other,
         }
     }
@@ -430,7 +324,6 @@ impl Resolver<'_> {
         let seat = self.seat;
         match a.clone() {
             A::Move(m) => {
-                self.take(m.uid);
                 let moved =
                     action::Move { uid: self.uid(m.uid), to: self.place(m.to), how: m.how.as_ref().map(cut_word), ..m };
                 self.reach(A::Move(moved))
@@ -527,39 +420,20 @@ impl Resolver<'_> {
     }
 }
 
-/// `DuelHost.resolve(s, seat, secret, actions, deck)`: another seat's moves with every ref turned into a card, each made that
+/// `DuelHost.resolve(s, seat, secret, actions)`: another seat's moves with every ref turned into a card, each made that
 /// seat's own.
 ///
 /// # Errors
 ///
 /// The first of them that names what the seat was never shown, or does what it may not, in words.
-pub fn resolve(
-    s: &DuelState,
-    seat: i32,
-    secret: i64,
-    actions: &[DuelAction],
-    deck: Option<&[i32]>,
-) -> Result<Vec<DuelAction>, String> {
+pub fn resolve(s: &DuelState, seat: i32, secret: i64, actions: &[DuelAction]) -> Result<Vec<DuelAction>, String> {
     if actions.len() > MAX_ACTIONS {
         return Err(format!("That is too many moves at once: at most {MAX_ACTIONS}"));
     }
-    let takes = |a: &DuelAction| matches!(a, DuelAction::Move(m) if duel_mirror::name_of(m.uid).is_some());
-    let names = deck.is_some() && actions.iter().any(takes);
-    // A Deck that tells nothing answers nothing, whatever else is asked beside it: before the roll is decided, what is missing
-    // from it would be the hand.
-    if names && silent(s) {
-        return Err(NOT_THERE.to_string());
-    }
-    let mut reading = Resolver { s, seat, secret, by_veil: None, problem: None, deck, named: Vec::new(), names };
+    let mut reading = Resolver { s, seat, secret, by_veil: None, problem: None };
     let mut active = s.active;
-    let mut out: Vec<DuelAction> = actions.iter().map(|a| reading.read(a, &mut active)).collect();
-    if let Some(why) = reading.problem {
-        return Err(why);
-    }
-    if !reading.named.is_empty() && tells_places(s, seat) {
-        out.insert(0, DuelAction::Shuffle(action::Shuffle { seat, pile: PileKind::Deck, salt: 0 }));
-    }
-    Ok(out)
+    let out = actions.iter().map(|a| reading.read(a, &mut active)).collect();
+    reading.problem.map_or(Ok(out), Err)
 }
 
 /// `DuelHost.update(game, seat, from, secret, catalog, takeBackFrom)`: everything a viewer is sent after a change; a seat,
@@ -583,8 +457,6 @@ pub fn update(
         waiting_for: game.state.window.as_ref().map(|w| w.responder),
         take_back_from,
         heard: None,
-        unmade: None,
-        deck: None,
     })
 }
 

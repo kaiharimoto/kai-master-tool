@@ -1,7 +1,7 @@
 //! What is behind More, the context, the quick settings and the words of Ai's panel, in every state each has: what they say,
 //! what they offer, and why what cannot be pressed cannot.
 
-use neue_pages_common as common;
+mod common;
 
 use common::ai::{DESK, ai, called, draft, found, keep, kept, long, open, results, send, show, window};
 use common::window::Window;

@@ -14,10 +14,8 @@ use neue_kit::press::Press;
 use skia_safe::textlayout::TextAlign;
 
 use crate::ai::crews::{self, Sleeps};
-use crate::parts::{Writing, figures};
+use crate::parts::Writing;
 use crate::shell::{App, Waker};
-use crate::study::halt::Halt;
-use crate::tools::Until;
 use crate::work::{Came, Work};
 
 /// Every control of it begins with this.
@@ -59,8 +57,6 @@ pub(super) struct Sleeping {
     doing: Vec<Work<Did>>,
     /// A sleep is under way.
     pub asleep: bool,
-    /// What ends whatever of it asks a model, there before that is begun.
-    halt: Halt,
     /// Its changes stand in the place of what it knows.
     reviewing: bool,
     minutes: String,
@@ -71,7 +67,9 @@ pub(super) struct Sleeping {
 
 impl Drop for Sleeping {
     fn drop(&mut self) {
-        self.halt.stop();
+        if self.asleep {
+            self.sleeps.stop(&self.deck);
+        }
     }
 }
 
@@ -94,7 +92,6 @@ impl Sleeping {
             looking: None,
             doing: Vec::new(),
             asleep: false,
-            halt: Halt::default(),
             reviewing: false,
             minutes: app.settings().ai.sleep.minutes.to_string(),
             cost: None,
@@ -106,11 +103,11 @@ impl Sleeping {
 
     /// The newest sleep read again. A Deep one that waits for its batch is asked after each time.
     pub fn look(&mut self) {
-        let (sleeps, deck, until) = (self.sleeps.clone(), self.deck.clone(), self.until());
+        let (sleeps, deck) = (self.sleeps.clone(), self.deck.clone());
         let looking = Work::begin("What Sleep did", self.waker.clone(), move |_, tell| {
             tell.say(Looked::Sleep(sleeps.sleeps(&deck).into_iter().next().map(Box::new)));
             tell.say(Looked::Suggested(sleeps.suggestion(&deck)));
-            if let Ok(Some(ended)) = sleeps.resume(&deck, &until) {
+            if let Ok(Some(ended)) = sleeps.resume(&deck) {
                 tell.say(Looked::Sleep(Some(Box::new(ended))));
             }
         });
@@ -118,12 +115,6 @@ impl Sleeping {
             Ok(work) => self.looking = Some(work),
             Err(why) => self.note = Some(why),
         }
-    }
-
-    /// Until this is let go of.
-    fn until(&self) -> Until {
-        let halt = self.halt.clone();
-        Box::new(move |ends| Box::new(halt.also(ends)))
     }
 
     fn does(&mut self, what: impl FnOnce(&dyn Sleeps, &str) -> Did + Send + 'static) -> bool {
@@ -140,14 +131,13 @@ impl Sleeping {
         }
     }
 
-    fn sleeps(&mut self, how: impl FnOnce(&dyn Sleeps, &str, &Until) -> Result<SleepRecord, String> + Send + 'static) {
-        let until = self.until();
-        self.asleep = self.does(move |sleeps, deck| Did::Slept(how(sleeps, deck, &until).map(Box::new)));
+    fn sleeps(&mut self, how: impl FnOnce(&dyn Sleeps, &str) -> Result<SleepRecord, String> + Send + 'static) {
+        self.asleep = self.does(move |sleeps, deck| Did::Slept(how(sleeps, deck).map(Box::new)));
     }
 
     /// What was typed for the minutes: digits, three at most.
     pub fn typed(&mut self, words: &str) -> &str {
-        self.minutes = figures(words, 3);
+        self.minutes = words.chars().filter(char::is_ascii_digit).take(3).collect();
         &self.minutes
     }
 
@@ -157,20 +147,20 @@ impl Sleeping {
     }
 
     fn minutes(&self) -> i32 {
-        kotlin::to_int_or_null(&self.minutes).unwrap_or(10)
+        self.minutes.parse().unwrap_or(10)
     }
 
     pub fn chose(&mut self, name: &str) {
         let minutes = self.minutes();
         match name {
-            LIGHT if !self.asleep => self.sleeps(|sleeps, deck, _| sleeps.light(deck)),
-            WITH_AI if !self.asleep => self.sleeps(move |sleeps, deck, until| sleeps.with_ai(deck, minutes, until)),
+            LIGHT if !self.asleep => self.sleeps(|sleeps, deck| sleeps.light(deck)),
+            WITH_AI if !self.asleep => self.sleeps(move |sleeps, deck| sleeps.with_ai(deck, minutes)),
             DEEP if self.asleep => {}
             // Its cost is said first; the person begins it.
             DEEP if self.cost.is_none() => _ = self.does(|sleeps, deck| Did::Cost(sleeps.estimate(deck))),
             DEEP => {
                 self.cost = None;
-                self.sleeps(move |sleeps, deck, until| sleeps.deep(deck, minutes, until));
+                self.sleeps(move |sleeps, deck| sleeps.deep(deck, minutes));
             }
             REVIEW => self.reviewing = !self.reviewing,
             _ => {

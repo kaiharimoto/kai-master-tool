@@ -807,13 +807,6 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "guide-style",
         file: MATH,
-        from: "const DEPTH: usize = 300;",
-        to: "const DEPTH: usize = 301;",
-        what: "a formula one deeper read",
-    },
-    Mutant {
-        lane: "guide-style",
-        file: MATH,
         from: "        at > 0 && digit(at - 1) && (1..=3).all(|k| digit(at + k)) && !digit(at + 4)",
         to: "        at > 0 && digit(at - 1) && digit(at + 1)",
         what: "a function's parts read as thousands",

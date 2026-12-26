@@ -10,6 +10,7 @@ import com.kaiharimoto.mastertool.core.duel.record.DuelResults
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**

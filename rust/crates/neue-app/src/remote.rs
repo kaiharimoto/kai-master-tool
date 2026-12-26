@@ -3,7 +3,7 @@
 //! the window opens; nothing listens until the person opens it.
 
 use std::net::IpAddr;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::Arc;
 
 use neue_ai::remote::ai_files::AiFiles;
 use neue_ai::remote::desk::OpenDeck;
@@ -11,13 +11,11 @@ use neue_ai::remote::remote_door::{Around, RemoteDoor};
 use neue_ai::remote::standing::{Now as Told, Standing};
 use neue_core::ai::crew::crew_review::CrewWrite;
 use neue_core::ai::crew::unwatched::Unwatched;
-use neue_core::ai::remote::remote_devices::RemoteDevice;
 use neue_net::identity::{Identity, Signs};
 use neue_net::remote_server;
 use neue_operator::desk::CrewWrites;
 use neue_pages::library::now;
 use neue_pages::remote::{Desk, Now, Paired};
-use neue_pages::shell::Waker;
 use neue_store::secrets::Secrets;
 
 use neue_runs::crews::Runs;
@@ -30,14 +28,6 @@ struct Here {
     secrets: Secrets,
     log: fn(&str),
     addresses: fn() -> Vec<(String, IpAddr)>,
-    newly: Newly,
-}
-
-/// The phones paired that the window was not told of yet, and what wakes it for one.
-type Newly = Arc<Mutex<(Vec<Paired>, Option<Waker>)>>;
-
-fn known(d: RemoteDevice) -> Paired {
-    Paired { name: d.name, fingerprint: d.fingerprint, paired_at: d.paired_at, last_seen: d.last_seen }
 }
 
 impl Around for Here {
@@ -55,14 +45,6 @@ impl Around for Here {
         (self.log)(line);
     }
 
-    fn paired(&self, device: &RemoteDevice) {
-        let mut newly = self.newly.lock().unwrap_or_else(PoisonError::into_inner);
-        newly.0.push(known(device.clone()));
-        if let Some(waker) = &newly.1 {
-            waker.wake();
-        }
-    }
-
     fn now(&self) -> i64 {
         now()
     }
@@ -71,8 +53,7 @@ impl Around for Here {
 /// The door, for the window.
 pub struct Door {
     standing: Arc<Standing>,
-    its: RemoteDoor,
-    newly: Newly,
+    door: RemoteDoor,
 }
 
 impl Door {
@@ -91,16 +72,14 @@ impl Door {
         addresses: fn() -> Vec<(String, IpAddr)>,
     ) -> Self {
         let standing = Arc::new(standing);
-        let newly = Newly::default();
-        let here = Here { secrets, log, addresses, newly: Arc::clone(&newly) };
-        let its = RemoteDoor::new(standing.clone(), files, Arc::new(here));
-        Self { standing, its, newly }
+        let door = RemoteDoor::new(standing.clone(), files, Arc::new(Here { secrets, log, addresses }));
+        Self { standing, door }
     }
 
     /// The port on this computer alone where a phone comes in that the Lounge's door carried; none while the door is shut, or
     /// the person lets nobody come that way.
     pub fn end(&self) -> Option<u16> {
-        self.its.door_end()
+        self.door.door_end()
     }
 
     /// The door of an app at `root` with no crews, for a test.
@@ -143,67 +122,60 @@ impl Desk for Door {
     }
 
     fn addresses(&self) -> Vec<(String, String)> {
-        self.its.addresses()
+        self.door.addresses()
     }
 
     fn chosen(&self) -> Option<String> {
-        self.its.chosen()
+        self.door.chosen()
     }
 
     fn choose(&self, address: &str) -> Result<(), String> {
-        self.its.choose(address)
+        self.door.choose(address)
     }
 
     fn is_open(&self) -> bool {
-        self.its.is_open()
+        self.door.is_open()
     }
 
     fn open(&self) -> Result<(), String> {
-        self.its.open()
+        self.door.open()
     }
 
     fn close(&self) {
-        self.its.close();
+        self.door.close();
     }
 
     fn pairing_code(&self) -> Result<String, String> {
-        self.its.pairing_code()
+        self.door.pairing_code()
     }
 
     fn window_left(&self) -> i64 {
-        self.its.window_left()
+        self.door.window_left()
     }
 
     fn devices(&self) -> Vec<Paired> {
-        self.its.devices().into_iter().map(known).collect()
-    }
-
-    fn newly(&self, waker: &Waker) -> Vec<Paired> {
-        let mut newly = self.newly.lock().unwrap_or_else(PoisonError::into_inner);
-        if newly.1.is_none() {
-            newly.1 = Some(waker.clone());
-        }
-        std::mem::take(&mut newly.0)
+        let phone = |d: neue_core::ai::remote::remote_devices::RemoteDevice| Paired {
+            name: d.name,
+            fingerprint: d.fingerprint,
+            last_seen: d.last_seen,
+        };
+        self.door.devices().into_iter().map(phone).collect()
     }
 
     fn revoke(&self, fingerprint: &str) -> Result<(), String> {
-        self.its.revoke(fingerprint)
+        self.door.revoke(fingerprint)
     }
 
     fn take_letters(&self) -> Result<bool, String> {
-        self.its.take_letters()
-    }
-
-    fn tells(&self, whole: bool) -> Result<(), String> {
-        self.its.tells(whole)
+        self.door.take_letters()
     }
 
     fn through_door(&self) -> bool {
-        self.its.through_door()
+        self.door.through_door()
     }
 
     fn set_through_door(&self, on: bool) -> Result<(), String> {
-        self.its.set_through_door(on)
+        self.door.set_through_door(on)
     }
 }
 
@@ -252,10 +224,6 @@ mod tests {
         let tls = Arc::new(identity::phone_end(who.clone(), &code.desk_fingerprint).expect("an end"));
         phone_link::pair(&code, &tls, "A made-up phone", &print, &who.public().expect("a key")).expect("paired");
         assert_eq!(desk.devices().iter().map(|d| d.name.as_str()).collect::<Vec<_>>(), ["A made-up phone"]);
-        // The window is told of it once, and woken for the next.
-        let waker = Waker::default();
-        assert_eq!(desk.newly(&waker).iter().map(|d| d.name.as_str()).collect::<Vec<_>>(), ["A made-up phone"]);
-        assert!(desk.newly(&waker).is_empty());
 
         // The app closed and opened: the same desk to its phone, by the keys it kept.
         drop(desk);

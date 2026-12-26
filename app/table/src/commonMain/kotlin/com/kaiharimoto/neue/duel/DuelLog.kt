@@ -39,7 +39,6 @@ import com.kaiharimoto.neue.kit.muClickable
 import com.kaiharimoto.neue.kit.Action
 import com.kaiharimoto.neue.kit.Field
 import com.kaiharimoto.neue.kit.Label
-import com.kaiharimoto.neue.kit.LocalTouchFirst
 import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.Space
 import com.kaiharimoto.neue.kit.flushStart
@@ -144,8 +143,7 @@ fun DuelLogRail(h: TableHost, duels: Duels, game: DuelGame, viewer: Int?, modifi
         if (!watching) Field(
             duels.chat,
             { duels.chat = it },
-            // A finger's line has the room round it in it.
-            Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = if (LocalTouchFirst.current) 0.dp else 8.dp),
+            Modifier.fillMaxWidth().padding(8.dp),
             placeholder = when {
                 seated && ai != null -> "Say something to ${ai.name} · / for a command · Enter"
                 seated || duels.role != null -> "Say something · / for a command · Enter"

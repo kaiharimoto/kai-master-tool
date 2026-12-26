@@ -46,9 +46,6 @@ kotlinx_class! {
         "force" => pub force: bool = false,
         /// `seen`: the cursor of the table they were made at; none from an app that does not say.
         "seen" => pub seen: Option<i32> = None,
-        /// `deck`: [`Update::deck`] as the guest had it, when they were made with its Deck open: what a card named out of it is
-        /// read by.
-        "deck" => pub deck: Option<Vec<i32>> = None,
     }
 }
 
@@ -56,7 +53,7 @@ impl Intent {
     /// `Wire.Intent(seq, actions, force)`.
     #[must_use]
     pub fn new(seq: i32, actions: Vec<DuelAction>, force: bool) -> Self {
-        Self { seq, actions: actions.into_iter().map(LenientAction).collect(), force, seen: None, deck: None }
+        Self { seq, actions: actions.into_iter().map(LenientAction).collect(), force, seen: None }
     }
 
     /// `actions`.
@@ -98,18 +95,6 @@ kotlinx_class! {
         "hostName" => pub host_name: String = String::new(),
         /// `proto`.
         "proto" => pub proto: i32 = PROTO,
-        /// `looks`: this host answers a [`Look`].
-        "looks" => pub looks: bool = false,
-    }
-}
-
-kotlinx_class! {
-    /// `Wire.Look`: the guest laid its own Deck open, or shut it: while it is open it is told what is in it. A host that does
-    /// not say it [`looks`](Welcome::looks) never answers.
-    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-    pub struct Look {
-        /// `open`.
-        "open" => pub open: bool,
     }
 }
 
@@ -129,11 +114,6 @@ kotlinx_class! {
         "takeBackFrom" => pub take_back_from: Option<i32> = None,
         /// `heard`: the last of this guest's intents that the host has answered; none from an app that does not say.
         "heard" => pub heard: Option<i32> = None,
-        /// `unmade`: why the `heard` one was not made, when it was refused: its answer may have gone with a line that died.
-        "unmade" => pub unmade: Option<String> = None,
-        /// `deck`: what is in this seat's own Deck while it lies open on their screen, by name: never its order, a place in it
-        /// or a uid. Empty where nothing is told; none when it is not open.
-        "deck" => pub deck: Option<Vec<i32>> = None,
     }
 }
 
@@ -170,8 +150,6 @@ kotlinx_sealed! {
         TakeBack(TakeBack) = "takeback",
         /// Guest to host.
         SetWindows(SetWindows) = "windows",
-        /// Guest to host.
-        Look(Look) = "look",
         /// Guest to host.
         Bye = "bye",
         /// Host to guest.
@@ -296,8 +274,8 @@ mod tests {
     fn a_deep_part_that_is_no_json_takes_no_time() {
         let deep = 400;
         let part = format!("{}[1 2{}]{}", r#"{"a":"#.repeat(deep), ",[]".repeat(100_000), " :}".repeat(deep));
-        let began = crate::own_time::Own::begin();
+        let began = std::time::Instant::now();
         assert!(decode(&format!(r#"{{"t":"hello","later":{part},"name":"Rin"}}"#)).is_some());
-        assert!(began.spent().as_secs() < 5);
+        assert!(began.elapsed().as_secs() < 5);
     }
 }

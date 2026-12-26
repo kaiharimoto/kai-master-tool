@@ -594,18 +594,18 @@ fn a_state_that_will_not_read_is_put_aside_and_start_fresh_keeps_the_old() {
         String::from_utf8(data.root().read(&format!("world/w1/apps/t/{name}")).expect(name)).expect("text")
     };
     store.make(&AppManifest::new("t"), "function init(){return {};}", 1).expect("made");
-    assert_eq!(store.read_state("t"), Ok(StateRead::Fresh));
+    assert_eq!(store.read_state("t"), StateRead::Fresh);
     store.write_state("t", "{\"games\":[1,2]}").expect("kept");
-    assert_eq!(store.read_state("t"), Ok(StateRead::Ok("{\"games\":[1,2]}".to_string())));
+    assert_eq!(store.read_state("t"), StateRead::Ok("{\"games\":[1,2]}".to_string()));
     data.root().write("world/w1/apps/t/state.json", b"{ broken").expect("written");
-    assert!(matches!(store.read_state("t"), Ok(StateRead::Broken(_))));
+    assert!(matches!(store.read_state("t"), StateRead::Broken(_)));
     assert_eq!(text("state.broken.json"), "{ broken", "never lost");
-    assert_eq!(store.read_state("t"), Ok(StateRead::Fresh));
+    assert_eq!(store.read_state("t"), StateRead::Fresh);
     store.write_state("t", "{\"v\":1}").expect("kept");
-    store.start_fresh("t").expect("kept");
+    store.start_fresh("t");
     assert_eq!(text("state.prev.json"), "{\"v\":1}");
-    assert_eq!(store.read_state("t"), Ok(StateRead::Fresh));
-    store.start_fresh("t").expect("kept");
+    assert_eq!(store.read_state("t"), StateRead::Fresh);
+    store.start_fresh("t");
     assert_eq!(text("state.prev.json"), "{\"v\":1}", "nothing to start fresh from");
     assert!(store.write_state("t", &"x".repeat(STATE + 1)).is_err());
     // A state saved a moment after its app was deleted does not stand there for the next app of that name.
@@ -625,7 +625,7 @@ fn a_folder_without_code_is_no_app() {
     assert!(store.list().is_empty());
     assert_eq!(store.manifest("empty"), None);
     for slug in ["../w2", "", "a/b", "."] {
-        assert_eq!((store.code(slug), store.read_state(slug)), (None, Ok(StateRead::Fresh)), "{slug}");
+        assert_eq!((store.code(slug), store.read_state(slug)), (None, StateRead::Fresh), "{slug}");
     }
 }
 
@@ -653,25 +653,10 @@ fn what_the_store_refuses_it_says_and_a_name_never_leads_out_of_its_folder() {
         root.write(&at, b"{ broken").expect("written");
     }
     let out = "../secret";
-    assert_eq!((store.code(out), store.versions(out), store.read_state(out)), (None, Vec::new(), Ok(StateRead::Fresh)));
+    assert_eq!((store.code(out), store.versions(out), store.read_state(out)), (None, Vec::new(), StateRead::Fresh));
     assert_eq!(no(store.back(out, 1, 8, YOU)), "v1 of \u{201c}../secret\u{201d} is not kept");
-    store.start_fresh(out).expect("nothing to keep");
+    store.start_fresh(out);
     assert_eq!(root.files("world/w1/secret").expect("files").len(), 3, "none of it moved");
-}
-
-/// B1085: a state that did not read and could not be set aside was said to be kept, and written over.
-#[test]
-fn a_broken_state_that_cannot_be_set_aside_stays_where_it_is() {
-    let data = DataRoot::scratch().expect("a folder");
-    let store = AppStore::new(data.root(), "world/w1");
-    store.make(&AppManifest::new("t"), "function init(){return {};}", 1).expect("made");
-    let at = |name: &str| format!("world/w1/apps/t/{name}");
-    data.root().write(&at("state.json"), b"{ broken").expect("written");
-    // What no system puts a file over.
-    data.root().create_dir(&at("state.broken.json/in it")).expect("made");
-    data.root().create_dir(&at("state.prev.json/in it")).expect("made");
-    assert!(store.read_state("t").is_err() && store.start_fresh("t").is_err());
-    assert_eq!(data.root().read(&at("state.json")).expect("there"), b"{ broken");
 }
 
 /// A state is taken from its place only once its copy is written.
@@ -683,7 +668,7 @@ fn a_state_whose_copy_cannot_be_written_stays_where_it_is() {
     store.write_state("odds", "{\"v\":1}").expect("kept");
     // Something that is no file has its name.
     data.root().create_dir("world/w1/apps/odds/state.prev.json/in").expect("a folder in its way");
-    store.start_fresh("odds").expect_err("not kept");
+    store.start_fresh("odds");
     let there = data.root().read("world/w1/apps/odds/state.json").expect("still there");
     assert_eq!(there, b"{\"v\":1}");
 }

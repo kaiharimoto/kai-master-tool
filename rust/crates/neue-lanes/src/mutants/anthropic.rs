@@ -357,14 +357,14 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "anthropic-stream",
         file: READ,
-        from: "did not accept the key ({status})\")), true, false)",
-        to: "did not accept the key ({status})\")), false, false)",
+        from: "401 => (format!(\"Anthropic did not accept the key: {said}\"), true, false),",
+        to: "401 => (format!(\"Anthropic did not accept the key: {said}\"), false, false),",
         what: "a refused key not the key's fault",
     },
     Mutant {
         lane: "anthropic-stream",
         file: READ,
-        from: "403 => (worded(format!(\"The key cannot use {model} ({status})\")), true, false),",
+        from: "403 => (format!(\"The key cannot use {model}: {said}\"), true, false),",
         to: "",
         what: "a model the key may not use said as any other fault",
     },
@@ -511,23 +511,9 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "anthropic-stream",
         file: READ,
-        from: "Part::of_text(provider_trouble::REFUSED)",
-        to: "Part::of_text(\"\")",
-        what: "a refusal that says nothing",
-    },
-    Mutant {
-        lane: "anthropic-stream",
-        file: READ,
-        from: "                self.so_far.said = true;\n",
+        from: "parts.insert(0, Part::of_text(\"I can't help with that one.\"));",
         to: "",
-        what: "an answer that broke off after its first words said to have had none",
-    },
-    Mutant {
-        lane: "anthropic-stream",
-        file: READ,
-        from: "\"content_block_start\" => self.so_far.begun = true,",
-        to: "\"content_block_start\" => {}",
-        what: "an answer lost while it thinks said not to have begun",
+        what: "a refusal that says nothing",
     },
     Mutant {
         lane: "anthropic-stream",

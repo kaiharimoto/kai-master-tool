@@ -265,7 +265,10 @@ fn an_update_is_a_script_begun_beside_the_installers() {
     of.install(&UPDATE).expect("begun");
     assert_eq!(place.asked.ran(), ["begun neue-update.cmd"]);
     let script = read(Path::new(&of.kept("neue-update.cmd").expect("its place")));
-    assert!(script.starts_with("@echo off\r\ncd /d \"%SystemRoot%\"\r\nchcp 65001 >nul\r\nsetlocal\r\n"), "{script}");
+    assert!(
+        script.starts_with("@echo off\r\ncd /d \"%SystemRoot%\\System32\"\r\nchcp 65001 >nul\r\nsetlocal\r\n"),
+        "{script}"
+    );
     assert!(
         script.lines().count() > 20 && !script.replace("\r\n", "").contains('\n'),
         "every line ends as Windows' do"
@@ -407,16 +410,4 @@ fn a_program_that_was_replaced_is_known_by_the_path_it_was_started_at() {
     let said = String::from_utf8_lossy(&ended.stdout);
     assert!(ended.status.success() && said.contains("1 passed"), "{said}");
     assert_eq!(fs::read(&copy).expect("read"), b"another");
-}
-
-/// A memory restart chosen in the second after an update's script was begun would open the old build beside the installer.
-#[cfg(unix)]
-#[test]
-fn one_script_at_a_time_waits_for_this_process() {
-    let place = Place::new();
-    let script = place.dir.path().join("nothing.sh");
-    fs::write(&script, "exit 0\n").expect("a script");
-    assert!(!a_script_waits());
-    begin(&script).expect("begun");
-    assert!(a_script_waits());
 }

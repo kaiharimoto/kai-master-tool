@@ -89,8 +89,7 @@ class DuelOpening(private val d: Duels) {
         d.replayer.replay != null -> false
         // Ai vs Ai being watched: its die and coin are the players', never the watcher's (the design review, finding 1).
         d.match.live != null -> false
-        // The dice of a room that is watched are its players', though the table is drawn from a seat (B1145).
-        d.network.role != null -> !d.network.watching && seat == d.network.mySeat
+        d.network.role != null -> seat == d.network.mySeat
         seat == aiOpeningSeat -> false
         else -> seat == d.bottom || playsBoth
     }

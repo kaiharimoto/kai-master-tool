@@ -3,7 +3,6 @@
 
 pub mod anthropic;
 mod asking;
-pub mod awake;
 pub mod cli_backend;
 pub mod connect;
 pub mod crew_trial;

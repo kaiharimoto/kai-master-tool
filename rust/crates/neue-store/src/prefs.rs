@@ -59,14 +59,6 @@ pub enum SaveError {
     Unknown,
 }
 
-impl SaveError {
-    /// The one of a write that ended before its end, for the reason nobody was told: it is owed as what the disk refused is.
-    #[must_use]
-    pub fn broke_down() -> Self {
-        Self::Sqlite(rusqlite::Error::UnwindingPanic)
-    }
-}
-
 impl std::fmt::Display for SaveError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {

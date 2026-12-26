@@ -123,8 +123,8 @@ data class MenuEntry(
     val onClick: (() -> Unit)? = null,
 )
 
-/** A menu open at a point in the window, one at a time. [beneath] hears where a press that closes it fell; most menus spend it. */
-data class MenuSpec(val at: Offset, val entries: List<MenuEntry>, val beneath: ((Offset) -> Unit)? = null)
+/** A menu open at a point in the window, one at a time. */
+data class MenuSpec(val at: Offset, val entries: List<MenuEntry>)
 
 /**
  * Something anchored above the page but inside the window's own layer: a
@@ -185,17 +185,16 @@ fun OverlayLayer(overlays: Overlays) {
  * that closes it on a press anywhere else — the press is spent on closing.
  */
 @Composable
-fun AnchoredBox(at: Offset, onDismiss: () -> Unit, beneath: ((Offset) -> Unit)? = null, content: @Composable () -> Unit) {
+fun AnchoredBox(at: Offset, onDismiss: () -> Unit, content: @Composable () -> Unit) {
     Box(Modifier.fillMaxSize()) {
         Box(
-            Modifier.fillMaxSize().pointerInput(beneath) {
+            Modifier.fillMaxSize().pointerInput(Unit) {
                 awaitPointerEventScope {
                     while (true) {
                         val event = awaitPointerEvent()
                         if (event.type == PointerEventType.Press) {
                             event.changes.forEach { it.consume() }
                             onDismiss()
-                            beneath?.invoke(event.changes.first().position)
                         }
                     }
                 }
@@ -221,7 +220,7 @@ fun MenuLayer(spec: MenuSpec?, onDismiss: () -> Unit) {
     // In the window's own layer rather than a Popup, so the cursor is drawn over it.
     // Esc reaches it through the window's key handler (NeueState.dismissTop).
     // Taller than the window (a phone lying down, v1.3.5), the menu scrolls inside it.
-    AnchoredBox(spec.at, onDismiss, spec.beneath) { Box(Modifier.verticalScroll(rememberScrollState())) { Menu(spec.entries, onDismiss) } }
+    AnchoredBox(spec.at, onDismiss) { Box(Modifier.verticalScroll(rememberScrollState())) { Menu(spec.entries, onDismiss) } }
 }
 
 /**

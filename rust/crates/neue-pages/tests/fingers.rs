@@ -1,7 +1,7 @@
 //! A finger on the builder (`neue_pages::fingers`), played on the made-up scene as a touch screen hands it over: the
 //! taps, holds, drags and pinches of `DeskTouch`'s table, against the page as it is drawn.
 
-use neue_pages_common as common;
+mod common;
 
 use common::hands::Hands;
 use neue_core::input::desk_touch;

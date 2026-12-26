@@ -6,12 +6,10 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
@@ -51,7 +49,6 @@ import com.kaiharimoto.neue.kit.Tip
 import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.Working
 import com.kaiharimoto.neue.kit.flushStart
-import com.kaiharimoto.neue.pages.EndsOrLines
 import com.kaiharimoto.neue.theme.Nu
 import com.kaiharimoto.neue.theme.NuGrid
 import kotlinx.coroutines.delay
@@ -89,9 +86,11 @@ internal class ReviewView(
  * numbered, notes marked, struck steps hatched — and a click or a drag anywhere on it goes there.
  */
 @Composable
-internal fun ReplayBar(duels: Duels, replay: Replay, solve: (() -> Unit)? = null, solveWhy: String? = null, review: ReviewView? = null, teach: () -> Unit = {}) {
+internal fun ReplayBar(duels: Duels, replay: Replay, solve: (() -> Unit)? = null, solveWhy: String? = null, review: ReviewView? = null) {
     val e = replay.record.entries
     var noting by remember { mutableStateOf(false) }
+    var teaching by remember { mutableStateOf(false) }
+    if (teaching && review != null) LessonsDialog(review) { teaching = false }
     var note by remember { mutableStateOf("") }
     // Playback: a step every 700 ms at 1×, either way, stopping at the end it is playing toward.
     LaunchedEffect(replay.playing, replay.speed) {
@@ -145,7 +144,7 @@ internal fun ReplayBar(duels: Duels, replay: Replay, solve: (() -> Unit)? = null
         // What the review found of Ai's own misplays, offered to its playbook (wave 1): kept only by the person.
         if (review != null && review.lessons.isNotEmpty() && review.progress == null) {
             Tip("${review.aiName}'s own mistakes in this duel, as lessons for its playbook: you keep the ones worth keeping") {
-                Action("Teach ${review.aiName} ${review.lessons.size}", teach, opens = true)
+                Action("Teach ${review.aiName} ${review.lessons.size}", { teaching = true }, opens = true)
             }
         }
         // Solve from here (Phase E, E.2): the best turn for the seat whose turn it is at this step, as an unsaved replay.
@@ -177,46 +176,42 @@ internal fun ReplayBar(duels: Duels, replay: Replay, solve: (() -> Unit)? = null
                 Box(Modifier.weight(1f))
                 Label("${replay.at} of ${e.size}", quiet = true)
             }
-            if (noting) {
-                Row(Modifier.fillMaxWidth().height(44.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier.fillMaxWidth().height(44.dp).padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                if (noting) {
                     Field(note, { note = it }, Modifier.weight(1f), placeholder = "A note at this moment", dense = true, onSubmit = {
                         duels.note(note); note = ""; noting = false
                     })
-                }
-            } else {
-                // Solve was the last of a row that held too much (B237): what does not fit goes on the next line.
-                Box(Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(horizontal = 12.dp), contentAlignment = Alignment.CenterStart) {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), itemVerticalAlignment = Alignment.CenterVertically) {
-                        Action("Note", { noting = true })
-                        edits()
-                    }
+                } else {
+                    Action("Note", { noting = true })
+                    edits()
                 }
             }
         } else {
-            // Where one line does not hold them all, the replay's steps and what is done with it have a line each: Close was the
-            // last of a row, and nothing else closes a replay (B237).
-            Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 12.dp), contentAlignment = Alignment.CenterStart) {
-                EndsOrLines(
-                    6.dp,
-                    start = {
-                        Label("Replay", quiet = true)
-                        Words(replay.record.name.ifBlank { "Untitled duel" }, Modifier.width(if (replay.kept) 180.dp else 300.dp), maxLines = 1)
-                        steps()
-                        Choice.row(replay.speed, listOf(0.5f, 1f, 2f, 4f), { if (it < 1f) "0.5×" else "${it.toInt()}×" }, { duels.speed(it) })
-                        Label("${replay.at} of ${e.size}", quiet = true)
-                    },
-                ) {
-                    if (noting) {
-                        Field(note, { note = it }, Modifier.width(220.dp), placeholder = "A note at this moment", dense = true, onSubmit = {
-                            duels.note(note); note = ""; noting = false
-                        })
-                    } else {
-                        Action("Note", { noting = true })
-                    }
-                    edits()
-                    keep()
-                    Action("Close", { duels.closeReplay() })
+            Row(
+                Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Label("Replay", quiet = true)
+                Words(replay.record.name.ifBlank { "Untitled duel" }, Modifier.width(if (replay.kept) 180.dp else 300.dp), maxLines = 1)
+                steps()
+                Choice.row(replay.speed, listOf(0.5f, 1f, 2f, 4f), { if (it < 1f) "0.5×" else "${it.toInt()}×" }, { duels.speed(it) })
+                Label("${replay.at} of ${e.size}", quiet = true)
+                Box(Modifier.weight(1f))
+                if (noting) {
+                    Field(note, { note = it }, Modifier.width(220.dp), placeholder = "A note at this moment", dense = true, onSubmit = {
+                        duels.note(note); note = ""; noting = false
+                    })
+                } else {
+                    Action("Note", { noting = true })
                 }
+                edits()
+                keep()
+                Action("Close", { duels.closeReplay() })
             }
         }
         Timeline(duels, replay, Modifier.fillMaxWidth().height(28.dp).padding(horizontal = 12.dp), review?.marks.orEmpty())
@@ -416,7 +411,7 @@ private const val MAX_MONTHS = 12
  * at the table when the same cards are in play; nothing is written without the person's click.
  */
 @Composable
-internal fun LessonsDialog(review: ReviewView, onClose: () -> Unit) {
+private fun LessonsDialog(review: ReviewView, onClose: () -> Unit) {
     var gone by remember { mutableStateOf(emptySet<String>()) }
     var said by remember { mutableStateOf<String?>(null) }
     val left = review.lessons.filter { it.ref !in gone }

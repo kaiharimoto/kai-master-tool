@@ -1,6 +1,6 @@
 //! A fixture's answers written anew from what the app says now, for when the Kotlin that wrote them is gone
 //! (`docs/rust/start/CLAUDE.md`, "The kept answers"). `NEUE_ANSWERS_WRITE=1` writes them where they are kept, and refuses while
-//! Kotlin can still write them, which it does until the switch (`fixtures/SWITCHED`); `NEUE_ANSWERS_INTO=<folder>` writes the same file there, which is how it is tried.
+//! Kotlin can still write them; `NEUE_ANSWERS_INTO=<folder>` writes the same file there, which is how it is tried.
 //!
 //! Every run holds the writer of a conversation: where nothing differs, what it would write is what is kept, byte for byte. A picture
 //! is written only where its test says it differs, so where none does nothing is written. Kotlin's own cannot come out of here
@@ -227,23 +227,6 @@ fn a_mark_on_our_own_picture_is_noticed() {
     assert_eq!(redrawn(&plain, &marked, [0, 0, 200, 200], &[[20, 20, 21, 21]]), None, "set aside");
 }
 
-/// Whether the Rust app writes what `kotlin` wrote: it is gone, or stands there for the way back alone since the switch, whose mark
-/// `switched` is.
-fn ours_to_write(kotlin: &Path, switched: &Path) -> bool {
-    switched.exists() || !kotlin.exists()
-}
-
-#[test]
-fn from_the_switch_on_the_answers_are_ours_to_write_with_kotlin_still_there() {
-    let folder = tempfile::tempdir().expect("a folder");
-    let (kotlin, mark) = (folder.path().join("app"), folder.path().join("SWITCHED"));
-    assert!(ours_to_write(&kotlin, &mark), "gone");
-    std::fs::create_dir(&kotlin).expect("made");
-    assert!(!ours_to_write(&kotlin, &mark), "it writes them still");
-    std::fs::write(&mark, "").expect("written");
-    assert!(ours_to_write(&kotlin, &mark), "it stands for the way back");
-}
-
 /// `now` as `file`, where it is asked for; whether it was. `kotlin` is what writes the file while it is there.
 pub fn write(file: &Path, kotlin: &Path, now: &[u8]) -> bool {
     let to = match asked("NEUE_ANSWERS_INTO") {
@@ -258,7 +241,7 @@ pub fn write(file: &Path, kotlin: &Path, now: &[u8]) -> bool {
         }
         None if asked("NEUE_ANSWERS_WRITE").is_some() => {
             assert!(
-                ours_to_write(kotlin, &repository().join("fixtures/SWITCHED")),
+                !kotlin.exists(),
                 "{} still writes {}: change it there (NEUE_ANSWERS_INTO=<folder> tries this one)",
                 kotlin.display(),
                 file.display()

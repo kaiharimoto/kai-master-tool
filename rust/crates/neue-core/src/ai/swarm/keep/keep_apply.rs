@@ -124,15 +124,6 @@ pub fn landed(stored: &Playbook, undo: &[EntryChange]) -> bool {
     !undo.is_empty() && undo.iter().all(there)
 }
 
-/// `KeepApply.stands(stored, undo)`: whether every entry a Keep changed reads as the Keep set it, a check run on it since aside.
-/// Stricter than [`landed`]: a Keep that never came to the playbook leaves its id free, and somebody else's entry may have it.
-#[must_use]
-pub fn stands(stored: &Playbook, undo: &[EntryChange]) -> bool {
-    let reads =
-        |c: &EntryChange| stored.entry(&c.id).zip(play(c.after.as_deref())).is_some_and(|(now, want)| same(now, &want));
-    !undo.is_empty() && undo.iter().all(reads)
-}
-
 /// `KeepApply.stillIn(stored, undo)`: whether any entry the Keep added is still there, by its id.
 #[must_use]
 pub fn still_in(stored: &Playbook, undo: &[EntryChange]) -> bool {

@@ -63,23 +63,15 @@ object CloudErrors {
 abstract class CloudStore(
     protected val http: HttpClient,
     protected val cloud: Cloud,
-    /** A current access token; refreshed by the caller when it has run out, or when it is the one given, which the service refused. */
-    private val token: suspend (refused: String?) -> String,
+    /** A current access token; refreshed by the caller when it has run out. */
+    private val token: suspend () -> String,
     account: String,
 ) : SyncStore {
     override val label: String = cloud.label + if (account.isNotBlank()) " · $account" else ""
 
     protected suspend fun call(method: HttpMethod, url: String, block: HttpRequestBuilder.() -> Unit = {}): HttpResponse {
-        val t = token(null)
-        val r = send(method, url, t, block)
-        if (r.status.value != 401) return r
-        // Its hour may be up by the service's clock and not by this device's: a new one is asked for, once (B1166).
-        val fresh = token(t)
-        return if (fresh == t) r else send(method, url, fresh, block)
-    }
-
-    private suspend fun send(method: HttpMethod, url: String, t: String, block: HttpRequestBuilder.() -> Unit): HttpResponse =
-        try {
+        val t = token()
+        return try {
             http.request(url) {
                 this.method = method
                 header("Authorization", "Bearer $t")
@@ -90,6 +82,7 @@ abstract class CloudStore(
         } catch (e: Exception) {
             throw SyncException("${cloud.label} could not be reached. Check that this device is online.", e)
         }
+    }
 
     protected suspend fun check(r: HttpResponse, doing: String) {
         val code = r.status.value
@@ -98,12 +91,7 @@ abstract class CloudStore(
         throw SyncException(CloudErrors.explain(cloud.label, code, body, doing))
     }
 
-    /** What is no JSON is not the service's: a network has put its own page in the way (B1168). */
-    protected suspend fun json(r: HttpResponse): JsonObject {
-        val text = r.bodyAsText()
-        return runCatching { Sync.json.parseToJsonElement(text) as JsonObject }
-            .getOrElse { throw SyncException("${cloud.label} answered with a page instead of your files: a network's sign-in page may be in the way.", it) }
-    }
+    protected suspend fun json(r: HttpResponse): JsonObject = Sync.json.parseToJsonElement(r.bodyAsText()).jsonObject
 }
 
 /**
@@ -111,7 +99,7 @@ abstract class CloudStore(
  * other app. Drive has no paths, so each file's name is its whole path (`blobs/<hash>`) in one flat
  * folder, and the names are read once per sync to find each file's id.
  */
-class GoogleDriveStore(http: HttpClient, token: suspend (refused: String?) -> String, account: String = "") : CloudStore(http, Cloud.GOOGLE_DRIVE, token, account) {
+class GoogleDriveStore(http: HttpClient, token: suspend () -> String, account: String = "") : CloudStore(http, Cloud.GOOGLE_DRIVE, token, account) {
     private var ids: MutableMap<String, String>? = null
 
     /** Drive's MD5 of each file's content, by name, as listed: [stamps]. Forgotten for a file this store writes. */

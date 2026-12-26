@@ -135,8 +135,7 @@ class NeueDrag(private val state: DeckBuilderState) {
         val id = state.deckId
         val lens = state.lens
         val groups = state.groupsWithDraft
-        // A new deck is given its place in the library by its first save, which may come with a card in the air: the same deck (B580).
-        unchanged = { (id == null || state.deckId == id) && state.deck == deck && state.lens == lens && state.groupsWithDraft == groups }
+        unchanged = { state.deckId == id && state.deck == deck && state.lens == lens && state.groupsWithDraft == groups }
         session = held.from?.let { grids[it] }?.let { grid ->
             DeckReorder.Session(grid.copy(origin = Offset.Zero).boxes(), held.index, grid.ids, grid.bandKeys, grid.bandSets)
         }
@@ -182,7 +181,7 @@ class NeueDrag(private val state: DeckBuilderState) {
         }
         if (grouped && active.from != section) return "$name · Place by group"
         val edge = mark ?: return "$name · Original position"
-        val card = state.deck[section].getOrNull(edge.first)?.let { state.cardOf(it)?.name }
+        val card = state.deck[section].getOrNull(edge.first)?.let { state.index.byId(it)?.name }
             ?: return "Drop into the $name deck"
         val verb = if (edge.second) "After" else "Before"
         return if (grouped) "$name · Move set ${verb.lowercase()} $card" else "$name · $verb $card"

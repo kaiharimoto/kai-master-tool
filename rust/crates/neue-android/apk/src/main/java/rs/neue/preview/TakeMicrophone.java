@@ -98,7 +98,7 @@ final class TakeMicrophone {
         try {
             record.startRecording();
             if (record.getRecordingState() != AudioRecord.RECORDSTATE_RECORDING) {
-                Takes.tell(number, Takes.FAILED, 0, "The microphone would not start");
+                Takes.tell(number, Takes.FAILED, 0, "Another app is using the microphone");
                 return;
             }
             Takes.tell(number, Takes.OPEN, rate, name);
@@ -113,13 +113,6 @@ final class TakeMicrophone {
                         Takes.tell(number, Takes.GONE, 0, String.valueOf(read));
                     }
                     return;
-                }
-                if (Takes.beats) {
-                    long now = System.nanoTime();
-                    for (int at = 0; at < read; at++) {
-                        boolean clicks = Takes.beat(now - (read - at) * 1_000_000_000L / rate, 20_000_000L);
-                        piece[at] = (short) (!clicks ? 0 : at % 16 < 8 ? 20_000 : -20_000);
-                    }
                 }
                 if (read > 0) {
                     Rust.samples(number, piece, read);

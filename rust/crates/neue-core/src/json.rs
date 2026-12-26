@@ -660,7 +660,7 @@ pub fn decode_long(element: &Element) -> Result<i64, DecodingError> {
         return Err(refused("expected a number"));
     }
     if has_exponent {
-        let power = ten_to(if exponent_positive { exponent } else { exponent.saturating_neg() });
+        let power = 10f64.powf(if exponent_positive { from_i64(exponent) } else { -from_i64(exponent) });
         let value = from_i64(accumulator) * power;
         if !(-9.223_372_036_854_776e18..=9.223_372_036_854_776e18).contains(&value)
             || value.floor().to_bits() != value.to_bits()
@@ -670,12 +670,6 @@ pub fn decode_long(element: &Element) -> Result<i64, DecodingError> {
         accumulator = to_i64(value).ok_or_else(|| refused("past a Long"))?;
     }
     if negative { Ok(accumulator) } else { accumulator.checked_neg().ok_or_else(|| refused("past a Long")) }
-}
-
-/// Ten to a whole power: the double nearest to it, read from its text as every number is, so the same on every system. The
-/// system's own power is held to that for none below 1.
-fn ten_to(power: i64) -> f64 {
-    format!("1e{power}").parse().unwrap_or(0.0)
 }
 
 /// `i64` to `f64` the way Kotlin's `toDouble` does: the nearest double.
@@ -902,20 +896,5 @@ mod tests {
         assert!(parse(&deep).is_err());
         let fine = format!("{}{}", "[".repeat(DEPTH), "]".repeat(DEPTH));
         assert!(parse(&fine).is_ok());
-    }
-
-    /// Whether a number with a power below one is whole hangs on the last bit of that power. Java's powers of ten are the nearest
-    /// doubles too, and with them the eleventh alone does not come out whole.
-    #[test]
-    fn a_power_below_one_leaves_a_whole_number_whole() {
-        let long = |text: &str| super::decode_long(&super::parse(text).expect("a number")).ok();
-        for power in 1..=18_u32 {
-            assert_eq!(
-                long(&format!("{}e-{power}", 10_i64.pow(power))),
-                (power != 11).then_some(1),
-                "10 to the {power}"
-            );
-        }
-        assert_eq!((long("100e-2"), long("150e-2"), long("1e-99999")), (Some(1), None, Some(0)));
     }
 }

@@ -132,18 +132,6 @@ fn points(winner: Option<i32>) -> i32 {
     }
 }
 
-/// `chance(p)`: a sign test's chance in words, four decimals at most and "under 0.0001" below them. The last digits of its
-/// logarithms are let go of first, so that one half way between two is said alike by both apps.
-#[must_use]
-pub fn chance(p: f64) -> String {
-    if p < 0.0001 {
-        return "under 0.0001".to_string();
-    }
-    let n = ((p * 1e10).round_ties_even() / 1e6).round_ties_even();
-    let text = format!("{:.4}", n / 1e4);
-    text.trim_end_matches('0').trim_end_matches('.').to_string()
-}
-
 /// `judge(plan, paired)`: the verdict; none unless every deal of the plan was played, once, and no other.
 #[must_use]
 pub fn judge(plan: &Plan, paired: &[Paired]) -> Option<Verdict> {
@@ -164,7 +152,7 @@ pub fn judge(plan: &Plan, paired: &[Paired]) -> Option<Verdict> {
     let p = sign_test(ahead, behind);
     let words = format!(
         "ahead on {ahead} deals, behind on {behind}, even on {even} (p {}; it needs below {})",
-        chance(p),
+        kotlin::double_to_string(p),
         kotlin::double_to_string(plan.bar)
     );
     Some(Verdict { ahead, behind, even, p, bar: plan.bar, pass: p < plan.bar, words })
@@ -224,30 +212,4 @@ pub fn run(
     }
     let verdict = judge(plan, &out);
     Ok((out, verdict))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::chance;
-
-    /// `PlayerSeriesTest.aChanceIsSaidShortAndAlikeEverywhere`: one half way between two is the even one, on whichever side of it
-    /// the logarithms end.
-    #[test]
-    fn a_chance_is_said_short_and_alike_everywhere() {
-        let said = |p: f64, words: &str| assert_eq!(chance(p), words, "{p}");
-        for p in [0.0625, 0.062_499_999_999_999_98, 0.062_500_000_000_000_1] {
-            said(p, "0.0625");
-        }
-        for p in [0.031_25, 0.031_249_999_999_999_986, 0.031_250_000_000_000_02] {
-            said(p, "0.0312");
-        }
-        for p in [0.093_75, 0.093_749_999_999_999_94, 0.093_750_000_000_000_08] {
-            said(p, "0.0938");
-        }
-        said(0.499_999_999_999_999_94, "0.5");
-        said(1.0, "1");
-        said(0.000_12, "0.0001");
-        said(0.000_099_9, "under 0.0001");
-        said(0.0, "under 0.0001");
-    }
 }

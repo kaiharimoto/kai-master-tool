@@ -116,10 +116,6 @@ impl Typed for BoardGoal {
     fn same(&self, other: &Self) -> bool {
         self == other
     }
-
-    fn samples<M: crate::kotlinx::samples::Maker>(maker: &mut M) -> Vec<Element> {
-        stored::Goal::samples(maker)
-    }
 }
 
 fn lp(t: &FxTable, seat: i32) -> i32 {

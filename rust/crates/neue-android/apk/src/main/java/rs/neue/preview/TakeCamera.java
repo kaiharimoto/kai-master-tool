@@ -2,7 +2,6 @@ package rs.neue.preview;
 
 import android.content.Context;
 import android.graphics.Bitmap;
-import android.graphics.Color;
 import android.hardware.display.DisplayManager;
 import android.os.Handler;
 import android.os.Looper;
@@ -152,7 +151,6 @@ final class TakeCamera implements LifecycleOwner {
 
     /** On the pictures' own thread. */
     private void picture(ImageProxy proxy) {
-        long now = System.nanoTime();
         try {
             ImageProxy.PlaneProxy plane = proxy.getPlanes()[0];
             int width = proxy.getWidth();
@@ -166,9 +164,6 @@ final class TakeCamera implements LifecycleOwner {
                 bitmap.copyPixelsFromBuffer(from);
             } else {
                 bitmap.copyPixelsFromBuffer(tight(from, plane.getRowStride(), width, height));
-            }
-            if (Takes.beats) {
-                bitmap.eraseColor(Takes.beat(now, 200_000_000L) ? Color.WHITE : Color.BLACK);
             }
             jpeg.reset();
             if (!bitmap.compress(Bitmap.CompressFormat.JPEG, QUALITY, jpeg)) {

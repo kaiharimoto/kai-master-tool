@@ -3,7 +3,6 @@
 //!
 //! Parity lane: `guide-export`.
 
-use crate::everywhere::pow;
 use std::fmt::Write as _;
 
 use super::guide_card_art::{GuideCardArt, Strip};
@@ -49,7 +48,7 @@ fn percent(v: f32, total: f32) -> String {
 fn ink(rgb: i32) -> &'static str {
     let channel = |shift: i32| {
         let v = f64::from(rgb >> shift & 255) / 255.0;
-        if v <= 0.04045 { v / 12.92 } else { pow((v + 0.055) / 1.055, 2.4) }
+        if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
     };
     if 0.2126 * channel(16) + 0.7152 * channel(8) + 0.0722 * channel(0) > 0.5 { "#000" } else { "#fff" }
 }
