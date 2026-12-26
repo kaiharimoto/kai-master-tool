@@ -423,7 +423,7 @@ class MappersTest {
         scope.cancel()
     }
 
-    /** B1250: on a phone lying down the page's lines and the tab's took all of its height, and no board or starter had a row. */
+    /** B1261: on a phone lying down the page's lines and the tab's took all of its height, and no board or starter had a row. */
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun theBoardsAndTheStartersAreReachedOnAPhoneLyingDown() {

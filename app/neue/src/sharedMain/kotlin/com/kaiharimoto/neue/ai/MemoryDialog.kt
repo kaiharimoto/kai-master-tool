@@ -65,6 +65,7 @@ import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.flushStart
 import com.kaiharimoto.neue.kit.muClickable
 import com.kaiharimoto.neue.kit.reportsTextFocus
+import com.kaiharimoto.neue.shootout.lyingDown
 import com.kaiharimoto.neue.theme.LocalNuFonts
 import com.kaiharimoto.neue.theme.Nu
 import com.kaiharimoto.neue.theme.NuGrid
@@ -149,8 +150,8 @@ fun MemoryDialog(ai: AiState) {
         // A narrow or short window (a phone; the red team, 2026-10): the files stand above the file read, and the reader is
         // as tall as the window leaves it, never a fixed 460 dp that ran under the dialog's foot.
         BoxWithConstraints {
-            // On a phone lying down they stand beside it: under them one line of the file was left to read (B1251).
-            val lying = LocalPhone.current && maxWidth >= 480.dp
+            // On a phone lying down they stand beside it: under them one line of the file was left to read (B1262).
+            val lying = lyingDown(ai.h)
             val narrow = !lying && (LocalPhone.current || maxWidth < 600.dp)
             val listMax = if (narrow) minOf(maxHeight * .3f, 180.dp) else 520.dp
             // what stands over the reader: the files when stacked, the file's name and Read | Edit, a large file's page row
