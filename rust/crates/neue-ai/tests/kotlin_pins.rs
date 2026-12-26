@@ -513,7 +513,7 @@ const PINS: &[(&str, &[&str])] = &[
     (
         "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiRun.kt",
         &[
-            "else -> crews.profileOf(start.id)?.sanitised()?.rootRounds ?: AgentLoop.MAX_STEPS",
+            "else -> crews.budgeted(start.id)?.takeIf { it.limited == null }?.let { crews.profileOf(start.id) }?.sanitised()?.rootRounds ?: AgentLoop.MAX_STEPS",
             ").filter { spec -> profile == null || profile.offersOutward(spec, prefs, connection) }",
             "serverWeb = profile?.serverWeb(prefs, connection) ?: ToolTiers.serverWeb(prefs, connection),",
             "crews.rootSpent(start.id, event.usage, connection)",

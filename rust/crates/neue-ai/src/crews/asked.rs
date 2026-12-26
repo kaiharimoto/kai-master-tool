@@ -195,6 +195,8 @@ impl Crews {
     /// `rootDone(conversation, why)`: the root answered and nothing cues it again; why its run ended is kept in the log.
     pub fn root_done(&self, conversation: &str, why: Option<&str>) {
         held(&self.0.looks).remove(conversation);
+        // What the supervisor remembers of its cues is this run's.
+        held(&self.0.memos).remove(conversation);
         if let Some(crew) = self.budgeted(conversation) {
             // The root's last words are on the disk before the log says that it is done: an app ended between the two would take
             // the run for over and never ask for them again.

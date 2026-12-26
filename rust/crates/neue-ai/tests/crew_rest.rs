@@ -482,6 +482,48 @@ fn a_cue_waits_for_a_summary_and_for_claudes_turn_and_never_goes_past_a_stop() {
     assert_eq!((why.as_deref(), cued(&room)), (Some(crew_carry_on::STOPPED), 0));
 }
 
+/// The run goes on where the supervisor gives up after cues that changed nothing, just as the person wrote: that answer is counted,
+/// and at its end the run is over for the same reason, never cued again, unless something changed. The next run there begins with
+/// no cues to remember (B1302).
+#[test]
+fn words_wait_as_the_supervisor_gives_up() {
+    for changes in [false, true] {
+        let room = Room::new();
+        *held(&room.desk.panel_shows) = Some(("s".into(), false));
+        *held(&room.desk.plan) = vec!["[ ] Part one".into()];
+        room.crews.begin("s", &preset(run_profile::FREE_HAND)).expect("begun");
+        let many = usize::try_from(crew_carry_on::NO_CHANGE).expect("few");
+        for n in 1..=many {
+            room.crews.root_answered(&asked("s"), WELL);
+            until("cued", || held(&room.desk.cues).len() == n);
+            room.crews.root_begins("s");
+        }
+        room.crews.root_answered(&asked("s"), Answered { waits: true, ..WELL });
+        room.crews.root_begins("s");
+        thread::sleep(Duration::from_millis(1_900));
+        assert!(room.crews.budgeted("s").is_some(), "over: {:?}", room.crews.of("s").snapshot().over_why);
+        let mut session = asked("s");
+        if changes {
+            let written = call("w", "memory", &[("action", "add"), ("text", "Paper burns.")]);
+            session.turns.push(ChatTurn::new(Role::Assistant, vec![written], 2));
+            let result = ToolResult::new("w", "memory", "Kept.");
+            session.turns.push(ChatTurn::new(Role::User, vec![Part::ToolResult(result)], 3));
+        }
+        room.crews.root_answered(&session, WELL);
+        if changes {
+            until("cued again", || held(&room.desk.cues).len() == many + 1);
+            continue;
+        }
+        until("over", || room.crews.budgeted("s").is_none());
+        assert!(room.crews.of("s").snapshot().over_why.is_some_and(|why| why.contains("changed nothing")));
+        assert_eq!(held(&room.desk.cues).len(), many);
+        // Left, and begun anew: three cues more.
+        room.crews.begin("s", &preset(run_profile::FREE_HAND)).expect("begun");
+        room.crews.root_answered(&asked("s"), WELL);
+        until("cued", || held(&room.desk.cues).len() == many + 1);
+    }
+}
+
 /// A swarm taken up again while somebody is at work in its conversation is told of, and no look waits through that: a stop of its
 /// agents then never ends the run of a root that answers (B1301).
 #[test]
