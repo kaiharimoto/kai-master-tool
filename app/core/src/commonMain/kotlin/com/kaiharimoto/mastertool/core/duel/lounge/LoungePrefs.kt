@@ -1,5 +1,6 @@
 package com.kaiharimoto.mastertool.core.duel.lounge
 
+import com.kaiharimoto.mastertool.core.prep.IsoDate
 import kotlinx.serialization.Serializable
 
 /**
@@ -48,7 +49,7 @@ data class AiSpend(
     val tokens: Long = 0,
 ) {
     /** This spend on [today]: a new day starts at nothing. */
-    fun on(today: String): AiSpend = if (day == today) this else AiSpend(today, 0)
+    fun on(today: String): AiSpend = if (IsoDate.counts(day, today)) this else AiSpend(today, 0)
 
     fun add(today: String, n: Long): AiSpend = on(today).let { it.copy(tokens = it.tokens + n.coerceAtLeast(0)) }
 

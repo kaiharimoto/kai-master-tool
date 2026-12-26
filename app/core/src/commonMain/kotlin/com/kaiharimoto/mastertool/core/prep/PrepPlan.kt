@@ -46,6 +46,13 @@ object IsoDate {
         return "${y.toString().padStart(4, '0')}-${m.toString().padStart(2, '0')}-${d.toString().padStart(2, '0')}"
     }
 
+    /**
+     * Whether what was counted on the day [kept] still counts on [today] (B1306): the same day, or the day before it, as where a clock is
+     * set back over midnight or a journey goes west. A day's budget is not given a second time then. A clock that stood further ahead
+     * than that was wrong, and holds nothing up.
+     */
+    fun counts(kept: String, today: String): Boolean = kept == today || daysBetween(today, kept) == 1L
+
     /** Days from [today] to [date]: negative once it has passed, null when either is not a date. */
     fun daysBetween(today: String?, date: String?): Long? {
         val a = epochDay(today) ?: return null
