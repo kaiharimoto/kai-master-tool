@@ -1348,8 +1348,8 @@ impl Shell {
             }
             Err(why) => say(LIFE, &format!("the page cannot be read aloud: {why}")),
         }
-        if self.reader.first_asked() {
-            say(LIFE, "a screen reader asked for the page");
+        if let Some(things) = self.reader.first_asked() {
+            say(LIFE, &format!("a screen reader asked for the page and was handed {things} things"));
         }
         for asked in reader::asked() {
             let outcome = self.host.asked_by_reader(&asked);

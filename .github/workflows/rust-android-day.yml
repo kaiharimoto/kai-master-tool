@@ -170,10 +170,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # The emulator of Android 9 ends as its camera opens, with all that was still to be walked: it has none.
         include:
           - { api: 26, target: default, profile: pixel_7 }
-          - { api: 28, target: google_apis, profile: pixel_7 }
-          - { api: 28, target: google_apis, profile: pixel_tablet }
+          - { api: 28, target: google_apis, profile: pixel_7, camera: '-camera-back none -camera-front none' }
+          - { api: 28, target: google_apis, profile: pixel_tablet, camera: '-camera-back none -camera-front none' }
           - { api: 30, target: google_apis, profile: pixel_7 }
           - { api: 33, target: google_apis, profile: pixel_7 }
           - { api: 35, target: google_apis, profile: pixel_7 }
@@ -205,7 +206,7 @@ jobs:
           arch: x86_64
           profile: ${{ matrix.profile }}
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back emulated
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim ${{ matrix.camera || '-camera-back emulated' }}
           script: python3 rust/crates/neue-android/versions.py --apk rust-apk/neue-android-debug.apk versions --kotlin kotlin.apk
 
       - name: Keep the pictures and the logs

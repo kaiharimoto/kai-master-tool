@@ -2,7 +2,7 @@
 //! while the system says something of the kind is on, and nothing at all while nothing is. What the page says is
 //! [`neue_host::reader`]'s; here is only when it is asked for and what is asked back, which Android says on its own thread.
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Mutex, PoisonError};
 
 use accesskit::{ActionHandler, ActionRequest, ActivationHandler, TreeUpdate};
@@ -16,6 +16,9 @@ static ON: AtomicBool = AtomicBool::new(false);
 
 /// Whether the page was asked for since the adapter was made.
 static WANTED: AtomicBool = AtomicBool::new(false);
+
+/// How many things the page had that was the first answer; 0 where none stood ready.
+static HANDED: AtomicUsize = AtomicUsize::new(0);
 
 /// The page as it was last told, while anything reads the screen: what a reader hears at its very first look.
 static STANDS: Mutex<Option<TreeUpdate>> = Mutex::new(None);
@@ -36,7 +39,9 @@ impl ActivationHandler for Wanted {
     fn request_initial_tree(&mut self) -> Option<TreeUpdate> {
         WANTED.store(true, Ordering::SeqCst);
         platform::wake();
-        STANDS.lock().unwrap_or_else(PoisonError::into_inner).clone()
+        let page = STANDS.lock().unwrap_or_else(PoisonError::into_inner).clone();
+        HANDED.store(page.as_ref().map_or(0, |page| page.nodes.len()), Ordering::SeqCst);
+        page
     }
 }
 
@@ -69,10 +74,10 @@ pub struct Reader {
 }
 
 impl Reader {
-    /// Whether the page was asked for just now, for the first time since something began to read the screen.
-    pub fn first_asked(&mut self) -> bool {
+    /// How many things it was handed that asked for the page just now, for the first time since something began to read the screen.
+    pub fn first_asked(&mut self) -> Option<usize> {
         let wanted = WANTED.load(Ordering::SeqCst);
-        std::mem::replace(&mut self.asked, wanted) != wanted && wanted
+        (std::mem::replace(&mut self.asked, wanted) != wanted && wanted).then(|| HANDED.load(Ordering::SeqCst))
     }
 
     /// The adapter put on `app`'s view, or taken off it, as the system last said. Whether the page is to be told, when that changed;

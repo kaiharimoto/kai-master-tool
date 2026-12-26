@@ -502,6 +502,10 @@ class Versions(day.Day):
     def scans(self):
         """The scanner's camera, and Back out of it."""
         phone = self.phone
+        if phone.api == 28:
+            # Known, and why: so it is said by name and takes nothing from the rest. The emulator is started with no camera there.
+            self.note("- not tried: the scanner on Android 9: this emulator ends as its camera opens (runs 51865970254 and 51870876053)")
+            return
         self.comes_home()
         since = phone.mark()
         if phone.stands("action:import", 1):
@@ -619,14 +623,16 @@ class Versions(day.Day):
         """Something that reads the screen is turned on, as TalkBack is: it is told the page, and the app goes on."""
         phone = self.phone
         self.comes_home()
-        was = phone.pid()
+        was, since = phone.pid(), phone.mark()
         told = phone.read_aloud()
         phone.wait(2)
         now = phone.pid()
         self.held(bool(was) and now == was, "the app goes on as a reader of the screen is turned on" if now == was
                   else "the app ended as a reader of the screen was turned on")
-        since = [words for tag, words in list(phone.said) if tag == "NeueLife" and "screen reader" in words]
-        self.held(bool(since), f"the app says of it: {'; '.join(since)[:200] or 'nothing'}")
+        with phone.lock:
+            says = [words for tag, words in phone.said[since:] if tag == "NeueLife" and "screen reader" in words]
+        handed = next((int(n) for n in re.findall(r"was handed (\d+) things", " ".join(says))), 0)
+        self.held(handed >= 10, f"the app handed its first look {handed} things ({'; '.join(says) or 'it says nothing of a reader'})")
         self.held(len(told) >= 10, f"the reader is told {len(told)} things of the page: {'; '.join(told)[:160]}")
 
     def stood(self):
