@@ -110,6 +110,20 @@ pub(super) fn test_hand(app: &mut App, duels: &mut Duels) {
     duels.start(app, &header(vec![mine, across], true, false));
 }
 
+/// Another hand from the deck on a table for one, shuffled afresh: as the builder has the deck now, where it is the one
+/// open there, so a card changed is a card drawn. The hands before it are kept.
+pub(super) fn new_hand(app: &mut App, duels: &mut Duels) {
+    let Some(mut dealt) = duels.game.as_ref().map(|g| g.header.clone()).filter(|h| h.solo) else { return };
+    let b = &app.builder;
+    if let Some(mine) = dealt.seats.first_mut()
+        && mine.deck_id == b.deck_id
+        && !b.deck.main.is_empty()
+    {
+        *mine = seat(&mine.name, &b.deck, b.deck_id.clone(), &b.name);
+    }
+    duels.next_hand(app, &header(dealt.seats, true, false));
+}
+
 /// `saySeated`: a duel for two dealt while Ai still takes its seat's turns, as it was once set to, is said to be one, with a
 /// way to sit at both seats. That it plays is kept from duel to duel, so nothing else here says it (B181).
 fn say_seated(app: &mut App) {
