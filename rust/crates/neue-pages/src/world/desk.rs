@@ -34,6 +34,8 @@ use crate::shell::{App, PageId};
 
 /// `SAVE_AFTER_MS`: `desk.json` is written this long after the last change.
 pub const SAVE_AFTER_MS: i64 = 400;
+/// What the disk refused of a world is still owed, and tried again this long after.
+pub(super) const AGAIN_MS: i64 = 5_000;
 /// `STRIP_AFTER_MS`: the strip of open windows shows once its key has been held this long.
 pub const STRIP_AFTER_MS: i64 = 200;
 
@@ -141,6 +143,8 @@ impl WorldDesk {
     /// `load(dir)`: the desk of world `id`; what could not be read is said.
     pub(super) fn load(&mut self, id: &str, pinned: &[String]) -> Option<String> {
         self.flush();
+        // What was refused of the one before is not this one's to write.
+        self.save_at = None;
         let files = WorldFiles::new(self.root.clone());
         let at = Self::file(id);
         let text = files.whole_text(&at);
@@ -200,7 +204,9 @@ impl WorldDesk {
             return true;
         }
         let (Some(id), Ok(text)) = (&self.world, desk_codec::encode(&self.desk)) else { return true };
-        WorldFiles::new(self.root.clone()).write(&Self::file(id), &text).is_ok()
+        let kept = WorldFiles::new(self.root.clone()).write(&Self::file(id), &text).is_ok();
+        self.save_at = (!kept).then(|| self.now() + AGAIN_MS);
+        kept
     }
 
     /// When a desk that changed is to be written, on the wall's clock.

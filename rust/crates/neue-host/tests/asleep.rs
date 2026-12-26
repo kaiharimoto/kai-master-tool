@@ -700,3 +700,62 @@ fn a_world_s_text_that_was_refused_is_named() {
     desk.host.closing();
     assert_eq!(desk.host.last.words(), " \u{b7} not kept: the World's editor");
 }
+
+/// So are its desktop and what one of its apps holds, however often the close asks after them, and both are written once the
+/// disk takes them.
+#[test]
+fn a_world_s_desktop_and_an_app_s_state_that_were_refused_are_owed_still() {
+    use neue_core::json::Element;
+    use neue_core::world::apps::app_manifest::AppManifest;
+    use neue_core::world::apps::ui_node::PRESS;
+    use neue_core::world::desk::app_ref::AppRef;
+    use neue_pages::world::Worlds;
+    const COUNTER: &str = "function init() { return { n: 0 }; }
+function view(s) { return ui.button({ id: 'add', label: String(s.n) }); }
+function on(s, e) { s.n = s.n + 1; return s; }";
+    let mut desk = Desk::new();
+    let world = desk.host.app.with(|w: &mut Worlds, app| {
+        w.create(app, "Lamps", None, "user");
+        let own = AppManifest { name: "Counter".into(), kind: "tracker".into(), ..AppManifest::new("counter") };
+        w.make_app(app, &own, COUNTER).expect("begun");
+        w.open.as_ref().expect("a world").id.clone()
+    });
+    let until = |desk: &mut Desk, ok: fn(&Worlds) -> bool| {
+        let end = Instant::now() + Duration::from_secs(20);
+        while !desk.host.app.with(|w: &mut Worlds, app| {
+            w.hear(app);
+            ok(w)
+        }) {
+            assert!(Instant::now() < end, "the app answers");
+            std::thread::sleep(Duration::from_millis(3));
+        }
+    };
+    until(&mut desk, |w| w.apps.made.is_some());
+    desk.host.app.with(|w: &mut Worlds, app| {
+        w.desk.open(&AppRef::Made("counter".into()));
+        w.app_host(app, "counter");
+    });
+    until(&mut desk, |w| w.apps.live("counter").is_some_and(|host| host.tree.is_some()));
+    let files = ["desk.json", "apps/counter/state.json"].map(|at| format!("world/{world}/{at}"));
+    let files = files.map(|at| desk.root.file_path(&at).expect("its path"));
+    for at in &files {
+        let _ = std::fs::remove_file(at);
+        std::fs::create_dir_all(at).expect("in the way");
+    }
+    desk.host.app.with(|w: &mut Worlds, app| {
+        w.desk.open(&AppRef::parse("terminal").expect("an app"));
+        w.send_app(app, "counter", ("add", PRESS, Element::literal("true")), "user");
+    });
+    until(&mut desk, |w| w.apps.live("counter").is_some_and(|host| host.answered == 1 && host.idle()));
+    for _ in 0..2 {
+        desk.host.closing();
+        assert_eq!(desk.host.last.words(), " \u{b7} not kept: the World's editor");
+    }
+    for at in &files {
+        std::fs::remove_dir(at).expect("out of the way");
+    }
+    desk.host.closing();
+    assert_eq!(desk.host.last.words(), "");
+    let text = files.map(|at| std::fs::read_to_string(at).expect("written"));
+    assert!(text[0].contains("counter") && text[1].contains("\"n\":1"), "{text:?}");
+}
