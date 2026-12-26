@@ -162,3 +162,14 @@ for the other's. The planted mistakes run in a tree of their own, with a folder 
 B1056 (Prep is read once, and what counts its games waits for that), B153 (a table left while it is looked for), B154 (whose eyes the
 Shortcut window names cards by, Rust's rule: `DuelShortcuts.names`, `told`) and B674 (a swarm that could not start keeps its brief). Each
 has a test that failed first. `:guest` was not built here, and it has the Shortcut window too, through `:table`.
+
+## B1187 and B1065
+
+B1187. Afloat, the deck stands over a phone's dock, as it does over the desk's panes, and the dock's words go with the chrome. Under a
+dock at Pool the deck is laid out as at Split from the moment zen is deep until it is back. A deck that scrolls is not cut while it
+floats, and one taller than the window has no least size, so all of it is in sight (`ZenStage`'s 0.6 stays for every other).
+
+B1065. The lead chose the number that battles alone, where both do not fit whole in Label ([b1065-plates.png](b1065-plates.png), the
+middle). It happens past a phone too: a plate on a 1280 by 800 tablet is 60.6 dp wide, and its letters ask 78 for *2650 / 1050*. A row
+may so hold one plate with both numbers beside one with one; the size of the words is the row's. Under 40 dp a card has no plate, as
+before (every table at 360 dp), and Kotlin now tells a screen reader its numbers there too, as Rust did.
