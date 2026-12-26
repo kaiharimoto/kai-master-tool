@@ -548,7 +548,9 @@ fun Notice(message: String, action: String?, onAction: () -> Unit, modifier: Mod
         val pressed = parts.getOrNull(1)?.measure(Constraints(maxWidth = room.maxWidth))
         val left = if (pressed == null) room.maxWidth else (room.maxWidth - pressed.width - gap).coerceAtLeast(0)
         val under = pressed != null && parts[0].minIntrinsicHeight(left) > line.toPx() * 3.5f
-        val words = parts[0].measure(Constraints(maxWidth = if (under) room.maxWidth else left))
+        // Where the room is lower than the words they are cut in it, and never drawn over what stands beside the note.
+        val low = if (!room.hasBoundedHeight || !under) room.maxHeight else (room.maxHeight - pressed!!.height).coerceAtLeast(0)
+        val words = parts[0].measure(Constraints(maxWidth = if (under) room.maxWidth else left, maxHeight = low))
         if (pressed == null) return@Layout layout(words.width, words.height) { words.place(0, 0) }
         if (under) {
             val wide = maxOf(words.width, pressed.width)
