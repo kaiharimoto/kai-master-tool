@@ -695,8 +695,8 @@ fn google_drive_is_signed_in_to_in_the_browser_and_looked_at_cheaply() {
     sync::sync_now(desk.app());
     desk.rest();
     assert_eq!(made.0.lock().expect("kept").tokens, 2);
-    let root = desk.app().folder.clone().expect("a folder");
-    let token = Secrets::new(root, None).get("sync:gdrive").expect("kept");
+    let secrets = Secrets::new(desk.app().folder.clone().expect("a folder"), None);
+    let token = secrets.get("sync:gdrive").expect("kept");
     assert!(token.contains("access-2") && token.contains("refresh"));
     // One that Drive takes no more before its hour is up is asked for again too, once (B1166).
     made.0.lock().expect("kept").taken = Some("access-2".into());
@@ -710,8 +710,7 @@ fn google_drive_is_signed_in_to_in_the_browser_and_looked_at_cheaply() {
     assert!(desk.status().contains("signed this device out"), "{}", desk.status());
     sync::sign_out(desk.app());
     assert_eq!((desk.status(), &*desk.app().settings().sync.account), ("Off.".into(), ""));
-    let root = desk.app().folder.clone().expect("a folder");
-    assert_eq!(Secrets::new(root, None).get("sync:gdrive"), None);
+    assert_eq!(secrets.get("sync:gdrive"), None);
 }
 
 #[test]

@@ -3422,6 +3422,11 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "look_again",
         "ManifestCache.lookAgain, before a sync the person asked for: tests/lost_file.rs asks it",
     ),
+    (
+        "sync/sync_engine.rs",
+        "took_elsewhere",
+        "ManifestCache.tookElsewhere, whether a phone is open: tests/remote.rs of neue-ai asks it",
+    ),
     ("sync/cloud_sign_in.rs", "DRIVE", "sync-cloud asks of it by its bare name"),
     ("sync/guide_history.rs", "includes", "diverge, resume and peers decide by it"),
     ("sync/http.rs", "new", "each store makes every request with it, which sync-cloud holds whole"),
