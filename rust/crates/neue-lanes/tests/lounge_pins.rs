@@ -206,7 +206,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "if (!act(s, LoungeAsk.Ready(me, deckId, kept.name))) return",
             "LoungeDecks.read(kept.text)?.takeIf { LoungeDecks.tooLarge(it) == null } ?: return",
             "val library = seat.deck?.takeIf { seat.member == HOST }?.let { readDeck(HOST, it)?.library }",
-            "else DuelHeader(id = \"lounge-$at\", seed = random.nextLong(), seats = seats, created = at, openingRoll = true)",
+            "else DuelHeader(id = id, seed = random.nextLong(), seats = seats, created = at, openingRoll = true)",
             "if (match != null) {",
             "roomSay(roomId, \"Game ${match.games + 1}: ${seats[header.first].name} goes first\")",
             "lounge.members.filter { it.room == roomId }.forEach { sentTo.remove(it.id) }",

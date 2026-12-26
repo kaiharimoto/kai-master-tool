@@ -33,6 +33,7 @@ use neue_core::kotlin;
 use neue_core::kotlinx::Failure;
 use neue_core::model::card::CardId;
 
+use crate::free_id;
 use crate::library::now;
 use crate::pages::duel::store::{Kept, Store};
 use crate::pages::rows::Rows;
@@ -829,9 +830,11 @@ impl Mappers {
 
     /// `putAiPreset(p)`: a query of Ai's kept as its own preset, and put on screen. Whether it was.
     pub(crate) fn put_ai_preset(&mut self, p: BoardPreset) -> bool {
-        let id = if p.id.is_empty() { format!("ai{}", now()) } else { p.id.clone() };
-        let kept = BoardPreset { id, by: board_query::AI.to_string(), ..p };
-        let saved = self.set_presets(|held| MapperPresets { chosen: kept.id.clone(), ..held.put(kept.clone()) });
+        let mut kept = BoardPreset { by: board_query::AI.to_string(), ..p };
+        let saved = self.set_presets(|held| {
+            kept = free_id::preset(held, kept.clone(), now());
+            MapperPresets { chosen: kept.id.clone(), ..held.put(kept.clone()) }
+        });
         if saved {
             self.query = kept;
         }

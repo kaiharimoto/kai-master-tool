@@ -16,7 +16,7 @@ use crate::ai::AiState;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use neue_core::ai::evidence::ledger;
 use neue_core::ai::providers::prices::{self, Price};
@@ -442,9 +442,17 @@ impl Effects {
 
     /// `offerFor(cards, what, deck)`: what having `cards` written would take on the person's connection.
     pub fn offer(&self, app: &App, cards: &[i32], what: &str, deck: Option<&str>) -> FxOffer {
+        static LAST: Mutex<i64> = Mutex::new(0);
+
         let (per, price) = pricing(app, &self.shelf);
         // `newRequestId()`.
-        let id = format!("fxr-{}", base36(now().unsigned_abs()));
+        // Its moment, or the next where another was made in it: one answer is to one offer (B1269).
+        let own = {
+            let mut last = LAST.lock().unwrap_or_else(PoisonError::into_inner);
+            *last = last.wrapping_add(1).max(now());
+            *last
+        };
+        let id = format!("fxr-{}", base36(own.unsigned_abs()));
         let about = Offered { id: &id, what, deck };
         FxOffer::of(about, cards, |c| canonical(app, c), |c| self.status(app, c), per, price)
     }

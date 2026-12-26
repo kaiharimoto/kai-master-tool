@@ -1552,3 +1552,27 @@ fn what_a_player_sets_for_their_own_screen_is_sent_to_nobody_else() {
     l.does(ASH, vec![life(0, 7000)]);
     assert_eq!(l.last(ASH, update).waiting_for, Some(1), "and it holds");
 }
+
+/// B1271: a duel's record is a file of its id's name, and two rooms may be dealt in one millisecond.
+#[test]
+fn rooms_dealt_at_once_have_a_duel_of_their_own_each() {
+    let mut l = Lounge::new();
+    let mut dealt = Vec::new();
+    for (name, two) in [("Den", [ASH, MIRA]), ("Loft", [KIM, LEE])] {
+        for who in two {
+            l.joins(who, &format!("{name} {who}"));
+        }
+        l.say(two[0], &LoungeWire::Create(Create { name: name.into() }));
+        let room = l.host.lounge.rooms.iter().find(|r| r.name == name).expect("made").id.clone();
+        l.say(two[1], &LoungeWire::Enter(Enter { room: Some(room.clone()) }));
+        for (who, seat) in two.into_iter().zip([0, 1]) {
+            l.say(who, &LoungeWire::Sit(Sit { seat, room: None }));
+        }
+        let decks = [l.deck(two[0], &deck(1)), l.deck(two[1], &deck(2))];
+        l.say(two[0], &LoungeWire::Ready(Ready { deck: decks[0].clone() }));
+        l.now.set(1_800_000_000_000);
+        l.say(two[1], &LoungeWire::Ready(Ready { deck: decks[1].clone() }));
+        dealt.push(l.host.duel(&room).expect("dealt").header.id.clone());
+    }
+    assert_eq!(dealt, ["lounge-1800000000001", "lounge-1800000000002"]);
+}

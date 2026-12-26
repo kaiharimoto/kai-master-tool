@@ -61,6 +61,7 @@ use super::spotlight::{LINES, Spot, read_lines};
 use super::store::{CURRENT, Kept, Store};
 use super::voice::Voice;
 use super::with_ai::WithAi;
+use crate::free_id;
 use crate::library::now;
 use crate::shell::{App, Held};
 
@@ -1351,8 +1352,13 @@ impl Duels {
     /// Why it was not kept, to be said: it is not on the table either.
     pub fn keep_ruling(&mut self, code: Option<i32>, card: Option<String>, text: &str) -> Result<HouseRuling, String> {
         let at = self.now();
-        let ruling = HouseRuling { id: format!("r{at}"), text: text.to_string(), code, card, at };
-        self.change_rulings(|rulings| rulings.add(ruling.clone())).map(|()| ruling)
+        let mut ruling = HouseRuling { id: String::new(), text: text.to_string(), code, card, at };
+        self.change_rulings(|book| {
+            let taken = |id: &str| book.rulings.iter().any(|r| r.id == id);
+            ruling.id = free_id::at(at, taken, |at| format!("r{at}"));
+            book.add(ruling.clone())
+        })?;
+        Ok(ruling)
     }
 
     /// Why the house rulings on the table may not be all there are: their file is there and does not read.
