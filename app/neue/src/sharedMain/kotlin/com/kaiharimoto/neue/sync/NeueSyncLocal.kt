@@ -26,6 +26,7 @@ import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.Note
 import com.kaiharimoto.neue.swarmLoses
 import com.kaiharimoto.neue.ai.GuideArtwork
+import com.kaiharimoto.neue.ai.losesDeck
 import com.kaiharimoto.neue.duel.Duels
 import com.kaiharimoto.neue.platform.FolderNames
 import com.kaiharimoto.neue.platform.Platform
@@ -225,6 +226,7 @@ class NeueSyncLocal internal constructor(
         if (d == null) {
             h.deps.deckRepository.delete(id)
             // What another device deletes ends its study here too (B342).
+            h.ai.losesDeck(id)
             h.ai.courses.deckGone(id)
             if (h.playbookSeriesStarted) h.playbookSeries.deckGone(id)
             h.swarmLoses(id)

@@ -28,6 +28,8 @@ import com.kaiharimoto.mastertool.core.ai.crew.Schedule
 import com.kaiharimoto.mastertool.core.ai.trace.RunTrace
 import com.kaiharimoto.neue.ai.AiUsageTools
 import com.kaiharimoto.mastertool.core.ai.crew.TaskState
+import com.kaiharimoto.mastertool.core.model.CardId
+import com.kaiharimoto.mastertool.core.model.Deck
 import com.kaiharimoto.mastertool.core.prefs.AiConnection
 import com.kaiharimoto.mastertool.core.ai.ToolTiers
 import com.kaiharimoto.mastertool.core.prefs.TierPrefs
@@ -641,6 +643,7 @@ class CrewsTest {
         val conn = AiConnection("c-std", "anthropic", model = "scripted")
         h.neue.update { it.copy(ai = it.ai.copy(connections = listOf(conn), active = conn.id)) }
         h.ai.crews.begin("s-std", RunProfile.preset(RunProfile.LOOK_ONLY))
+        h.deps.deckRepository.save("d-std", "Labrynth", Deck(List(40) { CardId(12580477) }, emptyList(), emptyList()))
         val study = StudyRun("course-1", "d-std", "Labrynth", turns = { emptyList() })
         val write = Part.ToolUse("m1", "memory", buildJsonObject { put("action", "add"); put("scope", "guide"); put("text", "Game plan: a note from the study, ${UUID.randomUUID()}.") })
         val held = withContext(study + CrewRun("s-std", "t1", Roles.SCOUT, AiSession.MODE_COURSE)) { h.ai.host.run(write) }

@@ -3,6 +3,7 @@ package com.kaiharimoto.neue
 import com.kaiharimoto.mastertool.core.ai.swarm.SwarmPaths
 import com.kaiharimoto.mastertool.core.library.StartingDeck
 import com.kaiharimoto.neue.ai.forgetDeckLearning
+import com.kaiharimoto.neue.ai.losesDeck
 import com.kaiharimoto.neue.sync.KeptAside
 import com.kaiharimoto.neue.versions.forgetVersions
 import kotlinx.coroutines.Dispatchers
@@ -16,6 +17,7 @@ import kotlinx.coroutines.withContext
  */
 suspend fun NeueHolders.deckGone(id: String) {
     // Before any file of it goes, what would write one again: the study of a course for it, its exam, a run of its playbook (B342).
+    ai.losesDeck(id)
     ai.courses.deckGone(id)
     if (playbookSeriesStarted) playbookSeries.deckGone(id)
     swarmLoses(id)
