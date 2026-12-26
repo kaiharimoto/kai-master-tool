@@ -54,6 +54,8 @@ class NeueSyncLocal internal constructor(
     private val memory: SyncMemory? = null,
     private val windows: Boolean = Platform.os == DesktopOs.WINDOWS,
     private val names: FolderNames = FolderNames(),
+    /** What a conversation says; another in a test, for a read that fails. */
+    private val words: (File) -> String = { it.readText() },
 ) : SyncLocal {
     private val ai get() = h.ai.files.root
     private val guides = GuideSyncFiles(h.ai.files, GuideArtwork.store)
@@ -222,6 +224,9 @@ class NeueSyncLocal internal constructor(
             if (h.playbookSeriesStarted) h.playbookSeries.deckGone(id)
             // A guide of it on this device's site is not taken down by a sync: the person is told that it is up (B678).
             h.site.deletedElsewhere(id)
+            // Open here, it stays: what the person sees is not taken from under them, and a change to it keeps it (B1038).
+            // Said last: what is up on the site is said in Settings as well.
+            if (h.builder.deckId == id) h.neue.note = Note("“${h.builder.deckName}” was deleted on another device. It is still open here: change it, and the deck is kept, though not its guide or its playbook.")
             stands(path, null)
             return true
         }
@@ -414,20 +419,28 @@ class NeueSyncLocal internal constructor(
         }
     }
 
-    /** Every file under [root] as `prefix + relative path`, hidden and half-written ones left out. */
-    /** Whether `ai/`[rel] is a seat's conversation, read by its stored mode; remembered by the file's time and size. */
+    /**
+     * Whether `ai/`[rel] is a seat's conversation, read by its stored mode; remembered by the file's time and size. One that cannot be
+     * read ends the sync (B1094): it may be a seat's, which never leaves this device, and left out it would be told as deleted.
+     */
     private fun seatSession(rel: String): Boolean {
         if (!rel.startsWith("sessions/") || !rel.endsWith(".json")) return false
         val f = File(ai, rel)
         val stamp = f.lastModified() to f.length()
         seats[rel]?.takeIf { it.first == stamp }?.let { return it.second }
-        val seat = runCatching { AiSession.isSeatText(f.readText()) }.getOrDefault(false)
+        val text = try {
+            words(f)
+        } catch (e: java.io.IOException) {
+            throw SyncException("A conversation on this device could not be read: ${f.name}. Sync again.")
+        }
+        val seat = AiSession.isSeatText(text)
         seats[rel] = stamp to seat
         return seat
     }
 
     private val seats = java.util.concurrent.ConcurrentHashMap<String, Pair<Pair<Long, Long>, Boolean>>()
 
+    /** Every file under [root] as `prefix + relative path`, hidden and half-written ones left out. */
     private fun files(root: File, prefix: String, keep: (String) -> Boolean = { true }): List<Pair<String, File>> {
         if (!root.isDirectory) return emptyList()
         return root.walkTopDown()

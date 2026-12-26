@@ -566,7 +566,9 @@ impl Dialog for Studio {
     fn whole(&self, kit: &Kit, app: &App, (width, height): (i32, i32)) -> Node {
         let px = |dp: f32| kit.px(dp);
         let wide = width as f32 / kit.density;
-        let (narrow, compact) = (wide < 760.0, wide < 1150.0);
+        // Which list it adds to, and whether only what is on it is shown, stand beside the search.
+        let least = if self.of_list(app).is_some() { 960.0 } else { 760.0 };
+        let (narrow, compact) = (parts::under(kit, width, least), wide < 1150.0);
         let found = self.found(app);
         let answer = found.as_ref().map(|(_, answer)| answer);
         let reading = answer.and_then(|answer| self.reading(app, answer));

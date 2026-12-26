@@ -195,7 +195,7 @@ class BeforeTheyAreReadTest {
             preferences.savePrep(
                 PrepDoc(
                     events = listOf(PrepEvent("e1", "Made up regional", "2027-01-09")), active = "e1",
-                    games = listOf(game("g1", 1)), drills = mapOf("one" to DrillStat()),
+                    games = listOf(game("g1", 1)), drills = mapOf("one" to DrillStat(seen = 4, correct = 3, lastAt = 1, box = 2)),
                 ),
             )
             preferences.saveWebs(WebLibrary(listOf(DeckWeb("one", "Made up"))))
@@ -217,6 +217,8 @@ class BeforeTheyAreReadTest {
             prep.load()
             webs.load()
             prep.log(game("g2", 2))
+            // Answered from no box at all: what the stored one earned stays.
+            prep.commit(prep.doc.copy(drills = mapOf("one" to DrillStat(1, 1, 5, 1), "two" to DrillStat(1, 1, 5, 1))))
             prep.putEvent(PrepEvent("e2", "Made early", "2027-01-16"), typing = true)
             webs.create("Made early")
         }
@@ -230,8 +232,27 @@ class BeforeTheyAreReadTest {
         assertEquals(setOf("g1", "g2"), now.games.map { it.id }.toSet())
         assertEquals(setOf("e1", "e2"), now.events.map { it.id }.toSet())
         assertEquals("e2", now.active, "what was chosen last")
-        assertEquals(setOf("one"), now.drills.keys)
+        assertEquals(mapOf("one" to DrillStat(4, 3, 1, 2), "two" to DrillStat(1, 1, 5, 1)), now.drills)
         assertEquals(now, prep.doc)
+    }
+
+    /** A backup put back meanwhile stands in its place, with nothing of it left, as at any other time. */
+    @Test
+    fun aBackupPutBackBeforeTheyAreReadTakesTheirPlace() = runBlocking {
+        val (h, disk) = kept()
+        val prep = Prep(h.deps, scope)
+        val restored = PrepDoc(games = listOf(game("g9", 9)))
+        disk.fails(true)
+        withContext(window) {
+            prep.load()
+            prep.log(game("g2", 2))
+            prep.putBack(restored)
+            assertNull(prep.flush(), "nothing is written before they are read")
+        }
+        disk.fails(false)
+        until("read") { prep.loaded }
+        until("written") { h.deps.preferencesRepository.loadPrep() == restored }
+        assertEquals(restored, prep.doc)
     }
 
     @Test

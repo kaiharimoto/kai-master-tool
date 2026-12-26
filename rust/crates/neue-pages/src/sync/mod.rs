@@ -17,6 +17,7 @@ mod window;
 
 pub use centre::*;
 
+use crate::shell::App;
 use neue_core::sync::own_place::OwnPlace;
 use neue_core::sync::sync::{SyncError, SyncReport, SyncStore};
 use neue_core::sync::sync_engine::{ManifestCache, SyncEngine};
@@ -51,6 +52,12 @@ pub(crate) fn meet_afresh(library: &neue_store::Database) -> Result<(), String> 
 /// It could not be read or written down.
 pub fn take_over(root: &DataRoot, library: &neue_store::Database) -> Result<bool, String> {
     if root.taken() { memory::take_over(root, library) } else { Ok(false) }
+}
+
+/// What a question before a deletion adds while sync is on (`SyncPrefs.deletesToo`): the other devices delete it too at
+/// their next sync, which "removed from this computer" alone denies (B1036). Nothing while it is off.
+pub(crate) fn deletes_too(app: &App) -> &'static str {
+    if on(app) { " Sync is on: it is deleted on your other devices too." } else { "" }
 }
 
 /// Whose sync it is.

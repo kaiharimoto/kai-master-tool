@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 
 /// The files that say when a tick is next wanted, and what ends it.
 const WAKES: &[(&str, &str)] = &[
+    ("neue-ai/src/talks.rs", "never: it is handed the window's waker, for a conversation that could not be saved"),
     ("neue-host/src/background.rs", "never: it is handed the window's waker, for work that breaks down behind it"),
     (
         "neue-pages/src/ai/face.rs",
@@ -85,15 +86,17 @@ const SLEEPS: &[(&str, usize, &str)] = &[
         "ten minutes after a start, then an hour between two looks at the crews ended long ago, while the crews are there",
     ),
     ("neue-ai/src/crews/hosted.rs", 1, "to when the engine says something is due, and it ends when nothing is"),
+    ("neue-ai/src/crews/keeper.rs", 1, "for the crews' files as the app closes, a few seconds at most"),
     (
         "neue-ai/src/crews/schedule_runs.rs",
-        1,
-        "between two looks at the schedules, for as long as one is on this device",
+        2,
+        "between two looks at the schedules, for as long as one is on this device; and at a run that stands as the app closed under it, until it goes on or a day has gone",
     ),
     ("neue-ai/src/crews/tray.rs", 1, "for the person's answer, no longer than its time, or until it is stopped"),
     ("neue-ai/src/programs/mod.rs", 3, "for what a command-line app says, until it ends or its time is up"),
     ("neue-ai/src/programs/tree.rs", 2, "once, for an app's last line after its end"),
     ("neue-ai/src/swarm/mod.rs", 1, "for its turn, until whoever has it is done or it is stopped itself"),
+    ("neue-ai/src/talks.rs", 1, "for the conversations' files as the app closes, a few seconds at most"),
     ("neue-android/src/fetch.rs", 1, "between two requests, no faster than the site allows"),
     ("neue-app/src/pictures.rs", 1, "between two requests, no faster than the site allows"),
     ("neue-app/src/waiting.rs", 1, "once, for the first copy to be done before a window is made for it"),
@@ -106,6 +109,11 @@ const SLEEPS: &[(&str, usize, &str)] = &[
     ("neue-devices/src/whisper.rs", 1, "for the clip before this one to be written out, while this one is wanted"),
     ("neue-host/src/awake.rs", 1, "once, for the system to say it holds the request"),
     ("neue-host/src/crash.rs", 1, "once, for what was on show as the app crashed"),
+    (
+        "neue-host/src/crash_copy.rs",
+        1,
+        "once, for the copy of a deck nobody saved as the app breaks, two seconds at most",
+    ),
     ("neue-host/src/health.rs", 1, "a line a minute in the log, for as long as the app runs"),
     ("neue-host/src/kept.rs", 1, "between two pictures for a guide's page, no faster than the site allows"),
     ("neue-host/src/session_end.rs", 1, "once, for Windows to answer how its session ended, or five seconds"),
@@ -214,7 +222,7 @@ const SLEEPS: &[(&str, usize, &str)] = &[
     (
         "neue-pages/src/sync/stores.rs",
         1,
-        "between three tries at the marks of the last sync, while another program holds them",
+        "for another program to let go of the marks of the last sync, a few tries at most",
     ),
     ("neue-pages/src/tools/duel.rs", 1, "once a move of a line Ai plays out, so that it is watched"),
     ("neue-pages/src/tools/present.rs", 1, "for the pictures of a slide Ai looks at, twenty seconds at most"),
@@ -283,6 +291,7 @@ const ASKS: &[(&str, &str, usize, &str)] = &[
         1,
         "how far the first copy is, ten times a second until it is done",
     ),
+    ("wake(", "neue-ai/src/talks.rs", 1, "a conversation could not be saved: once, until a save of it is kept"),
     ("wake(", "neue-android/src/fetch.rs", 1, "a picture came"),
     (
         "wake(",
@@ -290,7 +299,7 @@ const ASKS: &[(&str, &str, usize, &str)] = &[
         8,
         "the system handed something over; a network only while somebody waits for one",
     ),
-    ("wake(", "neue-android/src/platform.rs", 8, "the system handed something over"),
+    ("wake(", "neue-android/src/platform.rs", 9, "the system handed something over"),
     ("wake(", "neue-android/src/reader.rs", 3, "a screen reader came, went or asked for something"),
     ("wake(", "neue-android/src/remote.rs", 1, "the desk or the owner answered the remote"),
     ("wake(", "neue-android/src/shell.rs", 1, "the data is kept, and the first start goes on"),
@@ -429,20 +438,22 @@ fn shipped() -> Vec<(String, String)> {
     for name in APP {
         sources(&crates.join(name).join("src"), &mut files);
     }
-    // What a file brings in for its tests alone stands in a file of its own, in the folder of its name, or beside a `mod.rs`.
+    // What a file brings in for its tests alone stands in a file of its own, in the folder of its name, or beside it where the
+    // file is its folder's own; and what that one brings in, in a folder of its name in turn.
     let of_tests: Vec<PathBuf> = files
         .iter()
         .flat_map(|path| {
             let text = fs::read_to_string(path).expect("a source");
             let names = text.split("#[cfg(test)]\nmod ").skip(1).filter_map(|rest| rest.split_once(';'));
             let names = names.filter(|(name, _)| name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'));
-            let folder = if path.ends_with("mod.rs") { path.with_file_name("") } else { path.with_extension("") };
+            let own = ["mod.rs", "lib.rs", "main.rs"].iter().any(|name| path.ends_with(name));
+            let folder = if own { path.parent().expect("a folder").to_path_buf() } else { path.with_extension("") };
             names.map(|(name, _)| folder.join(format!("{name}.rs"))).collect::<Vec<_>>()
         })
         .collect();
     files
         .into_iter()
-        .filter(|path| !of_tests.contains(path))
+        .filter(|path| !of_tests.iter().any(|of| path == of || path.starts_with(of.with_extension(""))))
         .map(|path| {
             let name = path.strip_prefix(&crates).expect("one of the crates").to_string_lossy().replace('\\', "/");
             let text = fs::read_to_string(&path).expect("a source");

@@ -103,7 +103,16 @@ class Labs(
     var said: String = ""
         private set
 
-    val busyRunning: Boolean get() = job?.isActive == true
+    /** Until the job has ended: one stopped still writes what its run had, and nothing else may write there meanwhile (B1142). */
+    val busyRunning: Boolean get() = job?.isCompleted == false
+
+    /** Why no trial starts now: one runs, or is stopped and still being written. */
+    private fun oneAtATime(): String? {
+        val now = job?.takeIf { !it.isCompleted } ?: return null
+        val at = running?.let { "${it.first}, run ${it.second}" }
+        return if (now.isCancelled) "Stopping ${at ?: "a trial"}: what it had is still being written. Start again in a moment."
+        else "A trial is running: ${at ?: "starting"}. One at a time."
+    }
 
     /** Whether all of the last run is written: one that was stopped is no longer running, and keeps what it has a moment after. */
     internal val atRest: Boolean get() = job?.isCompleted != false
@@ -281,13 +290,15 @@ class Labs(
      * waiting for tomorrow's budget carries on from its next run when started again.
      */
     suspend fun start(trialId: String): String? {
-        if (busyRunning) return "A trial is running: ${running?.let { "${it.first}, run ${it.second}" } ?: "starting"}. One at a time."
+        oneAtATime()?.let { return it }
         val plan = trial(trialId) ?: return "No trial $trialId."
         val snap = snapshot(trialId) ?: return "Trial $trialId has no snapshot."
         busyAtStart()?.let { return "Not now: $it. A lab run never runs beside another of Ai's." }
         LabBudget.startRefusal(h.neue.prefs.lab, day())?.let { return it }
         val connection = ai.prefs.connections.firstOrNull { it.id == plan.connection } ?: return "The trial's connection ${plan.connection} is gone."
         connectionRefusal(connection, "A lab run")?.let { return it }
+        // Asked again: another may have started while this one asked what else is at work.
+        oneAtATime()?.let { return it }
         job = scope.launch { runTrial(plan, snap, connection) }
         return null
     }

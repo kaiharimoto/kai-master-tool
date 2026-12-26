@@ -5,6 +5,7 @@
 
 use neue_core::duel::lounge::lounge_wire::{Checked, Deck, DeckInfo, LoungeWire, Said, Seated, Siding, TalkEntry};
 use neue_core::duel::lounge::rooms::{Lounge, Member, Room};
+use neue_core::duel::record::duel_results;
 
 use crate::pages::duel::duels::Duels;
 use crate::pages::duel::room::Talk;
@@ -50,6 +51,8 @@ pub struct Client {
     pub rejected: Option<String>,
     /// Whether the lobby has asked if the duel is left, and is not answered.
     pub leaving: bool,
+    /// The duel at the room's table is over, and no game of a match is to follow: nothing is lost by leaving it.
+    over: bool,
     asks: Vec<LoungeWire>,
 }
 
@@ -66,7 +69,7 @@ impl Client {
 
     /// What this member is asked before they leave the duel they are in.
     pub fn asks_first(&self) -> Option<&'static str> {
-        self.room()?.leaving(self.me.as_deref()?)
+        self.room()?.leaving(self.me.as_deref()?).filter(|_| !self.over)
     }
 
     /// The room where this member sits in a duel, or between a match's games: a seat that waits for them.
@@ -116,7 +119,10 @@ impl Client {
                 self.checked = Some(w);
             }
             LoungeWire::Seated(w) => self.sits(duels, &w),
-            LoungeWire::Table(w) => duels.hears_room(app, w.wire),
+            LoungeWire::Table(w) => {
+                duels.hears_room(app, w.wire);
+                self.room_is(duels);
+            }
             LoungeWire::Refused(w) => self.problem = Some(w.reason),
             LoungeWire::Rejected(w) => self.rejected = Some(w.reason),
             // What is said where this member is: a room's lines, or the lobby's.
@@ -152,7 +158,10 @@ impl Client {
             return duels.leaves_room();
         }
         let same = was.is_some_and(|was| was.room == w.room && was.seat == w.seat);
-        if !(same && duels.in_room()) {
+        if same && duels.in_room() {
+            // The host has forgotten this page's side of the table: a connection that came back.
+            duels.looks_again();
+        } else {
             let name = self.room().map(|room| room.name.clone()).unwrap_or_default();
             duels.enters_room(w.seat, &name);
         }
@@ -160,12 +169,23 @@ impl Client {
     }
 
     /// The room's name, its words and what follows its duel, for the table's bar and log.
-    fn room_is(&self, duels: &mut Duels) {
+    fn room_is(&mut self, duels: &mut Duels) {
+        let in_match = self.room().and_then(|r| r.score.as_ref()).is_some_and(|m| m.best_of > 1 && !m.over());
+        self.over = !in_match && duels.in_room() && duels.state().is_some_and(|s| duel_results::ending(s).is_some());
         let Some(room) = self.room() else { return };
         duels.room_talks(room.ai.then(|| Talk::of(&self.talk, self.ai_thinking, &self.ai_streaming)));
-        let in_match = room.score.as_ref().is_some_and(|m| m.best_of > 1 && !m.over());
+        let absent = self.me.as_deref().and_then(|me| room.absent(me)).filter(|_| !self.over);
+        // By the name of whoever holds the seat now: seats are swapped, and taken, in a duel dealt to others.
+        let nobody =
+            if self.me.as_deref().and_then(|me| room.seated(me)).is_some() { "The other player" } else { "A player" };
+        let absent = absent.map(|(seat, why)| {
+            let held = room.seats.get(seat).and_then(|s| self.lounge.member(s.member.as_deref()?));
+            format!("{} {why}", held.map_or(nobody, |m| m.nick.as_str()))
+        });
         let said = self.said.iter().map(|s| (s.at, format!("{}: {}", s.nick, s.text))).collect();
-        duels.room_is(&room.name, said, (!in_match).then_some(AFTER), self.asks_first());
+        // Its End is the players' to press, not who watches'.
+        let after = (!in_match && !duels.watching()).then_some(AFTER);
+        duels.room_is(&room.name, said, after, self.asks_first(), absent);
     }
 
     /// `lost()`: the connection went: the table is let go of, and nobody is seated until welcomed again.

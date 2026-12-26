@@ -407,7 +407,7 @@ fn sent(duels: &Duels) -> Vec<Line> {
 /// The least of a log that a soft keyboard leaves, dp: the box it is typed into, and on a phone lying down no more.
 const LEAST: f32 = 40.0;
 /// The least with room for its head as well.
-const HEADED: f32 = 144.0;
+pub(super) const HEADED: f32 = 144.0;
 
 /// `DuelLogRail`: the log `size` pixels big, a soft keyboard over the last `covered` of them (`imePadding`), which the box to
 /// type into stands clear of.
@@ -491,7 +491,7 @@ pub(super) fn rail(v: &View<'_>, viewer: Option<i32>, (width, height): (i32, i32
     }
     // Kotlin's own window says it too, unless the person's own Ai is there to be asked.
     let has_none = v.duels.in_room() && !v.duels.ai_in_room();
-    if has_none && (v.app.guest || !v.app.settings().ai.enabled) {
+    if has_none && roomy && (v.app.guest || !v.app.settings().ai.enabled) {
         let words = kit.words("Ai is not in this room: kai can let it in from the room's page", false, true);
         inside.push(words.outside(vec![Modifier::FillMaxWidth, Modifier::Padding(x, kit.px(6.0), x, 0)]));
     }
@@ -585,6 +585,11 @@ fn foot(v: &View<'_>, width: i32) -> Option<Node> {
     let says = |words: &str, quiet: bool| line_of(kit, words, false, quiet, 1).weighted(1.0, true);
     let answer = answer.as_deref();
     let row = match duels.cue_now(app) {
+        // A table put back by Undo or Redo: the search does nothing on it by itself, and says that it waits.
+        _ if duels.search_waits(app) => {
+            let tip = "Search goes on from the table as it stands";
+            vec![says("Search waits for you", false), button(CUE, "Go on", true, tip, answer)]
+        }
         // Woken by a watch: the person's moves wait on its answer, unless they go on.
         AiCue::DontWait => {
             let waits = if duels.ai.answer.held.is_some() {
@@ -621,7 +626,11 @@ fn foot(v: &View<'_>, width: i32) -> Option<Node> {
             vec![
                 button(CUE, Cue::YourMove.both().0, true, &tip, answer),
                 button(CATCH_UP, Cue::CatchUp.both().0, false, &reads, catch.as_deref()),
-                Node::space().weighted(1.0, true),
+                if duels.ai_waits(app) {
+                    says(&format!("{ai} waits for you"), true)
+                } else {
+                    Node::space().weighted(1.0, true)
+                },
             ]
         }
     };

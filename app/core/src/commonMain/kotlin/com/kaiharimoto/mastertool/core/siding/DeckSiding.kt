@@ -214,10 +214,13 @@ object SidingCodec {
         )
     }
 
-    /** [extended] with the siding key rewritten, or removed when there is no siding. */
+    /**
+     * [extended] with the siding key rewritten, or removed when there is no siding. Beside the legacy tool's plans an empty one
+     * is written: without the key they would be read again, and the last plan taken out would come back (B1096).
+     */
     fun write(extended: JsonObject?, siding: DeckSiding): JsonObject? {
         val others = extended?.filterKeys { it != KEY }.orEmpty()
-        if (siding.isEmpty) return if (others.isEmpty()) null else JsonObject(others)
+        if (siding.isEmpty && readLegacy(others[LEGACY] as? JsonObject).isEmpty) return if (others.isEmpty()) null else JsonObject(others)
         return JsonObject(others + (KEY to node(siding)))
     }
 

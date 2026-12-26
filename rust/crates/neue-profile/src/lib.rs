@@ -1105,6 +1105,16 @@ fn names(path: &Path) -> Result<Vec<String>, Refusal> {
     entries.map(name).collect()
 }
 
+/// A file by its path from the data folder, with what its folder said of it as it was listed.
+pub type Listed = (String, fs::Metadata);
+
+/// A path the wall let through: as it is asked for, by its parts, and as it is once every link on the way is resolved.
+struct Stands {
+    path: PathBuf,
+    lexical: Lexical,
+    real: Lexical,
+}
+
 impl DataRoot {
     /// The data folder for this process's environment. The preview's own: decided, checked by every rule of this crate, made
     /// and marked. In the build that takes the Kotlin app's place (the `switched` feature, which the release alone is built with)
@@ -1383,8 +1393,13 @@ impl DataRoot {
     ///
     /// Nothing is made. The answer is about this moment: a link put in the path after it is not seen.
     fn inside(&self, relative: &str) -> Result<PathBuf, Refusal> {
+        self.stands(relative).map(|at| at.path)
+    }
+
+    /// [`DataRoot::inside`], with where it stands.
+    fn stands(&self, relative: &str) -> Result<Stands, Refusal> {
         if let Some(library) = self.library.as_deref().filter(|_| is_the_librarys(relative)) {
-            return library.inside(relative);
+            return library.stands(relative);
         }
         let outside = || Refusal::Outside { path: relative.to_string() };
         if relative.is_empty() || relative.contains('\\') || relative.contains('\0') {
@@ -1416,7 +1431,27 @@ impl DataRoot {
         if one_of_several_names(&path) {
             return Err(outside());
         }
-        Ok(path)
+        Ok(Stands { path, lexical, real })
+    }
+
+    /// What [`DataRoot::inside`] asks of `name`, a file just listed in `folder` and seen there as `meta`, no link. Its folder was asked
+    /// already, link by link and by identity, and a file adds only its own name to that: of thousands, none is resolved from the
+    /// top of the disk again.
+    fn holds_file(&self, folder: &Stands, name: &str, meta: &fs::Metadata, relative: &str) -> Result<(), Refusal> {
+        let outside = || Refusal::Outside { path: relative.to_string() };
+        if name.is_empty() || name.contains(['/', '\\', '\0']) {
+            return Err(outside());
+        }
+        let one = Lexical::read(self.real.os(), &self.real.child(name).text()).map_err(|_| outside())?;
+        if one.parts().len() != self.real.parts().len() + 1 {
+            return Err(outside());
+        }
+        if !self.taken {
+            named(&folder.lexical.child(name))?;
+        }
+        let real = folder.real.child(name);
+        if self.taken { clear_of(&real, &self.roots) } else { allowed(&real, &self.roots) }?;
+        if several_names(meta) { Err(outside()) } else { Ok(()) }
     }
 
     /// A file's path inside the folder, checked as [`DataRoot::inside`] checks it, for a library that opens files
@@ -1641,19 +1676,26 @@ impl DataRoot {
     }
 
     /// The same, with the links that were passed by: what lies behind one is not here, and is not gone either.
-    #[allow(clippy::case_sensitive_file_extension_comparisons)] // As the Kotlin app's backup reads names: case for case.
     pub fn files_and_links(&self, relative: &str) -> Result<(Vec<String>, Vec<String>), Refusal> {
+        let (files, links) = self.files_seen(relative)?;
+        Ok((files.into_iter().map(|(file, _)| file).collect(), links))
+    }
+
+    /// The same, each file with what its folder says of it as it was listed: its size and its time.
+    #[allow(clippy::case_sensitive_file_extension_comparisons)] // As the Kotlin app's backup reads names: case for case.
+    pub fn files_seen(&self, relative: &str) -> Result<(Vec<Listed>, Vec<String>), Refusal> {
         let (mut out, mut links) = (Vec::new(), Vec::new());
         let mut folders = vec![relative.to_string()];
         while let Some(folder) = folders.pop() {
-            let path = self.inside(&folder)?;
-            match fs::symlink_metadata(&path) {
+            let at = self.stands(&folder)?;
+            let path = &at.path;
+            match fs::symlink_metadata(path) {
                 Ok(meta) if meta.is_dir() => {}
                 Ok(_) => continue,
                 Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
-                Err(error) => return Err(io(&path, &error)),
+                Err(error) => return Err(io(path, &error)),
             }
-            for name in self.list(&folder)? {
+            for name in names(path)? {
                 if name.starts_with('.') || name.contains(".writing-") {
                     continue;
                 }
@@ -1666,15 +1708,18 @@ impl DataRoot {
                     links.push(child);
                     continue;
                 }
-                self.inside(&child)?;
                 if meta.is_dir() {
+                    // Asked as it is looked into.
                     folders.push(child);
-                } else if meta.is_file() && !name.ends_with(".tmp") {
-                    out.push(child);
+                    continue;
+                }
+                self.holds_file(&at, &name, &meta, &child)?;
+                if meta.is_file() && !name.ends_with(".tmp") {
+                    out.push((child, meta));
                 }
             }
         }
-        out.sort();
+        out.sort_by(|(a, _), (b, _)| a.cmp(b));
         links.sort();
         Ok((out, links))
     }
@@ -1802,15 +1847,20 @@ fn identified_or_beside(path: &Lexical, roots: &[Known]) -> Result<(), Refusal> 
 }
 
 /// Whether `path` is a file that is there under more than one name.
-#[cfg(unix)]
 fn one_of_several_names(path: &Path) -> bool {
-    use std::os::unix::fs::MetadataExt;
-    fs::symlink_metadata(path).is_ok_and(|metadata| metadata.is_file() && metadata.nlink() > 1)
+    fs::symlink_metadata(path).is_ok_and(|metadata| several_names(&metadata))
 }
 
-/// Whether `path` is a file that is there under more than one name: not known on this system.
+/// The same of what was seen of one.
+#[cfg(unix)]
+fn several_names(metadata: &fs::Metadata) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    metadata.is_file() && metadata.nlink() > 1
+}
+
+/// The same of what was seen of one: not known on this system.
 #[cfg(not(unix))]
-fn one_of_several_names(_: &Path) -> bool {
+fn several_names(_: &fs::Metadata) -> bool {
     false
 }
 

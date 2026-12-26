@@ -5,6 +5,7 @@
 //!
 //! Parity lane: `shootout-fit`.
 
+use crate::shootout::math::everywhere::{exp, ln};
 use crate::shootout::math::logistic::Logistic;
 use crate::shootout::{at_least, max_of};
 
@@ -22,7 +23,7 @@ impl Likelihood {
     pub fn ordinal(eta: f64, lower: f64, upper: f64, log_precision: f64, d: &mut [f64], h: &mut [f64]) -> f64 {
         d[..4].fill(0.0);
         h[..16].fill(0.0);
-        let lam = log_precision.exp();
+        let lam = exp(log_precision);
         let has_upper = upper != f64::INFINITY;
         let has_lower = lower != f64::NEG_INFINITY;
         if has_upper && has_lower && upper <= lower {
@@ -37,11 +38,11 @@ impl Likelihood {
         } else if !has_lower {
             Logistic::log_of(a)
         } else if b >= 0.0 {
-            at_least(Logistic::of(-b) - Logistic::of(-a), MIN_P).ln()
+            ln(at_least(Logistic::of(-b) - Logistic::of(-a), MIN_P))
         } else {
-            at_least(Logistic::of(a) - Logistic::of(b), MIN_P).ln()
+            ln(at_least(Logistic::of(a) - Logistic::of(b), MIN_P))
         };
-        let l = log_l.exp();
+        let l = exp(log_l);
 
         // ∂a and ∂b over (value, lower, upper, log precision), and their second derivatives.
         let fa = if has_upper { Logistic::slope(a) } else { 0.0 };
@@ -66,7 +67,7 @@ impl Likelihood {
     /// `compared`: the left hand is preferred with chance logistic(e^`log_precision` × `difference`), the difference
     /// being left's value less right's. Fills `d` (2) and `h` (4) over the difference and the log precision.
     pub fn compared(difference: f64, left_preferred: bool, log_precision: f64, d: &mut [f64], h: &mut [f64]) -> f64 {
-        let lam = log_precision.exp();
+        let lam = exp(log_precision);
         let y = if left_preferred { 1.0 } else { -1.0 };
         let z = lam * difference;
         let lz = y * Logistic::of(-y * z);
@@ -90,7 +91,7 @@ impl Likelihood {
         if lapse == 0.0 || log_l == f64::NEG_INFINITY {
             return log_l;
         }
-        let l = log_l.exp();
+        let l = exp(log_l);
         let mixed = (1.0 - lapse) * l + lapse * chance;
         let r = (1.0 - lapse) * l / mixed;
         for v in 0..m {
@@ -102,12 +103,12 @@ impl Likelihood {
         for slot in &mut d[..m] {
             *slot *= r;
         }
-        mixed.ln()
+        ln(mixed)
     }
 
     /// `answerChances`: the chance of each of the five answers for a hand of value `eta`.
     pub fn answer_chances(eta: f64, cuts: &[f64], log_precision: f64) -> [f64; 5] {
-        let lam = log_precision.exp();
+        let lam = exp(log_precision);
         let mut out = [0.0; 5];
         let mut below = 0.0;
         for k in 0..4 {
@@ -121,7 +122,7 @@ impl Likelihood {
 
     /// `ordinalInformation`: Fisher's information about a hand's value in one five-point answer.
     pub fn ordinal_information(eta: f64, cuts: &[f64], log_precision: f64) -> f64 {
-        let lam = log_precision.exp();
+        let lam = exp(log_precision);
         let mut info = 0.0;
         let mut prev_f = 0.0;
         let mut prev_slope = 0.0;
@@ -141,7 +142,7 @@ impl Likelihood {
 
     /// `compareInformation`: Fisher's information about a difference of values in one comparison.
     pub fn compare_information(difference: f64, log_precision: f64) -> f64 {
-        let lam = log_precision.exp();
+        let lam = exp(log_precision);
         lam * lam * Logistic::slope(lam * difference)
     }
 }

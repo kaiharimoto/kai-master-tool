@@ -249,7 +249,7 @@ impl Sheet<'_> {
         let v = &s.versus;
         let Some(dealt) = &v.dealt else { return self.working("Dealing a hand") };
         let alone = v.opponent.is_none();
-        let mut above = self.situation(words::situation(dealt.proposal.stratum()), &self.versus_progress());
+        let mut above = self.situation(words::situation(dealt.proposal.stratum()), &self.versus_progress(), room);
         if v.lasted >= SESSION_MS {
             above.push(self.long_enough(false));
         }

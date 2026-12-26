@@ -71,7 +71,7 @@ fn judged(input: &Value) -> Value {
     let one = |v: SearchVersion| {
         let p = v.verdict.as_ref().map_or(-1.0, |g| g.p);
         let verdict = v.verdict.clone().map(|g| GateRecord { p: 0.0, ..g });
-        json!({ "version": search_version::encode(&SearchVersion { verdict, ..v }), "p": neue_parity::near(p, RATINGS) })
+        json!({ "version": search_version::encode(&SearchVersion { verdict, ..v }).expect("it writes"), "p": neue_parity::near(p, RATINGS) })
     };
     out.into_iter().map(one).collect()
 }
@@ -82,7 +82,7 @@ fn proposed(input: &Value) -> Value {
     let weights: Vec<(String, f64)> = words(input, "names").into_iter().zip(weights).collect();
     let (hold, chance) = (double(field(input, "hold")), field(input, "chance").as_bool());
     match value_proposal::of(&from, &weights, hold, chance, text(input, "why")) {
-        Ok(v) => json!({ "version": search_version::encode(&v), "refused": null }),
+        Ok(v) => json!({ "version": search_version::encode(&v).expect("it writes"), "refused": null }),
         Err(why) => json!({ "version": null, "refused": why }),
     }
 }
@@ -116,7 +116,9 @@ pub fn ladder_book(input: &Value) -> Value {
                 "earlier": size(read.as_ref().map(|b| b.earlier_pairing().len())),
             })
         }
-        "version" => json!(search_version::decode(text(input, "text")).as_ref().map(search_version::encode)),
+        "version" => json!(
+            search_version::decode(text(input, "text")).as_ref().map(|v| search_version::encode(v).expect("it writes"))
+        ),
         "names" => json!([
             ladder_of::FILE,
             search_version::FOLDER,

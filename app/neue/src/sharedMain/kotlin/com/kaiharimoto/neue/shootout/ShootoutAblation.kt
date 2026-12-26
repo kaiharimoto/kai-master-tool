@@ -84,6 +84,9 @@ class ShootoutAblation internal constructor(private val s: Shootouts, private va
         val held = JudgeAblation.pick(r.log.trials) ?: return
         val connection = h.ai.prefs.connection
         val id = "a" + h.deps.now().toString(36)
+        // Another deck may be chosen while it runs: what Ai is handed, and the file, stay this one's.
+        val told = s.teach.told()
+        of = deck
         trouble = null
         done = 0 to held.size * Variant.entries.size
         job = s.scope.launch {
@@ -98,7 +101,7 @@ class ShootoutAblation internal constructor(private val s: Shootouts, private va
                         val brief = s.teach.briefFor(
                             r, p, asOf = t.at, exclude = setOf(t.id),
                             prediction = if (v == Variant.NO_PREDICTION) null else before.predict(p),
-                            rubric = v != Variant.NO_RUBRIC, examples = v != Variant.NO_EXAMPLES,
+                            rubric = v != Variant.NO_RUBRIC, examples = v != Variant.NO_EXAMPLES, told = told,
                         )
                         current = when (val got = h.ai.judgeHand(brief)) {
                             is Judged.Verdict -> current.copy(said = current.said + JudgeAblation.said(t, v, got.verdict.answer, got.verdict.prefer, got.verdict.sure))
@@ -145,13 +148,22 @@ class ShootoutAblation internal constructor(private val s: Shootouts, private va
         job?.cancel()
     }
 
+    /** The deck of the run under way, or of the last. */
+    private var of: String? = null
+
+    /** The deck [id] is gone: a run on its hands would write its file again. */
+    internal fun forgetDeck(id: String) {
+        if (of == id) stop()
+    }
+
     private suspend fun save(deck: String, opponent: String?, run: JudgeAblation.Run) {
-        val base = log ?: JudgeAblation.Log(deck = deck, opponent = opponent)
-        val next = base.copy(runs = base.runs.filterNot { it.id == run.id } + run)
-        withContext(Dispatchers.IO) {
+        fun JudgeAblation.Log.isIts() = this.deck == deck && this.opponent == opponent
+        val shown = log?.takeIf { it.isIts() }
+        val next = withContext(Dispatchers.IO) {
             val f = File(s.dataDir, ShootoutPaths.ablation(deck, opponent))
-            f.writeWhole(JudgeAblation.encode(next))
+            val base = shown ?: f.takeIf { it.isFile }?.let { JudgeAblation.decode(it.readText()) } ?: JudgeAblation.Log(deck = deck, opponent = opponent)
+            base.copy(runs = base.runs.filterNot { it.id == run.id } + run).also { f.writeWhole(JudgeAblation.encode(it)) }
         }
-        log = next
+        if (log?.isIts() != false) log = next
     }
 }

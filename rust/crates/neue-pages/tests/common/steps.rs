@@ -54,11 +54,23 @@ pub struct Asked {
 
 impl Asked {
     pub fn read(part: &str) -> Self {
+        Self::told(&Self::file(part))
+    }
+
+    /// The same, its days said as what they are on the day this runs.
+    pub fn read_today(part: &str) -> Self {
+        Self::told(&said::today(&Self::file(part)))
+    }
+
+    fn file(part: &str) -> String {
         let own = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../fixtures/pages");
         let folder = std::env::var("NEUE_BUILDER_ASKED").unwrap_or_else(|_| own.to_string());
         let file = format!("{folder}/{part}.json");
-        let whole = std::fs::read_to_string(&file).unwrap_or_else(|why| panic!("{file}: {why}"));
-        let all: Value = serde_json::from_str(&whole).expect("JSON");
+        std::fs::read_to_string(&file).unwrap_or_else(|why| panic!("{file}: {why}"))
+    }
+
+    fn told(whole: &str) -> Self {
+        let all: Value = serde_json::from_str(whole).expect("JSON");
         assert_eq!(all["format"], 1);
         let rows = |key: &str| all[key].as_array().expect("a list").clone();
         let payload = |of: &Value| (!of.is_null()).then(|| said::object(&of.to_string()));
@@ -616,6 +628,10 @@ pub trait Plays {
     fn played(&mut self, step: &Value, _answer: &Value) -> Value {
         self.play(step)
     }
+    /// What the step said, as [`Steps::said`] has it.
+    fn said(&mut self) -> Value {
+        self.steps().said()
+    }
     /// Everything the step left, by name.
     fn left(&mut self) -> Map<String, Value>;
     fn steps(&mut self) -> &mut Steps;
@@ -634,7 +650,7 @@ pub fn difference(played: &mut impl Plays, script: &Value) -> Option<String> {
             if answer != line[1] {
                 return tell(n, step, "answers", apart(&answer, &line[1]));
             }
-            let said = played.steps().said();
+            let said = played.said();
             if said != line[2] {
                 return tell(n, step, "says", apart(&said, &line[2]));
             }

@@ -6,6 +6,7 @@ import com.kaiharimoto.mastertool.core.duel.lounge.LoungeAuth
 import com.kaiharimoto.mastertool.core.duel.lounge.LoungeCodec
 import com.kaiharimoto.mastertool.core.duel.lounge.LoungeProbe
 import com.kaiharimoto.mastertool.core.duel.lounge.LoungeSessions
+import com.kaiharimoto.mastertool.core.duel.lounge.LoungeWire
 import com.kaiharimoto.mastertool.core.duel.lounge.PasscodeGate
 import com.kaiharimoto.mastertool.core.files.writeWhole
 import com.kaiharimoto.mastertool.core.model.Card
@@ -146,7 +147,12 @@ class LoungeServer(
                 get("/art/{size}/{name}") { art(call) }
                 webSocket("/ws") {
                     if (shut) { close(CloseReason(CloseReason.Codes.GOING_AWAY, "The Lounge is closed")); return@webSocket }
-                    if (!signedIn(call) || !sameOrigin(call)) { close(CloseReason(CloseReason.Codes.VIOLATED_POLICY, "Enter the passcode first")); return@webSocket }
+                    if (!signedIn(call) || !sameOrigin(call)) {
+                        // A page that asks for the passcode itself needs the code alone. One of before knows no more than the door says.
+                        if (sameOrigin(call) && LoungeAuth.ASKS !in call.request.queryParameters) send(Frame.Text(LoungeCodec.encode(LoungeWire.Rejected(LoungeAuth.RELOAD))))
+                        close(CloseReason(CloseReason.Codes.VIOLATED_POLICY, "Enter the passcode first"))
+                        return@webSocket
+                    }
                     // Nothing that waits is dropped, or their table would miss a move without a word. A page too far behind is let
                     // go of instead, and comes back by itself with the whole table.
                     val out = Channel<String>(Channel.UNLIMITED)

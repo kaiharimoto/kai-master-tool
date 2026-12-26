@@ -55,7 +55,7 @@ A store Kotlin gains is kept without anybody asking, and a test fails for one th
 
 `adopt::put_back` is the way back. What it will write over is copied to `backups/replaced/` first, a file made since stays, and a file keeps the
 time it was changed, by which sync tells the newer. `--move-check` tries both on a copy
-([the steps](../rust/R8.md#trying-it-on-kais-own-computer)).
+([how](../rust/R8.md#the-same-on-a-copy-of-a-real-folder)).
 
 Everything it writes is on the disk before the first file takes its place, and the database goes last. Ended half way, it is done again at the
 next start. Refused half way, it is undone. Where it cannot be undone either, the next two starts try again, and then the app opens and says
@@ -121,10 +121,12 @@ were changed and the 2 of a replay taken out were gone. No file was renamed, and
 "As in Kotlin" is read from the Kotlin source: its serializers pass over a key they do not know, and the next save is without it.
 It matters only to somebody who goes back from a newer version to an older one.
 
-**Settings, webs and Prep that hold a key this version does not know are never saved over.** The app opens on them, says that
-they are left as they are, and every change lasts only while it is open. Kotlin saves over
+**Settings, webs and Prep that hold a key this version does not know are never saved over.** The app opens on them, says as it
+opens that they are left as they are, and every change lasts only while it is open. Kotlin saves over
 them instead. It cannot happen on the day of the switch if the Rust app knows every setting of the last Kotlin release, so the
-last Kotlin release before it must not add one.
+last Kotlin release before it must not add one (`tools/release/kotlin-stores.sh`).
+
+**A conversation of Ai's that this version cannot read** is left as it is and is not in the list; the list says that it is kept.
 
 ### A sync that goes on over the switch
 
@@ -177,6 +179,10 @@ And with one device on the Kotlin release before until the middle of the time, t
 **So every device is updated before two are used at once.** Each of the 13, and of these 27, is one of two changes made to the same thing before either device had seen the
 other's: a file of a deck another device deleted, a line of Ai's memory, a list of Prep's games. An app from before says nothing of what
 its change was made from, so the newer stands alone, as it did between two of those apps (`docs/rust/BUGS.md`, B900).
+
+**A setting cleared in the Rust app can come back while a Kotlin app syncs in the same place**: Material turned off, no default deck, no
+active list. That app keeps its own where nothing came, and sends it with its next change: 22 of 300 made-up plays beside 1.3.6 or 1.3.7.
+It ends when that device has the Rust app (B1088).
 
 The Kotlin, Rust play counted one file as changed by nobody. It was a card's effect, which the app makes again when its script
 is changed; the play had changed the script. So did the Rust, Kotlin play above, once.
@@ -253,9 +259,8 @@ Nothing here opens an installer, Windows or a Mac: `rust-switch-trial.yml` does.
 
 ## Still open
 
-- **The files the core cannot read yet**, the first table of [the list](STORES.md). Four belong to slices already marked
-  done: the ladder's book, saved puzzles, and the Mapper's boards and stress suites have their logic ported and not their
-  file's reader. R7.5 needs them.
+- **Seven kinds of files that nothing in the Rust app reads**, the first table of [the list](STORES.md): locks, scripts and installers, the keys' old places, the course study's browser, and a deck saved as memory ran out. They stay in the
+  folder and are kept or left out as said above.
 - **Keys on Android.** The Rust app reads Kotlin's file on a desk, and on Android asks the Keystore for the same key by its name. No device has
   shown that an app installed over the old one is given it.
-- **The door itself**, and the start on Android ([what is missing](../rust/R8.md#what-a-folder-must-pass)).
+- **A real person's folder.** None has been through any of this ([kai's week](kais-week.md)).
