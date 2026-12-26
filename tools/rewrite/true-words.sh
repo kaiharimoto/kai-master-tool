@@ -66,6 +66,11 @@ if said < 10:
 left = [file for file in git("ls-files", f"{crates}/*.rs").splitlines() if re.search(r"places::as_the_studio", Path(file).read_text())]
 if left:
     stop(f"these ask for Kotlin's words still: {left}")
+# Nor may a test put Kotlin's words in the place of the app's by itself.
+left = [file for file in git("ls-files", f"{pages}/tests/*.rs").splitlines()
+        if re.search(r"replace\([^;]*Settings (?:\\u\{203a\}|›) [^;]*Settings (?:\\u\{203a\}|›) ", Path(file).read_text())]
+if left:
+    stop(f"these say one place in Settings for another: {left}")
 # What the page was asked is kept in words, and no picture.
 kept = Path("fixtures/pages/present.json")
 text = kept.read_text()
