@@ -122,6 +122,8 @@ wait_form() {
 # The deck's cards in all, and the pool's results shown, from the last frame drawn.
 frame() { lines | grep -E '^[A-Z]/NeueFrame *: ' | tail -1; }
 total() { frame | sed -n 's/.*deck main \([0-9]*\) extra \([0-9]*\) side \([0-9]*\);.*/\1 \2 \3/p' | awk '{ print $1 + $2 + $3 }'; }
+# The open deck's name, which tells two decks of as many cards apart.
+named() { frame | sed -n 's/.*; named "\([^"]*\)";.*/\1/p'; }
 pool() { frame | sed -n 's/.*; pool \([0-9]*\) of \([0-9]*\) query.*/\1/p'; }
 # Waits up to <seconds> for the deck's total to be <want>.
 wait_total() {
@@ -1168,12 +1170,14 @@ cexpect 0 NeueCrash 'the last run left: Your unsaved deck was kept as Lantern Pa
 copy=$(adb shell run-as "$pkg" ls files/neue-rs-preview/recovered 2>/dev/null | tr -d '\r')
 if echo "$copy" | grep -E -q '^Lantern Parade [0-9]{8}-[0-9]{6}\.ydkx$'; then pass "one copy of the deck nobody saved: $copy"; else fail "the recovered folder holds: ${copy:-nothing}"; fi
 shot "43-the-copy-offered"
+# The library's deck has as many cards, so the count alone says nothing of the press: the two are told apart by their names.
+library=$(named)
+if [ "$library" = deck ]; then pass "the library's own deck is open before it: $library"; else fail "the deck open before the copy is ${library:-nothing}, and not the library's"; fi
 if tap_name shell:note; then
-  # Its word is waited for first: the deck in the library has as many cards, so the count alone says nothing of the press.
-  if [ -n "$had" ] && [ "$had" -gt 0 ] && wait_named shell:toast 15 && wait_total "$had" 15; then
-    pass "Open brings the copy in whole: $had cards"
+  if [ -n "$had" ] && [ "$had" -gt 0 ] && wait_named shell:toast 15 && wait_total "$had" 15 && [ "$(named)" = "Lantern Parade" ]; then
+    pass "Open brings the copy in whole: $(named), $had cards"
   else
-    fail "Open did not bring the copy in: $(total) cards, and $had before the crash"
+    fail "Open did not bring the copy in: $(named), $(total) cards, and $had before the crash"
   fi
   sleep 2
   if adb shell run-as "$pkg" ls files/neue-rs-preview/operator/guard-restart.txt > /dev/null 2>&1; then fail "the word was answered, and is there still"; else pass "answered, the word is let go of"; fi

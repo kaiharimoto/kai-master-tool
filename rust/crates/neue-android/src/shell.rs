@@ -1446,7 +1446,7 @@ impl Shell {
         say(
             FRAME,
             &format!(
-                "surface {} frame {} drawn: {}x{} {} density {:.3} insets {:?}; deck main {} extra {} side {}; pool {} of {} query {:?}{}; selection {:?}; viewing {}; dock {}; menu {}; {}{read}",
+                "surface {} frame {} drawn: {}x{} {} density {:.3} insets {:?}; deck main {} extra {} side {}; pool {} of {} query {:?}{}; selection {:?}; viewing {}; dock {}; menu {}; named {:?}; {}{read}",
                 self.surfaces,
                 self.frames,
                 target.size.0,
@@ -1465,6 +1465,7 @@ impl Shell {
                 self.host.app.desk.viewing.map_or("nothing".into(), |c| c.0.to_string()),
                 self.host.app.builder.frame().and_then(|f| f.dock).map_or("none".into(), |d| d.stop.name().to_owned()),
                 self.host.app.menu.as_ref().map_or("none", |menu| menu.name.as_str()),
+                s.name,
                 self.companion_said(),
             ),
         );
