@@ -184,3 +184,11 @@ B1194. The least room is 116 dp for one hand and 212 for more, times half of one
 
 B1058. A phone's deck stands over the dock as long as it floats, not only while zen is deep. At Pool the fade is on a layer of the
 page's size (`TallBuilder`): one of the deck's own size cuts what floats past it. `ZenLayer::rect_of` holds only once zen is deep.
+
+## The largest letters, looked at (LATER 30 to 34)
+
+Every page was drawn in Rust at 2.6 times the letters, at 640 by 308, 320 by 640 and 1000 by 625 dp, and the builder at seven sizes
+and five letters. None of the five rows leaves a person with no way: the page's number and tab (30), *More…* › Legality and Decks (31),
+the button itself, short of its word (32), the screen reader and the sections (33), the menu (34). What did was not in the list: B1059, the pool of
+a phone lying down with no card in it. Upright, the dock at Pool has a row of cards at every size but 320 by 640 and 360 by 640 at the
+very largest, where the phone lying down now has one.
