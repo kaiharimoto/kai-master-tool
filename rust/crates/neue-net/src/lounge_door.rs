@@ -268,7 +268,7 @@ impl Asked {
     /// Whether the browser has what goes by `tag` already. One a tunnel packed again on the way is named weakly, `W/` before it.
     fn has(&self, tag: &str) -> bool {
         let asks = self.header("if-none-match");
-        asks.is_some_and(|v| v.split(',').any(|t| plain(t).strip_prefix("W/").unwrap_or(plain(t)) == tag))
+        asks.is_some_and(|v| v.split(',').map(plain).any(|t| t == "*" || t.strip_prefix("W/").unwrap_or(t) == tag))
     }
 
     fn cookie(&self, name: &str) -> Option<&str> {

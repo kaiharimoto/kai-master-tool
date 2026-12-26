@@ -79,6 +79,23 @@ class TalkModeTest {
         over.complete(Unit)
     }
 
+    /** An answer that said nothing is not told as the one before it (B473). */
+    @Test
+    fun anAnswerWithoutWordsReadsNothingOfTheLast() = talks { h ->
+        val job = open(h) {}
+        delay(50)
+        withContext(Dispatchers.Main) {
+            h.ai.session = h.ai.session!!.let { it.copy(turns = it.turns + ChatTurn.user("Once more") + ChatTurn(Role.ASSISTANT, listOf(Part.Text(" ")))) }
+            h.ai.speaks = { true }
+            h.ai.says = { words, _ -> error("read: $words") }
+            h.ai.answerAloud()
+        }
+        delay(200)
+        assertTrue(job.isActive)
+        withContext(Dispatchers.Main) { assertTrue(h.ai.hearing && h.ai.talkMode && !h.ai.aloud) }
+        job.cancel()
+    }
+
     /** Where nothing is read the microphone stays as it is: the person may be speaking. */
     @Test
     fun anAnswerThatIsNotReadLeavesTheMicrophoneOpen() = talks { h ->

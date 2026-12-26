@@ -15,18 +15,18 @@ const AI: &str = "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai";
 
 /// What was ported from it, a Kotlin file, and its sum.
 const PINS: &[(&str, &str, &str)] = &[
-    ("tools (policy, mod)", "AiHost.kt", "edd6d49f1c7df1916aeb99617045e5e243ba98612e318d1ce301cca62c6d94af"),
+    ("tools (policy, mod)", "AiHost.kt", "dd068086092a6c3a2f7ab18dbcca3411263d453a8db2249ae5f63f99d53cbb38"),
     (
         "tools (decks, edits, settings)",
         "AiDeckTools.kt",
-        "1028f89a6d854c0b9c4c5ca1061519f54abe7546dcb6aa78cf807e473fcbcb6d",
+        "cf5a8bec2fc4e12e2cc00d31f89d59f3ef17d8f636be5e8d9ad45ba370b212fd",
     ),
     ("tools::webs", "AiWebs.kt", "95b88072931a198e6104aaa1164ab319934e58409cd682f114be526a8452c8e4"),
     ("study::shelf", "course/ReplayShelf.kt", "87afa5d9270232eca9411e0c2dbc95661a611e3e29110ae5b58bc053602f3a89"),
     (
         "study (engine, run, watch, tools, mod), tools::courses",
         "course/CourseStudies.kt",
-        "8ae1b1b149ad068bde728255146428e57fbc29eabf96644a9db10645eb0acc97",
+        "619396fb2984075962f3676254da07285cc8f4ab5b69ccd08380e4520ee3d6d3",
     ),
     ("study::step (Its)", "course/StudyRun.kt", "cfa205cb428e751e1a6048d01e31d4d86d156328b90b2f25f02ebd3d5f2a02c9"),
     ("study::step", "course/StudyStep.kt", "7a630da15c185def135fea2ada18779a694e46513035c3729896d3689932c821"),
@@ -42,7 +42,7 @@ const PINS: &[(&str, &str, &str)] = &[
     ("pages::settings::lab", "lab/LabSettings.kt", "f63b88b4e8aed4e75b5415b6347730b498350af746823e8808f77d23dd437286"),
     ("lab::desk", "../operator/OperatorLab.kt", "1eb6511a5816092bb25fbe2d02b339fe505df3d39a0cc9454907cf2447d6f89e"),
     ("lab::run", "lab/LabRun.kt", "2e13870522c4eb6b371d88ce73fefd03d7a7a0e956c6534d09c51b5e4dc31fed"),
-    ("lab::host", "lab/LabHost.kt", "c8aa8d61c95e1f9b173395c0ff14c8c6faa2d0eeafc2ef65268d73460dc9a9e4"),
+    ("lab::host", "lab/LabHost.kt", "9686af8964b0057bdb820a7c8b498ec52356757d8f2c20af6a0d6905c47b6d97"),
     ("neue-ai scores", "AiEval.kt", "4dfde9033c872f5f0203a314719d245aac0b60bd62160fad8e9be10d6e8ba728"),
     ("neue-ai trials", "AiCrewTrial.kt", "3c9485a64d15a995ccc75cbabc5f559984a05d7f1eb531c518b86d09244d25ac"),
     ("neue-ai trials", "AiAdvisorTrial.kt", "41555e81a7040d83da781229c4ba1ae465149d11ad29eea29b754405fe98e341"),
@@ -51,7 +51,7 @@ const PINS: &[(&str, &str, &str)] = &[
     (
         "seminars (mod, record, listen, files)",
         "../seminar/Seminars.kt",
-        "f107bcbac047e3d638c86e82eb10b22fd5161d3ec93d46fdd07ecef903ee6788",
+        "5d8518c6c41669d0a3e2e346ca93b7267fa12a1a5a2fef2ccb61b42dcf03a4d9",
     ),
     (
         "seminars::wave",
@@ -70,7 +70,7 @@ const PINS: &[(&str, &str, &str)] = &[
         "AiMemoryTools.kt",
         "07649bd367ddc0a5802335c21a2175fa89f953251e610dd5d5cb09d396e45db5",
     ),
-    ("tools::files", "AiFiles.kt", "9abf9f61438ff065b0590afdcbd0bfc7b798194667f89e8d66ffb5314260aec7"),
+    ("tools::files", "AiFiles.kt", "846ae9d398bc11891c45f6ba2fac1d798146b41f88a057cd065befb139e6bcb7"),
     (
         "tools::memory (what is in reach)",
         "AiMemoryRoom.kt",
@@ -79,20 +79,20 @@ const PINS: &[(&str, &str, &str)] = &[
     (
         "tools::memory (how full it is)",
         "AiContext.kt",
-        "e36e540c4d3d27b04201d3d8c864187706d5ceb9a8c0b3ba68a5a93b60352ac2",
+        "8781ef829ee8f581026cdb220cb1cc3915abc23cfbd8cf45f3b40bfddf3c0332",
     ),
     (
         "tools::numbers, tools::rulings, tools::outside",
         "AiHarness.kt",
-        "5588562fb5b5734e3740fcc0778fe858e6a27ae4dea842a8edb85f69c5a5ac8b",
+        "e2e3baa458a96ba3f9dd0e826c140bade3e78112362efbec884414bcce8f8024",
     ),
     (
         "tools::banlist, tools::decks (list_on)",
         "AiBanlist.kt",
         "a17c091ab894b1b597ef40cce01e3e74ca83eb6bf9ec8fdd8c5c0d3bbbc32cb0",
     ),
-    ("tools::present", "AiPresent.kt", "2db661cc7defb0e0884b1618340e90ca07eb3ca1a6742a062db089153282a294"),
-    ("tools::prep", "AiPrep.kt", "fe4ead1354b24f7a5183f206ffff46772bae597a166237fdb7371025749723c7"),
+    ("tools::present", "AiPresent.kt", "e9cd40bf8f440367c3587cd73e4755fe0991d926a45665e3dc84a7eca146d734"),
+    ("tools::prep", "AiPrep.kt", "ad5906f2b6c9bfdc956c11f44dc6339aea79eb6bb1cced095800588d72288320"),
     ("tools::predict", "AiPredict.kt", "34858e9d520e2977767eeb2fab987e93913a23672e22aba373fc3f24945f419f"),
     (
         "tools::shootout, shootout::asks",
@@ -119,28 +119,28 @@ const PINS: &[(&str, &str, &str)] = &[
     (
         "tools::helpers, neue-ai's helping",
         "AiVideo.kt",
-        "dac3d9e1c174e25f1ade2c187676ef59659586fcfee509576c9b619e02427cd6",
+        "61d245f9b6e829852d819201efc64624014b9098e981e924802b36836b8e7953",
     ),
-    ("tools::mapper", "AiMapper.kt", "38e34443903bd9e6b947d5181187b00be716df16310d9d40ae23468ee1189bea"),
+    ("tools::mapper", "AiMapper.kt", "e00d66786c2a2fa7445a91ae8d5e91f88ce6b3e88e3df618766962b27aa25c3c"),
     ("tools::effects", "AiEffects.kt", "c94dc1e0b1338cedaee4c99dc0af7b5f8a92eda03b01f9b486777b5fc449223c"),
     ("tools::training", "AiTrain.kt", "252c7b79ef23950ea28326d476fc2f7b377f68ed17f6a71bdd79565e39c9711c"),
     ("tools::usage", "AiUsageTools.kt", "c1fe381baa3ceed3f1ea1e04bdb0026e98f3cd103242b328cf69972ba6b3b4c2"),
     (
         "tools::roles, tools::code, neue-ai's helping (the critic)",
         "AiCodeTools.kt",
-        "c8a412790d7d516b8972b897f2c8334c9a6d915b5a56c5329fc37418bb01db87",
+        "30b1503325b4a3cf804ba5b41f210bfa2d720a19ce627b9d84c02ed10b85fa98",
     ),
     ("tools::roles", "crew/AiCrewTools.kt", "b14fa53cbe5f571ced944b38be7eb4a8efe6e57f1e581d125e839be5b698e401"),
-    ("tools::duel", "AiDuel.kt", "9d37cebc540a2a5207af05516fda051afda4de6bd9b97d42038ee7edfca5fa48"),
+    ("tools::duel", "AiDuel.kt", "6ec48086762b2c28cfbc99e5511d8724b45bfe6da1d81c6bbdf3a46d764a2130"),
     (
         "tools::brain, tools::brains, tools::measure",
         "AiBrainTools.kt",
-        "877fa65d878eb7dba98298503a2333e929d3c038004061ecc9cfa468c8063ad7",
+        "c5c75214a035920e114b066c6a02c4e303d14d67b1cb9d37414fffa51d9e6c8b",
     ),
     (
         "tools::learn, playbooks (save)",
         "AiLearn.kt",
-        "cb9beefb74fa7fff1d4e1e62cacee650b20e7d7d3706cfa863225b93802bf135",
+        "2c9541df99ab3a98261f4e7cb517dacab4b0a8c65871913fda2a79424028f61d",
     ),
     (
         "tools::learn (replays)",

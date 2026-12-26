@@ -50,6 +50,22 @@ object TakeNames {
         bytes >= 1_000_000L -> "${bytes / 1_000_000L} MB"
         else -> "${(bytes / 1_000L).coerceAtLeast(1)} KB"
     }
+
+    /** Said while another app has the microphone. */
+    const val TAKEN = "Another app has the microphone: this part of the take has no sound."
+
+    /** What a take in the list says of itself beside its length: where it has no sound and why, and why it ended early. */
+    fun told(events: List<TakeEvent>, durationMs: Long): List<String> {
+        val silent = TakeTimeline.silences(events, durationMs).map { (from, to) ->
+            val (a, b) = length(from) to length(to)
+            if (a == b) "at $a" else "from $a to $b"
+        }
+        val where = if (silent.size < 2) silent.firstOrNull() else silent.dropLast(1).joinToString(", ") + " and " + silent.last()
+        return listOfNotNull(
+            where?.let { "Another app had the microphone, so there is no sound $it." },
+            "It ended as the app went out of sight.".takeIf { events.any { it.kind == TakeEvent.LEFT } },
+        )
+    }
 }
 
 /**

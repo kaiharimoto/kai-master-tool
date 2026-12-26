@@ -1,7 +1,7 @@
 //! A guide's reviews, by Kotlin's tests' own names (`ReviewCenterTest`, `GuideTextEditTest`), and the Review Center and
 //! Update guide pressed as a window presses them. Every guide here is made up.
 
-mod common;
+use neue_pages_common as common;
 
 use common::far_desk::{FarDesk, says};
 use common::hands::Hands;
@@ -256,6 +256,14 @@ fn a_narrow_reader_can_find_a_passage_and_save_an_open_question() {
     }
 }
 
+/// B843, as every dialog that scrolls itself does.
+#[test]
+fn a_passage_is_looked_for_over_the_keyboard_of_a_phone_lying_down() {
+    let mut desk = Desk::wide().open();
+    desk.ask("reader:reviews");
+    desk.hands.low("reviews:find", None);
+}
+
 #[test]
 fn a_decision_half_written_is_asked_about_before_it_goes() {
     let mut desk = Desk::wide().open();
@@ -297,7 +305,7 @@ fn the_scope_is_kept_and_a_report_chosen_adds_its_questions() {
     assert!(desk.says("1 finding added for review") && desk.says("Count it again"), "{:?}", desk.said());
     desk.click("reviews:setup");
     desk.click("reviews:export");
-    let Some(Ask::KeepDocument { name, bytes }) = desk.hands.app.asked.pop() else { panic!("nothing to keep") };
+    let Some(Ask::KeepDocument { name, bytes, .. }) = desk.hands.app.asked.pop() else { panic!("nothing to keep") };
     assert_eq!(name, "Private guide review.csv");
     assert!(String::from_utf8(bytes).expect("words").contains("Count it again"));
 }

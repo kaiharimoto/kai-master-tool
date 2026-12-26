@@ -387,7 +387,7 @@ fun ChainMenu(duels: Duels, s: DuelState, l: DuelLayout, viewers: Set<Int>) {
 @Composable
 fun LinkTargetBand(duels: Duels, s: DuelState, l: DuelLayout, from: Int) {
     val hand = l.pile(l.bottom, PileKind.HAND) ?: l.field
-    val name = s.cards[from]?.let { duels.catalog.nameOf(it) } ?: return
+    val name = duels.nameShown(s, from) ?: return
     Row(
         // Over the near hand on the ground held for it, with no edge, as an attack's band (NEUE-UI §6.9).
         Modifier.zIndex(BAND_Z).offset(l.field.left.dp, hand.top.dp).width(l.field.width.dp)

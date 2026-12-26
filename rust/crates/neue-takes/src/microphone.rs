@@ -22,6 +22,8 @@ pub enum Heard {
     Open(u32),
     /// Samples, of one channel.
     Samples(Vec<i16>),
+    /// Whether what comes is silence from now on, because another app has the microphone (B993).
+    Silenced(bool),
     /// Nothing yet.
     Waiting,
     /// There will be no more, and why.
@@ -159,6 +161,8 @@ struct File {
 
 struct Shared {
     running: AtomicBool,
+    /// Whether another app has it, and the system gives silence for it.
+    silenced: AtomicBool,
     /// Whether somebody looks at how loud it is.
     metered: AtomicBool,
     /// Its samples a second; 0 until it is open.
@@ -185,6 +189,7 @@ impl Microphone {
     pub fn new(ear: Ear, woken: Woken) -> io::Result<Self> {
         let shared = Arc::new(Shared {
             running: AtomicBool::new(true),
+            silenced: AtomicBool::new(false),
             metered: AtomicBool::new(false),
             rate: AtomicU32::new(0),
             level: AtomicU32::new(0),
@@ -201,6 +206,12 @@ impl Microphone {
     #[must_use]
     pub fn open(&self) -> bool {
         self.shared.rate.load(Ordering::Acquire) > 0
+    }
+
+    /// Whether another app has it: what it gives until then is silence.
+    #[must_use]
+    pub fn silenced(&self) -> bool {
+        self.shared.silenced.load(Ordering::Acquire)
     }
 
     /// How loud it is is shown from now on. While a take records nobody sees it, and a window is not woken for every piece.
@@ -284,6 +295,11 @@ impl Shared {
                     let other = self.level.swap(level, Ordering::Relaxed) != level;
                     let shown = other && self.metered.load(Ordering::Relaxed);
                     if !(broke || shown) {
+                        continue;
+                    }
+                }
+                Heard::Silenced(now) => {
+                    if self.silenced.swap(now, Ordering::AcqRel) == now {
                         continue;
                     }
                 }

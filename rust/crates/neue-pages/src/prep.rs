@@ -134,9 +134,16 @@ pub struct Mistakes {
     pub items: Vec<Item>,
     /// The replays' names, by their ids.
     names: Vec<(String, String)>,
+    /// The duel each replay is of, by the replay's id.
+    duels: Vec<(String, String)>,
 }
 
 impl Mistakes {
+    /// The duel a replay is of.
+    pub fn duel(&self, replay: &str) -> Option<&str> {
+        self.duels.iter().find(|(id, _)| id == replay).map(|(_, duel)| duel.as_str())
+    }
+
     /// What a replay is called.
     pub fn name(&self, replay: &str) -> &str {
         self.names.iter().find(|(id, _)| id == replay).map_or("a replay", |(_, name)| name)
@@ -476,6 +483,7 @@ impl Prep {
     /// The drills a review of the person's own duels found (`rememberMistakes`).
     pub fn mistakes(&self, app: &App) -> Rc<Mistakes> {
         self.mistakes.of(self.files, || {
+            let mut duels = Vec::new();
             let kept: Vec<(String, String, (i32, String))> = files(app, "duel/replays")
                 .into_iter()
                 .filter_map(|(id, text)| {
@@ -483,6 +491,7 @@ impl Prep {
                     let blank = neue_core::kotlin::is_blank(&replay.name);
                     // Every step, the deal's own included, as a review counts them.
                     let steps = (i32::try_from(replay.entries.len()).unwrap_or(i32::MAX), DuelCodec::print(&replay));
+                    duels.push((id.clone(), replay.header.id.clone()));
                     let name = if blank { "Untitled duel".to_string() } else { replay.name };
                     Some((id, name, steps))
                 })
@@ -495,6 +504,7 @@ impl Prep {
             Mistakes {
                 items: misplay_drills::items(&books, "person"),
                 names: kept.into_iter().map(|(id, name, _)| (id, name)).collect(),
+                duels,
             }
         })
     }
@@ -597,6 +607,19 @@ fn with_opponent_cards(app: &App, game: TestGame) -> TestGame {
     let mut cards: Vec<i32> = distinct(app, &them.entry.deck).iter().map(|id| id.0).collect();
     cards.sort_unstable();
     TestGame { opponent_cards: Some(cards).filter(|cards| !cards.is_empty()), ..game }
+}
+
+/// The deck's own line of `items` said to wait while there is no card pool to check it by (`waiting`; B1014).
+pub(crate) fn waiting(mut items: Vec<prep_plan::Item>, why: Option<&str>) -> Vec<prep_plan::Item> {
+    if let (Some(why), Some(own)) = (why, items.first_mut()) {
+        *own = prep_plan::Item {
+            ok: true,
+            title: "The deck is not checked yet".to_string(),
+            detail: format!("{why}."),
+            warning: true,
+        };
+    }
+    items
 }
 
 /// A deck's print as a game keeps it; none for one with no Main Deck.

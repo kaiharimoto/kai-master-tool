@@ -169,9 +169,13 @@ object SleepAnswers {
     fun words(r: Reading): String = when (Verdict.valueOf(r.verdict)) {
         Verdict.PASSED -> "Answers no worse: ${one(r.after)} of ${r.pairs} after against ${one(r.before)} before; the drop's 90 % bound ${one(r.upper ?: 0.0)} points, under ${MARGIN.toInt()}."
         Verdict.WORSE -> "Answers worse after: ${one(r.after)} of ${r.pairs} against ${one(r.before)} before. The merges and distils are offered as Undo."
-        Verdict.UNDERPOWERED -> "Underpowered: ${r.pairs} questions answered on both sides" + (if (r.notAnswered > 0) ", ${r.notAnswered} asks not answered" else "") +
+        Verdict.UNDERPOWERED -> "Underpowered: ${r.pairs} questions answered on both sides" +
             " — too few to say \"no worse\". Ai's merges and distils wait for your review."
-    } + if (r.notAnswered > 0 && r.verdict != Verdict.UNDERPOWERED.name) " ${r.notAnswered} asks were not answered and count neither way." else ""
+    } + when (r.notAnswered) {
+        0 -> ""
+        1 -> " 1 ask was not answered and counts neither way."
+        else -> " ${r.notAnswered} asks were not answered and count neither way."
+    }
 
     private fun one(x: Double): String = (kotlin.math.round(x * 10) / 10.0).toString()
 }

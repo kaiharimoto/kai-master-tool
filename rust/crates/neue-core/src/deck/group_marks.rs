@@ -1,9 +1,8 @@
 //! `core/deck/GroupMarks.kt`: two letters a group, `EN`, `ST`, `EX`, `NE`, `BR`, `HA`, distinct within a deck, so
 //! which group a piece is can be read and not guessed from its colour.
 //!
-//! Kotlin cuts a name by UTF-16 unit, and so does this: a word's first unit may be half of an emoji, and two marks
-//! that differ only in such halves are two marks. A mark is handed out as text with each half pair as U+FFFD, the
-//! one place a Rust string cannot follow Kotlin's; which marks are taken is decided on Kotlin's units.
+//! Kotlin cuts a name by UTF-16 unit, and so does this, an emoji's two halves always together (B45): no mark holds half of
+//! one, so what is shown tells two marks apart as well as their units do.
 //!
 //! One initial has 36 marks of two characters. Past them the counter goes on, `G10`, `G11`, so the search for a free one
 //! ends whatever number of groups a deck has.
@@ -50,7 +49,20 @@ fn uppercase(units: &[u16]) -> Vec<u16> {
     out
 }
 
-/// `mark` in UTF-16 units: two words give their initials, one word its first two units, none `G`.
+/// The first `n` signs of `units`, an emoji's two halves one sign (B45).
+fn signs(units: &[u16], n: usize) -> &[u16] {
+    let mut end = 0;
+    for _ in 0..n {
+        end += match units.get(end..).unwrap_or_default() {
+            [0xD800..=0xDBFF, 0xDC00..=0xDFFF, ..] => 2,
+            [] => 0,
+            _ => 1,
+        };
+    }
+    &units[..end]
+}
+
+/// `mark` in UTF-16 units: two words give their initials, one word its first two signs, none `G`.
 fn mark_units(name: &str) -> Vec<u16> {
     let units: Vec<u16> = name.encode_utf16().collect();
     let separators: Vec<u16> = SEPARATORS.iter().map(|c| u16::try_from(u32::from(*c)).unwrap_or_default()).collect();
@@ -60,9 +72,8 @@ fn mark_units(name: &str) -> Vec<u16> {
         .collect();
     match words.as_slice() {
         [] => vec![NO_WORD],
-        [first, second, ..] => uppercase(&[first[0], second[0]]),
-        [only] if only.len() == 1 => uppercase(only),
-        [only] => uppercase(&only[..2]),
+        [first, second, ..] => uppercase(&[signs(first, 1), signs(second, 1)].concat()),
+        [only] => uppercase(signs(only, 2)),
     }
 }
 
@@ -90,14 +101,14 @@ fn first_free(name: &str, index: usize, taken: &[Vec<u16>]) -> Vec<u16> {
             }
         }
     }
-    let initial = base[0];
+    let initial = signs(&base, 1);
     for n in (index + 1..).take(usize::try_from(SUFFIXES).unwrap_or(36)) {
-        let candidate = vec![initial, suffix(n)];
+        let candidate = [initial, &[suffix(n)]].concat();
         if !taken.contains(&candidate) {
             return candidate;
         }
     }
-    let numbered = |n: usize| std::iter::once(initial).chain(n.to_string().encode_utf16()).collect::<Vec<u16>>();
+    let numbered = |n: usize| [initial, &n.to_string().encode_utf16().collect::<Vec<u16>>()].concat();
     // Of one more than are taken, one is free.
     (10..=10 + taken.len()).map(numbered).find(|mark| !taken.contains(mark)).unwrap_or(base)
 }

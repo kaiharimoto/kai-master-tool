@@ -21,6 +21,7 @@
 //! - [`system`]: a desk's file dialogs and its clipboard, asked for as a page asks for them.
 
 pub mod awake;
+pub mod background;
 pub mod builder;
 pub mod companion;
 mod compose;
@@ -297,10 +298,10 @@ enum Back {
     Other,
 }
 
-/// Whether the builder's deck has changes a library would take: one with nothing in it that was never saved has none.
+/// Whether the builder's deck has changes a library would take: one never saved, that nobody named and with nothing in it, has
+/// none.
 pub(crate) fn owes_deck(app: &App) -> bool {
-    let builder = &app.builder;
-    builder.dirty && (builder.deck_id.is_some() || builder.deck.total_cards() > 0)
+    app.builder.unkept()
 }
 
 impl Host {
@@ -1342,6 +1343,13 @@ impl Host {
         self.keep_settings();
     }
 
+    /// An update handed to Android's installer (`NeueUpdates.beforeInstaller`): its prompt only pauses the app, and ends it with no
+    /// word once the person says yes, so everything is kept as it is on leaving, the deck whatever Auto save says.
+    pub fn before_the_installer(&mut self) {
+        self.save();
+        self.out_of_sight();
+    }
+
     /// The duel's last move in its file, waited for.
     fn keep_duel(&mut self) {
         if self.app.held::<Duels>().is_some() && !self.app.with(|duels: &mut Duels, _| duels.close()) {
@@ -1416,7 +1424,7 @@ impl Host {
     /// everything else is read from where it is kept.
     fn stands_beside(&mut self) {
         let state = &mut self.app.builder;
-        let own = state.dirty && (state.deck_id.is_some() || state.deck.total_cards() > 0);
+        let own = state.unkept();
         let mut words =
             "The drive with your decks is back, and was changed somewhere else meanwhile. What is on it stands"
                 .to_string();
@@ -1557,6 +1565,9 @@ impl Host {
                 self.follow();
                 self.invalidate();
             }
+        }
+        if open && background::HERE.follow(&mut self.app) {
+            self.invalidate();
         }
         if open && sync::follow(&mut self.app) {
             self.follow();

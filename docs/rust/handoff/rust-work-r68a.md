@@ -297,3 +297,117 @@ kai's decision of 25 December, in both apps; `X.md` §5.4 says the rule. Reader:
   ask was opened again in Rust, and the rule was turned off in both: the tests failed each time.
 - **Decided**: the note waits out the quiet hours, as every step does; `desk_runs` and the digest say what the app tells kai, since
   their reader is Claude; the computer is still held awake while a campaign waits; a new spell has a note of its own.
+
+## Seven small faults (B93, B405, B418, B663, B666, B819, B828)
+
+The lead's list of 25 December, a test first in Kotlin for each; what each was and how it is mended stands in its row of `BUGS.md`.
+
+- **Decided**: an answer to the budget's question after the run is over is dropped without a word. A schedule from a clock that
+  stood ahead is not run at once when the clock is right: its rhythm goes from then, so no run is paid for twice. `createdAt`
+  takes the earlier of two on a sync, since nothing ever moves it later.
+- **The names held to 1,000 characters** are a list of fields (`ToolArgs.NAMES`) and whatever ends in `_id`: a new tool whose
+  name or search goes by another word adds it there. What a tool is given to keep, a note or code, is not among them.
+- **Rust had two already**: `hand_odds`' 1,000 cards, and Stop read at the door of a World's script.
+
+## Work lost, in Kotlin (B9, B172, B628, B649, B655, B661)
+
+The lead's second list of 25 December; the rows of `BUGS.md` say what each was. B702 was mended already, with B2.
+
+- **B172 is in both apps**: `DuelGame.begun` and `NetReplay.keepsLeft` decide, `keepLeft` writes, named for the moment it was left.
+  The same steps already in the library are not written twice. The duel goes on being replaced where the file could not be
+  written, and the app says it was not kept.
+- **B661's order was lost in Rust too**, which its row did not say: `DeckGroups::remove` left it out as Kotlin did.
+- **B9 is not tried on Android**: `MainActivity` builds only where an SDK is. Its rule is in `:core` with a test (`LaunchIntentTest`);
+  the emulator's walk should open a deck file, turn the screen and see the builder's deck stand.
+- **A merge of mine did not compile** (`aa5bcaa156`: `Swarms.reviewing` stood twice). Take the commit after it as well.
+
+## The operator's walk of 25 December (run 51769543945)
+
+- **Windows and the Mac with Apple's chip walk whole** with B818's mend. Their nights failed on `desk_wait`, refused since three
+  places were held by clients that were gone. That is the app's fault, not the script's, which stands as it was: B991 in `BUGS.md`.
+  Rust asks the socket (`door::There`). One who ended only their own half and listens still counts as gone, and is told "Nothing new" early.
+- **The Intel Mac was not walked**: GitHub gave it no machine.
+- **The Mac's memory** is 130 MB of its own at first and 313 to 316 once Chessy has come, and level from then to the app's close,
+  at six hours; the same again after each start. The script allows 170 more than the first half hour, measured on Linux, and the Mac came
+  to 186. The bound is as it was: whether the Mac has one of its own is the lead's to say. Windows came to 145 from 26.
+- **The night, as the script stood before**, passes unhurried on Linux for six hours with B991 mended. Windows and the Mac have not been asked again.
+
+## Critic A's two (B405, B418)
+
+- **B405**: `Claim.file` is the one spelling, through `WorldPaths.safe`. A path that is not safe is no claim, and an agent's
+  `world_write` to one is refused. A World's paths are compared without case on every system, so on Linux `A.js` and `a.js` have one
+  writer too.
+- **B418**: a schedule is righted after sixty ticks in a row ahead of the clock (`Schedules.ahead`), counted in memory. So one
+  that stands ahead waits for a session of an hour: somebody who never has the app open that long keeps it waiting.
+
+## A deleted presentation's unsaved word (B994)
+
+Kotlin alone. `Presentations.unsaid` lets go of the word with the last unsaved one, and one still owed is named again by the next try.
+Every other stop of a sync (`SyncException`) was read: each looks at the files or the settings as they are then, so nothing deleted leaves one behind.
+
+## The profile's test that failed under load (B649's other half)
+
+- **The test's own race**: `whatThePersonDoesWhileAProfileIsMadeStands` said that prints were waited for, and in tests none are fetched. A
+  second and a half given to the profile makes the old test fail each time. Its deck is now read once the person is done. In the app
+  Ai's tools and the person's presses are on one thread, and what is made holds nothing of the open talk while it is made.
+- **Found beside it, the app's, in both**: a reading of the folder that ends after a save put the older copy in the list. `Presentations.since`
+  and Rust's `written` keep what was saved meanwhile; a file from elsewhere that is newer stands.
+- **B1063 beside it**, Kotlin alone: `present_edit`'s `add_module` and `refresh_module` and the slide's own *Refresh* ask the database before they take
+  the open talk. `PresentOpsTest` holds the database's answer back until the person has done something.
+
+## The walk of 233f49192 (run 51803461639)
+
+- **Windows** failed in the walk's script: "left its tunnel running" named a number that an earlier tunnel had. The app's own last tunnel had another,
+  which it wrote down, and that one had ended. Windows gives a number out again soon, so a tunnel is now known by its program too
+  (`App.tunnel_lives`). That the number was another's is worked out from the log and `tunnel.txt`, not seen.
+- **Both Macs** walk whole, 70 answers each, and pass the unhurried night of 12 hours, 756 calls. It is played fifty times
+  faster, so the app itself was open for some 14 minutes: what grows by real time would not show. No wait was refused for clients that were gone (B991).
+  The one crash counted is the end by force that the script makes.
+- **Their memory** is under the bound, and on Apple's chip only just: 125 MB at the first half hour, 290.5 at its highest (4.0 h), against
+  295 allowed, so 165 more where 170 may be. It was 186 more the last time. It is level from 3.5 h to the close at 6 h (288 to 290), and 276 to 281 after
+  each later start. The Intel Mac has 91 at first and 221 at its highest, and comes down again to 120 to 150.
+  One run each: a pass by 5 MB may be a failure the next time, and that would not by itself be a new fault.
+
+## What stands in the memory at the end of the night
+
+Read on Linux, in the same unhurried night of 12 hours, with counters that were not kept: the app's own, Skia's, and the C library's
+(what is in use, and what was let go of and not handed back to the system).
+
+- **No cache without an end was found.** What is in use is level over the last two real minutes of the first start (44.3 to 44.5 MB), and
+  comes to 24 to 25 MB, less the pictures of the window, once Chessy's whole pictures are let go of, at the second start and the third alike.
+
+| What | In use | Its end |
+| --- | --- | --- |
+| The app before Chessy comes | 9 to 10 MB | level |
+| Chessy's 78 whole pictures | 63 MB | let go of a minute after the last copy was made of one (seen at each start) |
+| Her smaller copies, 78 to 90 | 13 MB, then 4 | twice what a painting needs; 4 MB may stay |
+| `desk_screenshot`'s last pictures | 21 to 24 MB | six are kept for `compare_to`, as in Kotlin |
+| Glyphs (Skia) | 0.6 MB, 158 fonts | Skia's own limit |
+| Skia's other cache | nothing | the app draws on the processor |
+| Her grids (116), words set (at most 1,000) | not weighed; they are in what is left | the grids by her sizes, the words by `set.rs` |
+
+- **What the system still counts** is mostly memory let go of: 113 to 121 MB at the first start when 44 are in use. It creeps while what
+  is in use stands still, so it is pieces left between others, in the C library's hands.
+- **The Macs**: the Intel one goes down by 58 MB a minute after she comes, which is her whole pictures; Apple's chip does not go down. The same
+  program lets go of them there too, so it is taken to be the system's count and not the app's hold. **That is worked out, not seen**: the
+  night now prints `vmmap`'s summary on a Mac before the first close and at the end (`inside`), and nothing is held to it.
+- **Not met in this night**: cards' pictures (it has none; `soak.rs` with `NEUE_SOAK_WHOLE=1` is for those), and what grows by real time over hours.
+
+## Two that ran the Kotlin app out of its stack from a guide (B34, the rest of B401)
+
+- **They do not close the app**, as was said at first: Ai's tools, the editor's save and the writing pass all catch it, and what was asked for is not done.
+  That was read, not run. The reply's table, B401's first half, is another: it is drawn.
+- **B34**: `BookMath` refuses a formula nested past 300, in the words Rust had. Before, `BookWriter`'s check of what Ai wrote ran out of its stack.
+  Where a formula is drawn, that was caught already and it was set as plain words.
+- **B401**: `BookProse.NUMBER` and `ChapterPass`' percentages end in `*+` in place of `*`: the same matches, without a call deeper for each part.
+  The test reads 20,000 numbers joined by commas, and ran out of its stack before.
+- **Two fixtures written with these are not of these**: `backup-paths` (`freeName`, B1064) and `guide-export` (a chapter whose name only begins with "swarm")
+  stood behind their exporters at `330065ae54`, so `ParityFixturesTest` would have failed there. Rust gives the new answers.
+
+## The walk of 330065ae54 (run 51814147697)
+
+- **Windows** walks whole, 70 answers, and passes its night of 12 hours, 756 calls, for the first time. It goes past the close that failed in the
+  run before, and no tunnel is left. That the number then was another program's fits with this; it was not itself seen.
+- **Its memory** is private bytes, which say what the process holds: 21 MB at first, 126 at most (4.0 h), and down to 60 to 67 a real minute and
+  more after Chessy came, as her whole pictures go. The same at each later start: 108 or 109, then 43 to 50. So what the app lets go of there is given back.
+- **The Mac with Apple's chip was not walked**: GitHub had no machine for it. Its second reading is still owed, and so is `vmmap`'s.

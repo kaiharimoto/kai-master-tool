@@ -282,4 +282,16 @@ class SpotlightTest {
             assertEquals(notation[i], DuelNotation.at(s, label, 0, secret))
         }
     }
+
+    /** B616: "yes" after a question asked it again, since the microphone opened the box with the question still in it. */
+    @Test
+    fun aQuestionAnsweredIsOverAsTheBoxIsOpenedAgain() {
+        val asked = Spotlight.State("their gy?").copy(mode = Spotlight.Mode.ANSWER, answer = "Empty")
+        assertEquals("", Spotlight.reopened(asked, Spotlight.Mode.LISTENING).text)
+        // A move shown and not yet made is what a "yes" is for.
+        val heard = Spotlight.State("s h1 m3").copy(mode = Spotlight.Mode.HEARD, problem = "The table changed")
+        val again = Spotlight.reopened(heard, Spotlight.Mode.LISTENING)
+        assertEquals("s h1 m3", again.text)
+        assertEquals(null, again.problem)
+    }
 }

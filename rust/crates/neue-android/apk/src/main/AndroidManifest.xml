@@ -62,16 +62,37 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
-            <!-- A .ydk, .ydkx or .ydkw opened from another app, as the Kotlin APK's MainActivity takes them. -->
+            <!-- A .ydk, .ydkx or .ydkw opened from another app, as the Kotlin APK's MainActivity takes them: by the name in the
+                 address, which Android reads only beside a host. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="content" />
+                <data android:host="*" />
                 <data android:mimeType="*/*" />
                 <data android:pathPattern=".*\\.ydk" />
                 <data android:pathPattern=".*\\.ydkx" />
                 <data android:pathPattern=".*\\.ydkw" />
+                <data android:pathPattern=".*\\..*\\.ydk" />
+                <data android:pathPattern=".*\\..*\\.ydkx" />
+                <data android:pathPattern=".*\\..*\\.ydkw" />
+            </intent-filter>
+            <!-- Many an app gives a file an address with no name in it, and then only its kind tells: what Android calls a file
+                 it has no kind for, and words. A picture, a film or a PDF is none of these. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="content" />
+                <data android:mimeType="application/octet-stream" />
+                <data android:mimeType="binary/octet-stream" />
+                <data android:mimeType="application/x-download" />
+                <data android:mimeType="application/force-download" />
+                <data android:mimeType="application/json" />
+                <data android:mimeType="application/ydk" />
+                <data android:mimeType="application/x-ydk" />
+                <data android:mimeType="text/*" />
             </intent-filter>
 
             <!-- Back from the browser after signing in to Google Drive for sync: the preview is in front again, and that is all. -->

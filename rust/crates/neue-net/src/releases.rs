@@ -7,6 +7,8 @@
 //!
 //! The reading is the core's ([`one`]), which the lane `operator-updates` holds to Kotlin's.
 
+use neue_core::ai::wire::unreachable;
+use neue_core::kotlin;
 use neue_core::kotlinx::{self, Failure};
 use neue_core::kotlinx_class;
 use neue_core::update::AppVersion;
@@ -126,6 +128,19 @@ pub fn after(current: &str) -> Result<Vec<String>, NetError> {
     versions_after(&text(&tags)?, current).map_err(|why| NetError::Unreadable(why.to_string()))
 }
 
+/// Why GitHub gave no answer, for the person who asked: never how the request says it.
+pub fn said(why: &NetError) -> String {
+    match why {
+        NetError::Failed(words) => unreachable::say(REPOSITORY, Some(words), None),
+        NetError::Status(code) => {
+            let reason = ureq::http::StatusCode::from_u16(*code).ok().and_then(|status| status.canonical_reason());
+            kotlin::trim(&format!("GitHub returned {code} {}", reason.unwrap_or_default())).to_string()
+        }
+        NetError::Unreadable(_) => "GitHub's answer could not be read".to_string(),
+        NetError::Refused(_) | NetError::Moved(_) | NetError::Stopped(_) => why.to_string(),
+    }
+}
+
 fn versions_after(answer: &str, current: &str) -> Result<Vec<String>, Failure> {
     let mut all = versions(answer)?;
     let current = AppVersion::parse(current);
@@ -176,6 +191,19 @@ mod tests {
     const ANSWER: &str = r#"{"tag_name":"v1.2.3","name":null,"body":"\n  What is new.  \n","draft":false,
         "prerelease":true,"html_url":"https://example.org/r","extra":[1],
         "assets":[{"name":"a.msi","browser_download_url":"https://example.org/a.msi","size":12,"digest":"sha256:0f","id":4}]}"#;
+
+    #[test]
+    fn why_github_gave_no_answer_is_said_in_words() {
+        let far = "api.github.com: Name or service not known".to_string();
+        assert!(said(&NetError::Failed(far)).starts_with("This device could not look up api.github.com, so"));
+        let cut = said(&NetError::Failed("Network is unreachable".into()));
+        assert_eq!(
+            cut,
+            "Could not connect to api.github.com: the network did not answer. Check the connection and try again."
+        );
+        assert_eq!(said(&NetError::Status(403)), "GitHub returned 403 Forbidden");
+        assert_eq!(said(&NetError::Unreadable("line 1 column 2".into())), "GitHub's answer could not be read");
+    }
 
     #[test]
     fn a_release_is_its_tag_its_notes_and_its_files() {

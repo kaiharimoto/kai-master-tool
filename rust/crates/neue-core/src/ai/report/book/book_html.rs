@@ -271,7 +271,10 @@ impl Scrolling<'_, '_> {
         }
         self.out.push_str("<footer>");
         self.line = 1;
-        self.item(&Item::one(flow.label_piece("Sources", flow.body())).gap(Gap::None));
+        // A guide with none has the day it was updated here alone (B167).
+        if !flow.book.sources.is_empty() {
+            self.item(&Item::one(flow.label_piece("Sources", flow.body())).gap(Gap::None));
+        }
         for source in &flow.book.sources {
             self.item(&Item::one(flow.words_piece(source, flow.body(), false)).gap(Gap::None));
         }

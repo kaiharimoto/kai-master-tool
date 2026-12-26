@@ -51,7 +51,7 @@ data class DeckGroups(
         copy(groups = groups.filterNot { it.id == group.id } + group)
 
     /** Removing a group frees its cards rather than stranding them. */
-    fun remove(groupId: String): DeckGroups = DeckGroups(
+    fun remove(groupId: String): DeckGroups = copy(
         groups = groups.filterNot { it.id == groupId },
         assignments = assignments.filterValues { it != groupId },
     )

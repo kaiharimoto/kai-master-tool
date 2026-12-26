@@ -146,9 +146,11 @@ internal fun AiVsAiDialog(h: NeueHolders) {
             // What it may spend, said before it starts, beside the action that spends it (the kit's §16.4): in tokens, and
             // in money at each seat's list prices with the table's date — or where to look when a model has none (finding 4).
             val dollars = if (choice.connections.size == 2) AiMatch.dollars(cost, choice.connections.map(DuelMatches::priceOf)) else null
-            Column(Modifier.weight(1f, fill = false).align(Alignment.CenterVertically).padding(end = NuGrid.unit * 2)) {
-                Words("≈ ${tokens(cost.estimate)} tokens${if (cost.capped) "" else " at most"} · stops at ${tokens(budget)}", quiet = true, maxLines = 1)
-                Words(Prices.words(dollars), quiet = true, maxLines = 1)
+            // On a phone it is a line of its own over the two words, in as many lines as it needs: never cut (B336).
+            val lines = if (phone) Int.MAX_VALUE else 1
+            Column(if (phone) Modifier.fillMaxWidth() else Modifier.weight(1f, fill = false).align(Alignment.CenterVertically).padding(end = NuGrid.unit * 2)) {
+                Words("≈ ${tokens(cost.estimate)} tokens${if (cost.capped) "" else " at most"} · stops at ${tokens(budget)}", quiet = true, maxLines = lines)
+                Words(Prices.words(dollars), quiet = true, maxLines = lines)
             }
             Action("Cancel", { duels.matches.dialogOpen = false })
             Action(
@@ -318,8 +320,9 @@ internal fun RowScope.MatchStatus(h: NeueHolders) {
         Label("Ai vs Ai is over")
         // The result first: on a narrow bar it is the part that stays.
         Words("${m.ended.orEmpty()} ${seatsWords(m, bottom)}".trim(), Modifier.weight(1f), maxLines = 1)
-        ReadButtons(h)
+        // The way back before the two to read: what a narrow bar has no room for is cut from the end (B335).
         Action("Back to your duel", { m.close() }, primary = true)
+        ReadButtons(h)
     }
 }
 

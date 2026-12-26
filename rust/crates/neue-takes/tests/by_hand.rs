@@ -13,11 +13,10 @@ fn here() -> &'static str {
     encoder_pick::os_of(std::env::consts::OS)
 }
 
-/// Where a camera stands in as a script in `FFmpeg`'s place, which Windows has no way to start.
+/// Where a camera stands in as a script in `FFmpeg`'s place, which Windows has no way to start: the pictures kept of three
+/// seconds of `eye`, how many it gave, and how far apart they were kept.
 #[cfg(unix)]
-#[test]
-#[ignore = "it needs FFmpeg beside it"]
-fn ffmpegs_pictures_come_thirty_a_second_and_are_kept() {
+fn three_seconds_of(eye: &str) -> (usize, u64, Vec<i64>) {
     use std::os::unix::fs::PermissionsExt;
     use std::time::{Duration, Instant};
 
@@ -29,7 +28,7 @@ fn ffmpegs_pictures_come_thirty_a_second_and_are_kept() {
     // The program as it is asked, but for the camera: a made-up picture at a camera's pace stands in for one.
     let lines = format!(
         "#!/bin/bash\nall=(); while [ $# -gt 0 ]; do case \"$1\" in video4linux2) all+=(lavfi);; /dev/video0) \
-         all+=(testsrc=size=1280x720:rate=30,realtime);; -video_size|-framerate) shift;; *) all+=(\"$1\");; esac; shift; done\n\
+         all+=({eye});; -video_size|-framerate) shift;; *) all+=(\"$1\");; esac; shift; done\n\
          exec \"{}\" \"${{all[@]}}\"\n",
         real.display()
     );
@@ -39,17 +38,53 @@ fn ffmpegs_pictures_come_thirty_a_second_and_are_kept() {
     let program = Program::at(dir.path()).expect("there");
     let source = program.camera(encoder_pick::LINUX, "/dev/video0", &|| true).expect("open");
     let camera = Camera::new("Made-up eye", source, Arc::new(|| {})).expect("begun");
+    // The program takes a second or two to begin on a Mac that has not run it before: a take begins with the camera on show.
+    let asked = Instant::now();
+    while camera.picture().is_none() {
+        assert!(asked.elapsed() < Duration::from_mins(1), "no picture came: {:?}", camera.error());
+        std::thread::sleep(Duration::from_millis(5));
+    }
     let file = dir.path().join("camera.frames");
+    let before = camera.picture().map_or(0, |picture| picture.number);
     let began = Instant::now();
     camera.record(&file, Box::new(move || i64::try_from(began.elapsed().as_millis()).ok())).expect("begun");
     std::thread::sleep(Duration::from_secs(3));
     camera.stop_recording();
+    let gave = camera.picture().map_or(0, |picture| picture.number) - before;
     assert_eq!(camera.error(), None);
     let mut reader = Reader::open(&file).expect("whole");
-    let count = reader.entries().len();
-    assert!((80..=92).contains(&count), "{count} pictures in three seconds");
     let first = reader.read(0).expect("one");
     assert!(first.starts_with(&[0xFF, 0xD8]) && first.ends_with(&[0xFF, 0xD9]), "a whole JPEG");
+    let apart = reader.entries().windows(2).map(|two| two[1].at - two[0].at).collect();
+    (reader.entries().len(), gave, apart)
+}
+
+/// How long the system lets a thread sleep that asks for a thirtieth of a second, in ms: the made-up camera keeps its pace by
+/// such sleeps, so one that takes twice as long hands its pictures on in twos.
+#[cfg(unix)]
+fn sleeps() -> Vec<u128> {
+    let slept = || {
+        let began = std::time::Instant::now();
+        std::thread::sleep(std::time::Duration::from_millis(33));
+        began.elapsed().as_millis()
+    };
+    (0..20).map(|_| slept()).collect()
+}
+
+#[cfg(unix)]
+#[test]
+#[ignore = "it needs FFmpeg beside it"]
+fn ffmpegs_pictures_come_thirty_a_second_and_are_kept() {
+    // One at a time, and two at a time as they come where the system runs its timers together.
+    for eye in ["testsrc=size=1280x720:rate=30,realtime", "testsrc=size=1280x720:rate=15,realtime,fps=30"] {
+        let (kept, gave, apart) = three_seconds_of(eye);
+        println!("{eye}: {kept} of {gave} kept");
+        assert!(
+            (80..=92).contains(&kept),
+            "{kept} pictures of the {gave} that {eye} gave in three seconds, apart by {apart:?} ms; a sleep of 33 ms takes {:?} ms",
+            sleeps()
+        );
+    }
 }
 
 fn real() -> Program {

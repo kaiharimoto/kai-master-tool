@@ -26,44 +26,15 @@ case "$(git branch --show-current)" in
     main) echo "after-the-switch: not on main: on a branch, to be checked" >&2; exit 1 ;;
 esac
 
-python3 - <<'P'
+python3 - after-the-switch <<'P'
 import re, subprocess, sys
 from pathlib import Path
 
-def git(*args):
-    return subprocess.run(["git", *args], check=True, capture_output=True, text=True).stdout
+sys.path.insert(0, "tools/rewrite")
+from tree import *
 
-def stop(why):
-    sys.exit(f"after-the-switch: {why}")
-
-def move(old, new):
-    if not Path(old).exists():
-        stop(f"{old} is not there")
-    Path(new).parent.mkdir(parents=True, exist_ok=True)
-    git("mv", old, new)
-
-def edit(file, *changes):
-    """Each (old, new) of `file`, which has `old` once."""
-    text = Path(file).read_text()
-    for old, new in changes:
-        if text.count(old) != 1:
-            stop(f"{file} has {text.count(old)} of: {old[:90]}")
-        text = text.replace(old, new)
-    Path(file).write_text(text)
-
-def cut(file, start, end=None, new=""):
-    """`file` without what stands from `start` up to `end`, which stays, or to its own end."""
-    text = Path(file).read_text()
-    if text.count(start) != 1:
-        stop(f"{file} has {text.count(start)} of: {start[:90]}")
-    at = text.index(start)
-    to = text.find(end, at + len(start)) if end else len(text)
-    if to < 0:
-        stop(f"{file}: nothing ends what starts at: {start[:90]}")
-    Path(file).write_text(text[:at] + new + text[to:])
-
-def gone(*paths):
-    git("rm", "-r", "-q", *paths)
+if not Path("fixtures/SWITCHED").is_file():
+    stop("fixtures/SWITCHED is not there: tools/rewrite/switched.sh comes first")
 
 # ---- what the Rust app carries ------------------------------------------------------------------------------------------
 
@@ -95,10 +66,6 @@ Path(APK, "signing.properties").write_text(
 git("add", f"{APK}/signing.properties")
 
 # ---- what held one app to the other ---------------------------------------------------------------------------------------
-
-crates = "rust/crates"
-gone(*[line for line in git("ls-files", f"{crates}/*pins.rs").splitlines()])
-gone(f"{crates}/neue-lanes/tests/duel_words.rs", f"{crates}/neue-pages/tests/builder_words.rs", f"{crates}/neue-net/tests/browser_scripts.rs")
 
 # The three little apps the World's pictures have, as files.
 studio = Path("app/studio/src/jvmMain/kotlin/com/kaiharimoto/mastertool/studio/WorldAppsStudio.kt").read_text()
@@ -146,18 +113,9 @@ fn the_app_starts_by_the_names_it_always_had() {
     }
 }
 """)
-coverage = f"{crates}/neue-lanes/tests/coverage.rs"
-edit(coverage, ('/// Where the Kotlin lines [`OUTSIDE`] was read from are pinned, and that they are pinned by name.\nconst OUTSIDE_PINS: &str = "tests/companion_pins.rs";\n', ""))
-cut(coverage, "    let pins = fs::read_to_string(here.join(OUTSIDE_PINS))", "    let (own, port)")
-waits = f"{crates}/neue-host/tests/waits.rs"
-cut(waits, "\n// ---- held to Kotlin's list")
-edit(waits, ("use std::path::{Path, PathBuf};", "use std::path::PathBuf;"))
-shapes = f"{crates}/neue-store/tests/old_shapes.rs"
-cut(shapes, "\n/// While Kotlin's `OldDataTest` is there")
-edit(f"{crates}/neue-store/tests/old_data/mod.rs", (" Kotlin's `OldDataTest` writes the file while it is there.", ""))
 wiring = f"{crates}/neue-android/tests/wiring.rs"
 edit(wiring,
-     ('    let kotlin = plain(include_str!("../../../../app/androidApp/src/main/AndroidManifest.xml"));\n', ""),
+     ('    let kotlin = plain(include_str!("../../../../app/androidApp/src/main/AndroidManifest.xml"));\n    let ours = plain(include_str!("../apk/src/main/', '    let ours = plain(include_str!("../apk/src/main/'),
      ("    assert_eq!(lent(&ours), lent(&kotlin));\n", ""),
      ("/// again, for whatever Kotlin's is not made again for: a new one", "/// again: a new one"),
      ("fn the_activity_is_made_again_for_nothing_kotlin_s_is_not()", "fn the_activity_is_made_again_for_none_of_these()"),
@@ -167,6 +125,41 @@ edit(wiring,
     ];
 """),
      ('    assert!(kotlin.len() > 10, "{kotlin:?}");\n    assert_eq!(ours, kotlin);\n', "    assert_eq!(ours, never);\n"))
+# A deck's file is offered to the app by the lines Kotlin's manifest had, written out while it is there.
+def plain(text):
+    return " ".join(re.sub(r"<!--.*?-->", "", text, flags=re.S).split())
+
+def rust(text):
+    return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+manifest = Path("app/androidApp/src/main/AndroidManifest.xml").read_text()
+lines = [line.strip() for line in manifest.splitlines() if line.strip().startswith("<data android:") and "signed-in" not in line]
+edit(wiring,
+     ('    let kotlin = include_str!("../../../../app/androidApp/src/main/AndroidManifest.xml");\n    let ours = include_str!("../apk/src/main/AndroidManifest.xml");\n    for (whose, manifest) in [("Kotlin\'s", kotlin), ("ours", ours)] {\n',
+      '    let ours = include_str!("../apk/src/main/AndroidManifest.xml");\n    {\n        let (whose, manifest) = ("ours", ours);\n'),
+     ("    assert_eq!(data(ours), data(kotlin));\n", "    let always = [" + ", ".join(rust(line) for line in lines) + "];\n    assert_eq!(data(ours), always);\n"))
+if "fn the_app_in_the_old_one_s_place_opens_by_its_door_all_that_did" in Path(wiring).read_text():
+    door = plain(manifest).split('android:name=".MainActivity"')[1].split("</activity>")[0]
+    door = door[door.index("<intent-filter>"):].rstrip()
+    Path(f"{crates}/neue-android/tests/door.txt").write_text(door + "\n")
+    word = re.search(r"const val OPEN_COMPANION = (.*)", Path("app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/companion/CompanionPlatform.kt").read_text())[1]
+    named = sorted(re.findall(r'const val CHANNEL_\w* = "([^"]*)"', Path("app/androidApp/src/main/kotlin/com/kaiharimoto/mastertool/AiWorkService.kt").read_text()))
+    if len(named) != 3:
+        stop(f"the notices' channels were three: {named}")
+    text = Path(wiring).read_text()
+    at = text.index("fn the_app_in_the_old_one_s_place_opens_by_its_door_all_that_did")
+    head, tail = text[:at], text[at:]
+    for old, new in (
+        ('    let kotlin = plain(include_str!("../../../../app/androidApp/src/main/AndroidManifest.xml"));\n', ""),
+        ('    let old = opens(&kotlin, ".MainActivity", "</activity>");\n', '    let old = neue_core::kotlin::trim(include_str!("door.txt"));\n'),
+        ('    let word =\n        include_str!("../../../../app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/companion/CompanionPlatform.kt");\n', ""),
+        ('    let word = word.split("const val OPEN_COMPANION = ").nth(1).and_then(|rest| rest.lines().next()).expect("its word");\n', f"    let word = {rust(word)};\n"),
+        ('    let kotlin = include_str!("../../../../app/androidApp/src/main/kotlin/com/kaiharimoto/mastertool/AiWorkService.kt");\n', ""),
+        ('channels(kotlin, "const val CHANNEL_")', "[" + ", ".join(map(rust, named)) + "]")):
+        if tail.count(old) != 1:
+            stop(f"{wiring} has {tail.count(old)} of: {old[:90]}")
+        tail = tail.replace(old, new)
+    Path(wiring).write_text(head + tail)
 packaging = f"{crates}/xtask/src/packaging.rs"
 cut(packaging, "    #[test]\n    fn the_preview_s_identities_are_its_own() {", "    /// The app that takes the Kotlin one's place", "")
 edit(packaging,
@@ -182,31 +175,6 @@ edit(packaging,
      ('        for sdk in ["minSdk", "targetSdk"] {\n            let version = between(&read("app/gradle/libs.versions.toml"), &format!("\\n{sdk} = \\""), "\\"").to_string();\n            assert!(ours.contains(&format!("{sdk} = {version}")), "{sdk}: a phone that ran the old app runs this");\n        }\n',
       '        for sdk in ["minSdk = 26", "targetSdk = 36"] {\n            assert!(ours.contains(sdk), "{sdk}: a phone that has the app runs the next");\n        }\n'))
 
-# The list of every store stays, for the tests that keep and restore one of each; where Kotlin's source named them goes, with the
-# command that looked there.
-# `cargo xtask stored` wrote the settings' declarations from Kotlin's; they are written by hand now, and it would undo that. What it
-# held a release to is `cargo xtask kept`'s.
-gone(f"{crates}/xtask/src/stores.rs", f"{crates}/xtask/src/stored.rs")
-declared = f"{crates}/neue-core/src/stored/generated.rs"
-cut(declared, "//! The stored documents' classes, generated by", "\n#![allow", "//! The settings documents people have, field by field: `\"the stored name\" => pub field: Type = default`. A field is only ever\n//! added, with a default: `cargo xtask kept <the last release's tag>` holds it to that.\n")
-stores = f"{crates}/neue-store/tests/stores.txt"
-move(f"{crates}/xtask/src/stores.txt", stores)
-rows = [line for line in Path(stores).read_text().splitlines() if not line.startswith(("#", " ", "- "))]
-Path(stores).write_text("""# Every store the app keeps: `<path under the data folder> | <what it holds> | <state> | <file under rust/crates> :: <words in it>`.
-# `neue-store --test homes` makes one of each, backs it up, moves it and puts it back. A new store is a new row.
-#   opened    the app opens it
-#   rebuilt   made again when it is missing: losing it costs time or a download, never work
-#   device    this device's own workings: a lock, a log, a key, a script
-""" + re.sub(r"\n{3,}", "\n\n", "\n" + "\n".join(rows)) + "\n")
-edit(f"{crates}/neue-store/tests/homes.rs", ('join("../xtask/src/stores.txt")', 'join("tests/stores.txt")'), ("(`cargo xtask stores`)", "(`stores.txt`)"))
-main = f"{crates}/xtask/src/main.rs"
-edit(main, ("mod stored;\n", ""), ("mod stores;\n", ""), ("cargo xtask stores [--check]\n", ""),
-     ("cargo xtask stored [--check] [--from <folder>] | --against <tag or file>…\n", ""),
-     ('        Some("stored") => stored::run(&args[1..]),\n', ""), ('        Some("stores") => stores::run(&args[1..]),\n', ""))
-cut(main, "//! - `stores [--check]`", "//! - ")
-cut(main, "//! - `stored [--check]", "//! - `kept")
-edit(f"{crates}/xtask/tests/workflow.rs", ('"fixtures/**", "app/**",', '"fixtures/**",'))
-
 # The APK's project, whose key and pictures are its own now.
 edit(f"{APK}/build.gradle.kts",
      ('repository.resolve("app/gradle.properties")', 'rootDir.resolve("signing.properties")'),
@@ -215,79 +183,36 @@ edit(f"{APK}/build.gradle.kts",
 
 # ---- workflows and tools ----------------------------------------------------------------------------------------------------
 
-flows = ".github/workflows"
 gone(*[f"{flows}/{name}.yml" for name in (
     "release-neue", "release", "build-app", "android-smoke", "class-archive", "memory-soak", "shots",
     "android-release-rehearsal", "android-key-rehearsal")])
 gone("tools/rust", "tools/shoot.sh", "tools/budgets.json", "tools/budgets.py", "tools/configs", "tools/lounge/smoke.sh", "tools/lounge/walk.js",
      "tools/perf/class_archive_proof.ps1", "tools/perf/memory-linux.sh", "tools/perf/soak-linux.sh", "tools/perf/soak_summary.py",
-     "tools/perf/starts-linux.sh", "tools/perf/proposals", "tools/neue-ui")
-# Of what was made for the rewrite, what tries the app's packages stays, with the rest of the release's; this script goes.
-JOBS = Path("tools/rewrite/after/added-jobs.yml").read_text().split("\njobs:\n")[1]
-TEMPLATE = Path("tools/rewrite/after/pull_request_template.md").read_text()
+     "tools/perf/starts-linux.sh", "tools/perf/proposals", "tools/neue-ui", "tools/sync-clocks", "tools/android/walk.sh")
+# Of what was made for the rewrite, what tries the app's packages stays, with the rest of the release's, and so does what walks the
+# app as it really runs; what needs both apps goes, and these scripts with it.
+WALKS = {"window-walk.py", "window-walk.ps1", "operator-walk.py", "operator-walk.sh", "operator-night.py", "walk_app.py", "walk_clock.c",
+         "walk_pretends.py", "walk_systems.py", "update-walk.py", "update-walk-android.py", "pack-preview.sh", "power-cut.sh",
+         "power_cut.py", "ten-minutes.py", "long-use.py", "made-up-model.py", "hands.py", "first-start.sh", "forget.ps1"}
 for file in git("ls-files", "tools/rewrite").splitlines():
     name = Path(file).name
-    if name.startswith("switch-") or name in ("ffmpeg-linux.sh", "slow.sh"):
-        move(file, f"tools/release/{name}")
-        PATHS.append((file, f"tools/release/{name}"))
+    to = "release" if name.startswith("switch-") or name in ("ffmpeg-linux.sh", "slow.sh") else "walk" if name in WALKS else None
+    if to:
+        move(file, f"tools/{to}/{name}")
+        PATHS.append((file, f"tools/{to}/{name}"))
     else:
         gone(file)
+gone(f"{crates}/neue-net/tests/remote_kotlin.rs")
+PATHS.append(("tools/rewrite/window-walk.*", "tools/walk/window-walk.*"))
+PATHS.append(("tools/rewrite/update-walk*", "tools/walk/update-walk*"))
 PATHS.append(("tools/rewrite/switch-*", "tools/release/switch-*"))
 
-rust = f"{flows}/rust.yml"
-
-def job(name, file=rust):
-    """The job `name` of a workflow, and the comment over it, taken out."""
-    text = Path(file).read_text()
-    found = re.search(rf"\n(?:  #[^\n]*\n)*  {name}:\n(?:(?:    [^\n]*)?\n)*?(?=(?:  #[^\n]*\n)*  [a-z-]+:\n|\Z)", text)
-    if not found:
-        stop(f"{file} has no job {name}")
-    Path(file).write_text(text[:found.start()] + "\n" + text[found.end():])
-
-def step(name, file=rust):
-    """Every step called `name`, and the comment over it, taken out."""
-    text = Path(file).read_text()
-    pattern = rf"(?:      #[^\n]*\n)*      - name: {re.escape(name)}\n(?:(?:        [^\n]*)?\n)*?(?=(?:      #[^\n]*\n)*      - |(?:  #[^\n]*\n)*  [a-z-]+:\n|\Z)"
-    new, count = re.subn(pattern, "", text)
-    if not count:
-        stop(f"{file} has no step {name!r}")
-    Path(file).write_text(new)
-
-for name in ("kotlin", "exchange", "mapper", "specimen"):
-    job(name)
-for name in (
-    "Download what Kotlin answered", "Parity with Kotlin on random inputs", "The stored documents' types are Kotlin's",
-    "The ladder's players against Kotlin's at Fast and Strong",
-    "Read the database Kotlin wrote", "The copy check on a copy of Kotlin's files", "Write a database for Kotlin to read",
-    "Upload the database Rust wrote", "The duel's rules and effects engine against Kotlin's engine trace"):
-    step(name)
-edit(rust,
-     ("      # What a Kotlin release has already written on somebody's computer is read with the port's own names and defaults.\n"
-      "      - name: The newest Kotlin release of each track stores nothing the port lacks\n",
-      "      # What a release has written on somebody's computer, the next one reads: a stored field is only ever added.\n"
-      "      - name: The newest release of each track stores nothing this one lacks\n"),
-     ('cargo xtask stored --against "$tag"', 'cargo xtask kept "$tag"'),
-     ("    name: Rust (${{ matrix.name }})\n    needs: kotlin\n", "    name: Rust (${{ matrix.name }})\n"),
-     ("Parity with Kotlin at this commit", "Every lane, and the comparison itself"),
-     ('cargo xtask parity --fresh "$RUNNER_TEMP/reference/parity"\n\n      # What a release', 'cargo xtask parity\n\n      # What a release'),
-     ('-- parity --fresh "$RUNNER_TEMP/reference/parity"', "-- parity"))
-cut(rust, "name: Rust rewrite\n", "# The two path lists are one list", """name: Checks
-
-# The app, checked: no release, no tag and no commit is made here.
-#
-#   windows   What only Windows compiles, linted.
-#   rust      On Linux, Windows and both Macs: every crate's own tests, every kept answer (cargo xtask parity), the
-#             dependency gate, and the pictures of the kit and the builder.
-#   mutants   Every wrong version of the code a lane lists, built and held to failing that lane.
-#   windows-scripts  What an update runs, run on a real Windows.
-#   mapper-trainer   The Mapper's Python, and one round of training from the app's side.
-#   lounge    The Lounge's page built for a browser, and two friends playing through it.
-
-""")
-text = Path(rust).read_text()
-text = text.replace("      # Kotlin is the reference, and the port's tests read its files all over the app: a change to any of it runs the comparison.\n      - 'app/**'\n", "")
-text = text.replace("      - 'tools/shoot.sh'\n", "")
-Path(rust).write_text(text.rstrip("\n") + "\n\n" + JOBS)
+# What a power cut leaves was tried on a folder Kotlin wrote too, and Kotlin read the disks after.
+cuts = f"{flows}/rust-power-cut.yml"
+step("The folder Kotlin writes, with one of every store in it", cuts)
+step("Kotlin reads the same disks", cuts)
+edit(cuts, ("      - uses: actions/setup-java@v4\n        with:\n          distribution: temurin\n          java-version: '21'\n      - uses: gradle/actions/setup-gradle@v4\n\n", ""),
+     ("for home in plain hot wal kotlin; do\n            from=$home; [ $home = kotlin ] && from=\"$WORK/kotlin/home\"\n", "for home in plain hot wal; do\n            from=$home\n"))
 
 # The release, which was the Rust app's from the first: what it held to a tree with Kotlin in it.
 release = f"{flows}/rust-release.yml"
@@ -297,7 +222,6 @@ edit(release,
       "      - name: What the newest Kotlin releases store is what this one reads\n",
       "      # A release that reads less than the last one has written on somebody's computer is not made.\n"
       "      - name: What the newest releases store is what this one reads\n"),
-     ('cargo xtask stored --against "$tag"', 'cargo xtask kept "$tag"'),
      ("works out the code by release.yml's rule.", "works out the code: 100000 + major * 10000 + minor * 100 + patch."))
 
 # The trial of the switch stays for as long as somebody may still have the Kotlin app: this is the only thing that puts the newest
@@ -319,7 +243,6 @@ edit(trial,
       "          # The certificate rust-release.yml holds every published APK to.\n          expected=$(sed -nE \"s/.*SHA-256 digest: ([0-9a-f]{64}).*/\\1/p\" \"$GITHUB_WORKSPACE/.github/workflows/rust-release.yml\")\n"),
      ("the newest Kotlin release installed, the Rust\n# app put over it under the same names by the Kotlin app's own update scripts",
       "the Kotlin app's last release installed, the Rust\n# app put over it under the same names by the scripts an update runs"))
-Path(".github/pull_request_template.md").write_text(TEMPLATE)
 edit(".gitattributes", *[(line + "\n", "") for line in Path(".gitattributes").read_text().splitlines() if line.startswith("/app/") or "Kotlin's own lines" in line])
 
 # ---- the app, and the paths ----------------------------------------------------------------------------------------------------

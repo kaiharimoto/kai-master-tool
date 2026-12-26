@@ -787,7 +787,7 @@ class AiState(internal val h: NeueHolders) {
         val parts = profile.sanitised().parts
         if (parts.isNotEmpty()) todos = CrewCarryOn.seed(parts)
         val plan = if (parts.isEmpty()) "" else " Its parts: " + parts.mapIndexed { i, p -> "${i + 1}. $p" }.joinToString(" ") +
-            " Keep your plan with todo_write and mark each part [x] once it is done: the run goes on while one is open."
+            " Keep your plan with todo_write and mark each part [x], in its own words, once it is done: the run goes on while one is open."
         // What it may change, and that its writes are reviewed (the study crew that wrote nothing, 2026-12-08): words only, the
         // host holds both whatever the brief says.
         val may = profile.mayChange { d -> h.builder.deckName.takeIf { d == h.builder.deckId } }
@@ -919,6 +919,9 @@ class AiState(internal val h: NeueHolders) {
     var review by mutableStateOf<List<MemoryChange>?>(null)
         internal set
     internal var reviewBefore: Map<String, String?> = emptyMap()
+
+    /** The reviews a later one came before the person over (B732), the newest last: each is back once the one over it is answered. */
+    internal val reviewsUnder = ArrayDeque<ReviewUnder>()
 
     /** The Fine Tuning launcher is open: which way, and how hard (1.0.48). */
     var tuneAsk by mutableStateOf(false)
@@ -1099,6 +1102,9 @@ class AiState(internal val h: NeueHolders) {
 
     /** Saves [s] behind whatever is being saved now. */
     internal fun save(s: AiSession) = saves.put(s.id, s)
+
+    /** Waits until every conversation saved so far is on the disk; a test may hold it. */
+    internal var saved: suspend () -> Unit = { withContext(Dispatchers.Main) { saves.settle() } }
 
     /** A saved conversation, the newest copy: one still on its way to the disk before the file. */
     internal fun stored(id: String): AiSession? = if (saves.has(id)) saves.pending(id) else files.loadSession(id)

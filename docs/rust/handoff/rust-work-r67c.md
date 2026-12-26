@@ -214,3 +214,118 @@ The whole of `neue-pages`, `neue-ai`, `neue-kit` and `neue-lanes`; clippy on the
 - **Then** B6, B7, B8, B660 and B892, in both apps: `docs/rust/BUGS.md` has each.
 - **After those** B841, B184, B12, B22, B158, B159, B893 and B894, in both apps. A refused step still stops the rest of a batch of
   slide edits (B12), since a slide is named by its number and the later steps would land on the wrong one.
+- **A guide read on a phone** by drawn steps: 360 and 411 dp upright, lying down, letters to 200 %; the contents, the search, a
+  reference's sheet, a card, notes, ticks, a hand's answer, turning, Back. B895 to B898 are mended; B899 is kai's to choose.
+  Then what a finger writes, with 300 dp of keyboard upright and 220 lying down: B842 to B844, mended.
+  Not looked at: a real phone, a real keyboard, and Kotlin's window (its code was read, its parts are tested).
+- **The walk in Firefox and WebKit** (run 51769544029, before the mends): 6,865 things asked in each. Firefox gave one warning
+  129 times (B845, mended). WebKit gave 24 faults of one kind: it goes on listing the pulse of a cover's place-holder that is no
+  longer drawn. The walk now asks whether it is drawn. Both wait for the next run on a `claude/**` branch.
+- **B165 and B168**, mended in both apps. Android's note of the pictures missing is compiled and not run.
+- **B844's *Keep* and B843's other dialogs**, after the readers' answers: `SuggestionKeptTest`, `LowDialogTest`; `tests/reader.rs`, and
+  `Hands::low` for a dialog over a phone's keyboard, asked of the card picker, the replays, Memory, the Review Center and Shootout's
+  substitute. The other dialogs with lists of their own were read, not asked. `:table` was not compiled for the browser here.
+
+# The first stranger to `docs/rust/start/` (25 December)
+
+**What was built**, on a branch of this machine alone, after `tools/rewrite/after-the-switch.sh`: no. 112 of `docs/IMPROVEMENTS.md`, a cover
+between turns for two people at one computer. Two stored settings, the cover on the Duel page, two rows of its Table menu, `hot_seat` in Ai's
+`duel_setup`, four tests, three pictures, the kept answers. It worked by the pages alone; the release notes were not written. About an hour and
+a half, most of it waiting, on four cores:
+
+| Step | Took |
+| --- | --- |
+| The script that takes Kotlin out | 45 s |
+| Reading the first page and three areas, and finding the places in the code | 3 min |
+| `parity --words --lane stored-docs`, with xtask's first release build | 9 min |
+| The change and its own tests, passing | 7 min |
+| Every `duel_*` test (`duel_shots` is 2 to 3 of it) | 7 min |
+| The whole of `parity`, built and asked | 12 min, and twice for nothing: a time limit of mine, and a `git stash` under it |
+| `--write` of the five lanes it named | seconds |
+| The new pictures | 3 min a run, four runs |
+| `tools`, `tools_law`, `settings`, `sync`, `ai_tools` | 4 min |
+| Five of `neue-lanes`' laws; clippy over the workspace; the pages' laws | 1, 3 and 5 min |
+
+The build grew by about 3 GB.
+
+**What stopped me**
+
+- A new line in `shots.json` could not be drawn: a scene that reads its own kept words stopped where there are none. Mended in
+  `neue-pages/tests/common/mod.rs`.
+- `NEUE_ANSWERS_WRITE=1` writes every picture that differs, and one was red before I began (`spot-wrong` of `duel_shots`): it would have been
+  accepted with mine. The pages do not say to run the test first.
+- A setting inside another (`DuelPrefs`) takes neither step 2 nor 3 of "Add a setting", and its row was in the page's own menu.
+- **Clippy over the whole workspace found that `neue-app` had not built since my B168.** I had named the crates I thought I touched. The page
+  is right to ask for all of it.
+
+The whole list went to r713, whose pages they are.
+
+No. 112 as it was built is `docs/rust/handoff/cover-between-turns.patch`; its first lines say what it applies to and what it leaves out.
+
+# The second stranger: something new that is stored (25 December)
+
+**What was built**, by the pages as r713 had mended them (`fd1f80543`): the stored half of no. 80, the decisions of a guide's review that later
+ones took the place of. A setting, `reviewHistory` (20; 0 to 100), which syncs and which Ai can set; the history itself, a key of
+`guides/<deck>.notes.json`; seven tests; two old documents; three questions of our own in two lanes. No page, no CSV, no errata. It is
+`docs/rust/handoff/review-history.patch`. **Every kept answer agreed at the end**, with no Kotlin in the tree.
+
+| Step | Took |
+| --- | --- |
+| The script, and reading the code (the pages were known) | 1 and 1 min |
+| `--words` of `stored-docs`, with its build | 9 min |
+| Tests that failed, then the stored half | 3 min |
+| Where it is saved, the old documents, six test files | 4 min |
+| The whole of `parity`: refused after a build of 9 min; then 1 min with four lanes differing | 10 min |
+| `--write` of six lanes | seconds |
+| `tools`, twice, and its answers | 7 min |
+| `coverage`, `stale`, `rest_law`; clippy over the workspace | 1 and 3 min |
+| The whole of `parity` again, agreeing | 7 min |
+
+**Where somebody could have been hurt**
+
+- **"An older build skips what it does not know" is not true of everything.** A decision of a review is read strictly: a field put into one makes
+  every older build take that decision for one it cannot read. The pages would have led me to put it there; a comment in the reader stopped me.
+  By a search, not studied, two more readers are strict: `ai/swarm/swarm_book.rs` and the remote's `LAST_MINUTES` in `neue-ai/src/remote/desk.rs`.
+- **What an older build's sync makes of a new key** is not said. It joins objects key by key, and of two lists that both changed takes one whole.
+  So the history is an object by passage and by time, and two devices' decisions both stay, whichever build joins them.
+- **No page says how to try a new document on an older build.** `xtask kept` asks the other way round. Mine is held by the reader, which did not change.
+
+**The kept answers with no Kotlin**: they can be changed, by the page alone, but for one thing. A question written into a lane's file by hand
+makes the whole run refuse at its start, since the manifest no longer fits; `--write --lane` of that lane first puts it right.
+
+## What this build writes, read by an older one (25 December)
+
+- **`cargo xtask older <tag or commit>`** (`xtask/src/older.rs`, `older_kinds.rs`) makes every stored document with every field set to
+  something, every kind and every choice in it somewhere, has the older build read and write each, and says what is refused, lost, changed or
+  dropped. A dropped key alone passes: that is a field the older app does not have. The other three fail.
+- **Who answers.** The older commit's Rust app, when it has this command, and its Kotlin app, given `OlderReadsTest` when it has none; both when
+  both are there. No tag has a Rust app that can be asked yet: the first release with this commit in it is the first.
+- **What it says today of v1.5.12**: 98 kinds, 768 documents; nothing refused, lost or changed. It drops three keys: a turn's `taken`
+  (`ai/sessions`), a review's `print` (`duel/coach`) and a campaign's `review` in what the desk sends a phone. Three kinds could not be asked (`ended-*.jsonl`, `clearing.json`,
+  `companion/match.json`): Kotlin's core has no reader of theirs.
+- **It notices.** Three newer things planted here and this commit asked: a new speaker in a conversation was refused by both apps, a new
+  way for a window to stand was lost by both, a new field was dropped by both.
+- **The samples come from the types** (`neue_core::kotlinx::samples`), so a new field is asked about with no line of its own. Where the reader
+  takes a made-up word away, `every_field_is_set_to_something` fails and names the field: it gets a line in `HELD`, or in `UNSET` with why.
+- **What it does not do.** It asks what the documents hold, not what two devices make of them in sync. A file that neither `neue_store::files`
+  nor `older_kinds.rs` names is not asked. The fourteen cases r62-book and reviewer C wrote of were in no note I could find: this is
+  every kind instead. It needs about a gigabyte for a Kotlin tree, more for a Rust one, under `target/older`; nothing takes them away.
+- **For r713**: `start/areas/storage.md` could name the command beside `kept`, and the release could run it on the tag before.
+- **What r72a found, mended**: a tree asked before is lent today's runner again, and one cut short in the making is made again.
+- **The refusal of a lane changed by hand** names the command that writes it.
+
+## Small faults a person meets (25 December)
+
+- **B706, B46, B44, B603, B604, B651, B73** were mended already (`a40a30f9a`, `ddd41f5a1`), **B43** by `f88789538`, **B170** as B710. Only
+  their rows were old.
+- **B41**: `neue_host::background`, as Kotlin's `Background`. A named thread that breaks down is a line in the log and a note for nine
+  seconds, on the desk and on Android, and the app carries on. Android keeps `last-crash.txt` and the journal for its own thread alone. A
+  thread of `work.rs` and a tool of Ai's are in the log alone: their own page says it. So is a thread with no name.
+- **Not tried** on an emulator or a phone: the walk has no way to break a thread that is not the app's.
+
+## Every row of BUGS.md below B500 (25 December)
+
+- **`bugs-below-500.tsv`**, a line for each of the 367. 157 say plainly that they are mended in both and were not looked into: their note says
+  "The row's own word". The other 210 were each looked for in the code of both apps, and no test was run again for them.
+- **"Its mend was not followed line by line"**: the function the row names is there, and the row's word for the rest was taken.
+- **States the lead did not name**: *Open in Rust alone*, *Mended. Rust alone had it*, and a few that need a sentence.

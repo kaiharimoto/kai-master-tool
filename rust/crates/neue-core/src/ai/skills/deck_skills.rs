@@ -936,7 +936,7 @@ The person described a look, maybe with a picture (a logo, a channel banner). Ch
 `present_state` for the theme, the slides and every element's id. Neue (Instrument Sans, paper or ink, square, no shadows) is where most presentations start.
 
 ## 2. Choose the base
-- Pick the theme closest to the ask with apply_theme: master, master-dark, arena (navy and gold, broadcast), neon (dark, pink and cyan), duel (warm, classic), clean (white and blue).
+- Pick the theme closest to the ask with apply_theme: neue, neue-ink (Neue on paper and on ink), master, master-dark, arena (navy and gold, broadcast), neon (dark, pink and cyan), duel (warm, classic), clean (white and blue).
 - Then set_props with colors by token (bg, surface, text, muted, accent, accent2, accent3, accent4, line), heading_font and body_font (inter, bebas, oswald, playfair, marker, mono), and flat: true keeps corners square and drops shadows, false softens them.
 - With a picture, take two or three brand colors from it: one for accent, one for the background or surface. Keep the cards the hero: a quiet background, one strong accent.
 

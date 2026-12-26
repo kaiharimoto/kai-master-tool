@@ -278,7 +278,7 @@ private fun VersusTrial(h: NeueHolders, phone: Boolean) {
         if (phone) Words(progressLine(h), quiet = true, maxLines = 2)
         if (v.sessionMs >= VersusRun.SESSION_MS) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Words("Ten minutes in: a good place to stop. Every answer is kept.")
+                Words("Ten minutes in: a good place to stop. Every answer is kept.", Modifier.weight(1f, fill = false))
                 Action("Stop and see the results", v::stop)
             }
         }
@@ -331,7 +331,7 @@ private fun VersusHands(h: NeueHolders, d: VersusDeal, width: Dp, height: Dp, ph
     val mine = v.myShown(d)
     val theirs = v.theirShown(d)
     val gap = if (phone) 6.dp else 12.dp
-    val label = 28.dp
+    val label = headHeight()
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(gap)) {
         if (theirs != null) {
             val room = height - label * 2 - gap * 3

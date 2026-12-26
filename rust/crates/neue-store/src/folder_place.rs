@@ -15,11 +15,12 @@ use std::path::{Path, PathBuf};
 
 use neue_core::sync::sync::{SyncError, SyncStore};
 use neue_core::sync::web_dav_store::ROOT;
+use neue_profile::system_words;
 
 /// The most a file in the folder may be: as much as an answer from a server may.
 pub const MOST: u64 = 200 * 1024 * 1024;
 
-const GONE: &str = "The sync folder is not there any more. Choose it again in Settings › Sync.";
+const GONE: &str = "The sync folder is not there any more. Choose it again in Settings › Data & offline › Device sync.";
 
 /// `FileFolderStore`.
 pub struct FolderPlace {
@@ -81,11 +82,11 @@ fn absent(e: &io::Error) -> bool {
 }
 
 fn unread(e: &io::Error) -> SyncError {
-    SyncError::Said(format!("A file in the folder could not be read: {e}"))
+    SyncError::Said(format!("A file in the folder could not be read: {}", system_words(&e.to_string())))
 }
 
 fn unsaved(e: &io::Error) -> SyncError {
-    SyncError::Said(format!("A file could not be saved in the sync folder: {e}"))
+    SyncError::Said(format!("A file could not be saved in the sync folder: {}", system_words(&e.to_string())))
 }
 
 impl SyncStore for FolderPlace {

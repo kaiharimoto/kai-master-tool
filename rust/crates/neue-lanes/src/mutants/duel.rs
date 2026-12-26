@@ -363,6 +363,27 @@ pub const MUTANTS: &[Mutant] = &[
     // ---- duel-log: the fold, chance and what is read off the log -------------------------------------------
     Mutant {
         lane: "duel-log",
+        file: LOG,
+        from: "DuelAction::OpeningRoll(_) | DuelAction::GoFirst(_) | DuelAction::Draw(_) => false",
+        to: "DuelAction::OpeningRoll(_) | DuelAction::GoFirst(_) => false",
+        what: "a duel begun by its draws",
+    },
+    Mutant {
+        lane: "duel-log",
+        file: LOG,
+        from: "!matches!(p.phase, DuelPhase::Standby | DuelPhase::Main1)",
+        to: "p.phase != DuelPhase::Standby",
+        what: "a duel begun as its first turn opens",
+    },
+    Mutant {
+        lane: "duel-log",
+        file: LOG,
+        from: "(self.floor.max(from)..self.cursor)",
+        to: "(self.floor..self.cursor)",
+        what: "a what-if begun by the moves it was branched from",
+    },
+    Mutant {
+        lane: "duel-log",
         file: RANDOM,
         from: "high.wrapping_add(i64::from(self.next_int()))",
         to: "high | i64::from(self.next_int().cast_unsigned())",
@@ -827,5 +848,40 @@ pub const MUTANTS: &[Mutant] = &[
         from: "} else if down || matches!(kind,",
         to: "} else if matches!(kind,",
         what: "a face-down card counted only when it is a monster",
+    },
+    Mutant {
+        lane: "duel-rules",
+        file: OPENING,
+        from: "        o.dice.resize(2, Vec::new());",
+        to: "",
+        what: "a seat an opening has no place for throwing for ever",
+    },
+    Mutant {
+        lane: "duel-evening",
+        file: VIEW,
+        from: "                code: None,\n",
+        to: "                code: Some(c.code),\n",
+        what: "a hidden card sent to a seat",
+    },
+    Mutant {
+        lane: "duel-evening",
+        file: WORDS,
+        from: "        DuelSight::sees(self.before, uid, self.viewer)\n",
+        to: "        true || DuelSight::sees(self.before, uid, self.viewer)\n",
+        what: "a line sent to a seat naming a card hidden from it",
+    },
+    Mutant {
+        lane: "duel-evening",
+        file: RULES,
+        from: "        with_card(&mut next, a.uid, |it| it.under = Vec::new())?;\n        if let Place::Under(u) = &to {",
+        to: "        if let Place::Under(u) = &to {",
+        what: "a material left under its old card when its monster goes",
+    },
+    Mutant {
+        lane: "duel-hands",
+        file: LOG,
+        from: "while to < self.entries.len() && self.entries[to].group == group {",
+        to: "while to < self.entries.len() && to < self.cursor + 2 && self.entries[to].group == group {",
+        what: "a move of many parts made again in part",
     },
 ];

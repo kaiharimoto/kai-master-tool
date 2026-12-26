@@ -939,6 +939,8 @@ decisions are at the top of each section, each with its date (UTC).
   minutes who never watched may take the empty seat again from the lobby. This takes the place of the entry above that counted them as having left,
   which another session had picked when kai left it the choice; the lead departs from that pick, since such a friend has seen no hand but their own, and
   puts it before kai to say which holds.
+  The rule stays so. On 25 December, 13:10 UTC, kai wrote "Yes, keep its version" in another chat, whose last words there were this very question;
+  the words came here without the mark that ties them to it, and nothing had to change for them.
 - **A card whose kind is not known may go in the Field Zone.** Only a card known to be a monster is refused there, on kai's word.
 - **Both apps count and say the same in the Lounge** (what a request under way or without told usage costs, and the words for a key refused). The next
   Kotlin release waits for it and for the duel's hash that holds kai's four answers.
@@ -1067,3 +1069,220 @@ decisions are at the top of each section, each with its date (UTC).
 - **What would change the search's choices waits for after the switch, all of it together** (B13, B97, and what is left of B57 and B58): it is a new
   player on the ladder, and the ladder is played once for it.
 - **A named deck with no card in it is kept** when it is left with Auto save on, in both apps (B983). One nobody named and nobody put a card in is not.
+- **Sync's mend is joined** (B143, B183, B400, B808, B809, B834, B900, B902), read by reviewer B and critic A and played by two sessions: some four
+  hundred meetings of two and three devices and seventeen runs of a device put back to an older copy, many of them cut off in the middle, with nothing
+  lost. A file half written has to end in `.tmp` (B850) for that to hold, so the two go out together. It is the next Kotlin release, and every device
+  needs it before day 1 of the switch.
+- **A device writes what it holds to its disk before it says what was agreed**: webs, Prep and the settings are kept first, then the note of the
+  agreement. Otherwise an app that ends in between knows an agreement about something it no longer has.
+- **Choosing a web never moves an event to a copy of the deck without a word** (B984). Copying is how a web holds a deck that another web holds; what is
+  prepared for the event stays with the deck it was prepared with until the person says otherwise.
+- **A checkout that stands still gives up after a minute and is tried again**: one stood for an hour and took every system's Rust tests with it.
+- **Two tests that are held to a pace never run side by side**: the release's camera is asked for thirty pictures a second while an hour's video is made
+  beside it on three cores, and that says nothing of the camera. They run one after the other; neither bound moved.
+- **A real player's name does not stand in the reader's sample guide**, though nothing about it was secret. Made-up words take its place in both apps.
+- **The sums of a release's files are taken by one script on every system** (`tools/release/sums.sh`): the shell that GitHub's Windows has holds no
+  `shasum`, and a release's run stopped there.
+- **A release that is only tried keeps its files for thirty days**, seven where it is published: kai's trial of the switch takes them from the run.
+- **A Mac that never comes is asked for again, and nothing else is.** The operator's walk on the Intel Mac and the update walk on the Apple Mac ended
+  without a machine on 25 December; the update walk's was run again, all others of it having passed.
+- **Trial 51769696511 of the release was stopped by the lead**: it would have met again only what was mended by then, and it held the releases' queue.
+- **B230 to B233 wait for after the switch** with B13 and B97: they change what the search or the referee chooses.
+- **The event redesigned stays on its branch** and is the first thing joined after the switch.
+- **A named deck without a card asks when Auto save is off** and is kept when it is on (B983).
+- **The Rust app goes on stopping a whole sync for one item that moved**, and tries again by itself, until after the switch ([LATER](../rust/LATER.md),
+  22). Kotlin passes the item by and takes the rest.
+- **Kotlin's app tests have 2 GB**: a thousand and two hundred of them in one program ran out of Gradle's 512 MB, and tests that wait failed by it.
+- **A connection that ends while Claude waits gives its place back** (B991): the night on Windows and on the Apple Mac found that it was held for the
+  whole wait. The night's script stays as strict as it is.
+- **What stood still on Windows was the test's own**: two of the app's windows count as visible there, and the walk took the unseen one that winit keeps
+  for its messages. The release build answers all through a stranger's first start (run 51782724372). The walk now takes the window that has a title.
+  With that both builds pass whole (run 51785875330): the longest a window kept a person waiting was 0.71 s.
+- **Two mends of one bug become one.** Where two sessions mended the same thing (B9, B59, B104, B149), the one that was read first stands, and the
+  other's tests and cases are kept beside it. A number is asked of the lead before it is begun.
+- **A call that is answered while a take is recorded** (B993) is said in a note and marked on the take, in both apps. It adds no setting.
+- **Painting only what changed waits for after the switch** ([LATER](../rust/LATER.md), 24): a frame at 4K takes 5 to 20 ms as it is.
+- **Two versions of the app that send settings back and forth** (B117) are mended in the Rust app alone, before its first new setting: Kotlin never meets
+  a newer setting than its own until the switch.
+- **The Rust tests are gathered into fewer programs last of all**, by r78a, with nothing lost and a law that names every test file.
+- **B901 is not in the sync release, nor on the lead's branch.** Two mends of it were built. The first lost a switch turned on, off and on again. The
+  second loses far less in made-up plays, but r62-book found seven that go right without it and wrong with it, and in one of them a game goes out of
+  Prep. What is out today and B900's mend keep that game. A right mend stores something new, so it waits for after the switch ([LATER](../rust/LATER.md), 26).
+  By totals alone it would go in: rel-security counted fewer settings lost with it on every line. It stays out because what it can lose is a game, which is
+  somebody's work, where what it saves is a setting's value; and because its second form was a quarter of an hour old when the release had to be fixed.
+- **B900's mend goes out with its known losses.** Three sessions played it against 1.3.6 by plays of their own (about 12,000 of one, and 1,000 a line
+  of another). In every kind it keeps far more: Prep's games and Ai's memory are never lost by clocks that differ, where 1.3.6 loses some in most
+  such plays. What 1.3.6 happens to keep and it does not is B901, B1005, B1006, B1007 and B1009, all written down.
+- **Sleep's part of B400 was read by the lead**: an entry merged away before it ever synced no longer points at another device's of the same old id.
+- **A file whose name Windows cannot have** (B572) is left out of a restore there, and said, and the rest comes back.
+- **In a duel on a phone lying down the table is seen while a place on it is asked for** (B998), in both apps.
+- **Three rows of the bug list were deleted by their line numbers and put back within minutes**, and a fourth (B401) that an earlier join had lost was found
+  by the same look. A doubled row is taken out by its words from here on, and after every join each row the list ever had is looked for.
+- **A guide to a whole duel must judge without Kotlin.** The seeded duels are joined, since they tell two apps apart; before they become a gate they learn
+  the game's own rules (one Normal Summon, once per turn, tributes, speeds, attacks, what is drawn).
+- **Restoring a backup is mended in both apps** (B1000 to B1004), the two that lose something with the sync release if they are read by 17:00 UTC. One damaged
+  entry goes on refusing the whole backup until after the switch (IMPROVEMENTS, 113).
+- **The grey page on a phone is not the app's drawing**: the whole screen is darkened, Android's own clock with it (B999). It is looked for in Android's layers.
+- **The Shortcut window's question stands beside the table on a phone lying down** (B998): r712 put it whole in the card's column, where the lead had asked
+  for a sheet folded to one line. It covers nothing, and its buttons are always in sight.
+- **The sync release's notes name what sync can still lose**, a clock that is a day wrong among it, though two of the cases are rare: whoever loses a game
+  should not have been told that nothing is lost.
+- **A session that compares two cards on Shootout is a session like any other** (B1041): opening another deck in the builder ended it in Rust alone. Kotlin's
+  recording of a longer script showed it an hour after the script was made longer.
+- **What is written down for a bug report holds no name a person gave** (B1040), a deck's among them, in both apps and before the public release.
+- **The phone's scripts press as a screen reader does**, on both sides. That proves what a page says and does, and not that a finger reaches it; the second is
+  asked in Rust alone, at a phone's real height.
+- **The sync release goes as soon as its last commits are read and green** (25 December, 15:10 UTC). The last of its own conditions is met: a year of two devices
+  with one a release behind lost 27 changes before that device was updated, and none in the 146 rounds after it (`docs/release/DATA.md`). So its notes ask first
+  that every device is updated before two are used at once. Nothing new is begun for it after 17:00 UTC.
+- **New features begin on the day kai's week with the Rust app has ended well, not 30 days after it** (25 December, 15:30 UTC). On that day what compares Rust
+  with a Kotlin that runs is turned off, and the kept answers are written by Rust from then on. `app/` stays, touched by nobody, for as long as the way back is
+  open. In that time a stored document may gain a field with a default; nothing stored is renamed, removed or given a new meaning, and the schema stays 4.
+  Found by reviewer C, who tried to follow the first pages. **Narrowed at 15:35 UTC**: a Kotlin app that still syncs sends settings, webs, Prep and decks back
+  without such a field, on every device and with nobody editing (rel-installs, tried with Kotlin's own engine). So no feature that adds one to those four goes
+  out until every device of kai's is on the Rust app; the files that refuse an unknown field are named in `docs/rust/R8.md` and gain none until the way back closes.
+- **The Sync page will say which app each device runs, and the Rust app will keep what an older app leaves out** (25 December, 15:40 UTC). The first before 2.0.0:
+  each Rust device writes its version into its own list in the store, and a list without one is a Kotlin app's. The second before the first feature that adds a
+  field to the settings, webs, Prep or decks: a field that comes back missing keeps this device's value. 32-bit phones and Macs before 11 stay on Kotlin for good,
+  so waiting for the last device would be waiting for ever. Both in Rust alone, and neither touches the sync release.
+- **Where Kotlin's window opens (B569) is not in the sync release** (25 December, 16:00 UTC). Its whole mend makes the main window later and otherwise on three
+  systems and was tried on one, and half of it loses the place a window was left at on a small screen. The Rust app has its own already. Settings changed before
+  they are read (B573) are in it, if their reader says yes: they could write a new app's settings over the person's.
+- **Kotlin's tests stand aside once the switch is made** (25 December, 15:55 UTC). `build-app` holds the kept answers to Kotlin, so the first feature after the
+  switch would turn a Kotlin release made in need red. Where `fixtures/SWITCHED` is there those tests say so and pass. The change is in before the switch.
+- **A base for reading goes up before its last tests have run** (25 December, 16:15 UTC), with `[skip ci]`, so that B573 and the joined sync are read where they
+  stand. Its own runs are started once the recordings are in, and nothing of it goes to `main` before they are green.
+- **The notes of the sync release tell people to switch "By itself" off, not sync** (25 December, usability's finding, checked in 1.3.6's code): turning sync off
+  throws the folder and the sign-in away, and a wrong folder chosen afterwards says nothing; "By itself" off stops every sync nobody pressed for.
+- **A desktop whose library is damaged shows no window** (B1087, r76b): its mend goes into the sync release only if it is read by 17:00 UTC, since a mistake there is an
+  app that never opens.
+- **B1087 is in the sync release** (25 December, 16:20 UTC): hunt/platform read it, and its two changes before it was pushed. Settings changed before they are read
+  (B573) are in too, after the lead's mend of a change made twice was read by r62-book.
+- **A mistake no lane can catch any more is taken out of the list and held by a plain test** (25 December, 16:45 UTC). The budget's question that a crew's own clock
+  asked is taken off the screen as the crew ends; an answer after that says nothing since B93, so no kept answer tells the two apart.
+- **The operator's night is not held to a wider number on the arm64 Macs** (25 December, 16:45 UTC). r68a counted what is in use on Linux: 44 MB, level, at the end,
+  with no cache that grows. What `ps` counts beyond it is let go of and not handed back. The next night prints the Mac's own count, and the bound may then be put on
+  what is in use.
+- **B1081 went into the sync release after 17:00 UTC** (25 December). Where Windows would not let a file be replaced, an older one could go out over the newer: a loss,
+  and of the kind the release is for. The engine is untouched; the file waits for the next sync. Found by rel-security, read by r62-book, tried with a file held.
+- **The sync release was tried beside 1.3.6, over it and under it before it goes** (25 December, r76b): 202 decks and 2,800 files, a second device a release behind,
+  1.3.6 put back, a third device joining. Nothing was lost. Linux alone, with a folder; not Windows, a Mac, a phone, Drive or WebDAV.
+- **The operator's walk on the arm64 Macs never got a machine** (run 51814147697) and is asked again with the next base; Windows' night was whole for the first time.
+- **On an upright phone where a Shootout hand would lose a row, the reasons and the note fold behind one word** (B1054, both apps). Nothing changes where all fits.
+- **Kotlin's own update where a folder's name has accents (B730) waits for the release after this one**, and for its scripts to be green on Windows with such names.
+- **The next base is built from commits with a reader's yes alone** (25 December, 18:15 UTC). What is still being read waits, also where a later commit of the same
+  session is in: r76b's words for a damaged library go in only with the commit that keeps a full disk from being called one.
+- **The small faults nobody had taken are mended before the switch where a person meets them** (25 December), in both apps. What is taste, kai's to choose, or changes
+  what the search plays waits as before.
+- **A deck's file opened by a double click stays as it is in Kotlin** (B574, 25 December, 18:30 UTC). No installer offers the app for such files, so nobody meets it
+  there, and that app is at its end. The Rust app opens the deck. Whether installers offer Neue for `.ydk` files is kai's to choose.
+- **An Android update asked with Auto save off keeps the deck's last edits first** (B1092, both apps). Until both have it, R8.md's day 5 says to save the deck
+  before the tablet is updated. An answer of Ai's that was still coming is lost by an update in both apps, as it was.
+- **The switch trial was stopped before any system's job had begun and asked again with its writer's newest checks for Android** (run 51829048264).
+- **The lanes' own test may share its work over the machine's cores**, if its answers, its order and what it prints stay the same, and its memory is written down.
+- **What CI compiles is not optimised further**: r78a's try of a higher level made a cold run longer than it saved.
+- **The release of the sync mend waits for `rust.yml` too** (25 December, 18:50 UTC). The lead stopped run 51826351883 on `ead288a3a` at 18:28 to free its
+  machines, with fifteen jobs unanswered, and was about to move `main` on the app's build and the emulator's walks alone. The rule above says that nothing of
+  that code goes to `main` before its runs are green, so the one line that held a test of Android's log to an old form (already read) went on top of it, and
+  `rust.yml` and `rust-android.yml` are asked again whole. `app/` is the same to the byte, so the build and the walks of `ead288a3a` stand for it. 1.3.6 went out over a
+  red `rust.yml`; that is no precedent.
+- **A test that asked what a crew leaves behind asks it over twelve crews now, not six** (25 December, 19:05 UTC). Build 51826351881 of the sync release failed on it: 8.0 MB a
+  crew against a bound of 8.0, though nothing was left from the third crew on. It was not run again for a green result and its bound was not touched. Sixty crews,
+  three times, level off at some 0.3 MB a crew. The figure over six crews wandered up to 7.0 with nothing leaking, over twelve up to 3.2, so the longer one also
+  tells a small leak apart. It goes to `main` only once somebody else has read it, and the build and the emulator's walks are asked on that very commit (`e358c9621`).
+- **The lead's run of every crate's tests was thrown away and begun again** (25 December, 18:55 UTC): a script had laid a newer tree under it at 18:48. The
+  script refuses now while anything runs in that folder.
+- **The World's recorded scripts begin with none of Ai's files** (25 December): its Library counted what other tests of the same run had left, 13 documents or none by
+  the order they ran in.
+- **The crews' memory test has its reader's yes** (25 December, 19:15 UTC). Reviewer B planted memory in the crews: 8.4 MB each and both of its tests fail, none and both
+  pass. The bound comes down to 6 with the release after this one, on their word; tonight's keeps 8.
+- **The next base is out for everybody before its whole tests have ended** (25 December, 19:16 UTC, `a39433d82`, `[skip ci]`), since two sessions had mended the same
+  thing (B416) without seeing each other's. Clippy, Android's lint and Kotlin's desktop build were clean. Kotlin's Android build is asked before the base after it.
+- **A library that could not be fetched is asked for again, and an APK is signed once** (25 December): run 51829048264 lost its phone's part to a server
+  with too many callers. `tools/rewrite/gradle-again.sh` asks up to three times where the fetching failed, never where the code did.
+- **Kotlin's one way to write every file waits** (B1082, B1083; critic A's three points): a refused write is thrown now where it was silent, and three callers stopped for it.
+- **The bug list says at its top what is open today** (25 December, 19:41 UTC), written from its rows by `tools/rewrite/open-bugs.py`. r67c read every row below
+  B500 against the code of both apps and r76b every row from there; where they and a row disagreed, the code's state stands in the row. 45 are open in the Rust
+  app: three serious, of which two came with B900's mend and go with it after the switch, and B105 is being mended in both.
+- **A friend may look through their own Deck in the Lounge** (B1095, 25 December): the host sends a player who opens their own Deck its cards by name, to that seat
+  alone, never their order, a place or anything a later draw could be matched to. Found by r712 on a friend's first evening; both apps, and rel-security reads it.
+- **What a conversation keeps of a tool's call can always be saved** (B1097): a number too large to be written is refused to the model in words and kept as text.
+- **A sync's mend goes into Kotlin whole or not at all** (B1088, reviewer C's play): alone, beside an app of 1.2.23 or older, it loses a chosen look 31 times in 300.
+- **The walk in other letters may build the app that takes the old one's place** (`windows-letters.yml`), as the switch trial does: neither can write to GitHub,
+  and `packaging.rs` holds both to that.
+- **What the app asks of the network before anybody agrees** (rel-security, watched in a closed network): the list of cards and small pictures, the printings and the
+  banned lists, and whether there is a newer version. Saying so in the setup and in Settings waits until after the switch, as those pages are Kotlin's. The
+  published privacy page was wrong in three places; only kai puts another up (it is: below).
+- **The base after `a39433d82` is out before its whole tests have ended** (25 December, 19:55 UTC, `[skip ci]`): clippy, Android's lint and Kotlin's build for the desktop
+  and for Android are clean on it. Its tests run on the lead's machine, and its GitHub runs begin once the sync release has its machines back.
+- **A key that asks for the pool answers in a small window too** (B575, both apps, hunt/platform): under 1,200 dp the pool had given way, Ctrl F did nothing one could see,
+  and what was typed next was taken for the builder's keys. For the Kotlin release after tonight's.
+- **The corrected privacy page is up** (25 December, 20:11 UTC, `1450ff832`, on kai's word: "Replace the published privacy page with the corrected one … with the day it is
+  published as its effective date"). It is one commit on `main` that touches `site/privacy.html` alone and started the website's deploy and nothing else; the live page is that
+  file byte for byte. labrynth.info/privacy.html is a copy in another repository and still says what the old one did: kai's to decide. The sync release goes out from
+  `e358c9621` joined with that commit: the app's code is the one its runs tested, and only the website's file differs.
+- **The sync release is given one more whole run, not a second try** (25 December, 20:20 UTC). Its runs failed on two tests and nothing of the app: `KeptBeforeAnotherTest` (on
+  `e358c9621`), whose cause improve-a found over 10,997 runs, 25 of them failing: the test renames from its own thread what still is the old deck, before the new one stands
+  on the builder; and xtask's list of stores (on `26301adb1`), which lacked four names the release writes. The test is mended alone and read, the four names are placed, and
+  the four workflows run again on the commit that ships. The late save of New deck that the search turned up is B1099, mended apart.
+- **What a person half wrote to Ai is kept in Kotlin's phone app too** (B790, r67b-apps), in the file and shape the Rust app has, for the release after this one.
+- **A deck nobody saved is kept as the app closes** (B996, both apps): with Auto save off the window's cross and Quit dropped it without a word. A copy goes to `recovered`
+  and the next start names it. No question at the close, since an installer and Windows close the window too.
+- **A left-over `.tmp` whose file is gone is copied to `recovered/` at the Rust app's first start**, and nothing put in its place: a file can be missing because somebody deleted it.
+- **How the sync release's own commit was run** (25 December, 20:50 UTC): the branch was ahead of it by then, and its runs must be of the tree that ships. So the branch
+  carried that tree byte for byte for one commit (`[skip ci]`), the four workflows were started on it by hand, and the next commit put the branch's own tree
+  back. `main` goes to `fcaddb26b`, whose tree is the one that ran, once all four are green and a reviewer who did not write it has read its last mend. Its first runs failed on
+  two tests alone: a list of file names in the Rust tree, and a test of the desktop's that did not wait long enough (one run in about 440 under load; none in 11,000 after).
+  The newest Mac had failed on two of the Rust tree's tests besides, both of a busy machine's time: the ground's (a wake that came late was not counted) and the
+  campaign's (mended before, on this branch). Both mends are in it.
+- **A made-up player in the sample guide waits for the release after** (`968f462d1`): the sample named a real one, in every release so far. It moves three pinned files and makes
+  nothing worse, so it does not hold the sync release up.
+- **One hand-over at a time** (B1114): a restart asked for while an update's script is at work is refused, in both apps.
+- **A Mac must be able to shut down with Neue open** (B1115), and *Keep Neue running* starts it again after that (B1116): both are for the Kotlin release after tonight's.
+- **Every fault of the Kotlin app alone was gone through for what it can lose or show** (25 December, r72a, by reading). Mended before the switch, for the release after tonight's:
+  a Prep changed before it was read or while a write waits (B995 with B502, B1056), a table left while it was looked for that is joined all the same (B153), a face-down card found
+  by its name at one shared screen (B154), and a swarm's brief lost as Ai begins to answer (B674). Left to the switch: B204, B514, B550, B716 and B991.
+- **An app ended by the system's signal closes as it does by a person** (B1127, Kotlin alone): 7 s at most, and the log says "closed" only where that was done.
+- **Both patches for the new Android key go in as one commit**, `release-yml.patch` and `rust-release-sign.patch`, whichever app's release comes first, with kai's print in both: a
+  release signed with the old key alone would be refused by everybody who has the new one. A check fails where one is in without the other.
+- **Shootout on a phone lying down is B105's page** (B1055, r72a and r67c): the hands on the left, the answers beside them, the reasons and notes scroll. *Begin a session* comes with it (B1057).
+- **A take keeps no camera picture past its end in Rust alone**: Kotlin's file may hold one that no video ever shows.
+- **The sync release goes out though one of its readers said no to one test** (25 December, 22:05 UTC). Its last commit's mend of the ground's test in the Rust tree was read twice.
+  r68a: yes, seven planted breaks caught. r78a: no, small and after the fact: one wake some 330 ms late can still make it fail where nothing is wrong, and never pass where something
+  is. The test is in neither published app, the faults it looks for are still caught, and r68a knew the same. So if the run is green the release goes; if that test fails in it, the
+  third form (r78a, for the next base) is taken and everything runs again.
+- **1.3.7's stores went round and came back** (25 December, r76b): its Kotlin wrote one of each, today's Rust opened, changed and carried them on, and its Kotlin read all of them back
+  with nothing lost. Made-up data, on Linux. The other way, words only a newer Kotlin knows damage nothing.
+- **Monsters of equal ATK that should both go stay on the table in a match the app plays by itself** (B1069: 84 of 200 matches). The person's own table does it right, in both apps. It is
+  the first of the referee's and the search's mends after the switch, all of them together, before the ladder is played anew: until then no result of Ai against Ai, of the app's search or
+  of the ladder is to be trusted. r62-book builds them now as patches (`docs/rust/handoff/referee/`), Rust alone, none in the crates.
+- **A crash leaves the deck nobody saved in `recovered/`, in both apps** (B996's other half): a thread of its own, 2 s at most; neither the library nor the window's thread is asked; what
+  the breaking input half changed is not in the copy, and a native crash leaves none. Tried on two emulators by `tools/android/crash-keeps.sh`, a step of `android-smoke.yml`.
+- **A deck open here and deleted elsewhere stays open** (B1038): the app says so, and a change to it keeps it.
+- **A guest at a networked table may look through their own Deck by name, never by its order** (B1095), and nobody is told, as at one computer. Two ways round it that a changed page had were
+  closed before any of it shipped.
+- **The Lounge's page keeps what is typed in sight on a phone lying down in the Rust app alone** (B1105, B1106): in Kotlin's a phone turned upright gets round it. The other pages for a
+  tablet held upright (B969) are Rust's alone too; the Mapper's (B956), which could not be read at all, is mended in both.
+- **Windows on ARM is tried once by hand** after the sync release (`windows-arm.yml`), and never on a push.
+- **Work goes in commits of its own, never inside a merge commit**: a reader cannot see it there, and a join cannot take it.
+- **Two failures of Ai's long runs under load** (25 December, on the next base): a Keep left at "keeping" by an app ended in that moment is B481, mended and with its reader; a round's
+  tokens missing from the traces is B1152, being looked for.
+- **Both privacy pages say the same** (25 December, 22:27 UTC, on kai's word): the sentence that nothing about a person or their decks is sent is now "These requests don't include your name
+  or your deck lists, but YGOPRODeck can tell which cards you looked at", read against the code of 1.3.6 and 1.3.7 first (`3d3e84bed` on `main`, that file alone), and labrynth.info's copy has
+  the same text (`cf87508` in its own repository, that file alone). The sync release goes out joined with it: `b0ce4a1f0`, whose tree differs from the one tested by the website's file alone.
+- **The evening of 25 December, 22:20 to 23:30 UTC.** Decided on the way:
+  - **Mended in both apps before the switch**, in the Kotlin release after the sync release: Back on Android 16 (B1158, one road on every Android), notes of Ai's filed in the wrong place
+    (B1156), a conversation that read from outside the app is not read back by itself (B1157), a swarm's lead agent that was cut off (B752), Undo at a table with the app's own player
+    or Ai (B1160: a table reached by Undo cues nobody until the person has moved), a device's own list half written on a WebDAV server (B1161), and a window that a dead disk
+    holds open for ever (B1181: the process ends itself 3 s past the close's limit).
+  - **B1161 does not hold the sync release up**: nobody loses anything by it, it is in every release today, and that commit is frozen.
+  - **After the switch, in Rust alone**: a call cut off that nobody counts (B1152, LATER 39). In Rust alone and now: B1153, B1154. *L* pressed on another page still lists a card chosen on
+    the builder, in both.
+  - **The whole duels are a job of their own** in `rust.yml` (`duels`: four hundred, and those made by hand); the thousand are played by hand before a release or when the engine changes.
+  - **Windows has 240 minutes and Linux 150** in `rust.yml`: the machine's time, and no test's. The sync release's own run has the old 150 for Windows; if that runs out, the whole run is
+    made again with the new one, and nothing is published before it is green.
+  - **A seat of Ai's in a match is told that its notes are its own** and are not to be read out at the table.
+  - **A run of the referee's words**: the promise to say the other seat's moves aloud (B617) is made true, not smaller.
+  - **Tried before the switch**: the two apps against each other at one table, the sync services' and the providers' bad days in both, the Rust app on Android 8 to 16, a friend's page kept
+    open over the switch, and the week of the switch followed word by word by somebody who did not write it.
+  - **The app's own opponent plays weakly** (a third stranger: "not against this opponent"): it waits for the mends of the search after the switch, B1035 and B232 with them.

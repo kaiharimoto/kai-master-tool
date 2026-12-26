@@ -56,7 +56,8 @@ const SAVE_MS: i64 = 20_000;
 const CLOSING: Duration = Duration::from_secs(1);
 
 const NOT_HERE: &str = "A seminar cannot be recorded here yet.";
-const DEAF: &str = "To write a seminar out, download the voice model first (Settings \u{203a} Voice)";
+const DEAF: &str =
+    "To write a seminar out, download the voice model first (Settings \u{203a} Assistant \u{203a} Voice & teaching)";
 
 /// What the person has before them, as it was last looked at.
 struct Seen {
@@ -628,9 +629,14 @@ impl Live {
         }
         let b = &app.builder;
         if b.deck_id != self.seen.deck.0 {
-            self.seen.deck = (b.deck_id.clone(), b.deck.clone());
-            let at = b.deck_id.as_deref().unwrap_or_default();
-            self.recorder.add(DECK_OPENED, &format!("Opened the deck {}", b.name), &[(WHERE, at)]);
+            let before = std::mem::replace(&mut self.seen.deck, (b.deck_id.clone(), b.deck.clone()));
+            // The same cards with an id now, where they had none: that deck saved for the first time, and none opened. Never told by
+            // its name, which a deck never saved shares with many (B924).
+            let saved = before.0.is_none() && !before.1.is_empty() && before.1 == b.deck;
+            if !saved {
+                let at = b.deck_id.as_deref().unwrap_or_default();
+                self.recorder.add(DECK_OPENED, &format!("Opened the deck {}", b.name), &[(WHERE, at)]);
+            }
         } else if b.deck != self.seen.deck.1 {
             let before = std::mem::replace(&mut self.seen.deck.1, b.deck.clone());
             // Edits to another deck opened meanwhile are that deck's.

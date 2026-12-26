@@ -81,6 +81,9 @@ kotlinx_class! {
         "items" => pub items: Map<String, Version> = Map::default(),
         /// The shape's version.
         "format" => pub format: i32 = FORMAT,
+        /// Which version of the app wrote it. Rust's own: the Kotlin app passes over it and writes none, so a list without one is
+        /// that app's.
+        "app" => pub app: Option<String> = None,
     }
 }
 
@@ -236,6 +239,11 @@ pub trait SyncStore {
 
 /// `SyncLocal`: this device's side of a sync.
 pub trait SyncLocal {
+    /// Which version of the app this is, for the other devices to show; none where nobody is told.
+    fn app(&self) -> Option<&str> {
+        None
+    }
+
     /// `snapshot()`: every item this device holds, by path.
     ///
     /// # Errors
@@ -286,9 +294,35 @@ pub trait SyncLocal {
         Ok(false)
     }
 
+    /// The losing side of a file that is one thing whole, put where the person can find it; false where it is nothing a person
+    /// reads. Not Kotlin's, where it is gone (`docs/rust/BUGS.md`, B900).
+    ///
+    /// # Errors
+    ///
+    /// It could not be written.
+    fn keep_aside(&self, _path: &str, _bytes: &[u8], _from: &str) -> Result<bool, SyncError> {
+        Ok(false)
+    }
+
     /// `path` is here as `version`, which another device published: agreed, whatever becomes of the rest of this sync. Not
     /// Kotlin's, which agrees nothing of a sync that ends early (`docs/rust/BUGS.md`, B551). A guide is not told of.
     fn took(&self, _path: &str, _version: &Version) {}
+
+    /// This device's list is about to be put into the store, saying `at`. Written down, and let go once what was agreed is saved, it
+    /// tells a sync that ended in between from a device put back to an older copy of itself: [`Self::published`] knows only the
+    /// first.
+    ///
+    /// # Errors
+    ///
+    /// It cannot be written down: the list is not put into the store.
+    fn publishes(&self, _at: i64) -> Result<(), SyncError> {
+        Ok(())
+    }
+
+    /// Whether this device's list that says `at` was put into the store by a sync that ended before it could save what it agreed.
+    fn published(&self, _at: i64) -> bool {
+        false
+    }
 
     /// `rule(path)`.
     fn rule(&self, path: &str) -> ConflictRule {
@@ -399,6 +433,17 @@ pub fn latest(manifests: &[Manifest]) -> HashMap<String, Version> {
     out
 }
 
+/// Another device, as its own list tells of it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Runs {
+    /// Its name.
+    pub name: String,
+    /// Which version of the app wrote the list; none for the Kotlin app, which does not say.
+    pub app: Option<String>,
+    /// When the list last changed.
+    pub at: i64,
+}
+
 /// `SyncReport`: what one sync did, for the line under Sync now.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct SyncReport {
@@ -412,10 +457,16 @@ pub struct SyncReport {
     pub conflicts: i32,
     /// Of those, how many were kept beside the winner.
     pub copies: i32,
+    /// The files whose other version was put aside.
+    pub aside: Vec<String>,
+    /// What waits, for one of its sides does not read here.
+    pub unread: Vec<String>,
     /// When.
     pub at: i64,
     /// The other devices that have synced, by name.
     pub devices: Vec<String>,
+    /// What each of them runs, a device named once.
+    pub runs: Vec<Runs>,
     /// The originals kept of a guide two edits met in.
     pub recoveries: Vec<String>,
     /// The other devices that hold the agreed book, marks and suggestions, by the book's path.

@@ -1,5 +1,8 @@
 package com.kaiharimoto.guest
 
+import com.kaiharimoto.neue.kit.LocalHardwareKeyboard
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import com.kaiharimoto.mastertool.core.duel.lounge.LoungeAuth
 import com.kaiharimoto.mastertool.core.duel.lounge.LoungeRules
 import com.kaiharimoto.mastertool.core.duel.lounge.LoungeWire
+import com.kaiharimoto.mastertool.core.duel.lounge.SeatAway
 import com.kaiharimoto.mastertool.core.duel.lounge.Viewer
 import com.kaiharimoto.mastertool.core.layout.FormFactor
 import com.kaiharimoto.mastertool.core.model.Card
@@ -41,6 +45,7 @@ import com.kaiharimoto.neue.kit.LocalTextFocus
 import com.kaiharimoto.neue.kit.LocalTouchFirst
 import com.kaiharimoto.neue.kit.MenuLayer
 import com.kaiharimoto.neue.kit.TextFocus
+import com.kaiharimoto.neue.duel.Duels
 import com.kaiharimoto.neue.lounge.LoungeClient
 import com.kaiharimoto.neue.lounge.LoungeAiHears
 import com.kaiharimoto.neue.lounge.LoungeLobby
@@ -102,6 +107,10 @@ fun GuestApp() {
         // Why the passcode is asked for, where it was given before.
         var askedAgain by remember { mutableStateOf<String?>(null) }
 
+        // Whoever comes back without the seat they had in a duel is told why (B860).
+        val away = remember { SeatAway(Duels.now()) }
+        LaunchedEffect(Unit) { while (true) { delay(SeatAway.BEAT_MS); away.beats(Duels.now()) } }
+
         fun connect(nick: String, again: Boolean = false) {
             if (nick.isNotBlank()) tried = nick
             if (!again) { stage = Stage.Loading("Joining the Lounge…"); turnedAway = false }
@@ -112,6 +121,7 @@ fun GuestApp() {
                 onHear = { w ->
                     client.hear(w)
                     when (w) {
+                        is LoungeWire.Seated -> away.back(client.lounge, w.seat, Duels.now())?.let { host.notice = it }
                         is LoungeWire.Welcome -> {
                             Kept.put(TOKEN, w.token); Kept.put(NICK, nick.ifBlank { Kept.get(NICK) })
                             stage = Stage.In; reconnecting = false; waited = 0; tries = 0
@@ -143,6 +153,7 @@ fun GuestApp() {
                     }
                     // A socket this page replaced, or one turned away, says nothing more.
                     if (socket === mine && !turnedAway) {
+                        away.dropped(client.lounge, client.me, Duels.now())
                         deck.away = true
                         if (code != LoungeAuth.NOT_LET_IN) lost()
                         else scope.launch {
@@ -173,6 +184,9 @@ fun GuestApp() {
             stage = if (Kept.get(TOKEN) != null) Stage.Loading("Joining the Lounge…").also { connect("") } else Stage.Name
         }
 
+        val base = LocalDensity.current
+        val asked = remember { textScale }
+        CompositionLocalProvider(LocalDensity provides Density(base.density, base.fontScale * asked), LocalHardwareKeyboard provides !coarsePointer) {
         Box(Modifier.fillMaxSize().hold()) {
             when (val s = stage) {
                 Stage.Checking -> Unit
@@ -201,6 +215,7 @@ fun GuestApp() {
                     Words("Reconnecting to kai's computer… your seat is kept for you.", medium = true)
                 }
             }
+        }
         }
     }
 }
@@ -231,7 +246,7 @@ private fun Lounge(host: GuestHost, client: LoungeClient, deck: HeldDeck) {
             pageHasKeys()
         }
     }
-    LaunchedEffect(host.notice) { if (host.notice != null) { delay(6000); host.notice = null } }
+    LaunchedEffect(host.notice) { if (host.notice != null) { delay(if (host.notice == SeatAway.WORDS) 12_000L else 6_000L); host.notice = null } }
     LaunchedEffect(host.duel.problem) { host.duel.problem?.let { host.notice = it; host.duel.problem = null } }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {

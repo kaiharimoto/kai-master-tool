@@ -26,6 +26,8 @@ const DONE: &str = "qr:done";
 /// What stands between two codes, and the room each one's number takes under it, in dp.
 const GAP: f32 = 16.0;
 const LABEL: f32 = 24.0;
+/// The least a code is across, in dp, for a camera to read it.
+const LEAST: f32 = 200.0;
 
 /// The dialog, on one deck.
 pub struct QrDialog {
@@ -99,8 +101,8 @@ impl Dialog for QrDialog {
         let down = (tall - 290.0).max(240.0);
         let count = i32::try_from(self.codes.len()).unwrap_or(i32::MAX);
         let label = if count > 1 { LABEL } else { 0.0 };
-        let cols = deck_qr::grid_columns(count, (across, down), GAP, label);
-        let side = deck_qr::grid_side(count, cols, (across, down), GAP, label).clamp(200.0, 880.0);
+        let cols = deck_qr::grid_columns(count, (across, down), GAP, label, LEAST);
+        let side = deck_qr::grid_side(count, cols, (across, down), GAP, label).clamp(LEAST, 880.0);
         self.grid.set((cols, side));
         (side * cols as f32 + GAP * (cols - 1) as f32).max(320.0) + 48.0
     }

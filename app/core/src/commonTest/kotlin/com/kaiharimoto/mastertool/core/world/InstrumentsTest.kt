@@ -182,4 +182,14 @@ class InstrumentsTest {
         assertTrue(claims.none { it.endsWith(": -0.03") }, "a negative fraction is a percentage too")
         assertEquals(listOf("value: 12"), Instruments.claims(JsonPrimitive(12)))
     }
+
+    /** B137: a group swept from none of it is read at every step, as when it is swept from one. */
+    @Test
+    fun aGroupIsSweptFromNoneOfIt() {
+        fun swept(from: Int) = Instruments.run("ratios", args("condition" to "Hand traps>=1", "group" to "Hand traps", "from" to from, "to" to 3), host)
+            .answer.jsonObject.getValue("first").jsonArray.map { it.jsonPrimitive.double }
+        assertEquals(0.0, swept(0).first())
+        assertTrue(swept(0)[1] > 0.1)
+        assertEquals(swept(1), swept(0).drop(1))
+    }
 }

@@ -226,4 +226,39 @@ class DuelLayoutTest {
         assertTrue(nearGap >= l.gap - 0.01f && farGap >= l.gap - 0.01f)
         assertEquals(nearGap, farGap, 0.01f)
     }
+
+    /** B338: the opening roll's panel lay over the card's words on a phone lying down. */
+    @Test
+    fun whatStandsOverTheTableStandsBetweenTheRails() {
+        listOf(Triple(914f, 340f, FormFactor.PHONE), Triple(800f, 312f, FormFactor.PHONE), Triple(412f, 800f, FormFactor.PHONE), Triple(1366f, 720f, FormFactor.DESK)).forEach { (w, h, form) ->
+            val l = DuelLayouter.solve(w, h, true, form)
+            val (left, wide) = l.overTable(300f)
+            assertTrue(left >= (l.inspector?.right ?: 0f) && left + wide <= (l.log?.left ?: l.width), "$w × $h: $left, $wide")
+            assertEquals(300f, wide, 0.01f, "$w × $h has room for it")
+        }
+        // Where there is less room than it wants, it takes what there is.
+        assertEquals(292f, DuelLayouter.solve(300f, 700f, true, FormFactor.PHONE).overTable(300f).second, 0.01f)
+    }
+
+    /** B883: on a phone lying down the log is beside the table or a tab, and there is no drawer for a button to open. */
+    @Test
+    fun theLogIsWhereTheLayoutPutsIt() {
+        assertEquals(DuelLayout.LogPlace.TAB, DuelLayouter.solve(800f, 312f, true, FormFactor.PHONE).logPlace)
+        assertEquals(DuelLayout.LogPlace.RAIL, DuelLayouter.solve(914f, 340f, true, FormFactor.PHONE).logPlace)
+        assertEquals(DuelLayout.LogPlace.DRAWER, DuelLayouter.solve(412f, 800f, true, FormFactor.PHONE).logPlace)
+        assertEquals(DuelLayout.LogPlace.RAIL, DuelLayouter.solve(1920f, 984f, true).logPlace)
+    }
+
+    /** B998: a phone lying down with one player's larger cards had no column for a question, and its sheet lay over the table. */
+    @Test
+    fun aColumnAskedForIsMadeOnTheSmallestPhoneLyingDown() {
+        listOf(Triple(584f, 360f, false), Triple(584f, 360f, true), Triple(740f, 360f, false)).forEach { (w, h, two) ->
+            val l = DuelLayouter.solve(w, h, two, FormFactor.PHONE, column = true)
+            val room = l.inspector!!
+            assertTrue(room.width >= DuelLayouter.COLUMN_MIN && room.right <= l.field.left, "$w × $h: $room")
+            assertTrue(l.card >= DuelLayouter.MIN_CARD && l.field.right <= w, "$w × $h: ${l.card}")
+        }
+        // Upright it would leave no table.
+        assertEquals(null, DuelLayouter.solve(360f, 640f, false, FormFactor.PHONE, column = true).inspector)
+    }
 }

@@ -206,7 +206,7 @@ impl Shootouts {
             let failed = match (&app.folder, judge_ablation::encode(&log)) {
                 (Some(root), Ok(text)) => worker::write(root, &running.path, &text),
                 (None, _) => None,
-                (_, Err(why)) => Some(format!("{why:?}")),
+                (_, Err(why)) => Some(format!("{why}")),
             };
             crate::ai::ablation::kept(app, &running.path, log);
             if let Some(why) = failed {

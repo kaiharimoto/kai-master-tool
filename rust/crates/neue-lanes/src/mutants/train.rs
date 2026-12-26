@@ -157,6 +157,13 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "train-loop",
         file: LOOP,
+        from: "ladder.gates.iter().rfind(|g| g.candidate == made.version)",
+        to: "ladder.gates.iter().rfind(|g| g.candidate == -1)",
+        what: "a network judged once judged again, against itself",
+    },
+    Mutant {
+        lane: "train-loop",
+        file: LOOP,
         from: "deals.retain(|d| !held.holds(d));",
         to: "",
         what: "a held-out hand mapped for training",
@@ -273,5 +280,12 @@ pub const MUTANTS: &[Mutant] = &[
         from: "(p * 1000.0).round_ties_even()",
         to: "(p * 1000.0).round()",
         what: "a chance rounded away from the even",
+    },
+    Mutant {
+        lane: "train-loop",
+        file: LOOP,
+        from: ".rfind(|g| g.candidate == made.version)",
+        to: ".rfind(|_| false)",
+        what: "a network judged again that was judged as the app closed",
     },
 ];

@@ -189,7 +189,7 @@ class OperatorCenter(private val h: NeueHolders) : OperatorDesk {
             val changed = deliveries.read(messages.filter { it.isAi }, now) or deliveries.retain(kept)
             if (changed || deliveredOwed) {
                 deliveredOwed = runCatching { writeWhole(deliveredFile, OperatorDeliveries.encode(deliveries.all)) }
-                    .onFailure { DiagnosticLog.event("Claude at your desk: delivered.json could not be written (${it.message}); tried again at the next read") }
+                    .onFailure { DiagnosticLog.event("Claude at your desk: delivered.json could not be written (${DiagnosticLog.fault(it)}); tried again at the next read") }
                     .isFailure
             }
         }
@@ -456,7 +456,7 @@ class OperatorCenter(private val h: NeueHolders) : OperatorDesk {
         keptRunning = want
         Background.thread("Keep Neue running") {
             val r = DeskLaunch.keepRunning(want)
-            DiagnosticLog.event("Keep Neue running ${if (want) "registered" else "removed"}${r.exceptionOrNull()?.let { ": failed, ${it.message}" } ?: ""}")
+            DiagnosticLog.event("Keep Neue running ${if (want) "registered" else "removed"}${r.exceptionOrNull()?.let { ": failed, ${DiagnosticLog.fault(it)}" } ?: ""}")
             scope.launch { keepProblem = r.exceptionOrNull()?.let { "Could not ${if (want) "register" else "remove"} it: ${it.message}" } }
         }
     }
@@ -580,7 +580,7 @@ class OperatorCenter(private val h: NeueHolders) : OperatorDesk {
                 val c = check
                 DiagnosticLog.event(
                     "Claude at your desk: no knock through the tunnel for ${QUIET_MS / 60_000} min; tested it: " +
-                        (c?.let { "${it.verdict}: ${it.words.take(200)}" } ?: "no answer"),
+                        (c?.let { "${it.verdict}: ${OperatorProbe.unnamed(it.words, prefs.hostname).take(200)}" } ?: "no answer"),
                 )
                 tunnelKnock = System.currentTimeMillis()
             }

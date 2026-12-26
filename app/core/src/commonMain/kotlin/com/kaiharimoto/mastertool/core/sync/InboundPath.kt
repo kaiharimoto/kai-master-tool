@@ -84,6 +84,17 @@ object InboundPath {
         return path.split('/').none { it.isEmpty() || it == "." || it == ".." || it.startsWith(".") }
     }
 
+    /** Names Windows gives to its devices in every folder, with or without an ending. */
+    private val DEVICES = setOf("con", "prn", "aux", "nul", "conin$", "conout$") + "123456789¹²³".flatMap { listOf("com$it", "lpt$it") }
+
+    /**
+     * Whether a system has files of the name [path] (B572). Windows has none called `con.js`, `what?.md` or `a.`, which a Mac, Linux
+     * and Android have: such a file is left where it is, and neither stops a sync or a restore nor is taken for deleted.
+     */
+    fun named(path: String, windows: Boolean): Boolean = !windows || path.split('/').none { part ->
+        part.any { it in "<>:\"|?*" || it.code < 0x20 } || part.endsWith('.') || part.endsWith(' ') || part.substringBefore('.').trimEnd(' ').lowercase() in DEVICES
+    }
+
     /** [path] if it may be written, else null. */
     fun safe(path: String): String? {
         if (path.isEmpty() || path.length > 1024) return null

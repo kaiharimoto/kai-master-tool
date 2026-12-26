@@ -7,11 +7,13 @@
 use neue_core::edition::NAME;
 use std::fs;
 use std::path::Path;
+use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use neue_core::deck::deck_groups_codec::{self, StoredGroups};
 use neue_core::library::deck_library::starting_deck;
 use neue_core::model::deck::Deck;
+use neue_core::search::card_index::CardIndex;
 use neue_pages::banlists;
 use neue_pages::builder::{BuilderState, Preferences};
 use neue_pages::faces::Faces;
@@ -109,14 +111,9 @@ fn from_scene(folder: &Path) -> Result<App, String> {
     })
 }
 
-/// The preview's own pool, its settings and the deck it opens with, or an empty deck.
-fn from_own() -> Result<App, String> {
-    from_root(&DataRoot::open().map_err(|why| format!("the data folder cannot be used: {why}"))?)
-}
-
 /// The pool, the settings and the deck to open with, kept in `root`.
 fn from_root(root: &DataRoot) -> Result<App, String> {
-    let connection = neue_store::open(root).map_err(|why| format!("the database cannot be used: {why}"))?;
+    let connection = neue_store::open(root).map_err(|why| why.to_string())?;
     let cards = neue_store::cards::all(&connection).map_err(|why| why.to_string())?;
     let decks = neue_store::decks::all(&connection).map_err(|why| why.to_string())?;
     let stored = neue_store::prefs::neue_ui(&connection).map_err(|why| why.to_string())?.value;
@@ -156,25 +153,18 @@ fn today() -> String {
     format!("{year:04}-{month:02}-{day:02}")
 }
 
-/// The preview's own pool again, after the pool's thread has brought it up to date.
-pub fn reload_pool(state: &mut BuilderState) -> Result<(), String> {
-    let fresh = from_own()?;
-    state.renew_pool(fresh.builder.cards);
-    Ok(())
-}
-
-/// The pool kept in `root` again, after the pool's thread has brought it up to date: a window that opened its own folder
-/// (Android hands its own internal one).
-pub fn reload_pool_in(state: &mut BuilderState, root: &DataRoot) -> Result<(), String> {
-    let fresh = from_root(root)?;
-    state.renew_pool(fresh.builder.cards);
-    Ok(())
+/// The pool kept in `root`, read and made ready to search, for the thread that has just brought it up to date: the window stands
+/// still for as long as its own thread reads fourteen thousand cards, a tenth of a second here and more on a small computer.
+pub fn pool_in(root: &DataRoot) -> Result<Arc<CardIndex>, String> {
+    let connection = neue_store::open(root).map_err(|why| why.to_string())?;
+    let index = CardIndex::build(neue_store::cards::all(&connection).map_err(|why| why.to_string())?);
+    Ok(Arc::new(banlists::with_regions(root, &index).unwrap_or(index)))
 }
 
 #[cfg(test)]
 mod save_tests {
     use neue_core::deck::deck_groups_codec::StoredGroups;
-    use neue_core::model::card::CardId;
+    use neue_core::model::card::{Card, CardId};
     use neue_core::model::deck::Deck;
     use neue_pages::builder::BuilderState;
     use neue_pages::library::{UNTITLED, save};
@@ -201,6 +191,21 @@ mod save_tests {
         assert_eq!(saved.deck.main, [CardId(1), CardId(2), CardId(3)]);
         // A plain deck gains no payload.
         assert!(decks[0].extended.is_none());
+    }
+
+    /// What the pool's thread reads is the pool a window opens with, and the window takes it as it is.
+    #[test]
+    fn a_pool_brought_up_to_date_comes_read_to_the_window() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
+        let mut store = neue_store::open(&root).expect("the database");
+        assert_eq!(super::pool_in(&root).expect("read").size(), 0);
+        let made = |id: i32| Card { id: CardId(id), name: format!("Made-up Lantern {id}"), ..Card::default() };
+        neue_store::cards::replace_all(&mut store, &[made(1), made(2)], 7).expect("written");
+        let fresh = super::pool_in(&root).expect("read again");
+        let opened = super::own(Ok(&root)).app.builder.cards;
+        assert_eq!((fresh.cards(), fresh.size()), (opened.cards(), 2));
+        assert_eq!(fresh.by_name("made-up lantern 2").map(|card| card.id), Some(CardId(2)));
     }
 }
 

@@ -343,6 +343,9 @@ if (classArchive && windowsBuild) {
 // The app's tests keep their data in a folder of their own (Phase I, I.4): the desk's data folder is the person's real one
 // (`Platform.dataDir`), and a test that backs up and restores, or writes Ai's notes, must never touch a real backup or note.
 tasks.withType<Test>().configureEach {
+    // As `:core`'s. Gradle gives 512 MB where nothing is said: twelve hundred tests in one program came to the end of it
+    // (2026-12-25), and before that what a slow test was given ran out while the memory was swept.
+    maxHeapSize = "2048m"
     val home = layout.buildDirectory.dir("test-home").get().asFile
     // Each run begins with an empty home, as CI's does (IMPROVEMENTS #77): a folder kept from earlier local runs carried
     // their traces and the operator channel's counts, and the channel's governor read a day of scripted runs as a spike.
@@ -399,4 +402,29 @@ tasks.register<JavaExec>("proofStudio") {
     systemProperty("user.home", home.path)
     environment("APPDATA", File(home, "appdata").path)
     environment("XDG_DATA_HOME", File(home, "data").path)
+}
+
+// Once the Rust app is the app (`fixtures/SWITCHED`, docs/rust/start/switch.md), it writes the kept answers, and a feature of its own
+// moves them. A release of this app made in need is not red for that: the tests that hold those files to what Kotlin answers stand
+// aside, each said, and every other test runs as before.
+val switched = rootProject.layout.projectDirectory.file("../fixtures/SWITCHED").asFile
+val heldToKotlin = listOf(
+    "ToolsFixtureTest",
+    "StudyFixtureTest.aCourseIsStudiedAsItWas",
+    "LabFixtureTest",
+    "ScoreFixtureTest",
+    "SeminarFixtureTest",
+    "CrewFixtureTest",
+    "PageFixtureTest",
+    "BuilderFixtureTest",
+    "WorldDeskFixtureTest",
+    "SlideKindsPicturesTest",
+    "UiTokensFixtureTest",
+)
+tasks.withType<Test>().configureEach {
+    inputs.property("switched", switched.isFile)
+    if (switched.isFile) {
+        heldToKotlin.forEach { filter.excludeTestsMatching("*.$it") }
+        doFirst { heldToKotlin.forEach { println("$it stands aside: fixtures/SWITCHED is there, so the files it holds are the Rust app's to write") } }
+    }
 }

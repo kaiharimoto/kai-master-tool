@@ -88,6 +88,8 @@ class WorldLibrary(val data: File, val files: LibraryFiles = DiskLibraryFiles(da
         catalog = built
         this.decks = decks
         ready = true
+        // The document on the page was written anew since it was read: read again, where it stands (B657).
+        opened?.doc?.let { was -> built.docs.firstOrNull { it.path == was.path }?.takeIf { it.isAnother(was) }?.let { open(it, jump) } }
     }
 
     /** The documents on the shelf in view. */
@@ -96,7 +98,7 @@ class WorldLibrary(val data: File, val files: LibraryFiles = DiskLibraryFiles(da
     /** Opens [doc] to read: off the frame thread, kept in the cache; [at] brings the reader to an offset once it is open. */
     fun open(doc: LibraryDoc, at: Long? = null) {
         jump = at
-        cache[doc.path]?.let {
+        cache[doc.path]?.takeUnless { doc.isAnother(it.doc) }?.let {
             opened = it
             reading = null
             return
@@ -117,6 +119,9 @@ class WorldLibrary(val data: File, val files: LibraryFiles = DiskLibraryFiles(da
             opened = read
         }
     }
+
+    /** Whether the file is not as it was when [was] was read. */
+    private fun LibraryDoc.isAnother(was: LibraryDoc) = bytes != was.bytes || updated != was.updated
 
     fun close() {
         opened = null

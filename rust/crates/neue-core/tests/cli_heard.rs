@@ -27,7 +27,8 @@ struct Program {
 impl Program {
     /// A message begins: it has read what was handed over before the last turning. How many are left over.
     fn begins(&mut self) -> Option<usize> {
-        let (read, left): (Vec<_>, Vec<_>) = std::mem::take(&mut self.handed).into_iter().partition(|(_, ready)| *ready);
+        let (read, left): (Vec<_>, Vec<_>) =
+            std::mem::take(&mut self.handed).into_iter().partition(|(_, ready)| *ready);
         self.handed = left;
         let any = !read.is_empty();
         self.holds.extend(read.into_iter().flat_map(|(words, _)| words));
@@ -71,7 +72,8 @@ fn nothing_said_is_lost_or_told_twice() {
             queued_left += program.handed.iter().filter(|(_, ready)| !ready).count();
             // It had said something, or not.
             if dice.under(2) == 0 {
-                let begun = turns.iter().rev().find(|t| t.role == Role::User && !t.has_queued()).is_some_and(|t| t.taken);
+                let begun =
+                    turns.iter().rev().find(|t| t.role == Role::User && !t.has_queued()).is_some_and(|t| t.taken);
                 if begun {
                     cli::answered(&mut turns, ChatTurn::assistant("So.", 1));
                 }

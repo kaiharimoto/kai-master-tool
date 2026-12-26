@@ -14,7 +14,7 @@ class GuideFactsTest {
 
     @Test
     fun theFortyCardsAreTheRolesAndTheirCopies() {
-        assertEquals(40, facts.deckSize, "the Las Vegas list is forty cards")
+        assertEquals(40, facts.deckSize, "the sample's list is forty cards")
         assertEquals(40, facts.cells.size)
         assertEquals(facts.roles.sumOf { it.count }, facts.cells.size)
         facts.roles.forEachIndexed { i, r -> assertEquals(r.count, facts.cells.count { it == i }, r.name) }
@@ -58,6 +58,9 @@ class GuideFactsTest {
         // A cycle does not hang it, and still places every card.
         val loop = EngineLayout.of(listOf(ReaderGuide.Edge("A", "B"), ReaderGuide.Edge("B", "C"), ReaderGuide.Edge("C", "A")))
         assertEquals(setOf("A", "B", "C"), loop.rows.flatten().toSet())
+        // Nor does one beside a card that starts another chain (B76): it ran the stack out.
+        val beside = EngineLayout.of(listOf("A" to "B", "B" to "C", "C" to "A", "X" to "Y").map { (a, b) -> ReaderGuide.Edge(a, b) })
+        assertEquals(listOf(listOf("A", "X"), listOf("B", "Y"), listOf("C")), beside.rows)
     }
 
     // ---- the textbook's numbers (TEXTBOOK.md §5): exact, and the same as the hand odds the app already trusts ----------

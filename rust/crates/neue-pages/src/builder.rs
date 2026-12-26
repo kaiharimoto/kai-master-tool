@@ -347,6 +347,8 @@ pub struct BuilderState {
     pub(crate) chosen: Option<crate::shell::choosing::Choice>,
     /// The card pool, shared with the threads that read it.
     pub cards: Arc<CardIndex>,
+    /// Whether the pool is being fetched (`isSyncing`), as the page was last made ready to be laid out.
+    pub(crate) fetching: bool,
     /// How many pools were read after the first.
     pub loads: u64,
     /// The deck.
@@ -555,6 +557,13 @@ impl BuilderState {
         self.filling.follow(&self.filter);
     }
 
+    /// Whether the deck here holds anything that is not saved (`unkept`). One never saved has nothing to lose until it has a
+    /// card, or a name somebody gave it (B983).
+    pub fn unkept(&self) -> bool {
+        let named = !neue_core::kotlin::is_blank(&self.name) && self.name != crate::library::UNTITLED;
+        self.dirty && (self.deck_id.is_some() || self.deck.total_cards() > 0 || named)
+    }
+
     /// The builder as it opens on `deck` from `cards` on `today` (`yyyy-MM-dd`), every preference at its default.
     pub fn new(cards: Vec<Card>, deck: Deck, name: &str, groups: StoredGroups, today: &str) -> Self {
         BuilderState {
@@ -562,6 +571,7 @@ impl BuilderState {
             like: None,
             judged: None,
             effect: None,
+            fetching: false,
             chosen: None,
             cards: Arc::new(CardIndex::build(cards)),
             loads: 0,
@@ -834,6 +844,18 @@ impl BuilderState {
         self.rules().validate(&self.deck, |id: CardId| self.cards.by_id(id), &self.today).issues
     }
 
+    /// Why the deck cannot be judged yet, in words; none once it can (`unjudged`). With no pool every card of a good deck
+    /// fails as one nobody knows, which says nothing of the deck. A card a pool that is there does not have is an issue.
+    pub fn unjudged(&self) -> Option<&'static str> {
+        self.unjudged_of(&self.deck)
+    }
+
+    /// The same of any `deck`.
+    pub fn unjudged_of(&self, deck: &Deck) -> Option<&'static str> {
+        let waits = self.cards.size() == 0 && deck.total_cards() > 0;
+        waits.then_some(if self.fetching { "Fetching the card pool" } else { "No card pool yet" })
+    }
+
     /// How many issues stop the deck, and how many are notes.
     pub fn failing(&self) -> (usize, usize) {
         let issues = self.issues();
@@ -849,6 +871,9 @@ impl BuilderState {
     /// Whether the deck may be played, in the bar's words, and what it is checked against where that is a choice made
     /// (`Standing`, compact).
     pub fn standing(&self) -> (String, Option<String>) {
+        if let Some(waits) = self.unjudged() {
+            return (waits.to_string(), None);
+        }
         let (rules, points) = (self.rules(), self.points());
         let words = match self.failing() {
             (0, 0) => return (format!("Legal in {}", rules.short(points)), None),
@@ -1625,7 +1650,15 @@ fn pool(
         grid_width,
         height - header_height,
     );
-    let cards = if results.is_empty() && state.cards.size() > 0 {
+    let cards = if state.cards.size() == 0 {
+        let pad = px(16.0);
+        let said = if state.fetching {
+            kit.working("Fetching the card pool", None)
+        } else {
+            kit.words("No card pool yet", false, false)
+        };
+        Node::column(0, Bias::START, vec![said]).with(Modifier::Padding(pad, pad, pad, pad)).with(Modifier::FillMaxSize)
+    } else if results.is_empty() {
         nothing_found(kit, state, width - gutter)
     } else {
         pool_grid(kit, state, faces, &results, &grid)
@@ -2028,6 +2061,23 @@ impl PoolGrid {
         self.position(next, rest)
     }
 
+    /// The item whose cell is at `x` and `y` pixels from the grid's corner, scrolled as `scroll` says.
+    pub fn item_at(&self, scroll: &PoolScroll, (x, y): (f32, f32)) -> Option<usize> {
+        let down = y + self.pixels(scroll) as f32 - self.top as f32;
+        let line =
+            (0..self.lines()).find(|line| down < ((line + 1) as i32 * self.line) as f32).filter(|_| down >= 0.0)?;
+        let mut left = self.start as f32;
+        let column = self.widths.iter().position(|width| {
+            let from = left;
+            left += *width as f32;
+            x >= from && x < left
+        })?;
+        // A narrower column's cell is a little shorter than its line.
+        let own = down - (line as i32 * self.line) as f32;
+        let item = line * self.columns() + column;
+        (own < aspect_height(self.widths[column]) as f32 && item < self.count).then_some(item)
+    }
+
     /// The scroll with `item`'s line at the grid's top (`scrollToItem`), as far as the grid can scroll.
     pub fn to_item(&self, item: usize) -> PoolScroll {
         let line = (item / self.columns().max(1)) as i32;
@@ -2179,7 +2229,7 @@ fn lens_row(kit: &Kit, state: &BuilderState, frame: &Frame) -> Node {
     let on = state.groups_on;
     // A narrow deck gives up the set's long name first, then the long words, and never a word (`narrow`, `tight`).
     let row = (width - 2 * inset) as f32 / kit.density;
-    let (narrow, tight) = (row < 860.0, row < 720.0);
+    let (narrow, tight) = (row < 860.0 * kit.text_scale, row < 720.0 * kit.text_scale);
     let gap = px(if tight { 8.0 } else { 12.0 });
     let set_width = if tight {
         72.0

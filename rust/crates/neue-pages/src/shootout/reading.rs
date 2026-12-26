@@ -145,7 +145,7 @@ impl Shootouts {
             Ok(text) => {
                 worker::write(&root, &guide_path, &next.render()).or_else(|| worker::write(&root, &ledger_path, &text))
             }
-            Err(why) => Some(format!("{why:?}")),
+            Err(why) => Some(format!("{why}")),
         };
         if let Some(why) = failed {
             put_back(&root, &guide_path, guide.as_deref());

@@ -363,6 +363,10 @@ machine never steps down a rung (critic A).
 rest with one size and one frame has the same foil, and each was shaded by itself: sixty times for four different ones. Those last used are kept,
 6 MB at the most, and only for a card on whole pixels, where the arithmetic is exact wherever it stands, so the bytes are the same.
 
+**A notch over the pool lays the page out once** (`tests/notch.rs`), where it was twice. The card that comes under the still pointer is worked out from
+the grid as the wheel turns it, so the page's one layout reads it already; and the caption, which is painted over the page and never laid out,
+asks for no layout when it alone changed, on any page. A card raised over its neighbours may still ask for the second.
+
 **Zen in foil is left as it is.** A card at rest keeps its foil already; in deep zen none is at rest: each leans a little more every frame, and its
 light with it. Keeping its foil until the pointer or the tilt moves would hold still a light that moves, which is not the same picture.
 
@@ -372,6 +376,99 @@ pictures, 26 ms, bent and lit by Skia a pixel at a time.
 
 Tried and left out: not drawing the pieces of her that others hide whole. It gives another tenth, and with Skia's fast instructions one byte in 54
 pictures of her came out one level off, so the pixels are not the same.
+
+## The slowest thing a hand does on each page
+
+`weak_machine.rs`' `what_is_slowest_on_each_page` (`PHONE=1` for a phone's size, `PLAIN=1` with no pictures of cards), two cores of a 2.1 GHz server, in
+milliseconds. 579 states at 3840 by 2160, 161 at 1080 by 2400. Before and now are the middle of a page's states: its first frame, a move of the
+pointer that draws something, and a notch of the wheel over the list that takes longest. Kotlin is its studio on the same two cores
+(`--perf=hand`, the same places and turns), in the states that were Rust's worst; it has no pictures there, so neither has Rust beside it. Both
+draw by the processor; Kotlin's own window on a desk draws by the graphics card. The machine moves a number by a fifth, and now and then by half.
+
+| Page | First frame | A move | A notch | Phone: a list, worst | Kotlin / Rust, a move | Phone, a list: Kotlin / Rust |
+| --- | --- | --- | --- | --- | --- | --- |
+| ai | 60 → 60 | 10 → 10 | 25 → 17 | 16 | 98 / 8 (boards-dark) | 55 / 8 |
+| building | 69 → 66 | 21 → 18 | 46 → 44 | 10 | 159 / 17 (view) | 52 / 9 |
+| decks | 59 → 58 | 13 → 9 | 44 → 44 | 0 | 119 / 7 (picture-dark) | - |
+| duel | 26 → 24 | 7 → 6 | 6 → 6 | 6 | 30 / 5 (chain) | 37 / 4 |
+| effects | 21 → 19 | 10 → 6 | 9 → 9 | 11 | 726 / 21 (result-line) | 28 / 6 |
+| foil | 113 → 70 | 29 → 16 | 79 → 46 | 61 | 801 / 143 (shown-art) | 286 / 53 |
+| format | 12 → 11 | 5 → 3 | 46 → 42 | 5 | not measured | 9 / 2 |
+| frame | 54 → 53 | 10 → 7 | 44 → 46 | 0 | 98 / 7 (pinned) | - |
+| mapper | 15 → 13 | 4 → 3 | 4 → 5 | 2 | 30 / 10 (shortest-material) | 10 / 2 |
+| prep | 14 → 13 | 3 → 2 | 3 → 3 | 6 | 18 / 3 (ledger) | 14 / 4 |
+| present | 27 → 28 | 14 → 14 | 14 → 14 | - | 97 / 13 (camera) | - |
+| reader | 70 → 66 | 15 → 12 | 16 → 13 | 8 | 86 / 15 (at-lesson) | 24 / 5 |
+| rules | 61 → 56 | 11 → 7 | 58 → 41 | 0 | 210 / 8 (genesys) | - |
+| settings | 16 → 13 | 6 → 4 | 4 → 4 | 1 | 172 / 7 (immersive-bar) | 9 / 1 |
+| setup | 65 → 55 | 12 → 10 | 37 → 33 | 0 | 124 / 8 (panel-key) | - |
+| shootout | 19 → 18 | 6 → 5 | 3 → 4 | 9 | 78 / 0 (hands) | 34 / 6 |
+| siding | 24 → 23 | 17 → 12 | 5 → 3 | 5 | not measured | 14 / 5 |
+| takes | 35 → 31 | 27 → 20 | - | - | 156 / 14 (takes-dark) | - |
+| ways | 84 → 58 | 11 → 6 | 50 → 46 | 8 | 125 / 6 (scaled) | 26 / 8 |
+| world | 17 → 14 | 6 → 4 | 6 → 6 | 7 | 69 / 7 (launcher) | 9 / 7 |
+| zen | 212 → 164 | 99 → 80 | 112 → 79 | 32 | 281 / 93 (coming) | 50 / 28 |
+
+Seven of Kotlin's states did not finish at this size, the ones looked at for want of memory; their pages have another state here, or none. A 0 is a
+place where nothing asked to be drawn. The art of `foil` and all of `zen` were not touched between the two runs: what moved there is the machine.
+
+Mended, the same to the pixel:
+
+- **A move that changes the caption alone** laid the whole page out. It is painted over the page, and asks for that alone now (`tests/notch.rs`, 18
+  pages held to being laid out afresh). It is most moves over anything that can be pressed. Another builder's work did the same for the window's own
+  chrome meanwhile (`tests/laid_once.rs`); theirs is kept there, and this adds the builder's cards.
+- **A notch over the pool** laid it out twice.
+- **Material's window** was filled with paper, and then covered whole by its picture; and the app's own window was wiped before every frame that
+  paints all of it (33 MB at this size; that one is not in the table, which has no window).
+
+What is left over 16 ms, and why it stays:
+
+- **The wheel over the deck, 40 to 46**: sixty cards at a new size, each picture scaled and foiled once. Nothing is done twice; keeping them for the
+  next frame costs nothing that could be measured.
+- **Art full screen, a leaning deck, zen in foil**: the foil's shading, left as the lead said.
+- **Dialogs and menus in Material**: a layer of the whole box for an edge that fades over 24 dp. A layer for the edge alone was tried: at some
+  densities it came out one level off, so it is not in.
+- **Painting only what changed.** A move that changes the caption, or the light on one card, paints the whole window: 7 to 20 ms of which one or two
+  are needed. It is the next large thing to gain, and it reaches into how a kept face knows which part of it is seen (`faces.rs`, `Key::part`), so
+  it is not begun this near the switch. For the lead to decide.
+
+## Memory, an hour of each page
+
+`NEUE_SOAK_WHOLE=1` in `neue-app/src/soak.rs`: every page in turn at the window's own size, a picture for every card and foil on, 20,000 frames at rest
+and 20,000 with something done in each, which is what a hand does in an hour at five or six things a second. One program for all of them, so what
+a page left would be seen in the next. Frame after frame and not by the clock; on made-up cards, a few score of them; on Linux.
+
+| MB the program holds | Desk, 1600 by 900 | Phone, 1080 by 2400 |
+| --- | --- | --- |
+| The builder at rest | 82, and 82 at the end | 83, and 83 |
+| The builder used | 94, 105 after a tenth, and 105 at the end | 90, and 95 |
+| Decks to Present | 96 throughout | 94 to 102 |
+| The duel used | 102 to 111, the last four tenths at 111 | 108 to 115 |
+| World, Shootout, the Mapper, Settings | 111 throughout | 115 throughout |
+
+**Nothing leaks.** At rest no page holds a megabyte more at the end than at the start. What grows is what is kept, and it stops: the cards' faces as they
+came out, their foil (6 MB at the most) and the words set (14), which fill in the builder's first tenth; and a duel, by its log, until the next one
+is dealt. On the phone five pages rose by 1 to 3 MB as they were used, and the pages after them by nothing; that was not traced to what holds it.
+40,000 frames each without pictures (15,000 on the phone) say the same: 0 to 5 MB a page used, none at rest.
+
+Not measured: the window itself and the system's part of it, the graphics card's memory on Android, a library of 14,000 cards with its originals (the
+night of `tools/soak` has the library), Windows and the Mac.
+
+**What Chessy keeps** (r68a's night on a Mac: 130 MB to 316 once she came). Her 78 pictures, whole and with the smaller copies Skia samples, are 60 MB
+at any size and any density, and were kept until the app closed; and they were all read into memory a second time on their way, 45 MB more for a
+moment. Now one is read at a time, and all of them go a minute after a copy was last made: 65 MB with her here, 0.3 a minute later (Linux). One
+wanted again is read there and then: 2 ms for most and 24 for the largest on this server; opening her room more than a minute after she was last
+drawn at a new size reads some thirty, 150 ms once, beside the 200 its first frame took already. The copies she is drawn from are kept:
+
+| | Bytes |
+| --- | --- |
+| Her place in the chat, 132 dp | 0.34 MB at one pixel a dp, 1.7 at two. Up to 4 MB stay for good, so opening the chat reads nothing |
+| Her room | what a frame needs twice over: 58 MB at the most, from 800 pixels of her up. Gone 5 s after |
+| Her sheet with her aura, her room alone | 4 bytes a pixel of the window at the most: 8 MB at 1920 by 1080, 31 at 3840 by 2160. Gone with the room |
+| The takeover | its noise, less than a megabyte; the window is recorded as it is drawn and let go of with each frame |
+
+So a bound told by the window's pixels wants 125 MB and 4 bytes a pixel for her room and the minute after it, and 4 MB for her in the chat after
+that. What the Mac's own count does with memory given back was not seen here: r68a's night says.
 
 ## Left open by R6.7g's reading (critic A, `059f3ffc2`: yes)
 
@@ -394,3 +491,205 @@ Both were read in the code and not run.
 | | A page of a file in the World's Browser, and a document in its Library, go on showing the old text after the file was changed. Leaving the tab and coming back mends the first. Read from the code. | `neue/world/browser/BrowserPages.kt` (`FilePage`), `neue/world/library/WorldLibrary.kt` | Open in Kotlin. Rust reads both again |
 | | While Shootout's interview is on and the page turns to another opponent, the page shows and judges by the interview's rubric as if it were that opponent's; and Undo all at its end takes out a rule the person added by hand meanwhile. Read from the code. | `neue/shootout/Shootouts.kt:119-125`, `:738`, `:760`; `neue/ai/AiTuning.kt:75` | Open in Kotlin. Rust does neither |
 | | Letters typed quickly into a line an app of Ai's follows are lost, when its answer to an earlier one arrives after them. Read from the code. | `neue/world/apps/AppWindow.kt` (`AppInput`) | Open in both |
+
+## The grey page on Android (B999): read, not mended
+
+Read from the artifact of run 51775152998 (the first whole day, at ac47e118f). **The app's page is not blank and not missing: it is drawn
+whole, and something of Android's lies over all of it.**
+
+- In `after-its-end-3.png`, `after-its-end-5.png`, `duel-20.png` and `ends.png` every part of the page is there, darker by one factor
+  (white is 236, the darker greys go with it). Android's own clock and icons are darker too, which the app cannot do. The very corner
+  pixel is 250.
+- The app read its own first frame back in the same process and found white where it wanted white, and went on drawing.
+- **When it began is not known, and that it comes of the process being ended is not shown.** The day looks at its paper only after an end.
+  The last white picture is `duel-1.png`, 11:37; the next look is round 3's, 11:43, grey. Between them stand Android's own question about a
+  permission, twice (11:37:50 and 11:38:16, the second over the scanner), three times put away and opened, and the end itself. The question
+  is a see-through activity over the app, and such a one may ask Android to darken what is under it: a guess to look at, no finding.
+- The pictures of the last duel (12:25) and of the day's end (12:30) are grey too. Whether it went between is not known either.
+- `present_whole` is the desk's alone; Android clears the page before every frame. So neither that nor `Tile::covers` can be its cause.
+
+Which layer it is, is **not known**. In both, Android said a second opening screen could not be put up; r67b-apps saw that in white walks
+too, so it proves nothing. `d001c5066` on `rust-work/r67b-apps` keeps Android's layers when the page is grey (walk 20m, and the day): that
+run names the layer, and nothing should be changed in the app before it. The day would say when it begins if it read the paper after each
+permission question and each return as well, one line each in `day.py`, which is r67b-apps' now. Not known either: whether a real phone or Kotlin's app does it.
+
+What is held now, by Mesa's GL on Linux: `a_surface_made_again_is_drawn_whole_and_unasked` (`neue-android/tests/paths.rs`). The surface is let
+go of and made again on the kept contexts, in `gl.rs`'s order, in Light, Dark and Material; the host asks for a frame with nobody touching
+anything and with no focus, and that frame covers every pixel with what stood before. It passes on the code as it was, so it guards that
+path and is no mend. It draws as `Shell::draw` does but does not run `shell.rs`, which is built for Android alone.
+
+Seen in passing, not changed: where `begin` cannot make a surface (`surface failed`), nothing tries again until Android gives another window.
+Neither the day nor its log has it.
+
+## The first start with many files, on a slow disk: measured, nothing changed yet
+
+25 December. A slow disk was made of a loop device on a file whose every request waits (FUSE, ext4 on it, nothing in memory, one core,
+2 GB): *80 a second*, one at a time, as `docs/release/SLOW.md` had it; *a laptop's drive*, 8 ms to move and none where a request goes on from the
+last, 80 MB/s; *cheap flash*, 1 ms a read and 4 a write, eight at once. Made-up files, 10 KB each in the middle, 14,000 cards. Seconds of
+`start::opens` to the library opened, without the app itself:
+
+| | Files | Folders listed | Copied and read back | Waited for | In all |
+| --- | --- | --- | --- | --- | --- |
+| 80 a second | 1,000 | 5.6 | 14.0 | 19.6 | 40 |
+| | 6,000 | 12.7 | 83.1 | 34.3 | 131 |
+| | 20,000 | 16.2 | 297.5 | 47.2 | 362 |
+| A laptop's drive | 1,000 | 3.5 | 8.4 | 10.2 | 23 |
+| | 6,000 | 8.3 | 51.5 | 31.5 | 92 |
+| | 20,000 | 10.2 | 182.1 | 37.5 | 231 |
+| Cheap flash | 1,000 | 0.6 | 1.5 | 2.5 | 5 |
+| | 6,000 | 1.4 | 8.9 | 14.3 | 25 |
+| | 20,000 | 1.6 | 28.6 | 36.9 | 68 |
+| No delay | 20,000 | 0.2 | 2.0 | 2.6 | 5 |
+
+- **Two things take the time: one read a file, one after another, and the wait for each file by itself** (1,271 writes and 260 flushes for 1,000).
+- **What is done twice costs the disk nothing.** Reading back, the sums and `start::unread` read from memory: 0.3 s each at 20,000. The library
+  read whole is 0.1 s, its opening nothing. Taking any of it out would weaken a guard for no gain.
+- The wait was measured without its limit of 45 s. At 20,000 files on 80 a second it needs 47: the limit cuts it short, and the copy is then
+  named whole with files that were not waited for.
+
+Tried at 1,000 files, by a throwaway copy of the loop (seconds, before and after):
+
+| | 80 a second | Laptop's drive | Cheap flash |
+| --- | --- | --- | --- |
+| Eight files read at once: the copy | 14.0, 13.8 | 8.5, 8.4 | 1.6, 0.2 |
+| Read in the order of their inodes: the copy | 14.0, 14.0 | 8.5, 0.9 | 1.6, 1.6 |
+| The system told to write everything (`syncfs`), then each file waited for | 19.8, 2.8 | 10.5, 2.1 | 2.5, 0.7 |
+| All files in one, waited for once | 19.8, 0.4 | 10.5, 0.4 | 2.5, under 0.1 |
+| Waiting begun while the copy goes on: both together | 33.9, 33.8 | 19.0, 19.8 | 4.0, 2.5 |
+
+The 0.9 is the best there can be: the made-up files lay one after another on a new disk, and a folder used for years does not.
+
+**Not measured: Windows and the Mac.** Everything above is ext4. Windows has no `syncfs` for a program without rights, and gives no order on
+the disk through Rust's own library; what a flush costs there is not known. Nor was the app's own opening measured.
+
+**What came of it.** The lead's word was to change nothing. It came a minute after the first two were begun and was read after they were pushed
+(`a616478af`), so they were taken back whole (`2672f8b8c`). `docs/rust/LATER.md`, row 27, has their gains.
+
+**On Windows and a Mac**: `tools/rewrite/first-start.sh` makes the folders, has the system forget what it read, and times the start in another
+process (`neue-store/tests/first_start.rs`, two tests nobody runs unasked). *A night of the Rust app* runs it instead of a night when
+started by hand with `first_start` ticked. One file in nine is a picture; 6,000 come to 261 MB. How large a real folder is nobody has said.
+
+- Run on 25 December on GitHub's machines (51802106894, at aadb03d2e), in seconds, the wait being what follows the copy less the sums:
+
+  | | Files | Copied | Waited for | In all |
+  | --- | --- | --- | --- | --- |
+  | Windows, the system's disk | 1,000 | 4.7 | 2.0 | 7.0 |
+  | | 6,000 | 16.2 | 6.9 | 24.6 |
+  | | 20,000 | 38.4 | 14.4 | 57.8 |
+  | Windows, the other disk | 6,000 | 5.8 | 8.1 | 14.9 |
+  | A Mac, Apple silicon | 1,000 | 0.7 | 0.1 | 0.8 |
+  | | 6,000 | 2.5 | 0.1 | 3.0 |
+  | | 20,000 | 12.5 | 0.3 | 13.9 |
+
+  Neither script failed, and Windows raised no error at being told to forget. Those are fast disks of a data centre, and once each: a PC's own disk was
+  not measured. The Mac's waits are short enough to doubt that its disk, a made-up one, waits for anything.
+- Where the system does not forget, the script says so and goes on, and the column of a small file read shows it: near 0.1 ms is memory or a
+  very fast disk.
+- The two columns after the last file copied tell the wait: what is left of the first once the second, the sums, is taken from it.
+- A push to a `claude/**` branch that carries the changed workflow also starts its half hour of the soak, as any change to that file does.
+
+**B1062, Rust alone: a kept copy that was called whole before all of its files were waited for.** It took a first start that needed more than 45
+seconds for the wait by itself, and the power gone before the system had written the rest. The person's data was whole. The copy was not made
+again: `taken-by.txt` said this app had been here, and nothing looked at the copy until somebody asked for the way back, which then refused
+all of it for one empty file.
+
+- **Now** such a copy is named in `backups/unsettled.txt` before it has its own name. The next start holds each file to `sums.txt`, which
+  is always waited for, copies again what is not right, from the person's own file where that is still what the sum says, and waits for all
+  of it. The line goes once every file was waited for. A start that finds no such line reads nothing more than that.
+- **What it cannot do**: a file changed since the first start cannot be made again. The way back then refuses, as before. A power cut in the first
+  minute leaves little time for that.
+- Held by three tests in `neue-store/src/ends.rs`, one of them ended at every moment and started again. Without the mend each fails.
+  `power-cut.sh` passes unchanged on a plain home; its homes never need 45 seconds, so it does not reach this by itself.
+
+**After reviewer C's reading** three things were added. The look at such a copy takes 45 seconds at most, 30 of them for reading: `unsettled.txt`
+keeps how many files are done with, and the next start goes on there, so an update's 120 seconds are not spent on it. Where a way back is asked
+for it goes on to the end, as the way back does. The page says "Checking the copy of your data once more". A line of `sums.txt` that leads out of the
+copy is passed by, and a `sums.txt` that does not read keeps its place on the list. One file larger than the time lets through is still read whole.
+
+## A library that cannot be opened (B1087): what each app does
+
+25 December, the real apps on a virtual Linux screen, with no network. Kotlin's ended without a word on all but a held file; it has a window now.
+
+| | Kotlin | Rust, `switched` |
+| --- | --- | --- |
+| A sound library | The app, 3.5 s | The app, 1.4 s, its copy made first |
+| Damaged, not yet opened by this app | A window: the file, the backups, the way on | A dialog. It said that a backup "may hold them" and not where; it names the file and the way on now |
+| Damaged, opened by this app before | The same window | Set aside under another name, and an empty app whose note says how to bring a backup back |
+| Damaged past its first page | The same window | As not yet opened |
+| A folder in its place, or no right to read it | A window that says it is not known to be damaged, with no word of moving it | A dialog with the system's own words |
+| Held by another program | A window, and the app once it is let go | A dialog after 5 s, and the app ends: it is opened again by hand |
+
+- The file was byte for byte as it was each time. Moved away, or its right given back, both apps opened.
+- **Mended in Rust**: a refused start left no word that the person had been told, so *Keep Neue running* would have started it again and brought
+  the same dialog back after every OK. It is a quit now, written once the dialog is closed and never into a folder that is away. Keep Neue
+  running itself was not run: it is for Windows and the Mac.
+- *Left*: Rust does not wait for a held file as Kotlin does. Windows and the Mac were not run for any of this.
+
+### The first start over a library that was cut off, and on a disk that fills
+
+25 December, the switched app on a virtual Linux screen over made-up homes of the power cut's test.
+
+- **Killed as it wrote**, the library's file an hour older than what lies beside it: with a log whose last deck is nowhere else, and with a
+  write cut off in the middle. The app opens at once with all decks, the last one too, the kept copy holds them, and the second start is the
+  same. Nothing is said of it, and nothing needs to be.
+- **The disk full during the copy** (300 files, 19 MB, on a small disk made for it): a dialog says how much room it needs, nothing of the
+  person's is changed and nothing half made is left. With room again the next start makes the copy, every file in it and its sums right.
+- **Found there and mended**: with 48 to about 100 KB too little, every file fits and SQLite finds no room to settle the copy. That was taken
+  for damage, and since B1087's words the person would have been told to move a whole library out of the way. Only what is wrong with the file
+  itself is damage now (`adopt::unread`). The dialog says that nothing was changed, and where to make room.
+- With only just enough room the app opens on a full disk, and nothing says that the disk is full until something cannot be saved. What each page
+  does then was not looked at here.
+
+## The Kotlin release of 25 December over 1.3.6, with a second device left on 1.3.6
+
+The real 1.3.6 from its `.deb` and the app of `67f6facd0`, on a virtual Linux screen, syncing by one folder; every store, 202 decks, 2,800 files.
+Nothing was lost, doubled or deleted that nobody deleted: over the update, a second start, edits and deletions from each side in turn, the same
+things changed on both, both open at once, the shared folder away and back, 1.3.6 put back and the new one over it again, the second device
+updated and a third joining empty. The first sync after the update was done 5.2 seconds after the start.
+
+- What two devices changed at once came to one deck copy, both lines of a guide, and a conversation and a replay in `sync/kept`.
+- *Not tried*: Windows, the Mac, a phone, Google Drive, WebDAV and the installer. The changes were written into the closed app's data and not
+  made by hand in its window, and Ai was not at work.
+- The scripts were for this once and are not kept. The folder came from `stores.sh --home`, grown by `year.py`'s words.
+
+## 1.3.7 as the version put back over the Rust app
+
+25 December, on the same rig: 1.3.7 built from `ead288a3a`, the switched Rust app as 2.0.0, the other device on 1.3.7 throughout.
+
+- **Five files held on one side** (`chattr +i`), both apps open: the held files stayed as they were, nothing older was sent over anything newer,
+  and all was right about two and a half minutes after they were let go. This is Kotlin's side; Rust's is row 35 of `LATER.md`.
+- **The Rust app over 1.3.7's folder, a day's changes, 1.3.7 again, then Rust once more**: nothing lost, doubled or deleted. The first sync of the
+  Rust app was done after 3.2 seconds, and the second time over it put its kept copy in a folder of its own (`before-1.3.7-2`).
+- **Found and mended**: a deck in a web lost its name in the builder's bar. Rust did not take the web's switcher (208 dp) off the room its actions
+  are chosen by, so it kept every action and the name got 6 pixels in every window up to 1,480 wide. It folds them into More now, as Kotlin does.
+- **The way back from inside the app**, all of it by hand in the window: a day on the Rust app (a deck made, one deleted, one changed, a guide
+  gone, notes added, the look changed), Settings › Backups › Before this Neue › Put back, the app closed and opened. Every deck, setting and file
+  was as 1.3.7 left it, what was made since stayed, and what was replaced lay in `backups/replaced`, the day's library whole. 1.3.7 opened on it
+  with nothing changed, and the Rust app once more too.
+- **Asked for, and 1.3.7 opened before the Rust app was**: nothing goes back, as meant, and nobody had said so. The dialog and the row say now that
+  this Neue is to be opened once more first. The next kept copy then holds the day on the Rust app, and it is the one Settings offers; the first
+  stays in the folder.
+- *Not tried*: Windows, the Mac, the installers, Google Drive, WebDAV, and Ai at work.
+
+## The bugs from B500 up, read again
+
+25 December, over the base of `26301adb1`. [`bugs-500-up.tsv`](bugs-500-up.tsv) has the 79 rows whose state was in question: what the code of both
+apps does today, how serious, and where it was seen. The rest of the 369 say in so many words that they are mended wherever they were, and were not
+opened again. B619 (two of Kotlin's tests with random inputs), B703 and B704 (both open in part, and say so) were not looked at.
+
+- **Said open or half open, and mended**: B503, B515, B522, B538 (Rust), B551 (Kotlin), B603, B604, B607 (Rust), B609 and B611 (Kotlin), B629, B651,
+  B706, B826 (Kotlin), B1087.
+- **Said mended or only Kotlin's, and open**: B617 in Rust too, as nothing reads the other seat's moves aloud; B873 on Rust's own Lounge page.
+- **Said unknown for Kotlin, and open there by reading**: B502 for Prep alone (its webs are safe), B550, B558, B713, B716.
+
+The row of the deck's name, for the table under *Small*:
+
+| B1093 | In the Rust app a deck that belongs to a web lost its name in the builder's bar: it was 6 pixels wide in every window up to 1,480. The bar did not count the room the web's switcher takes, so it folded nothing into *More*. Seen in the window. | `neue-pages/src/pages/builder.rs` (`bar`); Kotlin's `builder/BuilderPage.kt` (`BuilderBar`) is right | Rust only. Mended: the switcher's 208 dp are taken off first, with a test at every width from 1,240 to 1,920 |
+
+## A full disk, met before the first start's copy
+
+Found by r67b-apps, reading: the library is asked after (`start::opens`) before anything of a first start, and on a disk so full that SQLite
+cannot make its log's index that answered "disk I/O error" and stopped the app. The copy's own sentence, with the size, was never reached. `opens`
+leaves it to that now, and a later start with no copy to make says that there is too little free space. The desk and Android say why a library did
+not open in the same words (`start::not_opened`), and a phone is told to make room "on this device", having no disk to name. Not run on Android:
+r67b-apps' `switch-android-keeps.sh` fills a phone and looks for the sentence.

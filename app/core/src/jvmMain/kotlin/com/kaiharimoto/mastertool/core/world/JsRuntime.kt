@@ -186,6 +186,7 @@ class JsRuntime(private val limits: Limits = Limits()) {
     /** The one door: `__ygo(name, json)` → JSON text, or a JavaScript `Error` a script can catch. */
     private class Door(private val api: WorldApi) : BaseFunction() {
         override fun call(cx: Context, scope: Scriptable, thisObj: Scriptable?, args: Array<out Any?>): Any? {
+            look(cx)
             val name = args.getOrNull(0)?.let(Context::toString).orEmpty()
             val raw = args.getOrNull(1)?.let(Context::toString) ?: "{}"
             val json = try {
@@ -212,6 +213,12 @@ class JsRuntime(private val limits: Limits = Limits()) {
 
     companion object {
         internal val BUDGET = Any()
+
+        /**
+         * The budget read as a door is asked (B666): the interpreter looks once in ten thousand steps, and a script whose every
+         * step is heavy work of the app's would go on long after Stop.
+         */
+        internal fun look(cx: Context) = (cx.getThreadLocal(BUDGET) as? Budget)?.check(0)
         private const val MB = 1024L * 1024L
         internal const val STACK = 16L * MB
         internal const val GRACE = 2_000L

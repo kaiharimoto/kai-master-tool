@@ -167,10 +167,13 @@ object SightTree {
         return out
     }
 
+    /** [text] on the one line a node has: whatever ends a line, or is a control character, as a space (B606). */
+    private fun flat(text: String) = text.map { if (it.isISOControl() || it == '\u2028' || it == '\u2029') ' ' else it }.joinToString("")
+
     fun line(n: SightNode): String = buildString {
         append(n.role.ifBlank { "node" })
-        if (n.name.isNotBlank()) append(" \"").append(n.name.replace('\n', ' ').take(120)).append('"')
-        if (n.description.isNotBlank() && n.description != n.name) append(" — ").append(n.description.replace('\n', ' ').take(120))
+        if (n.name.isNotBlank()) append(" \"").append(flat(n.name).take(120)).append('"')
+        if (n.description.isNotBlank() && n.description != n.name) append(" — ").append(flat(n.description).take(120))
         val states = n.states.filter { it in SAID }
         if (states.isNotEmpty()) append(" [").append(states.joinToString()).append(']')
         n.bounds?.let { append(' ').append(it) }

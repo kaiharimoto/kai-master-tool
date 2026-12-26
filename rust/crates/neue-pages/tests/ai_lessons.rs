@@ -2,19 +2,21 @@
 //! Finish asks for, and that however it ends what it learned is put before the person.
 #![allow(clippy::expect_used, clippy::panic)] // A test says what is missing by failing.
 
-mod common;
+use neue_pages_common as common;
 
-use common::ai::{Made, ai, called, open};
+use common::ai::{Made, ai, called, notes_read, open};
 use common::window::Window;
 use neue_core::ai::chat::{
     AiSession, ChatTurn, MODE_CHAT, MODE_PRINCIPLES, MODE_REFACTOR, MODE_STUDY, MODE_TUNE, MODE_WRITE, Part, Role, Text,
 };
+use neue_core::ai::memory::memory_review::MemoryChange;
 use neue_core::ai::report::session_report::{self, SessionReport};
 use neue_pages::ai::run::{Problem, Told};
 use neue_pages::builder::Form;
 use neue_pages::desk::Input;
 use neue_pages::menus::Ask;
 use neue_pages::reader;
+use neue_pages::study::Review;
 use neue_pages::tools::Host as Tools;
 
 const TALL: (Form, (i32, i32), f32) = (Form::Desk, (1920, 2000), 1.0);
@@ -202,6 +204,7 @@ fn finish_asks_for_the_report_and_shows_it_with_what_was_learned() {
     assert_eq!(get(&w, "guides/d.md").as_deref(), Some(GUIDE));
     assert!(w.says("Done") && !w.has("ai:review:undo-all") && w.says("70"));
     press(&mut w, "ai:review:notes");
+    notes_read(&mut w);
     assert!(w.mentions("Teaching notes") && w.mentions("Light the red lamp first"), "{:?}", w.said());
     w.key("escape");
     w.settled();
@@ -270,6 +273,71 @@ fn a_report_that_does_not_come_never_keeps_a_lesson_open() {
     assert!(!w.has("ai:review:keep"));
 }
 
+/// B732: a lesson that ended took the place of a study's review, whose Undo was then nowhere.
+#[test]
+fn a_lessons_review_leaves_the_one_it_came_over() {
+    let studied = format!("{GUIDE}- Study: Three lamps make four\n");
+    // Shown already, or left by the study since the window last looked.
+    for shown in [true, false] {
+        for answer in ["ai:review:keep", "ai:review:undo-all", "ai:review:undo:0:1:0"] {
+            let (mut w, made) = begun(&[("guides/d.md", &studied)], "study");
+            answers(&mut w, &made, 1);
+            put(&w, "guides/d.md", &format!("{studied}- Fears: The wind\n"));
+            let added = vec!["Study: Three lamps make four".to_string()];
+            let change = MemoryChange { path: "guides/d.md".into(), added, removed: Vec::new() };
+            let review = Review { before: vec![("guides/d.md".into(), Some(GUIDE.into()))], changes: vec![change] };
+            talk(&mut w, |talk| *talk.review.lock().expect("held") = Some(review));
+            if shown {
+                w.settled();
+                assert!(w.says("Study: Three lamps make four"));
+            }
+            common::ai::show(&mut w, common::ai::long(1));
+            w.settled();
+            assert!(w.says("Fears: The wind") && !w.says("Study: Three lamps make four"), "{answer}: {:?}", w.said());
+            press(&mut w, answer);
+            w.settled();
+            assert!(!w.says("Fears: The wind") && w.says("Study: Three lamps make four"), "{answer}: {:?}", w.said());
+            press(&mut w, "ai:review:undo-all");
+            w.settled();
+            assert!(!w.has("ai:review:keep"), "{answer}");
+            let guide = get(&w, "guides/d.md").expect("a guide");
+            assert!(!guide.contains("Three lamps") && guide.contains("One lamp makes two"), "{guide}");
+            assert_eq!(guide.contains("The wind"), answer == "ai:review:keep", "{guide}");
+        }
+    }
+}
+
+/// The review of what was learned of a deck alone goes with the deck, on screen or under another: its Undo would write the
+/// deck's files again.
+#[test]
+fn a_deck_deleted_takes_its_review_with_it() {
+    for under in [false, true] {
+        let (mut w, made) = begun(&[("guides/d.md", GUIDE)], "study");
+        answers(&mut w, &made, 1);
+        let added = vec!["Plan: Hold two back".to_string()];
+        let change = MemoryChange { path: "guides/d.md".into(), added, removed: Vec::new() };
+        talk(&mut w, |talk| {
+            *talk.review.lock().expect("held") = Some(Review { before: Vec::new(), changes: vec![change] });
+        });
+        w.settled();
+        assert!(w.says("Plan: Hold two back"));
+        if under {
+            put(&w, "USER.md", "- Plays on Fridays\n");
+        }
+        common::ai::show(&mut w, common::ai::long(1));
+        w.settled();
+        neue_pages::library::delete(&mut w.hands.app, "d").expect("deleted");
+        w.settled();
+        assert_eq!(w.has("ai:review:keep"), under, "{:?}", w.said());
+        if under {
+            assert!(w.says("Plays on Fridays"));
+            press(&mut w, "ai:review:keep");
+        }
+        w.settled();
+        assert!(!w.has("ai:review:keep") && get(&w, "guides/d.md").is_none());
+    }
+}
+
 #[test]
 fn a_lesson_that_filled_its_room_says_so_however_it_is_left() {
     for finishes in [true, false] {
@@ -325,9 +393,10 @@ fn a_lesson_begun_from_the_notes_over_the_reader_leaves_the_reader() {
     press(&mut w, reader::page::TOOLS);
     let notes = row(&w, "", "teaching");
     press(&mut w, &notes);
+    notes_read(&mut w);
     let more = row(&w, "ai:living", "teach");
     press(&mut w, &more);
-    assert!(w.says("Start teaching"));
+    assert!(w.says("Start teaching"), "{:?}", w.said());
     press(&mut w, "ai:tune:start");
     assert_eq!(told(&made).0.mode, MODE_TUNE);
     assert!(!w.has(reader::page::CLOSE) && !w.hands.app.dialog_open(), "{:?}", w.said());

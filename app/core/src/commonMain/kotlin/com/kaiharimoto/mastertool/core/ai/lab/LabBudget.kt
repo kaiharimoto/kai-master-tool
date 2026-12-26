@@ -1,5 +1,6 @@
 package com.kaiharimoto.mastertool.core.ai.lab
 
+import com.kaiharimoto.mastertool.core.ai.memory.GuideBudget
 import com.kaiharimoto.mastertool.core.ai.Usage
 import kotlinx.serialization.Serializable
 
@@ -87,7 +88,7 @@ object LabBudget {
     /** What a day's record reads as on [today]: its day's spend once the date has passed, the lab's whole spend always. */
     fun on(day: Day, today: String): Day = if (day.date == today) day else Day(today, allTokens = day.allTokens, allCents = day.allCents)
 
-    private fun grouped(n: Long): String = n.toString().reversed().chunked(3).joinToString(",").reversed()
+    private fun grouped(n: Long): String = GuideBudget.grouped(n)
 
     private fun dollars(cents: Double): String = "$" + (kotlin.math.round(cents) / 100.0).let { d ->
         val whole = d.toLong()

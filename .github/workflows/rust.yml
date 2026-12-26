@@ -297,18 +297,20 @@ jobs:
       - name: Test
         # Though the lint found fault: a line it dislikes twice cost Windows every answer it had to give.
         if: ${{ !cancelled() }}
-        # Every test program is run though one fails, so one red run says all that is wrong on its system. Linux runs every
-        # test. Elsewhere the three that answer every lane are left to the next step, which answers the same lanes and
-        # makes the same changes to them, on a copy it first holds to be the committed one: twenty minutes on an Intel Mac.
+        # Every test program is run though one fails, so one red run says all that is wrong on its system. The three that
+        # answer every lane are left to the next step, which answers the same lanes and makes the same changes to them, on a
+        # copy it first holds to be the committed one: twenty minutes on an Intel Mac, nine on Linux.
         env:
           # What a phone's GL draws is held to what a desk draws, by Mesa in memory: Linux must have it (`neue-android/tests/paths.rs`).
           NEUE_GL: ${{ matrix.name == 'linux' && 'must' || 'if-there' }}
-          LEFT: ${{ matrix.name != 'linux' && '--skip rust_answers_as_kotlin_does --skip every_case_of_every_lane_was_compared --skip a_changed_answer_is_noticed_every_time' || '' }}
+          LEFT: --skip rust_answers_as_kotlin_does --skip every_case_of_every_lane_was_compared --skip a_changed_answer_is_noticed_every_time
         run: cargo test --workspace --locked --no-fail-fast -- $LEFT
 
       # The port against the fresh copy from this commit's Kotlin, which must also be the committed fixtures; then
       # the comparison against changed answers, which it must notice every time.
       - name: Parity with Kotlin at this commit
+        # Though a test failed: these are tests too.
+        if: ${{ !cancelled() }}
         run: cargo xtask parity --fresh "$RUNNER_TEMP/reference/parity"
 
       - name: Parity with Kotlin on random inputs

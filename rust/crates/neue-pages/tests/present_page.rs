@@ -1,6 +1,6 @@
 //! The Present page pressed as a window presses it: the library, a new profile, and the editor.
 
-mod common;
+use neue_pages_common as common;
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -819,10 +819,7 @@ fn the_line_of_hues_turns_the_hue_alone_and_is_held_wherever_the_hand_goes() {
     let ink = prop(&window, "Text");
     window.click(&ink);
     window.click("colour:ready:#E5383B");
-    // Its shades begin at the colour it was opened on, so it is opened on this one.
-    window.click("colour:done");
-    let ink = prop(&window, "#E5383B");
-    window.click(&ink);
+    // Its shades stand at the colour just chosen, not at the one it was opened on (B651).
     let colour = |window: &Window| {
         let hex = element(window, "t").paras[0].runs[0].style.color.clone().expect("a colour");
         let level = |at: usize| i32::from_str_radix(&hex[at..at + 2], 16).expect("a level");
@@ -890,6 +887,14 @@ fn cards_are_picked_in_their_order_for_a_row() {
     assert_eq!(named, 1, "a thing put on a slide of a profile is called what nothing in it was");
     let row = element(&window, &made[0]);
     assert_eq!((row.kind.as_str(), row.cards), (Element::CARDS, vec![ids[3], ids[0]]));
+}
+
+/// B843: a dialog that scrolls its own list keeps its field and its actions within reach over a phone's keyboard.
+#[test]
+fn cards_are_searched_for_over_the_keyboard_of_a_phone_lying_down() {
+    let mut window = edited(Form::Desk, (1920, 1080), 1.0);
+    insert(&mut window, 7, Some("insert:row"));
+    window.hands.low("present:cards:find", Some("present:cards:done"));
 }
 
 #[test]

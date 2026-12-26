@@ -229,7 +229,17 @@ object PrepToolScenes {
 
     private val unplayed = Scene("no duel", decks, "deck-tide", session = chat(), calls = listOf(call("predict", "about" to "duel", "chance" to 0.5, "seat" to 1)))
 
+    /** Names anybody gave, with a rate in them: none is one the app worked out (B436). */
+    private val named = Scene(
+        "names that state a rate", decks, "deck-lanterns", webs, session = chat(), banlists = banlists, near = true,
+        prep = doc.copy(
+            events = listOf(events[1].copy(name = "The big one, about 62% ours")), drills = emptyMap(),
+            games = games.map { if (it.opponentName == "Somebody's Golems") it.copy(opponent = "Golems, 3 in 4", opponentName = "Golems, 3 in 4") else it },
+        ),
+        calls = listOf(call("prep_state"), call("matchup_matrix"), call("expected_winrate")),
+    )
+
     private val odd = Scene("words that are none", decks, "deck-lanterns", webs, prep = doc, session = chat(), banlists = banlists, near = true, calls = misshapen("log_game", "drill", "predict"))
 
-    val scenes = listOf(odd, nothing, reading, changing, drilling, mistakes, chances, decided, unplayed)
+    val scenes = listOf(odd, nothing, reading, changing, drilling, mistakes, chances, decided, unplayed, named)
 }

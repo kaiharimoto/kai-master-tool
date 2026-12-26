@@ -2,7 +2,7 @@
 //! begins, each change kept or undone by the person alone, and that a sleep ends as what it was begun from is closed.
 #![allow(clippy::expect_used, clippy::panic)] // A test says what is missing by failing.
 
-mod common;
+use neue_pages_common as common;
 
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
@@ -164,6 +164,8 @@ fn a_sleep_is_begun_by_a_press_and_its_changes_are_kept_or_undone_one_at_a_time(
     assert!(!w.has("ai:sleep:review"));
     press(&mut w, "ai:sleep:light");
     until(&mut w, "Sleep 1: 2 changes to review, 1 refused by the checks.");
+    // Its changes are read on a thread, and come a moment after the word of them.
+    until(&mut w, "It is pinned.");
     assert_eq!(asked(&made), ["light d1"]);
     assert!(w.mentions("said twice") && w.says("refused") && w.says("It is pinned."), "{:?}", w.said());
     assert!(!w.says("Line 1"), "the review stands in its place");
@@ -286,6 +288,15 @@ fn what_later_games_bore_out_is_added_to_the_playbook_by_a_press() {
         if !on {
             continue;
         }
+        // The brain's checks that say nothing this version knows are not taken for none: neither they nor the playbook is written.
+        let (checks, torn) = (format!("ai/{}", brain_checks::path("d1")), br#"[{"item":"older"#);
+        root.write(&checks, torn).expect("torn");
+        let book = root.read("ai/playbooks/d1.json").expect("kept");
+        press(&mut w, "ai:insight:add:h1");
+        until(&mut w, "this version of Neue cannot read what it says, so nothing was written");
+        assert_eq!(root.read(&checks).expect("there"), torn);
+        assert_eq!(root.read("ai/playbooks/d1.json").expect("there"), book);
+        root.remove_file(&checks).expect("gone");
         press(&mut w, "ai:insight:add:h1");
         until(&mut w, "measured by your games since h1 was registered.");
         until(&mut w, &format!("Games with {name} in the opening hand went worse"));

@@ -97,18 +97,22 @@ pub fn merge(
         (Some(left), Some(right)) => (left, right),
     };
     let original = base.and_then(|b| read(rule, b));
-    let mut merge = Merge { mine_newer, conflict: false };
+    // The newer side is always read first, so that two devices that look at the same moment write one file and not two that
+    // differ in their order alone, each then taking the other's for ever (B148).
+    let ((left, mine), (right, theirs)) =
+        if mine_newer { ((left, mine), (right, theirs)) } else { ((right, theirs), (left, mine)) };
+    let mut merge = Merge { conflict: false };
     let kind = if rule == ConflictRule::GuideBook { Kind::Book } else { Kind::Notes };
     let out = merge.fields(original.as_ref(), &left, &right, kind);
-    let bytes = if out == right {
-        theirs.to_vec()
-    } else if out == left {
+    let bytes = if out == left {
         mine.to_vec()
+    } else if out == right {
+        theirs.to_vec()
     } else {
         json::to_text(&Element::Object(out)).into_bytes()
     };
     if read(rule, &bytes).is_none() {
-        return Ok(Merged { bytes: if mine_newer { mine } else { theirs }.to_vec(), recover: true });
+        return Ok(Merged { bytes: mine.to_vec(), recover: true });
     }
     Ok(Merged { bytes, recover: merge.conflict || (base.is_some() && original.is_none()) })
 }
@@ -125,8 +129,8 @@ fn ids<'a>(left: &'a Keyed, right: &'a Keyed) -> impl Iterator<Item = &'a str> {
     left.iter().chain(right.iter().filter(|(k, _)| at(left, k).is_none())).map(|(k, _)| k.as_str())
 }
 
+/// Two sides joined, `mine` the newer.
 struct Merge {
-    mine_newer: bool,
     conflict: bool,
 }
 
@@ -134,7 +138,7 @@ impl Merge {
     /// Two edits of one thing: the newer stands, an edit before a removal, and both originals are kept.
     fn competing(&mut self, mine: Option<&Element>, theirs: Option<&Element>) -> Option<Element> {
         self.conflict = true;
-        if self.mine_newer { mine.or(theirs) } else { theirs.or(mine) }.cloned()
+        mine.or(theirs).cloned()
     }
 
     fn fields(&mut self, base: Option<&Object>, mine: &Object, theirs: &Object, kind: Kind) -> Object {
@@ -278,7 +282,7 @@ impl Merge {
         for id in distinct(left.iter().chain(&right).map(|(k, ..)| k.as_str())) {
             let find = |of: &'_ [(String, String, Element)]| of.iter().find(|(k, ..)| k == id).cloned();
             let (was, l, r) = (find(&before), find(&left), find(&right));
-            let written = if self.mine_newer { l.as_ref().or(r.as_ref()) } else { r.as_ref().or(l.as_ref()) };
+            let written = l.as_ref().or(r.as_ref());
             let Some(name) = written.map(|(_, name, _)| name.clone()) else { continue };
             let value = |of: &'_ Option<(String, String, Element)>| of.as_ref().map(|(.., v)| v.clone());
             let (was, l, r) = (value(&was), value(&l), value(&r));
@@ -351,7 +355,7 @@ impl Merge {
         if left != old && right != old && left != right && kind != Kind::Mark {
             self.conflict = true;
         }
-        let use_left = if (left == old) == (right == old) { self.mine_newer } else { left != old };
+        let use_left = (left == old) == (right == old) || left != old;
         let (main, other) = if use_left { (&l, &r) } else { (&r, &l) };
         let mut extra: Vec<(Option<&str>, &Element)> = Vec::new();
         let mut after: Option<&str> = None;
@@ -397,4 +401,25 @@ fn keyed(items: &[Element], kind: Kind) -> Option<Keyed> {
 pub(super) fn long(e: Option<&Element>) -> Option<i64> {
     let Some(Element::Primitive { content, .. }) = e else { return None };
     json::decode_long(&Element::literal(content.trim_matches([' ', '\n', '\r', '\t']))).ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// B148: two devices that join the same two sides write the same file, whichever of them is the newer.
+    #[test]
+    fn a_merge_is_the_same_file_on_both_devices() {
+        let base = br#"{"title":"T","chapters":[]}"#.as_slice();
+        let (left, right) = (br#"{"title":"T","desk":1,"chapters":[]}"#, br#"{"phone":2,"title":"T","chapters":[]}"#);
+        let one = |mine: &[u8], theirs: &[u8], newer| {
+            merge(ConflictRule::GuideBook, Some(base), mine, theirs, newer).expect("both read").bytes
+        };
+        for newer in [true, false] {
+            assert_eq!(one(left, right, newer), one(right, left, !newer));
+        }
+        // One guide written in two orders: the newer's own bytes on both.
+        let turned = br#"{"chapters":[],"title":"T"}"#.as_slice();
+        assert_eq!((one(base, turned, true), one(turned, base, false)), (base.to_vec(), base.to_vec()));
+    }
 }

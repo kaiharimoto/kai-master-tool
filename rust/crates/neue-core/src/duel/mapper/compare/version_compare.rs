@@ -981,7 +981,8 @@ pub fn answers(run: &MapperRun, ask: &CompareAsk) -> Vec<Option<HandAnswer>> {
         .iter()
         .map(|p| {
             let p = usize::try_from(*p).ok()?;
-            let part = &run.parts[p];
+            // A hand a damaged run does not hold was never reached either (B644).
+            let part = run.parts.get(p)?;
             Some(if part.ends.iter().any(|e| usize::try_from(*e).is_ok_and(|e| ok.get(e) == Some(&true))) {
                 HandAnswer::Yes
             } else if !part.complete {

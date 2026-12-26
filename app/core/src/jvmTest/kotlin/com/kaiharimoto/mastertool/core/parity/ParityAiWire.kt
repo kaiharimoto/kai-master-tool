@@ -14,6 +14,7 @@ import com.kaiharimoto.mastertool.core.ai.wire.OpenAiEndpoint
 import com.kaiharimoto.mastertool.core.ai.wire.OpenAiStream
 import com.kaiharimoto.mastertool.core.ai.wire.OpenAiWire
 import com.kaiharimoto.mastertool.core.ai.wire.ThinkSplitter
+import com.kaiharimoto.mastertool.core.ai.wire.NoList
 import com.kaiharimoto.mastertool.core.ai.wire.Unreachable
 import com.kaiharimoto.mastertool.core.ai.wire.WireDialect
 import kotlinx.serialization.builtins.ListSerializer
@@ -64,6 +65,7 @@ internal object ParityAiWire {
                 put("text", e.text)
                 put("served", e.served)
             }
+            is BackendEvent.Spent, is BackendEvent.Taken -> error("no provider's stream says it")
             is BackendEvent.Delivered -> { put("k", "Delivered"); put("turn", ParityAiSession.turnText(e.turn)) }
             is BackendEvent.Failed -> { put("k", "Failed"); put("message", e.message); put("auth", e.auth); put("retryable", e.retryable) }
         }
@@ -354,6 +356,7 @@ internal object ParityAiWire {
             401 to """{"error":{"message":"Made-up key refused."}}""", 400 to """{"error":"Made-up words."}""", 500 to """{"message":"Made-up top."}""",
             502 to "<html>${"x".repeat(250)}</html>", 503 to "", 429 to "   ", 404 to """{"error":null,"message":"m"}""", 418 to """{"error":{"message":{"x":1}}}""",
             500 to """{"error":{"code":1}}""", 500 to """{"error":[1],"message":"from the top"}""", 500 to "[1]", 500 to """{"message":["x"]}""",
+            400 to """[{"error":{"code":400,"message":"Made-up key refused.","status":"MADE_UP"}}]""", 500 to "[]", 500 to """[[{"error":"Made-up words."}]]""", 500 to """[{"message":"first"},{"message":"second"}]""",
         ).let { all -> all + ParityStir.documents("refusals", all.map { it.second }).mapIndexed { i, t -> all[i % all.size].first to t } }.forEachIndexed { i, (status, body) ->
             cases += ParityCase(
                 "error ${i + 1}",
@@ -447,6 +450,18 @@ internal object ParityAiWire {
                 "say ${i + 1}",
                 buildJsonObject { put("op", "say"); put("url", url); put("message", opt(message)); put("kind", opt(kind)) },
                 buildJsonObject { put("said", Unreachable.say(url, message, kind)); put("host", Unreachable.host(url)) },
+            )
+        }
+        // What trying a key came to: the service refused it, is down, or was never reached.
+        listOf(
+            NoList(401, "HTTP 401: Made-up key"), NoList(403, "HTTP 403"), NoList(400, "HTTP 400: API key not valid"), NoList(503, "HTTP 503: Overloaded"), NoList(429, "HTTP 429: Slow down"),
+            NoList(404, "HTTP 404: page not found"), NoList(504, "HTTP 504: Gateway Timeout"), NoList(null, "api.made-up.example", "UnknownHostException"),
+            NoList(null, "timeout", "MadeUpTimeoutFault"), NoList(null, "Failed to connect to h"), NoList(null, "odd", "MadeUpFault"),
+        ).forEachIndexed { i, none ->
+            cases += ParityCase(
+                "key tried ${i + 1}",
+                buildJsonObject { put("op", "keyTried"); put("status", none.status?.let(::JsonPrimitive) ?: JsonNull); put("message", none.message); put("kind", opt(none.kind)) },
+                JsonPrimitive(Unreachable.keyTried("https://api.made-up.example/v1", none)),
             )
         }
         val secrets = listOf("made-up-1", " made-up-1-longer ", "seven77", "eight888", "", "made-up-1")

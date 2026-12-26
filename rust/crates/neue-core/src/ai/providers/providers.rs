@@ -448,7 +448,7 @@ pub fn available(provider: &Provider, os: Os) -> bool {
 }
 
 /// `Providers.recommended(provider, listed)`: the first of the provider's preferences that matches (a preview or an
-/// experiment last, the newest-looking first), else the first model listed.
+/// experiment last, the newest-looking first), else the first of the same family, else the first model listed.
 #[must_use]
 pub fn recommended(provider: &Provider, listed: &[String]) -> Option<String> {
     let usable = chat_models(listed);
@@ -460,7 +460,10 @@ pub fn recommended(provider: &Provider, listed: &[String]) -> Option<String> {
             return Some((*first).clone());
         }
     }
-    usable.first().cloned()
+    // None of those named: one of the same family before whatever stands first in the list.
+    let families: Vec<&str> = provider.prefer.iter().map(|p| p.split('-').next().unwrap_or(p)).collect();
+    let own = usable.iter().find(|m| families.iter().any(|family| kotlin::contains_ignore_case(m, family)));
+    own.or(usable.first()).cloned()
 }
 
 const NOT_CHAT: &[&str] = &[
@@ -473,9 +476,16 @@ const NOT_CHAT: &[&str] = &[
     "audio",
     "transcribe",
     "realtime",
+    "-live",
     "search-preview",
     "davinci",
     "babbage",
+    "aqa",
+    "veo-",
+    "lyria",
+    "sora",
+    "robotics",
+    "computer-use",
 ];
 
 /// `Providers.chatModels(listed)`: what a model list offers for chat, each once.

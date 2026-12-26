@@ -312,6 +312,7 @@ internal object EveryStore {
         put("backups/last-version.txt", "1.3.3", hand)
         put("backups/unread/neue.webs-1.json", "{\"webs\":", hand)
         put("sync/place.txt", "folder:/made/up", hand)
+        put("sync/kept/ai/MEMORY (from Made up) 1a2b3c4d.md", "- A made-up memory.\n", hand)
         put("recovered/Example Lanterns.ydkx", "#created by made-up\n#main\n$CARD\n#extra\n!side\n", hand)
         put("card-art/made-up.png", picture, hand)
         put("card-art-hd/made-up.png", picture, hand)

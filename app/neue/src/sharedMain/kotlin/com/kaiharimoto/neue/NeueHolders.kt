@@ -336,6 +336,17 @@ class NeueHolders(
     val labStarted: Boolean get() = labHolder.isInitialized()
 
     /**
+     * The settings, the webs and Prep on the disk as they are here; it throws where the disk refuses one. Sync asks before it writes down
+     * that they were agreed: one agreed and only in memory is gone with the app, and the older one would then go out as an edit.
+     */
+    suspend fun kept() {
+        layout.kept()
+        neue.kept()
+        webs.kept()
+        prep.kept()
+    }
+
+    /**
      * Everything waiting on a debounce written now, without waiting: the APK leaving the screen (the red team,
      * 2026-10). Only the deck and the slides were; a preference, a Prep note or a duel's last move typed just
      * before switching apps was lost when the system killed the process out of sight.
@@ -349,6 +360,17 @@ class NeueHolders(
         flushWorld()
         flushPresent()
         flushSeminar()
+    }
+
+    /**
+     * What is unsaved, saved, the deck whatever Auto save says: before a tablet is put away and the app killed in the background,
+     * and before an update, whose prompt only pauses the app and then ends it. Here and not the activity's, since [updates] holds
+     * it for as long as the process lives.
+     */
+    fun keepAll() {
+        if (builder.unkept()) builder.save(quiet = true)
+        // A slide's last edit (B12), and every other debounced save.
+        flushOutOfSight()
     }
 
     private val closingScope = Background.scope("closing", Dispatchers.IO)
@@ -634,7 +656,7 @@ class NeueHolders(
     private val amieOpen: Boolean get() = neue.prefs.ai.persona == com.kaiharimoto.mastertool.core.prefs.AiPrefs.PERSONA_CHESSY && ai.amie != null
 
     /** Chessy's takeover is playing (read without making the assistant when it never played). */
-    private val takeoverPlaying: Boolean get() = neue.prefs.ai.enabled && ai.takeovers.run != null
+    internal val takeoverPlaying: Boolean get() = neue.prefs.ai.enabled && ai.takeovers.run != null
 
     private fun takeoverBack() {
         if (ai.takeovers.now() < com.kaiharimoto.mastertool.core.ai.chessy.Takeover.AI_ON) ai.takeovers.skip() else ai.takeovers.dismiss()

@@ -196,9 +196,9 @@ impl App for Standing {
         self.its_schedules().pause(schedule, paused)
     }
 
-    fn confirm(&self, schedule: &str, print: &str, device: &str) -> Result<(), String> {
+    fn confirm(&self, schedule: &str, print: &str) -> Result<(), String> {
         self.its_schedules().confirm_from_remote(schedule, print)?;
-        (self.log)(&format!("Schedule {schedule} confirmed by the person, via remote: {device}."));
+        (self.log)(&format!("Schedule {schedule} confirmed by the person, from a paired phone."));
         Ok(())
     }
 

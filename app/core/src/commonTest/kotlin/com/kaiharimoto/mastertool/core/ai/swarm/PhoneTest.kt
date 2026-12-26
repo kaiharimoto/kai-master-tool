@@ -35,6 +35,23 @@ class SwarmFeedTest {
         listOf("transcript", "brief", "key", "secret", "after", "ops").forEach { assertFalse("\"$it\"" in text, it) }
     }
 
+    /** What is held for the person is on their phone however long ago it was, before what is only new (B819). */
+    @Test
+    fun whatIsHeldIsShownHoweverLongAgo() {
+        fun held(n: Int) = kept(n).copy(outcome = JournalOutcome.HELD)
+        val all = (1..25).map(::held) + (26..300).map { kept(it) }
+        val reversed = setOf(3)
+        val standing = KeepJournal.standing(all) + ("d4" to kept(301).copy(draft = "d4"))
+        val shown = SwarmFeed.shown(all, standing, reversed)
+        assertEquals(listOf(1, 2) + (5..22) + (241..300), shown.map { it.n })
+        val rows = shown.map { SwarmFeed.row(it.copy(reasons = List(4) { "x".repeat(300) }), "own-play", it.n in reversed, standing[it.draft]) }
+        val other = (1..30).map { SwarmFeed.row(held(it).copy(campaign = "c2"), "own-play", false) }
+        val back = SwarmFeed.decode(SwarmFeed.encode(SwarmFeed(journal = rows + other)))!!.journal
+        for (c in listOf("c1", "c2")) assertEquals(20, back.count { it.campaign == c && SwarmFeed.awaits(it) })
+        assertTrue(back.any { it.n == 300 } && back.size <= SwarmFeed.MOST_ROWS)
+        assertEquals(back.sortedByDescending { it.n }, back)
+    }
+
     @Test
     fun aRowsPrintIsWorkedOutFromWhatIsShown() {
         val r = SwarmFeed.row(kept(3), "own-play", false)

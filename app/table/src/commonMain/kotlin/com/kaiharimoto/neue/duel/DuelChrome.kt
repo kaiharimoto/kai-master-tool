@@ -219,7 +219,7 @@ private fun aimed(duels: Duels, s: DuelState, seat: Int): Boolean {
 @Composable
 fun AttackBand(duels: Duels, s: DuelState, l: DuelLayout, attacker: Int) {
     val hand = l.pile(l.bottom, PileKind.HAND) ?: l.field
-    val name = s.cards[attacker]?.let { duels.catalog.nameOf(it) } ?: return
+    val name = duels.nameShown(s, attacker) ?: return
     Row(
         // Over the near hand on the ground held for it, with no edge (NEUE-UI §6.9): the words, then the way out.
         Modifier.zIndex(BAND_Z).offset(l.field.left.dp, hand.top.dp).width(l.field.width.dp)
@@ -479,7 +479,11 @@ fun VerbStrip(duels: Duels, s: DuelState, l: DuelLayout, frames: List<CardFrame>
             ) {
                 // Upright on a phone the inspector is a drawer, and a finger had no way to it from the card (2026-10, the
                 // red team): Read it opens it, as Table ▾ › The card does.
-                if (touch && l.drawers) VerbChip("Read it", modifier = Modifier.fillMaxWidth()) { duels.drawer = "card" }
+                if (touch && l.drawers) VerbChip("Read it", modifier = Modifier.fillMaxWidth()) {
+                    duels.drawer = "card"
+                    // Put away behind it: the drawer shut, the next tap would press one of its verbs (B1034).
+                    duels.verbStrip = false
+                }
                 menu.verbs.forEachIndexed { i, v ->
                     val key = VERB_KEYS[v]?.let { DeskShortcuts.chordFor(it) }?.let(DeskShortcuts::kbd)
                     VerbChip(verbWords(v, s), key, strong = if (cursor == null) i == 0 else i == cursor, modifier = Modifier.fillMaxWidth()) { runVerbItem(duels, menu, i) }

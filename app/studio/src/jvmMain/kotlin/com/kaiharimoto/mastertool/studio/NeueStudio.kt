@@ -120,6 +120,7 @@ import com.kaiharimoto.neue.ai.previewVoice
 import com.kaiharimoto.neue.ai.askTune
 import com.kaiharimoto.neue.art.ArtCropping
 import com.kaiharimoto.neue.duel.Duels
+import com.kaiharimoto.neue.duel.TableNet
 import com.kaiharimoto.neue.duel.Replay
 import com.kaiharimoto.neue.duel.dice.DiceCarry
 import com.kaiharimoto.neue.duel.dice.RESTING
@@ -813,7 +814,7 @@ fun neueMain(args: Array<String>) {
                 println("[neue-studio] sync: ${decks.size} decks here: ${decks.joinToString { it.entry.name }}")
                 println("[neue-studio] sync: theme ${h.neue.prefs.theme}, ${h.webs.library.webs.size} webs, ai files ${java.io.File(com.kaiharimoto.neue.platform.Platform.dataDir, "ai").walkTopDown().count { it.isFile }}")
             }
-            // --book=pdf|slides|json|all: the sample reader's guide (the Las Vegas Labrynth as a book) written to shots/ (1.0.67);
+            // --book=pdf|slides|json|all: the sample reader's guide (a Labrynth list as a book) written to shots/ (1.0.67);
             // --book-sample=textbook: the sample with the textbook's chapters (docs/guide/TEXTBOOK.md).
             map["book"]?.let { which ->
                 val book = if (map["book-sample"] == "textbook") BookSample.textbook else BookSample.labrynth
@@ -1961,7 +1962,7 @@ The long reasons sit under the first table only where they must; the third is to
                     title = "Learn from a deck profile",
                     connection = "anthropic-demo",
                     turns = listOf(
-                        ChatTurn.user("Learn the deck from this deck profile: https://youtu.be/fE-RsenvS5I"),
+                        ChatTurn.user("Learn the deck from this deck profile: https://youtu.be/aB-CdefgH1I"),
                         ChatTurn(
                             com.kaiharimoto.mastertool.core.ai.Role.USER,
                             listOf(Part.ToolResult("t-video", "watch_video", "{}", isError = true, summary = "Watching a video needs a Gemini API key")),
@@ -2798,6 +2799,7 @@ private var studioDrills: List<Judged>? = null
 
 /** The duel as the guest's seat is sent it over the network, its own view only (`--duel-net=guest`); [peer] is who hosts it. */
 private fun studioGuest(h: NeueHolders, peer: String) {
+    studioLinked(h)
     val g = h.duel.game!!
     val u = DuelHost.update(g, 1, 0, g.header.seed, h.duel.catalog)
     h.duel.role = Duels.NetRole.GUEST
@@ -2809,6 +2811,13 @@ private fun studioGuest(h: NeueHolders, peer: String) {
     h.duel.bottom = 1
 }
 
+/** The other device is there, as far as the table's words go: with no network under it the peer would read as gone. */
+private fun studioLinked(h: NeueHolders) {
+    h.duel.network = object : TableNet by h.duel.network {
+        override val linked: Boolean get() = true
+    }
+}
+
 /** A table of two devices with no network under it (`--duel-net`): what its row and New duel say of it. */
 private fun studioNet(h: NeueHolders, how: String, peer: String) {
     if (how == "guest") return studioGuest(h, peer)
@@ -2818,6 +2827,7 @@ private fun studioNet(h: NeueHolders, how: String, peer: String) {
         "host" -> { d.netCode = "K7Q2-M9XA-3FBCP"; d.netStatus = "Waiting for someone to join"; d.setupOpen = true }
         "join" -> { d.netStatus = "Joining\u2026"; d.setupOpen = true }
         else -> {
+            studioLinked(h)
             d.peer = peer
             d.netStatus = "Playing $peer over the network"
             val g = d.game!!

@@ -117,6 +117,8 @@ fn weigh(game: &DuelGame, d: &Decision, with: &Judge<'_>) -> Result<Judged, Thro
         chance: with.version.chance,
         hold: with.version.hold,
         canonical: with.version.ties == search_version::CANONICAL,
+        // The search Sets all it can before it ends a turn; who ended theirs with a card still to Set is weighed at that.
+        bare: decisions::matches(d, &Root::End(Vec::new()), &s),
         ..Ask::new(with.strength.worlds(), with.strength.moves())
     };
     let r = regret::decide(&Seen::of(&before, d.seat, kit, brief::SELF), with.prior, kit, &ask);

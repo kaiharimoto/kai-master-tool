@@ -48,7 +48,7 @@ class CrewMemoryTest {
         val java = File(System.getProperty("java.home"), "bin/java").path
         val command = listOf(
             java, "-Xmx4g", "-Djava.awt.headless=true", "-Duser.home=" + System.getProperty("user.home"),
-            "-cp", System.getProperty("java.class.path"), CrewMemoryProbe::class.java.name, (System.getenv("NEUE_CREWS") ?: "6"), mode,
+            "-cp", System.getProperty("java.class.path"), CrewMemoryProbe::class.java.name, (System.getenv("NEUE_CREWS") ?: "12"), mode,
         )
         val process = ProcessBuilder(command).redirectErrorStream(true).start()
         val out = process.inputStream.bufferedReader().readText()
@@ -57,6 +57,8 @@ class CrewMemoryTest {
         lines.forEach { println(it) }
         check(lines.size >= 4) { "the probe failed: ${out.takeLast(4000)}" }
         // The first crew warms the process (classes, compiled code, the allocator's arenas); after it, what each crew leaves.
+        // The reading after the second is one of a figure that wanders by some 30 MB as it settles: over ten crews that is 3 MB a
+        // crew, over the four there were it was the bound itself, with nothing left by any crew from the third on (25 December).
         val anon = lines.map { Regex("""anonymous (\d+) MB""").find(it)!!.groupValues[1].toLong() }
         val perCrew = (anon.last() - anon[2]).toDouble() / (anon.size - 3)
         println("CREW MEMORY ($mode): ${"%.1f".format(perCrew)} MB a crew after the second")

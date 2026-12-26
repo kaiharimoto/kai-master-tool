@@ -1,7 +1,7 @@
 //! What the policy asks of the crews and writes down for them (`AiHost.run`, `dispatch`, `CrewReviews`): under a double that
 //! remembers all it is told, over tools that only say what reached them, so that nothing but the policy is judged here.
 
-mod common;
+use neue_pages_common as common;
 
 use std::sync::{Arc, Mutex};
 use std::task::Poll;
@@ -13,7 +13,7 @@ use neue_core::ai::chat::{AiSession, ToolResult, ToolUse};
 use neue_core::ai::crew::agent_role::{self, AgentRole};
 use neue_core::ai::crew::claim_board::Claim;
 use neue_core::ai::crew::knowledge_reach::KnowledgeReach;
-use neue_core::ai::crew::run_profile::RunProfile;
+use neue_core::ai::crew::run_profile::{PARTS_MAX, RunProfile};
 use neue_core::json::{self, Element, Object, parse};
 use neue_core::kotlinx::{self, Config, Typed};
 use neue_core::model::card::{Card, CardId, Format};
@@ -1791,7 +1791,7 @@ fn a_line_is_played_on_its_own_duel_alone() {
 fn a_blank_moment_is_now() {
     let mut u = dealt();
     let said = u.panel("duel_act", r#"{"ops":["say one"],"pace_ms":0,"at":" "}"#);
-    assert!(!said.is_error && said.content.contains("Played all 1 steps"), "{}", said.content);
+    assert!(!said.is_error && said.content.contains("Played all 1 step"), "{}", said.content);
 }
 
 /// A house ruling that could not be written is not said to be kept, one that could not be taken out is not said to be none, and
@@ -1851,4 +1851,14 @@ fn a_rubric_that_cannot_be_read_is_not_written_over() {
         assert!(said.is_error && said.content.contains("could not be read"), "{}", said.content);
     }
     assert!(rubric.is_dir());
+}
+
+/// A crew may be given forty parts, and a plan that kept twenty items could never have marked them all.
+#[test]
+fn a_plan_keeps_every_part_a_crew_may_have_and_its_own_items() {
+    let mut w = Window::desk(PageId::Builder);
+    let items = |n: usize| (0..n).map(|i| format!("\"[x] Part {i}\"")).collect::<Vec<_>>().join(",");
+    let mut asked = |n: usize| common::mapper::asked(&mut w, "todo_write", &format!(r#"{{"items":[{}]}}"#, items(n))).1;
+    assert_eq!(asked(PARTS_MAX + 20), "Plan shown: 60 of 60 done.");
+    assert_eq!(asked(90), "Plan shown: 60 of 60 done.");
 }

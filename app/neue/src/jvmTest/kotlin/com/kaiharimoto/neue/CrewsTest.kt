@@ -543,6 +543,17 @@ class CrewsTest {
         assertTrue(session.turns.last().text.contains("report for"), session.turns.last().text)
         sched.tick(now = 11 * 60 * 60_000L + 1)
         assertTrue(sched.read().first { it.id == "mine" }.lastConversation != conv, "a new conversation for each run")
+        // The clock put back: its rhythm goes from there once it has stood so for an hour, and nobody else's schedule is touched (B418).
+        val before = sched.read().map { if (it.id == "theirs") it.copy(lastRun = 9_000_000L) else it }
+        h.ai.files.write(Schedules.PATH, Schedules.write(before))
+        repeat(Schedules.AHEAD_TICKS - 1) { sched.tick(now = 7_000) }
+        assertEquals(before, sched.read(), "a clock behind for less changes nothing")
+        // Right for a tick, and it is counted from the beginning.
+        sched.tick(now = 11 * 60 * 60_000L + 2)
+        repeat(Schedules.AHEAD_TICKS - 1) { sched.tick(now = 7_000) }
+        assertEquals(before, sched.read())
+        sched.tick(now = 7_000)
+        assertEquals(before.map { if (it.id == "mine") it.copy(lastRun = 7_000L) else it }, sched.read())
     }
 
     /**
@@ -568,8 +579,12 @@ class CrewsTest {
         val crews = File(h.ai.files.root, CrewLog.FOLDER)
         withTimeout(5_000) { while (crews.walkTopDown().none { it.name.startsWith("log-") }) delay(20) }
 
+        // What sync put aside of Ai's own files goes with them.
+        val aside = File(h.ai.files.root.absoluteFile.parentFile, "sync/kept/ai/SOUL (from Desk) 1a2b3c4d.md").apply { parentFile.mkdirs(); writeText("the other version") }
+
         h.ai.forgetEverything()
 
+        assertTrue(!aside.exists(), "the other version of its voice")
         assertEquals(listOf("f-theirs"), Schedules.read(h.ai.files.read(Schedules.PATH)).map { it.id }, "the other desk's kept")
         delay(300)
         assertTrue(!crews.exists() || crews.walkTopDown().none { it.isFile }, "no crew log or transcript left: ${crews.walkTopDown().toList()}")
@@ -1109,10 +1124,10 @@ class CrewsTest {
         val changed = shown.copy(profile = RunProfile.preset(RunProfile.FREE_HAND))
         h.ai.files.write(Schedules.PATH, Schedules.write(listOf(changed)))
         h.ai.files.write(Schedules.CONFIRMED_PATH, Schedules.writeConfirmed(emptyMap()))
-        val refused = sched.confirmFromRemote("r1", Schedules.print(shown), "Kai's phone")
+        val refused = sched.confirmFromRemote("r1", Schedules.print(shown))
         assertTrue(refused != null && "changed since" in refused, "$refused")
         assertTrue(!sched.runsHere(sched.read().single()))
-        assertEquals(null, sched.confirmFromRemote("r1", Schedules.print(changed), "Kai's phone"))
+        assertEquals(null, sched.confirmFromRemote("r1", Schedules.print(changed)))
         assertTrue(sched.runsHere(sched.read().single()))
     }
 
@@ -1169,6 +1184,25 @@ class CrewsTest {
         crew.rootBusy()
         crew.rootDone("answered")
         withTimeout(5_000) { while (!crew.ended) delay(20) }
+    }
+
+    /** B474: the root's last words are on the disk before its crew's log says that the run is over. */
+    @Test
+    fun aRunIsNotOverBeforeItsRootsWordsAreKept() = runBlocking {
+        val h = TestHolders.make(scope)
+        val id = "s-kept-" + UUID.randomUUID()
+        val crew = night(h, id, ChatTurn.user("Go on"))
+        withTimeout(30_000) { while (crew.snapshot().task("t1")?.state != TaskState.DONE) delay(20) }
+        val kept = CompletableDeferred<Unit>()
+        h.ai.saved = { kept.await() }
+        h.ai.crews.rootDone(id, "answered")
+        withTimeout(5_000) { while (!crew.ended) delay(20) }
+        delay(300)
+        val dir = File(File(h.ai.files.root, CrewLog.FOLDER), id)
+        fun over() = dir.listFiles().orEmpty().filter { it.name.startsWith("log-") }.any { f -> CrewLog.read(f.readText()).any { it.state == CrewEntry.OVER } }
+        assertEquals(false, over(), "an app ended now is to ask for them again")
+        kept.complete(Unit)
+        withTimeout(5_000) { while (!over()) delay(20) }
     }
 
     /** B459: a root that had said its last words is done, and the run ends with its agents, not when its clock runs out. */

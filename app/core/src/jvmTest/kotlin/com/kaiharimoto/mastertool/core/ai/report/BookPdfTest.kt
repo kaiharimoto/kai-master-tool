@@ -148,4 +148,16 @@ class BookPdfTest {
         assertEquals(ids.size, ids.distinct().size)
         assertTrue(ids.none { it.isBlank() })
     }
+
+    /** A page headed "Sources" closed a guide that has none (B167): the day it was updated stands under its last words. */
+    @Test
+    fun aGuideWithNoSourcesHasNoPageOfThem() {
+        fun words(b: GuideBook) = BookPdf.recorded(b, type).map { p -> p.flat().filterIsInstance<Drawing.Text>().map { it.text } }
+        val none = words(book.copy(sources = emptyList()))
+        assertTrue(none.flatten().none { it == "Sources" } && "Updated 1 October 2026" in none.last())
+        val some = words(book.copy(sources = listOf("The app's own")))
+        assertEquals(none.size + 1, some.size)
+        assertTrue("Sources" in some.last() && "Updated 1 October 2026" in some.last())
+        assertTrue(words(GuideBook("Bare")).last().any { it.startsWith("Updated") })
+    }
 }

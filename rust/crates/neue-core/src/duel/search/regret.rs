@@ -71,6 +71,8 @@ pub struct Ask {
     pub order: Rc<dyn MovePrior>,
     /// `canonical`: ties broken by a canonical key.
     pub canonical: bool,
+    /// `bare`: ending the turn with nothing Set is weighed too (B174), for a review of somebody who did.
+    pub bare: bool,
 }
 
 impl Ask {
@@ -86,6 +88,7 @@ impl Ask {
             hold: worlds::HOLD_BACK,
             order: map_search::none(),
             canonical: false,
+            bare: false,
         }
     }
 }
@@ -171,6 +174,7 @@ pub fn decide(seen: &Seen, prior: &Prior, kit: &GoldfishKit, ask: &Ask) -> Decis
                 soft: true,
                 hold: answering,
                 prior: tried.clone(),
+                bare: ask.bare,
                 ..Settings::default()
             },
         );

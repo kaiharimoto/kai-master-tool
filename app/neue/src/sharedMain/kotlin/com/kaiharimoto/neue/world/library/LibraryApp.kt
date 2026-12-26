@@ -84,8 +84,8 @@ private val DAY = SimpleDateFormat("d MMM yyyy")
 fun LibraryApp(h: NeueHolders, modifier: Modifier = Modifier) {
     val lib = h.world.library
     val phone = LocalPhone.current
-    // The catalogue, read when the window opens and when the decks it names change: a list of files, never their text.
-    LaunchedEffect(Unit) {
+    // The catalogue, read when the window opens and when Ai may have written one of them: a list of files, never their text.
+    LaunchedEffect(h.ai.bookVersion, h.ai.running) {
         val decks = h.deps.deckRepository.all().associate { it.entry.id to it.entry.name }
         val webs = h.webs.library.webs.associate { it.id to it.name }
         if (lib.deck == null) {

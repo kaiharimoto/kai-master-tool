@@ -262,6 +262,7 @@ pub fn kotlinx_typed(input: &Value) -> Value {
             "writeSample" => written(&samples()[which()], &config),
             "writeDrawing" => written(&drawings()[which()], &config),
             "readComputed" => outcome(kotlinx::decode::<Computed>(text(), &config)),
+            "readNamed" => outcome(kotlinx::decode::<kotlinx::Map<String, Computed>>(text(), &config)),
             "writeComputed" => written(&computed()[which()], &config),
             other => panic!("no op {other:?}"),
         };

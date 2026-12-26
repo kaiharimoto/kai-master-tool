@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 
 /// The files that say when a tick is next wanted, and what ends it.
 const WAKES: &[(&str, &str)] = &[
+    ("neue-host/src/background.rs", "never: it is handed the window's waker, for work that breaks down behind it"),
     (
         "neue-pages/src/ai/face.rs",
         "the assistant's faces that are laid out, each its next step while somebody is there; then once, to fall asleep, and \
@@ -215,6 +216,11 @@ const SLEEPS: &[(&str, usize, &str)] = &[
     ("neue-pages/src/world/known.rs", 1, "for the typing to pause, until it does or the asking is stopped"),
     ("neue-prior/src/desk.rs", 1, "for a Python to say its version, until it does or its time is up"),
     ("neue-prior/src/process.rs", 4, "for the trainer the person started, until it ends, is stopped or its time is up"),
+    (
+        "neue-profile/src/lib.rs",
+        1,
+        "for whoever reads a file of keys to let it go as it is replaced, three times at most",
+    ),
     ("neue-profile/src/lock.rs", 1, "for the app before this one to let its folder go, a few seconds at most"),
     ("neue-script/src/python.rs", 5, "for a Python the person allowed, until it ends, is stopped or its time is up"),
     ("neue-script/src/run.rs", 1, "for a script, until it ends, is stopped or its time is up"),
@@ -285,6 +291,7 @@ const ASKS: &[(&str, &str, usize, &str)] = &[
     ("wake(", "neue-android/src/voice.rs", 1, "Java is asked to listen or to read"),
     ("wake(", "neue-app/src/operator.rs", 1, "what Claude's desk says of itself is another"),
     ("wake(", "neue-core/src/look/material/cadence.rs", 1, "where Material's own clock is woken, and no window"),
+    ("wake(", "neue-host/src/background.rs", 1, "work behind the window broke down, and a note says it"),
     ("wake(", "neue-host/src/companion.rs", 1, "the match was kept, or could not be"),
     (
         "wake(",
@@ -395,12 +402,14 @@ fn crates() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("..").canonicalize().expect("the crates")
 }
 
-/// Every source under `dir`, but a file of tests alone (`talk_tests.rs`).
+/// Every source under `dir`, but a file or a folder of tests alone (`talk_tests.rs`, `evening_tests/`).
 fn sources(dir: &Path, out: &mut Vec<PathBuf>) {
     for entry in fs::read_dir(dir).expect("a folder of sources") {
         let path = entry.expect("a file").path();
         if path.is_dir() {
-            sources(&path, out);
+            if !path.to_string_lossy().ends_with("_tests") {
+                sources(&path, out);
+            }
         } else if path.extension().is_some_and(|e| e == "rs") && !path.to_string_lossy().ends_with("_tests.rs") {
             out.push(path);
         }

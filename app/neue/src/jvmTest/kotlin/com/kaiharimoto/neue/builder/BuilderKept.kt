@@ -85,7 +85,7 @@ internal class BuilderKept : Part {
             "ai saves" -> s.save(quiet = true)
             "back" -> app.notes[step[1] as Int].undo!!()
             // Auto save's turn, a moment after the last change (`NeueApp`'s `AutoSave`).
-            "due" -> if (app.h.neue.prefs.autoSave && s.dirty && !(s.deckId == null && s.deck.totalCards == 0)) s.save(quiet = true)
+            "due" -> if (app.h.neue.prefs.autoSave && s.unkept()) s.save(quiet = true)
             "closing" -> s.owed()?.let { owed -> runBlocking { owed.write() }; owed.told() }
             "undo" -> s.undo()
             "groups" -> app.h.setGroups(step[1] as Boolean)

@@ -3,6 +3,7 @@ package com.kaiharimoto.neue
 import com.kaiharimoto.mastertool.core.model.Card
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.model.Deck
+import com.kaiharimoto.mastertool.core.search.CardIndex
 import com.kaiharimoto.mastertool.core.shootout.model.Answer
 import com.kaiharimoto.mastertool.core.shootout.store.ShootoutCodec
 import com.kaiharimoto.mastertool.core.shootout.store.ShootoutPaths
@@ -92,6 +93,58 @@ class ShootoutDeckTest {
         assertTrue(s.bench!!.own.contains(pool[45].id.value))
         assertEquals("a", s.deckId)
         until("the results of them, on the page still") { s.results.let { it != null && it !== before } }
+    }
+
+    /** Opened before the pool was read, as on a first run: an artwork is its own card then, and one with the others after. */
+    @Test
+    fun aDeckIsReadAgainOnceThePoolIsThere() = on("a") { h, s ->
+        s.read(null)
+        val first = pool[0].id.value
+        assertEquals(pool[1].id.value, s.bench!!.canonical(pool[1].id.value))
+        val bench = s.bench
+        // The second card is now an artwork of the first.
+        h.builder.adoptIndex(CardIndex.build(listOf(pool[0].copy(alternateIds = listOf(pool[0].id, pool[1].id))) + pool.drop(2)))
+        s.follow()
+        until("the bench of it") { !s.loading && s.bench !== bench && s.bench != null }
+        assertEquals(first, s.bench!!.canonical(pool[1].id.value))
+    }
+
+    /** B129: coming back to the results of the builder's own deck, they are there still when nothing has changed. */
+    @Test
+    fun theResultsStandWhenThePageIsComeBackTo() = on("a") { h, s ->
+        s.read(null)
+        s.showResults()
+        until("the results") { !s.thinking && s.results != null }
+        val before = s.results
+        s.follow()
+        repeat(40) { assertSame(before, s.results, "nothing changed, and they are never put away"); delay(10) }
+        // Another deck in the builder is the page's, and its results come after it.
+        h.builder.load("b")
+        until("the other deck") { h.builder.deckId == "b" }
+        s.follow()
+        until("its results") { s.readDeck == "b" && s.results.let { it != null && it !== before } }
+        assertEquals(Shootouts.View.RESULTS, s.view)
+    }
+
+    /** B1080: a deck opened in the builder while hands are dealt is the page's once it is on its setup again, and not before. */
+    @Test
+    fun aDeckOpenedWhileHandsAreDealtIsThePagesOnItsSetup() = on("a") { h, s ->
+        s.read(null)
+        s.start()
+        until("a hand") { !s.thinking && s.proposal != null }
+        h.builder.load("b")
+        until("the other deck") { h.builder.deckId == "b" }
+        s.follow()
+        assertTrue(s.running, "nothing under its feet")
+        assertEquals("a", s.deckNamed)
+        s.stop()
+        until("the results") { !s.thinking && s.results != null }
+        assertEquals("a" to "a", s.readDeck to s.deckNamed)
+        s.toggleResults()
+        until("the other deck's bench") { !s.loading && s.readDeck == "b" }
+        assertEquals("b", s.deckNamed)
+        assertNull(s.results)
+        assertEquals(Shootouts.View.SETUP, s.view)
     }
 
     private fun File.hands() = ShootoutCodec.decode(readText())!!.trials.map { it.id }

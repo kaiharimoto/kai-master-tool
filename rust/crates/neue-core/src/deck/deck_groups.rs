@@ -83,12 +83,12 @@ impl DeckGroups {
         out
     }
 
-    /// `remove`: the group gone and its cards free; and the Fitted order with it, which Kotlin does not carry over.
+    /// `remove`: the group gone and its cards free; the Fitted order of the rest stays.
     #[must_use]
     pub fn remove(&self, id: &str) -> Self {
         let groups = self.groups.iter().filter(|g| g.id != id).cloned().collect();
         let assignments = self.assignments.iter().filter(|(_, group)| group != id).cloned().collect();
-        Self { groups, assignments, fitted: Vec::new() }
+        Self { groups, assignments, fitted: self.fitted.clone() }
     }
 
     /// `reorder`: the group moved to `to` among the others as they are shown, all of them numbered anew.

@@ -492,16 +492,17 @@ private fun DeckRow(
             Box(Modifier.onGloballyPositioned { moreAt = it.boundsInWindow().bottomLeft + Offset(0f, 4f) }) {
                 Action("More", { onMenu(moreAt) }, opens = true)
             }
+        } else if (touch) Row(Modifier.weight(1f)) {
+            // A finger filters by tag from the page's own tag strip; here they are words. More holds the actions on a tablet too,
+            // beside them: over them neither could be read (B968).
+            Box(Modifier.weight(1f)) { TagWords(tags, tagFilter, null) }
+            var moreAt by remember { mutableStateOf(Offset.Zero) }
+            Box(Modifier.onGloballyPositioned { moreAt = it.boundsInWindow().bottomLeft + Offset(0f, 4f) }) {
+                Action("More", { onMenu(moreAt) }, opens = true)
+            }
         } else Box(Modifier.weight(1f)) {
-            // A finger filters by tag from the page's own tag strip; here they are words.
-            TagWords(tags, tagFilter, if (touch) null else ({ tag -> onTag(tag) }))
-            // On a tablet More holds the actions too.
-            if (touch) {
-                var moreAt by remember { mutableStateOf(Offset.Zero) }
-                Box(Modifier.align(Alignment.TopEnd).onGloballyPositioned { moreAt = it.boundsInWindow().bottomLeft + Offset(0f, 4f) }) {
-                    Action("More", { onMenu(moreAt) }, opens = true)
-                }
-            } else if (hovered) {
+            TagWords(tags, tagFilter) { tag -> onTag(tag) }
+            if (hovered) {
                 // In a window with no room for all of them, More holds them, or the last had no width (B312).
                 WholeOrElse(
                     Modifier.align(Alignment.TopEnd),
@@ -543,16 +544,19 @@ private fun WholeOrElse(modifier: Modifier, whole: @Composable () -> Unit, other
 
 /** A deck's tags as words with `·` between them (board `02-decks`); the one filtered by in Medium, each a press that filters. */
 @Composable
-private fun TagWords(tags: List<String>, filter: String?, onTag: ((String) -> Unit)?) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
+internal fun TagWords(tags: List<String>, filter: String?, onTag: ((String) -> Unit)?) {
+    // On to a second line where one has no room for them: the last was cut to nothing (B958).
+    FlowRow {
         tags.forEachIndexed { i, tag ->
-            if (i > 0) Words(" · ", quiet = true)
-            Words(
-                tag,
-                if (onTag == null) Modifier else Modifier.cursorPointer(caption = if (tag == filter) "Clear" else "Filter", showsWords = true).muClickable { onTag(tag) },
-                medium = tag == filter,
-                maxLines = 1,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Words(
+                    tag,
+                    if (onTag == null) Modifier else Modifier.cursorPointer(caption = if (tag == filter) "Clear" else "Filter", showsWords = true).muClickable { onTag(tag) },
+                    medium = tag == filter,
+                    maxLines = 1,
+                )
+                if (i < tags.lastIndex) Words(" · ", quiet = true)
+            }
         }
     }
 }

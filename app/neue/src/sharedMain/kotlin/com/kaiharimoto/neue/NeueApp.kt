@@ -36,6 +36,11 @@ import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -54,6 +59,7 @@ import com.kaiharimoto.mastertool.core.motion.Tilt
 import com.kaiharimoto.mastertool.core.offline.Offline
 import com.kaiharimoto.mastertool.core.prefs.NeuePreferences
 import com.kaiharimoto.mastertool.core.update.DesktopOs
+import com.kaiharimoto.mastertool.core.update.ReleaseNotesText
 import com.kaiharimoto.neue.ai.AiPanel
 import com.kaiharimoto.neue.ai.AiSetupScreen
 import com.kaiharimoto.neue.ai.ContextPanel
@@ -124,6 +130,7 @@ import com.kaiharimoto.neue.kit.LocalTouchFirst
 import com.kaiharimoto.neue.kit.MenuLayer
 import com.kaiharimoto.neue.kit.Notice
 import com.kaiharimoto.neue.kit.NuDialog
+import com.kaiharimoto.neue.kit.NuText
 import com.kaiharimoto.neue.kit.OverlayLayer
 import com.kaiharimoto.neue.kit.ProvideTextMenus
 import com.kaiharimoto.neue.kit.Words
@@ -167,12 +174,14 @@ import com.kaiharimoto.neue.shootout.ShootoutPage
 import com.kaiharimoto.neue.site.SitePublishDialog
 import com.kaiharimoto.neue.start.StartScreen
 import com.kaiharimoto.neue.theme.LocalMaterialGround
+import com.kaiharimoto.neue.theme.LocalNuFonts
 import com.kaiharimoto.neue.theme.MaterialGround
 import com.kaiharimoto.neue.theme.Nu
 import com.kaiharimoto.neue.theme.NuGrid
 import com.kaiharimoto.neue.theme.NuLook
 import com.kaiharimoto.neue.theme.NuMotion
 import com.kaiharimoto.neue.theme.NuTheme
+import com.kaiharimoto.neue.theme.NuType
 import com.kaiharimoto.neue.theme.materialPointer
 import com.kaiharimoto.neue.theme.rememberMaterialGround
 import com.kaiharimoto.neue.update.NeueUpdates
@@ -278,7 +287,7 @@ private fun ShellIn(h: NeueHolders) {
     val immersive = neue.immersive
     // The tablet's haptics: nothing on the desk (touch swarm, rec 13).
     neue.feel = com.kaiharimoto.neue.kit.rememberFeel()
-    val pinned = neue.railPinned && !immersive
+    val pinned = neue.indexStands
     // How tall the folded bars are when out, measured, so the pointer knows when it has left them.
     val measured = remember { FoldedBars() }
 
@@ -434,7 +443,10 @@ private fun ShellIn(h: NeueHolders) {
                 val phone = neue.phone
                 val phoneTall = phone && neue.posture.isTall
                 Column(Modifier.fillMaxSize()) {
-                    if (!immersive) titleBar()
+                    // An answer typed at the duel's table on a phone lying down has the bar's room too: the soft keyboard takes two
+                    // thirds of the screen there (B1060).
+                    val answering = phone && !phoneTall && imeOpen && neue.page == Page.DUEL && h.duel.shortcutPart.question != null
+                    if (!immersive && !answering) titleBar()
                     Row(Modifier.weight(1f).fillMaxWidth()) {
                         if (phone && !phoneTall && !immersive) {
                             TabBar(neue, vertical = true, onSearch = { neue.paletteOpen = true })
@@ -745,7 +757,7 @@ private fun PoolSource(h: NeueHolders) {
 /**
  * Auto save (kai, 1.0.18): while it is on, a deck that has changed is saved a
  * second and a half after the last change — quietly, because a toast after every
- * edit would be noise. An empty deck that was never saved is left alone, or
+ * edit would be noise. An empty deck that nobody named is left alone, or
  * starting a new deck would put an empty one in the library.
  */
 @Composable
@@ -753,8 +765,7 @@ private fun AutoSave(h: NeueHolders) {
     val state = h.builder
     val on = h.neue.prefs.autoSave
     LaunchedEffect(on, state.dirty, state.deck, state.deckName, state.groups, state.goals) {
-        if (!on || !state.dirty) return@LaunchedEffect
-        if (state.deckId == null && state.deck.totalCards == 0) return@LaunchedEffect
+        if (!on || !state.unkept()) return@LaunchedEffect
         delay(1_500)
         state.save(quiet = true) { h.decksReload++ }
     }
@@ -822,9 +833,11 @@ private fun UpdateDialog(updates: NeueUpdates) {
     ) {
         Box(Modifier.heightIn(max = 360.dp).fillMaxWidth()) {
             SelectionContainer {
-                Words(
-                    update.release.notes.ifBlank { "No notes for this release." },
+                NuText(
+                    releaseWords(update.release.notes),
                     Modifier.verticalScroll(rememberScrollState()),
+                    style = NuType.text(LocalNuFonts.current),
+                    color = Nu.colors.ink,
                 )
             }
         }
@@ -832,6 +845,15 @@ private fun UpdateDialog(updates: NeueUpdates) {
             // Words and a figure, the bar gone (§6.15).
             Working("Downloading", updates.progress?.let { "${(it * 100).toInt()}%" } ?: "Starting", Modifier.padding(top = NuGrid.line))
         }
+    }
+}
+
+/** A release's notes in plain words, their headings in the medium weight: no markdown is shown as it is written (B1086). */
+internal fun releaseWords(notes: String): AnnotatedString = buildAnnotatedString {
+    val lines = ReleaseNotesText.lines(notes).ifEmpty { listOf(ReleaseNotesText.Line("No notes for this release.")) }
+    lines.forEachIndexed { i, line ->
+        if (i > 0) append('\n')
+        if (line.heading) withStyle(SpanStyle(fontWeight = FontWeight.Medium)) { append(line.text) } else append(line.text)
     }
 }
 

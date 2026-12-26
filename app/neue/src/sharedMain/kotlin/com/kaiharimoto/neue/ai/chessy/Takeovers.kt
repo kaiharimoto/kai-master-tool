@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import com.kaiharimoto.mastertool.core.ai.chessy.CHESSY_NAME
 import com.kaiharimoto.mastertool.core.ai.chessy.Takeover
@@ -41,6 +42,9 @@ class Takeovers(private val ai: AiState) {
     // on a phone, the chat put away for the takeover, to come back when Ai does
     private var chatBack = false
 
+    // on the desk, the field being typed into as she broke in: it has the keyboard back after (B164). A finger's stays down.
+    private var typed: FocusRequester? = null
+
     private var pcm: ShortArray? = null
     private var rendering: Job? = null
     private var playing: Playing? = null
@@ -58,6 +62,7 @@ class Takeovers(private val ai: AiState) {
         run = Run(System.nanoTime(), at)
         t = at
         ai.h.neue.menu = null
+        typed = ai.h.textFocus.field.takeIf { !ai.h.neue.touchFirst } ?: typed
         // on a phone the chat covers the app (kai: "close the ai chat window and show the deck builder and open it back up
         // when Ai returns"): it is put away, the builder shown for her to break into, and the chat comes back with Ai
         val neue = ai.h.neue
@@ -100,6 +105,8 @@ class Takeovers(private val ai: AiState) {
         run = null
         layer = null
         if (chatBack) chatReturns()
+        typed?.let(ai.h.textFocus::giveBack)
+        typed = null
         val persona = if (keep) AiPrefs.PERSONA_CHESSY else AiPrefs.PERSONA_AI
         ai.h.neue.update { it.copy(ai = it.ai.copy(persona = persona, takeover = AiPrefs.TAKEOVER_SEEN)) }
         ai.h.neue.note = Note(

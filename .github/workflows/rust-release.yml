@@ -217,7 +217,7 @@ jobs:
           name: package-${{ matrix.name }}
           path: ${{ runner.temp }}/out/*
           if-no-files-found: error
-          retention-days: 7
+          retention-days: ${{ inputs.publish && 7 || 30 }}
 
       # The very FFmpeg that was packed, with this system's own encoders. No camera or microphone is asked for: a made-up take stands
       # in for one. Each says which encoder it used.
@@ -233,7 +233,8 @@ jobs:
           if [ "${{ matrix.name }}" = windows ]; then NEUE_FFMPEG=$(cygpath -w "$NEUE_FFMPEG"); fi
           ran() { # <how many there are to be> <what cargo is to test>...
             local wanted=$1; shift
-            cargo test --locked "$@" -- --ignored --nocapture 2>&1 | tee "$RUNNER_TEMP/said.txt"
+            # One after the other: a camera is held to its pace, which an hour's video beside it on three cores takes from it.
+            cargo test --locked "$@" -- --ignored --nocapture --test-threads=1 2>&1 | tee "$RUNNER_TEMP/said.txt"
             # A test that is not there on this system would pass by not being run.
             grep -q "^test result: ok. $wanted passed" "$RUNNER_TEMP/said.txt" || { echo "::error::not $wanted tests"; exit 1; }
           }
@@ -274,6 +275,8 @@ jobs:
         run: |
           set -euo pipefail
           [ -n "$GOOGLE_OAUTH_CLIENT_ID" ] && [ -n "$GOOGLE_OAUTH_CLIENT_SECRET" ] || { echo "::error::no Google registration: Drive would not sync"; exit 1; }
+          # What is fetched may be asked for again; what is signed is signed once.
+          "$GITHUB_WORKSPACE/tools/rewrite/gradle-again.sh" "$RUNNER_TEMP/fetched.log" -p apk readyToSign -PneueTakesOver="$VERSION"
           gradle -p apk assembleTakesOver -PneueTakesOver="$VERSION" --console=plain 2>&1 | tee "$RUNNER_TEMP/build.log"
           grep -q 'BUILD SUCCESSFUL' "$RUNNER_TEMP/build.log"
           mkdir -p "$RUNNER_TEMP/out"
@@ -297,12 +300,15 @@ jobs:
           name: package-android
           path: ${{ runner.temp }}/out/*.apk
           if-no-files-found: error
-          retention-days: 7
+          retention-days: ${{ inputs.publish && 7 || 30 }}
 
   # What is published, on a machine that did not build it.
   start-desk:
     name: Start (${{ matrix.name }})
     needs: desk
+    # A trial that fails on one system still shows the others' packages starting. Nothing is published past a failure: the job after
+    # needs every one of these, and every package too.
+    if: ${{ !cancelled() }}
     strategy:
       fail-fast: false
       matrix:
@@ -407,7 +413,7 @@ jobs:
           name: sums
           path: ${{ runner.temp }}/sums.txt
           if-no-files-found: error
-          retention-days: 7
+          retention-days: ${{ inputs.publish && 7 || 30 }}
 
   # The one job that may write.
   publish:

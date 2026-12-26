@@ -435,7 +435,7 @@ fn engine(web: &str) -> Value {
         .filter_map(|e| e.split_once('>'))
         .map(|(a, b)| Edge { from: a.to_string(), to: b.to_string(), verb: "v".to_string() })
         .collect();
-    let l = EngineLayout::of(&edges).expect("a web Kotlin lays out");
+    let l = EngineLayout::of(&edges);
     json!({
         "rows": l.rows,
         "edges": l.edges.iter().map(|e| format!("{}>{}", e.from, e.to)).collect::<Vec<_>>(),

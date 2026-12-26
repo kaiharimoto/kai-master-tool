@@ -276,6 +276,13 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "duel-wire",
         file: KEEP,
+        from: "game.begun(from) && keep_refusal(networked(game), Some(&game.state)).is_none()",
+        to: "game.begun(from)",
+        what: "two people's duel kept while it goes on, as another takes the table",
+    },
+    Mutant {
+        lane: "duel-wire",
+        file: KEEP,
         from: ".filter(|g| g.header.id == record.id)",
         to: "",
         what: "an old replay not reviewed while another duel is on",
@@ -604,5 +611,12 @@ pub const MUTANTS: &[Mutant] = &[
         from: "..CardInst::new(back, 0, i)",
         to: "..CardInst::new(back, 0, 0)",
         what: "the second deck drawn as the first seat's",
+    },
+    Mutant {
+        lane: "duel-hands",
+        file: REPLAYS,
+        from: ".filter(|e| e.group != group)",
+        to: ".filter(|e| e.group < group)",
+        what: "a gesture cut with all that came after it",
     },
 ];

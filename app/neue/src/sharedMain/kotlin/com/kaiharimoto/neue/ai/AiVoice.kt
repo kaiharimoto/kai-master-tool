@@ -1,7 +1,6 @@
 package com.kaiharimoto.neue.ai
 
 import com.kaiharimoto.neue.kit.Ambient
-import com.kaiharimoto.mastertool.core.ai.Role
 import com.kaiharimoto.mastertool.core.ai.voice.Hints
 import com.kaiharimoto.mastertool.core.ai.voice.VoiceModel
 import com.kaiharimoto.mastertool.core.prefs.AiPrefs
@@ -233,7 +232,7 @@ fun AiState.stopSpeaking() {
  * of first, or Ai would hear itself, and what it said would be sent as the person's own words (B346).
  */
 internal fun AiState.answerAloud() {
-    val reply = session?.turns?.lastOrNull { it.role == Role.ASSISTANT && it.text.isNotBlank() }?.text
+    val reply = session?.answer()?.text
     val reads = reply != null && speaks() && prefs.speakReplies != AiPrefs.SPEAK_NEVER
     val open = if (reads) letGoOfMicrophone() else null
     speakJob = scope.launch {

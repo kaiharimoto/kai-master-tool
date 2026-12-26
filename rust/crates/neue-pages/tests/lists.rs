@@ -1,7 +1,7 @@
 //! The pool as a person narrows it: lists of cards made, filled, shown and deleted, the filters under the search, the words
 //! beside it, and the side column's card pressed.
 
-mod common;
+use neue_pages_common as common;
 
 use common::window::Window;
 use neue_core::model::card::{Card, CardId};
@@ -582,7 +582,7 @@ fn each_list_says_what_a_press_does_and_which_is_shown() {
     assert!(!w.has(lists::ADD), "no list is shown to be added to");
     w.click(lists::NEW);
     w.click(lists::NEW);
-    let tip = "Right-click to edit, rename or delete. L puts the card you are reading on it";
+    let tip = "Right-click to add cards to it or delete it. L puts the card you are reading on it";
     assert_eq!(heard(&w, "pool:list:list-2"), ("Every card".into(), tip.into(), true));
     assert_eq!(heard(&w, "pool:list:list-1"), ("Show".into(), tip.into(), true));
     // Shown and put away again, it is the one cards go on.
@@ -604,7 +604,7 @@ fn each_list_says_what_a_press_does_and_which_is_shown() {
     assert_eq!(all(&w)[0].1, [8, 9]);
     w.hands.app.builder.form = Form::Tablet;
     w.settled();
-    assert_eq!(heard(&w, "pool:list:list-1").1, "Hold to edit, rename or delete");
+    assert_eq!(heard(&w, "pool:list:list-1").1, "Hold to add cards to it or delete it");
 }
 
 #[test]
