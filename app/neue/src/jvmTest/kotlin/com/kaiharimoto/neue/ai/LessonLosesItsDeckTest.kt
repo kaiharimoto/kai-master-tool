@@ -4,6 +4,9 @@ import com.kaiharimoto.mastertool.core.ai.AiSession
 import com.kaiharimoto.mastertool.core.ai.ModelBackend
 import com.kaiharimoto.mastertool.core.ai.Part
 import com.kaiharimoto.mastertool.core.ai.TurnRequest
+import com.kaiharimoto.mastertool.core.ai.crew.Roles
+import com.kaiharimoto.mastertool.core.ai.crew.RunProfile
+import com.kaiharimoto.mastertool.core.ai.crew.Schedule
 import com.kaiharimoto.mastertool.core.ai.memory.AiMemory
 import com.kaiharimoto.mastertool.core.ai.memory.MemoryKind
 import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookPaths
@@ -23,6 +26,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineScope
@@ -100,6 +104,37 @@ class LessonLosesItsDeckTest {
             assertFalse(h.ai.running, mode)
             assertEquals("Ai stopped: “Lamps” was deleted.", h.neue.note?.message)
         }
+    }
+
+    /** A crew that the person started on that deck alone ends with it, and its schedule begins no more of them; one on every deck does not (B1304). */
+    @Test
+    fun aCrewOnThatDeckEndsAndItsScheduleIsPaused() = app { h, model ->
+        val (lamps, ponds) = h.kept("Lamps") to h.kept("Ponds")
+        val crews = h.ai.crews
+        h.ai.agentBackends = { model }
+        val tag = UUID.randomUUID().toString().take(6)
+        val profiles = mapOf("s-lamps-$tag" to RunProfile.preset(RunProfile.STUDY, deck = lamps), "s-all-$tag" to RunProfile.preset(RunProfile.FREE_HAND))
+        for ((conversation, profile) in profiles) {
+            crews.begin(conversation, profile)
+            assertNotNull(crews.spawn(null, conversation, Roles.SCOUT, "Read the deck.", null, mode = AiSession.MODE_CHAT, connection = h.ai.prefs.connection).task)
+            crews.schedules.add(Schedule(id = "sch-$conversation", brief = "Read the deck.", profile = profile, everyMinutes = 60, desk = crews.schedules.desk))
+        }
+        withTimeout(20_000) { while (!crews.working.containsAll(profiles.keys)) delay(10) }
+        h.deps.deckRepository.delete(ponds)
+        h.deckGone(ponds)
+        assertNull(h.neue.note)
+        h.deps.deckRepository.delete(lamps)
+        h.deckGone(lamps)
+        withTimeout(20_000) { while ("s-lamps-$tag" in crews.working) delay(10) }
+        assertTrue("s-all-$tag" in crews.working)
+        assertEquals("Ai stopped: the deck was deleted.", h.neue.note?.message)
+        crews.stop("s-all-$tag")
+        withTimeout(20_000) { while ("s-all-$tag" in crews.working) delay(10) }
+        assertEquals(mapOf("sch-s-lamps-$tag" to true, "sch-s-all-$tag" to false), crews.schedules.read().filter { it.id.endsWith(tag) }.associate { it.id to it.paused })
+        // Nothing of it is left for the tests that read the same folder after.
+        profiles.keys.forEach { crews.schedules.delete("sch-$it") }
+        crews.written().join()
+        profiles.keys.forEach { h.ai.files.file("crews/$it").deleteRecursively() }
     }
 
     /** What its conversation goes on to write is refused in words, and no file of the deck begins again. */

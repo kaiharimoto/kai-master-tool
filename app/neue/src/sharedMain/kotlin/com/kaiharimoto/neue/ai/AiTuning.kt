@@ -725,13 +725,20 @@ internal suspend fun AiState.deckIsGone(deckId: String): Boolean = try {
 
 /**
  * The deck [deckId] was deleted, whoever did (B1303): an answer in a conversation that is about that deck to its end — a lesson, its
- * guide being written — is paid for no further.
+ * guide being written — is paid for no further, nor is a crew that the person started on that deck alone, and a schedule of one
+ * is paused (B1304).
  */
-fun AiState.losesDeck(deckId: String) {
-    val about = session?.takeIf { it.pinsGuide && it.deckId == deckId } ?: return
-    if (!running) return
-    stop()
-    h.neue.note = Note("${name} stopped: “${about.deckName.orEmpty().ifBlank { "the deck" }}” was deleted.")
+suspend fun AiState.losesDeck(deckId: String) {
+    val on = if (crews.here) crews.studying(deckId) else emptySet()
+    val about = session?.takeIf { (it.pinsGuide && it.deckId == deckId) || it.id in on }
+    val ends = running && about != null
+    if (ends) stop()
+    val working = on.filter { it in crews.working }
+    on.forEach(crews::stop)
+    val paused = crews.here && crews.schedules.losesDeck(deckId)
+    val called = about?.takeIf { it.pinsGuide }?.deckName.orEmpty().ifBlank { "the deck" }.let { if (it == "the deck") it else "“$it”" }
+    if (ends || working.isNotEmpty()) h.neue.note = Note("${name} stopped: $called was deleted.")
+    else if (paused) h.neue.note = Note("A schedule was paused: the deck it studies was deleted.")
 }
 
 /** Memory, skills and conversations deleted; the connections stay. */
