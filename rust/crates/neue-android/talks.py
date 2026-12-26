@@ -126,7 +126,7 @@ class Talks(day.Day):
             self.app("3", phone.front, True)
             self.held(phone.in_front(), "the app is what the person looks at")
             if self.kotlin:
-                self.beside()
+                phone.without_a_network(self.beside)
         finally:
             if services in ("", "null"):
                 phone.shell("settings delete secure enabled_accessibility_services; settings put secure accessibility_enabled 0")
