@@ -153,13 +153,13 @@ fn stored(op: &str, input: &Value) -> Value {
         "revs" => book(input).entries.iter().map(|p| json!(sleep::rev(p))).collect(),
         "marks" => list(input, "texts")
             .iter()
-            .map(|t| json!(sleep::read_marks(t.as_str()).map(|m| sleep::write_marks(&m).expect("it writes"))))
+            .map(|t| json!(sleep::read_marks(t.as_str()).map(|m| sleep::write_marks(&m))))
             .collect(),
         "archives" => list(input, "texts")
             .iter()
-            .map(|t| json!(sleep::read_archive(t.as_str()).map(|a| sleep::write_archive(&a).expect("it writes"))))
+            .map(|t| json!(sleep::read_archive(t.as_str()).map(|a| sleep::write_archive(&a))))
             .collect(),
-        _ => json!(sleep::read_record(maybe(input, "text")).map(|r| sleep::write_record(&r).expect("it writes"))),
+        _ => json!(sleep::read_record(maybe(input, "text")).map(|r| sleep::write_record(&r))),
     }
 }
 
@@ -295,7 +295,7 @@ fn sleeps(op: &str, input: &Value) -> Value {
             rechecked: &records,
             recheck_left: int(input, "left"),
         };
-        return json!(sleep::write_record(&sleeper::light(&of, &v, &its, &read).expect("a sleep")).expect("it writes"));
+        return json!(sleep::write_record(&sleeper::light(&of, &v, &its, &read).expect("a sleep")));
     }
     let change: SleepOp = from_text(field(input, "change"));
     let probes: Probes = from_text(field(input, "probes"));

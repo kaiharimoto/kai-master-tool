@@ -109,37 +109,6 @@ fn begun(crew: &Crew, lane: &str) -> String {
     start(crew, lane, Vec::new()).task.expect("a task")
 }
 
-/// Time as the tasks here have it: counted by a thread that sleeps and wakes as they do, a hundredth of a second at a time. While
-/// the machine runs none of them, stopped or at other work, it does not go on either; a task that is late by itself is late by it.
-struct Awake {
-    slept: Arc<AtomicUsize>,
-    over: Arc<AtomicBool>,
-}
-
-impl Awake {
-    fn begin() -> Self {
-        let (slept, over) = (Arc::new(AtomicUsize::new(0)), Arc::new(AtomicBool::new(false)));
-        let (counts, ends) = (slept.clone(), over.clone());
-        thread::spawn(move || {
-            while !ends.load(Ordering::SeqCst) {
-                thread::sleep(Duration::from_millis(10));
-                counts.fetch_add(1, Ordering::SeqCst);
-            }
-        });
-        Self { slept, over }
-    }
-
-    fn passed(&self) -> Duration {
-        Duration::from_millis(10 * self.slept.load(Ordering::SeqCst) as u64)
-    }
-}
-
-impl Drop for Awake {
-    fn drop(&mut self) {
-        self.over.store(true, Ordering::SeqCst);
-    }
-}
-
 /// Until it is so, or the test fails.
 fn until(what: &str, is: impl Fn() -> bool) {
     let began = Instant::now();
@@ -199,10 +168,10 @@ fn a_stop_ends_every_task_within_a_second_and_leaves_none() {
     let crew = crew(Made::new("c"), &room, &clock);
     let ids: Vec<String> = (0..7).map(|_| begun(&crew, "api")).collect();
     until("four at work", || left.load(Ordering::SeqCst) == 4);
-    let began = Awake::begin();
+    let began = Instant::now();
     assert_eq!(crew.cancel_all(), 7);
     crew.wait(&ids, true, 60_000, None, &Stop::new()).expect("over");
-    assert!(began.passed() < Duration::from_secs(1), "{:?}", began.passed());
+    assert!(began.elapsed() < Duration::from_secs(1), "{:?}", began.elapsed());
     until("nobody left", || left.load(Ordering::SeqCst) == 0);
     for id in &ids {
         assert_eq!(state(&crew, id), TaskState::Cancelled, "{id}");
@@ -246,10 +215,10 @@ fn a_stopped_conversation_waits_no_longer() {
     let (c, s) = (crew.clone(), stop.clone());
     thread::spawn(move || tell.send(c.wait(&[id], true, 600_000, Some(crew_log::ROOT), &s)));
     assert!(told.recv_timeout(Duration::from_millis(80)).is_err());
-    let began = Awake::begin();
+    let began = Instant::now();
     stop.stop();
     assert_eq!(told.recv_timeout(Duration::from_secs(5)).expect("told"), Err(Stopped));
-    assert!(began.passed() < Duration::from_secs(1));
+    assert!(began.elapsed() < Duration::from_secs(1));
     crew.cancel_all();
 }
 
@@ -320,11 +289,11 @@ fn a_question_is_taken_back_when_the_crew_is_stopped() {
     let crew = crew(made, &room, &clock);
     let id = begun(&crew, "api");
     until("asked", || room.asked.load(Ordering::SeqCst) == 1);
-    let began = Awake::begin();
+    let began = Instant::now();
     assert_eq!(crew.cancel_all(), 1);
     crew.wait(std::slice::from_ref(&id), true, 60_000, None, &Stop::new()).expect("over");
     until("taken back", || room.taken_back.load(Ordering::SeqCst));
-    assert!(began.passed() < Duration::from_secs(1), "{:?}", began.passed());
+    assert!(began.elapsed() < Duration::from_secs(1), "{:?}", began.elapsed());
     assert_eq!(state(&crew, &id), TaskState::Cancelled);
 }
 
@@ -450,11 +419,10 @@ fn a_wait_is_over_in_its_time_and_an_idle_crew_sleeps() {
     });
     let crew = Crew::new(Made::new("c"), room.clone(), clock.clone(), quiet()).expect("a crew");
     let id = begun(&crew, "api");
-    let (began, awake) = (Instant::now(), Awake::begin());
+    let began = Instant::now();
     let views = crew.wait(std::slice::from_ref(&id), true, 200, Some(crew_log::ROOT), &Stop::new()).expect("over");
     assert_eq!(views[0].state, TaskState::Running);
-    assert!(began.elapsed().as_millis() >= 200, "{:?}", began.elapsed());
-    assert!(awake.passed().as_millis() < 1500, "{:?}", awake.passed());
+    assert!((200..1500).contains(&began.elapsed().as_millis()), "{:?}", began.elapsed());
     crew.cancel_all();
     crew.wait(&[id], true, 60_000, None, &Stop::new()).expect("over");
     crew.root_done(None);
@@ -462,37 +430,4 @@ fn a_wait_is_over_in_its_time_and_an_idle_crew_sleeps() {
     let looks = clock.1.load(Ordering::SeqCst);
     thread::sleep(Duration::from_millis(1500));
     assert_eq!(clock.1.load(Ordering::SeqCst), looks, "it looked at the clock with nothing to do");
-}
-
-/// A laptop asleep for a night in the middle of a swarm (B1224): the night is not work, nobody is asked, and nothing has stalled or
-/// been waited for too long.
-#[test]
-fn a_night_the_computer_slept_through_is_no_work() {
-    let done = Stop::new();
-    let ends = done.clone();
-    let room = Room::new(move |_| {
-        let _ = ends.wait(Duration::from_secs(20));
-        reports("Three lanterns.")
-    });
-    let clock = Arc::new(Hand::default());
-    let minutes = RunBudget { kind: run_profile::CLOCK.to_string(), minutes: 30, ..RunBudget::default() };
-    let crew = crew(Made { budget: Some(budget(minutes)), ..Made::new("c") }, &room, &clock);
-    let id = begun(&crew, "api");
-    let (waits, of) = (crew.clone(), id.clone());
-    let waiting =
-        thread::spawn(move || waits.wait(&[of], true, 20 * 60_000, Some(crew_log::ROOT), &Stop::new()).expect("over"));
-    let since = Instant::now();
-    while !room.log().iter().any(|e| e.kind == crew_log::ROOT_WAITING) && since.elapsed() < Duration::from_secs(20) {
-        thread::sleep(Duration::from_millis(5));
-    }
-    for pass in [20_000, 8 * 3_600_000, 20_000, -3_600_000, 20_000] {
-        clock.0.fetch_add(pass, Ordering::SeqCst);
-        crew.poke();
-    }
-    assert_eq!((crew.limited(), room.asked.load(Ordering::SeqCst)), (None, 0));
-    let used = crew.shown_used().expect("a share");
-    assert!((0.0..0.1).contains(&used), "{used}");
-    assert!(!waiting.is_finished(), "waited for as long as before");
-    done.stop();
-    assert_eq!(waiting.join().expect("whole")[0].report, "Three lanterns.");
 }

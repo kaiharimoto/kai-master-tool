@@ -126,10 +126,6 @@ class TurnSearch(
     /** Where a soft search stops going deeper: the budget, or a way on's share of it. */
     private var limit = budget
     private val options = Options(false)
-    /** Whether a [search] cut short keeps the best line it had (B175): never for a puzzle, whose answer is a proof or none. */
-    private var keeps = false
-    /** It was cut short, and what goes up from here is the best of what was looked at, never kept as a table's own value. */
-    private var halted = false
     private val memo = HashMap<Key, Best>()
     private val onPath = HashSet<Key>()
     private var seat = 0
@@ -148,30 +144,16 @@ class TurnSearch(
     /** Whether everything asked so far was searched to its end. */
     val complete: Boolean get() = !cut && !options.truncated
 
-    /**
-     * The best turn for [seat] from [t] (its own Main Phase, the table open or a chain standing). Cut short, the best it had
-     * found, or the turn ended where it is when nothing found is worth more.
-     */
+    /** The best turn for [seat] from [t] (its own Main Phase, the table open or a chain standing). */
     fun search(t: FxTable, seat: Int, fodder: Set<Int> = emptySet()): TurnResult {
         this.seat = seat
         this.fodder = fodder
         active = prior.at(t, seat)
-        keeps = !answers
-        halted = false
-        val found = try {
+        val best = try {
             dfs(t, 0, false)
         } catch (_: Stop) {
-            halted = true
+            cut = true
             null
-        } finally {
-            keeps = false
-        }
-        if (halted) cut = true
-        val best = if (halted && !answers && FxRules.open(t)) {
-            val asItIs = value.of(t, seat, fodder)
-            found?.takeIf { it.value > asItIs } ?: Best(asItIs, emptyList(), t)
-        } else {
-            found
         }
         val end = best?.end
         return TurnResult(
@@ -255,15 +237,8 @@ class TurnSearch(
                 else -> {
                     var best: Best? = null
                     for ((_, b) in tried(t, ways(t, d, open), d)) {
-                        val got = try {
-                            b()
-                        } catch (s: Stop) {
-                            if (!keeps || best == null) throw s
-                            halted = true
-                            null
-                        }
+                        val got = b()
                         if (got != null && (best == null || got.value > best.value)) best = got
-                        if (halted) break
                     }
                     best
                 }
@@ -271,7 +246,7 @@ class TurnSearch(
         } finally {
             onPath -= key
         }
-        if (best != null && !halted) memo[key] = best
+        if (best != null) memo[key] = best
         return best
     }
 

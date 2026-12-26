@@ -921,37 +921,19 @@ fn choose_row(app: &mut App, at: usize) {
     }
 }
 
-/// The app closes: an answer under way is let go of, with what it had said and what waited behind it kept, and a swarm's left to be
-/// taken up as the app opens. Never as a phone puts the app out of sight, where the answer goes on.
-pub fn shut(app: &mut App) {
-    if app.held::<AiState>().is_some() {
-        app.with(|ai: &mut AiState, _| ai.closes());
-    }
-}
-
 /// The app is out of sight on a phone, or closing: what is half written to Ai is kept until it is back (B790).
-/// Whether the disk took it.
-pub fn keep_unsent(app: &mut App) -> bool {
-    let Some(root) = app.folder.clone().filter(|_| app.held::<AiState>().is_some()) else { return true };
+pub fn keep_unsent(app: &mut App) {
+    let Some(root) = app.folder.clone().filter(|_| app.held::<AiState>().is_some()) else { return };
     app.with(|ai: &mut AiState, app| {
         // One with nothing said in it is kept nowhere, and is not there to be opened again.
         let id = ai.session().filter(|s| !s.turns.is_empty()).map(|s| s.id.clone());
         match ai.unsent.keep(&root, id.as_deref(), ai.draft.text()) {
-            Ok(all) => {
-                ai.unsent.kept(all);
-                true
-            }
+            Ok(all) => ai.unsent.kept(all),
             Err(why) => {
                 app.note(format!("What you were writing to {} could not be kept: {why}", app.assistant()));
-                false
             }
         }
-    })
-}
-
-/// Whether anything is half written to Ai.
-pub fn owes_unsent(app: &App) -> bool {
-    app.held::<AiState>().is_some_and(|ai| !neue_core::kotlin::is_blank(ai.draft.text()))
+    });
 }
 
 /// `open(id)` and the panel with it: a conversation kept among Ai's, to be read and carried on; one that is there no more

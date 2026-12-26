@@ -1,6 +1,6 @@
 //! The small pictures a look is chosen by: a colour that is seen through, and a style's own cards.
 
-use neue_pages_common as common;
+mod common;
 
 use neue_core::present::present_model::Presentation;
 use neue_core::present::themes;

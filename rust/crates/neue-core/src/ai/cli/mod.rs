@@ -3,7 +3,6 @@
 
 pub mod claude;
 pub mod codex;
-pub mod unread;
 
 use crate::ai::agent_loop::TurnRequest;
 use crate::ai::chat::{ChatTurn, Role};

@@ -131,8 +131,7 @@ fn fish(app: &mut App, how: &str) {
     let doc = if how == "goldfish-result" { doc.keep(&run(app, false).result) } else { doc };
     let root = app.folder.clone().expect("a folder");
     root.create_dir("effects/goldfish").expect("a folder");
-    root.write(&format!("effects/{}", goldfish_result::path(&deck)), doc.encode().expect("written").as_bytes())
-        .expect("written");
+    root.write(&format!("effects/{}", goldfish_result::path(&deck)), doc.encode().as_bytes()).expect("written");
     app.with(|e: &mut Effects, _| e.pane.tab = Tab::Goldfish);
 }
 

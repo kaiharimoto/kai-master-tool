@@ -6,7 +6,6 @@ import androidx.compose.runtime.setValue
 import com.kaiharimoto.mastertool.core.ai.evidence.Ledger
 import com.kaiharimoto.mastertool.core.ai.memory.AiMemory
 import com.kaiharimoto.mastertool.core.ai.memory.MemoryKind
-import com.kaiharimoto.mastertool.core.files.writeWhole
 import com.kaiharimoto.mastertool.core.shootout.bench.ShootoutWriteUp
 import com.kaiharimoto.mastertool.core.shootout.bench.WriteUpEntry
 import com.kaiharimoto.mastertool.core.shootout.store.RoleLean
@@ -105,7 +104,8 @@ class ShootoutReading internal constructor(private val s: Shootouts, private val
     private suspend fun save(deck: String, opponent: String?, p: ShootoutPriors) {
         withContext(Dispatchers.IO) {
             val f = File(s.dataDir, ShootoutPaths.priors(deck, opponent))
-            f.writeWhole(ShootoutPriorsCodec.encode(p))
+            f.parentFile?.mkdirs()
+            f.writeText(ShootoutPriorsCodec.encode(p))
         }
         priors = p
         // The bench is built again: the leans and pairs are where the fit starts.

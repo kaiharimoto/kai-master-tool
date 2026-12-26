@@ -4,17 +4,12 @@ its own with a made-up library of 14,000 cards, used for a while in every quarte
 Ai's at work for a fifth of the night, and at the last behind another window with nobody there. What it held in memory and drew
 is read from the app's own log.
 
-    tools/soak/night.py run <neue-preview> <night> <out> [minutes] [library]   the night, then its reading
-    tools/soak/night.py read <out>                                             the reading alone, of a night kept
+    tools/soak/night.py run <neue-preview> <night> <out> [minutes]     the night, then its reading
+    tools/soak/night.py read <out>                                     the reading alone, of a night kept
 
 <neue-preview> and <night> are the app and `cargo build --release -p neue-host --example night`. In a night of 300 minutes a
 round is 15, the crew has the third hour and the last hour is the one behind; a shorter one is the same made smaller. The app
 must be kept from the network by whoever runs this: its made-up library would be replaced by the real one.
-
-With a <library> (library.py makes one the size of a year's use) the app is opened on a copy of that, and not on one deck.
-
-A Mac's app can say only what of it is in memory, with all that it has let go of and nobody has needed yet. So there the memory that
-is judged is the system's own count, `vmmap`'s physical footprint, asked for every minute; what the app says stands beside it.
 
 It fails when the app ends before it is asked to, when its log misses a minute or does not end in "closed", when a frame is
 drawn at rest, when memory climbs, and when the night was not one: a page that was turned to and not shown, a round that drew
@@ -31,7 +26,6 @@ import socket
 import subprocess
 import sys
 import tempfile
-import threading
 import time
 import urllib.request
 
@@ -52,9 +46,6 @@ RISE, IDLE = 30, 10
 # And while it is used: through the last minute of each round's rest alone, before the crew and again after it, this many MB an hour
 # where that has come to more than USED_LEAST in all. The still last hour would flatten what only use lets go.
 USED, USED_LEAST = 12, 10
-# The bounds above were set from nights of one deck. What a year's library asks for is read off its first night, and written here
-# before its second: until then those lines are said, and nothing is held to them.
-YEARS_ARE_KNOWN = False
 # The most MB the crews' part may leave behind, from the last rest before it to the first after.
 CREWS = 36
 # The fewest frames in the busiest minute of a round, and the most seconds the model may be left unasked, by the average, while a
@@ -127,15 +118,13 @@ def free():
 class Run:
     """The app open for a night, and what was done to it."""
 
-    def __init__(self, app, night, out, minutes, library=None):
+    def __init__(self, app, night, out, minutes):
         self.out, self.plan = pathlib.Path(out), Night(minutes)
         self.out.mkdir(parents=True, exist_ok=True)
         # A runner's own folder first: Windows' usual one is told by a short name (RUNNER~1), which is another path to the app.
         self.home = pathlib.Path(tempfile.mkdtemp(prefix="neue-night-", dir=os.environ.get("RUNNER_TEMP")))
         self.data = self.home / "data"
-        if library:
-            shutil.copytree(library, self.data)
-        self.did = {"library": bool(library), "minutes": minutes, "began": time.time(), "rests": [], "rounds": [], "crews": [], "refused": [],
+        self.did = {"minutes": minutes, "began": time.time(), "rests": [], "rounds": [], "crews": [], "refused": [],
                     "words": []}
         door, model, token = free(), free(), secrets.token_urlsafe(32)
         self.env = {**os.environ, "NEUE_RS_DATA_DIR": str(self.data)}
@@ -150,19 +139,8 @@ class Run:
         self.desk = Desk(door, token)
         self.app = subprocess.Popen([app], env=self.env, stdout=open(self.out / "stdout.txt", "wb"), stderr=subprocess.STDOUT)
         self.hands = system.hands()(self.app.pid)
-        if hasattr(self.hands, "footprint"):
-            self.did["footprint"] = []
-            threading.Thread(target=self.weighs, daemon=True).start()
         self.cover = None
         self.touched = self.spoke = 0.0
-
-    def weighs(self):
-        """What the system counts as the app's, every minute until it ends."""
-        while self.up():
-            began, held = time.time(), self.hands.footprint(self.app.pid)
-            if held is not None:
-                self.did["footprint"].append([self.now(), held])
-            time.sleep(max(0, began + 60 - time.time()))
 
     def now(self):
         return time.time() - self.did["began"]
@@ -204,9 +182,7 @@ class Run:
             end = time.time() + 5
             while not self.hands.in_front():
                 if time.time() > end:
-                    standing = getattr(self.hands, "standing", lambda: "")()
-                    raise SystemExit("the app's window did not come in front, and nothing was typed anywhere else"
-                                     + (f": {standing}" if standing else ""))
+                    raise SystemExit("the app's window did not come in front, and nothing was typed anywhere else")
                 time.sleep(0.2)
         does(*given, **how)
 
@@ -318,9 +294,6 @@ class Run:
 
     def ends(self):
         self.did["up"] = self.up()
-        if self.up() and sys.platform == "darwin":
-            told = subprocess.run(["ps", "-o", "rss=", "-p", str(self.app.pid)], capture_output=True, text=True, check=False).stdout
-            self.say(f"ps says {int(told or 0) // 1024} MB, and the system's own count is {self.hands.footprint(self.app.pid) or 0:.0f} MB")
         if self.cover:
             self.cover.terminate()
             time.sleep(1)
@@ -350,10 +323,7 @@ class Run:
 
 # ---- the reading ------------------------------------------------------------------------------------------------------------
 
-# What is the process's alone; where the system tells the app no such thing, what of it is in memory.
-MINUTE = re.compile(r"^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)  memory "
-                    r"(?:.*?\b(?:private|anonymous)|(?!.*\b(?:private|anonymous) \d).*?\bresident) (\d+) MB"
-                    r"(?:.*?(\d+) frames in the last minute)?")
+MINUTE = re.compile(r"^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)  memory .*?\b(?:private|anonymous) (\d+) MB(?:.*?(\d+) frames in the last minute)?")
 
 
 def minutes_of(out, began):
@@ -367,18 +337,6 @@ def minutes_of(out, began):
                 at = datetime.datetime.strptime(found.group(1), "%Y-%m-%d %H:%M:%S").timestamp() - began
                 rows.append((at, int(found.group(2)), None if found.group(3) is None else int(found.group(3))))
     return rows
-
-
-def weighed(rows, footprint):
-    """The minutes with what the system counted in place of what the app said, and those it said nothing near of."""
-    held, without = [], []
-    for at, _, frames in rows:
-        near = min(footprint, key=lambda one: abs(one[0] - at), default=None)
-        if near is None or abs(near[0] - at) > UNSAID:
-            without.append(at)
-        else:
-            held.append((at, round(near[1]), frames))
-    return held, without
 
 
 def climb(rows):
@@ -485,9 +443,6 @@ def read(out):
     """What a night kept in `out` came to: its lines in Markdown, and why it fails."""
     did = json.loads((out / "night.json").read_text())
     rows, tasks = minutes_of(out, did["began"]), tasks_of(out, did["began"])
-    of_the_app, unweighed = rows, []
-    if "footprint" in did:
-        rows, unweighed = weighed(rows, did["footprint"])
     log = out / "logs" / "neue.log"
     lines = log.read_text(encoding="utf-8", errors="replace").splitlines() if log.exists() else []
     plan = Night(did["minutes"])
@@ -508,37 +463,25 @@ def read(out):
     behind = [row for row, rest in quiet if rest["behind"]]
     second = [row for row in ends(did["rests"]) if row[0] >= plan.end / 2] + behind
 
-    wrong = [*of_the_log(did, of_the_app, lines), *of_what_was_done(did, rows, plan), *of_the_crews(did, tasks)]
-    if unweighed:
-        wrong.append(f"the system did not say what the app held in {len(unweighed)} minutes, the first at {int(unweighed[0]) // 60} min")
+    wrong = [*of_the_log(did, rows, lines), *of_what_was_done(did, rows, plan), *of_the_crews(did, tasks)]
     if drew:
         wrong.append(f"frames were drawn at rest: {'; '.join(drew[:12])}")
     if len(quiet) < 3 or not behind:
         wrong.append(f"only {len(quiet)} minutes were at rest: too few to say")
-    judged = YEARS_ARE_KNOWN or not did.get("library")
-    memory = list(of_memory(used, second, behind))
-    wrong += memory if judged else []
+    wrong += of_memory(used, second, behind)
     left = ends(after)[0][1] - ends(before)[-1][1] if ends(before) and ends(after) else None
     if left is not None and left > CREWS:
-        (wrong if judged else memory).append(f"the crews left {left} MB behind, past {CREWS}")
+        wrong.append(f"the crews left {left} MB behind, past {CREWS}")
 
-    on = " with a year's library" if did.get("library") else ""
-    text = [f"### A night of the Rust app: {did['minutes']} minutes on {sys.platform}{on}", "",
+    text = [f"### A night of the Rust app: {did['minutes']} minutes on {sys.platform}", "",
             "**Passed.**" if not wrong else "**Failed.** " + "; ".join(wrong) + ".", ""]
-    if not judged:
-        text += ["Its memory is held to nothing yet: what a year's library may ask for is read off this night. By the bounds of a night of "
-                 f"one deck {'; '.join(memory) if memory else 'it would pass'}.", ""]
     if did["minutes"] < 300:
         text += ["This was not a whole night: it shows that the night runs, and not that nothing leaks. A leak of 12 MB an hour is "
                  f"{did['minutes'] / 5:.0f} MB in it.", ""]
     text += ["| | |", "| --- | --- |"]
     if rows:
         tops = max(rows, key=lambda row: row[1])
-        named = "The system's count of its memory (physical footprint)" if "footprint" in did else "Private memory"
-        text.append(f"| {named}, first minute, most, last | {rows[0][1]}, {tops[1]} (at {int(tops[0]) // 60} min), {rows[-1][1]} MB |")
-    if "footprint" in did and of_the_app:
-        each = [row[1] for row in of_the_app]
-        text.append(f"| What the app itself says is in memory, first minute, most, last | {each[0]}, {max(each)}, {each[-1]} MB |")
+        text.append(f"| Private memory, first minute, most, last | {rows[0][1]}, {tops[1]} (at {int(tops[0]) // 60} min), {rows[-1][1]} MB |")
     text += [f"| Climb while used, {name} the crew (at most {USED} an hour) | {said(points)} |" for name, points in used]
     text.append(f"| What the crews' part left (at most {CREWS} MB) | {'not known' if left is None else f'{left:+} MB'} |")
     text += [f"| Climb over the second half (at most {RISE} MB) | {said(second)} |",
@@ -557,12 +500,12 @@ def read(out):
 
 
 def main(argv):
-    if len(argv) in (5, 6, 7) and argv[1] == "run":
+    if len(argv) in (5, 6) and argv[1] == "run":
         reach = system.hands()
         missing = reach.needs() if reach else ["a screen (DISPLAY)"]
         if missing:
             raise SystemExit(f"this needs {', '.join(missing)}")
-        night = Run(argv[2], argv[3], argv[4], int(argv[5]) if len(argv) > 5 else 300, argv[6] if len(argv) == 7 else None)
+        night = Run(argv[2], argv[3], argv[4], int(argv[5]) if len(argv) == 6 else 300)
         try:
             night.whole()
         except SystemExit as why:

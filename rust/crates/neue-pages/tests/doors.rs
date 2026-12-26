@@ -1,7 +1,7 @@
 //! The doors from one page into another that were shut until both were here (R7.15): each pressed as a window presses it, and
 //! what it opens on.
 
-use neue_pages_common as common;
+mod common;
 
 use std::time::{Duration, Instant};
 

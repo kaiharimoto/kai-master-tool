@@ -7,7 +7,6 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use neue_core::ai::remote::remote_devices::{self, RemoteDevice};
 use neue_core::ai::remote::remote_feed;
-use neue_core::ai::remote::remote_mail;
 use neue_core::ai::remote::remote_messages::RemoteMessage;
 use neue_core::kotlin;
 use neue_net::identity::Signs;
@@ -36,9 +35,6 @@ pub trait Around: Send + Sync {
     /// `DiagnosticLog.event`.
     fn log(&self, line: &str);
 
-    /// Told of each phone as it is paired, off the window's thread.
-    fn paired(&self, _: &RemoteDevice) {}
-
     /// The clock.
     fn now(&self) -> i64;
 }
@@ -56,8 +52,6 @@ struct Its {
     around: Arc<dyn Around>,
     /// Whether the door end is open, by which a phone is told where the person's own door is.
     through: Arc<AtomicBool>,
-    /// The desk as its phones were to be shown it when that was last looked at.
-    said: Arc<Mutex<Option<String>>>,
 }
 
 impl remote_server::Desk for Its {
@@ -83,10 +77,6 @@ impl remote_server::Desk for Its {
         self.around.log(line);
     }
 
-    fn paired(&self, device: &RemoteDevice) {
-        self.around.paired(device);
-    }
-
     fn feed(&self) -> String {
         remote_feed::encode(
             &RemoteDesk::new(&*self.app, &*self.files).through(self.through.load(Ordering::SeqCst)).feed(),
@@ -109,7 +99,7 @@ impl RemoteDoor {
     /// One that is shut.
     #[must_use]
     pub fn new(app: Arc<dyn App>, files: Arc<dyn Files>, around: Arc<dyn Around>) -> Self {
-        Self { its: Its { app, files, around, through: Arc::default(), said: Arc::default() }, open: Mutex::default() }
+        Self { its: Its { app, files, around, through: Arc::default() }, open: Mutex::default() }
     }
 
     fn held(&self) -> MutexGuard<'_, Option<(RemoteServer, IpAddr)>> {
@@ -151,32 +141,9 @@ impl RemoteDoor {
     ///
     /// As [`mail_desk::take`]'s.
     pub fn take_letters(&self) -> Result<bool, String> {
-        let Its { app, files, around, through, .. } = &self.its;
+        let Its { app, files, around, through } = &self.its;
         let mut desk = RemoteDesk::new(&**app, &**files).through(through.load(Ordering::SeqCst));
         mail_desk::take(&**files, &mut desk, || around.identity(), around.now())
-    }
-
-    /// `remoteTells(whole, now)`: before each sync, and each look whether one is needed: where the desk is another than it was at the last, what
-    /// its phones are shown is written, so that this sync carries it. At rest nothing else would say so (B1190). It asks no network.
-    /// Unless `whole`, how far the work has come is no news: it would call a sync of its own.
-    ///
-    /// # Errors
-    ///
-    /// As [`mail_desk::show`]'s.
-    pub fn tells(&self, whole: bool) -> Result<(), String> {
-        let Its { app, files, around, through, said } = &self.its;
-        if !app.ai_on() || remote_devices::read(files.read(remote_devices::PATH).as_deref()).is_empty() {
-            return Ok(());
-        }
-        let mut desk = RemoteDesk::new(&**app, &**files).through(through.load(Ordering::SeqCst));
-        let words = remote_feed::encode(&desk.feed()).map_err(|why| why.what)?;
-        let mut said = said.lock().unwrap_or_else(PoisonError::into_inner);
-        if !whole && remote_mail::feed_rests(said.as_deref(), &words, around.now()) {
-            return Ok(());
-        }
-        mail_desk::show(&**files, &mut desk, &*around.identity()?, around.now(), whole)?;
-        *said = Some(words);
-        Ok(())
     }
 
     /// `open(ai)`: listens on the address chosen, or the only one there is.

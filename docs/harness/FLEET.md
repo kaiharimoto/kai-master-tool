@@ -42,8 +42,6 @@ names the lanes that will move.
 - **Who changes what Kotlin says asks its recordings before pushing**: `tools/rewrite/neue-tests.sh '*CrewFixtureTest'
   '*BuilderFixtureTest' '*PageFixtureTest' '*ToolsFixtureTest'`. Where one fails by your change, say so to the lead, who has Kotlin write
   it again: Rust's test against an old recording fails for everybody after you.
-- **Whoever changes a line of `neue-core` or `neue-pages` asks `cargo test -p neue-lanes --test stale` before pushing**: a planted mistake may name that line, and is found nowhere else until
-  GitHub plants it. It takes a moment once built.
 - **Spend with care.** Read what you need, keep command output short, run one heavy check at a time, and start no agents of
   your own unless your brief says so. When your work is done and nothing useful is left in your part, say so and stop. Do
   not make up work.

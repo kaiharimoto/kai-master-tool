@@ -12,7 +12,6 @@ import com.kaiharimoto.mastertool.core.model.DeckSection
 import com.kaiharimoto.mastertool.core.motion.ZenPhase
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.Page
-import com.kaiharimoto.neue.Viewing
 import com.kaiharimoto.neue.kit.Ambient
 import jdk.jfr.Configuration
 import jdk.jfr.Recording
@@ -22,7 +21,7 @@ import java.util.Locale
 
 /**
  * The studio's performance measures for Part 2 of the performance work (`docs/PERFORMANCE.md` §2): `--perf=zen`, `--perf=pointer`,
- * `--perf=open`, `--perf=inspector`, `--perf=settings`, `--perf=thumb`. Each writes `<name>.perf.txt` (and a JFR recording where it says so) beside the picture. Measuring only: in
+ * `--perf=open`, `--perf=inspector`, `--perf=settings`. Each writes `<name>.perf.txt` (and a JFR recording where it says so) beside the picture. Measuring only: in
  * nothing shipped, and a run's numbers are software Skia's on the machine it ran on.
  */
 internal object PerfStudio {
@@ -124,7 +123,6 @@ internal object PerfStudio {
             "hand" -> hand(l, scene, clock, width, height)
             "inspector" -> inspector(l, scene, clock, h, out, name, rounds)
             "settings" -> settings(l, scene, clock, h)
-            "thumb" -> thumb(l, scene, clock, h, width, height)
             else -> l.add("unknown --perf=$kind")
         }
         l.write()
@@ -185,61 +183,6 @@ internal object PerfStudio {
             "hand again ${ms(again)} moves ${ms(sorted.getOrElse(sorted.size * 9 / 10) { 0.0 })} middle ${ms(middle(moves))} " +
                 "lists ${ms(lists.maxOrNull() ?: 0.0)}",
         )
-    }
-
-    // ---- 0b. a thumb on a phone ---------------------------------------------------------------------------------------
-
-    /**
-     * What a thumb feels on an upright phone, beside the Rust app's (`neue-host`'s `slow` example, `docs/release/SLOW.md`): the pool's first scroll, a
-     * card opened large, each of the tabs' pages, and a deck opened. The first time and the least of five more, since this
-     * machine's code is made as it runs.
-     */
-    private suspend fun thumb(l: Lines, scene: ImageComposeScene, clock: FrameClock, h: NeueHolders, width: Int, height: Int) {
-        Ambient.restNow()
-        settle(scene, clock)
-        val touch = androidx.compose.ui.input.pointer.PointerType.Touch
-        for (round in 1..3) {
-            val list = ArrayList<Double>()
-            scene.sendPointerEvent(PointerEventType.Press, Offset(width * 0.5f, height * 0.85f), type = touch)
-            clock.timed()
-            for (i in 1..30) {
-                scene.sendPointerEvent(PointerEventType.Move, Offset(width * 0.5f, height * (0.85f - i * 0.01f)), type = touch)
-                list += clock.timed() / 1e6
-            }
-            scene.sendPointerEvent(PointerEventType.Release, Offset(width * 0.5f, height * 0.55f), type = touch)
-            val s = list.sorted()
-            l.add("pool scroll $round: middle ${ms(s[15])} p95 ${ms(s[28])} most ${ms(s[29])}")
-            settle(scene, clock)
-        }
-        suspend fun timed(what: String, there: suspend () -> Boolean = { true }, back: () -> Unit, does: () -> Unit) {
-            val firsts = ArrayList<Double>()
-            repeat(6) {
-                val t0 = System.nanoTime()
-                does()
-                clock.timed()
-                while (!there()) { delay(1); clock.timed() }
-                firsts += (System.nanoTime() - t0) / 1e6
-                settle(scene, clock)
-                back()
-                settle(scene, clock)
-                System.gc()
-            }
-            l.add("$what: first ${ms(firsts[0])}, then the least ${ms(firsts.drop(1).min())}, middle ${ms(firsts.drop(1).sorted()[2])}")
-        }
-        for (p in listOf(Page.DECKS, Page.SIDING, Page.FORMAT, Page.PREP, Page.SHOOTOUT, Page.SETTINGS)) {
-            timed("page ${p.title}", back = { h.neue.page = Page.BUILDER }) { h.neue.page = p }
-        }
-        val from = h.builder.deckId
-        val ids = h.deps.deckRepository.all().map { it.entry.id }.filter { it != from }
-        var at = 0
-        for (from in listOf(Page.DECKS, Page.BUILDER)) {
-            h.neue.page = from
-            settle(scene, clock)
-            var id = ""
-            timed("a deck opened from ${from.title}", { h.builder.deckId == id }, { h.neue.page = from }) { id = ids[at++ % ids.size]; h.openDeck(id) }
-        }
-        val card = h.builder.deck.main.first()
-        timed("a card large", back = { h.neue.viewing = null }) { h.neue.viewing = Viewing(h.builder.index.byId(card) ?: error("no card"), DeckSection.MAIN, 0) }
     }
 
     // ---- 1. zen -----------------------------------------------------------------------------------------------------------

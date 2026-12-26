@@ -18,7 +18,6 @@ use crate::ai::providers::prices::{self, Price};
 use crate::ai::tool_spec::ToolSpec;
 use crate::duel::Thrown;
 use crate::duel::action::DuelAction;
-use crate::duel::ai::cue;
 use crate::duel::effects::goldfish::kit::GoldfishKit;
 use crate::duel::log::DuelGame;
 use crate::duel::provenance::Provenance;
@@ -167,13 +166,12 @@ impl AgentPlayer {
     fn told(&mut self, text: &str) {
         let at = (self.now)();
         let fresh = self.page > 0 || !self.session.turns.is_empty();
-        let by = cue::BY.to_string();
-        self.session.turns.push(ChatTurn { by: by.clone(), ..ChatTurn::user(text, None, at, Vec::new()) });
+        self.session.turns.push(ChatTurn::user(text, None, at, Vec::new()));
         self.session.updated_at = (self.now)();
         if fresh && compaction::estimate(&self.ask.system, self.sent(), &self.ask.specs) > self.page_at() {
             self.page = self.session.turns.len() - 1;
             let paged = ChatTurn::user(&format!("{NEW_PAGE}\n\n{text}"), None, (self.now)(), Vec::new());
-            self.session.turns[self.page] = ChatTurn { by, ..paged };
+            self.session.turns[self.page] = paged;
         }
     }
 

@@ -635,8 +635,6 @@ internal object ParityDuelAi {
                 // A card drawn is in sight only once it is drawn.
                 listOf("draw", "g h2"), listOf("draw", "g h4"), listOf("draw", "g h5"), listOf("draw", "g h6"), listOf("draw", "g h8"),
                 *(1..8).map { listOf("om1 to hand", "t oh$it") }.toTypedArray(),
-                // Put in a Pendulum Zone it goes on no chain, so its link is a link, whoever's stands last (B1079).
-                listOf("link h1", "Scale Piper to hand", "activate Scale Piper from hand to s1", "link Scale Piper"), listOf("link h1", "activate Scale Piper from hand to s1", "link Scale Piper"),
             )
             for (t in listOf(T.main, T.leak, T.leakBattle, T.crowd, T.solo, T.chain)) add(W.atTable("a run cleared of what it may not say: ${t.name}", t, (0..1).map { seat ->
                 ParityDuelText.Ask("run", seat, runs.map { T.strings(it) }) { s, l ->

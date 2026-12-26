@@ -3,7 +3,6 @@ package com.kaiharimoto.neue.platform
 import com.kaiharimoto.mastertool.core.update.DesktopOs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.util.concurrent.TimeUnit
 import java.awt.Desktop
 import java.awt.Toolkit
 import java.awt.datatransfer.StringSelection
@@ -56,12 +55,6 @@ actual object Platform {
         }
     }
 
-    actual suspend fun opens(file: File): Boolean = withContext(Dispatchers.IO) {
-        val own = Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.OPEN) &&
-            runCatching { Desktop.getDesktop().open(file) }.isSuccess
-        own || os != DesktopOs.WINDOWS && opened(listOf(if (os == DesktopOs.MAC) "open" else "xdg-open", file.absolutePath))
-    }
-
     actual fun copy(text: String) {
         runCatching { Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(text), null) }
     }
@@ -112,12 +105,3 @@ actual object Platform {
 
     actual fun notice(key: String, title: String, line: String) = Unit
 }
-
-/**
- * Whether [command], a program that opens a file or a folder, did: it says so by how it ends, and one still at it after
- * [limitMs] has something open. `xdg-open` starts and then fails where there is no file manager (B1191).
- */
-internal fun opened(command: List<String>, limitMs: Long = 10_000): Boolean = runCatching {
-    val started = ProcessBuilder(command).redirectOutput(ProcessBuilder.Redirect.DISCARD).redirectError(ProcessBuilder.Redirect.DISCARD).start()
-    !started.waitFor(limitMs, TimeUnit.MILLISECONDS) || started.exitValue() == 0
-}.getOrDefault(false)

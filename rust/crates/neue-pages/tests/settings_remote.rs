@@ -1,7 +1,7 @@
 //! Settings' Remote, on a desk with a door and on a phone with one to call (`RemoteRows`), each a stand-in that keeps what it
 //! was asked. Every name, address and code is made up.
 
-use neue_pages_common as common;
+mod common;
 
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -19,7 +19,7 @@ use neue_core::sync::sync::{SyncError, SyncStore};
 use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Input};
 use neue_pages::remote::{self, Desk, Letters, Live, Now, Paired, Phone};
-use neue_pages::shell::{PageId, Waker};
+use neue_pages::shell::PageId;
 use neue_pages::sync;
 use neue_parity::hurt::{self, Dice};
 use neue_store::folder_place::FolderPlace;
@@ -42,12 +42,9 @@ struct Door {
     /// It answered a phone's letter as it took them in.
     answers: AtomicBool,
     left: AtomicI64,
-    /// How often it was asked to tell its phones what is new.
-    told: AtomicI64,
     chosen: Mutex<Option<String>>,
     addresses: Mutex<Vec<(String, String)>>,
     devices: Mutex<Vec<Paired>>,
-    newly: Mutex<Vec<Paired>>,
 }
 
 impl Door {
@@ -108,18 +105,9 @@ impl Desk for Door {
         held(&self.devices).clone()
     }
 
-    fn newly(&self, _: &Waker) -> Vec<Paired> {
-        std::mem::take(&mut *held(&self.newly))
-    }
-
     fn revoke(&self, fingerprint: &str) -> Result<(), String> {
         self.does(&format!("revoke {fingerprint}"))?;
         held(&self.devices).retain(|d| d.fingerprint != fingerprint);
-        Ok(())
-    }
-
-    fn tells(&self, _: bool) -> Result<(), String> {
-        self.told.fetch_add(1, Ordering::SeqCst);
         Ok(())
     }
 
@@ -140,7 +128,7 @@ impl Desk for Door {
 }
 
 fn paired(name: &str, fingerprint: &str, last_seen: i64) -> Paired {
-    Paired { name: name.into(), fingerprint: fingerprint.into(), paired_at: 0, last_seen }
+    Paired { name: name.into(), fingerprint: fingerprint.into(), last_seen }
 }
 
 fn runs(window: &mut Window) {
@@ -241,7 +229,7 @@ fn a_phone_is_unpaired_and_the_way_through_the_door_is_the_persons() {
     let (mut window, door) = a_desk();
     *held(&door.devices) = vec![paired("First", "aa", 0), paired("Second", "bb", 1_766_534_400_000)];
     runs(&mut window);
-    assert!(says(&window, "Second \u{b7} last here 24 Dec 2025, 00:00") && !says(&window, "First \u{b7}"));
+    assert!(says(&window, "Second \u{b7} last here 2025-12-24 00:00") && !says(&window, "First \u{b7}"));
     window.click("settings:remote:unpair:1");
     assert_eq!(door.done(), ["revoke bb"]);
     assert!(says(&window, "First") && !says(&window, "Second"));
@@ -250,10 +238,7 @@ fn a_phone_is_unpaired_and_the_way_through_the_door_is_the_persons() {
     assert!(says(&window, "Not revoke aa.") && says(&window, "First"), "one not let go of is still there");
     door.fails.store(false, Ordering::SeqCst);
 
-    assert!(says(
-        &window,
-        "set the Lounge's address first (Settings \u{203a} Sharing & integrations \u{203a} Lounge hosting)."
-    ));
+    assert!(says(&window, "set the Lounge's address first (Settings \u{203a} Lounge)."));
     window.hands.app.update_settings(|s| s.lounge.address = "made-up.example".into());
     assert_eq!(held(&door.now).as_ref().expect("told").address, "made-up.example");
     runs(&mut window);
@@ -308,31 +293,6 @@ fn ai_turned_off_shuts_the_door() {
     window.hands.app.update_settings(|s| s.ai.enabled = true);
     window.hands.app.update_settings(|s| s.scale = 1.1);
     assert!(door.done().is_empty() && !door.is_open());
-}
-
-/// A phone that was paired is said on whatever page the person is by then, by the name it gave, and let go of from there.
-#[test]
-fn a_phone_paired_just_now_is_said_wherever_the_person_is() {
-    let (mut window, door) = a_desk();
-    window.go(PageId::Decks);
-    let one = Paired { paired_at: 1_766_534_400_000, ..paired("Somebody's phone", "aa", 0) };
-    (*held(&door.devices), *held(&door.newly)) = (vec![one.clone()], vec![one]);
-    // The window is woken, and draws it by that alone.
-    window.hands.dispatch(Input::Tick);
-    assert!(says(
-        &window,
-        "A phone was paired just now: \u{201c}Somebodys phone\u{201d}. If it is not yours, unpair it."
-    ));
-    window.hands.app.follow_rules();
-    door.done();
-    window.click("shell:note");
-    assert_eq!(door.done(), ["revoke aa"]);
-    assert!(!says(&window, "A phone was paired just now"));
-    *held(&door.devices) = vec![Paired { paired_at: 1_766_534_400_000, ..paired("Mine\nand\u{202e} yours", "bb", 0) }];
-    window.hands.app.follow_rules();
-    remote::desk_by(&mut window.hands.app, door.clone());
-    runs(&mut window);
-    assert!(says(&window, "Mine and yours \u{b7} paired 2025-12-24 00:00") && !says(&window, "last here"));
 }
 
 /// The door knows the saved deck that is open, and no other.
@@ -541,7 +501,7 @@ fn a_phone_pairs_by_a_desks_code_and_waits_off_the_windows_thread() {
     read(&mut window, CODE);
     drop(waits);
     answered(&mut window);
-    assert!(says(&window, "Paired.") && says(&window, "Paired with 192.168.1.20 since 24 Dec 2025"));
+    assert!(says(&window, "Paired.") && says(&window, "Paired with 192.168.1.20 since 2025-12-24"));
     let pairs = held(&pocket.did).iter().filter(|d| *d == "pair A made-up phone").count();
     assert_eq!(pairs, 2, "one at a time");
     window.click("settings:remote:unpair");
@@ -1068,11 +1028,9 @@ fn a_desk_takes_its_phones_letters_in_after_a_sync_and_sends_its_answers_with_th
     syncs(&mut window, &place);
     assert!(sync::status(&window.hands.app).starts_with("Synced at"), "{}", sync::status(&window.hands.app));
     letters(&mut window, &door);
-    // Nothing to answer: one sync, and no more. Its phones are told what is new before it, so that it carries that.
-    let told = door.told.load(Ordering::SeqCst);
+    // Nothing to answer: one sync, and no more.
     sync::sync_now(&mut window.hands.app);
     assert_eq!(letters(&mut window, &door), ["letters"]);
-    assert_eq!(door.told.load(Ordering::SeqCst), told + 1);
     // It answers once: the answers go with a sync of their own, after which there is nothing more to say.
     door.answers.store(true, Ordering::SeqCst);
     sync::sync_now(&mut window.hands.app);

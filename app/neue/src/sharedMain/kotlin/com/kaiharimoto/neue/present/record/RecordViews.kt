@@ -112,7 +112,7 @@ fun RecordBar(present: Presentations, modifier: Modifier = Modifier, idle: Boole
                         rec.phase == Recording.Phase.PAUSED -> "Paused"
                         soundStopped && cameraStopped -> "Recording the slides: the camera and the sound stopped"
                         soundStopped -> "Recording without sound · ${rec.mic?.error?.value}"
-                        silenced -> "Recording without sound · the microphone is off or taken"
+                        silenced -> "Recording without sound · another app has the microphone"
                         cameraStopped -> "Recording without the camera · ${rec.camera?.error?.value}"
                         !rec.hasCamera && !rec.hasSound -> "Recording the slides"
                         !rec.hasSound -> "Recording, no sound"

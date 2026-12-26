@@ -227,14 +227,11 @@ internal fun cueAi(h: NeueHolders, cue: Cue, words: String = ""): Boolean {
     val said = words.ifBlank { cue.shown }.ifBlank { "(the table)" }
     // The person's own words are coaching asked for (F.2): the answer is checked when it lands.
     val asked = cue == Cue.SAY && words.isNotBlank()
-    val handed = cue != Cue.SAY && cue != Cue.CATCH_UP
-    val id = h.ai.sendDuel(said, cueContext(h, cue.ask, said), duels.aiSession, fresh = duels.aiFresh, guide = duelGuide(h), asked = asked, handed = handed) ?: return false
+    val id = h.ai.sendDuel(said, cueContext(h, cue.ask, said), duels.aiSession, fresh = duels.aiFresh, guide = duelGuide(h), asked = asked) ?: return false
     duels.aiFresh = false
     duels.aiSession = id
     duels.aiRead = g.cursor
     duels.aiResponding = false
-    // On a table put back, a cue that hands Ai the move is the person asking it to go on (B1160); words and Catch up are not.
-    if (handed) duels.aiWatch.goOn()
     return true
 }
 
@@ -323,7 +320,7 @@ internal fun cueTriggered(h: NeueHolders) {
         )
     }
     val said = "(trigger) " + hits.joinToString("; ") { it.happening.kind.words }
-    val id = h.ai.sendDuel(said, cueContext(h, ask, said), duels.aiSession, fresh = duels.aiFresh, guide = duelGuide(h), handed = true)
+    val id = h.ai.sendDuel(said, cueContext(h, ask, said), duels.aiSession, fresh = duels.aiFresh, guide = duelGuide(h))
     if (id == null) {
         // No connection, or it would not start: the person is never left waiting.
         duels.dontWait()

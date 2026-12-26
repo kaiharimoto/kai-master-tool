@@ -22,8 +22,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -62,64 +60,29 @@ fun Modifier.selectedLine(selected: Boolean): Modifier {
 }
 
 /**
- * A monster's numbers on its plate: [atk] and [def], and whether the second battles ([defense]). [alone]: the number that
- * battles by itself, where both do not fit whole; [text]: in Text Medium, else in Label ([plateRow]).
- */
-data class PlateNumbers(val atk: String, val def: String?, val defense: Boolean, val alone: Boolean = false, val text: Boolean = true) {
-    /** The number that battles: ATK in Attack Position, DEF in Defense. */
-    val battles: String get() = if (defense && def != null) def else atk
-
-    /** Both, as they stand on the plate. */
-    val both: String get() = atk + (def?.let { " / $it" } ?: "")
-
-    /** Both in words, for a screen reader, whatever the plate has room for. */
-    val said: String get() = "$atk ATK" + (def?.let { ", $it DEF" } ?: "")
-}
-
-/**
- * How the monsters of one row show their numbers, each on a plate as many dp wide as it is paired with (B1065): both where
- * both fit whole in Label, the smallest words there are, else the one that battles alone; and all of the row in one size, so
- * its plates are of one height and on one line: Text where every one of them fits with a little room either side, else Label.
- */
-@Composable
-fun plateRow(row: List<Pair<PlateNumbers, Float>>): List<PlateNumbers> {
-    val f = LocalNuFonts.current
-    val shown = row.map { (n, width) -> n.copy(alone = n.def != null && NuType.widthOf(n.both, NuType.label(f)).value > width) to width }
-    val fits = shown.map { (n, width) -> NuType.widthOf(if (n.alone) n.battles else n.both, NuType.textMedium(f)).value <= width - 8f }
-    return shown.map { (n, _) -> n.copy(text = fits.all { it }) }
-}
-
-/**
  * A monster's ATK / DEF on the card's foot (§12: "the ATK/DEF plate in Text Medium on the card's foot"): an ink plate inside
- * the card's frame, paper numerals in Text Medium, or in Label where a card of its row is too narrow for Text. The number that
- * battles (ATK in Attack Position, DEF in Defense) in paper, the other at the quiet token's strength; where both do not fit,
- * the one that battles alone, and a screen reader is told both.
- *
- * It stands on the card's own printed numbers and inside its frame (1.0.87, kai: the old readout "cuts the bottom of the card
- * off and blends in with the background"; then, of a plate the card's full width, "it feels like the card is being cut off").
+ * the card's frame, paper numerals in Text Medium, or in Label where the card is too narrow for Text. The number that
+ * battles (ATK in Attack Position, DEF in Defense) in paper, the other at the quiet token's strength.
  */
 @Composable
-fun StatPlate(numbers: PlateNumbers, modifier: Modifier = Modifier) {
+fun StatPlate(atk: String, def: String?, defense: Boolean, width: Float, modifier: Modifier = Modifier) {
     val c = Nu.colors
     val f = LocalNuFonts.current
-    val style = if (numbers.text) NuType.textMedium(f) else NuType.label(f)
+    val text = NuType.textMedium(f)
+    val label = NuType.label(f)
+    val line = atk + (def?.let { " / $it" } ?: "")
+    // Text where it fits the plate with a little room either side, else Label.
+    val style = if (NuType.widthOf(line, text).value <= width - 8f) text else label
     val quiet = c.paper.copy(alpha = QUIET_ON_INK)
-    val (atk, def, defense) = numbers
     Row(
-        modifier.fillMaxWidth().background(c.ink)
-            .then(if (numbers.alone) Modifier.clearAndSetSemantics { contentDescription = numbers.said } else Modifier)
-            .padding(vertical = 1.dp),
+        modifier.fillMaxWidth().background(c.ink).padding(vertical = 1.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (numbers.alone) {
-            NuText(numbers.battles, style = style, color = c.paper, maxLines = 1)
-        } else {
-            NuText(atk, style = style, color = if (defense && def != null) quiet else c.paper, maxLines = 1)
-            if (def != null) {
-                NuText(" / ", style = style, color = quiet, maxLines = 1)
-                NuText(def, style = style, color = if (defense) c.paper else quiet, maxLines = 1)
-            }
+        NuText(atk, style = style, color = if (defense && def != null) quiet else c.paper, maxLines = 1)
+        if (def != null) {
+            NuText(" / ", style = style, color = quiet, maxLines = 1)
+            NuText(def, style = style, color = if (defense) c.paper else quiet, maxLines = 1)
         }
     }
 }

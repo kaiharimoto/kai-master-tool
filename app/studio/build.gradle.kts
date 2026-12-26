@@ -15,10 +15,6 @@ kotlin {
         // fails at the next build, where :ui would fail on somebody's tablet.
         all { languageSettings.optIn("androidx.compose.ui.InternalComposeUiApi") }
 
-        // The sample guide, which `:core`'s tests read too.
-        jvmMain {
-            kotlin.srcDir(rootProject.file("core/src/samples/kotlin"))
-        }
         jvmMain.dependencies {
             implementation(project(":builder"))
             implementation(project(":core"))

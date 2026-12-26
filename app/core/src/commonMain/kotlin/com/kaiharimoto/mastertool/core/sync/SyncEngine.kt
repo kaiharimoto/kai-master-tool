@@ -1,7 +1,6 @@
 package com.kaiharimoto.mastertool.core.sync
 
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
 
 /**
  * One sync (1.0.68): read every device's manifest, decide each item ([SyncPlan]), send blobs before
@@ -21,23 +20,13 @@ class SyncEngine(
     suspend fun run(state: SyncState): Pair<SyncState, SyncReport> {
         // A manifest whose content stamp is the one it had when last read is that same manifest (1.0.92).
         val stamps = if (known != null) store.stamps(Sync.DEVICES) else null
-        // Whether the place may hold less than this device left there.
-        var older = false
-        // This device's own first: another's that stops the sync may wait for it.
-        val manifests = store.list(Sync.DEVICES).filter { it.endsWith(".json") }.sortedBy { it != "$device.json" }.map { name ->
+        val manifests = store.list(Sync.DEVICES).filter { it.endsWith(".json") }.map { name ->
             if ('/' in name || '\\' in name) throw SyncException("Invalid device filename. Check the sync folder.")
             val stamp = stamps?.get(name)
             known?.get(name, stamp) ?: run {
-                val there = store.read("${Sync.DEVICES}/$name")
-                // Cut off as it was written: nobody else writes it, so what it said last is written anew (B1161).
-                if (name == "$device.json" && there?.let(::list) == null && there?.let(::newer) != true) {
-                    // Not at the first look, which an answer cut short on its way may have spoiled: the list may name what nobody else does.
-                    if (known?.cutBefore(there) == false) throw SyncException(OWN_CUT)
-                    older = true
-                    return@map listAgain(state)
-                }
-                val bytes = there ?: throw SyncException("A device list changed during sync. Try again.")
-                val m = runCatching { decoded(bytes) }.getOrElse { throw SyncException(unread(name, bytes), it) }
+                val bytes = store.read("${Sync.DEVICES}/$name") ?: throw SyncException("A device list changed during sync. Try again.")
+                val m = runCatching { decoded(bytes) }
+                    .getOrElse { throw SyncException("Could not read devices/$name. Wait for it to finish syncing and try again.", it) }
                 if (!whole(m)) throw SyncException("Invalid or unsupported device list in devices/$name. Check the other device and sync again.")
                 known?.put(name, stamp, m)
                 m
@@ -48,10 +37,7 @@ class SyncEngine(
         val mine = manifests.filter { it.device == device }.maxByOrNull { it.at }
         val snapshot = local.snapshot()
         val baseItems = GuideHistory.resume(state.items, mine?.takeIf { local.published(it.at) }, snapshot)
-        // What this device agreed and its own list lacks was cut off it: it is what it was, not gone from the place, nor new.
-        if (mine != null && mine.items != baseItems) older = true
-        val lacks = mine?.let { m -> baseItems.filterKeys { it !in m.items } }.orEmpty()
-        val remote = GuideHistory.peers(if (lacks.isEmpty()) manifests else manifests + Manifest(device, items = lacks), baseItems, device)
+        val remote = GuideHistory.peers(manifests, baseItems, device)
         val steps = SyncPlan.plan(baseItems, snapshot.mapValues { (_, v) -> SyncPlan.LocalMeta(v.hash, v.at) }, remote, device)
 
         // One inventory per pass, shared by sends, merges, active guide repairs and artwork.
@@ -193,28 +179,6 @@ class SyncEngine(
             return out
         }
 
-        /**
-         * What this device holds as it was agreed, and the place has no longer, put there again under the version it has (B1162): every
-         * other device stops at it, and nobody else may have it. Before anything is taken in, or two devices that each lack one of the
-         * other's would both stop first. What another device deleted or changed since is not sent.
-         */
-        suspend fun sendMissing() {
-            if (!older && known?.looksNow(clock()) == false) return
-            for ((path, v) in agreed) {
-                val here = snapshot[path] ?: continue
-                if (v.content == null || here.hash != v.content || remote[path]?.content != v.content || v.hash in blobs()) continue
-                // Changed or gone since it was looked at, it is the next sync's.
-                val bytes = try { here.bytes() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { continue }
-                if (Sha256.hex(bytes) != v.hash) continue
-                store.write("${Sync.BLOBS}/${v.hash}", bytes)
-                blobs() += v.hash
-                lengths[v.hash] = bytes.size.toLong()
-                sent++
-            }
-            known?.looked(clock())
-        }
-
-        sendMissing()
         for (step in steps) {
             when (step) {
                 is SyncPlan.Step.Agree -> if (step.path in snapshot || local.takes(step.path)) agreed[step.path] = step.version else refuse(step.path)
@@ -329,14 +293,6 @@ class SyncEngine(
         return SyncState(device, agreed, now) to report
     }
 
-    /** This device's list as it agreed it last, put into the store again; where it agreed nothing, what is left of the list stays till the end. */
-    private suspend fun listAgain(state: SyncState): Manifest {
-        if (state.items.isEmpty()) return Manifest(device)
-        val list = Manifest(device, deviceName, state.lastSync, state.items)
-        store.write("${Sync.DEVICES}/$device.json", Sync.json.encodeToString(Manifest.serializer(), list).encodeToByteArray())
-        return list
-    }
-
     private val ConflictRule.isGuide get() = this == ConflictRule.GUIDE_BOOK || this == ConflictRule.GUIDE_NOTES
 
     /** Two copies made one by the item's rule; null when one side does not read, which is never merged into. */
@@ -374,25 +330,6 @@ class SyncEngine(
             it.at == Long.MAX_VALUE || (if (it.deleted) it.hash.isNotEmpty() else !validHash(it.hash))
         }
 
-        /** Whether [bytes] are a list in a later version's format, which only that version may write over. */
-        private fun newer(bytes: ByteArray): Boolean = runCatching {
-            val format = (Sync.json.parseToJsonElement(bytes.decodeToString(throwOnInvalidSequence = true)) as JsonObject)["format"] as JsonPrimitive
-            format.content.toLong() > Manifest.FORMAT
-        }.getOrDefault(false)
-
-        private const val OWN_CUT = "This device's own list did not arrive whole from where you sync, so nothing was synced. It is read again at the next sync."
-
-        private val NAME = Regex("\"name\":(\"(?:[^\"\\\\]|\\\\.)*\")")
-
-        /** What is said of another device's list that does not read: whose it is, where its beginning still says so, and what cures it. */
-        private fun unread(name: String, bytes: ByteArray): String {
-            val called = NAME.find(bytes.decodeToString())?.let { m -> runCatching { (Sync.json.parseToJsonElement(m.groupValues[1]) as JsonPrimitive).content }.getOrNull() }
-            val whose = if (called.isNullOrBlank()) "a device's list" else "the list of “$called”"
-            return "Could not read devices/$name, $whose, so nothing was synced. It may still be on its way: try again in a moment. If it " +
-                "stays so, bring Neue up to date on that device and sync there once more, and the list is written anew. If you no longer " +
-                "have that device, delete that file where you sync."
-        }
-
         /** The device's list that [bytes] are, or null where no sync can be made with them. */
         internal fun list(bytes: ByteArray): Manifest? = runCatching { decoded(bytes) }.getOrNull()?.takeIf(::whole)
     }
@@ -405,37 +342,10 @@ class SyncEngine(
 class ManifestCache {
     private val known = HashMap<String, Pair<String, Manifest>>()
 
-    /** When a sync last looked whether the place still has every file it should. */
-    private var lookedAt: Long? = null
-
-    /** What this device's own list held when it did not read. */
-    private var cut: String? = null
-
-    /** Whether its own list, which holds [bytes] and does not read, was found so by the sync before. */
-    fun cutBefore(bytes: ByteArray?): Boolean = Sha256.hex(bytes ?: ByteArray(0)).let { sum -> (sum == cut).also { cut = sum } }
-
-    /** Whether to look again: a list of thousands of files is not asked for at every look, but as the app starts and once an hour. */
-    fun looksNow(now: Long): Boolean = lookedAt?.let { now - it !in 0 until LOOKS_MS } ?: true
-
-    fun looked(now: Long) { lookedAt = now }
-
-    /** The next sync looks: the person asked for it. */
-    fun lookAgain() { lookedAt = null }
-
     /** The manifest [name] held when its stamp was [stamp], or null when it is not known so. */
     fun get(name: String, stamp: String?): Manifest? = stamp?.let { s -> known[name]?.takeIf { it.first == s }?.second }
 
-    /** Whether a device other than [device] had [path] as [content] when its list was last read. */
-    fun tookElsewhere(device: String, path: String, content: String): Boolean =
-        known.any { (name, held) -> name != "$device.json" && held.second.items[path]?.content == content }
-
-    /** The very list held under another stamp is an older copy, handed out just after the new one was named: it is asked for again (B1163). */
     fun put(name: String, stamp: String?, manifest: Manifest) {
-        if (stamp == null) known.remove(name)
-        else if (known[name]?.let { (was, held) -> was != stamp && held == manifest } != true) known[name] = stamp to manifest
-    }
-
-    private companion object {
-        const val LOOKS_MS = 3_600_000L
+        if (stamp == null) known.remove(name) else known[name] = stamp to manifest
     }
 }

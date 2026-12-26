@@ -69,7 +69,7 @@ fn sources(folder: &Path, out: &mut Vec<PathBuf>) {
 /// The panel's own history is among them by name, and nothing that writes a prompt ever is.
 #[test]
 fn no_prompt_brief_recall_or_tool_reads_history() {
-    const ALLOWED: [&str; 16] = [
+    const ALLOWED: [&str; 15] = [
         "neue-ai/src/crews/asked.rs",
         "neue-ai/src/crews/running.rs",
         // What clears it, and the lines kept in its place.
@@ -88,8 +88,6 @@ fn no_prompt_brief_recall_or_tool_reads_history() {
         "neue-lanes/src/mutants/ai_tools.rs",
         "neue-lanes/src/mutants/crew.rs",
         "neue-store/src/files.rs",
-        // What asks an older build how it reads each made-up document: a tool of the desk's, in no app.
-        "xtask/src/older_kinds.rs",
     ];
     // What the panel holds of it is taken from the crews in one place, for the block that draws it and nothing else.
     const HANDED: [&str; 4] = [

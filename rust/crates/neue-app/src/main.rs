@@ -13,7 +13,6 @@ mod beside;
 mod crashes;
 mod icon;
 mod keys;
-mod last_resort;
 mod launch;
 mod left_tunnel;
 mod lounge;
@@ -48,7 +47,6 @@ use neue_host::companion::Matches;
 use neue_host::fullscreen::FullScreen;
 use neue_host::guard::Guard;
 use neue_host::health::Memory;
-use neue_host::last;
 use neue_host::{Host, Leaves};
 use neue_kit::fonts::Fonts;
 use neue_kit::kit::Kit;
@@ -61,12 +59,11 @@ use neue_pages::mapper::training;
 use neue_pages::pages::duel::net::Network;
 use neue_pages::phone_preview::Viewport;
 use neue_pages::seminars::here::Here;
-use neue_pages::shell::{Note, PageId, Pointer};
+use neue_pages::shell::{PageId, Pointer};
 use neue_pages::{backups, effects, offline, start, updates};
 use neue_sound::aloud::Aloud;
 use neue_sound::desk::DeskVoice;
 use neue_sound::models::{Models, Unfetched};
-use neue_store::OpenError;
 use neue_store::adopt::Stops;
 use neue_store::secrets::Secrets;
 use neue_store::start::Began;
@@ -78,12 +75,6 @@ use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy}
 use winit::keyboard::ModifiersState;
 use winit::platform::run_on_demand::EventLoopExtRunOnDemand;
 use winit::window::{CursorIcon, Fullscreen, Window, WindowId};
-
-/// Built with `--workspace` a release takes in what the tests ask of the data folder's rules, and would open nobody's data.
-const _: () = assert!(
-    !neue_profile::FOR_TESTS || cfg!(debug_assertions),
-    "a release of the app is built by itself: cargo build --release -p neue-app"
-);
 
 use crate::beside::Slides;
 use crate::report::{Ended, Report};
@@ -523,7 +514,6 @@ impl App {
         self.wear_mark();
         let Some(shown) = &self.shown else { return };
         shown.window.set_visible(true);
-        last_resort::puts_away(&shown.window);
         if let Some(rate) = shown.window.current_monitor().and_then(|screen| screen.refresh_rate_millihertz()) {
             self.host.set_frames(f64::from(rate) / 1_000.0);
         }
@@ -552,53 +542,24 @@ impl App {
         });
     }
 
-    /// The deck and the settings kept before all else as the app closes. Where the drive takes its time the window says so, and stands.
-    fn keeps_first(&mut self) {
-        if self.host.keeps_slowly(last::SOON) {
-            self.draw();
-            // The loop is over, and on X11 a frame is handed on by the next thing asked of the window: its title says the same.
-            if let Some(shown) = &self.shown {
-                shown.window.set_title(&format!("{TITLE}: {}", last::SLOW));
-            }
-        }
-        self.host.keeps_first();
-    }
-
     /// The app is closing, by its window, the menu's Quit or the system. As Kotlin's desktop closes (`Main.kt:428-434`,
     /// `NeueEffects.kt:178-186`): it writes its settings, the Prep page, the duel, the slides and the seminar. The deck too,
     /// while Auto save owes it: Kotlin's desktop loses a change made within its second and a half of the close, and only the
     /// APK saves a changed deck as it leaves the screen (`MainActivity.kt:472`).
     ///
     /// The trainer is told last: it is given the time to keep its checkpoint, and none of the person's Python is left behind.
-    ///
-    /// The deck and the settings are kept before all of it ([`Host::keeps_first`]), and what each step waits for is named, for the
-    /// last line of the log.
     fn closing(&mut self) {
-        let last = self.host.last.clone();
-        last.at("the Lounge");
         neue_pages::lounge::center::shut(&mut self.host.app);
-        last.at("a study");
         // A study stops where it is and goes on from there; its browser goes with the app.
         neue_pages::study::shut(&mut self.host.app);
         neue_net::browser::close_all();
-        last.at("the lab");
         neue_pages::lab::shut(&mut self.host.app);
-        last.at("a seminar");
-        if neue_pages::seminars::owes(&self.host.app) {
-            last.owes(last::SEMINAR);
-        }
-        let kept = neue_pages::seminars::shut(&mut self.host.app);
-        last.done(last::SEMINAR, !kept);
-        // Before what is half written to Ai is kept: what waited behind its answer is put back with it.
-        neue_pages::ai::hands::shut(&mut self.host.app);
+        neue_pages::seminars::shut(&mut self.host.app);
         self.host.closing();
-        last.at("the sound");
         neue_pages::sound::closing(&mut self.host.app);
-        last.at("the operator");
         if let Some(operator) = &self.operator {
             operator.close();
         }
-        last.at("the trainer");
         training::close(&self.host.app);
     }
 
@@ -868,7 +829,6 @@ fn hosted(
     // What came between the look at the start ([`refused`]) and now, or a library that could not be brought up to date.
     if let Some(why) = unkept(neue_core::edition::SWITCHED, &loaded) {
         system::say(TITLE, &why);
-        crashes::was_told();
         return Err(why);
     }
     // A scene is drawn from its own files: the network is not asked.
@@ -886,7 +846,6 @@ fn hosted(
         crashes::event(words);
     });
     let mut host = Host::new(fonts.clone(), loaded, pictures, say);
-    host.last = last_resort::last();
     let answers = proxy.clone();
     host.set_system(Box::new(system::Desk::new(move |answer| {
         // The window may have closed; then there is no one to tell.
@@ -901,7 +860,6 @@ fn hosted(
         // The window may have closed; then there is no one to wake.
         let _ = waking.lock().unwrap_or_else(std::sync::PoisonError::into_inner).send_event(AppEvent::Woken);
     });
-    neue_host::background::HERE.wakes(host.app.waker.clone());
     host.app.builder.away = Some(host.app.waker.clone());
     backups::began(&mut host.app, began);
     if let Some(trace) = crashed {
@@ -939,7 +897,6 @@ fn hosted(
     let guard = own.then(crashes::guard).flatten();
     if let Some(folder) = host.app.folder.clone().filter(|_| guard.is_some()) {
         host.restarted(&folder);
-        crashes::copies(host.standing());
     }
     Ok(App {
         fonts,
@@ -1067,7 +1024,7 @@ fn sounding(app: &mut neue_pages::shell::App) {
     let fetch = |url: &str, piece: &mut dyn FnMut(&[u8]) -> bool| {
         neue_net::speech::model(url, piece).map_err(|why| match why {
             neue_net::NetError::Status(code) => Unfetched::Status(code),
-            other => Unfetched::Failed(neue_net::speech::said(&other, url)),
+            other => Unfetched::Failed(other.to_string()),
         })
     };
     let microphones = Box::new(SystemMicrophones);
@@ -1105,12 +1062,8 @@ struct Preview {
     app: Option<App>,
     /// Where the app's builder comes from, until it is read.
     source: Option<builder::Source>,
-    /// The file it was opened with, until it is taken in.
-    handed: Option<std::path::PathBuf>,
     /// The last run's crash, to be said in a note when no report stood for it.
     crashed: Option<String>,
-    /// The last run was closed, and not all of it could be kept in time.
-    cut_short: bool,
     /// What this start did with the Kotlin app's data, said once the window is open.
     began: Began,
     proxy: EventLoopProxy<AppEvent>,
@@ -1126,15 +1079,7 @@ impl Preview {
     fn begin(&mut self, event_loop: &ActiveEventLoop) {
         if let Some(source) = self.source.take() {
             match hosted(source, &self.proxy, self.crashed.take().as_deref(), &self.began) {
-                Ok(mut app) => {
-                    if self.cut_short {
-                        app.host.app.notes.say(Note::new(last::UNKEPT.to_string()).lasting(20_000));
-                    }
-                    if let Some(file) = self.handed.take() {
-                        app.dropped(&file);
-                    }
-                    self.app = Some(app);
-                }
+                Ok(app) => self.app = Some(app),
                 Err(why) => {
                     eprintln!("{TITLE}: {why}");
                     crashes::event(&why);
@@ -1207,12 +1152,6 @@ impl ApplicationHandler<AppEvent> for Preview {
     }
 
     fn exiting(&mut self, _event_loop: &ActiveEventLoop) {
-        last_resort::begin();
-        let last = last_resort::last();
-        if let Some(app) = &mut self.app {
-            app.keeps_first();
-        }
-        last.at("the note that it was closed");
         // The window's close, the crash report's, or the menu's Quit: not the app ending to start again, nor the system's word.
         let again = self.app.as_ref().is_some_and(|app| app.again || app.goes.is_some());
         if !(again || self.stopped || self.failed) {
@@ -1221,41 +1160,23 @@ impl ApplicationHandler<AppEvent> for Preview {
         if let Some(app) = &mut self.app {
             app.closing();
         }
-        crashes::closed(&last);
+        crashes::closed();
     }
 }
 
 /// Why the app itself (`switched`) does not start on `root`: its library is in another program's hands, a newer app's, or does not
-/// read. The preview starts all the same, and says that it keeps nothing. One another program has is waited for by `waits`, whose
-/// error is why it still does not open, or none where the person stopped waiting.
-fn refused(
-    switched: bool,
-    root: &neue_profile::DataRoot,
-    waits: impl FnOnce(OpenError) -> Result<(), Option<OpenError>>,
-) -> Result<(), Option<String>> {
+/// read. The preview starts all the same, and says that it keeps nothing.
+fn refused(switched: bool, root: &neue_profile::DataRoot) -> Option<String> {
     if !switched {
-        return Ok(());
+        return None;
     }
-    let opened = match neue_store::start::opens(root) {
-        Err(why) if neue_store::start::busy(&why) => waits(why),
-        opened => opened.map_err(Some),
+    let why = match neue_store::start::opens(root).err()? {
+        why if neue_store::start::busy(&why) => {
+            "Another program has it open. Close that program, then open Neue again.".to_string()
+        }
+        why => format!("It says: {why}."),
     };
-    opened.map_err(|why| why.map(|why| neue_store::start::not_opened(&why)))
-}
-
-/// How a start on `root` ends whose library does not open: told why, or in silence where the person closed the window that waited for
-/// it. They know, and what keeps Neue running does not begin it again.
-fn over_no_library(
-    root: &neue_profile::DataRoot,
-    early: &mut Option<EventLoop<AppEvent>>,
-) -> Option<std::process::ExitCode> {
-    let refused = refused(neue_core::edition::SWITCHED, root, |why| waiting::library(root, why, early));
-    Some(if let Some(why) = refused.err()? {
-        stopped_over(Some(root), &why)
-    } else {
-        crashes::quit(root);
-        std::process::ExitCode::SUCCESS
-    })
+    Some(format!("Your library could not be opened, and nothing was changed. {why}"))
 }
 
 /// Why what was read is not to be shown: the app itself opens over a library it can keep things in, or not at all.
@@ -1270,31 +1191,6 @@ fn stopped(why: &str) -> std::process::ExitCode {
     std::process::ExitCode::FAILURE
 }
 
-/// [`stopped`] over the folder `root`, which is there: once the person has read why, that is a quit as any other, or what keeps Neue
-/// running would bring the same words back for as long as nothing changed (`DeskLaunch.quitting`).
-fn stopped_over(root: Option<&neue_profile::DataRoot>, why: &str) -> std::process::ExitCode {
-    let code = stopped(why);
-    // A folder that is away is not made again for it.
-    if let Some(root) = root.filter(|root| neue_core::edition::SWITCHED && neue_store::start::is_there(root).is_ok()) {
-        crashes::quit(root);
-    }
-    code
-}
-
-/// Why the first start's copy could not be made, as the person is told it. A damaged library is named, with the way on: nothing sets it
-/// aside before this app has opened the folder once, so every start would end here.
-fn unkept_copy(root: Option<&neue_profile::DataRoot>, why: &Stops) -> String {
-    match (why, root.and_then(|root| root.file_path(neue_store::check::DATABASE).ok())) {
-        (Stops::Damaged(_), Some(library)) => format!(
-            "Your library could not be read, and nothing was changed. It is this file: {}\n\nOpen Neue once more first. If this comes back, \
-             move the file somewhere else, with any beside it whose name begins the same. Do not delete it. Neue then opens with an \
-             empty library, and Settings \u{203a} Data & offline \u{203a} Backups & restore brings your newest backup back.",
-            library.display()
-        ),
-        _ => why.to_string(),
-    }
-}
-
 /// What is asked of the system before anything else: more files at once, and which program this is, while it is still the file it was
 /// started from.
 fn as_it_starts() {
@@ -1303,8 +1199,7 @@ fn as_it_starts() {
 }
 
 fn main() -> std::process::ExitCode {
-    // A file's name may hold what is no letter at all, and `args` would end the program over it.
-    let args: Vec<String> = std::env::args_os().skip(1).map(|word| word.to_string_lossy().into_owned()).collect();
+    let args: Vec<String> = std::env::args().skip(1).collect();
     // §3's check on a copy of a data folder (`docs/rust/R2.md`), carried by the installed preview so kai can run it
     // without building anything: no window, no fonts, the same words as `cargo xtask copy-check`.
     if let [flag, folder] = args.as_slice()
@@ -1319,11 +1214,15 @@ fn main() -> std::process::ExitCode {
         return said(neue_store::trial::verdict(std::path::Path::new(folder)));
     }
     as_it_starts();
-    let Some((source, handed)) = asked(std::env::args_os().skip(1)) else {
-        eprintln!(
-            "usage: neue-preview [<a deck's file> | --scene <folder> | --copy-check <a copy of a data folder> | --move-check <the same>]"
-        );
-        return std::process::ExitCode::FAILURE;
+    let source = match args.as_slice() {
+        [] => builder::Source::Own,
+        [flag, folder] if flag == "--scene" => builder::Source::Scene(folder.clone()),
+        _ => {
+            eprintln!(
+                "usage: neue-preview [--scene <folder> | --copy-check <a copy of a data folder> | --move-check <the same>]"
+            );
+            return std::process::ExitCode::FAILURE;
+        }
     };
     // What the last run left and this one's log, before anything that could crash. A scene writes nothing anywhere.
     let before = match &source {
@@ -1339,20 +1238,20 @@ fn main() -> std::process::ExitCode {
     if let Some(Err(why)) = before.as_ref().map(neue_store::start::is_there) {
         return stopped(&why.to_string());
     }
-    let mut early = None;
-    if let Some(ended) = before.as_ref().and_then(|root| over_no_library(root, &mut early)) {
-        return ended;
+    if let Some(why) = before.as_ref().and_then(|root| refused(neue_core::edition::SWITCHED, root)) {
+        return stopped(&why);
     }
     // One app on one folder: a second start leaves before it touches a file. Where the folder cannot be locked at all the app
     // starts, as Kotlin's does (`InstanceLock.take`).
     let held = before.as_ref().map(|root| root.hold(OTHER_WAIT));
     if matches!(held, Some(Ok(None))) {
         eprintln!("{TITLE}: already open");
-        system::say(TITLE, &still_open(handed.as_deref()));
+        system::say(TITLE, "Neue is already open. Look for its window on the taskbar or in the dock.");
         return std::process::ExitCode::SUCCESS;
     }
     // The Kotlin app's data kept before a byte of it is written, or put back where that was asked for. What cannot be kept is not
     // opened: the program ends, so an update that waits to hear from it puts the old one back.
+    let mut early = None;
     let began = match before.as_ref().map_or(Ok(Began::AsEver), |root| {
         if root.taken() && !matches!(held, Some(Ok(Some(_)))) {
             return Err(Stops::Io("the folder could not be held for this app alone".to_string()));
@@ -1362,13 +1261,13 @@ fn main() -> std::process::ExitCode {
         Ok(began) => began,
         // The person closed its window: they know.
         Err(Stops::Asked) => return std::process::ExitCode::SUCCESS,
-        Err(why) => return stopped_over(before.as_ref(), &unkept_copy(before.as_ref(), &why)),
+        Err(why) => return stopped(&why.to_string()),
     };
     let own = before.clone();
     let before = before.map(|root| crashes::begun(root, VERSION, &updates::system(VERSION))).unwrap_or_default();
     if own.is_some_and(|root| versions::puts_back(&root, VERSION, &launch::Launches::new(root.clone()))) {
         // A script waits for this program to go, and starts the version before it.
-        crashes::closed(&last_resort::last());
+        crashes::closed();
         return std::process::ExitCode::SUCCESS;
     }
     let Some(mut event_loop) = early.or_else(event_loop) else {
@@ -1385,13 +1284,11 @@ fn main() -> std::process::ExitCode {
     let report = before.closes.map(|trace| Report::new(&trace, VERSION));
     let mut preview = Preview {
         crashed: before.trace.filter(|_| report.is_none()),
-        cut_short: before.cut_short,
         began,
         report,
         desk: None,
         app: None,
         source: Some(source),
-        handed,
         proxy: event_loop.create_proxy(),
         #[cfg(target_os = "macos")]
         bar: None,
@@ -1402,7 +1299,7 @@ fn main() -> std::process::ExitCode {
     match event_loop.run_app_on_demand(&mut preview) {
         Ok(()) if preview.failed => std::process::ExitCode::FAILURE,
         Ok(()) => {
-            if preview.app.is_some_and(|app| app.again) && !launch::a_script_waits() {
+            if preview.app.is_some_and(|app| app.again) {
                 starts_again();
             }
             std::process::ExitCode::SUCCESS
@@ -1412,30 +1309,6 @@ fn main() -> std::process::ExitCode {
             std::process::ExitCode::FAILURE
         }
     }
-}
-
-/// What the program is started on, by the words after its name: the person's own folder, and with it the file that "Open with" hands over
-/// (B574); or a scene's folder. None for words that ask for nothing.
-fn asked(words: impl Iterator<Item = std::ffi::OsString>) -> Option<(builder::Source, Option<std::path::PathBuf>)> {
-    let words: Vec<_> = words.collect();
-    match words.as_slice() {
-        [] => Some((builder::Source::Own, None)),
-        [flag, folder] if flag == "--scene" => {
-            Some((builder::Source::Scene(folder.to_string_lossy().into_owned()), None))
-        }
-        // Of several files, the first: one deck is open at a time.
-        [file, ..] if words.iter().all(|word| !word.to_string_lossy().starts_with("--")) => {
-            Some((builder::Source::Own, Some(file.into())))
-        }
-        _ => None,
-    }
-}
-
-/// What a start says that finds the app open: where its window is, and what to do with the file it was handed.
-fn still_open(handed: Option<&std::path::Path>) -> String {
-    let open = "Neue is already open. Look for its window on the taskbar or in the dock.";
-    let name = handed.and_then(std::path::Path::file_name).map(|name| name.to_string_lossy());
-    name.map_or_else(|| open.to_string(), |name| format!("{open} Drop {name} on it to open it there."))
 }
 
 /// The windows' own loop, which a process makes once; none where the system has no windows.
@@ -1453,10 +1326,7 @@ fn event_loop() -> Option<EventLoop<AppEvent>> {
 /// The app started once more, as this one was, now that this one has kept everything and said it closed (`DeskLaunch.restart`).
 fn starts_again() {
     let me = launch::program().ok_or_else(|| std::io::Error::other("its own program is not known"));
-    // Not the file it was opened with: that deck is taken in already.
-    let words = std::env::args_os().skip(1).collect::<Vec<_>>();
-    let words = if words.first().is_some_and(|flag| flag == "--scene") { words } else { Vec::new() };
-    let started = me.and_then(|me| std::process::Command::new(me).args(words).spawn());
+    let started = me.and_then(|me| std::process::Command::new(me).args(std::env::args_os().skip(1)).spawn());
     if let Err(why) = started {
         crashes::event(&format!("the restart failed: {why}"));
     }
@@ -1471,8 +1341,6 @@ fn stops_when_asked(proxy: EventLoopProxy<AppEvent>) {
     // Where it cannot be started the system ends the process itself, as it would have.
     let _ = std::thread::Builder::new().name("the closing line".into()).spawn(move || {
         for _ in signals.forever() {
-            // The window's thread may be held already, and never come to its own.
-            last_resort::begin();
             if proxy.send_event(AppEvent::Stopped).is_err() {
                 return;
             }
@@ -1484,7 +1352,7 @@ fn stops_when_asked(proxy: EventLoopProxy<AppEvent>) {
 fn said(verdict: Result<Vec<String>, Vec<String>>) -> std::process::ExitCode {
     let ended = if verdict.is_ok() { std::process::ExitCode::SUCCESS } else { std::process::ExitCode::FAILURE };
     // All of it where a pipe reads it, a loss too: on Windows a released app has no window of words of its own, and what it said of
-    // a loss went nowhere (`docs/release/kais-week.md`).
+    // a loss went nowhere (`docs/rust/R8.md`, "Trying it on kai's own computer").
     for line in verdict.unwrap_or_else(|said| said) {
         println!("{line}");
     }
@@ -1514,27 +1382,6 @@ mod tests {
         include_str!("main.rs").split("\n#[cfg(test)]\nmod tests").next().unwrap_or_default()
     }
 
-    /// B574: "Open with" on a deck's file ended the program with words for a terminal that nobody had open.
-    #[test]
-    fn a_file_it_is_opened_with_is_taken_in_and_said_where_it_is_open_already() {
-        let words = |words: &[&str]| super::asked(words.iter().map(std::ffi::OsString::from));
-        let deck = "C:\\Users\\Zo\u{eb} M\u{fc}ller\\My deck.ydk";
-        assert!(matches!(words(&[deck]), Some((builder::Source::Own, Some(file))) if file.as_os_str() == deck));
-        assert!(matches!(words(&[]), Some((builder::Source::Own, None))));
-        assert!(matches!(words(&["--scene", "x"]), Some((builder::Source::Scene(of), None)) if of == "x"));
-        assert!(
-            matches!(words(&["a.ydk", "b.ydk"]), Some((builder::Source::Own, Some(file))) if file.as_os_str() == "a.ydk")
-        );
-        for none in [&["--scene"][..], &["--unknown"], &["a.ydk", "--unknown"]] {
-            assert!(words(none).is_none(), "{none:?}");
-        }
-        let said = super::still_open(Some(std::path::Path::new("decks/\u{65e5}\u{672c}.ydk")));
-        assert!(said.ends_with("Drop \u{65e5}\u{672c}.ydk on it to open it there."), "{said}");
-        assert!(!super::still_open(None).contains("Drop"));
-        // And the app takes it in as one that is let fall on its window.
-        assert_eq!(own().matches("app.dropped(&file);").count(), 1);
-    }
-
     #[test]
     fn the_window_tells_the_host_what_it_hears() {
         for line in [
@@ -1543,7 +1390,6 @@ mod tests {
             "WindowEvent::Occluded(hidden) => {\n                self.covered = hidden;\n                self.follow_hidden();",
             "self.again |= self.host.guard(guard, &memory);",
             "self.again |= self.host.start_again(guard, memory::read);",
-            "if preview.app.is_some_and(|app| app.again) && !launch::a_script_waits() {",
             "operator.follow(&mut self.host);",
             // An input method: let in where a field has the keys, its words drawn and then typed, and its keys its own.
             "if self.writes.is_some() {\n                shown.window.set_ime_allowed(false);\n            }\n            if writes.is_some() {\n                shown.window.set_ime_allowed(true);",
@@ -1576,16 +1422,14 @@ mod tests {
     #[test]
     fn a_library_that_will_not_open_stops_the_app_and_not_the_preview() {
         for (what, says) in
-            [("busy", "Another program has it open."), ("newer", "saved by a newer version"), ("no file", "It says: ")]
+            [("busy", "Another program has it open."), ("newer", "written by a newer app"), ("no file", "It says: ")]
         {
             let dir = tempfile::tempdir().expect("a folder");
             let folder = dir.path().join("data");
             let root = DataRoot::open_at(&folder).expect("a data folder");
-            // Nobody waits here: it is told as it is.
-            let refused = |switched| super::refused(switched, &root, |why| Err(Some(why)));
-            assert_eq!(refused(true), Ok(()), "somebody new");
+            assert_eq!(super::refused(true, &root), None, "somebody new");
             let library = neue_store::open(&root).expect("made");
-            assert_eq!(refused(true), Ok(()), "one that opens");
+            assert_eq!(super::refused(true, &root), None, "one that opens");
             let holds = match what {
                 "busy" => {
                     library.execute_batch("BEGIN EXCLUSIVE").expect("held");
@@ -1604,19 +1448,12 @@ mod tests {
                 }
             };
             let before = stands(&folder);
-            let why = refused(true).expect_err("stopped").expect("why");
+            let why = super::refused(true, &root).expect("stopped");
             assert!(why.starts_with("Your library could not be opened, and nothing was changed. "), "{why}");
             assert!(why.contains(says), "{what}: {why}");
             assert_eq!(stands(&folder), before, "{what}: nothing was written");
             // The preview.
-            assert_eq!(refused(false), Ok(()));
-            // Only one in another program's hands is waited for: let go of it opens, and closed over it nothing is said.
-            if what == "busy" {
-                assert_eq!(super::refused(true, &root, |_| Ok(())), Ok(()));
-                assert_eq!(super::refused(true, &root, |_| Err(None)), Err(None));
-            } else {
-                assert!(super::refused(true, &root, |_| panic!("{what}: waited for")).is_err());
-            }
+            assert_eq!(super::refused(false, &root), None);
             let loaded = builder::own(Ok(&root));
             assert!(loaded.app.library.is_none(), "{what}: nothing is kept");
             assert_eq!(super::unkept(false, &loaded), None, "{what}: and it opens");
@@ -1629,7 +1466,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("a folder");
         let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
         root.write(neue_store::FILE, &[0xA5; 8192]).expect("not a database");
-        assert_eq!(super::refused(true, &root, |why| Err(Some(why))), Ok(()));
+        assert_eq!(super::refused(true, &root), None);
         assert_eq!(super::unkept(true, &builder::own(Ok(&root))), None);
     }
 
@@ -1638,7 +1475,7 @@ mod tests {
     fn the_library_is_asked_before_anything_is_written() {
         let main = own().split("\nfn main() ").nth(1).expect("it starts");
         let at = |line: &str| main.find(line).unwrap_or_else(|| panic!("{line}"));
-        let asked = at("over_no_library(root, &mut early)");
+        let asked = at("refused(neue_core::edition::SWITCHED, root)");
         for later in [
             "root.hold(OTHER_WAIT)",
             "waiting::begin(root, VERSION, &mut early)",
@@ -1660,25 +1497,6 @@ mod tests {
         assert_eq!(own().matches("crashes::quitting()").count(), 1);
     }
 
-    /// B1087. It is told once: what keeps Neue running would bring the same words back for ever.
-    #[test]
-    fn a_start_that_was_refused_is_a_quit_and_a_damaged_library_is_named_with_the_way_on() {
-        let dir = tempfile::tempdir().expect("a folder");
-        let folder = dir.path().join("data");
-        std::fs::create_dir(&folder).expect("made");
-        let root = neue_profile::DataRoot::open_taken_at(&folder).expect("the folder");
-        let said = super::unkept_copy(Some(&root), &super::Stops::Damaged("made up".into()));
-        assert!(said.contains(&folder.display().to_string()) && said.contains(neue_store::check::DATABASE), "{said}");
-        assert!(said.contains("Do not delete it") && said.contains("Backups & restore"), "{said}");
-        let open = super::unkept_copy(Some(&root), &super::Stops::Open);
-        assert!(open == super::Stops::Open.to_string() && !open.contains("move"), "{open}");
-        // Both ends of a start over a folder that is there go through it, and a folder that is away is left away.
-        assert_eq!(own().matches("return stopped_over(before.as_ref(), ").count(), 1);
-        assert_eq!(own().matches("stopped_over(Some(root), &why)").count(), 1);
-        assert_eq!(own().matches("system::say(TITLE, &why);\n        crashes::was_told();").count(), 1);
-        assert!(own().contains("neue_store::start::is_there(root).is_ok()) {\n        crashes::quit(root);"));
-    }
-
     #[test]
     fn the_keys_have_one_store() {
         // Two stores on one folder each read the file and write it whole: a key kept through one could be lost to the other.
@@ -1697,23 +1515,15 @@ mod tests {
     fn closing_keeps_what_is_owed_and_shuts_the_door() {
         let closing = own().split("    fn closing(&mut self) {\n").nth(1).expect("it closes");
         let closing = closing.split("\n    }\n").next().expect("its end");
-        // The deck and the settings first, whatever else may stand. The Lounge is closed then, and what runs is stopped: whatever they keep is owed like
-        // anything else.
-        assert!(
-            closing.starts_with("        let last = self.host.last.clone();\n")
-                && closing.contains("last.at(\"the Lounge\");\n        neue_pages::lounge::center::shut("),
-            "{closing}"
-        );
-        let exiting = own().split("    fn exiting(").nth(1).expect("it ends");
-        let at = |what: &str| exiting.find(what).expect("it is there");
-        assert!(at("last_resort::begin();") < at("keeps_first();") && at("keeps_first();") < at("quitting();"));
+        // The Lounge is closed first, and what runs is stopped: whatever they keep then is owed like anything else.
+        assert!(closing.starts_with("        neue_pages::lounge::center::shut(&mut self.host.app);"), "{closing}");
         let (before, after) = closing.split_once("self.host.closing();").expect("what is owed is kept");
-        for shut in ["study::shut(", "browser::close_all(", "lab::shut(", "seminars::shut(", "hands::shut("] {
+        for shut in ["study::shut(", "browser::close_all(", "lab::shut(", "seminars::shut("] {
             assert!(before.contains(shut) && !after.contains(shut), "{shut}: {closing}");
         }
         assert!(after.contains("operator.close();"), "{closing}");
         assert!(
-            own().contains("            app.closing();\n        }\n        crashes::closed(&last);"),
+            own().contains("            app.closing();\n        }\n        crashes::closed();"),
             "whichever way it ends"
         );
     }

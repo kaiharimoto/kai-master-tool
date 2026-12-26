@@ -19,7 +19,7 @@ use neue_core::ai::tool_spec::{self, SchemaBuilder, ToolGroup, ToolSpec};
 use neue_core::ai::trace::run_trace::{self, Ending, RunTrace, RunTracer, Traced};
 use neue_core::ai::wire::open_ai_chat::{self, OpenAiEndpoint, OpenAiStream, ThinkSplitter};
 use neue_core::ai::wire::unreachable::{self, NoList};
-use neue_core::ai::wire::{anthropic_models, provider_trouble, wire_dialect};
+use neue_core::ai::wire::{anthropic_models, wire_dialect};
 use neue_core::ai::{ai_modes, ai_tools, claude_tools, crew_tools, tool_tiers, withheld};
 use neue_core::ai::{compaction, context_windows, operator_words};
 use neue_core::json::{self, Element, Object};
@@ -629,7 +629,6 @@ fn backend_event(o: &Value) -> BackendEvent {
             text: opt_text(o, "text").unwrap_or_default().to_string(),
             served: opt_text(o, "served").unwrap_or_default().to_string(),
         },
-        "asks" => BackendEvent::AsksToWait(o["seconds"].as_i64().expect("seconds")),
         "failed" => BackendEvent::Failed {
             message: text(o, "message").to_string(),
             auth: flag(o, "auth"),
@@ -639,10 +638,6 @@ fn backend_event(o: &Value) -> BackendEvent {
             BackendEvent::Taken(o.get("left").and_then(Value::as_u64).map_or(0, |n| usize::try_from(n).unwrap_or(0)))
         }
         "spent" => BackendEvent::Spent(kotlinx::decode(text(o, "usage"), &SESSION_JSON).expect("usage reads")),
-        "lost" => BackendEvent::Lost {
-            usage: opt_text(o, "usage").map(|u| kotlinx::decode(u, &SESSION_JSON).expect("usage reads")),
-            whole: flag(o, "whole"),
-        },
         "delivered" => BackendEvent::Delivered(kotlinx::decode(text(o, "turn"), &SESSION_JSON).expect("a turn reads")),
         other => panic!("no backend event {other:?}"),
     }
@@ -875,14 +870,7 @@ pub(crate) fn backend_json(e: &BackendEvent) -> Value {
             "text": text,
             "served": served,
         }),
-        BackendEvent::Spent(u) => json!({ "k": "Spent", "usage": usage_written(u) }),
-        BackendEvent::Lost { usage, whole } => {
-            let usage = usage.as_ref().map_or(Value::Null, |u| json!(usage_written(u)));
-            json!({ "k": "Lost", "usage": usage, "whole": whole })
-        }
-        BackendEvent::AsksToWait(_) | BackendEvent::Taken(_) => {
-            panic!("no provider's stream says it")
-        }
+        BackendEvent::Spent(_) | BackendEvent::Taken(_) => panic!("no provider's stream says it"),
         BackendEvent::Delivered(t) => json!({ "k": "Delivered", "turn": turn_written(t) }),
         BackendEvent::Failed { message, auth, retryable } => {
             json!({ "k": "Failed", "message": message, "auth": auth, "retryable": retryable })
@@ -964,9 +952,7 @@ pub fn ai_wire(input: &Value) -> Value {
                     Err(_) => json!({ "throws": true }),
                 })
                 .collect();
-            let finish = backend_json(&stream.finish(whole(input, "at")));
-            let lost = stream.so_far().lost().map_or(Value::Null, |lost| backend_json(&lost));
-            json!({ "lines": lines, "finish": finish, "done": stream.done(), "lost": lost })
+            json!({ "lines": lines, "finish": backend_json(&stream.finish(whole(input, "at"))), "done": stream.done() })
         }
         "think" => {
             let mut t = ThinkSplitter::default();
@@ -989,23 +975,8 @@ pub fn ai_wire(input: &Value) -> Value {
         "models" => json!({ "ids": open_ai_chat::model_ids(text(input, "body")) }),
         "error" => {
             let status = i32::try_from(whole(input, "status")).expect("a status");
-            let body = text(input, "body");
-            let again = provider_trouble::passes(status) && !provider_trouble::no_credit_in(status, body);
-            json!({ "message": open_ai_chat::error_message(status, body), "again": again })
+            json!({ "message": open_ai_chat::error_message(status, text(input, "body")) })
         }
-        "ofTheKey" => {
-            let status = i32::try_from(whole(input, "status")).expect("a status");
-            let said = opt_text(input, "said");
-            json!({
-                "is": provider_trouble::of_the_key(status, said),
-                "worded": provider_trouble::worded(&format!("It answered {status}"), status, said),
-            })
-        }
-        "program" => {
-            let (said, passes) = provider_trouble::of_a_program(text(input, "message"));
-            json!({ "said": said, "passes": passes })
-        }
-        "after" => json!(provider_trouble::after(opt_text(input, "header"))),
         "constants" => json!({
             "context": open_ai_chat::context_block("Made-up \u{2026} page."),
             "call": strs(open_ai_chat::STANDARD_CALL),

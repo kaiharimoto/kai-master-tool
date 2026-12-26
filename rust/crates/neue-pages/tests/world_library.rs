@@ -1,7 +1,7 @@
 //! The Library as a window works it: its shelves, a document of any length opened and walked, everything searched; and what it
 //! never does, which is to read what it does not list, for a person or for a script.
 
-use neue_pages_common as common;
+mod common;
 
 use std::time::{Duration, Instant};
 
@@ -94,25 +94,6 @@ fn found(w: &mut Window) {
 
 fn at(w: &Window) -> i32 {
     w.hands.page.scroll(PAGE).expect("the document").0
-}
-
-/// Opened, and touched by nobody after: the page draws itself again once the thread that reads the catalogue has woken the window.
-#[test]
-fn the_catalogue_comes_in_by_itself_once_it_is_read() {
-    let mut w = Window::over(Form::Desk, (1366, 768), 1.0, PageId::Builder);
-    put(&w, "ai/MEMORY.md", b"# Lessons\n\n- Ask before a lantern is lit.\n");
-    on(&mut w, |x, _| x.desk.open(&BuiltInApp::Library.app()));
-    w.go(PageId::World);
-    let end = Instant::now() + Duration::from_secs(20);
-    while !w.says("1 documents") {
-        assert!(Instant::now() < end, "{:?}", w.said());
-        // As a window that sleeps: looked at only when it is woken, and drawn only when the page asks for it.
-        if w.hands.app.waker.take() {
-            w.hands.dispatch(Input::Tick);
-        }
-        std::thread::sleep(Duration::from_millis(2));
-    }
-    assert!(!w.says("Reading the catalogue\u{2026}"));
 }
 
 #[test]

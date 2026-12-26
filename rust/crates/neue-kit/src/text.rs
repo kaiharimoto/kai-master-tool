@@ -5,7 +5,7 @@ use skia_safe::font::Edging;
 use skia_safe::font_style::{Slant, Weight, Width};
 use skia_safe::textlayout::{
     Paragraph, ParagraphBuilder, ParagraphStyle, RectHeightStyle, RectWidthStyle, TextAlign, TextDecoration,
-    TextDirection, TextHeightBehavior, TextStyle,
+    TextHeightBehavior, TextStyle,
 };
 use skia_safe::{Color, Font, FontHinting, FontStyle, Paint, PaintStyle};
 
@@ -99,40 +99,6 @@ pub fn in_a_picture(
     let mut paragraph = build_with(fonts, &text, words);
     paragraph.layout(f32::INFINITY);
     paragraph
-}
-
-/// Whether `words` are read from the right: by the first of their letters that is read from either side, Hebrew's and Arabic's
-/// among them, as `TextDirection.Content` has it. Words with no such letter are read from the left, as the app is.
-#[must_use]
-pub fn from_the_right(words: &str) -> bool {
-    words
-        .chars()
-        .find_map(|c| match c {
-            '\u{200e}' => Some(false),
-            '\u{200f}' | '\u{61c}' => Some(true),
-            _ if !c.is_alphabetic() => None,
-            '\u{590}'..='\u{8ff}'
-            | '\u{fb1d}'..='\u{fdff}'
-            | '\u{fe70}'..='\u{feff}'
-            | '\u{10800}'..='\u{10fff}'
-            | '\u{1e800}'..='\u{1efff}' => Some(true),
-            _ => Some(false),
-        })
-        .unwrap_or(false)
-}
-
-/// Sets a paragraph of `words` to be read from the side they are read from, `align` being where they would stand if that is
-/// the left: a start is then the right (`TextAlign.Start`), and an end the left.
-pub fn read_from_its_side(style: &mut ParagraphStyle, words: &str, align: TextAlign) {
-    let right = from_the_right(words);
-    if right {
-        style.set_text_direction(TextDirection::RTL);
-    }
-    style.set_text_align(match align {
-        TextAlign::Left if right => TextAlign::Right,
-        TextAlign::Right if right => TextAlign::Left,
-        align => align,
-    });
 }
 
 /// The whole pixels the words of `paragraph`, laid out with no limit, ask for. `SkParagraph` says it to a hundredth, which
@@ -276,42 +242,6 @@ pub fn byte_of_unit(text: &str, unit: usize) -> usize {
     text.len()
 }
 
-/// A letter's box as it stands in its paragraph, and whether it is read from the right.
-pub type Letter = (skia_safe::Rect, bool);
-
-fn letter(paragraph: &Paragraph, units: std::ops::Range<usize>) -> Option<Letter> {
-    let boxes = paragraph.get_rects_for_range(units, RectHeightStyle::Max, RectWidthStyle::Tight);
-    boxes.first().map(|b| (b.rect, b.direct == TextDirection::RTL))
-}
-
-/// The letter that ends where `before` does, at the UTF-16 unit `unit` of `paragraph`, and whether it is a line break. What is
-/// drawn as one (an emoji of several signs, a letter and its accent) has a box as a whole and none for a part of it, so it is
-/// asked back sign by sign (`getBoxBackwardByOffset`): in the middle of such a one the letter is the one before that.
-pub fn letter_before(paragraph: &Paragraph, before: &str, unit: usize) -> (Option<Letter>, bool) {
-    let mut from = unit;
-    for c in before.chars().rev() {
-        from = from.saturating_sub(c.len_utf16());
-        let found = letter(paragraph, from..unit);
-        if found.is_some() || c == '\n' {
-            return (found, c == '\n');
-        }
-    }
-    (None, false)
-}
-
-/// The letter that begins where `after` does, at the UTF-16 unit `unit`, on the same line (`getBoxForwardByOffset`).
-pub fn letter_after(paragraph: &Paragraph, after: &str, unit: usize) -> Option<Letter> {
-    let mut to = unit;
-    for c in after.chars() {
-        to += c.len_utf16();
-        let found = letter(paragraph, unit..to);
-        if found.is_some() || c == '\n' {
-            return found;
-        }
-    }
-    None
-}
-
 /// Where the caret stands in `words` as laid out in `paragraph`, from its top left: left, top, width and height in pixels;
 /// after the character before it, or at the start of the line a line break before it begins.
 pub fn caret(words: &Words, paragraph: &Paragraph) -> Option<([f32; 4], Color)> {
@@ -320,25 +250,19 @@ pub fn caret(words: &Words, paragraph: &Paragraph) -> Option<([f32; 4], Color)> 
     let unit = units_before(&words.text, at);
     let line = words.role.line_height * words.density;
     let thick = (CARET * words.density).max(1.0);
-    let before = words.text.get(..at).unwrap_or_default();
-    // The letter before it, which it stands at the far side of, and the one after it, at whose near side it stands where a line
-    // begins: each of them read from its own side, whatever the line is.
-    let (last, broken) = letter_before(paragraph, before, unit);
-    let next = letter_after(paragraph, words.text.get(at..).unwrap_or_default(), unit);
-    let begins = |(n, right): Letter| if right { (n.right - thick).max(0.0) } else { n.left };
-    // The right edge, where nothing stands on a line that is read from there.
-    let edge = if from_the_right(&words.text) { (paragraph.max_width() - thick).max(0.0) } else { 0.0 };
+    let boxes = |range| paragraph.get_rects_for_range(range, RectHeightStyle::Max, RectWidthStyle::Tight);
+    let last = (unit > 0).then(|| boxes(0..unit)).and_then(|all| all.last().map(|b| b.rect));
+    let broken = words.text.get(..at).is_some_and(|before| before.ends_with('\n'));
     let place = match last {
         // An empty field's words are narrower than the caret, which stands over their edge: half of it is cut off.
         None if words.field && words.text.is_empty() => [0.0, 0.0, thick / 2.0, words.tall(paragraph) as f32],
-        None => [next.map_or(edge, begins), 0.0, thick, line],
-        Some((r, _)) if broken => {
+        None => [0.0, 0.0, thick, line],
+        Some(r) if broken => {
             // The line the break begins: where the character after it stands, or under the last one.
-            let next = next.filter(|(n, _)| n.top > r.top);
-            next.map_or([edge, r.bottom, thick, line], |n| [begins(n), n.0.top, thick, n.0.height()])
+            let next = boxes(unit..unit + 1).first().map(|b| b.rect).filter(|n| n.top > r.top);
+            next.map_or([0.0, r.bottom, thick, line], |n| [n.left, n.top, thick, n.height()])
         }
-        Some((r, true)) => [(r.left - thick / 2.0).max(0.0), r.top, thick, r.height()],
-        Some((r, false)) => [r.right, r.top, thick, r.height()],
+        Some(r) => [r.right, r.top, thick, r.height()],
     };
     if words.field && !broken && unit > 0 {
         // A one-line field's words are cut at their own width, and the caret after the last of them with them.
@@ -478,7 +402,7 @@ impl Words {
         paragraph_style.set_text_height_behavior(TextHeightBehavior::All);
         paragraph_style.set_fake_missing_font_styles(thickened(&self.style()));
         paragraph_style.set_replace_tab_characters(true);
-        read_from_its_side(&mut paragraph_style, &self.text, self.align);
+        paragraph_style.set_text_align(self.align);
         if let Some(lines) = self.max_lines {
             paragraph_style.set_max_lines(lines);
             paragraph_style.set_ellipsis("\u{2026}");
@@ -565,7 +489,6 @@ fn build_with(fonts: &Fonts, text: &TextStyle, words: &str) -> Paragraph {
     paragraph_style.set_fake_missing_font_styles(thickened(text));
     // A tab is a space, as Compose has it: no face has a glyph for one.
     paragraph_style.set_replace_tab_characters(true);
-    read_from_its_side(&mut paragraph_style, words, TextAlign::Left);
     let mut builder = ParagraphBuilder::new(&paragraph_style, fonts.collection());
     builder.add_text(words);
     builder.build()
@@ -635,149 +558,6 @@ mod tests {
         assert_eq!((place("one\n", 4)[0] as i32, whole(place("one\n", 4))), (0, (20, 20)));
         assert_eq!(whole(place("one\ntwo", 3)), (0, 20));
         assert_eq!((byte_of_unit("\u{e9}\u{1f600}a", 3), byte_of_unit("ab", 9)), (6, 2));
-    }
-
-    /// `text` in a page 300 wide, a field's where the caret stands `at` in it: how wide it asks to be, and it laid out.
-    #[cfg(target_os = "linux")]
-    fn laid_in_300(fonts: &Fonts, text: &str, align: TextAlign, at: Option<usize>) -> (f32, Paragraph, Words) {
-        let words = Words {
-            fonts: fonts.clone(),
-            role: tokens().types.text.clone(),
-            colour: Color::BLACK,
-            density: 1.0,
-            raster: Raster::compose(),
-            text: text.to_string(),
-            align,
-            max_lines: (!text.contains('\n')).then_some(1),
-            composing: None,
-            struck: false,
-            first: 0,
-            caret: at.map(|at| (at, Color::BLACK)),
-            chosen: None,
-            field: at.is_some(),
-            spans: Vec::new(),
-        };
-        let mut paragraph = words.paragraph();
-        paragraph.layout(f32::INFINITY);
-        let asked = asked(&paragraph);
-        paragraph.layout(300.0);
-        (asked, paragraph, words)
-    }
-
-    /// B578: a made-up sentence in Arabic ("two cards here."), and the same in Hebrew.
-    #[test]
-    #[cfg(target_os = "linux")]
-    fn what_a_person_writes_is_read_from_its_own_side() {
-        const ARABIC: &str = "\u{628}\u{637}\u{627}\u{642}\u{62a}\u{627}\u{646} \u{647}\u{646}\u{627}.";
-        const HEBREW: &str = "\u{5e9}\u{5ea}\u{5d9} \u{5e7}\u{5dc}\u{5e4}\u{5d9}\u{5dd}.";
-        let said = [ARABIC, HEBREW, "Two cards here.", "40 / 15", "", "\u{201c}40\u{201d} \u{5e9}", "Two \u{5e9}"];
-        assert_eq!(said.map(from_the_right), [true, true, false, false, false, true, false]);
-        let fonts = Fonts::for_a_person().expect("the fonts");
-        let laid = |text: &str, align, at| laid_in_300(&fonts, text, align, at);
-        // Where the full stop stands, and the first letter.
-        let ends = |text: &str, align| {
-            let (asked, paragraph, _) = laid(text, align, None);
-            assert!(asked > 30.0 && asked < 200.0, "{asked}");
-            let last = text.len();
-            (boxes(text, &paragraph, (last - 1, last))[0][0], boxes(text, &paragraph, (0, 2))[0][0], asked)
-        };
-        for text in [ARABIC, HEBREW] {
-            let (stop, first, asked) = ends(text, TextAlign::Left);
-            assert!(first > 280.0 && stop < 302.0 - asked && stop > 298.0 - asked, "{stop} {first} {asked}");
-            assert!(ends(text, TextAlign::Right).0 < 2.0, "an end is its left");
-        }
-        let (stop, first, _) = ends("Two cards here.", TextAlign::Left);
-        assert!(first < 1.0 && stop > 60.0);
-        // The caret: at the right before its first letter, at the left after its last, and past the first letter between them.
-        let caret_at = |text: &str, at| {
-            let (_, paragraph, words) = laid(text, TextAlign::Left, Some(at));
-            caret(&words, &paragraph).expect("a caret").0[0]
-        };
-        let [start, next, end] = [0, 2, HEBREW.len()].map(|at| caret_at(HEBREW, at));
-        assert!(start > 296.0 && next < start - 4.0 && end < next - 30.0, "{start} {next} {end}");
-        assert!(caret_at("Two", 0) < 1.0 && caret_at("Two", 3) > 15.0);
-        // In a line of both, at every place: the far side of the letter before it, as that one is read.
-        let word = HEBREW.trim_end_matches('.');
-        for text in [
-            format!("{word} Two "),
-            format!("{word} 40/15."),
-            format!("{ARABIC} Deck 40 "),
-            format!("Two {word} b"),
-            format!("({word}) 3x"),
-        ] {
-            let mut was = None;
-            for (at, c) in text.char_indices() {
-                let end = at + c.len_utf8();
-                let (_, paragraph, _) = laid(&text, TextAlign::Left, None);
-                let units = units_before(&text, at)..units_before(&text, end);
-                let letter = &paragraph.get_rects_for_range(units, RectHeightStyle::Max, RectWidthStyle::Tight)[0];
-                let far = if letter.direct == TextDirection::RTL { letter.rect.left } else { letter.rect.right };
-                let stands = caret_at(&text, end);
-                assert!(
-                    (stands - far).abs() <= CARET + 0.5,
-                    "{text:?} after {end}: {stands}, and the letter's end {far}"
-                );
-                assert!(was != Some(stands), "{text:?} after {end}: it did not move");
-                was = Some(stands);
-            }
-        }
-        // A line that begins with Hebrew in a note read from the left: behind that word, where the next letter goes.
-        assert!(caret_at(&format!("Two\n{word} b"), 4) > 30.0);
-    }
-
-    /// Lines of letters, some of them several signs each: an emoji joined of two, one with a skin's colour, flags, a heart with its
-    /// selector, a family, an accent apart, points under Hebrew, and Arabic beside them.
-    #[cfg(target_os = "linux")]
-    const ONE_OF_SEVERAL: [&[&str]; 8] = [
-        &["a", "b", " ", "\u{1f469}\u{200d}\u{1f680}", "c"],
-        &["\u{1f44d}\u{1f3fd}", " ", "o", "k"],
-        &["g", "o", "\u{1f1eb}\u{1f1f7}", "\u{1f1ef}\u{1f1f5}", "!"],
-        &["\u{2764}\u{fe0f}", "a", "\u{2764}\u{fe0f}"],
-        &["o", "f", " ", "\u{1f468}\u{200d}\u{1f469}\u{200d}\u{1f467}\u{200d}\u{1f466}", " ", "4"],
-        &["a", "b", " ", "e\u{301}", "x", "e\u{301}"],
-        &["\u{5e9}\u{5c1}\u{5b8}", "\u{5dc}", "\u{5d5}\u{5b9}", "\u{5dd}", " ", "a"],
-        &["\u{645}", "\u{631}", " ", "\u{1f469}\u{200d}\u{1f680}", " ", "o", "e\u{301}", " ", "\u{62f}"],
-    ];
-
-    /// B578: letters drawn as one of several signs, which have a box as a whole and none for a part: a caret after one stands at its
-    /// end, and in the middle of it between the one before and that.
-    #[test]
-    #[cfg(target_os = "linux")]
-    fn a_caret_stands_after_an_emoji_of_several_signs() {
-        let fonts = Fonts::for_a_person().expect("the fonts");
-        let laid = |text: &str, align, at| laid_in_300(&fonts, text, align, at);
-        let caret_at = |text: &str, at| {
-            let (_, paragraph, words) = laid(text, TextAlign::Left, Some(at));
-            caret(&words, &paragraph).expect("a caret").0[0]
-        };
-        for text in ONE_OF_SEVERAL {
-            let whole: String = text.concat();
-            let (_, paragraph, _) = laid(&whole, TextAlign::Left, None);
-            let (mut end, mut was) = (0, caret_at(&whole, 0));
-            for one in text {
-                let from = end;
-                end += one.len();
-                let units = units_before(&whole, from)..units_before(&whole, end);
-                let boxes = paragraph.get_rects_for_range(units, RectHeightStyle::Max, RectWidthStyle::Tight);
-                let right = boxes[0].direct == TextDirection::RTL;
-                let far = if right {
-                    boxes.iter().map(|b| b.rect.left).fold(f32::MAX, f32::min)
-                } else {
-                    boxes.iter().map(|b| b.rect.right).fold(0.0, f32::max)
-                };
-                let stands = caret_at(&whole, end);
-                assert!(
-                    (stands - far).abs() <= CARET + 0.5,
-                    "{whole:?} after {end}: {stands}, and the letter's end {far}"
-                );
-                for (at, _) in one.char_indices().skip(1) {
-                    let within = caret_at(&whole, from + at);
-                    let near = |a: f32, b: f32| within >= a.min(b) - CARET && within <= a.max(b) + CARET;
-                    assert!(near(was, stands), "{whole:?} within {one:?}: {within}, not between {was} and {stands}");
-                }
-                was = stands;
-            }
-        }
     }
 
     #[test]

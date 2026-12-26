@@ -4,7 +4,7 @@
 use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use neue_core::model::card::CardId;
 use neue_host::{Host, builder, seed};
@@ -62,7 +62,7 @@ fn change(host: &mut Host) {
 fn a_deck_that_could_not_be_saved_is_said_and_saved_later() {
     let (_dir, root) = root();
     let (mut host, _said) = open(&root);
-    host.app.library.as_deref().expect("one").busy_timeout(Duration::from_millis(10)).expect("set");
+    host.app.library.as_ref().expect("one").busy_timeout(Duration::from_millis(10)).expect("set");
     let other = held(&root);
     change(&mut host);
     host.edited(Outcome { edited: true, ..Outcome::default() });
@@ -77,14 +77,14 @@ fn a_deck_that_could_not_be_saved_is_said_and_saved_later() {
 fn settings_that_could_not_be_kept_are_still_owed() {
     let (_dir, root) = root();
     let (mut host, _said) = open(&root);
-    host.app.library.as_deref().expect("one").busy_timeout(Duration::from_millis(10)).expect("set");
+    host.app.library.as_ref().expect("one").busy_timeout(Duration::from_millis(10)).expect("set");
     let other = held(&root);
     host.app.update_settings(|s| s.scale = 1.25);
     host.stands(neue_core::kotlinx::constant(r#"{"x":1,"y":2,"width":800,"height":600}"#));
     host.keep_settings();
     drop(other);
     host.keep_settings();
-    let kept = prefs::neue_ui(host.app.library.as_deref().expect("one")).expect("read").value;
+    let kept = prefs::neue_ui(host.app.library.as_ref().expect("one")).expect("read").value;
     assert_eq!(kept.scale.to_string(), "1.25");
 }
 
@@ -94,7 +94,7 @@ fn settings_the_disk_refused_are_tried_again_by_themselves_and_said_once() {
     use neue_core::model::card::Format;
     let (_dir, root) = root();
     let (mut host, _said) = open(&root);
-    host.app.library.as_deref().expect("one").busy_timeout(Duration::from_millis(10)).expect("set");
+    host.app.library.as_ref().expect("one").busy_timeout(Duration::from_millis(10)).expect("set");
     host.app.update_settings(|s| s.scale = 1.25);
     host.app.builder.format = Format::Ocg;
     host.dispatch(neue_pages::desk::Input::Tick);
@@ -111,7 +111,7 @@ fn settings_the_disk_refused_are_tried_again_by_themselves_and_said_once() {
     }
     drop(other);
     host.keep_settings();
-    let library = host.app.library.as_deref().expect("one");
+    let library = host.app.library.as_ref().expect("one");
     assert_eq!(prefs::neue_ui(library).expect("read").value.scale.to_string(), "1.25");
     assert_eq!(prefs::classic_ui(library).expect("read").value.format, Format::Ocg);
     assert!(host.tick().is_none(), "nothing is owed any more");
@@ -154,14 +154,13 @@ fn prep_and_webs_that_could_not_be_read_are_never_written_over() {
     let web = before.app.with(|webs: &mut Webs, app| webs.create(app, "Lake"));
     drop(before);
     let (mut host, _said) = open(&root);
-    host.app.library.as_deref().expect("one").busy_timeout(Duration::from_millis(10)).expect("set");
+    host.app.library.as_ref().expect("one").busy_timeout(Duration::from_millis(10)).expect("set");
     let other = held(&root);
     host.app.with(|_: &mut Prep, _| ());
     host.app.with(|webs: &mut Webs, app| *webs = Webs::make(app));
     drop(other);
     host.app.with(|prep: &mut Prep, app| prep.new_event(app));
     host.app.with(|webs: &mut Webs, app| webs.create(app, "Hill"));
-    turn(&mut host);
     let library = neue_store::open(&root).expect("opened");
     let events = prefs::prep(&library).expect("read").value.events.len();
     let webs = prefs::webs(&library).expect("read").value.webs;
@@ -302,11 +301,10 @@ fn prep_and_webs_that_could_not_be_written_are_said_once_and_written_later() {
     let (_dir, root) = root();
     let (mut host, _said) = open(&root);
     host.app.with(|_: &mut Prep, _| ());
-    host.app.library.as_deref().expect("one").busy_timeout(Duration::from_millis(10)).expect("set");
+    host.app.library.as_ref().expect("one").busy_timeout(Duration::from_millis(10)).expect("set");
     let other = held(&root);
     host.app.with(|prep: &mut Prep, app| prep.new_event(app));
     host.app.with(|webs: &mut Webs, app| webs.create(app, "Lake"));
-    turn(&mut host);
     assert!(says(&mut host, "not saved"));
     host.keep_settings();
     // Said once, though each is tried again: the note put away does not come back.
@@ -333,7 +331,7 @@ fn a_damaged_library_is_set_aside_and_a_backup_is_put_back_into_a_new_one() {
         let (_dir, root) = root();
         let (mut host, _said) = open(&root);
         let decks = |host: &Host| {
-            neue_store::decks::all(host.app.library.as_deref().expect("a library"))
+            neue_store::decks::all(host.app.library.as_ref().expect("a library"))
                 .expect("read")
                 .into_iter()
                 .map(|d| d.entry)
@@ -385,19 +383,10 @@ fn a_library_that_is_busy_or_newer_is_left_where_it_is() {
     drop(newer);
     // The app itself does not open so, and says this: the preview opens, and keeps nothing.
     let why = builder::own(Ok(&root)).unkept.expect("why nothing is kept");
-    assert!(why.contains("written by a newer app"), "{why}");
+    assert!(why.contains("database cannot be used"), "{why}");
     let (mut host, _said) = open(&root);
     assert!(host.app.library.is_none() && says(&mut host, "Nothing you do here will be kept"));
     assert!(!files(&root).iter().any(|name| name.contains(".damaged-")));
-}
-
-/// The window's look, what it asked of the library's thread written, and heard of.
-fn turn(host: &mut Host) -> Option<Instant> {
-    host.tick();
-    if let Some(library) = &host.app.library {
-        library.settle();
-    }
-    host.tick()
 }
 
 /// With Auto save off a save that failed is the person's to ask for again: what stands on the builder later was never asked for.
@@ -406,25 +395,19 @@ fn a_save_by_hand_that_failed_is_not_made_later_unasked() {
     let (_dir, root) = root();
     let (mut host, _said) = open(&root);
     host.app.builder.prefs.auto_save = false;
-    host.app.library.as_deref().expect("one").busy_timeout(Duration::from_millis(10)).expect("set");
+    host.app.library.as_ref().expect("one").busy_timeout(Duration::from_millis(10)).expect("set");
     let other = held(&root);
     change(&mut host);
     host.edited(Outcome { edited: true, save: true, ..Outcome::default() });
-    turn(&mut host);
     let shown = host.lay_out().expect("a page").placed.readings();
     let told: Vec<&str> = shown.iter().map(|r| r.value.as_str()).filter(|words| words.contains("not saved")).collect();
     assert!(told.iter().any(|words| words.contains("Save it again")), "the person is told what to do: {told:?}");
     // The note's own end is a time the window looks again at too.
     host.app.notes = neue_pages::shell::Notes::default();
     host.invalidate();
-    // The library lets everybody write again, and longer than Auto save waits goes by.
-    drop(other);
-    for _ in 0..2 {
-        turn(&mut host);
-        std::thread::sleep(neue_host::AUTO_SAVE + Duration::from_millis(50));
-    }
     let soon = std::time::Instant::now() + Duration::from_mins(1);
-    assert!(turn(&mut host).is_none_or(|at| at > soon) && host.app.builder.dirty, "nothing is written unasked");
+    assert!(host.tick().is_none_or(|at| at > soon) && host.app.builder.dirty, "nothing is written unasked");
+    drop(other);
 }
 
 /// No backup is put back while a duel is played with another device, and what else writes its files leaves the duel and its line.

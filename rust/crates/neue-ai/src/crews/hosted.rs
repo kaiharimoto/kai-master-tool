@@ -10,12 +10,11 @@
 use std::collections::BTreeMap;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use neue_core::ai::agent_loop::Thrown;
 use neue_core::ai::chat::Usage;
 use neue_core::ai::crew::agent_role::AgentRole;
-use neue_core::ai::crew::crew_clock::LEAP_MS;
 use neue_core::ai::crew::crew_engine::{
     Board, Call, CrewEngine, Effect, End, Gate, Made, Outcome, Spawn, Spawned, Waiting, Work,
 };
@@ -24,7 +23,6 @@ use neue_core::ai::crew::crew_log::CrewEntry;
 use neue_core::kotlinx::Failure;
 use neue_net::live::Stop;
 
-use crate::awake::BEAT;
 use crate::traces::Clock;
 
 /// What a crew asks of whoever hosts it.
@@ -74,8 +72,6 @@ struct Held {
     question: Option<Stop>,
     /// The thread that wakes for what is due runs.
     timed: bool,
-    /// The clock as it was last looked at, by the wall and by the time that went by.
-    looked: (i64, Instant),
     /// The board's changes the others were told of.
     rung: u64,
 }
@@ -103,8 +99,7 @@ impl Crew {
     /// Its profile cannot be written.
     pub fn new(made: Made, works: Arc<dyn Works>, clock: Arc<dyn Clock>, ring: Ring) -> Result<Self, Failure> {
         let board = made.board.clone();
-        let now = clock.now();
-        let engine = CrewEngine::new(made, now)?;
+        let engine = CrewEngine::new(made, clock.now())?;
         let held = Held {
             engine,
             tasks: BTreeMap::new(),
@@ -112,7 +107,6 @@ impl Crew {
             waited: BTreeMap::new(),
             question: None,
             timed: false,
-            looked: (now, Instant::now()),
             rung: 0,
         };
         let crew = Self(Arc::new(Inner { clock, works, board, ring, held: Mutex::new(held), bell: Condvar::new() }));
@@ -127,7 +121,7 @@ impl Crew {
     /// The engine asked, and all that follows from it done.
     fn with<R>(&self, ask: impl FnOnce(&mut CrewEngine, i64) -> R) -> R {
         let mut held = self.held();
-        let now = self.looks(&mut held);
+        let now = self.0.clock.now();
         let answer = ask(&mut held.engine, now);
         let stops = self.drive(&mut held);
         drop(held);
@@ -214,29 +208,13 @@ impl Crew {
         }
     }
 
-    /// The time. One that went by more than a beat of [`Self::keeps_time`] can account for, the computer slept through; one that
-    /// went back, or on by more than time did, was set. What the engine waits for is waited for as long as before it (B1224).
-    fn looks(&self, held: &mut Held) -> i64 {
-        let (was, since) = std::mem::replace(&mut held.looked, (self.0.clock.now(), Instant::now()));
-        let now = held.looked.0;
-        let wall = now.wrapping_sub(was);
-        let went = i64::try_from(since.elapsed().as_millis()).unwrap_or(i64::MAX);
-        let by = if held.timed && went >= LEAP_MS { wall } else { wall.wrapping_sub(went) };
-        if by.abs() >= LEAP_MS {
-            held.engine.leapt(by);
-        }
-        now
-    }
-
     /// The thread that wakes when something is due, and ends when nothing is.
     fn keeps_time(&self) {
         let mut held = self.held();
         while let Some(due) = held.engine.next_due() {
-            let now = self.looks(&mut held);
-            // What it waits for may be later now.
-            let due = held.engine.next_due().unwrap_or(due);
+            let now = self.0.clock.now();
             if due > now {
-                let time = Duration::from_millis(u64::try_from(due.saturating_sub(now)).unwrap_or(0)).min(BEAT);
+                let time = Duration::from_millis(u64::try_from(due.saturating_sub(now)).unwrap_or(0));
                 held = self.0.bell.wait_timeout(held, time).unwrap_or_else(PoisonError::into_inner).0;
                 continue;
             }

@@ -251,16 +251,12 @@ fn suggestions(desk: &Desk<'_>, of: &str, book: &GuideBook, i: &Object) -> Told 
         return no(told.message);
     }
     if told.changed {
-        let after = book_suggestions::write(&told.doc).map_err(|why| why.what)?;
-        let written = app.books.with(|| {
-            let stands = files::read(app, &path) == text;
-            if stands { files::write(app, &path, &after).map(|()| true) } else { Ok(false) }
-        });
-        if !written? {
+        if files::read(app, &path) != text {
             return no(
                 "The person changed their suggestions while this was being written: read them again (action suggestions), then answer.",
             );
         }
+        files::write(app, &path, &book_suggestions::write(&told.doc).map_err(|why| why.what)?)?;
     }
     let summary = match tool_spec::string(i, "action") {
         Some("answer_suggestion") => "Answered a suggestion on the guide",

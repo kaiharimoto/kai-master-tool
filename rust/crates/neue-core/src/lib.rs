@@ -35,7 +35,6 @@ pub mod data;
 pub mod deck;
 pub mod duel;
 pub mod edition;
-pub mod everywhere;
 pub mod files;
 pub mod hand;
 pub mod input;
@@ -49,8 +48,6 @@ pub mod model;
 pub mod motion;
 pub mod offline;
 pub mod operator;
-#[cfg(test)]
-mod own_time;
 pub mod pdf;
 pub mod perf;
 pub mod prep;

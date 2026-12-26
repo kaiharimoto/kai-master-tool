@@ -14,13 +14,9 @@
 //! A runner computes. It never returns what it was given as the expectation, because it is never given one: a
 //! runner's argument is the case's input alone.
 
-use std::num::NonZero;
-use std::panic::{self, AssertUnwindSafe};
 use std::path::Path;
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::thread;
 
-use neue_parity::{FixtureError, LaneOutcome, Manifest, control, diff, load_lane, read_manifest, run_lane, verify};
+use neue_parity::{FixtureError, LaneOutcome, control, diff, load_lane, read_manifest, run_lane, verify};
 use serde_json::Value;
 
 mod ai;
@@ -39,11 +35,9 @@ mod crew;
 mod crew_engine;
 mod cursor;
 mod deck;
-mod dollars;
 mod duel;
 mod duel_ai;
 mod duel_dice;
-pub mod duel_evening;
 mod duel_match;
 mod duel_net;
 mod duel_search;
@@ -222,7 +216,6 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "crash-loop", at_least: 48, answer: settings::crash_loop },
     LaneRunner { name: "crash-status", at_least: 65, answer: crash::crash_status },
     LaneRunner { name: "key-scrub", at_least: 10, answer: key_scrub::key_scrub },
-    LaneRunner { name: "typed-dollars", at_least: 10, answer: dollars::typed_dollars },
     LaneRunner { name: "days-typed", at_least: 6, answer: siding::days_typed },
     LaneRunner { name: "deck-editor", at_least: 73, answer: deck::deck_editor },
     LaneRunner { name: "deck-file", at_least: 100, answer: runners::deck_file },
@@ -312,8 +305,6 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "world-terminal", at_least: 13, answer: |i| effects::packed(world_study::world_terminal(i)) },
     LaneRunner { name: "world-api", at_least: 116, answer: |i| effects::packed(world_study::world_api(i)) },
     LaneRunner { name: "world-table", at_least: 13, answer: |i| effects::packed(world_study::world_api(i)) },
-    LaneRunner { name: "duel-evening", at_least: 2, answer: duel_evening::duel_evening },
-    LaneRunner { name: "duel-hands", at_least: 8, answer: duel_evening::duel_hands },
     LaneRunner { name: "duel-records", at_least: 58, answer: |i| effects::packed(duel_match::duel_records(i)) },
     LaneRunner { name: "duel-replays", at_least: 87, answer: |i| effects::packed(duel_net::duel_replays(i)) },
     LaneRunner { name: "duel-secrets", at_least: 14, answer: |i| effects::packed(duel_ai::duel_secrets(i)) },
@@ -422,7 +413,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "search-lines", at_least: 15, answer: |i| effects::packed(duel_series::search_lines(i)) },
     LaneRunner { name: "search-moves", at_least: 52, answer: duel_search::search_moves },
     LaneRunner { name: "search-ratings", at_least: 38, answer: duel_search::search_ratings },
-    LaneRunner { name: "search-turn", at_least: 71, answer: duel_search::search_turn },
+    LaneRunner { name: "search-turn", at_least: 58, answer: duel_search::search_turn },
     LaneRunner { name: "search-value", at_least: 88, answer: duel_search::search_value },
     LaneRunner { name: "search-versions", at_least: 34, answer: duel_search::search_versions },
     LaneRunner { name: "search-words", at_least: 17, answer: duel_search::search_words },
@@ -647,7 +638,7 @@ pub fn run_lanes(dir: &Path, only: Option<&[&str]>) -> Result<Report, FixtureErr
             problems.push(format!("lane {name}: there is no such lane"));
         }
     }
-    let mut held = Vec::new();
+    let mut outcomes = Vec::new();
     for lane in LANES.iter().filter(|lane| wanted(lane.name)) {
         let Some(entry) = manifest.lanes.get(lane.name) else {
             problems.push(format!("lane {}: it has a Rust runner and the fixtures do not hold it", lane.name));
@@ -659,35 +650,9 @@ pub fn run_lanes(dir: &Path, only: Option<&[&str]>) -> Result<Report, FixtureErr
                 lane.name, entry.cases, lane.at_least
             ));
         }
-        held.push(lane);
+        outcomes.push(run_lane(dir, &manifest, lane.name, &lane.answer)?);
     }
-    let outcomes = shared(&held, |lane| run_lane(dir, &manifest, lane.name, &lane.answer));
-    Ok(Report { outcomes: outcomes.into_iter().collect::<Result<_, _>>()?, problems })
-}
-
-/// How many lanes are answered at once: as many as there are cores, and no more than four, for each holds a pool, a kit or a
-/// table of its own.
-const AT_ONCE: usize = 4;
-
-/// `work` done on each of `items`, several at once, and what came of each in the items' own order, whichever ended first. A panic
-/// of `work` itself goes on in the caller, the first item's first.
-pub fn shared<I: Sync, T: Send>(items: &[I], work: impl Fn(&I) -> T + Sync) -> Vec<T> {
-    let cores = thread::available_parallelism().map_or(1, NonZero::get);
-    let next = AtomicUsize::new(0);
-    let mut done: Vec<(usize, thread::Result<T>)> = thread::scope(|scope| {
-        let one = || {
-            let mut mine = Vec::new();
-            loop {
-                let i = next.fetch_add(1, Ordering::Relaxed);
-                let Some(item) = items.get(i) else { return mine };
-                mine.push((i, panic::catch_unwind(AssertUnwindSafe(|| work(item)))));
-            }
-        };
-        let hands: Vec<_> = (0..cores.min(AT_ONCE).min(items.len())).map(|_| scope.spawn(one)).collect();
-        hands.into_iter().flat_map(|hand| hand.join().expect("each panic is caught where it is")).collect()
-    });
-    done.sort_unstable_by_key(|(i, _)| *i);
-    done.into_iter().map(|(_, came)| came.unwrap_or_else(|panicked| panic::resume_unwind(panicked))).collect()
+    Ok(Report { outcomes, problems })
 }
 
 /// What [`controls`] found.
@@ -741,69 +706,46 @@ impl ControlReport {
 /// When a folder cannot be read or written.
 pub fn controls(dir: &Path, scratch: &Path) -> Result<ControlReport, FixtureError> {
     let manifest = verify(dir)?;
-    let held: Vec<(usize, &LaneRunner)> =
-        LANES.iter().filter(|lane| manifest.lanes.contains_key(lane.name)).enumerate().collect();
     let mut report = ControlReport::default();
-    for lane in shared(&held, |(i, lane)| lane_controls(dir, scratch, &manifest, lane, *i == 0)) {
-        let lane = lane?;
-        report.folders += lane.folders;
-        report.folders_noticed += lane.folders_noticed;
-        report.answers += lane.answers;
-        report.answers_noticed += lane.answers_noticed;
-        report.missed.extend(lane.missed);
-    }
-    Ok(report)
-}
-
-/// [`controls`] of one lane, the `first` of them or another.
-fn lane_controls(
-    dir: &Path,
-    scratch: &Path,
-    manifest: &Manifest,
-    lane: &LaneRunner,
-    first: bool,
-) -> Result<ControlReport, FixtureError> {
-    let mut report = ControlReport::default();
-    let cases = manifest.lanes[lane.name].cases;
-    let mut picks = vec![0, cases / 2, cases.saturating_sub(1)];
-    picks.dedup();
-    for pick in picks {
-        let copy = scratch.join(format!("{}-{pick}", lane.name));
-        // The first folder is whole and held to be. The others hold the changed lane alone, which is all its run
-        // reads: whole ones cost every lane's file to be read again for each of them.
-        let (changed, copied) = if first && report.folders == 0 {
-            (control::corrupted_copy(dir, &copy, lane.name, pick)?, verify(&copy)?)
-        } else {
-            (control::changed_lane(dir, &copy, lane.name, pick)?, read_manifest(&copy)?)
-        };
-        let outcome = run_lane(&copy, &copied, lane.name, &lane.answer)?;
-        report.folders += 1;
-        let named: Vec<&str> = outcome.mismatches.iter().map(|m| m.case.as_str()).collect();
-        if named == [changed.as_str()] {
-            report.folders_noticed += 1;
-        } else {
-            report
-                .missed
-                .push(format!("lane {}: case {changed:?} was changed and the run reported {named:?}", lane.name));
-        }
-    }
-
-    let loaded = load_lane(dir, manifest, lane.name)?;
-    for case in &loaded.cases {
-        let Ok(answer) = panic::catch_unwind(AssertUnwindSafe(|| (lane.answer)(&case.input))) else {
-            report.missed.push(format!("lane {}: case {:?}: the port panicked", lane.name, case.name));
-            continue;
-        };
-        control::each_value_changed(&case.expect, |path, changed| {
-            report.answers += 1;
-            if diff(changed, &answer).is_empty() {
+    for lane in LANES {
+        let Some(entry) = manifest.lanes.get(lane.name) else { continue };
+        let mut picks = vec![0, entry.cases / 2, entry.cases.saturating_sub(1)];
+        picks.dedup();
+        for pick in picks {
+            let copy = scratch.join(format!("{}-{pick}", lane.name));
+            // The first folder is whole and held to be. The others hold the changed lane alone, which is all its run
+            // reads: whole ones cost every lane's file to be read again for each of them.
+            let (changed, copied) = if report.folders == 0 {
+                (control::corrupted_copy(dir, &copy, lane.name, pick)?, verify(&copy)?)
+            } else {
+                (control::changed_lane(dir, &copy, lane.name, pick)?, read_manifest(&copy)?)
+            };
+            let outcome = run_lane(&copy, &copied, lane.name, &lane.answer)?;
+            report.folders += 1;
+            let named: Vec<&str> = outcome.mismatches.iter().map(|m| m.case.as_str()).collect();
+            if named == [changed.as_str()] {
+                report.folders_noticed += 1;
+            } else {
                 report
                     .missed
-                    .push(format!("lane {}: case {:?}: a change at {path} was not noticed", lane.name, case.name));
-            } else {
-                report.answers_noticed += 1;
+                    .push(format!("lane {}: case {changed:?} was changed and the run reported {named:?}", lane.name));
             }
-        });
+        }
+
+        let loaded = load_lane(dir, &manifest, lane.name)?;
+        for case in &loaded.cases {
+            let answer = (lane.answer)(&case.input);
+            control::each_value_changed(&case.expect, |path, changed| {
+                report.answers += 1;
+                if diff(changed, &answer).is_empty() {
+                    report
+                        .missed
+                        .push(format!("lane {}: case {:?}: a change at {path} was not noticed", lane.name, case.name));
+                } else {
+                    report.answers_noticed += 1;
+                }
+            });
+        }
     }
     Ok(report)
 }
