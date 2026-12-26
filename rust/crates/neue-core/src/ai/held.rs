@@ -25,6 +25,13 @@ pub fn stopped(name: &str, work: &[String]) -> Option<String> {
     Some(format!("{name} is off, which stopped {and}{last}."))
 }
 
+/// `CampaignDecisions.cutOff(failure)`: whether a unit's end is no end of its work: Ai was turned off or its connection removed under it. It is
+/// queued again with its draft, as one stopped with its campaign is.
+#[must_use]
+pub fn cut_off(failure: &str) -> bool {
+    failure.starts_with(AI_OFF) || failure.starts_with(REMOVED)
+}
+
 /// Ai's settings as they stand now, for whoever works beside the window: told anew at every change of them.
 #[derive(Debug, Clone, Default)]
 pub struct Standing(Arc<Mutex<Option<Arc<AiPrefs>>>>);
@@ -76,6 +83,9 @@ pub struct HeldBackend<B> {
     pub ended: Ended,
     /// `web`.
     pub web: Web,
+    /// `webEnds`: the same, asked of an app that holds its web already and would be ended for it: only what the person
+    /// tightened. None is [`Self::web`].
+    pub web_ends: Option<Web>,
 }
 
 /// `reachesWeb(tool)`.
@@ -104,7 +114,7 @@ impl<B: ModelBackend> ModelBackend for HeldBackend<B> {
         }
         let (own_loop, given) = (self.inner.runs_own_loop(), request.server_web && (self.web)());
         let asked = TurnRequest { server_web: given, ..request.clone() };
-        let (ended, web) = (&self.ended, &self.web);
+        let (ended, web) = (&self.ended, self.web_ends.as_ref().unwrap_or(&self.web));
         let (mut began, mut why) = (false, None);
         let end = self.inner.turn(&asked, inbox, &mut |event| {
             let (mut whole, mut reaches) = (false, false);

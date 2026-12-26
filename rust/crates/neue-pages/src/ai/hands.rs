@@ -496,7 +496,7 @@ pub(crate) fn follows_the_switches(app: &mut App) -> bool {
         // The answer first: one that starts an agent at this moment starts none after its crew is stopped.
         stops(app);
         if let Some(engine) = crews::engine(app) {
-            engine.working().iter().for_each(|(of, _)| engine.stop(of));
+            engine.stop_all();
         }
         hearing::off(app);
         if app.held::<Exams>().is_some() {

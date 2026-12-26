@@ -78,7 +78,7 @@ impl Models {
         let (now, on) = (self.standing.clone(), connection.clone());
         let web =
             move || now.now().is_none_or(|prefs| tool_tiers::server_web(&prefs, Some(&held::held_now(&on, &prefs))));
-        Ok(Box::new(HeldBackend { inner, ended: Box::new(ended), web: Box::new(web) }))
+        Ok(Box::new(HeldBackend { inner, ended: Box::new(ended), web: Box::new(web), web_ends: None }))
     }
 
     fn made(

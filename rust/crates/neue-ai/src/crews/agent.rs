@@ -365,6 +365,15 @@ impl Crews {
         CliWeb::in_hands(&on.provider, &offered.iter().map(|t| t.name.as_str()).collect::<Vec<_>>(), open)
     }
 
+    /// Whether the provider's own web is open to each of `of`, on the settings as they are when it is asked.
+    fn open_to(&self, of: Vec<AiConnection>) -> impl Fn() -> bool + Send + 'static {
+        let crews = self.clone();
+        move || {
+            let prefs = crews.0.app.prefs();
+            of.iter().all(|on| tool_tiers::server_web(&prefs, Some(&held_now(on, &prefs))))
+        }
+    }
+
     /// `run(w, conversation, …)`: one agent's work to its report.
     ///
     /// # Errors
@@ -401,15 +410,16 @@ impl Crews {
             None
         };
         // What its run's connection, and its own, may do now holds for its provider's web too, as it does for its tools.
-        let (crews, judged_on) = (self.clone(), agent.judged_on.clone());
-        let web = move || {
-            let app = &crews.0.app;
-            let prefs = app.prefs();
-            let open = |on: &AiConnection| tool_tiers::server_web(&prefs, Some(&held_now(on, &prefs)));
-            open(&judged_on) && app.panel().as_ref().is_none_or(open)
-        };
+        let judged_on = agent.judged_on.clone();
+        let panel = self.clone();
+        let web = self.open_to(vec![judged_on.clone()]);
+        let web = move || web() && panel.open_to(panel.0.app.panel().into_iter().collect())();
+        // One that holds its web already is ended for it only by what was tightened, on the connections it began on: never by the
+        // panel's going over to another.
+        let ends = self.open_to([Some(judged_on), shared.app.panel()].into_iter().flatten().collect());
         let model = shared.app.backend(on, served.as_ref(), &task.stop)?;
-        let mut model = HeldBackend { inner: model, ended: Box::new(|| None), web: Box::new(web) };
+        let mut model =
+            HeldBackend { inner: model, ended: Box::new(|| None), web: Box::new(web), web_ends: Some(Box::new(ends)) };
 
         // Its conversation: taken up from its transcript when resumed; else its brief, which is the agent that started it
         // speaking and never the person: never evidence of a number.
