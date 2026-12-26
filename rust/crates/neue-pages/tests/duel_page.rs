@@ -7,7 +7,8 @@ use common::table::{NAMES, Table, header, onto, zone};
 use neue_core::board::board_card::DuelPhase;
 use neue_core::duel::action::{Concede, DuelAction, Lp, OpeningRoll, Ping, Propose};
 use neue_core::duel::state::{PileKind, ZoneKind};
-use neue_core::layout::duel_layout::DuelSpot;
+use neue_core::layout::duel_layout::{Asked, DuelLayout, DuelSpot, HAND_CUT, solve};
+use neue_core::layout::form_factor::FormFactor;
 use neue_kit::kit::Role;
 use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Input};
@@ -1111,4 +1112,32 @@ fn a_crowded_bars_seat_and_replays_are_in_its_menu() {
         assert!(menu.iter().any(|row| row.contains("Sit at the other seat")), "{menu:?}");
         assert_eq!(menu.iter().any(|row| row.contains("Replays")), there, "{menu:?}");
     }
+}
+
+/// On a phone the near hand is read whole, unless the other's is drawn across from it (`docs/usability/phone.md`).
+#[test]
+fn a_phones_hand_stands_whole_over_the_windows_edge() {
+    for (width, height, two_sided) in
+        [(390.0, 600.0, false), (390.0, 640.0, true), (700.0, 280.0, false), (700.0, 280.0, true)]
+    {
+        let ask = |cut| {
+            let form = FormFactor::Phone;
+            solve(&Asked { width, height, two_sided, form, bottom: 0, want_rails: true, column: false, cut })
+        };
+        let (was, now) = (ask(HAND_CUT), ask(0.0));
+        let hand = |l: &DuelLayout| l.get(DuelSpot::Hand(0)).expect("a hand");
+        assert!(hand(&was).bottom() > height, "Kotlin's fifth");
+        if now.get(DuelSpot::Hand(1)).is_none() {
+            assert!(hand(&now).bottom() <= height + 0.01, "{} of {height}", hand(&now).bottom());
+            assert!(now.card >= was.card * 0.93, "{} for {}", now.card, was.card);
+            // Upright there is height to spare, and the hand is the larger for it.
+            assert!(height < width || now.hand_card > was.hand_card * 1.2, "{} for {}", now.hand_card, was.hand_card);
+        }
+        assert!(now.field.top >= 0.0 && now.field.bottom() <= hand(&now).top);
+    }
+    let mut t = Table::bare(Form::Phone { tall: true }, (1080, 2400), 2.625);
+    t.click("duel:test");
+    let layout = t.duel().layout.borrow();
+    let l = layout.as_ref().expect("a table");
+    assert!(l.get(DuelSpot::Hand(0)).expect("a hand").bottom() <= l.height + 0.01);
 }
