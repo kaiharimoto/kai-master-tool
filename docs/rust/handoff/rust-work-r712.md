@@ -460,3 +460,26 @@ carrying nothing, for 20 seconds, 2 minutes and 4; then awake, *D* pressed at on
 - 1.3.6's page showed most of a hand's pictures blank here, at both hosts and before any sleep; the Rust page did not. Not looked into: made-up
   pictures of 700 bytes, in a browser with no graphics card.
 - **Not walked**: a real phone, whose system may end the page altogether; that is a reload, which comes back to the seat.
+
+**A move that arrived, whose answer alone was lost** (the lead's question): told apart by the number the host keeps of each member, never
+by the table, so an undo or an ended turn since changes nothing. One that was *refused* was silent till now: the table carries why
+(`Wire.Update.unmade`, which 1.3.6 passes over), and the page says it once.
+
+## kai's lid shut with friends at the table (26 December)
+
+Walked in Chromium at both hosts with four friends at two tables, three on the Rust page and one on 1.3.6's: the host's process stopped
+(`SIGSTOP`), every line cut at the page and answered 530 as an edge does, the host's own ends of them closed as it goes on.
+
+| The lid shut | Before (Rust's host alone) | Now (both hosts) |
+|---|---|---|
+| 20 s | Everyone back in their seat by themselves | The same |
+| 3 min, a friend away a minute before | That friend's seat was free as the lid opened | It is held three minutes from then, and they are in it again |
+| 10 min | Every page stood at "Join again"; unpressed for three minutes, the seat was lost | The Rust page says that it keeps trying and is back within 15 seconds; 1.3.6's must be pressed |
+
+- The host reads its own clock: 30 seconds without a tick (Rust ticks every 5, Kotlin every 15) and it slept. Whoever was away is away from
+  now on, and a game's end that stands to be taken back stands anew. A window that hangs for as long is taken for a sleep too, which only
+  holds a seat longer.
+- Less than those 30 seconds is counted as ever: at most half a minute of three.
+- The page knocks every 15 seconds for an hour after it gave up. *Join again* stays beside it.
+- **Not walked**: a real lid, Windows' own sleep, and cloudflared laying its line again, which adds to the time it takes to be back.
+  `GuestApp.kt` is not compiled here: the web job has to run on it.
