@@ -436,5 +436,16 @@ stands ready now from when anything begins to read the screen (`reader.rs`, `STA
 
 **Held to the one emulator** (reviewer C): the guard says the name it let through, and every script holds adb to it (`ANDROID_SERIAL`), so that a walk whose emulator ends goes on with
 nothing else that is there; `tests/walks.rs` plays that for all twelve. **Who listens**: the page is told to whatever reads the screen, a keeper of passwords too, but a person
-listens only where a service speaks, shows braille or has the finger explore (`Rust.reading(on, speaks)`), and only that keeps zen from coming by itself. *Not measured:* what
-making the page anew at each change costs whoever has a keeper of passwords on. The base bc39cd54b is joined.
+listens only where a service speaks, shows braille or has the finger explore (`Rust.reading(on, speaks)`), and only that keeps zen from coming by itself. The base bc39cd54b is joined.
+
+What telling the page costs, measured in a release build on a cloud machine, milliseconds in the middle of 120 frames, each with a change (the 95th in a hundred is within 0.05 of it):
+
+| | Laid out and painted | Told and kept, once anything reads the screen | And taken in, where the page was asked for |
+| --- | --- | --- | --- |
+| A tablet, the pool scrolled | 8.1 | 0.24 | 0.07 |
+| A tablet, a duel of 100, 1,000 and 4,000 entries | 3.9, 4.3 and 6.5 | 0.13, 0.13 and 0.15 | 0.04, 0.04 and 0.06 |
+| A phone, the pool scrolled | 5.8 | 0.16 | 0.05 |
+| A phone, a duel of 100, 1,000 and 4,000 entries | 2.6, 2.7 and 3.8 | 0.07, 0.07 and 0.09 | 0.02, 0.02 and 0.03 |
+
+Four parts in a hundred of a frame, since only what stands on the page is told: a long log costs no more to tell. A page at rest is told nothing. *Not in it:* a real device, which
+is some times slower at all of it, and the notices Android's own thread sends to the service.

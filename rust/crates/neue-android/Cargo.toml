@@ -46,8 +46,7 @@ raw-window-handle = "0.6"
 # The Java layer's doors (docs/rust/R5.md, R5.2): what Java hands Rust (a crash, a document, the codes read) and what Rust
 # asks of Java (a picker, the camera, the share sheet), through the JNI crate GameActivity's glue already uses.
 jni = "0.22"
-# TalkBack, and whatever else reads the screen through Android's accessibility (docs/rust/R0.md): its small Java half is the
-# crate's own, embedded, so the APK's sources and the crate are never at two versions. MIT or Apache 2.0.
+# TalkBack, and whatever else reads the screen through Android's accessibility (docs/rust/R0.md): MIT or Apache 2.0.
 accesskit = "0.25.2"
 # Its Java class is in the APK (`apk/src/main/java/dev/accesskit`), copied from this version: the one it carries inside itself does
 # not load on Android 8 and 9, and the app ended there as soon as anything read the screen.
