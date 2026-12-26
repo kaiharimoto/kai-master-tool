@@ -1,6 +1,7 @@
 //! What several pages are made of (`kit/Parts.kt`, `pages/PageHeader.kt`): a page with nothing on it, its head where no bar
 //! has it, a deck's faces, a grid as wide as it can be, and a line being written.
 
+use neue_core::kotlin;
 use neue_core::library::deck_library::deck_covers;
 use neue_core::model::card::{Card, CardId};
 use neue_core::siding::deck_siding::counted;
@@ -17,6 +18,16 @@ use crate::desk::Input;
 use crate::faces::{self, Shown, Slot};
 use crate::library;
 use crate::shell::{App, Field, Room};
+
+/// Whether `c` is a figure, of whatever script (`Char::isDigit`): a person types the figures their keyboard has.
+pub(crate) fn is_figure(c: char) -> bool {
+    u16::try_from(u32::from(c)).is_ok_and(kotlin::is_digit)
+}
+
+/// What a field for a whole number keeps of what is typed in it: the figures, `most` of them at most.
+pub(crate) fn figures(said: &str, most: usize) -> String {
+    said.chars().filter(|c| is_figure(*c)).take(most).collect()
+}
 
 /// Under this many dp a page's head stands on the page and not in the bar (`PageHeader`).
 const HEADED: f32 = 600.0;

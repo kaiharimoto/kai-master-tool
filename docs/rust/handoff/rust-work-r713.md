@@ -308,3 +308,14 @@ it; the tests were found by name and most were not read again for this.
 | Data formats; the payload's unknown keys pass through | `docs/formats/`; lanes `deck-file`, `ydk` |
 | Debugging: the log, the crash file, the traces with no word of a conversation | `docs/release/CRASHES.md`; `neue-ai --test talk`, `a_trace_holds_no_word_of_the_conversation` |
 | ICU's braces; `return@` out of an inline lambda | Left out: Kotlin's and Java's |
+
+# The night of 26 December: days, pictures and the switch's three scripts
+
+- **Drawing the World's pictures again**: on `library-tablet` and `study-tablet` stands "6 new pages · Open", or it does not. It is the note of
+  a page made while the shot was drawn, and neither is a fault. `home-tablet` sorts its boards by the millisecond, so the studio may lay those of
+  one millisecond in another order: draw it again until they stand as Rust has them.
+- **Another day**: a kept answer may not hold the day it was written, nor the letters a moment has in it (a world's name is its moment in base 36). To
+  try one, move the clock and the files' dates together by a small library loaded before the program: a file kept for a week is too old
+  otherwise, and that is the trial's fault.
+- **Kotlin's words for a place in Settings** are asked for in one way alone, `places::as_the_studio`. A second one, in the test itself, stopped
+  `true-words.sh`, which knows that one; it stops at any other now and says where.

@@ -689,8 +689,9 @@ fn the_walk_on_android_finds_its_way_to_a_take() {
         let take = t.kept().remove(0);
         assert!(take.camera.is_some() && take.audio.is_some() && take.duration_ms >= 5_000, "{form:?}: {take:?}");
         t.window.hands.shell.back(&mut t.window.hands.app);
-        t.until("shown", |t| t.says("Takes of "));
-        assert!(t.window.says("Render") && !t.window.says("Share"), "{form:?}: {:?}", t.window.said());
+        // The takes are read once their dialog stands.
+        t.until("shown", |t| t.says("Takes of ") && t.window.says("Render"));
+        assert!(!t.window.says("Share"), "{form:?}: {:?}", t.window.said());
         let path = t.place(&take, "Take 1.mp4");
         std::fs::write(&path, vec![0; 2_000]).expect("written");
         let next = Take { rendered: Some("Take 1.mp4".into()), rendered_codec: Some("h264".into()), ..take.clone() };

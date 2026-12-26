@@ -255,6 +255,9 @@ impl Duel {
             words.extend(duels.unsaid.drain(..).chain(duels.effects.unsaid.drain(..)));
         }
         words.extend(duels.problem.take());
+        if self.on {
+            words.extend(duels.waits_in_the_log(app));
+        }
         if !words.is_empty() {
             app.note(words.join(" "));
         }
@@ -495,6 +498,7 @@ impl Duel {
         self.dice.get_mut().step(time);
         self.on_table(app, |page, app, duels| {
             let ripe = page.scene(app, duels, drawn).is_some_and(|scene| page.hands.ripen(app, duels, &scene, time));
+            duels.voice.rolls = page.dice.borrow().moving();
             moving | ripe | duels.moments(app) | duels.effects.read_on()
         })
     }
@@ -1074,6 +1078,7 @@ impl Page for Duel {
         self.on = true;
         self.on_table(app, |_, app, duels| {
             duels.plays_on();
+            duels.voice.begins_anew();
             duels.warm_the_voice(app);
             if about == Some(ASK_REPLAYS) {
                 library::open(app, duels);

@@ -2,6 +2,7 @@
 //! the trials whose books wait for the person's pick. The budget is the person's alone: what is typed is kept here, as Enter
 //! is pressed or the field let go of, and nowhere else.
 
+use neue_core::ai::usage::dollars as typed_dollars;
 use neue_core::kotlin;
 use neue_core::stored::generated::LabPrefs;
 use neue_kit::kit::{ActionStyle, Kit};
@@ -12,7 +13,7 @@ use super::rows::{Sheet, Switch};
 use crate::ai::lab::{self, Lab, cents, dollars, pick};
 use crate::desk::{Input, Outcome};
 use crate::lab::Labs;
-use crate::parts::{self, Writing, Wrote};
+use crate::parts::{self, Writing, Wrote, figures};
 use crate::shell::{App, Field, Held};
 
 /// Comparing a trial's books, by the trial's id.
@@ -27,8 +28,8 @@ const FIELDS: [&str; 5] = [
     "settings:lab:day-dollars",
     "settings:lab:all",
 ];
-/// The most characters of each, and how wide it is, in dp.
-const SIZES: [(usize, f32); 5] = [(4, 64.0), (7, 72.0), (5, 64.0), (7, 72.0), (7, 72.0)];
+/// The most figures of each, none for a sum of money, which keeps what is typed ([`typed_dollars`]); and how wide it is, in dp.
+const SIZES: [(Option<usize>, f32); 5] = [(Some(4), 64.0), (None, 72.0), (Some(5), 64.0), (None, 72.0), (None, 72.0)];
 
 /// Whether trials may run here: the person's yes.
 pub(super) const ALLOW: Switch = Switch {
@@ -138,9 +139,11 @@ pub(super) fn takes(app: &mut App, input: &Input<'_>) -> Outcome {
         if wrote == Wrote::Changed
             && let Some(i) = FIELDS.iter().position(|name| *name == writing.name)
         {
-            let text = writing.field.text().chars();
-            let typed_in = text.filter(|c| c.is_ascii_digit() || (i % 2 == 1 || i == 4) && *c == '.');
-            said[i] = typed_in.take(SIZES[i].0).collect();
+            let text = writing.field.text();
+            said[i] = match SIZES[i].0 {
+                Some(most) => figures(text, most),
+                None => typed_dollars::kept(text).to_string(),
+            };
             writing.kept(said[i].clone());
             typed.said = Some((said, of));
         }
@@ -149,7 +152,17 @@ pub(super) fn takes(app: &mut App, input: &Input<'_>) -> Outcome {
     match wrote {
         Wrote::Nothing => return Outcome::default(),
         // Enter keeps it and leaves the keys where they are.
-        Wrote::Done => keep(app),
+        Wrote::Done => {
+            keep(app);
+            // What was kept is said as it was understood: "2,50" is 2.50.
+            let now = self::said(app);
+            app.with(|typed: &mut Typed, _| {
+                let Some(writing) = &mut typed.writing else { return };
+                if let Some(i) = FIELDS.iter().position(|name| *name == writing.name) {
+                    writing.kept(now[i].clone());
+                }
+            });
+        }
         Wrote::Moved | Wrote::Changed => {}
     }
     Outcome::done()
@@ -228,13 +241,15 @@ impl Sheet<'_> {
         let today = format!("Spent today: {millions} M tokens, {} dollars", dollars(today as i32));
         let whole = dollars(app.settings().lab.total_cents);
         let all = format!("Spent in all: {} of {whole} dollars", dollars(all as i32));
-        let parts = vec![
+        // What is no plain sum is not kept, and says so (B1195).
+        let refused = [1, 3, 4].iter().find_map(|i| typed_dollars::refusal(&said[*i]));
+        let mut parts = vec![
             line(kit, vec![words("A run"), field(0), words("M tokens, dollars"), field(1)]),
             line(kit, vec![words("A day"), field(2), words("M tokens, dollars"), field(3)]),
             line(kit, vec![words("In all, dollars"), field(4)]),
-            kit.label(&today, true),
-            kit.label(&all, true),
         ];
+        parts.extend(refused.map(words));
+        parts.extend([kit.label(&today, true), kit.label(&all, true)]);
         self.row("Its budget", help, None, Node::column(self.px(6.0), Bias::START, parts));
     }
 

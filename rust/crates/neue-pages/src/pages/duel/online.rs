@@ -92,7 +92,7 @@ pub(super) fn bar(kit: &Kit, duels: &Duels, across: i32, over_table: bool) -> Op
     room.push(Modifier::Padding(before, 0, after, 0));
     let label = (!duels.net.gone).then(|| kit.label("Online", waiting != Some(me)));
     let status = duels.net.status.as_deref().unwrap_or_default();
-    let status = line_of(kit, status, false, false, 1).with(Modifier::FillMaxWidth);
+    let status = line_of(kit, status, false, false, 1);
     Some(line_or_two(kit, across - before - after, label, status, said, answers).outside(room))
 }
 
@@ -104,6 +104,8 @@ fn line_or_two(kit: &Kit, width: i32, label: Option<Node>, rest: Node, said: Vec
     let across = |node: &Node| measure(node, Constraints::up_to(INFINITY, INFINITY)).bounds.width + gap;
     let taken: i32 = label.iter().chain(&said).chain(&answers).map(across).sum();
     if taken <= width {
+        // No wider than its words, in all the room there is.
+        let rest = Node::stack((Bias::START, Bias::CENTER), vec![rest]);
         let parts = label.into_iter().chain([rest.weighted(1.0, true)]).chain(said).chain(answers);
         return Node::row(gap, Bias::CENTER, parts.collect());
     }

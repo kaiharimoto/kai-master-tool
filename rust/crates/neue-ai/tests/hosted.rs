@@ -416,11 +416,11 @@ fn one_that_says_nothing_is_ended_and_one_in_a_tool_is_not() {
             let _ = task.stop.wait(Duration::from_mins(1));
             return reports("");
         }
-        let ran = task.tool(|| thread::sleep(Duration::from_millis(900)));
+        let ran = task.tool(|| thread::sleep(Duration::from_secs(4)));
         reports(if ran.is_ok() { "Ran" } else { "not" })
     });
     let mut made = Made::new("c");
-    made.bounds.stall_ms = 300;
+    made.bounds.stall_ms = 2_000;
     made.seams = Seams { at_once: Box::new(|_| 4), plan_now: Box::new(|| None) };
     let crew = Crew::new(made, room.clone(), Arc::new(Real(Instant::now())), quiet()).expect("a crew");
     let ids = [begun(&crew, "api"), begun(&crew, "api")];

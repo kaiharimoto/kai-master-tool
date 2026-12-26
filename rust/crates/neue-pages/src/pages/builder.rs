@@ -1,9 +1,12 @@
 //! The builder (`BuilderPage.kt`, `BuilderBar.kt`) as the window's first page: what [`crate::builder`] draws and
 //! [`crate::desk`] does, through the seam, and its part of the bar.
 
+use std::borrow::Cow;
+
 use crate::effects::asks;
 use neue_core::input::back_chain::{BackFlags, Unwind};
 use neue_core::input::desk_shortcuts::{DeskAction, DeskContext};
+use neue_core::model::unknown_card;
 use neue_kit::kit::{ActionStyle, Kit, Role};
 use neue_kit::layout::{Bias, INFINITY, Modifier, Node};
 use neue_kit::press::Press;
@@ -149,7 +152,7 @@ impl Page for Builder {
         if viewer::chose(app, drawn, name) || pool(app, name) {
             return Outcome::done();
         }
-        let inspected = app.builder.read().cloned();
+        let inspected = app.builder.read().map(Cow::into_owned);
         if inspected.is_some_and(|card| inspector::chose(app, drawn, (INSPECT, name), &card)) {
             return Outcome::done();
         }
@@ -387,7 +390,7 @@ impl Page for Builder {
                 return Outcome::done();
             }
             DeskAction::NextArt | DeskAction::PreviousArt => {
-                if let Some(card) = app.builder.inspected().cloned() {
+                if let Some(card) = app.builder.inspected().map(Cow::into_owned) {
                     own_art::step(app, &card, if action == DeskAction::NextArt { 1 } else { -1 });
                 }
                 return Outcome::done();
@@ -429,8 +432,9 @@ impl Page for Builder {
             }
             DeskAction::ListCard => {
                 let state = &app.builder;
-                let card = state.inspected().or_else(|| state.results().0.get(state.pool_cursor).copied()).cloned();
-                if let Some(card) = card {
+                let card = state.inspected().map(Cow::into_owned);
+                let card = card.or_else(|| state.results().0.get(state.pool_cursor).map(|card| (*card).clone()));
+                if let Some(card) = card.filter(|card| !unknown_card::holds(card)) {
                     let list = lists::active(app.settings()).map(|list| list.id.clone());
                     lists::toggle(app, &card, list.as_deref());
                 }

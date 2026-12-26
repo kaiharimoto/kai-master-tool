@@ -51,6 +51,13 @@ says how), and `cargo run --release -p xtask -- duel-gate` plays them in Rust an
 card, each move taken back and made again, the replay stepped, cut and branched, the record read back, and a match of three with
 siding between. Eight stand whole in `parity/duel-hands.json`.
 
+## `old/duels/`
+
+Two duels of each of seven releases, 1.0.76 to 1.3.6, made up and written by that release's own code with everything it knew (tokens, locks,
+attacks, dice, chains, moves put into the past, who made each move, the engine's marks, a fork's own table), and `told.txt`: the SHA-256 of
+what this tree's Kotlin makes of each, the table and the words at every step. `neue-lanes/tests/long_ago.rs` holds the Rust to them.
+`tools/rewrite/long-ago.py` writes hundreds more and says where the two part; the prints are its `.now` files'.
+
 ## `takes/`
 
 A second of a made-up talk, recorded by each app for the other to make a video of (`docs/present/RECORDING.md`). `kotlin/` is written
@@ -302,3 +309,9 @@ are still compared. `rust/trials/README.md` has the trials' protocol and what ea
 ```bash
 cd rust && cargo xtask specimen --candidate <folder> --require quarter --report report.json --differences <folder>
 ```
+
+## `ai/`: a provider's bad days
+
+`bad-days.json` is what a provider sends on them, byte for byte, written by `tools/rewrite/bad-days.py` alone; every name in it is
+made up. `bad-days-told.json` is what came of each in the Kotlin app, written by `BadDaysTest` with `NEUE_BAD_DAYS_WRITE=1`. That
+test and Rust's `bad_days_tests` (`neue-runs`) live every day over a connection of their own and are held to it.

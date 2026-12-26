@@ -54,6 +54,7 @@ internal fun AiState.respond(start: AiSession, connection: AiConnection, correct
         return false
     }
     running = true
+    handed = false
     cutShort = false
     queueMidRun = model.takesQueueMidRun
     runConnection = connection

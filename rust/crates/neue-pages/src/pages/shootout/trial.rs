@@ -16,7 +16,7 @@ use neue_kit::press::Press;
 
 use super::hands::{CARD, CHOICE, DRAW_MINE, DRAW_THEIRS, How, Tap};
 use super::setup::READ;
-use super::{ASKS, OPENS, PLAIN, PRIMARY, Sheet, chord, tall};
+use super::{ASKS, HANDS_UP, OPENS, PLAIN, PRIMARY, Sheet, chord, tall};
 use crate::builder::Form;
 use crate::shell::{App, Menu, Room, Row, SWIPE};
 use crate::shootout::{Dealt, Shootouts, View, WhyAsk, answer_of, chose_left};
@@ -111,6 +111,15 @@ pub(super) fn reasons_menu(app: &App, at: (f32, f32)) -> Option<Menu> {
     Some(Menu { beneath: Some(CARD), ..Menu::new("shootoutreasons", at, rows) })
 }
 
+/// The hands' side and what is asked beside it, on a phone lying down: how wide each is, how high the hands, and whether their
+/// side is drawn up.
+struct Lying {
+    left: i32,
+    asks: i32,
+    height: i32,
+    drawn_up: bool,
+}
+
 impl Sheet<'_> {
     pub fn trial(&self, room: Room) -> Node {
         self.trial_with(room, false)
@@ -169,7 +178,7 @@ impl Sheet<'_> {
             let shown = s.teach.verdict.as_ref().filter(|_| self.ai).and_then(answer_of);
             below.push(self.answers(s.thinking, alone, ANSWER, (shown, self.across(room))));
             if self.lying() && !self.one_hand() {
-                below.push(self.strip_beside(self.last_said(alone, false).as_deref()));
+                below.push(self.strip_beside(self.last_said(alone, false).as_deref(), &above, room));
             }
             if !folded {
                 below.push(self.why(&s.marks.tags, s.marks.decisive, alone));
@@ -192,7 +201,7 @@ impl Sheet<'_> {
         }
         if self.lying() {
             if self.is_pair() {
-                below.push(self.strip_beside(self.last_said(alone, false).as_deref()));
+                below.push(self.strip_beside(self.last_said(alone, false).as_deref(), &above, room));
             }
             below.extend(above.split_off(1));
         }
@@ -293,10 +302,7 @@ impl Sheet<'_> {
     /// there, and the hands no room at all (B105).
     fn beside(&self, above: Vec<Node>, below: Vec<Node>, room: Room, hands: impl FnOnce((f32, f32)) -> Node) -> Node {
         let (across, down, gap) = (self.px(12.0), self.px(4.0), self.px(8.0));
-        let width = (room.width - 2 * across).max(0);
-        // Two hands to choose from ask one short question, and need the width.
-        let asks = if self.is_pair() { kotlin_round(width as f32 / 3.0) } else { kotlin_round(width as f32 * 0.4) };
-        let left = width - asks - across;
+        let Lying { left, asks, height, drawn_up } = self.sides(&above, room);
         // From its top with each hand: drawn up for a reason, it began the next with its best answers out of sight.
         let judged = match self.s.view {
             View::Versus => self.s.versus.answers,
@@ -304,27 +310,16 @@ impl Sheet<'_> {
         };
         let about = format!("{ASKS}{judged}{}", if self.s.asking.is_some() { ":why" } else { "" });
         let alone = self.one_hand();
-        let mut taken: i32 = above.iter().map(|node| tall(node, left) + gap).sum();
-        if alone {
-            taken += self.px(READ_LYING) + gap;
-        }
-        let height = (room.height - 2 * down - taken).max(0) as f32 / self.kit.density;
-        let least = self.least_hands() - if alone { self.head_height() } else { 0.0 };
-        // Lying down they are smaller, and one line more is worth its place.
-        let short = self.kit.large() && height < least * 0.8;
-        let hands = hands((left as f32 / self.kit.density, if short { least } else { height }));
+        let hands = hands((left as f32 / self.kit.density, height as f32 / self.kit.density));
         let mut cards = above;
-        cards.push(if short {
-            hands.outside(vec![Modifier::FillMaxWidth, Modifier::Height(self.px(least))])
-        } else {
-            hands.outside(vec![Modifier::FillMaxWidth]).weighted(1.0, true)
-        });
+        cards.push(hands.outside(vec![Modifier::FillMaxWidth, Modifier::Height(height)]));
         if alone {
             // Under the one hand, whose cards the width holds small: the answers stay where they are while a card is read.
             let told =
                 self.last_said(self.alone(), false).filter(|_| self.s.view == View::Trial && self.s.asking.is_none());
-            cards.push(self.reading_strip(told.as_deref()));
+            cards.push(self.words_strip(self.s.reading, told.as_deref(), !drawn_up));
         }
+        let hands_up = about.replacen(ASKS, HANDS_UP, 1);
         let said = Node::column(gap, Bias::START, below)
             .outside(vec![
                 Modifier::Width(asks),
@@ -332,15 +327,16 @@ impl Sheet<'_> {
                 Modifier::VerticalScrolled(self.px(30.0), self.app.scrolled(&about)),
             ])
             .named(about);
-        let cards = Node::column(gap, Bias::START, cards);
-        let mut over = vec![if short {
-            let scrolled = Modifier::VerticalScrolled(self.px(30.0), self.app.scrolled(TRIAL));
-            cards.with(Modifier::FillMaxWidth).outside(vec![Modifier::FillMaxSize, scrolled]).named(TRIAL)
+        let mut cards = Node::column(gap, Bias::START, cards);
+        if drawn_up {
+            let by = Modifier::VerticalScrolled(self.px(30.0), self.app.scrolled(&hands_up));
+            cards = cards.outside(vec![Modifier::FillMaxSize, by]).named(hands_up);
         } else {
-            cards.with(Modifier::FillMaxSize)
-        }];
+            cards = cards.with(Modifier::FillMaxSize);
+        }
+        let mut over = vec![cards];
         if let Some(reading) = self.s.reading.filter(|_| !alone && !self.is_pair()) {
-            let words = self.words_strip(Some(reading), None);
+            let words = self.words_strip(Some(reading), None, true);
             over.push(words.outside(vec![
                 Modifier::Ground(Ground::Over(self.kit.colors.paper)),
                 Modifier::Press(Press::new(READ_AWAY).caption("Put its words away")),
@@ -351,6 +347,27 @@ impl Sheet<'_> {
             .outside(vec![Modifier::FillMaxSize, Modifier::Padding(across, down, across, down)])
     }
 
+    /// The two sides of a phone lying down, `above` over the hands: with large letters what stands over the hands and in them
+    /// leaves the cards nothing (B1194), so they keep their room, and their side is drawn up by a finger, from its top with each
+    /// hand.
+    fn sides(&self, above: &[Node], room: Room) -> Lying {
+        let (across, down, gap) = (self.px(12.0), self.px(4.0), self.px(8.0));
+        let width = (room.width - 2 * across).max(0);
+        // Two hands to choose from ask one short question, and need the width.
+        let asks = if self.is_pair() { kotlin_round(width as f32 / 3.0) } else { kotlin_round(width as f32 * 0.4) };
+        let (left, alone) = (width - asks - across, self.one_hand());
+        let taken: i32 = above.iter().map(|node| tall(node, left) + gap).sum();
+        let taken = if alone { taken + self.px(READ_LYING) + gap } else { taken };
+        let (left_over, least) = (room.height - 2 * down - taken, self.hands_least(alone));
+        Lying { left, asks, height: left_over.max(least), drawn_up: left_over < least }
+    }
+
+    /// `handsLeast`: the least room hands have lying down, their heads and their cards' words with them, as large as the letters
+    /// are, in pixels: one, or more.
+    fn hands_least(&self, one: bool) -> i32 {
+        self.px((if one { 116.0 } else { 212.0 }) * (1.0 + self.kit.text_scale) / 2.0)
+    }
+
     /// Whether a finger across the page answers it: it does for a hand, and says nothing of two to choose from.
     fn swipes(&self) -> bool {
         self.s.view == View::Versus || self.s.asking.is_none() && self.s.dealt.as_ref().is_none_or(Dealt::rates)
@@ -359,8 +376,10 @@ impl Sheet<'_> {
     /// The strip of two hands lying down, in its place under what is asked: the card being read has its words there under the
     /// question of a pair, and over the title for theirs over yours, so that no answer moves. There no card is read in it: it is
     /// as high as its words, and in sight under the answers.
-    pub fn strip_beside(&self, said: Option<&str>) -> Node {
-        if self.is_pair() { self.reading_strip(said) } else { self.told(said) }
+    /// `above` is what the page began with, whose title alone stands over the hands.
+    pub fn strip_beside(&self, said: Option<&str>, above: &[Node], room: Room) -> Node {
+        let title = above.get(..1).unwrap_or_default();
+        if self.is_pair() { self.reading_strip(said) } else { self.told(said, !self.sides(title, room).drawn_up) }
     }
 
     /// Whether two hands to choose from are on the page.
@@ -422,11 +441,11 @@ impl Sheet<'_> {
     /// `ReadingStrip`: the card being read, under the hands.
     /// Where none is, `said` and how one is read.
     pub fn reading_strip(&self, said: Option<&str>) -> Node {
-        self.words_strip(self.s.reading, said)
+        self.words_strip(self.s.reading, said, true)
     }
 
     /// The same with `reading` read in it, or no card.
-    fn words_strip(&self, reading: Option<i32>, said: Option<&str>) -> Node {
+    fn words_strip(&self, reading: Option<i32>, said: Option<&str>, up: bool) -> Node {
         let card = reading.and_then(|id| self.app.builder.cards.by_id(CardId(id)));
         let said = match card {
             Some(card) => {
@@ -441,7 +460,7 @@ impl Sheet<'_> {
                     self.column(2.0, vec![self.kit.label(&card.name, false), self.lines(&text, false, 2)])
                 }
             }
-            None => self.told(said),
+            None => self.told(said, up),
         };
         Node::stack((Bias::START, Bias::START), vec![said]).outside(vec![
             Modifier::FillMaxWidth,
@@ -450,11 +469,12 @@ impl Sheet<'_> {
     }
 
     /// What the strip says while no card is read in it.
-    fn told(&self, said: Option<&str>) -> Node {
+    fn told(&self, said: Option<&str>, up: bool) -> Node {
         match said {
             Some(said) => self.quiet(&format!("{said} Hold a card to read it.")),
             None if self.phone && self.swipes() => {
-                self.quiet("Hold a card to read it. Swipe right for a win, left for a loss, up for a coin flip.")
+                let up = if up { ", up for a coin flip." } else { "." };
+                self.quiet(&format!("Hold a card to read it. Swipe right for a win, left for a loss{up}"))
             }
             None if self.touch => self.quiet("Hold a card to read it."),
             None => self.quiet("Hover a card to read it."),

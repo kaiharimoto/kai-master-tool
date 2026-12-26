@@ -911,3 +911,19 @@ fn a_game_put_back_is_there() {
         assert!(gone * 300 <= plays && back * 300 <= plays, "{count} devices: {gone} gone, {back} back");
     }
 }
+
+/// B1161: its own list says less than it agreed, and what it deleted is told by no history, as an app of before wrote it.
+#[test]
+fn what_a_device_agreed_and_its_list_lacks_is_not_brought_back() {
+    let (desk, tablet) = two(DECK, "x");
+    desk.put(DECK, None);
+    desk.sync().expect("a sync");
+    desk.as_before();
+    let mut list = desk.list("Desk");
+    list.items.0.clear();
+    desk.store.borrow_mut().insert("devices/desk.json".into(), encode(&list).expect("written").into_bytes());
+    desk.sync().expect("a sync");
+    assert_eq!(desk.holds(DECK), None);
+    settled(&[&desk, &tablet]);
+    assert_eq!(tablet.holds(DECK), None);
+}

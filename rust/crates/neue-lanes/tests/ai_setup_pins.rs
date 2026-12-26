@@ -925,7 +925,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "Action(\"Open\", { ai.memoryOpen = \"USER.md\" })",
             "Action(\"Voice\", { ai.memoryOpen = Persona.FILE })",
             "if (Platform.os != DesktopOs.ANDROID) {",
-            "Action(\"Open folder\", { ai.files.root.mkdirs(); Platform.open(ai.files.root) })",
+            "Action(\"Open folder\", { ai.files.root.mkdirs(); neue.show(ai.files.root) })",
             "Action(\"Forget everything\", { ai.forgetAsked = true })",
             "SettingRow(\"Numbers from ${ai.name}'s code\", \"Whether a number ${ai.name}'s own admitted code computed may stand behind a guide entry, always said as its code's, apart from the app's.\") {",
             "Toggle(prefs.codeProofs, { on -> neue.update { it.copy(ai = it.ai.copy(codeProofs = on)) } })",

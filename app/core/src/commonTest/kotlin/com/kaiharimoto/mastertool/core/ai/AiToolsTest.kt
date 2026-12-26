@@ -340,8 +340,8 @@ class AiToolsTest {
     fun aRefusalSentInAListIsStillSaidInWords() {
         val google = """[{"error":{"code":400,"message":"API key not valid.","status":"INVALID_ARGUMENT"}}]"""
         assertEquals("HTTP 400: API key not valid.", OpenAiWire.errorMessage(400, google))
-        assertEquals("HTTP 500: []", OpenAiWire.errorMessage(500, "[]"))
-        assertEquals("HTTP 500: [1]", OpenAiWire.errorMessage(500, "[1]"))
+        assertEquals("HTTP 404: []", OpenAiWire.errorMessage(404, "[]"))
+        assertEquals("HTTP 404: [1]", OpenAiWire.errorMessage(404, "[1]"))
     }
 
     @Test

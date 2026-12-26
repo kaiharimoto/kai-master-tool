@@ -99,7 +99,11 @@ const SLEEPS: &[(&str, usize, &str)] = &[
     ("neue-ai/src/talks.rs", 1, "for the conversations' files as the app closes, a few seconds at most"),
     ("neue-android/src/fetch.rs", 1, "between two requests, no faster than the site allows"),
     ("neue-app/src/pictures.rs", 1, "between two requests, no faster than the site allows"),
-    ("neue-app/src/waiting.rs", 1, "once, for the first copy to be done before a window is made for it"),
+    (
+        "neue-app/src/waiting.rs",
+        2,
+        "once, for the first copy to be done before a window is made for it; and before the library another program has is asked for again, until it lets go or the window is closed",
+    ),
     (
         "neue-core/src/duel/mapper/map_work.rs",
         1,
@@ -305,6 +309,7 @@ const ASKS: &[(&str, &str, usize, &str)] = &[
     ("wake(", "neue-android/src/shell.rs", 1, "the data is kept, and the first start goes on"),
     ("wake(", "neue-android/src/voice.rs", 1, "Java is asked to listen or to read"),
     ("wake(", "neue-app/src/operator.rs", 1, "what Claude's desk says of itself is another"),
+    ("wake(", "neue-app/src/remote.rs", 1, "a phone was paired, and a note says it"),
     ("wake(", "neue-core/src/look/material/cadence.rs", 1, "where Material's own clock is woken, and no window"),
     ("wake(", "neue-host/src/background.rs", 1, "work behind the window broke down, and a note says it"),
     ("wake(", "neue-host/src/companion.rs", 1, "the match was kept, or could not be"),
