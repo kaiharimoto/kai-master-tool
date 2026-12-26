@@ -13,9 +13,11 @@ use std::rc::Rc;
 use neue_core::ai::chat::is_seat_text;
 use neue_core::backup::paths;
 use neue_core::json::{self, Element, Object};
+use neue_core::kotlinx::Map;
 use neue_core::sync::hash_order::HashOrdered;
 use neue_core::sync::sha256;
 use neue_core::sync::sync::{self, Ancestors, ConflictRule, LocalItem, SyncError, SyncLocal, SyncStore, Version};
+use neue_core::sync::taken::{self, Undone, Was};
 use neue_core::sync::{json_merge, sync_engine, synced_deck, synced_prefs};
 use neue_profile::DataRoot;
 use neue_profile::names::Names;
@@ -111,6 +113,8 @@ pub(super) struct Items<'a> {
     pub art: Cell<Art>,
     /// The library's mark, where what comes may be written down as agreed before the sync ends.
     pub agrees: RefCell<Option<memory::Over>>,
+    /// The deletions that a sync that ended early wrote down, and may not have done.
+    pub undone: RefCell<Vec<Undone>>,
     /// The folders as the sync began with them.
     pub stores: RefCell<Option<Stores>>,
     names: Names,
@@ -146,6 +150,7 @@ impl<'a> Items<'a> {
             waiting: Cell::default(),
             art: Cell::default(),
             agrees: RefCell::default(),
+            undone: RefCell::default(),
             stores: RefCell::default(),
             names: window.names(),
             together: RefCell::new(Together::new(root)),
@@ -756,7 +761,11 @@ impl SyncLocal for Items<'_> {
         }
     }
 
-    fn deletes(&self, path: &str, version: &Version) -> Result<(), SyncError> {
+    fn undone(&self, items: &Map<String, Version>, snapshot: &HashMap<String, LocalItem>) -> Map<String, Version> {
+        taken::stands(items, &self.undone.borrow(), snapshot)
+    }
+
+    fn deletes(&self, path: &str, version: &Version, was: Option<Was>) -> Result<(), SyncError> {
         // One that waits unread is on the shelf until the sync ends: said to be gone, it would go out again as made here.
         if self.unread(path) {
             return Ok(());
@@ -766,7 +775,7 @@ impl SyncLocal for Items<'_> {
         if came {
             self.settle();
         }
-        self.agrees.borrow().as_ref().map_or(Ok(()), |over| memory::deletes(&self.root, over, path, version))
+        self.agrees.borrow().as_ref().map_or(Ok(()), |over| memory::deletes(&self.root, over, (path, version), was))
     }
 
     fn keep_copy(&self, path: &str, bytes: &[u8], from: &str) -> Result<bool, SyncError> {

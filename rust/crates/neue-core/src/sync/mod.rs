@@ -23,4 +23,5 @@ pub mod sync_merges;
 pub mod sync_plan;
 pub mod synced_deck;
 pub mod synced_prefs;
+pub mod taken;
 pub mod web_dav_store;

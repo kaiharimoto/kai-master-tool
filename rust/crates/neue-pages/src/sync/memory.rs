@@ -12,6 +12,7 @@ use neue_core::kotlin;
 use neue_core::kotlinx::Map;
 use neue_core::sync::own_place;
 use neue_core::sync::sync::{self, SyncError, SyncState, Version};
+use neue_core::sync::taken::{self, Taken, Undone, Was};
 use neue_profile::DataRoot;
 use neue_store::{Database, prefs};
 
@@ -66,25 +67,9 @@ pub(crate) fn on_disk(root: &DataRoot) -> Option<SyncState> {
 /// them; none where it never synced. To be looked at: what a sync goes by is [`read`]'s.
 pub(crate) fn last_synced(root: &DataRoot) -> Option<SyncState> {
     let mut state = on_disk(root)?;
-    let taken = text(root, TAKEN).unwrap_or_default();
-    lay_over(&mut state, taken.lines().filter_map(|line| sync::decode::<SyncState>(line).ok()));
+    let lines = text(root, TAKEN).unwrap_or_default();
+    taken::lay_over(&mut state, lines.lines().filter_map(|line| sync::decode(line).ok()));
     Some(state)
-}
-
-/// What came in `taken` laid over `state`. The last word on a thing is what is here, though it be the older: an older deletion, met
-/// while the list with the newer edit was away. One left behind once the state was written, or of an app that did not say which it was
-/// laid over, says only what is newer.
-fn lay_over(state: &mut SyncState, taken: impl Iterator<Item = SyncState>) {
-    let over = state.last_sync;
-    for (at, (path, version)) in
-        taken.flat_map(|taken| taken.items.0.into_iter().map(move |item| (taken.last_sync, item)))
-    {
-        match state.items.0.iter_mut().find(|(known, _)| *known == path) {
-            Some(known) if at == over || version.newer_than(&known.1) => known.1 = version,
-            Some(_) => {}
-            None => state.items.0.push((path, version)),
-        }
-    }
 }
 
 /// Whether what is kept was agreed with `place`, by the library marked `mark`.
@@ -158,17 +143,16 @@ pub(crate) fn read(root: &DataRoot, place: &str, mark: &str, switched: bool) -> 
 
 /// What came whole in syncs that ended early, laid over `state`: agreed all the same (`docs/rust/BUGS.md`, B551). Taken for
 /// changes made here, each would be kept beside what the other device made of it since. Whether more of it may be written down:
-/// not before something was agreed with this place by this library, for until then it is met afresh.
-pub(crate) fn resume(root: &DataRoot, state: &mut SyncState, place: &str, mark: &str) -> bool {
+/// not before something was agreed with this place by this library, for until then it is met afresh; then, the deletions of it that may
+/// not have been done.
+pub(crate) fn resume(root: &DataRoot, state: &mut SyncState, place: &str, mark: &str) -> Option<Vec<Undone>> {
     if !holds(root, place, mark) || on_disk(root).is_none_or(|kept| kept.device != state.device) {
-        return false;
+        return None;
     }
     let lines = text(root, TAKEN).unwrap_or_default();
     // A line cut off in the middle is passed over, and so are those of another agreement.
-    let ours =
-        lines.lines().filter_map(|line| sync::decode::<SyncState>(line).ok()).filter(|taken| taken.device == mark);
-    lay_over(state, ours);
-    true
+    let ours = lines.lines().filter_map(|line| sync::decode::<Taken>(line).ok()).filter(|taken| taken.device == mark);
+    Some(taken::lay_over(state, ours))
 }
 
 /// What a line of what came is laid over: the library by its mark, and when its state was agreed.
@@ -176,18 +160,29 @@ pub(crate) type Over = (Mark, i64);
 
 /// Each of `came` came as its version: a line of all of them. What cannot be written down is only as it was before.
 pub(crate) fn took(root: &DataRoot, over: &Over, came: Vec<(String, Version)>) {
-    if let Ok(line) = line(over, came) {
+    if let Ok(line) = line(over, came, None) {
         let _ = root.append(TAKEN, line.as_bytes());
     }
 }
 
-/// `path` is about to go, as `version` says: on the disk before it does (B907).
-pub(crate) fn deletes(root: &DataRoot, over: &Over, path: &str, version: &Version) -> Result<(), SyncError> {
-    root.append_line(TAKEN, line(over, vec![(path.to_string(), version.clone())])?.as_bytes()).map_err(unwritten)
+/// `path`, which is as `was` says, is about to go, as `version` says: on the disk before it does (B907).
+pub(crate) fn deletes(
+    root: &DataRoot,
+    over: &Over,
+    (path, version): (&str, &Version),
+    was: Option<Was>,
+) -> Result<(), SyncError> {
+    let line = line(over, vec![(path.to_string(), version.clone())], was.map(|was| (path.to_string(), was)))?;
+    root.append_line(TAKEN, line.as_bytes()).map_err(unwritten)
 }
 
-fn line((mark, last_sync): &Over, came: Vec<(String, Version)>) -> Result<String, SyncError> {
-    let line = sync::encode(&SyncState { device: mark.clone(), items: Map(came), last_sync: *last_sync })?;
+fn line(
+    (mark, last_sync): &Over,
+    came: Vec<(String, Version)>,
+    was: Option<(String, Was)>,
+) -> Result<String, SyncError> {
+    let was = Map(was.into_iter().collect());
+    let line = sync::encode(&Taken { device: mark.clone(), items: Map(came), last_sync: *last_sync, was })?;
     Ok(format!("\n{line}\n"))
 }
 
@@ -206,11 +201,10 @@ pub(crate) fn published(root: &DataRoot, at: i64) -> bool {
 /// state, it is still known for what came.
 fn carry_over(root: &DataRoot, was: &str, next: &str) -> Result<(), neue_profile::Refusal> {
     let lines = text(root, TAKEN).unwrap_or_default();
-    let ours =
-        lines.lines().filter_map(|line| sync::decode::<SyncState>(line).ok()).filter(|taken| taken.device == was);
+    let ours = lines.lines().filter_map(|line| sync::decode::<Taken>(line).ok()).filter(|taken| taken.device == was);
     let mut again = String::new();
     for taken in ours {
-        if let Ok(line) = sync::encode(&SyncState { device: next.to_string(), ..taken }) {
+        if let Ok(line) = sync::encode(&Taken { device: next.to_string(), ..taken }) {
             again.push('\n');
             again.push_str(&line);
         }

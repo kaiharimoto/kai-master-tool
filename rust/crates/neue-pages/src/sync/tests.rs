@@ -201,9 +201,13 @@ impl Device {
 
     /// Everything that travels, by path.
     fn holds(&self) -> BTreeMap<String, String> {
+        self.here().into_iter().map(|(path, item)| (path, item.hash)).collect()
+    }
+
+    fn here(&self) -> HashMap<String, neue_core::sync::sync::LocalItem> {
         use neue_core::sync::sync::SyncLocal;
         let items = Items::new(self, &self.root, &self.version, Rc::new(now), &BookLock::default()).expect("read");
-        items.snapshot().expect("read").into_iter().map(|(path, item)| (path, item.hash)).collect()
+        items.snapshot().expect("read")
     }
 }
 
@@ -753,7 +757,7 @@ fn a_line_under_another_librarys_mark_is_passed_over() {
     memory::took(root, &before, vec![("decks/a.json".to_string(), version(was.at - 1))]);
     let resumed = |state: &SyncState| {
         let mut state = state.clone();
-        assert!(memory::resume(root, &mut state, "here", &mark));
+        assert!(memory::resume(root, &mut state, "here", &mark).is_some());
         state.items.0
     };
     assert_eq!(resumed(&kept), kept.items.0);
@@ -762,8 +766,44 @@ fn a_line_under_another_librarys_mark_is_passed_over() {
     assert!(holds(version(was.at + 1)));
     for (over, at) in [(&now, was.at + 20), (&now, was.at + 10), (&now, was.at - 5)] {
         let gone = Version { hash: String::new(), at, deleted: true, ..was.clone() };
-        memory::deletes(root, over, "decks/a.json", &gone).expect("written");
+        memory::deletes(root, over, ("decks/a.json", &gone), None).expect("written");
         assert!(holds(gone), "the last word, at {at}");
+    }
+}
+
+/// B1285: a deck, a note and a script are deleted elsewhere, and the app ended between the word of it here and the deed. The next sync does it,
+/// and both are without them; one edited here since stays.
+#[test]
+fn what_was_about_to_be_deleted_as_the_app_ended_is_deleted_by_the_next_sync() {
+    let (note, script) = ("ai/decks/a.md", "effects/900000101.js");
+    for edited in [false, true] {
+        let pair = Pair::new();
+        pair.desk.deck("a", "Moss", &[1]);
+        pair.desk.write(note, "- Lead with it.");
+        pair.desk.write(script, "// made up");
+        pair.settle();
+        pair.desk.drop_deck("a");
+        for path in [note, script] {
+            std::fs::remove_file(pair.desk.dir.path().join("data").join(path)).expect("deleted");
+        }
+        pair.sync(&pair.desk);
+        let phone = &pair.phone;
+        let kept = memory::on_disk(&phone.root).expect("a state");
+        let over = (phone.read("sync/library.txt").expect("a mark"), kept.last_sync);
+        let here = phone.here();
+        for path in ["decks/a.json", note, script] {
+            let was = neue_core::sync::taken::Was::of(&here[path]);
+            let gone = Version { at: kept.last_sync + 1, device: "desk".into(), deleted: true, ..Version::default() };
+            memory::deletes(&phone.root, &over, (path, &gone), Some(was)).expect("written");
+        }
+        if edited {
+            phone.write(note, "- Lead with it. Always.");
+        }
+        pair.settle();
+        for device in [&pair.desk, phone] {
+            assert_eq!(device.decks(), Vec::<String>::new(), "{}", device.name);
+            assert_eq!((device.read(note).is_some(), device.read(script)), (edited, None), "{}", device.name);
+        }
     }
 }
 

@@ -2,6 +2,7 @@
 //! Kotlin's answers.
 
 use std::collections::{BTreeMap, HashMap};
+use std::rc::Rc;
 
 use neue_core::backup::paths;
 use neue_core::json::{self as tree, Element, Object};
@@ -13,12 +14,13 @@ use neue_core::sync::guide_history::{self, GuideHistory};
 use neue_core::sync::guide_merge;
 use neue_core::sync::hash_order::HashOrdered;
 use neue_core::sync::json_merge;
-use neue_core::sync::sync::{self, ConflictRule, Manifest, SyncError, SyncState, Version};
+use neue_core::sync::sync::{self, ConflictRule, LocalItem, Manifest, SyncError, SyncState, Version};
 use neue_core::sync::sync_engine::ManifestCache;
 use neue_core::sync::sync_merges;
 use neue_core::sync::sync_plan::{self, LocalMeta, Step};
 use neue_core::sync::synced_deck::{self, SyncedDeck};
 use neue_core::sync::synced_prefs;
+use neue_core::sync::taken::{self, Taken};
 use neue_parity::from_hex;
 use serde_json::{Value, json};
 
@@ -81,6 +83,22 @@ fn step(s: &Step) -> Value {
 
 fn again<T: kotlinx::Typed>(input: &Value) -> Value {
     json!(sync::decode::<T>(text(input, "text")).ok().and_then(|v| sync::encode(&v).ok()))
+}
+
+/// What syncs that ended early wrote down, laid over what was agreed, and what of it stands with what is here.
+fn laid(input: &Value) -> Value {
+    let mut state: SyncState = sync::decode(text(input, "state")).expect("a state");
+    let lines = texts(input, "lines").into_iter().map(|line| sync::decode::<Taken>(&line).expect("a line"));
+    let undone = taken::lay_over(&mut state, lines);
+    let here = entries(field(input, "here"), |h| LocalItem {
+        hash: h[0].as_str().expect("a hash").to_string(),
+        at: h[1].as_i64().expect("a time"),
+        bytes: Rc::new(|| Ok(Vec::new())),
+    });
+    let here: HashMap<String, LocalItem> = here.into_iter().collect();
+    let of =
+        |items: &Map<String, Version>| json!(items.0.iter().map(|(k, v)| (k, said(v))).collect::<BTreeMap<_, _>>());
+    json!({ "state": of(&state.items), "stands": of(&taken::stands(&state.items, &undone, &here)) })
 }
 
 /// `sync-plan`.
@@ -166,6 +184,7 @@ pub fn sync_plan(input: &Value) -> Value {
             );
             json!(out.iter().map(|(k, v)| (k, said(v))).collect::<BTreeMap<_, _>>())
         }
+        "taken" => laid(input),
         "version" => again::<Version>(input),
         "manifest" => again::<Manifest>(input),
         "state" => again::<SyncState>(input),

@@ -14,6 +14,7 @@ use std::rc::Rc;
 use super::guide_history::GuideHistory;
 use super::hash_order::HashOrdered;
 use super::sha256;
+use super::taken::Was;
 use crate::ai::crew::schedules;
 use crate::ai::feedback;
 use crate::ai::predict::predictions;
@@ -377,13 +378,20 @@ pub trait SyncLocal {
 
     /// `path` is about to be deleted here, as `version` says, which another device published: [`Self::took`], but on the disk before the
     /// file goes. Gone with nothing said, it would be taken for deleted by this device, and what another made of it before with it (B907).
+    /// `was` is what is about to go.
     ///
     /// # Errors
     ///
     /// It could not be written down: it is not deleted.
-    fn deletes(&self, path: &str, version: &Version) -> Result<(), SyncError> {
+    fn deletes(&self, path: &str, version: &Version, _was: Option<Was>) -> Result<(), SyncError> {
         self.took(path, version);
         Ok(())
+    }
+
+    /// `undone(items, snapshot)`: what was agreed, `items`, but for the deletions that [`Self::deletes`] was told of and that a sync that
+    /// ended there did not do: what was to go is in `snapshot` as it was ([`super::taken::stands`], B1285).
+    fn undone(&self, items: &Map<String, Version>, _snapshot: &HashMap<String, LocalItem>) -> Map<String, Version> {
+        items.clone()
     }
 
     /// This device's list is about to be put into the store, saying `at`. Written down, and let go once what was agreed is saved, it
