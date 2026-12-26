@@ -232,6 +232,8 @@ internal fun cueAi(h: NeueHolders, cue: Cue, words: String = ""): Boolean {
     duels.aiSession = id
     duels.aiRead = g.cursor
     duels.aiResponding = false
+    // On a table put back, a cue that hands Ai the move is the person asking it to go on (B1160); words and Catch up are not.
+    if (cue != Cue.SAY && cue != Cue.CATCH_UP) duels.aiWatch.goOn()
     return true
 }
 

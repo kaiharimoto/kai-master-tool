@@ -128,7 +128,19 @@ class Duels(val store: DuelStore) {
     /** The card the inspector reads: the last clicked, or the hovered. */
     var inspected by mutableStateOf<Int?>(null)
     /** The pile laid open over the field. */
-    var strip by mutableStateOf<Pair<Int, PileKind>?>(null)
+    var strip: Pair<Int, PileKind>?
+        get() = stripOpen
+        set(v) { stripOpen = v; looksInDeck() }
+    private var stripOpen by mutableStateOf<Pair<Int, PileKind>?>(null)
+    /** A line being typed names a card that only the guest's own Deck may hold ([DuelLine.reads]). */
+    var lineAsks = false
+        set(v) { if (v != field) { field = v; looksInDeck() } }
+
+    /** The host is told whether this guest's own Deck lies open, by its pile or for a line that names a card in it. */
+    private fun looksInDeck() {
+        val pile = stripOpen == network.mySeat to PileKind.DECK
+        if (!network.looks(pile || lineAsks) && pile && !network.watching) problem = NOT_TOLD
+    }
     /** The first row of a long open pile in view, when it scrolls. */
     var stripRow by mutableStateOf(0)
     /** A card is being carried across the table: the window's bars stay folded (1.0.78). */
@@ -431,6 +443,9 @@ class Duels(val store: DuelStore) {
     /** An Ai vs Ai match is on the table: watched, never played into. */
     val spectating: Boolean get() = match.live != null
 
+    /** What is on the table is others' duel, a match of Ai's or a Lounge room's: read, and never played into. */
+    val looksOn: Boolean get() = spectating || network.watching
+
     // ---- replays (1.0.75): DuelReplays -------------------------------------------------------------------
 
     var replay by replayer::replay
@@ -489,6 +504,7 @@ class Duels(val store: DuelStore) {
             if (game == null) {
                 game = kept
                 // A what-if keeps where it branched from across a restart (1.0.85).
+                aiWatch.readBack()
                 if (game != null) replayer.origin = record.parent?.let { it to (record.parentAt ?: 0) }
                 network.readBack()
             }
@@ -626,6 +642,8 @@ class Duels(val store: DuelStore) {
         }
         problem = null
         game = r.game
+        // Whatever moves the table but Ai's seat is the person's; a word is no move.
+        if (!aiWatch.aiActing && !opener.autoActing && actions.any { !it.social }) aiWatch.personMoved(g)
         if (opener.autoActing && opener.autoGroup == null) opener.autoGroup = r.game.entries.getOrNull(r.game.cursor - 1)?.group
         // Something moved: a pending Attach and the verbs beside the last card are done with (1.0.85).
         // An attack armed and never made ends with its phase (1.0.86, the red team).
@@ -856,6 +874,7 @@ class Duels(val store: DuelStore) {
         attacking = null
         // A Shortcut the person made, undone: it is no longer "played by you" (Phase D step 4).
         shortcutPart.settle()
+        aiWatch.tablePutBack()
         save()
     }
 
@@ -870,6 +889,7 @@ class Duels(val store: DuelStore) {
         placed = null
         attacking = null
         shortcutPart.settle()
+        aiWatch.tablePutBack()
         save()
     }
 
@@ -1135,6 +1155,7 @@ class Duels(val store: DuelStore) {
         /** How long "Shuffle Deck" stands by a deck after it was looked through. */
         const val SHUFFLE_OFFER_MS = 6000L
         const val CURRENT = "current.json"
+        private const val NOT_TOLD = "The other player's app is older and does not tell what is in your Deck. It will once it is updated."
 
         private const val SET_ASIDE = "The duel left in play could not be read, and the table goes on without it. Nothing was deleted: it is kept in backups/unread in the data folder. " +
             "If a newer version wrote it, update Neue and put it back as duel/$CURRENT."

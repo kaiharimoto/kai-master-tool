@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.operator
 
+import com.kaiharimoto.mastertool.core.files.writeWhole
 import com.kaiharimoto.neue.prep.ledger
 import com.kaiharimoto.mastertool.core.ai.exam.ExamLog
 import com.kaiharimoto.mastertool.core.operator.PairedMeasures
@@ -34,6 +35,7 @@ import com.kaiharimoto.mastertool.core.operator.CheckIns
 import com.kaiharimoto.mastertool.core.operator.OperatorAlive
 import com.kaiharimoto.mastertool.core.operator.OperatorLog
 import com.kaiharimoto.mastertool.core.operator.DecisionLaw
+import com.kaiharimoto.mastertool.core.operator.DecisionLog
 import com.kaiharimoto.mastertool.core.operator.SettingChange
 import com.kaiharimoto.mastertool.core.operator.ClaudeSettings
 import com.kaiharimoto.mastertool.core.operator.OperatorPrefs
@@ -61,9 +63,6 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import java.io.File
-import java.io.IOException
-import java.nio.file.Files
-import java.nio.file.StandardCopyOption
 import java.security.SecureRandom
 
 /**
@@ -197,16 +196,7 @@ class OperatorCenter(private val h: NeueHolders) : OperatorDesk {
     }
 
     /** [text] into [f] whole: written beside it and moved into place, so a crash leaves the old file or the new, never half (finding 7). */
-    private fun writeWhole(f: File, text: String) {
-        f.parentFile?.mkdirs()
-        val temp = File(f.parentFile, "." + f.name + ".tmp")
-        temp.writeText(text)
-        try {
-            Files.move(temp.toPath(), f.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
-        } catch (e: IOException) {
-            Files.move(temp.toPath(), f.toPath(), StandardCopyOption.REPLACE_EXISTING)
-        }
-    }
+    private fun writeWhole(f: File, text: String) = f.writeWhole(text)
 
     /** What Ai's word to Claude came to, said to Ai. */
     class Said(val text: String, val summary: String, val sent: Boolean)
@@ -324,6 +314,9 @@ class OperatorCenter(private val h: NeueHolders) : OperatorDesk {
 
     private val settingsLock = Any()
 
+    /** Claude's settings changes that could not be written down yet: the law reads them here, and they go with the next (B1102). */
+    @Volatile private var unkept: List<SettingChange> = emptyList()
+
     /**
      * Claude's settings changes, kept as they are applied (the review of G2, A3): `operator/settings.json`, 30 days by date,
      * what the 30-day law reads whatever the log has rolled out. A failed write is said in the log.
@@ -331,11 +324,13 @@ class OperatorCenter(private val h: NeueHolders) : OperatorDesk {
     fun keepSettings(changes: List<SettingChange>) {
         if (changes.isEmpty()) return
         synchronized(settingsLock) {
+            unkept = unkept + changes
             val f = File(File(Platform.dataDir, OperatorLog.FOLDER), ClaudeSettings.FILE)
             runCatching {
                 // One that does not read is left as it is, never written over with these alone: the law asks what it held (B1102).
                 val kept = FileToChange.read(f, "${OperatorLog.FOLDER}/${ClaudeSettings.FILE}", ClaudeSettings::known).orEmpty()
-                writeWhole(f, ClaudeSettings.write(kept, changes, System.currentTimeMillis()))
+                writeWhole(f, ClaudeSettings.write(kept, unkept, System.currentTimeMillis()))
+                unkept = emptyList()
             }.onFailure {
                 val why = if (it is UnreadableFile) it.message else it.javaClass.simpleName
                 DiagnosticLog.event("the operator: Claude's settings changes could not be kept: $why")
@@ -344,7 +339,10 @@ class OperatorCenter(private val h: NeueHolders) : OperatorDesk {
     }
 
     /** Claude's settings changes the law reads now (the store, and the log for older ones). */
-    internal suspend fun settingDecisions(): OperatorDecisions.Read = withContext(Dispatchers.IO) { OperatorDecisions.settingsRead(Platform.dataDir) }
+    internal suspend fun settingDecisions(): OperatorDecisions.Read = withContext(Dispatchers.IO) {
+        val waiting = DecisionLog.settings(unkept, "${OperatorLog.FOLDER}/${ClaudeSettings.FILE}")
+        OperatorDecisions.settingsRead(Platform.dataDir).let { OperatorDecisions.Read(it.all + waiting, it.unread) }
+    }
 
     /** Why [paths] are kai's to set, each read now by [current], or null: said too where what Claude set cannot be read. */
     suspend fun settingsRefusal(paths: Collection<String>, current: (String) -> String?): OperatorLock.Refusal? {

@@ -16,6 +16,7 @@ use neue_core::ai::chat::{
 };
 use neue_core::ai::chessy::chessy::SlashCommand;
 use neue_core::ai::crew::knowledge_reach::KnowledgeReach;
+use neue_core::ai::crew::schedules;
 use neue_core::ai::operator_words;
 use neue_core::ai::prompt::prompt_builder;
 use neue_core::ai::proposals::proposals::Proposal;
@@ -23,6 +24,7 @@ use neue_core::ai::providers::providers;
 use neue_core::ai::text::chat_follow::ChatFollow;
 use neue_core::ai::text::chat_markdown::Block;
 use neue_core::ai::text::markdown_memo::MarkdownMemo;
+use neue_core::duel::ai::cue;
 use neue_core::duel::effects::fx_asks::FxAsked;
 use neue_core::json::Element;
 use neue_core::kotlin;
@@ -382,6 +384,21 @@ impl AiState {
             Some("Old tool results are sent cut short from now on; the conversation keeps them whole.".to_string());
     }
 
+    /// A scheduled run's report kept in the conversation on screen, where `conversation` is that one: kept beside it, the next save
+    /// of this copy would write over it. Whether it was.
+    pub fn takes_report(&mut self, app: &mut App, conversation: &str, words: &str, now: i64) -> bool {
+        let Some(open) = self.session.as_ref().filter(|s| s.id == conversation) else { return false };
+        let next = schedules::reported(open, words, now);
+        if self.answering.is_some() && self.run.as_mut().is_some_and(|run| run.reported(words, now)) {
+            return true;
+        }
+        if let Err(why) = self.keeps(app, &next) {
+            app.note(format!("The conversation could not be kept: {why}"));
+        }
+        self.show(Some(next));
+        true
+    }
+
     /// The model the provider last said answered.
     pub fn answered_by(&self) -> Option<&str> {
         self.served.as_ref().map(|(_, _, served)| served.as_str())
@@ -738,7 +755,9 @@ impl AiState {
             session.voice_shown = Some(told::voice(app).to_string());
         }
         let context = prompt_builder::context(&lines, None, None, false);
-        session.turns.push(ChatTurn::user(&words, Some(&context), at, Vec::new()));
+        // The person's own words, or the app's cue (B62).
+        let by = if cued.asked { String::new() } else { cue::BY.to_string() };
+        session.turns.push(ChatTurn { by, ..ChatTurn::user(&words, Some(&context), at, Vec::new()) });
         session.updated_at = at;
         let session = session.titled();
         let id = session.id.clone();
@@ -913,10 +932,22 @@ impl AiState {
 
     /// Stops the answer: what was written is kept, and the queue goes back to the box.
     pub(super) fn stop(&mut self) {
+        if self.running() {
+            let left = self.run.as_mut().and_then(|run| run.stop());
+            self.left(left);
+        }
+    }
+
+    /// The app closes, whether it answers or not: its last words may still be on their way to the disk.
+    pub(super) fn closes(&mut self) {
+        let left = self.run.as_mut().and_then(|run| run.closes());
+        self.left(left);
+    }
+
+    fn left(&mut self, left: Option<AiSession>) {
         let Some(id) = self.answering.take() else { return };
         self.ended(true);
         self.passed.push(Passed::Stopped);
-        let left = self.run.as_mut().and_then(|run| run.stop());
         if let Some(left) = left.filter(|s| s.id == id) {
             self.told(left);
         }
@@ -1016,6 +1047,15 @@ impl AiState {
             while let Some(told) = ai.run.as_mut().filter(|_| ai.answering.is_some()).and_then(|run| run.next()) {
                 heard = true;
                 ai.take(app, told);
+            }
+            if let Some((title, why)) = ai.run.as_mut().and_then(|run| run.unkept()) {
+                heard = true;
+                let which = if kotlin::is_blank(&title) {
+                    "A conversation".to_string()
+                } else {
+                    format!("The conversation \u{201c}{title}\u{201d}")
+                };
+                app.note(format!("{which} could not be saved: {why}"));
             }
             if ai.history_open && ai.directory.is_behind(app) {
                 super::hands::look(ai, app);

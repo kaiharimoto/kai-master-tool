@@ -55,7 +55,8 @@ pub(super) fn bar(kit: &Kit, duels: &Duels, across: i32, over_table: bool) -> Op
     if let Some(words) = duels.leaving() {
         return Some(leaving(kit, words, across, over_table));
     }
-    if over_table && !asked && waiting.is_none() {
+    let absent = duels.absent();
+    if over_table && !asked && waiting.is_none() && absent.is_none() {
         return None;
     }
     // In a Lounge room the table is named for the room, and whoever asks is the other seat's player.
@@ -75,9 +76,11 @@ pub(super) fn bar(kit: &Kit, duels: &Duels, across: i32, over_table: bool) -> Op
         said.push(kit.words(&format!("{them} waits: respond, or pass"), true, false));
         answers.push(action(kit, RESPOND, "Respond", plain(), None));
         answers.push(action(kit, PASS, "Pass", plain(), None));
-    } else if waiting.is_some() {
-        said.push(kit.words(&format!("Waiting for {them} to respond"), false, false));
-        answers.push(action(kit, ANYWAY, "Go on anyway", plain(), None));
+    } else if waiting.is_some() || absent.is_some() {
+        // Nobody responds who is not there.
+        let words = absent.unwrap_or_else(|| format!("Waiting for {them} to respond"));
+        said.push(kit.words(&words, false, false));
+        answers.extend(waiting.map(|_| action(kit, ANYWAY, "Go on anyway", plain(), None)));
     }
     let mut room = vec![Modifier::Width(across), Modifier::HeightIn(kit.px(ROW), INFINITY)];
     if over_table {

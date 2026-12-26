@@ -44,6 +44,9 @@ class SearchSeat internal constructor(private val h: NeueHolders) {
     private val scope = Background.scope("the search seat", Dispatchers.Main)
     private var job: Job? = null
 
+    /** Which cue is the one under way: one stopped meanwhile has nothing more to say. */
+    private var run = 0
+
     /** Where a cue made no move: not cued again until the table is another. */
     private var still: TableCue.Looked? = null
 
@@ -88,13 +91,14 @@ class SearchSeat internal constructor(private val h: NeueHolders) {
     fun poke(force: Boolean = false) {
         if (!on(force) || job?.isActive == true) return
         val d = h.duel
+        // A table put back by Undo or Redo waits for the person's move, or for them to ask (B1160).
+        if (force) d.aiWatch.goOn() else if (d.aiWatch.putBack) return
         val g = d.game ?: return
         // The opening roll is thrown and chosen for Ai's seat by the table's own hand.
         if (d.opening || g.state.beforeTurnOne || d.shortcutPart.open) return
         val kit = h.goldfishKit()
         val seat = prefs.aiSeat
-        val t = FxTable(g.state, FxFold.fold(g.header, g.played, kit.book, kit.facts, g.state), kit.book, kit.facts, g.header.seed).current()
-        val kind = TableCue.of(t, seat) ?: return
+        val kind = owed(g, kit) ?: return
         val at = TableCue.looked(g, kind)
         if (at == still && !force) return
         val knows = if (prefs.aiKnowledge == DuelBrief.FULL) DuelBrief.FULL else DuelBrief.SELF
@@ -103,7 +107,9 @@ class SearchSeat internal constructor(private val h: NeueHolders) {
         // The version in use (E.5b): the newest that passed the ladder's gate.
         h.ladder.versionsNow()
         val version = h.ladder.inUse
+        val mine = ++run
         job = scope.launch {
+            if (run != mine) return@launch
             thinking = true
             var door: TableDoor? = null
             try {
@@ -115,18 +121,39 @@ class SearchSeat internal constructor(private val h: NeueHolders) {
             } finally {
                 // Nothing made: the same table is not cued again until it moves (the person's move, or undo). One it could not
                 // reach, a replay over it or another duel in its place, made nothing of it: back at it, it is cued.
-                still = at.takeIf { door?.left != true && d.game?.let { now -> TableCue.looked(now, kind) } == at }
-                thinking = false
-                d.shortcutPart.moveOver()
+                // One stopped says nothing of the table, nor of the search begun since.
+                if (run == mine) {
+                    still = at.takeIf { door?.left != true && d.game?.let { now -> TableCue.looked(now, kind) } == at }
+                    thinking = false
+                    d.shortcutPart.moveOver()
+                }
             }
         }
     }
 
+    /**
+     * Whether the search has something to do on a table put back, and waits for the person to move or to ask it (B1160): the
+     * log's foot says so.
+     */
+    fun waits(): Boolean {
+        if (!h.duel.aiWatch.putBack || !on() || thinking) return false
+        val g = h.duel.game ?: return false
+        return owed(g, h.goldfishKit()) != null
+    }
+
+    /** What waits on Ai's seat on [g], by the engine. */
+    private fun owed(g: DuelGame, kit: GoldfishKit): CueKind? {
+        val t = FxTable(g.state, FxFold.fold(g.header, g.played, kit.book, kit.facts, g.state), kit.book, kit.facts, g.header.seed).current()
+        return TableCue.of(t, prefs.aiSeat)
+    }
+
     /** Stops the search where it stands (the person's Stop, Esc, a new duel). */
     fun stop() {
+        run++
         job?.cancel()
         job = null
         thinking = false
+        h.duel.shortcutPart.moveOver()
     }
 }
 

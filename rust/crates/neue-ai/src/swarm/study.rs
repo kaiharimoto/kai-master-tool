@@ -13,6 +13,7 @@ use neue_core::ai::crew::crew_log;
 use neue_core::ai::crew::routes::Resolved;
 use neue_core::ai::crew::run_profile::{self, RunBudget, RunProfile};
 use neue_core::ai::memory::ai_memory;
+use neue_core::ai::swarm::campaign::RUNNING;
 use neue_core::ai::swarm::campaign_decisions;
 use neue_core::ai::swarm::keep::draft::{AWAITING_KEEPER, Draft, OPEN, RETRY_MS, UNDONE, WAITING, Who};
 use neue_core::ai::tool_tiers::OFF;
@@ -226,8 +227,9 @@ impl Swarms {
         Ok(said)
     }
 
-    /// `judgeHandWaiting()`: drafts of units started by hand left waiting judged again once what each waited on has changed: one
-    /// loop, over when none waits or Heavy Swarm is off.
+    /// `judgeHandWaiting()`: drafts of units started by hand left waiting judged again once what each waited on has changed, and
+    /// the Keeps of campaigns that do not run finished where the app ended in the middle (B481): one loop, over when none waits
+    /// or Heavy Swarm is off.
     pub fn judge_hand_waiting(&self) {
         if self.0.hand_waits.swap(true, Ordering::SeqCst) {
             return;
@@ -251,7 +253,23 @@ impl Swarms {
     /// How many of the hand's drafts waited, those that may be judged again judged.
     pub(super) fn judge_hand_once(&self, stop: &Stop) -> Result<usize, Stopped> {
         let mut left = 0;
-        for id in self.campaign_ids().into_iter().filter(|id| id.starts_with(HAND)) {
+        let (hands, campaigns): (Vec<_>, Vec<_>) = self.campaign_ids().into_iter().partition(|id| id.starts_with(HAND));
+        // One that runs looks at its own.
+        for id in campaigns.into_iter().filter(|id| self.view(id).state != RUNNING) {
+            for d in self.drafts_of(&id).iter().filter(|d| d.state == WAITING) {
+                if !self.on() {
+                    return Ok(left);
+                }
+                match self.finish_decided(&id, &d.id, stop) {
+                    Ok(decided) => {
+                        left += usize::from(decided && self.draft(&id, &d.id).is_some_and(|d| waits(&d)));
+                    }
+                    Err(Cut::Stopped) => return Err(Stopped),
+                    Err(Cut::Failed(why)) => self.0.home.note(&format!("the draft {} waits: {why}", d.id)),
+                }
+            }
+        }
+        for id in hands {
             let mut waiting = self.drafts_of(&id);
             waiting.retain(waits);
             left += waiting.len();

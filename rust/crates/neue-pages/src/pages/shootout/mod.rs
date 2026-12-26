@@ -33,6 +33,7 @@ use neue_kit::tokens::tokens;
 use skia_safe::textlayout::TextAlign;
 
 use crate::ai::interview;
+use crate::builder::Form;
 use crate::desk::{Input, Outcome};
 use crate::fingers::{Finger, FingerPhase, LONG_PRESS_MS, SLOP_DP};
 use crate::parts::{self, Writing, Wrote};
@@ -50,6 +51,8 @@ const LEAVE: &str = "shootout:leave";
 const FIELD: &str = "shootout:in:";
 /// The page's scrolling box, whichever of its views has one.
 const BODY: &str = "scroll:shootout";
+/// What is asked of a hand on a phone lying down, beside it.
+const ASKS: &str = "scroll:shootout:asks:";
 
 /// The page: what is being written on it, the finger answering a hand, and what is under the pointer.
 #[derive(Default)]
@@ -455,7 +458,7 @@ impl Shootout {
         }
         // Nothing is read under a session's feet, nor under the results it left: a deck opened in the builder meanwhile is asked
         // for on the way back to a setup, once nothing is under way there (`followAgain`).
-        if self.asks && app.held::<Shootouts>().is_some_and(|s| s.on_setup() && !s.busy()) {
+        if app.held::<Shootouts>().is_some_and(|s| (self.asks || s.owes_look) && s.on_setup() && !s.busy()) {
             self.asks = false;
             app.with(|s: &mut Shootouts, app| s.look(app));
             changed = true;
@@ -628,6 +631,11 @@ impl<'a> Sheet<'a> {
             ai: ai.enabled,
             name: app.assistant(),
         })
+    }
+
+    /// A phone lying down, where what is asked of a hand stands beside it.
+    fn lying(&self) -> bool {
+        self.app.builder.form == Form::Phone { tall: false }
     }
 
     fn px(&self, dp: f32) -> i32 {
