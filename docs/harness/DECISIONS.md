@@ -1452,3 +1452,22 @@ decisions are at the top of each section, each with its date (UTC).
   - The referee's twenty-two patches lie in `docs/rust/handoff/referee/`, for the day after the switch.
   - Joined: the search kept in sight on a phone lying down (B1059, critic A), a row that is one switch read whole (B1243, r713), the drag that
     says which Field Spell goes (read by the lead). The sixth day's files stay on their branch until kai has answered.
+- **26 December, 08:00 UTC**, over that base.
+  - **The sync release is held by one test on Windows** (`eval_pictures`: a decklist's picture drawn twice was once not the same). The other
+    two tests of that program had ended half a second before, so none of them came between. It is not run again for a pass: the test
+    says now how many pixels differ, by how much and where, and one Windows machine runs it two hundred times
+    (`rust-soak.yml` with `test`: a crate and one of its files of tests, on the system asked for).
+  - **An error's name goes to the log, and a sentence to the person** (B1245, and every such place).
+  - **An answer to a response window is no move** (B1258), mended before the switch in both apps: with both players on *Every move waits* a
+    Pass opened a window for the other without end.
+  - The words beside the duel's table at larger letters are mended in the Rust app alone (B1241). *End turn* at 14 dp on a phone lying down
+    (B1257) waits until after the switch: *Next* goes there, whose choice the phase's own menu has.
+  - A question no answer came to has a line under it before the switch, in both apps (LATER 36). *Ask again* is a new thing to press, and waits.
+  - **A World graph begins on the system's own sine**, as Kotlin's does: it only draws, and the last bit moved its picture away from
+    Kotlin's (found by reviewer A). It is named in the law of the shared maths among what only draws.
+  - Where two sessions mended one place at the largest letters, the mend read first stands and the other's tests are beside it: Shootout's
+    hands and the pool's lines on a phone lying down.
+  - The current app over 954d2f3ea: `:core`'s picked tests whole, the fixtures' own among them; Android compiles; `:neue` 361 with one failed,
+    a crew's last two lines the other way round (hunt/ai looks whether the app reads their order).
+  - Joined: the dialogs and the largest letters (B1109 to B1113, B1118 to B1122, reviewer C), the column beside the duel's table (B1241,
+    critic A). The next free number is B1260.
