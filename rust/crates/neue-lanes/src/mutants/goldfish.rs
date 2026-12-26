@@ -1775,7 +1775,7 @@ pub const MUTANTS: &[Mutant] = &[
         what: "an activation's link said again made again",
     },
     Mutant {
-        lane: "goldfish-combos",
+        lane: "duel-combos",
         file: COMBO,
         from: "    Ok(zone == state.place_of(link))",
         to: "    Ok(zone.is_some())",
