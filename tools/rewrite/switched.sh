@@ -179,8 +179,9 @@ edit(walk, ("    needs: kotlin\n", ""),
       "      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/GuideHomePage.kt'\n", ""))
 
 # A Kotlin release made in need is held to the Rust app still, by the command that holds every release now.
-edit("tools/release/kotlin-stores.sh", ('schema="$at/stored-schema.json"\ncp "$at/kotlin/fixtures/parity/stored-schema.json" "$schema"\n', ""),
-     ('cargo xtask stored --against "$schema"', 'cargo xtask kept "$of"'))
+edit("tools/release/kotlin-stores.sh", ('schema="$at/stored-schema.json"\ncp "$at/kotlin/fixtures/parity/stored-schema.json" "$schema"\n',
+                                        'declared="$at/generated.rs"\ncp "$at/kotlin/rust/crates/neue-core/src/stored/generated.rs" "$declared"\n'),
+     ('cargo xtask stored --against "$schema"', 'cargo xtask kept "$declared"'))
 
 # There is no preview beside the app any more.
 gone(f"{flows}/release-rust-preview.yml", f"{flows}/rust-android-trial.yml")
