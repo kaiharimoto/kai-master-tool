@@ -336,10 +336,11 @@ class ClosingTest {
                 assertEquals(auto, h.deps.preferencesRepository.loadNeue().autoSave, how)
                 assertTrue("not kept in time: the duel" in LastClose.app.words(0, null), how)
             } finally {
-                // Whoever waits at the pipe is let go, and fails: what goes into a pipe is on no disk.
-                if (hangs) java.io.RandomAccessFile(part, "rw").use { delay(100) }
-                // By itself: `deleteRecursively` passes a pipe over, being no file and no folder, and the next write would wait at it for ever.
-                assertTrue(part.delete(), "what stood in the duel's way is gone")
+                // Whoever waits at the pipe is let go, and fails: what goes into a pipe is on no disk. It is taken away before it is
+                // closed: a write that waited its turn behind that one would come to it with nobody there, and wait for ever. And by
+                // itself, since `deleteRecursively` passes a pipe over, being no file and no folder.
+                if (hangs) java.io.RandomAccessFile(part, "rw").use { assertTrue(part.delete(), "what stood in the duel's way is gone"); delay(100) }
+                part.deleteRecursively()
                 // A write that waited behind that one comes after it, and would stand where the next window's pipe goes: this one is last.
                 h.duel.game?.let { withTimeout(10_000) { h.duel.saveNow(it) } }
             }
