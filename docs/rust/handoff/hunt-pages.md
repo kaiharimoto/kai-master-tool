@@ -1,6 +1,6 @@
 # hunt/pages: bugs in the pages
 
-- **Brief**: [hunt-pages](../../harness/briefs/hunt-pages.md). Numbers B300 to B399. Free: B1123 to B1126.
+- **Brief**: [hunt-pages](../../harness/briefs/hunt-pages.md). Numbers B300 to B399. Free: B1124 to B1126.
 - **Mended here, each with its test**: B303, B304, B307, B308, B316, for reviewer A. B300's lock is out again: B500 on
   `hunt/platform` is kept. B162 (B314) is one commit of its own, Kotlin and Rust, for reviewer B and the Kotlin patch.
 - **Also mended here**: B185 (with B162), B186, B318 (Kotlin and Rust), and B319, brought over from `usability/practice`: a page's
@@ -179,5 +179,7 @@
   is cut that is not at 100 %: B1119 to B1121. Marks that are no words (lines, icons, rings) were not measured, nor a scene's look at 200 %.
   Then the dialogs as the pages' own tests open them, in the same six looks and at 200 % on the same five sizes: B1122, and no more. Which of the
   82 kinds were met was not counted this time, and the card's large view was met only as it fades in, so its looks are not measured there.
+- **`unnamed.txt` on `c93e80b3c`**: 146 names given a reason and 20 taken out; what a person would notice of them was looked for in Rust. B1123 came of it. Not in
+  Rust yet, as the list says: a close that hangs on a dead drive ends itself (B1181), and a second start brings the window up (B24).
 - **Left at 200 %**: the duel's table on a phone on its side and on small tablets, whose rail has the life points and phases cut across, is
   hunt/duel's. A long name is still cut. Letters up to 130 % draw what they drew, but for Format and a replay on a small tablet.
