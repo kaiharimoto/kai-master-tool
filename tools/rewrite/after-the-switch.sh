@@ -127,6 +127,12 @@ edit(wiring,
     ];
 """),
      ('    assert!(kotlin.len() > 10, "{kotlin:?}");\n    assert_eq!(ours, kotlin);\n', "    assert_eq!(ours, never);\n"))
+# A take's words were held to Kotlin's own beside the test's: they stay as the test has them.
+edit(wiring,
+     ('    // Kotlin\'s own sentences, and nowhere the name of an error\'s class.\n    let kotlin = include_str!(\n        "../../../../app/core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/present/record/TakePaths.kt"\n    );\n',
+      "    // Sentences, and nowhere the name of an error's class.\n"),
+     ('assert!(java.contains(said) && kotlin.contains(said), "{said}");', 'assert!(java.contains(said), "{said}");'),
+     ('assert!(takes.contains("\\"it gave no reason\\"") && kotlin.contains("\\"it gave no reason\\""));', 'assert!(takes.contains("\\"it gave no reason\\""));'))
 # A deck's file is offered to the app by the lines Kotlin's manifest had, written out while it is there.
 def plain(text):
     return " ".join(re.sub(r"<!--.*?-->", "", text, flags=re.S).split())
