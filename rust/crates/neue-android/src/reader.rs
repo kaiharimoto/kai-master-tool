@@ -36,7 +36,7 @@ pub fn reading(on: bool, speaks: bool) {
     platform::wake();
 }
 
-/// The page asked for, on Android's thread: as it was last told. One asked for before there was any is told as soon as there is.
+/// The page asked for, on Android's thread: as it was last told.
 struct Wanted;
 
 impl ActivationHandler for Wanted {
@@ -89,9 +89,9 @@ impl Reader {
         (std::mem::replace(&mut self.asked, wanted) != wanted && wanted).then(|| HANDED.load(Ordering::SeqCst))
     }
 
-    /// The adapter put on `app`'s view, or taken off it, as the system last said. Whether the page is to be told, when that changed;
-    /// else why the view could not be reached.
-    pub fn follow(&mut self, app: &AndroidApp) -> Result<Option<bool>, String> {
+    /// The adapter taken off as nothing reads the screen any more, as the system last said. Whether the page is to be told, when that
+    /// changed: the adapter is put on with the first one told ([`Reader::tell`]).
+    pub fn follow(&mut self) -> Option<bool> {
         let on = ON.load(Ordering::SeqCst);
         if !on {
             // What it asked last is nobody's any more.
@@ -99,25 +99,32 @@ impl Reader {
             WANTED.store(false, Ordering::SeqCst);
             *STANDS.lock().unwrap_or_else(PoisonError::into_inner) = None;
             drop(asked());
-        } else if self.adapter.is_none() && !self.failed {
-            match platform::reads(app, Wanted, Kept) {
-                Ok(adapter) => self.adapter = Some(adapter),
-                Err(why) => {
-                    self.failed = true;
-                    return Err(why);
-                }
-            }
         }
-        let listens = on && self.adapter.is_some();
-        Ok((std::mem::replace(&mut self.listens, listens) != listens).then_some(listens))
+        let listens = on && !self.failed;
+        (std::mem::replace(&mut self.listens, listens) != listens).then_some(listens)
     }
 
-    /// The page as it is now.
-    pub fn tell(&mut self, page: TreeUpdate) {
+    /// The page as it is now. The first since something began to read the screen puts the adapter on `app`'s view, and not before: one
+    /// put on earlier had nothing for a reader quicker than the page. Why the view could not be reached, where it could not.
+    pub fn tell(&mut self, app: &AndroidApp, page: TreeUpdate) -> Result<(), String> {
+        if !self.listens || self.failed {
+            return Ok(());
+        }
+        // Let go of before the adapter is asked: Android's thread holds that one as it asks for this.
+        *STANDS.lock().unwrap_or_else(PoisonError::into_inner) = Some(page.clone());
         if let Some(adapter) = &mut self.adapter {
-            // Let go of before the adapter is asked: Android's thread holds that one as it asks for this.
-            *STANDS.lock().unwrap_or_else(PoisonError::into_inner) = Some(page.clone());
             adapter.update_if_active(|| page);
+            return Ok(());
+        }
+        match platform::reads(app, Wanted, Kept) {
+            Ok(adapter) => {
+                self.adapter = Some(adapter);
+                Ok(())
+            }
+            Err(why) => {
+                self.failed = true;
+                Err(why)
+            }
         }
     }
 }

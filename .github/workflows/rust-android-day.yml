@@ -34,6 +34,11 @@ on:
         description: 'Not the day: the app on Android 8, 9, 11, 13, 15 and 16'
         type: boolean
         default: false
+      only:
+        description: 'With versions: these alone, by how their names begin, as "35 36-pixel_7"; empty is all of them'
+        required: false
+        default: ''
+        type: string
       takes:
         description: 'Not the day: takes recorded, and their videos looked at, on Android 13, 14 and 16'
         type: boolean
@@ -129,8 +134,33 @@ jobs:
     if: ${{ inputs.versions || inputs.takes || inputs.talks }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    outputs:
+      versions: ${{ steps.which.outputs.versions }}
     steps:
       - uses: actions/checkout@v4
+
+      # The emulator of Android 9 ends as its camera opens, with all that was still to be walked: it has none.
+      - name: Which versions
+        id: which
+        env:
+          ONLY: ${{ inputs.only }}
+          ALL: |
+            [
+            {"api": 26, "target": "default", "profile": "pixel_7"},
+            {"api": 28, "target": "google_apis", "profile": "pixel_7", "camera": "-camera-back none -camera-front none"},
+            {"api": 28, "target": "google_apis", "profile": "pixel_tablet", "camera": "-camera-back none -camera-front none"},
+            {"api": 30, "target": "google_apis", "profile": "pixel_7"},
+            {"api": 33, "target": "google_apis", "profile": "pixel_7"},
+            {"api": 35, "target": "google_apis", "profile": "pixel_7"},
+            {"api": 36, "target": "google_apis", "profile": "pixel_7"},
+            {"api": 36, "target": "google_apis", "profile": "pixel_tablet"}
+            ]
+        run: |
+          these=$(jq -c -n '(env.ONLY | split(" ") | map(select(. != ""))) as $only | env.ALL | fromjson
+            | map(select("\(.api)-\(.profile)" as $name | $only == [] or any($only[]; . as $of | $name | startswith($of))))')
+          echo "$these"
+          [ "$these" != "[]" ] || { echo "::error::none of the versions begins so"; exit 1; }
+          echo "versions=$these" >> "$GITHUB_OUTPUT"
 
       - uses: actions/setup-java@v4
         with:
@@ -184,16 +214,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The emulator of Android 9 ends as its camera opens, with all that was still to be walked: it has none.
-        include:
-          - { api: 26, target: default, profile: pixel_7 }
-          - { api: 28, target: google_apis, profile: pixel_7, camera: '-camera-back none -camera-front none' }
-          - { api: 28, target: google_apis, profile: pixel_tablet, camera: '-camera-back none -camera-front none' }
-          - { api: 30, target: google_apis, profile: pixel_7 }
-          - { api: 33, target: google_apis, profile: pixel_7 }
-          - { api: 35, target: google_apis, profile: pixel_7 }
-          - { api: 36, target: google_apis, profile: pixel_7 }
-          - { api: 36, target: google_apis, profile: pixel_tablet }
+        include: ${{ fromJSON(needs.apk.outputs.versions) }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4

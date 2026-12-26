@@ -41,6 +41,7 @@ import android.view.Surface;
 import android.view.SurfaceHolder;
 import android.view.View;
 import android.view.WindowManager;
+import android.view.accessibility.AccessibilityEvent;
 import android.view.accessibility.AccessibilityManager;
 import android.window.OnBackInvokedDispatcher;
 import android.window.SystemOnBackInvokedCallbacks;
@@ -528,6 +529,14 @@ public final class NeueActivity extends GameActivity {
     /** The page's words for a screen reader put on the view it is drawn in. Called on Rust's thread, which is called back on it. */
     public void reads() {
         Rust.reads(mSurfaceView);
+        // Rust's are put on it in a turn of this thread, and this is the turn after: whoever looked before that saw a view with nothing
+        // in it, keeps what it saw, and looks again only where it is told that something changed.
+        View page = mSurfaceView;
+        page.post(() -> {
+            if (page.getParent() != null) {
+                page.getParent().notifySubtreeAccessibilityStateChanged(page, page, AccessibilityEvent.CONTENT_CHANGE_TYPE_SUBTREE);
+            }
+        });
     }
 
     /**
