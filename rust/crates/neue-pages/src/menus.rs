@@ -289,6 +289,7 @@ pub(crate) fn legality(app: &App) -> Row {
     let state = &app.builder;
     let hint = match state.failing() {
         _ if state.unjudged().is_some() => state.unjudged().unwrap_or_default().to_string(),
+        (1, _) if state.short_by().is_some() => state.standing().0,
         (1, _) => "1 issue".to_string(),
         (0, 0) => state.rules().short(None),
         (0, 1) => "1 note".to_string(),
