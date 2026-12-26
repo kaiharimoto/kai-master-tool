@@ -5,19 +5,21 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.kaiharimoto.mastertool.core.async.Background
+import com.kaiharimoto.mastertool.core.async.OneAtATime
 import com.kaiharimoto.mastertool.core.prep.Drill
 import com.kaiharimoto.mastertool.core.prep.DrillStat
+import com.kaiharimoto.mastertool.core.prep.PrepCodec
 import com.kaiharimoto.mastertool.core.prep.PrepDoc
 import com.kaiharimoto.mastertool.core.prep.PrepEvent
 import com.kaiharimoto.mastertool.core.prep.PrepProfile
 import com.kaiharimoto.mastertool.core.prep.TestGame
 import com.kaiharimoto.mastertool.ui.AppDependencies
+import com.kaiharimoto.neue.platform.DiagnosticLog
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 
 /**
  * Tournament prep for the app's lifetime (1.0.50, `NEUE.md` §4l): the one [PrepDoc] —
@@ -32,16 +34,40 @@ class Prep(private val deps: AppDependencies, private val scope: CoroutineScope)
     var loaded by mutableStateOf(false)
         private set
 
-    private val lock = Mutex()
+    private val lock = OneAtATime()
 
     /** The page's tab, kept for the app's lifetime (and set by the studio's `--prep-tab`). */
     var tab by mutableStateOf(PrepTab.PLAN)
 
+    /** Whether the stored document is being read, and what was changed meanwhile: put with it, never in its place (B502). */
+    private var reading = false
+    private var early: PrepDoc? = null
+    private val first = CompletableDeferred<Unit>()
+
+    /** Whether [early] is a backup's, or was made on one: it stands in the stored document's place, as anywhere else. */
+    private var putBack = false
+
+    /** The stored document read, once: what is here from then on is the newer, and may still wait to be written (B1056). */
     fun load() {
+        if (loaded || reading) return
+        reading = true
         scope.launch {
-            doc = deps.preferencesRepository.loadPrep()
+            val stored = KeepTrying.read("events and games") { deps.preferencesRepository.loadPrep() }
+            val (made, whole) = early to putBack
+            early = null
+            putBack = false
+            reading = false
+            doc = stored
             loaded = true
+            if (made != null) commit(if (whole) made else PrepCodec.over(stored, made))
+            first.complete(Unit)
         }
+    }
+
+    /** The stored document read, and waited for: for whoever counts what is in it. */
+    suspend fun read() {
+        load()
+        first.await()
     }
 
     private var saveJob: Job? = null
@@ -57,12 +83,22 @@ class Prep(private val deps: AppDependencies, private val scope: CoroutineScope)
      */
     fun commit(next: PrepDoc, typing: Boolean = false) {
         doc = next
+        if (reading) {
+            early = next
+            return
+        }
         pending = next
         saveJob?.cancel()
         saveJob = scope.launch {
             if (typing) delay(TYPING_MS)
             KeepTrying.written("events and games") { if (pending === next) write(next) }
         }
+    }
+
+    /** [restored], a backup's, in place of what is here and of what is still being read. */
+    fun putBack(restored: PrepDoc) {
+        putBack = reading
+        commit(restored)
     }
 
     private suspend fun write(next: PrepDoc) = lock.withLock {
@@ -78,14 +114,13 @@ class Prep(private val deps: AppDependencies, private val scope: CoroutineScope)
     /** The last change written now: the window closing. That write, for whoever waits on it. */
     fun flush(): Job? {
         // The job that waits, or tries again, goes on: with this one written it finds nothing left to do.
-        val last = pending ?: return null
+        val last = pending
+        if (last == null) {
+            // Never written in place of what was kept and could not be read: the log alone says it was made.
+            if (early != null) DiagnosticLog.event("events and games: not read yet as Neue closes or leaves the screen; what was changed meanwhile is kept only once they are")
+            return null
+        }
         return flushScope.launch { write(last) }
-    }
-
-    /** The last change written and waited for, before something reads the stored document (a backup). */
-    suspend fun settle() {
-        val last = pending ?: return
-        write(last)
     }
 
     val active: PrepEvent? get() = doc.activeEvent ?: doc.events.firstOrNull()

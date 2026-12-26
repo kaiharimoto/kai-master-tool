@@ -28,7 +28,7 @@ use super::reviews::version_in_use;
 use super::seat_dialog::thousands;
 use super::setup::{DeckChoice, choices};
 use crate::desk::Input;
-use crate::parts::{self, Writing, Wrote};
+use crate::parts::{self, Writing, Wrote, figures};
 use crate::shell::{After, App, Dialog, Drawn, Field, Menu, Row, Stands};
 
 const TITLE: &str = "Ai vs Ai";
@@ -192,7 +192,7 @@ impl AiVsAi {
             Wrote::Done => self.writing = None,
             Wrote::Changed => {
                 let said = self.writing.as_ref().map_or("", |w| w.field.text());
-                let digits: String = said.chars().filter(char::is_ascii_digit).take(DIGITS).collect();
+                let digits = figures(said, DIGITS);
                 if digits != said {
                     self.writing = Some(Writing::new(SEED, &digits, false));
                 }

@@ -52,7 +52,7 @@ pub(super) struct DeckChoice {
 pub(super) fn choices(app: &App) -> Vec<DeckChoice> {
     let b = &app.builder;
     let first = DeckChoice { id: b.deck_id.clone(), name: b.name.clone() + BUILDERS, deck: b.deck.clone() };
-    let saved = app.library.as_ref().and_then(|library| decks::all(library).ok()).unwrap_or_default();
+    let saved = app.library.as_deref().and_then(|library| decks::all(library).ok()).unwrap_or_default();
     let rest = saved.into_iter().filter(|d| Some(&d.entry.id) != b.deck_id.as_ref()).map(|d| DeckChoice {
         id: Some(d.entry.id),
         name: d.entry.name,
@@ -315,7 +315,7 @@ impl Dialog for Setup {
             WHERE.iter().enumerate().filter(|(i, _)| *i <= JOIN || lounge::center::available(app)).map(|(i, words)| {
                 kit.chosen_word(words, i == self.place, i == self.place).pressing(Press::new(format!("{PLACE}{i}")))
             });
-        let places = Node::row(0, Bias::CENTER, places.collect()).outside(vec![kit.flush_start()]);
+        let places = Node::flow_across(0, Bias::CENTER, 0, places.collect()).outside(vec![kit.flush_start()]);
         let place = Node::column(0, Bias::START, vec![kit.label("Where", false), places]);
         let seated = self.seated.borrow();
         let across = seated.theirs.map_or(NO_ONE, |i| self.choices[i].name.as_str());

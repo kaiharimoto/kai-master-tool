@@ -14,7 +14,7 @@ use neue_core::kotlin;
 use neue_core::kotlinx;
 use neue_core::stored::generated::DuelPrefs;
 use neue_kit::kit::{ActionStyle, Kit};
-use neue_kit::layout::{Bias, INFINITY, Modifier, Node};
+use neue_kit::layout::{Bias, Constraints, INFINITY, Modifier, Node, measure};
 use neue_kit::press::Press;
 use serde_json::json;
 
@@ -42,10 +42,17 @@ pub const PREFS: &str = "lounge.duelPrefs";
 
 /// `RECONNECT_FOR_MS`: how long a dropped page keeps trying, which is how long a seat is held.
 const TRIES_FOR: i64 = 3 * 60_000;
+/// How often a page that gave up still knocks, by the longest of the pauses: for an hour. The host may only sleep, where no seat is
+/// lost.
+const KNOCKS: usize = 240;
+const KNOCKING: &str = ". This page keeps trying.";
 /// `RECONNECT_STEPS_MS`: its pauses.
 const PAUSES: [i64; 5] = [1_000, 2_000, 4_000, 8_000, 15_000];
 /// Said to whoever comes back later than that.
 const SEAT_GONE: &str = "You were away longer than a seat is kept, which is three minutes. If it is still free, sit down again in the Lobby.";
+const FETCHING: &str = "Fetching the cards";
+/// Said when they did not come: the page goes on without them.
+const NO_CARDS: &str = "The cards did not come from kai's computer, so their names and pictures are missing. Open Lobby or Decks to ask again.";
 /// The page's own row, in dp, and a phone's second.
 const ROW: f32 = 48.0;
 const SECOND: f32 = 40.0;
@@ -64,6 +71,14 @@ const SCREEN: &str = "guest:screen:";
 const SEES: &str = "guest:sight:";
 const CONCEDE: &str = "guest:concede";
 const LOG: &str = "guest:log";
+
+/// What the door says where the host has set none.
+const NO_PASSCODE: &str = "The Lounge has no passcode set";
+
+/// Whether an answer's words are a page of the web's, as what stands before the door answers for a computer that is off.
+fn is_a_page(words: &str) -> bool {
+    kotlin::trim(words).starts_with('<')
+}
 
 /// The passcode's field: drawn as dots, and never copied out.
 fn secret(said: &str) -> Writing {
@@ -129,6 +144,60 @@ pub enum Answer {
     Time,
 }
 
+/// `LineAlive`: whether a friend's line still carries anything. One whose phone goes from the Wi-Fi to its own line may be left with
+/// one that is dead and not known to be: the browser tells its page nothing for minutes, and the host, which lets go of the line
+/// after 40 seconds, frees the seat three minutes later. So a page that has heard nothing for a while asks, and one that is not
+/// answered opens another. A browser never tells a page of the door's own pings.
+#[derive(Debug, Clone, Copy)]
+struct Line {
+    heard: i64,
+    looked: i64,
+    /// Asked since, and nothing heard after it.
+    asked: Option<i64>,
+    /// The host has answered one: only then does silence say anything.
+    answers: bool,
+    first: bool,
+}
+
+/// `Does`: what a look at it comes to.
+enum Looked {
+    Fine,
+    Ask,
+    Dead,
+}
+
+/// `LOOK_MS`: how often it is looked at, in milliseconds. The page's script does (`page.js`).
+pub const LOOK: i64 = 5_000;
+/// `QUIET_MS`: how long nothing is heard before the page asks.
+const QUIET: i64 = 10_000;
+/// `SILENT_MS`: how long an asking may go unanswered: a bad line's worst waits are shorter.
+const SILENT: i64 = 15_000;
+
+impl Line {
+    fn opened(now: i64) -> Self {
+        Self { heard: now, looked: now, asked: None, answers: false, first: true }
+    }
+
+    fn hears(&mut self, now: i64, beat: bool) {
+        (self.heard, self.asked) = (now, None);
+        self.answers |= beat;
+    }
+
+    /// A page that slept, or whose timers hardly run, asks again before it says that nobody answers.
+    fn looks(&mut self, now: i64) -> Looked {
+        let late = now.saturating_sub(std::mem::replace(&mut self.looked, now)) >= 3 * LOOK;
+        match self.asked {
+            Some(at) if !late => {
+                return if self.answers && now - at >= SILENT { Looked::Dead } else { Looked::Fine };
+            }
+            None if !self.first && now - self.heard < QUIET => return Looked::Fine,
+            _ => {}
+        }
+        (self.first, self.asked) = (false, Some(now));
+        Looked::Ask
+    }
+}
+
 /// How far in (`Stage`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Stage {
@@ -169,8 +238,11 @@ pub struct Guest {
     nick: String,
     code: String,
     problem: Option<String>,
+    /// The passcode was given, and the door has not answered.
+    entering: bool,
     /// The socket is open.
     open: bool,
+    line: Line,
     /// The door said this page is another version's: joining again fetches it anew. Never else, for a door that is closed has no
     /// page to give, and this one would be lost.
     outdated: bool,
@@ -180,6 +252,8 @@ pub struct Guest {
     left: Option<Left>,
     /// A dropped connection is being tried again: how often it was, and since when on the wall's clock.
     tries: Option<(usize, i64)>,
+    /// How often it knocked since it gave up; none while it does not.
+    knocks: Option<usize>,
     lobby: Lobby,
     pub(super) decks: Decks,
     writing: Option<Writing>,
@@ -201,11 +275,14 @@ impl Held for Guest {
             nick: String::new(),
             code: String::new(),
             problem: None,
+            entering: false,
             left: None,
             outdated: false,
             refused: false,
             open: false,
+            line: Line::opened(0),
             tries: None,
+            knocks: None,
             lobby: Lobby::default(),
             decks: Decks::default(),
             writing: None,
@@ -250,6 +327,38 @@ pub fn asks(app: &mut App) -> Vec<Asks> {
     app.with(|guest: &mut Guest, _| std::mem::take(&mut guest.asks))
 }
 
+/// Its line looked at, as the script asks every [`LOOK`]: whether something of the page changed, which is as it is found dead.
+pub fn looks(app: &mut App) -> bool {
+    app.with(|guest: &mut Guest, app| {
+        if guest.stage != Stage::In || !guest.open {
+            return false;
+        }
+        let now = app.with(|duels: &mut Duels, _| duels.now());
+        match guest.line.looks(now) {
+            Looked::Fine => false,
+            Looked::Ask => {
+                guest.send(&LoungeWire::Beat);
+                false
+            }
+            Looked::Dead => {
+                guest.asks.push(Asks::Shut);
+                guest.closed(app, 0);
+                true
+            }
+        }
+    })
+}
+
+/// A message that says only that the line lives: taken here, and nothing is drawn for it.
+pub fn beats(app: &mut App, text: &str) -> bool {
+    // A table is long, and is read once.
+    let beat = text.len() < 32 && matches!(lounge_wire::decode(text), Some(LoungeWire::Beat));
+    if beat {
+        app.with(|guest: &mut Guest, app| guest.line.hears(app.with(|duels: &mut Duels, _| duels.now()), true));
+    }
+    beat
+}
+
 /// What came of something it wanted. The page is drawn again after it.
 pub fn answered(app: &mut App, answer: Answer) {
     app.with(|guest: &mut Guest, app| guest.answered(app, answer));
@@ -271,6 +380,9 @@ impl Guest {
     }
 
     fn answered(&mut self, app: &mut App, answer: Answer) {
+        if matches!(answer, Answer::Entered(..) | Answer::Me(_)) {
+            self.entering = false;
+        }
         match answer {
             Answer::Me(status) if std::mem::take(&mut self.refused) => {
                 if lounge_auth::asks_again(lounge_auth::NOT_LET_IN, status) {
@@ -286,21 +398,35 @@ impl Guest {
                 self.stage = Stage::Passcode;
                 self.writing = Some(secret(""));
             }
+            Answer::Me(_) if self.knocks.is_some() => self.gives_up("kai's computer did not answer"),
             Answer::Me(_) => self.stage = Stage::Away("kai's computer did not answer".into()),
             Answer::Entered(204, _) => {
                 (self.code, self.problem) = (String::new(), None);
                 self.wants_cards(app);
             }
-            Answer::Entered(0, _) => self.no_passcode("kai's computer did not answer".into()),
-            Answer::Entered(_, words) if kotlin::is_blank(&words) => {
-                self.no_passcode("That is not the passcode".into());
+            Answer::Entered(403, words) if !is_a_page(&words) => {
+                // Dots nobody can read, which the next try was added to. Any other answer said no to nothing, and they stay.
+                self.code.clear();
+                let none = kotlin::is_blank(&words);
+                self.no_passcode(if none { "That is not the passcode".into() } else { words });
+            }
+            // The door itself gives one reason of this kind; the rest are of whatever stands before it, and no words for a friend.
+            Answer::Entered(status, words)
+                if (status == 0 || status >= 500 || kotlin::is_blank(&words) || is_a_page(&words))
+                    && words != NO_PASSCODE =>
+            {
+                self.no_passcode("kai's computer did not answer".into());
             }
             Answer::Entered(_, words) => self.no_passcode(words),
             Answer::Cards(text) => {
-                if let Some(cards) = text.as_deref().and_then(cards::read) {
-                    app.builder.renew_pool(neue_core::search::card_index::CardIndex::build(cards));
+                match text.as_deref().and_then(cards::read) {
+                    Some(cards) => app.builder.renew_pool(neue_core::search::card_index::CardIndex::build(cards)),
+                    None => app.notes.say(Note::new(NO_CARDS).lasting(12_000)),
                 }
-                self.comes_in();
+                // Asked for again from inside, they change nothing of where one is.
+                if self.stage == Stage::Loading(FETCHING) {
+                    self.comes_in();
+                }
             }
             Answer::Opened => {
                 self.open = true;
@@ -308,7 +434,10 @@ impl Guest {
                 self.send(&LoungeWire::Hi(hi));
             }
             Answer::Heard(text) => {
-                if let Some(wire) = lounge_wire::decode(&text) {
+                let wire = lounge_wire::decode(&text);
+                let beat = matches!(wire, Some(LoungeWire::Beat));
+                self.line.hears(app.with(|duels: &mut Duels, _| duels.now()), beat);
+                if let Some(wire) = wire {
                     self.heard(app, wire);
                 }
             }
@@ -322,7 +451,7 @@ impl Guest {
                 app.with(|client: &mut Client, _| self.decks.brought(client, name, text));
             }
             Answer::Time => {
-                if self.tries.is_some() {
+                if self.tries.is_some() || (self.knocks.is_some() && matches!(self.stage, Stage::Away(_))) {
                     self.connect();
                 }
             }
@@ -332,7 +461,7 @@ impl Guest {
     /// The cards, unless they are here.
     fn wants_cards(&mut self, app: &App) {
         self.writing = None;
-        self.stage = Stage::Loading("Fetching the cards");
+        self.stage = Stage::Loading(FETCHING);
         if app.builder.cards.size() == 0 {
             self.asks.push(Asks::Cards);
         } else {
@@ -378,11 +507,13 @@ impl Guest {
                     self.asks.push(Asks::Keep(NICK, Some(self.nick.clone())));
                 }
                 (self.stage, self.tries, self.problem, self.writing) = (Stage::In, None, None, None);
+                self.knocks = None;
+                self.line = Line::opened(app.with(|duels: &mut Duels, _| duels.now()));
                 self.decks.away = false;
                 app.with(|client: &mut Client, _| client.ask(LoungeWire::Decks));
             }
             LoungeWire::Rejected(w) => {
-                self.tries = None;
+                (self.tries, self.knocks) = (None, None);
                 self.stage = Stage::Away(w.reason.clone());
                 // The one mark there is of it, in both apps' words.
                 self.outdated = w.reason.contains("another version of the Lounge");
@@ -420,6 +551,17 @@ impl Guest {
         app.with(|client: &mut Client, app| app.with(|duels: &mut Duels, app| client.hear(app, duels, wire)));
     }
 
+    /// It says why it stopped, with the way back beside it, and knocks on by itself for as long as it may.
+    fn gives_up(&mut self, why: &str) {
+        let knocks = self.knocks.unwrap_or(0);
+        let on = knocks < KNOCKS;
+        self.knocks = on.then_some(knocks + 1);
+        self.stage = Stage::Away(format!("{why}{}", if on { KNOCKING } else { "" }));
+        if on {
+            self.asks.push(Asks::Wait(PAUSES[PAUSES.len() - 1]));
+        }
+    }
+
     /// The connection went: tried again after a while, each longer than the last, until no seat would be held any more.
     fn closed(&mut self, app: &mut App, ago: i64) {
         self.open = false;
@@ -428,7 +570,9 @@ impl Guest {
         if let Some(room) = app.held::<Client>().and_then(Client::dueling).filter(|_| self.left.is_none()) {
             self.left = Some(Left { room, at: now.saturating_sub(ago) });
         }
-        if matches!(self.stage, Stage::Away(_) | Stage::Name | Stage::Passcode) {
+        if self.knocks.is_none() && matches!(self.stage, Stage::Away(_))
+            || matches!(self.stage, Stage::Name | Stage::Passcode)
+        {
             return;
         }
         // Counted from when it was known, and anew after a sleep: a phone that slept for longer tries as long as any.
@@ -439,7 +583,7 @@ impl Guest {
             self.asks.push(Asks::Wait(pause));
         } else {
             self.tries = None;
-            self.stage = Stage::Away("The connection to kai's computer closed".into());
+            self.gives_up("The connection to kai's computer closed");
             app.with(|client: &mut Client, app| app.with(|duels: &mut Duels, _| client.lost(duels)));
         }
     }
@@ -511,7 +655,7 @@ fn choice(kit: &Kit, prefix: &str, words: &[&str], chosen: usize) -> Node {
     let one = |(i, word): (usize, &&str)| {
         kit.chosen_word(word, i == chosen, i == chosen).pressing(Press::new(format!("{prefix}{i}")))
     };
-    Node::row(0, Bias::CENTER, words.iter().enumerate().map(one).collect())
+    kit.across(0, words.iter().enumerate().map(one).collect())
 }
 
 /// Whether what is written now is the passcode, which no keyboard is to learn.
@@ -521,7 +665,15 @@ pub fn hides(app: &App) -> bool {
 
 impl Guest {
     /// The passcode, or the name: a title, what it is, a field, and what went wrong.
-    fn asking(&self, kit: &Kit) -> Node {
+    fn asking(&self, kit: &Kit, room: Room) -> Node {
+        let whole = self.asked(kit, false);
+        let fits = measure(&whole, Constraints::up_to(room.width, INFINITY)).bounds.height <= room.height;
+        middle(if fits { whole } else { self.asked(kit, true) })
+    }
+
+    /// The same, `short` where a keyboard over a phone on its side leaves room for a line or two: what is typed, and what it is
+    /// given with.
+    fn asked(&self, kit: &Kit, short: bool) -> Node {
         let code = self.stage == Stage::Passcode;
         let (title, words) = if code {
             ("The Lounge", "kai's duel tables. Type the passcode kai gave you.")
@@ -538,19 +690,33 @@ impl Guest {
             kit.field_typed(said, None, empty, caret, None)
         };
         let field = field.outside(vec![Modifier::FillMaxWidth, Modifier::Press(Press::field(name))]).named(name);
-        let mut parts = vec![kit.title(title, false), kit.words(words, false, true), field];
-        parts.extend(self.problem.as_deref().map(|why| kit.words(why, true, false)));
+        let head = [kit.title(title, false), kit.words(words, false, true)];
+        let problem = self.problem.as_deref().map(|why| kit.words(why, true, false));
         let none = kotlin::is_blank(kept);
         let primary = ActionStyle { primary: true, ..ActionStyle::default() };
-        let (does, words, why) =
+        let (name, words, why) =
             if code { (COME_IN, "Come in", "Type the passcode first") } else { (JOIN, "Join", "Type a name first") };
-        parts.push(act(kit, does, words, primary, none.then_some(why)).outside(vec![kit.flush_start()]));
-        let (width, pad) = (kit.px(NARROW), kit.px(24.0));
-        middle(Node::column(kit.px(16.0), Bias::START, parts).outside(vec![
-            Modifier::WidthIn(0, width),
-            Modifier::FillMaxWidth,
-            Modifier::Padding(pad, pad, pad, pad),
-        ]))
+        // Kotlin's page says nothing until the answer is here, which through a tunnel can be seconds.
+        let (words, off) = if self.entering {
+            ("Coming in\u{2026}", Some("kai's computer is asked"))
+        } else {
+            (words, none.then_some(why))
+        };
+        let gives = act(kit, name, words, primary, off);
+        let in_a_column = |gap: f32, pad: f32, parts: Vec<Node>| {
+            let pad = kit.px(pad);
+            Node::column(kit.px(gap), Bias::START, parts).outside(vec![
+                Modifier::WidthIn(0, kit.px(NARROW)),
+                Modifier::FillMaxWidth,
+                Modifier::Padding(pad, pad, pad, pad),
+            ])
+        };
+        if short {
+            let line = Node::row(kit.px(8.0), Bias::CENTER, vec![field.weighted(1.0, true), gives]);
+            return in_a_column(4.0, 8.0, problem.into_iter().chain([line.with(Modifier::FillMaxWidth)]).collect());
+        }
+        let parts = head.into_iter().chain([field]).chain(problem);
+        in_a_column(16.0, 24.0, parts.chain([gives.outside(vec![kit.flush_start()])]).collect())
     }
 
     /// What stands in the row at the table: the room, whose hands a watcher sees, and Concede.
@@ -563,7 +729,9 @@ impl Guest {
         }
         let whole = client.and_then(|c| c.seated.as_ref()).is_some_and(|seated| !seated.public_only);
         if duels.watching() && whole {
-            parts.push(choice(kit, SEES, &SIGHTS.map(|(words, _)| words), self.sight));
+            // A phone's row has the log beside them, whose word had no room after "hands".
+            let named = SIGHTS.map(|(words, _)| if phone { words.trim_end_matches(" hands") } else { words });
+            parts.push(choice(kit, SEES, &named, self.sight));
         }
         parts.extend(who_hears(kit, duels));
         if crate::pages::duel::can_concede(duels) {
@@ -583,7 +751,7 @@ impl Guest {
     }
 
     /// The page's own row, and a phone's second at the table: how tall they stand, in dp, and they.
-    fn rows(&self, kit: &Kit, app: &App) -> (f32, Vec<Node>) {
+    fn rows(&self, kit: &Kit, app: &App, width: i32) -> (f32, Vec<Node>) {
         let phone = app.builder.form.phone();
         let client = app.held::<Client>();
         let pad = kit.px(16.0);
@@ -598,22 +766,26 @@ impl Guest {
         parts.extend((!phone).then(|| kit.label("The Lounge", false)));
         let nick = client.and_then(Client::member).map(|m| m.nick.clone()).unwrap_or_default();
         parts.push(kit.words(&nick, false, true));
-        parts.push(Node::space().weighted(1.0, true));
         let table = self.at_the_table(kit, app, phone);
-        let second = phone && !table.is_empty();
-        let mut below = Vec::new();
-        if second {
-            below = table;
-        } else {
-            parts.extend(table);
-        }
         let screens = if self.playing { &["Lobby", "Decks", "Table"][..] } else { &["Lobby", "Decks"] };
         let on = match self.screen {
             Screen::Lobby => 0,
             Screen::Decks => 1,
             Screen::Table => 2,
         };
-        parts.push(choice(kit, SCREEN, screens, on));
+        let screens = choice(kit, SCREEN, screens, on);
+        // A phone on its side has no height for a second row, and the width for one.
+        let across = |node: &Node| measure(node, Constraints::up_to(INFINITY, INFINITY)).bounds.width + kit.px(12.0);
+        let long: i32 = parts.iter().chain(&table).chain([&screens]).map(across).sum();
+        let second = phone && !table.is_empty() && long > width - 2 * pad;
+        parts.push(Node::space().weighted(1.0, true));
+        let mut below = Vec::new();
+        if second {
+            below = table;
+        } else {
+            parts.extend(table);
+        }
+        parts.push(screens);
         let mut rows = vec![row(ROW, parts)];
         if second {
             rows.push(row(SECOND, below));
@@ -641,7 +813,8 @@ impl Guest {
     /// The passcode given, or the name.
     fn goes_in(&mut self) {
         match self.stage {
-            Stage::Passcode if !kotlin::is_blank(&self.code) => {
+            Stage::Passcode if !kotlin::is_blank(&self.code) && !self.entering => {
+                (self.entering, self.problem) = (true, None);
                 self.asks.push(Asks::Enter(json!({ "passcode": self.code }).to_string()));
             }
             Stage::Name => {
@@ -680,6 +853,10 @@ impl Guest {
             _ => {
                 if let Some(screen) = at(SCREEN) {
                     self.screen = [Screen::Lobby, Screen::Decks, Screen::Table][screen.min(2)];
+                    self.decks.deleting = None;
+                    if app.builder.cards.size() == 0 {
+                        self.asks.push(Asks::Cards);
+                    }
                 } else if let Some(sight) = at(SEES).filter(|at| *at < SIGHTS.len()) {
                     self.sight = sight;
                     self.asks.push(Asks::Keep(SIGHT, Some(SIGHTS[sight].0.to_string())));
@@ -725,17 +902,20 @@ impl Page for GuestPage {
         // What a soft keyboard leaves of the page; the table keeps its place under it, and its log's box stands over it.
         let covered = if Self::at_table(app) { 0 } else { app.ime.clamp(0, room.height) };
         let room = Room { height: room.height - covered, ..room };
+        let short = covered > 0 && guest.stage == Stage::In && guest.screen == Screen::Decks;
+        let looked_for = if short { guest.decks.looked_for(kit, app, room) } else { None };
         let held = match &guest.stage {
+            _ if looked_for.is_some() => looked_for.unwrap_or_else(Node::space),
             Stage::Checking => Node::space(),
             Stage::Loading(what) => middle(kit.working(what, None)),
-            Stage::Passcode | Stage::Name => guest.asking(kit),
+            Stage::Passcode | Stage::Name => guest.asking(kit, room),
             Stage::Away(why) => {
                 let primary = ActionStyle { primary: true, ..ActionStyle::default() };
                 let parts = vec![kit.words(why, false, false), act(kit, AGAIN, "Join again", primary, None)];
                 middle(Node::column(kit.px(12.0), Bias::CENTER, parts))
             }
             Stage::In => {
-                let (tall, mut rows) = guest.rows(kit, app);
+                let (tall, mut rows) = guest.rows(kit, app, room.width);
                 let used = kit.px(tall);
                 let left = Room { top: room.top + used, height: (room.height - used).max(0), ..room };
                 let shown = match guest.screen {
@@ -758,9 +938,13 @@ impl Page for GuestPage {
             return held;
         }
         // Over the page, on paper of its own: nothing of it is lost meanwhile.
-        let words = "Reconnecting to kai's computer\u{2026} your seat is kept for you.";
+        // Of a seat only while one of theirs is kept: a phone that slept longer had none, nor had whoever watched.
+        let now = app.held::<Duels>().map_or(0, Duels::now);
+        let kept = guest.left.as_ref().is_some_and(|left| now.saturating_sub(left.at) < TRIES_FOR);
+        let words =
+            format!("Reconnecting to kai's computer\u{2026}{}", if kept { " your seat is kept for you." } else { "" });
         let (x, y) = (kit.px(16.0), kit.px(8.0));
-        let banner = kit.words(words, true, false).outside(vec![
+        let banner = kit.words(&words, true, false).outside(vec![
             Modifier::HeightIn(0, INFINITY),
             crate::pages::duel::over(kit),
             Modifier::Padding(x, y, x, y),
@@ -796,7 +980,7 @@ impl Page for GuestPage {
 
     fn input(&mut self, app: &mut App, drawn: &Drawn<'_>, input: Input<'_>, time: i64) -> Outcome {
         let took = Self::with(app, |guest, app, client| {
-            guest.takes(&input) || guest.decks.takes(app, client, &input) || guest.lobby.takes(client, &input)
+            guest.takes(&input) || guest.decks.finds(app, client, &input) || guest.lobby.takes(client, &input)
         });
         if took {
             return Outcome::done();

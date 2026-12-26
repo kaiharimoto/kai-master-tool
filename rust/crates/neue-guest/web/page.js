@@ -36,6 +36,8 @@
     guest._tell();
     answers();
   });
+  // A file a friend chose, among what is given: the cards are 0 and a picture is its card's passcode.
+  const FILE = -1;
   const gives = (id, bytes) => safely(() => { put(bytes); guest._gives(id); answers(); });
 
   // ---- what the page wants of the browser ----
@@ -64,14 +66,16 @@
     slept();
     fresh = true;
     if (socket) { const old = socket; socket = null; old.close(); }
-    const mine = socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
+    // `asks`: this page asks for the passcode again by itself, and needs no words of the door to be told to.
+    const mine = socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?asks`);
     mine.onopen = () => { if (mine === socket) tell({ is: 'opened' }); };
     mine.onmessage = e => { if (mine === socket) tell({ is: 'heard', text: String(e.data) }); };
     mine.onclose = e => { if (mine === socket) { socket = null; tell({ is: 'closed', ago: slept(), code: e.code || 0 }); } };
   };
   const does = {
     me: () => fetch('/api/me').then(r => r.status).catch(() => 0).then(status => tell({ is: 'me', status })),
-    enter: a => fetch('/api/enter', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: a.body })
+    // A line that hangs gives the button back too.
+    enter: a => fetch('/api/enter', { signal: AbortSignal.timeout(20000), method: 'POST', headers: { 'Content-Type': 'application/json' }, body: a.body })
       .then(async r => [r.status, await r.text()]).catch(() => [0, '']).then(([status, words]) => tell({ is: 'entered', status, words })),
     cards: () => fetch('/cards.json').then(r => r.ok ? r.arrayBuffer() : new ArrayBuffer(0)).catch(() => new ArrayBuffer(0))
       .then(bytes => gives(0, new Uint8Array(bytes))),
@@ -93,7 +97,8 @@
         input.remove();
         const file = input.files && input.files[0];
         // No deck is as large; what is not one is not read.
-        if (file && file.size < 1 << 20) file.text().then(text => tell({ is: 'file', name: file.name, text }));
+        // Its bytes, never the browser's own reading of them: that takes a file in UTF-16 for UTF-8.
+        if (file && file.size < 1 << 20) file.arrayBuffer().then(bytes => { tell({ is: 'file', name: file.name }); gives(FILE, new Uint8Array(bytes)); });
       };
       input.oncancel = () => input.remove();
       input.click();
@@ -217,7 +222,8 @@
       if (field && text && e.target !== typed) { e.preventDefault(); tell({ is: 'typed', text }); }
     });
     // A phone that slept stops the page and may tell it nothing of its connection, which the door lets go of after 40 seconds.
-    setInterval(slept, 5000);
+    // And one that is awake may hold a line that died without a word: it is looked at as often (`LOOK`, guest.rs).
+    setInterval(() => { slept(); if (socket) tell({ is: 'look' }); }, 5000);
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState !== 'visible') return;
       const ago = slept();

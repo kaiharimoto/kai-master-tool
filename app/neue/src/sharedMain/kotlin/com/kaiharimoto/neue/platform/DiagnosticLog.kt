@@ -78,7 +78,7 @@ object DiagnosticLog {
         // The hours this version runs here (AUTONOMY §4.4): what a release's crash and cost rates are read against.
         runCatching { RunHoursKeeper.launched() }
         DiagnosticSystem.onExit {
-            write("closed · memory ${DiagnosticSystem.memory()}")
+            write("${DiagnosticSystem.ending()} · memory ${DiagnosticSystem.memory()}")
             runCatching { RunHoursKeeper.closing() }
         }
         Background.thread("the diagnostic log") {
@@ -158,6 +158,9 @@ internal expect object DiagnosticSystem {
 
     /** [block] run as the program ends as a program should. */
     fun onExit(block: () -> Unit)
+
+    /** How the log's last line begins, asked in [onExit]: "closed", or what was cut short ([LastClose]). */
+    fun ending(): String
 
     /**
      * The memory guard's readings (`docs/PERFORMANCE.md` §1), or null where the platform cannot say (Android, which ends

@@ -2,7 +2,7 @@
 //! the connection it was held on; said in a note, whose Undo takes back what it wrote and nothing anyone else did.
 #![allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)] // A test says what is missing by failing.
 
-mod common;
+use neue_pages_common as common;
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -12,22 +12,28 @@ use common::ai::{DESK, window};
 use common::crews::until;
 use common::window::Window;
 use neue_core::ai::agent_loop::ToolRunner;
-use neue_core::ai::chat::{AiSession, ChatTurn, Role, SESSION_JSON, ToolUse};
+use neue_core::ai::chat::{AiSession, ChatTurn, Role, SESSION_JSON, ToolResult, ToolUse};
 use neue_core::ai::code::admission::Admission;
 use neue_core::ai::code::code_critic::Verdict;
 use neue_core::ai::code::code_package::CodePackage;
 use neue_core::ai::helping::{Asker, Ending, Models, Question, Takes, Watched};
 use neue_core::kotlinx;
-use neue_core::stored::generated::AiConnection;
+use neue_core::model::deck::Deck;
+use neue_core::stored::generated::{AiConnection, WebEntry};
 use neue_pages::ai::run::{Answer, Begin, Run, Told};
 use neue_pages::ai::{AiState, hands};
+use neue_pages::webs::Webs;
 use neue_profile::DataRoot;
+use neue_store::decks;
 
 type Said = Option<Result<String, String>>;
 
-/// A model that remembers one thing of whatever it reads back, or waits until it is ended.
+/// A model that remembers one thing of whatever it reads back, or each of `notes`, or waits until it is ended.
 #[derive(Default)]
 struct Remembers {
+    /// Scopes and texts, and what each was told.
+    notes: Mutex<Vec<(&'static str, &'static str)>>,
+    told: Mutex<Vec<ToolResult>>,
     asked: Mutex<Vec<(Asker, String, String)>>,
     waits: AtomicBool,
     ended: AtomicBool,
@@ -65,12 +71,19 @@ impl Models for Remembers {
             }
             std::thread::sleep(Duration::from_millis(1));
         }
-        let input = r#"{"action":"add","scope":"user","text":"Plays the lamp deck on Fridays."}"#;
-        let input = neue_core::json::parse(input).ok()?;
-        let neue_core::json::Element::Object(input) = input else { return None };
-        let call = ToolUse { id: "c1".into(), name: "memory".into(), input, extra: None, extra_from: String::new() };
-        let said = runner.run(&call).ok()?;
-        assert!(!said.is_error, "{}", said.content);
+        let notes = self.notes.lock().unwrap().clone();
+        let mut note = |(scope, text): (&str, &str)| {
+            let input = format!(r#"{{"action":"add","scope":"{scope}","text":"{text}"}}"#);
+            let Ok(neue_core::json::Element::Object(input)) = neue_core::json::parse(&input) else { return None };
+            let (extra, extra_from) = (None, String::new());
+            runner.run(&ToolUse { id: "c1".into(), name: "memory".into(), input, extra, extra_from }).ok()
+        };
+        if notes.is_empty() {
+            let said = note(("user", "Plays the lamp deck on Fridays."))?;
+            assert!(!said.is_error, "{}", said.content);
+        }
+        let told: Option<Vec<ToolResult>> = notes.into_iter().map(note).collect();
+        self.told.lock().unwrap().extend(told?);
         Some(Ok(()))
     }
 }
@@ -161,6 +174,67 @@ fn a_short_one_and_one_deleted_are_not_and_turning_ai_off_ends_it() {
     hands::enable(&mut w.hands.app, false);
     until(&mut w, "ended", |_| models.ended.load(Ordering::SeqCst));
     assert!(user(&w).is_empty(), "{}", user(&w));
+}
+
+/// A deck kept, and on the builder.
+fn opens(w: &mut Window, id: &str) {
+    let library = w.hands.app.library.as_ref().expect("a library");
+    decks::save(library, id, &format!("Paper {id}"), &Deck::default(), None, "", 1).expect("saved");
+    w.hands.app.with(|webs: &mut Webs, app| webs.follow(app));
+    (w.hands.app.builder.deck_id, w.hands.app.builder.name) = (Some(id.into()), format!("Paper {id}"));
+}
+
+/// Leaves the conversation on screen, and which of the notes of it were told that there is nothing here to write them to.
+fn refused(w: &mut Window, models: &Remembers) -> Vec<bool> {
+    models.told.lock().unwrap().clear();
+    hands::new_chat(&mut w.hands.app);
+    until(w, "read back", |_| models.told.lock().unwrap().len() == 4);
+    let of = |r: &ToolResult| r.is_error && r.content.starts_with("The deck or web that conversation was about");
+    models.told.lock().unwrap().iter().map(of).collect()
+}
+
+#[test]
+fn what_a_conversation_taught_is_kept_with_the_deck_it_was_about() {
+    let (mut w, models) = desk();
+    *models.notes.lock().unwrap() = vec![
+        ("deck", "Hang three first."),
+        ("guide", "Lead with the lanterns."),
+        ("web", "Tides are played here."),
+        ("user", "Plays on Fridays."),
+    ];
+    let holds = |w: &Window, path: &str, text: &str| {
+        root(w).read(&format!("ai/{path}")).is_ok_and(|b| String::from_utf8(b).unwrap().contains(text))
+    };
+    opens(&mut w, "lamps");
+    talks(&mut w, "one", 4);
+    hands::say(&mut w.hands.app, "How does it open?");
+    opens(&mut w, "ponds");
+    assert_eq!(refused(&mut w, &models), [false, false, true, false], "it was in no web");
+    assert!(holds(&w, "decks/lamps.md", "Hang three first."), "its notes, in the deck's it was about");
+    assert!(holds(&w, "guides/lamps.md", "Lead with the lanterns."), "and its guide");
+    assert!(!holds(&w, "decks/ponds.md", "") && !holds(&w, "guides/ponds.md", ""), "never in the one open by then");
+    // Put in a web since: its notes are kept there, under its own name.
+    opens(&mut w, "lamps");
+    talks(&mut w, "two", 4);
+    hands::say(&mut w.hands.app, "And second?");
+    opens(&mut w, "kites");
+    let web = w.hands.app.with(|webs: &mut Webs, app| webs.create(app, "Tides Open"));
+    let mut tides = w.hands.app.with(|webs: &mut Webs, _| webs.library().by_id(Some(&web)).cloned()).expect("a web");
+    tides.entries.push(WebEntry { deck_id: "lamps".into(), mine: false, share: None, share_source: None });
+    w.hands.app.with(|webs: &mut Webs, app| webs.adopt(app, tides));
+    refused(&mut w, &models);
+    assert!(holds(&w, &format!("webs/{web}.md"), "[Paper lamps] Hang three first."), "the web's");
+    // The deck is gone since: the person's notes alone.
+    opens(&mut w, "moths");
+    talks(&mut w, "three", 4);
+    hands::say(&mut w.hands.app, "And the last?");
+    opens(&mut w, "reeds");
+    decks::delete(w.hands.app.library.as_ref().expect("a library"), "moths").expect("deleted");
+    assert_eq!(refused(&mut w, &models), [true, true, true, false]);
+    // Not known what it was about: said in an earlier run of the app.
+    talks(&mut w, "four", 5);
+    assert_eq!(refused(&mut w, &models), [true, true, true, false]);
+    assert!(!holds(&w, "decks/reeds.md", "") && !holds(&w, "guides/reeds.md", ""));
 }
 
 /// What a chat taught is no part of a lesson begun from it: the lesson is put before the person as what it learned itself.

@@ -115,7 +115,7 @@ class Webs(private val deps: AppDependencies, private val scope: CoroutineScope)
     fun load() {
         reading = true
         scope.launch {
-            val stored = deps.preferencesRepository.loadWebs()
+            val stored = KeepTrying.read("webs") { deps.preferencesRepository.loadWebs() }
             val made = early
             early = null
             reading = false
@@ -318,12 +318,9 @@ class Webs(private val deps: AppDependencies, private val scope: CoroutineScope)
      */
     fun saveSiding(deckId: String, siding: DeckSiding, state: DeckBuilderState) {
         written[deckId] = siding
-        if (state.deckId == deckId) state.putExtended(SidingCodec.KEY, if (siding.isEmpty) null else SidingCodec.node(siding))
+        if (state.deckId == deckId) state.putExtended(SidingCodec.KEY, SidingCodec.write(state.extendedNow(), siding)?.get(SidingCodec.KEY))
         scope.launch {
-            sidingLock.withLock {
-                val stored = deps.deckRepository.byId(deckId) ?: return@withLock
-                deps.deckRepository.save(deckId, stored.entry.name, stored.entry.deck, SidingCodec.write(stored.extended, siding), stored.entry.notes)
-            }
+            sidingLock.withLock { deps.deckRepository.saveExtended(deckId) { SidingCodec.write(it, siding) } }
         }
     }
 

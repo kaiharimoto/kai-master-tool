@@ -1,16 +1,30 @@
 //! Work done away from the window (`Background.scope`): a thread with a name, which tells what it finds as it goes and is asked
 //! to stop, never made to. However it ends, that is told too: a thread that dies is said, never silent.
 
+use std::cell::Cell;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{Receiver, Sender, TryRecvError, channel};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, TryRecvError, channel};
 use std::thread;
+use std::time::Duration;
 
 use crate::shell::Waker;
 
 /// A search goes deep: the frames of a long line of play need more than a thread is given by itself.
 pub(crate) const STACK: usize = 64 << 20;
+
+thread_local! {
+    /// Whether this thread is a [`Work`]'s.
+    static OWN: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Whether whoever asked for what this thread does is told when it breaks down, and says so in its own place: a [`Work`]'s, or a
+/// tool of Ai's. For the app's panic hook, which says the others'.
+#[must_use]
+pub fn says_itself() -> bool {
+    OWN.try_with(Cell::get).unwrap_or_default() || crate::tools::held::is_held()
+}
 
 /// What the thread was asked: whether to stop.
 #[derive(Clone, Default)]
@@ -80,6 +94,7 @@ impl<T: Send + 'static> Work<T> {
         let asked = Asked::default();
         let stop = asked.clone();
         let run = move || {
+            OWN.with(|own| own.set(true));
             let tell = Tell { to, waker: waker.clone() };
             let ran = catch_unwind(AssertUnwindSafe(|| does(&stop, &tell)));
             if let Err(why) = ran {
@@ -110,6 +125,16 @@ impl<T: Send + 'static> Work<T> {
             Ok(Ok(found)) => Came::Found(found),
             Ok(Err(why)) => Came::Died(why),
             Err(_) => Came::Over,
+        }
+    }
+
+    /// The next thing to come of it, waited for no longer than `at_most`; none where it takes longer.
+    pub fn within(&self, at_most: Duration) -> Option<Came<T>> {
+        match self.found.recv_timeout(at_most) {
+            Ok(Ok(found)) => Some(Came::Found(found)),
+            Ok(Err(why)) => Some(Came::Died(why)),
+            Err(RecvTimeoutError::Timeout) => None,
+            Err(RecvTimeoutError::Disconnected) => Some(Came::Over),
         }
     }
 
@@ -169,6 +194,13 @@ mod tests {
             panic!("the {} fell in", "roof");
         });
         assert_eq!(all(&work.expect("begun")), [Came::Found(1), Came::Died("the roof fell in".into())]);
+    }
+
+    #[test]
+    fn its_thread_says_itself_and_another_does_not() {
+        let work = Work::begin("asked", Waker::default(), |_, tell| tell.say(i32::from(super::says_itself())));
+        assert_eq!(all(&work.expect("begun")), [Came::Found(1)]);
+        assert!(!super::says_itself());
     }
 
     #[test]

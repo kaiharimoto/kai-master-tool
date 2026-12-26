@@ -911,3 +911,45 @@ fn a_game_put_back_is_there() {
         assert!(gone * 300 <= plays && back * 300 <= plays, "{count} devices: {gone} gone, {back} back");
     }
 }
+
+/// B1161: its own list says less than it agreed, and what it deleted is told by no history, as an app of before wrote it.
+#[test]
+fn what_a_device_agreed_and_its_list_lacks_is_not_brought_back() {
+    let (desk, tablet) = two(DECK, "x");
+    desk.put(DECK, None);
+    desk.sync().expect("a sync");
+    desk.as_before();
+    let mut list = desk.list("Desk");
+    list.items.0.clear();
+    desk.store.borrow_mut().insert("devices/desk.json".into(), encode(&list).expect("written").into_bytes());
+    desk.sync().expect("a sync");
+    assert_eq!(desk.holds(DECK), None);
+    settled(&[&desk, &tablet]);
+    assert_eq!(tablet.holds(DECK), None);
+}
+
+/// B906: two edits made one by a sync that then ends early. The other device takes its line out again: it is gone everywhere.
+#[test]
+#[ignore = "B906, for after the switch"]
+fn what_a_sync_that_ended_early_joined_is_not_taken_for_this_devices_own() {
+    let mut back = Vec::new();
+    for asked in 0..40 {
+        let (desk, tablet) = two(MEMORY, "- a\n");
+        desk.put(MEMORY, Some("- a\n- b\n- c\n"));
+        desk.sync().expect("sent");
+        tablet.put(MEMORY, Some("- a\n- t\n"));
+        carried(&[&desk, &tablet]);
+        tablet.left.set(asked);
+        let ended = tablet.sync().is_err();
+        tablet.left.set(u32::MAX);
+        desk.put(MEMORY, Some("- a\n- c\n"));
+        desk.sync().expect("sent");
+        settled(&[&desk, &tablet]);
+        let held = desk.holds(MEMORY).expect("there");
+        assert!(held.contains("- t") && held.contains("- a"), "{asked}: {held}");
+        if held.contains("- b") {
+            back.push((asked, ended));
+        }
+    }
+    assert!(back.is_empty(), "back, by how many requests were answered: {back:?}");
+}

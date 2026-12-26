@@ -1,9 +1,10 @@
 //! A finger on the builder (`neue_pages::fingers`), played on the made-up scene as a touch screen hands it over: the
 //! taps, holds, drags and pinches of `DeskTouch`'s table, against the page as it is drawn.
 
-mod common;
+use neue_pages_common as common;
 
 use common::hands::Hands;
+use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::input::desk_touch;
 use neue_core::model::card::CardId;
 use neue_core::model::deck::DeckSection;
@@ -11,6 +12,7 @@ use neue_pages::builder::{Form, Selection};
 use neue_pages::desk::{Button, Input};
 use neue_pages::feel::Haptic;
 use neue_pages::fingers::FingerPhase;
+use neue_pages::shell::PageId;
 
 /// The desk's page at the studio's size, held by a finger: what a tablet's finger does on it is the same rule.
 fn tablet() -> Hands {
@@ -251,6 +253,23 @@ fn two_fingers_tapped_undo_and_three_redo() {
         }
         hands.clock += 500;
     };
+    // Not out of sight: with a dialog open, or on a page that has nothing to undo.
+    hands.dispatch(Input::Chosen(DeskAction::Help));
+    assert!(hands.app.dialog_open());
+    tap_with(&mut hands, 2);
+    assert_eq!(hands.main(), before - 1, "under a dialog");
+    assert!(hands.shell.back(&mut hands.app) && !hands.app.dialog_open());
+    hands.shell.go(&mut hands.app, PageId::Settings, None);
+    hands.lay_out();
+    tap_with(&mut hands, 2);
+    assert_eq!(hands.main(), before - 1, "from Settings");
+    hands.shell.go(&mut hands.app, PageId::Builder, None);
+    hands.lay_out();
+    // A menu open as they came down is what they close, and all they do.
+    hands.dispatch(Input::Chosen(DeskAction::Export));
+    assert!(hands.app.menu.is_some());
+    tap_with(&mut hands, 2);
+    assert_eq!((hands.main(), hands.app.menu.is_some()), (before - 1, false), "under a menu");
     tap_with(&mut hands, 2);
     assert_eq!(hands.main(), before, "two fingers undo");
     tap_with(&mut hands, 3);

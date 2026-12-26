@@ -1,6 +1,7 @@
 package com.kaiharimoto.mastertool.core.duel
 
 import com.kaiharimoto.mastertool.core.board.CardPosition
+import com.kaiharimoto.mastertool.core.board.DuelPhase
 import com.kaiharimoto.mastertool.core.duel.DuelFixtures.catalog
 import com.kaiharimoto.mastertool.core.duel.DuelFixtures.header
 import com.kaiharimoto.mastertool.core.duel.net.Asked
@@ -136,6 +137,32 @@ class DuelNetTest {
         assertFalse(Windows.opens(listOf(DuelAction.Chat(0, "hi")), Windows.ALWAYS))
     }
 
+    /** B1258: with every move waiting, an answer is no move: a Pass asks nobody again, and whoever responds may go on to. */
+    @Test
+    fun anAnswerAsksNobodyAgain() {
+        val every = mapOf(0 to Windows.ALWAYS, 1 to Windows.ALWAYS)
+        val begun = DuelGame.start(header())
+        val asked = DuelHost.act(begun, 0, listOf(DuelAction.Draw(0)), every).game
+        assertEquals(1, asked.state.window?.responder)
+        // Whoever holds a window passes, as one that passes by itself does.
+        var g = asked
+        var passes = 0
+        while (passes < 20) {
+            val holds = g.state.window?.responder ?: break
+            g = DuelHost.act(g, holds, listOf(DuelAction.Answer(holds, respond = false)), every).game
+            passes++
+        }
+        assertEquals(1, passes, "one Pass and it is over")
+        // Who presses Respond makes their move, without waiting for the player they respond to.
+        val responds = DuelHost.act(asked, 1, listOf(DuelAction.Answer(1, respond = true)), every).game
+        assertNull(responds.state.window)
+        val made = DuelHost.act(responds, 1, listOf(DuelAction.ChainAdd(1, begun.state.seats[1].hand[0])), every)
+        assertTrue(made.ok, made.problem)
+        assertEquals(0, made.game.state.window?.responder, "and that is a move, which is asked about")
+        assertFalse(Windows.opens(listOf(DuelAction.Answer(1, true), DuelAction.Chat(1, "hm")), Windows.ALWAYS))
+        assertTrue(Windows.opens(listOf(DuelAction.Answer(1, true), DuelAction.Draw(1)), Windows.ALWAYS))
+    }
+
     /** Over a slow line a Pass answers only a window its player saw, and a link goes once when both resolve it. */
     @Test
     fun aMoveMadeForATableThatMovedOnIsNotMadeAtThisOne() {
@@ -149,12 +176,42 @@ class DuelNetTest {
         assertNull(DuelHost.late(two, 1, pass, two.cursor))
         // An app that does not say is asked nothing more than before.
         assertNull(DuelHost.late(two, 1, pass, null))
+        // Nor one that has closed: they answered it, and a Pass pressed as well comes after.
+        val answered = one.does(1, DuelAction.Answer(1, true))
+        assertEquals(DuelHost.MOVED_ON, DuelHost.late(answered, 1, pass, one.cursor))
         val resolved = two.does(0, DuelAction.ChainResolve, force = true)
         assertEquals(DuelHost.MOVED_ON, DuelHost.late(resolved, 1, listOf(DuelAction.ChainResolve), two.cursor))
         // Words between change no chain.
         val said = resolved.does(0, DuelAction.Chat(0, "a word"))
         assertNull(DuelHost.late(said, 1, listOf(DuelAction.ChainResolve), resolved.cursor))
         assertNull(DuelHost.late(said, 1, listOf(DuelAction.Draw(1)), one.cursor), "a draw is a draw whenever it comes")
+    }
+
+    /** What is pressed again over a slow line is done once, whatever was pressed between: a move, an answer, the asking for a move back. */
+    @Test
+    fun whatIsAskedAgainAfterSomethingElseIsStillOnItsWay() {
+        fun table(heard: Int?) = DuelHost.update(DuelGame.start(header()), 1, 0, secret, catalog).copy(heard = heard)
+        val asked = Asked()
+        fun ask(a: DuelAction) = asked.intent(listOf(a), force = false) != null
+        asked.hears(table(0))
+        assertTrue(ask(DuelAction.Draw(1)))
+        assertTrue(ask(DuelAction.Phase(DuelPhase.STANDBY)))
+        assertFalse(ask(DuelAction.Draw(1)))
+        assertTrue(ask(DuelAction.Chat(1, "it is slow")))
+        assertFalse(ask(DuelAction.Draw(1)))
+        asked.hears(table(1))
+        assertTrue(ask(DuelAction.Draw(1)), "that one was made")
+        assertTrue(ask(DuelAction.Answer(1, true)))
+        assertFalse(ask(DuelAction.Answer(1, false)), "answered already")
+        assertTrue(asked.takesBack())
+        assertFalse(asked.takesBack())
+        asked.hears(Wire.Refused(0, "They would rather you did not"))
+        assertTrue(asked.takesBack())
+        // Given back, and another move made: the log is as long as it was, and it is another table.
+        val at = table(3)
+        for (cursor in listOf(at.cursor - 1, at.cursor)) asked.hears(at.copy(cursor = cursor))
+        assertTrue(asked.takesBack())
+        assertFalse(asked.takesBack())
     }
 
     /** A move refused is answered, whatever table is sent after it: the same may be asked again. */

@@ -26,7 +26,7 @@ internal object ParityStir {
      * reads as an address, a decimal outside a text.
      */
     fun lanes(): Sequence<ParityLane> = sequenceOf<() -> List<ParityLane>>(
-        ParityLanes::exchanged, ParitySearch::lanes, { listOf(ParityBackup.lane()) }, { listOf(ParitySyncMerges.lane()) }, ParitySync::lanes, ParitySyncEngine::lanes, ParitySyncCloud::lanes, ParitySite::lanes, ParityTrain::lanes, ParityStored::lanes, ParityCrash::lanes, { listOf(ParityKeyScrub.lane()) },
+        ParityLanes::exchanged, ParitySearch::lanes, { listOf(ParityBackup.lane()) }, { listOf(ParitySyncMerges.lane()) }, ParitySync::lanes, ParitySyncEngine::lanes, ParitySyncCloud::lanes, ParitySite::lanes, ParityTrain::lanes, ParityStored::lanes, ParityCrash::lanes, { listOf(ParityKeyScrub.lane()) }, { listOf(ParityDollars.lane()) },
         { ParityDuel.lanes() + ParityDuelLog.lanes() + ParityTables.light(ParityDuelVerbs.lanes().take(1)) }, { ParityEffects.lanes().filter { it.name in setOf("fx-codec", "fx-moves") } }, { ParityDuelSearch.lanes().take(4) }, { ParityMapper.lanes().filter { it.name in setOf("mapper-run", "mapper-stress", "mapper-puzzle") } }, { ParityAiSession.lanes().take(1) }, ParityAiWire::lanes, { ParityAiTrace.lanes().take(1) }, ParityAiSeminar::lanes, ParityAiLab::lanes,
         ParityAiText::lanes, ParityAiMemory::lanes, ParityAiEvidence::lanes, ParityAiCourse::lanes, ParityAiCourseStudy::lanes, ParityAiExam::lanes,
         { listOf(ParityAiRules.lane(), ParityAiLineRead.lane(), ParityAiPlaybook.lane(), ParityAiSleep.lane()) },

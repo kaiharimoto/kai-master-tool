@@ -108,6 +108,7 @@ pub(super) struct Keys {
     spectating: bool,
     replayed: bool,
     opens: bool,
+    put_back: bool,
 }
 
 /// What Ai is woken for next.
@@ -172,8 +173,18 @@ impl Duels {
         })
     }
 
+    /// `aiWaits`: whether Ai would play its seat's turn by itself, but for the table having been put back by Undo or Redo.
+    pub(super) fn ai_waits(&self, app: &App) -> bool {
+        let its = self.state().is_some_and(|s| self.ais_turns(app) == Some(s.active) && !s.before_turn_one());
+        its && self.ai.answer.put_back && app.settings().duel.ai_player != SEARCH
+    }
+
     /// `giveCue`: by its button, its key, a line or a word heard.
     pub(super) fn give(&mut self, app: &App, cue: AiCue) {
+        // The foot's first button is the search's, while it waits on a table put back.
+        if self.search_waits(app) {
+            return self.go_on();
+        }
         let cue = match cue {
             AiCue::DontWait => return self.dont_wait(app),
             AiCue::Busy => return,
@@ -270,6 +281,7 @@ impl Duels {
             spectating: self.spectating(),
             replayed: self.replay.is_some(),
             opens: self.auto_turn.is_some(),
+            put_back: answer.put_back,
         })
     }
 
@@ -292,6 +304,8 @@ impl Duels {
             && self.replay.is_none()
             && !self.waits_on_ai()
             && self.auto_turn.is_none()
+            // Nor on a table Undo or Redo put back, until the person has moved on it.
+            && !self.ai.answer.put_back
             && !s.before_turn_one();
         if watching && !self.ai.answer.fired.is_empty() {
             Next::Triggered
@@ -495,14 +509,14 @@ fn running(app: &App) -> bool {
     app.held::<AiState>().is_some_and(AiState::running)
 }
 
-/// `said` sent in the duel's own conversation with what every cue carries, `ask` last. Whether it went.
-fn sent(app: &mut App, said: &str, ask: &str, asked: bool) -> bool {
+/// `said` sent in the duel's own conversation with what every cue carries, `ask` last: `asked` in their own words, or `handed` the move. Whether it went.
+fn sent(app: &mut App, said: &str, ask: &str, (asked, handed): (bool, bool)) -> bool {
     let Some(Prepared { context, session, fresh, cursor }) = duels(app, |d, app| d.prepared(app, ask, said)) else {
         return false;
     };
     let guide = duels(app, |d, app| d.guides(app))
         .map(|(key, decks)| Guide { key, block: Box::new(move |app: &mut App| guide_block(app, &decks)) });
-    let cued = Cued { words: said, context, session: session.as_deref(), fresh, asked, guide };
+    let cued = Cued { words: said, context, session: session.as_deref(), fresh, asked, handed, guide };
     let Some(id) = AiState::at_the_table(app, cued) else { return false };
     duels(app, |d, _| d.cued(id, cursor));
     true
@@ -521,9 +535,16 @@ fn cue_ai(app: &mut App, cue: Cue, own: &str) -> bool {
     let (shown, ask) = cue.both();
     let said = [own, shown, "(the table)"].into_iter().find(|words| !kotlin::is_blank(words)).unwrap_or_default();
     // The person's own words are coaching asked for: the answer is checked when it lands.
-    let went = sent(app, said, ask, cue == Cue::Say && !kotlin::is_blank(own));
+    let handed = !matches!(cue, Cue::Say | Cue::CatchUp);
+    let went = sent(app, said, ask, (cue == Cue::Say && !kotlin::is_blank(own), handed));
     if went {
-        duels(app, |d, _| d.ai.responding = false);
+        duels(app, |d, _| {
+            d.ai.responding = false;
+            // On a table put back, a cue that hands Ai the move is the person asking it to go on; words and Catch up are not.
+            if handed {
+                d.go_on();
+            }
+        });
     }
     went
 }
@@ -531,7 +552,7 @@ fn cue_ai(app: &mut App, cue: Cue, own: &str) -> bool {
 /// `askAiToPlay`: its seat's turn, or its move.
 fn ask_to_play(app: &mut App) {
     if !app.settings().ai.enabled {
-        app.note("Ai is off. Turn it on in Settings \u{203a} Ai.");
+        app.note("Ai is off. Turn it on in Settings \u{203a} Assistant \u{203a} Connections.");
         return;
     }
     let Some(turn) = duels(app, |d, _| d.game.as_ref().map(|g| g.state.turn)) else { return };
@@ -567,7 +588,7 @@ fn cue_triggered(app: &mut App) {
          true to your hand with duel_watch (clear the ones you spent)."
     );
     let kinds: Vec<&str> = hits.iter().map(|hit| hit.happening.kind.words()).collect();
-    let went = sent(app, &format!("(trigger) {}", kinds.join("; ")), &ask, false);
+    let went = sent(app, &format!("(trigger) {}", kinds.join("; ")), &ask, (false, true));
     duels(app, |d, app| {
         // Where it would not start, the person is never left waiting.
         if went { d.ai.answer.going = true } else { d.dont_wait(app) }

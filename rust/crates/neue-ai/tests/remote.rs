@@ -1,8 +1,11 @@
 //! `PhoneRemoteTest`, transcribed by name, against the desk's real door on this device; and the mail between a desk and a
 //! phone with no line, which Kotlin tests in part (`RemoteMailTest`, `MailSealTest`). Every name and key is made up.
 
-use std::collections::BTreeMap;
-use std::net::{IpAddr, Ipv4Addr};
+#![allow(clippy::disallowed_types)] // Whether a closed door still listens is asked by knocking.
+
+use std::cell::RefCell;
+use std::collections::{BTreeMap, HashMap};
+use std::net::{IpAddr, Ipv4Addr, TcpStream};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -18,6 +21,10 @@ use neue_core::ai::remote::remote_mail;
 use neue_core::ai::remote::remote_messages::{self, Answer, RemoteMessage, Schedule, Start, Stop};
 use neue_core::ai::remote::remote_notices::Notice;
 use neue_core::ai::remote::remote_pairing;
+use neue_core::ai::swarm::swarm_feed::{CampaignCard, SwarmFeed};
+use neue_core::sync::sha256;
+use neue_core::sync::sync::{DEVICES, LocalItem, SyncError, SyncLocal, SyncState, SyncStore};
+use neue_core::sync::sync_engine::{ManifestCache, SyncEngine};
 use neue_net::identity::{self, Identity, Signs};
 use neue_net::remote_server::{self, RemoteServer};
 
@@ -202,6 +209,10 @@ struct Told {
     devices: Mutex<Vec<RemoteDevice>>,
     applied: Mutex<Vec<RemoteMessage>>,
     feed: Mutex<RemoteFeed>,
+    /// The phones it was told were paired, by name.
+    paired: Mutex<Vec<String>>,
+    /// While there is one, the desk does not come back from what it does.
+    hangs: Mutex<Option<Receiver<()>>>,
 }
 
 struct TheDesk(Arc<Told>);
@@ -222,7 +233,14 @@ impl remote_server::Desk for TheDesk {
 
     fn apply(&self, _: &RemoteDevice, message: &RemoteMessage) -> Result<String, String> {
         held(&self.0.applied).push(message.clone());
+        if let Some(hangs) = held(&self.0.hangs).take() {
+            let _ = hangs.recv_timeout(Duration::from_secs(20));
+        }
         Ok("done".into())
+    }
+
+    fn paired(&self, device: &RemoteDevice) {
+        held(&self.0.paired).push(device.name.clone());
     }
 
     fn log(&self, _: &str) {}
@@ -376,7 +394,9 @@ fn a_no_at_the_prompt_sends_nothing() {
     // The desk gone: said so, and the line is no more.
     one.server.close();
     // What the message came to and that the line ended are both said, by a thread each: either may be last, as in Kotlin.
-    let said = |note: String| note.starts_with("The desk did not answer (") || note == ENDED;
+    // Sent into a line that had just ended, what came of it is not known.
+    let said =
+        |note: String| [remote_messages::NOT_KNOWN, ENDED].contains(&&*note) || note.starts_with("The desk did not");
     assert!(!one.phone.send(&stop(), now(), "") && said(one.note()), "{}", one.note());
     assert!(!one.phone.seen().connected);
     // Nor can it be called again, which the page says too.
@@ -403,6 +423,54 @@ fn a_wrong_code_or_an_unpaired_phone_keeps_nothing() {
     assert_eq!(one.phone.refusal(), None);
     one.keys.0.locked.store(false, Ordering::SeqCst);
     assert_eq!(one.phone.refusal(), Some(approval_key_plan::NO_LOCK));
+}
+
+/// `aCodeAnotherPhoneUsedIsSaidToBeUsed`.
+#[test]
+fn a_code_another_phone_used_is_said_to_be_used() {
+    let one = One::new();
+    let code = one.code();
+    let (_, _, other) = a_phone(&Kept::default());
+    other.pair(&code, "Somebody's\nphone", 1).expect("paired");
+    assert_eq!(*held(&one.told.paired), ["Somebody's\nphone"]);
+    let said = "A phone was paired just now: \u{201c}Somebodys phone\u{201d}. If it is not yours, unpair it.";
+    assert_eq!(remote_devices::paired("Somebody's\nphone"), said);
+    let shown = ["My\nlantern\u{202e} (old), 2", "\u{200b}"].map(remote_devices::shown);
+    assert_eq!(shown, ["My lantern (old), 2", "A phone"]);
+    assert_eq!(one.phone.pair(&code, "x", 1), Err(remote_pairing::NOT_TAKEN.into()));
+    assert!(one.files.names().is_empty() && one.phone.seen().desk.is_none());
+    one.phone.pair(&one.code(), "x", 1).expect("paired");
+    assert_eq!(held(&one.told.paired).len(), 2);
+    // Nobody there at all is another thing, once the closing desk has let go of its door.
+    let gone = one.code();
+    let at = remote_pairing::read(&gone).expect("a code").port;
+    let at = (HERE, u16::try_from(at).expect("a port"));
+    one.server.close();
+    // Its end goes with the thread that listens, a moment after the word; one knocked on before that is one hung up on.
+    let until = Instant::now() + Duration::from_secs(20);
+    while TcpStream::connect(at).is_ok() {
+        assert!(Instant::now() < until, "still listening");
+        thread::sleep(Duration::from_millis(5));
+    }
+    assert!(one.phone.pair(&gone, "x", 1).expect_err("nobody").starts_with("The desk did not answer ("));
+}
+
+/// `aMessageSentAndNotAnsweredIsNotKnown`.
+#[test]
+fn a_message_sent_and_not_answered_is_not_known() {
+    let one = One::paired();
+    one.phone.connect().expect("a line");
+    let (to, hangs) = channel();
+    *held(&one.told.hangs) = Some(hangs);
+    let sent = thread::scope(|all| {
+        let sent = all.spawn(|| one.phone.send(&start(), now(), ""));
+        eventually("done at the desk", || one.applied() == 1);
+        one.server.close();
+        sent.join().expect("over")
+    });
+    drop(to);
+    assert!(!sent && !one.phone.seen().connected);
+    assert_eq!(one.note(), remote_messages::NOT_KNOWN);
 }
 
 /// `aClosedRemoteFollowsARunAndSaysItsQuestionAndItsEnd`.
@@ -507,15 +575,19 @@ fn a_line_that_ends_by_itself_is_let_go_of() {
 /// Asked for twice at once, one line stands, and it is the one that is used.
 #[test]
 fn two_lines_opened_at_once_leave_one_that_works() {
-    let one = One::paired();
+    // A desk of its own each time: it answers no more than two of one address that it has not yet read who they are, and one let
+    // go of as fast as here is among them until it has.
     for _ in 0..10 {
+        let one = One::paired();
+        one.phone.connect().expect("a line");
+        assert!(one.phone.send(&stop(), now(), ""), "{}", one.note());
         let opening = [one.phone.clone(), one.phone.clone()].map(|phone| thread::spawn(move || phone.connect()));
         for opened in opening {
             assert_eq!(opened.join().expect("answered"), Ok(()));
         }
         assert!(one.phone.seen().connected && one.phone.send(&stop(), now(), ""), "{}", one.note());
+        assert_eq!(one.applied(), 2, "the one that stood, and the one that took its place");
     }
-    assert_eq!(one.applied(), 10);
 }
 
 /// The desk lets go of the oldest of more than two that have not shown who they are, so lines are opened one at a time; and how
@@ -793,6 +865,35 @@ fn a_letter_is_seen_before_it_is_done() {
     assert_eq!((mail.take(&mut desk, now()), desk.applied.len()), (Ok(false), 1));
 }
 
+/// A phone unpaired while the desk does its letters: the one under way is done, and none after it.
+#[test]
+fn a_phone_unpaired_meanwhile_has_no_more_of_its_letters_done() {
+    struct Unpairs(Kept, usize);
+    impl mail_desk::Desk for Unpairs {
+        fn profiles(&self) -> Vec<String> {
+            vec!["study".into()]
+        }
+
+        fn apply(&mut self, _: &RemoteDevice, _: &RemoteMessage) -> Result<String, String> {
+            self.1 += 1;
+            self.0.put(remote_devices::PATH, &remote_devices::write(&[]).expect("written"));
+            Ok("Started.".into())
+        }
+
+        fn shown(&mut self) -> Vec<(String, String)> {
+            Vec::new()
+        }
+    }
+    let mail = Mail::new();
+    assert!(mail.one.phone.send_by_sync(&start(), now(), "") && mail.one.phone.send_by_sync(&stop(), now(), ""));
+    let who = mail.one.who.clone();
+    let mut desk = Unpairs(mail.folder.clone(), 0);
+    let took = mail_desk::take(&mail.folder, &mut desk, move || Ok(Arc::new(Own(who))), now());
+    assert_eq!((took, desk.1), (Ok(true), 1));
+    let refused = "Refused: this phone is not paired with the desk".to_string();
+    assert_eq!(answers(&mail), [(1, true, "Started.".into()), (2, false, refused)]);
+}
+
 /// Each answer of `mail`'s phone: its letter, whether it was done, and the words.
 fn answers(mail: &Mail) -> Vec<(i64, bool, String)> {
     mail.one.phone.synced_replies().into_iter().map(|r| (r.seq, r.done, r.said)).collect()
@@ -1049,5 +1150,258 @@ fn nothing_is_signed_that_the_owner_was_not_shown() {
     for m in &all {
         let words = remote_messages::words(m, "A made-up phone", "");
         assert_eq!(remote_messages::approves(m).is_some(), words.is_some_and(|w| !w.is_empty()), "{m:?}");
+    }
+}
+
+// ---- At rest ----
+
+/// A place as Google Drive is one: it says of each file what is in it, by a mark.
+#[derive(Default)]
+struct Place(RefCell<BTreeMap<String, Vec<u8>>>);
+
+impl SyncStore for Place {
+    fn label(&self) -> String {
+        "made up".into()
+    }
+    fn list(&self, folder: &str) -> Result<Vec<String>, SyncError> {
+        let under = format!("{folder}/");
+        Ok(self.0.borrow().keys().filter_map(|name| name.strip_prefix(&under)).map(String::from).collect())
+    }
+    fn stamps(&self, folder: &str) -> Result<Option<HashMap<String, String>>, SyncError> {
+        let mark = |name: String| {
+            let mark = sha256::hex(&self.0.borrow()[&format!("{folder}/{name}")]);
+            (name, mark)
+        };
+        Ok(Some(self.list(folder)?.into_iter().map(mark).collect()))
+    }
+    fn read(&self, name: &str) -> Result<Option<Vec<u8>>, SyncError> {
+        Ok(self.0.borrow().get(name).cloned())
+    }
+    fn write(&self, name: &str, bytes: &[u8]) -> Result<(), SyncError> {
+        self.0.borrow_mut().insert(name.into(), bytes.to_vec());
+        Ok(())
+    }
+    fn delete(&self, name: &str) -> Result<(), SyncError> {
+        self.0.borrow_mut().remove(name);
+        Ok(())
+    }
+}
+
+/// A device that looks every twenty seconds, and syncs whole where another's list is another, or after three minutes.
+struct Looks<'a> {
+    id: &'static str,
+    folder: Kept,
+    place: &'a Place,
+    known: ManifestCache,
+    state: SyncState,
+    others: Option<HashMap<String, String>>,
+    full: i64,
+    syncs: usize,
+}
+
+impl SyncLocal for Kept {
+    fn snapshot(&self) -> Result<HashMap<String, LocalItem>, SyncError> {
+        let mail = held(&self.0).clone().into_iter().filter(|(name, _)| name.starts_with("mail/"));
+        Ok(mail.map(|(name, text)| (format!("ai/{name}"), LocalItem::of(text.into_bytes(), 0))).collect())
+    }
+    fn apply(&self, path: &str, bytes: Option<&[u8]>) -> Result<(), SyncError> {
+        let text = bytes.map(|bytes| std::str::from_utf8(bytes).expect("words"));
+        self.write(path.strip_prefix("ai/").expect("mail"), text).map_err(SyncError::Said)
+    }
+}
+
+impl<'a> Looks<'a> {
+    fn new(id: &'static str, folder: Kept, place: &'a Place) -> Self {
+        let (known, state) = (ManifestCache::default(), SyncState::new(id));
+        Self { id, folder, place, known, state, others: None, full: 0, syncs: 0 }
+    }
+
+    /// Whether it synced whole.
+    fn looks(&mut self, now: i64) -> bool {
+        self.looks_as(now, |_| ())
+    }
+
+    /// As [`Looks::looks`], for a desk that `tells` its phones before a look, and before a sync all it has to say.
+    fn looks_as(&mut self, now: i64, mut tells: impl FnMut(bool)) -> bool {
+        let others = || {
+            let mut all = self.place.stamps(DEVICES).expect("asked").expect("marks");
+            all.remove(&format!("{}.json", self.id));
+            Some(all)
+        };
+        let left = |path: &str| self.state.items.0.iter().find(|(p, _)| p == path).and_then(|(_, v)| v.content());
+        if now < self.full {
+            let feed = format!("ai/{}", remote_mail::FEED);
+            tells(left(&feed).is_some_and(|left| self.known.took_elsewhere(self.id, &feed, left)));
+            let waits =
+                self.folder.snapshot().expect("read").iter().any(|(path, item)| left(path) != Some(&*item.hash));
+            if !waits && self.others == others() {
+                return false;
+            }
+        }
+        tells(true);
+        let clock = || now;
+        let engine =
+            SyncEngine { store: self.place, local: &self.folder, device: self.id, device_name: self.id, clock: &clock };
+        self.state = engine.run(&self.state, Some(&mut self.known)).expect("synced").0;
+        (self.others, self.full) = (others(), now + 180_000);
+        self.syncs += 1;
+        true
+    }
+}
+
+/// B1190: the desk writes what its phones are shown only where that says something else, so that sync comes to rest.
+#[test]
+fn an_hour_with_a_phone_paired_and_nothing_changed_is_quiet() {
+    for state in ["", "paused", "running"] {
+        let mail = Mail::new();
+        let place = Place::default();
+        let mut desk = Looks::new("d1desk", mail.folder.clone(), &place);
+        let mut phone = Looks::new("d2phone", Kept::default(), &place);
+        let mut seen = Mailed::default();
+        let began = now();
+        let mut oldest = 0;
+        for tick in 0..180 {
+            let now = began + tick * 20_000;
+            if desk.looks(now) {
+                // Its hour is another at each sync, as Heavy Swarm says it.
+                let card = CampaignCard {
+                    state: state.into(),
+                    ..neue_core::kotlinx::constant(r#"{"id":"c1","name":"Study","deck":"d1","state":""}"#)
+                };
+                let swarm = SwarmFeed { at: now, campaigns: vec![card], ..SwarmFeed::default() };
+                let feed = RemoteFeed { swarm: (!state.is_empty()).then_some(swarm), ..RemoteFeed::default() };
+                let page = ("mail/desk/swarm/c1/page-0.json".to_string(), "[]".to_string());
+                seen.shown = vec![(remote_mail::FEED.into(), remote_feed::encode(&feed).expect("a feed")), page];
+                mail.take(&mut seen, now).expect("written");
+            }
+            phone.looks(now + 10_000);
+            let Some(text) = phone.folder.get(remote_mail::FEED) else { continue };
+            let words =
+                identity::open_seal(Some(&text), remote_mail::FEED, &identity::fingerprint(mail.one.who.certificate()));
+            let feed = remote_feed::decode(&words.expect("the desk's")).expect("a feed");
+            oldest = oldest.max(now + 10_000 - feed.swarm.map_or(now, |swarm| swarm.at));
+        }
+        // A campaign that runs is told of again every quarter of an hour, and each time is two or three syncs more.
+        let (most, files) = if state == "running" { (36, 9) } else { (25, 5) };
+        assert!(
+            (20..=most).contains(&desk.syncs) && (20..=most).contains(&phone.syncs),
+            "{state}: {} {}",
+            desk.syncs,
+            phone.syncs
+        );
+        assert!(place.0.borrow().len() <= files, "{state}: {} files", place.0.borrow().len());
+        assert!(
+            state != "running" || oldest < 25 * 60_000,
+            "a phone believes one that runs for half an hour: {oldest}"
+        );
+    }
+}
+
+/// What changed is written, and what stands there in the desk's name and is not the desk's is put right.
+#[test]
+fn a_feed_that_says_something_else_is_written() {
+    let mail = Mail::new();
+    let mut desk = Mailed::default();
+    let mut says = |deck: &str| {
+        let feed = RemoteFeed { deck_name: deck.into(), ..RemoteFeed::default() };
+        desk.shown = vec![(remote_mail::FEED.into(), remote_feed::encode(&feed).expect("a feed"))];
+        mail.take(&mut desk, now()).expect("taken");
+        mail.folder.get(remote_mail::FEED).expect("written")
+    };
+    let first = says("Fern");
+    assert_eq!(says("Fern"), first);
+    let second = says("Moss");
+    let shown = || mail.one.phone.synced().expect("the desk's").expect("one").deck_name;
+    assert!(second != first && shown() == "Moss");
+    for other in ["{}", &second[..second.len() / 2], &second.replace("Moss", "Reed")] {
+        mail.folder.put(remote_mail::FEED, other);
+        says("Moss");
+        assert_eq!(shown(), "Moss");
+    }
+    // The very words the desk would write, sealed by another's key, and under the desk's own certificate: its phones refuse both.
+    let print = identity::fingerprint(mail.one.who.certificate());
+    let words = identity::open_seal(Some(&second), remote_mail::FEED, &print).expect("the desk's");
+    let another = Identity::make("Another", now()).expect("made");
+    let forged = identity::seal(&another, remote_mail::FEED, &words).expect("sealed");
+    let own = remote_mail::read_sealed(Some(&second)).expect("sealed");
+    let under = remote_mail::Sealed { cert: own.cert, ..remote_mail::read_sealed(Some(&forged)).expect("sealed") };
+    for other in [forged, remote_mail::write_sealed(&under).expect("written")] {
+        mail.folder.put(remote_mail::FEED, &other);
+        assert_ne!(says("Moss"), other, "written over");
+        assert_eq!(shown(), "Moss");
+    }
+}
+
+/// An hour of a crew that says something else at every look: with its phone shut that calls no sync, though an end does at once; with
+/// the phone open it is shown as it goes. It was 180 whole syncs with the phone shut.
+#[test]
+fn a_crew_at_work_calls_no_sync_unless_a_phone_looks() {
+    let mail = Mail::new();
+    let place = Place::default();
+    let mut desk = Looks::new("d1desk", mail.folder.clone(), &place);
+    let mut phone = Looks::new("d2phone", Kept::default(), &place);
+    let mut shows = Mailed::default();
+    let print = identity::fingerprint(mail.one.who.certificate());
+    let began = now();
+    let state = |tick: i64| if tick % 100 < 50 { "running" } else { "done" };
+    let task = |text: &str| {
+        let words = identity::open_seal(Some(text), remote_mail::FEED, &print).expect("the desk's");
+        remote_feed::decode(&words).expect("a feed").crews[0].tasks[0].clone()
+    };
+    let mut syncs = [0, 0];
+    for tick in 0..360 {
+        let now = began + tick * 20_000;
+        // Open once, shut for an hour, and open for one.
+        let open = tick == 0 || tick >= 180;
+        let feed = format!(
+            r#"{{"crews":[{{"conversation":"s1","title":"","tasks":[{{"id":"t1","role":"worker","state":"{}","progress":"Step {tick}"}}]}}]}}"#,
+            state(tick)
+        );
+        shows.shown = vec![(remote_mail::FEED.into(), feed)];
+        let tells = |whole| mail_desk::show(&mail.folder, &mut shows, &*mail.one.who, now, whole).expect("written");
+        if desk.looks_as(now, tells) {
+            mail.take(&mut shows, now).expect("written");
+            syncs[usize::from(tick >= 180)] += 1;
+        }
+        if open {
+            phone.looks(now + 10_000);
+            let there = task(&phone.folder.get(remote_mail::FEED).expect("there")).progress;
+            assert!((180..185).contains(&tick) || there == format!("Step {tick}"), "{tick}: {there}");
+        } else if tick % 50 == 0 {
+            // An end, and a beginning, are at the place at once.
+            let there = place.0.borrow().values().filter_map(|b| std::str::from_utf8(b).ok()).any(|text| {
+                remote_mail::read_sealed(Some(text)).is_some() && task(text).progress == format!("Step {tick}")
+            });
+            assert!(there, "{tick}");
+        }
+    }
+    assert!((18..=28).contains(&syncs[0]), "{syncs:?}");
+    println!("whole syncs in an hour of a crew: {} with the phone shut, {} with it open", syncs[0], syncs[1]);
+}
+
+/// At rest nothing but the desk itself says that a question waits: its phone has it at its next look all the same.
+#[test]
+fn what_is_new_at_a_quiet_moment_is_on_the_phone_within_a_minute() {
+    let mail = Mail::new();
+    let place = Place::default();
+    let mut desk = Looks::new("d1desk", mail.folder.clone(), &place);
+    let mut phone = Looks::new("d2phone", Kept::default(), &place);
+    let mut shows = Mailed::default();
+    let began = now();
+    for tick in 0..90 {
+        let now = began + tick * 20_000;
+        let named = format!("Deck {}", (tick + 2) / 9);
+        let feed = RemoteFeed { deck_name: named.clone(), ..RemoteFeed::default() };
+        shows.shown = vec![(remote_mail::FEED.into(), remote_feed::encode(&feed).expect("a feed"))];
+        // As the door does before each look (`RemoteDoor::tells`).
+        let tells = |whole| mail_desk::show(&mail.folder, &mut shows, &*mail.one.who, now, whole).expect("written");
+        if desk.looks_as(now, tells) {
+            mail.take(&mut shows, now).expect("written");
+        }
+        phone.looks(now + 10_000);
+        let text = phone.folder.get(remote_mail::FEED).expect("there");
+        let print = identity::fingerprint(mail.one.who.certificate());
+        let words = identity::open_seal(Some(&text), remote_mail::FEED, &print).expect("the desk's");
+        assert_eq!(remote_feed::decode(&words).expect("a feed").deck_name, named, "{tick}");
     }
 }

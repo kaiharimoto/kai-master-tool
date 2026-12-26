@@ -1,9 +1,11 @@
 //! Zen in a window, pressed as a person presses it: when it comes and what ends it, whose the pointer is once it has, what a
 //! hand does to the cards, the corner's words, and that none of it asks for a frame while nothing moves or touches the deck.
 
-mod common;
+use neue_pages_common as common;
 
 use common::hands::Hands;
+use neue_core::layout::phone_deck::PhoneCardSize;
+use neue_core::layout::pool_dock::PoolStop;
 use neue_core::motion::zen::ZenPhase;
 use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Input, Wheel, WheelSystem};
@@ -885,4 +887,157 @@ fn once_it_has_faded_its_corner_is_neither_read_nor_pressed() {
     assert!(hands.page.press_at("zen:leave").is_none(), "nor pressed");
     assert!(!hands.page.readings().iter().any(|r| r.value == "Leave zen"));
     assert_eq!(ticks(&mut hands, 1_000), 0, "and nothing asks for a frame");
+}
+
+/// B966: on a phone the corner cut *Labels* to a letter or two, and with larger letters it and *Groups* were not there.
+#[test]
+fn the_corner_s_words_are_whole_on_a_phone() {
+    let corner = |size: (i32, i32), letters: f32| {
+        let mut hands = Hands::on(common::scene(), Form::Phone { tall: size.0 < size.1 }, size, 1.0);
+        hands.app.font_scale = letters;
+        hands.lay_out();
+        key(&mut hands, "f11");
+        painted(&mut hands);
+        key(&mut hands, "z");
+        hands.wait(3_000);
+        assert_eq!(hands.app.zen.phase(), ZenPhase::Deep);
+        ["leave", "full-screen", "groups", "labels"]
+            .map(|of| hands.page.press_at(&format!("zen:{of}")).expect("a word"))
+    };
+    for letters in [1.0, 1.3] {
+        let large = corner((1_600, 900), letters);
+        for size in [(360, 640), (411, 914), (800, 360)] {
+            let here = corner(size, letters);
+            for (at, whole) in here.iter().zip(&large) {
+                assert!((at[2] - at[0] - whole[2] + whole[0]).abs() < 1.0, "{size:?}, {letters}: {at:?} of {whole:?}");
+                assert!(at[0] >= 0.0 && at[1] >= 0.0 && at[2] <= size.0 as f32 && at[3] <= size.1 as f32, "{at:?}");
+            }
+        }
+    }
+}
+
+/// B1187: deep zen on a phone kept the pool's dock on show, whose paper lay over the Extra and the Side Deck. The dock's words go
+/// as the rest of the chrome does, and the whole deck floats, whichever stop the dock is at and however large the cards are.
+#[test]
+fn the_whole_deck_floats_over_a_phone_s_dock() {
+    let upright = [PoolStop::Peek, PoolStop::Half, PoolStop::Full]
+        .map(|stop| ((411, 914), stop, PhoneCardSize::Overview))
+        .into_iter()
+        .chain([PoolStop::Half, PoolStop::Full].map(|stop| ((411, 914), stop, PhoneCardSize::Large)))
+        .chain([((360, 640), PoolStop::Half, PhoneCardSize::Compact)]);
+    let lying = [PhoneCardSize::Overview, PhoneCardSize::Standard].map(|cards| ((800, 360), PoolStop::Half, cards));
+    for (size, stop, cards) in upright.chain(lying) {
+        let of = format!("{size:?}, {stop:?}, {cards:?}");
+        let tall = size.0 < size.1;
+        let mut hands = Hands::on(common::scene(), Form::Phone { tall }, size, 1.0);
+        hands.app.builder.prefs.dock = stop;
+        hands.app.builder.prefs.cards = cards;
+        hands.lay_out();
+        key(&mut hands, "f11");
+        painted(&mut hands);
+        hands.wait(1_000);
+        // At Deck the dock is its stops alone.
+        let mut words = if stop == PoolStop::Peek { Vec::new() } else { vec!["Cards", "Details"] };
+        if tall {
+            words.extend(["Deck", "Split", "Pool"]);
+        }
+        let says = |hands: &Hands, word: &str| hands.page.readings().iter().any(|r| r.value == word);
+        assert!(words.iter().all(|word| says(&hands, word)), "{of}: before");
+        key(&mut hands, "z");
+        hands.wait(3_000);
+        assert_eq!(hands.app.zen.phase(), ZenPhase::Deep);
+        assert_eq!(
+            words.iter().filter(|word| says(&hands, word)).collect::<Vec<_>>(),
+            Vec::<&&str>::new(),
+            "{of}: in zen"
+        );
+
+        // Every card is in the window, and there: ink where the paper was.
+        let zen = hands.app.zen.layer.clone();
+        let homes = zen.homes().iter().map(|(key, _)| key).collect::<Vec<_>>();
+        assert_eq!(homes.len(), hands.app.builder.deck.total_cards(), "{of}");
+        let info = skia_safe::ImageInfo::new_n32_premul(size, None);
+        let mut surface = skia_safe::surfaces::raster(&info, None, None).expect("a surface");
+        hands.page.paint(surface.canvas());
+        let image = surface.image_snapshot();
+        let pixels = image.peek_pixels().expect("pixels");
+        let paper = pixels.get_color((2, 2));
+        for key in homes {
+            let [left, top, right, bottom] = zen.rect_of(key).expect("a card");
+            assert!(
+                left >= 0.0 && top >= 0.0 && right <= size.0 as f32 && bottom <= size.1 as f32,
+                "{of}: {key} at {top}"
+            );
+            let inked = (1..10).flat_map(|i| (1..10).map(move |j| (i, j))).filter(|(i, j)| {
+                let along = |from: f32, to: f32, n: i32| (from + (to - from) * n as f32 / 10.0) as i32;
+                pixels.get_color((along(left, right, *i), along(top, bottom, *j))) != paper
+            });
+            assert!(inked.count() > 40, "{of}: {key} is not to be seen at {left}, {top}");
+        }
+        // And back, as it was.
+        hands.dispatch(Input::Key("escape", false, false, false));
+        hands.wait(2_500);
+        let gone: Vec<_> = words.iter().filter(|word| !says(&hands, word)).collect();
+        assert!(gone.is_empty(), "{of}: {gone:?} are not back");
+    }
+}
+
+/// B1058: as a phone left deep zen its deck went under the dock's paper at once, in the middle of the window, and under a dock at
+/// Pool it was there and gone from one frame to the next. It stands over the dock until it is back at its place, and with no place to
+/// come back to it goes as the pool comes.
+#[test]
+fn a_phone_s_deck_comes_back_from_zen_over_the_dock() {
+    let size = (411, 914);
+    let seen = |hands: &mut Hands| {
+        let info = skia_safe::ImageInfo::new_n32_premul(size, None);
+        let mut surface = skia_safe::surfaces::raster(&info, None, None).expect("a surface");
+        hands.page.paint(surface.canvas());
+        let image = surface.image_snapshot();
+        let pixels = image.peek_pixels().expect("pixels");
+        // One pixel of every three, each way.
+        let all = (0..size.1 / 3).flat_map(|y| (0..size.0 / 3).map(move |x| (x * 3, y * 3)));
+        all.map(|at| pixels.get_color(at)).collect::<Vec<_>>()
+    };
+    let far = |a: &skia_safe::Color, b: &skia_safe::Color| {
+        [(a.r(), b.r()), (a.g(), b.g()), (a.b(), b.b())].iter().any(|(a, b)| a.abs_diff(*b) > 40)
+    };
+    for stop in [PoolStop::Peek, PoolStop::Half, PoolStop::Full] {
+        let mut hands = Hands::on(common::scene(), Form::Phone { tall: true }, size, 1.0);
+        hands.app.builder.prefs.dock = stop;
+        hands.lay_out();
+        key(&mut hands, "f11");
+        painted(&mut hands);
+        hands.wait(1_000);
+        let rest = seen(&mut hands);
+        let moved = |now: &[skia_safe::Color]| now.iter().zip(&rest).filter(|(a, b)| far(a, b)).count();
+        let press = |hands: &mut Hands, key: &str, ms: i64| {
+            hands.dispatch(Input::Key(key, false, false, false));
+            hands.wait(ms);
+            hands.lay_out();
+        };
+        press(&mut hands, "z", 32);
+        let begun = moved(&seen(&mut hands));
+        assert!(begun < rest.len() / 50, "{stop:?}: {begun} pixels at once, of {}", rest.len());
+        hands.wait(3_000);
+        // On its way back, its foot as much as its head.
+        press(&mut hands, "escape", 200);
+        let zen = hands.app.zen.layer.clone();
+        let deep = zen.deep();
+        assert!((0.5..0.98).contains(&deep), "{deep}");
+        let now = seen(&mut hands);
+        // The Side Deck's row stands past the top of the dock at Split and at Pool; the pool's own cards are faint yet.
+        let row = &now[525 / 3 * (size.0 / 3) as usize..550 / 3 * (size.0 / 3) as usize];
+        let dark = row.iter().filter(|c| c.a() > 0 && c.r().min(c.g()).min(c.b()) < 100).count();
+        assert!(dark > row.len() / 4, "{stop:?}: {dark} of {} of its last row are to be seen", row.len());
+        if stop != PoolStop::Full {
+            continue;
+        }
+        // And where it has no place to come back to, nothing of it goes at once as it ends.
+        while zen.deep() > 0.03 {
+            hands.wait(16);
+        }
+        hands.lay_out();
+        let left = moved(&seen(&mut hands));
+        assert!(zen.deep() > 0.0 && left < rest.len() / 50, "{stop:?}: {left} pixels at the end, of {}", rest.len());
+    }
 }

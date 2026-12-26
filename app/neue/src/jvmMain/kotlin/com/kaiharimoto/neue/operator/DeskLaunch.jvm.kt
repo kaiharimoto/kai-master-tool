@@ -6,12 +6,14 @@ import com.kaiharimoto.mastertool.core.operator.Unattended
 import com.kaiharimoto.mastertool.core.update.DesktopOs
 import com.kaiharimoto.mastertool.core.update.MacInstall
 import com.kaiharimoto.neue.platform.DiagnosticLog
+import com.kaiharimoto.neue.platform.LastResort
 import com.kaiharimoto.neue.platform.Platform
 import com.kaiharimoto.neue.platform.SecondStart
 import java.io.File
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.system.exitProcess
 import java.awt.EventQueue
 
@@ -54,12 +56,25 @@ actual object DeskLaunch {
     /** What waits to be saved, written and waited for a moment (`NeueHolders.closing`): set while there is a window to close. */
     @Volatile var beforeExit: (() -> Unit)? = null
 
+    /** What is kept as the app ends in a crash (`copyAtCrash`): set with [beforeExit]. It neither throws nor waits long. */
+    @Volatile var atCrash: (() -> Unit)? = null
+
     /** The process ended at once, with nothing of the app's own close: kai's Update, once its script is started. What waits is kept first (B702). */
     fun leave(): Nothing {
+        LastResort.begin()
         SecondStart.stop()
         runCatching { beforeExit?.invoke() }.onFailure { DiagnosticLog.event("closing: ${DiagnosticLog.fault(it)}") }
         exitProcess(0)
     }
+
+    /** [script] ready to be begun on Windows ([Unattended.windowsBegins]). */
+    fun windowsScript(script: File): ProcessBuilder {
+        val (words, folder) = Unattended.windowsBegins(script.absolutePath)
+        return ProcessBuilder(words).directory(folder?.let(::File))
+    }
+
+    /** What waits for this process to go: one, whoever asked (Claude, the memory guard, a person's own Update). */
+    internal val handOver = OneHandOver()
 
     /**
      * Starts [script] detached and closes this process a moment later, through the app's own close ([closeApp]) so nothing
@@ -67,13 +82,13 @@ actual object DeskLaunch {
      */
     private fun handOff(script: File, why: String): Result<Unit> = runCatching {
         val pb = when (Platform.os) {
-            DesktopOs.WINDOWS -> ProcessBuilder("cmd", "/c", script.absolutePath)
+            DesktopOs.WINDOWS -> windowsScript(script)
             else -> {
                 script.setExecutable(true)
                 ProcessBuilder("/usr/bin/nohup", "/bin/sh", script.absolutePath)
             }
         }
-        pb.redirectOutput(ProcessBuilder.Redirect.DISCARD).redirectError(ProcessBuilder.Redirect.DISCARD).start()
+        handOver.begin { pb.redirectOutput(ProcessBuilder.Redirect.DISCARD).redirectError(ProcessBuilder.Redirect.DISCARD).start() }
         DiagnosticLog.event("closing for $why")
         Background.thread("closing for $why") {
             Thread.sleep(QUIT_AFTER_MS)
@@ -95,7 +110,7 @@ actual object DeskLaunch {
         log.parentFile?.mkdirs()
         windowsExe?.let { exe ->
             val script = File(updates(), "neue-update.cmd")
-            script.writeText(Unattended.windows(installer.absolutePath, kept?.absolutePath, exe, alive.absolutePath, version, from, log.absolutePath, pid, quitPath(), server))
+            script.writeBytes(Unattended.cmdFile(Unattended.windows(installer.absolutePath, kept?.absolutePath, exe, alive.absolutePath, version, from, log.absolutePath, pid, quitPath(), server)))
             return handOff(script, "the update to $version")
         }
         macBundle?.let { bundle ->
@@ -111,7 +126,7 @@ actual object DeskLaunch {
         log.parentFile?.mkdirs()
         windowsExe?.let { exe ->
             val script = File(updates(), "neue-rollback.cmd")
-            script.writeText(Unattended.windowsRollback(installer.absolutePath, kept.absolutePath, exe, version, to, log.absolutePath, pid, why, quitPath()))
+            script.writeBytes(Unattended.cmdFile(Unattended.windowsRollback(installer.absolutePath, kept.absolutePath, exe, version, to, log.absolutePath, pid, why, quitPath())))
             return handOff(script, "putting $to back")
         }
         macBundle?.let { bundle ->
@@ -126,7 +141,7 @@ actual object DeskLaunch {
 
     actual fun restart(): Result<Unit> {
         val script: File = when {
-            windowsExe != null -> File(updates(), "neue-restart.cmd").apply { writeText(Unattended.windowsRestart(windowsExe!!, pid, updateLog().absolutePath, quitPath())) }
+            windowsExe != null -> File(updates(), "neue-restart.cmd").apply { writeBytes(Unattended.cmdFile(Unattended.windowsRestart(windowsExe!!, pid, updateLog().absolutePath, quitPath()))) }
             macBundle != null || (Platform.os == DesktopOs.MAC && command?.let(MacInstall::bundleOf) != null) ->
                 File(updates(), "neue-restart.sh").apply { writeText(Unattended.shRestart(listOf("open", command!!.let(MacInstall::bundleOf)!!), pid, quitPath())) }
             Platform.os == DesktopOs.LINUX && command != null -> {
@@ -192,14 +207,13 @@ actual object DeskLaunch {
             return
         }
         val exe = windowsExe ?: error("Not an installed build")
-        val text = Unattended.windowsKeeper(exe, quitFile().absolutePath)
-        keeper.writeText(text)
-        task.writeBytes(byteArrayOf(0xFF.toByte(), 0xFE.toByte()) + Unattended.windowsTask(keeper.absolutePath,
-            LocalDateTime.now().withNano(0).format(DateTimeFormatter.ISO_LOCAL_DATE_TIME)).toByteArray(Charsets.UTF_16LE))
+        val text = Unattended.vbsFile(Unattended.windowsKeeper(exe, quitFile().absolutePath))
+        keeper.writeBytes(text)
+        task.writeBytes(Unattended.vbsFile(Unattended.windowsTask(keeper.absolutePath, LocalDateTime.now().withNano(0).format(DateTimeFormatter.ISO_LOCAL_DATE_TIME))))
         run("schtasks", "/Create", "/TN", Unattended.TASK, "/XML", task.absolutePath, "/F")
         // At sign-in: the Startup folder runs the same check (a scheduled task at log-on needs an administrator).
         startup.parentFile?.mkdirs()
-        startup.writeText(text)
+        startup.writeBytes(text)
     }
 
     private fun macKeep(on: Boolean) {
@@ -215,4 +229,24 @@ actual object DeskLaunch {
 
     private const val QUIT_AFTER_MS = 1_500L
     private const val CLOSE_GRACE_MS = 15_000L
+}
+
+/**
+ * One script at a time waits for this process to go. It goes on for some seconds after the first is begun, and a second begun
+ * meanwhile would wait for the same process: a restart's would start the old build in the middle of the installer's work, and the
+ * check would find that one alive and put a good update back.
+ */
+internal class OneHandOver {
+    private val taken = AtomicBoolean(false)
+
+    /** [starts] the script, unless another waits already; one that could not be started leaves the way free. */
+    fun begin(starts: () -> Unit) {
+        check(taken.compareAndSet(false, true)) { "An update or a restart is already under way." }
+        try {
+            starts()
+        } catch (e: Throwable) {
+            taken.set(false)
+            throw e
+        }
+    }
 }

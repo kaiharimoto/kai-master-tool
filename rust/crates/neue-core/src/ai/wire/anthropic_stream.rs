@@ -16,6 +16,7 @@ use super::anthropic_blocks::{self, Which};
 use super::anthropic_models;
 use super::fallback_blocks;
 use super::jackson::{self, Unread};
+use super::provider_trouble::{self, AnswerSoFar};
 use super::unreachable::{self, Fault};
 use crate::ai::advisor::{self, Iteration};
 use crate::ai::agent_loop::BackendEvent;
@@ -52,6 +53,13 @@ fn invalid(message: impl Into<String>) -> Wrong {
 #[must_use]
 pub fn broken_off(message: &str) -> Wrong {
     thrown("AnthropicIoException", message)
+}
+
+/// The same, with what broke it under it.
+#[must_use]
+pub fn broken_off_by(message: &str, cause: Fault) -> Wrong {
+    let Wrong::Thrown(fault) = broken_off(message) else { return broken_off(message) };
+    Wrong::Thrown(Fault { cause: Some(Box::new(cause)), ..fault })
 }
 
 /// `Error reading response`: an answer that did not read as JSON.
@@ -97,15 +105,24 @@ pub fn failed(why: &Wrong, model: &str, base: Option<&str>) -> BackendEvent {
         Wrong::Service(status, body) => {
             let error = body.as_ref().and_then(Element::as_object).and_then(|o| o.get("error"));
             let status = anthropic_models::status(*status, error.map_or("", anthropic_blocks::kind));
-            let said = said(&Wrong::Service(status, body.clone()));
+            // Its words, and not the whole of what it sent (B1171).
+            let body = match body {
+                Some(Element::Primitive { content, is_string: true }) => content.clone(),
+                Some(Element::Null) | None => String::new(),
+                Some(body) => jackson::write(body),
+            };
+            let said = provider_trouble::said(&body);
+            let worded = |before: String| provider_trouble::worded(&before, i32::from(status), said.as_deref());
             match status {
-                401 => (format!("Anthropic did not accept the key: {said}"), true, false),
-                403 => (format!("The key cannot use {model}: {said}"), true, false),
+                401 => (worded(format!("Anthropic did not accept the key ({status})")), true, false),
+                403 => (worded(format!("The key cannot use {model} ({status})")), true, false),
                 429 => ("Anthropic is rate-limiting this key; try again in a moment.".to_string(), false, true),
-                _ => (format!("Anthropic answered {status}: {said}"), false, status >= 500),
+                _ => (worded(format!("Anthropic answered {status}")), false, status >= 500),
             }
         }
         Wrong::Thrown(t) if unreachable::is_network(t) => {
+            // The library's own words say only that a request failed: what it was is under them.
+            let t = std::iter::successors(Some(t), |t| t.cause.as_deref()).take(6).last().unwrap_or(t);
             let kind = t.kind.as_deref();
             (unreachable::say(anthropic::home(base), t.message.as_deref().or(kind), kind), false, true)
         }
@@ -261,6 +278,7 @@ pub struct AnthropicStream {
     data: Vec<String>,
     message: Message,
     last_block: i64,
+    so_far: AnswerSoFar,
 }
 
 impl AnthropicStream {
@@ -274,6 +292,7 @@ impl AnthropicStream {
             data: Vec::new(),
             message: Message::default(),
             last_block: -1,
+            so_far: AnswerSoFar::default(),
         }
     }
 
@@ -324,6 +343,7 @@ impl AnthropicStream {
             let model = required(Some(to), ("model", Some))?.clone();
             self.message.begun()?.put("model", model);
         }
+        self.counts(&value);
         if anthropic_blocks::kind(&value) != "content_block_delta" {
             return Ok(Vec::new());
         }
@@ -344,11 +364,38 @@ impl AnthropicStream {
                     out.push(BackendEvent::TextDelta("\n\n".to_string()));
                 }
                 self.last_block = block;
+                self.so_far.said = true;
                 out.push(BackendEvent::TextDelta(required(delta.as_object(), ("text", words))?.to_string()));
             }
             _ => {}
         }
         Ok(out)
+    }
+
+    /// How far it has come, by what `event` says of it.
+    fn counts(&mut self, event: &Element) {
+        match anthropic_blocks::kind(event) {
+            "message_start" => self.so_far.usage = self.usage().ok(),
+            "content_block_start" => self.so_far.begun = true,
+            "message_delta" => {
+                let of = event.as_object().and_then(|o| o.get("usage")).and_then(Element::as_object);
+                if let Ok(output) = required(of, ("output_tokens", whole)) {
+                    if let Some(usage) = &mut self.so_far.usage {
+                        usage.output = output;
+                    }
+                    self.so_far.whole = true;
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// Why it failed there, as it is told: what it had cost first. `failure` says it in words, but for a line lost in the middle.
+    #[must_use]
+    pub fn lost(&self, why: &Wrong, failure: BackendEvent) -> Vec<BackendEvent> {
+        let line = self.so_far.begun && matches!(why, Wrong::Thrown(t) if unreachable::is_network(t));
+        let failure = if line { self.so_far.broke_off() } else { failure };
+        self.so_far.lost().into_iter().chain([failure]).collect()
     }
 
     /// `goingBack(block)`: one of its blocks as the next request sends it back. The library has no name for a `fallback`
@@ -371,15 +418,19 @@ impl AnthropicStream {
     #[must_use]
     pub fn finish(&self, at: i64) -> Vec<BackendEvent> {
         let mut out = Vec::new();
-        let last = self.finished(at, &mut out).unwrap_or_else(|why| failed(&why, &self.model, None));
-        out.push(last);
+        match self.finished(at, &mut out) {
+            Ok(last) => out.push(last),
+            Err(why) => out.extend(self.lost(&why, failed(&why, &self.model, None))),
+        }
         out
     }
 
     fn finished(&self, at: i64, out: &mut Vec<BackendEvent>) -> Result<BackendEvent, Wrong> {
         let begun = self.message.begun.as_ref().filter(|_| self.message.whole);
         let Some(begun) = begun else {
-            return Err(thrown("IllegalStateException", "'message_stop' event not yet received."));
+            // It ended before its end (B1173).
+            out.extend(self.so_far.lost());
+            return Ok(self.so_far.broke_off());
         };
         let mut content: Vec<Object> = self.message.blocks.values().map(|b| self.going_back(&b.value)).collect();
         let took_over = fallback_blocks::last(&content);
@@ -415,6 +466,7 @@ impl AnthropicStream {
         if reason == "model_context_window_exceeded"
             && !parts.iter().any(|p| matches!(p, Part::Text(_) | Part::ToolUse(_)))
         {
+            out.push(BackendEvent::Spent(self.usage()?));
             return Ok(BackendEvent::Failed {
                 message: "The conversation is over the model's context window.".to_string(),
                 auth: false,
@@ -423,7 +475,7 @@ impl AnthropicStream {
         }
         let stop = stop_of(reason);
         if stop == StopReason::Refusal && !parts.iter().any(|p| matches!(p, Part::Text(_))) {
-            parts.insert(0, Part::of_text("I can't help with that one."));
+            parts.insert(0, Part::of_text(provider_trouble::REFUSED));
         }
         Ok(BackendEvent::Finished {
             stop,

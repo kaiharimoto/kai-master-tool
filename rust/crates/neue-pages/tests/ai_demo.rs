@@ -1,11 +1,12 @@
 //! "What can you do?": a scene plays a step at a time and then sleeps, each scene leads to the next and the last to the box,
 //! and nothing of it asks a model anything.
 
-mod common;
+use neue_pages_common as common;
 
 use common::ai::{DESK, Made, open};
 use common::window::Window;
 use neue_core::ai::ai_demo::SCENES;
+use neue_pages::ai::course::Studies;
 use neue_pages::ai::{demo, hands};
 use neue_pages::builder::Form;
 use neue_pages::desk::{Input, Wheel, WheelSystem};
@@ -13,6 +14,11 @@ use neue_pages::desk::{Input, Wheel, WheelSystem};
 /// The demo opened from an empty conversation.
 fn shown() -> (Window, Made) {
     let (mut w, made) = open(DESK);
+    // The courses are read on a thread as the panel opens, and drawn as they come: not in the middle of a scene.
+    while w.hands.app.held::<Studies>().is_some_and(Studies::being_read) {
+        std::thread::sleep(std::time::Duration::from_millis(2));
+        w.settled();
+    }
     w.click("ai:demo");
     w.hands.lay_out();
     (w, made)

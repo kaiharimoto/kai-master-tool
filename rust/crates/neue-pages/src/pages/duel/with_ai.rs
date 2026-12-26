@@ -206,7 +206,7 @@ impl Duels {
             return Ok(Err("A replay is open on the table; close it first.".into()));
         }
         let (pool, written) = (self.pool(app), self.shortcuts().as_deref().cloned());
-        let with = Playing { catalog: &pool, secret: g.header.seed, shortcuts: written, guess: None };
+        let with = Playing { catalog: &pool, secret: g.header.seed, shortcuts: written, guess: None, over: true };
         let plan = combos::plan(&g.state, seat, steps, with)?;
         if let Some(why) = plan.problem {
             return Ok(Err(format!("Nothing was played. {why}")));

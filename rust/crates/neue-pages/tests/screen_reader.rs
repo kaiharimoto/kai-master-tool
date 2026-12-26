@@ -2,11 +2,12 @@
 //! reader inside it, a list that says where it is in it, and a deck built, searched, saved and put in groups by a hand that
 //! sees only the tree.
 
-mod common;
+use neue_pages_common as common;
 
 use std::collections::BTreeSet;
 
 use common::hands::Hands;
+use neue_core::settings::settings_catalog::SettingsTopic;
 use neue_kit::reader::{Does, PAGE, Said, What};
 use neue_pages::builder::Form;
 use neue_pages::desk::{Ask, Input};
@@ -51,6 +52,35 @@ impl Listener {
         let said = self.thing(what, name);
         assert!(!said.off, "{name:?} cannot be pressed: {:?}", said.more);
         self.ask(&said, Ask::Press);
+    }
+
+    /// `topic` opened in Settings, from its index where it is not on the page.
+    fn turns(&mut self, topic: SettingsTopic) {
+        let entry = |at: Option<usize>| at.expect("an entry");
+        let place = entry(SettingsTopic::ENTRIES.iter().position(|t| *t == topic));
+        let names = [format!("settings:family:{}", topic.family().ordinal()), format!("settings:topic:{place}")];
+        self.hands.app.go(PageId::Settings, None);
+        self.hands.lay_out();
+        if self.stands(What::Opens, "Topics") {
+            self.press(What::Opens, "Topics");
+        }
+        for name in names {
+            // A family that is open has its topics under it already.
+            let there = |name: &str| self.hands.page.presses().iter().any(|(press, _)| press.name == name);
+            if there(&name) && !(name.contains("family") && there(&format!("settings:topic:{place}"))) {
+                self.hands.dispatch(Input::Asked(&Does::Press(name), Ask::Press));
+                self.hands.lay_out();
+            }
+        }
+        if self.stands(What::Button, "Done") {
+            self.press(What::Button, "Done");
+        }
+        self.thing(What::Heading, topic.title());
+    }
+
+    /// Whether there is one of that kind so called.
+    fn stands(&self, what: What, name: &str) -> bool {
+        self.page().all().iter().any(|said| said.what == what && said.name == name)
     }
 
     /// The names in the list called `name`, in order.
@@ -112,6 +142,47 @@ fn everything_to_press_on_every_page_has_a_name_and_a_state() {
     }
     let wrong: BTreeSet<String> = wrong.into_iter().collect();
     assert!(wrong.is_empty(), "{} wrong:\n{}", wrong.len(), wrong.into_iter().collect::<Vec<_>>().join("\n"));
+}
+
+/// What a finger can press on the page and nobody is told of: its name, where it is on the screen.
+fn untold(at: &Listener, of: &str) -> Vec<String> {
+    let page = at.page();
+    let told: BTreeSet<&str> = page
+        .all()
+        .iter()
+        .filter_map(|said| match &said.does {
+            Does::Press(name) | Does::Hands(name) | Does::Scrolls(name) => Some(name.as_str()),
+            Does::Nothing => None,
+        })
+        .collect();
+    let presses = at.hands.page.presses();
+    let seen = presses.iter().filter(|(press, [l, t, r, b])| !press.hands && !press.holds() && r > l && b > t);
+    let lost = seen.filter(|(press, _)| !told.contains(press.name.as_str()));
+    lost.map(|(press, _)| format!("{of}: {}", press.name)).collect()
+}
+
+#[test]
+fn everything_to_press_on_every_page_and_in_every_setting_is_told() {
+    let mut lost = BTreeSet::new();
+    let forms = [
+        (Form::Desk, (1920, 1080), 1.0),
+        (Form::Tablet, (2560, 1600), 2.0),
+        (Form::Phone { tall: true }, (1080, 2400), 2.625),
+    ];
+    for (form, size, density) in forms {
+        let mut at = Listener::at(form, size, density);
+        for page in PageId::ALL {
+            at.hands.app.go(page, None);
+            at.hands.dispatch(Input::Tick);
+            at.hands.lay_out();
+            lost.extend(untold(&at, &format!("{page:?} {}", form.name())));
+        }
+        for topic in SettingsTopic::ENTRIES {
+            at.turns(topic);
+            lost.extend(untold(&at, &format!("{topic:?} {}", form.name())));
+        }
+    }
+    assert!(lost.is_empty(), "{} are not told:\n{}", lost.len(), lost.into_iter().collect::<Vec<_>>().join("\n"));
 }
 
 #[test]
@@ -266,3 +337,24 @@ fn deep_zen_tells_of_the_deck_and_nothing_that_has_faded() {
 /// A kind by its word, to be put in order.
 #[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
 struct What2(String);
+
+/// A card opened large is read a thing at a time, headed by its name, and what lies behind it is no button that says all of it.
+#[test]
+fn a_card_shown_large_is_headed_by_its_name() {
+    let forms = [
+        (Form::Desk, (1920, 1080), 1.0),
+        (Form::Tablet, (2560, 1600), 2.0),
+        (Form::Phone { tall: true }, (1080, 2400), 2.625),
+    ];
+    for (form, size, density) in forms {
+        let mut at = Listener::at(form, size, density);
+        let id = at.hands.app.builder.deck.main[0];
+        let name = at.hands.app.builder.cards.by_id(id).expect("a card").name.clone();
+        at.hands.app.desk.viewing = Some(id);
+        at.hands.lay_out();
+        at.thing(What::Heading, &name);
+        let page = at.page();
+        let veil = page.all().into_iter().find(|said| said.does == Does::Press("viewer:outside".into()));
+        assert!(veil.is_none(), "{}: {veil:?}", form.name());
+    }
+}

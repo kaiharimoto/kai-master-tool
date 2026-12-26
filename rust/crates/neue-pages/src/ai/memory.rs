@@ -85,6 +85,15 @@ pub(super) fn on_disk(root: &DataRoot, path: &str) -> Result<Option<String>, Str
     String::from_utf8(bytes).map(Some).map_err(|_| "it does not hold words".to_string())
 }
 
+/// [`on_disk`] as `parse` makes it, refused too where that makes nothing of it: what is written from nothing would take its place.
+pub(super) fn on_disk_as<T>(
+    root: &DataRoot,
+    path: &str,
+    parse: impl Fn(Option<&str>) -> Option<T>,
+) -> Result<T, String> {
+    parse(on_disk(root, path)?.as_deref()).ok_or_else(|| crate::tools::files::unknown(path))
+}
+
 /// Where a path of Ai's folder is, from the app's: one that begins with [`OUT`] is beside Ai's folder and not in it.
 pub(super) fn place(path: &str) -> String {
     path.strip_prefix(OUT).map_or_else(|| format!("{FOLDER}/{path}"), String::from)
@@ -546,12 +555,17 @@ impl Dialog for Memory {
         true
     }
 
+    /// The files, the head of the one read, and some lines of it; the files stand over it on a narrow window.
+    fn least(&self, kit: &Kit, room: i32) -> f32 {
+        kit.text_scale * if parts::under(kit, room, BESIDE) { 300.0 } else { 180.0 }
+    }
+
     fn fitted(&self) -> bool {
         true
     }
 
     fn body_in(&self, kit: &Kit, app: &App, (width, height): (i32, i32)) -> Node {
-        if app.builder.form.phone() || (width as f32 / kit.density) < BESIDE {
+        if parts::under(kit, width, BESIDE) {
             let gap = kit.px(12.0);
             let most = (height * 3 / 10).min(kit.px(LIST_OVER));
             let list = self.files(kit, app, (width, most));

@@ -435,6 +435,8 @@ mod tests {
         let error = run_lane(dir.path(), &manifest, "doubling", &double).unwrap_err();
         assert!(matches!(error, FixtureError::Hash { .. }), "{error}");
         assert!(matches!(verify(dir.path()).unwrap_err(), FixtureError::Hash { .. }));
+        // Whoever added a question by hand is told what writes its answer.
+        assert!(error.to_string().contains("cargo xtask parity --write --lane doubling"), "{error}");
     }
 
     #[test]

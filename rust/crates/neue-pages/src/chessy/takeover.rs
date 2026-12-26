@@ -13,6 +13,7 @@ use std::rc::Rc;
 use neue_core::ai::chessy::chessy::{CHESSY_NAME, takeover_due};
 use neue_core::ai::chessy::chessy_amie::HEAD_BELOW_DP;
 use neue_core::ai::chessy::takeover::{self as film, Head, Place, rnd};
+use neue_core::settings::settings_catalog::SettingsTopic;
 use neue_kit::grounds::Ground;
 use neue_kit::kit::{ActionStyle, Kit, Role};
 use neue_kit::layout::{
@@ -30,6 +31,7 @@ use super::sounds::{Speakers, Track};
 use super::takeover_ink::{self as ink, Glitch, Mono, Tone};
 use super::{LiveChessy, MIN, figure};
 use crate::ai_face::LiveFace;
+use crate::places;
 use crate::shell::{App, Held, PageId};
 
 /// What its own words are called.
@@ -206,9 +208,9 @@ impl Takeovers {
         });
         let own = &app.settings().ai.name;
         let words = if keep {
-            format!("{CHESSY_NAME} is your assistant now. Settings \u{203a} Assistant changes it back")
+            format!("{CHESSY_NAME} is your assistant now. {} changes it back", place())
         } else {
-            format!("{own} is back. Settings \u{203a} Assistant brings {CHESSY_NAME} in, or type /chessy")
+            format!("{own} is back. {} brings {CHESSY_NAME} in, or type /chessy", place())
         };
         app.note(words);
     }
@@ -398,12 +400,12 @@ impl Takeovers {
         let gap = kit.px(8.0);
         let answers =
             if stage.tall { Node::column(gap, Bias::START, answers) } else { Node::row(gap, Bias::START, answers) };
-        let settings = "You can change this any time in Settings \u{203a} Assistant.";
+        let settings = format!("You can change this any time in {}.", place());
         let words = vec![
             kit.nu_text(name, Role::Label, kit.colors.ink, Some(1), TextAlign::Left),
             typed(kit, t),
             answers.outside(vec![shown.clone()]),
-            kit.words(settings, false, false).outside(vec![shown]),
+            kit.words(&settings, false, false).outside(vec![shown]),
         ];
         let mut inside: Vec<Node> = self.face.iter().map(|face| face.node(kit, name)).collect();
         inside.push(Node::column(gap, Bias::START, words).weighted(1.0, true));
@@ -426,6 +428,11 @@ impl Stage {
     fn wide(&self, kit: &Kit, tall: f32, wide: f32, most: f32) -> i32 {
         if self.tall { kotlin_round(self.w * tall) } else { kit.px((self.w / self.px * wide).min(most)) }
     }
+}
+
+/// Where Settings chooses who the assistant is, as it draws it (B950).
+fn place() -> String {
+    places::to(SettingsTopic::Teaching, None, "Assistant")
 }
 
 /// 0 at `from`, 1 at `to`, level at both.
@@ -688,6 +695,7 @@ fn typed(kit: &Kit, t: f32) -> Node {
         composing: None,
         caret: None,
         field: false,
+        least: None,
         chosen: None,
         struck: false,
         spans: Vec::new(),

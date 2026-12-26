@@ -6,6 +6,7 @@
 //! panes' widths come from `PaneBudget`, the deck's card size from `DeckLabels` and `DeckFitter`, and the pool's order
 //! from `CardIndex`: ported, held to Kotlin by their lanes, and never written here.
 
+use std::borrow::Cow;
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -32,6 +33,7 @@ use neue_core::layout::pane_budget::{self, Choices, Holds};
 use neue_core::model::card::{Card, CardId, Format};
 use neue_core::model::card_identity;
 use neue_core::model::deck::{Deck, DeckSection};
+use neue_core::model::unknown_card;
 use neue_core::search::card_filter::CardFilter;
 use neue_core::search::card_index::CardIndex;
 use neue_core::search::search_query::SearchScope;
@@ -347,6 +349,8 @@ pub struct BuilderState {
     pub(crate) chosen: Option<crate::shell::choosing::Choice>,
     /// The card pool, shared with the threads that read it.
     pub cards: Arc<CardIndex>,
+    /// Whether the pool is being fetched (`isSyncing`), as the page was last made ready to be laid out.
+    pub(crate) fetching: bool,
     /// How many pools were read after the first.
     pub loads: u64,
     /// The deck.
@@ -391,11 +395,11 @@ pub struct BuilderState {
     pub pointed: Option<String>,
     /// The pool's search field has the keyboard.
     pub search_focused: bool,
+    /// How often the search was asked for: each time it is brought into sight (`focusSearchTick`).
+    pub search_asked: u32,
     /// That field while it is written in: where its caret stands, what is chosen of it and its own steps back. What it says is
     /// `query`, and one set by anything else has its caret at the end ([`BuilderState::search`]).
     writing: Field,
-    /// The search was asked for while the pool was a layer that was away: it has the keys once the pool comes out.
-    pub(crate) search_asked: bool,
     /// The pool, which the width made a layer, out over the deck (`poolOut`).
     pub pool_out: bool,
     /// The side column, the same (`columnOut`).
@@ -495,7 +499,6 @@ pub(crate) struct Own {
     lean: Rc<Lean>,
     scrolled: Cell<Scrolled>,
     pool_header: Cell<f32>,
-    search_asked: bool,
     out: (bool, bool),
     dock_pane: DockPane,
     swatches: Swatches,
@@ -537,7 +540,6 @@ impl BuilderState {
         swap(&mut self.lean, &mut other.lean);
         self.scrolled.swap(&other.scrolled);
         self.pool_header.swap(&other.pool_header);
-        swap(&mut self.search_asked, &mut other.search_asked);
         swap(&mut self.pool_out, &mut other.out.0);
         swap(&mut self.column_out, &mut other.out.1);
         swap(&mut self.dock_pane, &mut other.dock_pane);
@@ -562,6 +564,11 @@ impl BuilderState {
         self.dirty && (self.deck_id.is_some() || self.deck.total_cards() > 0 || named)
     }
 
+    /// Which deck stands here and every change to it: the same twice is a deck nothing was done to between (`stands`).
+    pub fn stamp(&self) -> (Option<&str>, u64, &str) {
+        (self.deck_id.as_deref(), self.edits, &self.name)
+    }
+
     /// The builder as it opens on `deck` from `cards` on `today` (`yyyy-MM-dd`), every preference at its default.
     pub fn new(cards: Vec<Card>, deck: Deck, name: &str, groups: StoredGroups, today: &str) -> Self {
         BuilderState {
@@ -569,6 +576,7 @@ impl BuilderState {
             like: None,
             judged: None,
             effect: None,
+            fetching: false,
             chosen: None,
             cards: Arc::new(CardIndex::build(cards)),
             loads: 0,
@@ -594,8 +602,8 @@ impl BuilderState {
             hovered: None,
             pointed: None,
             search_focused: false,
+            search_asked: 0,
             writing: Field::default(),
-            search_asked: false,
             pool_out: false,
             column_out: false,
             ai_layer: (false, false),
@@ -672,13 +680,20 @@ impl BuilderState {
     }
 
     /// The card the side column reads (`NeueState.inspected`): the one under the pointer, else the selected one.
-    pub fn inspected(&self) -> Option<&Card> {
-        if let Some(card) = self.hovered.and_then(|id| self.cards.by_id(id)) {
-            return Some(card);
-        }
-        match self.selection? {
-            Selection::InDeck(id, ..) | Selection::InPool(id, _) => self.cards.by_id(id),
-        }
+    pub fn inspected(&self) -> Option<Cow<'_, Card>> {
+        self.hovered.and_then(|id| self.card_of(id)).or_else(|| match self.selection? {
+            Selection::InDeck(id, ..) | Selection::InPool(id, _) => self.card_of(id),
+        })
+    }
+
+    /// `cardOf(id)`: the card `id` is; where the card list does not know it and the deck holds it, what stands for its number
+    /// (B923).
+    pub fn card_of(&self, id: CardId) -> Option<Cow<'_, Card>> {
+        self.cards.by_id(id).map(Cow::Borrowed).or_else(|| {
+            let held = [DeckSection::Extra, DeckSection::Main, DeckSection::Side];
+            let section = held.into_iter().find(|section| self.deck.section(*section).contains(&id))?;
+            Some(Cow::Owned(unknown_card::of(id, section)))
+        })
     }
 
     /// `Selection.InDeck.followed(deck)`: the card picked out where the deck has it now, after a drag, an Undo or a sort: its own
@@ -705,8 +720,8 @@ impl BuilderState {
     }
 
     /// The card a phone's Details reads: the one read, else the last that was.
-    pub fn read(&self) -> Option<&Card> {
-        let last = self.last_read.filter(|_| self.form.phone()).and_then(|id| self.cards.by_id(id));
+    pub fn read(&self) -> Option<Cow<'_, Card>> {
+        let last = self.last_read.filter(|_| self.form.phone()).and_then(|id| self.card_of(id));
         self.inspected().or(last)
     }
 
@@ -841,6 +856,18 @@ impl BuilderState {
         self.rules().validate(&self.deck, |id: CardId| self.cards.by_id(id), &self.today).issues
     }
 
+    /// Why the deck cannot be judged yet, in words; none once it can (`unjudged`). With no pool every card of a good deck
+    /// fails as one nobody knows, which says nothing of the deck. A card a pool that is there does not have is an issue.
+    pub fn unjudged(&self) -> Option<&'static str> {
+        self.unjudged_of(&self.deck)
+    }
+
+    /// The same of any `deck`.
+    pub fn unjudged_of(&self, deck: &Deck) -> Option<&'static str> {
+        let waits = self.cards.size() == 0 && deck.total_cards() > 0;
+        waits.then_some(if self.fetching { "Fetching the card pool" } else { "No card pool yet" })
+    }
+
     /// How many issues stop the deck, and how many are notes.
     pub fn failing(&self) -> (usize, usize) {
         let issues = self.issues();
@@ -856,6 +883,9 @@ impl BuilderState {
     /// Whether the deck may be played, in the bar's words, and what it is checked against where that is a choice made
     /// (`Standing`, compact).
     pub fn standing(&self) -> (String, Option<String>) {
+        if let Some(waits) = self.unjudged() {
+            return (waits.to_string(), None);
+        }
         let (rules, points) = (self.rules(), self.points());
         let words = match self.failing() {
             (0, 0) => return (format!("Legal in {}", rules.short(points)), None),
@@ -1209,7 +1239,9 @@ impl Dock {
             deck: None,
         };
         let height = kotlin_round(phone::height(stop, &metrics));
-        let deck = kotlin_round(phone::deck_height(stop, &metrics));
+        // Under a dock at Pool the deck has no room of its own: in zen it is laid out as at Split, while nobody can see it there.
+        let fitted = if stop == PoolStop::Full && state.zen.floats() { PoolStop::Half } else { stop };
+        let deck = kotlin_round(phone::deck_height(fitted, &metrics));
         Dock { stop, height, deck, shown: state.dock.height(height), metrics }
     }
 }
@@ -1351,13 +1383,17 @@ fn strip(state: &BuilderState, density: f32) -> i32 {
 /// the words where it may not land.
 pub(crate) fn carried(kit: &Kit, state: &BuilderState, faces: &Faces) -> Option<Node> {
     let carry = state.carry.as_ref()?;
-    let card = state.cards.by_id(carry.card)?;
+    let card = &*state.card_of(carry.card)?;
     let drawn = carry.drawn(carry.pointer, kit.density);
     let (width, height) = (kotlin_round(drawn.width), kotlin_round(drawn.height));
     let refused = carry.hover.is_some_and(|landing| !landing.accepted);
     let shown =
         Shown { corner: state.corner(&state.marks(), card, None), dimmed: refused, shines: true, ..Shown::default() };
     let mut face = faces::face(kit, faces, Slot::Carried, card, width, height, shown);
+    if unknown_card::holds(card) {
+        // A number has no face of its own: paper under it, or what it is carried over is read through it.
+        face = face.outside(vec![Modifier::Ground(Ground::Paper(kit.colors.paper))]);
+    }
     if carry.mark.is_some() && !refused {
         face = face.outside(vec![Modifier::Alpha(CARRIED_OVER)]);
     }
@@ -1500,11 +1536,11 @@ fn phone_pool(kit: &Kit, state: &BuilderState, faces: &Faces, frame: &Frame, wid
         shown.push((tab("groups"), "Groups", Some(state.groups.groups.groups.len()), on == DockPane::Groups));
     }
     shown.push((tab("details"), "Details", None, on == DockPane::Details));
-    let row = tabs(kit, shown, kit.px(12.0), kit.px(8.0));
+    let row = tabs(kit, shown, kit.px(12.0), kit.px(8.0)).outside(vec![state.zen.quiet()]);
     let tall = height - kit.px(phone::ROW_DP as f32);
     let pane = match on {
         DockPane::Cards => pool(kit, state, faces, frame, frame.pool_card(), width, tall).named(POOL),
-        DockPane::Groups => panel::groups_tab(kit, state, width, tall),
+        DockPane::Groups => panel::groups_tab(kit, state, width, tall).outside(vec![state.zen.quiet()]),
         DockPane::Details => {
             let (across, down) = (kit.px(16.0), kit.px(8.0));
             inspector::card_part(kit, state, faces, width - 2 * across, false)
@@ -1542,6 +1578,9 @@ fn upright(kit: &Kit, state: &BuilderState, faces: &Faces, frame: &Frame) -> Nod
         Node::space().with(Modifier::Height(frame.height.max(0)))
     }
     .outside(vec![Modifier::Padding(margin, 0, margin, 0), Modifier::FillMaxWidth]);
+    // Zen floats the deck over the whole window, so it stands over the dock then (B1187), and until it is back at its place, or
+    // its foot goes under the dock's paper on the way (B1058).
+    let height = i64::from(state.zen.floats());
     let Some(dock) = &frame.dock else { return top };
     let stops = PoolStop::ENTRIES
         .iter()
@@ -1549,7 +1588,7 @@ fn upright(kit: &Kit, state: &BuilderState, faces: &Faces, frame: &Frame) -> Nod
         .collect();
     let width = frame.deck_width + 2 * margin;
     let below = dock.shown - kit.px(phone::ROW_DP as f32);
-    let mut parts = vec![tabs(kit, stops, margin, 0).named(dock::GRAB)];
+    let mut parts = vec![tabs(kit, stops, margin, 0).named(dock::GRAB).outside(vec![state.zen.quiet()])];
     if below > 0 {
         parts.push(phone_pool(kit, state, faces, frame, width, below).weighted(1.0, true));
     }
@@ -1561,7 +1600,11 @@ fn upright(kit: &Kit, state: &BuilderState, faces: &Faces, frame: &Frame) -> Nod
         .with(Modifier::Ground(Ground::Paper(kit.colors.paper)))
         .with(Modifier::Clip);
     let over = dock.metrics.window_height as i32 - dock.shown;
-    let top = top.outside(vec![Modifier::Width(width)]);
+    let mut stands = vec![Modifier::Above(height), Modifier::Width(width)];
+    if dock.stop == PoolStop::Full {
+        stands.push(state.zen.homeless());
+    }
+    let top = top.outside(stands);
     Node::place(vec![(0, 0), (0, over)], vec![top, docked]).with(Modifier::FillMaxSize)
 }
 
@@ -1585,6 +1628,24 @@ fn pool(
     let header = pool_header(kit, state, width - gutter, phone);
     // The grid has what the header and the filters leave: its rows are composed against that height.
     let mut header_height = measure(&header, Constraints::up_to(width - gutter, INFINITY)).bounds.height;
+    let lying = frame.form == (Form::Phone { tall: false });
+    if lying {
+        state.pool_header.set(header_height as f32 / kit.density);
+    }
+    // With the largest letters on a small phone held upright it took all there is, and no card was in sight. Lying down it
+    // scrolls with the filters, further down.
+    let header = if phone && !lying && kit.large() && height - header_height < px(LEAST_CARDS) {
+        header_height = header_height.min((height - px(LEAST_CARDS)).max(height / 2));
+        header
+            .outside(vec![
+                Modifier::FillMaxWidth,
+                Modifier::Height(header_height),
+                Modifier::VerticalScrolled(px(SCROLL_REACH), state.scrolled.get().header),
+            ])
+            .named(HEADER_SCROLL)
+    } else {
+        header
+    };
     let mut parts = vec![header];
     if state.prefs.filters_open {
         if frame.form == Form::Tablet {
@@ -1614,14 +1675,30 @@ fn pool(
         } else {
             px(FILTERS_MOST)
         };
-        let filters = panel.draw().with(Modifier::Padding(pad, pad, pad, pad)).outside(vec![
-            Modifier::Named(FILTERS_SCROLL.into()),
-            Modifier::FillMaxWidth,
-            Modifier::HeightIn(0, most.max(0)),
-            Modifier::VerticalScrolled(px(SCROLL_REACH), state.scrolled.get().filters),
-        ]);
+        let filters = panel.draw().with(Modifier::Padding(pad, pad, pad, pad));
+        let filters = if lying {
+            filters.outside(vec![Modifier::FillMaxWidth])
+        } else {
+            filters.outside(vec![
+                Modifier::Named(FILTERS_SCROLL.into()),
+                Modifier::FillMaxWidth,
+                Modifier::HeightIn(0, most.max(0)),
+                Modifier::VerticalScrolled(px(SCROLL_REACH), state.scrolled.get().filters),
+            ])
+        };
         header_height += measure(&filters, Constraints::up_to(width - gutter, INFINITY)).bounds.height;
         parts.push(filters);
+    }
+    if lying {
+        // Lying down its lines are most of a phone's height, and all of it with larger letters: a row of cards stays, and
+        // they scroll over it, the filters with them (B1059).
+        header_height = header_height.min((height - px(ROW_STAYS)).max(px(HEAD_LEAST)));
+        parts = vec![Node::column(0, Bias::START, parts).outside(vec![
+            Modifier::Named(HEAD_SCROLL.into()),
+            Modifier::FillMaxWidth,
+            Modifier::HeightIn(0, header_height),
+            Modifier::VerticalScrolled(px(SCROLL_REACH), state.scrolled.get().head),
+        ])];
     }
     let grid_width = width - gutter - px(12.0);
     let grid = PoolGrid::for_frame(
@@ -1632,7 +1709,15 @@ fn pool(
         grid_width,
         height - header_height,
     );
-    let cards = if results.is_empty() && state.cards.size() > 0 {
+    let cards = if state.cards.size() == 0 {
+        let pad = px(16.0);
+        let said = if state.fetching {
+            kit.working("Fetching the card pool", None)
+        } else {
+            kit.words("No card pool yet", false, false)
+        };
+        Node::column(0, Bias::START, vec![said]).with(Modifier::Padding(pad, pad, pad, pad)).with(Modifier::FillMaxSize)
+    } else if results.is_empty() {
         nothing_found(kit, state, width - gutter)
     } else {
         pool_grid(kit, state, faces, &results, &grid)
@@ -1645,24 +1730,40 @@ fn pool(
         .outside(vec![state.zen.away()])
 }
 
+/// The least of a phone's pool its cards have, in dp.
+const LEAST_CARDS: f32 = 72.0;
 /// The most of the pool's height its filters take (`FILTERS_MOST`), and the most of a phone's (`PHONE_FILTER_SHARE`).
 const FILTERS_MOST: f32 = 380.0;
 const PHONE_FILTER_SHARE: f32 = 0.45;
+/// The least of a row of cards that stays under the pool's own lines on a phone lying down, with the paper over it
+/// (`ROW_STAYS`), and the least of the lines: the search (`HEAD_LEAST`).
+const ROW_STAYS: f32 = 64.0;
+const HEAD_LEAST: f32 = 56.0;
 /// How far down the boxes that scroll on the builder's page are, in whole pixels.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) struct Scrolled {
+    /// The pool's own lines, on a phone lying down.
+    pub head: i32,
     /// The pool's filters.
     pub filters: i32,
+    /// What stands over the pool's cards, on a phone whose letters leave them no room under it.
+    pub header: i32,
     /// The side column's card.
     pub card: i32,
     /// The groups over it.
     pub groups: i32,
+    /// The deck's switches, where a narrow row runs them on.
+    pub row: i32,
 }
 
 /// The side column's two.
 pub(crate) const CARD_SCROLL: &str = "scroll:column-card";
 /// The groups'.
 pub(crate) const GROUPS_SCROLL: &str = "scroll:column-groups";
+/// The box the pool's own lines scroll in, on a phone lying down.
+pub(crate) const HEAD_SCROLL: &str = "scroll:pool-head";
+/// The box what stands over the pool's cards scrolls in.
+pub(crate) const HEADER_SCROLL: &str = "scroll:pool-header";
 /// The box the pool's filters scroll in.
 pub(crate) const FILTERS_SCROLL: &str = "scroll:pool-filters";
 
@@ -2106,6 +2207,15 @@ fn deck(kit: &Kit, state: &BuilderState, faces: &Faces, frame: &Frame) -> Node {
     let column = Node::column(0, Bias::START, panes_of);
     let sections = if fit.fits {
         column.outside(vec![Modifier::Padding(0, above + down, 0, below), Modifier::FillMaxSize])
+    } else if state.zen.floats() {
+        // Afloat it is whole, where it had scrolled to: no cut at its own top and bottom (B1187).
+        let (by, under) = (kotlin_round(state.deck_scroll), frame.height - above - below);
+        let column = column.with(Modifier::Width(frame.deck_width));
+        Node::place(vec![(0, -by)], vec![column]).outside(vec![
+            Modifier::Padding(0, above, 0, below),
+            Modifier::FillMaxSize,
+            state.zen.uncut((tall - under).max(0)),
+        ])
     } else {
         // A deck that does not fit scrolls.
         column.outside(vec![
@@ -2191,6 +2301,8 @@ pub const SIDE: &str = "deck:side";
 pub const SHOW_POOL: &str = "deck:show-cards";
 /// The side column.
 pub const SHOW_COLUMN: &str = "deck:show-column";
+/// The deck's switches, where a narrow row runs them on.
+pub(crate) const ACROSS: &str = "scroll:across:deck";
 /// How the groups stand; each of the three is this and its words, `deck:arrange:as-is`.
 pub const ARRANGE: &str = "deck:arrange";
 
@@ -2242,6 +2354,7 @@ fn lens_row(kit: &Kit, state: &BuilderState, frame: &Frame) -> Node {
         plain(if on { "Show groups" } else { "Show card" }, SHOW_COLUMN, "The side column", DeskAction::ToggleInspector)
     });
     let mut before = Vec::from_iter(cards);
+    let from = before.len();
     before.push(toggle(GROUPS, on, "Groups", groups, keys(DeskAction::ToggleKeys).as_deref()));
     if phone {
         let opens = ActionStyle { opens: true, ..ActionStyle::default() };
@@ -2282,7 +2395,19 @@ fn lens_row(kit: &Kit, state: &BuilderState, frame: &Frame) -> Node {
         before.iter().chain(&after).map(|n| measure(n, Constraints::up_to(INFINITY, INFINITY)).bounds.width).sum();
     let room = width - 2 * inset - taken - gap * (before.len() + after.len()) as i32;
     let mut items = before;
-    items.push(count_line(kit, deck, room).weighted(1.0, true));
+    // A hair too little cuts no word: the row stands as it is.
+    if room < -px(8.0) && !phone {
+        // Too narrow for them all: what brings the pool and the side column back stands, and the switches run on between.
+        let shows = items.split_off(from);
+        let runs = vec![
+            Modifier::Clip,
+            Modifier::Named(ACROSS.into()),
+            Modifier::HorizontalScrolled(state.scrolled.get().row),
+        ];
+        items.push(Node::row(gap, Bias::CENTER, shows).outside(runs).weighted(1.0, true));
+    } else {
+        items.push(count_line(kit, deck, room).weighted(1.0, true));
+    }
     items.extend(after);
     Node::row(gap, Bias::CENTER, items).with(Modifier::FillMaxSize).outside(row_place(kit, state, inset))
 }
@@ -2409,13 +2534,6 @@ fn cell_layers(
     layers
 }
 
-/// A card the pool cannot draw keeps its place and its passcode, quiet, and hears no press (B872).
-fn number_in_place(kit: &Kit, id: CardId, (width, height): (i32, i32)) -> Node {
-    Node::stack((Bias::CENTER, Bias::CENTER), vec![kit.label(&id.0.to_string(), true)])
-        .with(Modifier::Width(width))
-        .with(Modifier::Height(height))
-}
-
 /// A section of the deck (`DeckSectionPane`): its paper over and under, its pieces' outlines and name tabs behind its
 /// cards, and its cards each in its own cell, placed as `PiecePlacer` places them at rest and rounded as `DeckCardSlot`
 /// rounds them.
@@ -2449,11 +2567,9 @@ fn section_pane(
         let own = zen::key(section.section, p);
         highest = highest.max(zen.layer_of(own));
         let layers = cell_layers(state, faces, section, (slot, of, p));
-        let Some(card) = state.cards.by_id(*id) else {
-            cells.push(number_in_place(kit, *id, (right - x, bottom - y)).outside(layers));
-            at.push((x, y));
-            continue;
-        };
+        // A number the card list does not know keeps its place, quiet (B872), and answers as a card does (B923).
+        let known = state.cards.by_id(*id);
+        let card = &*known.map_or_else(|| Cow::Owned(unknown_card::of(*id, section.section)), Cow::Borrowed);
         let selected = matches!(state.selection, Some(Selection::InDeck(_, s, at)) if s == section.section && at == p);
         if selected {
             raised = Some(cells.len());
@@ -2469,7 +2585,8 @@ fn section_pane(
             ..Shown::default()
         };
         let face = faces::face(kit, faces, slot, card, right - x, bottom - y, shown);
-        let face = lean::leaning(face, &state.lean, (faces.shared_lights(), slot), &name, (true, selected));
+        let lit = (faces.shared_lights(), slot);
+        let face = if known.is_some() { lean::leaning(face, &state.lean, lit, &name, (true, selected)) } else { face };
         let face = if state.ringed == Some((section.section, p)) { ringed(kit, face) } else { face };
         let is = Is::a(What::Item).called(&card.name).on(selected).place(p, ids.len());
         let is = is.hands(name.clone(), "Remove from the deck");

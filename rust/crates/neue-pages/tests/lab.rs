@@ -2,7 +2,7 @@
 //! trials and the same made-up model, and the same words sent to it, the same answers from the lab, and the same files left in
 //! the lab's folder and in Ai's.
 
-mod common;
+use neue_pages_common as common;
 
 use std::collections::BTreeMap;
 use std::ops::ControlFlow;
@@ -217,7 +217,7 @@ fn keeps(app: &App, id: &str, name: &str, deck: Deck) {
     let at = library::now();
     let entry =
         DeckEntry { id: id.into(), name: name.into(), deck, created_at: at, updated_at: at, notes: String::new() };
-    decks::put(app.library.as_ref().unwrap(), &StoredDeck { entry, extended: None }).expect("kept");
+    decks::put(app.library.as_deref().unwrap(), &StoredDeck { entry, extended: None }).expect("kept");
 }
 
 fn lanterns(cards: &CardIndex, main: &[usize]) -> Deck {
@@ -236,7 +236,7 @@ fn opens(cards: &CardIndex, played: &Played) -> Window {
     keeps(app, "tide-deck", "Tide", Deck { main, extra, side: Vec::new() });
     if given["web"] == true {
         let webs = r#"{"webs":[{"id":"web-1","name":"The regional","entries":[{"deckId":"lantern-deck","mine":true},{"deckId":"tide-deck","share":20}]}]}"#;
-        prefs::save_webs(app.library.as_ref().unwrap(), &stored(webs)).expect("kept");
+        prefs::save_webs(app.library.as_deref().unwrap(), &stored(webs)).expect("kept");
         app.with(|webs: &mut Webs, app| *webs = Held::make(app));
     }
     app.update_settings(|s| {
@@ -468,7 +468,14 @@ fn play(cards: &CardIndex, given: &Value, kotlin: &[Value]) -> (Vec<Value>, BTre
                 step["does"].is_null() || at.is_some_and(|at| played.0.asked.load(Ordering::SeqCst) >= at)
             });
             match step["does"].as_str() {
-                Some("stop") => labs(&mut w, |l, _| l.stop()),
+                Some("stop") => {
+                    labs(&mut w, |l, _| l.stop());
+                    // B1142: its model has not let go yet, so nothing may begin beside it.
+                    let (begun, trial) = (played.0.begun.load(Ordering::SeqCst), text(step, "start"));
+                    let again = labs(&mut w, |l, app| l.start(app, trial));
+                    assert!(again.is_err_and(|why| why.contains("still being written")));
+                    assert_eq!(played.0.begun.load(Ordering::SeqCst), begun, "one run at a time");
+                }
                 Some(_) => busy(&mut w.hands.app, true),
                 None => {}
             }

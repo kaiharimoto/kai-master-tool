@@ -50,7 +50,7 @@ fn choices(kit: &Kit, options: impl IntoIterator<Item = (String, String, bool)>,
         let option = kit.chosen_word(&words, chosen, chosen).named(name);
         if fill { option.weighted(1.0, true) } else { option }
     });
-    let row = Node::row(0, Bias::CENTER, options.collect());
+    let row = kit.across(0, options.collect());
     if fill { row.with(Modifier::FillMaxWidth) } else { row }
 }
 

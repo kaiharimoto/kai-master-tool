@@ -37,7 +37,7 @@ use crate::mapper::runs::{Ask, DESK_HANDS, PHONE_HANDS};
 use crate::mapper::series::Asked;
 use crate::mapper::{Mappers, Only, Show, Tab};
 use crate::pages::sheet::{GOES, OPENS, PLAIN, PRIMARY, tall};
-use crate::parts::{self, Writing, Wrote};
+use crate::parts::{self, Writing, Wrote, figures, is_figure};
 use crate::shell::{App, Bar, Claim, Command, Drawn, Field, Menu, Page, PageId, Room, Row};
 
 pub(super) use compare::{series_chose, series_shown};
@@ -120,6 +120,11 @@ const SEED_FIELD: &str = "mapper:in:seed";
 const NAME_FIELD: &str = "mapper:in:name";
 /// The scrolling boxes: the library's or the starters', the weights', and the one beside them.
 const BODY: &str = "scroll:mapper";
+/// The box all of the page scrolls in, where its head leaves its tab no room.
+const WHOLE: &str = "scroll:mapper:whole";
+/// The least height a tab can be used in, dp.
+const LEAST_TAB: f32 = 300.0;
+const LARGE_TAB: f32 = 460.0;
 const QUERY_BODY: &str = "scroll:mapper:query";
 const SUITE_BODY: &str = "scroll:mapper:suite";
 const SIDE_BODY: &str = "scroll:mapper:beside";
@@ -174,6 +179,42 @@ fn moment(app: &App, m: &Mappers) -> Moment {
     let boards = i32::try_from(m.side().library.boards.len()).unwrap_or(i32::MAX);
     let unreadable = !m.side().unreadable.is_empty();
     mapper_view::moment(app.builder.deck_id.is_some(), m.loaded(), unreadable, boards, m.counted().is_some())
+}
+
+/// What is open of the page stands over the list where it has no room beside it, and beside it where it has: a tablet turned
+/// keeps it either way. Whether anything went from one to the other.
+fn over_the_list(app: &mut App) -> bool {
+    let phone = narrow(app);
+    let Some(m) = holder(app) else { return false };
+    if !phone {
+        let open = app.dialog_is::<dialogs::Tune>()
+            || app.dialog_is::<dialogs::Again>()
+            || app.dialog_is::<dialogs::Inspect>()
+            || stress::line_is_open(app);
+        if open {
+            app.shut::<dialogs::Tune>();
+            app.shut::<dialogs::Again>();
+            app.shut::<dialogs::Inspect>();
+            stress::shut_line(app);
+            app.with(|m: &mut Mappers, _| m.inspecting = false);
+        }
+        return open;
+    }
+    let listed = matches!(moment(app, m), Moment::Uncounted | Moment::Ready);
+    let boards = !matches!(m.tab, Tab::Puzzles | Tab::Training);
+    let tune = m.tab == Tab::Library && m.tuning && listed && !app.dialog_is::<dialogs::Tune>();
+    let again = boards && m.run_settings && listed && !app.dialog_is::<dialogs::Again>();
+    let line = m.tab == Tab::Stress && stress::has_line(m) && listed && !stress::line_is_open(app);
+    if tune {
+        app.open_dialog(dialogs::Tune::default());
+    }
+    if again {
+        app.open_dialog(dialogs::Again::default());
+    }
+    if line {
+        stress::show_line(app);
+    }
+    tune || again || line && stress::line_is_open(app)
 }
 
 /// `refusal(h)`: why a run cannot start now.
@@ -262,7 +303,7 @@ fn teach(app: &mut App, at: usize) {
 
 /// `choose(key)`: a board read, beside the list or over it.
 fn choose(app: &mut App, key: &str) {
-    let phone = app.builder.form.phone();
+    let phone = narrow(app);
     app.with(|m: &mut Mappers, _| {
         m.selected = Some(key.to_string());
         m.inspecting |= phone;
@@ -310,9 +351,9 @@ fn write(app: &mut App, name: &str, said: &str) {
         training::type_path(app, said);
         return;
     }
-    let digit = |c: &char| u16::try_from(u32::from(*c)).is_ok_and(kotlin::is_digit);
+    let digit = |c: &char| is_figure(*c);
     app.with(|m: &mut Mappers, _| match name {
-        HANDS_FIELD => m.hands_text = Some(said.chars().filter(digit).take(5).collect()),
+        HANDS_FIELD => m.hands_text = Some(figures(said, 5)),
         SEED_FIELD => m.seed_text = said.chars().filter(|c| digit(c) || *c == '-').take(18).collect(),
         stress::CARD_FIELD => m.adding = said.to_string(),
         NAME_FIELD if m.naming.is_some() => m.naming = Some(first(said, 60)),
@@ -617,6 +658,14 @@ fn coverage_of(app: &App) -> Option<DeckCoverage> {
 
 /// `BAR_ROOM`: the page's width, in dp, under which its tabs and its turns stand on the page and not in the bar.
 const BAR_ROOM: f32 = 1080.0;
+/// `PANES_ROOM`: the page's width, in dp, under which its panes are not one beside another.
+const PANES_ROOM: f32 = 840.0;
+
+/// Whether the page is a phone's, or a window's or an upright tablet's with no room for one pane beside another: what is
+/// chosen then opens over the list.
+fn narrow(app: &App) -> bool {
+    app.builder.form.phone() || app.held::<Mappers>().is_some_and(|m| m.narrow.get())
+}
 
 impl Page for Mapper {
     fn id(&self) -> PageId {
@@ -626,6 +675,10 @@ impl Page for Mapper {
     fn body(&self, kit: &Kit, app: &App, room: Room) -> Node {
         let Some(sheet) = Sheet::of(kit, app, self.writing.as_ref()) else { return Node::space() };
         let m = sheet.m;
+        // Letters a little larger fit in the panes, whose words wrap; twice their size they do not.
+        let large = if kit.large() { kit.text_scale } else { 1.0 };
+        m.narrow.set((room.width as f32 / kit.density) < PANES_ROOM * large);
+        let sheet = Sheet { phone: narrow(app), ..sheet };
         let moment = moment(app, m);
         let mut above = Vec::new();
         if parts::headed_under(kit, app, room, BAR_ROOM) {
@@ -636,7 +689,11 @@ impl Page for Mapper {
             above.extend(sheet.run_line(moment));
         }
         let taken: i32 = above.iter().map(|node| tall(node, room.width)).sum();
-        let room = Room { height: (room.height - taken).max(0), ..room };
+        // A phone's head may leave its tab no room, with large letters or lying down: all of the page scrolls then.
+        let least = kit.px(if large > 1.0 { LARGE_TAB * large } else { LEAST_TAB });
+        let short = sheet.phone && room.height - taken < if large > 1.0 { least } else { least / 2 };
+        let whole = room;
+        let room = Room { height: if short { least } else { (room.height - taken).max(0) }, ..room };
         let body = match (m.tab, moment) {
             (Tab::Puzzles, _) => sheet.puzzles_tab(),
             (Tab::Training, _) => sheet.training_tab(),
@@ -666,6 +723,14 @@ impl Page for Mapper {
             (Tab::Starters, _) => sheet.starters_tab(room),
             (Tab::Stress, _) => sheet.stress_tab(),
         };
+        if short {
+            above.push(body.outside(vec![Modifier::FillMaxWidth, Modifier::Height(least)]));
+            let scrolled = Modifier::VerticalScrolled(kit.px(30.0), app.scrolled(WHOLE));
+            return Node::column(0, Bias::START, above)
+                .with(Modifier::Width(whole.width))
+                .outside(vec![Modifier::FillMaxSize, scrolled])
+                .named(WHOLE);
+        }
         above.push(body.outside(vec![Modifier::FillMaxWidth]).weighted(1.0, true));
         Node::column(0, Bias::START, above).with(Modifier::FillMaxSize)
     }
@@ -758,6 +823,7 @@ impl Page for Mapper {
         if holder(app).is_some_and(|m| m.tab == Tab::Training) {
             changed |= training::follow(app, self.on.is_none_or(|(tab, ..)| tab != Tab::Training));
         }
+        changed |= over_the_list(app);
         let Some(m) = holder(app) else { return changed };
         let on = (m.tab, m.first, m.chosen_show);
         let selected = m.selected.clone();
@@ -829,7 +895,7 @@ impl Mapper {
             }
         } else if let Some(cards) = on.strip_prefix(STARTER) {
             let cards: Vec<i32> = cards.split(',').filter_map(|c| c.parse().ok()).collect();
-            let phone = app.builder.form.phone();
+            let phone = narrow(app);
             app.with(|m: &mut Mappers, _| {
                 m.starter = Some(cards);
                 m.inspecting |= phone && kind == TapKind::Tap;
@@ -899,7 +965,7 @@ fn back(app: &App) -> Option<Step> {
 
 /// The weights and filters unfolded beside the library, or over it on a phone.
 fn tune(app: &mut App, on: Option<bool>) {
-    let phone = app.builder.form.phone();
+    let phone = narrow(app);
     let open = app.with(|m: &mut Mappers, _| {
         m.tuning = on.unwrap_or(!m.tuning);
         m.tuning
@@ -926,7 +992,7 @@ fn chose(app: &mut App, drawn: Option<&Drawn<'_>>, name: &str) -> bool {
                 m.run_settings = !m.run_settings;
                 m.run_settings
             });
-            if open && app.builder.form.phone() {
+            if open && narrow(app) {
                 app.open_dialog(dialogs::Again::default());
             }
         }
@@ -1076,7 +1142,7 @@ fn keyed(app: &mut App, action: DeskAction) -> bool {
         DeskAction::MapperStop if tab(app) == Tab::Training && training::pause(app) => {}
         DeskAction::MapperStop => app.with(|m: &mut Mappers, _| m.stop()),
         DeskAction::MapperDenser | DeskAction::MapperLooser => {
-            let phone = app.builder.form.phone();
+            let phone = narrow(app);
             app.with(|m: &mut Mappers, _| {
                 if m.tab == Tab::Library {
                     let boards = m.ordered().len();

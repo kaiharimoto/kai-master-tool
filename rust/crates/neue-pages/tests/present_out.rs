@@ -1,7 +1,7 @@
 //! A talk written out and read back, and checked before it is shown: the files, what is refused, the check's four parts, and a
 //! card's reason answered.
 
-mod common;
+use neue_pages_common as common;
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -188,6 +188,13 @@ fn waiting() -> (Window, std::path::PathBuf) {
     (window, pipe)
 }
 
+/// The late picture comes. From a thread of its own: a pipe is written into once somebody reads it, and whoever does may have to
+/// wait for the window to take other pictures in first.
+#[cfg(unix)]
+fn comes(pipe: std::path::PathBuf) {
+    std::thread::spawn(move || std::fs::write(pipe, picture(140)).expect("it comes"));
+}
+
 /// Whether the late picture is seen, at `at` in `pixels` of a picture so many wide.
 #[cfg(unix)]
 fn late((r, g, b): (u8, u8, u8)) -> bool {
@@ -201,7 +208,7 @@ fn a_slide_drawn_before_its_picture_came_is_drawn_again_and_written_whole() {
     window.hands.wait(2_000);
     window.settled();
     says(&window, "1 of");
-    std::fs::write(pipe, picture(140)).expect("it comes");
+    comes(pipe);
     until(&mut window, "written", |window| !window.hands.app.asked.is_empty());
     let Some(Ask::KeepDocument { bytes, .. }) = window.asked().pop() else { panic!("a document") };
     let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes)).expect("a zip");
@@ -254,7 +261,7 @@ fn an_export_waits_while_its_window_is_not_seen() {
     window.settled();
     window.hands.wait(8_000);
     says(&window, "Saving pictures");
-    std::fs::write(pipe, picture(140)).expect("it comes");
+    comes(pipe);
     until(&mut window, "written", |window| !window.hands.app.asked.is_empty());
     assert!(matches!(window.asked().pop(), Some(Ask::KeepDocument { .. })) && !window.hands.app.dialog_open());
 }

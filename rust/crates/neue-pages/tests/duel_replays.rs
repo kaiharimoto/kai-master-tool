@@ -1,7 +1,7 @@
 //! Replays on the duel page: a duel kept and watched again, stepped, scrubbed and played either way, edited, noted and
 //! played on from, the library that holds them, and what cannot be read left as it is.
 
-mod common;
+use neue_pages_common as common;
 
 use common::table::{MOMENT, NAMES, Table, onto, zone};
 use neue_core::board::board_card::DuelPhase;

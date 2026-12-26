@@ -36,6 +36,7 @@ use crate::desk::{Input, Outcome};
 use crate::groups::pct_bare;
 use crate::library;
 use crate::pages::board;
+use crate::pages::decks::open_deck;
 use crate::parts::{self, Writing, Wrote};
 use crate::shell::{App, Bar, Claim, Drawn, Field, Menu, Note, Page, PageId, Room, Row};
 use crate::siding_guide;
@@ -83,12 +84,14 @@ const SIDE_AS: &str = "siding:side-as";
 const LIST: &str = "scroll:siding:list";
 const PLANS: &str = "scroll:siding:plans";
 const BODY: &str = "scroll:siding:body";
-const EMPTY: &str = "scroll:siding:empty";
 const THEIR: &str = "scroll:siding:theirs";
 
 /// Sizes in dp: under this a page is one column, and from this their plan stands beside the deck; the matchups' column,
 /// and their plan's.
 const NARROW: f32 = 700.0;
+/// Letters from here on are large, and how high, dp, the desk's page is then at least for each of their size.
+const LARGE: f32 = 1.3;
+const LEAST_BOARD: f32 = 540.0;
 const WIDE: f32 = 1100.0;
 const MATCHUPS: f32 = 224.0;
 const THEIR_WIDTH: f32 = 320.0;
@@ -286,6 +289,10 @@ impl Siding {
             change_plan(app, turn, |plan| plan.minus_out(card, None));
         } else if let Some((turn, card)) = of(IN).and_then(copy_at) {
             change_plan(app, turn, |plan| plan.minus_in(card, None));
+        } else if name == board::BUILDER {
+            if let Some(id) = read(app, |m| Some(m.me.entry.id.clone())) {
+                open_deck(app, &id);
+            }
         } else if name.starts_with(board::CARD) {
             if let Some(plan) = moved(app, name, board::pressed) {
                 keep_plan(app, plan);
@@ -441,8 +448,17 @@ fn keep(app: &mut App, deck: &str, next: &DeckSiding) {
     }
 }
 
+/// The deck being sided read as the library has it, before its plans are changed: they are written whole. Where it cannot be, the
+/// write says so.
+fn fresh(app: &mut App) {
+    if let Some(deck) = read(app, |m| Some(m.me.entry.id.clone())) {
+        let _ = app.with(|webs: &mut Webs, app| webs.as_kept(app, &deck));
+    }
+}
+
 /// The matchup it is on changed: made, and linked to the web's deck, at its first change.
 fn change(app: &mut App, edit: impl FnOnce(Matchup) -> Matchup) {
+    fresh(app);
     let Some((deck, siding)) = read(app, |m| {
         let made = || Matchup { id: webs::new_matchup(), name: m.name(), ..Matchup::default() };
         let mut matchup = m.matchup().cloned().unwrap_or_else(made);
@@ -466,8 +482,10 @@ fn change_plan(app: &mut App, turn: Turn, edit: impl FnOnce(SidePlan) -> SidePla
 }
 
 /// What `does` makes of the plan of the turn it is on, for the copy of the board called `name`.
-fn moved(app: &App, name: &str, does: fn(&Deck, &SidePlan, &str) -> Option<SidePlan>) -> Option<(Turn, SidePlan)> {
-    read(app, |m| Some((m.turn, does(m.deck, &m.plan(m.turn), name)?)))
+fn moved(app: &mut App, name: &str, does: fn(&Deck, &SidePlan, &str) -> Option<SidePlan>) -> Option<(Turn, SidePlan)> {
+    let was = read(app, |m| Some(m.deck.clone()))?;
+    fresh(app);
+    read(app, |m| Some((m.turn, does(m.deck, &m.plan(m.turn), &board::again(&was, m.deck, name)?)?)))
 }
 
 /// Shootout's "Side it out": the turn the card was called in, one copy of it marked out there.
@@ -478,6 +496,7 @@ fn side_out(app: &mut App) {
         Some(asked)
     });
     let Some((turn, card)) = asked else { return };
+    fresh(app);
     let more = read(app, |m| {
         let plan = m.plan(turn);
         let held = m.deck.main.iter().filter(|id| **id == card).count();
@@ -501,6 +520,7 @@ fn stay(app: &mut App) {
 
 /// The matchup taken away, until its note undoes it.
 fn remove(app: &mut App) {
+    fresh(app);
     let Some((deck, plans, matchup)) =
         read(app, |m| Some((m.me.entry.id.clone(), m.siding.clone(), m.matchup()?.clone())))
     else {
@@ -516,10 +536,8 @@ fn remove(app: &mut App) {
     let at = format!("{LOOSE}{}", matchup.id);
     app.notes.say(Note::new(format!("Removed \u{201c}{}\u{201d}", matchup.name)).with("Undo", move |app| {
         // This one alone, where it stood: another device's plans may have come since (B333).
-        let now = app.with(|webs: &mut Webs, app| {
-            webs.follow(app);
-            webs.deck(&deck).map(|stored| webs::siding_of(app, stored))
-        });
+        let now =
+            app.with(|webs: &mut Webs, app| webs.as_kept(app, &deck).ok().map(|stored| webs::siding_of(app, &stored)));
         if let Some(mut now) = now.filter(|now| now.matchups.iter().all(|m| m.id != matchup.id)) {
             now.matchups.insert(place.min(now.matchups.len()), matchup.clone());
             keep(app, &deck, &now);
@@ -605,13 +623,7 @@ fn unsaved(kit: &Kit, app: &App, room: Room) -> Node {
         "A side plan is kept with its deck, so the deck needs saving first. Then add the decks you expect to face.";
     said.push(parts::empty(kit, "Save this deck to side it.", line, Some(save)));
     // It scrolls: with large letters on a phone its one action was under the page's foot (B529).
-    empty_scrolls(kit, app, Node::column(0, Bias::START, said))
-}
-
-/// A page's few words, which scroll where they are taller than the page.
-fn empty_scrolls(kit: &Kit, app: &App, said: Node) -> Node {
-    let scrolls = Modifier::VerticalScrolled(kit.px(30.0), app.scrolled(EMPTY));
-    said.outside(vec![Modifier::FillMaxSize, scrolls]).named(EMPTY)
+    parts::empty_scrolls(kit, app, Node::column(0, Bias::START, said))
 }
 
 /// A matchup's two marks, going first and then second: sided with a reason, sided, or not yet.
@@ -680,7 +692,7 @@ impl<'a> Sheet<'a> {
             };
             let primary = ActionStyle { primary: true, ..ActionStyle::default() };
             let new = self.kit.action("New opponent", primary).pressing(Press::new(NEW));
-            empty_scrolls(self.kit, self.app, parts::empty(self.kit, "No matchups yet.", &line, Some(new)))
+            parts::empty_scrolls(self.kit, self.app, parts::empty(self.kit, "No matchups yet.", &line, Some(new)))
         } else {
             self.body(left)
         };
@@ -779,6 +791,18 @@ impl<'a> Sheet<'a> {
 
     /// The desk's: the plans take what they need, up to half the height, and the deck to side from fills the rest.
     fn matchup(&self, room: (i32, i32), wide: bool) -> Node {
+        // With large letters the plans and the board's own lines left its cards 15 dp: as high as they need, it scrolls.
+        let least = self.px(LEAST_BOARD * self.kit.text_scale);
+        if self.kit.text_scale > LARGE && room.1 < least {
+            let whole = self.matchup_in((room.0, least), wide).outside(vec![Modifier::Height(least)]);
+            let scrolled = Modifier::VerticalScrolled(self.px(30.0), self.app.scrolled(BODY));
+            return whole.outside(vec![Modifier::FillMaxSize, scrolled]).named(BODY);
+        }
+        self.matchup_in(room, wide)
+    }
+
+    /// The same, in a room high enough for it.
+    fn matchup_in(&self, room: (i32, i32), wide: bool) -> Node {
         let (across, top, foot, gap) = (self.px(24.0), self.px(16.0), self.px(12.0), self.px(16.0));
         let width = room.0 - 2 * across;
         let mut parts = self.plans(width, false);
@@ -817,7 +841,7 @@ impl<'a> Sheet<'a> {
                 let on = *t == model.turn;
                 self.kit.chosen_word(t.title(), on, on).pressing(Press::new(format!("{TURN}{i}")))
             });
-            out.push(Node::row(0, Bias::CENTER, turns.collect()));
+            out.push(self.kit.across(0, turns.collect()));
             out.push(plans::turn(self, model.turn, width));
         } else {
             let gap = self.px(16.0);
@@ -980,6 +1004,7 @@ impl<'a> Sheet<'a> {
             groups: model.groups(),
             hovered: self.page.hovered.as_deref(),
             known: self.known(),
+            to_builder: true,
         }
     }
 }

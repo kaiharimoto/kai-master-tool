@@ -2,7 +2,9 @@
 //! does what Kotlin's does (`SidingPage.kt`, `SidingEditor.kt`, `SidingBoard.kt`, `OpponentDialog.kt`, `SideCoveragePanel.kt`,
 //! `SideChoice.kt`).
 
-mod common;
+use neue_pages_common as common;
+
+use std::time::Duration;
 
 use common::window::Window;
 use neue_core::cards::banlist_store::BanlistDoc;
@@ -22,6 +24,7 @@ use neue_pages::menus::Ask;
 use neue_pages::shell::{App, PageId};
 use neue_pages::siding_guide;
 use neue_pages::webs::Webs;
+use neue_store::decks;
 
 /// The page on the first deck of the field, against the web's deck at `against`.
 fn siding(against: usize) -> Window {
@@ -660,6 +663,30 @@ fn an_opponent_made_here_is_renamed_linked_to_a_deck_and_removed() {
     assert_eq!(kept(&window), came);
 }
 
+/// B1096: a deck that still has the old tool's plans, in the library and on the builder.
+#[test]
+fn the_last_plan_taken_out_stays_out() {
+    let mut window = siding(1);
+    let me = window.ids()[0].clone();
+    let old = r#"{"sidingPatterns":{"Marsh":{"out":["900000001"],"in":["900000002"]}}}"#;
+    let old = neue_core::json::parse(old).expect("JSON").as_object().cloned();
+    let stored = window.deck(&me);
+    let app = &mut window.hands.app;
+    let library = app.library.as_ref().expect("a library");
+    decks::save(library, &me, &stored.entry.name, &stored.entry.deck, old.as_ref(), "", 5).expect("kept");
+    (app.builder.deck_id, app.builder.extended) = (Some(me.clone()), old.clone());
+    assert_eq!(deck_siding::read(old.as_ref()).matchups.len(), 1);
+    app.with(|webs: &mut Webs, app| webs.save_siding(app, &me, &DeckSiding::default())).expect("kept");
+    let held = decks::by_id(app.library.as_ref().expect("a library"), &me).expect("read").expect("the deck").extended;
+    for of in [held, app.builder.extended.clone()] {
+        assert_eq!(deck_siding::read(of.as_ref()), DeckSiding::default());
+        assert_eq!(
+            of.expect("a payload").get("sidingPatterns"),
+            old.as_ref().and_then(|old| old.get("sidingPatterns"))
+        );
+    }
+}
+
 #[test]
 fn coverage_counts_every_side_card_and_goes_to_the_decks_with_no_plan() {
     let mut window = siding(1);
@@ -803,7 +830,7 @@ fn a_side_deck_is_chosen_from_the_games_and_nothing_else() {
     let mut long = window.deck(&window.ids()[0]);
     let more: Vec<CardId> = long.entry.deck.main.iter().copied().cycle().take(61).collect();
     long.entry.deck.main = more;
-    neue_store::decks::put(window.hands.app.library.as_ref().expect("a library"), &long).expect("kept");
+    neue_store::decks::put(window.hands.app.library.as_deref().expect("a library"), &long).expect("kept");
     neue_pages::webs::reread(&mut window.hands.app);
     window.settled();
     window.click("siding:choose");
@@ -1146,7 +1173,7 @@ fn with_no_side(form: Form, size: (i32, i32), density: f32) -> Window {
     let ids = window.ids();
     let mut deck = window.deck(&ids[0]);
     deck.entry.deck.side.clear();
-    neue_store::decks::put(window.hands.app.library.as_ref().expect("a library"), &deck).expect("kept");
+    neue_store::decks::put(window.hands.app.library.as_deref().expect("a library"), &deck).expect("kept");
     window.hands.app.with(|webs: &mut Webs, app| webs.side(app, &ids[0], Some(&ids[3])));
     window.settled();
     window
@@ -1485,4 +1512,103 @@ fn the_board_marks_a_card_by_the_rules_in_force() {
     window.hands.app.update_settings(|s| s.genesys = true);
     window.settled();
     assert_eq!(worn(&window), None, "Genesys has no list, and the board says no points");
+}
+
+/// B1251. From a drive slower than a page waits for, the page has the decks as they were last read, and an edit made then wrote
+/// that over what another device had put there, or over the edit before it.
+#[test]
+fn an_edit_made_while_the_disk_is_slow_keeps_the_plans_that_came() {
+    let slow = |window: &mut Window| {
+        let library = window.hands.app.library.as_mut().expect("one");
+        library.ask_each(|_| std::thread::sleep(Duration::from_millis(150)));
+        webs(window, Webs::reread);
+    };
+    // As sync writes it, and as the page then reads it.
+    let comes = |window: &mut Window| {
+        let (id, now) = (window.ids()[0].clone(), kept(window));
+        let theirs = Matchup { id: "m-theirs".into(), name: "Theirs".into(), ..Matchup::default() };
+        let stored = window.deck(&id);
+        let extended = deck_siding::write(stored.extended.as_ref(), &now.with_matchup(theirs));
+        let library = window.hands.app.library.as_deref().expect("one");
+        let entry = &stored.entry;
+        decks::save(library, &id, &entry.name, &entry.deck, extended.as_ref(), &entry.notes, 2).expect("kept");
+        slow(window);
+    };
+    let there = |window: &Window, id: &str| kept(window).by_id(Some(id)).is_some();
+    let theirs = |window: &Window| there(window, "m-theirs");
+    let begun = |against: usize| {
+        let mut window = siding(against);
+        window.hands.app.library.as_mut().expect("one").goes_away(|| ());
+        webs(&mut window, Webs::reread);
+        window
+    };
+
+    let mut window = begun(3);
+    comes(&mut window);
+    window.click("siding:card:main:0");
+    assert!(theirs(&window), "a card marked");
+    slow(&mut window);
+    window.click("siding:card:main:1");
+    let out = plan(&window, 3, Turn::First).out;
+    assert_eq!(out, [card(&window, "main", 0), card(&window, "main", 1)], "two in a row");
+
+    let mut window = begun(1);
+    window.click("siding:to:m:m-river");
+    comes(&mut window);
+    window.click("siding:remove");
+    assert!(theirs(&window) && !there(&window, "m-river"), "a matchup removed");
+    comes(&mut window);
+    window.click("shell:note");
+    assert!(theirs(&window) && there(&window, "m-river"), "and brought back");
+
+    let mut window = begun(1);
+    window.click("siding:new");
+    window.click("opponent:name");
+    window.typed("Lantern");
+    comes(&mut window);
+    window.click("opponent:done");
+    assert!(theirs(&window) && kept(&window).matchups.iter().any(|m| m.name == "Lantern"), "an opponent made");
+
+    let mut window = begun(1);
+    comes(&mut window);
+    let id = window.ids()[0].clone();
+    let copy = webs(&mut window, |webs, app| webs.copy_to_library(app, &id)).expect("copied");
+    let copied = deck_siding::read(window.deck(&copy).extended.as_ref());
+    assert!(copied.by_id(Some("m-theirs")).is_some(), "a copy out of its web");
+}
+
+/// The deck's first card came to stand elsewhere on another device, and the page still draws it first: what is pressed is what is
+/// sided out.
+#[test]
+fn the_card_pressed_is_the_one_sided_though_the_deck_came_anew() {
+    let mut window = siding(3);
+    window.hands.app.library.as_mut().expect("one").goes_away(|| ());
+    webs(&mut window, Webs::reread);
+    let id = window.ids()[0].clone();
+    let pressed = card(&window, "main", 0);
+    let stored = window.deck(&id);
+    let entry = &stored.entry;
+    let mut deck = entry.deck.clone();
+    let other = deck.main.iter().position(|c| *c != pressed).expect("another card");
+    deck.main.swap(0, other);
+    let library = window.hands.app.library.as_deref().expect("one");
+    decks::save(library, &id, &entry.name, &deck, stored.extended.as_ref(), &entry.notes, 2).expect("kept");
+    let library = window.hands.app.library.as_mut().expect("one");
+    library.ask_each(|_| std::thread::sleep(Duration::from_millis(150)));
+    webs(&mut window, Webs::reread);
+    window.click("siding:card:main:0");
+    assert_eq!(plan(&window, 3, Turn::First).out, [pressed]);
+}
+
+/// B1249: a board stacked for a phone that says the Side Deck is empty has the way to the deck, which is where one is put in.
+#[test]
+fn an_empty_side_deck_has_the_way_to_its_deck_on_the_builder() {
+    let (phone, long) = (Form::Phone { tall: true }, (1080, 6000));
+    assert!(!over(phone, long, 2.625, 1).has("siding:builder"), "a Side Deck with cards says nothing of it");
+    let mut window = with_no_side(phone, long, 2.625);
+    says(&window, "The Side Deck is empty.");
+    window.tap("siding:builder");
+    window.settled();
+    assert_eq!(window.hands.shell.page(), PageId::Builder);
+    assert_eq!(window.hands.app.builder.deck_id.as_deref(), Some(window.ids()[0].as_str()));
 }
