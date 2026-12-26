@@ -110,6 +110,14 @@ class DuelReplays(private val d: Duels) {
     /** Why a replay of [record] may not be reviewed now: it is the networked duel still going (R8); else null. */
     fun reviewRefusal(record: DuelRecord): String? = NetReplay.reviewRefusal(d.network.role != null, live(), record.header)
 
+    private var lastKept = 0L
+
+    /** The id of a replay kept now. The Lounge closed keeps every room's game in one millisecond, each in a file of its own (B1271). */
+    private fun nextId(): String {
+        lastKept = maxOf(lastKept + 1, Duels.now())
+        return "r$lastKept"
+    }
+
     /** The duel in play kept as a replay, under [name]; refused, in words, while a networked duel goes on ([keepRefusal]). */
     fun saveReplay(name: String) {
         val g = d.game ?: return
@@ -117,7 +125,7 @@ class DuelReplays(private val d: Duels) {
             d.problem = it
             return
         }
-        val id = "r${Duels.now()}"
+        val id = nextId()
         val record = g.record(name.ifBlank { "Duel of ${duelStamp(Duels.now())}" }, origin?.first, origin?.second, Duels.now())
         d.scope.launch {
             writeReplay(id, record)
@@ -133,19 +141,20 @@ class DuelReplays(private val d: Duels) {
         val g = d.game ?: return
         if (!NetReplay.keepsLeft(g, origin?.second ?: 0)) return
         val now = Duels.now()
+        val id = nextId()
         val record = g.record("Duel of ${duelStamp(now)}", origin?.first, origin?.second, now)
         d.scope.launch {
             val print = DuelCodec.print(record)
             val there = withContext(Dispatchers.Default) { d.store.list(replayDir, ".json").any { f -> DuelCodec.decode(f.text)?.let(DuelCodec::print) == print } }
             if (there) return@launch
-            writeReplay("r$now", record)
+            writeReplay(id, record)
             loadReplays()
         }
     }
 
     /** A game played elsewhere — an Ai vs Ai match (`docs/phases/C.md` §6) — kept as a replay under [name]. */
     fun keepReplay(name: String, g: DuelGame) {
-        val id = "r${Duels.now()}"
+        val id = nextId()
         val record = g.record(name, saved = Duels.now())
         d.scope.launch {
             writeReplay(id, record)

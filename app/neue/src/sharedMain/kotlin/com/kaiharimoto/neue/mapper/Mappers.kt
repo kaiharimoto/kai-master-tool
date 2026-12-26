@@ -44,6 +44,7 @@ import com.kaiharimoto.mastertool.core.duel.mapper.compare.VersionCompare
 import com.kaiharimoto.mastertool.core.duel.mapper.stress.StressRun
 import com.kaiharimoto.mastertool.core.duel.mapper.stress.StressSet
 import com.kaiharimoto.mastertool.core.duel.mapper.stress.StressSuite
+import com.kaiharimoto.mastertool.core.files.FreeId
 import com.kaiharimoto.mastertool.core.files.writeWhole
 import com.kaiharimoto.neue.platform.FileToChange
 import com.kaiharimoto.neue.platform.UnreadableFile
@@ -856,7 +857,7 @@ class Mappers(private val effectsDir: File) {
     /** A preset Ai suggests, kept as Ai's with its reason, and put on screen. */
     fun putAiPreset(p: BoardPreset): Job? {
         val id = deckId ?: return null
-        val kept = p.copy(by = BoardPreset.AI, id = p.id.ifEmpty { "ai${System.currentTimeMillis()}" })
+        val kept = p.copy(by = BoardPreset.AI, id = p.id.ifEmpty { FreeId.at(System.currentTimeMillis(), { own -> presets.byId(own) != null }) { "ai$it" } })
         query = kept
         return setPresets(id) { it.put(kept).copy(chosen = kept.id) }
     }
