@@ -496,8 +496,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "duel-host",
         file: HOST,
-        from: "w.responder == seat && w.entry >= seen",
-        to: "w.responder == seat && w.entry > seen",
+        from: "w.responder == seat && w.entry < seen);",
+        to: "w.responder == seat && w.entry <= seen);",
         what: "a Pass for the window before this one answering this one",
     },
     Mutant {
