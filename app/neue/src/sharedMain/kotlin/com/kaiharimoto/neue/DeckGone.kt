@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue
 
+import com.kaiharimoto.mastertool.core.ai.swarm.SwarmPaths
 import com.kaiharimoto.mastertool.core.library.StartingDeck
 import com.kaiharimoto.neue.ai.forgetDeckLearning
 import com.kaiharimoto.neue.sync.KeptAside
@@ -17,6 +18,7 @@ suspend fun NeueHolders.deckGone(id: String) {
     // Before any file of it goes, what would write one again: the study of a course for it, its exam, a run of its playbook (B342).
     ai.courses.deckGone(id)
     if (playbookSeriesStarted) playbookSeries.deckGone(id)
+    swarmLoses(id)
     // Everything Ai learned about the deck goes with it: one list (W.1a, DeckLearning).
     ai.forgetDeckLearning(id)
     // Its Shootout trials too (1.1.2), and its goldfish's targets and results (Phase D step 4).
@@ -37,4 +39,12 @@ suspend fun NeueHolders.deckGone(id: String) {
     }
     builder.goneBehind(id)
     decksReload++
+}
+
+/**
+ * Heavy Swarm studies the deck [id] no more (B1302). Asked of it where it runs or ever has: a campaign it left running is taken
+ * up as it is switched on, and with none it is not built.
+ */
+suspend fun NeueHolders.swarmLoses(id: String) {
+    if (swarmStarted || withContext(Dispatchers.IO) { ai.files.file(SwarmPaths.ROOT).isDirectory }) swarm.campaigns.deckGone(id)
 }

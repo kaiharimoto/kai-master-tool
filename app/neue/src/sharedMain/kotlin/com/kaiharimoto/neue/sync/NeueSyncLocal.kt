@@ -26,6 +26,7 @@ import com.kaiharimoto.mastertool.core.sync.Was
 import com.kaiharimoto.mastertool.core.web.DeckWeb
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.Note
+import com.kaiharimoto.neue.swarmLoses
 import com.kaiharimoto.neue.ai.GuideArtwork
 import com.kaiharimoto.neue.duel.Duels
 import com.kaiharimoto.neue.platform.FolderNames
@@ -235,6 +236,7 @@ class NeueSyncLocal internal constructor(
             // What another device deletes ends its study here too (B342).
             h.ai.courses.deckGone(id)
             if (h.playbookSeriesStarted) h.playbookSeries.deckGone(id)
+            h.swarmLoses(id)
             // A guide of it on this device's site is not taken down by a sync: the person is told that it is up (B678).
             h.site.deletedElsewhere(id)
             h.builder.goneBehind(id)

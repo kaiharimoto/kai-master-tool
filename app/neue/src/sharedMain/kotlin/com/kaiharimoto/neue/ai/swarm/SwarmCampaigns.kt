@@ -40,6 +40,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import com.kaiharimoto.mastertool.core.ai.swarm.keep.DraftState
 import com.kaiharimoto.mastertool.core.ai.usage.Spend
 import com.kaiharimoto.mastertool.core.async.Background
@@ -63,6 +64,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.job
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 
 /**
@@ -142,6 +144,7 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
      * the deck's running one is returned instead.
      */
     fun start(deck: String, web: String, name: String, decides: List<RouteStep>? = null, writes: List<RouteStep>? = null): Campaign {
+        swarms.found(deck)
         all().firstOrNull { it.deck == deck && view(it.id).state != Campaign.STOPPED }?.let { return it }
         val now = System.currentTimeMillis()
         // The orders the person set on the start card (the provider mix): who decides (the planner and the advisor) and who
@@ -176,13 +179,28 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
      * Stopped for good: its loop cancelled, and with it every unit, judge and three-way it started — they are the loop's
      * children — each unit's crew cancelled as it goes.
      */
-    fun stop(id: String) {
-        append(id) { n -> CampaignEntry(n, System.currentTimeMillis(), CampaignKinds.STOPPED) }
+    fun stop(id: String, why: String = "") {
+        append(id) { n -> CampaignEntry(n, System.currentTimeMillis(), CampaignKinds.STOPPED, why = why) }
         loops.remove(id)?.cancel()
         swarms.units.filterValues { it.campaign == id }.keys.forEach { ai.crews.stop(it) }
         awake()
         // What it had decided and not written down whole is nobody's to look at after this (B481).
         swarms.judgeHandWaiting()
+    }
+
+    /**
+     * The deck [deck] is out of the library, whoever deleted it (B1302): its campaign is stopped for good, and so is a unit started
+     * by hand there; what waited for an advisor asks none. Returns once their loops have ended, for what is kept for the deck to go
+     * next, or after a moment where one will not.
+     */
+    suspend fun deckGone(deck: String) = withContext(Dispatchers.IO) {
+        swarms.lost(deck)
+        val its = all().filter { it.deck == deck && view(it.id).state != Campaign.STOPPED }.map { it.id }
+        val ending = its.mapNotNull { loops[it] }
+        its.forEach { stop(it, DECK_GONE) }
+        swarms.units.filterValues { it.deck == deck }.keys.forEach { ai.crews.stop(it) }
+        withTimeoutOrNull(5_000) { ending.joinAll() }
+        swarms.dropWaiting(deck)
     }
 
     /**
@@ -827,6 +845,9 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
         /** The part kinds whose units work against another deck: their drafts carry it. */
         val AGAINST = setOf(Parts.FIELD, Parts.MATCHUP, Parts.SIDING)
         const val TICK_MS = 30_000L
+
+        /** Why a campaign ended whose deck was deleted. */
+        const val DECK_GONE = "its deck was deleted"
 
         /** A time as the app's lists say it, in the guide's own language. */
         private val WRITTEN = java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm", java.util.Locale.ENGLISH)

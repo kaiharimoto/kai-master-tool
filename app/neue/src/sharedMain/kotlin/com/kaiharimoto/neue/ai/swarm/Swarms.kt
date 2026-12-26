@@ -234,6 +234,24 @@ class Swarms(private val h: NeueHolders) {
     /** A test's seam: called in each [Moment]. */
     internal var moment: (Moment) -> Unit = {}
 
+    /** The decks deleted since the app opened: a unit that was at work there as it went has its draft judged by nobody (B1302). */
+    private val gone = ConcurrentHashMap.newKeySet<String>()
+
+    internal fun lost(deck: String) {
+        gone += deck
+    }
+
+    /** The person starts something on [deck]: it is there again. */
+    internal fun found(deck: String) {
+        gone -= deck
+    }
+
+    /** What still waits of [deck]'s drafts waits no more, and asks no advisor. */
+    internal fun dropWaiting(deck: String) {
+        campaignIds().flatMap(::drafts).filter { it.deck == deck && (it.state == DraftState.WAITING || it.state == DraftState.AWAITING_KEEPER) }
+            .forEach { saveDraft(it.copy(state = DraftState.UNDONE)) }
+    }
+
     private suspend fun judgeHandOnce(): Int {
         var left = 0
         val (hands, others) = campaignIds().partition { it.startsWith(HAND) }
@@ -261,6 +279,7 @@ class Swarms(private val h: NeueHolders) {
      * Returns what came of it in words.
      */
     fun studyLine(deck: String, focus: String) {
+        found(deck)
         lastUnit = "A unit is studying a line…"
         work.launch {
             lastUnit = try {
@@ -434,6 +453,7 @@ class Swarms(private val h: NeueHolders) {
     suspend fun judge(campaign: String, id: String): String = judging.withLock {
         val d = draft(campaign, id) ?: return@withLock "No draft $id."
         if (d.state in DraftState.SETTLED) return@withLock "Draft $id is already ${d.state}."
+        if (d.deck in gone) return@withLock "The deck was deleted: nothing is kept for it.".also { saveDraft(d.copy(state = DraftState.UNDONE)) }
         withContext(Dispatchers.Main) { judgeNow(d) }
     }
 
