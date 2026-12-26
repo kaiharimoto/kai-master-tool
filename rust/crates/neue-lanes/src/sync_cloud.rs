@@ -126,7 +126,11 @@ fn answered(input: &Value) -> Value {
             json!(list(input, "codes").iter().map(|c| outcome(Ok(json!(of(c))))).collect::<Vec<_>>())
         }
         "drive" => http(input, |h| {
-            let token = || maybe(input, "token").map(str::to_string).ok_or_else(|| SyncError::said("Sign in again."));
+            let token = |refused: Option<&str>| {
+                let held = maybe(input, "token");
+                let fresh = maybe(input, "fresh").filter(|_| refused == held);
+                fresh.or(held).map(str::to_string).ok_or_else(|| SyncError::said("Sign in again."))
+            };
             let store = GoogleDriveStore::new(h, &token, text(input, "account"));
             Ok(each(input, &store, &|_| store.device_stamps().map(|s| json!(s))))
         }),

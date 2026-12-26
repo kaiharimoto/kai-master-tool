@@ -69,6 +69,8 @@ struct Kept {
     /// Drive's: how often a new token was asked for, and whether the old ones are let go of.
     tokens: u32,
     signed_out: bool,
+    /// Drive's: a token it takes no more, whatever the hour.
+    taken: Option<String>,
     /// It does not say whose account it is.
     nameless: bool,
     /// What happens while a token is asked for.
@@ -133,6 +135,10 @@ impl Http for Google {
             return say(200, format!(r#"{{"access_token":"access-{n}","refresh_token":"refresh","expires_in":3600}}"#));
         }
         let url = request.url.strip_prefix("https://www.googleapis.com").ok_or(Unreached)?;
+        let bearer = request.headers.iter().find(|(name, _)| *name == "Authorization").map(|(_, value)| value.as_str());
+        if kept.taken.as_ref().is_some_and(|taken| bearer == Some(&*format!("Bearer {taken}"))) {
+            return say(401, "{}".into());
+        }
         if url.contains("/about?") {
             let whose = if kept.nameless { "{}" } else { r#"{"user":{"emailAddress":"rowan@example.com"}}"# };
             return say(200, whose.into());
@@ -692,6 +698,11 @@ fn google_drive_is_signed_in_to_in_the_browser_and_looked_at_cheaply() {
     let root = desk.app().folder.clone().expect("a folder");
     let token = Secrets::new(root, None).get("sync:gdrive").expect("kept");
     assert!(token.contains("access-2") && token.contains("refresh"));
+    // One that Drive takes no more before its hour is up is asked for again too, once (B1166).
+    made.0.lock().expect("kept").taken = Some("access-2".into());
+    sync::sync_now(desk.app());
+    desk.rest();
+    assert!(made.0.lock().expect("kept").tokens == 3 && desk.status().starts_with("Synced at"), "{}", desk.status());
     later(3_600_000);
     made.0.lock().expect("kept").signed_out = true;
     sync::sync_now(desk.app());

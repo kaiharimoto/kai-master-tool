@@ -263,7 +263,7 @@ mod tests {
         let _ = sign_in::exchange(&http, &DRIVE, &client, "c", "v", 1);
         let _ = sign_in::refresh(&http, &DRIVE, &client, &none, 1);
         let _ = sign_in::account(&http, "a");
-        let access = || Ok("a".to_string());
+        let access = |_: Option<&str>| Ok("a".to_string());
         let place = GoogleDriveStore::new(&http, &access, "");
         let _ = (place.device_stamps(), place.stamps("devices"), place.list("blobs"));
         let _ = (

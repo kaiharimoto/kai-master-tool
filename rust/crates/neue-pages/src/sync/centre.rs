@@ -431,13 +431,13 @@ impl Job {
         let client = CloudClient { id: &drive.id, secret: &drive.secret };
         let held: RefCell<Option<CloudTokens>> = RefCell::new(tokens(&self.secrets));
         let clock = self.clock();
-        let access = || {
+        let access = |refused: Option<&str>| {
             let now = clock();
             let asked = || SyncError::Said(format!("Sign in to {} in Settings \u{203a} Sync.", DRIVE.label));
             let mut held = held.borrow_mut();
             // One account's token never opens another's place.
             let current = held.as_ref().filter(|t| t.account == self.prefs.account).ok_or_else(asked)?;
-            if !kotlin::is_blank(&current.access) && current.expires_at > now {
+            if !kotlin::is_blank(&current.access) && current.expires_at > now && Some(&*current.access) != refused {
                 return Ok(current.access.clone());
             }
             let fresh = sign_in::refresh(&*drive.http, &DRIVE, &client, current, now)?;

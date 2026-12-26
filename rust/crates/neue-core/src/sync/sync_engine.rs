@@ -71,8 +71,12 @@ impl ManifestCache {
         self.known.iter().any(|(name, (_, m))| *name != own && has(m))
     }
 
-    /// `put(name, stamp, manifest)`.
+    /// `put(name, stamp, manifest)`. The very list held under another stamp is an older copy, handed out just after the new one was
+    /// named: it is asked for again (B1163).
     pub fn put(&mut self, name: &str, stamp: Option<&str>, manifest: Manifest) {
+        if self.known.get(name).is_some_and(|(was, held)| stamp.is_some_and(|s| s != was) && *held == manifest) {
+            return;
+        }
         match stamp {
             Some(stamp) => self.known.insert(name.to_string(), (stamp.to_string(), manifest)),
             None => self.known.remove(name),
