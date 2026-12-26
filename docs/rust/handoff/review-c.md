@@ -253,3 +253,14 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
   the first finger; `36f520625` (Rust) has `under_ai` say yes where the panel takes all of the page, the same for a menu, and the bound at 360.
   `254b691aa` (B1122): yes. Passed: the nine test files of the pages' it touches or leans on, and Kotlin's `PhoneDialogsTest`,
   `TwoFingersTest` and `NeueUiLawTest`.
+
+## B1258 (hunt/duel) and B1251 to B1256 (rust-work/r68a), 26 December
+
+- **`dfa33f14f`, `8fa2f54d0`** (B1258): yes. `DuelNetTest`, `duel_windows` 2, `duel_net` 43, lanes `duel-table` and `lounge-table` 128 cases.
+- **`21f959b06`** (Kotlin, B1252 to B1255): yes; `AsItStandsTest` 5. `saveExtended` reads and writes in the repository's one turn, and a busy
+  library does both again. Two small things, neither holding it: the backup's three flushes run off the window's thread, and each cancels
+  the save that waits, so an edit made in that instant waits for the next one or the close to be written; and `saveExtended` takes its time
+  before its turn, so its stamp can be older than that of the save it waited for.
+- **`81f590e51`** (Rust, B1251, B1256): not yet, for one thing. A copy on the siding board is named by its place in the deck, and the deck is
+  now read anew between the press and what is made of it: where another device's deck has another order, another card is sided out than the
+  one pressed. [A test and the mend](tests/siding_pressed.patch), with which `siding` passes, 56. The backup half is right; `faults` 18.
