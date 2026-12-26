@@ -3,7 +3,7 @@
 
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -20,7 +20,7 @@ use neue_ai::swarm::review::{STALE, Said};
 use neue_ai::swarm::scheduler::{CHECK, OPPONENT_READ, SEMINAR_READ, STUDY_LINE};
 use neue_ai::swarm::study::{Cut, SETTLED};
 use neue_ai::swarm::unit::{RanCheck, Unit};
-use neue_ai::swarm::{Checked, Home, Local, Swarms, files};
+use neue_ai::swarm::{Checked, Home, Local, Moment, Swarms, files};
 use neue_core::ai::agent_loop::{BackendEvent, TurnRequest};
 use neue_core::ai::chat::{Part, ToolResult};
 use neue_core::ai::crew::claim_board::Claim;
@@ -58,6 +58,9 @@ use crew_room::{Room, answered, answers, connection, held, plain, round, until, 
 
 mod crew_room;
 
+/// What is done in a moment held open.
+type Then = Box<dyn FnOnce() + Send>;
+
 /// What the app knows, as a test has it.
 struct Desk {
     files: AiFiles,
@@ -76,8 +79,9 @@ struct Desk {
     login: Mutex<Vec<bool>>,
     hour: Mutex<Option<i32>>,
     series: Mutex<Option<Arc<Plays>>>,
-    /// What the next end of the loop over waiting drafts does before it ends, and how many there were.
-    ending: Mutex<Option<Box<dyn FnOnce() + Send>>>,
+    /// What is done in the next moment of a kind, before it goes on.
+    then: Mutex<Option<(Moment, Then)>>,
+    /// How often the loop over waiting drafts was about to end.
     ends: AtomicUsize,
 }
 
@@ -181,12 +185,14 @@ impl Home for Desk {
 
     fn changed(&self) {}
 
-    fn hand_loop_ends(&self) {
-        let ending = held(&self.ending).take();
-        if let Some(then) = ending {
+    fn moment(&self, at: Moment) {
+        let then = held(&self.then).take_if(|(moment, _)| *moment == at);
+        if let Some((_, then)) = then {
             then();
         }
-        self.ends.fetch_add(1, Ordering::SeqCst);
+        if at == Moment::HandLoopEnds {
+            self.ends.fetch_add(1, Ordering::SeqCst);
+        }
     }
 }
 
@@ -278,7 +284,7 @@ fn bed() -> Bed {
         login: Mutex::default(),
         hour: Mutex::default(),
         series: Mutex::default(),
-        ending: Mutex::default(),
+        then: Mutex::default(),
         ends: AtomicUsize::new(0),
     });
     let swarms = made(&room, &brains, &desk);
@@ -298,6 +304,23 @@ impl Bed {
 
     fn prefs(&self, change: impl FnOnce(&mut AiPrefs)) {
         change(&mut held(&self.room.desk.prefs));
+    }
+
+    /// `then` is done in the next moment `at`, which is held open until it is.
+    fn at(&self, at: Moment, then: impl FnOnce() + Send + 'static) {
+        *held(&self.desk.then) = Some((at, Box::new(then)));
+    }
+
+    /// The same by another hand: the moment is held open until it is done, or has had long enough and waits for what holds it back.
+    fn beside(&self, at: Moment, then: impl FnOnce() + Send + 'static) {
+        self.at(at, move || {
+            let (done, was) = mpsc::channel();
+            thread::spawn(move || {
+                then();
+                let _ = done.send(());
+            });
+            let _ = was.recv_timeout(Duration::from_millis(500));
+        });
     }
 
     /// Nothing outside the app is reached, so that one advisor may keep what a unit writes.
@@ -935,10 +958,10 @@ fn a_stop_as_the_loop_over_waiting_drafts_ends_is_looked_at() {
             ..entry(&c, 1, JournalOutcome::Waiting)
         });
         let (swarms, id) = (bed.swarms.clone(), c.id.clone());
-        *held(&bed.desk.ending) = Some(Box::new(move || {
+        bed.at(Moment::HandLoopEnds, move || {
             // It runs, so the look passed it by: a campaign that runs looks at its own.
             if stops { swarms.stop(&id) } else { swarms.pause(&id) }.expect("written");
-        }));
+        });
         bed.swarms.judge_hand_waiting();
         until("it is written down", || bed.state(&d) == KEPT);
         // And it ends then, and begins again when it is asked.
@@ -1472,6 +1495,25 @@ fn quiet_hours_ask_nobody_and_the_switch_keeps_the_state() {
     assert_eq!(bed.swarms.view(&c.id).state, RUNNING, "taken up again once it is on and the app is opened");
     let events = held(&bed.room.desk.events).join("\n");
     assert!(events.contains("heavy-swarm switched off: 1 campaign loop(s) stopped, their state kept"), "{events}");
+}
+
+/// A campaign gone on with just as none was seen to run: the computer stays awake for it.
+#[test]
+fn the_computer_stays_awake_for_a_campaign_gone_on_with_as_it_was_let_go() {
+    let bed = bed();
+    let c = Campaign { quiet: Some(QuietHours { from: 22, to: 7 }), ..bed.campaign("deck-awake") };
+    bed.keep(&c);
+    *held(&bed.desk.hour) = Some(23);
+    bed.swarms.go_on(&c.id).expect("written");
+    let id = c.id;
+    bed.prefs(|p| p.swarm_keep_awake = true);
+    bed.swarms.keep_awake_changed(true);
+    assert_eq!(*held(&bed.desk.awake), [true]);
+    let (swarms, its) = (bed.swarms.clone(), id.clone());
+    bed.beside(Moment::NoneRuns, move || swarms.go_on(&its).expect("written"));
+    bed.swarms.pause(&id).expect("written");
+    until("it runs", || bed.swarms.view(&id).state == RUNNING);
+    until("held for it", || *held(&bed.desk.awake) == [true, false, true]);
 }
 
 /// A campaign with `many` drafts held for the person, one that waits for the advisor and a unit queued before a restart, over
