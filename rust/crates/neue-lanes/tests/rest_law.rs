@@ -104,6 +104,7 @@ const SLEEPS: &[(&str, usize, &str)] = &[
     ("neue-ai/src/crews/tray.rs", 1, "for the person's answer, no longer than its time, or until it is stopped"),
     ("neue-ai/src/programs/mod.rs", 3, "for what a command-line app says, until it ends or its time is up"),
     ("neue-ai/src/programs/tree.rs", 2, "once, for an app's last line after its end"),
+    ("neue-ai/src/swarm/campaigns.rs", 1, "for a deleted deck's campaign to end, a few seconds at most"),
     ("neue-ai/src/swarm/mod.rs", 1, "for its turn, until whoever has it is done or it is stopped itself"),
     ("neue-ai/src/talks.rs", 1, "for the conversations' files as the app closes, a few seconds at most"),
     ("neue-android/src/fetch.rs", 1, "between two requests, no faster than the site allows"),

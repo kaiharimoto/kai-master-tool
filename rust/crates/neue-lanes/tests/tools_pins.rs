@@ -140,7 +140,7 @@ const PINS: &[(&str, &str, &str)] = &[
     (
         "tools::learn, playbooks (save)",
         "AiLearn.kt",
-        "3b3c4c917fc93080ddd06b5613b47129d7fef94ec6453cbdfd62c12bfc682339",
+        "63b17b7e55c3c1c70af5905cdff279cf7cee91afe8a026d91347568573b45fbd",
     ),
     (
         "tools::learn (replays)",

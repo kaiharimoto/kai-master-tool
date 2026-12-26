@@ -53,7 +53,7 @@ const LAW: [(&str, &[&str]); 25] = [
 ];
 
 /// Who may have what runs them at all: another name for it would be another way round the list.
-const HOLDS: [&str; 12] = [
+const HOLDS: [&str; 13] = [
     "ai/crew/listed.rs",
     "ai/crew/schedules.rs",
     "ai/crew/start.rs",
@@ -61,6 +61,8 @@ const HOLDS: [&str; 12] = [
     "ai/hands.rs",
     "ai/memory.rs",
     "ai/swarm/journal.rs",
+    // A deck that is deleted, here or on another device, ends what studies it, and decides nothing else.
+    "ai/swarm/mod.rs",
     "ai/swarm/start.rs",
     BLOCK,
     RUNS,
