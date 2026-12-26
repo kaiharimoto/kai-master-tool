@@ -4,11 +4,11 @@
 use neue_core::kotlin;
 use neue_core::present::present_model::{Element, Para, RunStyle};
 use neue_core::present::themes::{Theme, slide_fonts};
-use neue_kit::text::{Raster, asked, from_the_right, read_from_its_side};
+use neue_kit::text::{Raster, asked, byte_of_unit, from_the_right, letter_after, letter_before, read_from_its_side};
 use skia_safe::font_style::{FontStyle, Slant, Weight, Width};
 use skia_safe::textlayout::{
     LineMetrics, Paragraph, ParagraphBuilder, ParagraphStyle, RectHeightStyle, RectWidthStyle, StrutStyle, TextAlign,
-    TextDecoration, TextDirection, TextHeightBehavior, TextStyle,
+    TextDecoration, TextHeightBehavior, TextStyle,
 };
 use skia_safe::{Canvas, Color, Rect};
 
@@ -393,12 +393,6 @@ impl Set {
         boxes.into_iter().map(|one| one.rect).collect()
     }
 
-    /// The box of the letter at `units`, and whether it is read from the right.
-    fn letter(&self, units: std::ops::Range<usize>) -> Option<(Rect, bool)> {
-        let boxes = self.paragraph.get_rects_for_range(units, RectHeightStyle::Max, RectWidthStyle::Tight);
-        boxes.last().map(|one| (one.rect, one.direct == TextDirection::RTL))
-    }
-
     /// `right` is how far right of its box it is painted. A paragraph's first line is never less than the line under it is at
     /// rest, which is seen of words smaller than any slide should have.
     fn new(paragraph: Paragraph, words: String, right: f32) -> Self {
@@ -473,11 +467,15 @@ impl Laid {
         };
         let unit = (at - from).min(set.own);
         let at = set.before + unit;
-        let next = set.letter(at..at + 1).filter(|_| unit < set.own || set.own == 0);
-        let last = (unit > 0 || next.is_none()).then(|| set.letter(at.saturating_sub(1)..at)).flatten();
-        // At the near side of the letter after it, or the far side of the one before where that one is read from the other side.
+        let (before, after) = set.words.split_at(byte_of_unit(&set.words, at));
+        let at = before.encode_utf16().count();
+        let next = letter_after(&set.paragraph, after, at).filter(|_| unit < set.own || set.own == 0);
+        let last = (unit > 0 || next.is_none()).then(|| letter_before(&set.paragraph, before, at).0).flatten();
+        // At the far side of the letter before it, as a field has it, or the near side of the one after it where a line begins.
         let (x, r) = match (last, next) {
-            (Some((r, of)), Some((_, to))) if of != to => (if of { r.left } else { r.right }, r),
+            (Some((r, right)), Some((n, to))) if right != to || r.top.to_bits() == n.top.to_bits() => {
+                (if right { r.left } else { r.right }, r)
+            }
             (_, Some((r, right))) => (if right { r.right } else { r.left }, r),
             (Some((r, right)), None) => (if right { r.left } else { r.right }, r),
             (None, None) => (0.0, Rect::default()),
@@ -591,6 +589,7 @@ mod tests {
     use neue_core::present::present_model::Run;
     use neue_core::present::themes;
     use skia_safe::surfaces;
+    use skia_safe::textlayout::TextDirection;
 
     use super::*;
 
@@ -737,6 +736,48 @@ mod tests {
         });
     }
 
+    /// The far side of the letter at `units`, however many signs it is of.
+    fn far_side(one: &Set, units: std::ops::Range<usize>) -> f32 {
+        let boxes = one.paragraph.get_rects_for_range(units, RectHeightStyle::Max, RectWidthStyle::Tight);
+        let right = boxes[0].direct == TextDirection::RTL;
+        let sides = boxes.iter().map(|b| if right { b.rect.left } else { b.rect.right });
+        sides.reduce(if right { f32::min } else { f32::max }).expect("a side") + one.at.0
+    }
+
+    /// B578: a letter drawn as one of several signs has a box as a whole and none for a part.
+    #[test]
+    fn the_caret_stands_after_an_emoji_of_several_signs() {
+        const LINES: [&[&str]; 6] = [
+            &["a", "b", " ", "\u{1f469}\u{200d}\u{1f680}", "c"],
+            &["\u{1f44d}\u{1f3fd}", "o", "k"],
+            &["\u{1f1eb}\u{1f1f7}", "\u{1f1ef}\u{1f1f5}", "!"],
+            &["a", "\u{2764}\u{fe0f}"],
+            &["a", " ", "e\u{301}", "x", "e\u{301}"],
+            &["\u{5e9}\u{5c1}\u{5b8}", "\u{5dc}", " ", "\u{1f469}\u{200d}\u{1f680}", " ", "o", "e\u{301}"],
+        ];
+        with(themes::PAPER, |set| {
+            for (line, list) in LINES.into_iter().flat_map(|line| [(line, Para::LIST_NONE), (line, Para::LIST_BULLET)])
+            {
+                let laid = set.text(&[Para { list: list.into(), ..para(&line.concat(), 40.0) }], "", 1.0, 1.0, 900.0);
+                let one = &laid.0[0];
+                let (mut unit, mut was) = (0, laid.caret(0).left);
+                for letter in line {
+                    let from = unit;
+                    unit += kotlin::length(letter) as usize;
+                    let stands = laid.caret(unit).left;
+                    let far = far_side(one, one.before + from..one.before + unit);
+                    assert!((stands - far).abs() < 0.6, "{line:?} after {unit}: {stands}, and the letter's end {far}");
+                    for within in from + 1..unit {
+                        let at = laid.caret(within).left;
+                        let between = at >= was.min(stands) - 0.6 && at <= was.max(stands) + 0.6;
+                        assert!(between, "{line:?} at {within}: {at}, not between {was} and {stands}");
+                    }
+                    was = stands;
+                }
+            }
+        });
+    }
+
     /// B578: the caret in words read from the right, alone and among others.
     #[test]
     #[cfg(target_os = "linux")]
@@ -752,8 +793,7 @@ mod tests {
                 assert!(if right { start > 899.0 } else { start < 1.0 }, "{text}: {start}");
                 let one = &laid.0[1];
                 for unit in 1..=long {
-                    let (letter, from_right) = one.letter(unit - 1..unit).expect("a letter");
-                    let far = if from_right { letter.left } else { letter.right } + one.at.0;
+                    let far = far_side(one, unit - 1..unit);
                     let stands = laid.caret(6 + unit).left;
                     assert!((stands - far).abs() < 0.6, "{text} after {unit}: {stands}, and the letter's end {far}");
                 }
