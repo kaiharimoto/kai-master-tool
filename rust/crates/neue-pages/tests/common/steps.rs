@@ -54,11 +54,23 @@ pub struct Asked {
 
 impl Asked {
     pub fn read(part: &str) -> Self {
+        Self::told(&Self::file(part))
+    }
+
+    /// The same, its days said as what they are on the day this runs.
+    pub fn read_today(part: &str) -> Self {
+        Self::told(&said::today(&Self::file(part)))
+    }
+
+    fn file(part: &str) -> String {
         let own = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../fixtures/pages");
         let folder = std::env::var("NEUE_BUILDER_ASKED").unwrap_or_else(|_| own.to_string());
         let file = format!("{folder}/{part}.json");
-        let whole = std::fs::read_to_string(&file).unwrap_or_else(|why| panic!("{file}: {why}"));
-        let all: Value = serde_json::from_str(&whole).expect("JSON");
+        std::fs::read_to_string(&file).unwrap_or_else(|why| panic!("{file}: {why}"))
+    }
+
+    fn told(whole: &str) -> Self {
+        let all: Value = serde_json::from_str(whole).expect("JSON");
         assert_eq!(all["format"], 1);
         let rows = |key: &str| all[key].as_array().expect("a list").clone();
         let payload = |of: &Value| (!of.is_null()).then(|| said::object(&of.to_string()));
