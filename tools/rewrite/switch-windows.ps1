@@ -123,8 +123,12 @@ function Check($version, $isKotlin, $what) {
   if ((Test-Path "$folder\runtime") -ne $isKotlin) { Fail "$what`: the Kotlin app's runtime is $(if ($isKotlin) { 'missing' } else { 'still there' })" }
   $links = @(Shortcuts)
   if ($links.Count -ne 2) { Fail "$what`: $($links.Count) shortcuts: $($links.FullName -join ', ')" }
-  $shell = New-Object -ComObject WScript.Shell
-  foreach ($link in $links) { if ($shell.CreateShortcut($link.FullName).TargetPath -ne $exe) { Fail "$what`: $($link.Name) opens $($shell.CreateShortcut($link.FullName).TargetPath)" } }
+  # By Explorer's own reading of them: WScript.Shell says nothing of a path with letters the computer's old code page lacks.
+  $shell = New-Object -ComObject Shell.Application
+  foreach ($link in $links) {
+    $opens = $shell.NameSpace($link.DirectoryName).ParseName($link.Name).GetLink.Path
+    if ($opens -ne $exe) { Fail "$what`: $($link.Name) opens $opens" }
+  }
   if (-not (As-Before)) { Fail "$what`: a person's files changed" }
   Say "$what`: version $version, one entry, two shortcuts to the same program, a person's files as they were"
 }

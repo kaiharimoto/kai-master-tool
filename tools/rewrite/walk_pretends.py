@@ -35,36 +35,35 @@ fn main() {
 """
 
 
-def run(*words):
-    subprocess.run(words, check=True, capture_output=True)
-
-
 class GitHub:
     """A way out that leads to a made-up GitHub, and nowhere else: a proxy both apps are given."""
 
     def __init__(self, folder, versions, java):
         folder.mkdir(parents=True, exist_ok=True)
         self.trust, self.java, self.asked = folder / "trust.pem", folder / "trust.p12", []
-        key, sign, cert = folder / "key.pem", folder / "ca-key.pem", folder / "cert.pem"
+        # In that folder and by plain names: openssl on Windows opens no path with letters the computer's old code page lacks.
+        def made(*words):
+            subprocess.run(words, check=True, capture_output=True, cwd=folder)
+
         # In a file of its own: what a system's openssl adds by itself is not the same everywhere.
         about = folder / "about"
         about.write_text("[req]\ndistinguished_name=name\nprompt=no\nx509_extensions=ca\n[name]\nCN=A made-up authority\n"
                          "[ca]\nbasicConstraints=critical,CA:TRUE\nkeyUsage=critical,keyCertSign\nsubjectKeyIdentifier=hash\n")
-        run("openssl", "req", "-config", str(about), "-x509", "-newkey", "rsa:2048", "-sha256", "-nodes", "-days", "2",
-            "-keyout", str(sign), "-out", str(self.trust))
+        made("openssl", "req", "-config", "about", "-x509", "-newkey", "rsa:2048", "-sha256", "-nodes", "-days", "2",
+             "-keyout", "ca-key.pem", "-out", self.trust.name)
         # By a name of its own: Windows takes one whose name is its maker's for one signed by itself, and refuses it.
         about.write_text(about.read_text().replace("A made-up authority", "A made-up GitHub"))
-        run("openssl", "req", "-config", str(about), "-newkey", "rsa:2048", "-nodes", "-keyout", str(key), "-out", str(folder / "asks.pem"))
+        made("openssl", "req", "-config", "about", "-newkey", "rsa:2048", "-nodes", "-keyout", "key.pem", "-out", "asks.pem")
         names = ",".join(f"DNS:{host}" for host in HOSTS)
         (folder / "names").write_text(f"subjectAltName={names}\nextendedKeyUsage=serverAuth\nbasicConstraints=CA:FALSE\n")
-        run("openssl", "x509", "-req", "-in", str(folder / "asks.pem"), "-CA", str(self.trust), "-CAkey", str(sign), "-CAcreateserial",
-            "-sha256", "-days", "2", "-extfile", str(folder / "names"), "-out", str(cert))
+        made("openssl", "x509", "-req", "-in", "asks.pem", "-CA", self.trust.name, "-CAkey", "ca-key.pem", "-CAcreateserial",
+             "-sha256", "-days", "2", "-extfile", "names", "-out", "cert.pem")
         if java:
             self.java.unlink(missing_ok=True)
-            run("keytool", "-importcert", "-noprompt", "-alias", "made-up", "-file", str(self.trust), "-keystore", str(self.java),
-                "-storetype", "PKCS12", "-storepass", "made-up")
+            made("keytool", "-importcert", "-noprompt", "-alias", "made-up", "-file", self.trust.name, "-keystore", self.java.name,
+                 "-storetype", "PKCS12", "-storepass", "made-up")
         self.context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-        self.context.load_cert_chain(cert, key)
+        self.context.load_cert_chain(folder / "cert.pem", folder / "key.pem")
         self.releases = [release(tag, version) for tag, version in versions.items()]
         self.server = serve(self.handler())
         self.port = self.server.server_address[1]
