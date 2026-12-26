@@ -17,6 +17,7 @@ import com.kaiharimoto.mastertool.core.sync.SyncedDeck
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.TestHolders
 import com.kaiharimoto.neue.deckGone
+import com.kaiharimoto.neue.opened
 import com.kaiharimoto.neue.sync.NeueSyncLocal
 import com.kaiharimoto.neue.sync.SeenTimes
 import java.io.File
@@ -26,6 +27,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -36,6 +38,8 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -135,6 +139,43 @@ class LessonLosesItsDeckTest {
         profiles.keys.forEach { crews.schedules.delete("sch-$it") }
         crews.written().join()
         profiles.keys.forEach { h.ai.files.file("crews/$it").deleteRecursively() }
+    }
+
+    /** Left after its deck is gone, it puts nothing of that deck before the person, whose Undo would write the guide again. */
+    @Test
+    fun itsReviewHasNothingOfADeckThatIsGone() = app { h, model ->
+        val lamps = h.kept("Lamps")
+        val guide = AiMemory.path(MemoryKind.GUIDE, lamps)
+        h.ai.files.write(guide, "# Guide\n\n- Go second.\n")
+        h.learns(lamps, model)
+        withContext(Dispatchers.Main) {
+            h.ai.tuneBefore = h.ai.reviewSnapshot()
+            h.deps.deckRepository.delete(lamps)
+            h.deckGone(lamps)
+            h.ai.completeTuning()
+        }
+        assertFalse(guide in h.ai.review.orEmpty().map { it.path })
+        withContext(Dispatchers.Main) { if (h.ai.review != null) h.ai.undoReview() }
+        assertNull(h.ai.files.read(guide))
+    }
+
+    /** The run that deletes the deck is the one that ends with it (B1303): the rest of what goes with the deck still goes. */
+    @Test
+    fun aDeckDeletedByTheRunItEndsIsGoneWhole() = app { h, model ->
+        val (lamps, ponds) = h.kept("Lamps") to h.kept("Ponds")
+        val guide = AiMemory.path(MemoryKind.GUIDE, lamps)
+        h.ai.files.write(guide, "# Guide\n\n- Go second.\n")
+        h.builder.opened(lamps)
+        h.learns(lamps, model)
+        val run = CoroutineScope(Dispatchers.Main).launch {
+            // The run's own job is what a Stop cancels.
+            h.ai.job = coroutineContext.job
+            h.deps.deckRepository.delete(lamps)
+            h.deckGone(lamps)
+        }
+        withTimeout(20_000) { run.join() }
+        assertNull(h.ai.files.read(guide))
+        assertNotEquals(lamps, h.builder.deckId, "$ponds or another")
     }
 
     /** What its conversation goes on to write is refused in words, and no file of the deck begins again. */

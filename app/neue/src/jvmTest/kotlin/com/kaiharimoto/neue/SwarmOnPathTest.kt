@@ -325,6 +325,26 @@ class SwarmOnPathTest {
         }
     }
 
+    /** A backup put the deck back, and its campaign, which the person goes on with: what that studies is judged, as before. */
+    @Test
+    fun aCampaignPutBackWithItsDeckIsJudgedAgain() = runBlocking {
+        val h = TestHolders.make(scope)
+        on(h)
+        val deck = "deck-back-" + UUID.randomUUID().toString().take(6)
+        suspend fun kept() = h.deps.deckRepository.save(deck, deck, Deck(List(40) { CardId(12580477) }, emptyList(), emptyList()))
+        kept()
+        val c = atRest(h, deck)
+        h.deps.deckRepository.delete(deck)
+        h.deckGone(deck)
+        kept()
+        h.swarm.campaigns.resume(c.id)
+        val d = principleDraft(c, deck)
+        h.swarm.saveDraft(d)
+        val said = h.swarm.judge(c.id, d.id)
+        h.swarm.campaigns.stop(c.id)
+        assertFalse("The deck was deleted" in said, said)
+    }
+
     /** The same with Heavy Swarm switched off and nothing of it built since the app opened: it is not taken up as it is switched on. */
     @Test
     fun aCampaignAtRestEndsWithItsDeckToo() = runBlocking {
