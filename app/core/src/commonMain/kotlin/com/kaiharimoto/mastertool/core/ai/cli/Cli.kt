@@ -287,6 +287,10 @@ class ClaudeStream {
     var turnings: Int = 0
         private set
 
+    /** How often it called a tool, the app's own among them, which no [BackendEvent.ToolSeen] tells of (B1216). */
+    var calls: Int = 0
+        private set
+
     /** The plan said no more for now (`rate_limit_event`, `rejected`): its own word, never the model's. */
     private var limited = false
 
@@ -368,6 +372,7 @@ class ClaudeStream {
                             if (!streamedThisMessage) words(whole, out)
                         }
                         "tool_use" -> {
+                            calls++
                             val name = block.str("name") ?: ""
                             // The app's own tools are shown by the app as it runs them.
                             if (!name.startsWith(CliNames.CLAUDE_PREFIX)) {

@@ -173,10 +173,11 @@ class CliBackend(
             AiDesk.lines(launch.args, launch.stdin, workDir, launch.env, feed).collect { line ->
                 when (line) {
                     is ProcessLine.Out -> {
+                        val called = claude.calls
                         val events = if (wire == Wire.CLAUDE_CLI) claude.line(line.text) else codex.line(line.text)
                         val at = clock()
                         told.withLock {
-                            unread.line(claude.steps + codex.steps, claude.turnings, events.any { it is BackendEvent.ToolSeen }, at)?.let { send(BackendEvent.Taken(it)) }
+                            unread.line(claude.steps + codex.steps, claude.turnings, claude.calls > called, at)?.let { send(BackendEvent.Taken(it)) }
                         }
                         events.forEach {
                             if (it is BackendEvent.Session) named = true

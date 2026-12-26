@@ -301,7 +301,7 @@ internal object ParityAiServers {
     private fun streamed(claude: Boolean, lines: List<String>): List<String>? = runCatching {
         val c = ClaudeStream()
         val x = CodexStream()
-        lines.map { l -> (if (claude) c.line(l) else x.line(l)).map { clean(heard(it)) }.toString() + if (claude && c.begun) " begun" else "" } + (if (claude) "${c.finished?.let(::heard)} ${c.served} used ${c.used} steps ${c.steps} turnings ${c.turnings}" else "${x.finished?.let(::heard)} steps ${x.steps}")
+        lines.map { l -> (if (claude) c.line(l) else x.line(l)).map { clean(heard(it)) }.toString() + if (claude && c.begun) " begun" else "" } + (if (claude) "${c.finished?.let(::heard)} ${c.served} used ${c.used} steps ${c.steps} turnings ${c.turnings} calls ${c.calls}" else "${x.finished?.let(::heard)} steps ${x.steps}")
     }.getOrNull()
 
     private fun delta(text: String) = """{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"$text"}}}"""
