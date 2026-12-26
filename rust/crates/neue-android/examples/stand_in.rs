@@ -4,23 +4,56 @@
 //!     cargo run -p neue-android --example stand_in -- <folder> <width> <height> <density>
 //!
 //! `at down|move|up <x> <y>`, `key <name>`, `ctrl <name>`, `type <words>`, `back`, `home`, `front`, `held lying|upright`,
-//! `letters <how large>`, `keyboard <pixels it stands high>`, `wait <ms>`, `picture <file>`, `say`: what stands on the page. Its folder is read and written as the phone's is. Killed, it
+//! `letters <how large>`, `keyboard <pixels it stands high>`, `wait <ms>`, `picture <file>`, `say`: what stands on the page, and
+//! `lends <folder>`: the folder chosen for sync, `words`: what of it a reader of the screen is told, as `uiautomator` has it on a phone. Its folder is read and written as the phone's is. Killed, it
 //! writes nothing more, as an app Android ends does not.
+//!
+//! With `NEUE_TAKES_OVER=<version>` it is the app itself put over the Kotlin one: the folder is what Android gives an app, with the
+//! Kotlin app's `files` and `databases` in it, made up, and is taken over as the switch does. Then it syncs with a folder too.
 
 use std::io::{BufRead, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use neue_android::{keys, named};
 use neue_core::layout::form_factor::ScreenOrientation;
+use neue_core::sync::http::Http;
+use neue_core::sync::sync::{SyncError, SyncStore};
 use neue_host::{Host, builder, seed};
 use neue_kit::fonts::Fonts;
 use neue_pages::builder::Form;
 use neue_pages::desk::Input;
 use neue_pages::fingers::{Finger, FingerPhase};
+use neue_pages::{backups, sync};
 use neue_profile::DataRoot;
+use neue_store::folder_place::FolderPlace;
 use neue_store::secrets::Secrets;
 use skia_safe::{Data, EncodedImageFormat, Image, Surface, surfaces};
+
+/// A sync's one place, a folder: Android's own way to one is the system's to lend.
+struct AFolder;
+
+impl sync::Ways for AFolder {
+    fn folder(&self, folder: &str) -> Result<Box<dyn SyncStore>, SyncError> {
+        Ok(Box::new(FolderPlace::new(Path::new(folder))))
+    }
+    fn folder_label(&self, folder: &str) -> String {
+        Path::new(folder).file_name().map_or_else(String::new, |name| name.to_string_lossy().into_owned())
+    }
+    fn web_dav(&self, _: &str) -> Result<Box<dyn Http>, String> {
+        Err("Not here.".into())
+    }
+    fn drive(&self) -> Option<sync::Drive> {
+        None
+    }
+    fn come_back(&self, _: &str, _: &str, _: &dyn Fn() -> bool) -> Result<String, SyncError> {
+        Err(SyncError::said("Nobody came back."))
+    }
+    fn random(&self, length: usize) -> Result<String, SyncError> {
+        Ok("r".repeat(length))
+    }
+}
 
 struct Phone {
     host: Host,
@@ -133,6 +166,22 @@ impl Phone {
         )
     }
 
+    /// What a reader of the screen is told of the page: a thing an entry, its kind, where it stands, and its words. What a list does not
+    /// show now is not among it, as `uiautomator` leaves it out.
+    fn words(&self) -> String {
+        let (wide, tall) = (f64::from(self.size.0), f64::from(self.size.1));
+        let told = self.host.tell();
+        let things = told.nodes.iter().filter_map(|(_, node)| {
+            let words = [node.label(), node.value()].into_iter().flatten().find(|words| !words.is_empty())?;
+            let at = node.bounds()?;
+            let (l, t, r, b) = (at.x0.max(0.0), at.y0.max(0.0), at.x1.min(wide), at.y1.min(tall));
+            let words = words.replace(['\n', '\u{1e}', '\u{1f}'], " ");
+            let off = if node.is_disabled() { "off" } else { "" };
+            (r > l && b > t).then(|| format!("{:?}{off}\u{1f}{l:.0},{t:.0},{r:.0},{b:.0}\u{1f}{words}", node.role()))
+        });
+        things.collect::<Vec<_>>().join("\u{1e}")
+    }
+
     fn does(&mut self, line: &str) -> Result<String, String> {
         let mut words = line.splitn(2, ' ');
         let (what, rest) = (words.next().unwrap_or_default(), words.next().unwrap_or_default());
@@ -171,6 +220,8 @@ impl Phone {
                 std::fs::write(rest, data.as_bytes()).map_err(|why| why.to_string())?;
             }
             "say" => return Ok(self.says()),
+            "words" => return Ok(self.words()),
+            "lends" => sync::folder_chosen(&mut self.host.app, rest),
             "met" => {
                 return Ok(self.host.shell.take_chosen().map_or_else(|| "nothing".to_string(), |name| name.clone()));
             }
@@ -186,7 +237,13 @@ fn main() -> Result<(), String> {
     let [folder, width, height, density] = &given[..] else { return Err("folder, width, height, density".into()) };
     let number = |text: &String| text.parse::<f32>().map_err(|why| format!("{text}: {why}"));
     let folder = PathBuf::from(folder);
-    let root = DataRoot::open_at(&folder).map_err(|why| why.to_string())?;
+    let version = std::env::var("NEUE_TAKES_OVER").ok();
+    let opened = if version.is_some() { DataRoot::open_taken_apk_at(&folder) } else { DataRoot::open_at(&folder) };
+    let root = opened.map_err(|why| why.to_string())?;
+    let began = match &version {
+        Some(version) => neue_store::start::begin(&root, version).map_err(|why| why.to_string())?,
+        None => neue_store::start::Began::AsEver,
+    };
     let scene = folder.with_file_name("scene");
     if scene.is_dir() {
         seed::seed(&root, &scene, 1_797_893_759_000)?;
@@ -204,6 +261,12 @@ fn main() -> Result<(), String> {
         }
     }
     let secrets = Secrets::new(root.clone(), None);
+    if let Some(version) = version {
+        host.app.version = version;
+        backups::began(&mut host.app, &began);
+        host.restarted(&root);
+        sync::reached_by(&mut host.app, Arc::new(AFolder), secrets.clone());
+    }
     neue_runs::talk::answers(&mut host.app, root, secrets, &neue_runs::Place::desk());
     let surface = surfaces::raster_n32_premul((1, 1)).ok_or("a surface")?;
     let mut phone =
