@@ -641,4 +641,7 @@ B1274 to B1277: yes, at `83f4c78aa` (Kotlin) and `5089d5c8c` (Rust). The keyboar
 Entry 113, a damaged backup (`7564523ffa`), round 1, not yet: a file cut between a campaign and its log puts the campaign back over one at
 work; a course without its notes; and the words do not say that what comes back replaces what is here.
 
-Expected: round 2 of entry 113, and usability's mends of the eleven, to be tried again.
+Entry 113: yes, at `58f3019e64`. Entry 118 (`30911ac4ef`), round 1, not yet: after ten hands the sentence names a card that three others
+beat on the same page.
+
+Expected: round 2 of entry 118, and usability's mends of the eleven, to be tried again.
