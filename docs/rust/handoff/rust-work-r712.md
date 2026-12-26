@@ -420,3 +420,25 @@ real browsers. It needs xvfb, openbox, xdotool, imagemagick, a C compiler and Pl
   hand on the page and played, a best of three with siding on both, the loser's choice, and a watcher from the door to the match's end.
   Its faults are B1144 to B1149, mended. A watcher's page that was reloaded comes back to the table.
 - **Not walked**: WebKit and Firefox; Kotlin's page, which cannot be built here.
+
+## The week of the switch, as a friend in the Lounge sees it (26 December)
+
+Walked in Chromium at one address and one data folder: Kotlin's host with the page out of neue-v1.3.6's own installer, then the Rust host, then
+Kotlin's again. The Kotlin host was this branch's, not 1.3.6's own.
+
+| | Kotlin's page, the Rust app opens | The Rust page, Kotlin's app opens |
+|---|---|---|
+| kai's app closes | "kai closed the Lounge" and *Join again*, nothing of a hand left on the screen; ended by force, "Reconnecting…" | The same words; not ended by force there |
+| It opens again | *Join again* now says to reload and type the passcode | *Join again* asks for the passcode in the page |
+| Name and decks kept | There, under the token the browser kept | There |
+| A duel under way | Over for its players; the host keeps it, as at any closing | The same |
+| A deck half built | Lost as the Lounge closes: 1.3.6's page lets go of it. Kotlin's page since then holds it | Still open, as it was left |
+| A reload | Always brings the page of the app that is there, and cures all of it | The same |
+
+- **For kai to know before the switch**: a friend building a deck saves it first; everybody types the passcode once more.
+- Nothing hidden was shown and nobody came in without the passcode. An old page that is let in, by the passcode typed in another tab, plays.
+- `LOUNGE_DIR` and `LOUNGE_STOP` (`neue-app/src/lounge/browser.rs`) let another walk go on from a folder. Kotlin's side was a throwaway copy of
+  `LoungeBrowserHarness` with the same two, not kept.
+- **Not walked**: through Cloudflare's tunnel; a phone's browser that put the page to sleep over the switch; WebKit and Firefox.
+- `Web.kt` can be compiled here after all, alone, with `kotlin-compiler-embeddable`'s `K2JSCompiler -Xwasm` against the browser library in
+  Gradle's cache: its file chooser was run so in Chromium. `DecksPage.kt` and `GuestApp.kt` need Compose's and wait for CI.
