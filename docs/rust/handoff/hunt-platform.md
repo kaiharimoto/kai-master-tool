@@ -165,6 +165,9 @@
 - **B1125** (hunt/pages `8a8a2f1d5`, a second start brings the window up): not yet. As the app closes, `Listens::stop` takes `neue.open` away on the
   window's thread before the deck and the settings are asked to be kept. On a frozen disk, a card taken out just before: the window never says that the
   drive is slow, and the last line does not say that the deck was not kept. With the file left until after the close both are said. The rest is right.
+- **Kotlin's window on the Mac runner** (51930312097) was red by the walk: between the menu bar and the Dock there are 684 points, the least window takes
+  680 and the whole width, so macOS moves it up from 40 to 29 and calls it zoomed. The walk places it in the room there is, and says there that whether it
+  is kept as maximised cannot be judged. With the Dock hidden (`rust-window-walk.yml`, the lead's) it would be judged in full. Whole on Linux; not run on a Mac.
 - **Next**: the walks of the lead's runs, and what the readers send back.
 
 ## For `docs/IMPROVEMENTS.md`, for kai to choose
