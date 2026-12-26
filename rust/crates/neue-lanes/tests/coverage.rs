@@ -2766,6 +2766,7 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("duel/ai/brief.rs", "FULL", "viewer answers it as everything, which Provenance::seal and DuelFork::source read"),
     ("duel/ai/brief.rs", "OPPONENT", "viewer answers it as the other seat, which DuelFork::source reads"),
     ("duel/ai/brief.rs", "viewer", "Provenance::seal and DuelFork::source read a knowledge's seat through it"),
+    ("motion/zen.rs", "at_least", "ZenStage::of is it with a least size, which zen asks"),
     ("duel/battle.rs", "HOW", "DuelBattle::actions writes each destroyed monster's move with it"),
     ("duel/battle.rs", "atk", "outcome reads an attacker's and a target's ATK through it"),
     ("duel/battle.rs", "def", "outcome reads a target's DEF through it"),
