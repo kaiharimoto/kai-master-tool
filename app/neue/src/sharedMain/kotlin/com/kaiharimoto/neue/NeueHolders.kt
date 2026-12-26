@@ -489,7 +489,10 @@ class NeueHolders(
      * Every Forbidden & Limited list by date (1.1.1): read from Yugipedia into `<data>/banlists/`, a cache this device
      * keeps for itself — for Ai's `banlist`, `validate_deck`'s `as_of` and a world's `ygo.banlist`.
      */
-    val banlists: BanlistCenter by lazy { BanlistCenter(java.io.File(Platform.dataDir, "banlists")) }
+    val banlists: BanlistCenter by lazy { BanlistCenter(java.io.File(Platform.dataDir, "banlists"), banlistsFrom) }
+
+    /** What answers for Yugipedia where the lists are asked for, set before they are first; null is the network (the tests' is none). */
+    internal var banlistsFrom: (suspend (String) -> String)? = null
 
     /** Backups (1.0.69): made when a new version first opens and weekly; exported, restored. */
     val backups: BackupCenter by lazy { BackupCenter(this) }
