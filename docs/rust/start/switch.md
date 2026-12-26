@@ -89,7 +89,7 @@ Not in `app/`, and just as needed: `tools/mapper-train/` is built into `neue-pri
 | `cargo xtask stored`, which writes `stored/generated.rs` from Kotlin's `stored-schema` | No: the Rust file is the truth then, and the command would undo it | Goes. `cargo xtask kept <tag>` holds the file to the last release's |
 | `traced-art`, `kotlin-chars` and `cargo xtask traced`, `tables`: numbers written into the code from Kotlin's | No | The commands go. The lanes may stay |
 | **The wrong ports**: 59,000 lines (`neue-lanes/src/mutants/`), 40 minutes on 12 machines | Yes: they show that a lane would notice. But every change to a line one names has to move it | Stay for the formats, sync, the duel's rules, hidden cards, tiers and evidence. For the rest, stop asking at each push; run weekly, and drop one when its line goes |
-| `coverage.rs`: every public function asked by a lane | Yes, as "every rule is tested" | Stays, and takes a unit test as an answer |
+| `coverage.rs`: every public function asked by a lane | Yes, as "every rule is tested" | Stays as it is. A new file with a test of its own that asks all it offers stands in its list `OWN` |
 | **The pins**: 36 files, 19,000 lines, each a line of Kotlin's | No | Go with `app/`, and `tools/rewrite/pins.py` with them. They fail on the day `app/` does |
 | Random inputs from Kotlin (`--stirred`), the engine's trace, the ladder's and Mapper's gates, the exchange of databases | No: each compares with a Kotlin that runs | Go, but for one engine trace, one ladder book and one set of the Mapper's maps, kept in `fixtures/whole/`: they are the only whole ones there are |
 | `fixtures/ui/`: Kotlin's pictures and the words on them, 241 MB | Yes, as what the app looks like. Any page that changes needs new ones | Stay, written by the test that holds them ([below](#what-had-to-be-built)) |
@@ -141,7 +141,7 @@ thing it does, so a tree without the line is half done. After a machine that wen
 - **Two patches are made anew on the last tree before the switch**, since neither goes on by itself any more (tried on `c93e80b3c`):
   `docs/rust/handoff/cover-between-turns.patch` (no. 112 of `docs/IMPROVEMENTS.md`, whole; three files of the duel's page have moved) and
   `docs/rust/handoff/review-history.patch` (the stored half of no. 80; one place in `coverage.rs`). Both were written on `rust-work/r67c` on 25
-  December, as trials of these pages by somebody new to them, and the first lines of each say what it leaves out. Neither is needed for the switch.
+  December, as trials of these pages by somebody new to them, and the first lines of each say what it leaves out. Neither is needed for the switch. A third, `shootout-looks-best.patch` (no. 118, its first half), is for after `switched.sh` and goes on as it is.
 - What is owed in [workflows](workflows.md).
 - `cargo xtask traced`, `tables` and `exchange` still build and have nothing to compare with.
 - `tools/chessy/ears.py` and `tools/avatar/gen.py` write Kotlin files: they have to write the Rust ones.

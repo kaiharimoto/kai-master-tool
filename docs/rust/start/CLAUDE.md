@@ -121,8 +121,9 @@ a line in its `shots.json`, most often with a flag of its own that `neue-pages/t
 answers them. A picture written here is held to every word and every pixel's bound. An older one, drawn by the Kotlin app, is allowed what
 `tests/common/compare.rs` names. Never widen a bound or drop a state to pass.
 
-A new public function of `neue-core` or `neue-store` is asked by a lane or stands in a list with the reason
-(`THROUGH` in `neue-lanes/tests/coverage.rs`). A unit test beside it is as good a reason as any.
+**A new public function of `neue-core` or `neue-store` is asked by a lane**, or `neue-lanes/tests/coverage.rs` is red. Most often one line more in the
+lane's runner does it, and `--write`. What an asked function reaches may stand in `THROUGH` there instead, with the reason, but only if `neue-core` or a
+file listed under `users` calls it. A file that has no Kotlin before it stands in `OWN`, with the test that asks all it offers.
 `neue-lanes/src/mutants/` lists wrong versions of the code that a lane must notice. If you change a line one of them names,
 `neue-lanes --test stale` says so: move it to the line as it reads now, never delete it to pass.
 
