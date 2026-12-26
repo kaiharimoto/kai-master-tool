@@ -63,9 +63,16 @@ fn a_person_puts_a_field_spell_over_their_own_by_every_way() {
             made(&g, &r.actions, new, up, &format!("{verb:?} {zone:?} {:?}", r.problem));
         }
     }
-    for (line, up) in
-        [("e h1", false), ("a h1", true), ("place h1", true), ("e h1 fz", false), ("place h1 in fz", true)]
-    {
+    let lines = [
+        ("e h1", false),
+        ("a h1", true),
+        ("place h1", true),
+        ("e h1 fz", false),
+        ("place h1 in fz", true),
+        ("m h1 fz", true),
+        ("h1 to fz", true),
+    ];
+    for (line, up) in lines {
         let Parsed::Actions(p) = command::parse(line, s, 0, &catalog, 7, false).expect("read") else {
             panic!("{line} is read")
         };

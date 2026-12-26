@@ -794,7 +794,15 @@ pub fn actions(
     if with.over
         && kind == CardKind::FieldSpell
         && !matches!(from, Place::Zone(_))
-        && matches!(v, DuelVerb::Summon | DuelVerb::Special | DuelVerb::Set | DuelVerb::Activate | DuelVerb::Place)
+        && matches!(
+            v,
+            DuelVerb::Summon
+                | DuelVerb::Special
+                | DuelVerb::Set
+                | DuelVerb::Activate
+                | DuelVerb::Place
+                | DuelVerb::Move
+        )
         && let Some(first) = replaced(s, seat, &with.zone.unwrap_or(Zone { seat, kind: ZoneKind::Field, index: 0 }))?
         && let Outcome::Ok(next) = rules::apply(s, &first, Some(seat))?
     {
