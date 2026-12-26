@@ -56,7 +56,7 @@ fn the_arrow_goes_once_its_battle_is_applied() {
     let answered = did(&did(&open, DuelAction::ChainAdd(link), 1), DuelAction::ChainResolve, 1);
     for g in [&open, &answered] {
         assert_eq!(DuelBattle::arrow(g).as_ref(), Some(&standing));
-        assert_eq!(sent(None, g, None).as_ref(), Some(&standing), "come to in the middle of it");
+        assert_eq!(sent(None, g, None), None, "come to in the middle of it, nobody says whether it was applied");
     }
     assert_eq!(sent(Some(&start), &open, None).as_ref(), Some(&standing));
     assert_eq!(sent(Some(&open), &answered, Some(&standing)).as_ref(), Some(&standing));
