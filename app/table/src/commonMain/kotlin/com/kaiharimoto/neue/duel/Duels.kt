@@ -7,7 +7,9 @@ import androidx.compose.runtime.setValue
 import com.kaiharimoto.mastertool.core.async.Background
 import com.kaiharimoto.mastertool.core.async.OneAtATime
 import com.kaiharimoto.mastertool.core.board.DuelPhase
+import com.kaiharimoto.mastertool.core.duel.Attack
 import com.kaiharimoto.mastertool.core.duel.DuelAction
+import com.kaiharimoto.mastertool.core.duel.DuelBattle
 import com.kaiharimoto.mastertool.core.duel.dice.Toss
 import com.kaiharimoto.mastertool.core.duel.DuelCardInfo
 import com.kaiharimoto.mastertool.core.duel.DuelCatalog
@@ -437,6 +439,13 @@ class Duels(val store: DuelStore) {
             if (!guest) match.live?.let { return it }
             val r = replayer.replay ?: return if (guest) network.remote else game
             return replayer.shown(r)
+        }
+
+    /** The attack whose arrow stands on what is [shown] ([DuelBattle.arrow]): a guest has no log, and its table keeps it. */
+    val attackShown: Attack?
+        get() {
+            val g = shown ?: return null
+            return if (g === network.remote) network.attack else DuelBattle.arrow(g)
         }
 
     // ---- Ai vs Ai (`docs/phases/C.md` §6): DuelMatches ---------------------------------------------------------------

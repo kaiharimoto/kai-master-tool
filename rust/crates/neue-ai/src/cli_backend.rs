@@ -141,12 +141,17 @@ impl Stream {
         }
     }
 
-    /// Codex's queue is not looked at.
     /// How often what it reads next was settled anew. Codex is handed its one message and no more.
     fn turnings(&self) -> usize {
         if let Self::Claude(stream) = self { stream.turnings() } else { 0 }
     }
 
+    /// How often it called a tool, the app's own among them, for the same.
+    fn calls(&self) -> usize {
+        if let Self::Claude(stream) = self { stream.calls() } else { 0 }
+    }
+
+    /// Codex's queue is not looked at.
     fn begun(&self) -> bool {
         matches!(self, Self::Claude(stream) if stream.begun())
     }
@@ -280,8 +285,9 @@ impl CliBackend {
                 Next::Quiet => {}
                 Next::Stopped => return None,
                 Next::Line(line) => {
+                    let called = stream.calls();
                     let events = stream.line(&line);
-                    let calls = events.iter().any(|e| matches!(e, BackendEvent::ToolSeen { .. }));
+                    let calls = stream.calls() > called;
                     if let Some(left) = unread.line(stream.steps(), stream.turnings(), calls, clock())
                         && emit(BackendEvent::Taken(left)).is_break()
                     {

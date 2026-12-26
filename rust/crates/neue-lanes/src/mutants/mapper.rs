@@ -745,8 +745,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "mapper-compare",
         file: PAIRED,
-        from: "        let bound = 1.0 - 0.025_f64.powf(1.0 / f64::from(n));",
-        to: "        let bound = 1.0 - 0.05_f64.powf(1.0 / f64::from(n));",
+        from: "        let bound = 1.0 - pow(0.025, 1.0 / f64::from(n));",
+        to: "        let bound = 1.0 - pow(0.05, 1.0 / f64::from(n));",
         what: "the bound for no change at 90 %, not 95 %",
     },
     Mutant {

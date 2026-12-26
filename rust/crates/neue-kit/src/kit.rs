@@ -657,7 +657,8 @@ impl Kit {
         // its value, never as words drawn.
         let mut own = self.nu_text(value, role, self.colors.ink, Some(1), TextAlign::Left);
         set_typing(&mut own, value, None, None, None);
-        let text = Node::stack((Bias::START, Bias::CENTER), vec![own])
+        let start = if crate::text::from_the_right(value) { Bias::END } else { Bias::START };
+        let text = Node::stack((start, Bias::CENTER), vec![own])
             .with(Modifier::FillMaxWidth)
             .with(Modifier::HeightIn(height, INFINITY))
             .outside(vec![Modifier::FillMaxWidth, Modifier::Editable(value.to_string()), Modifier::Silent]);

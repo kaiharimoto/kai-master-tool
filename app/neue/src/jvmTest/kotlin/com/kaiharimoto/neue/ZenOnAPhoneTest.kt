@@ -7,6 +7,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.graphics.PixelMap
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalDensity
@@ -33,6 +34,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlin.math.abs
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -91,6 +93,36 @@ class ZenOnAPhoneTest {
         val rows = (0 until 40).count { i -> drawn(pixels, deck, (i + 0.5f) / 40) }
         assertTrue(rows >= 33, "$rows of 40 lines of the deck are drawn, $at")
         assertTrue(drawn(pixels, deck, 0.03f) && drawn(pixels, deck, 0.97f), "its first row and its last, $at")
+
+        // On its way back its foot is over the dock as much as its head (B1058).
+        runOnUiThread { zen.asleep = false; zen.deep = 0.7f }
+        mainClock.advanceTimeBy(100)
+        waitForIdle()
+        // A deck that scrolls runs past the window on the way: what is in the window of it.
+        val half = lerp(zen.deck, deck, 0.7f)
+        val back = onRoot().captureToImage().toPixelMap()
+        val lines = (0 until 40).map { (it + 0.5f) / 40 }.filter { half.top + half.height * it in 0f..high - 1f }
+        val still = lines.count { drawn(back, half, it) }
+        assertTrue(still >= lines.size * 0.8f, "$still of ${lines.size} lines of the deck are drawn as it comes back, $at")
+
+        // With no place to come back to, under a dock at Pool, it goes as the pool comes: next to nothing of it is left to go at once.
+        if (high > wide && stop == PoolStop.FULL) {
+            fun page(): PixelMap = onRoot().captureToImage().toPixelMap()
+            runOnUiThread { zen.quiet = 0f; zen.deep = 0.02f }
+            mainClock.advanceTimeBy(100)
+            waitForIdle()
+            val last = page()
+            runOnUiThread { zen.deep = 0f }
+            mainClock.advanceTimeBy(100)
+            waitForIdle()
+            val rest = page()
+            var moved = 0
+            for (x in 0 until wide step 3) for (y in 0 until high step 3) {
+                val (a, b) = last[x, y] to rest[x, y]
+                if (maxOf(abs(a.red - b.red), abs(a.green - b.green), abs(a.blue - b.blue)) > 0.16f) moved++
+            }
+            assertTrue(moved < wide * high / 9 / 50, "$moved pixels at once, $at")
+        }
 
         // And back, as it was.
         runOnUiThread { zen.asleep = false; zen.quiet = 0f; zen.deep = 0f }

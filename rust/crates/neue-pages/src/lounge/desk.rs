@@ -62,7 +62,7 @@ pub fn open(app: &mut App) {
     if app.top_dialog().is_some_and(|d| d.title(app) == TITLE) {
         return;
     }
-    let library = app.library.as_ref().and_then(|library| decks::all(library).ok()).unwrap_or_default();
+    let library = app.library.as_deref().and_then(|library| decks::all(library).ok()).unwrap_or_default();
     let mut library: Vec<StoredDeck> = library;
     library.sort_by_key(|d| std::cmp::Reverse(d.entry.updated_at));
     let builders = library.iter().position(|d| Some(&d.entry.id) == app.builder.deck_id.as_ref());
