@@ -185,8 +185,8 @@ internal class AiWebs(private val h: NeueHolders, private val ai: AiState) {
         val webId = ToolArgs.string(i, "web_id")!!
         val web = webs.library.byId(webId) ?: return fail("No web $webId.")
         ToolArgs.string(i, "name")?.let { webs.rename(webId, it) }
-        ToolArgs.string(i, "notes")?.let { webs.setNotes(webId, it) }
-        return ok("Updated “${web.name}”.", "Updated the web “${ToolArgs.string(i, "name") ?: web.name}”")
+        val notes = ToolArgs.string(i, "notes")?.also { webs.setNotes(webId, it) }
+        return ok("Updated “${web.name}”." + replaced(web.notes, notes), "Updated the web “${ToolArgs.string(i, "name") ?: web.name}”")
     }
 
     private suspend fun removeFromWeb(webId: String, deckId: String): MetaAnswer {
