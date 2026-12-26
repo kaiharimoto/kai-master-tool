@@ -1322,3 +1322,12 @@ decisions are at the top of each section, each with its date (UTC).
   - **A card's plate under 40 dp stays empty** (B1065): on a phone 360 dp wide the opened card and a screen reader say the numbers.
   - **Another Kotlin release goes out before day 1 of the switch**, with what both apps had mended since 1.3.7.
   - **The boxes of kai's week** run by themselves whenever their page or their script changes. A server's Windows is told to let a person install, as a personal one does, and says so.
+- **26 December, 01:20 to 01:45 UTC.**
+  - **A release's own tree is asked for its pins, its planted mistakes and whole clippy before its run begins**: a late pick had been asked on the next base alone.
+  - **The sync release's build was red by two of Kotlin's own tests**: one looked for anything left in a folder every test shares while the test before it was still writing there, the other read a
+    stopped trial before it was written. Both look at what they mean now, and the whole build is run again; the other runs stand, since nothing but those two tests' text moved.
+  - **A match between two devices** (B176, after the switch): best of three once *Next game* is pressed, with nothing new to answer in New duel. A deck's name goes to the other player only when its owner
+    presses *Say what you played*.
+  - **"2.500" typed as dollars is refused in words** (B1195): it is 2,500 to some and 2.50 to others.
+  - **A script that drives a device names the emulator it was let near for every command**, and ends where that one goes, whatever else is attached.
+  - **A person is taken to be listening only where a service reads the screen aloud**, not where any accessibility service is on.
