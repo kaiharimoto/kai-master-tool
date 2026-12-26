@@ -14,7 +14,7 @@ The new Neue takes the place of the one you have, with the same decks. For a wee
 >
 > **Do not press "Put back"** in the new Neue's settings this week. It takes the decks you made or changed since the new Neue came off your list as well. What brings back one that is wrong and leaves the others is [below](#if-something-is-wrong).
 
-**How to find a setting.** On the PC, click *Settings* at the foot of the list on the left. If there is no list, click the page's name at the top left first. On a phone, press *More…*, *Settings*, then *Topics*. This page writes the way like
+**How to find a setting.** On the PC, click *Settings* at the foot of the list on the left. If there is no list, click the page's name at the top left first. On a phone, press *Settings*, the last word along the foot of the screen (in the strip at the left if you hold it sideways), then *Topics*. This page writes the way like
 this: **Settings › Data & offline › Device sync**.
 
 ---
@@ -223,9 +223,9 @@ First the tablet, lines 1 to 8. **Only when all of them are good, the same with 
 | | Do this | You see | If not |
 | --- | --- | --- | --- |
 | 1 | Settings (on the phone, then *Topics*) › Data & offline › Device sync › *Sync now* | "Synced at" and the time | Not today |
-| 2 | The same page's neighbour, Backups & restore › *Export*. Send the file to yourself, or save it in a cloud folder | You can see the file **from the PC** | Not today |
+| 2 | The same page's neighbour, Backups & restore › *Export*. Android shows its list of apps. Choose Drive, or whichever you use to send yourself a file | You can see the file **from the PC**. Its name ends in `.nmtbackup` | Not today |
 | 3 | Bring `kai-master-tool-1.90.n.apk` onto the device: by a cable, or by the cloud folder you use. Mail often refuses such a file | It is in the *Files* app | Look under *Downloads* there. If it is nowhere, not today: tell Claude |
-| 4 | See that Ai is not in the middle of an answer. Close Neue. In *Files*, tap that file | Android asks once whether *Files* may install apps: allow it. Then *Update*, or *Install* | **"App not installed", or anything about a conflict: stop. Do not remove Neue.** Everything is still there. Tell Claude |
+| 4 | See that Ai is not in the middle of an answer. Close Neue. In *Files*, tap that file | Android asks once whether *Files* may install apps: allow it. If Google asks to scan the app, let it. Then *Update*, or *Install* | **"App not installed", or anything about a conflict: stop. Do not remove Neue.** Everything is still there. Tell Claude |
 | 5 | Open Neue. Its icon is where it was | Your decks, all of them | If it asks for free space, nothing was changed: make room and open it again. Anything else: do not change anything, close it, and go on at the PC. Tell Claude |
 | 6 | Type in a search, scan a deck's code with the camera, and tilt a card shown large | It works as before, and asks for nothing you had allowed already (camera, microphone, notifications) | Go on, and tell Claude. If it asks for sync's folder again, choose the same one, and tell Claude that too |
 | 7 | *Sync now* here, and then on the PC | "Synced at". On the PC this device's name has "(1.90.n)" after it, and no longer "the older app" | Tell Claude |
