@@ -35,7 +35,7 @@ About an hour, on any day. Nothing of yours is changed.
 | | Do this | You see | If not |
 | --- | --- | --- | --- |
 | 3 | On the tablet: Settings › Data & offline › Device sync › *Sync now* | Beside *Status*: "Synced at", and the time it is now | Read what it says there, and tell Claude. Do not go on |
-| 4 | The same on the phone | The same | The same |
+| 4 | The same on the phone, where you press *Topics* in Settings first | The same | The same |
 | 5 | The same on the PC, **last** | The same, and "With" and the names of the other two | The same |
 
 ### The files
@@ -206,7 +206,7 @@ About a quarter of an hour. The tablet and the phone still have the old Neue.
 | | Do this | You see | If not |
 | --- | --- | --- | --- |
 | 1 | On the PC: Settings › Data & offline › Device sync › *Sync now* | "Synced at" and the time, and the names of the other two, each with "the older app" after it | If it says "A file another device sent is missing from the store", your cloud folder is still bringing files: wait three minutes and press *Sync now* again. If it still says it, or says anything else, tell Claude |
-| 2 | On the tablet: *Sync now*. Then on the phone | "Synced at" and the time | The same |
+| 2 | On the tablet: *Sync now*. Then on the phone, where you press *Topics* in Settings first | "Synced at" and the time | The same |
 | 3 | Look at *Decks* on all three | The same decks everywhere. `Week one` has come to the tablet and the phone | Wait three minutes, press *Sync now* on each again, and look once more. If a deck is missing, go to [If something is wrong](#if-something-is-wrong) |
 | 4 | A deck with "(from …)" after its name was changed on two devices | Both are there. Keep the one you want, and delete the other | |
 | 5 | On the tablet, change a card in `Week one`, press *Sync now*, and then *Sync now* on the PC | The change is on the PC | Tell Claude |
@@ -222,14 +222,14 @@ First the tablet, lines 1 to 8. **Only when all of them are good, the same with 
 
 | | Do this | You see | If not |
 | --- | --- | --- | --- |
-| 1 | Settings › Data & offline › Device sync › *Sync now* | "Synced at" and the time | Not today |
+| 1 | Settings (on the phone, then *Topics*) › Data & offline › Device sync › *Sync now* | "Synced at" and the time | Not today |
 | 2 | The same page's neighbour, Backups & restore › *Export*. Send the file to yourself, or save it in a cloud folder | You can see the file **from the PC** | Not today |
 | 3 | Bring `kai-master-tool-1.90.n.apk` onto the device: by a cable, or by the cloud folder you use. Mail often refuses such a file | It is in the *Files* app | Look under *Downloads* there. If it is nowhere, not today: tell Claude |
 | 4 | See that Ai is not in the middle of an answer. Close Neue. In *Files*, tap that file | Android asks once whether *Files* may install apps: allow it. Then *Update*, or *Install* | **"App not installed", or anything about a conflict: stop. Do not remove Neue.** Everything is still there. Tell Claude |
 | 5 | Open Neue. Its icon is where it was | Your decks, all of them | If it asks for free space, nothing was changed: make room and open it again. Anything else: do not change anything, close it, and go on at the PC. Tell Claude |
 | 6 | Type in a search, scan a deck's code with the camera, and tilt a card shown large | It works as before, and asks for nothing you had allowed already (camera, microphone, notifications) | Go on, and tell Claude. If it asks for sync's folder again, choose the same one, and tell Claude that too |
 | 7 | *Sync now* here, and then on the PC | "Synced at". On the PC this device's name has "(1.90.n)" after it, and no longer "the older app" | Tell Claude |
-| 8 | Set Android's own letters to the largest, open Builder, Duel and Settings, and set them back | You can read and press everything | Tell Claude which page |
+| 8 | Set Android's own letters to the largest, open Builder, Duel and Settings, and set them back | You can read and press everything. **One thing is known**: on the phone, the right edge of Duel is cut (the phases and the life points) | Tell Claude which page |
 
 On the phone, two more:
 
