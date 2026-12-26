@@ -72,7 +72,7 @@ What each guarded, and what does afterwards: [workflows](workflows.md).
 | --- | --- | --- |
 | `rust.yml` | Loses its Kotlin jobs, gains two of `build-app.yml`'s | Not touched |
 | `guide-walk.yml` | Loses Kotlin's pages | Stays |
-| `rust-window-walk.yml`, `rust-operator-walk.yml`, `rust-update-walk.yml`, `rust-power-cut.yml` | Stay | Stay, their tools in `tools/walk/`; the last loses Kotlin's folder |
+| `rust-window-walk.yml`, `rust-operator-walk.yml`, `rust-update-walk.yml`, `rust-power-cut.yml` | Stay | Stay, their tools in `tools/walk/`; the last keeps the folder Kotlin wrote, and cuts the Rust app alone |
 | `rust-android.yml`, `rust-release.yml`, `rust-soak.yml`, `rust-android-day.yml`, `rust-lounge-evening.yml` | Stay | Stay |
 | `rust-switch-trial.yml` | Stays: it proves the way back | **Stays**, for as long as anybody may have the Kotlin app |
 | `release-neue.yml`, `release.yml`, `build-app.yml`, `android-smoke.yml` | Stay, for the way back alone | Go |

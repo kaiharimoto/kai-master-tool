@@ -54,7 +54,7 @@ of today show card art. **The six there now are still Kotlin's**, of real cards:
 | **`rust-switch-trial.yml`** | **It stays as long as anybody may still have the Kotlin app.** Nothing else puts the newest app over an installed one. It takes the last `1.x` release from GitHub, and the scripts from the core. One Rust release put over the one before is `rust-update-walk.yml`'s |
 | `guide-walk.yml`, `rust-soak.yml`, `rust-android-day.yml`, `rust-lounge-evening.yml`, `rust-window-walk.yml`, `rust-operator-walk.yml`, `rust-update-walk.yml` | Only `guide-walk.yml`, which loses Kotlin's pages; the walks' tools move to `tools/walk/` |
 | `windows-letters.yml` | It takes the Kotlin app's last installer from GitHub, and the update's scripts from the core |
-| `rust-power-cut.yml` | Without the folder Kotlin wrote, and Kotlin's reading of the disks |
+| `rust-power-cut.yml` | On the folder Kotlin wrote last, which is kept (`fixtures/whole/home.tar.gz`), and without Kotlin's reading of the disks. The cut inside a batch is the Rust app's alone |
 | `release-rust-preview.yml`, `rust-android-trial.yml` | Not. They go at the switch if kai wants no preview beside the app |
 
 ## `rust.yml`
