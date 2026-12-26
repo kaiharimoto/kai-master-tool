@@ -162,21 +162,18 @@ impl DuelBattle {
         }
         let other = 1_i32.wrapping_sub(attack.seat);
         let theirs = |u: i32| s.card(u).is_some_and(|c| c.controller == other) && Self::on_field(s, u);
-        let stands = match attack.target {
-            Some(t) => {
-                let left =
-                    |a: &DuelAction| matches!(a, DuelAction::Move(m) if m.uid == t && !matches!(m.to, Place::Zone(_)));
-                theirs(t) && !game.played()[at + 1..].iter().any(|e| left(&e.action))
-            }
-            None => {
-                let now: Vec<i32> = s.cards.uids().iter().copied().filter(|u| theirs(*u)).collect();
-                // One that stood there as it was declared was passed by.
-                now.is_empty()
-                    || game.state_at(at).is_ok_and(|then| {
-                        let stood = |u: &i32| then.card(*u).is_some_and(|c| c.controller == other);
-                        now.iter().all(|u| stood(u) && Self::on_field(&then, *u))
-                    })
-            }
+        let stands = if let Some(t) = attack.target {
+            let left =
+                |a: &DuelAction| matches!(a, DuelAction::Move(m) if m.uid == t && !matches!(m.to, Place::Zone(_)));
+            theirs(t) && !game.played()[at + 1..].iter().any(|e| left(&e.action))
+        } else {
+            let now: Vec<i32> = s.cards.uids().iter().copied().filter(|u| theirs(*u)).collect();
+            // One that stood there as it was declared was passed by.
+            now.is_empty()
+                || game.state_at(at).is_ok_and(|then| {
+                    let stood = |u: &i32| then.card(*u).is_some_and(|c| c.controller == other);
+                    now.iter().all(|u| stood(u) && Self::on_field(&then, *u))
+                })
         };
         stands.then_some((at, attack))
     }
