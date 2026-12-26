@@ -11,6 +11,8 @@ import com.kaiharimoto.mastertool.core.ai.remote.RemoteMessages
 import com.kaiharimoto.mastertool.core.ai.remote.RemotePairing
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlinx.serialization.json.Json
 import kotlinx.coroutines.runBlocking
@@ -27,6 +29,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import javax.net.ssl.KeyManagerFactory
 import javax.net.ssl.SSLContext
+import javax.net.ssl.SSLSocket
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -212,6 +215,55 @@ class PhoneRemoteTest {
         assertEquals(RemoteMessages.NOT_KNOWN, phone.note)
         assertEquals(1, applied.size)
         assertEquals(false, phone.connected)
+    }
+
+    /** A desk that ends its line right after an answer: what it answered stands, though the next nonce never came (B1198). */
+    @Test
+    fun anAnswerStandsThoughTheLineEndsAfterIt(): Unit = runBlocking {
+        keys.make()
+        val ks = KeyStore.getInstance("PKCS12").apply { load(null, null); setKeyEntry("me", desk.keys.private, CharArray(0), arrayOf(desk.certificate)) }
+        val kmf = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm()).apply { init(ks, CharArray(0)) }
+        val tls = SSLContext.getInstance("TLSv1.3").apply { init(kmf.keyManagers, arrayOf(Pinning({ setOf(keys.certFingerprint()!!) })), null) }
+        tls.serverSocketFactory.createServerSocket(0, 1, InetAddress.getLoopbackAddress()).use { door ->
+            val answers = async(Dispatchers.IO) {
+                (door.accept() as SSLSocket).use { s ->
+                    s.needClientAuth = true
+                    val out = s.outputStream.bufferedWriter()
+                    out.write("{\"nonce\":\"n1\"}\n"); out.flush()
+                    s.inputStream.bufferedReader().readLine()
+                    out.write("{\"ok\":\"Stopping.\"}\n"); out.flush()
+                }
+            }
+            PhoneLink.open("127.0.0.1", door.localPort, keys.tls(desk.fingerprint)).use { link ->
+                val said = link.send(RemoteMessage.Stop("s1"), System.currentTimeMillis()) { error("never asked") }
+                assertEquals("Stopping.", said.ok)
+                assertEquals(false, link.unanswered)
+            }
+            answers.await()
+        }
+    }
+
+    /** The same of a desk that took it and only says nothing, which ends the wait by its time; and of a person who leaves meanwhile. */
+    @Test
+    fun aDeskThatOnlyStaysSilentIsNotKnownEither(): Unit = runBlocking {
+        val files = mutableMapOf<String, String>()
+        val phone = PhoneRemote(keys, { files[it] }, { p, t -> if (t == null) files.remove(p) else files[p] = t }, patience = 400)
+        assertNull(phone.pair(code(), "Kai's phone", 1L))
+        val go = CountDownLatch(1)
+        doing = { go.await(20, TimeUnit.SECONDS) }
+        assertNull(phone.connect())
+        assertEquals(false, phone.send(RemoteMessage.Start("study", "read the field", 45), System.currentTimeMillis()))
+        assertEquals(RemoteMessages.NOT_KNOWN, phone.note)
+        assertEquals(1, applied.size)
+        assertEquals(false, phone.connected)
+        assertNull(this@PhoneRemoteTest.phone.pair(code(), "Kai's phone", 1L))
+        assertNull(this@PhoneRemoteTest.phone.connect())
+        val left = launch(Dispatchers.IO) { this@PhoneRemoteTest.phone.send(RemoteMessage.Start("study", "read it again", 45), System.currentTimeMillis()) }
+        withTimeout(20_000) { while (applied.size < 2) delay(5) }
+        left.cancelAndJoin()
+        assertEquals(RemoteMessages.NOT_KNOWN, this@PhoneRemoteTest.phone.note)
+        assertEquals(false, this@PhoneRemoteTest.phone.connected)
+        go.countDown()
     }
 
     /**
