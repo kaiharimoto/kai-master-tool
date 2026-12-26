@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.compose.ui.unit.dp
@@ -19,13 +20,19 @@ import com.kaiharimoto.mastertool.core.ai.Unanswered
 import com.kaiharimoto.mastertool.core.ai.Usage
 import com.kaiharimoto.mastertool.core.prefs.AiConnection
 import com.kaiharimoto.mastertool.core.prefs.TierPrefs
+import com.kaiharimoto.mastertool.core.sync.Sync
+import com.kaiharimoto.mastertool.core.sync.SyncState
+import com.kaiharimoto.mastertool.core.sync.Version
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.TestHolders
+import com.kaiharimoto.neue.platform.Platform
 import com.kaiharimoto.neue.theme.NuLook
 import com.kaiharimoto.neue.theme.NuTheme
+import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineScope
@@ -56,16 +63,38 @@ class UnansweredTest {
         val h = TestHolders.make(scope)
         h.ai.session = AiSession("s", turns = listOf(asked))
         setContent { NuTheme(NuLook.LIGHT) { Box(Modifier.size(420.dp, 900.dp)) { Transcript(h.ai) } } }
-        waitForIdle()
-        onNodeWithText(Unanswered.NONE).assertExists()
+        waitUntil { onAllNodesWithText(Unanswered.NONE).fetchSemanticsNodes().isNotEmpty() }
         runOnIdle { h.ai.session = AiSession("s", turns = listOf(asked, ChatTurn(Role.ASSISTANT, listOf(calc), 2))) }
-        waitForIdle()
-        onNodeWithText(Unanswered.BROKE_OFF).assertExists()
+        waitUntil { onAllNodesWithText(Unanswered.BROKE_OFF).fetchSemanticsNodes().isNotEmpty() }
         onNodeWithText(Unanswered.NONE).assertDoesNotExist()
         // What went wrong is said by itself.
         runOnIdle { h.ai.problem = "Made up." to false }
         waitForIdle()
         onNodeWithText(Unanswered.BROKE_OFF).assertDoesNotExist()
+    }
+
+    /** The desk may still be at work on what a phone's sync brought: a phone never asks for it a second time. */
+    @Test
+    fun aQuestionAnotherDeviceIsAtWorkOnSaysNothing() {
+        TestHolders.make(scope)
+        val sync = File(Platform.dataDir, "sync").apply { mkdirs() }
+        fun write(name: String, items: Map<String, Version>) =
+            File(sync, name).writeText(Sync.json.encodeToString(SyncState.serializer(), SyncState("d-here", items)))
+        fun of(id: String, updated: Long) = AiSession(id, turns = listOf(asked), updatedAt = updated)
+        try {
+            write("state.json", mapOf("ai/sessions/desks.json" to Version("h", 5_000, "d-there"), "ai/sessions/own.json" to Version("h", 5_000, "d-here")))
+            assertTrue(elsewhere(of("desks", 4_000), syncing = false))
+            assertFalse(elsewhere(of("own", 4_000), syncing = false))
+            // Nothing is known of it: this one's own, unless a sync is bringing it now.
+            assertFalse(elsewhere(of("new", 4_000), syncing = false))
+            assertTrue(elsewhere(of("new", 4_000), syncing = true))
+            assertFalse(elsewhere(of("desks", 9_000), syncing = false), "gone on with here since")
+            write("taken.jsonl", mapOf("ai/sessions/own.json" to Version("i", 6_000, "d-there")))
+            assertTrue(elsewhere(of("own", 5_500), syncing = false), "brought by a sync that has not ended")
+        } finally {
+            sync.deleteRecursively()
+        }
+        assertFalse(elsewhere(of("desks", 4_000), syncing = false), "never synced")
     }
 
     /** Steps, an ask-first card, a question of Ai's own and a queued message: looked at all through, and at each of them. */

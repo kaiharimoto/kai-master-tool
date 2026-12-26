@@ -1,5 +1,7 @@
 package com.kaiharimoto.mastertool.core.ai
 
+import com.kaiharimoto.mastertool.core.sync.SyncState
+
 /**
  * What is said under a conversation the app ended in the middle of (LATER 36): the question stands there, or some steps toward its
  * answer, and nothing is on its way any more. It is worked out from the turns alone; nothing is stored, and nothing asks again.
@@ -29,9 +31,23 @@ object Unanswered {
         if (asked.by.isNotEmpty() || asked.personWords.isEmpty() && asked.images.isEmpty()) return null
         if (turns.drop(at).any { it.at >= opened }) return null
         val last = turns.last()
+        // Ended in the middle of a call by the model, a refusal's for one, or by the person's Stop: there is no rest of it.
+        if (last.parts.any { it is Part.ToolResult && AgentLoop.endedThere(it) }) return null
         val steps = last.isToolResults || last.role == Role.ASSISTANT && last.toolUses.isNotEmpty()
         if (last.role == Role.ASSISTANT && !steps) return null
         // In a run the app began with a brief of its own, that brief is nobody's to send again.
         return if (steps || mode != AiSession.MODE_CHAT) BROKE_OFF else NONE
+    }
+
+    /** Some drives keep a file's time in steps of two seconds, and a version's time is its file's. */
+    private const val STEP_MS = 2_000L
+
+    /**
+     * Whether another device wrote what is kept at [path], as sync [agreed] it: that one may still be at work on the answer, and says it
+     * itself where it is true. Changed here since ([changed], by the conversation's own word), it is this device's again.
+     */
+    fun elsewhere(agreed: SyncState, path: String, changed: Long): Boolean {
+        val wrote = agreed.items[path] ?: return false
+        return !wrote.deleted && wrote.device.isNotEmpty() && wrote.device != agreed.device && changed <= wrote.at + STEP_MS
     }
 }

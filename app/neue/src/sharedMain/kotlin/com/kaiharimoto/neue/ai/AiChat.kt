@@ -56,6 +56,7 @@ import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kaiharimoto.mastertool.core.ai.memory.AiMemory
 import com.kaiharimoto.mastertool.core.ai.AiSession
 import com.kaiharimoto.mastertool.core.ai.ChatTurn
 import com.kaiharimoto.mastertool.core.ai.OperatorWords
@@ -120,6 +121,8 @@ import com.kaiharimoto.neue.kit.muClickable
 import com.kaiharimoto.neue.kit.reportsTextFocus
 import com.kaiharimoto.neue.pages.EndsOrLines
 import com.kaiharimoto.neue.platform.Platform
+import com.kaiharimoto.neue.sync.lastSynced
+import java.io.File
 import com.kaiharimoto.neue.theme.GroundRest
 import com.kaiharimoto.neue.theme.HoldGroundWhile
 import com.kaiharimoto.neue.theme.LocalNuFonts
@@ -217,6 +220,7 @@ fun Transcript(ai: AiState, modifier: Modifier = Modifier) {
     val rows = remember(session?.turns, session?.summarized, session?.summary, session?.checks) {
         rows(session?.turns.orEmpty(), session?.summarized ?: 0, session?.summary.orEmpty(), session?.carriedFrom != null, session?.checks.orEmpty())
     }
+    val broke = unansweredHere(ai)
     val list = rememberLazyListState()
     // Material's ground holds still while the conversation scrolls (MATERIAL.md §6).
     HoldGroundWhile(GroundRest.Why.SCROLL) { list.isScrollInProgress }
@@ -288,7 +292,7 @@ fun Transcript(ai: AiState, modifier: Modifier = Modifier) {
                     is Entry.Summarized -> SummaryMark(row.summary, row.carried)
                 }
             }
-            unanswered(ai)?.let { words -> item { Words(words, quiet = true) } }
+            broke?.let { words -> item { Words(words, quiet = true) } }
             if (ai.reasoning.isNotBlank()) item { ReasoningView(ai, ai.reasoning, live = true, opened) }
             if (ai.todos.isNotEmpty()) item { TodoView(ai.todos) }
             crewShown(ai)?.let { crew -> item { CrewBlock(ai, crew) } }
@@ -989,7 +993,6 @@ internal fun ReasoningView(ai: AiState, text: String, live: Boolean, opened: Mut
     }
 }
 
-/** Ai's plan for the job in hand, as it works through it (`todo_write`, 1.0.47). */
 /**
  * What is said under a question the app ended before it was answered (LATER 36), or null: never while Ai works, with a card of its
  * own waiting or what went wrong on show, nor where the conversation's swarm carries its root on by itself.
@@ -997,8 +1000,32 @@ internal fun ReasoningView(ai: AiState, text: String, live: Boolean, opened: Mut
 internal fun unanswered(ai: AiState): String? {
     val s = ai.session ?: return null
     if (ai.running || ai.confirm != null || ai.question != null || ai.problem != null || ai.queued.isNotEmpty()) return null
-    if (ai.crews.here && ai.crews.shown[s.id]?.let { !it.over && it.profile?.sanitised()?.resume == true } == true) return null
+    if (ai.crews.here) {
+        // The crew's own word is there before what is shown of it.
+        val resumes = ai.crews.budgeted(s.id)?.let { ai.crews.profileOf(s.id) } ?: ai.crews.shown[s.id]?.takeIf { !it.over }?.profile
+        if (resumes?.sanitised()?.resume == true) return null
+    }
     return Unanswered.words(s.turns, s.mode, ai.openedAt)
+}
+
+/** [unanswered], where no other device may still be at work on the answer: the disk is asked, off the frame, only where there is something to say. */
+@Composable
+private fun unansweredHere(ai: AiState): String? {
+    val words = unanswered(ai)
+    val s = ai.session
+    val syncing = words != null && ai.h.sync.running
+    var here by remember(words, s?.id, s?.updatedAt, syncing) { mutableStateOf(false) }
+    LaunchedEffect(words, s?.id, s?.updatedAt, syncing) {
+        if (words != null && s != null) here = withContext(Dispatchers.IO) { !elsewhere(s, syncing) }
+    }
+    return words?.takeIf { here }
+}
+
+/** Whether another device wrote [s] last, or while a sync is on its way may have. */
+internal fun elsewhere(s: AiSession, syncing: Boolean): Boolean {
+    val path = "ai/sessions/${AiMemory.safeId(s.id)}.json"
+    val agreed = lastSynced(File(Platform.dataDir, "sync"))
+    return if (agreed?.items?.get(path) == null) syncing else Unanswered.elsewhere(agreed, path, s.updatedAt)
 }
 
 /** The conversation's crew, when it has started agents (Phase O, O.1). */
@@ -1142,6 +1169,7 @@ private fun CrewElsewhere(ai: AiState, conversation: String) {
     }
 }
 
+/** Ai's plan for the job in hand, as it works through it (`todo_write`, 1.0.47). */
 @Composable
 private fun TodoView(items: List<String>) {
     val steps = items.map { raw ->

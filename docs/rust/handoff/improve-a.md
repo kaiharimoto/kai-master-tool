@@ -169,6 +169,15 @@ section; the deck says so as soon as the list has come, and to ask for the list 
 are finished after r62-book's reading, but for B1242, and B1244's line, which was written from the lead's words alone. kai's page: on a phone *Settings* is on the tabs, not in *More…* (r76b).
 The whole of `cargo xtask parity`: 407 lanes, one case of `world-hands` differs, in the words of a refusal. It is `goal_count.rs`'s own on this branch (names that hold a comma), and stands until that is joined or changed.
 
-**26 December, 11:00.** LATER 36's line stands in both apps, by one rule in `:core` (`Unanswered`), which the lane `ai-session` holds in its op `unanswered`. It is said only of turns written before the app was opened, so nothing shows between two steps, after a Stop or after
-a run that failed. One limit: a conversation that came by sync and is still being answered on the other device may show it until the answer comes. The studios' made-up conversations (`StudioTalk`, `tests/common/ai.rs`) now end in this launch, or two of them would show the line.
+**26 December, 09:50.** LATER 36's line stands in both apps, by one rule in `:core` (`Unanswered`), which the lane `ai-session` holds in its op `unanswered`. It is said only of turns written before the app was opened, so nothing shows between two steps, after a Stop or after
+a run that failed. One that another device wrote last says nothing here, since that one may be at work on it still (rel-installs' finding: a phone would have asked for a second answer, paid for twice); sync's own files say whose it is (`Unanswered.elsewhere`,
+`lastSynced`). Nor does an answer that the model or a Stop ended in the middle of a call. The studios' made-up conversations (`StudioTalk`, `tests/common/ai.rs`) now end in this launch, or two of them would show the line.
 *Ask again* waits for the switch and has the row. Two tests of `neue-pages` are red here with and without it: `settings_remote`'s day and hour of a pairing, whose test reads "2025-12-24 00:00" and whose page writes a comma between them since B578, and `world_shots`' `board-34`.
+
+**26 December, 10:10.** The notes of 1.3.8 and 1.5.14 tell of the kept combos (B1234, B1235, B1242), of the Pass without end (B1258) and, for Android, of the dialogs and the menu (B1109, B1110, B1112, B1119), written from the rows on hunt/duel and hunt/pages, since the join is not pushed yet. kai's page no longer says that Duel is cut (B1241).
+
+**26 December, 10:20.** Joined the lead's `6121d3437`, and held the notes of 1.3.8 and 1.5.14 to the code joined there. They have, beside the last ones, B483 to B487, B1245 to B1249, B1252 to B1255 (backups, plans, slides) and B1268. Not told, since Kotlin's half is not in the joined code: the Mapper's
+page and a course's watch on a phone lying down (the rows B1253 and B1251 of hunt/pages; those numbers and B1252 each stand on two rows). To follow as they are joined: B1261 to B1263, B907.
+
+**26 December, 11:30.** rel-installs' finding on LATER 36 is mended (`b4561febe`, `b78315697`) and waits for their second reading. Built since, for after the switch and in Rust alone: 113,
+[a damaged backup gives back the rest](../../improve/a-damaged-backup.md). It wants a reader, since it writes over a person's data.
