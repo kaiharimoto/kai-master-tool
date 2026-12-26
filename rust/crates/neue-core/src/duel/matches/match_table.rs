@@ -29,7 +29,7 @@ use crate::duel::record::duel_results;
 use crate::duel::search::deciders;
 use crate::duel::search::playbook_order::LineHint;
 use crate::duel::search::seat_door::{Choose, CueKind};
-use crate::duel::state::DuelState;
+use crate::duel::state::{DuelState, PileKind};
 use crate::duel::tally::DuelTally;
 use crate::duel::text::lookup::{Lookup, Search, Want, lookup};
 use crate::duel::text::words::{seat_label, seat_name};
@@ -410,8 +410,13 @@ impl MatchTable {
     }
 
     fn lawful(&self, s: &Rc<DuelState>, seat: i32, actions: &[DuelAction]) -> Result<Option<String>, Thrown> {
-        let fought = DuelBattle::fought(&self.game);
-        if self.rules.strict { match_law::refusal(s, seat, self.cue.kind, actions, fought.as_ref()) } else { Ok(None) }
+        let sends = |a: &DuelAction| matches!(a, DuelAction::Move(m) if m.to.is_pile(PileKind::Gy));
+        let destroyed = if self.rules.strict && actions.iter().any(sends) {
+            DuelBattle::destroyed(&self.game, &*self.catalog)
+        } else {
+            Vec::new()
+        };
+        if self.rules.strict { match_law::refusal(s, seat, self.cue.kind, actions, &destroyed) } else { Ok(None) }
     }
 
     /// `movesSince(from, seat)`: the moves a seat's session has made since entry `from`, words apart.
