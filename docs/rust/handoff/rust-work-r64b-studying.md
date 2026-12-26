@@ -444,3 +444,8 @@ of `swarm.rs` and `sleep.rs`. Every place in `crews/`, `sleep/` and `swarm/` tha
   - The app's own count fell by 22 and 32 MB in the last minute of the rest before it, with no frame drawn.
   - A Mac's night now keeps every minute's `vmmap`, `footprint` and `vm_stat` (`memory.txt`), and its summary says of each step of 5 MB which
     kinds of memory moved.
+- **The clock, through both apps** (B1305, B1306, B1307, B1329; seven smaller ones in B1330). What to know:
+  - Whatever records reads `AwakeClock` at least every few seconds, paused or not. Thirty seconds without a look is sleep, so a test that moves
+    its clock moves it a second at a time (`pass`), and `sleeps` is the lid.
+  - A budget by the day asks `IsoDate.counts` (`prep_plan::counts`), never whether two days are the same.
+  - Whatever waits until a moment of the wall clock asks too whether that moment is further off than it was ever put.
