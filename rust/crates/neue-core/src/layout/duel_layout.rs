@@ -388,6 +388,11 @@ impl Asked {
     fn by_height(&self) -> (f32, f32, bool) {
         let at =
             |scale: f32, far_hand: bool| largest(cap_for(self.form), |c| self.tall(c, scale, far_hand) <= self.height);
+        // On a phone lying down the other hand is its count, however tall the page: drawn, it takes the foot off the near one and a
+        // part of every card. Not Kotlin's.
+        if self.two_sided && self.form == FormFactor::Phone && self.width > self.height && self.cut < HAND_CUT {
+            return (at(FAR_SHRUNK, false), FAR_SHRUNK, false);
+        }
         let c = at(1.0, self.two_sided);
         if !self.two_sided || c >= MIN_CARD {
             return (c, 1.0, self.two_sided);
