@@ -9,6 +9,7 @@
 use crate::kotlinx::{self, Config, Failure};
 use crate::kotlinx_class;
 
+use super::super::matches::match_table;
 use super::turn_value::ValueWeights;
 use super::worlds::HOLD_BACK;
 
@@ -32,6 +33,16 @@ kotlinx_class! {
         "bench" => pub bench: String = String::new(),
         /// `at`.
         "at" => pub at: i64 = 0,
+        /// Not Kotlin's: how the games it was won by were played (`match_table::PAIRING`); absent, before the mends of B1069's day.
+        "pairing" => pub pairing: i32 = 2,
+    }
+}
+
+impl GateRecord {
+    /// Whether its games were played as games are now.
+    #[must_use]
+    pub fn current(&self) -> bool {
+        self.pairing == match_table::PAIRING
     }
 }
 
@@ -108,6 +119,13 @@ impl SearchVersion {
             at: 0,
             ties: String::new(),
         }
+    }
+
+    /// Whether it passed its gate by games played under earlier rules: it stays in use, and is asked again once the ladder has
+    /// played its deals anew.
+    #[must_use]
+    pub fn won_under_earlier_rules(&self) -> bool {
+        self.verdict.as_ref().is_some_and(|v| v.pass && !v.current())
     }
 
     /// `name`: "search-v1".
