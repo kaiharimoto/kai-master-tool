@@ -331,9 +331,8 @@ impl Crews {
         let crew = self.of(conversation);
         let goes_on = self.profile_of(conversation).is_some_and(|profile| profile.resume);
         let cut_off = self.root_cut_off(conversation);
-        if cut_off == Some(true) {
-            // Before its agents go on, which may be done in a moment; and where they wait for the person's Go on, too: their
-            // reports are its to join, whoever has them go on (B752).
+        if goes_on && cut_off == Some(true) {
+            // Before its agents go on, which may be done in a moment.
             crew.taken_up(true);
         }
         let mut stopped = crew.snapshot().tasks;

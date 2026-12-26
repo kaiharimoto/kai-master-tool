@@ -15,7 +15,6 @@ import androidx.compose.ui.test.rightClick
 import androidx.compose.ui.text.AnnotatedString
 import com.kaiharimoto.mastertool.core.siding.SidingCodec
 import com.kaiharimoto.mastertool.core.layout.FormFactor
-import com.kaiharimoto.mastertool.core.layout.Posture
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.Note
 import com.kaiharimoto.neue.builder.BuilderScripts
@@ -46,7 +45,7 @@ internal abstract class PageScript(protected val h: NeueHolders, protected val t
     protected open val wide = if (phone) 412 else 1920
 
     init {
-        if (phone) { h.neue.form = FormFactor.PHONE; h.neue.posture = Posture.TALL; h.neue.touchOverride = true }
+        if (phone) { h.neue.form = FormFactor.PHONE; h.neue.touchOverride = true }
     }
 
     /** What the window gives the page round it: its bar's [slot], none for a page that is to say all of itself, its menus, and whether it is a phone. */
@@ -98,8 +97,7 @@ internal abstract class PageScript(protected val h: NeueHolders, protected val t
     /** The page once nothing is being worked out behind it any more: its odds are, off the frame thread. */
     protected fun settled() {
         var still = 0
-        val until = System.currentTimeMillis() + 20_000
-        while (still < 6 && System.currentTimeMillis() < until) {
+        while (still < 6) {
             test.waitForIdle()
             val busy = Thread.getAllStackTraces().keys.any { it.name.startsWith("DefaultDispatcher-worker") && it.state == Thread.State.RUNNABLE && it.stackTrace.firstOrNull()?.methodName != "park" }
             still = if (busy) 0 else still + 1

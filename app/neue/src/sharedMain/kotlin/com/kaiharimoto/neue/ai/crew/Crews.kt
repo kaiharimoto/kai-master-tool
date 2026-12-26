@@ -73,7 +73,6 @@ import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.takeWhile
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
@@ -168,19 +167,12 @@ class Crews(private val ai: AiState) {
             .maxByOrNull { it.name.removePrefix("log-").removeSuffix(".jsonl").toLongOrNull() ?: -1L }
 
     /**
-     * [conversation]'s crew as it stands: the open one, or as its latest log leaves it, which [of] would begin anew once its run is
-     * over. Null when it has none; throws when its log is there and does not read.
-     */
-    internal fun left(conversation: String): CrewSnapshot? =
-        synchronized(engines) { engines[conversation] }?.snapshot()
-            ?: latestLog(conversation)?.let { f -> CrewFold.fold(CrewLog.read(f.readText()), live = true) }
-
-    /**
      * The providers of the connections [conversation]'s tasks began on, [task]'s alone when it is given: a task taken up again
      * runs there ([resume]), whatever the panel and the routes use now. Read from its log while the crew is not open.
      */
     fun providersBegunOn(conversation: String, task: String? = null): List<String> {
-        val crew = runCatching { left(conversation) }.getOrNull()
+        val crew = synchronized(engines) { engines[conversation] }?.snapshot()
+            ?: latestLog(conversation)?.let { f -> runCatching { CrewFold.fold(CrewLog.read(f.readText()), live = true) }.getOrNull() }
         val ids = crew?.tasks.orEmpty().filter { task == null || it.id == task }.map { it.lane.substringAfter(':', "") }.toSet()
         return ai.prefs.connections.filter { it.id in ids }.map { it.provider }.distinct()
     }
@@ -227,9 +219,6 @@ class Crews(private val ai: AiState) {
      */
     private var reopened = false
 
-    /** Done once what the app closed under has been taken up again ([reopen]). */
-    internal val takenUp = CompletableDeferred<Unit>()
-
     /**
      * At launch (REDTEAM R2): every crew started under a profile whose newest log is not over, begun within
      * [REOPEN_WINDOW_MS], is restored as [restore] restores it — its stopped tasks going on by themselves when the profile
@@ -240,25 +229,21 @@ class Crews(private val ai: AiState) {
         if (!here || reopened) return
         reopened = true
         work.launch {
-            try {
-                val found = File(ai.files.root, CrewLog.FOLDER).listFiles().orEmpty().filter { it.isDirectory }.mapNotNull { d ->
-                    val f = d.listFiles().orEmpty().filter { it.name.startsWith("log-") && it.name.endsWith(".jsonl") }
-                        .maxByOrNull { it.name.removePrefix("log-").removeSuffix(".jsonl").toLongOrNull() ?: -1L } ?: return@mapNotNull null
-                    val began = f.name.removePrefix("log-").removeSuffix(".jsonl").toLongOrNull() ?: f.lastModified()
-                    if (now - began > REOPEN_WINDOW_MS) return@mapNotNull null
-                    val was = runCatching { CrewFold.fold(CrewLog.read(f.readText()), live = true) }.getOrNull() ?: return@mapNotNull null
-                    d.name.takeIf { !was.over && was.profile != null && was.tasks.any { !it.state.ended || it.state == TaskState.STOPPED } }
+            val found = File(ai.files.root, CrewLog.FOLDER).listFiles().orEmpty().filter { it.isDirectory }.mapNotNull { d ->
+                val f = d.listFiles().orEmpty().filter { it.name.startsWith("log-") && it.name.endsWith(".jsonl") }
+                    .maxByOrNull { it.name.removePrefix("log-").removeSuffix(".jsonl").toLongOrNull() ?: -1L } ?: return@mapNotNull null
+                val began = f.name.removePrefix("log-").removeSuffix(".jsonl").toLongOrNull() ?: f.lastModified()
+                if (now - began > REOPEN_WINDOW_MS) return@mapNotNull null
+                val was = runCatching { CrewFold.fold(CrewLog.read(f.readText()), live = true) }.getOrNull() ?: return@mapNotNull null
+                d.name.takeIf { !was.over && was.profile != null && was.tasks.any { !it.state.ended || it.state == TaskState.STOPPED } }
+            }
+            withContext(Dispatchers.Main) {
+                found.forEach { c ->
+                    if (synchronized(engines) { c in engines }) return@forEach
+                    DiagnosticLog.event("crew $c taken up again at launch")
+                    restore(c)
+                    ai.h.operator.tell(OperatorInbox.NOTICE, "swarm $c was taken up again at launch (it was working when the app closed)", listOf("crew:$c"))
                 }
-                withContext(Dispatchers.Main) {
-                    found.forEach { c ->
-                        if (synchronized(engines) { c in engines }) return@forEach
-                        DiagnosticLog.event("crew $c taken up again at launch")
-                        restore(c)
-                        ai.h.operator.tell(OperatorInbox.NOTICE, "swarm $c was taken up again at launch (it was working when the app closed)", listOf("crew:$c"))
-                    }
-                }
-            } finally {
-                takenUp.complete(Unit)
             }
         }
     }
@@ -269,9 +254,8 @@ class Crews(private val ai: AiState) {
         val goesOn = profileOf(conversation)?.resume == true
         val cutOff = ai.rootCutOff(conversation)
         work.launch {
-            // Before its agents go on, which may be done in a moment: the root is owed its own turn (B457). And where they wait for
-            // the person's Go on, too: their reports are its to join, whoever has them go on (B752).
-            if (cutOff == true) engine.takenUp(cutOff = true)
+            // Before its agents go on, which may be done in a moment: the root is owed its own turn (B457).
+            if (goesOn && cutOff == true) engine.takenUp(cutOff = true)
             val stopped = engine.snapshot().tasks.filter { it.state == TaskState.STOPPED && it.resumable }
             if (goesOn) stopped.forEach { resume(conversation, it.id) }
             // One that waits for the person's Go on is not over, though its root had answered.
@@ -327,9 +311,6 @@ class Crews(private val ai: AiState) {
         val engine = conversation?.let { budgeted(it) } ?: return
         engine.rootSpent(priced(u, connection))
     }
-
-    /** What was handed over to be written so far, for the app that closes to wait for: a Stop of a moment ago is not to be undone by its next launch. */
-    internal fun written(): Job = writer.launch { }
 
     /** The root begins an answer: its time is the crew's working time (O.2b). */
     suspend fun rootBusy(conversation: String?) {

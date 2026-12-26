@@ -14,14 +14,14 @@ class Asked {
     private var waits: Pair<Int, List<DuelAction>>? = null
     private var seen: Int? = null
 
-    /** The message that asks for [actions], or null when they are on their way already; [deck] when the guest's own lies open. */
-    fun intent(actions: List<DuelAction>, force: Boolean, deck: List<Int>? = null): Wire.Intent? {
+    /** The message that asks for [actions], or null when they are on their way already. */
+    fun intent(actions: List<DuelAction>, force: Boolean): Wire.Intent? {
         val (last, was) = waits ?: (0 to emptyList())
         val done = heard ?: Int.MAX_VALUE
         if (last > done && was == actions && actions.any { !it.social }) return null
         seq += 1
         waits = seq to actions
-        return Wire.Intent(seq, actions, force, seen, deck)
+        return Wire.Intent(seq, actions, force, seen)
     }
 
     /** What the host sent. */

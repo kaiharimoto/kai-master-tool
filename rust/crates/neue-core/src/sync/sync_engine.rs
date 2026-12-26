@@ -14,8 +14,8 @@ use super::hash_order::HashOrdered;
 use super::json_merge;
 use super::sha256;
 use super::sync::{
-    BLOBS, ConflictRule, DEVICES, FORMAT, GUIDE_CHANGED, GUIDE_RECOVERY, LocalItem, Manifest, Runs, SyncError,
-    SyncLocal, SyncReport, SyncState, SyncStore, Version, decode, encode,
+    BLOBS, ConflictRule, DEVICES, FORMAT, GUIDE_CHANGED, GUIDE_RECOVERY, LocalItem, Manifest, SyncError, SyncLocal,
+    SyncReport, SyncState, SyncStore, Version, decode, encode,
 };
 use super::sync_merges;
 use super::sync_plan::{self, LocalMeta, Step};
@@ -87,7 +87,6 @@ impl SyncEngine<'_> {
         let mut pass = Pass {
             engine: self,
             names: manifests.iter().map(|m| (m.device.as_str(), m.called())).collect(),
-            manifests: &manifests,
             snapshot,
             base: base_by,
             remote,
@@ -104,16 +103,13 @@ impl SyncEngine<'_> {
         let now = (self.clock)();
         let agreed: Vec<(&str, &Version)> = pass.agreed.entries();
         let items = Map(agreed.iter().map(|(p, v)| ((*p).to_string(), (*v).clone())).collect());
-        let app = self.local.app();
-        let said = |m: &Manifest| m.name == self.device_name && m.app.as_deref() == app;
-        if mine.is_none_or(|m| !said(m) || !same(&m.items, &pass.agreed)) {
+        if mine.is_none_or(|m| m.name != self.device_name || !same(&m.items, &pass.agreed)) {
             let manifest = Manifest {
                 device: self.device.to_string(),
                 name: self.device_name.to_string(),
                 at: now,
                 items: items.clone(),
                 format: FORMAT,
-                app: app.map(str::to_string),
             };
             let list = encode(&manifest)?;
             self.local.publishes(manifest.at)?;
@@ -123,7 +119,6 @@ impl SyncEngine<'_> {
         let mut report = std::mem::take(&mut pass.report);
         report.at = now;
         report.devices = others.iter().map(|m| m.called().to_string()).collect();
-        report.runs = runs(&others);
         report.guide_peers = guide_peers(&pass.agreed, &others);
         report.presentation_peers = presentation_peers(&pass.agreed, &others);
         report.peer_names = peer_names(&others);
@@ -210,16 +205,6 @@ fn presentation_peers(agreed: &HashOrdered<Version>, others: &[&Manifest]) -> Ve
     out
 }
 
-/// What each other device runs, by its newest list where a folder's own program left an older one beside it.
-fn runs(others: &[&Manifest]) -> Vec<Runs> {
-    let newest = |m: &&&Manifest| {
-        let all = others.iter().enumerate().filter(|(_, o)| o.device == m.device);
-        all.max_by_key(|(i, o)| (o.at, *i)).is_some_and(|(_, o)| std::ptr::eq(*o, **m))
-    };
-    let named = |m: &&Manifest| Runs { name: m.called().to_string(), app: m.app.clone(), at: m.at };
-    others.iter().filter(newest).map(named).collect()
-}
-
 /// Each other device's name by its id, the last of two that say they are one.
 fn peer_names(others: &[&Manifest]) -> Vec<(String, String)> {
     let mut out: Vec<(String, String)> = Vec::new();
@@ -236,18 +221,11 @@ fn valid_hash(hash: &str) -> bool {
     hash.len() == 64 && hash.bytes().all(|b| matches!(b, b'a'..=b'f' | b'0'..=b'9'))
 }
 
-/// What a version was made of, the newest first.
-fn line(v: &Version) -> Vec<String> {
-    v.guide.iter().flat_map(|g| g.bases.clone()).collect()
-}
-
 /// One sync under way.
 struct Pass<'a> {
     engine: &'a SyncEngine<'a>,
     /// Each device's name, by its id.
     names: HashMap<&'a str, &'a str>,
-    /// What each device said it has, as this sync found it.
-    manifests: &'a [Manifest],
     snapshot: HashMap<String, LocalItem>,
     base: HashMap<String, Version>,
     remote: HashMap<String, Version>,
@@ -300,19 +278,6 @@ impl Pass<'_> {
         Ok(bytes)
     }
 
-    /// `bytes`, which stand here for `path`, with the rest this device has of it; none where that is nothing.
-    fn whole(&self, path: &str, bytes: &[u8]) -> Result<Option<Vec<u8>>, SyncError> {
-        if self.engine.local.has_fields(path) { self.engine.local.own(path, bytes) } else { Ok(None) }
-    }
-
-    /// [`Self::current`] of what is about to go out, or be joined, as this device's word: held whole from here on.
-    fn own(&self, path: &str) -> Result<Vec<u8>, SyncError> {
-        let bytes = self.current(path)?;
-        let Some(whole) = self.whole(path, &bytes)? else { return Ok(bytes) };
-        self.install(path, Some(&whole))?;
-        Ok(whole)
-    }
-
     fn install(&self, path: &str, bytes: Option<&[u8]>) -> Result<(), SyncError> {
         if guide_deck(path).is_some() {
             self.engine.local.apply_guide(path, bytes, self.snapshot.get(path).map(|i| i.hash.as_str()))
@@ -325,9 +290,6 @@ impl Pass<'_> {
     fn send(&mut self, path: &str, bytes: &[u8], at: i64) -> Result<(), SyncError> {
         let hash = sha256::hex(bytes);
         self.put_blob(&hash, bytes)?;
-        if self.engine.local.has_fields(path) {
-            self.engine.local.sent(path, bytes)?;
-        }
         self.report.sent += 1;
         let version = self.version(path, &hash, at, false)?;
         self.agreed.put(path.to_string(), version);
@@ -408,14 +370,7 @@ impl Pass<'_> {
             self.waits(path);
             return Ok(());
         }
-        match bytes.as_deref().map(|came| self.told(path, came, v)).transpose()?.flatten() {
-            Some(whole) if self.misread(path, bytes.as_deref().unwrap_or_default(), v, &whole)? => {
-                self.report.received += 1;
-                return self.say(path, &whole);
-            }
-            Some(whole) => self.engine.local.apply_whole(path, bytes.as_deref().unwrap_or_default(), &whole)?,
-            None => self.install(path, bytes.as_deref())?,
-        }
+        self.install(path, bytes.as_deref())?;
         if bytes.is_some()
             && path.strip_prefix(GUIDE_RECOVERY).is_some_and(|p| p.starts_with('/'))
             && path.ends_with(&format!("/{}.json", v.hash))
@@ -425,9 +380,6 @@ impl Pass<'_> {
         self.report.received += 1;
         match bytes {
             Some(bytes) if republish => {
-                if let Some(whole) = self.whole(path, &bytes)? {
-                    return self.say(path, &whole);
-                }
                 let now = self.now();
                 self.send(path, &bytes, now)
             }
@@ -441,102 +393,14 @@ impl Pass<'_> {
         }
     }
 
-    /// What came as `v`, whole: with what its app does not know as its newest ancestor has it; none where nothing is missing (B117).
-    fn told(&mut self, path: &str, came: &[u8], v: &Version) -> Result<Option<Vec<u8>>, SyncError> {
-        if !self.engine.local.has_fields(path) {
-            return Ok(None);
-        }
-        let ancestors = self.ordered(path, v);
-        self.completed(path, came, ancestors)
-    }
-
-    /// Whether who knows no more than `v` says of itself would make another thing of what came than `whole`.
-    fn misread(&mut self, path: &str, came: &[u8], v: &Version, whole: &[u8]) -> Result<bool, SyncError> {
-        let line = line(v);
-        Ok(self.ordered(path, v) != line && self.completed(path, came, line)?.is_none_or(|read| read != whole))
-    }
-
-    /// `whole` held here, and sent for the others to have it as it is.
-    fn say(&mut self, path: &str, whole: &[u8]) -> Result<(), SyncError> {
-        self.install(path, Some(whole))?;
-        let now = self.now();
-        self.send(path, whole, now)
-    }
-
-    /// What `v` was made of, the newest first. An app that made one of two names its own before the other's, though that was made of
-    /// it: where this device agreed that other one, or a list still has it, it says so itself.
-    fn ordered(&self, path: &str, v: &Version) -> Vec<String> {
-        let mut out = line(v);
-        let Some(history) = &v.guide else { return out };
-        let listed = self.manifests.iter().filter_map(|m| m.items.0.iter().find(|(p, _)| p == path).map(|(_, v)| v));
-        let mut known: Vec<&Version> =
-            self.base.get(path).into_iter().chain(listed).filter(|k| history.includes(k)).collect();
-        known.sort_by_key(|k| k.at);
-        for k in known {
-            let own = guide_history::name(path, k);
-            let Some(at) = own.and_then(|own| out.iter().position(|hash| *hash == own)) else { continue };
-            let older = line(k);
-            if let Some(first) = out[..at].iter().position(|hash| older.contains(hash)) {
-                let own = out.remove(at);
-                out.insert(first, own);
-            }
-        }
-        out
-    }
-
-    /// `came`, with what the app that made it does not know as the first of `ancestors` that has it does (B117).
-    fn completed(&mut self, path: &str, came: &[u8], ancestors: Vec<String>) -> Result<Option<Vec<u8>>, SyncError> {
-        let local = self.engine.local;
-        if !local.has_fields(path) {
-            return Ok(None);
-        }
-        let mut hashes = ancestors.into_iter();
-        local.completed(path, came, &mut || {
-            for hash in hashes.by_ref() {
-                if let Some(was) = self.began(Some(&Version { hash, ..Version::default() }))? {
-                    return Ok(Some(was));
-                }
-            }
-            Ok(None)
-        })
-    }
-
-    /// The version of `path` this device would send its own over, where that has the content agreed and was yet made of what says more:
-    /// an app that does not know a thing sends the same before and after another changes it.
-    fn untold(&mut self, path: &str) -> Result<Option<Version>, SyncError> {
-        let remote =
-            self.remote.get(path).filter(|v| v.content().is_some() && self.base.get(path).is_some_and(|b| b != *v));
-        let Some(remote) = remote.filter(|_| self.engine.local.has_fields(path)).cloned() else { return Ok(None) };
-        let sent = self.fetch(&remote)?;
-        Ok(self.told(path, &sent, &remote)?.map(|_| remote))
-    }
-
     fn step(&mut self, step: Step) -> Result<(), SyncError> {
         match step {
             Step::Agree { path, version } => {
-                // Made anew with the same content, it may have been made from what says more than its content does.
-                if version.content().is_some()
-                    && self.engine.local.has_fields(&path)
-                    && self.base.get(&path).is_some_and(|b| *b != version)
-                {
-                    let here = self.current(&path)?;
-                    if let Some(whole) = self.told(&path, &here, &version)? {
-                        if self.misread(&path, &here, &version, &whole)? {
-                            return self.say(&path, &whole);
-                        }
-                        self.engine.local.apply_whole(&path, &here, &whole)?;
-                    }
-                }
                 self.agreed.put(path, version);
                 Ok(())
             }
             Step::Send { path, at, .. } => {
-                if let Some(remote) = self.untold(&path)? {
-                    let local = LocalMeta { hash: self.snapshot[&path].hash.clone(), at };
-                    let base = self.base.get(&path).cloned();
-                    return self.conflict(&path, &local, &remote, base.as_ref(), at >= remote.at, false);
-                }
-                let bytes = self.own(&path)?;
+                let bytes = self.current(&path)?;
                 let rule = self.engine.local.rule(&path);
                 if !sync_merges::reads(&path, rule, &bytes) {
                     self.waits(&path);
@@ -566,7 +430,7 @@ impl Pass<'_> {
         local_wins: bool,
         apart: bool,
     ) -> Result<(), SyncError> {
-        let mine = self.own(path)?;
+        let mine = self.current(path)?;
         let theirs = self.fetch(remote)?;
         let rule = self.engine.local.rule(path);
         let (here, there) = (sync_merges::reads(path, rule, &mine), sync_merges::reads(path, rule, &theirs));
@@ -612,26 +476,11 @@ impl Pass<'_> {
                 let began = if apart { self.beginning(path, rule, remote)? } else { self.began(base)? };
                 // Where both devices settle the same two, each makes the same of them, whichever side it stands on.
                 let turned = apart && !local_wins;
-                let whole = self.told(path, &theirs, remote)?.unwrap_or_else(|| theirs.clone());
-                // Who does not know a thing did not change it: what both began from has it as the newest they share does, and what
-                // was said of it on one side alone since is a change.
-                let shared = match self.base.get(path) {
-                    Some(ours) => {
-                        let ours: Vec<String> = guide_history::name(path, ours).into_iter().chain(line(ours)).collect();
-                        let theirs = guide_history::name(path, remote).into_iter().chain(self.ordered(path, remote));
-                        theirs.filter(|hash| ours.contains(hash)).collect()
-                    }
-                    None => Vec::new(),
-                };
-                let began = match began {
-                    Some(began) => Some(self.completed(path, &began, shared)?.unwrap_or(began)),
-                    None => None,
-                };
-                let (one, other) = if turned { (&whole, &mine) } else { (&mine, &whole) };
+                let (one, other) = if turned { (&theirs, &mine) } else { (&mine, &theirs) };
                 match joined(rule, began.as_deref(), one, other, local_wins || turned)? {
                     // One side does not read: the newer stands whole.
                     None => self.newer(path, (&mine, &theirs), local, remote, local_wins, true),
-                    Some(result) if result == theirs || result == whole => {
+                    Some(result) if result == theirs => {
                         let republish = base != self.base.get(path);
                         self.take(path, remote, republish)
                     }
@@ -748,7 +597,7 @@ pub fn joined(
     let out = match rule {
         ConflictRule::Entries => Some(sync_merges::entries(b, &m, &t, mine_newer)),
         ConflictRule::Reports => Some(sync_merges::reports(&m, &t)?),
-        ConflictRule::Predictions => Some(sync_merges::predictions(b, &m, &t)?),
+        ConflictRule::Predictions => Some(sync_merges::predictions(b, &m, &t)),
         ConflictRule::Playbook => sync_merges::playbook(b, &m, &t),
         ConflictRule::Ledger => sync_merges::ledger(b, &m, &t),
         ConflictRule::Schedules => sync_merges::schedules(b, &m, &t)?,

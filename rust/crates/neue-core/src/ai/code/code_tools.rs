@@ -6,7 +6,7 @@
 use crate::ai::memory::ai_memory;
 use crate::ai::tool_spec::{ToolGroup, ToolSpec, schema};
 use crate::kotlin;
-use crate::kotlinx::{self, Config, Failure, Map};
+use crate::kotlinx::{self, Config, Map};
 use crate::sync::sha256;
 
 use super::admission::{self, Admission};
@@ -123,12 +123,9 @@ pub fn read_admitted(text: Option<&str>) -> Map<String, Admission> {
 }
 
 /// `CodeTools.writeAdmitted(m)`.
-///
-/// # Errors
-///
-/// It holds a number that no document can hold.
-pub fn write_admitted(m: &Map<String, Admission>) -> Result<String, Failure> {
-    kotlinx::encode(m, &JSON)
+#[must_use]
+pub fn write_admitted(m: &Map<String, Admission>) -> String {
+    kotlinx::encode(m, &JSON).unwrap_or_default()
 }
 
 /// `CodeTools.admittedHere(records, packageFile)`: the admission recorded for its exact text, and passed; and not one made on

@@ -211,8 +211,7 @@ fn review(input: Input, asked: &Asked, tell: &Tell<Told>) {
         prior_day: None,
     };
     let book = prior_print::under(&book, &prior, day.as_deref());
-    let text = review::encode(&book).map_err(String::from);
-    let written = text.and_then(|text| Store::new(input.root).write(&file(&book.replay), &text));
+    let written = Store::new(input.root).write(&file(&book.replay), &review::encode(&book));
     tell.say(Told::Kept(Box::new(book), written));
 }
 

@@ -347,8 +347,6 @@ pub struct BuilderState {
     pub(crate) chosen: Option<crate::shell::choosing::Choice>,
     /// The card pool, shared with the threads that read it.
     pub cards: Arc<CardIndex>,
-    /// Whether the pool is being fetched (`isSyncing`), as the page was last made ready to be laid out.
-    pub(crate) fetching: bool,
     /// How many pools were read after the first.
     pub loads: u64,
     /// The deck.
@@ -396,6 +394,8 @@ pub struct BuilderState {
     /// That field while it is written in: where its caret stands, what is chosen of it and its own steps back. What it says is
     /// `query`, and one set by anything else has its caret at the end ([`BuilderState::search`]).
     writing: Field,
+    /// The search was asked for while the pool was a layer that was away: it has the keys once the pool comes out.
+    pub(crate) search_asked: bool,
     /// The pool, which the width made a layer, out over the deck (`poolOut`).
     pub pool_out: bool,
     /// The side column, the same (`columnOut`).
@@ -495,6 +495,7 @@ pub(crate) struct Own {
     lean: Rc<Lean>,
     scrolled: Cell<Scrolled>,
     pool_header: Cell<f32>,
+    search_asked: bool,
     out: (bool, bool),
     dock_pane: DockPane,
     swatches: Swatches,
@@ -536,6 +537,7 @@ impl BuilderState {
         swap(&mut self.lean, &mut other.lean);
         self.scrolled.swap(&other.scrolled);
         self.pool_header.swap(&other.pool_header);
+        swap(&mut self.search_asked, &mut other.search_asked);
         swap(&mut self.pool_out, &mut other.out.0);
         swap(&mut self.column_out, &mut other.out.1);
         swap(&mut self.dock_pane, &mut other.dock_pane);
@@ -560,11 +562,6 @@ impl BuilderState {
         self.dirty && (self.deck_id.is_some() || self.deck.total_cards() > 0 || named)
     }
 
-    /// Which deck stands here and every change to it: the same twice is a deck nothing was done to between (`stands`).
-    pub fn stamp(&self) -> (Option<&str>, u64, &str) {
-        (self.deck_id.as_deref(), self.edits, &self.name)
-    }
-
     /// The builder as it opens on `deck` from `cards` on `today` (`yyyy-MM-dd`), every preference at its default.
     pub fn new(cards: Vec<Card>, deck: Deck, name: &str, groups: StoredGroups, today: &str) -> Self {
         BuilderState {
@@ -572,7 +569,6 @@ impl BuilderState {
             like: None,
             judged: None,
             effect: None,
-            fetching: false,
             chosen: None,
             cards: Arc::new(CardIndex::build(cards)),
             loads: 0,
@@ -599,6 +595,7 @@ impl BuilderState {
             pointed: None,
             search_focused: false,
             writing: Field::default(),
+            search_asked: false,
             pool_out: false,
             column_out: false,
             ai_layer: (false, false),
@@ -844,18 +841,6 @@ impl BuilderState {
         self.rules().validate(&self.deck, |id: CardId| self.cards.by_id(id), &self.today).issues
     }
 
-    /// Why the deck cannot be judged yet, in words; none once it can (`unjudged`). With no pool every card of a good deck
-    /// fails as one nobody knows, which says nothing of the deck. A card a pool that is there does not have is an issue.
-    pub fn unjudged(&self) -> Option<&'static str> {
-        self.unjudged_of(&self.deck)
-    }
-
-    /// The same of any `deck`.
-    pub fn unjudged_of(&self, deck: &Deck) -> Option<&'static str> {
-        let waits = self.cards.size() == 0 && deck.total_cards() > 0;
-        waits.then_some(if self.fetching { "Fetching the card pool" } else { "No card pool yet" })
-    }
-
     /// How many issues stop the deck, and how many are notes.
     pub fn failing(&self) -> (usize, usize) {
         let issues = self.issues();
@@ -871,9 +856,6 @@ impl BuilderState {
     /// Whether the deck may be played, in the bar's words, and what it is checked against where that is a choice made
     /// (`Standing`, compact).
     pub fn standing(&self) -> (String, Option<String>) {
-        if let Some(waits) = self.unjudged() {
-            return (waits.to_string(), None);
-        }
         let (rules, points) = (self.rules(), self.points());
         let words = match self.failing() {
             (0, 0) => return (format!("Legal in {}", rules.short(points)), None),
@@ -1650,15 +1632,7 @@ fn pool(
         grid_width,
         height - header_height,
     );
-    let cards = if state.cards.size() == 0 {
-        let pad = px(16.0);
-        let said = if state.fetching {
-            kit.working("Fetching the card pool", None)
-        } else {
-            kit.words("No card pool yet", false, false)
-        };
-        Node::column(0, Bias::START, vec![said]).with(Modifier::Padding(pad, pad, pad, pad)).with(Modifier::FillMaxSize)
-    } else if results.is_empty() {
+    let cards = if results.is_empty() && state.cards.size() > 0 {
         nothing_found(kit, state, width - gutter)
     } else {
         pool_grid(kit, state, faces, &results, &grid)
@@ -1683,8 +1657,6 @@ pub(crate) struct Scrolled {
     pub card: i32,
     /// The groups over it.
     pub groups: i32,
-    /// The deck's switches, where a narrow row runs them on.
-    pub row: i32,
 }
 
 /// The side column's two.
@@ -2219,8 +2191,6 @@ pub const SIDE: &str = "deck:side";
 pub const SHOW_POOL: &str = "deck:show-cards";
 /// The side column.
 pub const SHOW_COLUMN: &str = "deck:show-column";
-/// The deck's switches, where a narrow row runs them on.
-pub(crate) const ACROSS: &str = "scroll:across:deck";
 /// How the groups stand; each of the three is this and its words, `deck:arrange:as-is`.
 pub const ARRANGE: &str = "deck:arrange";
 
@@ -2272,7 +2242,6 @@ fn lens_row(kit: &Kit, state: &BuilderState, frame: &Frame) -> Node {
         plain(if on { "Show groups" } else { "Show card" }, SHOW_COLUMN, "The side column", DeskAction::ToggleInspector)
     });
     let mut before = Vec::from_iter(cards);
-    let from = before.len();
     before.push(toggle(GROUPS, on, "Groups", groups, keys(DeskAction::ToggleKeys).as_deref()));
     if phone {
         let opens = ActionStyle { opens: true, ..ActionStyle::default() };
@@ -2313,19 +2282,7 @@ fn lens_row(kit: &Kit, state: &BuilderState, frame: &Frame) -> Node {
         before.iter().chain(&after).map(|n| measure(n, Constraints::up_to(INFINITY, INFINITY)).bounds.width).sum();
     let room = width - 2 * inset - taken - gap * (before.len() + after.len()) as i32;
     let mut items = before;
-    // A hair too little cuts no word: the row stands as it is.
-    if room < -px(8.0) && !phone {
-        // Too narrow for them all: what brings the pool and the side column back stands, and the switches run on between.
-        let shows = items.split_off(from);
-        let runs = vec![
-            Modifier::Clip,
-            Modifier::Named(ACROSS.into()),
-            Modifier::HorizontalScrolled(state.scrolled.get().row),
-        ];
-        items.push(Node::row(gap, Bias::CENTER, shows).outside(runs).weighted(1.0, true));
-    } else {
-        items.push(count_line(kit, deck, room).weighted(1.0, true));
-    }
+    items.push(count_line(kit, deck, room).weighted(1.0, true));
     items.extend(after);
     Node::row(gap, Bias::CENTER, items).with(Modifier::FillMaxSize).outside(row_place(kit, state, inset))
 }

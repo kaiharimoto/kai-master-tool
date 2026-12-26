@@ -129,9 +129,7 @@ impl Sleep {
             return work(self, stop);
         }
         let (conversation, own) = (format!("sleep-{deck}-{n}"), self.clone());
-        let work = move |task: &Task| {
-            work(&own, &task.stop).and_then(|record| sleep::write_record(&record).map_err(|why| why.to_string()))
-        };
+        let work = move |task: &Task| work(&own, &task.stop).map(|record| sleep::write_record(&record));
         let said = self.0.crews.code_task((&conversation, None), (&agent_role::sleeper(), brief), work, stop)?;
         sleep::read_record(Some(&said)).ok_or_else(|| "The sleep's record could not be read.".to_string())
     }

@@ -104,7 +104,7 @@ impl RoomTable {
         by: &Provenance,
         catalog: Option<&dyn DuelCatalog>,
     ) -> Result<Made, Thrown> {
-        let moves = match duel_host::resolve(&self.game.state, seat, self.secret(), &w.actions(), w.deck.as_deref()) {
+        let moves = match duel_host::resolve(&self.game.state, seat, self.secret(), &w.actions()) {
             Ok(moves) => moves,
             Err(why) => return Ok(self.refused(why)),
         };

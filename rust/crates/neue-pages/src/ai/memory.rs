@@ -85,15 +85,6 @@ pub(super) fn on_disk(root: &DataRoot, path: &str) -> Result<Option<String>, Str
     String::from_utf8(bytes).map(Some).map_err(|_| "it does not hold words".to_string())
 }
 
-/// [`on_disk`] as `parse` makes it, refused too where that makes nothing of it: what is written from nothing would take its place.
-pub(super) fn on_disk_as<T>(
-    root: &DataRoot,
-    path: &str,
-    parse: impl Fn(Option<&str>) -> Option<T>,
-) -> Result<T, String> {
-    parse(on_disk(root, path)?.as_deref()).ok_or_else(|| crate::tools::files::unknown(path))
-}
-
 /// Where a path of Ai's folder is, from the app's: one that begins with [`OUT`] is beside Ai's folder and not in it.
 pub(super) fn place(path: &str) -> String {
     path.strip_prefix(OUT).map_or_else(|| format!("{FOLDER}/{path}"), String::from)

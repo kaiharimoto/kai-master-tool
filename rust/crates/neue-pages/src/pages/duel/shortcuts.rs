@@ -671,8 +671,8 @@ impl Duels {
     // ---- whose eyes -------------------------------------------------------------------------------------------------------------
 
     /// Whether the window may name a card (`nameFor`'s rule): the eyes at the table's screen see it, or it is in the Deck or
-    /// Extra Deck of the seat that chooses and that seat is one of them, as a search shows it. Whoever chooses may have
-    /// seen more than whoever is looking.
+    /// Extra Deck of the seat that chooses and that seat is one of them, as a search shows it. Kotlin asks the choosing seat
+    /// alone, whoever is looking.
     pub fn names_it(&self, app: &App, uid: i32, seat: i32) -> bool {
         let Some(s) = self.state() else { return false };
         let viewers = self.viewers(app);
@@ -778,7 +778,7 @@ impl Duels {
                 let pool = self.pool(app);
                 let found = q.among.iter().position(|u| {
                     shortcut_window::coord(&s, *u, seat, self.secret()).is_some_and(|at| is(&at))
-                        // Any candidate's name would tell which face-down card is which.
+                        // Kotlin takes any candidate's name, and so tells which face-down card is which.
                         || (self.names_it(app, *u, c.chooser())
                             && s.card(*u).is_some_and(|card| is(&verbs::name_of(&pool, card))))
                 });

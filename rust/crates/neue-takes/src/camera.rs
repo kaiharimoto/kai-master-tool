@@ -113,17 +113,8 @@ impl Camera {
 
     /// `stopRecording()`: the file finished and closed when this returns. It may wait on the disk.
     pub fn stop_recording(&self) {
-        self.stop(Writer::close);
-    }
-
-    /// The same for a take that ended at `end` on its clock: its file holds no picture past it.
-    pub fn stop_recording_at(&self, end: i64) {
-        self.stop(|writer| writer.close_at(end));
-    }
-
-    fn stop(&self, closes: impl FnOnce(Writer) -> std::io::Result<()>) {
         let file = held(&self.shared.file).take();
-        if let Some(Err(why)) = file.map(|(writer, _)| closes(writer)) {
+        if let Some(Err(why)) = file.map(|(writer, _)| writer.close()) {
             *held(&self.shared.error) = Some(broken(&why));
         }
     }

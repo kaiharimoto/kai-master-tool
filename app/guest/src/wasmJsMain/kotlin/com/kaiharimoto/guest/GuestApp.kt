@@ -334,9 +334,6 @@ private fun Centered(content: @Composable () -> Unit) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { content() }
 }
 
-/** What the door says where kai has set none. */
-private const val NO_PASSCODE = "The Lounge has no passcode set"
-
 @Composable
 private fun PasscodeScreen(why: String?, onIn: () -> Unit) {
     var code by remember { mutableStateOf("") }
@@ -349,18 +346,7 @@ private fun PasscodeScreen(why: String?, onIn: () -> Unit) {
             val (status, text) = runCatching { ask("/api/enter", "POST", """{"passcode":${JsonPrimitive(code)}}""") }
                 .onFailure { println("[lounge] enter: $it") }
                 .getOrDefault(0 to "kai's computer did not answer")
-            if (status == 204) onIn() else {
-                val page = text.trimStart().startsWith("<")
-                if (status == 403 && !page) {
-                    // Dots nobody can read, which the next try was added to. Any other answer said no to nothing, and they stay.
-                    code = ""
-                    problem = text.ifBlank { "That is not the passcode" }
-                } else {
-                    // The door itself gives one reason of this kind; the rest are of whatever stands before it, and no words for a friend.
-                    val none = text != NO_PASSCODE && (status == 0 || status >= 500 || text.isBlank() || page)
-                    problem = if (none) "kai's computer did not answer" else text
-                }
-            }
+            if (status == 204) onIn() else problem = text.ifBlank { "That is not the passcode" }
         }
     }
     Centered {

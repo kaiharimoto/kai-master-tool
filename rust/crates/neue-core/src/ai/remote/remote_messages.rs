@@ -254,10 +254,6 @@ macro_rules! messages {
             fn same(&self, other: &Self) -> bool {
                 self == other
             }
-
-            fn samples<M: kotlinx::samples::Maker>(maker: &mut M) -> Vec<Element> {
-                crate::kotlinx_kinds!(maker, $( $serial: $kind ),*)
-            }
         }
     };
 }

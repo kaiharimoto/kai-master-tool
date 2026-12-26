@@ -4,8 +4,6 @@ import com.kaiharimoto.mastertool.core.duel.mapper.train.HardwareProbe
 import com.kaiharimoto.mastertool.core.duel.mapper.train.PriorNet
 import com.kaiharimoto.mastertool.core.duel.mapper.train.TrainHelper
 import com.kaiharimoto.mastertool.core.duel.mapper.train.TrainStore
-import com.kaiharimoto.mastertool.core.files.insist
-import com.kaiharimoto.mastertool.core.files.writeWhole
 import com.kaiharimoto.neue.world.Found
 import java.io.File
 
@@ -46,7 +44,19 @@ expect object MapperTrainer {
 class FileTrainStore(private val dir: File) : TrainStore {
     override fun read(rel: String): String? = File(dir, rel).takeIf { it.isFile }?.let { runCatching { it.readText() }.getOrNull() }
 
-    override fun write(rel: String, text: String) = insist { File(dir, rel).writeWhole(text) }
+    override fun write(rel: String, text: String) {
+        val f = File(dir, rel)
+        f.parentFile?.mkdirs()
+        val tmp = File(f.parentFile, ".${f.name}.tmp")
+        tmp.writeText(text)
+        if (!tmp.renameTo(f)) {
+            f.delete()
+            if (!tmp.renameTo(f)) {
+                f.writeText(text)
+                tmp.delete()
+            }
+        }
+    }
 
     override fun delete(rel: String) {
         File(dir, rel).deleteRecursively()

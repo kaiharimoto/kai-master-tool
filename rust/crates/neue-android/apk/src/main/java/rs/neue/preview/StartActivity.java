@@ -102,7 +102,7 @@ public final class StartActivity extends Activity {
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
-        if (NeueActivity.companion(intent) || intent.getData() != null || intent.getExtras() != null) {
+        if (NeueActivity.COMPANION.equals(intent.getAction()) || intent.getData() != null || intent.getExtras() != null) {
             setIntent(intent);
         }
     }
@@ -116,8 +116,8 @@ public final class StartActivity extends Activity {
         Intent builder = new Intent(this, NeueActivity.class);
         Intent from = getIntent();
         if (from != null && (from.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0) {
-            if (NeueActivity.companion(from)) {
-                builder.setAction(from.getAction());
+            if (NeueActivity.COMPANION.equals(from.getAction())) {
+                builder.setAction(NeueActivity.COMPANION);
             } else if (from.getData() != null && !BACK.equals(from.getData().getHost())) {
                 builder.setAction(from.getAction());
                 builder.setDataAndType(from.getData(), from.getType());

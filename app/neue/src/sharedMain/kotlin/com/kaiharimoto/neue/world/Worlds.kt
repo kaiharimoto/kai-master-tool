@@ -6,7 +6,6 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.kaiharimoto.mastertool.core.async.Background
-import com.kaiharimoto.mastertool.core.files.writeWhole
 import com.kaiharimoto.mastertool.core.world.Board
 import com.kaiharimoto.mastertool.core.world.Instruments
 import com.kaiharimoto.mastertool.core.world.JsRuntime
@@ -414,7 +413,15 @@ class Worlds(val dir: File) {
     }
 
     /** [text] in [f], whole or not at all. */
-    private fun put(f: File, text: String) = f.writeWhole(text)
+    private fun put(f: File, text: String) {
+        f.parentFile?.mkdirs()
+        val tmp = File(f.path + ".tmp")
+        tmp.writeText(text)
+        if (!tmp.renameTo(f)) {
+            f.writeText(text)
+            tmp.delete()
+        }
+    }
 
     /** Ai's text, typed in at the person's chosen pace, never longer than a few seconds whatever its length. */
     internal suspend fun typeOut(path: String, text: String) {
@@ -886,7 +893,15 @@ class Worlds(val dir: File) {
 
     private suspend fun save(w: World) = io.withLock {
         withContext(Dispatchers.IO) {
-            File(root(w), "world.json").writeWhole(WorldCodec.encode(w))
+            val d = root(w)
+            d.mkdirs()
+            val tmp = File(d, "world.json.tmp")
+            tmp.writeText(WorldCodec.encode(w))
+            val f = File(d, "world.json")
+            if (!tmp.renameTo(f)) {
+                f.writeText(tmp.readText())
+                tmp.delete()
+            }
         }
     }
 

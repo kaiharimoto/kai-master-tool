@@ -49,8 +49,6 @@ const FOLDER: &str = "NEUE_EVENING_FOLDER";
 const MODELS: &str = "NEUE_EVENING_MODELS";
 /// What it does meanwhile.
 const SCENE: &str = "NEUE_EVENING_SCENE";
-/// After how many milliseconds it closes.
-const CLOSES: &str = "NEUE_EVENING_CLOSES";
 /// Where a plan's app is installed, and the connection of the two that is in use.
 const PLANS: &str = "NEUE_EVENING_PLANS";
 const PLAN_USED: &str = "NEUE_EVENING_PLAN_USED";
@@ -352,12 +350,6 @@ struct App {
 }
 
 impl App {
-    /// Closed as `neue-app` closes it.
-    fn closes(mut self) {
-        hands::shut(&mut self.host.app);
-        self.host.closing();
-    }
-
     /// Opened over `root`, new or left by another, its connections at `at`.
     fn opens(root: &DataRoot, at: &str) -> Self {
         let mut host = Host::new(Fonts::new().expect("the fonts"), builder::own(Ok(root)), None, Box::new(|_| {}));
@@ -448,8 +440,6 @@ impl App {
     }
 
     fn press(&mut self, name: &str) {
-        // What a test did behind the window's back is drawn first, or a button that is there now would be pressed as it was.
-        self.host.invalidate();
         let r = self.until(name, |app| app.host.lay_out()?.placed.press_at(name));
         let (x, y) = (f32::midpoint(r[0], r[2]), f32::midpoint(r[1], r[3]));
         self.host.dispatch(Input::Moved(x, y));
@@ -578,29 +568,18 @@ impl Home {
         self.plan.iter().flat_map(|(at, on)| [(PLANS, at.display().to_string()), (PLAN_USED, on.clone())])
     }
 
-    /// The app in a process of its own, over this folder.
-    fn apart(&self, models: &Models, scene: &str) -> Command {
-        let mut app = Command::new(std::env::current_exe().expect("this program"));
-        app.args(["evening_tests::the_app_that_is_ended", "--exact", "--ignored", "--nocapture", "--test-threads=1"])
+    /// The app opened here in a process of its own, set to do `scene`, and ended by force `after` it is open.
+    fn ended(&self, models: &Models, scene: &str, after: Duration) {
+        let mut ended = Command::new(std::env::current_exe().expect("this program"))
+            .args(["evening_tests::the_app_that_is_ended", "--exact", "--ignored", "--nocapture", "--test-threads=1"])
             .env(FOLDER, &self.at)
             .env(MODELS, &models.at)
             .env(SCENE, scene)
-            .envs(self.planned());
-        app
-    }
-
-    /// The app closed as it should be, `after` it was opened: its process ends right after.
-    fn closed(&self, models: &Models, scene: &str, after: Duration) {
-        let mut app = self.apart(models, scene);
-        let out = app.env(CLOSES, after.as_millis().to_string()).output().expect("begun");
-        let said = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
-        assert!(out.status.success(), "{scene}: {said}");
-        models.refused_nothing();
-    }
-
-    /// The app opened here in a process of its own, set to do `scene`, and ended by force `after` it is open.
-    fn ended(&self, models: &Models, scene: &str, after: Duration) {
-        let mut ended = self.apart(models, scene).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().expect("begun");
+            .envs(self.planned())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .expect("begun");
         let mut said = BufReader::new(ended.stdout.take().expect("its words")).lines();
         assert!(said.by_ref().map_while(Result::ok).any(|line| line.contains("open")), "it opened");
         thread::sleep(after);
@@ -687,18 +666,10 @@ fn the_app_that_is_ended() {
     if scene == "swarm" {
         let runs = app.runs.clone();
         spawned(move || runs.start(&swarm_form()).expect("begun"));
-        let closes = std::env::var(CLOSES).ok().and_then(|ms| ms.parse().ok()).map(Duration::from_millis);
-        let begun = Instant::now();
-        while closes.is_none_or(|after| begun.elapsed() < after) {
+        loop {
             app.host.dispatch(Input::Tick);
             thread::sleep(Duration::from_millis(2));
         }
-        return app.closes();
-    }
-    if scene == "said" {
-        app.says("How many lanterns?");
-        app.until("it is said", |app| app.ai(|ai| (!ai.running()).then_some(())));
-        return app.closes();
     }
     for n in 0.. {
         if scene == "compact" && n % 2 == 1 {
@@ -742,65 +713,6 @@ fn the_app_ended_by_force_opens_again_and_goes_on() {
     }
 }
 
-/// The app closed as soon as an answer stands there: it is kept, and what it cost.
-#[test]
-fn the_app_closed_after_an_answer_has_kept_it() {
-    let models = Models::serve(evening());
-    for round in 0..12 {
-        let home = Home::new();
-        home.closed(&models, "said", Duration::ZERO);
-        let kept = App::opens(&home.root(), &models.at).kept();
-        let [talk] = &kept[..] else { panic!("round {round}: {kept:?}") };
-        assert_eq!(talk.turns.last().map(ChatTurn::text).as_deref(), Some("There are three."), "round {round}");
-        assert!(talk.usage.output > 0, "round {round}");
-    }
-}
-
-/// A conversation long in the writing is on the disk once the app has closed: its process ends right after.
-#[test]
-fn the_app_closed_waits_for_a_slow_save() {
-    let models = Models::serve(evening());
-    let folder = DataRoot::scratch().expect("a folder");
-    let mut app = App::opens(folder.root(), &models.at);
-    app.says("How many lanterns?");
-    let mut long = app.answered();
-    app.until("it is kept", |app| app.kept().contains(&long).then_some(()));
-    long.turns.push(ChatTurn::assistant(&"lantern ".repeat(4_000_000), 1));
-    let talks = app.runs.window().talks.clone();
-    talks.save(&long);
-    assert!(!talks.settle_within(Duration::ZERO), "it takes its time");
-    app.closes();
-    assert!(talks.settle_within(Duration::ZERO), "nothing is on its way any more");
-    let kept = folder.root().read(&format!("ai/sessions/{}.json", long.id)).expect("read");
-    assert!(kept.len() > 32_000_000, "{}", kept.len());
-}
-
-/// The app closed while Ai answers: the question stands, what waited behind it is in the box again, and neither is told twice.
-#[test]
-fn the_app_closed_in_an_answer_keeps_what_waited() {
-    let by_day = evening();
-    let models = Models::serve(Arc::new(move |body, tools| {
-        thread::sleep(Duration::from_millis(300));
-        by_day(body, tools)
-    }));
-    let folder = DataRoot::scratch().expect("a folder");
-    let mut app = App::opens(folder.root(), &models.at);
-    app.says("How many lanterns?");
-    app.says("And paper ones?");
-    assert_eq!(app.ai(|ai| ai.waiting().len()), 1);
-    app.closes();
-    let mut app = App::opens(folder.root(), &models.at);
-    let kept = app.kept();
-    assert_eq!(kept.iter().map(|s| s.turns.len()).collect::<Vec<_>>(), [1], "{kept:?}");
-    hands::open_kept(&mut app.host.app, &kept[0].id);
-    app.host.dispatch(Input::Tick);
-    app.press("ai:send");
-    let talk = app.answered();
-    let said: Vec<String> = talk.turns.iter().flat_map(ChatTurn::person_words).collect();
-    assert_eq!(said, ["How many lanterns?", "And paper ones?"]);
-    models.refused_nothing();
-}
-
 /// A night's swarm: a plan with a part open, a note, an agent sent out and waited for, and the part done.
 fn night() -> Mind {
     let by_day = evening();
@@ -817,18 +729,12 @@ fn night() -> Mind {
     })
 }
 
-/// The app ended by force under it, and closed under it by the person, which is no Stop of theirs.
 #[test]
 fn a_swarm_the_app_was_ended_under_is_carried_on() {
     let models = Models::serve(night());
-    for round in 0..32u64 {
+    for round in 0..16u64 {
         let home = Home::new();
-        let after = Duration::from_millis(30 + round / 2 * 37);
-        if round % 2 == 0 {
-            home.ended(&models, "swarm", after);
-        } else {
-            home.closed(&models, "swarm", after);
-        }
+        home.ended(&models, "swarm", Duration::from_millis(30 + round * 37));
         let mut app = App::opens(&home.root(), &models.at);
         for session in app.kept() {
             let before = session.turns.len();
@@ -983,23 +889,15 @@ fn a_campaign_the_app_was_ended_under_goes_on_to_a_keep() {
     ended_campaigns(&models, 8, &Home::new);
 }
 
-/// Another made-up evening's number, where one is asked for: the same test at other moments.
-fn dice() -> Option<u64> {
-    std::env::var("NEUE_EVENING_DICE").ok()?.parse().ok()
-}
-
 fn ended_campaigns(models: &Models, rounds: u64, homes: &dyn Fn() -> Home) {
     for round in 0..rounds {
         let home = homes();
-        home.ended(
-            models,
-            "campaign",
-            Duration::from_millis(150 + round * 260 + dice().unwrap_or(0) * (round + 7) % 260),
-        );
+        home.ended(models, "campaign", Duration::from_millis(150 + round * 260));
         let mut app = App::opens(&home.root(), &models.at);
         if let Some((at, on)) = &home.plan {
             app.on_plan(at, on);
         }
+        assert!(app.host.app.settings().ai.heavy_swarm);
         app.says("How many lanterns?");
         app.answered();
         let read = |app: &App, path: &str| {
@@ -1012,10 +910,8 @@ fn ended_campaigns(models: &Models, rounds: u64, homes: &dyn Fn() -> Home) {
             .into_iter()
             .find(|f| read(&app, &swarm_paths::log(f)).is_some())
         else {
-            // Ended before it had begun.
             continue;
         };
-        assert!(app.host.app.settings().ai.heavy_swarm);
         app.until("a draft kept", |app| {
             let journal = keep_journal::read(read(app, &swarm_paths::journal(&id)).as_deref());
             journal.iter().any(|e| e.outcome == JournalOutcome::Kept).then_some(())
@@ -1029,7 +925,6 @@ fn ended_campaigns(models: &Models, rounds: u64, homes: &dyn Fn() -> Home) {
         });
         let deck = app.host.app.builder.deck_id.clone().expect("a deck");
         // A Keep under way as it was stopped still lands whole.
-        let (since, mut told) = (Instant::now(), false);
         app.until("each that is kept there, once, and nothing else", |app| {
             let book = read(app, &format!("playbooks/{deck}.json"));
             let book = playbook::read(book.as_deref(), &deck).expect("a playbook");
@@ -1037,11 +932,6 @@ fn ended_campaigns(models: &Models, rounds: u64, homes: &dyn Fn() -> Home) {
             // A unit the app was ended under goes on in its draft, so one Keep may hold more than one entry.
             let kept: usize = journal.iter().filter(|e| e.outcome == JournalOutcome::Kept).map(|e| e.items.len()).sum();
             let titles: BTreeSet<&str> = book.entries.iter().map(|p| p.title.as_str()).collect();
-            // Seen once in some two hundred runs and not explained: what is there then is told.
-            if since.elapsed() > Duration::from_secs(20) && !std::mem::replace(&mut told, true) {
-                let journal = read(app, &swarm_paths::journal(&id)).unwrap_or_default();
-                eprintln!("round {round}: {kept} kept of {titles:?}, {journal}");
-            }
             (kept > 0 && titles.len() == kept && book.entries.len() == kept).then_some(())
         });
         // Each unit read its own draft back, before anybody kept it.
@@ -1228,9 +1118,11 @@ fn the_deck(app: &mut App) -> String {
 #[ignore = "begun by the week, on a clock of its own"]
 fn an_opening_of_the_week() {
     let (Ok(folder), Ok(at)) = (std::env::var(FOLDER), std::env::var(MODELS)) else { return };
-    let mut app = App::opens(&DataRoot::open_at(Path::new(&folder)).expect("its folder"), &at);
+    let root = DataRoot::open_at(Path::new(&folder)).expect("its folder");
+    let scheduled = |name: &String| name.starts_with("sched-");
+    let ran = root.list("ai/sessions").unwrap_or_default().iter().filter(|name| scheduled(name)).count();
+    let mut app = App::opens(&root, &at);
     let scene = std::env::var(SCENE).unwrap_or_default();
-    let opened = crate::talk::now();
     for does in scene.split(' ') {
         match does {
             // The week's one conversation, begun or gone on with.
@@ -1253,11 +1145,8 @@ fn an_opening_of_the_week() {
                 app.answered();
             }
             "compact" => {
-                // Waited for to its end: what is asked for as the app closes is paid for and in no trace (B1152).
                 app.compacts();
-                app.until("a summary", |app| {
-                    app.ai(|ai| (!ai.running() && ai.session()?.summarized > 0).then_some(()))
-                });
+                app.until("a summary", |app| app.ai(|ai| (ai.session()?.summarized > 0).then_some(())));
             }
             "pause" | "resume" => {
                 let id = app.runs.schedules()[0].schedule.id.clone();
@@ -1300,10 +1189,9 @@ fn an_opening_of_the_week() {
             // A run that is due begins as the app opens, and its report is waited for.
             "runs" => {
                 app.until("its report", |app| {
-                    // Its clock's thread may be late to begin it.
-                    app.runs.schedules().iter().any(|s| s.schedule.last_run >= opened).then_some(())?;
-                    let runs: Vec<_> = app.kept().into_iter().filter(|s| s.id.starts_with("sched-")).collect();
-                    (!runs.is_empty() && runs.iter().all(|s| s.turns.len() > 1)).then_some(())
+                    let runs: Vec<_> = app.kept().into_iter().filter(|s| scheduled(&s.id)).collect();
+                    // Those of the days before are there from the start.
+                    (runs.len() > ran && runs.iter().all(|s| s.turns.len() > 1)).then_some(())
                 });
             }
             _ => thread::sleep(Duration::from_millis(400)),
@@ -1311,7 +1199,7 @@ fn an_opening_of_the_week() {
     }
     app.runs.crews().settle();
     app.nobody_is_left_at_work();
-    app.closes();
+    app.host.closing();
 }
 
 /// What the models do over it: the evening's, a schedule asked for, and what is learned of the deck, a principle a day and the

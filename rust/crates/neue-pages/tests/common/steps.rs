@@ -1,7 +1,7 @@
 //! A page's steps as Kotlin's own page did them (`fixtures/pages/`): what they are played with, everything a page says, a press by
 //! its name, and where two answers part.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use neue_core::json::{self, Element, Object};
 use neue_core::model::card::{Card, CardId};
@@ -142,20 +142,7 @@ pub struct Steps {
     places: HashMap<String, usize>,
     /// What the window's own bar begins with on the page: its number and its name.
     bar: [&'static str; 2],
-    /// Whether each press is a finger's on a phone of its real height, and what it could not reach there ([`Steps::reached`]).
-    pub fingers: Option<Vec<String>>,
-    /// Everything on the page there was to press at some step, which a finger was brought to once.
-    sought: HashSet<String>,
 }
-
-/// The least a finger is given to press, in dp.
-const LEAST: f32 = 40.0;
-
-/// What is said of a thing lower than that.
-pub const LOWER: &str = " dp high, ";
-
-/// What drawn scripts meet lower than that, and those kept do not: in Kotlin's app too (B1053).
-const LOW: [&str; 5] = ["colour:", "present:prop:", "shootout:behind:", "shootout:card:", "siding:card:"];
 
 impl Steps {
     /// The app on the made-up decks and their web, `script`'s own deck on the builder, on a phone where it is one's; `sets` before
@@ -210,7 +197,7 @@ impl Steps {
         }
         app.builder.toast = None;
         let places = asked.cards.iter().enumerate().map(|(n, c)| (c.name.clone(), n)).collect();
-        Steps { window, notes: Vec::new(), made: Vec::new(), places, bar, fingers: None, sought: HashSet::new() }
+        Steps { window, notes: Vec::new(), made: Vec::new(), places, bar }
     }
 
     /// Whether it is a phone.
@@ -280,13 +267,7 @@ impl Steps {
 
     /// Everything the page says, in the order it is read: a card as `[its place in the pool]`, a field after `=`.
     pub fn words(&self) -> Vec<String> {
-        self.words_but(|_| false)
-    }
-
-    /// The same without what is `left` out.
-    pub fn words_but(&self, left: impl Fn(&neue_kit::layout::Reading) -> bool) -> Vec<String> {
-        let all = self.window.hands.page.readings().into_iter().filter(|r| !left(r)).collect();
-        let said = self.said_in(all);
+        let said = self.said_in(self.window.hands.page.readings());
         // The window's own bar is round it: the page's number and name, a subject the page gave it, and the way to another.
         assert_eq!(said[..2], self.bar);
         let mut said = if self.phone() {
@@ -327,10 +308,7 @@ impl Steps {
             // Kotlin's names three decks that are played; there it is `a name` as well.
             Property::Text if r.value == "The deck\u{2019}s name" => Some("a name".into()),
             Property::Text if cfg!(target_os = "macos") => Some(named_keys(&r.value)),
-            // Rust's Settings has its places under other names, and its sentences say so (B950).
-            Property::Text => {
-                Some(r.value.replace("Settings \u{203a} Data & offline \u{203a} Device sync", "Settings \u{203a} Sync"))
-            }
+            Property::Text => Some(r.value),
         });
         let said: Vec<String> = said.filter(|words| !words.is_empty()).collect();
         said
@@ -395,140 +373,9 @@ impl Steps {
 
     pub fn ask(&mut self, name: &str, ask: Ask) {
         assert!(self.window.has(name), "nothing called {name}: {:?}", self.presses(""));
-        if self.fingers.is_some() {
-            return self.finger(name, false);
-        }
         let does = Does::Press(name.to_string());
         self.window.hands.dispatch(Input::Asked(&does, ask));
         self.window.settled();
-    }
-
-    /// The menu of what is called `name`: a right-click's, and a held finger's.
-    pub fn context(&mut self, name: &str) {
-        if self.fingers.is_some() {
-            return self.finger(name, true);
-        }
-        self.window.right_click(name);
-        self.window.hands.dispatch(Input::Left);
-        self.window.settled();
-    }
-
-    /// A finger put on the middle of what is called `name`, on a phone 360 by 800 dp or lying 800 by 360, once it is scrolled to;
-    /// then the whole page in sight again, as it is asked. What is not there, is covered or cut off, or is lower than a finger
-    /// is given, is said.
-    fn finger(&mut self, name: &str, held: bool) {
-        let whole = self.window.hands.size;
-        let lies = self.window.hands.app.builder.form == Form::Phone { tall: false };
-        self.window.hands.size = if lies { (800, 360) } else { (360, 800) };
-        self.window.hands.lay_out();
-        let was = self.window.hands.app.scrolls.clone();
-        let open = self.window.hands.app.menu.is_some();
-        let all = self.presses("");
-        // What is under a menu or a dialog waits for it to go.
-        let over = all.iter().rposition(|name| name == "shell:veil").map_or(0, |veil| veil + 1);
-        for other in all.into_iter().skip(over) {
-            let there = !other.is_empty() && (!open || other.starts_with(MENU));
-            if there && self.window.has(&other) && other != name && self.sought.insert(other.clone()) {
-                let fault = self.reached(&other);
-                self.faulty(&other, fault);
-            }
-        }
-        self.window.hands.app.scrolls.clone_from(&was);
-        if lies {
-            // A narrower bar keeps some of its words in a menu: what is pressed is what Kotlin's had, as wide as it was asked.
-            self.window.hands.size = (whole.0, 360);
-        }
-        self.window.hands.lay_out();
-        let fault = self.reached(name);
-        let brought = self.window.hands.app.scrolls.clone();
-        self.faulty(name, fault);
-        let hands = &mut self.window.hands;
-        // What a finger cannot do is done as a screen reader does it, for the steps after it.
-        let at = hands.page.press_at(name).map(|r| (f32::midpoint(r[0], r[2]), f32::midpoint(r[1], r[3])));
-        let hit = at.filter(|at| hands.page.pressed(at.0, at.1).is_some_and(|(press, _)| press.name == name));
-        match hit {
-            Some(at) if held => {
-                hands.finger(0, neue_pages::fingers::FingerPhase::Down, at);
-                hands.wait(700);
-                hands.finger(0, neue_pages::fingers::FingerPhase::Up, at);
-            }
-            Some(at) => hands.tap(at),
-            None => {
-                hands.size = whole;
-                hands.lay_out();
-                let does = Does::Press(name.to_string());
-                hands.dispatch(Input::Asked(&does, if held { Ask::Other } else { Ask::Press }));
-            }
-        }
-        self.window.settled();
-        let hands = &mut self.window.hands;
-        // Two taps a moment apart are a double-tap.
-        hands.clock += 1_000;
-        // Lists scrolled only to reach it go back.
-        for (list, by) in brought {
-            if hands.app.scrolls.get(&list) == Some(&by) {
-                match was.get(&list) {
-                    Some(by) => hands.app.scrolls.insert(list, *by),
-                    None => hands.app.scrolls.remove(&list),
-                };
-            }
-        }
-        hands.size = whole;
-        hands.lay_out();
-        self.window.settled();
-    }
-
-    fn faulty(&mut self, name: &str, fault: Option<String>) {
-        let Some(fault) = fault else { return };
-        let words = if self.window.has(name) { self.words_of(name).join(" ") } else { String::new() };
-        self.fingers.get_or_insert_default().push(format!("{name} ({words}): {fault}"));
-    }
-
-    /// What keeps a finger from what is called `name`, every list round it scrolled to it first.
-    fn reached(&mut self, name: &str) -> Option<String> {
-        for _ in 0..3 {
-            let hands = &mut self.window.hands;
-            for at in 0..hands.page.standing("scroll:", name).map_or(0, |all| all.len()) {
-                let Some((list, room, own)) = hands.page.standing("scroll:", name).and_then(|all| all.get(at).cloned())
-                else {
-                    break;
-                };
-                // Down a page, or along a row that runs on past its edge.
-                let across = list.contains("across") || list.contains("strip");
-                let along = across && own[1] >= room[1] && own[3] <= room[3] && (own[0] < room[0] || own[2] > room[2]);
-                let i = usize::from(!along);
-                let by = f32::midpoint(own[i], own[i + 2]) - f32::midpoint(room[i], room[i + 2]);
-                let Some((from, most)) = hands.page.scroll(&list) else { break };
-                hands.app.scrolls.insert(list, (from as f32 + by).clamp(0.0, most as f32));
-                hands.lay_out();
-            }
-        }
-        let page = &self.window.hands.page;
-        let folds = name.starts_with("shootout:tag:") || name == "shootout:note:on";
-        if folds && page.press_at(name).is_none() && page.press_at("shootout:reasons").is_some() {
-            // Behind one word on a phone as low as this (B1054, which `shootout.rs` presses).
-            return self.reached("shootout:reasons");
-        }
-        let Some(at) = page.press_at(name) else { return Some("not on the page".into()) };
-        let own = page.standing("scroll:", name).and_then(|all| all.first().map(|(.., own)| *own));
-        let own = own.or_else(|| page.whole(name)).unwrap_or(at);
-        let (width, height) = self.window.hands.size;
-        let sizes = format!("{at:?} of {own:?}");
-        let inside = at[0] >= 0.0 && at[1] >= 0.0 && at[2] <= width as f32 && at[3] <= height as f32;
-        if at[3] - at[1] < 1.0 || at[2] - at[0] < 1.0 || !inside {
-            let round = page.standing("scroll:", name);
-            return Some(format!("out of sight, {sizes}, in {round:?}"));
-        }
-        let middle = (f32::midpoint(at[0], at[2]), f32::midpoint(at[1], at[3]));
-        let hit = page.pressed(middle.0, middle.1).map(|(press, _)| press.name.clone());
-        if hit.as_deref() != Some(name) {
-            return Some(format!("under {hit:?}, {sizes}"));
-        }
-        let short = |i: usize| (own[i + 2] - own[i]) - (at[i + 2] - at[i]) > 1.0 && at[i + 2] - at[i] < LEAST;
-        if short(0) || short(1) {
-            return Some(format!("cut off, {sizes}"));
-        }
-        (at[3] - at[1] < LEAST - 0.5).then(|| format!("{} dp high, {sizes}", at[3] - at[1]))
     }
 
     pub fn press(&mut self, name: &str) {
@@ -673,30 +520,4 @@ pub fn difference(played: &mut impl Plays, script: &Value) -> Option<String> {
         assert_eq!(ours.len(), theirs.len(), "script {}, step {n}", script["script"]);
     }
     None
-}
-
-/// The scripts asked on a phone, played again by a finger on one of its real height ([`Steps::finger`]): every step's answer and
-/// all it left as Kotlin's page has them, and every press within reach but what is `known` to be out of it in Kotlin's too, each a
-/// row of `docs/rust/BUGS.md` and still met. What was not, each thing once.
-pub fn by_fingers<P: Plays>(asked: &Asked, known: &[(&str, &str)], of: impl Fn(&Value) -> P) {
-    let mut told: Vec<String> = Vec::new();
-    let mut scripts = 0;
-    for script in asked.scripts.iter().filter(|script| script["phone"] == true) {
-        scripts += 1;
-        let mut played = of(script);
-        played.steps().fingers = Some(Vec::new());
-        let apart = difference(&mut played, script);
-        told.extend(played.steps().fingers.take().unwrap_or_default());
-        told.extend(apart);
-    }
-    assert!(scripts > 0, "nothing is asked on a phone");
-    for (row, how) in known {
-        let all = told.len();
-        told.retain(|fault| !(fault.starts_with(row) && fault.contains(how)));
-        assert!(told.len() < all, "{row} is within reach now: its row says otherwise");
-    }
-    told.retain(|fault| !LOW.iter().any(|row| fault.starts_with(row) && fault.contains(LOWER)));
-    told.sort();
-    told.dedup_by(|b, a| a.split(':').take(2).eq(b.split(':').take(2)));
-    assert!(told.is_empty(), "{} out of a finger's reach\n{}", told.len(), told.join("\n"));
 }

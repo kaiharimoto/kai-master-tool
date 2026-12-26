@@ -3,8 +3,6 @@
 //! desktop turned through, and hands mapped. One line of JSON of what each took, for `tools/rewrite/slow.sh`, which gives it
 //! one core and two gigabytes and holds it to `rust/budgets.json`.
 //!
-//! With the word `kais` it measures kai's own window instead, in a process of its own, so that the memory said is one window's.
-//!
 //! `cargo run --release -p neue-host --example slow`
 
 use std::cell::RefCell;
@@ -20,15 +18,12 @@ use neue_core::duel::mapper::board_library::BoardLibrary;
 use neue_core::duel::mapper::mapper::{self, MapperSetup};
 use neue_core::duel::search::ladder::bench;
 use neue_core::duel::state::PileKind;
-use neue_core::kotlinx::constant;
 use neue_core::model::card::CardId;
-use neue_core::stored::generated::NeueTheme;
 use neue_core::world::desk::app_ref::BuiltInApp;
 use neue_core::world::world::World;
 use neue_host::{Host, Pictures, builder};
 use neue_kit::fonts::Fonts;
 use neue_pages::builder::Form;
-use neue_pages::chessy::pictures as chessy;
 use neue_pages::desk::{Button, Input, Wheel, WheelSystem};
 use neue_pages::pages::duel::duels::Duels;
 use neue_pages::shell::PageId;
@@ -174,51 +169,8 @@ fn phone(root: &DataRoot, was: Slow) -> (Duration, (f64, f64), (f64, f64)) {
     (first, spread(laid), spread(drawn))
 }
 
-/// The window as kai has it (`tools/configs/kai.json`): 2,560 by 1,380 at 1.25 and the app's own size 1.25, Dark, no foil, groups
-/// Fitted, a card chosen and Chessy docked over an empty chat. The whole of it laid out and drawn again, thirty times.
-fn kais(root: &DataRoot) {
-    const SIZE: (i32, i32) = (2560, 1380);
-    let info = ImageInfo::new(SIZE, ColorType::BGRA8888, AlphaType::Premul, None);
-    let surface = surfaces::raster(&info, None, None).expect("a picture to draw in");
-    let waiting = Rc::new(RefCell::new(Vec::new()));
-    let asked: Box<dyn Pictures> = Box::new(Waiting(Rc::clone(&waiting)));
-    let mut host = Host::new(Fonts::new().expect("the fonts"), builder::own(Ok(root)), Some(asked), Box::new(|_| {}));
-    host.app.update_settings(|s| {
-        (s.theme, s.scale, s.foil) = (NeueTheme::Ink, 1.25, "off".into());
-        s.group_arrangement = "FITTED".into();
-        s.ai.connections = vec![constant(r#"{"id":"desk","provider":"compatible","label":"Paper Lamp"}"#)];
-        s.ai.active = Some("desk".into());
-        (s.ai.persona, s.ai.panel_open, s.ai.intro_seen) = ("chessy".into(), true, true);
-    });
-    host.app.builder.groups_on = true;
-    host.set_window(SIZE.0 as u32, SIZE.1 as u32, 1.25);
-    let mut slow = Slow { host, surface, waiting, jpeg: jpeg() };
-    slow.whole();
-    let card = slow.host.lay_out().expect("the builder").placed.targets("card:main:3").first().expect("a card").1;
-    let at = (f32::midpoint(card[0], card[2]), f32::midpoint(card[1], card[3]));
-    slow.host.dispatch(Input::Moved(at.0, at.1));
-    slow.host.dispatch(Input::Pressed(at.0, at.1, Button::Primary, false));
-    slow.host.dispatch(Input::Released(at.0, at.1, Button::Primary));
-    slow.host.dispatch(Input::Left);
-    slow.whole();
-    // Her pictures are read on a thread of their own.
-    let asked = Instant::now();
-    while slow.host.app.held::<chessy::Pictures>().is_none_or(|all| all.here().is_none()) {
-        assert!(asked.elapsed() < Duration::from_mins(1), "Chessy never came");
-        std::thread::sleep(Duration::from_millis(5));
-        slow.host.tick();
-        slow.whole();
-    }
-    let took = slow.frames(30, |_, _| {});
-    picture(&mut slow.surface, "kais.png");
-    println!("{{\"kaisMs\":{:.1},\"kaisP95Ms\":{:.1},\"kaisPeakMb\":{}}}", took.0, took.1, peak());
-}
-
 fn main() {
     let (_dir, root) = folder();
-    if std::env::args().nth(1).as_deref() == Some("kais") {
-        return kais(&root);
-    }
     let info = ImageInfo::new(WINDOW, ColorType::BGRA8888, AlphaType::Premul, None);
     let surface = surfaces::raster(&info, None, None).expect("a picture to draw in");
     let (waiting, jpeg) = (Rc::new(RefCell::new(Vec::new())), jpeg());

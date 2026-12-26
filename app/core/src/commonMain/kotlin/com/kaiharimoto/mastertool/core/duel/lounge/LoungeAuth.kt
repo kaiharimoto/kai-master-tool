@@ -20,12 +20,6 @@ object LoungeAuth {
     /** What a page says as it asks for a passcode that was given before. */
     const val ASKED_AGAIN = "kai's computer asks for the passcode again. If it does not fit, ask kai for the new one."
 
-    /** What a page adds to its socket's address when it asks for the passcode again by itself ([asksAgain]). */
-    const val ASKS = "asks"
-
-    /** What a page that does not, which is one of before, is told as it is turned away: all it can do is be fetched anew. */
-    const val RELOAD = "kai's computer does not know this page any more. Reload it, and type the passcode again."
-
     /**
      * Whether a page whose socket closed with [close] gives the passcode again: kai changed it, or the app was opened anew. The
      * door says so itself, by [status] of `/api/me`; anything else is a line that dropped, and is tried again.

@@ -28,12 +28,7 @@ pub(crate) fn headed(kit: &Kit, app: &App, room: Room) -> bool {
 
 /// The same for a page whose actions need more of the bar: on the page under `least` dp, and more as the letters are larger.
 pub(crate) fn headed_under(kit: &Kit, app: &App, room: Room, least: f32) -> bool {
-    app.builder.form.phone() || under(kit, room.width, least)
-}
-
-/// Whether `width` pixels are under `least` dp, which is more as the letters are larger.
-pub(crate) fn under(kit: &Kit, width: i32, least: f32) -> bool {
-    (width as f32 / kit.density) < least * kit.text_scale
+    app.builder.form.phone() || (room.width as f32 / kit.density) < least * kit.text_scale
 }
 
 /// `EndsOrLines`: `start` at one end of a line `width` pixels wide and `end` at the other, `middle` in what they leave; where

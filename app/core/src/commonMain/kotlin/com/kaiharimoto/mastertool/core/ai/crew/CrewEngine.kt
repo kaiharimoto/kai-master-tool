@@ -13,7 +13,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
@@ -511,10 +510,6 @@ class CrewEngine(
         }
         mutex.withLock { if (!job.isCompleted) jobs[task] = job }
     }
-
-    /** What [of] first makes of the crew as it stands, waited for as long as [timeoutMs]; null when it made nothing of it by then. */
-    suspend fun <T : Any> until(timeoutMs: Long, of: (CrewSnapshot) -> T?): T? =
-        withTimeoutOrNull(timeoutMs) { log.mapNotNull { of(CrewFold.fold(it)) }.first() }
 
     /**
      * Waits until [ids] have ended — [all] of them, or any one — or [timeoutMs] passes; their views as they stand then.

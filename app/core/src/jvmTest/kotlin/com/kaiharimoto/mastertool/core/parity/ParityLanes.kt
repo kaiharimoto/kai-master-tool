@@ -101,7 +101,6 @@ internal object ParityLanes {
         { ParityDeck.lanes() },
         { ParityDuel.lanes() },
         { ParityDuelLog.lanes() },
-        { ParityDuelEvening.lanes() },
         { ParityShootout.lanes() },
         { ParityShootoutTeach.lanes() },
         { ParityShootoutBench.lanes() },

@@ -334,7 +334,7 @@ fn solved(input: &Input, budget: i32, stop: &Stop) -> Result<Answer, String> {
         if seen { "it is" } else { "your seat sees it" }
     );
     if line.is_empty() {
-        out += &format!("{}\n", turn_solve::nothing(r.complete));
+        out += "Nothing is worth doing: end the turn as it stands.\n";
     }
     for (n, step) in (1..).zip(&line) {
         out += &format!("{n}. {step}\n");
@@ -344,11 +344,8 @@ fn solved(input: &Input, budget: i32, stop: &Stop) -> Result<Answer, String> {
     if let Some(why) = &s.problem {
         out += &format!("It could not be played out to the end on the search's table: {why}\n");
     }
-    out += match (r.complete, line.is_empty()) {
-        (true, _) => "Every line was searched",
-        (false, true) => "Not every line was searched",
-        (false, false) => "The search was cut short: this is the best line it found",
-    };
+    out +=
+        if r.complete { "Every line was searched" } else { "The search was cut short: this is the best line it found" };
     out += &format!(" ({} engine moves, {} tables).\n", r.moves, r.positions);
     out += if seen { turn_solve::ASSUMES_SEEN } else { turn_solve::ASSUMES };
     out += "\nPlay it with duel_act, a step at a time; the effects' choices are yours to make as the line says.";

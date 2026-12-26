@@ -11,7 +11,6 @@ use neue_core::ai::chat::{AiSession, ChatTurn, Role};
 use neue_core::ai::crew::crew_carry_on::{self as core, Ended, Next};
 use neue_core::ai::crew::crew_review::{KEPT, UNDONE};
 use neue_core::ai::crew::run_profile::RunProfile;
-use neue_core::ai::crew::schedules;
 use neue_core::ai::tool_tiers::{self, ToolTier};
 use neue_core::kotlin;
 
@@ -125,10 +124,6 @@ impl Crews {
     pub(super) fn root_cut_off(&self, conversation: &str) -> Option<bool> {
         let session = self.0.app.session(conversation)?;
         let last = session.turns.last()?;
-        // A scheduled run's brief is answered by nobody there: its agent's report is all that comes.
-        if last.by == schedules::BY {
-            return Some(false);
-        }
         Some(last.role != Role::Assistant || !last.tool_uses().is_empty())
     }
 

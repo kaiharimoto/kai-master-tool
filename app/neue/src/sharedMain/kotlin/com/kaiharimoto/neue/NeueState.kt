@@ -400,12 +400,6 @@ class NeueState(
     /** A line at the bottom right that is the app's rather than the deck's: "Saved", "Copied". */
     var note by mutableStateOf<Note?>(null)
 
-    /** [of]'s action pressed: it goes first, so that what the action has to say stands in its place. */
-    fun answer(of: Note) {
-        note = null
-        of.onAction()
-    }
-
     /**
      * The search pop-out (1.0.19), when it is open: the window given over to
      * finding cards, adding to the deck or to a list.
@@ -835,21 +829,9 @@ class NeueState(
     }
 
     fun focusSearch() {
-        bringPool()
-        focusSearchTick++
-    }
-
-    /** Whether the pool is out of sight: hidden, made a layer by the width and not out, or another page's behind (B575). */
-    val poolAway: Boolean get() = page != Page.BUILDER || (!phone && (!prefs.poolVisible || (builderPanes?.poolLayer == true && !poolOut)))
-
-    /**
-     * The builder with its pool in sight, for what is asked of it: shown, and out over the deck where the width makes it a layer
-     * (B575). Where it stands beside the deck the page takes the second back.
-     */
-    fun bringPool() {
         page = Page.BUILDER
         if (!prefs.poolVisible) update { it.copy(poolVisible = true) }
-        poolOut = !phone
+        focusSearchTick++
     }
 }
 

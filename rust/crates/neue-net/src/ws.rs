@@ -74,12 +74,6 @@ pub(crate) const AGAINST: u16 = 1008;
 /// `CloseReason.Codes.TRY_AGAIN_LATER`.
 pub(crate) const LATER: u16 = 1013;
 
-/// A message to a browser that is not to stay, before it is [`refuse`]d.
-pub(crate) fn tell(mut to: &TcpStream, message: &str) -> io::Result<()> {
-    to.set_write_timeout(Some(LAST_WORDS))?;
-    to.write_all(&frame(TEXT, message.as_bytes()))
-}
-
 /// Told why by a goodbye of this `code`, and let go of.
 pub(crate) fn refuse(mut to: &TcpStream, code: u16, why: &str) -> io::Result<()> {
     let until = Instant::now() + LAST_WORDS;

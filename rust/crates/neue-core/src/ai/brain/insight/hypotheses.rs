@@ -6,7 +6,7 @@
 use crate::ai::memory::ai_memory;
 use crate::ai::take;
 use crate::kotlin;
-use crate::kotlinx::{self, Config, Failure};
+use crate::kotlinx::{self, Config};
 use crate::kotlinx_class;
 use crate::prep::prep_model::LOSS;
 use crate::stored::generated::TestGame;
@@ -81,23 +81,14 @@ pub fn path(deck: &str) -> String {
 /// `Hypotheses.read(text)`: none for a file that cannot be read.
 #[must_use]
 pub fn read(text: Option<&str>) -> Vec<Hypothesis> {
-    read_or_none(text).unwrap_or_default()
-}
-
-/// `Hypotheses.readOrNull(text)`: the same, none for a file that does not read: for whoever writes it back.
-#[must_use]
-pub fn read_or_none(text: Option<&str>) -> Option<Vec<Hypothesis>> {
-    let Some(text) = text.filter(|t| !kotlin::is_blank(t)) else { return Some(Vec::new()) };
-    kotlinx::decode(text, &JSON).ok()
+    let text = text.filter(|t| !kotlin::is_blank(t));
+    text.and_then(|t| kotlinx::decode(t, &JSON).ok()).unwrap_or_default()
 }
 
 /// `Hypotheses.write(all)`.
-///
-/// # Errors
-///
-/// It holds a number that no document can hold.
-pub fn write(all: &[Hypothesis]) -> Result<String, Failure> {
-    kotlinx::encode(&all.to_vec(), &JSON)
+#[must_use]
+pub fn write(all: &[Hypothesis]) -> String {
+    kotlinx::encode(&all.to_vec(), &JSON).unwrap_or_default()
 }
 
 /// `Hypotheses.alphaFor(k)`: the share the k-th hypothesis of a deck spends, whose shares never add past the whole.

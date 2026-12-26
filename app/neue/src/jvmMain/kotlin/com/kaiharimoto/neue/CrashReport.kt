@@ -24,7 +24,6 @@ import com.kaiharimoto.neue.platform.Platform
 import com.kaiharimoto.neue.platform.reportIssue
 import java.awt.Toolkit
 import java.awt.datatransfer.StringSelection
-import java.io.File
 
 /*
  * The crash report shown on the launch after a crash, named (the lead's ruling, 2026-12-08). It is drawn before the theme
@@ -77,12 +76,12 @@ internal fun LibraryHeld(folder: String) {
 }
 
 /**
- * What stands in the window's place where the library [file] could not be opened at all (B1087). [why] is the error's own words.
- * Only a [damaged] one is told to be moved, by the person: any other is whole, and an app opened without it would look like every deck
- * lost. The app does nothing to the file, and this window stays until they close it. [backed] is whether a backup lies in [backups].
+ * What stands in the window's place where the library [file] could not be opened at all (B1087): damaged, not to be read, or no
+ * file. [why] is the error's own words. The app does nothing to the file: moving it is the person's, and this window stays until
+ * they close it. [backed] is whether a backup lies in [backups].
  */
 @Composable
-internal fun LibraryUnopened(file: File, backups: String, backed: Boolean, damaged: Boolean, why: String) {
+internal fun LibraryUnopened(file: String, backups: String, backed: Boolean, why: String) {
     val sans = TextStyle(fontSize = 14.sp, color = Color.Black)
     val mono = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 12.sp, color = Color.Black)
     SelectionContainer {
@@ -91,36 +90,19 @@ internal fun LibraryUnopened(file: File, backups: String, backed: Boolean, damag
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             BasicText("Your library could not be opened.", style = sans.copy(fontSize = 20.sp))
-            BasicText(LibraryWords.about(folder = file.isDirectory, damaged), style = sans)
-            BasicText(file.absolutePath, style = mono)
-            BasicText(LibraryWords.wayOn(damaged, backed), style = sans)
-            if (damaged) {
-                BasicText(if (backed) "Your backups are in this folder." else "Backups are kept in this folder. None was found there.", style = sans)
-                BasicText(backups, style = mono)
-            }
+            BasicText("Your decks and settings are in this file. Nothing in it was changed.", style = sans)
+            BasicText(file, style = mono)
+            BasicText(if (backed) "Your backups are in this folder." else "Backups are kept in this folder. None was found there.", style = sans)
+            BasicText(backups, style = mono)
+            BasicText(
+                "First close this window and open Neue Master Tool once more. If this comes back, move the file somewhere else, with any " +
+                    "beside it whose name begins the same. Do not delete it. Then open Neue Master Tool again. It starts with an empty library" +
+                    if (backed) ", and Settings › Backups brings the newest backup back." else ".",
+                style = sans,
+            )
             BasicText(why, style = mono)
         }
     }
-}
-
-/** What [LibraryUnopened] says. */
-internal object LibraryWords {
-    fun about(folder: Boolean, damaged: Boolean): String =
-        when {
-            folder -> "A folder stands where the file with your decks and settings should be. Neue Master Tool changed nothing."
-            damaged -> "Your decks and settings are in this file, and it is damaged. Nothing in it was changed."
-            else -> "Your decks and settings are in this file. Nothing in it was changed, and nothing says that it is damaged."
-        }
-
-    fun wayOn(damaged: Boolean, backed: Boolean): String =
-        if (damaged) {
-            "First close this window and open Neue Master Tool once more. If this comes back, move the file somewhere else, with any " +
-                "beside it whose name begins the same. Do not delete it. Then open Neue Master Tool again. It starts with an empty library" +
-                if (backed) ", and Settings › Backups brings the newest backup back." else "."
-        } else {
-            "Close this window and open Neue Master Tool once more. If this comes back, restart the computer, and see that you may read " +
-                "and write what is named here. What the system said is below."
-        }
 }
 
 /** A verb in words, as the kit's actions are, with no frame. */
