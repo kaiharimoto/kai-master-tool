@@ -24,7 +24,7 @@ For the sessions that port, review and merge ([the fleet](../../docs/harness/FLE
   minutes for ten duels each way, once both are built. No Android SDK.
 - **`window-duel.py`**: a whole duel by mouse in the real window on Linux, the program held to half of two cores, and what each press
   took to be seen; the same duel by finger on an emulator is `rust/crates/neue-android/duel.py` (`--here` tries it on this computer).
-  Two minutes once both are built. `rust-phone-duel.yml` plays both, and nothing starts it but a dispatch.
+  Two minutes once both are built. `rust-phone-duel.yml` plays both, as these files change or by hand.
 - **`operator-night.py`**: twelve hours of Claude at your desk in twelve minutes, the Rust app's clock and waits hurried
   (`walk_clock.c`): crews and a Heavy Swarm campaign on a pretend model, clients that stop answering, a tunnel that ends, a restart
   and an end by force, and what the app held every half hour. Under `xvfb-run`, as `operator-walk.sh` calls the walk.
