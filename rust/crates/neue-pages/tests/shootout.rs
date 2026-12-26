@@ -1424,6 +1424,53 @@ fn an_answer_changed_or_a_hand_erased_reads_the_ratings_again_and_undo_puts_it_b
     assert_eq!((numbers(&window), log(&window).trials), (now.0, now.1.trials));
 }
 
+/// Undone once the page is on another opponent's hands, or another deck's, a hand goes back among those it was of (B1316).
+#[test]
+fn a_hand_erased_goes_back_among_its_own_whatever_the_page_is_on_by_then() {
+    let mut window = results(20);
+    let ids = window.ids();
+    let of = shootout_paths::file(&ids[0], Some(&ids[1]));
+    let of = data(&window, &of);
+    let hands = |file: &PathBuf| {
+        shootout_log::decode(fs::read_to_string(file).ok().as_deref()).map_or(0, |log| log.trials.len())
+    };
+    press(&mut window, "shootout:behind:rate:2");
+    press(&mut window, "trials:erase:0");
+    press(&mut window, "trials:gone:0");
+    assert_eq!((note(&window).as_str(), hands(&of)), ("Hand erased.", 19));
+    let other = window.hands.app.with(|s: &mut Shootouts, app| {
+        s.prepare(app, Some(ids[0].clone()), None);
+        s.settle(app);
+        s.log.as_ref().map_or(0, |log| log.trials.len())
+    });
+    press(&mut window, "shell:note");
+    wait(&mut window);
+    assert_eq!(hands(&of), 20);
+    assert_eq!(s(&window).log.as_ref().map_or(0, |log| log.trials.len()), other, "none of it in the other's");
+}
+
+/// What is written in the guide after the lines were stays when they are taken back (B1316).
+#[test]
+fn lines_taken_back_out_of_the_guide_leave_what_was_written_since() {
+    let mut window = results(120);
+    let guide = data(&window, &format!("ai/guides/{}.md", window.ids()[0]));
+    let ledger = data(&window, &format!("ai/evidence/{}.json", window.ids()[0]));
+    fs::create_dir_all(guide.parent().expect("a folder")).expect("made");
+    fs::write(&guide, "# A guide\n\n- An older line.\n").expect("kept");
+    window.click("shootout:write-up");
+    window.click("writeup:write");
+    let mut text = fs::read_to_string(&guide).expect("a guide");
+    assert!(text.contains("(Shootout, against"), "{text}");
+    text.push_str("- A line written since.\n");
+    fs::write(&guide, text).expect("kept");
+    window.click("shell:note");
+    let text = fs::read_to_string(&guide).expect("a guide");
+    assert!(text.contains("- An older line.") && text.contains("- A line written since."), "{text}");
+    assert!(!text.contains("(Shootout, against"), "{text}");
+    assert!(!fs::read_to_string(&ledger).expect("proofs").contains("(Shootout, against"));
+    assert_eq!(note(&window), "Those lines are out of the guide again. What was written in it since stays.");
+}
+
 #[test]
 fn a_called_card_is_tried_in_the_builder_and_sided_out() {
     let window = Window::over(Form::Desk, (1920, 6000), 1.0, PageId::Builder);

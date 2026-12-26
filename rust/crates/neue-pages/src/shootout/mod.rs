@@ -1607,15 +1607,40 @@ fn first(words: &str, most: usize) -> String {
     words.chars().take_while(fits).collect()
 }
 
+/// What was erased of hands the page is on no more put back among them, where they are kept. Why it could not be, in words.
+fn back_in_its_file(app: &App, gone: &shootout_log::Erasure) -> Option<String> {
+    let path = shootout_paths::file(&gone.log.deck, gone.log.opponent.as_deref());
+    let there = match kept(app, &path) {
+        Ok(there) => there?,
+        Err(why) => return Some(why),
+    };
+    match shootout_log::encode(&there.restored(gone)) {
+        Ok(text) => worker::write(app.folder.as_ref()?, &path, &text),
+        Err(why) => Some(format!("{why}")),
+    }
+}
+
 /// The note that a hand was erased, and the way to have it back.
 fn erased(gone: shootout_log::Erasure) -> Note {
     let gone = Arc::new(gone);
     Note::new("Hand erased.")
         .with("Undo", move |app| {
-            let gone = Arc::clone(&gone);
-            app.with(|s: &mut Shootouts, _| {
-                s.rewrite("The hand could not be put back", move |log| (Some(log.restored(&gone)), None));
+            let failed = "The hand could not be put back";
+            let its = |s: &Shootouts| {
+                s.log.as_ref().is_some_and(|log| (&log.deck, &log.opponent) == (&gone.log.deck, &gone.log.opponent))
+            };
+            let back = Arc::clone(&gone);
+            let here = app.with(|s: &mut Shootouts, _| {
+                let here = its(s);
+                if here {
+                    s.rewrite(failed, move |log| (Some(log.restored(&back)), None));
+                }
+                here
             });
+            // The page is on another deck's hands by now, or another opponent's: it goes among those it was of (B1316).
+            if let Some(why) = (!here).then(|| back_in_its_file(app, &gone)).flatten() {
+                app.note(format!("{failed}: {why}"));
+            }
         })
         .lasting(10_000)
 }
