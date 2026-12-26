@@ -543,5 +543,5 @@ the thread that draws, so a cloud's slow file holds the window; and Kotlin loses
 second file before the first is answered, an export under a remade activity, a web's file and who asked for it, the first start, the crash screen and the recent apps with a file, a second start on the desk with one, a starting deck and an import, a
 restore settling, Drive's return, and a permission granted late.
 
-**The keyboard over the builder in the walk** (B1298). `versions.py` types a number into the filters and a group's name, held upright and lying down, and holds that each is seen above the keyboard and that no card of the deck moves. Tried on the
+**The keyboard over the builder in the walk** (B1298). `versions.py` types a number into the filters, a group's name and a life total at the table, held upright and lying down, and holds that each is seen above the keyboard and that no card of the deck moves. Tried on the
 stand-in, which has no keyboard. It needs B1298 in the base: without it those lines are red.
