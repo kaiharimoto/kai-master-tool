@@ -499,8 +499,10 @@ impl Placed {
             told.holds = true;
             return;
         }
-        // What only holds a press off stands before a veil, whose words these are not.
-        told.keeps |= self.press.as_ref().is_some_and(Press::holds);
+        // What only holds a press off stands before a veil, whose words these are not. One that says something under a pointer is a
+        // word of the button it is on.
+        told.keeps |=
+            self.press.as_ref().is_some_and(|press| press.holds() && press.caption.is_none() && press.tip.is_none());
         if let Some(is) = &self.is {
             told.keeps |= matches!(is.what, What::Dialog | What::Menu);
             told.holds |= is.hands.is_some();

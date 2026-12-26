@@ -65,6 +65,8 @@ const WRITING: &str = "scroll:dialog:memory:writing";
 
 /// How wide the files are beside the one read, and how tall that is at most, in dp.
 const LIST_WIDE: f32 = 260.0;
+/// The same on a phone lying down.
+const LIST_LYING: f32 = 200.0;
 const LIST_TALL: f32 = 520.0;
 const LIST_OVER: f32 = 180.0;
 const PANE: f32 = 460.0;
@@ -118,10 +120,11 @@ pub(super) fn is_entries(path: &str) -> bool {
 /// # Errors
 ///
 /// It could not be read or written, and why. Nothing has been written then.
-pub(super) fn save_by_hand(root: &DataRoot, path: &str, loaded: Option<&str>, text: &str) -> Result<(), String> {
+pub(crate) fn save_by_hand(root: &DataRoot, path: &str, loaded: Option<&str>, text: &str) -> Result<(), String> {
     let now = on_disk(root, path)?;
     let next = if is_entries(path) { merged(loaded, now.as_deref(), text) } else { text.to_string() };
-    to_disk(root, path, &next)
+    // One the person cleared is a line break and not nothing: sync takes a file with nothing in it for one a power cut left (B1265).
+    to_disk(root, path, if next.is_empty() { "\n" } else { &next })
 }
 
 /// `MemoryReview.merge`, and what the person changed above the first entry with it: a change there alone is no entry's, and
@@ -556,8 +559,8 @@ impl Dialog for Memory {
     }
 
     /// The files, the head of the one read, and some lines of it; the files stand over it on a narrow window.
-    fn least(&self, kit: &Kit, room: i32) -> f32 {
-        kit.text_scale * if parts::under(kit, room, BESIDE) { 300.0 } else { 180.0 }
+    fn least(&self, kit: &Kit, app: &App, room: i32) -> f32 {
+        kit.text_scale * if parts::under(kit, room, BESIDE) && !parts::lying(app) { 300.0 } else { 180.0 }
     }
 
     fn fitted(&self) -> bool {
@@ -565,7 +568,9 @@ impl Dialog for Memory {
     }
 
     fn body_in(&self, kit: &Kit, app: &App, (width, height): (i32, i32)) -> Node {
-        if parts::under(kit, width, BESIDE) {
+        // On a phone lying down the files stand beside the one read: under them one line of it was left (B1262).
+        let lying = parts::lying(app);
+        if !lying && parts::under(kit, width, BESIDE) {
             let gap = kit.px(12.0);
             let most = (height * 3 / 10).min(kit.px(LIST_OVER));
             let list = self.files(kit, app, (width, most));
@@ -574,7 +579,7 @@ impl Dialog for Memory {
             let pane = self.pane(kit, app, (width, height - taken));
             return Node::column(gap, Bias::START, vec![list, pane]);
         }
-        let (gap, wide) = (kit.px(20.0), kit.px(LIST_WIDE));
+        let (gap, wide) = (kit.px(20.0), kit.px(if lying { LIST_LYING } else { LIST_WIDE }));
         let list = self.files(kit, app, (wide, height.min(kit.px(LIST_TALL))));
         let pane = self.pane(kit, app, (width - wide - gap, height));
         Node::row(gap, Bias::START, vec![list, pane])

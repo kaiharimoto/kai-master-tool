@@ -481,9 +481,9 @@ internal fun DuelAiDialog(h: NeueHolders) {
                             val span = recorded.entries.subList(from, recorded.cursor).filter { it.seat == seat }
                             val steps = ComboRecorder.steps(start, span, duels.catalog, seat, recorded.header.seed)
                             if (steps.isEmpty()) { neue.note = Note("Nothing played this turn to record."); return@Action }
-                            val combo = Combo("c${System.currentTimeMillis()}", name.ifBlank { "Line ${book.combos.size + 1}" }, deckId, ComboRecorder.needs(start, seat, span, duels.catalog), steps, created = System.currentTimeMillis())
+                            val combo = Combo("", name.ifBlank { "Line ${book.combos.size + 1}" }, deckId, ComboRecorder.needs(start, seat, span, duels.catalog), steps, created = System.currentTimeMillis())
                             scope.launch {
-                                val next = duels.changeCombos(deckId) { it.copy(combos = it.combos + combo) }
+                                val next = duels.changeCombos(deckId) { it.copy(combos = it.combos + it.fresh(combo)) }
                                 if (next == null) { neue.note = Note(DuelCombos.HELD); return@launch }
                                 book = next
                                 name = ""

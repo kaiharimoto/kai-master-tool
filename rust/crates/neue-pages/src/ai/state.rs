@@ -197,6 +197,9 @@ pub(super) enum Passed {
 /// The rows' heights at a width, by what each says: so a row that has been measured is not measured again.
 pub(super) type Heights = RefCell<(i32, HashMap<u64, i32>)>;
 
+/// A conversation, when it changed, whether a sync was under way and when the last one ended.
+pub(super) type LastWritten = (String, i64, bool, Option<i64>);
+
 /// Ai's panel.
 #[derive(Default)]
 #[allow(clippy::struct_excessive_bools)] // What is open and what is under way, each read alone.
@@ -206,6 +209,8 @@ pub struct AiState {
     /// How many runs are over, for talk mode to follow ([`super::hearing`]).
     pub(super) ends: Ends,
     session: Option<AiSession>,
+    /// Whether another device wrote the conversation last, and what that was asked for ([`super::talk`]).
+    pub(super) elsewhere: RefCell<Option<(LastWritten, bool)>>,
     /// Counted on each time another conversation, or more of it, is on screen.
     pub(super) told_at: u64,
     rows: Rc<Vec<Entry>>,
@@ -340,7 +345,7 @@ impl Held for AiState {
         let kept = app.folder.as_ref().and_then(|root| String::from_utf8(root.read(ASKED).ok()?).ok());
         let mut unsent = Unsent::read(app.folder.as_ref());
         // It opens on no conversation, and what was written to none is back at once.
-        let draft = Field::new(unsent.take(None).unwrap_or_default());
+        let draft = Field::new(unsent.take(None, &[]).unwrap_or_default());
         let opened_at = crate::library::now();
         AiState { asked: FxAsked::decode(kept.as_deref()), draft, unsent, opened_at, ..AiState::default() }
     }
@@ -452,7 +457,7 @@ impl AiState {
         self.answering = working.as_ref().map(|_| String::new());
         self.live = Live { written: streaming, reasoning, activity, working, ..Live::default() };
         for (words, pictures) in queued {
-            self.queue.push(&words, pictures);
+            self.queue.push(&words, pictures, now());
         }
         self.served = served;
         self.asks = asked.map(|what| Ask { id: 0, what, of_tool: false, picked: Vec::new(), own: Field::default() });
@@ -476,7 +481,7 @@ impl AiState {
             self.opened = HashSet::new();
             self.follow = Follow::default();
             self.place.set(None);
-            self.gives_back(session.as_ref().map(|s| s.id.as_str()));
+            self.gives_back(session.as_ref());
         }
         self.told_at += 1;
         self.counted.set(None);
@@ -486,11 +491,11 @@ impl AiState {
         self.session = session;
     }
 
-    /// What was half written to the conversation `id` when the app was last left, back in the box. Where that holds other words
+    /// What was half written to `session` when the app was last left, back in the box. Where that holds other words
     /// now, it goes on waiting.
-    fn gives_back(&mut self, id: Option<&str>) {
+    fn gives_back(&mut self, session: Option<&AiSession>) {
         if kotlin::is_blank(self.draft.text())
-            && let Some(words) = self.unsent.take(id)
+            && let Some(words) = self.unsent.take(session.map(|s| s.id.as_str()), session.map_or(&[], |s| &s.turns))
         {
             self.draft = Field::new(words);
         }
@@ -639,11 +644,12 @@ impl AiState {
                 return;
             }
             let pictures = std::mem::take(&mut ai.attached);
-            ai.queue.push(&words, pictures);
+            ai.queue.push(&words, pictures, now());
             ai.draft = Field::default();
             ai.writing = Some(Writing::Box);
         });
-        // Sent, they are not to come back as half written should the app be ended before it is next out of sight.
+        // Sent, they are not to come back as half written should the app be ended before it is next out of sight; and queued, they
+        // are on the disk at once, for it may be ended before Ai reads them (B1273).
         super::hands::keep_unsent(app);
     }
 

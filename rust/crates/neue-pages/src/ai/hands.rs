@@ -729,8 +729,10 @@ pub fn chose(app: &mut App, drawn: &Drawn<'_>, name: &str) {
         }
     } else if let Some(id) = number(panel::EDIT) {
         app.with(|ai: &mut AiState, _| ai.edit_queued(id as u64));
+        keep_unsent(app);
     } else if let Some(id) = number(panel::REMOVE) {
         app.with(|ai: &mut AiState, _| ai.queue.off(id as u64));
+        keep_unsent(app);
     } else if let Some(at) = number(directory::SCOPE) {
         app.with(|ai: &mut AiState, _| {
             ai.directory.scope = [Scope::All, Scope::Tools, Scope::Conversations][at.min(2)];
@@ -936,7 +938,7 @@ pub fn keep_unsent(app: &mut App) -> bool {
     app.with(|ai: &mut AiState, app| {
         // One with nothing said in it is kept nowhere, and is not there to be opened again.
         let id = ai.session().filter(|s| !s.turns.is_empty()).map(|s| s.id.clone());
-        match ai.unsent.keep(&root, id.as_deref(), ai.draft.text()) {
+        match ai.unsent.keep(&root, id.as_deref(), ai.draft.text(), ai.queue.untold()) {
             Ok(all) => {
                 ai.unsent.kept(all);
                 true

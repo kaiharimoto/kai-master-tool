@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
+import com.kaiharimoto.mastertool.core.input.DeskShortcuts
 import com.kaiharimoto.mastertool.core.input.TouchMetrics
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.mutableStateListOf
@@ -232,6 +233,7 @@ fun MenuLayer(spec: MenuSpec?, onDismiss: () -> Unit) {
  */
 @Composable
 fun Menu(entries: List<MenuEntry>, onDismiss: () -> Unit, modifier: Modifier = Modifier.widthIn(min = MENU_MIN, max = 320.dp)) {
+    val keys = LocalHardwareKeyboard.current
     Column(Modifier.holdOver().padding(horizontal = MENU_INSET - WORD_PAD, vertical = NuGrid.unit * 2).then(modifier)) {
         entries.forEachIndexed { i, entry ->
             if (entry.separatorBefore && i > 0) Spacer(Modifier.height(NuGrid.line / 2))
@@ -241,7 +243,8 @@ fun Menu(entries: List<MenuEntry>, onDismiss: () -> Unit, modifier: Modifier = M
             } else {
                 MenuRow(
                     text = entry.label,
-                    hint = entry.hint,
+                    // A key is said only where there are keys (B1277).
+                    hint = entry.hint?.takeIf { keys || it !in CHORDS },
                     danger = entry.danger,
                     enabled = entry.enabled,
                     reason = entry.reason,
@@ -253,6 +256,9 @@ fun Menu(entries: List<MenuEntry>, onDismiss: () -> Unit, modifier: Modifier = M
         }
     }
 }
+
+/** Every key the app answers to, as a menu writes it. */
+private val CHORDS by lazy { DeskShortcuts.all.mapTo(HashSet()) { DeskShortcuts.kbd(it.chord) } }
 
 /** Swallows clicks so nothing under an overlay reacts. */
 private fun Modifier.blockClicks() = pointerInput(Unit) {

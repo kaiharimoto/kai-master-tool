@@ -225,7 +225,7 @@ pub const MUTANTS: &[Mutant] = &[
     },
     Mutant {
         lane: "sync-engine",
-        file: MERGES,
+        file: "crates/neue-core/src/sync/sync_plan.rs",
         from: "[&str; 3] = [\"world/\", \"ai/skills/\", \"ai/guide-recovery/\"]",
         to: "[&str; 1] = [\"ai/guide-recovery/\"]",
         what: "what a script wrote in a world is held to the app's own form",
@@ -246,7 +246,7 @@ pub const MUTANTS: &[Mutant] = &[
     },
     Mutant {
         lane: "sync-engine",
-        file: MERGES,
+        file: "crates/neue-core/src/sync/sync_plan.rs",
         from: "[&str; 3] = [\"world/\", \"ai/skills/\", \"ai/guide-recovery/\"]",
         to: "[&str; 2] = [\"world/\", \"ai/skills/\"]",
         what: "a guide's damaged original waits for ever on the other devices",

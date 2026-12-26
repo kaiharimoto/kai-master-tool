@@ -83,7 +83,7 @@ private val CLOCK = SimpleDateFormat("HH:mm")
 internal fun runOf(h: NeueHolders, id: String): WorldEvent? =
     h.world.activity.lastOrNull { it.kind == WorldEvent.Kind.RUN && it.run?.boards?.contains(id) == true }
 
-/** The run that began at [t]: a page it pinned may be written down in the same millisecond, and is no run (B1268). */
+/** The run that ended at [t]: a page it pinned may be written down in the same millisecond, and is no run (B1268). */
 internal fun runAt(h: NeueHolders, t: Long): WorldEvent? =
     h.world.activity.firstOrNull { it.t == t && it.kind == WorldEvent.Kind.RUN }
 
