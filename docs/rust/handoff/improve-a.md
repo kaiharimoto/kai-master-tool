@@ -164,3 +164,7 @@ no test holds it, since it takes a system that gives no window), and *Update car
 section; the deck says so as soon as the list has come, and to ask for the list first would leave such a deck stiff again.
 
 **26 December, 05:45.** Joined the lead's `c93e80b3c`; where the two met, the base had an earlier copy of what stood here. `docs/release/what-is-left.md` is not read again yet: the lead's next hash is waited for. kai's page has critic A's two musts and two shoulds.
+
+**26 December, 07:00.** Three things on the lead's and rel-installs' word. A crew's run ends with its last agent though that was stopped before it began (both apps; the lane `crew-engine` has a script of it, which moved two drawn ones, and `CrewBudgetTest`). The notes of 1.3.8 and 1.5.14
+are finished after r62-book's reading, but for B1242, and B1244's line, which was written from the lead's words alone. kai's page: on a phone *Settings* is on the tabs, not in *More…* (r76b).
+The whole of `cargo xtask parity`: 407 lanes, one case of `world-hands` differs, in the words of a refusal. It is `goal_count.rs`'s own on this branch (names that hold a comma), and stands until that is joined or changed.
