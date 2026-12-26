@@ -1142,6 +1142,8 @@ fn a_log_put_away_stays_away_while_a_question_stands_beside_the_table() {
     for shown in [true, false] {
         let mut t = Table::bare(Form::Phone { tall: false }, (2400, 1080), 2.625);
         t.window.hands.app.update_settings(|s| s.duel.log_shown = shown);
+        // Smaller letters leave the cards more height, and them no log beside them.
+        t.window.hands.app.font_scale = 1.1;
         t.window.hands.lay_out();
         t.duels(|d, app| shortcut::stand_at(app, d, "pick2"));
         t.window.hands.lay_out();

@@ -794,6 +794,44 @@ fn a_phones_log_and_card_are_drawers_that_shut() {
     assert_eq!(t.log(), had);
 }
 
+/// The page's two rows took a third of the height, and a card on the table was 22 dp wide. They stand over the card read now.
+#[test]
+fn a_table_for_two_on_a_phone_lying_down_has_the_height_of_the_page() {
+    for (size, density) in [((1600, 720), 2.0), ((2400, 1080), 2.625)] {
+        let mut t = Table::new(Form::Phone { tall: false }, size, density);
+        let page = |t: &Table, name: &str| t.window.hands.page.whole(name).unwrap_or_else(|| panic!("no {name}"));
+        let (table, first) = (page(&t, "duel:table"), page(&t, &format!("duel:card:{}", t.held(0, true, 0))));
+        assert!((first[2] - first[0]) / density >= 38.0, "{size:?}: a card in the hand is {first:?}");
+        assert!(first[3] <= size.1 as f32 + 1.0, "{size:?}: and it is whole: {first:?}");
+        let field = t.duel().layout.borrow().as_ref().expect("a table").field.left * density + table[0];
+        let foot = page(&t, "duel:bar:command")[3];
+        for name in
+            ["duel:bar:new", "duel:bar:table", "duel:bar:undo", "duel:bar:redo", "duel:bar:log", "hold:duel:speak"]
+        {
+            let r = t.window.hands.page.press_at(name).unwrap_or_else(|| panic!("no {name}"));
+            assert!(r[0] >= table[0] && r[2] <= field && r[1] >= table[1], "{size:?}, {name}: {r:?} by {field}");
+            assert!((r[3] - r[1]) / density >= 36.0, "{size:?}, {name}: {r:?} for a finger");
+        }
+        // The other player's die and coin lie beside the table, and not over a pile of theirs.
+        let l = t.duel().layout.borrow().clone().expect("a table");
+        let home = neue_core::duel::dice::stage::DiceStage::new(&l).home(1).expect("a home");
+        let extra = l.pile(1, PileKind::Extra).expect("their Extra Deck");
+        for (x, _) in [home.die, home.coin] {
+            assert!(x - home.size / 2.0 > extra.right() && x + home.size <= l.width, "{size:?}: {home:?} {extra:?}");
+        }
+        // What is read begins under them, and they work where they stand.
+        t.tap_at(t.card(t.held(0, true, 0)));
+        assert!(t.window.hands.rect("scroll:duel:card")[1] >= foot, "{size:?}");
+        t.duels(|d, _| d.clear_selection());
+        t.tap("duel:bar:log");
+        assert!(t.duel().log_tab && t.window.has("duel:say"), "{:?}", t.window.said());
+        t.tap("duel:bar:table");
+        assert!(!t.window.menu().is_empty());
+        // One player's table has them in a row of its own, as it was.
+        t.key("escape");
+    }
+}
+
 /// Lying down there is no drawer: the log is a tab of the card's rail, which the bar's word turns to and back, or it
 /// stands beside the table and there is no word for it.
 #[test]
@@ -815,7 +853,12 @@ fn a_phone_lying_down_turns_to_its_log_where_it_is() {
         t.choose(row);
         assert_eq!((t.duel().log_tab, t.duel().drawer), (log, None), "{row}");
     }
-    let t = Table::new(Form::Phone { tall: false }, (2400, 1080), 2.625);
+    // Where larger letters keep the page's rows across, the cards are smaller and a wide phone has the log beside them.
+    let mut t = Table::new(Form::Phone { tall: false }, (2400, 1080), 2.625);
+    assert!(!t.window.has("duel:say") && t.window.has("duel:bar:log"), "{:?}", t.window.said());
+    t.window.hands.app.font_scale = 1.1;
+    t.window.hands.lay_out();
+    t.window.settled();
     assert!(t.window.has("duel:say") && !t.window.has("duel:bar:log"), "{:?}", t.window.said());
 }
 
@@ -943,7 +986,7 @@ fn the_box_under_the_log_stands_over_a_soft_keyboard() {
     ];
     for (form, size, density, keyboard) in forms {
         let mut t = Table::new(form, size, density);
-        t.duels(|d, _| d.drawer = Some(Drawer::Log));
+        t.duels(|d, _| (d.drawer, d.log_tab) = (Some(Drawer::Log), true));
         t.window.settled();
         t.window.tap("duel:say");
         assert!(t.window.hands.shell.field(&t.window.hands.app).is_some(), "{form:?}");
