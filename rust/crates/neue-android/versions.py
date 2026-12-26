@@ -21,6 +21,7 @@ import os
 import re
 import subprocess
 import sys
+import threading
 import time
 
 import day
@@ -43,8 +44,8 @@ class Device(day.Emulator):
     def made_ready(self, out, apk):
         super().made_ready(out, apk)
         # Everything the phone logs, as it is said: an emulator that ends has no log left to ask for.
-        with open(os.path.join(out, "logcat-live.txt"), "wb") as to:
-            self.all = subprocess.Popen(["adb", "logcat", "-b", "main,system,crash", "-v", "threadtime"], stdout=to, stderr=subprocess.STDOUT)
+        self.keeps()
+        threading.Thread(target=self.keeps_on, daemon=True).start()
         self.api = int(self.shell("getprop ro.build.version.sdk"))
         self.shell(f"pm clear-permission-flags {self.pkg} android.permission.CAMERA user-set user-fixed")
         self.shell(f"pm grant {self.pkg} android.permission.CAMERA")
@@ -56,6 +57,17 @@ class Device(day.Emulator):
         ends = re.search(r" ends: form .* page \d+x\d+ at (-?\d+),(-?\d+); keyboard (\d+);", words) if tag == "NeueLayout" else None
         if ends:
             self.at, self.keyboard = (int(ends[1]), int(ends[2])), int(ends[3])
+
+    def keeps(self, *since):
+        with open(os.path.join(self.out, "logcat-live.txt"), "ab") as to:
+            self.all = subprocess.Popen(["adb", "logcat", *since, "-b", "main,system,crash", "-v", "threadtime"], stdout=to,
+                                        stderr=subprocess.STDOUT)
+
+    def keeps_on(self):
+        while not self.done:
+            time.sleep(1)
+            if self.all.poll() is not None and not self.done:
+                self.keeps("-T", "1")
 
     def named(self, name, seconds=25):
         # A new emulator is slow over its first dialog and its first duel.
@@ -613,6 +625,8 @@ class Versions(day.Day):
         now = phone.pid()
         self.held(bool(was) and now == was, "the app goes on as a reader of the screen is turned on" if now == was
                   else "the app ended as a reader of the screen was turned on")
+        since = [words for tag, words in list(phone.said) if tag == "NeueLife" and "screen reader" in words]
+        self.held(bool(since), f"the app says of it: {'; '.join(since)[:200] or 'nothing'}")
         self.held(len(told) >= 10, f"the reader is told {len(told)} things of the page: {'; '.join(told)[:160]}")
 
     def stood(self):

@@ -425,3 +425,11 @@ mends Kotlin for it by reading its code again.
 a note not waited for, and the soft keyboard that did not come back to a card's name once it was put away (a fault of the app's): all three mended by rel-installs already
 (b60bdf059, a08d0da35, be8dee19a), whose branch is joined here at bb14ccb90. On the phone the walk pressed Speak as the keyboard came up under the finger, met its emoji, and stayed
 under Ai's panel for eleven more failures; and it read a layout half said. Both mended in the walk.
+
+**The third versions run, read** (51870876053 on de4042734): the app goes on as something reads the screen, on 8 to 16 (B1196's end is mended), and **a reader that looks once
+was told an empty page**, on every version. The adapter was there and was asked: on 13 and 16 the app's own log says so within the moment of the look. What it answered was
+"not yet": the page was made only after it was asked for, on another thread, and a look taken once was over by then. TalkBack looks again; whether it hears nothing for a moment is not known. The page
+stands ready now from when anything begins to read the screen (`reader.rs`, `STANDS`), and is the first answer. **Not seen since**: the walk's one look is what shows it.
+- The walk's own: a double-tap on Android 8 to 11 was two taps too far apart (each `input` takes a third of a second to begin); and on Android 15 adb lost the phone for a moment and the
+  walk went on deaf, sixteen failures of one. The log is taken up again now, and what never reached the phone is asked again.
+- On Android 9 the emulator ends as its camera is opened, phone and tablet, each time. Not tried there, and red with it.

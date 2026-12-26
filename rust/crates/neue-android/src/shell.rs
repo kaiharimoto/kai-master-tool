@@ -1348,6 +1348,9 @@ impl Shell {
             }
             Err(why) => say(LIFE, &format!("the page cannot be read aloud: {why}")),
         }
+        if self.reader.first_asked() {
+            say(LIFE, "a screen reader asked for the page");
+        }
         for asked in reader::asked() {
             let outcome = self.host.asked_by_reader(&asked);
             say(TOUCH, &format!("a screen reader's {:?}: {outcome:?}", asked.action));

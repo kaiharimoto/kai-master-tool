@@ -152,7 +152,7 @@ class Emulator(Phone):
 
     def __init__(self, out, apk):
         emulator_or_nothing()
-        self.cat, self.log = None, None
+        self.cat, self.log, self.done, self.lost = None, None, False, False
         self.was = {(of, name): self.shell(f"settings get {of} {name}").strip() for of, name in self.changed}
         try:
             self.made_ready(out, apk)
@@ -162,6 +162,7 @@ class Emulator(Phone):
 
     def puts_back(self):
         """The system's settings as they were, and nothing left listening. A phone that no longer answers is left as it is."""
+        self.done = True
         for heard in (self.cat, getattr(self, "all", None)):
             if heard:
                 heard.terminate()
@@ -192,8 +193,7 @@ class Emulator(Phone):
         self.adb("logcat", "-G", "8M")
         self.adb("logcat", "-b", "all", "-c")
         self.log = open(os.path.join(out, "neue.txt"), "w", encoding="utf-8")
-        self.cat = subprocess.Popen(["adb", "logcat", "-v", "tag", "-s", *self.tags], stdout=subprocess.PIPE, text=True,
-                                    encoding="utf-8", errors="replace")
+        self.cat = self.listens()
         threading.Thread(target=self.hears, daemon=True).start()
         # Refused for good: Android asks no more, and what needs the camera has to say so.
         self.shell(f"pm revoke {self.pkg} android.permission.CAMERA")
@@ -201,18 +201,36 @@ class Emulator(Phone):
 
     def adb(self, *words, text=True, seconds=120):
         done = subprocess.run(["adb", *words], capture_output=True, timeout=seconds)
+        if done.returncode and not self.lost and re.search(rb"device '[^']*' not found|device offline|no devices/emulators found", done.stderr):
+            # What was asked never reached it. It is waited for once, and asked again.
+            try:
+                subprocess.run(["adb", "wait-for-device"], timeout=30)
+                done = subprocess.run(["adb", *words], capture_output=True, timeout=seconds)
+            except subprocess.TimeoutExpired:
+                self.lost = True
         return (done.stdout + done.stderr).decode("utf-8", "replace") if text else done.stdout
 
     def shell(self, words, **more):
         return self.adb("shell", words, **more).replace("\r", "")
 
+    def listens(self, *since):
+        return subprocess.Popen(["adb", "logcat", *since, "-v", "tag", "-s", *self.tags], stdout=subprocess.PIPE, text=True,
+                                encoding="utf-8", errors="replace")
+
     def hears(self):
-        for line in self.cat.stdout:
-            self.log.write(line)
-            found = re.match(r"\w/(\w+)\s*: (?:#\d+ \S+ )?(.*)", line)
-            if found:
-                with self.lock:
-                    self.heard(found[1], found[2].rstrip())
+        while True:
+            for line in self.cat.stdout:
+                self.log.write(line)
+                found = re.match(r"\w/(\w+)\s*: (?:#\d+ \S+ )?(.*)", line)
+                if found:
+                    with self.lock:
+                        self.heard(found[1], found[2].rstrip())
+            if self.done:
+                return
+            # adb lost the phone for a moment, as it did on Android 15 (run 51870876053): the walk went on deaf, and all it asked failed.
+            print("the app's log was cut off, and is read on", flush=True)
+            time.sleep(1)
+            self.cat = self.listens("-T", "1")
 
     def heard(self, tag, words):
         if tag == "NeueStart" and "android_main:" in words:
@@ -263,7 +281,8 @@ class Emulator(Phone):
         self.shell(f"input tap {x} {y}")
 
     def double(self, x, y):
-        self.shell(f"input tap {x} {y}; sleep 0.05; input tap {x} {y}")
+        # The second begun before the first is done: on Android 11 and before, each takes a third of a second to begin at all.
+        self.shell(f"input tap {x} {y} & sleep 0.12; input tap {x} {y}; wait")
 
     def swipe(self, x, y, to_x, to_y, ms=350):
         self.shell(f"input swipe {x} {y} {to_x} {to_y} {ms}")
@@ -407,6 +426,7 @@ class Emulator(Phone):
         crashes = self.adb("logcat", "-d", "-b", "crash")
         with open(os.path.join(self.out, "logcat.txt"), "w", encoding="utf-8") as to:
             to.write(self.adb("logcat", "-d"))
+        self.done = True
         self.cat.terminate()
         self.log.flush()
         return crashes.strip()
