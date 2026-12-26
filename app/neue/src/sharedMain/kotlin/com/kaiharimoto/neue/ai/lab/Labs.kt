@@ -717,7 +717,7 @@ class Labs(
             write("$dir/right.html", r)
             write("$dir/index.html", LabPickPage.html(p.pair))
         }
-        Platform.open(file("$dir/index.html"))
+        h.neue.show(file("$dir/index.html"))
         return null
     }
 
