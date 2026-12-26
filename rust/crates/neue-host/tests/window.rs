@@ -226,6 +226,24 @@ fn a_fingers_screen_is_told_its_gestures_once() {
     assert!(!told(&mut again), "once");
 }
 
+/// B1280: on Duel a card pressed and held says what it can do, and does not open large as the builder's first words have it.
+#[test]
+fn a_fingers_gestures_are_told_on_the_builder_alone() {
+    let (_dir, root) = root();
+    let mut host = open(&root);
+    host.app.builder.form = Form::Phone { tall: true };
+    host.set_window(1080, 2400, 3.0);
+    host.tick();
+    let words = |host: &Host| host.app.notes.said().map(|note| note.words().to_string());
+    assert_eq!(words(&host).as_deref(), Some(neue_core::input::desk_words::TOUCH_INTRO));
+    press(&mut host, DeskAction::GoDuel);
+    assert_eq!((host.shell.page(), words(&host)), (PageId::Duel, None));
+    // Any other note goes along.
+    host.app.note("Saved");
+    press(&mut host, DeskAction::GoDecks);
+    assert_eq!(words(&host).as_deref(), Some("Saved"));
+}
+
 #[test]
 fn back_puts_away_one_thing_at_a_time_and_then_goes_to_the_builder() {
     let (_dir, root) = root();

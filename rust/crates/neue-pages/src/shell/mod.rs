@@ -33,6 +33,7 @@ use std::collections::HashMap;
 use neue_core::input::back_chain::Unwind;
 use neue_core::input::desk_menu_bar::ActionEcho;
 use neue_core::input::desk_shortcuts::DeskAction;
+use neue_core::input::desk_words;
 use neue_core::layout::edge_reveal::Revealed;
 use std::rc::Rc;
 
@@ -231,6 +232,10 @@ impl Shell {
         }
         self.on = page;
         app.on = page;
+        // What a finger does to a card is said of the builder's cards, and is not so of another page's (B1280).
+        if page != PageId::Builder {
+            app.notes.over(desk_words::TOUCH_INTRO);
+        }
         if from != to || about.is_some() {
             self.pages[to].open(app, about);
         }
