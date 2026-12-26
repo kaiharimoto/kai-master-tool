@@ -103,6 +103,12 @@
   Linux one has a step *narrow*. On this machine the Linux walk needs `python3.12` (its `gi` is built for that one).
 - **Before a whole run of `neue-pages`** make room on the disk: its 90 test programs take some 20 GB, and with under 420 MB free the takes' and videos'
   tests fail by rights, since the app will not record then.
+- **The close on a dead disk** (B576, B1181): `LastResort` / `last_resort.rs` begins with every way out and ends the process 3 seconds past the close's
+  5, the windows put away first. Tried in both real apps on a loop-mounted disk frozen with `fsfreeze -f` just before the signal and before the cross:
+  the window was gone after 8.1 s, where before it stood for good; on a disk that answers it takes under 0.2 s. On such a disk the kernel keeps the dead process
+  itself until the disk is back, and its lock on the folder with it. Windows and a Mac are not tried. In Rust the trainer has 5 seconds more of its own.
+- **Other languages in Kotlin** (B578, B579): play a whole suite in one with `-Duser.language=ar -Duser.country=EG -Duser.timezone=Africa/Cairo` as `jvmArgs`
+  of the tests, by an init script. `:core` passes whole. In `:neue` two fixtures fail by the time zone alone, since their "today" is UTC's.
 - **The next free number** is B580; B570 was given back.
 - **After a killed run of Kotlin's `:neue` tests** delete `app/neue/build/test-home`: what it left makes `ToolsFixtureTest` fail.
 - **B107, B108, B116 and B509** are mended in both apps, in commits of their own, for the Kotlin release after the coming one. B108 took the error out
