@@ -8,11 +8,13 @@ If you sync, and one of your devices is older than 1.3.7 (computer) or 1.5.13 (p
 - Neue waits a few seconds, as it closes, for Ai's last answer, a swarm you just stopped, the duel's last move and what you just set in Prep. One file that can't be written no longer takes the others with it.
 - The deck you asked for last is the one that opens. Before, one asked for earlier could take its place a moment later.
 - A backup with a file this computer can't write is restored all the same, and the note names what was left out. When the disk is full, it stops and says so.
-- A presentation you put back from a backup stays as the backup had it. Before, a change to it that the disk had just refused could be written over it later, without a word. That change isn't lost: *Undo* brings it back where the presentation is open, and otherwise it is kept beside it as a copy. The note after the restore says which. <!-- if joined: B1337 -->
+- A presentation you put back from a backup stays as the backup had it. Before, a change to it that the disk had just refused could be written over it later, without a word. That change isn't lost: *Undo* brings it back where the presentation is open, and otherwise it is kept beside it as a copy. The note after the restore says which.
 - The weekly backup is made again after a clock that ran ahead is put right.
 - Restoring a backup, and the first sync with a new place, are several times faster on a slow drive.
 - A backup has all of it as you left it: the duel's last move, the web you just changed, Prep, a slide's last edit and what you typed in Ai World. Before, it could have them as they were a moment earlier.
 - Saving a deck no longer undoes a siding plan saved in the same moment.
+- **Undo after *New deck* or an import brings the deck back as it is kept now.** Before, it brought back an older one when sync, a backup or Siding had changed the deck meanwhile, and the next save put the older one over the newer.
+- *Undo* on the note about a card's last copy puts that card back and changes nothing else.
 - What you change in Prep before Neue has read it goes with what was there.
 - When the duel you are playing can't be written, the table says so, and the next move tries again.
 - Neue ends by itself when a drive that no longer answers holds it as it closes.
@@ -26,6 +28,7 @@ If you sync, and one of your devices is older than 1.3.7 (computer) or 1.5.13 (p
 - **A place you sync with that lost something heals by itself.** A file gone from it is sent again by a device that has it, and a device's list that was cut off is written anew. Before, sync stopped on every device.
 - Notes of Ai's that you clear to nothing stay cleared, once every device has this version.
 - When the server is busy, or a network's sign-in page answers in its place, Neue says so and nothing is taken for deleted.
+- After your clock is set back, sync goes on at once. Before, it waited until the old time came round again.
 - With a phone paired, sync comes to rest. Before, every sync found something to send.
 
 ## Siding, Prep and Shootout
@@ -36,7 +39,9 @@ If you sync, and one of your devices is older than 1.3.7 (computer) or 1.5.13 (p
 - Until the card pool is there, Neue says that a deck isn't checked yet, and no longer that it has forty issues.
 - A number in a deck that the card list doesn't know can be opened, moved and taken out. Before, you couldn't press it. It may be a new card, or a wrong number in the file.
 - The Forbidden & Limited Lists are read again after your clock ran ahead. Before, an old one could stay in use without a word.
+- After your clock ran ahead, the card list is fetched again and your drills are due again. Before, both could wait until the wrong date came.
 - You can open another deck in Shootout while Ai sits its exam. Ai is asked about the right deck, and a hand you erase stays erased.
+- In Shootout, *Undo* puts an erased hand back with its own opponent, also when you have opened another. After results were written into the guide, *Undo* takes out those lines alone.
 
 ## The duel table
 
@@ -54,16 +59,17 @@ If you sync, and one of your devices is older than 1.3.7 (computer) or 1.5.13 (p
 - In the Lounge you see when the other player is away or has left. A friend is asked before a deck is deleted, and can build one on a phone.
 - In the Lounge, your choice of what waits for you (*Every move waits*, for one) holds from the first duel, and goes with you when you change seats. Before, the room heard of it only when you changed it at the table.
 - In the Lounge, a Deck you open between two duels shows its cards once the next one begins. A line typed in between that names a card in it is let go, and isn't made in the next duel.
+- When you leave the second seat of a Lounge room, your own table is the right way round again. A replay you left open no longer covers a room's table.
 - When your computer slept or the line broke, a friend's page comes back by itself and their seat is kept. If a move was lost on the way, the page says so. The arrow of a battle that may be over is not shown again.
 - The Lounge holds an evening in bounds: names are one plain line, and a duel takes 10,000 moves.
 - Every duel still open as you close the Lounge is kept as a replay of its own. Before, one of them could stand for all.
-- Closing Neue closes the Lounge first, so your friends' duels are kept as replays then too. Before, they were lost, and nobody was told. <!-- if joined: B1308 -->
+- Closing Neue closes the Lounge first, so your friends' duels are kept as replays then too. Before, they were lost, and nobody was told.
 - *Copy* in the Lounge gives an address that works for a friend on your network.
 - A replay can be closed, and *Solve* reached, in a small window or with large letters.
 - *Test hand* says which deck it deals.
-- While you sit at another player's table, *New duel*, *Test hand* and a what-if from a replay start no duel, and Neue says why. Before, the new duel lay under that table, and your moves there could be refused. <!-- if joined: B1309 -->
-- A combo still playing out in your own duel stops when you sit down at another player's table. Before, its next steps could be played there. <!-- if joined: B1310 -->
-- You can play at another player's table while a match of Ai against Ai goes on. Before, your moves there were refused. <!-- if joined: B1321 -->
+- While you sit at another player's table, *New duel*, *Test hand* and a what-if from a replay start no duel, and Neue says why. Before, the new duel lay under that table, and your moves there could be refused.
+- A combo still playing out in your own duel stops when you sit down at another player's table. Before, its next steps could be played there.
+- You can play at another player's table while a match of Ai against Ai goes on. Before, your moves there were refused.
 - When a search for the turn's best line is cut short, Neue shows the best it had found.
 
 ## Ai, guides and Present
@@ -72,6 +78,8 @@ If you sync, and one of your devices is older than 1.3.7 (computer) or 1.5.13 (p
 - **A swarm's Stop reaches an agent that is only just starting.** Before, that agent worked on, and its work was paid for.
 - **A swarm you write to while it runs goes on with its parts**, and every answer in the run counts towards its budget. When the budget is spent, the swarm ends first and says so. If you wrote to Ai while its swarm was working, the swarm could stop there with parts of its work undone. What it wrote is kept: look through it, then start a new swarm with the parts that are left.
 - The time your computer sleeps is no swarm's work. Before, a laptop shut for the night could use up a budget in minutes, and the swarm stopped.
+- The time your computer sleeps no longer counts into a seminar or, on Windows, into a recorded take, so what you did stays with what you said. Those recorded before stay as they are.
+- A day's budget, such as Ai's in the Lounge or the pages a course study loads, isn't given twice when your clock goes back over midnight, after a flight for example.
 - When a swarm can't start because Ai is answering, the dialog stays open with your words in it.
 - When a conversation can't be saved, Neue says so.
 - When Ai writes over the notes of a web or an event, it is told what they said before, so that you can ask it to put them back.
