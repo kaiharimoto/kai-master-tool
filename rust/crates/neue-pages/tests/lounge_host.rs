@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use neue_core::board::board_card::CardPosition;
 use neue_core::duel::action::{
-    Answer, Chat as Chats, Draw, DuelAction, GoFirst, Lp, Move, OpeningRoll, Place, Position, Reveal,
+    Answer, ChainAdd, Chat as Chats, Draw, DuelAction, GoFirst, Lp, Move, OpeningRoll, Place, Position, Reveal,
 };
 use neue_core::duel::log::DuelGame;
 use neue_core::duel::lounge::lounge_wire::{
@@ -643,6 +643,28 @@ fn a_move_whose_answer_was_lost_is_known_by_its_number() {
     assert!(heard == Some(3) && unmade.is_some_and(|why| !why.is_empty()));
     asks(&mut l, 4, life(0, 7000));
     assert_eq!(again(&mut l), (Some(4), None));
+}
+
+/// Every activation is answered, so none could be taken back: the other player's Pass was the last move, and not theirs who asked.
+#[test]
+fn a_move_the_other_has_passed_on_is_taken_back_with_the_pass() {
+    let mut l = Lounge::new();
+    let decks = l.table();
+    l.deals(&decks);
+    l.opens();
+    let link = ChainAdd { seat: 0, uid: None, note: "a made-up effect".into(), targets: Vec::new() };
+    l.does(ASH, vec![DuelAction::ChainAdd(link)]);
+    l.does(MIRA, vec![DuelAction::Answer(Answer { seat: 1, respond: false })]);
+    assert_eq!(l.game().state.chain.len(), 1);
+    l.say(ASH, &LoungeWire::Table(Table { wire: Wire::TakeBack(TakeBack { ask: true, yes: false }) }));
+    l.say(MIRA, &LoungeWire::Table(Table { wire: Wire::TakeBack(TakeBack { ask: false, yes: true }) }));
+    assert!(l.game().state.chain.is_empty());
+    // Not past a move of theirs, though they answered too.
+    l.does(ASH, vec![life(0, 7000)]);
+    l.does(MIRA, vec![life(1, 7000)]);
+    l.say(ASH, &LoungeWire::Table(Table { wire: Wire::TakeBack(TakeBack { ask: true, yes: false }) }));
+    l.say(MIRA, &LoungeWire::Table(Table { wire: Wire::TakeBack(TakeBack { ask: false, yes: true }) }));
+    assert_eq!(l.game().state.seats[0].lp, 7000);
 }
 
 /// A game's end stands ten seconds to be taken back, and none of them while the lid is shut.

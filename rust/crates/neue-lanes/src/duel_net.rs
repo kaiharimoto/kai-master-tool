@@ -404,6 +404,7 @@ fn asked(input: &Value) -> Value {
             "back" => a.back(),
             "lost" => return a.lost(),
             "waiting" => return Some(a.waiting().to_string()),
+            "takesBack" => return Some(a.takes_back().to_string()),
             _ => a.hears(&Wire::Bye),
         }
         None

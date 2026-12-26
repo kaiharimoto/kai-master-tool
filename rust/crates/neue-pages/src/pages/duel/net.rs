@@ -179,7 +179,10 @@ pub struct Net {
     /// The guest has just taken its seat, and has not seen the table yet.
     arrived: bool,
     /// Since when the table waits on this player, as long as its bar is on the page.
-    waits_since: Option<i64>,
+    /// Which window it is, and since when.
+    waits_since: Option<(i32, i64)>,
+    /// `window`: another number for another window that a guest is told of: its time to be answered is its own.
+    window: i32,
     /// The Lounge's room it is, when it is one: what is said to the host goes to the Lounge.
     pub(super) room: Option<Box<Room>>,
 }
@@ -227,6 +230,7 @@ impl Default for Net {
             sat: false,
             arrived: false,
             waits_since: None,
+            window: 0,
             room: None,
         }
     }
@@ -792,7 +796,11 @@ impl Duels {
             self.problem = Some(look::BEHIND.into());
             return;
         }
-        if g.last_move().and_then(|e| e.seat) != Some(seat) {
+        let back = match g.taken_back(seat) {
+            Ok(back) => back,
+            Err(thrown) => return self.problem = Some(thrown.what.to_string()),
+        };
+        let Some(game) = back else {
             // Whoever asked hears why, as a guest of the Lounge does.
             let reason = "The last move is not theirs to take back".to_string();
             if seat == 0 {
@@ -801,17 +809,12 @@ impl Duels {
                 self.net.say(&Wire::Refused(Refused { seq: 0, reason }));
             }
             return;
-        }
-        match g.undo_move() {
-            Ok(game) => {
-                // Words said since the move stay, before it now: the guest is sent the log from there again.
-                self.net.sent_to = self.net.sent_to.min(game.shared_with(g));
-                self.changed(game);
-                self.save();
-                self.send_update(app, None);
-            }
-            Err(thrown) => self.problem = Some(thrown.what.to_string()),
-        }
+        };
+        // Words said since the move stay, before it now: the guest is sent the log from there again.
+        self.net.sent_to = self.net.sent_to.min(game.shared_with(g));
+        self.changed(game);
+        self.save();
+        self.send_update(app, None);
     }
 
     // ---- the guest's side
@@ -938,6 +941,10 @@ impl Duels {
         self.told_of_the_deck(&w, &header);
         let first = w.lines.first().map_or(w.cursor, |l| l.i);
         self.net.lines.retain(|l| l.i < first && l.i < w.cursor);
+        let me = self.my_seat();
+        if w.waiting_for != self.net.remote_waiting || w.lines.iter().any(|l| !l.chat && l.seat != Some(me)) {
+            self.net.window = self.net.window.wrapping_add(1);
+        }
         self.net.lines.extend(w.lines);
         self.net.remote_waiting = w.waiting_for;
         self.net.asked = w.take_back_from;
@@ -991,7 +998,11 @@ impl Duels {
             return;
         }
         match self.net.role {
-            Some(Role::Guest) => self.net.say(&Wire::TakeBack(TakeBack { ask: true, yes: false })),
+            Some(Role::Guest) => {
+                if self.net.asks.takes_back() {
+                    self.net.say(&Wire::TakeBack(TakeBack { ask: true, yes: false }));
+                }
+            }
             Some(Role::Host) if self.game.as_ref().is_some_and(look::behind) => {
                 self.problem = Some(look::BEHIND.into());
                 return;
@@ -1131,8 +1142,16 @@ impl Duels {
             return false;
         }
         let now = self.now();
-        let since = *self.net.waits_since.get_or_insert(now);
-        if now - since < after {
+        let window = match self.net.role {
+            Some(Role::Guest) => self.net.window,
+            _ => self.game.as_ref().and_then(|g| g.state.window.as_ref()).map_or(0, |w| w.entry),
+        };
+        let (_, since) = *self.net.waits_since.insert(match self.net.waits_since {
+            Some(was) if was.0 == window => was,
+            _ => (window, now),
+        });
+        // An answer of their own on its way over a slow line is the answer.
+        if now - since < after || self.asking() {
             return false;
         }
         self.net.waits_since = None;
@@ -1140,9 +1159,15 @@ impl Duels {
         true
     }
 
+    /// `asking`: something a guest asked of the host has not been answered.
+    fn asking(&self) -> bool {
+        self.net.guest() && self.net.asks.waiting()
+    }
+
     /// When it does, on the wall's clock.
     pub(super) fn passes_at(&self, app: &App) -> Option<i64> {
-        Some(self.net.waits_since? + i64::from(app.settings().duel.auto_pass) * 1000)
+        let (_, since) = self.net.waits_since.filter(|_| !self.asking())?;
+        Some(since + i64::from(app.settings().duel.auto_pass) * 1000)
     }
 
     /// The page is left: what waits on this player waits for the page.
