@@ -8,10 +8,12 @@ use neue_core::kotlin;
 use neue_core::model::card::Card;
 use neue_core::model::deck::Deck;
 use neue_core::prep::event_odds::{self, Reading};
+use neue_core::prep::practice_plan::Kind;
 use neue_core::prep::prep_model::{DECKLIST_NEURON, DECKLIST_ONLINE, DECKLIST_PAPER};
 use neue_core::prep::prep_plan::Item;
-use neue_core::prep::{pct, policy, practice_plan, prep_plan};
+use neue_core::prep::{pct, policy, prep_plan, weak_spot};
 use neue_core::stored::generated::PrepEvent;
+use neue_core::ydk::ydk_codec::YdkDocument;
 use neue_kit::kit::Role;
 use neue_kit::layout::{Bias, Modifier, Node};
 use neue_kit::press::Press;
@@ -26,7 +28,7 @@ use crate::rules;
 use crate::shell::{App, Drawn, Menu, Note, Row};
 use crate::webs::{self, Webs};
 
-const NAME: &str = "prep:in:name";
+pub(super) const NAME: &str = "prep:in:name";
 const DATE: &str = "prep:in:date";
 const PLAYERS: &str = "prep:in:players";
 const REST: &str = "prep:in:rest";
@@ -40,10 +42,17 @@ const METHOD: &str = "prep:method:";
 const WEB: &str = "prep:field";
 const DECK: &str = "prep:deck";
 const REMOVE: &str = "prep:remove";
+/// A deck of the field: the one being named, its Add, and by its id its share and its way out.
+pub(super) const FOE: &str = "prep:in:foe";
+const ADD: &str = "prep:foe:add";
+const SHARE: &str = "prep:in:share:";
+const OUT: &str = "prep:foe:out:";
 
 const TIERS: [&str; 4] = ["1 \u{b7} Locals", "2 \u{b7} Regional", "3 \u{b7} YCS", "4 \u{b7} Worlds"];
 const METHODS: [(&str, &str); 3] =
     [(DECKLIST_PAPER, "Paper"), (DECKLIST_NEURON, "NEURON"), (DECKLIST_ONLINE, "Online")];
+/// Beside a date that is none.
+const NO_DATE: &str = "not a date: write it as 2027-01-31";
 /// Practising is worth naming from half a point of the range on.
 const WORTH: f64 = 0.5;
 
@@ -81,7 +90,73 @@ pub(super) fn kept(event: &PrepEvent, name: &str) -> Option<String> {
     })
 }
 
+/// The field called for a deck's share, and what it says.
+pub(super) fn share_field(deck: &str) -> String {
+    format!("{SHARE}{deck}")
+}
+
+pub(super) fn is_share(name: &str) -> bool {
+    name.starts_with(SHARE)
+}
+
+pub(super) fn share_kept(app: &App, name: &str) -> Option<String> {
+    let (deck, webs) = (name.strip_prefix(SHARE)?, app.held::<Webs>()?);
+    let event = app.held::<Kept>()?.active()?;
+    let share = webs.library().by_id(event.web_id.as_deref())?.entry(deck)?.share;
+    Some(share.map(|n| n.to_string()).unwrap_or_default())
+}
+
+/// A deck expected at the event, by its name alone: one with no cards yet in the event's field, which is begun under the
+/// event's name where it has none. Its id, or that of the one already there by that name.
+pub(super) fn expect(app: &mut App, name: &str) -> Option<String> {
+    let name = kotlin::trim(name).to_string();
+    let event = app.held::<Kept>()?.active()?.clone();
+    if name.is_empty() {
+        return None;
+    }
+    let (web, added) = app.with(|webs: &mut Webs, app| {
+        let there = webs.library().by_id(event.web_id.as_deref()).cloned();
+        let same = |d: &&StoredDeck| kotlin::lowercase(&d.entry.name) == kotlin::lowercase(&name);
+        if let Some(web) = &there
+            && let Some(deck) = webs.decks_of(web).iter().find(|d| same(d))
+        {
+            return (web.id.clone(), Ok(deck.entry.id.clone()));
+        }
+        let web = there.map_or_else(|| webs.create(app, super::untitled(&event.name)), |w| w.id);
+        let added = webs.add(app, &web, &name, &YdkDocument::default());
+        (web, added)
+    });
+    if event.web_id.as_ref() != Some(&web) {
+        put(app, |e| PrepEvent { web_id: Some(web), ..e });
+    }
+    match added {
+        Ok(id) => Some(id),
+        Err(why) => {
+            app.note(format!("The deck was not added: {why}"));
+            None
+        }
+    }
+}
+
+/// A deck that was only a name, out of the field again.
+fn forget(app: &mut App, deck: &str) {
+    let Some(web) = app.held::<Kept>().and_then(|prep| prep.active()?.web_id.clone()) else { return };
+    let gone = app.with(|webs: &mut Webs, app| {
+        let only_a_name = webs.deck(deck).is_some_and(|d| d.entry.deck.total_cards() == 0);
+        if only_a_name { webs.remove(app, &web, deck) } else { Ok(()) }
+    });
+    if let Err(why) = gone {
+        app.note(format!("The deck was not taken out: {why}"));
+    }
+}
+
 pub(super) fn wrote(app: &mut App, name: &str, said: &str) {
+    if let Some(deck) = name.strip_prefix(SHARE) {
+        let Some(web) = app.held::<Kept>().and_then(|prep| prep.active()?.web_id.clone()) else { return };
+        let share = number(said, 3).map(|n| n.clamp(0, 100));
+        app.with(|webs: &mut Webs, app| webs.share(app, &web, deck, share));
+        return;
+    }
     let some = |words: &str| Some(words.to_string()).filter(|words| !kotlin::is_blank(words));
     let percent = |or: i32| number(said, 3).map_or(or, |n| n.clamp(0, 100));
     put(app, |e| match name {
@@ -101,6 +176,8 @@ pub(super) fn chose(app: &mut App, drawn: &Drawn<'_>, name: &str) -> bool {
     let at = |prefix: &str| name.strip_prefix(prefix).and_then(|at| at.parse::<usize>().ok());
     if let Some(tier) = at(TIER).and_then(|at| i32::try_from(at).ok()) {
         choose(app, |e| PrepEvent { tier: tier + 1, ..e });
+    } else if let Some(deck) = name.strip_prefix(OUT) {
+        forget(app, deck);
     } else if let Some(at) = at(CLOCK) {
         choose(app, |e| PrepEvent { count_time: at == 1, ..e });
     } else if let Some((method, _)) = at(METHOD).and_then(|at| METHODS.get(at)) {
@@ -203,15 +280,71 @@ pub(super) fn ask(app: &mut App) {
 
 pub(super) fn tab(sheet: &Sheet<'_>, width: i32) -> Node {
     let odds = sheet.prep.odds(sheet.app, sheet.mine, sheet.web, sheet.event, ALL_VERSIONS);
-    let mut side = vec![odds_box(sheet, &odds)];
+    // Side by side the answers stand beside the questions. One over the other they would stand two screens under them, so the
+    // rounds follow the players there, and the odds the field.
+    let beside = sheet.beside(width);
+    let mut side: Vec<Node> = beside.then(|| odds_box(sheet, &odds)).into_iter().collect();
     side.extend(readings(sheet));
     side.extend([countdown(sheet), policy_box(sheet), ready(sheet)]);
-    sheet.two(width, form(sheet), sheet.column(20.0, side))
+    let between = (!beside).then(|| odds_box(sheet, &odds));
+    sheet.two(width, form(sheet, between), sheet.column(20.0, side))
 }
 
-fn form(sheet: &Sheet<'_>) -> Node {
+/// The field, a deck a line: its name, what is known of it, its share; and the next one to be named.
+fn expected(sheet: &Sheet<'_>) -> Vec<Node> {
+    let field = super::foes(sheet.webs, sheet.web, sheet.mine.map(|d| d.entry.id.as_str()));
+    let said: i32 = field.iter().filter_map(|f| f.share).sum::<i32>() + sheet.event.other_share;
+    let left = match 100 - said {
+        _ if field.is_empty() => "each deck you expect, and its share of the room".to_string(),
+        0 => "the whole room".to_string(),
+        left if left < 0 => format!("{}% more than the room", -left),
+        left => format!("{left}% of the room not said yet"),
+    };
+    let mut lines = vec![sheet.head("The field", Some(&left))];
+    lines.extend(field.iter().map(|foe| {
+        let cards = sheet.webs.deck(&foe.key).map_or(0, |d| d.entry.deck.total_cards());
+        let mut row = vec![
+            sheet.kit.words_line(&foe.name, false, TextAlign::Left).weighted(1.0, true),
+            sheet.kit.label(if cards == 0 { "name only" } else { "with its list" }, true),
+            sheet.dense(&share_field(&foe.key), "Its share of the room, percent", "0"),
+            sheet.words("%"),
+        ];
+        if cards == 0 {
+            let press = Press::labelled(format!("{OUT}{}", foe.key), "Take it out of the field");
+            row.push(sheet.kit.glyph("\u{d7}", false, false).pressing(press));
+        }
+        Node::row(sheet.px(12.0), Bias::CENTER, row).with(Modifier::FillMaxWidth)
+    }));
+    let mut next = vec![sheet.field(FOE, "A deck you expect", "A deck you expect, by its name").weighted(1.0, true)];
+    if !kotlin::is_blank(&sheet.page.expected) {
+        next.push(sheet.act("Add", super::PRIMARY, ADD));
+    }
+    lines.push(Node::row(sheet.px(12.0), Bias::CENTER, next).with(Modifier::FillMaxWidth));
+    lines
+}
+
+/// Whether `name` is the press that adds the deck being named.
+pub(super) fn adds(name: &str) -> bool {
+    name == ADD
+}
+
+/// The rounds and the record the cut takes, once the players are said: "8 rounds of Swiss, then Top 8."
+fn rounds(sheet: &Sheet<'_>) -> Option<[Node; 2]> {
+    let e = sheet.event;
+    let swiss = (e.attendance > 0).then(|| policy::swiss(e.tier, e.attendance))?;
+    let days =
+        if swiss.two_days() { format!(" ({} on Day 1, {} on Day 2)", swiss.day1, swiss.day2) } else { String::new() };
+    let cut = if swiss.top_cut > 0 { format!(", then Top {}", swiss.top_cut) } else { String::new() };
+    let rounds = sheet.kit.words(&format!("{} rounds of Swiss{days}{cut}.", swiss.rounds), true, false);
+    Some([rounds, sheet.words(&format!("{}.", cut_record(&policy::cut_record(swiss, e.attendance))))])
+}
+
+/// The event's fields; `odds` among them where they stand on their own.
+fn form(sheet: &Sheet<'_>, odds: Option<Node>) -> Node {
     let (kit, e) = (sheet.kit, sheet.event);
     let days = prep_plan::days_between(Some(&sheet.today), Some(&e.date)).map(prep_plan::days_words);
+    // What follows a date is not read, and so was never said: "2027-01-062027-01-23" counted down to the sixth.
+    let dated = kotlin::is_blank(&e.date) || (days.is_some() && kotlin::trim(&e.date).len() <= 10);
     let menu = |value: &str, name: &str, what: &str| {
         let press = Press::new(name).caption(format!("Choose the {what}"));
         let says = Modifier::Describes(what.to_string());
@@ -231,21 +364,27 @@ fn form(sheet: &Sheet<'_>) -> Node {
     let notes = parts::written(sheet.page.writing.as_ref(), NOTES, &e.notes);
     let tier = usize::try_from(e.tier - 1).ok();
     let gap = sheet.px(8.0);
-    let lines = vec![
+    let mut lines = vec![
         sheet.head("Event", None),
         sheet.field(NAME, "Event", "Regional, YCS, locals\u{2026}"),
-        sheet.head("Date", Some(days.as_deref().unwrap_or("yyyy-mm-dd"))),
+        sheet.head("Date", Some(if dated { days.as_deref().unwrap_or("yyyy-mm-dd") } else { NO_DATE })),
         sheet.field(DATE, "Date", "2026-10-17"),
         sheet.head("Tier", Some("Konami's")),
         sheet.sideways("scroll:across:prep:tier", sheet.choice(tier, &TIERS, TIER)),
         sheet.head("Players", Some("expected")),
         sheet.field(PLAYERS, "Players", "64"),
-        sheet.head("The field", Some("a web on Format")),
-        menu(web, WEB, "field"),
-        sheet.head(
-            "The rest of the room",
-            Some("the share no deck of the web stands for, and your match win against it"),
-        ),
+    ];
+    if odds.is_some() {
+        lines.extend(rounds(sheet).into_iter().flatten());
+    }
+    lines.extend(expected(sheet));
+    lines.extend(odds);
+    // Only someone who keeps fields on Format has one to choose.
+    if !sheet.webs.library().webs.is_empty() {
+        lines.extend([sheet.head("Kept on Format as", None), menu(web, WEB, "field")]);
+    }
+    lines.extend([
+        sheet.head("Everyone else", Some("their share of the room, and your match win against them")),
         Node::flow(gap, neue_kit::layout::Along::Start, gap, rest),
         sheet.head("The clock", Some("\u{a7}V.B: an unfinished match is a loss for both")),
         sheet.sideways(
@@ -261,7 +400,7 @@ fn form(sheet: &Sheet<'_>) -> Node {
         sheet.head("Decklist", Some(required)),
         sheet.choice(Some(method), &METHODS.map(|(_, words)| words), METHOD),
         sheet.head("Decklist due", Some("as the organiser wrote it")),
-        sheet.field(DUE, "Decklist due", "2026-10-15"),
+        sheet.field(DUE, "Decklist due", "Friday at midnight"),
         sheet.head("Check-in", None),
         sheet.field(CHECK_IN, "Check-in", "Saturday 9:00, closes 9:45"),
         sheet.head("Notes", None),
@@ -272,7 +411,7 @@ fn form(sheet: &Sheet<'_>) -> Node {
             vec![sheet.act("Remove this event", PLAIN, REMOVE), sheet.quiet("Its games stay in the log.")],
         )
         .with(Modifier::Padding(0, sheet.unit(2), 0, 0)),
-    ];
+    ]);
     sheet.column(10.0, lines)
 }
 
@@ -281,21 +420,26 @@ fn odds_box(sheet: &Sheet<'_>, r: &Reading) -> Node {
     let kit = sheet.kit;
     let mut lines = vec![kit.section("Your odds at this event")];
     let Some(i) = r.interval else {
-        let words = "Give the field's decks their shares on Format, and the match win to expect against it stands here \
+        let words = "Give each deck of the field its share, and the match win to expect against it stands here \
                      with its range.";
         lines.push(sheet.quiet(words));
         return sheet.column(6.0, lines);
     };
-    let range = sheet.words(&range_words(r)).with(Modifier::Padding(0, 0, 0, sheet.px(2.0)));
+    let range = sheet.words(&format!("to win a match \u{b7} {}", range_words(r))).with(Modifier::Padding(
+        0,
+        0,
+        0,
+        sheet.px(2.0),
+    ));
     lines.push(Node::row(sheet.unit(3), Bias::END, vec![kit.title(&pct(i.point), false), range]));
     if let Some(cut) = cut_words(r) {
         lines.push(sheet.words(&cut));
     } else if sheet.event.attendance == 0 {
         lines.push(sheet.quiet("Give the expected players for the chance of making the cut."));
     }
-    lines.extend(next_words(r).map(|words| sheet.words(&format!("{words}."))));
+    lines.extend(practise(r, sheet.webs).iter().map(|words| sheet.words(words)));
     if let Some(o) = &r.other {
-        let words = format!("{}% of the room is decks the web does not hold, at {}.", o.share, pct(o.match_win));
+        let words = format!("{}% of the room is decks you have not named, at {}.", o.share, pct(o.match_win));
         lines.push(sheet.quiet(&words));
     }
     if sheet.event.count_time {
@@ -311,22 +455,54 @@ pub(in crate::pages) fn games_words(r: &Reading) -> String {
     event_odds::games_words(i32::try_from(r.games).unwrap_or(i32::MAX))
 }
 
-/// "41%–58% · 37 games".
+/// "41%–58% · 37 practice games".
 fn range_words(r: &Reading) -> String {
     let Some(i) = r.interval else { return String::new() };
-    format!("{}\u{2013}{} \u{b7} {}", pct(i.low), pct(i.high), games_words(r))
+    // The event's own rounds are not among them, and three just logged beside "0 games" read as lost.
+    let games = if r.games == 1 { "practice game" } else { "practice games" };
+    format!("{}\u{2013}{} \u{b7} {} {games}", pct(i.low), pct(i.high), r.games)
+}
+
+/// What the cut takes, in Kotlin's words but where it takes every round: nothing is better than that.
+pub(super) fn cut_record(words: &str) -> String {
+    words.replacen("-0 or better makes", "-0 makes", 1)
 }
 
 /// The chance of the cut and the record it takes, when the event has one.
 pub(in crate::pages) fn cut_words(r: &Reading) -> Option<String> {
-    let (cut, swiss, record) = (r.cut?, r.swiss?, r.cut_record.as_ref()?);
-    Some(format!("Top {}: {} at this rate. {record}.", swiss.top_cut, pct(cut)))
+    let (cut, swiss, record) = (r.cut?, r.swiss?, r.cut_record.as_deref().map(cut_record)?);
+    let top = swiss.top_cut;
+    Some(if r.games == 0 {
+        format!("Top {top}: too early to say, with no practice games logged. {record}.")
+    } else if cut < 0.01 {
+        // Never a flat nought: the chance is small, and the field is a guess.
+        format!("Top {top}: under 1% at this rate. {record}.")
+    } else {
+        format!("Top {top}: {} at this rate. {record}.", pct(cut))
+    })
 }
 
-/// The games that narrow the range most, while they narrow it by anything.
-pub(in crate::pages) fn next_words(r: &Reading) -> Option<String> {
-    let step = r.next.as_ref().filter(|step| step.gain() >= WORTH)?;
-    Some(format!("Practise next: {}", practice_plan::words(step)))
+/// What to practise, for the two reasons there are: the turn lost most, and the games that narrow the range most, while they
+/// narrow it by anything. Said as one, the second was taken for the first, by a player who had lost twice on the other turn.
+pub(in crate::pages) fn practise(r: &Reading, webs: &Webs) -> Vec<String> {
+    // A deck no practice game has named is known to the games by its id alone.
+    let name = |key: &str, kept: &str| {
+        let deck = webs.deck(key).filter(|_| kept == key);
+        deck.map_or_else(|| kept.to_string(), |d| d.entry.name.clone())
+    };
+    let weak = weak_spot::of(&r.rows, &r.shares)
+        .map(|spot| format!("Practise to get better: {}.", spot.words(&name(&spot.opponent, &spot.name))));
+    let step = r.next.as_ref().filter(|step| step.gain() >= WORTH).map(|step| {
+        let kind = match step.kind {
+            Kind::G1First => "Game 1s going first",
+            Kind::G1Second => "Game 1s going second",
+            Kind::SidedFirst => "games after siding, going first,",
+            Kind::SidedSecond => "games after siding, going second,",
+        };
+        let against = name(&step.opponent, &step.name);
+        format!("Practise to know your chances: {} {kind} against {against}.", step.games)
+    });
+    weak.into_iter().chain(step).collect()
 }
 
 /// Readings of Ai's code for the event's deck (`CodeReadingsBox`), beside the odds and never part of them.
@@ -366,18 +542,10 @@ fn countdown(sheet: &Sheet<'_>) -> Node {
 }
 
 fn policy_box(sheet: &Sheet<'_>) -> Node {
-    let (kit, e) = (sheet.kit, sheet.event);
+    let kit = sheet.kit;
     let mut lines = vec![kit.section("What the policy means for it")];
-    if e.attendance > 0 {
-        let swiss = policy::swiss(e.tier, e.attendance);
-        let days = if swiss.two_days() {
-            format!(" ({} on Day 1, {} on Day 2)", swiss.day1, swiss.day2)
-        } else {
-            String::new()
-        };
-        let cut = if swiss.top_cut > 0 { format!(", then Top {}", swiss.top_cut) } else { String::new() };
-        lines.push(kit.words(&format!("{} rounds of Swiss{days}{cut}.", swiss.rounds), true, false));
-        lines.push(sheet.words(&format!("{}.", policy::cut_record(swiss, e.attendance))));
+    if let Some(rounds) = rounds(sheet) {
+        lines.extend(rounds);
     } else {
         let words = "Say how many players to expect, and the rounds and the record the cut needs follow.";
         lines.push(sheet.quiet(words));
