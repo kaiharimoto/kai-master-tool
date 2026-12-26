@@ -455,6 +455,11 @@ pub fn learns(app: &App) -> Option<Arc<dyn Learns>> {
     app.held::<Crews>()?.learns.clone()
 }
 
+/// What asks something of the window from a thread of its own.
+pub(crate) fn window(app: &App) -> Option<Wishes> {
+    Some(app.held::<Crews>()?.wishes.clone())
+}
+
 /// Heavy Swarm, where it runs: whether its switch is on is the caller's to ask.
 pub fn swarm(app: &App) -> Option<Arc<dyn Campaigns>> {
     app.held::<Crews>()?.swarm.clone()

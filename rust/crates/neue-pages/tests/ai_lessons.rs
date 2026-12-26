@@ -351,6 +351,10 @@ fn a_lesson_ends_with_its_deck() {
     w.settled();
     assert!(w.mentions("was deleted."), "{:?}", w.said());
     assert!(!w.has("ai:review:keep") && get(&w, "guides/d.md").is_none());
+    // Left now, it puts nothing of that deck before the person, whose Undo would write its guide again.
+    neue_pages::ai::hands::new_chat(&mut w.hands.app);
+    w.settled();
+    assert!(!w.has("ai:review:keep"), "{:?}", w.said());
 }
 
 #[test]
