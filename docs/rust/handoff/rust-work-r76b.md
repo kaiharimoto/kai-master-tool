@@ -808,3 +808,34 @@ the stand-in as a phone and as a tablet, over a folder Kotlin 1.3.7 wrote with s
 - **For the page**: on a phone the topics of Settings stand behind *Topics*, in both apps, and days 5 and 6 leave that word out.
 - **No description reaches a reader on Android**: AccessKit's adapter there hands on names and values alone. So why a control cannot be pressed ("Nothing to take back") is not heard. Not looked at in Kotlin.
 - Not walked by it: line 3's cable or cloud, a card tilted, line 10's take under a call, TalkBack itself.
+
+## Real cards on the pictures the walks keep (26 December)
+
+Every script that opens either app and has its pictures kept by a workflow, read, and its newest artifact looked at.
+
+| Walk | Real cards on it? | Now |
+| --- | --- | --- |
+| `rust-switch-trial` (`switch-android-keeps.sh`) | It had a network and fetched them; they were not seen only because the launcher's message and the first start stood over the page | No network |
+| `android-key-rehearsal` (`rehearse-update.sh`) | **Yes**, the pool on four pictures | The cards' own places answer nothing there; its made-up GitHub does |
+| `android-smoke`, a crash (`crash-keeps.sh`) | It could | No network |
+| `rust-android-day` with *versions* (`versions.py`, the Kotlin app beside it) | **Yes**, `kotlin-2` and `kotlin-3` | Open, r67b's: told |
+| The same with *talks* (`talks.py`) | It could: it stops at the first start's page | Open, r67b's: told |
+| `android-smoke` (`NeueSmokeTest`, `walk.sh`) | **Yes**, `neue-smoke.png`: its deck is of four real passcodes, and it waits for their art on purpose | Open, for the lead: it is what a Kotlin release waits for, so not changed unwalked |
+| `rust-android`, `rust-android-day` (the day, the takes), `rust-phone-duel` | No: the made-up pool is seeded as fresh that day, and none is fetched | |
+| `rust-window-walk`, `windows-letters` | No: no network, or a made-up pool | |
+| `rust-update-walk`, `rust-week-boxes`, `rust-operator-walk` | No pictures of cards are kept, or the way out is shut | |
+| `shots`, `build-app`'s studio | Yes, by intent: they are kai's own pictures for the README and for comparing | |
+
+- `tools/android/no-network.sh` turns it off and ends well only where Android itself says it has none. A ping says nothing: an emulator passes none on. `walks.rs` holds the three scripts to asking it
+  before the app is first opened, and `rehearse-update.sh` to shutting every host the app has (`neue_net::HOSTS`).
+- None of this has run on an emulator yet. No workflow file needs a change for it.
+- The artifacts that hold real cards already lie there until they run out. Nothing was deleted.
+
+## Day 6, lines 1, 2 and 4 read against the code
+
+- **How to find a setting, the phone.** The page says *More…*, *Settings*. *More…* has no *Settings* (`phoneMenu`), in either app: it is the last word along the phone's foot, or of the strip at the left when it lies down.
+- **1.** "Synced at 10:00, nothing changed. With …" or ": 2 sent, 1 received. With …": as the page has it.
+- **2.** *Export* opens Android's own list of apps, called by the file's name ("… .nmtbackup"). There is no window to save in: a cloud folder is there only as that cloud's app in the list. The day 6 walk pressed a *Save* that never comes, and is
+  mended.
+- **4.** Android's window, seen in the update rehearsal on Android 14: "Neue Master Tool", "Do you want to update this app?", *Cancel* and *Update*. The page's *Update* is right. Its question about *Files* before that is
+  Android's, whose words were not seen here; nor was Play Protect, which may look at a file from outside the store first, and which no emulator without a Google account shows.
