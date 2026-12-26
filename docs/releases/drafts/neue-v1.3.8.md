@@ -35,6 +35,8 @@ If you sync, and one of your devices is older than 1.3.7 (computer) or 1.5.13 (p
 - After *Undo* or *Redo*, Ai and *Search* wait until you have moved or asked them to go on. Before, they made the same move again at once.
 - An Extra Deck monster you send to the hand or the Deck goes back to the Extra Deck.
 - A Field Spell can be played over your own, which goes to the GY.
+- The arrow of an attack goes once its damage is applied, and what a drag onto the other player will do can be read.
+- **Combos you kept play again as you made them.** A Summon in Defense Position or a card banished face-down stopped them, and a Flip Summon or a Spell from the hand came out differently.
 - *Say the moves aloud* reads the other player's moves. It did nothing before.
 - A guest at a game for two, or in the Lounge, sees what is left in their own Deck when they open it, by name and never in its order. In a game between two devices, both need this version.
 - In the Lounge you see when the other player is away or has left. A friend is asked before a deck is deleted, and can build one on a phone.
