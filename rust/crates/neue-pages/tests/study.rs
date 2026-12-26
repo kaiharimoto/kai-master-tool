@@ -2,7 +2,7 @@
 //! made-up pages and the same made-up model, whole and cut off at every page and every answer, and the same words to each step,
 //! the same answers to each call, the same pages asked for, and the same files left.
 
-use neue_pages_common as common;
+mod common;
 
 use std::collections::{BTreeMap, HashMap};
 use std::ops::ControlFlow;

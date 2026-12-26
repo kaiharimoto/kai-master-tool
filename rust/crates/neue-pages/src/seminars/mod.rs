@@ -56,8 +56,7 @@ const SAVE_MS: i64 = 20_000;
 const CLOSING: Duration = Duration::from_secs(1);
 
 const NOT_HERE: &str = "A seminar cannot be recorded here yet.";
-const DEAF: &str =
-    "To write a seminar out, download the voice model first (Settings \u{203a} Assistant \u{203a} Voice & teaching)";
+const DEAF: &str = "To write a seminar out, download the voice model first (Settings \u{203a} Voice)";
 
 /// What the person has before them, as it was last looked at.
 struct Seen {

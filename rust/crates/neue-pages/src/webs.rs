@@ -429,8 +429,7 @@ impl Webs {
     /// The library cannot be written.
     pub fn save_siding(&mut self, app: &mut App, deck: &str, siding: &DeckSiding) -> Kept<()> {
         if app.builder.deck_id.as_deref() == Some(deck) {
-            let written = deck_siding::write(app.builder.extended.as_ref(), siding);
-            let value = written.and_then(|of| of.get(deck_siding::KEY).cloned());
+            let value = (!siding.matchups.is_empty()).then(|| deck_siding::node(siding));
             put_extended(&mut app.builder, deck_siding::KEY, value);
         }
         let library = app.library.as_ref().ok_or(NO_LIBRARY)?;

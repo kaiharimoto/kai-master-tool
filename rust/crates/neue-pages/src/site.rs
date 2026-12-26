@@ -43,8 +43,7 @@ const FILES: [&[u8]; 5] = [
     include_bytes!("../../../../app/neue/src/commonMain/composeResources/files/site/mark-512.png"),
 ];
 
-const NO_TOKEN: &str =
-    "Save a token for the repository first (Settings \u{203a} Sharing & integrations \u{203a} Published guide).";
+const NO_TOKEN: &str = "Save a token for the repository first (Settings \u{203a} Your site).";
 const UNREACHED: &str = "The site could not be reached: GitHub did not answer.";
 
 /// How the window reaches what a guide goes up with. A scene and a test that gives none reach nothing.
@@ -303,8 +302,7 @@ impl Site {
             return;
         }
         let still_up = format!(
-            "\u{201c}{}\u{201d} is still up on your site, though its deck is gone. Take it down in \
-             Settings \u{203a} Sharing & integrations \u{203a} Published guide.",
+            "\u{201c}{}\u{201d} is still up on your site, though its deck is gone. Take it down in Settings \u{203a} Your site.",
             self.state.title
         );
         if let Some(problem) = self.problem() {
@@ -325,7 +323,7 @@ impl Site {
         self.stands = Stands::Orphan;
         let words = format!(
             "\u{201c}{}\u{201d} is still up on your site, though its deck was deleted on another device. Take it down in \
-             Settings \u{203a} Sharing & integrations \u{203a} Published guide if you want it gone.",
+             Settings \u{203a} Your site if you want it gone.",
             self.state.title
         );
         self.said = Some(words.clone());

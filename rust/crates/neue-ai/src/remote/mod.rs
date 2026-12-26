@@ -81,13 +81,6 @@ pub fn kept(files: &dyn Files, path: &str) -> Result<Option<String>, String> {
     }
 }
 
-/// `UnreadableFile(path, again = false)`, in words: for a file that was read, and says nothing this version knows.
-pub(crate) fn unknown(path: &str) -> String {
-    format!(
-        "{path} is there but this version of Neue cannot read what it says, so nothing was written and it is as it was. A newer version may have written it: update Neue. If it is damaged, put it back from a backup."
-    )
-}
-
 /// `PhoneRemote.SYNCED_MOST`: the most a synced file may hold before it is read: a sealed feed at its largest, with room.
 pub const SYNCED_MOST: u64 = 4 * neue_core::ai::remote::remote_feed::BYTES_MOST as u64;
 

@@ -3,9 +3,8 @@
 //! a person made. What cannot be copied and read is left as it was, and why is said. [`put_back`] is the way back: what was
 //! kept in its place again, and what stood there set aside, never deleted.
 //!
-//! **By a folder's name alone the door is shut.** [`keep`] and [`put_back`] refuse a folder the Kotlin app uses on this machine
-//! ([`Stops::NotYet`]): only made-up homes and copies are opened so. The app that takes its place comes by [`crate::start`], whose
-//! folder `neue_profile::DataRoot::open` gave it (`docs/rust/R8.md`, "The door").
+//! **The door is shut.** Both refuse a folder the Kotlin app uses on this machine ([`Stops::NotYet`]), as everything of the
+//! preview's does: only made-up homes and copies are opened. The switch opens it, once `docs/rust/R8.md`'s steps are done.
 //!
 //! The database is copied with what lies beside it. A write that was cut off, by a crash or by Android ending the app,
 //! leaves a journal or a log there, and the file alone does not show it. SQLite settles that on the copy, never on the
@@ -22,7 +21,7 @@ use neue_core::ai::swarm::swarm_paths;
 use neue_core::sync::sha256;
 use neue_profile::lock::{self, Hold};
 use neue_profile::{DataRoot, names_settled, system_words};
-use rusqlite::{Connection, ErrorCode};
+use rusqlite::Connection;
 
 use crate::check::{DATABASE, Snapshot};
 use crate::schema;
@@ -80,14 +79,12 @@ const LEFT: &[&str] = &[
     "cli-run",
     "fxcache",
     "logs",
-    "lounge/.members.json.tmp",
     "lounge/members.json",
     "lounge/members.json.tmp",
     "operator/alive.json",
     "operator/quit",
     "operator/update.log",
     "present/*/takes",
-    "recovered/cut-off",
     "secrets",
     "seminar-audio",
     "updates",
@@ -170,10 +167,8 @@ impl std::fmt::Display for Stops {
             ),
             Self::NoRoom(bytes) => write!(
                 f,
-                "Neue needs {} MB of free space to keep a copy of your decks before it updates them. Nothing was changed. Make room \
-                 {}, then open Neue again.",
-                bytes.div_ceil(1_000_000),
-                crate::ROOM_ON
+                "Neue needs {} MB of free space to keep a copy of your decks before it updates them.",
+                bytes.div_ceil(1_000_000)
             ),
             Self::Io(why) => write!(f, "Your data could not be opened, so nothing was changed: {why}"),
             Self::Asked => {
@@ -208,15 +203,7 @@ pub struct Copied {
     pub files: usize,
     /// How many links lie in the folder. What one leads to is not in the copy.
     pub links: usize,
-    /// How many files that the Kotlin app was cut off in the saving of were copied to [`RECOVERED`] ([`recover`]).
-    pub recovered: usize,
-    /// How many of those could not be copied.
-    pub unrecovered: usize,
 }
-
-/// Where they are put, for the person to look at: never read by the app. In a folder of their own there, since what lies in it is in the
-/// kept copy by its first name, and a start that is cut off would else find the data changed and keep it a second time.
-pub const RECOVERED: &str = "recovered/cut-off";
 
 /// A moment something was written, removed or named: a test ends the process at each in turn (`ends`).
 #[cfg(not(test))]
@@ -466,72 +453,6 @@ fn beside(path: &Path, suffix: &str) -> PathBuf {
     PathBuf::from(name)
 }
 
-/// The files the Kotlin app had written and was cut off in giving their names (B1082): on Windows it deleted the old one first, so the
-/// newest a person wrote can lie in `.x.json.tmp`, or `x.json.tmp`, with no `x.json` beside it. Each with the file it was to be. Where that one
-/// is there the other may be a half, and is not among them; nor is one of nothing, nor one whose name says of no file.
-fn cut_off(folder: &Path) -> Result<Vec<(PathBuf, PathBuf)>, Stops> {
-    let persons = |path: &Path| {
-        let top = path.components().next().map(|top| top.as_os_str().to_string_lossy().into_owned());
-        top.is_some_and(|top| top == "lab" || NOT_MADE_AGAIN.contains(&top.as_str()))
-    };
-    let mut found = Vec::new();
-    for half in files_in(folder)?.into_iter().filter(|path| persons(path)) {
-        let name = half.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
-        let Some(own) = name.strip_suffix(".tmp") else { continue };
-        let own = Path::new(own.strip_prefix('.').unwrap_or(own));
-        if own.extension().is_none() {
-            continue;
-        }
-        let own = half.with_file_name(own);
-        // One that cannot be asked after may be there.
-        let gone = matches!(folder.join(&own).try_exists(), Ok(false));
-        if gone && fs::metadata(folder.join(&half)).is_ok_and(|there| there.len() > 0) {
-            found.push((half, own));
-        }
-    }
-    Ok(found)
-}
-
-/// Each file [`cut_off`] finds copied to [`RECOVERED`], under its own path there. Nothing is deleted, and nothing put in its place: a
-/// file can be gone because the person deleted it. How many are there now, and how many could not be; nothing refused stops a start,
-/// since each is in the kept copy too. Done twice it does it once. It is not stopped by a window that closes: a file or two are soon
-/// done, and one stopped half-way would leave a folder that is not as it was.
-pub(crate) fn recover(home: Home<'_>) -> (usize, usize) {
-    let folder = home.folder;
-    let (mut there, mut refused) = (0, 0);
-    // The kept copy listed the same files a moment ago.
-    for (half, own) in cut_off(folder).unwrap_or_default() {
-        match recovered(folder, &half, &own) {
-            Ok(()) => there += 1,
-            Err(why) => {
-                eprintln!("a file that was being saved was not copied: {}", system_words(&why.to_string()));
-                refused += 1;
-            }
-        }
-    }
-    (there, refused)
-}
-
-fn recovered(folder: &Path, half: &Path, own: &Path) -> io::Result<()> {
-    let half = folder.join(half);
-    let at = folder.join(RECOVERED).join(own);
-    let (stem, kind) = (own.file_stem().unwrap_or_default(), own.extension().unwrap_or_default());
-    let mut to = at.clone();
-    let mut next = 2;
-    while to.try_exists()? {
-        if to.is_file() && same(&half, &to)? {
-            return Ok(());
-        }
-        to = at.with_file_name(format!("{} ({next}).{}", stem.to_string_lossy(), kind.to_string_lossy()));
-        next += 1;
-    }
-    // Whole before it has its name: a start that is cut off here is begun again.
-    let making = beside(&at, ".making");
-    copy(&half, &making)?;
-    settled(folder, &[&making])?;
-    put_over(&making, &to)
-}
-
 /// Holds the data folder `folder`, trying for `wait`, and keeps a copy of its database, settled and read, and of its files but
 /// those left out on purpose (`docs/release/DATA.md`), each read back, under [`KEPT`] and `from`, the version that
 /// wrote it. A copy already kept for that version is never written over: where the data has changed since, as when the app before this one was used again, another is kept beside it.
@@ -582,7 +503,7 @@ pub(crate) fn keep_held(home: Home<'_>, from: &str, watch: &Watch) -> Result<Cop
             {
                 fs::remove_dir_all(&part).map_err(said)?;
                 moment();
-                return Ok(Copied { place, version, held: everything, files, links, recovered: 0, unrecovered: 0 });
+                return Ok(Copied { place, version, held: everything, files, links });
             }
             place = format!("{KEPT}{from}-{next}");
             next += 1;
@@ -602,12 +523,11 @@ pub(crate) fn keep_held(home: Home<'_>, from: &str, watch: &Watch) -> Result<Cop
         fs::rename(&part, folder.join(&place)).map_err(said)?;
         names_settled(&part).map_err(said)?;
         moment();
-        Ok(Copied { place, version, held: everything, files, links, recovered: 0, unrecovered: 0 })
+        Ok(Copied { place, version, held: everything, files, links })
     });
-    let made = made.inspect_err(|_| {
+    made.inspect_err(|_| {
         let _ = fs::remove_dir_all(&part);
-    });
-    made.map_err(|why| if let Stops::NoRoom(needs) = why { Stops::NoRoom(needs.max(takes(home))) } else { why })
+    })
 }
 
 /// What the files of the kept copy at `kept` come to now, a line each.
@@ -866,6 +786,8 @@ pub(crate) fn put_back_held(home: Home<'_>, place: &str, watch: &Watch) -> Resul
     if fs::read_to_string(kept.join(SUMS)).ok() != Some(sums(&kept, watch)?) {
         return Err(Stops::Damaged("the kept copy is not as it was made".to_string()));
     }
+    read(&kept.join(DATABASE))?;
+
     let files = if there(&kept.join(FILES))? { files_in(&kept.join(FILES))? } else { Vec::new() };
     let mut puts = Vec::new();
     let agreed = AGREED.map(|name| (kept.join(FILES).join(name), folder.join(name)));
@@ -900,16 +822,9 @@ pub(crate) fn put_back_held(home: Home<'_>, place: &str, watch: &Watch) -> Resul
     }
     stood.retain(|path| path.exists());
 
-    let size = |path: &Path| fs::metadata(path).map_or(0, |meta| meta.len());
-    // What will be written, all of it beside what is there now.
-    let takes: u64 = puts.iter().map(|(from, _)| size(from)).chain(stood.iter().map(|path| size(path))).sum();
-    let takes = takes + size(&kept.join(DATABASE));
-    let room = |why| if let Stops::NoRoom(needs) = why { Stops::NoRoom(needs.max(takes)) } else { why };
-    read(&kept.join(DATABASE)).map_err(room)?;
-
     // Everything that will be written over is safe, and all that takes its place is on the disk, before the first does: a full
     // disk or a power cut is met with nothing changed.
-    let aside = if stood.is_empty() { None } else { Some(set_aside(home, &stood, watch).map_err(room)?) };
+    let aside = if stood.is_empty() { None } else { Some(set_aside(home, &stood, watch)?) };
     let new: Vec<_> = puts.iter().map(|(from, to)| (from.clone(), beside(to, ".putting"))).collect();
     let ready = all(folder, &new, watch)
         .and_then(|()| new.iter().zip(&puts).try_for_each(|((_, new), (_, to))| paused(folder, to, new)))
@@ -925,11 +840,11 @@ pub(crate) fn put_back_held(home: Home<'_>, place: &str, watch: &Watch) -> Resul
     };
     if let Err(why) = ready {
         clear();
-        // What was set aside is only a copy of what still stands in its place, and takes room where there is too little.
-        if let (Stops::Asked | Stops::NoRoom(_), Some(aside)) = (&why, &aside) {
+        // What was set aside is only a copy of what still stands in its place.
+        if let (Stops::Asked, Some(aside)) = (&why, &aside) {
             let _ = fs::remove_dir_all(folder.join(aside));
         }
-        return Err(room(why));
+        return Err(why);
     }
     for path in out.iter().rev() {
         if let Err(error) = fs::remove_file(path).and_then(|()| names_settled(path)) {
@@ -973,7 +888,7 @@ fn paths(pairs: &[(PathBuf, PathBuf)]) -> Vec<&Path> {
 }
 
 /// Where `to` is a Heavy Swarm campaign's log, `new`, which is to take its place, given a line that pauses it (`SwarmFiles.
-/// paused`): one that ran when the copy was kept and has ended since would go on by itself, and spend.
+/// pauseRestored`): one that ran when the copy was kept and has ended since would go on by itself, and spend.
 fn paused(folder: &Path, to: &Path, new: &Path) -> Result<(), Stops> {
     let name = to.strip_prefix(folder).unwrap_or(to).to_string_lossy().replace('\\', "/");
     if name.strip_prefix("ai/").and_then(swarm_paths::campaign_of_log).is_none() {
@@ -1044,40 +959,9 @@ fn undo(home: Home<'_>, aside: Option<&str>, puts: &[(PathBuf, PathBuf)], stood:
     Ok(())
 }
 
-/// Why a library did not read. Only what is wrong with the file itself is damage, which a person is told to move out of the way: a disk
-/// that is full as a cut-off write is settled, or one that does not answer, says nothing of the file.
-fn unread(error: &rusqlite::Error) -> Stops {
-    let is = |code: i32| error.sqlite_error().is_some_and(|error| error.extended_code == code);
-    // Where a page ends too early, the file does.
-    let short = is(rusqlite::ffi::SQLITE_IOERR_SHORT_READ);
-    match error.sqlite_error_code() {
-        _ if crate::no_room(error) => Stops::NoRoom(0),
-        Some(
-            ErrorCode::SystemIoFailure
-            | ErrorCode::CannotOpen
-            | ErrorCode::PermissionDenied
-            | ErrorCode::ReadOnly
-            | ErrorCode::OutOfMemory
-            | ErrorCode::DatabaseBusy
-            | ErrorCode::DatabaseLocked,
-        ) if !short => Stops::Io(error.to_string()),
-        _ => Stops::Damaged(error.to_string()),
-    }
-}
-
-/// How much room the copy of `home` takes, its library twice: settling a write that was cut off writes it again.
-fn takes(home: Home<'_>) -> u64 {
-    let size = |path: &Path| fs::metadata(path).map_or(0, |meta| meta.len());
-    let library: u64 = std::iter::once("").chain(BESIDE).map(|suffix| size(&beside(home.library, suffix))).sum();
-    let files: u64 = files_in(home.folder).unwrap_or_default().iter().map(|file| size(&home.folder.join(file))).sum();
-    let again: u64 =
-        cut_off(home.folder).unwrap_or_default().iter().map(|(half, _)| size(&home.folder.join(half))).sum();
-    2 * library + files + again
-}
-
 /// The copy at `path`: a write that was cut off settled, every page looked at, and everything in it read.
 fn read(path: &Path) -> Result<(i64, Snapshot), Stops> {
-    let damaged = |error: rusqlite::Error| unread(&error);
+    let damaged = |error: rusqlite::Error| Stops::Damaged(error.to_string());
     let connection = Connection::open(path).map_err(damaged)?;
     let version = schema::version(&connection).map_err(damaged)?;
     if version > schema::VERSION {

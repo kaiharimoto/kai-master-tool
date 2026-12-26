@@ -97,11 +97,11 @@ fun CrewStartDialog(ai: AiState) {
             Action("Cancel", close)
             Action("Start the swarm", {
                 val profile = read.profile
-                // Ai may have begun to answer since this was drawn: then nothing starts, and the brief stays (B674).
-                if (profile != null && ai.startCrew(brief, profile) != null) {
+                if (profile != null) {
                     close()
                     // What each route came to as the person said yes, to say next time if it moves.
                     ai.files.write(Routes.SEEN_PATH, Routes.writeSeen(seen + (profile.name to models)), whole = true)
+                    ai.startCrew(brief, profile)
                 }
             }, primary = true, enabled = why == null, reason = why)
         },
@@ -120,8 +120,8 @@ fun CrewStartDialog(ai: AiState) {
                     RunBudget.DOLLARS -> Field(dollars, { dollars = it.filter { ch -> ch.isDigit() || ch == '.' }.take(7) }, Modifier.width(160.dp), placeholder = "Dollars")
                     else -> Unit
                 }
-                // Why Start is closed, said under the budget it is about; and while Ai answers, which a finger has no hover to read.
-                (if (ai.running) why else read.refusal)?.takeIf { brief.isNotBlank() }?.let { Words(it) }
+                // Why Start is closed, said under the budget it is about.
+                read.refusal?.takeIf { brief.isNotBlank() }?.let { Words(it) }
                 Words(
                     "At four fifths of it you are asked once whether to go on; at the end every agent writes its report and stops. " +
                         "What a run used is never refunded: Undo takes back what it wrote, not what it spent.",

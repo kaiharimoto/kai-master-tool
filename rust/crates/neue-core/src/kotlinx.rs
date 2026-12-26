@@ -11,8 +11,6 @@
 //! A class is declared with [`kotlinx_class!`], an enum with [`kotlinx_enum!`]; lists, sets, maps, nullable values and
 //! the primitives are [`Typed`] already. A document fails whole, as Kotlin's decoder throws.
 
-pub mod samples;
-
 use crate::json::{self, Element, Object};
 use crate::kotlin;
 
@@ -78,13 +76,6 @@ impl std::fmt::Display for Failure {
     }
 }
 
-/// Its words, for who says why nothing was written.
-impl From<Failure> for String {
-    fn from(why: Failure) -> Self {
-        why.to_string()
-    }
-}
-
 impl std::error::Error for Failure {}
 
 /// A type kotlinx reads and writes.
@@ -123,14 +114,6 @@ pub trait Typed: Sized {
     /// Whether two values are equal as Kotlin decides whether a property is at its default: a float by
     /// `Float.compare`, so NaN is NaN and -0.0 is not 0.0; everything else by its parts.
     fn same(&self, other: &Self) -> bool;
-
-    /// Values of this type as a document holds them, each with every property set to something that is not its default,
-    /// and between them every kind and choice there is. For asking an older build what it reads of them; the app makes none.
-    #[must_use]
-    fn samples<M: samples::Maker>(maker: &mut M) -> Vec<Element> {
-        maker.without(std::any::type_name::<Self>());
-        Vec::new()
-    }
 }
 
 /// Reads a document: the whole text one value of `T`, with white space round it and nothing else.
@@ -246,10 +229,6 @@ impl Typed for String {
     fn same(&self, other: &Self) -> bool {
         self == other
     }
-
-    fn samples<M: samples::Maker>(maker: &mut M) -> Vec<Element> {
-        vec![Element::string(maker.word())]
-    }
 }
 
 impl Typed for i64 {
@@ -264,10 +243,6 @@ impl Typed for i64 {
     fn same(&self, other: &Self) -> bool {
         self == other
     }
-
-    fn samples<M: samples::Maker>(_: &mut M) -> Vec<Element> {
-        vec![Element::literal("1"), Element::literal("2")]
-    }
 }
 
 impl Typed for i32 {
@@ -281,10 +256,6 @@ impl Typed for i32 {
 
     fn same(&self, other: &Self) -> bool {
         self == other
-    }
-
-    fn samples<M: samples::Maker>(_: &mut M) -> Vec<Element> {
-        vec![Element::literal("1"), Element::literal("2")]
     }
 }
 
@@ -310,10 +281,6 @@ impl Typed for f64 {
         // `Double.compare`: NaN is NaN, and -0.0 is not 0.0.
         (self.is_nan() && other.is_nan()) || self.to_bits() == other.to_bits()
     }
-
-    fn samples<M: samples::Maker>(_: &mut M) -> Vec<Element> {
-        vec![Element::literal("0.5"), Element::literal("0.25")]
-    }
 }
 
 impl Typed for f32 {
@@ -333,10 +300,6 @@ impl Typed for f32 {
     fn same(&self, other: &Self) -> bool {
         // `Float.compare`: NaN is NaN, and -0.0 is not 0.0.
         (self.is_nan() && other.is_nan()) || self.to_bits() == other.to_bits()
-    }
-
-    fn samples<M: samples::Maker>(_: &mut M) -> Vec<Element> {
-        vec![Element::literal("0.5"), Element::literal("0.25")]
     }
 }
 
@@ -358,10 +321,6 @@ impl Typed for bool {
 
     fn same(&self, other: &Self) -> bool {
         self == other
-    }
-
-    fn samples<M: samples::Maker>(_: &mut M) -> Vec<Element> {
-        vec![Element::literal("true"), Element::literal("false")]
     }
 }
 
@@ -413,13 +372,6 @@ impl Typed for Object {
     fn same(&self, other: &Self) -> bool {
         self == other
     }
-
-    fn samples<M: samples::Maker>(maker: &mut M) -> Vec<Element> {
-        let mut object = Self::default();
-        object.put(maker.word(), Element::string(maker.word()));
-        object.put(maker.word(), Element::literal("1"));
-        vec![Element::Object(object)]
-    }
 }
 
 impl<T: Typed> Typed for Option<T> {
@@ -456,10 +408,6 @@ impl<T: Typed> Typed for Option<T> {
             _ => false,
         }
     }
-
-    fn samples<M: samples::Maker>(maker: &mut M) -> Vec<Element> {
-        T::samples(maker)
-    }
 }
 
 impl<T: Typed> Typed for Vec<T> {
@@ -476,11 +424,6 @@ impl<T: Typed> Typed for Vec<T> {
 
     fn same(&self, other: &Self) -> bool {
         self.len() == other.len() && self.iter().zip(other).all(|(a, b)| a.same(b))
-    }
-
-    fn samples<M: samples::Maker>(maker: &mut M) -> Vec<Element> {
-        // A list of each, and not one of all: a document holding every kind of everything inside it is megabytes.
-        T::samples(maker).into_iter().map(|made| Element::Array(vec![made])).collect()
     }
 }
 
@@ -510,10 +453,6 @@ impl<T: Typed> Typed for std::rc::Rc<T> {
     fn same(&self, other: &Self) -> bool {
         Self::ptr_eq(self, other) || (**self).same(other)
     }
-
-    fn samples<M: samples::Maker>(maker: &mut M) -> Vec<Element> {
-        T::samples(maker)
-    }
 }
 
 impl<T: Typed> Typed for std::sync::Arc<T> {
@@ -540,10 +479,6 @@ impl<T: Typed> Typed for std::sync::Arc<T> {
     /// The very same object is equal to itself, as Kotlin's `equals` begins (`this === other`).
     fn same(&self, other: &Self) -> bool {
         Self::ptr_eq(self, other) || (**self).same(other)
-    }
-
-    fn samples<M: samples::Maker>(maker: &mut M) -> Vec<Element> {
-        T::samples(maker)
     }
 }
 
@@ -578,10 +513,6 @@ impl<T: Typed + PartialEq> Typed for Set<T> {
     /// `AbstractSet.equals`: as many values, each in the other, in whatever order.
     fn same(&self, other: &Self) -> bool {
         self.0.len() == other.0.len() && self.0.iter().all(|a| other.0.iter().any(|b| a.same(b)))
-    }
-
-    fn samples<M: samples::Maker>(maker: &mut M) -> Vec<Element> {
-        Vec::<T>::samples(maker)
     }
 }
 
@@ -687,16 +618,6 @@ impl<K: Key, V: Typed> Typed for Map<K, V> {
         self.0.len() == other.0.len()
             && self.0.iter().all(|(k, v)| other.0.iter().find(|(kb, _)| kb == k).is_some_and(|(_, vb)| v.same(vb)))
     }
-
-    fn samples<M: samples::Maker>(maker: &mut M) -> Vec<Element> {
-        let mut object = Object::default();
-        for (n, value) in V::samples(maker).into_iter().enumerate() {
-            // A name, or a number where names are none of its keys.
-            let word = maker.word();
-            object.put(if K::read_key(&word).is_ok() { word } else { (n + 1).to_string() }, value);
-        }
-        vec![Element::Object(object)]
-    }
 }
 
 /// A `Map` kept by its keys: read as [`Map`] is, equal in any order as it is, and written in the keys' order, where Kotlin
@@ -712,10 +633,6 @@ impl<K: Key + Ord + Clone, V: Typed + Clone> Typed for std::collections::BTreeMa
 
     fn same(&self, other: &Self) -> bool {
         self.len() == other.len() && self.iter().all(|(k, v)| other.get(k).is_some_and(|o| v.same(o)))
-    }
-
-    fn samples<M: samples::Maker>(maker: &mut M) -> Vec<Element> {
-        Map::<K, V>::samples(maker)
     }
 }
 
@@ -786,10 +703,6 @@ macro_rules! kotlinx_enum {
 
             fn same(&self, other: &Self) -> bool {
                 self == other
-            }
-
-            fn samples<M: $crate::kotlinx::samples::Maker>(_: &mut M) -> Vec<$crate::json::Element> {
-                Self::NAMES.iter().map(|name| $crate::json::Element::string(*name)).collect()
             }
         }
     };
@@ -885,40 +798,6 @@ macro_rules! kotlinx_class {
             fn same(&self, other: &Self) -> bool {
                 true $( && <$ty as $crate::kotlinx::Typed>::same(&self.$field, &other.$field) )*
             }
-
-            fn samples<M: $crate::kotlinx::samples::Maker>(maker: &mut M) -> Vec<$crate::json::Element> {
-                let Some(most) = maker.enter(std::any::type_name::<Self>()) else { return Vec::new() };
-                let made: $crate::kotlinx::samples::Made =
-                    vec![ $( <$ty as $crate::kotlinx::Typed>::samples(maker) ),* ];
-                maker.leave();
-                let config = &maker.config();
-                let count = made.iter().map(Vec::len).max().unwrap_or_default().clamp(1, most);
-                let mut out = Vec::new();
-                for n in 0..count {
-                    let mut object = $crate::json::Object::default();
-                    let mut each = made.iter();
-                    $(
-                        let picked = $crate::kotlinx::samples::pick::<$ty>(each.next(), n, config, |value| {
-                            let _ = value;
-                            !$crate::kotlinx_class!(@is_default value, $ty $(, $default)?)
-                        });
-                        // Settled in their order, as they are read: a default may name the properties before it.
-                        let $field: $ty = match picked {
-                            Some((element, value)) => {
-                                object.put($key, element);
-                                value
-                            }
-                            None => match $crate::kotlinx_class!(@missing $key, $ty, config $(, $default)?) {
-                                Ok(value) => value,
-                                Err(_) => return Vec::new(),
-                            },
-                        };
-                        let _ = &$field;
-                    )*
-                    out.push($crate::json::Element::Object(object));
-                }
-                out
-            }
         }
     };
     (@has) => { false };
@@ -985,10 +864,6 @@ macro_rules! kotlinx_sealed {
             fn same(&self, other: &Self) -> bool {
                 $( $crate::kotlinx_sealed!(@same self, other, $variant $(($class))?); )*
                 false
-            }
-
-            fn samples<M: $crate::kotlinx::samples::Maker>(maker: &mut M) -> Vec<$crate::json::Element> {
-                $crate::kotlinx_kinds!(maker, $( $serial $(: $class)? ),*)
             }
         }
     };

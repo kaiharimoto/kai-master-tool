@@ -167,9 +167,9 @@ internal fun SetupActions(h: NeueHolders, teaching: Boolean) {
     }
 }
 
-/** The line over a trial: how this session teaches, and what Ai has done alone. The note on the last hand is not here where it is [folded] away with the reasons. */
+/** The line over a trial: how this session teaches, and what Ai has done alone. */
 @Composable
-internal fun TeachBanner(h: NeueHolders, folded: Boolean) {
+internal fun TeachBanner(h: NeueHolders) {
     val s = h.shootout
     val t = s.teach
     if (!h.ai.enabled) return
@@ -181,11 +181,10 @@ internal fun TeachBanner(h: NeueHolders, folded: Boolean) {
     if (t.solo > 0 || t.audits > 0) parts += "${h.ai.name} judged ${t.solo} alone · ${t.audits} back to you"
     if (t.routing) parts += "${h.ai.name} is judging a hand of a kind it has earned"
     if (s.proposal != null && s.teach.modeFor(s.proposal!!) == TeachModes.AUDIT) parts += "An audit: ${h.ai.name} judged this hand; you judge it blind"
-    val notes = t.lastAnswered != null && !folded
-    if (parts.isEmpty() && !notes) return
+    if (parts.isEmpty() && t.lastAnswered == null) return
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Words(parts.joinToString(" · "), Modifier.weight(1f), quiet = true, maxLines = 2)
-        if (notes && t.ask == null) Action("Note on the last hand", t::noteOnLast, opens = true)
+        if (t.lastAnswered != null && t.ask == null) Action("Note on the last hand", t::noteOnLast, opens = true)
     }
 }
 
@@ -318,8 +317,8 @@ private fun asked(hand: List<Int>, draw: Int?): List<Pair<Int, Boolean>> {
 /** The asked-about hand's card width: small, so the card stays a card over the scale. */
 private val ASKED_DESK = 44.dp
 
-/** On a phone the card has the page to itself: six cards across the narrowest one, large enough to be known by their art. */
-private val ASKED_PHONE = 46.dp
+// On a phone their hand and yours stand side by side at 411 dp and wrap at 360, so the trial keeps its room.
+private val ASKED_PHONE = 26.dp
 
 /**
  * A calibration set done: Ai's exam on it, as it goes and when it is done. The agreement is the page's figure, and the
@@ -375,7 +374,7 @@ internal fun ExamView(h: NeueHolders) {
         }
         Row(Modifier.flushStart(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             val done = e?.finished == true
-            Action("Back", s::toSetup)
+            Action("Back", { s.view = Shootouts.View.SETUP })
             Action("Trust panel", t::openTrust, opens = true, enabled = done, reason = if (!done) "${h.ai.name} is sitting its exam" else null)
             Action(
                 "Begin an apprentice session",

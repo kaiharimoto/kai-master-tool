@@ -169,8 +169,6 @@ object DuelLayouter {
     const val CAP_TABLET = 112f
     const val CAP_PHONE = 96f
     const val INSPECTOR_MIN = 260f
-    /** The least of a column that is made for a question beside a phone's table. */
-    const val COLUMN_MIN = 200f
     const val INSPECTOR_MAX = 380f
     const val LOG_MIN = 260f
     const val LOG_MAX = 360f
@@ -204,8 +202,6 @@ object DuelLayouter {
         form: FormFactor = FormFactor.DESK,
         bottom: Int = 0,
         wantRails: Boolean = true,
-        /** A window lying down has the inspector's column at the cost of smaller cards, where its rails do not fit (B998). */
-        column: Boolean = false,
     ): DuelLayout {
         val margin = if (form == FormFactor.PHONE) 8f else 12f
         val cap = capFor(form)
@@ -256,11 +252,6 @@ object DuelLayouter {
                 }
                 grid(c) + INSPECTOR_MIN + margin <= room -> {
                     inspectorW = INSPECTOR_MIN + minOf(room - grid(c) - INSPECTOR_MIN - margin, INSPECTOR_MAX - INSPECTOR_MIN)
-                    logInInspector = true
-                }
-                column && width > height -> {
-                    // What the smallest cards leave of it, on the smallest phones.
-                    inspectorW = (room - margin - grid(MIN_CARD)).coerceIn(COLUMN_MIN, INSPECTOR_MIN)
                     logInInspector = true
                 }
                 else -> drawers = true

@@ -4,10 +4,10 @@
 //!
 //! `NEUE_BUILDER_ASKED=<folder>` asks the scripts of that folder in place of the committed ones.
 
-use neue_pages_common as common;
+mod common;
 
 use common::said;
-use common::steps::{Asked, Plays, Steps, by_fingers, difference, number, place};
+use common::steps::{Asked, Plays, Steps, difference, number, place};
 use neue_core::kotlinx;
 use neue_core::model::deck::DeckSection;
 use neue_core::stored::generated::{DeckWeb, PrepDoc, TestGame, WebLibrary};
@@ -115,7 +115,8 @@ impl<'a> Played<'a> {
     /// A deck's menu, and the one its share opens.
     fn menu(&mut self, step: &Value) -> Value {
         let name = self.on.presses("format:tile:")[place(&step[1])].clone();
-        self.on.context(&name);
+        self.on.window.right_click(&name);
+        self.on.window.settled();
         let mut told = vec![self.on.menu(place(&step[2]))];
         if self.on.window.hands.app.menu.is_some() {
             told.push(self.on.menu(place(&step[3])));
@@ -230,10 +231,4 @@ fn a_field_is_kept_as_on_kotlin_s_page() {
     let told: Vec<String> =
         asked.scripts.iter().filter_map(|script| difference(&mut Played::of(&asked, script), script)).collect();
     assert!(told.is_empty(), "{} of {} scripts differ\n{}", told.len(), asked.scripts.len(), told.join("\n"));
-}
-
-#[test]
-fn on_a_phone_of_its_real_height_a_finger_reaches_all_of_it() {
-    let asked = Asked::read("format");
-    by_fingers(&asked, &[], |script| Played::of(&asked, script));
 }

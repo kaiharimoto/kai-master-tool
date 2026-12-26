@@ -1,239 +1,237 @@
 {"id":1,"parent":null,"owner":0,"bounds":[0.0,0.0,1080.0,2400.0],"props":{}}
 {"id":3,"parent":1,"owner":0,"bounds":[0.0,0.0,1080.0,2400.0],"props":{"Shape":"RectangleShape"}}
 {"id":532,"parent":3,"owner":0,"bounds":[42.0,11.0,1059.0,137.0],"props":{"Shape":"RectangleShape"}}
-{"id":534,"parent":532,"owner":0,"bounds":[42.0,53.0,80.0,95.0],"props":{"ClearTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e5a8@419899b1)","GetTextLayoutResult":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838df30@5b8ee92e)","SetTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e158@7d472d77)","ShowTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e380@656fece0)","Text":"[07]"}}
-{"id":535,"parent":532,"owner":0,"bounds":[101.0,37.0,212.0,111.0],"props":{"ClearTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e5a8@1ab61ce1)","GetTextLayoutResult":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838df30@2ccfa518)","SetTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e158@1fe64bbd)","ShowTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e380@a4ebbb)","Text":"[Duel]"}}
-{"id":538,"parent":532,"owner":0,"bounds":[903.0,11.0,1059.0,137.0],"props":{"Focused":"false","OnClick":"AccessibilityAction(label=null, action=androidx.compose.foundation.AbstractClickableNode$$Lambda/0x00007f630838b920@1d9b89f)","RequestFocus":"AccessibilityAction(label=null, action=fun androidx.compose.foundation.FocusableNode.requestFocus(): kotlin.Boolean)","Role":"Button"}}
-{"id":540,"parent":538,"owner":0,"bounds":[924.0,48.0,1013.0,101.0],"props":{"ClearTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e5a8@365dd4fc)","GetTextLayoutResult":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838df30@5c7fa77a)","SetTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e158@246e4448)","ShowTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e380@4951aef0)","Text":"[More]"}}
+{"id":534,"parent":532,"owner":0,"bounds":[42.0,53.0,80.0,95.0],"props":{"Text":"[07]"}}
+{"id":535,"parent":532,"owner":0,"bounds":[101.0,37.0,212.0,111.0],"props":{"Text":"[Duel]"}}
+{"id":538,"parent":532,"owner":0,"bounds":[903.0,11.0,1059.0,137.0],"props":{"Focused":"false","Role":"Button"}}
+{"id":540,"parent":538,"owner":0,"bounds":[924.0,48.0,1013.0,101.0],"props":{"Text":"[More]"}}
 {"id":541,"parent":538,"owner":0,"bounds":[1013.0,48.0,1038.0,101.0],"props":{}}
 {"id":544,"parent":3,"owner":0,"bounds":[0.0,148.0,1080.0,2253.0],"props":{}}
-{"id":1214,"parent":544,"owner":0,"bounds":[32.0,185.0,130.0,227.0],"props":{"ClearTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e5a8@52472b3d)","GetTextLayoutResult":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838df30@37400872)","SetTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e158@a65e4b9)","ShowTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e380@16a539ab)","Text":"[Replay]"}}
-{"id":1215,"parent":544,"owner":0,"bounds":[146.0,180.0,893.0,233.0],"props":{"ClearTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e5a8@79d0bdb5)","GetTextLayoutResult":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838df30@7133287f)","SetTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e158@1225720f)","ShowTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e380@4687bb45)","Text":"[Studio duel]"}}
-{"id":1216,"parent":544,"owner":0,"bounds":[909.0,148.0,1048.0,264.0],"props":{"Focused":"false","OnClick":"AccessibilityAction(label=null, action=androidx.compose.foundation.AbstractClickableNode$$Lambda/0x00007f630838b920@483f895c)","RequestFocus":"AccessibilityAction(label=null, action=fun androidx.compose.foundation.FocusableNode.requestFocus(): kotlin.Boolean)","Role":"Button"}}
-{"id":1218,"parent":1216,"owner":0,"bounds":[930.0,180.0,1027.0,233.0],"props":{"ClearTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e5a8@4fd870b2)","GetTextLayoutResult":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838df30@1301c12b)","SetTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e158@34fea8fb)","ShowTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e380@27c0c9e6)","Text":"[Close]"}}
-{"id":1221,"parent":544,"owner":0,"bounds":[32.0,264.0,158.0,380.0],"props":{"ContentDescription":"[A turn back]","Focused":"false","OnClick":"AccessibilityAction(label=null, action=androidx.compose.foundation.AbstractClickableNode$$Lambda/0x00007f630838b920@52f90ac0)","RequestFocus":"AccessibilityAction(label=null, action=fun androidx.compose.foundation.FocusableNode.requestFocus(): kotlin.Boolean)","Role":"Button"}}
-{"id":1222,"parent":1221,"owner":0,"bounds":[86.0,296.0,105.0,349.0],"props":{"ClearTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e5a8@7f86c007)","GetTextLayoutResult":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838df30@78a6f7dd)","SetTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e158@5ea8bdcd)","ShowTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e380@62934e45)","Text":"[\u00ab]"}}
-{"id":1224,"parent":544,"owner":0,"bounds":[169.0,264.0,295.0,380.0],"props":{"ContentDescription":"[A step back]","Focused":"false","OnClick":"AccessibilityAction(label=null, action=androidx.compose.foundation.AbstractClickableNode$$Lambda/0x00007f630838b920@63fb6bd1)","RequestFocus":"AccessibilityAction(label=null, action=fun androidx.compose.foundation.FocusableNode.requestFocus(): kotlin.Boolean)","Role":"Button"}}
-{"id":1225,"parent":1224,"owner":0,"bounds":[226.0,296.0,239.0,349.0],"props":{"ClearTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e5a8@522d8b24)","GetTextLayoutResult":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838df30@2567c33e)","SetTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e158@2ab41951)","ShowTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e380@1d7a96a3)","Text":"[\u2039]"}}
-{"id":1227,"parent":544,"owner":0,"bounds":[306.0,264.0,432.0,380.0],"props":{"Focused":"false","OnClick":"AccessibilityAction(label=null, action=androidx.compose.foundation.AbstractClickableNode$$Lambda/0x00007f630838b920@2f132852)","RequestFocus":"AccessibilityAction(label=null, action=fun androidx.compose.foundation.FocusableNode.requestFocus(): kotlin.Boolean)","Role":"Button"}}
-{"id":1229,"parent":1227,"owner":0,"bounds":[333.0,296.0,406.0,349.0],"props":{"ClearTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e5a8@585fa129)","GetTextLayoutResult":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838df30@75dd06a2)","SetTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e158@11d9f23f)","ShowTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e380@433af72f)","Text":"[Play]"}}
-{"id":1231,"parent":544,"owner":0,"bounds":[443.0,264.0,569.0,380.0],"props":{"ContentDescription":"[A step on]","Focused":"false","OnClick":"AccessibilityAction(label=null, action=androidx.compose.foundation.AbstractClickableNode$$Lambda/0x00007f630838b920@2bcb4a2c)","RequestFocus":"AccessibilityAction(label=null, action=fun androidx.compose.foundation.FocusableNode.requestFocus(): kotlin.Boolean)","Role":"Button"}}
-{"id":1232,"parent":1231,"owner":0,"bounds":[500.0,296.0,513.0,349.0],"props":{"ClearTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e5a8@1a2ffde2)","GetTextLayoutResult":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838df30@76b1a0fe)","SetTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e158@eb8f095)","ShowTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e380@75a0013)","Text":"[\u203a]"}}
-{"id":1234,"parent":544,"owner":0,"bounds":[580.0,264.0,706.0,380.0],"props":{"ContentDescription":"[A turn on]","Focused":"false","OnClick":"AccessibilityAction(label=null, action=androidx.compose.foundation.AbstractClickableNode$$Lambda/0x00007f630838b920@3f44dae5)","RequestFocus":"AccessibilityAction(label=null, action=fun androidx.compose.foundation.FocusableNode.requestFocus(): kotlin.Boolean)","Role":"Button"}}
-{"id":1235,"parent":1234,"owner":0,"bounds":[634.0,296.0,653.0,349.0],"props":{"ClearTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e5a8@dec39d5)","GetTextLayoutResult":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838df30@6fabb115)","SetTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e158@5ae1f002)","ShowTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e380@7621dec6)","Text":"[\u00bb]"}}
-{"id":1237,"parent":544,"owner":0,"bounds":[930.0,301.0,1048.0,343.0],"props":{"ClearTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e5a8@56d18915)","GetTextLayoutResult":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838df30@1c6f8524)","SetTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e158@3a9f3d02)","ShowTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e380@2e7ebae7)","Text":"[15 of 30]"}}
-{"id":1241,"parent":544,"owner":0,"bounds":[32.0,380.0,158.0,506.0],"props":{"Focused":"false","OnClick":"AccessibilityAction(label=null, action=androidx.compose.foundation.AbstractClickableNode$$Lambda/0x00007f630838b920@5fdbdc86)","RequestFocus":"AccessibilityAction(label=null, action=fun androidx.compose.foundation.FocusableNode.requestFocus(): kotlin.Boolean)","Role":"Button"}}
-{"id":1243,"parent":1241,"owner":0,"bounds":[54.0,417.0,137.0,470.0],"props":{"ClearTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e5a8@5eea549f)","GetTextLayoutResult":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838df30@3ff26870)","SetTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e158@5987f49)","ShowTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e380@3eccacc3)","Text":"[Note]"}}
-{"id":1245,"parent":544,"owner":0,"bounds":[174.0,380.0,360.0,506.0],"props":{"Focused":"false","OnClick":"AccessibilityAction(label=null, action=androidx.compose.foundation.AbstractClickableNode$$Lambda/0x00007f630838b920@79562af0)","RequestFocus":"AccessibilityAction(label=null, action=fun androidx.compose.foundation.FocusableNode.requestFocus(): kotlin.Boolean)","Role":"Button"}}
-{"id":1247,"parent":1245,"owner":0,"bounds":[195.0,417.0,339.0,470.0],"props":{"ClearTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e5a8@2ee5c72c)","GetTextLayoutResult":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838df30@4ab1307d)","SetTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e158@7594c7e9)","ShowTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e380@2789b68)","Text":"[Cut step]"}}
-{"id":1249,"parent":544,"owner":0,"bounds":[376.0,380.0,594.0,506.0],"props":{"Focused":"false","OnClick":"AccessibilityAction(label=null, action=androidx.compose.foundation.AbstractClickableNode$$Lambda/0x00007f630838b920@19490d4d)","RequestFocus":"AccessibilityAction(label=null, action=fun androidx.compose.foundation.FocusableNode.requestFocus(): kotlin.Boolean)","Role":"Button"}}
-{"id":1251,"parent":1249,"owner":0,"bounds":[397.0,417.0,573.0,470.0],"props":{"ClearTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e5a8@5ff00e6e)","GetTextLayoutResult":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838df30@4d73aa8d)","SetTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e158@199565ef)","ShowTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e380@1c81ef35)","Text":"[From here]"}}
-{"id":1253,"parent":544,"owner":0,"bounds":[610.0,380.0,772.0,506.0],"props":{"Focused":"false","OnClick":"AccessibilityAction(label=null, action=androidx.compose.foundation.AbstractClickableNode$$Lambda/0x00007f630838b920@7ffb14d1)","RequestFocus":"AccessibilityAction(label=null, action=fun androidx.compose.foundation.FocusableNode.requestFocus(): kotlin.Boolean)","Role":"Button"}}
-{"id":1255,"parent":1253,"owner":0,"bounds":[631.0,417.0,751.0,470.0],"props":{"ClearTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e5a8@334c4d58)","GetTextLayoutResult":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838df30@44416354)","SetTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e158@20a7f63e)","ShowTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e380@633bae7e)","Text":"[Review]"}}
-{"id":1257,"parent":544,"owner":0,"bounds":[788.0,380.0,923.0,506.0],"props":{"Focused":"false","OnClick":"AccessibilityAction(label=null, action=androidx.compose.foundation.AbstractClickableNode$$Lambda/0x00007f630838b920@5b487be4)","RequestFocus":"AccessibilityAction(label=null, action=fun androidx.compose.foundation.FocusableNode.requestFocus(): kotlin.Boolean)","Role":"Button"}}
-{"id":1259,"parent":1257,"owner":0,"bounds":[809.0,417.0,902.0,470.0],"props":{"ClearTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e5a8@34c9cc3f)","GetTextLayoutResult":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838df30@635291f5)","SetTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e158@a3fdb58)","ShowTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e380@7bdd4231)","Text":"[Solve]"}}
-{"id":1260,"parent":544,"owner":0,"bounds":[32.0,506.0,1048.0,580.0],"props":{}}
-{"id":1261,"parent":544,"owner":0,"bounds":[0.0,580.0,1080.0,2253.0],"props":{"Shape":"RectangleShape"}}
-{"id":1270,"parent":1261,"owner":0,"bounds":[58.0,1214.0,102.0,1256.0],"props":{"ClearTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e5a8@6d11ed3f)","GetTextLayoutResult":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838df30@b660d33)","SetTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e158@174373dc)","ShowTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e380@7cccf666)","Text":"[GY]"}}
-{"id":1272,"parent":1261,"owner":0,"bounds":[51.0,1396.0,108.0,1438.0],"props":{"ClearTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e5a8@65ad2fcc)","GetTextLayoutResult":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838df30@45fd1fb6)","SetTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e158@7b75210)","ShowTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e380@7e498ad9)","Text":"[Ban]"}}
-{"id":1274,"parent":1261,"owner":0,"bounds":[824.0,1396.0,881.0,1438.0],"props":{"ClearTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e5a8@74b87154)","GetTextLayoutResult":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838df30@6bb88593)","SetTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e158@78e7f2cb)","ShowTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e380@46952258)","Text":"[Ban]"}}
-{"id":1316,"parent":1261,"owner":0,"bounds":[528.0,1505.0,645.0,1676.0],"props":{}}
-{"id":1317,"parent":1316,"owner":0,"bounds":[528.0,1505.0,645.0,1676.0],"props":{"Shape":"RectangleShape"}}
-{"id":1486,"parent":1317,"owner":0,"bounds":[528.0,1505.0,645.0,1676.0],"props":{"ContentDescription":"[Made-up Compass]","Role":"Image"}}
-{"id":1328,"parent":1261,"owner":0,"bounds":[794.0,1696.0,911.0,1867.0],"props":{}}
-{"id":1329,"parent":1261,"owner":0,"bounds":[794.0,1696.0,911.0,1867.0],"props":{}}
-{"id":1330,"parent":1261,"owner":0,"bounds":[794.0,1696.0,911.0,1867.0],"props":{}}
-{"id":1331,"parent":1261,"owner":0,"bounds":[794.0,1696.0,911.0,1867.0],"props":{}}
-{"id":1332,"parent":1261,"owner":0,"bounds":[794.0,1696.0,911.0,1867.0],"props":{}}
-{"id":1333,"parent":1261,"owner":0,"bounds":[794.0,1696.0,911.0,1867.0],"props":{}}
-{"id":1334,"parent":1261,"owner":0,"bounds":[794.0,1696.0,911.0,1867.0],"props":{}}
-{"id":1335,"parent":1261,"owner":0,"bounds":[794.0,1696.0,911.0,1867.0],"props":{}}
-{"id":1336,"parent":1261,"owner":0,"bounds":[794.0,1696.0,911.0,1867.0],"props":{}}
-{"id":1337,"parent":1261,"owner":0,"bounds":[794.0,1696.0,911.0,1867.0],"props":{}}
-{"id":1338,"parent":1261,"owner":0,"bounds":[794.0,1696.0,911.0,1867.0],"props":{}}
-{"id":1339,"parent":1261,"owner":0,"bounds":[794.0,1696.0,911.0,1867.0],"props":{}}
-{"id":1340,"parent":1261,"owner":0,"bounds":[794.0,1696.0,911.0,1867.0],"props":{}}
-{"id":1341,"parent":1261,"owner":0,"bounds":[794.0,1696.0,911.0,1867.0],"props":{}}
-{"id":1342,"parent":1261,"owner":0,"bounds":[794.0,1696.0,911.0,1867.0],"props":{}}
-{"id":1343,"parent":1261,"owner":0,"bounds":[794.0,1696.0,911.0,1867.0],"props":{}}
-{"id":1344,"parent":1261,"owner":0,"bounds":[794.0,1696.0,911.0,1867.0],"props":{}}
-{"id":1345,"parent":1261,"owner":0,"bounds":[794.0,1696.0,911.0,1867.0],"props":{}}
-{"id":1346,"parent":1261,"owner":0,"bounds":[794.0,1696.0,911.0,1867.0],"props":{}}
-{"id":1347,"parent":1261,"owner":0,"bounds":[794.0,1696.0,911.0,1867.0],"props":{}}
-{"id":1348,"parent":1261,"owner":0,"bounds":[794.0,1696.0,911.0,1867.0],"props":{}}
-{"id":1349,"parent":1261,"owner":0,"bounds":[794.0,1696.0,911.0,1867.0],"props":{}}
-{"id":1350,"parent":1261,"owner":0,"bounds":[794.0,1696.0,911.0,1867.0],"props":{}}
-{"id":1351,"parent":1261,"owner":0,"bounds":[794.0,1696.0,911.0,1867.0],"props":{}}
-{"id":1352,"parent":1261,"owner":0,"bounds":[794.0,1696.0,911.0,1867.0],"props":{}}
-{"id":1353,"parent":1261,"owner":0,"bounds":[794.0,1696.0,911.0,1867.0],"props":{}}
-{"id":1354,"parent":1261,"owner":0,"bounds":[794.0,1696.0,911.0,1867.0],"props":{}}
-{"id":1355,"parent":1261,"owner":0,"bounds":[794.0,1696.0,911.0,1867.0],"props":{}}
-{"id":1356,"parent":1261,"owner":0,"bounds":[794.0,1696.0,911.0,1867.0],"props":{}}
-{"id":1357,"parent":1261,"owner":0,"bounds":[794.0,1696.0,911.0,1867.0],"props":{}}
-{"id":1358,"parent":1261,"owner":0,"bounds":[794.0,1696.0,911.0,1867.0],"props":{}}
-{"id":1359,"parent":1261,"owner":0,"bounds":[794.0,1696.0,911.0,1867.0],"props":{}}
-{"id":1362,"parent":1261,"owner":0,"bounds":[21.0,1696.0,138.0,1867.0],"props":{}}
-{"id":1363,"parent":1261,"owner":0,"bounds":[21.0,1696.0,138.0,1867.0],"props":{}}
-{"id":1364,"parent":1261,"owner":0,"bounds":[21.0,1696.0,138.0,1867.0],"props":{}}
-{"id":1365,"parent":1261,"owner":0,"bounds":[21.0,1696.0,138.0,1867.0],"props":{}}
-{"id":1366,"parent":1261,"owner":0,"bounds":[21.0,1696.0,138.0,1867.0],"props":{}}
-{"id":1367,"parent":1261,"owner":0,"bounds":[21.0,1696.0,138.0,1867.0],"props":{}}
-{"id":1368,"parent":1261,"owner":0,"bounds":[21.0,1696.0,138.0,1867.0],"props":{}}
-{"id":1369,"parent":1261,"owner":0,"bounds":[21.0,1696.0,138.0,1867.0],"props":{}}
-{"id":1370,"parent":1261,"owner":0,"bounds":[21.0,1696.0,138.0,1867.0],"props":{}}
-{"id":1371,"parent":1261,"owner":0,"bounds":[21.0,1696.0,138.0,1867.0],"props":{}}
-{"id":1372,"parent":1261,"owner":0,"bounds":[21.0,1696.0,138.0,1867.0],"props":{}}
-{"id":1373,"parent":1261,"owner":0,"bounds":[21.0,1696.0,138.0,1867.0],"props":{}}
-{"id":1374,"parent":1261,"owner":0,"bounds":[21.0,1696.0,138.0,1867.0],"props":{}}
-{"id":1380,"parent":1261,"owner":0,"bounds":[794.0,1514.0,911.0,1685.0],"props":{}}
-{"id":1393,"parent":1261,"owner":0,"bounds":[21.0,966.0,138.0,1137.0],"props":{}}
-{"id":1394,"parent":1261,"owner":0,"bounds":[21.0,966.0,138.0,1137.0],"props":{}}
-{"id":1395,"parent":1261,"owner":0,"bounds":[21.0,966.0,138.0,1137.0],"props":{}}
-{"id":1396,"parent":1261,"owner":0,"bounds":[21.0,966.0,138.0,1137.0],"props":{}}
-{"id":1397,"parent":1261,"owner":0,"bounds":[21.0,966.0,138.0,1137.0],"props":{}}
-{"id":1398,"parent":1261,"owner":0,"bounds":[21.0,966.0,138.0,1137.0],"props":{}}
-{"id":1399,"parent":1261,"owner":0,"bounds":[21.0,966.0,138.0,1137.0],"props":{}}
-{"id":1400,"parent":1261,"owner":0,"bounds":[21.0,966.0,138.0,1137.0],"props":{}}
-{"id":1401,"parent":1261,"owner":0,"bounds":[21.0,966.0,138.0,1137.0],"props":{}}
-{"id":1402,"parent":1261,"owner":0,"bounds":[21.0,966.0,138.0,1137.0],"props":{}}
-{"id":1403,"parent":1261,"owner":0,"bounds":[21.0,966.0,138.0,1137.0],"props":{}}
-{"id":1404,"parent":1261,"owner":0,"bounds":[21.0,966.0,138.0,1137.0],"props":{}}
-{"id":1405,"parent":1261,"owner":0,"bounds":[21.0,966.0,138.0,1137.0],"props":{}}
-{"id":1406,"parent":1261,"owner":0,"bounds":[21.0,966.0,138.0,1137.0],"props":{}}
-{"id":1407,"parent":1261,"owner":0,"bounds":[21.0,966.0,138.0,1137.0],"props":{}}
-{"id":1408,"parent":1261,"owner":0,"bounds":[21.0,966.0,138.0,1137.0],"props":{}}
-{"id":1409,"parent":1261,"owner":0,"bounds":[21.0,966.0,138.0,1137.0],"props":{}}
-{"id":1410,"parent":1261,"owner":0,"bounds":[21.0,966.0,138.0,1137.0],"props":{}}
-{"id":1411,"parent":1261,"owner":0,"bounds":[21.0,966.0,138.0,1137.0],"props":{}}
-{"id":1412,"parent":1261,"owner":0,"bounds":[21.0,966.0,138.0,1137.0],"props":{}}
-{"id":1413,"parent":1261,"owner":0,"bounds":[21.0,966.0,138.0,1137.0],"props":{}}
-{"id":1414,"parent":1261,"owner":0,"bounds":[21.0,966.0,138.0,1137.0],"props":{}}
-{"id":1415,"parent":1261,"owner":0,"bounds":[21.0,966.0,138.0,1137.0],"props":{}}
-{"id":1416,"parent":1261,"owner":0,"bounds":[21.0,966.0,138.0,1137.0],"props":{}}
-{"id":1417,"parent":1261,"owner":0,"bounds":[21.0,966.0,138.0,1137.0],"props":{}}
-{"id":1418,"parent":1261,"owner":0,"bounds":[21.0,966.0,138.0,1137.0],"props":{}}
-{"id":1419,"parent":1261,"owner":0,"bounds":[21.0,966.0,138.0,1137.0],"props":{}}
-{"id":1420,"parent":1261,"owner":0,"bounds":[21.0,966.0,138.0,1137.0],"props":{}}
-{"id":1421,"parent":1261,"owner":0,"bounds":[21.0,966.0,138.0,1137.0],"props":{}}
-{"id":1422,"parent":1261,"owner":0,"bounds":[21.0,966.0,138.0,1137.0],"props":{}}
-{"id":1423,"parent":1261,"owner":0,"bounds":[21.0,966.0,138.0,1137.0],"props":{}}
-{"id":1424,"parent":1261,"owner":0,"bounds":[21.0,966.0,138.0,1137.0],"props":{}}
-{"id":1425,"parent":1261,"owner":0,"bounds":[21.0,966.0,138.0,1137.0],"props":{}}
-{"id":1426,"parent":1261,"owner":0,"bounds":[21.0,966.0,138.0,1137.0],"props":{}}
-{"id":1429,"parent":1261,"owner":0,"bounds":[794.0,966.0,911.0,1137.0],"props":{}}
-{"id":1430,"parent":1261,"owner":0,"bounds":[794.0,966.0,911.0,1137.0],"props":{}}
-{"id":1431,"parent":1261,"owner":0,"bounds":[794.0,966.0,911.0,1137.0],"props":{}}
-{"id":1432,"parent":1261,"owner":0,"bounds":[794.0,966.0,911.0,1137.0],"props":{}}
-{"id":1433,"parent":1261,"owner":0,"bounds":[794.0,966.0,911.0,1137.0],"props":{}}
-{"id":1434,"parent":1261,"owner":0,"bounds":[794.0,966.0,911.0,1137.0],"props":{}}
-{"id":1435,"parent":1261,"owner":0,"bounds":[794.0,966.0,911.0,1137.0],"props":{}}
-{"id":1436,"parent":1261,"owner":0,"bounds":[794.0,966.0,911.0,1137.0],"props":{}}
-{"id":1437,"parent":1261,"owner":0,"bounds":[794.0,966.0,911.0,1137.0],"props":{}}
-{"id":1438,"parent":1261,"owner":0,"bounds":[794.0,966.0,911.0,1137.0],"props":{}}
-{"id":1439,"parent":1261,"owner":0,"bounds":[794.0,966.0,911.0,1137.0],"props":{}}
-{"id":1440,"parent":1261,"owner":0,"bounds":[794.0,966.0,911.0,1137.0],"props":{}}
-{"id":1441,"parent":1261,"owner":0,"bounds":[794.0,966.0,911.0,1137.0],"props":{}}
-{"id":1442,"parent":1261,"owner":0,"bounds":[794.0,966.0,911.0,1137.0],"props":{}}
-{"id":1281,"parent":1261,"owner":0,"bounds":[279.0,1514.0,396.0,1685.0],"props":{}}
-{"id":1282,"parent":1281,"owner":0,"bounds":[279.0,1514.0,396.0,1685.0],"props":{"Shape":"RectangleShape"}}
-{"id":1483,"parent":1282,"owner":0,"bounds":[279.0,1514.0,396.0,1685.0],"props":{"ContentDescription":"[Made-up Kettle]","Role":"Image"}}
-{"id":1286,"parent":1281,"owner":0,"bounds":[279.0,1514.0,396.0,1685.0],"props":{}}
-{"id":1288,"parent":1286,"owner":0,"bounds":[287.0,1631.0,388.0,1673.0],"props":{"Shape":"RectangleShape"}}
-{"id":1289,"parent":1288,"owner":0,"bounds":[287.0,1631.0,344.0,1673.0],"props":{"ClearTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e5a8@1b8ba581)","GetTextLayoutResult":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838df30@5bd85458)","SetTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e158@2c0e5385)","ShowTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e380@74e3c34a)","Text":"[600]"}}
-{"id":1290,"parent":1288,"owner":0,"bounds":[344.0,1631.0,371.0,1673.0],"props":{"ClearTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e5a8@4375ac43)","GetTextLayoutResult":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838df30@30853514)","SetTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e158@594b6dd)","ShowTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e380@2966def4)","Text":"[ / ]"}}
-{"id":1291,"parent":1288,"owner":0,"bounds":[371.0,1631.0,388.0,1673.0],"props":{"ClearTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e5a8@7efeee60)","GetTextLayoutResult":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838df30@78c4ba9a)","SetTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e158@10875f87)","ShowTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e380@61701e35)","Text":"[1400]"}}
-{"id":1292,"parent":1261,"owner":0,"bounds":[407.0,1514.0,524.0,1685.0],"props":{}}
-{"id":1293,"parent":1292,"owner":0,"bounds":[407.0,1514.0,524.0,1685.0],"props":{"Shape":"RectangleShape"}}
-{"id":1484,"parent":1293,"owner":0,"bounds":[407.0,1514.0,524.0,1685.0],"props":{"ContentDescription":"[Made-up Anchor]","Role":"Image"}}
-{"id":1297,"parent":1292,"owner":0,"bounds":[407.0,1514.0,524.0,1685.0],"props":{}}
-{"id":1299,"parent":1297,"owner":0,"bounds":[415.0,1631.0,516.0,1673.0],"props":{"Shape":"RectangleShape"}}
-{"id":1300,"parent":1299,"owner":0,"bounds":[415.0,1631.0,491.0,1673.0],"props":{"ClearTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e5a8@5b91d0ae)","GetTextLayoutResult":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838df30@673c91e1)","SetTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e158@5215a962)","ShowTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e380@3a71fc5f)","Text":"[2100]"}}
-{"id":1301,"parent":1299,"owner":0,"bounds":[491.0,1631.0,516.0,1673.0],"props":{"ClearTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e5a8@4d5ccdd0)","GetTextLayoutResult":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838df30@7b4a7647)","SetTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e158@181d6add)","ShowTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e380@78fa4320)","Text":"[ / ]"}}
-{"id":1302,"parent":1299,"owner":0,"bounds":[0.0,0.0,0.0,0.0],"props":{"ClearTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e5a8@236bcee2)","GetTextLayoutResult":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838df30@21f2ddd1)","SetTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e158@872a071)","ShowTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e380@9a27aec)","Text":"[1900]"}}
-{"id":1303,"parent":1261,"owner":0,"bounds":[536.0,1514.0,653.0,1685.0],"props":{}}
-{"id":1304,"parent":1303,"owner":0,"bounds":[536.0,1514.0,653.0,1685.0],"props":{"Shape":"RectangleShape"}}
-{"id":1485,"parent":1304,"owner":0,"bounds":[536.0,1514.0,653.0,1685.0],"props":{"ContentDescription":"[Made-up Ivory]","Role":"Image"}}
-{"id":1308,"parent":1303,"owner":0,"bounds":[536.0,1514.0,653.0,1685.0],"props":{}}
-{"id":1310,"parent":1308,"owner":0,"bounds":[544.0,1631.0,645.0,1673.0],"props":{"Shape":"RectangleShape"}}
-{"id":1311,"parent":1310,"owner":0,"bounds":[544.0,1631.0,620.0,1673.0],"props":{"ClearTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e5a8@417f4519)","GetTextLayoutResult":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838df30@6c3b7036)","SetTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e158@3c9e80b6)","ShowTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e380@5b9032c0)","Text":"[2700]"}}
-{"id":1312,"parent":1310,"owner":0,"bounds":[620.0,1631.0,645.0,1673.0],"props":{"ClearTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e5a8@1f04182e)","GetTextLayoutResult":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838df30@72554d71)","SetTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e158@2468c637)","ShowTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e380@45d82f3c)","Text":"[ / ]"}}
-{"id":1313,"parent":1310,"owner":0,"bounds":[0.0,0.0,0.0,0.0],"props":{"ClearTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e5a8@2f94cb39)","GetTextLayoutResult":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838df30@73575eea)","SetTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e158@106e7472)","ShowTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e380@2b31b038)","Text":"[1000]"}}
-{"id":1314,"parent":1303,"owner":0,"bounds":[539.0,1519.0,565.0,1561.0],"props":{"Shape":"RectangleShape"}}
-{"id":1315,"parent":1314,"owner":0,"bounds":[543.0,1519.0,562.0,1561.0],"props":{"ClearTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e5a8@19bda523)","GetTextLayoutResult":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838df30@76c2cf5d)","SetTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e158@10796916)","ShowTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e380@3f2b665c)","Text":"[1]"}}
-{"id":1321,"parent":1261,"owner":0,"bounds":[407.0,1696.0,524.0,1867.0],"props":{}}
-{"id":1322,"parent":1321,"owner":0,"bounds":[407.0,1696.0,524.0,1867.0],"props":{"Shape":"RectangleShape"}}
-{"id":1487,"parent":1322,"owner":0,"bounds":[407.0,1696.0,524.0,1867.0],"props":{"ContentDescription":"[Made-up Valve]","Role":"Image"}}
-{"id":1326,"parent":1261,"owner":0,"bounds":[794.0,1696.0,911.0,1867.0],"props":{}}
-{"id":1327,"parent":1326,"owner":0,"bounds":[794.0,1696.0,911.0,1867.0],"props":{"Shape":"RectangleShape"}}
-{"id":1360,"parent":1261,"owner":0,"bounds":[21.0,1696.0,138.0,1867.0],"props":{}}
-{"id":1361,"parent":1360,"owner":0,"bounds":[21.0,1696.0,138.0,1867.0],"props":{"Shape":"RectangleShape"}}
-{"id":1375,"parent":1261,"owner":0,"bounds":[794.0,1514.0,911.0,1685.0],"props":{}}
-{"id":1376,"parent":1375,"owner":0,"bounds":[794.0,1514.0,911.0,1685.0],"props":{"Shape":"RectangleShape"}}
-{"id":1488,"parent":1376,"owner":0,"bounds":[794.0,1514.0,911.0,1685.0],"props":{"ContentDescription":"[Made-up Heron]","Role":"Image"}}
-{"id":1386,"parent":1261,"owner":0,"bounds":[407.0,966.0,524.0,1137.0],"props":{}}
-{"id":1387,"parent":1386,"owner":0,"bounds":[407.0,966.0,524.0,1137.0],"props":{"Shape":"RectangleShape"}}
-{"id":1490,"parent":1387,"owner":0,"bounds":[407.0,966.0,524.0,1137.0],"props":{"ContentDescription":"[Made-up Rafter]","Role":"Image"}}
-{"id":1391,"parent":1261,"owner":0,"bounds":[21.0,966.0,138.0,1137.0],"props":{}}
-{"id":1392,"parent":1391,"owner":0,"bounds":[21.0,966.0,138.0,1137.0],"props":{"Shape":"RectangleShape"}}
-{"id":1427,"parent":1261,"owner":0,"bounds":[794.0,966.0,911.0,1137.0],"props":{}}
-{"id":1428,"parent":1427,"owner":0,"bounds":[794.0,966.0,911.0,1137.0],"props":{"Shape":"RectangleShape"}}
-{"id":1266,"parent":1261,"owner":0,"bounds":[862.0,1095.0,900.0,1137.0],"props":{"ClearTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e5a8@59481571)","GetTextLayoutResult":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838df30@5ded195e)","SetTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e158@2d28294a)","Shape":"RectangleShape","ShowTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e380@3d358182)","Text":"[15]"}}
-{"id":1268,"parent":1261,"owner":0,"bounds":[89.0,1095.0,127.0,1137.0],"props":{"ClearTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e5a8@28996110)","GetTextLayoutResult":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838df30@c231581)","SetTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e158@316309d0)","Shape":"RectangleShape","ShowTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e380@3931dc10)","Text":"[35]"}}
-{"id":1276,"parent":1261,"owner":0,"bounds":[881.0,1643.0,900.0,1685.0],"props":{"ClearTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e5a8@4655d419)","GetTextLayoutResult":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838df30@65a8dd25)","SetTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e158@25a7b05c)","Shape":"RectangleShape","ShowTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e380@7133419f)","Text":"[2]"}}
-{"id":1278,"parent":1261,"owner":0,"bounds":[89.0,1825.0,127.0,1867.0],"props":{"ClearTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e5a8@1588523b)","GetTextLayoutResult":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838df30@5d3e7db7)","SetTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e158@7d15a49c)","Shape":"RectangleShape","ShowTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e380@7e5cc6ac)","Text":"[14]"}}
-{"id":1280,"parent":1261,"owner":0,"bounds":[862.0,1825.0,900.0,1867.0],"props":{"ClearTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e5a8@5a9191d2)","GetTextLayoutResult":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838df30@6c1d5bb4)","SetTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e158@d5f03c8)","Shape":"RectangleShape","ShowTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e380@4260458a)","Text":"[33]"}}
-{"id":1463,"parent":1261,"owner":0,"bounds":[407.0,1331.0,524.0,1502.0],"props":{}}
-{"id":1464,"parent":1463,"owner":0,"bounds":[418.0,1342.0,505.0,1384.0],"props":{"ClearTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e5a8@4fe0595a)","GetTextLayoutResult":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838df30@92a338b)","SetTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e158@19a944bc)","ShowTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e380@fec0939)","Text":"[Chain]"}}
-{"id":1465,"parent":1463,"owner":0,"bounds":[418.0,1384.0,513.0,1437.0],"props":{"ClearTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e5a8@1792b23b)","GetTextLayoutResult":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838df30@20b606da)","SetTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e158@5af51ab6)","ShowTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e380@7858d431)","Text":"[1  Made-up Valve \u00b7 S/T 3]"}}
-{"id":1381,"parent":1261,"owner":0,"bounds":[393.0,2082.0,539.0,2253.0],"props":{}}
-{"id":1382,"parent":1381,"owner":0,"bounds":[393.0,2082.0,539.0,2253.0],"props":{"Shape":"RectangleShape"}}
-{"id":1489,"parent":1382,"owner":0,"bounds":[393.0,2082.0,539.0,2253.0],"props":{"ContentDescription":"[Made-up Heron]","Role":"Image"}}
-{"id":1443,"parent":1261,"owner":0,"bounds":[221.0,580.0,367.0,750.0],"props":{}}
-{"id":1444,"parent":1443,"owner":0,"bounds":[221.0,580.0,367.0,750.0],"props":{"Shape":"RectangleShape"}}
-{"id":1491,"parent":1444,"owner":0,"bounds":[221.0,580.0,367.0,750.0],"props":{"ContentDescription":"[Made-up Compass]","Role":"Image"}}
-{"id":1448,"parent":1261,"owner":0,"bounds":[336.0,580.0,482.0,750.0],"props":{}}
-{"id":1449,"parent":1448,"owner":0,"bounds":[336.0,580.0,482.0,750.0],"props":{"Shape":"RectangleShape"}}
-{"id":1492,"parent":1449,"owner":0,"bounds":[336.0,580.0,482.0,750.0],"props":{"ContentDescription":"[Made-up Bellows]","Role":"Image"}}
-{"id":1453,"parent":1261,"owner":0,"bounds":[450.0,580.0,596.0,750.0],"props":{}}
-{"id":1454,"parent":1453,"owner":0,"bounds":[450.0,580.0,596.0,750.0],"props":{"Shape":"RectangleShape"}}
-{"id":1493,"parent":1454,"owner":0,"bounds":[450.0,580.0,596.0,750.0],"props":{"ContentDescription":"[Made-up Thimble]","Role":"Image"}}
-{"id":1458,"parent":1261,"owner":0,"bounds":[564.0,580.0,710.0,750.0],"props":{}}
-{"id":1459,"parent":1458,"owner":0,"bounds":[564.0,580.0,710.0,750.0],"props":{"Shape":"RectangleShape"}}
-{"id":1494,"parent":1459,"owner":0,"bounds":[564.0,580.0,710.0,750.0],"props":{"ContentDescription":"[Made-up Valve]","Role":"Image"}}
-{"id":1468,"parent":1261,"owner":0,"bounds":[922.0,1725.0,1059.0,1867.0],"props":{"Focused":"false","OnClick":"AccessibilityAction(label=null, action=androidx.compose.foundation.AbstractClickableNode$$Lambda/0x00007f630838b920@526488d0)","RequestFocus":"AccessibilityAction(label=null, action=fun androidx.compose.foundation.FocusableNode.requestFocus(): kotlin.Boolean)"}}
-{"id":1469,"parent":1468,"owner":0,"bounds":[922.0,1751.0,1046.0,1825.0],"props":{"ClearTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e5a8@6ea254bc)","GetTextLayoutResult":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838df30@8663a6a)","SetTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e158@50e5fbcd)","ShowTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e380@7eb21f64)","Text":"[8000]"}}
-{"id":1470,"parent":1468,"owner":0,"bounds":[922.0,1825.0,1039.0,1867.0],"props":{"ClearTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e5a8@bd92ed4)","GetTextLayoutResult":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838df30@5c729a5b)","SetTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e158@77228338)","ShowTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e380@657e59f4)","Text":"[Player 1]"}}
-{"id":1471,"parent":1261,"owner":0,"bounds":[922.0,966.0,1059.0,1108.0],"props":{"Focused":"false","OnClick":"AccessibilityAction(label=null, action=androidx.compose.foundation.AbstractClickableNode$$Lambda/0x00007f630838b920@3faae9ae)","RequestFocus":"AccessibilityAction(label=null, action=fun androidx.compose.foundation.FocusableNode.requestFocus(): kotlin.Boolean)"}}
-{"id":1472,"parent":1471,"owner":0,"bounds":[922.0,966.0,992.0,1008.0],"props":{"ClearTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e5a8@6a6198b4)","GetTextLayoutResult":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838df30@4a061d97)","SetTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e158@7dc7df01)","ShowTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e380@220977e1)","Text":"[Rival]"}}
-{"id":1473,"parent":1471,"owner":0,"bounds":[922.0,1008.0,1046.0,1082.0],"props":{"ClearTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e5a8@6fb861a2)","GetTextLayoutResult":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838df30@7c77fa25)","SetTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e158@97afc01)","ShowTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e380@6e7a5cb)","Text":"[8000]"}}
-{"id":1474,"parent":1261,"owner":0,"bounds":[922.0,1120.0,1059.0,1204.0],"props":{"Focused":"false","OnClick":"AccessibilityAction(label=null, action=androidx.compose.foundation.AbstractClickableNode$$Lambda/0x00007f630838b920@22338b5e)","RequestFocus":"AccessibilityAction(label=null, action=fun androidx.compose.foundation.FocusableNode.requestFocus(): kotlin.Boolean)"}}
-{"id":1475,"parent":1474,"owner":0,"bounds":[922.0,1120.0,1015.0,1162.0],"props":{"ClearTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e5a8@35586e38)","GetTextLayoutResult":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838df30@486a0096)","SetTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e158@e2a4bcb)","ShowTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e380@76bd1c64)","Text":"[Turn 1]"}}
-{"id":1476,"parent":1474,"owner":0,"bounds":[922.0,1162.0,1062.0,1204.0],"props":{"ClearTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e5a8@621dfb4d)","GetTextLayoutResult":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838df30@642b54eb)","SetTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e158@14c27e43)","ShowTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e380@7cdd8556)","Text":"[Main 1\u2026]"}}
-{"id":1477,"parent":1261,"owner":0,"bounds":[922.0,1214.0,1059.0,1618.0],"props":{"Focused":"false","OnClick":"AccessibilityAction(label=null, action=androidx.compose.foundation.AbstractClickableNode$$Lambda/0x00007f630838b920@631c1e4b)","RequestFocus":"AccessibilityAction(label=null, action=fun androidx.compose.foundation.FocusableNode.requestFocus(): kotlin.Boolean)"}}
-{"id":1478,"parent":1477,"owner":0,"bounds":[922.0,1369.0,992.0,1411.0],"props":{"ClearTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e5a8@7eb1894f)","GetTextLayoutResult":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838df30@436eb663)","SetTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e158@6ed656f6)","ShowTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e380@4083067e)","Text":"[Next]"}}
-{"id":1479,"parent":1477,"owner":0,"bounds":[922.0,1411.0,1023.0,1464.0],"props":{"ClearTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e5a8@6d5a304a)","GetTextLayoutResult":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838df30@3591e02)","SetTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e158@1f53291e)","ShowTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e380@35327b69)","Text":"[Battle]"}}
-{"id":1480,"parent":1261,"owner":0,"bounds":[922.0,1629.0,1059.0,1713.0],"props":{"Focused":"false","OnClick":"AccessibilityAction(label=null, action=androidx.compose.foundation.AbstractClickableNode$$Lambda/0x00007f630838b920@544dcae)","RequestFocus":"AccessibilityAction(label=null, action=fun androidx.compose.foundation.FocusableNode.requestFocus(): kotlin.Boolean)"}}
-{"id":1481,"parent":1480,"owner":0,"bounds":[922.0,1645.0,1069.0,1698.0],"props":{"ClearTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e5a8@1fefa952)","GetTextLayoutResult":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838df30@770f1a30)","SetTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e158@3920642c)","ShowTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e380@548d1da3)","Text":"[End turn]"}}
-{"id":578,"parent":3,"owner":0,"bounds":[21.0,2253.0,1059.0,2400.0],"props":{"Shape":"RectangleShape"}}
-{"id":581,"parent":578,"owner":0,"bounds":[21.0,2253.0,170.0,2400.0],"props":{"ContentDescription":"[Builder]","Focused":"false","OnClick":"AccessibilityAction(label=null, action=androidx.compose.foundation.AbstractClickableNode$$Lambda/0x00007f630838b920@4db411f9)","RequestFocus":"AccessibilityAction(label=null, action=fun androidx.compose.foundation.FocusableNode.requestFocus(): kotlin.Boolean)"}}
-{"id":582,"parent":581,"owner":0,"bounds":[77.0,2285.0,115.0,2327.0],"props":{"ClearTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e5a8@13aff47c)","GetTextLayoutResult":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838df30@7128530c)","SetTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e158@2ff39424)","ShowTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e380@1c7eb2a3)","Text":"[01]"}}
-{"id":583,"parent":581,"owner":0,"bounds":[44.0,2327.0,148.0,2369.0],"props":{"ClearTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e5a8@2ea9bb88)","GetTextLayoutResult":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838df30@7428649e)","SetTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e158@42c9bbb9)","ShowTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e380@47abef54)","Text":"[Builder]"}}
-{"id":584,"parent":578,"owner":0,"bounds":[170.0,2253.0,305.0,2400.0],"props":{"ContentDescription":"[Decks]","Focused":"false","OnClick":"AccessibilityAction(label=null, action=androidx.compose.foundation.AbstractClickableNode$$Lambda/0x00007f630838b920@7bb30dd1)","RequestFocus":"AccessibilityAction(label=null, action=fun androidx.compose.foundation.FocusableNode.requestFocus(): kotlin.Boolean)"}}
-{"id":585,"parent":584,"owner":0,"bounds":[219.0,2285.0,257.0,2327.0],"props":{"ClearTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e5a8@ec01cb)","GetTextLayoutResult":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838df30@5469c772)","SetTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e158@18259cd4)","ShowTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e380@37d799dc)","Text":"[02]"}}
-{"id":586,"parent":584,"owner":0,"bounds":[192.0,2327.0,283.0,2369.0],"props":{"ClearTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e5a8@1c8596)","GetTextLayoutResult":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838df30@11c6f164)","SetTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e158@609e3217)","ShowTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e380@b8ee530)","Text":"[Decks]"}}
-{"id":587,"parent":578,"owner":0,"bounds":[305.0,2253.0,442.0,2400.0],"props":{"ContentDescription":"[Siding]","Focused":"false","OnClick":"AccessibilityAction(label=null, action=androidx.compose.foundation.AbstractClickableNode$$Lambda/0x00007f630838b920@5967c1)","RequestFocus":"AccessibilityAction(label=null, action=fun androidx.compose.foundation.FocusableNode.requestFocus(): kotlin.Boolean)"}}
-{"id":588,"parent":587,"owner":0,"bounds":[355.0,2285.0,393.0,2327.0],"props":{"ClearTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e5a8@18d6bcad)","GetTextLayoutResult":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838df30@75913c6b)","SetTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e158@648d6269)","ShowTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e380@3e3d2302)","Text":"[03]"}}
-{"id":589,"parent":587,"owner":0,"bounds":[327.0,2327.0,420.0,2369.0],"props":{"ClearTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e5a8@571e7eb3)","GetTextLayoutResult":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838df30@7ce27463)","SetTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e158@7a80869a)","ShowTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e380@6c6261)","Text":"[Siding]"}}
-{"id":590,"parent":578,"owner":0,"bounds":[442.0,2253.0,593.0,2400.0],"props":{"ContentDescription":"[Format]","Focused":"false","OnClick":"AccessibilityAction(label=null, action=androidx.compose.foundation.AbstractClickableNode$$Lambda/0x00007f630838b920@2a88933)","RequestFocus":"AccessibilityAction(label=null, action=fun androidx.compose.foundation.FocusableNode.requestFocus(): kotlin.Boolean)"}}
-{"id":591,"parent":590,"owner":0,"bounds":[499.0,2285.0,537.0,2327.0],"props":{"ClearTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e5a8@45fb85e4)","GetTextLayoutResult":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838df30@6cf2453c)","SetTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e158@26e78433)","ShowTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e380@2a55b054)","Text":"[04]"}}
-{"id":592,"parent":590,"owner":0,"bounds":[464.0,2327.0,571.0,2369.0],"props":{"ClearTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e5a8@6f63fd19)","GetTextLayoutResult":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838df30@1616542e)","SetTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e158@76ae928d)","ShowTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e380@683327b1)","Text":"[Format]"}}
-{"id":593,"parent":578,"owner":0,"bounds":[593.0,2253.0,707.0,2400.0],"props":{"ContentDescription":"[Prep]","Focused":"false","OnClick":"AccessibilityAction(label=null, action=androidx.compose.foundation.AbstractClickableNode$$Lambda/0x00007f630838b920@14ae869b)","RequestFocus":"AccessibilityAction(label=null, action=fun androidx.compose.foundation.FocusableNode.requestFocus(): kotlin.Boolean)"}}
-{"id":594,"parent":593,"owner":0,"bounds":[631.0,2285.0,669.0,2327.0],"props":{"ClearTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e5a8@152a87a6)","GetTextLayoutResult":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838df30@5143d4fb)","SetTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e158@64d53a22)","ShowTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e380@31b91609)","Text":"[05]"}}
-{"id":595,"parent":593,"owner":0,"bounds":[615.0,2327.0,685.0,2369.0],"props":{"ClearTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e5a8@5d5c534b)","GetTextLayoutResult":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838df30@6b07f3d5)","SetTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e158@1c0af0db)","ShowTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e380@24ac0fb7)","Text":"[Prep]"}}
-{"id":596,"parent":578,"owner":0,"bounds":[707.0,2253.0,890.0,2400.0],"props":{"ContentDescription":"[Shootout]","Focused":"false","OnClick":"AccessibilityAction(label=null, action=androidx.compose.foundation.AbstractClickableNode$$Lambda/0x00007f630838b920@20c04a46)","RequestFocus":"AccessibilityAction(label=null, action=fun androidx.compose.foundation.FocusableNode.requestFocus(): kotlin.Boolean)"}}
-{"id":597,"parent":596,"owner":0,"bounds":[780.0,2285.0,818.0,2327.0],"props":{"ClearTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e5a8@5bacf6e9)","GetTextLayoutResult":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838df30@2dd1c6d2)","SetTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e158@1fb9931e)","ShowTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e380@fe12f12)","Text":"[09]"}}
-{"id":598,"parent":596,"owner":0,"bounds":[730.0,2327.0,868.0,2369.0],"props":{"ClearTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e5a8@42843b86)","GetTextLayoutResult":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838df30@67dfac7c)","SetTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e158@7e239115)","ShowTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e380@441b057b)","Text":"[Shootout]"}}
-{"id":599,"parent":578,"owner":0,"bounds":[890.0,2253.0,1059.0,2400.0],"props":{"ContentDescription":"[Settings]","Focused":"false","OnClick":"AccessibilityAction(label=null, action=androidx.compose.foundation.AbstractClickableNode$$Lambda/0x00007f630838b920@51622ab)","RequestFocus":"AccessibilityAction(label=null, action=fun androidx.compose.foundation.FocusableNode.requestFocus(): kotlin.Boolean)"}}
-{"id":601,"parent":599,"owner":0,"bounds":[913.0,2327.0,1037.0,2369.0],"props":{"ClearTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e5a8@7a8180f7)","GetTextLayoutResult":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838df30@54100a42)","SetTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e158@66ad6184)","ShowTextSubstitution":"AccessibilityAction(label=null, action=androidx.compose.foundation.text.modifiers.TextStringSimpleNode$$Lambda/0x00007f630838e380@60277f97)","Text":"[Settings]"}}
+{"id":1210,"parent":544,"owner":0,"bounds":[32.0,185.0,130.0,227.0],"props":{"Text":"[Replay]"}}
+{"id":1211,"parent":544,"owner":0,"bounds":[146.0,180.0,893.0,233.0],"props":{"Text":"[Studio duel]"}}
+{"id":1212,"parent":544,"owner":0,"bounds":[909.0,148.0,1048.0,264.0],"props":{"Focused":"false","Role":"Button"}}
+{"id":1214,"parent":1212,"owner":0,"bounds":[930.0,180.0,1027.0,233.0],"props":{"Text":"[Close]"}}
+{"id":1217,"parent":544,"owner":0,"bounds":[32.0,264.0,158.0,380.0],"props":{"ContentDescription":"[A turn back]","Focused":"false","Role":"Button"}}
+{"id":1218,"parent":1217,"owner":0,"bounds":[86.0,296.0,105.0,349.0],"props":{"Text":"[«]"}}
+{"id":1220,"parent":544,"owner":0,"bounds":[169.0,264.0,295.0,380.0],"props":{"ContentDescription":"[A step back]","Focused":"false","Role":"Button"}}
+{"id":1221,"parent":1220,"owner":0,"bounds":[226.0,296.0,239.0,349.0],"props":{"Text":"[‹]"}}
+{"id":1223,"parent":544,"owner":0,"bounds":[306.0,264.0,432.0,380.0],"props":{"Focused":"false","Role":"Button"}}
+{"id":1225,"parent":1223,"owner":0,"bounds":[333.0,296.0,406.0,349.0],"props":{"Text":"[Play]"}}
+{"id":1227,"parent":544,"owner":0,"bounds":[443.0,264.0,569.0,380.0],"props":{"ContentDescription":"[A step on]","Focused":"false","Role":"Button"}}
+{"id":1228,"parent":1227,"owner":0,"bounds":[500.0,296.0,513.0,349.0],"props":{"Text":"[›]"}}
+{"id":1230,"parent":544,"owner":0,"bounds":[580.0,264.0,706.0,380.0],"props":{"ContentDescription":"[A turn on]","Focused":"false","Role":"Button"}}
+{"id":1231,"parent":1230,"owner":0,"bounds":[634.0,296.0,653.0,349.0],"props":{"Text":"[»]"}}
+{"id":1233,"parent":544,"owner":0,"bounds":[930.0,301.0,1048.0,343.0],"props":{"Text":"[15 of 30]"}}
+{"id":1235,"parent":544,"owner":0,"bounds":[32.0,380.0,158.0,496.0],"props":{"Focused":"false","Role":"Button"}}
+{"id":1237,"parent":1235,"owner":0,"bounds":[54.0,412.0,137.0,465.0],"props":{"Text":"[Note]"}}
+{"id":1239,"parent":544,"owner":0,"bounds":[174.0,380.0,360.0,496.0],"props":{"Focused":"false","Role":"Button"}}
+{"id":1241,"parent":1239,"owner":0,"bounds":[195.0,412.0,339.0,465.0],"props":{"Text":"[Cut step]"}}
+{"id":1243,"parent":544,"owner":0,"bounds":[376.0,380.0,594.0,496.0],"props":{"Focused":"false","Role":"Button"}}
+{"id":1245,"parent":1243,"owner":0,"bounds":[397.0,412.0,573.0,465.0],"props":{"Text":"[From here]"}}
+{"id":1247,"parent":544,"owner":0,"bounds":[610.0,380.0,772.0,496.0],"props":{"Focused":"false","Role":"Button"}}
+{"id":1249,"parent":1247,"owner":0,"bounds":[631.0,412.0,751.0,465.0],"props":{"Text":"[Review]"}}
+{"id":1251,"parent":544,"owner":0,"bounds":[788.0,380.0,923.0,496.0],"props":{"Focused":"false","Role":"Button"}}
+{"id":1253,"parent":1251,"owner":0,"bounds":[809.0,412.0,902.0,465.0],"props":{"Text":"[Solve]"}}
+{"id":1254,"parent":544,"owner":0,"bounds":[32.0,496.0,1048.0,570.0],"props":{}}
+{"id":1255,"parent":544,"owner":0,"bounds":[0.0,570.0,1080.0,2253.0],"props":{"Shape":"RectangleShape"}}
+{"id":1264,"parent":1255,"owner":0,"bounds":[58.0,1209.0,102.0,1251.0],"props":{"Text":"[GY]"}}
+{"id":1266,"parent":1255,"owner":0,"bounds":[51.0,1391.0,108.0,1433.0],"props":{"Text":"[Ban]"}}
+{"id":1268,"parent":1255,"owner":0,"bounds":[824.0,1391.0,881.0,1433.0],"props":{"Text":"[Ban]"}}
+{"id":1310,"parent":1255,"owner":0,"bounds":[528.0,1500.0,645.0,1671.0],"props":{}}
+{"id":1311,"parent":1310,"owner":0,"bounds":[528.0,1500.0,645.0,1671.0],"props":{"Shape":"RectangleShape"}}
+{"id":1479,"parent":1311,"owner":0,"bounds":[528.0,1500.0,645.0,1671.0],"props":{"ContentDescription":"[Made-up Compass]","Role":"Image"}}
+{"id":1322,"parent":1255,"owner":0,"bounds":[794.0,1691.0,911.0,1862.0],"props":{}}
+{"id":1323,"parent":1255,"owner":0,"bounds":[794.0,1691.0,911.0,1862.0],"props":{}}
+{"id":1324,"parent":1255,"owner":0,"bounds":[794.0,1691.0,911.0,1862.0],"props":{}}
+{"id":1325,"parent":1255,"owner":0,"bounds":[794.0,1691.0,911.0,1862.0],"props":{}}
+{"id":1326,"parent":1255,"owner":0,"bounds":[794.0,1691.0,911.0,1862.0],"props":{}}
+{"id":1327,"parent":1255,"owner":0,"bounds":[794.0,1691.0,911.0,1862.0],"props":{}}
+{"id":1328,"parent":1255,"owner":0,"bounds":[794.0,1691.0,911.0,1862.0],"props":{}}
+{"id":1329,"parent":1255,"owner":0,"bounds":[794.0,1691.0,911.0,1862.0],"props":{}}
+{"id":1330,"parent":1255,"owner":0,"bounds":[794.0,1691.0,911.0,1862.0],"props":{}}
+{"id":1331,"parent":1255,"owner":0,"bounds":[794.0,1691.0,911.0,1862.0],"props":{}}
+{"id":1332,"parent":1255,"owner":0,"bounds":[794.0,1691.0,911.0,1862.0],"props":{}}
+{"id":1333,"parent":1255,"owner":0,"bounds":[794.0,1691.0,911.0,1862.0],"props":{}}
+{"id":1334,"parent":1255,"owner":0,"bounds":[794.0,1691.0,911.0,1862.0],"props":{}}
+{"id":1335,"parent":1255,"owner":0,"bounds":[794.0,1691.0,911.0,1862.0],"props":{}}
+{"id":1336,"parent":1255,"owner":0,"bounds":[794.0,1691.0,911.0,1862.0],"props":{}}
+{"id":1337,"parent":1255,"owner":0,"bounds":[794.0,1691.0,911.0,1862.0],"props":{}}
+{"id":1338,"parent":1255,"owner":0,"bounds":[794.0,1691.0,911.0,1862.0],"props":{}}
+{"id":1339,"parent":1255,"owner":0,"bounds":[794.0,1691.0,911.0,1862.0],"props":{}}
+{"id":1340,"parent":1255,"owner":0,"bounds":[794.0,1691.0,911.0,1862.0],"props":{}}
+{"id":1341,"parent":1255,"owner":0,"bounds":[794.0,1691.0,911.0,1862.0],"props":{}}
+{"id":1342,"parent":1255,"owner":0,"bounds":[794.0,1691.0,911.0,1862.0],"props":{}}
+{"id":1343,"parent":1255,"owner":0,"bounds":[794.0,1691.0,911.0,1862.0],"props":{}}
+{"id":1344,"parent":1255,"owner":0,"bounds":[794.0,1691.0,911.0,1862.0],"props":{}}
+{"id":1345,"parent":1255,"owner":0,"bounds":[794.0,1691.0,911.0,1862.0],"props":{}}
+{"id":1346,"parent":1255,"owner":0,"bounds":[794.0,1691.0,911.0,1862.0],"props":{}}
+{"id":1347,"parent":1255,"owner":0,"bounds":[794.0,1691.0,911.0,1862.0],"props":{}}
+{"id":1348,"parent":1255,"owner":0,"bounds":[794.0,1691.0,911.0,1862.0],"props":{}}
+{"id":1349,"parent":1255,"owner":0,"bounds":[794.0,1691.0,911.0,1862.0],"props":{}}
+{"id":1350,"parent":1255,"owner":0,"bounds":[794.0,1691.0,911.0,1862.0],"props":{}}
+{"id":1351,"parent":1255,"owner":0,"bounds":[794.0,1691.0,911.0,1862.0],"props":{}}
+{"id":1352,"parent":1255,"owner":0,"bounds":[794.0,1691.0,911.0,1862.0],"props":{}}
+{"id":1353,"parent":1255,"owner":0,"bounds":[794.0,1691.0,911.0,1862.0],"props":{}}
+{"id":1356,"parent":1255,"owner":0,"bounds":[21.0,1691.0,138.0,1862.0],"props":{}}
+{"id":1357,"parent":1255,"owner":0,"bounds":[21.0,1691.0,138.0,1862.0],"props":{}}
+{"id":1358,"parent":1255,"owner":0,"bounds":[21.0,1691.0,138.0,1862.0],"props":{}}
+{"id":1359,"parent":1255,"owner":0,"bounds":[21.0,1691.0,138.0,1862.0],"props":{}}
+{"id":1360,"parent":1255,"owner":0,"bounds":[21.0,1691.0,138.0,1862.0],"props":{}}
+{"id":1361,"parent":1255,"owner":0,"bounds":[21.0,1691.0,138.0,1862.0],"props":{}}
+{"id":1362,"parent":1255,"owner":0,"bounds":[21.0,1691.0,138.0,1862.0],"props":{}}
+{"id":1363,"parent":1255,"owner":0,"bounds":[21.0,1691.0,138.0,1862.0],"props":{}}
+{"id":1364,"parent":1255,"owner":0,"bounds":[21.0,1691.0,138.0,1862.0],"props":{}}
+{"id":1365,"parent":1255,"owner":0,"bounds":[21.0,1691.0,138.0,1862.0],"props":{}}
+{"id":1366,"parent":1255,"owner":0,"bounds":[21.0,1691.0,138.0,1862.0],"props":{}}
+{"id":1367,"parent":1255,"owner":0,"bounds":[21.0,1691.0,138.0,1862.0],"props":{}}
+{"id":1368,"parent":1255,"owner":0,"bounds":[21.0,1691.0,138.0,1862.0],"props":{}}
+{"id":1374,"parent":1255,"owner":0,"bounds":[794.0,1509.0,911.0,1680.0],"props":{}}
+{"id":1387,"parent":1255,"owner":0,"bounds":[21.0,961.0,138.0,1132.0],"props":{}}
+{"id":1388,"parent":1255,"owner":0,"bounds":[21.0,961.0,138.0,1132.0],"props":{}}
+{"id":1389,"parent":1255,"owner":0,"bounds":[21.0,961.0,138.0,1132.0],"props":{}}
+{"id":1390,"parent":1255,"owner":0,"bounds":[21.0,961.0,138.0,1132.0],"props":{}}
+{"id":1391,"parent":1255,"owner":0,"bounds":[21.0,961.0,138.0,1132.0],"props":{}}
+{"id":1392,"parent":1255,"owner":0,"bounds":[21.0,961.0,138.0,1132.0],"props":{}}
+{"id":1393,"parent":1255,"owner":0,"bounds":[21.0,961.0,138.0,1132.0],"props":{}}
+{"id":1394,"parent":1255,"owner":0,"bounds":[21.0,961.0,138.0,1132.0],"props":{}}
+{"id":1395,"parent":1255,"owner":0,"bounds":[21.0,961.0,138.0,1132.0],"props":{}}
+{"id":1396,"parent":1255,"owner":0,"bounds":[21.0,961.0,138.0,1132.0],"props":{}}
+{"id":1397,"parent":1255,"owner":0,"bounds":[21.0,961.0,138.0,1132.0],"props":{}}
+{"id":1398,"parent":1255,"owner":0,"bounds":[21.0,961.0,138.0,1132.0],"props":{}}
+{"id":1399,"parent":1255,"owner":0,"bounds":[21.0,961.0,138.0,1132.0],"props":{}}
+{"id":1400,"parent":1255,"owner":0,"bounds":[21.0,961.0,138.0,1132.0],"props":{}}
+{"id":1401,"parent":1255,"owner":0,"bounds":[21.0,961.0,138.0,1132.0],"props":{}}
+{"id":1402,"parent":1255,"owner":0,"bounds":[21.0,961.0,138.0,1132.0],"props":{}}
+{"id":1403,"parent":1255,"owner":0,"bounds":[21.0,961.0,138.0,1132.0],"props":{}}
+{"id":1404,"parent":1255,"owner":0,"bounds":[21.0,961.0,138.0,1132.0],"props":{}}
+{"id":1405,"parent":1255,"owner":0,"bounds":[21.0,961.0,138.0,1132.0],"props":{}}
+{"id":1406,"parent":1255,"owner":0,"bounds":[21.0,961.0,138.0,1132.0],"props":{}}
+{"id":1407,"parent":1255,"owner":0,"bounds":[21.0,961.0,138.0,1132.0],"props":{}}
+{"id":1408,"parent":1255,"owner":0,"bounds":[21.0,961.0,138.0,1132.0],"props":{}}
+{"id":1409,"parent":1255,"owner":0,"bounds":[21.0,961.0,138.0,1132.0],"props":{}}
+{"id":1410,"parent":1255,"owner":0,"bounds":[21.0,961.0,138.0,1132.0],"props":{}}
+{"id":1411,"parent":1255,"owner":0,"bounds":[21.0,961.0,138.0,1132.0],"props":{}}
+{"id":1412,"parent":1255,"owner":0,"bounds":[21.0,961.0,138.0,1132.0],"props":{}}
+{"id":1413,"parent":1255,"owner":0,"bounds":[21.0,961.0,138.0,1132.0],"props":{}}
+{"id":1414,"parent":1255,"owner":0,"bounds":[21.0,961.0,138.0,1132.0],"props":{}}
+{"id":1415,"parent":1255,"owner":0,"bounds":[21.0,961.0,138.0,1132.0],"props":{}}
+{"id":1416,"parent":1255,"owner":0,"bounds":[21.0,961.0,138.0,1132.0],"props":{}}
+{"id":1417,"parent":1255,"owner":0,"bounds":[21.0,961.0,138.0,1132.0],"props":{}}
+{"id":1418,"parent":1255,"owner":0,"bounds":[21.0,961.0,138.0,1132.0],"props":{}}
+{"id":1419,"parent":1255,"owner":0,"bounds":[21.0,961.0,138.0,1132.0],"props":{}}
+{"id":1420,"parent":1255,"owner":0,"bounds":[21.0,961.0,138.0,1132.0],"props":{}}
+{"id":1423,"parent":1255,"owner":0,"bounds":[794.0,961.0,911.0,1132.0],"props":{}}
+{"id":1424,"parent":1255,"owner":0,"bounds":[794.0,961.0,911.0,1132.0],"props":{}}
+{"id":1425,"parent":1255,"owner":0,"bounds":[794.0,961.0,911.0,1132.0],"props":{}}
+{"id":1426,"parent":1255,"owner":0,"bounds":[794.0,961.0,911.0,1132.0],"props":{}}
+{"id":1427,"parent":1255,"owner":0,"bounds":[794.0,961.0,911.0,1132.0],"props":{}}
+{"id":1428,"parent":1255,"owner":0,"bounds":[794.0,961.0,911.0,1132.0],"props":{}}
+{"id":1429,"parent":1255,"owner":0,"bounds":[794.0,961.0,911.0,1132.0],"props":{}}
+{"id":1430,"parent":1255,"owner":0,"bounds":[794.0,961.0,911.0,1132.0],"props":{}}
+{"id":1431,"parent":1255,"owner":0,"bounds":[794.0,961.0,911.0,1132.0],"props":{}}
+{"id":1432,"parent":1255,"owner":0,"bounds":[794.0,961.0,911.0,1132.0],"props":{}}
+{"id":1433,"parent":1255,"owner":0,"bounds":[794.0,961.0,911.0,1132.0],"props":{}}
+{"id":1434,"parent":1255,"owner":0,"bounds":[794.0,961.0,911.0,1132.0],"props":{}}
+{"id":1435,"parent":1255,"owner":0,"bounds":[794.0,961.0,911.0,1132.0],"props":{}}
+{"id":1436,"parent":1255,"owner":0,"bounds":[794.0,961.0,911.0,1132.0],"props":{}}
+{"id":1275,"parent":1255,"owner":0,"bounds":[279.0,1509.0,396.0,1680.0],"props":{}}
+{"id":1276,"parent":1275,"owner":0,"bounds":[279.0,1509.0,396.0,1680.0],"props":{"Shape":"RectangleShape"}}
+{"id":1476,"parent":1276,"owner":0,"bounds":[279.0,1509.0,396.0,1680.0],"props":{"ContentDescription":"[Made-up Kettle]","Role":"Image"}}
+{"id":1280,"parent":1275,"owner":0,"bounds":[279.0,1509.0,396.0,1680.0],"props":{}}
+{"id":1282,"parent":1280,"owner":0,"bounds":[287.0,1626.0,388.0,1668.0],"props":{"Shape":"RectangleShape"}}
+{"id":1283,"parent":1282,"owner":0,"bounds":[287.0,1626.0,344.0,1668.0],"props":{"Text":"[600]"}}
+{"id":1284,"parent":1282,"owner":0,"bounds":[344.0,1626.0,371.0,1668.0],"props":{"Text":"[ / ]"}}
+{"id":1285,"parent":1282,"owner":0,"bounds":[371.0,1626.0,388.0,1668.0],"props":{"Text":"[1400]"}}
+{"id":1286,"parent":1255,"owner":0,"bounds":[407.0,1509.0,524.0,1680.0],"props":{}}
+{"id":1287,"parent":1286,"owner":0,"bounds":[407.0,1509.0,524.0,1680.0],"props":{"Shape":"RectangleShape"}}
+{"id":1477,"parent":1287,"owner":0,"bounds":[407.0,1509.0,524.0,1680.0],"props":{"ContentDescription":"[Made-up Anchor]","Role":"Image"}}
+{"id":1291,"parent":1286,"owner":0,"bounds":[407.0,1509.0,524.0,1680.0],"props":{}}
+{"id":1293,"parent":1291,"owner":0,"bounds":[415.0,1626.0,516.0,1668.0],"props":{"Shape":"RectangleShape"}}
+{"id":1294,"parent":1293,"owner":0,"bounds":[415.0,1626.0,491.0,1668.0],"props":{"Text":"[2100]"}}
+{"id":1295,"parent":1293,"owner":0,"bounds":[491.0,1626.0,516.0,1668.0],"props":{"Text":"[ / ]"}}
+{"id":1297,"parent":1255,"owner":0,"bounds":[536.0,1509.0,653.0,1680.0],"props":{}}
+{"id":1298,"parent":1297,"owner":0,"bounds":[536.0,1509.0,653.0,1680.0],"props":{"Shape":"RectangleShape"}}
+{"id":1478,"parent":1298,"owner":0,"bounds":[536.0,1509.0,653.0,1680.0],"props":{"ContentDescription":"[Made-up Ivory]","Role":"Image"}}
+{"id":1302,"parent":1297,"owner":0,"bounds":[536.0,1509.0,653.0,1680.0],"props":{}}
+{"id":1304,"parent":1302,"owner":0,"bounds":[544.0,1626.0,645.0,1668.0],"props":{"Shape":"RectangleShape"}}
+{"id":1305,"parent":1304,"owner":0,"bounds":[544.0,1626.0,620.0,1668.0],"props":{"Text":"[2700]"}}
+{"id":1306,"parent":1304,"owner":0,"bounds":[620.0,1626.0,645.0,1668.0],"props":{"Text":"[ / ]"}}
+{"id":1308,"parent":1297,"owner":0,"bounds":[539.0,1514.0,565.0,1556.0],"props":{"Shape":"RectangleShape"}}
+{"id":1309,"parent":1308,"owner":0,"bounds":[543.0,1514.0,562.0,1556.0],"props":{"Text":"[1]"}}
+{"id":1315,"parent":1255,"owner":0,"bounds":[407.0,1691.0,524.0,1862.0],"props":{}}
+{"id":1316,"parent":1315,"owner":0,"bounds":[407.0,1691.0,524.0,1862.0],"props":{"Shape":"RectangleShape"}}
+{"id":1480,"parent":1316,"owner":0,"bounds":[407.0,1691.0,524.0,1862.0],"props":{"ContentDescription":"[Made-up Valve]","Role":"Image"}}
+{"id":1320,"parent":1255,"owner":0,"bounds":[794.0,1691.0,911.0,1862.0],"props":{}}
+{"id":1321,"parent":1320,"owner":0,"bounds":[794.0,1691.0,911.0,1862.0],"props":{"Shape":"RectangleShape"}}
+{"id":1354,"parent":1255,"owner":0,"bounds":[21.0,1691.0,138.0,1862.0],"props":{}}
+{"id":1355,"parent":1354,"owner":0,"bounds":[21.0,1691.0,138.0,1862.0],"props":{"Shape":"RectangleShape"}}
+{"id":1369,"parent":1255,"owner":0,"bounds":[794.0,1509.0,911.0,1680.0],"props":{}}
+{"id":1370,"parent":1369,"owner":0,"bounds":[794.0,1509.0,911.0,1680.0],"props":{"Shape":"RectangleShape"}}
+{"id":1481,"parent":1370,"owner":0,"bounds":[794.0,1509.0,911.0,1680.0],"props":{"ContentDescription":"[Made-up Heron]","Role":"Image"}}
+{"id":1380,"parent":1255,"owner":0,"bounds":[407.0,961.0,524.0,1132.0],"props":{}}
+{"id":1381,"parent":1380,"owner":0,"bounds":[407.0,961.0,524.0,1132.0],"props":{"Shape":"RectangleShape"}}
+{"id":1483,"parent":1381,"owner":0,"bounds":[407.0,961.0,524.0,1132.0],"props":{"ContentDescription":"[Made-up Rafter]","Role":"Image"}}
+{"id":1385,"parent":1255,"owner":0,"bounds":[21.0,961.0,138.0,1132.0],"props":{}}
+{"id":1386,"parent":1385,"owner":0,"bounds":[21.0,961.0,138.0,1132.0],"props":{"Shape":"RectangleShape"}}
+{"id":1421,"parent":1255,"owner":0,"bounds":[794.0,961.0,911.0,1132.0],"props":{}}
+{"id":1422,"parent":1421,"owner":0,"bounds":[794.0,961.0,911.0,1132.0],"props":{"Shape":"RectangleShape"}}
+{"id":1260,"parent":1255,"owner":0,"bounds":[862.0,1090.0,900.0,1132.0],"props":{"Shape":"RectangleShape","Text":"[15]"}}
+{"id":1262,"parent":1255,"owner":0,"bounds":[89.0,1090.0,127.0,1132.0],"props":{"Shape":"RectangleShape","Text":"[35]"}}
+{"id":1270,"parent":1255,"owner":0,"bounds":[881.0,1638.0,900.0,1680.0],"props":{"Shape":"RectangleShape","Text":"[2]"}}
+{"id":1272,"parent":1255,"owner":0,"bounds":[89.0,1820.0,127.0,1862.0],"props":{"Shape":"RectangleShape","Text":"[14]"}}
+{"id":1274,"parent":1255,"owner":0,"bounds":[862.0,1820.0,900.0,1862.0],"props":{"Shape":"RectangleShape","Text":"[33]"}}
+{"id":1457,"parent":1255,"owner":0,"bounds":[407.0,1326.0,524.0,1497.0],"props":{}}
+{"id":1458,"parent":1457,"owner":0,"bounds":[418.0,1337.0,505.0,1379.0],"props":{"Text":"[Chain]"}}
+{"id":1459,"parent":1457,"owner":0,"bounds":[418.0,1379.0,513.0,1432.0],"props":{"Text":"[1  Made-up Valve · S/T 3]"}}
+{"id":1375,"parent":1255,"owner":0,"bounds":[393.0,2082.0,539.0,2253.0],"props":{}}
+{"id":1376,"parent":1375,"owner":0,"bounds":[393.0,2082.0,539.0,2253.0],"props":{"Shape":"RectangleShape"}}
+{"id":1482,"parent":1376,"owner":0,"bounds":[393.0,2082.0,539.0,2253.0],"props":{"ContentDescription":"[Made-up Heron]","Role":"Image"}}
+{"id":1437,"parent":1255,"owner":0,"bounds":[221.0,570.0,367.0,740.0],"props":{}}
+{"id":1438,"parent":1437,"owner":0,"bounds":[221.0,570.0,367.0,740.0],"props":{"Shape":"RectangleShape"}}
+{"id":1484,"parent":1438,"owner":0,"bounds":[221.0,570.0,367.0,740.0],"props":{"ContentDescription":"[Made-up Compass]","Role":"Image"}}
+{"id":1442,"parent":1255,"owner":0,"bounds":[336.0,570.0,482.0,740.0],"props":{}}
+{"id":1443,"parent":1442,"owner":0,"bounds":[336.0,570.0,482.0,740.0],"props":{"Shape":"RectangleShape"}}
+{"id":1485,"parent":1443,"owner":0,"bounds":[336.0,570.0,482.0,740.0],"props":{"ContentDescription":"[Made-up Bellows]","Role":"Image"}}
+{"id":1447,"parent":1255,"owner":0,"bounds":[450.0,570.0,596.0,740.0],"props":{}}
+{"id":1448,"parent":1447,"owner":0,"bounds":[450.0,570.0,596.0,740.0],"props":{"Shape":"RectangleShape"}}
+{"id":1486,"parent":1448,"owner":0,"bounds":[450.0,570.0,596.0,740.0],"props":{"ContentDescription":"[Made-up Thimble]","Role":"Image"}}
+{"id":1452,"parent":1255,"owner":0,"bounds":[564.0,570.0,710.0,740.0],"props":{}}
+{"id":1453,"parent":1452,"owner":0,"bounds":[564.0,570.0,710.0,740.0],"props":{"Shape":"RectangleShape"}}
+{"id":1487,"parent":1453,"owner":0,"bounds":[564.0,570.0,710.0,740.0],"props":{"ContentDescription":"[Made-up Valve]","Role":"Image"}}
+{"id":1462,"parent":1255,"owner":0,"bounds":[922.0,1720.0,1059.0,1862.0],"props":{"Focused":"false"}}
+{"id":1463,"parent":1462,"owner":0,"bounds":[922.0,1746.0,1046.0,1820.0],"props":{"Text":"[8000]"}}
+{"id":1464,"parent":1462,"owner":0,"bounds":[922.0,1820.0,1039.0,1862.0],"props":{"Text":"[Player 1]"}}
+{"id":1465,"parent":1255,"owner":0,"bounds":[922.0,961.0,1059.0,1103.0],"props":{"Focused":"false"}}
+{"id":1466,"parent":1465,"owner":0,"bounds":[922.0,961.0,992.0,1003.0],"props":{"Text":"[Rival]"}}
+{"id":1467,"parent":1465,"owner":0,"bounds":[922.0,1003.0,1046.0,1077.0],"props":{"Text":"[8000]"}}
+{"id":1468,"parent":1255,"owner":0,"bounds":[922.0,1115.0,1059.0,1199.0],"props":{"Focused":"false"}}
+{"id":1469,"parent":1468,"owner":0,"bounds":[922.0,1115.0,1015.0,1157.0],"props":{"Text":"[Turn 1]"}}
+{"id":1470,"parent":1468,"owner":0,"bounds":[922.0,1157.0,1062.0,1199.0],"props":{"Text":"[Main 1…]"}}
+{"id":1471,"parent":1255,"owner":0,"bounds":[922.0,1209.0,1059.0,1613.0],"props":{"Focused":"false"}}
+{"id":1472,"parent":1471,"owner":0,"bounds":[922.0,1364.0,992.0,1406.0],"props":{"Text":"[Next]"}}
+{"id":1473,"parent":1471,"owner":0,"bounds":[922.0,1406.0,1023.0,1459.0],"props":{"Text":"[Battle]"}}
+{"id":1474,"parent":1255,"owner":0,"bounds":[922.0,1624.0,1059.0,1708.0],"props":{"Focused":"false"}}
+{"id":1475,"parent":1474,"owner":0,"bounds":[922.0,1640.0,1069.0,1693.0],"props":{"Text":"[End turn]"}}
+{"id":576,"parent":3,"owner":0,"bounds":[21.0,2253.0,1059.0,2400.0],"props":{"Shape":"RectangleShape"}}
+{"id":577,"parent":576,"owner":0,"bounds":[21.0,2253.0,170.0,2400.0],"props":{"ContentDescription":"[Builder]","Focused":"false"}}
+{"id":578,"parent":577,"owner":0,"bounds":[77.0,2285.0,115.0,2327.0],"props":{"Text":"[01]"}}
+{"id":579,"parent":577,"owner":0,"bounds":[44.0,2327.0,148.0,2369.0],"props":{"Text":"[Builder]"}}
+{"id":580,"parent":576,"owner":0,"bounds":[170.0,2253.0,305.0,2400.0],"props":{"ContentDescription":"[Decks]","Focused":"false"}}
+{"id":581,"parent":580,"owner":0,"bounds":[219.0,2285.0,257.0,2327.0],"props":{"Text":"[02]"}}
+{"id":582,"parent":580,"owner":0,"bounds":[192.0,2327.0,283.0,2369.0],"props":{"Text":"[Decks]"}}
+{"id":583,"parent":576,"owner":0,"bounds":[305.0,2253.0,442.0,2400.0],"props":{"ContentDescription":"[Siding]","Focused":"false"}}
+{"id":584,"parent":583,"owner":0,"bounds":[355.0,2285.0,393.0,2327.0],"props":{"Text":"[03]"}}
+{"id":585,"parent":583,"owner":0,"bounds":[327.0,2327.0,420.0,2369.0],"props":{"Text":"[Siding]"}}
+{"id":586,"parent":576,"owner":0,"bounds":[442.0,2253.0,593.0,2400.0],"props":{"ContentDescription":"[Format]","Focused":"false"}}
+{"id":587,"parent":586,"owner":0,"bounds":[499.0,2285.0,537.0,2327.0],"props":{"Text":"[04]"}}
+{"id":588,"parent":586,"owner":0,"bounds":[464.0,2327.0,571.0,2369.0],"props":{"Text":"[Format]"}}
+{"id":589,"parent":576,"owner":0,"bounds":[593.0,2253.0,707.0,2400.0],"props":{"ContentDescription":"[Prep]","Focused":"false"}}
+{"id":590,"parent":589,"owner":0,"bounds":[631.0,2285.0,669.0,2327.0],"props":{"Text":"[05]"}}
+{"id":591,"parent":589,"owner":0,"bounds":[615.0,2327.0,685.0,2369.0],"props":{"Text":"[Prep]"}}
+{"id":592,"parent":576,"owner":0,"bounds":[707.0,2253.0,890.0,2400.0],"props":{"ContentDescription":"[Shootout]","Focused":"false"}}
+{"id":593,"parent":592,"owner":0,"bounds":[780.0,2285.0,818.0,2327.0],"props":{"Text":"[09]"}}
+{"id":594,"parent":592,"owner":0,"bounds":[730.0,2327.0,868.0,2369.0],"props":{"Text":"[Shootout]"}}
+{"id":595,"parent":576,"owner":0,"bounds":[890.0,2253.0,1059.0,2400.0],"props":{"ContentDescription":"[Settings]","Focused":"false"}}
+{"id":597,"parent":595,"owner":0,"bounds":[913.0,2327.0,1037.0,2369.0],"props":{"Text":"[Settings]"}}
 {"id":13,"parent":3,"owner":0,"bounds":[0.0,0.0,1080.0,2400.0],"props":{}}
 {"id":14,"parent":3,"owner":0,"bounds":[0.0,0.0,1080.0,2400.0],"props":{}}

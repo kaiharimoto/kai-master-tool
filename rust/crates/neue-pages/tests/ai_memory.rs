@@ -2,7 +2,7 @@
 //! meanwhile, what it knows of a deck, and everything forgotten.
 #![allow(clippy::expect_used, clippy::panic)] // A test says what is missing by failing.
 
-use neue_pages_common as common;
+mod common;
 
 use common::ai::{ai, window};
 use common::window::Window;

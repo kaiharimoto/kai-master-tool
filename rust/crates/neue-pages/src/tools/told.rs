@@ -144,7 +144,6 @@ pub(crate) fn situation(app: &mut App, session: &AiSession, duel: bool) -> Vec<S
     let of = b.deck_id.as_ref().map_or_else(|| "never saved".to_string(), |id| format!("id {id}"));
     let unsaved = if b.dirty { ", unsaved changes" } else { "" };
     let legal = match b.failing().0 {
-        _ if b.unjudged().is_some() => format!("not checked yet: {}", b.unjudged().unwrap_or_default()),
         0 => format!("legal in {rules}"),
         n => format!("{n} rule problems in {rules}"),
     };

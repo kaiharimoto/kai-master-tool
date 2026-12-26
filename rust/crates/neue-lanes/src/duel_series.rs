@@ -299,8 +299,8 @@ fn runner(input: &Value) -> Result<Value, Thrown> {
     let (part, first) = go(&begun, most)?;
     let (whole, rest) = go(&part, 99)?;
     Ok(json!({
-        "part": series_compare::encode(&part).expect("it writes"),
-        "whole": series_compare::encode(&whole).expect("it writes"),
+        "part": series_compare::encode(&part),
+        "whole": series_compare::encode(&whole),
         "kept": first.into_iter().chain(rest).collect::<Vec<_>>(),
     }))
 }
@@ -327,7 +327,7 @@ fn stopped(input: &Value) -> Result<Value, Thrown> {
         &stop,
         &mut |_| {},
     )?;
-    Ok(json!(series_compare::encode(&out).expect("it writes")))
+    Ok(json!(series_compare::encode(&out)))
 }
 
 fn series_opponent(f: &Value) -> SeriesOpponent {
@@ -344,7 +344,7 @@ fn read(input: &Value) -> Value {
     let refused =
         [("p1", "p2"), ("p2", "p2"), ("p1", "p1"), ("", "")].map(|(a, b)| series_compare::refusal(&run, a, b));
     json!({
-        "again": series_compare::encode(&run).expect("it writes"),
+        "again": series_compare::encode(&run),
         "played": run.played(),
         "total": run.total(),
         "pairs": r.pairs,

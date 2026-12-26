@@ -1,7 +1,7 @@
 //! What each seat sees at one screen: with only the acting seat's eyes, nothing on the page, in a menu, by the pointer, in the
 //! log, in a note or read aloud names a card that seat has not seen.
 
-use neue_pages_common as common;
+mod common;
 
 use common::ear::Ear;
 use common::shortcut;
@@ -122,7 +122,7 @@ fn nothing_named(mut t: Table, theirs: &str, ours: &str) {
         t.duels(|d, app| d.undo(app));
         silent(&t, theirs, "taken back");
     }
-    t.duels(|d, app| d.redo(app));
+    t.duels(|d, _| d.redo());
     for line in ["see om2", "read os2", "s o1", "a o1", "?hand"] {
         t.duels(|d, app| d.run_line(app, line));
         silent(&t, theirs, line);

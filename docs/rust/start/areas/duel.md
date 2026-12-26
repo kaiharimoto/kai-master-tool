@@ -50,9 +50,6 @@ A step or a condition is a new word in `effects/card_script.rs` with its reading
 - **An action an older build does not know** is kept and passed on as it came (`DuelAction::Unknown`). Never make reading fail on it.
 - **A search that counts time.** It counts moves, so the same table gives the same answer on every machine. Its seat is handed `Seen` and
   nothing else.
-- **The whole games Kotlin played** (`fixtures/whole/`, held by `cargo xtask trace-gate`, `ladder-gate` and `mapper-gate` in `rust.yml`) have no writer. When a
-  change of the engine or of a player is meant and moves them, take the folder that moved out with its step, and say so: the lanes and
-  `duel-gate` hold the rest.
 - **A changed player on the ladder.** A new way of searching is a new version, and plays at the table only once it beats the one in use
   (`search/ladder/`). Never change one that has games.
 

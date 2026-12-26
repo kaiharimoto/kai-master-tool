@@ -51,7 +51,7 @@ internal class LabRun(
     private val pair: Int,
     private val seq: Int,
     /** Writes the run's book and notes to its folder as they change. */
-    private val save: suspend (GuideBook, String) -> Unit,
+    private val save: (GuideBook, String) -> Unit,
     /** Why the run must stop now because something else of Ai's started, or null. */
     private val stillAlone: () -> String?,
     /** A backend for the connection: `newBackend` in the app, a scripted model in a test. */

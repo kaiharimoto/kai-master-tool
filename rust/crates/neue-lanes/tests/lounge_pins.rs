@@ -8,7 +8,7 @@
 use std::fs;
 use std::path::PathBuf;
 
-use neue_core::duel::lounge::lounge_auth::{ASKED_AGAIN, ASKS, NOT_LET_IN, RELOAD, asks_again};
+use neue_core::duel::lounge::lounge_auth::{ASKED_AGAIN, NOT_LET_IN, asks_again};
 
 /// What was ported from it, a Kotlin file, and the lines of it the port depends on.
 const PINS: &[(&str, &str, &[&str])] = &[
@@ -89,9 +89,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "if (!signedIn(call)) return@get call.respond(HttpStatusCode.Unauthorized)",
             "call.response.header(HttpHeaders.CacheControl, \"private, no-cache\")",
             "get(\"/art/{size}/{name}\") { art(call) }",
-            "if (!signedIn(call) || !sameOrigin(call)) {",
-            "if (sameOrigin(call) && LoungeAuth.ASKS !in call.request.queryParameters) send(Frame.Text(LoungeCodec.encode(LoungeWire.Rejected(LoungeAuth.RELOAD))))",
-            "close(CloseReason(CloseReason.Codes.VIOLATED_POLICY, \"Enter the passcode first\"))",
+            "if (!signedIn(call) || !sameOrigin(call)) { close(CloseReason(CloseReason.Codes.VIOLATED_POLICY, \"Enter the passcode first\")); return@webSocket }",
             "if (frame !is Frame.Text) continue",
             "budget = minOf(BURST.toDouble(), budget + (now - since) * RATE / 1000.0).toInt().also { since = now }",
             "if (budget <= 0) continue",
@@ -122,7 +120,8 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "URI(\"https://images.ygoprodeck.com/images/cards_small/$id.jpg\").toURL().openConnection().apply {",
             "connectTimeout = 10_000",
             "readTimeout = 20_000",
-            "kept.writeWhole(bytes)",
+            "val temp = File(artCache, \"$id.jpg.tmp\")",
+            "if (!temp.renameTo(kept)) { kept.delete(); temp.renameTo(kept) }",
             "const val NO_PAGE = \"The Lounge's page is not in this build of Neue. kai's released installers carry it.\"",
             "private const val COOKIE = \"lounge\"",
             "private const val ENTER_MOST = 1024",
@@ -167,7 +166,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "if (client.seated?.room != null && client.room?.playing == true) close()",
             "Action(\"Close the Lounge\", { lounge.closeLounge(); close() })",
             "Labelled(\"The address\") {",
-            "Words(toShare ?: \"http://localhost:${lounge.prefs.port}\", Modifier.padding(horizontal = NuGrid.unit), maxLines = 1)",
+            "Words(lounge.prefs.address.ifBlank { \"http://localhost:${lounge.prefs.port}\" }, Modifier.padding(horizontal = NuGrid.unit), maxLines = 1)",
             "Labelled(\"Bring a deck\") {",
             "Choice.menu(pick, library, { it.entry.name }, { chosen = it; brought = null }, name = \"Bring a deck\")",
             "brought = \"${pick.entry.name} is in your Lounge decks\"",
@@ -227,7 +226,6 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "lounge.members.filter { it.online }.forEach { m ->",
             "if (seen[m.id] != seated) {",
             "lounge.members.filter { it.room == roomId && it.online }.forEach { m ->",
-            "if (looks[me] == look) return",
             "private fun deckDir(member: String) = File(dir, \"decks/${member.filter { it.isLetterOrDigit() }}\")",
             "val deck = LoungeDecks.read(w.text) ?: run { s.send(LoungeWire.Refused(\"That is not a deck: a .ydk file, a .ydkx, or a ydke:// code\")); return }",
             "val id = w.id?.takeIf { deckFile(me, it)?.isFile == true } ?: run {",
@@ -235,7 +233,8 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "\"d\" + (random.nextLong() ushr 1).toString(36)",
             "val library = w.library?.takeIf { me == HOST } ?: readDeck(me, id)?.library",
             "private val membersFile get() = File(dir, \"members.json\")",
-            "membersFile.writeWhole(json.encodeToString(ListSerializer(KeptMember.serializer()), members))",
+            "val temp = File(dir, \"members.json.tmp\")",
+            "if (!temp.renameTo(membersFile)) { membersFile.delete(); temp.renameTo(membersFile) }",
             "const val HOST = \"host\"",
             "const val AWAY_MS = 3 * 60_000L",
             "const val MAX_SAY = 500",
@@ -290,10 +289,8 @@ const PINS: &[(&str, &str, &[&str])] = &[
         &[
             "if (t.isEmpty() || member?.room == null) return false",
             "if (siding != null && (m?.siding != true || seat == null || m.sided[seat] || siding?.room != room?.id)) siding = null",
-            "get() = room?.match?.let { it.bestOf > 1 && !it.over } != true && tableNet?.remote?.state?.let(DuelResults::ending) != null",
-            "val asksFirst: String? get() = me?.let { room?.leaving(it) }?.takeIf { !over }",
             "if (w.room == null) {",
-            "if (was != null && was.room == w.room && was.seat == w.seat && tableNet != null) { tableNet?.again(); return }",
+            "if (was != null && was.room == w.room && was.seat == w.seat && tableNet != null) return",
         ],
     ),
     (
@@ -319,7 +316,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "Action(\"Stay\", { client.leaving = false }, primary = true)",
             "if (room.playing && onTable != null) Action(if (mine != null) \"To the table\" else \"Watch the duel\", onTable, primary = true, goes = true)",
             "else if (mine != null) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {",
-            "Words(\"${lounge.member(asker)?.nick ?: \"Someone\"} asks to swap seats\", Modifier.weight(1f), medium = true)",
+            "Words(\"${lounge.member(asker)?.nick ?: \"They\"} ask to swap seats\", Modifier.weight(1f), medium = true)",
             "val siding = client.siding?.takeIf { it.room == room.id && room.siding }",
             "\"Siding for game ${room.match?.game}. \" + room.seats.mapIndexed { i, s ->",
             "\"${seatName(lounge, s)} \" + if (room.match?.sided?.getOrNull(i) == true) \"is ready\" else \"is siding\"",
@@ -365,7 +362,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "DuelMirror.refusal(w.view)?.let { d.problem = it; return }",
             "remoteLines = remoteLines.filter { it.i < first && it.i < w.cursor } + w.lines",
             "takeBackAsked = w.takeBackFrom?.takeIf { seat != null && it != seat }",
-            "if (seat == null) { d.problem = TableNet.WATCHING; return false }",
+            "if (seat == null) { d.problem = \"You are watching: sit down to play\"; return false }",
             "if (seat == null) return",
             "d.problem = \"Asked the other player to let you take it back\"",
             "if (takeBackAsked == null) return",
@@ -382,7 +379,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "Label(\"Side for game ${siding.game}\")",
             "Label(if (out == 0) \"No changes\" else \"$out out · $out in\", quiet = true)",
             "enabled = out > 0, reason = \"Nothing is sided yet\")",
-            "Words(\"${if (LocalTouchFirst.current) \"Tap\" else \"Click\"} a card in the Main or Extra Deck to side it out, and one in the Side Deck to bring it in.\", quiet = true)",
+            "Words(\"Click a card in the Main or Extra Deck to side it out, and one in the Side Deck to bring it in.\", quiet = true)",
             "if (extra.isNotEmpty() || kept.extra.isNotEmpty()) Pile(\"Extra deck\", extra, cardOf, \"Side out\") { i -> side += extra.removeAt(i) }",
             "Pile(\"Side deck\", side, cardOf, \"Bring in\") { i ->",
             "if (siding.choose) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {",
@@ -421,7 +418,6 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "val (status, _) = runCatching { ask(\"/api/me\") }.getOrDefault(0 to \"\")",
             "if (status != 204) { stage = Stage.Passcode; return@LaunchedEffect }",
             "stage = Stage.Loading(\"Fetching the cards…\")",
-            "if (status == 403 && !page) {",
             "stage = if (Kept.get(TOKEN) != null) Stage.Loading(\"Joining the Lounge…\").also { connect(\"\") } else Stage.Name",
             "when (val s = stage) {",
             "Stage.Passcode -> PasscodeScreen(askedAgain) {",
@@ -436,8 +432,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "setOf(0, 1) -> \"Both hands\"",
             "val (status, text) = runCatching { ask(\"/api/enter\", \"POST\", \"\"\"{\"passcode\":${JsonPrimitive(code)}}\"\"\") }",
             ".getOrDefault(0 to \"kai's computer did not answer\")",
-            "if (status == 204) onIn() else {",
-            "val none = text != NO_PASSCODE && (status == 0 || status >= 500 || text.isBlank() || page)",
+            "if (status == 204) onIn() else problem = text.ifBlank { \"That is not the passcode\" }",
             "Title(\"The Lounge\")",
             "Words(\"kai's duel tables. Type the passcode kai gave you.\", quiet = true)",
             "Action(\"Come in\", ::enter, Modifier.flushStart(), primary = true, enabled = code.isNotBlank(), reason = \"Type the passcode first\")",
@@ -461,31 +456,25 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "saveText(\"${d.name}.ydk\", d.text)",
             "} else if (editNext == d.id) {",
             "Title(\"Your decks\")",
-            "Words(\"Kept on kai's computer for this browser. For another one, save them as files.\" +",
+            "Words(\"Kept on kai's computer: they are here from any browser you join from.\" +",
             "(client.rules.takeIf { it.isNotEmpty() }?.let { \" Legal marks a deck legal in $it, kai's rules.\" } ?: \"\"), quiet = true)",
             "Action(\"Upload .ydk\", {",
             "if (held.away) client.problem = \"$AWAY: bring $name again when it is back\"",
             "else client.ask(LoungeWire.DeckSave(null, name.substringBeforeLast('.'), text))",
             "Action(\"New deck\", { held.editing = Editing(null, \"New deck\", Deck(emptyList(), emptyList(), emptyList())) })",
-            "Field(code, { code = it }, Modifier.widthIn(max = 420.dp).weight(1f, fill = false), placeholder = \"Paste a ydke:// code\", dense = true, onSubmit = ::add)",
-            "val why = if (held.away) AWAY else NO_CODE.takeIf { !code.trim().startsWith(\"ydke://\") }",
-            "if (why == null) { client.ask(LoungeWire.DeckSave(null, \"Pasted deck\", code.trim())); code = \"\" }",
-            "Action(\"Add\", ::add, enabled = why == null, reason = why)",
-            "private const val NO_CODE = \"Paste a code that starts ydke://\"",
+            "Field(code, { code = it }, Modifier.widthIn(max = 420.dp).weight(1f, fill = false), placeholder = \"Paste a ydke:// code\", dense = true)",
+            "if (code.isNotBlank()) { client.problem = null; client.ask(LoungeWire.DeckSave(null, \"Pasted deck\", code.trim())); code = \"\" }",
+            "}, enabled = code.startsWith(\"ydke://\") && !held.away, reason = if (held.away) AWAY else \"Paste a code that starts ydke://\")",
             "if (client.decks.isEmpty()) Words(\"No decks yet.\", quiet = true)",
             "horizontalArrangement = Arrangement.spacedBy(12.dp),",
             "Action(\"Save as file\", { exportNext = d.id; client.ask(LoungeWire.DeckGet(d.id)) })",
-            "Action(if (sure) \"Delete it?\" else \"Delete\", { if (sure) client.ask(LoungeWire.DeckDelete(d.id)) else sure = true }, primary = sure)",
-            "private val BESIDE = 760.dp",
             "val browsing = query.length >= 2 || filter.activeFacetCount > 0",
             "Field(e.name, { e.name = it.take(60) }, Modifier.widthIn(max = 360.dp).weight(1f, fill = false), dense = true)",
             "client.checked?.takeIf { client.rules.isNotEmpty() }?.let { ch ->",
             "if (ch.issues.isEmpty()) Words(\"Legal in ${client.rules}\", quiet = true)",
             "Words(\"Not legal in ${client.rules}:\", medium = true)",
             "if (ch.issues.size > 6) Words(\"and ${ch.issues.size - 6} more\", quiet = true)",
-            "if (LocalTouchFirst.current) \"Tap a card here to take one copy out; hold it to move it between the decks and the Side Deck.\"",
-            "else \"Click a card here to take one copy out; right-click moves it between the decks and the Side Deck.\",",
-            "if (over) Label(\"Main ${main.size} \u{b7} Extra ${extra.size} \u{b7} Side ${side.size}\", quiet = true)",
+            "Words(\"Click a card here to take one copy out; right-click moves it between the decks and the Side Deck.\", quiet = true)",
             "Section(\"Extra deck\", extra, cards) { i -> side += extra.removeAt(i) }",
             "Label(\"Find cards\")",
             "Field(query, { query = it }, Modifier.fillMaxWidth(), placeholder = \"A name, or text: words it says\", dense = true)",
@@ -502,7 +491,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
         "app/guest/src/wasmJsMain/kotlin/com/kaiharimoto/guest/Web.kt",
         &[
             "val scheme = if (window.location.protocol == \"https:\") \"wss\" else \"ws\"",
-            "ws = WebSocket(\"$scheme://${window.location.host}/ws?${LoungeAuth.ASKS}\")",
+            "ws = WebSocket(\"$scheme://${window.location.host}/ws\")",
             "ws.onclose = { event -> onClose((event as? CloseEvent)?.code?.toInt() ?: 0, \"The connection to kai's computer closed\") }",
             "if (ws.readyState == WebSocket.OPEN) ws.send(LoungeCodec.encode(w))",
             "js(\"fetch(path, body == null ? { method: method } : { method: method, headers: { 'Content-Type': 'application/json' }, body: body })\")",
@@ -545,11 +534,7 @@ fn a_page_that_is_not_let_in_asks_for_the_passcode_again() {
     assert_eq!(NOT_LET_IN, 1008);
     let (_, kotlin, _) = PINS.iter().find(|(port, _, _)| port.contains("lounge_auth")).expect("pinned");
     let kotlin = fs::read_to_string(repository().join(kotlin)).expect("Kotlin's file");
-    for words in [ASKED_AGAIN, ASKS, RELOAD] {
-        assert!(kotlin.contains(&format!("\"{words}\"")), "{words}");
-    }
-    let page = include_str!("../../neue-guest/web/page.js");
-    assert!(page.contains(&format!("/ws?{ASKS}`")), "the page's script says that it asks");
+    assert!(kotlin.contains(&format!("\"{ASKED_AGAIN}\"")), "{ASKED_AGAIN}");
     assert!(asks_again(NOT_LET_IN, 401));
     for (close, status) in [(NOT_LET_IN, 0), (NOT_LET_IN, 204), (1006, 401)] {
         assert!(!asks_again(close, status), "{close} {status}");

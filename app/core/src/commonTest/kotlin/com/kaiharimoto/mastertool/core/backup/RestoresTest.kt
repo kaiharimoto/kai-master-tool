@@ -113,17 +113,4 @@ class RestoresTest {
         heavy.take(60L * 1024 * 1024)
         assertEquals(BackupRoom.ENTRY, BackupRoom(Long.MAX_VALUE / 100).next)
     }
-
-    @Test
-    fun whatWasLeftOutIsSaidByName() {
-        assertEquals("", Restores.leftOut(emptyList(), emptyList()))
-        assertEquals(". One file was left out: Windows has no files of its name (con.js)", Restores.leftOut(listOf("world/w/files/con.js"), emptyList()))
-        assertEquals(". One file could not be written, and was left out (MEMORY.md)", Restores.leftOut(emptyList(), listOf("ai/MEMORY.md")))
-        assertEquals(
-            ". 2 files were left out: Windows has no files of their names (con, nul). 5 files could not be written, and were left out (1, 2, 3 and 2 more)",
-            Restores.leftOut(listOf("ai/con", "ai/nul"), (1..5).map { "ai/$it" }),
-        )
-        assertEquals(". One file could not be written, and was left out (${"a".repeat(39)}…)", Restores.leftOut(emptyList(), listOf("ai/" + "a".repeat(41))))
-        assertEquals(". One file could not be written, and was left out (${"a".repeat(38)}…)", Restores.leftOut(emptyList(), listOf("ai/" + "a".repeat(38) + "\uD83D\uDE00aa")))
-    }
 }

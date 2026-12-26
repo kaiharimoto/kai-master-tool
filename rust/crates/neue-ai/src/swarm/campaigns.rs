@@ -242,7 +242,6 @@ impl Swarms {
     pub fn pause(&self, id: &str) -> Result<(), String> {
         self.append(id, self.entry(kinds::PAUSED))?;
         self.awake();
-        self.judge_hand_waiting();
         Ok(())
     }
 
@@ -274,8 +273,6 @@ impl Swarms {
         }
         self.stop_units(Some(id));
         self.awake();
-        // What it had decided and not written down whole is nobody's to look at after this.
-        self.judge_hand_waiting();
         done.map(|_| ())
     }
 
@@ -440,8 +437,7 @@ impl Swarms {
                 }
             }
         }
-        // Drafts of units started by hand that were left waiting are judged again here too, and a Keep that landed in a campaign
-        // that does not run is written down.
+        // Drafts of units started by hand that were left waiting are judged again here too.
         if holds {
             self.judge_hand_waiting();
         }

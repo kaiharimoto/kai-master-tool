@@ -30,7 +30,6 @@ use neue_core::ai::crew::run_profile::RunProfile;
 use neue_core::ai::evidence::evidence::Source as Evidence;
 use neue_core::ai::playbook::playbook::{Check, Kind, Play, Playbook, Source, Step, line_print};
 use neue_core::ai::playbook::playbook_edits;
-use neue_core::ai::playbook::playbook_ids;
 use neue_core::ai::report::book::guide_book;
 use neue_core::ai::swarm::campaign::{self, Campaign, PAUSED, QuietHours, RUNNING, RouteStep, STOPPED};
 use neue_core::ai::swarm::campaign_log::{self, CampaignEntry, kinds};
@@ -80,10 +79,6 @@ struct Desk {
 
 impl Home for Desk {
     fn check(&self, deck: &str, lines: &[String]) -> Checked {
-        if std::env::var_os(ENDS).is_some() {
-            // The playbook is saved, and the journal has no more than the Keep's intent.
-            std::process::exit(ENDED);
-        }
         held(&self.checked).push(lines.to_vec());
         if let Some(why) = held(&self.refuses).clone() {
             return Checked { refused: Some(why) };
@@ -242,10 +237,6 @@ fn made(room: &Room, brains: &Arc<Brains>, desk: &Arc<Desk>) -> Swarms {
     let sleep = Sleep::new(crews.clone(), brains.clone(), true);
     Swarms::new(crews, sleep, desk.clone(), room.root.clone(), true)
 }
-
-/// Set for an app that ends by itself between a Keep's save and its line in the journal: the folder its files are copied to.
-const ENDS: &str = "NEUE_SWARM_ENDS";
-const ENDED: i32 = 86;
 
 fn bed() -> Bed {
     let room = Room::new();
@@ -820,130 +811,6 @@ fn a_recovered_keep_lands_only_under_the_claim_and_once() {
     let kept = bed.swarms.journal(&c.id).pop().expect("a line");
     assert_eq!((kept.reasons, kept.items), (vec!["Made-up words.".to_string()], applied.items()));
     assert!(held(&bed.room.desk.made).is_empty(), "no advisor was asked again");
-}
-
-fn folder_of(bed: &Bed) -> std::path::PathBuf {
-    bed.room.root.file_path("ai").expect("a path").parent().expect("its folder").to_path_buf()
-}
-
-/// The app of the next test: an advisor keeps a line, and the app ends as it is proved.
-#[test]
-#[ignore = "begun by the test that opens it again"]
-fn an_app_that_ends_in_a_keep() {
-    let Some(at) = std::env::var_os(ENDS) else { return };
-    let bed = bed();
-    std::fs::write(at, folder_of(&bed).display().to_string()).expect("said");
-    let c = bed.campaign("deck-ends");
-    bed.keep(&c);
-    bed.brains.book(&c.deck, Vec::new());
-    advisor(&bed, "keep");
-    let d = checked(adding(&c, &a_line("line-1")));
-    bed.put(&d);
-    panic!("it went on: {}", bed.judge(&d));
-}
-
-/// B481 as it is met: the app ends in the very moment between the two, is opened again, and its campaign is stopped before it has
-/// looked at that draft. What stands in the playbook and what the journal says was kept are one.
-#[test]
-fn an_app_ended_in_a_keep_and_a_campaign_stopped_at_once_agree() {
-    let said = tempfile::NamedTempFile::new().expect("a file");
-    let ended = std::process::Command::new(std::env::current_exe().expect("this program"))
-        .args(["an_app_that_ends_in_a_keep", "--exact", "--ignored", "--test-threads=1"])
-        .env(ENDS, said.path())
-        .output()
-        .expect("begun");
-    assert_eq!(ended.status.code(), Some(ENDED), "{}", String::from_utf8_lossy(&ended.stdout));
-    let was = std::path::PathBuf::from(std::fs::read_to_string(said.path()).expect("its folder"));
-    let mut bed = bed();
-    advisor(&bed, "keep");
-    copied(&was, &folder_of(&bed));
-    std::fs::remove_dir_all(&was).expect("gone");
-    let (c, book) = ("c-deck-ends", read(bed.files(), "deck-ends"));
-    assert_eq!((book.entries.len(), bed.outcomes(c)), (1, vec![JournalOutcome::Waiting]), "as it was left");
-
-    bed.again();
-    bed.swarms.stop(c).expect("written");
-    bed.swarms.restore();
-    until("it is written down", || bed.outcomes(c).contains(&JournalOutcome::Kept));
-    let kept = bed.swarms.journal(c).pop().expect("a line");
-    assert_eq!((kept.outcome, kept.items.len()), (JournalOutcome::Kept, 1));
-    assert_eq!(read(bed.files(), "deck-ends").entries.len(), 1);
-    assert!(held(&bed.room.desk.made).is_empty(), "nobody is asked again");
-}
-
-/// B481: the app ended between a Keep's save and its journal line, and its campaign stopped, or paused, before that draft was
-/// looked at again: its entries are in the playbook, so the journal says who kept them at the next launch, and asks nobody.
-#[test]
-fn a_keep_that_landed_is_written_down_though_its_campaign_was_stopped() {
-    for state in [kinds::STOPPED, kinds::PAUSED] {
-        let mut bed = bed();
-        let c = bed.campaign("deck-stopped");
-        bed.keep(&c);
-        let d = adding(&c, &principle("principle-1"));
-        let applied = keep_apply::apply(&Playbook::new(&c.deck), &d, 5).expect("applied");
-        write(bed.files(), &applied.book);
-        bed.put(&Draft { decided: Some(entry(&c, 0, JournalOutcome::Kept)), ..d.clone() });
-        // One that never landed waits as it did: judging it would ask the advisor.
-        let other = Draft { id: "d2".into(), ..adding(&c, &principle("principle-2")) };
-        bed.put(&other);
-        bed.line(&JournalEntry {
-            reasons: vec![KEEPING.into(), "Made-up words.".into()],
-            undo: applied.undo.clone(),
-            items: applied.items(),
-            ..entry(&c, 1, JournalOutcome::Waiting)
-        });
-        bed.log(&c.id, &line(2, 2, state));
-        bed.again();
-        bed.swarms.restore();
-        until("it is written down", || bed.state(&d) == KEPT);
-        assert!(bed.outcomes(&c.id).contains(&JournalOutcome::Kept), "{state}");
-        assert_eq!(read(bed.files(), &c.deck).entries.len(), 1, "never applied twice");
-        assert!(held(&bed.room.desk.made).is_empty() && bed.state(&other) != KEPT, "nobody is asked");
-        assert_ne!(bed.swarms.view(&c.id).state, RUNNING, "nor does it run again");
-    }
-}
-
-/// The app ended before the playbook's save, in a version whose ids were a number alone, and the number the Keep was to use was
-/// given to an entry of the person's since: it is theirs, and no advisor's Keep. Under an id of today's, which carries a print of
-/// its words, it is the Keep's own that the person has edited since, and it is written down as kept.
-#[test]
-fn an_entry_somebody_else_wrote_is_not_taken_for_a_keep_that_never_landed() {
-    for old in [true, false] {
-        let mut bed = bed();
-        let c = bed.campaign("deck-mine");
-        bed.keep(&c);
-        let d = adding(&c, &principle("principle-1"));
-        let mut applied = keep_apply::apply(&Playbook::new(&c.deck), &d, 5).expect("applied");
-        let mut mine =
-            Play { title: "Mine".into(), body: "My own words on it.".into(), ..applied.book.entries[0].clone() };
-        if old {
-            let id = playbook_ids::plain(&mine.id);
-            let after = applied.undo[0].after.take().expect("an entry");
-            applied.undo[0].after = Some(after.replace(&mine.id, &id));
-            (applied.undo[0].id, mine.id) = (id.clone(), id);
-        }
-        write(bed.files(), &Playbook { entries: vec![mine.clone()], ..Playbook::new(&c.deck) });
-        bed.put(&Draft { decided: Some(entry(&c, 0, JournalOutcome::Kept)), ..d.clone() });
-        let reasons = vec![KEEPING.into(), "Made-up words.".into()];
-        bed.line(&JournalEntry { reasons, undo: applied.undo, ..entry(&c, 1, JournalOutcome::Waiting) });
-        bed.log(&c.id, &line(2, 2, kinds::STOPPED));
-        bed.again();
-        bed.swarms.restore();
-        let only =
-            || assert_eq!(read(bed.files(), &c.deck).entries, std::slice::from_ref(&mine), "as the person left it");
-        if old {
-            thread::sleep(Duration::from_millis(400));
-            assert_eq!(bed.state(&d), WAITING, "nobody kept it");
-            only();
-            // Gone on with, days later: held for the person, and the advisor is not asked.
-            assert_eq!(bed.judge(&d), "Held for you: its entry does not read as it was kept.");
-            assert_eq!((bed.state(&d), bed.outcomes(&c.id).last()), (HELD.to_string(), Some(&JournalOutcome::Held)));
-        } else {
-            until("it is written down", || bed.state(&d) == KEPT);
-        }
-        only();
-        assert!(held(&bed.room.desk.made).is_empty());
-    }
 }
 
 /// B462: the app stopped between a Keep's intent and its save, and the next Keep was given the same id: what stands under it is

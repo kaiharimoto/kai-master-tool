@@ -5,42 +5,29 @@
 
 ## What goes, and what has to guard its part afterwards
 
-The third column is the one to read. "Owed" is not there yet. Tried on 25 December on a copy, by both scripts one after the other: every file that a
-workflow left names is there. **None of these workflows was run in that state.**
+The third column is the one to read. "Owed" has nobody yet.
 
 | Goes | What it guarded | Held afterwards by |
 | --- | --- | --- |
 | `build-app.yml`, core tests | Every rule of the core | `rust.yml`: `neue-core`'s tests, every kept answer, the wrong ports |
 | …, browser | The Lounge played by friends in Chromium | `rust.yml`, `lounge` |
-| | The guide's page in a real browser: its labels, its art on a phone, its bookmark after a reload (`tools/harness/guide.cjs`) | `guide-walk.yml`: pages the Rust app writes, in Chromium, Firefox and WebKit. A push that touches the reader or the report starts it |
+| | The guide's page in a real browser: its labels, its art on a phone, its bookmark after a reload (`tools/harness/guide.cjs`) | **Owed.** The lanes hold every byte of the page, and nobody opens it. The script needs a page the Rust app wrote: today Kotlin's `GuideBrowserTest` writes it. It stays in the tree for that |
 | …, Android | The debug APK builds | `rust-android.yml` |
 | …, Neue | The pages' tests, the Linux package | `rust.yml`; `rust-switch-trial.yml` at a change of the packaging |
-| | A minimised window draws nothing, on a real screen | `rust-window-walk.yml`, step `left-alone`: a real window minimised with the frame meter on, which asks for every frame, and a whole minute of the app's log with none; and none with nobody there. Tried on Linux; **its Windows half has not run yet**. `rust.yml` holds the rule with no window (`neue-host --test rest`) |
+| | A minimised window draws nothing, on a real screen | **Owed.** `neue-host --test rest` holds the rule, with no window |
 | …, Mapper trainer | The trainer's Python, and one whole round | **`rust.yml`, `mapper-trainer`, added by the script.** `neue-prior --test whole` passes by not running where no Python is named, and no Rust workflow names one today |
 | …, Studio shots | A page moved, seen before it ships | The picture tests, which fail, and the new pictures in the commit, which are looked at |
-| | A page's cost in time and memory (`tools/budgets.json`) | `rust/budgets.json` with `slow.sh`, which `rust.yml` runs at every push: a slow computer, and a frame of kai's own window (`kaisMs`) |
+| | A page's cost in time and memory (`tools/budgets.json`) | `neue-host --test page_time`, `rust/budgets.json` with `slow.sh` |
 | …, Windows scripts | An update's scripts, run on a real Windows with no console | **`rust.yml`, `windows-scripts`, added by the script**, from `cargo xtask update-scripts`. They are the Kotlin app's, letter for letter (compared on 24 December) |
-| …, kai's configurations | The app as kai leaves it, held to a budget | `rust.yml`: `neue-host --test as_left` puts the app in each state of `docs/harness/CONFIGS.md` (left idle, the pointer on a card or gone from one, behind another window, minimised, overnight, each with Ai at work too) and asks for no frame. Memory over hours is `rust-soak.yml`'s. What a frame costs at kai's size is `slow.sh`'s (`kaisMs`), at every push |
+| …, kai's configurations | The app as kai leaves it, held to a budget | **Owed**, as far as the night's run (`rust-work/r710a-sync`) does not do it |
 | `android-smoke.yml` | A crash only Android has | `rust-android.yml`'s walk. It runs on `claude/**` alone: work reaches `main` from there |
-| `memory-soak.yml` | Memory over hours on Windows | `rust-soak.yml`: a night of five hours, which is started by hand. **Somebody has to**, before a release that changes drawing. `rust-android-day.yml` is a phone's long day, `rust-lounge-evening.yml` the Lounge's, both by hand too |
+| `memory-soak.yml` | Memory over hours on Windows | The night's run, once joined. It is started by hand: **somebody has to**, before a release that changes drawing |
 | `class-archive.yml` | Java's start | Nothing: there is no Java |
-| `shots.yml` | The README's pictures | `rust.yml` draws all six at every push, of made-up cards alone, and fails on an empty page or one the README does not show (`neue-pages --test readme_shots`). [Writing them](#the-readmes-pictures) is by hand |
+| `shots.yml` | The README's pictures | **Owed.** By hand, from a picture test's `NEUE_SHOTS_OUT` |
 | `release-neue.yml`, `release.yml` | The version rises, the names, the certificate, both tracks | `rust-release.yml`, and more: it starts each package on another machine |
-| `android-key-rehearsal.yml`, `android-release-rehearsal.yml` | The signing key's change, tried with a key made for it | What Android does with a changed key was tried and does not turn on whose APK it is ([what it showed](../../release/android-key.md#what-the-rehearsal-showed)); the signing and the rehearsal's scripts stay in `tools/android/`. **If the key has not changed by then**: `rust-release.yml` signs with the old key alone, and [its patch](../../release/rust-release-sign.patch) waits for the new one's print. `rust-android-sign-rehearsal.yml` tries that patch's script and goes once the patch is in |
-| `rust.yml`'s Kotlin jobs | The port is Kotlin at this commit; databases read both ways; whole ladders and maps | Nothing to compare with. Old data is held by `fixtures/old`, `fixtures/backups` and the trial below. The engine's trace and the ladder's games are kept in `fixtures/whole/`, and `rust.yml`'s `rust` plays them again: the trace on every system, the ladder on Linux (`trace-gate`, `ladder-gate`): Kotlin's last run writes them (`tools/rewrite/whole-games.sh`), and `switched.sh` stops until they are there. The Mapper's whole maps, 500 hands a deck, are kept beside them and mapped again by a job of their own (`mapper`, `mapper-gate`), some ten minutes |
-| …, random inputs | The readers of other people's words, on words nobody thought of | `neue-lanes --test hurt`, on the lanes' own kept inputs. A few of every lane with the other tests, a new lane from the day it is one: no panic, and a time and a size for each. Every reader that also writes reads its own words again as the same thing, and keeps the unknown fields it kept (`hurt/again.rs`; a new one fails until it has a line there). The script puts the long share in `rust.yml`: `NEUE_HURT_SEED=${{ github.run_number }} NEUE_HURT_CASES=10000 cargo test --release -p neue-lanes --test hurt -- --ignored for_long --nocapture` (some four minutes once built). What it finds it says with the seed that finds it again |
-
-### The README's pictures
-
-In `rust/`, on Linux, since the pictures' text is Linux's:
-
-```
-NEUE_SHOTS_OUT="$PWD/../docs/shots" cargo test -p neue-pages --test readme_shots
-```
-
-It writes the six of `docs/shots/`, 1,600 by 900, in the states `shots.yml` drew them in. Any session can run it in its container and commit the result
-on its branch, and so can kai on a Linux machine; look at them first. They are of the tests' made-up cards, so they show flat patterns where the ones
-of today show card art. **The six there now are still Kotlin's**, of real cards: they are replaced when kai says so.
+| `android-key-rehearsal.yml`, `android-release-rehearsal.yml` | The signing key's change, tried with a key made for it | **Owed if the key has not changed by then**: both build Kotlin's APK. If it has, nothing |
+| `rust.yml`'s Kotlin jobs | The port is Kotlin at this commit; databases read both ways; whole ladders and maps | Nothing to compare with. Old data is held by `fixtures/old`, `fixtures/backups` and the trial below. **Owed**: one engine trace and one ladder as kept answers, exported by Kotlin before it goes |
+| …, random inputs | The readers of other people's words, on words nobody thought of | **Owed.** The same shaking in Rust, held to "never panics, and reads what it wrote", in place of "answers as Kotlin does" |
 
 ## What stays
 
@@ -49,9 +36,7 @@ of today show card art. **The six there now are still Kotlin's**, of real cards:
 | `rust.yml` | Below |
 | `rust-android.yml`, `pages.yml`, `android-key-check.yml` | Not |
 | `rust-release.yml` | Its check of what is stored |
-| **`rust-switch-trial.yml`** | **It stays as long as anybody may still have the Kotlin app.** Nothing else puts the newest app over an installed one. It takes the last `1.x` release from GitHub, and the scripts from the core. One Rust release put over the one before is `rust-update-walk.yml`'s |
-| `guide-walk.yml`, `rust-soak.yml`, `rust-android-day.yml`, `rust-lounge-evening.yml`, `rust-window-walk.yml`, `rust-operator-walk.yml`, `rust-update-walk.yml` | Only `guide-walk.yml`, which loses Kotlin's pages; the walks' tools move to `tools/walk/` |
-| `rust-power-cut.yml` | Without the folder Kotlin wrote, and Kotlin's reading of the disks |
+| **`rust-switch-trial.yml`** | **It stays as long as anybody may still have the Kotlin app.** Nothing else puts the newest app over an installed one. It takes the last `1.x` release from GitHub, and the scripts from the core. As it is, it tries only that step: **a Rust release put over the last Rust release is owed**, and matters from 2.0.1 on |
 | `release-rust-preview.yml`, `rust-android-trial.yml` | Not. They go at the switch if kai wants no preview beside the app |
 
 ## `rust.yml`

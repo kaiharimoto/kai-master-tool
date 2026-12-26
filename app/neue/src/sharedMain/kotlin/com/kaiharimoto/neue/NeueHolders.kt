@@ -67,10 +67,6 @@ import com.kaiharimoto.neue.kit.TextFocus
 import com.kaiharimoto.neue.platform.Diagnostics
 import com.kaiharimoto.neue.platform.Platform
 import com.kaiharimoto.neue.prep.Prep
-import com.kaiharimoto.neue.perf.Recovery
-import com.kaiharimoto.neue.perf.keptAs
-import com.kaiharimoto.neue.perf.leaveWord
-import com.kaiharimoto.neue.perf.recovery
 import com.kaiharimoto.neue.present.Presentations
 import com.kaiharimoto.neue.shot.DeckShots
 import com.kaiharimoto.neue.sync.SyncCenter
@@ -88,11 +84,8 @@ import com.kaiharimoto.neue.zen.ZenLayer
 import kotlinx.coroutines.flow.first
 import com.kaiharimoto.mastertool.core.async.Background
 import com.kaiharimoto.neue.platform.DiagnosticLog
-import com.kaiharimoto.neue.platform.LastClose
-import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.async
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -200,10 +193,7 @@ class NeueHolders(
         Duels(java.io.File(Platform.dataDir, "duel")).also { d ->
             // Only the table's own conversation, and only while it answers: never what else the panel is at.
             d.aiWatch.endAnswer = {
-                searchSeat.stop()
-                val answers = d.aiSession?.let { id -> ai.running && ai.session?.let { it.id == id && it.mode == AiSession.MODE_DUEL } == true } == true
-                if (answers) ai.stop()
-                answers
+                d.aiSession?.let { id -> if (ai.running && ai.session?.let { it.id == id && it.mode == AiSession.MODE_DUEL } == true) ai.stop() }
             }
             d.context = { duelContext(this) }
             // Shortcut at the table (Phase D §5½): the effects library's book and the pool's facts, rebuilt when the book
@@ -370,108 +360,32 @@ class NeueHolders(
         flushWorld()
         flushPresent()
         flushSeminar()
-        keepUnsent()
-    }
-
-    /** What is half written to Ai, kept until the app is back (B790). */
-    private fun keepUnsent() {
-        if (aiHolder.isInitialized()) ai.keepUnsent()
-    }
-
-    /**
-     * What is unsaved, saved, the deck whatever Auto save says: before a tablet is put away and the app killed in the background,
-     * and before an update, whose prompt only pauses the app and then ends it. Here and not the activity's, since [updates] holds
-     * it for as long as the process lives.
-     */
-    fun keepAll() {
-        if (builder.unkept()) builder.save(quiet = true)
-        // A slide's last edit (B12), and every other debounced save.
-        flushOutOfSight()
     }
 
     private val closingScope = Background.scope("closing", Dispatchers.IO)
-
-    /** Where a deck nobody saved is copied as the app closes: the data folder, or a test's own. */
-    internal var recoveryRoot: java.io.File
-        get() = recoveryAt ?: Platform.dataDir
-        set(value) { recoveryAt = value }
-    private var recoveryAt: java.io.File? = null
-
-    /** The deck copied last ([Recovery]), so the same one is copied once, however often the app is told to go. */
-    @Volatile
-    internal var copied: Recovery? = null
 
     /**
      * The app closing, by whichever way out (B702): everything that waits is written, the deck Auto save still owes with it,
      * and the writes are waited for, since the process ends right after. For [limitMs] at most: a library another program holds
      * never keeps the window open. On the window's own thread. Asked twice, the second finds nothing owed.
-     *
-     * A deck Auto save does not keep, or that could not be saved in time, is copied beside the library, and the next start
-     * names it and offers it (B996). None of one the library has as it stands, changed and changed back or not.
-     *
-     * What became of it goes to the log's last line ([LastClose], B1127), and why it failed where it did.
      */
     fun closing(limitMs: Long = CLOSING_MS) {
-        LastClose.app.begun()
-        try {
-            LastClose.app.done(close(limitMs))
-        } catch (e: Throwable) {
-            DiagnosticLog.event("closing: ${DiagnosticLog.fault(e)}")
-            LastClose.app.failed()
-            throw e
-        }
-    }
-
-    /** What could not be written in [limitMs]. */
-    private fun close(limitMs: Long): List<String> {
         val until = System.nanoTime() + limitMs * 1_000_000
         // False where one was still being written when the time was up, or could not be.
-        fun waited(jobs: List<Job>, spareMs: Long = 0): Boolean {
-            val left = (until - System.nanoTime()) / 1_000_000 - spareMs
+        fun waited(jobs: List<Job>): Boolean {
+            val left = (until - System.nanoTime()) / 1_000_000
             runBlocking { withTimeoutOrNull(left.coerceAtLeast(1)) { jobs.joinAll() } }
             return jobs.all { it.isCompleted && !it.isCancelled }
         }
-        // The deck first: it costs a person most. The others beside it, off this thread: one that fails ends itself alone, and one
-        // whose drive never answers is waited for no longer than the rest (B576).
-        val deck = builder.owed()?.let { it to closingScope.launch { it.write() } }
-        val beside = listOf(
-            "the duel" to ::flushDuel, "the World's editor" to ::flushWorld, "the slides" to ::flushPresent,
-            "the seminar" to ::flushSeminar, "the words typed to Ai" to ::keepUnsent,
-        ).map { (what, flush) -> what to closingScope.launch { flush() } }
-        // Ai's last words, which its answer may have said a moment ago (B478), beside it too.
-        val words = if (aiHolder.isInitialized()) ai.flushSaves(closingScope) else null
-        deck?.let { (owed, written) ->
-            // A quarter of the time is left for a copy.
-            if (waited(listOf(written), limitMs / 4)) owed.told() else DiagnosticLog.event("closing: the deck was not saved in time")
+        flushDuel()
+        flushWorld()
+        flushPresent()
+        flushSeminar()
+        builder.owed()?.let { owed ->
+            if (waited(listOf(closingScope.launch { owed.write() }))) owed.told() else DiagnosticLog.event("closing: the deck was not saved in time")
         }
-        val copy = copyUnsaved(limitMs / 2)
-        // A quarter of the time is left for the settings. Its swarms' agents write their logs from threads of their own: asked for now, so that a line of a moment ago is in them.
-        val said = waited(listOfNotNull(words, words?.let { ai.crews.written() }), limitMs / 4)
         // After the deck: a deck saved for the first time keeps its covers in the settings.
-        return buildList {
-            if (!said) add("what Ai did last")
-            if (!waited(listOfNotNull(layout.flush(), neue.flush(), webs.flush(), prep.flush()))) add("the settings")
-            if (copy != null && !(waited(listOf(copy)) && copy.getCompleted())) add("the unsaved deck")
-            beside.forEach { (what, written) -> if (!waited(listOf(written))) add(what) }
-        }
-    }
-
-    /** The copy [closing] makes, begun: whether the deck is kept now. Null when nothing is unsaved. The library has [askMs] to say it has the deck, and is asked only where Auto save has not just failed on it. */
-    private fun copyUnsaved(askMs: Long): Deferred<Boolean>? {
-        if (!builder.unkept()) return null
-        val recovery = recovery()
-        if (recovery.isCopied(copied)) return null
-        val asKept = builder.asKept().takeUnless { neue.prefs.autoSave }
-        val data = recoveryRoot
-        return closingScope.async {
-            // Apart, since a library that is held cannot be told to stop.
-            val asked = asKept?.let { closingScope.async { runCatching { it() }.getOrDefault(false) } }
-            if (asked != null && withTimeoutOrNull(askMs) { asked.await() } == true) return@async true
-            val file = recovery.write(data) ?: return@async false
-            copied = recovery
-            leaveWord(data, keptAs(file.name))
-            true
-        }
+        if (!waited(listOfNotNull(layout.flush(), neue.flush(), webs.flush(), prep.flush()))) DiagnosticLog.event("closing: the settings were not saved in time")
     }
 
     /** What is typed in the World's editor and not saved, written now (B324). */
@@ -574,8 +488,7 @@ class NeueHolders(
     val sync: SyncCenter by lazy { desktop?.sync ?: SyncCenter(this) }
 
     /** The assistant (Ai, 1.0.43): the conversation, its model and its tools, for the app's lifetime. */
-    private val aiHolder = lazy { AiState(this) }
-    val ai: AiState by aiHolder
+    val ai: AiState by lazy { AiState(this) }
 
     /** The family pointer, Crop caption: one per window. */
     val cursor = NeueCursor()
@@ -653,8 +566,7 @@ class NeueHolders(
     fun openDeck(id: String) {
         val state = builder
         neue.go(Page.BUILDER)
-        // Asked back to the one here: another still on its way does not come (B1143).
-        if (id == state.deckId) return state.stay()
+        if (id == state.deckId) return
         val owed = state.dirty
         state.load(id, KeepFirst.ALWAYS) { if (owed) decksReload++ }
     }

@@ -10,7 +10,6 @@ use neue_core::ai::crew::{crew_carry_on, schedules};
 use neue_core::ai::operator_words;
 use neue_core::ai::proposals::proposals::{self, Proposal};
 use neue_core::ai::text::chat_markdown::{self, Block};
-use neue_core::duel::ai::cue;
 use neue_core::duel::effects::fx_asks::FxOffer;
 use neue_core::kotlin;
 
@@ -162,8 +161,6 @@ pub fn rows(session: &AiSession) -> Vec<Entry> {
         } else if turn.by == crew_carry_on::BY {
             // The app's line, never the person's words, and so is a brief its clock put in.
             out.push(line(format!("The app: {}", text.strip_prefix(crew_carry_on::LEAD).unwrap_or(&text)), false));
-        } else if turn.by == cue::BY {
-            out.push(line(format!("The app: {text}"), false));
         } else if turn.by == schedules::BY {
             out.push(line(format!("Scheduled: {text}"), false));
         } else if turn.by == operator_words::BY {

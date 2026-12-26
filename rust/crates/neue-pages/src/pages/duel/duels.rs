@@ -228,8 +228,6 @@ pub struct Duels {
     pub log_tab: bool,
     /// The verbs beside the card read are shown.
     verb_strip: bool,
-    /// How many menus beside a card have been opened: each scrolls by itself.
-    menus: u32,
     /// The verb the arrows have in them, once Enter gave them the keys.
     pub verb_cursor: Option<usize>,
     /// Where the arrows stand.
@@ -344,8 +342,6 @@ impl Held for Duels {
         match left {
             Kept::Read((game, record)) => {
                 duels.origin = record.parent.map(|id| (id, record.parent_at.unwrap_or(0)));
-                // Read with moves taken back, it stands as Undo left it.
-                duels.ai.answer.put_back = game.can_redo();
                 duels.game = Some(game);
                 duels.read_back();
             }
@@ -469,7 +465,6 @@ impl Duels {
             drawer: None,
             log_tab: false,
             verb_strip: false,
-            menus: 0,
             verb_cursor: None,
             focus: None,
             focus_card: None,
@@ -560,15 +555,8 @@ impl Duels {
         if let Some(live) = self.matches.live().filter(|_| !self.net.guest()) {
             return Some(live);
         }
-        let played =
-            if self.net.guest() { self.net.deck.game().or(self.net.remote.as_ref()) } else { self.game.as_ref() };
+        let played = if self.net.guest() { self.net.remote.as_ref() } else { self.game.as_ref() };
         self.replay.as_ref().map(Replay::game).or(played)
-    }
-
-    /// What the deck `seat` sat down with is called, where it has a name.
-    pub(super) fn deck_at(&self, seat: i32) -> Option<String> {
-        let name = &self.shown()?.header.seats.get(usize::try_from(seat).ok()?)?.deck_name;
-        (!kotlin::is_blank(name)).then(|| name.clone())
     }
 
     /// The game of the table shown where it is no replay: a match being watched, else the duel in play.
@@ -607,15 +595,9 @@ impl Duels {
         self.verb_strip
     }
 
-    /// What the menu beside a card is called where it scrolls: another name for each one opened, so that it begins at its top.
-    pub fn menu_scroll(&self) -> String {
-        format!("scroll:duel:verbs:{}", self.menus)
-    }
-
     /// Shown or put away, their keyboard cursor goes.
     pub fn show_verbs(&mut self, on: bool) {
         self.verb_strip = on;
-        self.menus = self.menus.wrapping_add(u32::from(on));
         self.verb_cursor = None;
     }
 
@@ -783,10 +765,6 @@ impl Duels {
         }
         self.changed(acted.game);
         self.problem = None;
-        // Whatever moves the table but Ai's seat is the person's; a word is no move.
-        if self.acting.is_none() && !self.auto_acting && actions.iter().any(|a| !a.social()) {
-            self.person_moved(&before);
-        }
         if self.auto_acting && self.auto_group.is_none() {
             self.auto_group = self.game.as_ref().and_then(|g| g.entries.get(g.cursor.checked_sub(1)?)).map(|e| e.group);
         }
@@ -821,14 +799,10 @@ impl Duels {
 
     /// `DuelReplays.insertPast(at, actions, seat)`: a move put into a phase gone by. It never re-deals what was dealt since.
     pub fn insert_past(&mut self, app: &App, at: i32, actions: &[DuelAction], seat: Option<i32>) -> bool {
-        let before = self.game.clone();
         match self.past(app, at, actions, seat) {
             Ok(Ok(game)) => {
                 self.changed(game);
                 self.problem = None;
-                if let Some(before) = before.filter(|_| self.acting.is_none()) {
-                    self.person_moved(&before);
-                }
                 self.save();
                 true
             }
@@ -1115,12 +1089,11 @@ impl Duels {
         self.problem = None;
         self.attacking = None;
         self.follow_uses();
-        self.table_put_back(app);
         self.save();
     }
 
     /// `redo()`.
-    pub fn redo(&mut self, app: &App) {
+    pub fn redo(&mut self) {
         if self.spectating() {
             return;
         }
@@ -1144,7 +1117,6 @@ impl Duels {
         self.placed = None;
         self.attacking = None;
         self.follow_uses();
-        self.table_put_back(app);
         self.save();
     }
 
@@ -1198,7 +1170,7 @@ impl Duels {
         let pings = self.pings().len();
         went |= pings < self.pinged;
         self.pinged = pings;
-        went |= self.keep_look(app) | self.looks_in_the_deck(app);
+        went |= self.keep_look(app);
         went |= self.pass_by_itself(app);
         went |= self.play_on(app);
         went |= self.hear_the_voice(app);

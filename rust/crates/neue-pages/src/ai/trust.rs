@@ -18,7 +18,6 @@ use neue_core::ai::text::chat_markdown;
 use neue_core::duel::Thrown;
 use neue_core::duel::record::duel_results::{self, DuelResult};
 use neue_core::kotlin;
-use neue_core::settings::settings_catalog::SettingsTopic;
 use neue_core::stored::generated::{AiConnection, PrepEvent, TestGame};
 use neue_kit::kit::{ActionStyle, Kit, Role};
 use neue_kit::layout::{Bias, Modifier, Node};
@@ -309,8 +308,7 @@ impl Trust {
         if set.checker {
             let name = app.assistant();
             let about = format!(
-                "The pass that checks {name}'s answers after it replies ({}).",
-                crate::places::to(SettingsTopic::Connections, Some("Chat settings"), "Ai \u{203a} Fact-check")
+                "The pass that checks {name}'s answers after it replies (Settings \u{203a} Ai \u{203a} Fact-check)."
             );
             parts.push(under(kit, kit.words(&about, false, true)));
         }

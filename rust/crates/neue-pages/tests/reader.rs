@@ -1,7 +1,7 @@
 //! The guide's reader pressed as a window presses it, over a made-up guide in a data folder of its own: what each press, key
 //! and turn of the wheel does is what Kotlin's does (`BookReader.kt`).
 
-use neue_pages_common as common;
+mod common;
 
 use common::hands::Hands;
 use neue_core::ai::report::book::book_notes;

@@ -1,9 +1,9 @@
 package com.kaiharimoto.mastertool.core.ai.report
 
 /**
- * A reader's guide as Ai would write one, for the pictures and the tests (1.0.66, 1.0.67): a Labrynth
- * list of forty cards, by role. The player, the event and the list's number are made up, and no app that
- * is shipped holds this file (`src/samples`): the tests and the studio read it. The layouts are judged on it, so it is written the way a guide should read — but the words
+ * A reader's guide as Ai would write one, for the pictures and the tests (1.0.66, 1.0.67): Kaihuang
+ * Zhang's Labrynth from the Las Vegas Regional (YGOPRODeck #711878), the forty cards as played, by
+ * role. The layouts are judged on it, so it is written the way a guide should read — but the words
  * are a sample for the layouts, not rulings: the card text in the app is the authority.
  */
 object ReaderGuideSample {
@@ -31,7 +31,7 @@ object ReaderGuideSample {
 
     val labrynth = ReaderGuide(
         deckName = "Labrynth",
-        subtitle = "Robin Vale · Northport Regional, Top 8",
+        subtitle = "Kaihuang Zhang · Las Vegas Regional, Top 8",
         bigIdea = "Set traps, pass, and answer their turn one play at a time.",
         pitch = "A trap deck that plays on your opponent's turn. Your Fiends and the Labrynth furniture keep setting Normal Traps, " +
             "and every trap that resolves pays you back — another card, another body, another trap. You win by answering each " +
@@ -195,7 +195,7 @@ object ReaderGuideSample {
             "The Extra Deck is there for Equation Cannons: Fusions and Xyz whose Levels and Ranks add up.",
         ),
         sources = listOf(
-            "The list: Robin Vale, Northport Regional Top 8 (YGOPRODeck #123456).",
+            "The list: Kaihuang Zhang, Las Vegas Regional Top 8 (YGOPRODeck #711878).",
             "Written by Ai from its notes on the deck — sample words for the layouts; the card text in the app is the authority.",
         ),
         updatedAt = 1_790_000_000_000,

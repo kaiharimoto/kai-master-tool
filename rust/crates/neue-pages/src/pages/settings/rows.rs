@@ -312,7 +312,7 @@ impl Sheet<'_> {
 
     /// Whether a setting's control stands under its words.
     fn stacked(&self) -> bool {
-        crate::parts::under(self.kit, self.width, BESIDE)
+        (self.width as f32 / self.kit.density) < BESIDE
     }
 
     /// One setting, with a line of its own under its help (`detail`).

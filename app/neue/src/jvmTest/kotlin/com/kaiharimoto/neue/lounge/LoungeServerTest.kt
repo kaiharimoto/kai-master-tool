@@ -81,13 +81,13 @@ class LoungeServerTest {
     )
 
     /** A friend's socket: what it hears, queued. */
-    private inner class Friend(cookie: String?, origin: String? = base, at: Int = port, path: String = "/ws") {
+    private inner class Friend(cookie: String?, origin: String? = base, at: Int = port) {
         val heard = LinkedBlockingQueue<LoungeWire>()
         val closed = LinkedBlockingQueue<Int>()
         val ws: WebSocket = http.newWebSocketBuilder().apply {
             cookie?.let { header("Cookie", it) }
             origin?.let { header("Origin", it) }
-        }.buildAsync(URI("ws://127.0.0.1:$at$path"), object : WebSocket.Listener {
+        }.buildAsync(URI("ws://127.0.0.1:$at/ws"), object : WebSocket.Listener {
             private val buffer = StringBuilder()
             override fun onText(webSocket: WebSocket, data: CharSequence, last: Boolean): CompletionStage<*>? {
                 buffer.append(data)
@@ -199,22 +199,6 @@ class LoungeServerTest {
         val me = http.send(HttpRequest.newBuilder(URI("$base/api/me")).header("Cookie", c).build(), HttpResponse.BodyHandlers.discarding()).statusCode()
         assertTrue(LoungeAuth.asksAgain(assertNotNull(back.closed.poll(5, TimeUnit.SECONDS)), me))
         Friend(cookie()).run { say(LoungeWire.Hi(nick = "Ash")); next<LoungeWire.Welcome>() }
-    }
-
-    /**
-     * The page of an app before this one knows no other word than the door's own: let go of without one, it said that the connection
-     * had closed, however often it was told to join again.
-     */
-    @Test
-    fun aPageOfBeforeThatIsNotKnownIsToldToReload() {
-        val before = Friend(cookie = null)
-        assertTrue("Reload" in before.next<LoungeWire.Rejected>().reason)
-        assertEquals(LoungeAuth.NOT_LET_IN, before.closed.poll(5, TimeUnit.SECONDS))
-        // One that asks for the passcode itself is told by the code alone, and so is another site's, which is told nothing.
-        for (friend in listOf(Friend(cookie = null, path = "/ws?${LoungeAuth.ASKS}"), Friend(cookie(), origin = "https://evil.example"))) {
-            assertEquals(LoungeAuth.NOT_LET_IN, friend.closed.poll(5, TimeUnit.SECONDS))
-            assertTrue(friend.heard.isEmpty())
-        }
     }
 
     @Test

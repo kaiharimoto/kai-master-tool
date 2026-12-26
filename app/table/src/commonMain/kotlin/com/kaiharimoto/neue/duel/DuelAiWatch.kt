@@ -3,7 +3,6 @@ package com.kaiharimoto.neue.duel
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import com.kaiharimoto.mastertool.core.duel.DuelGame
 import com.kaiharimoto.mastertool.core.duel.ai.DuelTriggers
 import com.kaiharimoto.mastertool.core.duel.ai.Watch
 
@@ -32,11 +31,8 @@ class DuelAiWatch(private val d: Duels) {
 
     /** The engine making Ai's moves while it acts, when it is the app's own search (E.3b): stamped on them. */
     var aiEngine: String? = null
-    /**
-     * Ends Ai's answer to the duel on the table, a cue's or a watch's, or the search's, set by the app: no other duel, nor a
-     * table put back, gets a late move of it. Whether an answer of Ai's was under way.
-     */
-    var endAnswer: (() -> Boolean)? = null
+    /** Ends Ai's answer to the duel on the table, a cue's or a watch's, set by the app: no other duel gets a late move of it. */
+    var endAnswer: (() -> Unit)? = null
     /** Stops Ai's answer, set by the page: Don't wait means Ai's late answer never lands (1.0.85). */
     var stopAi: (() -> Unit)? = null
 
@@ -67,43 +63,6 @@ class DuelAiWatch(private val d: Duels) {
     /** Moves were taken back under Ai's read mark (an undo that kept the talk after it): its next cue says so. */
     var aiTookBack = false
 
-    /**
-     * The table was put back by Undo or Redo, and the person has not moved on it since: nobody is cued on it (B1160). Cued at
-     * once, the app's turn was played again under the person's hand, and Undo could never go back past it.
-     */
-    var putBack by mutableStateOf(false)
-        private set
-
-    /** Undo or Redo put the table back: whatever Ai's seat was at for the table before it ends, and it waits for the person. */
-    fun tablePutBack() {
-        // An answer cut short is still owed: its turn is asked for again once the person has moved.
-        if (endAnswer?.invoke() == true) d.aiAskedTurn = -1
-        // A cue kept for when Ai is free was for that table; words the person typed to it are still theirs to have answered.
-        if (queuedCue?.second?.isBlank() == true) queuedCue = null
-        putBack = true
-    }
-
-    /** The duel read from its file with moves taken back stands as Undo left it. */
-    fun readBack() { putBack = d.game?.canRedo == true }
-
-    /** The person asked Ai's seat to go on from the table as it stands: the turn begun there is asked for. */
-    fun goOn() {
-        if (!putBack) return
-        putBack = false
-        d.game?.let { d.aiAskedTurn = it.state.turn }
-    }
-
-    /**
-     * The person moved on [before]. A turn of Ai's begun, or moves of its made, in what they took back are owed again; where
-     * all of it was put back by Redo, nothing is.
-     */
-    fun personMoved(before: DuelGame) {
-        if (!putBack) return
-        putBack = false
-        val gone = before.entries.drop(before.cursor)
-        if (d.aiAskedTurn > before.state.turn || gone.any { it.by?.byAi == true }) d.aiAskedTurn = -1
-    }
-
     /** Everything about Ai's answers let go: a new duel, a what-if, a replay, the network, another seat for Ai. */
     fun forgetTriggers(clearWatches: Boolean) {
         if (clearWatches) watches = emptyList()
@@ -120,7 +79,6 @@ class DuelAiWatch(private val d: Duels) {
         if (!byAi) endAnswer?.invoke()
         forgetTriggers(clearWatches = true)
         queuedCue = null
-        putBack = false
         d.aiAskedTurn = -1
     }
 
@@ -166,16 +124,10 @@ class DuelAiWatch(private val d: Duels) {
         d.opener.resumeTurn()
     }
 
-    /**
-     * The held phase change taken back (Undo): the once-watches it spent stand again, and Ai is not asked, or asked no more,
-     * about a change nobody makes.
-     */
+    /** The held phase change taken back (Undo): the once-watches it spent stand again. */
     fun dropHeld() {
         val h = held ?: return
         held = null
-        fired = emptyList()
-        if (aiAnswering) stopAi?.invoke()
-        aiAnswering = false
         if (h.spent.isNotEmpty()) watches = watches + h.spent.filter { w -> watches.none { it.id == w.id } }
     }
 

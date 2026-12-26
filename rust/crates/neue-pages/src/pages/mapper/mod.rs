@@ -176,42 +176,6 @@ fn moment(app: &App, m: &Mappers) -> Moment {
     mapper_view::moment(app.builder.deck_id.is_some(), m.loaded(), unreadable, boards, m.counted().is_some())
 }
 
-/// What is open of the page stands over the list where it has no room beside it, and beside it where it has: a tablet turned
-/// keeps it either way. Whether anything went from one to the other.
-fn over_the_list(app: &mut App) -> bool {
-    let phone = narrow(app);
-    let Some(m) = holder(app) else { return false };
-    if !phone {
-        let open = app.dialog_is::<dialogs::Tune>()
-            || app.dialog_is::<dialogs::Again>()
-            || app.dialog_is::<dialogs::Inspect>()
-            || stress::line_is_open(app);
-        if open {
-            app.shut::<dialogs::Tune>();
-            app.shut::<dialogs::Again>();
-            app.shut::<dialogs::Inspect>();
-            stress::shut_line(app);
-            app.with(|m: &mut Mappers, _| m.inspecting = false);
-        }
-        return open;
-    }
-    let listed = matches!(moment(app, m), Moment::Uncounted | Moment::Ready);
-    let boards = !matches!(m.tab, Tab::Puzzles | Tab::Training);
-    let tune = m.tab == Tab::Library && m.tuning && listed && !app.dialog_is::<dialogs::Tune>();
-    let again = boards && m.run_settings && listed && !app.dialog_is::<dialogs::Again>();
-    let line = m.tab == Tab::Stress && stress::has_line(m) && listed && !stress::line_is_open(app);
-    if tune {
-        app.open_dialog(dialogs::Tune::default());
-    }
-    if again {
-        app.open_dialog(dialogs::Again::default());
-    }
-    if line {
-        stress::show_line(app);
-    }
-    tune || again || line && stress::line_is_open(app)
-}
-
 /// `refusal(h)`: why a run cannot start now.
 fn refusal(app: &App, m: &Mappers) -> Option<String> {
     let reading = || Some("Reading the written effects".to_string());
@@ -298,7 +262,7 @@ fn teach(app: &mut App, at: usize) {
 
 /// `choose(key)`: a board read, beside the list or over it.
 fn choose(app: &mut App, key: &str) {
-    let phone = narrow(app);
+    let phone = app.builder.form.phone();
     app.with(|m: &mut Mappers, _| {
         m.selected = Some(key.to_string());
         m.inspecting |= phone;
@@ -653,14 +617,6 @@ fn coverage_of(app: &App) -> Option<DeckCoverage> {
 
 /// `BAR_ROOM`: the page's width, in dp, under which its tabs and its turns stand on the page and not in the bar.
 const BAR_ROOM: f32 = 1080.0;
-/// `PANES_ROOM`: the page's width, in dp, under which its panes are not one beside another.
-const PANES_ROOM: f32 = 840.0;
-
-/// Whether the page is a phone's, or a window's or an upright tablet's with no room for one pane beside another: what is
-/// chosen then opens over the list.
-fn narrow(app: &App) -> bool {
-    app.builder.form.phone() || app.held::<Mappers>().is_some_and(|m| m.narrow.get())
-}
 
 impl Page for Mapper {
     fn id(&self) -> PageId {
@@ -670,8 +626,6 @@ impl Page for Mapper {
     fn body(&self, kit: &Kit, app: &App, room: Room) -> Node {
         let Some(sheet) = Sheet::of(kit, app, self.writing.as_ref()) else { return Node::space() };
         let m = sheet.m;
-        m.narrow.set((room.width as f32 / kit.density) < PANES_ROOM);
-        let sheet = Sheet { phone: narrow(app), ..sheet };
         let moment = moment(app, m);
         let mut above = Vec::new();
         if parts::headed_under(kit, app, room, BAR_ROOM) {
@@ -804,7 +758,6 @@ impl Page for Mapper {
         if holder(app).is_some_and(|m| m.tab == Tab::Training) {
             changed |= training::follow(app, self.on.is_none_or(|(tab, ..)| tab != Tab::Training));
         }
-        changed |= over_the_list(app);
         let Some(m) = holder(app) else { return changed };
         let on = (m.tab, m.first, m.chosen_show);
         let selected = m.selected.clone();
@@ -876,7 +829,7 @@ impl Mapper {
             }
         } else if let Some(cards) = on.strip_prefix(STARTER) {
             let cards: Vec<i32> = cards.split(',').filter_map(|c| c.parse().ok()).collect();
-            let phone = narrow(app);
+            let phone = app.builder.form.phone();
             app.with(|m: &mut Mappers, _| {
                 m.starter = Some(cards);
                 m.inspecting |= phone && kind == TapKind::Tap;
@@ -946,7 +899,7 @@ fn back(app: &App) -> Option<Step> {
 
 /// The weights and filters unfolded beside the library, or over it on a phone.
 fn tune(app: &mut App, on: Option<bool>) {
-    let phone = narrow(app);
+    let phone = app.builder.form.phone();
     let open = app.with(|m: &mut Mappers, _| {
         m.tuning = on.unwrap_or(!m.tuning);
         m.tuning
@@ -973,7 +926,7 @@ fn chose(app: &mut App, drawn: Option<&Drawn<'_>>, name: &str) -> bool {
                 m.run_settings = !m.run_settings;
                 m.run_settings
             });
-            if open && narrow(app) {
+            if open && app.builder.form.phone() {
                 app.open_dialog(dialogs::Again::default());
             }
         }
@@ -1123,7 +1076,7 @@ fn keyed(app: &mut App, action: DeskAction) -> bool {
         DeskAction::MapperStop if tab(app) == Tab::Training && training::pause(app) => {}
         DeskAction::MapperStop => app.with(|m: &mut Mappers, _| m.stop()),
         DeskAction::MapperDenser | DeskAction::MapperLooser => {
-            let phone = narrow(app);
+            let phone = app.builder.form.phone();
             app.with(|m: &mut Mappers, _| {
                 if m.tab == Tab::Library {
                     let boards = m.ordered().len();

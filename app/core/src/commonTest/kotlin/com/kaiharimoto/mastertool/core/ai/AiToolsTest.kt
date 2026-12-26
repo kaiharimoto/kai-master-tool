@@ -329,14 +329,6 @@ class AiToolsTest {
     }
 
     @Test
-    fun aFamilyNotYetNamedComesBeforeAModelThatIsNotForWords() {
-        val listed = listOf("aqa", "veo-3", "paper-lamp", "gemini-9-robotics-er", "gemini-9-pro")
-        assertEquals("gemini-9-pro", Providers.recommended(Providers.gemini, listed))
-        assertEquals(listOf("paper-lamp", "gemini-9-pro"), Providers.chatModels(listed))
-        assertEquals("paper-lamp", Providers.recommended(Providers.gemini, listOf("aqa", "paper-lamp")))
-    }
-
-    @Test
     fun aRefusalSentInAListIsStillSaidInWords() {
         val google = """[{"error":{"code":400,"message":"API key not valid.","status":"INVALID_ARGUMENT"}}]"""
         assertEquals("HTTP 400: API key not valid.", OpenAiWire.errorMessage(400, google))

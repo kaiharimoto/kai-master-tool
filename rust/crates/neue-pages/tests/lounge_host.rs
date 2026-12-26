@@ -18,7 +18,7 @@ use neue_core::duel::lounge::lounge_wire::{
     RoomSet, Said, Say, Side, Siding, Sit, Swap, Table,
 };
 use neue_core::duel::lounge::rooms::SEEN;
-use neue_core::duel::net::duel_wire::{ALWAYS, Intent, Look, SetWindows, TakeBack, Update, Wire};
+use neue_core::duel::net::duel_wire::{Intent, TakeBack, Update, Wire};
 use neue_core::duel::state::{PileKind, ZoneKind};
 use neue_core::duel::verbs::{CardKind, DuelCardInfo, DuelCatalog};
 use neue_core::duel::view::ViewCard;
@@ -449,7 +449,7 @@ fn an_end_stands_a_while_before_it_is_written_down_and_a_slip_is_taken_back() {
     l.opens();
     l.does(ASH, vec![life(0, 0)]);
     let words = |l: &mut Lounge| l.took(KIM).into_iter().filter_map(said).map(|s| s.text).collect::<Vec<_>>();
-    assert!(words(&mut l).iter().any(|w| w.contains("take it back within 10 seconds: Ctrl Z, or /undo in the log")));
+    assert!(words(&mut l).iter().any(|w| w.starts_with("The game is over. If that was a slip")));
     l.wait(5);
     assert!(l.host.results.is_empty());
     l.say(ASH, &LoungeWire::Table(Table { wire: Wire::TakeBack(TakeBack { ask: true, yes: false }) }));
@@ -1283,30 +1283,4 @@ fn the_largest_message_is_answered_within_a_moment() {
         l.heard.clear();
     }
     l.game();
-}
-
-/// A Deck laid open is answered to whoever opened it and to nobody else, and said again it is answered to nobody: it cost
-/// everybody at the table the whole table each time. How much waits for a player is theirs alone.
-#[test]
-fn what_a_player_sets_for_their_own_screen_is_sent_to_nobody_else() {
-    let mut l = Lounge::new();
-    let decks = l.table();
-    l.deals(&decks);
-    l.opens();
-    let look = |open| LoungeWire::Table(Table { wire: Wire::Look(Look { open }) });
-    for who in [ASH, MIRA, KIM] {
-        l.took(who);
-    }
-    for (open, answers) in [(true, 1), (true, 0), (false, 1), (false, 0)] {
-        l.say(MIRA, &look(open));
-        let told: Vec<_> = l.took(MIRA).into_iter().filter_map(update).collect();
-        assert_eq!(told.len(), answers, "{open}");
-        assert!(told.iter().all(|u| u.deck.is_some() == open));
-        assert!(l.took(ASH).is_empty() && l.took(KIM).is_empty());
-    }
-    let windows = SetWindows { windows: ALWAYS.into() };
-    l.say(MIRA, &LoungeWire::Table(Table { wire: Wire::SetWindows(windows) }));
-    assert!([ASH, MIRA, KIM].into_iter().all(|who| l.took(who).is_empty()));
-    l.does(ASH, vec![life(0, 7000)]);
-    assert_eq!(l.last(ASH, update).waiting_for, Some(1), "and it holds");
 }

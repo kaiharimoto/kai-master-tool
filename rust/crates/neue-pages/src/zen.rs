@@ -18,7 +18,7 @@ use neue_core::motion::desk_lean::{self, LeanField};
 use neue_core::motion::lean_pose::{LeanPose, MAX_DEGREES};
 use neue_core::motion::zen::{self as motion, Homes, ZenArrangement, ZenHome, ZenMembership, ZenPhase, ZenStage};
 use neue_kit::kit::{ActionStyle, Kit};
-use neue_kit::layout::{Along, Bias, Fade, Layer, Modifier, Node, Painter, Rect, Seen, kotlin_round};
+use neue_kit::layout::{Bias, Fade, Layer, Modifier, Node, Painter, Rect, Seen, kotlin_round};
 use neue_kit::press::Press;
 use neue_kit::tokens::tokens;
 use skia_safe::M44;
@@ -1171,8 +1171,7 @@ fn row(kit: &Kit, app: &App) -> Node {
         words.push(action("Put the cards back", HOME));
     }
     let round = kit.px(tokens().grid.pane as f32);
-    // A phone has no room for all the words on one line, so they go on to another, against the same edge (B966).
-    Node::flow(kit.px(tokens().grid.gutter as f32), Along::At(Bias::END), 0, words)
+    Node::row(kit.px(tokens().grid.gutter as f32), Bias::CENTER, words)
         .outside(vec![Modifier::Named(ROW.into()), Modifier::Padding(round, round, round, round)])
 }
 

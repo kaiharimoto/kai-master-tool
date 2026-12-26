@@ -71,23 +71,11 @@ interface TableNet {
     fun answerTakeBack(yes: Boolean)
     fun leave()
 
-    /** A player who is not at their seat, by the name the table has for them, and what became of them; null when all are there. */
-    val absent: String? get() = null
-
     /** What this player is asked before the table is left, once [leave] was pressed and until it is answered; null when nothing is. */
     val leaving: String? get() = null
 
     /** The answer to [leaving]: left, or stayed at. */
     fun answerLeaving(yes: Boolean) = Unit
-
-    /** The guest's table with its own Deck shut, its cards backs whatever lies open on this screen; null where this is no guest. */
-    val closed: DuelGame? get() = null
-
-    /** What is in the guest's own Deck was told, and is on [remote]. */
-    val deckTold: Boolean get() = false
-
-    /** This player's own Deck lies open on their screen, or does no more. Whether the table tells what is in it. */
-    fun looks(open: Boolean): Boolean = true
 
     /** A guest's moves, sent to the host; false when they could not be. */
     fun ask(actions: List<DuelAction>): Boolean
@@ -97,11 +85,6 @@ interface TableNet {
 
     /** Asks the other player to let this one take back its last move. */
     fun askTakeBack()
-
-    companion object {
-        /** What whoever only watches a room is told, as they press what is a player's. */
-        const val WATCHING = "You are watching: sit down to play"
-    }
 }
 
 /** No network: a table on this screen alone (and the browser's, until it sits at a Lounge room). */

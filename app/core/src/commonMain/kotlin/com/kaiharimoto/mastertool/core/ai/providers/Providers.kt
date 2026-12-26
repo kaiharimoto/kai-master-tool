@@ -263,9 +263,7 @@ object Providers {
                 .sortedWith(compareBy<String> { it.contains("preview") || it.contains("exp") }.thenByDescending { it })
                 .firstOrNull()?.let { return it }
         }
-        // None of those named: one of the same family before whatever stands first in the list.
-        val families = provider.prefer.map { it.substringBefore('-') }
-        return usable.firstOrNull { m -> families.any { m.contains(it, ignoreCase = true) } } ?: usable.firstOrNull()
+        return usable.firstOrNull()
     }
 
     /** What a model list offers for chat: embeddings, speech, live voice, images and moderation left out. */
@@ -274,7 +272,7 @@ object Providers {
         NOT_CHAT.any { it in m }
     }.distinct()
 
-    private val NOT_CHAT = listOf("embed", "whisper", "tts", "dall-e", "moderation", "image", "audio", "transcribe", "realtime", "-live", "search-preview", "davinci", "babbage", "aqa", "veo-", "lyria", "sora", "robotics", "computer-use")
+    private val NOT_CHAT = listOf("embed", "whisper", "tts", "dall-e", "moderation", "image", "audio", "transcribe", "realtime", "-live", "search-preview", "davinci", "babbage")
 
     /** How to install a CLI on [os], as a command to copy. */
     fun install(provider: Provider, os: DesktopOs): List<String> = when (provider.wire) {

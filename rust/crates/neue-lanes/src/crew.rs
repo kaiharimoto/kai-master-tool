@@ -2,7 +2,6 @@
 //! `crew-claims`, `crew-profile`, `crew-routes`, `crew-schedules` and `crew-review`.
 
 use crate::sums::hex_text;
-use neue_core::ai::chat::{self, AiSession};
 use neue_core::ai::chat::{ChatTurn, Part, Role, ToolResult};
 use neue_core::ai::crew::agent_role::{self, AgentRole};
 use neue_core::ai::crew::claim_board::{self, Claim, ClaimBoard};
@@ -729,15 +728,6 @@ fn scheduled(input: &Value) -> Value {
 pub fn crew_schedules(input: &Value) -> Value {
     match text(input, "op") {
         "file" => json!({ "ok": scheduled(input) }),
-        "report" => {
-            let log = crew_log::read(text(input, "log"));
-            json!([true, false].map(|live| schedules::report(&crew_fold::fold(&log, live))))
-        }
-        "reported" => {
-            let run: AiSession = kotlinx::decode(text(input, "run"), &chat::SESSION_JSON).expect("a run");
-            let after = schedules::reported(&run, "Found.", 77);
-            json!([schedules::owed(&run), kotlinx::encode(&after, &chat::SESSION_JSON).expect("written")])
-        }
         "rhythm" => json!(schedules::rhythm(maybe(input, "words"))),
         "ahead-ticks" => json!(schedules::AHEAD_TICKS),
         "rhythm-words" => json!(schedules::rhythm_words(int(input, "minutes"))),

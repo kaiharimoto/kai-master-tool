@@ -7,7 +7,6 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import com.kaiharimoto.mastertool.core.async.Background
 import com.kaiharimoto.mastertool.core.async.thread
-import com.kaiharimoto.mastertool.core.present.record.CameraFrames
 import com.kaiharimoto.mastertool.core.present.record.SyntheticCamera
 import com.kaiharimoto.mastertool.core.present.record.WavWriter
 import com.kaiharimoto.neue.platform.LiveCamera
@@ -95,7 +94,7 @@ internal fun Frame.bgra(): Bgra? {
 /**
  * A camera's frames written into a Matroska file as MJPEG (1.1.13): cheap to make while the person talks, and read
  * back frame by frame when the take is rendered. Each frame is placed at its moment on the take's clock — a frame
- * the camera was late with stands where it arrived, and of two in one slot the second goes into the next ([CameraFrames.place]).
+ * the camera was late with stands where it arrived, and two in one slot keep the first.
  */
 internal class CameraWriter(file: File, private val width: Int, private val height: Int) {
     private val recorder = FFmpegFrameRecorder(file, width, height, 0).apply {
@@ -112,7 +111,8 @@ internal class CameraWriter(file: File, private val width: Int, private val heig
 
     @Synchronized
     fun write(frame: Bgra, atMs: Long) {
-        val slot = CameraFrames.place(atMs, last, FPS) ?: return
+        val slot = (atMs * FPS + 500) / 1000
+        if (slot <= last) return
         last = slot
         recorder.frameNumber = slot.toInt()
         recorder.recordImage(frame.width, frame.height, Frame.DEPTH_UBYTE, 4, frame.stride, avutil.AV_PIX_FMT_BGRA, ByteBuffer.wrap(frame.bytes))

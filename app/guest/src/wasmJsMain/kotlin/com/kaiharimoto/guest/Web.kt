@@ -1,18 +1,12 @@
 package com.kaiharimoto.guest
 
-import com.kaiharimoto.mastertool.core.duel.lounge.LoungeAuth
 import com.kaiharimoto.mastertool.core.duel.lounge.LoungeCodec
 import com.kaiharimoto.mastertool.core.duel.lounge.LoungeWire
-import com.kaiharimoto.mastertool.core.ydk.DeckFile
 import kotlinx.browser.document
 import kotlinx.browser.localStorage
 import kotlinx.browser.window
 import kotlinx.coroutines.await
 import kotlin.js.Promise
-import kotlin.js.unsafeCast
-import org.khronos.webgl.ArrayBuffer
-import org.khronos.webgl.Int8Array
-import org.khronos.webgl.toByteArray
 import org.w3c.dom.CloseEvent
 import org.w3c.dom.HTMLAnchorElement
 import org.w3c.dom.HTMLInputElement
@@ -34,7 +28,7 @@ class LoungeSocket(onOpen: () -> Unit, private val onHear: (LoungeWire) -> Unit,
 
     init {
         val scheme = if (window.location.protocol == "https:") "wss" else "ws"
-        ws = WebSocket("$scheme://${window.location.host}/ws?${LoungeAuth.ASKS}")
+        ws = WebSocket("$scheme://${window.location.host}/ws")
         ws.onopen = { onOpen() }
         ws.onmessage = { event: MessageEvent ->
             event.data?.toString()?.let(LoungeCodec::decode)?.let(onHear)
@@ -71,7 +65,7 @@ object Kept {
     }
 }
 
-/** The browser's file chooser: the words of the deck file chosen, read as the apps read it ([DeckFile]), handed to [onText]. */
+/** The browser's file chooser: the text of the file chosen, handed to [onText]. */
 fun chooseText(accept: String, onText: (name: String, text: String) -> Unit) {
     val input = document.createElement("input") as HTMLInputElement
     input.type = "file"
@@ -84,9 +78,8 @@ fun chooseText(accept: String, onText: (name: String, text: String) -> Unit) {
         val file = input.files?.get(0)
         if (file != null) {
             val reader = FileReader()
-            // Its bytes, never the browser's own reading of them: that takes a file in UTF-16 for UTF-8 (B873).
-            reader.onload = { onText(file.name, reader.result?.unsafeCast<ArrayBuffer>()?.let { DeckFile.text(Int8Array(it).toByteArray()) }.orEmpty()) }
-            reader.readAsArrayBuffer(file)
+            reader.onload = { onText(file.name, reader.result?.toString().orEmpty()) }
+            reader.readAsText(file)
         }
     }
     input.click()

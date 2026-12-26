@@ -1,7 +1,7 @@
 //! What the policy asks of the crews and writes down for them (`AiHost.run`, `dispatch`, `CrewReviews`): under a double that
 //! remembers all it is told, over tools that only say what reached them, so that nothing but the policy is judged here.
 
-use neue_pages_common as common;
+mod common;
 
 use std::sync::{Arc, Mutex};
 use std::task::Poll;

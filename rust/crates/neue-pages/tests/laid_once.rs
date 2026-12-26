@@ -5,7 +5,7 @@
 //! `NEUE_LAID="World wheel" valgrind --tool=callgrind --collect-atstart=no --toggle-collect='*laid_once::counted*'
 //! <the test's program> --ignored --exact what_each_takes`
 
-use neue_pages_common as common;
+mod common;
 
 use common::hands::Hands;
 use common::shootout::{self as made_up, Ask};

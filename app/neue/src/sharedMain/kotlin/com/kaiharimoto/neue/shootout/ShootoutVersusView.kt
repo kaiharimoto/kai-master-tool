@@ -267,25 +267,6 @@ private fun VersusTrial(h: NeueHolders, phone: Boolean) {
         return
     }
     var hint by remember { mutableStateOf<Answer?>(null) }
-    if (lyingDown(h)) {
-        val theirs = v.theirShown(d)
-        HandsBeside(
-            h, ShootoutWords.situation(d.proposal.stratum, bench.opponentName), d, oneHand = theirs == null,
-            handsModifier = Modifier.swipeToAnswer(onHint = { hint = it }, onAnswer = v::answer),
-            hands = {
-                HandsLying(h, v.myShown(d), theirs, v::drawMine, v::drawTheirs)
-                SwipeHint(hint, bench.alone)
-            },
-            more = {
-                Action("Stop and see the results", v::stop, Modifier.align(Alignment.End), enabled = !v.thinking, reason = "Thinking")
-                Words(progressLine(h), quiet = true, maxLines = 2)
-                if (v.sessionMs >= VersusRun.SESSION_MS) Words("Ten minutes in: a good place to stop. Every answer is kept.")
-            },
-        ) {
-            AnswerList(v.thinking, v::answer, bench.alone)
-        }
-        return
-    }
     Column(
         Modifier.fillMaxSize().padding(horizontal = if (phone) 12.dp else 32.dp, vertical = if (phone) 10.dp else 16.dp),
         verticalArrangement = Arrangement.spacedBy(if (phone) 8.dp else 12.dp),
@@ -297,13 +278,18 @@ private fun VersusTrial(h: NeueHolders, phone: Boolean) {
         if (phone) Words(progressLine(h), quiet = true, maxLines = 2)
         if (v.sessionMs >= VersusRun.SESSION_MS) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Words("Ten minutes in: a good place to stop. Every answer is kept.", Modifier.weight(1f, fill = false))
+                Words("Ten minutes in: a good place to stop. Every answer is kept.")
                 Action("Stop and see the results", v::stop)
             }
         }
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().swipeToAnswer(onHint = { hint = it }, onAnswer = v::answer)) {
             VersusHands(h, d, maxWidth, maxHeight, phone)
-            SwipeHint(hint, bench.alone)
+            // The answer a swipe would give, in Medium over the hands on a ground that stands over them (§6.9).
+            hint?.let { a ->
+                Box(Modifier.align(Alignment.TopCenter).holdOver().padding(horizontal = 12.dp, vertical = 6.dp)) {
+                    Words(ShootoutWords.label(a, bench.alone), medium = true, maxLines = 1)
+                }
+            }
         }
         ReadingStrip(s.reading)
         Words(ShootoutWords.question(bench.alone))

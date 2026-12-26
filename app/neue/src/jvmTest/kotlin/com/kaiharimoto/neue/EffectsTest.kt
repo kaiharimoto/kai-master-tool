@@ -16,7 +16,6 @@ import com.kaiharimoto.mastertool.core.duel.effects.FxPaths
 import com.kaiharimoto.mastertool.core.duel.effects.FxRead
 import com.kaiharimoto.mastertool.core.duel.effects.FxReviews
 import com.kaiharimoto.mastertool.core.duel.effects.FxStatus
-import com.kaiharimoto.mastertool.core.files.WholeFiles
 import com.kaiharimoto.mastertool.core.model.Card
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.model.Deck
@@ -384,27 +383,5 @@ class EffectsTest {
         const val SQUIRE = 900_000_203
         const val BROKEN = 900_000_204
         const val NEWER = 900_000_205
-    }
-
-    /** A compiled copy that cannot be kept, which can be made again, ended the reading with every other card's effect (B1085). */
-    @Test
-    fun aCompiledCopyThatCannotBeKeptEndsNothing() = runBlocking {
-        val s = setup()
-        val dir = File(s.data, FxPaths.FOLDER).also { it.mkdirs() }
-        File(dir, "$HERALD.js").writeText(heraldJs)
-        File(dir, "$BROKEN.js").writeText(heraldJs.replace("$HERALD", "$BROKEN"))
-        val place = WholeFiles.place
-        WholeFiles.place = { from, to -> if (to.name == "$HERALD.json") throw java.io.IOException("held") else place(from, to) }
-        try {
-            s.effects.reloadNow()
-        } finally {
-            WholeFiles.place = place
-        }
-        assertEquals(setOf(HERALD, BROKEN), s.effects.entries.keys)
-        assertEquals(1, s.effects.entries[HERALD]?.script?.effects?.size, "it is there to play all the same")
-        assertFalse(File(dir, "$HERALD.json").exists())
-        assertTrue(File(dir, "$BROKEN.json").isFile)
-        s.effects.reloadNow()
-        assertTrue(File(dir, "$HERALD.json").isFile, "and is kept at the next reading")
     }
 }

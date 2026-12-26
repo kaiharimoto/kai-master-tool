@@ -31,7 +31,7 @@ use neue_core::input::back_chain::{BackFlags, Unwind};
 use neue_core::kotlin;
 use neue_core::settings::settings_catalog::{self as catalog, SettingsFamily, SettingsMatch, SettingsTopic};
 use neue_kit::kit::{ActionStyle, Kit, Role};
-use neue_kit::layout::{Bias, Constraints, INFINITY, Modifier, Node, measure};
+use neue_kit::layout::{Bias, INFINITY, Modifier, Node};
 use neue_kit::press::Press;
 use neue_kit::reader::{Is, What};
 use neue_kit::tokens::tokens;
@@ -61,8 +61,6 @@ const ROW: &str = "settings:row:";
 /// Under this many dp a page is a phone's (`compact`), from the next its numerals have a module of their own (`wide`), and
 /// from the last the settings start on the page's second half.
 const COMPACT: f32 = 800.0;
-/// The least room, in dp, the search has beside *Topics*.
-const SEARCHED: f32 = 140.0;
 const WIDE: f32 = 1200.0;
 const HALVES: f32 = 1680.0;
 
@@ -413,7 +411,6 @@ impl Page for Settings {
 
     fn edits(&mut self, app: &mut App, change: &mut dyn FnMut(&mut Field)) -> bool {
         lab::edits(app, change)
-            || lounge::edits(app, change)
             || running::edits(app, change)
             || parts::edits(&mut self.writing, change)
             || self.forms.edits(change)
@@ -549,14 +546,8 @@ impl Sheet<'_> {
         if at.compact {
             let words = if page.picking { "Done" } else { "Topics" };
             let topics = kit.action(words, ActionStyle { opens: !page.picking, ..PLAIN }).pressing(Press::new(TOPICS));
-            // The search has a line of its own where the topics would leave it no room to be read in.
-            let beside =
-                measure(&topics, Constraints::up_to(INFINITY, INFINITY)).bounds.width + self.px(grid.gutter as f32);
-            let top = if crate::parts::under(kit, room.width - 2 * across - beside, SEARCHED) {
-                Node::column(0, Bias::START, vec![self.search(), self.flush(topics)])
-            } else {
-                Node::row(self.px(grid.gutter as f32), Bias::CENTER, vec![self.search().weighted(1.0, true), topics])
-            };
+            let top =
+                Node::row(self.px(grid.gutter as f32), Bias::CENTER, vec![self.search().weighted(1.0, true), topics]);
             let rest = if page.picking {
                 self.scrolled(INDEX, self.index(at)).with(Modifier::FillMaxWidth)
             } else {

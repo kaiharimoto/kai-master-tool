@@ -13,7 +13,7 @@ use neue_ai::crews::carry_on::opening;
 use neue_ai::talk::{Begin, Desk, Inbox, Talk, Talker, Told, Work};
 use neue_ai::talks::Talks;
 use neue_ai::traces::Traces;
-use neue_core::ai::agent_loop::{AgentEvent, BackendEvent, TurnRequest};
+use neue_core::ai::agent_loop::{BackendEvent, TurnRequest};
 use neue_core::ai::ai_tools;
 use neue_core::ai::chat::{self, AiSession, ChatTurn, Part, Role, ToolResult};
 use neue_core::ai::crew::crew_carry_on::{self, BY, LEAD};
@@ -49,12 +49,8 @@ fn run(
     asked: &Asked,
     mind: impl Fn(&TurnRequest) -> BackendEvent + Send + 'static,
 ) -> (Talk, mpsc::Receiver<()>) {
-    runs(room, session, asked, Box::new(move |request, _, emit| emit(mind(request))))
-}
-
-/// The same on a model that answers as `answers` does.
-fn runs(room: &Room, session: &AiSession, asked: &Asked, answers: Round) -> (Talk, mpsc::Receiver<()>) {
     let stop = Stop::new();
+    let answers: Round = Box::new(move |request, _, emit| emit(mind(request)));
     let model = Model { rounds: vec![answers].into(), asked: asked.clone(), stop: stop.clone(), own_loop: false };
     let (woken, wakes) = mpsc::channel();
     let woken = Mutex::new(woken);
@@ -243,38 +239,6 @@ fn a_stop_an_error_and_another_conversation_end_the_crews_run() {
     assert_eq!(why(&room, "s-left").as_deref(), Some("its conversation was no longer the one in the panel"));
     std::thread::sleep(Duration::from_millis(100));
     assert!(held(&room.desk.cues).is_empty());
-}
-
-/// The app closed while the root answers: it is cut off, to be cued again. Asked something once its swarm's run is over, it is a
-/// chat like any other, and what it had said is kept.
-#[test]
-fn the_app_closed_leaves_a_swarm_at_work_cut_off_and_keeps_the_words_of_one_that_is_over() {
-    for over in [false, true] {
-        let room = Room::new();
-        room.crews.begin("s-closed", &free(&[])).expect("begun");
-        if over {
-            room.crews.root_done("s-closed", None);
-            until("its run over", || room.crews.of("s-closed").is_over());
-        }
-        let hold = Stop::new();
-        let held_on = hold.clone();
-        let answers: Round = Box::new(move |_, _, emit| {
-            let on = emit(BackendEvent::TextDelta("There were".into()));
-            while !held_on.wait(Duration::from_millis(5)) && !held_on.stopped() {}
-            on
-        });
-        let (talk, _wakes) = runs(&room, &asking("s-closed", "How many?"), &Asked::default(), answers);
-        until("a word", || {
-            std::iter::from_fn(|| talk.next()).any(|told| matches!(told, Told::Event(AgentEvent::Text(_))))
-        });
-        let left = talk.leave().expect("it answered");
-        assert!(talk.leave().is_none(), "once");
-        hold.stop();
-        let said: Vec<String> = left.turns.iter().map(ChatTurn::text).collect();
-        let kept: &[&str] = if over { &["How many?", "There were \u{2026}"] } else { &["How many?"] };
-        assert_eq!(said, kept, "over: {over}");
-        assert_eq!(room.crews.of("s-closed").is_over(), over, "no Stop of the person's");
-    }
 }
 
 /// What the root spends is the crew's budget's, read before its next tool; spent, no part of it goes on.

@@ -411,8 +411,6 @@ internal object ParityStored {
         """{"phoneDockStop":"FULL","phoneCardSize":"COMPACT"}""", """{"textScale":1.2}""", """{"textScale":1.225}""", """{"textScale":0}""",
         """{"textScale":3}""", """{"textScale":1.075}""", """{"window":{"x":0,"y":0,"width":1023,"height":900}}""",
         """{"window":{"x":5,"y":6,"width":1024,"height":680,"maximised":true}}""", """{"window":{"x":0,"y":0,"width":2000,"height":679.9}}""",
-        """{"window":{"x":0,"y":0,"width":320,"height":240}}""", """{"window":{"x":0,"y":0,"width":2000,"height":239.9}}""",
-        """{"window":{"x":0,"y":0,"width":319.9,"height":900}}""",
         """{"legalAsOf":" 2024-01-01 "}""", """{"legalAsOf":"2024-1-1"}""", """{"legalAsOf":"2024-01-01x"}""", """{"genesysCap":5}""",
         """{"genesysCap":5000}""", """{"genesysCap":100}""",
         """{"ai":{"name":"   "}}""", """{"ai":{"name":"  A very long name for the assistant here  "}}""",

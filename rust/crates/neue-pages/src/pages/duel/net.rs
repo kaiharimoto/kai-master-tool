@@ -29,7 +29,6 @@ use neue_core::kotlin;
 
 use super::duels::Duels;
 use super::look;
-use super::open_deck::OpenDeck;
 use super::room::{ROOMS_OWN, Room};
 use super::setup;
 use super::store::Kept;
@@ -73,8 +72,6 @@ const AT_ONCE: usize = 32;
 /// `DuelNet.HELLO_MS`: how long a device that found the table has to give its code.
 const HELLO: Duration = Duration::from_secs(10);
 /// Why whoever is at the seat, or at the door, is turned away.
-/// What whoever only watches a room is told, as they press what is a player's.
-pub(super) const WATCHING: &str = "You are watching: sit down to play";
 const SILENT: &str = "The table heard nothing. Join again with its code.";
 const TAKEN: &str = "A duel is in play at this table.";
 const NO_CODE: &str = "The code is not this table's.";
@@ -122,10 +119,6 @@ pub struct Net {
     pub peer: Option<String>,
     /// The guest's table: the host's duel as its seat sees it, made again from every update.
     pub remote: Option<DuelGame>,
-    /// This guest's own Deck, when it lies open here.
-    pub(super) deck: OpenDeck,
-    /// The guest has theirs open on their screen, and is told what is in it.
-    guest_looks: bool,
     /// The log as the guest was sent it.
     pub lines: Vec<Line>,
     /// Who a response window waits on, as the guest was told.
@@ -193,8 +186,6 @@ impl Default for Net {
             code: None,
             peer: None,
             remote: None,
-            deck: OpenDeck::default(),
-            guest_looks: false,
             lines: Vec::new(),
             remote_waiting: None,
             asked: None,
@@ -243,7 +234,7 @@ impl Net {
         self.peer.as_deref().unwrap_or("The other player")
     }
 
-    pub(super) fn say(&mut self, wire: &Wire) {
+    fn say(&mut self, wire: &Wire) {
         if let Some(room) = &mut self.room {
             return room.asks(wire.clone());
         }
@@ -583,12 +574,6 @@ impl Duels {
                 self.problem = Some(format!("{them} would rather you did not take it back"));
             }
             Wire::SetWindows(set) => self.net.guest_windows.clone_from(&set.windows),
-            // Said again, it is nothing.
-            Wire::Look(look) if look.open == self.net.guest_looks => {}
-            Wire::Look(look) => {
-                self.net.guest_looks = look.open;
-                self.send_update(app, self.net.host_asked.then_some(0));
-            }
             Wire::Bye => {
                 self.says(format!("{} left the table.", self.net.them()));
                 self.net.hang_up(None);
@@ -636,10 +621,9 @@ impl Duels {
         self.net.sat = true;
         self.net.sent_to = 0;
         self.net.heard = 0;
-        self.net.guest_looks = false;
         let host_name = self.net.host_seat.as_ref().map(|s| s.name.clone()).unwrap_or_default();
         let token = self.net.guest_token.clone().unwrap_or_default();
-        self.net.say(&Wire::Welcome(Welcome { seat: 1, token, host_name, proto: duel_wire::PROTO, looks: true }));
+        self.net.say(&Wire::Welcome(Welcome { seat: 1, token, host_name, proto: duel_wire::PROTO }));
         self.send_update(app, None);
     }
 
@@ -650,7 +634,7 @@ impl Duels {
         if !self.is_theirs(g) {
             return Err("The host has put another duel on the table".into());
         }
-        let actions = duel_host::resolve(&g.state, 1, g.header.seed, &intent.actions(), intent.deck.as_deref())?;
+        let actions = duel_host::resolve(&g.state, 1, g.header.seed, &intent.actions())?;
         let late = duel_host::late(g, 1, &actions, intent.seen).map_err(|thrown| thrown.what.to_string())?;
         if let Some(why) = late {
             return Err(why.into());
@@ -722,13 +706,11 @@ impl Duels {
     fn send_update(&mut self, app: &App, take_back_from: Option<i32>) {
         let Some(g) = self.game.as_ref().filter(|g| self.net.link.is_some() && self.is_theirs(g)) else { return };
         let from = self.net.sent_to.min(g.cursor);
-        let pool = self.pool(app);
-        let sent = duel_host::update(g, Some(1), from, g.header.seed, &pool, take_back_from);
-        let deck = self.net.guest_looks.then(|| duel_host::deck(&g.state, 1, &pool));
+        let sent = duel_host::update(g, Some(1), from, g.header.seed, &self.pool(app), take_back_from);
         let cursor = g.cursor;
         match sent {
             Ok(update) => {
-                self.net.say(&Wire::Update(Update { heard: Some(self.net.heard), deck, ..update }));
+                self.net.say(&Wire::Update(Update { heard: Some(self.net.heard), ..update }));
                 self.net.sent_to = cursor;
             }
             Err(thrown) => self.unsaid.push(format!("The other player was not sent the table: {}", thrown.what)),
@@ -907,8 +889,6 @@ impl Duels {
                 self.net.peer = Some(peer);
                 self.net.sat = true;
                 self.net.arrived = true;
-                self.net.deck.tells = welcome.looks;
-                self.looks_again();
             }
             Wire::Update(update) => self.shown_by_the_host(update),
             // The host left, or put another duel there: this seat's table stays as it was last sent.
@@ -935,7 +915,6 @@ impl Duels {
                 return;
             }
         }
-        self.told_of_the_deck(&w, &header);
         let first = w.lines.first().map_or(w.cursor, |l| l.i);
         self.net.lines.retain(|l| l.i < first && l.i < w.cursor);
         self.net.lines.extend(w.lines);
@@ -963,14 +942,14 @@ impl Duels {
     /// `ask(actions)`: a guest's moves, asked of the host.
     pub(super) fn ask_the_host(&mut self, actions: &[DuelAction]) -> bool {
         if self.watching() {
-            self.problem = Some(WATCHING.into());
+            self.problem = Some("You are watching: sit down to play".into());
             return false;
         }
         if self.net.link.is_none() && !self.in_room() {
             self.problem = Some("Not connected to the table".into());
             return false;
         }
-        let Some(intent) = self.net.asks.intent(actions, self.net.force_next, self.net.deck.names()) else {
+        let Some(intent) = self.net.asks.intent(actions, self.net.force_next) else {
             self.problem = Some(asked::ON_ITS_WAY.into());
             return false;
         };
@@ -1041,7 +1020,6 @@ impl Duels {
         self.net.joining = None;
         if self.net.guest() {
             self.net.remote = None;
-            self.net.deck = OpenDeck::default();
             self.net.lines = Vec::new();
             self.bottom = 0;
             self.turned();
@@ -1120,7 +1098,7 @@ impl Duels {
                 app.waker.wake();
             }
         }
-        heard | self.looks_in_the_deck(app)
+        heard
     }
 
     /// `autoPass`: a window that waits on this player answers itself after so many seconds, when they asked for that.

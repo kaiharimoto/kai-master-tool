@@ -1,7 +1,6 @@
 package com.kaiharimoto.mastertool.core.duel.match
 
 import com.kaiharimoto.mastertool.core.ai.LearnTools
-import com.kaiharimoto.mastertool.core.duel.ai.AiCue
 import com.kaiharimoto.mastertool.core.duel.effects.goldfish.GoldfishKit
 
 import com.kaiharimoto.mastertool.core.ai.AgentEvent
@@ -105,10 +104,10 @@ class AgentPlayer(
         // or a model that binds its thinking to the conversation (Opus 5.5, Fable 5.1) refuses every later cue, and the
         // prompt cache is lost each time. A conversation grown long starts a new page instead, the cue's table its all.
         val fresh = page > 0 || session.turns.isNotEmpty()
-        session = session.copy(turns = session.turns + ChatTurn.user(text, at = now()).copy(by = AiCue.BY), updatedAt = now())
+        session = session.copy(turns = session.turns + ChatTurn.user(text, at = now()), updatedAt = now())
         if (fresh && Compaction.estimate(system, session.turns.drop(page), specs) > pageAt()) {
             page = session.turns.size - 1
-            session = session.copy(turns = session.turns.dropLast(1) + ChatTurn.user(NEW_PAGE + "\n\n" + text, at = now()).copy(by = AiCue.BY))
+            session = session.copy(turns = session.turns.dropLast(1) + ChatTurn.user(NEW_PAGE + "\n\n" + text, at = now()))
         }
         var spent = Usage()
         spentInCue = spent

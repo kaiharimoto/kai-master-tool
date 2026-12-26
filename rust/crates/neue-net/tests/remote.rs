@@ -1008,47 +1008,6 @@ fn a_line_with_no_end_closes_the_connection() {
     assert!(line.read().expect("an answer").starts_with(r#"{"refused""#));
 }
 
-/// A signed message that comes a byte at a time is heard as it is, and another phone is answered meanwhile. Somebody in the
-/// window who says their request so slowly is hung up on at the end of the handshake's own time, paired with nothing.
-#[test]
-fn a_byte_at_a_time_is_heard_and_holds_up_nobody() {
-    let one = Open::new();
-    let (phone, stays) = (Phone::new(&one.print()), Phone::new(&one.print()));
-    one.pair(&phone);
-    one.pair(&stays);
-    let (mut line, mut other) = (Raw::new(&one, &phone), Raw::new(&one, &stays));
-    let nonce = line.nonce();
-    other.nonce();
-    let signed = phone.sign("start", &start_id("slowly", 30), &nonce, now());
-    for (at, byte) in encode(&start("slowly", 30, Some(signed))).bytes().chain(*b"\n").enumerate() {
-        line.0.write_all(&[byte]).and_then(|()| line.0.flush()).expect("said");
-        if at == 40 {
-            other.send(&encode(&stop()));
-            assert_eq!(other.read().as_deref(), Some(r#"{"ok":"done"}"#));
-        }
-    }
-    assert_eq!((line.read().as_deref(), one.applied()), (Some(r#"{"ok":"done"}"#), 2));
-    let code = one.window();
-    let late = Phone::new(&one.print());
-    let proof = identity::base64(&remote_pairing::proof(&code.secret, &print(&late.who)));
-    let request = Request { name: "Slow".into(), proof, approval_key: identity::base64(&late.approval_public()) };
-    let mut line = Raw::new(&one, &late);
-    let began = Instant::now();
-    // Forty milliseconds a byte: more than ten seconds of them.
-    for byte in remote_pairing::encode(&request).expect("words").bytes() {
-        if line.0.write_all(&[byte]).and_then(|()| line.0.flush()).is_err() {
-            break;
-        }
-        thread::sleep(Duration::from_millis(40));
-    }
-    assert!(line.read().is_none() && began.elapsed() < Duration::from_secs(30));
-    assert_eq!(one.devices().len(), 2);
-    // And one that says more than a request may be, at once.
-    let mut line = Raw::new(&one, &late);
-    line.send(&"x".repeat(remote_pairing::MOST + 1));
-    assert!(line.read().is_none() && one.devices().len() == 2 && one.server.window_left() > 0);
-}
-
 /// `aFullListRefusesPairing`.
 #[test]
 fn a_full_list_refuses_pairing() {
