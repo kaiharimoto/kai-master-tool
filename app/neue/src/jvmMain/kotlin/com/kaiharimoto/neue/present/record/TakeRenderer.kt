@@ -22,9 +22,11 @@ import com.kaiharimoto.mastertool.core.present.record.EncoderPick
 import com.kaiharimoto.mastertool.core.present.record.RenderPlan
 import com.kaiharimoto.mastertool.core.present.record.Take
 import com.kaiharimoto.mastertool.core.present.record.TakeEvent
+import com.kaiharimoto.mastertool.core.present.record.TakeNames
 import com.kaiharimoto.mastertool.core.present.record.WavReader
 import com.kaiharimoto.neue.cards.ArtWaits
 import com.kaiharimoto.neue.cards.LocalArtWaits
+import com.kaiharimoto.neue.platform.DiagnosticLog
 import com.kaiharimoto.neue.platform.RenderProgress
 import com.kaiharimoto.neue.platform.RenderRequest
 import com.kaiharimoto.neue.platform.RenderResult
@@ -76,7 +78,8 @@ object TakeRenderer {
         } catch (e: CancellationException) {
             RenderResult.Cancelled
         } catch (e: Throwable) {
-            RenderResult.Failed(e.message ?: e::class.simpleName.orEmpty())
+            DiagnosticLog.event("a take's video ended: $e")
+            RenderResult.Failed(TakeNames.words(e) ?: TakeNames.NOT_MADE)
         } finally {
             thread.close()
         }
@@ -293,7 +296,7 @@ internal class VideoEncoder private constructor(private val recorder: FFmpegFram
                     r.start()
                     return VideoEncoder(r, file) to codec
                 } catch (e: Throwable) {
-                    tried += "$codec (${e.message?.take(80)})"
+                    tried += "$codec (${TakeNames.why(e).take(80)})"
                     runCatching { r.release() }
                     file.delete()
                 }
