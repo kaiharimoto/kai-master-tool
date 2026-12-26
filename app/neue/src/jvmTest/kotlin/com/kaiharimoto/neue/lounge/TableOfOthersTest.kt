@@ -13,9 +13,11 @@ import com.kaiharimoto.mastertool.core.duel.DuelCatalog
 import com.kaiharimoto.mastertool.core.duel.DuelHeader
 import com.kaiharimoto.mastertool.core.duel.PileKind
 import com.kaiharimoto.mastertool.core.duel.SeatSetup
+import com.kaiharimoto.mastertool.core.duel.ai.DuelBrief
 import com.kaiharimoto.mastertool.core.duel.lounge.LoungeWire
 import com.kaiharimoto.mastertool.core.duel.lounge.RoomTable
 import com.kaiharimoto.mastertool.core.duel.lounge.Viewer
+import com.kaiharimoto.mastertool.core.duel.match.CueKind
 import com.kaiharimoto.mastertool.core.duel.net.Wire
 import com.kaiharimoto.mastertool.core.prefs.AiConnection
 import com.kaiharimoto.neue.NeueHolders
@@ -23,9 +25,11 @@ import com.kaiharimoto.neue.TestHolders
 import com.kaiharimoto.neue.duel.Cue
 import com.kaiharimoto.neue.duel.Duels
 import com.kaiharimoto.neue.duel.OfflineNet
+import com.kaiharimoto.neue.duel.TableDoor
 import com.kaiharimoto.neue.duel.TableNet
 import com.kaiharimoto.neue.duel.cueAi
 import com.kaiharimoto.neue.duel.matches
+import com.kaiharimoto.neue.effects.goldfishKit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -103,6 +107,17 @@ class TableOfOthersTest {
         assertEquals(TableNet.THEIRS_TO_KEEP, h.duel.keepRefusal)
         client.lost()
         assertNull(h.duel.keepRefusal)
+    }
+
+    /** A line made for this screen's duel, and a move thought out for it, go to no other table. */
+    @Test
+    fun nothingMeantForTheOwnDuelIsPlayedAtATableOfOthers() = main {
+        own()
+        val door = TableDoor(h, 1, CueKind.PLAY, h.goldfishKit(), DuelBrief.SELF, "search-v0")
+        sitsDown()
+        assertFalse(h.duel.playOut(listOf("lp me -100"), 0, 0).played)
+        assertTrue(door.ops("lp me -100").second)
+        assertTrue(moves().isEmpty(), "${moves()}")
     }
 
     /** Its player sat across there: this screen's own table is seen from its first seat again, not from the other's. */
