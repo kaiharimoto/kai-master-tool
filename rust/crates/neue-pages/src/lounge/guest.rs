@@ -46,9 +46,6 @@ const TRIES_FOR: i64 = 3 * 60_000;
 const PAUSES: [i64; 5] = [1_000, 2_000, 4_000, 8_000, 15_000];
 /// Said to whoever comes back later than that.
 const SEAT_GONE: &str = "You were away longer than a seat is kept, which is three minutes. If it is still free, sit down again in the Lobby.";
-const FETCHING: &str = "Fetching the cards";
-/// Said when they did not come: the page goes on without them.
-const NO_CARDS: &str = "The cards did not come from kai's computer, so their names and pictures are missing. Open Lobby or Decks to ask again.";
 /// The page's own row, in dp, and a phone's second.
 const ROW: f32 = 48.0;
 const SECOND: f32 = 40.0;
@@ -172,8 +169,6 @@ pub struct Guest {
     nick: String,
     code: String,
     problem: Option<String>,
-    /// The passcode was given, and the door has not answered.
-    entering: bool,
     /// The socket is open.
     open: bool,
     /// The door said this page is another version's: joining again fetches it anew. Never else, for a door that is closed has no
@@ -206,7 +201,6 @@ impl Held for Guest {
             nick: String::new(),
             code: String::new(),
             problem: None,
-            entering: false,
             left: None,
             outdated: false,
             refused: false,
@@ -277,9 +271,6 @@ impl Guest {
     }
 
     fn answered(&mut self, app: &mut App, answer: Answer) {
-        if matches!(answer, Answer::Entered(..) | Answer::Me(_)) {
-            self.entering = false;
-        }
         match answer {
             Answer::Me(status) if std::mem::take(&mut self.refused) => {
                 if lounge_auth::asks_again(lounge_auth::NOT_LET_IN, status) {
@@ -306,14 +297,10 @@ impl Guest {
             }
             Answer::Entered(_, words) => self.no_passcode(words),
             Answer::Cards(text) => {
-                match text.as_deref().and_then(cards::read) {
-                    Some(cards) => app.builder.renew_pool(neue_core::search::card_index::CardIndex::build(cards)),
-                    None => app.notes.say(Note::new(NO_CARDS).lasting(12_000)),
+                if let Some(cards) = text.as_deref().and_then(cards::read) {
+                    app.builder.renew_pool(neue_core::search::card_index::CardIndex::build(cards));
                 }
-                // Asked for again from inside, they change nothing of where one is.
-                if self.stage == Stage::Loading(FETCHING) {
-                    self.comes_in();
-                }
+                self.comes_in();
             }
             Answer::Opened => {
                 self.open = true;
@@ -345,7 +332,7 @@ impl Guest {
     /// The cards, unless they are here.
     fn wants_cards(&mut self, app: &App) {
         self.writing = None;
-        self.stage = Stage::Loading(FETCHING);
+        self.stage = Stage::Loading("Fetching the cards");
         if app.builder.cards.size() == 0 {
             self.asks.push(Asks::Cards);
         } else {
@@ -557,13 +544,7 @@ impl Guest {
         let primary = ActionStyle { primary: true, ..ActionStyle::default() };
         let (does, words, why) =
             if code { (COME_IN, "Come in", "Type the passcode first") } else { (JOIN, "Join", "Type a name first") };
-        // Kotlin's page says nothing until the answer is here, which through a tunnel can be seconds.
-        let (words, off) = if self.entering {
-            ("Coming in\u{2026}", Some("kai's computer is asked"))
-        } else {
-            (words, none.then_some(why))
-        };
-        parts.push(act(kit, does, words, primary, off).outside(vec![kit.flush_start()]));
+        parts.push(act(kit, does, words, primary, none.then_some(why)).outside(vec![kit.flush_start()]));
         let (width, pad) = (kit.px(NARROW), kit.px(24.0));
         middle(Node::column(kit.px(16.0), Bias::START, parts).outside(vec![
             Modifier::WidthIn(0, width),
@@ -660,8 +641,7 @@ impl Guest {
     /// The passcode given, or the name.
     fn goes_in(&mut self) {
         match self.stage {
-            Stage::Passcode if !kotlin::is_blank(&self.code) && !self.entering => {
-                (self.entering, self.problem) = (true, None);
+            Stage::Passcode if !kotlin::is_blank(&self.code) => {
                 self.asks.push(Asks::Enter(json!({ "passcode": self.code }).to_string()));
             }
             Stage::Name => {
@@ -700,10 +680,6 @@ impl Guest {
             _ => {
                 if let Some(screen) = at(SCREEN) {
                     self.screen = [Screen::Lobby, Screen::Decks, Screen::Table][screen.min(2)];
-                    self.decks.deleting = None;
-                    if app.builder.cards.size() == 0 {
-                        self.asks.push(Asks::Cards);
-                    }
                 } else if let Some(sight) = at(SEES).filter(|at| *at < SIGHTS.len()) {
                     self.sight = sight;
                     self.asks.push(Asks::Keep(SIGHT, Some(SIGHTS[sight].0.to_string())));

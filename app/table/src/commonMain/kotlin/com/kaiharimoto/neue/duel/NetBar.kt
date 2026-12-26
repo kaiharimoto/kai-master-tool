@@ -10,10 +10,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.layout.Placeable
-import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.kaiharimoto.neue.kit.Action
 import com.kaiharimoto.neue.kit.Label
@@ -64,78 +60,30 @@ fun NetBar(h: TableHost, duels: Duels, overlay: Boolean = false) {
     if (overlay && !waits) return
     // Over the table on the ground held for it, with no edge (NEUE-UI §6.9); what waits on this player is in Medium, the
     // answer to give last.
-    val asked = duels.takeBackAsked != null && duels.takeBackAsked != me
-    LineOrTwo(
+    Row(
         Modifier.fillMaxWidth().heightIn(min = 40.dp).then(if (overlay) Modifier.holdOver() else Modifier).padding(start = 12.dp, end = 4.dp),
-        gap = 10.dp,
-        label = { if (duels.network.linked) Label("Online", quiet = waiting != me) },
-        rest = { Words(duels.netStatus ?: "", maxLines = 1) },
-        said = {
-            duels.netCode?.takeIf { duels.role == Duels.NetRole.HOST && duels.peer == null }?.let { Words(it, Modifier.holdsKey(it), medium = true) }
-            when {
-                asked -> Words("$peer asks to take back their last move", medium = true)
-                waiting == me -> Words("$peer waits: respond, or pass", medium = true)
-                waiting != null -> Words("Waiting for $peer to respond")
-            }
-        },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        if (duels.network.linked) Label("Online", quiet = waiting != me)
+        Words(duels.netStatus ?: "", Modifier.weight(1f), maxLines = 1)
+        duels.netCode?.takeIf { duels.role == Duels.NetRole.HOST && duels.peer == null }?.let { Words(it, Modifier.holdsKey(it), medium = true) }
         when {
-            asked -> {
+            duels.takeBackAsked != null && duels.takeBackAsked != me -> {
+                Words("$peer asks to take back their last move", medium = true)
                 Action("No", { duels.answerTakeBack(false) })
                 Action("Allow", { duels.answerTakeBack(true) }, primary = true)
             }
             waiting == me -> {
+                Words("$peer waits: respond, or pass", medium = true)
                 Action("Respond", { duels.answerWindow(respond = true) })
                 Action("Pass", { duels.answerWindow(respond = false) })
             }
-            waiting != null -> Action("Go on anyway", { duels.forceNext = true; duels.problem = "Your next move goes ahead" })
-        }
-        if (!overlay && duels.network.canLeave) Action("Leave", { duels.leave() })
-    }
-}
-
-/**
- * [label], [rest], [said] and [answers] across one line, [gap] apart, [rest] in what the others leave. Where they leave none,
- * the answers have a line of their own under what is asked, and [rest] is not said: on a phone the last of them had no width,
- * so nobody could answer (B960).
- */
-@Composable
-private fun LineOrTwo(
-    modifier: Modifier,
-    gap: Dp,
-    label: @Composable () -> Unit,
-    rest: @Composable () -> Unit,
-    said: @Composable () -> Unit,
-    answers: @Composable () -> Unit,
-) {
-    val parts = listOf(label, rest, said, answers).map<_, @Composable () -> Unit> { part ->
-        { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(gap)) { part() } }
-    }
-    Layout(contents = parts, modifier = modifier) { (first, second, third, last), room ->
-        val apart = gap.roundToPx()
-        val free = Constraints(maxWidth = room.maxWidth)
-        val name = first.first().measure(free)
-        val keys = last.first().measure(free)
-        val asks = third.first().maxIntrinsicWidth(Constraints.Infinity)
-        fun taken(width: Int) = if (width > 0) width + apart else 0
-        val left = room.maxWidth - taken(name.width) - taken(asks) - taken(keys.width)
-        val whole = left >= 0
-        val words = third.first().measure(Constraints(maxWidth = if (whole) asks else (room.maxWidth - taken(name.width)).coerceAtLeast(0)))
-        val what = second.first().measure(Constraints(maxWidth = left.coerceAtLeast(0)))
-        val line = maxOf(name.height, words.height, if (whole) maxOf(what.height, keys.height) else 0)
-        val tall = maxOf(room.minHeight, if (whole) line else line + keys.height)
-        layout(room.maxWidth, tall) {
-            val top = (tall - if (whole) line else line + keys.height) / 2
-            fun put(it: Placeable, x: Int, y: Int = top, among: Int = line) = it.place(x, y + Alignment.CenterVertically.align(it.height, among))
-            put(name, 0)
-            if (whole) {
-                put(what, taken(name.width))
-                put(words, room.maxWidth - taken(keys.width) - words.width)
-                put(keys, room.maxWidth - keys.width)
-            } else {
-                put(words, taken(name.width))
-                put(keys, room.maxWidth - keys.width, top + line, keys.height)
+            waiting != null -> {
+                Words("Waiting for $peer to respond")
+                Action("Go on anyway", { duels.forceNext = true; duels.problem = "Your next move goes ahead" })
             }
         }
+        if (!overlay && duels.network.canLeave) Action("Leave", { duels.leave() })
     }
 }

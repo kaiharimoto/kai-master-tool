@@ -1,7 +1,7 @@
 //! The deck's groups edited on their rows and drawn up on the deck (`GroupsPanel.kt`), by a mouse, by the keys and by a finger.
 #![allow(clippy::expect_used, clippy::panic)] // A test says what is missing by failing.
 
-use neue_pages_common as common;
+mod common;
 
 use common::window::Window;
 use neue_core::deck::deck_groups::DeckGroup;

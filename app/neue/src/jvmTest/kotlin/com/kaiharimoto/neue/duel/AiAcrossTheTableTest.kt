@@ -7,16 +7,10 @@ import com.kaiharimoto.mastertool.core.ai.Part
 import com.kaiharimoto.mastertool.core.ai.StopReason
 import com.kaiharimoto.mastertool.core.ai.TurnRequest
 import com.kaiharimoto.mastertool.core.ai.Usage
-import com.kaiharimoto.mastertool.core.duel.DuelAction
 import com.kaiharimoto.mastertool.core.duel.DuelHeader
-import com.kaiharimoto.mastertool.core.duel.Provenance
 import com.kaiharimoto.mastertool.core.duel.SeatSetup
 import com.kaiharimoto.mastertool.core.duel.ai.Combo
 import com.kaiharimoto.mastertool.core.duel.ai.DuelBrief
-import com.kaiharimoto.mastertool.core.duel.coach.Judged
-import com.kaiharimoto.mastertool.core.duel.coach.Mark
-import com.kaiharimoto.mastertool.core.duel.coach.ReviewBook
-import com.kaiharimoto.mastertool.core.duel.coach.Way
 import com.kaiharimoto.mastertool.core.duel.search.Prior
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.model.Deck
@@ -193,22 +187,5 @@ class AiAcrossTheTableTest {
         assertTrue("Quiet Harbour" in odds && "Lantern Parade" !in odds, odds)
         assertTrue(with(DuelBrief.SELF, null).asks("hand_odds", "condition" to "Ungrouped>=1").isError)
         assertTrue("Lantern Parade" in with(DuelBrief.FULL, "deck-other").asks("hand_odds", "condition" to "Ungrouped>=1", "deck_id" to "deck-lanterns").content)
-    }
-
-    /** B437: a review of a replay kept of the duel in play names what the person holds and has Set. */
-    @Test
-    fun aReviewOfTheDuelInPlayIsReadOnceItEnds() = runBlocking {
-        val h = table(DuelBrief.SELF)
-        val set = Judged(4, 0, Provenance.PERSON, played = "Set the Kettle", best = "Attack", drop = 22.0, mark = Mark.BLUNDER.name, ways = listOf(Way("Attack", 0.0), Way("Set the Kettle", 22.0)))
-        withContext(Dispatchers.Main) {
-            h.duel.aiEngaged = true
-            h.reviews.put(ReviewBook("r9", duel = "e1", decisions = listOf(set)))
-            h.reviews.put(ReviewBook("r8", duel = "another", decisions = listOf(set)))
-        }
-        val now = h.asks("duel_review", "replay" to "r9")
-        assertTrue(now.isError && "Kettle" !in now.content, now.content)
-        assertTrue("Kettle" in h.asks("duel_review", "replay" to "r8").content, "another duel's is read")
-        withContext(Dispatchers.Main) { h.duel.act(DuelAction.Concede(0), 0) }
-        assertTrue("Kettle" in h.asks("duel_review", "replay" to "r9").content)
     }
 }

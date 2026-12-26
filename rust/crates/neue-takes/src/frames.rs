@@ -57,18 +57,10 @@ impl Writer {
 
     /// `write(jpeg, atMs)`: kept when its slot is free, and whether it was: not when the camera is quicker than [`FPS`], nor
     /// when a late picture's moment comes before the last.
-    ///
-    /// One whose slot was taken by the picture before it is put into the next, and never further: pictures come two at a time
-    /// where a system runs its timers together, and one of each two was thrown away (B1071).
     pub fn write(&mut self, jpeg: &[u8], at: i64) -> io::Result<bool> {
-        let mut own = slot(at);
-        let mut at = at;
-        if own < self.last {
+        let own = slot(at);
+        if own <= self.last {
             return Ok(false);
-        }
-        if own == self.last {
-            own += 1;
-            at = own * 1_000 / FPS;
         }
         let length = u32::try_from(jpeg.len()).ok().filter(|_| jpeg.len() <= MOST_BYTES);
         let length = length.ok_or_else(|| io::Error::other(format!("a picture of {} bytes", jpeg.len())))?;

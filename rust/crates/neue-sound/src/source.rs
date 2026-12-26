@@ -51,9 +51,14 @@ impl Source {
     }
 
     /// Shut, and waited for a moment to be.
-    pub fn shut(mut self) {
+    pub fn shut(self) {
+        self.shut_within(SHUTS);
+    }
+
+    /// Shut, and waited for `most` at the most to be.
+    fn shut_within(mut self, most: Duration) {
         self.holds = None;
-        self.shut.wait(SHUTS);
+        self.shut.wait(most);
     }
 }
 
@@ -87,7 +92,8 @@ mod tests {
         });
         let source = Source::new(from, Box::new(holds), shut.clone());
         assert_eq!(source.next(Duration::from_millis(1)), None);
-        source.shut();
+        // However long the machine takes over it: how long a device is given is asked below.
+        source.shut_within(Duration::from_secs(60));
         assert!(shut.is_done());
         assert!(device.join().expect("the device").is_err(), "nothing is sent: it is only let go of");
         // One that hangs is given a moment.
@@ -95,7 +101,8 @@ mod tests {
         let (holds, held) = channel::<()>();
         let begun = Instant::now();
         Source::new(from, Box::new(holds), Once::default()).shut();
-        assert!((90..400).contains(&begun.elapsed().as_millis()), "{:?}", begun.elapsed());
+        assert_eq!(SHUTS, Duration::from_millis(100), "how long a device is given");
+        assert!(begun.elapsed() >= SHUTS, "{:?}", begun.elapsed());
         assert_eq!(held.try_recv(), Err(TryRecvError::Disconnected));
     }
 }

@@ -228,15 +228,3 @@ A cloud worker ported how Ai is connected, what it is allowed, and the dialogs o
 - **Not mended**: beside an app of before, the newer of two such changes still stands alone. After long tangles a line taken out can
   come back.
 
-
-## A setting only the newest app knows, beside an app that strips it (25 December, on r62-book's B117 at `e0036d047`)
-
-- **Played** (`neue-pages/src/sync/tests/three_versions.rs`): two of this app and a made-up one that drops four fields and sends the
-  rest back, as Kotlin 1.3.7 does, in all six orders. Before: a field within a setting, a Prep's and a web's went back to their
-  defaults on both, with nobody editing anything. A setting of the first level stayed, and went out with no later edit.
-- **Now** (`Items::known`, `filled`, `window::made_alone`): a field this app writes for what came, and that is not in what came, is one
-  its sender does not know, so this device's own stands and goes out again with its next edit. What a person takes out of a list or a
-  map is in neither, and goes. Nothing goes to and fro.
-- **What a new field needs**: a value always, in a web (an empty one is not written there). Decks are not covered.
-- **The hole left**, held by a test: changed on one device and stripped before another looked, that other's next edit says its older
-  word for it. The stripped version names what it was made of (`bases`): reading the field from there would mend it, in the engine.

@@ -785,7 +785,7 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
         if (!secret) add(
             "Open deck: “${state.deckName}” (${state.deckId?.let { "id $it" } ?: "never saved"}${if (state.dirty) ", unsaved changes" else ""}) — " +
                 "main ${state.deck.main.size}, extra ${state.deck.extra.size}, side ${state.deck.side.size}; " +
-                (state.unjudged?.let { "not checked yet: $it" } ?: if (v.isLegal) "legal in ${state.rulesInForce.words()}" else "${v.errors.size} rule problems in ${state.rulesInForce.words()}") +
+                (if (v.isLegal) "legal in ${state.rulesInForce.words()}" else "${v.errors.size} rule problems in ${state.rulesInForce.words()}") +
                 (web?.let { "; in the web “${it.name}” (id ${it.id})" } ?: ""),
         )
         pinned?.takeIf { it.deckId != state.deckId }?.let {

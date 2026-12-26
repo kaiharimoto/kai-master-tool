@@ -14,39 +14,6 @@ fn moments(reader: &Reader) -> Vec<i64> {
     reader.entries().iter().map(|entry| entry.at).collect()
 }
 
-/// The moments of the pictures kept of a camera whose pictures come at `moments`.
-fn kept_of(moments: &[i64]) -> Vec<i64> {
-    let dir = tempfile::tempdir().expect("a folder");
-    let path = dir.path().join("camera.frames");
-    let mut writer = Writer::new(&path).expect("begun");
-    for at in moments {
-        writer.write(b"one", *at).expect("written");
-    }
-    writer.close().expect("closed");
-    Reader::open(&path).expect("whole").entries().iter().map(|entry| entry.at).collect()
-}
-
-/// Where a system runs its timers together a camera's pictures come in twos, and one of each two was thrown away: a take of
-/// fifteen pictures a second, as both of GitHub's Macs made on 25 December.
-#[test]
-fn pictures_that_come_two_at_a_time_are_both_kept() {
-    let pairs: Vec<i64> = (0..45).flat_map(|i| [i * 200 / 3, i * 200 / 3 + 1]).collect();
-    let kept = kept_of(&pairs);
-    assert_eq!(kept.len(), 90, "{kept:?}");
-    assert!(kept.windows(2).all(|two| frames::slot(two[1]) == frames::slot(two[0]) + 1), "one a slot: {kept:?}");
-    assert!(
-        kept.iter().zip(&pairs).all(|(kept, came)| (0..=34).contains(&(kept - came))),
-        "none early, none later than one slot"
-    );
-    // A camera twice as quick still leaves thirty a second, and never runs ahead of the clock.
-    let quick: Vec<i64> = (0..180).map(|i| i * 50 / 3).collect();
-    let kept = kept_of(&quick);
-    assert!((89..=92).contains(&kept.len()), "{} of three seconds", kept.len());
-    assert!(kept.last().is_some_and(|last| last - quick[179] <= 34), "{kept:?}");
-    // Three at once are two: the third is as late as a picture nobody would miss.
-    assert_eq!(kept_of(&[100, 100, 100]).len(), 2);
-}
-
 #[test]
 fn pictures_are_kept_in_their_slots_and_read_back_in_order() {
     let dir = tempfile::tempdir().expect("a folder");
@@ -54,16 +21,16 @@ fn pictures_are_kept_in_their_slots_and_read_back_in_order() {
     let mut writer = Writer::new(&path).expect("begun");
     let kept =
         [(0, 0), (1, 10), (2, 100), (3, 80), (4, 133)].map(|(n, at)| writer.write(&picture(n), at).expect("written"));
-    // The second is in the first's thirtieth of a second and goes into the next, and the fourth's moment is behind the last.
-    assert_eq!((kept, writer.count()), ([true, true, true, false, true], 4));
+    // The second is in the first's thirtieth of a second, and the fourth's moment is behind the last.
+    assert_eq!((kept, writer.count()), ([true, false, true, false, true], 3));
     writer.close().expect("closed");
     assert!(frames::is_frames(&path));
     let mut reader = Reader::open(&path).expect("one of these");
-    assert_eq!(moments(&reader), [0, 33, 100, 133]);
-    for (i, n) in [0, 1, 2, 4].into_iter().enumerate() {
+    assert_eq!(moments(&reader), [0, 100, 133]);
+    for (i, n) in [0, 2, 4].into_iter().enumerate() {
         assert_eq!(reader.read(i).expect("read"), picture(n));
     }
-    assert!(reader.read(4).is_err());
+    assert!(reader.read(3).is_err());
 }
 
 #[test]

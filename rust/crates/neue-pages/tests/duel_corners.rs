@@ -1,6 +1,6 @@
 //! The small print of the hands and keys on the duel's table: what each leaves behind it, and what it must not do besides.
 
-use neue_pages_common as common;
+mod common;
 
 use common::table::{Table, zone};
 use neue_core::board::board_card::CardPosition;

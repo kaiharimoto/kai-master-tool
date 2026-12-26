@@ -1,7 +1,7 @@
 //! What a hand's own edit of a guide writes, and what it leaves alone, by Kotlin's tests' own names: `GuideTextEditTest`,
 //! `KeyTaglineSaveTest`, `GuideHomeSaveTest` and `GuideHomePageTest`. Every card and guide here is made up.
 
-use neue_pages_common as common;
+mod common;
 
 use neue_core::ai::report::book::book_flow::{BookFlow, Decks, Known, Scroll};
 use neue_core::ai::report::book::book_grid;

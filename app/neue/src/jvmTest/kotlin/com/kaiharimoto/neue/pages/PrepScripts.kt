@@ -173,9 +173,25 @@ internal class PrepScript(private val n: Int, h: NeueHolders, test: ComposeUiTes
         return null
     }
 
+    /** [text]'s days by how far off they are, and those in digits alone: a field that takes nothing else has a day that was typed into it. */
+    private fun days(text: String): String {
+        val whole = (-60..60).fold(near(text)) { said, n -> said.replace(inDays(n).replace("-", ""), "<today${if (n < 0) "$n" else "+$n"} in digits>") }
+        return counts().fold(whole) { said, count -> said.replace(Regex("\\b$count\\b"), COUNT) }
+    }
+
+    /** What the players' field keeps of a day that was typed into it: its first five digits, which are others in another month. */
+    private fun counts(): Set<String> = (-60..60).map { inDays(it).replace("-", "").take(5) }.toSet()
+
+    /** The same in what a press answers and what is said of it. */
+    private fun days(e: JsonElement): JsonElement = when (e) {
+        is JsonPrimitive -> if (e.isString) JsonPrimitive(days(e.content)) else e
+        is JsonArray -> JsonArray(e.map(::days))
+        is JsonObject -> e
+    }
+
     /** Ids and moments, which are another at every run, and days by how far off they are. */
     private fun same(e: JsonElement): JsonElement = when (e) {
-        is JsonPrimitive -> if (e.isString) JsonPrimitive(near(met(e.content))) else if ((e.longOrNull ?: 0) > 1_000_000_000_000) JsonPrimitive("<now>") else e
+        is JsonPrimitive -> if (e.isString) JsonPrimitive(days(met(e.content))) else if (e.content in counts()) JsonPrimitive(COUNT) else if ((e.longOrNull ?: 0) > 1_000_000_000_000) JsonPrimitive("<now>") else e
         is JsonArray -> JsonArray(e.map(::same))
         is JsonObject -> JsonObject(e.mapValues { same(it.value) })
     }
@@ -193,7 +209,7 @@ internal class PrepScript(private val n: Int, h: NeueHolders, test: ComposeUiTes
     private fun left(): Map<String, Any?> {
         read()
         val doc = Json { encodeDefaults = true }.encodeToJsonElement(PrepDoc.serializer(), h.prep.doc) as JsonObject
-        return mapOf("words" to words(page).filterNot { it.startsWith("Checked against ") }.map { if (it.matches(CLOCK)) "<clock>" else near(it) }, "presses" to others().joinToString("") { if (off(it)) "0" else "1" }) + doc.mapValues { same(it.value) }
+        return mapOf("words" to words(page).filterNot { it.startsWith("Checked against ") }.map { if (it.matches(CLOCK)) "<clock>" else days(it) }, "presses" to others().joinToString("") { if (off(it)) "0" else "1" }) + doc.mapValues { same(it.value) }
     }
 
     fun played(): String {
@@ -226,7 +242,7 @@ internal class PrepScript(private val n: Int, h: NeueHolders, test: ComposeUiTes
             settled()
             val said = said()
             val now = left()
-            lines += BuilderScripts.json(listOf(step, answer, said, changed(was, now))).toString()
+            lines += JsonArray(listOf(BuilderScripts.json(step), days(BuilderScripts.json(answer)), days(BuilderScripts.json(said)), BuilderScripts.json(changed(was, now)))).toString()
             was = now
         }
         return "{\"script\":$n${if (phone) ",\"phone\":true" else ""},\"on\":$on,\"kept\":${PrepScripts.which(n)},\"steps\":[\n" + lines.joinToString(",\n") + "\n]}"
@@ -242,6 +258,9 @@ internal class PrepScript(private val n: Int, h: NeueHolders, test: ComposeUiTes
 
 /** Tall enough for the whole of every tab: what is scrolled away cannot be pressed with the right button. */
 private const val TALL = 4000
+
+/** A day's first five digits, in the players' field and in what is kept of it. */
+private const val COUNT = "<a day's five digits>"
 
 /** What is prepared for, and a file of scripts. */
 internal object PrepScripts {

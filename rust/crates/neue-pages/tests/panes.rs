@@ -2,7 +2,7 @@
 //! narrow, and every word of the deck's row and the pool's head pressed as a window presses it (`docs/rust/R7.md`).
 #![allow(clippy::expect_used, clippy::panic)] // A test says what is missing by failing.
 
-use neue_pages_common as common;
+mod common;
 
 use common::hands::Hands;
 use neue_pages::builder::{self, Arrangement, BuilderState, Form, Selection};

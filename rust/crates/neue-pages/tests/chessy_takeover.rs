@@ -4,7 +4,7 @@
 //! left when it ends.
 #![cfg(target_os = "linux")]
 
-use neue_pages_common as common;
+mod common;
 
 use std::cell::RefCell;
 use std::path::PathBuf;

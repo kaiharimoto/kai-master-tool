@@ -275,8 +275,6 @@ jobs:
         run: |
           set -euo pipefail
           [ -n "$GOOGLE_OAUTH_CLIENT_ID" ] && [ -n "$GOOGLE_OAUTH_CLIENT_SECRET" ] || { echo "::error::no Google registration: Drive would not sync"; exit 1; }
-          # What is fetched may be asked for again; what is signed is signed once.
-          "$GITHUB_WORKSPACE/tools/rewrite/gradle-again.sh" "$RUNNER_TEMP/fetched.log" -p apk readyToSign -PneueTakesOver="$VERSION"
           gradle -p apk assembleTakesOver -PneueTakesOver="$VERSION" --console=plain 2>&1 | tee "$RUNNER_TEMP/build.log"
           grep -q 'BUILD SUCCESSFUL' "$RUNNER_TEMP/build.log"
           mkdir -p "$RUNNER_TEMP/out"
@@ -306,9 +304,6 @@ jobs:
   start-desk:
     name: Start (${{ matrix.name }})
     needs: desk
-    # A trial that fails on one system still shows the others' packages starting. Nothing is published past a failure: the job after
-    # needs every one of these, and every package too.
-    if: ${{ !cancelled() }}
     strategy:
       fail-fast: false
       matrix:

@@ -4,6 +4,7 @@
 use super::proposal::{Compare, PickerSettings, Proposal, Rate, Reason};
 use super::targets::Targets;
 use crate::kotlin::random::Random;
+use crate::shootout::math::everywhere::exp;
 use crate::shootout::math::logistic::Logistic;
 use crate::shootout::model::decks::Decks;
 use crate::shootout::model::fitter::Fit;
@@ -46,7 +47,7 @@ struct Reading<'f> {
 impl<'f> Reading<'f> {
     fn new(spec: &ModelSpec, fit: &'f Fit) -> Self {
         let l = spec.layout();
-        let doubt = |at: usize| (2.0 * (fit.noise_sd[at] * fit.noise_sd[at])).exp();
+        let doubt = |at: usize| exp(2.0 * (fit.noise_sd[at] * fit.noise_sd[at]));
         Self {
             fit,
             cuts: l.cuts(&fit.theta, 0),
@@ -238,7 +239,7 @@ impl<'a> Picker<'a> {
                 continue;
             }
             let difference = x.dot(&r.fit.theta);
-            let p = Logistic::of(r.compare_precision.exp() * difference);
+            let p = Logistic::of(exp(r.compare_precision) * difference);
             if (p - 0.5).abs() > self.settings.skip_certainty / 2.0 && r.sd(&x) < self.settings.skip_sd {
                 continue;
             }

@@ -166,27 +166,14 @@ Brief: `docs/harness/briefs/hunt-duel.md`. Numbers B200 to B299; the next free o
 
 ## An evening of whole duels, both apps
 
-- `DuelEveningTest` and `neue-lanes/src/duel_evening/` play the same seeded duels, decks dealt from every reference card, by the
-  app's Search, the ladder's greedy player and a wanderer that makes any move it is offered with any answer. Each writes a line a duel.
-  Two are the lane `duel-evening`; a thousand are `cargo run --release -p xtask -- duel-gate`, held to the prints of Kotlin's lines
-  (`fixtures/duel-evening/prints.txt`), so it needs no Kotlin. `--from 7 --to 7 --logs <folder>` plays one and says each step.
-  Kotlin's: `NEUE_EVENING=1-1000 NEUE_EVENING_OUT=<file>`.
+- `DuelEveningTest` and `neue-core/tests/duel_evening/` play the same seeded duels, decks dealt from every reference card, by the
+  app's Search, the ladder's greedy player and a wanderer that makes any move it is offered with any answer. Each writes a line a duel;
+  twelve are held in `fixtures/duel-evening/`. Any number more: `NEUE_EVENING=1-1000 NEUE_EVENING_OUT=<file>`, and in Rust
+  `NEUE_EVENING_LOGS=<folder>` keeps the logs and says each step.
 - A thousand: every one ended, the longest in turn 64. No card lost or doubled, no chain left standing, every kept log tells the same
   duel, and no move offered that no answer could make, but for one that nobody sees: before the opening roll's winner has chosen, the
   engine lists the turn's phases, and the table refuses them.
 - `room.rs` and `RoomEvening` play each again at the Lounge's room table: moves taken back and made again, a player or a watcher
-  joining again in the middle, four screens each sent only what is theirs. In the same thousand, some 31,000 moves were taken back and
-  49,000 screens sent everything again, and nothing was found. Two faults planted in it (a card named that its seat cannot see, a move
-  not really taken back) were caught.
-- Two more that improve-a planted went by it, so it asks more now: a line sent to a seat names no card of which it sees no copy,
-  before the move or after (but a card shown to it, for that moment), and no material stays under a card that has left the field. All
-  four stand as wrong ports of the lane.
-- `HandsEvening` and `duel_evening/hands.rs` do what the app's players do not: some 160 presses a table, any row or key of the verbs on
-  any card in reach by either seat, with phases, chain, dice, coins, tokens, locks, proposals and battle between; each taken back and
-  made again, and the whole back to the start and forward. Then the replay (stepped both ways, cut, branched), the record, and a match of
-  three with siding. Eight are the lane `duel-hands`; a thousand are `duel-gate --hands`, held to `hands.txt`, in under a minute.
-  Kotlin's: `NEUE_HANDS=1-1000 NEUE_HANDS_OUT=<file>`. No card was lost and nothing was taken back wrongly; reading what each verb came
-  to found B234 to B236. It presses no key itself: which key is which verb is `DuelLettersTest`'s and the page tests'.
-- `NEUE_EVENING` in Kotlin runs through Gradle's test task, so nothing else of Gradle's runs beside it.
-- Found: B230 to B233, all in how a seat the app plays is cued or plays. When they are mended the prints are written again
-  (`duel-gate --write`), and the "did not resolve" lines are the ones that should go.
+  joining again in the middle, four screens each sent only what is theirs. Nothing was found there.
+- Found: B230 to B233, all in how a seat the app plays is cued or plays. When they are mended the fixture is written again, and its
+  "did not resolve" lines are the ones that should go.

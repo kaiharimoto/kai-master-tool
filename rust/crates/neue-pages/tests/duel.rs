@@ -1,7 +1,7 @@
 //! A whole duel on the page, played four times over: by a mouse, by the keys, by lines typed and by a finger. Each makes the
 //! same moves, so each ends in the same log, to the byte.
 
-use neue_pages_common as common;
+mod common;
 
 use common::table::{NAMES, Table};
 use neue_core::board::board_card::DuelPhase;

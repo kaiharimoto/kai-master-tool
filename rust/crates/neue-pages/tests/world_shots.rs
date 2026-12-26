@@ -3,7 +3,7 @@
 //! [`common::decks::Shot::parts`]. Linux only: the references are Linux's text.
 #![cfg(target_os = "linux")]
 
-use neue_pages_common as common;
+mod common;
 
 use std::collections::BTreeSet;
 

@@ -1,6 +1,6 @@
 //! Ai's panel beside what else the builder does: a narrow window's layers, a group drawn up, and the keys walking.
 
-use neue_pages_common as common;
+mod common;
 
 use common::ai::{ai, draft, open};
 use common::hands::by_words;
