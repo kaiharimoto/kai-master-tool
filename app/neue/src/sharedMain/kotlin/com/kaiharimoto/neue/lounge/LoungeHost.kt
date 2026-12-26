@@ -3,6 +3,7 @@ package com.kaiharimoto.neue.lounge
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.kaiharimoto.mastertool.core.ai.HeldBackend
 import com.kaiharimoto.mastertool.core.ai.Part
 import com.kaiharimoto.mastertool.core.ai.ToolArgs
 import com.kaiharimoto.mastertool.core.ai.ToolRunner
@@ -412,7 +413,7 @@ class LoungeHost(
             SeatSetup(name, decks[i].main.map { it.value }, decks[i].extra.map { it.value }, library, seat.deckName)
         }
         if (room.seats.any { it.ai }) {
-            val why = players?.unavailable() ?: if (players == null) "Ai is off on kai's computer" else null
+            val why = players?.unavailable() ?: if (players == null) AI_OFF else null
             if (why != null) { roomSay(roomId, "Ai cannot sit down to play: $why"); return }
         }
         val at = now()
@@ -694,7 +695,7 @@ class LoungeHost(
 
     private fun seatAi(s: Session, me: String, w: LoungeWire.AiSeat) {
         if (w.on) {
-            val players = ai() ?: run { s.send(LoungeWire.Refused("Ai is off on kai's computer")); return }
+            val players = ai() ?: run { s.send(LoungeWire.Refused(AI_OFF)); return }
             players.unavailable()?.let { s.send(LoungeWire.Refused(it)); return }
             if (lounge.room(lounge.member(me)?.room)?.ai != true) { s.send(LoungeWire.Refused("Ai is not on in this room: kai turns it on")); return }
             val id = w.deck ?: run { s.send(LoungeWire.Refused("Choose the deck Ai plays")); return }
@@ -725,8 +726,12 @@ class LoungeHost(
             val room = lounge.room(roomId) ?: return
             val t = tables[roomId] ?: return
             val seats = room.seats.indices.filter { room.seats[it].ai }.toSet()
-            val players = ai()
-            if (seats.isEmpty() || !room.ai || players == null) return
+            if (seats.isEmpty() || !room.ai) return
+            val players = ai() ?: run {
+                // Whoever sits across is told why nothing more comes of it, while there is a duel to go on with.
+                if (DuelResults.ending(t.game.state) == null) aiStop(roomId, "Ai stops here: $AI_OFF")
+                return
+            }
             val rules = players.rules
             val memo = aiMemo[roomId] ?: RoomAiMemo()
             when (val next = RoomAiTurn.next(t.game, seats, memo, rules)) {
@@ -803,6 +808,12 @@ class LoungeHost(
         val from = start.game.cursor
         val text = MatchPrompt.cue(table, seat, cue.kind, ++aiCues, memo.read[seat])
         val came = withTimeoutOrNull(rules.cueMillis) { player.cue(text, tools) }
+        if (HeldBackend.ends(came?.failed)) {
+            // Its model may be asked no more, which is no failure of the seat's: it sits down anew, on what the person has now.
+            table.endCue()
+            aiPlayers.remove(roomId to seat)?.let { players.release(it) }
+            return true
+        }
         val result = came?.let { it.copy(failed = it.failed?.let(LoungeMeter::whyNot)) }
             // What it spent before its time ran out is its own to count.
             ?: player.spentInCue.let { CueResult(it.read + it.output, "no answer in ${rules.cueMillis / 1000} s") }
@@ -847,7 +858,7 @@ class LoungeHost(
         val m = lounge.member(me) ?: return
         val room = lounge.room(m.room) ?: run { s.send(LoungeWire.Refused("Go into a room first")); return }
         if (!room.ai) { s.send(LoungeWire.Refused("Ai is not on in this room: kai turns it on")); return }
-        val players = ai() ?: run { s.send(LoungeWire.Refused("Ai is off on kai's computer")); return }
+        val players = ai() ?: run { s.send(LoungeWire.Refused(AI_OFF)); return }
         players.unavailable()?.let { s.send(LoungeWire.Refused(it)); return }
         val text = w.text.trim().take(LoungeTalk.MAX_ASK)
         if (text.isEmpty()) return
@@ -875,6 +886,8 @@ class LoungeHost(
                     talkTool(room.id, if (holds) sight else Viewer.PUBLIC, players, call)
                 }
                 val came = withTimeoutOrNull(players.rules.cueMillis) { talker.ask(cue, tools) { words -> stream(key, words) } }
+                // Asked no more, whoever asks next is answered on what the person has now.
+                if (HeldBackend.ends(came?.second?.failed)) talkers.remove(key)?.let { players.release(it) }
                 val why = if (came == null) "no answer in time" else came.second.failed?.let(LoungeMeter::whyNot) ?: "it said nothing"
                 came?.first?.trim()?.takeIf { it.isNotEmpty() } ?: "(No answer: $why.)"
             }.getOrElse { e -> if (e is CancellationException) throw e else "(No answer: something went wrong.)" }
@@ -957,7 +970,7 @@ class LoungeHost(
         asksAsChosen()
         // Whether Ai can play here at all, said to everyone: a room that allows it is no use if kai's computer cannot.
         val players = ai()
-        val aiOff = if (players == null) "Ai is off on kai's computer" else runCatching { players.unavailable() }.getOrNull()
+        val aiOff = if (players == null) AI_OFF else runCatching { players.unavailable() }.getOrNull()
         val state = LoungeWire.State(lounge.copy(aiOff = aiOff))
         sessions.values.forEach { it.send(state) }
         lounge.members.filter { it.online }.forEach { m ->
@@ -1078,6 +1091,8 @@ class LoungeHost(
     companion object {
         /** kai's own member id: the computer the Lounge runs on. */
         const val HOST = "host"
+        /** Why no room has Ai: it is off altogether. */
+        private const val AI_OFF = "Ai is off on kai's computer"
         /** How long someone with no connection keeps their place and their name: as long as a seat is held. */
         const val AWAY_MS = 3 * 60_000L
         /** How long somebody is away before their place is given to another in a full Lounge: a page whose line blinked is back by then. */

@@ -45,6 +45,12 @@ class HeldBackend(val inner: ModelBackend, private val ended: () -> String? = { 
         const val REMOVED = "The connection it ran on was removed."
         const val WEB_CLOSED = "It reached for the web by itself, which the settings no longer allow, so it was stopped there."
 
+        /**
+         * Whether [why] a model failed is that it may be asked no more: whoever asks it stops there, and holds it for neither a
+         * forfeit nor a wrong answer.
+         */
+        fun ends(why: String?): Boolean = why == AI_OFF || why == REMOVED
+
         private fun reachesWeb(tool: String): Boolean = tool.lowercase().replace("_", "") in setOf("websearch", "webfetch")
     }
 }

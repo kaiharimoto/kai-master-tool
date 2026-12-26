@@ -379,7 +379,7 @@ const PINS: &[(&str, &[&str])] = &[
             "internal const val CHECKER_STEPS = 8",
             "tools.filter { it.name in look },",
             "(if (name in Numbers.BARE_TOOLS) calculated else looked) += it.content",
-            "return CheckerResult(grounded.ifEmpty { FactCheck.unreadable(said) }, spent, complete = true)",
+            "return CheckerResult(grounded.ifEmpty { FactCheck.unreadable(said) }, spent, complete = true, failed)",
             "if (crews.here) return crews.delegate(session?.id ?: \"delegate\", task, steps)",
             "val look = ToolTiers.offered(tools.filter { it.name in AiTools.readOnly }, prefs, on)",
             "ChatTurn.user(\"The job: \" + task.trim())",

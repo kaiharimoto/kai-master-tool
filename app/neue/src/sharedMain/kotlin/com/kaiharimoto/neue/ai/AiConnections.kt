@@ -87,8 +87,10 @@ internal fun AiState.newBackend(
  */
 internal fun AiState.heldToSettings(connection: AiConnection, made: ModelBackend): ModelBackend {
     fun kept() = prefs.connections.any { it.id == connection.id }
-    // One tried before it is kept, or a run's own, was never among them.
-    val was = kept()
+    // One tried before it is kept, or a run's own, was never among them. A run may make its models one after another, so one
+    // made after its connection was removed is held as the first was.
+    prefs.connections.mapTo(everKept) { it.id }
+    val was = connection.id in everKept
     return HeldBackend(
         made,
         ended = {
