@@ -139,3 +139,4 @@ Ai's seat has its test (`a_cue_that_cannot_begin_leaves_nobody_waiting`). The mi
 
 **26 December.** kai's page after critic A's three musts: e3a4b2605, its boxes now 6 and 10 to 14 and 16; none has been pasted into PowerShell yet. R8 and DATA say nothing of kai's part: 3f873fe55. The notes of 2.0.0 are a draft, 6bfbf8e0f
 (`docs/releases/drafts/2.0.0.md`); what is still to fill in stands in its last lines. Written from the documents and the code: no Mac and no phone was at hand.
+The faults a person will meet with the new app are in `docs/release/what-is-left.md`: 14 of the 44 open rows are mended on branches not joined yet, and seven that matter were on no list of the base. Critic A said yes to `kais-week.md` at e3a4b2605.
