@@ -517,6 +517,7 @@ class LoungeHost(
                 delay(endStands)
                 wakes()
                 // Slept through, it stands once more: nobody could have taken it back.
+                // not ambient: an end that stands a while before it is written down, one sleep a wake, bounded by `endStands`; it draws nothing
                 while (true) { val left = woke?.let { it + endStands - now() } ?: 0; if (left > 0) delay(left) else break }
                 ended.remove(roomId)
                 noteEnded(roomId, atOnce = true)
