@@ -190,7 +190,7 @@ internal class AiLearn(private val h: NeueHolders, private val ai: AiState) {
     }
 
     private suspend fun write(deck: String, i: JsonObject, sources: () -> List<Evidence.Source>, sourced: Boolean, unit: SwarmUnit? = null): MetaAnswer {
-        // The library is asked first, and the playbook read after it: what was kept meanwhile is never written over (B1335).
+        // The library is asked first, and the playbook read after it: what was kept meanwhile is never written over (B1346).
         val decks = libraryDecks()
         val reader = names(deck, (book(deck) ?: return fail(UNREADABLE)).let { unit?.overlay(it) ?: it })
         val stored = book(deck) ?: return fail(UNREADABLE)
