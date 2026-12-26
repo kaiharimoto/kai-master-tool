@@ -36,8 +36,8 @@ import walk_pretends as pretends  # noqa: E402
 from walk_app import App, fail, free, said  # noqa: E402
 from walk_systems import THIS  # noqa: E402
 
-# None of the cards' numbers is one a page draws by: 910,000,128 is a fraction it has in hand all the time.
-FIRST, MANY, CONTROL = 910_001_000, 1000, 40
+# Nor is any of the cards' numbers one that a page draws by: read as a fraction, 910,000,128 is one it has in hand all the time.
+FIRST, MANY, CONTROL = 123_457_000, 1000, 40
 BEGINS = 1_798_237_800  # 25 December 2026, 22:30: an evening of three hours has a midnight in it, and a new day's tokens for Ai.
 # What the app may hold, in MB, and how much a page's memory may grow after its first duel.
 HOLDS, GROWS = 250, 1.5
