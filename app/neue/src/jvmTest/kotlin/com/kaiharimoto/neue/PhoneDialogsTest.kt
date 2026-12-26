@@ -1,0 +1,107 @@
+package com.kaiharimoto.neue
+
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.runSkikoComposeUiTest
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
+import com.kaiharimoto.neue.ai.MemoryDialog
+import com.kaiharimoto.neue.ai.course.ReplayLibraryDialog
+import com.kaiharimoto.neue.kit.Choice
+import com.kaiharimoto.neue.kit.LocalPhone
+import com.kaiharimoto.neue.theme.NuLook
+import com.kaiharimoto.neue.theme.NuTheme
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import java.io.File
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertTrue
+
+/** The dialogs of several parts on a phone held either way, at the letters' own size and a third larger (B1109, B1110). */
+@OptIn(ExperimentalTestApi::class)
+class PhoneDialogsTest {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    @AfterTest
+    fun finish() = scope.cancel()
+
+    private fun onPhones(content: @Composable (NeueHolders) -> Unit, files: Map<String, String>, look: ComposeUiTest.(String) -> Unit) {
+        for ((wide, tall) in listOf(800 to 360, 360 to 740)) for (letters in listOf(1f, 1.3f)) {
+            val h = TestHolders.make(scope)
+            files.forEach { (path, text) -> h.ai.files.write(path, text) }
+            runSkikoComposeUiTest(Size(wide.toFloat(), tall.toFloat()), Density(1f)) {
+                setContent {
+                    NuTheme(NuLook.LIGHT) {
+                        CompositionLocalProvider(LocalPhone provides true, LocalDensity provides Density(1f, letters)) { content(h) }
+                    }
+                }
+                look("$wide by $tall at $letters")
+            }
+        }
+    }
+
+    /** [words] can be brought into sight, all its words' width and most of its height. */
+    private fun ComposeUiTest.reached(words: String, where: String) {
+        waitUntil(timeoutMillis = 20_000) { onAllNodesWithText(words).fetchSemanticsNodes().isNotEmpty() }
+        onNodeWithText(words).performScrollTo()
+        waitForIdle()
+        val seen = onNodeWithText(words).getBoundsInRoot()
+        val whole = onNodeWithText(words).getUnclippedBoundsInRoot()
+        assertTrue(seen.height >= whole.height * 0.8f && seen.height >= 14.dp && seen.width >= whole.width - 9.dp, "$words, $where: $seen of $whole")
+    }
+
+    @Test
+    fun aReplayIsReadAndPlayedOnAPhone() {
+        val shot = Json.parseToJsonElement(File("../../fixtures/ui/ai/replays.talk.json").readText()).jsonObject
+        val files = shot.getValue("files").jsonObject.mapValues { it.value.jsonPrimitive.content }.mapKeys { it.key.removePrefix("ai/") }
+        onPhones({ h -> h.ai.replays.open = true; ReplayLibraryDialog(h.ai) { _, _ -> } }, files) { where ->
+            waitUntil(timeoutMillis = 20_000) { onAllNodesWithText("Robin vs Noor").fetchSemanticsNodes().isNotEmpty() }
+            onNodeWithText("Robin vs Noor").performScrollTo().performClick()
+            for (words in listOf("Game 2", "Open on DuelingBook", "Close")) reached(words, where)
+        }
+    }
+
+    @Test
+    fun whatSleepOffersIsReachedOnAPhone() {
+        val book = """{"deckId":"d1","entries":[{"id":"l1","kind":"LINE","title":"Line 1"}]}"""
+        onPhones({ h -> h.ai.memoryOpen = "brain/d1"; MemoryDialog(h.ai) }, mapOf("playbooks/d1.json" to book)) { where ->
+            for (words in listOf("Sleep", "Sleep with Ai", "Deep", "Close")) reached(words, where)
+        }
+    }
+
+    @Test
+    fun aChoiceThatWrapsKeepsEachOfItsWordsWhole() = runSkikoComposeUiTest(Size(360f, 740f), Density(1f)) {
+        val places = listOf("On this screen", "Host on the network", "Join a table", "The Lounge")
+        setContent {
+            NuTheme(NuLook.LIGHT) {
+                CompositionLocalProvider(LocalDensity provides Density(1f, 1.3f)) {
+                    Choice.row(places[0], places, { it }, {}, Modifier.width(328.dp), wraps = true)
+                }
+            }
+        }
+        for (words in places) {
+            val at = onNodeWithText(words).getBoundsInRoot()
+            assertTrue(at.width >= 60.dp && at.right <= 328.dp && at.height >= 14.dp, "$words: $at")
+        }
+    }
+}

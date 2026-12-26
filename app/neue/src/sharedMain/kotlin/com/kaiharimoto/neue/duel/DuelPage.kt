@@ -645,7 +645,7 @@ private fun SetupDialog(h: NeueHolders, duels: Duels) {
         Labelled("Where") {
             Choice.row(where, listOfNotNull("here", "host", "join", "lounge".takeIf { h.lounge.available }), {
                 when (it) { "here" -> "On this screen"; "host" -> "Host on the network"; "lounge" -> "The Lounge"; else -> "Join a table" }
-            }, { if (it == "lounge") { duels.setupOpen = false; h.lounge.dialogOpen = true } else where = it }, Modifier.flushStart())
+            }, { if (it == "lounge") { duels.setupOpen = false; h.lounge.dialogOpen = true } else where = it }, Modifier.flushStart(), wraps = true)
         }
         // A deck and a name a seat, side by side on a gutter (§6.5 B: each named over its control).
         Row(horizontalArrangement = Arrangement.spacedBy(NuGrid.gutter)) {
