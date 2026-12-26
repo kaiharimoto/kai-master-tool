@@ -81,7 +81,8 @@ const PINS: &[(&str, &str, &[&str])] = &[
         "neue_net::{door, ws} and neue_app::lounge",
         "app/neue/src/jvmMain/kotlin/com/kaiharimoto/neue/lounge/LoungeServer.kt",
         &[
-            "server = embeddedServer(CIO, port = port, host = if (lan) \"0.0.0.0\" else \"127.0.0.1\") {",
+            "val at = if (lan) \"0.0.0.0\" else \"127.0.0.1\"",
+            "server = embeddedServer(CIO, whole) { connector { this.port = port; host = at } }.start(wait = false)",
             "pingPeriodMillis = 20_000",
             "timeoutMillis = 40_000",
             "post(\"/api/enter\") { enter(call) }",
