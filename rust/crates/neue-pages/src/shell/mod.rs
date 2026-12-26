@@ -84,6 +84,9 @@ pub(crate) const CLEAR: f32 = 96.0;
 const HELP: &str = "shell:help";
 const PIN: &str = "shell:pin";
 const SEARCH: &str = "shell:search";
+/// How wide the index is out over the page, in dp, where each page also says what is done there. Pinned beside the page it is
+/// the grid's own width and says the names alone: what it takes there is the deck's.
+pub const INDEX_OUT: i32 = 400;
 const THEME: &str = "shell:theme";
 /// A phone's More, which is the window's there and a narrow builder's own on a tablet.
 const MORE: &str = crate::menus::MORE;
@@ -395,7 +398,7 @@ impl Shell {
         let room = Room { left: beside, top, width: width - beside - panel, height: height - top - below };
         let index = |tall: i32| match form {
             _ if crate::GUESTS_ALONE => Node::space(),
-            Form::Phone { .. } if !immersive => rail::side_tabs(kit, app, self.on),
+            Form::Phone { .. } if !immersive => rail::side_tabs(kit, app, self.on, tall),
             // Out over the page, a phone's index is a finger's strip.
             Form::Phone { .. } | Form::Tablet => rail::strip(kit, app, &self.pages, self.on, tall),
             Form::Desk => rail::rail(kit, app, &self.pages, self.on),
