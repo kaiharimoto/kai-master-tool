@@ -159,6 +159,8 @@ pub fn closed(last: &Last) {
 pub fn ends_whatever_stands(last: &Last) {
     last.looks_on(
         |words| {
+            // For whoever started it from a terminal: the log lies in the folder that does not answer.
+            eprintln!("closed{words}");
             if let Some(keeper) = KEEPER.get() {
                 keeper.health.closed(words);
             }

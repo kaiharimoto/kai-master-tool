@@ -556,9 +556,9 @@ impl App {
     ///
     /// The trainer is told last: it is given the time to keep its checkpoint, and none of the person's Python is left behind.
     ///
-    /// The deck and the settings are kept before all of it, and what each step waits for is named, for the last line of the log.
+    /// The deck and the settings are kept before all of it ([`Host::keeps_first`]), and what each step waits for is named, for the
+    /// last line of the log.
     fn closing(&mut self) {
-        self.host.keeps_first();
         let last = self.host.last.clone();
         last.at("the Lounge");
         neue_pages::lounge::center::shut(&mut self.host.app);
@@ -1182,6 +1182,10 @@ impl ApplicationHandler<AppEvent> for Preview {
     fn exiting(&mut self, _event_loop: &ActiveEventLoop) {
         let last = self.app.as_ref().map_or_else(Last::default, |app| app.host.last.clone());
         crashes::ends_whatever_stands(&last);
+        if let Some(app) = &mut self.app {
+            app.host.keeps_first();
+        }
+        last.at("the note that it was closed");
         // The window's close, the crash report's, or the menu's Quit: not the app ending to start again, nor the system's word.
         let again = self.app.as_ref().is_some_and(|app| app.again || app.goes.is_some());
         if !(again || self.stopped || self.failed) {
@@ -1629,13 +1633,16 @@ mod tests {
     fn closing_keeps_what_is_owed_and_shuts_the_door() {
         let closing = own().split("    fn closing(&mut self) {\n").nth(1).expect("it closes");
         let closing = closing.split("\n    }\n").next().expect("its end");
-        // The deck and the settings first. The Lounge is closed then, and what runs is stopped: whatever they keep is owed like
+        // The deck and the settings first, whatever else may stand. The Lounge is closed then, and what runs is stopped: whatever they keep is owed like
         // anything else.
         assert!(
-            closing.starts_with("        self.host.keeps_first();\n")
+            closing.starts_with("        let last = self.host.last.clone();\n")
                 && closing.contains("last.at(\"the Lounge\");\n        neue_pages::lounge::center::shut("),
             "{closing}"
         );
+        let exiting = own().split("    fn exiting(").nth(1).expect("it ends");
+        let at = |what: &str| exiting.find(what).expect("it is there");
+        assert!(at("ends_whatever_stands(") < at("keeps_first();") && at("keeps_first();") < at("quitting();"));
         let (before, after) = closing.split_once("self.host.closing();").expect("what is owed is kept");
         for shut in ["study::shut(", "browser::close_all(", "lab::shut(", "seminars::shut("] {
             assert!(before.contains(shut) && !after.contains(shut), "{shut}: {closing}");
