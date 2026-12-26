@@ -1,5 +1,6 @@
 package com.kaiharimoto.mastertool.core.ai.remote
 
+import com.kaiharimoto.mastertool.core.ai.web.OneLine
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
@@ -44,6 +45,9 @@ object RemoteDevices {
 
     /** The pinned phone a TLS peer's certificate [fingerprint] is, or null: an unknown or revoked one gets nothing. */
     fun of(list: List<RemoteDevice>, fingerprint: String): RemoteDevice? = list.firstOrNull { it.fingerprint == fingerprint.lowercase() }
+
+    /** Said at the desk as a phone is paired: whoever saw the code may have been first with it, and gives its own name. */
+    fun paired(name: String): String = "A phone was paired just now: ${OneLine.quoted(name, 40)}. If it is not yours, unpair it."
 
     /** What the connection log says of a connection, never a key nor the name its owner gave the phone (B1040): "a paired phone: accepted", "an unknown phone: refused (why)". */
     fun logLine(device: RemoteDevice?, accepted: Boolean, why: String = ""): String =

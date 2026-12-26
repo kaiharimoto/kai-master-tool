@@ -4,6 +4,7 @@ import kotlinx.coroutines.withTimeout
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteNotices
 import com.kaiharimoto.mastertool.core.ai.remote.ApprovalKeyPlan
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteDevice
+import com.kaiharimoto.mastertool.core.ai.remote.RemoteDevices
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteFeed
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteMessage
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteMessages
@@ -44,12 +45,17 @@ class PhoneRemoteTest {
     /** What the desk shows now; a test changes it and the server sends it within a few seconds. */
     @Volatile private var feedNow = RemoteFeed(profiles = listOf(RemoteFeed.Profile("study", 45)))
     private var devices = listOf<RemoteDevice>()
+
+    /** What happens at the desk as it does what a phone sent. */
+    @Volatile private var doing: () -> Unit = {}
+    private val told = Collections.synchronizedList(mutableListOf<String>())
     private val applied = Collections.synchronizedList(mutableListOf<RemoteMessage>())
     private val server = RemoteServer(
         desk, { devices }, { devices = it }, { setOf("study") },
-        apply = { _, m -> applied += m; "done" },
+        apply = { _, m -> applied += m; doing(); "done" },
         log = {},
         feed = { RemoteFeed.encode(feedNow) },
+        paired = { told += it.name },
     ).also { it.start(InetAddress.getLoopbackAddress()) }
 
     @AfterTest
@@ -174,6 +180,37 @@ class PhoneRemoteTest {
         assertNull(files[PhoneRemote.PATH])
         assertNull(phone.desk)
         assertNotNull(phone.connect())
+    }
+
+    /** Another phone was first with the code: the desk is told whose, and the person's own phone where to look. */
+    @Test
+    fun aCodeAnotherPhoneUsedIsSaidToBeUsed(): Unit = runBlocking {
+        val qr = code()
+        val other = PhoneRemote(Keys(), { null }, { _, _ -> })
+        assertNull(other.pair(qr, "Somebody's\nphone", 1L))
+        assertEquals(listOf("Somebody's\nphone"), told)
+        assertEquals("A phone was paired just now: “Somebodys phone”. If it is not yours, unpair it.", RemoteDevices.paired(told.single()))
+        assertEquals(RemotePairing.NOT_TAKEN, phone.pair(qr, "Kai's phone", 1L))
+        assertNull(phone.desk)
+        assertNull(files[PhoneRemote.PATH])
+        assertNull(phone.pair(code(), "Kai's phone", 1L))
+        assertEquals(2, told.size)
+        // Nobody there at all is another thing.
+        val gone = code()
+        server.close()
+        assertTrue(phone.pair(gone, "Kai's phone", 1L)!!.startsWith("The desk did not answer ("))
+    }
+
+    /** Sent and not answered: the desk may have done it, and the phone never says that it did not get there. */
+    @Test
+    fun aMessageSentAndNotAnsweredIsNotKnown(): Unit = runBlocking {
+        assertNull(phone.pair(code(), "Kai's phone", 1L))
+        assertNull(phone.connect())
+        doing = { server.close() }
+        assertEquals(false, phone.send(RemoteMessage.Start("study", "read the field", 45), System.currentTimeMillis()))
+        assertEquals(RemoteMessages.NOT_KNOWN, phone.note)
+        assertEquals(1, applied.size)
+        assertEquals(false, phone.connected)
     }
 
     /**

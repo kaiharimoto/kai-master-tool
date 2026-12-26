@@ -8,8 +8,10 @@ import com.kaiharimoto.mastertool.core.ai.remote.RemoteMessages
 import com.kaiharimoto.mastertool.core.ai.remote.RemotePairing
 import com.kaiharimoto.mastertool.core.async.Background
 import com.kaiharimoto.mastertool.core.async.thread
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
@@ -20,6 +22,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import java.io.BufferedReader
 import java.io.Closeable
+import java.io.IOException
 import java.io.Writer
 import java.net.InetAddress
 import java.net.InetSocketAddress
@@ -45,6 +48,10 @@ class PhoneLink private constructor(
     private val scope = Background.scope("the remote's line", Dispatchers.IO)
     private val inbox = Channel<JsonObject>(Channel.UNLIMITED)
     private var nonce: String? = null
+
+    /** A message was sent and not answered: whether the desk did it is not known. */
+    var unanswered = false
+        private set
 
     /** Told once when the line is over, and at once where it is already (B538): the desk ended it, or the network did. */
     private val over = CompletableDeferred<Unit>()
@@ -96,6 +103,7 @@ class PhoneLink private constructor(
             }
         } ?: m
         nonce = null
+        unanswered = true
         withContext(Dispatchers.IO) {
             synchronized(writer) {
                 writer.write(RemoteMessages.encode(toSend))
@@ -104,8 +112,10 @@ class PhoneLink private constructor(
             }
         }
         val reply = receive()
-        // The desk issues the next nonce after each answer.
-        nonce = receive()["nonce"]?.jsonPrimitive?.content
+        unanswered = false
+        // The desk issues the next nonce after each answer; what it answered stands though none comes.
+        nonce = runCatching { receive() }.onFailure { if (it is CancellationException && it !is TimeoutCancellationException) throw it }
+            .getOrNull()?.get("nonce")?.jsonPrimitive?.content
         return Reply(reply["ok"]?.jsonPrimitive?.content, reply["refused"]?.jsonPrimitive?.content)
     }
 
@@ -168,7 +178,8 @@ class PhoneLink private constructor(
 
         /**
          * Pairs with the desk [code] names: proves the QR was read, over this phone's own [certFingerprint], and gives the
-         * approval key's public half; null when paired, else the desk's words why not. Blocking.
+         * approval key's public half; null when paired, else the desk's words why not, or [RemotePairing.NOT_TAKEN] where it
+         * hung up: it does that to a phone it does not know once a code is used or its time is up. Blocking.
          */
         fun pair(code: RemotePairing.Code, tls: SSLContext, name: String, certFingerprint: String, approvalPublic: String): String? {
             val line = connect(code.address, code.port, tls)
@@ -181,7 +192,10 @@ class PhoneLink private constructor(
                 w.write("\n")
                 w.flush()
                 val reply = it.inputStream.bufferedReader().readLine()?.let { l -> Json.parseToJsonElement(l) as JsonObject }
-                if (reply?.get("paired") != null) null else reply?.get("refused")?.jsonPrimitive?.content ?: "The desk did not answer."
+                if (reply?.get("paired") != null) return null
+                reply?.get("refused")?.jsonPrimitive?.content?.takeIf { why -> why != RemotePairing.NO_WINDOW } ?: RemotePairing.NOT_TAKEN
+            } catch (e: IOException) {
+                RemotePairing.NOT_TAKEN
             } finally {
                 line.leave()
             }
