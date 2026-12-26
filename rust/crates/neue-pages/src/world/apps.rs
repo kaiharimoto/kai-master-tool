@@ -103,6 +103,8 @@ pub struct AppHost {
     owed: Vec<(String, Element, i64)>,
     by: String,
     save_at: Option<i64>,
+    /// The disk refused it last: it is due when that says, on the page and off it.
+    refused: bool,
     call: Option<Call>,
     next: Option<Step>,
     /// A new version came while a call was under way, and what it goes on from.
@@ -137,6 +139,18 @@ impl AppHost {
     /// Something pressed or changed in it is not answered yet.
     fn owes(&self) -> bool {
         self.call.as_ref().is_some_and(|call| matches!(call.step, Step::On(..))) || self.pumps && self.events.size() > 0
+    }
+
+    /// What waits written in the world at the place given. One the disk refuses is still owed, a while after `now`. Whether nothing
+    /// was refused.
+    fn keeps(&mut self, place: Option<(&DataRoot, &str)>, now: i64) -> bool {
+        let Some((root, world)) = place.filter(|_| self.save_at.is_some()) else { return true };
+        let store = AppStore::new(root, world);
+        let kept = store.write_state(&self.slug, &self.state).is_ok();
+        // One whose app is gone is not written, then or ever: its folder would come back with it.
+        self.refused = !kept && store.manifest(&self.slug).is_some() && app_codec::state_problem(&self.state).is_none();
+        self.save_at = self.refused.then_some(now + AGAIN_MS);
+        kept
     }
 
     fn went_wrong(&mut self, why: Failed) {
@@ -261,7 +275,11 @@ impl Apps {
 
     /// Every state that waits to be written, written now. Whether nothing was refused.
     pub(super) fn flush(&mut self, root: Option<&DataRoot>) -> bool {
-        self.write_due(root, (i64::MAX, library::now()))
+        let mut kept = true;
+        for host in &mut self.hosts {
+            kept &= host.keeps(root.zip(self.world.as_deref()), library::now());
+        }
+        kept
     }
 
     /// Whether any waits.
@@ -269,20 +287,19 @@ impl Apps {
         self.hosts.iter().any(|host| host.save_at.is_some())
     }
 
-    /// The states due by `due` written; one the disk refuses is still owed, a while after `now`.
-    fn write_due(&mut self, root: Option<&DataRoot>, (due, now): (i64, i64)) -> bool {
-        let Some((root, world)) = root.zip(self.world.as_deref()) else { return true };
-        let mut kept = true;
-        for host in self.hosts.iter_mut().filter(|h| h.save_at.is_some_and(|at| at <= due)) {
-            let store = AppStore::new(root, world);
-            let written = store.write_state(&host.slug, &host.state).is_ok();
-            // One whose app is gone is not written, then or ever: its folder would come back with it.
-            let owed =
-                !written && store.manifest(&host.slug).is_some() && app_codec::state_problem(&host.state).is_none();
-            host.save_at = owed.then_some(now + AGAIN_MS);
-            kept &= written;
+    /// What the disk refused let go of, as other files are put in the place of those it was for.
+    pub(super) fn lets_go_of_refused(&mut self) {
+        for host in self.hosts.iter_mut().filter(|host| host.refused) {
+            (host.save_at, host.refused) = (None, false);
         }
-        kept
+    }
+
+    /// The states due written, `now` being that; `soon` where nothing looks at a clock, and what waits its moment is due at once.
+    fn write_due(&mut self, root: Option<&DataRoot>, now: i64, soon: bool) {
+        let due = |host: &&mut AppHost| host.save_at.is_some_and(|at| at <= now || soon && !host.refused);
+        for host in self.hosts.iter_mut().filter(due) {
+            host.keeps(root.zip(self.world.as_deref()), now);
+        }
     }
 }
 
@@ -467,15 +484,14 @@ impl Worlds {
                 Came::Over => self.app_threw(app, &slug, broke(&step, "The app did not answer.".to_string())),
             }
         }
-        let left: Vec<String> =
-            self.apps.hosts.iter().filter(|h| h.leaving && !h.owes()).map(|h| h.slug.clone()).collect();
+        let now = self.now();
+        let left = |h: &&AppHost| h.leaving && !h.owes();
+        let left: Vec<String> = self.apps.hosts.iter().filter(left).map(|h| h.slug.clone()).collect();
         for slug in &left {
             self.close_app(slug);
         }
-        // Off the page nothing looks at a clock: what is to be kept is kept at once.
-        let due = if self.desk.avatar.shown { self.now() } else { i64::MAX };
-        let root = self.disk.root().cloned();
-        self.apps.write_due(root.as_ref(), (due, self.now()));
+        // Off the page nothing looks at a clock: what is to be kept is kept at once, and what was refused as it is due.
+        self.apps.write_due(self.disk.root(), now, !self.desk.avatar.shown);
         self.ask_apps(app);
         heard | self.hear_press(app)
     }
@@ -593,7 +609,7 @@ impl Worlds {
             return;
         }
         if let Some(host) = self.apps.live_mut(slug) {
-            (host.call, host.newer, host.save_at) = (None, None, None);
+            (host.call, host.newer, host.save_at, host.refused) = (None, None, None, false);
             (host.failure, host.offer_fresh, host.stale) = (None, false, false);
             host.next = Some(Step::Init { fresh: true });
         }

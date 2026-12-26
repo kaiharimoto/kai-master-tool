@@ -209,6 +209,11 @@ impl WorldDesk {
         kept
     }
 
+    /// What waits to be written let go of.
+    pub(super) fn lets_go(&mut self) {
+        self.save_at = None;
+    }
+
     /// When a desk that changed is to be written, on the wall's clock.
     pub(crate) fn keeps_at(&self) -> Option<i64> {
         self.save_at

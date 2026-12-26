@@ -563,6 +563,9 @@ fn begin(app: &mut App, doing: Option<&'static str>, does: impl FnOnce(&Work) + 
         return;
     }
     settle(app);
+    if doing == Some(RESTORING) {
+        world::lets_go_of_refused(app);
+    }
     app.with(|backups: &mut Backups, app| {
         backups.working = doing;
         backups.start(app, does);
