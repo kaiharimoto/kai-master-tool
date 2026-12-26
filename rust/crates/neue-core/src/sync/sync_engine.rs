@@ -20,6 +20,7 @@ use super::sync::{
 };
 use super::sync_merges;
 use super::sync_plan::{self, LocalMeta, Step};
+use crate::ai::memory::ai_memory;
 use crate::backup::paths::guide_deck;
 use crate::json::{self, Element, Object};
 use crate::kotlin;
@@ -99,7 +100,41 @@ pub struct SyncEngine<'a> {
     pub clock: &'a dyn Fn() -> i64,
 }
 
+/// The hash of no bytes at all.
+const NOTHING: &str = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+
+/// Which side's file has nothing in it, where the other's has something.
+enum Hollow {
+    Here,
+    There,
+}
+
+/// Whether `notes` have words above their entries.
+fn headed(notes: &[u8]) -> bool {
+    ai_memory::parse(&String::from_utf8_lossy(notes)).preamble.iter().any(|line| !kotlin::is_blank(line))
+}
+
 impl SyncEngine<'_> {
+    /// A file with nothing in it where the other side has something was cut off as it was written, and is no word that all of it was
+    /// taken out (B1265). But the app leaves a heading above Ai's notes: a file that had none is empty once its last line is taken out.
+    fn hollow(&self, path: &str, item: &LocalItem, there: Option<&Version>) -> Option<Hollow> {
+        let there = there.and_then(Version::content).filter(|hash| *hash != item.hash && sync_plan::judged(path))?;
+        let mine = (item.bytes)().ok()?;
+        let empty = mine.iter().all(|byte| *byte == 0);
+        if !empty && there != NOTHING {
+            return None;
+        }
+        let noughts = empty && !mine.is_empty();
+        let whole = noughts
+            || self.local.rule(path) != ConflictRule::Entries
+            || if empty {
+                self.store.read(&format!("{BLOBS}/{there}")).ok().flatten().is_some_and(|notes| headed(&notes))
+            } else {
+                headed(&mine)
+            };
+        whole.then_some(if empty { Hollow::Here } else { Hollow::There })
+    }
+
     /// `run(state)`: one sync from what was last agreed, `known` the manifests read before; what is agreed now, and what
     /// was done.
     ///
@@ -115,7 +150,7 @@ impl SyncEngine<'_> {
         // A folder's own program may leave an older copy of a list beside it.
         let mine = manifests.iter().rev().filter(|m| m.device == self.device).max_by_key(|m| m.at);
         let snapshot = self.local.snapshot()?;
-        let metas: HashMap<String, LocalMeta> =
+        let mut metas: HashMap<String, LocalMeta> =
             snapshot.iter().map(|(p, i)| (p.clone(), LocalMeta { hash: i.hash.clone(), at: i.at })).collect();
         let base = guide_history::resume(&state.items, mine.filter(|m| self.local.published(m.at)), &metas);
         // What this device agreed and its own list lacks was cut off it: it is what it was, not gone from the place, nor new.
@@ -129,7 +164,19 @@ impl SyncEngine<'_> {
             None => guide_history::peers(&manifests, &base, self.device),
         };
         let base_by: HashMap<String, Version> = base.0.iter().cloned().collect();
-        let steps = sync_plan::plan(&base_by, &metas, &remote, self.device);
+        // One here is as if it were not, and the other's comes; one there is as if it were not, and this one goes.
+        let (mut planned, mut others) = (base_by.clone(), remote.clone());
+        for (path, item) in &snapshot {
+            match self.hollow(path, item, remote.get(path)) {
+                Some(Hollow::Here) => {
+                    metas.remove(path);
+                    planned.remove(path);
+                }
+                Some(Hollow::There) => drop(others.remove(path)),
+                None => {}
+            }
+        }
+        let steps = sync_plan::plan(&planned, &metas, &others, self.device);
         let mut pass = Pass {
             engine: self,
             names: manifests.iter().map(|m| (m.device.as_str(), m.called())).collect(),
