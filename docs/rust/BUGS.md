@@ -83,7 +83,7 @@ Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 - **B1078** A combo kept from the log stops at a step this app wrote itself and cannot read
 - **B1079** A combo kept from the log plays as another line
 
-**In the Kotlin app alone, or in its tests: 61.** They go when it does: B514, B352, B963, B964, B965, B967, B969, B1104, B1105, B1106, B204, B550, B558, B574, B26, B27, B28, B610, B814, B1127, B86, B56, B77, B80, B98, B101, B155, B991, B175, B188, B191, B192, B605, B615, B642, B650, B652, B653, B662, B675, B676, B677, B690, B691, B692, B694, B716, B874, B755, B940, B861, B862, B882, B1103, B63, B64, B65, B66, B67, B90, B619.
+**In the Kotlin app alone, or in its tests: 64.** They go when it does: B514, B352, B963, B964, B965, B967, B969, B1104, B1105, B1106, B1109, B1110, B1111, B204, B550, B558, B574, B26, B27, B28, B610, B814, B1127, B86, B56, B77, B80, B98, B101, B155, B991, B175, B188, B191, B192, B605, B615, B642, B650, B652, B653, B662, B675, B676, B677, B690, B691, B692, B694, B716, B874, B755, B940, B861, B862, B882, B1103, B63, B64, B65, B66, B67, B90, B619.
 
 ## Serious
 
