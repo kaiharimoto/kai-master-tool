@@ -46,6 +46,14 @@ put_ai_away() {
     *) adb shell input keycombination KEYCODE_CTRL_LEFT KEYCODE_I ;;
   esac
   sleep 2
+  case "$(form_now)" in
+    phone*)
+      # With the soft keyboard up, the first Back was the keyboard's.
+      if [ -n "$(centre ai:box)" ]; then
+        adb shell input keyevent KEYCODE_BACK
+        sleep 2
+      fi ;;
+  esac
   if [ -n "$(centre ai:box)" ]; then fail "Ai's panel does not go away: what follows is under it"; else pass "Ai's panel put away"; fi
 }
 put_ai_away
@@ -170,8 +178,14 @@ tap_name menu:import:camera
 cexpect "$n" NeueScan 'the camera was refused' 15 "the scanner is told of a camera refused for good"
 cexpect "$na" NeueAsk 'camera: The camera could not be opened' 15 "and the builder says where to allow it"
 shot 57-camera-refused
+ni=$(count NeueIme)
 adb shell input keycombination KEYCODE_CTRL_LEFT KEYCODE_I
 if wait_named ai:speak 15; then
+  # The box has the keys, and on a phone the keyboard comes up a moment later under the finger.
+  if [ "$form" != tablet ]; then
+    cwait "$ni" NeueIme 'the soft keyboard is shown' 10
+    sleep 2
+  fi
   n=$(count NeueVoice)
   tap_name ai:speak
   if cwait "$n" NeueVoice 'the microphone was not allowed' 15; then pass "speaking is told of a microphone refused for good"; else note "- not checked: nothing asked for the microphone (no recogniser on this image?): $(cafter "$n" NeueVoice | tail -1 | cut -c1-160)"; fi
