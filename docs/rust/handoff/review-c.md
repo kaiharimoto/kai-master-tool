@@ -161,6 +161,11 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
   tests that fail over them (`docs/rust/handoff/tests/referee_mends_missing.patch`, over the twelve): an attack that was answered is never
   fought (8 in the 400); B1069 after an answer; a monster that won its battle can be sent away by the loser; a typed attack on a Set monster
   does not turn it up; and at the person's table the search leaves such an attack behind and goes on with its turn.
-- **Next**: what the lead gives.
+- **B1192** (a Field Spell over one's own) has its row in BUGS.md here.
+- **`hunt/platform`'s `2561dc386`** (B578, B579, Kotlin): read, its tests run, not yet. No place is left that formats by the system's language, on
+  the desk or Android. `LibraryUnopened` is still mirrored, and "2,50" typed as dollars reads as 250 (older, both apps).
+- **`rust-work/r67b-apps`' walks at `4f012a284`**: read, `versions.py` run against a made-up `adb`, not yet. What it calls green unseen and what it
+  leaves behind went to its builder. The device was never real here.
+- **Next**: `rust-work/r62-book`'s referee mends when they come back (what changed since `9b63c2766`, and the 400 again), then what the lead gives.
 - **Two worktrees and one `CARGO_TARGET_DIR`**: Cargo names a crate by its place in the workspace, so one tree's build is taken for the
   other's where its files are older. Touch the sources after changing trees.
