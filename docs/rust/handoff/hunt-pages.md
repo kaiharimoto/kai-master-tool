@@ -1,6 +1,6 @@
 # hunt/pages: bugs in the pages
 
-- **Brief**: [hunt-pages](../../harness/briefs/hunt-pages.md). Numbers B300 to B399. Free: B1122 to B1126.
+- **Brief**: [hunt-pages](../../harness/briefs/hunt-pages.md). Numbers B300 to B399. Free: B1123 to B1126.
 - **Mended here, each with its test**: B303, B304, B307, B308, B316, for reviewer A. B300's lock is out again: B500 on
   `hunt/platform` is kept. B162 (B314) is one commit of its own, Kotlin and Rust, for reviewer B and the Kotlin patch.
 - **Also mended here**: B185 (with B162), B186, B318 (Kotlin and Rust), and B319, brought over from `usability/practice`: a page's
@@ -178,4 +178,4 @@
   on a phone both ways and on tablets of 600, 800 and 1,280 dp, by Android's own curve: what has no 24 dp, what is off its row or its window, what
   is cut that is not at 100 %: B1119 to B1121. Marks that are no words (lines, icons, rings) were not measured, nor a scene's look at 200 %.
 - **Left at 200 %**: the duel's table on a phone on its side and on small tablets, whose rail has the life points and phases cut across, is
-  hunt/duel's. A long name is still cut. Ordinary letters draw what they drew.
+  hunt/duel's. A long name is still cut. Letters up to 130 % draw what they drew, but for Format and a replay on a small tablet.
