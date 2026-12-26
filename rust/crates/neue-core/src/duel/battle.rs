@@ -184,11 +184,18 @@ impl DuelBattle {
         let (at, attack) = Self::unfought(game)?;
         let o = Self::outcome(&game.state, &attack, catalog).filter(|o| !o.nothing())?;
         // Life points the attacker's player takes off by hand are the battle's, whatever the number: its card may say another.
-        let dealt = |e: &DuelEntry| {
-            matches!(&e.action, DuelAction::Lp(l) if Some(l.seat) == o.damaged
-                && ((e.seat == Some(attack.seat) && l.delta < 0) || l.delta == o.damage.wrapping_neg()))
+        let dealt = |i: usize, e: &DuelEntry| {
+            let DuelAction::Lp(l) = &e.action else { return false };
+            // "lp 5900" says as much as "lp -2100".
+            let by = match l.set {
+                None => Some(l.delta),
+                Some(set) => game.state_at(i).ok().and_then(|s| s.seat(l.seat).ok().map(|x| set.wrapping_sub(x.lp))),
+            };
+            let by = by.unwrap_or(0);
+            Some(l.seat) == o.damaged
+                && ((e.seat == Some(attack.seat) && by < 0) || by == o.damage.wrapping_neg())
         };
-        (!Self::by_hand(game, at).iter().any(|(_, e)| dealt(e))).then_some(o)
+        (!Self::by_hand(game, at).iter().any(|(i, e)| dealt(*i, e))).then_some(o)
     }
 
     /// The monster the newest attack finds face-down, once nothing is waited for: its battle turns it up, and neither seat
