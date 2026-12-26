@@ -22,15 +22,11 @@ fn ai(path: &str) -> String {
     format!("ai/{path}")
 }
 
-/// A file made what it was: gone, where it was not there.
-fn put_back(root: &DataRoot, path: &str, was: Option<&str>) {
+/// A file made what it was: gone, where it was not there. Why it could not be, in words.
+fn put_back(root: &DataRoot, path: &str, was: Option<&str>) -> Option<String> {
     match was {
-        Some(text) => {
-            worker::write(root, path, text);
-        }
-        None => {
-            let _ = root.remove_file(path);
-        }
+        Some(text) => worker::write(root, path, text),
+        None => root.remove_file(path).err().map(|why| why.to_string()),
     }
 }
 
@@ -150,21 +146,26 @@ impl Shootouts {
             Err(why) => Some(format!("{why}")),
         };
         if let Some(why) = failed {
-            put_back(&root, &guide_path, guide.as_deref());
-            put_back(&root, &ledger_path, proofs.as_deref());
+            // Whatever was not written over is as it was already.
+            let _ = put_back(&root, &guide_path, guide.as_deref());
+            let _ = put_back(&root, &ledger_path, proofs.as_deref());
             return app.note(format!("The guide could not be written: {why}"));
         }
         let n = chosen.len();
         let s = if n == 1 { "" } else { "s" };
         let words = format!("{n} line{s} written into the guide of {}, each with its proof.", self.deck_name);
         let undo = move |app: &mut App| {
+            let back = |left: Option<&str>, proofs: Option<&str>| {
+                put_back(&root, &guide_path, left).or_else(|| put_back(&root, &ledger_path, proofs))
+            };
+            let say = |app: &mut App, failed: Option<String>, done: &str| {
+                app.note(failed.map_or_else(|| done.into(), |why| format!("The guide could not be written: {why}")));
+            };
             let (Ok(now), Ok(proven)) = (to_change(app, &guide_path), to_change(app, &ledger_path)) else {
                 return app.note("The guide could not be read, so nothing is written over it.");
             };
             if now.as_ref() == Some(&written.0) && proven.as_ref() == written.1.as_ref().ok() {
-                put_back(&root, &guide_path, guide.as_deref());
-                put_back(&root, &ledger_path, proofs.as_deref());
-                return app.note("The guide is as it was.");
+                return say(app, back(guide.as_deref(), proofs.as_deref()), "The guide is as it was.");
             }
             // Somebody has written in it since, and that stays: these lines alone go, and those they replaced come back (B1316).
             let of = |text: Option<&str>| vec![(guide_path.clone(), text.map(String::from))];
@@ -178,9 +179,8 @@ impl Shootouts {
             kept.extend(lost);
             let entries = left.as_deref().map(ai_memory::parse).unwrap_or_default().entries;
             let Ok(text) = ledger::write(&ledger::prune(&kept, &entries)) else { return };
-            put_back(&root, &guide_path, left.as_deref());
-            put_back(&root, &ledger_path, Some(&text));
-            app.note("Those lines are out of the guide again. What was written in it since stays.");
+            let done = "Those lines are out of the guide again. What was written in it since stays.";
+            say(app, back(left.as_deref(), Some(&text)), done);
         };
         app.notes.say(Note::new(words).with("Undo", undo).lasting(10_000));
     }
