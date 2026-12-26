@@ -30,6 +30,9 @@ object HandedFile {
         return if (whole) out.toByteArray() else null
     }
 
+    /** What is said of one that could not be read at all: a cloud's with no network, say, or one whose app let go of it. */
+    const val UNREAD = "That file could not be read. Open it again, or keep a copy on this device first."
+
     /** What is said of one that holds more than [most]; [ANY], of one the device has no memory for, whatever its limit. */
     fun refused(most: Long): String {
         val what = if (most == PICTURE) "picture" else "file"
