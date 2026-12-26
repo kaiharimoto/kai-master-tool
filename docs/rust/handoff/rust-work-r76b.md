@@ -785,7 +785,7 @@ not caught at first (a line kept though the turn ended as it is was worth more),
 - **Days from a seed**: 18 of eight rounds over one folder and 18 with syncs cut off in their middle; 12 with `--carried`, where each has a copy of the folder that its program
   carries late and in no order. No loss. A device's list may then come before what it speaks of: the sync says "A file another device sent is missing from the store. Sync that device again, then this
   one.", and the next one has it (63 times in 12 runs, each over by itself).
-- **One small fault, in both apps, not mended.** Two devices that settle one clash in the same moment each make the same "(from …)" copy. Whoever deletes it, or changes it, before that
+- **One small fault, in both apps, not mended (B1236).** Two devices that settle one clash in the same moment each make the same "(from …)" copy. Whoever deletes it, or changes it, before that
   device has synced again finds it back once: as it was, or as "(from Desk) (from Tablet)" beside the changed one. Nothing is lost, and deleted again it stays away. The engine takes the other's
   copy for an edit made without knowing of the deletion, though its content is the one that was deleted. Synced in turn, as the page has it, it does not happen.
 - Where all three programs write in one real folder, two that write the same content in the same instant use one temporary name, and one says "A file could not be saved in the

@@ -17,7 +17,7 @@ Kotlin app and in the Rust one, most serious first. It is brought up to date wit
 
 Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 
-**In the Rust app: 43.** The row of each says the rest, and why some wait on purpose.
+**In the Rust app: 44.** The row of each says the rest, and why some wait on purpose.
 
 *Serious*
 
@@ -70,6 +70,7 @@ Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 - **B789** On a phone 360 dp wide and up to about 760 dp high, a Shootout hand against an opponent leaves the cards no room
 - **B923** A card the pool does not know (a new one, or a wrong number in a file) shows its number in the deck and hears no hand
 - **B887** With a card's *Art* full screen and the pointer in a far corner, or the phone tipped all the way, a strip of the card's frame shows at that edge, about a fiftieth of the…
+- **B1236** A deck changed on two devices that settle it in the same moment
 
 **In the Kotlin app alone, or in its tests: 64.** They go when it does: B514, B352, B963, B964, B965, B967, B204, B550, B558, B574, B26, B27, B28, B154, B610, B814, B790, B794, B153, B732, B730, B86, B56, B77, B79, B80, B98, B101, B155, B991, B188, B191, B192, B605, B615, B642, B650, B652, B653, B662, B674, B675, B676, B677, B690, B691, B692, B693, B694, B716, B874, B755, B940, B861, B862, B882, B1103, B63, B64, B65, B66, B67, B90, B619.
 
@@ -882,6 +883,7 @@ These need odd input, or are only words.
 | B1141 | A deck's latest Sleep that does not read (written by a later version with a word this one does not know; in Rust also one another program holds) was not counted. The next Sleep took its number and was written over it, and the changes of the one before could be kept or undone again. Found by a round of every store with such a word in it. | `neue/ai/AiSleep.kt`; `neue-ai/src/sleep/mod.rs` | Mended in both, Kotlin's for the release after 25 December's: the number is read off the files' names too, and none is written where a file stands. Left, small: the brain's review still offers Keep on the sleep before such a one, and then says that only the latest can be kept |
 | B1193 | *Before this Neue › Put back* took the newest kept copy and said that everything was as before the new Neue. Each time the Kotlin app is used in between, it is kept anew, so after a second round the newest may be the spoilt one. | `neue-pages/src/backups.rs`; `neue-store/src/start.rs` | Mended, Rust alone: with more than one copy a menu names each by its number and when it was kept, the person chooses, and the row, the question and the note after it say which |
 | B1214 | On a phone, Gameplay Mapper's *Map again* was drawn inside the page's column and had only the room its head left; lying down, its two actions showed two pixels each, so no run could be begun from it. *Teach Ai* on a replay stood in the Duel page's column in the same way: it could be read, and the table went from behind it. Found by opening the app's dialogs in a test (`DialogsHaveRoomTest`). | `mapper/MapperPage.kt`; `duel/DuelPage.kt`, `DuelReplay.kt` | Mended in Kotlin, for the release after 25 December's. The Rust app draws every dialog over the page and never had it |
+| B1236 | A deck changed on two devices that settle it in the same moment: each makes the copy "Moss (from Desk)" by itself. Delete that copy, or change it, before the other device has synced again, and it is back once: as it was, or beside the changed one as "Moss (from Desk) (from Tablet)". Nothing is lost, and deleted again it stays away. With the devices synced in turn it does not happen. Found by walking day 5 with three devices (`tools/rewrite/day_five.py`). | `core/sync/SyncEngine.kt`, `SyncPlan.kt`; `neue-core/src/sync` | Open in both, small, left until after the week. The other device's copy is taken for a change made without knowing of the deletion, though its content is the one that was deleted |
 
 ## In tests, CI and tools
 
