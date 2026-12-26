@@ -149,7 +149,8 @@ With kai: whether an Overnight swarm goes on unasked past four fifths of its bud
 - *Mended.* B1227 and B1228, whose rows say what they were, each with a test that failed on the code before it.
 - *Not a fault, though I wrote here that it was:* a campaign stopped by one hand and gone on with by another in the same moment never says Running with nothing at work. Stop is for good in both apps' logs: a Go on after it changes nothing, and the loop it begins
   reads that and ends. A test written for it showed it.
-- *Open, and seldom, by reading; no number yet.* Kotlin alone: two agents that start another at the very same moment could be given the same name (`CrewEngine.spawn` counts under its lock and writes after it). Rust does both under one.
+- *Mended since:* B1232 and B1233, Kotlin alone, and with them, by reading and with no test, the root's own next turn against its run's end (`rootBusy`, `rootDone` and `takenUp` under the engine's lock) and a loop that begins as Heavy Swarm is switched off.
+  A stopped agent in the middle of its last step may still start another, in both apps alike: the lane `crew-engine` holds that, and it caught a mend that went further.
 - *No such gap.* Kotlin's schedules and the clearing of old crews never end; Rust's schedule clock looks again after it lets go; Rust's crew clock and its writer of files end under their one lock; a crew's telling lets go before it reads; Kotlin's budget clock ends
   only once nothing more may start; the feed a phone is shown is read again at its next ask.
 
@@ -161,3 +162,5 @@ With kai: whether an Overnight swarm goes on unasked past four fifths of its bud
 **26 December, 05:00.** B1229 is mended. Critic A's two shoulds are done: where the window that waits for a library cannot be made, the app says why and ends, as before LATER 35 (tried with the real program on Linux, the window's making taken out for the trial;
 no test holds it, since it takes a system that gives no window), and *Update cards* stands under the words over it, in both apps. Their could is left: before there is any card list every card is a number it does not know, and one may be dropped in the wrong
 section; the deck says so as soon as the list has come, and to ask for the list first would leave such a deck stiff again.
+
+**26 December, 05:45.** Joined the lead's `c93e80b3c`; where the two met, the base had an earlier copy of what stood here. `docs/release/what-is-left.md` is not read again yet: the lead's next hash is waited for. kai's page has critic A's two musts and two shoulds.

@@ -12,7 +12,7 @@ The new Neue takes the place of the one you have, with the same decks. For a wee
 >
 > **Never remove Neue from the tablet or the phone.** That deletes the decks on it. If Android refuses the new one, stop and tell Claude.
 >
-> **Do not press "Put back"** in the new Neue's settings this week. It does not do what you would hope after day 2. What does is [below](#if-something-is-wrong).
+> **Do not press "Put back"** in the new Neue's settings this week. It takes the decks you made or changed since then off your list as well. What brings back one that is wrong and leaves the others is [below](#if-something-is-wrong).
 
 **How to find a setting.** On the PC, click *Settings* at the foot of the list on the left. If there is no list, click the page's name at the top left first. On a phone, press *More…*, *Settings*, then *Topics*. This page writes the way like
 this: **Settings › Data & offline › Device sync**.
@@ -142,7 +142,7 @@ About a quarter of an hour.
 | 4 | Open Neue by its usual icon | Perhaps a small window that counts files: "Making a copy of your data before the first start". Let it finish. Then Neue | "Another program is using your library": the old Neue is still ending, or a backup program reads the file. Leave the window open, and Neue opens by itself |
 | 5 | Look at the bottom right, soon after it opens | "This is the new Neue. Your … decks are here", and how many of them are on *Format*. **It is the number you wrote down**, or more if you have made one since | It may say instead that a file could not be read and was left as it is: that is no fault of yours, but tell Claude the sentence. Then, or if the note is gone already, press *Restore* as in line 20 above and look at the first line, then *Cancel*. If it is smaller, and you deleted none since, close Neue and tell Claude |
 | 6 | Look at the foot of the list on the left | v1.90.n | Tell Claude |
-| 7 | Open the page *Decks*, and *Format* if you have a web | Your decks. *Decks* shows the number less those on *Format* | |
+| 7 | Open the page *Decks*, and *Format* if you have a web | Your decks. *Decks* shows the number less those on *Format* | Tell Claude which deck is missing |
 | 8 | Make two new decks. Call them `Week one` and `Week two`, and put a few cards in each. Change `Week one`. Delete `Week two`. (Press Ctrl S after each if you turned *Auto save* off.) **Use none of your own decks for this** | `Week one` is in *Decks*, `Week two` is not | Tell Claude |
 | 9 | Close Neue and open it again | `Week one` as you left it, and no `Week two` | Tell Claude |
 
@@ -160,7 +160,7 @@ About a quarter of an hour. This is to know that the way back works, before you 
 | | Do this | You see | If not |
 | --- | --- | --- | --- |
 | 1 | Close Neue. Open `neue-master-tool-1.3.n.msi`. Windows may ask as on day 1 | The small window comes and goes | Tell Claude. Do not remove anything |
-| 2 | Open Neue | v1.3.n at the foot of the list | |
+| 2 | Open Neue | v1.3.n at the foot of the list | Close Neue and do 1 again. If it still shows the other, tell Claude |
 | 3 | **First** look at Settings › Data & offline › Device sync | Beside *By itself*, *Off* is the darker word | Press *Off* now |
 | 4 | Open *Decks* | Your own, and `Week one` as you left it | Close Neue and tell Claude |
 | 5 | If this Neue offers you an update, leave it | | |
@@ -193,7 +193,7 @@ Whatever looks or works differently from before: tell Claude what it was, and at
 | | Do this | You see | If not |
 | --- | --- | --- | --- |
 | 1 | Ask Ai something about a deck | It answers, and knows what you told it before | If it says that it has no connection, tell Claude. Do not set it up again |
-| 2 | In the evening, in Ai's panel press *Swarm…*. Write what it should look into, choose *Overnight* and *Minutes*, type `20`, and press *Start the swarm* | After about 16 minutes it asks: "Go on with the swarm?" Press *Do it*. **Every agent waits until you do**, so stay until then. In the morning its report is there | Tell Claude |
+| 2 | In the evening, open Ai's panel (Ctrl I, or its face at the top right) and press *Swarm…*. Write what it should look into, and choose *Overnight* and *Minutes*. Take out the `30` that stands there, type `20`, and press *Start the swarm* | After about 16 minutes it asks: "Go on with the swarm?" Press *Do it*. **Every agent waits until you do**, so stay until then. In the morning its report is there | Tell Claude |
 | 3 | Ask Claude, if you use it at your desk, to restart Neue | Neue closes, and opens again by itself | Open it yourself, and tell Claude |
 | 4 | Shut Windows down while Neue is open, and start it again | Neue opens as always, and says nothing of a crash | Tell Claude what it says |
 
@@ -224,7 +224,7 @@ First the tablet, lines 1 to 8. **Only when all of them are good, the same with 
 | --- | --- | --- | --- |
 | 1 | Settings › Data & offline › Device sync › *Sync now* | "Synced at" and the time | Not today |
 | 2 | The same page's neighbour, Backups & restore › *Export*. Send the file to yourself, or save it in a cloud folder | You can see the file **from the PC** | Not today |
-| 3 | Bring `kai-master-tool-1.90.n.apk` onto the device: by a cable, or by the cloud folder you use. Mail often refuses such a file | It is in the *Files* app | |
+| 3 | Bring `kai-master-tool-1.90.n.apk` onto the device: by a cable, or by the cloud folder you use. Mail often refuses such a file | It is in the *Files* app | Look under *Downloads* there. If it is nowhere, not today: tell Claude |
 | 4 | See that Ai is not in the middle of an answer. Close Neue. In *Files*, tap that file | Android asks once whether *Files* may install apps: allow it. Then *Update*, or *Install* | **"App not installed", or anything about a conflict: stop. Do not remove Neue.** Everything is still there. Tell Claude |
 | 5 | Open Neue. Its icon is where it was | Your decks, all of them | If it asks for free space, nothing was changed: make room and open it again. Anything else: do not change anything, close it, and go on at the PC. Tell Claude |
 | 6 | Type in a search, scan a deck's code with the camera, and tilt a card shown large | It works as before, and asks for nothing you had allowed already (camera, microphone, notifications) | Go on, and tell Claude. If it asks for sync's folder again, choose the same one, and tell Claude that too |
@@ -277,6 +277,6 @@ If Claude gives you a newer 1.90 in the week, open its installer over the one yo
 6. If it is still wrong, or the list no longer has that day: *Restore*, *From a file…*, and the file you exported before day 1.
 7. Tell Claude, also when it is good again. Do not go on with the days before you have an answer.
 
-Do not use *Put back* on that page for this. It holds what was there when you last came from the old Neue to the new one, which after day 2 is day 2, and not the time before the week.
+Do not use *Put back* on that page for this. It puts everything back as the old Neue left it, and what you made or changed since is set aside in the data folder and is no longer in *Decks*. After day 2 it also asks which of two days you mean.
 
 **Something is wrong on the tablet or the phone.** Leave Neue closed there, and **do not remove it**. Go on at the PC.
