@@ -90,12 +90,14 @@ fun PhoneBar(
         if (neue.page == Page.BUILDER) {
             BoxWithConstraints(Modifier.weight(1f)) {
                 val room = maxWidth / LocalDensity.current.fontScale.coerceAtLeast(1f)
+                // Before the deck's name has no room, the guide gives way: Decks has it too.
+                val guides = maxWidth >= NuType.widthOf("Guide", NuType.text(LocalNuFonts.current)) + NuGrid.phoneGutter + NAME_LEAST
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(NuGrid.phoneGutter)) {
                     Column(Modifier.weight(1f)) {
                         DeckNameField(state, Modifier.fillMaxWidth(), small = true)
                         if (working) Label("Sync", quiet = true) else Standing(state, neue, compact = true)
                     }
-                    GuideAction(state, onGuide)
+                    if (guides) GuideAction(state, onGuide)
                     // Both also live together at the start of More on a phone.
                     if (room >= 316.dp) UndoRedo(state)
                 }
@@ -127,6 +129,9 @@ fun PhoneBar(
         }
     }
 }
+
+/** The least of the bar that the deck's name keeps. */
+private val NAME_LEAST = 64.dp
 
 /**
  * The pages a phone's tab bar holds, in the rail's order, Settings last. Shootout (1.1.2) is a thumb's page — a

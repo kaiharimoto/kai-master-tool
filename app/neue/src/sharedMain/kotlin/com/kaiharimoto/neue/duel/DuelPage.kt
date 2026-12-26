@@ -9,6 +9,7 @@ import com.kaiharimoto.neue.kit.Choice
 import com.kaiharimoto.neue.kit.Field
 import com.kaiharimoto.neue.kit.Form
 import com.kaiharimoto.neue.kit.Labelled
+import com.kaiharimoto.neue.kit.LocalHardwareKeyboard
 import com.kaiharimoto.neue.kit.LocalTouchFirst
 import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.flushStart
@@ -675,7 +676,9 @@ private fun SetupDialog(h: NeueHolders, duels: Duels) {
                     Labelled("Across the table", Modifier.weight(1f)) { Choice.menu(theirs, choices + nobody, { it.name }, { theirs = it }, name = "Across the table") }
                     Field(them, { them = it }, Modifier.weight(0.6f), label = "Their name")
                 }
-                Words("Two seats on one screen is a hot-seat: Tab sits you at the other.", quiet = true)
+                val seats = if (LocalHardwareKeyboard.current) "Two seats on one screen is a hot-seat: Tab sits you at the other."
+                else "Two seats on one screen is a hot-seat: Table… › Sit at the other seat changes over."
+                Words(seats, quiet = true)
             }
             // A quiet way to a match of two Ai players instead (`docs/phases/C.md` §6): an action above the footer, never a
             // third footer action that reads as the dialog's own (the design review, finding 15).
