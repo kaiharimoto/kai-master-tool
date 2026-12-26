@@ -6,6 +6,8 @@ use neue_kit::kit::Kit;
 use neue_kit::layout::{Bias, Modifier, Node};
 use neue_kit::text::{Caret, from_the_right};
 
+use crate::letters;
+
 /// A field's value while it is typed into.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Field {
@@ -132,14 +134,7 @@ impl Field {
     /// The word at `at` chosen, or the space or the marks between two (a double-click).
     pub fn mark_word(&mut self, at: usize) {
         self.put(at, false);
-        let at = self.caret;
-        let kind = |c: char| (c.is_alphanumeric() || c == '_', is_whitespace_char(c));
-        let Some(of) = self.text[at..].chars().next().or_else(|| self.text[..at].chars().next_back()).map(kind) else {
-            return;
-        };
-        let after: usize = self.text[at..].chars().take_while(|c| kind(*c) == of).map(char::len_utf8).sum();
-        let before: usize = self.text[..at].chars().rev().take_while(|c| kind(*c) == of).map(char::len_utf8).sum();
-        (self.from, self.caret) = (at - before, at + after);
+        (self.from, self.caret) = letters::word_at(&self.text, self.caret);
     }
 
     /// What it says and its caret, as they are.
@@ -262,24 +257,11 @@ impl Field {
     /// for any other key.
     fn goes(&self, key: &str, words: bool) -> Option<usize> {
         let (before, after) = self.text.split_at(self.caret);
-        let word = |c: &char| c.is_alphanumeric() || *c == '_';
-        // Over what is between two words, then over the word.
-        let far = |letters: &mut dyn Iterator<Item = char>| {
-            let (mut len, mut inside) = (0, false);
-            for c in letters {
-                if inside && !word(&c) {
-                    break;
-                }
-                inside |= word(&c);
-                len += c.len_utf8();
-            }
-            len
-        };
         Some(match key {
-            "back" if words => self.caret - far(&mut before.chars().rev()),
-            "on" if words => self.caret + far(&mut after.chars()),
-            "back" => self.caret - before.chars().next_back().map_or(0, char::len_utf8),
-            "on" => self.caret + after.chars().next().map_or(0, char::len_utf8),
+            "back" if words => self.caret - letters::last_word(before),
+            "on" if words => self.caret + letters::first_word(after),
+            "back" => self.caret - letters::last(before),
+            "on" => self.caret + letters::first(after),
             "home" if words => 0,
             "end" if words => self.text.len(),
             "home" => before.rfind('\n').map_or(0, |at| at + 1),
@@ -323,8 +305,12 @@ impl Field {
             key => return self.moved(key, false, false),
         };
         let said = self.said();
-        if self.marking().is_none() {
-            self.moved(way, false, true);
+        match way {
+            _ if self.marking().is_some() => {}
+            "back" => self.put(self.caret - letters::taken_back(&self.text[..self.caret]), true),
+            way => {
+                self.moved(way, false, true);
+            }
         }
         if self.taken_out() {
             self.step_from(said);
