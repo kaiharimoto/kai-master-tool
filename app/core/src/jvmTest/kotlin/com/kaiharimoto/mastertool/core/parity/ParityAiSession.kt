@@ -10,6 +10,7 @@ import com.kaiharimoto.mastertool.core.ai.QueuedWords
 import com.kaiharimoto.mastertool.core.ai.Role
 import com.kaiharimoto.mastertool.core.ai.ToolGroup
 import com.kaiharimoto.mastertool.core.ai.ToolSpec
+import com.kaiharimoto.mastertool.core.ai.Unanswered
 import com.kaiharimoto.mastertool.core.ai.Usage
 import com.kaiharimoto.mastertool.core.ai.check.FactCheck
 import com.kaiharimoto.mastertool.core.ai.schema
@@ -44,6 +45,12 @@ internal object ParityAiSession {
     private fun strs(xs: Iterable<String>): JsonArray = buildJsonArray { xs.forEach { add(JsonPrimitive(it)) } }
 
     fun turnText(t: ChatTurn): String = sessionJson.encodeToString(ChatTurn.serializer(), t)
+
+    private fun unanswered(name: String, turns: List<ChatTurn>, mode: String, opened: Long) = ParityCase(
+        "unanswered: $name",
+        buildJsonObject { put("op", "unanswered"); put("turns", turnsText(turns)); put("mode", mode); put("opened", opened) },
+        Unanswered.words(turns, mode, opened)?.let(::JsonPrimitive) ?: JsonNull,
+    )
 
     fun turnsText(ts: List<ChatTurn>): String = sessionJson.encodeToString(ListSerializer(ChatTurn.serializer()), ts)
 
@@ -328,6 +335,35 @@ internal object ParityAiSession {
             )
         }
 
+        // What stands under a question the app ended before it was answered.
+        val asks = ChatTurn(Role.USER, listOf(Part.Text("How do I open?")), at = 100)
+        val calls = ChatTurn(Role.ASSISTANT, listOf(Part.Text("I look."), Part.ToolUse("a", "t", JsonObject(emptyMap()))), at = 110)
+        val got = ChatTurn(Role.USER, listOf(Part.ToolResult("a", "t", "c")), at = 120)
+        val says = ChatTurn(Role.ASSISTANT, listOf(Part.Text("Like this.")), at = 130)
+        val ways = listOf(
+            "nothing" to emptyList(),
+            "a question" to listOf(asks),
+            "a picture alone" to listOf(ChatTurn(Role.USER, listOf(Part.Image("f", "m")), at = 100)),
+            "a second question" to listOf(asks, calls, got, says, asks.copy(at = 140)),
+            "calls nobody ran" to listOf(asks, calls),
+            "results nobody read" to listOf(asks, calls, got),
+            "results with queued words" to listOf(asks, calls, ChatTurn(Role.USER, listOf(Part.ToolResult("a", "t", "c", queued = listOf("And?"))), at = 120)),
+            "results with no time" to listOf(asks, calls, got.copy(at = 0)),
+            "an answer" to listOf(asks, calls, got, says),
+            "an answer of no words" to listOf(asks, ChatTurn(Role.ASSISTANT, emptyList(), at = 110)),
+            "words of another's" to listOf(asks, says, asks.copy(by = "agent:a", at = 140)),
+            "steps for another" to listOf(asks.copy(by = "agent:a"), calls, got),
+            // Its words are nobody's already; its picture alone would make it the person's question.
+            "a picture of another's" to listOf(ChatTurn(Role.USER, listOf(Part.Image("images/s1/b.png", "image/png", 64, 48)), at = 100, by = "schedule")),
+            "Claude's, led" to listOf(ChatTurn(Role.USER, listOf(Part.Text(OperatorWords.led("brief"))), at = 100)),
+            "context alone after an answer" to listOf(asks, says, ChatTurn(Role.USER, listOf(Part.Context("Correct it.")), at = 140)),
+            "an answer first" to listOf(says),
+        )
+        for ((name, t) in ways) for (opened in listOf(0L, 100L, 101L, 115L, 120L, 125L, 1_000L)) cases += unanswered("$name, opened at $opened", t, AiSession.MODE_CHAT, opened)
+        for (mode in listOf("tune", "study", "principles", "profile", "refactor", "write", "present", "restyle", "duel", "world", "shootout", "rubric", "effects", "course", "sleep", "ai-vs-ai", "agent", "swarm", "keeper", "planner", "seminar", "other", "")) {
+            cases += unanswered("a question in $mode", listOf(asks), mode, 1_000)
+        }
+
         // Queued words, Claude's words, a turn made, and usage summed.
         val results = listOf(Part.ToolResult("a", "t", "one"), Part.ToolResult("b", "t", "two", queued = listOf("old")))
         listOf(emptyList(), listOf(Queued("first")), listOf(Queued("first"), Queued("second\nline"))).forEachIndexed { i, q ->
@@ -417,7 +453,7 @@ internal object ParityAiSession {
                 put("queuedLead", QueuedWords.LEAD)
             },
         )
-        return ParityLane("ai-session", "com.kaiharimoto.mastertool.core.ai.AiSession, ChatTurn, Part, Usage, QueuedWords, OperatorWords (AiFiles' Json)", cases)
+        return ParityLane("ai-session", "com.kaiharimoto.mastertool.core.ai.AiSession, ChatTurn, Part, Usage, QueuedWords, OperatorWords, Unanswered (AiFiles' Json)", cases)
     }
 
     // ---------------------------------------------------------------------------------------------------------------
