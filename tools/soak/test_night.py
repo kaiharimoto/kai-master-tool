@@ -173,20 +173,12 @@ class Reading(unittest.TestCase):
         self.assertIn("in 3 minutes, the first at 100 min", self.wrong(resident=lambda at: 300, footprint=whole))
         self.assertIn("drawn at rest", self.wrong(resident=lambda at: 300, frames=lambda at, rest: 1 if rest else 900))
 
-    def test_a_years_library_is_said_and_not_held_until_its_bounds_are_known(self):
-        text, wrong = self.read(library=True, mb=lambda at: 500 + 20 * at / 3600)
+    def test_a_years_library_is_named_and_held_as_one_deck_is(self):
+        text, wrong = self.read(library=True)
         self.assertEqual(wrong, "")
         self.assertIn("with a year's library", text)
-        self.assertIn("held to nothing yet", text)
-        self.assertIn("climbs over the second half", text)
-        self.assertIn("it would pass", self.read(library=True)[0])
-        # All else is held as ever.
+        self.assertIn("climbs over the second half", self.wrong(library=True, mb=lambda at: 500 + 20 * at / 3600))
         self.assertIn("drawn at rest", self.wrong(library=True, frames=lambda at, rest: 1 if rest else 900))
-        night.YEARS_ARE_KNOWN = True
-        try:
-            self.assertIn("climbs over", self.wrong(library=True, mb=lambda at: 500 + 20 * at / 3600))
-        finally:
-            night.YEARS_ARE_KNOWN = False
 
     def test_a_linux_line_is_read_by_what_is_the_apps_alone(self):
         for said, held in (("resident 201 MB, anonymous 100 MB", "100"), ("private 7 MB, working set 9 MB", "7"), ("resident 8 MB", "8")):
