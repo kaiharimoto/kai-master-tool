@@ -4,7 +4,7 @@
 //! every move is refused.
 
 use neue_core::duel::lounge::lounge_wire::{AskAi, Enter, LoungeWire, Say, Table, TalkEntry};
-use neue_core::duel::net::duel_wire::{self, SetWindows, Wire};
+use neue_core::duel::net::duel_wire::{SetWindows, Wire};
 use neue_core::kotlin;
 use neue_kit::kit::Kit;
 use neue_kit::layout::Node;
@@ -58,8 +58,8 @@ pub(super) struct Room {
     seat: Option<i32>,
     /// A watcher's choice of eyes: a place in [`SIGHTS`].
     sight: usize,
-    /// How much of the other player's moves waits, as the room was last told.
-    windows: String,
+    /// How much of the other player's moves waits, as the room was told; none until it is, as one sits down (B1289).
+    windows: Option<String>,
     /// What is asked of the Lounge, for whoever carries it.
     asks: Vec<LoungeWire>,
     /// What was said in the room, by when: the log sets it among the moves.
@@ -80,6 +80,11 @@ pub(super) struct Room {
 impl Room {
     pub(super) fn asks(&mut self, wire: Wire) {
         self.asks.push(LoungeWire::Table(Table { wire }));
+    }
+
+    /// Another link: how much waits is said again.
+    pub(super) fn says_again(&mut self) {
+        self.windows = None;
     }
 
     pub(super) fn seat(&self) -> Option<i32> {
@@ -123,7 +128,7 @@ impl Duels {
         self.net.room = Some(Box::new(Room {
             seat,
             sight: 0,
-            windows: duel_wire::ACTIVATIONS.into(),
+            windows: None,
             asks: Vec::new(),
             said: Vec::new(),
             talk: None,
@@ -247,8 +252,10 @@ impl Duels {
     /// The room is told how much of the other player's moves waits, when that is another choice than it was told.
     fn says_what_waits(&mut self, app: &App) {
         let windows = &app.settings().duel.windows;
-        if let Some(room) = self.net.room.as_mut().filter(|room| room.seat.is_some() && room.windows != *windows) {
-            room.windows.clone_from(windows);
+        if let Some(room) =
+            self.net.room.as_mut().filter(|room| room.seat.is_some() && room.windows.as_ref() != Some(windows))
+        {
+            room.windows = Some(windows.clone());
             room.asks(Wire::SetWindows(SetWindows { windows: windows.clone() }));
         }
     }
