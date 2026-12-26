@@ -714,13 +714,18 @@ internal object ParityDuelAi {
             val u = T::uid
             val settings = listOf(Windows.OFF, Windows.ACTIVATIONS, Windows.SUMMONS, Windows.ALWAYS, Windows.FULL, "sometimes")
             val moves: List<List<DuelAction>> = listOf(
-                emptyList(), listOf(DuelAction.Chat(0, "x")), listOf(DuelAction.ChainAdd(0, 1)), listOf(DuelAction.Move(1, T.zone(0, ZoneKind.MONSTER), how = "normal")), listOf(DuelAction.Move(1, T.zone(0, ZoneKind.MONSTER), how = "special")), listOf(DuelAction.Move(1, T.zone(0, ZoneKind.MONSTER), how = "tribute")),
+                emptyList(), listOf(DuelAction.Answer(1, false)), listOf(DuelAction.Answer(1, true), DuelAction.Chat(1, "x")), listOf(DuelAction.Answer(1, true), DuelAction.Draw(1)), listOf(DuelAction.Chat(0, "x")), listOf(DuelAction.ChainAdd(0, 1)), listOf(DuelAction.Move(1, T.zone(0, ZoneKind.MONSTER), how = "normal")), listOf(DuelAction.Move(1, T.zone(0, ZoneKind.MONSTER), how = "special")), listOf(DuelAction.Move(1, T.zone(0, ZoneKind.MONSTER), how = "tribute")),
                 listOf(DuelAction.Move(1, T.zone(0, ZoneKind.MONSTER), how = "set")), listOf(DuelAction.Move(1, T.zone(0, ZoneKind.MONSTER))), listOf(DuelAction.Token(0, T.zone(0, ZoneKind.MONSTER))), listOf(DuelAction.Attack(0, 1, null)), listOf(DuelAction.Phase(DuelPhase.BATTLE)), listOf(DuelAction.EndTurn), listOf(DuelAction.Chat(0, "x"), DuelAction.Draw(0)), listOf(DuelAction.Move(1, T.zone(0, ZoneKind.MONSTER), how = "normal"), DuelAction.Draw(0)), listOf(DuelAction.Attack(0, 1, null), DuelAction.Lp(1, -100)),
             )
             add(ParityCase("which moves ask the other player", buildJsonObject { put("op", "windows"); put("settings", T.words(settings)); put("moves", JsonArray(moves.map { T.strings(it.map(W::actionText)) })) }, JsonArray(settings.map { s -> T.ints(moves.map { if (Windows.opens(it, s)) 1 else 0 }) })))
             val all = listOf<String?>(Windows.ACTIVATIONS, Windows.FULL)
             val set = CardPosition.FACE_DOWN_ATK
             add(hosted("words said with a move that asks", game(T.main), listOf(Hosted(0, listOf(DuelAction.Chat(0, "x"), DuelAction.Move(u(0, 0), T.zone(0, ZoneKind.MONSTER, 4), how = "normal")), listOf(null, Windows.ALWAYS)))))
+            val every = listOf<String?>(Windows.ALWAYS, Windows.ALWAYS)
+            add(hosted("every move waits, and an answer is none", game(T.hands), listOf(
+                Hosted(0, listOf(DuelAction.Draw(0)), every), Hosted(1, listOf(DuelAction.Answer(1, false)), every), Hosted(0, listOf(DuelAction.Draw(0)), every), Hosted(1, listOf(DuelAction.Answer(1, true)), every),
+                Hosted(1, listOf(DuelAction.ChainAdd(1, u(1, 6))), every), Hosted(0, listOf(DuelAction.Answer(0, false)), every), Hosted(1, listOf(DuelAction.ChainResolve), every),
+            )))
             add(hosted("a table that asks", game(T.hands), listOf(
                 Hosted(0, listOf(DuelAction.Move(u(0, 0), T.zone(0, ZoneKind.MONSTER, 0), CardPosition.FACE_UP_ATK, "normal")), all, by = ai(0)), Hosted(0, listOf(DuelAction.Phase(DuelPhase.BATTLE)), all), Hosted(0, listOf(DuelAction.Chat(0, "well?")), all),
                 Hosted(1, listOf(DuelAction.Answer(1, false)), all), Hosted(0, listOf(DuelAction.Move(u(0, 2), T.zone(0, ZoneKind.SPELL, 0), CardPosition.FACE_UP_ATK, "activate"), DuelAction.ChainAdd(0, u(0, 2))), all, by = person()),
