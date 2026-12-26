@@ -35,7 +35,7 @@ pub(super) const THROUGH: Switch = Switch {
 
 /// A day as a file says it, and the time.
 fn moment(app: &App, at: i64) -> String {
-    format!("{} {}", crate::library::day(at + (app.zone)(at)), app.clock(at))
+    format!("{}, {}", crate::library::written_day(app, at), app.clock(at))
 }
 
 impl Sheet<'_> {
@@ -141,7 +141,7 @@ impl Sheet<'_> {
         if let Some((address, since)) = phone.desk() {
             let mut words = format!("Paired with {address}");
             if since > 0 {
-                words.push_str(&format!(" since {}", crate::library::day(since + (app.zone)(since))));
+                words.push_str(&format!(" since {}", crate::library::written_day(app, since)));
             }
             lines.push(kit.words(&words, false, false));
             let mut does = Vec::new();

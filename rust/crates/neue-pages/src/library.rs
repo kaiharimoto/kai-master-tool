@@ -705,10 +705,10 @@ pub fn civil(days: i64) -> (i64, i64, i64) {
     (year, month, day)
 }
 
-/// A moment's day as `DateFormat.getDateInstance()` says it in English, `Dec 8, 2026`, by the device's own clock.
-pub fn medium_date(app: &App, at: i64) -> String {
-    let (year, month, day) = civil((at + (app.zone)(at)).div_euclid(86_400_000));
-    format!("{} {day}, {year}", short_month(month))
+/// A moment's day as the app says one, `8 Dec 2026` (`d MMM yyyy`), by the device's own clock.
+pub fn written_day(app: &App, at: i64) -> String {
+    let (year, month, day) = civil(at.saturating_add((app.zone)(at)).div_euclid(86_400_000));
+    format!("{day} {} {year}", short_month(month))
 }
 
 /// A month's name as `MMM` writes it in English, January the first.

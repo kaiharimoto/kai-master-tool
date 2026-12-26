@@ -229,7 +229,7 @@ fn a_phone_is_unpaired_and_the_way_through_the_door_is_the_persons() {
     let (mut window, door) = a_desk();
     *held(&door.devices) = vec![paired("First", "aa", 0), paired("Second", "bb", 1_766_534_400_000)];
     runs(&mut window);
-    assert!(says(&window, "Second \u{b7} last here 2025-12-24 00:00") && !says(&window, "First \u{b7}"));
+    assert!(says(&window, "Second \u{b7} last here 24 Dec 2025, 00:00") && !says(&window, "First \u{b7}"));
     window.click("settings:remote:unpair:1");
     assert_eq!(door.done(), ["revoke bb"]);
     assert!(says(&window, "First") && !says(&window, "Second"));
@@ -504,7 +504,7 @@ fn a_phone_pairs_by_a_desks_code_and_waits_off_the_windows_thread() {
     read(&mut window, CODE);
     drop(waits);
     answered(&mut window);
-    assert!(says(&window, "Paired.") && says(&window, "Paired with 192.168.1.20 since 2025-12-24"));
+    assert!(says(&window, "Paired.") && says(&window, "Paired with 192.168.1.20 since 24 Dec 2025"));
     let pairs = held(&pocket.did).iter().filter(|d| *d == "pair A made-up phone").count();
     assert_eq!(pairs, 2, "one at a time");
     window.click("settings:remote:unpair");
