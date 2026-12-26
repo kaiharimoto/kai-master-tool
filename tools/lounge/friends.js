@@ -117,6 +117,7 @@ class Friend {
     await page.routeWebSocket(/\/ws(\?|$)/, ws => this.reaches(ws));
     await page.goto(url);
     await page.waitForFunction(drawn, null, { timeout: 90000 });
+    this.kotlin = await page.evaluate(() => !window.Module);
     await wait(500);
   }
 
@@ -216,7 +217,6 @@ class Friend {
 
   // Said at the table as they would type it, into the page itself.
   async plays(line) {
-    this.kotlin = await this.page.evaluate(() => !window.Module);
     await this.page.keyboard.press('/');
     // Kotlin's box takes a moment to open, and what is typed before that is the table's keys.
     await wait(this.kotlin ? 500 : 60);
@@ -298,8 +298,10 @@ class Friend {
       await this.page.keyboard.press('Enter');
     }
     // Kotlin's page then asks for the name too, with the last one in its field.
-    for (const end = Date.now() + 6000; this.kotlin && Date.now() < end && !this.says.welcome;) await wait(50);
-    if (!this.says.welcome && this.kotlin) await this.page.keyboard.press('Enter');
+    for (let tries = 0; this.kotlin && tries < 5 && !this.says.welcome; tries++) {
+      for (const end = Date.now() + 6000; Date.now() < end && !this.says.welcome;) await wait(50);
+      if (!this.says.welcome) await this.page.keyboard.press('Enter');
+    }
     await this.until(() => this.says.welcome, 'was let in again');
     // Another page laid its cards out otherwise. Those it may have been told of since are counted as in the first one.
     await wait(300);
