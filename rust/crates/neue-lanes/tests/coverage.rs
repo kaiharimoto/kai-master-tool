@@ -3991,6 +3991,8 @@ const OUTSIDE_PINS: &str = "tests/companion_pins.rs";
 const OWN: &[(&str, &str, &str)] = &[
     ("crash/crash_again.rs", "crash_again", "../neue-core/tests/crash_again.rs"),
     ("crash/crash_again.rs", "Again", "../neue-core/tests/crash_again.rs"),
+    ("prep/still_asks.rs", "still_asks", "../neue-core/tests/still_asks.rs"),
+    ("prep/weak_spot.rs", "weak_spot", "../neue-core/tests/weak_spot.rs"),
     // Kotlin's `KnowledgeReach` came with it, and its words are held to Kotlin's by the crews played (`fixtures/crews`).
     ("ai/crew/knowledge_reach.rs", "knowledge_reach", "../neue-core/tests/knowledge_reach.rs"),
     ("ai/crew/knowledge_reach.rs", "KnowledgeReach", "../neue-core/tests/knowledge_reach.rs"),
