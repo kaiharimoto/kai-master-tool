@@ -272,3 +272,6 @@ ports of `store-rows`. What came after is being checked whole.
 - rel-security's 4600495ca and eb9d0a2f7: yes. ba7e00f8a (`tools/release/operator-try.py`): not yet, a copied folder or a copied mark still lets it reach an app in use; nobody runs it on a computer with a Neue in use until that is mended.
 - The boxes of the week are green on Windows 2022 and 2025, box 13 too (run 51878677937, by the lead).
 - hunt/ai's bad days, second reading (7c8e6259f on dfb476415): yes for Kotlin. The Rust half 24f649eb7 was not read here.
+- `tools/release/operator-try.py`, second reading (8f2b31d0f on `release-prep/security`): yes. The ways in are shut, tried against stand-in servers.
+- **r713's scripts for the switch** (9478edf6c): not yet. After `switched.sh` Kotlin's `EveryStoreTest` is red, as the script moves the `stores.txt` it reads; and a `switched.sh` that stopped half-way passes for one that
+  has run, even after `git reset --hard`, as `fixtures/SWITCHED` stays behind. What the APK's update needs is all there after `after-the-switch.sh` (no APK was built). To read again when r713 has mended both.
