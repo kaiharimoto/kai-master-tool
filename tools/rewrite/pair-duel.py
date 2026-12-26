@@ -3,10 +3,11 @@
 
     tools/rewrite/pair-duel.py --kotlin DIR --rust DIR [--host kotlin|rust|both] [--duels N] [--seed N] [--out DIR]
 
-`--kotlin` is a checkout (or a tree) whose `app/` is Kotlin's side, today's or an older release's; `PairActorTest.kt` is put into
-it when it has none. `--rust` is the checkout whose `rust/` is the other side. Each side is a test that does as it is told over a
-socket (`PairActorTest`, `duel_pair.rs`). Between the two stands this script, as a wire: it hands the guest the host's own code
-with the wire's port in it, reads every message on its way, cuts the line, and puts in messages neither app knows.
+`--kotlin` is a tree whose `app/` is Kotlin's side, today's or an older release's (`git worktree add <dir> neue-v1.3.6`);
+`PairActorTest.kt` is put into it, so not the tree you work in. `--rust` is the checkout whose `rust/` is the other side. Each side
+is a test that does as it is told over a socket (`PairActorTest`, `duel_pair.rs`). Between the two stands this script, as a wire:
+it hands the guest the host's own code with the wire's port in it, reads every message on its way, cuts the line, and puts in
+messages neither app knows.
 
 After every step it holds that both show one table and one log, that each side reads the other's messages and would write them
 back the same, and that nothing sent to the guest names a card the guest may not see, or the duel's seed.
@@ -29,7 +30,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ACTOR = "app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/duel/PairActorTest.kt"
 PATIENCE = float(os.environ.get("PAIR_PATIENCE", "15"))
 KNOWN = {
-    "guest": {"hello", "intent", "takeback", "windows", "bye"},
+    "guest": {"hello", "intent", "takeback", "windows", "bye", "look"},
     "host": {"welcome", "update", "refused", "rejected"},
 }
 
@@ -107,8 +108,15 @@ class Wire:
             while True:
                 head = exactly(4)
                 body = exactly(struct.unpack(">I", head)[0])
+                text = body.decode("utf-8")
+                if WRONG and who == "host":
+                    text = spoil(WRONG[0], text)
+                    if text is None:
+                        continue
+                    body = text.encode("utf-8")
+                    head = struct.pack(">I", len(body))
                 with self.lock:
-                    self.sent.append((who, body.decode("utf-8")))
+                    self.sent.append((who, text))
                     sink.sendall(head + body)
         except OSError:
             pass
@@ -160,8 +168,7 @@ def start(args, out):
     env = dict(os.environ, NEUE_PAIR=str(control.getsockname()[1]))
     env.pop("ANDROID_HOME", None), env.pop("ANDROID_SDK_ROOT", None)
     there = os.path.join(args.kotlin, ACTOR)
-    if not os.path.exists(there):
-        shutil.copy(os.path.join(HERE, "../..", ACTOR), there)
+    shutil.copyfile(os.path.join(HERE, "PairActorTest.kt"), there)
     running = [
         subprocess.Popen(["cargo", "test", "-q", "-p", "neue-pages", "--test", "duel_pair", "--", "--nocapture"],
                          cwd=os.path.join(args.rust, "rust"), env=env, stdout=open(f"{out}/rust.log", "w"), stderr=subprocess.STDOUT),
@@ -199,10 +206,40 @@ def codes(x):
             yield from codes(v)
 
 
+def cards(x):
+    """Every card in a message, seen or not."""
+    if isinstance(x, dict):
+        if "ref" in x and "code" in x:
+            yield x
+        x = list(x.values())
+    for v in x if isinstance(x, list) else []:
+        yield from cards(v)
+
+
+def spoil(wrong, text):
+    """An update with one thing wrong in it, or none at all: what this script has to notice."""
+    message = json.loads(text)
+    if message["t"] != "update" or message["cursor"] < 8:
+        return text
+    if wrong == "drop":
+        return None
+    hidden = next((c for c in cards(message["view"]["seats"][0]["hand"]) if c.get("code") is None), None)
+    if wrong == "leak" and hidden:
+        hidden["code"] = 900000001
+    if wrong == "number" and hidden:
+        hidden["ref"] = 7
+    if wrong == "life":
+        message["view"]["seats"][0]["lp"] += 100
+    if wrong == "words" and message.get("lines"):
+        message["lines"][-1]["text"] += "."
+    return json.dumps(message, separators=(",", ":"), ensure_ascii=False)
+
+
 def same(a, b):
-    """The same message, a field left out being the field at what it starts as (null, false, empty)."""
+    """The same message, a field left out being the field at what it starts as (null, false, empty), and one an older app has
+    no word for (`--newer`) left out of it."""
     if isinstance(a, dict) and isinstance(b, dict):
-        return all(same(a.get(k), b.get(k)) for k in a.keys() | b.keys())
+        return all(k in NEWER or same(a.get(k), b.get(k)) for k in a.keys() | b.keys())
     if isinstance(a, list) and isinstance(b, list):
         return len(a) == len(b) and all(map(same, a, b))
     return a == b or (not a and not b)
@@ -249,7 +286,7 @@ class Pair:
         end, h, g, since = time.time() + PATIENCE, None, None, None
         while time.time() < end:
             h, g = self.host.tell("state"), self.guest.tell("state")
-            if all(h.get(k) == g.get(k) for k in ("waiting", "lines")) and shown(h) == shown(g):
+            if all(h.get(k) == g.get(k) for k in ("waiting", "lines")) and shown(h, g) == shown(g, h):
                 if since is None:
                     since = len(self.wire.sent)
                 elif since == len(self.wire.sent):
@@ -278,6 +315,8 @@ class Pair:
                 raise Fault(f"after {step}: {who} sent {message['t']}")
             reader = self.host if who == "guest" else self.guest
             again = reader.tell("read", text=text).get("again")
+            if again is None and message["t"] in NEWER:
+                continue
             if again is None:
                 raise Fault(f"after {step}: {reader.app} cannot read {text[:600]}")
             if not same(message, json.loads(again)):
@@ -286,6 +325,14 @@ class Pair:
                 self.refused.append(message["reason"])
             if who == "guest":
                 continue
+            if message.get("deck"):
+                named = [(self.names.get(str(c), ""), c) for c in message["deck"]]
+                if named != sorted(named):
+                    raise Fault(f"HIDDEN after {step}: the guest was sent its Deck in an order that is not its names'")
+                self.ever |= set(message["deck"])
+            bare = [c for c in cards(message) if c.get("code") is None and c["ref"] >= 0]
+            if bare:
+                raise Fault(f"HIDDEN after {step}: the guest was sent a card it may not see by its own number: {bare[0]}")
             told = set(codes(message)) - now - self.visible
             if told:
                 raise Fault(f"HIDDEN after {step}: the guest was sent {[self.names.get(str(c), c) for c in told]}")
@@ -335,9 +382,15 @@ def says(text, name):
     return name in text and re.search(rf"{re.escape(name)}(?!\w)", text) is not None
 
 
-def shown(state):
-    """The table without what a guest is told in a word of its own: whose answer is awaited (`waiting`)."""
-    return [x for x in (state.get("table") or "").split("\n") if not x.startswith("window ")]
+def shown(state, other):
+    """The table without what a guest is told in a word of its own: whose answer is awaited (`waiting`), and what is in the
+    guest's own Deck while that lies open there, which is counted and not compared."""
+    rows, others = ([x for x in (s.get("table") or "").split("\n") if not x.startswith("window ")] for s in (state, other))
+    if len(rows) > 2 and len(others) > 2:
+        deck, theirs = (re.search(r" d (\S*) x ", r[1]).group(1).split(",") for r in (rows, others))
+        if "0" not in deck or "0" not in theirs:
+            rows[1] = re.sub(r" d \S* x ", f" d {len(deck)} x ", rows[1])
+    return rows
 
 
 def differ(h, g):
@@ -345,7 +398,7 @@ def differ(h, g):
     if h.get("waiting") != g.get("waiting"):
         out.append(f"the host waits for seat {h.get('waiting')}, the guest shows {g.get('waiting')}")
     for k in ("table", "lines"):
-        a, b = (shown(s) if k == "table" else s.get(k) or [] for s in (h, g))
+        a, b = (shown(s, o) if k == "table" else s.get(k) or [] for s, o in ((h, g), (g, h)))
         if a == b:
             continue
         for i in range(max(len(a), len(b))):
@@ -411,22 +464,27 @@ def scripted(p):
     p.do("G", "line", text="mill 2")
     p.do("G", "line", text="gy1 to hand")
     p.do("G", "line", text="gy1 to deck top")
+    # The guest's own Deck laid open, a card of it taken by name, and shut.
+    p.do("G", "deck", yes=True)
+    p.do("G", "deck", yes=False)
+    for name in ("Example Scout", "Example Pawn", "Example Snare", "Example Ward"):
+        p.do("G", "line", text=f"{name} to hand")
     p.do("G", "line", text="shuffle")
-    # A chain: the guest activates its Set card, the host is asked, answers, chains, and it resolves.
-    said, h, g = p.do("G", "line", text="a s3")
-    asked = field(h, "window")
-    must(asked != "null null", "no response was asked for an activation")
-    _, h, g = p.do("H", "respond", yes=True)
-    said, h, g = p.do("H", "line", text="a s1")
-    must(said["ok"] and len(field(h, "chain").split(",")) == 2, "the host's answer is not Chain Link 2")
+    # A chain: the guest activates, the host is asked, answers with a card of its own, and it resolves.
+    h = chains(p, must, "G", ("a s3", "a h1", "a h2", "a h3"))
+    must(field(h, "window") == "1 0", "no response was asked for an activation")
+    p.do("H", "respond", yes=True)
+    chains(p, must, "H", ("a s1", "a h1", "a h2", "a h3"))
     clear(p)
-    _, h, g = p.do("G", "line", text="resolve all")
+    p.do("G", "line", text="resolve all")
     clear(p)
-    _, h, g = p.do("H", "line", text="resolve all")
+    p.do("H", "line", text="resolve all")
     clear(p)
     # Again, and passed this time.
-    p.do("G", "line", text="a m2")
+    h = chains(p, must, "G", ("a m2", "a h1", "a h2", "a h3"))
+    must(field(h, "window") == "1 0", "no response was asked for the second activation")
     _, h, g = p.do("H", "respond", yes=False)
+    must(field(h, "window") == "null null", "a pass left the window open")
     p.do("G", "line", text="resolve all")
     clear(p)
     # Taking a move back: refused, then allowed.
@@ -464,6 +522,18 @@ def scripted(p):
     p.guest.tell("leave")
     p.until(lambda: "left the table" in (p.host.tell("state").get("status") or ""), "word that the guest left")
     p.close()
+
+
+def chains(p, must, who, lines):
+    """The first of these that puts a card on the chain: which one can depends on the hand dealt."""
+    links = lambda s: [x.split(" ")[0] for x in field(s, "chain").split(",") if x]
+    before = links(p.host.tell("state"))
+    for line in lines:
+        _, h, _ = p.do(who, "line", text=line)
+        if len(links(h)) > len(before):
+            must(links(h)[-1] == ("0" if who == "H" else "1"), "the new link is not the one who activated's")
+            return h
+    must(False, f"{who} could activate nothing")
 
 
 def line_back(p):
@@ -538,10 +608,15 @@ def wander(p, rng, steps):
     roll = rng.random() < 0.5
     kinds = ["off", "activations", "summons", "always"]
     p.open(roll=roll, decks=(rng.randrange(DECKS), rng.randrange(DECKS)), windows=(rng.choice(kinds), rng.choice(kinds)))
-    h = p.host.tell("state")
+    h, throws = p.host.tell("state"), 0
     while roll and h.get("opening"):
+        clear(p)
+        throws += 1
+        if throws > 40:
+            raise Fault(f"the opening roll never ended; host {p.brief(p.host)}, guest {p.brief(p.guest)}, table\n{h['table']}")
         if h.get("winner") is None:
             p.do("H", "throw")
+            clear(p)
             _, h, _ = p.do("G", "throw")
         else:
             _, h, _ = p.do("HG"[h["winner"]], "first", yes=rng.random() < 0.5)
@@ -565,6 +640,8 @@ def wander(p, rng, steps):
             p.do(rng.choice("HG"), "undo")
         elif odds < 0.09:
             p.do(rng.choice("HG"), "say", text=rng.choice(["hm", "ok?", "that’s it", "…", "é 日本"]))
+        elif odds < 0.095:
+            p.do("G", "deck", yes=rng.random() < 0.6)
         elif odds < 0.10:
             p.do(rng.choice("HG"), "windows", windows=rng.choice(kinds))
         elif odds < 0.11:
@@ -578,10 +655,10 @@ def wander(p, rng, steps):
     # Most duels are played to an end, which both then show.
     if rng.random() < 0.8:
         clear(p)
-        p.do(rng.choice("HG"), "line", text="lp -99999")
+        p.do(rng.choice("HG"), "line", text=rng.choice(["lp -99999", "concede"]))
         h = p.host.tell("state")
-        if not any(x.startswith("0 ") for x in h["table"].split("\n")[:2]):
-            raise Fault("the last life points went and nobody has none")
+        if field(h, "conceded") == "null" and not any(x.startswith("0 ") for x in h["table"].split("\n")[:2]):
+            raise Fault("the duel was given up or the last life points went, and nobody lost")
         p.do(rng.choice("HG"), "say", text="well played")
     leaver, stays = (p.host, p.guest) if rng.random() < 0.5 else (p.guest, p.host)
     leaver.tell("leave")
@@ -592,22 +669,30 @@ def wander(p, rng, steps):
 
 DECKS = 2
 KINDS = {}
+WRONG = []
+NEWER = set()
 
 
 def main():
     ask = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     root = os.path.normpath(os.path.join(HERE, "../.."))
-    ask.add_argument("--kotlin", default=root)
+    ask.add_argument("--kotlin", required=True)
     ask.add_argument("--rust", default=root)
     ask.add_argument("--host", choices=("kotlin", "rust", "both"), default="both")
     ask.add_argument("--duels", type=int, default=20)
+    ask.add_argument("--only", type=int, nargs="*", help="these duels alone; 0 is the scripted one")
     ask.add_argument("--steps", type=int, default=120)
     ask.add_argument("--seed", type=int, default=1)
     ask.add_argument("--wait", type=int, default=2400)
     ask.add_argument("--out", default="/tmp/pair-duel")
+    ask.add_argument("--newer", nargs="*", default=[], help="messages and their fields that one side is too old to know")
+    ask.add_argument("--wrong", choices=("leak", "number", "life", "words", "drop"),
+                     help="spoil the host's messages on their way: every duel must then be at fault")
     ask.add_argument("--keep-going", action="store_true")
     args = ask.parse_args()
     args.kotlin, args.rust = os.path.abspath(args.kotlin), os.path.abspath(args.rust)
+    NEWER.update(args.newer)
+    WRONG.extend([args.wrong] if args.wrong else [])
     os.makedirs(args.out, exist_ok=True)
     actors, running = start(args, args.out)
     names = actors["rust"].tell("names")["names"]
@@ -617,7 +702,7 @@ def main():
     hosts = ("kotlin", "rust") if args.host == "both" else (args.host,)
     for who in hosts:
         other = "rust" if who == "kotlin" else "kotlin"
-        for n in range(args.duels + 1):
+        for n in args.only or range(args.duels + 1):
             rng = random.Random(args.seed * 100_000 + n)
             p = Pair(actors[who], actors[other], code, names, rng)
             title = f"{who} hosts, " + ("the scripted duel" if n == 0 else f"duel {args.seed}/{n}")
@@ -649,7 +734,7 @@ def main():
             continue
         break
     for a in actors.values():
-        a.conn.close()
+        a.conn.shutdown(socket.SHUT_RDWR)
     for r in running:
         try:
             r.wait(120)

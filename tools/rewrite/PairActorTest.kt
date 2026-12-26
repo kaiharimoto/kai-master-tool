@@ -4,6 +4,7 @@ import com.kaiharimoto.mastertool.core.duel.CardInst
 import com.kaiharimoto.mastertool.core.duel.DuelGame
 import com.kaiharimoto.mastertool.core.duel.DuelSight
 import com.kaiharimoto.mastertool.core.duel.DuelState
+import com.kaiharimoto.mastertool.core.duel.PileKind
 import com.kaiharimoto.mastertool.core.duel.SeatSetup
 import com.kaiharimoto.mastertool.core.duel.effects.FxRef
 import com.kaiharimoto.mastertool.core.duel.net.DuelHost
@@ -94,6 +95,7 @@ class PairActorTest {
                 "throw" -> return@withContext d.throwDice(d.mySeat)
                 "first" -> return@withContext d.goFirst(d.mySeat, yes("yes"))
                 "windows" -> d.myWindows = text("windows")
+                "deck" -> { d.closeStrip(); if (yes("yes")) d.openPile(d.mySeat, PileKind.DECK) }
                 "leave" -> d.leave()
                 "state" -> Unit
                 else -> error("no such thing: $o")
