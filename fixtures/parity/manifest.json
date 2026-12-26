@@ -1,4 +1,4 @@
-{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"1d4fc881cd3ab7b102355d6ad0e78a43178d776f","lanes":{
+{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"8d1f071b9fa8d0b07cb438470181eb70633ebe35","lanes":{
 "ai-advisor":{"file":"ai-advisor.json","kotlin":"com.kaiharimoto.mastertool.core.ai.advisor.Advisor","cases":69,"sha256":"42d8269263b4366240535cb64f4cd86fd4508d7a231dc357ebe902cdef5d4509"},
 "ai-brain":{"file":"ai-brain.json","kotlin":"com.kaiharimoto.mastertool.core.ai.brain: BrainCheck, BrainChecks, BrainState, BrainItem, BrainCounts, BrainItems","cases":105,"sha256":"b1f1b57438d1c7d8a2863bb0521747617d20c8ca695284c95b87e73e91249742"},
 "ai-calc":{"file":"ai-calc.json","kotlin":"com.kaiharimoto.mastertool.core.ai.calc.Calc","cases":219,"sha256":"913298377eaf74376702853d0548e5d80fa6c0afe27fd9b5d5f54da42fc8d555"},
@@ -346,7 +346,7 @@
 "swarm-measure":{"file":"swarm-measure.json","kotlin":"com.kaiharimoto.mastertool.core.ai.swarm.measure.GateLedger, ThreeWay, SealedExam","cases":199,"sha256":"a17ed5d4b302bd5552a1e5a3b66bb7aa3fba6b6d1b64571d50499171158ae56c"},
 "swarm-rate":{"file":"swarm-rate.json","kotlin":"com.kaiharimoto.mastertool.core.ai.swarm.rate.Parts, Competency, Yield, Allocation, TeachBack, and GapBoard, PlanAdmit beside them","cases":391,"sha256":"a1e2b29a72da2228064ea1d0d2c6249f1adb5726728580ca2214f38f01c86960"},
 "sync-cloud":{"file":"sync-cloud.json","kotlin":"com.kaiharimoto.mastertool.core.sync: Cloud, CloudSignIn, CloudTokens, CloudErrors, GoogleDriveStore and WebDavStore over answers written beforehand","cases":184,"sha256":"c0649d1ebe5fc7e3376c7e0a47f99470dc27b1b9f351ffda23265551d43f4fb7"},
-"sync-engine":{"file":"sync-engine.json","kotlin":"com.kaiharimoto.mastertool.core.sync: SyncEngine.run over a store and a device in memory, with GuideHistory, SyncPlan, SyncMerges and ManifestCache","cases":395,"sha256":"e1a4a7932f5c86108e03766a89bd6e4c701f52e3433d813200f7fe29945fece2"},
+"sync-engine":{"file":"sync-engine.json","kotlin":"com.kaiharimoto.mastertool.core.sync: SyncEngine.run over a store and a device in memory, with GuideHistory, SyncPlan, SyncMerges and ManifestCache","cases":397,"sha256":"e855aeb271fdeefc87a3703d8b6c4989080ad3b234cd85f9d553d73c1a27049c"},
 "sync-files":{"file":"sync-files.json","kotlin":"com.kaiharimoto.mastertool.core.sync: SyncMerges' entries, reports and schedules","cases":156,"sha256":"4018535a11cb2f03001813197a1b7322c66428cdc0ebdf83c523c6ff937f6b1c"},
 "sync-guide-merge":{"file":"sync-guide-merge.json","kotlin":"com.kaiharimoto.mastertool.core.sync: GuideMerge.read and merge","cases":347,"sha256":"1c820209adf87e63888bffcf6b896354d86c44618c6463d1c255b49eb0e7fa06"},
 "sync-items":{"file":"sync-items.json","kotlin":"com.kaiharimoto.mastertool.core.sync: SyncedPrefs, SyncPrefs' services and SyncedDeck","cases":86,"sha256":"543fc4d24844877942b35eae3a1c0486e63f23f747f978cebd42f9a11530b0be"},

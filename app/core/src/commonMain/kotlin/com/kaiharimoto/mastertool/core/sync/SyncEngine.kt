@@ -158,10 +158,24 @@ class SyncEngine(
             recoveries += copy
         }
 
+        /**
+         * Whether [theirs] is noughts alone, which some disks leave of a file cut off as it was written, where this device has a good one:
+         * it is as if it were not there, and this one's went.
+         */
+        suspend fun noughts(path: String, theirs: ByteArray): Boolean {
+            val rule = local.rule(path)
+            if (theirs.isEmpty() || !SyncPlan.judged(path) || rule == ConflictRule.MERGE || theirs.any { it != 0.toByte() }) return false
+            val mine = if (path in snapshot) current(path) else null
+            if (mine == null || mine.all { it == 0.toByte() } || !SyncMerges.reads(path, rule, mine)) return false
+            agreed[path] = send(path, mine, snapshot.getValue(path).at)
+            return true
+        }
+
         suspend fun take(path: String, v: Version, republish: Boolean = false) {
             // Refused by its path alone, it is never downloaded.
             if (!local.takes(path)) return refuse(path)
             val bytes = if (v.content == null) null else fetch(v)
+            if (bytes != null && noughts(path, bytes)) return
             if (bytes != null && !local.takes(path, bytes)) return refuse(path)
             val rule = local.rule(path)
             if (bytes != null && rule.isGuide && GuideMerge.read(rule, bytes) == null) {
@@ -271,8 +285,9 @@ class SyncEngine(
 
         sendMissing()
         for ((n, step) in steps.withIndex()) {
+            // A place across the net is slow enough: what came is written down as it comes.
+            if (n % AHEAD == 0 || !store.near) local.settle()
             if (n % AHEAD == 0) {
-                local.settle()
                 ahead(steps.subList(n, minOf(n + AHEAD, steps.size)))
             }
             when (step) {
@@ -295,6 +310,7 @@ class SyncEngine(
                 is SyncPlan.Step.Conflict -> {
                     val mine = current(step.path)
                     val theirs = fetch(step.remote)
+                    if (noughts(step.path, theirs)) continue
                     // Neither side is settled over one this device cannot read: both stay as they are.
                     if (!local.takes(step.path, theirs)) {
                         refuse(step.path)

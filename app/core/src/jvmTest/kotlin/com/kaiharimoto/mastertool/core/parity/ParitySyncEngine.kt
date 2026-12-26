@@ -216,6 +216,8 @@ internal object ParitySyncEngine {
             ask("files a power cut left ${if (left == "") "empty" else "as noughts"}, alone", shared(*of.toTypedArray()), cut, rounds("desk", "phone"))
             ask("files a power cut left ${if (left == "") "empty" else "as noughts"}, changed and deleted elsewhere", shared(*of.toTypedArray()), cut, listOf(put("phone", "ai/MEMORY.md", "$memory- More\n"), del("phone", NOTED), sync("phone")), rounds("desk", "phone"))
             ask("files a power cut left ${if (left == "") "empty" else "as noughts"}, sent before that was known", shared(*of.toTypedArray()), of.map { put("tab", it.first, left) }, listOf(sync("tab")), rounds("desk", "phone", "tab"))
+            val lines = "duel/lines.txt"
+            ask("files a power cut left ${if (left == "") "empty" else "as noughts"}, sent over an edit here", shared("ai/MEMORY.md" to memory, lines to "s h1"), listOf(put("phone", "ai/MEMORY.md", left), put("phone", lines, left), put("tab", "ai/MEMORY.md", left), put("tab", lines, left), put("tab", "ai/USER.md", left), sync("tab"), put("desk", "ai/MEMORY.md", "$memory- More\n"), put("desk", lines, "s h2")), rounds("desk", "phone", "tab"))
         }
     }
 
