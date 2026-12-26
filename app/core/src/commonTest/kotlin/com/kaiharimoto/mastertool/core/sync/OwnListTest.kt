@@ -16,8 +16,8 @@ class OwnListTest {
         var state = SyncState(id)
         val list = "devices/$id.json"
 
-        suspend fun sync() {
-            state = SyncEngine(store, local, id, name, { now++ }).run(state).first
+        suspend fun sync(known: ManifestCache? = null) {
+            state = SyncEngine(store, local, id, name, { now++ }, known).run(state).first
         }
 
         fun decks() = local.items.keys.associate { it to local.text(it) }
@@ -118,5 +118,57 @@ class OwnListTest {
             assertFailsWith<SyncException> { p.desk.sync() }
             assertContentEquals(later.encodeToByteArray(), p.store.files[p.desk.list])
         }
+    }
+
+    /** The place put back to an earlier day, as from a server's backup: its lists are whole, and older than what was agreed. */
+    @Test
+    fun aPlacePutBackToAnEarlierDayFillsItselfAgain() = runTest {
+        for (phoneToo in listOf(true, false)) for (known in listOf(null, ManifestCache())) {
+            val p = pair("a")
+            val before = HashMap(p.store.files)
+            p.desk.local.put("decks/b.json", "b")
+            p.desk.local.put("decks/a.json", "a later")
+            p.desk.sync(known)
+            if (phoneToo) p.phone.sync()
+            p.store.files.clear()
+            p.store.files += before
+            val third = Device("d3new", "Tablet", p.store)
+            repeat(4) { p.desk.sync(known); p.phone.sync(); third.sync() }
+            for (d in listOf(p.desk, p.phone, third)) assertEquals(mapOf("decks/a.json" to "a later", "decks/b.json" to "b"), d.decks(), d.id)
+        }
+    }
+
+    /** One look that did not read is not enough to write over the list: an answer may have been cut short on its way. */
+    @Test
+    fun theListIsWrittenAnewAtTheSecondLook() = runTest {
+        val p = pair("a")
+        val whole = p.store.files.getValue(p.desk.list)
+        val known = ManifestCache()
+        p.store.files[p.desk.list] = whole.copyOf(9)
+        assertTrue("read again" in assertFailsWith<SyncException> { p.desk.sync(known) }.message.orEmpty())
+        assertEquals(9, p.store.files.getValue(p.desk.list).size)
+        p.store.files[p.desk.list] = whole
+        p.desk.sync(known)
+        assertContentEquals(whole, p.store.files[p.desk.list], "nothing was lost by it")
+        p.store.files[p.desk.list] = whole.copyOf(9)
+        p.desk.sync(known)
+        fun items(list: ByteArray?) = Sync.json.decodeFromString(Manifest.serializer(), list!!.decodeToString()).items
+        assertEquals(items(whole), items(p.store.files[p.desk.list]))
+    }
+
+    /** Where nothing was agreed here (a library lost), the half that is left is not written over with nothing. */
+    @Test
+    fun aDeviceThatAgreedNothingLeavesTheHalfTillItHasSomethingToSay() = runTest {
+        val p = pair("a")
+        val half = p.store.files.getValue(p.desk.list).let { it.copyOf(it.size / 2) }
+        p.store.files[p.desk.list] = half
+        p.store.files[p.phone.list] = half
+        p.desk.state = SyncState(p.desk.id)
+        assertFailsWith<SyncException>("the phone's does not read") { p.desk.sync() }
+        assertContentEquals(half, p.store.files[p.desk.list])
+        // Its own it writes anew all the same, and the desk goes on by that.
+        assertFailsWith<SyncException>("the desk's does not read") { p.phone.sync() }
+        p.settle()
+        assertEquals(mapOf<String, String?>("decks/a.json" to "a"), p.desk.decks())
     }
 }
