@@ -15,6 +15,7 @@ import com.kaiharimoto.mastertool.core.ai.TurnRequest
 import com.kaiharimoto.mastertool.core.ai.Usage
 import com.kaiharimoto.mastertool.core.ai.advisor.Advisor
 import com.kaiharimoto.mastertool.core.ai.providers.Providers
+import com.kaiharimoto.mastertool.core.ai.wire.ProviderTrouble
 import com.kaiharimoto.mastertool.core.ai.wire.AnthropicModels
 import com.kaiharimoto.mastertool.core.ai.wire.FallbackBlocks
 import kotlinx.coroutines.Dispatchers
@@ -42,12 +43,14 @@ internal fun AnthropicBackend.advisorTurn(request: TurnRequest): Flow<BackendEve
         val response = client.beta().messages().createStreaming(params)
         val handle = currentCoroutineContext().job.invokeOnCompletion { runCatching { response.close() } }
         val accumulator = BetaMessageAccumulator.create()
+        var lastBlock = -1L
+        var whole = false
         try {
             val events = response.stream().iterator()
-            var lastBlock = -1L
             while (events.hasNext()) {
                 val event = events.next()
                 accumulator.accumulate(event)
+                whole = whole || event.isMessageStop()
                 val delta = event.contentBlockDelta()
                 val thought = delta.flatMap { it.delta().thinking() }.map { it.thinking() }.orElse("")
                 if (thought.isNotEmpty()) emit(BackendEvent.ReasoningDelta(thought))
@@ -62,6 +65,10 @@ internal fun AnthropicBackend.advisorTurn(request: TurnRequest): Flow<BackendEve
         } finally {
             handle.dispose()
             runCatching { response.close() }
+        }
+        if (!whole) {
+            emit(brokeOff(said = lastBlock >= 0))
+            return@flow
         }
         val message = accumulator.message()
         val parts = mutableListOf<Part>()
@@ -95,11 +102,12 @@ internal fun AnthropicBackend.advisorTurn(request: TurnRequest): Flow<BackendEve
             return@flow
         }
         val stop = stopOf(reason)
-        if (stop == StopReason.REFUSAL && parts.none { it is Part.Text }) parts.add(0, Part.Text("I can't help with that one."))
+        if (stop == StopReason.REFUSAL && parts.none { it is Part.Text }) parts.add(0, Part.Text(ProviderTrouble.REFUSED))
         emit(BackendEvent.Finished(stop, ChatTurn(Role.ASSISTANT, parts, now()), usageOf(model, message.usage()), served = FallbackBlocks.servedBy(content) ?: runCatching { message.model().asString() }.getOrDefault("")))
     } catch (c: kotlinx.coroutines.CancellationException) {
         throw c
     } catch (t: Throwable) {
+        asksToWait(t)?.let { emit(it) }
         emit(failed(t, model))
     }
 }.flowOn(Dispatchers.IO)

@@ -14,6 +14,7 @@ const OPERATOR: &str = "crates/neue-core/src/ai/operator_words.rs";
 const COMPACTION: &str = "crates/neue-core/src/ai/compaction.rs";
 const LOOP: &str = "crates/neue-core/src/ai/agent_loop.rs";
 const OPENAI: &str = "crates/neue-core/src/ai/wire/open_ai_chat.rs";
+const TROUBLE: &str = "crates/neue-core/src/ai/wire/provider_trouble.rs";
 const DIALECT: &str = "crates/neue-core/src/ai/wire/wire_dialect.rs";
 const CLAUDE: &str = "crates/neue-core/src/ai/wire/anthropic_models.rs";
 const UNREACHABLE: &str = "crates/neue-core/src/ai/wire/unreachable.rs";
@@ -1003,8 +1004,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-loop",
         file: LOOP,
-        from: "!said && !own_loop && attempt",
-        to: "!said && attempt",
+        from: "                    && !own_loop\n                    && attempt < ",
+        to: "                    && attempt < ",
         what: "a command-line app's run begun again by the loop",
     },
     Mutant {
@@ -1024,16 +1025,44 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-loop",
         file: LOOP,
-        from: "(self.sleep)(self.retry_delays[attempt]);",
-        to: "(self.sleep)(self.retry_delays[0]);",
+        from: "let own = self.retry_delays[attempt];",
+        to: "let own = self.retry_delays[0];",
         what: "every retry waiting the first wait",
     },
     Mutant {
         lane: "ai-loop",
         file: LOOP,
-        from: "                    emit(AgentEvent::Retrying)?;\n                    emit(AgentEvent::Status(\"The provider stumbled; trying again\\u{2026}\".to_string()))?;",
-        to: "                    emit(AgentEvent::Status(\"The provider stumbled; trying again\\u{2026}\".to_string()))?;\n                    emit(AgentEvent::Retrying)?;",
+        from: "                    emit(AgentEvent::Retrying)?;\n",
+        to: "",
         what: "the retry said before the round is dropped",
+    },
+    Mutant {
+        lane: "ai-loop",
+        file: LOOP,
+        from: "} else if !own_loop && compaction::overflowed(message) {",
+        to: "} else if compaction::overflowed(message) {",
+        what: "a command-line app's own words for too long added to",
+    },
+    Mutant {
+        lane: "ai-loop",
+        file: LOOP,
+        from: "if step == 0 && !own_loop && stop == StopReason::End",
+        to: "if !own_loop && stop == StopReason::End",
+        what: "nothing said after a round of tools told as nothing at all",
+    },
+    Mutant {
+        lane: "ai-loop",
+        file: LOOP,
+        from: "&& asks <= provider_trouble::PATIENCE",
+        to: "&& asks < provider_trouble::PATIENCE",
+        what: "a minute's wait taken for too long",
+    },
+    Mutant {
+        lane: "ai-loop",
+        file: LOOP,
+        from: "let pause = own.max(asks * 1_000);",
+        to: "let pause = own;",
+        what: "a wait the provider asked for not waited",
     },
     Mutant {
         lane: "ai-loop",
@@ -1192,8 +1221,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-loop",
         file: LOOP,
-        from: "for _ in 0..self.max_steps {",
-        to: "for _ in 0..=self.max_steps {",
+        from: "for step in 0..self.max_steps {",
+        to: "for step in 0..=self.max_steps {",
         what: "one round too many",
     },
     Mutant {
@@ -1213,9 +1242,9 @@ pub const MUTANTS: &[Mutant] = &[
     },
     Mutant {
         lane: "ai-wire",
-        file: OPENAI,
-        from: "            Element::Array(all) => all.into_iter().next()?,\n",
-        to: "",
+        file: TROUBLE,
+        from: "Some(Element::Array(items)) if !items.is_empty() => items.first(),",
+        to: "Some(Element::Array(items)) if items.is_empty() => items.first(),",
         what: "a refusal sent in a list shown as it was written",
     },
     Mutant {
@@ -1242,8 +1271,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-wire",
         file: OPENAI,
-        from: "(broke || finish == \"length\"));",
-        to: "broke);",
+        from: "(broke || refused || finish == \"length\")",
+        to: "(broke || refused)",
         what: "a call cut at the length limit run with nothing in it",
     },
     Mutant {
@@ -1395,10 +1424,80 @@ pub const MUTANTS: &[Mutant] = &[
     },
     Mutant {
         lane: "ai-wire",
-        file: OPENAI,
-        from: "let head = super::super::take(body, 200);",
-        to: "let head = super::super::take(body, 100);",
+        file: TROUBLE,
+        from: "const WORDS: usize = 200;",
+        to: "const WORDS: usize = 100;",
         what: "an error's body cut to 100",
+    },
+    Mutant {
+        lane: "ai-wire",
+        file: TROUBLE,
+        from: "status == 429 || status >= 500)\n",
+        to: "status >= 500)\n",
+        what: "a program's too many requests read as an end",
+    },
+    Mutant {
+        lane: "ai-wire",
+        file: TROUBLE,
+        from: "contains(\"api key not valid\")",
+        to: "contains(\"API key not valid\")",
+        what: "Google's refused key not the key's fault",
+    },
+    Mutant {
+        lane: "ai-wire",
+        file: TROUBLE,
+        from: "let more = i64::from(part.contains(|c| c != '0'));",
+        to: "let more = 0;",
+        what: "part of a second not waited",
+    },
+    Mutant {
+        lane: "ai-wire",
+        file: TROUBLE,
+        from: "429 => {",
+        to: "430 => {",
+        what: "no advice for too many requests",
+    },
+    Mutant {
+        lane: "ai-wire",
+        file: TROUBLE,
+        from: "filter(|code| *code == 429 || *code >= 500)",
+        to: "filter(|code| *code >= 500)",
+        what: "too many requests in the stream not worth another try",
+    },
+    Mutant {
+        lane: "ai-wire",
+        file: OPENAI,
+        from: "c.id.clone().filter(|id| !taken(id))",
+        to: "c.id.clone()",
+        what: "one id given to two calls",
+    },
+    Mutant {
+        lane: "ai-wire",
+        file: OPENAI,
+        from: "slot.id.is_none() || slot.id == id;",
+        to: "slot.id.is_none() || slot.id != id;",
+        what: "one index for two calls read as one call",
+    },
+    Mutant {
+        lane: "ai-wire",
+        file: OPENAI,
+        from: "if broke && silent && uses.is_empty() {",
+        to: "if broke && silent {",
+        what: "a call cut off thrown away with its answer",
+    },
+    Mutant {
+        lane: "ai-wire",
+        file: OPENAI,
+        from: "(broke || refused || finish == \"length\")",
+        to: "(broke || finish == \"length\")",
+        what: "a call refused before its input run with none",
+    },
+    Mutant {
+        lane: "ai-wire",
+        file: OPENAI,
+        from: "        let stop = if refused {",
+        to: "        let stop = if refused && !has_uses {",
+        what: "a refused answer's calls run",
     },
     Mutant {
         lane: "ai-wire",
@@ -1529,8 +1628,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-wire",
         file: OPENAI,
-        from: "        if let Some(error) = &self.error {\n            return BackendEvent::Failed { message: error.clone(), auth: false, retryable: false };\n        }\n",
-        to: "",
+        from: "        if let Some(error) = &self.error {",
+        to: "        if let Some(error) = &self.error.take().filter(|e| e.is_empty()) {",
         what: "an error in the stream ignored at its end",
     },
     Mutant {

@@ -205,17 +205,7 @@ object OpenAiWire {
 
     /** The error a failed answer carries, in words. Google sends its own inside a list of one. */
     fun errorMessage(status: Int, body: String): String {
-        val said = runCatching {
-            val top = json.parseToJsonElement(body)
-            val o = ((top as? JsonArray)?.firstOrNull() ?: top).jsonObject
-            val e = o["error"]
-            when (e) {
-                is JsonObject -> e["message"]?.jsonPrimitive?.contentOrNull
-                is JsonPrimitive -> e.contentOrNull
-                else -> o["message"]?.jsonPrimitive?.contentOrNull
-            }
-        }.getOrNull()
-        return "HTTP $status" + (said?.let { ": $it" } ?: body.take(200).takeIf { it.isNotBlank() }?.let { ": $it" } ?: "")
+        return ProviderTrouble.worded("HTTP $status", status, ProviderTrouble.said(body))
     }
 }
 
@@ -237,7 +227,9 @@ class OpenAiStream(
     /** The message's own keys beyond the standard ones, merged across the stream (kept for Gemini). */
     private var messageExtra: JsonObject? = null
 
-    private val calls = LinkedHashMap<Int, Call>()
+    /** The calls in the order they began, and the one each index stands for now. */
+    private val calls = mutableListOf<Call>()
+    private val at = HashMap<Int, Call>()
     private var finish: String? = null
 
     /** Whether the server said the answer is over: `[DONE]`, after which nothing comes, though the connection may stay open. */
@@ -248,6 +240,7 @@ class OpenAiStream(
     /** The model the server says answered, from any chunk's `model` (2026-12); empty when none says. */
     private var served: String = ""
     private var error: String? = null
+    private var passing: Int? = null
 
     /** An event's `data:` lines so far: servers may split one JSON over several (SSE joins them). */
     private val pending = StringBuilder()
@@ -284,6 +277,7 @@ class OpenAiStream(
         // `"error": null` beside a piece of the answer says that there is none (B407).
         chunk["error"]?.takeIf { it !is JsonNull }?.let { e ->
             error = (e as? JsonObject)?.get("message")?.jsonPrimitive?.contentOrNull ?: e.toString()
+            passing = ProviderTrouble.passing(e)
             return emptyList()
         }
         (chunk["model"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }?.let { served = it }
@@ -323,8 +317,12 @@ class OpenAiStream(
             (delta["tool_calls"] as? JsonArray)?.forEachIndexed { position, callEl ->
                 val call = callEl as? JsonObject ?: return@forEachIndexed
                 val index = call["index"]?.jsonPrimitive?.intOrNull ?: position
-                val slot = calls.getOrPut(index) { Call() }
-                (call["id"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }?.let { slot.id = it }
+                val id = (call["id"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+                val name = ((call["function"] as? JsonObject)?.get("name") as? JsonPrimitive)?.contentOrNull.orEmpty()
+                // Some servers give every call of an answer one index: another id with a name of its own is another call (B1176).
+                val other = at[index]?.let { it.id != null && id != null && it.id != id && name.isNotBlank() } ?: true
+                val slot = if (other) Call().also { calls += it; at[index] = it } else at.getValue(index)
+                id?.let { slot.id = it }
                 // Keys beyond the standard ones (Gemini's thought signature), merged across pieces, kept on this call.
                 if (dialect == WireDialect.GEMINI) {
                     val own = call.filterKeys { it !in OpenAiWire.STANDARD_CALL }
@@ -345,24 +343,31 @@ class OpenAiStream(
 
     /** The whole answer, once the stream has ended. */
     fun finish(at: Long = 0): BackendEvent {
-        error?.let { return BackendEvent.Failed(it) }
+        error?.let { e -> return passing?.let { BackendEvent.Failed(ProviderTrouble.worded("The provider answered $it", it, e), retryable = true) } ?: BackendEvent.Failed(e) }
         think.flush().first.takeIf { it.isNotEmpty() }?.let { text.append(it) }
         // Neither a `[DONE]` nor a reason to have finished: the connection closed half way through the answer.
         val broke = !done && finish.isNullOrBlank()
-        val last = calls.values.lastOrNull()
-        val uses = calls.values.filter { it.name.isNotBlank() }.map { c ->
+        val refused = finish == "content_filter"
+        val last = calls.lastOrNull()
+        val given = HashSet<String>()
+        val uses = calls.filter { it.name.isNotBlank() }.map { c ->
             // A call the cut may have reached before its arguments is not one without any.
-            val input = parseArgs(c.args.toString(), cut = c === last && (broke || finish == "length"))
-            Part.ToolUse(c.id ?: newId(), c.name, input, extra = c.extra, extraFrom = if (c.extra != null) dialect else "")
+            val input = parseArgs(c.args.toString(), cut = c === last && (broke || refused || finish == "length"))
+            // One id for two calls answers neither for certain: the second is given one of its own (B1176).
+            Part.ToolUse(c.id?.takeIf(given::add) ?: newId(), c.name, input, extra = c.extra, extraFrom = if (c.extra != null) dialect else "")
         }
+        // Closed before a word of the answer: nothing to keep, and nothing said twice if it is asked again (B1173).
+        if (broke && text.isBlank() && uses.isEmpty()) return BackendEvent.Failed(ProviderTrouble.BROKE_BEFORE, retryable = true)
+        if (refused && text.isBlank()) { text.clear(); text.append(ProviderTrouble.REFUSED) }
         val parts = buildList {
             if (text.isNotEmpty()) add(Part.Text(text.toString()))
             addAll(uses)
         }
         val stop = when {
+            // What was refused is not run, though it asked for tools before (B1170).
+            refused -> StopReason.REFUSAL
             uses.isNotEmpty() -> StopReason.TOOL_USE
             broke || finish == "length" -> StopReason.MAX_TOKENS
-            finish == "content_filter" -> StopReason.REFUSAL
             else -> StopReason.END
         }
         val own = dialect == WireDialect.DEEPSEEK && reasoning.isNotEmpty() || dialect == WireDialect.GEMINI && messageExtra != null
@@ -408,7 +413,8 @@ class OpenAiChatBackend(
         try {
             http.preparePost("${endpoint.baseUrl.trimEnd('/')}/chat/completions") {
                 timeout {
-                    requestTimeoutMillis = STREAM_TIMEOUT_MS
+                    // However long the answer is, as long as it goes on (B1174).
+                    requestTimeoutMillis = LONGEST_MS
                     socketTimeoutMillis = STREAM_TIMEOUT_MS
                 }
                 endpoint.apiKey?.takeIf { it.isNotBlank() }?.let { header("Authorization", "Bearer $it") }
@@ -418,7 +424,9 @@ class OpenAiChatBackend(
             }.execute { response ->
                 if (!response.status.isSuccess()) {
                     val code = response.status.value
-                    emit(BackendEvent.Failed(OpenAiWire.errorMessage(code, response.bodyAsText()), auth = code == 401 || code == 403, retryable = code == 429 || code >= 500))
+                    val body = response.bodyAsText()
+                    ProviderTrouble.after(response.headers["Retry-After"])?.let { emit(BackendEvent.AsksToWait(it)) }
+                    emit(BackendEvent.Failed(OpenAiWire.errorMessage(code, body), auth = ProviderTrouble.ofTheKey(code, ProviderTrouble.said(body)), retryable = code == 429 || code >= 500))
                     return@execute
                 }
                 val channel = response.bodyAsChannel()
@@ -453,6 +461,9 @@ class OpenAiChatBackend(
     companion object {
         /** A long answer streams for minutes; nothing arriving for this long is a dead connection. */
         const val STREAM_TIMEOUT_MS = 10 * 60 * 1000L
+
+        /** The longest a whole answer may take: a slow model on the person's own computer writes a chapter for an hour. */
+        const val LONGEST_MS = 6 * 60 * 60 * 1000L
     }
 }
 

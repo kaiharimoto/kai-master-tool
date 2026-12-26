@@ -150,6 +150,10 @@ impl Crews for Policy {
         self.0.crews().held_to_keep(conversation)
     }
 
+    fn records(&self, conversation: &str) -> bool {
+        self.0.crews().reviews().outside().unknown_of(conversation).is_empty()
+    }
+
     fn read(&mut self, crew: &str, task: &str, read: &Read) -> Result<String, String> {
         let crews = self.0.crews();
         let reviews = crews.reviews();

@@ -25,17 +25,20 @@ fn by(game: &DuelGame, who: &str, action: DuelAction) -> DuelGame {
     acted.game
 }
 
+fn dealt() -> DuelGame {
+    let seat = |name: &str| SeatSetup { name: name.into(), main: vec![900_000_001; 40], ..SeatSetup::default() };
+    let header =
+        DuelHeader { id: "t".into(), seed: 42, seats: vec![seat("Sam"), seat("Lamp")], ..DuelHeader::default() };
+    DuelGame::of(&DuelRecord { header, ..DuelRecord::default() }).expect("a duel")
+}
+
 fn lp(delta: i32) -> DuelAction {
     DuelAction::Lp(action::Lp { seat: 1, delta, set: None })
 }
 
 #[test]
 fn only_the_other_players_moves_and_never_a_hidden_card() {
-    let seat = |name: &str| SeatSetup { name: name.into(), main: vec![900_000_001; 40], ..SeatSetup::default() };
-    let header =
-        DuelHeader { id: "t".into(), seed: 42, seats: vec![seat("Sam"), seat("Lamp")], ..DuelHeader::default() };
-    let dealt = DuelGame::of(&DuelRecord { header, ..DuelRecord::default() }).expect("a duel");
-    let g = by(&dealt, Provenance::TABLE, DuelAction::Draw(action::Draw { seat: 1, n: 1 }));
+    let g = by(&dealt(), Provenance::TABLE, DuelAction::Draw(action::Draw { seat: 1, n: 1 }));
     let uid = g.state.seat(1).expect("a seat").hand[0];
     let to = Place::Zone(Zone { seat: 1, kind: ZoneKind::Spell, index: 0 });
     let laid = action::Move { uid, to, pos: Some(CardPosition::FaceDownAtk), how: Some("set".into()), over: false };
@@ -43,12 +46,16 @@ fn only_the_other_players_moves_and_never_a_hidden_card() {
     let g = by(&g, Provenance::AI, DuelAction::Chat(action::Chat { seat: 1, text: "Well played".into() }));
     let g = by(&g, Provenance::PERSON, lp(-500));
     let g = by(&g, Provenance::GUEST, lp(-700));
-    let said = duel_aloud::moves(&g, 0, 0, &Lanterns).expect("read");
+    let said = duel_aloud::moves(&g, 0, 0, &Lanterns, false).expect("read");
     assert_eq!(said.len(), 2, "{said:?}");
-    assert!(said[0].contains("sets a card") && !said[0].contains("Lantern"), "{}", said[0]);
-    assert!(said[1].contains("700"), "{}", said[1]);
-    assert_eq!(duel_aloud::moves(&g, g.cursor - 1, 0, &Lanterns).expect("read").len(), 1, "from where it was told");
-    assert!(duel_aloud::moves(&g, g.cursor + 9, 0, &Lanterns).expect("read").is_empty());
+    assert!(said[0].text.contains("sets a card") && !said[0].text.contains("Lantern"), "{}", said[0].text);
+    assert!(said[1].text.contains("700"), "{}", said[1].text);
+    assert_eq!(
+        duel_aloud::moves(&g, g.cursor - 1, 0, &Lanterns, false).expect("read").len(),
+        1,
+        "from where it was told"
+    );
+    assert!(duel_aloud::moves(&g, g.cursor + 9, 0, &Lanterns, false).expect("read").is_empty());
 }
 
 #[test]
@@ -57,12 +64,42 @@ fn a_guest_is_read_what_it_was_sent() {
         |i: i32, text: &str, seat: Option<i32>, chat: bool| Line { i, text: text.into(), seat, chat, turn: 0, at: 0 };
     let lines = [
         line(3, "Before.", Some(0), false),
-        line(4, "Host summons a lantern.", Some(0), false),
+        line(4, "Host targets Paper Lantern.", Some(0), false),
         line(5, "Mine.", Some(1), false),
         line(6, "Hello", Some(0), true),
         line(7, "The table's.", None, false),
     ];
-    assert_eq!(duel_aloud::sent(&lines, 4, 1), ["Host summons a lantern."]);
+    let said = |hidden: &[&str]| {
+        let hidden: Vec<String> = hidden.iter().map(ToString::to_string).collect();
+        duel_aloud::sent(&lines, 4, 1, &hidden).into_iter().map(|l| l.text).collect::<Vec<_>>()
+    };
+    assert_eq!(said(&[]), ["Host targets Paper Lantern."]);
+    assert_eq!(said(&["Paper Lantern", "Paper"]), ["Host targets a card."], "its own face-down card");
+}
+
+/// What the host's own face-down card is called is theirs to see, and the friend in the room hears it.
+#[test]
+fn at_a_table_of_two_only_what_both_may_see_is_named() {
+    let g = dealt();
+    let g = by(&g, Provenance::TABLE, DuelAction::Draw(action::Draw { seat: 0, n: 1 }));
+    let uid = g.state.seat(0).expect("a seat").hand[0];
+    assert_eq!(duel_aloud::hidden(&g.state, 0, &Lanterns), ["Paper Lantern"], "in the hand");
+    let to = Place::Zone(Zone { seat: 0, kind: ZoneKind::Spell, index: 0 });
+    let laid = action::Move { uid, to, pos: Some(CardPosition::FaceDownAtk), how: Some("set".into()), over: false };
+    let g = by(&g, Provenance::PERSON, DuelAction::Move(laid));
+    let points = DuelAction::Target(action::Target { seat: 1, from: None, to: vec![uid], on: true });
+    let g = by(&g, Provenance::GUEST, points);
+    let said = |heard| duel_aloud::moves(&g, 0, 0, &Lanterns, heard).expect("read").pop().expect("a line").text;
+    assert!(said(false).contains("Paper Lantern"), "{}", said(false));
+    assert!(!said(true).contains("Lantern") && said(true).contains("target"), "{}", said(true));
+    assert_eq!(duel_aloud::hidden(&g.state, 0, &Lanterns), ["Paper Lantern"], "on the field");
+    // Taken back and made again it is not new; another in its place is.
+    let mut known = std::collections::HashMap::new();
+    let all = |g: &DuelGame| duel_aloud::moves(g, 0, 0, &Lanterns, true).expect("read");
+    assert_eq!(duel_aloud::fresh(all(&g), &mut known).len(), 1);
+    let back = g.undo().expect("undone");
+    assert!(duel_aloud::fresh(all(&back.redo().expect("made again")), &mut known).is_empty());
+    assert_eq!(duel_aloud::fresh(all(&by(&back, Provenance::GUEST, lp(-300))), &mut known).len(), 1);
 }
 
 #[test]

@@ -3,6 +3,7 @@ package com.kaiharimoto.neue
 import androidx.compose.runtime.snapshots.Snapshot
 import com.kaiharimoto.mastertool.core.board.DuelPhase
 import com.kaiharimoto.mastertool.core.duel.DuelAction
+import com.kaiharimoto.mastertool.core.duel.DuelGame
 import com.kaiharimoto.mastertool.core.duel.DuelHeader
 import com.kaiharimoto.mastertool.core.duel.Provenance
 import com.kaiharimoto.mastertool.core.duel.SeatSetup
@@ -60,6 +61,20 @@ class DuelReadAloudTest {
         assertTrue(said[1].startsWith("2 moves before. ") && "305" in said[1] && "302" !in said[1], "$said")
         delay(1_000)
         assertEquals(2, said.size, "once: $said")
+
+        // Taken back and made again it is not news; and a die is said once it lies.
+        for (step in listOf<(DuelGame) -> DuelGame>({ it.undo()!! }, { it.redo()!! })) {
+            withContext(Dispatchers.Main) { h.duel.game = step(h.duel.game!!); Snapshot.sendApplyNotifications() }
+            delay(1_200)
+        }
+        assertEquals(2, said.size, "said before: $said")
+        withContext(Dispatchers.Main) { h.duel.chanceRolling = setOf(1 to false) }
+        h.does(Provenance.AI, DuelAction.Dice(1, 4))
+        delay(1_500)
+        assertEquals(2, said.size, "in the air: $said")
+        withContext(Dispatchers.Main) { h.duel.chanceRolling = emptySet(); Snapshot.sendApplyNotifications() }
+        withTimeout(20_000) { while (said.size < 3) delay(20) }
+        assertTrue("rolls a die: " in said[2], "$said")
         reads.cancel()
     }
 }

@@ -493,6 +493,7 @@ impl Duel {
         self.dice.get_mut().step(time);
         self.on_table(app, |page, app, duels| {
             let ripe = page.scene(app, duels, drawn).is_some_and(|scene| page.hands.ripen(app, duels, &scene, time));
+            duels.voice.rolls = page.dice.borrow().moving();
             moving | ripe | duels.moments(app) | duels.effects.read_on()
         })
     }

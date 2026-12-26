@@ -21,6 +21,7 @@ use crate::kotlin;
 use super::super::agent_loop::{BackendEvent, TurnRequest};
 use super::super::chat::{ChatTurn, Part, Role, StopReason, ToolUse, Usage};
 use super::super::queued;
+use super::provider_trouble;
 use super::wire_dialect;
 
 /// `OpenAiEndpoint`: where an OpenAI-compatible Chat Completions endpoint is.
@@ -320,27 +321,7 @@ pub fn model_ids(body: &str) -> Vec<String> {
 /// list of one.
 #[must_use]
 pub fn error_message(status: i32, body: &str) -> String {
-    let said: Option<String> = (|| {
-        let top = match json::parse_strict(body).ok()? {
-            Element::Array(all) => all.into_iter().next()?,
-            one => one,
-        };
-        let Element::Object(o) = top else { return None };
-        match o.get("error") {
-            Some(Element::Object(e)) => {
-                e.get("message").map(primitive).transpose().ok()?.and_then(content_or_null).map(str::to_string)
-            }
-            Some(e @ (Element::Primitive { .. } | Element::Null)) => content_or_null(e).map(str::to_string),
-            _ => o.get("message").map(primitive).transpose().ok()?.and_then(content_or_null).map(str::to_string),
-        }
-    })();
-    let tail = if let Some(m) = said {
-        format!(": {m}")
-    } else {
-        let head = super::super::take(body, 200);
-        if kotlin::is_blank(&head) { String::new() } else { format!(": {head}") }
-    };
-    format!("HTTP {status}{tail}")
+    provider_trouble::worded(&format!("HTTP {status}"), status, provider_trouble::said(body).as_deref())
 }
 
 /// One call as its pieces arrive.
@@ -484,12 +465,14 @@ pub struct OpenAiStream {
     text: String,
     reasoning: String,
     message_extra: Option<Object>,
+    /// The calls in the order they began, each under the index it came with; the last of an index is the one it stands for.
     calls: Vec<(i32, Call)>,
     finish: Option<String>,
     usage: Option<Usage>,
     served: String,
     done: bool,
     error: Option<String>,
+    passing: Option<i32>,
     pending: String,
     think: ThinkSplitter,
     said: Joiner,
@@ -512,6 +495,7 @@ impl OpenAiStream {
             served: String::new(),
             done: false,
             error: None,
+            passing: None,
             pending: String::new(),
             think: ThinkSplitter::default(),
             said: Joiner::default(),
@@ -575,6 +559,7 @@ impl OpenAiStream {
                 Element::Object(o) => o.get("message").map(primitive).transpose()?.and_then(content_or_null),
                 _ => None,
             };
+            self.passing = e.as_object().and_then(provider_trouble::passing);
             self.error = Some(whole(&message.map_or_else(|| json::to_text(e), str::to_string)));
             return Ok(Some(Vec::new()));
         }
@@ -644,15 +629,20 @@ impl OpenAiStream {
                     let Element::Object(call) = call else { continue };
                     let given = call.get("index").map(primitive).transpose()?.and_then(Element::int_or_null);
                     let index = given.unwrap_or_else(|| i32::try_from(position).unwrap_or(i32::MAX));
-                    let at = if let Some(at) = self.calls.iter().position(|(i, _)| *i == index) {
-                        at
-                    } else {
+                    let id = call.get("id").and_then(content_or_null).filter(|id| !kotlin::is_blank(id)).map(whole);
+                    let name = call.get("function").and_then(Element::as_object).and_then(|f| f.get("name"));
+                    let named = name.and_then(content_or_null).is_some_and(|name| !kotlin::is_blank(name));
+                    // Some servers give every call of an answer one index: another id with a name of its own is another call
+                    // (B1176).
+                    let same = |slot: &Call| !named || id.is_none() || slot.id.is_none() || slot.id == id;
+                    let at = self.calls.iter().rposition(|(i, _)| *i == index).filter(|at| same(&self.calls[*at].1));
+                    let at = at.unwrap_or_else(|| {
                         self.calls.push((index, Call::default()));
                         self.calls.len() - 1
-                    };
+                    });
                     let slot = &mut self.calls[at].1;
-                    if let Some(id) = call.get("id").and_then(content_or_null).filter(|id| !kotlin::is_blank(id)) {
-                        slot.id = Some(whole(id));
+                    if id.is_some() {
+                        slot.id = id;
                     }
                     // Keys beyond the standard ones (Gemini's thought signature), merged across pieces.
                     if self.dialect == wire_dialect::GEMINI {
@@ -680,7 +670,11 @@ impl OpenAiStream {
     /// `finish(at)`: the whole answer, once the stream has ended.
     pub fn finish(&mut self, at: i64) -> BackendEvent {
         if let Some(error) = &self.error {
-            return BackendEvent::Failed { message: error.clone(), auth: false, retryable: false };
+            let message = self.passing.map_or_else(
+                || error.clone(),
+                |status| provider_trouble::worded(&format!("The provider answered {status}"), status, Some(error)),
+            );
+            return BackendEvent::Failed { message, auth: false, retryable: self.passing.is_some() };
         }
         let (rest, _) = self.think.flush();
         self.text.push_str(&rest);
@@ -693,6 +687,7 @@ impl OpenAiStream {
         let dialect = self.dialect.clone();
         // Neither a `[DONE]` nor a reason to have finished: the connection closed half way through the answer.
         let finish = self.finish.as_deref().unwrap_or_default();
+        let refused = finish == "content_filter";
         let broke = !self.done && kotlin::is_blank(finish);
         let mut uses = Vec::new();
         for (at, (_, c)) in self.calls.iter().enumerate() {
@@ -700,10 +695,24 @@ impl OpenAiStream {
                 continue;
             }
             // A call the cut may have reached before its arguments is not one without any.
-            let input = parse_args(&c.args, at + 1 == self.calls.len() && (broke || finish == "length"));
-            let id = c.id.clone().unwrap_or_else(|| (self.new_id)());
+            let input = parse_args(&c.args, at + 1 == self.calls.len() && (broke || refused || finish == "length"));
+            // One id for two calls answers neither for certain: the second is given one of its own (B1176).
+            let taken = |id: &String| uses.iter().any(|u: &ToolUse| u.id == *id);
+            let id = c.id.clone().filter(|id| !taken(id)).unwrap_or_else(|| (self.new_id)());
             let extra_from = if c.extra.is_some() { dialect.clone() } else { String::new() };
             uses.push(ToolUse { id, name: c.name.clone(), input, extra: c.extra.clone(), extra_from });
+        }
+        let silent = kotlin::is_blank(&self.text);
+        // Closed before a word of the answer: nothing to keep, and nothing said twice if it is asked again (B1173).
+        if broke && silent && uses.is_empty() {
+            return BackendEvent::Failed {
+                message: provider_trouble::BROKE_BEFORE.to_string(),
+                auth: false,
+                retryable: true,
+            };
+        }
+        if refused && silent {
+            self.text = provider_trouble::REFUSED.to_string();
         }
         let mut parts = Vec::new();
         if !self.text.is_empty() {
@@ -712,11 +721,13 @@ impl OpenAiStream {
         let any_extra = uses.iter().any(|u| u.extra.is_some());
         parts.extend(uses.into_iter().map(Part::ToolUse));
         let has_uses = parts.iter().any(|p| matches!(p, Part::ToolUse(_)));
-        let stop = if has_uses {
+        let stop = if refused {
+            // What was refused is not run, though it asked for tools before (B1170).
+            StopReason::Refusal
+        } else if has_uses {
             StopReason::ToolUse
         } else {
             match finish {
-                "content_filter" => StopReason::Refusal,
                 "length" => StopReason::MaxTokens,
                 _ if broke => StopReason::MaxTokens,
                 _ => StopReason::End,

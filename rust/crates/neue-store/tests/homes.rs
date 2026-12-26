@@ -713,7 +713,7 @@ fn every_store_is_kept_and_put_back_or_left_out_on_purpose() {
 
     // Again, there is nothing to do, and nothing is made.
     let again = adopt::put_back(dir.path(), "backups/before-1.3.0", NOW).expect("again");
-    assert_eq!(again, adopt::Back { put: 0, aside: None, since: 1 });
+    assert_eq!(again, adopt::Back { place: again.place.clone(), put: 0, aside: None, since: 1 });
     assert_eq!(everything(dir.path()), after);
 }
 

@@ -8,6 +8,8 @@ use neue_pages::ai::setup::Ways;
 use neue_profile::DataRoot;
 
 pub mod apart;
+#[cfg(test)]
+mod bad_days_tests;
 mod brains;
 #[cfg(test)]
 mod checks_tests;

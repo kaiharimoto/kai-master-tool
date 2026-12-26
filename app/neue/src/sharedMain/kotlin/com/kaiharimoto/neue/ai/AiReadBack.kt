@@ -22,10 +22,13 @@ internal class ReadBack(val stood: Stood?) : AbstractCoroutineContextElement(Rea
     companion object Key : CoroutineContext.Key<ReadBack>
 }
 
-/** Whether [turn] holds something read from outside the app: by one of its tools, or by the provider on its own side. */
-private fun readOutside(turn: ChatTurn): Boolean = turn.parts.any { part ->
+/**
+ * Whether [turn] holds something read from outside the app: by one of its tools, or by the provider on its own side; and, where no
+ * record of this device's says what its helpers read ([recorded] false), by any of them.
+ */
+private fun readOutside(turn: ChatTurn, recorded: Boolean): Boolean = turn.parts.any { part ->
     when (part) {
-        is Part.ToolUse -> Taint.readsOutside(part.name)
+        is Part.ToolUse -> Taint.readsOutside(part.name) || !recorded && part.name in AiHost.REPORTS
         is Part.Activity -> Taint.providerReads(part.name)
         else -> false
     }
@@ -41,7 +44,8 @@ internal fun AiState.mayReadBack(finished: AiSession): Boolean {
     val seen = hashSetOf(finished.id)
     var at = finished
     while (true) {
-        if (at.turns.any(::readOutside)) return false
+        val recorded = crews.here && crews.reviews.unknownOf(at.id).isEmpty()
+        if (at.turns.any { readOutside(it, recorded) }) return false
         val from = at.carriedFrom?.takeIf(seen::add) ?: return true
         at = stored(from) ?: return false
     }

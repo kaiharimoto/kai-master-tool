@@ -8,7 +8,6 @@ import kotlinx.coroutines.currentCoroutineContext
 import com.kaiharimoto.mastertool.core.ai.crew.ClaimScope
 import com.kaiharimoto.mastertool.core.ai.AiSession
 import com.kaiharimoto.mastertool.core.ai.Recall
-import com.kaiharimoto.mastertool.core.ai.Role
 import com.kaiharimoto.mastertool.core.ai.ToolArgs
 import com.kaiharimoto.mastertool.core.ai.evidence.Evidence
 import com.kaiharimoto.mastertool.core.ai.brain.BrainChecks
@@ -366,9 +365,8 @@ internal class AiMemoryTools(private val h: NeueHolders, private val ai: AiState
         val hits = Recall.search(pool, query, limit.coerceIn(1, 30))
         val day = java.time.format.DateTimeFormatter.ISO_LOCAL_DATE.withZone(java.time.ZoneId.systemDefault())
         val said = hits.joinToString("\n") { h ->
-            val who = if (h.who == Role.USER) "the person" else "you"
             val where = if (h.session == current?.id) "this conversation" else "“${h.title}”"
-            "${day.format(java.time.Instant.ofEpochMilli(h.at))}, $where, $who: …${h.excerpt}…"
+            "${day.format(java.time.Instant.ofEpochMilli(h.at))}, $where, ${h.speaker}: …${h.excerpt}…"
         }
         return ok(if (hits.isEmpty()) "Nothing found for “$query”." else said, "Recalled “$query”" + if (scope == "all") " across conversations" else "")
     }

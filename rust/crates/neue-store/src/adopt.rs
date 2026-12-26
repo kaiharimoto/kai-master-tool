@@ -749,6 +749,8 @@ fn all(within: &Path, sources: &[(PathBuf, PathBuf)], watch: &Watch) -> Result<(
 /// What [`put_back`] did.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Back {
+    /// Which copy it was.
+    pub place: String,
     /// How many files were put back, the database among them. One that was as it had been is left.
     pub put: usize,
     /// Where what they took the place of lies now, inside the data folder; none where nothing stood in the way.
@@ -887,7 +889,7 @@ pub(crate) fn put_back_held(home: Home<'_>, place: &str, watch: &Watch) -> Resul
     }
     settled(folder, &paths(&puts)).map_err(|error| Stops::Midway(error.to_string()))?;
     let since = files_in(folder)?.iter().filter(|file| files.binary_search(file).is_err()).count();
-    Ok(Back { put: puts.len(), aside, since })
+    Ok(Back { place: place.to_string(), put: puts.len(), aside, since })
 }
 
 /// Where each of `pairs` goes.

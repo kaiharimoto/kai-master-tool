@@ -127,6 +127,43 @@ fn the_other_seats_moves_are_said_aloud_once_and_name_no_hidden_card() {
     assert!(said.len() == 1 && said[0].contains("900") && !said[0].contains("before"), "{said:?}");
 }
 
+/// The log holds a die's number back while it rolls, and so does the voice; a move taken back and made again is not news.
+#[test]
+fn a_die_is_said_once_it_lies_and_a_move_made_again_is_not_said_twice() {
+    let (mut t, ear) = desk();
+    aloud(&mut t);
+    t.pass(1_000);
+    // Thrown, with the clock where it is.
+    let now = common::table::clock_at(0);
+    common::table::clock_at(now);
+    t.window.hands.app.with(|d: &mut Duels, _| {
+        let game = d.game.as_ref().expect("a duel");
+        let by = Provenance { by: Provenance::AI.into(), ai_seat: Some(1), ..Provenance::default() };
+        let rolls = DuelAction::Dice(Box::new(action::Dice { seat: 1, value: 1, toss: None }));
+        d.game = Some(game.act(&[rolls], Some(1), now, false, Some(&by), &[]).expect("made").game);
+    });
+    t.window.settled();
+    let mut waited = 0;
+    while ear.told().said.is_empty() {
+        let hidden = t.window.mentions("rolls a die\u{2026}");
+        t.pass(50);
+        waited += 50;
+        assert!(waited < 10_000, "it is never said");
+        assert!(!hidden || ear.told().said.is_empty() || !t.window.mentions("rolls a die\u{2026}"), "said in the air");
+    }
+    assert!(waited > 900, "a die is in the air for a second: {waited}");
+    assert!(ear.aloud()[0].contains("rolls a die: "));
+
+    across(&mut t, Provenance::AI, DuelAction::Lp(action::Lp { seat: 1, delta: -700, set: None }));
+    t.pass(2_000);
+    assert_eq!(ear.aloud().len(), 1);
+    t.duels(|d, _| d.game = Some(d.game.as_ref().expect("a duel").undo().expect("undone")));
+    t.pass(2_000);
+    t.duels(|d, _| d.game = Some(d.game.as_ref().expect("a duel").redo().expect("made again")));
+    t.pass(2_000);
+    assert!(ear.aloud().is_empty(), "it was said");
+}
+
 #[test]
 fn a_command_is_said_shown_and_then_made() {
     let (mut t, ear) = desk();

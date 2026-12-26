@@ -106,6 +106,11 @@ pub trait Crews {
     fn held_to_keep(&self, app: &App, conversation: &str) -> bool {
         self.profile_of(conversation).is_some() || !self.outside_of(app, conversation, crew_log::ROOT).is_empty()
     }
+    /// Whether this device's own record says what `conversation` read, its helpers' reading too: it was begun here, and has not
+    /// come from another device.
+    fn records(&self, _conversation: &str) -> bool {
+        false
+    }
     /// `reviews.taint`, `inherit` and `launder`, as a tool that answered calls for ([`Read`]): what its answer is to say of a
     /// write it read that waits for the person, or nothing.
     ///

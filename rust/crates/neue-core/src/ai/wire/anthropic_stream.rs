@@ -16,6 +16,7 @@ use super::anthropic_blocks::{self, Which};
 use super::anthropic_models;
 use super::fallback_blocks;
 use super::jackson::{self, Unread};
+use super::provider_trouble;
 use super::unreachable::{self, Fault};
 use crate::ai::advisor::{self, Iteration};
 use crate::ai::agent_loop::BackendEvent;
@@ -52,6 +53,13 @@ fn invalid(message: impl Into<String>) -> Wrong {
 #[must_use]
 pub fn broken_off(message: &str) -> Wrong {
     thrown("AnthropicIoException", message)
+}
+
+/// The same, with what broke it under it.
+#[must_use]
+pub fn broken_off_by(message: &str, cause: Fault) -> Wrong {
+    let Wrong::Thrown(fault) = broken_off(message) else { return broken_off(message) };
+    Wrong::Thrown(Fault { cause: Some(Box::new(cause)), ..fault })
 }
 
 /// `Error reading response`: an answer that did not read as JSON.
@@ -97,15 +105,24 @@ pub fn failed(why: &Wrong, model: &str, base: Option<&str>) -> BackendEvent {
         Wrong::Service(status, body) => {
             let error = body.as_ref().and_then(Element::as_object).and_then(|o| o.get("error"));
             let status = anthropic_models::status(*status, error.map_or("", anthropic_blocks::kind));
-            let said = said(&Wrong::Service(status, body.clone()));
+            // Its words, and not the whole of what it sent (B1171).
+            let body = match body {
+                Some(Element::Primitive { content, is_string: true }) => content.clone(),
+                Some(Element::Null) | None => String::new(),
+                Some(body) => jackson::write(body),
+            };
+            let said = provider_trouble::said(&body);
+            let worded = |before: String| provider_trouble::worded(&before, i32::from(status), said.as_deref());
             match status {
-                401 => (format!("Anthropic did not accept the key: {said}"), true, false),
-                403 => (format!("The key cannot use {model}: {said}"), true, false),
+                401 => (worded(format!("Anthropic did not accept the key ({status})")), true, false),
+                403 => (worded(format!("The key cannot use {model} ({status})")), true, false),
                 429 => ("Anthropic is rate-limiting this key; try again in a moment.".to_string(), false, true),
-                _ => (format!("Anthropic answered {status}: {said}"), false, status >= 500),
+                _ => (worded(format!("Anthropic answered {status}")), false, status >= 500),
             }
         }
         Wrong::Thrown(t) if unreachable::is_network(t) => {
+            // The library's own words say only that a request failed: what it was is under them.
+            let t = std::iter::successors(Some(t), |t| t.cause.as_deref()).take(6).last().unwrap_or(t);
             let kind = t.kind.as_deref();
             (unreachable::say(anthropic::home(base), t.message.as_deref().or(kind), kind), false, true)
         }
@@ -379,7 +396,10 @@ impl AnthropicStream {
     fn finished(&self, at: i64, out: &mut Vec<BackendEvent>) -> Result<BackendEvent, Wrong> {
         let begun = self.message.begun.as_ref().filter(|_| self.message.whole);
         let Some(begun) = begun else {
-            return Err(thrown("IllegalStateException", "'message_stop' event not yet received."));
+            // It ended before its end (B1173).
+            let words =
+                if self.last_block >= 0 { provider_trouble::BROKE_AFTER } else { provider_trouble::BROKE_BEFORE };
+            return Ok(BackendEvent::Failed { message: words.to_string(), auth: false, retryable: true });
         };
         let mut content: Vec<Object> = self.message.blocks.values().map(|b| self.going_back(&b.value)).collect();
         let took_over = fallback_blocks::last(&content);
@@ -423,7 +443,7 @@ impl AnthropicStream {
         }
         let stop = stop_of(reason);
         if stop == StopReason::Refusal && !parts.iter().any(|p| matches!(p, Part::Text(_))) {
-            parts.insert(0, Part::of_text("I can't help with that one."));
+            parts.insert(0, Part::of_text(provider_trouble::REFUSED));
         }
         Ok(BackendEvent::Finished {
             stop,

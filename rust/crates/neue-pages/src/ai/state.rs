@@ -536,6 +536,21 @@ impl AiState {
         self.problem.as_ref().map(|problem| problem.message.as_str())
     }
 
+    /// Whether what went wrong is the connection's key or login.
+    pub fn wrong_key(&self) -> bool {
+        self.problem.as_ref().is_some_and(|problem| problem.auth)
+    }
+
+    /// What it says at the end of an answer.
+    pub fn notice(&self) -> Option<&str> {
+        self.notice.as_deref()
+    }
+
+    /// What stands in the message box.
+    pub fn in_the_box(&self) -> &str {
+        self.draft.text()
+    }
+
     /// Whether an answer is on its way.
     pub fn running(&self) -> bool {
         self.answering.is_some()

@@ -475,14 +475,13 @@ fn recall(desk: &Desk<'_>, query: &str, scope: &str, limit: i32) -> Answer {
     pool.extend(current.cloned());
     let hits = context_windows::recall(&pool, query, limit);
     let line = |h: &context_windows::Hit| {
-        let who = if h.who == Role::User { "the person" } else { "you" };
         let place = if Some(h.session.as_str()) == id {
             "this conversation".to_string()
         } else {
             format!("\u{201c}{}\u{201d}", h.title)
         };
         let at = day(h.at.saturating_add((desk.app.zone)(h.at)));
-        format!("{at}, {place}, {who}: \u{2026}{}\u{2026}", h.excerpt)
+        format!("{at}, {place}, {}: \u{2026}{}\u{2026}", h.speaker(), h.excerpt)
     };
     let said: Vec<String> = hits.iter().map(line).collect();
     let said = if hits.is_empty() { nothing("found for") } else { said.join("\n") };

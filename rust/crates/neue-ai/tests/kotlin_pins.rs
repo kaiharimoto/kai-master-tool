@@ -28,7 +28,9 @@ const PINS: &[(&str, &[&str])] = &[
     (
         "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AnthropicBackend.kt",
         &[
-            ".timeout(Duration.ofMinutes(15))",
+            ".timeout(Timeout.builder().connect(Duration.ofMinutes(1)).read(SILENCE).write(SILENCE).request(LONGEST).build())",
+            "internal val SILENCE: Duration = Duration.ofMinutes(15)",
+            "internal val LONGEST: Duration = Duration.ofHours(6)",
             ".maxRetries(0)",
             "if (!baseUrl.isNullOrBlank()) baseUrl(baseUrl)",
             "client.models().list().autoPager().map { it.id() }.toList()",
