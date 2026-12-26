@@ -131,7 +131,9 @@ impl<'a> Block<'a> {
     /// Whether the crew's root is carried on by itself, as its profile has it.
     pub(in crate::ai) fn carries_on(&self) -> bool {
         let resumes = |crew: &CrewSnapshot| crew.profile.as_ref().is_some_and(|profile| profile.sanitised().resume);
-        self.crews.shown.as_ref().is_some_and(|crew| !crew.over && resumes(crew))
+        // Asked of the crews themselves: what is shown of them comes a moment later.
+        let crew = self.crews.engine.as_ref().and_then(|engine| engine.shown(self.conversation));
+        crew.is_some_and(|crew| !crew.over && resumes(&crew))
     }
 
     fn space(&self, units: i32) -> i32 {

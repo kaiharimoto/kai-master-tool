@@ -172,9 +172,10 @@ pub fn put(talk: &Value, app: &mut App) {
     let standing = standing(talk, on);
     let mut session: Option<AiSession> =
         talk.get("session").map(|s| kotlinx::decode(&s.to_string(), &SESSION_JSON).expect("a conversation"));
-    // Held since the app was opened, or one that ends on a tool's card would be said to have broken off.
+    // Held since the app was opened, which its panel counts from a moment after this, or one that ends on a tool's card would be said to
+    // have broken off.
     if let Some(last) = session.as_mut().and_then(|s| s.turns.last_mut()) {
-        last.at = neue_pages::library::now();
+        last.at = neue_pages::library::now() + 60_000;
     }
     app.with(|ai: &mut AiState, _| {
         ai.runs_on(Box::new(Made::default()));

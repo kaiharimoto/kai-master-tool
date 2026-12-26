@@ -228,7 +228,10 @@ internal fun lastSynced(dir: File): SyncState? {
     val stored = runCatching { File(dir, "state.json").readText() }.getOrNull()?.let(::read) ?: return null
     val items = stored.items.toMutableMap()
     runCatching { File(dir, "taken.jsonl").readLines() }.getOrDefault(emptyList()).filter { it.isNotBlank() }.mapNotNull(::read)
-        .forEach { it.items.forEach { (path, v) -> if (items[path]?.let(v::newerThan) != false) items[path] = v } }
+        .forEach {
+            val over = it.lastSync == stored.lastSync
+            it.items.forEach { (path, v) -> if (over || items[path]?.let(v::newerThan) != false) items[path] = v }
+        }
     return stored.copy(items = items)
 }
 

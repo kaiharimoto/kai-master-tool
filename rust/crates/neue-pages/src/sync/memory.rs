@@ -62,6 +62,31 @@ pub(crate) fn on_disk(root: &DataRoot) -> Option<SyncState> {
     text(root, STATE).and_then(|text| sync::decode::<SyncState>(&text).ok())
 }
 
+/// `lastSynced(dir)`: the versions this device and its place had last, by its files alone, what came in a sync that has not ended with
+/// them; none where it never synced. To be looked at: what a sync goes by is [`read`]'s.
+pub(crate) fn last_synced(root: &DataRoot) -> Option<SyncState> {
+    let mut state = on_disk(root)?;
+    let taken = text(root, TAKEN).unwrap_or_default();
+    lay_over(&mut state, taken.lines().filter_map(|line| sync::decode::<SyncState>(line).ok()));
+    Some(state)
+}
+
+/// What came in `taken` laid over `state`. The last word on a thing is what is here, though it be the older: an older deletion, met
+/// while the list with the newer edit was away. One left behind once the state was written, or of an app that did not say which it was
+/// laid over, says only what is newer.
+fn lay_over(state: &mut SyncState, taken: impl Iterator<Item = SyncState>) {
+    let over = state.last_sync;
+    for (at, (path, version)) in
+        taken.flat_map(|taken| taken.items.0.into_iter().map(move |item| (taken.last_sync, item)))
+    {
+        match state.items.0.iter_mut().find(|(known, _)| *known == path) {
+            Some(known) if at == over || version.newer_than(&known.1) => known.1 = version,
+            Some(_) => {}
+            None => state.items.0.push((path, version)),
+        }
+    }
+}
+
 /// Whether what is kept was agreed with `place`, by the library marked `mark`.
 fn holds(root: &DataRoot, place: &str, mark: &str) -> bool {
     text(root, PLACE).as_deref() == Some(place)
@@ -139,21 +164,10 @@ pub(crate) fn resume(root: &DataRoot, state: &mut SyncState, place: &str, mark: 
         return false;
     }
     let lines = text(root, TAKEN).unwrap_or_default();
-    // A line cut off in the middle is passed over, and so are those of another agreement. The last word on a thing is what is here, though
-    // it be the older: an older deletion, met while the list with the newer edit was away. One left behind once the state was written, or
-    // of an app that did not say which it was laid over, says only what is newer.
-    let over = state.last_sync;
+    // A line cut off in the middle is passed over, and so are those of another agreement.
     let ours =
         lines.lines().filter_map(|line| sync::decode::<SyncState>(line).ok()).filter(|taken| taken.device == mark);
-    for (at, (path, version)) in
-        ours.flat_map(|taken| taken.items.0.into_iter().map(move |item| (taken.last_sync, item)))
-    {
-        match state.items.0.iter_mut().find(|(known, _)| *known == path) {
-            Some(known) if at == over || version.newer_than(&known.1) => known.1 = version,
-            Some(_) => {}
-            None => state.items.0.push((path, version)),
-        }
-    }
+    lay_over(state, ours);
     true
 }
 
