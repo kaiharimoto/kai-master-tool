@@ -117,6 +117,32 @@ fn its_shelves_hold_what_they_say_and_the_first_is_about_the_deck_in_view() {
     assert!(w.says("No deck chosen."), "{:?}", w.said());
 }
 
+/// B657: what Ai or another device wrote since is read, where the document stands on the page and where it is opened once more.
+#[test]
+fn a_document_written_anew_is_read_as_it_is_now() {
+    let mut w = desk(3);
+    let path = "ai/decks/d-b.md";
+    open(&mut w, path);
+    assert!(w.mentions("A lantern goes out."), "{:?}", w.said());
+    let again = |w: &mut Window, words: &str| {
+        put(w, path, format!("# Notes\n\n- {words}\n").as_bytes());
+        on(w, |x, _| x.desk.apply(&DeskOp::Minimise(BuiltInApp::Library.id().into())));
+        w.settled();
+        on(w, |x, _| x.desk.open(&BuiltInApp::Library.app()));
+        w.settled();
+        until(w, words, |x| {
+            x.library.opened.as_ref().is_none_or(|o| o.text.contains(words)) && x.library.reading.is_none()
+        });
+    };
+    again(&mut w, "A lantern is lit once more.");
+    assert!(w.mentions("A lantern is lit once more.") && !w.mentions("goes out"), "{:?}", w.said());
+    on(&mut w, |x, _| x.library.close());
+    again(&mut w, "Every lantern is out by now.");
+    until(&mut w, "the catalogue", |x| x.library.catalog.docs.iter().any(|d| d.path == path && d.bytes == 40));
+    open(&mut w, path);
+    assert!(w.mentions("Every lantern is out by now."), "{:?}", w.said());
+}
+
 #[test]
 fn a_shelf_with_nothing_on_it_says_so() {
     let mut w = Window::bare(Form::Desk, (1366, 768), 1.0);
