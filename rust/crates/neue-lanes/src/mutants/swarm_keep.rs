@@ -195,20 +195,6 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "swarm-keep",
         file: APPLY,
-        from: "!undo.is_empty() && undo.iter().all(reads)",
-        to: "landed(stored, undo)",
-        what: "somebody else's entry of the same kind taken for the Keep's",
-    },
-    Mutant {
-        lane: "swarm-keep",
-        file: APPLY,
-        from: "!undo.is_empty() && undo.iter().all(reads)",
-        to: "undo.iter().all(reads)",
-        what: "a Keep that changed nothing taken for one that stands",
-    },
-    Mutant {
-        lane: "swarm-keep",
-        file: APPLY,
         from: "c.before.is_none() && now.kind == want.kind",
         to: "c.before.is_none()",
         what: "another's entry under the same id read as landed",

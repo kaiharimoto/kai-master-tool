@@ -6,7 +6,6 @@ import com.kaiharimoto.neue.kit.Choice
 import com.kaiharimoto.neue.kit.Field
 import com.kaiharimoto.neue.kit.Form
 import com.kaiharimoto.neue.kit.Labelled
-import com.kaiharimoto.neue.kit.LocalPhone
 import com.kaiharimoto.neue.kit.Space
 import com.kaiharimoto.neue.kit.Toggle
 import com.kaiharimoto.neue.kit.Words
@@ -23,7 +22,6 @@ import com.kaiharimoto.mastertool.core.duel.search.SearchPlayer
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
@@ -229,14 +227,11 @@ internal fun cueAi(h: NeueHolders, cue: Cue, words: String = ""): Boolean {
     val said = words.ifBlank { cue.shown }.ifBlank { "(the table)" }
     // The person's own words are coaching asked for (F.2): the answer is checked when it lands.
     val asked = cue == Cue.SAY && words.isNotBlank()
-    val handed = cue != Cue.SAY && cue != Cue.CATCH_UP
-    val id = h.ai.sendDuel(said, cueContext(h, cue.ask, said), duels.aiSession, fresh = duels.aiFresh, guide = duelGuide(h), asked = asked, handed = handed) ?: return false
+    val id = h.ai.sendDuel(said, cueContext(h, cue.ask, said), duels.aiSession, fresh = duels.aiFresh, guide = duelGuide(h), asked = asked) ?: return false
     duels.aiFresh = false
     duels.aiSession = id
     duels.aiRead = g.cursor
     duels.aiResponding = false
-    // On a table put back, a cue that hands Ai the move is the person asking it to go on (B1160); words and Catch up are not.
-    if (handed) duels.aiWatch.goOn()
     return true
 }
 
@@ -325,7 +320,7 @@ internal fun cueTriggered(h: NeueHolders) {
         )
     }
     val said = "(trigger) " + hits.joinToString("; ") { it.happening.kind.words }
-    val id = h.ai.sendDuel(said, cueContext(h, ask, said), duels.aiSession, fresh = duels.aiFresh, guide = duelGuide(h), handed = true)
+    val id = h.ai.sendDuel(said, cueContext(h, ask, said), duels.aiSession, fresh = duels.aiFresh, guide = duelGuide(h))
     if (id == null) {
         // No connection, or it would not start: the person is never left waiting.
         duels.dontWait()
@@ -367,9 +362,7 @@ internal fun DuelAiDialog(h: NeueHolders) {
     LaunchedEffect(deckId) { if (deckId != null) book = duels.combos(deckId) }
     fun update(f: (DuelPrefs) -> DuelPrefs) = neue.update { it.copy(duel = f(it.duel)) }
 
-    // On a phone it is as wide and as tall as the window, with no veil to press and no Esc (B1247).
-    val done: @Composable RowScope.() -> Unit = { Action("Done", { duels.combosOpen = false }) }
-    NuDialog("Ai and combos", { duels.combosOpen = false }, width = 600.dp, footer = done.takeIf { LocalPhone.current }) {
+    NuDialog("Ai and combos", { duels.combosOpen = false }, width = 600.dp) {
         Form {
             if (neue.prefs.ai.enabled && g != null) {
                 // Three blocks, two lines apart where the rules stood (§6.13), each led by its name in Medium.

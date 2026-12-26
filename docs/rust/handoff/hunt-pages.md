@@ -1,6 +1,6 @@
 # hunt/pages: bugs in the pages
 
-- **Brief**: [hunt-pages](../../harness/briefs/hunt-pages.md). Numbers B300 to B399. Free: B1125 and B1126.
+- **Brief**: [hunt-pages](../../harness/briefs/hunt-pages.md). Numbers B300 to B399. Next free: B956, B960 to B969.
 - **Mended here, each with its test**: B303, B304, B307, B308, B316, for reviewer A. B300's lock is out again: B500 on
   `hunt/platform` is kept. B162 (B314) is one commit of its own, Kotlin and Rust, for reviewer B and the Kotlin patch.
 - **Also mended here**: B185 (with B162), B186, B318 (Kotlin and Rust), and B319, brought over from `usability/practice`: a page's
@@ -145,41 +145,3 @@
   test that names each line or control narrower than its words, and then by eye. B951 to B955, B957 and B958 are mended, and
   the duel table's (the replay's bar, a finished match's) are told to hunt/duel. Not looked at so: a tablet's scenes, Material, dark.
 - **A control that must never be cut** at the end of a row: `EndsOrLines` (Kotlin), `parts::ends` (Rust). A page's `barRoom` grows with the letters.
-- **B950** is mended in Rust alone, its list in `docs/rust/bugs/B950.md`. A sentence that sends to Settings names the family, the topic and
-  the row; `settings_places` (neue-lanes) reads them all. One that stands in a studio's picture is made by `places::to`.
-- **The Lounge's first minute on a phone** was drawn from the empty page to the first turn, upright (360 dp): B961 to B965. Lying down only to the
-  deck's editor. Kotlin's `:guest` does not compile here (its browser libraries are not on the machine): a copy of `DecksPage.kt` in
-  `:neue`'s tests, with `chooseText` and `saveText` stubbed, compiles and draws it.
-- **Phones at 130 %** were scanned, every scene of the studio's: B960 is mended. Log in the table's bar and Solve in
-  the replay's are told to hunt/duel. Training on the Mapper is cut only in the phone preview: a phone has no such tab.
-- **Tablets at 130 %**, 1280 by 800 and 800 by 1280, every scene of the studio's, dark and Material with them: B968. The table's bar and a
-  watched match's lose all their presses upright, told to hunt/duel. A scan for cut words does not see one thing on another: B968 was by eye.
-- **`shootout`'s test of a finger's hands** failed since B957 made a group's name as tall as its letters: its test looked for a shorter one.
-- **By eye, upright**: every scene again on sheets, and then every press measured at 600, 800 and 1,280 dp by a throwaway test (what has no
-  width, what is off the edge): B956 and B969. B1104 is what was left of it at 600 dp.
-  Training on the Mapper is a desk's, and is not counted.
-- **The Lounge's page on a phone on its side**, 840 by 340 dp, with the keyboard up and without, from the passcode to the table: B1105 and
-  B1106. Not tried in a browser.
-- **Dialogs on tablets by touch**: every dialog of the studio's scenes at 800 by 1,280, 1,280 by 800 and 600 by 960 dp, letters as they are and
-  at 130 %: each control's room and place, each field tapped, written in and looked for over a keyboard. B1107 and B1108 came of it. Scenes with no
-  dialog open, and dialogs no scene opens, were not in it.
-- **Every kind of dialog** (the lead's ask, 25 December): all 82 `impl Dialog` were opened, by the pages' own tests, and each time laid out
-  at 1,280 by 800, 800 by 1,280 and 600 by 960 dp and on a phone upright and on its side, letters as they are and at 130 %, with a keyboard and
-  without: what has no height or width, what is out of its window, where the caret is. B1109, B1110, B1111, B1113 and B1117 came of it.
-  They were measured, and not read by eye but for Ai's brain, Replays and the rubric. Menus and the Lounge's page were not in it.
-- **What a finger does with a dialog open**, on every dialog of the studio's scenes, tablets and phones both ways: a press beside it closes it
-  and nothing else; a swipe through it, or begun beside it, a pinch and a press held move nothing under it; Back closes one of two. Two fingers undid
-  the deck behind it, and with a menu open, or Ai's panel over all of a small tablet's page: B1112. On Android the system takes the first Back for its keyboard: read, not tried.
-- **What a dialog is about deleted under it**, as sync and Ai delete it: every deck, web and presentation gone with it open, then each thing in it
-  pressed or written in, and Back. Nothing failed and nothing
-  deleted came back. A World's files and the Mapper's boards were not deleted so.
-- **The looks and Android's largest letters** (the lead's ask, 26 December): every scene of the studio's but `foil`, `frame`, `kit`, `takes` and `zen`,
-  its dialogs with it. In Light, Dark and Material, standard and High contrast, each word's own pixels against what is under them: B1118. At 200 %
-  on a phone both ways and on tablets of 600, 800 and 1,280 dp, by Android's own curve: what has no 24 dp, what is off its row or its window, what
-  is cut that is not at 100 %: B1119 to B1121. Marks that are no words (lines, icons, rings) were not measured, nor a scene's look at 200 %.
-  Then the dialogs as the pages' own tests open them, in the same six looks and at 200 % on the same five sizes: B1122, and no more. Which of the
-  82 kinds were met was not counted this time, and the card's large view was met only as it fades in, so its looks are not measured there.
-- **`unnamed.txt` on `c93e80b3c`**: 146 names given a reason, 6 more on `c5d547556`, and what is named by now taken out; what a person would notice of them was
-  looked for in Rust. B1123 and B1124 came of it. Not in Rust, as the list says: a second start brings the window up (B24).
-- **Left at 200 %**: the duel's table on a phone on its side and on small tablets, whose rail has the life points and phases cut across, is
-  hunt/duel's. A long name is still cut. Letters up to 130 % draw what they drew, but for Format and a replay on a small tablet.

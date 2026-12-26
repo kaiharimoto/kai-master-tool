@@ -18,7 +18,7 @@ use std::thread;
 use std::time::Duration;
 
 use neue_core::duel::lounge::lounge_probe::{Probe, Verdict};
-use neue_core::json::Object;
+use neue_core::json::{self, Element, Object};
 use neue_core::kotlin;
 use neue_core::operator::decision_log::{self, Decision, SettingChange};
 use neue_core::operator::desk_sight::{ShotBox, SightNode};
@@ -149,8 +149,6 @@ pub struct Center {
     inbox: OnceLock<Inbox>,
     deliveries: Mutex<Option<OperatorDeliveries>>,
     writing: Mutex<()>,
-    /// Claude's settings changes that could not be written down yet: the law reads them here, and they go with the next (B1102).
-    unkept: Mutex<Vec<SettingChange>>,
     clients: Mutex<Vec<String>>,
     /// When this launch's first stamp was written; 0 before.
     launched: AtomicI64,
@@ -291,7 +289,6 @@ impl Center {
             inbox: OnceLock::new(),
             deliveries: Mutex::default(),
             writing: Mutex::default(),
-            unkept: Mutex::default(),
             clients: Mutex::default(),
             launched: AtomicI64::new(0),
             told: AtomicBool::new(false),
@@ -629,9 +626,7 @@ impl Center {
     /// `settingDecisions()`: what Claude set of the settings, as the 30-day law reads it; or, in words, that it is not known.
     /// Kotlin takes a store that does not read for one that holds nothing.
     pub(crate) fn setting_decisions(&self) -> Result<Vec<Decision>, String> {
-        let mut all = self.files().and_then(|files| decisions::settings_deciding(&files))?;
-        all.extend(decision_log::settings(&held(&self.unkept), &path(decision_log::FILE)));
-        Ok(all)
+        self.files().and_then(|files| decisions::settings_deciding(&files))
     }
 
     /// `keepSettings(changes)`.
@@ -640,23 +635,19 @@ impl Center {
             return;
         }
         let _writing = held(&self.writing);
-        let mut waiting = held(&self.unkept);
-        waiting.extend_from_slice(changes);
-        // One that says nothing this version reads holds what nobody could tell again, so it is left as it is too (B1102).
-        let known = |text: Option<String>| match text {
-            Some(text) => decision_log::known_changes(&text).ok_or_else(|| "the file does not read".to_string()),
-            None => Ok(Vec::new()),
+        // One half written holds what nobody could tell again, so it is left as it is too.
+        let whole = |text: Option<String>| match &text {
+            Some(it) if !matches!(json::parse(it), Ok(Element::Object(_))) => Err("the file does not read".to_string()),
+            _ => Ok(text),
         };
-        let kept = match self.to_change(decision_log::FILE).and_then(known) {
-            Ok(kept) => kept,
+        let kept = match self.to_change(decision_log::FILE).and_then(whole) {
+            Ok(text) => decision_log::read_changes(text.as_deref()),
             Err(why) => {
                 return self.says(&format!("Claude at your desk: Claude's settings changes were not kept: {why}"));
             }
         };
-        let text = decision_log::write_changes(&kept, &waiting, self.at());
-        if self.write_whole(decision_log::FILE, &Keys::new(&self.keys()).withhold(&text)) {
-            waiting.clear();
-        }
+        let text = decision_log::write_changes(&kept, changes, self.at());
+        self.write_whole(decision_log::FILE, &Keys::new(&self.keys()).withhold(&text));
     }
 
     // ---- check-ins ---------------------------------------------------------------------------------------------------

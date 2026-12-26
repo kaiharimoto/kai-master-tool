@@ -4,7 +4,7 @@
 //!
 //! Parity lane: `shootout-hands`.
 
-use crate::everywhere::{ln, pow};
+use crate::shootout::math::everywhere::{ln, pow};
 use std::sync::LazyLock;
 
 use crate::shootout::math::logistic::Logistic;

@@ -1,12 +1,9 @@
 //! The builder (`BuilderPage.kt`, `BuilderBar.kt`) as the window's first page: what [`crate::builder`] draws and
 //! [`crate::desk`] does, through the seam, and its part of the bar.
 
-use std::borrow::Cow;
-
 use crate::effects::asks;
 use neue_core::input::back_chain::{BackFlags, Unwind};
 use neue_core::input::desk_shortcuts::{DeskAction, DeskContext};
-use neue_core::model::unknown_card;
 use neue_kit::kit::{ActionStyle, Kit, Role};
 use neue_kit::layout::{Bias, INFINITY, Modifier, Node};
 use neue_kit::press::Press;
@@ -15,8 +12,7 @@ use neue_kit::tokens::tokens;
 
 use crate::ai;
 use crate::builder::{
-    self, Arrangement, BuilderState, CARD_SCROLL, FILTER, FILTERS_SCROLL, GROUPS_SCROLL, HEAD_SCROLL, HEADER_SCROLL,
-    SEARCH, Scrolled,
+    self, Arrangement, BuilderState, CARD_SCROLL, FILTER, FILTERS_SCROLL, GROUPS_SCROLL, SEARCH, Scrolled,
 };
 use crate::deck_files::{self, Which};
 use crate::desk::{Input, Outcome, View};
@@ -37,9 +33,6 @@ pub(super) struct Builder {
     writing: Option<Writing>,
     /// Whether a group was being drawn up when the page was last looked at.
     drawing: bool,
-    /// The search's words, how often it was asked for, whether it has the keys, and whether the filters were open, when the
-    /// page was last looked at.
-    lines: Option<(String, u32, bool, bool)>,
 }
 
 /// What the bar's other actions are called.
@@ -61,8 +54,6 @@ const WEB_AFTER: &str = "action:web-next";
 /// The builder's part of the bar has every action from this many dp up, and the fewest below this many.
 const FULL: f32 = 900.0;
 const LEAST: f32 = 540.0;
-/// What the web's switcher takes of the bar (`BuilderBar`).
-const SWITCH: f32 = 208.0;
 /// A phone's bar has Undo and Redo of its own from this many dp up.
 const PHONE_UNDO: f32 = 316.0;
 
@@ -92,12 +83,9 @@ impl Page for Builder {
         let written = self.writing.as_ref().map(|w| (w.name.clone(), w.field.text().to_string(), w.field.caret()));
         app.builder.typing.replace(written);
         app.builder.scrolled.set(Scrolled {
-            head: app.scrolled(HEAD_SCROLL),
             filters: app.scrolled(FILTERS_SCROLL),
-            header: app.scrolled(HEADER_SCROLL),
             card: app.scrolled(CARD_SCROLL),
             groups: app.scrolled(GROUPS_SCROLL),
-            row: app.scrolled(builder::ACROSS),
         });
         let docked = |size| ai::panel::draw(kit, app, size, ai::panel::Place::Column);
         builder::body(kit, &app.builder, &app.faces, (room.width, room.height), &docked)
@@ -156,7 +144,7 @@ impl Page for Builder {
         if viewer::chose(app, drawn, name) || pool(app, name) {
             return Outcome::done();
         }
-        let inspected = app.builder.read().map(Cow::into_owned);
+        let inspected = app.builder.read().cloned();
         if inspected.is_some_and(|card| inspector::chose(app, drawn, (INSPECT, name), &card)) {
             return Outcome::done();
         }
@@ -169,10 +157,6 @@ impl Page for Builder {
             STANDING => app.run(DeskAction::Issues),
             SETS => app.menu = Some(sets::menu(app, drawn.below(SETS))),
             NAME => {
-                // The bar stands clear of the drawer, which has the keys while it is open.
-                if app.dialog_is::<Legality>() {
-                    app.close_dialog();
-                }
                 app.builder.let_go_of_search();
                 self.writing = Some(Writing::new(NAME, &app.builder.name, false));
             }
@@ -279,7 +263,6 @@ impl Page for Builder {
     }
 
     fn settle(&mut self, app: &mut App, drawn: &Drawn<'_>) -> bool {
-        let brought = self.brings_into_sight(app, drawn);
         // A group begun on the deck or by a key has its fields even with Ai open.
         let drawing = app.builder.draft.is_some();
         let turned = std::mem::replace(&mut self.drawing, drawing) != drawing && drawing && ai::hands::show_groups(app);
@@ -294,8 +277,8 @@ impl Page for Builder {
                 self.leave(app);
             }
         }
-        let Some(frame) = app.builder.frame() else { return turned || brought };
-        app.desk.settle(&mut app.builder, &View { page: drawn.placed, frame: &frame }) || turned || brought
+        let Some(frame) = app.builder.frame() else { return turned };
+        app.desk.settle(&mut app.builder, &View { page: drawn.placed, frame: &frame }) || turned
     }
 
     fn wakes(&self, app: &App) -> Option<i64> {
@@ -395,7 +378,7 @@ impl Page for Builder {
                 return Outcome::done();
             }
             DeskAction::NextArt | DeskAction::PreviousArt => {
-                if let Some(card) = app.builder.inspected().map(Cow::into_owned) {
+                if let Some(card) = app.builder.inspected().cloned() {
                     own_art::step(app, &card, if action == DeskAction::NextArt { 1 } else { -1 });
                 }
                 return Outcome::done();
@@ -409,37 +392,18 @@ impl Page for Builder {
                 return Outcome::done();
             }
             DeskAction::ToggleFilters => {
-                // Where the pool was away they come open with it, however they were left.
-                let away = app.page() != PageId::Builder || app.builder.pool_away();
-                if app.page() != PageId::Builder {
-                    app.go(PageId::Builder, None);
-                }
-                app.builder.prefs.filters_open = away || !app.builder.prefs.filters_open;
-                app.builder.bring_pool();
+                let prefs = &mut app.builder.prefs;
+                (prefs.filters_open, prefs.pool_visible) = (!prefs.filters_open, true);
                 return Outcome::done();
             }
             DeskAction::AdvancedSearch => {
                 app.go(PageId::Builder, Some(STUDIO.into()));
                 return Outcome::done();
             }
-            // Asked for from another page, they lead here and do nothing yet: a card nobody sees is neither added nor walked to.
-            DeskAction::PoolAdd | DeskAction::PoolAddToSide | DeskAction::PoolNext | DeskAction::PoolPrevious
-                if app.page() != PageId::Builder =>
-            {
-                to_the_search(app);
-                return Outcome::done();
-            }
-            DeskAction::ListCard
-                if app.builder.inspected().is_none() && (app.page() != PageId::Builder || app.builder.pool_away()) =>
-            {
-                to_the_search(app);
-                return Outcome::done();
-            }
             DeskAction::ListCard => {
                 let state = &app.builder;
-                let card = state.inspected().map(Cow::into_owned);
-                let card = card.or_else(|| state.results().0.get(state.pool_cursor).map(|card| (*card).clone()));
-                if let Some(card) = card.filter(|card| !unknown_card::holds(card)) {
+                let card = state.inspected().or_else(|| state.results().0.get(state.pool_cursor).copied()).cloned();
+                if let Some(card) = card {
                     let list = lists::active(app.settings()).map(|list| list.id.clone());
                     lists::toggle(app, &card, list.as_deref());
                 }
@@ -451,8 +415,10 @@ impl Page for Builder {
             }
             // The search is the builder's wherever it is asked for. Asked for there, nothing else is put away (`focusSearch`).
             DeskAction::FocusSearch => {
-                to_the_search(app);
-                return Outcome::done();
+                app.builder.filling.let_go();
+                if app.page() != PageId::Builder {
+                    app.go(PageId::Builder, None);
+                }
             }
             _ => {}
         }
@@ -493,28 +459,6 @@ fn kept(state: &BuilderState, name: &str) -> Option<String> {
             let group = state.groups.groups.by_id(id).filter(|_| state.draft.is_none())?;
             Some(group.name.clone())
         }
-    }
-}
-
-impl Builder {
-    /// Where a phone lying down has the pool's lines scrolled: what is typed in the search is seen, wherever they stood, and
-    /// so are the filters as they open. Whether they moved.
-    fn brings_into_sight(&mut self, app: &mut App, drawn: &Drawn<'_>) -> bool {
-        let state = &app.builder;
-        let now = (state.query.clone(), state.search_asked, state.search_focused, state.prefs.filters_open);
-        let head = state.pool_header.get() * drawn.density;
-        let was = self.lines.replace(now.clone()).unwrap_or_else(|| now.clone());
-        if state.form != (builder::Form::Phone { tall: false }) || was == now {
-            return false;
-        }
-        let by = if now.3 && !was.3 {
-            head
-        } else if now.2 && (&now.0, now.1, now.2) != (&was.0, was.1, was.2) {
-            0.0
-        } else {
-            return false;
-        };
-        app.scrolls.insert(HEAD_SCROLL.into(), by) != Some(by)
     }
 }
 
@@ -675,15 +619,12 @@ fn renames() -> Press {
     Press { label: Some("Deck name".to_string()), ..Press::field(NAME).caption("Rename") }
 }
 
-/// The builder's part of the bar (`BuilderBar`), `room` dp wide: everything at 900 and up, the least below 540, counted
-/// without the web's switcher.
+/// The builder's part of the bar (`BuilderBar`), `room` dp wide: everything at 900 and up, the least below 540.
 fn bar(kit: &Kit, app: &App, writing: Option<&Writing>, room: f32) -> Node {
     let state = &app.builder;
     let grid = tokens().grid;
     let px = |dp: i32| kit.px(dp as f32);
-    // A deck in a web has the web's name and its steps in the bar too: what they take is not the tools'.
-    let switch = if webs::on_builder(app).is_some() { SWITCH } else { 0.0 };
-    let tools = room / kit.text_scale.max(1.0) - switch;
+    let tools = room / kit.text_scale.max(1.0);
     let (full, least) = (tools >= FULL, tools < LEAST);
     // The deck's name: the page's title, editable where it stands, as wide as the name and room for the caret.
     let hugged = (kit.width_of(if state.name.is_empty() { " " } else { &state.name }, Role::Title) + px(4))
@@ -787,13 +728,4 @@ fn phone_bar(kit: &Kit, app: &App, writing: Option<&Writing>, room: f32) -> Node
         items.push(Node::row(0, Bias::CENTER, Vec::from(undo_redo(kit, app))));
     }
     Node::row(kit.px(grid.phone_gutter as f32), Bias::CENTER, items)
-}
-
-/// The builder with its pool in sight and the keys in its search (`focusSearch`).
-fn to_the_search(app: &mut App) {
-    app.builder.filling.let_go();
-    if app.page() != PageId::Builder {
-        app.go(PageId::Builder, None);
-    }
-    app.builder.focus_search();
 }

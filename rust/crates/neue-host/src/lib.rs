@@ -21,12 +21,10 @@
 //! - [`system`]: a desk's file dialogs and its clipboard, asked for as a page asks for them.
 
 pub mod awake;
-pub mod background;
 pub mod builder;
 pub mod companion;
 mod compose;
 pub mod crash;
-pub mod crash_copy;
 pub mod crash_report;
 pub mod crash_screen;
 pub mod frames;
@@ -34,7 +32,6 @@ pub mod fullscreen;
 pub mod guard;
 pub mod health;
 pub mod kept;
-pub mod last;
 #[cfg(unix)]
 pub mod lent;
 pub mod log;
@@ -69,7 +66,6 @@ use neue_pages::cursor;
 use neue_pages::desk::{Ask as Asks, Button, Input, MOST_OF, Outcome};
 use neue_pages::faces::whole;
 use neue_pages::ground::WindowGround;
-use neue_pages::library::{Heard, Unsaved};
 use neue_pages::menus;
 use neue_pages::pages::duel::duels::Duels;
 use neue_pages::phone_preview::{self, Viewport};
@@ -77,14 +73,11 @@ use neue_pages::present::holder::Presentations;
 use neue_pages::present::takes;
 use neue_pages::shell::{App, Beside, Drawn, PageId, Pointer, SETTLES, Shell};
 use neue_pages::{backups, diagnostics, operator, prep, present, sync, updates, webs, world};
-use neue_store::Seen;
 use neue_store::prefs::{self, SaveError};
-use neue_store::shelf::{Answer, Asked};
 use skia_safe::{Canvas, Image};
 
 use crate::builder::Loaded;
 use crate::companion::Matches;
-use crate::last::Last;
 
 /// Auto save (kai, 1.0.18): a changed deck is saved this long after the last change.
 pub const AUTO_SAVE: Duration = Duration::from_millis(1_500);
@@ -234,22 +227,8 @@ pub struct Host {
     /// The library's file as this window last saw it, and when it last looked.
     seen: Option<Seen>,
     looked: Instant,
-    /// What the library's own thread was asked and has not said yet: how its file stands, and the settings.
-    looking: Option<Asked<Option<Seen>>>,
-    keeping: Option<Keeping>,
-    /// What the close has still to write, for whoever looks on.
-    pub last: Last,
     /// The data folder held again, where the drive it was held on went away.
     hold: Option<neue_profile::lock::Hold>,
-    /// The deck copied last because nobody had saved it ([`Host::copy_unsaved`]).
-    copied: Option<guard::Copied>,
-    /// Its file, where that was before the library had its say ([`Host::copy_early`]).
-    early: Option<String>,
-    /// What the last run left to be said ([`Host::restarted`]).
-    left: Option<guard::Left>,
-    /// The deck nobody saved, for a crash's hook, and which one was left there last ([`crash_copy`]).
-    standing: crash_copy::Standing,
-    stood: Option<(Option<String>, u64, String)>,
     /// What is owed then: the settings' own document, and the two choices the classic row keeps.
     owed: (bool, bool),
     /// Whether the person was told that the deck, and that the settings, could not be written, since either last was: a
@@ -263,8 +242,6 @@ pub struct Host {
     started: Instant,
     /// Whether something drawn changed since the window last asked.
     redraw: bool,
-    /// Whether a frame was drawn yet.
-    drawn: bool,
     /// What the host says when something goes wrong that the window should tell.
     say: Box<dyn Fn(&str)>,
     /// The Duel Companion while it is open, over the builder.
@@ -303,18 +280,11 @@ pub struct Host {
     other: Option<Box<Other>>,
 }
 
-/// The settings on their way to the library: which of the two documents, and why each was not kept, then the file after them.
-struct Keeping {
-    owed: (bool, bool),
-    asked: Asked<Kept>,
-}
-
-/// What came of the settings' two documents, the settings' own first; the library's file after them; and whether the library went
-/// away with its drive.
-struct Kept {
-    failed: (Option<SaveError>, Option<SaveError>),
-    seen: Option<Seen>,
-    gone: bool,
+/// The library as this window last saw it: how often this window had written to it, how often others had, and its file then.
+struct Seen {
+    own: u64,
+    others: Option<i64>,
+    print: neue_store::Print,
 }
 
 /// What became of a library that could not be written.
@@ -359,22 +329,13 @@ impl Host {
             keep_at: None,
             seen: None,
             looked: Instant::now(),
-            looking: None,
-            keeping: None,
-            last: Last::default(),
             hold: None,
-            copied: None,
-            early: None,
-            left: None,
-            standing: crash_copy::Standing::default(),
-            stood: None,
             owed: (false, false),
             told: (false, false),
             classic,
             guides: 0,
             started: Instant::now(),
             redraw: true,
-            drawn: false,
             say,
             companion: None,
             matches: Matches::in_memory(companion::UNREAD),
@@ -397,7 +358,6 @@ impl Host {
             other: None,
         };
         host.sees();
-        host.waits_for_no_disk();
         host
     }
 
@@ -558,7 +518,7 @@ impl Host {
         }
         for ask in std::mem::take(&mut open.asked) {
             match ask {
-                Ask::Decks => open.decks = companion::decks(self.app.library.as_deref()),
+                Ask::Decks => open.decks = companion::decks(self.app.library.as_ref()),
                 other => self.asked.push(other),
             }
         }
@@ -828,14 +788,8 @@ impl Host {
     /// A screen reader began to listen to the window, or no longer does. While one does, the page is told as it changes
     /// ([`Host::telling`]), and zen comes only when it is asked for: a page that fades is a page that says nothing.
     pub fn listens(&mut self, on: bool) {
-        self.app.listened = on;
-        self.tells(on);
-    }
-
-    /// The page told as it changes, or no longer, whether or not a person listens to it: on Android a keeper of passwords asks for it as
-    /// a screen reader does, and whoever has one goes on by eye.
-    pub fn tells(&mut self, on: bool) {
         (self.read, self.heard_whole) = (on, false);
+        self.app.listened = on;
         self.invalidate();
     }
 
@@ -1139,11 +1093,6 @@ impl Host {
         self.app.faces.lights().settle();
         chessy::stage::painted(&self.app, self.now());
         self.shine();
-        if !self.drawn {
-            // What waited for the first frame is begun.
-            self.drawn = true;
-            self.app.waker.wake();
-        }
         let now = i64::try_from(self.started.elapsed().as_nanos()).unwrap_or(i64::MAX).max(1);
         if self.app.meter.as_mut().is_some_and(|meter| meter.drew(now)) {
             // Its line is set anew with the frame it asks for next.
@@ -1306,16 +1255,9 @@ impl Host {
                 self.invalidate();
             }
         }
-        self.leave_standing();
         let state = &self.app.builder;
         // One with changes when Auto save is turned on is owed a save, whatever is changed next (B358).
-        let saved = neue_pages::library::being_saved(&self.app);
-        if self.save_at.is_none()
-            && state.prefs.auto_save
-            && self.app.library.is_some()
-            && owes_deck(&self.app)
-            && !saved
-        {
+        if self.save_at.is_none() && state.prefs.auto_save && self.app.library.is_some() && owes_deck(&self.app) {
             self.save_at = Some(Instant::now() + AUTO_SAVE);
         }
         let classic = (state.format, state.prefs.search_effects);
@@ -1370,135 +1312,19 @@ impl Host {
     }
 
     /// The app is closing, or leaving the screen of a phone or tablet, which may end it there: what waits is written, the
-    /// World's editor and desktop with it, a take under way is kept, and the deck is saved where Auto save owes it. One it does
-    /// not, or that could not be saved, is copied beside the library.
+    /// World's editor and desktop with it, a take under way is kept, and the deck is saved where Auto save owes it. Kotlin's
+    /// desktop loses a deck changed within Auto save's second and a half of the close.
     pub fn closing(&mut self) {
-        self.keeps_first();
-        // Whoever goes on after all waits for the library as ever.
-        if let Some(library) = &self.app.library {
-            library.waits_as_ever();
-        }
-    }
-
-    /// The app is closing: the deck and the settings are asked of the library's thread, and whether that takes longer than `at_most`,
-    /// so that the person can be told ([`last::SLOW`]) before [`Host::keeps_first`] waits for it with the window standing still.
-    pub fn keeps_slowly(&mut self, at_most: Duration) -> bool {
-        self.asks_to_keep();
-        let slow = self.app.library.as_ref().is_some_and(|library| !library.settled_within(at_most));
-        if slow {
-            neue_pages::library::hurries(&self.app, true);
-            self.app.note(last::SLOW.to_string());
-            self.invalidate();
-        }
-        slow
-    }
-
-    /// The deck, where Auto save owes it, and the settings asked of the library's thread, before whatever can wait there.
-    fn asks_to_keep(&mut self) {
-        self.follow();
-        if let Some(library) = &self.app.library {
-            library.waits_once();
-        }
         if self.app.builder.prefs.auto_save {
-            self.save_away();
+            self.save();
         }
-        self.keep_away();
-    }
-
-    /// The app is closing, and this comes before anything else there that may take its time or fail; and once more after it. The deck and
-    /// the settings are asked of the library's thread, and what lies in files is kept while they wait there: another program can hold
-    /// the library, and nothing of the person's work stands behind that. Then they are waited for.
-    pub fn keeps_first(&mut self) {
-        self.asks_to_keep();
-        self.keeps_files();
-        self.keeps_library();
-    }
-
-    /// The deck and the settings, by what the last line calls them, that are not in the library.
-    fn owed_there(&self) -> [(&'static str, bool); 4] {
-        let owes = owes_deck(&self.app);
-        // One the person asked for is on its way, whatever Auto save says.
-        let asked = self.app.builder.prefs.auto_save || neue_pages::library::being_saved(&self.app);
-        let deck = owes && asked && self.app.library.is_some();
-        let settings = self.owed != (false, false)
-            || self.keeping.as_ref().is_some_and(|keeping| keeping.owed != (false, false))
-            || webs::owed(&self.app)
-            || prep::owed(&self.app);
-        [
-            (last::DECK, deck),
-            (last::COPY, owes && !deck && self.app.folder.is_some()),
-            (last::DUPLICATE, neue_pages::library::copies_wait(&self.app)),
-            (last::SETTINGS, settings),
-        ]
-    }
-
-    /// What waits to be written in files of its own as the app closes, and a copy of the deck where the library has not taken it yet.
-    fn keeps_files(&mut self) {
-        let last = self.last.clone();
-        let duel = |app: &App| app.held::<Duels>().is_some_and(Duels::unsaved);
-        let slides = |app: &App| app.held::<Presentations>().is_some_and(Presentations::unsaved);
-        let files = [
-            (last::DUEL, duel(&self.app)),
-            (last::WORLD, world::owes(&self.app)),
-            (last::SLIDES, slides(&self.app)),
-            (last::UNSENT, neue_pages::ai::hands::owes_unsent(&self.app)),
-        ];
-        for (what, _) in self.owed_there().into_iter().chain(files).filter(|(_, owed)| *owed) {
-            last.owes(what);
-        }
-        if self.app.library.as_ref().is_some_and(|library| !library.idle()) {
-            last.at("the copy of a deck nobody saved");
-            self.copy_early();
-        }
-        last.at("the duel");
         self.keep_duel();
-        last.done(last::DUEL, duel(&self.app));
-        last.at("the World");
-        let kept = world::keep(&mut self.app);
-        last.done(last::WORLD, !kept);
-        last.at_for("a take or the slides", last::TAKES);
+        world::keep(&mut self.app);
         present::holder::closing(&mut self.app);
-        last.done(last::SLIDES, slides(&self.app));
-        last.at("the words typed to Ai");
-        let kept = neue_pages::ai::hands::keep_unsent(&mut self.app);
-        last.done(last::UNSENT, !kept);
-    }
-
-    /// What the library was asked for as the app closes, waited for: the deck, a copy of one that is not there, and the settings.
-    fn keeps_library(&mut self) {
-        let last = self.last.clone();
-        let deck = self.owed_there()[0].1;
-        last.at("the deck");
-        if let Some(library) = &mut self.app.library {
-            library.settle_first();
-        }
-        self.hears();
-        // What came of them is known, whatever is still to be done there.
-        for (what, _) in self.owed_there().into_iter().filter(|(what, owed)| !*owed && *what != last::COPY) {
-            last.done(what, false);
-        }
-        last.at("the versions of the decks");
-        if let Some(library) = &self.app.library {
-            library.settle();
-        }
-        neue_pages::library::hurries(&self.app, false);
-        last.at("the deck");
-        // Once more what was refused, and what changed since.
+        neue_pages::ai::hands::keep_unsent(&mut self.app);
+        // What changed since the last input is owed with the rest.
         self.follow();
-        if self.app.builder.prefs.auto_save && owes_deck(&self.app) {
-            self.save_away();
-            if let Some(library) = &self.app.library {
-                library.settle();
-            }
-            self.hears();
-        }
-        last.done(last::DECK, deck && owes_deck(&self.app) && (self.app.builder.prefs.auto_save || self.told.0));
-        last.at("the copy of a deck nobody saved");
-        let kept = self.copy_unsaved();
-        last.done(last::COPY, !kept);
-        last.at("the settings");
         self.keep_settings();
-        last.done(last::SETTINGS, self.owed_there()[3].1);
     }
 
     /// The app out of sight on a phone (`MainActivity.onStop`), which may end it there and not say so: what is owed is written,
@@ -1514,13 +1340,6 @@ impl Host {
         // What changed since the last input is owed with the rest.
         self.follow();
         self.keep_settings();
-    }
-
-    /// An update handed to Android's installer (`NeueUpdates.beforeInstaller`): its prompt only pauses the app, and ends it with no
-    /// word once the person says yes, so everything is kept as it is on leaving, the deck whatever Auto save says.
-    pub fn before_the_installer(&mut self) {
-        self.save();
-        self.out_of_sight();
     }
 
     /// The duel's last move in its file, waited for.
@@ -1582,10 +1401,7 @@ impl Host {
         let Some(now) = neue_store::again(&root) else { return Back::Away };
         let print = neue_store::print(&root);
         let same = print.is_some() && self.seen.as_ref().is_some_and(|seen| Some(seen.print) == print);
-        if let Some(library) = &mut self.app.library {
-            library.replace(now);
-        }
-        self.seen = None;
+        (self.app.library, self.seen) = (Some(now), None);
         self.sees();
         if same {
             (self.say)("the library was opened again: the file that was open had gone away");
@@ -1626,191 +1442,59 @@ impl Host {
     /// The library's file as it stands remembered, where this window or another thread of the app wrote to it.
     fn sees(&mut self) {
         let (Some(root), Some(library)) = (&self.app.folder, &self.app.library) else { return };
-        self.saw(neue_store::seen(root, library));
-    }
-
-    /// The same as it was `seen`. Of a file that cannot be read nothing new is known, and one put in its place is not it.
-    fn saw(&mut self, seen: Option<Seen>) {
-        let counts = |of: &Seen| (of.own, of.others);
-        if let Some(seen) = seen.filter(|seen| self.seen.as_ref().map(counts) != Some(counts(seen))) {
-            self.seen = Some(seen);
+        let (own, others) = (neue_store::changes(library), neue_store::others(library));
+        let moved = self.seen.as_ref().is_none_or(|seen| (seen.own, seen.others) != (own, others));
+        // Of a file that cannot be read nothing new is known, and one put in its place is not it.
+        if let Some(print) = neue_store::print(root).filter(|_| moved && others.is_some()) {
+            self.seen = Some(Seen { own, others, print });
         }
         self.looked = Instant::now();
     }
 
-    /// The library is written by a thread of its own, and what the window reads for a page by itself is asked there, so that no disk
-    /// holds the window: every host's, a desk's, a phone's and a test's alike.
-    fn waits_for_no_disk(&mut self) {
-        let waker = self.app.waker.clone();
-        if let Some(library) = &mut self.app.library {
-            library.goes_away(move || waker.wake());
-        }
-    }
-
-    /// The library's file looked at by the library's own thread, every so often.
-    fn looks(&mut self) {
-        self.looked = Instant::now();
-        let (Some(root), Some(library)) = (self.app.folder.clone(), &mut self.app.library) else { return };
-        self.looking = Some(library.ask("a look at the file", move |library| neue_store::seen(&root, library)));
-    }
-
-    /// What the library's own thread has done since: the deck saved, the settings kept, the file looked at.
-    fn hears(&mut self) {
-        if let Some(asked) = &self.looking {
-            match asked.now() {
-                Answer::Waits => {}
-                Answer::Came(seen) => {
-                    self.looking = None;
-                    self.saw(seen);
-                }
-                Answer::Never => self.looking = None,
-            }
-        }
-        if neue_pages::library::came(&mut self.app) {
-            self.invalidate();
-        }
-        if let Some(kept) = neue_pages::library::copies_heard(&mut self.app) {
-            self.last.done(last::DUPLICATE, !kept);
-            self.follow();
-            self.invalidate();
-        }
-        if let Some(heard) = neue_pages::library::heard(&mut self.app) {
-            self.deck_saved(heard);
-        }
-        let was = webs::writes(&self.app) || prep::writes(&self.app);
-        let under_way = webs::hear(&mut self.app) | prep::hear(&mut self.app);
-        // One that failed is said on the window, which nothing else may draw again for an hour.
-        if was && !under_way {
-            self.invalidate();
-        }
-        // What the disk refused of them is still owed, and tried again as the settings are; at once where a drive is back.
-        if !under_way && (prep::typed(&mut self.app) | webs::typed(&mut self.app)) {
-            self.keep_at = Some(
-                Instant::now() + if prep::owes(&self.app) || webs::owes(&self.app) { TRY_AGAIN } else { KEEP_SETTINGS },
-            );
-        }
-        let Some(keeping) = &self.keeping else { return };
-        let (owed, kept) = match keeping.asked.now() {
-            Answer::Waits => return,
-            Answer::Came(kept) => (keeping.owed, kept),
-            Answer::Never => {
-                let failed = keeping.owed.0.then(SaveError::broke_down);
-                let other = keeping.owed.1.then(SaveError::broke_down);
-                (keeping.owed, Kept { failed: (failed, other), seen: None, gone: false })
-            }
-        };
-        self.keeping = None;
-        self.kept(owed, kept, true);
-    }
-
-    /// What came of the save the library's own thread was asked for.
-    fn deck_saved(&mut self, heard: Heard) {
-        match heard.came {
-            Ok(seen) => {
-                self.told.0 = false;
-                self.saw(seen);
-                if heard.by_hand {
-                    let said = neue_pages::library::saved_words(&self.app);
-                    self.app.builder.say(said);
-                }
-                self.invalidate();
-            }
-            // Its drive went away: it may be back, and the deck is written once more then.
-            Err(Unsaved { gone: true, .. }) => {
-                self.write_deck();
-            }
-            Err(Unsaved { why, .. }) => self.not_saved(&why),
-        }
-    }
-
-    /// The settings that changed kept by the library's own thread, and what was typed on Prep and in a web with them.
-    fn keep_away(&mut self) {
-        self.owed.0 |= self.app.take_unsaved();
-        self.keep_typed();
-        let mut owed = std::mem::take(&mut self.owed);
-        // One that waits still is not written: this one has all of it.
-        if let Some(before) = self.keeping.take() {
-            owed = (owed.0 | before.owed.0, owed.1 | before.owed.1);
-        }
-        self.keeping = self.keep(owed).map(|asked| Keeping { owed, asked });
-    }
-
-    /// The settings' documents that are `owed` written, after all that the library was asked before.
-    fn keep(&mut self, owed: (bool, bool)) -> Option<Asked<Kept>> {
-        let settings = owed.0.then(|| self.app.settings().clone());
-        let (classic, root) = (owed.1.then_some(self.classic), self.app.folder.clone());
-        let library = self.app.library.as_mut()?;
-        Some(library.ask("the settings", move |library| {
-            let classic = classic.and_then(|of| prefs::save_classic_choices(library, of.0, of.1).err());
-            let settings = settings.and_then(|of| prefs::save_neue_ui(library, &of).err());
-            let refused = [&settings, &classic].into_iter().any(|why| matches!(why, Some(SaveError::Sqlite(_))));
-            Kept {
-                failed: (settings, classic),
-                seen: root.and_then(|root| neue_store::seen(&root, library)),
-                gone: refused && neue_store::gone(library),
-            }
-        }))
-    }
-
-    /// What was typed on Prep and in a web written with the settings. What the disk refused of it is still owed, and tried again as
-    /// they are.
-    fn keep_typed(&mut self) {
+    /// `again`: whether a library that went away may be looked for once more.
+    fn keep_owed(&mut self, again: bool) {
         self.keep_at = None;
         webs::keep_typed(&mut self.app);
         if prep::keep(&mut self.app) {
             self.invalidate();
         }
+        // What the disk refused of them is still owed, and tried again as the settings are.
         if prep::typed(&mut self.app) | webs::typed(&mut self.app) {
             self.keep_at = Some(Instant::now() + TRY_AGAIN);
         }
-    }
-
-    /// `again`: whether a library that went away may be looked for once more.
-    fn keep_owed(&mut self, again: bool) {
-        self.keep_typed();
-        // What was asked for before is done first, and heard of; what came of it is owed again where it failed.
-        if let Some(library) = &self.app.library {
-            library.settle();
+        let (settings, classic) = std::mem::take(&mut self.owed);
+        let Some(library) = &self.app.library else { return };
+        let mut failed = Vec::new();
+        if classic && let Err(why) = prefs::save_classic_choices(library, self.classic.0, self.classic.1) {
+            (self.say)(&format!("the format and the search were not kept: {why:?}"));
+            self.owed.1 = matches!(why, SaveError::Sqlite(_));
+            failed.push(why);
         }
-        self.hears();
-        let owed = std::mem::take(&mut self.owed);
-        let Some(asked) = self.keep(owed) else { return };
-        let Answer::Came(kept) = asked.within(Duration::MAX) else { return };
-        self.kept(owed, kept, again);
-    }
-
-    /// What came of the settings' documents that were `owed`.
-    fn kept(&mut self, (settings, classic): (bool, bool), kept: Kept, again: bool) {
-        let Kept { failed: (own, other), seen, gone } = kept;
+        if settings && let Err(why) = prefs::save_neue_ui(library, self.app.settings()) {
+            (self.say)(&format!("the settings were not kept: {why:?}"));
+            self.owed.0 = matches!(why, SaveError::Sqlite(_));
+            failed.push(why);
+        }
         // What the disk refused is still owed; a document this build cannot read whole is never written over, however often
         // it is tried.
-        if let Some(why) = &other {
-            (self.say)(&format!("the format and the search were not kept: {why:?}"));
-            self.owed.1 |= matches!(why, SaveError::Sqlite(_));
-        }
-        if let Some(why) = &own {
-            (self.say)(&format!("the settings were not kept: {why:?}"));
-            self.owed.0 |= matches!(why, SaveError::Sqlite(_));
-        }
         if self.owed != (false, false) {
             self.keep_at = Some(Instant::now() + TRY_AGAIN);
         }
-        if again && (gone || prep::owes(&self.app) || webs::owes(&self.app)) {
+        if again && self.keep_at.is_some() {
             match self.library_again() {
                 Back::Same => return self.keep_owed(false),
                 Back::Other => return,
                 Back::Away => {}
             }
         }
-        let failed = own.or(other);
-        if failed.is_none() {
-            self.saw(seen);
+        if failed.is_empty() {
+            self.sees();
         }
         let told = self.told.1;
         if settings || classic {
-            self.told.1 = failed.is_some();
+            self.told.1 = !failed.is_empty();
         }
-        if let Some(why) = failed.filter(|_| !told) {
+        if let Some(why) = failed.last().filter(|_| !told) {
             self.app.note(match why {
                 SaveError::Sqlite(why) => format!("The settings could not be kept: {why}. They will be tried again."),
                 _ => "The settings kept here are ones this version cannot read whole. They are left as they are, and \
@@ -1831,9 +1515,10 @@ impl Host {
             // One the person asked for is answered each time.
             self.told.0 = false;
             // One the person asked for is written whatever the deck holds, and says so; Auto save's says nothing.
-            self.save_at = None;
-            neue_pages::library::save_away(&mut self.app, true);
-            self.hears();
+            if self.write_deck() {
+                let said = neue_pages::library::saved_words(&self.app);
+                self.app.builder.say(said);
+            }
         }
     }
 
@@ -1873,9 +1558,6 @@ impl Host {
                 self.invalidate();
             }
         }
-        if open && background::HERE.follow(&mut self.app) {
-            self.invalidate();
-        }
         if open && sync::follow(&mut self.app) {
             self.follow();
             self.invalidate();
@@ -1886,32 +1568,17 @@ impl Host {
         let moves = self.ground_moves(self.now());
         self.redraw |= self.ground.tick(nanos(self.now()), moves);
         let beside = self.in_preview(|phone| phone.tick_beside(woken)).flatten();
-        self.hears();
         if self.save_at.is_some_and(|at| Instant::now() >= at) {
-            self.save_away();
+            self.save();
         }
         if self.keep_at.is_some_and(|at| Instant::now() >= at) {
-            self.keep_away();
-            self.hears();
+            self.keep_settings();
         }
         if self.looked.elapsed() >= LOOKS_AGAIN {
-            self.looks();
-            self.hears();
+            self.sees();
         }
         let companion = self.companion_tick();
         let again = self.asks_again();
-        // Last, since a note may have gone and a deck been saved by all this, and nothing may happen for an hour after.
-        if open {
-            self.say_what_was_left();
-        }
-        self.leave_standing();
-        // After whatever the person asked of the library; its own thread wakes the window for the next.
-        if open && self.drawn {
-            neue_pages::library::sweep_versions(&mut self.app);
-            if let Some(without) = neue_pages::library::without_versions(&mut self.app) {
-                (self.say)(&format!("decks that do not read, and were kept no version of: {without}"));
-            }
-        }
         // Asleep until something happens, but for a tick the page or a note asked for, a save that is owed or the round clock.
         let now = self.now();
         let tick = self
@@ -1968,29 +1635,6 @@ impl Host {
         }
     }
 
-    /// The deck on the builder was not saved.
-    fn not_saved(&mut self, why: &str) {
-        (self.say)(&format!("the deck was not saved: {why}"));
-        // Said on the window once, and tried again until it is written: the deck is only in memory until then. With Auto
-        // save off nothing is written unasked: what stands on the builder by then may be more than the save asked for.
-        let again = self.app.builder.prefs.auto_save;
-        self.save_at = again.then(|| Instant::now() + TRY_AGAIN);
-        if !std::mem::replace(&mut self.told.0, true) {
-            let next = if again { "It will be tried again" } else { "Save it again in a moment" };
-            self.app.note(format!("The deck was not saved: {why}. {next}."));
-            self.invalidate();
-        }
-    }
-
-    /// The deck saved by the library's own thread where Auto save owes it; [`Host::hears`] is told.
-    fn save_away(&mut self) {
-        self.save_at = None;
-        if owes_deck(&self.app) && !neue_pages::library::being_saved(&self.app) {
-            neue_pages::library::save_away(&mut self.app, false);
-            self.hears();
-        }
-    }
-
     /// The deck written to the library as it stands. Whether it was; a scene has no library.
     fn write_deck(&mut self) -> bool {
         self.save_at = None;
@@ -2009,12 +1653,19 @@ impl Host {
             Ok(()) => {
                 self.told.0 = false;
                 self.sees();
-                // Saved, it is nothing for a crash to copy.
-                self.leave_standing();
                 self.invalidate();
             }
             Err(why) => {
-                self.not_saved(&why);
+                (self.say)(&format!("the deck was not saved: {why}"));
+                // Said on the window once, and tried again until it is written: the deck is only in memory until then. With Auto
+                // save off nothing is written unasked: what stands on the builder by then may be more than the save asked for.
+                let again = self.app.builder.prefs.auto_save;
+                self.save_at = again.then(|| Instant::now() + TRY_AGAIN);
+                if !std::mem::replace(&mut self.told.0, true) {
+                    let next = if again { "It will be tried again" } else { "Save it again in a moment" };
+                    self.app.note(format!("The deck was not saved: {why}. {next}."));
+                    self.invalidate();
+                }
                 return false;
             }
         }

@@ -369,7 +369,7 @@ impl View<'_> {
             self.kit.label(o.doc.kind.title(), true),
             self.cut(&o.doc.title, (Role::Title, false), 3),
             Node::row(self.px(12.0), Bias::CENTER, about),
-            self.kit.across(0, acts).outside(vec![self.kit.flush_start()]),
+            Node::row(0, Bias::CENTER, acts).outside(vec![self.kit.flush_start()]),
         ];
         Node::column(self.px(6.0), Bias::START, said)
             .outside(vec![self.measure(), Modifier::Padding(0, 0, 0, self.px(16.0))])

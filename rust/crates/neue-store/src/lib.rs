@@ -28,7 +28,6 @@ pub mod pool;
 pub mod prefs;
 pub mod schema;
 pub mod secrets;
-pub mod shelf;
 pub mod start;
 pub mod tree_place;
 pub mod trial;
@@ -67,9 +66,6 @@ impl std::fmt::Display for OpenError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Wall(refusal) => write!(f, "{refusal}"),
-            Self::Sqlite(error) if no_room(error) => {
-                write!(f, "there is too little free space {ROOM_ON}. Make room, then open Neue again")
-            }
             Self::Sqlite(error) => write!(f, "the database cannot be used: {error}"),
             Self::Unsettled { journal } => write!(
                 f,
@@ -86,15 +82,6 @@ impl std::fmt::Display for OpenError {
 }
 
 impl std::error::Error for OpenError {}
-
-/// Where room is to be made, as a person knows the place: a phone has no disk to name.
-pub const ROOM_ON: &str = if cfg!(target_os = "android") { "on this device" } else { "on the disk your data is on" };
-
-/// Whether SQLite failed for want of room: for what it writes, or for its log's index, which is as long as it has to be or not made.
-pub(crate) fn no_room(error: &rusqlite::Error) -> bool {
-    error.sqlite_error_code() == Some(rusqlite::ErrorCode::DiskFull)
-        || error.sqlite_error().is_some_and(|error| error.extended_code == rusqlite::ffi::SQLITE_IOERR_SHMSIZE)
-}
 
 impl From<rusqlite::Error> for OpenError {
     fn from(error: rusqlite::Error) -> Self {
@@ -130,13 +117,13 @@ pub fn open(root: &DataRoot) -> Result<Connection, OpenError> {
 }
 
 /// Whether `library` can write no more because its file is gone: its drive went away, or another file was put in its place. Not
-/// while it is refused for something else (a full disk, another program at it, which is not waited for).
+/// while it is refused for something else (a full disk, another program at it).
 #[must_use]
 pub fn gone(library: &Database) -> bool {
     use rusqlite::ErrorCode::{CannotOpen, SystemIoFailure};
     /// `SQLITE_READONLY_DBMOVED`.
     const MOVED: i32 = 1032;
-    let Err(rusqlite::Error::SqliteFailure(why, _)) = shelf::at_once(library, can_write) else { return false };
+    let Err(rusqlite::Error::SqliteFailure(why, _)) = can_write(library) else { return false };
     why.extended_code == MOVED || matches!(why.code, SystemIoFailure | CannotOpen)
 }
 
@@ -187,25 +174,6 @@ pub struct Print {
 pub fn print(root: &DataRoot) -> Option<Print> {
     let (head, length) = head(root)?;
     Some(Print { written: [head[24], head[25], head[26], head[27]], length })
-}
-
-/// The library as this window last saw it: how often it had written to it, how often others had, and its file then.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Seen {
-    /// How often this connection had.
-    pub own: u64,
-    /// How often others had.
-    pub others: Option<i64>,
-    /// The file.
-    pub print: Print,
-}
-
-/// The library as it stands now; none where its file cannot be read.
-#[must_use]
-pub fn seen(root: &DataRoot, library: &Database) -> Option<Seen> {
-    let (own, others) = (changes(library), others(library));
-    others?;
-    Some(Seen { own, others, print: print(root)? })
 }
 
 /// How often the file `library` is open on was written by others, as a number that moves; none where it cannot be read.

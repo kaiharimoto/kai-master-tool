@@ -341,17 +341,6 @@ impl Center {
         )
     }
 
-    /// The address to give a friend (`LoungePrefs.toShare`): the person's own, else this computer's on its network while
-    /// friends may come in over it. `None` while none works from another device: `localhost` is the friend's own (B1037).
-    pub(crate) fn to_share(&self, app: &App) -> Option<String> {
-        let prefs = &app.settings().lounge;
-        if !neue_core::kotlin::is_blank(&prefs.address) {
-            return Some(prefs.address.clone());
-        }
-        let ip = self.lan().filter(|_| prefs.lan)?;
-        Some(format!("http://{ip}:{}", prefs.port))
-    }
-
     /// This computer's address on its own network.
     pub fn lan(&self) -> Option<String> {
         if let Some((_, lan)) = self.lan.borrow().as_ref().filter(|(at, _)| at.elapsed() < LOOKS) {

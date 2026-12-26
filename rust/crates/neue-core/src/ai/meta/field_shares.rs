@@ -6,7 +6,6 @@
 
 use crate::ai::count;
 use crate::ai::meta::field_builder::{self, Cards, FieldCluster, Weigh};
-use crate::everywhere::pow;
 use crate::kotlin;
 use crate::prep::test_stats::Rate;
 use crate::remote::tournament_decks::{TournamentDeck, placement_weight, size_weight};
@@ -48,7 +47,7 @@ pub fn budget_at(
         let sum = lists.iter().map(|d| placement_weight(&d.placement)).sum::<f64>();
         let sum = if sum > 0.0 { sum } else { 1.0 };
         for d in lists {
-            let decay = pow(0.5, f64::from(age(d).max(0)) / f64::from(half_life.max(1)));
+            let decay = 0.5_f64.powf(f64::from(age(d).max(0)) / f64::from(half_life.max(1)));
             let weight = size * placement_weight(&d.placement) / sum * decay;
             weights.retain(|(number, _)| *number != d.number);
             weights.push((d.number, weight));

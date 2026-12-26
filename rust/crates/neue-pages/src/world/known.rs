@@ -18,6 +18,7 @@ use neue_core::world::world::SCOPE_DECK;
 use neue_profile::DataRoot;
 
 use super::Worlds;
+use crate::library;
 use crate::shell::App;
 use crate::webs::Webs;
 use crate::work::{Asked, Came, Tell, Work};
@@ -212,14 +213,11 @@ impl Library {
     pub fn open(&mut self, app: &App, doc: &LibraryDoc, at: Option<i64>) {
         self.jump = at;
         if let Some(i) = self.kept.iter().position(|o| o.doc.path == doc.path) {
-            // One written anew since it was read is read again (B657).
             let there = self.kept.remove(i);
-            if !another(doc, &there.doc) {
-                self.kept.push(Arc::clone(&there));
-                self.opened = Some(there);
-                (self.reading, self.reads) = (None, None);
-                return;
-            }
+            self.kept.push(Arc::clone(&there));
+            self.opened = Some(there);
+            (self.reading, self.reads) = (None, None);
+            return;
         }
         self.reading = Some(doc.clone());
         let (root, doc) = (self.files.clone(), doc.clone());
@@ -293,18 +291,12 @@ impl Library {
     }
 
     /// What came of what is under way. Whether anything did.
-    fn hear(&mut self, app: &App) -> bool {
+    fn hear(&mut self) -> bool {
         let mut heard = false;
         while let Some(came) = self.lists.as_ref().and_then(Work::next) {
             heard = true;
             if let Came::Found(catalog) = came {
                 (self.catalog, self.ready) = (Arc::new(catalog), true);
-                // The document on the page was written anew since it was read: read again, where it stands (B657).
-                let now = self.opened.as_ref().and_then(|o| self.catalog.docs.iter().find(|d| d.path == o.doc.path));
-                let now = now.filter(|now| self.opened.as_ref().is_some_and(|o| another(now, &o.doc))).cloned();
-                if let Some(now) = now {
-                    self.open(app, &now, self.jump);
-                }
             } else {
                 self.lists = None;
             }
@@ -338,11 +330,6 @@ impl Library {
         }
         heard
     }
-}
-
-/// `isAnother`: whether the file `now` is not as it was when `was` was read.
-fn another(now: &LibraryDoc, was: &LibraryDoc) -> bool {
-    (now.bytes, now.updated) != (was.bytes, was.updated)
 }
 
 /// A moment with no key in it. Whether it was not stopped in that time.
@@ -396,9 +383,17 @@ impl Worlds {
         self.library.shown = shown;
     }
 
-    pub(super) fn hear_library(&mut self, app: &App) -> bool {
-        self.library.hear(app)
+    pub(super) fn hear_library(&mut self) -> bool {
+        self.library.hear()
     }
+}
+
+/// `DAY`: a day as the Library says it, `d MMM yyyy`, where the person is.
+pub(crate) fn day(app: &App, at: i64) -> String {
+    const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    let (year, month, day) = library::civil(at.saturating_add((app.zone)(at)).div_euclid(86_400_000));
+    let month = MONTHS[usize::try_from(month - 1).unwrap_or(0) % 12];
+    format!("{day} {month} {year}")
 }
 
 #[cfg(test)]

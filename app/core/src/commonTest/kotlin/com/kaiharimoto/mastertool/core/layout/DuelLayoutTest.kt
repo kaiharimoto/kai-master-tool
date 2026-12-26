@@ -36,27 +36,6 @@ class DuelLayoutTest {
     private fun overlaps(a: Slot, b: Slot) =
         a.left < b.right - 0.01f && b.left < a.right - 0.01f && a.top < b.bottom - 0.01f && b.top < a.bottom - 0.01f
 
-    /** B1076: what letting go will do is read whole on every window, wherever the card held there is held by. */
-    @Test
-    fun theWordsOfADropAreClearOfTheCardAndTheHand() = every { c, two, bottom, l ->
-        val from = l.inspector?.right ?: 0f
-        val to = l.log?.left ?: l.width
-        val h = 20f
-        for (spot in l.spots.values + l.score.values) for (w in listOf(60f, 110f)) {
-            // Over the spot, where nothing covers them.
-            val alone = l.dropWords(spot, w, h, null, 0f, 0f)
-            if (spot.left + w <= to && spot.top >= DuelLayouter.DROP_WORDS) assertEquals(Slot(spot.left, spot.top - DuelLayouter.DROP_WORDS, w, h), alone)
-            for (gx in listOf(0.1f, 0.5f, 0.9f)) for (gy in listOf(0.1f, 0.5f, 0.9f)) {
-                val held = Slot(spot.centerX - l.card * gx, spot.centerY - l.cardHeight * gy, l.card, l.cardHeight)
-                val at = l.dropWords(spot, w, h, held, spot.centerX, spot.centerY)
-                val told = "$c two=$two bottom=$bottom: $at for $spot, held at $held"
-                assertTrue(at.left >= from && at.top >= 0f && at.right <= to + 0.01f && at.bottom <= l.height + 0.01f, "cut: $told")
-                assertFalse(overlaps(at, held), "under the card: $told")
-                assertFalse(at.contains(spot.centerX, spot.centerY), "under the finger: $told")
-            }
-        }
-    }
-
     @Test
     fun nothingOverlapsAndEverythingIsInsideTheWindow() = every { c, two, bottom, l ->
         val all = l.spots.values + l.score.values + listOfNotNull(l.turn, l.phases, l.inspector, l.log)
@@ -268,18 +247,5 @@ class DuelLayoutTest {
         assertEquals(DuelLayout.LogPlace.RAIL, DuelLayouter.solve(914f, 340f, true, FormFactor.PHONE).logPlace)
         assertEquals(DuelLayout.LogPlace.DRAWER, DuelLayouter.solve(412f, 800f, true, FormFactor.PHONE).logPlace)
         assertEquals(DuelLayout.LogPlace.RAIL, DuelLayouter.solve(1920f, 984f, true).logPlace)
-    }
-
-    /** B998: a phone lying down with one player's larger cards had no column for a question, and its sheet lay over the table. */
-    @Test
-    fun aColumnAskedForIsMadeOnTheSmallestPhoneLyingDown() {
-        listOf(Triple(584f, 360f, false), Triple(584f, 360f, true), Triple(740f, 360f, false)).forEach { (w, h, two) ->
-            val l = DuelLayouter.solve(w, h, two, FormFactor.PHONE, column = true)
-            val room = l.inspector!!
-            assertTrue(room.width >= DuelLayouter.COLUMN_MIN && room.right <= l.field.left, "$w × $h: $room")
-            assertTrue(l.card >= DuelLayouter.MIN_CARD && l.field.right <= w, "$w × $h: ${l.card}")
-        }
-        // Upright it would leave no table.
-        assertEquals(null, DuelLayouter.solve(360f, 640f, false, FormFactor.PHONE, column = true).inspector)
     }
 }

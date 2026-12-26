@@ -121,7 +121,7 @@ fn list(sheet: &Sheet<'_>) -> Node {
                 let press = Press::new(format!("{DONE}{way}:{id}"));
                 kit.chosen_word(word, chosen, chosen).pressing(if chosen { press } else { press.caption(does) })
             });
-        let switch = kit.across(0, ways.into()).outside(vec![
+        let switch = Node::row(0, Bias::CENTER, ways.into()).outside(vec![
             Modifier::HeightIn(kit.line(), neue_kit::layout::INFINITY),
             Modifier::Describes(words.into()),
         ]);

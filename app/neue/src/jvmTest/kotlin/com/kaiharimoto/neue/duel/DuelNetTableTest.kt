@@ -1,14 +1,9 @@
 package com.kaiharimoto.neue.duel
 
-import com.kaiharimoto.mastertool.core.duel.CardKind
 import com.kaiharimoto.mastertool.core.duel.DuelAction
-import com.kaiharimoto.mastertool.core.duel.DuelCardInfo
-import com.kaiharimoto.mastertool.core.duel.DuelCatalog
 import com.kaiharimoto.mastertool.core.duel.DuelGame
 import com.kaiharimoto.mastertool.core.duel.DuelHeader
 import com.kaiharimoto.mastertool.core.duel.DuelPrefs
-import com.kaiharimoto.mastertool.core.duel.Place
-import com.kaiharimoto.mastertool.core.duel.PileKind
 import com.kaiharimoto.mastertool.core.duel.SeatSetup
 import com.kaiharimoto.mastertool.core.duel.net.NetReplay
 import com.kaiharimoto.mastertool.core.duel.net.PairCode
@@ -31,7 +26,6 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertNotNull
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -342,71 +336,6 @@ class DuelNetTableTest {
         }
     }
 
-    /** B1095: every card of a guest's own Deck was "a set card", and none could be taken out of it by its name. */
-    @Test
-    fun aGuestSearchesItsOwnDeck() = runBlocking {
-        val other = rival(PairCode.encode(opened())!!)
-        // The dice first: nothing of a Deck is told before the first turn, when what is missing from it would be the hand.
-        main { duels.game = duels.game!!.let { it.copy(state = it.state.copy(opening = null)) } }
-        main { other.catalog = DuelCatalog { DuelCardInfo("Rival Card", CardKind.MONSTER) } }
-        main { other.openPile(1, PileKind.DECK) }
-        until("told") { other.network.deckTold }
-        val (before, kept) = main {
-            val s = other.shown!!.state
-            assertEquals(setOf(900000002), s.seats[1].deck.map { s.cards.getValue(it).code }.toSet())
-            assertTrue(other.shows(s.seats[1].deck[4]))
-            assertEquals(duels.game!!.state.seats[1].deck.size, s.seats[1].deck.size)
-            other.act(DuelAction.Move(s.seats[1].deck[4], Place.Pile(1, PileKind.HAND), how = "search"), 1)
-            duels.game!!.state.seats[1].hand.size to s.seats[1].deck.size
-        }
-        until("taken") { duels.game!!.state.seats[1].hand.size == before + 1 }
-        until("and seen") { other.shown!!.state.seats[1].deck.size == kept - 1 && other.network.deckTold }
-        // Shut, it is backs again, and the host tells no more of it.
-        main { other.closeStrip() }
-        main { assertTrue(other.act(DuelAction.Draw(1, 1), 1)) }
-        until("drawn") { other.shown!!.state.seats[1].deck.size == kept - 2 }
-        main {
-            val s = other.shown!!.state
-            assertEquals(setOf(0), s.seats[1].deck.map { s.cards.getValue(it).code }.toSet())
-            assertFalse(other.network.deckTold)
-            // Typed, it is looked for there with the pile shut, and the pile stays shut.
-            assertTrue(other.runLine("add rival card").ok)
-        }
-        until("typed") { duels.game!!.state.seats[1].hand.size == before + 3 }
-        until("shut again") { !other.network.deckTold && !other.lineAsks }
-        main { assertNull(other.strip); assertNull(other.problem); other.leave() }
-    }
-
-    /** An app of before this, at either end: nothing of it is an error, and the guest is told why its Deck shows backs. */
-    @Test
-    fun anOlderAppAtEitherEndIsNoWorseOff() = runBlocking {
-        assertNull(WireCodec.decode("""{"t":"look-of-another-day","open":true}"""), "what is no message is passed by")
-        val (_, guest) = seated()
-        // It never asks, and is told nothing it does not know.
-        guest.says(draws)
-        val sent = assertIs<Wire.Update>(guest.hears())
-        assertNull(sent.deck)
-        guest.says(Wire.Look(true))
-        assertNotNull(assertIs<Wire.Update>(guest.hears()).deck)
-        // A host that does not say it tells: its guest does not ask, and says why.
-        val server = java.net.ServerSocket(0, 1, java.net.InetAddress.getByName("127.0.0.1"))
-        val code = PairCode.encode(PairCode.Table("127.0.0.1", server.localPort, 5))!!
-        val other = TestHolders.make(CoroutineScope(SupervisorJob() + Dispatchers.Default)).duel
-        main { other.join(code, SeatSetup(name = "Rival", main = List(40) { 900000002 })) }
-        val link = withContext(Dispatchers.IO) { server.accept() }
-        fun says(w: String) = java.io.DataOutputStream(link.getOutputStream()).run { val b = w.encodeToByteArray(); writeInt(b.size); write(b); flush() }
-        says("""{"t":"welcome","seat":1,"token":"x","hostName":"Older"}""")
-        says(WireCodec.encode(sent))
-        until("sat down") { other.remote != null }
-        main {
-            other.openPile(1, PileKind.DECK)
-            assertTrue("older" in other.problem.orEmpty(), other.problem)
-            assertFalse(other.network.deckTold)
-            other.leave()
-        }
-        server.close()
-    }
-
     /** B173: the seat given at one host's table was handed to the next host. */
     @Test
     fun aSeatAtOneTableIsOfferedAtNoOther() = runBlocking {
@@ -435,53 +364,5 @@ class DuelNetTableTest {
         main { other.join(code, mine) }
         until("what the table says") { other.problem.orEmpty().contains("this game is over") }
         main { other.leave() }
-    }
-
-    /** B153: a table left while it was still looked for was joined all the same. */
-    @Test
-    fun aTableLeftWhileItIsLookedForHearsNothing() = runBlocking {
-        val other = TestHolders.make(CoroutineScope(SupervisorJob() + Dispatchers.Default)).duel
-        ServerSocket(0).use { host ->
-            host.soTimeout = 2_000
-            val code = PairCode.encode(PairCode.Table("127.0.0.1", host.localPort, 70))!!
-            main { other.join(code, mine); other.leave() }
-            val heard = runCatching {
-                host.accept().use { s -> s.soTimeout = 2_000; DataInputStream(s.getInputStream()).run { WireCodec.decode(ByteArray(readInt()).also(::readFully).decodeToString()) } }
-            }.getOrNull()
-            assertNull(heard)
-            assertNull(main { other.role })
-        }
-        // One that cannot be reached takes nothing with it either: the table opened meanwhile stays, and nothing is said.
-        val nobody = ServerSocket(0).use { it.localPort }
-        main { other.join(PairCode.encode(PairCode.Table("127.0.0.1", nobody, 70))!!, mine); other.host(mine) }
-        until("a table of its own") { other.netCode != null }
-        delay(500)
-        assertEquals(Duels.NetRole.HOST, main { other.role })
-        assertNull(main { other.problem })
-        // Joined for somebody else's, it sits at that one alone.
-        val code = PairCode.encode(opened())!!
-        ServerSocket(0).use { left ->
-            main { other.join(PairCode.encode(PairCode.Table("127.0.0.1", left.localPort, 70))!!, mine); other.join(code, mine) }
-            until("sat down") { other.remote != null }
-            left.soTimeout = 1_000
-            assertNull(runCatching { left.accept().use { it.soTimeout = 1_000; DataInputStream(it.getInputStream()).readInt() } }.getOrNull())
-        }
-        main { other.leave() }
-    }
-
-    /** The host's side of B153: a table left while it was still being opened gave out its code all the same. */
-    @Test
-    fun aTableLeftWhileItOpensGivesOutNoCode() = runBlocking {
-        main { duels.host(mine); duels.leave() }
-        delay(1_000)
-        assertNull(main { duels.netCode })
-        assertNull(main { duels.netStatus })
-        assertNull(main { duels.role })
-        // The next one is opened, and is the only one there is.
-        val table = opened()
-        val guest = Somebody(table)
-        guest.says(hello(table.secret))
-        assertIs<Wire.Welcome>(guest.hears())
-        Unit
     }
 }

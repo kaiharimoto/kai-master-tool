@@ -335,7 +335,7 @@ impl Screen<'_> {
                 let one = |(i, o): (usize, &ui_node::UiOption)| {
                     kit.chosen_word(&o.label, i == chosen, i == chosen).pressing(self.press(at, Part::Option(i), id))
                 };
-                let row = kit.across(0, options.iter().enumerate().map(one).collect());
+                let row = Node::row(0, Bias::CENTER, options.iter().enumerate().map(one).collect());
                 self.part(label, "", vec![row.outside(vec![kit.flush_start()])])
             }
             Ui::Toggle { id, label, value } => {

@@ -22,8 +22,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -60,34 +58,23 @@ fun ReplayLibraryDialog(ai: AiState, play: (ReplayLibrary.Entry, Int) -> Unit) {
     // Read off the frame thread: the courses' records, and every replay parsed for a card search.
     val all by produceState(emptyList<ReplayLibrary.Entry>(), shelf.version) { value = withContext(Dispatchers.IO) { shelf.entries() } }
     val shown by produceState(all, all, query) { value = withContext(Dispatchers.IO) { shelf.search(all, query) } }
-    val portrait = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() } < 720.dp
     NuDialog(
         title = "Replays",
         onDismiss = { shelf.open = false },
         width = 1180.dp,
         description = "Every DuelingBook replay kept on this computer: ${all.size}. Read here, never from DuelingBook again.",
         scrolls = false,
-        // On an upright phone the shelf stands over the replay read.
-        least = if (portrait) 600.dp else 300.dp,
         footer = { Action("Close", { shelf.open = false }) },
     ) {
         // Two fields with their labels (§6.11), the add beside its field at the foot of the line.
-        val find: @Composable (Modifier) -> Unit = { m -> Field(query, { query = it }, m, label = "Find", placeholder = "A player, a card, a course") }
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-            // A narrow phone has no room for both boxes on a line.
-            val stacks = maxWidth < 360.dp * LocalDensity.current.fontScale
-            Column(verticalArrangement = Arrangement.spacedBy(NuGrid.unit)) {
-                if (stacks) find(Modifier.fillMaxWidth())
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(NuGrid.gutter), verticalAlignment = Alignment.Bottom) {
-                    if (!stacks) find(Modifier.weight(1f))
-                    Field(address, { address = it }, Modifier.weight(1f), label = "Add a replay", placeholder = "Its DuelingBook address", onSubmit = { shelf.add(address); address = "" })
-                    Action(
-                        if (shelf.adding != null) "Adding…" else "Add the replay", { shelf.add(address); address = "" },
-                        enabled = address.isNotBlank() && shelf.adding == null && !ai.courses.running,
-                        reason = if (ai.courses.running) "A course is being studied in the browser: pause it first" else "Paste a replay's address first",
-                    )
-                }
-            }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(NuGrid.gutter), verticalAlignment = Alignment.Bottom) {
+            Field(query, { query = it }, Modifier.weight(1f), label = "Find", placeholder = "A player, a card, a course")
+            Field(address, { address = it }, Modifier.weight(1f), label = "Add a replay", placeholder = "Its DuelingBook address", onSubmit = { shelf.add(address); address = "" })
+            Action(
+                if (shelf.adding != null) "Adding…" else "Add the replay", { shelf.add(address); address = "" },
+                enabled = address.isNotBlank() && shelf.adding == null && !ai.courses.running,
+                reason = if (ai.courses.running) "A course is being studied in the browser: pause it first" else "Paste a replay's address first",
+            )
         }
         shelf.said?.let { Words(it, Modifier.padding(top = NuGrid.unit * 2)) }
         BoxWithConstraints(Modifier.fillMaxWidth()) {

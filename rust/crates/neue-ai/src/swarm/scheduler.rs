@@ -537,7 +537,7 @@ impl Swarms {
         board: &GapBoard,
         on: &AiConnection,
         stop: &Stop,
-    ) -> Result<Result<Vec<plan_admit::Estimate>, String>, Cut> {
+    ) -> Result<Vec<plan_admit::Estimate>, Cut> {
         let log = self.log(&c.id);
         let refused: Vec<&CampaignEntry> = log.iter().filter(|e| e.kind == kinds::REFUSED).collect();
         let last = refused.iter().skip(refused.len().saturating_sub(12));
@@ -563,10 +563,7 @@ impl Swarms {
         let calls = Calls::of(plan_admit::TOOL, "One proposal");
         let tools = vec![plan_admit::SPEC.clone()];
         let asker = Asker::new(&self.0.crews, on, (tools.clone(), &calls), "", stop);
-        let mut asker = match asker {
-            Ok(asker) => asker,
-            Err(why) => return Ok(Err(why)),
-        };
+        let Ok(mut asker) = asker else { return Ok(Vec::new()) };
         let role = agent_role::planner();
         let trace = format!("planner-{}", c.id);
         let came = asker.ask(
@@ -583,7 +580,7 @@ impl Swarms {
         )?;
         self.spent_on(&c.id, on, &came.used, !came.measured, "the planner")?;
         if came.failed.is_some() {
-            return Ok(Err(came.typed));
+            return Ok(Vec::new());
         }
         let view = self.view(&c.id);
         let queued: Vec<(String, String)> =
@@ -607,7 +604,7 @@ impl Swarms {
         for (i, why) in &admission.refused {
             self.append(&c.id, line(kinds::REFUSED, i, why))?;
         }
-        Ok(Ok(admission.estimates))
+        Ok(admission.estimates)
     }
 
     /// `targetsOf(c)`: what a planner's target may name: the playbook's entries, the web's decks, the deck itself.

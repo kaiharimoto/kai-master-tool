@@ -1,7 +1,7 @@
 //! `core/shootout/bench/ShootoutRun.kt`: a Shootout under way, the kept trials, the fit read from them, the picker, and
 //! every answer added and fitted in turn.
 
-use crate::everywhere::exp;
+use crate::shootout::math::everywhere::exp;
 use std::cell::OnceCell;
 
 use super::deck_bench::{Bench, Given, PERSON};

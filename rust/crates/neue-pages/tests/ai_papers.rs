@@ -3,7 +3,7 @@
 //! whose pages, inflated, are `fixtures/ui/ai/{notes,report}.pages.txt`. Linux only: the notes stand in Linux's window.
 #![cfg(target_os = "linux")]
 
-use neue_pages_common as common;
+mod common;
 
 use common::decks::shots_of;
 use neue_core::ai::report::session_report;

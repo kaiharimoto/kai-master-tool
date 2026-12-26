@@ -114,23 +114,6 @@ fn a_claim_past_its_role_or_its_profile_starts_nothing() {
     assert!(room.crews.of("s").snapshot().tasks.is_empty());
 }
 
-/// A Stop that finds the conversation on its way to start an agent: none is started after it, to work on unseen.
-#[test]
-fn a_conversation_that_was_stopped_starts_no_agent() {
-    let room = Room::new();
-    room.mind(|_, _, _| vec![answers("Report")]);
-    let Ok(Element::Object(input)) = json::parse(r#"{"role":"scout","brief":"x"}"#) else { panic!("an object") };
-    let stop = Stop::new();
-    stop.stop();
-    room.crews.stop("s");
-    let call = Call { me: None, conversation: Some("s"), stop: &stop };
-    let answer = room.crews.tool(call, &*room.desk, "agent_spawn", &input).expect("a crew's tool");
-    assert_eq!((answer.is_error, answer.content.as_str()), (true, "root was stopped. Nothing more is started."));
-    assert!(room.crews.of("s").snapshot().tasks.is_empty());
-    spawned(&room, "s", r#"{"role":"scout","brief":"x"}"#);
-    assert_eq!(ended(&room, "s").tasks.len(), 1, "and asked anew it does");
-}
-
 /// An agent's connection never does more than the panel's may, tier by tier.
 #[test]
 fn an_agents_ceiling_is_the_stricter_of_the_two() {

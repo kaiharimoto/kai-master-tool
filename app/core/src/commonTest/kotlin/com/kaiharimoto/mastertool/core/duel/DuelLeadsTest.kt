@@ -105,15 +105,15 @@ class DuelLeadsTest {
         val back = DuelEntry(0, 0L, 1, 0, DuelAction.Move(pot, Place.Pile(0, PileKind.DECK, Place.TOP)))
         assertEquals(listOf("Pot of Prosperity to deck"), ComboRecorder.steps(s, listOf(back), catalog), "unscoped, as before")
         assertEquals(listOf("os1 to deck"), ComboRecorder.steps(s, listOf(back), catalog, seat = 1, secret = 42L))
-        // Destroyed, it is face-up in the GY for both, and was not to be read where it stood: said by its zone (B1234).
+        // Destroyed, it is face-up in the GY for both: named.
         val gone = DuelEntry(0, 0L, 1, 0, DuelAction.Move(pot, Place.Pile(0, PileKind.GY)))
-        assertEquals(listOf("os1 to gy"), ComboRecorder.steps(s, listOf(gone), catalog, seat = 1, secret = 42L))
+        assertEquals(listOf("Pot of Prosperity to gy"), ComboRecorder.steps(s, listOf(gone), catalog, seat = 1, secret = 42L))
         // A card of its own Deck it knows by the list: named.
         val mine = DuelEntry(0, 0L, 0, 0, DuelAction.Move(uid(0, 4), Place.Pile(0, PileKind.BANISHED), CardPosition.FACE_DOWN_ATK))
         assertEquals(listOf("bfd Pendulum Pal from deck"), ComboRecorder.steps(s, listOf(mine), catalog, seat = 0, secret = 42L))
         // A card hidden and with no place to call it by (the other seat's Deck): the step is left out, never named.
         val theirDeck = DuelEntry(0, 0L, 1, 0, DuelAction.Move(uid(0, 5), Place.Pile(0, PileKind.GY)))
-        assertEquals(listOf("their Filler from deck to gy"), ComboRecorder.steps(s, listOf(theirDeck), catalog, seat = 1, secret = 42L), "milled face-up: public")
+        assertEquals(listOf("Filler from deck to gy"), ComboRecorder.steps(s, listOf(theirDeck), catalog, seat = 1, secret = 42L), "milled face-up: public")
         val banishedDown = DuelEntry(0, 0L, 1, 0, DuelAction.Move(uid(0, 5), Place.Pile(0, PileKind.BANISHED), CardPosition.FACE_DOWN_ATK))
         assertEquals(emptyList(), ComboRecorder.steps(s, listOf(banishedDown), catalog, seat = 1, secret = 42L))
     }

@@ -8,7 +8,6 @@ import android.media.MediaFormat
 import android.media.MediaMuxer
 import android.os.Build
 import com.kaiharimoto.mastertool.core.present.record.EncoderPick
-import com.kaiharimoto.mastertool.core.present.record.TakeNames
 import com.kaiharimoto.mastertool.core.present.record.Yuv420
 import java.io.File
 import java.nio.ByteBuffer
@@ -278,13 +277,12 @@ internal class PhoneEncoder private constructor(
             file.delete()
             val tried = ArrayList<String>()
             for (info in encoders()) {
-                val codec = runCatching { MediaCodec.createByCodecName(info.name) }.onFailure { TakeFault.log("${info.name} would not open", it) }.getOrNull() ?: continue
+                val codec = runCatching { MediaCodec.createByCodecName(info.name) }.getOrNull() ?: continue
                 try {
                     codec.configure(videoFormat(width, height, fps), null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
                     codec.start()
                 } catch (e: Exception) {
-                    TakeFault.log("${info.name} would not start", e)
-                    tried += "${info.name} (${TakeNames.why(e).take(80)})"
+                    tried += "${info.name} (${e.message?.take(80) ?: e::class.simpleName})"
                     runCatching { codec.release() }
                     continue
                 }
@@ -297,8 +295,7 @@ internal class PhoneEncoder private constructor(
                     } catch (e: Exception) {
                         runCatching { codec.stop() }
                         runCatching { codec.release() }
-                        TakeFault.log("The sound's encoder would not start", e)
-                        throw IllegalStateException("The sound's encoder would not start: ${TakeNames.why(e)}", e)
+                        throw IllegalStateException("The sound's encoder would not start: ${e.message ?: e::class.simpleName}", e)
                     }
                 } else {
                     null

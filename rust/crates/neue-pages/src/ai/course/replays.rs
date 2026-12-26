@@ -44,11 +44,6 @@ const GAME: &str = "ai:replays:game:";
 const SHELF: &str = "scroll:dialog:ai:shelf";
 const TURNS: &str = "scroll:dialog:ai:turns";
 
-/// The room, in dp, in which a replay is read beside the shelf.
-const BESIDE: f32 = 720.0;
-/// The room, in dp, under which its two boxes stand one over the other.
-const STACKS: f32 = 360.0;
-
 /// Said of a replay whose file is gone, or does not read as one.
 const UNREAD: &str = "This replay could not be read: its file on this computer is gone or is not whole.";
 
@@ -394,7 +389,7 @@ impl Library {
         Node::flow(0, Along::Start, 0, out).outside(vec![kit.flush_start(), Modifier::Padding(0, above, 0, 0)])
     }
 
-    fn fields(&self, kit: &Kit, app: &App, room: i32) -> Node {
+    fn fields(&self, kit: &Kit, app: &App) -> Node {
         let field = |of: &'static str, value: &str, label: &str, placeholder: &str| {
             let (said, caret) = parts::written(self.writing.as_ref(), of, value);
             let field = kit.field_typed(said, Some(label), placeholder, caret, None);
@@ -408,18 +403,13 @@ impl Library {
             (adding || kotlin::is_blank(&self.address)).then_some("Paste a replay's address first")
         };
         let style = ActionStyle { disabled: why.is_some(), ..ActionStyle::default() };
-        let find = field(FIND, &self.find, "Find", "A player, a card, a course");
-        let add = vec![
+        let row = vec![
+            field(FIND, &self.find, "Find", "A player, a card, a course"),
             field(ADDRESS, &self.address, "Add a replay", "Its DuelingBook address"),
             kit.action(if adding { "Adding\u{2026}" } else { "Add the replay" }, style)
                 .pressing(Press::new(ADD).unless(why.is_some(), why)),
         ];
-        let row = |of| Node::row(kit.px(tokens().grid.gutter as f32), Bias::END, of).with(Modifier::FillMaxWidth);
-        // A phone upright has no room for both boxes on a line.
-        if parts::under(kit, room, STACKS) {
-            return Node::column(kit.px(tokens().grid.unit as f32), Bias::START, vec![row(vec![find]), row(add)]);
-        }
-        row([find].into_iter().chain(add).collect())
+        Node::row(kit.px(tokens().grid.gutter as f32), Bias::END, row).with(Modifier::FillMaxWidth)
     }
 }
 
@@ -443,21 +433,16 @@ impl Dialog for Library {
         false
     }
 
-    /// The fields, the shelf, and what can be done with a replay over some turns of it; one over the other on a narrow window.
-    fn least(&self, kit: &Kit, room: i32) -> f32 {
-        kit.text_scale * if room < kit.px(BESIDE) { 600.0 } else { 300.0 }
-    }
-
     fn body(&self, kit: &Kit, app: &App, room: i32) -> Option<Node> {
         let grid = tokens().grid;
         let (line, unit) = (kit.px(grid.line as f32), kit.px(grid.unit as f32));
-        let mut parts = vec![self.fields(kit, app, room)];
+        let mut parts = vec![self.fields(kit, app)];
         if let Some(said) = app.held::<ReplayShelf>().and_then(|shelf| shelf.said.as_deref()) {
             parts.push(kit.words(said, false, false).outside(vec![Modifier::Padding(0, unit * 2, 0, 0)]));
         }
         let pane = |of: Node| Node::column(0, Bias::START, vec![of]);
         let (list, words) = (pane(self.shelf(kit)), pane(self.reader(kit, app).weighted(1.0, false)));
-        let (both, most) = if room >= kit.px(BESIDE) {
+        let (both, most) = if room >= kit.px(720.0) {
             let sides = vec![list.weighted(0.9, true), words.weighted(1.6, true)];
             (Node::row(kit.px((grid.gutter * 2) as f32), Bias::START, sides), 600.0)
         } else {

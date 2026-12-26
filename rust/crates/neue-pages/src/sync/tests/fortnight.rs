@@ -53,9 +53,9 @@ impl Switched {
         assert_eq!(asked, matches!(began, neue_store::start::Began::PutBack(_)), "{began:?}");
         let mut app = app(&root);
         // As the app loads its builder (`neue-host`'s `builder`).
-        let classic = prefs::classic_ui(app.library.as_deref().expect("a library")).expect("read").value;
+        let classic = prefs::classic_ui(app.library.as_ref().expect("a library")).expect("read").value;
         (app.builder.format, app.builder.prefs.search_effects) = (classic.format, classic.search_effects);
-        super::super::take_over(&root, app.library.as_deref().expect("a library")).expect("taken over");
+        super::super::take_over(&root, app.library.as_ref().expect("a library")).expect("taken over");
         root.create_dir("backups").and_then(|()| root.write("backups/last-version.txt", b"2.0.0")).expect("written");
         let device = Switched {
             root,
@@ -82,19 +82,12 @@ impl Switched {
     fn settings(&self, change: impl FnOnce(&mut neue_core::stored::generated::NeuePreferences)) {
         let mut app = self.app.borrow_mut();
         app.update_settings(change);
-        prefs::save_neue_ui(app.library.as_deref().expect("a library"), app.settings()).expect("kept");
+        prefs::save_neue_ui(app.library.as_ref().expect("a library"), app.settings()).expect("kept");
     }
 
     fn sync(&self) -> Value {
         let clock = self.clock();
-        let who = Who {
-            switched: true,
-            name: &self.name,
-            root: &self.root,
-            version: "2.0.0",
-            clock,
-            books: &BookLock::default(),
-        };
+        let who = Who { switched: true, name: &self.name, root: &self.root, version: "2.0.0", clock };
         let at = format!("folder:{}", self.place.display());
         match run_once(&FolderPlace::new(&self.place), &at, &who, self, None).0 {
             Ok(r) => json!({"problem": null, "counts": [r.sent, r.received, r.merged, r.conflicts, r.copies]}),
@@ -103,7 +96,7 @@ impl Switched {
     }
 
     fn holds(&self) -> Value {
-        let items = Items::new(self, &self.root, "2.0.0", self.clock(), &BookLock::default()).expect("read");
+        let items = Items::new(self, &self.root, "2.0.0", self.clock()).expect("read");
         let mut out = Map::new();
         for (path, item) in items.snapshot().expect("read") {
             let whole = ["decks/", "webs/", "prefs/"].iter().any(|top| path.starts_with(top));
@@ -119,7 +112,7 @@ impl Switched {
 
     fn does(&self, said: &Value) -> Value {
         let mut app = self.app.borrow_mut();
-        let library = || app.library.as_deref().expect("a library");
+        let library = || app.library.as_ref().expect("a library");
         match word(said, "do").as_str() {
             "deck" => {
                 let was = decks::by_id(library(), &word(said, "id")).expect("read");
@@ -197,18 +190,13 @@ fn a_device_does_as_it_is_told() {
     for line in std::io::stdin().lock().lines() {
         let said: Value = serde_json::from_str(&line.expect("a line")).expect("what to do");
         now.set(said["now"].as_i64().expect("a time"));
-        // What cannot be done, as on a full disk, is said, as its twin says it; the device goes on.
-        let done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match &device {
+        let answer = match &device {
             None => {
                 device = Some(Switched::open(&folder, &said, &now));
                 json!({})
             }
             Some(device) => device.does(&said),
-        }));
-        let answer = done.unwrap_or_else(|why| {
-            let words = why.downcast_ref::<String>().cloned();
-            json!({ "fault": words.or_else(|| why.downcast_ref::<&str>().map(ToString::to_string)).unwrap_or_default() })
-        });
+        };
         println!("@@{answer}");
         if said["do"] == "close" {
             return;

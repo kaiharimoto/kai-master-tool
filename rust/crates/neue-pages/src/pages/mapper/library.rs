@@ -244,7 +244,7 @@ impl Sheet<'_> {
                 let place = Show::ALL.iter().position(|show| *show == options[i]).unwrap_or(0);
                 self.kit.chosen_word(words, on, on).pressing(Press::new(format!("{SHOW}{place}")))
             };
-            let ways = self.kit.across(0, words.into_iter().enumerate().map(row).collect());
+            let ways = Node::row(0, Bias::CENTER, words.into_iter().enumerate().map(row).collect());
             self.line(8.0, vec![order.weighted(1.0, true), ways])
         } else {
             let at = Order::ENTRIES.iter().position(|order| *order == m.order);

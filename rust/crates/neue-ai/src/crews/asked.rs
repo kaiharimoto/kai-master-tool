@@ -24,10 +24,8 @@ use super::agent::{CrewRun, Holding};
 use super::hosted::{Crew, Stopped, Task};
 use super::running::{
     API, Agent, CHECKS, CLI, Crews, DELEGATE_WAIT, Job, MATCHES, Open, REOPEN_WINDOW_MS, SHOOTOUT, SLEEPS, STUDIES,
-    TRAY_DEADLINE_MS, folder, held, is_log, kind, priced, runs_as_cli, study_crew,
+    TRAY_DEADLINE_MS, folder, held, kind, priced, runs_as_cli, study_crew,
 };
-use crate::remote::kept;
-
 use super::tray::{Answer, Row};
 
 /// How [`Crews::spawn`] is asked for an agent; what it says nothing of is the panel's conversation's.
@@ -53,8 +51,6 @@ pub struct Ask<'a> {
     pub wait_claims: bool,
     /// A Heavy Swarm campaign's step: its connection stands, and this model wins over the route's (empty for none).
     pub campaign_pin: Option<&'a str>,
-    /// Ends the run that asks, where there is one: stopped, it starts nothing more.
-    pub stop: Option<&'a Stop>,
 }
 
 impl<'a> Ask<'a> {
@@ -72,7 +68,6 @@ impl<'a> Ask<'a> {
             claims: Vec::new(),
             wait_claims: true,
             campaign_pin: None,
-            stop: None,
         }
     }
 }
@@ -129,24 +124,6 @@ impl Crews {
     #[must_use]
     pub fn profile_of(&self, conversation: &str) -> Option<RunProfile> {
         self.opened(conversation)?.profile
-    }
-
-    /// `heldToKeep(conversation)`: whether what it writes waits for the person's Keep, now or by what is kept of it: its root read
-    /// from outside, or a crew of it ran under a profile. A record or a log that cannot be read says so too.
-    #[must_use]
-    pub fn held_to_keep(&self, conversation: &str) -> bool {
-        if self.profile_of(conversation).is_some()
-            || !self.reviews().outside().of(conversation, crew_log::ROOT).is_empty()
-        {
-            return true;
-        }
-        let (of, files) = (folder(conversation), &*self.0.files);
-        // The profile is a log's first entry.
-        let profiled = |name: &String| {
-            let text = kept(files, &format!("{of}/{name}")).ok().flatten().unwrap_or_default();
-            crew_log::read(text.lines().next().unwrap_or_default()).first().is_none_or(|e| e.kind == crew_log::PROFILE)
-        };
-        files.list(&of).iter().filter(|name| is_log(name).is_some()).any(profiled)
     }
 
     /// `budgeted(conversation)`: its crew when the person started it under a profile, and its run is not over.
@@ -281,18 +258,18 @@ impl Crews {
             claims: ask.claims.clone(),
             wait_claims: ask.wait_claims,
         };
-        self.start(ask.conversation, spawn, Job::Agent(Box::new(agent)), ask.stop).1
+        self.start(ask.conversation, spawn, Job::Agent(Box::new(agent))).1
     }
 
     /// Asked of its engine, and what it is to do handed to it: whether by a crew that is still open or no more is the same.
-    fn start(&self, conversation: &str, ask: Spawn<'_>, job: Job, stop: Option<&Stop>) -> (Crew, Spawned) {
+    fn start(&self, conversation: &str, ask: Spawn<'_>, job: Job) -> (Crew, Spawned) {
         let Open { crew, hosting, shut, .. } = self.open_or_begun(conversation);
         if shut {
             let why =
                 "This conversation's swarm could not be read from the disk, so nothing is started in it: try again.";
             return (crew, Spawned { task: None, refused: Some(why.to_string()) });
         }
-        let spawned = crew.spawn(ask, stop);
+        let spawned = crew.spawn(ask);
         if let Some(task) = &spawned.task {
             hosting.hand(task, job);
         }
@@ -354,9 +331,8 @@ impl Crews {
         let crew = self.of(conversation);
         let goes_on = self.profile_of(conversation).is_some_and(|profile| profile.resume);
         let cut_off = self.root_cut_off(conversation);
-        if cut_off == Some(true) {
-            // Before its agents go on, which may be done in a moment; and where they wait for the person's Go on, too: their
-            // reports are its to join, whoever has them go on (B752).
+        if goes_on && cut_off == Some(true) {
+            // Before its agents go on, which may be done in a moment.
             crew.taken_up(true);
         }
         let mut stopped = crew.snapshot().tasks;
@@ -445,7 +421,7 @@ impl Crews {
             wait_claims: true,
         };
         let job = Job::Code(Box::new(|task| work(task).map(|report| Outcome { report, ..Outcome::default() })));
-        let (crew, spawned) = self.start(conversation, ask, job, None);
+        let (crew, spawned) = self.start(conversation, ask, job);
         let id = spawned.task.ok_or_else(|| spawned.refused.unwrap_or_else(|| "It could not start.".to_string()))?;
         let ids = [id];
         // Stopped from outside (a seat's cue past its time): the task stops with it, never left running unwatched.
@@ -513,7 +489,7 @@ impl Crews {
                 }
             })
         }));
-        let (crew, spawned) = self.start(&conversation, ask, job, None);
+        let (crew, spawned) = self.start(&conversation, ask, job);
         let Some(id) = spawned.task else {
             return Studied::Refused(spawned.refused.unwrap_or_else(|| "it could not start".to_string()));
         };

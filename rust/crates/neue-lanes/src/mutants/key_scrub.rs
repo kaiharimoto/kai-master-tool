@@ -499,9 +499,9 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "key-scrub",
         file: FILE,
-        from: "replace(['\\n', '\\r'], \" \")",
-        to: "replace('\\n', \" \")",
-        what: "a line's other break kept",
+        from: "scrub(cut).replace('\\n', \" \")",
+        to: "scrub(cut)",
+        what: "a line's breaks kept",
     },
     Mutant {
         lane: "key-scrub",

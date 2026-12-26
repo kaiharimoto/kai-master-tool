@@ -98,25 +98,12 @@ final class TakeVideo extends Thread {
             ended = encode() ? Takes.DONE : Takes.RELEASED;
         } catch (Exception | OutOfMemoryError e) {
             ended = Takes.FAILED;
-            why = words(e);
-            Say.line(Takes.TAG, "video " + number + " stopped: " + e);
+            why = Takes.why(e);
         }
         release();
         // Told once its file is let go of: Rust deletes one that is no video.
         Takes.tell(number, ended, 0, why);
         Say.line(Takes.TAG, "video " + number + " ended: " + pictures + " pictures " + why);
-    }
-
-    /**
-     * Why there is no video, for the person: never the name of an exception. Android's encoder gives up with one that says nothing, or a number,
-     * where a call to it takes seconds on a busy phone; asked again, it goes on (B1245).
-     */
-    private static String words(Throwable e) {
-        String said = Takes.words(e);
-        if (e instanceof MediaCodec.CodecException || e instanceof IllegalStateException && said == null) {
-            return "The phone's encoder stopped. Render it again.";
-        }
-        return said != null ? said : "Something went wrong while the video was made. Render it again.";
     }
 
     // ---- opened --------------------------------------------------------------------------------------------------------
@@ -204,7 +191,6 @@ final class TakeVideo extends Thread {
                 named = info.getName();
                 break;
             } catch (IOException | RuntimeException e) {
-                Say.line(Takes.TAG, info.getName() + " would not start: " + e);
                 String why = Takes.why(e);
                 tried.append(tried.length() == 0 ? "" : "; ").append(info.getName()).append(" (")
                         .append(why, 0, Math.min(why.length(), 80)).append(")");
@@ -224,7 +210,6 @@ final class TakeVideo extends Thread {
                 sound.configure(soundFormat(), null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
                 sound.start();
             } catch (IOException | RuntimeException e) {
-                Say.line(Takes.TAG, "the sound's encoder would not start: " + e);
                 throw new IOException("The sound's encoder would not start: " + Takes.why(e), e);
             }
         }

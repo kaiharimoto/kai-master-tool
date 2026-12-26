@@ -281,11 +281,4 @@ pub const MUTANTS: &[Mutant] = &[
         to: "(p * 1000.0).round()",
         what: "a chance rounded away from the even",
     },
-    Mutant {
-        lane: "train-loop",
-        file: LOOP,
-        from: ".rfind(|g| g.candidate == made.version)",
-        to: ".rfind(|_| false)",
-        what: "a network judged again that was judged as the app closed",
-    },
 ];

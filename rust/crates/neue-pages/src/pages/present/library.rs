@@ -88,7 +88,7 @@ pub(super) fn body(
         let line = "Start with your saved groups, card counts and guide. Or import an assistant outline (.json or .zip) or \
                     an editable travel copy (.neuepresent).";
         let does = vec![makes(kit, "New deck profile", NEW, true), makes(kit, "Import", IMPORT, false)];
-        let does = kit.across(0, does).outside(vec![kit.flush_start()]);
+        let does = Node::row(0, Bias::CENTER, does).outside(vec![kit.flush_start()]);
         return parts::empty(kit, "No presentations yet.", line, Some(does));
     }
     let count = present.library.len();
@@ -166,7 +166,7 @@ fn words(kit: &Kit, app: &App, p: &Presentation) -> Node {
         row.push(kit.action("OBS", ActionStyle::default()).pressing(press));
     }
     row.push(makes(kit, "More", &format!("{MORE}{}", p.id), false));
-    let row = kit.across(0, row).outside(vec![kit.flush_start()]);
+    let row = Node::row(0, Bias::CENTER, row).outside(vec![kit.flush_start()]);
     let lines = |words: &str, medium: bool| {
         let role = if medium { Role::TextMedium } else { Role::Text };
         let colour = if medium { kit.colors.ink } else { kit.colors.quiet };

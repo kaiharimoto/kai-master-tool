@@ -5,9 +5,6 @@
 // Each line is a JSON array: what to do, who does it, and the rest. Each is answered by one line. A page's own clock runs as fast as
 // the host's, so its waits are its own ones and only shorter.
 //
-// A phone's line is a phone's: 400 ms each way, and one message in ten a second late or more, with what follows it held up behind it, as
-// TCP does with a packet that was lost; all of it as many times shorter as the hours are.
-//
 // Of every page is kept what it was sent, what pictures it asked for, and what lies in its memory: which cards have come into it
 // since it had the whole pool and no duel. Cards are known by their numbers, which no page of another's may hold until they are shown.
 'use strict';
@@ -74,7 +71,6 @@ class Friend {
   notes(what) { this.log.push(`${((Date.now() - began) / 1000).toFixed(1)}s ${what}`); }
 
   async comes(engine, device, nick, as) {
-    this.slow = !!device;
     const browser = browsers[engine] = browsers[engine] || await playwright[engine].launch();
     const { defaultBrowserType, ...phone } = device ? playwright.devices[device] : { viewport: { width: 1280, height: 800 } };
     if (engine === 'firefox') delete phone.isMobile;
@@ -110,7 +106,7 @@ class Friend {
     page.on('console', m => { if (m.type() === 'error' && !/40[13]|"interactive-widget" not recognized|Failed to load|WebSocket|NetworkError|Could not connect|can.t establish/i.test(m.text())) this.wrong.push(m.text().slice(0, 300)); });
     page.on('request', r => { const m = r.url().match(/\/art\/\w\/(\d+)\.jpg/); if (m) this.asked.add(+m[1]); });
     await page.addInitScript(hurries, faster);
-    await page.routeWebSocket(/\/ws(\?|$)/, ws => this.reaches(ws));
+    await page.routeWebSocket(/\/ws$/, ws => this.reaches(ws));
     await page.goto(url);
     await page.waitForFunction(drawn, null, { timeout: 90000 });
     await wait(500);
@@ -121,9 +117,8 @@ class Friend {
     const door = ws.connectToServer(), socket = { ws, door, open: true };
     this.sockets.push(socket);
     this.notes('opens');
-    const [up, down] = [this.line(), this.line()];
-    ws.onMessage(text => up(() => { if (socket.open) door.send(text); }));
-    door.onMessage(text => down(() => { this.hears(String(text), socket); if (socket.open && !this.asleep) ws.send(text); }));
+    ws.onMessage(text => { if (socket.open) door.send(text); });
+    door.onMessage(text => { this.hears(String(text), socket); if (socket.open && !this.asleep) ws.send(text); });
     door.onClose(async (code, reason) => {
       this.notes(`the door closed: ${code} ${reason} (${socket.open})`);
       if (code === 1008) this.knocks++;
@@ -139,20 +134,6 @@ class Friend {
       this.sockets = this.sockets.filter(s => s !== socket);
       await door.close().catch(() => {});
     });
-  }
-
-  // One way of a line: what is put on it comes out in its order, each as late as that line makes it.
-  line() {
-    if (!this.slow) return does => does();
-    const waits = [];
-    let last = 0;
-    return does => {
-      let late = 400;
-      for (let again = 1000; Math.random() < 0.1; again *= 2) late += again;
-      last = Math.max(last, Date.now() + late / faster);
-      waits.push(does);
-      setTimeout(() => waits.shift()(), last - Date.now());
-    };
   }
 
   hears(text, socket) {

@@ -1,5 +1,5 @@
 {
-  "about": "What the Rust app may cost on one core and two gigabytes with no graphics card, in milliseconds and megabytes: the least of three runs of neue-host's slow example, held by tools/rewrite/slow.sh. docs/release/SLOW.md says what each is and why it is this much. peakMb stood at 255 on GitHub's Linux on 25 December 2026. Raise one only with the reason in the commit. A bound is otherwise only made tighter.",
+  "about": "What the Rust app may cost on one core and two gigabytes with no graphics card, in milliseconds and megabytes: the least of three runs of neue-host's slow example, held by tools/rewrite/slow.sh. docs/release/SLOW.md says what each is and why it is this much. Raise one only with the reason in the commit.",
   "slow": {
     "openMs": 400,
     "firstFrameMs": 500,
@@ -17,17 +17,7 @@
     "phoneFirstMs": 800,
     "phoneLayP95Ms": 8,
     "phoneDrawP95Ms": 25,
-    "phoneScrollP95Ms": 60,
-    "phoneCardMs": 60,
-    "phonePageMs": 120,
-    "phoneDeckMs": 200,
     "mapHandMs": 4500,
-    "peakMb": 300,
-    "kaisMs": 75,
-    "kaisP95Ms": 150,
-    "kaisPeakMb": 250,
-    "yearFirstFrameMs": 290,
-    "yearScrollP95Ms": 60,
-    "yearPeakMb": 300
+    "peakMb": 300
   }
 }

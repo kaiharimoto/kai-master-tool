@@ -57,7 +57,7 @@ fn choices<'a>(kit: &Kit, name: &str, now: Option<usize>, options: impl Iterator
         let on = now == Some(i);
         kit.chosen_word(words, on, on).pressing(Press::new(format!("{name}{i}")))
     });
-    kit.across(0, words.collect()).outside(vec![kit.flush_start()])
+    Node::row(0, Bias::CENTER, words.collect()).outside(vec![kit.flush_start()])
 }
 
 /// A whole number with its thousands apart.

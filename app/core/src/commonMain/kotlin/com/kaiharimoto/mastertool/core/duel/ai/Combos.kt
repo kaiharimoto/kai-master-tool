@@ -100,8 +100,6 @@ object ComboRunner {
         shortcuts: Shortcuts? = null,
         /** Who answers a Shortcut's choice its step does not settle; null: the plan stops and asks it back. */
         guess: Chooser? = null,
-        /** A Field Spell goes over the seat's own, for a person and for Ai at their table; never for the app's players (B1192). */
-        over: Boolean = false,
     ): ComboRun {
         var state = s
         val out = mutableListOf<Pair<String, List<DuelAction>>>()
@@ -110,10 +108,9 @@ object ComboRunner {
         var written = shortcuts
         fun byHand(before: DuelState, actions: List<DuelAction>) { written = written?.after(before, actions, seat) }
         steps.forEachIndexed { i, text ->
-            if (saysItAgain(steps, i, state)) return@forEachIndexed
             // A combo's steps name cards, never places: copies on the field are taken in turn (anyCopy). [secret] is the
             // duel's (its seed), so `oh2` is the card the brief and DuelView show there (Phase C stage 2; it was 0: another order).
-            when (val p = DuelCommand.parse(text, state, seat, catalog, secret, anyCopy = true, over = over)) {
+            when (val p = DuelCommand.parse(text, state, seat, catalog, secret, anyCopy = true)) {
                 is DuelCommand.Parsed.Problem -> return ComboRun(out, i, "Step ${i + 1} (“$text”): ${p.text}")
                 // A house ruling is not a move: a combo has no use for one.
                 is DuelCommand.Parsed.Ruling -> return ComboRun(out, i, "Step ${i + 1} (“$text”): a ruling is kept with duel_ruling, not played")
@@ -149,18 +146,6 @@ object ComboRunner {
             }
         }
         return ComboRun(out, fx = tags)
-    }
-
-    /**
-     * Whether step [i] is the "link X" that a combo kept until B1079 says after its own "activate X from hand to s3": that step
-     * put the card on the chain already, so this one adds nothing to [state]. A second "link X" is the card's next effect, and a
-     * "link X" after anything else, or where the activation made no link, is one of its own.
-     */
-    fun saysItAgain(steps: List<String>, i: Int, state: DuelState): Boolean {
-        val card = steps[i].removePrefix("link ").takeIf { it != steps[i] } ?: return false
-        val before = steps.getOrNull(i - 1)?.takeIf { it.startsWith("activate $card ") } ?: return false
-        val link = state.chain.lastOrNull()?.uid ?: return false
-        return before.substringAfterLast(" to ").let { zone -> DuelCommand.zoneOf(zone, state.cards.getValue(link).controller) } == state.placeOf(link)
     }
 
     /** A Shortcut step at a table with no written effects. */
@@ -225,9 +210,6 @@ object ComboRecorder {
         // — a resolve-all's links made by hand too — is that one step, written as the group begins.
         val kinds = entries.groupBy { it.group }.mapValues { (_, g) -> shortcutKind(g) }
         val written = HashSet<Int>()
-        // The card the last step written activated, and whether that step's own link has gone by: "activate" says both (B1079).
-        var up: Int? = null
-        var linked = false
         entries.forEachIndexed { k, e ->
             val after = (DuelRules.apply(s, e.action, e.seat) as? Outcome.Ok)?.state ?: s
             val before = s
@@ -237,19 +219,9 @@ object ComboRecorder {
                 e.group in written -> Unit
                 kinds[e.group] != null -> {
                     written += e.group
-                    up = null
                     shortcut(before, entries.drop(k).takeWhile { it.group == e.group }, catalog, seat, secret)?.let { out += it }
                 }
-                up != null && !linked && (e.action as? DuelAction.ChainAdd)?.uid == up -> linked = true
-                else -> command(before, e.action, catalog, knows, coord, seat)?.let { said ->
-                    // Its next effect, chained to its own, or another copy's that stands there already: "link" there would read as
-                    // the activation's.
-                    val card = said.removePrefix("link ")
-                    val other = card != said && out.lastOrNull()?.startsWith("activate $card ") == true
-                    out += if (other) "chain $card from field" else said
-                    up = (e.action as? DuelAction.Move)?.uid?.takeIf { said.startsWith("activate ") }
-                    linked = false
-                }
+                else -> command(before, e.action, catalog, knows, coord)?.let { out += it }
             }
             s = after
         }
@@ -323,8 +295,7 @@ object ComboRecorder {
 
     /**
      * [a] as the command line says it. A card [knows] refuses is written as [coord] gives it, and the step is left out
-     * (null) when it gives none. For [seat], who plays the combo, a card on the other side is "their" card, and one of two copies
-     * standing side by side is named by its zone (B1234).
+     * (null) when it gives none.
      */
     fun command(
         s: DuelState,
@@ -332,50 +303,26 @@ object ComboRecorder {
         catalog: DuelCatalog,
         knows: (Int) -> Boolean = { true },
         coord: (Int) -> String? = { null },
-        seat: Int? = null,
     ): String? {
         var unnamed = false
-        fun called(uid: Int): String? = s.cards[uid]?.takeIf { knows(uid) }?.let { catalog.nameOf(it) }
-        fun others(uid: Int) = called(uid).let { name -> s.cards.keys.filter { it != uid && name != null && called(it) == name } }
-        fun side(uid: Int): Int? = when (val at = s.placeOf(uid)) {
-            is Place.Pile -> at.seat
-            is Place.Under -> s.cards[at.host]?.controller
-            else -> s.cards[uid]?.controller
-        }
-        // Another copy off the field, that would be taken for this one.
-        fun twin(uid: Int) = others(uid).any { s.placeOf(it) !is Place.Zone && (seat == null || side(it) == side(uid)) }
-        // The zone it stands in, where its name would do for the copy beside it, or is not to be read there yet: Set by the other
-        // player, and face-up only once it is moved.
-        fun exactly(uid: Int): String? = (s.placeOf(uid) as? Place.Zone)?.let { at ->
-            seat?.takeIf { !DuelSight.sees(s, uid, it) || others(uid).any { u -> s.placeOf(u) is Place.Zone && side(u) == side(uid) } }?.let { DuelNotation.slotCoord(at, it) }
-        }
-        fun n(uid: Int, target: Boolean = false): String {
-            if (!knows(uid)) return coord(uid) ?: "".also { unnamed = true }
-            val name = called(uid) ?: return "#$uid"
-            return exactly(uid) ?: if (!target && seat != null && side(uid) != seat) "their $name" else name
+        fun n(uid: Int): String = when {
+            knows(uid) -> s.cards[uid]?.let { catalog.nameOf(it) } ?: "#$uid"
+            else -> coord(uid) ?: "".also { unnamed = true }
         }
         val said = when (a) {
             // A card going to the GY as its chain resolves is the resolve step's own doing.
             is DuelAction.Move -> if (a.how == "resolve" || a.how == "negate") null else {
                 val name = n(a.uid)
                 val from = s.placeOf(a.uid)
-                val fromWords = (from as? Place.Pile)?.kind?.let { " from ${word(it)}" } ?: if (from is Place.Zone && exactly(a.uid) == null && twin(a.uid)) " from field" else ""
-                val lies = (from as? Place.Pile)?.takeIf { it.kind == PileKind.BANISHED || it.kind == PileKind.EXTRA }
-                fun up(uid: Int) = s.cards[uid]?.faceUp
-                // Turned over where it lies: "to" the pile it is in is no move (B1235).
-                if (lies != null && a.pos != null && a.pos.faceUp != up(a.uid) && (a.to as? Place.Pile)?.let { it.kind == lies.kind && it.seat == lies.seat } == true) {
-                    // Its place in the pile, where a copy there that is turned otherwise would do for it.
-                    val mixed = others(a.uid).any { u -> up(u) != up(a.uid) && (s.placeOf(u) as? Place.Pile)?.let { it.kind == lies.kind && it.seat == lies.seat } == true }
-                    "flip ${coord(a.uid).takeIf { mixed } ?: "$name$fromWords"}"
-                } else when (val to = a.to) {
+                val fromWords = (from as? Place.Pile)?.kind?.let { " from ${word(it)}" } ?: ""
+                when (val to = a.to) {
                     is Place.Zone -> {
-                        val theirs = if (seat != null && to.seat != seat) "o" else ""
                         val z = when (to.kind) {
-                            ZoneKind.MONSTER -> "${theirs}m${to.index + 1}"
-                            ZoneKind.SPELL -> "${theirs}s${to.index + 1}"
-                            // The player's own left or right (1.0.79), read back the same way by zoneOf.
-                            ZoneKind.EMZ -> if ((to.index == 0) == ((seat ?: to.seat) == 0)) "emz left" else "emz right"
-                            ZoneKind.FIELD -> "${theirs}fz"
+                            ZoneKind.MONSTER -> "m${to.index + 1}"
+                            ZoneKind.SPELL -> "s${to.index + 1}"
+                            // Its controller's own left or right (1.0.79), read back the same way by zoneOf.
+                            ZoneKind.EMZ -> if ((to.index == 0) == (to.seat == 0)) "emz left" else "emz right"
+                            ZoneKind.FIELD -> "fz"
                         }
                         val verb = when {
                             a.how == "place" -> if (a.pos?.faceUp == false) "set" else "place"
@@ -389,12 +336,11 @@ object ComboRecorder {
                             else -> "ss"
                         }
                         val def = if (a.pos == CardPosition.FACE_UP_DEF) " def" else ""
-                        "$verb $name$def$fromWords to $z"
+                        "$verb $name$fromWords$def to $z"
                     }
                     is Place.Pile -> when (to.kind) {
                         PileKind.DECK -> "$name$fromWords to deck${if (to.at == Place.BOTTOM) " bottom" else ""}"
-                        // "gy" at a line's end is a place to go to.
-                        PileKind.BANISHED -> if (a.pos?.faceUp == false) "bfd $name${fromWords.replace(" gy", " graveyard")}" else "$name$fromWords to banished"
+                        PileKind.BANISHED -> if (a.pos?.faceUp == false) "bfd $name$fromWords" else "$name$fromWords to banished"
                         else -> "$name$fromWords to ${word(to.kind)}"
                     }
                     is Place.Under -> "attach $name$fromWords to ${n(to.host)}"
@@ -403,20 +349,9 @@ object ComboRecorder {
             }
             is DuelAction.Draw -> if (a.n == 1) "draw" else "draw ${a.n}"
             is DuelAction.Shuffle -> if (a.pile == PileKind.DECK) "shuffle" else "shuffle ${word(a.pile)}"
-            is DuelAction.Position -> {
-                val c = s.cards[a.uid]
-                val summons = c?.faceUp == false && a.pos == CardPosition.FACE_UP_ATK && c.controller == s.active && knows(a.uid) && (s.placeOf(a.uid) as? Place.Zone)?.kind.let { it == ZoneKind.MONSTER || it == ZoneKind.EMZ }
-                // A Flip Summon: "flip" turns a monster up in Defence.
-                if (summons) "summon ${n(a.uid)}${if (exactly(a.uid) == null) " from field" else ""}" else "${if (a.pos.faceUp != c?.faceUp) "flip" else "pos"} ${n(a.uid)}"
-            }
-            is DuelAction.ChainAdd -> a.uid?.let { u ->
-                // "link" takes a copy in the hand before the one that stands here or lies in the GY.
-                val at = s.placeOf(u)
-                val where = if (at is Place.Zone) "field" else "graveyard".takeIf { at is Place.Pile && at.kind == PileKind.GY }
-                if (where != null && exactly(u) == null && twin(u)) "chain ${n(u)} from $where" else "link ${n(u)}"
-            }
-            // "opp" is the other player to who plays the combo (B1242), and the second seat to nobody in particular.
-            is DuelAction.Lp -> "lp ${if (a.seat != (seat ?: 0)) "opp " else ""}${a.set?.let { "=$it" } ?: "${if (a.delta >= 0) "+" else ""}${a.delta}"}"
+            is DuelAction.Position -> "${if (a.pos.faceUp != s.cards[a.uid]?.faceUp) "flip" else "pos"} ${n(a.uid)}"
+            is DuelAction.ChainAdd -> a.uid?.let { "link ${n(it)}" }
+            is DuelAction.Lp -> a.set?.let { "lp ${if (a.seat == 1) "opp " else ""}=$it" } ?: "lp ${if (a.seat == 1) "opp " else ""}${if (a.delta >= 0) "+" else ""}${a.delta}"
             is DuelAction.Phase -> when (a.phase) {
                 DuelPhase.DRAW -> "dp"; DuelPhase.STANDBY -> "sp"; DuelPhase.MAIN1 -> "m1"
                 DuelPhase.BATTLE -> "bp"; DuelPhase.MAIN2 -> "m2"; DuelPhase.END -> "ep"
@@ -427,7 +362,7 @@ object ComboRecorder {
             is DuelAction.ChainResolve -> "resolve"
             is DuelAction.ChainClear -> "clear chain"
             is DuelAction.Negate -> "negate ${a.link}"
-            is DuelAction.Attack -> "${n(a.attacker)} attacks ${a.target?.let { n(it, target = true) } ?: "directly"}"
+            is DuelAction.Attack -> "${n(a.attacker)} attacks ${a.target?.let(::n) ?: "directly"}"
             else -> null
         }
         return said.takeUnless { unnamed }

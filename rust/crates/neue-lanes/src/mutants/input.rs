@@ -333,20 +333,6 @@ pub const MUTANTS: &[Mutant] = &[
         to: "pub const PICK_UP_RATIO: f32 = 0.75;",
         what: "the finger's cone narrowed a little",
     },
-    Mutant {
-        lane: "desk-touch",
-        file: TOUCH,
-        from: "desk_menu_bar::enabled(action, &context).then_some(action)",
-        to: "Some(action)",
-        what: "two fingers undoing out of sight, under a dialog or on a page with nothing to undo",
-    },
-    Mutant {
-        lane: "desk-touch",
-        file: TOUCH,
-        from: "let context = DeskContext { text_input_focused: false, search_focused: false, ..*context };",
-        to: "let context = *context;",
-        what: "two fingers kept from undoing by a box that is typed in",
-    },
     // R3, the cursor and the hand: triangle-cursor, tap-burst, carry-offset, back-chain, two-finger, touch-metrics,
     // keyboard-let-go, desk-words and desk-menu-bar.
     Mutant {

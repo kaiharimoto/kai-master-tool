@@ -90,12 +90,7 @@ fn an_answer_comes_a_line_at_a_time_as_it_is_written() {
         let _ = who.write_all("ta: tw\u{f6}\r\nend".as_bytes());
     });
     let mut live = live::ask(model(&at), &Stop::new());
-    let head = Head {
-        status: 200,
-        content_type: "text/event-stream".into(),
-        location: String::new(),
-        retry_after: String::new(),
-    };
+    let head = Head { status: 200, content_type: "text/event-stream".into(), location: String::new() };
     assert_eq!([live.got(), live.got(), live.got()], [Got::Head(head), line("data: one"), line("")]);
     go.send(()).expect("it waits");
     assert_eq!(all(&mut live), [line("data: tw\u{f6}"), line("end"), Got::End]);
@@ -109,7 +104,7 @@ fn an_answer_comes_a_line_at_a_time_as_it_is_written() {
 fn stop_answers_at_once_before_the_first_byte_and_between_words() {
     for begun in [false, true] {
         let (shut, seen) = channel();
-        let (at, asked) = server(move |who, _| {
+        let (at, _asked) = server(move |who, _| {
             if begun {
                 let _ = who.write_all(STREAM.as_bytes());
                 let _ = who.write_all(b"data: one\nda");
@@ -124,8 +119,6 @@ fn stop_answers_at_once_before_the_first_byte_and_between_words() {
             assert!(matches!(live.got(), Got::Head(_)));
             assert_eq!(live.got(), line("data: one"));
         }
-        // Before the first byte of the answer, and after the question.
-        asked.recv_timeout(Duration::from_secs(20)).expect("asked");
         let by = stop.clone();
         let waited = thread::spawn(move || {
             thread::sleep(Duration::from_millis(150));
@@ -199,7 +192,10 @@ fn a_redirect_is_handed_back_and_never_followed() {
         );
     });
     let got = all(&mut live::ask(model(&at), &Stop::new()));
-    assert_eq!(got[0], Got::Head(Head { status: 307, location: format!("{other}/steal"), ..Head::default() }));
+    assert_eq!(
+        got[0],
+        Got::Head(Head { status: 307, content_type: String::new(), location: format!("{other}/steal") })
+    );
     assert_eq!(got.last(), Some(&Got::End));
     assert!(elsewhere.recv_timeout(Duration::from_millis(300)).is_err(), "nobody was asked with the key");
 }

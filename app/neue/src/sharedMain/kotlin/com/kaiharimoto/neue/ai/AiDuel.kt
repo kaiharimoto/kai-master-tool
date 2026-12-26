@@ -173,11 +173,11 @@ internal class AiDuel(private val h: NeueHolders) {
         val text = buildString {
             append("Your best turn as ${DuelWords.seatLabel(g.state, seat)}")
             append(if (knows == DuelBrief.FULL) ", on the table as it is:\n" else ", on the table as your seat sees it:\n")
-            if (words.isEmpty()) append(TurnSolve.nothing(r.complete)).append('\n')
+            if (words.isEmpty()) append("Nothing is worth doing: end the turn as it stands.\n")
             else words.forEachIndexed { k, w -> append("${k + 1}. $w\n") }
             append("It comes to: ${r.parts?.let(TurnValue::words) ?: "nothing to measure"}.\n")
             s.problem?.let { append("It could not be played out to the end on the search's table: $it\n") }
-            append(if (r.complete) "Every line was searched" else if (words.isEmpty()) "Not every line was searched" else "The search was cut short: this is the best line it found")
+            append(if (r.complete) "Every line was searched" else "The search was cut short: this is the best line it found")
             append(" (${r.moves} engine moves, ${r.positions} tables).\n")
             // What the search could not weigh: with full knowledge their cards are seen, but they still use none.
             append(if (knows == DuelBrief.FULL) TurnSolve.ASSUMES_SEEN else TurnSolve.ASSUMES).append('\n')
@@ -231,7 +231,7 @@ internal class AiDuel(private val h: NeueHolders) {
             ?: return fail("Turn $turn's ${phase.label} Phase is now or still to come: play the moves without 'at'.")
         val before = g.stateAt(index)
         // The duel's secret for `oh2`, and Ai's words kept from naming its hidden cards (Phase C stage 2), as at the present.
-        val plan = ComboRunner.plan(before, seat, ops, duels.catalog, g.header.seed, over = true).let { if (it.ok) ComboRunner.redacted(before, seat, it, duels.catalog) else it }
+        val plan = ComboRunner.plan(before, seat, ops, duels.catalog, g.header.seed).let { if (it.ok) ComboRunner.redacted(before, seat, it, duels.catalog) else it }
         if (!plan.ok) return fail("Nothing was put in. ${plan.problem}")
         // Into the past as at the present: only what a player may do to cards it cannot see (Phase C, DuelReach).
         ComboRunner.reach(before, seat, plan)?.let { return fail("Nothing was put in. $it: a player does not do that to a card they cannot see.") }

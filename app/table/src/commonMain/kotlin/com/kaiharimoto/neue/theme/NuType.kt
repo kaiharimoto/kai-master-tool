@@ -18,7 +18,6 @@ import com.kaiharimoto.table.res.jetbrainsmono_medium
 import com.kaiharimoto.table.res.jetbrainsmono_regular
 import org.jetbrains.compose.resources.Font
 import androidx.compose.ui.text.style.LineHeightStyle
-import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -63,7 +62,6 @@ object NuType {
         letterSpacing = tracking,
         lineHeight = leading.sp,
         lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
-        textDirection = TextDirection.Content, // The app is read from the left, and what a person writes from its own side (B578).
     )
 
     /** What names: a field, a column's head, a section, a key, a count over a list. Always Medium. */
@@ -79,7 +77,6 @@ object NuType {
         fontWeight = FontWeight.Normal,
         lineHeight = (size.value * leading).sp,
         fontFeatureSettings = "tnum",
-        textDirection = TextDirection.Content,
         lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
     )
 

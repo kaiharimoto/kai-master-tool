@@ -2,18 +2,17 @@
 //! deletes nothing, writing drafts only; and the units the person starts by hand at the desk (`studyLine`).
 
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::thread;
 use std::time::Duration;
 
 use neue_core::ai::chat::{MODE_SWARM, Usage};
 use neue_core::ai::crew::agent_role;
-use neue_core::ai::crew::crew_clock;
 use neue_core::ai::crew::crew_fold::TaskState;
 use neue_core::ai::crew::crew_log;
 use neue_core::ai::crew::routes::Resolved;
 use neue_core::ai::crew::run_profile::{self, RunBudget, RunProfile};
 use neue_core::ai::memory::ai_memory;
-use neue_core::ai::swarm::campaign::RUNNING;
 use neue_core::ai::swarm::campaign_decisions;
 use neue_core::ai::swarm::keep::draft::{AWAITING_KEEPER, Draft, OPEN, RETRY_MS, UNDONE, WAITING, Who};
 use neue_core::ai::tool_tiers::OFF;
@@ -22,7 +21,7 @@ use neue_core::stored::generated::AiConnection;
 use neue_net::live::Stop;
 
 use super::unit::Unit;
-use super::{HAND, Moment, PREFIX, Swarms, held};
+use super::{HAND, PREFIX, Swarms, held};
 use crate::crews::asked::Ask;
 use crate::crews::hosted::Stopped;
 
@@ -67,8 +66,6 @@ pub(super) struct UnitRan {
     pub connection: AiConnection,
     /// Its own budget ended it: the unit's limit, never the connection's.
     pub budget_spent: bool,
-    /// How long its crew worked: a night the computer slept through is none of it (B485).
-    pub worked: i64,
 }
 
 /// Why a unit, or a judging, came to no end of its own.
@@ -229,52 +226,32 @@ impl Swarms {
         Ok(said)
     }
 
-    /// `judgeHandWaiting()`: drafts of units started by hand left waiting judged again once what each waited on has changed, and
-    /// the Keeps of campaigns that do not run finished where the app ended in the middle (B481): one loop, over when none waits
-    /// or Heavy Swarm is off, and never while a look is asked for that it has not had (B1159).
+    /// `judgeHandWaiting()`: drafts of units started by hand left waiting judged again once what each waited on has changed: one
+    /// loop, over when none waits or Heavy Swarm is off.
     pub fn judge_hand_waiting(&self) {
-        let Some(mut looking) = self.0.hand_waits.ask() else { return };
+        if self.0.hand_waits.swap(true, Ordering::SeqCst) {
+            return;
+        }
         let own = self.clone();
         self.off_the_window("the hand's drafts", move || {
             let (stop, wait) = (own.0.closing.clone(), Duration::from_millis(RETRY_MS.unsigned_abs()));
-            while !stop.stopped() {
-                looking.begins();
-                let left = if own.on() { own.judge_hand_once(&stop) } else { Ok(0) };
-                match left {
-                    Ok(0) => {
-                        own.0.home.moment(Moment::HandLoopEnds);
-                        if looking.is_over() {
-                            break;
-                        }
-                    }
-                    Err(Stopped) => break,
-                    Ok(_) if stop.wait(wait) => break,
+            while own.on() && !stop.stopped() {
+                match own.judge_hand_once(&stop) {
+                    Ok(0) | Err(Stopped) => break,
                     Ok(_) => {}
                 }
+                if stop.wait(wait) {
+                    break;
+                }
             }
+            own.0.hand_waits.store(false, Ordering::SeqCst);
         });
     }
 
     /// How many of the hand's drafts waited, those that may be judged again judged.
     pub(super) fn judge_hand_once(&self, stop: &Stop) -> Result<usize, Stopped> {
         let mut left = 0;
-        let (hands, campaigns): (Vec<_>, Vec<_>) = self.campaign_ids().into_iter().partition(|id| id.starts_with(HAND));
-        // One that runs looks at its own.
-        for id in campaigns.into_iter().filter(|id| self.view(id).state != RUNNING) {
-            for d in self.drafts_of(&id).iter().filter(|d| d.state == WAITING) {
-                if !self.on() {
-                    return Ok(left);
-                }
-                match self.finish_decided(&id, &d.id, stop) {
-                    Ok(decided) => {
-                        left += usize::from(decided && self.draft(&id, &d.id).is_some_and(|d| waits(&d)));
-                    }
-                    Err(Cut::Stopped) => return Err(Stopped),
-                    Err(Cut::Failed(why)) => self.0.home.note(&format!("the draft {} waits: {why}", d.id)),
-                }
-            }
-        }
-        for id in hands {
+        for id in self.campaign_ids().into_iter().filter(|id| id.starts_with(HAND)) {
             let mut waiting = self.drafts_of(&id);
             waiting.retain(waits);
             left += waiting.len();
@@ -303,7 +280,6 @@ impl Swarms {
             unpriced: false,
             connection: connection.clone(),
             budget_spent: false,
-            worked: 0,
         };
         // A unit whose draft is settled never runs again over it: queued again after a restart between its draft's save and its
         // end, it ends with none of its own, and the settled one stands.
@@ -387,7 +363,6 @@ impl Swarms {
         outside();
         drop(at_work);
         let crew = crews.of(&conversation).snapshot();
-        let at_it = crew_clock::worked(&crews.of(&conversation).entries(), self.now(), true);
         crews.forget_crew(&conversation);
         Ok(UnitRan {
             draft: Some(unit.draft()),
@@ -397,7 +372,6 @@ impl Swarms {
             unpriced: crew.unpriced,
             connection: on,
             budget_spent: crew.limit.is_some(),
-            worked: at_it,
         })
     }
 }

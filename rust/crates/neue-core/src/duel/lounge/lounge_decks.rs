@@ -3,12 +3,13 @@
 //!
 //! Parity lane: `lounge-wire`.
 
+use std::sync::LazyLock;
+
 use super::lounge_wire::DeckInfo;
-use super::lounge_words;
 use crate::ai::take;
 use crate::duel::net::duel_host;
 use crate::json::EncodingError;
-use crate::kotlin;
+use crate::kotlin::{self, regex::Regex};
 use crate::kotlinx_class;
 use crate::model::deck::Deck;
 use crate::ydk::{deck_exports, ydk_codec};
@@ -78,9 +79,15 @@ pub fn info(id: &str, name: &str, deck: &Deck, issues: &[String]) -> DeckInfo {
     }
 }
 
+/// White space run together, as `replace(Regex("\\s+"), " ")` makes it.
+pub(crate) fn single_spaced(text: &str) -> String {
+    static SPACES: LazyLock<Regex> = LazyLock::new(|| Regex::new("\\s+", false));
+    SPACES.split(text).join(" ")
+}
+
 /// `LoungeDecks.name(raw)`: never empty, never long.
 #[must_use]
 pub fn name(raw: &str) -> String {
-    let name = take(&lounge_words::plain(raw), 60);
+    let name = take(&single_spaced(kotlin::trim(raw)), 60);
     if name.is_empty() { "Untitled deck".to_string() } else { name }
 }

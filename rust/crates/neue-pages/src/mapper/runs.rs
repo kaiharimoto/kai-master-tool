@@ -133,7 +133,7 @@ pub struct Running {
 
 /// Whether the library has the deck. Nothing where it cannot be asked.
 fn stands(app: &App, deck_id: &str) -> Option<bool> {
-    app.library.as_deref().and_then(|library| decks::by_id(library, deck_id).ok()).map(|deck| deck.is_some())
+    app.library.as_ref().and_then(|library| decks::by_id(library, deck_id).ok()).map(|deck| deck.is_some())
 }
 
 /// How far it is (`RunProgress`).

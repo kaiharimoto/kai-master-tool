@@ -144,11 +144,6 @@ fn run_of<'w>(w: &'w Worlds, id: &str) -> Option<&'w WorldEvent> {
     w.activity.iter().rev().filter(|e| e.kind == EventKind::Run).find(pinned)
 }
 
-/// The run that began at `t`: a page it pinned may be written down in the same millisecond, and is no run (B1268).
-fn run_at(w: &Worlds, t: i64) -> Option<&WorldEvent> {
-    w.activity.iter().find(|e| e.t == t && e.kind == EventKind::Run)
-}
-
 fn board<'w>(w: &'w Worlds, id: &str) -> Option<&'w Board> {
     w.open.as_ref()?.boards.iter().find(|b| b.id == id)
 }
@@ -174,7 +169,7 @@ pub(super) fn page_title(w: &Worlds, a: &WorldAddress) -> String {
         WorldAddress::Board(id) => board(w, id).map_or("Taken down", title_of).to_string(),
         WorldAddress::File(path) => path.rsplit('/').next().unwrap_or(path).to_string(),
         WorldAddress::Run(t) => {
-            let run = run_at(w, *t);
+            let run = w.activity.iter().find(|e| e.t == *t);
             run.map_or_else(|| "A run".into(), ran)
         }
         WorldAddress::Instrument(name) => capital(&name.replace('_', " ")),
@@ -413,7 +408,7 @@ impl View<'_> {
 
     fn run_page(&self, at: i64, sheet: Sheet) -> Node {
         let (kit, w) = (self.kit, self.worlds);
-        let Some(e) = run_at(w, at) else {
+        let Some(e) = w.activity.iter().find(|e| e.t == at && e.kind == EventKind::Run) else {
             return self.no_page(&WorldAddress::Run(at), "no run at that time in what this world remembers", sheet);
         };
         let who = if e.by == AI { crate::pages::duel::ai_name(self.app) } else { "you" };

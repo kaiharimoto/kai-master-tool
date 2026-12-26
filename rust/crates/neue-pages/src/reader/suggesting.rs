@@ -263,7 +263,7 @@ impl Marks<'_> {
                     words.push(self.word("Strike out", format!("{ASK}{DELETE}|{name}")));
                 }
             }
-            column.push(self.ways(words));
+            column.push(self.row(words).outside(vec![Modifier::Height(self.px(24.0))]));
         }
         // A title wanted stands beside the old one; it comes here too once anyone has spoken on it.
         let mine = own.on(target.id()).into_iter().filter(|s| s.kind != RETITLE || !s.thread.is_empty());
@@ -271,15 +271,6 @@ impl Marks<'_> {
         column.extend(under);
         let part = Node::column(0, Bias::START, column).with(Modifier::FillMaxWidth);
         part.outside(vec![Modifier::Named(format!("{OVER}{name}"))])
-    }
-
-    /// What can be suggested of a part, on more than one line where large letters do not fit.
-    fn ways(&self, words: Vec<Node>) -> Node {
-        let high = self.px(24.0);
-        if !self.kit.large() {
-            return self.row(words).outside(vec![Modifier::Height(high)]);
-        }
-        self.kit.across(self.px(16.0), words).outside(vec![Modifier::HeightIn(high, neue_kit::layout::INFINITY)])
     }
 
     /// `Ask`: a field for the person's words, with Keep and Cancel.
@@ -321,7 +312,7 @@ impl Marks<'_> {
                 words.push(self.word("Comment", format!("{ASK}comment|{name}")));
                 words.push(self.word("Strike out", format!("{ASK}{DELETE}|{name}")));
             }
-            column.push(self.ways(words));
+            column.push(self.row(words).outside(vec![Modifier::Height(self.px(24.0))]));
         }
         self.column(4.0, column)
             .outside(vec![Modifier::Named(format!("{OVER}{name}")), Modifier::Padding(indent, 0, 0, 0)])

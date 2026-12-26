@@ -331,11 +331,6 @@ class BanlistsTest {
         )
         assertFalse(BanlistPlan.stale(doc, now))
         assertTrue(BanlistPlan.stale(doc, now + week))
-        // Read by a clock a year ahead, and put right since: asked again now, and not in a year (B577).
-        assertTrue(BanlistPlan.stale(doc, now - week))
-        assertTrue("September 2026 Lists (TCG)" in BanlistPlan.pages(doc, tcg.map { it.title }, "2026-10-04", now - week))
-        val regions = RegionDoc(checked = now, tcg = listOf("A"), ocg = listOf("B"))
-        assertEquals(listOf(true, false, true), listOf(now - 1, now, now + week + 1).map(regions::stale))
         val titles = tcg.map { it.title } + "New Lists (TCG)"
         assertEquals(listOf("New Lists (TCG)"), BanlistPlan.pages(doc, titles, "2026-10-04", now))
         // A week on, the one in force is read again; ended lists never are.

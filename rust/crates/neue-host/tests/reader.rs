@@ -59,18 +59,6 @@ fn a_page_is_told_when_it_changes_and_only_to_a_reader_that_listens() {
     assert!(host.telling().is_none(), "the reader left");
 }
 
-/// On Android a keeper of passwords asks for the page as a screen reader does: it is told, and whoever has one goes on by eye, with zen
-/// coming by itself and a mouse's reach.
-#[test]
-fn a_page_is_told_to_what_reads_it_though_no_person_listens() {
-    let mut host = scene();
-    host.tells(true);
-    assert!(host.telling().is_some() && !host.app.listened);
-    host.tells(false);
-    host.listens(true);
-    assert!(host.telling().is_some() && host.app.listened);
-}
-
 #[test]
 fn a_card_a_switch_a_field_and_a_list_are_said_and_answer() {
     let mut host = scene();

@@ -1,6 +1,5 @@
 package com.kaiharimoto.mastertool.core.ai
 
-import com.kaiharimoto.mastertool.core.ai.wire.ProviderTrouble
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -70,9 +69,6 @@ sealed interface BackendEvent {
     /** The provider's session, when it keeps one (a CLI). */
     data class Session(val id: String) : BackendEvent
 
-    /** The provider, about to be said to have failed, asks for this many seconds before it is asked again. */
-    data class AsksToWait(val seconds: Long) : BackendEvent
-
     /**
      * The answer is complete. [turn] is the assistant's turn to append — with its tool
      * calls when [stop] is [StopReason.TOOL_USE] — or null when the provider kept the
@@ -99,22 +95,8 @@ sealed interface BackendEvent {
     /** What a run that then [Failed] had used, where it says: spent all the same (B468). */
     data class Spent(val usage: Usage) : BackendEvent
 
-    /**
-     * What then [Failed] had begun on an answer, its thinking or a call among it: it is paid for, and never asked again by
-     * itself. [usage]: what the provider told of its cost, the [whole] of it or only so far.
-     */
-    data class Lost(val usage: Usage?, val whole: Boolean) : BackendEvent
-
     /** It could not answer. [auth]: the login or key is the problem, which the wizard can fix. */
     data class Failed(val message: String, val auth: Boolean = false, val retryable: Boolean = false) : BackendEvent
-
-    /** What the provider told that this cost. */
-    val paid: Usage? get() = when (this) {
-        is Finished -> usage
-        is Spent -> usage
-        is Lost -> usage
-        else -> null
-    }
 }
 
 /**
@@ -254,8 +236,6 @@ class AgentLoop(
                 finished = null
                 failed = null
                 var said = false
-                var wait: Long? = null
-                var lost: BackendEvent.Lost? = null
                 backend.turn(request.copy(history = history, resume = resume, inbox = handed)).collect { event ->
                     when (event) {
                         is BackendEvent.TextDelta -> {
@@ -269,16 +249,12 @@ class AgentLoop(
                             resume = event.id
                             emit(AgentEvent.Session(event.id))
                         }
-                        is BackendEvent.AsksToWait -> wait = event.seconds
                         is BackendEvent.Finished -> finished = event
                         is BackendEvent.Failed -> failed = event
                         is BackendEvent.Taken -> emit(AgentEvent.Taken(event.left))
-                        is BackendEvent.Spent, is BackendEvent.Lost -> {
-                            if (event is BackendEvent.Lost) lost = event
-                            event.paid?.let {
-                                usage += it
-                                emit(AgentEvent.Round(it, measured = !backend.runsOwnLoop, served = ""))
-                            }
+                        is BackendEvent.Spent -> {
+                            usage += event.usage
+                            emit(AgentEvent.Round(event.usage, measured = !backend.runsOwnLoop, served = ""))
                         }
                         is BackendEvent.Delivered -> {
                             history = history + event.turn
@@ -288,7 +264,7 @@ class AgentLoop(
                 }
                 val f = failed ?: break
                 // Too long: the history, shortened hard, once — and only if it really got shorter.
-                if (!overflowRetried && !said && lost == null && !backend.runsOwnLoop && Compaction.overflowed(f.message)) {
+                if (!overflowRetried && !said && !backend.runsOwnLoop && Compaction.overflowed(f.message)) {
                     val shorter = Compaction.prune(history, keep = 2, max = 300)
                     overflowRetried = true
                     if (shorter != history) {
@@ -297,29 +273,15 @@ class AgentLoop(
                         continue
                     }
                 }
-                // A busy or broken moment on the provider's side: try again, but never after words went out, nor after thinking
-                // or a call that is paid for.
+                // A busy or broken moment on the provider's side: try again, but never after words went out.
                 // An app with a loop of its own has run its tools already: asked again, it would run them again.
-                // One that says for how long is waited for (B1175), unless that is too long to be left waiting without a word.
-                val asks = wait ?: 0
-                if (f.retryable && !said && lost == null && !backend.runsOwnLoop && attempt < retryDelays.size && asks <= ProviderTrouble.PATIENCE) {
-                    val pause = maxOf(retryDelays[attempt], asks * 1_000)
+                if (f.retryable && !said && !backend.runsOwnLoop && attempt < retryDelays.size) {
                     emit(AgentEvent.Retrying)
-                    emit(AgentEvent.Status(if (pause == retryDelays[attempt]) "The provider stumbled; trying again…" else "The provider asks to wait $asks seconds; then it is asked again…"))
-                    delay(pause)
+                    emit(AgentEvent.Status("The provider stumbled; trying again…"))
+                    delay(retryDelays[attempt])
                     attempt++
                     continue
                 }
-                // What a person can do about it: a wait the provider named, or a conversation it cannot read.
-                failed = f.copy(message = listOfNotNull(
-                    f.message,
-                    when {
-                        f.retryable && asks > ProviderTrouble.PATIENCE -> ProviderTrouble.asks(asks)
-                        !backend.runsOwnLoop && Compaction.overflowed(f.message) -> ProviderTrouble.TOO_LONG
-                        else -> null
-                    },
-                    lost?.takeUnless { it.whole }?.let { if (it.usage == null) ProviderTrouble.UNCOUNTED else ProviderTrouble.COUNTED_IN_PART },
-                ).reduce { said, more -> said.trimEnd().removeSuffix(".") + ". " + more })
                 break
             }
             failed?.let {
@@ -335,8 +297,7 @@ class AgentLoop(
                 usage += it
                 emit(AgentEvent.Round(it, measured = !backend.runsOwnLoop, served = done.served))
             }
-            // What no document could hold is kept as text, and its call is told so and not run (B1097).
-            val (turn, refused) = (done.turn ?: done.text.takeIf { it.isNotBlank() }?.let { ChatTurn.assistant(it, now()) })?.let(KeptNumbers::kept) ?: (null to emptyMap())
+            val turn = done.turn ?: done.text.takeIf { it.isNotBlank() }?.let { ChatTurn.assistant(it, now()) }
             if (turn != null) {
                 history = history + turn
                 emit(AgentEvent.Appended(turn))
@@ -354,10 +315,6 @@ class AgentLoop(
                 emit(AgentEvent.Done(done.stop, usage, outOfSteps = true, served = served))
                 return@flow
             }
-            // Nothing at all, to the person's own words: said, or the question seems never to have been heard (B1172).
-            if (step == 0 && !backend.runsOwnLoop && done.stop == StopReason.END && calls.isEmpty() && turn?.text.isNullOrBlank()) {
-                emit(AgentEvent.Notice(ProviderTrouble.NOTHING))
-            }
             if (backend.runsOwnLoop || done.stop != StopReason.TOOL_USE || calls.isEmpty()) {
                 emit(AgentEvent.Done(done.stop, usage, served = served))
                 return@flow
@@ -366,9 +323,9 @@ class AgentLoop(
             // the order it meant. Only calls the caller says may run [together] do, a few at a time, each run of them
             // between the others in its place (O.1); their results go back in the order they were asked.
             val results = ArrayList<Part.ToolResult>(calls.size)
-            for (batch in batches(calls, refused.keys)) {
+            for (batch in batches(calls)) {
                 batch.forEach { emit(AgentEvent.ToolRunning(it)) }
-                val done = if (batch.size == 1) listOf(refused[batch[0].id]?.let { Part.ToolResult(batch[0].id, batch[0].name, it, isError = true) } ?: runOne(batch[0])) else coroutineScope { batch.map { async { runOne(it) } }.awaitAll() }
+                val done = if (batch.size == 1) listOf(runOne(batch[0])) else coroutineScope { batch.map { async { runOne(it) } }.awaitAll() }
                 done.forEach { emit(AgentEvent.ToolDone(it)); results += it }
             }
             // Every result in one turn: splitting them teaches a model to stop calling tools together. Pictures a
@@ -393,8 +350,7 @@ class AgentLoop(
     }
 
     /** [calls] in order, cut into runs: each call that must run alone on its own, neighbours that may run [together] at most [TOGETHER] a run. */
-    private fun batches(calls: List<Part.ToolUse>, refused: Set<String>): List<List<Part.ToolUse>> {
-        val together = { call: Part.ToolUse -> together(call) && call.id !in refused }
+    private fun batches(calls: List<Part.ToolUse>): List<List<Part.ToolUse>> {
         val out = mutableListOf<MutableList<Part.ToolUse>>()
         for (call in calls) {
             val last = out.lastOrNull()

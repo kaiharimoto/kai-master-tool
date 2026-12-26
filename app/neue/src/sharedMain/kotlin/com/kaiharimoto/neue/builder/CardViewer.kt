@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
@@ -32,7 +31,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
 import com.kaiharimoto.mastertool.core.duel.effects.FxFrom
-import com.kaiharimoto.mastertool.core.model.UnknownCard
 import com.kaiharimoto.mastertool.ui.deckbuilder.DeckBuilderState
 import com.kaiharimoto.neue.NeueState
 import com.kaiharimoto.neue.Viewing
@@ -99,28 +97,7 @@ fun CardViewer(state: DeckBuilderState, neue: NeueState) {
             .muClickable(interactionSource = remember { MutableInteractionSource() }, onClick = close),
         contentAlignment = Alignment.Center,
     ) {
-        val card = state.known(viewing.card)
-        // A number the card list does not know has nothing to show large: what is known of it, and what to do with it.
-        if (UnknownCard.holds(card)) {
-            Column(
-                Modifier
-                    .padding(12.dp)
-                    .widthIn(max = 480.dp)
-                    .hold()
-                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
-                    .verticalScroll(rememberScrollState())
-                    .padding(24.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                Row(verticalAlignment = Alignment.Top) {
-                    Box(Modifier.weight(1f).padding(end = 12.dp)) { UnknownRead(card, state) }
-                    Glyph("×", close, label = "Close")
-                }
-                Label("Do")
-                Menu(entriesFor(viewing, state, neue), onDismiss = close, modifier = Modifier.fillMaxWidth())
-            }
-            return@BoxWithConstraints
-        }
+        val card = viewing.card
         // Taller than wide (a phone, v1.3.5): the art over the details, and the whole sheet
         // scrolls; there is no width for the two side by side.
         if (maxHeight > maxWidth) {

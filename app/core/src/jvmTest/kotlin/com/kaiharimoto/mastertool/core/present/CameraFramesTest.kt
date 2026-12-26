@@ -31,49 +31,25 @@ class CameraFramesTest {
         CameraFrames.Writer(f).use { w ->
             assertTrue(w.wants(0))
             assertTrue(w.write(picture(0), 0))
-            // A second picture in the same 1/30 s goes into the next, and a third is neither kept nor wanted.
-            assertTrue(w.wants(10))
-            assertTrue(w.write(picture(1), 10))
-            assertFalse(w.wants(11))
-            assertFalse(w.write(picture(1), 11))
+            // A second picture in the same 1/30 s is not kept, and was not wanted.
+            assertFalse(w.wants(10))
+            assertFalse(w.write(picture(1), 10))
             // A late picture whose moment is behind the last is not kept either.
             assertTrue(w.write(picture(2), 100))
             assertFalse(w.write(picture(3), 80))
             assertTrue(w.write(picture(4), 133))
-            assertEquals(4, w.count)
+            assertEquals(3, w.count)
             // The buffer's tail of a picture larger than asked is not written.
             assertTrue(w.write(picture(5, 300), 200, length = 50))
         }
         assertTrue(CameraFrames.isFrames(f))
         CameraFrames.Reader(f).use { r ->
-            assertEquals(listOf(0L, 33L, 100L, 133L, 200L), r.entries.map { it.atMs })
+            assertEquals(listOf(0L, 100L, 133L, 200L), r.entries.map { it.atMs })
             assertContentEquals(picture(0), r.read(0))
-            assertContentEquals(picture(1), r.read(1))
-            assertContentEquals(picture(2), r.read(2))
-            assertContentEquals(picture(4), r.read(3))
-            assertContentEquals(picture(5, 300).copyOf(50), r.read(4))
+            assertContentEquals(picture(2), r.read(1))
+            assertContentEquals(picture(4), r.read(2))
+            assertContentEquals(picture(5, 300).copyOf(50), r.read(3))
         }
-    }
-
-    private fun keptOf(moments: List<Long>): List<Long> {
-        val f = File(dir, "paced.frames")
-        CameraFrames.Writer(f).use { w -> moments.forEach { if (w.wants(it)) w.write(picture(0), it) } }
-        return CameraFrames.Reader(f).use { r -> r.entries.map { it.atMs } }
-    }
-
-    /** B1071: where a system runs its timers together pictures come in twos, and one of each two was thrown away: fifteen a second. */
-    @Test
-    fun picturesThatComeTwoAtATimeAreBothKept() {
-        val pairs = (0L until 45).flatMap { listOf(it * 200 / 3, it * 200 / 3 + 1) }
-        val kept = keptOf(pairs)
-        assertEquals(90, kept.size, "$kept")
-        assertTrue(kept.map(CameraFrames::slot).zipWithNext().all { (a, b) -> b == a + 1 }, "one a slot: $kept")
-        assertTrue(kept.zip(pairs).all { (at, came) -> at - came in 0..34 }, "none early, none later than one slot")
-        // A camera twice as quick still leaves thirty a second, and never runs ahead of the clock.
-        val quick = (0L until 180).map { it * 50 / 3 }
-        val thirty = keptOf(quick)
-        assertTrue(thirty.size in 89..92 && thirty.last() - quick.last() <= 34, "${thirty.size}: $thirty")
-        assertEquals(2, keptOf(listOf(100, 100, 100)).size, "three at once are two")
     }
 
     @Test

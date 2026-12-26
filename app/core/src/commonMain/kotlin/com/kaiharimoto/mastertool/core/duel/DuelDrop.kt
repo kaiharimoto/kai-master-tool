@@ -59,20 +59,13 @@ object DuelDrop {
         val kind = if (unseen) CardKind.MONSTER else DuelVerbs.kindOf(card, catalog)
         val pendulum = !unseen && card.pendulumIn(catalog)
         val seat = if (from is Place.Zone) card.controller else card.owner
-        // An Extra Deck monster let go over a hand or the Deck goes back to the Extra Deck, as the verbs send it.
-        val back = when (spot) {
-            is DropSpot.Pile -> spot.kind == PileKind.HAND || spot.kind == PileKind.DECK
-            is DropSpot.Hand -> spot.seat == seat || !attacks(s, uid, seat)
-            else -> false
-        }
-        if (back && card.extraDeck && !unseen) return intent(s, uid, DropSpot.Pile(card.owner, PileKind.EXTRA), catalog)
         return when (spot) {
             null -> NONE
             // A card from the hand dropped on the chain is activated as the verb would: a hand trap goes to
             // the GY and onto the chain (1.0.79, Ai: "your two Fuwalos went straight to the GY").
             DropSpot.Chain -> if (from is Place.Pile && from.kind == PileKind.HAND && !unseen) {
-                val r = DuelVerbs.actions(s, seat, uid, DuelVerb.ACTIVATE, catalog, over = true)
-                if (r.problem != null || r.actions.isEmpty()) NONE else Intent(r.actions, "Activate" + gone(s, r.actions, uid, catalog))
+                val r = DuelVerbs.actions(s, seat, uid, DuelVerb.ACTIVATE, catalog)
+                if (r.problem != null || r.actions.isEmpty()) NONE else Intent(r.actions, "Activate")
             } else if (from is Place.Zone && !card.faceUp && from.kind != ZoneKind.MONSTER && from.kind != ZoneKind.EMZ && (actor == null || actor == card.controller)) {
                 // A Set card is activated face-up, as the verb does: never a chain link with a hidden name (1.0.85).
                 Intent(listOf(DuelAction.Position(uid, CardPosition.FACE_UP_ATK), DuelAction.ChainAdd(seat, uid)), "Activate")
@@ -89,12 +82,6 @@ object DuelDrop {
                         (z.kind == ZoneKind.MONSTER || z.kind == ZoneKind.EMZ) -> {
                         val target = s.cards.getValue(there)
                         Intent(listOf(DuelAction.Attack(seat, uid, there)), "Attack ${if (target.faceUp) catalog.nameOf(target) else "the set monster"}")
-                    }
-                    // Another Field Spell over one's own, which goes to the GY first (B1192).
-                    kind == CardKind.FIELD_SPELL && from !is Place.Zone && !unseen && DuelVerbs.replaced(s, seat, z) != null -> {
-                        val first = DuelVerbs.replaced(s, seat, z)!!
-                        val next = (DuelRules.apply(s, first, seat) as? Outcome.Ok)?.state ?: return NONE
-                        intent(next, uid, spot, catalog, alt, shift, actor).let { it.copy(actions = listOf(first) + it.actions, label = it.label + gone(s, listOf(first), uid, catalog)) }
                     }
                     there != null -> {
                         val host = s.cards.getValue(there)
@@ -208,12 +195,6 @@ object DuelDrop {
 
     /** A card searched from the Deck is shown to the other player (1.0.79): it is known from then on. */
     private fun searched(how: String, uid: Int, owner: Int): DuelAction? = if (how == "search") DuelAction.Reveal(owner, listOf(uid)) else null
-
-    /** What a label says of one's old Field Spell, sent to the GY as another takes its place; nothing where none is. */
-    private fun gone(s: DuelState, actions: List<DuelAction>, uid: Int, catalog: DuelCatalog): String {
-        val old = (actions.firstOrNull() as? DuelAction.Move)?.uid?.takeIf { it != uid }?.let { s.cards[it] } ?: return ""
-        return ", ${if (old.faceUp) catalog.nameOf(old) else "the Set card"} to the GY"
-    }
 
     fun zoneWords(z: Place.Zone): String = when (z.kind) {
         ZoneKind.MONSTER -> "M${z.index + 1}"

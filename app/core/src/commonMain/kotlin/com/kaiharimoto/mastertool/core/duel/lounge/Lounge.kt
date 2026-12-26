@@ -106,14 +106,6 @@ data class Room(
     fun open(memberId: String): Int? =
         if (playing && !publicOnly && !barred(memberId)) seats.indexOfFirst { it.empty }.takeIf { it >= 0 } else null
 
-    /**
-     * A seat of the duel on whose player is not at it, for the table to say, and what became of them: the line dropped and
-     * the seat waits, or it was left. Their own is not said to [memberId].
-     */
-    fun absent(memberId: String): Pair<Int, String>? = if (!playing) null else seats.withIndex()
-        .firstOrNull { (_, s) -> s.member != memberId && (s.heldUntil != null || s.empty) }
-        ?.let { (i, s) -> i to if (s.heldUntil != null) AWAY else LEFT }
-
     fun seated(memberId: String): Int? = seats.indexOfFirst { it.member == memberId }.takeIf { it >= 0 }
 
     /** Both seats filled and ready (Ai is always ready): the duel may begin. Between a match's games, siding decides. */
@@ -123,9 +115,6 @@ data class Room(
     val siding: Boolean get() = match?.siding == true
 
     companion object {
-        /** What the table says of a player whose line dropped, after their name; [LEFT] of one who got up from the duel. */
-        const val AWAY = "is away: the seat waits for them"
-        const val LEFT = "has left: the seat is free"
         /** Why whoever has watched a duel with both hands in view does not sit down in it. */
         const val SEEN = "You have seen both hands, so you may not sit down until this duel is over"
         /** What is said in the lobby of a room whose duel has a seat empty, before anyone goes in: going in shows both hands. */
@@ -189,20 +178,9 @@ object LoungeRules {
 
     /** [raw] as a nickname, or null when it cannot be one: letters, digits, spaces and `_ - .`, at most [NICK_MAX]. */
     fun nick(raw: String): String? {
-        val n = LoungeWords.plain(raw)
+        val n = raw.trim().replace(Regex("\\s+"), " ")
         if (n.isEmpty() || n.length > NICK_MAX) return null
         return n.takeIf { it.all { c -> c.isLetterOrDigit() || c == ' ' || c == '_' || c == '-' || c == '.' } }
-    }
-
-    /**
-     * The name a guest known here comes back under: [raw], unless it is one that was let through before and is not now, the
-     * table's own or one that shows nothing. That one has a number after it, so nobody loses their seat or their decks by it.
-     */
-    fun again(l: Lounge, id: String, raw: String): String {
-        val shown = LoungeWords.plain(raw)
-        if (shown.isNotEmpty() && !shown.equals(LoungeWords.TABLE, ignoreCase = true)) return raw
-        val base = shown.ifEmpty { "Guest" }
-        return (2..MAX_MEMBERS + 1).map { "$base $it" }.first { name -> l.members.none { it.id != id && it.nick.equals(name, ignoreCase = true) } }
     }
 
     fun apply(l: Lounge, ask: LoungeAsk): LoungeResult = when (val r = step(l, ask)) {
@@ -272,8 +250,6 @@ object LoungeRules {
 
     private fun join(l: Lounge, a: LoungeAsk.Join): LoungeResult {
         val nick = nick(a.nick) ?: return no("A nickname is up to $NICK_MAX letters, digits, spaces, _ - or .")
-        // Its lines stand in a room's log beside everyone's, told apart by their name.
-        if (nick.equals(LoungeWords.TABLE, ignoreCase = true)) return no("That name is the table's own: choose another")
         val taken = l.members.any { it.id != a.id && it.nick.equals(nick, ignoreCase = true) }
         if (taken) return no("Someone here is already called $nick")
         val back = l.member(a.id)
@@ -311,7 +287,7 @@ object LoungeRules {
 
     private fun create(l: Lounge, a: LoungeAsk.Create): LoungeResult {
         l.member(a.by) ?: return no("Join the Lounge first")
-        val name = LoungeWords.plain(a.name)
+        val name = a.name.trim().replace(Regex("\\s+"), " ")
         if (name.isEmpty() || name.length > ROOM_NAME_MAX) return no("A room's name is up to $ROOM_NAME_MAX characters")
         if (l.rooms.size >= MAX_ROOMS) return no("There are already $MAX_ROOMS rooms; close one first")
         if (l.rooms.any { it.id == a.roomId }) return no("That room already exists")
@@ -394,8 +370,6 @@ object LoungeRules {
         val s = r.seats[a.seat]
         if (!a.on) {
             if (!s.ai) return ok(l)
-            if (r.playing) return no("A duel is on: Ai stands up after it")
-            if (r.siding && !m.host && s.aiDeckOf != m.id && r.seated(m.id) == null) return no("A match is on: its players, or whoever sat Ai down, stand it up")
             return ok(l.withRoom(r.copy(seats = r.seats.mapIndexed { k, x -> if (k == a.seat) Seat() else x })))
         }
         if (!r.ai) return no("Ai is not on in this room: kai turns it on")

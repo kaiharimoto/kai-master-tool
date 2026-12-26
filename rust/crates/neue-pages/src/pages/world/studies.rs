@@ -262,7 +262,7 @@ impl View<'_> {
                     let press = Press::new(format!("{CHOICE}{}:{i}", f.name));
                     kit.chosen_word(&capital(o), i == at, i == at).pressing(press)
                 };
-                let row = kit.across(0, f.options.iter().enumerate().map(one).collect());
+                let row = Node::row(0, Bias::CENTER, f.options.iter().enumerate().map(one).collect());
                 said.push(row.outside(vec![kit.flush_start()]));
             }
             FieldKind::Choice => {
@@ -277,7 +277,7 @@ impl View<'_> {
                     let press = Press { label: Some((*o).to_string()), ..press };
                     kit.toggle(yes, o, true).pressing(press.caption(if yes { "Turn off" } else { "Turn on" }))
                 };
-                let row = kit.across(0, f.options.iter().enumerate().map(one).collect());
+                let row = Node::row(0, Bias::CENTER, f.options.iter().enumerate().map(one).collect());
                 said.push(row.outside(vec![kit.flush_start()]));
             }
             FieldKind::Switch => {

@@ -5,7 +5,6 @@ import com.kaiharimoto.mastertool.core.deck.DeckGroups
 import com.kaiharimoto.mastertool.core.deck.GroupStats
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.model.Deck
-import com.kaiharimoto.mastertool.core.prep.PrepDoc
 import com.kaiharimoto.mastertool.core.prep.PrepEvent
 import com.kaiharimoto.mastertool.core.prep.TestGame
 import com.kaiharimoto.mastertool.core.prep.TestStats
@@ -19,6 +18,7 @@ import com.kaiharimoto.mastertool.core.present.modules.Modules
 import com.kaiharimoto.mastertool.core.present.modules.RoundRow
 import com.kaiharimoto.mastertool.core.present.modules.SideMatchup
 import com.kaiharimoto.mastertool.core.present.modules.SideTurn
+import com.kaiharimoto.mastertool.core.siding.SidingCodec
 import com.kaiharimoto.mastertool.core.ydk.YdkeCodec
 import com.kaiharimoto.neue.NeueHolders
 
@@ -35,11 +35,11 @@ internal object ModuleData {
         s.assignments.mapKeys { CardId(it.key) },
     )
 
-    /** Every matchup sided for the presentation's deck, by its siding plans as they stand (B1255). */
+    /** Every matchup sided for the presentation's deck, by the saved deck's siding plans. */
     suspend fun matchups(h: NeueHolders, p: Presentation): List<SideMatchup> {
         val id = p.deck?.deckId ?: return emptyList()
         val stored = h.deps.deckRepository.byId(id) ?: return emptyList()
-        return h.webs.sidingOf(stored, h.builder).matchups.map { m ->
+        return SidingCodec.read(stored.extended).matchups.map { m ->
             SideMatchup(
                 m.name,
                 SideTurn(m.first.out.map { it.value }, m.first.into.map { it.value }, m.first.note),
@@ -50,15 +50,9 @@ internal object ModuleData {
         }
     }
 
-    /** Prep as the window has it: a game logged a moment ago may still wait to be written (B1255). */
-    private suspend fun prep(h: NeueHolders): PrepDoc {
-        h.prep.read()
-        return h.prep.doc
-    }
-
     /** The practice record of the presentation's deck, and the match win to expect against its event's field. */
     suspend fun practice(h: NeueHolders, p: Presentation): Pair<List<MatchRow>, Double?> {
-        val doc = prep(h)
+        val doc = h.deps.preferencesRepository.loadPrep()
         val deckId = p.deck?.deckId
         val own = deckId?.let { h.deps.deckRepository.byId(it)?.entry?.name }
         val games = TestStats.mirrored(doc.games.filter { it.round == null && (deckId == null || it.deckId == deckId) }, deckId, listOfNotNull(own))
@@ -77,11 +71,11 @@ internal object ModuleData {
     }
 
     /** Prep's events, newest first. */
-    suspend fun events(h: NeueHolders): List<PrepEvent> = prep(h).events.sortedByDescending { it.date }
+    suspend fun events(h: NeueHolders): List<PrepEvent> = h.deps.preferencesRepository.loadPrep().events.sortedByDescending { it.date }
 
     /** An event's rounds and record. */
     suspend fun tournament(h: NeueHolders, eventId: String): ModuleInput {
-        val doc = prep(h)
+        val doc = h.deps.preferencesRepository.loadPrep()
         val e = doc.event(eventId) ?: return ModuleInput()
         val rounds = doc.games.filter { it.eventId == e.id && it.round != null }.sortedBy { it.round }
         val w = rounds.count { it.result == TestGame.WIN }
@@ -130,15 +124,11 @@ internal object ModuleData {
      * Slide [slide], a module's, made again from what its data says now — or why it cannot be. A siding
      * slide follows its own matchup, never its title (B2, `Modules.refreshed`). Decklist and Get the deck
      * read the presentation's snapshot, which "Refresh from the saved deck" takes again first (I3).
-     *
-     * The slide is taken as it is once its data has come, which the person may have changed meanwhile: whoever puts it back does so
-     * in the presentation as it is open then, at once (B1063).
      */
     suspend fun refreshed(h: NeueHolders, p: Presentation, slide: Slide): Modules.Refreshed {
         val ref = slide.module ?: return Modules.Refreshed.Gone("This slide was not made by a module.")
         val input = gather(h, p, ref.type, Modules.inputOf(ref))
-        val now = h.present.open?.takeIf { it.id == p.id }?.slide(slide.id) ?: return Modules.Refreshed.Gone("It was taken away meanwhile.")
-        return Modules.refreshed(now, Modules.generate(ref.type, input, System.currentTimeMillis()))
+        return Modules.refreshed(slide, Modules.generate(ref.type, input, System.currentTimeMillis()))
     }
 
     /** What Refresh does for a slide [type] made, said on the Slide tab. */
