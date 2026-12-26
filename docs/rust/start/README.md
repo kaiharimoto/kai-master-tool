@@ -34,13 +34,19 @@ since a release cannot be taken back.
    key is in, it waits for kai's Approve.
 7. ☁ **Read back**: `neue-v2.0.0`, a pre-release with four files, and `v2.0.0`, the latest, with the APK. Tell kai: every device may update, and which day the
    30 begin to count from. **A bad 2.0.0 stops here**: the tree still builds and tests both apps, and [the way back](../R8.md#the-way-back) is a Kotlin 2.0.1.
-8. **Kotlin's last whole games**, on a new `claude/**` branch from `main`: `tools/rewrite/whole-games.sh`, 20 to 30 minutes, silent once it says `:core:jvmTest`.
+8. **Kotlin's last whole games**, on a new `claude/**` branch from `main`: `tools/rewrite/whole-games.sh`, 25 to 35 minutes, silent once it says `:core:jvmTest`.
    `(cd app && ./gradlew --stop)`, and commit `fixtures/whole/`.
 9. **`tools/rewrite/switched.sh --do-it`**, some seconds, and commit. Then the checks its head lists, some two and a half hours on that machine: clippy 5 minutes, every test 2 hours, the
    kept answers 16. All of it was green on that copy but one test, which was red on the base before the switch as well: **so ask the same checks before
    step 8 too**, where GitHub has not run them, or a fault of the day before looks like the script's.
-10. **`tools/rewrite/true-words.sh --do-it`**. 23 minutes. Look at every picture it wrote beside the old one, as its head says: 63 of them on that day. With each in one
-    of two folders, `tools/compare.py <before> <after> <out> --sheet sheet.png` puts them side by side. Then commit.
+10. **`tools/rewrite/true-words.sh --do-it`**, 20 to 25 minutes. Look at every picture it wrote beside the old one, as its head says: 63 of them on that day.
+    With each in one of two folders, `tools/compare.py <before> <after> <out> --sheet sheet.png` puts them side by side. Then commit. All 63 were looked
+    at on `0357a9490`: no sentence is cut or lies over anything. **These differ in more than the words, and are right**:
+    - `reader/at-term`, `at-checklist`: the small ¹ of a note is an empty box. Instrument Sans has none, and the tests draw with no other font; the
+      app's windows take it from the system's (B307).
+    - `duel/lounge`: the dialog stands in the middle of the window, 24 dp higher, and the bar over it is dimmed. In Kotlin it stood in the page.
+    - `ai/course`, `course-phone`: Ai's face moves by itself, and is caught at another moment.
+    - `ai/takeover-tall-light-43.8`, `-wide-dark-43.8`: where Kotlin's had grey patches, the two faces are drawn.
 11. ☁ **Push the branch**, wait for the same two workflows, and push the commit to `main`. Nothing in it reaches a person, so it needs no release.
 12. **The first new feature** is made by [the first page](CLAUDE.md#how-a-change-is-made), under what [the way back](areas/storage.md#while-the-way-back-is-open)
     still forbids: no new field in settings, webs, Prep or decks until every device of kai's names 2.0.0 or later under Device sync, and

@@ -5,7 +5,7 @@
 # And beside them a made-up folder with one of every store in it, as the Kotlin app writes it (`stores.sh --home`), and a plainer one: what
 # `tools/soak/library.py` makes a year's library of, and what a power cut is tried on.
 #
-#   tools/rewrite/whole-games.sh        writes them: 20 to 30 minutes, silent once Gradle says `:core:jvmTest`, and no Android SDK is used
+#   tools/rewrite/whole-games.sh        writes them: 25 to 35 minutes, silent once Gradle says `:core:jvmTest`, and no Android SDK is used
 set -euo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 [ ! -e "$root/fixtures/SWITCHED" ] || { echo "whole-games: fixtures/SWITCHED is there: Kotlin writes no answers any more" >&2; exit 1; }
