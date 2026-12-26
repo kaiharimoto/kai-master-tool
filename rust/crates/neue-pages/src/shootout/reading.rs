@@ -26,6 +26,8 @@ fn ai(path: &str) -> String {
 fn put_back(root: &DataRoot, path: &str, was: Option<&str>) -> Option<String> {
     match was {
         Some(text) => worker::write(root, path, text),
+        // One that is not there already is as it was.
+        None if root.file_path(path).is_ok_and(|file| matches!(file.try_exists(), Ok(false))) => None,
         None => root.remove_file(path).err().map(|why| why.to_string()),
     }
 }
