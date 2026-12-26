@@ -605,6 +605,27 @@ fn a_deck_is_deleted_from_what_it_is_on() {
     }
 }
 
+/// B1293: on a phone it said "from this tablet".
+#[test]
+fn your_picture_of_a_card_is_deleted_from_what_it_is_on() {
+    for (form, size, here) in [
+        (Form::Desk, (1920, 1080), "computer"),
+        (Form::Tablet, (1280, 800), "device"),
+        (Form::Phone { tall: true }, (412, 915), "device"),
+    ] {
+        let mut shelf = Shelf::new(form, size, 1.0);
+        let card = shelf.hands.app.builder.cards.cards()[0].clone();
+        let kept = neue_pages::own_art::keep(&mut shelf.hands.app, card.id.0, &two_colours(30, 50), 1).expect("kept");
+        neue_pages::own_art::choose(&mut shelf.hands.app, &card, kept);
+        neue_pages::own_art::ask_remove(&mut shelf.hands.app, &card);
+        shelf.hands.lay_out();
+        let name = &card.name;
+        let asks =
+            format!("Your picture for \u{201c}{name}\u{201d} will be deleted from this {here}. This cannot be undone.");
+        assert!(shelf.says(&asks), "{form:?}: {:?}", shelf.said());
+    }
+}
+
 #[test]
 fn deleting_asks_first_and_takes_everything_kept_for_the_deck() {
     let mut shelf = Shelf::desk();
