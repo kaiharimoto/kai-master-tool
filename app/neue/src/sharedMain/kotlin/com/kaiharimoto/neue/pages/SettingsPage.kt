@@ -663,7 +663,7 @@ private fun ConnectionsSettings(ai: AiState, neue: NeueState) {
     if (prefs.enabled) AiName(ai.name, Nu.colors.ink, mark = 28.dp)
     SettingRow(
         "Assistant",
-        if (prefs.enabled) "${ai.name} is on: in the bar, on ${chord(com.kaiharimoto.mastertool.core.input.DeskAction.AI_PANEL).ifEmpty { "its button" }}, beside every page. Off stops it and hides every trace of it; what it remembers is kept."
+        if (prefs.enabled) "${ai.name} is on: in the bar, on ${chord(com.kaiharimoto.mastertool.core.input.DeskAction.AI_PANEL).ifEmpty { "its button" }}, beside every page. Off hides every trace of it; what it remembers is kept."
         else "Off: nothing of the assistant shows anywhere in the app. Turn it on to set it up.",
         onToggle = { val on = !prefs.enabled; neue.update { it.copy(ai = it.ai.copy(enabled = on)) }; if (!on) RemoteDoor.close() },
     ) {
