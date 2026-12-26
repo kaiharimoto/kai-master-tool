@@ -153,3 +153,5 @@ With kai: whether an Overnight swarm goes on unasked past four fifths of its bud
 - *Open in Kotlin alone.* A stopped agent told to go on in the moment its crew's run ends (`CrewEngine.endIfIdle` looks and ends without the engine's lock; `resume` looks under it): the agent works in a run that is over, whose budget is no more read by the clock.
 - *No such gap.* Kotlin's schedules and the clearing of old crews never end; Rust's schedule clock looks again after it lets go; Rust's crew clock and its writer of files end under their one lock; a crew's telling lets go before it reads; Kotlin's budget clock ends
   only once nothing more may start; the feed a phone is shown is read again at its next ask.
+
+`docs/release/what-is-left.md` is read again at the lead's base `21d00d10e`: all 40 open rows are on it; eight that a person meets are mended on branches not joined yet, and their commits stand there. Waiting: numbers from the lead for the two loops that are open, and critic A's reading.
