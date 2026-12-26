@@ -617,7 +617,9 @@ impl SyncCenter {
 
     /// What travels of what the window holds, in a word: it moves when any of it does, and not when a pane is made wider.
     fn watch(&mut self, app: &mut App) {
-        let Some(changes) = app.library.as_deref().map(neue_store::changes) else { return };
+        // What is being written is looked at once it is: the window waits for no disk.
+        let Some(library) = app.library.as_ref().filter(|library| library.idle()) else { return };
+        let changes = neue_store::changes(library);
         if self.watched.as_ref().is_some_and(|(seen, _)| *seen == changes) {
             return;
         }

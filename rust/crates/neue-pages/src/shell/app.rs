@@ -527,7 +527,7 @@ impl App {
             return false;
         }
         self.builder.still = self.look().0 == Look::Material && !self.settings.material_motion;
-        cuts::follow(self);
+        let cut = cuts::follow(self);
         let ruled = rules::follow(self);
         let read = field::follow(self);
         let judged = shootout::follow(self);
@@ -540,7 +540,7 @@ impl App {
         remote::follow(self);
         let listed = lists::follow(self);
         let found = self.builder.seek() || listed;
-        field::beside(self) || ruled || read || judged || written || presented || taken || found
+        field::beside(self) || cut || ruled || read || judged || written || presented || taken || found
     }
 
     /// The day the deck is checked for made the day it is where the person is, which an app left open goes past (`today`, B142):

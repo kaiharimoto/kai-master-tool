@@ -24,7 +24,7 @@ type Wakes = Arc<dyn Fn() + Send + Sync>;
 /// What waits for the thread, in order, each with what it is called; and whether the thread took its leave.
 #[derive(Default)]
 struct Waiting {
-    jobs: Vec<(&'static str, Job)>,
+    jobs: Vec<(Option<&'static str>, Job)>,
     over: bool,
 }
 
@@ -130,6 +130,19 @@ impl Shelf {
         what: &'static str,
         does: impl FnOnce(&Database) -> T + Send + 'static,
     ) -> Asked<T> {
+        self.asks(Some(what), does)
+    }
+
+    /// The same for what is asked each time anew: none takes the place of another.
+    pub fn ask_each<T: Send + 'static>(&mut self, does: impl FnOnce(&Database) -> T + Send + 'static) -> Asked<T> {
+        self.asks(None, does)
+    }
+
+    fn asks<T: Send + 'static>(
+        &mut self,
+        what: Option<&'static str>,
+        does: impl FnOnce(&Database) -> T + Send + 'static,
+    ) -> Asked<T> {
         let (tell, told) = channel();
         let Some(wakes) = self.wakes.clone() else {
             let _ = tell.send(does(self));
@@ -141,7 +154,7 @@ impl Shelf {
         if let Some(away) = &self.away {
             let mut waiting = held(&away.waiting);
             if !waiting.over {
-                waiting.jobs.retain(|(other, _)| *other != what);
+                waiting.jobs.retain(|(other, _)| other.is_none() || *other != what);
                 waiting.jobs.push((what, job));
                 return Asked(told);
             }
@@ -302,6 +315,17 @@ mod tests {
         wake.send(()).expect("it wakes");
         assert_eq!(last.within(Duration::from_secs(20)), Answer::Came(1));
         assert_eq!(said(&shelf), ["settings", "last"]);
+    }
+
+    #[test]
+    fn what_is_asked_each_time_anew_is_done_each_time() {
+        let (mut shelf, _) = shelf();
+        let wake = asleep(&mut shelf);
+        for word in ["one", "two"] {
+            shelf.ask_each(move |library| library.execute("INSERT INTO said VALUES (?1)", [word]).expect("written"));
+        }
+        wake.send(()).expect("it wakes");
+        assert_eq!(said(&shelf), ["one", "two"]);
     }
 
     /// It is said by its silence, its transaction is taken back, and what waits behind it is done.
