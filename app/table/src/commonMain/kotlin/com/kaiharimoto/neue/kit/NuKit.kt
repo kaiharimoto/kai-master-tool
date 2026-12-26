@@ -243,6 +243,9 @@ fun Glyph(
 
 // ------------------------------------------------------------------------------------------------------------- choices
 
+/** Letters over this many times their size may not fit what was laid out for them. */
+private const val LARGE_LETTERS = 1.3f
+
 /** Choosing one of few or of many (§6.5): [row] shows every option, [menu] the chosen one with `…` and the rest a press away. */
 object Choice {
     /**
@@ -298,7 +301,8 @@ object Choice {
                 }
             }
         }
-        if (wraps) FlowRow(modifier, itemVerticalAlignment = Alignment.CenterVertically) { all(Modifier) }
+        // With large letters any of them may have more than its line.
+        if (wraps || (!fill && LocalDensity.current.fontScale > LARGE_LETTERS)) FlowRow(modifier, itemVerticalAlignment = Alignment.CenterVertically) { all(Modifier) }
         else Row(modifier, verticalAlignment = Alignment.CenterVertically) { all(if (fill) Modifier.weight(1f) else Modifier) }
     }
 

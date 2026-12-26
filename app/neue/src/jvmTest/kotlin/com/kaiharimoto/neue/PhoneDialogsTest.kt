@@ -104,4 +104,19 @@ class PhoneDialogsTest {
             assertTrue(at.width >= 60.dp && at.right <= 328.dp && at.height >= 14.dp, "$words: $at")
         }
     }
+
+    /** With Android's largest letters every choice wraps, asked to or not (B1119); at their own size none does. */
+    @Test
+    fun withTheLargestLettersEveryChoiceWraps() {
+        for ((letters, lines) in listOf(1f to 1, 2f to 2)) runSkikoComposeUiTest(Size(360f, 740f), Density(1f)) {
+            val views = listOf("The field", "The event", "Matchups")
+            setContent {
+                NuTheme(NuLook.LIGHT) {
+                    CompositionLocalProvider(LocalDensity provides Density(1f, letters)) { Choice.row(views[0], views, { it }, {}, Modifier.width(300.dp)) }
+                }
+            }
+            val at = views.map { onNodeWithText(it).getBoundsInRoot() }
+            assertTrue(at.map { it.top }.distinct().size == lines && at.all { it.right <= 300.dp && it.width >= 40.dp }, "$letters: $at")
+        }
+    }
 }
