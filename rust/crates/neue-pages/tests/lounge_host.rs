@@ -1595,6 +1595,15 @@ fn how_much_waits_is_whoevers_who_sits_there() {
     l.say(KIM + 10, &LoungeWire::Sit(Sit { seat: 1, room: Some(room) }));
     assert_eq!(l.host.lounge.rooms[0].seats[1].member.as_ref(), Some(&noa));
     assert_eq!(asked(&mut l, 6000), None);
+    // Back at it, her page says what she chose by now; one of an older app says nothing where that is the usual.
+    let room = l.room();
+    l.say(KIM + 10, &LoungeWire::Enter(Enter { room: None }));
+    l.say(MIRA, &LoungeWire::Sit(Sit { seat: 1, room: Some(room.clone()) }));
+    assert_eq!(asked(&mut l, 5000), None);
+    // Where she sits already, she sits down at nothing.
+    chooses(&mut l, MIRA, ALWAYS);
+    l.say(MIRA, &LoungeWire::Sit(Sit { seat: 1, room: Some(room) }));
+    assert_eq!(asked(&mut l, 4000), Some(1));
 }
 
 /// B1271: a duel's record is a file of its id's name, and two rooms may be dealt in one millisecond.
