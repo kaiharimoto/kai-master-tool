@@ -1,7 +1,7 @@
 //! Solve this turn on the duel page: searched off the frame's thread over a fork as the turn's player sees it, its line opened as
 //! an unsaved replay and never played on the duel in play.
 
-use neue_pages_common as common;
+mod common;
 
 use common::bench::{self, desk, effects, until};
 use common::table::{Table, zone};

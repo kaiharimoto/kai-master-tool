@@ -1,7 +1,7 @@
 //! A duel on two devices: two apps in one test, each with a page, a folder and a duel of its own, over a real socket on this
 //! machine. The host holds the duel; the guest is sent what its own seat sees and asks for its moves.
 
-use neue_pages_common as common;
+mod common;
 /// What ends the socket's reading.
 #[path = "../../neue-net/src/ends.rs"]
 #[allow(dead_code)]

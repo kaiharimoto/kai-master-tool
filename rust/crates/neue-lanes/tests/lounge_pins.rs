@@ -468,8 +468,6 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "if (client.decks.isEmpty()) Words(\"No decks yet.\", quiet = true)",
             "horizontalArrangement = Arrangement.spacedBy(12.dp),",
             "Action(\"Save as file\", { exportNext = d.id; client.ask(LoungeWire.DeckGet(d.id)) })",
-            "Action(if (sure) \"Delete it?\" else \"Delete\", { if (sure) client.ask(LoungeWire.DeckDelete(d.id)) else sure = true }, primary = sure)",
-            "private val BESIDE = 760.dp",
             "val browsing = query.length >= 2 || filter.activeFacetCount > 0",
             "Field(e.name, { e.name = it.take(60) }, Modifier.widthIn(max = 360.dp).weight(1f, fill = false), dense = true)",
             "client.checked?.takeIf { client.rules.isNotEmpty() }?.let { ch ->",

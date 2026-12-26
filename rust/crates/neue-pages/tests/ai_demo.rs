@@ -1,7 +1,7 @@
 //! "What can you do?": a scene plays a step at a time and then sleeps, each scene leads to the next and the last to the box,
 //! and nothing of it asks a model anything.
 
-use neue_pages_common as common;
+mod common;
 
 use common::ai::{DESK, Made, open};
 use common::window::Window;

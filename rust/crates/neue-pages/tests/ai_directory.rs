@@ -2,7 +2,7 @@
 //! was said on either side and never by what was sent beside it, and Back goes from it a step at a time.
 #![allow(clippy::expect_used, clippy::panic)] // A test says what is missing by failing.
 
-use neue_pages_common as common;
+mod common;
 
 use common::ai::{draft, keep, open};
 use common::window::Window;

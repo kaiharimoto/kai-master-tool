@@ -1,7 +1,7 @@
 //! Ai's tools asked what Kotlin's were (`fixtures/tools/`, written by `ToolsFixtureTest`): the same made-up app, the same calls
 //! in the same order, and for each the same answer, line, failure, questions to the person, and changes to the app.
 
-use neue_pages_common as common;
+mod common;
 
 use std::collections::BTreeMap;
 use std::rc::Rc;

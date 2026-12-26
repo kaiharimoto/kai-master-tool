@@ -1,7 +1,7 @@
 //! Speaking to Ai (`AiVoice.kt`): the microphone at the box, talk mode, an answer read aloud, the speech model fetched, and the
 //! one microphone shared with the table, over a voice of the tests' own.
 
-use neue_pages_common as common;
+mod common;
 
 use common::ai::{Made, ai, connected, draft, long, open, show};
 use common::mouth::{Mouth, until};

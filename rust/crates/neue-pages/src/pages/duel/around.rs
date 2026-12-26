@@ -93,7 +93,7 @@ fn waited_for(v: &View<'_>, height: i32, out: &mut Vec<((i32, i32), Node)>) {
     // What a networked table waits on, over its top edge: never a row that pushes the cards down. The other seat's ask
     // stands over it, as Kotlin has them.
     if !v.app.builder.form.phone() {
-        out.extend(online::bar(kit, v.duels, across, true).map(|node| (at, node)));
+        out.extend(online::bar(kit, v.duels, Some(across)).map(|node| (at, node)));
     }
     // A replay neither asks nor ends.
     if v.duels.replay.is_some() {
@@ -146,14 +146,7 @@ fn drawn_out(v: &View<'_>, viewer: Option<i32>, (width, height): (i32, i32), dra
         Modifier::Padding(px(grid.margin), px(grid.margin), px(grid.unit * 2), px(grid.line)),
     ]);
     let inside = match drawer {
-        // A long text runs past a phone's foot: the drawer is scrolled to its end (B1033).
-        Drawer::Card => rails::inspector(v, wide, None)
-            .outside(vec![
-                Modifier::Named(rails::READ.into()),
-                Modifier::FillMaxWidth,
-                Modifier::VerticalScrolled(0, v.app.scrolled(rails::READ)),
-            ])
-            .weighted(1.0, true),
+        Drawer::Card => rails::inspector(v, wide, None),
         Drawer::Log => {
             let head =
                 neue_kit::layout::measure(&header, neue_kit::layout::Constraints::up_to(wide, height)).bounds.height;

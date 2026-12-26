@@ -3,7 +3,7 @@
 
 #![allow(clippy::unwrap_used)]
 
-use neue_pages_common as common;
+mod common;
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
