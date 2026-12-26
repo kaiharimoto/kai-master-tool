@@ -1209,6 +1209,19 @@ class DeckBuilderState(
         }
     }
 
+    /**
+     * Deck [id] was deleted. Undo and Redo bring its cards back as a deck of its own, never saved, and not under the id of the
+     * one that is gone, which the next save would bring back here and on every other device (B1348).
+     */
+    fun goneBehind(id: String) {
+        for (stack in listOf(undoStack, redoStack)) {
+            stack.forEachIndexed { i, entry ->
+                val who = entry.identity?.takeIf { it.id == id } ?: return@forEachIndexed
+                stack[i] = entry.copy(identity = who.copy(id = null))
+            }
+        }
+    }
+
     /** The extended payload with the current breakdown written into it. */
     private fun extendedForWrite() =
         DeckGroupsCodec.write(extended, currentStoredGroups())

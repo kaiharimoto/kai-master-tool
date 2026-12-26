@@ -101,6 +101,38 @@ class WaysBackTest {
         assertEquals(listOf("Lantern"), SidingCodec.read(saved(h).extended).matchups.map { it.name })
     }
 
+    /** B1348: under its old id the next save would bring it back, here and on every other device. */
+    @Test
+    fun undoDoesNotBringBackADeletedDeckUnderItsId() {
+        for (elsewhere in listOf(false, true)) on { h ->
+            h.builder.newDeck()
+            if (elsewhere) {
+                val sync = NeueSyncLocal(h, SeenTimes(File(Files.createTempDirectory("seen").toFile(), "seen.json")) { 0L })
+                assertTrue(sync.apply(SyncedDeck.path(a), null))
+            } else {
+                h.deps.deckRepository.delete(a)
+                h.deckGone(a)
+            }
+            h.builder.undo()
+            assertEquals(null to "First", h.builder.deckId to h.builder.deckName)
+            assertEquals(deck(0), h.builder.deck)
+            assertTrue(h.builder.unkept(), "it is not saved")
+            assertTrue(h.builder.keepStanding())
+            assertNull(h.deps.deckRepository.byId(a))
+            assertTrue(h.builder.deckId != a)
+        }
+    }
+
+    @Test
+    fun theLastDeckDeletedComesBackByUndoAsOneNeverSaved() = on { h ->
+        h.deps.deckRepository.delete(b)
+        h.deps.deckRepository.delete(a)
+        h.deckGone(a)
+        assertTrue(h.builder.deck.isEmpty)
+        h.builder.toast!!.undo!!()
+        assertEquals(null to deck(0), h.builder.deckId to h.builder.deck)
+    }
+
     @Test
     fun theUndoOfACutTakesBackThatCutAlone() = on { h ->
         val (whole, cut, more) = Triple(deck(0), deck(1), deck(2))
