@@ -207,7 +207,7 @@ class DuelBattleTest {
         fun guests(before: DuelGame?, now: DuelGame, was: Attack?) = DuelBattle.arrow(before?.state, now.state, was)
         assertEquals(standing, guests(start, declared, null))
         assertEquals(standing, guests(declared, answered, standing))
-        assertEquals(standing, guests(null, answered, null))
+        assertNull(guests(null, answered, null))
         // Applied by the chip, or by hand to whatever it came to.
         for (made in listOf(DuelAction.Lp(1, delta = -700), DuelAction.Lp(1, set = 3))) {
             val hit = answered.act(made, 0).game
