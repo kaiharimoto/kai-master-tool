@@ -1,6 +1,7 @@
 package com.kaiharimoto.mastertool.core.sync
 
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
 /**
  * One sync (1.0.68): read every device's manifest, decide each item ([SyncPlan]), send blobs before
@@ -20,13 +21,16 @@ class SyncEngine(
     suspend fun run(state: SyncState): Pair<SyncState, SyncReport> {
         // A manifest whose content stamp is the one it had when last read is that same manifest (1.0.92).
         val stamps = if (known != null) store.stamps(Sync.DEVICES) else null
-        val manifests = store.list(Sync.DEVICES).filter { it.endsWith(".json") }.map { name ->
+        // This device's own first: another's that stops the sync may wait for it.
+        val manifests = store.list(Sync.DEVICES).filter { it.endsWith(".json") }.sortedBy { it != "$device.json" }.map { name ->
             if ('/' in name || '\\' in name) throw SyncException("Invalid device filename. Check the sync folder.")
             val stamp = stamps?.get(name)
             known?.get(name, stamp) ?: run {
-                val bytes = store.read("${Sync.DEVICES}/$name") ?: throw SyncException("A device list changed during sync. Try again.")
-                val m = runCatching { decoded(bytes) }
-                    .getOrElse { throw SyncException("Could not read devices/$name. Wait for it to finish syncing and try again.", it) }
+                val there = store.read("${Sync.DEVICES}/$name")
+                // Cut off as it was written: nobody else writes it, so what it said last is written anew (B1161).
+                if (name == "$device.json" && there?.let(::list) == null && there?.let(::newer) != true) return@map listAgain(state)
+                val bytes = there ?: throw SyncException("A device list changed during sync. Try again.")
+                val m = runCatching { decoded(bytes) }.getOrElse { throw SyncException(unread(name, bytes), it) }
                 if (!whole(m)) throw SyncException("Invalid or unsupported device list in devices/$name. Check the other device and sync again.")
                 known?.put(name, stamp, m)
                 m
@@ -37,7 +41,9 @@ class SyncEngine(
         val mine = manifests.filter { it.device == device }.maxByOrNull { it.at }
         val snapshot = local.snapshot()
         val baseItems = GuideHistory.resume(state.items, mine?.takeIf { local.published(it.at) }, snapshot)
-        val remote = GuideHistory.peers(manifests, baseItems, device)
+        // What this device agreed and its own list lacks was cut off it: it is what it was, not gone from the place, nor new.
+        val lacks = mine?.let { m -> baseItems.filterKeys { it !in m.items } }.orEmpty()
+        val remote = GuideHistory.peers(if (lacks.isEmpty()) manifests else manifests + Manifest(device, items = lacks), baseItems, device)
         val steps = SyncPlan.plan(baseItems, snapshot.mapValues { (_, v) -> SyncPlan.LocalMeta(v.hash, v.at) }, remote, device)
 
         // One inventory per pass, shared by sends, merges, active guide repairs and artwork.
@@ -293,6 +299,13 @@ class SyncEngine(
         return SyncState(device, agreed, now) to report
     }
 
+    /** This device's list as it agreed it last, put into the store again. */
+    private suspend fun listAgain(state: SyncState): Manifest {
+        val list = Manifest(device, deviceName, state.lastSync, state.items)
+        store.write("${Sync.DEVICES}/$device.json", Sync.json.encodeToString(Manifest.serializer(), list).encodeToByteArray())
+        return list
+    }
+
     private val ConflictRule.isGuide get() = this == ConflictRule.GUIDE_BOOK || this == ConflictRule.GUIDE_NOTES
 
     /** Two copies made one by the item's rule; null when one side does not read, which is never merged into. */
@@ -328,6 +341,23 @@ class SyncEngine(
         /** Whether [m] is a list this app understands, with nothing in it that no device writes. */
         private fun whole(m: Manifest): Boolean = m.format == Manifest.FORMAT && m.device.isNotBlank() && m.items.values.none {
             it.at == Long.MAX_VALUE || (if (it.deleted) it.hash.isNotEmpty() else !validHash(it.hash))
+        }
+
+        /** Whether [bytes] are a list in a later version's format, which only that version may write over. */
+        private fun newer(bytes: ByteArray): Boolean = runCatching {
+            val format = (Sync.json.parseToJsonElement(bytes.decodeToString(throwOnInvalidSequence = true)) as JsonObject)["format"] as JsonPrimitive
+            format.content.toLong() > Manifest.FORMAT
+        }.getOrDefault(false)
+
+        private val NAME = Regex("\"name\":(\"(?:[^\"\\\\]|\\\\.)*\")")
+
+        /** What is said of another device's list that does not read: whose it is, where its beginning still says so, and what cures it. */
+        private fun unread(name: String, bytes: ByteArray): String {
+            val called = NAME.find(bytes.decodeToString())?.let { m -> runCatching { (Sync.json.parseToJsonElement(m.groupValues[1]) as JsonPrimitive).content }.getOrNull() }
+            val whose = if (called.isNullOrBlank()) "a device's list" else "the list of “$called”"
+            return "Could not read devices/$name, $whose, so nothing was synced. It may still be on its way: try again in a moment. If it " +
+                "stays so, bring Neue up to date on that device and sync there once more, and the list is written anew. If you no longer " +
+                "have that device, delete that file where you sync."
         }
 
         /** The device's list that [bytes] are, or null where no sync can be made with them. */
