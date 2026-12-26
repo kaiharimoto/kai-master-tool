@@ -134,7 +134,8 @@ fn met(
     let set_aside = memory::aside(who.root).map_err(SyncError::Said)?;
     let mut state = memory::read(who.root, at, &mark, who.switched);
     let agreed = state.items.clone();
-    if memory::resume(who.root, &mut state, at, &mark) {
+    if let Some(undone) = memory::resume(who.root, &mut state, at, &mark) {
+        items.undone.replace(undone);
         items.agrees.replace(Some((mark.clone(), state.last_sync)));
     }
     let stores = Stores::begin(who.root, &state.items).map_err(SyncError::Said)?;

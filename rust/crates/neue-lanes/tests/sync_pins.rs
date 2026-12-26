@@ -224,9 +224,10 @@ const PINS: &[(&str, &str, &[&str])] = &[
         &[
             "val stored = runCatching { Sync.json.decodeFromString(SyncState.serializer(), stateFile.readText()) }.getOrNull()",
             "val state = if (stored != null && goesOn) resumed(stored)",
+            "private fun resumed(stored: SyncState): SyncState = SyncTaken.over(stored, lines(was)).also { undone = it.undone }.state",
             "goesOn = stored != null && stored.device.isNotBlank() && holds",
             ".filter { it.device == mark }",
-            "if (over || items[path]?.let(v::newerThan) != false) items[path] = v",
+            "Taken(was, came, onDisk?.lastSync ?: 0, gone)",
             "if (held) carryOver(next)",
             "private val listsFile = File(dir, \"lists.txt\")",
             "fun published(at: Long): Boolean = at.toString() in listsFile.readTextOrNull().orEmpty().lines()",

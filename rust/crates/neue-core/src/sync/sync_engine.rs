@@ -20,6 +20,7 @@ use super::sync::{
 };
 use super::sync_merges;
 use super::sync_plan::{self, LocalMeta, Step};
+use super::taken::Was;
 use crate::ai::memory::ai_memory;
 use crate::backup::paths::guide_deck;
 use crate::json::{self, Element, Object};
@@ -152,7 +153,8 @@ impl SyncEngine<'_> {
         let snapshot = self.local.snapshot()?;
         let mut metas: HashMap<String, LocalMeta> =
             snapshot.iter().map(|(p, i)| (p.clone(), LocalMeta { hash: i.hash.clone(), at: i.at })).collect();
-        let base = guide_history::resume(&state.items, mine.filter(|m| self.local.published(m.at)), &metas);
+        let agreed = self.local.undone(&state.items, &snapshot);
+        let base = guide_history::resume(&agreed, mine.filter(|m| self.local.published(m.at)), &metas);
         // What this device agreed and its own list lacks was cut off it: it is what it was, not gone from the place, nor new.
         let remote = match mine.map(|mine| lacks(mine, &base)).filter(|lacks| !lacks.0.is_empty()) {
             Some(lacks) => {
@@ -613,7 +615,7 @@ impl Pass<'_> {
         }
         if bytes.is_none() && guide_deck(path).is_none() {
             // Said before it is done, where what comes is said after: ended in between, it comes back (B907).
-            self.engine.local.deletes(path, v)?;
+            self.engine.local.deletes(path, v, self.snapshot.get(path).map(Was::of))?;
         }
         match bytes.as_deref().map(|came| self.told(path, came, v)).transpose()?.flatten() {
             Some(whole) if self.misread(path, bytes.as_deref().unwrap_or_default(), v, &whole)? => {

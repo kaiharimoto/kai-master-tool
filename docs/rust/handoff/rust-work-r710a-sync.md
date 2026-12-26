@@ -476,6 +476,9 @@ A batch is worth no more than a moment's work: its lines wait for its last flush
 - Of the lines of a sync that ended early **the last stands, whichever is the newer**, where it was laid over the state that is kept: each
   line says that state's `lastSync` beside the mark. One of another state, or of 1.3.7, says only what is newer, as before. An item that
   waits on the shelf unread gets no line for its deletion.
+- **B1285**: a deletion's line has `was` beside `items`, by path: the sum and the time of what was about to go. `lay_over` hands back what may
+  not have been done, and the engine asks `undone` once it has read what is here: the very same thing there still, the line is passed over
+  and what was agreed before it stands. Said twice, the first one's before is kept. 1.3.7 passes over the field.
 - `two_years.py --full <n> [--full-place]`: a device whose own small disk is full for a day in every other round. It wants root.
 - Four plays so (Rust, today's Kotlin, 1.3.6; and Rust with the synced folder on that disk): 209 rounds, 106 such days, no loss put down to
   the full disk.

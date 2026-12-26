@@ -6,11 +6,13 @@ use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use neue_core::json::parse_strict;
+use neue_core::kotlinx::Map;
 use neue_core::sync::sha256;
 use neue_core::sync::sync::{
     LocalItem, Manifest, SyncError, SyncLocal, SyncReport, SyncState, SyncStore, Version, decode, encode,
 };
 use neue_core::sync::sync_engine::SyncEngine;
+use neue_core::sync::taken::{self, Taken, Undone, Was};
 
 type Files = BTreeMap<String, Vec<u8>>;
 
@@ -27,7 +29,8 @@ struct Device {
     state: RefCell<SyncState>,
     aside: RefCell<Vec<String>>,
     /// What came in a sync that ended early, which the app writes down as it comes.
-    taken: RefCell<Vec<(String, Version)>>,
+    taken: RefCell<Vec<Taken>>,
+    undone: RefCell<Vec<Undone>>,
     /// The lists it put into its store since its state was last saved.
     sent: RefCell<Vec<i64>>,
     /// How many of the store's requests are answered before it goes away.
@@ -90,7 +93,14 @@ impl SyncLocal for Device {
         self.sent.borrow().contains(&at)
     }
     fn took(&self, path: &str, version: &Version) {
-        self.taken.borrow_mut().push((path.into(), version.clone()));
+        self.says(path, version, None);
+    }
+    fn deletes(&self, path: &str, version: &Version, was: Option<Was>) -> Result<(), SyncError> {
+        self.says(path, version, was);
+        Ok(())
+    }
+    fn undone(&self, items: &Map<String, Version>, snapshot: &HashMap<String, LocalItem>) -> Map<String, Version> {
+        taken::stands(items, &self.undone.borrow(), snapshot)
     }
     fn keep_aside(&self, _: &str, bytes: &[u8], from: &str) -> Result<bool, SyncError> {
         self.aside.borrow_mut().push(format!("{from}: {}", String::from_utf8_lossy(bytes)));
@@ -109,11 +119,21 @@ impl Device {
             state,
             aside: RefCell::default(),
             taken: RefCell::default(),
+            undone: RefCell::default(),
             sent: RefCell::default(),
             left: Cell::new(u32::MAX),
             now: Cell::new(1_000),
             falls: Cell::default(),
         }
+    }
+
+    fn says(&self, path: &str, version: &Version, was: Option<Was>) {
+        self.taken.borrow_mut().push(Taken {
+            device: String::new(),
+            items: Map(vec![(path.into(), version.clone())]),
+            last_sync: self.state.borrow().last_sync,
+            was: Map(was.into_iter().map(|was| (path.into(), was)).collect()),
+        });
     }
 
     fn asked(&self) -> Result<(), SyncError> {
@@ -140,10 +160,7 @@ impl Device {
         let device = self.name.to_lowercase();
         let engine = SyncEngine { store: self, local: self, device: &device, device_name: self.name, clock: &clock };
         let mut state = self.state.borrow().clone();
-        for (path, version) in self.taken.borrow().iter() {
-            state.items.0.retain(|(p, _)| p != path);
-            state.items.0.push((path.clone(), version.clone()));
-        }
+        self.undone.replace(taken::lay_over(&mut state, self.taken.borrow().iter().cloned()));
         let (next, report) = engine.run(&state, None)?;
         self.state.replace(next);
         self.taken.borrow_mut().clear();
@@ -1047,6 +1064,57 @@ fn an_app_ended_as_it_deletes_what_came_deleted_takes_nobodys_change_with_it() {
             settled(&all);
             assert_eq!(phone.holds(path).as_deref(), Some(is), "{path}, ended after it: {after}");
         }
+    }
+}
+
+/// B1285: ended before the deletion was done, it is done by the next sync, however often that ends there; and the other one, whose turn had
+/// not come, with it. What the person changed here since stays, and so does what another device made of it meanwhile.
+#[test]
+fn a_deletion_that_was_said_and_not_done_is_done_by_the_next_sync() {
+    let other = "ai/USER.md";
+    for (path, was, is) in [(MEMORY, "- a\n", "- a\n- b\n"), (DECK, r#"{"name":"a"}"#, r#"{"name":"b"}"#)] {
+        for (times, since) in (1..4).flat_map(|times| [(times, "nothing"), (times, "here"), (times, "there")]) {
+            let (desk, tablet) = two(path, was);
+            desk.put(other, Some("- other\n"));
+            settled(&[&desk, &tablet]);
+            desk.put(path, None);
+            desk.put(other, None);
+            desk.sync().expect("sent");
+            carry(&desk, &tablet, |_| true);
+            for _ in 0..times {
+                tablet.falls.set(Some(false));
+                assert!(tablet.sync().is_err());
+            }
+            assert_eq!((tablet.holds(path).as_deref(), tablet.holds(other).is_some()), (Some(was), true));
+            tablet.now.set(tablet.now.get() + 500);
+            desk.now.set(tablet.now.get());
+            match since {
+                "here" => tablet.put(path, Some(is)),
+                "there" => desk.put(path, Some(is)),
+                _ => {}
+            }
+            settled(&[&desk, &tablet]);
+            let left = (since != "nothing").then_some(is);
+            assert_eq!((desk.holds(path).as_deref(), desk.holds(other)), (left, None), "{path}, {times}: {since}");
+        }
+    }
+}
+
+/// B1285: what was deleted, and is here just as it was because the person put it back before the next sync, stays.
+#[test]
+fn what_was_deleted_and_put_back_as_it_was_stays() {
+    for (path, was) in [(MEMORY, "- a\n"), (DECK, r#"{"name":"a"}"#)] {
+        let (desk, tablet) = two(path, was);
+        desk.put(path, None);
+        desk.sync().expect("sent");
+        carry(&desk, &tablet, |_| true);
+        tablet.falls.set(Some(true));
+        assert!(tablet.sync().is_err());
+        assert_eq!(tablet.holds(path), None);
+        tablet.now.set(tablet.now.get() + 500);
+        tablet.put(path, Some(was));
+        settled(&[&desk, &tablet]);
+        assert_eq!(desk.holds(path).as_deref(), Some(was));
     }
 }
 
