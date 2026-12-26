@@ -155,7 +155,7 @@ fn words_are_pasted_into_the_field_that_has_the_keys_and_nowhere_else() {
         host.answer_asks();
     };
     paste(&mut host, Ok(Some("lantern".into())));
-    assert!(asked.borrow().words.is_some(), "no field has the keys, and nothing is looked at");
+    assert!(host.app.builder.query.is_empty() && says(&mut host, "What you copied is not a deck."));
     host.app.builder.search_focused = true;
     paste(&mut host, Ok(Some("reed\tboat\r\nlantern\r\n".into())));
     assert_eq!(host.app.builder.query, "reed boat lantern");
@@ -197,6 +197,26 @@ fn words_are_copied_and_said_to_be_only_once_they_are() {
     asked.borrow_mut().refuses = true;
     ask(&mut host, Ask::Copy { text: "b".into(), said: "Decklist copied as text".into() });
     assert!(says(&mut host, "That could not be copied: it is held") && !says(&mut host, "Decklist copied"));
+}
+
+#[test]
+fn a_deck_copied_elsewhere_is_the_builders_and_anything_else_is_said_to_be_none() {
+    let (mut host, asked) = scene();
+    let cards = host.app.builder.deck.total_cards();
+    for (held, said) in [
+        (None, "What you copied is not a deck."),
+        (Some(Ok(Some("see you on friday".to_string()))), "What you copied is not a deck."),
+        (Some(Err("it is held".to_string())), "The clipboard could not be read: it is held"),
+    ] {
+        asked.borrow_mut().words = held;
+        ask(&mut host, Ask::PasteDeck);
+        assert!(says(&mut host, said) && host.app.builder.deck.total_cards() == cards, "{said}");
+    }
+    host.app.builder.search_focused = true;
+    asked.borrow_mut().words = Some(Ok(Some("#main\n900000001\n".into())));
+    ask(&mut host, Ask::PasteDeck);
+    assert!(says(&mut host, "Imported 1 cards.") && host.app.builder.deck.total_cards() == 1);
+    assert!(host.app.builder.query.is_empty(), "a deck pasted in the search is searched for nowhere");
 }
 
 #[test]

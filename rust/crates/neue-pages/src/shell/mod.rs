@@ -84,6 +84,9 @@ pub(crate) const CLEAR: f32 = 96.0;
 const HELP: &str = "shell:help";
 const PIN: &str = "shell:pin";
 const SEARCH: &str = "shell:search";
+/// How wide the index is out over the page, in dp, where each page also says what is done there. Pinned beside the page it is
+/// the grid's own width and says the names alone: what it takes there is the deck's.
+pub const INDEX_OUT: i32 = 400;
 const THEME: &str = "shell:theme";
 /// A phone's More, which is the window's there and a narrow builder's own on a tablet.
 const MORE: &str = crate::menus::MORE;

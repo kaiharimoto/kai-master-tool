@@ -149,7 +149,7 @@ fn the_index_is_reached_for_at_the_left_and_turns_the_page() {
     let mut window = desk(PageId::Builder);
     window.key("f11");
     let cards = placed(&window, "card:");
-    let rail = neue_kit::tokens::tokens().grid.rail as f32;
+    let rail = neue_pages::shell::INDEX_OUT as f32;
     for (x, is_out) in [(9.0, false), (8.0, true), (rail, true), (rail + SLACK, true), (rail + SLACK + 1.0, false)] {
         window.point((x, 500.0));
         assert_eq!(out(&window), (is_out, false), "{x}");
@@ -203,7 +203,7 @@ fn an_index_pinned_beside_the_page_folds_for_it_and_stands_again() {
 
 #[test]
 fn an_index_held_out_folds_at_a_press_past_it_and_at_no_other() {
-    let rail = neue_kit::tokens::tokens().grid.rail as f32;
+    let rail = neue_pages::shell::INDEX_OUT as f32;
     for wide in [false, true] {
         let mut window = desk(PageId::Builder);
         if wide {

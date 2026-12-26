@@ -127,6 +127,20 @@ pub(super) fn test_hand(app: &mut App, duels: &mut Duels) {
     duels.start(app, &header(vec![mine, across], true, false));
 }
 
+/// Another hand from the deck on a table for one, shuffled afresh: as the builder has the deck now, where it is the one
+/// open there, so a card changed is a card drawn. The hands before it are kept.
+pub(super) fn new_hand(app: &mut App, duels: &mut Duels) {
+    let Some(mut dealt) = duels.game.as_ref().map(|g| g.header.clone()).filter(|h| h.solo) else { return };
+    let b = &app.builder;
+    if let Some(mine) = dealt.seats.first_mut()
+        && mine.deck_id == b.deck_id
+        && !b.deck.main.is_empty()
+    {
+        *mine = seat(&mine.name, &b.deck, b.deck_id.clone(), &b.name);
+    }
+    duels.next_hand(app, &header(dealt.seats, true, false));
+}
+
 /// `saySeated`: a duel for two dealt while Ai still takes its seat's turns, as it was once set to, is said to be one, with a
 /// way to sit at both seats. That it plays is kept from duel to duel, so nothing else here says it (B181).
 fn say_seated(app: &mut App) {
@@ -139,26 +153,6 @@ fn say_seated(app: &mut App) {
     let who = if search { "Search" } else { app.assistant() };
     let note = Note::new(format!("{who} plays {whose} in this duel.")).lasting(12_000);
     app.notes.say(note.with("Play both seats", |app| app.update_settings(|s| s.duel.ai_plays = false)));
-}
-
-/// Another hand from the deck on a table for one, shuffled afresh: as the builder has the deck now, where it is the one
-/// open there, so a card changed is a card drawn. The hand before it comes back from the note.
-pub(super) fn new_hand(app: &mut App, duels: &mut Duels) {
-    let Some(mut dealt) = duels.game.as_ref().map(|g| g.header.clone()).filter(|h| h.solo) else { return };
-    let b = &app.builder;
-    if let Some(mine) = dealt.seats.first_mut()
-        && mine.deck_id == b.deck_id
-        && !b.deck.main.is_empty()
-    {
-        *mine = seat(&mine.name, &b.deck, b.deck_id.clone(), &b.name);
-    }
-    let before = duels.game.clone();
-    duels.start(app, &header(dealt.seats, true, false));
-    let back = move |app: &mut App| {
-        let Some(game) = before.clone() else { return };
-        app.with(|duels: &mut Duels, _| duels.put_back(game));
-    };
-    app.notes.say(Note::new("A new hand.").with("The last one", back));
 }
 
 /// How long each of the app's moves is left to be seen, ms: *Slow* in Ai and combos.

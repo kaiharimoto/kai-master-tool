@@ -18,6 +18,7 @@ use super::rail::turned_by;
 use crate::ai::hands;
 use crate::chessy::stage;
 use crate::desk::{Input, Outcome};
+use crate::menus::Ask;
 use crate::seminars::Seminars;
 
 /// A seminar is being recorded.
@@ -152,7 +153,17 @@ impl Shell {
         if app.covered() || ai_is_written_in(app) {
             return Outcome::default();
         }
+        if paste && self.takes_a_deck(app) {
+            return Outcome::done();
+        }
         self.shown_mut().input(app, drawn, input, time)
+    }
+
+    /// Ctrl V with no field to paste in: a deck copied elsewhere is brought in where decks are. Whether it was asked for.
+    fn takes_a_deck(&self, app: &mut App) -> bool {
+        let here = matches!(self.on, PageId::Builder | PageId::Decks);
+        app.asked.extend(here.then_some(Ask::PasteDeck));
+        here
     }
 
     /// A held row's key gone down: what it starts lasts until the key comes up. One no page holds is done as any other.

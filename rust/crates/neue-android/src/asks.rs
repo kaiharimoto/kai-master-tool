@@ -197,6 +197,8 @@ pub struct Asks {
     given: String,
     /// Whether the clipboard's words are to be pasted where it holds no picture: into Ai's message.
     or_words: bool,
+    /// Whether the clipboard's words were asked for as a deck.
+    for_deck: bool,
     /// The name of the file an export was asked for by, to be said of how it ended; none in an app made again meanwhile.
     exporting: String,
 }
@@ -217,6 +219,7 @@ impl Asks {
             whose: Whose::kept(root),
             given: String::new(),
             or_words: false,
+            for_deck: false,
             exporting: String::new(),
         }
     }
@@ -269,7 +272,14 @@ impl Asks {
                     Some(from) => ask(app, what::SHARE_VIDEO, &name, from),
                     None => host.app.note(format!("{name} could not be shared")),
                 },
-                Ask::PasteWords => ask(app, what::WORDS, "", ""),
+                Ask::PasteWords => {
+                    self.for_deck = false;
+                    ask(app, what::WORDS, "", "");
+                }
+                Ask::PasteDeck => {
+                    self.for_deck = true;
+                    ask(app, what::WORDS, "", "");
+                }
                 Ask::ChoosePicture => ask(app, what::PICTURE, "", ""),
                 Ask::PastePicture => {
                     self.or_words = false;
@@ -432,7 +442,7 @@ impl Asks {
                 host.answered(neue_host::system::Answer::Saved(neue_host::system::Saves::Deck, name, wrote));
             }
             Answer::Ended { ask: from @ (what::COPY | what::WORDS), outcome: ended, name, text } => {
-                clipboard(host, from, ended, (name, text));
+                clipboard(host, (from, std::mem::take(&mut self.for_deck)), ended, (name, text));
             }
             Answer::Ended { ask: what::OPEN_DOCUMENT, outcome: outcome::DONE, name, text }
                 if !matches!(self.whose, Whose::Builder) =>
@@ -607,11 +617,13 @@ fn pinned(host: &mut Host, asked: bool, text: &str) {
     host.pinned(asked);
 }
 
-/// Words put on the clipboard, with the note to say of them, or read from it for the field that has the keys.
-fn clipboard(host: &mut Host, from: i32, ended: i32, (name, text): (String, String)) {
+/// Words put on the clipboard, with the note to say of them, or read from it for the field that has the keys, or as a `deck`.
+fn clipboard(host: &mut Host, (from, deck): (i32, bool), ended: i32, (name, text): (String, String)) {
     if from == what::WORDS {
         say(ASK, &format!("the clipboard's words: {} characters", text.chars().count()));
         match ended {
+            outcome::DONE if deck => host.pasted_deck(&text),
+            outcome::CANCELLED if deck => host.pasted_deck(""),
             outcome::DONE => host.pasted(&text),
             outcome::FAILED => host.app.note(format!("The clipboard could not be read: {text}")),
             _ => {}

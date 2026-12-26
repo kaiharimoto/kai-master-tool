@@ -181,7 +181,10 @@ impl Hands {
         let left = says(self).expect("it has the keys still");
         assert!(!cut.is_empty() && format!("{cut}{left}") == words, "{name}: {cut:?} and {left:?}");
         ctrl(self, "v");
-        assert!(std::mem::take(&mut self.app.asked).contains(&Ask::PasteWords), "{name}: the clipboard is asked for");
+        // The Builder's search takes a deck as well.
+        let asked = std::mem::take(&mut self.app.asked);
+        let paste = |ask: &Ask| matches!(ask, Ask::PasteWords | Ask::PasteDeck);
+        assert!(asked.iter().any(paste), "{name}: the clipboard is asked for");
         self.dispatch(Input::Typed(&cut));
         assert_eq!(says(self).as_deref(), Some(words), "{name}: brought in at the caret");
         ctrl(self, "a");

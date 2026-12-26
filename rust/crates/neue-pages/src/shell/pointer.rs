@@ -1154,8 +1154,7 @@ fn clear_of_veil(drawn: &Drawn<'_>, name: &str) -> bool {
 
 /// How wide the index is where it comes out over the page, in pixels: a finger's is its strip.
 fn index_width(app: &App, drawn: &Drawn<'_>) -> f32 {
-    let grid = tokens().grid;
-    (if app.builder.form.touch() { grid.strip } else { grid.rail }) as f32 * drawn.density
+    (if app.builder.form.touch() { tokens().grid.strip } else { super::rail::width(app) }) as f32 * drawn.density
 }
 
 /// What at `at` opens a menu of its own: the topmost that has one, through what stands on it; none past what is in the way,

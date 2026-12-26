@@ -119,6 +119,7 @@ impl Duels {
             self.ai.ends = Some(session);
         }
         self.forget_answers(true);
+        self.hands = <(Vec<DuelGame>, Vec<DuelGame>)>::default();
         (self.ai.queued, self.ai.asked_turn, self.ai.answer.put_back) = (None, None, false);
     }
 

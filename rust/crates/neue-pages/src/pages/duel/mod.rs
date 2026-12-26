@@ -711,6 +711,8 @@ impl Duel {
         match name {
             bar::NEW => setup::open(app),
             bar::HAND => setup::new_hand(app, duels),
+            bar::HAND_BEFORE => duels.turn_to_hand(true),
+            bar::HAND_AFTER => duels.turn_to_hand(false),
             bar::REPLAYS => library::open(app, duels),
             bar::TABLE => {
                 if let Some(s) = duels.state().cloned() {

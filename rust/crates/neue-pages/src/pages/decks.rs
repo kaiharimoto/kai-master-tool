@@ -20,7 +20,7 @@ use crate::deck_files::{self, Which};
 use crate::desk::{Input, Outcome};
 use crate::faces::{self, Shown, Slot};
 use crate::library::{self, Library};
-use crate::menus::{self, Ask};
+use crate::menus;
 use crate::parts;
 use crate::reader;
 use crate::shell::{App, Bar, Claim, Confirm, Drawn, Field, Menu, Page, PageId, Room, Row};
@@ -170,10 +170,7 @@ impl Page for Decks {
             FIND => {}
             NEW => unsaved::new_deck(app),
             IMPORT if app.builder.form.touch() => app.menu = Some(menus::import_menu(drawn.below(IMPORT))),
-            IMPORT => {
-                app.asked.push(Ask::ImportFile);
-                app.go(PageId::Builder, None);
-            }
+            IMPORT => app.menu = Some(menus::desk_import_menu(drawn.below(IMPORT))),
             ALL => keep_to(app, |_| None),
             _ => return row_chose(app, drawn, name),
         }

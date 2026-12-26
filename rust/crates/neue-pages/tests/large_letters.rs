@@ -107,12 +107,17 @@ fn a_menu_names_every_page_and_lets_its_hints_go_first() {
         let present = said(&window, "Present");
         assert!(!present.is_empty(), "x{letters}: {:?}", window.said());
         // A hint with room for it is there, and none is a sliver of itself.
-        let hints = ["The end boards a deck can make", "Hands judged, cards rated", "The duel simulator", "Search"];
+        let hints =
+            ["The boards a deck can make", "Rate hands to rate your cards", "Play, or draw a practice hand", "Search"];
         for hint in hints.iter().flat_map(|hint| said(&window, hint)) {
             let own = window.hands.kit.width_of(&hint.value, Role::Label) as f32;
             assert!(hint.exact[2] - hint.exact[0] >= own.min(40.0 * 3.0) - 1.0, "x{letters}: {hint:?}");
         }
-        assert!(letters > 1.0 || !said(&window, "The duel simulator").is_empty(), "x{letters}: {:?}", window.said());
+        assert!(
+            letters > 1.0 || !said(&window, "Play, or draw a practice hand").is_empty(),
+            "x{letters}: {:?}",
+            window.said()
+        );
     }
 }
 
@@ -120,7 +125,7 @@ fn a_menu_names_every_page_and_lets_its_hints_go_first() {
 fn a_phone_s_tabs_say_their_pages_whole_and_inside_the_bar() {
     for letters in LETTERS {
         let window = over(UPRIGHT, letters, PageId::Decks);
-        for name in ["Builder", "Decks", "Siding", "Format", "Prep", "Shootout", "Settings"] {
+        for name in ["Builder", "Decks", "Siding", "Format", "Prep", "Duel", "Settings"] {
             let tab = said(&window, name).into_iter().rfind(|r| r.exact[1] > 1_920.0 - 56.0 * 3.0);
             let tab = tab.unwrap_or_else(|| panic!("no tab says {name} at x{letters}"));
             assert!(whole(&window, &tab, Role::Label, 16.0), "{name} at x{letters}: {:?}", tab.exact);

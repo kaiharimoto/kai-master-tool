@@ -124,13 +124,15 @@ fn pictures(sheet: &Sheet<'_>, title: &str, at: usize, plan: &SidePlan, into: bo
         head.push(kit.label(&format!("{gone} no longer in the deck"), true));
     }
     let mut lines = vec![Node::row(kit.px(8.0), Bias::CENTER, head)];
-    if moved.is_empty() {
-        lines.push(kit.words("Nothing yet", false, true));
-        return Node::column(kit.px(6.0), Bias::START, lines);
-    }
     let width = ((room as f32 / kit.density - BETWEEN * (IN_A_ROW - 1.0)) / IN_A_ROW).min(MOST);
     let width = kit.px(width.max(0.0));
     let height = kotlin_round(width as f32 / CARD_RATIO);
+    if moved.is_empty() {
+        // The room of the first row of cards, kept from the start: the deck under the plan does not move from under the
+        // pointer as the first card goes in or out. Not Kotlin's (`docs/usability/siding.md`).
+        lines.push(kit.words("Nothing yet", false, true).outside(vec![Modifier::HeightIn(height, INFINITY)]));
+        return Node::column(kit.px(6.0), Bias::START, lines);
+    }
     let mut copies = Vec::new();
     for (id, n) in moved {
         let has = holds(sheet.model.deck, id, into);

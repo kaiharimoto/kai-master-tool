@@ -7,7 +7,8 @@ use common::table::{NAMES, Table, header, onto, zone};
 use neue_core::board::board_card::DuelPhase;
 use neue_core::duel::action::{Concede, DuelAction, Lp, OpeningRoll, Ping, Propose};
 use neue_core::duel::state::{PileKind, ZoneKind};
-use neue_core::layout::duel_layout::DuelSpot;
+use neue_core::layout::duel_layout::{Asked, DuelLayout, DuelSpot, HAND_CUT, solve};
+use neue_core::layout::form_factor::FormFactor;
 use neue_kit::kit::Role;
 use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Input};
@@ -117,6 +118,85 @@ fn a_duel_dealt_over_another_is_drawn_where_it_lies() {
     }
 }
 
+/// Another hand, and another: `docs/usability/test-hand.md`.
+#[test]
+fn a_new_hand_is_one_press_and_the_ones_before_it_are_kept_as_they_were_left() {
+    let mut t = Table::bare(Form::Desk, (1920, 1080), 1.0);
+    t.click("duel:test");
+    assert!(!t.window.says("Previous hand"), "nothing to go back to yet");
+    let mut left = Vec::new();
+    for i in 0..4 {
+        if i > 0 {
+            t.pass(50);
+            t.click("duel:bar:hand");
+        }
+        t.played("draw");
+        left.push((t.hand(0), t.log()));
+        assert_eq!((left[i].0.len(), t.state().solo), (6, true));
+    }
+    let why = |t: &Table, name: &str| t.window.why_not(name);
+    assert_eq!(why(&t, "duel:bar:hand:after").as_deref(), Some("This is the last hand drawn"));
+    let place = t.window.at("duel:bar:hand:before");
+    for i in [2, 1, 0] {
+        t.click("duel:bar:hand:before");
+        assert!(t.window.says(&format!("Hand {} of 4", i + 1)));
+        assert_eq!(t.window.at("duel:bar:hand:before"), place, "pressed twice in one place, it does one thing");
+        assert_eq!((t.hand(0), t.log()), left[i]);
+    }
+    assert_eq!(why(&t, "duel:bar:hand:before").as_deref(), Some("This is the first hand"));
+    t.click("duel:bar:hand:after");
+    assert_eq!((t.hand(0), t.log()), left[1]);
+    // A new one from the middle loses none of the others.
+    t.click("duel:bar:hand");
+    for i in [3, 2, 1, 0] {
+        t.click("duel:bar:hand:before");
+        assert_eq!((t.hand(0), t.log()), left[i]);
+    }
+    // Another duel is another matter.
+    t.click("duel:bar:new");
+    t.click("duel:setup:deal");
+    assert!(!t.window.says("Previous hand") && !t.window.says("Next hand"));
+}
+
+#[test]
+fn a_new_hand_is_dealt_from_the_deck_as_the_builder_has_it_now() {
+    let mut t = Table::bare(Form::Desk, (1920, 1080), 1.0);
+    t.click("duel:test");
+    t.window.hands.app.builder.deck.main.truncate(12);
+    t.click("duel:bar:hand");
+    assert_eq!(t.pile(0, PileKind::Deck).len(), 7);
+}
+
+#[test]
+fn two_at_the_table_have_no_new_hand() {
+    let mut t = Table::desk();
+    assert!(!t.window.says("New hand"));
+    t.duels(|d, _| assert!(!d.state().expect("a duel").solo));
+}
+
+#[test]
+fn a_phone_has_the_other_hands_on_the_page_or_under_table_and_new_duel_there_too() {
+    for (tall, size) in [(true, (1080, 2400)), (false, (2400, 1080))] {
+        let mut t = Table::bare(Form::Phone { tall }, size, 2.625);
+        t.click("duel:test");
+        let first = t.hand(0);
+        t.pass(50);
+        t.click("duel:bar:hand");
+        assert!(!t.window.has("duel:bar:new"));
+        t.click("duel:bar:table");
+        assert!(t.window.menu().iter().any(|row| row.starts_with("New duel")), "{:?}", t.window.menu());
+        if tall {
+            t.key("escape");
+            assert!(t.window.says("Hand 2 of 2") && t.window.why_not("duel:bar:hand:after").is_some());
+            t.tap("duel:bar:hand:before");
+        } else {
+            assert_eq!(t.window.menu()[0], "Previous hand | Hand 2 of 2");
+            t.choose("Previous hand");
+        }
+        assert_eq!(t.hand(0), first, "upright: {tall}");
+    }
+}
+
 #[test]
 fn a_new_duel_is_a_test_hand_of_the_builders_deck_until_something_else_is_asked() {
     let mut t = Table::bare(Form::Desk, (1920, 1080), 1.0);
@@ -149,39 +229,6 @@ fn both_sides_are_remembered_and_a_friend_is_on_another_device() {
     t.click("duel:setup:who:3");
     assert!(t.window.says("Open a table here") && t.window.says("Join their table"));
     assert!(!t.window.says("Shuffle and draw"));
-}
-
-#[test]
-fn a_new_hand_is_one_press_and_the_last_one_comes_back() {
-    let mut t = Table::bare(Form::Desk, (1920, 1080), 1.0);
-    t.click("duel:test");
-    t.played("draw");
-    let (first, log) = (t.hand(0), t.log());
-    let id = t.duel().game.as_ref().expect("a hand").header.id.clone();
-    t.pass(5);
-    t.click("duel:bar:hand");
-    assert_eq!((t.hand(0).len(), t.state().solo), (5, true));
-    assert_ne!(t.log(), log);
-    assert_eq!(t.note(), "A new hand.");
-    t.click("shell:note");
-    assert_eq!((t.hand(0), t.log()), (first, log));
-    assert_eq!(t.duel().game.as_ref().expect("a hand").header.id, id);
-}
-
-#[test]
-fn a_new_hand_is_dealt_from_the_deck_as_the_builder_has_it_now() {
-    let mut t = Table::bare(Form::Desk, (1920, 1080), 1.0);
-    t.click("duel:test");
-    t.window.hands.app.builder.deck.main.truncate(12);
-    t.click("duel:bar:hand");
-    assert_eq!(t.pile(0, PileKind::Deck).len(), 7);
-}
-
-#[test]
-fn two_at_the_table_have_no_new_hand() {
-    let mut t = Table::desk();
-    assert!(!t.window.says("New hand"));
-    t.duels(|d, _| assert!(!d.state().expect("a duel").solo));
 }
 
 #[test]
@@ -1186,4 +1233,32 @@ fn a_crowded_bars_seat_and_replays_are_in_its_menu() {
         assert!(menu.iter().any(|row| row.contains("Sit at the other seat")), "{menu:?}");
         assert_eq!(menu.iter().any(|row| row.contains("Replays")), there, "{menu:?}");
     }
+}
+
+/// On a phone the near hand is read whole, unless the other's is drawn across from it (`docs/usability/phone.md`).
+#[test]
+fn a_phones_hand_stands_whole_over_the_windows_edge() {
+    for (width, height, two_sided) in
+        [(390.0, 600.0, false), (390.0, 640.0, true), (700.0, 280.0, false), (700.0, 280.0, true)]
+    {
+        let ask = |cut| {
+            let form = FormFactor::Phone;
+            solve(&Asked { width, height, two_sided, form, bottom: 0, want_rails: true, column: false, cut })
+        };
+        let (was, now) = (ask(HAND_CUT), ask(0.0));
+        let hand = |l: &DuelLayout| l.get(DuelSpot::Hand(0)).expect("a hand");
+        assert!(hand(&was).bottom() > height, "Kotlin's fifth");
+        if now.get(DuelSpot::Hand(1)).is_none() {
+            assert!(hand(&now).bottom() <= height + 0.01, "{} of {height}", hand(&now).bottom());
+            assert!(now.card >= was.card * 0.93, "{} for {}", now.card, was.card);
+            // Upright there is height to spare, and the hand is the larger for it.
+            assert!(height < width || now.hand_card > was.hand_card * 1.2, "{} for {}", now.hand_card, was.hand_card);
+        }
+        assert!(now.field.top >= 0.0 && now.field.bottom() <= hand(&now).top);
+    }
+    let mut t = Table::bare(Form::Phone { tall: true }, (1080, 2400), 2.625);
+    t.click("duel:test");
+    let layout = t.duel().layout.borrow();
+    let l = layout.as_ref().expect("a table");
+    assert!(l.get(DuelSpot::Hand(0)).expect("a hand").bottom() <= l.height + 0.01);
 }
