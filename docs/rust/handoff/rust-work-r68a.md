@@ -485,11 +485,13 @@ Read on Linux, in the same unhurried night of 12 hours, with counters that were 
   all that waits). Reviewer A measured 90 s without it, and a close ended before the World's text was kept. The worst now is some 11 s, measured, with all of it kept
   that lies in files, and the deck in `recovered/`. A copy that was refused is named in the last line.
 - **A deck's first save** is known to have landed or not by all that come after it, so one refused behind it no longer takes its id away, which made a second deck.
+- **Duplicate** goes the same way (`library::duplicates`): the copy stands among the decks at once, its row and files are written by the library's thread, and only
+  then is it said to be made. Where one of them is refused the row goes again, what was written of it too, and a note says why. A close waits for it.
 - **What the person is told**: a close that waits longer than a second says "Keeping your work: the drive is slow." on the window and in its title. Where not all
   could be kept in time the next start says so. A folder that is dead takes no last line, so an empty file in the system's own temporary folder
   (`neue-closed-` and the run's start) says that the run was closed, and the next start counts no crash.
 - **What the last line names**: also the World's editor, the slides, the seminar and the words typed to Ai, in Kotlin's words, each refused or not in time.
-- **Still so**: the first opening of Duel, World, Shootout and Present, opening another deck and *Duplicate* use the disk on the window's thread
+- **Still so**: the first opening of Duel, World, Shootout and Present and opening another deck use the disk on the window's thread
   (`LATER.md` has what each costs). While the app is open nobody is told that a drive sleeps. On a phone the close and going out of sight wait without an end,
   as they did; the system ends such an app by itself. Neither a Mac nor Windows was tried.
 - **Not measured anew**: how long the window is held on a stick and on a laptop's disk with this in. What it waits for by itself is 40 ms at most (`PATIENCE`), as

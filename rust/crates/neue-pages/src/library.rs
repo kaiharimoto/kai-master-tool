@@ -111,13 +111,23 @@ pub(crate) struct Every {
     /// None until they were read once: there may be some, and nobody is told that there are none.
     last: Option<Vec<StoredDeck>>,
     asked: Option<Asked<Option<Vec<StoredDeck>>>>,
+    /// Copies on their way, which stand among them ([`duplicates`]).
+    copies: Vec<Copying>,
     /// How often some came after whoever asked for them had gone on.
     came: u64,
 }
 
-/// Every saved deck, the last changed first; none where they cannot be read, and what was read before stands. `known`: those that
-/// just came, and no others.
+/// Every saved deck, the last changed first, and before them the copies that are on their way; none where they cannot be read, and what
+/// was read before stands. `known`: those that just came, and no others.
 pub(crate) fn every(app: &mut App, known: bool) -> Option<Vec<StoredDeck>> {
+    let mut all = every_kept(app, known)?;
+    let copies = app.every.copies.iter().map(|copying| &copying.copy);
+    let new: Vec<StoredDeck> = copies.filter(|copy| all.iter().all(|d| d.entry.id != copy.entry.id)).cloned().collect();
+    all.splice(0..0, new.into_iter().rev());
+    Some(all)
+}
+
+fn every_kept(app: &mut App, known: bool) -> Option<Vec<StoredDeck>> {
     let Some(library) = &mut app.library else { return Some(Vec::new()) };
     if !library.waits_for_nobody() {
         return decks::all(library).ok();
@@ -653,56 +663,156 @@ pub fn keep_standing(app: &mut App) -> bool {
     }
 }
 
+/// A copy of a deck that was asked for and not heard of yet: how it stands in the lists until then, what it is a copy of, and what
+/// comes of it.
+pub(crate) struct Copying {
+    copy: StoredDeck,
+    /// The id of what it is a copy of, and its name.
+    source: String,
+    of: String,
+    asked: Asked<Result<(), String>>,
+}
+
 /// The deck called `id` duplicated (`duplicate`): a copy after its name, with its payload, its notes, its covers and its
-/// version. Its new id.
+/// version. Its new id, once all of it is kept.
 ///
 /// # Errors
 ///
 /// The library cannot be written, said in words.
 pub fn duplicate(app: &mut App, id: &str) -> Result<String, String> {
-    let library = app.library.as_deref().ok_or("there is no library")?;
-    let stored = decks::by_id(library, id).map_err(|why| why.to_string())?.ok_or("the deck is gone")?;
-    let (entry, copy) = (&stored.entry, new_id());
-    decks::save(
-        library,
-        &copy,
-        &format!("{} copy", entry.name),
-        &entry.deck,
-        stored.extended.as_ref(),
-        &entry.notes,
-        now(),
-    )
-    .map_err(|why| why.to_string())?;
-    carry(app, id, &copy);
-    let own = covers(app, id).to_vec();
-    if !own.is_empty() {
-        set_covers(app, &copy, Some(own));
+    let copying = copies(app, id)?;
+    let came = copying.asked.within(Duration::MAX);
+    copied(app, &copying, came)
+}
+
+/// The same for the person, who does not wait for a slow drive: the copy stands among the decks at once, and it is said to be made
+/// when it is ([`copies_heard`]).
+pub fn duplicates(app: &mut App, id: &str) {
+    match copies(app, id) {
+        Ok(copying) => match copying.asked.within(PATIENCE) {
+            Answer::Waits => app.every.copies.push(copying),
+            came => _ = copy_said(app, &copying, came),
+        },
+        Err(why) => app.note(format!("{NOT_DUPLICATED}: {why}")),
     }
-    Ok(copy)
+    reread(app);
+}
+
+const NOT_DUPLICATED: &str = "The deck was not duplicated";
+
+/// The copies that are made by now said, and those that could not be taken from the lists again. Whether there were any, and whether
+/// all of them are kept.
+pub fn copies_heard(app: &mut App) -> Option<bool> {
+    let (mut any, mut kept) = (false, true);
+    for copying in std::mem::take(&mut app.every.copies) {
+        match copying.asked.now() {
+            Answer::Waits => app.every.copies.push(copying),
+            came => {
+                kept &= copy_said(app, &copying, came);
+                any = true;
+            }
+        }
+    }
+    if any {
+        reread(app);
+    }
+    any.then_some(kept)
+}
+
+/// Whether a copy is still being made.
+pub fn copies_wait(app: &App) -> bool {
+    !app.every.copies.is_empty()
+}
+
+fn copy_said(app: &mut App, copying: &Copying, came: Answer<Result<(), String>>) -> bool {
+    let made = copied(app, copying, came);
+    let kept = made.is_ok();
+    app.note(match made {
+        Ok(_) => format!("Duplicated \u{201c}{}\u{201d}", copying.of),
+        Err(why) => format!("{NOT_DUPLICATED}: {why}"),
+    });
+    kept
+}
+
+/// The copy of the deck called `id` asked of the library's own thread, its row and then every file that goes with it. Where one of
+/// them is refused the row is taken out again.
+fn copies(app: &mut App, id: &str) -> Result<Copying, String> {
+    let held = app.held::<Library>().and_then(|library| library.deck(id)).cloned();
+    let library = app.library.as_mut().ok_or("there is no library")?;
+    // As the page has it; the thread reads it anew.
+    let stored = match held {
+        Some(stored) => stored,
+        None => decks::by_id(library, id).map_err(|why| why.to_string())?.ok_or("the deck is gone")?,
+    };
+    let (of, at, new) = (stored.entry.name.clone(), now(), new_id());
+    let entry =
+        DeckEntry { id: new.clone(), name: copy_name(&of), created_at: at, updated_at: at, ..stored.entry.clone() };
+    let copy = StoredDeck { entry, ..stored };
+    let (from, root, cards) = (id.to_string(), app.folder.clone(), Arc::clone(&app.builder.cards));
+    let asked = library.ask_each(move |library| {
+        let stored = decks::by_id(library, &from).map_err(|why| why.to_string())?.ok_or("the deck is gone")?;
+        let (entry, extended) = (&stored.entry, stored.extended.as_ref());
+        decks::save(library, &new, &copy_name(&entry.name), &entry.deck, extended, &entry.notes, at)
+            .map_err(|why| why.to_string())?;
+        let carried = root.map_or(Ok(()), |root| carry_in(library, &root, &cards, &from, &new));
+        if carried.is_err() {
+            let _ = decks::delete(library, &new);
+        }
+        carried
+    });
+    Ok(Copying { copy, source: id.to_string(), of, asked })
+}
+
+fn copy_name(of: &str) -> String {
+    format!("{of} copy")
+}
+
+/// What came of a copy: its covers are chosen as its source's, or what was kept for it by then goes.
+fn copied(app: &mut App, copying: &Copying, came: Answer<Result<(), String>>) -> Result<String, String> {
+    let (id, from) = (copying.copy.entry.id.clone(), &copying.source);
+    match came {
+        Answer::Came(Ok(())) => {
+            let own = covers(app, from).to_vec();
+            if !own.is_empty() {
+                set_covers(app, &id, Some(own));
+            }
+            Ok(id)
+        }
+        Answer::Came(Err(why)) => {
+            gone(app, &id);
+            Err(why)
+        }
+        Answer::Waits | Answer::Never => {
+            gone(app, &id);
+            Err("it broke down".into())
+        }
+    }
 }
 
 /// What goes with a copy (`carryMeasurements`, `carryLearning`): it begins as its source's version, and takes its
-/// Shootout's hands and, while Ai is on, what Ai learned of it. The goldfish's runs, the Mapper's library and the combos go too in
-/// Kotlin; each joins here with its page.
+/// Shootout's hands and what Ai learned of it. The goldfish's runs, the Mapper's library and the combos go too in
+/// Kotlin; each joins here with its page. What the folder will not take is only not carried.
 pub(crate) fn carry(app: &App, from: &str, to: &str) {
     let (Some(library), Some(root)) = (&app.library, &app.folder) else { return };
+    let _ = carry_in(library, root, &app.builder.cards, from, to);
+}
+
+/// The same with what it needs of the app alone, on whatever thread.
+fn carry_in(library: &Database, root: &DataRoot, cards: &CardIndex, from: &str, to: &str) -> Result<(), String> {
     let by_id = |id: &str| decks::by_id(library, id).ok().flatten();
-    let Some(copy) = by_id(to) else { return };
+    let Some(copy) = by_id(to) else { return Ok(()) };
     let source = by_id(from);
-    let find = |id: CardId| app.builder.cards.by_id(id);
-    let known = !app.builder.cards.cards().is_empty();
+    let find = |id: CardId| cards.by_id(id);
+    let known = !cards.cards().is_empty();
     let cards: Option<deck_versions::Cards<'_, '_>> = if known { Some(&find) } else { None };
     if let (true, Some(source)) = (known, &source) {
         record(root, &of_entry(&source.entry), cards);
     }
     let print = source.map(|s| neue_core::ai::evidence::ledger::fingerprint(&s.entry.deck, cards));
     let saved = Saved { at: now(), parent_deck: Some(from), parent_print: print.as_deref(), ..of_entry(&copy.entry) };
-    record(root, &saved, cards);
-    shelf::carry(app, from, to);
-    crate::shootout::carry(app, from, to);
-    if app.settings().ai.enabled {
-        crate::tools::carry_learning(app, from, to);
-    }
+    let versioned = record(root, &saved, cards) || copy.entry.deck.main.is_empty() || !versions(root, to).is_empty();
+    let versioned = if versioned { Ok(()) } else { Err("its first version could not be written".to_string()) };
+    versioned.and(shelf::carry(root, from, to)).and(crate::shootout::carry(root, from, to))
 }
 
 /// The cards chosen for a deck's cover (`prefs.covers`).
@@ -742,6 +852,8 @@ pub fn delete(app: &mut App, id: &str) -> Result<(), String> {
 /// of its web or with it (B426). Everything kept for it goes too, and the builder never stays on it, where the next save would
 /// bring it back.
 pub(crate) fn gone(app: &mut App, id: &str) {
+    // A copy deleted before it was heard of is not said to be made.
+    app.every.copies.retain(|copying| copying.copy.entry.id != id);
     forget(app, id);
     let settings = app.settings();
     if settings.default_deck_id.as_deref() == Some(id) || settings.covers.0.iter().any(|(deck, _)| deck == id) {

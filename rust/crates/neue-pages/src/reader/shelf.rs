@@ -117,6 +117,10 @@ pub fn there(app: &App, path: &str) -> bool {
 /// The window keeps nothing, or the folder would not take it: in the words said to the person.
 pub fn write(app: &App, path: &str, text: &str) -> Result<(), String> {
     let Some(root) = &app.folder else { return Err("This window keeps nothing, so nothing was saved.".to_string()) };
+    write_in(root, path, text)
+}
+
+fn write_in(root: &DataRoot, path: &str, text: &str) -> Result<(), String> {
     let path = placed(path);
     let folder = path.rsplit_once('/').map_or("ai", |(folder, _)| folder);
     let kept = root.create_dir(folder).and_then(|()| root.write(&path, text.as_bytes()));
@@ -299,12 +303,18 @@ pub fn forget(app: &App, deck: &str) {
 }
 
 /// `carryLearning`: a copy of a deck takes what was learned of it, and never in the place of something it has.
-pub fn carry(app: &App, from: &str, to: &str) {
+///
+/// # Errors
+///
+/// The first file the folder would not take, in words: the rest are written all the same.
+pub fn carry(root: &DataRoot, from: &str, to: &str) -> Result<(), String> {
+    let mut all_kept = Ok(());
     if from == to {
-        return;
+        return all_kept;
     }
+    let read = |path: &str| String::from_utf8(root.read(&placed(path)).ok()?).ok();
     for (source, copy) in deck_learning::carried(from, to) {
-        let Some(text) = read(app, &source).filter(|_| read(app, &copy).is_none()) else { continue };
+        let Some(text) = read(&source).filter(|_| read(&copy).is_none()) else { continue };
         // What names its deck is made to name the copy.
         let text = if source == session_report::path(from) {
             let mut all = session_report::read(Some(&text));
@@ -318,7 +328,7 @@ pub fn carry(app: &App, from: &str, to: &str) {
         } else {
             text
         };
-        // Each is a copy of a file that is still there: one that will not be written is only not carried.
-        let _ = write(app, &copy, &text);
+        all_kept = all_kept.and(write_in(root, &copy, &text));
     }
+    all_kept
 }
