@@ -144,6 +144,9 @@ pub struct LoungeHost {
     sent_to: HashMap<String, usize>,
     /// Whoever has their own Deck open on their screen: the duel and the seat it is open at, and nothing at any other.
     looks: HashMap<String, (String, i32)>,
+    /// How much waits for each member, as their page says when they sit down: theirs at whatever seat they are, and kept while they are
+    /// away. None for the default.
+    windows: HashMap<String, String>,
     /// The last move each member asked for that was answered: kept while they are away, so that their page knows what was lost.
     heard: HashMap<String, i32>,
     /// Why that move was not made, where it was refused: the answer goes with a line that dies.
@@ -247,6 +250,7 @@ impl LoungeHost {
             seen: HashMap::new(),
             sent_to: HashMap::new(),
             looks: HashMap::new(),
+            windows: HashMap::new(),
             heard: HashMap::new(),
             unmade: HashMap::new(),
             awake: None,
@@ -328,6 +332,7 @@ impl LoungeHost {
         self.tables = HashMap::new();
         self.seen = HashMap::new();
         self.sent_to = HashMap::new();
+        self.windows = HashMap::new();
         self.heard = HashMap::new();
         self.unmade = HashMap::new();
         self.awake = None;
@@ -372,6 +377,7 @@ impl LoungeHost {
             // Someone whose seat is still held is not gone yet.
             if self.lounge.seat_of(&id).is_none() {
                 self.away.remove(&id);
+                self.windows.remove(&id);
                 self.heard.remove(&id);
                 self.unmade.remove(&id);
                 self.change(&LoungeAsk::Leave { id });
@@ -549,6 +555,7 @@ impl LoungeHost {
         let none = gone.iter().find(|(id, _)| self.deck_ids(id).is_empty());
         if let Some(id) = none.or(gone.first()).map(|(id, _)| (*id).clone()) {
             self.away.remove(&id);
+            self.windows.remove(&id);
             self.heard.remove(&id);
             self.unmade.remove(&id);
             self.change(&LoungeAsk::Leave { id });
@@ -616,6 +623,7 @@ impl LoungeHost {
         self.sessions.retain(|(_, m)| m != who);
         self.seen.remove(who);
         self.away.remove(who);
+        self.windows.remove(who);
         self.heard.remove(who);
         self.unmade.remove(who);
         self.known.retain(|k| k.id != who);
@@ -984,19 +992,39 @@ impl LoungeHost {
         self.kept.push((format!("Lounge \u{b7} {room} \u{b7} {}", names.join(" v ")), game));
     }
 
+    /// Every seat of a duel is asked about as much as whoever sits there chose: a seat may be another's since.
+    fn asks_as_chosen(&mut self) {
+        for (room, t) in &mut self.tables {
+            let Some(room) = self.lounge.room(Some(room.as_str())) else { continue };
+            for (seat, was) in room.seats.iter().zip(t.windows.iter_mut()) {
+                let theirs = seat.member.as_ref().and_then(|member| self.windows.get(member));
+                let theirs = theirs.map_or(duel_wire::ACTIVATIONS, String::as_str);
+                if was != theirs {
+                    *was = theirs.to_string();
+                }
+            }
+        }
+    }
+
     /// What a player sets for their own screen alone: how much waits for them, which nobody is sent, and their own Deck laid open
     /// or shut, which they are answered. Said again, it is nothing: nobody has the table worked out for them by it.
     fn own_table(&mut self, session: u64, me: &str, wire: &Wire, around: &Around<'_>) {
+        // Said as they sit down, before there is a duel (B1289).
+        if let Wire::SetWindows(w) = wire {
+            if duel_wire::ALL.contains(&w.windows.as_str()) {
+                self.windows.insert(me.into(), w.windows.clone());
+            }
+            return self.asks_as_chosen();
+        }
         let Some((room, seat)) = self.lounge.seat_of(me).map(|(room, seat)| (room.id.clone(), seat)) else {
             return self.send(session, no_move(0, "Sit down to play"));
         };
-        let Some(t) = self.tables.get_mut(&room) else {
+        let Some(t) = self.tables.get(&room) else {
             let why = "No duel is on at this table yet: both players get ready";
             return self.send(session, no_move(0, why));
         };
         let seat = i32::try_from(seat).unwrap_or(0);
         let look = match wire {
-            Wire::SetWindows(w) => return *t = t.set_windows(seat, &w.windows),
             Wire::Look(look) => look.open.then(|| (t.game.header.id.clone(), seat)),
             _ => return,
         };
@@ -1087,12 +1115,14 @@ impl LoungeHost {
     /// `push()`: everyone sent what changed: the Lounge, each member's place at the table, and each room's duel as each member
     /// there may see it: the whole log to whoever just sat down or came back, only the new lines to everyone else.
     fn push(&mut self, around: &Around<'_>) {
+        self.asks_as_chosen();
         self.drive_ai(around);
         // A duel the table has ended is written down once, whether or not anyone presses End.
         for room in self.dirty.clone() {
             self.note_ended(&room, around, false, true);
         }
         // Another game of a match may have been dealt by that.
+        self.asks_as_chosen();
         self.drive_ai(around);
         // Whether Ai can play here at all, said to everyone: a room that allows it is no use if this computer cannot.
         let lounge = Lounge { ai_off: self.ai_unavailable(around), ..self.lounge.clone() };

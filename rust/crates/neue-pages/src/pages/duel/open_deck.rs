@@ -68,6 +68,9 @@ impl Duels {
     /// Another link: the host knows nothing of what lies open here, and is told again.
     pub(crate) fn looks_again(&mut self) {
         self.net.asks.back();
+        if let Some(room) = &mut self.net.room {
+            room.says_again();
+        }
         if self.net.deck.open {
             self.net.say(&Wire::Look(Look { open: true }));
         }

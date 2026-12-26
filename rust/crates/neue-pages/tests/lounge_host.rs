@@ -1567,6 +1567,36 @@ fn what_a_player_sets_for_their_own_screen_is_sent_to_nobody_else() {
     assert_eq!(l.last(ASH, update).waiting_for, Some(1), "and it holds");
 }
 
+/// B1289: a player's page says how much waits for them as they sit down, before there is a duel. It was refused, and the duel dealt
+/// asked them as it asks everybody; and whoever took a seat was asked as the one before them chose.
+#[test]
+fn how_much_waits_is_whoevers_who_sits_there() {
+    let chooses = |l: &mut Lounge, who: u64, windows: &str| {
+        l.took(who);
+        l.say(who, &LoungeWire::Table(Table { wire: Wire::SetWindows(SetWindows { windows: windows.into() }) }));
+        assert!(l.took(who).is_empty(), "nothing is said to it");
+    };
+    let mut l = Lounge::new();
+    let decks = l.table();
+    chooses(&mut l, MIRA, ALWAYS);
+    chooses(&mut l, MIRA, "a word of nobody's");
+    l.deals(&decks);
+    l.opens();
+    let asked = |l: &mut Lounge, to: i32| {
+        l.does(ASH, vec![life(0, to)]);
+        l.last(ASH, update).waiting_for
+    };
+    assert_eq!(asked(&mut l, 7000), Some(1), "every move waits for her");
+    l.does(MIRA, vec![DuelAction::Answer(Answer { seat: 1, respond: false })]);
+    // The seat is another's, who chose nothing.
+    l.say(MIRA, &LoungeWire::Enter(Enter { room: None }));
+    let (noa, _) = l.joins(KIM + 10, "Noa");
+    let room = l.room();
+    l.say(KIM + 10, &LoungeWire::Sit(Sit { seat: 1, room: Some(room) }));
+    assert_eq!(l.host.lounge.rooms[0].seats[1].member.as_ref(), Some(&noa));
+    assert_eq!(asked(&mut l, 6000), None);
+}
+
 /// B1271: a duel's record is a file of its id's name, and two rooms may be dealt in one millisecond.
 #[test]
 fn rooms_dealt_at_once_have_a_duel_of_their_own_each() {
