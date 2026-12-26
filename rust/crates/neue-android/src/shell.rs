@@ -462,6 +462,39 @@ fn kept_first(app: &AndroidApp, root: &DataRoot, fonts: &Fonts, waited: &mut Wai
     }
 }
 
+/// What a frame's time went on, for the walk's log: said of one that takes longer than a person takes for at once.
+struct Spent {
+    since: Instant,
+    on: Vec<(&'static str, Duration)>,
+}
+
+impl Spent {
+    /// The longest a frame may take and nothing is said of it.
+    const LONG: Duration = Duration::from_millis(100);
+
+    fn begins() -> Self {
+        Self { since: Instant::now(), on: Vec::new() }
+    }
+
+    /// The time since the last was spent on `what`.
+    fn on(&mut self, what: &'static str) {
+        let now = Instant::now();
+        self.on.push((what, now - self.since));
+        self.since = now;
+    }
+
+    fn said(&self, frame: u32) {
+        let long: Duration = self.on.iter().map(|(_, took)| *took).sum();
+        if long > Self::LONG {
+            log::say_walk(SURFACE, || {
+                let parts: Vec<String> =
+                    self.on.iter().map(|(what, took)| format!("{what} {}", took.as_millis())).collect();
+                format!("frame {frame} took {} ms: {}", long.as_millis(), parts.join(", "))
+            });
+        }
+    }
+}
+
 /// Android told that a frame stands on the surface, where it waits for one. One that was not put there is not said.
 fn tells_drawn(app: &AndroidApp) {
     if platform::REDRAW.swap(false, Ordering::SeqCst) {
@@ -1455,21 +1488,27 @@ impl Shell {
     /// One frame: the paper over the whole window, the page inside the system bars, then put on the screen.
     fn draw(&mut self) {
         self.owed = false;
+        let mut spent = Spent::begins();
         let Some((left, top)) = self.measure() else { return };
         if self.host.lay_out().is_none() {
             return;
         }
+        spent.on("laid out");
         self.say_layout(left, top);
         self.say_note();
         let Some(paper) = self.host.laid().map(|laid| laid.kit.colors.paper) else { return };
         let (Some(gl), Some(target)) = (self.gl.as_mut(), self.target.as_mut()) else { return };
+        spent.on("told the log");
         let canvas = target.skia.canvas();
         neue_kit::grounds::page(canvas, paper, None);
         canvas.save();
         canvas.translate((left as f32, top as f32));
         self.host.paint(canvas);
         target.skia.canvas().restore();
+        spent.on("painted");
+        // Where Skia makes the programs of whatever is drawn for the first time, and hands the pictures over.
         gl.skia.flush_and_submit();
+        spent.on("handed over");
         self.frames += 1;
         crashes::drew();
         // Read back twice a surface: the paper of its first frame, and the first card's picture in the first frame
@@ -1482,12 +1521,14 @@ impl Shell {
             self.pictured = true;
             read.push_str(&format!("; {}", self.read_picture((left, top))));
         }
-        let Some(gl) = self.gl.as_mut() else { return };
-        let Some(target) = self.target.as_ref() else { return };
+        spent.on("read back");
+        let (Some(gl), Some(target)) = (self.gl.as_mut(), self.target.as_ref()) else { return };
         match gl.present(target) {
             Ok(()) => tells_drawn(&self.app),
             Err(why) => say(FRAME, &why),
         }
+        spent.on("shown");
+        spent.said(self.frames);
         // The walk's alone: it says what is searched for, and counting the results is work for every frame.
         if !log::is_watched() {
             return;
