@@ -65,6 +65,8 @@ const LEAST: f32 = 540.0;
 const SWITCH: f32 = 208.0;
 /// A phone's bar has Undo and Redo of its own from this many dp up.
 const PHONE_UNDO: f32 = 316.0;
+/// The least of a phone's bar that the deck's name keeps, in dp.
+const NAME_LEAST: f32 = 64.0;
 
 impl Page for Builder {
     fn id(&self) -> PageId {
@@ -782,7 +784,13 @@ fn phone_bar(kit: &Kit, app: &App, writing: Option<&Writing>, room: f32) -> Node
         .with(Modifier::Editable(said.to_string()))
         .pressing(renames());
     let under = if app.syncing { kit.label("Sync", true) } else { legality::standing(kit, state, None) };
-    let mut items = vec![Node::column(0, Bias::START, vec![named, under]).weighted(1.0, true), guide(kit, app)];
+    let mut items = vec![Node::column(0, Bias::START, vec![named, under]).weighted(1.0, true)];
+    // Before the deck's name has no room, the guide gives way: Decks has it too.
+    let left = room * kit.density * kit.text_scale.max(1.0);
+    let taken = kit.width_of("Guide", Role::Text) + kit.px(NAME_LEAST + grid.phone_gutter as f32);
+    if left >= taken as f32 {
+        items.push(guide(kit, app));
+    }
     if room >= PHONE_UNDO {
         items.push(Node::row(0, Bias::CENTER, Vec::from(undo_redo(kit, app))));
     }

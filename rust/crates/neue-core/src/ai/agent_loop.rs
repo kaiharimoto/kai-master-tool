@@ -578,6 +578,17 @@ fn writable(mut turn: ChatTurn) -> (Option<ChatTurn>, HashMap<String, String>) {
     (Some(turn), refused)
 }
 
+const NOT_RUN: &str = "Not run: the answer ended before it ran.";
+const STOPPED: &str = "Stopped by the person before it ran.";
+const BY_STOP: &str = "Interrupted while it ran, by the person's Stop";
+
+/// `AgentLoop.endedThere(r)`: whether `r` is what a call was told whose answer the model or the person ended: nothing broke off, and
+/// there is no rest.
+#[must_use]
+pub fn ended_there(r: &ToolResult) -> bool {
+    r.is_error && (r.content == NOT_RUN || r.content == STOPPED || r.content.starts_with(BY_STOP))
+}
+
 /// `AgentLoop.unanswered(call, ran, running, stopped)`: what a call that never got its result is told.
 #[must_use]
 pub fn unanswered(call: &ToolUse, ran: Option<&ToolResult>, running: bool, stopped: bool) -> ToolResult {
@@ -586,13 +597,13 @@ pub fn unanswered(call: &ToolUse, ran: Option<&ToolResult>, running: bool, stopp
     }
     let content = if running {
         format!(
-            "Interrupted while it ran{}: some of its effect may have happened. Check the app's state before doing it again.",
-            if stopped { ", by the person's Stop" } else { "" }
+            "{}: some of its effect may have happened. Check the app's state before doing it again.",
+            if stopped { BY_STOP } else { "Interrupted while it ran" }
         )
     } else if stopped {
-        "Stopped by the person before it ran.".to_string()
+        STOPPED.to_string()
     } else {
-        "Not run: the answer ended before it ran.".to_string()
+        NOT_RUN.to_string()
     };
     let mut r = ToolResult::new(&call.id, &call.name, &content);
     r.is_error = true;

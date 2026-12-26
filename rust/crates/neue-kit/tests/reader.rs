@@ -104,21 +104,6 @@ fn a_row_that_is_one_switch_says_what_it_does_and_what_stands_in_it() {
     assert_eq!(page(row(vec![words("Status")]))[0].name, "Status");
 }
 
-/// As a board of the Mapper's is: a word in it says more of itself where a pointer rests on it.
-#[test]
-fn a_word_with_a_caption_leaves_what_it_stands_in_to_be_pressed() {
-    let words = |words: &str| {
-        Node::space().with(Modifier::Describes(words.into())).outside(vec![Modifier::Width(90), Modifier::Height(20)])
-    };
-    let more = Press::hold().caption("No board beats it");
-    let marked = Node::column(0, Bias::START, vec![words("Unbeaten")]).outside(vec![Modifier::Press(more)]);
-    let board = Node::row(0, Bias::CENTER, vec![words("Made-up Quarry"), marked, words("38 %")])
-        .outside(vec![Modifier::Press(Press::new("board"))]);
-    let told = said(&Node::stack((Bias::START, Bias::START), vec![board]));
-    assert_eq!((told.len(), told[0].what, told[0].does.clone()), (1, What::Button, Does::Press("board".into())));
-    assert!(["Made-up Quarry", "Unbeaten", "38 %"].iter().all(|word| told[0].name.contains(word)), "{}", told[0].name);
-}
-
 /// As the card viewer is: a list that scrolls, headed by a name, in something to press that is called by that name.
 #[test]
 fn a_heading_in_something_to_press_is_a_heading_still() {
@@ -147,4 +132,27 @@ fn a_veil_is_nothing_itself_wherever_what_it_lies_under_stands() {
     let all: Vec<_> = told.iter().flat_map(Said::all).collect();
     assert!(all.iter().any(|s| s.does == Does::Press("Close".into())), "the dialog is told");
     assert!(all.iter().all(|s| s.does != Does::Press("veil".into())), "and the veil is not");
+}
+
+/// As a board of the Mapper's is: a word on it says more under a pointer, and is no panel before a veil.
+#[test]
+fn a_word_that_says_more_under_a_pointer_leaves_its_button_a_button() {
+    let words = |words: &str| {
+        Node::space().with(Modifier::Describes(words.into())).outside(vec![Modifier::Width(80), Modifier::Height(20)])
+    };
+    let board = |mark: Press| {
+        let mark = words("Unbeaten").outside(vec![Modifier::Press(mark)]);
+        let board = Node::column(0, Bias::START, vec![words("Two lanterns"), mark]);
+        let board = board.outside(vec![Modifier::Press(Press::new("open"))]);
+        said(&Node::stack((Bias::START, Bias::START), vec![board]))
+    };
+    let more = "No board beats it";
+    for mark in [Press::hold().caption(more), Press::hold().tip(more, None)] {
+        let told = board(mark);
+        assert_eq!((told.len(), told[0].what), (1, What::Button));
+        assert_eq!((told[0].name.as_str(), &told[0].does), ("Two lanterns Unbeaten", &Does::Press("open".into())));
+    }
+    // One that says nothing holds a press off, and what lies behind it is nothing itself.
+    let told = board(Press::hold());
+    assert!(told.iter().all(|s| s.does == Does::Nothing), "{told:?}");
 }

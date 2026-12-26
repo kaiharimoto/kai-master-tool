@@ -1198,7 +1198,7 @@ impl Shell {
         }
         let hides = self.host.shell.hides(&mut self.host.app);
         let app = &self.host.app;
-        let text = self.host.shell.field(app)?;
+        let text = self.host.shell.field_in_sight(app)?;
         let keys = match () {
             () if hides => Keys::Secret,
             () if app.palette.is_some() => Keys::Palette,
@@ -1354,8 +1354,8 @@ impl Shell {
         let keyboard = platform::KEYBOARD.load(Ordering::SeqCst);
         if keyboard != self.keyboard {
             say(IME, &format!("the soft keyboard is {}", if keyboard == 1 { "shown" } else { "hidden" }));
-            // The keyboard put away lets go of the field (`releasesTypingOnFinger`).
-            if self.keyboard == 1 && keyboard == 0 {
+            // The keyboard put away lets go of the field (`releasesTypingOnFinger`), unless a card opened large put it away.
+            if self.keyboard == 1 && keyboard == 0 && self.host.app.desk.viewing.is_none() {
                 self.let_go_of_keys();
             }
             self.keyboard = keyboard;

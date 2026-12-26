@@ -65,6 +65,7 @@ import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.flushStart
 import com.kaiharimoto.neue.kit.muClickable
 import com.kaiharimoto.neue.kit.reportsTextFocus
+import com.kaiharimoto.neue.shootout.lyingDown
 import com.kaiharimoto.neue.theme.LocalNuFonts
 import com.kaiharimoto.neue.theme.Nu
 import com.kaiharimoto.neue.theme.NuGrid
@@ -123,8 +124,8 @@ fun MemoryDialog(ai: AiState) {
         },
         width = 1080.dp,
         scrolls = false,
-        // On a phone the files stand over the one read, and both need room.
-        least = if (LocalPhone.current) 300.dp else 180.dp,
+        // On a phone held upright the files stand over the one read, and both need room; lying down they stand beside it.
+        least = if (LocalPhone.current && !lyingDown(ai.h)) 300.dp else 180.dp,
         description = "The markdown ${ai.name} thinks with. Read it, or edit it: entries are the lines that start with a dash, and what you save is what it reads next.",
         footer = {
             if (path.startsWith("guides/")) {
@@ -149,11 +150,13 @@ fun MemoryDialog(ai: AiState) {
         // A narrow or short window (a phone; the red team, 2026-10): the files stand above the file read, and the reader is
         // as tall as the window leaves it, never a fixed 460 dp that ran under the dialog's foot.
         BoxWithConstraints {
-            val narrow = LocalPhone.current || maxWidth < 600.dp
+            // On a phone lying down they stand beside it: under them one line of the file was left to read (B1262).
+            val lying = lyingDown(ai.h)
+            val narrow = !lying && (LocalPhone.current || maxWidth < 600.dp)
             val listMax = if (narrow) minOf(maxHeight * .3f, 180.dp) else 520.dp
             // what stands over the reader: the files when stacked, the file's name and Read | Edit, a large file's page row
             val above = (if (narrow) listMax + 12.dp else 0.dp) + 58.dp + (if (editing && loaded?.paged == true) 42.dp else 0.dp)
-            val pane = (maxHeight - above).coerceIn(140.dp, 460.dp)
+            val pane = (maxHeight - above).coerceIn(if (lying) 48.dp else 140.dp, 460.dp)
             // The files, by what they are.
             val list: @Composable (Modifier) -> Unit = { m ->
                 // The files by what they are: each group's name in Label, a line above it; the open file in Medium (§6.5 A).
@@ -174,7 +177,7 @@ fun MemoryDialog(ai: AiState) {
                         if (!path.startsWith("$BRAIN/")) Choice.row(editing, listOf(false, true), { if (it) "Edit" else "Read" }, { editing = it })
                     }
                     when {
-                        path.startsWith("$BRAIN/") -> BrainPane(ai, path.removePrefix("$BRAIN/"), pane, narrow)
+                        path.startsWith("$BRAIN/") -> BrainPane(ai, path.removePrefix("$BRAIN/"), pane, narrow || lying)
                         loaded == null -> Box(Modifier.fillMaxWidth().height(pane)) { Words("Reading…", quiet = true) }
                         editing -> {
                             if (loaded.paged) {
@@ -229,7 +232,7 @@ fun MemoryDialog(ai: AiState) {
                 }
             } else {
                 Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                    list(Modifier.width(260.dp).heightIn(max = listMax))
+                    list(Modifier.width(if (lying) 200.dp else 260.dp).heightIn(max = listMax))
                     reader(Modifier.weight(1f))
                 }
             }

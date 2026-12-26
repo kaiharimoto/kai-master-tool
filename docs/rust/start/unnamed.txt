@@ -636,7 +636,7 @@ table/src/commonMain/kotlin/com/kaiharimoto/neue/cards/NeueCard.kt
   CornerText: drawn by Compose; the page lays the same part out where it stands
   onStep: what its class is made with; Rust hands it where it is used, under another name
 table/src/commonMain/kotlin/com/kaiharimoto/neue/cursor/NeueCursor.kt
-  drawsTriangle, placedHook, placedMode, placedWords, placedBounds, placedAt, keysLed, holdOnPress, specDensity, specFontScale, hasFocus: a holder's own state, under another name or worked out when asked
+  drawsTriangle, placedHook, placedMode, placedWords, placedBounds, placedAt, keysLed, holdOnPress, specDensity, specFontScale: a holder's own state, under another name or worked out when asked
   clearBusy, focusChanged, focusMoved, iconFor: folded into what calls it, or under a name that says what Rust's does
   debugResolve, debugTarget: for the studio's pictures; Rust's tests and scenes set the same up themselves
   showFocus, NO_BOX, CursorWords, CursorElement, CursorNode, respec, TipElement, TipNode, trianglePath: a step inside its own file, folded into what calls it there
@@ -989,7 +989,7 @@ neue/src/jvmMain/kotlin/com/kaiharimoto/neue/platform/ProcessMemory.kt
   WAIT_S: a number or a word that stands in Rust where it is used
   residentMb: what its class is made with; Rust hands it where it is used, under another name
 neue/src/jvmMain/kotlin/com/kaiharimoto/neue/platform/SecondStart.kt
-  SecondStart, CONNECT_MS, HEAR_MS, ANSWER_MS: Rust's second start says that Neue is open and where to look (`still_open` in neue-app's main.rs); it does not bring the window up, as Kotlin's does (B24)
+  CONNECT_MS, HEAR_MS, ANSWER_MS: a number or a word that stands in Rust where it is used (neue-app's second.rs)
 neue/src/jvmMain/kotlin/com/kaiharimoto/neue/platform/Voice.jvm.kt
   contextFor: a step inside its own file, folded into what calls it there
 neue/src/jvmMain/kotlin/com/kaiharimoto/neue/platform/WindowFrames.kt

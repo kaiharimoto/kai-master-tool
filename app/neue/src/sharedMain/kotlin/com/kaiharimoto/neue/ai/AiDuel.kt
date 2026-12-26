@@ -349,10 +349,13 @@ internal class AiDuel(private val h: NeueHolders) {
                 val steps = ToolArgs.strings(i, "steps").filter { it.isNotBlank() }
                 if (steps.isEmpty()) return fail("A combo needs steps.")
                 if (steps.any { Regex("#\\d+").containsMatchIn(it) }) return fail("Name cards in a combo's steps, not #uids: uids change with every shuffle.")
-                val id = ToolArgs.string(i, "combo_id") ?: "c${System.currentTimeMillis()}"
-                val c = Combo(id, ToolArgs.string(i, "name") ?: "Combo", deckId, ToolArgs.strings(i, "needs"), steps, ToolArgs.string(i, "notes").orEmpty(), System.currentTimeMillis())
-                duels.changeCombos(deckId) { b -> b.copy(combos = b.combos.filterNot { it.id == id } + c) } ?: return fail(DuelCombos.HELD)
-                ok("Kept “${c.name}” (id $id) with the deck.", "Kept a combo")
+                val given = ToolArgs.string(i, "combo_id")
+                var c = Combo(given.orEmpty(), ToolArgs.string(i, "name") ?: "Combo", deckId, ToolArgs.strings(i, "needs"), steps, ToolArgs.string(i, "notes").orEmpty(), System.currentTimeMillis())
+                duels.changeCombos(deckId) { b ->
+                    if (given == null) c = b.fresh(c)
+                    b.copy(combos = b.combos.filterNot { it.id == c.id } + c)
+                } ?: return fail(DuelCombos.HELD)
+                ok("Kept “${c.name}” (id ${c.id}) with the deck.", "Kept a combo")
             }
             "record" -> {
                 g ?: return fail("There is no duel to record from.")
@@ -363,8 +366,11 @@ internal class AiDuel(private val h: NeueHolders) {
                 // Named only where the seat knew the card (Phase C): a combo holds nothing its seat could not have written.
                 val steps = ComboRecorder.steps(start, span, duels.catalog, seat, g.header.seed)
                 if (steps.isEmpty()) return fail("Nothing in entries $from–$to to record.")
-                val c = Combo("c${System.currentTimeMillis()}", ToolArgs.string(i, "name") ?: "Recorded line", deckId, ComboRecorder.needs(start, seat, span, duels.catalog), steps, ToolArgs.string(i, "notes").orEmpty(), System.currentTimeMillis())
-                duels.changeCombos(deckId) { it.copy(combos = it.combos + c) } ?: return fail(DuelCombos.HELD)
+                var c = Combo("", ToolArgs.string(i, "name") ?: "Recorded line", deckId, ComboRecorder.needs(start, seat, span, duels.catalog), steps, ToolArgs.string(i, "notes").orEmpty(), System.currentTimeMillis())
+                duels.changeCombos(deckId) { b ->
+                    c = b.fresh(c)
+                    b.copy(combos = b.combos + c)
+                } ?: return fail(DuelCombos.HELD)
                 ok("Recorded “${c.name}” (id ${c.id}): needs ${c.needs.joinToString()}; ${steps.size} steps:\n" + steps.joinToString("\n"), "Recorded a combo")
             }
             "run" -> {
