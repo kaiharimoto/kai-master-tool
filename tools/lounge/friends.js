@@ -217,6 +217,7 @@ class Friend {
 
   // Said at the table as they would type it, into the page itself.
   async plays(line) {
+    await this.shuts();
     await this.page.keyboard.press('/');
     // Kotlin's box takes a moment to open, and what is typed before that is the table's keys.
     await wait(this.kotlin ? 500 : 60);
@@ -226,7 +227,13 @@ class Friend {
     if (!this.kotlin) await this.page.keyboard.press('Escape');
   }
 
+  // Kotlin's box stands open, its words in it, where a line fell as they were said: closed as anybody would who sees it.
+  async shuts() {
+    for (let n = 0; this.kotlin && n < 2; n++) { await this.page.keyboard.press('Escape'); await wait(100); }
+  }
+
   async throws() {
+    await this.shuts();
     await this.page.keyboard.press('Shift+R');
   }
 
