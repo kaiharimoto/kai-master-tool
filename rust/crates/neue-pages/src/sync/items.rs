@@ -689,6 +689,10 @@ impl SyncLocal for Items<'_> {
         }
     }
 
+    fn deletes(&self, path: &str, version: &Version) -> Result<(), SyncError> {
+        self.agrees.borrow().as_ref().map_or(Ok(()), |mark| memory::deletes(&self.root, mark, path, version))
+    }
+
     fn keep_copy(&self, path: &str, bytes: &[u8], from: &str) -> Result<bool, SyncError> {
         if synced_deck::id_of(path).is_none() {
             return Ok(false);

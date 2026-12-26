@@ -353,9 +353,20 @@ pub trait SyncLocal {
         Ok(false)
     }
 
-    /// `path` is here as `version`, or gone as it says, which another device published: agreed, whatever becomes of the rest of this sync. Not
+    /// `path` is here as `version`, which another device published: agreed, whatever becomes of the rest of this sync. Not
     /// Kotlin's, which agrees nothing of a sync that ends early (`docs/rust/BUGS.md`, B551). A guide is not told of.
     fn took(&self, _path: &str, _version: &Version) {}
+
+    /// `path` is about to be deleted here, as `version` says, which another device published: [`Self::took`], but on the disk before the
+    /// file goes. Gone with nothing said, it would be taken for deleted by this device, and what another made of it before with it (B907).
+    ///
+    /// # Errors
+    ///
+    /// It could not be written down: it is not deleted.
+    fn deletes(&self, path: &str, version: &Version) -> Result<(), SyncError> {
+        self.took(path, version);
+        Ok(())
+    }
 
     /// This device's list is about to be put into the store, saying `at`. Written down, and let go once what was agreed is saved, it
     /// tells a sync that ended in between from a device put back to an older copy of itself: [`Self::published`] knows only the

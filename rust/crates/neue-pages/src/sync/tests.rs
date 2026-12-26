@@ -2137,3 +2137,24 @@ fn a_guide_saved_here_as_another_devices_comes_is_not_written_over() {
         assert_eq!(desk.read(&at).as_deref(), Some("the person's own"), "{file}");
     }
 }
+
+/// B907: what another device deleted goes from here only once it is written down that it was another that did.
+#[test]
+fn what_cannot_be_written_down_as_deleted_is_not_deleted() {
+    let pair = Pair::new();
+    for (id, name) in [("a", "Moss"), ("b", "Fern")] {
+        pair.desk.deck(id, name, &[1]);
+    }
+    pair.settle();
+    pair.desk.drop_deck("a");
+    pair.sync(&pair.desk);
+    // As on a full disk, where a file can go and no word be written.
+    let taken = pair.phone.dir.path().join("data/sync/taken.jsonl");
+    std::fs::create_dir(&taken).expect("in the way");
+    let why = pair.phone.sync(&pair.place()).expect_err("not written down").to_string();
+    assert!(why.starts_with("What was synced could not be written down"), "{why}");
+    assert_eq!(pair.phone.decks(), ["Fern", "Moss"]);
+    std::fs::remove_dir(&taken).expect("away");
+    pair.settle();
+    assert_eq!((pair.phone.decks(), pair.desk.decks()), (vec!["Fern".to_string()], vec!["Fern".to_string()]));
+}

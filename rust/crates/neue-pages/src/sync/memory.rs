@@ -155,10 +155,20 @@ pub(crate) fn resume(root: &DataRoot, state: &mut SyncState, place: &str, mark: 
 
 /// `path` came as `version`, for the library marked `mark`. One that cannot be written down is only as it was before.
 pub(crate) fn took(root: &DataRoot, mark: &str, path: &str, version: &Version) {
-    let items = Map(vec![(path.to_string(), version.clone())]);
-    if let Ok(line) = sync::encode(&SyncState { items, ..SyncState::new(mark) }) {
-        let _ = root.append(TAKEN, format!("\n{line}\n").as_bytes());
+    if let Ok(line) = line(mark, path, version) {
+        let _ = root.append(TAKEN, line.as_bytes());
     }
+}
+
+/// `path` is about to go, as `version` says: on the disk before it does (B907).
+pub(crate) fn deletes(root: &DataRoot, mark: &str, path: &str, version: &Version) -> Result<(), SyncError> {
+    root.append_line(TAKEN, line(mark, path, version)?.as_bytes()).map_err(unwritten)
+}
+
+fn line(mark: &str, path: &str, version: &Version) -> Result<String, SyncError> {
+    let items = Map(vec![(path.to_string(), version.clone())]);
+    let line = sync::encode(&SyncState { items, ..SyncState::new(mark) })?;
+    Ok(format!("\n{line}\n"))
 }
 
 /// This device's list that says `at` is about to be put into the store. Where that cannot be written down, it is not put there.

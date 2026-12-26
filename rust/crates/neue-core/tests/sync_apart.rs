@@ -33,6 +33,8 @@ struct Device {
     /// How many of the store's requests are answered before it goes away.
     left: Cell<u32>,
     now: Cell<i64>,
+    /// The app ends as the next thing is deleted here: before it is, or after.
+    falls: Cell<Option<bool>>,
 }
 
 impl SyncStore for Device {
@@ -65,6 +67,13 @@ impl SyncLocal for Device {
         Ok(self.items.borrow().iter().map(|(k, (b, at))| (k.clone(), LocalItem::of(b.clone(), *at))).collect())
     }
     fn apply(&self, path: &str, bytes: Option<&[u8]>) -> Result<(), SyncError> {
+        if let Some(after) = self.falls.get().filter(|_| bytes.is_none()) {
+            self.falls.set(None);
+            if after {
+                self.put(path, None);
+            }
+            return Err(SyncError::said("The app was ended."));
+        }
         self.put(path, bytes.map(|b| std::str::from_utf8(b).expect("words")));
         Ok(())
     }
@@ -103,6 +112,7 @@ impl Device {
             sent: RefCell::default(),
             left: Cell::new(u32::MAX),
             now: Cell::new(1_000),
+            falls: Cell::default(),
         }
     }
 
@@ -1013,4 +1023,29 @@ fn a_change_beats_a_deletion_on_a_device_whose_syncs_end_early() {
         }
     }
     assert!(gone.is_empty(), "{} times gone: {:?}", gone.len(), &gone[..gone.len().min(12)]);
+}
+
+/// B907: ended between the deletion here and what says that it came, on either side of it: a change that did not know of it stands.
+#[test]
+fn an_app_ended_as_it_deletes_what_came_deleted_takes_nobodys_change_with_it() {
+    for (path, was, is) in [(MEMORY, "- a\n", "- a\n- b\n"), (DECK, r#"{"name":"a"}"#, r#"{"name":"b"}"#)] {
+        for after in [false, true] {
+            let (desk, tablet, phone) = (Device::new("Desk"), Device::new("Tablet"), Device::new("Phone"));
+            let all = [&desk, &tablet, &phone];
+            desk.put(path, Some(was));
+            settled(&all);
+            phone.now.set(phone.now.get() + 500);
+            desk.put(path, Some(is));
+            phone.put(path, None);
+            desk.sync().expect("sent");
+            phone.sync().expect("sent");
+            carry(&desk, &tablet, |_| true);
+            tablet.sync().expect("taken");
+            carry(&phone, &tablet, |_| true);
+            tablet.falls.set(Some(after));
+            assert!(tablet.sync().is_err());
+            settled(&all);
+            assert_eq!(phone.holds(path).as_deref(), Some(is), "{path}, ended after it: {after}");
+        }
+    }
 }
