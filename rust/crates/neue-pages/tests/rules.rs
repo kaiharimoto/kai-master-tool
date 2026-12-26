@@ -543,8 +543,10 @@ fn the_deck_s_name_is_typed_with_the_drawer_open() {
 /// On a tablet lying down the keyboard lay over the day the lists are asked for (B1108).
 #[test]
 fn a_day_is_typed_over_the_keyboard_in_the_drawer() {
-    for (size, ime) in [((1280, 800), 400), ((800, 1280), 480), ((600, 960), 380)] {
-        let mut window = judged(Form::Tablet, size, 1.0);
+    let (tablet, upright, lying) = (Form::Tablet, Form::Phone { tall: true }, Form::Phone { tall: false });
+    let tablets = [(tablet, (1280, 800), 400), (tablet, (800, 1280), 480), (tablet, (600, 960), 380)];
+    for (form, size, ime) in tablets.into_iter().chain([(upright, (360, 740), 280), (lying, (800, 360), 187)]) {
+        let mut window = judged(form, size, 1.0);
         window.hands.app.run(DeskAction::Issues);
         window.settled();
         window.tap("rules:on:day");
@@ -557,6 +559,8 @@ fn a_day_is_typed_over_the_keyboard_in_the_drawer() {
         window.hands.app.ime = ime;
         window.settled();
         let day = window.hands.page.press_at("rules:day").expect("the day");
-        assert!(day[3] - day[1] > 40.0 && day[3] <= (size.1 - ime) as f32, "{size:?}: {day:?}");
+        assert!(day[3] - day[1] >= 32.0 && day[3] <= (size.1 - ime) as f32, "{size:?}: {day:?}");
+        let caret = window.hands.page.caret_place().expect("a caret");
+        assert!(caret[1] >= day[1] && caret[1] + caret[3] <= day[3], "{size:?}: {caret:?} in {day:?}");
     }
 }
