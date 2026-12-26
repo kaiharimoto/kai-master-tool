@@ -124,5 +124,5 @@ fn a_run_is_shortened_to_its_last_few() {
     assert_eq!(run(&["One.", "Two"]), "One. Two.");
     assert_eq!(run(&["A", "B", "C", "D"]), "One move before. B. C. D.");
     assert_eq!(run(&["A", "B", "C", "D", "E"]), "2 moves before. C. D. E.");
-    assert_eq!((duel_aloud::LAST, duel_aloud::SETTLE_MS), (3, 700));
+    assert_eq!((duel_aloud::LAST, duel_aloud::SETTLE_MS, duel_aloud::BACK), (3, 700, 20));
 }
