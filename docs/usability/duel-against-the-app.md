@@ -165,3 +165,23 @@ could not do.
 | The app summons a 1050 in Attack Position before an 1800, never Sets a monster, and trades its best card for nothing | "Again tomorrow? No, not against this opponent" | B1035 |
 
 So the pace is right, and what is left is how well the app plays. That is the search's own, and waits for its mends after the switch.
+
+## On a phone, in the app as it is (base bc39cd54b)
+
+26 December: the same stranger, upright, without the redesign above. They had the guide to a duel at one screen, and a friend's word that the app can play and "is called Search".
+
+**23 taps and 5 scrolls until the app was the other player**, nine of them wrong turns; 7 taps with the redesign. "Without the word *Search* I would have given up at New duel."
+They stopped on turn 10, ahead 7250 to 3850, and would play again.
+
+| | How bad |
+| --- | --- |
+| **Longest halt:** New duel never says that the app can play. The way is an ordinary duel for two, then *Table…*, *Ai and combos…*, *Search*, and *Takes its seat's turns by itself*, a screen further down and Off | Nearly stopped them |
+| *Ai and combos* fills the phone and has no word to close it. Android's Back does, but my window had none to press: they left by *More…* | Slowed them |
+| *Cancel* on the page for *Ai plays Ai* closes New duel, and the deck chosen is forgotten | Slowed them |
+| **After Undo into the app's turn it stood still, and nothing said why** (B1160): "Search waits for you" is at the foot of the log, and on a phone the log is shut | They thought it had stopped |
+| The app's turn is over within a second at *Watchable*. The log tells it well | Slowed them |
+| The app's hand lies face up until *Only this seat's eyes* | Spoils the game |
+| No ATK or DEF on the table or in *Read it* | They attacked blind |
+| "About 30,000 tokens … your provider's pricing" under a card | It frightened them |
+
+**Went well:** Undo of one's own move, the box that applies an attack, the log. All but the fourth row are answered by the redesign or by the first two walks.
