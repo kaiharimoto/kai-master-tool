@@ -1393,6 +1393,7 @@ impl Host {
         self.asks_to_keep();
         let slow = self.app.library.as_ref().is_some_and(|library| !library.settled_within(at_most));
         if slow {
+            neue_pages::library::hurries(&self.app, true);
             self.app.note(last::SLOW.to_string());
             self.invalidate();
         }
@@ -1447,6 +1448,7 @@ impl Host {
         if let Some(library) = &self.app.library {
             library.settle();
         }
+        neue_pages::library::hurries(&self.app, false);
         last.at("the deck");
         if self.app.builder.prefs.auto_save {
             self.save();

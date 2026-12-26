@@ -594,3 +594,24 @@ fn a_version_holds_up_neither_the_deck_nor_the_settings() {
     let lengths: Vec<usize> = library::versions(&desk.root, &id).iter().map(print).collect();
     assert!(lengths.contains(&desk.host.app.builder.deck.main.len()), "and its version is made: {lengths:?}");
 }
+
+/// Once a close is known to be slow no version is waited for: it is given up, and the deck's others are as they were.
+#[test]
+fn a_slow_close_gives_up_the_version_it_is_at() {
+    let mut desk = Desk::new();
+    desk.adds(900_000_001);
+    desk.host.keeps_first();
+    let id = desk.host.app.builder.deck_id.clone().expect("its id");
+    let before = library::versions(&desk.root, &id).len();
+    let asleep = desk.falls_asleep();
+    desk.adds(900_000_003);
+    assert!(desk.host.keeps_slowly(Duration::from_millis(50)));
+    drop(asleep);
+    desk.host.keeps_first();
+    assert_eq!((library::versions(&desk.root, &id).len(), desk.host.last.words()), (before, String::new()));
+    assert_eq!(desk.stored(&id), desk.host.app.builder.deck);
+    // An app that goes on after all makes them as ever.
+    desk.adds(900_000_004);
+    desk.host.keeps_first();
+    assert_eq!(library::versions(&desk.root, &id).len(), before + 1);
+}

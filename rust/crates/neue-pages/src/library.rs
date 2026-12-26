@@ -113,6 +113,8 @@ pub(crate) struct Every {
     asked: Option<Asked<Option<Vec<StoredDeck>>>>,
     /// Copies on their way, which stand among them ([`duplicates`]).
     copies: Vec<Copying>,
+    /// The app closes on a slow drive: no version is worth waiting for. The next opening gives a deck the one it lacks.
+    hurries: Arc<AtomicBool>,
     /// How often some came after whoever asked for them had gone on.
     came: u64,
 }
@@ -404,7 +406,7 @@ impl Standing {
     }
 
     /// Its version kept (`keepVersion`): only once the pool is read, since prints are by card.
-    fn keep_version(&self, root: &DataRoot) {
+    fn keep_version(&self, root: &DataRoot, hurries: &AtomicBool) {
         if self.cards.cards().is_empty() {
             return;
         }
@@ -416,7 +418,7 @@ impl Standing {
             parent_deck: None,
             parent_print: None,
         };
-        record(root, &saved, Some(&|id| self.cards.by_id(id)));
+        record_unless(hurries, root, &saved, Some(&|id| self.cards.by_id(id)));
     }
 }
 
@@ -492,10 +494,10 @@ pub fn save_away(app: &mut App, by_hand: bool) {
     });
     // Its version is made of all those before it, each a file to read: whatever else is to be saved goes first.
     if let Some(root) = root {
-        let version = Arc::clone(&standing);
+        let (version, hurries) = (Arc::clone(&standing), Arc::clone(&app.every.hurries));
         library.ask_last(move |_| {
             if written.load(Ordering::SeqCst) {
-                version.keep_version(&root);
+                version.keep_version(&root, &hurries);
             }
         });
     }
@@ -610,7 +612,8 @@ pub fn save_builder(app: &mut App) -> Result<(), String> {
         return Err(why);
     }
     if let Some(root) = &app.folder {
-        Standing { id: app.builder.deck_id.clone().unwrap_or_default(), ..standing }.keep_version(root);
+        Standing { id: app.builder.deck_id.clone().unwrap_or_default(), ..standing }
+            .keep_version(root, &app.every.hurries);
     }
     Ok(())
 }
@@ -936,7 +939,15 @@ pub(crate) fn of_entry(entry: &DeckEntry) -> Saved<'_> {
 /// The versions kept of the deck called `id`, the oldest first (`DeckVersionStore.of`). A file that does not read is passed
 /// by.
 pub fn versions(root: &DataRoot, id: &str) -> Vec<DeckVersion> {
+    versions_unless(&AtomicBool::new(false), root, id).unwrap_or_default()
+}
+
+/// The same, given up between two files once `hurries`: none then.
+pub(crate) fn versions_unless(hurries: &AtomicBool, root: &DataRoot, id: &str) -> Option<Vec<DeckVersion>> {
     let read = |file: &String| {
+        if hurries.load(Ordering::SeqCst) {
+            return None;
+        }
         let text = String::from_utf8(root.read(file).ok()?).ok()?;
         deck_versions::decode(&text)
     };
@@ -948,7 +959,13 @@ pub fn versions(root: &DataRoot, id: &str) -> Vec<DeckVersion> {
         .filter_map(read)
         .collect();
     all.sort_by_key(|v| v.at);
-    all
+    // What was read of them before is not all of them.
+    (!hurries.load(Ordering::SeqCst)).then_some(all)
+}
+
+/// Whether the app closes on a drive that is slow, where no version of a deck is waited for.
+pub fn hurries(app: &App, yes: bool) {
+    app.every.hurries.store(yes, Ordering::SeqCst);
 }
 
 /// Whether the version `saved` would make is held already, by its own file alone: most saves change no card, and a deck of a year has
@@ -963,10 +980,21 @@ pub(crate) fn holds(root: &DataRoot, saved: &Saved<'_>, cards: Option<deck_versi
 /// A save's version kept, when its cards changed by card (`DeckVersionStore.record`). Whether one was. A deck with no Main
 /// Deck has none.
 pub fn record(root: &DataRoot, saved: &Saved<'_>, cards: Option<deck_versions::Cards<'_, '_>>) -> bool {
+    record_unless(&AtomicBool::new(false), root, saved, cards)
+}
+
+/// The same, given up once `hurries`.
+fn record_unless(
+    hurries: &AtomicBool,
+    root: &DataRoot,
+    saved: &Saved<'_>,
+    cards: Option<deck_versions::Cards<'_, '_>>,
+) -> bool {
     if saved.deck.main.is_empty() || holds(root, saved, cards) {
         return false;
     }
-    let Some(made) = deck_versions::next(&versions(root, saved.deck_id), saved, cards) else { return false };
+    let Some(all) = versions_unless(hurries, root, saved.deck_id) else { return false };
+    let Some(made) = deck_versions::next(&all, saved, cards) else { return false };
     let Ok(text) = deck_versions::encode(&made) else { return false };
     let written = root
         .create_dir(&deck_versions::dir(&made.deck_id))
