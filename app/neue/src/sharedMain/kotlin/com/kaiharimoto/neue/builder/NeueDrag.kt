@@ -135,7 +135,8 @@ class NeueDrag(private val state: DeckBuilderState) {
         val id = state.deckId
         val lens = state.lens
         val groups = state.groupsWithDraft
-        unchanged = { state.deckId == id && state.deck == deck && state.lens == lens && state.groupsWithDraft == groups }
+        // A new deck is given its place in the library by its first save, which may come with a card in the air: the same deck (B580).
+        unchanged = { (id == null || state.deckId == id) && state.deck == deck && state.lens == lens && state.groupsWithDraft == groups }
         session = held.from?.let { grids[it] }?.let { grid ->
             DeckReorder.Session(grid.copy(origin = Offset.Zero).boxes(), held.index, grid.ids, grid.bandKeys, grid.bandSets)
         }
