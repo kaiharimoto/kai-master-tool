@@ -232,7 +232,7 @@ impl Swarms {
         self.save_campaign(&c)?;
         let said = CampaignEntry { why: campaign::START_WORDS.to_string(), ..self.entry(kinds::MADE) };
         self.append(&c.id, said)?;
-        self.run(&c.id);
+        self.run(&c.id)?;
         Ok(c)
     }
 
@@ -259,10 +259,7 @@ impl Swarms {
             self.save_campaign(&Campaign { desk, ..c })?;
         }
         self.append(id, self.entry(kinds::RESUMED))?;
-        if !held(&self.0.campaigns.loops).contains_key(id) && lock_desk(&self.0.root) {
-            self.queue_again(id, &self.log_known(id)?)?;
-        }
-        self.run(id);
+        self.run(id)?;
         self.awake();
         Ok(())
     }
@@ -393,12 +390,13 @@ impl Swarms {
 
     // ---- at launch ----
 
-    /// `queueAgain(id)`: each unit its `log` leaves running and not at work here queued again with its saved draft: at launch, and
-    /// as a campaign that was paused when the app ended is gone on with, whose units no launch had looked at (B487).
-    fn queue_again(&self, id: &str, log: &[CampaignEntry]) -> Result<(), String> {
+    /// `queueAgain(id)`: each unit its log leaves running and not at work here queued again with its saved draft as its loop is begun: at launch, and
+    /// as a campaign that was paused when the app ended is gone on with, whose units no launch had looked at (B487). [`Self::run`]'s alone.
+    fn queue_again(&self, id: &str) -> Result<(), String> {
         let at_work: Vec<String> =
             held(&self.0.units).values().flat_map(|u| [u.unit.clone(), u.conversation.clone()]).collect();
-        let view = campaign_log::fold(log, &|at| self.0.home.local(at).day);
+        let view = campaign_log::fold(&self.log_known(id)?, &|at| self.0.home.local(at).day);
+        self.0.home.moment(Moment::LoopBegins);
         for u in decisions::requeue(&view.running().collect::<Vec<_>>(), &at_work) {
             if u.kind != CHECK {
                 // What it spent died with the app: said, never guessed.
@@ -443,9 +441,8 @@ impl Swarms {
                 }
                 AtLaunch::Run => {
                     // Its units not queued again would be left running for ever: it is taken up at the next launch.
-                    match self.queue_again(&c.id, &log) {
-                        Ok(()) => self.run(&c.id),
-                        Err(why) => self.0.home.note(&format!("{} was not taken up: {why}", c.id)),
+                    if let Err(why) = self.run(&c.id) {
+                        self.0.home.note(&format!("{} was not taken up: {why}", c.id));
                     }
                 }
             }
@@ -460,22 +457,31 @@ impl Swarms {
     // ---- the loop ----
 
     /// `run(id)`: its loop begun, unless it goes on already or another copy of the app holds the desk.
-    fn run(&self, id: &str) {
+    ///
+    /// # Errors
+    ///
+    /// What an app that ended left under way could not be queued again: no loop is begun, and it is as it was.
+    fn run(&self, id: &str) -> Result<(), String> {
         if held(&self.0.campaigns.loops).contains_key(id) {
-            return;
+            return Ok(());
         }
         if !lock_desk(&self.0.root) {
             *held(&self.0.campaigns.awake_why) = Some(SECOND.to_string());
-            return;
+            return Ok(());
         }
         let (stop, its) = (Stop::new(), Arc::new(()));
         {
             // Looked at again as it is put in: a phone's Go on and the desk's come at once.
             let mut loops = held(&self.0.campaigns.loops);
             if loops.contains_key(id) {
-                return;
+                return Ok(());
             }
             loops.insert(id.to_string(), (stop.clone(), its.clone()));
+        }
+        // Inside the claim, by whoever won it: of two Go ons at once one queues again what was cut off (B487).
+        if let Err(why) = self.queue_again(id) {
+            held(&self.0.campaigns.loops).remove(id);
+            return Err(why);
         }
         let (own, id) = (self.clone(), id.to_string());
         let at_work = AtWork::new(self);
@@ -494,6 +500,7 @@ impl Swarms {
             own.awake();
         });
         self.awake();
+        Ok(())
     }
 
     /// `loop(id)`: every unit and judge it starts is its child, and ends with it. Each step reads both switches; one that fails is

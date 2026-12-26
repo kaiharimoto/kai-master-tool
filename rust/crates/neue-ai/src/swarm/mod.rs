@@ -177,6 +177,8 @@ pub trait Home: Send + Sync {
 pub enum Moment {
     /// The last look of the loop over waiting drafts found none, and it has not ended.
     HandLoopEnds,
+    /// What an app that ended left under way was read, and is about to be queued again.
+    LoopBegins,
     /// No campaign was seen to run, and the computer is still held awake.
     NoneRuns,
 }

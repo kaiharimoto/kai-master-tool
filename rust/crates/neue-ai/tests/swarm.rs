@@ -21,6 +21,7 @@ use neue_ai::swarm::scheduler::{CHECK, OPPONENT_READ, SEMINAR_READ, STUDY_LINE};
 use neue_ai::swarm::study::{Cut, SETTLED};
 use neue_ai::swarm::unit::{RanCheck, Unit};
 use neue_ai::swarm::{Checked, Home, Local, Moment, Swarms, files};
+use neue_ai::traces::Clock as _;
 use neue_core::ai::agent_loop::{BackendEvent, TurnRequest};
 use neue_core::ai::chat::{Part, ToolResult};
 use neue_core::ai::crew::claim_board::Claim;
@@ -1472,7 +1473,8 @@ fn a_refused_key_hands_the_unit_over_and_a_missing_model_pauses() {
     let briefs: Arc<Mutex<VecDeque<String>>> = Arc::default();
     let seen = briefs.clone();
     bed.room.mind(move |on, request, _| {
-        if on.id == "c-made" {
+        // Its key is taken back once the plan is made.
+        if on.id == "c-made" && !request.tools.iter().any(|t| t.name == plan_admit::TOOL) {
             let message = "Anthropic did not accept the key: 401: no".to_string();
             return vec![BackendEvent::Failed { message, auth: true, retryable: false }];
         }
@@ -2632,4 +2634,96 @@ fn a_unit_cut_off_in_a_paused_campaign_is_taken_up_by_go_on() {
     bed.swarms.pause(&c.id).expect("written");
     bed.swarms.go_on(&c.id).expect("written");
     assert_eq!(again(bed.swarms.log(&c.id)), 1);
+}
+
+/// Two Go ons at once, a phone's and the desk's: the cut unit is queued again once and begun once, whoever is first.
+#[test]
+fn two_go_ons_at_once_take_a_cut_unit_up_once() {
+    let bed = bed();
+    let c = bed.campaign("deck-cut-twice");
+    bed.brains.book(&c.deck, Vec::new());
+    bed.room.mind(|_, _, stop| {
+        let _ = stop.wait(Duration::from_secs(20));
+        Vec::new()
+    });
+    let unit = |n: i32, kind: &str| CampaignEntry { unit: "u-cut".into(), draft: "u-cut".into(), ..line(n, 2, kind) };
+    bed.log(
+        &c.id,
+        &CampaignEntry { unit_kind: STUDY_LINE.into(), part: "lines".into(), ..unit(2, kinds::UNIT_QUEUED) },
+    );
+    bed.log(&c.id, &CampaignEntry { connection: "c-made".into(), ..unit(3, kinds::UNIT_BEGAN) });
+    // Its cycle is open, so that no planner is asked before it begins.
+    bed.log(
+        &c.id,
+        &CampaignEntry { cycle: 1, drafts: vec!["0".into()], ..line(4, bed.room.time.now(), kinds::CYCLE_BEGAN) },
+    );
+    bed.log(&c.id, &line(5, 3, kinds::PAUSED));
+    let count = |log: &[CampaignEntry], kind: &str| log.iter().filter(|e| e.unit == "u-cut" && e.kind == kind).count();
+    let (swarms, id) = (bed.swarms.clone(), c.id.clone());
+    *held(&bed.desk.then) = Some((
+        Moment::LoopBegins,
+        Box::new(move || {
+            swarms.go_on(&id).expect("written");
+            // Long enough for that one's loop to begin the unit, were there one.
+            let since = Instant::now();
+            while swarms.log(&id).iter().filter(|e| e.kind == kinds::UNIT_BEGAN).count() < 2
+                && since.elapsed() < Duration::from_millis(400)
+            {
+                thread::sleep(Duration::from_millis(5));
+            }
+        }),
+    ));
+    bed.swarms.go_on(&c.id).expect("written");
+    until("it is begun", || bed.swarms.view(&c.id).running().any(|u| !u.crew.is_empty()));
+    thread::sleep(Duration::from_millis(100));
+    let log = bed.swarms.log(&c.id);
+    assert_eq!(count(&log, kinds::REQUEUED), 1, "{log:?}");
+    let crews = log.iter().filter(|e| e.unit == "u-cut" && !e.crew.is_empty()).count();
+    assert_eq!((crews, bed.said(&c, kinds::RESUMED)), (1, 2), "{log:?}");
+}
+
+/// The planner's account has nothing left: the next of the order is asked in the same cycle, the log says why, and the empty one is
+/// out for the units too. With none that can be asked the cycle goes on without a plan, and says so.
+#[test]
+fn a_planner_with_nothing_left_is_passed_over_for_the_next() {
+    let bed = bed();
+    let deck = "deck-planner-empty";
+    bed.brains.book(deck, Vec::new());
+    bed.prefs(|p| p.connections = vec![connection("c-made"), connection("c-two")]);
+    bed.room.mind(|on, request, _| {
+        if on.id == "c-made" {
+            let message = "The provider answered 402: Made-up words.".to_string();
+            return vec![BackendEvent::Failed { message, auth: false, retryable: false }];
+        }
+        thread::sleep(Duration::from_millis(20));
+        all_minds(request)
+    });
+    let wall = Instant::now();
+    let c = bed.swarms.start((deck, "", "Empty"), None, None).expect("started");
+    until("a unit's end", || bed.said(&c, kinds::UNIT_ENDED) > 0);
+    let log = bed.swarms.log(&c.id);
+    let said: Vec<&CampaignEntry> =
+        log.iter().filter(|e| e.why.starts_with("the planner could not be asked: ")).collect();
+    assert_eq!(said.iter().map(|e| e.connection.as_str()).collect::<Vec<_>>(), ["c-made"]);
+    assert!(said[0].why.contains("answered 402"), "{said:?}");
+    assert_eq!(log.iter().filter(|e| e.kind == kinds::PLANNED).count(), 1);
+    let on: Vec<&str> = log.iter().filter(|e| e.kind == kinds::UNIT_BEGAN).map(|e| e.connection.as_str()).collect();
+    assert!(!on.is_empty() && on.iter().all(|on| *on == "c-two"), "{on:?}");
+    // What it says it worked is more than nothing, and no more than there was.
+    let hours: Vec<f64> = log.iter().filter(|e| e.kind == kinds::UNIT_ENDED).filter_map(|e| e.hours).collect();
+    let most = wall.elapsed().as_secs_f64() / 3_600.0;
+    assert!(hours.iter().all(|h| *h > 0.0 && *h <= most), "{hours:?} of {most}");
+
+    let bed = self::bed();
+    bed.brains.book(deck, Vec::new());
+    bed.room.mind(|_, _, _| {
+        let message = "The provider answered 402: Made-up words.".to_string();
+        vec![BackendEvent::Failed { message, auth: false, retryable: false }]
+    });
+    let c = bed.swarms.start((deck, "", "Empty"), None, None).expect("started");
+    until("the cycle began", || bed.said(&c, kinds::CYCLE_BEGAN) == 1);
+    let whys: Vec<String> =
+        bed.swarms.log(&c.id).into_iter().filter(|e| e.kind == kinds::BOARD).map(|e| e.why).collect();
+    assert!(whys.iter().any(|w| w.starts_with("no plan this cycle")), "{whys:?}");
+    assert_eq!(bed.said(&c, kinds::PLANNED), 0);
 }
