@@ -26,7 +26,7 @@ const PINS: &[(&str, &str, &str)] = &[
     (
         "study (engine, run, watch, tools, mod), tools::courses",
         "course/CourseStudies.kt",
-        "fbb9358072ab70d7f29027fbb8895c2a0b8b1f5c553f6299fb1012759d6ce9e5",
+        "3cc944d12377327c53cb13fab62fa6ef76b4f3e5e13c0386da54a9b823bfa0aa",
     ),
     ("study::step (Its)", "course/StudyRun.kt", "cfa205cb428e751e1a6048d01e31d4d86d156328b90b2f25f02ebd3d5f2a02c9"),
     ("study::step", "course/StudyStep.kt", "7a630da15c185def135fea2ada18779a694e46513035c3729896d3689932c821"),
@@ -51,7 +51,7 @@ const PINS: &[(&str, &str, &str)] = &[
     (
         "seminars (mod, record, listen, files)",
         "../seminar/Seminars.kt",
-        "6936c9286efe641c83ff820d42d76c48374e1f94defaf7e449b04bf55dddafdf",
+        "b034593ae80fe944ff4b9784787415270524cfedb9788172384d6419570aa0d3",
     ),
     (
         "seminars::wave",

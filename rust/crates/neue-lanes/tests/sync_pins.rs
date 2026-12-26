@@ -268,9 +268,9 @@ const PINS: &[(&str, &str, &[&str])] = &[
         &[
             "if (active && request == Request.CHECK) return false",
             "pending = maxOf(pending ?: request, request)",
-            "fun canProbe(now: Long) = stamps != null && now < nextFull",
+            "fun canProbe(now: Long) = stamps != null && nextFull - now in 1..MOST_MS",
             "fun unchanged(current: Map<String, String>?) = current != null && current == stamps",
-            "retryAt = now + minOf(180_000L, maxOf(10_000L shl failures, asked ?: 0L))",
+            "retryAt = now + minOf(MOST_MS, maxOf(10_000L shl failures, asked ?: 0L))",
             "fun failed(now: Long, asked: Long? = null) {",
             "failures = (failures + 1).coerceAtMost(5)",
         ],
