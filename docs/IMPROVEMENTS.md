@@ -979,6 +979,16 @@ word on why, never deleted.
   a phone to say.
 - **Size**: S. **Release**: after the switch.
 
+### 118. What the first ten hands of Shootout say, in a sentence
+
+- **What happens now** (a stranger on a phone, 26 December, `docs/usability/shootout.md` on `usability/practice`): after ten hands the results open
+  with ten quiet lines about 80 %, 95 %, an axis and a hollow square. The best card was found, but by looking for it.
+- **Change**: the page opens with what the numbers say already: "Lantern looks best so far. After 10 hands that is a guess." The sentence is the
+  app's own, from the same fit and its called results, never Ai's. The lines about the axis come under it.
+- **With it, small**: the hint on a phone says that a long swipe is the clear answer (one meant as "Likely not" was kept as "Bricks"); two hands that
+  stand one above the other are not told apart by ← and →.
+- **Size**: S. **Release**: after the switch, in the Rust app.
+
 ## Done
 
 ### 1. A crew keeps going until its work is done, not until the orchestrator says so
