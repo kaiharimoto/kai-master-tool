@@ -124,8 +124,8 @@ fun MemoryDialog(ai: AiState) {
         },
         width = 1080.dp,
         scrolls = false,
-        // On a phone the files stand over the one read, and both need room.
-        least = if (LocalPhone.current) 300.dp else 180.dp,
+        // On a phone held upright the files stand over the one read, and both need room; lying down they stand beside it.
+        least = if (LocalPhone.current && !lyingDown(ai.h)) 300.dp else 180.dp,
         description = "The markdown ${ai.name} thinks with. Read it, or edit it: entries are the lines that start with a dash, and what you save is what it reads next.",
         footer = {
             if (path.startsWith("guides/")) {
