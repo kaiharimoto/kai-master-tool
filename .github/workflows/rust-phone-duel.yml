@@ -1,0 +1,155 @@
+name: Rust preview, a duel by hand
+
+# A whole duel in the Rust app as a person plays one (rust/crates/neue-android/duel.py): the roll, a monster summoned by a drag, a card
+# Set, an effect answered in the Shortcut window, an attack, life points, a pile, a move taken back, the menu, the app ended out of sight
+# and brought back, and the replay. By finger on emulators, a phone upright, the same lying down and a tablet; and by mouse in the real
+# window on Linux, held to half of two cores (tools/rewrite/window-duel.py). A picture of every step, and what each press took.
+#
+# It is started by hand alone, and refuses whatever is no emulator. Everything in it is made up, it holds no secret, and nothing is
+# released.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rust-phone-duel-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    name: Build the APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      # The NDK the trial was built with (r27d), beside the platform and the build tools the APK needs.
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
+        with:
+          packages: 'platforms;android-36 build-tools;36.0.0 ndk;27.3.13750724'
+
+      # Gradle itself at app/'s version: the APK's project has no wrapper.
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+        with:
+          gradle-version: '8.14.3'
+
+      - name: Install the pinned toolchain and cargo-ndk
+        working-directory: rust
+        shell: bash
+        run: |
+          channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)
+          test -n "$channel"
+          until rustup toolchain install "$channel" --profile minimal --component clippy,rustfmt --target aarch64-linux-android,x86_64-linux-android --no-self-update; do [ $((tries+=1)) -lt 3 ]; sleep 30; done
+          cargo install cargo-ndk --version 4.1.2 --locked
+          cargo ndk --version
+
+      - name: Build the APK for the emulator
+        working-directory: rust/crates/neue-android
+        shell: bash
+        run: '"$GITHUB_WORKSPACE/tools/rewrite/gradle-again.sh" build.log -p apk assembleDebug -PneueAbis=x86_64'
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rust-phone-duel-apk
+          path: rust/crates/neue-android/apk/build/outputs/apk/debug/neue-android-debug.apk
+          if-no-files-found: error
+
+  finger:
+    name: By finger (${{ matrix.form }})
+    needs: apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - form: upright
+            profile: pixel_7
+          - form: lying
+            profile: pixel_7
+          - form: tablet
+            profile: pixel_tablet
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: rust-phone-duel-apk
+          path: apk
+
+      # Hardware acceleration for the emulator; without it an x86_64 image does not boot in time.
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      # The runner runs each line of `script` in a shell of its own, so the duel is one command.
+      - name: The duel
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: ${{ matrix.profile }}
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: python3 rust/crates/neue-android/duel.py --apk apk/neue-android-debug.apk --form ${{ matrix.form }} duel
+
+      - name: Keep the pictures, the times and the log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rust-phone-duel-${{ matrix.form }}
+          path: duel/
+          if-no-files-found: warn
+
+  mouse:
+    name: By mouse, on half of two cores
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the pinned toolchain
+        working-directory: rust
+        shell: bash
+        run: |
+          channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)
+          test -n "$channel"
+          until rustup toolchain install "$channel" --profile minimal --no-self-update; do [ $((tries+=1)) -lt 3 ]; sleep 30; done
+      - name: What the walk needs
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb openbox xdotool xclip x11-xkb-utils imagemagick dbus-x11 \
+            at-spi2-core gir1.2-atspi-2.0 gir1.2-gtk-3.0 python3-gi python3-xlib python3-numpy libglib2.0-bin libxkbcommon-x11-0 \
+            xdg-desktop-portal xdg-desktop-portal-gtk libxcursor1 libxi6 libfreetype-dev libfontconfig1-dev libasound2-dev clang cmake
+      - name: Build
+        working-directory: rust
+        # Apart, the program last: built in one, it has what the seeder's tests ask for, and opens no folder but a temporary one.
+        run: |
+          cargo build --release --locked -p neue-host --example seeded
+          cargo build --release --locked -p neue-app --bin neue-preview
+        env:
+          # As fast as the release that is shipped, near enough.
+          CARGO_PROFILE_RELEASE_LTO: 'off'
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
+      - name: Let the walk shut the program off from the network
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: The duel
+        run: PROFILE=release /usr/bin/python3 tools/rewrite/window-duel.py --out "$RUNNER_TEMP/duel"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rust-window-duel
+          path: |
+            ${{ runner.temp }}/duel/*.png
+            ${{ runner.temp }}/duel/*.txt
+            ${{ runner.temp }}/duel/*.csv
