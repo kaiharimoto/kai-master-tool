@@ -1,0 +1,25 @@
+diff --git a/rust/crates/neue-ai/tests/crew_rest.rs b/rust/crates/neue-ai/tests/crew_rest.rs
+index 9dfc247c1c..bdd252d1c5 100644
+--- a/rust/crates/neue-ai/tests/crew_rest.rs
++++ b/rust/crates/neue-ai/tests/crew_rest.rs
+@@ -598,3 +598,20 @@ fn two_crews_ask_one_after_the_other() {
+     until("asked", || held(&room.desk.confirmed).len() == 3);
+     assert_eq!(room.desk.asked_at_once.load(Ordering::SeqCst), 1);
+ }
++
++/// The run goes on where the supervisor gives up after cues that changed nothing, just as the person wrote.
++#[test]
++fn words_wait_as_the_supervisor_gives_up() {
++    let room = Room::new();
++    *held(&room.desk.panel_shows) = Some(("s".into(), false));
++    *held(&room.desk.plan) = vec!["[ ] Part one".into()];
++    room.crews.begin("s", &preset(run_profile::FREE_HAND)).expect("begun");
++    for n in 1..=3 {
++        room.crews.root_answered(&asked("s"), WELL);
++        until("cued", || held(&room.desk.cues).len() == n);
++        room.crews.root_begins("s");
++    }
++    room.crews.root_answered(&asked("s"), Answered { waits: true, ..WELL });
++    thread::sleep(Duration::from_millis(300));
++    assert!(room.crews.budgeted("s").is_some(), "over: {:?}", room.crews.of("s").snapshot().over_why);
++}
