@@ -86,12 +86,12 @@ struct Desk {
     then: Mutex<Option<(Moment, Then)>>,
     /// How often the loop over waiting drafts was about to end.
     ends: AtomicUsize,
+    /// How often it was told that something it shows is another.
+    changes: AtomicUsize,
     /// A night's clock, on by a tick at each of the loop's rests, which then last no time.
     night: Mutex<Option<Arc<crew_room::Time>>>,
     /// What happens as a campaign's loop next rests, between two of its steps.
     resting: Mutex<Option<Box<dyn FnOnce() + Send>>>,
-    /// How often it was told that something it shows is another.
-    changes: AtomicUsize,
 }
 
 impl Home for Desk {
@@ -315,9 +315,9 @@ fn bed() -> Bed {
         series: Mutex::default(),
         then: Mutex::default(),
         ends: AtomicUsize::new(0),
+        changes: AtomicUsize::new(0),
         night: Mutex::default(),
         resting: Mutex::default(),
-        changes: AtomicUsize::new(0),
     });
     let swarms = made(&room, &brains, &desk);
     Bed { room, brains, desk, swarms }

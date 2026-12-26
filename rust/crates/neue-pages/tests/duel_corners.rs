@@ -836,3 +836,63 @@ fn the_attacks_arrow_goes_as_its_battle_is_applied() {
     t.still();
     assert_eq!(t.window.dark(area), arrow);
 }
+
+/// Ai's panel has the whole page of a tablet 600 dp wide, and is on top of it: Back puts it away (B1112, with B1111).
+#[test]
+fn two_fingers_on_ai_s_panel_take_back_nothing_of_the_duel_it_covers() {
+    let mut t = Table::new(Form::Tablet, (600, 960), 1.0);
+    let connection = r#"{"id":"one","provider":"anthropic","model":"made-up"}"#;
+    t.window.hands.app.update_settings(|s| {
+        (s.ai.enabled, s.ai.panel_open, s.ai.active) = (true, true, Some("one".into()));
+        s.ai.connections = vec![neue_core::kotlinx::constant(connection)];
+    });
+    let uid = t.hand(0)[0];
+    t.put(uid, common::table::onto(0, PileKind::Gy));
+    t.still();
+    let clock = t.window.hands.clock;
+    for (phase, at) in [(FingerPhase::Down, 0), (FingerPhase::Up, 60)] {
+        t.window.hands.clock = clock + at;
+        for id in 0..2 {
+            t.window.hands.finger(id, phase, (300.0 + 80.0 * id as f32, 500.0));
+        }
+    }
+    t.still();
+    assert_eq!(t.pile(0, PileKind::Gy), [uid]);
+    assert!(t.window.hands.shell.back(&mut t.window.hands.app));
+    t.still();
+    let hands = &t.window.hands;
+    assert_eq!(
+        (hands.shell.page(), hands.app.settings().ai.panel_open),
+        (PageId::Duel, false),
+        "and the duel under it stays"
+    );
+}
+
+/// B1248: the phase moved on, or the turn ended, with an attack's battle not applied goes on, and the note says what was
+/// left. One applied, or let go with its cross, is nothing to say.
+#[test]
+fn a_battle_left_unapplied_is_said_as_its_phase_ends() {
+    const LEFT: &str = "The last attack\u{2019}s battle was not applied:";
+    for (way, left) in [("end", true), ("ep", true), ("end key", true), ("apply", false), ("let go", false)] {
+        let (mut t, mine) = in_battle(Form::Desk, (1920, 1080), 1.0);
+        let (from, to) = (t.card(mine), life(&t));
+        t.carry(from, to);
+        assert_eq!(t.state().attacks.len(), 1);
+        let turn = t.state().turn;
+        match way {
+            "end" | "ep" => t.played(way),
+            "end key" => {
+                t.duels(|d, app| d.go_phase(app, None, true));
+            }
+            "apply" => t.click("duel:battle:apply"),
+            _ => t.click("duel:battle:no"),
+        }
+        if !left {
+            t.duels(|d, app| d.go_phase(app, None, true));
+        }
+        t.still();
+        assert!(t.state().turn > turn || t.state().phase == DuelPhase::End, "{way}: it goes on");
+        assert_eq!(t.note().starts_with(LEFT), left, "{way}: {:?}", t.note());
+        assert!(!left || t.note().contains("Apply "), "{way}: {:?}", t.note());
+    }
+}

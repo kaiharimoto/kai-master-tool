@@ -120,6 +120,11 @@ const SEED_FIELD: &str = "mapper:in:seed";
 const NAME_FIELD: &str = "mapper:in:name";
 /// The scrolling boxes: the library's or the starters', the weights', and the one beside them.
 const BODY: &str = "scroll:mapper";
+/// The box all of the page scrolls in, where its head leaves its tab no room.
+const WHOLE: &str = "scroll:mapper:whole";
+/// The least height a tab can be used in, dp.
+const LEAST_TAB: f32 = 300.0;
+const LARGE_TAB: f32 = 460.0;
 const QUERY_BODY: &str = "scroll:mapper:query";
 const SUITE_BODY: &str = "scroll:mapper:suite";
 const SIDE_BODY: &str = "scroll:mapper:beside";
@@ -670,7 +675,9 @@ impl Page for Mapper {
     fn body(&self, kit: &Kit, app: &App, room: Room) -> Node {
         let Some(sheet) = Sheet::of(kit, app, self.writing.as_ref()) else { return Node::space() };
         let m = sheet.m;
-        m.narrow.set((room.width as f32 / kit.density) < PANES_ROOM);
+        // Letters a little larger fit in the panes, whose words wrap; twice their size they do not.
+        let large = if kit.large() { kit.text_scale } else { 1.0 };
+        m.narrow.set((room.width as f32 / kit.density) < PANES_ROOM * large);
         let sheet = Sheet { phone: narrow(app), ..sheet };
         let moment = moment(app, m);
         let mut above = Vec::new();
@@ -682,7 +689,11 @@ impl Page for Mapper {
             above.extend(sheet.run_line(moment));
         }
         let taken: i32 = above.iter().map(|node| tall(node, room.width)).sum();
-        let room = Room { height: (room.height - taken).max(0), ..room };
+        // A phone's head may leave its tab no room, with large letters or lying down: all of the page scrolls then.
+        let least = kit.px(if large > 1.0 { LARGE_TAB * large } else { LEAST_TAB });
+        let short = sheet.phone && room.height - taken < if large > 1.0 { least } else { least / 2 };
+        let whole = room;
+        let room = Room { height: if short { least } else { (room.height - taken).max(0) }, ..room };
         let body = match (m.tab, moment) {
             (Tab::Puzzles, _) => sheet.puzzles_tab(),
             (Tab::Training, _) => sheet.training_tab(),
@@ -712,6 +723,14 @@ impl Page for Mapper {
             (Tab::Starters, _) => sheet.starters_tab(room),
             (Tab::Stress, _) => sheet.stress_tab(),
         };
+        if short {
+            above.push(body.outside(vec![Modifier::FillMaxWidth, Modifier::Height(least)]));
+            let scrolled = Modifier::VerticalScrolled(kit.px(30.0), app.scrolled(WHOLE));
+            return Node::column(0, Bias::START, above)
+                .with(Modifier::Width(whole.width))
+                .outside(vec![Modifier::FillMaxSize, scrolled])
+                .named(WHOLE);
+        }
         above.push(body.outside(vec![Modifier::FillMaxWidth]).weighted(1.0, true));
         Node::column(0, Bias::START, above).with(Modifier::FillMaxSize)
     }

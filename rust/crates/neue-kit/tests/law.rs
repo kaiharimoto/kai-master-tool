@@ -198,7 +198,7 @@ const NAMED: &[(&str, &[&str])] = &[
 /// What draws the crash report.
 const CRASH_REPORT: &str = "../neue-host/src/crash_screen.rs";
 
-/// Every source under `dir`, a folder of a module's tests passed over: nothing of it is shipped.
+/// Every source under `dir`, a module's tests passed over, a file or a folder of them: nothing of it is shipped.
 fn sources(dir: &Path, out: &mut Vec<PathBuf>) {
     for entry in fs::read_dir(dir).expect("a source folder") {
         let path = entry.expect("an entry").path();
@@ -206,7 +206,7 @@ fn sources(dir: &Path, out: &mut Vec<PathBuf>) {
             if !path.to_string_lossy().ends_with("_tests") {
                 sources(&path, out);
             }
-        } else if path.extension().is_some_and(|e| e == "rs") {
+        } else if path.extension().is_some_and(|e| e == "rs") && !path.to_string_lossy().ends_with("_tests.rs") {
             out.push(path);
         }
     }

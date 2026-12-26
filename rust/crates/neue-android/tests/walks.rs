@@ -176,3 +176,57 @@ fn a_walk_whose_emulator_ends_goes_on_with_no_other_device() {
     // One stops at an APK that is none, and one at a Gradle that is not there.
     assert!(begun >= 9, "only {begun} of the walks got as far as a first command");
 }
+
+/// Whoever opens the Kotlin app, or this one in its place, on an emulator and keeps pictures: a public repository keeps them, and with
+/// a network the app fetches every real card before it is looked at.
+#[test]
+fn a_walk_that_keeps_pictures_of_the_app_itself_takes_the_network_away_first() {
+    let read = |path: &str| std::fs::read_to_string(repository().join(path)).expect("the walk");
+    let walks = [("tools/rewrite/switch-android-keeps.sh", "am start"), ("tools/android/crash-keeps.sh", "\nopened;")];
+    for (path, opens) in walks {
+        let text = read(path);
+        let (shut, opened) = (text.find("no-network.sh"), text.find(opens));
+        assert!(opened.is_some(), "{path} opens the app some other way now");
+        assert!(shut.is_some_and(|shut| Some(shut) < opened), "{path} opens the app with the network on");
+    }
+    // Two open it late, after what needs the network, and by one way in alone.
+    for path in ["rust/crates/neue-android/versions.py", "rust/crates/neue-android/talks.py"] {
+        let text = read(path);
+        let (all, shut) = (text.matches("self.beside").count(), text.matches("without_a_network(self.beside)").count());
+        assert!(shut == 1 && all == shut, "{path} opens the Kotlin app {all} times, {shut} of them without a network");
+    }
+    // This one fetches an update from a made-up GitHub on the emulator itself, and has the cards' own places shut instead.
+    let text = read("tools/android/rehearse-update.sh");
+    for host in neue_net::HOSTS {
+        assert!(
+            text.lines().any(|line| line.starts_with("SHUT=") && line.contains(&format!(" {host} "))),
+            "{host} is not shut"
+        );
+    }
+}
+
+/// The emulator is alone only where Android says so itself.
+#[test]
+fn an_emulator_with_a_network_is_not_walked() {
+    let folder = std::env::temp_dir().join(format!("neue-walks-{}-alone", std::process::id()));
+    std::fs::create_dir_all(&folder).expect("a folder");
+    let path = format!("{}:{}", folder.display(), std::env::var("PATH").expect("a path"));
+    for (says, alone) in [("Active default network: none", true), ("Active default network: 101", false), ("", false)] {
+        let (adb, sleep) = (folder.join("adb"), folder.join("sleep"));
+        std::fs::write(&adb, format!("#!/bin/sh\ncase \"$*\" in *connectivity*) echo '{says}' ;; esac\n"))
+            .expect("adb");
+        std::fs::write(&sleep, "#!/bin/sh\n").expect("sleep");
+        for program in [adb, sleep] {
+            std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).expect("it runs");
+        }
+        let helper = repository().join("tools/android/no-network.sh");
+        let ended = Command::new("bash")
+            .arg(helper)
+            .env("PATH", &path)
+            .env("ANDROID_SERIAL", "emulator-5554")
+            .output()
+            .expect("it ran");
+        assert_eq!(ended.status.success(), alone, "{says:?}");
+    }
+    std::fs::remove_dir_all(&folder).expect("the folder goes");
+}

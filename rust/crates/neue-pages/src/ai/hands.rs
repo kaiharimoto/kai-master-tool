@@ -130,14 +130,13 @@ pub fn forget(app: &mut App, id: &str) {
     setup::forget(app, id);
 }
 
-/// Whether Back and Esc have something of the panel's to go back from: the first setup, what is behind More, and on a phone the
-/// panel.
+/// Whether Back and Esc have something of the panel's to go back from: the first setup, what is behind More, and the
+/// panel where the page is under it.
 pub fn goes_back(app: &App) -> bool {
     if crate::GUESTS_ALONE {
         return false;
     }
-    setting_up(app)
-        || open(app) && (app.builder.form.phone() || app.held::<AiState>().is_some_and(|ai| ai.history_open))
+    app.under_ai() || open(app) && app.held::<AiState>().is_some_and(|ai| ai.history_open)
 }
 
 /// Goes back from it. Whether there was anything.
@@ -173,10 +172,11 @@ pub fn stops(app: &mut App) {
         return;
     }
     let on = app.held::<AiState>().and_then(|ai| Some(ai.session()?.id.clone()));
+    // The answer first: one that starts an agent at this moment starts none after its crew is stopped.
+    app.with(|ai: &mut AiState, _| ai.stop());
     if let Some((engine, on)) = crews::engine(app).zip(on) {
         engine.stop(&on);
     }
-    app.with(|ai: &mut AiState, _| ai.stop());
 }
 
 /// `words` written in the box and sent, as the person's own.

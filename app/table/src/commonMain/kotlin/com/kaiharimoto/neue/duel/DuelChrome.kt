@@ -265,8 +265,7 @@ fun AttackBand(duels: Duels, s: DuelState, l: DuelLayout, attacker: Int) {
 @Composable
 fun BattleChip(h: TableHost, duels: Duels, game: DuelGame, l: DuelLayout) {
     val outcome = remember(game.cursor, game.entries.size, game.state) { DuelBattle.pending(game, duels.catalog) } ?: return
-    var dismissed by remember(game.cursor) { mutableStateOf(false) }
-    if (dismissed) return
+    if (duels.battleLetGo === game) return
     val s = game.state
     val words = DuelBattle.words(s, outcome, duels.catalog)
     // Beside the life points it changes, in the column's middle when it changes none.
@@ -286,7 +285,7 @@ fun BattleChip(h: TableHost, duels: Duels, game: DuelGame, l: DuelLayout) {
                 ) {
                     words.forEach { Words(it, medium = true, maxLines = 2) }
                 }
-                Glyph("×", { dismissed = true }, label = "Not this time")
+                Glyph("×", { duels.battleLetGo = game }, label = "Not this time")
             }
         },
         modifier = Modifier.zIndex(DuelFrames.Z_STRIP + 3f),
