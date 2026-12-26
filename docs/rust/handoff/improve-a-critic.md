@@ -655,4 +655,7 @@ and more runs out of its half.
 
 B1280: yes, Kotlin `1093cd388` and Rust `0dc9a4853`.
 
+r72a's four pairs: yes to B1276's bar (`090ec5b73`, `1b305dd9b`), B1282 (`fcd172442`, `10316dee3`), B1293 (`495bb0ff4`, `c48ed4e87`) and
+B1288 (`fb7fa9212`, `db2a0505f`); the row of B1288 is theirs. With the bar in, the no on the release's pages falls.
+
 Expected: B1276 with 48 dp; then nothing.
