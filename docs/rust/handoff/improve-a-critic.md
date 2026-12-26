@@ -586,4 +586,6 @@ harness of `an_hour_with_a_phone_paired_and_nothing_changed_is_quiet` (`neue-ai/
 or 23 whole syncs an hour. Left as a should: a crew at work with the phone shut makes 180 an hour. For a row: two desks on one place, each with a
 phone paired, write over each other's feed without end.
 
+**B1200** (review/c `5dee484b8`, Rust alone): yes. Every field for a whole number was matched against Kotlin's, and every character tried.
+
 Expected: improve-a's B923, B1151 and LATER 35.
