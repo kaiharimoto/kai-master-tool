@@ -47,6 +47,7 @@ const PAST: &str = "start:past";
 const FETCH: &str = "start:fetch";
 const TYPES: &str = "start:types";
 const IMPORT: &str = "start:import";
+const PASTE: &str = "start:paste";
 const THEME: &str = "start:theme:";
 const FOIL: &str = "start:foil:";
 const PLAY: &str = "start:play:";
@@ -496,7 +497,11 @@ impl Sheet<'_> {
                             "Open a .ydk or .ydkx file from EDOPro, Master Duel exporters or YGOPRODeck{scans}"
                         )),
                         self.ink("Coming from another device? Set up sync next, and your decks arrive by themselves."),
-                        self.actions(vec![self.action(IMPORT, "Import a deck file", false)]),
+                        self.ink("Or copy a deck's ydke code or its list of cards anywhere, and paste it here."),
+                        self.actions(vec![
+                            self.action(IMPORT, "Import a deck file", false),
+                            self.action(PASTE, "Paste a deck", false),
+                        ]),
                     ],
                 )
             }
@@ -819,6 +824,7 @@ impl Dialog for Setup {
                     return self.next(app);
                 }
                 IMPORT => app.asked.push(Ask::ImportFile),
+                PASTE => app.asked.push(Ask::PasteDeck),
                 FETCH => {
                     hearing::fetch(app, true);
                     return self.next(app);
@@ -856,6 +862,12 @@ impl Dialog for Setup {
 
     fn key(&mut self, app: &mut App, key: &str) -> bool {
         self.took(app, &Input::Key(key, false, false, false))
+    }
+
+    /// A deck pasted is brought in from any step with no field of its own in hand.
+    fn pastes(&mut self, app: &mut App) -> bool {
+        app.asked.push(Ask::PasteDeck);
+        true
     }
 
     fn said(&mut self, app: &mut App, words: &str) -> bool {
