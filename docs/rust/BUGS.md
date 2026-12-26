@@ -17,7 +17,7 @@ Kotlin app and in the Rust one, most serious first. It is brought up to date wit
 
 Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 
-**In the Rust app: 44.** The row of each says the rest, and why some wait on purpose.
+**In the Rust app: 43.** The row of each says the rest, and why some wait on purpose.
 
 *Serious*
 
@@ -28,7 +28,6 @@ Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 *Middling*
 
 - **B1190** With a phone paired and Ai on, sync never comes to rest
-- **B966** On a phone, zen's corner has no room for all of its words
 - **B904** A mark in a guide that is taken out just after it was sent can come back, when the other device changes marks of that guide in the same moments (once in 158 rounds of…
 - **B1005** A device put back to an older copy of itself, whose clock is also far behind (a year, in the plays), can lose a setting it changes afterwards
 - **B1009** A version of a deck, or of another whole file, is lost with no copy kept where one device's clock was ahead of the others'
@@ -250,7 +249,7 @@ These give a wrong answer, or stop one piece of work, and someone would notice.
 | B963 | When the cards do not come from kai's computer, the Lounge's page says nothing and never asks again: every name and picture is missing, and the search finds nothing. | `guest/GuestApp.kt` (`loadCards`); Rust `lounge/guest.rs` | Open in Kotlin alone. **Mended in Rust alone** (hunt/pages): it is said, and they are asked for again at the next of Lobby, Decks and Table. Test: `lounge_guest` |
 | B964 | The Lounge's deck editor tells a finger to click and to right-click. | `guest/DecksPage.kt`; Rust `lounge/guest_decks.rs` | Open in Kotlin alone. **Mended in Rust alone** (hunt/pages): *tap* and *hold*. Test: `lounge_guest` |
 | B965 | A passcode given to the Lounge says nothing until the answer is here, through a tunnel seconds later, and can be given again meanwhile. | `guest/GuestApp.kt`; Rust `lounge/guest.rs` | Open in Kotlin alone. **Mended in Rust alone** (hunt/pages): *Coming in…*, and it is given once. Test: `lounge_guest` |
-| B966 | On a phone, zen's corner has no room for all of its words: *Labels* is 17 of 38 dp wide at 411 dp, and at 130 % on 360 dp it and *Groups* have none. | `neue/zen/ZenReset.kt`; Rust `zen.rs` (`row`) | Open in both. The studio's picture holds Rust to Kotlin's row: a `FlowRow` there, or `Node::flow` once the picture is ours |
+| B966 | On a phone, zen's corner has no room for all of its words: *Labels* is 17 of 38 dp wide at 411 dp, and at 130 % on 360 dp it and *Groups* have none. | `neue/zen/ZenReset.kt`; Rust `zen.rs` (`row`) | Mended in Kotlin and in Rust: the words that have no room go on to another line against the same edge. *Labels* then stands alone under *Groups* at 411 dp, left so. The studio's picture (`fixtures/ui/zen/phone.png`) is to be drawn again. Tests: `ZenCornerWordsTest`, `the_corner_s_words_are_whole_on_a_phone` |
 | B967 | On a 360 dp phone at 130 %, *Genesys* is cut to *Gen…* where a deck's rules are chosen, and the last numbers of the Mapper's stress test are off its side. | `neue/pages/`'s rules picker, `neue/mapper/`; Rust `legality.rs`, `pages/mapper/stress.rs` | Open in Kotlin alone. **Mended in Rust alone** (hunt/pages): they go on to a second line. Test: `narrow_windows` |
 | B968 | On a tablet a deck's *More…* stands on its tags on Decks: upright neither can be read, and lying down they touch at the letters' own size. | `neue/pages/DecksPage.kt`; Rust `pages/decks.rs` | **Mended in both** (hunt/pages): it stands beside them. B958 had put their second line under it too, and the studio's picture holds Rust to Kotlin's row. Tests: `PageWidthTest`, `decks`; `decks-tablet` shot again |
 | B969 | On a tablet held upright, more so with large letters: Format's matchups name a deck a syllable to a line; Shootout asks about *G…*; what is typed to find a card for a list shows one letter; the last ways to sync run off Settings; a slide is a stamp between its panes, with its zoom out of reach; the name of a web's deck has no width in the bar; Siding cuts which turn a plan is for; and the World's taskbar pushes the notices and Ai's home off its end. | `neue/pages/Matchups.kt`, `neue/shootout/ShootoutPage.kt`, `neue/builder/SearchStudio.kt`, `neue/pages/SettingsPage.kt`, `neue/present/PresentEditor.kt`, `neue/builder/BuilderPage.kt`, `neue/pages/SidingEditor.kt`, `neue/world/desk/Taskbar.kt`; Rust the same pages | Open in Kotlin alone. **Mended in Rust alone** (hunt/pages): each is laid out for the width it has. Tests: `narrow_windows` |
