@@ -154,6 +154,16 @@ internal fun aiWaits(h: NeueHolders, game: DuelGame): Boolean {
     return h.duel.aiWatch.putBack && d.aiPlays && d.aiPlayer != DuelPrefs.SEARCH && aiAtTable(h) && !s.solo && s.active == d.aiSeat && !s.beforeTurnOne
 }
 
+/**
+ * What the log's foot would say on a table put back by Undo or Redo that waits for the person, for a phone whose log is shut
+ * (B1202): who waits, and the button there that asks for the move. Null where nothing waits.
+ */
+internal fun waitsInTheLog(h: NeueHolders, game: DuelGame): String? {
+    if (h.searchSeat.waits()) return "Search waits for you: move, or press Go on in the Log."
+    if (!aiWaits(h, game) || aiCueNow(h, game) != AiCue.YOUR_MOVE) return null
+    return "${h.ai.name} waits for you: move, or press ${Cue.YOUR_MOVE.shown} in the Log."
+}
+
 /** [cue] given, by its button or by its key. */
 internal fun giveCue(h: NeueHolders, cue: AiCue) {
     // The foot's first button is the search's, while it waits.

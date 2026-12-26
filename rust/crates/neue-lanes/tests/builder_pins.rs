@@ -77,6 +77,8 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "alphaOf = { id -> crack * fade * if (state.isolatedKey != null && state.isolatedKey != id) 0.18f else 1f },",
             ".alpha(if (held) 0.3f else if (covered) 0.3f else 1f),",
             "taps = if (state.groupDraft != null) null else taps,",
+            "if (afloat) on.scrolledUncut(scroll, zen) else on.verticalScroll(scroll)",
+            "val past = scroll.maxValue * deep / (1f - deep)",
         ],
     ),
     (
@@ -799,7 +801,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "(if (prefs.hdArt && neue.waitingForWifi) \"Waiting for Wi-Fi. \" else \"\") +",
             "\"${art.describe(prefs.hdArt)}. Every card's full-size picture, about 2 GB, downloaded while you work, the deck and the card you are reading first.\",",
             "if (!count.complete && !(prefs.hdArt && art.running && art.problem == null)) {",
-            "Action(\"Open folder\", { Platform.open(art.dir) })",
+            "Action(\"Open folder\", { art.dir.mkdirs(); neue.show(art.dir) })",
         ],
     ),
 ];

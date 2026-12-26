@@ -531,10 +531,10 @@ impl App {
             | crate::pages::present::show_takes(self)
             | crate::pages::present::with_ai::watch(self);
         let taken = shot::follow(self);
-        remote::follow(self);
+        let paired = remote::follow(self);
         let listed = lists::follow(self);
         let found = self.builder.seek() || listed;
-        field::beside(self) || ruled || read || judged || written || presented || taken || found
+        field::beside(self) || ruled || read || judged || written || presented || taken || paired || found
     }
 
     /// The day the deck is checked for made the day it is where the person is, which an app left open goes past (`today`, B142):

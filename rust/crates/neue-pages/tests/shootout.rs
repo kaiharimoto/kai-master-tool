@@ -6,6 +6,7 @@
 
 use neue_pages_common as common;
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicI64, Ordering};
@@ -3191,6 +3192,99 @@ fn a_phone_lying_down_shows_the_hands_it_asks_about() {
     }
 }
 
+/// B1194: with the system's letters at 200 % the hand had 14 dp or nothing. It keeps its room, whatever is asked of it and whoever
+/// it is against, and a finger draws up what is past the window's foot, which answers nothing.
+#[test]
+fn with_large_letters_the_hands_keep_their_room_on_a_phone_lying_down() {
+    let cards = |window: &Window| -> Vec<(String, [f32; 4], [f32; 4])> {
+        let cards =
+            window.hands.page.presses().into_iter().filter(|(press, _)| press.name.starts_with("shootout:card:"));
+        let cards = cards.map(|(press, at)| (press.name.clone(), at));
+        cards.filter_map(|(name, at)| window.hands.page.whole(&name).map(|all| (name, at, all))).collect()
+    };
+    for ((size, letters), against) in [((640, 360), 2.0), ((915, 412), 2.0), ((800, 360), 1.3)]
+        .into_iter()
+        .flat_map(|of| [None, Some(1)].map(|against| (of, against)))
+    {
+        for pair in [false, true] {
+            let of = format!("{size:?}, letters {letters}, against {against:?}, two {pair}");
+            let lying = || {
+                let mut window = Window::over(Form::Phone { tall: false }, size, 1.0, PageId::Builder);
+                window.hands.app.font_scale = letters;
+                window
+            };
+            let mut window = if pair {
+                compares(lying(), against)
+            } else {
+                let mut window = on(lying(), against);
+                run(&mut window, DeskAction::ShootoutStart);
+                wait(&mut window);
+                window
+            };
+            assert_eq!(s(&window).dealt.as_ref().expect("a hand").rates(), !pair, "{of}");
+            let mut all = BTreeSet::new();
+            let in_sight = |window: &Window| -> BTreeSet<String> {
+                let whole = |(_, at, all): &(String, [f32; 4], [f32; 4])| at[3] - at[1] >= all[3] - all[1] - 1.0;
+                cards(window).into_iter().filter(whole).map(|(name, ..)| name).collect()
+            };
+            let mut seen = in_sight(&window);
+            // Up is a coin flip where nothing is drawn up, and nowhere else.
+            let swipes: Vec<String> = window
+                .hands
+                .page
+                .readings()
+                .into_iter()
+                .map(|r| r.value)
+                .filter(|w| w.contains("Swipe right"))
+                .collect();
+            assert_eq!(swipes.len(), usize::from(!pair), "{of}: {swipes:?}");
+            let drawn_up = swipes.iter().any(|w| !w.contains("up for a coin flip"));
+            let top = |window: &Window| cards(window).iter().map(|(_, _, all)| all[1]).fold(f32::MAX, f32::min);
+            let stood = top(&window);
+            let trials = log(&window).trials.len();
+            // Over the hands, a little at a time.
+            let x = size.0 as f32 * 0.2;
+            for stroke in 0..14 {
+                let from = size.1 as f32 * 0.7;
+                window.hands.finger(0, FingerPhase::Down, (x, from));
+                for step in 1..=4 {
+                    window.hands.clock += 16;
+                    window.hands.finger(0, FingerPhase::Moved, (x, from - 15.0 * step as f32));
+                }
+                window.hands.clock += 200;
+                window.hands.finger(0, FingerPhase::Moved, (x, from - 60.0));
+                window.hands.finger(0, FingerPhase::Up, (x, from - 60.0));
+                window.settled();
+                assert!(stroke > 0 || pair || drawn_up == (top(&window) < stood), "{of}: {drawn_up}");
+                seen.extend(in_sight(&window));
+                for (name, _, at) in cards(&window) {
+                    assert!(at[3] - at[1] >= 38.0, "{of}: {name} is {at:?}");
+                    all.insert(name);
+                }
+            }
+            let hands = 1 + usize::from(pair) + usize::from(against.is_some());
+            assert!(all.len() >= 5 * hands, "{of}: {all:?}");
+            assert_eq!(seen, all, "{of}: every card is reached");
+            // Nor does one that goes across first, which is the page's, and then up.
+            wait(&mut window);
+            if drawn_up {
+                let from = (x, size.1 as f32 * 0.65);
+                window.hands.finger(0, FingerPhase::Down, from);
+                for to in [(20.0, 0.0), (24.0, -60.0), (24.0, -120.0)] {
+                    window.hands.clock += 16;
+                    window.hands.finger(0, FingerPhase::Moved, (from.0 + to.0, from.1 + to.1));
+                }
+                window.hands.finger(0, FingerPhase::Up, (from.0 + 24.0, from.1 - 120.0));
+                wait(&mut window);
+            }
+            assert!(
+                pair || !drawn_up || log(&window).trials.len() == trials && s(&window).asking.is_none(),
+                "{of}: it answered"
+            );
+        }
+    }
+}
+
 /// Reading a card lying down moves no answer from under the finger, whichever hands are asked about, and nothing says of a pair
 /// that a swipe answers it.
 #[test]
@@ -3275,4 +3369,44 @@ fn a_finger_reads_a_card_to_its_end() {
     window.hands.app.scrolls.insert(name.clone(), 20.0);
     window.settled();
     assert_eq!((window.at("shootout:answer:0"), place(&window)), (answers, [left, top, right, bottom]));
+}
+
+/// Their side starts from its top with each new hand, however far the one before was drawn up (B1194).
+#[test]
+fn the_hands_of_a_phone_lying_down_start_from_their_top_with_each_new_hand() {
+    let mut window = Window::over(Form::Phone { tall: false }, (640, 360), 1.0, PageId::Builder);
+    window.hands.app.font_scale = 2.0;
+    let mut window = on(window, Some(1));
+    run(&mut window, DeskAction::ShootoutStart);
+    wait(&mut window);
+    let drawn = |window: &Window| {
+        window.hands.app.scrolls.iter().filter(|(name, by)| name.contains("shootout:hands") && **by > 0.0).count()
+    };
+    let top = |window: &Window| {
+        let cards =
+            window.hands.page.presses().into_iter().filter(|(press, _)| press.name.starts_with("shootout:card:"));
+        cards.filter_map(|(press, _)| window.hands.page.whole(&press.name)).map(|all| all[1]).fold(f32::MAX, f32::min)
+    };
+    let stood = top(&window);
+    let at = (128.0, 250.0);
+    window.hands.finger(0, FingerPhase::Down, at);
+    for step in 1..=6 {
+        window.hands.clock += 16;
+        window.hands.finger(0, FingerPhase::Moved, (at.0, at.1 - 15.0 * step as f32));
+    }
+    window.hands.clock += 200;
+    window.hands.finger(0, FingerPhase::Up, (at.0, at.1 - 90.0));
+    window.settled();
+    assert!(top(&window) < stood && drawn(&window) == 1, "it is drawn up");
+    let was = log(&window).trials.len();
+    run(&mut window, DeskAction::ShootoutAnswer1);
+    wait(&mut window);
+    assert_eq!(log(&window).trials.len(), was + 1);
+    if s(&window).asking.is_some() {
+        window.key("escape");
+        wait(&mut window);
+    }
+    assert!(s(&window).asking.is_none());
+    let now = top(&window);
+    assert!((now - stood).abs() < 1.0, "{now}, and the first stood at {stood}");
 }

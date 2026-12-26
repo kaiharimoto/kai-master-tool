@@ -113,7 +113,7 @@ internal object ParityKeyScrub {
     ) + (lines + ParityStir.texts("a line logged", lines, pieces)).distinct().chunked(20).mapIndexed { i, some ->
         case("lines ${i + 1}", "scrub", "texts" to words(some), expect = words(some.map(KeyScrub::scrub)))
     } + listOf(9, 200, 600).map { most ->
-        val some = longs + ParityStir.texts("a long line logged", longs, pieces)
+        val some = longs + "one\r\ntwo\rthree" + ParityStir.texts("a long line logged", longs, pieces)
         case("cut at $most", "line", "texts" to words(some), "most" to JsonPrimitive(most), expect = words(some.map { whole(KeyScrub.line(it, most)) }))
     }
 }

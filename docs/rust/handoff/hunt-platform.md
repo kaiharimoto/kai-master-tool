@@ -103,7 +103,7 @@
   Linux one has a step *narrow*. On this machine the Linux walk needs `python3.12` (its `gi` is built for that one).
 - **Before a whole run of `neue-pages`** make room on the disk: its 90 test programs take some 20 GB, and with under 420 MB free the takes' and videos'
   tests fail by rights, since the app will not record then.
-- **The next free number** is B577; B570 was given back.
+- **The next free number** is B580; B570 was given back.
 - **After a killed run of Kotlin's `:neue` tests** delete `app/neue/build/test-home`: what it left makes `ToolsFixtureTest` fail.
 - **B107, B108, B116 and B509** are mended in both apps, in commits of their own, for the Kotlin release after the coming one. B108 took the error out
   of every signature that carried it, since reading a version cannot fail now. Kotlin's `:core` and `:neue` suites pass with them.

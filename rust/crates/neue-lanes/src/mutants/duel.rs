@@ -371,6 +371,27 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "duel-log",
         file: LOG,
+        from: "self.header.id == was.header.id\n            && last(self)",
+        to: "last(self)",
+        what: "a question kept at another duel",
+    },
+    Mutant {
+        lane: "duel-log",
+        file: LOG,
+        from: "since.iter().all(|e| e.action.social())",
+        to: "since.iter().any(|e| e.action.social()) || since.is_empty()",
+        what: "a question kept past a move said over",
+    },
+    Mutant {
+        lane: "duel-log",
+        file: LOG,
+        from: "&& last(self) == last(was)\n",
+        to: "\n",
+        what: "a question kept past a move made again another way",
+    },
+    Mutant {
+        lane: "duel-log",
+        file: LOG,
         from: "!matches!(p.phase, DuelPhase::Standby | DuelPhase::Main1)",
         to: "p.phase != DuelPhase::Standby",
         what: "a duel begun as its first turn opens",

@@ -342,6 +342,26 @@ internal object ParitySyncEngine {
         ask("this device's own manifest under another's name", listOf(put("desk", "webs/w.json", "{}"), sync("desk"), plant("devices/other.json", text(Manifest("desk", "Old", 1))), sync("desk"), sync("phone")))
         ask("a device that is called something else now", listOf(put("desk", "webs/w.json", "{}"), sync("desk"), plant("devices/desk.json", text(Manifest("desk", "Before", 1, mapOf("webs/w.json" to Version(ok, 2, "desk"))))), sync("desk"), sync("desk")))
         ask("a clock that is wrong on an item", listOf(put("desk", "webs/w.json", "[]"), plant("devices/tab.json", text(version(Version(ok, Long.MAX_VALUE - 2, "tab")))), plant("blobs/$ok", "{}"), sync("desk"), put("desk", "webs/w.json", "[1]"), sync("desk"), del("desk", "webs/w.json"), sync("desk")))
+        // Lists cut off as they were written, and files the place has lost (B1161, B1162), with what the app keeps between syncs and without.
+        val cached = listOf(Step("cache", "desk"), Step("cache", "phone"), Step("cache", "tab"))
+        fun lost(text: String) = Step("drop", "s", listOf("blobs/${sha(text)}"))
+        for (kept in listOf(emptyList(), cached)) {
+            val how = if (kept.isEmpty()) "" else ", with what was known"
+            for ((i, cut) in listOf("", "{", "{}", "{\"device\":\"desk\"}", "{\"format\":1}", "{\"format\":2,\"items\":[]}", "{\"format\":2,\"device\":\"desk\"}").withIndex()) {
+                ask("a device's own list cut ${i + 1}$how", kept, shared("decks/a.json" to deck, "webs/w.json" to "{}"), listOf(sync("desk"), put("desk", "webs/n.json", "[1]"), del("desk", "decks/a.json"), plant("devices/desk.json", cut), sync("desk"), sync("phone"), sync("desk"), sync("phone"), sync("desk")))
+                ask("the one device's own list cut ${i + 1}$how", kept, listOf(put("desk", "webs/w.json", "{}"), sync("desk"), plant("devices/desk.json", cut), lost("{}"), sync("desk"), sync("desk")))
+            }
+            ask("a list cut otherwise at the next look$how", kept, shared("webs/w.json" to "{}"), listOf(plant("devices/desk.json", ""), sync("desk"), plant("devices/desk.json", "{"), sync("desk"), sync("desk")))
+            ask("both devices' lists cut$how", kept, shared("webs/w.json" to "{}"), listOf(plant("devices/desk.json", "{"), plant("devices/phone.json", "{"), sync("phone"), sync("phone"), sync("desk"), sync("desk"), sync("phone")))
+            ask("a list cut where nothing was agreed$how", kept, shared("webs/w.json" to "{}"), listOf(Step("forget", "desk"), plant("devices/desk.json", "{"), sync("desk"), sync("desk"), sync("phone")))
+            for ((i, name) in listOf("\"Ada's \\\"phone\\\"\"", "\" \"", "\"cut", "\"\\x\"").withIndex()) ask("another's list cut after its name ${i + 1}$how", kept, listOf(put("desk", "webs/w.json", "{}"), plant("devices/tab.json", "{\"device\":\"tab\",\"name\":$name,\"at\":5,\"it"), sync("desk")))
+            ask("a file the place has lost$how", kept, shared("decks/a.json" to deck, "webs/w.json" to "{}"), listOf(sync("desk"), lost(deck), sync("desk"), sync("phone"), sync("tab"), skew("desk", 3_500_000), sync("desk"), skew("desk", 3_700_000), sync("desk"), sync("phone"), sync("tab"), skew("desk", -9_000_000), lost(deck), sync("desk")))
+            ask("a lost file that is deleted elsewhere$how", kept, shared("decks/a.json" to deck, "webs/w.json" to "{}"), listOf(del("phone", "decks/a.json"), put("phone", "webs/w.json", "[]"), sync("phone"), lost(deck), lost("{}"), Step("cache", "desk"), sync("desk"), sync("phone")))
+            ask("a place put back to an earlier day$how", kept, shared("decks/a.json" to deck), listOf(sync("desk"), Step("copy", "s", listOf("old", "")), put("desk", "decks/a.json", "[2]"), put("desk", "webs/n.json", "[3]"), sync("desk"), Step("copy", "old", listOf("s", "")), lost("[2]"), lost("[3]"), sync("desk"), sync("phone"), sync("tab"), sync("desk")))
+        }
+        // The same two edits meet twice, and the place has lost an original kept the first time, less than an hour after it was looked at.
+        val other = book.replace("One", "Changed there")
+        ask("an original kept that the place has lost since", cached, shared(BOOK to book), listOf(sync("desk"), put("desk", BOOK, here), put("phone", BOOK, other), sync("phone"), sync("desk"), sync("phone"), put("desk", BOOK, book.replace("One", "A third")), sync("desk"), sync("phone"), lost(here), put("desk", BOOK, here), put("phone", BOOK, other), sync("phone"), sync("desk"), sync("phone")))
         ask("originals another device kept", shared(BOOK to book), listOf(put("desk", "ai/guide-recovery/fox.book.json/${sha(here)}.json", here), put("desk", "ai/guide-recovery/fox.book.json/other.json", there), put("desk", "ai/guide-recovery/fox.book.json/x${sha(there)}.json", there), put("desk", "world/${sha("{}")}.json", "{}"), put("desk", "world/x.book.json", "{}"), sync("desk"), sync("phone"), sync("tab")))
         ask("enough files that the table grows", (1..40).map { put("desk", "webs/w$it.json", "{\"n\":$it}") } + listOf(sync("desk"), sync("phone")) + (1..9).map { put("phone", "decks/d$it.json", "{\"n\":$it}") } + (1..5).map { del("phone", "webs/w${it * 7}.json") } + listOf(sync("phone"), sync("desk")))
     }

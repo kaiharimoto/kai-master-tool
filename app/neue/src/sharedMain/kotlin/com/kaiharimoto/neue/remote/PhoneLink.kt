@@ -8,8 +8,10 @@ import com.kaiharimoto.mastertool.core.ai.remote.RemoteMessages
 import com.kaiharimoto.mastertool.core.ai.remote.RemotePairing
 import com.kaiharimoto.mastertool.core.async.Background
 import com.kaiharimoto.mastertool.core.async.thread
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
@@ -20,6 +22,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import java.io.BufferedReader
 import java.io.Closeable
+import java.io.IOException
 import java.io.Writer
 import java.net.InetAddress
 import java.net.InetSocketAddress
@@ -45,6 +48,13 @@ class PhoneLink private constructor(
     private val scope = Background.scope("the remote's line", Dispatchers.IO)
     private val inbox = Channel<JsonObject>(Channel.UNLIMITED)
     private var nonce: String? = null
+
+    /** The last message was sent and not answered: whether the desk did it is not known. */
+    var unanswered = false
+        private set
+
+    /** How long each of the desk's answers is waited for. */
+    internal var patience = TIMEOUT_MS.toLong()
 
     /** Told once when the line is over, and at once where it is already (B538): the desk ended it, or the network did. */
     private val over = CompletableDeferred<Unit>()
@@ -75,6 +85,7 @@ class PhoneLink private constructor(
 
     /** Sends [m], signed by [sign] when it grants something; the desk's reply. */
     suspend fun send(m: RemoteMessage, now: Long, sign: suspend (ByteArray) -> ByteArray): Reply {
+        unanswered = false
         // Never signed when the desk could read it two ways: refused here, as the desk would.
         RemoteMessages.ambiguity(m)?.let { return Reply(null, it) }
         val n = nonce ?: next()
@@ -96,6 +107,7 @@ class PhoneLink private constructor(
             }
         } ?: m
         nonce = null
+        unanswered = true
         withContext(Dispatchers.IO) {
             synchronized(writer) {
                 writer.write(RemoteMessages.encode(toSend))
@@ -104,14 +116,16 @@ class PhoneLink private constructor(
             }
         }
         val reply = receive()
-        // The desk issues the next nonce after each answer.
-        nonce = receive()["nonce"]?.jsonPrimitive?.content
+        // The desk issues the next nonce after each answer; what it answered stands though none comes.
+        nonce = runCatching { receive() }.onFailure { if (it is CancellationException && it !is TimeoutCancellationException) throw it }
+            .getOrNull()?.get("nonce")?.jsonPrimitive?.content
+        unanswered = false
         return Reply(reply["ok"]?.jsonPrimitive?.content, reply["refused"]?.jsonPrimitive?.content)
     }
 
     private suspend fun next(): String = receive()["nonce"]?.jsonPrimitive?.content?.also { nonce = it } ?: error("The desk issued no nonce.")
 
-    private suspend fun receive(): JsonObject = withTimeout(TIMEOUT_MS.toLong()) { inbox.receiveCatching().getOrNull() } ?: error("The desk closed the connection.")
+    private suspend fun receive(): JsonObject = withTimeout(patience) { inbox.receiveCatching().getOrNull() } ?: error("The desk closed the connection.")
 
     override fun close() {
         scope.cancel()
@@ -150,10 +164,22 @@ class PhoneLink private constructor(
         fun open(address: String, port: Int, tls: SSLContext, onFeed: (RemoteFeed) -> Unit = {}): PhoneLink = PhoneLink(connect(address, port, tls), onFeed)
 
         /** A line to [address], its handshake done; one that fails is cut, never left open. */
-        private fun connect(address: String, port: Int, tls: SSLContext): TlsLine {
+        private fun connect(address: String, port: Int, tls: SSLContext): TlsLine = shaken(reached(address, port), address, tls)
+
+        /** Somebody listening at [address]; nobody there is an [IOException]. */
+        private fun reached(address: String, port: Int): Socket {
             val plain = Socket()
             try {
                 plain.connect(InetSocketAddress(address, port), TIMEOUT_MS)
+                return plain
+            } catch (e: Exception) {
+                runCatching { plain.close() }
+                throw e
+            }
+        }
+
+        private fun shaken(plain: Socket, address: String, tls: SSLContext): TlsLine {
+            try {
                 val line = TlsLine.over(plain, tls, address)
                 // A desk that never answers the handshake is given up on; after it, silence is what a quiet desk sounds like.
                 line.tls.soTimeout = TIMEOUT_MS
@@ -168,10 +194,17 @@ class PhoneLink private constructor(
 
         /**
          * Pairs with the desk [code] names: proves the QR was read, over this phone's own [certFingerprint], and gives the
-         * approval key's public half; null when paired, else the desk's words why not. Blocking.
+         * approval key's public half; null when paired, else the desk's words why not, or [RemotePairing.NOT_TAKEN] where it
+         * hung up, in the handshake or after it: it does that to a phone it does not know once a code is used or its time is
+         * up. Nobody listening there is an [IOException]. Blocking.
          */
         fun pair(code: RemotePairing.Code, tls: SSLContext, name: String, certFingerprint: String, approvalPublic: String): String? {
-            val line = connect(code.address, code.port, tls)
+            val there = reached(code.address, code.port)
+            val line = try {
+                shaken(there, code.address, tls)
+            } catch (e: IOException) {
+                return RemotePairing.NOT_TAKEN
+            }
             return try {
                 val it = line.tls
                 it.soTimeout = TIMEOUT_MS
@@ -181,7 +214,10 @@ class PhoneLink private constructor(
                 w.write("\n")
                 w.flush()
                 val reply = it.inputStream.bufferedReader().readLine()?.let { l -> Json.parseToJsonElement(l) as JsonObject }
-                if (reply?.get("paired") != null) null else reply?.get("refused")?.jsonPrimitive?.content ?: "The desk did not answer."
+                if (reply?.get("paired") != null) return null
+                reply?.get("refused")?.jsonPrimitive?.content?.takeIf { why -> why != RemotePairing.NO_WINDOW } ?: RemotePairing.NOT_TAKEN
+            } catch (e: IOException) {
+                RemotePairing.NOT_TAKEN
             } finally {
                 line.leave()
             }

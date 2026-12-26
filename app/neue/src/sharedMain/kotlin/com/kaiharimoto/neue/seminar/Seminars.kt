@@ -647,37 +647,41 @@ class Seminars(private val h: NeueHolders) {
     }
 
     /** The duel [g] kept beside [r]'s sound: its whole log, this device's only (it holds the seed and every hidden card). */
-    private fun keepDuel(r: SeminarRecorder, g: DuelGame, now: Boolean = false) {
-        if (g.played.size <= g.floor) return
+    private fun keepDuel(r: SeminarRecorder, g: DuelGame, now: Boolean = false): Boolean {
+        if (g.played.size <= g.floor) return true
         val f = File(dataDir, SeminarPaths.duel(r.deckId, r.id, g.header.id.ifBlank { "duel" }))
         val text = DuelCodec.encode(g.record(name = "Seminar", saved = System.currentTimeMillis()))
         // The app closing writes it here and now: the scope is going away (the review of slice 4).
-        if (now) writeWhole(f, text) else scope.launch(Dispatchers.IO) { writeWhole(f, text) }
+        if (now) return writeWhole(f, text)
+        scope.launch(Dispatchers.IO) { writeWhole(f, text) }
+        return true
     }
 
-    /** [text] put in [f] whole or not at all — a temporary file renamed over it — so a crash never leaves half a log. */
-    internal fun writeWhole(f: File, text: String) {
-        runCatching {
-            f.writeWhole(text)
-        }.onFailure { DiagnosticLog.event("A seminar's file could not be written (${f.name}): ${DiagnosticLog.fault(it)}") }
-    }
+    /** [text] put in [f] whole or not at all — a temporary file renamed over it — so a crash never leaves half a log. Whether it was. */
+    internal fun writeWhole(f: File, text: String): Boolean =
+        runCatching { f.writeWhole(text) }
+            .onFailure { DiagnosticLog.event("A seminar's file could not be written (${f.name}): ${DiagnosticLog.fault(it)}") }
+            .isSuccess
 
-    /** The app closing: what is recorded written now; the raw sound is converted when the seminar is next opened. */
-    fun flushNow() {
-        val r = recorder ?: return
+    /** The app closing: what is recorded written now; the raw sound is converted when the seminar is next opened. Whether all of it was. */
+    fun flushNow(): Boolean {
+        val r = recorder ?: return true
         runCatching { mic?.stopRecording() }
         val s = r.finish()
         // The duel on the table kept too, here and now.
-        watched?.let { keepDuel(r, it, now = true) }
+        val duel = watched?.let { keepDuel(r, it, now = true) } ?: true
         // Both: the synced file as it stands, and the working copy that says, next time, that the app closed on it.
-        saveWorking(s)
-        saveIfKept(s, mustExist = false)
+        val working = saveWorking(s)
+        return (saveIfKept(s, mustExist = false) || deleted(s)) && working && duel
     }
 
+    /** Whether it, or its deck, was deleted meanwhile: there is nothing to keep. */
+    private fun deleted(s: Seminar): Boolean = synchronized(gone) { "${s.deck}/" in gone || "${s.deck}/${s.id}" in gone }
+
     /** The working copy, device-only, beside the sound. */
-    private fun saveWorking(s: Seminar) {
-        if (synchronized(gone) { "${s.deck}/" in gone || "${s.deck}/${s.id}" in gone }) return
-        writeWhole(File(dataDir, SeminarPaths.working(s.deck, s.id)), SeminarCodec.write(s))
+    private fun saveWorking(s: Seminar): Boolean {
+        if (deleted(s)) return true
+        return writeWhole(File(dataDir, SeminarPaths.working(s.deck, s.id)), SeminarCodec.write(s))
     }
 
     /**

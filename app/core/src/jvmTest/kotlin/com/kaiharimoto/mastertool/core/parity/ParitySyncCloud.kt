@@ -135,8 +135,8 @@ internal object ParitySyncCloud {
     private fun listing(vararg files: String, next: String? = null) = 200 to ("{" + (next?.let { "\"nextPageToken\":\"$it\"," } ?: "") + "\"files\":[${files.joinToString(",")}]}")
 
     private fun drive(a: Asking) {
-        fun ask(name: String, answers: List<Pair<Int, String>?>, vararg calls: List<String>, account: String = "", token: String? = "at-1") =
-            http(a, "Drive: $name", "drive", answers, "calls" to calls.toList(), "account" to account, "token" to token) { each(GoogleDriveStore(it.client, { token ?: throw SyncException("Sign in again.") }, account), calls.toList()) }
+        fun ask(name: String, answers: List<Pair<Int, String>?>, vararg calls: List<String>, account: String = "", token: String? = "at-1", fresh: String? = null) =
+            http(a, "Drive: $name", "drive", answers, "calls" to calls.toList(), "account" to account, "token" to token, "fresh" to fresh) { each(GoogleDriveStore(it.client, { refused -> fresh.takeIf { refused == token } ?: token ?: throw SyncException("Sign in again.") }, account), calls.toList()) }
         val held = listing(file("i1", "devices/desk.json"), file("i2", "devices/phone.json"), file("i3", "blobs/ab"), file("i4", "devicesx/no.json"), file("i5", "blobs/cd", null))
         ask("its name", emptyList(), listOf("label")); ask("its name and whose", emptyList(), listOf("label"), account = "someone"); ask("its name and nobody's", emptyList(), listOf("label"), account = " ")
         ask("listed once for every folder", listOf(held), listOf("list", "devices"), listOf("list", "blobs"), listOf("stamps", "devices"), listOf("stamps", "blobs"), listOf("list", "none"))
@@ -153,6 +153,9 @@ internal object ParitySyncCloud {
         ask("a stamp gone once its file is written over", listOf(held, 200 to "{}"), listOf("stamps", "devices"), listOf("write", "devices/desk.json", "{}"), listOf("stamps", "devices"))
         ask("a file deleted, one not there, one gone, one refused", listOf(held, 204 to "", 404 to "", 500 to "", 200 to "{\"id\":\"i8\"}"), listOf("delete", "blobs/ab"), listOf("delete", "blobs/none"), listOf("delete", "devices/desk.json"), listOf("delete", "blobs/cd"), listOf("list", "blobs"), listOf("stamps", "devices"), listOf("write", "blobs/ab", "z"), listOf("list", "blobs"))
         ask("a listing refused is asked again", listOf(403 to refusals[8], held), listOf("list", "devices"), listOf("list", "devices"))
+        ask("a token refused before its hour, and a new one", listOf(401 to "", held, 200 to "a", 401 to "", 200 to "{}"), listOf("list", "devices"), listOf("read", "blobs/ab"), listOf("write", "devices/desk.json", "{}"), fresh = "at-2")
+        ask("a new token refused as well", listOf(401 to "", 401 to "", held), listOf("list", "devices"), listOf("list", "devices"), fresh = "at-2")
+        ask("a token refused and no other", listOf(401 to "", held), listOf("list", "devices"), listOf("list", "devices"))
         ask("a second page that fails", listOf(listing(file("i1", "devices/a.json"), next = "n"), null, held), listOf("list", "devices"), listOf("stamps", "devices"))
         ask("not reached", emptyList(), listOf("list", "devices"), listOf("write", "blobs/a", "x")); ask("no token to be had", emptyList(), listOf("list", "devices"), token = null)
         for ((i, x) in listOf("", "[]", "{}", "{\"files\":{}}", "{\"files\":[3]}", "{\"files\":[{\"id\":\"a\"}]}", "{\"files\":[{\"name\":\"a\"}]}", "{\"files\":[{\"id\":\"i\",\"name\":\"devices/a\",\"modifiedTime\":[]}]}", "{\"files\":[{\"id\":\"i\",\"name\":\"devices/a\",\"md5Checksum\":{}}]}", "{\"files\":[{\"id\":7,\"name\":\"devices/a\",\"md5Checksum\":null}]}", "{\"nextPageToken\":[]}").withIndex()) ask("a listing that is none ${i + 1}", listOf(200 to x), listOf("stamps", "devices"))
@@ -186,6 +189,13 @@ internal object ParitySyncCloud {
         ask("a file deleted", listOf(204 to "", 404 to "", 403 to ""), listOf("delete", "blobs/a"), listOf("delete", "blobs/b"), listOf("delete", "blobs/c"))
         ask("a connection tried", made + listOf(answer(own)), listOf("test")); ask("a connection tried with the wrong password", listOf(401 to ""), listOf("test")); ask("a connection that is not there", emptyList(), listOf("test"))
         for (u in listOf("  https://cloud.test/dav//  ", "https://cloud.test", "https://cloud.test/a%20b", "https://cloud.test:8443/dav/")) ask("an address written so: $u", listOf(answer("/"), 200 to "x"), listOf("list", "devices"), listOf("read", "blobs/a"), url = u)
+        val page = "<html><a href=\"/in\">Sign in</a></html>"
+        ask("a page in the way of a listing", listOf(200 to page, 200 to "", 206 to page, 200 to answer(own, own + "a.json").second, 207 to page), *Array(5) { listOf("list", "devices") })
+        ask("a connection tried with a page in the way", listOf(200 to page, 200 to page, 200 to page, 200 to page), listOf("test"))
+        ask("a server that is busy", listOf(429 to "", 503 to page, 429 to "", 503 to ""), listOf("list", "devices"), listOf("read", "blobs/a"), listOf("write", "blobs/a", "1"), listOf("delete", "blobs/a"))
+        ask("a connection tried with a server that is busy", listOf(503 to "", 201 to "", 201 to "", 201 to "", 429 to ""), listOf("test"), listOf("test"))
+        val waits = listOf(null, "", " ", "0", "1", " 60 ", "179", "180", "181", "3600", "99999999999999999999", "-5", "1.5", "+7", "\u0663", "Fri, 31 Dec 1999 23:59:59 GMT")
+        a.ask("how long a server asks to be left alone", "waits", "of" to waits) { waits.map(WebDavStore::waitMs) }
         a.ask("where the common services keep theirs", "presets") { listOf(WebDavStore.ROOT, WebDavStore.PRESETS) }
         val listed = listOf(answer(own, own + "a.json", "${own}sub/", "${own}b%20c.json", "https://cloud.test${own}d.json").second)
         for ((i, x) in ParityStir.texts("WebDAV listings", listed, listOf("<d:href>", "</d:href>", "<href>", "%", "%41", "://", "/", "a.json", "<", ">", "%zz", "+")).withIndex()) ask("a shaken listing $i", listOf(207 to x), listOf("list", "devices"))

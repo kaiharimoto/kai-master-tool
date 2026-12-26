@@ -27,6 +27,8 @@ workflow left names is there. **None of these workflows was run in that state.**
 | `shots.yml` | The README's pictures | `rust.yml` draws all six at every push, of made-up cards alone, and fails on an empty page or one the README does not show (`neue-pages --test readme_shots`). [Writing them](#the-readmes-pictures) is by hand |
 | `release-neue.yml`, `release.yml` | The version rises, the names, the certificate, both tracks | `rust-release.yml`, and more: it starts each package on another machine |
 | `android-key-rehearsal.yml`, `android-release-rehearsal.yml` | The signing key's change, tried with a key made for it | What Android does with a changed key was tried and does not turn on whose APK it is ([what it showed](../../release/android-key.md#what-the-rehearsal-showed)); the signing and the rehearsal's scripts stay in `tools/android/`. **If the key has not changed by then**: `rust-release.yml` signs with the old key alone, and [its patch](../../release/rust-release-sign.patch) waits for the new one's print. `rust-android-sign-rehearsal.yml` tries that patch's script and goes once the patch is in |
+| `switch-scripts.yml` | The two scripts that make this change, tried on a copy | Nothing: they have been run |
+| `rust-week-boxes.yml` | The boxes of the page kai follows in the week of the switch, run on Windows as they stand there | Nothing: that week is over. It stays until then, for the way back is in the page |
 | `rust.yml`'s Kotlin jobs | The port is Kotlin at this commit; databases read both ways; whole ladders and maps | Nothing to compare with. Old data is held by `fixtures/old`, `fixtures/backups` and the trial below. The engine's trace and the ladder's games are kept in `fixtures/whole/`, and `rust.yml`'s `rust` plays them again: the trace on every system, the ladder on Linux (`trace-gate`, `ladder-gate`): Kotlin's last run writes them (`tools/rewrite/whole-games.sh`), and `switched.sh` stops until they are there. The Mapper's whole maps, 500 hands a deck, are kept beside them and mapped again by a job of their own (`mapper`, `mapper-gate`), some ten minutes |
 | …, random inputs | The readers of other people's words, on words nobody thought of | `neue-lanes --test hurt`, on the lanes' own kept inputs. A few of every lane with the other tests, a new lane from the day it is one: no panic, and a time and a size for each. Every reader that also writes reads its own words again as the same thing, and keeps the unknown fields it kept (`hurt/again.rs`; a new one fails until it has a line there). The script puts the long share in `rust.yml`: `NEUE_HURT_SEED=${{ github.run_number }} NEUE_HURT_CASES=10000 cargo test --release -p neue-lanes --test hurt -- --ignored for_long --nocapture` (some four minutes once built). What it finds it says with the seed that finds it again |
 
@@ -51,14 +53,19 @@ of today show card art. **The six there now are still Kotlin's**, of real cards:
 | `rust-release.yml` | Its check of what is stored |
 | **`rust-switch-trial.yml`** | **It stays as long as anybody may still have the Kotlin app.** Nothing else puts the newest app over an installed one. It takes the last `1.x` release from GitHub, and the scripts from the core. One Rust release put over the one before is `rust-update-walk.yml`'s |
 | `guide-walk.yml`, `rust-soak.yml`, `rust-android-day.yml`, `rust-lounge-evening.yml`, `rust-window-walk.yml`, `rust-operator-walk.yml`, `rust-update-walk.yml` | Only `guide-walk.yml`, which loses Kotlin's pages; the walks' tools move to `tools/walk/` |
+| `windows-letters.yml` | It takes the Kotlin app's last installer from GitHub, and the update's scripts from the core |
 | `rust-power-cut.yml` | Without the folder Kotlin wrote, and Kotlin's reading of the disks |
 | `release-rust-preview.yml`, `rust-android-trial.yml` | Not. They go at the switch if kai wants no preview beside the app |
 
 ## `rust.yml`
 
-Without the jobs `kotlin`, `exchange`, `mapper` and `specimen`, and without the fresh copy the others waited for, so Linux, Windows and both Macs
-begin at
-once. `app/**` leaves its paths. The wrong ports still run, at every push.
+Without the jobs `kotlin`, `exchange` and `specimen`, and without the fresh copy the others waited for, so Linux, Windows and both Macs begin at
+once. `mapper` stays, on the maps that are kept. `app/**` leaves its paths. The wrong ports still run, at every push.
+
+**Whole games**, on Linux at every push: the kept ones played again (`trace-gate`, `ladder-gate`, `mapper-gate`), and 400 duels between the app's own
+players with 1,000 tables played by hand (`duel-gate --to 400`, `duel-gate --hands`), each held to its print and the duels to the game's rules. Those two
+are the job `duels`, which stays as it is: the prints are kept in `fixtures/duel-evening/`, and no Kotlin runs for them.
+The other 600 are asked by hand before a release that changes the engine: `duel-gate` with nothing after it.
 
 **What `cargo xtask parity` proves then**: that the app answers as it did when the answers were last written on purpose, on every system, optimised
 and not, and that the comparison notices a changed answer. It no longer proves that an answer is right: that was Kotlin's to say. So whoever writes
