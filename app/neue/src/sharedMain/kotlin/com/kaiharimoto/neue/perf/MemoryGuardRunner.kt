@@ -258,6 +258,8 @@ internal suspend fun NeueHolders.sayWhatWasLeft(data: File, android: Boolean = P
 private suspend fun NeueHolders.libraryHolds(data: File, words: String): Boolean = runCatching {
     val file = File(File(data, "recovered"), copyNamed(words) ?: return false)
     val copy = withContext(Dispatchers.IO) { YdkCodec.parse(file.readText()) }.document
+    // No deck of the library's is so large, and Open says why.
+    if (copy.deck.tooMany() != null) return false
     deps.deckRepository.all().any { stored ->
         FileNames.safe("${stored.entry.name}.ydkx").removeSuffix(".ydkx") == calledIn(file) && stored.entry.deck == copy.deck &&
             // The payload as it is, or as this build would write it again.

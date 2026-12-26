@@ -50,6 +50,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
 /** The app closed in the moment before Auto save comes to a changed deck (B702): the deck is kept, by whichever way out. */
 class ClosingTest {
@@ -290,6 +291,11 @@ class ClosingTest {
 
             leaveWord(data, keptAs(copy))
             h.neue.note = null
+            h.deps.deckRepository.save("d1", "Lantern Parade", deck(12580477), extended = JsonObject(mapOf("notes" to JsonPrimitive("Side the lake"))))
+            val (also, differs) = started(h, data)
+            assertNotNull(differs, "its cards alone are the same")
+            h.neue.note = null
+            until { also.isCompleted }
             h.deps.deckRepository.save("d1", "Lantern Parade", deck(12580477))
             assertNull(started(h, data).second, "the library holds it")
             assertFalse(left.exists())
