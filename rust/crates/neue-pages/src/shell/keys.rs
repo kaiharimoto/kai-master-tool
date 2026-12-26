@@ -18,6 +18,7 @@ use super::rail::turned_by;
 use crate::ai::hands;
 use crate::chessy::stage;
 use crate::desk::{Input, Outcome};
+use crate::menus::Ask;
 use crate::seminars::Seminars;
 
 /// A seminar is being recorded.
@@ -151,6 +152,21 @@ impl Shell {
         // and comes again as the words it types.
         if app.covered() || ai_is_written_in(app) {
             return Outcome::default();
+        }
+        self.to_the_page(app, drawn, input, (time, paste))
+    }
+
+    /// A key the page on show is to have, but Ctrl V where decks are and no field has the keys: a deck copied elsewhere.
+    fn to_the_page(
+        &mut self,
+        app: &mut App,
+        drawn: &Drawn<'_>,
+        input: Input<'_>,
+        (time, paste): (i64, bool),
+    ) -> Outcome {
+        if paste && matches!(self.on, PageId::Builder | PageId::Decks) {
+            app.asked.push(Ask::PasteDeck);
+            return Outcome::done();
         }
         self.shown_mut().input(app, drawn, input, time)
     }

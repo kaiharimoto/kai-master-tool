@@ -307,6 +307,12 @@ impl Host {
                 Ok(words) => self.pasted(&words.unwrap_or_default()),
                 Err(why) => self.app.note(format!("The clipboard could not be read: {why}")),
             },
+            Ask::PasteDeck => match system.words() {
+                Ok(words) => {
+                    self.pasted_deck(&words.unwrap_or_default());
+                }
+                Err(why) => self.app.note(format!("The clipboard could not be read: {why}")),
+            },
             // A finger's: a desk offers none of them.
             Ask::ScanCamera | Ask::ScanPicture | Ask::ShareText { .. } | Ask::ShareFile { .. } | Ask::Web { .. } => {
                 self.app.note("That is a phone's to do");
@@ -374,6 +380,17 @@ impl Host {
         let message = neue_pages::ai::hands::in_the_box(&self.app);
         for part in pasting(words, (message || self.shell.many_lines()) && !self.app.covered()) {
             self.dispatch(part.input_with(message));
+        }
+    }
+
+    /// The deck in words from the clipboard made the builder's; words that are none typed where the keys are, or said to be none.
+    pub fn pasted_deck(&mut self, words: &str) {
+        if imports::pasted(&mut self.app, words).is_some() {
+            self.edited(neue_pages::desk::Outcome { edited: true, ..Default::default() });
+        } else if !words.trim().is_empty() && self.app.builder.search_focused && !self.app.covered() {
+            self.pasted(words);
+        } else {
+            self.app.note(imports::NOTHING_PASTED);
         }
     }
 
