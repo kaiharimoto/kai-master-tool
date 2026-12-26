@@ -287,9 +287,10 @@ class Versions(day.Day):
             phone.press(x, y)
         else:
             phone.swipe(x, y, x, y, 900)
-        phone.wait(2)
-        if phone.page()["viewing"] == "nothing":
+        # A new emulator drew the frame after the tap for a second and a half (run 51882550203), and the card opens after it.
+        if not phone.comes(lambda: phone.page()["viewing"] not in ("nothing", ""), 12):
             raise Gone("the pool's card did not open large")
+        phone.wait(1)
 
     def takes_out(self):
         """A card out of the deck: what brings it back is Undo, which only the app that goes on running knows."""

@@ -1322,10 +1322,16 @@ impl Shell {
         }
         crashes::at(self.host.shell.page().title());
         // Told once it is on the screen, so what is heard is what stands there.
+        self.tell_page();
+    }
+
+    /// The page told to what reads the screen, if it was not yet.
+    fn tell_page(&mut self) {
         if let Some((left, top)) = self.measure()
             && let Some(page) = self.host.telling()
+            && let Err(why) = self.reader.tell(&self.app, neue_host::reader::standing(page, (left, top)))
         {
-            self.reader.tell(neue_host::reader::standing(page, (left, top)));
+            say(LIFE, &format!("the page cannot be read aloud: {why}"));
         }
     }
 
@@ -1354,21 +1360,20 @@ impl Shell {
 
     /// `TalkBack` come or gone, and what it asked done.
     fn follow_reader(&mut self) {
-        match self.reader.follow(&self.app) {
-            Ok(None) => {}
-            Ok(Some(listens)) => {
-                say(LIFE, if listens { "a screen reader listens" } else { "no screen reader listens" });
-                self.host.tells(listens);
-            }
-            Err(why) => say(LIFE, &format!("the page cannot be read aloud: {why}")),
+        // Before it is known whether it is still there: one that looked once and left is told of too.
+        if let Some(things) = self.reader.first_asked() {
+            say(LIFE, &format!("a screen reader asked for the page and was handed {things} things"));
+        }
+        if let Some(listens) = self.reader.follow() {
+            say(LIFE, if listens { "a screen reader listens" } else { "no screen reader listens" });
+            self.host.tells(listens);
+            // Not after a frame, which a slow phone draws for a second: a reader has looked by then.
+            self.tell_page();
         }
         if self.host.app.listened != reader::speaks() {
             self.host.app.listened = reader::speaks();
             say(LIFE, if reader::speaks() { "a person listens to it" } else { "nobody listens to it" });
             self.host.invalidate();
-        }
-        if let Some(things) = self.reader.first_asked() {
-            say(LIFE, &format!("a screen reader asked for the page and was handed {things} things"));
         }
         for asked in reader::asked() {
             let outcome = self.host.asked_by_reader(&asked);

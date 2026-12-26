@@ -465,3 +465,11 @@ recorded and rendered a take on Android 14 before, of one blank slide: 380 frame
 **Whether TalkBack speaks** (the lead, 26 December). `talks.py`, by hand with `talks`: Android 14 and 16 on Google's image with its own apps, which is under the licence that was accepted (`android-sdk-license`;
 no other is asked). Nobody hears it there, so Android is asked which sounds began and whose they were: at Android's own settings first, which says whether the emulator has a voice at all, then at the
 app's first page and the next three things. **Not run yet**, and that the image has TalkBack with a voice is not known either: without one it says so, ends red, and B1196's row then says "never heard".
+
+**The versions run 51882550203** (`5536587ad`): six of eight green, Android 8, 9 (phone and tablet), 11, 13 and 16 (tablet), each reader handed 49 to 87 things at its first look. Two red, one line each:
+- Android 15, a phone: the reader was handed nothing at its first look, and the whole page after. The road to the page was put on the view as soon as something read the screen, and the page was told after a frame,
+  which that emulator drew for a second. A look in between got a page with nothing in it; the library tells such a reader that something changed, once there is a page. But one that looked *before* the road was there
+  would have been told nothing at all until the page next changed. So: the page is told first, with no frame waited for, the road is put on with it, and Android is then told that what stands in the view changed.
+- Android 16, a phone: the walk's. The card opened 2.6 seconds after the tap, for the frame after it took a second and a half, and the walk looked after two. It waits twelve now.
+
+`only` with `versions` runs some of them: `26 35 36-pixel_7`.
