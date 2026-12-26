@@ -219,3 +219,14 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
   from what `Began` says, not from `Far`. The same mends an activity made anew in mid-copy, whose own `Watch` is empty and whose
   answer is `AsEver`: it says "The copy of your data is made" even of a way back. The rest holds by reading; the 6 waiting tests passed.
 - The generator of the 4,946 combo lines compiles and gives them again: `tests/combo_lines.rs` and `tests/ComboLinesTest.kt`.
+
+## hunt/pages at 68053ef52 (26 December)
+
+- **`1b90676ce`** (Kotlin, B1119) and **`68053ef52`** (Rust, B1118 to B1121): yes. `PhoneDialogsTest` 4 and `NeueUiLawTest` 17 passed;
+  `large_letters` 12, and the tests of 24 other files of the pages' passed.
+- **Both earlier no's still stand**; nothing in the four commits touches them. `5b5a9ab72`: `under_ai` still asks for a phone alone, and
+  [the test](tests/two_fingers_under_ai.md) fails at `68053ef52`. `6abc79308` with `142c215b1`: `BrainPane`'s row wraps only where
+  `narrow` says so (a phone, or under 600 dp), so *Deep* is off its row on a tablet, by reading the same lines as before.
+- Five picture tests fail there and as much on its own base `1d9e6653f` (`ai_shots` 128, `duel_shots` 81, `present_shots` 105, `ways_shots`
+  107, `world_shots` 2,898 places), mostly fields as high as a finger since B1107. The kit's law fails on `sync/tests.rs`'s own thread, which is
+  mended on the lead's branch already. Neither is hunt/pages'.
