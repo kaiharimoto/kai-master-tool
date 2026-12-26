@@ -322,7 +322,7 @@ impl LoungeHost {
 
     /// `wakes()`: this computer slept, its lid shut. Nobody could come back meanwhile, and the line through the tunnel is only now
     /// being laid again: whoever was away is away from now on, their seat held as long as any, and a game's end stands anew.
-    fn wakes(&mut self, around: &Around<'_>) {
+    fn after_a_sleep(&mut self, around: &Around<'_>) {
         let slept = self.awake.is_some_and(|at| around.now.saturating_sub(at) >= SLEPT_MS);
         self.awake = Some(around.now);
         if !slept {
@@ -340,7 +340,7 @@ impl LoungeHost {
 
     /// Time went by: seats held too long are let go of, and whoever has been away as long.
     pub fn tick(&mut self, around: &Around<'_>) {
-        self.wakes(around);
+        self.after_a_sleep(around);
         if self.stale.is_some_and(|since| around.now.saturating_sub(since) >= STALE_MS) {
             self.write_known();
         }
@@ -370,7 +370,7 @@ impl LoungeHost {
 
     /// `handle(s, w)`: what a connection said.
     pub fn hear(&mut self, session: u64, wire: LoungeWire, around: &Around<'_>) {
-        self.wakes(around);
+        self.after_a_sleep(around);
         if let LoungeWire::Hi(hi) = &wire {
             self.hi(session, hi, around);
             return self.push(around);
@@ -516,7 +516,7 @@ impl LoungeHost {
     /// `dropped(s)`: the connection went.
     pub fn gone(&mut self, session: u64, around: &Around<'_>) {
         let Some(id) = self.member_of(session) else { return };
-        self.wakes(around);
+        self.after_a_sleep(around);
         self.leaves(&id, around);
         self.push(around);
     }
