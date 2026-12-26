@@ -547,3 +547,23 @@ How long the host takes to answer one message, on four cores, the network left o
   minutes. 9 and 26 duels ended and as many were written down; the app held at most 33 MB in the first; nobody was sent a card that
   was not theirs to see, nor asked for its picture.
 - Firefox and WebKit are the workflow's to run.
+
+## An evening with the bounds in it, at both hosts (26 December, on the lead's base 6121d3437)
+
+- `evening.py` watches for every bound now: whatever a friend is told of one, or refused with 413, 429 or 503, is a fault, and at the end
+  it says how near the evening came to each. Whoever loses says something after each duel (a joined face, a toned hand, Hebrew,
+  accents), and it has to arrive whole. After the evening the app is closed and opened again, twenty hours later by the Rust app's
+  clock: Rin and Ash come back to the same names and the same Decks, and play with them.
+- **Nobody met a bound**, at either host: 10 new guests in the busiest hour of the 20 let in, 13 duels of the 60 kept, 103 moves of the
+  10,000 taken.
+- Rust's host, an hour and a half ten times as fast, on the base before (c5d547556): 16 duels ended and 16 written down. An hour of
+  it on 6121d3437: 13 and 13, and it went well. Kotlin's host, one real hour on 6121d3437 with the page of the last release: 10 ended and 10 written down,
+  everybody in again after it was closed and after it was ended by force. That run ended with one fault, the script's own: it asked for a
+  table that was still on its way to a slow phone, and the table's later duels were not played. It waits now; Kotlin's hour was not
+  played again after that.
+- The bounds and the sleeping host beside one another: read through in `host.rs` and `LoungeHost.kt`, and one more test in each. A
+  Lounge that is full lets nobody go for the hours the computer slept: who was away is away from now on, and has their minute again.
+- A page of before, as Kotlin's last release has it, is told to be loaded anew once the app was opened again, and asks for the passcode and
+  the name then. The script does as it is told now.
+- **Not seen**: Kotlin's new page (the `web` job's to build), Firefox and WebKit (the workflow's), a real tunnel. A hundred people at the
+  door is not an evening and was not tried; the bounds themselves are held by their own tests.
