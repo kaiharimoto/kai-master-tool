@@ -17,7 +17,6 @@ Kotlin app and in the Rust one, most serious first. It is brought up to date wit
 
 Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 
-**In the Rust app: 46.** The row of each says the rest, and why some wait on purpose.
 **In the Rust app: 48.** The row of each says the rest, and why some wait on purpose.
 
 *Serious*
@@ -31,7 +30,6 @@ Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 - **B1190** With a phone paired and Ai on, sync never comes to rest
 - **B904** A mark in a guide that is taken out just after it was sent can come back, when the other device changes marks of that guide in the same moments (once in 158 rounds of…
 - **B1005** A device put back to an older copy of itself, whose clock is also far behind (a year, in the plays), can lose a setting it changes afterwards
-- **B1009** A version of a deck, or of another whole file, is lost with no copy kept where one device's clock is not right
 - **B1009** A version of a deck, or of another whole file, is lost with no copy kept where one device's clock was ahead of the others'
 - **B901** When devices change different settings unseen of each other, now and then the earlier of two values of one setting stands instead of the later
 - **B117** Two devices on different versions of the app never settle
@@ -53,11 +51,10 @@ Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 - **B1068** A match of Ai against Ai is played by typing, and its table holds what is typed to no rule that is counted
 - **B1069** In a match between two seats of Ai's, and on the ladder, two monsters of equal ATK fight and only the attacker is destroyed
 - **B950** Some fifty sentences send to places Settings does not have
-- **B477** What the person says in a scheduled run's conversation begins another one, which knows nothing of the report
-- **B1152** A call to a model that is cut off, by Stop, by the app closing or ending, or by an agent called off, is paid for as far as the provider got, and the app says nothing of…
 - **B1197** On the phone remote, words that were not said
 - **B1198** A message from the phone that the desk did and answered was told as failed where the line ended before the desk's next number for a signature came
-- **B475** A siding matchup whose name states a rate ("Moths, 62% of the room") can still prove it
+- **B477** What the person says in a scheduled run's conversation begins another one, which knows nothing of the report
+- **B1152** A call to a model that is cut off, by Stop, by the app closing or ending, or by an agent called off, is paid for as far as the provider got, and the app says nothing of…
 - **B57** The engine: an effect's "who chooses" is never read. A note about trigger order is written before the next trigger is judged. The Fusion search spends its budget after…
 - **B58** An attack whose target cannot be read is typed as a direct attack
 - **B97** The app's own search is handed the number of a card on the chain even while that card is still face-down to it
