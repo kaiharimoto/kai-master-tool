@@ -525,7 +525,10 @@ class CrewEngine(
             scope.launch {
                 withContext(NonCancellable) {
                     val unsaid = mutex.withLock { endSaid.add(task) }
-                    if (unsaid) append(CrewEntry(0, now(), task, to = parent, kind = CrewEntry.ENDED, state = CrewEntry.CANCELLED, text = "Cancelled before it began."))
+                    if (unsaid) {
+                        append(CrewEntry(0, now(), task, to = parent, kind = CrewEntry.ENDED, state = CrewEntry.CANCELLED, text = "Cancelled before it began."))
+                        endIfIdle()
+                    }
                 }
             }
         }
