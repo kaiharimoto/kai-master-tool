@@ -378,9 +378,8 @@ class Evening:
         for who in names:
             held = self.friends("holds", who)
             mine, whole = self.tells(who), self.whole.get(who, set())
-            if held is None:
-                continue
-            had = {int(n) for n in held["more"]}
+            # Kotlin's page shows no memory: what it was sent and asked for is looked at all the same.
+            had = {int(n) for n in held["more"]} if held else set()
             control = sorted(n for n in had if n < FIRST + CONTROL)
             if len(control) >= HAND:
                 self.wrong(f"{who}'s memory has {len(control)} more of cards nobody has: it cannot be read this way")
@@ -421,6 +420,8 @@ class Evening:
             for why in mine["peeks"]:
                 if not whole:
                     self.wrong(f"{who}'s view of the table has {why}")
+            if held is None:
+                continue
             own = sum(self.owner.get(n) == who for n in had)
             theirs = sum(self.owner.get(n) not in (None, who) for n in had)
             self.pages[who].append((held["long"] / 1e6, held["script"] / 1e6, own, theirs))
@@ -927,9 +928,10 @@ def goes_and_comes(of, kindly):
             t = of.tells(who)
             if t["knocks"] - before > 1 or t["open"]:
                 of.wrong(f"{who}'s page knocked {t['knocks'] - before} times with a passcode that is no longer known")
-            of.friends("gives", who)
+            # A page of before is told to be loaded anew, and says so.
+            of.friends("again" if t["away"] else "gives", who)
         of.until(lambda: of.tells(who)["joined"], f"let {who} in after the app came back", 60)
-        of.saw.add("a page " + (f"{'joined again by hand' if told else 'asked for the passcode at once'} after the app was {'closed' if kindly else 'ended by force'}"))
+        of.saw.add("a page " + (f"{'joined again by hand' if told or t['away'] else 'asked for the passcode at once'} after the app was {'closed' if kindly else 'ended by force'}"))
 
     of.each(here, finds)
     of.makes_the_rooms()
