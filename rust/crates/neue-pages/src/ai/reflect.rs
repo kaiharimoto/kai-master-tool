@@ -111,9 +111,10 @@ pub(super) fn hear(ai: &mut AiState, app: &mut App) -> bool {
 /// `mayReadBack(finished)`: whether it is read back by itself. A conversation that read from outside the app is not (B1157): as
 /// its record and its own turns say, and those of the one it carries on from. One that cannot be read is taken to have.
 fn may_be_read_back(app: &mut App, root: &DataRoot, session: &AiSession) -> bool {
+    let recorded = |app: &mut App, id: &str| app.with(|host: &mut Host, _| host.crews.records(id));
     if session.id.starts_with(tools::SWARM)
         || app.with(|host: &mut Host, app| host.crews.held_to_keep(app, &session.id))
-        || reflection::read_outside(session)
+        || reflection::read_outside(session, recorded(app, &session.id))
     {
         return false;
     }
@@ -121,7 +122,7 @@ fn may_be_read_back(app: &mut App, root: &DataRoot, session: &AiSession) -> bool
     let mut from = session.carried_from.clone();
     while let Some(id) = from.filter(|id| !seen.contains(id)) {
         match directory::load(root, &id) {
-            Some(before) if !reflection::read_outside(&before) => from = before.carried_from,
+            Some(before) if !reflection::read_outside(&before, recorded(app, &id)) => from = before.carried_from,
             _ => return false,
         }
         seen.push(id);

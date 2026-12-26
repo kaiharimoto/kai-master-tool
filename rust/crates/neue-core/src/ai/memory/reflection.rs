@@ -29,12 +29,16 @@ pub fn due(session: &AiSession) -> bool {
     session.mode == MODE_CHAT && unread(session) >= AFTER
 }
 
+/// The tools an agent's report comes back through.
+const REPORTS: [&str; 4] = ["agent_wait", "agent_inbox", "consult", "delegate"];
+
 /// `readOutside`: whether `session` holds something read from outside the app: by one of its tools, or by the provider on its own
-/// side. Such a one is not read back by itself.
+/// side; and, where no record of this device's says what its helpers read (`recorded` false), by any of them. Such a one is not
+/// read back by itself.
 #[must_use]
-pub fn read_outside(session: &AiSession) -> bool {
+pub fn read_outside(session: &AiSession, recorded: bool) -> bool {
     session.turns.iter().flat_map(|turn| &turn.parts).any(|part| match part {
-        Part::ToolUse(call) => taint::reads_outside(&call.name),
+        Part::ToolUse(call) => taint::reads_outside(&call.name) || (!recorded && REPORTS.contains(&call.name.as_str())),
         Part::Activity(seen) => taint::provider_reads(&seen.name),
         _ => false,
     })
