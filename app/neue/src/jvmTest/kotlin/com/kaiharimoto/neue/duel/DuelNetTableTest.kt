@@ -484,4 +484,86 @@ class DuelNetTableTest {
         assertIs<Wire.Welcome>(guest.hears())
         Unit
     }
+
+    /** B1340: a phone's screen went out by itself over a table of two, and the table with it. */
+    @Test
+    fun aTableWithAnotherDeviceKeepsTheScreenOnUntilItIsOver() = runBlocking {
+        main {
+            duels.start(DuelHeader("alone", 3, listOf(mine, mine)))
+            duels.act(DuelAction.Concede(0), 0)
+            assertFalse(duels.holdsTheScreen, "a duel of this device's own")
+        }
+        val code = PairCode.encode(opened())!!
+        assertTrue(main { duels.holdsTheScreen }, "while someone is waited for, over a game that ended before")
+        val other = rival(code)
+        assertTrue(main { duels.holdsTheScreen && other.holdsTheScreen }, "both, whoever is thinking")
+        main { duels.act(DuelAction.Concede(0), 0) }
+        until("the end") { other.remote?.state?.conceded != null }
+        assertFalse(main { duels.holdsTheScreen || other.holdsTheScreen }, "the game is over")
+        main { duels.leave() }
+        until("left") { !other.network.linked }
+        assertFalse(main { duels.holdsTheScreen || other.holdsTheScreen })
+        main { other.leave() }
+    }
+
+    /**
+     * A phone locked as it hosts, as far as a test goes: what it heard is asked of nobody, then the system ends its line with no
+     * goodbye. The seat, the code and the duel stand as it is unlocked, and a move that never arrived is made once, not twice.
+     */
+    @Test
+    fun aHostThatSlept() = runBlocking {
+        val table = opened()
+        ServerSocket(0).use { door ->
+            val asleep = java.util.concurrent.atomic.AtomicBoolean(false)
+            val lines = java.util.concurrent.CopyOnWriteArrayList<Socket>()
+            fun carries(from: Socket, to: Socket) = Thread {
+                runCatching {
+                    val room = ByteArray(65_536)
+                    while (true) {
+                        val n = from.getInputStream().read(room)
+                        if (n < 0) break
+                        if (!asleep.get()) { to.getOutputStream().write(room, 0, n); to.getOutputStream().flush() }
+                    }
+                }
+                runCatching { to.close() }
+            }.apply { isDaemon = true }.start()
+            Thread {
+                runCatching {
+                    while (true) {
+                        val guest = door.accept()
+                        val host = Socket("127.0.0.1", table.port)
+                        lines += listOf(guest, host)
+                        carries(guest, host)
+                        carries(host, guest)
+                    }
+                }
+            }.apply { isDaemon = true }.start()
+            val code = PairCode.encode(PairCode.Table("127.0.0.1", door.localPort, table.secret))!!
+            val other = rival(code)
+            val duel = main { duels.game!!.header.id }
+            asleep.set(true)
+            val life = DuelAction.Lp(1, delta = -100)
+            main { assertTrue(other.act(life, 1)) }
+            delay(300)
+            main {
+                assertFalse(other.act(life, 1))
+                assertEquals(com.kaiharimoto.mastertool.core.duel.net.Asked.ON_ITS_WAY, other.problem)
+            }
+            lines.forEach { it.close() }
+            until("the guest is told") { other.problem.orEmpty().endsWith(com.kaiharimoto.mastertool.core.duel.net.Asked.MAY_BE_LOST) }
+            until("the host is told") { duels.netStatus == "Rival left. They can join again with the same code." }
+            assertTrue(main { duels.holdsTheScreen }, "it waits for them")
+            asleep.set(false)
+            main { other.join(code, SeatSetup(name = "Rival", main = List(40) { 900000002 })) }
+            until("back in the seat") { duels.netStatus == "Playing Rival over the network" && other.remote != null }
+            main {
+                assertEquals(duel, duels.game!!.header.id, "the same duel")
+                assertEquals(8000, duels.game!!.state.seats[1].lp, "the move never came")
+                assertTrue(other.act(life, 1))
+            }
+            until("the move") { other.remote!!.state.seats[1].lp == 7900 }
+            assertEquals(7900, main { duels.game!!.state.seats[1].lp })
+            main { other.leave() }
+        }
+    }
 }
