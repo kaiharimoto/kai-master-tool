@@ -24,6 +24,8 @@ const SAYS: Duration = Duration::from_secs(3);
 pub const DECK: &str = "the deck";
 /// Its copy, where Auto save is off and nobody saved it.
 pub const COPY: &str = "the copy of a deck nobody saved";
+/// A copy of a deck the person asked for.
+pub const DUPLICATE: &str = "a duplicate deck";
 /// The settings, and what Prep and a web were typed.
 pub const SETTINGS: &str = "the settings";
 /// The rest, by the names Kotlin's last line gives them.

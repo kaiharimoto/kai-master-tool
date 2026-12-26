@@ -456,3 +456,99 @@ fn a_copy_that_was_refused_is_named() {
     desk.host.closing();
     assert_eq!(desk.host.last.words(), " \u{b7} not kept: the copy of a deck nobody saved");
 }
+
+impl Desk {
+    fn on_decks(&mut self) {
+        let Host { shell, app, .. } = &mut self.host;
+        shell.go(app, PageId::Decks, None);
+        self.host.invalidate();
+        self.settles();
+    }
+
+    fn listed(&mut self) -> Vec<String> {
+        let all = self.host.app.held::<Library>().and_then(|l| l.decks().map(<[_]>::to_vec)).expect("the decks");
+        all.into_iter().map(|d| d.entry.name).collect()
+    }
+
+    fn duplicates(&mut self) {
+        let began = Instant::now();
+        library::duplicates(&mut self.host.app, "other");
+        self.host.invalidate();
+        self.turn();
+        assert!(began.elapsed() < FRAME, "{:?}", began.elapsed());
+    }
+
+    fn kept(&self) -> Vec<String> {
+        let all = decks::all(&neue_store::open(&self.root).expect("opened")).expect("read");
+        all.into_iter().map(|d| d.entry.name).collect()
+    }
+}
+
+/// A copy stands among the decks at once, and is said to be made when it is; the close waits for it.
+#[test]
+fn a_duplicate_stands_at_once_and_is_said_when_it_is_kept() {
+    for closes in [false, true] {
+        let mut desk = Desk::new();
+        desk.on_decks();
+        let asleep = desk.falls_asleep();
+        desk.duplicates();
+        desk.turns(Duration::from_millis(200));
+        assert_eq!(desk.listed().iter().filter(|name| *name == "Other copy").count(), 1);
+        assert!(!desk.says("Duplicated"), "not yet");
+        if closes {
+            let wakes = asleep.wakes_in(Duration::from_millis(200));
+            desk.host.closing();
+            wakes.join().expect("over");
+        } else {
+            drop(asleep);
+            desk.until("it is made", |host| !library::copies_wait(&host.app));
+            assert!(desk.says("Duplicated \u{201c}Other\u{201d}"));
+            assert_eq!(desk.listed().len(), 3, "{:?}", desk.listed());
+        }
+        assert_eq!(desk.host.last.words(), "");
+        assert_eq!(desk.kept().iter().filter(|name| *name == "Other copy").count(), 1);
+    }
+}
+
+/// One of its files is refused, or the library is: its row goes again, and why is said.
+#[test]
+fn a_duplicate_that_was_refused_goes_again_and_says_why() {
+    for file in [true, false] {
+        let mut desk = Desk::new();
+        desk.on_decks();
+        desk.host.app.library.as_deref().expect("one").busy_timeout(Duration::from_millis(300)).expect("set");
+        let asleep = if file {
+            let versions = desk.root.file_path("deckversions").expect("its path");
+            let _ = std::fs::remove_dir_all(&versions);
+            std::fs::write(&versions, "in the way").expect("written");
+            None
+        } else {
+            Some(desk.falls_asleep())
+        };
+        desk.duplicates();
+        desk.until("it is heard of", |host| !library::copies_wait(&host.app));
+        assert!(desk.says("The deck was not duplicated: "), "file: {file}");
+        drop(asleep);
+        desk.settles();
+        assert_eq!((desk.listed().len(), desk.kept().len()), (2, 2), "file: {file}");
+    }
+}
+
+/// Deleted before it is heard of: it stays gone, and nobody is told that it was made.
+#[test]
+fn a_duplicate_deleted_at_once_is_gone() {
+    let mut desk = Desk::new();
+    desk.on_decks();
+    let asleep = desk.falls_asleep();
+    desk.duplicates();
+    let decks = desk.host.app.held::<Library>().and_then(|l| l.decks()).expect("the decks");
+    let copy = decks.iter().find(|d| d.entry.name == "Other copy").expect("the copy").entry.id.clone();
+    let wakes = asleep.wakes_in(Duration::from_millis(100));
+    library::delete(&mut desk.host.app, &copy).expect("deleted");
+    library::reread(&mut desk.host.app);
+    wakes.join().expect("over");
+    desk.settles();
+    assert_eq!((desk.listed().len(), desk.kept().len()), (2, 2));
+    assert!(!desk.says("Duplicated"));
+    assert!(library::versions(&desk.root, &copy).is_empty());
+}

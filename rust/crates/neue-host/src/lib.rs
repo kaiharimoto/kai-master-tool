@@ -1417,8 +1417,11 @@ impl Host {
         let deck = library && owes_deck(&self.app) && (self.app.builder.prefs.auto_save || asked);
         let copy = !deck && self.app.folder.is_some() && owes_deck(&self.app);
         let settings = |host: &Host| host.owed != (false, false) || webs::owed(&host.app) || prep::owed(&host.app);
+        let copying = neue_pages::library::copies_wait(&self.app);
         let waits = settings(self) || self.keeping.as_ref().is_some_and(|keeping| keeping.owed != (false, false));
-        for (what, owed) in [(last::DECK, deck), (last::COPY, copy), (last::SETTINGS, waits)] {
+        for (what, owed) in
+            [(last::DECK, deck), (last::COPY, copy), (last::DUPLICATE, copying), (last::SETTINGS, waits)]
+        {
             if owed {
                 last.owes(what);
             }
@@ -1607,6 +1610,11 @@ impl Host {
             }
         }
         if neue_pages::library::came(&mut self.app) {
+            self.invalidate();
+        }
+        if let Some(kept) = neue_pages::library::copies_heard(&mut self.app) {
+            self.last.done(last::DUPLICATE, !kept);
+            self.follow();
             self.invalidate();
         }
         if let Some(heard) = neue_pages::library::heard(&mut self.app) {
