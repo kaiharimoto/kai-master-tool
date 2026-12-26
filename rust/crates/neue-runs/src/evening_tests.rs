@@ -893,6 +893,7 @@ fn ended_campaigns(models: &Models, rounds: u64, homes: &dyn Fn() -> Home) {
     for round in 0..rounds {
         let home = homes();
         home.ended(models, "campaign", Duration::from_millis(150 + round * 260));
+        let ended = SystemTime::now().duration_since(UNIX_EPOCH).expect("a clock").as_millis();
         let mut app = App::opens(&home.root(), &models.at);
         if let Some((at, on)) = &home.plan {
             app.on_plan(at, on);
@@ -930,9 +931,26 @@ fn ended_campaigns(models: &Models, rounds: u64, homes: &dyn Fn() -> Home) {
             let book = playbook::read(book.as_deref(), &deck).expect("a playbook");
             let journal = keep_journal::read(read(app, &swarm_paths::journal(&id)).as_deref());
             // A unit the app was ended under goes on in its draft, so one Keep may hold more than one entry.
-            let kept: usize = journal.iter().filter(|e| e.outcome == JournalOutcome::Kept).map(|e| e.items.len()).sum();
+            let said: Vec<&str> = journal
+                .iter()
+                .filter(|e| e.outcome == JournalOutcome::Kept)
+                .flat_map(|e| e.items.iter().map(String::as_str))
+                .collect();
+            let kept: BTreeSet<&str> = said.iter().copied().collect();
+            // One the app was ended in, its entries in and its line not yet, is settled as its draft's turn comes: the campaign
+            // may have been stopped before that.
+            let half: BTreeSet<&str> = journal
+                .iter()
+                .filter(|e| u128::try_from(e.at).is_ok_and(|at| at <= ended))
+                .filter(|e| keep_journal::keeping(&journal, &e.draft).is_some_and(|k| k.n == e.n))
+                .flat_map(|e| e.items.iter().map(String::as_str))
+                .collect();
+            let there: BTreeSet<String> = book.entries.iter().map(|p| format!("p:{}", p.id)).collect();
             let titles: BTreeSet<&str> = book.entries.iter().map(|p| p.title.as_str()).collect();
-            (kept > 0 && titles.len() == kept && book.entries.len() == kept).then_some(())
+            let once = kept.len() == said.len() && titles.len() == book.entries.len() && there.len() == titles.len();
+            let all = kept.iter().all(|id| there.contains(*id));
+            let no_more = there.iter().all(|id| kept.contains(id.as_str()) || half.contains(id.as_str()));
+            (!kept.is_empty() && once && all && no_more).then_some(())
         });
         // Each unit read its own draft back, before anybody kept it.
         let asked = models.asked.lock().expect("asked").clone();
