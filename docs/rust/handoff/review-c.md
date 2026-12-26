@@ -292,3 +292,6 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
   part was noticed but one: the profile's rounds given to a run whose budget is spent while its agents still work.
   `tests/cannot_be_cued.patch` is a Kotlin test for a cue that would have gone to another conversation; it falls without the mend.
 - **B1297** (`dab098edf`): agreed to.
+- **B1331, B1332 and B1316** (`rust-work/r76b` to `ae128bf93`; there the first two are B1314 and B1315): agreed to, both apps.
+  `tests/ways_back.patch` adds two Kotlin tests: Redo brings what came as Undo does, and lines taken back out of the guide
+  bring those they replaced, with their proofs.

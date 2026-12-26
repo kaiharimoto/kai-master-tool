@@ -1,0 +1,69 @@
+diff --git a/app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/WaysBackTest.kt b/app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/WaysBackTest.kt
+index c3ef22f1c8..1c2ade04ca 100644
+--- a/app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/WaysBackTest.kt
++++ b/app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/WaysBackTest.kt
+@@ -101,6 +101,35 @@ class WaysBackTest {
+         assertEquals(listOf("Lantern"), SidingCodec.read(saved(h).extended).matchups.map { it.name })
+     }
+ 
++    /** Whichever way it lies: another deck's steps, before and after it, stay, and Redo brings what came as Undo does (B1314). */
++    @Test
++    fun redoBringsBackADeckThatCameMeanwhileAndTheStepsOfAnotherStay() = on { h ->
++        val b = h.builder
++        b.newDeck()
++        b.setCards(deck(5))
++        assertTrue(b.keepStanding())
++        b.adoptDeck(deck(1), "Taken in")
++        b.setCards(deck(2))
++        assertTrue(b.keepStanding())
++        val id = b.deckId!!
++        b.undo()
++        b.undo()
++        val new = b.deckId
++        assertEquals(deck(5), b.deck)
++        val sync = NeueSyncLocal(h, SeenTimes(File(Files.createTempDirectory("seen").toFile(), "seen.json")) { 0L })
++        val newer = SyncedDeck.of(h.deps.deckRepository.byId(id)!!).copy(name = "Taken in, longer")
++        assertTrue(sync.apply(SyncedDeck.path(id), newer.bytes()))
++        b.redo()
++        assertEquals(Triple(id, "Taken in, longer", deck(2)), Triple(b.deckId, b.deckName, b.deck))
++        assertFalse(b.canRedo)
++        b.undo()
++        assertEquals(new to deck(5), b.deckId to b.deck)
++        b.undo()
++        assertEquals(0, b.deck.totalCards)
++        b.undo()
++        assertEquals(a to deck(0), b.deckId to b.deck)
++    }
++
+     @Test
+     fun theUndoOfACutTakesBackThatCutAlone() = on { h ->
+         val (whole, cut, more) = Triple(deck(0), deck(1), deck(2))
+@@ -164,4 +193,28 @@ class WaysBackTest {
+         assertEquals(emptyList(), Ledger.read(h.ai.files.read(proofs)))
+         assertTrue("stays" in h.neue.note!!.message)
+     }
++
++    /** Lines written in the place of older ones: those come back, each with its proof, beside what was written since (B1316). */
++    @Test
++    fun linesTakenBackBringThoseTheyReplacedWithTheirProofs() = on { h ->
++        val s = Shootouts(Files.createTempDirectory("shootout").toFile(), h)
++        s.prepare(a, null)
++        until("the bench") { !s.loading }
++        val (guide, proofs) = AiMemory.path(MemoryKind.GUIDE, a) to Ledger.path(a)
++        fun entry(words: String) = WriteUpEntry("$words ${ShootoutWriteUp.mark(null)}", Proof(tool = ShootoutWriteUp.TOOL, input = "{}", excerpt = words))
++        val (first, second) = entry("Going first wins more.") to entry("Going second wins more.")
++        fun lines() = AiMemory.parse(h.ai.files.read(guide)!!).entries
++        s.deckReading.keepWriteUp(listOf(first))
++        until("the first") { h.neue.note?.action == "Undo" }
++        val was = h.neue.note!!
++        s.deckReading.keepWriteUp(listOf(second))
++        until("the second") { h.neue.note.let { it !== was && it?.action == "Undo" } }
++        assertEquals(listOf(second.text), lines())
++        val note = h.neue.note!!
++        h.ai.files.write(guide, h.ai.files.read(guide)!!.trimEnd() + "\n- A line written since.\n")
++        note.onAction()
++        until("the lines gone") { h.neue.note !== note }
++        assertEquals(setOf(first.text, "A line written since."), lines().toSet())
++        assertEquals(listOf(first.text), Ledger.read(h.ai.files.read(proofs)).map { it.entry })
++    }
+ }
