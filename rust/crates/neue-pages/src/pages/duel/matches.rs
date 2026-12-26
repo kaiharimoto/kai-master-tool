@@ -751,9 +751,10 @@ pub(crate) fn hear(app: &mut App) -> bool {
 }
 
 impl Duels {
-    /// `spectating`: a match of Ai's is on the table: watched, never played into.
+    /// `spectating`: a match of Ai's is on the table: watched, never played into. One under way while this player sits at
+    /// others' table is not.
     pub fn spectating(&self) -> bool {
-        self.matches.live.is_some()
+        self.matches.live.is_some() && !self.net.guest()
     }
 
     /// `looksOn`: what is on the table is others' duel, a match of Ai's or a Lounge room's: read, and never played into.

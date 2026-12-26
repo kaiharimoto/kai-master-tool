@@ -562,7 +562,7 @@ impl Duels {
     /// What the table shows (`shown`): the guest's view of the host's duel, a match of Ai's being watched, the replay open on
     /// it where it stands, or the duel in play.
     pub fn shown(&self) -> Option<&DuelGame> {
-        if let Some(live) = self.matches.live().filter(|_| !self.net.guest()) {
+        if let Some(live) = self.matches.live().filter(|_| self.spectating()) {
             return Some(live);
         }
         let played =
@@ -1497,7 +1497,7 @@ impl Duels {
     pub fn viewers(&self, app: &App) -> Vec<i32> {
         if self.watching() {
             room::SIGHTS[self.watch_sight()].1.to_vec()
-        } else if self.spectating() && !self.net.guest() {
+        } else if self.spectating() {
             // Whoever watches a match sees both hands; neither session is ever handed that view.
             vec![0, 1]
         } else if self.between_two() {

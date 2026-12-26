@@ -355,6 +355,24 @@ fn files(t: &Table, folder: &str) -> Vec<String> {
     found.map(|f| fs::read_to_string(f.path()).expect("read")).collect()
 }
 
+/// `TableOfOthersTest.aMatchUnderWayHoldsNoMoveOfAPlayerElsewhere`: it is not on the table its watcher sits at with others.
+#[test]
+fn a_match_under_way_holds_no_move_of_a_player_elsewhere() {
+    let Played { mut t, .. } = begun([Plays::Hangs; 2], rules());
+    t.duels(|d, app| {
+        let draw = [DuelAction::Draw(action::Draw { seat: 1, n: 1 })];
+        assert!(d.spectating() && !d.act(app, &draw, Some(1)));
+        assert_eq!(d.problem.take().as_deref(), Some(ON_THE_TABLE));
+        d.net.role = Some(Side::Guest);
+        assert!(!d.spectating() && !d.act(app, &draw, Some(1)));
+        assert_eq!(d.problem.take().as_deref(), Some("Not connected to the table"), "it was asked of the host");
+        d.net.role = None;
+        assert!(d.spectating());
+    });
+    t.click("duel:match:stop");
+    over(&mut t);
+}
+
 /// `MatchReads`: once it is over, each player's conversation is there to be read in the panel.
 #[test]
 fn a_players_conversation_is_read_when_the_match_is_over() {
