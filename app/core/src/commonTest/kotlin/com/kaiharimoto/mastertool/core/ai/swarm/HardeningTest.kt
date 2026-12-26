@@ -122,6 +122,11 @@ class HardeningTest {
             assertTrue(CampaignDecisions.retryLater(ended(why, busySince = now)), why)
             assertEquals(Failover.Out.LIMIT, CampaignDecisions.outage(ended(why, busySince = now - Failover.PATIENCE_MS)), why)
         }
+        // Nothing left to pay with is waited out by nobody: the unit moves at once (B483).
+        val empty = "The provider answered 402: There is no credit left."
+        assertEquals(Failover.Out.SPENT, CampaignDecisions.outage(ended(empty)))
+        assertFalse(CampaignDecisions.retryLater(ended(empty)) || CampaignDecisions.pauses(empty))
+        assertNull(CampaignDecisions.outage(ended(empty, own = true)))
         // The unit's own clock running out is the unit's, never the connection's.
         assertNull(CampaignDecisions.outage(ended(anthropic429, busySince = 0, own = true)))
         // A model writing "rate limit", "budget" or "429" in its words is no outage.
