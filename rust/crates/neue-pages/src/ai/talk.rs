@@ -7,6 +7,7 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 
 use neue_core::ai::check::fact_check::{Check, Claim, OPINION, Verdict};
 use neue_core::ai::proposals::proposals::{self, APPLIED, DECLINED, OPEN, Proposal, ProposalOp};
+use neue_core::ai::unanswered;
 use neue_core::duel::effects::fx_asks::{self, FxAsk, FxOffer};
 use neue_core::kotlin;
 use neue_kit::kit::{ActionStyle, Kit, Role};
@@ -68,6 +69,8 @@ const FOLDED: usize = 2;
 #[derive(Clone, Copy)]
 enum Item<'a> {
     Row(usize, &'a Entry),
+    /// What is said under a question the app ended before it was answered.
+    Unanswered(&'static str),
     Thinking,
     Plan,
     /// The agents it started.
@@ -262,9 +265,24 @@ impl Talk<'_> {
         Block::of(self.kit(), self.app, &self.ai.session()?.id)
     }
 
+    /// `unanswered(ai)`: what is said under a question the app ended before it was answered (LATER 36): never while Ai works, with a card
+    /// of its own waiting or what went wrong on show, nor where the conversation's swarm carries its root on by itself.
+    fn unanswered(&self) -> Option<&'static str> {
+        let ai = self.ai;
+        let session = ai.session()?;
+        if ai.running() || ai.asks.is_some() || ai.problem.is_some() || !ai.queue.is_empty() {
+            return None;
+        }
+        if self.crew().is_some_and(|crew| crew.carries_on()) {
+            return None;
+        }
+        unanswered::words(&session.turns, &session.mode, ai.opened_at)
+    }
+
     fn items(&self) -> Vec<Item<'_>> {
         let (ai, live) = (self.ai, &self.ai.live);
         let mut out: Vec<Item<'_>> = ai.rows().iter().enumerate().map(|(i, row)| Item::Row(i, row)).collect();
+        out.extend(self.unanswered().map(Item::Unanswered));
         if !kotlin::is_blank(&live.reasoning) {
             out.push(Item::Thinking);
         }
@@ -344,6 +362,7 @@ impl Talk<'_> {
         let (kit, ai) = (self.kit(), self.ai);
         match *item {
             Item::Row(i, row) => self.row(i, row),
+            Item::Unanswered(words) => kit.words(words, true, false),
             Item::Thinking => self.thought(&ai.live.reasoning, "live", true),
             Item::Plan => self.plan(),
             Item::Crew => self.crew().map_or_else(Node::space, |crew| crew.draw()),
