@@ -1,5 +1,5 @@
 //! On a phone lying down, 640 by 360 dp with the letters at their own size, every part of a page or a dialog that scrolls has a
-//! finger's height, once what stands over it is drawn up: its own lines never take all of it (B1059, B1250, B1251). And a field
+//! finger's height, once what stands over it is drawn up: its own lines never take all of it (B1059, B1253, B1251). And a field
 //! typed in is seen over the soft keyboard, whether or not its page scrolls (B1252).
 #![cfg(target_os = "linux")]
 

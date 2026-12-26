@@ -143,7 +143,7 @@ fun MapperPage(h: NeueHolders) {
             if (!phone) m.inspecting = false
         }
         val moment = moment(h)
-        // On a phone lying down the page's own lines and a tab's took all of its height, and no board or starter had a row (B1250):
+        // On a phone lying down the page's own lines and a tab's took all of its height, and no board or starter had a row (B1253):
         // the page scrolls there, and what a tab lists under them is as high as the page.
         val lying = lyingDown(h)
         val high = maxHeight
