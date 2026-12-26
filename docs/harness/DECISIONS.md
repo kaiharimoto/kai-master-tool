@@ -1553,7 +1553,7 @@ decisions are at the top of each section, each with its date (UTC).
     of a thing is written down before that thing's deletion, in Kotlin as in Rust; and a deletion's line waits for its file's name too.
   - My own joins in Ai's brain once more: lying down its two parts ask for 180 dp in both apps, and what stands over a brain's list goes with the list. Two of
     Kotlin's tests held a window by its first look; they scroll as a finger does now.
-  - **The switch's day** is walked by its pages alone, on a copy (r713): `docs/rust/start/switch.md` has it step by step. Decided: between the last 1.90 of kai's week and
+  - **The switch's day** is walked by its pages alone, on a copy (r713): `docs/rust/start/README.md` has it step by step. Decided: between the last 1.90 of kai's week and
     2.0.0 come documents and tests alone. A fault found in that week is mended in a newer 1.90, which kai installs, and the days it touches are walked again.
   - a781956ad took a button from a screen reader (the Mapper's boards marked "Unbeaten"): r76b mends it by r713's line, before the base's own run.
   - Reviewer B stood the clock still and asked 86 files of tests: of things kept in one millisecond only B1268 made any fall, and that is mended here.
