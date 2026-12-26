@@ -11,6 +11,7 @@ import androidx.compose.ui.unit.dp
 import com.kaiharimoto.mastertool.core.ai.Part
 import com.kaiharimoto.mastertool.core.ai.DeckLearning
 import com.kaiharimoto.mastertool.core.ai.memory.AiMemory
+import com.kaiharimoto.mastertool.core.ai.memory.MemoryReview
 import com.kaiharimoto.mastertool.core.ai.operator.OperatorRun
 import com.kaiharimoto.mastertool.core.ai.playbook.Check
 import com.kaiharimoto.mastertool.core.ai.playbook.LinePrint
@@ -33,6 +34,7 @@ import com.kaiharimoto.mastertool.core.web.DeckWeb
 import com.kaiharimoto.mastertool.core.web.WebEntry
 import com.kaiharimoto.mastertool.core.web.WebLibrary
 import com.kaiharimoto.neue.ai.AiLearn
+import com.kaiharimoto.neue.ai.reviewSnapshot
 import com.kaiharimoto.neue.ai.saveByHand
 import com.kaiharimoto.neue.pages.SidingPage
 import com.kaiharimoto.neue.shootout.Shootouts
@@ -236,6 +238,24 @@ class TwoHandsTest {
                 withTimeout(10_000) { while ("Another" in h.ai.files.read(file).orEmpty()) delay(10) }
                 assertEquals(listOf("Written in the brain", "The person's"), AiMemory.parse(h.ai.files.read(file)!!).entries)
                 withTimeout(10_000) { while (s.rubricText != h.ai.files.read(file)) delay(10) }
+
+                // B1350: while an interview writes the same rubric, its review lists Ai's rule and none of the person's.
+                s.interviewing = s.rubricTarget()
+                h.ai.tuneBefore = h.ai.reviewSnapshot()
+                h.ai.files.write(file, h.ai.files.read(file)!!.trimEnd() + "\n- Ai's own\n")
+                s.addRubricEntry("Put in by hand")
+                s.removeRubricEntry("Written in the brain")
+                withTimeout(10_000) { while ("Written in the brain" in s.rubricText.orEmpty()) delay(10) }
+                val changes = MemoryReview.diff(h.ai.tuneBefore!!, h.ai.reviewSnapshot())
+                assertEquals(listOf(file), changes.map { it.path }, "$changes")
+                assertTrue("Ai's own" in "$changes" && "by hand" !in "$changes" && "in the brain" !in "$changes", "$changes")
+                // Of another matchup's rubric the interview's review says nothing, and it is given none of it.
+                s.interviewing = s.rubricTarget()!!.copy(opponent = "somebody", opponentName = "Somebody")
+                h.ai.tuneBefore = h.ai.reviewSnapshot()
+                s.addRubricEntry("On this one alone")
+                withTimeout(10_000) { while ("On this one alone" !in s.rubricText.orEmpty()) delay(10) }
+                assertTrue(file !in h.ai.tuneBefore!!)
+                h.ai.tuneBefore = null
             } finally {
                 h.ai.files.delete(file)
             }

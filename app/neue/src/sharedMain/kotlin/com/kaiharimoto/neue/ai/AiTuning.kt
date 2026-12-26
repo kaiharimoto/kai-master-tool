@@ -104,6 +104,12 @@ fun AiState.saveByHand(path: String, loaded: String?, text: String) {
     if (!isMemory && now != null && now != loaded) throw ChangedMeanwhile(path)
     // One the person cleared is a line break and not nothing: sync takes a file with nothing in it for one a power cut left (B1265).
     files.write(path, (if (isMemory) MemoryReview.merge(loaded, now, text) else text).ifEmpty { "\n" })
+    notedByHand(path, loaded, text)
+}
+
+/** The person's change of [path], [loaded] to [text], made on the "before" of a run under review too, if there is one. */
+internal fun AiState.notedByHand(path: String, loaded: String?, text: String) {
+    val isMemory = path.endsWith(".md") && !Skills.isPath(path)
     val baseline = tuneBefore?.takeIf { it[path] != UNREAD } ?: return
     tuneBefore = baseline + (path to if (isMemory) MemoryReview.merge(loaded, baseline[path], text) else text)
 }
