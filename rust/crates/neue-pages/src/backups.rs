@@ -121,8 +121,10 @@ pub struct Backups {
     clock: fn() -> i64,
     /// Whether a restore's settings are on their way into the library.
     settling: bool,
-    /// While a backup is put back, the open deck as the library had it before; Auto save waits (B1357).
-    restoring: Option<Option<StoredDeck>>,
+    /// Whether a backup is being put back: Auto save waits (B1357).
+    restoring: bool,
+    /// The open deck as the library had it before.
+    stood: Option<StoredDeck>,
     /// Whether what is asked for is done before it returns: a test's.
     at_once: bool,
 }
@@ -138,7 +140,8 @@ impl Held for Backups {
             came_from: Arc::default(),
             clock: library::now,
             settling: false,
-            restoring: None,
+            restoring: false,
+            stood: None,
             at_once: false,
         };
         made.read(app);
@@ -213,7 +216,7 @@ impl Backups {
         if self.at_once {
             run();
         } else if let Err(why) = thread::Builder::new().name("backups".into()).spawn(run) {
-            (self.working, self.restoring) = (None, None);
+            (self.working, self.restoring) = (None, false);
             let _ = self.told.0.send(Told::Note(format!("{NOT_MADE}: {why}")));
         }
     }
@@ -845,19 +848,22 @@ fn edits_kept(app: &mut App) -> bool {
     }
     let open = app.builder.deck_id.clone();
     let stood = app.library.as_deref().zip(open).and_then(|(library, id)| decks::by_id(library, &id).ok().flatten());
-    app.with(|backups: &mut Backups, _| backups.restoring = Some(stood));
+    app.with(|backups: &mut Backups, _| (backups.restoring, backups.stood) = (true, stood));
     true
 }
 
 /// Whether a backup is being put back: Auto save waits, or what it saves would go over a deck just restored.
 #[must_use]
 pub fn restoring(app: &App) -> bool {
-    app.held::<Backups>().is_some_and(|backups| backups.restoring.is_some())
+    app.held::<Backups>().is_some_and(|backups| backups.restoring)
 }
 
 /// The open deck shown as it was restored, where it was; what was changed here meanwhile is a step of Undo, which is said.
 fn over_edits(app: &mut App) -> String {
-    let stood = app.with(|backups: &mut Backups, _| backups.restoring.take()).flatten();
+    let stood = app.with(|backups: &mut Backups, _| {
+        backups.restoring = false;
+        backups.stood.take()
+    });
     let now = stood.and_then(|was| {
         let now = decks::by_id(app.library.as_deref()?, &was.entry.id).ok()??;
         let other =
@@ -905,7 +911,7 @@ pub fn follow(app: &mut App) -> bool {
         any = true;
         match one {
             Told::Working(doing) => app.with(|backups: &mut Backups, _| backups.working = doing),
-            Told::NotRestored => app.with(|backups: &mut Backups, _| backups.restoring = None),
+            Told::NotRestored => app.with(|backups: &mut Backups, _| backups.restoring = false),
             Told::Changed => reread(app),
             Told::Note(words) => app.note(words),
             Told::Lasting(words) => app.notes.beside(Note::new(words).lasting(READ_IN)),
