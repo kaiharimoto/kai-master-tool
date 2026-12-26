@@ -6,6 +6,8 @@
 
 mod common;
 
+use std::collections::BTreeSet;
+
 use common::said;
 use common::steps::{Asked, Plays, Steps, difference, number, place};
 use neue_core::kotlinx;
@@ -23,11 +25,33 @@ const TICK: &str = "prep:tick:";
 /// A menu's value on the plan.
 const MENUS: [&str; 2] = ["prep:field", "prep:deck"];
 
+/// A day's first five digits, in the players' field and in what is kept of it.
+const COUNT: &str = "<a day's five digits>";
+
+/// `text` with `count` said as a day's, where it stands as a number of its own.
+fn counted(text: &str, count: &str) -> String {
+    let (mut out, mut last) = (String::new(), 0);
+    for (at, _) in text.match_indices(count) {
+        let end = at + count.len();
+        let inner = |c: char| c.is_ascii_alphanumeric() || c == '_';
+        if !text[..at].ends_with(inner) && !text[end..].starts_with(inner) {
+            out += &text[last..at];
+            out += COUNT;
+            last = end;
+        }
+    }
+    out + &text[last..]
+}
+
 struct Played<'a> {
     asked: &'a Asked,
     on: Steps,
     /// The days near today, by what each is said as.
     near: Vec<(String, String)>,
+    /// The same in digits alone, as a field that takes nothing else has a day that was typed into it.
+    digits: Vec<(String, String)>,
+    /// What the players' field keeps of a day that was typed into it: its first five digits, which are others in another month.
+    counts: BTreeSet<String>,
 }
 
 /// The fields of each tab as Kotlin has them, in the page's order.
@@ -43,11 +67,16 @@ impl<'a> Played<'a> {
             prefs::save_prep(app.library.as_ref().expect("a library"), &doc).expect("kept");
         });
         on.window.go(PageId::Prep);
-        Played { asked, on, near: said::near() }
+        let digits =
+            (-60..=60).map(|n| (said::in_days(n).replace('-', ""), format!("<today{n:+} in digits>"))).collect();
+        let counts = (-60..=60).map(|n| said::in_days(n).replace('-', "")[..5].to_owned()).collect();
+        Played { asked, on, near: said::near(), digits, counts }
     }
 
     fn near(&self, words: &str) -> String {
         let words = words.replace(&said::in_days(0), "<today>");
+        let words = self.digits.iter().fold(words, |said, (day, token)| said.replace(day, token));
+        let words = self.counts.iter().fold(words, |all, count| counted(&all, count));
         self.near.iter().fold(words, |said, (day, token)| {
             if day.starts_with(|c: char| c.is_ascii_digit()) && !day.contains('-') {
                 said::said(&said, day, token)
@@ -57,6 +86,15 @@ impl<'a> Played<'a> {
         })
     }
 
+    /// Days by how far off they are, in what a press answers and what is said of it.
+    fn days(&self, of: Value) -> Value {
+        match of {
+            Value::String(s) => self.near(&s).into(),
+            Value::Array(all) => all.into_iter().map(|v| self.days(v)).collect(),
+            other => other,
+        }
+    }
+
     /// Ids and moments, which are another at every run, and days by how far off they are.
     fn same(&mut self, of: Value) -> Value {
         match of {
@@ -64,6 +102,7 @@ impl<'a> Played<'a> {
                 let named = self.on.met(&s);
                 self.near(&named).into()
             }
+            Value::Number(n) if self.counts.contains(&n.to_string()) => COUNT.into(),
             Value::Number(n) if n.as_i64().is_some_and(|n| n > 1_000_000_000_000) => "<now>".into(),
             Value::Array(all) => all.into_iter().map(|v| self.same(v)).collect(),
             Value::Object(all) => all.into_iter().map(|(k, v)| (k, self.same(v))).collect::<Map<_, _>>().into(),
@@ -145,6 +184,18 @@ impl Plays for Played<'_> {
     }
 
     fn play(&mut self, step: &Value) -> Value {
+        let answer = self.does(step);
+        self.days(answer)
+    }
+
+    fn said(&mut self) -> Value {
+        let said = self.on.said();
+        self.days(said)
+    }
+}
+
+impl Played<'_> {
+    fn does(&mut self, step: &Value) -> Value {
         let deck = |at: usize| format!("deck-{}", step[at]);
         match step[0].as_str().expect("a step") {
             "press" => {

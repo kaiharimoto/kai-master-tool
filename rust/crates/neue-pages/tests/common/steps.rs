@@ -475,6 +475,10 @@ pub trait Plays {
     fn played(&mut self, step: &Value, _answer: &Value) -> Value {
         self.play(step)
     }
+    /// What the step said, as [`Steps::said`] has it.
+    fn said(&mut self) -> Value {
+        self.steps().said()
+    }
     /// Everything the step left, by name.
     fn left(&mut self) -> Map<String, Value>;
     fn steps(&mut self) -> &mut Steps;
@@ -493,7 +497,7 @@ pub fn difference(played: &mut impl Plays, script: &Value) -> Option<String> {
             if answer != line[1] {
                 return tell(n, step, "answers", apart(&answer, &line[1]));
             }
-            let said = played.steps().said();
+            let said = played.said();
             if said != line[2] {
                 return tell(n, step, "says", apart(&said, &line[2]));
             }
