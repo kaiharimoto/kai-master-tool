@@ -239,15 +239,12 @@ class OperatorOperate(
         val action = DeskAction.entries.firstOrNull { it.name.equals(name, ignoreCase = true) }
             ?: return Operated("No action named $name. Names are DeskShortcuts' (SAVE, UNDO, GO_DUEL…).", true)
         if (action in DeskAction.AI) OperatorReach.shellRefusal(providersInPlay(), action.name)?.let { return Operated(it, true) }
-        // The 30-day law (G2; the review's A1): the builder's undo or redo read step by step against kai's decided proposals.
-        if (action == DeskAction.UNDO || action == DeskAction.REDO) {
-            val law = onMain {
-                val refused = if (target.neue.page == Page.PRESENT || target.neue.page == Page.DUEL) null else OperatorDeckLaw.steps(target, action == DeskAction.REDO)
-                Operated(refused.orEmpty(), refused != null)
-            }
-            if (law.error) return law
-        }
         return onMain {
+            // The 30-day law (G2; the review's A1): the builder's undo or redo read step by step against kai's decided proposals,
+            // and run in the same go, so that nothing comes between (B1313).
+            if ((action == DeskAction.UNDO || action == DeskAction.REDO) && target.neue.page != Page.PRESENT && target.neue.page != Page.DUEL) {
+                OperatorDeckLaw.steps(target, action == DeskAction.REDO)?.let { return@onMain Operated(it, true) }
+            }
             val python = action == DeskAction.WORLD_RUN && target.worldStarted && target.world.editorPath?.let { WorldPaths.lang(it) == WorldPaths.LANG_PY } == true
             OperatorReach.actionRefusal(action, python)?.let { return@onMain Operated(it, true) }
             if (target.neue.companionOpen && action != DeskAction.DISMISS) return@onMain Operated("Dismiss Duel Companion first.", true)
