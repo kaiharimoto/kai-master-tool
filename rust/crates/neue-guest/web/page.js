@@ -221,7 +221,8 @@
       if (field && text && e.target !== typed) { e.preventDefault(); tell({ is: 'typed', text }); }
     });
     // A phone that slept stops the page and may tell it nothing of its connection, which the door lets go of after 40 seconds.
-    setInterval(slept, 5000);
+    // And one that is awake may hold a line that died without a word: it is looked at as often (`LOOK`, guest.rs).
+    setInterval(() => { slept(); if (socket) tell({ is: 'look' }); }, 5000);
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState !== 'visible') return;
       const ago = slept();

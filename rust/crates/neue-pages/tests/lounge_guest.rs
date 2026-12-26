@@ -682,6 +682,15 @@ fn what_is_pressed_again_over_a_slow_line_is_done_once() {
         b.runs(&mut t);
     }
     assert_eq!(b.sent("takeback"), 1, "{:?}", b.asked);
+    // Given back, and another move made: the log is as long as it was, and that one is asked back too.
+    let yes = Wire::TakeBack(neue_core::duel::net::duel_wire::TakeBack { ask: false, yes: true });
+    ash.says(&LoungeWire::Table(lounge_wire::Table { wire: yes }));
+    b.runs(&mut t);
+    mine(&mut b, DuelAction::Lp(Lp { seat: 1, delta: -700, set: None }));
+    b.runs(&mut t);
+    b.hands.dispatch(Input::Key("z", true, false, false));
+    b.runs(&mut t);
+    assert_eq!(b.sent("takeback"), 2, "{:?}", b.said());
 }
 
 /// A window that passes by itself: a Respond on its way is the answer, and a second window told of in the same moment as the first's
@@ -723,6 +732,43 @@ fn a_slow_line_costs_nobody_their_time_to_respond() {
     assert_eq!(b.sent("\"answer\""), 1, "{:?}", b.said());
     waits(&mut b, &mut t, 1_100);
     assert_eq!(b.sent("\"answer\""), 2);
+}
+
+/// A phone goes from the Wi-Fi to its own line in the middle of a duel, and its browser says nothing of it: the page read *Online* over a
+/// dead line until the seat was somebody else's. It finds out by itself, and is in its seat again before the host has freed it.
+#[test]
+fn a_line_that_died_without_a_word_is_found_out_and_another_opened() {
+    let (mut t, _door, mut b, ash) = dealt(DESK);
+    roll(&mut t, &mut b, &ash);
+    let looks = |b: &mut Browser, t: &mut Table| {
+        pass(guest::LOOK);
+        guest::looks(&mut b.hands.app);
+        b.runs(t);
+    };
+    let beats = |b: &Browser| b.sent("\"beat\"");
+    let opened = |b: &Browser| b.asked.iter().filter(|a| **a == Asks::Open).count();
+    // While it lives it is asked now and then, and nobody sees anything of it.
+    let (asked, was) = (beats(&b), opened(&b));
+    for _ in 0..24 {
+        looks(&mut b, &mut t);
+    }
+    assert!((8..=13).contains(&(beats(&b) - asked)), "{}", beats(&b) - asked);
+    assert!(opened(&b) == was && !b.says("Reconnecting"), "{:?}", b.said());
+    (b.says_nothing, b.hears_nothing) = (true, true);
+    let mut after = 0;
+    while !b.says("Reconnecting") {
+        after += guest::LOOK;
+        assert!(after <= 40_000, "{:?}", b.said());
+        pass(guest::LOOK);
+        guest::looks(&mut b.hands.app);
+        b.hands.lay_out();
+    }
+    assert!(b.says("your seat is kept for you"), "{:?}", b.said());
+    (b.says_nothing, b.hears_nothing) = (false, false);
+    b.runs(&mut t);
+    b.told(Answer::Time);
+    b.runs(&mut t);
+    assert!(b.duels().my_seat() == 1 && b.screen() == Screen::Table && !b.says("Reconnecting"), "{:?}", b.said());
 }
 
 /// A phone's tab left alone for five minutes: nothing in it ran meanwhile, so it only finds out once it is looked at.

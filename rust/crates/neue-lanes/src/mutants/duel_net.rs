@@ -727,6 +727,13 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "duel-host",
         file: ASKED,
+        from: "self.back_at = self.back_at.filter(|at| *at == u.cursor);",
+        to: "",
+        what: "a second move not asked back where the first was given back",
+    },
+    Mutant {
+        lane: "duel-host",
+        file: ASKED,
         from: "self.back_at = self.seen;",
         to: "self.back_at = None;",
         what: "a move asked back twice for one press too many",
