@@ -5,6 +5,7 @@
 mod fortnight;
 mod gone;
 mod over_the_switch;
+mod own_list;
 mod stripped;
 mod three_versions;
 
@@ -527,18 +528,21 @@ fn a_broken_copy_of_a_list_stops_three_syncs_and_no_more() {
         assert_eq!(std::fs::read(&copy).expect("never deleted"), broken);
     }
 
-    // Whole at last, it is read as any copy is; and a device's own list that does not read stops every sync as ever.
+    // Whole at last, it is read as any copy is. With the list itself cut off beside it nothing vouches for what that held, and the other
+    // device waits, until the one it is of writes it anew (B1161): then the copy is passed by as ever.
     std::fs::write(&copy, &held).expect("whole");
     pair.settle();
     std::fs::write(&copy, b"{").expect("broken");
-    let own = std::fs::read(devices.join(&list)).expect("read");
     std::fs::write(devices.join(&list), b"").expect("broken");
-    for device in [&pair.desk, &pair.phone].into_iter().cycle().take(12) {
+    let of = |device: &Device| memory::on_disk(&device.root).expect("agreed").device + ".json";
+    let (own, other) = if of(&pair.desk) == list { (&pair.desk, &pair.phone) } else { (&pair.phone, &pair.desk) };
+    for _ in 0..4 {
         NOW.with(|now| now.set(now.get() + 3_600_000));
-        assert!(device.sync(&pair.place()).is_err(), "nothing vouches for what the list held");
+        assert!(other.sync(&pair.place()).is_err(), "nothing vouches for what the list held");
     }
-    std::fs::write(devices.join(&list), own).expect("back");
     pair.desk.drop_deck("a");
+    assert!(own.sync(&pair.place()).is_err(), "the copy still stops this one");
+    NOW.with(|now| now.set(now.get() + 3_600_000));
     for _ in 0..3 {
         let _ = (pair.desk.sync(&pair.place()), pair.phone.sync(&pair.place()));
     }

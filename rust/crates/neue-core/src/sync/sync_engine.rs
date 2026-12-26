@@ -22,6 +22,7 @@ use super::sync_plan::{self, LocalMeta, Step};
 use crate::backup::paths::guide_deck;
 use crate::json::{self, Element, Object};
 use crate::kotlin;
+use crate::kotlin::regex::Regex;
 use crate::kotlinx::Map;
 
 /// `ManifestCache`: the manifests read in earlier syncs with one store, each with the stamp it was read under. One with no
@@ -74,14 +75,23 @@ impl SyncEngine<'_> {
         state: &SyncState,
         known: Option<&mut ManifestCache>,
     ) -> Result<(SyncState, SyncReport), SyncError> {
-        let manifests = self.manifests(known)?;
+        let manifests = self.manifests(state, known)?;
         // A folder's own program may leave an older copy of a list beside it.
         let mine = manifests.iter().rev().filter(|m| m.device == self.device).max_by_key(|m| m.at);
         let snapshot = self.local.snapshot()?;
         let metas: HashMap<String, LocalMeta> =
             snapshot.iter().map(|(p, i)| (p.clone(), LocalMeta { hash: i.hash.clone(), at: i.at })).collect();
         let base = guide_history::resume(&state.items, mine.filter(|m| self.local.published(m.at)), &metas);
-        let remote = guide_history::peers(&manifests, &base, self.device);
+        // What this device agreed and its own list lacks was cut off it: it is what it was, not gone from the place, nor new.
+        let remote = match mine.map(|mine| lacks(mine, &base)).filter(|lacks| !lacks.0.is_empty()) {
+            Some(lacks) => {
+                let mut all = manifests.clone();
+                let device = self.device.to_string();
+                all.push(Manifest { device, name: String::new(), at: 0, items: lacks, format: FORMAT });
+                guide_history::peers(&all, &base, self.device)
+            }
+            None => guide_history::peers(&manifests, &base, self.device),
+        };
         let base_by: HashMap<String, Version> = base.0.iter().cloned().collect();
         let steps = sync_plan::plan(&base_by, &metas, &remote, self.device);
         let mut pass = Pass {
@@ -131,10 +141,15 @@ impl SyncEngine<'_> {
     }
 
     /// Every device's manifest, those whose stamp has not moved from what was read before.
-    fn manifests(&self, mut known: Option<&mut ManifestCache>) -> Result<Vec<Manifest>, SyncError> {
+    fn manifests(&self, state: &SyncState, mut known: Option<&mut ManifestCache>) -> Result<Vec<Manifest>, SyncError> {
         let stamps = if known.is_some() { self.store.stamps(DEVICES)? } else { None };
         let mut out = Vec::new();
-        for name in self.store.list(DEVICES)?.into_iter().filter(|n| n.ends_with(".json")) {
+        let mut names = self.store.list(DEVICES)?;
+        names.retain(|n| n.ends_with(".json"));
+        // This device's own first: another's that stops the sync may wait for it.
+        let own = |name: &str| name.strip_suffix(".json") == Some(self.device);
+        names.sort_by_key(|name| !own(name));
+        for name in names {
             if name.contains(['/', '\\']) {
                 return Err(SyncError::said("Invalid device filename. Check the sync folder."));
             }
@@ -143,17 +158,17 @@ impl SyncEngine<'_> {
                 out.push(held.clone());
                 continue;
             }
-            let bytes = self
-                .store
-                .read(&format!("{DEVICES}/{name}"))?
-                .ok_or_else(|| SyncError::said("A device list changed during sync. Try again."))?;
-            let read = std::str::from_utf8(&bytes).ok().and_then(|text| decode::<Manifest>(text).ok());
-            let m = read.ok_or_else(|| {
-                SyncError::said(format!("Could not read devices/{name}. Wait for it to finish syncing and try again."))
-            })?;
-            let bad =
-                |v: &Version| v.at == i64::MAX || if v.deleted { !v.hash.is_empty() } else { !valid_hash(&v.hash) };
-            if m.format != FORMAT || kotlin::is_blank(&m.device) || m.items.0.iter().any(|(_, v)| bad(v)) {
+            let bytes = self.store.read(&format!("{DEVICES}/{name}"))?;
+            let read =
+                bytes.as_ref().and_then(|b| std::str::from_utf8(b).ok()).and_then(|t| decode::<Manifest>(t).ok());
+            // Cut off as it was written: nobody else writes it, so what it said last is written anew (B1161).
+            if own(&name) && !read.as_ref().is_some_and(whole) && !bytes.as_deref().is_some_and(newer) {
+                out.push(self.list_again(state)?);
+                continue;
+            }
+            let bytes = bytes.ok_or_else(|| SyncError::said("A device list changed during sync. Try again."))?;
+            let m = read.ok_or_else(|| SyncError::Said(unread(&name, &bytes)))?;
+            if !whole(&m) {
                 return Err(SyncError::said(format!(
                     "Invalid or unsupported device list in devices/{name}. Check the other device and sync again."
                 )));
@@ -165,6 +180,52 @@ impl SyncEngine<'_> {
         }
         Ok(out)
     }
+
+    /// This device's list as it agreed it last, put into the store again.
+    fn list_again(&self, state: &SyncState) -> Result<Manifest, SyncError> {
+        let list = Manifest {
+            device: self.device.to_string(),
+            name: self.device_name.to_string(),
+            at: state.last_sync,
+            items: state.items.clone(),
+            format: FORMAT,
+        };
+        self.store.write(&format!("{DEVICES}/{}.json", self.device), encode(&list)?.as_bytes())?;
+        Ok(list)
+    }
+}
+
+/// What of `agreed` a list does not name.
+fn lacks(list: &Manifest, agreed: &Map<String, Version>) -> Map<String, Version> {
+    let named: HashSet<&str> = list.items.0.iter().map(|(path, _)| path.as_str()).collect();
+    Map(agreed.0.iter().filter(|(path, _)| !named.contains(path.as_str())).cloned().collect())
+}
+
+/// Whether a list is one this app understands, with nothing in it that no device writes.
+fn whole(m: &Manifest) -> bool {
+    let bad = |v: &Version| v.at == i64::MAX || if v.deleted { !v.hash.is_empty() } else { !valid_hash(&v.hash) };
+    m.format == FORMAT && !kotlin::is_blank(&m.device) && !m.items.0.iter().any(|(_, v)| bad(v))
+}
+
+/// Whether `bytes` are a list in a later version's format, which only that version may write over.
+fn newer(bytes: &[u8]) -> bool {
+    let list = std::str::from_utf8(bytes).ok().and_then(|text| json::parse_strict(text).ok());
+    let format = list.as_ref().and_then(Element::as_object).and_then(|o| o.get("format")).and_then(Element::content);
+    format.and_then(|f| f.parse::<i64>().ok()).is_some_and(|f| f > i64::from(FORMAT))
+}
+
+/// What is said of another device's list that does not read: whose it is, where its beginning still says so, and what cures it.
+fn unread(name: &str, bytes: &[u8]) -> String {
+    let text = kotlin::decode_to_string(bytes);
+    let called = Regex::new(r#""name":("(?:[^"\\]|\\.)*")"#, false).find(&text);
+    let called = called.and_then(|m| json::parse_strict(m.group(1)).ok());
+    let called = called.as_ref().and_then(Element::content).filter(|n| !kotlin::is_blank(n));
+    let whose = called.map_or_else(|| "a device's list".to_string(), |n| format!("the list of \u{201c}{n}\u{201d}"));
+    format!(
+        "Could not read devices/{name}, {whose}, so nothing was synced. It may still be on its way: try again in a moment. If it \
+         stays so, bring Neue up to date on that device and sync there once more, and the list is written anew. If you no longer \
+         have that device, delete that file where you sync."
+    )
 }
 
 /// Whether a manifest lists what is agreed, in whatever order.
