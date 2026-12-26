@@ -247,6 +247,10 @@ internal class DuelNet(private val d: Duels) : TableNet {
                 if (seated && !back) {
                     l.send(com.kaiharimoto.mastertool.core.duel.net.Wire.Rejected(TAKEN)); l.close(); link = null; return
                 }
+                // Its duel would be dealt under the room's that this screen sits at: whoever comes now comes again later.
+                if (!back && d.network !== this) {
+                    l.send(com.kaiharimoto.mastertool.core.duel.net.Wire.Rejected(ELSEWHERE)); l.close(); link = null; return
+                }
                 greeted = true
                 guestWindows = w.windows
                 if (!back) {
@@ -491,6 +495,7 @@ internal class DuelNet(private val d: Duels) : TableNet {
         const val HELLO_MS = 10_000L
         private const val SILENT = "The table heard nothing. Join again with its code."
         private const val OVER = "You are back at the same table, and this game is over. For another, the host leaves it and opens a new one."
+        private const val ELSEWHERE = "The host is at another table just now. Join again in a while."
         private const val TAKEN = "A duel is in play at this table."
     }
 }

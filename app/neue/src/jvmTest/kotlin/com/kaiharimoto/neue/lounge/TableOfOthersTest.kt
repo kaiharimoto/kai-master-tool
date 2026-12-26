@@ -7,6 +7,7 @@ import com.kaiharimoto.mastertool.core.ai.StopReason
 import com.kaiharimoto.mastertool.core.ai.TurnRequest
 import com.kaiharimoto.mastertool.core.ai.Usage
 import com.kaiharimoto.mastertool.core.duel.CardKind
+import com.kaiharimoto.mastertool.core.duel.DuelAction
 import com.kaiharimoto.mastertool.core.duel.DuelCardInfo
 import com.kaiharimoto.mastertool.core.duel.DuelCatalog
 import com.kaiharimoto.mastertool.core.duel.DuelHeader
@@ -37,7 +38,9 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /** A table with other people at it, and what else its screen is at: nothing of the one passes to the other. */
 class TableOfOthersTest {
@@ -70,6 +73,37 @@ class TableOfOthersTest {
     }
 
     private fun moves() = sent.filterIsInstance<LoungeWire.Table>().map { it.wire }.filterIsInstance<Wire.Intent>()
+
+    /** Another duel dealt there was seen nowhere, and turned the table round under its player. */
+    @Test
+    fun noDuelIsDealtAtATableOfOthers() = main {
+        own()
+        val mine = h.duel.game
+        sitsDown()
+        h.duel.start(DuelHeader("test-hand", 6, seats(900000005, 900000006)))
+        assertEquals(TableNet.OTHERS, h.duel.problem)
+        assertEquals(1, h.duel.bottom)
+        assertEquals(mine, h.duel.game, "the duel left under it stays")
+        h.duel.openGame("A game", mine!!)
+        h.duel.problem = null
+        h.duel.branch()
+        assertEquals(TableNet.OTHERS, h.duel.problem)
+        assertNotNull(h.duel.replay, "the replay is still there to play on from")
+        assertEquals(mine, h.duel.game)
+        assertTrue(moves().isEmpty())
+    }
+
+    /** The duel kept there was the one left under the table, by the name typed for this one. */
+    @Test
+    fun theDuelUnderATableOfOthersIsNotKeptInItsPlace() = main {
+        own()
+        client.hear(LoungeWire.Seated("r1", 1))
+        val over = theirs.game.act(listOf(DuelAction.Concede(0)), 0, 1L).game
+        client.hear(LoungeWire.Table(RoomTable(over).update(Viewer.Seat(1), 0, catalog)))
+        assertEquals(TableNet.THEIRS_TO_KEEP, h.duel.keepRefusal)
+        client.lost()
+        assertNull(h.duel.keepRefusal)
+    }
 
     /** Its player sat across there: this screen's own table is seen from its first seat again, not from the other's. */
     @Test

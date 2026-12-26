@@ -536,8 +536,10 @@ class Duels(val store: DuelStore) {
         load()
     }
 
-    /** A new duel. [byAi]: dealt by Ai's own answer, which goes on. */
+    /** A new duel, but not at a table of others. [byAi]: dealt by Ai's own answer, which goes on. */
     fun start(header: DuelHeader, byAi: Boolean = false) {
+        // It would lie unseen under the table of others, and turn that one round.
+        if (network.role == NetRole.GUEST) { problem = TableNet.OTHERS; return }
         replayer.keepLeft()
         aiWatch.otherDuel(byAi)
         // A finished Ai vs Ai match being read is put away for the new duel (a running one stays on the table).
