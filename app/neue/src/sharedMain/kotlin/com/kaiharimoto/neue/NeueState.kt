@@ -835,9 +835,21 @@ class NeueState(
     }
 
     fun focusSearch() {
+        bringPool()
+        focusSearchTick++
+    }
+
+    /** Whether the pool is out of sight: hidden, made a layer by the width and not out, or another page's behind (B575). */
+    val poolAway: Boolean get() = page != Page.BUILDER || (!phone && (!prefs.poolVisible || (builderPanes?.poolLayer == true && !poolOut)))
+
+    /**
+     * The builder with its pool in sight, for what is asked of it: shown, and out over the deck where the width makes it a layer
+     * (B575). Where it stands beside the deck the page takes the second back.
+     */
+    fun bringPool() {
         page = Page.BUILDER
         if (!prefs.poolVisible) update { it.copy(poolVisible = true) }
-        focusSearchTick++
+        poolOut = !phone
     }
 }
 

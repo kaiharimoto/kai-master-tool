@@ -30,6 +30,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -104,6 +105,9 @@ import kotlin.math.max
 /** The page's width under which its tabs and its turns stand on the page and not in the bar. */
 private val BAR_ROOM = 1080.dp
 
+/** The page's width, in dp, under which its panes are not one beside another. */
+private val PANES_ROOM = 840.dp
+
 /**
  * 10 Gameplay Mapper (Phase M step M1, `docs/phases/M.md` §6; kai: "it would find optimized endboards from a library that
  * it found during runs … a range of boards based on what the user wants like a filter system with adjustable weights"):
@@ -126,42 +130,49 @@ fun MapperPage(h: NeueHolders) {
     val m = h.mapper
     LaunchedEffect(h.builder.deckId, h.decksReload) { m.open(h.builder.deckId) }
     LaunchedEffect(Unit) { if (!h.effects.loaded) h.effects.reloadNow() }
-    val phone = LocalPhone.current
-    val moment = moment(h)
-    Column(Modifier.fillMaxSize()) {
-        PageHeader(numeral = 10, title = "Gameplay Mapper", subtitle = subtitle(h), barRoom = BAR_ROOM) { HeaderActions(h, phone) }
-        // Puzzles are positions, not the deck's boards: no deck's runs over them.
-        if (m.tab != MapperTab.PUZZLES && m.tab != MapperTab.TRAINING) RunLine(h, phone, moment)
-        Box(Modifier.weight(1f).fillMaxWidth()) {
-            if (m.tab == MapperTab.PUZZLES) PuzzlesTab(h, phone) else if (m.tab == MapperTab.TRAINING) TrainingTab(h, phone) else when (moment) {
-                Moment.NO_DECK -> EmptyState("Nothing to map yet.", "Save the deck first: its boards are kept with it.") {
-                    Action("Save the deck", { h.builder.save { h.decksReload++ } }, Modifier.flushStart(), primary = true, goes = true)
-                }
-                Moment.LOADING -> Working("Reading the deck's boards", modifier = Modifier.padding(32.dp))
-                Moment.UNREADABLE -> EmptyState(
-                    "This deck's boards could not be read.",
-                    "${m.side.unreadable.joinToString()} was written by a newer version: update the app to read it. Nothing is written over it.",
-                )
-                Moment.FIRST_RUN -> if (m.tab == MapperTab.STARTERS && m.side.starters != null) StartersTab(h, phone) else FirstRun(h, phone)
-                else -> when (m.tab) {
-                    MapperTab.LIBRARY -> LibraryTab(h, phone, moment)
-                    MapperTab.STARTERS -> StartersTab(h, phone)
-                    MapperTab.STRESS -> StressTab(h, phone)
-                    MapperTab.PUZZLES -> PuzzlesTab(h, phone)
-                    MapperTab.TRAINING -> TrainingTab(h, phone)
+    // A phone, and an upright tablet or a narrow window: no room for a pane beside another, so what is chosen opens over the list.
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val phone = LocalPhone.current || maxWidth < PANES_ROOM
+        SideEffect {
+            m.narrow = phone
+            if (!phone) m.inspecting = false
+        }
+        val moment = moment(h)
+        Column(Modifier.fillMaxSize()) {
+            PageHeader(numeral = 10, title = "Gameplay Mapper", subtitle = subtitle(h), barRoom = BAR_ROOM) { HeaderActions(h, phone) }
+            // Puzzles are positions, not the deck's boards: no deck's runs over them.
+            if (m.tab != MapperTab.PUZZLES && m.tab != MapperTab.TRAINING) RunLine(h, phone, moment)
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                if (m.tab == MapperTab.PUZZLES) PuzzlesTab(h, phone) else if (m.tab == MapperTab.TRAINING) TrainingTab(h, phone) else when (moment) {
+                    Moment.NO_DECK -> EmptyState("Nothing to map yet.", "Save the deck first: its boards are kept with it.") {
+                        Action("Save the deck", { h.builder.save { h.decksReload++ } }, Modifier.flushStart(), primary = true, goes = true)
+                    }
+                    Moment.LOADING -> Working("Reading the deck's boards", modifier = Modifier.padding(32.dp))
+                    Moment.UNREADABLE -> EmptyState(
+                        "This deck's boards could not be read.",
+                        "${m.side.unreadable.joinToString()} was written by a newer version: update the app to read it. Nothing is written over it.",
+                    )
+                    Moment.FIRST_RUN -> if (m.tab == MapperTab.STARTERS && m.side.starters != null) StartersTab(h, phone) else FirstRun(h, phone)
+                    else -> when (m.tab) {
+                        MapperTab.LIBRARY -> LibraryTab(h, phone, moment)
+                        MapperTab.STARTERS -> StartersTab(h, phone)
+                        MapperTab.STRESS -> StressTab(h, phone)
+                        MapperTab.PUZZLES -> PuzzlesTab(h, phone)
+                        MapperTab.TRAINING -> TrainingTab(h, phone)
+                    }
                 }
             }
         }
-    }
-    CompareDialog(h)
-    RatioDialog(h)
-    if (phone && m.inspecting) {
-        val e = m.selected?.let { m.side.library.byKey[it] }
-        val row = m.starter?.let { s -> m.starterRows().firstOrNull { it.cards == s } }
-        when {
-            m.tab == MapperTab.LIBRARY && e != null -> NuDialog("The board", { m.inspecting = false }) { BoardInspector(h, e) }
-            m.tab == MapperTab.STARTERS && row != null -> NuDialog("The starter", { m.inspecting = false }) { StarterInspector(h, row) }
-            else -> m.inspecting = false
+        CompareDialog(h)
+        RatioDialog(h)
+        if (phone && m.inspecting) {
+            val e = m.selected?.let { m.side.library.byKey[it] }
+            val row = m.starter?.let { s -> m.starterRows().firstOrNull { it.cards == s } }
+            when {
+                m.tab == MapperTab.LIBRARY && e != null -> NuDialog("The board", { m.inspecting = false }) { BoardInspector(h, e) }
+                m.tab == MapperTab.STARTERS && row != null -> NuDialog("The starter", { m.inspecting = false }) { StarterInspector(h, row) }
+                else -> m.inspecting = false
+            }
         }
     }
 }
@@ -308,7 +319,7 @@ private fun countedFrom(h: NeueHolders): String {
 @Composable
 private fun RunSettings(h: NeueHolders, phone: Boolean) {
     val m = h.mapper
-    val default = if (phone) Mappers.PHONE_HANDS else Mappers.DESK_HANDS
+    val default = if (h.neue.phone) Mappers.PHONE_HANDS else Mappers.DESK_HANDS
     // Two typed values, each named over its field (§6.5 B), and Re-roll on their foot line.
     Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(NuGrid.gutter)) {
         Field(m.handsText ?: default.toString(), { t -> m.handsText = t.filter(Char::isDigit).take(5) }, Modifier.width(72.dp), label = "Hands")
@@ -694,7 +705,7 @@ private fun Modifier.boardTaps(h: NeueHolders, taps: TapSurface, e: BoardEntry):
 private fun choose(h: NeueHolders, key: String) {
     val m = h.mapper
     m.selected = key
-    if (h.neue.phone) m.inspecting = true
+    if (m.narrow) m.inspecting = true
 }
 
 /** A section's heading: what its boards share, and how many. */
@@ -1450,7 +1461,7 @@ internal fun runMapper(h: NeueHolders, action: DeskAction) {
             else -> m.stop()
         }
         DeskAction.MAPPER_DENSER, DeskAction.MAPPER_LOOSER -> if (m.tab == MapperTab.LIBRARY) {
-            m.stepDensity(denser = action == DeskAction.MAPPER_DENSER, boards = m.ordered().size, phone = h.neue.phone)
+            m.stepDensity(denser = action == DeskAction.MAPPER_DENSER, boards = m.ordered().size, phone = m.narrow)
         }
         DeskAction.MAPPER_ORDER -> MapperView.Order.entries.let { all -> m.order = all[(m.order.ordinal + 1) % all.size] }
         DeskAction.MAPPER_TUNE -> { m.tab = MapperTab.LIBRARY; m.tuning = !m.tuning }

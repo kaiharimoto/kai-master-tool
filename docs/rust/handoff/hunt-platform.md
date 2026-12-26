@@ -86,14 +86,24 @@
   argument, so a computer with Linux tests Windows'. A sync leaves such a file in the place, a restore counts it in its note, and a World refuses
   the name on every system. What a Python run writes by its own hand is not refused. Reviewer A builds the rest of a restore on it (B1001).
 - **Runs read on 25 December**: the window walk 51785875330 and the update walk 51769543988 are whole on every system. What was red on
-  an Intel Mac in 51769543936 was the tests' own. **Still to be read**: the 300-minute soak on Windows, 51769619448.
+  an Intel Mac in 51769543936 was the tests' own. The 300-minute soak on
+  Windows, 51769619448, passed: private memory 158 to 174 MB, no frame drawn in 132 minutes at rest.
+- **B569 to the end** (`121a7ae45`, `eed1a606a` Kotlin; `5ac948987`, `b6246d70f`, `aa14a434b` Rust; read by `r76b`): for the release after 1.3.7.
+  `tools/rewrite/kotlin-window.py` opens the real Kotlin app nine times: nothing kept, a place kept, a library another program holds, a screen
+  that is gone, settings that are damaged. Whole here on Linux; the job `kotlin` of `rust-window-walk.yml` runs it on Windows and a Mac, and
+  **is yet to be run there**.
 - **One heavy check at a time**: Kotlin's `:neue` suite falls in its waits of 10 to 30 seconds when a Rust build runs beside it (6 of 1,196 did).
 - **The Kotlin window on Windows** (run 51826494828): whole, nine starts of nine, each kept place back to the pixel. The arm64 Mac's job never got a
   machine from GitHub and was cancelled: **a Mac is yet to be walked**.
 - **An account in other letters**: `windows-letters.yml` makes a Windows account called Zoë Müller and one called 日本 太郎, signs in to each
   (`as-somebody.ps1`), and has it use both apps by their real installers (`letters-walk.ps1`). **Yet to be run.** Until B730 is joined its part
   *app* is likely red on the Kotlin app's own scripts, which is that bug seen.
-- **The next free number** is B575; B570 was given back.
+- **The pool where it has given way** (B575): `bringPool` / `bring_pool` is the one way it comes for what is asked of it, and `poolAway` / `pool_away` says
+  whether it is out of sight. A new key that acts on the pool asks the second first. Both walks try it: the Windows one's screen is 1,024 wide, the
+  Linux one has a step *narrow*. On this machine the Linux walk needs `python3.12` (its `gi` is built for that one).
+- **Before a whole run of `neue-pages`** make room on the disk: its 90 test programs take some 20 GB, and with under 420 MB free the takes' and videos'
+  tests fail by rights, since the app will not record then.
+- **The next free number** is B577; B570 was given back.
 - **After a killed run of Kotlin's `:neue` tests** delete `app/neue/build/test-home`: what it left makes `ToolsFixtureTest` fail.
 - **B107, B108, B116 and B509** are mended in both apps, in commits of their own, for the Kotlin release after the coming one. B108 took the error out
   of every signature that carried it, since reading a version cannot fail now. Kotlin's `:core` and `:neue` suites pass with them.

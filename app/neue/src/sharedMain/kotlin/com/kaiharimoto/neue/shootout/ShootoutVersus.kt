@@ -317,7 +317,7 @@ class ShootoutVersus(private val s: Shootouts, private val h: NeueHolders) {
         end()
         phase = Phase.SETUP
         readEarlier()
-        s.followAgain()
+        s.follow()
     }
 
     private fun end() {

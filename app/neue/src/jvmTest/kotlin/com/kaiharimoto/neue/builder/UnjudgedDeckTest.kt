@@ -32,6 +32,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
 /** Before the card pool is there, a good deck said "40 issues" to somebody new who had just brought it in (B1014). */
 @OptIn(ExperimentalTestApi::class)
@@ -82,8 +83,10 @@ class UnjudgedDeckTest {
     /** Ai was told of forty rule problems then, and is told what the bar says. */
     @Test
     fun aiIsToldThatItWaits() = says(emptyList(), good) { h ->
-        fun asked(tool: String) = runBlocking { h.ai.host.run(Part.ToolUse("t", tool, JsonObject(emptyMap()))) }.content
-        for (told in listOf(h.ai.host.situation().joinToString("\n"), asked("get_deck"), asked("validate_deck"))) {
+        fun asked(tool: String, vararg more: Pair<String, String>) =
+            runBlocking { h.ai.host.run(Part.ToolUse("t", tool, JsonObject(more.associate { (k, v) -> k to JsonPrimitive(v) }))) }.content
+        val past = asked("past_format", "date" to "2025-04-15", "format" to "genesys")
+        for (told in listOf(h.ai.host.situation().joinToString("\n"), asked("get_deck"), asked("validate_deck"), asked("analyze_deck"), past)) {
             assertTrue("No card pool yet" in told, told)
             assertFalse("rule problems" in told || "Passcode" in told || "legal" in told, told)
         }

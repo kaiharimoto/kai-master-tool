@@ -22,10 +22,11 @@ use neue_core::duel::state::{PileKind, ZoneKind};
 use neue_core::duel::verbs::{self, DuelVerb};
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::search::card_index::CardIndex;
+use neue_kit::kit::Role;
 use neue_pages::builder::Form;
 use neue_pages::desk::Button;
 use neue_pages::pages::duel::duels::Duels;
-use neue_pages::pages::duel::net::Role;
+use neue_pages::pages::duel::net::Role as Net;
 use neue_pages::shell::PageId;
 use serde_json::Value;
 
@@ -348,7 +349,7 @@ fn a_use_asked_for_here_is_not_made_on_a_table_another_app_joined() {
     t.key("enter");
     assert!(matches!(asked(&t), Decision::Zone { .. }));
     let was = (t.entries(), t.log());
-    t.window.hands.app.with(|d: &mut Duels, _| d.net.role = Some(Role::Host));
+    t.window.hands.app.with(|d: &mut Duels, _| d.net.role = Some(Net::Host));
     t.window.hands.lay_out();
     t.key("3");
     assert_eq!((t.note().as_str(), t.entries(), t.log()), (NO_SHORTCUTS, was.0, was.1));
@@ -473,6 +474,34 @@ fn enter_waits_for_enough_and_says_what_for() {
     pick(&mut t, &[uid::HERALD_DECK]);
     assert_eq!(picked(&t).len(), 2);
     assert!(hint(&t).expect("a word").contains("let one go first"));
+}
+
+/// What Enter does is said whole where the letters are a third larger, on a desk's smallest window and on a phone (B238).
+#[test]
+fn enters_words_are_whole_in_a_small_window_with_larger_letters() {
+    for (form, size, density) in [
+        (Form::Desk, (1_000, 800), 1.0),
+        (Form::Tablet, (800, 1_280), 1.0),
+        (Form::Phone { tall: true }, (720, 1_600), 2.0),
+    ] {
+        let mut t = Table::bare(form, size, density);
+        t.window.hands.app.font_scale = 1.3;
+        for shot in ["pick", "place"] {
+            t.duels(|d, app| {
+                shortcut::dealt(app, d, true);
+                shortcut::stand_at(app, d, shot);
+            });
+            t.window.settled();
+            // What stands over the table is read last.
+            let [left, top, right, foot] = t.window.hands.page.press_at("duel:shortcut:enter").expect("Enter");
+            let read = t.window.hands.page.readings().into_iter().rfind(|r| {
+                let b = r.exact;
+                b[0] >= left - 1.0 && b[1] >= top - 1.0 && b[2] <= right + 1.0 && b[3] <= foot + 1.0
+            });
+            let said = read.expect("Enter's words").value;
+            assert!(t.whole(&said, Role::TextMedium), "{form:?}, {shot}: {said}");
+        }
+    }
 }
 
 #[test]
@@ -1173,7 +1202,7 @@ fn the_default_and_the_right_click_are_unchanged() {
 #[test]
 fn a_networked_table_refuses_the_verb_in_words() {
     let mut t = desk(false);
-    t.window.hands.app.with(|d: &mut Duels, _| d.net.role = Some(Role::Host));
+    t.window.hands.app.with(|d: &mut Duels, _| d.net.role = Some(Net::Host));
     let was = t.entries();
     t.window.hands.app.with(|d: &mut Duels, app| assert!(!d.use_shortcut(app, uid::HERALD, None)));
     t.window.settled();

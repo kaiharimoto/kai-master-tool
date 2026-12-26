@@ -142,16 +142,116 @@ fn esc_a_key_and_the_width_put_a_pane_away() {
 }
 
 #[test]
-fn a_search_asked_for_while_the_pool_is_away_has_the_keys_as_it_comes() {
+fn a_search_asked_for_while_the_pool_is_away_brings_it_out_with_the_keys() {
+    // Made a layer by the width, hidden by the person before that, and asked for from another page.
+    for from in ["away", "hidden", "elsewhere"] {
+        let mut hands = narrow();
+        match from {
+            "hidden" => hands.app.builder.prefs.pool_visible = false,
+            "elsewhere" => hands.app.go(neue_pages::shell::PageId::Decks, None),
+            _ => {}
+        }
+        hands.lay_out();
+        hands.dispatch(Input::Key("f", true, false, false));
+        let b = &hands.app.builder;
+        assert!(b.pool_out && b.search_focused, "{from}: {:?}", (b.pool_out, b.search_focused));
+        assert!(!hands.page.targets("card:pool:").is_empty(), "{from}: the pool is there to see");
+        hands.dispatch(Input::Typed("a"));
+        assert_eq!(hands.app.builder.query, "a", "{from}");
+        // Asked for again it stays, and one Escape puts it away.
+        hands.dispatch(Input::Key("f", true, false, false));
+        assert!(hands.app.builder.pool_out && hands.app.builder.search_focused, "{from}");
+        key(&mut hands, "escape");
+        assert!(!hands.app.builder.layered() && !hands.app.builder.search_focused, "{from}");
+    }
+    // Beside the deck there is nothing to bring out.
+    let mut wide = Hands::new(Form::Desk, 1920, 1080, 1.0);
+    key(&mut wide, "slash");
+    assert!(wide.app.builder.search_focused && !wide.app.builder.layered());
+}
+
+#[test]
+fn the_filters_and_a_list_asked_for_by_their_keys_bring_the_pool_out() {
+    // The filters come open with it however they were left, and the key turns them once it is there.
+    for left in [true, false] {
+        let mut hands = narrow();
+        hands.app.builder.prefs.filters_open = left;
+        hands.dispatch(Input::Key("f", false, false, false));
+        assert!(hands.app.builder.prefs.filters_open, "left open: {left}");
+        hands.dispatch(Input::Key("f", false, false, false));
+        assert!(!hands.app.builder.prefs.filters_open && hands.app.builder.pool_out);
+    }
+    for (name, shift) in [("f", false), ("l", true)] {
+        let mut hands = narrow();
+        hands.dispatch(Input::Key(name, false, shift, false));
+        assert!(hands.app.builder.pool_out && !hands.page.targets("layer:").is_empty(), "{name}");
+    }
+}
+
+#[test]
+fn no_key_adds_or_walks_to_a_card_nobody_sees() {
+    for hidden in [false, true] {
+        for (name, shift) in [("enter", false), ("enter", true), ("down", false), ("up", false)] {
+            let mut hands = narrow();
+            hands.app.builder.prefs.pool_visible = !hidden;
+            hands.app.builder.pool_cursor = 1;
+            hands.lay_out();
+            let had = hands.total();
+            hands.dispatch(Input::Key(name, false, shift, false));
+            let b = &hands.app.builder;
+            assert_eq!(
+                (b.pool_out, b.search_focused, b.pool_cursor, hands.total()),
+                (true, true, 1, had),
+                "{name}, {hidden}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_card_chosen_in_a_pool_that_is_away_is_not_walked_from_and_none_unseen_is_listed() {
+    for name in ["down", "right"] {
+        let mut hands = narrow();
+        let card = hands.app.builder.results().0[1].id;
+        hands.app.builder.selection = Some(Selection::InPool(card, 1));
+        key(&mut hands, name);
+        let b = &hands.app.builder;
+        assert!(b.pool_out && b.search_focused, "{name}");
+        assert_eq!(b.selection, Some(Selection::InPool(card, 1)), "{name}");
+    }
     let mut hands = narrow();
-    key(&mut hands, "slash");
-    assert!(!hands.app.builder.search_focused, "there is no field to type in");
-    choose(&mut hands, builder::SHOW_POOL);
-    assert!(hands.app.builder.search_focused);
-    hands.dispatch(Input::Typed("a"));
-    assert_eq!(hands.app.builder.query, "a");
-    key(&mut hands, "escape");
-    assert!(!hands.app.builder.layered() && !hands.app.builder.search_focused);
+    let lists = hands.app.settings().card_lists.clone();
+    key(&mut hands, "l");
+    assert!(hands.app.builder.pool_out && hands.app.builder.search_focused);
+    assert_eq!(hands.app.settings().card_lists, lists);
+}
+
+/// Ai's `run_action` and the palette ask for them wherever the person is.
+#[test]
+fn the_pool_s_keys_asked_for_from_another_page_lead_to_it_and_change_nothing() {
+    use neue_core::input::desk_shortcuts::DeskAction;
+    for wide in [1000, 1920] {
+        for action in [
+            DeskAction::PoolAdd,
+            DeskAction::PoolAddToSide,
+            DeskAction::PoolNext,
+            DeskAction::PoolPrevious,
+            DeskAction::ListCard,
+        ] {
+            let mut hands = Hands::new(Form::Desk, wide, 800, 1.0);
+            hands.app.builder.pool_cursor = 1;
+            hands.app.go(neue_pages::shell::PageId::Decks, None);
+            hands.lay_out();
+            let (had, lists) = (hands.total(), hands.app.settings().card_lists.clone());
+            hands.app.run(action);
+            hands.dispatch(Input::Left);
+            hands.lay_out();
+            let b = &hands.app.builder;
+            assert_eq!(hands.app.page(), neue_pages::shell::PageId::Builder, "{action:?}");
+            assert_eq!((b.pool_out, b.search_focused, b.pool_cursor), (wide == 1000, true, 1), "{action:?} at {wide}");
+            assert_eq!((hands.total(), &hands.app.settings().card_lists), (had, &lists), "{action:?} at {wide}");
+        }
+    }
 }
 
 #[test]

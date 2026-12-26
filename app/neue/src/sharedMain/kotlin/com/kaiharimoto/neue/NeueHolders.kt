@@ -200,7 +200,10 @@ class NeueHolders(
         Duels(java.io.File(Platform.dataDir, "duel")).also { d ->
             // Only the table's own conversation, and only while it answers: never what else the panel is at.
             d.aiWatch.endAnswer = {
-                d.aiSession?.let { id -> if (ai.running && ai.session?.let { it.id == id && it.mode == AiSession.MODE_DUEL } == true) ai.stop() }
+                searchSeat.stop()
+                val answers = d.aiSession?.let { id -> ai.running && ai.session?.let { it.id == id && it.mode == AiSession.MODE_DUEL } == true } == true
+                if (answers) ai.stop()
+                answers
             }
             d.context = { duelContext(this) }
             // Shortcut at the table (Phase D §5½): the effects library's book and the pool's facts, rebuilt when the book
@@ -367,6 +370,12 @@ class NeueHolders(
         flushWorld()
         flushPresent()
         flushSeminar()
+        keepUnsent()
+    }
+
+    /** What is half written to Ai, kept until the app is back (B790). */
+    private fun keepUnsent() {
+        if (aiHolder.isInitialized()) ai.keepUnsent()
     }
 
     /**
@@ -422,19 +431,28 @@ class NeueHolders(
             runBlocking { withTimeoutOrNull(left.coerceAtLeast(1)) { jobs.joinAll() } }
             return jobs.all { it.isCompleted && !it.isCancelled }
         }
-        flushDuel()
-        flushWorld()
-        flushPresent()
-        flushSeminar()
-        builder.owed()?.let { owed ->
+        // The deck first: it costs a person most. The others beside it, off this thread: one that fails ends itself alone, and one
+        // whose drive never answers is waited for no longer than the rest (B576).
+        val deck = builder.owed()?.let { it to closingScope.launch { it.write() } }
+        val beside = listOf(
+            "the duel" to ::flushDuel, "the World's editor" to ::flushWorld, "the slides" to ::flushPresent,
+            "the seminar" to ::flushSeminar, "the words typed to Ai" to ::keepUnsent,
+        ).map { (what, flush) -> what to closingScope.launch { flush() } }
+        // Ai's last words, which its answer may have said a moment ago (B478), beside it too.
+        val words = if (aiHolder.isInitialized()) ai.flushSaves(closingScope) else null
+        deck?.let { (owed, written) ->
             // A quarter of the time is left for a copy.
-            if (waited(listOf(closingScope.launch { owed.write() }), limitMs / 4)) owed.told() else DiagnosticLog.event("closing: the deck was not saved in time")
+            if (waited(listOf(written), limitMs / 4)) owed.told() else DiagnosticLog.event("closing: the deck was not saved in time")
         }
         val copy = copyUnsaved(limitMs / 2)
+        // A quarter of the time is left for the settings. Its swarms' agents write their logs from threads of their own: asked for now, so that a line of a moment ago is in them.
+        val said = waited(listOfNotNull(words, words?.let { ai.crews.written() }), limitMs / 4)
         // After the deck: a deck saved for the first time keeps its covers in the settings.
         return buildList {
+            if (!said) add("what Ai did last")
             if (!waited(listOfNotNull(layout.flush(), neue.flush(), webs.flush(), prep.flush()))) add("the settings")
             if (copy != null && !(waited(listOf(copy)) && copy.getCompleted())) add("the unsaved deck")
+            beside.forEach { (what, written) -> if (!waited(listOf(written))) add(what) }
         }
     }
 
@@ -556,7 +574,8 @@ class NeueHolders(
     val sync: SyncCenter by lazy { desktop?.sync ?: SyncCenter(this) }
 
     /** The assistant (Ai, 1.0.43): the conversation, its model and its tools, for the app's lifetime. */
-    val ai: AiState by lazy { AiState(this) }
+    private val aiHolder = lazy { AiState(this) }
+    val ai: AiState by aiHolder
 
     /** The family pointer, Crop caption: one per window. */
     val cursor = NeueCursor()
@@ -634,7 +653,8 @@ class NeueHolders(
     fun openDeck(id: String) {
         val state = builder
         neue.go(Page.BUILDER)
-        if (id == state.deckId) return
+        // Asked back to the one here: another still on its way does not come (B1143).
+        if (id == state.deckId) return state.stay()
         val owed = state.dirty
         state.load(id, KeepFirst.ALWAYS) { if (owed) decksReload++ }
     }

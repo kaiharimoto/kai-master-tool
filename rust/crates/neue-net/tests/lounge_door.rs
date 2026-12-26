@@ -6,7 +6,7 @@
 use std::io::{ErrorKind, Read, Write};
 use std::net::TcpStream;
 use std::sync::atomic::{AtomicI64, AtomicU64, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Barrier, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -31,12 +31,18 @@ struct House {
     cards: AtomicU64,
     /// Where the phone's remote answers; 0 while no phone may come.
     remote: AtomicU64,
+    /// Where those who asked wait for each other, just before their passcodes are checked.
+    together: Mutex<Option<Arc<Barrier>>>,
 }
 
 struct Doorman(Arc<House>);
 
 impl Behind for Doorman {
     fn passcode(&self) -> Option<String> {
+        let together = self.0.together.lock().unwrap().clone();
+        if let Some(all) = together {
+            all.wait();
+        }
         self.0.passcode.lock().unwrap().clone()
     }
 
@@ -160,9 +166,13 @@ struct Friend(TcpStream);
 
 impl Friend {
     fn new(port: u16, cookie: &str, origin: &str) -> Self {
+        Self::at("/ws", port, cookie, origin)
+    }
+
+    fn at(path: &str, port: u16, cookie: &str, origin: &str) -> Self {
         let mut to = call(port);
         let asked = format!(
-            "GET /ws HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nUpgrade: websocket\r\nConnection: keep-alive, Upgrade\r\n\
+            "GET {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nUpgrade: websocket\r\nConnection: keep-alive, Upgrade\r\n\
              Sec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nOrigin: {origin}\r\n\
              Cookie: other=1; {cookie}\r\n\r\n"
         );
@@ -396,6 +406,23 @@ fn a_socket_without_the_cookie_or_from_another_site_is_turned_away() {
         assert_eq!(Friend::new(port, cookie, &origin).closed(), 1008, "{origin}");
     }
     assert!(house.here.lock().unwrap().is_empty());
+}
+
+/// The page of an app before this one knows no other word than the door's own: let go of without one, it said that the connection
+/// had closed, however often it was told to join again.
+#[test]
+fn a_page_of_before_that_is_not_known_is_told_to_reload() {
+    let (_house, holds) = opened();
+    let port = holds.port;
+    let mut before = Friend::new(port, "x=1", &own(port));
+    let (_, words) = before.hear().expect("a word first");
+    let words = lounge_wire::decode(std::str::from_utf8(&words).unwrap()).expect("a message");
+    let LoungeWire::Rejected(why) = words else { panic!("{words:?}") };
+    assert!(why.reason.contains("Reload") && before.closed() == 1008, "{}", why.reason);
+    // One that asks for the passcode itself is told by the code alone, and so is another site's, which is told nothing.
+    let (code, _) = Friend::at("/ws?asks", port, "x=1", &own(port)).hear().expect("the goodbye");
+    let (other, _) = Friend::new(port, "x=1", "https://evil.example").hear().expect("the goodbye");
+    assert_eq!((code, other), (0x88, 0x88));
 }
 
 #[test]
@@ -731,11 +758,14 @@ fn a_connection_ends_with_a_body_that_was_not_read() {
 #[test]
 fn only_so_many_passcodes_wait_to_be_checked() {
     let (house, holds) = opened();
-    *house.passcode.lock().unwrap() = Some(lounge_auth::hash(RIGHT, &[3; 16], 400_000));
+    // They come to the check at one moment, however slowly the machine lets each in, so it need not be long to have them wait.
+    *house.passcode.lock().unwrap() = Some(lounge_auth::hash(RIGHT, &[3; 16], 100_000));
+    *house.together.lock().unwrap() = Some(Arc::new(Barrier::new(24)));
     let port = holds.port;
     let tries: Vec<_> =
         (0..24).map(|n| thread::spawn(move || enter(port, RIGHT, Some(&format!("203.0.113.{n}"))))).collect();
     let got: Vec<Got> = tries.into_iter().map(|t| t.join().unwrap()).collect();
+    *house.together.lock().unwrap() = None;
     let busy = got.iter().filter(|g| g.status == 429 && g.header("Retry-After") == Some("5")).count();
     let right = got.iter().filter(|g| g.status == 204).count();
     assert_eq!(busy + right, 24);

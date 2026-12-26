@@ -326,6 +326,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           sparse-checkout: tools/release
+          persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
           name: package-${{ matrix.name }}
@@ -344,6 +345,24 @@ jobs:
               done ;;
             *) tools/release/start.sh ${{ matrix.name == 'windows' && 'windows' || 'macos' }} "$VERSION" out/* ;;
           esac
+      # What it asks of the network before the person has said yes to anything (docs/release/privacy.md), in a network of its own.
+      - name: It asks for nothing before a yes but what people are told of
+        if: matrix.name == 'linux'
+        run: |
+          set -euo pipefail
+          sudo apt-get update -q > /dev/null
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q ./out/*.deb xvfb openbox strace imagemagick > /dev/null
+          tools/release/network-watch.py --out "$RUNNER_TEMP/network" -- /opt/neue-master-tool/bin/NeueMasterTool
+      - uses: actions/upload-artifact@v4
+        if: always() && matrix.name == 'linux'
+        with:
+          name: network-asked
+          path: |
+            ${{ runner.temp }}/network/requests.jsonl
+            ${{ runner.temp }}/network/app.txt
+            ${{ runner.temp }}/network/window.png
+          if-no-files-found: ignore
+          retention-days: 7
 
   start-apk:
     name: Start (Android)

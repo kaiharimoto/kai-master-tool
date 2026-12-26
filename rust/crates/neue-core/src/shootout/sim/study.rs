@@ -4,6 +4,7 @@
 use super::sim_judge::SimJudge;
 use super::synthetic_deck::{PAIR_EFFECTS, SyntheticDeck};
 use crate::shootout::bench::shootout_run::fit;
+use crate::shootout::math::everywhere::exp;
 use crate::shootout::math::logistic::Normal;
 use crate::shootout::model::fitter::Fit;
 use crate::shootout::model::ratings::{Contrast, Target};
@@ -187,6 +188,6 @@ fn checkpoint(
         card_error: (squares / weight).sqrt(),
         covered80: double_of(in80) / double_of(cards),
         covered95: double_of(in95) / double_of(cards),
-        noise: (-fit.theta[world.spec.layout().precision(0)]).exp(),
+        noise: exp(-fit.theta[world.spec.layout().precision(0)]),
     }
 }

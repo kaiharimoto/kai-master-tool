@@ -3,8 +3,9 @@
 //! a person made. What cannot be copied and read is left as it was, and why is said. [`put_back`] is the way back: what was
 //! kept in its place again, and what stood there set aside, never deleted.
 //!
-//! **The door is shut.** Both refuse a folder the Kotlin app uses on this machine ([`Stops::NotYet`]), as everything of the
-//! preview's does: only made-up homes and copies are opened. The switch opens it, once `docs/rust/R8.md`'s steps are done.
+//! **By a folder's name alone the door is shut.** [`keep`] and [`put_back`] refuse a folder the Kotlin app uses on this machine
+//! ([`Stops::NotYet`]): only made-up homes and copies are opened so. The app that takes its place comes by [`crate::start`], whose
+//! folder `neue_profile::DataRoot::open` gave it (`docs/rust/R8.md`, "The door").
 //!
 //! The database is copied with what lies beside it. A write that was cut off, by a crash or by Android ending the app,
 //! leaves a journal or a log there, and the file alone does not show it. SQLite settles that on the copy, never on the
@@ -79,12 +80,14 @@ const LEFT: &[&str] = &[
     "cli-run",
     "fxcache",
     "logs",
+    "lounge/.members.json.tmp",
     "lounge/members.json",
     "lounge/members.json.tmp",
     "operator/alive.json",
     "operator/quit",
     "operator/update.log",
     "present/*/takes",
+    "recovered/cut-off",
     "secrets",
     "seminar-audio",
     "updates",
@@ -205,7 +208,15 @@ pub struct Copied {
     pub files: usize,
     /// How many links lie in the folder. What one leads to is not in the copy.
     pub links: usize,
+    /// How many files that the Kotlin app was cut off in the saving of were copied to [`RECOVERED`] ([`recover`]).
+    pub recovered: usize,
+    /// How many of those could not be copied.
+    pub unrecovered: usize,
 }
+
+/// Where they are put, for the person to look at: never read by the app. In a folder of their own there, since what lies in it is in the
+/// kept copy by its first name, and a start that is cut off would else find the data changed and keep it a second time.
+pub const RECOVERED: &str = "recovered/cut-off";
 
 /// A moment something was written, removed or named: a test ends the process at each in turn (`ends`).
 #[cfg(not(test))]
@@ -455,6 +466,72 @@ fn beside(path: &Path, suffix: &str) -> PathBuf {
     PathBuf::from(name)
 }
 
+/// The files the Kotlin app had written and was cut off in giving their names (B1082): on Windows it deleted the old one first, so the
+/// newest a person wrote can lie in `.x.json.tmp`, or `x.json.tmp`, with no `x.json` beside it. Each with the file it was to be. Where that one
+/// is there the other may be a half, and is not among them; nor is one of nothing, nor one whose name says of no file.
+fn cut_off(folder: &Path) -> Result<Vec<(PathBuf, PathBuf)>, Stops> {
+    let persons = |path: &Path| {
+        let top = path.components().next().map(|top| top.as_os_str().to_string_lossy().into_owned());
+        top.is_some_and(|top| top == "lab" || NOT_MADE_AGAIN.contains(&top.as_str()))
+    };
+    let mut found = Vec::new();
+    for half in files_in(folder)?.into_iter().filter(|path| persons(path)) {
+        let name = half.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
+        let Some(own) = name.strip_suffix(".tmp") else { continue };
+        let own = Path::new(own.strip_prefix('.').unwrap_or(own));
+        if own.extension().is_none() {
+            continue;
+        }
+        let own = half.with_file_name(own);
+        // One that cannot be asked after may be there.
+        let gone = matches!(folder.join(&own).try_exists(), Ok(false));
+        if gone && fs::metadata(folder.join(&half)).is_ok_and(|there| there.len() > 0) {
+            found.push((half, own));
+        }
+    }
+    Ok(found)
+}
+
+/// Each file [`cut_off`] finds copied to [`RECOVERED`], under its own path there. Nothing is deleted, and nothing put in its place: a
+/// file can be gone because the person deleted it. How many are there now, and how many could not be; nothing refused stops a start,
+/// since each is in the kept copy too. Done twice it does it once. It is not stopped by a window that closes: a file or two are soon
+/// done, and one stopped half-way would leave a folder that is not as it was.
+pub(crate) fn recover(home: Home<'_>) -> (usize, usize) {
+    let folder = home.folder;
+    let (mut there, mut refused) = (0, 0);
+    // The kept copy listed the same files a moment ago.
+    for (half, own) in cut_off(folder).unwrap_or_default() {
+        match recovered(folder, &half, &own) {
+            Ok(()) => there += 1,
+            Err(why) => {
+                eprintln!("a file that was being saved was not copied: {}", system_words(&why.to_string()));
+                refused += 1;
+            }
+        }
+    }
+    (there, refused)
+}
+
+fn recovered(folder: &Path, half: &Path, own: &Path) -> io::Result<()> {
+    let half = folder.join(half);
+    let at = folder.join(RECOVERED).join(own);
+    let (stem, kind) = (own.file_stem().unwrap_or_default(), own.extension().unwrap_or_default());
+    let mut to = at.clone();
+    let mut next = 2;
+    while to.try_exists()? {
+        if to.is_file() && same(&half, &to)? {
+            return Ok(());
+        }
+        to = at.with_file_name(format!("{} ({next}).{}", stem.to_string_lossy(), kind.to_string_lossy()));
+        next += 1;
+    }
+    // Whole before it has its name: a start that is cut off here is begun again.
+    let making = beside(&at, ".making");
+    copy(&half, &making)?;
+    settled(folder, &[&making])?;
+    put_over(&making, &to)
+}
+
 /// Holds the data folder `folder`, trying for `wait`, and keeps a copy of its database, settled and read, and of its files but
 /// those left out on purpose (`docs/release/DATA.md`), each read back, under [`KEPT`] and `from`, the version that
 /// wrote it. A copy already kept for that version is never written over: where the data has changed since, as when the app before this one was used again, another is kept beside it.
@@ -505,7 +582,7 @@ pub(crate) fn keep_held(home: Home<'_>, from: &str, watch: &Watch) -> Result<Cop
             {
                 fs::remove_dir_all(&part).map_err(said)?;
                 moment();
-                return Ok(Copied { place, version, held: everything, files, links });
+                return Ok(Copied { place, version, held: everything, files, links, recovered: 0, unrecovered: 0 });
             }
             place = format!("{KEPT}{from}-{next}");
             next += 1;
@@ -525,7 +602,7 @@ pub(crate) fn keep_held(home: Home<'_>, from: &str, watch: &Watch) -> Result<Cop
         fs::rename(&part, folder.join(&place)).map_err(said)?;
         names_settled(&part).map_err(said)?;
         moment();
-        Ok(Copied { place, version, held: everything, files, links })
+        Ok(Copied { place, version, held: everything, files, links, recovered: 0, unrecovered: 0 })
     });
     let made = made.inspect_err(|_| {
         let _ = fs::remove_dir_all(&part);
@@ -993,7 +1070,9 @@ fn takes(home: Home<'_>) -> u64 {
     let size = |path: &Path| fs::metadata(path).map_or(0, |meta| meta.len());
     let library: u64 = std::iter::once("").chain(BESIDE).map(|suffix| size(&beside(home.library, suffix))).sum();
     let files: u64 = files_in(home.folder).unwrap_or_default().iter().map(|file| size(&home.folder.join(file))).sum();
-    2 * library + files
+    let again: u64 =
+        cut_off(home.folder).unwrap_or_default().iter().map(|(half, _)| size(&home.folder.join(half))).sum();
+    2 * library + files + again
 }
 
 /// The copy at `path`: a write that was cut off settled, every page looked at, and everything in it read.

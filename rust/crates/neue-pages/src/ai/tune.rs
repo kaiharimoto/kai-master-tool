@@ -310,7 +310,7 @@ impl Tune {
     fn course_form(&self, kit: &Kit, app: &App) -> Vec<Node> {
         let (said, caret) = parts::written(self.writing.as_ref(), ADDRESS, &self.address);
         let field = kit.field_typed(said, Some("The course's address"), "https://metafy.gg/\u{2026}", caret, None);
-        let voice = crate::places::to(SettingsTopic::Teaching, None, "Voice");
+        let voice = crate::places::to(SettingsTopic::Teaching, Some("Seminar speech model"), "Voice");
         let about = format!(
             "It only reads and follows the guide's own links: it never types, buys, posts, follows or signs out, and loads \
                      no more pages than a person would. A video chapter is played silently and read from its captions, or heard \

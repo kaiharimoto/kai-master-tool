@@ -31,6 +31,30 @@ On 24 December the lead gave 13 to `hunt/platform`.
 | 34 | At the same size the Mapper's bar on a tablet pushes off Ai's badge and full window. Both are in the menu. Kotlin's too. | `handoff/rust-work-r78h.md` | Small: the bar in two rows, as on a phone | Yes: only at the very largest |
 | 35 | A library another program holds as the app starts. Kotlin puts up a window, waits, and opens by itself once it is let go. Rust says so in a dialog after 5 s and ends: the other program is closed and Neue opened again by hand. Nothing is lost either way. | `handoff/rust-work-r76b.md` | Small to middling: a window before there is a library, as the first start's copy has one (`neue-app/src/waiting.rs`), that asks again every quarter of a second. Left as it is on 25 December, by the lead | Yes, said |
 | 36 | An update, or anything else that ends the app, while Ai answers: the question stands in the conversation with no answer, and nothing says that none will come. Kotlin's too. | `handoff/rust-work-r78h.md` | Small: a line under the question, and *Ask again* | Yes |
+| 37 | The app asks YGOPRODeck, Yugipedia and GitHub by itself from the first start, and nowhere says so ([what it asks](../release/privacy.md#what-the-app-asks-for-by-itself)). Kotlin's too. **After the switch**: the lines change two pages that Kotlin's answers hold. [The words are ready](#37-what-the-app-says-of-the-network). | The network watched, 25 December | Small: two lines, a link, their pictures. A switch for the update check, if kai wants one, is a setting more | Yes. Before the public release |
+| 38 | At a table in the Lounge nothing says what an attack comes to. Both players, the host too, see the arrow from the attacker and its line in the log, and that is all: whoever loses a monster puts it in their GY, and whoever loses life points clicks them and types the loss. At a table of one's own a box beside the life points says it, "Apply 1400 to Robin" or "Destroy Made-up Kettle", and one press does it all. A stranger with the guide open looked for the box after both of their attacks. Read in the code, not tried: at a table of two devices the host has the box and the guest has not, and Kotlin is the same in both, since a table that is only seen has no moves in it (`DuelMirror.game`, `DuelBattle.pending`). | [the Lounge's guide](../help/lounge.md) | Middling: a player at another device sets only their own life points (`DuelHost`), so each side's box must do that side's part | Yes, the guide says it |
+| 39 | A call to a model that is cut off, by Stop, by closing or by an agent called off, is paid for and counted nowhere, so a swarm may pass its budget by one call an agent each time the app ends under it. Kotlin's too. | [B1152](BUGS.md) | Small, in Rust alone, after the switch: count what the provider says as its answer begins (Anthropic's `message_start`); elsewhere the run says "a call was cut off, its cost is not known", and a budget counts that call at the size of the one before it, to err on the safe side | Yes |
+
+### 37: what the app says of the network
+
+In the setup, under "A few choices before you start. Each one can be changed later in Settings.", in quiet ink:
+
+> Neue gets its cards and their pictures from YGOPRODeck, card dates and banlists from Yugipedia, and news of updates from GitHub. These requests
+> don't include your name or your deck lists, but YGOPRODeck can tell which cards you looked at. **Privacy →**
+
+In Settings, a row of its own above *Version*:
+
+> **What Neue asks for by itself**
+> The card list and the pictures of cards you look at, from YGOPRODeck. Card dates and banlists, from Yugipedia. Whether there is a newer version, from GitHub,
+> each time it opens. These requests don't include your name or your deck lists, but
+> YGOPRODeck can tell which cards you looked at. **Privacy →**
+
+*Privacy* opens the public page in the browser. It is up ([its text](../../site/privacy.html)). `tools/release/network-watch.py`
+holds what is asked before a yes to its list at every release; what is added there is added to these lines.
+
+**For kai: should the update check have a switch?** With one, "Look for updates by itself", on, in the same row; off, only *Check now* asks. For it: some people want no
+program to call out by itself. Against it: someone who turns it off stays on a version with a known fault and is not told.
+Proposed: yes, on unless turned off, and the setup says nothing of it. The card list and the banlists need none: without them the app cannot do its work.
 
 **Tests that are owed**, none of which stops the week:
 
@@ -43,9 +67,12 @@ On 24 December the lead gave 13 to `hunt/platform`.
 
 ## Mended together after the switch: how the app's own players are cued and play
 
-B13, B57's "who chooses", B58's unknown places, B97, B174 and B230 to B233 each make a player of ours play another way, or the
-referee cue it another way. So they are one new player and one new rule, and the ladder is played once anew. `BUGS.md` has each one's
-mend. What judges them is an evening of whole duels, which both apps play alike:
+B13, B57's "who chooses", B58's unknown places, B97, B174, B230 to B233 and B1069 each make a player of ours play another way, or
+the referee cue it another way. So they are one new player and one new rule, and the ladder is played once anew. `BUGS.md` has each
+one's mend. **The order:** B1069 first, since two fifths of the duels hold it; then B232 and B230 to B233 with the rest of these;
+then B1068's count beside a match's result; and only then the ladder played anew and version 1 of the search asked again. Until then no
+one should conclude anything fine from a ladder rating, a match of Ai against Ai or a simulated series: B1069's row says which rest
+on such games. What judges them is an evening of whole duels, which both apps play alike:
 
 ```bash
 cd app && NEUE_EVENING=1-1000 NEUE_EVENING_OUT=/tmp/k.txt ./gradlew -Pmastertool.android=false :core:jvmTest --tests '*DuelEveningTest'
@@ -54,7 +81,8 @@ diff <(sort -n /tmp/k.txt) <(sort -n /tmp/r.txt)
 ```
 
 Take `k.txt` away first: Kotlin adds to it. The gate holds Rust's to `fixtures/duel-evening/prints.txt`, Kotlin's thousand by their
-prints, so once Kotlin is gone it is the judge alone. A line is a duel: its number, its players (S the search, G the greedy one, W one
+prints, so once Kotlin is gone it is the judge alone. It holds each log to the game's rules too, and lets by B232 and B1069 (`known` in
+`xtask/src/duel.rs`), whose words come out of there with their mends. A line is a duel: its number, its players (S the search, G the greedy one, W one
 that makes any move it is offered), how it ended, the print of its log, and after the last bar what it was refused. Before the mends some
 sixth of the duels between S and G say "did not resolve its link"; after them none should. Read the lines first, then `duel-gate --write`
 keeps the new prints. `--logs <folder>` keeps the logs. Two of the duels are the lane `duel-evening`, asked at every commit.

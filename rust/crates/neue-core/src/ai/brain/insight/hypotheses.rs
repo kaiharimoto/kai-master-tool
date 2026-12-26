@@ -6,7 +6,7 @@
 use crate::ai::memory::ai_memory;
 use crate::ai::take;
 use crate::kotlin;
-use crate::kotlinx::{self, Config};
+use crate::kotlinx::{self, Config, Failure};
 use crate::kotlinx_class;
 use crate::prep::prep_model::LOSS;
 use crate::stored::generated::TestGame;
@@ -92,9 +92,12 @@ pub fn read_or_none(text: Option<&str>) -> Option<Vec<Hypothesis>> {
 }
 
 /// `Hypotheses.write(all)`.
-#[must_use]
-pub fn write(all: &[Hypothesis]) -> String {
-    kotlinx::encode(&all.to_vec(), &JSON).unwrap_or_default()
+///
+/// # Errors
+///
+/// It holds a number that no document can hold.
+pub fn write(all: &[Hypothesis]) -> Result<String, Failure> {
+    kotlinx::encode(&all.to_vec(), &JSON)
 }
 
 /// `Hypotheses.alphaFor(k)`: the share the k-th hypothesis of a deck spends, whose shares never add past the whole.

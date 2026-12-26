@@ -2,6 +2,7 @@ package com.kaiharimoto.neue.operator
 
 import com.kaiharimoto.mastertool.core.ai.feedback.Tap
 import com.kaiharimoto.mastertool.core.ai.feedback.Feedback
+import com.kaiharimoto.mastertool.core.files.writeWhole
 import com.kaiharimoto.mastertool.core.operator.RunHours
 import com.kaiharimoto.mastertool.core.operator.PairedMeasures
 import com.kaiharimoto.mastertool.core.ai.Part
@@ -352,10 +353,7 @@ class OperatorHost(private val desk: OperatorDesk) {
 
     private fun writeReaders() = runCatching {
         val f = File(File(desk.data, OperatorLog.FOLDER), OperatorReader.FILE)
-        f.parentFile.mkdirs()
-        val temp = File(f.parentFile, "." + f.name + ".tmp")
-        temp.writeText(OperatorReader.write(readers))
-        java.nio.file.Files.move(temp.toPath(), f.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        f.writeWhole(OperatorReader.write(readers))
     }
 
     /** Waits running now: at most [OperatorReader.WAITS], so waits never take every thread (REDTEAM R4). */

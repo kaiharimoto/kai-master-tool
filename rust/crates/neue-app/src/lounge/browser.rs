@@ -1,8 +1,12 @@
 //! The Lounge served to a real browser, as `LoungeBrowserHarness` serves Kotlin's: this app over a made-up library, its Lounge
 //! open on `LOUNGE_PORT` (47391) with the passcode `made-up-night`, kai in a room and ready, throwing once the browser has and
 //! giving it the first turn (or only looking on, with `LOUNGE_SITS=0`), for `LOUNGE_HOLD_MS`. `tools/lounge/walk-rust.sh` runs it, with the page put inside at build.
+//!
+//! With `LOUNGE_DIR` the app's folder is that one and stays, so that another run goes on from it, this app's or Kotlin's; and once
+//! there is a file at `LOUNGE_STOP` kai closes the Lounge, as leaving the app does.
 
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use std::{env, fs, thread};
@@ -54,7 +58,8 @@ fn asks(host: &mut Host, wire: LoungeWire) {
 fn serve_for_a_browser() {
     assert!(PAGE.contains_key("index.html"), "build with NEUE_LOUNGE_PAGE naming the page's folder");
     let dir = tempfile::tempdir().expect("a folder");
-    let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
+    let kept = env::var_os("LOUNGE_DIR").map(PathBuf::from);
+    let root = DataRoot::open_at(&kept.unwrap_or_else(|| dir.path().join("data"))).expect("a data folder");
     let mut host = app(&root);
     let secrets = Secrets::new(root.clone(), None);
     let hash = lounge_auth::hash("made-up-night", &[7; 16], 1_000);
@@ -87,7 +92,13 @@ fn serve_for_a_browser() {
     let (mut sat, mut ready, mut threw, mut lines) = (told("LOUNGE_SITS", 1) == 0, false, None, 0);
     let plays = !sat;
     let mut online: HashMap<String, bool> = HashMap::new();
+    let stop = env::var_os("LOUNGE_STOP").map(PathBuf::from);
     while Instant::now() < until {
+        if stop.as_ref().is_some_and(|stop| stop.exists()) {
+            center::shut(&mut host.app);
+            println!("[lounge] shut");
+            return;
+        }
         host.tick();
         host.dispatch(neue_pages::desk::Input::Tick);
         thread::sleep(Duration::from_millis(15));

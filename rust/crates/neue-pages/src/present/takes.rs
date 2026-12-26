@@ -675,10 +675,11 @@ impl Takes {
         self.put(take.clone());
         let path = store.place(&take.presentation_id, &take.id, name);
         let words = format!(
-            "{} is a video: {}, {}",
+            "{} is a video: {}, {}{}",
             take.name,
             take_paths::length(take.duration_ms),
-            encoder_pick::describe(codec)
+            encoder_pick::describe(codec),
+            beside(&was.name, name)
         );
         let plays = move |app: &mut App| app.asked.extend(path.clone().map(Ask::Show));
         notes.push(Note::new(words).with("Play", plays).lasting(12_000));
@@ -762,6 +763,15 @@ pub fn choose_devices(app: &mut App) -> Rc<()> {
 /// The same with neither opened: what there is, by name (`RecordDevices(preview = false)`).
 pub fn name_devices(app: &mut App) -> Rc<()> {
     look_for_devices(app, true)
+}
+
+/// Where the video of a take called `take` got another name than its own, `named`: which, and why.
+fn beside(take: &str, named: &str) -> String {
+    let kind = std::path::Path::new(named).extension().unwrap_or_default().to_string_lossy();
+    if named == take_paths::file_name(take, &kind) {
+        return String::new();
+    }
+    format!(". The one before is open in another program, so this one is {named}")
 }
 
 fn look_for_devices(app: &mut App, names: bool) -> Rc<()> {
@@ -1018,7 +1028,7 @@ fn kept(store: &Store, mut own: Recording, camera: Option<&Camera>, now: i64, th
         while !matches!(begins.wait(), Came::Over | Came::Died(_)) {}
     }
     if let Some(camera) = camera {
-        camera.stop_recording();
+        camera.stop_recording_at(length);
     }
     if let Some(microphone) = own.microphone.take() {
         microphone.stop_recording();
@@ -1427,4 +1437,20 @@ pub fn in_sight(app: &mut App) {
             takes.want_camera(app, user, name.as_deref());
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::beside;
+
+    /// As Kotlin's `placedVideo`: a video that a player has open keeps its name, and the note says what the new one is called.
+    #[test]
+    fn a_video_beside_the_one_before_is_named() {
+        assert_eq!(beside("Take 1", "Take 1.mp4"), "");
+        assert_eq!(beside("Take: 1", "Take 1.mp4"), "", "a name no file may have");
+        assert_eq!(
+            beside("Take 1", "Take 1 (2).mp4"),
+            ". The one before is open in another program, so this one is Take 1 (2).mp4"
+        );
+    }
 }

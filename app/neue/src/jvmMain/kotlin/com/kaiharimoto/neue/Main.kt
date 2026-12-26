@@ -205,8 +205,9 @@ fun main() {
                 Window(onCloseRequest = quit, title = "Neue Master Tool", state = rememberWindowState(size = DpSize(760.dp, 520.dp))) {
                     val backups = remember { File(Platform.dataDir, "backups") }
                     LibraryUnopened(
-                        libraryFile.absolutePath, backups.absolutePath,
+                        libraryFile, backups.absolutePath,
                         backed = remember { backups.list().orEmpty().any { it.endsWith(".nmtbackup") } },
+                        damaged = Opening.damaged(failed),
                         why = failed.message ?: failed::class.simpleName.orEmpty(),
                     )
                 }
@@ -313,9 +314,9 @@ private fun MainWindow(deps: AppDependencies, previousCrash: String?, exit: () -
     var host by remember { mutableStateOf<java.awt.Window?>(null) }
     LaunchedEffect(windowState) {
         fun place() {
-            val saved = h.neue.prefs.window
+            val screens = screensNow()
+            val saved = h.neue.prefs.window?.let { WindowPlace.whole(it, screens) }
             if (saved != null) {
-                val screens = screensNow()
                 val (width, height) = WindowPlace.again(saved, screens, firstScreen())
                 // On a screen that is gone it would open where nobody can reach it (B107): the middle of the first one then.
                 windowState.position = if (WindowPlace.reachable(saved, screens)) WindowPosition(saved.x.dp, saved.y.dp) else WindowPosition(Alignment.Center)

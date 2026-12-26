@@ -16,6 +16,7 @@ use crate::duel::verbs::{DuelCatalog, name_of};
 use crate::duel::view::DuelSight;
 use crate::kotlin::{self, regex::Regex};
 
+use super::command::NO_CARD;
 use super::{distinct, name_score, notation, phonetic};
 
 /// `DuelCommand.Want`: what a command wants of the card it names, so the lookup reaches where a player would.
@@ -232,7 +233,7 @@ fn forgiven(
     } else {
         String::new()
     };
-    let why = format!("No card {whose}you can see matches \u{201c}{q}\u{201d}{theirs}");
+    let why = format!("{NO_CARD}{whose}you can see matches \u{201c}{q}\u{201d}{theirs}");
     let mut near: Vec<(&str, f64)> = Vec::new();
     // Copies of one name score the same: a name is scored once.
     let mut known: HashMap<&str, f64> = HashMap::new();

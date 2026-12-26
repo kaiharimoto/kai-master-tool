@@ -6,7 +6,7 @@ use neue_core::duel::coach::review::Judged;
 use neue_core::duel::replay::replays::ReplayUnit;
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_kit::kit::{ActionStyle, Kit};
-use neue_kit::layout::{Bias, INFINITY, Modifier, Node};
+use neue_kit::layout::{Along, Bias, INFINITY, Modifier, Node};
 use neue_kit::press::Press;
 
 use super::charts::{self, Timeline};
@@ -223,13 +223,20 @@ pub(super) fn bar(kit: &Kit, r: &Replay, around: &Around<'_>) -> Node {
         let mut second = steps(kit, r, true);
         second.extend([gap(), stands]);
         rows.push(line(PHONE_ROW, 4.0, second));
-        let mut third = vec![note(kit, noting)];
+        let written = note(kit, noting);
         if noting.is_some() {
-            third = third.into_iter().map(|field| field.with(Modifier::FillMaxWidth).weighted(1.0, true)).collect();
+            rows.push(line(PHONE_ROW, 6.0, vec![written.with(Modifier::FillMaxWidth).weighted(1.0, true)]));
         } else {
+            // Solve was the last of a row that held too much (B237): what does not fit goes on the next line.
+            let mut third = vec![written];
             third.extend(edits(kit, r, around));
+            let flow = Node::flow(kit.px(6.0), Along::Start, 0, third);
+            rows.push(Node::stack((Bias::START, Bias::CENTER), vec![flow]).outside(vec![
+                Modifier::FillMaxWidth,
+                Modifier::HeightIn(kit.px(PHONE_ROW), INFINITY),
+                Modifier::Padding(side, 0, side, 0),
+            ]));
         }
-        rows.push(line(PHONE_ROW, 6.0, third));
     } else {
         let wide = if r.kept { 180.0 } else { 300.0 };
         let mut start = vec![head, name.outside(vec![Modifier::Width(kit.px(wide))])];

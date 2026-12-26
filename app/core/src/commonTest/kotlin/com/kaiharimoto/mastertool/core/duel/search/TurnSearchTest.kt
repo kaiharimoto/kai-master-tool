@@ -43,6 +43,27 @@ class TurnSearchTest {
         assertTrue(r.parts!!.won)
     }
 
+    /** B175: cut short anywhere, what it had found so far stands, never worth less than the turn ended where it is. */
+    @Test
+    fun aSearchCutShortKeepsWhatItFound() {
+        val (g, t) = game(Side(hand = listOf(FxRef.KNIGHT), field = listOf(Slot(FxRef.SCOUT, 0))))
+        val whole = TurnSearch(kit).search(t, 0)
+        assertTrue(whole.complete && whole.moves > 8, "${whole.moves}")
+        val asItIs = TurnValue.V0.of(t, 0)
+        val cut = (1 until whole.moves).map { TurnSearch(kit, budget = it).search(t, 0) }
+        assertTrue(cut.none { it.complete })
+        assertTrue(cut.all { it.end != null && it.value >= asItIs && it.value <= whole.value }, "${cut.map { it.value }}")
+        assertTrue(cut.zipWithNext().all { (a, b) -> a.value <= b.value }, "more moves find no less: ${cut.map { it.value }}")
+        // A line it kept is one the table takes, to the end it says.
+        assertTrue(cut.any { it.steps.isNotEmpty() })
+        for (n in listOf(1, 2, 3, 5, 8)) assertEquals(null, TurnSolve.solve(g, 0, kit, budget = n)!!.problem, "$n moves")
+        // The person's Stop, before anything was looked at: the turn as it stands.
+        val stopped = TurnSearch(kit, cancelled = { true }).search(t, 0)
+        assertEquals(asItIs to emptyList(), stopped.value to stopped.steps)
+        // A puzzle is asked for a proof: cut short, it found nothing.
+        assertEquals(null, TurnSearch(kit, budget = 1, answers = true).search(t, 0).end)
+    }
+
     @Test
     fun theFirstTurnHasNoBattle() {
         val (_, t) = game(Side(hand = listOf(FxRef.KNIGHT), field = listOf(Slot(FxRef.SCOUT, 0))), turn = 1, theirLp = 3000)
