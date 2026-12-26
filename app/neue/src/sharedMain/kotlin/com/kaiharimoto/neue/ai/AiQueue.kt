@@ -119,7 +119,12 @@ internal fun AiState.sendQueuedNext() {
     val before = draft to attached
     val turnsBefore = session?.turns?.size
     attached = batch.flatMap { it.pictures }
-    send(batch.joinToString("\n\n") { it.text })
+    sendingQueued = true
+    try {
+        send(batch.joinToString("\n\n") { it.text })
+    } finally {
+        sendingQueued = false
+    }
     val committed = session?.turns?.size != turnsBefore
     // What was being typed meanwhile stays in the box (send clears it only when it sends).
     draft = before.first

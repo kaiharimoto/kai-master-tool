@@ -337,6 +337,12 @@ class AiState(internal val h: NeueHolders) {
     internal val inFlight = ArrayDeque<List<QueuedMessage>>()
 
     /**
+     * The queue's own message is being sent, for which the box is lent (`sendQueuedNext`): nothing is written of what waits. The file
+     * still says what is being typed and what waited, and the conversation's own says what was told (B1273).
+     */
+    internal var sendingQueued = false
+
+    /**
      * Whether the run under way reads queued messages before it ends (an API, Claude Code) or sends them when it finishes
      * (Codex): what the queue's rows say.
      */
@@ -689,7 +695,7 @@ class AiState(internal val h: NeueHolders) {
             draft = ""
             attached = emptyList()
             // Sent, it is not to come back as half written should the app be ended before it is next out of sight.
-            keepUnsent()
+            if (!sendingQueued) keepUnsent()
             if (MoodTracker.isThanks(words)) mood.thanked(clock())
         }
         // A seat's conversation of an Ai vs Ai match is read, never carried on: a message starts a new one.
