@@ -208,13 +208,16 @@ object PrepCodec {
 
     fun decode(text: String?): PrepDoc = read(text) ?: PrepDoc.EMPTY
 
-    /** [stored] with what was made in an empty document before it was read ([early]): each thing added or set there, and all else as stored. */
+    /**
+     * [stored] with what was made in an empty document before it was read ([early]): each thing added or set there, and all else as
+     * stored. A drill answered in both is the stored one's: its box and count were earned, and the early answer began from none.
+     */
     fun over(stored: PrepDoc, early: PrepDoc): PrepDoc {
         fun tree(doc: PrepDoc) = json.encodeToJsonElement(PrepDoc.serializer(), doc).jsonObject
         val both = JsonMerge.threeWay(tree(PrepDoc.EMPTY), tree(early), tree(stored), localNewer = true)
         val doc = json.decodeFromJsonElement(PrepDoc.serializer(), both)
         // In the orders [PrepDoc.put] and [PrepDoc.record] keep.
-        return doc.copy(events = doc.events.sortedBy { it.date }, games = doc.games.sortedBy { it.at })
+        return doc.copy(drills = doc.drills + stored.drills, events = doc.events.sortedBy { it.date }, games = doc.games.sortedBy { it.at })
     }
 
     /** The document [text] holds, or null when it does not read: a synced one that does not is never saved over the person's. */

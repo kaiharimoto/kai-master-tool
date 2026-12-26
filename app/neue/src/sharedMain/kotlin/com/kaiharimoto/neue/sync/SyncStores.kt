@@ -75,8 +75,9 @@ internal class SyncStores(private val data: File, private val dir: File) {
         val known = known()
         val agreed = known.orEmpty()
         val gone = agreed.filter { (folder, marks) -> !knows(marks, markOf(folder)) }.keys.toMutableSet()
-        // Where the marks do not read, no folder is known for the one that agreed: a store that went would pass for one that was emptied.
-        if (known == null) gone += held(items)
+        // Where the marks do not read, a folder that has none of its own went, and may stand there made anew: it would pass for one that
+        // was emptied. One that has its mark is the one that agreed, and what was changed in it since is told on.
+        if (known == null) gone += held(items).filter { markOf(it) == null }
         val unmarked = held(items).filter { it !in agreed }
         // A folder that is not there at all is lost whatever was agreed; but Forget everything took those in Ai's away whole, and never
         // Ai's own.

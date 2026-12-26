@@ -70,6 +70,8 @@ fn made(id: &str) -> bool {
 
 impl Played {
     fn of(asked: &Asked, script: &Value) -> Self {
+        // Places in Settings as Kotlin says them (B950).
+        neue_pages::places::as_the_studio(true);
         let mut on = Steps::of(asked, script, 3048, ["06", "Present"], |app| {
             let root = app.folder.as_ref().expect("a folder").file_path("present").expect("a folder");
             fs::create_dir_all(&root).expect("a folder");

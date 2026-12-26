@@ -91,6 +91,9 @@ pub mod what {
     pub const FEEL: i32 = 34;
     /// Why the app does not open, in a window of the system's; closing it closes the app. Nothing answers.
     pub const STOPPED: i32 = 35;
+    /// Whether Back has something of the app's to close, `on` or `off`, told as it changes: Android 16 hands over no key for Back,
+    /// and asks beforehand who takes it. Nothing answers.
+    pub const BACK: i32 = 36;
 }
 
 /// How an ask ended, as `Rust.answered` numbers it.
@@ -656,6 +659,7 @@ fn source(what: i32) -> &'static str {
         what::DAY => "day",
         what::FEEL => "a tap",
         what::STOPPED => "why it does not open",
+        what::BACK => "back",
         crate::voice::what::LISTEN => "listen",
         crate::voice::what::STOP => "stop listening",
         crate::voice::what::LET_GO => "let go of the microphone",

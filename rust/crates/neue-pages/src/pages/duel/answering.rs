@@ -12,6 +12,8 @@ use neue_core::duel::action::DuelAction;
 use neue_core::duel::ai::brief;
 use neue_core::duel::ai::duel_triggers::{self, Hit, Trigger, Watch};
 use neue_core::duel::log::{DuelEntry, DuelGame};
+use neue_core::duel::provenance::Provenance;
+use neue_core::kotlin;
 
 use super::duels::Duels;
 use super::search_seat::SEARCH;
@@ -49,6 +51,9 @@ pub struct Answering {
     pub(crate) stops: bool,
     /// Moves were taken back since Ai last read; its next cue says so.
     pub(crate) took_back: bool,
+    /// The table was put back by Undo or Redo, and the person has not moved on it since: nobody is cued on it. Cued at once, the
+    /// app's turn was played again under the person's hand, and Undo could never go back past it.
+    pub(crate) put_back: bool,
     /// How much of the log Ai has read.
     pub(crate) read: Option<usize>,
     /// The held change is being made.
@@ -102,7 +107,40 @@ impl Duels {
             self.ai.ends = Some(session);
         }
         self.forget_answers(true);
-        (self.ai.queued, self.ai.asked_turn) = (None, None);
+        (self.ai.queued, self.ai.asked_turn, self.ai.answer.put_back) = (None, None, false);
+    }
+
+    /// `tablePutBack()`: Undo or Redo put the table back. Whatever Ai's seat was at for the table before it ends, and it waits
+    /// for the person.
+    pub(super) fn table_put_back(&mut self, app: &App) {
+        self.stop_the_search();
+        if let Some(session) = self.ai.session.clone().filter(|_| self.answers_here(app)) {
+            // Cut short, it is still owed: its turn is asked for again once the person has moved.
+            (self.ai.ends, self.ai.asked_turn) = (Some(session), None);
+        }
+        // A cue kept for when Ai is free was for that table; words the person typed to it are still theirs to have answered.
+        self.ai.queued.take_if(|(_, own)| kotlin::is_blank(own));
+        self.ai.answer.put_back = true;
+    }
+
+    /// `goOn()`: the person asked Ai's seat to go on from the table as it stands, so the turn begun there is asked for.
+    pub(super) fn go_on(&mut self) {
+        if std::mem::take(&mut self.ai.answer.put_back) {
+            self.ai.asked_turn = self.state().map(|s| s.turn);
+        }
+    }
+
+    /// `personMoved(before)`: the person moved on `before`. A turn of Ai's begun, or moves of its made, in what they took back are
+    /// owed again; where all of it was put back by Redo, nothing is.
+    pub(super) fn person_moved(&mut self, before: &DuelGame) {
+        if !std::mem::take(&mut self.ai.answer.put_back) {
+            return;
+        }
+        let gone = before.entries.get(before.cursor..).unwrap_or_default();
+        let its = gone.iter().any(|e| e.by.as_ref().is_some_and(|by| by.by == Provenance::AI));
+        if its || self.ai.asked_turn.is_some_and(|asked| asked > before.state.turn) {
+            self.ai.asked_turn = None;
+        }
     }
 
     /// `acrossTheTable`: whether Ai sits across a table from the person and is to know its own seat's cards alone.
@@ -223,9 +261,13 @@ impl Duels {
         self.resume_turn(app);
     }
 
-    /// `dropHeld()`: the held change taken back, and what it spent put back.
+    /// `dropHeld()`: the held change taken back, and what it spent put back. Ai is not asked, or asked no more, about a change
+    /// nobody makes.
     fn drop_held(&mut self) -> bool {
         let Some(held) = self.ai.answer.held.take() else { return false };
+        let answer = &mut self.ai.answer;
+        answer.stops |= answer.going;
+        (answer.going, answer.fired) = (false, Vec::new());
         for w in held.spent {
             if self.ai.watches.iter().all(|kept| kept.id != w.id) {
                 self.ai.watches.push(w);

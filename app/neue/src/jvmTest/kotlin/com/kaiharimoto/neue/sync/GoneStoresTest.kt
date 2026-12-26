@@ -170,6 +170,24 @@ class GoneStoresTest {
         assertEquals(emptyList(), deleted)
     }
 
+    /** The marks alone damaged, and every folder as it was: an edit since stays, and what was deleted on either device is deleted. */
+    @Test
+    fun damagedMarksAloneChangeNothing() = runBlocking {
+        val h = opened()
+        val pair = agreed(h)
+        File(pair.dir, "folders.json").writeText("\u0000\u0000\u0000")
+        editsStay(pair, "damaged")
+        for (path in STORES.keys) {
+            for (there in listOf(false, true)) {
+                val two = agreed(h)
+                File(two.dir, "folders.json").writeText("\u0000\u0000\u0000")
+                if (there) two.there.items.remove(path).also { two.there.sync() } else assertTrue(file(path).delete())
+                two.settle()
+                assertEquals(null to null, read(path) to two.there.text(path), "$path, there: $there")
+            }
+        }
+    }
+
     /** Held for a moment, the sync does not begin, and what the person emptied meanwhile is told on once they read again. */
     @Test
     fun marksThatAreHeldStopTheSyncAndAnEmptiedFolderIsStillToldOn() = runBlocking {

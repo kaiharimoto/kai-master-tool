@@ -160,6 +160,7 @@ fun DuelTable(h: TableHost, duels: Duels, game: DuelGame, layout: DuelLayout, vi
     // A finger's life-point pad is taller (2026-10, the red team): the arbiter's "outside it" reads the same size.
     val touchFirst = LocalTouchFirst.current
     val touchNow by rememberUpdatedState(touchFirst)
+    val lettersNow by rememberUpdatedState(density.fontScale)
     val riffle by remember(duels) {
         derivedStateOf {
             val st = riffleState.value
@@ -528,7 +529,7 @@ fun DuelTable(h: TableHost, duels: Duels, game: DuelGame, layout: DuelLayout, vi
                 // score is that score's toggle, which closes it already.
                 duels.lpPad?.let { seat ->
                     val onScore = layoutNow.score[seat]?.contains(x0, y0) == true
-                    if (!onScore && !lpPadSlot(layoutNow, seat, touchNow).contains(x0, y0)) duels.lpPad = null
+                    if (!onScore && !lpPadSlot(layoutNow, seat, touchNow, lettersNow).contains(x0, y0)) duels.lpPad = null
                 }
                 // The Shortcut window asks (Phase D §5¾): the table answers it and does nothing else — no drag, no verb. A press on
                 // the window itself is its chips'.

@@ -310,7 +310,8 @@ fn ask_delete(app: &mut App, id: &str) {
     let id = id.to_string();
     app.open_dialog(Confirm {
         title: "Delete deck".into(),
-        words: format!("\u{201c}{name}\u{201d} will be removed from this computer. This cannot be undone."),
+        words: format!("\u{201c}{name}\u{201d} will be removed from this computer. This cannot be undone.")
+            + crate::sync::deletes_too(app),
         does: "Delete the deck".into(),
         width: 384.0,
         deed: std::rc::Rc::new(move |app: &mut App| {

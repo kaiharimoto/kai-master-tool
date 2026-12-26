@@ -354,6 +354,26 @@ fn r62_the_later_of_two_stands_though_it_was_so_before() {
 - Reviewer C's list: played are 1, 2, 5 (one deleted, moved, or edited there), 7 (none here), 8, 9 (more than one trip through the older app) and 10.
   3 does not arise, since no version is asked for. 4 and 14: no such field. 6: `three_versions.rs` (one within `duel`).
   11, 12 but for decks, and 13 are not played.
-- **Found**: a setting that may be empty, cleared on one device, is not cleared on the other, in both apps (`applied` puts in what is there and
-  never takes out what is not): Material turned off, no default deck. The other's next change then brings it back.
-  `a_setting_cleared_is_cleared_there`, ignored.
+- **B1088, mended in Rust alone** (Kotlin's half was taken out again: an older app beside it brought settings back): a setting that may be empty, cleared on one device, is cleared on the other. `SyncedPrefs.MAY_BE_EMPTY` names each with a
+  neighbour that every app that knows it writes always: the neighbour there and the setting not is cleared, neither there is an older app.
+  Rust fills in what an older app left out before it applies, the neighbour too, so there the three are looked at first
+  (`with_unknown`); without that the random plays lose Material (seen). They follow `look` now, with an older app that knows no look.
+
+# rust-work/r62-book: random inputs once there is no Kotlin, and B1096 to B1098
+
+- **Two of the four rules stood already** in `neue-lanes/tests/hurt/main.rs`: no panic, and a time and a size, over every lane. `hurt/again.rs` has the
+  other two, over 120 readers of `neue-core`: what is written of what was read reads as the same, and the unknown fields each keeps are named.
+- **A new reader**: `every_reader_that_writes_is_here` finds a file with a public `read`/`decode`/`parse` of a text and a `write`/`encode`/`text`/`line`
+  that gives one. It gets a line in `READERS`, with the lanes that hold samples of its own (`which_lanes`, ignored, says them), or in `NO_PAIR`.
+- `KNOWN` has what is found and stays: a number no document can hold (B1097). `SETTLES` has three readers whose own words change once and
+  then stand, on words the app never made.
+- **The long share** (`for_long`) is the lanes that read what comes from outside, and every reader. The other lanes at 2,000 each were looked at
+  one by one: what they said was the app's own numbers made bad (a card's name of 100,000 letters, a window without an end, a runner that
+  feeds a text five letters at a time). Two are not that and are not mended, both by a number no app writes: a zone's index at the very
+  largest number stops the app as the Spotlight names the place (`duel/text/notation.rs:101`, Kotlin's goes round to the least), and a
+  duel's record that says nobody goes first stops the search of a turn (`fx_chain.rs:88`).
+- **B1097**: `KeptNumbers` at the agent loop and at the server the command-line apps ask. A document of our own is not changed.
+- **B1098**: ten kinds of document. Those whose text cannot fail (whole numbers, words, switches) still answer with a text alone, and stand in
+  `EMPTY_TEXTS` with why (`hurt/again.rs`): a new place that takes a failed text for an empty one fails there.
+- **A conversation that could not be saved** is said by its name, in both apps: `UnkeptConversationTest` (Kotlin), `ai_panel.rs` and
+  `talks.rs` (Rust: the note, the waking, once until one is kept again).

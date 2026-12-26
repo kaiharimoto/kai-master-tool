@@ -399,7 +399,8 @@ fn read_legacy(patterns: Option<&Object>) -> DeckSiding {
     DeckSiding { matchups }
 }
 
-/// `SidingCodec.write`: `extended` with the siding key rewritten after the others, or removed when there is none.
+/// `SidingCodec.write`: `extended` with the siding key rewritten after the others, or removed when there is none. Beside the legacy
+/// tool's plans an empty one is written, or they would be read again (B1096).
 #[must_use]
 pub fn write(extended: Option<&Object>, siding: &DeckSiding) -> Option<Object> {
     let mut out = Object::default();
@@ -408,7 +409,8 @@ pub fn write(extended: Option<&Object>, siding: &DeckSiding) -> Option<Object> {
             out.put(key, value.clone());
         }
     }
-    if !siding.matchups.is_empty() {
+    let legacy = read_legacy(out.get(LEGACY).and_then(Element::as_object));
+    if !siding.matchups.is_empty() || !legacy.matchups.is_empty() {
         out.put(KEY, node(siding));
     }
     (!out.is_empty()).then_some(out)

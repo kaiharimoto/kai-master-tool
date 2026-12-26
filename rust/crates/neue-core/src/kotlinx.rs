@@ -78,6 +78,13 @@ impl std::fmt::Display for Failure {
     }
 }
 
+/// Its words, for who says why nothing was written.
+impl From<Failure> for String {
+    fn from(why: Failure) -> Self {
+        why.to_string()
+    }
+}
+
 impl std::error::Error for Failure {}
 
 /// A type kotlinx reads and writes.
