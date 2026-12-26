@@ -188,3 +188,6 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
   finger since `db121d657` (B1052), and those pictures were older. Left open: the deck goes under the dock's paper the moment phone zen
   is left, and glides back cut; a plate's height is its row's, so two rows may differ.
 - **B1195's two wishes** wait for after the switch, on the lead's word.
+- **B1200** was read by critic A: yes, nothing to change.
+- **B1192 for a person's own table** (`de841f7c9` Rust, `b171c7822` Kotlin on `rust-work/r62-book`): agreed to, read and played, a guest's
+  drag over the network too. Left with its builder: `m h1 fz` is still told "That zone is taken", in both by reading.
