@@ -12,7 +12,7 @@ use neue_core::ydk::deck_file;
 use neue_kit::text::Caret;
 use neue_pages::menus::{Ask, From};
 use neue_pages::reader::shelf::Books;
-use neue_pages::shell::pasting;
+use neue_pages::shell::{App, Note, pasting};
 use neue_pages::{backups, imports, installers, study, sync, webs};
 use neue_profile::DataRoot;
 use skia_safe::{AlphaType, ColorType, Data, EncodedImageFormat, ImageInfo, images};
@@ -134,6 +134,8 @@ pub enum Answer {
     Opened(Opens, String, Result<Vec<u8>, String>),
     /// A folder was chosen.
     Folder(std::path::PathBuf),
+    /// The file or the folder at this place was not opened: what opens one here started, and failed.
+    Unopened(std::path::PathBuf),
     /// A file was written: what for, the name it was given, or why it could not be.
     Saved(Saves, String, Result<(), String>),
 }
@@ -161,7 +163,8 @@ pub trait System {
     /// The same of a copy of the file at `from`, as a document's; it is copied as it is and never held whole.
     fn keep(&mut self, name: &str, from: PathBuf);
 
-    /// The file or the folder at `path`, one of the app's own, opened by the system, or why it could not be.
+    /// The file or the folder at `path`, one of the app's own, opened by the system, or why it could not be. What starts and
+    /// fails answers [`Answer::Unopened`] later, as it does for [`Self::reveal`].
     fn open_own(&mut self, path: &Path) -> Result<(), String>;
 
     /// Words put on the clipboard, or why they could not be.
@@ -242,9 +245,9 @@ impl Host {
             Ask::ChooseFindings => self.opening(system, Opens::Findings),
             Ask::OpenGuide { html, finish, tuner } => self.show_guide(system, &html, finish.as_deref(), tuner),
             Ask::DataFolder => {
-                let shown = self.app.folder.as_ref().map(|folder| system.reveal(folder));
-                if let Some(Err(why)) = shown {
-                    self.app.note(format!("The data folder could not be opened: {why}"));
+                let folder = self.app.folder.clone();
+                if let Some(folder) = folder.filter(|folder| system.reveal(folder).is_err()) {
+                    self.unopened(PathBuf::from(folder.describe()));
                 }
             }
             Ask::OpenInstaller(name) => {
@@ -279,8 +282,8 @@ impl Host {
                 system.keep(&name, from);
             }
             Ask::Show(path) => {
-                if let Err(why) = system.open_own(&path) {
-                    self.app.note(format!("It could not be opened: {why}"));
+                if system.open_own(&path).is_err() {
+                    self.unopened(path);
                 }
             }
             Ask::Copy { text, said } => match system.copy(&text) {
@@ -379,6 +382,17 @@ impl Host {
         system.open(what);
     }
 
+    /// The system opened nothing at `path`: said with its place, to be copied, since it is the only way a person has to some of
+    /// them (B1191).
+    fn unopened(&mut self, path: PathBuf) {
+        let place = path.display().to_string();
+        let name = path.file_name().filter(|_| !path.is_dir()).map(|name| name.to_string_lossy().into_owned());
+        let what = name.unwrap_or_else(|| "The folder".into());
+        let words = format!("{what} could not be opened. It is at {place}");
+        let copies = move |app: &mut App| app.asked.push(Ask::Copy { text: place.clone(), said: "Copied".into() });
+        self.app.notes.say(Note::new(words).with("Copy", copies).lasting(12_000));
+    }
+
     /// A guide's page written to the preview's own folder with its artwork's tuner beside it, and one of them opened in the
     /// browser. The last few have a folder each, so a later one never takes the tuner an open page links to.
     fn show_guide(&mut self, system: &mut dyn System, html: &str, finish: Option<&str>, tuner: bool) {
@@ -412,6 +426,12 @@ impl Host {
 
     /// How a dialog ended: the file opened made the builder's deck or a card's picture, or the one written said so.
     pub fn answered(&mut self, answer: Answer) {
+        // No dialog's end: one may stand meanwhile.
+        if let Answer::Unopened(path) = answer {
+            self.unopened(path);
+            self.invalidate();
+            return;
+        }
         self.dialog = false;
         // Whoever closed it is there.
         self.app.ambient.input(self.now());
@@ -425,7 +445,7 @@ impl Host {
             self.invalidate();
         }
         match answer {
-            Answer::Closed => return,
+            Answer::Closed | Answer::Unopened(_) => return,
             Answer::Nowhere => self.app.note(
                 "This system has nothing to choose a file with. Install zenity, or your desktop's own portal \
                  (xdg-desktop-portal), and try again.",

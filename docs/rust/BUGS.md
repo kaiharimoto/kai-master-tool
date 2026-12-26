@@ -18,6 +18,7 @@ Kotlin app and in the Rust one, most serious first. It is brought up to date wit
 Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 
 **In the Rust app: 43.** The row of each says the rest, and why some wait on purpose.
+**In the Rust app: 41.** The row of each says the rest, and why some wait on purpose.
 
 *Serious*
 
@@ -45,6 +46,7 @@ Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 *Small*
 
 - **B1191** Settings › Diagnostics & performance › Data folder › Open does nothing and says nothing where the system opens no folder
+- **B1065** On a phone a monster's ATK and DEF do not both fit the plate under its card, and the second is cut
 - **B1068** A match of Ai against Ai is played by typing, and its table holds what is typed to no rule that is counted
 - **B1069** In a match between two seats of Ai's, and on the ladder, two monsters of equal ATK fight and only the attacker is destroyed
 - **B950** Some fifty sentences send to places Settings does not have
@@ -545,7 +547,7 @@ These need odd input, or are only words.
 
 | No. | What happens | Where | Fixed? |
 | --- | --- | --- | --- |
-| B1191 | Settings › Diagnostics & performance › Data folder › Open does nothing and says nothing where the system opens no folder: `Platform.open` lets every failure go, so do Ai's folder, the offline art's and a take's. It is the only way a person has to the `recovered` folder. To mend: say that the folder could not be opened, with its place, which can then be copied. The Rust app says so where the program that opens folders cannot be started, and not where it starts and fails, which is Linux's `xdg-open` with no file manager. | `platform/Platform.jvm.kt`; `neue-app/src/system.rs` (`start`) | Open in both |
+| B1191 | Settings › Diagnostics & performance › Data folder › Open does nothing and says nothing where the system opens no folder: `Platform.open` lets every failure go, so do Ai's folder, the offline art's and a take's. It is the only way a person has to the `recovered` folder. To mend: say that the folder could not be opened, with its place, which can then be copied. The Rust app says so where the program that opens folders cannot be started, and not where it starts and fails, which is Linux's `xdg-open` with no file manager. | `platform/Platform.jvm.kt`; `neue-app/src/system.rs` (`start`) | Mended in Kotlin and in Rust: where the system opens nothing, that is said with the place, which *Copy* puts on the clipboard, for the data folder, Ai's, the offline art's, a take's and its video; what opens folders is judged by how it ends, for ten seconds, off the window's thread (Windows' own says nothing by it). On Android, where a place is no use, that no Files app would show it. Tests: `FolderNotOpenedTest`, `the_data_folder_is_shown_where_there_is_one`, `what_starts_and_fails_is_told_and_what_opens_is_not` |
 | B203 | The longer a duel's log, the slower every frame of the table, since all its lines are laid out each time: 4 ms at 100 entries, 15 ms at 1,000, 34 ms at 2,000 and 78 ms at 4,000 (a shipped build, on a cloud machine). Each move also writes the whole duel to its file before the window goes on: 11 ms at 1,000 entries, 52 ms at 4,000. A match is a few hundred entries, so few will feel it; a table left in play all day may. Measured, not seen by a person. | `neue-pages`, `pages/duel/log.rs` (`rail`); `pages/duel/duels.rs` (`save`) | Mended. Rust alone had it. |
 | B510 | A process that ended while writing a file leaves half of it under a name with its own number in it. A later process given the same number could not write that file at all. | `neue-profile/src/lib.rs` (`write`) | Rust only. Mended on hunt/platform |
 | B511 | On Android, each time the activity is made again in one process, four more threads that fetch pictures wait for ever. | `neue-android/src/fetch.rs` | Rust only. Mended on hunt/platform, not run |
