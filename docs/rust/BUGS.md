@@ -17,7 +17,7 @@ Kotlin app and in the Rust one, most serious first. It is brought up to date wit
 
 Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 
-**In the Rust app: 43.** The row of each says the rest, and why some wait on purpose.
+**In the Rust app: 42.** The row of each says the rest, and why some wait on purpose.
 
 *Serious*
 
@@ -69,10 +69,6 @@ Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 - **B1164** A deck deleted on one device while the place seems empty to another (a server's disk not mounted, a list that came short) comes back on every device
 - **B1169** A WebDAV server that lists names in capitals
 - **B1236** A deck changed on two devices that settle it in the same moment
-
-*In tests, CI and tools*
-
-- **B1273** A message sent to Ai while it works waits in a queue that nothing wrote down
 
 **In the Kotlin app alone, or in its tests: 68.** They go when it does: B514, B352, B963, B964, B965, B967, B969, B1104, B1105, B1106, B1111, B1118, B1120, B1121, B1122, B204, B550, B558, B574, B26, B27, B28, B610, B814, B1127, B86, B56, B77, B80, B98, B101, B155, B991, B175, B188, B191, B192, B605, B615, B642, B650, B652, B653, B662, B675, B676, B677, B690, B691, B692, B694, B716, B874, B755, B940, B861, B862, B882, B1241, B1272, B1103, B63, B64, B65, B66, B67, B90, B619.
 
@@ -984,13 +980,13 @@ These need odd input, or are only words.
 | B791 | Photo beside Ai's box does nothing, and says nothing, once the camera was refused for good. | `MainActivity.kt` (`photo`); Rust `neue-android/src/asks.rs` | Mended in both. [More](bugs/B791.md) |
 | B792 | Cards whose pictures failed with no network stay names after it is back, for as long as they are on the screen. | `cards/NeueCard.kt`; Rust `neue-pages/src/faces.rs`, `neue-host/src/lib.rs` (`asks_again`) | Mended in Rust. Open in Kotlin. [More](bugs/B792.md) |
 | B793 | Over a soft keyboard Ai's greeting is squeezed into what is left of the panel, and what does not fit cannot be reached. | `neue/ai/AiChat.kt` (`Greeting`); Rust `neue-pages/src/ai/` | Mended in both. [More](bugs/B793.md) |
-| B1273 | A message sent to Ai while it works waits in a queue that nothing wrote down: ended there (by Android out of sight, by an update handed to its installer, by a crash), the app opened again without it and said nothing. Closed properly, it was kept. | `core/ai/Unsent.kt`, `neue/ai/AiQueue.kt`, `AiState.kt` (`keepUnsent`); `neue-pages/src/ai/unsent.rs`, `queue.rs` | Open in both: mended: written beside what is half written (B790) as it is queued, each with when, and back in the box as its conversation is opened. One the conversation holds from then on was told, and is not given back as well. An older app passes the new key over, and lets go of it. Pictures are not kept, as there. Held by `UnsentTest`, `UnsentKeptTest`; `neue-runs/src/whole_tests.rs` |
 
 
 ## Fixed
 
 | What happened | Where | Fixed in |
 | --- | --- | --- |
+| A message sent to Ai while it works waits in a queue that nothing wrote down: ended there (by Android out of sight, by an update handed to its installer, by a crash), the app opened again without it and said nothing (B1273). Closed properly, it was kept. | `core/ai/Unsent.kt`, `neue/ai/AiQueue.kt`, `AiState.kt` (`keepUnsent`); `neue-pages/src/ai/unsent.rs`, `queue.rs` | Fixed in both: written beside what is half written (B790) as it is queued, each with when, and back in the box as its conversation is opened. One the conversation holds from then on was told, and is not given back as well. An older app passes the new key over, and lets go of it. Pictures are not kept, as there. Held by `UnsentTest`, `UnsentKeptTest`; `neue-runs/src/whole_tests.rs` |
 | On an upright phone whose dock is at Pool, *Show* in Legality closes the drawer and shows nothing: the deck lies under the pool (B1246). | `builder/LegalityRules.kt`; `neue-pages/src/legality.rs` | Fixed in both: the dock goes to Split. Tests: `aCardShownIsSeenWhereThePoolCoversTheDeck`, `a_card_shown_is_seen_on_a_phone_whose_pool_covers_the_deck` |
 | *Ai and combos* fills a phone and has nothing on it that closes it; only Android's Back does (B1247). | `duel/DuelAi.kt`; `pages/duel/combos.rs` | Fixed in both: it has *Done* on a phone. Tests: `aPhonesDialogHasAWayOutOfIt`, `a_phones_dialog_has_a_way_out_of_it` |
 | A turn ended, or a phase left, with an attack's battle not applied lets the battle go without a word, on the desk too (B1248). | `duel/Duels.kt`, `duel/DuelChrome.kt`; `pages/duel/duels.rs` | Fixed in both: it goes on, and the note says what was not applied and that Undo goes back to it. Nothing is said of one let go with its cross, nor yet at a table of two devices. Tests: `aBattleLeftUnappliedIsSaidAsItsPhaseEnds`, `a_battle_left_unapplied_is_said_as_its_phase_ends` |
