@@ -679,7 +679,7 @@ class Years:
                     # What was gone back to is no change to one who never saw what came after, and went on from it.
                     if path not in self.back:
                         self.lost(path, f"{name} is {what}: {holds}, and what was last said of it {sorted(map(str, last))}")
-                elif holds is None and last != {None} and ident is None:
+                elif holds is None and last != {None} and ident is None and path not in self.back:
                     self.lost(path, f"{name} is gone, and {sorted(map(str, last - {None}))} was written by one who did not know")
                 if path.startswith("decks/"):
                     lost = [each for each in last if each is not None and each not in decks]
