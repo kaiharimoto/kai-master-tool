@@ -164,7 +164,7 @@ pub fn again(l: &Lounge, id: &str, raw: &str) -> String {
     }
     let base = if shown.is_empty() { "Guest" } else { &shown };
     let taken = |name: &str| l.members.iter().any(|m| m.id != id && kotlin::equals_ignore_case(&m.nick, name));
-    (2..).map(|n| format!("{base} {n}")).find(|name| !taken(name)).unwrap_or_default()
+    (2..=MAX_MEMBERS + 1).map(|n| format!("{base} {n}")).find(|name| !taken(name)).unwrap_or_default()
 }
 
 /// `LoungeRules.apply(l, ask)`: the lounge after it.
@@ -464,7 +464,7 @@ fn answer_swap(l: &Lounge, by: &str, yes: bool) -> Answer {
 }
 
 fn seat_ai(l: &Lounge, a: &SeatAi) -> Answer {
-    let m = l.member(&a.by).ok_or(JOIN_FIRST)?;
+    let host = l.member(&a.by).is_some_and(|m| m.host);
     let r = room_of(l, &a.by)?;
     let (at, s) = usize::try_from(a.seat).ok().and_then(|i| r.seats.get(i).map(|s| (i, s))).ok_or(NO_SEAT)?;
     if !a.on {
@@ -474,7 +474,7 @@ fn seat_ai(l: &Lounge, a: &SeatAi) -> Answer {
         if r.playing {
             return no("A duel is on: Ai stands up after it");
         }
-        if r.siding() && !m.host && s.ai_deck_of.as_ref() != Some(&m.id) && r.seated(&m.id).is_none() {
+        if r.siding() && !host && s.ai_deck_of.as_ref() != Some(&a.by) && r.seated(&a.by).is_none() {
             return no("A match is on: its players, or whoever sat Ai down, stand it up");
         }
         return in_room(l, &r.id, |r| r.seats[at] = Seat::default());
