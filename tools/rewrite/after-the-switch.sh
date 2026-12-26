@@ -221,7 +221,7 @@ WALKS = {"window-walk.py", "window-walk.ps1", "window-duel.py", "operator-walk.p
          "power_cut.py", "ten-minutes.py", "long-use.py", "made-up-model.py", "hands.py", "first-start.sh", "forget.ps1", "as-somebody.ps1", "letters-walk.ps1", "webdav-servers.sh"}
 for file in git("ls-files", "tools/rewrite").splitlines():
     name = Path(file).name
-    to = "release" if name.startswith("switch-") or name in ("ffmpeg-linux.sh", "gradle-again.sh", "slow.sh") else "walk" if name in WALKS else None
+    to = "release" if name.startswith("switch-") or name in ("ffmpeg-linux.sh", "gradle-again.sh", "maven.sh", "maven-files.tsv", "slow.sh") else "walk" if name in WALKS else None
     if to:
         move(file, f"tools/{to}/{name}")
         PATHS.append((file, f"tools/{to}/{name}"))
@@ -293,7 +293,7 @@ edit(release,
 # The trial of the switch stays for as long as somebody may still have the Kotlin app: this is the only thing that puts the newest
 # app over it. The app's last release is asked of GitHub, and its scripts of the core, whose words are the same.
 trial = f"{flows}/rust-switch-trial.yml"
-cut(trial, "      - uses: actions/setup-java@v4\n        with:\n          distribution: temurin\n          java-version: '21'\n      - uses: gradle/actions/setup-gradle@v4\n      - name: The update scripts", "  desk:\n")
+cut(trial, "      - uses: actions/setup-java@v4\n        with:\n          distribution: temurin\n          java-version: '21'\n      - uses: gradle/actions/setup-gradle@v4\n      # Maven Central", "  desk:\n")
 edit(trial,
      ("    name: The Kotlin app's newest installers and its scripts\n", "    name: The Kotlin app's last installers\n"),
      ("      - uses: actions/checkout@v4\n      - id: newest\n", "      - id: last\n"),
