@@ -35,6 +35,11 @@ pub struct Report {
 }
 
 impl Report {
+    /// Its window, once it is open.
+    pub fn shown(&self) -> Option<&Shown> {
+        self.shown.as_ref()
+    }
+
     /// The report of `trace`, from the preview `version`: what is shown is what Copy and Report take, and no more.
     pub fn new(trace: &str, version: &str) -> Self {
         Report {

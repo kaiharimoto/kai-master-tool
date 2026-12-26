@@ -10,7 +10,7 @@
 //! has used it (`neue_core::sync::own_place`); and a sign-in there comes back to this device alone ([`sign_in`]). Through none,
 //! two people on one network duel at a table ([`table`]), friends come in at the Lounge's door on this computer
 //! ([`lounge_door`]), to which Cloudflare's own program carries an address ([`tunnel`]), and the app answers whoever it let in
-//! at a door of its own ([`door`]). The person may ask whether that address of theirs is answered ([`knock`]).
+//! at a door of its own ([`door`]). A second start of the app asks the open one for its window ([`second_start`]). The person may ask whether that address of theirs is answered ([`knock`]).
 //!
 //! A course is read in the person's own browser ([`browser`]), which asks the course's site itself: this crate speaks to that
 //! browser alone, on this computer.
@@ -30,6 +30,7 @@ pub mod phone_link;
 pub mod places;
 pub mod releases;
 pub mod remote_server;
+pub mod second_start;
 pub mod sign_in;
 pub mod speech;
 pub mod table;

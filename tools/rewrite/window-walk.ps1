@@ -470,6 +470,36 @@ $steps = [ordered]@{
         Assert-Cards 7
         if ((Get-Written 'Deck name') -ne ('Walk' + [char]0xE9)) { throw "the deck is called $(Get-Written 'Deck name')" }
     }
+    # Started while it is open (B1125): its window comes up from the taskbar, from behind another and as it fills the screen, and the second
+    # start leaves by itself.
+    'second-start' = {
+        $window = Get-Window
+        $other = Start-Process notepad -PassThru
+        try {
+            $files = Wait-For 'the other window' { $w = [Hands]::Shown($other.Id); if ($w -ne [IntPtr]::Zero) { $w } }
+            foreach ($how in 'minimised', 'behind', 'filling the screen') {
+                if ($how -eq 'filling the screen') { Press-Key 'f11'; Start-Sleep -Seconds 1 }
+                if ($how -eq 'minimised') { [void][Hands]::ShowWindow($window, 6) }
+                [void](Wait-For "another window in front, $how" {
+                    [Hands]::Button(1)
+                    [void][Hands]::SetForegroundWindow($files)
+                    [Hands]::GetForegroundWindow() -eq $files
+                })
+                $began = Get-Date
+                $second = Start-Process -FilePath $Program -PassThru -NoNewWindow
+                [void]$second.Handle
+                if (-not $second.WaitForExit(20000)) { $second.Kill(); throw "${how}: the second start stays" }
+                if ($second.ExitCode -ne 0) { throw "${how}: the second start ended with $($second.ExitCode)" }
+                Write-Host ("      {0}: the second start left after {1:n1} s" -f $how, ((Get-Date) - $began).TotalSeconds)
+                [void](Wait-For "the window in front, $how" { [Hands]::GetForegroundWindow() -eq $window } 5)
+                Save-Picture "second-start-$(($how -split ' ')[0])"
+            }
+            Press-Key 'f11'
+            [void](Get-Shown 'Deck name' 'Edit')
+        } finally {
+            if (-not $other.HasExited) { $other.Kill() }
+        }
+    }
     # A backup made by hand, the deck changed and saved, and the backup put back: the deck is as it was.
     'backed-up'    = {
         $kept = { @(Get-ChildItem (Join-Path $data 'backups') -Filter '*.nmtbackup' -ErrorAction SilentlyContinue | Where-Object { $_.Length -gt 0 }) }

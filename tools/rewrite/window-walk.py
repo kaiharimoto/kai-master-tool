@@ -9,7 +9,7 @@ reader reads it (AT-SPI). Nothing in the program knows that it is walked.
     tools/rewrite/window-walk.py --out <folder> [--only step,step] [--keep]
 
 It needs: the seeder and the program built (in rust/, `cargo build -p neue-host --example seeded`, and then alone, or it opens no folder
-but a temporary one, `cargo build -p neue-app --bin neue-preview`), and Xvfb, openbox, xdotool, xclip, setxkbmap, ImageMagick's import, dbus-run-session, at-spi2-core with its GObject
+but a temporary one, `cargo build -p neue-app --bin neue-preview`), and Xvfb, openbox, xdotool, xclip, xprop, ip, setxkbmap, ImageMagick's import, dbus-run-session, at-spi2-core with its GObject
 bindings, GTK 3's, and the desktop portal with its GTK half. Its data folder is new and holds made-up cards alone.
 """
 
@@ -111,9 +111,11 @@ class Walk:
 
     def start(self, folder=None, words=(), more=None):
         env = dict(os.environ, NEUE_RS_DATA_DIR=str(folder or self.data)) | (more or {})
-        # No network at all: a room of its own with none in it, so nobody is asked for a made-up card's picture.
+        # No network at all: a room of its own with nothing in it but itself, which a second start asks (`second_start`), so nobody is
+        # asked for a made-up card's picture.
         # As itself: one that took itself for root would look for the person's folder in root's home, and may not.
-        alone = ["unshare", "--net"] if os.geteuid() == 0 else ["unshare", "--map-current-user", "--net"]
+        alone = ["unshare", "--net"] if os.geteuid() == 0 else ["unshare", "--map-current-user", "--keep-caps", "--net"]
+        alone += ["sh", "-c", 'ip link set lo up; exec "$0" "$@"']
         self.app = subprocess.Popen([*alone, PROGRAM, *words], env=env, stdout=self.log, stderr=self.log)
         wait("the window", self.window, 60)
         if self.listened:
@@ -136,6 +138,14 @@ class Walk:
     def front(self):
         """The program's window taken up again."""
         run("xdotool", "windowactivate", "--sync", wait("the window", self.window))
+
+    def again(self):
+        """The program started once more beside itself, in the same room: what it said, once it has left."""
+        room = ["nsenter", "-t", self.app.pid, "--net"] + ([] if os.geteuid() == 0 else ["--user", "--preserve-credentials"])
+        env = dict(os.environ, NEUE_RS_DATA_DIR=str(self.data))
+        said = subprocess.run([str(w) for w in [*room, PROGRAM]], env=env, capture_output=True, text=True, timeout=30)
+        assert said.returncode == 0, f"it ended with {said.returncode}: {said.stderr}"
+        return said.stderr
 
     def close(self):
         """Closed as a person closes it, by the window manager."""
@@ -622,6 +632,40 @@ def closed_and_opened(w):
     wait(f"the window at {was} (it is at {w.place_of()})", lambda: w.place_of() == was, 5)
 
 
+def second_start(w):
+    """Started while it is open (B1125): its window comes up from the taskbar, from behind another and as it fills the screen."""
+    ours, room = w.window(), w.out / "a file"
+    active = lambda: subprocess.run(["xdotool", "getactivewindow"], capture_output=True, text=True).stdout.strip()
+    # The last of them is the one on top.
+    top = lambda: int(run("xprop", "-root", "_NET_CLIENT_LIST_STACKING").split()[-1], 16)
+    room.write_text("made up")
+    other = subprocess.Popen([sys.executable, __file__, "--out", w.out, "--hands", room])
+    try:
+        files = wait("the other window", lambda: window_of(other.pid))
+        for how in ["minimised", "behind", "filling the screen"]:
+            if how == "filling the screen":
+                w.front()
+                w.key("F11")
+                wait("the whole screen", lambda: w.place_of() == (0, 0, *ROOM))
+            if how == "minimised":
+                run("xdotool", "windowminimize", "--sync", ours)
+                wait("it is put away", lambda: w.window() is None)
+            run("xdotool", "windowactivate", "--sync", files)
+            wait("another window in front", lambda: active() == files and top() == int(files))
+            began = time.monotonic()
+            said = w.again()
+            assert "already open, and its window shown" in said, f"{how}: {said!r}"
+            assert time.monotonic() - began < 6, f"{how}: it left after {time.monotonic() - began:.1f} s"
+            wait(f"the window in front, {how}", lambda: active() == ours and top() == int(ours), 5)
+            w.picture(f"second-start-{how.split()[0]}")
+        w.key("F11")
+        wait("the window as it was", lambda: w.place_of() != (0, 0, *ROOM))
+    finally:
+        other.kill()
+        other.wait()
+    w.shown("Deck name", "entry")
+
+
 def input_method(w):
     """Korean made by an input method, in the middle of a field, and the keys plain again where no field has them."""
     if not shutil.which("ibus-daemon"):
@@ -682,6 +726,7 @@ STEPS = [
     narrow,
     left_alone,
     closed_and_opened,
+    second_start,
     input_method,
 ]
 
