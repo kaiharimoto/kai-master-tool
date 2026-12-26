@@ -872,6 +872,13 @@ impl BuilderState {
         (stops, issues.len() - stops)
     }
 
+    /// How many cards the Main Deck still needs, while that is all that is wrong with the deck. Not Kotlin's, which says
+    /// "1 issue" of a deck being built (`docs/usability/first-deck.md`).
+    pub fn short_by(&self) -> Option<usize> {
+        let least = DeckSection::Main.min_size();
+        (self.failing().0 == 1 && self.deck.main.len() < least).then(|| least - self.deck.main.len())
+    }
+
     /// The deck's Genesys points, while Genesys is played.
     pub fn points(&self) -> Option<i32> {
         self.rules().points(&self.deck, |id: CardId| self.cards.by_id(id)).map(|result| result.points)
@@ -884,6 +891,9 @@ impl BuilderState {
             return (waits.to_string(), None);
         }
         let (rules, points) = (self.rules(), self.points());
+        if let Some(short) = self.short_by() {
+            return (format!("Needs {short} more"), rules.tag(points).map(|tag| format!("\u{b7} {tag}")));
+        }
         let words = match self.failing() {
             (0, 0) => return (format!("Legal in {}", rules.short(points)), None),
             (1, _) => "1 issue".to_string(),
@@ -1833,7 +1843,13 @@ fn search_line(kit: &Kit, state: &BuilderState, placeholder: &str, width: i32) -
         let filters = kit.action(&filters_words, filters).pressing(Press::new(FILTERS).caption(filters_does));
         let advanced = kit.action("Advanced", opens).pressing(advanced);
         // A phone's pool is put away by its dock; a tablet's Hide is first, and its Advanced under Filters.
-        let slash = kit.has_keys().then(|| kit.keys("/"));
+        // The key that comes here; once here and typing, the way to begin again.
+        let typed = !state.query.is_empty() && (state.form.touch() || state.search_focused);
+        let slash = if typed {
+            Some(kit.action("Clear", ActionStyle::default()).pressing(Press::new(CLEAR).caption("Clear the search")))
+        } else {
+            kit.has_keys().then(|| kit.keys("/"))
+        };
         let (first, then) = match state.form {
             Form::Desk => (None, vec![filters, advanced, hide]),
             Form::Tablet => (Some(hide), vec![filters]),
@@ -2561,8 +2577,15 @@ fn section_pane(
         stays += 1;
     }
     let empty = ids.is_empty().then(|| {
-        let quick = (section.section == DeckSection::Side) == state.prefs.pool_to_side;
-        kit.words(desk_words::empty_section(state.form.touch(), quick), false, true).outside(vec![zen.quiet()])
+        let (name, how) = empty_words(state, section.section);
+        let words = vec![kit.label(name, false), kit.words(how, false, true)];
+        // A phone's extra and side decks are a small card tall: one line.
+        let words = if state.form.phone() && section.section != DeckSection::Main {
+            Node::row(kit.px(8.0), Bias::CENTER, words)
+        } else {
+            Node::column(kit.px(4.0), Bias::CENTER, words)
+        };
+        words.outside(vec![zen.quiet()])
     });
     // The card the bump is over is drawn above its neighbours, so its lift is never tucked under the next one along.
     let over = Over(lean::under_the_bump(&state.lean), stays);
@@ -2595,6 +2618,28 @@ fn section_pane(
         .outside(if highest > 0 { vec![Modifier::Above(highest)] } else { Vec::new() })
 }
 
+/// An empty section's name, and how a card gets there. Kotlin's (`emptySection`) names none of the three, and says the same
+/// words of two (`docs/usability/first-deck.md`). With cards in it a section is known on sight, and says nothing.
+fn empty_words(state: &BuilderState, section: DeckSection) -> (&'static str, &'static str) {
+    let touch = state.form.touch();
+    let to_side = state.prefs.pool_to_side;
+    let quick = desk_words::empty_section(touch, true);
+    // Where the quick add goes to the other: Shift sends it here, and a finger has the switch.
+    let (aside, back) = if touch {
+        ("Turn on Side, then double-tap a card", "Turn off Side, then double-tap a card")
+    } else {
+        (desk_words::empty_section(touch, false), desk_words::empty_section(touch, false))
+    };
+    match section {
+        DeckSection::Main => ("Main Deck", if to_side { back } else { quick }),
+        DeckSection::Extra if to_side => ("Extra Deck", back),
+        DeckSection::Extra if touch => ("Extra Deck", "Its monsters come here by themselves"),
+        DeckSection::Extra => ("Extra Deck", "Fusion, Synchro, Xyz and Link monsters come here by themselves"),
+        DeckSection::Side if to_side => ("Side Deck", quick),
+        DeckSection::Side => ("Side Deck", aside),
+    }
+}
+
 /// What a pointer can be over on the page, by the names its boxes are given: a card, by `card:pool:<row>` or
 /// `card:<section>:<position>`.
 pub const TARGET: &str = "card:";
@@ -2621,6 +2666,8 @@ pub const FILTER: &str = "pool:filter:";
 
 /// The pool's search field.
 pub const SEARCH: &str = "field:search";
+/// The word beside it that empties it.
+pub const CLEAR: &str = "pool:clear";
 
 /// An upright phone's dock's stops (`dock:PEEK`, `dock:HALF`, `dock:FULL`): a finger's tap moves the dock there.
 pub const DOCK: &str = "dock:";

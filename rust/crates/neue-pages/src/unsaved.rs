@@ -69,8 +69,14 @@ pub(crate) fn new_deck(app: &mut App) {
     }
 }
 
+/// A new deck begun, the one before it kept, and said where: strangers were not sure that it was.
 fn begin(app: &mut App) {
-    app.builder.new_deck();
+    let state = &mut app.builder;
+    let kept = (state.deck_id.is_some() && !state.dirty).then(|| library::named(&state.name).to_string());
+    state.new_deck();
+    if let Some(name) = kept {
+        state.say_undo(format!("Started a new deck. \u{201c}{name}\u{201d} is kept in Decks."));
+    }
     app.go(PageId::Builder, None);
 }
 
