@@ -1,0 +1,68 @@
+diff --git a/app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/SwarmOnPathTest.kt b/app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/SwarmOnPathTest.kt
+index a03bfe2844..cd0a464f32 100644
+--- a/app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/SwarmOnPathTest.kt
++++ b/app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/SwarmOnPathTest.kt
+@@ -589,4 +589,23 @@ class SwarmOnPathTest {
+             h.ai.crews.stop(crew)
+         }
+     }
++
++    @Test
++    fun probeACampaignPutBackWithItsDeckIsJudgedAgain() = runBlocking {
++        val h = TestHolders.make(scope)
++        on(h)
++        val deck = "deck-back-" + UUID.randomUUID().toString().take(6)
++        suspend fun kept() = h.deps.deckRepository.save(deck, deck, Deck(List(40) { CardId(12580477) }, emptyList(), emptyList()))
++        kept()
++        val c = atRest(h, deck)
++        h.deps.deckRepository.delete(deck); h.deckGone(deck)
++        // A backup put the deck back, and its campaign, which the person goes on with.
++        kept()
++        h.swarm.campaigns.resume(c.id)
++        val d = principleDraft(c, deck, DraftState.WAITING)
++        h.swarm.saveDraft(d)
++        val said = h.swarm.judge(c.id, d.id)
++        h.swarm.campaigns.stop(c.id)
++        assertTrue("The deck was deleted" !in said, "SWARM: " + said)
++    }
+ }
+diff --git a/app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/ai/LessonLosesItsDeckTest.kt b/app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/ai/LessonLosesItsDeckTest.kt
+index a2b7a30b17..5b58f6538d 100644
+--- a/app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/ai/LessonLosesItsDeckTest.kt
++++ b/app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/ai/LessonLosesItsDeckTest.kt
+@@ -160,4 +160,35 @@ class LessonLosesItsDeckTest {
+         assertNull(h.ai.files.read(AiMemory.path(MemoryKind.GUIDE, lamps)))
+         assertNull(h.ai.files.read(PlaybookPaths.of(lamps)))
+     }
++
++    @Test
++    fun probeTheBookOfADeckThatIsGone() = app { h, _ ->
++        val lamps = h.kept("Lamps")
++        h.ai.session = AiSession("l1", mode = AiSession.MODE_WRITE, deckId = lamps, deckName = "Lamps", createdAt = 1, updatedAt = 1)
++        val first = h.ai.host.run(Part.ToolUse("t0", "reader_guide", buildJsonObject { put("action", "set_outline"); putJsonArray("chapters") { add(buildJsonObject { put("title", "How it opens"); put("summary", "The first turn.") }) } }))
++        assertTrue(!first.isError && h.ai.files.read(com.kaiharimoto.mastertool.core.ai.report.book.GuideBook.path(lamps)) != null, "FIRST " + first.content)
++        h.deps.deckRepository.delete(lamps)
++        h.deckGone(lamps)
++        val said = h.ai.host.run(Part.ToolUse("t1", "reader_guide", buildJsonObject { put("action", "set_outline"); putJsonArray("chapters") { add(buildJsonObject { put("title", "How it opens"); put("summary", "The first turn.") }) } }))
++        val path = com.kaiharimoto.mastertool.core.ai.report.book.GuideBook.path(lamps)
++        assertNull(h.ai.files.read(path), "BOOK: " + said.content); assertEquals("", said.content)
++    }
++
++    @Test
++    fun probeTheReviewOfALessonWhoseDeckIsGone() = app { h, model ->
++        val lamps = h.kept("Lamps")
++        val guide = AiMemory.path(MemoryKind.GUIDE, lamps)
++        h.ai.files.write(guide, "# Guide\n\n- Go second.\n")
++        h.learns(lamps, model)
++        withContext(Dispatchers.Main) {
++            h.ai.tuneBefore = h.ai.reviewSnapshot()
++            h.deps.deckRepository.delete(lamps)
++            h.deckGone(lamps)
++            h.ai.completeTuning()
++        }
++        val listed = h.ai.review.orEmpty().map { it.path }
++        withContext(Dispatchers.Main) { if (h.ai.review != null) h.ai.undoReview() }
++        assertNull(h.ai.files.read(guide), "REVIEW listed $listed, and its Undo wrote the guide again")
++        assertTrue(guide !in listed, "REVIEW listed $listed")
++    }
+ }
