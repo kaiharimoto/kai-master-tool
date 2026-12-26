@@ -79,6 +79,10 @@ private fun AiState.snapshot(): Map<String, String?> {
     return paths.associateWith { path -> try { files.readToChange(path) } catch (e: UnreadableFile) { UNREAD } }
 }
 
+/** [path] was written since the person opened it, and what they typed cannot be laid beside that. */
+class ChangedMeanwhile(path: String) :
+    UnreadableFile(path, said = "$path was changed since you opened it, so yours was not written over that. Copy your words, open it again and put them in.")
+
 /** What a snapshot holds for a file that could not be read when it was taken: no text any file has. */
 private const val UNREAD = "\u0000unread"
 
@@ -96,6 +100,8 @@ private fun bothRead(before: Map<String, String?>, after: Map<String, String?>):
 fun AiState.saveByHand(path: String, loaded: String?, text: String) {
     val isMemory = path.endsWith(".md") && !Skills.isPath(path)
     val now = files.readToChange(path)
+    // A skill is one piece of writing: two changes to it are not laid together, so the later one is stopped and said (B1314).
+    if (!isMemory && now != null && now != loaded) throw ChangedMeanwhile(path)
     // One the person cleared is a line break and not nothing: sync takes a file with nothing in it for one a power cut left (B1265).
     files.write(path, (if (isMemory) MemoryReview.merge(loaded, now, text) else text).ifEmpty { "\n" })
     val baseline = tuneBefore?.takeIf { it[path] != UNREAD } ?: return
