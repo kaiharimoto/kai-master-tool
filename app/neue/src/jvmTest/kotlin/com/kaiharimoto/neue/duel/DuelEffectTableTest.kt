@@ -3,6 +3,16 @@ package com.kaiharimoto.neue.duel
 import com.kaiharimoto.neue.effects.goldfishKit
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
+import com.kaiharimoto.mastertool.core.duel.effects.FxEngine
+import com.kaiharimoto.mastertool.core.duel.effects.FxEntry
+import com.kaiharimoto.mastertool.core.duel.effects.FxRead
+import com.kaiharimoto.mastertool.core.duel.effects.FxReport
+import com.kaiharimoto.mastertool.core.duel.effects.FxTrust
+import com.kaiharimoto.mastertool.core.duel.effects.FxFold
+import com.kaiharimoto.mastertool.core.duel.effects.FxPlay
+import com.kaiharimoto.mastertool.core.duel.effects.FxTable
+import com.kaiharimoto.mastertool.core.duel.effects.goldfish.GoldfishKit
+import com.kaiharimoto.mastertool.core.duel.search.Deciders
 import kotlinx.coroutines.delay
 import com.kaiharimoto.mastertool.core.duel.DuelPrefs
 import com.kaiharimoto.mastertool.core.duel.effects.FxSource
@@ -310,6 +320,14 @@ class DuelEffectTableTest {
         begun()
         d.game = game.copy(header = game.header.copy(id = "another"))
         assertFalse(d.choosing)
+        // One move undone and another made in its place: a log as long, of another table.
+        d.game = game
+        assertTrue(d.act(DuelAction.Lp(0, delta = -100), 0))
+        val one = d.game!!
+        begun()
+        d.game = game.act(listOf(DuelAction.Lp(0, delta = -200)), 0).game
+        assertEquals(one.cursor, d.game!!.cursor)
+        assertFalse(d.choosing)
     }
 
     /** B614, the choices put to the person inside the other seat's move. */
@@ -338,6 +356,23 @@ class DuelEffectTableTest {
             assertTrue(part.open, "once")
             part.back()
             assertNull(alone.await())
+            // A zone it takes in one position only has no question after it, so its position is kept for none.
+            val only = asks(Decision.Zone(listOf(to), U.VELL_HAND, listOf(atk)))
+            assertTrue(part.placeIn(0))
+            assertEquals(listOf(0), only.await())
+            val asked = asks(Decision.Position(U.VELL_HAND, listOf(atk, def)))
+            assertTrue(part.open, "no zone asked for it")
+            part.back()
+            assertNull(asked.await())
+            // Nor is one whose move was let go before that question.
+            val gone = asks(Decision.Zone(listOf(to), U.VELL_HAND, listOf(atk, def)))
+            assertTrue(part.choosePosition(def) && part.placeIn(0))
+            assertEquals(listOf(0), gone.await())
+            part.moveOver()
+            val after = asks(Decision.Position(U.VELL_HAND, listOf(atk, def)))
+            assertTrue(part.open, "its move is over")
+            part.back()
+            assertNull(after.await())
             // Nor is it the answer to another effect's question of that card, nor to one asked once the table has moved.
             for (moved in listOf(false, true)) {
                 val again = asks(Decision.Zone(listOf(to), U.VELL_HAND, listOf(atk, def)))
@@ -349,6 +384,41 @@ class DuelEffectTableTest {
                 part.back()
                 assertNull(other.await())
             }
+        }
+    }
+
+    /**
+     * The person's choices inside a move of the app's own player's are places in the lists of the table they were given on: the
+     * table moved between two of them, the first is asked again.
+     */
+    @Test
+    fun aChoiceGivenOnAnotherTableIsAskedAgain() = runBlocking {
+        withContext(Dispatchers.Main) {
+            val h = TestHolders.make(CoroutineScope(SupervisorJob() + Dispatchers.Default))
+            val d = h.duel
+            val kit = GoldfishKit.of(FxTrust(FxSamples.scripts.associate { it.card to FxEntry(it.card, compiled = FxRead.Script(it), report = FxReport(it.card, emptyList())) }), FxSamples.cards)
+            val dealt = FxSamples.game(solo = false)
+            // The person's effect on the chain, which that player resolves.
+            val t = FxTable(dealt.state, FxFold.fold(dealt.header, dealt.played, kit.book, kit.facts, dealt.state), kit.book, kit.facts, dealt.header.seed)
+            val begun = assertIs<FxPlay.Done>(FxEngine.play(t, 0, FxMove.Activate(U.HERALD, "e1")) { q -> Deciders.first(q) })
+            d.game = dealt
+            assertTrue(d.act(begun.actions, 0, fx = begun.tags), "${d.problem}")
+            val part = d.shortcutPart
+            suspend fun <T : Any> until(what: String, found: () -> T?): T = withTimeout(20_000) {
+                while (found() == null) delay(5)
+                found()!!
+            }
+            suspend fun pick() = until("the pick") { part.question?.decision as? Decision.Cards }
+            suspend fun place() = until("the zone") { part.question?.decision as? Decision.Zone }
+            val made = async { TableDoor(h, 1, CueKind.PLAY, kit, DuelBrief.SELF, "search-v0").engine(FxMove.Resolve) { q, _ -> Deciders.first(q) } }
+            part.togglePick(pick().among.indexOf(U.VELL_HAND))
+            assertTrue(part.confirm())
+            assertEquals(U.VELL_HAND, place().card)
+            assertTrue(d.act(DuelAction.Lp(0, delta = -100), 0))
+            part.togglePick(pick().among.indexOf(U.VELL_GY))
+            assertTrue(part.confirm())
+            assertEquals(U.VELL_GY, place().card, "what is chosen now, not what was")
+            made.cancel()
         }
     }
 

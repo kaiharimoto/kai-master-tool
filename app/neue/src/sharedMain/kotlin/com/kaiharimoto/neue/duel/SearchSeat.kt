@@ -117,6 +117,7 @@ class SearchSeat internal constructor(private val h: NeueHolders) {
                 // reach, a replay over it or another duel in its place, made nothing of it: back at it, it is cued.
                 still = at.takeIf { door?.left != true && d.game?.let { now -> TableCue.looked(now, kind) } == at }
                 thinking = false
+                d.shortcutPart.moveOver()
             }
         }
     }

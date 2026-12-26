@@ -186,6 +186,9 @@ class DuelShortcuts constructor(private val d: Duels) {
 
     private var carried: Carried? = null
 
+    /** The other seat's move is over: what was chosen inside it answers nothing any more. */
+    fun moveOver() { carried = null }
+
     /** What [q] is answered with by the zone just chosen, on the table it was chosen on and of the effect that asked for it. */
     private fun settled(q: Decision): List<Int>? {
         val put = carried ?: return null
@@ -472,7 +475,7 @@ class DuelShortcuts constructor(private val d: Duels) {
         val q = question?.decision as? Decision.Zone ?: return false
         if (i !in q.among.indices) return false
         settles = position
-        carried = if (foreign != null) position?.let { Carried(q.card, q.effect, it, askedOn) } else null
+        carried = if (foreign != null && q.positions.size > 1) position?.let { Carried(q.card, q.effect, it, askedOn) } else null
         return answer(listOf(i))
     }
 
