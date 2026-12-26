@@ -3,6 +3,7 @@ If you sync, and one of your devices is older than 1.3.7 (computer) or 1.5.13 (p
 ## Your work is kept
 
 - **A deck you didn't save is copied as Neue closes**, when *Auto save* is off or the save doesn't come through, and when Neue closes after an error. The next time you open it, Neue says so, and *Open* puts the deck back on the builder as a deck of its own. The copy also stays in the `recovered` folder: Settings › Diagnostics & performance › Data folder › *Open*.
+- *Open* on that note stays in its place while other notes, such as one with *Undo*, come and go beside it.
 - **What you had half written to Ai is there again** when you open Neue and the conversation you wrote it in. So are messages that were waiting for Ai to finish. They stay on this device. Pictures you had added are not kept.
 - Neue waits a few seconds, as it closes, for Ai's last answer, a swarm you just stopped, the duel's last move and what you just set in Prep. One file that can't be written no longer takes the others with it.
 - The deck you asked for last is the one that opens. Before, one asked for earlier could take its place a moment later.
@@ -21,6 +22,7 @@ If you sync, and one of your devices is older than 1.3.7 (computer) or 1.5.13 (p
 - When Neue can't read what it synced last, it deletes nothing on your other devices because of it.
 - **A power cut in or just after a sync or a restore loses nothing.** Before, it could leave a guide empty, or make files look deleted to your other devices.
 - An edit you made on one device stays when another device deleted that deck without having seen the edit. Before, a sync that broke off between the two could take it.
+- A deck or a guide you deleted on one device stays deleted, also when Neue on another ends in the middle of the sync.
 - **A place you sync with that lost something heals by itself.** A file gone from it is sent again by a device that has it, and a device's list that was cut off is written anew. Before, sync stopped on every device.
 - Notes of Ai's that you clear to nothing stay cleared, once every device has this version.
 - When the server is busy, or a network's sign-in page answers in its place, Neue says so and nothing is taken for deleted.
@@ -49,6 +51,8 @@ If you sync, and one of your devices is older than 1.3.7 (computer) or 1.5.13 (p
 - *Say the moves aloud* reads the other player's moves. It did nothing before.
 - A guest at a game for two, or in the Lounge, sees what is left in their own Deck when they open it, by name and never in its order. In a game between two devices, both need this version.
 - In the Lounge you see when the other player is away or has left. A friend is asked before a deck is deleted, and can build one on a phone.
+- In the Lounge, your choice of what waits for you (*Every move waits*, for one) holds from the first duel, and goes with you when you change seats. Before, the room heard of it only when you changed it at the table.
+- In the Lounge, a Deck you open between two duels shows its cards once the next one begins. A line typed in between that names a card in it is let go, and isn't made in the next duel.
 - When your computer slept or the line broke, a friend's page comes back by itself and their seat is kept. If a move was lost on the way, the page says so. The arrow of a battle that may be over is not shown again.
 - The Lounge holds an evening in bounds: names are one plain line, and a duel takes 10,000 moves.
 - Every duel still open as you close the Lounge is kept as a replay of its own. Before, one of them could stand for all.
@@ -61,6 +65,7 @@ If you sync, and one of your devices is older than 1.3.7 (computer) or 1.5.13 (p
 
 - A scheduled run's report comes even when Neue was closed under it.
 - **A swarm's Stop reaches an agent that is only just starting.** Before, that agent worked on, and its work was paid for.
+- **A swarm you write to while it runs goes on with its parts.** Before, one message at the wrong moment could end its run, and what it spent after that counted towards no budget. Now every answer in the run counts. When the budget is spent, the swarm ends first and says so.
 - The time your computer sleeps is no swarm's work. Before, a laptop shut for the night could use up a budget in minutes, and the swarm stopped.
 - When a swarm can't start because Ai is answering, the dialog stays open with your words in it.
 - When a conversation can't be saved, Neue says so.
