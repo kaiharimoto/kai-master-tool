@@ -234,6 +234,12 @@ impl Asks {
         self.whose = whose;
     }
 
+    /// The clipboard's words asked for, as a deck or for the field that has the keys.
+    fn asks_for_words(&mut self, app: &AndroidApp, deck: bool) {
+        self.for_deck = deck;
+        ask(app, what::WORDS, "", "");
+    }
+
     /// After each batch of events: what a finger asked of the platform, asked; what Java answered, made the builder's.
     /// Whether the page changed.
     pub fn after_events(&mut self, app: &AndroidApp, host: &mut Host) -> bool {
@@ -276,14 +282,7 @@ impl Asks {
                     Some(from) => ask(app, what::SHARE_VIDEO, &name, from),
                     None => host.app.note(format!("{name} could not be shared")),
                 },
-                Ask::PasteWords => {
-                    self.for_deck = false;
-                    ask(app, what::WORDS, "", "");
-                }
-                Ask::PasteDeck => {
-                    self.for_deck = true;
-                    ask(app, what::WORDS, "", "");
-                }
+                pasting @ (Ask::PasteWords | Ask::PasteDeck) => self.asks_for_words(app, pasting == Ask::PasteDeck),
                 Ask::ChoosePicture => ask(app, what::PICTURE, "", ""),
                 Ask::PastePicture => {
                     self.or_words = false;

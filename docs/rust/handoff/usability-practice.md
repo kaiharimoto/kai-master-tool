@@ -1,11 +1,11 @@
 # usability/practice
 
-**The redesigns to choose from are `docs/usability/ready.md`** (26 December): eleven commits, each on the lead's base c5d547556 by itself, Rust alone. hand 43f77f82e, paste d96ba654d, setup 07311d85d, event 0386b88f7, duel b048ae6cb, ai 475c4f743, guide ed3a56804, index 6ab3fdb96, empty b672d939a, whole 461ec4137, siding 701a2bebc.
+**The redesigns to choose from are `docs/usability/ready.md`** (26 December): eleven commits, each on the lead's base c5d547556 by itself, Rust alone. hand 43f77f82e, paste 04666387b, setup 07311d85d, event 0386b88f7, duel b048ae6cb, ai 475c4f743, guide ed3a56804, index 6ab3fdb96, empty b672d939a, whole 461ec4137, siding 701a2bebc.
 They are joined at this branch's tip, which also says how the pasted deck and the shorter setup go together (`start.rs`, `imports.rs`).
 What stood here before (`51d58dfd9`, `usability/first-deck`, the event, Ai and the guide on this tip) is in them; take these and not those.
 
 - **Checks:** each alone: fmt, clippy with every target of neue-core, neue-host, neue-lanes and neue-pages, and the tests of what it touches. All together the same, with
-  neue-pages' own tests and sixty of its suites, neue-host's system and window, and neue-lanes' coverage. Not run: the workspace whole, the parity lanes themselves, an APK, Kotlin.
+  neue-pages' own tests and sixty of its suites, neue-host's system and window, and neue-lanes' coverage. Not run: the workspace whole, the parity lanes themselves, an APK, Kotlin. neue-android's clippy (x86_64) is clean on the pasted deck and on all together.
 - **Kept pictures:** at c93e80b3c the base passes `duel`, `settings`, `webs`, `ai`, `ai_setup`, `reader`, `building` and `decks` shots, `frame`, and the scripts of Prep, Siding and Format. The
   page names how many each redesign moves.
 - **The older ones were laid by hand on today's base**, and no stranger has met them there: the test hand, the pasted deck, the setup, the index, the empty deck, the phone's hand, the siding page.

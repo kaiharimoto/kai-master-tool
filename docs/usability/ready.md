@@ -21,7 +21,6 @@ They stand in the order I would take them: most given for least changed first.
 | 9 | [An empty deck says what it is](#9-an-empty-deck-says-what-it-is) | "1 issue" | "Needs 40 more" | nothing |
 | 10 | [The whole hand on a phone](#10-the-whole-hand-on-a-phone) | cut at the foot | whole | nothing |
 | 11 | [The siding page keeps still](#11-the-siding-page-keeps-still) | the deck jumps | it stays | nothing |
-
 | 12 | [The pool says which cards are not legal](#12-the-pool-says-which-cards-are-not-legal) | 92 to a legal deck | not built | whether to build it |
 
 **I would take the first four together, on the first day**: they are what a player does most, they were tried most, and together they move the fewest things under a hand that
@@ -66,7 +65,7 @@ Decks does the same. It reads a code, a deck file's lines, or a list of names wi
 - **For someone who knows the app:** a file is one press further by the mouse. Ctrl O still opens the file window at once.
 - **Needs from kai:** nothing.
 - **To take it in:** 11 files, about 300 lines, one of them Android's. **Kept pictures it moves:** 1: a phone's *More…*.
-- Commit d96ba654d. [More](first-deck.md)
+- Commit 04666387b. [More](first-deck.md)
 
 ## 3. The setup in three steps
 
