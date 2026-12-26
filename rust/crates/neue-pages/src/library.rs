@@ -367,6 +367,8 @@ struct Standing {
     name: String,
     deck: Deck,
     extended: Option<Object>,
+    /// The covers it is given once it is there.
+    owes: Vec<i32>,
     cards: Arc<CardIndex>,
 }
 
@@ -378,6 +380,7 @@ impl Standing {
             name: named(&state.name).to_string(),
             deck: state.deck.clone(),
             extended: deck_groups_codec::write(state.extended.as_ref(), &state.stored_groups()),
+            owes: state.owes.clone(),
             cards: Arc::clone(&state.cards),
         }
     }
@@ -520,10 +523,19 @@ pub fn heard(app: &mut App) -> Option<Heard> {
             state.extended.clone_from(&standing.extended);
             state.dirty = false;
         }
+        pay(app, &standing);
     } else if standing.unborn() && state.deck_id.as_deref() == Some(&standing.id) {
         state.stand_on(None);
     }
     Some(Heard { came, by_hand })
+}
+
+/// The covers `of` came with chosen for it, now that it is in the library.
+fn pay(app: &mut App, of: &Standing) {
+    if !of.owes.is_empty() {
+        set_covers(app, &of.id, Some(of.owes.clone()));
+        app.builder.paid(&of.id);
+    }
 }
 
 /// How long the library is waited for as the app closes, to be asked whether it has the deck.
@@ -635,10 +647,11 @@ pub fn save_builder(app: &mut App) -> Result<(), String> {
         }
         return Err(why);
     }
+    let standing = Standing { id: app.builder.deck_id.clone().unwrap_or_default(), ..standing };
     if let Some(root) = &app.folder {
-        Standing { id: app.builder.deck_id.clone().unwrap_or_default(), ..standing }
-            .keep_version(root, &app.every.hurries);
+        standing.keep_version(root, &app.every.hurries);
     }
+    pay(app, &standing);
     Ok(())
 }
 
