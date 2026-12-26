@@ -376,7 +376,7 @@ object DuelVerbs {
         val from = s.placeOf(uid) ?: return VerbResult.no("That card has left the duel")
         val kind = kindOf(card, catalog)
         val v = if (verb == DuelVerb.DEFAULT) default(s, seat, uid, catalog) else verb
-        if (over && kind == CardKind.FIELD_SPELL && from !is Place.Zone && v in setOf(DuelVerb.SUMMON, DuelVerb.SPECIAL, DuelVerb.SET, DuelVerb.ACTIVATE, DuelVerb.PLACE)) {
+        if (over && kind == CardKind.FIELD_SPELL && from !is Place.Zone && v in setOf(DuelVerb.SUMMON, DuelVerb.SPECIAL, DuelVerb.SET, DuelVerb.ACTIVATE, DuelVerb.PLACE, DuelVerb.MOVE)) {
             val first = replaced(s, seat, zone ?: Place.Zone(seat, ZoneKind.FIELD))
             val next = first?.let { (DuelRules.apply(s, it, seat) as? Outcome.Ok)?.state }
             if (first != null && next != null) {
