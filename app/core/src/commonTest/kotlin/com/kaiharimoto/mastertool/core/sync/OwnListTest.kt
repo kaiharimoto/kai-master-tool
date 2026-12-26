@@ -65,6 +65,18 @@ class OwnListTest {
         }
     }
 
+    /** B1163: Drive may name a new list's mark, and hand out the one before it. */
+    @Test
+    fun anOlderCopyOfAListIsNotKeptUnderTheNewOnesMark() {
+        val (old, new) = Manifest("d1desk", at = 1) to Manifest("d1desk", at = 2)
+        val known = ManifestCache()
+        known.put("d1desk.json", "s1", old)
+        known.put("d1desk.json", "s2", old)
+        assertEquals(null, known.get("d1desk.json", "s2"), "it is asked for again")
+        known.put("d1desk.json", "s2", new)
+        assertEquals(new, known.get("d1desk.json", "s2"))
+    }
+
     @Test
     fun whatADeviceAgreedAndItsListLacksIsNotBroughtBack() = runTest {
         val p = pair("a")
