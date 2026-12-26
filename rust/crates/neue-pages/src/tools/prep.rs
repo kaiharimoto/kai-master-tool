@@ -285,7 +285,8 @@ fn set_event(app: &mut App, i: &Object) -> Said {
     });
     app.go(PageId::Prep, None);
     let did = if id.is_none() { "Made" } else { "Changed" };
-    Ok(Answer::ok(format!("Saved: {}.", day(&e, &today)), format!("{did} the event {}", e.name)))
+    let over = super::webs::replaced(&base.notes, string("notes"));
+    Ok(Answer::ok(format!("Saved: {}.{over}", day(&e, &today)), format!("{did} the event {}", e.name)))
 }
 
 /// The deck of the library `against` names: by its id, one of the event's web when it has one, else by its name there.
