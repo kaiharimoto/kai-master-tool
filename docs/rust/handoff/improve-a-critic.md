@@ -577,4 +577,9 @@ Not yet: reviewer B's Rust `7863a47b0` with `54578b5b3`. Ai sits its exam on the
 Then yes to `428db3b63` and `68eaa8bd2`: a question typed to Ai is answered through Undo, and no turn is asked for twice.
 Left as a should: a budget typed "1,50" is read as 150.
 
-Expected: nothing.
+**B577** (hunt/platform `1562a5546`, `cc2310e4d`) and **B1195** (review/c `92ced51cb`, `d30c9f4c4`): yes, run in both apps.
+**B1190** (r710a-sync `ad9c059e1`, `1f4d76bdf`): not yet. Sync rests, but a change in what an open phone is shown now takes 185 to 355 s to
+reach it, against 25 to 35 s before: the old unrest was also what carried it. Timed by a change put into the feed at ten quiet moments, in the
+harness of `an_hour_with_a_phone_paired_and_nothing_changed_is_quiet` (`neue-ai/tests/remote.rs`).
+
+Expected: B1190's second round; improve-a's B923, B1151 and LATER 35.
