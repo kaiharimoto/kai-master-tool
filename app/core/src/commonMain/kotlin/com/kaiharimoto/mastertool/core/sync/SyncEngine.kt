@@ -121,8 +121,12 @@ class SyncEngine(
             return version(path, hash, at)
         }
 
+        // What was read ahead of its step, by its hash: a folder here may be a share, which is not asked twice.
+        val readAhead = HashMap<String, ByteArray>()
+
         suspend fun fetch(v: Version): ByteArray {
             if (!validHash(v.hash)) throw SyncException("A file has an invalid sync identifier. Check the other device.")
+            readAhead.remove(v.hash)?.let { return it }
             val bytes = store.read("${Sync.BLOBS}/${v.hash}") ?: throw SyncException("A file another device sent is missing from the store. Sync that device again, then this one.")
             if (Sha256.hex(bytes) != v.hash) throw SyncException("A file in the store did not arrive whole. Try again in a moment.")
             return bytes
@@ -199,17 +203,27 @@ class SyncEngine(
          * come in. What does not read, or has changed by the time its step comes, is that step's to meet.
          */
         suspend fun ahead(steps: List<SyncPlan.Step>) {
+            readAhead.clear()
             if (!store.near) return
             fun plain(path: String) = InboundPath.guideDeck(path) == null
             val out = LinkedHashMap<String, ByteArray>()
             val into = LinkedHashMap<String, ByteArray>()
+            var sends = 0L
+            var comes = 0L
             for (step in steps) runCatching {
+                if (sends > AHEAD_BYTES || comes > AHEAD_BYTES) return@runCatching
                 when (step) {
                     is SyncPlan.Step.Send -> if (plain(step.path) && snapshot.getValue(step.path).hash !in blobs()) {
                         val bytes = current(step.path)
-                        out["${Sync.BLOBS}/${Sha256.hex(bytes)}"] = bytes
+                        sends += bytes.size
+                        if (sends <= AHEAD_BYTES) out["${Sync.BLOBS}/${Sha256.hex(bytes)}"] = bytes
                     }
-                    is SyncPlan.Step.Take -> if (plain(step.path) && step.version.content != null && local.takes(step.path)) into[step.path] = fetch(step.version)
+                    is SyncPlan.Step.Take -> if (plain(step.path) && step.version.content != null && local.takes(step.path)) {
+                        val bytes = fetch(step.version)
+                        comes += bytes.size
+                        if (comes <= AHEAD_BYTES) into[step.path] = bytes
+                        readAhead[step.version.hash] = bytes
+                    }
                     else -> Unit
                 }
             }.onFailure { if (it is CancellationException) throw it }
@@ -391,6 +405,9 @@ class SyncEngine(
     companion object {
         /** So many steps are looked at ahead: their files are held in memory. */
         private const val AHEAD = 32
+
+        /** And no more bytes of them, each way: what is larger goes by itself, as its step comes. */
+        private const val AHEAD_BYTES = 16L * 1024 * 1024
 
         private fun validHash(hash: String) = hash.length == 64 && hash.all { it in 'a'..'f' || it in '0'..'9' }
 
