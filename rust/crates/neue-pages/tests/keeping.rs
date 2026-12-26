@@ -1415,3 +1415,50 @@ fn the_one_put_back_is_kept_when_the_app_opens_again() {
     assert_eq!((files.len(), files[0].ends_with(" Weekly.nmtbackup")), (10, true));
     assert_eq!(files.last(), Some(&oldest));
 }
+
+/// B1126: what the disk had refused of a World's desktop as a restore began was written over the one put back, once it took it.
+#[test]
+fn a_desktop_that_was_refused_is_not_written_over_the_one_put_back() {
+    use neue_core::world::desk::app_ref::AppRef;
+    use neue_pages::world::Worlds;
+    thread_local! {
+        static IN_THE_WAY: std::cell::RefCell<Option<std::path::PathBuf>> = const { std::cell::RefCell::new(None) };
+    }
+    // The first thing a restore does after the window's own is a backup, which asks the time: the disk takes files again then.
+    let clears = || {
+        if let Some(at) = IN_THE_WAY.take() {
+            std::fs::remove_dir(at).expect("out of the way");
+        }
+        FIRST
+    };
+    let mut window = Window::bare(Form::Desk, (1920, 1080), 1.0);
+    window.hands.app.version = "0.4.0".into();
+    backups::at_once(&mut window.hands.app, clears);
+    let on = |window: &mut Window, key: &str| {
+        let app = AppRef::parse(key).expect("an app");
+        window.hands.app.with(|w: &mut Worlds, _| w.desk.open(&app));
+    };
+    let world = window.hands.app.with(|w: &mut Worlds, app| {
+        w.create(app, "Lamps", None, "user");
+        w.open.as_ref().expect("a world").id.clone()
+    });
+    on(&mut window, "files");
+    let at = format!("world/{world}/desk.json");
+    let place = window.dir.path().join("data").join(&at);
+    window.hands.app.with(|w: &mut Worlds, _| assert!(w.desk.flush()));
+    let kept = std::fs::read_to_string(&place).expect("a desk");
+    on(&mut window, "terminal");
+    std::fs::remove_file(&place).expect("gone");
+    std::fs::create_dir(&place).expect("in the way");
+    IN_THE_WAY.set(Some(place.clone()));
+    let entries = [(at.as_str(), kept.as_str()), ("manifest.json", MANIFEST)];
+    backups::restore(&mut window.hands.app, "one.nmtbackup".into(), zipped(&entries));
+    assert!(note(&window).starts_with("Restored "), "{}", note(&window));
+    let open = window
+        .hands
+        .app
+        .with(|w: &mut Worlds, _| w.desk.desk.windows.iter().map(|w| w.app.clone()).collect::<Vec<_>>());
+    assert_eq!(open, ["files"]);
+    window.hands.app.with(|w: &mut Worlds, _| w.desk.flush());
+    assert!(!std::fs::read_to_string(&place).expect("a desk").contains("terminal"));
+}
