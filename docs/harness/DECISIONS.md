@@ -1590,4 +1590,5 @@ decisions are at the top of each section, each with its date (UTC).
   - The phone's crash walk is red on the base (51950648090): *Open* on the note did not bring the kept copy in. Whether it is the walk or the app is asked of
     rel-installs, and nothing of this base goes into a release before it is known.
   - B1282 is a phone's "from this computer"; B1283 `duel_moves` leaving out a Field Spell over one's own (after the switch); B1284 a pattern of the sync's that a
-    very long name could exhaust, in Kotlin alone. The next free number is B1285, and in `LATER.md` 53.
+    very long name could exhaust, in Kotlin alone. **B1285**, new with B907 and found by r713 on the cut disks: a deck another device deleted comes back on both where the app ends between the deletion's
+    line and the file's going. Nothing is lost. r710a mends it, in both apps: the line is to hold the sum of what was deleted. The next free number is B1286, and in `LATER.md` 53.
