@@ -30,6 +30,12 @@
 /// as the words and the cards are, and looks as the desk draws it (`tests/paths.rs`).
 pub const TESSELLATES: bool = false;
 
+/// Built with `--workspace` a release takes in what the tests ask of the data folder's rules, and would open nobody's data.
+const _: () = assert!(
+    !neue_profile::FOR_TESTS || cfg!(debug_assertions),
+    "a release of the app is built by itself: -p neue-android"
+);
+
 pub mod approvals;
 pub mod awake;
 pub mod buttons;

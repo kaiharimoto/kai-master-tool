@@ -117,6 +117,55 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
 - **`rust-work/r76b`'s `f5475afa4`** (B1062): read, `neue-store`'s tests run, yes. Asked for: words of its own in the waiting window, a bound
   on the reading so that an update's start stays under 120 seconds, and plain names alone out of `sums.txt`.
 - Both tests in `docs/rust/handoff/tests/` pass on the branches they were written for, and go in once those are joined. Here they would fail.
-- **Next**: what the lead gives, perhaps the security branch's B1064.
+- **`rust-work/r76b`'s `f744d0df8`**, what was asked for of B1062: read, `neue-store`'s tests run, yes. The lead puts the two waiting tests in.
+- **`docs/rust/start/` at `fd1f80543`**, tried against `233f49192`: paths, links, tests and names checked by script, `after-the-switch.sh` run
+  whole and its tree compiled. Six things sent to `rust-work/r713`: the days between the switch and the end of the way back, the workflows
+  that run what the script takes out, eight workflows the pages do not name, and three smaller.
+- **`rust-work/r76b`'s `81aa845e0`** (B1062, names held to the data folder's wall): read, yes.
+- **`release-prep/security`'s `9169070ea`** (B1064, the Rust half): read, its tests run and one of my own
+  (`docs/rust/handoff/tests/names_that_fold.rs`, for the end of `neue-pages/src/sync/tests.rs`), yes. Asked for: a folder whose capitals alone
+  changed is listed once for each of its files, 31 seconds for 1,000 in an unoptimised build. Older: a file that takes an emptied folder's name
+  stops the other device's sync.
+- **`release-prep/security`'s `74cddd43a` and `35cfe3f21`** (B1064's slow listing): read, their tests run and timed, yes. In Rust a link that
+  leads out of the data folder, in a folder renamed in its capitals, stops that sync: told to the builder.
+- **`rust-work/r710a-sync`'s `1c9e06c3a`** (a field an older app leaves out): read, its plays run and a test of my own
+  (`docs/rust/handoff/tests/known_fields.rs`, for the end of `three_versions.rs`), yes. Asked for: a test that no field of the settings, Prep
+  or a web is ever left out at its default; and the hole it names mended before the first new setting ships.
+- **`release-prep/installs`' `7b882b6ff`** (what each device runs): read, its tests and the engine's lane run, yes. A device put back to the
+  Kotlin app reads as the Rust app until something on it changes.
+- Fourteen cases for `rust-work/r62-book`'s part of the same were sent before it was built.
+- **`release-prep/security`'s `b4fe52a2d`** (read) and **`eb458e118`** (B1081: read, its tests and 600 shaken histories run): yes.
+- **`rust-work/r710a-sync`'s `7bd3c4d5d` and `089d2de19`** (a stripped field read from its ancestors): read, played, not yet. 67 of 300 plays lose
+  the last word on a new setting, none where no app strips; what both began from is not filled as what came is. The play and a trial that
+  leaves 6 are `docs/rust/handoff/tests/shaken_beside.patch`, over `089d2de19`. The wrong ports of `sync-engine` and `sync-plan`: 58 of 58 caught.
+- **`rust-work/r710a-sync`'s `15a17478f`** (that mend, joined with `rust-work/r62-book`'s B1088): read and played, nearly. The mend holds. Beside
+  every app from 1.2.24 on a chosen setting is never lost, and a cleared one comes back only from an older app that keeps its own. Beside an app
+  of before the looks it comes back as before (40 of 300), and one chosen is lost. `coverage` fails for `MAY_BE_EMPTY` and `with_unknown`.
+  At `7f3f2128c` alone 31 of 300 are lost beside such an app. The play is `docs/rust/handoff/tests/cleared_beside_older_apps.rs`.
+- **`rust-work/r710a-sync`'s `98199758b` and `e00a76c82`** (B1088 in Rust alone, over B117's mend): read, played, its tests, lanes and 63 wrong ports
+  run, yes. Beside an app of before the looks a chosen look is still lost in 2 of 300 plays, by that app's own joining.
+- **`hunt/duel`'s `beb7c4765`** (B238, B239, the thousand duels anew): read; the thousand played here from Rust's code, as Kotlin's to the line;
+  without the Setting the first 160 are the base's again. Of nine faults planted in the engine the judge names seven; a battle left
+  unfinished it does not see. Yes, once the judge's tests are moved out of `neue-lanes/src`, where they never run (`stale` fails).
+- **`hunt/duel` to its end, `ce2aab37c`**: yes. The judge's tests run in `tests/duel_judge.rs`; 1,000 typed matches and duels 1 to 60 played
+  at that hash. The thousand duels' logs compared: the first 400 leave out only a trap whose target is gone when it resolves (508), a Level
+  given to a token (523) and four typed moves refused late (481, 485, 757, 846), so `duel-gate --to 400` is enough for `rust.yml`.
+- **The base's `coverage`** failed for `not_opened` (B1087): it has its line on the lead's next base (`bdc804506`).
+- **`hunt/duel`'s `f181eb1f3`** (a battle half done, B1069 let by in its own shape alone): read; its tests in both apps and 200 duels run, yes.
+- **`hunt/duel`'s `fa70d9cc4`**: yes. 400 duels green at that hash; equal ATK destroying the target alone, planted, fails the gate (30 in 40 duels),
+  and a Normal Trap at Spell Speed 3 fails the lane `fx-rules` (12 of 21 cases).
+- **`rust-work/r712`'s `0fce237c3` to `41c17feed`** (a friend looking into their own Deck; the passcode's field): read for its play, its tests in
+  both apps run, yes. The Kotlin page cannot be built here; CI's browser job passed at `f6cf361de`, which has the same `GuestApp.kt`.
+- **`rust-work/r62-book`'s `9b63c2766`** (the twelve mends for the day after the switch, `docs/rust/handoff/referee/`): put together with
+  `hunt/duel`'s `fa70d9cc4` on a tree of my own, 400 duels by the judge: 0 broken, 0 known, so B1069 and B232 come out of `known`. Not yet, for five
+  tests that fail over them (`docs/rust/handoff/tests/referee_mends_missing.patch`, over the twelve): an attack that was answered is never
+  fought (8 in the 400); B1069 after an answer; a monster that won its battle can be sent away by the loser; a typed attack on a Set monster
+  does not turn it up; and at the person's table the search leaves such an attack behind and goes on with its turn.
+- **B1192** (a Field Spell over one's own) has its row in BUGS.md here.
+- **`hunt/platform`'s `2561dc386`** (B578, B579, Kotlin): read, its tests run, not yet. No place is left that formats by the system's language, on
+  the desk or Android. `LibraryUnopened` is still mirrored, and "2,50" typed as dollars reads as 250 (older, both apps).
+- **`rust-work/r67b-apps`' walks at `4f012a284`**: read, `versions.py` run against a made-up `adb`, not yet. What it calls green unseen and what it
+  leaves behind went to its builder. The device was never real here.
+- **Next**: `rust-work/r62-book`'s referee mends when they come back (what changed since `9b63c2766`, and the 400 again), then what the lead gives.
 - **Two worktrees and one `CARGO_TARGET_DIR`**: Cargo names a crate by its place in the workspace, so one tree's build is taken for the
   other's where its files are older. Touch the sources after changing trees.

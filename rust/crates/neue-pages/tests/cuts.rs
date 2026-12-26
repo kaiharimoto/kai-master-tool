@@ -2,7 +2,7 @@
 //! card whose last copy went (B354). Every card here is made up.
 #![allow(clippy::expect_used, clippy::panic)] // A test says what is missing by failing.
 
-mod common;
+use neue_pages_common as common;
 
 use common::window::Window;
 use neue_core::ai::playbook::playbook;

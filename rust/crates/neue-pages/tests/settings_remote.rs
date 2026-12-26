@@ -1,7 +1,7 @@
 //! Settings' Remote, on a desk with a door and on a phone with one to call (`RemoteRows`), each a stand-in that keeps what it
 //! was asked. Every name, address and code is made up.
 
-mod common;
+use neue_pages_common as common;
 
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -238,7 +238,10 @@ fn a_phone_is_unpaired_and_the_way_through_the_door_is_the_persons() {
     assert!(says(&window, "Not revoke aa.") && says(&window, "First"), "one not let go of is still there");
     door.fails.store(false, Ordering::SeqCst);
 
-    assert!(says(&window, "set the Lounge's address first (Settings \u{203a} Lounge)."));
+    assert!(says(
+        &window,
+        "set the Lounge's address first (Settings \u{203a} Sharing & integrations \u{203a} Lounge hosting)."
+    ));
     window.hands.app.update_settings(|s| s.lounge.address = "made-up.example".into());
     assert_eq!(held(&door.now).as_ref().expect("told").address, "made-up.example");
     runs(&mut window);
@@ -552,24 +555,10 @@ fn with_feed(text: &str) -> (Window, Arc<Pocket>) {
 }
 
 /// The desk opened from Settings, and its line there.
-fn opened(window: &mut Window, pocket: &Pocket) {
-    let calls = || held(&pocket.did).iter().filter(|did| *did == "connect").count();
-    let before = calls();
+fn opened(window: &mut Window) {
     found(window);
     window.click("settings:remote:desk");
-    // The desk is called on a thread of its own.
-    until(window, |_| calls() > before);
-}
-
-/// Every thread heard out, once `is`.
-fn until(window: &mut Window, is: impl Fn(&Window) -> bool) {
-    for _ in 0..400 {
-        settled(window);
-        if is(window) {
-            return settled(window);
-        }
-    }
-    panic!("never: {:?}", window.said());
+    settled(window);
 }
 
 /// Every thread heard out.
@@ -589,7 +578,7 @@ fn question(pocket: &Pocket, does: &str, id: &str) -> String {
 
 fn sent(window: &mut Window, pocket: &Pocket, press: &str) -> (String, String) {
     window.click(press);
-    until(window, |_| !held(&pocket.sent).is_empty());
+    settled(window);
     let mut all = std::mem::take(&mut *held(&pocket.sent));
     assert_eq!(all.len(), 1, "{press}");
     let (message, asked) = all.remove(0);
@@ -599,9 +588,8 @@ fn sent(window: &mut Window, pocket: &Pocket, press: &str) -> (String, String) {
 #[test]
 fn the_desk_is_followed_from_the_phone() {
     let (mut window, pocket) = with_feed(FEED);
-    opened(&mut window, &pocket);
-    let did = held(&pocket.did).clone();
-    assert_eq!(did, ["watched", "connect"]);
+    opened(&mut window);
+    assert_eq!(*held(&pocket.did), ["watched", "connect"]);
     assert!(says(&window, "Your desk") && says(&window, "Every yes asks you to unlock this phone first."));
     for words in [
         "Waiting for you",
@@ -669,7 +657,7 @@ fn the_desk_is_followed_from_the_phone() {
 #[test]
 fn a_press_answers_what_was_drawn_and_one_at_a_time() {
     let (mut window, pocket) = with_feed(FEED);
-    opened(&mut window, &pocket);
+    opened(&mut window);
     let (x, y) = window.at(&question(&pocket, "yes", "q1"));
     window.point((x, y));
     // Another question comes to the same place as the press begins: it is not answered by a press meant for the first.
@@ -692,7 +680,7 @@ fn a_press_answers_what_was_drawn_and_one_at_a_time() {
 #[test]
 fn a_swarm_is_started_from_the_phone() {
     let (mut window, pocket) = with_feed(FEED);
-    opened(&mut window, &pocket);
+    opened(&mut window);
     assert!(says(&window, "Say what to do."));
     window.click("desk:start");
     settled(&mut window);
@@ -729,7 +717,7 @@ fn a_schedule_is_shown_whole_before_it_is_signed() {
         r#"{{"schedules":[{{"id":"n1","brief":"b","rhythm":"every day","paused":true,"runsHere":false,"schedule":{whole}}}]}}"#
     );
     let (mut window, pocket) = with_feed(&feed);
-    opened(&mut window, &pocket);
+    opened(&mut window);
     let schedule = held(&pocket.live).feed.clone().expect("a feed").schedules.remove(0).schedule.expect("whole");
     assert!(
         says(&window, "every day \u{b7} paused \u{b7} not confirmed on the desk") && says(&window, "None running.")
@@ -751,7 +739,7 @@ fn with_no_line_the_same_goes_through_sync() {
     *held(&pocket.far) = "The desk did not answer.".into();
     let said = (1..=4).map(|n| (n, format!("Answer {n}."))).collect();
     *held(&pocket.letters) = Letters { feed, problem: None, said };
-    opened(&mut window, &pocket);
+    opened(&mut window);
     assert!(says(&window, "The desk did not answer.") && says(&window, "Not reachable now: through sync instead."));
     assert!(says(&window, "Letter 4: Answer 4.") && says(&window, "Letter 2:") && !says(&window, "Letter 1:"));
     assert!(!says(&window, "live. Every yes"));
@@ -764,21 +752,21 @@ fn with_no_line_the_same_goes_through_sync() {
     settled(&mut window);
     assert!(!says(&window, "Letter 5:"));
     remote::synced(&mut window.hands.app);
-    until(&mut window, |w| says(w, "Letter 5: Done at last."));
+    settled(&mut window);
+    assert!(says(&window, "Letter 5: Done at last."));
     *held(&pocket.far) = "No pen.".into();
     sent(&mut window, &pocket, &question(&pocket, "no", "q1"));
     assert!(!remote::owes_a_sync(&mut window.hands.app), "one that was not written goes nowhere");
     // One its desk did not seal is not shown, and why is said.
     *held(&pocket.letters) = Letters { problem: Some("Not your desk's.".into()), ..Letters::default() };
     held(&pocket.live).busy = true;
-    until(&mut window, |w| says(w, "Not your desk's."));
-    assert!(!says(&window, "Waiting for you"));
+    settled(&mut window);
+    assert!(says(&window, "Not your desk's.") && !says(&window, "Waiting for you"));
     held(&pocket.live).busy = false;
     // Reached after all: the letters are put down.
     held(&pocket.far).clear();
-    held(&pocket.did).clear();
     window.click("desk:again");
-    until(&mut window, |_| !held(&pocket.did).is_empty());
+    settled(&mut window);
     assert!(
         says(&window, "Waiting for the desk") && !says(&window, "Not your desk's.") && !there(&window, "desk:again")
     );
@@ -814,7 +802,7 @@ const SWARM: &str = r#"{"swarm":{
 #[test]
 fn heavy_swarm_is_steered_from_the_phone() {
     let (mut window, pocket) = with_feed(SWARM);
-    opened(&mut window, &pocket);
+    opened(&mut window);
     let feed = held(&pocket.live).feed.clone().expect("a feed").swarm.expect("a swarm");
     let (c, print) = (&feed.campaigns[0], swarm_feed::print_campaign(&feed.campaigns[0]));
     assert!(says(&window, "First: running") && says(&window, "2 running \u{b7} 3 queued \u{b7} 4 drafts waiting"));
@@ -914,7 +902,7 @@ fn each_of_several_is_answered_by_its_own_press() {
         {"conversation":"s1","id":"q1","who":"w","title":"First?","detail":""},
         {"conversation":"s1","id":"q3","who":"w","title":"Third?","detail":""}]}"#;
     let (mut window, pocket) = with_feed(two);
-    opened(&mut window, &pocket);
+    opened(&mut window);
     let press = question(&pocket, "yes", "q3");
     assert_eq!(sent(&mut window, &pocket, &press).1, "Third?");
     let press = question(&pocket, "yes", "q1");
@@ -924,16 +912,15 @@ fn each_of_several_is_answered_by_its_own_press() {
     held(&pocket.live).connected = false;
     settled(&mut window);
     window.click("desk:again");
-    until(&mut window, |_| !held(&pocket.did).is_empty());
-    let did = held(&pocket.did).clone();
-    assert_eq!(did, ["connect"]);
+    settled(&mut window);
+    assert_eq!(*held(&pocket.did), ["connect"]);
 }
 
 /// A press begun on one campaign, or on a batch, never ends on another that came in its place.
 #[test]
 fn a_press_on_a_campaign_is_on_no_other() {
     let (mut window, pocket) = with_feed(SWARM);
-    opened(&mut window, &pocket);
+    opened(&mut window);
     let press = |window: &mut Window, name: &str, feed: String| {
         let (x, y) = window.at(name);
         window.point((x, y));
@@ -954,7 +941,7 @@ fn a_press_on_a_campaign_is_on_no_other() {
 #[test]
 fn what_to_do_is_no_longer_than_the_desk_reads() {
     let (mut window, pocket) = with_feed(FEED);
-    opened(&mut window, &pocket);
+    opened(&mut window);
     window.click("desk:brief");
     window.hands.dispatch(Input::Query(&"a".repeat(5_000)));
     let (start, _) = sent(&mut window, &pocket, "desk:start");
@@ -1009,28 +996,17 @@ fn rests(window: &mut Window) {
     }
 }
 
-/// What the door did once it has taken the letters in, which it does on a thread after a sync, and all is at rest.
-fn letters(window: &mut Window, door: &Door) -> Vec<String> {
-    let until = Instant::now() + Duration::from_secs(30);
-    while !held(&door.did).iter().any(|did| did == "letters") {
-        assert!(Instant::now() < until, "they are never taken in");
-        sync::follow(&mut window.hands.app);
-        std::thread::sleep(Duration::from_millis(5));
-    }
-    rests(window);
-    door.done()
-}
-
 #[test]
 fn a_desk_takes_its_phones_letters_in_after_a_sync_and_sends_its_answers_with_the_next() {
     let (mut window, door) = a_desk();
     let place = tempfile::tempdir().expect("a folder");
     syncs(&mut window, &place);
     assert!(sync::status(&window.hands.app).starts_with("Synced at"), "{}", sync::status(&window.hands.app));
-    letters(&mut window, &door);
+    held(&door.did).clear();
     // Nothing to answer: one sync, and no more.
     sync::sync_now(&mut window.hands.app);
-    assert_eq!(letters(&mut window, &door), ["letters"]);
+    rests(&mut window);
+    assert_eq!(door.done(), ["letters"]);
     // It answers once: the answers go with a sync of their own, after which there is nothing more to say.
     door.answers.store(true, Ordering::SeqCst);
     sync::sync_now(&mut window.hands.app);
@@ -1039,25 +1015,28 @@ fn a_desk_takes_its_phones_letters_in_after_a_sync_and_sends_its_answers_with_th
         std::thread::sleep(Duration::from_millis(1));
     }
     door.answers.store(false, Ordering::SeqCst);
-    assert_eq!(letters(&mut window, &door), ["letters"]);
+    rests(&mut window);
+    assert_eq!(door.done(), ["letters"]);
     // By itself turned off, the answers wait for the person's own sync.
     window.hands.app.update_settings(|s| s.sync.auto = false);
     door.answers.store(true, Ordering::SeqCst);
     sync::sync_now(&mut window.hands.app);
-    assert_eq!(letters(&mut window, &door), ["letters"]);
+    rests(&mut window);
+    assert_eq!(door.done(), ["letters"]);
     // And the letters are taken in after that one too, and after each there is.
     sync::sync_now(&mut window.hands.app);
-    assert_eq!(letters(&mut window, &door), ["letters"]);
+    rests(&mut window);
+    assert_eq!(door.done(), ["letters"]);
 }
 
 #[test]
 fn a_phone_with_its_desk_open_looks_for_what_came_every_ten_seconds() {
-    let (mut window, pocket) = with_feed(FEED);
+    let (mut window, _pocket) = with_feed(FEED);
     let place = tempfile::tempdir().expect("a folder");
     syncs(&mut window, &place);
     let ten = Duration::from_secs(10);
     assert!(sync::wait(&window.hands.app).is_some_and(|wait| wait > ten * 2));
-    opened(&mut window, &pocket);
+    opened(&mut window);
     sync::follow(&mut window.hands.app);
     assert!(sync::wait(&window.hands.app).is_some_and(|wait| wait <= ten));
 }
@@ -1097,7 +1076,7 @@ fn a_feed_made_to_hurt_is_drawn_or_left() {
     }
     let mut drawn = 0;
     let (mut window, pocket) = with_feed(SWARM);
-    opened(&mut window, &pocket);
+    opened(&mut window);
     for (what, text) in texts {
         let ((), took, more) = hurt::weighed(|| {
             let feed = remote_feed::decode(&text);

@@ -15,12 +15,12 @@ use std::path::{Path, PathBuf};
 
 use neue_core::sync::sync::{SyncError, SyncStore};
 use neue_core::sync::web_dav_store::ROOT;
-use neue_profile::system_words;
+use neue_profile::{in_its_place, system_words};
 
 /// The most a file in the folder may be: as much as an answer from a server may.
 pub const MOST: u64 = 200 * 1024 * 1024;
 
-const GONE: &str = "The sync folder is not there any more. Choose it again in Settings › Sync.";
+const GONE: &str = "The sync folder is not there any more. Choose it again in Settings › Data & offline › Device sync.";
 
 /// `FileFolderStore`.
 pub struct FolderPlace {
@@ -149,7 +149,7 @@ impl SyncStore for FolderPlace {
             out.write_all(bytes)?;
             out.sync_all()?;
             drop(out);
-            fs::rename(&beside, &path)
+            in_its_place(&beside, &path)
         };
         whole().map_err(|e| {
             let _ = fs::remove_file(&beside);

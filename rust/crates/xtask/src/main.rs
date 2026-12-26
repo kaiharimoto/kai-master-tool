@@ -8,6 +8,8 @@
 //!   call and decision held; built in release.
 //! - `mapper-gate --trace <folder>`: the Gameplay Mapper in neue-core against Kotlin's at the app's own budgets, every
 //!   map, library, stress result and puzzle answer held; built in release.
+//! - `duel-gate`: a thousand whole duels between the app's own players, held to the prints of Kotlin's, and
+//!   with `--hands` a thousand tables played by hand.
 //! - `deps`: every dependency's licence, no network crate before its stage, no UI toolkit before one is chosen, and
 //!   no name of the Kotlin app's.
 //! - `notices [--check]`: who wrote what the app is built with, and their licences, written into `packaging/`, or checked.
@@ -21,6 +23,8 @@
 //! - `stored [--check]`: the stored documents' types written into the port from Kotlin's serializers, or checked.
 //! - `stored --against <tag>…`: every key a Kotlin release stores in its settings, webs and Prep rows is one the port knows.
 //! - `kept <tag>…`: every field a release stores is read here as it reads it (`docs/rust/start/areas/storage.md`).
+//! - `older <tag or commit>`: every document this build stores, each field set to something, read and written again by an
+//!   older build, Kotlin or Rust: what it refuses, drops or changes.
 //! - `update-scripts <a new folder>`: the scripts an update runs, for a real Windows and a real Mac to try.
 //! - `stores [--check]`: every store the Kotlin app keeps, found in its source, and what the Rust app does with each,
 //!   written to `docs/release/STORES.md`, or checked.
@@ -45,6 +49,7 @@ mod args;
 mod builder_page;
 mod copy_check;
 mod deps;
+mod duel;
 mod exchange;
 mod guest;
 mod kept;
@@ -53,6 +58,8 @@ mod ladder;
 mod mapper;
 mod mutants;
 mod notices;
+mod older;
+mod older_kinds;
 mod packaging;
 mod parity;
 mod specimen;
@@ -90,6 +97,7 @@ const USAGE: &str = "cargo xtask parity [--fresh <folder> | --lane <name>[,<name
 cargo xtask trace-gate --trace <folder> [--min-moves <n>] [--min-actions <n>]
 cargo run --release -p xtask -- ladder-gate --trace <folder> [--min-games <n>] [--min-cues <n>] [--min-decisions <n>] [--jobs <n>]
 cargo run --release -p xtask -- mapper-gate --trace <folder> [--min-hands <n>] [--min-moves <n>] [--jobs <n>] [--show <n>]
+cargo run --release -p xtask -- duel-gate [--from <n>] [--to <n>] [--jobs <n>] [--out <file>] [--logs <folder>] [--hands] [--rules] [--write]
 cargo xtask deps
 cargo xtask notices [--check]
 cargo xtask mutants [--lane <name>[,<name>...]] [--shard <i>/<n>]
@@ -98,6 +106,7 @@ cargo xtask exchange --write <folder> | --read <folder>
 cargo xtask stored [--check] [--from <folder>] | --against <tag or file>…
 cargo xtask stores [--check]
 cargo xtask kept <tag or file>…
+cargo xtask older <tag or commit>
 cargo xtask update-scripts <a new folder>
 cargo xtask traced [--check] [--from <folder>]
 cargo xtask guest
@@ -114,6 +123,7 @@ fn main() -> ExitCode {
         Some("trace-gate") => trace::run(&args[1..]),
         Some("ladder-gate") => ladder::run(&args[1..]),
         Some("mapper-gate") => mapper::run(&args[1..]),
+        Some("duel-gate") => duel::run(&args[1..]),
         Some("deps") => deps::run(&args[1..]),
         Some("notices") => notices::run(&args[1..]),
         Some("mutants") => mutants::run(&args[1..]),
@@ -126,6 +136,7 @@ fn main() -> ExitCode {
         Some("stored") => stored::run(&args[1..]),
         Some("stores") => stores::run(&args[1..]),
         Some("kept") => kept::run(&args[1..]),
+        Some("older") => older::run(&args[1..]),
         Some("update-scripts") => update_scripts::run(&args[1..]),
         Some("traced") => traced::run(&args[1..]),
         Some("copy-check") => copy_check::run(&args[1..]),

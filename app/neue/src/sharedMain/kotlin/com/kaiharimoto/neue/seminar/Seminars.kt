@@ -20,6 +20,7 @@ import com.kaiharimoto.mastertool.core.async.Background
 import com.kaiharimoto.mastertool.core.deck.DeckGroups
 import com.kaiharimoto.mastertool.core.duel.DuelCodec
 import com.kaiharimoto.mastertool.core.duel.DuelGame
+import com.kaiharimoto.mastertool.core.files.writeWhole
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.model.Deck
 import com.kaiharimoto.mastertool.core.present.record.WavReader
@@ -47,9 +48,6 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.io.IOException
-import java.nio.file.Files
-import java.nio.file.StandardCopyOption
 import java.time.Instant
 import java.time.ZoneId
 
@@ -629,15 +627,7 @@ class Seminars(private val h: NeueHolders) {
     /** [text] put in [f] whole or not at all — a temporary file renamed over it — so a crash never leaves half a log. */
     internal fun writeWhole(f: File, text: String) {
         runCatching {
-            f.parentFile?.mkdirs()
-            val temp = File(f.parentFile, "." + f.name + ".tmp")
-            temp.writeText(text)
-            // Put in place in one step, the old replaced, as AiFiles.write does (never delete, then rename: a crash between left nothing).
-            try {
-                Files.move(temp.toPath(), f.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
-            } catch (e: IOException) {
-                Files.move(temp.toPath(), f.toPath(), StandardCopyOption.REPLACE_EXISTING)
-            }
+            f.writeWhole(text)
         }.onFailure { DiagnosticLog.event("A seminar's file could not be written (${f.name}): ${DiagnosticLog.fault(it)}") }
     }
 

@@ -58,7 +58,4 @@ Files that went missing one by one while their folder stayed, and what was lost 
 - In the Lounge, a friend on a slow line misses no move, and one who comes back doesn't download the cards again.
 - The log holds none of the words you typed, and names no phone and no deck.
 
-**On Windows, if your user folder's name has a letter with an accent:** Neue may not open again by itself after an update. Open it by its icon. If it is still the old version, run the installer from
-this page.
-
 Many smaller faults are mended too. Stored settings, the database and deck files keep their format.

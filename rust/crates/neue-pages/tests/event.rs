@@ -2,7 +2,7 @@
 //! lists asked for by a press, kept on this device and read again, and where else they are read: the inspector and a matchup
 //! with no decklist.
 
-mod common;
+use neue_pages_common as common;
 
 use std::sync::mpsc::channel;
 use std::sync::{Arc, Mutex};
@@ -322,6 +322,7 @@ fn the_site_is_asked_at_its_own_pace_and_the_window_is_woken() {
     window.hands.app.waker.bind(move || {
         let _ = woke.send(());
     });
+    let from = Instant::now();
     window.click("format:read");
     // Looked at only when it is woken, as a window that sleeps: all of it comes, so nothing was told without a wake.
     while !read(&window) {
@@ -331,18 +332,8 @@ fn the_site_is_asked_at_its_own_pace_and_the_window_is_woken() {
         window.hands.lay_out();
     }
     let times = asked.lock().expect("one").clone();
-    assert!(times.len() >= 3, "{times:?}");
+    assert!(times.len() >= 3 && times[0] - from < pause, "the first waits for nothing: {:?}", times[0] - from);
     assert!(times.windows(2).all(|w| w[1] - w[0] >= pause), "{times:?}");
-    // The first waits for nothing: it comes where the pause is an hour.
-    let mut long = event();
-    let (first, firsts) = channel();
-    let fetch = move |_: &str| {
-        let _ = first.send(());
-        Ok("[]".to_string())
-    };
-    field::paced_by(&mut long.hands.app, Arc::new(fetch), Duration::from_hours(1));
-    long.click("format:read");
-    firsts.recv_timeout(Duration::from_mins(1)).expect("the first waits for nothing");
     // What is read is not read again by looking at it, and a frame is asked for only when something came.
     let revision = |w: &Window| w.hands.app.held::<Field>().expect("the field").revision;
     let was = revision(&window);

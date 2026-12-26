@@ -2,7 +2,7 @@
 //! begins, each change kept or undone by the person alone, and that a sleep ends as what it was begun from is closed.
 #![allow(clippy::expect_used, clippy::panic)] // A test says what is missing by failing.
 
-mod common;
+use neue_pages_common as common;
 
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
@@ -131,18 +131,6 @@ fn until(w: &mut Window, words: &str) {
     panic!("never {words:?}: {:?}", w.said());
 }
 
-/// The same for what is not in the words alone.
-fn until_it(w: &mut Window, is: impl Fn(&Window) -> bool) {
-    for _ in 0..1_000 {
-        w.settled();
-        if is(w) {
-            return;
-        }
-        std::thread::sleep(Duration::from_millis(3));
-    }
-    panic!("never: {:?}", w.said());
-}
-
 /// The brain open on what is known of a deck, with three entries.
 fn open(at: (Form, (i32, i32), f32)) -> (Window, Made) {
     let (mut w, _) = window(at);
@@ -184,8 +172,7 @@ fn a_sleep_is_begun_by_a_press_and_its_changes_are_kept_or_undone_one_at_a_time(
     assert!(!w.has("ai:sleep:decide:3"), "what the checks refused is nobody's to keep");
     press(&mut w, "ai:sleep:decide:1");
     until(&mut w, "Kept.");
-    // Its changes are read again after the word of it: until they are, the same press would keep it once more.
-    until_it(&mut w, |w| w.says("kept"));
+    until(&mut w, "kept");
     assert!(w.says("Undo"));
     press(&mut w, "ai:sleep:decide:1");
     until(&mut w, "Undone.");
@@ -235,7 +222,6 @@ fn a_sleep_under_way_waits_for_no_other_and_ends_as_the_brain_is_closed() {
     made.at(|kept| kept.holds = true);
     press(&mut w, "ai:sleep:with-ai");
     assert!(w.says("Sleeping\u{2026}"));
-    until_it(&mut w, |_| !asked(&made).is_empty());
     for off in ["ai:sleep:light", "ai:sleep:with-ai", "ai:sleep:deep"] {
         assert_eq!(w.why_not(off).as_deref(), Some("Sleeping"));
     }
@@ -302,6 +288,15 @@ fn what_later_games_bore_out_is_added_to_the_playbook_by_a_press() {
         if !on {
             continue;
         }
+        // The brain's checks that say nothing this version knows are not taken for none: neither they nor the playbook is written.
+        let (checks, torn) = (format!("ai/{}", brain_checks::path("d1")), br#"[{"item":"older"#);
+        root.write(&checks, torn).expect("torn");
+        let book = root.read("ai/playbooks/d1.json").expect("kept");
+        press(&mut w, "ai:insight:add:h1");
+        until(&mut w, "this version of Neue cannot read what it says, so nothing was written");
+        assert_eq!(root.read(&checks).expect("there"), torn);
+        assert_eq!(root.read("ai/playbooks/d1.json").expect("there"), book);
+        root.remove_file(&checks).expect("gone");
         press(&mut w, "ai:insight:add:h1");
         until(&mut w, "measured by your games since h1 was registered.");
         until(&mut w, &format!("Games with {name} in the opening hand went worse"));

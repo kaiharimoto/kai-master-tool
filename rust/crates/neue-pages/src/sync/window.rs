@@ -53,6 +53,8 @@ pub(super) enum Came {
 pub(super) struct Put {
     /// The hash of what is held there now; none where nothing is.
     pub held: Option<String>,
+    /// The same whole, of what is no file.
+    pub text: Option<String>,
     /// It was kept beside what is here and not in its place: the deck open here holds edits not saved yet.
     pub beside: bool,
 }
@@ -142,11 +144,11 @@ pub(super) fn put(app: &mut App, came: Came, was: Option<&str>, now: i64) -> Res
             if !same {
                 return Err(unwritten("the webs"));
             }
-            Ok(Put { held: text(app)?.map(|text| sha256::hex(text.as_bytes())), beside: false })
+            Ok(text(app)?.as_deref().map(held).unwrap_or_default())
         }
         Came::Settings(bytes) => {
             still(Some(&synced_prefs::extract(app.settings())?), was)?;
-            let next = synced_prefs::apply(app.settings(), &bytes)?;
+            let next = synced_prefs::taken(app.settings(), &bytes)?;
             // In force here and not kept, they would be gone at the next start, and the older sent over what came.
             let library = app.library.as_ref().ok_or_else(|| fault("there is none"))?;
             prefs::save_neue_ui(library, &next).map_err(unwritten)?;
@@ -182,7 +184,7 @@ pub(super) fn put(app: &mut App, came: Came, was: Option<&str>, now: i64) -> Res
 }
 
 fn held(text: &str) -> Put {
-    Put { held: Some(sha256::hex(text.as_bytes())), beside: false }
+    Put { held: Some(sha256::hex(text.as_bytes())), text: Some(text.to_string()), beside: false }
 }
 
 fn put_deck(app: &mut App, id: &str, deck: Option<&SyncedDeck>, was: Option<&str>, now: i64) -> Result<Put, SyncError> {
@@ -197,7 +199,7 @@ fn put_deck(app: &mut App, id: &str, deck: Option<&SyncedDeck>, was: Option<&str
                 deck.name
             ));
         }
-        return Ok(Put { held: was.map(str::to_string), beside: true });
+        return Ok(Put { held: was.map(str::to_string), text: None, beside: true });
     }
     let Some(library) = &app.library else { return Err(fault("there is none")) };
     let here = decks::by_id(library, id).map_err(fault)?;
@@ -208,6 +210,15 @@ fn put_deck(app: &mut App, id: &str, deck: Option<&SyncedDeck>, was: Option<&str
         crate::study::deck_gone(app, id);
         crate::ai::playbook_series::deck_gone(app, id);
         crate::site::deleted_elsewhere(app, id);
+        // Open here, it stays: what the person sees is not taken from under them, and a change to it keeps it (B1038).
+        // Said last: what is up on the site is said in Settings as well.
+        if app.builder.deck_id.as_deref() == Some(id) {
+            app.note(format!(
+                "\u{201c}{}\u{201d} was deleted on another device. It is still open here: change it, and the \
+                 deck is kept, though not its guide or its playbook.",
+                app.builder.name
+            ));
+        }
         return Ok(Put::default());
     };
     let saved = decks::save(library, id, &deck.name, &deck.deck(), deck.extended.as_ref(), &deck.notes, now);
@@ -253,6 +264,19 @@ pub(super) fn mark_again(app: &App, was: &str, next: &str) -> Result<bool, SyncE
 /// A web as it is synced; none for what does not read as one.
 pub(super) fn web_of(bytes: &[u8]) -> Option<DeckWeb> {
     decode::<DeckWeb>(&neue_core::kotlin::decode_to_string(bytes)).ok()
+}
+
+/// What this app writes of the document `bytes` alone, where the item is one whose fields it knows and it reads here.
+pub(super) fn made_alone(path: &str, bytes: &[u8]) -> Result<Option<neue_core::json::Object>, SyncError> {
+    let text = match path {
+        SETTINGS => synced_prefs::applied(&documents::neue_ui(None).value, bytes)?
+            .map(|p| synced_prefs::extract(&p))
+            .transpose()?,
+        PREP => prep_of(bytes).map(|doc| documents::prep_text(&doc)).transpose()?,
+        _ if path.starts_with(WEBS) => web_of(bytes).as_ref().map(encode).transpose()?,
+        _ => None,
+    };
+    Ok(text.and_then(|text| neue_core::json::parse_strict(&text).ok()).and_then(|e| e.as_object().cloned()))
 }
 
 /// Whether settings read here, whatever this device's own are.

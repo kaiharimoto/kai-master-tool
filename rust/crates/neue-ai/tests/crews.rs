@@ -563,10 +563,10 @@ fn a_study_as_a_crew_holds_its_claims_and_the_browser_as_one_task() {
 #[test]
 fn a_study_as_a_crew_runs_past_the_stall_watch_and_a_stop_is_never_success() {
     let room = Room::new();
-    room.crews.bound(CrewBounds { stall_ms: 2_000, ..CrewBounds::default() });
+    room.crews.bound(CrewBounds { stall_ms: 200, ..CrewBounds::default() });
     let (profile, claims) = (study_claims::profile("d-long", "course-L"), study_claims::study("d-long"));
     let waits = |_: &CrewRun| {
-        thread::sleep(Duration::from_secs(4));
+        thread::sleep(Duration::from_millis(700));
         Ok(())
     };
     let ran = room.crews.study_task(("course-L", &profile), claims.clone(), "Study L", waits, &Stop::new());
@@ -591,7 +591,7 @@ fn a_study_as_a_crew_runs_past_the_stall_watch_and_a_stop_is_never_success() {
 #[test]
 fn a_study_its_crew_ended_is_not_said_to_have_failed_by_itself() {
     let room = Room::new();
-    room.crews.bound(CrewBounds { stall_ms: 2_000, ..CrewBounds::default() });
+    room.crews.bound(CrewBounds { stall_ms: 200, ..CrewBounds::default() });
     let (began, over) = (Arc::new(AtomicBool::new(false)), Stop::new());
     let (crews, b, o) = (room.crews.clone(), began.clone(), over.clone());
     let studies = move |by: &CrewRun| {

@@ -2,7 +2,7 @@
 //! menu and action does what Kotlin's does (`PrepPage.kt`, `EventOddsView.kt`, `LedgerViews.kt`, `MistakeDrills.kt`), and what
 //! is typed is kept as Kotlin keeps it.
 
-mod common;
+use neue_pages_common as common;
 
 use common::demo;
 use common::window::Window;
@@ -457,6 +457,30 @@ fn whether_the_deck_is_ready_is_said_line_by_line() {
     });
     window.settled();
     says(&window, "No siding plans yet");
+}
+
+/// With no card pool every card of the deck was an issue of its own, and the deck "not legal" (B1014).
+#[test]
+fn a_deck_whose_cards_have_not_come_is_not_said_to_fail() {
+    let mut window = on(Tab::Plan);
+    let empty = neue_core::search::card_index::CardIndex::build(Vec::new());
+    window.hands.app.builder.renew_pool(empty);
+    window.settled();
+    window.is_set(&[
+        ("l", "Ready to register"),
+        ("l", "To do"),
+        ("t", "The deck is not checked yet"),
+        ("tq", "No card pool yet."),
+    ]);
+    never(&window, "The deck is not legal");
+    never(&window, "Passcode");
+    let (_, said) = common::mapper::asked(&mut window, "prep_state", "{}");
+    assert!(
+        said.contains("\u{b7} The deck is not checked yet: No card pool yet.") && !said.contains("Passcode"),
+        "{said}"
+    );
+    tab(&mut window, 3);
+    never(&window, "The deck is not legal");
 }
 
 // ---- Practice ----------------------------------------------------------------------------------------------------------

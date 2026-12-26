@@ -187,23 +187,6 @@ impl Table {
         self.window.settled();
     }
 
-    /// Until the video under way is whole. A slow machine draws it slowly: it is given up on where it stands still, not where it
-    /// goes on.
-    pub fn rendered(&mut self) {
-        let far = |t: &Self| t.takes().rendering.as_ref().map(|own| (own.progress.stage.clone(), own.progress.done));
-        let (mut was, mut since) = (far(self), Instant::now());
-        while self.takes().rendering.is_some() || self.takes().busy() {
-            let now = far(self);
-            if now != was {
-                (was, since) = (now, Instant::now());
-            }
-            assert!(since.elapsed() < Duration::from_secs(20), "it stands still at {was:?}: {:?}", self.window.said());
-            self.window.settled();
-            std::thread::sleep(Duration::from_millis(3));
-        }
-        self.window.settled();
-    }
-
     /// Time goes by, for the window and for the take alike, a tenth of a second at a time.
     pub fn pass(&mut self, ms: i64) {
         for _ in 0..ms / 100 {

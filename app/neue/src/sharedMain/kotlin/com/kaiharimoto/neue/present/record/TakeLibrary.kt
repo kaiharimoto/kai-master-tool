@@ -6,6 +6,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import com.kaiharimoto.mastertool.core.async.Background
+import com.kaiharimoto.mastertool.core.files.WholeFiles
+import com.kaiharimoto.mastertool.core.files.writeWhole
 import com.kaiharimoto.mastertool.core.present.PresentCodec
 import com.kaiharimoto.mastertool.core.present.Presentation
 import com.kaiharimoto.mastertool.core.present.record.Chapters
@@ -34,6 +36,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.IOException
 
 /**
  * A take rendering into a video (1.1.13): the take, its frozen presentation, how far it is, and the picture of the
@@ -140,14 +143,7 @@ class TakeLibrary(private val presentDir: File) {
 
     internal suspend fun write(take: Take) = io.withLock {
         withContext(Dispatchers.IO) {
-            val dir = folderOf(take).apply { mkdirs() }
-            val temp = File(dir, "${Take.FILE}.tmp")
-            temp.writeText(TakeCodec.encode(take))
-            val target = File(dir, Take.FILE)
-            if (!temp.renameTo(target)) {
-                target.delete()
-                temp.renameTo(target)
-            }
+            File(folderOf(take), Take.FILE).writeWhole(TakeCodec.encode(take))
         }
         if (shownFor == take.presentationId) takes = (listOf(take) + takes.filterNot { it.id == take.id }).sortedByDescending { it.startedAt }
     }
@@ -288,18 +284,22 @@ class TakeLibrary(private val presentDir: File) {
         when (result) {
             is RenderResult.Done -> {
                 val dir = folderOf(task.take)
-                val named = File(dir, TakePaths.fileName(task.take.name, result.file.extension))
-                withContext(Dispatchers.IO) {
-                    // The video rendered before goes: a take keeps one.
-                    video(task.take)?.takeIf { it != named }?.delete()
-                    if (result.file != named) {
-                        named.delete()
-                        if (!result.file.renameTo(named)) result.file.copyTo(named, overwrite = true).also { result.file.delete() }
-                    }
+                val wanted = TakePaths.fileName(task.take.name, result.file.extension)
+                val named = withContext(Dispatchers.IO) {
+                    val before = video(task.take)
+                    // The video rendered before goes once the new one is there: a take keeps one.
+                    runCatching { placedVideo(result.file, dir, wanted) }
+                        .onSuccess { new -> before?.takeIf { it != new }?.delete() }
+                        .onFailure { result.file.delete() }
+                }.getOrElse { why ->
+                    h.neue.note = Note("${task.take.name} could not be rendered: ${why.message}", lastsMs = 12_000)
+                    rendering = null
+                    return
                 }
+                val beside = if (named.name == wanted) "" else ". The one before is open in another program, so this one is ${named.name}"
                 val done = task.take.copy(rendered = named.name, renderedCodec = result.codec, renderedAt = System.currentTimeMillis())
                 write(done)
-                h.neue.note = Note("${done.name} is a video: ${TakeNames.length(done.durationMs)}, ${EncoderPick.describe(result.codec)}", action = "Play", lastsMs = 12_000) { Platform.open(named) }
+                h.neue.note = Note("${done.name} is a video: ${TakeNames.length(done.durationMs)}, ${EncoderPick.describe(result.codec)}$beside", action = "Play", lastsMs = 12_000) { Platform.open(named) }
             }
             is RenderResult.Failed -> h.neue.note = Note("${task.take.name} could not be rendered: ${result.reason}", lastsMs = 12_000)
             RenderResult.Cancelled -> h.neue.note = Note("Rendering ${task.take.name} stopped")
@@ -315,4 +315,23 @@ class TakeLibrary(private val presentDir: File) {
     // ---- recording -----------------------------------------------------------------------------
 
     internal fun launch(block: suspend CoroutineScope.() -> Unit): Job = scope.launch(block = block)
+}
+
+/**
+ * The rendered [half] given its name [wanted] in [dir], and the file it is now. A video that a player has open keeps its own name on
+ * Windows, and this one is called "(2)" then: a render that took an hour is never thrown away for it.
+ */
+internal fun placedVideo(half: File, dir: File, wanted: String): File {
+    val bare = File(wanted)
+    var why: IOException? = null
+    for (n in 1..9) {
+        val file = File(dir, if (n == 1) wanted else "${bare.nameWithoutExtension} ($n).${bare.extension}")
+        try {
+            if (half != file) WholeFiles.place(half, file)
+            return file
+        } catch (e: IOException) {
+            why = e
+        }
+    }
+    throw why ?: IOException("$wanted could not be written")
 }
