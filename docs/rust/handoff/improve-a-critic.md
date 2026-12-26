@@ -625,4 +625,7 @@ name from the other branch, on the phone and on Kotlin's desk.
 B1241, round 2: yes at `c890ac82a`. Lying down at larger letters the phase next is left out, and the phase now and "End turn" are
 whole; ordinary letters wait for B1257.
 
-Expected: round 2 of B1245.
+Lists on a phone lying down (`c348f68ac`), round 1, not yet: the same to the pixel on tablets, the desk and ordinary tall phones, but a
+tall phone 540 dp wide gets Ai's two dialogs side by side, since the mend asks for a width and not for a phone lying down.
+
+Expected: round 2 of B1245 and of `c348f68ac`.
