@@ -1323,6 +1323,9 @@ impl Host {
             self.save();
         }
         self.copy_unsaved();
+        // The settings with it, before a file that may hold the close up: they are asked for again at the end.
+        self.follow();
+        self.keep_settings();
         self.keep_duel();
         world::keep(&mut self.app);
         present::holder::closing(&mut self.app);

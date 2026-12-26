@@ -13,6 +13,7 @@ mod beside;
 mod crashes;
 mod icon;
 mod keys;
+mod last_resort;
 mod launch;
 mod left_tunnel;
 mod lounge;
@@ -520,6 +521,7 @@ impl App {
         self.wear_mark();
         let Some(shown) = &self.shown else { return };
         shown.window.set_visible(true);
+        last_resort::puts_away(&shown.window);
         if let Some(rate) = shown.window.current_monitor().and_then(|screen| screen.refresh_rate_millihertz()) {
             self.host.set_frames(f64::from(rate) / 1_000.0);
         }
@@ -566,6 +568,7 @@ impl App {
         if let Some(operator) = &self.operator {
             operator.close();
         }
+        last_resort::goes_on(last_resort::TRAINER);
         training::close(&self.host.app);
     }
 
@@ -1167,6 +1170,7 @@ impl ApplicationHandler<AppEvent> for Preview {
     }
 
     fn exiting(&mut self, _event_loop: &ActiveEventLoop) {
+        last_resort::begin();
         // The window's close, the crash report's, or the menu's Quit: not the app ending to start again, nor the system's word.
         let again = self.app.as_ref().is_some_and(|app| app.again || app.goes.is_some());
         if !(again || self.stopped || self.failed) {
@@ -1400,6 +1404,8 @@ fn stops_when_asked(proxy: EventLoopProxy<AppEvent>) {
     // Where it cannot be started the system ends the process itself, as it would have.
     let _ = std::thread::Builder::new().name("the closing line".into()).spawn(move || {
         for _ in signals.forever() {
+            // The window's thread may be held already, and never come to its own.
+            last_resort::begin();
             if proxy.send_event(AppEvent::Stopped).is_err() {
                 return;
             }
