@@ -17,8 +17,7 @@ Kotlin app and in the Rust one, most serious first. It is brought up to date wit
 
 Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 
-**In the Rust app: 44.** The row of each says the rest, and why some wait on purpose.
-**In the Rust app: 40.** The row of each says the rest, and why some wait on purpose.
+**In the Rust app: 42.** The row of each says the rest, and why some wait on purpose.
 
 *Serious*
 
@@ -65,7 +64,6 @@ Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 - **B887** With a card's *Art* full screen and the pointer in a far corner, or the phone tipped all the way, a strip of the card's frame shows at that edge, about a fiftieth of the…
 - **B1076** A monster carried onto the other player's life points
 - **B1077** After a battle is applied the attack's arrow goes on standing over the life points it changed, through their middle, until the Battle Phase ends
-- **B1257** On a phone lying down, a table for two has *End turn* 14 dp high at ordinary letters, its words cut at the foot, and *Turn* and *Next* beside it as low, with neither the…
 - **B1103** Three small records are read once and written from then on without a guard, or go wrong where the disk does
 - **B1164** A deck deleted on one device while the place seems empty to another (a server's disk not mounted, a list that came short) comes back on every device
 - **B1169** A WebDAV server that lists names in capitals
