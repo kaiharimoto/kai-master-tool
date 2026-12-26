@@ -646,4 +646,11 @@ beat on the same page.
 
 Entry 118: yes, at `6d8dc0a0ee`.
 
-Expected: usability's mends of the eleven, to be tried again.
+The last Kotlin release's pages, read at `0357a9490`: no, for one red test (`BuilderBarTest`, against B1276); 48 dp in place of 64 mends
+it, in Kotlin and in Rust. Nothing found that loses work.
+
+Usability's mends of the redesigns at `77aab46bc`: yes to 1, 4, 8, 9, 10 and 11, tried by hand (`docs/improve/eleven-redesigns.md`). A duel
+for two on a phone lying down is not yet to be played. Three mistakes planted: two were caught. No test falls when a siding plan of six cards
+and more runs out of its half.
+
+Expected: B1276 with 48 dp; then nothing.

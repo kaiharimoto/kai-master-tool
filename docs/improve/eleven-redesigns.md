@@ -55,3 +55,22 @@ as filled in, while the page beside it asks for the number.
 ## What this does not say
 
 No stranger has met 1, 2, 3 and 8 to 11 on this code yet. After 8, 10 and 11 are mended, one on a phone would say more than I can.
+
+## Tried again, the same day
+
+`usability/practice` at `77aab46bc`, the same sizes and by the same critic, in new folders.
+
+| | Now | What I saw |
+| --- | --- | --- |
+| 11 | **Ready** | Ten out and nine in on the phone, ten and six at 1440 × 900 and at 1920 × 1200: the deck stands where it stood, at the same size. The plan was there after a restart |
+| 10 | **Ready upright, and for a test hand lying down** | In a duel for two the near hand is whole. A test hand lying down has cards about 50 px wide, and I could tell them apart |
+| 10, a duel for two lying down | **Not yet** | A hand card is 23 px wide, *End turn* is cut in half, and the name of the next phase is not to be seen. The words about a card take half the window with no card chosen. The opening roll covers the table and the top of the hand, and a die lies on its own number |
+| 8 | **Ready** | Seven names lying down. *New deck* is first in the desk's *More…*. The two sentences now say what one gets |
+| 9 | **Ready** | *Clear* comes at the end of the search's line, on all three, and nothing else moves |
+| 4 | **Ready** | A name of 17 letters is whole. "How many are expected" |
+| 1 | **Ready** | *Previous hand* and *Next hand* beside *New hand* lying down |
+
+Still open, and small: under *List* the siding plan grows and moves the deck. Lying down, *New duel* for both sides ends at "Your deck": the
+deck across the table is below, and nothing says so. The list under *Smaller* stands as it was.
+
+A stranger can be given the phone now, held upright. Lying down they can be given everything but a duel for two.
