@@ -36,8 +36,10 @@ caught. **B1244** (`4adaf71c4`): yes, its test run.
 
 **r67c's staged flushes** (B1239), the store, the shelf and the restore: yes at `cec101794`; r710a has the sync's half.
 
-**Waiting here: B907** (`rust-work/r710a-sync`, read to `635f132a17`): not yet. An older deletion met while the editor's list is away, in syncs that end
-early, still deletes the edit; `tests/b907-older.patch` holds it, with the mend that was tried, and r710a has both.
+**B907** (`rust-work/r710a-sync`): yes at `84af3f52ec` (Rust) and `7a985ca519` (Kotlin). Not held by a test: the deletion of an item that waits unread on
+the shelf. Joined with r67c's, a deletion's line must still be written before the file goes.
+
+**Nothing waits here.**
 
 A test that plants or reruns wants an empty `rust/target`, or `a_test_can_open_only_a_scratch_folder` fails.
 
