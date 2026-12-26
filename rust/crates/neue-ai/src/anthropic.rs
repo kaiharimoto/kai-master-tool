@@ -12,11 +12,13 @@ use neue_core::ai::agent_loop::{BackendEvent, ModelBackend, TurnRequest};
 use neue_core::ai::queued::Queued;
 use neue_core::ai::wire::anthropic::{self, Request};
 use neue_core::ai::wire::anthropic_stream::{self, AnthropicStream, Wrong};
+use neue_core::ai::wire::provider_trouble;
 use neue_core::ai::wire::unreachable::{self, NoList};
 use neue_core::json::{self, Element};
 use neue_net::live::{self, Ask, Got, Live, Place, Stop};
 
 use crate::offers;
+use crate::open_ai::LONGEST;
 use crate::secrets;
 
 /// `anthropic-version`, as the library says it (`AnthropicBackend.prepareRequest`).
@@ -45,7 +47,8 @@ impl std::fmt::Debug for AnthropicBackend {
 /// How asking ended short of an answer.
 enum Short {
     Stopped,
-    Wrong(Wrong),
+    /// Why, and for how many seconds it asks to be left alone.
+    Wrong(Wrong, Option<i64>),
 }
 
 /// Why the API did not answer, and whether to try again.
@@ -78,10 +81,10 @@ impl AnthropicBackend {
         for _ in 0..PAGES {
             let url = anthropic::models_address(self.base.as_deref(), after.as_deref());
             let page = self.begin(self.ask(&url, "application/json")).and_then(|mut live| rest(&mut live));
-            let read = page.and_then(|page| anthropic_stream::models(&page).map_err(Short::Wrong));
+            let read = page.and_then(|page| anthropic_stream::models(&page).map_err(|why| Short::Wrong(why, None)));
             let (ids, next) = read.map_err(|short| match short {
                 Short::Stopped => NoList { status: None, message: "Stopped.".to_string(), kind: None },
-                Short::Wrong(why) => {
+                Short::Wrong(why, _) => {
                     let none = offers::refused(&why);
                     NoList { message: self.kept_back(&none.message), ..none }
                 }
@@ -104,7 +107,7 @@ impl AnthropicBackend {
         }
         self.begin(ask).and_then(|mut live| rest(&mut live)).map_err(|short| match short {
             Short::Stopped => Refused { words: "Stopped.".to_string(), again: false },
-            Short::Wrong(why) => Refused {
+            Short::Wrong(why, _) => Refused {
                 again: match &why {
                     Wrong::Service(status, _) => matches!(status, 408 | 409 | 429) || *status >= 500,
                     Wrong::Thrown(fault) => unreachable::is_network(fault),
@@ -117,7 +120,8 @@ impl AnthropicBackend {
     fn ask(&self, url: &str, accept: &str) -> Ask {
         let mut ask = Ask::new(Place::Model, url);
         ask.silence = TIMEOUT;
-        ask.whole = TIMEOUT;
+        // An answer goes on for as long as its words come.
+        ask.whole = if accept == "text/event-stream" { LONGEST } else { TIMEOUT };
         ask.headers = vec![
             ("Accept".to_string(), accept.to_string()),
             ("anthropic-version".to_string(), VERSION.to_string()),
@@ -131,18 +135,25 @@ impl AnthropicBackend {
         let mut live = live::ask(ask, &self.stop);
         match live.got() {
             Got::Head(head) if (200..300).contains(&head.status) => Ok(live),
-            Got::Head(head) => match live.rest(WORDS) {
-                Ok(said) => Err(Short::Wrong(anthropic_stream::refused(head.status, &said))),
-                Err(Got::Stopped) => Err(Short::Stopped),
-                // One that broke off still said what it is.
-                Err(_) => Err(Short::Wrong(anthropic_stream::refused(head.status, ""))),
-            },
-            Got::Failed(why) => Err(Short::Wrong(if why.illegal_state {
-                // Refused here, before it was asked: in its own words.
-                Wrong::Thrown(why)
-            } else {
-                anthropic_stream::broken_off("Request failed")
-            })),
+            Got::Head(head) => {
+                let said = match live.rest(WORDS) {
+                    Ok(said) => said,
+                    Err(Got::Stopped) => return Err(Short::Stopped),
+                    // One that broke off still said what it is.
+                    Err(_) => String::new(),
+                };
+                let asks = provider_trouble::after(Some(&head.retry_after));
+                Err(Short::Wrong(anthropic_stream::refused(head.status, &said), asks))
+            }
+            Got::Failed(why) => {
+                let why = if why.illegal_state {
+                    // Refused here, before it was asked: in its own words.
+                    Wrong::Thrown(why)
+                } else {
+                    anthropic_stream::broken_off_by("Request failed", why)
+                };
+                Err(Short::Wrong(why, None))
+            }
             Got::Line(_) | Got::Bytes(_) | Got::End | Got::Stopped => Err(Short::Stopped),
         }
     }
@@ -189,7 +200,12 @@ impl AnthropicBackend {
         let mut coming = match self.begin(ask) {
             Ok(coming) => coming,
             Err(Short::Stopped) => return None,
-            Err(Short::Wrong(why)) => return Some(self.failed(&why, model)),
+            Err(Short::Wrong(why, asks)) => {
+                if asks.is_some_and(|seconds| emit(BackendEvent::AsksToWait(seconds)).is_break()) {
+                    return None;
+                }
+                return Some(self.failed(&why, model));
+            }
         };
         let mut stream = AnthropicStream::new(model, request.advisor.is_some());
         loop {
@@ -215,8 +231,8 @@ impl AnthropicBackend {
                     return Some(self.safe(last));
                 }
                 Got::Failed(why) if why.illegal_state => return Some(self.failed(&Wrong::Thrown(why), model)),
-                Got::Failed(_) => {
-                    return Some(self.failed(&anthropic_stream::broken_off("Stream failed"), model));
+                Got::Failed(why) => {
+                    return Some(self.failed(&anthropic_stream::broken_off_by("Stream failed", why), model));
                 }
                 Got::Head(_) | Got::Bytes(_) | Got::Stopped => return None,
             }
@@ -226,8 +242,8 @@ impl AnthropicBackend {
 
 fn rest(live: &mut Live) -> Result<String, Short> {
     live.rest(WORDS).map_err(|end| match end {
-        Got::Failed(why) if why.illegal_state => Short::Wrong(Wrong::Thrown(why)),
-        Got::Failed(_) => Short::Wrong(anthropic_stream::broken_off("Error reading response")),
+        Got::Failed(why) if why.illegal_state => Short::Wrong(Wrong::Thrown(why), None),
+        Got::Failed(_) => Short::Wrong(anthropic_stream::broken_off("Error reading response"), None),
         _ => Short::Stopped,
     })
 }
@@ -260,5 +276,7 @@ mod tests {
         let backend = AnthropicBackend::new("made-up", None, Stop::new(), Box::new(|| 0));
         let ask = backend.ask("https://example.org", "application/json");
         assert_eq!((ask.silence.as_secs(), ask.whole.as_secs()), (900, 900));
+        let ask = backend.ask("https://example.org", "text/event-stream");
+        assert_eq!((ask.silence.as_secs(), ask.whole.as_secs()), (900, 6 * 3_600), "an answer goes on");
     }
 }

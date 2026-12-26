@@ -913,6 +913,7 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("ai/wire/open_ai_chat.rs", "open_ai_chat"),
     ("ai/wire/open_ai_chat.rs", "OpenAiEndpoint"),
     ("ai/wire/open_ai_chat.rs", "OpenAiStream"),
+    ("ai/wire/provider_trouble.rs", "provider_trouble"),
     ("ai/wire/unreachable.rs", "unreachable"),
     ("ai/withheld.rs", "withheld"),
     ("ai/wire/wire_dialect.rs", "wire_dialect"),
