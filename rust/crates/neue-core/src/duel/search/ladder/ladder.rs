@@ -160,6 +160,12 @@ impl LadderRoster {
         fast(self.in_use_version().n)
     }
 
+    /// Whether the version `id` plays won its place under earlier rules.
+    #[must_use]
+    pub fn won_under_earlier_rules(&self, id: &str) -> bool {
+        self.fast_version(id).is_some_and(|v| v.won_under_earlier_rules())
+    }
+
     /// `candidates`: every version made from another, oldest first.
     #[must_use]
     pub fn candidates(&self) -> Vec<SearchVersion> {

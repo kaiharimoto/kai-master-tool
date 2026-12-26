@@ -24,7 +24,7 @@ use neue_core::duel::effects::goldfish::table_key::{Key, Options, TableKey};
 use neue_core::duel::log::{DuelCodec, DuelGame, DuelHeader};
 use neue_core::duel::mapper::board_read::{self, BoardTraits};
 use neue_core::duel::mapper::map_moves;
-use neue_core::duel::matches::match_referee;
+use neue_core::duel::matches::{match_referee, match_table};
 use neue_core::duel::record::duel_results;
 use neue_core::duel::search::battle_plan;
 use neue_core::duel::search::deciders;
@@ -930,6 +930,7 @@ fn version_of(v: &Value) -> SearchVersion {
                 pass: flag(verdict, "pass"),
                 bench: text(verdict, "bench").to_string(),
                 at: field(verdict, "at").as_i64().expect("a time"),
+                pairing: match_table::PAIRING,
             })
         },
         at: field(v, "at").as_i64().expect("a time"),
@@ -1342,6 +1343,7 @@ fn tuned() -> Vec<SearchVersion> {
                 pass: true,
                 bench: String::new(),
                 at: 0,
+                pairing: match_table::PAIRING,
             }),
             ..search_version::apply(&v0, "hold down", 3, 0)
         },
