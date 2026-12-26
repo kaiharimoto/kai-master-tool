@@ -498,3 +498,12 @@ alone): a flash and a click at one moment every two seconds, and how far apart t
 
 **The talks** (run 51895188475, `f98a81a64`'s app): the page is handed over whole at TalkBack's first look on 15 and 16 (113 things), it speaks, and each swipe goes on. Its green frame before the first swipe is there at one start and not
 at the next, on the Kotlin app's page too (missing on 15 this time, there the time before): it is said now and not held.
+
+**The first copy said aloud** (reviewer C, by the lead). The page over a first copy that takes long is painted and told to no reader. Where something reads the screen, Android says its heading and its promise once as the page is shown, and what
+is done once it is over, if that was five seconds later or more (`waiting::aloud`, `waiting::over`; `ANNOUNCE`, `announceForAccessibility`). The count is not said. *Heard by nobody:* no walk has a copy that long.
+
+**What stands still over 100 ms** (the lead, 26 December), read from the last long day that held (51814223203; 194 frames of 16,000). Frames in general are 71 ms apart there, and 110 for the slowest in twenty: that emulator draws on the
+processor. What stands out is the *first* of its kind: the app's first frame (890 to 1,230 ms after its page was laid out), the first duel dealt (727), Ai's panel opened first (687, and 92 the second time), the first turn of the phone (659). The
+app's own part is small: in a release build on a cloud machine a phone's first page is laid out in 7 to 8 ms and painted in 7 to 9, the second in 1 and 4 to 6, and Ai's in 0 and 6. So it is the graphics' part: programs made for what is
+drawn for the first time, or pictures handed over; the log of that day cannot say which. A debug build now says, of each frame over 100 ms, what its time went on (`Spent`: laid out, painted, handed over, shown). Skia's store for made programs
+is not reachable by `skia-safe` 0.93; whether a real phone keeps them by itself is not known here. **No mend before that is read.**
