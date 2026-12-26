@@ -11,9 +11,10 @@ use common::ai::{Made, ai, connection, draft, tell};
 use common::window::Window;
 use neue_core::ai::chat::{AiSession, MODE_PRESENT, MODE_RESTYLE};
 use neue_core::input::desk_shortcuts::DeskAction;
-use neue_core::present::present_model::Presentation;
+use neue_core::present::present_model::{Element, Presentation};
 use neue_pages::ai::run::Told;
 use neue_pages::ai::{AiState, hands};
+use neue_pages::brought;
 use neue_pages::builder::Form;
 use neue_pages::desk::Input;
 use neue_pages::library;
@@ -323,4 +324,55 @@ fn the_palette_offers_presents_own_and_ais_only_with_a_talk_and_ai() {
     w.hands.app.update_settings(|s| s.ai.enabled = false);
     w.settled();
     assert_eq!(rows(&mut w), (false, false));
+}
+
+/// What the system is asked for last, asked of it, and a picture come of it.
+fn chosen(w: &mut Window) {
+    brought::opened(&mut w.hands.app, false);
+    brings(w);
+}
+
+fn brings(w: &mut Window) {
+    brought::picture(&mut w.hands.app, false, "logo.png", &picture());
+    w.settled();
+}
+
+fn pictures_on(w: &Window) -> usize {
+    present(w).slide().map_or(0, |slide| slide.elements.iter().filter(|e| e.kind == Element::IMAGE).count())
+}
+
+/// B1317: with Ai's panel open beside the page, what was chosen for a slide went to Ai's next message.
+#[test]
+fn a_picture_chosen_goes_to_whoever_asked_for_it() {
+    let (mut w, _) = talking();
+    w.hands.app.update_settings(|s| s.ai.panel_open = true);
+    w.settled();
+    assert!(w.has("ai:box"), "the panel stands beside the slide");
+    let had = pictures_on(&w);
+    w.click("present:tool:5");
+    chosen(&mut w);
+    assert_eq!((pictures_on(&w), neue_pages::ai::slides::pictures(&w.hands.app).0), (had + 1, 0));
+    // Ai's own is Ai's, on the same page.
+    w.click("ai:picture");
+    chosen(&mut w);
+    common::ai::found(&mut w, "Remove the picture");
+    assert_eq!(pictures_on(&w), had + 1);
+}
+
+/// B1317: the system's dialog does not hold the window, and what it brings was put on whatever was there by then.
+#[test]
+fn a_picture_whose_slide_has_gone_is_put_nowhere_and_said() {
+    let (mut w, _) = talking();
+    let had = opened(&w);
+    w.click("present:tool:5");
+    brought::opened(&mut w.hands.app, false);
+    let other = had.slides[1].id.clone();
+    w.hands.app.with(|present: &mut Presentations, _| present.turn_to(Some(&other)));
+    brings(&mut w);
+    assert!(Arc::ptr_eq(&had, &opened(&w)));
+    assert!(
+        w.says("The picture was not used: what it was chosen for has changed. Choose it there again."),
+        "{:?}",
+        w.said()
+    );
 }

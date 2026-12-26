@@ -19,6 +19,7 @@ use neue_kit::tokens::Look;
 use neue_profile::DataRoot;
 use neue_store::shelf::Shelf;
 
+use crate::brought::Waits;
 use crate::library::{Every, Saving};
 
 use super::ambient::Ambient;
@@ -196,6 +197,10 @@ pub struct App {
     /// What takes a file for the page on show, before the builder does: set as the page is turned to, and cleared as it is
     /// turned from.
     pub(crate) taking: Option<Takes>,
+    /// Who waits for a file or a picture asked of the system.
+    pub(crate) waits: Waits,
+    /// How many dialogs were opened.
+    opened: u64,
     /// The time of the input being answered, on the clock [`Page::input`](super::Page::input) is given.
     pub time: i64,
     /// How many screens this computer has, as the window last counted them.
@@ -338,6 +343,8 @@ impl App {
             memory: None,
             waker: Waker::default(),
             taking: None,
+            waits: Waits::default(),
+            opened: 0,
             time: 0,
             screens: 1,
             beside_changed: false,
@@ -589,8 +596,8 @@ impl App {
         self.note(if self.guest { format!("{what} is not on the Lounge's page.") } else { not_here(what) });
     }
 
-    /// A file the window was handed, dropped on it, chosen or pasted, called `name`: a picture is the newest dialog's to
-    /// take, else the card's that is read; a deck's file is the builder's next deck.
+    /// A file dropped on the window, called `name`: a picture is the newest dialog's to take, else the card's that is read; a
+    /// deck's file is the builder's next deck. One that was asked for goes to whoever asked ([`crate::brought`]).
     pub fn given(&mut self, name: &str, bytes: &[u8]) {
         if crate::GUESTS_ALONE {
             return;
@@ -602,7 +609,7 @@ impl App {
                 crate::ai::pictures::attach(self, name, bytes);
                 return;
             }
-            let took = self.with_dialog(|dialog, app| (After::Stays, dialog.given(app, bytes)));
+            let took = self.dialog_open().then(|| self.dialog_given(bytes));
             if took != Some(true) && self.takes(name, bytes) {
                 return;
             }
@@ -644,7 +651,18 @@ impl App {
 
     /// Opens a dialog over what is open.
     pub fn open_dialog(&mut self, dialog: impl Dialog + 'static) {
+        self.opened += 1;
         self.dialogs.push(Box::new(dialog));
+    }
+
+    /// How many dialogs are open, and how many were opened: the same twice where the newest is the same one.
+    pub(crate) fn stood(&self) -> (usize, u64) {
+        (self.dialogs.len(), self.opened)
+    }
+
+    /// A picture handed to the newest dialog. Whether it took it.
+    pub(crate) fn dialog_given(&mut self, picture: &[u8]) -> bool {
+        self.with_dialog(|dialog, app| (After::Stays, dialog.given(app, picture))) == Some(true)
     }
 
     /// The dialogs open, the first opened first.

@@ -37,6 +37,7 @@ use super::talk;
 use super::trust::Trust;
 use super::tune;
 use super::video_key;
+use crate::brought::{self, For};
 use crate::menus::Ask;
 use crate::prep::Prep;
 use crate::reader::page;
@@ -823,8 +824,8 @@ fn press(app: &mut App, _: &Drawn<'_>, name: &str) {
         panel::SEMINAR => seminar::bar::toggle(app),
         panel::CONTEXT => open_context(app),
         panel::READ => read_guide(app),
-        panel::PICTURE => app.asked.push(Ask::ChoosePicture),
-        panel::PHOTO => app.asked.push(Ask::TakePhoto),
+        panel::PICTURE => brought::ask(app, For::Ai, Ask::ChoosePicture),
+        panel::PHOTO => brought::ask(app, For::Ai, Ask::TakePhoto),
         panel::STOP => stops(app),
         talk::YES => joined::answers(app, Answer::Confirmed(true)),
         talk::NO => joined::answers(app, Answer::Confirmed(false)),
