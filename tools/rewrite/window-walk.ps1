@@ -239,6 +239,15 @@ function Save-Picture([string] $name) {
     finally { $on.Dispose(); $picture.Dispose() }
 }
 
+# Settings at its backups, by the presses a person makes: only one of its sections is open at a time.
+function Show-Backups {
+    Press-Key 'ctrl+comma'
+    [void](Get-Shown 'Data & offline' 'Button')
+    if (-not (Find-Thing 'Backups & restore' 'Button')) { Press-Thing (Get-Shown 'Data & offline' 'Button') }
+    if (-not (Find-Thing 'Back up now' 'Button')) { Press-Thing (Get-Shown 'Backups & restore' 'Button') }
+    [void](Get-Shown 'Back up now' 'Button')
+}
+
 # `-Unread`: nothing asks for what is in the window, as on a computer with no screen reader.
 function Start-Program([string] $folder, [switch] $Unread) {
     $env:NEUE_RS_DATA_DIR = $folder
@@ -504,8 +513,7 @@ $steps = [ordered]@{
     'backed-up'    = {
         $kept = { @(Get-ChildItem (Join-Path $data 'backups') -Filter '*.nmtbackup' -ErrorAction SilentlyContinue | Where-Object { $_.Length -gt 0 }) }
         $before = (& $kept).Count
-        Press-Key 'ctrl+comma'
-        Press-Thing (Get-Shown 'Backups')
+        Show-Backups
         Press-Thing (Get-Shown 'Back up now')
         [void](Wait-For 'one backup more' { (& $kept).Count -gt $before } 60)
         [void](Get-Shown 'Back up now')
@@ -514,8 +522,7 @@ $steps = [ordered]@{
         Assert-Cards 8
         Press-Key 'escape', 'ctrl+s'
         [void](Wait-For 'it saved' { Find-Thing 'Saved' 'Button' })
-        Press-Key 'ctrl+comma'
-        Press-Thing (Get-Shown 'Backups')
+        Show-Backups
         $row = Get-Middle (Get-Shown 'Restore')
         Press-Thing (Get-Shown 'Restore')
         [void](Get-Shown 'Restore a backup')
