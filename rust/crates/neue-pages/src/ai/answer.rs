@@ -266,11 +266,17 @@ impl Sheet<'_> {
     }
 }
 
-#[test]
-fn a_tail_alone_is_in_its_own_colour() {
-    let words = [Inline::Bold("Lantern".into()), Inline::Text(" waits".into())];
-    let (text, spans) = tailed(&words, "  \u{b7}  odds-03", Color::GRAY, |_| None);
-    assert_eq!(text, "Lantern waits  \u{b7}  odds-03");
-    let coloured: Vec<&str> = spans.iter().filter(|s| s.look.colour.is_some()).map(|s| &text[s.of.clone()]).collect();
-    assert_eq!(coloured, ["  \u{b7}  odds-03"]);
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_tail_alone_is_in_its_own_colour() {
+        let words = [Inline::Bold("Lantern".into()), Inline::Text(" waits".into())];
+        let (text, spans) = tailed(&words, "  \u{b7}  odds-03", Color::GRAY, |_| None);
+        assert_eq!(text, "Lantern waits  \u{b7}  odds-03");
+        let coloured: Vec<&str> =
+            spans.iter().filter(|s| s.look.colour.is_some()).map(|s| &text[s.of.clone()]).collect();
+        assert_eq!(coloured, ["  \u{b7}  odds-03"]);
+    }
 }

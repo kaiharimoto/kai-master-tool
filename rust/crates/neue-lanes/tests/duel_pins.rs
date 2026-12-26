@@ -19,6 +19,9 @@ const PINS: &[(&str, &str, &[&str])] = &[
         &[
             "const val ON_ITS_WAY = \"That is on its way: the table has not answered yet.\"",
             "const val MAY_BE_LOST = \" Your last move may not have reached it.\"",
+            "const val LOST = \"What you did last did not reach kai's computer. Do it again if you still mean to.\"",
+            "const val LOOK = \"What you did last may not have reached kai's computer. Look, and do it again if it is not there.\"",
+            "lost = waits?.takeIf { it.first > had }?.let { if (had > 0) LOST else LOOK }",
         ],
     ),
     (

@@ -3,7 +3,7 @@
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
-use std::net::{IpAddr, Ipv4Addr};
+use std::net::{IpAddr, Ipv4Addr, TcpStream};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -441,7 +441,15 @@ fn a_code_another_phone_used_is_said_to_be_used() {
     assert_eq!(held(&one.told.paired).len(), 2);
     // Nobody there at all is another thing.
     let gone = one.code();
+    let at = remote_pairing::read(&gone).expect("a code").port;
+    let at = (HERE, u16::try_from(at).expect("a port"));
     one.server.close();
+    // Its end goes with the thread that listens, a moment after the word; one knocked on before that is one hung up on.
+    let until = Instant::now() + Duration::from_secs(20);
+    while TcpStream::connect(at).is_ok() {
+        assert!(Instant::now() < until, "still listening");
+        thread::sleep(Duration::from_millis(5));
+    }
     assert!(one.phone.pair(&gone, "x", 1).expect_err("nobody").starts_with("The desk did not answer ("));
 }
 
