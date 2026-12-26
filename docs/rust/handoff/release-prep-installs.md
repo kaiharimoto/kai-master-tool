@@ -275,3 +275,4 @@ ports of `store-rows`. What came after is being checked whole.
 - `tools/release/operator-try.py`, second reading (8f2b31d0f on `release-prep/security`): yes. The ways in are shut, tried against stand-in servers.
 - **r713's scripts for the switch** (9478edf6c): not yet. After `switched.sh` Kotlin's `EveryStoreTest` is red, as the script moves the `stores.txt` it reads; and a `switched.sh` that stopped half-way passes for one that
   has run, even after `git reset --hard`, as `fixtures/SWITCHED` stays behind. What the APK's update needs is all there after `after-the-switch.sh` (no APK was built). To read again when r713 has mended both.
+- improve-a's B1159 (2ce34bcad, 0f760c55c): yes to both. Beside it, older: in Rust on Windows an open Settings page can stand still while a campaign's Start waits for the system's word to stay awake; improve-a has it.
