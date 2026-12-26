@@ -167,7 +167,9 @@
 - **Kotlin's window on the Mac runner** (51930312097) was red by the walk: between the menu bar and the Dock there are 684 points, the least window takes
   680 and the whole width, so macOS moves it up from 40 to 29 and calls it zoomed. The walk places it in the room there is, and says there that whether it
   is kept as maximised cannot be judged. With the Dock hidden (`rust-window-walk.yml`, the lead's) it would be judged in full. Whole on Linux; not run on a Mac.
-- **Next**: the walks of the lead's runs, and what the readers send back.
+- **Paused** (26 December, 17:55 UTC, the lead's word): nothing is half done and nothing runs. Go on only when the lead writes, after 28 December, 18:00 UTC.
+- **Next**: Kotlin's window on a Mac, once the lead runs it with the Dock's step (`5a8c58a83`, never run); the second start's step on Windows (B1125);
+  what the readers send back. The next free number here is B582.
 
 ## For `docs/IMPROVEMENTS.md`, for kai to choose
 
