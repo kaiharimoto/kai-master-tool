@@ -921,7 +921,12 @@ fn a_battle_left_unapplied_is_said_as_its_phase_ends() {
                 undone += 1;
             }
             assert!(t.window.has("duel:battle:apply"), "{way}: Undo goes back to it");
-            assert_eq!(undone, if way == "ep" { 1 } else { 2 }, "{way}: its own step, and the next turn's opening");
+            // To the End Phase no turn is opened, and a line of several moves is taken back whole.
+            assert_eq!(
+                undone,
+                if way.contains("ep") { 1 } else { 2 },
+                "{way}: its own step, and the next turn's opening"
+            );
         }
     }
 }
