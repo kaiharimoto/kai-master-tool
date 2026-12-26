@@ -1578,3 +1578,16 @@ decisions are at the top of each section, each with its date (UTC).
   - B1279 was a press inside a button's own room for a finger, and no fault: its number is free. B1280 is the builder's first words standing on Duel, in both apps.
   - 113 (7564523ff, 58f3019e6) and 118 (30911ac4e, 6d8dc0a0e) of improve-a have critic A's yes, and wait for the switch. 84 is joined.
   - The next free number is B1279, then B1281, and in `LATER.md` 53.
+- **26 December, 13:30 UTC.**
+  - **The release's third whole run** (51932161491) ended with Linux, Windows and the Apple Mac green whole, and one test red on the Intel Mac:
+    `lounge_door`'s answer read slowly, which had to end within 1.5 s and took 2.2 on a computer with too much to do. The bound stays; the measure is taken
+    up to five times, and an answer that does not keep its time is late every time (seen, with the time kept a second late, and with none). It is judged so
+    on the release's tree too (dac27903b), and **the fourth whole run is 51953638067**. This is the form for every test of its kind; reviewer B runs those it
+    knows beside six busy loops, and a second one found is mended before the run is let go on.
+  - **The whole difference of 1.3.8** is read. The core: yes (reviewer C, with 1.3.6's own sync beside this one over 15,000 made-up walks). The table: yes
+    (hunt/duel; B1279, a line typed at a table that was left, is found and mended). Ai, sync, the Lounge, the desk and Android: yes with **B1281**, where two mends met:
+    decks put in place ahead of their turn, and a sync that ends before their turn. The pages: yes once one test of the phone's bar stands (r72a).
+  - The phone's crash walk is red on the base (51950648090): *Open* on the note did not bring the kept copy in. Whether it is the walk or the app is asked of
+    rel-installs, and nothing of this base goes into a release before it is known.
+  - B1282 is a phone's "from this computer"; B1283 `duel_moves` leaving out a Field Spell over one's own (after the switch); B1284 a pattern of the sync's that a
+    very long name could exhaust, in Kotlin alone. The next free number is B1285, and in `LATER.md` 53.
