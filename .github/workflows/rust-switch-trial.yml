@@ -65,7 +65,7 @@ jobs:
       - name: The update scripts, as this Kotlin writes them
         working-directory: app
         run: |
-          ./gradlew -Pmastertool.android=false :core:jvmTest --rerun --tests '*WindowsScriptsExportTest' --tests '*MacScriptsExportTest'
+          GRADLE=./gradlew ../tools/rewrite/gradle-again.sh "$RUNNER_TEMP/kotlin.log" -Pmastertool.android=false :core:jvmTest --rerun --tests '*WindowsScriptsExportTest' --tests '*MacScriptsExportTest'
           test -s core/build/windows-scripts/update.cmd && test -s core/build/mac-scripts/update.sh
       - uses: actions/upload-artifact@v4
         with:
