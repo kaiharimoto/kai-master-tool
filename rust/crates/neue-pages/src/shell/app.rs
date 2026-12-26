@@ -2,6 +2,7 @@
 //! pictures, what stands over the page, and what one page keeps for another to read.
 
 use std::any::{Any, TypeId};
+use std::borrow::Cow;
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -10,6 +11,7 @@ use neue_core::ai::helping::Models;
 use neue_core::data::pool_sync::PoolProgress;
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::input::desk_words;
+use neue_core::model::unknown_card;
 use neue_core::stored::documents;
 use neue_core::stored::generated::{NeuePreferences, NeueTheme};
 use neue_core::ydk::deck_file;
@@ -593,7 +595,7 @@ impl App {
             if took != Some(true) && self.takes(name, bytes) {
                 return;
             }
-            match (took, self.builder.inspected().cloned()) {
+            match (took, self.builder.inspected().filter(|card| !unknown_card::holds(card)).map(Cow::into_owned)) {
                 (Some(_), _) => {}
                 (None, Some(card)) => ArtCrop::open(self, &card, Some(bytes.to_vec())),
                 (None, None) => self.note("Point at a card, then drop the picture to make it its art"),

@@ -338,7 +338,7 @@ impl Dialog for Legality {
         if let (Some(section), Ok(id)) = (section, id.parse::<i32>()) {
             let at = app.builder.deck.section(section).iter().position(|card| card.0 == id);
             // Chosen as the card it is, whatever picture it is in.
-            let card = app.builder.cards.by_id(CardId(id)).map(|card| card.id);
+            let card = app.builder.card_of(CardId(id)).map(|card| card.id);
             if let (Some(at), Some(card)) = (at, card) {
                 app.builder.selection = Some(Selection::InDeck(card, section, at));
             }

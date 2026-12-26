@@ -3665,6 +3665,8 @@ const OWN: &[(&str, &str, &str)] = &[
     ("crash/crash_pattern.rs", "crash_pattern", "../neue-core/tests/crash_pattern.rs"),
     ("hand/look.rs", "look", "../neue-core/tests/hand_looks.rs"),
     ("ai/crew/crew_clearing.rs", "crew_clearing", "../neue-core/tests/crew_clearing.rs"),
+    // Kotlin has it too, and its lines are held by `builder_pins`.
+    ("model/unknown_card.rs", "unknown_card", "../neue-core/tests/unknown_card.rs"),
     ("ai/crew/crew_clearing.rs", "Looks", "../neue-core/tests/crew_clearing.rs"),
     ("ai/crew/crew_clearing.rs", "EndedCrew", "../neue-core/tests/crew_clearing.rs"),
     ("ai/report/book/said_again.rs", "said_again", "../neue-core/tests/said_again.rs"),

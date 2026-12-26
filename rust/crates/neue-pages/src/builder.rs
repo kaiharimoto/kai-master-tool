@@ -6,6 +6,7 @@
 //! panes' widths come from `PaneBudget`, the deck's card size from `DeckLabels` and `DeckFitter`, and the pool's order
 //! from `CardIndex`: ported, held to Kotlin by their lanes, and never written here.
 
+use std::borrow::Cow;
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -32,6 +33,7 @@ use neue_core::layout::pane_budget::{self, Choices, Holds};
 use neue_core::model::card::{Card, CardId, Format};
 use neue_core::model::card_identity;
 use neue_core::model::deck::{Deck, DeckSection};
+use neue_core::model::unknown_card;
 use neue_core::search::card_filter::CardFilter;
 use neue_core::search::card_index::CardIndex;
 use neue_core::search::search_query::SearchScope;
@@ -675,13 +677,20 @@ impl BuilderState {
     }
 
     /// The card the side column reads (`NeueState.inspected`): the one under the pointer, else the selected one.
-    pub fn inspected(&self) -> Option<&Card> {
-        if let Some(card) = self.hovered.and_then(|id| self.cards.by_id(id)) {
-            return Some(card);
-        }
-        match self.selection? {
-            Selection::InDeck(id, ..) | Selection::InPool(id, _) => self.cards.by_id(id),
-        }
+    pub fn inspected(&self) -> Option<Cow<'_, Card>> {
+        self.hovered.and_then(|id| self.card_of(id)).or_else(|| match self.selection? {
+            Selection::InDeck(id, ..) | Selection::InPool(id, _) => self.card_of(id),
+        })
+    }
+
+    /// `cardOf(id)`: the card `id` is; where the card list does not know it and the deck holds it, what stands for its number
+    /// (B923).
+    pub fn card_of(&self, id: CardId) -> Option<Cow<'_, Card>> {
+        self.cards.by_id(id).map(Cow::Borrowed).or_else(|| {
+            let held = [DeckSection::Extra, DeckSection::Main, DeckSection::Side];
+            let section = held.into_iter().find(|section| self.deck.section(*section).contains(&id))?;
+            Some(Cow::Owned(unknown_card::of(id, section)))
+        })
     }
 
     /// `Selection.InDeck.followed(deck)`: the card picked out where the deck has it now, after a drag, an Undo or a sort: its own
@@ -708,8 +717,8 @@ impl BuilderState {
     }
 
     /// The card a phone's Details reads: the one read, else the last that was.
-    pub fn read(&self) -> Option<&Card> {
-        let last = self.last_read.filter(|_| self.form.phone()).and_then(|id| self.cards.by_id(id));
+    pub fn read(&self) -> Option<Cow<'_, Card>> {
+        let last = self.last_read.filter(|_| self.form.phone()).and_then(|id| self.card_of(id));
         self.inspected().or(last)
     }
 
@@ -1369,13 +1378,17 @@ fn strip(state: &BuilderState, density: f32) -> i32 {
 /// the words where it may not land.
 pub(crate) fn carried(kit: &Kit, state: &BuilderState, faces: &Faces) -> Option<Node> {
     let carry = state.carry.as_ref()?;
-    let card = state.cards.by_id(carry.card)?;
+    let card = &*state.card_of(carry.card)?;
     let drawn = carry.drawn(carry.pointer, kit.density);
     let (width, height) = (kotlin_round(drawn.width), kotlin_round(drawn.height));
     let refused = carry.hover.is_some_and(|landing| !landing.accepted);
     let shown =
         Shown { corner: state.corner(&state.marks(), card, None), dimmed: refused, shines: true, ..Shown::default() };
     let mut face = faces::face(kit, faces, Slot::Carried, card, width, height, shown);
+    if unknown_card::holds(card) {
+        // A number has no face of its own: paper under it, or what it is carried over is read through it.
+        face = face.outside(vec![Modifier::Ground(Ground::Paper(kit.colors.paper))]);
+    }
     if carry.mark.is_some() && !refused {
         face = face.outside(vec![Modifier::Alpha(CARRIED_OVER)]);
     }
@@ -2452,13 +2465,6 @@ fn cell_layers(
     layers
 }
 
-/// A card the pool cannot draw keeps its place and its passcode, quiet, and hears no press (B872).
-fn number_in_place(kit: &Kit, id: CardId, (width, height): (i32, i32)) -> Node {
-    Node::stack((Bias::CENTER, Bias::CENTER), vec![kit.label(&id.0.to_string(), true)])
-        .with(Modifier::Width(width))
-        .with(Modifier::Height(height))
-}
-
 /// A section of the deck (`DeckSectionPane`): its paper over and under, its pieces' outlines and name tabs behind its
 /// cards, and its cards each in its own cell, placed as `PiecePlacer` places them at rest and rounded as `DeckCardSlot`
 /// rounds them.
@@ -2492,11 +2498,9 @@ fn section_pane(
         let own = zen::key(section.section, p);
         highest = highest.max(zen.layer_of(own));
         let layers = cell_layers(state, faces, section, (slot, of, p));
-        let Some(card) = state.cards.by_id(*id) else {
-            cells.push(number_in_place(kit, *id, (right - x, bottom - y)).outside(layers));
-            at.push((x, y));
-            continue;
-        };
+        // A number the card list does not know keeps its place, quiet (B872), and answers as a card does (B923).
+        let known = state.cards.by_id(*id);
+        let card = &*known.map_or_else(|| Cow::Owned(unknown_card::of(*id, section.section)), Cow::Borrowed);
         let selected = matches!(state.selection, Some(Selection::InDeck(_, s, at)) if s == section.section && at == p);
         if selected {
             raised = Some(cells.len());
@@ -2512,7 +2516,8 @@ fn section_pane(
             ..Shown::default()
         };
         let face = faces::face(kit, faces, slot, card, right - x, bottom - y, shown);
-        let face = lean::leaning(face, &state.lean, (faces.shared_lights(), slot), &name, (true, selected));
+        let lit = (faces.shared_lights(), slot);
+        let face = if known.is_some() { lean::leaning(face, &state.lean, lit, &name, (true, selected)) } else { face };
         let face = if state.ringed == Some((section.section, p)) { ringed(kit, face) } else { face };
         let is = Is::a(What::Item).called(&card.name).on(selected).place(p, ids.len());
         let is = is.hands(name.clone(), "Remove from the deck");
