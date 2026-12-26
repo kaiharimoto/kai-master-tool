@@ -98,12 +98,25 @@ final class TakeVideo extends Thread {
             ended = encode() ? Takes.DONE : Takes.RELEASED;
         } catch (Exception | OutOfMemoryError e) {
             ended = Takes.FAILED;
-            why = Takes.why(e);
+            why = words(e);
+            Say.line(Takes.TAG, "video " + number + " stopped: " + e);
         }
         release();
         // Told once its file is let go of: Rust deletes one that is no video.
         Takes.tell(number, ended, 0, why);
         Say.line(Takes.TAG, "video " + number + " ended: " + pictures + " pictures " + why);
+    }
+
+    /**
+     * Why there is no video, for the person. Android's encoder gives up with an exception that says nothing, or a number, where a call to it
+     * takes seconds on a busy phone; asked again, it goes on (B1245).
+     */
+    private static String words(Throwable e) {
+        String said = e.getMessage();
+        boolean bare = said == null || said.trim().isEmpty();
+        return e instanceof MediaCodec.CodecException || e instanceof IllegalStateException && bare
+                ? "The phone's encoder stopped. Render it again."
+                : Takes.why(e);
     }
 
     // ---- opened --------------------------------------------------------------------------------------------------------

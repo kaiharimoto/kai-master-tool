@@ -526,3 +526,7 @@ A first frame, in milliseconds, at the first start after installing, and at the 
 
 The second frame has the cards' pictures: 113 to 797 handed over. In a process that has drawn before, a first frame on a new window takes 119 or less. The reading back was the walk's own, up to 861 in the second frame, and it was done where nobody
 watches too: it is not any more.
+
+**The first of each kind, from a short long day** (run 51906514330, `eed4f02ce4`, Android 14, a phone; all of it held). Of what takes over 100 ms the most is handed over, which is Skia making its programs, and nearly none the app's own: the first duel
+dealt 718 ms, 637 of it handed over and 2 painted, and the next 146 with 1 handed over; Ai's panel 593 the first time (333 handed over), 311 and less after; the first turn 1,051 (384 handed over, 573 shown), 409 after. It is once in the life of a process.
+Drawing each kind once out of sight at the start would move that, not save it, and make the first frame longer: not done before the switch.
