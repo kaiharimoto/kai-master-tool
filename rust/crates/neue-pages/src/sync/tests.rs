@@ -2197,6 +2197,36 @@ fn what_the_kotlin_app_agreed_is_taken_over_as_sync_is_opened() {
     }
 }
 
+/// B1285: the app's own start looks at what it was about to delete as it ended, whether or not anything syncs.
+#[test]
+fn as_sync_is_opened_what_was_deleted_is_said() {
+    use neue_core::kotlinx::Map;
+    use neue_core::sync::taken::{Taken, Was};
+    let dir = tempfile::tempdir().expect("a folder");
+    let root = DataRoot::open_at(dir.path()).expect("a data folder");
+    let paths = ["webs/gone.json", "decks/gone.json", "effects/900000778.js", "effects/900000777.js"];
+    let goes = Version { at: 9, device: "phone".into(), deleted: true, ..Version::default() };
+    let all = |each: &Version| Map(paths.iter().map(|path| ((*path).to_string(), each.clone())).collect());
+    for folder in ["sync", "effects"] {
+        root.create_dir(folder).expect("made");
+    }
+    root.write("effects/900000777.js", b"// made up").expect("written");
+    let mut app = app(&root);
+    prefs::upsert(app.library.as_ref().expect("a library"), memory::ROW, "made-up").expect("marked");
+    let agreed = Version { hash: "a".into(), at: 1, device: "d".into(), ..Version::default() };
+    let state = SyncState { device: "rs-d".into(), items: all(&agreed), last_sync: 5 };
+    root.write("sync/state.json", sync::encode(&state).expect("words").as_bytes()).expect("written");
+    let was = Map(paths.iter().map(|path| ((*path).to_string(), Was { hash: "a".into(), at: 1 })).collect());
+    let line = Taken { device: "made-up".into(), items: all(&goes), last_sync: 5, was };
+    let lines = format!("{}\n", sync::encode(&line).expect("words"));
+    root.write("sync/taken.jsonl", lines.as_bytes()).expect("written");
+    reached_by(&mut app, std::sync::Arc::new(Nowhere), Secrets::new(root.clone(), None));
+    let now = String::from_utf8(root.read("sync/taken.jsonl").expect("there")).expect("words");
+    let said: Taken = sync::decode(now.strip_prefix(&lines).expect("after what was there").trim()).expect("a line");
+    let gone = paths[..3].iter().map(|path| ((*path).to_string(), goes.clone())).collect();
+    assert_eq!(said, Taken { device: "made-up".into(), items: Map(gone), last_sync: 5, was: Map::default() });
+}
+
 /// Rewritten with the length and the time it had, a file reads as unchanged until what came is refused; then it is read again.
 #[test]
 fn a_file_rewritten_with_its_length_and_time_stops_one_sync_alone() {
