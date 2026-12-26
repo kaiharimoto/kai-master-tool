@@ -388,6 +388,9 @@ fn the_page_stands_before_a_reader_can_ask_for_it() {
     // Said of what asked before what has left is forgotten, and told with no frame waited for.
     assert!(follow.find("first_asked()").expect("said") < follow.find("self.reader.follow()").expect("followed"));
     assert!(follow.contains("self.host.tells(listens); // Not after a frame"));
+    // Nor for one where the window came later than the reader: TalkBack lost its place as the page came after the first frame.
+    let first = shell.find("if self.reader.waits() { self.tell_page(); }").expect("the first page is told");
+    assert!(first < shell.find("if self.owed && self.target.is_some() { self.draw(); }").expect("it draws"));
     let java = include_str!("../apk/src/main/java/rs/neue/preview/NeueActivity.java");
     let road = java.split("public void reads() {").nth(1).expect("the road");
     let at = |line: &str| road.find(line).expect(line);
