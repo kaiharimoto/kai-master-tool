@@ -892,6 +892,7 @@ pub(crate) fn gone(app: &mut App, id: &str) {
 fn forget(app: &mut App, id: &str) {
     crate::study::deck_gone(app, id);
     crate::ai::playbook_series::deck_gone(app, id);
+    crate::ai::swarm::deck_gone(app, id, app.folder.clone());
     crate::shootout::forget(app, id);
     crate::seminars::forget_deck(app, id);
     crate::mapper::forget(app, id);

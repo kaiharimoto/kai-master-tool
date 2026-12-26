@@ -244,6 +244,8 @@ pub trait Campaigns: Send + Sync {
     ///
     /// All of it ended, and that could not be written down.
     fn stop(&self, campaign: &str) -> Result<(), String>;
+    /// `deckGone(deck)`: the deck was deleted: what studies it ends, and is waited for a moment. With nothing ever begun, nothing.
+    fn deck_gone(&self, deck: &str);
     /// `reverse(campaign, n, to, DESK, "")`: a Keep undone, or what was undone or held kept, by the person: the gates run
     /// again first. What came of it, in words.
     fn reverse(&self, campaign: &str, n: i32, keep: bool) -> String;

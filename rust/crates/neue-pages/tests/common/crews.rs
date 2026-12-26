@@ -224,6 +224,10 @@ impl Campaigns for Acts {
         self.says(format!("campaign stop {id}"))
     }
 
+    fn deck_gone(&self, deck: &str) {
+        self.did(format!("deck gone {deck}"));
+    }
+
     fn reverse(&self, id: &str, n: i32, keep: bool) -> String {
         self.did(format!("reverse {id} {n} {keep}"));
         "The gates said so.".to_string()
