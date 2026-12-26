@@ -794,13 +794,13 @@ not caught at first (a line kept though the turn ended as it is was worth more),
 ## Day 6 walked, as far as this computer goes (26 December)
 
 `tools/rewrite/day_six.py` reads the words on the screen and presses them, in the old app and the new one alike, for the app under its own name says nothing of its layout. On an
-emulator it does lines 1, 2 and 4 to 9; `tools/rewrite/day_six.yml` is the workflow for it, for the lead to copy. **No emulator has run it yet.** Here it was played from line 5 on, on
+emulator it does lines 1, 2 and 4 to 9; `tools/rewrite/day_six.yml` is a draft of the workflow for it, not in use until a person says yes. **No emulator has run it yet.** Here it was played from line 5 on, on
 the stand-in as a phone and as a tablet, over a folder Kotlin 1.3.7 wrote with something in every place: `day_six.py <out> --here rust/target/debug/examples/stand_in
 --home <stores.sh --home's home-plain> [--tablet]`. The stand-in takes such a folder over with `NEUE_TAKES_OVER=<version>`, and has two new words: `words` (what a reader is told) and `lends <folder>`.
 
 - **Held here**: it opens, every deck is there, sync goes on as the same device with "(1.90.0)" after its name and all of its 90 things, a deck changed on the PC comes,
   the duel is as it was after the app was away, and all is there opened again.
-- **Found and mended, Rust alone, on phones and tablets: a settings row that is one switch told a screen reader its name and nothing else.** Neither what the last sync did nor *Sync
+- **Found and mended, Rust alone, on phones and tablets: a settings row that is one switch told a screen reader its name and nothing else (B1243).** Neither what the last sync did nor *Sync
   now* was told, nor the help of any such row, nor 34 controls in such rows. The kit's reader (`reader.rs`): the row is called by all its words, as Compose has it, and what is in it is told in it.
   `screen_reader.rs` now asks of every page and every topic whether all there is to press is told.
 - **Found, in both apps, not mended: with Android's largest letters the Duel page's right column runs off a phone's screen** ("Stan", "Battl", the life points cut). The column is 52 dp on a phone

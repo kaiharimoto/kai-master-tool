@@ -408,6 +408,11 @@ class Six:
             shutil.move(f"{folder}/app", phone.folder)
             phone.synced = synced
             return self.note("- the stand-in begins at line 5, on the folder as the old app left it")
+        # With a network both apps would fetch every card there is: the pictures are to hold nothing but what is made up.
+        phone.shell("svc wifi disable; svc data disable")
+        phone.wait(3)
+        if "0% packet loss" in phone.shell("ping -c 1 -W 3 8.8.8.8"):
+            raise Gone("the emulator still reaches the network, so real cards would be on its pictures")
         phone.adb("uninstall", APP)
         put = phone.adb("install", self.args.kotlin)
         if "Success" not in put:
