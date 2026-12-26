@@ -15,6 +15,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use neue_core::ai::providers::providers::plain_http_allowed;
+use neue_core::ai::remote::remote_mail;
 use neue_core::ai::report::book::guide_book;
 use neue_core::kotlin;
 use neue_core::present::present_model::Presentation;
@@ -348,6 +349,23 @@ impl Job {
         Rc::new(move || now + i64::try_from(began.elapsed().as_millis()).unwrap_or(0))
     }
 
+    /// `tellPhones(whole)`: one that could not be written is written after the next sync, or before the one after.
+    fn tell_phones(&self, whole: bool) {
+        if let Some(desk) = &self.desk {
+            let _ = desk.tells(whole);
+        }
+    }
+
+    /// `phoneTook()`: whether another device took what the phones were last shown, so that one is open: how far a crew has come is then
+    /// sent as it goes.
+    fn phone_took(&self) -> bool {
+        let Some(state) = memory::on_disk(&self.root) else { return false };
+        let path = format!("ai/{}", remote_mail::FEED);
+        let left = state.items.0.iter().find(|(at, _)| *at == path).and_then(|(_, v)| v.content());
+        let known = self.known.lock().unwrap_or_else(PoisonError::into_inner);
+        left.is_some_and(|left| known.took_elsewhere(&state.device, &path, left))
+    }
+
     fn run(&self, window: &Remote) -> Synced {
         let mut out = Synced {
             request: self.request,
@@ -362,10 +380,7 @@ impl Job {
             originals: Vec::new(),
             passed: Vec::new(),
         };
-        if let Some(desk) = &self.desk {
-            // One that could not be written is written after the next sync, or before the one after.
-            let _ = desk.tells();
-        }
+        self.tell_phones(self.stamps.is_none() || self.phone_took());
         out.done = match self.prefs.service.as_str() {
             FOLDER => {
                 let folder = self.ways.folder(self.prefs.folder.as_deref().unwrap_or_default());
@@ -450,6 +465,10 @@ impl Job {
             && place.device_stamps()?.map(others).as_ref() == Some(known)
         {
             return Ok(None);
+        }
+        if self.stamps.is_some() {
+            // It goes whole after all.
+            self.tell_phones(true);
         }
         let report = self.with(&place, window, out)?;
         out.stamps = place.stamps(DEVICES)?.map(others);

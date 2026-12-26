@@ -217,6 +217,9 @@ pub fn remote_mail(input: &Value) -> Value {
         "stands" => {
             json!(remote_mail::feed_stands(maybe(input, "was"), text(input, "next"), long(input, "now")))
         }
+        "rests" => {
+            json!(remote_mail::feed_rests(maybe(input, "was"), text(input, "next"), long(input, "now")))
+        }
         "to-read" => json!(remote_mail::to_read(&words(input, "names"), long(input, "after"))),
         "letter" => {
             json!(remote_mail::read(maybe(input, "text")).map(|l| remote_mail::write(&l).expect("written")))

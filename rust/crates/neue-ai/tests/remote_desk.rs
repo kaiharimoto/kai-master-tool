@@ -811,17 +811,17 @@ fn a_phone_is_let_go_of_whether_the_door_is_open_or_shut() {
 fn the_door_tells_its_phones_what_is_new_and_nothing_else() {
     let Switch { app, files, door, .. } = a_switch();
     let told = || files.read(remote_mail::FEED);
-    assert_eq!((door.tells(), told()), (Ok(()), None), "no phone is paired");
+    assert_eq!((door.tells(false), told()), (Ok(()), None), "no phone is paired");
     files.write(remote_devices::PATH, Some(&remote_devices::write(&[phone()]).expect("written"))).expect("kept");
     app.off.store(true, Ordering::SeqCst);
-    assert_eq!((door.tells(), told()), (Ok(()), None), "Ai is off");
+    assert_eq!((door.tells(false), told()), (Ok(()), None), "Ai is off");
     app.off.store(false, Ordering::SeqCst);
-    door.tells().expect("told");
+    door.tells(false).expect("told");
     let first = told().expect("written");
-    door.tells().expect("told");
+    door.tells(false).expect("told");
     door.take_letters().expect("taken");
     assert_eq!(told().as_ref(), Some(&first));
     *held(&app.deck) = Some(OpenDeck { id: "d1".into(), name: "Fern".into(), web: None });
-    door.tells().expect("told");
+    door.tells(false).expect("told");
     assert!(told().is_some_and(|text| text != first && text.contains("Fern")));
 }

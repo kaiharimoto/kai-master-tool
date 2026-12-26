@@ -95,13 +95,13 @@ pub trait Desk: Send + Sync {
     ///
     /// Why not, in words.
     fn take_letters(&self) -> Result<bool, String>;
-    /// `remoteTells()`: what its phones are shown written where the desk is another than it was, for the sync that is about to be. It
-    /// waits for the disk, and is not asked on the window's thread.
+    /// `remoteTells(whole)`: what its phones are shown written where the desk is another than it was, for the sync that is about to be. It
+    /// waits for the disk, and is not asked on the window's thread. Unless `whole`, how far the work has come is no news.
     ///
     /// # Errors
     ///
     /// Why not, in words.
-    fn tells(&self) -> Result<(), String>;
+    fn tells(&self, whole: bool) -> Result<(), String>;
     /// `throughDoor(ai)`.
     fn through_door(&self) -> bool;
     /// `setThroughDoor(ai, on)`.

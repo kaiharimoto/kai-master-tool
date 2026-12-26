@@ -63,6 +63,14 @@ impl ManifestCache {
         self.looked = None;
     }
 
+    /// `tookElsewhere(device, path, content)`: whether another device had `path` as `content` when its list was last read.
+    #[must_use]
+    pub fn took_elsewhere(&self, device: &str, path: &str, content: &str) -> bool {
+        let own = format!("{device}.json");
+        let has = |m: &Manifest| m.items.0.iter().any(|(at, v)| at == path && v.content() == Some(content));
+        self.known.iter().any(|(name, (_, m))| *name != own && has(m))
+    }
+
     /// `put(name, stamp, manifest)`.
     pub fn put(&mut self, name: &str, stamp: Option<&str>, manifest: Manifest) {
         match stamp {
