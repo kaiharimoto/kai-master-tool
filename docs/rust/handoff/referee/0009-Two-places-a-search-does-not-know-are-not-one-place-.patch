@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Fri, 25 Dec 2026 23:08:23 +0000
-Subject: [PATCH 09/12] Two places a search does not know are not one place
+Subject: [PATCH 09/13] Two places a search does not know are not one place
  (B58)
 
 A world's choice is made again at the table by the card and where it is. A card the world could not place was taken for one the table
@@ -74,7 +74,7 @@ index f6555f4c2..b3b26b3d7 100644
 +    }
 +}
 diff --git a/rust/crates/neue-core/tests/match_mends.rs b/rust/crates/neue-core/tests/match_mends.rs
-index 6390cc69d..ef9ce8a24 100644
+index 6a2256442..697ae5694 100644
 --- a/rust/crates/neue-core/tests/match_mends.rs
 +++ b/rust/crates/neue-core/tests/match_mends.rs
 @@ -298,9 +298,7 @@ fn an_effect_that_lets_the_other_seat_choose_asks_the_other_seat() {

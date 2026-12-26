@@ -375,3 +375,8 @@ fn r62_the_later_of_two_stands_though_it_was_so_before() {
   `EMPTY_TEXTS` with why (`hurt/again.rs`): a new place that takes a failed text for an empty one fails there.
 - **A conversation that could not be saved** is said by its name, in both apps: `UnkeptConversationTest` (Kotlin), `ai_panel.rs` and
   `talks.rs` (Rust: the note, the waking, once until one is kept again).
+
+# rust-work/r62-book: the referee's and the players' mends, for the day after the switch
+
+- **Handed over as patches** in [referee/](referee/README.md), thirteen, with the order of the day. Nothing of them is in a crate here.
+- They were made on a local branch (`referee`, not pushed) cut from here with `hunt/duel` at `f181eb1f3` joined; the patches are all there is of it.

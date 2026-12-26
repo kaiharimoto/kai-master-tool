@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Fri, 25 Dec 2026 23:12:42 +0000
-Subject: [PATCH 11/12] A match of Ai against Ai says what was typed past the
+Subject: [PATCH 11/13] A match of Ai against Ai says what was typed past the
  rules' own (B1068)
 
 Its table lets a second Normal Summon by, too few Tributes for the Level, or a second attack by one monster, since a card may allow any of
@@ -14,11 +14,14 @@ Claude-Session: https://claude.ai/code/session_01Sk61mS3JJ3FNqYVk5dA9Nt
  .../neue-core/src/duel/matches/ai_match.rs    |  21 ++-
  .../neue-core/src/duel/record/duel_results.rs |   5 +
  .../neue-core/src/duel/record/duel_scores.rs  |  13 +-
- .../neue-core/src/duel/record/hand_count.rs   | 146 ++++++++++++++++++
+ .../neue-core/src/duel/record/hand_count.rs   | 157 ++++++++++++++++++
  rust/crates/neue-core/src/duel/record/mod.rs  |   1 +
  rust/crates/neue-core/tests/ai_vs_ai.rs       |  67 +++++++-
  rust/crates/neue-core/tests/match_mends.rs    |   4 +-
- 7 files changed, 246 insertions(+), 11 deletions(-)
+ .../neue-lanes/src/duel_evening/typed.rs      |  11 +-
+ rust/crates/neue-lanes/tests/duel_judge.rs    |  19 +++
+ rust/crates/xtask/src/duel.rs                 |   2 +-
+ 10 files changed, 284 insertions(+), 16 deletions(-)
  create mode 100644 rust/crates/neue-core/src/duel/record/hand_count.rs
 
 diff --git a/rust/crates/neue-core/src/duel/matches/ai_match.rs b/rust/crates/neue-core/src/duel/matches/ai_match.rs
@@ -165,10 +168,10 @@ index cec3c0b0b..13052b8e1 100644
  /// `practice(…)`'s own words about a duel handed over.
 diff --git a/rust/crates/neue-core/src/duel/record/hand_count.rs b/rust/crates/neue-core/src/duel/record/hand_count.rs
 new file mode 100644
-index 000000000..0b1f639cd
+index 000000000..fc264aa67
 --- /dev/null
 +++ b/rust/crates/neue-core/src/duel/record/hand_count.rs
-@@ -0,0 +1,146 @@
+@@ -0,0 +1,157 @@
 +//! What a match's log counts of the game's own rules, where its seats typed their moves and the table held them to none
 +//! ([`HandCount`], B1068). A card may allow any of it, so it is a count beside the result and never a verdict.
 +//!
@@ -188,7 +191,7 @@ index 000000000..0b1f639cd
 +    /// What one seat did past what the rules alone give, by the log and each card's printed Level.
 +    #[derive(Debug, Clone, Default, PartialEq, Eq)]
 +    pub struct HandCount {
-+        /// Normal Summons and Sets over one a turn.
++        /// Normal Summons and Sets past the one of each of its own turns.
 +        "normals" => pub normals: i32 = 0,
 +        /// Of those made, the ones with fewer Tributes than the Level asks.
 +        "tributes" => pub tributes: i32 = 0,
@@ -214,14 +217,18 @@ index 000000000..0b1f639cd
 +        }
 +    }
 +
-+    /// "3 Normal Summons or Sets past one a turn, 1 with too few Tributes for its Level, 2 second attacks by one monster".
++    /// "3 Normal Summons or Sets past the one of its own turn, 1 with too few Tributes for its Level, 2 second attacks by one monster".
 +    #[must_use]
 +    pub fn words(&self) -> String {
 +        let s = |n: i32| if n == 1 { "" } else { "s" };
 +        let (normals, tributes, attacks) = (self.normals, self.tributes, self.attacks);
 +        let mut said = Vec::new();
 +        if normals > 0 {
-+            said.push(format!("{normals} Normal Summon{} or Set{} past one a turn", s(normals), s(normals)));
++            said.push(format!(
++                "{normals} Normal Summon{} or Set{} past the one of its own turn",
++                s(normals),
++                s(normals)
++            ));
 +        }
 +        if tributes > 0 {
 +            said.push(format!("{tributes} with too few Tributes for its Level"));
@@ -276,12 +283,18 @@ index 000000000..0b1f639cd
 +    Ok(out)
 +}
 +
-+fn counted(s: &DuelState, a: &DuelAction, catalog: &dyn DuelCatalog, out: &mut [HandCount; 2], turn: &mut [Turn; 2]) {
-+    match a {
++fn counted(
++    s: &DuelState,
++    made: &DuelAction,
++    catalog: &dyn DuelCatalog,
++    out: &mut [HandCount; 2],
++    turn: &mut [Turn; 2],
++) {
++    match made {
 +        DuelAction::EndTurn => *turn = [Turn::default(), Turn::default()],
-+        DuelAction::Attack(a) => {
-+            let Some(i) = usize::try_from(a.seat).ok().filter(|i| *i < 2) else { return };
-+            if !turn[i].attacked.insert(a.attacker) {
++        DuelAction::Attack(attack) => {
++            let Some(i) = usize::try_from(attack.seat).ok().filter(|i| *i < 2) else { return };
++            if !turn[i].attacked.insert(attack.attacker) {
 +                out[i].attacks = out[i].attacks.saturating_add(1);
 +            }
 +        }
@@ -302,7 +315,8 @@ index 000000000..0b1f639cd
 +                return;
 +            }
 +            turn[i].normals = turn[i].normals.saturating_add(1);
-+            if turn[i].normals > 1 {
++            // One on its own turn, and none on the other player's.
++            if turn[i].normals > 1 || usize::try_from(s.active).ok() != Some(i) {
 +                out[i].normals = out[i].normals.saturating_add(1);
 +            }
 +            let level = catalog.info(card.code).and_then(|c| c.level).unwrap_or(0);
@@ -325,7 +339,7 @@ index 38607c507..a0bee6cf3 100644
  pub mod duel_scores;
 +pub mod hand_count;
 diff --git a/rust/crates/neue-core/tests/ai_vs_ai.rs b/rust/crates/neue-core/tests/ai_vs_ai.rs
-index 52b6d4edc..bd495c5e0 100644
+index 52b6d4edc..c4a11968d 100644
 --- a/rust/crates/neue-core/tests/ai_vs_ai.rs
 +++ b/rust/crates/neue-core/tests/ai_vs_ai.rs
 @@ -13,8 +13,8 @@ use neue_core::ai::ai_tools;
@@ -371,7 +385,7 @@ index 52b6d4edc..bd495c5e0 100644
 +    let by_hand = HandCount { normals: 2, ..HandCount::default() };
 +    assert_eq!(r.seats[0].by_hand, Some(by_hand));
 +    assert_eq!(r.seats[1].by_hand, None);
-+    let said = "Opal made 2 Normal Summons or Sets past one a turn.";
++    let said = "Opal made 2 Normal Summons or Sets past the one of its own turn.";
 +    assert!(end.words.ends_with(said), "{}", end.words);
 +    // The record says it when it is read again, and an older build's says nothing.
 +    let text = duel_results::encode(&r);
@@ -419,7 +433,7 @@ index 52b6d4edc..bd495c5e0 100644
  
  #[test]
 diff --git a/rust/crates/neue-core/tests/match_mends.rs b/rust/crates/neue-core/tests/match_mends.rs
-index 2c9291700..987803537 100644
+index c1e0abca0..1bf7094b7 100644
 --- a/rust/crates/neue-core/tests/match_mends.rs
 +++ b/rust/crates/neue-core/tests/match_mends.rs
 @@ -298,9 +298,7 @@ fn an_effect_that_lets_the_other_seat_choose_asks_the_other_seat() {
@@ -433,3 +447,94 @@ index 2c9291700..987803537 100644
              asked.1 = seat;
              let FxPlay::Done(made) = fx_engine::play(&t, seat, &m, &mut asked) else { panic!("{m:?} is made") };
              t = FxTable { state: made.state, fx: Rc::new(made.fx), ..t };
+diff --git a/rust/crates/neue-lanes/src/duel_evening/typed.rs b/rust/crates/neue-lanes/src/duel_evening/typed.rs
+index 3f9d29364..08510f373 100644
+--- a/rust/crates/neue-lanes/src/duel_evening/typed.rs
++++ b/rust/crates/neue-lanes/src/duel_evening/typed.rs
+@@ -13,6 +13,7 @@ use neue_core::duel::matches::match_referee::MatchRules;
+ use neue_core::duel::matches::match_table::{self, MatchTable, Reaches};
+ use neue_core::duel::net::duel_wire;
+ use neue_core::duel::record::duel_results::Engine;
++use neue_core::duel::record::hand_count::HandCount;
+ use neue_core::duel::search::ladder::bench;
+ use neue_core::json::{Element, Object};
+ 
+@@ -73,13 +74,13 @@ impl MatchPlayer for Typist {
+     }
+ }
+ 
+-/// The match of this number: how many moves it holds, and what of it breaks a rule of the game.
++/// The match of this number: how many moves it holds, what of it breaks a rule of the game, and what its record counts.
+ ///
+ /// # Panics
+ ///
+ /// Where a table does not stand.
+ #[must_use]
+-pub fn judged(n: i32) -> (usize, Vec<String>) {
++pub fn judged(n: i32) -> (usize, Vec<String>, HandCount) {
+     let kit = bench::kit();
+     let mut dice = Dice(u64::try_from(i64::from(n) * 1_000_003).expect("a seed"));
+     let facts = kit.facts.clone();
+@@ -97,7 +98,9 @@ pub fn judged(n: i32) -> (usize, Vec<String>) {
+     let players = vec![typist(), typist()];
+     let engines = vec![Engine::default(), Engine::default()];
+     let mut run = AiMatch::new(table, players, engines, Rc::new(RefCell::new(|_: &str| {})), None);
+-    run.run().expect("a table that holds").expect("nobody stops it");
++    let end = run.run().expect("a table that holds").expect("nobody stops it");
++    let seats = end.result.map(|r| r.seats).unwrap_or_default();
++    let counted = seats.iter().filter_map(|s| s.by_hand.as_ref()).fold(HandCount::default(), |all, c| all.and(c));
+     let g = &run.table.game;
+-    (g.cursor, judge::judged(&g.record("", None, None, 0), g.floor, &kit))
++    (g.cursor, judge::judged(&g.record("", None, None, 0), g.floor, &kit), counted)
+ }
+diff --git a/rust/crates/neue-lanes/tests/duel_judge.rs b/rust/crates/neue-lanes/tests/duel_judge.rs
+index b85061a4d..c8cc03ef8 100644
+--- a/rust/crates/neue-lanes/tests/duel_judge.rs
++++ b/rust/crates/neue-lanes/tests/duel_judge.rs
+@@ -6,10 +6,12 @@ use neue_core::duel::action::{self, DuelAction};
+ use neue_core::duel::effects::card_script::{FxTag, Kind, Opt};
+ use neue_core::duel::effects::fx_ref;
+ use neue_core::duel::log::{DuelCodec, DuelEntry, DuelGame, DuelRecord};
++use neue_core::duel::record::hand_count::HandCount;
+ use neue_core::duel::replay::replays;
+ use neue_core::duel::search::ladder::bench;
+ use neue_core::duel::state::SEAT_UIDS;
+ use neue_lanes::duel_evening::judge::judged;
++use neue_lanes::duel_evening::typed;
+ 
+ fn int(n: usize) -> i32 {
+     i32::try_from(n).expect("a small number")
+@@ -162,3 +164,20 @@ fn log_code(log: &Log, uid: i32) -> i32 {
+     let table = replays::timeline(&log.record).at(end).expect("a table that stands").0;
+     table.card(uid).map_or(0, |c| c.code)
+ }
++
++/// What a match's record counts of its typed moves (B1068), beside what the judge finds in its log. The record reads no card's
++/// text, so it also counts a monster that by its text asks for no Tributes; and it gives a turn's one Normal Summon to the
++/// turn's player alone, where the judge gives it to whoever came first.
++#[test]
++fn a_records_count_misses_nothing_the_judge_finds() {
++    let mut all = HandCount::default();
++    for n in 1..=4 {
++        let (_, broken, counted) = typed::judged(n);
++        let of = |words: &str| int(broken.iter().filter(|b| b.contains(words)).count());
++        assert_eq!(counted.attacks, of("attacks twice"), "match {n}");
++        assert!(counted.tributes >= of("Tributes and not"), "match {n}: {counted:?} {broken:#?}");
++        assert!(counted.normals >= of("is Normal Summon"), "match {n}: {counted:?} {broken:#?}");
++        all = all.and(&counted);
++    }
++    assert!(all.normals > 0 && all.tributes > 0 && all.attacks > 0, "{all:?}");
++}
+diff --git a/rust/crates/xtask/src/duel.rs b/rust/crates/xtask/src/duel.rs
+index 38830b64f..770ff6c74 100644
+--- a/rust/crates/xtask/src/duel.rs
++++ b/rust/crates/xtask/src/duel.rs
+@@ -66,7 +66,7 @@ fn typed(numbers: &[i32]) {
+     let mut kinds: BTreeMap<&str, (usize, BTreeSet<i32>, String)> = BTreeMap::new();
+     let mut moves = 0;
+     for n in numbers {
+-        let (made, broken) = duel_evening::typed::judged(*n);
++        let (made, broken, _) = duel_evening::typed::judged(*n);
+         moves += made;
+         for b in broken {
+             let Some(kind) = RULES.into_iter().find(|kind| b.contains(kind)) else { continue };

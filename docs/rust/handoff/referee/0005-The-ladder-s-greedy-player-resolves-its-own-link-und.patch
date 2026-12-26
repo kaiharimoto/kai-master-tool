@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Fri, 25 Dec 2026 22:42:00 +0000
-Subject: [PATCH 05/12] The ladder's greedy player resolves its own link under
+Subject: [PATCH 05/13] The ladder's greedy player resolves its own link under
  one that has just resolved (B233)
 
 It passed there, where only the next link is resolved, and lost the effect.

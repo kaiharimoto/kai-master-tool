@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Fri, 25 Dec 2026 23:08:35 +0000
-Subject: [PATCH 10/12] The app's search attacks a monster it cannot see
+Subject: [PATCH 10/13] The app's search attacks a monster it cannot see
  (B1035)
 
 A Set monster had no numbers, so no attack on it was weighed, and while it stood none was direct. A world with no card to guess it by
@@ -16,7 +16,8 @@ Claude-Session: https://claude.ai/code/session_01Sk61mS3JJ3FNqYVk5dA9Nt
  .../src/duel/search/search_player.rs          | 11 ++++++++
  .../neue-core/src/duel/search/worlds.rs       | 11 ++++++++
  rust/crates/neue-core/tests/match_mends.rs    | 16 ++++++++++-
- 5 files changed, 70 insertions(+), 5 deletions(-)
+ rust/crates/neue-lanes/src/mutants/duel.rs    |  4 +--
+ 6 files changed, 72 insertions(+), 7 deletions(-)
 
 diff --git a/rust/crates/neue-core/src/duel/battle.rs b/rust/crates/neue-core/src/duel/battle.rs
 index 54ebd6688..54a19cf28 100644
@@ -175,7 +176,7 @@ index a25140726..21bf1bf70 100644
      let dealt = DuelGame {
          header: DuelHeader { start: Some((*state).clone()), ..fork.header.clone() },
 diff --git a/rust/crates/neue-core/tests/match_mends.rs b/rust/crates/neue-core/tests/match_mends.rs
-index ef9ce8a24..2c9291700 100644
+index 697ae5694..c1e0abca0 100644
 --- a/rust/crates/neue-core/tests/match_mends.rs
 +++ b/rust/crates/neue-core/tests/match_mends.rs
 @@ -298,7 +298,9 @@ fn an_effect_that_lets_the_other_seat_choose_asks_the_other_seat() {
@@ -190,7 +191,7 @@ index ef9ce8a24..2c9291700 100644
              let FxPlay::Done(made) = fx_engine::play(&t, seat, &m, &mut asked) else { panic!("{m:?} is made") };
              t = FxTable { state: made.state, fx: Rc::new(made.fx), ..t };
 @@ -307,3 +309,15 @@ fn an_effect_that_lets_the_other_seat_choose_asks_the_other_seat() {
-         assert_eq!(deciders::of(&option.0, &t.state, option.1), if who == Rel::You { 1 } else { 0 });
+         assert_eq!(deciders::of(&option.0, &t.state, option.1), i32::from(who == Rel::You));
      }
  }
 +
@@ -205,3 +206,18 @@ index ef9ce8a24..2c9291700 100644
 +    assert!(in_gy(&t, target) && !in_gy(&t, attacker));
 +    assert_eq!(t.state().seats[0].lp, 8000);
 +}
+diff --git a/rust/crates/neue-lanes/src/mutants/duel.rs b/rust/crates/neue-lanes/src/mutants/duel.rs
+index 0e493058c..8c2659aea 100644
+--- a/rust/crates/neue-lanes/src/mutants/duel.rs
++++ b/rust/crates/neue-lanes/src/mutants/duel.rs
+@@ -539,8 +539,8 @@ pub const MUTANTS: &[Mutant] = &[
+     Mutant {
+         lane: "duel-log",
+         file: BATTLE,
+-        from: "Self::standing(game, catalog, |a| !a.social() && !matches!(a, DuelAction::Answer(answer) if !answer.respond))",
+-        to: "Self::standing(game, catalog, |a| !a.social())",
++        from: "!a.social() && !passed && !turned",
++        to: "!a.social() && !turned",
+         what: "an attack the other seat passed on no longer owed",
+     },
+     Mutant {

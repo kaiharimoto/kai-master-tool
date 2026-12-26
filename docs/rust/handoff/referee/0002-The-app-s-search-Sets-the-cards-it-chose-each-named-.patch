@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Fri, 25 Dec 2026 22:41:56 +0000
-Subject: [PATCH 02/12] The app's search Sets the cards it chose, each named by
+Subject: [PATCH 02/13] The app's search Sets the cards it chose, each named by
  where it then is (B232)
 
 Every card was named by its place in the hand before the first was Set, and the hand had closed up by then: another card was Set, or
@@ -12,7 +12,8 @@ Claude-Session: https://claude.ai/code/session_01Sk61mS3JJ3FNqYVk5dA9Nt
 ---
  .../src/duel/search/search_player.rs          | 26 ++++++++++++--
  rust/crates/neue-core/tests/match_mends.rs    | 35 ++++++++++++++++++-
- 2 files changed, 57 insertions(+), 4 deletions(-)
+ rust/crates/xtask/src/duel.rs                 | 11 +-----
+ 3 files changed, 58 insertions(+), 14 deletions(-)
 
 diff --git a/rust/crates/neue-core/src/duel/search/search_player.rs b/rust/crates/neue-core/src/duel/search/search_player.rs
 index f8c5347fc..4b40ea2fa 100644
@@ -127,3 +128,46 @@ index 0c20dec32..55063e649 100644
 +    assert_eq!(set, [FLASH, DENIAL, SNARE]);
 +    assert_eq!(s.seats[1].monsters.iter().flatten().count(), 0);
 +}
+diff --git a/rust/crates/xtask/src/duel.rs b/rust/crates/xtask/src/duel.rs
+index 39df854a6..38830b64f 100644
+--- a/rust/crates/xtask/src/duel.rs
++++ b/rust/crates/xtask/src/duel.rs
+@@ -21,7 +21,6 @@ use std::time::Instant;
+ use std::{fs, thread};
+ 
+ use neue_core::sync::sha256;
+-use neue_lanes::duel_evening::judge::BY_HAND;
+ use neue_lanes::duel_evening::{self, Played};
+ 
+ use crate::args::{Args, Takes};
+@@ -52,13 +51,6 @@ fn played(numbers: &[i32], jobs: usize, one: &(dyn Fn(i32) -> Played + Sync)) ->
+     lines.into_inner().unwrap_or_else(PoisonError::into_inner)
+ }
+ 
+-/// What breaks a rule and is known: the app's Search names a card it Sets by where it was in the hand (B232), and may Set a second
+-/// monster in a turn, one that asks for Tributes with none, or one that cannot be Set. Its move is typed; one the engine makes is never let by. This goes when B232 is mended.
+-fn known(broken: &str) -> bool {
+-    let of_a_set = ["is Normal Summon", "Tributes and not", "cannot be Normal Summoned"];
+-    broken.contains(BY_HAND) && of_a_set.iter().any(|said| broken.contains(said))
+-}
+-
+ /// The rules a match played by typing is asked of. That a card is on the chain by hand is no fault of its.
+ const RULES: [&str; 6] = [
+     "is Normal Summon",
+@@ -149,7 +141,6 @@ pub fn run(args: &[String]) -> Result<(), String> {
+     let seconds = started.elapsed().as_secs_f64();
+     let broken: Vec<String> =
+         lines.iter().flat_map(|(n, p)| p.broken.iter().map(move |b| format!("  duel {n}, {b}"))).collect();
+-    let (known, broken): (Vec<String>, Vec<String>) = broken.into_iter().partition(|b| known(b));
+     let lines: BTreeMap<i32, String> = lines.into_iter().map(|(n, p)| (n, p.line)).collect();
+     let whole = lines.values().fold(String::new(), |all, line| all + line + "\n");
+     println!("neue-core: {} duels, print {} ({seconds:.1} s on {jobs} threads)", lines.len(), print(&whole));
+@@ -157,7 +148,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
+         fs::write(out, &whole).map_err(|e| format!("{out}: {e}"))?;
+     }
+     if !by_hand {
+-        println!("the game's rules: {} broken, and {} more that are known (B232)", broken.len(), known.len());
++        println!("the game's rules: {} broken", broken.len());
+     }
+     if !broken.is_empty() {
+         let shown = broken.iter().take(20).cloned().collect::<Vec<_>>().join("\n");
