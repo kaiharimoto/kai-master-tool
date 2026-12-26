@@ -14,7 +14,7 @@ use neue_ai::remote::desk::{Go, Reversed};
 use neue_ai::remote::on_desk::{Begins, OnDesk};
 use neue_ai::remote::standing::Runs;
 use neue_ai::sleep::Sleep;
-use neue_ai::swarm::campaigns::{TICK_MS, entry as line};
+use neue_ai::swarm::campaigns::{self, TICK_MS, entry as line};
 use neue_ai::swarm::measures::{QUESTION, Series, Told, Verdict};
 use neue_ai::swarm::review::{STALE, Said};
 use neue_ai::swarm::scheduler::{CHECK, OPPONENT_READ, SEMINAR_READ, STUDY_LINE};
@@ -1388,6 +1388,47 @@ fn a_campaign_works_and_stop_ends_it_within_a_second() {
     *held(&bed.room.time.0) = Some(now + DAY_MS);
     bed.room.crews.clear_old(None, &Stop::new()).expect("a look");
     assert!(logs().is_empty(), "{:?}", logs());
+}
+
+/// A deck that is gone is studied no more, whoever deleted it (B1302): its campaign went on for ever, a unit paid for after
+/// another, and wrote a playbook and a book of a deck nobody can open.
+#[test]
+fn a_campaign_ends_with_its_deck() {
+    let bed = bed();
+    bed.inside();
+    let working: Arc<AtomicUsize> = Arc::default();
+    let seen = working.clone();
+    bed.room.mind(move |_, request, stop| {
+        if request.tools.iter().any(|t| t.name == plan_admit::TOOL) {
+            return vec![answers("Nothing.")];
+        }
+        seen.fetch_add(1, Ordering::SeqCst);
+        let _ = stop.wait(Duration::from_secs(20));
+        Vec::new()
+    });
+    bed.brains.book("deck-gone", Vec::new());
+    let its = bed.swarms.start(("deck-gone", "", "Gone"), None, None).expect("started");
+    until("a unit at work", || working.load(Ordering::SeqCst) > 0);
+    // Another, at rest, and a draft of a unit by hand that waits for an advisor.
+    let other = bed.campaign("deck-stays");
+    let by_hand = Campaign { id: Swarms::hand_campaign("deck-gone"), ..its.clone() };
+    let hand = Draft { state: AWAITING_KEEPER.into(), ..adding(&by_hand, &principle("principle-1")) };
+    assert_eq!(hand.deck, "deck-gone");
+    bed.put(&hand);
+    bed.swarms.deck_gone("deck-gone");
+    assert_eq!(bed.swarms.view(&its.id).state, STOPPED);
+    assert!(bed.swarms.log(&its.id).iter().any(|e| e.kind == kinds::STOPPED && e.why == campaigns::DECK_GONE));
+    assert_eq!(bed.state(&hand), UNDONE);
+    assert_ne!(bed.swarms.view(&other.id).state, STOPPED);
+    until("nothing is at work", || bed.swarms.is_over() && bed.room.crews.all_working().is_empty());
+    let began = working.load(Ordering::SeqCst);
+    thread::sleep(Duration::from_millis(150));
+    assert_eq!(working.load(Ordering::SeqCst), began, "nobody is asked any more");
+    // One that ended as it went is judged by nobody.
+    let late = Draft { id: "late".into(), unit: "late".into(), state: WAITING.into(), ..hand };
+    bed.put(&late);
+    assert!(bed.judge(&late).starts_with("The deck was deleted"));
+    assert_eq!(bed.state(&late), UNDONE);
 }
 
 /// Cut off at every line of its log and opened again: what was at work is queued again once, what it spent is said as lost, and
