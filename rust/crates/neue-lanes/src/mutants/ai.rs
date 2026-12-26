@@ -618,6 +618,27 @@ pub const MUTANTS: &[Mutant] = &[
         to: "if ",
         what: "no answer said to come to a schedule's brief or an agent's",
     },
+    Mutant {
+        lane: "ai-session",
+        file: UNANSWERED,
+        from: "            && wrote.device != agreed.device\n",
+        to: "",
+        what: "a question of this device's own taken for one another device is at work on",
+    },
+    Mutant {
+        lane: "ai-session",
+        file: UNANSWERED,
+        from: "            && changed <= wrote.at.saturating_add(STEP_MS)\n",
+        to: "",
+        what: "a conversation gone on with here still taken for the other device's",
+    },
+    Mutant {
+        lane: "ai-session",
+        file: UNANSWERED,
+        from: "matches!(p, Part::ToolResult(r) if ended_there(r))",
+        to: "matches!(p, Part::ToolResult(r) if ended_there(r) && !r.content.starts_with('N'))",
+        what: "the rest of a refusal offered",
+    },
     // ---- kotlinx-typed -------------------------------------------------------------------------------------------------
     // ---- ai-session ----------------------------------------------------------------------------------------------------
     Mutant {

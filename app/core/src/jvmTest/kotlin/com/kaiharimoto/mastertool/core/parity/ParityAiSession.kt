@@ -1,5 +1,6 @@
 package com.kaiharimoto.mastertool.core.parity
 
+import com.kaiharimoto.mastertool.core.ai.AgentLoop
 import com.kaiharimoto.mastertool.core.ai.AiSession
 import com.kaiharimoto.mastertool.core.ai.ChatTurn
 import com.kaiharimoto.mastertool.core.ai.Compaction
@@ -14,6 +15,9 @@ import com.kaiharimoto.mastertool.core.ai.Unanswered
 import com.kaiharimoto.mastertool.core.ai.Usage
 import com.kaiharimoto.mastertool.core.ai.check.FactCheck
 import com.kaiharimoto.mastertool.core.ai.schema
+import com.kaiharimoto.mastertool.core.sync.Sync
+import com.kaiharimoto.mastertool.core.sync.SyncState
+import com.kaiharimoto.mastertool.core.sync.Version
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -340,6 +344,8 @@ internal object ParityAiSession {
         val calls = ChatTurn(Role.ASSISTANT, listOf(Part.Text("I look."), Part.ToolUse("a", "t", JsonObject(emptyMap()))), at = 110)
         val got = ChatTurn(Role.USER, listOf(Part.ToolResult("a", "t", "c")), at = 120)
         val says = ChatTurn(Role.ASSISTANT, listOf(Part.Text("Like this.")), at = 130)
+        fun stopped(running: Boolean, stopped: Boolean) =
+            ChatTurn(Role.USER, listOf(AgentLoop.unanswered(Part.ToolUse("a", "t", JsonObject(emptyMap())), null, running, stopped)), at = 120)
         val ways = listOf(
             "nothing" to emptyList(),
             "a question" to listOf(asks),
@@ -348,6 +354,10 @@ internal object ParityAiSession {
             "calls nobody ran" to listOf(asks, calls),
             "results nobody read" to listOf(asks, calls, got),
             "results with queued words" to listOf(asks, calls, ChatTurn(Role.USER, listOf(Part.ToolResult("a", "t", "c", queued = listOf("And?"))), at = 120)),
+            "a call the answer ended before" to listOf(asks, calls, stopped(running = false, stopped = false)),
+            "a call the person stopped" to listOf(asks, calls, stopped(running = false, stopped = true)),
+            "a call the person stopped as it ran" to listOf(asks, calls, stopped(running = true, stopped = true)),
+            "a call that broke off as it ran" to listOf(asks, calls, stopped(running = true, stopped = false)),
             "results with no time" to listOf(asks, calls, got.copy(at = 0)),
             "an answer" to listOf(asks, calls, got, says),
             "an answer of no words" to listOf(asks, ChatTurn(Role.ASSISTANT, emptyList(), at = 110)),
@@ -362,6 +372,22 @@ internal object ParityAiSession {
         for ((name, t) in ways) for (opened in listOf(0L, 100L, 101L, 115L, 120L, 125L, 1_000L)) cases += unanswered("$name, opened at $opened", t, AiSession.MODE_CHAT, opened)
         for (mode in listOf("tune", "study", "principles", "profile", "refactor", "write", "present", "restyle", "duel", "world", "shootout", "rubric", "effects", "course", "sleep", "ai-vs-ai", "agent", "swarm", "keeper", "planner", "seminar", "other", "")) {
             cases += unanswered("a question in $mode", listOf(asks), mode, 1_000)
+        }
+
+        // Whether another device wrote it last, by what sync agreed.
+        val at = "ai/sessions/s.json"
+        fun agreed(v: Version?) = SyncState("d-here", if (v == null) emptyMap() else mapOf(at to v, "ai/sessions/other.json" to Version("h", 9_000, "d-there")))
+        val versions = listOf(
+            "none" to null, "this one's" to Version("h", 5_000, "d-here"), "another's" to Version("h", 5_000, "d-there"),
+            "nobody's" to Version("h", 5_000), "another's, deleted" to Version("", 5_000, "d-there", deleted = true),
+        )
+        for ((name, v) in versions) for (changed in listOf(0L, 5_000L, 7_000L, 7_001L)) {
+            val state = agreed(v)
+            cases += ParityCase(
+                "elsewhere: $name, changed at $changed",
+                buildJsonObject { put("op", "elsewhere"); put("agreed", Sync.json.encodeToString(SyncState.serializer(), state)); put("path", at); put("changed", changed) },
+                JsonPrimitive(Unanswered.elsewhere(state, at, changed)),
+            )
         }
 
         // Queued words, Claude's words, a turn made, and usage summed.

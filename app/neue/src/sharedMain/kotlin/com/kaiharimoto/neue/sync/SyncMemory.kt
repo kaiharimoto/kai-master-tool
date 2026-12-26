@@ -184,6 +184,19 @@ internal class SyncMemory(
     }
 }
 
+/**
+ * The versions this device and its place had last, by the files in [dir], what came in a sync that has not ended with them; null where it
+ * never synced. To be looked at alone: what a sync goes by is [SyncMemory.read]'s.
+ */
+internal fun lastSynced(dir: File): SyncState? {
+    fun read(text: String) = runCatching { Sync.json.decodeFromString(SyncState.serializer(), text) }.getOrNull()
+    val stored = runCatching { File(dir, "state.json").readText() }.getOrNull()?.let(::read) ?: return null
+    val items = stored.items.toMutableMap()
+    runCatching { File(dir, "taken.jsonl").readLines() }.getOrDefault(emptyList()).filter { it.isNotBlank() }.mapNotNull(::read)
+        .forEach { it.items.forEach { (path, v) -> if (items[path]?.let(v::newerThan) != false) items[path] = v } }
+    return stored.copy(items = items)
+}
+
 /** The mark's row in the app's database. */
 internal class SyncMark(private val preferences: PreferencesRepository) : SyncMemory.Library {
     override suspend fun mark(): String? = preferences.syncMark()

@@ -25,6 +25,7 @@ use neue_core::ai::{compaction, context_windows, operator_words, unanswered};
 use neue_core::json::{self, Element, Object};
 use neue_core::kotlinx::{self, Config};
 use neue_core::stored::generated::{AiConnection, AiPrefs};
+use neue_core::sync::sync::SyncState;
 use neue_parity::{Within, double_bits, near};
 use serde_json::{Map, Value, json};
 
@@ -409,6 +410,11 @@ pub fn ai_session(input: &Value) -> Value {
         "unanswered" => {
             let opened = field(input, "opened").as_i64().expect("a time");
             json!(unanswered::words(&turns_read(text(input, "turns")), text(input, "mode"), opened))
+        }
+        "elsewhere" => {
+            let agreed: SyncState = neue_core::sync::sync::decode(text(input, "agreed")).expect("what sync agreed");
+            let changed = field(input, "changed").as_i64().expect("a time");
+            json!(unanswered::elsewhere(&agreed, text(input, "path"), changed))
         }
         "queued" => {
             let words: Vec<String> = field(input, "words")

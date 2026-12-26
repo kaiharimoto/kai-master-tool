@@ -2201,6 +2201,7 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("ai/crew/crew_history.rs", "MATCH", "of leaves such a crew out"),
     ("ai/unanswered.rs", "NONE", "what words answers, in ai-session"),
     ("ai/unanswered.rs", "BROKE_OFF", "what words answers, in ai-session"),
+    ("ai/agent_loop.rs", "ended_there", "words asks it of a call's result, in ai-session"),
     ("ai/crew/crew_log.rs", "ROOT", "an entry's word, which the logs crew-engine leaves and crew-log folds hold"),
     ("ai/crew/crew_log.rs", "PERSON", "an entry's word, which the logs crew-engine leaves and crew-log folds hold"),
     ("ai/crew/crew_log.rs", "SUPERVISOR", "an entry's word, which the logs crew-engine leaves and crew-log folds hold"),
