@@ -292,7 +292,7 @@ class TakeLibrary(private val presentDir: File) {
                         .onSuccess { new -> before?.takeIf { it != new }?.delete() }
                         .onFailure { result.file.delete() }
                 }.getOrElse { why ->
-                    h.neue.note = Note("${task.take.name} could not be rendered: ${why.message}", lastsMs = 12_000)
+                    h.neue.note = Note("${task.take.name} could not be rendered: ${TakeNames.words(why) ?: TakeNames.NOT_MADE}", lastsMs = 12_000)
                     rendering = null
                     return
                 }

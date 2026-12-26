@@ -8,6 +8,7 @@ import android.media.MediaFormat
 import android.media.MediaMuxer
 import android.os.Build
 import com.kaiharimoto.mastertool.core.present.record.EncoderPick
+import com.kaiharimoto.mastertool.core.present.record.TakeNames
 import com.kaiharimoto.mastertool.core.present.record.Yuv420
 import java.io.File
 import java.nio.ByteBuffer
@@ -282,7 +283,7 @@ internal class PhoneEncoder private constructor(
                     codec.configure(videoFormat(width, height, fps), null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
                     codec.start()
                 } catch (e: Exception) {
-                    tried += "${info.name} (${e.message?.take(80) ?: e::class.simpleName})"
+                    tried += "${info.name} (${TakeNames.why(e).take(80)})"
                     runCatching { codec.release() }
                     continue
                 }
@@ -295,7 +296,7 @@ internal class PhoneEncoder private constructor(
                     } catch (e: Exception) {
                         runCatching { codec.stop() }
                         runCatching { codec.release() }
-                        throw IllegalStateException("The sound's encoder would not start: ${e.message ?: e::class.simpleName}", e)
+                        throw IllegalStateException("The sound's encoder would not start: ${TakeNames.why(e)}", e)
                     }
                 } else {
                     null

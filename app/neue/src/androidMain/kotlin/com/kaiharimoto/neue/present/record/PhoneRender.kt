@@ -36,6 +36,7 @@ import com.kaiharimoto.mastertool.core.present.record.EncoderPick
 import com.kaiharimoto.mastertool.core.present.record.RenderPlan
 import com.kaiharimoto.mastertool.core.present.record.Take
 import com.kaiharimoto.mastertool.core.present.record.TakeEvent
+import com.kaiharimoto.mastertool.core.present.record.TakeNames
 import com.kaiharimoto.mastertool.core.present.record.WavReader
 import com.kaiharimoto.neue.cards.ArtWaits
 import com.kaiharimoto.neue.cards.LocalArtWaits
@@ -165,13 +166,10 @@ internal object PhoneTakeRenderer {
         }
     }
 
-    /**
-     * Why there is no video, for the person. Android's encoder gives up with an exception that says nothing, or a number, where a call to it takes
-     * seconds on a busy phone; asked again, it goes on (B1245).
-     */
+    /** Why there is no video, for the person: never the name of an exception. */
     private fun why(e: Throwable): String = when {
-        e is MediaCodec.CodecException || e is IllegalStateException && e.message.isNullOrBlank() -> "The phone's encoder stopped. Render it again."
-        else -> e.message ?: e::class.simpleName.orEmpty()
+        e is MediaCodec.CodecException || e is IllegalStateException && TakeNames.words(e) == null -> TakeNames.ENCODER_STOPPED
+        else -> TakeNames.words(e) ?: TakeNames.NOT_MADE
     }
 
     /** The picture last made, for the dialog: read and written from the drawing's thread and the encoder's. */

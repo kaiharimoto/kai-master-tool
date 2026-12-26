@@ -224,7 +224,8 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "val (w, h) = withContext(Dispatchers.Default) { PhoneEncoder.size(request.width, request.height) }",
             "request.take.camera?.let { File(request.dir, it) }?.takeIf { it.isFile && it.length() > 0 && CameraFrames.isFrames(it) }",
             "s?.let { enc.sound(it.take(RenderPlan.samplesThrough(f.n, fps, it.rate))) }",
-            r#"e is MediaCodec.CodecException || e is IllegalStateException && e.message.isNullOrBlank() -> "The phone's encoder stopped. Render it again.""#,
+            "e is MediaCodec.CodecException || e is IllegalStateException && TakeNames.words(e) == null -> TakeNames.ENCODER_STOPPED",
+            "else -> TakeNames.words(e) ?: TakeNames.NOT_MADE",
         ],
     ),
 ];

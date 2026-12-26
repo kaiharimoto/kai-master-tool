@@ -380,8 +380,23 @@ fn an_encoder_that_stops_is_said_in_words() {
     let java = include_str!("../apk/src/main/java/rs/neue/preview/TakeVideo.java");
     let ends = java.split("public void run() {").nth(1).and_then(|rest| rest.split("Say.line(").next());
     assert!(ends.is_some_and(|ends| ends.contains("why = words(e);")));
-    assert!(java.contains("e instanceof MediaCodec.CodecException || e instanceof IllegalStateException && bare"));
-    assert!(java.contains("? \"The phone's encoder stopped. Render it again.\""));
+    // Kotlin's own sentences, and nowhere the name of an error's class.
+    let kotlin = include_str!(
+        "../../../../app/core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/present/record/TakePaths.kt"
+    );
+    for said in [
+        "\"The phone's encoder stopped. Render it again.\"",
+        "\"Something went wrong while the video was made. Render it again.\"",
+    ] {
+        assert!(java.contains(said) && kotlin.contains(said), "{said}");
+    }
+    let takes = include_str!("../apk/src/main/java/rs/neue/preview/Takes.java");
+    assert!(takes.contains("\"it gave no reason\"") && kotlin.contains("\"it gave no reason\""));
+    let camera = include_str!("../apk/src/main/java/rs/neue/preview/TakeCamera.java");
+    let microphone = include_str!("../apk/src/main/java/rs/neue/preview/TakeMicrophone.java");
+    for java in [java, takes, camera, microphone] {
+        assert!(!java.contains("getSimpleName()") && !java.contains("getClass().getName()"));
+    }
 }
 
 /// However early a reader of the screen looks, it finds the page: the page is kept first, then its road put on the view, and only then is

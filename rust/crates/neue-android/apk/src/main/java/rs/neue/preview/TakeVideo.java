@@ -108,15 +108,15 @@ final class TakeVideo extends Thread {
     }
 
     /**
-     * Why there is no video, for the person. Android's encoder gives up with an exception that says nothing, or a number, where a call to it
-     * takes seconds on a busy phone; asked again, it goes on (B1245).
+     * Why there is no video, for the person: never the name of an exception. Android's encoder gives up with one that says nothing, or a number,
+     * where a call to it takes seconds on a busy phone; asked again, it goes on (B1245).
      */
     private static String words(Throwable e) {
-        String said = e.getMessage();
-        boolean bare = said == null || said.trim().isEmpty();
-        return e instanceof MediaCodec.CodecException || e instanceof IllegalStateException && bare
-                ? "The phone's encoder stopped. Render it again."
-                : Takes.why(e);
+        String said = Takes.words(e);
+        if (e instanceof MediaCodec.CodecException || e instanceof IllegalStateException && said == null) {
+            return "The phone's encoder stopped. Render it again.";
+        }
+        return said != null ? said : "Something went wrong while the video was made. Render it again.";
     }
 
     // ---- opened --------------------------------------------------------------------------------------------------------
