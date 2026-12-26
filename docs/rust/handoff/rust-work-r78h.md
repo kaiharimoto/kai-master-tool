@@ -537,3 +537,8 @@ the last ten (13), 33 and 0 (14), 6 and 24 (16), the furthest single one 86: the
 **The difference since the release read as one** (129f1fce3 to 0357a9490; the Android crate, takes, sound, and the pages where they are a phone's). Found: B1300, B1287 (another's), and two test mends of the release's line that a tree laid and taken back had left
 out. Read and found right: Back on 16 and before it, the keyboard under a card opened large, the page raised over the keyboard, the window waited for until it is drawn, a screen reader come and gone, a restore under way as the app is left, the library's thread as it
 is left and as it closes, and a copy at a crash with a second activity.
+
+**What is handed to the app from outside while it is at something else** (both apps, over 0357a9490). Mended: B1317 (Rust), B1318 and B1319 (both). No device has run them. Smaller, and not mended: Kotlin reads a file opened from another app on
+the thread that draws, so a cloud's slow file holds the window; and Kotlin loses a photo or a chosen file without a word where Android remakes the activity under the camera or the picker. Read and found right: several files dropped together, a
+second file before the first is answered, an export under a remade activity, a web's file and who asked for it, the first start, the crash screen and the recent apps with a file, a second start on the desk with one, a starting deck and an import, a
+restore settling, Drive's return, and a permission granted late.
