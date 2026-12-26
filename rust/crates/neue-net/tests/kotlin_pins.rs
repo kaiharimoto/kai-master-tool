@@ -130,7 +130,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
     (
         "app/core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/remote",
         "RemoteDevices.kt",
-        &["\"A phone was paired just now: ${OneLine.quoted(name, 40)}. If it is not yours, unpair it.\""],
+        &["\"A phone was paired just now: ${OneLine.quoted(shown(name))}. If it is not yours, unpair it.\""],
     ),
     (
         "app/core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/remote",

@@ -428,6 +428,8 @@ fn a_code_another_phone_used_is_said_to_be_used() {
     assert_eq!(*held(&one.told.paired), ["Somebody's\nphone"]);
     let said = "A phone was paired just now: \u{201c}Somebodys phone\u{201d}. If it is not yours, unpair it.";
     assert_eq!(remote_devices::paired("Somebody's\nphone"), said);
+    let shown = ["My\nlantern\u{202e} (old), 2", "\u{200b}"].map(remote_devices::shown);
+    assert_eq!(shown, ["My lantern (old), 2", "A phone"]);
     assert_eq!(one.phone.pair(&code, "x", 1), Err(remote_pairing::NOT_TAKEN.into()));
     assert!(one.files.names().is_empty() && one.phone.seen().desk.is_none());
     one.phone.pair(&one.code(), "x", 1).expect("paired");

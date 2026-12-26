@@ -3,6 +3,7 @@
 
 use std::rc::Rc;
 
+use neue_core::ai::remote::remote_devices;
 use neue_kit::kit::ActionStyle;
 use neue_kit::layout::{Along, Bias, Modifier, Node, Painter};
 
@@ -109,7 +110,7 @@ impl Sheet<'_> {
             lines.push(kit.words("No phone is paired.", false, false));
         }
         for (at, phone) in view.devices.iter().enumerate() {
-            let mut words = phone.name.clone();
+            let mut words = remote_devices::shown(&phone.name);
             if phone.paired_at > 0 {
                 words.push_str(&format!(" \u{b7} paired {}", moment(app, phone.paired_at)));
             }

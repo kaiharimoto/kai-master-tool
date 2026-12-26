@@ -75,11 +75,19 @@ pub fn of<'a>(list: &'a [RemoteDevice], fingerprint: &str) -> Option<&'a RemoteD
     list.iter().find(|d| d.fingerprint == shown)
 }
 
+/// `RemoteDevices.shown(name)`: the name a phone gave itself as it is shown: one plain line, so that it can never pose as a row of
+/// its own.
+#[must_use]
+pub fn shown(name: &str) -> String {
+    let name = one_line::flat(name, 40);
+    if kotlin::is_blank(&name) { "A phone".to_string() } else { name }
+}
+
 /// `RemoteDevices.paired(name)`: said at the desk as a phone is paired: whoever saw the code may have been first with it, and
 /// gives its own name.
 #[must_use]
 pub fn paired(name: &str) -> String {
-    let name = one_line::quoted(name, 40);
+    let name = one_line::quoted(&shown(name), one_line::MAX);
     format!("A phone was paired just now: {name}. If it is not yours, unpair it.")
 }
 
