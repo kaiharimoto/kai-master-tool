@@ -3,8 +3,6 @@ package com.kaiharimoto.neue.duel
 import com.kaiharimoto.neue.kit.Ambient
 import com.kaiharimoto.mastertool.core.async.Background
 import com.kaiharimoto.mastertool.core.duel.text.Spotlight.Mode
-import com.kaiharimoto.mastertool.core.duel.net.Line
-import com.kaiharimoto.mastertool.core.duel.voice.DuelAloud
 import com.kaiharimoto.mastertool.core.duel.voice.DuelSpeech
 import com.kaiharimoto.neue.ai.voiceModel
 import com.kaiharimoto.neue.ai.askVoiceModel
@@ -19,7 +17,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
@@ -41,8 +38,6 @@ import com.kaiharimoto.neue.platform.Mic
 import com.kaiharimoto.neue.platform.Voice
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import com.kaiharimoto.neue.kit.Label
 import com.kaiharimoto.neue.kit.Words
@@ -112,9 +107,6 @@ class DuelVoice(private val h: NeueHolders) : TableVoice {
     private val scope = Background.scope("the duel's voice", Dispatchers.Main)
     private var job: Job? = null
     private var speakJob: Job? = null
-
-    /** Whether this device can say anything aloud: a test's way to stand in for one that can. */
-    internal var speaks: () -> Boolean = { Voice.canSpeak }
     private var warmed: VoiceModel? = null
 
     /** The desk's speech model: the one chosen for Ai's voice too (quick settings, or the setup's step). */
@@ -251,58 +243,13 @@ class DuelVoice(private val h: NeueHolders) : TableVoice {
      * through the seat's own eyes. A new line cuts off the one before.
      */
     override fun say(text: String) {
-        if (!h.neue.prefs.duel.speak || text.isBlank() || !speaks()) return
+        if (!h.neue.prefs.duel.speak || text.isBlank() || !Voice.canSpeak) return
         speakJob?.cancel()
-        speakJob = scope.launch { h.ai.says(text, h.ai.prefs.speechRate) }
-    }
-
-    /**
-     * The other player's moves read as they land (B617, [DuelAloud]), for as long as this runs: the Duel page's, while
-     * *Say the moves aloud* is on. Begun at the table as it stands, each move is said once; a run waits until the table is still,
-     * and nothing is said while the person speaks, anyone listens at the microphone, or something else is being read.
-     */
-    suspend fun readTheirMoves() {
-        val d = h.duel
-        if (!h.neue.prefs.duel.speak || !speaks() || d.replay != null || d.spectating || d.network.watching) return
-        val guest = d.role == Duels.NetRole.GUEST
-        // A guest's log comes with the first table it is sent: before that there is nothing to begin from.
-        fun at(): Int? = if (guest) d.remoteLines.lastOrNull()?.let { it.i + 1 } else d.game?.cursor ?: 0
-        fun names(): DuelAloud.Names = if (guest) d.shown?.let { DuelAloud.names(it.state, d.mySeat, d.catalog) } ?: DuelAloud.Names() else DuelAloud.Names()
-        // What was hidden on the table since the log was last read.
-        var called = DuelAloud.Names()
-        fun moves(from: Int): List<Line> {
-            val g = (if (guest) d.shown else d.game)?.takeIf { guest || !it.state.solo } ?: return emptyList()
-            val seat = if (d.role != null) d.mySeat else 1 - h.neue.prefs.duel.aiSeat
-            return if (guest) DuelAloud.sent(d.remoteLines, from, seat)
-            else DuelAloud.moves(g, from, seat, d.catalog, d.folds(g), heard = d.role != null)
-        }
-        val said = HashMap<Int, Line>()
-        // How far back the log has gone since it was last read.
-        var low: Int? = null
-        snapshotFlow { at() }.collectLatest { now ->
-            if (now == null) return@collectLatest
-            val from = low
-            called += names()
-            if (from == null) DuelAloud.fresh(moves(maxOf(0, now - DuelAloud.BACK)), said)
-            low = minOf(from ?: now, now)
-            if (from == null || now <= from) return@collectLatest
-            delay(DuelAloud.SETTLE_MS)
-            // Nor what a die or a coin in the air comes to, which the log holds back too.
-            fun rolls() = d.chanceRolling.isNotEmpty() || d.diceRolling.isNotEmpty()
-            // not ambient: a move waiting to be read aloud until nobody speaks and nothing rolls, begun by that move alone; it draws nothing
-            while (held || busy || Mic.owner != null || h.ai.aloud || speakJob?.isActive == true || rolls()) delay(LOOK_MS)
-            val fresh = DuelAloud.fresh(moves(from), said)
-            low = at()
-            say(DuelAloud.words(fresh.map { called.open(it.text) }))
-            called = names()
-        }
+        speakJob = scope.launch { Voice.speak(text, h.ai.prefs.speechRate) }
     }
 
     companion object {
         const val OWNER = "duel"
-
-        /** How often it is looked whether anyone still speaks, in milliseconds. */
-        private const val LOOK_MS = 100L
     }
 }
 

@@ -292,12 +292,7 @@ fn a_pages_get_is_answered_before_anything_is_counted() {
 fn the_tunnel_never_starves_this_computers_door() {
     let open = Open::new();
     let flood = [(VISITOR, "203.0.113.50")];
-    // Four at once, as a flood is: the budget is a minute's, which a slow machine would pass with one after the other.
-    let knocks = || (0..65).filter(|_| open.ping(&flood) == 429).count();
-    let throttled: usize = std::thread::scope(|scope| {
-        let four: Vec<_> = (0..4).map(|_| scope.spawn(knocks)).collect();
-        four.into_iter().map(|one| one.join().expect("answered")).sum()
-    });
+    let throttled = (0..260).filter(|_| open.ping(&flood) == 429).count();
     assert_eq!(throttled, 20, "the tunnel's own budget of 240 ran out");
     assert_eq!(open.ping(&[]), 200);
     assert!(open.desk.logged().len() < 5, "a flood is never written a line a knock");

@@ -127,10 +127,6 @@ kotlinx_class! {
 
 /// `Room.SEEN`: why whoever has watched a duel with both hands in view does not sit down in it.
 pub const SEEN: &str = "You have seen both hands, so you may not sit down until this duel is over";
-/// `Room.AWAY`: what the table says of a player whose line dropped, after their name.
-pub const AWAY: &str = "is away: the seat waits for them";
-/// `Room.LEFT`: and of one who got up from the duel.
-pub const LEFT: &str = "has left: the seat is free";
 /// `Room.EMPTY`: what is said in the lobby of a room whose duel has a seat empty, before anyone goes in.
 pub const EMPTY: &str =
     "A seat is empty: take it from here, since whoever goes in to watch sees both hands and may not sit down";
@@ -178,18 +174,6 @@ impl Room {
         } else {
             "Leave? Once you have seen both hands it cannot be undone: you may not sit down in this duel again."
         })
-    }
-
-    /// `absent(memberId)`: a seat of the duel on whose player is not at it, for the table to say, and what became of them: the
-    /// line dropped and the seat waits, or it was left. Their own is not said to `member`.
-    #[must_use]
-    pub fn absent(&self, member: &str) -> Option<(usize, &'static str)> {
-        let mut others = self.seats.iter().enumerate().filter(|(_, s)| s.member.as_deref() != Some(member));
-        let away = |(i, s): (usize, &Seat)| {
-            let why = if s.held_until.is_some() { AWAY } else { s.empty().then_some(LEFT)? };
-            Some((i, why))
-        };
-        self.playing.then(|| others.find_map(away)).flatten()
     }
 
     /// `seated(memberId)`.

@@ -1,7 +1,5 @@
 package com.kaiharimoto.neue.ai
 
-import com.kaiharimoto.mastertool.core.async.Awake
-import kotlinx.coroutines.launch
 import com.kaiharimoto.mastertool.core.ai.crew.Roles
 import com.anthropic.client.AnthropicClient
 import com.anthropic.client.okhttp.AnthropicOkHttpClient
@@ -126,7 +124,7 @@ private suspend fun AiState.deepNow(
     }
     // Asked as the sleep's own task (O.5a): seen in the crew's block and stopped by its Stop, like the sweep before it.
     val answer: suspend () -> String = {
-        val answered = askInline(connection, asks, make, minutes.coerceAtLeast(1), capOf(profile, price, standard.spent))
+        val answered = askInline(connection, asks, make, System.currentTimeMillis() + minutes.coerceAtLeast(1) * 60_000L, capOf(profile, price, standard.spent))
         SleepCodec.write(finishDeep(deck, record, answered, price, batched = false, connection, make, profile))
     }
     val text = if (crews.here) crews.codeTask("sleep-$deck-${record.n}", null, "Sleep ${record.n}, Deep: the answer probes asked, before and after", Roles.SLEEPER, answer).getOrThrow() else answer()
@@ -177,24 +175,23 @@ private fun capOf(profile: SleepProfile, price: Prices.Price?, spent: Double): (
     { u -> price != null && profile.capReached(spent + Prices.cost(price, u)) }
 
 /**
- * Asks answered one at a time, no tools; a plan's app through a tool server that serves none. Unreached within [minutes] this computer is awake (B1224), or past
+ * Asks answered one at a time, no tools; a plan's app through a tool server that serves none. Unreached by [deadline], or past
  * the cap ([capped], on every call's usage so far, a failed ask's too): null.
  */
 private suspend fun AiState.askInline(
     connection: AiConnection,
     asks: List<Pair<String, String>>,
     make: (AiConnection) -> ModelBackend,
-    minutes: Int,
+    deadline: Long,
     capped: (Usage) -> Boolean = { false },
 ): Map<String, Pair<String?, Usage>> {
     val served = if (runsAsCli(connection)) ownMcp(emptyList()) { c -> Part.ToolResult(c.id, c.name, "No tools here.", isError = true) } else null
     val model = if (served != null) newBackend(connection, served) else make(connection)
-    val clock = scope.launch(Dispatchers.Default) { Awake.delay(minutes * 60_000L) }
     try {
         val out = LinkedHashMap<String, Pair<String?, Usage>>()
         var total = Usage()
         for ((id, user) in asks) {
-            if (clock.isCompleted || capped(total)) { out[id] = null to Usage(); continue }
+            if (System.currentTimeMillis() > deadline || capped(total)) { out[id] = null to Usage(); continue }
             var said: String? = null
             var used = Usage()
             AgentLoop(model, ToolRunner { c -> Part.ToolResult(c.id, c.name, "No tools here.", isError = true) }, maxSteps = 1, now = System::currentTimeMillis, budget = budgetFor(connection))
@@ -211,7 +208,6 @@ private suspend fun AiState.askInline(
         }
         return out
     } finally {
-        clock.cancel()
         closeBackend(model)
         served?.stop()
     }
@@ -235,7 +231,7 @@ private suspend fun AiState.finishDeep(
     got.values.forEach { usage += it.second }
     // What the first asks cost, the batch's at half: an ask again stops at what is left of the cap.
     val spentSoFar = r.spent + (price?.let { Prices.cost(it, usage) * (if (batched) 0.5 else 1.0) } ?: 0.0)
-    val again = if (missing.isEmpty()) emptyMap() else askInline(connection, missing, make, 10, capOf(profile, price, spentSoFar))
+    val again = if (missing.isEmpty()) emptyMap() else askInline(connection, missing, make, System.currentTimeMillis() + 10 * 60_000L, capOf(profile, price, spentSoFar))
     again.values.forEach { usageInline += it.second }
     val asked = r.questions.flatMapIndexed { i, q ->
         (1..SleepAnswers.ASKS).flatMap { k ->

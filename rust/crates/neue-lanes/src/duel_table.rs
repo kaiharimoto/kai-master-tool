@@ -80,7 +80,6 @@ pub(crate) fn window(p: &[&str]) -> DuelLayout {
         form,
         bottom: int(p[4]),
         want_rails: p[5] == "true",
-        column: p.get(6) == Some(&"true"),
     })
 }
 
@@ -132,12 +131,6 @@ fn solved(asked: &str) -> Value {
         "phases": joined(&l.phase_boxes(), ";", phase),
         "asked": joined(asked, ";", rect),
         "at": joined(points(&l), ";", |(x, y)| spot_word(l.spot_at(x, y))),
-        "words": joined(l.spots.iter().map(|(_, s)| *s).chain([0, 1].into_iter().filter_map(|seat| l.score_of(seat))), ";", |s| {
-            let (x, y) = (s.center_x(), s.center_y());
-            let held = Slot { left: x - l.card * 0.25, top: y - l.card_height * 0.75, width: l.card, height: l.card_height };
-            let at = |held, by| rect_of(&l.drop_words(&s, (90.0, 19.0), held, by));
-            format!("{} {}", at(Some(held), (x, y)), at(None, (0.0, 0.0)))
-        }),
         "over": format!("{};{}", screaming(&l.log_place()), joined([(300.0, 4.0), (f32::MAX, 4.0), (120.0, 30.0)], ";", |(wide, edge)| {
             let (left, wide) = l.over_table(wide, edge);
             format!("{} {}", w(left), w(wide))
@@ -181,8 +174,6 @@ pub fn duel_layout(input: &Value) -> Value {
         duel_layout::PHASES_FULL,
         duel_layout::HAND_SCALE,
         duel_layout::HAND_CUT,
-        duel_layout::DROP_WORDS,
-        duel_layout::FINGER,
     ];
     json!({ "bands": bands, "caps": caps, "constants": floats(&constants) })
 }

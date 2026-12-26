@@ -14,7 +14,6 @@ use skia_safe::textlayout::TextAlign;
 use super::view::{View, key_of, taskbar_height};
 use super::{AI_CELL, APPS, CELL, FOLLOW, HOME, NOTICES, RAN, SKIP, STOP};
 use crate::ai::face;
-use crate::parts;
 use crate::shell::{App, Row, keys};
 use crate::world::{Worlds, on_worlds};
 
@@ -27,11 +26,6 @@ pub fn clock_words(time: &str, turn: Option<i64>) -> String {
     let s = turn.max(0) / 1_000;
     format!("{time} \u{b7} {}:{:02}", s / 60, s % 60)
 }
-
-/// The box the apps' cells run in.
-const CELLS: &str = "scroll:across:world:cells";
-/// The taskbar's width, in dp, from which Ai's cell is as wide while it says little as while it says much.
-const WHOLE: f32 = 1000.0;
 
 /// How long a run has been going, in tenths of a second.
 pub fn run_words(ms: i64) -> String {
@@ -63,12 +57,8 @@ impl View<'_> {
         ];
         let open: Vec<String> = desk.desk.windows.iter().map(|w| w.app.clone()).collect();
         let cells = cells(&prefs.pinned, &desk.opening, &open);
-        // The apps run on under what stands at the right end, which is never what is pushed off it: a run's Stop, the
-        // notices and Ai's home.
-        let cells = cells.iter().filter_map(|key| Some(self.cell(&AppRef::parse(key)?, key, tall))).collect();
-        let runs =
-            vec![Modifier::Clip, Modifier::Named(CELLS.into()), Modifier::HorizontalScrolled(self.app.scrolled(CELLS))];
-        row.push(Node::row(0, Bias::CENTER, cells).outside(runs).weighted(1.0, true));
+        row.extend(cells.iter().filter_map(|key| Some(self.cell(&AppRef::parse(key)?, key, tall))));
+        row.push(Node::space().weighted(1.0, true));
         row.extend(self.run_status());
         if !desk.notices.tray.is_empty() {
             row.push(self.notices_part());
@@ -76,7 +66,7 @@ impl View<'_> {
         let now = self.worlds.now();
         let turn = (desk.turn_since > 0).then(|| now - desk.turn_since);
         row.push(self.part(vec![self.kit.label(&clock_words(&self.app.clock(now), turn), true)]));
-        row.extend(self.ai().then(|| self.ai_cell(width)));
+        row.extend(self.ai().then(|| self.ai_cell()));
         Node::row(0, Bias::CENTER, row).outside(vec![
             Modifier::Width(width),
             Modifier::Height(tall),
@@ -151,7 +141,7 @@ impl View<'_> {
     }
 
     /// `AiCell`: its home, its line, and while it works Follow and Skip.
-    fn ai_cell(&self, width: i32) -> Node {
+    fn ai_cell(&self) -> Node {
         let (desk, prefs) = (&self.worlds.desk, &self.app.settings().world);
         // Awake, the line says what its plate says, in the same words.
         let status = self.avatar_status().filter(|_| !desk.avatar.asleep());
@@ -182,9 +172,8 @@ impl View<'_> {
                 .tip("Skip ahead: the typing and the hop finish at once", keys(DeskAction::WorldSkip).as_deref());
             said.push(self.act("Skip", ActionStyle::default(), skip));
         }
-        let least = if parts::under(self.kit, width, WHOLE) { 0.0 } else { 236.0 };
         self.part(said).outside(vec![
-            Modifier::WidthIn(self.px(least), neue_kit::layout::INFINITY),
+            Modifier::WidthIn(self.px(236.0), neue_kit::layout::INFINITY),
             Modifier::Press(Press::new(AI_CELL).caption("Thoughts").with_menu()),
         ])
     }

@@ -49,8 +49,6 @@ pub struct Kept {
     pub cleared: Vec<i32>,
     /// Why it will not begin.
     pub refuses: Option<String>,
-    /// A conversation that could not be saved: its title, and why.
-    pub unkept: Option<(String, String)>,
     /// Whether it leaves the queue until its end.
     pub reads_late: bool,
 }
@@ -89,10 +87,6 @@ impl Run for Made {
     fn clear_results(&mut self, turn: i32) -> bool {
         self.0.borrow_mut().cleared.push(turn);
         true
-    }
-
-    fn unkept(&mut self) -> Option<(String, String)> {
-        self.0.borrow_mut().unkept.take()
     }
 
     fn reads_queue(&self) -> bool {

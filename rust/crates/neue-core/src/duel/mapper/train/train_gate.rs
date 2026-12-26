@@ -5,7 +5,6 @@
 //! Parity lanes: `mapper-run`, `mapper-compare`, `train-gate`.
 
 use crate::ai;
-use crate::everywhere::{exp, ln, log10, pow};
 use crate::kotlin;
 use crate::kotlinx_class;
 
@@ -53,7 +52,7 @@ pub fn percent(p: f64) -> String {
     if pc <= 0.0 {
         return "0 %".to_string();
     }
-    let digits = ai::double_to_int(log10(pc).floor());
+    let digits = ai::double_to_int(pc.log10().floor());
     let digits = usize::try_from(1_i32.wrapping_sub(digits)).unwrap_or(0);
     let scale = 10.0_f64.powi(i32::try_from(digits).unwrap_or(i32::MAX));
     let whole = format!("{:0>1$}", ai::double_to_long((pc * scale).round_ties_even()), digits + 1);
@@ -144,13 +143,13 @@ kotlinx_class! {
 #[must_use]
 pub fn elo_diff(s: f64) -> f64 {
     let c = within(s, 0.01, 0.99);
-    -400.0 * log10(1.0 / c - 1.0)
+    -400.0 * (1.0 / c - 1.0).log10()
 }
 
 /// `Elo.expected(d)`.
 #[must_use]
 pub fn elo_expected(d: f64) -> f64 {
-    1.0 / (1.0 + pow(10.0, -d / 400.0))
+    1.0 / (1.0 + 10.0_f64.powf(-d / 400.0))
 }
 
 /// `GateVerdict`: what the gate decided, with every number it read.
@@ -286,10 +285,10 @@ pub fn sign_test(wins: i32, losses: i32) -> f64 {
     let mut sum = 0.0;
     for k in 0..=m {
         if k > 0 {
-            choose += ln(f64::from(m - k + 1)) - ln(f64::from(k));
+            choose += f64::from(m - k + 1).ln() - f64::from(k).ln();
         }
         if k >= wins {
-            sum += exp(choose - f64::from(m) * ln(2.0));
+            sum += (choose - f64::from(m) * 2.0_f64.ln()).exp();
         }
     }
     within(sum, 0.0, 1.0)

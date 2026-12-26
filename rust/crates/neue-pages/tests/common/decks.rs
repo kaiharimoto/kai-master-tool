@@ -126,10 +126,10 @@ impl Shot {
         self.arg(name) == Some(value)
     }
 
-    /// Whether the studio's picture says `words` anywhere: one it never drew says none.
+    /// Whether the studio's picture says `words` anywhere.
     pub fn reads(&self, words: &str) -> bool {
         let file = folder_of(&self.page).join(format!("{}.semantics.jsonl", self.name));
-        file.exists() && super::semantics_at(&file).iter().any(|r| r.1 == words)
+        super::semantics_at(&file).iter().any(|r| r.1 == words)
     }
 
     pub fn number(&self, name: &str, or: f32) -> f32 {
@@ -204,6 +204,12 @@ impl Shot {
             "menu" => Some(vec![still([0, 0, 1360, 780])]),
             // The duel's own dialog stands in its page's column too, half a bar lower, and leaves the bar as it is.
             "setup" if self.page == "duel" => moved([624, 368, 1296, 762], -24),
+            // Kotlin's list ends a pixel short of its last line there: the log is judged a pixel lower than it stands here.
+            "tablet" | "tablet-verbs" if self.page == "duel" => Some(vec![
+                still([0, 0, 2008, 1600]),
+                still([2008, 0, 2560, 640]),
+                Part { at: [2008, 660, 2536, 1478], moved: (0, -1) },
+            ]),
             // The card just drawn has the last half of a pixel to go in
             // Kotlin's picture, and each hand closes round it: they are other shots'.
             "search" if self.page == "duel" => {
@@ -456,7 +462,6 @@ impl Shot {
     }
 
     /// The same without what `flag` puts over it.
-    #[must_use]
     pub fn without(&self, flag: &str) -> Shot {
         let flag = format!("--{flag}=");
         let args = self.args.iter().filter(|arg| !arg.starts_with(&flag)).cloned().collect();
@@ -466,8 +471,6 @@ impl Shot {
     /// The window in the shot's state.
     #[allow(clippy::too_many_lines)] // The studio's flags, one after another.
     pub fn scene(&self) -> Scene {
-        // Places in Settings as Kotlin says them, for the picture it is held to (B950).
-        neue_pages::places::as_the_studio(true);
         let dir = tempfile::tempdir().expect("a folder");
         let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
         let size = (self.number("width", 1920.0) as i32, self.number("height", 1080.0) as i32);
@@ -479,7 +482,7 @@ impl Shot {
         app.version = "studio".to_string();
         // What the machine the studio drew on is called.
         app.device = "vm".to_string();
-        app.library = Some(neue_store::shelf::Shelf::new(neue_store::open(&root).expect("the database")));
+        app.library = Some(neue_store::open(&root).expect("the database"));
         app.folder = Some(root);
         // The interface's size grows everything drawn, as a denser screen would.
         let density = density * self.number("scale", 1.0);
@@ -926,9 +929,6 @@ impl Shot {
     fn built(&self, framed: &mut Framed) {
         let app = &mut framed.app;
         let number = |name: &str| self.arg(name).map(|n| n.parse::<usize>().expect("a number"));
-        if let Some(query) = self.arg("query") {
-            app.builder.query = query.to_string();
-        }
         if self.says("questions", "demo") {
             demo::questions(app);
             // Auto save has written the deck by the time the picture is made.

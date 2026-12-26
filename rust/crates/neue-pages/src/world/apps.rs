@@ -257,32 +257,25 @@ impl Apps {
         (self.trying, self.pressing, self.read) = (None, None, None);
     }
 
-    /// Every state that waits to be written, written now. Whether nothing was refused.
-    pub(super) fn flush(&mut self, root: Option<&DataRoot>) -> bool {
-        self.write_due(root, i64::MAX)
+    /// Every state that waits to be written, written now.
+    pub(super) fn flush(&mut self, root: Option<&DataRoot>) {
+        self.write_due(root, i64::MAX);
     }
 
-    /// Whether any waits.
-    pub(super) fn waits(&self) -> bool {
-        self.hosts.iter().any(|host| host.save_at.is_some())
-    }
-
-    fn write_due(&mut self, root: Option<&DataRoot>, now: i64) -> bool {
-        let Some((root, world)) = root.zip(self.world.as_deref()) else { return true };
-        let mut kept = true;
+    fn write_due(&mut self, root: Option<&DataRoot>, now: i64) {
+        let Some((root, world)) = root.zip(self.world.as_deref()) else { return };
         for host in self.hosts.iter_mut().filter(|h| h.save_at.is_some_and(|at| at <= now)) {
             host.save_at = None;
             // One whose app is gone is not written: its folder would come back with it.
-            kept &= AppStore::new(root, world).write_state(&host.slug, &host.state).is_ok();
+            let _ = AppStore::new(root, world).write_state(&host.slug, &host.state);
         }
-        kept
     }
 }
 
 impl Worlds {
     /// The states that wait, written: the page is left, or the app closes.
-    pub(crate) fn keep_apps(&mut self) -> bool {
-        self.apps.flush(self.disk.root())
+    pub(crate) fn keep_apps(&mut self) {
+        self.apps.flush(self.disk.root());
     }
 
     /// Does `ask` with the store of the open world's apps.
@@ -314,14 +307,6 @@ impl Worlds {
             return;
         };
         (host.manifest, host.code) = (Some(manifest), Some(code));
-        let state = match state {
-            Ok(state) => state,
-            // It is left where it is: begun afresh, the app would write over it.
-            Err(why) => {
-                let error = format!("the saved state could not be read or set aside: {why}");
-                return host.went_wrong(Failed { call: "init".into(), error, line: None, ms: 0, stopped: false });
-            }
-        };
         host.next = Some(match state {
             StateRead::Ok(state) => {
                 host.state = state;
@@ -579,12 +564,7 @@ impl Worlds {
             return;
         }
         self.apps.runner.stop(slug);
-        if let Err(why) = self.in_store(|s| s.start_fresh(slug)).unwrap_or(Ok(())) {
-            if let Some(host) = self.apps.live_mut(slug) {
-                host.note = Some(format!("It could not be started afresh, and its state is as it was: {why}"));
-            }
-            return;
-        }
+        let _ = self.in_store(|s| s.start_fresh(slug));
         if let Some(host) = self.apps.live_mut(slug) {
             (host.call, host.newer, host.save_at) = (None, None, None);
             (host.failure, host.offer_fresh, host.stale) = (None, false, false);
@@ -761,7 +741,7 @@ impl Worlds {
         let m = self.desk.apps.iter().find(|a| a.slug == slug)?;
         let live = self.apps.live(slug).filter(|h| !h.missing).map(|h| h.state.clone());
         let kept = || match self.in_store(|s| s.read_state(slug)) {
-            Some(Ok(StateRead::Ok(state))) => state,
+            Some(StateRead::Ok(state)) => state,
             _ => "(no state yet: the app has not been opened)".to_string(),
         };
         Some(app_codec::for_ai(m, &live.unwrap_or_else(kept)))

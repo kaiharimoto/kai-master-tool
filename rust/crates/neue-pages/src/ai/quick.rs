@@ -17,7 +17,7 @@ use super::hearing;
 use super::offered::Offered;
 use super::video_key::{self, VideoKey};
 use crate::desk::Input;
-use crate::parts::{self, Writing, Wrote, figures};
+use crate::parts::{self, Writing, Wrote};
 use crate::shell::{After, App, Dialog, Drawn, Field, Menu, Row};
 use crate::sound::Sound;
 
@@ -200,9 +200,9 @@ impl Quick {
                 }
                 _ => {
                     // Figures alone, and no more of them than a window has.
-                    let kept = figures(writing.field.text(), 8);
+                    let kept: String = writing.field.text().chars().filter(char::is_ascii_digit).take(8).collect();
                     writing.kept(kept.clone());
-                    let tokens = kotlin::to_int_or_null(&kept).filter(|tokens| *tokens >= LEAST);
+                    let tokens = kept.parse().ok().filter(|tokens: &i32| *tokens >= LEAST);
                     self.window = kept;
                     tweak(app, |c| c.window = tokens);
                 }

@@ -4,7 +4,6 @@
 use super::policy::ROUND_MINUTES;
 use super::prep_model::{FIRST, REASON_BRICK, SECOND};
 use super::{hundred, pct, unit};
-use crate::everywhere::{exp, ln};
 use crate::kotlin::{self, double_to_string};
 use crate::layout::double_to_int;
 use crate::shootout::{double, double_of};
@@ -335,11 +334,11 @@ pub(crate) fn beta_cells(r: Rate, grid: i32) -> Vec<f64> {
     let logs: Vec<f64> = (0..grid)
         .map(|i| {
             let x = (double(i) + 0.5) / double(grid);
-            (a - 1.0) * ln(x) + (b - 1.0) * ln(1.0 - x)
+            (a - 1.0) * x.ln() + (b - 1.0) * (1.0 - x).ln()
         })
         .collect();
     let top = logs.iter().copied().fold(f64::NEG_INFINITY, f64::max);
-    let w: Vec<f64> = logs.iter().map(|l| exp(l - top)).collect();
+    let w: Vec<f64> = logs.iter().map(|l| (l - top).exp()).collect();
     let sum = w.iter().fold(0.0, |s, x| s + x);
     w.iter().map(|x| x / sum).collect()
 }
@@ -527,10 +526,10 @@ pub fn binomial_at_least(k: i32, n: i32, p: f64) -> f64 {
     let mut sum = 0.0;
     for i in 0..=n {
         if i > 0 {
-            log_c += ln(double(n - i + 1)) - ln(double(i));
+            log_c += double(n - i + 1).ln() - double(i).ln();
         }
         if i >= k {
-            sum += exp(log_c + double(i) * ln(p) + double(n - i) * ln(1.0 - p));
+            sum += (log_c + double(i) * p.ln() + double(n - i) * (1.0 - p).ln()).exp();
         }
     }
     unit(sum)

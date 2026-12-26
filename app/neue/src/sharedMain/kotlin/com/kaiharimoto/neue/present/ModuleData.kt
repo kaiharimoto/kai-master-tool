@@ -124,15 +124,11 @@ internal object ModuleData {
      * Slide [slide], a module's, made again from what its data says now — or why it cannot be. A siding
      * slide follows its own matchup, never its title (B2, `Modules.refreshed`). Decklist and Get the deck
      * read the presentation's snapshot, which "Refresh from the saved deck" takes again first (I3).
-     *
-     * The slide is taken as it is once its data has come, which the person may have changed meanwhile: whoever puts it back does so
-     * in the presentation as it is open then, at once (B1063).
      */
     suspend fun refreshed(h: NeueHolders, p: Presentation, slide: Slide): Modules.Refreshed {
         val ref = slide.module ?: return Modules.Refreshed.Gone("This slide was not made by a module.")
         val input = gather(h, p, ref.type, Modules.inputOf(ref))
-        val now = h.present.open?.takeIf { it.id == p.id }?.slide(slide.id) ?: return Modules.Refreshed.Gone("It was taken away meanwhile.")
-        return Modules.refreshed(now, Modules.generate(ref.type, input, System.currentTimeMillis()))
+        return Modules.refreshed(slide, Modules.generate(ref.type, input, System.currentTimeMillis()))
     }
 
     /** What Refresh does for a slide [type] made, said on the Slide tab. */

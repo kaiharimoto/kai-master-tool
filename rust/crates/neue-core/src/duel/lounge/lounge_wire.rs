@@ -408,8 +408,6 @@ kotlinx_sealed! {
         AskAi(AskAi) = "ask-ai",
         /// Guest to host.
         Bye = "bye",
-        /// Both ways: a page asks whether its line still carries anything, and the host says the same back at once.
-        Beat = "beat",
         /// Host to guest.
         Welcome(Welcome) = "welcome",
         /// Host to guest.

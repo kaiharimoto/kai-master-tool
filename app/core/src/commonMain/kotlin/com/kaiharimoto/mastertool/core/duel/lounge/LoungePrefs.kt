@@ -25,13 +25,6 @@ data class LoungePrefs(
      */
     val aiDailyTokens: Long = DEFAULT_AI_TOKENS,
 ) {
-    /**
-     * The address to give a friend: the person's own, else this computer's on its network while friends may come in over it
-     * ([lanIp]). Null while there is none that works from another device: `localhost` is the friend's own (B1037).
-     */
-    fun toShare(lanIp: String?): String? =
-        address.takeIf { it.isNotBlank() } ?: lanIp?.takeIf { lan }?.let { "http://$it:$port" }
-
     companion object {
         const val DEFAULT_PORT = 47380
         /** About a dozen duels against a strong model in a day. */

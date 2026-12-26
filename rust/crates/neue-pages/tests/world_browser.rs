@@ -1,7 +1,7 @@
 //! The Browser as a window works it: tabs, back and forward, the address, home and its filter, every kind of page, a tab's page
 //! shown small, every tab as a picture; and what it never does, which is to reach anything outside the world.
 
-use neue_pages_common as common;
+mod common;
 
 use std::time::{Duration, Instant};
 

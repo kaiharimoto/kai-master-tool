@@ -128,8 +128,6 @@ pub fn kept_version(name: &str) -> Option<String> {
 pub const HOLD: &str = mac_install::HOLD;
 /// `HOLD_MINUTES`: a hold older than this is stale.
 pub const HOLD_MINUTES: i32 = 30;
-/// `SHUTDOWN_MINUTES`: a quit written this long before a Mac started, or less, is taken for its shutdown's.
-pub const SHUTDOWN_MINUTES: i32 = 5;
 /// `WAIT_CEILING`: the longest a script waits for the old process, in seconds.
 pub const WAIT_CEILING: i32 = 60;
 
@@ -154,18 +152,6 @@ pub fn forced_line(pid: i64) -> String {
     format!("waited {WAIT_CEILING} s for the old process {pid} to end: ended it by force")
 }
 
-/// `windowsBegins(path)`: the words a script is begun by on Windows, and the folder it is begun in, none for the app's own. By its
-/// name in its own folder, since a folder's name may hold what the shell reads as its own; on a server by its whole path, since the
-/// shell cannot stand there. `/d`: nothing the computer has set to run in every shell runs first.
-#[must_use]
-pub fn windows_begins(path: &str) -> ([String; 4], Option<&str>) {
-    let words = |script: String| ["cmd".to_string(), "/d".to_string(), "/c".to_string(), script];
-    match path.rfind('\\') {
-        Some(at) if !path.starts_with("\\\\") => (words(format!(".\\{}", &path[at + 1..])), Some(&path[..=at])),
-        _ => (words(path.to_string()), None),
-    }
-}
-
 /// A program's file name, as the system lists it.
 fn image_of(exe: &str) -> &str {
     exe.rsplit(['\\', '/']).next().unwrap_or(exe)
@@ -174,11 +160,7 @@ fn image_of(exe: &str) -> &str {
 /// Holds the keeper off, unless the person's own quit is there already.
 const HOLD_LINE: &str = "if not exist \"%QUIT%\" (>\"%QUIT%\" echo update)";
 /// Lets the hold go: only the script's own word.
-const RELEASE_LINE: &str = "findstr /X /C:\"update\" <\"%QUIT%\" >nul 2>&1 && del /q \"%QUIT%\"";
-
-/// A Windows script's first lines: the system's own folder to stand in, and what follows read as UTF-8 and not by the computer's
-/// old code page, by which a folder with an accent in its name is another.
-const WINDOWS_HEAD: &str = "@echo off\ncd /d \"%SystemRoot%\"\nchcp 65001 >nul\nsetlocal\n";
+const RELEASE_LINE: &str = "findstr /X /C:\"update\" \"%QUIT%\" >nul 2>&1 && del /q \"%QUIT%\"";
 
 /// A Windows script, a line at a time.
 struct Cmd(String);
@@ -186,7 +168,7 @@ struct Cmd(String);
 impl Cmd {
     /// Its first lines: each name set to its value, and the keeper held off.
     fn new(set: &[(&str, &str)]) -> Self {
-        let mut out = Self(WINDOWS_HEAD.to_string());
+        let mut out = Self("@echo off\nsetlocal\n".to_string());
         for (name, value) in set {
             out.set(name, value);
         }
@@ -213,9 +195,12 @@ impl Cmd {
         let image = image.map(cmd_value);
         self.line("set /a WAITED=0");
         self.line(":wait");
-        // Found by its number in what is left of the list: `tasklist` cuts a name at 25 letters.
-        let named = image.as_ref().map(|i| format!(" /FI \"IMAGENAME eq {i}\"")).unwrap_or_default();
-        self.line(&format!("tasklist /FI \"PID eq {pid}\"{named} /NH | findstr /R /C:\" {pid} \" >nul || goto gone"));
+        self.line(&match &image {
+            Some(i) => format!(
+                "tasklist /FI \"PID eq {pid}\" /FI \"IMAGENAME eq {i}\" /NH | find /I \"{i}\" >nul || goto gone"
+            ),
+            None => format!("tasklist /FI \"PID eq {pid}\" /NH | findstr /R /C:\" {pid} \" >nul || goto gone"),
+        });
         self.line(&format!("if %WAITED% GEQ {WAIT_CEILING} goto force"));
         self.line(&pause(1));
         self.line("set /a WAITED+=1");
@@ -289,9 +274,9 @@ fn update(u: &WindowsUpdate<'_>, ours: bool) -> String {
     let WindowsUpdate { version, from, .. } = u;
     let seconds = alive_seconds(u.server);
     // Alive is the version, and when the server must open its stamp too, above nought.
-    let mut said = format!("findstr /C:\"\\\"{version}\\\"\" <\"%ALIVE%\" >nul 2>&1");
+    let mut said = format!("findstr /C:\"\\\"{version}\\\"\" \"%ALIVE%\" >nul 2>&1");
     let late = if u.server {
-        said += " && findstr /R /C:\"\\\"serverAt\\\":[1-9]\" <\"%ALIVE%\" >nul 2>&1";
+        said += " && findstr /R /C:\"\\\"serverAt\\\":[1-9]\" \"%ALIVE%\" >nul 2>&1";
         format!("its server did not open within {seconds} s")
     } else {
         format!("it did not say it was alive within {seconds} s")
@@ -304,7 +289,6 @@ fn update(u: &WindowsUpdate<'_>, ours: bool) -> String {
         ("LOG", u.log),
         ("QUIT", u.quit),
     ]);
-    s.say("", &mac_install::waiting_line(version, from));
     s.wait(u.pid, Some(image_of(u.exe)));
     s.say("", &format!("{INSTALLING} {version} over {from}"));
     s.line("del /q \"%ALIVE%\" 2>nul");
@@ -506,13 +490,9 @@ pub fn windows_task(keeper: &str, start_iso: &str) -> String {
 #[must_use]
 pub fn mac_agent(bundle: &str, quit: &str) -> String {
     let file = quote(quit);
-    let stale = format!("[ \"$(head -n 1 {file})\" = {HOLD} ] && [ -n \"$(find {file} -mmin +{HOLD_MINUTES})\" ]");
-    // And one written just before the Mac last started is the shutdown's own: it ends the app as a quit does.
-    let down = format!(
-        r#"ago=$(($(sysctl -n kern.boottime | sed 's/^{{ sec = \([0-9]*\).*/\1/') - $(stat -f %m {file}))) && [ "$ago" -ge 0 ] && [ "$ago" -lt {} ]"#,
-        SHUTDOWN_MINUTES * 60
+    let held = format!(
+        "if [ -e {file} ]; then [ \"$(head -n 1 {file})\" = {HOLD} ] && [ -n \"$(find {file} -mmin +{HOLD_MINUTES})\" ] || exit 0; fi"
     );
-    let held = format!("if [ -e {file} ]; then {{ {stale}; }} || {{ {down}; }} || exit 0; fi");
     let running = quote(&format!("{bundle}/Contents/MacOS/"));
     let check = xml(&format!("{held}; pgrep -f {running} >/dev/null || open -g {}", quote(bundle)));
     let seconds = MINUTES * 60;

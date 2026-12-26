@@ -110,12 +110,6 @@ function Closed-By-Its-Window {
 }
 # Whether the app's log ends as one that was closed and not ended does: the day, the time, "closed", and the memory it had.
 function Said-Closed { @(Get-Content "$data\logs\neue.log" -Tail 3 | Where-Object { $_ -match '^\S+ \S+\s+closed(\s|$)' }).Count -gt 0 }
-# The program a shortcut opens. WScript.Shell reads no name in letters the system's old code page has not, and says nothing; the shell itself does.
-function Opens($link) {
-  $says = (New-Object -ComObject WScript.Shell).CreateShortcut($link.FullName).TargetPath
-  if (-not $says) { $says = (New-Object -ComObject Shell.Application).Namespace($link.DirectoryName).ParseName($link.Name).GetLink.Path }
-  $says
-}
 function Check($version, $isKotlin, $what) {
   $held = @(Products)
   if ($held.Count -ne 1) { Fail "$what`: Windows Installer holds $($held.Count) of it" }
@@ -129,7 +123,8 @@ function Check($version, $isKotlin, $what) {
   if ((Test-Path "$folder\runtime") -ne $isKotlin) { Fail "$what`: the Kotlin app's runtime is $(if ($isKotlin) { 'missing' } else { 'still there' })" }
   $links = @(Shortcuts)
   if ($links.Count -ne 2) { Fail "$what`: $($links.Count) shortcuts: $($links.FullName -join ', ')" }
-  foreach ($link in $links) { $opens = Opens $link; if ($opens -ne $exe) { Fail "$what`: $($link.Name) opens $opens" } }
+  $shell = New-Object -ComObject WScript.Shell
+  foreach ($link in $links) { if ($shell.CreateShortcut($link.FullName).TargetPath -ne $exe) { Fail "$what`: $($link.Name) opens $($shell.CreateShortcut($link.FullName).TargetPath)" } }
   if (-not (As-Before)) { Fail "$what`: a person's files changed" }
   Say "$what`: version $version, one entry, two shortcuts to the same program, a person's files as they were"
 }
@@ -138,9 +133,8 @@ function Run-Script($name, $new, $kept, $version, $from) {
   $text = Get-Content -Raw "$Scripts\$name"
   $text = $text.Replace('@DIR@\alive.json', "$data\operator\alive.json").Replace('@DIR@\@IMAGE@.exe', $exe).Replace('@DIR@\new.msi', $new).Replace('@DIR@\kept.msi', $kept).Replace('@DIR@', "$work")
   $text = $text.Replace('@IMAGE@', 'NeueMasterTool').Replace('9.9.9', $version).Replace('9.9.8', $from)
-  # As the app writes it, whose folders may have any letter in them: UTF-8, no mark before it. And begun by its name in its own folder.
-  [IO.File]::WriteAllText("$work\$name", $text)
-  $run = Start-Process cmd -ArgumentList '/d', '/c', ".\$name" -WorkingDirectory "$work" -WindowStyle Hidden -PassThru
+  Set-Content -NoNewline -Encoding ascii "$work\$name" $text
+  $run = Start-Process cmd -ArgumentList '/c', "$work\$name" -WindowStyle Hidden -PassThru
   if (-not $run.WaitForExit(420000)) { Fail "$name did not end in seven minutes" }
 }
 function Version-Of($msi) {
@@ -256,9 +250,7 @@ Close-Neue
 python $reads again $data $Database $new
 if ($LASTEXITCODE -ne 0) { Fail 'the folder could not be made ready for the Kotlin app' }
 $env:SKIKO_RENDER_API = 'SOFTWARE'
-# By the icon its installer made, as a person opens it: what the shortcut says is one thing, and whether it opens the app another.
-$icon = @(Get-ChildItem ([Environment]::GetFolderPath('Desktop')) -Filter 'Neue*.lnk')
-Start-Process $icon[0].FullName
+Start-Process $exe
 $read = Asked 'read' $old
 if (-not $read.Well) { Close-Neue; Write-Host $read.Said; Fail 'the Kotlin app did not read what the Rust app left' }
 Say $read.Said

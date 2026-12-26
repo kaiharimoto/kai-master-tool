@@ -39,44 +39,18 @@ pub fn steps(start: &Rc<DuelState>, entries: &[DuelEntry], reader: Reader<'_>) -
     let mut s = start.clone();
     let mut out = Vec::new();
     let mut written: Vec<i32> = Vec::new();
-    // The card the last step written activated, and whether that step's own link has gone by: "activate" says both (B1079).
-    let mut up: Option<(i32, bool)> = None;
     for (k, e) in entries.iter().enumerate() {
         let after = applied(&s, e)?;
         if !written.contains(&e.group) {
             if shortcut_kind(entries.iter().filter(|x| x.group == e.group)).is_some() {
                 written.push(e.group);
-                up = None;
                 let end = entries[k..].iter().position(|x| x.group != e.group).map_or(entries.len(), |n| k + n);
                 out.extend(shortcut(&s, &entries[k..end], reader)?);
-            } else if let (Some((uid, linked)), DuelAction::ChainAdd(link)) = (up, &e.action)
-                && link.uid == Some(uid)
-            {
-                // Its next effect, chained to its own: "link" there would read as the activation's.
-                if linked {
-                    let card = s.card(uid).ok_or(Thrown::NO_SUCH_ELEMENT)?;
-                    out.push(format!("chain {} from field", name_of(reader.catalog, card)));
-                }
-                up = (!linked).then_some((uid, true));
             } else {
-                let said = command(&s, &e.action, reader.catalog, &|uid| {
+                out.extend(command(&s, &e.action, reader.catalog, &|uid| {
                     named(&s, &after, uid, reader)
                         .or_else(|| (!hidden(&s, &after, uid, reader)).then(|| format!("#{uid}")))
-                });
-                if let Some(step) = said {
-                    up = match &e.action {
-                        DuelAction::Move(m) if step.starts_with("activate ") => Some((m.uid, false)),
-                        _ => None,
-                    };
-                    // Nor may another copy's, that stands there already.
-                    let card = step.strip_prefix("link ");
-                    let other = card.filter(|card| {
-                        let last = out.last().and_then(|last| last.strip_prefix("activate "));
-                        last.and_then(|last| last.strip_prefix(card)).is_some_and(|rest| rest.starts_with(' '))
-                    });
-                    let step = other.map_or_else(|| step.clone(), |card| format!("chain {card} from field"));
-                    out.push(step);
-                }
+                }));
             }
         }
         s = after;
@@ -196,32 +170,10 @@ fn command(
             Some(if a.pile == PileKind::Deck { "shuffle".to_string() } else { format!("shuffle {}", word(a.pile)) })
         }
         DuelAction::Position(a) => {
-            let card = name(a.uid)?;
-            let c = s.card(a.uid);
-            // A Flip Summon: "flip" turns a monster up in Defence.
-            let summons = a.pos == CardPosition::FaceUpAtk
-                && c.is_some_and(|c| !c.face_up() && c.controller == s.active && name_of(catalog, c) == card)
-                && matches!(s.place_of(a.uid), Some(Place::Zone(z)) if matches!(z.kind, ZoneKind::Monster | ZoneKind::Emz));
-            if summons {
-                return Some(format!("summon {card} from field"));
-            }
-            let flips = c.is_none_or(|c| c.face_up() != a.pos.face_up());
-            Some(format!("{} {card}", if flips { "flip" } else { "pos" }))
+            let flips = s.card(a.uid).is_none_or(|c| c.face_up() != a.pos.face_up());
+            Some(format!("{} {}", if flips { "flip" } else { "pos" }, name(a.uid)?))
         }
-        DuelAction::ChainAdd(a) => {
-            let uid = a.uid?;
-            let card = name(uid)?;
-            // "link" takes a copy in the hand before the one that stands here or lies in the GY.
-            let at = match s.place_of(uid) {
-                Some(Place::Zone(_)) => Some("field"),
-                Some(Place::Pile(p)) if p.kind == PileKind::Gy => Some("graveyard"),
-                _ => None,
-            };
-            Some(match at.filter(|_| twin(s, uid, &card, name)) {
-                Some(at) => format!("chain {card} from {at}"),
-                None => format!("link {card}"),
-            })
-        }
+        DuelAction::ChainAdd(a) => Some(format!("link {}", name(a.uid?)?)),
         DuelAction::Lp(a) => Some(match a.set {
             Some(set) => format!("lp {}={set}", theirs(a.seat)),
             None => format!("lp {}{}{}", theirs(a.seat), if a.delta >= 0 { "+" } else { "" }, a.delta),
@@ -245,13 +197,6 @@ fn command(
         }
         _ => None,
     }
-}
-
-/// Whether a card of the same name lies somewhere off the field, where `name` can say it.
-fn twin(s: &DuelState, uid: i32, card: &str, name: &dyn Fn(i32) -> Option<String>) -> bool {
-    s.cards.uids().iter().any(|u| {
-        *u != uid && !matches!(s.place_of(*u), Some(Place::Zone(_))) && name(*u).is_some_and(|other| other == card)
-    })
 }
 
 /// A phase as it is typed.
@@ -280,8 +225,6 @@ fn moved(
     let from = s.place_of(a.uid);
     let source = match &from {
         Some(Place::Pile(p)) => format!(" from {}", word(p.kind)),
-        // Another copy off the field would be taken for the one on it.
-        Some(Place::Zone(_)) if twin(s, a.uid, &card, name) => " from field".to_string(),
         _ => String::new(),
     };
     let down = a.pos.is_some_and(|p| !p.face_up());
@@ -313,14 +256,13 @@ fn moved(
                 "ss"
             };
             let def = if a.pos == Some(CardPosition::FaceUpDef) { " def" } else { "" };
-            Some(format!("{verb} {card}{def}{source} to {zone}"))
+            Some(format!("{verb} {card}{source}{def} to {zone}"))
         }
         Place::Pile(to) => Some(match to.kind {
             PileKind::Deck => {
                 format!("{card}{source} to deck{}", if to.at == Some(Place::BOTTOM) { " bottom" } else { "" })
             }
-            // "gy" at a line's end is a place to go to.
-            PileKind::Banished if down => format!("bfd {card}{}", source.replace(" gy", " graveyard")),
+            PileKind::Banished if down => format!("bfd {card}{source}"),
             kind => format!("{card}{source} to {}", word(kind)),
         }),
         Place::Under(to) => Some(format!("attach {card}{source} to {}", name(to.host)?)),

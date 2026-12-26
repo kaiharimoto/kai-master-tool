@@ -35,12 +35,12 @@ use neue_core::world::{world, world_show};
 use neue_script::Host;
 use neue_script::store::AppStore;
 
-pub(crate) use crate::library::written_day as day;
 pub use apps::{AppHost, Apps};
 pub use browser::Browser;
 pub use desk::WorldDesk;
 pub use files::Stamp;
 use files::{Kept, WorldFiles};
+pub(crate) use known::day;
 pub use known::{Library, Opened};
 pub use mount::WorldMount;
 pub use opening::opens_as_page;
@@ -208,20 +208,15 @@ pub(crate) fn hear(app: &mut App) -> bool {
     on_worlds(app, Worlds::hear)
 }
 
-/// What waits to be written, written before the app closes: the editor's text and the desktop. Whether the disk took it all.
-pub fn keep(app: &mut App) -> bool {
-    app.held::<Worlds>().is_none()
-        || on_worlds(app, |w, app| {
-            // Each is tried, whatever became of the one before it.
-            let kept = [w.keep_editor(app), w.desk.flush(), w.keep_apps()];
-            kept.iter().all(|kept| *kept)
-        })
-}
-
-/// Whether anything of a world waits to be written.
-pub fn owes(app: &App) -> bool {
-    app.held::<Worlds>()
-        .is_some_and(|w| (w.edited && w.editor_path.is_some()) || w.desk.keeps_at().is_some() || w.apps.waits())
+/// What waits to be written, written before the app closes: the editor's text and the desktop.
+pub fn keep(app: &mut App) {
+    if app.held::<Worlds>().is_some() {
+        on_worlds(app, |w, app| {
+            w.save_editor(app);
+            w.desk.flush();
+            w.keep_apps();
+        });
+    }
 }
 
 impl Held for Worlds {

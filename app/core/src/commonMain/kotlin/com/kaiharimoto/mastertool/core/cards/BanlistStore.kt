@@ -57,10 +57,7 @@ object BanlistPlan {
     const val WEEK_MS = 7L * 24 * 60 * 60 * 1000
 
     /** Whether [doc] is due a refresh: nothing kept, or the category last read a week or more ago. */
-    fun stale(doc: BanlistDoc?, now: Long): Boolean = doc == null || doc.lists.isEmpty() || old(doc.checked, now)
-
-    /** Read a week or more ago, or in a time still to come: by a clock that was wrong then, and nobody knows when (B577). */
-    private fun old(at: Long, now: Long): Boolean = at > now || now - at >= WEEK_MS
+    fun stale(doc: BanlistDoc?, now: Long): Boolean = doc == null || doc.lists.isEmpty() || now - doc.checked >= WEEK_MS
 
     /** The pages of [titles] (the category, read now) to fetch, given what [doc] keeps; [today] is `yyyy-MM-dd`. */
     fun pages(doc: BanlistDoc?, titles: List<String>, today: String, now: Long): List<String> {
@@ -68,7 +65,7 @@ object BanlistPlan {
         return titles.distinct().filter { t ->
             val list = have[t] ?: return@filter true
             val current = list.end == null || list.end >= today
-            current && old(doc?.fetched?.get(t) ?: 0L, now)
+            current && now - (doc?.fetched?.get(t) ?: 0L) >= WEEK_MS
         }
     }
 

@@ -372,9 +372,6 @@ fn game_answer(g: &DuelGame, problem: Option<&str>, catalog: &dyn DuelCatalog) -
         "drew": TurnStart::drew_this_turn(g),
         "pending": DuelBattle::pending(g, catalog).map_or(Value::Null, |o| battle(&g.state, &o, catalog)),
         "owed": DuelBattle::owed(g, catalog).map_or(Value::Null, |o| battle(&g.state, &o, catalog)),
-        "arrow": DuelBattle::arrow(g).map(|a| {
-            format!("{} {} {}", a.seat, a.attacker, a.target.map_or("null".to_string(), |t| t.to_string()))
-        }),
         "tally": tally,
     })
 }
@@ -387,8 +384,6 @@ fn game_case(input: &Value) -> Value {
     let catalog = Pool::of(input);
     let header: DuelHeader = read(field(input, "game"));
     let mut g = DuelGame::start(&header, field(input, "at").as_i64().expect("at")).expect("starts");
-    let other = DuelHeader { id: "another".into(), ..header.clone() };
-    let mut stood = vec![DuelGame::start(&other, field(input, "at").as_i64().expect("at")).expect("starts"), g.clone()];
     let mut answers = vec![game_answer(&g, None, &catalog)];
     for op in field(input, "ops").as_array().expect("ops") {
         let mut problem = None;
@@ -424,13 +419,8 @@ fn game_case(input: &Value) -> Value {
         };
         g = next;
         answers.push(game_answer(&g, problem.as_deref(), &catalog));
-        stood.push(g.clone());
     }
     let size = g.entries.len();
-    stood.truncate(40);
-    let went =
-        |now: &DuelGame| stood.iter().map(|was| if now.goes_on_from(was) { '1' } else { '0' }).collect::<String>();
-    let goes_on: Vec<String> = stood.iter().map(went).collect();
     let timeline = DuelTimeline::new(g.header.clone(), g.entries.clone());
     let timeline: Vec<Value> = [0, 3, size / 2, size]
         .iter()
@@ -442,7 +432,6 @@ fn game_case(input: &Value) -> Value {
     json!({
         "answers": answers,
         "record": sha(&record_text(&g)),
-        "goesOnFrom": goes_on,
         "timeline": timeline,
         "afterOpening": (0..=size).map(|k| TurnStart::after_opening(&g.entries, k, size).to_string()).collect::<Vec<_>>().join(","),
     })

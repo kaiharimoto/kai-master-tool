@@ -25,7 +25,6 @@ import com.kaiharimoto.neue.Page
 import com.kaiharimoto.neue.ZEN_GAP_MAX
 import com.kaiharimoto.neue.ZEN_GAP_MIN
 import com.kaiharimoto.neue.builder.IMMERSIVE_TOP
-import com.kaiharimoto.neue.deskContext
 import com.kaiharimoto.neue.kit.byFinger
 import com.kaiharimoto.neue.kit.isPrimaryPress
 import com.kaiharimoto.neue.run
@@ -173,7 +172,7 @@ internal fun Modifier.windowPointer(h: NeueHolders, neue: NeueState, state: Deck
                     suppress = h.drag.held != null || neue.menu != null || neue.zen == ZenPhase.DEEP || (neue.page == Page.DUEL && h.duel.carrying),
                 // The builder has no footer since 1.0.9: nothing comes up from the bottom.
                 ).copy(bottom = false)
-                // Two fingers tapped together undo, three redo, wherever the key would (rec 22,
+                // Two fingers tapped together undo, three redo, anywhere in the window (rec 22,
                 // `MultiTap`): a pinch travels, so it is never one. Watched on the way down,
                 // and never consumed: a card under the first finger has already let it go.
                 // More than one finger down: whatever each is doing to a card, it is not a tap to read it.
@@ -205,7 +204,7 @@ internal fun Modifier.windowPointer(h: NeueHolders, neue: NeueState, state: Deck
                     if (tapDowns.size > 1) neue.fingersAt = System.nanoTime() / 1_000_000
                     tapDowns.clear()
                     tapUps.clear()
-                    gesture?.let { DeskTouch.windowAction(it, h.deskContext()) }?.let { h.run(it) }
+                    DeskTouch.window.firstOrNull { it.gesture == gesture }?.let { h.run(it.action) }
                 }
                 // A finger cannot reach an edge the system does not take, so in immersive a
                 // tap on the paper strip along the top, or in the gutter down the left,
