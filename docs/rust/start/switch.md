@@ -111,7 +111,7 @@ thing it does, so a tree without the line is half done. After a machine that wen
 
 | What | Proposed |
 | --- | --- |
-| `tools/rewrite/`, `tools/rust/`, `tools/shoot.sh`, `tools/budgets.*`, `tools/perf/`, `tools/configs/`, `tools/mistakes/` | Go with `app/`, but for `ffmpeg-linux.sh`, `gradle-again.sh`, `slow.sh` and `switch-*`, which move to `tools/release/`, what walks the app, which moves to `tools/walk/`, and `tools/mistakes`, which needs no Kotlin |
+| `tools/rewrite/`, `tools/rust/`, `tools/shoot.sh`, `tools/budgets.*`, `tools/perf/`, `tools/configs/`, `tools/mistakes/` | Go with `app/`, but for `ffmpeg-linux.sh`, `gradle-again.sh`, `slow.sh` and `switch-*`, which move to `tools/release/`, what walks the app and `webdav-servers.sh`, which move to `tools/walk/`, and `tools/mistakes`, which needs no Kotlin |
 | `tools/release/kotlin-stores.sh` | Stays through the way back, for a Kotlin release made in need, and goes with `app/` |
 | `cargo xtask older <tag>` | Stays, for a Kotlin release too, since a device may be on one: what it puts into that release's tests moves to `rust/crates/xtask/kotlin/` |
 | `tools/guide/`, `tools/soak/` | Stay |
