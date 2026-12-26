@@ -490,3 +490,46 @@ came 0.4 seconds later, after the first frame. The first page is told before tha
 **The takes on the tablet** (the same run): all three were kept and made into a video by the phone, 797, 360 and 303 pictures for 26.6, 12.0 and 10.1 seconds, which is thirty a second. Put away, the take ends as the app is left; with 419 MB
 free none begins, and as the room goes one is stopped and kept, each said to the person. The walk did not listen to the takes' own lines, so it waited a quarter of an hour for each video and **looked at none of them**: it listens now.
 One thing for both apps: with the phone's own switch for the microphone off, the show says "another app has the microphone", which is not so (`TakePaths.TAKEN`).
+
+**The takes looked at** (run 51895186610, `f989989a6`). On the tablet (Android 14) all three videos are right by every frame: 24.30, 11.70 and 10.13 seconds for takes of 24.30, 11.69 and 10.12; each slide within 0.03 seconds of its moment;
+the camera in its zone from the first second on; no sound at all where the microphone was off. On the phones (13 and 16) a take was recorded and kept, and none looked at: the walk took Render's place by its words, which a phone lying down has
+from the page under the dialog. By its place in the dialog now. **Lips and voice** (reviewer A's seventh): a fourth take of 66 seconds, with the camera's picture and the microphone's sound made up in the app (`neue.beats`, a debug build
+alone): a flash and a click at one moment every two seconds, and how far apart they are in the video in the first ten and the last ten. What the camera and microphone themselves are late by is not in it. *Not run yet.*
+
+**The talks** (run 51895188475, `f98a81a64`'s app): the page is handed over whole at TalkBack's first look on 15 and 16 (113 things), it speaks, and each swipe goes on. Its green frame before the first swipe is there at one start and not
+at the next, on the Kotlin app's page too (missing on 15 this time, there the time before): it is said now and not held.
+
+**The first copy said aloud** (reviewer C, by the lead). The page over a first copy that takes long is painted and told to no reader. Where something reads the screen, Android says its heading and its promise once as the page is shown, and what
+the start did once it is over (never what the page set out to do), if that was five seconds later or more (`waiting::aloud`, `waiting::over`; `ANNOUNCE`, `announceForAccessibility`). The count is not said. *Heard by nobody:* no walk has a copy that long.
+
+**What stands still over 100 ms** (the lead, 26 December), read from the last long day that held (51814223203; 194 frames of 16,000). Frames in general are 71 ms apart there, and 110 for the slowest in twenty: that emulator draws on the
+processor. What stands out is the *first* of its kind: the app's first frame (890 to 1,230 ms after its page was laid out), the first duel dealt (727), Ai's panel opened first (687, and 92 the second time), the first turn of the phone (659). The
+app's own part is small: in a release build on a cloud machine a phone's first page is laid out in 7 to 8 ms and painted in 7 to 9, the second in 1 and 4 to 6, and Ai's in 0 and 6. So it is the graphics' part: programs made for what is
+drawn for the first time, or pictures handed over; the log of that day cannot say which. A debug build now says, of each frame over 100 ms, what its time went on (`Spent`: laid out, painted, handed over, shown). Skia's store for made programs
+is not reachable by `skia-safe` 0.93; whether a real phone keeps them by itself is not known here. **No mend before that is read.**
+
+**Kotlin's packages from the mirror.** Maven Central refused the APK's build three times in nine minutes (429, run 51900558186), so the Android walks run `maven.sh` first. The first try of it failed the long day (51903581014, and the takes
+beside it): the list had coroutines-android 1.8.1's description and not its jar, and a package that Gradle finds in the folder it asks for nowhere else. Six files are listed more, each held to Maven Central's own copy, and the debug APK and the one in
+the old app's place are built from an empty Gradle home by them. Where the list lacks a file again, `gradle-again.sh` says which, takes the folder away and asks Maven Central.
+
+**The takes on phones, and what a first frame costs** (run 51906512339, `eed4f02ce4`; Android 13 and 16 as phones, 14 as a tablet). Eight of nine takes were made into videos, and all eight are right by every frame: lengths within 0.03 seconds,
+slides within 0.03, the camera in its zone. The ninth: Android's own encoder on 13 ended after 104 pictures ("previous call to queue exceeded timeout") while the emulator, just begun, was busy; the take was kept, and the two after it were rendered. The person is told
+"could not be rendered: IllegalStateException". On 16 the emulator's microphone gives nothing but stillness. Lips and voice were not reached (the walk left the app as it looked for Present). The walk asks once more for a video, and finds its way, now.
+
+A first frame, in milliseconds, at the first start after installing, and at the second:
+
+| | laid out | painted | handed over | read back | shown |
+| --- | --- | --- | --- | --- | --- |
+| A phone, 13 | 704, 79 | 11, 10 | 527, 182 | 73, 39 | 85, 60 |
+| A phone, 16 | 793, 152 | 67, 26 | 652, 421 | 45, 73 | 76, 97 |
+| A tablet, 14 | 277, 55 | 7, 26 | 547, 287 | 82, 79 | 133, 63 |
+
+The second frame has the cards' pictures: 113 to 797 handed over. In a process that has drawn before, a first frame on a new window takes 119 or less. The reading back was the walk's own, up to 861 in the second frame, and it was done where nobody
+watches too: it is not any more.
+
+**The first of each kind, from a short long day** (run 51906514330, `eed4f02ce4`, Android 14, a phone; all of it held). Of what takes over 100 ms the most is handed over, which is Skia making its programs, and nearly none the app's own: the first duel
+dealt 718 ms, 637 of it handed over and 2 painted, and the next 146 with 1 handed over; Ai's panel 593 the first time (333 handed over), 311 and less after; the first turn 1,051 (384 handed over, 573 shown), 409 after. It is once in the life of a process.
+Drawing each kind once out of sight at the start would move that, not save it, and make the first frame longer: not done before the switch.
+
+**The takes, all green** (run 51910702858, `7c750445de`; Android 13 and 16 as phones, 14 as a tablet): twelve takes, twelve videos. **Lips and voice** over 66 seconds: a flash stands 22 and 30 milliseconds after its click in the first ten beats and
+the last ten (13), 33 and 0 (14), 6 and 24 (16), the furthest single one 86: they do not drift. How late a real phone's own camera and microphone are is not in it. **B1245**: no error's name reaches a person in Present's takes any more, in either app. Every such error is in the log, those told in other words, an encoder passed over for the next and a video that could not be put in its place among them. **Later**: a NullPointerException, ClassCastException or IndexOutOfBoundsException has words of Java's own, and could count as having none (critic A).

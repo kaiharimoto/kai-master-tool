@@ -391,8 +391,13 @@ impl Shell {
         let below = below.max(ime);
         // Ai's panel takes its width off every page but the builder, whose side column it stands in.
         let ai = crate::ai::hands::open(app);
-        let panel = if ai && !form.phone() && page.id() != PageId::Builder { ai_width(kit, app) } else { 0 };
-        let room = Room { left: beside, top, width: width - beside - panel, height: height - top - below };
+        let beside_ai = width - beside;
+        let docks = ai && !form.phone() && page.id() != PageId::Builder;
+        let panel = if docks { ai_width(kit, app, beside_ai) } else { 0 };
+        app.all_ai.set(docks && panel >= beside_ai);
+        // Where it takes all there is, the page is as wide as without it, under it.
+        let left = if panel < beside_ai { beside_ai - panel } else { beside_ai };
+        let room = Room { left: beside, top, width: left, height: height - top - below };
         let index = |tall: i32| match form {
             _ if crate::GUESTS_ALONE => Node::space(),
             Form::Phone { .. } if !immersive => rail::side_tabs(kit, app, self.on),
@@ -413,7 +418,7 @@ impl Shell {
             let index = (beside > 0).then(|| index(tall).outside(vec![Modifier::Height(tall)]));
             let ai =
                 (panel > 0).then(|| panel::draw(kit, app, (panel, room.height), panel::Place::Beside { under: below }));
-            side_by_side(room, index, body, (panel, ai))
+            side_by_side((width, room), index, body, (panel, ai))
         } else {
             body
         };
@@ -811,8 +816,9 @@ fn held_over(kit: &Kit, bar: Node, width: i32) -> Node {
     over_all((0, 0), bar.outside(vec![Modifier::Width(width), Modifier::Press(Press::hold()), paper]))
 }
 
-/// A page in its `room` between the index and Ai's panel, `wide` pixels of it, where either stands beside it.
-fn side_by_side(room: Room, index: Option<Node>, body: Node, (wide, ai): (i32, Option<Node>)) -> Node {
+/// A page in its `room` between the index and Ai's panel, the last `wide` pixels of the window's `within`, where either stands
+/// beside it.
+fn side_by_side((within, room): (i32, Room), index: Option<Node>, body: Node, (wide, ai): (i32, Option<Node>)) -> Node {
     let (mut places, mut row) = (Vec::new(), Vec::new());
     if let Some(index) = index {
         places.push((0, 0));
@@ -821,16 +827,21 @@ fn side_by_side(room: Room, index: Option<Node>, body: Node, (wide, ai): (i32, O
     places.push((room.left, 0));
     row.push(body.outside(vec![Modifier::Width(room.width), Modifier::Height(room.height)]));
     if let Some(ai) = ai {
-        places.push((room.left + room.width, 0));
+        places.push((within - wide, 0));
         row.push(ai.outside(vec![Modifier::Width(wide), Modifier::Height(room.height)]));
     }
     Node::place(places, row).with(Modifier::FillMaxWidth)
 }
 
-/// How wide Ai's panel is beside a page, in pixels: as it was dragged, whatever size the window is drawn at.
-fn ai_width(kit: &Kit, app: &App) -> i32 {
+/// The least a page beside Ai's panel is given, and the least the panel is, in dp.
+const BESIDE_AI: f32 = 320.0;
+
+/// How wide Ai's panel is beside a page, of the `room` pixels they share: as it was dragged, whatever size the window is drawn
+/// at, while that leaves the page a phone's width. Where there is no room for both it has it all, as on a phone.
+fn ai_width(kit: &Kit, app: &App, room: i32) -> i32 {
     let settings = app.settings();
-    kit.px(settings.ai.panel_width / settings.scale)
+    let left = room - kit.px(BESIDE_AI);
+    if left < kit.px(BESIDE_AI) { room } else { kit.px(settings.ai.panel_width / settings.scale).min(left) }
 }
 
 /// How much of the last `tall` pixels of the window the soft keyboard takes: all it stands over, but for a field's room left at

@@ -13,13 +13,12 @@
 use std::collections::HashMap;
 use std::ops::ControlFlow;
 
-use crate::ai::wire::provider_trouble;
-
 use super::chat::{ChatTurn, Part, Role, StopReason, ToolResult, ToolUse, Usage};
 use super::compaction;
 use super::kept_numbers;
 use super::queued::{self, Queued};
 use super::tool_spec::ToolSpec;
+use super::wire::provider_trouble;
 
 /// `TurnRequest`: what one call to a model is asked.
 #[derive(Debug, Clone, PartialEq)]
@@ -388,7 +387,7 @@ impl AgentLoop {
                 })?;
                 let Some((message, _, retryable)) = failed.as_mut() else { break };
                 // Too long: the history, shortened hard, once, and only if it really got shorter.
-                if !overflow_retried && !said && !own_loop && compaction::overflowed(message) {
+                if !overflow_retried && !said && !lost && !own_loop && compaction::overflowed(message) {
                     let shorter = compaction::prune(&history, 2, 300);
                     overflow_retried = true;
                     if shorter != history {

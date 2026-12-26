@@ -395,6 +395,8 @@ pub struct BuilderState {
     pub pointed: Option<String>,
     /// The pool's search field has the keyboard.
     pub search_focused: bool,
+    /// How often the search was asked for: each time it is brought into sight (`focusSearchTick`).
+    pub search_asked: u32,
     /// That field while it is written in: where its caret stands, what is chosen of it and its own steps back. What it says is
     /// `query`, and one set by anything else has its caret at the end ([`BuilderState::search`]).
     writing: Field,
@@ -600,6 +602,7 @@ impl BuilderState {
             hovered: None,
             pointed: None,
             search_focused: false,
+            search_asked: 0,
             writing: Field::default(),
             pool_out: false,
             column_out: false,
@@ -1575,8 +1578,9 @@ fn upright(kit: &Kit, state: &BuilderState, faces: &Faces, frame: &Frame) -> Nod
         Node::space().with(Modifier::Height(frame.height.max(0)))
     }
     .outside(vec![Modifier::Padding(margin, 0, margin, 0), Modifier::FillMaxWidth]);
-    // Zen floats the deck over the whole window, so it stands over the dock then (B1187).
-    let height = i64::from(state.zen.asleep());
+    // Zen floats the deck over the whole window, so it stands over the dock then (B1187), and until it is back at its place, or
+    // its foot goes under the dock's paper on the way (B1058).
+    let height = i64::from(state.zen.floats());
     let Some(dock) = &frame.dock else { return top };
     let stops = PoolStop::ENTRIES
         .iter()
@@ -1596,7 +1600,11 @@ fn upright(kit: &Kit, state: &BuilderState, faces: &Faces, frame: &Frame) -> Nod
         .with(Modifier::Ground(Ground::Paper(kit.colors.paper)))
         .with(Modifier::Clip);
     let over = dock.metrics.window_height as i32 - dock.shown;
-    let top = top.outside(vec![Modifier::Above(height), Modifier::Width(width)]);
+    let mut stands = vec![Modifier::Above(height), Modifier::Width(width)];
+    if dock.stop == PoolStop::Full {
+        stands.push(state.zen.homeless());
+    }
+    let top = top.outside(stands);
     Node::place(vec![(0, 0), (0, over)], vec![top, docked]).with(Modifier::FillMaxSize)
 }
 
@@ -1620,6 +1628,24 @@ fn pool(
     let header = pool_header(kit, state, width - gutter, phone);
     // The grid has what the header and the filters leave: its rows are composed against that height.
     let mut header_height = measure(&header, Constraints::up_to(width - gutter, INFINITY)).bounds.height;
+    let lying = frame.form == (Form::Phone { tall: false });
+    if lying {
+        state.pool_header.set(header_height as f32 / kit.density);
+    }
+    // With the largest letters on a small phone held upright it took all there is, and no card was in sight. Lying down it
+    // scrolls with the filters, further down.
+    let header = if phone && !lying && kit.large() && height - header_height < px(LEAST_CARDS) {
+        header_height = header_height.min((height - px(LEAST_CARDS)).max(height / 2));
+        header
+            .outside(vec![
+                Modifier::FillMaxWidth,
+                Modifier::Height(header_height),
+                Modifier::VerticalScrolled(px(SCROLL_REACH), state.scrolled.get().header),
+            ])
+            .named(HEADER_SCROLL)
+    } else {
+        header
+    };
     let mut parts = vec![header];
     if state.prefs.filters_open {
         if frame.form == Form::Tablet {
@@ -1649,14 +1675,30 @@ fn pool(
         } else {
             px(FILTERS_MOST)
         };
-        let filters = panel.draw().with(Modifier::Padding(pad, pad, pad, pad)).outside(vec![
-            Modifier::Named(FILTERS_SCROLL.into()),
-            Modifier::FillMaxWidth,
-            Modifier::HeightIn(0, most.max(0)),
-            Modifier::VerticalScrolled(px(SCROLL_REACH), state.scrolled.get().filters),
-        ]);
+        let filters = panel.draw().with(Modifier::Padding(pad, pad, pad, pad));
+        let filters = if lying {
+            filters.outside(vec![Modifier::FillMaxWidth])
+        } else {
+            filters.outside(vec![
+                Modifier::Named(FILTERS_SCROLL.into()),
+                Modifier::FillMaxWidth,
+                Modifier::HeightIn(0, most.max(0)),
+                Modifier::VerticalScrolled(px(SCROLL_REACH), state.scrolled.get().filters),
+            ])
+        };
         header_height += measure(&filters, Constraints::up_to(width - gutter, INFINITY)).bounds.height;
         parts.push(filters);
+    }
+    if lying {
+        // Lying down its lines are most of a phone's height, and all of it with larger letters: a row of cards stays, and
+        // they scroll over it, the filters with them (B1059).
+        header_height = header_height.min((height - px(ROW_STAYS)).max(px(HEAD_LEAST)));
+        parts = vec![Node::column(0, Bias::START, parts).outside(vec![
+            Modifier::Named(HEAD_SCROLL.into()),
+            Modifier::FillMaxWidth,
+            Modifier::HeightIn(0, header_height),
+            Modifier::VerticalScrolled(px(SCROLL_REACH), state.scrolled.get().head),
+        ])];
     }
     let grid_width = width - gutter - px(12.0);
     let grid = PoolGrid::for_frame(
@@ -1688,14 +1730,24 @@ fn pool(
         .outside(vec![state.zen.away()])
 }
 
+/// The least of a phone's pool its cards have, in dp.
+const LEAST_CARDS: f32 = 72.0;
 /// The most of the pool's height its filters take (`FILTERS_MOST`), and the most of a phone's (`PHONE_FILTER_SHARE`).
 const FILTERS_MOST: f32 = 380.0;
 const PHONE_FILTER_SHARE: f32 = 0.45;
+/// The least of a row of cards that stays under the pool's own lines on a phone lying down, with the paper over it
+/// (`ROW_STAYS`), and the least of the lines: the search (`HEAD_LEAST`).
+const ROW_STAYS: f32 = 64.0;
+const HEAD_LEAST: f32 = 56.0;
 /// How far down the boxes that scroll on the builder's page are, in whole pixels.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) struct Scrolled {
+    /// The pool's own lines, on a phone lying down.
+    pub head: i32,
     /// The pool's filters.
     pub filters: i32,
+    /// What stands over the pool's cards, on a phone whose letters leave them no room under it.
+    pub header: i32,
     /// The side column's card.
     pub card: i32,
     /// The groups over it.
@@ -1708,6 +1760,10 @@ pub(crate) struct Scrolled {
 pub(crate) const CARD_SCROLL: &str = "scroll:column-card";
 /// The groups'.
 pub(crate) const GROUPS_SCROLL: &str = "scroll:column-groups";
+/// The box the pool's own lines scroll in, on a phone lying down.
+pub(crate) const HEAD_SCROLL: &str = "scroll:pool-head";
+/// The box what stands over the pool's cards scrolls in.
+pub(crate) const HEADER_SCROLL: &str = "scroll:pool-header";
 /// The box the pool's filters scroll in.
 pub(crate) const FILTERS_SCROLL: &str = "scroll:pool-filters";
 

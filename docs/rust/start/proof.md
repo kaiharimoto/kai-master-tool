@@ -31,17 +31,17 @@ asks the other way round.
 
 ## The day of the switch, walked
 
-On 26 December 2026, on a copy, by [the pages](switch.md#the-day-step-by-step) alone: Kotlin's last games, both scripts with their checks, and then a first
+On 26 December 2026, on a copy, by [the pages](README.md#the-day-step-by-step) alone: Kotlin's last games, both scripts with their checks, and then a first
 feature (no. 118 of the improvements: Shootout says which card looks best before anything is called) up to the push. What was missing:
 
 | Where | What | Now |
 | --- | --- | --- |
-| The day itself | Nothing said who begins it, by which words, or whether 2.0.0 is released before the tree is switched | [Step by step](switch.md#the-day-step-by-step) |
+| The day itself | Nothing said who begins it, by which words, or whether 2.0.0 is released before the tree is switched | [Step by step](README.md#the-day-step-by-step) |
 | `cargo test --workspace` | Both scripts ask for it. It filled a disk with 46 GB free, and needs some 90 | `tools/release/every-test.py`, a handful of programs at a time |
 | **The steps of seven pages and of the builder** (`fixtures/pages/`, `fixtures/builder/`) | Only Kotlin could write them: one new sentence on Shootout moved 36 lines, and the test would have stayed red for good. Not on the list of what had no writer | Built: `NEUE_ANSWERS_WRITE=1` with the page's own test |
 | A page's pictures | Which test holds them: Shootout's are in `webs_shots` | Said, with the line that finds it |
 | A new public function | "A unit test beside it is as good a reason as any": the test refuses that | What it does take |
-| The old `CLAUDE.md` | A page said to keep it, and nothing did | `switched.sh` keeps it as `docs/CLAUDE-kotlin.md` |
+| The old `CLAUDE.md` | A page said to keep it, and nothing did | `switched.sh` keeps it as `docs/classic/CLAUDE-kotlin.md` |
 | `README.md`, `CONTRIBUTING.md` | They sent whoever comes to the Kotlin app for 30 days more | `switched.sh` says over both where the app is |
 | `whole-games.sh` | "A quarter of an hour": it took 23 minutes, and says nothing for the last twenty | Said |
 

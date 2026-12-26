@@ -52,6 +52,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
@@ -432,6 +433,7 @@ internal fun styledText(
                     },
                     lineHeight = lineHeight,
                     lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
+                    textDirection = TextDirection.Content,
                 ),
             ) {
                 if (p.list != Para.LIST_NONE && p.text.isNotEmpty()) {
@@ -886,7 +888,7 @@ internal fun DeckLayer(ctx: SlideContext, frame: () -> StageFrame?, keys: List<S
                 val ink = if (SlideColor.luminance(color.toArgbLong()) > 0.45) Color.Black else Color.White
                 val t = measurer.measure(
                     l.text,
-                    TextStyle(color = ink, fontSize = with(density) { fontPx.toSp() }, fontWeight = FontWeight.Bold, fontFamily = ctx.fonts.of(theme.bodyFont)),
+                    TextStyle(color = ink, fontSize = with(density) { fontPx.toSp() }, fontWeight = FontWeight.Bold, fontFamily = ctx.fonts.of(theme.bodyFont), textDirection = TextDirection.Content),
                     constraints = maxWidth(b.w.roundToInt()),
                     maxLines = 1,
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
@@ -973,7 +975,7 @@ private fun TableBlock(ctx: SlideContext, e: Element, box: CanvasBox, s: Float) 
                 val color = if (header) contrastOn(ctx.color("@accent", "#000000")) else ctx.color("@text", "#000000")
                 val t = measurer.measure(
                     cell,
-                    TextStyle(color = color, fontSize = with(density) { fontPx.toSp() }, fontWeight = if (header) FontWeight.Bold else FontWeight.Normal, fontFamily = ctx.fonts.of(ctx.theme.bodyFont), textAlign = if (c == 0) TextAlign.Start else TextAlign.Center),
+                    TextStyle(color = color, fontSize = with(density) { fontPx.toSp() }, fontWeight = if (header) FontWeight.Bold else FontWeight.Normal, fontFamily = ctx.fonts.of(ctx.theme.bodyFont), textAlign = if (c == 0) TextAlign.Start else TextAlign.Center, textDirection = TextDirection.Content),
                     constraints = maxWidth((widths[c] - pad).roundToInt()),
                     maxLines = 2,
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
@@ -1142,7 +1144,7 @@ private fun StatBlock(ctx: SlideContext, e: Element, box: CanvasBox, s: Float) {
         val words = listOf(stat.label, stat.sub).filter { it.isNotBlank() }.joinToString("\n")
         fun labelAt(px: Float) = measurer.measure(
             words,
-            TextStyle(color = ctx.color("@text", "#000000"), fontSize = with(density) { px.toSp() }, lineHeight = with(density) { (px * 1.2f).toSp() }, fontFamily = ctx.fonts.of(ctx.theme.bodyFont), textAlign = TextAlign.Center),
+            TextStyle(color = ctx.color("@text", "#000000"), fontSize = with(density) { px.toSp() }, lineHeight = with(density) { (px * 1.2f).toSp() }, fontFamily = ctx.fonts.of(ctx.theme.bodyFont), textAlign = TextAlign.Center, textDirection = TextDirection.Content),
             constraints = fixedWidth(size.width.roundToInt()),
         )
         // The words take at most two fifths of the box, the number what is left: never past the box.
@@ -1280,7 +1282,7 @@ internal fun editingText(ctx: SlideContext, paras: List<Para>, role: String, px:
 
 /** The text field's style while a slide's text is edited in place: the element's own colour, size, font and alignment. */
 internal fun editingStyle(ctx: SlideContext, look: RoleLook, fontSize: TextUnit, align: TextAlign): TextStyle =
-    TextStyle(color = ctx.color(look.color, "#000000"), fontSize = fontSize, fontFamily = ctx.fonts.of(look.font), textAlign = align)
+    TextStyle(color = ctx.color(look.color, "#000000"), fontSize = fontSize, fontFamily = ctx.fonts.of(look.font), textAlign = align, textDirection = TextDirection.Content)
 
 /** The stage round a slide while it is presented: black, as a projector's letterbox is. */
 internal fun Modifier.presentingGround(): Modifier = background(Color.Black)

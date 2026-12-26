@@ -154,6 +154,17 @@ class Device(day.Emulator):
         except (OSError, subprocess.TimeoutExpired) as why:
             print(f"nothing more to keep: {why}", flush=True)
 
+    def without_a_network(self, does):
+        """`does` with no network, or not at all: with one the Kotlin app fetches every card there is, and its pictures are public."""
+        cut = os.path.join(day.HERE, "..", "..", "..", "tools", "android", "no-network.sh")
+        done = subprocess.run([cut], capture_output=True, text=True)
+        try:
+            if done.returncode:
+                raise Gone(done.stderr.strip()[-200:] or "the network was not cut")
+            does()
+        finally:
+            subprocess.run([cut, "back"], capture_output=True)
+
     def comes(self, asks, seconds):
         """Whether `asks` is so within so many seconds."""
         end = time.time() + seconds
@@ -768,7 +779,7 @@ class Versions(day.Day):
         self.step("crashes looked for", self.stood)
         self.step("a crash", self.crashes)
         if self.kotlin:
-            self.step("the Kotlin app", self.beside)
+            self.step("the Kotlin app", lambda: phone.without_a_network(self.beside))
             phone.front()
         # Last: on Android 9 the emulator itself ended as its camera was opened (run 51858506650), and with it all that was to follow.
         self.step("the scanner", self.scans)

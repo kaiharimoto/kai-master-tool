@@ -62,7 +62,7 @@ pub fn open(app: &mut App) {
     if app.top_dialog().is_some_and(|d| d.title(app) == TITLE) {
         return;
     }
-    let library = app.library.as_ref().and_then(|library| decks::all(library).ok()).unwrap_or_default();
+    let library = app.library.as_deref().and_then(|library| decks::all(library).ok()).unwrap_or_default();
     let mut library: Vec<StoredDeck> = library;
     library.sort_by_key(|d| std::cmp::Reverse(d.entry.updated_at));
     let builders = library.iter().position(|d| Some(&d.entry.id) == app.builder.deck_id.as_ref());
@@ -121,7 +121,7 @@ impl Desk {
         let unit = kit.px(neue_kit::tokens::tokens().grid.unit as f32);
         let mut row = vec![kit.words(&at, false, false).outside(vec![Modifier::Padding(unit, 0, unit, 0)])];
         row.extend(set.then(|| act(kit, COPY, "Copy", ActionStyle::default())));
-        let mut parts = vec![Node::row(0, Bias::CENTER, row).outside(vec![kit.flush_start()])];
+        let mut parts = vec![kit.across(0, row).outside(vec![kit.flush_start()])];
         parts.extend(center.tunnel.as_deref().map(|words| kit.words(words, false, true)));
         labelled(kit, "The address", parts)
     }

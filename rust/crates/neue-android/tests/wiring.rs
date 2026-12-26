@@ -374,6 +374,31 @@ fn the_reader_of_the_screen_has_its_class_in_the_apk() {
     assert!(platform.contains("jni_str!(\"reads\")"));
 }
 
+/// Android's encoder gives up with an exception that says nothing: its name is no word for a person (B1245), and is in the log.
+#[test]
+fn an_encoder_that_stops_is_said_in_words() {
+    let java = include_str!("../apk/src/main/java/rs/neue/preview/TakeVideo.java");
+    let ends = java.split("public void run() {").nth(1).and_then(|rest| rest.split("Say.line(").next());
+    assert!(ends.is_some_and(|ends| ends.contains("why = words(e);")));
+    // Kotlin's own sentences, and nowhere the name of an error's class.
+    let kotlin = include_str!(
+        "../../../../app/core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/present/record/TakePaths.kt"
+    );
+    for said in [
+        "\"The phone's encoder stopped. Render it again.\"",
+        "\"Something went wrong while the video was made. Render it again.\"",
+    ] {
+        assert!(java.contains(said) && kotlin.contains(said), "{said}");
+    }
+    let takes = include_str!("../apk/src/main/java/rs/neue/preview/Takes.java");
+    assert!(takes.contains("\"it gave no reason\"") && kotlin.contains("\"it gave no reason\""));
+    let camera = include_str!("../apk/src/main/java/rs/neue/preview/TakeCamera.java");
+    let microphone = include_str!("../apk/src/main/java/rs/neue/preview/TakeMicrophone.java");
+    for java in [java, takes, camera, microphone] {
+        assert!(!java.contains("getSimpleName()") && !java.contains("getClass().getName()"));
+    }
+}
+
 /// However early a reader of the screen looks, it finds the page: the page is kept first, then its road put on the view, and only then is
 /// Android told that what stands there changed. On Android 15 one that was quicker got a page with nothing in it.
 #[test]

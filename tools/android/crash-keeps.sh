@@ -46,6 +46,7 @@ for n in root.iter("node"):
 
 adb root > /dev/null; adb wait-for-device; sleep 3
 adb shell settings put global hide_error_dialogs 1
+"$(dirname "$0")/no-network.sh" || fail "the emulator could not be taken off its network"
 adb uninstall $APP > /dev/null 2>&1
 adb install "$APK" | grep -q Success || fail "it would not install"
 opened; sleep 25

@@ -14,6 +14,8 @@ use std::path::Path;
 
 /// How `src/runners.rs` writes the path to what each file of the port offers: the word before `::`.
 const NAMED_AS: &[(&str, &str)] = &[
+    // The maths that is the same on every system; its own tests hold it bit for bit.
+    ("everywhere.rs", "everywhere"),
     // R7.3d, the dice and the coin.
     ("layout/clear_of.rs", "clear_of"),
     ("duel/dice/faces.rs", "faces"),
@@ -354,6 +356,7 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("duel/lounge/lounge_rules.rs", "lounge_rules"),
     ("duel/lounge/lounge_talk.rs", "lounge_talk"),
     ("duel/lounge/lounge_wire.rs", "lounge_wire"),
+    ("duel/lounge/lounge_words.rs", "lounge_words"),
     ("duel/lounge/room_ai.rs", "room_ai"),
     ("duel/lounge/room_table.rs", "RoomTable"),
     ("duel/lounge/room_table.rs", "room_table"),
@@ -1527,6 +1530,16 @@ const NAMED_AS: &[(&str, &str)] = &[
 /// An entry is a claim, and the test holds the part of it that text can hold: the port's own code uses the name
 /// somewhere besides where it is declared, and no runner names it (an entry a runner has made needless fails).
 const THROUGH: &[(&str, &str, &str)] = &[
+    ("duel/matches/series/player_series.rs", "chance", "judge says it in its words, which match-series asks"),
+    ("everywhere.rs", "cos", "a graph is laid out by it, which world-layout asks"),
+    ("everywhere.rs", "exp", "Calc raises e by it and the fit weighs by it, which ai-calc and shootout-fit ask"),
+    ("everywhere.rs", "ln", "Calc's ln is it, which ai-calc asks"),
+    ("everywhere.rs", "log10", "Calc's log10 is it, which ai-calc asks"),
+    ("everywhere.rs", "pow", "Calc raises by it, which ai-calc asks"),
+    ("everywhere.rs", "sin", "a graph is laid out by it, which world-layout asks"),
+    ("ai/crew/crew_clock.rs", "LEAPT", "CrewEngine writes a leap by it, which crew-engine asks"),
+    ("ai/crew/crew_clock.rs", "LEAP_MS", "CrewEngine writes a leap by it, which crew-engine asks"),
+    ("ai/crew/crew_clock.rs", "leapt", "crew_clock::worked takes a leap off by it, which crew-engine asks"),
     ("ai/check/fact_check.rs", "CORRECTS", "fact_check::correction begins with it, which fact-check asks"),
     ("ai/wire/anthropic_stream.rs", "broken_off", "broken_off_by makes it, which anthropic-stream asks"),
     ("ai/wire/provider_trouble.rs", "BROKE_BEFORE", "OpenAiStream::finish says it, which ai-wire's streams ask"),
@@ -1688,6 +1701,11 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "read",
         "ComboBook::decode is it, an empty book where it reads nothing, which duel-combos asks",
     ),
+    (
+        "duel/ai/combos.rs",
+        "says_it_again",
+        "combos::plan and a goldfish's line leave such a step out, which goldfish-combos asks",
+    ),
     ("duel/dice/runs.rs", "TOSSES_KEPT", "TossRuns::of keeps so many: Kotlin's own constant is private"),
     // R6.8a, what decides behind the operator.
     (
@@ -1788,6 +1806,12 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("ai/report/book/key_tagline.rs", "CUSTOM", "a template KeyTagline::resolve and KeyTagline::problem tell apart"),
     ("ai/report/book/key_tagline.rs", "NONE", "a template KeyTagline::resolve and KeyTagline::problem tell apart"),
     ("ydk/deck_exports.rs", "base64", "ydke_encode writes each section by it"),
+    ("store/decks.rs", "ids", "Rust's own (B1225): neue-store's tests hold it, and no Kotlin function has its like"),
+    (
+        "store/decks.rs",
+        "is_its_own_fault",
+        "Rust's own (B1225): neue-store's tests hold it, and no Kotlin function has its like",
+    ),
     (
         "store/guide_art.rs",
         "DIR",
@@ -2010,6 +2034,31 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "BEST_OF",
         "lounge_rules::apply refuses any other, and lounge_match::start plays one",
     ),
+    (
+        "duel/lounge/lounge_rules.rs",
+        "MAX_MEMBERS",
+        "lounge_rules::apply lets no more in, and the room's host makes room by it",
+    ),
+    (
+        "duel/lounge/lounge_rules.rs",
+        "again",
+        "a returning guest's name; neue-pages' lounge_host comes back under both kinds",
+    ),
+    (
+        "duel/lounge/lounge_words.rs",
+        "TABLE",
+        "lounge_rules::nick refuses it, and the lane asks both ways of writing it",
+    ),
+    ("duel/lounge/lounge_words.rs", "plain", "lounge_rules::nick, a room's name and lounge_decks::name go through it"),
+    ("duel/lounge/room_table.rs", "MOST", "RoomTable::act counts to it; its own test stands on both sides of it"),
+    ("duel/lounge/room_table.rs", "NEARLY", "the room's host says it there; lounge_pins holds Kotlin's line"),
+    ("duel/lounge/room_table.rs", "MOST_SAID", "RoomTable::act counts to it; its own test stands on both sides of it"),
+    (
+        "duel/lounge/room_table.rs",
+        "NEARLY_WORDS",
+        "the room's host says it; its own test holds its numbers to the constants",
+    ),
+    ("duel/lounge/room_table.rs", "TOO_LONG", "RoomTable::act refuses with it, which its own test asks"),
     ("duel/lounge/room_table.rs", "PUBLIC", "Viewer::sight gives it, and the lane's own words hold it"),
     ("duel/lounge/rooms.rs", "FAST", "lounge_rules::apply lets a room think as hard as it says"),
     ("duel/lounge/rooms.rs", "STRONG", "a room made by lounge_rules::apply starts with it"),
@@ -2084,6 +2133,11 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "FOLDED",
         "in_the_way says it of a name the disk takes for another's; the file's own tests hold it",
     ),
+    (
+        "store/backup.rs",
+        "write_with",
+        "write is this with nothing newer; faults.rs holds a backup of what the library refused",
+    ),
     ("store/backup.rs", "decks_left", "what a restore says of the decks it left; keeping.rs holds its words"),
     ("store/backup.rs", "unnamed", "what a restore says of the names Windows has none of; keeping.rs holds its words"),
     (
@@ -2104,6 +2158,7 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("operator/unattended.rs", "AT_START_MS", "crash_loop measures by it, which crash-loop asks"),
     ("settings/settings_catalog.rs", "rows", "the table search reads, which settings-catalogue asks row by row"),
     ("stored/in_force.rs", "TEXT_SCALES", "sanitised reads it, which the stored settings' lanes ask"),
+    ("stored/in_force.rs", "own_text_scale", "text_scale_for reads it, which in_force asks"),
     ("update/release_track.rs", "extension", "installer_name says it, which release-track asks"),
     ("update/release_track.rs", "suffix", "installer_name says it, which release-track asks"),
     ("update/release_track.rs", "PREVIEW", "the same track as NEUE's by another word, held by the file's own tests"),
@@ -2730,6 +2785,16 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("store/schema.rs", "VERSION", "bring_up stamps a database with it, and the opened-new case reads the stamp"),
     ("store/schema.rs", "CREATE", "create makes the schema through it"),
     ("store/schema.rs", "MIGRATIONS", "migrate runs each step through it"),
+    (
+        "store/lib.rs",
+        "seen",
+        "neue-host's tests/window.rs and tests/drive.rs change the library elsewhere, which the window sees by it",
+    ),
+    (
+        "store/prefs.rs",
+        "broke_down",
+        "a save whose thread broke down is owed again with it: Rust's own, Kotlin's has no such thread",
+    ),
     ("store/lib.rs", "FILE", "open names the preview's own file by it"),
     (
         "store/lib.rs",
@@ -2809,8 +2874,6 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("update/app_version.rs", "unknown", "parse answers it for a blank tag, and the lane asks blank tags"),
     ("ydk/base45.rs", "ALPHABET", "encode and decode read it as SYMBOLS, and a wrong port of it is listed"),
     ("input/cursor_target.rs", "of", "triangle_cursor::caption makes every caption of words alone through it"),
-    ("layout/grid_drop_resolver.rs", "center_x", "insertion_index finds the gap in a row by it"),
-    ("layout/grid_drop_resolver.rs", "center_y", "insertion_index and anchor find every row by it"),
     ("layout/group_bands.rs", "shape", "layout weighs every block against the memory's shape for its group through it"),
     ("layout/group_pieces.rs", "new", "of and empty make their layouts through it"),
     // R4.1, the duel's model and physics: each reached by the duel's lanes through what they ask.
@@ -2824,6 +2887,11 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("duel/battle.rs", "atk", "outcome reads an attacker's and a target's ATK through it"),
     ("duel/battle.rs", "def", "outcome reads a target's DEF through it"),
     ("duel/battle.rs", "outcome", "DuelBattle::pending and owed weigh the standing attack through it"),
+    (
+        "duel/battle.rs",
+        "arrow_sent",
+        "a guest's table asks it as each table comes: battle_arrow.rs, DuelBattleTest's twin",
+    ),
     ("duel/folds.rs", "EVERY", "sync and state_at keep a table every EVERY entries"),
     ("duel/fork.rs", "UNKNOWN", "DuelFork::table writes every card the seat could not see as it"),
     ("duel/log.rs", "VERSION", "DuelGame::record and the record's default write it"),
@@ -3756,6 +3824,9 @@ const OWN: &[(&str, &str, &str)] = &[
     ("store/start.rs", "start", "../neue-store/tests/homes.rs"),
     ("store/watch.rs", "Watch", "../neue-store/tests/homes.rs"),
     ("store/files.rs", "files", "../neue-store/tests/homes.rs"),
+    ("store/shelf.rs", "Shelf", "../neue-store/tests/shelf.rs"),
+    ("store/shelf.rs", "Asked", "../neue-store/tests/shelf.rs"),
+    ("store/shelf.rs", "shelf", "../neue-store/tests/shelf.rs"),
     ("store/folder_place.rs", "folder_place", "../neue-store/tests/folder_place.rs"),
     ("store/folder_place.rs", "FolderPlace", "../neue-store/tests/folder_place.rs"),
     ("store/secrets.rs", "secrets", "../neue-store/tests/secrets.rs"),
@@ -3941,10 +4012,12 @@ fn every_public_function_and_constant_of_the_port_is_asked_by_a_lane() {
         ("neue-ai/src", "remote/phone_remote.rs"),
         ("neue-pages/src", "backups.rs"),
         ("neue-pages/src", "lounge/guest.rs"),
+        ("neue-pages/src", "lounge/host.rs"),
         ("neue-pages/src", "ai/reflect.rs"),
         ("neue-pages/src", "ai/setup.rs"),
         ("neue-pages/src", "ai/unsent.rs"),
         ("neue-host/src", "builder.rs"),
+        ("neue-pages/src", "library.rs"),
         ("neue-pages/src", "reader/editors.rs"),
         ("neue-pages/src", "reader/page.rs"),
         ("neue-pages/src", "sync/art.rs"),
@@ -3952,7 +4025,7 @@ fn every_public_function_and_constant_of_the_port_is_asked_by_a_lane() {
         ("neue-pages/src", "sync/items.rs"),
         ("neue-pages/src", "sync/window.rs"),
         ("neue-pages/src", "ai/crews/block.rs"),
-        ("neue-pages/src", "ai/reflect.rs"),
+        ("neue-pages/src", "prep.rs"),
         ("neue-pages/src", "ai/unsent.rs"),
         ("neue-pages/src", "tools/training.rs"),
         ("neue-pages/src", "pages/duel/at_table.rs"),

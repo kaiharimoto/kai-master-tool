@@ -3,6 +3,7 @@
 
     two_years.py <folder> --home <a folder Kotlin wrote> --classpath <file> --rust <test program> --cut <librename-cut.so>
                  [--devices rk,kk,rkr] [--minutes 60] [--seed 1] [--late] [--before] [--older <file>] [--one-name <n>]
+                 [--full <n> [--full-place]]
 
 The devices are fortnight.py's own (FortnightDevice, and its twin in Rust), a letter each: k for Kotlin's app, r for one switched to
 Rust's after its first sync, and o for a Kotlin app of the release before (--older, its class path), which is brought up to the others'
@@ -18,12 +19,18 @@ brains and seminars, 12 webs and 400 games), and each of the others begins with 
 With --one-name the device of that number (from 1; not the first) keeps its data on a disk that has one file for `Notes` and `notes`
 (one_name.py), and files are given names that differ from their own, or from another's, in capitals alone.
 
+With --full the device of that number (from 1) keeps its data on a small disk of its own, which is full for a day or so in every other
+round: it syncs, is written in, has things deleted on it and is opened anew meanwhile, and what of that is refused is no fault. Then
+there is room again, and the round is asked what every round is. With --full-place its copy of the synced folder (--late) lies on
+that disk too. It wants root, for the disk.
+
 After each round everything arrives, all sync until there is no more to say, and it is asked that all hold the same, and of every
 thing touched: what the last to know of it wrote is there, nothing that was written over or deleted is back, no version of a deck
 that two changed is gone; and that whatever nobody touched is as it was. With --before the Kotlin app
 is one of before B900 was mended, and what it loses is counted apart, as it is while a device is an o. How long the syncs took is said at the end.
 tools/rewrite/two-years.sh builds what this needs and runs it."""
 import argparse
+import errno
 import hashlib
 import json
 import os
@@ -127,6 +134,17 @@ class Copy(Device):
             subprocess.Popen([sys.executable, f"{HERE}/one_name.py", f"{base}/{self.name}/disk", self.data], start_new_session=True)
             while not os.path.ismount(self.data):
                 time.sleep(0.1)
+        self.full = args.full == n + 1
+        if self.full:
+            self.disk = f"{base}/{self.name}/xdg"
+            os.makedirs(self.disk)
+            # As large as a year and what is made in it, twice where the synced folder lies there too.
+            with open(f"{self.disk}.img", "wb") as image:
+                image.truncate((900 if args.full_place else 400) << 20)
+            subprocess.run(["mkfs.ext4", "-q", "-m", "0", "-N", "100000", f"{self.disk}.img"], check=True)
+            subprocess.run(["mount", "-o", "loop", f"{self.disk}.img", self.disk], check=True)
+            if args.full_place:
+                self.place = f"{self.disk}/place"
         self.args = argparse.Namespace(**vars(args))
         # What it wrote last, which it may take back: the way to write it, what was there before, and what stands now.
         self.last = None
@@ -150,12 +168,37 @@ class Copy(Device):
         if held is None:
             os.remove(self.file(path))
             return
-        beside = f"{self.data}/harness.tmp" if self.one_name else f"{self.base}/tmp/{self.name}"
-        with open(beside, "wb") as file:
-            file.write(held)
+        beside = f"{self.data}/harness.tmp" if self.one_name or self.full else f"{self.base}/tmp/{self.name}"
+        try:
+            with open(beside, "wb") as file:
+                file.write(held)
+        except OSError:
+            if os.path.exists(beside):
+                os.remove(beside)
+            raise
         self.stamp(beside, now)
         os.makedirs(os.path.dirname(self.file(path)), exist_ok=True)
         os.replace(beside, self.file(path))
+
+
+    def fills(self, left):
+        """The disk is full but for `left` bytes."""
+        with open(f"{self.disk}/ballast", "ab", buffering=0) as ballast:
+            for size in (1 << 20, 4096):
+                while True:
+                    free = os.statvfs(self.disk)
+                    if free.f_bavail * free.f_frsize < left + size:
+                        break
+                    try:
+                        ballast.write(b"\0" * size)
+                    except OSError as why:
+                        if why.errno != errno.ENOSPC:
+                            raise
+                        break
+                os.fsync(ballast.fileno())
+
+    def empties(self):
+        os.remove(f"{self.disk}/ballast")
 
 
 class Cloud:
@@ -198,8 +241,17 @@ class Cloud:
                     # Cut short: the rest comes with a later pass.
                     self.short += 1
                     theirs = theirs[:len(theirs) // 2]
-                with open(at, "wb") as file:
-                    file.write(theirs)
+                try:
+                    with open(f"{at}.part", "wb") as file:
+                        file.write(theirs)
+                except OSError as why:
+                    # It comes when there is room.
+                    if os.path.exists(f"{at}.part"):
+                        os.remove(f"{at}.part")
+                    if why.errno != errno.ENOSPC or whole:
+                        raise
+                    continue
+                os.replace(f"{at}.part", at)
                 self.has(d, path, hashlib.sha256(theirs).hexdigest())
 
     @staticmethod
@@ -238,8 +290,7 @@ def parts(path, held):
         return out
     if path == "prefs/prep.json":
         games = [game["id"] for game in json.loads(held).get("games", [])]
-        # Before B143 was mended the newer device's list stood whole where both changed it.
-        return {"games": hash(tuple(games))} if BEFORE else {game: FIRST for game in games}
+        return {game: FIRST for game in games}
     if path == "prefs/neue.json":
         return {"genesysCap": json.loads(held).get("genesysCap")}
     return {None: state(path, held)}
@@ -254,7 +305,9 @@ class Years:
         self.wrote, self.over, self.files = {}, {}, set()
         self.gone, self.kept, self.by, self.crossed, self.unseen, self.back = set(), set(), {}, False, [], set()
         self.times = {"k": [], "r": []}
-        self.told = {"at once": 0, "during a sync": 0, "refused for a while": 0, "decks gone whole": 0, "taken back": 0, "edits": 0, "renamed in capitals": 0, "beside one in capitals": 0}
+        self.told = {"at once": 0, "during a sync": 0, "refused for a while": 0, "decks gone whole": 0, "taken back": 0, "edits": 0, "renamed in capitals": 0, "beside one in capitals": 0,
+                     "days with a full disk": 0, "done on it": 0, "refused on it": 0, "opened on it": 0, "not opened on it": 0}
+        self.refusals = {}
         os.makedirs(f"{self.base}/place")
         os.makedirs(f"{self.base}/tmp")
         self.cloud = Cloud(self.r) if args.late else None
@@ -271,6 +324,9 @@ class Years:
                 shutil.copytree(home, d.data)
                 for own in ("backups/unread", "sync", "ai/remote"):
                     shutil.rmtree(f"{d.data}/{own}", ignore_errors=True)
+                if letters[0] == "o" and os.path.exists(f"{d.data}/duel/logged.txt"):
+                    # Written by no app of the release before, which would send it.
+                    os.remove(f"{d.data}/duel/logged.txt")
                 with open(f"{d.data}/ai/feedback.jsonl", "w") as taps:
                     taps.write(json.dumps({"id": "tap-0", "at": T0 - DAY, "target": "crew:made-up/t1/1", "kind": "good", "via": "chat"}) + "\n")
             for folder in (d.place, f"{d.data}/backups", f"{d.data}/sync"):
@@ -300,7 +356,8 @@ class Years:
         other's, an app of before B900 was mended takes the later file whole, a guide's book and marks apart: said, and counted by
         itself."""
         guide = path.endswith((".book.json", ".notes.json"))
-        if BEFORE and self.crossed and len(self.by.get(path, ())) > 1 and not guide:
+        # Before B143 was mended the newer device's list of games stood whole where both changed it.
+        if BEFORE and path == "prefs/prep.json" or BEFORE and self.crossed and len(self.by.get(path, ())) > 1 and not guide:
             self.unseen.append(f"round {self.rounds}: {what}")
             return self.say("  UNSEEN " + what)
         return self.fault(what)
@@ -627,7 +684,7 @@ class Years:
                     # What was gone back to is no change to one who never saw what came after, and went on from it.
                     if path not in self.back:
                         self.lost(path, f"{name} is {what}: {holds}, and what was last said of it {sorted(map(str, last))}")
-                elif holds is None and last != {None} and ident is None:
+                elif holds is None and last != {None} and ident is None and path not in self.back:
                     self.lost(path, f"{name} is gone, and {sorted(map(str, last - {None}))} was written by one who did not know")
                 if path.startswith("decks/"):
                     lost = [each for each in last if each is not None and each not in decks]
@@ -637,6 +694,84 @@ class Years:
                 lost = [i for i in parts(path, base.get(path)) if i not in there and (path, i) not in self.wrote]
                 if lost:
                     self.fault(f"{path} has lost {len(lost)} that nobody touched: {lost[:3]}")
+
+    # ---- a day with a full disk
+
+    def tried(self, d, what):
+        """`what` on a full disk: that it is refused is no fault, that the app ends is."""
+        try:
+            what()
+            self.told["done on it"] += 1
+            return True
+        except (Fault, OSError) as why:
+            if isinstance(why, OSError) and why.errno != errno.ENOSPC:
+                raise
+            if d.proc.poll() is not None:
+                raise Fault(f"{d.name} ({d.engine}) ended on a full disk: {why}")
+            self.told["refused on it"] += 1
+            said = re.sub(r"[0-9a-f]{6,}|\d+", "#", str(why).replace(d.base, ""))[:160]
+            self.refusals[said] = self.refusals.get(said, 0) + 1
+            self.say(f"  {d.name} could not: {str(why)[:300]}")
+            return False
+
+    def looked(self, d, before):
+        """What `d` holds after something was refused: what of it was done all the same is known as done."""
+        self.looks(d)
+        for path in sorted(set(before) | set(d.book)):
+            if path.startswith("decks/") and before.get(path) != d.book.get(path):
+                self.notes(d, path, before.get(path), d.book.get(path))
+
+    def full_day(self):
+        r, others = self.r, [d for d in self.devices if not d.full]
+        d = next(d for d in self.devices if d.full)
+        left = r.choice([0, 0, 4096, 40_960, 409_600, 2 << 20])
+        self.told["days with a full disk"] += 1
+        self.say(f"  {d.name}'s disk is full but for {left}")
+        d.fills(left)
+        d.last, shut = None, False
+        for _ in range(r.randint(4, 10)):
+            self.now += r.randint(30, 200) * MINUTE
+            for _ in range(r.randint(0, 3)):
+                self.edit(r.choice(others), self.any())
+            if r.random() < 0.6:
+                self.syncs(r.sample(others, r.randint(1, len(others))), False)
+            if r.random() < 0.3:
+                # Something else on it is written, or goes: what is left is never the same for long.
+                d.empties()
+                d.fills(r.choice([0, 4096, 40_960, 409_600]))
+            what = r.random()
+            if what < 0.2 or shut:
+                if not shut:
+                    self.tried(d, lambda: d.do(self.now, "close"))
+                    d.proc.kill()
+                    d.proc.wait()
+                shut = True
+                try:
+                    d.start("kotlin" if d.engine == "kotlin" else "rust", self.now)
+                    self.looks(d)
+                    self.told["opened on it"] += 1
+                    shut = False
+                except (Fault, OSError, TypeError, BrokenPipeError) as why:
+                    d.proc.kill()
+                    d.proc.wait()
+                    self.told["not opened on it"] += 1
+                    self.say(f"  {d.name} does not open: {str(why)[:300]}")
+            elif what < 0.45:
+                about = self.any()
+                while about[0] in ("web", "settings", "prep"):
+                    about = self.any()
+                before = dict(d.book)
+                if not self.tried(d, lambda: self.edit(d, about)):
+                    self.tried(d, lambda: self.looked(d, before))
+            else:
+                self.tried(d, lambda: self.syncs([d], False))
+                self.tried(d, lambda: self.looks(d))
+        d.empties()
+        self.say(f"  {d.name} has room again")
+        if shut:
+            d.start("kotlin" if d.engine == "kotlin" else "rust", self.now)
+        d.last = None
+        self.looks(d)
 
     # ---- the whole of it
 
@@ -709,6 +844,8 @@ class Years:
             else:
                 some = self.devices if what < 0.95 else [r.choice(self.devices)]
                 self.syncs(some, False, during=r.random() < 0.4)
+        if self.args.full and self.rounds % 2:
+            self.full_day()
         self.settle()
         self.judged(base)
 
@@ -725,7 +862,11 @@ def main():
     p.add_argument("--before", action="store_true", help="the Kotlin app of --classpath is one of before B900 was mended")
     p.add_argument("--older", help="the class path of a Kotlin app of before B900 was mended, for a device that is an o")
     p.add_argument("--one-name", type=int, default=0, help="the device, from 2, whose disk has one file for two names that differ in capitals")
+    p.add_argument("--full", type=int, default=0, help="the device, from 1, whose disk is full for a day in every other round")
+    p.add_argument("--full-place", action="store_true", help="its copy of the synced folder lies on that disk too")
     args = p.parse_args()
+    if args.full_place and not (args.full and args.late):
+        p.error("--full-place wants --full and --late")
     if "o" in args.devices and not args.older:
         p.error("an o wants --older")
     args.folder = os.path.realpath(args.folder)
@@ -752,10 +893,14 @@ def main():
                     d.proc.wait()
                 if d.one_name:
                     subprocess.run(["fusermount", "-u", d.data], check=False)
+                if d.full:
+                    subprocess.run(["umount", d.disk], check=False)
         # Two of Kotlin's are the measure: what goes wrong there too is Kotlin's.
         wrong += len(play.wrong) if "r" in letters or "o" in letters else 0
         told = ", ".join(f"{n} {what}" for what, n in play.told.items())
         print(f"{letters}: {play.rounds} rounds{f' (updated after {play.updated})' if play.updated else ''}, {len(play.wrong)} wrong, {len(play.unseen)} lost unseen; {told}" + (f", {play.cloud.short} cut short" if play.cloud else ""))
+        for said, n in sorted(play.refusals.items(), key=lambda one: -one[1])[:12]:
+            print(f"    refused {n} times: {said}")
         for engine, took in play.times.items():
             if took:
                 print(f"    {'Kotlin' if engine == 'k' else 'Rust'}: {len(took)} syncs, {statistics.median(took):.2f} s each and {max(took):.2f} at the most")

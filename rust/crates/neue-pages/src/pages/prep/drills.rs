@@ -302,6 +302,7 @@ fn siding(sheet: &Sheet<'_>, width: i32) -> Node {
                 groups: neue_core::deck::deck_groups::DeckGroups::default(),
                 hovered: on.hovered.as_deref(),
                 known: std::collections::HashMap::new(),
+                to_builder: false,
             };
             lines.push(if sheet.phone {
                 board::stacked(&sided, width)

@@ -92,17 +92,20 @@ fn crew(made: Made, room: &Arc<Room>, clock: &Arc<Hand>) -> Crew {
 
 fn start(crew: &Crew, lane: &str, claims: Vec<Claim>) -> Spawned {
     let scout = agent_role::scout();
-    crew.spawn(Spawn {
-        parent: crew_log::ROOT,
-        parent_role: None,
-        role: Some(&scout),
-        brief: "Look",
-        steps: None,
-        lane,
-        model: "m",
-        claims,
-        wait_claims: true,
-    })
+    crew.spawn(
+        Spawn {
+            parent: crew_log::ROOT,
+            parent_role: None,
+            role: Some(&scout),
+            brief: "Look",
+            steps: None,
+            lane,
+            model: "m",
+            claims,
+            wait_claims: true,
+        },
+        None,
+    )
 }
 
 fn begun(crew: &Crew, lane: &str) -> String {
@@ -462,4 +465,37 @@ fn a_wait_is_over_in_its_time_and_an_idle_crew_sleeps() {
     let looks = clock.1.load(Ordering::SeqCst);
     thread::sleep(Duration::from_millis(1500));
     assert_eq!(clock.1.load(Ordering::SeqCst), looks, "it looked at the clock with nothing to do");
+}
+
+/// A laptop asleep for a night in the middle of a swarm (B1224): the night is not work, nobody is asked, and nothing has stalled or
+/// been waited for too long.
+#[test]
+fn a_night_the_computer_slept_through_is_no_work() {
+    let done = Stop::new();
+    let ends = done.clone();
+    let room = Room::new(move |_| {
+        let _ = ends.wait(Duration::from_secs(20));
+        reports("Three lanterns.")
+    });
+    let clock = Arc::new(Hand::default());
+    let minutes = RunBudget { kind: run_profile::CLOCK.to_string(), minutes: 30, ..RunBudget::default() };
+    let crew = crew(Made { budget: Some(budget(minutes)), ..Made::new("c") }, &room, &clock);
+    let id = begun(&crew, "api");
+    let (waits, of) = (crew.clone(), id.clone());
+    let waiting =
+        thread::spawn(move || waits.wait(&[of], true, 20 * 60_000, Some(crew_log::ROOT), &Stop::new()).expect("over"));
+    let since = Instant::now();
+    while !room.log().iter().any(|e| e.kind == crew_log::ROOT_WAITING) && since.elapsed() < Duration::from_secs(20) {
+        thread::sleep(Duration::from_millis(5));
+    }
+    for pass in [20_000, 8 * 3_600_000, 20_000, -3_600_000, 20_000] {
+        clock.0.fetch_add(pass, Ordering::SeqCst);
+        crew.poke();
+    }
+    assert_eq!((crew.limited(), room.asked.load(Ordering::SeqCst)), (None, 0));
+    let used = crew.shown_used().expect("a share");
+    assert!((0.0..0.1).contains(&used), "{used}");
+    assert!(!waiting.is_finished(), "waited for as long as before");
+    done.stop();
+    assert_eq!(waiting.join().expect("whole")[0].report, "Three lanterns.");
 }

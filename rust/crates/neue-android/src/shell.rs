@@ -228,6 +228,13 @@ fn say_opened(state: &BuilderState) {
     }
 }
 
+/// What is done beside the window wakes it.
+fn woken(host: &mut Host) {
+    host.app.waker.bind(platform::wake);
+    neue_host::background::HERE.wakes(host.app.waker.clone());
+    host.app.builder.away = Some(host.app.waker.clone());
+}
+
 /// The app's thread, from `android_main` to the activity's end.
 pub fn run(app: &AndroidApp) {
     log::start();
@@ -264,9 +271,7 @@ pub fn run(app: &AndroidApp) {
     });
     let mut host = Host::new(fonts, loaded, pictures, Box::new(|words: &str| say(SAVE, words)));
     host.app.version = VERSION.to_string();
-    host.app.waker.bind(platform::wake);
-    neue_host::background::HERE.wakes(host.app.waker.clone());
-    host.app.builder.away = Some(host.app.waker.clone());
+    woken(&mut host);
     host.app.android = true;
     host.app.zone = platform::zone_ahead;
     picks_up(&mut host, root.as_deref(), &began);
@@ -412,7 +417,8 @@ fn kept_first(app: &AndroidApp, root: &DataRoot, fonts: &Fonts, waited: &mut Wai
     let mut gone = false;
     let (tell, ended) = mpsc::channel();
     let (kept, watch) = (root.clone(), Watch::default());
-    let mut page = Copying { fonts, watch: watch.clone(), since: Instant::now(), target: None, drawn: None };
+    let mut page =
+        Copying { fonts, watch: watch.clone(), since: Instant::now(), target: None, drawn: None, said: None };
     let run = move || {
         // The activity may be gone; the data is kept all the same.
         let _ = tell.send(neue_store::start::begin_once(&kept, VERSION, &DONE, &watch).map_err(|why| why.to_string()));
@@ -429,6 +435,9 @@ fn kept_first(app: &AndroidApp, root: &DataRoot, fonts: &Fonts, waited: &mut Wai
         match came {
             Ok(began) => {
                 say(START, &format!("the first start: {}", began.as_ref().map_or("stopped", |_| "done")));
+                if let Some(began) = began.as_ref().ok().filter(|_| !gone) {
+                    page.says_over(app, began);
+                }
                 return (!gone).then_some(began);
             }
             Err(mpsc::TryRecvError::Disconnected) => {
@@ -458,6 +467,39 @@ fn kept_first(app: &AndroidApp, root: &DataRoot, fonts: &Fonts, waited: &mut Wai
     }
 }
 
+/// What a frame's time went on, for the walk's log: said of one that takes longer than a person takes for at once.
+struct Spent {
+    since: Instant,
+    on: Vec<(&'static str, Duration)>,
+}
+
+impl Spent {
+    /// The longest a frame may take and nothing is said of it.
+    const LONG: Duration = Duration::from_millis(100);
+
+    fn begins() -> Self {
+        Self { since: Instant::now(), on: Vec::new() }
+    }
+
+    /// The time since the last was spent on `what`.
+    fn on(&mut self, what: &'static str) {
+        let now = Instant::now();
+        self.on.push((what, now - self.since));
+        self.since = now;
+    }
+
+    fn said(&self, frame: u32) {
+        let long: Duration = self.on.iter().map(|(_, took)| *took).sum();
+        if long > Self::LONG {
+            log::say_walk(SURFACE, || {
+                let parts: Vec<String> =
+                    self.on.iter().map(|(what, took)| format!("{what} {}", took.as_millis())).collect();
+                format!("frame {frame} took {} ms: {}", long.as_millis(), parts.join(", "))
+            });
+        }
+    }
+}
+
 /// Android told that a frame stands on the surface, where it waits for one. One that was not put there is not said.
 fn tells_drawn(app: &AndroidApp) {
     if platform::REDRAW.swap(false, Ordering::SeqCst) {
@@ -475,9 +517,23 @@ struct Copying<'a> {
     since: Instant,
     target: Option<Target>,
     drawn: Option<Drew>,
+    /// When it was said aloud, to whoever has the screen read to them.
+    said: Option<Instant>,
 }
 
 impl Copying<'_> {
+    /// Said once the copy is over, where its beginning was said and it took a while: the app opens after it, and is told as ever.
+    fn says_over(&self, app: &AndroidApp, began: &Began) {
+        if reader::on()
+            && self.said.is_some_and(|said| said.elapsed() >= waiting::SAID_OVER_AFTER)
+            // As the page last had it: the watch says no more that a copy was looked at again once that is done.
+            && let Some((far, ..)) = self.drawn
+            && let Some(over) = waiting::over(began, far)
+        {
+            asks::ask(app, what::ANNOUNCE, over, "");
+        }
+    }
+
     /// Drawn where there is a window and it says something else than it did. What cannot be drawn is said in the log, and the copy
     /// goes on.
     fn shows(&mut self, app: &AndroidApp, waited: &mut Waited) {
@@ -518,6 +574,11 @@ impl Copying<'_> {
         gl.present(target)?;
         tells_drawn(app);
         self.drawn = Some(now);
+        // Its heading and what may be counted on, once: the page itself is no reader's, and the count would be said at every file.
+        if self.said.is_none() && reader::on() {
+            asks::ask(app, what::ANNOUNCE, &waiting::aloud(&words), "");
+            self.said = Some(Instant::now());
+        }
         Ok(())
     }
 
@@ -1437,41 +1498,54 @@ impl Shell {
     /// One frame: the paper over the whole window, the page inside the system bars, then put on the screen.
     fn draw(&mut self) {
         self.owed = false;
+        let mut spent = Spent::begins();
         let Some((left, top)) = self.measure() else { return };
         if self.host.lay_out().is_none() {
             return;
         }
+        spent.on("laid out");
         self.say_layout(left, top);
         self.say_note();
         let Some(paper) = self.host.laid().map(|laid| laid.kit.colors.paper) else { return };
         let (Some(gl), Some(target)) = (self.gl.as_mut(), self.target.as_mut()) else { return };
+        spent.on("told the log");
         let canvas = target.skia.canvas();
         neue_kit::grounds::page(canvas, paper, None);
         canvas.save();
         canvas.translate((left as f32, top as f32));
         self.host.paint(canvas);
         target.skia.canvas().restore();
+        spent.on("painted");
+        // Where Skia makes the programs of whatever is drawn for the first time, and hands the pictures over.
         gl.skia.flush_and_submit();
+        spent.on("handed over");
         self.frames += 1;
         crashes::drew();
         // Read back twice a surface: the paper of its first frame, and the first card's picture in the first frame
-        // that has it, since pictures come from the preview's folder or the network after the page is up.
-        let mut read =
-            if self.frames == 1 { format!("; {}", self.read_paper(paper, (left, top))) } else { String::new() };
+        // that has it, since pictures come from the preview's folder or the network after the page is up. For the walk alone: whoever reads
+        // waits until all of the frame is drawn, which took an emulator up to 0.86 seconds, and a person would wait for nothing.
+        let reads = log::is_watched();
+        let mut read = if reads && self.frames == 1 {
+            format!("; {}", self.read_paper(paper, (left, top)))
+        } else {
+            String::new()
+        };
         let first = self.host.app.builder.deck.main.first().copied();
         let builder = self.host.companion.is_none();
-        if builder && !self.pictured && first.is_some_and(|card| self.host.app.faces.has(card.0)) {
+        if reads && builder && !self.pictured && first.is_some_and(|card| self.host.app.faces.has(card.0)) {
             self.pictured = true;
             read.push_str(&format!("; {}", self.read_picture((left, top))));
         }
-        let Some(gl) = self.gl.as_mut() else { return };
-        let Some(target) = self.target.as_ref() else { return };
+        spent.on("read back");
+        let (Some(gl), Some(target)) = (self.gl.as_mut(), self.target.as_ref()) else { return };
         match gl.present(target) {
             Ok(()) => tells_drawn(&self.app),
             Err(why) => say(FRAME, &why),
         }
+        spent.on("shown");
+        spent.said(self.frames);
         // The walk's alone: it says what is searched for, and counting the results is work for every frame.
-        if !log::is_watched() {
+        if !reads {
             return;
         }
         let s = &self.host.app.builder;

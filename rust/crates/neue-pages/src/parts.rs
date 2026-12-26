@@ -94,6 +94,15 @@ pub(crate) fn empty_in(kit: &Kit, title: &str, line: &str, action: Option<Node>,
     Node::column(px(grid.unit * 2), Bias::START, said).with(Modifier::Padding(across, down, across, down))
 }
 
+/// The box a page's few words scroll in.
+const EMPTY: &str = "scroll:empty";
+
+/// A page's few words, which scroll where they are taller than the page.
+pub(crate) fn empty_scrolls(kit: &Kit, app: &App, said: Node) -> Node {
+    let scrolls = Modifier::VerticalScrolled(kit.px(30.0), app.scrolled(EMPTY));
+    said.outside(vec![Modifier::FillMaxSize, scrolls]).named(EMPTY)
+}
+
 /// How wide each column of `room` pixels is: as many as fit at their least, the pixels left over to the first of them
 /// (`GridCells.Adaptive`).
 pub(crate) fn columns(room: i32, least: i32, between: i32) -> Vec<i32> {

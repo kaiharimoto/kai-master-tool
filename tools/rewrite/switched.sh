@@ -191,10 +191,10 @@ cut(f"{crates}/xtask/src/packaging.rs", "    #[test]\n    fn the_preview_release
 
 START = "docs/rust/start"
 # The old one is the only place where all of what kai asked for stands together.
-move("CLAUDE.md", "docs/CLAUDE-kotlin.md")
-old = Path("docs/CLAUDE-kotlin.md")
-old.write_text("> The Kotlin app's `CLAUDE.md`, as it was on the day of the switch. **Nobody works by it**: [`CLAUDE.md`](../CLAUDE.md) took its place.\n\n"
-               + old.read_text().replace("](docs/", "]("))
+move("CLAUDE.md", "docs/classic/CLAUDE-kotlin.md")
+old = Path("docs/classic/CLAUDE-kotlin.md")
+old.write_text("> The Kotlin app's `CLAUDE.md`, as it was on the day of the switch. **Nobody works by it**: [`CLAUDE.md`](../../CLAUDE.md) took its place.\n\n"
+               + old.read_text().replace("](docs/", "](../"))
 move(f"{START}/CLAUDE.md", "CLAUDE.md")
 for page in sorted(Path(START, "areas").iterdir()):
     move(str(page), f"docs/areas/{page.name}")

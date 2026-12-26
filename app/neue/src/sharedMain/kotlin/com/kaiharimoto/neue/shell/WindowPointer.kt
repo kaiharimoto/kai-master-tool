@@ -11,6 +11,7 @@ import androidx.compose.ui.input.pointer.areAnyPressed
 import androidx.compose.ui.input.pointer.isShiftPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
+import com.kaiharimoto.mastertool.core.input.DeskContext
 import com.kaiharimoto.mastertool.core.input.DeskTouch
 import com.kaiharimoto.mastertool.core.input.MultiTap
 import com.kaiharimoto.mastertool.core.layout.EdgeReveal
@@ -55,6 +56,8 @@ internal fun Modifier.windowPointer(h: NeueHolders, neue: NeueState, state: Deck
             val tapDowns = mutableMapOf<androidx.compose.ui.input.pointer.PointerId, Pair<Long, Offset>>()
             val tapUps = mutableMapOf<androidx.compose.ui.input.pointer.PointerId, Long>()
             var tapTravel = 0f
+            // What was on screen as the first finger came down: a menu the tap closes was still in the way.
+            var tapOver: DeskContext? = null
             while (true) {
                 val event = awaitPointerEvent(PointerEventPass.Initial)
                 // Input: ambient motion wakes, and its idle clock starts again (docs/PERFORMANCE.md §1).
@@ -183,6 +186,7 @@ internal fun Modifier.windowPointer(h: NeueHolders, neue: NeueState, state: Deck
                         if (tapDowns.isEmpty()) {
                             tapUps.clear()
                             tapTravel = 0f
+                            tapOver = h.deskContext()
                         }
                         tapDowns[change.id] = change.uptimeMillis to change.position
                         // A second finger in the same tap, whether or not one event ever held
@@ -205,7 +209,8 @@ internal fun Modifier.windowPointer(h: NeueHolders, neue: NeueState, state: Deck
                     if (tapDowns.size > 1) neue.fingersAt = System.nanoTime() / 1_000_000
                     tapDowns.clear()
                     tapUps.clear()
-                    gesture?.let { DeskTouch.windowAction(it, h.deskContext()) }?.let { h.run(it) }
+                    gesture?.takeIf { g -> tapOver?.let { DeskTouch.windowAction(g, it) } != null }
+                        ?.let { DeskTouch.windowAction(it, h.deskContext()) }?.let { h.run(it) }
                 }
                 // A finger cannot reach an edge the system does not take, so in immersive a
                 // tap on the paper strip along the top, or in the gutter down the left,

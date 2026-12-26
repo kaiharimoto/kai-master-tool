@@ -59,6 +59,11 @@ impl ActionHandler for Kept {
     }
 }
 
+/// Whether anything reads the screen.
+pub fn on() -> bool {
+    ON.load(Ordering::SeqCst)
+}
+
 /// Whether a person listens to the page.
 pub fn speaks() -> bool {
     SPEAKS.load(Ordering::SeqCst)
