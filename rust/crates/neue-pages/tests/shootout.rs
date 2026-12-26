@@ -1449,6 +1449,19 @@ fn a_hand_erased_goes_back_among_its_own_whatever_the_page_is_on_by_then() {
     assert_eq!(s(&window).log.as_ref().map_or(0, |log| log.trials.len()), other, "none of it in the other's");
 }
 
+/// A guide that is gone already is no guide that could not be written.
+#[test]
+fn a_guide_gone_since_its_lines_were_written_is_no_failure() {
+    let mut window = results(120);
+    window.click("shootout:write-up");
+    window.click("writeup:write");
+    for of in ["ai/guides/{}.md", "ai/evidence/{}.json"] {
+        fs::remove_file(data(&window, &of.replace("{}", &window.ids()[0]))).expect("there");
+    }
+    window.click("shell:note");
+    assert!(!note(&window).contains("could not be"), "{}", note(&window));
+}
+
 /// Lines the disk will not take back out are not said to be out.
 #[test]
 fn lines_that_could_not_be_taken_back_are_not_said_to_be() {
