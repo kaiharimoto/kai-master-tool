@@ -36,7 +36,8 @@ import walk_pretends as pretends  # noqa: E402
 from walk_app import App, fail, free, said  # noqa: E402
 from walk_systems import THIS  # noqa: E402
 
-FIRST, MANY, CONTROL = 910_000_000, 1000, 40
+# None of the cards' numbers is one a page draws by: 910,000,128 is a fraction it has in hand all the time.
+FIRST, MANY, CONTROL = 910_001_000, 1000, 40
 BEGINS = 1_798_237_800  # 25 December 2026, 22:30: an evening of three hours has a midnight in it, and a new day's tokens for Ai.
 # What the app may hold, in MB, and how much a page's memory may grow after its first duel.
 HOLDS, GROWS = 250, 1.5
@@ -111,7 +112,7 @@ class Evening:
                     "WALK_CLOCK_BEGINS": str(BEGINS * 10**9), "TZ": "UTC", "MALLOC_ARENA_MAX": "1", "LD_PRELOAD": str(app.home / "clock.so")}
         self.failed, self.rows, self.next, self.owner, self.whole, self.pages = [], [], CONTROL, {}, {}, {}
         self.strays, self.deals = [0, 0, 0], {}
-        self.new, self.over = [], []
+        self.new, self.over, self.tunnels = [], [], 0
         self.finished, self.played, self.stop, self.pause = 0, {}, False, threading.Event()
         self.lock, self.busy = threading.RLock(), 0
         self.flows, self.friends, self.saw, self.tables = threading.Event(), None, set(), []
@@ -633,6 +634,7 @@ def harbour(of, n):
 
     # The phone locked: for four minutes with its line held or lost, and for ten.
     for minutes, lost in ((4, n % 2), (10, True)):
+        tunnels = of.tunnels
         of.friends("sleeps", "Noa")
         of.waits(0.7)
         if lost:
@@ -645,7 +647,8 @@ def harbour(of, n):
         time.sleep(0.5)
         if of.pause.is_set():
             raise Trouble("the app is away")
-        if kept != (not lost):
+        # Where the tunnel ended meanwhile, the line was lost at another minute than this says.
+        if kept != (not lost) and of.tunnels == tunnels:
             of.shows("Noa")
             of.wrong(f"Noa's seat was {'kept' if kept else 'given up'} after {minutes} minutes, the line {'lost' if lost else 'held'}")
         if of.at_seat("Noa", 1):
@@ -862,6 +865,7 @@ def the_tunnel_ends(of):
     """The way in is gone: everybody's line drops, in the middle of whatever they do, until the app has begun its tunnel again."""
     runs, all_ = len(of.app.ran()), of.here()
     of.flows.clear()
+    of.tunnels += 1
     try:
         THIS.kills(of.app.ran()[-1])
         for who in all_:
