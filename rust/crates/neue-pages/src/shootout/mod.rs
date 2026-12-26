@@ -1627,8 +1627,12 @@ fn erased(gone: shootout_log::Erasure) -> Note {
     Note::new("Hand erased.")
         .with("Undo", move |app| {
             let failed = "The hand could not be put back";
+            // A deck that can be dealt no more leaves its hands on the page and nobody to ask.
             let its = |s: &Shootouts| {
-                s.log.as_ref().is_some_and(|log| (&log.deck, &log.opponent) == (&gone.log.deck, &gone.log.opponent))
+                s.line.is_some()
+                    && s.log
+                        .as_ref()
+                        .is_some_and(|log| (&log.deck, &log.opponent) == (&gone.log.deck, &gone.log.opponent))
             };
             let back = Arc::clone(&gone);
             let here = app.with(|s: &mut Shootouts, _| {
