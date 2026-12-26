@@ -85,6 +85,54 @@ jobs:
           test -n "$said"
           echo "$said" >> "$GITHUB_STEP_SUMMARY"
 
+  # A first sync received, a later one and a restore, whose files are flushed some together (B1239, B1264 to B1267), in both apps.
+  batch:
+    name: Cut inside a batch
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    env:
+      CARGO_INCREMENTAL: 0
+      CARGO_PROFILE_DEV_DEBUG: 0
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install the pinned toolchain
+        working-directory: rust
+        run: |
+          channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)
+          test -n "$channel"
+          until rustup toolchain install "$channel" --profile minimal --no-self-update; do [ $((tries+=1)) -lt 3 ]; sleep 30; done
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: strace, which writes down every call
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q strace
+
+      # The runner has an Android SDK, and nothing here may use or accept it.
+      - name: What is cut, built as the runner's own user
+        run: |
+          env -u ANDROID_HOME -u ANDROID_SDK_ROOT -u ANDROID_NDK_HOME -u ANDROID_NDK_ROOT \
+            tools/rewrite/fortnight.sh "$PWD/../batch-built" --build
+
+      # As root, for a folder of each worker's own at one place; in memory, for nothing here waits for a real disk.
+      - name: Every cut taken by chance, and both devices after it
+        run: |
+          code=0
+          sudo -E env -u ANDROID_HOME -u ANDROID_SDK_ROOT -u ANDROID_NDK_HOME -u ANDROID_NDK_ROOT "PATH=$PATH" "HOME=$HOME" \
+            tools/rewrite/power-cut-batch.sh /dev/shm/batch --built "$PWD/../batch-built" --most 300 > batch.txt 2>&1 || code=$?
+          cat batch.txt
+          { echo "### Ended with $code"; echo '```'; cat batch.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit $code
+
   cost:
     name: What a save costs on a Mac's disk
     runs-on: macos-15

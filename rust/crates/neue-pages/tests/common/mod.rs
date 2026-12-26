@@ -28,6 +28,7 @@ pub mod place;
 pub mod players;
 pub mod present;
 pub mod said;
+pub mod scripts;
 pub mod shootout;
 pub mod shortcut;
 pub mod steps;

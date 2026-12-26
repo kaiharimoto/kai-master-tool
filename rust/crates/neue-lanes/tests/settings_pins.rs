@@ -218,7 +218,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "h.neue.note = Note(if (full) Restores.full(decks) else \"Restored $decks decks from ${date(manifest.at)}$out$same$stays$connect\")",
             "val out = Restores.without(unread) + Restores.leftOut(unnamed, unwritten)",
             "val logs = entries.filterKeys { campaign(it) != null } + unlogged(entries.keys).associateWith { ByteArray(0) }",
-            "for ((name, data) in logs.entries + entries.entries.filter { it.key !in logs }) {",
+            "val order = logs.entries + entries.entries.filter { it.key !in logs }",
             "name !in logs && owner(name)?.let { it !in campaigns && \"ai/${SwarmPaths.log(it)}\" in logs } == true -> unwritten += name",
             "if (target.isDirectory) throw IOException(\"a folder of its name is here\")",
             "\". Its ${left.joinToString(\" and \")} could not be read, so yours stay as they were\"",

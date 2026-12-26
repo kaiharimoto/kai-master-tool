@@ -13,11 +13,14 @@ mod shelf;
 mod stores;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+pub(crate) use tests::app as app_in;
 mod window;
 
 pub use centre::*;
 
 use crate::shell::App;
+use neue_core::ai::unanswered;
 use neue_core::sync::own_place::OwnPlace;
 use neue_core::sync::sync::{SyncError, SyncReport, SyncStore};
 use neue_core::sync::sync_engine::{ManifestCache, SyncEngine};
@@ -58,6 +61,14 @@ pub fn take_over(root: &DataRoot, library: &neue_store::Database) -> Result<bool
 /// their next sync, which "removed from this computer" alone denies (B1036). Nothing while it is off.
 pub(crate) fn deletes_too(app: &App) -> &'static str {
     if on(app) { " Sync is on: it is deleted on your other devices too." } else { "" }
+}
+
+/// Whether another device wrote what is kept at `path` last, going by the word it has of when it `changed`; or while a sync is on its
+/// way may have, where nothing is known of it yet. It reads the disk.
+pub(crate) fn elsewhere(app: &App, path: &str, changed: i64) -> bool {
+    let agreed = app.folder.as_ref().and_then(memory::last_synced);
+    let known = agreed.filter(|agreed| agreed.items.0.iter().any(|(at, _)| at == path));
+    known.map_or_else(|| running(app), |agreed| unanswered::elsewhere(&agreed, path, changed))
 }
 
 /// Whose sync it is.
@@ -124,7 +135,7 @@ fn met(
     let mut state = memory::read(who.root, at, &mark, who.switched);
     let agreed = state.items.clone();
     if memory::resume(who.root, &mut state, at, &mark) {
-        items.agrees.replace(Some(mark.clone()));
+        items.agrees.replace(Some((mark.clone(), state.last_sync)));
     }
     let stores = Stores::begin(who.root, &state.items).map_err(SyncError::Said)?;
     let afresh = stores.forget_lost(&mut state);
