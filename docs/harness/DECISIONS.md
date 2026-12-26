@@ -1436,4 +1436,4 @@ decisions are at the top of each section, each with its date (UTC).
   - Mended in the Kotlin app alone: a backup made just after a web was changed had the old webs (B1244). r68a's look for its kin follows.
   - Read by the lead: a returning guest is shown no arrow of a battle that may be over; the walks' network; ten tests that a slow machine
     outran.
-  - The drafts of the next Kotlin release's notes are improve-a's. The next free number is B1251.
+  - The drafts of the next Kotlin release's notes are improve-a's. The next free number is B1257.
