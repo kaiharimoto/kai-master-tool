@@ -500,7 +500,8 @@ impl Placed {
             return;
         }
         // What only holds a press off stands before a veil, whose words these are not.
-        told.keeps |= self.press.as_ref().is_some_and(Press::holds);
+        // One with a caption is a word that says more of itself, and stands in a control as any word does.
+        told.keeps |= self.press.as_ref().is_some_and(|press| press.holds() && press.caption.is_none());
         if let Some(is) = &self.is {
             told.keeps |= matches!(is.what, What::Dialog | What::Menu);
             told.holds |= is.hands.is_some();

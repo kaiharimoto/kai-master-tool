@@ -358,3 +358,16 @@ fn a_card_shown_large_is_headed_by_its_name() {
         assert!(veil.is_none(), "{}: {veil:?}", form.name());
     }
 }
+
+/// Every board of the Mapper's library that is there to press is told as one button, the ones marked "Unbeaten" as well.
+#[test]
+fn a_board_nothing_beats_can_be_opened() {
+    let shot = common::decks::shots_of("mapper").into_iter().find(|shot| shot.name == "library").expect("the library");
+    let page = shot.scene().framed.lay_out().said();
+    let boards = page
+        .all()
+        .into_iter()
+        .filter(|said| matches!(&said.does, Does::Press(name) if name.starts_with("mapper:board:")));
+    let unbeaten: Vec<_> = boards.filter(|board| board.name.contains("Unbeaten")).map(|board| board.what).collect();
+    assert!(!unbeaten.is_empty() && unbeaten.iter().all(|what| *what == What::Button), "{unbeaten:?}");
+}
