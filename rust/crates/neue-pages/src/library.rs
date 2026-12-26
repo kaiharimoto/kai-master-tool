@@ -481,15 +481,24 @@ pub fn save_away(app: &mut App, by_hand: bool) {
     let root = app.folder.clone();
     let Some(library) = &mut app.library else { return };
     let standing = Arc::new(standing);
-    let away = Arc::clone(&standing);
+    let (away, written) = (Arc::clone(&standing), Arc::new(AtomicBool::new(false)));
+    let (writes, folder) = (Arc::clone(&written), root.clone());
     let asked = library.ask("the deck", move |library| {
         if let Err(why) = away.write(library) {
             return Err(Unsaved { why, gone: neue_store::gone(library) });
         }
-        let Some(root) = &root else { return Ok(None) };
-        away.keep_version(root);
-        Ok(neue_store::seen(root, library))
+        writes.store(true, Ordering::SeqCst);
+        Ok(folder.and_then(|root| neue_store::seen(&root, library)))
     });
+    // Its version is made of all those before it, each a file to read: whatever else is to be saved goes first.
+    if let Some(root) = root {
+        let version = Arc::clone(&standing);
+        library.ask_last(move |_| {
+            if written.load(Ordering::SeqCst) {
+                version.keep_version(&root);
+            }
+        });
+    }
     app.saving = Some(Saving { standing, asked, by_hand });
 }
 
@@ -942,10 +951,19 @@ pub fn versions(root: &DataRoot, id: &str) -> Vec<DeckVersion> {
     all
 }
 
+/// Whether the version `saved` would make is held already, by its own file alone: most saves change no card, and a deck of a year has
+/// many versions to read.
+pub(crate) fn holds(root: &DataRoot, saved: &Saved<'_>, cards: Option<deck_versions::Cards<'_, '_>>) -> bool {
+    let print = neue_core::ai::evidence::ledger::fingerprint(saved.deck, cards);
+    let text = root.read(&deck_versions::path(saved.deck_id, &print)).ok();
+    let held = text.and_then(|text| deck_versions::decode(&String::from_utf8(text).ok()?));
+    held.is_some_and(|held| held.print == print)
+}
+
 /// A save's version kept, when its cards changed by card (`DeckVersionStore.record`). Whether one was. A deck with no Main
 /// Deck has none.
 pub fn record(root: &DataRoot, saved: &Saved<'_>, cards: Option<deck_versions::Cards<'_, '_>>) -> bool {
-    if saved.deck.main.is_empty() {
+    if saved.deck.main.is_empty() || holds(root, saved, cards) {
         return false;
     }
     let Some(made) = deck_versions::next(&versions(root, saved.deck_id), saved, cards) else { return false };

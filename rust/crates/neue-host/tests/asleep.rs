@@ -552,3 +552,45 @@ fn a_duplicate_deleted_at_once_is_gone() {
     assert!(!desk.says("Duplicated"));
     assert!(library::versions(&desk.root, &copy).is_empty());
 }
+
+/// A deck of many versions on a slow drive: the next is made of them all, and neither the deck nor the settings wait for that.
+#[test]
+fn a_version_holds_up_neither_the_deck_nor_the_settings() {
+    let mut desk = Desk::new();
+    desk.adds(900_000_001);
+    desk.host.app.update_settings(|s| s.scale = 1.25);
+    desk.host.keeps_slowly(FRAME);
+    let (goes, held) = std::sync::mpsc::channel::<()>();
+    desk.adds(900_000_003);
+    desk.host.app.update_settings(|s| s.scale = 1.1);
+    let library = desk.host.app.library.as_mut().expect("one");
+    // The rest is asked before it is begun.
+    library.ask_each(|_| std::thread::sleep(Duration::from_millis(300)));
+    library.ask_last(move |_| held.recv_timeout(LONG).expect("it goes on"));
+    let last = desk.host.last.clone();
+    let looks = std::thread::Builder::new()
+        .spawn(move || {
+            // All that is owed is kept while the version waits.
+            let until = Instant::now() + LONG;
+            let mut seen = false;
+            while Instant::now() < until {
+                let words = last.words();
+                seen |= !words.is_empty();
+                if seen && words.is_empty() {
+                    break;
+                }
+                std::thread::yield_now();
+            }
+            let words = last.words();
+            goes.send(()).expect("it waits");
+            (seen, words)
+        })
+        .expect("begun");
+    desk.host.keeps_first();
+    assert_eq!(looks.join().expect("over"), (true, String::new()));
+    let id = desk.host.app.builder.deck_id.clone().expect("its id");
+    assert_eq!(desk.stored(&id), desk.host.app.builder.deck);
+    let print = |v: &neue_core::deck::deck_versions::DeckVersion| v.main.len();
+    let lengths: Vec<usize> = library::versions(&desk.root, &id).iter().map(print).collect();
+    assert!(lengths.contains(&desk.host.app.builder.deck.main.len()), "and its version is made: {lengths:?}");
+}

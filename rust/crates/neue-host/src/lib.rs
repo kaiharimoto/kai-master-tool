@@ -1390,14 +1390,7 @@ impl Host {
     /// The app is closing: the deck and the settings are asked of the library's thread, and whether that takes longer than `at_most`,
     /// so that the person can be told ([`last::SLOW`]) before [`Host::keeps_first`] waits for it with the window standing still.
     pub fn keeps_slowly(&mut self, at_most: Duration) -> bool {
-        self.follow();
-        if let Some(library) = &mut self.app.library {
-            library.waits_once();
-        }
-        if self.app.builder.prefs.auto_save {
-            self.save_away();
-        }
-        self.keep_away();
+        self.asks_to_keep();
         let slow = self.app.library.as_ref().is_some_and(|library| !library.settled_within(at_most));
         if slow {
             self.app.note(last::SLOW.to_string());
@@ -1406,11 +1399,23 @@ impl Host {
         slow
     }
 
+    /// The deck, where Auto save owes it, and the settings asked of the library's thread, before whatever can wait there.
+    fn asks_to_keep(&mut self) {
+        self.follow();
+        if let Some(library) = &mut self.app.library {
+            library.waits_once();
+        }
+        if self.app.builder.prefs.auto_save {
+            self.save_away();
+        }
+        self.keep_away();
+    }
+
     /// The deck saved where Auto save owes it or the person had asked, one that is not in the library then copied, and the settings:
     /// in that order, before anything else as the app closes, which may take its time or fail, and once more after it.
     pub fn keeps_first(&mut self) {
         let last = self.last.clone();
-        self.follow();
+        self.asks_to_keep();
         let library = self.app.library.is_some();
         // One the person asked for is on its way, whatever Auto save says.
         let asked = neue_pages::library::being_saved(&self.app);
@@ -1428,10 +1433,21 @@ impl Host {
         }
         last.at("the deck");
         if let Some(library) = &mut self.app.library {
-            library.waits_once();
-            library.settle();
+            library.settle_first();
         }
         self.hears();
+        // What came of them is known, whatever is still to be done there.
+        if !owes_deck(&self.app) {
+            last.done(last::DECK, false);
+        }
+        if !settings(self) {
+            last.done(last::SETTINGS, false);
+        }
+        last.at("the versions of the decks");
+        if let Some(library) = &self.app.library {
+            library.settle();
+        }
+        last.at("the deck");
         if self.app.builder.prefs.auto_save {
             self.save();
         }
