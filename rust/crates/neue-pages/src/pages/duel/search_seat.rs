@@ -718,6 +718,7 @@ impl Duels {
                 }
                 Came::Died(why) => self.unsaid.push(format!("The search failed: {why}")),
                 Came::Over => {
+                    self.move_over();
                     let was = self.search.cue.take().filter(|c| !c.gone).map(|c| c.at);
                     self.search.thinking = false;
                     // Nothing made: the same table is not cued again until it moves. One turned off meanwhile was told so and
@@ -1064,6 +1065,19 @@ mod tests {
             assert_eq!(duels.carried_to(&position(asked, among)), settled);
         }
         assert_eq!(duels.carried_to(&position(card, vec![FaceUpDef])), None, "once");
+        // A zone it takes in one position only has no question after it.
+        duels.ask_for(
+            Decision::Zone {
+                among: vec![to],
+                card: Some(card),
+                positions: vec![FaceUpAtk],
+                effect: None,
+                closed: Vec::default(),
+            },
+            0,
+        );
+        assert!(duels.place_in(&app, 0));
+        assert_eq!(duels.carried_to(&position(card, vec![FaceUpAtk, FaceUpDef])), None);
         // Nor another effect's question of that card, nor one asked once the table has moved.
         let places = |duels: &mut Duels| {
             duels.ask_for(zone(card), 0);

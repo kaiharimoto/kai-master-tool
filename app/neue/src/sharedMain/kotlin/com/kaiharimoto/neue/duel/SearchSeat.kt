@@ -125,6 +125,7 @@ class SearchSeat internal constructor(private val h: NeueHolders) {
                 if (run == mine) {
                     still = at.takeIf { door?.left != true && d.game?.let { now -> TableCue.looked(now, kind) } == at }
                     thinking = false
+                    d.shortcutPart.moveOver()
                 }
             }
         }
@@ -152,6 +153,7 @@ class SearchSeat internal constructor(private val h: NeueHolders) {
         job?.cancel()
         job = null
         thinking = false
+        h.duel.shortcutPart.moveOver()
     }
 }
 

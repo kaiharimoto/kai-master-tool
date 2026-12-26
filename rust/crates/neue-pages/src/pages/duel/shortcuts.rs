@@ -374,13 +374,20 @@ impl Duels {
         among.iter().position(|p| *card == put && *effect == by && *p == chosen).map(|i| vec![index(i)])
     }
 
+    /// `moveOver()`: the other seat's move is over, and what was chosen inside it answers nothing any more.
+    pub(super) fn move_over(&mut self) {
+        self.choice.carried = None;
+    }
+
     /// `answerForeign(a)`: the other seat's move answered, or its choice let go, when one of its stands.
     fn answer_another(&mut self, a: Option<&[i32]>) -> bool {
         if !self.choosing().is_some_and(|c| c.another) {
             return false;
         }
         self.choice.carried = match (self.choosing().map(|c| &c.question), self.choice.settles, a) {
-            (Some(Decision::Zone { card: Some(card), effect, .. }), Some(position), Some(_)) => {
+            (Some(Decision::Zone { card: Some(card), effect, positions, .. }), Some(position), Some(_))
+                if positions.len() > 1 =>
+            {
                 Some((*card, effect.clone(), position))
             }
             _ => None,
