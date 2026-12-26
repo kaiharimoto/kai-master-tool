@@ -472,19 +472,38 @@ impl Swarms {
         // The planner on the first step of the keeper's order that answers, once a cycle: remembered in the log, so that a
         // restart does not ask it again.
         let planned = self.log_known(&c.id)?.iter().any(|e| e.kind == kinds::PLANNED && e.cycle == cycle);
-        let decider = self.decider(c);
-        if decider.is_none() && !planned {
-            let why = NO_PLANNER.to_string();
-            self.append(&c.id, CampaignEntry { why, cycle, ..self.entry(kinds::BOARD) })?;
-        }
-        if let Some(on) = decider.filter(|_| !planned && !self.reviewing(&c.id)) {
+        let mut tried: Vec<String> = Vec::new();
+        while !planned && !self.reviewing(&c.id) {
+            let Some(on) = self.decider(c, &tried) else {
+                let why = NO_PLANNER.to_string();
+                self.append(&c.id, CampaignEntry { why, cycle, ..self.entry(kinds::BOARD) })?;
+                break;
+            };
             // In the log before it is asked: on a disk that takes nothing no model is paid for an answer nobody could keep.
             let why = "the planner is asked".to_string();
             self.append(&c.id, CampaignEntry { why, cycle, ..self.entry(kinds::BOARD) })?;
             let board = GapBoard { parts: gap_board::rows(&parts, &ratings), ..GapBoard::default() };
-            let estimates = self.plan(c, (&parts, &ratings), &board, &on, stop)?;
-            if !estimates.is_empty() {
-                ratings = self.rate(c, &parts, &estimates);
+            let why = match self.plan(c, (&parts, &ratings), &board, &on, stop)? {
+                Ok(estimates) => {
+                    if !estimates.is_empty() {
+                        ratings = self.rate(c, &parts, &estimates);
+                    }
+                    break;
+                }
+                Err(why) => why,
+            };
+            // It could not be asked there: said, out for everybody where its account or its key is why, and the next is asked (B486).
+            let now = self.now();
+            if let Some(out) = decisions::outage(&decisions::ended(&why, false, None, now)) {
+                held(&self.0.campaigns.out_until).insert(on.id.clone(), (now.wrapping_add(PATIENCE_MS), out));
+            }
+            let why = if kotlin::is_blank(&why) { "no reason was given" } else { &why };
+            let why = short(&format!("the planner could not be asked: {why}"));
+            let line = CampaignEntry { connection: on.id.clone(), why, cycle, ..self.entry(kinds::BOARD) };
+            self.append(&c.id, line)?;
+            tried.push(on.id);
+            if !self.may_step(c) {
+                break;
             }
         }
         for p in &parts {
@@ -501,11 +520,12 @@ impl Swarms {
         Ok(self.write_progress(c, true)?)
     }
 
-    /// The first connection of the keeper's order that answers now, on the step's own model when it pins one.
-    fn decider(&self, c: &Campaign) -> Option<AiConnection> {
+    /// The first connection of the keeper's order that answers now and was not `tried`, on the step's own model when it pins one.
+    fn decider(&self, c: &Campaign, tried: &[String]) -> Option<AiConnection> {
         let all = self.connections();
         let conns: Vec<Conn> = all.iter().map(conn).collect();
-        let out = self.out_now();
+        let mut out = self.out_now();
+        out.extend_from_slice(tried);
         match failover::choose(&self.order(c, "keeper"), &conns, &out, false, &|_| true) {
             Choice::On { step, conn, .. } => {
                 all.into_iter().find(|c| c.id == conn.id).map(|on| pinned(on, &step.model))
