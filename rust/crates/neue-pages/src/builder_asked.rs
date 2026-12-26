@@ -448,8 +448,7 @@ fn differences(asked: &Asked, part: &Part) -> Vec<String> {
         let mut played = (part.begins)(asked, usize::try_from(number(&script["on"])).expect("a deck"));
         let steps = script["steps"].as_array().expect("steps");
         // Where answers are written (`NEUE_ANSWERS_WRITE=1`), it is played to its end for that.
-        let kotlin = "neue/src/jvmTest/kotlin/com/kaiharimoto/neue/builder/BuilderFixtureTest.kt";
-        if let Some(mut own) = Written::of(&asked.file, kotlin, script, &[]) {
+        if let Some(mut own) = Written::of(&asked.file, "builder/BuilderFixtureTest.kt", script, &[]) {
             own.begins(&steps[0], (part.leaves)(&mut played));
             for (n, step) in steps.iter().enumerate().skip(1) {
                 let answer = (part.does)(&mut played, &step[0]);

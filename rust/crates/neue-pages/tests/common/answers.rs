@@ -143,6 +143,11 @@ pub fn redrawn_whole(theirs: &Picture, ours: &Picture) -> Option<String> {
     redrawn(theirs, ours, [0, 0, theirs.width() as i32, theirs.height() as i32], &[])
 }
 
+/// The test of `:neue`'s own that `name` is.
+pub fn kotlin_s(name: &str) -> PathBuf {
+    repository().join("app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue").join(name)
+}
+
 /// Writes the picture `file`, which no words are kept of, where answers are written and it `differs`; whether answers are written.
 pub fn alone(file: &Path, differs: bool, drawn: &Picture) -> bool {
     if writing() && (differs || asked("NEUE_ANSWERS_ALL").is_some()) {

@@ -654,8 +654,7 @@ const LISTS: &[&str] = &["words", "events", "games"];
 /// The first difference of a script; none where the page did as Kotlin's, nor where answers are written (`NEUE_ANSWERS_WRITE=1`),
 /// which it is played to its end for.
 pub fn difference(played: &mut impl Plays, script: &Value) -> Option<String> {
-    let kotlin = "neue/src/jvmTest/kotlin/com/kaiharimoto/neue/pages/PageFixtureTest.kt";
-    if let Some(mut own) = Written::of(&played.steps().file, kotlin, script, LISTS) {
+    if let Some(mut own) = Written::of(&played.steps().file, "pages/PageFixtureTest.kt", script, LISTS) {
         for (n, line) in script["steps"].as_array().expect("steps").iter().enumerate() {
             if n == 0 {
                 own.begins(line, played.left());
