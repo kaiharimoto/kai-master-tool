@@ -21,7 +21,7 @@ use neue_host::panics;
 use neue_host::session_end;
 use neue_profile::DataRoot;
 
-use crate::{memory, versions};
+use crate::{last_resort, memory, versions};
 
 /// What the hook writes a crash with.
 struct Keeper {
@@ -164,25 +164,19 @@ pub fn closed(last: &Last) {
     last.at("the program's end");
 }
 
-/// The close begins. Whatever it waits for that never answers, the process ends (B1181).
-pub fn ends_whatever_stands(last: &Last) {
-    last.looks_on(
-        |words| {
-            // For whoever started it from a terminal: the log lies in the folder that does not answer.
-            eprintln!("closed{words}");
-            if let Some(keeper) = KEEPER.get() {
-                keeper.health.closed(words);
-            }
-        },
-        || {
-            // What is run as a program ends may stand as well.
-            let _ = thread::Builder::new().name("the end".into()).spawn(|| {
-                thread::sleep(std::time::Duration::from_secs(2));
-                std::process::abort();
-            });
-            std::process::exit(0);
-        },
-    );
+/// The close came to no end of its own, and `words` say what it leaves: a deck still nowhere copied as a crash's is, and the log's last
+/// line.
+pub fn left(words: &str) {
+    // For whoever started it from a terminal: the log lies in the folder that does not answer.
+    eprintln!("closed{words}");
+    if last_resort::last().owes_a_deck()
+        && let Some(standing) = STANDING.get()
+    {
+        standing.copy();
+    }
+    if let Some(keeper) = KEEPER.get() {
+        keeper.health.closed(words);
+    }
 }
 
 /// The page in view is `title` now.

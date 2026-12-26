@@ -54,7 +54,6 @@ impl Desk {
         hold_still(&mut host.app, true);
         host.set_window(1600, 900, 1.0);
         host.app.library.as_deref().expect("one").busy_timeout(Duration::from_mins(5)).expect("set");
-        host.waits_for_no_disk();
         host.lay_out().expect("a page");
         let mut desk = Desk { root, host, _dir: dir };
         desk.settles();

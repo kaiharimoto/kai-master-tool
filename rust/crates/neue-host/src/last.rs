@@ -14,8 +14,15 @@ pub const LIMIT: Duration = Duration::from_secs(15);
 pub const TAKES: Duration = Duration::from_secs(45);
 /// How often it is looked at. What is counted is looks, so that a computer put to sleep meanwhile has used up nothing.
 const LOOKS: Duration = Duration::from_millis(100);
-/// How long the last line may take: it goes to the same folder.
-const SAYS: Duration = Duration::from_secs(1);
+/// How long the last line may take, and the deck's copy before it: they go to the same folder.
+const SAYS: Duration = Duration::from_secs(3);
+
+/// The deck, by the name the last line gives it.
+pub const DECK: &str = "the deck";
+/// Its copy, where Auto save is off and nobody saved it.
+pub const COPY: &str = "the copy of a deck nobody saved";
+/// The settings, and what Prep and a web were typed.
+pub const SETTINGS: &str = "the settings";
 
 /// How far the close has come, told by the window's thread and looked at by another.
 #[derive(Clone, Default)]
@@ -27,6 +34,8 @@ struct Told {
     at: &'static str,
     turn: usize,
     limit: Duration,
+    /// Somebody looks on already.
+    watched: bool,
     /// What is still to be written, and what the disk refused.
     owed: Vec<&'static str>,
     refused: Vec<&'static str>,
@@ -67,6 +76,13 @@ impl Last {
         }
     }
 
+    /// Whether the deck is still nowhere but in memory, as far as the close has come.
+    pub fn owes_a_deck(&self) -> bool {
+        let told = self.told();
+        // A window's thread that was stuck before the close never came to say what it owes.
+        told.turn < 2 || told.owed.iter().any(|what| [DECK, COPY].contains(what))
+    }
+
     /// What the log's last line says of it: nothing where all was kept.
     pub fn words(&self) -> String {
         let told = self.told();
@@ -88,6 +104,10 @@ impl Last {
     /// Looks on from now, on a thread of its own: where a step takes longer than it may, `says` is given the words for the last
     /// line and `ends` ends the process, whether they could be written or not. It goes on until the process is over.
     pub fn looks_on(&self, says: impl FnOnce(&str) + Send + 'static, ends: impl FnOnce() + Send + 'static) {
+        // By the system's word and then by the window: once is enough.
+        if std::mem::replace(&mut self.told().watched, true) {
+            return;
+        }
         self.at("the start of the close");
         let last = self.clone();
         // Where there is no thread to be had the close takes as long as it takes, as it did.
@@ -126,7 +146,12 @@ mod tests {
     fn the_last_line_names_what_was_not_kept() {
         let last = Last::default();
         assert_eq!(last.words(), "");
+        assert!(last.owes_a_deck(), "a window stuck before its close never says what it owes");
+        last.at("the start of the close");
+        last.at("the deck");
+        assert!(!last.owes_a_deck());
         last.owes("the deck");
+        assert!(last.owes_a_deck());
         last.owes("the deck");
         last.owes("the duel");
         last.at("the deck");
@@ -135,7 +160,7 @@ mod tests {
         // Written after all, with the second try.
         last.done("the deck", false);
         last.done("the duel", false);
-        assert_eq!(last.words(), "");
+        assert!(last.words().is_empty() && !last.owes_a_deck());
         last.at("the trainer");
         assert_eq!(last.stood(), " \u{b7} ended while it waited for the trainer");
     }

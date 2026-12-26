@@ -4,7 +4,7 @@
 use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use neue_core::model::card::CardId;
 use neue_host::{Host, builder, seed};
@@ -161,6 +161,7 @@ fn prep_and_webs_that_could_not_be_read_are_never_written_over() {
     drop(other);
     host.app.with(|prep: &mut Prep, app| prep.new_event(app));
     host.app.with(|webs: &mut Webs, app| webs.create(app, "Hill"));
+    turn(&mut host);
     let library = neue_store::open(&root).expect("opened");
     let events = prefs::prep(&library).expect("read").value.events.len();
     let webs = prefs::webs(&library).expect("read").value.webs;
@@ -305,6 +306,7 @@ fn prep_and_webs_that_could_not_be_written_are_said_once_and_written_later() {
     let other = held(&root);
     host.app.with(|prep: &mut Prep, app| prep.new_event(app));
     host.app.with(|webs: &mut Webs, app| webs.create(app, "Lake"));
+    turn(&mut host);
     assert!(says(&mut host, "not saved"));
     host.keep_settings();
     // Said once, though each is tried again: the note put away does not come back.
@@ -389,6 +391,15 @@ fn a_library_that_is_busy_or_newer_is_left_where_it_is() {
     assert!(!files(&root).iter().any(|name| name.contains(".damaged-")));
 }
 
+/// The window's look, what it asked of the library's thread written, and heard of.
+fn turn(host: &mut Host) -> Option<Instant> {
+    host.tick();
+    if let Some(library) = &host.app.library {
+        library.settle();
+    }
+    host.tick()
+}
+
 /// With Auto save off a save that failed is the person's to ask for again: what stands on the builder later was never asked for.
 #[test]
 fn a_save_by_hand_that_failed_is_not_made_later_unasked() {
@@ -399,15 +410,21 @@ fn a_save_by_hand_that_failed_is_not_made_later_unasked() {
     let other = held(&root);
     change(&mut host);
     host.edited(Outcome { edited: true, save: true, ..Outcome::default() });
+    turn(&mut host);
     let shown = host.lay_out().expect("a page").placed.readings();
     let told: Vec<&str> = shown.iter().map(|r| r.value.as_str()).filter(|words| words.contains("not saved")).collect();
     assert!(told.iter().any(|words| words.contains("Save it again")), "the person is told what to do: {told:?}");
     // The note's own end is a time the window looks again at too.
     host.app.notes = neue_pages::shell::Notes::default();
     host.invalidate();
-    let soon = std::time::Instant::now() + Duration::from_mins(1);
-    assert!(host.tick().is_none_or(|at| at > soon) && host.app.builder.dirty, "nothing is written unasked");
+    // The library lets everybody write again, and longer than Auto save waits goes by.
     drop(other);
+    for _ in 0..2 {
+        turn(&mut host);
+        std::thread::sleep(neue_host::AUTO_SAVE + Duration::from_millis(50));
+    }
+    let soon = std::time::Instant::now() + Duration::from_mins(1);
+    assert!(turn(&mut host).is_none_or(|at| at > soon) && host.app.builder.dirty, "nothing is written unasked");
 }
 
 /// No backup is put back while a duel is played with another device, and what else writes its files leaves the duel and its line.

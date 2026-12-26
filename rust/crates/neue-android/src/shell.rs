@@ -207,12 +207,11 @@ fn picks_up(host: &mut Host, root: Option<&DataRoot>, began: &Began) {
     crashes::copies(host.standing());
 }
 
-/// What is done beside the window wakes it, and the library is written there.
+/// What is done beside the window wakes it.
 fn woken(host: &mut Host) {
     host.app.waker.bind(platform::wake);
     neue_host::background::HERE.wakes(host.app.waker.clone());
     host.app.builder.away = Some(host.app.waker.clone());
-    host.waits_for_no_disk();
 }
 
 /// The app's thread, from `android_main` to the activity's end.

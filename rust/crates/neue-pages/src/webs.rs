@@ -568,6 +568,11 @@ pub fn owed(app: &App) -> bool {
     app.held::<Webs>().is_some_and(|of| of.typed || of.writing.is_some())
 }
 
+/// Whether a write is under way.
+pub fn writes(app: &App) -> bool {
+    app.held::<Webs>().is_some_and(|of| of.writing.is_some())
+}
+
 /// What came of a write that was under way, and whether any is still.
 pub fn hear(app: &mut App) -> bool {
     if app.held::<Webs>().is_none_or(|webs| webs.writing.is_none()) {

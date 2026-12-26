@@ -13,6 +13,7 @@ mod beside;
 mod crashes;
 mod icon;
 mod keys;
+mod last_resort;
 mod launch;
 mod left_tunnel;
 mod lounge;
@@ -47,7 +48,6 @@ use neue_host::companion::Matches;
 use neue_host::fullscreen::FullScreen;
 use neue_host::guard::Guard;
 use neue_host::health::Memory;
-use neue_host::last::Last;
 use neue_host::{Host, Leaves};
 use neue_kit::fonts::Fonts;
 use neue_kit::kit::Kit;
@@ -521,6 +521,7 @@ impl App {
         self.wear_mark();
         let Some(shown) = &self.shown else { return };
         shown.window.set_visible(true);
+        last_resort::puts_away(&shown.window);
         if let Some(rate) = shown.window.current_monitor().and_then(|screen| screen.refresh_rate_millihertz()) {
             self.host.set_frames(f64::from(rate) / 1_000.0);
         }
@@ -867,6 +868,7 @@ fn hosted(
         crashes::event(words);
     });
     let mut host = Host::new(fonts.clone(), loaded, pictures, say);
+    host.last = last_resort::last();
     let answers = proxy.clone();
     host.set_system(Box::new(system::Desk::new(move |answer| {
         // The window may have closed; then there is no one to tell.
@@ -883,7 +885,6 @@ fn hosted(
     });
     neue_host::background::HERE.wakes(host.app.waker.clone());
     host.app.builder.away = Some(host.app.waker.clone());
-    host.waits_for_no_disk();
     backups::began(&mut host.app, began);
     if let Some(trace) = crashed {
         host.app.notes.say(neue_host::crash::note(trace));
@@ -1183,8 +1184,8 @@ impl ApplicationHandler<AppEvent> for Preview {
     }
 
     fn exiting(&mut self, _event_loop: &ActiveEventLoop) {
-        let last = self.app.as_ref().map_or_else(Last::default, |app| app.host.last.clone());
-        crashes::ends_whatever_stands(&last);
+        last_resort::begin();
+        let last = last_resort::last();
         if let Some(app) = &mut self.app {
             app.host.keeps_first();
         }
@@ -1320,7 +1321,7 @@ fn main() -> std::process::ExitCode {
     let before = before.map(|root| crashes::begun(root, VERSION, &updates::system(VERSION))).unwrap_or_default();
     if own.is_some_and(|root| versions::puts_back(&root, VERSION, &launch::Launches::new(root.clone()))) {
         // A script waits for this program to go, and starts the version before it.
-        crashes::closed(&Last::default());
+        crashes::closed(&last_resort::last());
         return std::process::ExitCode::SUCCESS;
     }
     let Some(mut event_loop) = early.or_else(event_loop) else {
@@ -1422,6 +1423,8 @@ fn stops_when_asked(proxy: EventLoopProxy<AppEvent>) {
     // Where it cannot be started the system ends the process itself, as it would have.
     let _ = std::thread::Builder::new().name("the closing line".into()).spawn(move || {
         for _ in signals.forever() {
+            // The window's thread may be held already, and never come to its own.
+            last_resort::begin();
             if proxy.send_event(AppEvent::Stopped).is_err() {
                 return;
             }
@@ -1645,7 +1648,7 @@ mod tests {
         );
         let exiting = own().split("    fn exiting(").nth(1).expect("it ends");
         let at = |what: &str| exiting.find(what).expect("it is there");
-        assert!(at("ends_whatever_stands(") < at("keeps_first();") && at("keeps_first();") < at("quitting();"));
+        assert!(at("last_resort::begin();") < at("keeps_first();") && at("keeps_first();") < at("quitting();"));
         let (before, after) = closing.split_once("self.host.closing();").expect("what is owed is kept");
         for shut in ["study::shut(", "browser::close_all(", "lab::shut(", "seminars::shut(", "hands::shut("] {
             assert!(before.contains(shut) && !after.contains(shut), "{shut}: {closing}");

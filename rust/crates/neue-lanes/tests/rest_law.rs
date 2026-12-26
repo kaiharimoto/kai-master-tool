@@ -98,7 +98,11 @@ const SLEEPS: &[(&str, usize, &str)] = &[
     ("neue-ai/src/swarm/mod.rs", 1, "for its turn, until whoever has it is done or it is stopped itself"),
     ("neue-ai/src/talks.rs", 1, "for the conversations' files as the app closes, a few seconds at most"),
     ("neue-android/src/fetch.rs", 1, "between two requests, no faster than the site allows"),
-    ("neue-app/src/crashes.rs", 1, "once, for the process to end by itself as it was told to, before it is cut off"),
+    (
+        "neue-app/src/last_resort.rs",
+        2,
+        "once, for the window to be put away and for Windows to end the process, as the app ends",
+    ),
     ("neue-app/src/pictures.rs", 1, "between two requests, no faster than the site allows"),
     ("neue-app/src/waiting.rs", 1, "once, for the first copy to be done before a window is made for it"),
     (

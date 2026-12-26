@@ -391,6 +391,7 @@ impl Host {
             other: None,
         };
         host.sees();
+        host.waits_for_no_disk();
         host
     }
 
@@ -1357,8 +1358,6 @@ impl Host {
     pub fn closing(&mut self) {
         self.keeps_first();
         let last = self.last.clone();
-        last.at("the copy of a deck nobody saved");
-        self.copy_unsaved();
         let duel = |app: &App| app.held::<Duels>().is_some_and(Duels::unsaved);
         let slides = |app: &App| app.held::<Presentations>().is_some_and(Presentations::unsaved);
         for (what, owed) in [("the duel", duel(&self.app)), ("the slides", slides(&self.app))] {
@@ -1380,32 +1379,38 @@ impl Host {
         self.keeps_first();
     }
 
-    /// The deck, where Auto save owes it, and the settings: before anything else as the app closes, which may take its time or fail,
-    /// and once more after it.
+    /// The deck saved where Auto save owes it or the person had asked, one that is not in the library then copied, and the settings:
+    /// in that order, before anything else as the app closes, which may take its time or fail, and once more after it.
     pub fn keeps_first(&mut self) {
         let last = self.last.clone();
         self.follow();
-        let deck = |host: &Host| host.app.builder.prefs.auto_save && host.app.library.is_some() && owes_deck(&host.app);
-        let settings = |host: &Host| host.owed != (false, false) || webs::owed(&host.app) || prep::owed(&host.app);
+        let library = self.app.library.is_some();
         // One the person asked for is on its way, whatever Auto save says.
         let asked = neue_pages::library::being_saved(&self.app);
-        if deck(self) || asked {
-            last.owes("the deck");
-        }
-        if settings(self) || self.keeping.is_some() {
-            last.owes("the settings");
+        let deck = library && owes_deck(&self.app) && (self.app.builder.prefs.auto_save || asked);
+        let copy = !deck && self.app.folder.is_some() && owes_deck(&self.app);
+        let settings = |host: &Host| host.owed != (false, false) || webs::owed(&host.app) || prep::owed(&host.app);
+        let waits = settings(self) || self.keeping.is_some();
+        for (what, owed) in [(last::DECK, deck), (last::COPY, copy), (last::SETTINGS, waits)] {
+            if owed {
+                last.owes(what);
+            }
         }
         last.at("the deck");
+        if let Some(library) = &self.app.library {
+            library.settle();
+        }
+        self.hears();
         if self.app.builder.prefs.auto_save {
             self.save();
         }
-        if !asked {
-            last.done("the deck", deck(self));
-        }
+        last.done(last::DECK, deck && owes_deck(&self.app) && (self.app.builder.prefs.auto_save || self.told.0));
+        last.at("the copy of a deck nobody saved");
+        self.copy_unsaved();
+        last.done(last::COPY, false);
         last.at("the settings");
         self.keep_settings();
-        last.done("the deck", deck(self) || (asked && self.told.0));
-        last.done("the settings", settings(self));
+        last.done(last::SETTINGS, settings(self));
     }
 
     /// The app out of sight on a phone (`MainActivity.onStop`), which may end it there and not say so: what is owed is written,
@@ -1545,9 +1550,9 @@ impl Host {
         self.looked = Instant::now();
     }
 
-    /// The library is written by a thread of its own from here on, and what the window reads for a page by itself is asked there, so
-    /// that no disk holds the window: a desk's and a phone's, once they can be woken.
-    pub fn waits_for_no_disk(&mut self) {
+    /// The library is written by a thread of its own, and what the window reads for a page by itself is asked there, so that no disk
+    /// holds the window: every host's, a desk's, a phone's and a test's alike.
+    fn waits_for_no_disk(&mut self) {
         let waker = self.app.waker.clone();
         if let Some(library) = &mut self.app.library {
             library.goes_away(move || waker.wake());
@@ -1579,7 +1584,12 @@ impl Host {
         if let Some(heard) = neue_pages::library::heard(&mut self.app) {
             self.deck_saved(heard);
         }
+        let was = webs::writes(&self.app) || prep::writes(&self.app);
         let under_way = webs::hear(&mut self.app) | prep::hear(&mut self.app);
+        // One that failed is said on the window, which nothing else may draw again for an hour.
+        if was && !under_way {
+            self.invalidate();
+        }
         // What the disk refused of them is still owed, and tried again as the settings are; at once where a drive is back.
         if !under_way && (prep::typed(&mut self.app) | webs::typed(&mut self.app)) {
             self.keep_at = Some(
