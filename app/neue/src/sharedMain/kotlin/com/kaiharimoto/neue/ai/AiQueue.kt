@@ -12,7 +12,7 @@ import com.kaiharimoto.neue.Note
 // and `AiState.inFlight` (what a run took and has not shown yet).
 
 /** A message the person sent while Ai worked: its words and pictures, waiting in order. */
-class QueuedMessage(val id: Long, val text: String, val pictures: List<Attachment> = emptyList()) {
+class QueuedMessage(val id: Long, val text: String, val pictures: List<Attachment> = emptyList(), val at: Long = System.currentTimeMillis()) {
     /** Read mid-run, or only sent when the answer lands: a message with pictures waits (no wire takes them with results). */
     val midRun: Boolean get() = pictures.isEmpty()
 }
@@ -36,6 +36,7 @@ fun AiState.submit(text: String) {
     queued = queued + QueuedMessage(++queuedIds, words, pictures)
     draft = ""
     attached = emptyList()
+    // On the disk as it is queued: the app may be ended before Ai reads it (B1273).
     keepUnsent()
     focusTick++
 }
@@ -46,12 +47,14 @@ fun AiState.editQueued(id: Long) {
     queued = queued.filter { it.id != id }
     draft = listOf(draft.trim(), m.text).filter { it.isNotEmpty() }.joinToString("\n")
     attachAll(m.pictures)
+    keepUnsent()
     focusTick++
 }
 
 /** A queued message taken off the queue, unsent. */
 fun AiState.removeQueued(id: Long) {
     queued = queued.filter { it.id != id }
+    keepUnsent()
 }
 
 /**

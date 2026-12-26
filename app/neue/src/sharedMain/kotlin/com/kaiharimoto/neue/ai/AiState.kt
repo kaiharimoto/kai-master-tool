@@ -40,6 +40,7 @@ import com.kaiharimoto.mastertool.core.ai.Part
 import com.kaiharimoto.mastertool.core.ai.ToolSpec
 import com.kaiharimoto.mastertool.core.async.Background
 import com.kaiharimoto.mastertool.core.ai.WorkNotice
+import com.kaiharimoto.mastertool.core.ai.Unsent
 import com.kaiharimoto.mastertool.core.ai.avatar.AiSignals
 import com.kaiharimoto.mastertool.core.ai.avatar.AvatarPlay
 import com.kaiharimoto.mastertool.core.ai.avatar.Expression
@@ -306,9 +307,9 @@ class AiState(internal val h: NeueHolders) {
     /** What was half written when the app was last left, until its conversation is opened (B790). */
     internal val unsent = files.unsent()
 
-    /** The words that waited for the conversation [id] back in the box. Where that holds others now, they go on waiting. */
-    internal fun givesBack(id: String?) {
-        if (draft.isBlank()) unsent.take(id)?.let { draft = it }
+    /** The words that waited for the conversation [id], which says [turns], back in the box. Where that holds others now, they go on waiting. */
+    internal fun givesBack(id: String?, turns: List<ChatTurn> = emptyList()) {
+        if (draft.isBlank()) unsent.take(id, turns)?.let { draft = it }
     }
 
     /** The app is out of sight on a phone, or closing: what is half written is kept until it is back (B790). False where it could not be. */
@@ -317,7 +318,9 @@ class AiState(internal val h: NeueHolders) {
         if (h.desktop != null) return true
         // One with nothing said in it is kept nowhere, and is not there to be opened again.
         val id = session?.takeIf { it.turns.isNotEmpty() }?.id
-        val all = unsent.toKeep(id, draft) ?: return true
+        // What waits while Ai works too, and what its run took and has not told yet (B1273).
+        val waiting = (inFlight.flatten() + queued).map { Unsent.Waiting(it.at, it.text) }
+        val all = unsent.toKeep(id, draft, waiting) ?: return true
         return runCatching { files.keepUnsent(all) }.onSuccess { unsent.kept(all) }
             .onFailure { DiagnosticLog.event("what was half written to Ai was not kept (${it::class.simpleName})") }.isSuccess
     }
@@ -1037,7 +1040,7 @@ class AiState(internal val h: NeueHolders) {
         session?.takeIf { it.id != id }?.let(::reflect)
         stored(id)?.let {
             session = it
-            givesBack(it.id)
+            givesBack(it.id, it.turns)
             problem = null
             // Its crew as the app left it (O.2b): agents the app closed under, stopped, each with Go on.
             crews.restore(it.id)
