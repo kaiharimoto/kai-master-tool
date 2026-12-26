@@ -19,6 +19,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.kaiharimoto.mastertool.core.model.Card
@@ -53,23 +56,34 @@ private val READ_LYING = 88.dp
  * reason, they began the next hand with its best answers out of sight. No answer moves while a card is read. Its words stand
  * under [oneHand], which the width keeps small; under the question of a [pair]; and for theirs over yours over the title,
  * until they are put away.
+ *
+ * With large letters what stands over the hands and in them leaves the cards nothing (B1194): then the hands keep their room and
+ * this side is drawn up by a finger, which answers a coin flip no more, being the same movement.
  */
 @Composable
 internal fun HandsBeside(
     h: NeueHolders, title: String, about: Any?, oneHand: Boolean, pair: Boolean = false, said: String? = null, swipes: Boolean = true,
-    handsModifier: Modifier = Modifier, hands: @Composable BoxWithConstraintsScope.() -> Unit,
+    handsModifier: (up: () -> Boolean) -> Modifier = { Modifier }, hands: @Composable BoxWithConstraintsScope.() -> Unit,
     more: @Composable ColumnScope.() -> Unit = {}, asks: @Composable ColumnScope.() -> Unit,
 ) {
     val s = h.shootout
     val reading = s.reading
     BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 4.dp)) {
         val beside = if (pair) maxWidth / 3 else maxWidth * 2 / 5
+        val scroll = key(about) { rememberScrollState() }
+        val drawn = { scroll.maxValue in 1 until Int.MAX_VALUE }
         Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Box(Modifier.weight(1f).fillMaxHeight()) {
-                Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Title(title, maxLines = 2)
-                    BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().then(handsModifier), content = hands)
-                    if (oneHand) ReadingStrip(reading, said, swipes, READ_LYING)
+                key(about) {
+                    BoxWithConstraints(Modifier.fillMaxSize()) {
+                        val room = maxHeight
+                        HandsRoom(
+                            room, handsLeast(oneHand), Modifier.fillMaxWidth().verticalScroll(scroll, enabled = drawn()),
+                            title = { Title(title, maxLines = 2) },
+                            hands = { BoxWithConstraints(Modifier.fillMaxSize().then(handsModifier { !drawn() }), content = hands) },
+                            strip = { if (oneHand) ReadingStrip(reading, said, swipes, READ_LYING, up = !drawn()) },
+                        )
+                    }
                 }
                 if (reading != null && !oneHand && !pair) {
                     Box(Modifier.holdOver().cursorPointer(caption = "Put its words away").muClickable { s.reading = null }) {
@@ -84,10 +98,32 @@ internal fun HandsBeside(
                 ) {
                     asks()
                     // Under theirs over yours no card is read there: it is as high as its words, and in sight under the answers.
-                    if (!oneHand) ReadingStrip(if (pair) reading else null, said, swipes, if (pair) READ_LYING else Dp.Unspecified)
+                    if (!oneHand) ReadingStrip(if (pair) reading else null, said, swipes, if (pair) READ_LYING else Dp.Unspecified, up = !drawn())
                     more()
                 }
             }
+        }
+    }
+}
+
+/** The least room hands have there, their heads and their cards' words with them, as large as the letters are: one, or more. */
+@Composable
+private fun handsLeast(one: Boolean): Dp = (if (one) 116.dp else 212.dp) * ((1f + LocalDensity.current.fontScale) / 2f)
+
+/** [title], [hands] and [strip] one under another in [room]: the hands have what the others leave of it, and never less than [least]. */
+@Composable
+private fun HandsRoom(room: Dp, least: Dp, modifier: Modifier, title: @Composable () -> Unit, hands: @Composable () -> Unit, strip: @Composable () -> Unit) {
+    Layout(contents = listOf(title, hands, strip), modifier = modifier) { (over, middle, under), given ->
+        val gap = 8.dp.roundToPx()
+        val wide = given.copy(minHeight = 0, maxHeight = Constraints.Infinity)
+        val first = over.map { it.measure(wide) }
+        val last = under.map { it.measure(wide) }
+        val taken = first.sumOf { it.height + gap } + last.sumOf { it.height + gap }
+        val tall = maxOf(room.roundToPx() - taken, least.roundToPx())
+        val between = middle.map { it.measure(Constraints.fixed(given.maxWidth, tall)) }
+        layout(given.maxWidth, taken + tall) {
+            var y = 0
+            (first + between + last).forEach { it.place(0, y); y += it.height + gap }
         }
     }
 }

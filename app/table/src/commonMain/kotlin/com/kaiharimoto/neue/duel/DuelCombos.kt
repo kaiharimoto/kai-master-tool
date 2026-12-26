@@ -47,16 +47,17 @@ class DuelCombos(private val d: Duels) {
     /**
      * [steps] played on the table for [seat], checked whole first (nothing moves if a step cannot be
      * done), then one step at a time [paceMs] apart, each its own step of undo. Returns what happened in
-     * words: the steps played, and where it stopped if the person stopped it or the table changed under it.
+     * words: the steps played, and where it stopped if the person stopped it or the table changed under it. [over]: a Field
+     * Spell goes over the seat's own (B1192), but for the app's own search, which plays as it was rated.
      */
-    suspend fun playOut(steps: List<String>, seat: Int, paceMs: Long, viewer: Int? = seat, guard: Boolean = false): Duels.PlayReport {
+    suspend fun playOut(steps: List<String>, seat: Int, paceMs: Long, viewer: Int? = seat, guard: Boolean = false, over: Boolean = true): Duels.PlayReport {
         val g = d.game ?: return Duels.PlayReport("There is no duel on the table.", 0, false)
         // Played on the live table only: never into an open replay (1.0.85).
         if (d.replayer.replay != null) return Duels.PlayReport("A replay is open on the table; close it first.", 0, false)
         // The table's written effects, so a Shortcut recorded in a combo is used again, tagged as it was the first time.
         // The duel's own secret, so `oh2` is the card the brief shows there; Ai's words in any step kept from naming its
         // hidden cards (Phase C stage 2: after a `;` and in a combo's steps they reached the record as typed).
-        val plan = ComboRunner.plan(g.state, seat, steps, d.catalog, g.header.seed, d.shortcuts()).let { if (guard && it.ok) ComboRunner.redacted(g.state, seat, it, d.catalog) else it }
+        val plan = ComboRunner.plan(g.state, seat, steps, d.catalog, g.header.seed, d.shortcuts(), over = over).let { if (guard && it.ok) ComboRunner.redacted(g.state, seat, it, d.catalog) else it }
         if (!plan.ok) return Duels.PlayReport("Nothing was played. ${plan.problem}", 0, false)
         // Ai's lines do only what a player may to cards it cannot see, as the network's guest's do (Phase C, DuelReach).
         if (guard) ComboRunner.reach(g.state, seat, plan)?.let { why ->

@@ -218,3 +218,27 @@ Brief: `docs/harness/briefs/hunt-duel.md`. Numbers B200 to B299; the next free o
   with siding are the Lounge's, whose page comes from the host's own app, so the two sides there are always one version. The host alone
   keeps the duel's record, in both apps: a guest holds what it was shown and writes nothing.
 - An older release's Kotlin compiles in some twelve minutes the first time (`git worktree add <dir> neue-v1.3.6`).
+
+## A whole duel by hand
+
+- `rust/crates/neue-android/duel.py` plays one by finger, `tools/rewrite/window-duel.py` the same by mouse in the real window: the roll, a
+  drag from the hand, a Set by its verb, an effect answered in the Shortcut window, a pile, life points, undo and redo, an attack, the menu,
+  the app ended and brought back, the replay. Each step is held to the duel the app keeps in `duel/current.json`; the times are said and
+  held to nothing. `rust-phone-duel.yml` runs both, as its files change on a `claude/**` branch or by hand: a phone upright, the same lying down, a tablet, and the window on half
+  of two cores.
+- The walk finds the table's zones, and a card's verbs by their words, in what the app says of its page while a walk watches
+  (`src/named.rs`, `src/spoken.rs`). A card's number at the table is its place in the deck, so the walk knows what it holds.
+- Tried here: all three forms on the stand-in (a page drawn with no phone, so nothing is measured), and the window for real: a press seen
+  after about 30 ms in the middle and 80 at most.
+
+## What was kept over a year, and combos
+
+- `tools/rewrite/long-ago.py` has seven old releases write what they kept of duels, each with its own code, and both of today's apps read it:
+  the table, the refusals and the words at every step, combos, rulings, results, puzzles, and the page over the whole folder. 420 duels,
+  39,581 steps, no difference. Two duels of each release stand in `fixtures/old/duels`; `told.txt` is the print of what Kotlin makes of
+  each, so a rule of the table, a word of the log or a combo's wording that changes writes it again (the tool's `.now` files).
+- A combo's steps are read by 1.3.6 too, since combos sync: what is written anew must be in words it plays rightly, or stops at.
+- Left as they were (B1078, B1079): a step on a card of the other player's is written without "their"; of two copies on the field at once the
+  first is taken; a card turned over in the banished pile or the Extra Deck is written "X from extra to extra", which nobody reads.
+- The words of a drop onto one's own Field Spell do not say that the old one goes: a line in `DuelDrop.kt` and `drop.rs`, once B1192 is in the
+  base.

@@ -1124,6 +1124,16 @@ struct Stands {
     real: Lexical,
 }
 
+/// How a file is written: for its owner's eyes alone, and waited for until the disk has it.
+#[derive(Clone, Copy)]
+struct Kept {
+    private: bool,
+    forced: bool,
+}
+
+/// As every file is that cannot be made again.
+const FORCED: Kept = Kept { private: false, forced: true };
+
 impl DataRoot {
     /// The data folder for this process's environment. The preview's own: decided, checked by every rule of this crate, made
     /// and marked. In the build that takes the Kotlin app's place (the `switched` feature, which the release alone is built with)
@@ -1488,30 +1498,43 @@ impl DataRoot {
     /// Writes a file inside the folder whole: to a file of its own beside it first, then put in its place, so a file
     /// is never seen half written. The folder it is in must be there ([`DataRoot::create_dir`]).
     pub fn write(&self, relative: &str, bytes: &[u8]) -> Result<(), Refusal> {
-        self.write_as(relative, bytes, false, || true).map(|_| ())
+        self.write_as(relative, bytes, FORCED, || true).map(|_| ())
+    }
+
+    /// The same for what can be made again from what stands elsewhere, with the folder it is in made when it is not there: the
+    /// disk is not waited for, so that hundreds of them hold up nothing else. A power cut soon after may leave the file short or
+    /// empty, and whoever reads it takes that for none. In the place of a file that is there it is waited for, as any other.
+    pub fn write_again(&self, relative: &str, bytes: &[u8]) -> Result<(), Refusal> {
+        if self.inside(relative)?.exists() {
+            return self.write(relative, bytes);
+        }
+        if let Some((folder, _)) = relative.rsplit_once('/') {
+            self.make_dir(folder, false)?;
+        }
+        self.write_as(relative, bytes, Kept { private: false, forced: false }, || true).map(|_| ())
     }
 
     /// [`DataRoot::write`], if `stands` still says so when the new file is whole on the disk, just before it takes the other's
     /// place; whether it did. For what was worked out from the file there, which somebody else may have written meanwhile.
     pub fn write_if(&self, relative: &str, bytes: &[u8], stands: impl FnOnce() -> bool) -> Result<bool, Refusal> {
-        self.write_as(relative, bytes, false, stands)
+        self.write_as(relative, bytes, FORCED, stands)
     }
 
     /// The same for what only the person may read (`OwnerOnly`): the file is its owner's alone before the first byte goes in,
     /// where the system keeps such a thing by the file. On Windows it has the access of the person's own folder it is in.
     pub fn write_private(&self, relative: &str, bytes: &[u8]) -> Result<(), Refusal> {
-        self.write_as(relative, bytes, true, || true).map(|_| ())
+        self.write_as(relative, bytes, Kept { private: true, ..FORCED }, || true).map(|_| ())
     }
 
     fn write_as(
         &self,
         relative: &str,
         bytes: &[u8],
-        private: bool,
+        kept: Kept,
         stands: impl FnOnce() -> bool,
     ) -> Result<bool, Refusal> {
-        let put = self.written_as(relative, bytes, private, stands)?;
-        if let Some(target) = &put {
+        let put = self.written_as(relative, bytes, kept, stands)?;
+        if let Some(target) = put.as_ref().filter(|_| kept.forced) {
             let _ = names_settled(target);
         }
         Ok(put.is_some())
@@ -1522,7 +1545,7 @@ impl DataRoot {
         &self,
         relative: &str,
         bytes: &[u8],
-        private: bool,
+        kept: Kept,
         stands: impl FnOnce() -> bool,
     ) -> Result<Option<PathBuf>, Refusal> {
         let target = self.inside(relative)?;
@@ -1530,11 +1553,9 @@ impl DataRoot {
         let mut options = fs::OpenOptions::new();
         options.write(true).create_new(true);
         #[cfg(unix)]
-        if private {
+        if kept.private {
             std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
         }
-        #[cfg(not(unix))]
-        let _ = private;
         let make = || options.open(&temporary);
         let written = make()
             // One that is there already was left by a process that ended in a write and had this one's number.
@@ -1542,7 +1563,9 @@ impl DataRoot {
                 io::ErrorKind::AlreadyExists => fs::remove_file(&temporary).and_then(|()| make()),
                 _ => Err(error),
             })
-            .and_then(|mut file| io::Write::write_all(&mut file, bytes).and_then(|()| file.sync_all()));
+            .and_then(|mut file| {
+                io::Write::write_all(&mut file, bytes).and_then(|()| if kept.forced { file.sync_all() } else { Ok(()) })
+            });
         if let Err(error) = written {
             let _ = fs::remove_file(&temporary);
             return Err(io(&temporary, &error));
@@ -1657,6 +1680,10 @@ impl DataRoot {
     /// Makes a folder inside the folder, and each folder on the way that is missing, every one checked as it is
     /// made.
     pub fn create_dir(&self, relative: &str) -> Result<(), Refusal> {
+        self.make_dir(relative, true)
+    }
+
+    fn make_dir(&self, relative: &str, forced: bool) -> Result<(), Refusal> {
         let mut so_far = String::new();
         for part in relative.split('/') {
             if !so_far.is_empty() {
@@ -1665,7 +1692,8 @@ impl DataRoot {
             so_far.push_str(part);
             let path = self.inside(&so_far)?;
             match make_private(&path) {
-                Ok(()) => drop(names_settled(&path)),
+                Ok(()) if forced => drop(names_settled(&path)),
+                Ok(()) => {}
                 Err(error) if error.kind() == io::ErrorKind::AlreadyExists && path.is_dir() => {}
                 Err(error) => return Err(io(&path, &error)),
             }

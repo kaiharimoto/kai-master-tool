@@ -139,6 +139,8 @@ pub fn encode<T: kotlinx::Typed>(of: &T) -> Result<String, Failure> {
 pub enum SyncError {
     /// `SyncException`: worded for the person.
     Said(String),
+    /// `SyncException(message, waitMs = …)`: the same, of a server that is busy, and how long it asked to be left alone.
+    Busy(String, Option<i64>),
     /// Anything else Kotlin would have thrown there.
     Fault(String),
 }
@@ -152,7 +154,7 @@ impl SyncError {
 
 impl fmt::Display for SyncError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let (Self::Said(what) | Self::Fault(what)) = self;
+        let (Self::Said(what) | Self::Busy(what, _) | Self::Fault(what)) = self;
         f.write_str(what)
     }
 }

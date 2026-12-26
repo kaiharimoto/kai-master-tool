@@ -110,7 +110,7 @@ interface SyncStore {
 }
 
 /** A store's failure, worded for the person: what went wrong and what to do. */
-class SyncException(message: String, cause: Throwable? = null) : Exception(message, cause)
+class SyncException(message: String, cause: Throwable? = null, /** How long the server asked to be left alone. */ val waitMs: Long? = null) : Exception(message, cause)
 
 /** How a disagreement over one item is settled. */
 enum class ConflictRule {

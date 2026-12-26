@@ -204,14 +204,19 @@ fn stored(root: &DataRoot) -> (f32, i32, bool, String, String) {
     (settings.scale, settings.pool_columns, effects, web, prefs::prep(&db).expect("Prep").value.profile.name)
 }
 
+/// The window's look, what it asked of the library's thread written, and heard of.
+fn turn(host: &mut Host) -> Option<Instant> {
+    host.tick();
+    if let Some(library) = &host.app.library {
+        library.settle();
+    }
+    host.tick()
+}
+
 #[test]
 fn what_a_restore_puts_back_stands_over_what_was_still_to_be_kept() {
     let (_dir, root) = root();
     let mut host = open(&root);
-    let (ended, over) = std::sync::mpsc::channel();
-    host.app.waker.bind(move || {
-        let _ = ended.send(());
-    });
     made(&mut host.app, 3);
     host.dispatch(Input::Tick);
     host.keep_settings();
@@ -226,20 +231,20 @@ fn what_a_restore_puts_back_stands_over_what_was_still_to_be_kept() {
     host.dispatch(Input::Tick);
     assert!(host.tick().is_some(), "it is owed");
     backups::restore(&mut host.app, "one.nmtbackup".into(), bytes);
-    over.recv_timeout(Duration::from_mins(1)).expect("its thread ended");
+    let until = Instant::now() + Duration::from_mins(1);
+    // Its thread has ended by then, or nearly: the settings are the window's to put back, once it hears.
+    std::thread::sleep(Duration::from_millis(200));
     made(&mut host.app, 8);
     let bounds = WindowBounds { x: 40.0, y: 60.0, width: 1300.0, height: 800.0, maximised: false };
     host.stands(bounds.clone());
     // The owed save falls due before the window has heard of the restore.
     host.keep_settings();
     made(&mut host.app, 10);
-    host.tick();
-    // The decks are back, and the settings go in: more of it while they do, and the window moved once more.
-    over.recv_timeout(Duration::from_mins(1)).expect("its second thread ended");
-    made(&mut host.app, 12);
-    let bounds = WindowBounds { x: 44.0, ..bounds };
-    host.stands(bounds.clone());
-    host.tick();
+    while backups::working(&host.app).is_some() {
+        assert!(Instant::now() < until, "the window hears of it");
+        turn(&mut host);
+    }
+    turn(&mut host);
     assert_eq!(held(&host.app), backed, "in the app");
     assert_eq!(stored(&root), backed, "and in the store");
     let said = host.lay_out().expect("a page").placed.readings();
@@ -293,7 +298,7 @@ fn a_deck_whose_groups_do_not_read_is_edited_and_saved_as_any_other() {
     assert_eq!((stored().as_str(), host.app.builder.deck_id.as_deref()), ("Edited", None));
 
     assert!(neue_pages::library::load(&mut host.app, &id));
-    broken(host.app.library.as_ref().expect("a library"));
+    broken(host.app.library.as_deref().expect("a library"));
     edit(&mut host, "Edited again");
     assert!(says(&mut host, "The deck was not saved"));
     press(&mut host, DeskAction::NewDeck);

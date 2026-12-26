@@ -25,7 +25,14 @@ import kotlinx.coroutines.withContext
  */
 class DuelReplays(private val d: Duels) {
     /** The replay open on the table, if any: the table shows it instead of the duel in play. */
-    var replay by mutableStateOf<Replay?>(null)
+    private var open by mutableStateOf<Replay?>(null)
+    var replay: Replay?
+        get() = open
+        set(value) {
+            open = value
+            // A question half answered was for the duel in play (B614).
+            if (value != null) d.shortcutPart.follow()
+        }
     var replays by mutableStateOf<List<ReplayInfo>>(emptyList())
     var libraryOpen by mutableStateOf(false)
     /** Where the duel in play came from, when it is a "what if" played on from a replay. */
@@ -272,6 +279,7 @@ class DuelReplays(private val d: Duels) {
      */
     fun insertPast(at: Int, actions: List<DuelAction>, seat: Int?): Boolean {
         if (!d.aiWatch.aiActing && d.aiWatch.waitingOnAi) { d.problem = "Ai is answering your move — Don't wait first."; return false }
+        d.aiWatch.lateMove(actions)?.let { d.problem = it; return false }
         val g = d.game ?: return false
         val k = at.coerceIn(g.floor, g.cursor)
         val stamped = Past.stamp(g.header, g.played, k, actions)

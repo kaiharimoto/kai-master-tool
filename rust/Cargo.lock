@@ -2117,6 +2117,7 @@ dependencies = [
  "sha2",
  "skia-safe",
  "tempfile",
+ "unicode-segmentation",
  "zip",
 ]
 

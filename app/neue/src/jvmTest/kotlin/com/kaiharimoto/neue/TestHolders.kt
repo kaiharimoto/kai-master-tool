@@ -215,6 +215,7 @@ internal object TestHolders {
             webs = Webs(deps, scope),
             prep = Prep(deps, scope),
         )
+        h.banlistsFrom = { throw java.io.IOException("a test asks nobody") }
         builder.start()
         h.webs.load()
         // The webs too: one made before they were read is put away by what was read.

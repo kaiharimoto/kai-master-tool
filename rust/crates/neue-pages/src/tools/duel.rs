@@ -439,7 +439,7 @@ fn opponent(app: &mut App, i: &Object) -> Said {
         duels(app, |d, _| d.ai.opponent = None);
         return Ok(Answer::ok("Forgotten: the search guesses from the field again.", "Forgot the opponent's deck"));
     }
-    let library = app.library.as_ref().and_then(|l| neue_store::decks::all(l).ok()).unwrap_or_default();
+    let library = app.library.as_deref().and_then(|l| neue_store::decks::all(l).ok()).unwrap_or_default();
     let listed = || {
         let one = |d: &neue_store::decks::StoredDeck| format!("{} ({})", d.entry.name, d.entry.id);
         format!(" The library: {}", library.iter().map(one).collect::<Vec<_>>().join("; "))
@@ -637,7 +637,7 @@ fn into_the_past(d: &mut Duels, app: &App, at: &str, ops: &[String], seat: i32) 
     let before = g.state_at(index)?;
     let actions: Vec<DuelAction> = {
         let pool = d.pool(app);
-        let with = Playing { catalog: &pool, secret: g.header.seed, shortcuts: None, guess: None };
+        let with = Playing { catalog: &pool, secret: g.header.seed, shortcuts: None, guess: None, over: true };
         let plan = combos::plan(&before, seat, ops, with)?;
         if let Some(why) = plan.problem {
             return fail(format!("Nothing was put in. {why}"));

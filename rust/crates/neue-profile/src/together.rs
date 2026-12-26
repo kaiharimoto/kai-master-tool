@@ -174,7 +174,7 @@ impl Together {
         let place = self.root.inside(relative)?;
         let put = match self.ahead.take(&place, bytes) {
             Some(beside) => self.root.put_at(relative, &beside, &place, stands)?,
-            None => self.root.written_as(relative, bytes, false, stands)?.is_some(),
+            None => self.root.written_as(relative, bytes, crate::FORCED, stands)?.is_some(),
         };
         if put {
             self.ahead.named(&place);

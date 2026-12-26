@@ -32,6 +32,7 @@ use neue_pages::menus::Ask;
 use neue_pages::pages::duel::duels::Duels;
 use neue_pages::prep::Prep;
 use neue_pages::present::holder::Presentations;
+use neue_pages::remote;
 use neue_pages::shell::{App, PageId};
 use neue_pages::shootout::Shootouts;
 use neue_pages::sync::{self, Drive, Ways};
@@ -66,9 +67,13 @@ struct Kept {
     asked: Vec<String>,
     down: bool,
     refuses: bool,
+    /// What it says to everything asked of it: a page of the network's, or that it is busy.
+    says: Option<Answer>,
     /// Drive's: how often a new token was asked for, and whether the old ones are let go of.
     tokens: u32,
     signed_out: bool,
+    /// Drive's: a token it takes no more, whatever the hour.
+    taken: Option<String>,
     /// It does not say whose account it is.
     nameless: bool,
     /// What happens while a token is asked for.
@@ -89,7 +94,10 @@ impl Http for Dav {
         if kept.down {
             return Err(Unreached);
         }
-        let say = |status, body: &[u8]| Ok(Answer { status, body: body.to_vec() });
+        let say = |status, body: &[u8]| Ok(Answer { status, body: body.to_vec(), retry_after: None });
+        if let Some(says) = &kept.says {
+            return Ok(says.clone());
+        }
         if kept.refuses || !request.headers.iter().any(|(name, _)| *name == "Authorization") {
             return say(401, b"");
         }
@@ -102,7 +110,7 @@ impl Http for Dav {
             "PROPFIND" => {
                 let inside = kept.files.keys().filter(|name| name.starts_with(&path));
                 let list: Vec<String> = inside.map(|name| format!("<d:href>{name}</d:href>")).collect();
-                let list = list.concat();
+                let list = format!("<d:multistatus>{}</d:multistatus>", list.concat());
                 say(207, list.as_bytes())
             }
             _ => kept.files.get(&path).map_or_else(|| say(404, b""), |file| say(200, file)),
@@ -120,7 +128,7 @@ impl Http for Google {
         if kept.down {
             return Err(Unreached);
         }
-        let say = |status, body: String| Ok(Answer { status, body: body.into_bytes() });
+        let say = |status, body: String| Ok(Answer { status, body: body.into_bytes(), retry_after: None });
         if request.url == "https://oauth2.googleapis.com/token" {
             if kept.signed_out {
                 return say(400, r#"{"error":"invalid_grant"}"#.into());
@@ -133,6 +141,13 @@ impl Http for Google {
             return say(200, format!(r#"{{"access_token":"access-{n}","refresh_token":"refresh","expires_in":3600}}"#));
         }
         let url = request.url.strip_prefix("https://www.googleapis.com").ok_or(Unreached)?;
+        let bearer = request.headers.iter().find(|(name, _)| *name == "Authorization").map(|(_, value)| value.as_str());
+        if kept.taken.as_ref().is_some_and(|taken| bearer == Some(&*format!("Bearer {taken}"))) {
+            return say(401, "{}".into());
+        }
+        if let Some(says) = &kept.says {
+            return Ok(says.clone());
+        }
         if url.contains("/about?") {
             let whose = if kept.nameless { "{}" } else { r#"{"user":{"emailAddress":"rowan@example.com"}}"# };
             return say(200, whose.into());
@@ -144,7 +159,7 @@ impl Http for Google {
                 let file = kept.files.iter().find(|(name, _)| sum(name.as_bytes()) == id);
                 file.map_or_else(
                     || say(404, String::new()),
-                    |(_, bytes)| Ok(Answer { status: 200, body: bytes.clone() }),
+                    |(_, bytes)| Ok(Answer { status: 200, body: bytes.clone(), retry_after: None }),
                 )
             }
             "GET" => {
@@ -472,7 +487,7 @@ fn a_setting_that_does_not_travel_sends_nothing() {
     desk.rest();
     let keep = |app: &mut App, change: fn(&mut neue_core::stored::generated::NeuePreferences)| {
         app.update_settings(change);
-        let library = app.library.as_ref().expect("a library");
+        let library = app.library.as_deref().expect("a library");
         neue_store::prefs::save_neue_ui(library, app.settings()).expect("kept");
         sync::follow(app);
         later(2_000);
@@ -652,6 +667,20 @@ fn google_drive_is_signed_in_to_in_the_browser_and_looked_at_cheaply() {
     sync::follow(desk.app());
     desk.rest();
     assert_eq!(desk.asked(), asked + 1, "{:?}", made.0.lock().expect("kept").asked.split_off(asked));
+    // What its phones are shown is another than it left there: that is sent at the next look, and it is at rest again (B1190).
+    let root = desk.app().folder.clone().expect("a folder");
+    root.create_dir("ai/mail/desk").and_then(|()| root.write("ai/mail/desk/feed.json", b"{}")).expect("written");
+    let looks = |desk: &mut Device| {
+        let before = desk.asked();
+        later(20_000);
+        sync::follow(desk.app());
+        desk.rest();
+        desk.asked() - before
+    };
+    assert!(looks(&mut desk) > 1);
+    let sent = neue_core::sync::sha256::hex(b"{}");
+    assert!(made.0.lock().expect("kept").files.contains_key(&format!("blobs/{sent}")));
+    assert_eq!(looks(&mut desk), 1);
     // Another device's list is new, and all of it is looked at; what this one wrote itself is no news.
     let mut phone = Device::new("Phone", &made);
     phone.reached(true);
@@ -679,9 +708,14 @@ fn google_drive_is_signed_in_to_in_the_browser_and_looked_at_cheaply() {
     sync::sync_now(desk.app());
     desk.rest();
     assert_eq!(made.0.lock().expect("kept").tokens, 2);
-    let root = desk.app().folder.clone().expect("a folder");
-    let token = Secrets::new(root, None).get("sync:gdrive").expect("kept");
+    let secrets = Secrets::new(desk.app().folder.clone().expect("a folder"), None);
+    let token = secrets.get("sync:gdrive").expect("kept");
     assert!(token.contains("access-2") && token.contains("refresh"));
+    // One that Drive takes no more before its hour is up is asked for again too, once (B1166).
+    made.0.lock().expect("kept").taken = Some("access-2".into());
+    sync::sync_now(desk.app());
+    desk.rest();
+    assert!(made.0.lock().expect("kept").tokens == 3 && desk.status().starts_with("Synced at"), "{}", desk.status());
     later(3_600_000);
     made.0.lock().expect("kept").signed_out = true;
     sync::sync_now(desk.app());
@@ -689,8 +723,160 @@ fn google_drive_is_signed_in_to_in_the_browser_and_looked_at_cheaply() {
     assert!(desk.status().contains("signed this device out"), "{}", desk.status());
     sync::sign_out(desk.app());
     assert_eq!((desk.status(), &*desk.app().settings().sync.account), ("Off.".into(), ""));
-    let root = desk.app().folder.clone().expect("a folder");
-    assert_eq!(Secrets::new(root, None).get("sync:gdrive"), None);
+    assert_eq!(secrets.get("sync:gdrive"), None);
+}
+
+/// A door that does nothing, and writes down each time it was asked to tell its phones what is new: whether of all there is.
+#[derive(Default)]
+struct Door(Mutex<Vec<bool>>);
+
+impl remote::Desk for Door {
+    fn told(&self, _: &remote::Now) {}
+    fn addresses(&self) -> Vec<(String, String)> {
+        Vec::new()
+    }
+    fn chosen(&self) -> Option<String> {
+        None
+    }
+    fn choose(&self, _: &str) -> Result<(), String> {
+        Ok(())
+    }
+    fn is_open(&self) -> bool {
+        false
+    }
+    fn open(&self) -> Result<(), String> {
+        Ok(())
+    }
+    fn close(&self) {}
+    fn pairing_code(&self) -> Result<String, String> {
+        Err("None.".into())
+    }
+    fn window_left(&self) -> i64 {
+        0
+    }
+    fn devices(&self) -> Vec<remote::Paired> {
+        Vec::new()
+    }
+    fn revoke(&self, _: &str) -> Result<(), String> {
+        Ok(())
+    }
+    fn take_letters(&self) -> Result<bool, String> {
+        Ok(false)
+    }
+    fn tells(&self, whole: bool) -> Result<(), String> {
+        self.0.lock().expect("mine").push(whole);
+        Ok(())
+    }
+    fn through_door(&self) -> bool {
+        false
+    }
+    fn set_through_door(&self, _: bool) -> Result<(), String> {
+        Ok(())
+    }
+}
+
+/// How far a crew has come is told before a sync that goes whole anyway, and before a look only where another device took what was told
+/// last (`tellPhones`, `phoneTook`).
+#[test]
+fn all_there_is_to_tell_is_told_before_a_whole_sync_and_where_a_phone_looks() {
+    let made = Made::default();
+    let mut desk = Device::new("Desk", &made);
+    let mut phone = Device::new("Phone", &made);
+    let door = Arc::new(Door::default());
+    remote::desk_by(desk.app(), door.clone());
+    for device in [&mut desk, &mut phone] {
+        let tokens =
+            r#"{"refresh":"refresh","access":"access-1","expiresAt":9000000000000,"account":"rowan@example.com"}"#;
+        let secrets = Secrets::new(device.app().folder.clone().expect("a folder"), None);
+        secrets.put("sync:gdrive", tokens).expect("kept");
+        device.app().update_settings(|settings| {
+            (settings.sync.service, settings.sync.account) = ("gdrive".into(), "rowan@example.com".into());
+        });
+        device.reached(true);
+        device.rest();
+    }
+    let feed = |desk: &mut Device, words: &[u8]| {
+        let root = desk.app().folder.clone().expect("a folder");
+        root.create_dir("ai/mail/desk").and_then(|()| root.write("ai/mail/desk/feed.json", words)).expect("written");
+    };
+    let looks = |device: &mut Device| {
+        later(20_000);
+        sync::follow(device.app());
+        device.rest();
+        std::mem::take(&mut *door.0.lock().expect("mine"))
+    };
+    let all = |device: &mut Device| {
+        sync::sync_now(device.app());
+        device.rest();
+        assert!(device.status().starts_with("Synced at"), "{}", device.status());
+        std::mem::take(&mut *door.0.lock().expect("mine"))
+    };
+    let _ = (all(&mut phone), all(&mut desk), looks(&mut desk));
+    feed(&mut desk, b"{}");
+    assert_eq!(all(&mut desk), [true], "the person asked");
+    assert_eq!(looks(&mut desk), [false], "nobody has it yet");
+    all(&mut phone);
+    assert_eq!(looks(&mut desk), [false, true], "the phone's list is another: it goes whole after all");
+    assert_eq!(looks(&mut desk), [true], "the phone took it");
+    feed(&mut desk, b"[]");
+    assert_eq!(looks(&mut desk), [true, true], "what waits calls a sync");
+    assert_eq!(looks(&mut desk), [false], "and the phone has not that one");
+}
+
+fn answer(status: i32, body: &str, retry_after: Option<&str>) -> Answer {
+    Answer { status, body: body.into(), retry_after: retry_after.map(str::to_string) }
+}
+
+/// B1165: a network's page to sign in on is no empty folder, that a sync would end well with. B1167: a busy server is said to be tried
+/// again, and is left alone for as long as it asks.
+#[test]
+fn a_page_and_a_busy_server_in_a_web_dav_folders_place_are_said_for_what_they_are() {
+    let made = Made::default();
+    let mut desk = Device::new("Desk", &made);
+    let page = Some(answer(200, "<html><a href=\"/in\">Sign in to our network</a></html>", None));
+    let connect = |desk: &mut Device| {
+        sync::connect(desk.app(), "https://dav.example/files/", "rowan", WORD);
+        desk.rest();
+        sync::connecting(desk.app()).1.map(str::to_string)
+    };
+    made.0.lock().expect("kept").says.clone_from(&page);
+    let why = connect(&mut desk).expect("no server to keep");
+    assert!(why.contains("sign-in page"), "{why}");
+    made.0.lock().expect("kept").says = Some(answer(503, "", None));
+    let why = connect(&mut desk).expect("not now");
+    assert!(why.ends_with(" Try again in a few minutes.") && !why.contains("Sync will"), "{why}");
+    made.0.lock().expect("kept").says = None;
+    assert_eq!(connect(&mut desk), None);
+    assert!(desk.status().starts_with("Synced at"), "{}", desk.status());
+
+    made.0.lock().expect("kept").says = page;
+    sync::sync_now(desk.app());
+    desk.rest();
+    assert!(desk.status().contains("sign-in page"), "{}", desk.status());
+    made.0.lock().expect("kept").says = None;
+    sync::sync_now(desk.app());
+    desk.rest();
+    assert!(desk.status().starts_with("Synced at"), "{}", desk.status());
+
+    // With a guide open in the reader it is looked at every ten seconds.
+    sync::open_guide(desk.app(), "d1");
+    desk.rest();
+    made.0.lock().expect("kept").says = Some(answer(429, "", Some("60")));
+    sync::sync_now(desk.app());
+    desk.rest();
+    assert!(desk.status().ends_with("Sync will try again in a few minutes."), "{}", desk.status());
+    made.0.lock().expect("kept").says = None;
+    let asked = desk.asked();
+    for _ in 0..5 {
+        later(11_000);
+        sync::follow(desk.app());
+        desk.rest();
+        assert_eq!(desk.asked(), asked, "it asked for a minute");
+    }
+    later(11_000);
+    sync::follow(desk.app());
+    desk.rest();
+    assert!(desk.asked() > asked && desk.status().starts_with("Synced at"), "{}", desk.status());
 }
 
 #[test]
