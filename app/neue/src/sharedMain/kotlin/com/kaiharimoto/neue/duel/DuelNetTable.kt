@@ -472,6 +472,7 @@ internal class DuelNet(private val d: Duels) : TableNet {
         lookedFor = null
         if (role == NetRole.GUEST) { deck.forget(); remote = null; remoteLines = emptyList(); d.bottom = 0 }
         role = null
+        d.line.left()
         netCode = null
         netStatus = null
         peer = null

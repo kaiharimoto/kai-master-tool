@@ -133,7 +133,7 @@ class LoungeClient(
         // Another room, another conversation.
         if (was?.room != w.room) { talk = emptyList(); aiThinking = false; aiStreaming = "" }
         if (w.room == null) {
-            if (tableNet != null) { tableNet = null; duels.network = away().also { it.readBack() } }
+            if (tableNet != null) { tableNet = null; duels.network = away().also { it.readBack() }; duels.line.left() }
             return
         }
         if (was != null && was.room == w.room && was.seat == w.seat && tableNet != null) { tableNet?.again(); return }
@@ -147,6 +147,7 @@ class LoungeClient(
         net.peer = room?.name
         tableNet = net
         duels.network = net
+        duels.line.left()
         // A pile left open was another table's, and the life points' pad another seat's.
         duels.strip = null
         duels.lpPad = null
@@ -156,7 +157,7 @@ class LoungeClient(
 
     /** The connection went: the table is let go, and the member is no one until welcomed again. */
     fun lost() {
-        if (tableNet != null) { tableNet = null; duels.network = away().also { it.readBack() } }
+        if (tableNet != null) { tableNet = null; duels.network = away().also { it.readBack() }; duels.line.left() }
         seated = null
     }
 

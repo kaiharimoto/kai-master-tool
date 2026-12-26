@@ -28,6 +28,7 @@ import com.kaiharimoto.mastertool.core.duel.DuelCatalog
 import com.kaiharimoto.mastertool.core.duel.DuelHeader
 import com.kaiharimoto.mastertool.core.duel.DuelPrefs
 import com.kaiharimoto.mastertool.core.duel.Opening
+import com.kaiharimoto.mastertool.core.duel.PileKind
 import com.kaiharimoto.mastertool.core.duel.Proposal
 import com.kaiharimoto.mastertool.core.duel.SeatSetup
 import com.kaiharimoto.mastertool.core.duel.lounge.Lounge
@@ -161,6 +162,29 @@ class RoomTableAsksTest {
         assertTrue(client.asksFirst != null)
         client.hear(LoungeWire.State(client.lounge.copy(rooms = listOf(room))))
         assertEquals(null to null, client.asksFirst to client.tableNet?.absent)
+    }
+
+    /** B1279: a line that waited in one room to be told what is in a Deck was made in the next, once that one told. */
+    @Test
+    fun aLineThatWaitedInARoomIsMadeInNoOther() {
+        sent.clear()
+        val duels = Browser().duel
+        val names = DuelCatalog { DuelCardInfo("Rival Card", CardKind.MONSTER) }
+        duels.catalog = names
+        val client = LoungeClient(duels, { sent += it }) { duels.network }
+        client.hear(LoungeWire.Welcome("mira", "t"))
+        val on = table.copy(game = table.game.copy(state = table.game.state.copy(opening = null)))
+        client.hear(LoungeWire.Seated("r", 1))
+        client.hear(LoungeWire.Table(on.update(Viewer.Seat(1), 0, names)))
+        assertTrue(duels.runLine("add rival card").ok)
+        assertTrue(LoungeWire.Table(Wire.Look(true)) in sent, "it waits")
+        client.hear(LoungeWire.Seated("s", 1))
+        assertFalse(duels.lineAsks)
+        client.hear(LoungeWire.Table(on.update(Viewer.Seat(1), 0, names)))
+        duels.openPile(1, PileKind.DECK)
+        client.hear(LoungeWire.Table(on.update(Viewer.Seat(1), 0, names, open = true)))
+        assertTrue(duels.network.deckTold)
+        assertEquals(emptyList(), sent.filterIsInstance<LoungeWire.Table>().map { it.wire }.filterIsInstance<Wire.Intent>())
     }
 
     /** The last answers had no width on a phone, with its letters large or a name longer than a word (B960). */
