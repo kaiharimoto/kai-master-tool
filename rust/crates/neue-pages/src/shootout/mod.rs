@@ -1573,7 +1573,9 @@ impl Shootouts {
         self.forget_exam(id);
         self.forget_comparing(id);
         if self.deck(app) == Some(id) || self.read_deck() == Some(id) {
-            // What Ai does on another deck's hands goes on.
+            // What Ai does on another deck's hands goes on, on the page's own thread too: it may follow the builder to the deck that
+            // is gone, and have read nothing of it yet under the exam.
+            self.leaves_line();
             let (asks, ablation) = (std::mem::take(&mut self.asks).goes_on(), std::mem::take(&mut self.ablation));
             let exam = self.teach.exam.take().filter(|exam| exam.running);
             let (rates, left) = (std::mem::take(&mut self.rates), std::mem::take(&mut self.left));
