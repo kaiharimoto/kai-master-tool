@@ -113,6 +113,37 @@ class SyncApartTest {
         for ((one, other) in listOf(null to "c", "c" to null)) assertEquals(listOf("c"), unseen(DECK, "a", one, other).second.items.values.map { it.first }, "an edit beats a deletion")
     }
 
+    /**
+     * B907: one device changes a file while another deletes it, and a third hears of the two in either order, its syncs ending early: the
+     * change is there on all of them, as where nothing ends early.
+     */
+    @Test
+    fun aChangeBeatsADeletionOnADeviceWhoseSyncsEndEarly() = runTest {
+        val gone = ArrayList<String>()
+        for ((path, was, new) in listOf(Triple(MEMORY, "- a\n", "- a\n- b\n"), Triple(DECK, "a", "b"))) for (first in 0..2) for (second in 0..2) for (one in 0..8) for (two in 0..8) for (editLater in listOf(false, true)) {
+            val desk = Device("Desk")
+            val tablet = Device("Tablet")
+            val phone = Device("Phone")
+            desk.put(path, was)
+            settled(desk, tablet, phone)
+            (if (editLater) desk else phone).now += 500
+            desk.put(path, new)
+            phone.put(path, null)
+            desk.sync()
+            phone.sync()
+            for ((from, left) in listOf(first to one, second to two)) {
+                if (from != 1) carry(desk, tablet)
+                if (from != 0) carry(phone, tablet)
+                tablet.left = left
+                runCatching { tablet.sync() }
+                tablet.left = Int.MAX_VALUE
+            }
+            settled(desk, tablet, phone)
+            if (desk[path] != new) gone += "$path $first $second $one $two $editLater"
+        }
+        assertEquals(emptyList(), gone)
+    }
+
     @Test
     fun prepsGamesLoggedOnBothAreAllThere() = runTest {
         fun games(ids: String) = "{\"games\":[" + ids.split(' ').joinToString(",") { "{\"id\":\"$it\"}" } + "]}"

@@ -468,3 +468,12 @@ A batch is worth no more than a moment's work: its lines wait for its last flush
 - What rel-installs found on real servers, mended as its row says, in both apps; the test failed first, at every length a list may be cut to.
 - The folder's own status is read only where the server gave the folder one: a `propstat`'s 404 is a property it lacks, which every server says.
 - `sync-cloud` has 28 wrong ports, all caught. `centre.rs`'s two lines that reviewer A found told by no test are held by one now.
+
+## B907: a deletion that came is written down too (26 December)
+
+- Its row says the loss and its steps. A year on three devices found it (`two_years.py`, rrk, seed 33, round 11); a test in each app holds it,
+  which fails without the mend. In r67c's words: a deletion has a line in `taken.jsonl` now, once the file is gone from the disk; rule 6 above said none.
+- `two_years.py --full <n> [--full-place]`: a device whose own small disk is full for a day in every other round. It wants root.
+- Four plays so (Rust, today's Kotlin, 1.3.6; and Rust with the synced folder on that disk): 209 rounds, 106 such days, no loss put down to
+  the full disk.
+- **B906** is left: what a sync joined before it ended early is taken for this device's own.

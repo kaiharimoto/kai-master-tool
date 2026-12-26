@@ -156,7 +156,8 @@ class SyncEngine(
             if (bytes != null && path.startsWith("${Sync.GUIDE_RECOVERY}/") && path.endsWith("/${v.hash}.json")) recoveries += path
             received++
             agreed[path] = if (republish && bytes != null) send(path, bytes, clock()) else v
-            if (agreed[path] === v && v.content != null && InboundPath.guideDeck(path) == null) local.took(path, v)
+            // A deletion too: what another device made of it before is not this one's to delete (B907).
+            if (agreed[path] === v && InboundPath.guideDeck(path) == null) local.took(path, v)
         }
 
         /**

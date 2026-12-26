@@ -184,7 +184,7 @@ interface SyncLocal {
     suspend fun keepCopy(path: String, bytes: ByteArray, from: String): Boolean = false
 
     /**
-     * [path] is here as [version], which another device published: agreed, whatever becomes of the rest of this sync (B551).
+     * [path] is here as [version], or gone as it says, which another device published: agreed, whatever becomes of the rest of this sync (B551).
      * Taken for a change made here after a sync that ended early, it would be settled with what the other device made of it since.
      * A guide is not told of.
      */
