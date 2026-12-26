@@ -9,7 +9,7 @@ use neue_core::duel::effects::card_script::{Op, Rel};
 use neue_core::duel::effects::fx_engine::{self, Chooser, Decision, FxMove, FxPlay};
 use neue_core::duel::effects::fx_ref;
 use neue_core::duel::effects::fx_state::FxTable;
-use neue_core::duel::log::{DuelGame, DuelHeader, SeatSetup};
+use neue_core::duel::log::{DuelEntry, DuelGame, DuelHeader, SeatSetup};
 use neue_core::duel::matches::match_door::MatchDoor;
 use neue_core::duel::matches::match_referee::{self, Cued, MatchMemo, MatchRules, Next};
 use neue_core::duel::matches::match_table::{MatchTable, Reaches};
@@ -20,7 +20,7 @@ use neue_core::duel::search::ladder::ladder::{self, LadderBook, LadderGame, Ladd
 use neue_core::duel::search::ladder::{ladder_ratings, ladder_words};
 use neue_core::duel::search::search_player::{SearchPlayer, Strength};
 use neue_core::duel::search::search_version::{self, GateRecord, SearchVersion};
-use neue_core::duel::search::seat_door::{CueKind, DoorPlayer, FirstChoice, SeatDoor};
+use neue_core::duel::search::seat_door::{Choose, CueKind, DoorPlayer, FirstChoice, SeatDoor};
 use neue_core::duel::search::seen::Seen;
 use neue_core::duel::search::worlds::{self, Prior};
 use neue_core::duel::state::{PileKind, ZoneKind};
@@ -476,4 +476,29 @@ fn a_field_spell_takes_the_place_of_ones_own() {
         assert!(in_gy(&t, own), "{op}");
         assert_eq!((t.state().seats[0].field, t.state().seats[1].field), (Some(theirs), Some(new)), "{op}");
     }
+}
+
+/// A Ritual Summon is not lost by materials that do not make it: the table takes some that do, and says so.
+#[test]
+fn a_summon_is_made_with_other_materials_where_those_chosen_do_not() {
+    const ORACLE: i32 = 900_000_023;
+    const RITE: i32 = 900_000_031;
+    /// One of two Level 4s, which alone is too little for a Level 6.
+    struct Pawn;
+    impl Choose for Pawn {
+        fn choose(&mut self, d: &Decision, cards: &[Option<i32>]) -> Vec<i32> {
+            let at = cards.iter().position(|c| *c == Some(PAWN_1500));
+            at.map_or_else(|| deciders::first(d), |i| vec![i32::try_from(i).expect("a hand")])
+        }
+    }
+    let mut t = Sat::with([[COLOSSUS; 5], [RITE, ORACLE, PAWN_1500, PAWN_1500, KNIGHT_2100]]).table(CueKind::Play);
+    activated(&mut t, RITE, CueKind::Play);
+    t.begin_cue(1, Some(CueKind::Resolve));
+    let why = MatchDoor::new(&mut t, 1, CueKind::Resolve, bench::kit()).engine(&FxMove::Pass, &mut Pawn);
+    assert_eq!(why, None);
+    let s = t.state();
+    let stands = |u: &i32| s.card(*u).is_some_and(|c| c.code == ORACLE);
+    assert!(s.chain.is_empty() && s.seats[1].monsters.iter().flatten().any(stands));
+    let said = |e: &DuelEntry| matches!(&e.action, DuelAction::Note(n) if n.text.contains("the table chose others"));
+    assert!(t.game.played().iter().any(said));
 }
