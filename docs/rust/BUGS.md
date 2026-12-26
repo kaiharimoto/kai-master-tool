@@ -18,6 +18,7 @@ Kotlin app and in the Rust one, most serious first. It is brought up to date wit
 Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 
 **In the Rust app: 43.** The row of each says the rest, and why some wait on purpose.
+**In the Rust app: 50.** The row of each says the rest, and why some wait on purpose.
 
 *Serious*
 
@@ -70,6 +71,9 @@ Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 - **B923** A card the pool does not know (a new one, or a wrong number in a file) shows its number in the deck and hears no hand
 - **B887** With a card's *Art* full screen and the pointer in a far corner, or the phone tipped all the way, a strip of the card's frame shows at that edge, about a fiftieth of the…
 - **B1194** On a phone lying down with the system's own letters at 200 %, the hand to be judged in Shootout has 14 dp or nothing (at 360 dp high; with the app's own letters only the…
+- **B1075** On a phone lying down (838 × 411 dp) the phase a duel is in, and the next, are cut through the middle of their letters
+- **B1076** A monster carried onto the other player's life points
+- **B1077** After a battle is applied the attack's arrow goes on standing over the life points it changed, through their middle, until the Battle Phase ends
 
 **In the Kotlin app alone, or in its tests: 62.** They go when it does: B514, B352, B963, B964, B965, B967, B969, B1104, B1105, B1106, B204, B550, B558, B574, B26, B27, B28, B610, B814, B794, B1127, B86, B56, B77, B80, B98, B101, B155, B991, B175, B188, B191, B192, B605, B615, B642, B650, B652, B653, B662, B675, B676, B677, B690, B691, B692, B694, B716, B874, B755, B940, B861, B862, B882, B1103, B63, B64, B65, B66, B67, B90, B619.
 
@@ -914,6 +918,9 @@ These need odd input, or are only words.
 | B1103 | Three small records are read once and written from then on without a guard, or go wrong where the disk does. The settings: a first read that fails for another reason than a busy library is not made again, and the failure goes to the window; nothing is written over. `operator/hours.json` (how long the app ran) and a World's `desk.json` (where its windows stand): one that does not read is taken as none and written over. By reading. | `neue/NeueState.kt` (`start`), `neue/platform/RunHoursKeeper.kt`, `neue/world/desk/WorldDeskState.kt` | Open in Kotlin alone, and trifling. Rust's own were not looked at |
 | B1141 | A deck's latest Sleep that does not read (written by a later version with a word this one does not know; in Rust also one another program holds) was not counted. The next Sleep took its number and was written over it, and the changes of the one before could be kept or undone again. Found by a round of every store with such a word in it. | `neue/ai/AiSleep.kt`; `neue-ai/src/sleep/mod.rs` | Mended in both, Kotlin's for the release after 25 December's: the number is read off the files' names too, and none is written where a file stands. Left, small: the brain's review still offers Keep on the sleep before such a one, and then says that only the latest can be kept |
 | B1194 | On a phone lying down with the system's own letters at 200 %, the hand to be judged in Shootout has 14 dp or nothing (at 360 dp high; with the app's own letters only the sixth card, drawn against an opponent, comes short: 13 dp at 130 %). It can still be answered. What is left of B105. | `shootout` pages of both apps | Open in both |
+| B1075 | On a phone lying down (838 × 411 dp) the phase a duel is in, and the next, are cut through the middle of their letters: *Main 1* over *Next* over half of *Battle*. | `DuelLayout.phaseBoxes` (`PHASE_MIN`), `duel_layout.rs`; `fixtures/ui/duel/lying.png` | Open in both. After the switch: the column's height is the layout's, which a lane holds to Kotlin's |
+| B1076 | A monster carried onto the other player's life points: what letting go will do, *Attack directly*, cannot be read. On a phone upright it is cut by the screen's edge, at a desk it lies under the card and the log. | `DuelTable.kt` (the highlight under a carried card); `pages/duel/table.rs` | Open in both. Seen in Rust by finger and by mouse, read in Kotlin |
+| B1077 | After a battle is applied the attack's arrow goes on standing over the life points it changed, through their middle, until the Battle Phase ends. | `DuelTable.kt` (`arrows`); `pages/duel/marks.rs` | Open in both. Seen in Rust on a phone, a tablet and at a desk, read in Kotlin |
 
 ## In tests, CI and tools
 
