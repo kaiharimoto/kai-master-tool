@@ -715,6 +715,10 @@ impl Dialog for Setup {
         Stands::Whole
     }
 
+    fn sets_up(&self) -> bool {
+        true
+    }
+
     fn body(&self, kit: &Kit, app: &App, room: i32) -> Option<Node> {
         let wide = room as f32 / kit.density >= WIDE;
         let beside = if wide { kit.px(300.0) + kit.px(tokens().grid.gutter as f32) } else { 0 };

@@ -94,6 +94,11 @@ pub trait Dialog: Any {
         Stands::Middle
     }
 
+    /// Whether it is the first start's own, which goes on until the person ends it.
+    fn sets_up(&self) -> bool {
+        false
+    }
+
     /// Whether it stands in the place of the one it was opened from, which is out of sight until it closes.
     fn replaces(&self) -> bool {
         false
