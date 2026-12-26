@@ -800,6 +800,8 @@ class DeckBuilderState(
         val name: String,
         val id: String?,
         val extended: JsonObject?,
+        /** What it still owes once it is first saved: its covers, and no other deck's. */
+        val first: ((String) -> Unit)? = null,
     )
 
     private data class HistoryEntry(
@@ -809,13 +811,14 @@ class DeckBuilderState(
         val groups: StoredGroups?,
     )
 
-    private fun currentIdentity() = DeckIdentity(deckName, deckId, extended)
+    private fun currentIdentity() = DeckIdentity(deckName, deckId, extended, afterFirstSave)
 
     private fun applyIdentity(identity: DeckIdentity) {
         deckName = identity.name
         asking = null
         deckId = identity.id
         extended = identity.extended
+        afterFirstSave = identity.first
     }
 
     private fun currentStoredGroups() = StoredGroups(groups, lens, goals, groupSets)
@@ -1400,8 +1403,8 @@ class DeckBuilderState(
 
     private fun begin() {
         asking = null
-        afterFirstSave = null
         val token = pushUndo(deck, currentIdentity(), currentStoredGroups())
+        afterFirstSave = null
         deck = Deck.EMPTY
         deckName = UNTITLED
         deckId = null
@@ -1624,8 +1627,8 @@ class DeckBuilderState(
 
     private fun adopt(parsed: YdkParseResult, name: String, first: ((String) -> Unit)? = null) = replace(KeepFirst.ASK, "Importing a deck") {
         asking = null
-        afterFirstSave = first
         val token = pushUndo(deck, currentIdentity(), currentStoredGroups())
+        afterFirstSave = first
         deck = parsed.document.deck
         deckName = name
         deckId = null
