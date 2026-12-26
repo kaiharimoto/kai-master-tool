@@ -72,6 +72,25 @@ fn the_same_target_stays_still_through_a_new_layout_and_a_scroll_then_changes_th
     assert_eq!(state.deck, was, "the deck's own order is not the groups'");
 }
 
+/// B580: Auto save gave a new deck its place in the library while a card was in the air, and the card was dropped on nothing.
+#[test]
+fn a_card_in_the_air_as_a_new_deck_is_first_saved_lands() {
+    let mut hands = Hands::new(Form::Desk, 1920, 1080, 1.0);
+    let ids = four(&mut hands);
+    let state = &mut hands.app.builder;
+    let targets = row(&ids, false, (0.0, 0.0), in_a_row());
+    for (was, now, lands) in [(None, Some("a"), true), (Some("a"), Some("a"), true), (Some("a"), Some("b"), false)] {
+        state.deck_id = was.map(str::to_string);
+        let before = state.deck.clone();
+        let held = (ids[0], Some(DeckSection::Main), 0, (100, 140));
+        let mut carry = Carry::start(state, &targets, held, (50.0, 70.0));
+        carry.move_to(state, &targets, (350.0, 70.0));
+        state.deck_id = now.map(str::to_string);
+        assert_eq!((carry.drop(state), state.deck != before), (lands, lands), "{was:?} to {now:?}");
+        state.set_cards(before, "");
+    }
+}
+
 #[test]
 fn a_finger_s_refusal_and_an_edit_between_never_change_the_deck() {
     let mut hands = Hands::new(Form::Tablet, 2560, 1600, 2.0);

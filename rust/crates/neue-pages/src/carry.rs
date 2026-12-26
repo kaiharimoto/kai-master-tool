@@ -297,7 +297,10 @@ impl Carry {
 
     /// `drop`: let go, and the edit the landing promised made; whether the deck or its groups changed.
     pub fn drop(self, state: &mut BuilderState) -> bool {
-        let valid = before(state) == self.before;
+        let (now, was) = (before(state), &self.before);
+        // A new deck is given its place in the library by its first save, which may come with a card in the air: the same deck (B580).
+        let same = now.0 == was.0 || was.0.is_none();
+        let valid = same && (&now.1, &now.2, &now.3, now.4) == (&was.1, &was.2, &was.3, was.4);
         let Some(landed) = self.hover.filter(|l| valid && l.accepted) else { return false };
         let Some(card) = state.cards.by_id(self.card).cloned() else { return false };
         let target = landed.section;
