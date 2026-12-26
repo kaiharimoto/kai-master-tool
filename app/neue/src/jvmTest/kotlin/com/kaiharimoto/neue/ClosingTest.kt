@@ -321,7 +321,7 @@ class ClosingTest {
             h.neue.update { it.copy(autoSave = auto) }
             open(h)
             // Where the duel's half-written file goes (`File.writeWhole`).
-            val part = File(Platform.dataDir, "duel/.${Duels.CURRENT}.tmp").also { it.parentFile.mkdirs(); it.deleteRecursively() }
+            val part = File(Platform.dataDir, "duel/.${Duels.CURRENT}.tmp").also { it.parentFile.mkdirs(); it.delete() }
             // A pipe nobody reads: whoever opens it to write waits for ever.
             if (hangs) assertEquals(0, ProcessBuilder("mkfifo", part.path).start().waitFor()) else assertTrue(part.mkdirs())
             try {
@@ -338,7 +338,8 @@ class ClosingTest {
             } finally {
                 // Whoever waits at the pipe is let go, and fails: what goes into a pipe is on no disk.
                 if (hangs) java.io.RandomAccessFile(part, "rw").use { delay(100) }
-                part.deleteRecursively()
+                // By itself: `deleteRecursively` passes a pipe over, being no file and no folder, and the next write would wait at it for ever.
+                assertTrue(part.delete(), "what stood in the duel's way is gone")
                 // A write that waited behind that one comes after it, and would stand where the next window's pipe goes: this one is last.
                 h.duel.game?.let { withTimeout(10_000) { h.duel.saveNow(it) } }
             }
