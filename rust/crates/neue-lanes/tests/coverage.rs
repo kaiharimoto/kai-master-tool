@@ -1807,11 +1807,6 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("ydk/deck_exports.rs", "base64", "ydke_encode writes each section by it"),
     ("store/decks.rs", "ids", "Rust's own (B1225): neue-store's tests hold it, and no Kotlin function has its like"),
     (
-        "store/decks.rs",
-        "is_its_own_fault",
-        "Rust's own (B1225): neue-store's tests hold it, and no Kotlin function has its like",
-    ),
-    (
         "store/guide_art.rs",
         "DIR",
         "neue-store's own tests hold it to Kotlin's GuideArtwork, which is in :neue, pinned in reader_pins.rs",
