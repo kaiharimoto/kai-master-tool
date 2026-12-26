@@ -526,12 +526,19 @@ fun Amount(count: Int, onChange: (Int) -> Unit, modifier: Modifier = Modifier, m
  * reaching a gutter past them, no edge.
  */
 @Composable
-fun Notice(message: String, action: String?, onAction: () -> Unit, modifier: Modifier = Modifier) {
+fun Notice(message: String, action: String?, onAction: () -> Unit, modifier: Modifier = Modifier, onDismiss: (() -> Unit)? = null) {
     val line = NuType.text(LocalNuFonts.current).lineHeight
     Layout(
         {
             Words(message, maxLines = 10)
-            if (action != null) Action(action, onAction, primary = true)
+            if (action != null && onDismiss != null) {
+                Row(horizontalArrangement = Arrangement.spacedBy(NuGrid.gutter)) {
+                    Action("Dismiss", onDismiss)
+                    Action(action, onAction, primary = true)
+                }
+            } else if (action != null) {
+                Action(action, onAction, primary = true)
+            }
         },
         modifier.widthIn(max = 480.dp).holdOver().padding(horizontal = NuGrid.gutter, vertical = NuGrid.unit * 2),
     ) { parts, room ->

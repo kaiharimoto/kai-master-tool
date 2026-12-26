@@ -809,7 +809,7 @@ internal fun Toasts(h: NeueHolders, modifier: Modifier) {
 @Composable
 private fun OwnNote(h: NeueHolders, own: Note) {
     LaunchedEffect(own.id) { delay(own.lastsMs); if (h.neue.note?.id == own.id) h.neue.note = null }
-    Notice(own.message, own.action, { h.neue.answer(own) })
+    Notice(own.message, own.action, { h.neue.answer(own) }, onDismiss = own.onDismiss?.let { { h.neue.dismiss(own) } })
 }
 
 @Composable

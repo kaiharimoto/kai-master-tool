@@ -7,6 +7,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.compose.ui.unit.dp
 import com.kaiharimoto.neue.theme.NuLook
@@ -55,5 +56,26 @@ class NotesStandStillTest {
         waitForIdle()
         assertTrue(onNodeWithText("Copied.").getUnclippedBoundsInRoot().bottom <= onNodeWithText("Undo").getUnclippedBoundsInRoot().top)
         assertEquals(0, opened)
+    }
+
+    /** An offer that comes back can be put away: *Dismiss* stands beside its action, clear of it, on a phone too. */
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun anOfferThatComesBackCanBePutAway() = runDesktopComposeUiTest(width = 360, height = 800) {
+        val h = TestHolders.make(scope)
+        val did = mutableListOf<String>()
+        setContent { NuTheme(NuLook.LIGHT) { Box(Modifier.size(360.dp, 800.dp)) { Toasts(h, Modifier.align(Alignment.BottomEnd)) } } }
+        fun offer() = runOnIdle {
+            h.neue.note = Note("Your unsaved deck was kept as Lantern 20261225-101010.ydkx in the recovered folder.", action = "Open", lastsMs = 60_000, onDismiss = { did += "away" }) { did += "open" }
+        }
+        offer()
+        waitForIdle()
+        val (away, open) = listOf("Dismiss", "Open").map { onNodeWithText(it).getUnclippedBoundsInRoot() }
+        assertTrue(away.left >= 0.dp && away.right <= open.left && open.right <= 360.dp, "$away $open")
+        onNodeWithText("Dismiss").performClick()
+        runOnIdle { assertEquals(listOf("away"), did); assertEquals(null, h.neue.note) }
+        offer()
+        onNodeWithText("Open").performClick()
+        runOnIdle { assertEquals(listOf("away", "open"), did) }
     }
 }

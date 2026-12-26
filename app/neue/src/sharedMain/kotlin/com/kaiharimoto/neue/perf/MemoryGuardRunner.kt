@@ -6,9 +6,11 @@ import com.kaiharimoto.mastertool.core.async.Background
 import com.kaiharimoto.mastertool.core.async.thread
 import com.kaiharimoto.mastertool.core.crash.CrashEntry
 import com.kaiharimoto.mastertool.core.crash.CrashFingerprint
+import com.kaiharimoto.mastertool.core.deck.DeckGroupsCodec
 import com.kaiharimoto.mastertool.core.perf.MemoryGuard
 import com.kaiharimoto.mastertool.core.perf.MemoryGuard.Act
 import com.kaiharimoto.mastertool.core.perf.MemoryRise
+import com.kaiharimoto.mastertool.core.update.DesktopOs
 import com.kaiharimoto.mastertool.core.ydk.FileNames
 import com.kaiharimoto.mastertool.core.ydk.YdkCodec
 import com.kaiharimoto.neue.NeueHolders
@@ -216,26 +218,55 @@ internal fun NeueHolders.restartedNote(data: File): Note? = runCatching {
  * What the last run left, said until it was answered or has run out, and only then let go of: there is one place for a note, and
  * another's (a crash's, say) takes it. Then it waits for that one to go and is said again; an app closed meanwhile says it at the
  * next start.
+ *
+ * On [android] the recovered folder is the app's own, where nobody can look, so an offer that ran out is made again at every start
+ * until it is answered or put away (B1287). It is left out once the library holds what the copy holds, and it stands aside for the
+ * setup and the update, whose buttons are where it stands.
  */
-internal suspend fun NeueHolders.sayWhatWasLeft(data: File) {
+internal suspend fun NeueHolders.sayWhatWasLeft(data: File, android: Boolean = Platform.os == DesktopOs.ANDROID) {
     val left = withContext(Dispatchers.IO) { restartedNote(data) } ?: return
     // Unless this run has left a word of its own since.
     fun letGo() = runCatching { File(data, MARKER).takeIf { it.readText() == left.message }?.delete() }
-    val note = left.copy(onAction = {
-        // At once, whoever waits for it: on Android what began this may have ended with its activity while the note stands.
-        letGo()
-        left.onAction()
-    })
+    val again = android && left.action != null
+    if (again && libraryHolds(data, left.message)) {
+        withContext(Dispatchers.IO) { letGo() }
+        return
+    }
+    val note = left.copy(
+        onAction = {
+            // At once, whoever waits for it: on Android what began this may have ended with its activity while the note stands.
+            letGo()
+            left.onAction()
+        },
+        onDismiss = if (again) ({ letGo() }) else null,
+    )
+    fun aside() = again && (neue.starting || updates.dialogOpen)
     do {
         // One that stands already is the one an activity before this began.
         val standing = neue.note?.takeIf { it.message == note.message } ?: run {
-            snapshotFlow { neue.note }.first { it == null }
+            snapshotFlow { neue.note == null && !aside() }.first { it }
             note.also { neue.note = it }
         }
-        val after = snapshotFlow { neue.note }.first { it?.id != standing.id }
-    } while (after != null && withContext(Dispatchers.IO) { File(data, MARKER).isFile })
-    withContext(Dispatchers.IO) { letGo() }
+        snapshotFlow { neue.note?.id != standing.id || aside() }.first { it }
+        val gone = neue.note == null
+        if (neue.note?.id == standing.id) neue.note = null
+    } while (!gone && withContext(Dispatchers.IO) { File(data, MARKER).isFile })
+    if (!again) withContext(Dispatchers.IO) { letGo() }
 }
+
+/** Whether a deck of the library's is what the copy that [words] name holds: called so, with its cards and what lies beside them. */
+private suspend fun NeueHolders.libraryHolds(data: File, words: String): Boolean = runCatching {
+    val file = File(File(data, "recovered"), copyNamed(words) ?: return false)
+    val copy = withContext(Dispatchers.IO) { YdkCodec.parse(file.readText()) }.document
+    deps.deckRepository.all().any { stored ->
+        FileNames.safe("${stored.entry.name}.ydkx").removeSuffix(".ydkx") == calledIn(file) && stored.entry.deck == copy.deck &&
+            // The payload as it is, or as this build would write it again.
+            (stored.extended == copy.extended || DeckGroupsCodec.write(stored.extended, DeckGroupsCodec.read(stored.extended)) == copy.extended)
+    }
+}.getOrDefault(false)
+
+/** What the deck in [file] of the recovered folder is called: the file's name without its moment. */
+private fun calledIn(file: File) = file.nameWithoutExtension.substringBeforeLast(' ').trim()
 
 /** The copy put on the builder as a deck of its own, under the name it had, with the one there kept first as for any import. */
 private fun NeueHolders.openCopy(file: File) {
@@ -244,7 +275,7 @@ private fun NeueHolders.openCopy(file: File) {
         neue.note = Note("${file.name} could not be read in the recovered folder.")
         return
     }
-    builder.importCopy(file.nameWithoutExtension.substringBeforeLast(' ').trim(), text)
+    builder.importCopy(calledIn(file), text)
     neue.go(Page.BUILDER)
 }
 
