@@ -132,6 +132,24 @@ fn why(room: &Room, conversation: &str) -> Option<String> {
     room.crews.of(conversation).entries().iter().rev().find_map(|e| e.why.clone())
 }
 
+/// The rounds of an answer are its profile's only while a run counts them; after its end they are the panel's own (B1302).
+#[test]
+fn a_profiles_rounds_are_for_its_run_alone() {
+    let room = Room::new();
+    room.crews.begin("s", &RunProfile { root_steps: 40, ..free(&[]) }).expect("begun");
+    let rounds = || {
+        let asked = Asked::default();
+        let looks = |_: &TurnRequest| round(vec![call("c", "list_decks", &[])], used(100, 10, None));
+        to_the_end(&room, run(&room, &asking("s", "Look."), &asked, looks));
+        held(&asked).len()
+    };
+    assert_eq!(rounds(), 40);
+    room.crews.root_done("s", Some("over"));
+    until("over", || room.crews.budgeted("s").is_none());
+    assert!(room.crews.profile_of("s").is_some(), "its limits stay");
+    assert_eq!(rounds(), neue_core::ai::agent_loop::MAX_STEPS);
+}
+
 /// `aSummaryIsCountedAgainstTheSwarmsBudget`: what a long conversation's summary costs is its swarm's budget's too, once.
 #[test]
 fn a_summary_is_counted_against_the_swarms_budget() {

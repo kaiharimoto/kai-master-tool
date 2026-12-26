@@ -192,6 +192,8 @@ internal fun DuelPage(h: NeueHolders) {
         if (duels.watchSeat != null && duels.watchSeat != prefs.aiSeat) duels.forgetTriggers()
         duels.watchSeat = prefs.aiSeat
     }
+    // Ai sat down where the person sat, or was given that seat: they go across from it.
+    LaunchedEffect(live?.header?.id, prefs.aiPlays, prefs.aiSeat, neue.prefs.ai.enabled, duels.aiSession, duels.bottom, duels.role) { duels.sitsAcross() }
     // The seat Ai throws the opening roll for (1.0.87): its own, while it takes its seat's turns.
     val aiRolls = if (aiAtTable(h) && prefs.aiPlays && live?.state?.solo == false) prefs.aiSeat else null
     SideEffect {

@@ -12,6 +12,7 @@ use neue_core::ai::crew::crew_fold::TaskState;
 use neue_core::ai::crew::crew_log;
 use neue_core::ai::crew::routes::Resolved;
 use neue_core::ai::crew::run_profile::{self, RunBudget, RunProfile};
+use neue_core::ai::held;
 use neue_core::ai::memory::ai_memory;
 use neue_core::ai::swarm::campaign::RUNNING;
 use neue_core::ai::swarm::campaign_decisions;
@@ -69,6 +70,8 @@ pub(super) struct UnitRan {
     pub budget_spent: bool,
     /// How long its crew worked: a night the computer slept through is none of it (B485).
     pub worked: i64,
+    /// Ai was turned off, or its connection removed, under it: its work is not done.
+    pub cut_off: bool,
 }
 
 /// Why a unit, or a judging, came to no end of its own.
@@ -304,6 +307,7 @@ impl Swarms {
             connection: connection.clone(),
             budget_spent: false,
             worked: 0,
+            cut_off: false,
         };
         // A unit whose draft is settled never runs again over it: queued again after a restart between its draft's save and its
         // end, it ends with none of its own, and the settled one stands.
@@ -389,10 +393,13 @@ impl Swarms {
         let crew = crews.of(&conversation).snapshot();
         let at_it = crew_clock::worked(&crews.of(&conversation).entries(), self.now(), true);
         crews.forget_crew(&conversation);
+        let failure = view.map_or_else(String::new, |v| v.why);
+        let cut_off = crews.was_cut_off(&conversation) || held::cut_off(&failure);
         Ok(UnitRan {
             draft: Some(unit.draft()),
+            cut_off: cut_off && state != Some(TaskState::Done),
             state,
-            failure: view.map_or_else(String::new, |v| v.why),
+            failure,
             spent: crew.spent,
             unpriced: crew.unpriced,
             connection: on,

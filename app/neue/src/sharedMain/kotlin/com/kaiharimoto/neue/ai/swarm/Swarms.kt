@@ -310,6 +310,8 @@ class Swarms(private val h: NeueHolders) {
         val budgetSpent: Boolean = false,
         /** How long its crew worked: a night the computer slept through is none of it (B485). */
         val workedMs: Long = 0,
+        /** Ai was turned off, or its connection removed, under it: its work is not done ([CampaignDecisions.cutOff]). */
+        val cutOff: Boolean = false,
     )
 
     /**
@@ -403,10 +405,11 @@ class Swarms(private val h: NeueHolders) {
             unit.freeze()
             units.remove(conversation)
         }
+        val cutOff = crews.wasCutOff(conversation) || CampaignDecisions.cutOff(failure)
         val snap = crews.of(conversation).snapshot()
         val worked = CrewClock.worked(crews.of(conversation).entries.value, System.currentTimeMillis(), live = true)
         crews.forgetCrew(conversation)
-        return UnitResult(unit.draft, state, failure, snap.spent, snap.unpriced, conversation, task, on, budgetSpent = snap.limit != null, workedMs = worked)
+        return UnitResult(unit.draft, state, failure, snap.spent, snap.unpriced, conversation, task, on, budgetSpent = snap.limit != null, workedMs = worked, cutOff = cutOff && state != TaskState.DONE)
     }
 
     /** A unit's profile (`X.md` §6): its deck, writing drafts, the web for reading, destructive Off, never asking, no resume. */
@@ -602,6 +605,8 @@ class Swarms(private val h: NeueHolders) {
             val failedOn = chosen.keepers.zip(runs).filter { it.second.failed }.map { it.first.connection }
             if (failedOn.isEmpty()) break
             DiagnosticLog.note("heavy-swarm", "an advisor failed on ${d.id}: " + runs.filter { it.failed }.joinToString { it.verdict.void.take(200) })
+            // Turned off between the two: that is no failure of theirs, and it waits.
+            if (!on()) return "Heavy Swarm is off: the draft waits."
             if (d.outsideSourced && chosen.keepers.size >= 2) {
                 settle(d, DraftState.HELD, base.copy(outcome = JournalOutcome.HELD, by = DecidedBy(keepers = runs.map { it.verdict.keeper }), reasons = listOf("one of its two advisors failed, and an outside-sourced draft needs both: held for you")))
                 return "Held for you: one of its two advisors failed."

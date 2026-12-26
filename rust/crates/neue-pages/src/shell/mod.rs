@@ -643,6 +643,8 @@ impl Shell {
                 outcome.redraw |= self.zen_ticks(app, drawn, time);
                 outcome.redraw |=
                     app.with_dialog(|dialog, app| (dialog::After::Stays, dialog.tick(app, time))).unwrap_or_default();
+                // Before anything that ends with them looks for itself: what was at work is said.
+                outcome.redraw |= crate::ai::hands::follows_the_switches(app);
                 // The other player moves whatever page is on show.
                 outcome.redraw |= crate::pages::duel::net::hear(app);
                 outcome.redraw |= crate::lounge::center::hear(app);

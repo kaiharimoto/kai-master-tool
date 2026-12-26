@@ -114,6 +114,8 @@ pub struct Running {
     by: String,
     /// One of the app's own studies.
     tool: bool,
+    /// It is Python, which reads and writes whatever the person may.
+    python: bool,
     work: Work<Said>,
 }
 
@@ -155,6 +157,13 @@ impl Worlds {
         if r.tool {
             // A study is one long sum that never looks up: it is let go of here, and what it comes to is nobody's.
             self.broke("Stopped.".to_string());
+        }
+    }
+
+    /// Python is allowed on this computer no longer: a run of it ends.
+    pub(super) fn python_off(&mut self) {
+        if self.running.as_ref().is_some_and(|r| r.python) {
+            self.stop();
         }
     }
 
@@ -255,8 +264,13 @@ impl Worlds {
         };
         let host = self.host_now(app);
         let seconds = u32::try_from(seconds.clamp(1, world_limits::RUN_SECONDS_MAX)).unwrap_or(1);
+        let snake = python.is_some();
         let task = Task { language, label: label.clone(), source, seconds, host, python };
-        self.begin(app, command, label, path, by, false, move |asked, say| task.run(asked, say))
+        self.begin(app, command, label, path, by, false, move |asked, say| task.run(asked, say))?;
+        if let Some(running) = &mut self.running {
+            running.python = snake;
+        }
+        Ok(())
     }
 
     /// What Python needs, or why it does not run here.
@@ -332,7 +346,7 @@ impl Worlds {
             Work::begin("a world's run", app.waker.clone(), move |asked, tell| does(asked, &|said| tell.say(said)))
                 .map_err(|why| format!("The run could not begin: {why}"))?;
         self.line(LineKind::Command, command);
-        self.running = Some(Running { label, since: self.now(), path, by: by.to_string(), tool, work });
+        self.running = Some(Running { label, since: self.now(), path, by: by.to_string(), tool, python: false, work });
         Ok(())
     }
 

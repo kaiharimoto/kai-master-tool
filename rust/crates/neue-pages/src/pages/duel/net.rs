@@ -80,6 +80,11 @@ const NO_CODE: &str = "The code is not this table's.";
 const ELSEWHERE: &str = "This seat was taken up again from elsewhere.";
 /// What whoever only watches a room is told, as they press what is a player's.
 pub(super) const WATCHING: &str = "You are watching: sit down to play";
+/// `TableNet.OTHERS`: said as a duel of one's own is dealt, or played on from a replay, at a table of others.
+pub const OTHERS: &str =
+    "You are at a table with other people. Leave it first, in the Table menu, and then deal your own.";
+/// `TableNet.THEIRS_TO_KEEP`: why a guest keeps no replay.
+pub const THEIRS_TO_KEEP: &str = "This duel's log is with whoever hosts the table: it is kept there, not here.";
 /// The header of a guest's table, which has no log of its own.
 const REMOTE: &str = "remote";
 
@@ -462,9 +467,11 @@ impl Duels {
         if self.net.guest() { self.net.remote.as_ref() } else { self.game.as_ref() }
     }
 
-    /// `keepRefusal`: why the duel in play may not be kept as a replay now.
+    /// `keepRefusal`: why the duel in play may not be kept as a replay now. A guest has no log of it to keep: the duel in play
+    /// here is another, left under that table.
     pub fn keep_refusal(&self) -> Option<&'static str> {
         net_replay::keep_refusal(self.networked(), self.live().map(|g| &*g.state))
+            .or_else(|| self.net.guest().then_some(THEIRS_TO_KEEP))
     }
 
     /// `reviewRefusal(record)`.

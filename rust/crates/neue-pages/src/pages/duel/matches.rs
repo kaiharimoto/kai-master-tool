@@ -596,7 +596,7 @@ fn play(input: Input, asked: &Asked, tell: &Tell<Told>) {
     m.cut = Box::new(move || clock.cut());
     let stopped = |words: String| End { result: None, words, stopped: true };
     let end = match m.run() {
-        Ok(Some(end)) => End { result: end.result, words: end.words, stopped: false },
+        Ok(Some(end)) => End { result: end.result, words: end.words, stopped: end.stopped },
         Ok(None) => {
             let turn = m.table.state().turn;
             let _ = m.table.say("Stopped by the person: no result is kept.");
@@ -605,6 +605,18 @@ fn play(input: Input, asked: &Asked, tell: &Tell<Told>) {
         Err(thrown) => stopped(format!("The match stopped: {}.", thrown.what)),
     };
     tell.say(Told::Over(Box::new(end)));
+}
+
+/// Whether a match is played now.
+pub fn running(app: &App) -> bool {
+    app.held::<Duels>().is_some_and(|duels| duels.matches.running())
+}
+
+/// A match on the table ends where it stands.
+pub fn stop(app: &mut App) {
+    if running(app) {
+        app.with(|duels: &mut Duels, _| duels.matches.stop());
+    }
 }
 
 /// `matchProblems(h, choice)`: what is wrong with starting it here, in words; none when it can start.
@@ -751,9 +763,10 @@ pub(crate) fn hear(app: &mut App) -> bool {
 }
 
 impl Duels {
-    /// `spectating`: a match of Ai's is on the table: watched, never played into.
+    /// `spectating`: a match of Ai's is on the table: watched, never played into. One under way while this player sits at
+    /// others' table is not.
     pub fn spectating(&self) -> bool {
-        self.matches.live.is_some()
+        self.matches.live.is_some() && !self.net.guest()
     }
 
     /// `looksOn`: what is on the table is others' duel, a match of Ai's or a Lounge room's: read, and never played into.

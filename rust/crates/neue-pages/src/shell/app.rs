@@ -7,6 +7,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::{Arc, Mutex, PoisonError};
 
+use neue_core::ai::held::Standing;
 use neue_core::ai::helping::Models;
 use neue_core::data::pool_sync::PoolProgress;
 use neue_core::input::desk_shortcuts::DeskAction;
@@ -208,6 +209,8 @@ pub struct App {
     shut: Option<TypeId>,
     /// The settings, as they are kept.
     settings: NeuePreferences,
+    /// Ai's as they stand, for what works beside the window.
+    pub ai_now: Standing,
     /// What the faces were last given their artworks from ([`crate::own_art`]).
     pub(crate) worn: own_art::Worn,
     /// Whether they changed since they were last kept.
@@ -343,6 +346,7 @@ impl App {
             beside_changed: false,
             dialogs: Vec::new(),
             shut: None,
+            ai_now: Standing::default(),
             settings,
             worn: own_art::Worn::default(),
             unsaved: false,
@@ -360,6 +364,7 @@ impl App {
     #[must_use]
     pub fn with_settings(mut self, settings: NeuePreferences) -> Self {
         self.settings = settings;
+        self.ai_now.told(&self.settings.ai);
         self.builder.prefs = Preferences::of(&self.settings, self.builder.prefs.search_effects);
         self.builder.lists = Lists::of(&self.settings);
         self
@@ -381,6 +386,7 @@ impl App {
     /// The settings replaced by those that were kept, which need not be kept again.
     pub(crate) fn adopt_settings(&mut self, settings: NeuePreferences) {
         self.settings = settings.sanitised();
+        self.ai_now.told(&self.settings.ai);
         self.builder.prefs = Preferences::of(&self.settings, self.builder.prefs.search_effects);
         self.builder.lists = Lists::of(&self.settings);
         own_art::dress(self);
