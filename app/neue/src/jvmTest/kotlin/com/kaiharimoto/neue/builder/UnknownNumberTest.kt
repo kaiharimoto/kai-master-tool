@@ -19,7 +19,6 @@ import androidx.compose.ui.unit.dp
 import com.kaiharimoto.mastertool.core.deck.DeckEdit
 import com.kaiharimoto.mastertool.core.deck.DeckEditor
 import com.kaiharimoto.mastertool.core.input.DeskAction
-import com.kaiharimoto.mastertool.core.input.DeskMouse
 import com.kaiharimoto.mastertool.core.model.Card
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.model.Deck
@@ -110,11 +109,13 @@ class UnknownNumberTest {
     fun aHoldOpensItWithEverythingToDo() = builder { h ->
         number().performMouseInput {
             advanceEventTime(1_000)
+            // A press alone lands where the pointer was, at the window's corner.
+            moveTo(center)
             press()
         }
-        mainClock.advanceTimeBy(DeskMouse.HOLD_MS + 100)
-        waitForIdle()
-        assertEquals(stranger, assertNotNull(h.neue.viewing).card.id)
+        // The hold is counted by the press's own clock, which goes on while the frames do.
+        waitUntil("the hold opens it", timeoutMillis = 10_000) { h.neue.viewing != null }
+        assertEquals(stranger, h.neue.viewing?.card?.id)
         assertTrue(says("Remove this copy") && says("Copy number") && says("New group from this card"))
         assertFalse(says("cover"), "a number has no picture for a cover")
     }
