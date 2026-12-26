@@ -490,3 +490,11 @@ came 0.4 seconds later, after the first frame. The first page is told before tha
 **The takes on the tablet** (the same run): all three were kept and made into a video by the phone, 797, 360 and 303 pictures for 26.6, 12.0 and 10.1 seconds, which is thirty a second. Put away, the take ends as the app is left; with 419 MB
 free none begins, and as the room goes one is stopped and kept, each said to the person. The walk did not listen to the takes' own lines, so it waited a quarter of an hour for each video and **looked at none of them**: it listens now.
 One thing for both apps: with the phone's own switch for the microphone off, the show says "another app has the microphone", which is not so (`TakePaths.TAKEN`).
+
+**The takes looked at** (run 51895186610, `f989989a6`). On the tablet (Android 14) all three videos are right by every frame: 24.30, 11.70 and 10.13 seconds for takes of 24.30, 11.69 and 10.12; each slide within 0.03 seconds of its moment;
+the camera in its zone from the first second on; no sound at all where the microphone was off. On the phones (13 and 16) a take was recorded and kept, and none looked at: the walk took Render's place by its words, which a phone lying down has
+from the page under the dialog. By its place in the dialog now. **Lips and voice** (reviewer A's seventh): a fourth take of 66 seconds, with the camera's picture and the microphone's sound made up in the app (`neue.beats`, a debug build
+alone): a flash and a click at one moment every two seconds, and how far apart they are in the video in the first ten and the last ten. What the camera and microphone themselves are late by is not in it. *Not run yet.*
+
+**The talks** (run 51895188475, `f98a81a64`'s app): the page is handed over whole at TalkBack's first look on 15 and 16 (113 things), it speaks, and each swipe goes on. Its green frame before the first swipe is there at one start and not
+at the next, on the Kotlin app's page too (missing on 15 this time, there the time before): it is said now and not held.
