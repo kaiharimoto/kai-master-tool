@@ -1025,9 +1025,23 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-loop",
         file: LOOP,
-        from: "usage = usage.plus(&used);",
-        to: "",
+        from: "usage = usage.plus(used);\n                        let measured",
+        to: "let measured",
         what: "what a failed run used not counted",
+    },
+    Mutant {
+        lane: "ai-loop",
+        file: LOOP,
+        from: "(!whole).then_some(",
+        to: "whole.then_some(",
+        what: "what is counted in part said to be all",
+    },
+    Mutant {
+        lane: "ai-loop",
+        file: LOOP,
+        from: "                    && !lost\n",
+        to: "",
+        what: "an answer that is paid for asked again",
     },
     Mutant {
         lane: "ai-loop",
@@ -1053,8 +1067,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-loop",
         file: LOOP,
-        from: "} else if !own_loop && compaction::overflowed(message) {",
-        to: "} else if compaction::overflowed(message) {",
+        from: "let long = !own_loop && compaction::overflowed(message);",
+        to: "let long = compaction::overflowed(message);",
         what: "a command-line app's own words for too long added to",
     },
     Mutant {
@@ -1257,8 +1271,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-wire",
         file: TROUBLE,
-        from: "Some(Element::Array(items)) if !items.is_empty() => items.first(),",
-        to: "Some(Element::Array(items)) if items.is_empty() => items.first(),",
+        from: "Element::Array(items) if !items.is_empty() => items.first(),",
+        to: "Element::Array(items) if items.is_empty() => items.first(),",
         what: "a refusal sent in a list shown as it was written",
     },
     Mutant {
@@ -1446,9 +1460,37 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-wire",
         file: TROUBLE,
-        from: "status == 429 || status >= 500)\n",
-        to: "status >= 500)\n",
-        what: "a program's too many requests read as an end",
+        from: "status == 429 || (500..600).contains(&status)",
+        to: "(500..600).contains(&status)",
+        what: "too many requests not worth another try",
+    },
+    Mutant {
+        lane: "ai-wire",
+        file: OPENAI,
+        from: "                    self.so_far.begun = true;\n                    let given",
+        to: "                    let given",
+        what: "a call that was begun and lost asked for again",
+    },
+    Mutant {
+        lane: "ai-wire",
+        file: TROUBLE,
+        from: "self.usage.is_some() && self.whole",
+        to: "self.whole",
+        what: "a cost nobody told said to be whole",
+    },
+    Mutant {
+        lane: "ai-wire",
+        file: TROUBLE,
+        from: "one_line::flat(words, MOST)",
+        to: "words.to_string()",
+        what: "a provider's pages of words shown whole",
+    },
+    Mutant {
+        lane: "ai-wire",
+        file: TROUBLE,
+        from: "[\"code\", \"type\"].iter()",
+        to: "[\"type\"].iter()",
+        what: "no credit left told as too many requests",
     },
     Mutant {
         lane: "ai-wire",
@@ -1474,9 +1516,9 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-wire",
         file: TROUBLE,
-        from: "filter(|code| *code == 429 || *code >= 500)",
-        to: "filter(|code| *code >= 500)",
-        what: "too many requests in the stream not worth another try",
+        from: "return Some(code).filter(|code| passes(*code));",
+        to: "return Some(code).filter(|code| *code == 429 || *code >= 500);",
+        what: "a number past every status taken for a busy moment",
     },
     Mutant {
         lane: "ai-wire",

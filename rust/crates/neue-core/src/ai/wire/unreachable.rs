@@ -58,7 +58,8 @@ pub fn is_network(failure: &Fault) -> bool {
             || LOOKUP.iter().any(|w| low.contains(w))
             || OFFLINE.iter().any(|w| low.contains(w))
             || low.contains("connection reset")
-            || low.contains("broken pipe");
+            || low.contains("broken pipe")
+            || low.contains("unexpected end of stream");
         if network {
             return true;
         }

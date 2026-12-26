@@ -5,7 +5,10 @@
 
 use std::sync::LazyLock;
 
+use crate::ai::agent_loop::BackendEvent;
+use crate::ai::chat::Usage;
 use crate::ai::take;
+use crate::ai::web::one_line;
 use crate::json::{self, Element, Object};
 use crate::kotlin;
 use crate::kotlin::regex::Regex;
@@ -15,6 +18,12 @@ pub const BROKE_BEFORE: &str = "The connection broke off before the answer began
 /// `BROKE_AFTER`: the same with some of it said, which is kept.
 pub const BROKE_AFTER: &str =
     "The connection broke off before the answer was whole. Say \u{201c}go on\u{201d} for the rest.";
+/// `BROKE_WITHIN`: the same with none of it said, though it had thought or begun a call.
+pub const BROKE_WITHIN: &str = "The connection broke off in the middle of the answer, and none of it could be kept. Send it again if you still want it.";
+/// `UNCOUNTED`: what stands after a lost answer's failure where the provider told nothing of its cost.
+pub const UNCOUNTED: &str = "What it cost is not known.";
+/// `COUNTED_IN_PART`: the same where it told only what was counted so far.
+pub const COUNTED_IN_PART: &str = "Only part of what it cost is known.";
 /// `NOTHING`: an answer that is whole and holds nothing at all.
 pub const NOTHING: &str = "The model answered with nothing. Ask again, or say it another way.";
 /// `REFUSED`: what a refusal with no words of its own says.
@@ -25,6 +34,8 @@ pub const TOO_LONG: &str = "This conversation is longer than the model can read.
 pub const PATIENCE: i64 = 60;
 
 const WORDS: usize = 200;
+const MOST: usize = 600;
+const NO_CREDIT: &str = "insufficient_quota";
 
 fn word(e: Option<&Element>) -> Option<&str> {
     match e {
@@ -33,17 +44,31 @@ fn word(e: Option<&Element>) -> Option<&str> {
     }
 }
 
+/// `flat(words)`: a provider's own words as they are shown: one line, and never pages of them.
+#[must_use]
+pub fn flat(words: &str) -> String {
+    one_line::flat(words, MOST)
+}
+
+fn top(body: &str) -> Option<Object> {
+    let read = json::parse_strict(body).ok()?;
+    let top = match &read {
+        Element::Array(items) if !items.is_empty() => items.first(),
+        read => Some(read),
+    };
+    top.and_then(Element::as_object).cloned()
+}
+
 /// `said(body)`: what an error's body says: its message where it is JSON, a page's title where it is a page of the web, else its
 /// beginning.
 #[must_use]
 pub fn said(body: &str) -> Option<String> {
-    let read = json::parse_strict(body).ok();
-    let top = match &read {
-        Some(Element::Array(items)) if !items.is_empty() => items.first(),
-        read => read.as_ref(),
-    }
-    .and_then(Element::as_object);
-    let told = top.and_then(|top| match top.get("error") {
+    words(body).map(|words| flat(&words)).filter(|said| !said.is_empty())
+}
+
+fn words(body: &str) -> Option<String> {
+    let top = top(body);
+    let told = top.as_ref().and_then(|top| match top.get("error") {
         Some(Element::Object(e)) => word(e.get("message")),
         Some(e @ Element::Primitive { .. }) => word(Some(e)),
         Some(Element::Null) => None,
@@ -59,15 +84,41 @@ pub fn said(body: &str) -> Option<String> {
     Some(take(body, WORDS)).filter(|said| !kotlin::is_blank(said))
 }
 
+/// `noCredit(status, error)`: whether nothing is left to pay with: 402, or a code that says so at whatever status, for some say it
+/// with "too many requests".
+#[must_use]
+pub fn no_credit(status: i32, error: Option<&Object>) -> bool {
+    status == 402 || error.is_some_and(|e| ["code", "type"].iter().any(|key| word(e.get(key)) == Some(NO_CREDIT)))
+}
+
+/// `noCreditIn(status, body)`: the same of a refusal's whole body.
+#[must_use]
+pub fn no_credit_in(status: i32, body: &str) -> bool {
+    no_credit(status, top(body).as_ref().and_then(|top| top.get("error")).and_then(Element::as_object))
+}
+
+/// `passes(status)`: whether asking again a little later may go well.
+#[must_use]
+pub fn passes(status: i32) -> bool {
+    status == 429 || (500..600).contains(&status)
+}
+
 /// `worded(before, status, said)`: `before`, which names the status, the provider's words, and what to do about it.
 #[must_use]
 pub fn worded(before: &str, status: i32, said: Option<&str>) -> String {
+    worded_when(before, status, said, status == 402)
+}
+
+/// `worded(before, status, said, noCredit)`: the same where nothing is left to pay with ([`no_credit`]).
+#[must_use]
+pub fn worded_when(before: &str, status: i32, said: Option<&str>, no_credit: bool) -> String {
     let all = said.map_or_else(|| before.to_string(), |said| format!("{before}: {said}"));
     let advice = match status {
+        _ if no_credit => "There is no credit left with the provider: add some there, or choose another model.",
         429 => {
             "The provider is busy, or this key has reached its limit: wait a little and try again, or look at its plan with the provider."
         }
-        500.. => "The provider cannot answer just now: try again in a few minutes.",
+        500..600 => "The provider cannot answer just now: try again in a few minutes.",
         _ => return all,
     };
     format!("{}. {advice}", all.trim_end_matches(['.', ' ']))
@@ -86,7 +137,8 @@ pub fn of_the_key(status: i32, said: Option<&str>) -> bool {
 pub fn passing(error: &Object) -> Option<i32> {
     let code = word(error.get("code")).unwrap_or_default();
     if let Some(code) = kotlin::to_int_or_null(code) {
-        return Some(code).filter(|code| *code == 429 || *code >= 500);
+        // Some number their own faults past every status: 1113, an account in arrears.
+        return Some(code).filter(|code| passes(*code));
     }
     let kind = kotlin::lowercase(&format!("{code} {}", word(error.get("type")).unwrap_or_default()));
     if kind.contains("rate_limit") {
@@ -116,7 +168,7 @@ pub fn of_a_program(message: &str) -> (String, bool) {
         }
         _ => message.to_string(),
     };
-    (worded(&words, status, None), status == 429 || status >= 500)
+    (worded(&words, status, None), passes(status))
 }
 
 /// `after(header)`: `Retry-After` in whole seconds, or none for none, for a date and for anything else.
@@ -141,4 +193,40 @@ pub fn asks(seconds: i64) -> String {
         format!("about {} hours.", (seconds + 1_800) / 3_600)
     };
     format!("It asks to wait {time}")
+}
+
+/// `AnswerSoFar`: how far an answer has come while it streams, for the moment it ends before its end.
+#[derive(Debug, Clone, Default)]
+pub struct AnswerSoFar {
+    /// Words of it were shown.
+    pub said: bool,
+    /// It was begun on, if only its thinking or a call.
+    pub begun: bool,
+    /// What the provider told of its cost.
+    pub usage: Option<Usage>,
+    /// Whether that is the whole of it.
+    pub whole: bool,
+}
+
+impl AnswerSoFar {
+    /// `lost()`: what goes before the failure: what it cost, and, once begun, that it is not to be asked again by itself.
+    #[must_use]
+    pub fn lost(&self) -> Option<BackendEvent> {
+        if self.begun || self.said {
+            let whole = self.usage.is_some() && self.whole;
+            return Some(BackendEvent::Lost { usage: self.usage.clone(), whole });
+        }
+        self.usage.clone().map(BackendEvent::Spent)
+    }
+
+    /// `brokeOff()`: the failure of a connection that ended here (B1173).
+    #[must_use]
+    pub fn broke_off(&self) -> BackendEvent {
+        let words = match self {
+            Self { said: true, .. } => BROKE_AFTER,
+            Self { begun: true, .. } => BROKE_WITHIN,
+            _ => BROKE_BEFORE,
+        };
+        BackendEvent::Failed { message: words.to_string(), auth: false, retryable: true }
+    }
 }

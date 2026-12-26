@@ -639,6 +639,10 @@ fn backend_event(o: &Value) -> BackendEvent {
             BackendEvent::Taken(o.get("left").and_then(Value::as_u64).map_or(0, |n| usize::try_from(n).unwrap_or(0)))
         }
         "spent" => BackendEvent::Spent(kotlinx::decode(text(o, "usage"), &SESSION_JSON).expect("usage reads")),
+        "lost" => BackendEvent::Lost {
+            usage: opt_text(o, "usage").map(|u| kotlinx::decode(u, &SESSION_JSON).expect("usage reads")),
+            whole: flag(o, "whole"),
+        },
         "delivered" => BackendEvent::Delivered(kotlinx::decode(text(o, "turn"), &SESSION_JSON).expect("a turn reads")),
         other => panic!("no backend event {other:?}"),
     }
@@ -871,7 +875,12 @@ pub(crate) fn backend_json(e: &BackendEvent) -> Value {
             "text": text,
             "served": served,
         }),
-        BackendEvent::AsksToWait(_) | BackendEvent::Spent(_) | BackendEvent::Taken(_) => {
+        BackendEvent::Spent(u) => json!({ "k": "Spent", "usage": usage_written(u) }),
+        BackendEvent::Lost { usage, whole } => {
+            let usage = usage.as_ref().map_or(Value::Null, |u| json!(usage_written(u)));
+            json!({ "k": "Lost", "usage": usage, "whole": whole })
+        }
+        BackendEvent::AsksToWait(_) | BackendEvent::Taken(_) => {
             panic!("no provider's stream says it")
         }
         BackendEvent::Delivered(t) => json!({ "k": "Delivered", "turn": turn_written(t) }),
@@ -955,7 +964,9 @@ pub fn ai_wire(input: &Value) -> Value {
                     Err(_) => json!({ "throws": true }),
                 })
                 .collect();
-            json!({ "lines": lines, "finish": backend_json(&stream.finish(whole(input, "at"))), "done": stream.done() })
+            let finish = backend_json(&stream.finish(whole(input, "at")));
+            let lost = stream.so_far().lost().map_or(Value::Null, |lost| backend_json(&lost));
+            json!({ "lines": lines, "finish": finish, "done": stream.done(), "lost": lost })
         }
         "think" => {
             let mut t = ThinkSplitter::default();
@@ -978,7 +989,9 @@ pub fn ai_wire(input: &Value) -> Value {
         "models" => json!({ "ids": open_ai_chat::model_ids(text(input, "body")) }),
         "error" => {
             let status = i32::try_from(whole(input, "status")).expect("a status");
-            json!({ "message": open_ai_chat::error_message(status, text(input, "body")) })
+            let body = text(input, "body");
+            let again = provider_trouble::passes(status) && !provider_trouble::no_credit_in(status, body);
+            json!({ "message": open_ai_chat::error_message(status, body), "again": again })
         }
         "ofTheKey" => {
             let status = i32::try_from(whole(input, "status")).expect("a status");

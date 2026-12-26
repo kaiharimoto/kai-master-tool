@@ -3,6 +3,7 @@
 //! done and is written where the person sees it.
 
 use crate::ai::chat::{AiSession, ChatTurn, MODE_CHAT, Part, Role};
+use crate::ai::check::fact_check;
 use crate::ai::crew::taint;
 use crate::ai::{take, take_last};
 
@@ -39,6 +40,7 @@ const REPORTS: [&str; 4] = ["agent_wait", "agent_inbox", "consult", "delegate"];
 pub fn read_outside(session: &AiSession, recorded: bool) -> bool {
     session.turns.iter().flat_map(|turn| &turn.parts).any(|part| match part {
         Part::ToolUse(call) => taint::reads_outside(&call.name) || (!recorded && REPORTS.contains(&call.name.as_str())),
+        Part::Context(said) => !recorded && said.text.starts_with(fact_check::CORRECTS),
         Part::Activity(seen) => taint::provider_reads(&seen.name),
         _ => false,
     })

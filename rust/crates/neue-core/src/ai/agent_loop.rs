@@ -101,6 +101,13 @@ pub enum BackendEvent {
     Taken(usize),
     /// What a run that then failed had used, where it says: spent all the same.
     Spent(Usage),
+    /// What then failed had begun on an answer, its thinking or a call among it: it is paid for, and never asked again by itself.
+    Lost {
+        /// What the provider told of its cost.
+        usage: Option<Usage>,
+        /// Whether that is the whole of it, or only so far.
+        whole: bool,
+    },
     /// It could not answer.
     Failed {
         /// Why.
@@ -329,6 +336,7 @@ impl AgentLoop {
                 failed = None;
                 let mut said = false;
                 let mut asks = 0;
+                let (mut lost, mut uncounted) = (false, None);
                 let asked = TurnRequest { history: history.clone(), resume: resume.clone(), ..request.clone() };
                 let mut inbox = if handed { self.inbox.as_deref_mut() } else { None };
                 let inbox: Option<&mut dyn FnMut() -> Vec<Queued>> = match inbox.as_mut() {
@@ -360,10 +368,17 @@ impl AgentLoop {
                         ControlFlow::Continue(())
                     }
                     BackendEvent::Taken(left) => emit(AgentEvent::Taken(left)),
-                    BackendEvent::Spent(used) => {
-                        usage = usage.plus(&used);
+                    BackendEvent::Lost { usage: None, .. } => {
+                        (lost, uncounted) = (true, Some(provider_trouble::UNCOUNTED));
+                        ControlFlow::Continue(())
+                    }
+                    BackendEvent::Spent(ref used) | BackendEvent::Lost { usage: Some(ref used), .. } => {
+                        if let BackendEvent::Lost { whole, .. } = event {
+                            (lost, uncounted) = (true, (!whole).then_some(provider_trouble::COUNTED_IN_PART));
+                        }
+                        usage = usage.plus(used);
                         let measured = !own_loop;
-                        emit(AgentEvent::Round { usage: used, measured, served: String::new() })
+                        emit(AgentEvent::Round { usage: used.clone(), measured, served: String::new() })
                     }
                     BackendEvent::Delivered(turn) => {
                         history.push(turn.clone());
@@ -383,11 +398,13 @@ impl AgentLoop {
                         continue;
                     }
                 }
-                // A busy or broken moment on the provider's side: try again, but never after words went out.
+                // A busy or broken moment on the provider's side: try again, but never after words went out, nor after thinking
+                // or a call that is paid for.
                 // An app with a loop of its own has run its tools already: asked again, it would run them again.
                 // One that says for how long is waited for (B1175), unless that is too long to be left waiting without a word.
                 if *retryable
                     && !said
+                    && !lost
                     && !own_loop
                     && attempt < self.retry_delays.len()
                     && asks <= provider_trouble::PATIENCE
@@ -405,12 +422,15 @@ impl AgentLoop {
                     continue;
                 }
                 // What a person can do about it: a wait the provider named, or a conversation it cannot read.
-                if *retryable && asks > provider_trouble::PATIENCE {
-                    message.push(' ');
-                    message.push_str(&provider_trouble::asks(asks));
-                } else if !own_loop && compaction::overflowed(message) {
-                    message.push_str(if crate::kotlin::trim_end(message).ends_with('.') { " " } else { ". " });
-                    message.push_str(provider_trouble::TOO_LONG);
+                let advice = if *retryable && asks > provider_trouble::PATIENCE {
+                    Some(provider_trouble::asks(asks))
+                } else {
+                    let long = !own_loop && compaction::overflowed(message);
+                    long.then(|| provider_trouble::TOO_LONG.to_string())
+                };
+                for more in advice.iter().map(String::as_str).chain(uncounted) {
+                    let said = crate::kotlin::trim_end(message);
+                    *message = format!("{}. {more}", said.strip_suffix('.').unwrap_or(said));
                 }
                 break;
             }
