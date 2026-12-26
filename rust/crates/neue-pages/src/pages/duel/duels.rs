@@ -655,7 +655,10 @@ impl Duels {
         self.changed(game);
         self.origin = None;
         self.dealt();
-        self.bottom = 0;
+        // Across from Ai, where it deals for its own seat or plays there.
+        let its = app.settings().duel.ai_seat;
+        self.bottom = i32::from(by_ai && its == 0 && !header.solo);
+        self.sits_across(app);
         self.close_spotlight();
         self.close_choice();
         self.choice.resolve_strip = false;
@@ -1211,7 +1214,7 @@ impl Duels {
         if self.between_two() || self.spectating() || self.game.as_ref().is_none_or(|g| g.state.solo) {
             return;
         }
-        if self.ai_engaged(app).is_some() {
+        if self.ai_engaged(app).is_some_and(|its| its != self.bottom) {
             self.refuse("Ai plays the other seat: sitting there would show you its hand.");
             return;
         }

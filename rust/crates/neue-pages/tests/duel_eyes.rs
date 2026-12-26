@@ -800,3 +800,51 @@ fn the_search_across_the_table_names_nothing_of_its_hand() {
         std::thread::sleep(std::time::Duration::from_millis(5));
     }
 }
+
+/// The person never looks out of the seat Ai plays: a new duel seats them across from it, and so does one read from its file,
+/// one played on from a replay, and Ai's sitting down to it. The table is not turned to Ai's seat, and one for two people is.
+#[test]
+fn the_person_sits_across_from_ai() {
+    let (mut t, _, its) = apart(Form::Desk, (1920, 1080), 1.0);
+    let header = t.duel().game.as_ref().expect("a duel").header.clone();
+    let eyes = |t: &Table| t.duel().viewers(&t.window.hands.app);
+    let plays = |t: &mut Table, seat: Option<i32>| {
+        t.window.hands.app.update_settings(|s| {
+            (s.ai.enabled, s.duel.ai_plays) = (true, seat.is_some());
+            s.duel.ai_seat = seat.unwrap_or(s.duel.ai_seat);
+        });
+        t.window.hands.dispatch(Input::Tick);
+    };
+    plays(&mut t, Some(0));
+    assert_eq!((t.bottom(), eyes(&t)), (1, vec![1]), "it sat down where they were");
+    silent(&t, &its, "Ai's hand");
+    t.duels(|d, app| d.swap(app));
+    assert_eq!(t.bottom(), 1);
+    assert!(t.note().starts_with("Ai plays the other seat"), "{}", t.note());
+    t.duels(|d, app| {
+        d.start(app, &DuelHeader { id: "another".into(), ..header.clone() });
+        assert_eq!(d.bottom, 1, "at once");
+    });
+    let game = t.duel().game.clone().expect("a duel");
+    t.duels(|d, app| {
+        d.open_game("An old one", &game);
+        d.branch(app);
+    });
+    t.window.hands.dispatch(Input::Tick);
+    assert_eq!((t.bottom(), eyes(&t)), (1, vec![1]));
+    t.opened_again();
+    t.window.hands.dispatch(Input::Tick);
+    assert_eq!(t.bottom(), 1, "read from its file");
+    // Two people at one screen: a new duel begins at the first seat, and the table is turned as they like.
+    plays(&mut t, None);
+    t.duels(|d, app| {
+        d.start(app, &header);
+        assert_eq!(d.bottom, 0);
+        d.swap(app);
+        assert_eq!(d.bottom, 1);
+        d.swap(app);
+        assert_eq!(d.bottom, 0);
+    });
+    plays(&mut t, Some(1));
+    assert_eq!(t.bottom(), 0);
+}
