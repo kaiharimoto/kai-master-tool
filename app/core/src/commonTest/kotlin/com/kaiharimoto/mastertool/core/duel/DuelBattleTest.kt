@@ -4,6 +4,7 @@ import com.kaiharimoto.mastertool.core.board.CardPosition
 import com.kaiharimoto.mastertool.core.board.DuelPhase
 import com.kaiharimoto.mastertool.core.duel.DuelFixtures.ok
 import com.kaiharimoto.mastertool.core.duel.DuelFixtures.uid
+import com.kaiharimoto.mastertool.core.duel.effects.FxTag
 import com.kaiharimoto.mastertool.core.duel.text.DuelCommand
 import com.kaiharimoto.mastertool.core.duel.text.DuelWords
 import kotlin.test.Test
@@ -189,6 +190,47 @@ class DuelBattleTest {
         // A monster gone from the field: no suggestion.
         val gone = ok(s, DuelAction.Move(beast, Place.Pile(0, PileKind.GY), how = "send"))
         assertNull(DuelBattle.outcome(gone, Attack(0, beast, twin), catalog))
+    }
+
+    /** B1077: the arrow stands while the battle is still to come, whatever is played meanwhile, and goes as it is applied. */
+    @Test
+    fun theArrowGoesOnceItsBattleIsApplied() {
+        val direct = DuelAction.Attack(0, beast, null)
+        val start = DuelGame(header, emptyList(), 0, battle(), 0)
+        assertNull(DuelBattle.arrow(start))
+        val declared = start.act(direct, 0).game
+        val standing = Attack(0, beast, null)
+        // Answered and passed on, it still stands.
+        val answered = declared.act(DuelAction.ChainAdd(1, twin), 1).game.act(DuelAction.ChainResolve, 1).game
+        assertEquals(listOf<Attack?>(standing, standing), listOf(DuelBattle.arrow(declared), DuelBattle.arrow(answered)))
+        // The guest's table, which has no log, goes by what it is sent.
+        fun guests(before: DuelGame?, now: DuelGame, was: Attack?) = DuelBattle.arrow(before?.state, now.state, was)
+        assertEquals(standing, guests(start, declared, null))
+        assertEquals(standing, guests(declared, answered, standing))
+        assertEquals(standing, guests(null, answered, null))
+        // Applied by the chip, or by hand to whatever it came to.
+        for (made in listOf(DuelAction.Lp(1, delta = -700), DuelAction.Lp(1, set = 3))) {
+            val hit = answered.act(made, 0).game
+            assertNull(DuelBattle.arrow(hit))
+            assertNull(guests(answered, hit, standing))
+            assertNull(guests(hit, hit.act(DuelAction.Chat(1, "ouch"), 1).game, null))
+            // The attack itself stands: the monster has attacked.
+            assertEquals(standing, hit.state.attacks.single())
+            // The next one has its own arrow.
+            val next = hit.act(DuelAction.Attack(0, spark, twin), 0).game
+            assertEquals(Attack(0, spark, twin), DuelBattle.arrow(next))
+            assertEquals(Attack(0, spark, twin), guests(hit, next, null))
+            // Its attacker gone by battle, the arrow of the one before does not come back.
+            val lost = next.act(DuelAction.Move(spark, Place.Pile(0, PileKind.GY), how = DuelBattle.HOW), 0).game
+            assertEquals(standing, lost.state.attacks.single())
+            assertNull(DuelBattle.arrow(lost))
+            assertNull(guests(next, lost, Attack(0, spark, twin)))
+        }
+        // Life points gained, and what an effect takes, are no battle; the phase's end is the arrow's.
+        assertEquals(standing, DuelBattle.arrow(declared.act(DuelAction.Lp(0, delta = 500), 0).game))
+        val burnt = declared.act(listOf(DuelAction.Lp(0, delta = -500)), 0, fx = listOf(FxTag(beast, "e1", "resolve"))).game
+        assertEquals(standing, DuelBattle.arrow(burnt))
+        assertNull(DuelBattle.arrow(declared.act(DuelAction.Phase(DuelPhase.MAIN2), 0).game))
     }
 
     @Test
