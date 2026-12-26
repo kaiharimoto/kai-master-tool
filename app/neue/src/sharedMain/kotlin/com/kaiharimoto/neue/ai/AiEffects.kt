@@ -125,9 +125,9 @@ internal class AiEffects(private val h: NeueHolders) {
         val same = doc.targets.firstOrNull { it.name.equals(name?.trim(), ignoreCase = true) }
         if (same != null && same.by != EndBoard.AI) return fail("“${same.name}” is the person's target: name yours differently.")
         val now = System.currentTimeMillis()
-        val t = runCatching { GoldfishCodec.target(same?.id ?: "ai-$now", name.orEmpty(), id, given, EndBoard.AI, now) }
+        val t = runCatching { GoldfishCodec.target(same?.id .orEmpty(), name.orEmpty(), id, given, EndBoard.AI, now) }
             .getOrElse { return fail("Not kept: ${it.message}") }
-        fx.putTarget(id, t) ?: return fail(Effects.GOLDFISH_HELD)
+        fx.putTarget(id, t, fresh = same == null) ?: return fail(Effects.GOLDFISH_HELD)
         // A target that needs a card the goldfish plays as inert is kept, and said: it is not computable until written.
         val kit = GoldfishKit(fx.trust()) { c -> index.byId(CardId(c)) }
         val check = Goldfish.refusal(GoldfishSetup(GoldfishDeck((deck.main).map { it.value }, deck.extra.map { it.value }), t), kit)

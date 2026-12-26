@@ -425,8 +425,8 @@ class Duels(val store: DuelStore) {
     /** A span of the log kept as one of a deck's combos. */
     fun saveSpan(deckId: String, name: String, needs: List<String>, steps: List<String>, refused: (String) -> Unit = {}, done: (String) -> Unit) {
         scope.launch {
-            val combo = Combo("c${now()}", name, deckId, needs, steps, created = now())
-            if (changeCombos(deckId) { it.copy(combos = it.combos + combo) } == null) refused(DuelCombos.HELD) else done(name)
+            val combo = Combo("", name, deckId, needs, steps, created = now())
+            if (changeCombos(deckId) { it.copy(combos = it.combos + it.fresh(combo)) } == null) refused(DuelCombos.HELD) else done(name)
         }
     }
     var catalog: DuelCatalog = DuelCatalog.NONE
