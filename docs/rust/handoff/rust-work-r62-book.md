@@ -450,6 +450,11 @@ What is left of Rust's own half-written files in `sync/` (`state.json.writing-*.
   decks and its settings: 20 ms and 300 ms more. Kotlin's first sync waits for folders 112 times.
 - **The rule for a file with nothing in it** (`hollow`, both apps). It asks the engine, not the plan, for of notes it must look into the good copy: one
   with no heading is empty once its last line is taken out, which `sync_apart.rs` plays. Seven new cases of `sync-engine`, four wrong ports.
+- **After r67c's reading.** Noughts alone that another device has sent already are looked at as they are fetched (`noughts`): where this device
+  has a good one, that goes over them, edited here meanwhile or not; where it has none they are taken as before, for a file may be so on
+  purpose. `saveByHand` leaves a line break in a file the person cleared, so that it wins on the other device. Kotlin writes down what came
+  after each thing where the place is not a folder here, as Rust does. Held by `HollowFileTest`, `UnreadFileTest` and three tests of
+  `sync/tests.rs`; two more cases of `sync-engine` and a fifth wrong port.
 - **What it does not catch**: a file cut in its middle that still reads, as notes do. Nothing tells it from one a person shortened. No write of either
   app's leaves one now.
 - **Not proved: Android's own library.** The Kotlin app there uses the system's SQLite, whose journal and waiting the system chooses, and it lies in
