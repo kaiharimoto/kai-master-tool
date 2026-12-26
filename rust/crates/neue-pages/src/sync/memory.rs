@@ -186,6 +186,23 @@ fn line(
     Ok(format!("\n{line}\n"))
 }
 
+/// As the app opens, before the person can put anything back: of what was about to go as it ended, all that is not `here` any more did go,
+/// and that is written down. What is found there after this was made or put back since, whatever its sum and its time (B1285).
+pub(super) fn began(root: &DataRoot, library: &Database, here: impl Fn(&str) -> bool) -> Option<()> {
+    let lines = text(root, TAKEN)?;
+    let mark = prefs::get(library, ROW).ok()?.filter(|mark| !mark.is_empty())?;
+    let mut state = on_disk(root)?;
+    let over = (mark, state.last_sync);
+    let ours = lines.lines().filter_map(|line| sync::decode::<Taken>(line).ok()).filter(|taken| taken.device == over.0);
+    let undone = taken::lay_over(&mut state, ours);
+    let gone: Vec<_> = undone.iter().map(Undone::said).filter(|(path, _)| !here(path)).collect();
+    if gone.is_empty() {
+        return None;
+    }
+    // One that cannot be written down is told apart by its sum and its time alone.
+    root.append_line(TAKEN, line(&over, gone, None).ok()?.as_bytes()).ok()
+}
+
 /// This device's list that says `at` is about to be put into the store. Where that cannot be written down, it is not put there.
 pub(crate) fn publishes(root: &DataRoot, at: i64) -> Result<(), SyncError> {
     let lists = text(root, LISTS).unwrap_or_default();

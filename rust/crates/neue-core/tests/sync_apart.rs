@@ -1118,6 +1118,32 @@ fn what_was_deleted_and_put_back_as_it_was_stays() {
     }
 }
 
+/// B1285: the same put back with the time it had, as a web of a backup is, after the sync went on from the deletion and then ended early.
+#[test]
+fn what_was_deleted_and_put_back_with_its_own_time_stays() {
+    for (path, was) in [("webs/w.json", r#"{"name":"a"}"#), (MEMORY, "- a\n")] {
+        let mut cut = 0;
+        for answers in 0..12 {
+            let (desk, tablet) = two(path, was);
+            desk.put(path, None);
+            desk.sync().expect("sent");
+            carry(&desk, &tablet, |_| true);
+            let before = tablet.items.borrow()[path].clone();
+            tablet.left.set(answers);
+            let early = tablet.sync().is_err();
+            tablet.left.set(u32::MAX);
+            if !early || tablet.holds(path).is_some() {
+                continue;
+            }
+            cut += 1;
+            tablet.items.borrow_mut().insert(path.into(), before);
+            settled(&[&desk, &tablet]);
+            assert_eq!(desk.holds(path).as_deref(), Some(was), "{path}, after {answers}");
+        }
+        assert!(cut > 0, "{path}");
+    }
+}
+
 /// B907: the same where the deletion is the older, and the list of who made the change is away for that one sync. The change came in a sync
 /// that ended early, before this device's own list said so.
 #[test]

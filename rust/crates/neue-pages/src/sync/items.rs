@@ -95,6 +95,17 @@ fn place(path: &str, windows: bool) -> Option<String> {
     (travels(folder, rel) && !rel.ends_with(".tmp")).then(|| format!("{folder}/{rel}"))
 }
 
+/// Whether there is anything at `path` on this device.
+pub(super) fn is_here(root: &DataRoot, library: &neue_store::Database, path: &str) -> bool {
+    if let Some(id) = synced_deck::id_of(path) {
+        return !matches!(neue_store::decks::by_id(library, id), Ok(None));
+    }
+    if let Some(id) = path.strip_prefix(WEBS).and_then(|name| name.strip_suffix(".json")) {
+        return neue_store::prefs::webs(library).map_or(true, |webs| webs.value.by_id(Some(id)).is_some());
+    }
+    place(path, cfg!(windows)).is_none_or(|at| root.stamp(&at).is_ok())
+}
+
 /// What came in this sync, by the word its screens go by (`changed`).
 pub(super) type Changed = BTreeSet<String>;
 
@@ -115,6 +126,8 @@ pub(super) struct Items<'a> {
     pub agrees: RefCell<Option<memory::Over>>,
     /// The deletions that a sync that ended early wrote down, and may not have done.
     pub undone: RefCell<Vec<Undone>>,
+    /// What was deleted from the shelf, where it waited unread: nothing is written down of it.
+    passed: RefCell<HashSet<String>>,
     /// The folders as the sync began with them.
     pub stores: RefCell<Option<Stores>>,
     names: Names,
@@ -151,6 +164,7 @@ impl<'a> Items<'a> {
             art: Cell::default(),
             agrees: RefCell::default(),
             undone: RefCell::default(),
+            passed: RefCell::default(),
             stores: RefCell::default(),
             names: window.names(),
             together: RefCell::new(Together::new(root)),
@@ -735,6 +749,7 @@ impl SyncLocal for Items<'_> {
     fn took(&self, path: &str, version: &Version) {
         // What this device made something else of is not here as it came, and only the shelf, written at the end, knows of it.
         let whole = !self.shelf.borrow().items().iter().any(|(on, _)| on == path);
+        let whole = whole && !(version.deleted && self.passed.borrow().contains(path));
         if whole && self.agrees.borrow().is_some() {
             self.told.borrow_mut().push((path.to_string(), version.clone()));
         }
@@ -768,6 +783,7 @@ impl SyncLocal for Items<'_> {
     fn deletes(&self, path: &str, version: &Version, was: Option<Was>) -> Result<(), SyncError> {
         // One that waits unread is on the shelf until the sync ends: said to be gone, it would go out again as made here.
         if self.unread(path) {
+            self.passed.borrow_mut().insert(path.to_string());
             return Ok(());
         }
         // The last line on a thing is what stands: one that came before it is written down first.

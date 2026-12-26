@@ -2380,12 +2380,62 @@ fn what_cannot_be_written_down_as_deleted_is_not_deleted() {
     assert_eq!((pair.phone.decks(), pair.desk.decks()), (vec!["Fern".to_string()], vec!["Fern".to_string()]));
 }
 
-/// Deleted elsewhere and here too, the sync ending early after that; and then put back by the person as it was, its own time with it: a web
-/// from a backup, and a note from a copy of the folder.
+/// B1285: the app ended as it was deleting, with a web and a note gone and a script not. It opens, and the person puts both back, each with the
+/// time it had: they stay, and the script goes.
 #[test]
-fn reva_what_was_put_back_with_its_own_time_stays() {
+fn what_was_put_back_after_the_app_opened_stays_whatever_its_time() {
+    let (note, script) = ("ai/decks/a.md", "effects/900000101.js");
+    for opened in [true, false] {
+        let pair = Pair::new();
+        let id = {
+            let app = &mut *pair.desk.app.borrow_mut();
+            app.with(|webs: &mut Webs, app| webs.create(app, "A field"))
+        };
+        pair.desk.write(note, "- Lead with it.");
+        pair.desk.write(script, "// made up");
+        pair.settle();
+        let phone = &pair.phone;
+        let kept = phone.app.borrow_mut().with(|webs: &mut Webs, _| webs.library().webs[0].clone());
+        let place = phone.root.file_path(note).expect("its place");
+        let time = std::fs::metadata(&place).expect("there").modified().expect("a time");
+        pair.desk.app.borrow_mut().with(|webs: &mut Webs, app| webs.forget(app, &id));
+        for path in [note, script] {
+            std::fs::remove_file(pair.desk.dir.path().join("data").join(path)).expect("deleted");
+        }
+        pair.sync(&pair.desk);
+        let agreed = memory::on_disk(&phone.root).expect("a state");
+        let over = (phone.read("sync/library.txt").expect("a mark"), agreed.last_sync);
+        let (here, web) = (phone.here(), format!("webs/{id}.json"));
+        for path in [web.as_str(), note, script] {
+            let gone = Version { at: agreed.last_sync + 1, device: "desk".into(), deleted: true, ..Version::default() };
+            let was = neue_core::sync::taken::Was::of(&here[path]);
+            memory::deletes(&phone.root, &over, (path, &gone), Some(was)).expect("written");
+        }
+        phone.app.borrow_mut().with(|webs: &mut Webs, app| webs.forget(app, &id));
+        std::fs::remove_file(&place).expect("gone");
+        if opened {
+            super::take_over(&phone.root, phone.app.borrow().library.as_ref().expect("a library")).expect("looked at");
+        }
+        NOW.with(|now| now.set(now.get() + 60_000));
+        phone.app.borrow_mut().with(|webs: &mut Webs, app| webs.adopt(app, kept));
+        phone.write(note, "- Lead with it.");
+        std::fs::File::options().write(true).open(&place).expect("open").set_modified(time).expect("its time");
+        pair.settle();
+        for device in [&pair.desk, phone] {
+            let webs = device.app.borrow_mut().with(|webs: &mut Webs, _| webs.library().webs.len());
+            // Put back before the app is opened, it cannot be told from what never went.
+            let stays = (usize::from(opened), opened, None);
+            assert_eq!((webs, device.read(note).is_some(), device.read(script)), stays, "{}, {opened}", device.name);
+        }
+    }
+}
+
+/// Deleted elsewhere and here too, the sync ending early after that; and then put back by the person as it was, its own time with it: a web
+/// from a backup, and a note from a copy of the folder (B1285).
+#[test]
+fn what_was_put_back_with_its_own_time_stays() {
     let note = "ai/decks/a.md";
-    let mut gone = Vec::new();
+    let (mut gone, mut cut_there) = (Vec::new(), 0);
     for calls in 0..14 {
         let pair = Pair::new();
         let id = {
@@ -2405,16 +2455,16 @@ fn reva_what_was_put_back_with_its_own_time_stays() {
         if phone.sync(&cut).is_ok() || phone.read(note).is_some() {
             continue;
         }
+        cut_there += 1;
         NOW.with(|now| now.set(now.get() + 60_000));
         phone.app.borrow_mut().with(|webs: &mut Webs, app| webs.adopt(app, kept));
         phone.write(note, "- Lead with it.");
         std::fs::File::options().write(true).open(&place).expect("open").set_modified(time).expect("its time");
         pair.settle();
         let webs = phone.app.borrow_mut().with(|webs: &mut Webs, _| webs.library().webs.len());
-        println!("REVA cut at {calls}: webs {webs}, note {}", phone.read(note).is_some());
         if webs == 0 || phone.read(note).is_none() {
             gone.push((calls, webs, phone.read(note).is_some()));
         }
     }
-    assert!(gone.is_empty(), "{gone:?}");
+    assert!(gone.is_empty() && cut_there > 0, "{cut_there}, {gone:?}");
 }
