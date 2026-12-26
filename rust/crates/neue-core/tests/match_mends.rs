@@ -342,3 +342,55 @@ fn the_ladder_counts_no_game_of_before_the_mends() {
     assert_eq!((book.games.len(), book.on("b").len()), (2, 1));
     assert_eq!(ladder::owed(&book, &roster, "b").len(), owed.len() - 1);
 }
+
+/// A seat's typed lines in one cue, and whether the last was refused.
+fn typed(t: &mut MatchTable, seat: i32, kind: CueKind, ops: &[&str]) -> bool {
+    t.begin_cue(seat, Some(kind));
+    ops.iter().map(|op| MatchDoor::new(t, seat, kind, bench::kit()).ops(&[op]).1).last().unwrap_or_default()
+}
+
+/// Two of equal ATK, one attacks the other, and the other seat answers with a card that touches neither.
+fn answered() -> (MatchTable, i32, i32) {
+    let mut sat = Sat::with([[KNIGHT_2100, FLASH, COLOSSUS, COLOSSUS, COLOSSUS], [KNIGHT_2100; 5]]);
+    let target = sat.monster(0, KNIGHT_2100, 1, CardPosition::FaceUpAtk);
+    let attacker = sat.monster(1, KNIGHT_2100, 2, CardPosition::FaceUpAtk);
+    sat.battle();
+    let mut t = sat.table(CueKind::Play);
+    assert!(!typed(&mut t, 1, CueKind::Play, &["a m3 om2"]));
+    let s = t.state();
+    let at = s.seats[0].hand.iter().position(|u| s.card(*u).is_some_and(|c| c.code == FLASH)).expect("in the hand") + 1;
+    assert!(!typed(&mut t, 0, CueKind::Respond, &[&format!("a h{at}")]));
+    typed(&mut t, 1, CueKind::Chain, &["pass"]);
+    assert!(!typed(&mut t, 0, CueKind::Resolve, &["resolve"]));
+    assert!(t.state().chain.is_empty() && !in_gy(&t, attacker) && !in_gy(&t, target));
+    (t, attacker, target)
+}
+
+/// An attack that was answered is still fought once the chain is done.
+#[test]
+fn an_answered_attack_is_still_fought() {
+    let (mut t, attacker, target) = answered();
+    t.begin_cue(1, Some(CueKind::Play));
+    assert!(MatchDoor::new(&mut t, 1, CueKind::Play, bench::kit()).settle(), "the battle is still owed");
+    assert!(in_gy(&t, attacker) && in_gy(&t, target));
+}
+
+/// B1069 after an answer: typed with its own monster first, the other half is refused as before.
+#[test]
+fn two_of_equal_atk_both_leave_after_an_answer_too() {
+    let (mut t, attacker, target) = answered();
+    typed(&mut t, 1, CueKind::Play, &["g m3", "g om2"]);
+    assert!(in_gy(&t, attacker) && in_gy(&t, target));
+}
+
+/// The attacker lost: battle sends nothing of the other player's away.
+#[test]
+fn a_monster_that_won_its_battle_is_not_sent_away_by_it() {
+    let mut sat = Sat::with([[KNIGHT_2100; 5], [PAWN_1500; 5]]);
+    let target = sat.monster(0, KNIGHT_2100, 1, CardPosition::FaceUpAtk);
+    sat.monster(1, PAWN_1500, 2, CardPosition::FaceUpAtk);
+    sat.battle();
+    let mut t = sat.table(CueKind::Play);
+    let last = typed(&mut t, 1, CueKind::Play, &["a m3 om2", "g m3", "lp -600", "g om2"]);
+    assert!(last && !in_gy(&t, target));
+}

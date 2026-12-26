@@ -560,9 +560,9 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "duel-log",
         file: BATTLE,
-        from: "!a.social() && !passed && !turned",
-        to: "!a.social() && !turned",
-        what: "an attack the other seat passed on no longer owed",
+        from: "|| !s.chain.is_empty() || s.window.is_some() {",
+        to: "|| s.window.is_some() {",
+        what: "a battle owed while a chain stands",
     },
     Mutant {
         lane: "duel-log",
