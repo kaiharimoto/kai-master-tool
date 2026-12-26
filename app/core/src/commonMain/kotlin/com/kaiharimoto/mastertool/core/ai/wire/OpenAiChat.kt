@@ -205,7 +205,7 @@ object OpenAiWire {
 
     /** The error a failed answer carries, in words. Google sends its own inside a list of one. */
     fun errorMessage(status: Int, body: String): String {
-        return ProviderTrouble.worded("HTTP $status", status, ProviderTrouble.said(body))
+        return ProviderTrouble.worded("HTTP $status", status, ProviderTrouble.said(body), ProviderTrouble.noCreditIn(status, body))
     }
 }
 
@@ -235,12 +235,15 @@ class OpenAiStream(
     /** Whether the server said the answer is over: `[DONE]`, after which nothing comes, though the connection may stay open. */
     var done = false
         private set
-    private var usage: Usage? = null
+
+    /** How far it has come: what a failure says it had cost. */
+    val soFar = AnswerSoFar()
 
     /** The model the server says answered, from any chunk's `model` (2026-12); empty when none says. */
     private var served: String = ""
     private var error: String? = null
     private var passing: Int? = null
+    private var noCredit = false
 
     /** An event's `data:` lines so far: servers may split one JSON over several (SSE joins them). */
     private val pending = StringBuilder()
@@ -276,13 +279,14 @@ class OpenAiStream(
         val chunk = runCatching { OpenAiWire.json.parseToJsonElement(data).jsonObject }.getOrNull() ?: return null
         // `"error": null` beside a piece of the answer says that there is none (B407).
         chunk["error"]?.takeIf { it !is JsonNull }?.let { e ->
-            error = (e as? JsonObject)?.get("message")?.jsonPrimitive?.contentOrNull ?: e.toString()
+            error = ProviderTrouble.flat((e as? JsonObject)?.get("message")?.jsonPrimitive?.contentOrNull ?: e.toString())
             passing = ProviderTrouble.passing(e)
+            noCredit = ProviderTrouble.noCredit(0, e)
             return emptyList()
         }
         (chunk["model"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }?.let { served = it }
         (chunk["usage"] as? JsonObject)?.let { u ->
-            usage = Usage(
+            soFar.usage = Usage(
                 // OpenAI counts the cached tokens inside prompt_tokens; Anthropic apart. Kept apart here
                 // (1.0.56), so input + cacheRead is what the model read on either wire.
                 input = (u["prompt_tokens"]?.jsonPrimitive?.longOrNull ?: 0) -
@@ -294,10 +298,11 @@ class OpenAiStream(
         val out = mutableListOf<BackendEvent>()
         (chunk["choices"] as? JsonArray)?.forEach { choiceEl ->
             val choice = choiceEl as? JsonObject ?: return@forEach
-            (choice["finish_reason"] as? JsonPrimitive)?.contentOrNull?.let { finish = it }
+            (choice["finish_reason"] as? JsonPrimitive)?.contentOrNull?.let { finish = it; soFar.whole = true }
             val delta = (choice["delta"] ?: choice["message"]) as? JsonObject ?: return@forEach
             // A reasoning model's thinking, where the server sends it apart (DeepSeek, OpenRouter): shown, not said.
             ((delta["reasoning_content"] ?: delta["reasoning"]) as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotEmpty() }?.let {
+                soFar.begun = true
                 out += BackendEvent.ReasoningDelta(it)
                 if (dialect == WireDialect.DEEPSEEK && delta["reasoning_content"] != null) reasoning.append(it)
             }
@@ -307,15 +312,18 @@ class OpenAiStream(
                 if (own.isNotEmpty()) messageExtra = OpenAiWire.merge(messageExtra, JsonObject(own))
             }
             (delta["content"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotEmpty() }?.let {
+                soFar.begun = true
                 val (words, thought) = think.feed(it)
                 if (thought.isNotEmpty()) out += BackendEvent.ReasoningDelta(thought)
                 if (words.isNotEmpty()) {
                     text.append(words)
+                    soFar.said = true
                     out += BackendEvent.TextDelta(words)
                 }
             }
             (delta["tool_calls"] as? JsonArray)?.forEachIndexed { position, callEl ->
                 val call = callEl as? JsonObject ?: return@forEachIndexed
+                soFar.begun = true
                 val index = call["index"]?.jsonPrimitive?.intOrNull ?: position
                 val id = (call["id"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
                 val name = ((call["function"] as? JsonObject)?.get("name") as? JsonPrimitive)?.contentOrNull.orEmpty()
@@ -343,7 +351,7 @@ class OpenAiStream(
 
     /** The whole answer, once the stream has ended. */
     fun finish(at: Long = 0): BackendEvent {
-        error?.let { e -> return passing?.let { BackendEvent.Failed(ProviderTrouble.worded("The provider answered $it", it, e), retryable = true) } ?: BackendEvent.Failed(e) }
+        error?.let { e -> return passing?.let { BackendEvent.Failed(ProviderTrouble.worded("The provider answered $it", it, e), retryable = true) } ?: BackendEvent.Failed(ProviderTrouble.worded(e, 0, null, noCredit)) }
         think.flush().first.takeIf { it.isNotEmpty() }?.let { text.append(it) }
         // Neither a `[DONE]` nor a reason to have finished: the connection closed half way through the answer.
         val broke = !done && finish.isNullOrBlank()
@@ -357,7 +365,7 @@ class OpenAiStream(
             Part.ToolUse(c.id?.takeIf(given::add) ?: newId(), c.name, input, extra = c.extra, extraFrom = if (c.extra != null) dialect else "")
         }
         // Closed before a word of the answer: nothing to keep, and nothing said twice if it is asked again (B1173).
-        if (broke && text.isBlank() && uses.isEmpty()) return BackendEvent.Failed(ProviderTrouble.BROKE_BEFORE, retryable = true)
+        if (broke && text.isBlank() && uses.isEmpty()) return soFar.brokeOff()
         if (refused && text.isBlank()) { text.clear(); text.append(ProviderTrouble.REFUSED) }
         val parts = buildList {
             if (text.isNotEmpty()) add(Part.Text(text.toString()))
@@ -377,7 +385,7 @@ class OpenAiStream(
             reasoning = reasoning.toString().takeIf { dialect == WireDialect.DEEPSEEK && it.isNotEmpty() },
             extra = messageExtra,
         )
-        return BackendEvent.Finished(stop, turn, usage, served = served)
+        return BackendEvent.Finished(stop, turn, soFar.usage, served = served)
     }
 
     private fun parseArgs(raw: String, cut: Boolean): JsonObject {
@@ -410,6 +418,7 @@ class OpenAiChatBackend(
 
     override fun turn(request: TurnRequest): Flow<BackendEvent> = flow {
         val body = OpenAiWire.body(request, endpoint).toString()
+        val stream = OpenAiStream(dialect = endpoint.dialect)
         try {
             http.preparePost("${endpoint.baseUrl.trimEnd('/')}/chat/completions") {
                 timeout {
@@ -426,22 +435,25 @@ class OpenAiChatBackend(
                     val code = response.status.value
                     val body = response.bodyAsText()
                     ProviderTrouble.after(response.headers["Retry-After"])?.let { emit(BackendEvent.AsksToWait(it)) }
-                    emit(BackendEvent.Failed(OpenAiWire.errorMessage(code, body), auth = ProviderTrouble.ofTheKey(code, ProviderTrouble.said(body)), retryable = code == 429 || code >= 500))
+                    emit(BackendEvent.Failed(OpenAiWire.errorMessage(code, body), auth = ProviderTrouble.ofTheKey(code, ProviderTrouble.said(body)), retryable = ProviderTrouble.passes(code) && !ProviderTrouble.noCreditIn(code, body)))
                     return@execute
                 }
                 val channel = response.bodyAsChannel()
-                val stream = OpenAiStream(dialect = endpoint.dialect)
                 while (!stream.done) {
                     val line = channel.readUTF8Line() ?: break
                     stream.line(line).forEach { emit(it) }
                 }
-                emit(stream.finish(now()))
+                val end = stream.finish(now())
+                if (end is BackendEvent.Failed) stream.soFar.lost()?.let { emit(it) }
+                emit(end)
             }
         } catch (c: kotlinx.coroutines.CancellationException) {
             throw c
         } catch (t: Throwable) {
+            stream.soFar.lost()?.let { emit(it) }
             emit(
-                if (Unreachable.isNetwork(t)) BackendEvent.Failed(Unreachable.say(endpoint.baseUrl, t.message ?: t::class.simpleName, t::class.simpleName), retryable = true)
+                if (Unreachable.isNetwork(t) && stream.soFar.begun) stream.soFar.brokeOff()
+                else if (Unreachable.isNetwork(t)) BackendEvent.Failed(Unreachable.say(endpoint.baseUrl, t.message ?: t::class.simpleName, t::class.simpleName), retryable = true)
                 else BackendEvent.Failed(Unreachable.unreadable(Unreachable.host(endpoint.baseUrl), t)),
             )
         }

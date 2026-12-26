@@ -5,6 +5,7 @@ import com.kaiharimoto.mastertool.core.ai.BackendEvent
 import com.kaiharimoto.mastertool.core.ai.ChatTurn
 import com.kaiharimoto.mastertool.core.ai.ModelBackend
 import com.kaiharimoto.mastertool.core.ai.Part
+import com.kaiharimoto.mastertool.core.ai.check.FactCheck
 import com.kaiharimoto.mastertool.core.ai.Role
 import com.kaiharimoto.mastertool.core.ai.StopReason
 import com.kaiharimoto.mastertool.core.ai.TurnRequest
@@ -171,6 +172,11 @@ class ReadBackTest {
             h.ai.save(helped)
             assertEquals(false, readBack(talk(on).copy(carriedFrom = helped.id)), "$tool, carried on from")
         }
+        // A check that found it wrong, which may have read rulings.
+        val put = talk(on, ChatTurn(Role.USER, listOf(Part.Context(FactCheck.correction(FactCheck.Check(1, emptyList()))))))
+        reviews.begunHere(put.id)
+        assertEquals(true, readBack(put), "put right, watched here")
+        assertEquals(false, readBack(put.copy(id = put.id + "x")), "put right, begun nobody knows where")
         // Its record cannot be read.
         val unread = talk(on)
         h.ai.files.write("${CrewLog.FOLDER}/${unread.id}/outside.json", "{ cut sh")

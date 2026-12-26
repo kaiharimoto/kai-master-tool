@@ -296,6 +296,7 @@ internal object ParityAiServers {
         is BackendEvent.AsksToWait -> "asks for ${e.seconds}"
         is BackendEvent.Taken -> "taken but ${e.left}"
         is BackendEvent.Spent -> "spent ${e.usage}"
+        is BackendEvent.Lost -> "lost ${e.usage}"
     }
 
     /** Each line's events, how it stands at the end, and none when a line made Kotlin throw. */
