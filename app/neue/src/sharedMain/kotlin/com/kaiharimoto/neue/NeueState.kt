@@ -92,13 +92,14 @@ enum class Page(val numeral: Int?, val title: String) {
 
 enum class Drawer { ISSUES }
 
-/** A toast the shell owns, with at most one action. */
+/** A toast the shell owns, with at most one action, and *Dismiss* beside it where [onDismiss] is there. */
 data class Note(
     val message: String,
     val action: String? = null,
     val id: Long = System.nanoTime(),
     /** How long it stays: six seconds, longer for a note with something to read. */
     val lastsMs: Long = 6000,
+    val onDismiss: (() -> Unit)? = null,
     val onAction: () -> Unit = {},
 )
 
@@ -412,6 +413,12 @@ class NeueState(
     fun answer(of: Note) {
         note = null
         of.onAction()
+    }
+
+    /** [of] put away by the person. */
+    fun dismiss(of: Note) {
+        note = null
+        of.onDismiss?.invoke()
     }
 
     /**
