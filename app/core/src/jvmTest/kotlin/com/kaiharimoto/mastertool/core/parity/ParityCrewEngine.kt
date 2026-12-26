@@ -84,7 +84,10 @@ internal object ParityCrewEngine {
         private val said = ArrayList<JsonElement>()
         private val works = script["works"]?.jsonObject ?: JsonObject(emptyMap())
         private val gone = script["gone"]?.jsonArray?.map { it.jsonPrimitive.content }.orEmpty()
-        private val now get() = scope.testScheduler.currentTime
+        private val leaps = script["leaps"]?.jsonArray?.map { it.jsonArray }.orEmpty()
+
+        /** The computer's clock, which a script may let leap. */
+        private val now get() = scope.testScheduler.currentTime.let { at -> at + leaps.filter { it.ms(0) <= at }.sumOf { it.ms(1) } }
         private lateinit var e: CrewEngine
         private var board: ClaimBoard? = null
         private val kept = ArrayList<CrewEntry>()
@@ -193,7 +196,7 @@ internal object ParityCrewEngine {
                 history = script["history"]?.jsonPrimitive?.content?.let(CrewLog::read).orEmpty(), board = board,
             )
             for (st in script.getValue("root").jsonArray) root(st.jsonArray)
-            delay(script.getValue("until").jsonPrimitive.long - now)
+            delay(script.getValue("until").jsonPrimitive.long - scope.testScheduler.currentTime)
             return buildJsonObject {
                 put("log", entries(e.entries.value)); put("said", JsonArray(said)); put("end", snapshot(e.snapshot())); put("used", double(e.shownUsed())); put("limited", opt(e.limited)); put("over", e.ended); put("kept", kept.joinToString(" ") { "${it.seq}" })
                 put("held", buildJsonArray { board?.holders().orEmpty().forEach { (h, cs) -> add(strs(listOf(h) + cs.map { "$it" })) } })
@@ -257,6 +260,13 @@ internal object ParityCrewEngine {
         "who asked is stopped" to """{"until":200001,"budget":["dollars",0,0,"1",0,null],"answers":[[90000,"yes"]],"works":{"first":[["sleep",10],["spent",[1,0,0,0,0.85]],["return","1"]],"second":[["sleep",20],["tool",50],["return","2"]],"third":[["sleep",15],["spent",[1,0,0,0,0.01]],["return","3"]],"hang":[["tool",99000]]},"root":[["spawn",{"work":"first"}],["spawn",{"work":"second"}],["spawn",{"work":"third"}],["sleep",5000],["cancel",["t1"]],["sleep",40000],["spawn",{"work":"hang"}],["spent",[1,0,0,0,0.3]]]}""",
         "the root is stopped as it asks" to """{"until":100001,"budget":["dollars",0,0,"1",0,null],"answers":[[90000,"yes"]],"works":{"a":[["sleep",3],["spent",[1,0,0,0,0.82]],["return","1"]],"b":[["sleep",7],["tool",9],["return","2"]]},"root":[["tool-stopped",50],["spawn",{"work":"a"}],["spawn",{"work":"b"}],["sleep",10],["tool-stopped",50],["cancel",["t1"]],["tool"]]}""",
         "the root waits on its agents" to """{"until":100001,"budget":["clock",9,0,"0",0,null],"works":{"a":[["sleep",30000],["return","1"]]},"root":[["busy"],["spawn",{"work":"a"}],["wait-stopped",["t1"],true,60000,7000],["sleep",1000],["wait",["t1"],true,5000],["wait",["t1"],true,60000],["used"],["wait-stopped",["t1"],true,60000,7000],["done","x"],["wait",["t1"],true,60000],["used"]]}""",
+        "asleep a night in the middle" to """{"until":300001,"budget":["clock",5,0,"0",0,null],"leaps":[[100000,28800000]],"works":{"a":[["sleep",200000],["return","1"]]},"root":[["spawn",{"work":"a"}],["used"],["sleep",120000],["used"],["tool"],["used"]]}""",
+        "asleep, and read by a tool before the beat" to """{"until":200001,"budget":["clock",5,0,"0",0,null],"leaps":[[100000,28800000]],"works":{"a":[["sleep",100001],["tool",5],["return","1"]]},"root":[["busy"],["spawn",{"work":"a"}],["sleep",100002],["tool"],["used"],["done"]]}""",
+        "the clock set back an hour, and on again" to """{"until":300001,"budget":["clock",4,0,"0",0,null],"answers":[[1000,"yes"]],"leaps":[[70000,-3600000],[130000,3600000]],"works":{"a":[["sleep",290000],["return","1"]]},"root":[["spawn",{"work":"a"}],["sleep",140000],["used"],["sleep",60000],["used"]]}""",
+        "thirty seconds without a look are none, a little more is a leap" to """{"until":200001,"budget":["clock",60,0,"0",0,null],"leaps":[[15001,15000],[60001,15001]],"works":{"a":[["sleep",190000],["return","1"]]},"root":[["spawn",{"work":"a"}],["sleep",100000],["used"]]}""",
+        "asleep as the person is asked" to """{"until":300001,"budget":["clock",1,0,"0",0,null],"answers":[[100000,"yes"]],"leaps":[[60000,28800000]],"works":{"a":[["sleep",140000],["return","1"]]},"root":[["spawn",{"work":"a"}],["sleep",155000],["used"]]}""",
+        "asleep after its budget was spent" to """{"until":400001,"budget":["clock",1,0,"0",0,null],"answers":[[0,"no"]],"leaps":[[100000,28800000]],"works":{"a":[["sleep",150000],["return","Its report."]],"b":[["hang"]]},"root":[["spawn",{"work":"a"}],["spawn",{"work":"b"}]]}""",
+        "asleep, and not stalled" to """{"until":900001,"leaps":[[60000,28800000],[400000,-7200000]],"works":{"a":[["sleep",590000],["return","1"]],"b":[["hang"]],"c":[["sleep",300000],["progress","Here."],["hang"]]},"root":[["spawn",{"work":"a"}],["spawn",{"work":"b"}],["spawn",{"work":"c"}],["wait",["t1"],true,650000]]}""",
         "alive once a minute" to """{"until":250001,"budget":["clock",60,0,"0",0,null],"works":{"a":[["sleep",130000],["return","1"]]},"root":[["busy"],["spawn",{"work":"a"}],["sleep",200000],["spawn",{"work":"a"}],["close"]]}""",
         "over as the clock itself asks" to """{"until":160001,"budget":["clock",2,0,"0",0,null],"answers":[[20000,"yes"]],"works":{"a":[["sleep",107000],["return","1"]]},"root":[["busy"],["spawn",{"work":"a"}],["sleep",100000],["done","x"],["sleep",20500],["tool"],["used"]]}""",
         "over as the clock itself asks, and a second question" to """{"until":100001,"budget":["plan",0,10,"0",0,10.0],"plan":[[0,10.0],[14000,18.5]],"answers":[[20000,"yes"],[10,"no"]],"works":{"a":[["sleep",16000],["return","1"]]},"root":[["busy"],["spawn",{"work":"a"}],["sleep",15500],["done","x"],["sleep",3000],["tool"]]}""",
