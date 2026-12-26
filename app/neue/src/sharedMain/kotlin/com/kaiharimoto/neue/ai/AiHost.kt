@@ -784,7 +784,9 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
     }
 
     /** An answer's first line for what stands outside the conversation, a phone's notification: no more than the log writes of it. */
-    internal fun firstLineOf(answer: String): String = AiState.firstLine(asTheLogSays(answer))
+    internal fun firstLineOf(answer: String): String =
+        // Any other conversation never opens the duel's table for it.
+        AiState.firstLine(if (ai.session?.mode == AiSession.MODE_DUEL) asTheLogSays(answer) else answer)
 
     /**
      * What <app_context> says: the date, the device, the page, the open deck, the selection. In a duel's cue ([duel]) to a seat
