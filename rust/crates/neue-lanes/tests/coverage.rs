@@ -2809,8 +2809,6 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("update/app_version.rs", "unknown", "parse answers it for a blank tag, and the lane asks blank tags"),
     ("ydk/base45.rs", "ALPHABET", "encode and decode read it as SYMBOLS, and a wrong port of it is listed"),
     ("input/cursor_target.rs", "of", "triangle_cursor::caption makes every caption of words alone through it"),
-    ("layout/grid_drop_resolver.rs", "center_x", "insertion_index finds the gap in a row by it"),
-    ("layout/grid_drop_resolver.rs", "center_y", "insertion_index and anchor find every row by it"),
     ("layout/group_bands.rs", "shape", "layout weighs every block against the memory's shape for its group through it"),
     ("layout/group_pieces.rs", "new", "of and empty make their layouts through it"),
     // R4.1, the duel's model and physics: each reached by the duel's lanes through what they ask.
