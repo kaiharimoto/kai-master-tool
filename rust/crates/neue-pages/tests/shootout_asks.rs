@@ -440,6 +440,34 @@ fn a_deck_chosen_during_an_exam_leaves_it_to_go_on() {
     }
 }
 
+/// The page follows the builder, which has gone on to another deck while Ai sits its exam, and that one is deleted: the exam, on the
+/// page's own thread still, goes on to its end.
+#[test]
+fn the_builder_s_deck_deleted_during_another_s_exam_leaves_it_to_go_on() {
+    let go = Arc::new(AtomicBool::new(false));
+    let goes = go.clone();
+    let made = Made::new(move |_, _| {
+        while !goes.load(Ordering::SeqCst) {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        Ok(vec![FLIP.into()])
+    });
+    let mut window = room(&made, "anthropic");
+    let ids = window.ids();
+    window.hands.app.with(|_: &mut Webs, app| neue_pages::library::step_to(app, &ids[0]));
+    window.hands.app.with(|s: &mut Shootouts, _| s.deck_id = None);
+    window.settled();
+    let of = judge_the_set(&mut window);
+    window.hands.app.with(|_: &mut Webs, app| neue_pages::library::step_to(app, &ids[2]));
+    window.settled();
+    window.hands.app.with(|s: &mut Shootouts, app| s.forget_deck(app, &ids[2]));
+    assert!(s(&window).teach.exam_running());
+    go.store(true, Ordering::SeqCst);
+    // The page has gone on by then, and what the exam came to with it: its answers are in their file.
+    until(&mut window, "the exam's end", |w| !s(w).teach.exam_running());
+    assert_eq!((made.count(), sat(&window).1.len()), (of, of));
+}
+
 /// The deck deleted while Ai sits its exam, nothing of it writes its hands again.
 #[test]
 fn a_deck_deleted_during_its_exam_stays_gone() {
