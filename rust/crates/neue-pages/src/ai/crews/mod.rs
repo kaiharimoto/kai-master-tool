@@ -92,6 +92,20 @@ pub trait Engine: Send + Sync {
     fn reply(&self, question: &str, yes: bool);
     /// At once: every agent of its crew stopped.
     fn stop(&self, conversation: &str);
+    /// At once: `studying(deck)`: the conversations whose crews the person started on that deck and no other, still going.
+    fn studying(&self, deck: &str) -> Vec<String> {
+        let _ = deck;
+        Vec::new()
+    }
+    /// `schedules.losesDeck(deck)`: this desk's schedules on that deck alone are paused. Whether any was.
+    ///
+    /// # Errors
+    ///
+    /// It was not kept.
+    fn unscheduled(&self, deck: &str) -> Result<bool, String> {
+        let _ = deck;
+        Ok(false)
+    }
     /// At once: one agent, and those it started.
     fn cancel(&self, conversation: &str, task: &str);
     /// At once: a number that is another whenever the reviews are (`reviews.revision`).

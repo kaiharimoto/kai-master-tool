@@ -180,18 +180,39 @@ pub fn stops(app: &mut App) {
 }
 
 /// `losesDeck(deckId)`: the deck called `id` was deleted, whoever did (B1303): an answer in a conversation that is about that deck
-/// to its end, a lesson or its guide being written, is paid for no further.
+/// to its end, a lesson or its guide being written, is paid for no further, nor is a crew that the person started on that deck
+/// alone, and a schedule of one is paused (B1304).
 pub(crate) fn loses_deck(app: &mut App, id: &str) {
-    let ends = app.held::<AiState>().and_then(|ai| {
-        let session = ai.session().filter(|s| s.pins_guide() && s.deck_id.as_deref() == Some(id))?;
-        let deck = session.deck_name.clone().filter(|name| !neue_core::kotlin::is_blank(name));
-        let deck = deck.map_or_else(|| "the deck".to_string(), |name| format!("\u{201c}{name}\u{201d}"));
-        ai.running().then(|| deck)
+    let engine = crews::engine(app).filter(|_| crews::here(app));
+    let on = engine.as_ref().map(|engine| engine.studying(id)).unwrap_or_default();
+    let lesson = app.held::<AiState>().and_then(|ai| {
+        let session = ai.session()?;
+        let about = session.pins_guide() && session.deck_id.as_deref() == Some(id);
+        let deck = session.deck_name.clone().filter(|name| about && !neue_core::kotlin::is_blank(name));
+        (ai.running() && (about || on.contains(&session.id))).then_some(deck)
     });
-    if let Some(deck) = ends {
+    if lesson.is_some() {
         stops(app);
+    }
+    let mut ends = lesson.is_some();
+    if let Some(engine) = engine {
+        ends |= engine.working().iter().any(|(at, _)| on.contains(at));
+        for conversation in &on {
+            engine.stop(conversation);
+        }
+    }
+    if ends {
+        let deck = lesson.flatten().map_or_else(|| "the deck".to_string(), |name| format!("\u{201c}{name}\u{201d}"));
         app.note(format!("{} stopped: {deck} was deleted.", crate::tools::name(app)));
     }
+    let id = id.to_string();
+    crews::does(app, "schedule", move |engine| match engine.unscheduled(&id) {
+        // That what worked was stopped is said already.
+        Ok(false) => None,
+        Ok(true) if ends => None,
+        Ok(true) => Some("A schedule was paused: the deck it studies was deleted.".to_string()),
+        Err(why) => Some(why),
+    });
 }
 
 /// `words` written in the box and sent, as the person's own.
