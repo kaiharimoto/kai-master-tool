@@ -459,6 +459,9 @@ fn a_phone_is_carried_to_the_desk_while_it_may_come_and_never_a_page() {
     // A crowd of strangers lets no phone go, and one address has two at once.
     let crowd: Vec<TcpStream> = (0..MOST + 8).map(|_| call(port)).collect();
     let mut second = phone(port, "");
+    // It is told that it may talk before it is counted: heard by the desk, it has been.
+    second.send(0x82, b"through");
+    assert_eq!(second.hear(), Some((0x82, b"through".to_vec())));
     assert_eq!(phone(port, "").closed(), 1013);
     for one in [&mut mine, &mut second] {
         one.send(0x82, b"still here");
