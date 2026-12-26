@@ -108,6 +108,8 @@ impl Sleep {
     }
 
     pub(super) fn with_ai_now(&self, deck: &str, terms: &Terms, stop: &Stop) -> Result<SleepRecord, String> {
+        // Stopped before it had begun, it leaves nothing; stopped later, the light one that comes first stands.
+        Self::on(stop)?;
         let light = self.light_now(deck)?;
         Self::on(stop)?;
         let brief = format!("Sleep {}: Ai tidies this deck's brain for your review", light.n);
