@@ -72,6 +72,40 @@ fn a_notes_action_stands_still_as_another_note_comes_and_goes() {
     assert_eq!(w.at("shell:note"), at, "and as it goes");
 }
 
+/// The note's Undo is of the cut it speaks of: what was edited since stays, and a cut that was itself an undo is put back and not
+/// followed by another step taken back (B1315).
+#[test]
+fn the_undo_of_a_cut_takes_back_that_cut_alone() {
+    let (mut w, card) = desk();
+    w.hands.app.builder.set_count(&card, DeckSection::Main, 0);
+    w.settled();
+    let other = w.hands.app.builder.deck.main.last().copied().expect("a card");
+    let other = w.hands.app.builder.cards.by_id(other).expect("known").clone();
+    w.hands.app.builder.set_count(&other, DeckSection::Main, 0);
+    w.settled();
+    w.click("shell:note");
+    w.settled();
+    assert_eq!((copies(&w, &card), copies(&w, &other)), (0, 0));
+    assert!(w.mentions("The deck has changed since."), "{:?}", w.said());
+
+    let (mut w, card) = desk();
+    w.hands.app.builder.set_count(&card, DeckSection::Main, 0);
+    library::save_builder(&mut w.hands.app).expect("kept");
+    let id = w.hands.app.builder.deck_id.clone().expect("saved");
+    assert!(library::load(&mut w.hands.app, &id));
+    w.settled();
+    let first = w.hands.app.builder.deck.clone();
+    let other = w.hands.app.builder.cards.by_id(first.main[0]).expect("known").clone();
+    w.hands.app.builder.set_count(&other, DeckSection::Main, 0);
+    w.hands.app.builder.set_count(&card, DeckSection::Main, 1);
+    w.settled();
+    w.hands.app.builder.undo();
+    w.settled();
+    w.click("shell:note");
+    w.settled();
+    assert_eq!((copies(&w, &card), copies(&w, &other)), (1, 0));
+}
+
 /// Not even one whose own playbook uses a card that it does not hold and the deck before it did.
 #[test]
 fn another_deck_opened_is_no_cut() {
