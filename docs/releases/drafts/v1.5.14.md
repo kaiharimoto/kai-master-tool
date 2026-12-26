@@ -14,6 +14,7 @@ If you sync, and one of your devices is older than 1.3.7 (computer) or 1.5.13 (p
 - A backup has all of it as you left it: the duel's last move, the web you just changed, Prep, a slide's last edit and what you typed in Ai World. Before, it could have them as they were a moment earlier.
 - Saving a deck no longer undoes a siding plan saved in the same moment.
 - **Undo after *New deck* or an import brings the deck back as it is kept now.** Before, it brought back an older one when sync, a backup or Siding had changed the deck meanwhile, and the next save put the older one over the newer.
+- If you deleted that deck meanwhile, *Undo* brings its cards, groups and siding back as a new deck that isn't saved yet. Before, the deleted deck returned to your library and to your other devices, without its guide. <!-- if joined: B1348 -->
 - *Undo* on the note about a card's last copy puts that card back and changes nothing else.
 - What you change in Prep before Neue has read it goes with what was there.
 - When the duel you are playing can't be written, the table says so, and the next move tries again.
