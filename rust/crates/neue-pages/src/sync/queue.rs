@@ -40,7 +40,7 @@ impl Queue {
 }
 
 /// A full pass at least this often.
-const FULL_MS: i64 = 180_000;
+pub(super) const FULL_MS: i64 = 180_000;
 
 /// `SyncChecks`: between full passes Google Drive can cheaply tell of another device's edits.
 #[derive(Debug, Default)]
@@ -54,12 +54,13 @@ pub(super) struct Checks {
 impl Checks {
     /// `ready(now)`.
     pub fn ready(&self, now: i64) -> bool {
-        now >= self.retry_at
+        // No further off than it was put, but where the clock was set back since: then it is due (B1329).
+        now >= self.retry_at || self.retry_at - now > FULL_MS
     }
 
     /// The stamps to compare what is there with, while they will do.
     pub fn known(&self, now: i64) -> Option<&HashMap<String, String>> {
-        self.stamps.as_ref().filter(|_| now < self.next_full)
+        self.stamps.as_ref().filter(|_| (1..=FULL_MS).contains(&(self.next_full - now)))
     }
 
     /// `complete(now, current)`.
@@ -115,6 +116,17 @@ mod tests {
         assert!(!checks.ready(179_999) && checks.ready(180_000));
         checks.complete(230_000, Some(known));
         assert!(checks.ready(230_001));
+    }
+
+    /// B1329: a clock set back an hour while the app is open stopped the looks for that hour.
+    #[test]
+    fn a_clock_set_back_holds_no_look_up() {
+        const HOUR: i64 = 3_600_000;
+        let mut checks = Checks::default();
+        checks.failed(HOUR, None);
+        assert!(!checks.ready(HOUR + 9_999) && checks.ready(0));
+        checks.complete(HOUR, Some(HashMap::new()));
+        assert!(checks.known(HOUR).is_some() && checks.known(0).is_none(), "a full pass is due");
     }
 
     /// B1167: a server that says how long to wait is left alone for so long, three minutes at most, and never for less than it would be.
