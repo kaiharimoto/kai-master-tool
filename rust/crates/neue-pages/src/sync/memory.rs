@@ -198,7 +198,8 @@ pub(crate) fn published(root: &DataRoot, at: i64) -> bool {
 }
 
 /// What came for the library marked `was` written down for the mark it is to have too, before it has it: ended with the one and without the
-/// state, it is still known for what came.
+/// state, it is still known for what came. All of it at once and on the disk: an edit's line there without that of the deletion after it
+/// would say that this device deleted it (B907).
 fn carry_over(root: &DataRoot, was: &str, next: &str) -> Result<(), neue_profile::Refusal> {
     let lines = text(root, TAKEN).unwrap_or_default();
     let ours = lines.lines().filter_map(|line| sync::decode::<Taken>(line).ok()).filter(|taken| taken.device == was);
@@ -209,7 +210,7 @@ fn carry_over(root: &DataRoot, was: &str, next: &str) -> Result<(), neue_profile
             again.push_str(&line);
         }
     }
-    if again.is_empty() { Ok(()) } else { root.append(TAKEN, format!("{again}\n").as_bytes()) }
+    if again.is_empty() { Ok(()) } else { root.append_line(TAKEN, format!("{again}\n").as_bytes()) }
 }
 
 /// The sync ended, and what it agreed is written down whole.
