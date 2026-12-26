@@ -203,3 +203,5 @@ B1288 (Android), written from the rows and the code on their branches; none is j
 
 **26 December, 15:13.** r67c read B1281: Kotlin yes; Rust needed one line, since a newer app's deck told of before its turn went back poorer. It is in, with their play as a test, which fails without the line (111 sync tests green with it, clippy clean).
 Kotlin gets no test of the same: it has no shelf, and `take` says the same word at a deck's own turn, so a sync that ends early leaves it as a whole one does.
+
+**26 December, 15:39.** Read for the lead: r68a's seam of two hands on one thing (`4ca1506cd`, B1311 to B1315): yes to all five. One more of B1313's kind was found, in Kotlin's `set_event`, shown by a test and sent to the lead and r68a.
