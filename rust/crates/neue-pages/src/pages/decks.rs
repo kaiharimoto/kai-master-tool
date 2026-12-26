@@ -303,9 +303,10 @@ fn versions(app: &mut App, id: &str) {
 fn ask_delete(app: &mut App, id: &str) {
     let Some(name) = name_of(app, id) else { return };
     let id = id.to_string();
+    let here = if app.builder.form.touch() { "device" } else { "computer" };
     app.open_dialog(Confirm {
         title: "Delete deck".into(),
-        words: format!("\u{201c}{name}\u{201d} will be removed from this computer. This cannot be undone.")
+        words: format!("\u{201c}{name}\u{201d} will be removed from this {here}. This cannot be undone.")
             + crate::sync::deletes_too(app),
         does: "Delete the deck".into(),
         width: 384.0,

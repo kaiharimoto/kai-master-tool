@@ -584,6 +584,27 @@ fn duplicate_copies_the_cards_the_payload_the_notes_and_the_covers() {
     assert_eq!((versions[0].parent_deck.as_deref(), &versions[0].parent), (Some("a"), &Some(source[0].print.clone())));
 }
 
+/// B1282: on a phone it said "from this computer".
+#[test]
+fn a_deck_is_deleted_from_what_it_is_on() {
+    for (form, size, here) in [
+        (Form::Desk, (1920, 1080), "computer"),
+        (Form::Tablet, (1280, 800), "device"),
+        (Form::Phone { tall: true }, (412, 915), "device"),
+    ] {
+        let mut shelf = Shelf::new(form, size, 1.0);
+        if form.touch() {
+            shelf.hands.tap(shelf.at("decks:more:a"));
+            let delete = shelf.at("menu:deck:delete");
+            shelf.hands.tap(delete);
+        } else {
+            shelf.act("delete", "a");
+        }
+        let asks = format!("\u{201c}Lantern Parade\u{201d} will be removed from this {here}. This cannot be undone.");
+        assert!(shelf.says(&asks), "{form:?}: {:?}", shelf.said());
+    }
+}
+
 #[test]
 fn deleting_asks_first_and_takes_everything_kept_for_the_deck() {
     let mut shelf = Shelf::desk();
