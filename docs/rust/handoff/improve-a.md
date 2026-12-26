@@ -205,3 +205,5 @@ B1288 (Android), written from the rows and the code on their branches; none is j
 Kotlin gets no test of the same: it has no shelf, and `take` says the same word at a deck's own turn, so a sync that ends early leaves it as a whole one does.
 
 **26 December, 15:39.** Read for the lead: r68a's seam of two hands on one thing (`4ca1506cd`, B1311 to B1315): yes to all five. One more of B1313's kind was found, in Kotlin's `set_event`, shown by a test and sent to the lead and r68a.
+
+r67c, 15:42: **yes** to B1281 in both apps (`5194871b90`, `14debb0a38`).
