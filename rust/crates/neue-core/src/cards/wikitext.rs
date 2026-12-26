@@ -212,15 +212,21 @@ pub(super) fn untagged(s: &str) -> String {
 mod tests {
     use super::*;
 
-    /// A page is gone through once, however many marks it opens.
+    /// A page is gone through once, however many marks it opens: one ten times as long takes some ten times as long, and never
+    /// the hundred times of one gone through anew from every mark, on a machine of any speed.
     #[test]
     fn a_page_of_openings_is_read_once() {
-        let began = std::time::Instant::now();
-        for part in ["[[", "[[a|", "<", "<!--", "<ref>", "<ref ", "{{", "[[a]", "<!--a\n"] {
-            let page = format!("{}\nend", part.repeat(200_000));
+        let took = |part: &str, marks: usize| {
+            let page = format!("{}\nend", part.repeat(marks));
+            let began = std::time::Instant::now();
             let _ = untagged(&unlinked(&without_notes(&page)));
+            began.elapsed()
+        };
+        for part in ["[[", "[[a|", "<", "<!--", "<ref>", "<ref ", "{{", "[[a]", "<!--a\n"] {
+            // A busy machine may hold up either of the two, so it is asked three times.
+            let once = (0..3).any(|_| took(part, 100_000) < took(part, 10_000) * 40);
+            assert!(once, "{part:?} is gone through again and again");
         }
-        assert!(began.elapsed().as_secs() < 5, "{:?}", began.elapsed());
     }
 
     /// What is remembered gives what is asked afresh.
