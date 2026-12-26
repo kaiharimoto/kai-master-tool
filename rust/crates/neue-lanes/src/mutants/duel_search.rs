@@ -258,6 +258,27 @@ pub const MUTANTS: &[Mutant] = &[
     },
     Mutant {
         lane: "search-turn",
+        file: TURN_SEARCH,
+        from: "Err(_) if self.keeps && best.is_some() => {",
+        to: "Err(_) if false && best.is_some() => {",
+        what: "a search cut short that keeps nothing of what it had found",
+    },
+    Mutant {
+        lane: "search-turn",
+        file: TURN_SEARCH,
+        from: "(self.keeps, self.halted) = (!self.set.answers, false);",
+        to: "(self.keeps, self.halted) = (true, false);",
+        what: "a puzzle cut short answered with the best it had, as if it were proved",
+    },
+    Mutant {
+        lane: "search-turn",
+        file: TURN_SEARCH,
+        from: "best.as_ref().is_none_or(|b| b.value <= as_it_is)",
+        to: "best.is_none()",
+        what: "a line that leaves the table worse given, where the turn ended as it is is worth more",
+    },
+    Mutant {
+        lane: "search-turn",
         file: KOTLINX,
         from: "            && self.0.iter().all(|(k, v)| other.0.iter().find(|(kb, _)| kb == k).is_some_and(|(_, vb)| v.same(vb)))",
         to: "            && self.0.iter().zip(&other.0).all(|((ka, va), (kb, vb))| ka == kb && va.same(vb))",
