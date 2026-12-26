@@ -400,6 +400,8 @@ fn asked(input: &Value) -> Value {
             }
             "refused" => a.hears(&Wire::Refused(Refused { seq: number(1).expect("which"), reason: "No".into() })),
             "again" => a.again(),
+            "back" => a.back(),
+            "lost" => return a.lost().map(str::to_string),
             "waiting" => return Some(a.waiting().to_string()),
             _ => a.hears(&Wire::Bye),
         }

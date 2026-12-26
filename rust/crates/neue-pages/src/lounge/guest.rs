@@ -824,9 +824,13 @@ impl Page for GuestPage {
             return held;
         }
         // Over the page, on paper of its own: nothing of it is lost meanwhile.
-        let words = "Reconnecting to kai's computer\u{2026} your seat is kept for you.";
+        // Of a seat only while one of theirs is kept: a phone that slept longer had none, nor had whoever watched.
+        let now = app.held::<Duels>().map_or(0, Duels::now);
+        let kept = guest.left.as_ref().is_some_and(|left| now.saturating_sub(left.at) < TRIES_FOR);
+        let words =
+            format!("Reconnecting to kai's computer\u{2026}{}", if kept { " your seat is kept for you." } else { "" });
         let (x, y) = (kit.px(16.0), kit.px(8.0));
-        let banner = kit.words(words, true, false).outside(vec![
+        let banner = kit.words(&words, true, false).outside(vec![
             Modifier::HeightIn(0, INFINITY),
             crate::pages::duel::over(kit),
             Modifier::Padding(x, y, x, y),

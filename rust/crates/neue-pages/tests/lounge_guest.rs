@@ -44,6 +44,7 @@ fn pass(ms: i64) {
 }
 
 /// A browser: its window, what it keeps, and its socket. The door between is this test's: the passcode is "made-up".
+#[allow(clippy::struct_excessive_bools)] // Facts of the line, each set alone.
 struct Browser {
     hands: Hands,
     door: Door,
@@ -56,6 +57,9 @@ struct Browser {
     waits: Vec<i64>,
     /// Whether a socket can be opened at all.
     reaches: bool,
+    /// A line that is dead and not known to be, as a phone's is that slept: what the page says goes nowhere, or what comes for it.
+    says_nothing: bool,
+    hears_nothing: bool,
 }
 
 impl Browser {
@@ -69,7 +73,18 @@ impl Browser {
         let let_in = kept.contains_key(TOKEN);
         let door = door.clone();
         let (asked, waits) = (Vec::new(), Vec::new());
-        Browser { hands, door, kept, let_in, socket: None, asked, waits, reaches: true }
+        Browser {
+            hands,
+            door,
+            kept,
+            let_in,
+            socket: None,
+            asked,
+            waits,
+            reaches: true,
+            says_nothing: false,
+            hears_nothing: false,
+        }
     }
 
     fn told(&mut self, answer: Answer) {
@@ -90,6 +105,7 @@ impl Browser {
             let come: Vec<_> = self.socket.iter().flat_map(|(_, heard)| heard.try_iter()).collect();
             for text in come {
                 match text {
+                    Some(_) if self.hears_nothing => {}
                     Some(text) => self.told(Answer::Heard(text)),
                     None => self.cut(false),
                 }
@@ -120,7 +136,7 @@ impl Browser {
             }
             Asks::Open => self.told(Answer::Closed(0)),
             Asks::Send(text) => {
-                if let Some((id, _)) = &self.socket {
+                if let Some((id, _)) = self.socket.as_ref().filter(|_| !self.says_nothing) {
                     self.door.house().heard(*id, &text);
                 }
             }
@@ -502,6 +518,59 @@ fn a_dropped_page_comes_back_to_its_seat_by_itself() {
     assert_eq!(b.duels().my_seat(), 1);
 }
 
+/// A move made as a phone wakes goes into a line that died while it slept. It was refused as "on its way" ever after, and nothing
+/// said that it had gone nowhere. One that did arrive, though its answer did not, is not to be made twice.
+#[test]
+fn a_move_into_a_dead_line_is_said_to_be_lost_and_can_be_made_again() {
+    let (mut t, _door, mut b, ash) = dealt(DESK);
+    roll(&mut t, &mut b, &ash);
+    let held = |b: &Browser| b.duels().state().unwrap().seats[1].hand.len();
+    let draws = |b: &mut Browser, t: &mut Table| {
+        b.hands.dispatch(Input::Key("d", false, false, false));
+        b.runs(t);
+    };
+    let back = |b: &mut Browser, t: &mut Table| {
+        b.cut(true);
+        (b.says_nothing, b.hears_nothing) = (false, false);
+        b.runs(t);
+        b.told(Answer::Time);
+        b.runs(t);
+        assert!(!b.says("your seat is kept"), "{:?}", b.said());
+    };
+    draws(&mut b, &mut t);
+    let was = held(&b);
+    b.says_nothing = true;
+    draws(&mut b, &mut t);
+    back(&mut b, &mut t);
+    assert_eq!(held(&b), was);
+    assert!(b.says("What you did last did not reach kai's computer"), "{:?}", b.said());
+    draws(&mut b, &mut t);
+    assert_eq!(held(&b), was + 1, "made again: {:?}", b.said());
+    pass(60_000);
+    b.hands.clock += 60_000;
+    b.runs(&mut t);
+    assert!(!b.says("did not reach"), "{:?}", b.said());
+    b.hears_nothing = true;
+    draws(&mut b, &mut t);
+    assert_eq!(held(&b), was + 1, "no answer came");
+    back(&mut b, &mut t);
+    assert_eq!(held(&b), was + 2, "it was made, once");
+    assert!(!b.says("What you did last"), "{:?}", b.said());
+    draws(&mut b, &mut t);
+    assert_eq!(held(&b), was + 3);
+    // A page opened anew counts on from what the host heard, so that a key pressed twice is one move there too.
+    let kept = b.kept.clone();
+    b.cut(true);
+    let mut again = Browser::open(&b.door, DESK.0, DESK.1, DESK.2, kept);
+    again.runs(&mut t);
+    assert_eq!((again.duels().my_seat(), held(&again)), (1, was + 3), "{:?}", again.said());
+    again.hears_nothing = true;
+    draws(&mut again, &mut t);
+    draws(&mut again, &mut t);
+    back(&mut again, &mut t);
+    assert_eq!(held(&again), was + 4, "{:?}", again.said());
+}
+
 /// A phone's tab left alone for five minutes: nothing in it ran meanwhile, so it only finds out once it is looked at.
 #[test]
 fn a_page_away_for_longer_than_a_seat_is_kept_says_that_it_is_free() {
@@ -521,6 +590,8 @@ fn a_page_away_for_longer_than_a_seat_is_kept_says_that_it_is_free() {
     // Away for so long, and then told of the Lounge as `now` has it, with a seat or none.
     let comes_back = |b: &mut Browser, (ago, passes): (i64, i64), now: &Lounge, seat: Option<i32>| {
         b.told(Answer::Closed(ago));
+        // Nor is a seat said to be kept that a sleep outlasted.
+        assert!(b.says("Reconnecting") && (ago < 180_000 || !b.says("your seat is kept")), "{ago}: {:?}", b.said());
         pass(passes);
         heard(b, LoungeWire::Welcome(Welcome { you: me.clone(), token: token.clone(), proto: lounge_wire::PROTO }));
         heard(b, LoungeWire::State(State { lounge: now.clone() }));

@@ -682,4 +682,32 @@ pub const MUTANTS: &[Mutant] = &[
         to: "self.viewer == Some(i)",
         what: "a Deck drawn by what another was told of",
     },
+    Mutant {
+        lane: "duel-host",
+        file: ASKED,
+        from: "lost = self.waits.take().is_some_and(|(last, _)| last > heard)",
+        to: "lost = self.waits.take().is_some_and(|(last, _)| last >= heard)",
+        what: "a move that was made said to be lost",
+    },
+    Mutant {
+        lane: "duel-host",
+        file: ASKED,
+        from: "self.lost = lost.then_some(if heard > 0 { LOST }",
+        to: "self.lost = lost.then_some(if heard >= 0 { LOST }",
+        what: "a host that forgot taken at its word",
+    },
+    Mutant {
+        lane: "duel-host",
+        file: ASKED,
+        from: "(self.back, self.heard) = (true, None);",
+        to: "(self.back, self.heard) = (false, None);",
+        what: "a move lost with its line waited for ever after",
+    },
+    Mutant {
+        lane: "duel-host",
+        file: ASKED,
+        from: "self.seq = self.seq.max(self.heard.unwrap_or(0));",
+        to: "self.seq = self.seq.max(0);",
+        what: "a page opened anew counting from nothing",
+    },
 ];

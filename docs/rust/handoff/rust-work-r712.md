@@ -439,6 +439,24 @@ Kotlin's again. The Kotlin host was this branch's, not 1.3.6's own.
 - Nothing hidden was shown and nobody came in without the passcode. An old page that is let in, by the passcode typed in another tab, plays.
 - `LOUNGE_DIR` and `LOUNGE_STOP` (`neue-app/src/lounge/browser.rs`) let another walk go on from a folder. Kotlin's side was a throwaway copy of
   `LoungeBrowserHarness` with the same two, not kept.
-- **Not walked**: through Cloudflare's tunnel; a phone's browser that put the page to sleep over the switch; WebKit and Firefox.
+- **Not walked**: through Cloudflare's tunnel; a page asleep over the switch itself; WebKit and Firefox.
 - `Web.kt` can be compiled here after all, alone, with `kotlin-compiler-embeddable`'s `K2JSCompiler -Xwasm` against the browser library in
   Gradle's cache: its file chooser was run so in Chromium. `DecksPage.kt` and `GuestApp.kt` need Compose's and wait for CI.
+
+## A phone that sleeps in a Lounge duel (26 December)
+
+Walked in Chromium at both hosts, with the Rust page and the page of neue-v1.3.6: the page's script stopped (the debugger's pause) and its line
+carrying nothing, for 20 seconds, 2 minutes and 4; then awake, *D* pressed at once, and the line back a second and a half later.
+`Page.setWebLifecycleState` does not stop a page's timers in this Chromium, so it is no sleep. Both hosts gave the same in every case.
+
+| Asleep | The other player reads | The sleeper, on the Rust page | On 1.3.6's page | The draw |
+|---|---|---|---|---|
+| 20 s | Nothing: the line is not known to be down | The table goes on | The same | Made once |
+| 2 min | "Ben is away: the seat waits for them" | "Reconnecting…", the seat, "What you did last did not reach kai's computer" | The seat, and nothing said | Never made; can be made again (on 1.3.6's page only after another move, or a reload) |
+| 4 min | "The other player has left: the seat is free" | The Lobby: "You were away longer than a seat is kept…" | The Lobby, and "That is on its way" | Never made |
+
+- A host lets go of a dead line after 40 seconds and keeps the seat three minutes from then, so a phone has between three and four.
+- A lost move is told and never sent again by itself: after minutes the table may be another.
+- 1.3.6's page showed most of a hand's pictures blank here, at both hosts and before any sleep; the Rust page did not. Not looked into: made-up
+  pictures of 700 bytes, in a browser with no graphics card.
+- **Not walked**: a real phone, whose system may end the page altogether; that is a reload, which comes back to the seat.

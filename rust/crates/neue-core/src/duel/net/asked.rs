@@ -14,6 +14,13 @@ pub const ON_ITS_WAY: &str = "That is on its way: the table has not answered yet
 /// `Asked.MAY_BE_LOST`: said after a link's end that left something unanswered.
 pub const MAY_BE_LOST: &str = " Your last move may not have reached it.";
 
+/// `Asked.LOST`: said once a line is back whose other end never heard what was asked last.
+pub const LOST: &str = "What you did last did not reach kai's computer. Do it again if you still mean to.";
+
+/// `Asked.LOOK`: the same, where that end does not know what it had heard before.
+pub const LOOK: &str =
+    "What you did last may not have reached kai's computer. Look, and do it again if it is not there.";
+
 /// `Asked`.
 #[derive(Debug, Clone, Default)]
 pub struct Asked {
@@ -22,6 +29,9 @@ pub struct Asked {
     heard: Option<i32>,
     waits: Option<(i32, Vec<DuelAction>)>,
     seen: Option<i32>,
+    /// The line is another since the last thing was asked, and the host has not said yet what it had heard.
+    back: bool,
+    lost: Option<&'static str>,
 }
 
 impl Asked {
@@ -45,7 +55,14 @@ impl Asked {
         match w {
             // Never back below what a refusal has answered since: the table may have been sent as it stood before.
             Wire::Update(u) => {
+                if std::mem::take(&mut self.back) {
+                    let heard = u.heard.unwrap_or(0);
+                    let lost = self.waits.take().is_some_and(|(last, _)| last > heard);
+                    self.lost = lost.then_some(if heard > 0 { LOST } else { LOOK });
+                }
                 (self.seen, self.heard) = (Some(u.cursor), u.heard.map(|h| h.max(self.heard.unwrap_or(0))));
+                // A page opened anew counts on from what was heard of the one before it.
+                self.seq = self.seq.max(self.heard.unwrap_or(0));
             }
             Wire::Refused(r) => self.heard = self.heard.map(|h| h.max(r.seq)),
             _ => {}
@@ -56,6 +73,17 @@ impl Asked {
     #[must_use]
     pub fn waiting(&self) -> bool {
         self.waits.as_ref().zip(self.heard).is_some_and(|((last, _), heard)| *last > heard)
+    }
+
+    /// `back()`: the line went and came back to the same host, which says with its next table what it had heard. Nothing asked
+    /// before is on its way any more.
+    pub fn back(&mut self) {
+        (self.back, self.heard) = (true, None);
+    }
+
+    /// `lost()`: what to say of the last thing asked, once, where it went nowhere as the line did.
+    pub fn lost(&mut self) -> Option<&'static str> {
+        self.lost.take()
     }
 
     /// `again()`: another link, on which nothing is on its way.
