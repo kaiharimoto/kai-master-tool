@@ -1614,3 +1614,13 @@ decisions are at the top of each section, each with its date (UTC).
     Compared line by line; the others stand here in a newer form.
   - Out of the whole reading so far, given out: B1289 to B1291 (hunt/duel), B1292 (a stranger's, joined), B1293 (r72a), B1294 (r78a), B1295 and B1296 (hunt/ai),
     B1126, B1297 to B1299 (hunt/pages), B1300 (r67b). The next free number is B1301.
+- **26 December, 14:30 UTC. Six seams.** Nearly every find of the day's reading lay where two things meet, so six rested sessions each read one seam through the
+  whole of both apps, two hours at most: a deck renamed or deleted while something has it open (r713, B1302 to B1304), the clock (r64b, B1305 to B1307), a table with
+  other people against what its host does meanwhile (r712, B1308 to B1310), two hands on one thing (r68a, B1311 to B1313), every way back (r76b, B1314 to B1316),
+  what is handed in from outside (r67b, B1317 to B1319). The next free number is B1320.
+  - **B1301**, both apps since neue-v1.2.21: a swarm written to as it runs can be ended by its own supervisor, and the next answer runs uncounted. 1.3.7 is not held for
+    it: it is no worse there. Decided: no answer runs under a swarm's profile without being counted. Plan done with words waiting: the run goes on through that answer.
+    Budget spent with words waiting: the run ends first and says so, then the person's words are answered as an ordinary message (kai told, and may choose otherwise).
+  - B1300 was said wrongly at first: Ai's words were already kept. Its row and its test say it right.
+  - **The next Kotlin release (1.3.8) takes mends until 20:00 UTC today**, and after that only what loses work, costs money or shows a hidden card. What comes
+    later is a row, or Rust's alone.
