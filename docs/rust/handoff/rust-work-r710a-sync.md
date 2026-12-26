@@ -433,3 +433,32 @@ r64b's `219cac4c4` (B1185, the books' lock during a sync's write): yes, by readi
 - It tells while a guide or the remote's page is open, when a WebDAV place is looked at every ten seconds; it is looked at every three minutes else.
 - The Rust app looks at a server's folder before it tries it (`OwnPlace::met`): `untried` words a busy one there as well.
 - Drive's own `Retry-After` is not read; its words said already that sync tries again.
+
+## What must be on the disk before what, when a sync's flushes are staged (for r67c)
+
+"Before" is flushed, the folder's names too (`names_settled`; Windows has none), and not only written. The rule behind all of it: **what
+says that something is agreed is never on the disk before the thing itself.** The other way round costs a copy kept beside, or a file sent
+twice. This way round, the next start finds an agreed file missing or old, and tells every device to delete it or to take the old one.
+
+1. **`.outside.json` (`arrived`) before the first conversation is put in place.** Agreed without it, it never comes again, and what was read
+   there is not known to be unknown.
+2. **A copy before what it is a copy of**: a deck or file kept beside, a guide's original (`recover`), what is put on the shelf before the
+   shelf's own list. Flushed in different folders, two renames of one batch may survive in either order, so the two are in two batches.
+3. **Bytes flushed, then renamed, then the folders flushed.** A rename before its bytes may leave an empty file, which is an edit of today.
+4. **Looked at again as it is put in place**, not only as it is staged: a file or deck that changed since the sync found it stays (B144).
+   The rest of the batch goes on to its marks before that one is said.
+5. **Decks**: the transaction ended, then their lines. Each deck is compared inside it; one that moved is left out, and not the batch.
+6. **`taken.jsonl` after 3 and 5**, a batch's lines in one append, for what is truly in place and nothing else. A line lost is harmless.
+   Deletions and guides have no line now, and are to get none. Without the first agreement with a place (`goesOn`) there are no lines.
+7. **All of it in place before anything reads it back or speaks for it**: `mend`, the guides' artwork, a part sent back
+   (`republish`, `own`), then `lists.txt`, then this device's own list at the place. The blobs it names are at the place before it, too.
+8. **Then the end, one after the other and never together**: `library.txt` with both marks; `taken.jsonl` carried over; the library's row;
+   `state.json`; `aside.txt`; (a place met afresh: `library.txt`, and `place.txt` last of all, emptied first of all); `folders.json` with both
+   marks; the folders' marks (these may go several at a time); `folders.json` with one; `library.txt` with one; and only then
+   `taken.jsonl` and `lists.txt` taken away. `seen.json` any time after 3: before it, it may say that an old file is the new one.
+9. **What is staged ends in `.tmp`**, which 1.3.6 and 1.3.7 pass over (B850), and is thrown away at the next start, never put in place then:
+   by that time the file may have been edited.
+10. **A restore**: the marks go first (`meet_afresh`: the library's row, the folders'), flushed, before one file or deck is replaced. A backup
+    in place under the old marks tells every device to delete what it lacks.
+
+A batch is worth no more than a moment's work: its lines wait for its last flush, and what has no line is met as two edits at the next start.
