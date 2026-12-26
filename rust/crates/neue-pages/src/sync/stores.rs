@@ -17,6 +17,12 @@ use super::items::{FOLDERS, travels};
 
 /// What was agreed, by folder.
 const AGREED: &str = "sync/folders.json";
+/// How often a file that is held is asked for, and how long after.
+const TRIES: u32 = 3;
+const TRY_AGAIN: std::time::Duration = std::time::Duration::from_millis(40);
+/// `SyncStores.HELD`.
+pub(super) const HELD: &str = "What was synced last could not be read on this device, so nothing was synced and nothing was changed. \
+                               Another program may be holding it. Sync again.";
 /// The folders that hold several stores, each in a folder of a name of its own. Below any other a folder is a deck's or a world's, and
 /// goes with it.
 const SEVERAL: [&str; 3] = ["ai", "duel", "effects"];
@@ -50,9 +56,31 @@ fn is_there(root: &DataRoot, folder: &str) -> bool {
     root.file_path(folder).is_ok_and(|at| std::fs::symlink_metadata(at).is_ok_and(|there| there.is_dir()))
 }
 
+/// The marks as they were agreed: none where there were none yet, and nothing where the file is there and says nothing that reads
+/// (`docs/rust/BUGS.md`, B1100). One that another program holds is asked for again.
+///
+/// # Errors
+///
+/// It is held still, so the sync does not begin.
+fn known(root: &DataRoot) -> Result<Option<BTreeMap<String, String>>, String> {
+    for again in 1..=TRIES {
+        if root.file_path(AGREED).is_ok_and(|at| matches!(at.try_exists(), Ok(false))) {
+            return Ok(Some(BTreeMap::new()));
+        }
+        if let Ok(bytes) = root.read(AGREED) {
+            let marks = String::from_utf8(bytes).ok().and_then(|text| sync::decode::<Map<String, String>>(&text).ok());
+            return Ok(marks.map(|marks| marks.0.into_iter().collect()));
+        }
+        if again < TRIES {
+            std::thread::sleep(TRY_AGAIN);
+        }
+    }
+    Err(HELD.to_string())
+}
+
+/// The same for what comes after: what is not known then is only marked anew.
 fn agreed(root: &DataRoot) -> BTreeMap<String, String> {
-    let text = root.read(AGREED).ok().and_then(|bytes| String::from_utf8(bytes).ok());
-    text.and_then(|text| sync::decode::<Map<String, String>>(&text).ok()).unwrap_or_default().0.into_iter().collect()
+    known(root).ok().flatten().unwrap_or_default()
 }
 
 fn keep(root: &DataRoot, marks: BTreeMap<String, String>) -> Result<(), String> {
@@ -81,11 +109,18 @@ impl Stores {
     ///
     /// # Errors
     ///
-    /// The marks could not be written down.
+    /// The marks could not be written down, or another program holds them.
     pub fn begin(root: &DataRoot, items: &Map<String, Version>) -> Result<Self, String> {
-        let mut agreed = agreed(root);
+        let known = known(root)?;
+        let reads = known.is_some();
+        let mut agreed = known.unwrap_or_default();
         let lost = agreed.iter().filter(|(at, marks)| !mark_of(root, at).is_some_and(|mark| knows(marks, &mark)));
         let mut lost: BTreeSet<String> = lost.map(|(folder, _)| folder.clone()).collect();
+        // Where the marks do not read, a folder that has none of its own went, and may stand there made anew: it would pass for one that
+        // was emptied. One that has its mark is the one that agreed, and what was changed in it since is told on.
+        if !reads {
+            lost.extend(held(items).into_iter().filter(|folder| mark_of(root, folder).is_none()));
+        }
         let unmarked: Vec<String> = held(items).into_iter().filter(|folder| !agreed.contains_key(folder)).collect();
         // A folder that is not there at all is lost whatever was agreed; but Kotlin's Forget everything took those in Ai's away whole, and
         // never Ai's own.
@@ -108,7 +143,10 @@ impl Stores {
             (folder, mark)
         };
         let began: BTreeMap<String, Option<String>> = there.into_iter().map(marked).collect();
-        let first = unmarked.into_iter().filter_map(|folder| Some((folder.clone(), began.get(&folder)?.clone()?)));
+        let first = unmarked
+            .into_iter()
+            .filter(|_| reads)
+            .filter_map(|folder| Some((folder.clone(), began.get(&folder)?.clone()?)));
         let first: Vec<(String, String)> = first.collect();
         if !first.is_empty() {
             agreed.extend(first);

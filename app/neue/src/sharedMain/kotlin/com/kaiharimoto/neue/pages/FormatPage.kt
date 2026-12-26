@@ -551,6 +551,7 @@ private fun FieldTile(
 /** The web's name, written where it stands, in the page's heading voice. */
 @Composable
 private fun WebNameField(value: String, onChange: (String) -> Unit) {
+    val touch = LocalTouchFirst.current
     val c = Nu.colors
     val focus = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
@@ -563,6 +564,7 @@ private fun WebNameField(value: String, onChange: (String) -> Unit) {
         keyboardActions = KeyboardActions(onDone = { focus.clearFocus(); keyboard?.hide() }),
         textStyle = NuType.title(LocalNuFonts.current).copy(color = c.ink),
         cursorBrush = SolidColor(c.caret),
+        decorationBox = { inner -> Box(Modifier.heightIn(min = if (touch) 44.dp else 0.dp), contentAlignment = Alignment.CenterStart) { inner() } },
         modifier = Modifier
             .fillMaxWidth()
             .reportsTextFocus()

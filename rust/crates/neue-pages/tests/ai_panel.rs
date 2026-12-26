@@ -33,6 +33,18 @@ fn session(of: AiSession) -> Told {
 
 const OVER: Told = Told::Over { problem: None, out_of_steps: false };
 
+/// B1097: the note is all that anybody sees of it, and it comes whether or not an answer is on its way.
+#[test]
+fn a_conversation_that_could_not_be_saved_is_said_by_its_name() {
+    let (mut w, made) = open(DESK);
+    for (title, which) in [("Lamps", "The conversation \u{201c}Lamps\u{201d}"), (" ", "A conversation")] {
+        made.0.borrow_mut().unkept = Some((title.into(), "the disk is full".into()));
+        w.settled();
+        assert!(w.says(&format!("{which} could not be saved: the disk is full")), "{:?}", w.said());
+        assert!(!ai(&w).running());
+    }
+}
+
 #[test]
 fn a_message_sent_while_it_works_is_queued_and_read_with_the_next_results() {
     let (mut w, made) = open(DESK);
@@ -1121,8 +1133,9 @@ fn ai_is_told_that_a_deck_waits_for_its_cards_in_the_bar_s_own_words() {
     let waits = told(&mut w, Vec::new(), "Is it any good?");
     assert!(waits.contains("not checked yet: No card pool yet"), "{waits}");
     assert!(!waits.contains("rule problems") && !waits.contains("legal in"), "{waits}");
-    for tool in ["get_deck", "validate_deck"] {
-        let (_, said) = common::mapper::asked(&mut w, tool, "{}");
+    let past = r#"{"date":"2025-04-15","format":"genesys"}"#;
+    for (tool, input) in [("get_deck", "{}"), ("validate_deck", "{}"), ("analyze_deck", "{}"), ("past_format", past)] {
+        let (_, said) = common::mapper::asked(&mut w, tool, input);
         assert!(said.contains("No card pool yet") && !said.contains("Passcode") && !said.contains("legal"), "{said}");
     }
     let here = told(&mut w, pool, "And now?");

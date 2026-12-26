@@ -23,6 +23,8 @@ use neue_core::sync::sync::{SyncError, SyncReport, SyncStore};
 use neue_core::sync::sync_engine::{ManifestCache, SyncEngine};
 use neue_profile::DataRoot;
 
+use crate::shell::BookLock;
+
 use art::Art;
 use copies::Copies;
 pub(crate) use items::ASIDE;
@@ -69,6 +71,8 @@ struct Who<'a> {
     /// The app's version.
     version: &'a str,
     clock: seen::Clock,
+    /// The app's one writer of guide books at a time.
+    books: &'a BookLock,
 }
 
 /// One sync with `place`, which is known here as `at`: what `SyncCenter.run` does on its own thread. What it agreed is kept
@@ -82,7 +86,7 @@ fn run_once(
     window: &dyn Window,
     known: Option<&mut ManifestCache>,
 ) -> (Result<SyncReport, SyncError>, Changed, usize, Art, Vec<String>) {
-    let items = match Items::new(window, who.root, who.version, std::rc::Rc::clone(&who.clock)) {
+    let items = match Items::new(window, who.root, who.version, std::rc::Rc::clone(&who.clock), who.books) {
         Ok(items) => items,
         Err(why) => return (Err(why), Changed::new(), 0, Art::default(), Vec::new()),
     };

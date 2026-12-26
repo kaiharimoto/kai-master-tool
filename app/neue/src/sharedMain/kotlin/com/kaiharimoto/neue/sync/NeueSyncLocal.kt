@@ -4,6 +4,8 @@ import com.kaiharimoto.mastertool.core.update.DesktopOs
 import com.kaiharimoto.mastertool.core.ai.AiSession
 import com.kaiharimoto.mastertool.core.ai.course.CoursePaths
 import com.kaiharimoto.mastertool.core.duel.effects.FxPaths
+import com.kaiharimoto.mastertool.core.files.NotReplaced
+import com.kaiharimoto.mastertool.core.files.writeWhole
 import com.kaiharimoto.mastertool.core.prep.PrepCodec
 import com.kaiharimoto.mastertool.core.deck.DeckVersions
 import com.kaiharimoto.mastertool.core.shootout.store.ShootoutPaths
@@ -31,8 +33,6 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.builtins.serializer
 import java.io.File
 import java.nio.file.Files
-import java.nio.file.StandardCopyOption.ATOMIC_MOVE
-import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 
 /**
  * This device's side of a sync (1.0.68): everything that is the person's, as items —
@@ -54,6 +54,8 @@ class NeueSyncLocal internal constructor(
     private val memory: SyncMemory? = null,
     private val windows: Boolean = Platform.os == DesktopOs.WINDOWS,
     private val names: FolderNames = FolderNames(),
+    /** What a conversation says; another in a test, for a read that fails. */
+    private val words: (File) -> String = { it.readText() },
 ) : SyncLocal {
     private val ai get() = h.ai.files.root
     private val guides = GuideSyncFiles(h.ai.files, GuideArtwork.store)
@@ -409,31 +411,36 @@ class NeueSyncLocal internal constructor(
             target.walkBottomUp().filter { it.isDirectory }.forEach { it.delete() }
             if (target.exists()) return@withContext false
         }
-        val temp = File(folder, ".${target.name}.tmp")
         try {
-            temp.writeBytes(bytes)
-            runCatching { Files.move(temp.toPath(), target.toPath(), ATOMIC_MOVE, REPLACE_EXISTING) }
-                .recoverCatching { Files.move(temp.toPath(), target.toPath(), REPLACE_EXISTING) }
-                .isSuccess
-        } finally {
-            temp.delete()
+            target.writeWhole(bytes)
+            true
+        } catch (e: NotReplaced) {
+            false
         }
     }
 
-    /** Every file under [root] as `prefix + relative path`, hidden and half-written ones left out. */
-    /** Whether `ai/`[rel] is a seat's conversation, read by its stored mode; remembered by the file's time and size. */
+    /**
+     * Whether `ai/`[rel] is a seat's conversation, read by its stored mode; remembered by the file's time and size. One that cannot be
+     * read ends the sync (B1094): it may be a seat's, which never leaves this device, and left out it would be told as deleted.
+     */
     private fun seatSession(rel: String): Boolean {
         if (!rel.startsWith("sessions/") || !rel.endsWith(".json")) return false
         val f = File(ai, rel)
         val stamp = f.lastModified() to f.length()
         seats[rel]?.takeIf { it.first == stamp }?.let { return it.second }
-        val seat = runCatching { AiSession.isSeatText(f.readText()) }.getOrDefault(false)
+        val text = try {
+            words(f)
+        } catch (e: java.io.IOException) {
+            throw SyncException("A conversation on this device could not be read: ${f.name}. Sync again.")
+        }
+        val seat = AiSession.isSeatText(text)
         seats[rel] = stamp to seat
         return seat
     }
 
     private val seats = java.util.concurrent.ConcurrentHashMap<String, Pair<Pair<Long, Long>, Boolean>>()
 
+    /** Every file under [root] as `prefix + relative path`, hidden and half-written ones left out. */
     private fun files(root: File, prefix: String, keep: (String) -> Boolean = { true }): List<Pair<String, File>> {
         if (!root.isDirectory) return emptyList()
         return root.walkTopDown()
@@ -567,8 +574,7 @@ class SeenTimes(private val file: File, private val clock: () -> Long) {
     fun save() {
         if (!dirty && file.isFile) return
         runCatching {
-            file.parentFile?.mkdirs()
-            file.writeText(Sync.json.encodeToString(MAP, map))
+            file.writeWhole(Sync.json.encodeToString(MAP, map))
             dirty = false
         }
     }

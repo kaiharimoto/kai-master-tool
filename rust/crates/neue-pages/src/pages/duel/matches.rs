@@ -722,6 +722,11 @@ impl Duels {
         self.matches.live.is_some()
     }
 
+    /// `looksOn`: what is on the table is others' duel, a match of Ai's or a Lounge room's: read, and never played into.
+    pub fn looks_on(&self) -> bool {
+        self.spectating() || self.watching()
+    }
+
     /// `DuelMatches.start`: the match dealt and begun; why it could not be.
     fn begin_match(&mut self, app: &App, choice: &MatchChoice, sits: [Sits; 2]) -> Option<String> {
         let now = self.now();

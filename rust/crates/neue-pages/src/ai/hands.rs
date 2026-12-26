@@ -940,6 +940,14 @@ fn choose_row(app: &mut App, at: usize) {
     }
 }
 
+/// The app closes: an answer under way is let go of, with what it had said and what waited behind it kept, and a swarm's left to be
+/// taken up as the app opens. Never as a phone puts the app out of sight, where the answer goes on.
+pub fn shut(app: &mut App) {
+    if app.held::<AiState>().is_some() {
+        app.with(|ai: &mut AiState, _| ai.closes());
+    }
+}
+
 /// The app is out of sight on a phone, or closing: what is half written to Ai is kept until it is back (B790).
 pub fn keep_unsent(app: &mut App) {
     let Some(root) = app.folder.clone().filter(|_| app.held::<AiState>().is_some()) else { return };

@@ -31,7 +31,7 @@ use super::window::{self, Came, Here, Put};
 use super::{Drive, Ways, Who, memory, reached_by, run_once, seen};
 use crate::builder::BuilderState;
 use crate::faces::Faces;
-use crate::shell::App;
+use crate::shell::{App, BookLock};
 use crate::webs::Webs;
 
 /// The time, which every device's clock reads and a test moves.
@@ -156,6 +156,7 @@ impl Device {
             root: &self.root,
             version: &self.version,
             clock: Rc::new(now),
+            books: &self.app.borrow().books.clone(),
         };
         run_once(place, "here", &who, self, None).0
     }
@@ -196,7 +197,7 @@ impl Device {
     /// Everything that travels, by path.
     fn holds(&self) -> BTreeMap<String, String> {
         use neue_core::sync::sync::SyncLocal;
-        let items = Items::new(self, &self.root, &self.version, Rc::new(now)).expect("read");
+        let items = Items::new(self, &self.root, &self.version, Rc::new(now), &BookLock::default()).expect("read");
         items.snapshot().expect("read").into_iter().map(|(path, item)| (path, item.hash)).collect()
     }
 }
@@ -505,7 +506,14 @@ fn a_broken_copy_of_a_list_stops_three_syncs_and_no_more() {
         }
         let first = |device: &Device| {
             let clock = Rc::new(now);
-            let who = Who { switched: false, name: device.name, root: &device.root, version: "1", clock };
+            let who = Who {
+                switched: false,
+                name: device.name,
+                root: &device.root,
+                version: "1",
+                clock,
+                books: &BookLock::default(),
+            };
             run_once(&pair.place(), "here", &who, device, None)
         };
         let (done, .., passed) = first(&pair.desk);
@@ -1527,8 +1535,14 @@ fn read_later(pair: &mut Pair, path: &str, theirs: &str, edit: impl FnOnce(&Devi
     let item = format!(r#"{{"{path}":{{"hash":"{hash}","held":"{held}","at":5,"unread":true,"by":"1"}}}}"#);
     pair.desk.write("sync/shelf.json", &item);
     let waiting = |desk: &Device, place: &dyn SyncStore| {
-        let who =
-            Who { switched: false, name: desk.name, root: &desk.root, version: &desk.version, clock: Rc::new(now) };
+        let who = Who {
+            switched: false,
+            name: desk.name,
+            root: &desk.root,
+            version: &desk.version,
+            clock: Rc::new(now),
+            books: &BookLock::default(),
+        };
         let (done, _, waiting, ..) = run_once(place, "here", &who, desk, None);
         done.expect("synced");
         waiting
@@ -1745,6 +1759,60 @@ fn a_kotlin_apps_place_is_left_as_it_was() {
     assert_eq!(pair.everything(), before);
 }
 
+/// What its folder says of a file.
+fn listed(root: &DataRoot, at: &str) -> std::fs::Metadata {
+    let (files, _) = root.files_seen(at.rsplit_once('/').expect("a folder").0).expect("listed");
+    files.into_iter().find(|(name, _)| name == at).expect("there").1
+}
+
+/// One that was read once is not again until it changes, and one that is a seat's by then leaves with it.
+#[test]
+fn a_conversation_is_asked_whose_it_is_once_while_it_stands() {
+    const AT: &str = "ai/sessions/one.json";
+    let (chat, seat) = (r#"{"mode":"chat","x":"y"}"#, r#"{"mode":"ai-vs-ai","x":1}"#);
+    let pair = Pair::new();
+    let seen = || seen::SeenTimes::read(&pair.desk.root, Rc::new(now));
+    pair.desk.write(AT, chat);
+    assert!(!seen().open(AT, &listed(&pair.desk.root, AT)));
+    pair.settle();
+    assert!(seen().open(AT, &listed(&pair.desk.root, AT)), "read and kept");
+    // As Kotlin keeps it, without a word of that: it is read again.
+    let kept = pair.desk.read("sync/seen.json").expect("kept");
+    pair.desk
+        .root
+        .write("sync/seen.json", kept.replace("\"open\":true", "\"open\":false").as_bytes())
+        .expect("written");
+    assert!(!seen().open(AT, &listed(&pair.desk.root, AT)));
+    pair.settle();
+    assert!(seen().open(AT, &listed(&pair.desk.root, AT)));
+    NOW.set(NOW.get() + 60_000);
+    pair.desk.write(AT, seat);
+    assert!(!seen().open(AT, &listed(&pair.desk.root, AT)), "it changed");
+    pair.sync(&pair.desk);
+    assert!(!pair.desk.holds().contains_key(AT), "a seat's own stays here");
+}
+
+/// One that cannot be read is not taken for nobody's seat, nor for gone, and is asked again.
+#[test]
+fn a_conversation_that_does_not_read_ends_the_sync_and_is_asked_again() {
+    const AT: &str = "ai/sessions/one.json";
+    let pair = Pair::new();
+    let root = &pair.desk.root;
+    let seat = r#"{"mode":"ai-vs-ai","x":1}"#;
+    pair.desk.write(AT, seat);
+    let meta = listed(root, AT);
+    let items = Items::new(&pair.desk, root, "1", Rc::new(now), &BookLock::default()).expect("read");
+    let mut seen = seen::SeenTimes::read(root, Rc::new(now));
+    root.remove_file(AT).expect("away for a moment");
+    let said = items.conversation(&mut seen, AT, AT, &meta).err().expect("refused").to_string();
+    assert_eq!(said, "A conversation on this device could not be read: one.json. Sync again.");
+    assert!(!seen.open(AT, &meta), "nothing is remembered of it");
+    pair.desk.write(AT, seat);
+    let meta = listed(root, AT);
+    assert!(items.conversation(&mut seen, AT, AT, &meta).expect("read").is_none(), "a seat's");
+    assert!(!seen.open(AT, &meta));
+}
+
 #[test]
 fn a_time_seen_is_kept_and_a_file_that_did_not_change_is_not_read_again() {
     let pair = Pair::new();
@@ -1753,7 +1821,7 @@ fn a_time_seen_is_kept_and_a_file_that_did_not_change_is_not_read_again() {
     let mut times = seen::SeenTimes::read(root, Rc::new(now));
     let first = times.at("prefs/x", "h");
     assert_eq!(times.at("prefs/x", "h"), first);
-    let item = times.file("ai/a.txt", "ai/a.txt").expect("read");
+    let item = times.file("ai/a.txt", "ai/a.txt", &listed(root, "ai/a.txt")).expect("read");
     times.save();
     let taken = times.agree("prefs/y", "h");
     times.save();
@@ -1761,10 +1829,10 @@ fn a_time_seen_is_kept_and_a_file_that_did_not_change_is_not_read_again() {
     assert_eq!(times.at("prefs/x", "h"), first, "as it was kept");
     assert_eq!(times.at("prefs/y", "h"), taken, "and what was taken from another device");
     assert!(times.at("prefs/x", "other") > first);
-    let again = times.file("ai/a.txt", "ai/a.txt").expect("read");
+    let again = times.file("ai/a.txt", "ai/a.txt", &listed(root, "ai/a.txt")).expect("read");
     assert_eq!((again.hash, again.at), (item.hash.clone(), item.at));
     pair.desk.write("ai/a.txt", "two");
-    assert_ne!(times.file("ai/a.txt", "ai/a.txt").expect("read").hash, item.hash);
+    assert_ne!(times.file("ai/a.txt", "ai/a.txt", &listed(root, "ai/a.txt")).expect("read").hash, item.hash);
 }
 
 #[test]
@@ -2015,5 +2083,35 @@ fn names_that_fold_shaken() {
         let desk = world(&pair.desk);
         assert!(desk.iter().all(|(name, text)| held.get(name) == Some(text)), "{seed}: {desk:?} of {held:?}");
         assert!(pair.sync(&pair.phone).nothing() && pair.sync(&pair.desk).nothing(), "{seed} rests");
+    }
+}
+
+/// The guide's one writer has it, and the person's save is under way as another device's guide comes: it was looked at, then written
+/// over once the new one was on the disk, and the save between the two was gone with no word.
+#[test]
+fn a_guide_saved_here_as_another_devices_comes_is_not_written_over() {
+    use neue_core::sync::sync::SyncLocal;
+    let pair = Pair::new();
+    let desk = &pair.desk;
+    for file in ["book.json", "notes.json", "suggestions.json"] {
+        let at = format!("ai/guides/a.{file}");
+        desk.write(&at, "as it was");
+        let was = neue_core::sync::sha256::hex(b"as it was");
+        let books = BookLock::default();
+        let items = Items::new(desk, &desk.root, &desk.version, Rc::new(now), &books).expect("read");
+        let (root, writer, path) = (desk.root.clone(), books.clone(), at.clone());
+        let (began, begins) = std::sync::mpsc::channel();
+        let person = std::thread::spawn(move || {
+            writer.with(|| {
+                began.send(()).expect("told");
+                std::thread::sleep(std::time::Duration::from_millis(60));
+                root.write(&path, b"the person's own").expect("saved");
+            });
+        });
+        begins.recv().expect("under way");
+        let came = items.apply_guide(&at, Some(b"another device's"), Some(&was));
+        person.join().expect("saved");
+        assert!(came.is_err_and(|why| why.to_string().contains("Your edits are safe")), "{file}");
+        assert_eq!(desk.read(&at).as_deref(), Some("the person's own"), "{file}");
     }
 }

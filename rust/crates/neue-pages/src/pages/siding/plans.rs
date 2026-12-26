@@ -4,7 +4,7 @@
 use neue_core::model::card::CardId;
 use neue_core::siding::deck_siding::{SidePlan, Turn, balance_words, counted};
 use neue_kit::kit::Role;
-use neue_kit::layout::{Along, Bias, INFINITY, Modifier, Node, kotlin_round};
+use neue_kit::layout::{Along, Bias, Constraints, INFINITY, Modifier, Node, kotlin_round, measure};
 use neue_kit::press::Press;
 use skia_safe::textlayout::TextAlign;
 
@@ -30,14 +30,20 @@ pub(super) fn turn(sheet: &Sheet<'_>, turn: Turn, width: i32) -> Node {
     let role = if active { Role::TextMedium } else { Role::Text };
     let ink = if active { kit.colors.ink } else { kit.colors.quiet };
     let counts = format!("{} out \u{b7} {} in \u{b7} {}", plan.out.len(), plan.into.len(), balance_words(&plan));
-    let head = vec![
-        cursor::focus_mark(kit, active).outside(vec![Modifier::Padding(0, 0, kit.px(8.0), 0)]),
-        kit.nu_text(turn.title(), role, ink, Some(1), TextAlign::Left).weighted(1.0, true),
-        kit.label(&counts, !active),
-    ];
-    let head = Node::row(0, Bias::CENTER, head).outside(vec![
+    let mark = cursor::focus_mark(kit, active).outside(vec![Modifier::Padding(0, 0, kit.px(8.0), 0)]);
+    let title = kit.nu_text(turn.title(), role, ink, Some(1), TextAlign::Left);
+    let counts = kit.label(&counts, !active);
+    let across = |node: &Node| measure(node, Constraints::up_to(INFINITY, INFINITY)).bounds.width;
+    // Which turn it is, is read before its counts, which go under it where both have no room.
+    let beside = [&mark, &title, &counts].into_iter().map(across).sum::<i32>() <= width;
+    let head = if beside {
+        Node::row(0, Bias::CENTER, vec![mark, title.weighted(1.0, true), counts])
+    } else {
+        Node::row(0, Bias::START, vec![mark, Node::column(0, Bias::START, vec![title, counts])])
+    };
+    let head = head.outside(vec![
         Modifier::FillMaxWidth,
-        Modifier::Height(kit.px(40.0)),
+        Modifier::HeightIn(kit.px(40.0), INFINITY),
         Modifier::Press(if active { press } else { press.caption("Side this turn") }),
     ]);
     let mut parts = vec![head];

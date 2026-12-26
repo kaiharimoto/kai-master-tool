@@ -362,7 +362,10 @@ impl Lobby {
             ),
             quiet(
                 kit,
-                "Click a card in the Main or Extra Deck to side it out, and one in the Side Deck to bring it in.",
+                &format!(
+                    "{} a card in the Main or Extra Deck to side it out, and one in the Side Deck to bring it in.",
+                    if app.builder.form.touch() { "Tap" } else { "Click" }
+                ),
             ),
         ];
         for (i, title) in PILES.iter().enumerate() {
@@ -538,7 +541,7 @@ fn swap_row(kit: &Kit, lounge: &Lounge, room: &Room, me: &Member, mine: Option<u
         return Some(quiet(kit, &format!("Asked {them} to swap seats\u{2026}")));
     }
     mine?;
-    let words = kit.words(&format!("{} ask to swap seats", nick(asker, "They")), true, false).weighted(1.0, true);
+    let words = kit.words(&format!("{} asks to swap seats", nick(asker, "Someone")), true, false).weighted(1.0, true);
     let no = does(kit, SWAP_NO, "No", plain(), None);
     Some(line(kit, 0.0, vec![words, no, does(kit, SWAP_YES, "Swap", primary(), None)]))
 }
@@ -565,7 +568,7 @@ fn ready_rows(kit: &Kit, client: &Client, seat: &Seat, legal_only: bool) -> Node
         parts.push(quiet(kit, "No decks here yet: bring one in Your decks."));
     }
     for (i, d) in client.decks.iter().enumerate() {
-        let chosen = seat.deck.as_ref() == Some(&d.id);
+        let chosen = seat.ready && seat.deck.as_ref() == Some(&d.id);
         let mut said = vec![kit.words(&d.name, chosen, false)];
         said.extend(d.issues.first().map(|issue| quiet(kit, issue)));
         let mut one = vec![Node::column(0, Bias::START, said).weighted(1.0, true)];

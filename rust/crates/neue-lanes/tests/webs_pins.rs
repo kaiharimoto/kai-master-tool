@@ -527,11 +527,11 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "problem = \"Yugipedia's banlist pages came back in a shape the app cannot read.\"",
             "failed[title] = \"Yugipedia sent no text for $title.\"",
             "if (r.list != null) read += r.list!! else failed[title] = r.problem ?: \"$title could not be read.\"",
-            "val temp = File(dir, regionFile.name + \".tmp\")",
+            "regionFile.writeWhole(RegionDoc.encode(doc))",
             "header(\"User-Agent\", agent)",
             "header(\"Accept\", \"application/json\")",
             "if (r.status.value !in 200..299) error(\"${Unreachable.host(url)} answered ${r.status.value} ${r.status.description}\")",
-            "val temp = File(dir, target.name + \".tmp\")",
+            "file(region).writeWhole(BanlistCodec.encode(doc))",
         ],
     ),
     (
