@@ -374,7 +374,7 @@ optimised build. Seconds; flushes in brackets. A real disk joins some flushes to
 - **The window's thread** was held 0.11 s at most in Kotlin. In Rust, as a restore ends, 0.28 s at 10 ms and 3.6 s at 150: `put_settings`.
 - **Rust's first start flushes a thousand files side by side**, so they cost a tenth: the way for the others too.
 
-### Four waited for at once (26 December)
+### Four waited for at once (B1239, 26 December)
 
 The same year and the same waits, one run each. Kotlin 7096fd506 (restore, sent) and e518738a0 (received), Rust the commit this note came
 with, as an optimised build.
@@ -397,7 +397,7 @@ with, as an optimised build.
 - **What such an end leaves** (`*.ahead.tmp`, `*.writing-*.tmp`) goes at the next look: here at once, in the place a day later, since
   another device may be at it. The switch does not take Kotlin's for a file the person was saving (`adopt.rs`).
 - **Two devices, or two names**: a file written ahead has a name of its device's own, and of two that differ in capitals alone one is.
-- **The settings of a restore** go in away from the window in one step, and over what the window wrote meanwhile. The window is held 43 ms
+- **The settings of a restore** go in by the library's own thread (`Shelf`) in one step, and over what the window wrote meanwhile. The window is held 43 ms
   at 10 ms and 0.6 s at 150: `settle`, which writes what it holds first. What is the same is no longer written. (Timed before its last
   change, which only compares more.)
 - **Not as asked**: `.outside.json` is one file for each conversation, so it cannot be written once a sync. Kotlin marks those of the next
