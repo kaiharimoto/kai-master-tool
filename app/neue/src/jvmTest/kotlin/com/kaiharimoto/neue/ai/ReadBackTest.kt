@@ -160,6 +160,17 @@ class ReadBackTest {
         assertEquals(false, readBack(talk(on, call)), "a tool of the app's")
         assertEquals(false, readBack(talk(on, ChatTurn(Role.ASSISTANT, listOf(Part.Activity("web_search", "lanterns"))))), "the provider's own")
         assertEquals(true, readBack(talk(on, ChatTurn(Role.ASSISTANT, listOf(Part.Activity("todo_write", ""))))), "its own list")
+        // A helper's report: its record says what that read, where this desk has watched it from its start.
+        for (tool in listOf("delegate", "consult", "agent_wait", "agent_inbox")) {
+            val helped = talk(on, ChatTurn(Role.ASSISTANT, listOf(Part.ToolUse("h", tool, buildJsonObject { }))))
+            reviews.begunHere(helped.id)
+            assertEquals(true, readBack(helped), "$tool, watched here")
+            reviews.arrived(helped.id)
+            assertEquals(false, readBack(helped), "$tool, arrived from another device")
+            assertEquals(false, readBack(helped.copy(id = helped.id + "x")), "$tool, begun nobody knows where")
+            h.ai.save(helped)
+            assertEquals(false, readBack(talk(on).copy(carriedFrom = helped.id)), "$tool, carried on from")
+        }
         // Its record cannot be read.
         val unread = talk(on)
         h.ai.files.write("${CrewLog.FOLDER}/${unread.id}/outside.json", "{ cut sh")
