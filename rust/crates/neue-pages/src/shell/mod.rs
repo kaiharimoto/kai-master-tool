@@ -822,8 +822,12 @@ impl Shell {
 
     /// A phone lying down has some 160 dp over its keyboard, and a field its page does not scroll was squeezed to nothing there, or
     /// lay under the keyboard: the page keeps its height, and is raised until the field is clear (Android does it for Kotlin's
-    /// window). Whether it moved.
+    /// window). It stands still under a finger or a button that is down, or the tap that puts the keyboard away was a drag of what it
+    /// is on. Whether it moved.
     fn raise_page(&mut self, app: &App, drawn: &Drawn<'_>) -> bool {
+        if self.raised.is_some() && (!self.hands.on.is_empty() || self.hands.button.is_some()) {
+            return false;
+        }
         let form = app.builder.form;
         // On another, only what its page makes no room for: the rest is as high as the keyboard leaves it (B1298).
         let raises = form == (Form::Phone { tall: false }) || form.touch() && self.shown().typing().is_none();
