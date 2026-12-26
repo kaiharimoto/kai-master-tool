@@ -115,7 +115,14 @@ fn two_devices_whose_lists_are_both_cut_off_are_not_kept_waiting_for_each_other(
 
 /// `device` synced as the app does it, with what it knew of the lists before.
 fn knowing(pair: &Pair, device: &Device, known: &mut ManifestCache) -> Result<SyncReport, SyncError> {
-    let who = Who { switched: false, name: device.name, root: &device.root, version: "1", clock: Rc::new(now) };
+    let who = Who {
+        switched: false,
+        name: device.name,
+        root: &device.root,
+        version: "1",
+        clock: Rc::new(now),
+        books: &BookLock::default(),
+    };
     run_once(&pair.place(), "here", &who, device, Some(known)).0
 }
 

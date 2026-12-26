@@ -1,6 +1,8 @@
 //! `PhoneRemoteTest`, transcribed by name, against the desk's real door on this device; and the mail between a desk and a
 //! phone with no line, which Kotlin tests in part (`RemoteMailTest`, `MailSealTest`). Every name and key is made up.
 
+#![allow(clippy::disallowed_types)] // Whether a closed door still listens is asked by knocking.
+
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
 use std::net::{IpAddr, Ipv4Addr, TcpStream};
