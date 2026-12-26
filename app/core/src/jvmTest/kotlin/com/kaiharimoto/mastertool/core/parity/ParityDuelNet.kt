@@ -317,7 +317,7 @@ internal object ParityDuelNet {
             val p = step.split(" ")
             when (p[0]) {
                 "ask" -> W.text(a.intent(moves[p[1].toInt()], force = p.size > 2)?.let(WireCodec::encode))
-                "update" -> { a.hears(Wire.Update(p[1].toInt(), view, heard = p.getOrNull(2)?.toInt())); JsonNull }
+                "update" -> { a.hears(Wire.Update(p[1].toInt(), view, heard = p.getOrNull(2)?.toInt(), unmade = p.getOrNull(3))); JsonNull }
                 "refused" -> { a.hears(Wire.Refused(p[1].toInt(), "No")); JsonNull }
                 "again" -> { a.again(); JsonNull }
                 "back" -> { a.back(); JsonNull }
@@ -400,6 +400,7 @@ internal object ParityDuelNet {
             add(asked("asked twice over a slow line", listOf("waiting", "ask 0", "waiting", "ask 0", "update 5 0", "waiting", "ask 0", "ask 0", "ask 1", "ask 1", "update 6 1", "ask 0", "ask 2 force", "ask 2", "refused 0", "ask 2", "refused 7", "waiting", "ask 2", "waiting", "again", "waiting", "ask 2", "ask 2", "update 9 0", "ask 2", "bye", "ask 3", "ask 3", "ask 4", "ask 4")))
             add(asked("a line that came back, the last thing heard and not", listOf("lost", "back", "update 1 0", "lost", "ask 0", "back", "waiting", "update 1 1", "lost", "waiting", "ask 0", "ask 0", "back", "ask 0", "update 2 1", "lost", "lost", "ask 0", "ask 0", "waiting", "refused 4", "back", "refused 4", "lost", "update 2 0", "lost", "ask 0", "back", "update 3", "lost", "ask 0", "ask 0", "back", "again", "update 3 2", "lost")))
             add(asked("a page opened anew counts on", listOf("update 7 5", "waiting", "ask 0", "ask 0", "update 8 6", "ask 0", "back", "update 8 6", "lost", "update 8 2", "ask 0")))
+            add(asked("a refusal lost with the line, and one that was read", listOf("update 1 0", "ask 0", "back", "update 2 1 No", "lost", "lost", "waiting", "ask 0", "refused 2", "back", "back", "update 3 2 No", "lost", "ask 0", "back", "update 3 2 No", "lost", "ask 0", "back", "update 4 5 No", "lost", "ask 0", "update 5 6 No", "lost", "back", "update 5 6 No", "lost")))
             add(asked("a refusal, and a table sent as it stood before it", listOf("update 5 0", "ask 0", "refused 1", "update 5 0", "waiting", "ask 0", "update 5 1", "ask 0", "refused 1", "ask 0", "refused 2", "ask 0", "update 6", "ask 0", "ask 0")))
             add(asked("a host that does not say", listOf("update 5", "ask 0", "ask 0", "refused 1", "ask 0", "update 6 1", "ask 0", "ask 0")))
             val odd = A.game(T.main)

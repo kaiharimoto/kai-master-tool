@@ -34,7 +34,7 @@ class Asked {
             is Wire.Update -> {
                 if (back) {
                     val had = w.heard ?: 0
-                    lost = waits?.takeIf { it.first > had }?.let { if (had > 0) LOST else LOOK }
+                    lost = waits?.let { (last) -> if (last > had) (if (had > 0) LOST else LOOK) else w.unmade.takeIf { last == had } }
                     waits = null
                     back = false
                 }
@@ -53,14 +53,15 @@ class Asked {
 
     /**
      * The line went and came back to the same host, which says with its next table what it had heard. Nothing asked before is on its
-     * way any more.
+     * way any more, and what was answered before it went is not spoken of again.
      */
     fun back() {
+        if (!waiting && heard != null) waits = null
         back = true
         heard = null
     }
 
-    /** What to say of the last thing asked, once, where it went nowhere as the line did. */
+    /** What to say of the last thing asked, once, where it went nowhere as the line did, or was refused and the answer went. */
     fun lost(): String? = lost.also { lost = null }
 
     /** Another link, on which nothing is on its way. */

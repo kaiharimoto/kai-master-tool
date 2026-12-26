@@ -297,4 +297,21 @@ class RoomTableAsksTest {
         comes(heard = 0)
         assertEquals(Asked.LOOK, h.duel.problem)
     }
+
+    /** One that did arrive and was refused, the refusal lost with the line: it was not made, and nothing said so. */
+    @Test
+    fun aRefusalLostWithTheLineIsSaidOnce() = runComposeUiTest {
+        val h = shows(1, FormFactor.PHONE) { copy(heard = 1) }
+        val net = h.duel.network as LoungeTableNet
+        fun comes(heard: Int?) = net.hear(table.update(Viewer.Seat(1), 0, catalog).copy(heard = heard, unmade = "It is not your turn"))
+        assertTrue(net.ask(listOf(DuelAction.Draw(1))))
+        h.duel.problem = null
+        net.again()
+        comes(heard = 2)
+        assertEquals("It is not your turn", h.duel.problem)
+        h.duel.problem = null
+        net.again()
+        comes(heard = 2)
+        assertNull(h.duel.problem, "said once")
+    }
 }

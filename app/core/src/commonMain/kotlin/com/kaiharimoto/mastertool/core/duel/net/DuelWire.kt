@@ -80,6 +80,8 @@ sealed class Wire {
         val takeBackFrom: Int? = null,
         /** The last [Intent.seq] of this guest's that the host has answered, made or refused; null from an app that does not say. */
         val heard: Int? = null,
+        /** Why the [heard] one was not made, when it was refused: its answer may have gone with a line that died. */
+        val unmade: String? = null,
         /**
          * What is in this seat's own Deck while it lies open on their screen ([Look]), by name ([DuelHost.deck]): never the
          * Deck's order, a place in it or a uid. Empty where nothing is told; null when it is not open.
