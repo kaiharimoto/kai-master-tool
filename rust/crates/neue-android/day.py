@@ -679,8 +679,9 @@ class Day:
             else:
                 raise Gone("the dice were not thrown")
             phone.tap("duel:opening:first")
-        phone.tap("duel:phase:next")
-        phone.tap("duel:phase:next")
+        # A tablet's table has every phase to press, and a phone's the next one alone.
+        for named in ("duel:phase:1", "duel:phase:2"):
+            phone.tap(named if named in phone.page()["boxes"] else "duel:phase:next")
         phone.tap("duel:bar:command")
         phone.types(f"say day {n} at the table")
         phone.wait(1)

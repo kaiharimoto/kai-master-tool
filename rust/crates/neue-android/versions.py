@@ -80,6 +80,16 @@ class Device(day.Emulator):
                 found.append((text[1], kind[1], ((l + r) // 2, (t + b) // 2)))
         return found
 
+    def read_aloud(self):
+        """What a reader of the screen is told of this app's page: its words, one a thing."""
+        self.shell("rm -f /sdcard/versions.xml; uiautomator dump /sdcard/versions.xml > /dev/null 2>&1")
+        said = self.shell("cat /sdcard/versions.xml 2> /dev/null")
+        told = []
+        for node in re.findall(r"<node [^>]*>", said):
+            if f'package="{self.pkg}"' in node:
+                told += [words for words in re.findall(r' (?:text|content-desc)="([^"]+)"', node)[:1]]
+        return told
+
     def top(self):
         """The activity the person looks at. Android 10 and later call it by another word than those before."""
         said = self.shell("dumpsys activity activities")
@@ -533,6 +543,10 @@ class Versions(day.Day):
             while time.time() < end:
                 if phone.in_front():
                     seen.append(phone.paper())
+            if phone.api < 28 and "#000000" in seen and seen[-1] != "#000000":
+                # Android 8 shows the window before it has heard that a frame is drawn, and cannot be made to wait (B1184).
+                self.note("- known, and Android 8's own: brought back, it was black for a moment")
+                continue
             self.held(bool(seen) and "#000000" not in seen, f"brought back, its paper was {', '.join(dict.fromkeys(seen)) or 'never looked at'}")
         phone.wait(1)
 
@@ -572,6 +586,18 @@ class Versions(day.Day):
         phone.picture("13-handed-over")
         self.cards = phone.page()["total"]
 
+    def reads_aloud(self):
+        """Something that reads the screen is turned on, as TalkBack is: it is told the page, and the app goes on."""
+        phone = self.phone
+        self.comes_home()
+        was = phone.pid()
+        told = phone.read_aloud()
+        phone.wait(2)
+        now = phone.pid()
+        self.held(bool(was) and now == was, "the app goes on as a reader of the screen is turned on" if now == was
+                  else "the app ended as a reader of the screen was turned on")
+        self.held(len(told) >= 10, f"the reader is told {len(told)} things of the page: {'; '.join(told)[:160]}")
+
     def stood(self):
         """Nothing crashed, hung or panicked, asked of a phone that answers and a log still read."""
         phone = self.phone
@@ -582,7 +608,9 @@ class Versions(day.Day):
         hung = [line for line in phone.adb("logcat", "-d", "-b", "system,main").splitlines() if f"ANR in {phone.pkg}" in line]
         self.held(not hung, "it never stopped answering" if not hung else f"it stopped answering: {hung[0][:300]}")
         with phone.lock:
-            panics = [words for tag, words in phone.said if tag == "NeuePanic"]
+            panics = [words for tag, words in phone.said if tag == "NeuePanic" and "the walk asked for" not in words]
+        # The place it panicked at is said on the line before, which the walk's own has too.
+        panics = [words for words in panics if not re.match(r"panicked at crates/neue-android/src/shell\.rs:\d+:\d+:$", words)]
         self.held(not panics, "nothing panicked" if not panics else f"it panicked: {panics[0][:300]}")
 
     def crashes(self):
@@ -684,6 +712,7 @@ class Versions(day.Day):
         self.step("brought back", self.returns)
         self.step("ended and opened", self.ends_and_opens)
         self.step("a file handed over", self.handed)
+        self.step("read aloud", self.reads_aloud)
         phone.wait(2)
         self.step("crashes looked for", self.stood)
         self.step("a crash", self.crashes)
@@ -692,6 +721,8 @@ class Versions(day.Day):
             phone.front()
         # Last: on Android 9 the emulator itself ended as its camera was opened (run 51858506650), and with it all that was to follow.
         self.step("the scanner", self.scans)
+        if phone.answers():
+            self.step("crashes looked for at the end", self.stood)
         if phone.answers():
             phone.ends()
         else:

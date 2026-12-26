@@ -287,6 +287,10 @@ public final class StartActivity extends Activity {
         FrameLayout room = new FrameLayout(context);
         room.setBackgroundColor(Color.WHITE);
         room.setFitsSystemWindows(true);
+        if (Build.VERSION.SDK_INT >= 35) {
+            // The clock stands on this white there, and was white itself.
+            room.setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
+        }
         room.addView(page);
         return room;
     }

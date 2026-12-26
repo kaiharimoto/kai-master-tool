@@ -404,3 +404,12 @@ place and an answer of Ai's under way; in Kotlin those live in the process. The 
 `moveTaskToBackCallback`, which keeps the preview of home). `walk.sh` and `versions.py` fail where it is destroyed. *By critic A:* only a frame that was
 put on the screen is told to Android, and the page over the first start's copy tells of its own.
 The versions walk takes a card out before the last Back, and asks Undo for it after the return: only the app that went on running can give it.
+
+**The second run, read** (51865970254 on 1166ea7fd). Whole on Android 11, 13, 15 and 16's phones. B1182, B1183, B1184 and B1186 seen mended (Android 8 is
+black for a moment still, and cannot be made to wait). And three things more:
+- *The app ended on Android 8 and 9 as soon as anything read the screen*, TalkBack among them. AccessKit's crate carries its Java class inside itself, and
+  those versions do not load it so. The class is in the APK now, and is found from inside a call of Java's (`Rust.reads`). **Not seen since.** The walk turns a reader on, asks what it is told,
+  and looks for a panic once more at its end: this one came after it had looked.
+- *Kotlin's app does not have B1182*: 1.5.12 was asked, on Android 16's phone and tablet. What was changed in `MainActivity.kt` for it is taken back;
+  `BackWalkTest` stays, and passed on 16 with that change in.
+- The walk's own: a tablet's table has every phase to press, and no "next".

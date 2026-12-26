@@ -512,9 +512,9 @@ public final class NeueActivity extends GameActivity {
         super.onDestroy();
     }
 
-    /** The view the page is drawn in, which its words for a screen reader are put on. Called on Rust's thread. */
-    public View page() {
-        return mSurfaceView;
+    /** The page's words for a screen reader put on the view it is drawn in. Called on Rust's thread, which is called back on it. */
+    public void reads() {
+        Rust.reads(mSurfaceView);
     }
 
     /**

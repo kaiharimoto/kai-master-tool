@@ -49,7 +49,9 @@ jni = "0.22"
 # TalkBack, and whatever else reads the screen through Android's accessibility (docs/rust/R0.md): its small Java half is the
 # crate's own, embedded, so the APK's sources and the crate are never at two versions. MIT or Apache 2.0.
 accesskit = "0.25.2"
-accesskit_android = { version = "0.10.0", features = ["embedded-dex"] }
+# Its Java class is in the APK (`apk/src/main/java/dev/accesskit`), copied from this version: the one it carries inside itself does
+# not load on Android 8 and 9, and the app ended there as soon as anything read the screen.
+accesskit_android = "0.10.0"
 # The clock a round's timer runs by, which counts sleep (`CLOCK_BOOTTIME`): Android's C library, already in the graph.
 libc = "0.2"
 # The preview's one way out, on Android too: the card pool and its pictures, and the platform verifier made ready.

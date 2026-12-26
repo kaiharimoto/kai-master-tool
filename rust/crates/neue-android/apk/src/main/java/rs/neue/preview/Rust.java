@@ -1,6 +1,7 @@
 package rs.neue.preview;
 
 import android.content.Context;
+import android.view.View;
 
 /**
  * The Rust library's doors for the Java layer (docs/rust/R5.md, R5.2), each a native function of
@@ -119,6 +120,12 @@ final class Rust {
 
     /** Whether anything that reads the screen is on ({@code AccessibilityManager.isEnabled}): TalkBack, a switch. */
     static native void reading(boolean on);
+
+    /**
+     * AccessKit's adapter put on {@code page}, from inside a call of Java's: a thread of Rust's own finds only the system's classes, and
+     * the adapter needs one of the APK's.
+     */
+    static native void reads(View page);
 
     /** The device is on a network, another than before or the first. */
     static native void network();
