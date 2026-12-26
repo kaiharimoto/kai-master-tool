@@ -499,3 +499,18 @@ longest after 4.6.
   no friend in a browser has any (*Pass by myself after* is set in the app alone). What did run out is mended.
 - **An undo** asked over it comes back; with it the other player's *Respond* or *Pass*, which stood in the way of every one.
 - An app or a page of before still sends both answers; a host of now refuses the second ("The table moved on while that was on its way").
+
+## One house, and an address that changes (26 December)
+
+Walked at both hosts through a proxy that names each visitor's address as the tunnel does.
+
+- **Two friends behind one address** play as any two do. The seat goes by the token in each browser and the door by its cookie, never by
+  the address, and a line that is open is throttled by nobody else's.
+- What they do share is the passcode's wait: five wrong tries are free, the sixth makes everyone at that address who is not yet in wait
+  half a minute, with the right passcode too ("Too many wrong passcodes: wait a little and try again"). Another address comes in
+  meanwhile, and whoever is in already notices nothing. Meant so, and left. One IPv6 house is one address (its /64).
+- Rust's door holds 64 lines of one address that are let in, and 64 that are not; a browser needs one, and a few more as pictures come.
+- **An address that changes** asks for no passcode and no name: the same cookie, the same token, the same seat. Most browsers end the line
+  as the network changes. One that does not left the page at a dead table: mended, see BUGS.md. The page finds out within 35 seconds, and
+  the host lets go of the old line after 40, so the other player may read nothing of it at all.
+- **Not walked**: a real phone leaving a real Wi-Fi, and Safari, which is said to keep such a line open the longest.
