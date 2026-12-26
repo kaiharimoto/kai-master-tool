@@ -609,4 +609,9 @@ or an accent typed apart, where Skia has no box for the last sign alone. On a sl
 
 **kai's week** (improve/a `0e5f599c4`): yes.
 
-Expected: nothing.
+**B1059** (r72a `86ea1fab5`): not yet. A row of the pool's cards stays on a phone lying down, at every size and letter asked for; but the search can be
+scrolled out of sight while it is typed in, and typing does not bring it back, in both apps.
+**Half an hour on a phone, from nothing**: `docs/improve/half-hour-on-a-phone.md`, nine wrong turns, four of them new. To walk a phone's window, `4967c571d`'s
+change to `neue-app/src/main.rs` and `NEUE_PREVIEW_PHONE=360x800`; the window needs `xdotool windowfocus` before it hears a key.
+
+Expected: B1059's second round.
