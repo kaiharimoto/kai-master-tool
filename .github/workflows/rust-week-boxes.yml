@@ -3,10 +3,17 @@
 # The data is made up and stands at Neue's real place, where the newest Kotlin release has opened it; the new Neue's files are a trial's
 # own (rust-release.yml without `publish`). What each box printed is said, and whether what the page says afterwards is so.
 #
-# By hand alone. It releases nothing and changes nothing but a machine that is thrown away.
+# By hand with a trial's number, and by itself when the page or these scripts change. It releases nothing and changes nothing but a
+# machine that is thrown away.
 name: Run the boxes of kai's week
 
 on:
+  push:
+    branches: ['claude/**']
+    paths:
+      - '.github/workflows/rust-week-boxes.yml'
+      - 'docs/release/kais-week.md'
+      - 'tools/rewrite/week-boxes.ps1'
   workflow_dispatch:
     inputs:
       trial:
@@ -28,7 +35,8 @@ jobs:
     timeout-minutes: 40
     env:
       GH_TOKEN: ${{ github.token }}
-      TRIAL: ${{ inputs.trial }}
+      # GitHub keeps a trial's files for thirty days: when this one's are gone, the newest trial's number goes here.
+      TRIAL: ${{ inputs.trial || '51803459557' }}
     steps:
       - uses: actions/checkout@v4
       # Before anything is built: the page is here, and the trial's files are.
@@ -49,6 +57,9 @@ jobs:
           java-version: '21'
       - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
       - name: The folder, as the Kotlin app writes one, and that app's newest installer
+        env:
+          # switch-read.py lays a folder in another's place: here, one of its own.
+          NEUE_THROWAWAY: '1'
         run: |
           set -euo pipefail
           env -u ANDROID_HOME -u ANDROID_SDK_ROOT -u ANDROID_NDK_HOME -u ANDROID_NDK_ROOT \
