@@ -32,11 +32,11 @@ class FileDuelStore(val dir: File) : DuelStore {
 
 /**
  * The duel written now and waited for: the app is closing. Off the main thread and never long: the writers lock on
- * the IO pool, so nothing waits on this thread (1.0.85).
+ * the IO pool, so nothing waits on this thread (1.0.85). Whether it was: a save before it may still have the file.
  */
-fun Duels.flushNow() {
-    val g = takeUnsaved() ?: return
-    kotlinx.coroutines.runBlocking(Dispatchers.IO) { kotlinx.coroutines.withTimeoutOrNull(2000) { saveNow(g) } }
+fun Duels.flushNow(): Boolean {
+    val g = takeUnsaved() ?: return true
+    return kotlinx.coroutines.runBlocking(Dispatchers.IO) { kotlinx.coroutines.withTimeoutOrNull(2000) { saveNow(g); true } } ?: false
 }
 
 /** The desk's and Android's table: its files under [dir] (`<data>/duel/`), played over the local network's sockets. */

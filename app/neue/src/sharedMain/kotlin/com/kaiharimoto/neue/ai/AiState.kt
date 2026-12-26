@@ -308,15 +308,15 @@ class AiState(internal val h: NeueHolders) {
         if (draft.isBlank()) unsent.take(id)?.let { draft = it }
     }
 
-    /** The app is out of sight on a phone, or closing: what is half written is kept until it is back (B790). */
-    fun keepUnsent() {
+    /** The app is out of sight on a phone, or closing: what is half written is kept until it is back (B790). False where it could not be. */
+    fun keepUnsent(): Boolean {
         // The phone's preview on the desk shares these files, and the file is the desk's own.
-        if (h.desktop != null) return
+        if (h.desktop != null) return true
         // One with nothing said in it is kept nowhere, and is not there to be opened again.
         val id = session?.takeIf { it.turns.isNotEmpty() }?.id
-        val all = unsent.toKeep(id, draft) ?: return
-        runCatching { files.keepUnsent(all) }.onSuccess { unsent.kept(all) }
-            .onFailure { DiagnosticLog.event("what was half written to Ai was not kept (${it::class.simpleName})") }
+        val all = unsent.toKeep(id, draft) ?: return true
+        return runCatching { files.keepUnsent(all) }.onSuccess { unsent.kept(all) }
+            .onFailure { DiagnosticLog.event("what was half written to Ai was not kept (${it::class.simpleName})") }.isSuccess
     }
 
     /** Messages sent while Ai worked (2026-12), in order, until the run reads them or the answer lands (`AiQueue.kt`). */

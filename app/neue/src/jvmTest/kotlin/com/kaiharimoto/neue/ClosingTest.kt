@@ -10,6 +10,7 @@ import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.duel.DuelHeader
 import com.kaiharimoto.mastertool.core.duel.SeatSetup
 import com.kaiharimoto.mastertool.core.model.Deck
+import com.kaiharimoto.mastertool.core.present.Presentation
 import com.kaiharimoto.neue.duel.Duels
 import com.kaiharimoto.neue.perf.copyAtCrash
 import com.kaiharimoto.neue.platform.LastClose
@@ -336,8 +337,9 @@ class ClosingTest {
                 assertEquals(auto, h.deps.preferencesRepository.loadNeue().autoSave, how)
                 assertTrue("not kept in time: the duel" in LastClose.app.words(0, null), how)
             } finally {
-                // Whoever waits at the pipe is let go, and fails: what goes into a pipe is on no disk.
-                if (hangs) java.io.RandomAccessFile(part, "rw").use { delay(100) }
+                // Whoever waits at the pipe is let go, and fails: what goes into a pipe is on no disk. It is taken away before it is
+                // closed: a write that waited its turn behind that one would come to it with nobody there, and wait for ever.
+                if (hangs) java.io.RandomAccessFile(part, "rw").use { assertTrue(part.delete()); delay(100) }
                 part.deleteRecursively()
                 // A write that waited behind that one comes after it, and would stand where the next window's pipe goes: this one is last.
                 h.duel.game?.let { withTimeout(10_000) { h.duel.saveNow(it) } }
@@ -346,6 +348,29 @@ class ClosingTest {
             val current = File(part.parentFile, Duels.CURRENT)
             assertTrue(!current.exists() || current.isFile, "hangs $hangs, Auto save $auto")
         }
+    }
+
+    /** The slides and the World's editor say themselves where they could not be written, and end well: the last line names them too (B576). */
+    @Test
+    fun slidesAndAnEditorsTextThatCannotBeWrittenAreNamed() = onTheWindow { h ->
+        val world = h.world.create("Sandbox", null)
+        h.world.showFile("notes.md")
+        val slides = Presentation(h.present.newId(), "Lanterns")
+        // A folder with something in it where each one's file goes.
+        val held = listOf("present/${slides.id}.json", "world/${world.id}/files/notes.md").onEach { File(Platform.dataDir, "$it/x").mkdirs() }.map { File(Platform.dataDir, it) }
+        fun last() = LastClose.app.words(0, null)
+        try {
+            h.present.create(slides)
+            h.world.personEdited("Seven lanterns")
+            h.closing()
+            assertTrue("not kept in time: the World's editor, the slides" in last(), last())
+        } finally {
+            held.forEach { it.deleteRecursively() }
+        }
+        h.closing()
+        assertFalse("the slides" in last() || "the World's editor" in last(), last())
+        assertEquals("Seven lanterns", held[1].readText())
+        assertTrue(held[0].isFile)
     }
 
     /** Every way the desktop app is left keeps what waits first: the window's close, Quit, a restart and both updates. */
