@@ -1546,3 +1546,15 @@ decisions are at the top of each section, each with its date (UTC).
   - The duel was walked whole a last time, by finger, by mouse and typed: B1272 alone came of it, joined in Rust.
   - **The eleven redesigns**: critic A finds five ready, four ready with a small change named, two not yet. Usability mends those and then asks a
     real stranger on a phone. None is taken in before the rewrite is complete.
+- **26 December, 11:55 UTC**, the hour's look. No pull request, no issue, `main` where it was. The release's third whole run (51932161491) is green on
+  Linux and in all twelve shares of the wrong ports; Windows and both Macs are in their tests. Three of the four nights have ended and are being read.
+  - Joined, each with a reader's yes: **B907** (reviewer A), the power cuts' mends **B1264 to B1267** (r67c and reviewer C), a stranger's four small ones on the
+    phone **B1274 to B1277** (critic A), and LATER 36's line under a question no answer came to (rel-installs). Where B907 met the staged flushes: what a sync took
+    of a thing is written down before that thing's deletion, in Kotlin as in Rust; and a deletion's line waits for its file's name too.
+  - My own joins in Ai's brain once more: lying down its two parts ask for 180 dp in both apps, and what stands over a brain's list goes with the list. Two of
+    Kotlin's tests held a window by its first look; they scroll as a finger does now.
+  - **The switch's day** is walked by its pages alone, on a copy (r713): `docs/rust/start/switch.md` has it step by step. Decided: between the last 1.90 of kai's week and
+    2.0.0 come documents and tests alone. A fault found in that week is mended in a newer 1.90, which kai installs, and the days it touches are walked again.
+  - a781956ad took a button from a screen reader (the Mapper's boards marked "Unbeaten"): r76b mends it by r713's line, before the base's own run.
+  - Reviewer B stood the clock still and asked 86 files of tests: of things kept in one millisecond only B1268 made any fall, and that is mended here.
+
