@@ -158,11 +158,14 @@ pub(super) fn draw(kit: &Kit, app: &App, under: f32) -> Option<Node> {
         return None;
     }
     let mut column = Vec::new();
-    if let Some(note) = &app.notes.own {
-        column.push(notice(kit, &note.words, note.action.as_ref().map(|(words, _)| words.as_str()), NOTE));
-    }
     if let Some(toast) = &app.builder.toast {
         column.push(notice(kit, &toast.words, toast.undo().then_some("Undo"), UNDO));
+    }
+    if let Some(note) = &app.notes.own {
+        // The column stands on its foot, so whatever is under another moves it as it comes and as it goes: the note with an action,
+        // which is about to be pressed, stands lowest.
+        let at = if note.acts() { column.len() } else { 0 };
+        column.insert(at, notice(kit, &note.words, note.action.as_ref().map(|(words, _)| words.as_str()), NOTE));
     }
     let phone = app.builder.form.phone();
     // Clear of the tabs where they stand, on an upright phone.
