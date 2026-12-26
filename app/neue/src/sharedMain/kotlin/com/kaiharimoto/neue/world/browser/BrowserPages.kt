@@ -83,12 +83,16 @@ private val CLOCK = SimpleDateFormat("HH:mm")
 internal fun runOf(h: NeueHolders, id: String): WorldEvent? =
     h.world.activity.lastOrNull { it.kind == WorldEvent.Kind.RUN && it.run?.boards?.contains(id) == true }
 
+/** The run that began at [t]: a page it pinned may be written down in the same millisecond, and is no run (B1268). */
+internal fun runAt(h: NeueHolders, t: Long): WorldEvent? =
+    h.world.activity.firstOrNull { it.t == t && it.kind == WorldEvent.Kind.RUN }
+
 /** A tab's title: the page's own, in words. */
 internal fun pageTitle(h: NeueHolders, a: WorldAddress): String = when (a) {
     is WorldAddress.Home -> if (a.q != null) "Pages · ${a.q}" else "Home"
     is WorldAddress.Board -> h.world.open?.board(a.id)?.title?.ifBlank { a.id } ?: "Taken down"
     is WorldAddress.File -> a.path.substringAfterLast('/')
-    is WorldAddress.Run -> h.world.activity.firstOrNull { it.t == a.t }?.let { it.path ?: it.run?.path ?: it.text } ?: "A run"
+    is WorldAddress.Run -> runAt(h, a.t)?.let { it.path ?: it.run?.path ?: it.text } ?: "A run"
     is WorldAddress.Instrument -> a.name.replace('_', ' ').replaceFirstChar(Char::titlecase)
     is WorldAddress.App -> h.world.apps.manifest(a.slug)?.title ?: a.slug
     is WorldAddress.Unknown -> "No such page"
@@ -287,7 +291,7 @@ private fun prettyJson(text: String): String = runCatching {
 @Composable
 private fun RunPage(h: NeueHolders, t: Long) {
     val world = h.world
-    val e = world.activity.firstOrNull { it.t == t && it.kind == WorldEvent.Kind.RUN }
+    val e = runAt(h, t)
         ?: return NoPage(h, WorldAddress.Run(t).format(), "no run at that time in what this world remembers")
     val r = e.run
     PageColumn {
