@@ -77,3 +77,29 @@ fn what_is_painted_out_of_turn_is_read_in_its_place() {
     let names: Vec<&str> = said.iter().map(|said| said.name.as_str()).collect();
     assert_eq!(names, ["first", "second", "last"]);
 }
+
+#[test]
+fn a_row_that_is_one_switch_says_what_it_does_and_what_stands_in_it() {
+    let words = |words: &str| Node::space().with(Modifier::Describes(words.into())).outside(vec![Modifier::Height(20)]);
+    let controls = Node::row(0, Bias::CENTER, vec![thing("Sync now"), words("By itself"), thing("On")]);
+    let row = |inside: Vec<Node>| {
+        Node::column(0, Bias::START, inside).outside(vec![
+            Modifier::FillMaxWidth,
+            Modifier::Press(Press::new("auto")),
+            Modifier::Is(Box::new(Is::a(What::Switch).called("Status").on(true))),
+        ])
+    };
+    let page = |node: Node| said(&Node::stack((Bias::START, Bias::START), vec![node]));
+    let list = controls.is(Is::a(What::List).called("Status"));
+    let told = page(row(vec![words("Status"), words("Synced at 10:00."), list]));
+    assert_eq!((told.len(), told[0].what, told[0].on), (1, What::Switch, Some(true)));
+    assert_eq!((told[0].name.as_str(), told[0].more.as_deref()), ("Status, Synced at 10:00.", None));
+    assert_eq!(told[0].does, Does::Press("auto".into()));
+    let inside: Vec<_> = told[0].all().iter().map(|s| (s.what, s.name.clone())).skip(1).collect();
+    let names = ["Status", "Sync now", "By itself", "On"];
+    assert_eq!(inside.iter().map(|(_, name)| name.as_str()).collect::<Vec<_>>(), names);
+    // With nothing in it to press it is its words alone.
+    let told = page(row(vec![words("Status"), words("Off.")]));
+    assert_eq!((told[0].name.as_str(), told[0].inside.len()), ("Status, Off.", 0));
+    assert_eq!(page(row(vec![words("Status")]))[0].name, "Status");
+}
