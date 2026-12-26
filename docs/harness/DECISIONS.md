@@ -1607,3 +1607,10 @@ decisions are at the top of each section, each with its date (UTC).
   - **The Rust app's whole difference since the release's tree** (some 26,000 lines with its tests) is read as one, in five parts, as Kotlin's was: that reading
     found what every reading by piece had passed.
   - The next free number is B1289, and in `LATER.md` 53.
+- **26 December, 14:15 UTC**, the Apple silicon Mac's job of the release's run (51955168503) **never got a machine**: GitHub gave it up after fifteen minutes
+  ("not acquired by Runner … Due to capacity constraints"), before a step had begun. By the rule it is asked again, that job alone, once the rest of the run is over
+  (GitHub refuses it before). The release waits for it: about an hour more.
+  - Of the release line's own test mends since 1.3.6 two were missing here, laid over by a merge that kept this side's tree (32c338392, e87014b14): r67b puts them back.
+    Compared line by line; the others stand here in a newer form.
+  - Out of the whole reading so far, given out: B1289 to B1291 (hunt/duel), B1292 (a stranger's, joined), B1293 (r72a), B1294 (r78a), B1295 and B1296 (hunt/ai),
+    B1126, B1297 to B1299 (hunt/pages), B1300 (r67b). The next free number is B1301.
