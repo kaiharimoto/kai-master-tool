@@ -539,7 +539,7 @@ impl Chooser for Asker<'_> {
 impl Duels {
     /// `on(force)`: whether the search plays Ai's seat at this table now; `force`: asked to play this turn, its turns not
     /// taken by itself.
-    fn search_on(&self, app: &App, force: bool) -> bool {
+    pub(super) fn search_on(&self, app: &App, force: bool) -> bool {
         let settings = app.settings();
         settings.duel.ai_player == SEARCH
             && (settings.duel.ai_plays || force)
