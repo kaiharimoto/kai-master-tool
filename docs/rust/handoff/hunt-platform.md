@@ -162,9 +162,8 @@
 - **B578, round three, and B581** (critic A's must): the caret after an emoji of several signs or an accent typed apart stood at the line's start, in English too.
   It asks back sign by sign now, as Compose does, in a field, the guide's editors (the same field) and on a slide. The keys go by whole letters (`letters.rs`).
 - **B1225** (r64b's, read at `79f8d10c0`, its six tests run here): yes. A deck cannot be without its version longer than Kotlin's, whose sweep runs beside the window too.
-- **B1125** (hunt/pages `8a8a2f1d5`, a second start brings the window up): not yet. As the app closes, `Listens::stop` takes `neue.open` away on the
-  window's thread before the deck and the settings are asked to be kept. On a frozen disk, a card taken out just before: the window never says that the
-  drive is slow, and the last line does not say that the deck was not kept. With the file left until after the close both are said. The rest is right.
+- **B1125** (hunt/pages `8a8a2f1d5` with `a4d58bf0a`, a second start brings the window up): yes. Its close took a file away before the deck was asked to be
+  kept, which on a frozen disk hid that the drive was slow and that the deck was not kept; mended there and run again on the same disk.
 - **Kotlin's window on the Mac runner** (51930312097) was red by the walk: between the menu bar and the Dock there are 684 points, the least window takes
   680 and the whole width, so macOS moves it up from 40 to 29 and calls it zoomed. The walk places it in the room there is, and says there that whether it
   is kept as maximised cannot be judged. With the Dock hidden (`rust-window-walk.yml`, the lead's) it would be judged in full. Whole on Linux; not run on a Mac.
