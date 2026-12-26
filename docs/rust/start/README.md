@@ -34,7 +34,7 @@ since a release cannot be taken back.
    key is in, it waits for kai's Approve.
 7. ☁ **Read back**: `neue-v2.0.0`, a pre-release with four files, and `v2.0.0`, the latest, with the APK. Tell kai: every device may update, and which day the
    30 begin to count from. **A bad 2.0.0 stops here**: the tree still builds and tests both apps, and [the way back](../R8.md#the-way-back) is a Kotlin 2.0.1.
-8. **Kotlin's last whole games**, on a new `claude/**` branch from `main`: `tools/rewrite/whole-games.sh`, 15 to 25 minutes, silent once it says `:core:jvmTest`.
+8. **Kotlin's last whole games**, on a new `claude/**` branch from `main`: `tools/rewrite/whole-games.sh`, 20 to 30 minutes, silent once it says `:core:jvmTest`.
    `(cd app && ./gradlew --stop)`, and commit `fixtures/whole/`.
 9. **`tools/rewrite/switched.sh --do-it`**, some seconds, and commit. Then the checks its head lists, some two and a half hours on that machine: clippy 5 minutes, every test 2 hours, the
    kept answers 16. All of it was green on that copy but one test, which was red on the base before the switch as well: **so ask the same checks before

@@ -37,7 +37,7 @@ from pathlib import Path
 sys.path.insert(0, "tools/rewrite")
 from tree import *
 
-WHOLE = ("trace/trace.jsonl", "trace/kotlin.txt", "ladder/games.jsonl", "ladder/cues.jsonl", "ladder/kotlin.txt", "mapper/cases.jsonl", "mapper/kotlin.txt")
+WHOLE = ("trace/trace.jsonl", "trace/kotlin.txt", "ladder/games.jsonl", "ladder/cues.jsonl", "ladder/kotlin.txt", "mapper/cases.jsonl", "mapper/kotlin.txt", "home.tar")
 missing = [file for file in WHOLE if not Path(f"fixtures/whole/{file}.gz").is_file()]
 if missing:
     stop(f"fixtures/whole/ has no {', '.join(missing)}: Kotlin's last run writes it (tools/rewrite/whole-games.sh). Commit it first")
