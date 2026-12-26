@@ -39,8 +39,10 @@ caught. **B1244** (`4adaf71c4`): yes, its test run.
 **B907** (`rust-work/r710a-sync`): yes at `84af3f52ec` (Rust) and `7a985ca519` (Kotlin). Not held by a test: the deletion of an item that waits unread on
 the shelf. Joined with r67c's, a deletion's line must still be written before the file goes.
 
-**r78a's B1269 to B1271** (`69c69d79a`, `acaab10b8`): yes. Left to mend: a trace's id is given twice where a thread comes with an earlier time than the
-last (`idOf`, `id_of`); r78a has it.
+**r78a's B1269 to B1271**: yes, with what was left of them (`cb9fd4783`, `704a61fbf`).
+
+**B907 joined over the staged flushes** (the lead's, `0357a9490`): yes. Thin by reading, for a power cut alone: `carryOver` and `carry_over` do not wait
+for the bytes of the lines they add. The lead has it.
 
 **Nothing waits here.**
 
