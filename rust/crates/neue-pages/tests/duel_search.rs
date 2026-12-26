@@ -852,3 +852,35 @@ fn ai_acts(t: &mut Table, ops: &str) -> String {
     t.still();
     said.into_inner().expect("an answer").content
 }
+
+/// B1035 at the person's own table: the attack on their Set monster is fought, and not left behind as the search goes on.
+#[test]
+fn an_attack_on_the_persons_set_monster_is_fought() {
+    use neue_core::board::board_card::CardPosition::{FaceDownDef, FaceUpAtk};
+    let mut t = bench::desk(5);
+    settled(&mut t, false);
+    t.duels(|d, app| assert!(d.act(app, &[DuelAction::EndTurn], Some(0))));
+    let atk = |code: i32| fx_ref::cards().iter().find(|c| c.id.0 == code).and_then(|c| c.atk).unwrap_or(0);
+    let s = t.state().clone();
+    let one = |seat: i32, of: std::ops::Range<i32>| {
+        let extra = |uid: i32| s.seats.iter().any(|x| x.extra.contains(&uid));
+        s.cards.values().find(|c| c.owner == seat && !extra(c.uid) && of.contains(&atk(c.code))).expect("a monster").uid
+    };
+    let (theirs, mine) = (one(0, 1..1400), one(1, 2100..9000));
+    for (uid, seat, pos) in [(mine, 1, FaceUpAtk), (theirs, 0, FaceDownDef)] {
+        let to = zone(seat, ZoneKind::Monster, 2);
+        let put = DuelAction::Move(action::Move { uid, to, pos: Some(pos), how: None, over: false });
+        t.duels(|d, app| assert!(d.act(app, &[put], Some(seat))));
+    }
+    settled(&mut t, true);
+    bench::phase(&mut t, DuelPhase::Battle);
+    let attacked = |t: &Table| {
+        t.duel().game.as_ref().is_some_and(|g| g.played().iter().any(|e| matches!(e.action, DuelAction::Attack(_))))
+    };
+    until(&mut t, "its attack", attacked);
+    // Whoever turns the monster up, the turn does not go on before the battle.
+    until(&mut t, "the battle, or the turn gone on without it", |t| {
+        !t.stands(0, theirs) || t.state().phase != DuelPhase::Battle
+    });
+    assert!(!t.stands(0, theirs), "it left the Battle Phase with its attack never fought");
+}
