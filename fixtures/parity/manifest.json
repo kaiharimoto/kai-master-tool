@@ -1,4 +1,4 @@
-{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"610ebd97e01fee6107d33a8f54fe3d2d50624616","lanes":{
+{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"475f63bcab7dcf7250a489d6f9dae3ef8545b6d1","lanes":{
 "ai-advisor":{"file":"ai-advisor.json","kotlin":"com.kaiharimoto.mastertool.core.ai.advisor.Advisor","cases":69,"sha256":"42d8269263b4366240535cb64f4cd86fd4508d7a231dc357ebe902cdef5d4509"},
 "ai-brain":{"file":"ai-brain.json","kotlin":"com.kaiharimoto.mastertool.core.ai.brain: BrainCheck, BrainChecks, BrainState, BrainItem, BrainCounts, BrainItems","cases":105,"sha256":"b1f1b57438d1c7d8a2863bb0521747617d20c8ca695284c95b87e73e91249742"},
 "ai-calc":{"file":"ai-calc.json","kotlin":"com.kaiharimoto.mastertool.core.ai.calc.Calc","cases":219,"sha256":"913298377eaf74376702853d0548e5d80fa6c0afe27fd9b5d5f54da42fc8d555"},
@@ -113,7 +113,7 @@
 "desk-menu-bar":{"file":"desk-menu-bar.json","kotlin":"com.kaiharimoto.mastertool.core.input.DeskMenuBar: menus, accelerated, enabled; ActionEcho","cases":54,"sha256":"944b1cb5df7d8c9a4662c1d493b5a1d9f5ce3bf827575062f2335e1798d85a82"},
 "desk-mouse":{"file":"desk-mouse.json","kotlin":"com.kaiharimoto.mastertool.core.input.DeskMouse: all, resolve, forPool, gestureFor; MouseTarget, MouseGesture, MouseAction","cases":71,"sha256":"cbb7930325099ad3d3c085a519a2251b6a8bc1a68d3b7ab3ec60ba3c57dea4bf"},
 "desk-shortcuts":{"file":"desk-shortcuts.json","kotlin":"com.kaiharimoto.mastertool.core.input.DeskShortcuts: all, resolve, resolveShortcut, live, chordFor, kbd; DeskAction, DeskScope, DeskContext","cases":1086,"sha256":"bdb5f2e8339b4851fea4be1d5ad1fb05a9e16affbbc16b17b706cd53991a9698"},
-"desk-touch":{"file":"desk-touch.json","kotlin":"com.kaiharimoto.mastertool.core.input.DeskTouch: all, window, resolve, holdMs, isTap, picksUp and its constants; TouchGesture","cases":309,"sha256":"0a1a5a8b8ba4488f99306f355a47829ac4961b1c0d611719e4e6aa3753c49d6c"},
+"desk-touch":{"file":"desk-touch.json","kotlin":"com.kaiharimoto.mastertool.core.input.DeskTouch: all, window, windowAction, resolve, holdMs, isTap, picksUp and its constants; TouchGesture","cases":458,"sha256":"bbecd4943033b693e79e750b59ef96d703511ad9e72bc9677020c6e9d288ed79"},
 "desk-words":{"file":"desk-words.json","kotlin":"com.kaiharimoto.mastertool.core.input.DeskWords","cases":3,"sha256":"3b832db8988fa4e29efd060acb0bce74c74563a4618334e7e9548e126de511f7"},
 "device-tilt":{"file":"device-tilt.json","kotlin":"com.kaiharimoto.mastertool.core.motion.TiltFilter (feed, reset), Tilt","cases":45,"sha256":"06003621053d7a6704ffe9cae2a0825f7e68a947716d9ae00a8fed419cfcecfd"},
 "duel-brief":{"file":"duel-brief.json","kotlin":"DuelBrief.describe, priority, facts, since, aisOwn, turnLines; DuelPosition.of; AiCue.primary; AiTable.refusal; DuelGuide.block, entries, cut; HouseRulingBook.about","cases":94,"sha256":"3c161ed11f1c609a126423575b9bf51eade1f4569c3029c1fbbe9cb22101a596"},
