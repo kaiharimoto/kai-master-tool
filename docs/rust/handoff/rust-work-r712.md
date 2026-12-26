@@ -581,3 +581,23 @@ page's effects, and in Rust `duels.rs`, `net.rs`, `room.rs`, `combos.rs`, `with_
 - **Left**: the duels in the Lounge's rooms are only in memory, so an app that crashes or is ended by force loses them, in both apps. They
   would need a file each as they are played.
 - **Not seen**: a phone that is locked while it hosts for another device, and two real devices.
+
+# A phone that hosts a table and is locked, and the app closed with duels on (26 December)
+
+By reading, and in a test as far as a test goes. No phone was used: what Android does here is from its documentation.
+
+- **The screen went out by itself** while the other player was thinking (B1340). Mended in both apps: it stays on at an open table, for the
+  host and for the guest, until the game is over or the table is left.
+- **Locked by hand, or another app opened**: nothing holds the app awake for a table, as Ai's work does. For the first minutes the app
+  hears and answers as before. Later Android may stop its network, or stop it altogether.
+  - *What the other player is told*: Rust's guest is told after 25 seconds without an answer that the table closed, to join again with the
+    same code, and that the last move may not have arrived. If the phone's system still answers for an app that stands still, the guest
+    reads *Online*, and a second move is answered with "That is on its way". Kotlin's guest is told only once something is sent.
+  - *Unlocked*: the seat, the code and the duel stand. The host reads that the other player left and can join again with the same code. On
+    another Wi-Fi address that code leads nowhere.
+  - *A move made in between*: if the line held it is made once, on waking. If not, it was never made: the guest makes it again. Tests:
+    `aHostThatSlept`, `a_host_that_slept`.
+  - *The app ended by Android meanwhile*: the duel is kept, and nobody can go on with it (B1341).
+- **Left**: holding the app awake while a table is open, as for Ai's work, with its notice. That is a page's worth and not a mend.
+- `tools/lounge/evening.py` closes the app, and ends it by force, with duels under way at two tables, held there until it has gone.
+  Closed: both are among the replays, and every friend is told, at Rust's host. Ended by force: both are lost (LATER, 60).

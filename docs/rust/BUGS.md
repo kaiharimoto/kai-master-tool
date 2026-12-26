@@ -17,7 +17,7 @@ Kotlin app and in the Rust one, most serious first. It is brought up to date wit
 
 Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 
-**In the Rust app: 42.** The row of each says the rest, and why some wait on purpose.
+**In the Rust app: 43.** The row of each says the rest, and why some wait on purpose.
 
 *Serious*
 
@@ -42,6 +42,7 @@ Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 - **B176** A match between two devices stops after its first game
 - **B1035** The app's own player (*Search*) never attacks a face-down monster, so one card Set in a Monster Zone holds it off for as long as its player likes
 - **B1203** Two desks on one place, each with a phone paired, write each other's `mail/desk/feed.json` over for ever
+- **B1341** The host's app ended in the middle of a duel over the local network, by a crash or by Android while it was out of sight
 
 *Small*
 
@@ -550,6 +551,8 @@ These give a wrong answer, or stop one piece of work, and someone would notice.
 | B1310 | What was made for the duel in play here could be played at a friend's table that its player sat down at meanwhile: the steps left of a combo, and in Kotlin a move of the app's own search and a combo run there. | `duel/DuelCombos.kt`, `duel/SearchSeat.kt` (`gone`); `pages/duel/combos.rs` (`play_on`) | Mended in both. Tests: `nothingMeantForTheOwnDuelIsPlayedAtATableOfOthers`, `a_combo_under_way_is_not_played_on_at_a_table_of_others` |
 | B1321 | While a match of Ai's went on, somebody who sat down at a friend's table could make no move there: *An Ai vs Ai match is on the table*, though it was not on the page. | `duel/Duels.kt` (`spectating`); `pages/duel/matches.rs` | Mended in both. Tests: `aMatchUnderWayHoldsNoMoveOfAPlayerElsewhere`, `a_match_under_way_holds_no_move_of_a_player_elsewhere` |
 | B1322 | In Kotlin, a room of the Lounge left from its second seat left kai's own table turned round, and what was picked or laid open in the one stayed so in the other. A replay left open lay over the room's table that was sat down at. | `lounge/LoungeClient.kt` | Kotlin only. Mended: as Rust has it. Tests: `theOwnTableIsSeenFromItsOwnSeatAgain`, `theTableSatDownAtIsTheOneShown` |
+| B1340 | A phone at a duel with another device puts its screen out by its own timeout, often within a minute: while the other player thinks, or before anybody has joined. Out of sight Android may stop the app and its network within minutes, and the table is closed to both. Steps: host a table on a phone and touch nothing. | `MainActivity.kt` (`keepsScreenOn`); `neue-host/src/lib.rs` (`keeps_screen_on`) | Mended in both: the screen stays on while the table is open, at either seat, until the game is over or the table is left. Tests: `aTableWithAnotherDeviceKeepsTheScreenOnUntilItIsOver`, `a_table_with_another_device_keeps_the_screen_on_until_it_is_over`. A phone locked by hand sleeps as it did |
+| B1341 | The host's app ended in the middle of a duel over the local network, by a crash or by Android while it was out of sight: the duel is in its file, but nobody can go on with it. The host reads *You left this table*, though nobody left. The guest reads *Join again with the same code*, and that code leads nowhere. By reading, both apps. | `duel/DuelNetTable.kt` (`readBack`, `join`); `neue-pages/src/pages/duel/net.rs` (`read_back`) | Open in both, a row alone: the words are small. Going on needs the table opened again with the same seat, token and code, which is after the switch |
 
 
 ## Small
