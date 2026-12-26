@@ -103,6 +103,7 @@ internal fun AiState.respond(start: AiSession, connection: AiConnection, correct
     // This run's own token and conversation (1.0.98, the red team): a Stop ends it at once, and its coroutine's
     // late end can then touch neither a newer run nor a newer conversation.
     val token = ++runToken
+    crews.looks.remove(start.id)
     val runSession = start.id
     ranResults = emptyMap()
     runningCall = null

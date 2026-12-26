@@ -12,6 +12,7 @@ import com.kaiharimoto.mastertool.core.ai.crew.CrewCarryOn
 import com.kaiharimoto.mastertool.core.ai.crew.RunBudget
 import com.kaiharimoto.mastertool.core.ai.crew.RunProfile
 import com.kaiharimoto.mastertool.core.prefs.AiConnection
+import com.kaiharimoto.neue.ai.submit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -40,6 +41,10 @@ class CrewCarryOnRunTest {
      */
     private class Hasty : ModelBackend {
         override val runsOwnLoop = false
+
+        /** Its last answer is asked for. */
+        @Volatile
+        var last = false
         override fun turn(request: TurnRequest) = flow {
             if (request.system.startsWith("You check")) {
                 emit(BackendEvent.Finished(StopReason.END, ChatTurn.assistant("{\"claims\": []}"), Usage(input = 10, output = 1)))
@@ -49,11 +54,20 @@ class CrewCarryOnRunTest {
             val answered = request.history.last().isToolResults
             val cued = CrewCarryOn.LEAD in asked.text
             when {
+                SAILS in asked.text -> {
+                    // Longer than the supervisor waits before it cues.
+                    delay(2_500)
+                    emit(BackendEvent.Finished(StopReason.END, ChatTurn.assistant(UP), Usage(input = 100, output = 10)))
+                }
                 cued && !answered -> {
                     val plan = Part.ToolUse("p1", "todo_write", JsonObject(mapOf("items" to JsonArray(listOf(JsonPrimitive("[x] Part one"), JsonPrimitive("[x] Part two"))))))
                     emit(BackendEvent.Finished(StopReason.TOOL_USE, ChatTurn(Role.ASSISTANT, listOf(plan)), Usage(input = 100, output = 10)))
                 }
-                cued -> emit(BackendEvent.Finished(StopReason.END, ChatTurn.assistant("Both parts are written."), Usage(input = 100, output = 10)))
+                cued -> {
+                    last = true
+                    delay(400)
+                    emit(BackendEvent.Finished(StopReason.END, ChatTurn.assistant("Both parts are written."), Usage(input = 100, output = 10)))
+                }
                 else -> emit(BackendEvent.Finished(StopReason.END, ChatTurn.assistant("I wrote part one."), Usage(input = 100, output = 10)))
             }
         }
@@ -75,5 +89,45 @@ class CrewCarryOnRunTest {
         assertTrue(cues.single().text.startsWith(CrewCarryOn.LEAD) && cues.single().personWords.isEmpty(), "the app's words, never the person's")
         assertTrue(turns.any { it.role == Role.ASSISTANT && "Both parts are written" in it.text })
         assertTrue(h.ai.todos.all { it.startsWith("[x]") }, "${h.ai.todos}")
+    }
+
+    /**
+     * Written to as it stops short of its parts, and as it has done the last of them, the root answers that first: the swarm's run
+     * goes on through it, is cued once, and is over after it (B1301, B1302).
+     */
+    @Test
+    fun aRootWrittenToAsItStopsGoesOnAfterItsAnswer() = runBlocking {
+        for (done in listOf(false, true)) {
+            val h = TestHolders.make(scope)
+            val conn = AiConnection("c-sails", "anthropic", model = "scripted")
+            withContext(Dispatchers.Main) { h.neue.update { it.copy(ai = it.ai.copy(enabled = true, connections = listOf(conn), active = conn.id)) } }
+            val model = Hasty()
+            h.ai.backend = "${conn.id}:${conn.model}:${conn.baseUrl}:${conn.program}" to model
+            val profile = RunProfile.preset(RunProfile.FREE_HAND).copy(budget = RunBudget(RunBudget.CLOCK, minutes = 30), parts = listOf("Part one", "Part two"))
+            val id = withContext(Dispatchers.Main) {
+                h.ai.startCrew("Write the two parts.", profile).also { if (!done) h.ai.submit(SAILS) }
+            }!!
+            fun said(words: String) = h.ai.session?.turns.orEmpty().any { it.text == words }
+            withTimeout(30_000) {
+                if (done) {
+                    while (!model.last) delay(10)
+                    withContext(Dispatchers.Main) { h.ai.submit(SAILS) }
+                }
+                while (true) {
+                    val over = h.ai.crews.budgeted(id) == null
+                    if (said(UP)) break
+                    assertTrue(!over, "its run is over while its root answers ($done)")
+                    delay(20)
+                }
+                while (h.ai.crews.budgeted(id) != null || h.ai.running) delay(50)
+            }
+            assertTrue(said("Both parts are written."))
+            assertEquals(1, h.ai.session!!.turns.count { it.by == CrewCarryOn.BY })
+        }
+    }
+
+    private companion object {
+        const val SAILS = "How are the sails?"
+        const val UP = "They are up."
     }
 }
