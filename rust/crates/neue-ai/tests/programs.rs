@@ -285,6 +285,7 @@ fn the_shell_beside_a_program_goes_with_it() {
         line.map(|l| l.split_ascii_whitespace().take(2).map(String::from).collect::<Vec<_>>())
     };
     let mut lines = programs::lines(&launch(&one.program, &[]), true, &Stop::new());
+    eventually("begun", || one.at("pid").exists());
     // It stands there a moment after the program does.
     let mut ids = None;
     eventually("the shell beside it", || {
