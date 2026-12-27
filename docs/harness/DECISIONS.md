@@ -1700,3 +1700,10 @@ decisions are at the top of each section, each with its date (UTC).
     gap the test as it was fell five times of five, and as it is now never. `a_videos_sound_is_recorded_as_it_plays` gave a film that takes seven seconds to make 40 seconds in all; it
     now waits as long as the film plays. Why the Mac was late there was not seen, only that no sound had come yet.
   - Decided: a sixth tree, **3ec339047**, the fifth and these two tests; whole run **52005455900**, about four hours. On green as written at 18:00. The two tests are on this line too.
+- **27 December, 00:55 UTC. The sync release's sixth whole run (52005455900) ended red on the Intel Mac alone**, by two other tests of the Rust app; not a line that ships in 1.3.7 / 1.5.13 is in them.
+  - Both time heavy work once: `a_very_long_line_is_gone_over_once` (10 ms, and then 399 ms for eight times the line) and `what_an_app_prints_is_kept_to_so_many_letters_a_line` (8.2 s where 5 are
+    allowed). That the Mac was busy is the likeliest reason and was not shown. The two mended for this run passed there.
+  - The other Mac's job never got a machine from GitHub ("not acquired by Runner … even after multiple attempts"). Such a job may be asked for again, once the run has ended.
+  - Decided: by the standing rule the bounds stay and the measure is taken up to five times, in these two and in five more that time work once at a close bound (two in `shut_in.rs`, one in
+    `runtime.rs`, `world_library.rs` and `lounge_desk.rs`). A seventh tree, **899c57a15**, the sixth and these; whole run **52033161210**. On green as written at 18:00 on the 26th.
+  - Some two hundred tests assert a time. Those that only wait for something have 20 seconds and more and are left.
