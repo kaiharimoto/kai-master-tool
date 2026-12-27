@@ -213,7 +213,7 @@ impl View<'_> {
             let on = *filter == self.page.stream.filter;
             self.kit.chosen_word(words, on, on).pressing(Press::new(format!("{FILTER}{i}")))
         };
-        let choice = Node::row(0, Bias::CENTER, FILTERS.iter().enumerate().map(one).collect());
+        let choice = self.kit.across(0, FILTERS.iter().enumerate().map(one).collect());
         let mut row = vec![choice, Node::space().weighted(1.0, true)];
         if talk.here().is_some() && !talk.running {
             row.push(self.act("New topic", ActionStyle::default(), Press::new(NEW_TOPIC)));

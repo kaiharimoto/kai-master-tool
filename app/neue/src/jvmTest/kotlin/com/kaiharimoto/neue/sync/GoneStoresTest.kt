@@ -3,6 +3,7 @@ package com.kaiharimoto.neue.sync
 import com.kaiharimoto.mastertool.core.sync.LocalItem
 import com.kaiharimoto.mastertool.core.sync.Sync
 import com.kaiharimoto.mastertool.core.sync.SyncEngine
+import com.kaiharimoto.mastertool.core.sync.SyncException
 import com.kaiharimoto.mastertool.core.sync.SyncLocal
 import com.kaiharimoto.mastertool.core.sync.SyncState
 import com.kaiharimoto.mastertool.core.sync.SyncStore
@@ -144,6 +145,66 @@ class GoneStoresTest {
             }.map { path to it }
         }
         assertEquals(emptyList(), deleted)
+    }
+
+    /** B1100. They counted as none, and a store that was gone at that same start, made anew and empty by the app, passed for one emptied by hand. */
+    @Test
+    fun marksThatDoNotReadDeleteNothingThere() = runBlocking {
+        val h = opened()
+        val damaged = listOf("", "{\"ai\":\"", "\u0000\u0000\u0000", "[]")
+        val deleted = STORES.keys.flatMapIndexed { i, path ->
+            listOf(false, true).filter { madeAgain ->
+                val pair = agreed(h)
+                File(pair.dir, "folders.json").writeText(damaged[i % damaged.size])
+                assertTrue(folder(path).deleteRecursively())
+                if (madeAgain) folder(path).mkdirs()
+                pair.settle()
+                val lost = STORES.keys.filter { read(it) == null || pair.there.text(it) == null }
+                // They are written down again, and what is deleted by hand from then on is deleted.
+                assertTrue(file(path).delete())
+                pair.settle()
+                assertEquals(null to null, read(path) to pair.there.text(path), path)
+                lost.isNotEmpty()
+            }.map { path to it }
+        }
+        assertEquals(emptyList(), deleted)
+    }
+
+    /** The marks alone damaged, and every folder as it was: an edit since stays, and what was deleted on either device is deleted. */
+    @Test
+    fun damagedMarksAloneChangeNothing() = runBlocking {
+        val h = opened()
+        val pair = agreed(h)
+        File(pair.dir, "folders.json").writeText("\u0000\u0000\u0000")
+        editsStay(pair, "damaged")
+        for (path in STORES.keys) {
+            for (there in listOf(false, true)) {
+                val two = agreed(h)
+                File(two.dir, "folders.json").writeText("\u0000\u0000\u0000")
+                if (there) two.there.items.remove(path).also { two.there.sync() } else assertTrue(file(path).delete())
+                two.settle()
+                assertEquals(null to null, read(path) to two.there.text(path), "$path, there: $there")
+            }
+        }
+    }
+
+    /** Held for a moment, the sync does not begin, and what the person emptied meanwhile is told on once they read again. */
+    @Test
+    fun marksThatAreHeldStopTheSyncAndAnEmptiedFolderIsStillToldOn() = runBlocking {
+        val pair = agreed(opened())
+        val marks = File(pair.dir, "folders.json")
+        val was = marks.readText()
+        // What cannot be read is a folder here: a test holds no file as another program does.
+        assertTrue(marks.delete() && marks.mkdir())
+        folder(PLAYBOOK).listFiles()!!.filter { it.name != Sync.STORE_MARK }.forEach { assertTrue(it.deleteRecursively()) }
+        assertEquals(SyncStores.HELD, assertFailsWith<SyncException> { pair.here() }.message)
+        pair.there.sync()
+        assertEquals(made(PLAYBOOK), pair.there.text(PLAYBOOK))
+        assertTrue(marks.delete())
+        marks.writeText(was)
+        pair.settle()
+        assertEquals(null to null, read(PLAYBOOK) to pair.there.text(PLAYBOOK))
+        assertEquals(emptyList(), (STORES.keys - PLAYBOOK).filter { pair.there.text(it) == null })
     }
 
     @Test

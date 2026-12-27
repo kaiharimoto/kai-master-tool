@@ -85,7 +85,7 @@ pub fn line(text: &str, most: usize) -> String {
         }
     }
     let cut = if units <= LINE { text } else { cut.map_or(PLACE, |cut| &text[..cut]) };
-    let kept: Vec<u16> = scrub(cut).replace('\n', " ").encode_utf16().take(most).collect();
+    let kept: Vec<u16> = scrub(cut).replace(['\n', '\r'], " ").encode_utf16().take(most).collect();
     String::from_utf16_lossy(&kept)
 }
 

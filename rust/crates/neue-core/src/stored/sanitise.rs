@@ -111,8 +111,8 @@ impl NeuePreferences {
                     && w.y.is_finite()
                     && w.width.is_finite()
                     && w.height.is_finite()
-                    && w.width >= 1024.0
-                    && w.height >= 680.0
+                    && w.width >= 320.0
+                    && w.height >= 240.0
             }),
             ..self
         }

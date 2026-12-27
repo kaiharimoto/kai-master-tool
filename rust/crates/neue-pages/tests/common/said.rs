@@ -137,6 +137,12 @@ pub fn said(text: &str, from: &str, to: &str) -> String {
     out + &text[last..]
 }
 
+/// `text`, which was said today, as a scene near any day says it: [`today`] the other way.
+pub fn any_day(text: &str) -> String {
+    let near = near().iter().fold(text.to_string(), |t, (day, token)| said(&t, day, token));
+    said(&near, &in_days(0), "<today>")
+}
+
 /// A near scene's words as they are today.
 pub fn today(text: &str) -> String {
     let filled = near()

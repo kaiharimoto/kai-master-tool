@@ -149,7 +149,7 @@ fn grouped(snapshot: FieldSnapshot, cards: &CardIndex) -> Read {
 /// `YgoProDeckDecks.fetched`: an address's words, paced, and not asked for twice within the hour.
 fn text(fetch: &Fetch, texts: &Mutex<Texts>, url: &str, clock: fn() -> i64, pause: Duration) -> Result<String, String> {
     let mut texts = texts.lock().unwrap_or_else(PoisonError::into_inner);
-    if let Some((at, body)) = texts.get(url).filter(|(at, _)| clock() - at < CACHE_MS) {
+    if let Some((at, body)) = texts.get(url).filter(|(at, _)| (0..CACHE_MS).contains(&(clock() - at))) {
         let _ = at;
         return Ok(body.clone());
     }
@@ -193,10 +193,27 @@ impl Field {
         if std::mem::replace(&mut self.loaded, true) {
             return;
         }
-        let kept = self.root.as_ref().and_then(|root| root.read(FILE).ok()).and_then(|b| String::from_utf8(b).ok());
-        if let Some(snapshot) = kept.as_deref().and_then(field_store::decode) {
-            self.adopt(app, snapshot);
+        let Some(root) = self.root.clone() else { return };
+        let read = move || {
+            let kept = root.read(FILE).ok().and_then(|b| String::from_utf8(b).ok());
+            kept.as_deref().and_then(field_store::decode)
+        };
+        if self.fetch.is_none() {
+            if let Some(snapshot) = read() {
+                self.adopt(app, snapshot);
+            }
+            return;
         }
+        // The file is read where its lists are grouped: no disk holds the window.
+        let (tell, waker, cards) = (self.tell.clone(), app.waker.clone(), app.builder.cards.clone());
+        let began = thread::Builder::new().name("the field".to_string()).spawn(move || {
+            if let Some(snapshot) = read() {
+                let own = named(&cards, &snapshot.decks());
+                let _ = tell.send(Found::Grouped(Box::new(grouped(snapshot, &own))));
+                waker.wake();
+            }
+        });
+        self.loaded = began.is_ok();
     }
 
     /// The field made `snapshot`, grouped on a thread when a window is there to be woken.

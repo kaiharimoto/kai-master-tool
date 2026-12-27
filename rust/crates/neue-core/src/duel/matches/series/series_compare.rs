@@ -10,7 +10,7 @@ use crate::duel::Thrown;
 use crate::duel::effects::goldfish::kit::GoldfishKit;
 use crate::duel::mapper::compare::paired::Paired;
 use crate::kotlin;
-use crate::kotlinx::{self, Config};
+use crate::kotlinx::{self, Config, Failure};
 use crate::kotlinx_class;
 use crate::model::deck::Deck;
 use crate::siding::deck_siding::SidePlan;
@@ -422,9 +422,12 @@ pub const FOLDER: &str = "series";
 const JSON: Config = Config { ignore_unknown_keys: true, encode_defaults: true, ..Config::DEFAULT };
 
 /// `SeriesCodec.encode(r)`: nothing where a share is no number JSON can write.
-#[must_use]
-pub fn encode(r: &SeriesRun) -> String {
-    kotlinx::encode(r, &JSON).unwrap_or_default()
+///
+/// # Errors
+///
+/// It holds a number that no document can hold.
+pub fn encode(r: &SeriesRun) -> Result<String, Failure> {
+    kotlinx::encode(r, &JSON)
 }
 
 /// `SeriesCodec.decode(text)`.

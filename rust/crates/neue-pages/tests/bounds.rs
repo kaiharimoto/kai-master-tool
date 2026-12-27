@@ -3,7 +3,7 @@
 //! says the same, at the same pixels, and the Rust page says nothing else, nothing twice. What is not drawn yet is
 //! listed below by what it says and where, and the list may only shrink.
 
-mod common;
+use neue_pages_common as common;
 
 use std::collections::BTreeSet;
 

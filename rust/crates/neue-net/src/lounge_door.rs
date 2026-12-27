@@ -28,6 +28,7 @@ use neue_core::ai::remote::door_throttle::{self, DoorThrottle};
 use neue_core::duel::lounge::lounge_auth;
 use neue_core::duel::lounge::lounge_gate::{self, LoungeSessions, PasscodeGate};
 use neue_core::duel::lounge::lounge_probe;
+use neue_core::duel::lounge::lounge_wire::{self, LoungeWire, Rejected};
 use neue_core::sync::sha256::hex_text;
 
 use crate::{door_relay, handles, ws};
@@ -740,6 +741,14 @@ impl Door {
         let host = asked.header("host").map(host_of);
         let same = matches!((origin, host), (Some(o), Some(h)) if !o.is_empty() && o.eq_ignore_ascii_case(h));
         if !same || !self.goes_on(&token) {
+            // A page that asks for the passcode itself needs the code alone. One of before knows no more than the door says: in
+            // the week an app of Rust stands where Kotlin's did, every page still open is one.
+            if same && !asked.query.split('&').any(|word| word == lounge_auth::ASKS) {
+                let away = LoungeWire::Rejected(Rejected { reason: lounge_auth::RELOAD.into() });
+                if let Ok(words) = lounge_wire::encode(&away) {
+                    ws::tell(&to, &words)?;
+                }
+            }
             return ws::refuse(&to, ws::AGAINST, "Enter the passcode first");
         }
         let (door, mine) = (Arc::clone(self), token.clone());

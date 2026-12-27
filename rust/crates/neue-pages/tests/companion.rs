@@ -2,7 +2,7 @@
 //! after every step that takes a shot, each node of Kotlin's semantics tree that carries words stands at the same pixels in
 //! the Rust page, and the Rust page says nothing else, nothing twice.
 
-mod common;
+use neue_pages_common as common;
 
 use std::collections::BTreeSet;
 use std::fs;

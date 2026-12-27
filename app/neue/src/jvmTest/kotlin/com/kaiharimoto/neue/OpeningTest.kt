@@ -50,6 +50,20 @@ class OpeningTest {
         }
     }
 
+    /** Only a damaged file is to be moved: an app opened without a whole one would look like every deck lost. */
+    @Test
+    fun onlyADamagedLibraryIsToBeMoved() {
+        for (backed in listOf(false, true)) {
+            val damaged = LibraryWords.wayOn(damaged = true, backed)
+            assertTrue("move the file" in damaged && "Do not delete it" in damaged)
+            assertEquals(backed, "Settings › Backups" in damaged)
+            val whole = LibraryWords.wayOn(damaged = false, backed)
+            assertTrue(listOf("move", "empty", "Backups").none { it in whole }, whole)
+        }
+        assertFalse(Opening.damaged(IllegalStateException("[SQLITE_CANTOPEN] Unable to open the database file")))
+        assertTrue(Opening.damaged(IllegalStateException("made up", RuntimeException("[SQLITE_CORRUPT] malformed"))))
+    }
+
     /** Damaged from its first byte, or a folder: thrown as SQLite says it, and the file is as it was, with nothing beside it. */
     @Test
     fun aDamagedLibraryIsThrownAndLeftAsItWas() {

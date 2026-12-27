@@ -30,7 +30,7 @@ use super::{Letters, Live, Phone};
 use crate::desk::Input;
 use crate::library::now;
 use crate::pages::duel::ai_name;
-use crate::parts::{self, Writing, Wrote};
+use crate::parts::{self, Writing, Wrote, figures};
 use crate::shell::{After, App, Dialog, Drawn, Field, Menu, Row, Waker};
 use crate::work::{Came, Work};
 
@@ -304,8 +304,7 @@ impl YourDesk {
                         writing.kept(self.brief.clone());
                     }
                     MINUTES => {
-                        let digit = |c: &char| u16::try_from(u32::from(*c)).is_ok_and(kotlin::is_digit);
-                        let kept: String = said.chars().filter(digit).take(4).collect();
+                        let kept = figures(&said, 4);
                         writing.kept(kept.clone());
                         *self.minutes.borrow_mut() = Some(kept);
                     }

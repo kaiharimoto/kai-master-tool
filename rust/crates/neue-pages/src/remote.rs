@@ -11,6 +11,7 @@ use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::Arc;
 
+use neue_core::ai::remote::remote_devices;
 use neue_core::ai::remote::remote_feed::RemoteFeed;
 use neue_core::ai::remote::remote_messages::RemoteMessage;
 use neue_core::ai::swarm::campaign;
@@ -19,7 +20,7 @@ use neue_core::kotlin;
 use crate::library::now;
 use crate::pages::duel::ai_name;
 use crate::qr::QrMatrix;
-use crate::shell::{App, Held};
+use crate::shell::{App, Held, Note, Waker};
 use crate::webs::Webs;
 use crate::work::{Came, Work};
 
@@ -44,6 +45,8 @@ pub struct Paired {
     pub name: String,
     /// What it is known by.
     pub fingerprint: String,
+    /// When it was paired; 0 where that is not known.
+    pub paired_at: i64,
     /// When it was last here; 0 for never.
     pub last_seen: i64,
 }
@@ -82,6 +85,10 @@ pub trait Desk: Send + Sync {
     fn window_left(&self) -> i64;
     /// `devices(ai)`.
     fn devices(&self) -> Vec<Paired>;
+    /// The phones paired since this was last asked; `waker` is woken as one is.
+    fn newly(&self, _waker: &Waker) -> Vec<Paired> {
+        Vec::new()
+    }
     /// `revoke(ai, fingerprint)`.
     ///
     /// # Errors
@@ -95,6 +102,13 @@ pub trait Desk: Send + Sync {
     ///
     /// Why not, in words.
     fn take_letters(&self) -> Result<bool, String>;
+    /// `remoteTells(whole)`: what its phones are shown written where the desk is another than it was, for the sync that is about to be. It
+    /// waits for the disk, and is not asked on the window's thread. Unless `whole`, how far the work has come is no news.
+    ///
+    /// # Errors
+    ///
+    /// Why not, in words.
+    fn tells(&self, whole: bool) -> Result<(), String>;
     /// `throughDoor(ai)`.
     fn through_door(&self) -> bool;
     /// `setThroughDoor(ai, on)`.
@@ -296,11 +310,17 @@ pub(crate) fn phone(app: &App) -> Option<Arc<dyn Phone>> {
 }
 
 /// The window told to its door when it is another than it was: first of all whether Ai is on, without which nothing listens.
-pub(crate) fn follow(app: &mut App) {
+/// Whether the door said something that is on show now.
+pub(crate) fn follow(app: &mut App) -> bool {
     if let Some(phone) = phone(app) {
         phone.called(ai_name(app));
     }
-    let Some(door) = desk(app) else { return };
+    let Some(door) = desk(app) else { return false };
+    let newly = door.newly(&app.waker);
+    let said = !newly.is_empty();
+    for phone in newly {
+        says_paired(app, phone);
+    }
     let builder = &app.builder;
     let deck = builder.deck_id.as_ref().map(|id| {
         let web = app.held::<Webs>().and_then(|webs| webs.library().web_of(Some(id))).map(|web| web.id.clone());
@@ -309,13 +329,21 @@ pub(crate) fn follow(app: &mut App) {
     let settings = app.settings();
     let now = Now { ai_on: settings.ai.enabled, deck, address: settings.lounge.address.clone() };
     if held(app).is_some_and(|remote| remote.now.as_ref() == Some(&now)) {
-        return;
+        return said;
     }
     door.told(&now);
     if !now.ai_on {
         shut(app);
     }
     app.with(|remote: &mut Remote, _| remote.now = Some(now));
+    said
+}
+
+/// Says that a phone was paired, wherever the person is in the app by then: whoever saw the code may have been first with it.
+fn says_paired(app: &mut App, phone: Paired) {
+    let note = Note::new(remote_devices::paired(&phone.name));
+    app.notes.say(note.with("Unpair", move |app| asked(app, |desk| desk.revoke(&phone.fingerprint))).lasting(60_000));
+    reread(app);
 }
 
 /// `RemoteDoor.close()`: nothing listens, and no code is on show.

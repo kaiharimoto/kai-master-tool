@@ -32,6 +32,9 @@ expect object Platform {
 
     fun open(file: File)
 
+    /** [open], waited for a moment: false where the system opened nothing. What shows a folder says so then (`NeueState.show`). */
+    suspend fun opens(file: File): Boolean
+
     /** Onto the system clipboard. */
     fun copy(text: String)
 

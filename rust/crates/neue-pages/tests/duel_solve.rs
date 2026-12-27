@@ -1,7 +1,7 @@
 //! Solve this turn on the duel page: searched off the frame's thread over a fork as the turn's player sees it, its line opened as
 //! an unsaved replay and never played on the duel in play.
 
-mod common;
+use neue_pages_common as common;
 
 use common::bench::{self, desk, effects, until};
 use common::table::{Table, zone};
@@ -259,9 +259,15 @@ fn a_line_with_nothing_in_it_and_one_cut_short_are_said_so() {
     let mut none = t.duel().solver.found.clone().expect("found");
     (none.line, none.plays, none.complete) = (Vec::new(), false, false);
     t.duels(|d, _| d.solver.found = Some(none.clone()));
-    t.window.is_set(&[("t", "Nothing is worth doing: end the turn as it stands.")]);
-    assert!(t.window.mentions("The search was cut short: the best line found \u{b7} "));
+    t.window.is_set(&[(
+        "t",
+        "The search was cut short before it found anything better than ending the turn as it stands.",
+    )]);
+    assert!(t.window.mentions("Not every line searched \u{b7} ") && !t.window.mentions("Nothing is worth doing"));
     assert!(!t.window.has("duel:solve:play") && t.window.has("duel:solve:again"));
+    let all = neue_pages::pages::duel::solve::Found { complete: true, ..none.clone() };
+    t.duels(|d, _| d.solver.found = Some(all));
+    t.window.is_set(&[("t", "Nothing is worth doing: end the turn as it stands.")]);
     let cut = neue_pages::pages::duel::solve::Found {
         line: vec!["Summon the Tall One".into(); 10],
         problem: Some("the table refused it".into()),

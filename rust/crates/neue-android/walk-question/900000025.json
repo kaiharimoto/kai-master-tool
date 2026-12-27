@@ -1,0 +1,1 @@
+{"card":900000025,"name":"Made-up Rafter","effects":[{"id":"e1","label":"Oath","kind":"ACTIVATION","from":["HAND","SPELL_ZONE"],"does":[{"op":{"t":"declare","kind":"NAME","bind":"n"}},{"op":{"t":"add","pick":{"from":[{"area":"DECK"}],"where":{"t":"declared","ref":"n"}}},"link":"THEN"}]}]}

@@ -74,6 +74,9 @@ pub struct Ended {
     pub busy: bool,
 }
 
+/// `NO_CREDIT`: the status that says nothing is left to pay with: waiting mends it for nobody, so the unit moves at once (B483).
+const NO_CREDIT: i32 = 402;
+
 fn is_limit(busy: bool, status: Option<i32>) -> bool {
     busy || matches!(status, Some(429 | 529))
 }
@@ -96,7 +99,7 @@ pub fn ended(failure: &str, own_budget: bool, busy_since_ms: Option<i64>, now: i
         status,
         waited_ms: since.map_or(0, |since| now.wrapping_sub(since).max(0)),
         own_budget,
-        spent: false,
+        spent: status == Some(NO_CREDIT),
         key_refused: crew_failure::key_refused(failure),
         busy,
     }
@@ -126,7 +129,7 @@ pub fn retry_later(e: &Ended) -> bool {
 
 static STATUS: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
-        "(?i)(?:\\bhttp(?:/[0-9.]+)?\\s*|\\bstatus(?:\\s*code)?[:= ]\\s*)([1-5][0-9]{2})\\b|^\\s*([1-5][0-9]{2})\\s+[A-Z][a-z]|\\b(?:Anthropic|OpenAI|The provider) answered ([1-5][0-9]{2})\\b",
+        "(?i)(?:\\bhttp(?:/[0-9.]+)?\\s*|\\bstatus(?:\\s*code)?[:= ]\\s*)([1-5][0-9]{2})\\b|^\\s*([1-5][0-9]{2})\\s+[A-Z][a-z]|\\b(?:Anthropic|OpenAI|The provider) answered ([1-5][0-9]{2})\\b|\\bAPI Error[: (]{1,3}([1-5][0-9]{2})\\b",
         false,
     )
 });

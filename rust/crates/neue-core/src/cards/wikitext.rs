@@ -215,12 +215,12 @@ mod tests {
     /// A page is gone through once, however many marks it opens.
     #[test]
     fn a_page_of_openings_is_read_once() {
-        let began = std::time::Instant::now();
+        let began = crate::own_time::Own::begin();
         for part in ["[[", "[[a|", "<", "<!--", "<ref>", "<ref ", "{{", "[[a]", "<!--a\n"] {
             let page = format!("{}\nend", part.repeat(200_000));
             let _ = untagged(&unlinked(&without_notes(&page)));
         }
-        assert!(began.elapsed().as_secs() < 5, "{:?}", began.elapsed());
+        assert!(began.spent().as_secs() < 5, "{:?}", began.spent());
     }
 
     /// What is remembered gives what is asked afresh.
