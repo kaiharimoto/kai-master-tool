@@ -12,7 +12,7 @@ use neue_kit::layout::{Bias, Node};
 use neue_kit::press::Press;
 use skia_safe::textlayout::TextAlign;
 
-use super::{on_disk, to_disk};
+use super::{on_disk, on_disk_as, to_disk};
 use crate::library::now;
 use crate::playbooks;
 use crate::prep::Prep;
@@ -25,11 +25,11 @@ pub(super) const ADD: &str = "ai:insight:add:";
 fn judged(app: &App, deck: &str) -> Result<Vec<Hypothesis>, String> {
     let Some(root) = app.folder.as_ref().filter(|_| app.settings().ai.brain_insights) else { return Ok(Vec::new()) };
     let path = hypotheses::path(deck);
-    let stored = hypotheses::read(on_disk(root, &path)?.as_deref());
+    let stored = on_disk_as(root, &path, hypotheses::read_or_none)?;
     let Some(prep) = app.held::<Prep>().filter(|_| !stored.is_empty()) else { return Ok(stored) };
     let next = hypotheses::judge(&stored, &prep.read_ledger(app, Some(deck), None).all, deck, now());
     if next != stored {
-        to_disk(root, &path, &hypotheses::write(&next))?;
+        to_disk(root, &path, &hypotheses::write(&next)?)?;
     }
     Ok(next)
 }
@@ -43,7 +43,10 @@ pub(super) fn of(app: &App, deck: &str) -> Vec<Hypothesis> {
 /// `promoteHypothesis(deck, id)`: what was done, in words.
 pub(super) fn add(app: &App, deck: &str, id: &str) -> Result<String, String> {
     if !app.settings().ai.brain_insights {
-        return Err("The brain's insights are off: turn them on in Settings \u{203a} Ai.".into());
+        return Err(
+            "The brain's insights are off: turn them on in Settings \u{203a} Assistant \u{203a} Studies & memory."
+                .into(),
+        );
     }
     let mut all = judged(app, deck)?;
     let of = all.iter_mut().find(|h| h.id == id).ok_or_else(|| format!("No hypothesis {id} on this deck."))?;
@@ -54,7 +57,7 @@ pub(super) fn add(app: &App, deck: &str, id: &str) -> Result<String, String> {
     let root = app.folder.as_ref().ok_or("There is no folder to keep it in.")?;
     // Read first: a record that does not read is never written over, and an entry is not left without its own.
     let checks = brain_checks::path(deck);
-    let mut records = brain_checks::read(on_disk(root, &checks)?.as_deref());
+    let mut records = on_disk_as(root, &checks, brain_checks::read_or_none)?;
     let said = playbooks::keep(app, deck, &[promotion::draft(of, &card)], None);
     let book = playbook::read(on_disk(root, &playbook::path(deck))?.as_deref(), deck);
     let from = promotion::source_ref(of);
@@ -65,7 +68,7 @@ pub(super) fn add(app: &App, deck: &str, id: &str) -> Result<String, String> {
     records.push(promotion::record(play, of, now()));
     to_disk(root, &checks, &brain_checks::write(&records))?;
     of.promoted.clone_from(&play.id);
-    to_disk(root, &hypotheses::path(deck), &hypotheses::write(&all))?;
+    to_disk(root, &hypotheses::path(deck), &hypotheses::write(&all)?)?;
     Ok(format!("Added to the playbook as {}, measured by your games since {id} was registered.", play.id))
 }
 

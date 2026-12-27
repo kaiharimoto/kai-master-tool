@@ -1,7 +1,7 @@
 //! The seminars kept, on screen: the list, one read, what the person deletes, and the card before one is recorded.
 //! Recording one is `ai_seminar_record.rs`.
 
-mod common;
+use neue_pages_common as common;
 
 use common::ai::{Made, open};
 use common::window::Window;

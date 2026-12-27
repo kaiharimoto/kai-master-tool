@@ -39,6 +39,12 @@ two devices always one's own. `Duels::swap` sits the person at the other seat.
 A step or a condition is a new word in `effects/card_script.rs` with its reading in `fx_codec.rs`, its doing in `fx_steps.rs` or
 `fx_filters.rs`, its words in `fx_words.rs`, and what may be wrong with it in `fx_check.rs`. Scripts are stored: a word is never renamed.
 
+## What comes first after the switch
+
+A match between two devices: the next game, siding, and each game counted in Prep (B176). It is designed in
+`docs/rust/handoff/two-device-match.md`, decided by the lead on 26 December, and is the first slice after the referee's mends. It is Rust's alone;
+with an app of before at either end the table goes on as it does today.
+
 ## What breaks when done wrong
 
 - **A hidden card named.** A log line, a refusal, a completion or a count can say what a seat never saw. Every name goes through
@@ -50,6 +56,9 @@ A step or a condition is a new word in `effects/card_script.rs` with its reading
 - **An action an older build does not know** is kept and passed on as it came (`DuelAction::Unknown`). Never make reading fail on it.
 - **A search that counts time.** It counts moves, so the same table gives the same answer on every machine. Its seat is handed `Seen` and
   nothing else.
+- **The whole games Kotlin played** (`fixtures/whole/`, held by `cargo xtask trace-gate`, `ladder-gate` and `mapper-gate` in `rust.yml`) have no writer. When a
+  change of the engine or of a player is meant and moves them, take the folder that moved out with its step, and say so: the lanes and
+  `duel-gate` hold the rest.
 - **A changed player on the ladder.** A new way of searching is a new version, and plays at the table only once it beats the one in use
   (`search/ladder/`). Never change one that has games.
 

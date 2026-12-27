@@ -19,6 +19,7 @@ import com.kaiharimoto.mastertool.core.ai.crew.CrewWrite
 import com.kaiharimoto.mastertool.core.ai.crew.ReviewTargets
 import com.kaiharimoto.mastertool.core.ai.memory.AiMemory
 import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookCodec
+import com.kaiharimoto.mastertool.core.files.WholeBatch
 import com.kaiharimoto.neue.ai.AiCodeTools
 import com.kaiharimoto.neue.ai.AiLearn
 import com.kaiharimoto.neue.ai.AiState
@@ -195,6 +196,18 @@ class CrewReviews(private val ai: AiState) {
         unknown(conversation, setOf(Unwatched.ARRIVED))
     }
 
+    /** The same of several, each in a record of its own, their files waited for together. Which of them are marked. */
+    suspend fun arrived(conversations: List<String>): List<String> = WholeBatch().use { batch ->
+        val mark = mapOf(UNKNOWN to listOf(Unwatched.ARRIVED.name))
+        batch.ahead(
+            conversations.mapNotNull { c ->
+                val text = synchronized(lock) { read(c)?.let { was -> joined(was, unwritten[c].orEmpty() + mark).takeIf { it != was } } }
+                text?.let { ai.files.file(taintPath(c)) to taintJson.encodeToString(taintSer, it).encodeToByteArray() }
+            }.toMap(),
+        )
+        conversations.filter { c -> runCatching { add(c, UNKNOWN, mark.getValue(UNKNOWN), batch) }.isSuccess }
+    }
+
     private fun unknown(conversation: String, more: Set<Unwatched>) {
         if (more.isNotEmpty()) add(conversation, UNKNOWN, more.map { it.name })
     }
@@ -218,25 +231,28 @@ class CrewReviews(private val ai: AiState) {
     }
 
     /** [more] put under [key]: in the record, or kept until it can be. What refuses to be written is thrown, and kept. */
-    private fun add(conversation: String, key: String, more: List<String>) = synchronized(lock) {
+    private fun add(conversation: String, key: String, more: List<String>, batch: WholeBatch? = null) = synchronized(lock) {
         val waiting = unwritten[conversation].orEmpty()
         unwritten[conversation] = waiting + (key to Taint.add(waiting[key].orEmpty(), more))
-        put(conversation)
+        put(conversation, batch)
     }
 
     /**
      * What waits to be written put into its record, where that reads. One that does not is left as it is: everything in it reads
      * as tainted ([outsideOf]), and a fresh one in its place would forget it.
      */
-    private fun put(conversation: String) {
+    private fun put(conversation: String, batch: WholeBatch? = null) {
         val more = unwritten[conversation] ?: return
         // A deleted one's record is not begun again.
         if (conversation in ended && !kept(conversation)) return
         val was = read(conversation) ?: return
-        val all = more.entries.fold(was) { to, (key, sources) -> to + (key to Taint.add(to[key].orEmpty(), sources)) }
-        if (all != was) ai.files.write(taintPath(conversation), taintJson.encodeToString(taintSer, all))
+        val all = joined(was, more)
+        if (all != was) ai.files.write(taintPath(conversation), taintJson.encodeToString(taintSer, all), batch = batch)
         unwritten.remove(conversation)
     }
+
+    private fun joined(was: Map<String, List<String>>, more: Map<String, List<String>>) =
+        more.entries.fold(was) { to, (key, sources) -> to + (key to Taint.add(to[key].orEmpty(), sources)) }
 
     /** The record, or null where it does not read, and what is still to be written into it. */
     private fun known(conversation: String): Pair<Map<String, List<String>>?, Map<String, List<String>>> = synchronized(lock) {

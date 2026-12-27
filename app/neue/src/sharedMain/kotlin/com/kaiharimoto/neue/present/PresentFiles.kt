@@ -1,10 +1,7 @@
 package com.kaiharimoto.neue.present
 
+import com.kaiharimoto.mastertool.core.files.WholeFiles
 import java.io.File
-import java.nio.file.AtomicMoveNotSupportedException
-import java.nio.file.Files
-import java.nio.file.StandardCopyOption.ATOMIC_MOVE
-import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 import java.security.MessageDigest
 
 /** Opaque names only. A profile cannot name a resource outside the presentation directory. */
@@ -43,12 +40,11 @@ internal object PresentFiles {
         parent.mkdirs()
         val tmp = File.createTempFile("pending-", ".tmp", parent)
         try {
-            tmp.outputStream().use { it.write(bytes) }
-            try {
-                Files.move(tmp.toPath(), target.toPath(), REPLACE_EXISTING, ATOMIC_MOVE)
-            } catch (_: AtomicMoveNotSupportedException) {
-                Files.move(tmp.toPath(), target.toPath(), REPLACE_EXISTING)
+            tmp.outputStream().use {
+                it.write(bytes)
+                it.fd.sync()
             }
+            WholeFiles.place(tmp, target)
         } finally {
             tmp.delete()
         }

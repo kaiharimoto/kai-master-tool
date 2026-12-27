@@ -495,7 +495,8 @@ class CourseStudies(private val ai: AiState) {
             // Whatever was chosen since the study was begun, and however it came to go on (B225).
             if (overCodex) return block(course, CODEX)
             // Stopped by the model or the network: it waits, then goes on from the same part (after a restart too).
-            val wait = course.retryAt - System.currentTimeMillis()
+            // Never longer than it was ever set for: the clock may have stood ahead then, and been put right since.
+            val wait = (course.retryAt - System.currentTimeMillis()).coerceAtMost(StudyRetry.LONGEST_MS)
             if (wait > 0 && course.state == Course.State.STUDYING) {
                 line = course.note.ifBlank { "Waiting to go on." }
                 rest(wait)
@@ -1585,7 +1586,7 @@ class CourseStudies(private val ai: AiState) {
         // The day's pages are the account's, whichever course reads them (1.1.52: each course counted its own, so a second
         // course on the same day began from nothing).
         val (day, count) = profileLoads()
-        if (id?.let(::load)?.let { HumanPace.spent(it, now) } == true || (day == now / DAY_MS && count >= HumanPace.DAILY)) {
+        if (id?.let(::load)?.let { HumanPace.spent(it, now) } == true || HumanPace.spent(day, count, now)) {
             line = "Resting: it has read as many pages today as a person would. It goes on tomorrow."
             rest(HumanPace.untilTomorrow(now))
         }
@@ -1594,7 +1595,8 @@ class CourseStudies(private val ai: AiState) {
         lastLoad = System.currentTimeMillis()
         id?.let(::load)?.let { save(HumanPace.loaded(it, lastLoad)) }
         val today = lastLoad / DAY_MS
-        files.write(PACE, "$today ${if (profileLoads().first == today) profileLoads().second + 1 else 1}", whole = true)
+        val (kept, loads) = profileLoads()
+        files.write(PACE, if (HumanPace.counts(kept, today)) "$kept ${loads + 1}" else "$today 1", whole = true)
         return result
     }
 

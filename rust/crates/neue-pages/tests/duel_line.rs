@@ -4,7 +4,7 @@
 //! It is held that what a player answered or resolved is what they saw, that both tables are one once the line is still, and that
 //! no message ever names a card its reader has not seen.
 
-mod common;
+use neue_pages_common as common;
 
 use std::any::Any;
 use std::cell::RefCell;

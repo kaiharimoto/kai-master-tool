@@ -38,6 +38,9 @@ pub fn slot(at: i64) -> i64 {
 pub struct Writer {
     out: BufWriter<File>,
     last: i64,
+    /// How long the file is, and how long it was before the last picture, with that one's moment.
+    length: u64,
+    before: Option<(u64, i64)>,
     count: usize,
 }
 
@@ -46,7 +49,7 @@ impl Writer {
     pub fn new(path: &Path) -> io::Result<Self> {
         let mut out = BufWriter::with_capacity(1 << 16, File::create(path)?);
         out.write_all(&MAGIC)?;
-        Ok(Self { out, last: -1, count: 0 })
+        Ok(Self { out, last: -1, length: MAGIC.len() as u64, before: None, count: 0 })
     }
 
     /// How many are written.
@@ -57,18 +60,38 @@ impl Writer {
 
     /// `write(jpeg, atMs)`: kept when its slot is free, and whether it was: not when the camera is quicker than [`FPS`], nor
     /// when a late picture's moment comes before the last.
+    ///
+    /// One whose slot was taken by the picture before it is put into the next, and never further: pictures come two at a time
+    /// where a system runs its timers together, and one of each two was thrown away (B1071).
     pub fn write(&mut self, jpeg: &[u8], at: i64) -> io::Result<bool> {
-        let own = slot(at);
-        if own <= self.last {
+        let mut own = slot(at);
+        let mut at = at;
+        if own < self.last {
             return Ok(false);
+        }
+        if own == self.last {
+            own += 1;
+            at = own * 1_000 / FPS;
         }
         let length = u32::try_from(jpeg.len()).ok().filter(|_| jpeg.len() <= MOST_BYTES);
         let length = length.ok_or_else(|| io::Error::other(format!("a picture of {} bytes", jpeg.len())))?;
         self.out.write_all(&at.to_be_bytes())?;
         self.out.write_all(&length.to_be_bytes())?;
         self.out.write_all(jpeg)?;
+        self.before = Some((self.length, at));
+        self.length += HEAD + u64::from(length);
         (self.last, self.count) = (own, self.count + 1);
         Ok(true)
+    }
+
+    /// [`Writer::close`] for a take that ended at `end`: a picture put into the place after its own that lies past it is let go of.
+    /// No frame of the video ever asks for one there ([`render_plan::frames`]), in Kotlin's either, which keeps it in its file.
+    pub fn close_at(mut self, end: i64) -> io::Result<()> {
+        self.out.flush()?;
+        match self.before {
+            Some((length, at)) if at > end => self.out.get_ref().set_len(length),
+            _ => Ok(()),
+        }
     }
 
     /// Everything written in the file. Dropped without this, what is written of it is there and a failure is not said.

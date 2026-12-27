@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.ai
 
+import com.kaiharimoto.mastertool.core.ai.Unsent
 import com.kaiharimoto.mastertool.core.ai.crew.Routes
 import com.kaiharimoto.mastertool.core.ai.crew.Schedules
 import com.kaiharimoto.neue.ai.crew.CrewSchedules
@@ -126,9 +127,9 @@ object CliRun {
 
     /**
      * What the app itself keeps there since, by its path in Ai's folder: which desk this is, what the person said yes to on it,
-     * and what they last chose and saw. Deleted with the rest, a schedule would never run again.
+     * what they last chose and saw, and what is half written to Ai. Deleted with the rest, a schedule would never run again.
      */
-    val KEPT_IN_RUN = listOf(CrewSchedules.DESK_FILE, Schedules.CONFIRMED_PATH, RemoteDesk.LAST_MINUTES, Routes.SEEN_PATH)
+    val KEPT_IN_RUN = listOf(CrewSchedules.DESK_FILE, Schedules.CONFIRMED_PATH, RemoteDesk.LAST_MINUTES, Routes.SEEN_PATH, Unsent.PATH)
 
     private val swept = AtomicBoolean(false)
 

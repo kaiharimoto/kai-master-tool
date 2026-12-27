@@ -14,7 +14,7 @@ use neue_core::ai::memory::ai_memory::safe_id;
 use neue_core::ai::playbook::playbook::{self, Playbook};
 
 use super::outside::Outside;
-use crate::remote::{Files, kept};
+use crate::remote::{Files, kept, unknown};
 
 const DECIDED: &str = "That write is decided already.";
 
@@ -206,7 +206,8 @@ impl Reviews {
 
     /// Its writes, to be written again with more: one that is there and does not read is never taken for none.
     fn known(&self, conversation: &str) -> Result<Vec<CrewWrite>, String> {
-        Ok(core::read(kept(&*self.files, &core::path(conversation))?.as_deref()))
+        let path = core::path(conversation);
+        core::readable(kept(&*self.files, &path)?.as_deref()).ok_or_else(|| unknown(&path))
     }
 
     /// `of(conversation)`.

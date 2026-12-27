@@ -143,7 +143,7 @@ impl Sheet<'_> {
     fn actions(&self, mut all: Vec<Node>) -> Node {
         let first = all.remove(0).outside(vec![self.kit.flush_start()]);
         all.insert(0, first);
-        Node::row(0, Bias::CENTER, all)
+        self.kit.across(0, all)
     }
 
     fn flush(&self, node: Node) -> Node {

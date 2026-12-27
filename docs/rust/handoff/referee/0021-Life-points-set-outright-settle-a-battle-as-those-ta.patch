@@ -1,0 +1,63 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 04:46:02 +0000
+Subject: [PATCH 21/22] Life points set outright settle a battle as those taken
+ off do
+
+A person who answered the attack with "lp 5900" was dealt its damage once more by the search. Found by reviewer C, whose test this is.
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Sk61mS3JJ3FNqYVk5dA9Nt
+---
+ rust/crates/neue-core/src/duel/battle.rs   | 15 +++++++++++----
+ rust/crates/neue-core/tests/match_mends.rs | 13 +++++++++++++
+ 2 files changed, 24 insertions(+), 4 deletions(-)
+
+diff --git a/rust/crates/neue-core/src/duel/battle.rs b/rust/crates/neue-core/src/duel/battle.rs
+index e84d9e4346..f611524f5f 100644
+--- a/rust/crates/neue-core/src/duel/battle.rs
++++ b/rust/crates/neue-core/src/duel/battle.rs
+@@ -184,11 +184,18 @@ impl DuelBattle {
+         let (at, attack) = Self::unfought(game)?;
+         let o = Self::outcome(&game.state, &attack, catalog).filter(|o| !o.nothing())?;
+         // Life points the attacker's player takes off by hand are the battle's, whatever the number: its card may say another.
+-        let dealt = |e: &DuelEntry| {
+-            matches!(&e.action, DuelAction::Lp(l) if Some(l.seat) == o.damaged
+-                && ((e.seat == Some(attack.seat) && l.delta < 0) || l.delta == o.damage.wrapping_neg()))
++        let dealt = |i: usize, e: &DuelEntry| {
++            let DuelAction::Lp(l) = &e.action else { return false };
++            // "lp 5900" says as much as "lp -2100".
++            let by = match l.set {
++                None => Some(l.delta),
++                Some(set) => game.state_at(i).ok().and_then(|s| s.seat(l.seat).ok().map(|x| set.wrapping_sub(x.lp))),
++            };
++            let by = by.unwrap_or(0);
++            Some(l.seat) == o.damaged
++                && ((e.seat == Some(attack.seat) && by < 0) || by == o.damage.wrapping_neg())
+         };
+-        (!Self::by_hand(game, at).iter().any(|(_, e)| dealt(e))).then_some(o)
++        (!Self::by_hand(game, at).iter().any(|(i, e)| dealt(*i, e))).then_some(o)
+     }
+ 
+     /// The monster the newest attack finds face-down, once nothing is waited for: its battle turns it up, and neither seat
+diff --git a/rust/crates/neue-core/tests/match_mends.rs b/rust/crates/neue-core/tests/match_mends.rs
+index 9d17ec2710..4d9714c055 100644
+--- a/rust/crates/neue-core/tests/match_mends.rs
++++ b/rust/crates/neue-core/tests/match_mends.rs
+@@ -563,3 +563,16 @@ fn a_set_monster_is_turned_up_where_the_referee_passes_for_its_player() {
+     assert!(t.table(Some(0), &[pass], Some("Seat 1 passed.")).expect("a table that holds"));
+     assert!(t.state().card(target).is_some_and(|c| c.face_up()));
+ }
++
++/// Damage taken as life points set outright ("lp 5900") settles the battle as "lp -2100" does.
++#[test]
++fn a_battle_settled_by_life_points_set_is_not_fought_again() {
++    let mut sat = Sat::with([[PAWN_1500; 5], [KNIGHT_2100; 5]]);
++    let attacker = sat.monster(1, KNIGHT_2100, 2, CardPosition::FaceUpAtk);
++    sat.battle();
++    sat.by(Some(1), &[DuelAction::Attack(action::Attack { seat: 1, attacker, target: None })]);
++    sat.by(Some(0), &[DuelAction::Lp(action::Lp { seat: 0, delta: 0, set: Some(5900) })]);
++    let mut t = sat.table(CueKind::Play);
++    assert!(!MatchDoor::new(&mut t, 1, CueKind::Play, bench::kit()).settle());
++    assert_eq!(t.state().seats[0].lp, 5900);
++}

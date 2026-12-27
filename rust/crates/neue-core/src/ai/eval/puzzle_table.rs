@@ -487,7 +487,8 @@ impl PuzzleTable {
     pub fn step(&self, at: &Position, op: &str) -> Result<Position, String> {
         let thrown = |_: Thrown| REFUSED.to_string();
         let g = &at.game;
-        let with = Playing { catalog: &PuzzleCatalog, secret: g.header.seed, shortcuts: None, guess: None };
+        let with =
+            Playing { catalog: &PuzzleCatalog, secret: g.header.seed, shortcuts: None, guess: None, over: false };
         let plan = combos::plan(&g.state, YOU, &[op.to_string()], with).map_err(thrown)?;
         if let Some(why) = plan.problem {
             return Err(why);

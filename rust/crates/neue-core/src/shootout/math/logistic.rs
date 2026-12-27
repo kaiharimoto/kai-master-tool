@@ -1,12 +1,12 @@
 //! `core/shootout/math/Logistic.kt`: the logistic curve every value is read through, and the normal quantiles of the
 //! reported ranges.
 //!
-//! `exp` and `ln` are [`super::everywhere`]'s, the same number on every system, where Kotlin's are the JVM's `Math`: the two
+//! `exp` and `ln` are [`crate::everywhere`]'s, the same number on every system, where Kotlin's are the JVM's `Math`: the two
 //! may differ in the last place, so the lanes hold these within a tolerance (`docs/rust/R4.md`).
 //!
 //! Parity lane: `shootout-math`.
 
-use crate::shootout::math::everywhere::{exp, ln};
+use crate::everywhere::{exp, ln};
 
 /// `Logistic`: a hand's value is a log-odds, its win chance the curve at that value (Phase S §2).
 pub struct Logistic;

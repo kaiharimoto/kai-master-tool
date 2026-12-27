@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.kaiharimoto.mastertool.core.ai.AiSession
 import com.kaiharimoto.mastertool.core.ai.ChatTurn
+import com.kaiharimoto.mastertool.core.ai.crew.CrewSnapshot
 import com.kaiharimoto.mastertool.core.ai.crew.Roles
 import com.kaiharimoto.mastertool.core.ai.crew.Schedule
 import com.kaiharimoto.mastertool.core.ai.crew.Schedules
@@ -71,6 +72,8 @@ class CrewSchedules(private val ai: AiState, private val crews: Crews) {
         if (started || !crews.here) return
         started = true
         scope.launch {
+            // Before any new run takes the place of a schedule's last one.
+            runCatching { owed() }.onFailure { DiagnosticLog.note("schedules", "a report that is owed could not be looked for: ${DiagnosticLog.fault(it)}") }
             // not ambient: off the frame thread: the schedules' minute tick, writing only when a schedule is due
             while (true) {
                 runCatching { tick(System.currentTimeMillis()) }.onFailure { DiagnosticLog.note("schedules", "the minute's look failed: ${DiagnosticLog.fault(it)}") }
@@ -149,6 +152,22 @@ class CrewSchedules(private val ai: AiState, private val crews: Crews) {
     suspend fun pause(id: String, paused: Boolean) = lock.withLock { write(toChange().map { if (it.id == id) it.copy(paused = paused) else it }) }
 
     /**
+     * The deck [deckId] was deleted (B1304): this desk's schedules on it alone are paused, or each would go on beginning a paid
+     * run on a deck that is not there. Whether any was.
+     */
+    suspend fun losesDeck(deckId: String): Boolean = lock.withLock {
+        fun its(s: Schedule) = !s.paused && s.desk == desk && s.profile.studies(deckId)
+        try {
+            if (read().none(::its)) return@withLock false
+            write(toChange().map { if (its(it)) it.copy(paused = true) else it })
+            true
+        } catch (e: java.io.IOException) {
+            DiagnosticLog.note("schedules", "a schedule of a deck that is gone could not be paused: ${DiagnosticLog.fault(e)}")
+            false
+        }
+    }
+
+    /**
      * Deleting is the person's: Settings' Delete is the only caller. Its yes goes first (B753), so that the same schedule
      * brought back by a sync asks again, and one that could not be deleted runs no more until it is confirmed.
      */
@@ -198,17 +217,43 @@ class CrewSchedules(private val ai: AiState, private val crews: Crews) {
         crews.reviews.begunHere(conversation)
         crews.begin(conversation, s.profile)
         val spawned = crews.spawn(null, conversation, Roles.SCOUT, s.brief, null, mode = AiSession.MODE_CHAT, connection = ai.prefs.connection)
-        val task = spawned.task ?: run {
+        spawned.task ?: run {
             DiagnosticLog.event("Schedule ${s.id} could not start: ${spawned.refused}")
             return
         }
         // No conversation answers above it: its run is over when its agent ends.
         crews.of(conversation).rootDone()
-        scope.launch {
-            val v = crews.of(conversation).wait(listOf(task), all = true, timeoutMs = WAIT_MS).firstOrNull()
-            val words = v?.report?.ifBlank { null } ?: v?.why?.ifBlank { null } ?: "The run ended without a report."
-            val kept = ai.files.loadSession(conversation) ?: return@launch
-            ai.files.saveSession(kept.copy(turns = kept.turns + ChatTurn.assistant(words), updatedAt = System.currentTimeMillis()))
+        scope.launch { report(conversation) }
+    }
+
+    /** [conversation]'s report, kept in it when its agent ends. One that never came in this run of the app is still owed. */
+    private suspend fun report(conversation: String) {
+        // One whose run is over, or that has no swarm at all, is not opened again: that would begin another.
+        val left = withContext(Dispatchers.IO) { runCatching { crews.left(conversation) } }.getOrElse { why ->
+            DiagnosticLog.note("schedules", "$conversation: its swarm's log could not be read, so its report waits: ${DiagnosticLog.fault(why)}")
+            return
+        }
+        val words = (if (left == null || left.over) Schedules.report(left ?: CrewSnapshot()) else crews.of(conversation).until(WAIT_MS, Schedules::report)) ?: return
+        withContext(Dispatchers.Main) {
+            // The panel's own copy where it is open there: kept beside it, the next save of the panel's would write over it.
+            val open = ai.session?.takeIf { it.id == conversation }
+            val next = Schedules.reported(open ?: ai.stored(conversation) ?: return@withContext, words, System.currentTimeMillis())
+            if (open != null) ai.commit(next) else ai.save(next)
+        }
+    }
+
+    /**
+     * The reports the app closed before (B476): a run whose conversation holds its brief alone is waited for again, once what the
+     * app closed under is taken up, or told at once where its swarm's log has the end.
+     */
+    internal suspend fun owed() {
+        val mine = read().filter { it.desk == desk && it.lastConversation.isNotBlank() }.map { it.lastConversation }
+        val owed = withContext(Dispatchers.IO) { mine.filter { c -> ai.files.loadSession(c)?.let(Schedules::owed) == true } }
+        owed.forEach { c ->
+            scope.launch {
+                crews.takenUp.await()
+                report(c)
+            }
         }
     }
 

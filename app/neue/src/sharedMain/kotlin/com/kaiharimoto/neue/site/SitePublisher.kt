@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.site
 
+import com.kaiharimoto.mastertool.core.files.writeWhole
 import java.security.MessageDigest
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -104,7 +105,7 @@ class SitePublisher(private val h: NeueHolders) {
     private fun save(s: SiteState) {
         state = s
         val text = SitePublish.write(s)
-        runCatching { file.parentFile?.mkdirs(); file.writeText(text) }
+        runCatching { file.writeWhole(text) }
             .onFailure { DiagnosticLog.event("the site's state could not be written: ${it.javaClass.simpleName}") }
     }
 

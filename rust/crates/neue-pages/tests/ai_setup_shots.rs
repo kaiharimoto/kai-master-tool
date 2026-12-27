@@ -2,7 +2,7 @@
 //! panel. Ai's live faces are set aside: they move by themselves. Linux only: the references are Linux's text.
 #![cfg(target_os = "linux")]
 
-mod common;
+use neue_pages_common as common;
 
 use common::compare;
 use common::decks::shots_of;

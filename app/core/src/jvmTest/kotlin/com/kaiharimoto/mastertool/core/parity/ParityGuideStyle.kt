@@ -93,7 +93,9 @@ internal object ParityGuideStyle {
             "sub(frac(1, 2), binom(3, 4)) * 2", "(a, b)", "(a", "a)", "a, b", "a) b", "((x))", "(frac(1, 2))", "xfrac(1, 2)", "2frac(1, 2)", "\u00e9frac(1, 2)", "_sub(a, b)", "a >= b <= c ~= d != e", "- 3", "-3", "a - b", "a -b", "a * b", "- - a", ")", "(1,234)", "(1,2)", "(a,)", "frac(\u0661,\u0662\u0663\u0664, 2)",
             "\ud83c\udccffrac(1", "F + 2R = N", "sum(a, b, frac(1, 2)) + sub(c, d)", "frac((a, b), 2)", " ", "1,234,567", "frac(1,234,567, 8)", "(x) (y)", "frac(1, 2)frac(3, 4)",
         )
-        case(cases, "formulas", "math", texts + ParityStir.texts("formulas", texts, listOf("frac(", "binom(", "sum(", "sub(", "(", ")", ", ", ",", " + ", " >= ", "~=", "1,234", "x", "_", "=", "!", " ", "*"))) { t ->
+        // Past the deepest that is read, by brackets and by functions.
+        val deep = listOf("(".repeat(300) + "x" + ")".repeat(300), "sub(".repeat(300) + "x", "frac(1, ".repeat(400))
+        case(cases, "formulas", "math", texts + ParityStir.texts("formulas", texts, listOf("frac(", "binom(", "sum(", "sub(", "(", ")", ", ", ",", " + ", " >= ", "~=", "1,234", "x", "_", "=", "!", " ", "*")) + deep) { t ->
             buildJsonObject {
                 put("check", opt(BookMath.check(t))); put("plain", BookMath.plain(t)); put("symbols", BookMath.symbols(t))
                 try { put("tree", node(BookMath.parse(t))) } catch (f: BookMath.Fault) { put("at", f.at) }

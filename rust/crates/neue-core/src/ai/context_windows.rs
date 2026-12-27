@@ -13,6 +13,7 @@ use crate::kotlin::{self, regex::Regex};
 use super::chat::{AiSession, Part, Role};
 use super::compaction;
 use super::memory::memory_budget;
+use super::operator_words;
 use super::tool_spec::ToolSpec;
 use super::{double_to_long, long_to_double};
 
@@ -207,6 +208,22 @@ pub struct Hit {
     pub excerpt: String,
     /// How many of the query's words it holds.
     pub score: i32,
+    /// Whose words these are where they stand in the person's place and are not theirs ([`super::chat::ChatTurn::by`]), else empty.
+    pub by: String,
+}
+
+impl Hit {
+    /// `speaker`: who said it, as Ai is told. Never the person for words another put in their place (a cue, a schedule,
+    /// Claude's).
+    #[must_use]
+    pub fn speaker(&self) -> &'static str {
+        match (self.by.as_str(), self.who) {
+            (operator_words::BY, _) => "Claude",
+            ("", Role::User) => "the person",
+            ("", _) => "you",
+            _ => "the app",
+        }
+    }
 }
 
 /// `Recall.placeIn(text, at)`: where the place `at` of `text` in lower case is in `text` itself. A letter may be longer in
@@ -264,6 +281,13 @@ pub fn recall(sessions: &[AiSession], query: &str, limit: usize) -> Vec<Hit> {
                 let start = usize::try_from((first - 100).max(0)).unwrap_or(0);
                 let end = usize::try_from(first + 260).unwrap_or(0).min(units.len());
                 let excerpt = super::text_of(&units[start..end]).replace('\n', " ");
+                let by = if who != Role::User || mine.contains(&text) {
+                    String::new()
+                } else if operator_words::is_led(&text) {
+                    operator_words::BY.to_string()
+                } else {
+                    t.by.clone()
+                };
                 hits.push(Hit {
                     session: s.id.clone(),
                     title: s.title.clone(),
@@ -271,6 +295,7 @@ pub fn recall(sessions: &[AiSession], query: &str, limit: usize) -> Vec<Hit> {
                     who: if mine.contains(&text) { Role::User } else { who },
                     excerpt: kotlin::trim(&excerpt).to_string(),
                     score: found,
+                    by,
                 });
             }
         }

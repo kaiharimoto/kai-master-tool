@@ -76,7 +76,7 @@ class KeyTriedTest {
         }
         // Google refuses with a 400, its error in a list of one.
         answering(400, """[{"error":{"code":400,"message":"API key not valid."}}]""") { assertEquals("That key did not work: HTTP 400: API key not valid.", tried(it)) }
-        answering(503, """{"error":{"message":"Overloaded"}}""") { assertEquals("Could not reach 127.0.0.1: HTTP 503: Overloaded", tried(it)) }
+        answering(503, """{"error":{"message":"Overloaded"}}""") { assertEquals("Could not reach 127.0.0.1: HTTP 503: Overloaded. The provider cannot answer just now: try again in a few minutes.", tried(it)) }
         val port = ServerSocket(0).use { it.localPort }
         assertTrue(tried("http://127.0.0.1:$port/v1").startsWith("Could not connect to 127.0.0.1: the network did not answer."))
         // Anthropic's library says only that the request failed, and why under it.

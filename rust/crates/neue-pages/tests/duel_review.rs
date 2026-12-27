@@ -1,7 +1,7 @@
 //! The misplay finder on the duel page: a replay's decisions weighed off the frame's thread, marked on its timeline and said where
 //! it stands; what a seat has not seen kept from it; the chart of the months; and Ai's own mistakes taught to its playbook.
 
-mod common;
+use neue_pages_common as common;
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -374,12 +374,43 @@ fn lessons_are_offered_only_where_they_are_ais_and_may_be_read() {
 
 #[test]
 fn a_phone_has_room_for_all_of_it() {
-    let judged = one(6, 1, "person", "BLUNDER", "");
-    let mut t = reviewed(Form::Phone { tall: true }, (1080, 2400), 2.625, &judged, 0);
-    t.duels(|d, _| d.seek(7));
-    for (press, at) in t.window.hands.page.presses() {
-        if press.name.starts_with("duel:replay:") {
-            assert!(at[2] <= 1080.5 && at[2] > at[0] + 1.0, "{} {at:?}", press.name);
+    // 411 and 360 dp, the letters their own size and a third larger; Teach Ai is there with what Ai did wrong.
+    for (wide, letters) in [(1_080, 1.0), (1_080, 1.3), (945, 1.0), (945, 1.3)] {
+        let mut t = reviewed(Form::Phone { tall: true }, (wide, 2400), 2.625, &of_ais(), 0);
+        t.duels(|d, app| {
+            app.font_scale = letters;
+            d.seek(7);
+        });
+        let presses = t.window.hands.page.presses();
+        let bar: Vec<_> = presses.iter().filter(|(p, _)| p.name.starts_with("duel:replay:")).collect();
+        assert!(bar.iter().any(|(p, _)| p.name == "duel:replay:solve") && bar.len() > 10, "{}", bar.len());
+        for (press, at) in bar {
+            let room = at[2] <= wide as f32 + 0.5 && at[2] - at[0] > 40.0;
+            assert!(room, "{wide}, letters {letters}: {} {at:?}", press.name);
+        }
+    }
+}
+
+/// Close was the last of a row that held too much: nothing else on the page closes a replay (B237).
+#[test]
+fn every_control_of_the_bar_is_whole_in_a_small_window() {
+    let across = |wide: i32, letters: f32| -> Vec<(String, f32, f32)> {
+        let mut t = reviewed(Form::Desk, (wide, 720), 1.0, &of_ais(), 0);
+        t.duels(|d, app| {
+            app.font_scale = letters;
+            d.seek(7);
+        });
+        let presses = t.window.hands.page.presses();
+        let of_bar = presses.into_iter().filter(|(p, _)| p.name.starts_with("duel:replay:"));
+        of_bar.map(|(p, at)| (p.name.clone(), at[2] - at[0], at[2])).collect()
+    };
+    let large = across(1_920, 1.0);
+    assert!(large.len() > 14, "{large:?}");
+    for (wide, letters) in [(1_024, 1.0), (1_100, 1.0), (1_300, 1.0), (1_024, 1.3), (1_300, 1.3), (1_700, 1.3)] {
+        for ((name, now, right), (_, whole, _)) in across(wide, letters).iter().zip(&large) {
+            let timeline = name == "duel:replay:timeline";
+            assert!(timeline || now + 1.0 >= *whole, "{wide} dp, letters {letters}: {name} is {now} of {whole}");
+            assert!(*right <= wide as f32, "{wide} dp, letters {letters}: {name} ends at {right}");
         }
     }
 }

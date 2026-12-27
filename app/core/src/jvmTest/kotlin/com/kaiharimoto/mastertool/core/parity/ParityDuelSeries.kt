@@ -157,7 +157,7 @@ internal object ParityDuelSeries {
     })
 
     /** A verdict without its p, which passes through ln and exp and is `search-ratings`' to hold: cut out of the words. */
-    private fun verdict(v: PlayerSeries.Verdict?): JsonElement = v?.let { buildJsonObject { put("counts", "${it.ahead} ${it.behind} ${it.even} ${it.pass}"); put("bar", bits(it.bar)); put("words", it.words.replace("p ${it.p};", "p;")) } } ?: JsonNull
+    private fun verdict(v: PlayerSeries.Verdict?): JsonElement = v?.let { buildJsonObject { put("counts", "${it.ahead} ${it.behind} ${it.even} ${it.pass}"); put("bar", bits(it.bar)); put("words", it.words) } } ?: JsonNull
 
     private fun series(): ParityLane = ParityLane(
         "match-series",

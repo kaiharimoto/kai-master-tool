@@ -61,9 +61,11 @@ data class ZenStage(val scale: Float, val dx: Float, val dy: Float) {
             windowHeight: Float,
             fillWidth: Float = 0.72f,
             fillHeight: Float = 0.8f,
+            /** The least it is drawn at, so wide gaps do not make the cards tiny; a deck that is itself past the window has none. */
+            least: Float = 0.6f,
         ): ZenStage {
             if (deckWidth <= 0f || deckHeight <= 0f || windowWidth <= 0f || windowHeight <= 0f) return NONE
-            val scale = min(windowWidth * fillWidth / deckWidth, windowHeight * fillHeight / deckHeight).coerceIn(0.6f, 2.2f)
+            val scale = min(windowWidth * fillWidth / deckWidth, windowHeight * fillHeight / deckHeight).coerceIn(least, 2.2f)
             val cx = deckLeft + deckWidth / 2f
             val cy = deckTop + deckHeight / 2f
             return ZenStage(scale, windowWidth / 2f - cx, windowHeight / 2f - cy)

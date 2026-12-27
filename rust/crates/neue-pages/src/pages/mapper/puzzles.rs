@@ -332,7 +332,7 @@ impl Dialog for SavePuzzle {
                 let on = n == self.count;
                 kit.chosen_word(&n.to_string(), on, on).pressing(Press::new(format!("{COUNT}{n}")))
             };
-            let row = Node::row(0, Bias::CENTER, (1..=5).map(one).collect()).outside(vec![kit.flush_start()]);
+            let row = kit.across(0, (1..=5).map(one).collect()).outside(vec![kit.flush_start()]);
             form.push(Node::column(0, Bias::START, vec![kit.label("At least", false), row]));
         }
         form.push(kit.words("What the search will know of their cards is what you see of them now.", false, true));

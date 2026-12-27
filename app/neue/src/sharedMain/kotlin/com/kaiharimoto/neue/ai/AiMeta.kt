@@ -37,6 +37,10 @@ import kotlinx.serialization.json.JsonObject
 import java.time.LocalDate
 import kotlin.coroutines.resume
 
+/** What notes said that [now] took the place of, for the answer: they may be the person's, and there is no Undo for them (B1312). */
+internal fun replaced(was: String, now: String?): String =
+    if (now == null || was.isBlank() || was == now) "" else "\nThe notes before, which these took the place of: “$was”. If the person wrote them, put back what should stay."
+
 /** What a meta tool answered: for the model, for the chat, and whether it failed. */
 internal class MetaAnswer(
     val content: String,
@@ -85,6 +89,8 @@ internal class AiMeta(private val h: NeueHolders, private val ai: AiState) {
             val s = h.deps.deckRepository.byId(id) ?: return fail("No deck $id.")
             Triple(s.entry.name, s.entry.deck, DeckGroupsCodec.read(s.extended).groups)
         }
+        // With no pool nothing of it can be told, and each card would be a problem (B1014).
+        state.unjudged(deck)?.let { return fail("“$name” is not checked yet: $it. Try again once the cards are here.") }
         return MetaAnswer("“$name”\n" + DeckAnalysis.describe(deck, index::byId, state.format, groups, state.rulesInForce, state.today), "Analysed “$name”")
     }
 
@@ -466,6 +472,7 @@ internal class AiMeta(private val h: NeueHolders, private val ai: AiState) {
             FieldLegality.formatOf(format) ?: Format.TCG,
         )
         val issues = runCatching { rules.validate(deck, index::byId, day) }.getOrNull()
+        val waits = state.unjudged(deck)
         val names = h.field.archived()
         val kept = names.mapNotNull(FieldArchive::key).filter { it.format.equals(format.name, ignoreCase = true) }.sortedByDescending { it.day }
         val nearest = FieldArchive.pick(names, day, format.name)
@@ -483,6 +490,8 @@ internal class AiMeta(private val h: NeueHolders, private val ai: AiState) {
             }
             rules.note?.let { appendLine(it) }
             if (deck.main.isEmpty()) appendLine("“$name” has no Main Deck to check.")
+            // Every card would be one nobody knows (B1014).
+            else if (waits != null) appendLine("“$name” is not checked yet: $waits.")
             else if (issues == null) appendLine("“$name” could not be checked as of that day.")
             else if (issues.isLegal) appendLine("“$name” was legal that day.")
             // The list's name stays in its envelope above: here it is "that list".

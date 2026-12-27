@@ -194,7 +194,7 @@ pub fn gather(app: &mut App, p: &Presentation, kind: &str, base: ModuleInput) ->
 
 /// The library's deck a presentation was made from, while it is there.
 fn stored(app: &App, deck: Option<&DeckSnapshot>) -> Option<neue_store::decks::StoredDeck> {
-    neue_store::decks::by_id(app.library.as_ref()?, deck?.deck_id.as_deref()?).ok()?
+    neue_store::decks::by_id(app.library.as_deref()?, deck?.deck_id.as_deref()?).ok()?
 }
 
 /// Prep's document, what was typed a moment ago with it.

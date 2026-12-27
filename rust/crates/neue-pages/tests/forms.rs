@@ -2,7 +2,7 @@
 //! gives a finger's page, a phone lying down, and an upright phone's dock under the deck, with the finger's taps that
 //! move it and give the search the keys.
 
-mod common;
+use neue_pages_common as common;
 
 use common::hands::Hands;
 use neue_core::layout::pane_budget;
