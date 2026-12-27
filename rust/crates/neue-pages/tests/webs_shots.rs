@@ -4,7 +4,7 @@
 //! studio has yet to draw is named in [`NOT_DRAWN`]. Linux only: the references are Linux's text.
 #![cfg(target_os = "linux")]
 
-use neue_pages_common as common;
+mod common;
 
 use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicUsize, Ordering};

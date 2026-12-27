@@ -1,14 +1,12 @@
 package com.kaiharimoto.neue.ai
 
 import com.kaiharimoto.mastertool.core.ai.seminar.Seminar
-import com.kaiharimoto.neue.Note
 import com.kaiharimoto.neue.seminar.Seminars
 import com.kaiharimoto.mastertool.core.ai.DeckLearning
 import com.kaiharimoto.neue.platform.Platform
 
 import com.kaiharimoto.mastertool.core.ai.report.book.BookNotes
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import com.kaiharimoto.mastertool.core.ai.AgentLoop
 import com.kaiharimoto.mastertool.core.ai.AiSession
@@ -81,10 +79,6 @@ private fun AiState.snapshot(): Map<String, String?> {
     return paths.associateWith { path -> try { files.readToChange(path) } catch (e: UnreadableFile) { UNREAD } }
 }
 
-/** [path] was written since the person opened it, and what they typed cannot be laid beside that. */
-class ChangedMeanwhile(path: String) :
-    UnreadableFile(path, said = "$path was changed since you opened it, so yours was not written over that. Copy your words, open it again and put them in.")
-
 /** What a snapshot holds for a file that could not be read when it was taken: no text any file has. */
 private const val UNREAD = "\u0000unread"
 
@@ -102,16 +96,7 @@ private fun bothRead(before: Map<String, String?>, after: Map<String, String?>):
 fun AiState.saveByHand(path: String, loaded: String?, text: String) {
     val isMemory = path.endsWith(".md") && !Skills.isPath(path)
     val now = files.readToChange(path)
-    // A skill is one piece of writing: two changes to it are not laid together, so the later one is stopped and said (B1314).
-    if (!isMemory && now != null && now != loaded) throw ChangedMeanwhile(path)
-    // One the person cleared is a line break and not nothing: sync takes a file with nothing in it for one a power cut left (B1265).
-    files.write(path, (if (isMemory) MemoryReview.merge(loaded, now, text) else text).ifEmpty { "\n" })
-    notedByHand(path, loaded, text)
-}
-
-/** The person's change of [path], [loaded] to [text], made on the "before" of a run under review too, if there is one. */
-internal fun AiState.notedByHand(path: String, loaded: String?, text: String) {
-    val isMemory = path.endsWith(".md") && !Skills.isPath(path)
+    files.write(path, if (isMemory) MemoryReview.merge(loaded, now, text) else text)
     val baseline = tuneBefore?.takeIf { it[path] != UNREAD } ?: return
     tuneBefore = baseline + (path to if (isMemory) MemoryReview.merge(loaded, baseline[path], text) else text)
 }
@@ -506,8 +491,6 @@ internal fun AiState.dropReviewsOf(its: Set<String>) {
     fun List<MemoryChange>?.only() = this != null && all { it.path in its }
     reviewsUnder.removeAll { it.changes.only() }
     if (review.only()) nextReview()
-    // A lesson not left yet would list them all as taken out by it.
-    tuneBefore = tuneBefore?.minus(its)
 }
 
 /**
@@ -604,9 +587,8 @@ internal inline fun <T : Any> AiState.orSaid(does: () -> T): T? = try {
  * says how many things were remembered, with Undo. No skills: the pass runs with no
  * one watching, and a skill changes how Ai does a whole kind of task, so skills are
  * written in a conversation, where the person sees it (and is asked over one of the
- * app's). Only for conversations long enough to teach something, only on an API
- * connection (a CLI would run a whole session for it), and never one that read from
- * outside the app ([mayReadBack]).
+ * app's). Only for conversations long enough to teach something, and only on an API
+ * connection (a CLI would run a whole session for it).
  */
 internal fun AiState.reflect(finished: AiSession) {
     if (AiState.PHASE < 3 || finished.mode != AiSession.MODE_CHAT) return
@@ -637,9 +619,7 @@ internal fun AiState.reflect(finished: AiSession) {
         "low",
     )
     backgroundJobs.removeAll { it.isCompleted }
-    val about = stood?.takeIf { it.first == finished.id }?.second
-    backgroundJobs += scope.launch(ReadBack(about)) {
-        if (!withContext(Dispatchers.IO) { mayReadBack(finished) }) return@launch
+    backgroundJobs += scope.launch {
         // Only what it was offered answers: a tool it names anyway is refused, not run.
         val names = allowed.map { it.name }.toSet()
         // Only what its own calls changed is its (1.0.98, the red team): each memory write measured on its own, so a
@@ -716,33 +696,6 @@ fun AiState.forgetDeckLearning(deckId: String) {
     DeckLearning.outside(deckId).forEach { File(Platform.dataDir, it).delete() }
 }
 
-/** Whether the library has no deck [deckId]; one that cannot be read is not taken for gone. */
-internal suspend fun AiState.deckIsGone(deckId: String): Boolean = try {
-    h.deps.deckRepository.byId(deckId) == null
-} catch (c: CancellationException) {
-    throw c
-} catch (_: Exception) {
-    false
-}
-
-/**
- * The deck [deckId] was deleted, whoever did (B1303): an answer in a conversation that is about that deck to its end — a lesson, its
- * guide being written — is paid for no further, nor is a crew that the person started on that deck alone, and a schedule of one
- * is paused (B1304).
- */
-suspend fun AiState.losesDeck(deckId: String) {
-    val on = if (crews.here) crews.studying(deckId) else emptySet()
-    val about = session?.takeIf { (it.pinsGuide && it.deckId == deckId) || it.id in on }
-    val ends = running && about != null
-    if (ends) stop()
-    val working = on.filter { it in crews.working }
-    on.forEach(crews::stop)
-    val paused = crews.here && crews.schedules.losesDeck(deckId)
-    val called = about?.takeIf { it.pinsGuide }?.deckName.orEmpty().ifBlank { "the deck" }.let { if (it == "the deck") it else "“$it”" }
-    if (ends || working.isNotEmpty()) h.neue.note = Note("${name} stopped: $called was deleted.")
-    else if (paused) h.neue.note = Note("A schedule was paused: the deck it studies was deleted.")
-}
-
 /** Memory, skills and conversations deleted; the connections stay. */
 fun AiState.forgetEverything() {
     stop()
@@ -753,7 +706,6 @@ fun AiState.forgetEverything() {
     // Every crew stopped and let go, this desk's schedules out of the synced list, before the folders are emptied.
     if (crews.here) crews.forget()
     files.forgetEverything()
-    unsent.forgetAll()
     session = null
 }
 

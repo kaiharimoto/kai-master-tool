@@ -1,1 +1,0 @@
-{"header":{"id":"walk-question","seed":7,"seats":[{"name":"You","main":[900000025,900000028,900000031,900000055,900000028,900000031]},{"name":"Nobody"}],"solo":true,"handSize":0},"entries":[{"i":0,"action":{"t":"move","uid":1,"to":{"t":"pile","seat":0,"kind":"HAND"},"how":"place"}},{"i":1,"action":{"t":"phase","phase":"MAIN1"}}]}

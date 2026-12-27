@@ -3,13 +3,10 @@
 //! long as the near seat has seen none of them, the two windows are one: to the pixel, in every word said, shown, read aloud or
 //! by the pointer. What the seat across did while the table was turned to them is held to the same.
 
-use neue_pages_common as common;
-
-use std::cell::RefCell;
-use std::rc::Rc;
+mod common;
 
 use common::table::{NAMES, Table, clock_at};
-use neue_core::ai::chat::{AiSession, MODE_CHAT, MODE_DUEL, ToolUse};
+use neue_core::ai::chat::ToolUse;
 use neue_core::duel::action::{self, DuelAction};
 use neue_core::duel::fork::DuelFork;
 use neue_core::duel::log::{DuelHeader, SeatSetup};
@@ -17,12 +14,10 @@ use neue_core::duel::state::PileKind;
 use neue_core::duel::text::spotlight::Mode;
 use neue_core::duel::verbs::DuelVerb;
 use neue_core::duel::view::DuelSight;
-use neue_core::json::{Element, Object};
-use neue_pages::ai::face::hold_still;
 use neue_pages::builder::Form;
 use neue_pages::desk::Button;
 use neue_pages::pages::duel::duels::{Aim, Duels};
-use neue_pages::tools::{Answer, Caller, Desk, Group, Host, Reply};
+use neue_pages::tools::{Caller, Host};
 use skia_safe::{Color, surfaces};
 
 /// Chance that can be had again: xorshift.
@@ -635,70 +630,4 @@ fn the_box_shuts_as_the_table_is_turned() {
     assert!(t.everything().iter().any(|w| w.contains("Your hand") && w.contains(&name)));
     t.duels(|d: &mut Duels, app| d.swap(app));
     assert!(!t.everything().iter().any(|w| w.contains(&name)));
-}
-
-/// What it sees is told by the line that says it looked, and only where that line is in the duel's log and its file.
-#[test]
-fn a_look_at_hidden_cards_is_told_only_where_it_is_written() {
-    const LOOK: &str = r#"{"what": "their_hand", "reason": "to see"}"#;
-    let mut t = dealt_to(SCREENS[0], 0, "Trap Card", 0);
-    t.window.hands.app.update_settings(|s| s.duel.ai_knowledge = "auto".into());
-    let held = t.hand(0).first().map(|uid| t.name(*uid)).expect("a card");
-    let cursor = |t: &Table| t.duel().game.as_ref().expect("a duel").cursor;
-    let refused = |t: &mut Table, why: &str| {
-        let (said, summary, failed) = asks(t, "duel_peek", LOOK);
-        assert!(failed && said.contains(why) && !said.contains(&held) && !summary.contains(&held), "{said}");
-    };
-    let before = cursor(&t);
-    let (said, _, failed) = asks(&mut t, "duel_peek", LOOK);
-    assert!(!failed && said.contains(&held) && cursor(&t) == before + 1, "{said}");
-    // With a replay open the line would be the replay's.
-    let game = t.duel().game.clone().expect("a duel");
-    t.duels(|d, _| assert!(d.open_game("an old one", &game)));
-    refused(&mut t, "A replay is open");
-    assert_eq!(cursor(&t), before + 1);
-    t.duels(|d, _| d.close_replay());
-    // A folder stands where the duel's file goes.
-    let file = t.window.dir.path().join("data").join("duel").join("current.json");
-    std::fs::remove_file(&file).expect("gone");
-    std::fs::create_dir_all(file.join("in the way")).expect("made");
-    refused(&mut t, "could not be kept");
-}
-
-/// A search that writes down what the panel says as it is made, and names what it looked for as found.
-struct Finds(Rc<RefCell<String>>);
-
-impl Group for Finds {
-    fn answer(&mut self, desk: &mut Desk<'_>, name: &str, i: &Object) -> Option<Reply> {
-        let query = i.get("query").and_then(Element::content).filter(|_| name == "search_cards")?;
-        *self.0.borrow_mut() = desk.talk.working.clone().unwrap_or_default();
-        Some(Answer::ok("found", format!("Found {query}")).into())
-    }
-}
-
-/// What it looks for and what it found may name a card of its hand: said beside its work only where its thinking is shown.
-#[test]
-fn what_it_works_at_names_no_card_at_the_table() {
-    for (mode, thinking, shows) in [(MODE_DUEL, true, true), (MODE_DUEL, false, false), (MODE_CHAT, false, true)] {
-        let mut t = dealt_to(SCREENS[0], 1, "Trap Card", 0);
-        let held = t.hand(1).first().map(|uid| t.name(*uid)).expect("a card");
-        let line = Rc::new(RefCell::new(String::new()));
-        let app = &mut t.window.hands.app;
-        hold_still(app, false);
-        app.update_settings(|s| (s.duel.ai_thinking, s.ai.persona, s.rail_pinned) = (thinking, "chessy".into(), true));
-        app.with(|host: &mut Host, _| {
-            host.join(Box::new(Finds(line.clone())));
-            host.talk.session = Some(AiSession { mode: mode.into(), ..AiSession::new("s") });
-        });
-        t.still();
-        asks(&mut t, "search_cards", &format!(r#"{{"query": "{held}"}}"#));
-        assert_eq!(line.borrow().contains(&held), shows, "{mode}: {line:?}");
-        // Chessy's copy says it beside the page it is done on.
-        assert_eq!(t.window.mentions(&format!("Found {held}")), shows, "{mode}: {:?}", t.window.said());
-        assert!(
-            shows || (*line.borrow() == "Searching cards" && t.window.mentions("Done")),
-            "{line:?} {:?}",
-            t.window.said()
-        );
-    }
 }

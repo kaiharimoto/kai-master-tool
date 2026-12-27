@@ -39,17 +39,7 @@ object CameraFrames {
     fun slot(atMs: Long, fps: Int = FPS): Long = (atMs * fps + 500) / 1000
 
     /**
-     * The slot a picture taken at [atMs] is put in after the one in [last], or null when it is not kept: the camera was quicker
-     * than [fps], or its moment comes before the last. One whose slot was taken by the picture before it goes into the next, and
-     * never further: where a system runs its timers together pictures come in twos, and one of each two was thrown away (B1071).
-     */
-    fun place(atMs: Long, last: Long, fps: Int = FPS): Long? {
-        val own = slot(atMs, fps)
-        return if (own > last) own else (own + 1).takeIf { own == last }
-    }
-
-    /**
-     * Pictures written into [file] as a take records. One there is no slot for ([place]) — the camera was quicker than [fps],
+     * Pictures written into [file] as a take records. A picture whose slot is taken — the camera was quicker than [fps],
      * or a late picture's moment comes before the last — is not kept ([wants] says so first, so it is never encoded).
      */
     class Writer(file: File, private val fps: Int = FPS) : Closeable {
@@ -63,16 +53,17 @@ object CameraFrames {
 
         /** Whether a picture taken at [atMs] would be kept. */
         @Synchronized
-        fun wants(atMs: Long): Boolean = !closed && place(atMs, last, fps) != null
+        fun wants(atMs: Long): Boolean = !closed && slot(atMs, fps) > last
 
-        /** [length] bytes of [jpeg], taken at [atMs], kept when there is a slot for it. True when it was. */
+        /** [length] bytes of [jpeg], taken at [atMs], kept when its slot is free. True when it was. */
         @Synchronized
         fun write(jpeg: ByteArray, atMs: Long, length: Int = jpeg.size): Boolean {
             require(length in 0..minOf(jpeg.size, MOST_BYTES)) { "a picture of $length bytes" }
             if (closed) return false
-            val s = place(atMs, last, fps) ?: return false
+            val s = slot(atMs, fps)
+            if (s <= last) return false
             last = s
-            out.writeLong(if (s == slot(atMs, fps)) atMs else s * 1000 / fps)
+            out.writeLong(atMs)
             out.writeInt(length)
             out.write(jpeg, 0, length)
             count++

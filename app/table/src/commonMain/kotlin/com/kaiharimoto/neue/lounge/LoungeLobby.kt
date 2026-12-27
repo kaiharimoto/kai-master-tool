@@ -130,7 +130,7 @@ private fun RoomPanel(client: LoungeClient, lounge: Lounge, room: Room, me: Memb
     // The seat Ai is being sat down at, while its deck is chosen.
     var aiAt by remember(room.id) { mutableStateOf<Int?>(null) }
     // Asked before a duel is left: it cannot be undone.
-    val leaving = client.asksFirst
+    val leaving = room.leaving(me.id)
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Glyph("←", { if (leaving != null) client.leaving = true else client.ask(LoungeWire.Enter(null)) }, label = "Back to the lobby")
@@ -155,7 +155,7 @@ private fun RoomPanel(client: LoungeClient, lounge: Lounge, room: Room, me: Memb
             if (asker == me.id) Words("Asked ${lounge.member(room.seats.firstOrNull { it.member != me.id }?.member ?: "")?.nick ?: "them"} to swap seats…", quiet = true)
             else if (mine != null) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 // An ask waiting on this player: in Medium, the yes last.
-                Words("${lounge.member(asker)?.nick ?: "Someone"} asks to swap seats", Modifier.weight(1f), medium = true)
+                Words("${lounge.member(asker)?.nick ?: "They"} ask to swap seats", Modifier.weight(1f), medium = true)
                 Action("No", { client.ask(LoungeWire.Swap(yes = false)) })
                 Action("Swap", { client.ask(LoungeWire.Swap(yes = true)) }, primary = true)
             }
@@ -286,7 +286,7 @@ private fun ReadyRow(client: LoungeClient, seat: Seat, legalOnly: Boolean) {
         if (decks.isEmpty()) Words("No decks here yet: bring one in Your decks.", quiet = true)
         decks.forEach { d ->
             // A deck a line of words, the chosen one in Medium; its press at the line's end, Ready once chosen.
-            val chosen = seat.ready && seat.deck == d.id
+            val chosen = seat.deck == d.id
             Row(
                 Modifier.fillMaxWidth().padding(vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,

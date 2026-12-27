@@ -2,7 +2,7 @@
 //! `SeminarFilesTest` holds them to: a seminar the app closed on is kept whole, a failed write loses nothing, a deleted one is
 //! never written back, and nobody's voice outlives it.
 
-use neue_pages_common as common;
+mod common;
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -164,7 +164,7 @@ fn window(computer: &Arc<Desk>) -> Window {
     app.builder.renew_pool(CardIndex::build(cards));
     let (at, name) = (library::now(), "Lanterns".to_string());
     let entry = DeckEntry { id: DECK.into(), name, deck, created_at: at, updated_at: at, notes: String::new() };
-    decks::put(app.library.as_deref().unwrap(), &StoredDeck { entry, extended: None }).expect("kept");
+    decks::put(app.library.as_ref().unwrap(), &StoredDeck { entry, extended: None }).expect("kept");
     assert!(library::load(app, DECK));
     seminars::opened_by(app, Arc::clone(computer) as Arc<dyn Ways>);
     w.settled();
@@ -986,7 +986,7 @@ fn deck_again(w: &mut Window) {
     let deck = Deck { main: vec![cards()[1].id], ..Deck::default() };
     let (id, name) = (DECK.to_string(), "Lanterns".to_string());
     let entry = DeckEntry { id, name, deck, created_at: 1, updated_at: 1, notes: String::new() };
-    decks::put(app.library.as_deref().unwrap(), &StoredDeck { entry, extended: None }).expect("kept");
+    decks::put(app.library.as_ref().unwrap(), &StoredDeck { entry, extended: None }).expect("kept");
     assert!(library::load(app, DECK));
     w.settled();
 }
@@ -994,28 +994,35 @@ fn deck_again(w: &mut Window) {
 /// A deck deleted and brought back in the same run is taught as any other (B344).
 #[test]
 fn a_deck_that_came_back_is_taught_and_nothing_of_it_is_lost() {
-    let desk = Desk::new(Some(voice()));
-    let mut w = records(&desk);
-    library::delete(&mut w.hands.app, DECK).expect("deleted");
-    assert!(!its(&w).recording());
-    deck_again(&mut w);
-    desk.pass(1_000);
-    with(&mut w, Seminars::start);
-    until(&mut w, "the sound", |w| raw(w).is_some_and(|long| long > 44));
-    // What was discarded with the deck is let go of by now, and takes nothing of this one with it.
-    std::thread::sleep(Duration::from_millis(100));
-    assert!(working(&w).is_some(), "a working copy at once");
-    // A second at a time: a minute without a look is sleep.
-    for _ in 0..61 {
+    for undone in [true, false] {
+        let desk = Desk::new(Some(voice()));
+        let mut w = records(&desk);
+        library::delete(&mut w.hands.app, DECK).expect("deleted");
+        assert!(!its(&w).recording());
+        if undone {
+            // The note's own Undo, as the person presses it.
+            w.settled();
+            assert!(w.says("Started a new deck."));
+            w.click("shell:toast");
+            w.settled();
+            assert_eq!(w.hands.app.builder.deck_id.as_deref(), Some(DECK));
+        } else {
+            deck_again(&mut w);
+        }
         desk.pass(1_000);
-        w.settled();
+        with(&mut w, Seminars::start);
+        until(&mut w, "the sound", |w| raw(w).is_some_and(|long| long > 44));
+        // What was discarded with the deck is let go of by now, and takes nothing of this one with it.
+        std::thread::sleep(Duration::from_millis(100));
+        assert!(working(&w).is_some(), "a working copy at once");
+        desk.pass(61_000);
+        with(&mut w, Seminars::stop);
+        until(&mut w, "the word", |w| w.said().iter().any(|said| said == "Seminar kept: 1:01"));
+        let s = one(&root(&w), DECK);
+        assert_eq!(s.duration_ms, 61_000);
+        let left: Vec<String> = kept(&root(&w)).into_keys().filter(|path| a_sound(path)).collect();
+        assert_eq!(left, [format!("seminar-audio/{DECK}/{}.wav", s.id)]);
     }
-    with(&mut w, Seminars::stop);
-    until(&mut w, "the word", |w| w.said().iter().any(|said| said == "Seminar kept: 1:01"));
-    let s = one(&root(&w), DECK);
-    assert_eq!(s.duration_ms, 61_000);
-    let left: Vec<String> = kept(&root(&w)).into_keys().filter(|path| a_sound(path)).collect();
-    assert_eq!(left, [format!("seminar-audio/{DECK}/{}.wav", s.id)]);
     // One that a backup brought back is written out, and what it says is kept.
     let desk = Desk::new(None);
     let mut w = window(&desk);

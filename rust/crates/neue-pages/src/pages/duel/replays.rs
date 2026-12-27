@@ -19,7 +19,6 @@ use neue_core::duel::rules::{self, DuelRandom};
 use neue_core::kotlin;
 
 use super::duels::Duels;
-use super::net::OTHERS;
 use super::store::{Found, Kept, Store};
 use super::{records, reviews};
 use crate::shell::{App, Waker};
@@ -333,7 +332,7 @@ impl Duels {
         let name = if kotlin::is_blank(name) { format!("Duel of {}", stamp(app, now)) } else { name.to_string() };
         let origin = self.origin.as_ref();
         let record = g.record(&name, origin.map(|(id, _)| id.as_str()), origin.map(|(_, at)| *at), now);
-        let kept = self.write_replay(&self.free_id(now), &record);
+        let kept = self.write_replay(&format!("r{now}"), &record);
         self.load_replays();
         kept
     }
@@ -356,7 +355,7 @@ impl Duels {
     }
 
     /// The id a replay kept now has, which no file there has.
-    pub(super) fn free_id(&self, now: i64) -> String {
+    fn free_id(&self, now: i64) -> String {
         let mut at = now;
         while matches!(self.store.read(&format!("{FOLDER}/r{at}{ENDS}"), |_| Some(())), Kept::Read(()) | Kept::Unread) {
             at += 1;
@@ -603,10 +602,6 @@ impl Duels {
     /// `branch()`: "what if": the duel as it stood here is the duel in play, to play on from.
     pub fn branch(&mut self, app: &App) {
         let Some(r) = &self.replay else { return };
-        if self.net.guest() {
-            self.problem = Some(OTHERS.into());
-            return;
-        }
         let (id, at) = (r.id.clone(), i32::try_from(r.at).unwrap_or(i32::MAX));
         match replays::branch(&r.record, at) {
             Ok(game) => {

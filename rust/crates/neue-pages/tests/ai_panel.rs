@@ -1,7 +1,7 @@
 //! What the hands do to Ai's panel, over a made-up run: what is sent, queued, stopped and asked (`AiQueueTest.kt`'s cases by
 //! their names), what is behind More, and how the conversation keeps its place.
 
-use neue_pages_common as common;
+mod common;
 
 use common::ai::{
     DESK, Made, ai, called, connected, connection, draft, found, kept, long, open, put_on, queued, results, send, show,
@@ -32,18 +32,6 @@ fn session(of: AiSession) -> Told {
 }
 
 const OVER: Told = Told::Over { problem: None, out_of_steps: false };
-
-/// B1097: the note is all that anybody sees of it, and it comes whether or not an answer is on its way.
-#[test]
-fn a_conversation_that_could_not_be_saved_is_said_by_its_name() {
-    let (mut w, made) = open(DESK);
-    for (title, which) in [("Lamps", "The conversation \u{201c}Lamps\u{201d}"), (" ", "A conversation")] {
-        made.0.borrow_mut().unkept = Some((title.into(), "the disk is full".into()));
-        w.settled();
-        assert!(w.says(&format!("{which} could not be saved: the disk is full")), "{:?}", w.said());
-        assert!(!ai(&w).running());
-    }
-}
 
 #[test]
 fn a_message_sent_while_it_works_is_queued_and_read_with_the_next_results() {
@@ -613,52 +601,6 @@ fn past_conversations_are_found_read_opened_and_deleted() {
     assert!(w.has("ai:box"), "Esc goes back to the conversation");
 }
 
-/// B1295: what is opened is the conversation as it is by then: carried on as it was when the reading began, its next save wrote over
-/// the answer that came meanwhile.
-#[test]
-fn a_conversation_read_behind_more_is_opened_as_it_is_by_then() {
-    let (mut w, made) = open((Form::Desk, (1920, 1600), 1.0));
-    let read = |w: &mut Window, title: &str| {
-        w.click("ai:more");
-        found(w, title);
-        w.typed(title);
-        for _ in 0..50 {
-            w.settled();
-            std::thread::sleep(std::time::Duration::from_millis(5));
-        }
-        w.key("down");
-        w.key("enter");
-        found(w, "Open conversation");
-    };
-    // The one on screen, whose answer comes while it is read.
-    send(&mut w, "How many heron lanterns?");
-    read(&mut w, "How many heron lanterns?");
-    let ended = grown(&made, vec![ChatTurn::assistant("Three of them.", 0)]);
-    tell(&mut w, &made, [session(ended), OVER]);
-    assert!(w.says("Three of them."), "it is read as it goes on: {:?}", w.said());
-    w.click("ai:directory:open");
-    send(&mut w, "And kettles?");
-    let turns = |made: &Made| {
-        let begun = &made.0.borrow().begun;
-        begun.last().expect("begun").session.turns.iter().map(ChatTurn::text).collect::<Vec<_>>()
-    };
-    assert_eq!(turns(&made), ["How many heron lanterns?", "Three of them.", "And kettles?"]);
-    tell(&mut w, &made, [OVER]);
-    // Another's, whose file says more by then: a scheduled run's report, or what another device wrote.
-    kept(&w, "b", "Paper boats", "How many boats?");
-    read(&mut w, "Paper boats");
-    kept(&w, "b", "Paper boats", "How many boats, all told?");
-    w.click("ai:directory:open");
-    assert!(w.says("How many boats, all told?"), "{:?}", w.said());
-    // Gone meanwhile, it is said so, and the one on screen stays behind the rows.
-    kept(&w, "c", "Paper kites", "How many kites?");
-    read(&mut w, "Paper kites");
-    w.hands.app.folder.as_ref().expect("a folder").remove_file("ai/sessions/c.json").expect("gone");
-    w.click("ai:directory:open");
-    assert!(w.says("This conversation is no longer available.") && w.has("ai:directory:find"), "{:?}", w.said());
-    assert_eq!(ai(&w).session().map(|s| s.id.as_str()), Some("b"));
-}
-
 #[test]
 fn on_a_phone_it_has_the_screen_and_back_goes_from_it_a_step_at_a_time() {
     let (mut w, made) = open((Form::Phone { tall: true }, (1080, 2400), 2.625));
@@ -1136,30 +1078,4 @@ fn a_file_of_half_written_words_that_cannot_be_read_is_never_written_over() {
     w.typed("Good luck");
     hands::keep_unsent(&mut w.hands.app);
     assert_eq!(root.read("ai/run/unsent.json").expect("there"), b"[1, 2");
-}
-
-/// Before the card pool is there Ai was told that a good deck has forty rule problems (B1014).
-#[test]
-fn ai_is_told_that_a_deck_waits_for_its_cards_in_the_bar_s_own_words() {
-    use neue_core::search::card_index::CardIndex;
-    let (mut w, made) = open(DESK);
-    let pool = w.hands.app.builder.cards.cards().to_vec();
-    let told = |w: &mut Window, pool: Vec<_>, words: &str| {
-        w.hands.app.builder.renew_pool(CardIndex::build(pool));
-        w.settled();
-        hands::new_chat(&mut w.hands.app);
-        w.settled();
-        send(w, words);
-        format!("{:?}", made.0.borrow().begun.last().expect("begun").session.turns.last())
-    };
-    let waits = told(&mut w, Vec::new(), "Is it any good?");
-    assert!(waits.contains("not checked yet: No card pool yet"), "{waits}");
-    assert!(!waits.contains("rule problems") && !waits.contains("legal in"), "{waits}");
-    let past = r#"{"date":"2025-04-15","format":"genesys"}"#;
-    for (tool, input) in [("get_deck", "{}"), ("validate_deck", "{}"), ("analyze_deck", "{}"), ("past_format", past)] {
-        let (_, said) = common::mapper::asked(&mut w, tool, input);
-        assert!(said.contains("No card pool yet") && !said.contains("Passcode") && !said.contains("legal"), "{said}");
-    }
-    let here = told(&mut w, pool, "And now?");
-    assert!(here.contains("legal in TCG"), "{here}");
 }

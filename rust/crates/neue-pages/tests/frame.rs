@@ -4,7 +4,7 @@
 //! drawn as another and a page that is not the one marked. Linux only: the references are Linux's text.
 #![cfg(target_os = "linux")]
 
-use neue_pages_common as common;
+mod common;
 
 use common::frame::{Framed, SHOTS, Shot};
 use common::{answers, covering, pixels};

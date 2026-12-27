@@ -24,13 +24,11 @@ import androidx.compose.ui.unit.dp
 import com.kaiharimoto.mastertool.core.input.CarryOffset
 import com.kaiharimoto.mastertool.core.deck.CardMarks
 import com.kaiharimoto.mastertool.core.model.Format
-import com.kaiharimoto.mastertool.core.model.UnknownCard
 import com.kaiharimoto.neue.cards.NeueCard
 import com.kaiharimoto.neue.cards.CountMark
 import com.kaiharimoto.mastertool.core.motion.DeskLean
 import com.kaiharimoto.mastertool.core.motion.LeanField
 import com.kaiharimoto.mastertool.core.motion.LeanPose
-import com.kaiharimoto.neue.kit.hold
 import com.kaiharimoto.neue.zen.ZenLayer
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
@@ -211,9 +209,7 @@ fun CarriedCard(drag: NeueDrag, held: Held, carry: CarryMotion, format: Format, 
         NeueCard(
             held.card,
             // The insertion edge and the target art stay visible beneath the carried card.
-            // A number has no face of its own: paper under it, or what it is carried over is read through it.
-            Modifier.fillMaxSize().alpha(if (drag.mark != null && !drag.refused) 0.55f else 1f)
-                .then(if (UnknownCard.holds(held.card)) Modifier.hold() else Modifier),
+            Modifier.fillMaxSize().alpha(if (drag.mark != null && !drag.refused) 0.55f else 1f),
             format = format,
             marks = marks,
             foil = foil,

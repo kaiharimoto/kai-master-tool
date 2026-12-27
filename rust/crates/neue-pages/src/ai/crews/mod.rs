@@ -28,7 +28,6 @@ use neue_core::ai::swarm::campaign::RouteStep;
 use neue_core::stored::generated::AiConnection;
 
 use crate::shell::{App, Held, Waker};
-use crate::tools::Until;
 use crate::work::Work;
 
 pub use hears::{hear, runs};
@@ -92,20 +91,6 @@ pub trait Engine: Send + Sync {
     fn reply(&self, question: &str, yes: bool);
     /// At once: every agent of its crew stopped.
     fn stop(&self, conversation: &str);
-    /// At once: `studying(deck)`: the conversations whose crews the person started on that deck and no other, still going.
-    fn studying(&self, deck: &str) -> Vec<String> {
-        let _ = deck;
-        Vec::new()
-    }
-    /// `schedules.losesDeck(deck)`: this desk's schedules on that deck alone are paused. Whether any was.
-    ///
-    /// # Errors
-    ///
-    /// It was not kept.
-    fn unscheduled(&self, deck: &str) -> Result<bool, String> {
-        let _ = deck;
-        Ok(false)
-    }
     /// At once: one agent, and those it started.
     fn cancel(&self, conversation: &str, task: &str);
     /// At once: a number that is another whenever the reviews are (`reviews.revision`).
@@ -186,13 +171,12 @@ pub trait Sleeps: Send + Sync {
     fn connected(&self) -> bool;
     /// `sleeps(deck)`: its sleeps, the newest first.
     fn sleeps(&self, deck: &str) -> Vec<SleepRecord>;
-    /// `sleepResume(deck)`: a Deep sleep that waited for its batch, finished once that has ended, `until` the person closes what
-    /// they look at it from: what the batch left out is asked anew, and paid for.
+    /// `sleepResume(deck)`: a Deep sleep that waited for its batch, finished once that has ended.
     ///
     /// # Errors
     ///
     /// Why it could not be.
-    fn resume(&self, deck: &str, until: &Until) -> Result<Option<SleepRecord>, String>;
+    fn resume(&self, deck: &str) -> Result<Option<SleepRecord>, String>;
     /// `sleepSuggestion(deck)`: why a sleep is suggested now.
     fn suggestion(&self, deck: &str) -> Option<String>;
     /// `sleepLight(deck)`: by code alone.
@@ -201,21 +185,22 @@ pub trait Sleeps: Send + Sync {
     ///
     /// Why it did not, in words.
     fn light(&self, deck: &str) -> Result<SleepRecord, String>;
-    /// `sleepWithAi(deck, minutes)`, `until` the person closes what they began it from: made as they press, so that one closed
-    /// before this has begun ends it too (B1218).
+    /// At once: what sleeps with Ai on `deck` ends, as it does when the person closes what they began it from.
+    fn stop(&self, deck: &str);
+    /// `sleepWithAi(deck, minutes)`.
     ///
     /// # Errors
     ///
     /// As [`Sleeps::light`].
-    fn with_ai(&self, deck: &str, minutes: i32, until: &Until) -> Result<SleepRecord, String>;
+    fn with_ai(&self, deck: &str, minutes: i32) -> Result<SleepRecord, String>;
     /// `deepEstimate(deck)`: what a Deep one would cost, in words.
     fn estimate(&self, deck: &str) -> String;
-    /// `sleepDeep(deck, minutes)`, for as long.
+    /// `sleepDeep(deck, minutes)`.
     ///
     /// # Errors
     ///
     /// As [`Sleeps::light`].
-    fn deep(&self, deck: &str, minutes: i32, until: &Until) -> Result<SleepRecord, String>;
+    fn deep(&self, deck: &str, minutes: i32) -> Result<SleepRecord, String>;
     /// `sleepDecide(deck, n, op, keep)`: one of its changes kept or undone, by the person alone.
     ///
     /// # Errors
@@ -258,8 +243,6 @@ pub trait Campaigns: Send + Sync {
     ///
     /// All of it ended, and that could not be written down.
     fn stop(&self, campaign: &str) -> Result<(), String>;
-    /// `deckGone(deck)`: the deck was deleted: what studies it ends, and is waited for a moment. With nothing ever begun, nothing.
-    fn deck_gone(&self, deck: &str);
     /// `reverse(campaign, n, to, DESK, "")`: a Keep undone, or what was undone or held kept, by the person: the gates run
     /// again first. What came of it, in words.
     fn reverse(&self, campaign: &str, n: i32, keep: bool) -> String;
@@ -453,11 +436,6 @@ pub fn sleeps_by(app: &mut App, sleep: Arc<dyn Sleeps>) {
 /// Who holds what is learned of a deck, for a course's study and its exam; none where no crews run, and nothing is held.
 pub fn learns(app: &App) -> Option<Arc<dyn Learns>> {
     app.held::<Crews>()?.learns.clone()
-}
-
-/// What asks something of the window from a thread of its own.
-pub(crate) fn window(app: &App) -> Option<Wishes> {
-    Some(app.held::<Crews>()?.wishes.clone())
 }
 
 /// Heavy Swarm, where it runs: whether its switch is on is the caller's to ask.

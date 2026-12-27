@@ -2,7 +2,7 @@
 //! at the edge, what the palette finds and follows, the words of Update, a dialog taller than the window, and the help's own
 //! lists beside the tables they are drawn from.
 
-use neue_pages_common as common;
+mod common;
 
 use std::cell::Cell;
 use std::collections::BTreeSet;

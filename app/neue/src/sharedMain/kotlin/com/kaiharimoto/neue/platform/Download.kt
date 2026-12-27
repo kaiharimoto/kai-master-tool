@@ -29,6 +29,3 @@ internal expect val downloadDir: File
  * quits so the installer can replace it).
  */
 internal expect fun handOffInstaller(installer: File): String?
-
-/** The button that fetches a new version where the app does not install it itself: what is said of pressing it again names it so (B1138). */
-internal const val FETCH_UPDATE = "Download"

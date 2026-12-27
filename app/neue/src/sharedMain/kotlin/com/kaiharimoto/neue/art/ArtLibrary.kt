@@ -274,8 +274,6 @@ class ArtLibrary(
         }
         recount()
         ensureWorkers()
-        // Workers let run before the cards came found nothing and sleep (B888).
-        wake.trySend(Unit)
     }
 
     /** These cards are on screen: take them next. */
@@ -433,7 +431,7 @@ class ArtLibrary(
         val url = card.imageUrl?.takeIf(::isAddress) ?: run { markMissing(id); inFlight -= id; changed(); return null }
         try {
             pace.withLock {
-                val wait = (lastStart + MIN_INTERVAL_MS - System.currentTimeMillis()).coerceAtMost(MIN_INTERVAL_MS)
+                val wait = lastStart + MIN_INTERVAL_MS - System.currentTimeMillis()
                 if (wait > 0) delay(wait)
                 lastStart = System.currentTimeMillis()
             }

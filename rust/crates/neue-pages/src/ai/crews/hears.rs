@@ -203,18 +203,14 @@ fn grants(app: &mut App) -> bool {
             }
             Wish::Say { conversation, words, by, plan, to } => {
                 let said = app.with(|ai: &mut AiState, app| {
-                    // On another connection than the one in use, what is said begins another conversation.
-                    let on = app.settings().ai.connection().map(|c| c.id.clone());
-                    let there =
-                        ai.session().is_some_and(|s| s.id == conversation && s.connection == on) && !ai.running();
+                    let there = ai.session().is_some_and(|s| s.id == conversation) && !ai.running();
                     if !there {
                         return false;
                     }
                     if let Some(plan) = plan {
                         ai.todos = plan;
                     }
-                    // Said, and refused as it began, nobody answers it.
-                    ai.says(app, &words, &by) && ai.running()
+                    ai.says(app, &words, &by)
                 });
                 let _ = to.send(said);
             }

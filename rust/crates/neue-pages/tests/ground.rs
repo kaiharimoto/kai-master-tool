@@ -1,6 +1,8 @@
 //! Material's ground as it moves: fifteen steps a second and none at rest, the same moment before a rest and after it, the
 //! pointer it answers, the fewer and larger steps of a slow machine, and what is held on it meanwhile.
 
+mod common;
+
 use neue_core::stored::documents;
 use neue_core::stored::generated::MaterialSettings;
 use neue_kit::fonts::Fonts;

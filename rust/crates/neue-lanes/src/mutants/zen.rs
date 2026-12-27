@@ -154,8 +154,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "zen",
         file: ZEN,
-        from: "window.1 * fill.1 / height), least, 2.2)",
-        to: "window.1 * fill.1 / height), least, 9.0)",
+        from: "window.1 * fill.1 / height), 0.6, 2.2)",
+        to: "window.1 * fill.1 / height), 0.6, 9.0)",
         what: "a small deck blown up",
     },
     Mutant {

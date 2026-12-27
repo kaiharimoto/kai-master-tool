@@ -1,6 +1,5 @@
 package com.kaiharimoto.mastertool.core.operator
 
-import com.kaiharimoto.mastertool.core.ai.AiSettings
 import com.kaiharimoto.mastertool.core.input.DeskAction
 import com.kaiharimoto.mastertool.core.prefs.NeuePreferences
 import kotlinx.serialization.json.Json
@@ -76,15 +75,6 @@ class OperatorPatchTest {
             """{"world":{"python":true}}""", """{"world":{"pythonPath":"/tmp/x"}}""", """{"mapperTrain":{"on":true}}""",
             """{"ai":{"connections":[]}}""", """{"ai":{"courseBrowser":"/bin/sh"}}""",
         ).forEach { assertNotNull(OperatorPatch.refusal(o(it)), it) }
-    }
-
-    /** B1201: friends type the Lounge's passcode at its address. Ai cannot change it either: nothing of the Lounge is its setting. */
-    @Test
-    fun theLoungesAddressIsThePersonsAlone() {
-        listOf("""{"lounge":{"address":"elsewhere.example"}}""", """{"lounge":{"address":null,"port":47000}}""", """{"lounge":null}""", """{"lounge":7}""")
-            .forEach { assertTrue(OperatorPatch.refusal(o(it))!!.startsWith("lounge.address is the person's alone"), it) }
-        assertNull(OperatorPatch.refusal(o("""{"lounge":{"port":47000}}""")))
-        assertTrue("lounge" in AiSettings.INTERNAL)
     }
 
     @Test

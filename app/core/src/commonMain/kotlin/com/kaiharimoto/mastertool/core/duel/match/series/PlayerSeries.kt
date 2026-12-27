@@ -6,7 +6,6 @@ import com.kaiharimoto.mastertool.core.duel.match.DoorPlayer
 import com.kaiharimoto.mastertool.core.duel.search.LineHint
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.model.Deck
-import kotlin.math.round
 
 /**
  * W.5d's and W.4 `prior`'s gate (`W.md` §9: "the only gate"): the person's own deck played by two arms of its seat — [base],
@@ -42,7 +41,7 @@ object PlayerSeries {
         // Seeds by share (equal when no share is known), each deck at least one.
         val total = opponents.sumOf { it.share.coerceAtLeast(0.0) }
         val weight = opponents.map { if (total > 0) it.share.coerceAtLeast(0.0) / total else 1.0 / opponents.size }
-        val counts = weight.map { maxOf(1, round(seeds * it).toInt()) }
+        val counts = weight.map { maxOf(1, kotlin.math.round(seeds * it).toInt()) }
         val deals = ArrayList<Deal>()
         opponents.indices.forEach { i ->
             MatchSeries.seeds(counts[i], MatchSeries.SEED + 7_919L * (i + 1)).forEach { (seed, opener) -> deals += Deal(i, seed, opener) }
@@ -62,16 +61,6 @@ object PlayerSeries {
     /** A bar in words: [TrainGate.percent]. */
     fun percent(p: Double): String = TrainGate.percent(p)
 
-    /**
-     * A sign test's chance in words: four decimals at most, "under 0.0001" below them. Its logarithms end in other digits on another
-     * computer, so those are let go of first: one that stands half way between two is then said alike everywhere.
-     */
-    fun chance(p: Double): String {
-        if (p < 0.0001) return "under 0.0001"
-        val n = round(round(p * 1e10) / 1e6).toInt()
-        return "${n / 10_000}.${(n % 10_000).toString().padStart(4, '0')}".trimEnd('0').trimEnd('.')
-    }
-
     /** The verdict on [paired] — only when it is every deal of [plan]; else null (a stopped run is never judged). */
     fun judge(plan: Plan, paired: List<Paired>): Verdict? {
         if (paired.size != plan.deals.size || paired.map { it.deal }.toSet() != plan.deals.toSet()) return null
@@ -89,7 +78,7 @@ object PlayerSeries {
         }
         val p = TrainGate.signTest(ahead, behind)
         val pass = p < plan.bar
-        return Verdict(ahead, behind, even, p, plan.bar, pass, "ahead on $ahead deals, behind on $behind, even on $even (p ${chance(p)}; it needs below ${plan.bar})")
+        return Verdict(ahead, behind, even, p, plan.bar, pass, "ahead on $ahead deals, behind on $behind, even on $even (p $p; it needs below ${plan.bar})")
     }
 
     /**

@@ -10,7 +10,6 @@ import com.kaiharimoto.neue.present.record.DeskCamera
 import com.kaiharimoto.neue.present.record.DeskMic
 import com.kaiharimoto.neue.present.record.FfmpegLog
 import com.kaiharimoto.neue.present.record.SyntheticFrames
-import com.kaiharimoto.neue.present.record.TakeFault
 import com.kaiharimoto.neue.present.record.TakeRenderer
 import com.kaiharimoto.neue.present.record.bgra
 import kotlinx.coroutines.Dispatchers
@@ -58,7 +57,7 @@ actual object Capture {
                 }
                 if (os == EncoderPick.WINDOWS) CameraNames.dshow(log) else CameraNames.avfoundation(log)
             }.getOrElse { e ->
-                error = TakeFault.of("The cameras could not be listed", e)
+                error = "The cameras could not be listed: ${e.message ?: e::class.simpleName}"
                 emptyList()
             }
         }
@@ -80,7 +79,7 @@ actual object Capture {
             return@withContext DeskCamera(SYNTHETIC, { frames.next() }, {})
         }
         val grabber = runCatching { CameraInput.open(os, device.input) }.getOrElse { e ->
-            error = TakeFault.of("${device.name} would not open", e)
+            error = "${device.name} would not open: ${e.message ?: e::class.simpleName}"
             null
         } ?: run {
             error = error ?: "${device.name} would not open${CameraInput.lastError?.let { ": $it" } ?: ""}" +

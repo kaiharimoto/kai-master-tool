@@ -12,7 +12,7 @@
 //! - [`teach`]: what Ai is handed with a hand, and when it may judge alone.
 //! - [`versus`]: card against card. [`sim`]: the made-up matchup and judges all of it is proved on.
 //!
-//! `exp`, `ln`, `pow` and `cos` are `crate::everywhere`'s here and never the system's own, so every device deals and rates the
+//! `exp`, `ln`, `pow` and `cos` are `math::everywhere`'s here and never the system's own, so every device deals and rates the
 //! same. They can differ from Kotlin's in the last place, so their lanes hold them within a stated tolerance
 //! (`docs/rust/R4.md`).
 //!

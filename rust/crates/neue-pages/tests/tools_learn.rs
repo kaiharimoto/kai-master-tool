@@ -1,7 +1,7 @@
 //! What Ai learns a deck with (`AiSeminarTools`, `AiLearn`): made-up seminars, a playbook, courses and replays in the app's
 //! folder, asked for through the policy as a model asks.
 
-use neue_pages_common as common;
+mod common;
 
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -397,7 +397,6 @@ fn a_study_keeps_to_its_own_deck_and_a_unit_with_no_campaign_writes_nothing() {
         study: Some(Study { course: "first".into(), deck: "deck-1".into(), ..Study::default() }),
         ..Caller::default()
     };
-    w.keep("deck-1", "Lanterns", &[1, 2], None);
     let own = w.hands.app.builder.deck_id.clone().expect("a deck");
     let input = format!("{{\"op\":\"add\",\"deck_id\":\"{own}\",\"entry\":{{{CARD}}}}}");
     let said = asked_by(&mut w, caller, "playbook_write", &input);

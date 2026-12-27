@@ -73,15 +73,6 @@ class FortnightDevice {
         h.deps.preferencesRepository.saveWebs(h.webs.library)
     }
 
-    /** The backup in [file] put back to its end, for a power cut in it (tools/rewrite/power-cut-batch.sh): begun once its note is another. */
-    private suspend fun putsBack(file: String): JsonObject {
-        val before = h.neue.note
-        withContext(Dispatchers.Main) { h.backups.restore(h.backups.list().single { it.file.name == file }) }
-        until("a restore") { h.neue.note !== before && h.backups.working == null }
-        kept()
-        return buildJsonObject { put("said", JsonPrimitive(h.neue.note?.message)) }
-    }
-
     private suspend fun does(said: JsonObject): JsonObject {
         fun word(key: String) = said.getValue(key).jsonPrimitive.content
         now = said.getValue("now").jsonPrimitive.long
@@ -131,24 +122,6 @@ class FortnightDevice {
                     if (f.isFile && read(f.readText()) == null) put(path, JsonPrimitive("does not read"))
                 }
             }
-            "backup" -> {
-                val before = h.neue.note
-                withContext(Dispatchers.Main) { h.backups.backUpNow() }
-                until("a backup") { h.neue.note !== before && h.backups.working == null }
-            }
-            // The one of a name put back, or the last made by hand: to its end, or for so long and then the app is closed, whatever it has come to.
-            "restore" -> {
-                if ("name" in said) return putsBack(word("name"))
-                val before = h.backups.revision
-                h.backups.restore(h.backups.list().first { it.manifest.reason == "By hand" })
-                // One backup is made first.
-                fun ended() = h.backups.revision > before + 1 && h.backups.working == null
-                val closes = said["after"]?.jsonPrimitive?.long
-                if (closes == null) until("a restore") { ended() } else withTimeoutOrNull(closes) { while (!ended()) delay(1) }
-                val ended = ended()
-                if (closes != null) withContext(Dispatchers.Main) { h.closing() }
-                return buildJsonObject { put("ended", JsonPrimitive(ended)) }
-            }
             "close" -> {
                 kept()
                 scope.cancel()
@@ -175,8 +148,6 @@ class FortnightDevice {
                 buildJsonObject { put("fault", JsonPrimitive(why.toString())) }
             }
             println("@@$answer")
-            // Closed as the app itself is, with whatever is under way.
-            if ("after" in said) Runtime.getRuntime().halt(0)
             if (said.getValue("do").jsonPrimitive.content == "close") return
         }
     }

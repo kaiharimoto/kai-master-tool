@@ -9,7 +9,6 @@
 use crate::ai::compaction::CHARS_PER_TOKEN;
 use crate::ai::report::session_report;
 use crate::ai::{double_to_long, long_to_double};
-use crate::everywhere::ln;
 use crate::kotlin;
 
 use super::ai_memory::MemoryKind;
@@ -184,7 +183,7 @@ pub fn scores(entries: &[String], focus: &Focus, kind: MemoryKind) -> Vec<f64> {
         .into_iter()
         .map(|w| {
             let df = lower.iter().filter(|l| memory_query::word_at(l, &w) >= 0).count();
-            let idf = if df == 0 { 0.0 } else { ln((size + 1.0) / long_to_double(i64::try_from(df).unwrap_or(1))) };
+            let idf = if df == 0 { 0.0 } else { ((size + 1.0) / long_to_double(i64::try_from(df).unwrap_or(1))).ln() };
             (w, idf)
         })
         .filter(|(_, idf)| *idf > 0.0)

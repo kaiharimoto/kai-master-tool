@@ -1,10 +1,7 @@
 //! What the app costs on a slow computer (`docs/release/SLOW.md`): opened on a full-sized made-up pool in a folder of its own,
 //! drawn on the processor as every desk's window is, scrolled, a card carried, the window resized, a duel moved in, the World's
-//! desktop turned through, a thumb on a phone, and hands mapped. One line of JSON of what each took, for `tools/rewrite/slow.sh`, which gives it
+//! desktop turned through, and hands mapped. One line of JSON of what each took, for `tools/rewrite/slow.sh`, which gives it
 //! one core and two gigabytes and holds it to `rust/budgets.json`.
-//!
-//! With the word `kais` it measures kai's own window instead, in a process of its own, so that the memory said is one window's;
-//! with `year`, the first opening on a year's library.
 //!
 //! `cargo run --release -p neue-host --example slow`
 
@@ -21,20 +18,13 @@ use neue_core::duel::mapper::board_library::BoardLibrary;
 use neue_core::duel::mapper::mapper::{self, MapperSetup};
 use neue_core::duel::search::ladder::bench;
 use neue_core::duel::state::PileKind;
-use neue_core::input::desk_touch;
-use neue_core::kotlinx::constant;
 use neue_core::model::card::CardId;
-use neue_core::model::deck::Deck;
-use neue_core::stored::generated::NeueTheme;
 use neue_core::world::desk::app_ref::BuiltInApp;
 use neue_core::world::world::World;
 use neue_host::{Host, Pictures, builder};
 use neue_kit::fonts::Fonts;
-use neue_kit::layout::Placed;
 use neue_pages::builder::Form;
-use neue_pages::chessy::pictures as chessy;
 use neue_pages::desk::{Button, Input, Wheel, WheelSystem};
-use neue_pages::fingers::{Finger, FingerPhase};
 use neue_pages::pages::duel::duels::Duels;
 use neue_pages::shell::PageId;
 use neue_pages::world::{LineKind, TermLine, Worlds};
@@ -152,93 +142,19 @@ fn resized(slow: &mut Slow) -> (f64, f64) {
     spread(times)
 }
 
-/// What a phone held upright took.
-struct Phone {
-    /// Opened, laid out, drawn, and every picture with it.
-    first: Duration,
-    /// The laying out alone, which is the processor's on a phone too, and the drawing, which there is the graphics chip's.
-    laid: (f64, f64),
-    drawn: (f64, f64),
-    /// What a thumb feels: a move of it over the pool, from the first; a card opened large; the slowest of the tabs' pages;
-    /// and a deck opened from Decks.
-    scroll: (f64, f64),
-    card: Duration,
-    page: Duration,
-    deck: Duration,
-}
-
-/// Decks saved beside the scene's own, each of forty of the pool's cards.
-fn decks(root: &DataRoot) {
-    let store = neue_store::open(root).expect("the store");
-    let main: Vec<CardId> = (0..CARDS_HERE).map(|n| CardId(910_000_100 + n)).collect();
-    for n in 0..200_i32 {
-        let at = (n as usize * 7) % (main.len() - 40);
-        let deck = Deck { main: main[at..at + 40].to_vec(), ..Deck::default() };
-        let (id, name) = (format!("made-up-{n}"), format!("Made up {n}"));
-        neue_store::decks::save(&store, &id, &name, &deck, None, "", 1_797_000_000_000 - i64::from(n)).expect("a deck");
-    }
-}
-
-/// How many of the pool's cards the decks are made of.
-const CARDS_HERE: i32 = 2_000;
-
-/// The least while after a tap before another is one of its own, with room to spare.
-const APART: Duration = Duration::from_millis(400);
-
-fn finger(slow: &mut Slow, phase: FingerPhase, (x, y): (f32, f32), time: i64) {
-    slow.host.dispatch(Input::Finger(Finger { id: 0, phase, x, y, time }));
-}
-
-/// A tap on what `named` finds, and how long until what it brought stands with every picture; `wait` is how long it is held
-/// back on purpose, which is not counted.
-fn tapped(slow: &mut Slow, wait: Duration, named: impl Fn(&Placed) -> Option<[f32; 4]>) -> Duration {
-    std::thread::sleep(APART);
-    let r = named(&slow.host.lay_out().expect("a page").placed).expect("it stands on the page");
-    let at = (f32::midpoint(r[0], r[2]), (r[1] + 30.0).min(f32::midpoint(r[1], r[3])));
-    let time = slow.host.now();
-    finger(slow, FingerPhase::Down, at, time);
-    slow.whole();
-    let began = Instant::now();
-    finger(slow, FingerPhase::Up, at, time + 30);
-    let pressed = began.elapsed();
-    std::thread::sleep(wait);
-    let began = Instant::now();
-    slow.host.tick();
-    slow.whole();
-    pressed + began.elapsed()
-}
-
-/// The builder on a phone held upright, laid out and drawn as many times as it is touched; then what a thumb does there.
-fn phone(root: &DataRoot, was: Slow) -> Phone {
-    // The desk's window goes first: a phone has one.
-    let Slow { host, surface, waiting, jpeg } = was;
-    drop((host, surface));
-    decks(root);
+/// The builder on a phone held upright, laid out and drawn as many times as it is touched: how long the first took, and then
+/// the laying out alone, which is the processor's on a phone too, and the drawing, which there is the graphics chip's.
+fn phone(root: &DataRoot, was: Slow) -> (Duration, (f64, f64), (f64, f64)) {
     let info = ImageInfo::new((1080, 1920), ColorType::BGRA8888, AlphaType::Premul, None);
     let surface = surfaces::raster(&info, None, None).expect("a picture to draw in");
     let began = Instant::now();
-    let asked: Box<dyn Pictures> = Box::new(Waiting(Rc::clone(&waiting)));
+    let asked: Box<dyn Pictures> = Box::new(Waiting(Rc::clone(&was.waiting)));
     let mut host = Host::new(Fonts::new().expect("the fonts"), builder::own(Ok(root)), Some(asked), Box::new(|_| {}));
     host.app.builder.form = Form::Phone { tall: true };
     host.set_window(1080, 1920, 2.625);
-    let mut slow = Slow { host, surface, waiting, jpeg };
+    let mut slow = Slow { host, surface, waiting: was.waiting, jpeg: was.jpeg };
     slow.whole();
     let first = began.elapsed();
-
-    // The pool under a finger from the first touch of it, thirty moves of 40 pixels, before anything here is warm.
-    let top = cards(&mut slow.host);
-    let r = slow.host.lay_out().expect("the builder").placed.targets("wheel:pool").first().expect("the pool").1;
-    let (across, foot, time) = (f32::midpoint(r[0], r[2]), r[3] - 20.0, slow.host.now());
-    finger(&mut slow, FingerPhase::Down, (across, foot), time);
-    slow.whole();
-    let scroll = slow.frames(30, |host, i| {
-        let (y, time) = (foot - 40.0 * (i + 1) as f32, time + 16 * (i as i64 + 1));
-        host.dispatch(Input::Finger(Finger { id: 0, phase: FingerPhase::Moved, x: across, y, time }));
-    });
-    finger(&mut slow, FingerPhase::Cancelled, (across, foot), time + 500);
-    slow.whole();
-    assert_ne!(top, cards(&mut slow.host), "the finger drew the pool");
-
     let (mut laid, mut drawn) = (Vec::new(), Vec::new());
     for _ in 0..40 {
         slow.host.invalidate();
@@ -250,129 +166,11 @@ fn phone(root: &DataRoot, was: Slow) -> Phone {
         drawn.push(began.elapsed());
     }
     picture(&mut slow.surface, "phone.png");
-
-    let large = Duration::from_millis(desk_touch::PHONE_VIEW_MS as u64 + 10);
-    let card = tapped(&mut slow, large, |placed| placed.targets("card:main:0").first().map(|card| card.1));
-    assert!(slow.host.app.desk.viewing.is_some(), "the card is large");
-    picture(&mut slow.surface, "phone-card.png");
-    slow.host.back();
-    slow.whole();
-    let mut page = Duration::ZERO;
-    for (to, name) in [
-        (PageId::Decks, "decks"),
-        (PageId::Siding, "siding"),
-        (PageId::Format, "format"),
-        (PageId::Prep, "prep"),
-        (PageId::Shootout, "shootout"),
-        (PageId::Settings, "settings"),
-        (PageId::Builder, "builder"),
-        (PageId::Decks, "decks"),
-    ] {
-        page = page.max(tapped(&mut slow, Duration::ZERO, |placed| placed.press_at(&format!("shell:go:{name}"))));
-        assert_eq!(slow.host.shell.on(), to);
-    }
-    picture(&mut slow.surface, "phone-decks.png");
-    let deck = tapped(&mut slow, Duration::ZERO, |placed| placed.press_at("decks:row:made-up-0"));
-    assert_eq!(slow.host.app.builder.deck_id.as_deref(), Some("made-up-0"), "the deck is open");
-    picture(&mut slow.surface, "phone-deck.png");
-    Phone { first, laid: spread(laid), drawn: spread(drawn), scroll, card, page, deck }
-}
-
-/// The window as kai has it (`tools/configs/kai.json`): 2,560 by 1,380 at 1.25 and the app's own size 1.25, Dark, no foil, groups
-/// Fitted, a card chosen and Chessy docked over an empty chat. The whole of it laid out and drawn again, thirty times.
-fn kais(root: &DataRoot) {
-    const SIZE: (i32, i32) = (2560, 1380);
-    let info = ImageInfo::new(SIZE, ColorType::BGRA8888, AlphaType::Premul, None);
-    let surface = surfaces::raster(&info, None, None).expect("a picture to draw in");
-    let waiting = Rc::new(RefCell::new(Vec::new()));
-    let asked: Box<dyn Pictures> = Box::new(Waiting(Rc::clone(&waiting)));
-    let mut host = Host::new(Fonts::new().expect("the fonts"), builder::own(Ok(root)), Some(asked), Box::new(|_| {}));
-    host.app.update_settings(|s| {
-        (s.theme, s.scale, s.foil) = (NeueTheme::Ink, 1.25, "off".into());
-        s.group_arrangement = "FITTED".into();
-        s.ai.connections = vec![constant(r#"{"id":"desk","provider":"compatible","label":"Paper Lamp"}"#)];
-        s.ai.active = Some("desk".into());
-        (s.ai.persona, s.ai.panel_open, s.ai.intro_seen) = ("chessy".into(), true, true);
-    });
-    host.app.builder.groups_on = true;
-    host.set_window(SIZE.0 as u32, SIZE.1 as u32, 1.25);
-    let mut slow = Slow { host, surface, waiting, jpeg: jpeg() };
-    slow.whole();
-    let card = slow.host.lay_out().expect("the builder").placed.targets("card:main:3").first().expect("a card").1;
-    let at = (f32::midpoint(card[0], card[2]), f32::midpoint(card[1], card[3]));
-    slow.host.dispatch(Input::Moved(at.0, at.1));
-    slow.host.dispatch(Input::Pressed(at.0, at.1, Button::Primary, false));
-    slow.host.dispatch(Input::Released(at.0, at.1, Button::Primary));
-    slow.host.dispatch(Input::Left);
-    slow.whole();
-    // Her pictures are read on a thread of their own.
-    let asked = Instant::now();
-    while slow.host.app.held::<chessy::Pictures>().is_none_or(|all| all.here().is_none()) {
-        assert!(asked.elapsed() < Duration::from_mins(1), "Chessy never came");
-        std::thread::sleep(Duration::from_millis(5));
-        slow.host.tick();
-        slow.whole();
-    }
-    let took = slow.frames(30, |_, _| {});
-    picture(&mut slow.surface, "kais.png");
-    println!("{{\"kaisMs\":{:.1},\"kaisP95Ms\":{:.1},\"kaisPeakMb\":{}}}", took.0, took.1, peak());
-}
-
-/// The first opening on a year's library: two hundred decks, none with a version yet, each of which is given one as the window is
-/// used (`library::sweep_versions`). How long the first frame took, and each of sixty turns of the pool's wheel meanwhile.
-fn year(root: &DataRoot) {
-    const DECKS: i32 = 200;
-    let mut store = neue_store::open(root).expect("the store");
-    let all = store.transaction().expect("begun");
-    for i in 0..DECKS {
-        let card = |at: i32| CardId(910_000_000 + 1_000 + (i * 40 + at) % 12_000);
-        let deck = Deck { main: (0..40).map(card).collect(), ..Deck::default() };
-        neue_store::decks::save(&all, &format!("year-{i}"), &format!("Lantern {i}"), &deck, None, "", 1 + i64::from(i))
-            .expect("kept");
-    }
-    all.commit().expect("kept");
-    drop(store);
-    let info = ImageInfo::new(WINDOW, ColorType::BGRA8888, AlphaType::Premul, None);
-    let surface = surfaces::raster(&info, None, None).expect("a picture to draw in");
-    let (waiting, jpeg) = (Rc::new(RefCell::new(Vec::new())), jpeg());
-    let began = Instant::now();
-    let asked: Box<dyn Pictures> = Box::new(Waiting(Rc::clone(&waiting)));
-    let host = Host::new(Fonts::new().expect("the fonts"), builder::own(Ok(root)), Some(asked), Box::new(|_| {}));
-    let mut slow = Slow { host, surface, waiting, jpeg };
-    slow.host.set_window(WINDOW.0 as u32, WINDOW.1 as u32, 1.0);
-    slow.draw();
-    let first = began.elapsed();
-    let kept = || root.files("deckversions").unwrap_or_default().len();
-    let before = kept();
-    slow.whole();
-    let r = slow.host.lay_out().expect("the builder").placed.targets("wheel:pool").first().expect("the pool").1;
-    slow.host.dispatch(Input::Moved(f32::midpoint(r[0], r[2]), f32::midpoint(r[1], r[3])));
-    let took = slow.frames(60, |host, _| {
-        host.tick();
-        host.dispatch(Input::Wheel(Wheel { notches: 1.0, shift: false, system: WheelSystem::Windows, lines: 3.0 }));
-    });
-    let meanwhile = kept();
-    assert!(before < 5 && meanwhile > before, "it was under way: {before}, then {meanwhile}");
-    while kept() <= DECKS as usize {
-        assert!(began.elapsed() < Duration::from_mins(1), "{} have a version", kept());
-        slow.host.tick();
-    }
-    println!(
-        "{{\"yearFirstFrameMs\":{:.0},\"yearScrollP95Ms\":{:.1},\"yearPeakMb\":{}}}",
-        first.as_secs_f64() * 1000.0,
-        took.1,
-        peak()
-    );
+    (first, spread(laid), spread(drawn))
 }
 
 fn main() {
     let (_dir, root) = folder();
-    if std::env::args().nth(1).as_deref() == Some("year") {
-        return year(&root);
-    }
-    if std::env::args().nth(1).as_deref() == Some("kais") {
-        return kais(&root);
-    }
     let info = ImageInfo::new(WINDOW, ColorType::BGRA8888, AlphaType::Premul, None);
     let surface = surfaces::raster(&info, None, None).expect("a picture to draw in");
     let (waiting, jpeg) = (Rc::new(RefCell::new(Vec::new())), jpeg());
@@ -454,8 +252,7 @@ fn main() {
     println!(
         "{{\"openMs\":{},\"firstFrameMs\":{},\"firstPicturesMs\":{},\"scrollMs\":{:.1},\"scrollP95Ms\":{:.1},\
          \"searchP95Ms\":{:.1},\"duelMs\":{:.1},\"duelP95Ms\":{:.1},\"dragP95Ms\":{:.1},\"duelDragP95Ms\":{:.1},\"resizeP95Ms\":{:.1},\"duelResizeP95Ms\":{:.1},\"worldScrollP95Ms\":{:.1},\
-         \"phoneFirstMs\":{},\"phoneLayP95Ms\":{:.1},\"phoneDrawP95Ms\":{:.1},\"phoneScrollP95Ms\":{:.1},\
-         \"phoneCardMs\":{},\"phonePageMs\":{},\"phoneDeckMs\":{},\"mapHandMs\":{mapped:.0},\"peakMb\":{}}}",
+         \"phoneFirstMs\":{},\"phoneLayP95Ms\":{:.1},\"phoneDrawP95Ms\":{:.1},\"mapHandMs\":{mapped:.0},\"peakMb\":{}}}",
         ms(opened),
         ms(first),
         ms(whole),
@@ -469,13 +266,9 @@ fn main() {
         resize.1,
         duel_resize.1,
         world.1,
-        ms(phone.first),
-        phone.laid.1,
-        phone.drawn.1,
-        phone.scroll.1,
-        ms(phone.card),
-        ms(phone.page),
-        ms(phone.deck),
+        ms(phone.0),
+        phone.1.1,
+        phone.2.1,
         peak()
     );
 }

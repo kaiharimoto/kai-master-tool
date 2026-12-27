@@ -4,7 +4,6 @@
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
-use std::panic::{self, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;
@@ -101,9 +100,7 @@ impl Words {
         let mut seen = BTreeSet::new();
         for case in &lane.cases {
             listen();
-            // One it panics on differs, and is no end of it.
-            let said = panic::catch_unwind(AssertUnwindSafe(|| answer(&case.input)));
-            if !said.is_ok_and(|new| diff(&case.expect, &new).is_empty()) {
+            if !diff(&case.expect, &answer(&case.input)).is_empty() {
                 kept.differ += 1;
                 continue;
             }
@@ -153,21 +150,5 @@ mod tests {
         let (was, new) = apart(&was, &new);
         assert!(new.contains(",\"b\":2") && !was.contains('b') && new.len() < 80, "{was} {new}");
         assert_eq!(apart("aa", "aaa"), ("aa".into(), "aaa".into()));
-    }
-
-    /// A case the lane panics on differs as any other, and the words of the rest are kept.
-    #[test]
-    fn a_case_that_panics_differs_and_the_rest_are_kept() {
-        let scratch = tempfile::tempdir().expect("a folder");
-        let manifest = read_manifest(&crate::committed_dir()).expect("a manifest");
-        let lane = load_lane(&crate::committed_dir(), &manifest, "base45").expect("a lane");
-        let cases = lane.cases.clone();
-        let answer = move |asked: &Value| {
-            let at = cases.iter().position(|case| case.input == *asked).expect("a case");
-            assert_ne!(at, 1, "a planted mistake");
-            cases[at].expect.clone()
-        };
-        let kept = Words::of(scratch.path()).keep(&crate::committed_dir(), "base45", &answer).expect("kept");
-        assert_eq!(kept.differ, 1);
     }
 }

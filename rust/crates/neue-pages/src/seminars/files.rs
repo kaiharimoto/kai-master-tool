@@ -123,14 +123,11 @@ impl Files {
     }
 
     /// `writeWhole`: a file of this device's own; one that cannot be written is said in the log.
-    /// Whether it was.
-    pub(super) fn write_here(&self, path: &str, text: &str) -> bool {
-        let written = self.write(path, text);
-        if let Err(why) = &written {
+    pub(super) fn write_here(&self, path: &str, text: &str) {
+        if let Err(why) = self.write(path, text) {
             let name = path.rsplit('/').next().unwrap_or(path);
             self.event(&format!("A seminar's file could not be written ({name}): {why}"));
         }
-        written.is_ok()
     }
 
     /// The seminar kept, by its deck and id.
@@ -183,11 +180,13 @@ impl Files {
     }
 
     /// `saveWorking(s)`: the working copy, beside the sound.
-    /// Whether it stands, or its seminar is gone.
-    pub(super) fn keep_working(&self, s: &Seminar) -> bool {
+    pub(super) fn keep_working(&self, s: &Seminar) {
         let gone = held(&self.gone);
-        Self::is_gone(&gone, &s.deck, &s.id)
-            || seminar_codec::write(s).is_ok_and(|text| self.write_here(&seminar::working(&s.deck, &s.id), &text))
+        if !Self::is_gone(&gone, &s.deck, &s.id)
+            && let Ok(text) = seminar_codec::write(s)
+        {
+            self.write_here(&seminar::working(&s.deck, &s.id), &text);
+        }
     }
 
     pub(super) fn drop_working(&self, s: &Seminar) {

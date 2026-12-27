@@ -29,7 +29,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.unit.dp
-import com.kaiharimoto.mastertool.core.duel.lounge.LineAlive
 import com.kaiharimoto.mastertool.core.duel.lounge.LoungeAuth
 import com.kaiharimoto.mastertool.core.duel.lounge.LoungeRules
 import com.kaiharimoto.mastertool.core.duel.lounge.LoungeWire
@@ -103,7 +102,6 @@ fun GuestApp() {
         var reconnecting by remember { mutableStateOf(false) }
         var waited by remember { mutableStateOf(0L) }
         var tries by remember { mutableStateOf(0) }
-        var knocks by remember { mutableStateOf(0) }
         var turnedAway by remember { mutableStateOf(false) }
 
         // Why the passcode is asked for, where it was given before.
@@ -112,18 +110,6 @@ fun GuestApp() {
         // Whoever comes back without the seat they had in a duel is told why (B860).
         val away = remember { SeatAway(Duels.now()) }
         LaunchedEffect(Unit) { while (true) { delay(SeatAway.BEAT_MS); away.beats(Duels.now()) } }
-        // A line that died without a word is found out here, and another opened in its place.
-        val line = remember { LineAlive() }
-        LaunchedEffect(Unit) {
-            while (true) {
-                delay(LineAlive.LOOK_MS)
-                if (stage is Stage.In && !reconnecting) when (line.looks(Duels.now())) {
-                    LineAlive.Does.ASK -> socket?.send(LoungeWire.Beat)
-                    LineAlive.Does.LET_GO -> socket?.lost()
-                    LineAlive.Does.NOTHING -> Unit
-                }
-            }
-        }
 
         fun connect(nick: String, again: Boolean = false) {
             if (nick.isNotBlank()) tried = nick
@@ -133,15 +119,13 @@ fun GuestApp() {
             mine = LoungeSocket(
                 onOpen = { mine.send(LoungeWire.Hi(nick = nick, token = Kept.get(TOKEN))) },
                 onHear = { w ->
-                    line.hears(Duels.now(), w == LoungeWire.Beat)
                     client.hear(w)
                     when (w) {
                         is LoungeWire.Seated -> away.back(client.lounge, w.seat, Duels.now())?.let { host.notice = it }
                         is LoungeWire.Welcome -> {
                             Kept.put(TOKEN, w.token); Kept.put(NICK, nick.ifBlank { Kept.get(NICK) })
-                            stage = Stage.In; reconnecting = false; waited = 0; tries = 0; knocks = 0
+                            stage = Stage.In; reconnecting = false; waited = 0; tries = 0
                             deck.away = false
-                            line.opened(Duels.now())
                             client.ask(LoungeWire.Decks)
                         }
                         is LoungeWire.Rejected -> { deck.away = true; turnedAway = true; reconnecting = false; stage = Stage.Away(w.reason) }
@@ -164,14 +148,7 @@ fun GuestApp() {
                         } else {
                             reconnecting = false
                             client.lost()
-                            // kai's computer may only sleep, where no seat is lost: the page knocks on by itself for an hour, and
-                            // whoever is there can still ask.
-                            val on = knocks < KNOCKS
-                            stage = Stage.Away(if (on) why + KNOCKING else why)
-                            if (on) {
-                                knocks++
-                                scope.launch { delay(RECONNECT_STEPS_MS.last()); if (socket === mine && stage is Stage.Away) connect("", again = true) }
-                            }
+                            if (stage !is Stage.Away) stage = Stage.Away(why)
                         }
                     }
                     // A socket this page replaced, or one turned away, says nothing more.
@@ -235,8 +212,7 @@ fun GuestApp() {
             if (reconnecting && stage is Stage.In) {
                 // A note over the page (NEUE-UI §6.13): held paper, the words in Medium, no inverted block.
                 Box(Modifier.align(Alignment.TopCenter).padding(top = 56.dp).holdOver().padding(horizontal = 16.dp, vertical = 8.dp)) {
-                    // Asked again at each try: a seat is kept no longer than so.
-                    Words(remember(tries) { away.returning(Duels.now()) }, medium = true)
+                    Words("Reconnecting to kai's computer… your seat is kept for you.", medium = true)
                 }
             }
         }
@@ -358,9 +334,6 @@ private fun Centered(content: @Composable () -> Unit) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { content() }
 }
 
-/** What the door says where kai has set none. */
-private const val NO_PASSCODE = "The Lounge has no passcode set"
-
 @Composable
 private fun PasscodeScreen(why: String?, onIn: () -> Unit) {
     var code by remember { mutableStateOf("") }
@@ -373,18 +346,7 @@ private fun PasscodeScreen(why: String?, onIn: () -> Unit) {
             val (status, text) = runCatching { ask("/api/enter", "POST", """{"passcode":${JsonPrimitive(code)}}""") }
                 .onFailure { println("[lounge] enter: $it") }
                 .getOrDefault(0 to "kai's computer did not answer")
-            if (status == 204) onIn() else {
-                val page = text.trimStart().startsWith("<")
-                if (status == 403 && !page) {
-                    // Dots nobody can read, which the next try was added to. Any other answer said no to nothing, and they stay.
-                    code = ""
-                    problem = text.ifBlank { "That is not the passcode" }
-                } else {
-                    // The door itself gives one reason of this kind; the rest are of whatever stands before it, and no words for a friend.
-                    val none = text != NO_PASSCODE && (status == 0 || status >= 500 || text.isBlank() || page)
-                    problem = if (none) "kai's computer did not answer" else text
-                }
-            }
+            if (status == 204) onIn() else problem = text.ifBlank { "That is not the passcode" }
         }
     }
     Centered {
@@ -424,9 +386,6 @@ private suspend fun loadCards(host: GuestHost) {
 }
 
 /** How long a dropped page keeps trying (a seat is held this long, `LoungeRules.HOLD_MS`), and its pauses. */
-/** How often a page that gave up still knocks: every quarter of a minute, for an hour. */
-private const val KNOCKS = 240
-private const val KNOCKING = ". This page keeps trying."
 private val RECONNECT_FOR_MS = LoungeRules.HOLD_MS
 private val RECONNECT_STEPS_MS = listOf(1_000L, 2_000L, 4_000L, 8_000L, 15_000L)
 

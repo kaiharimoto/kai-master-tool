@@ -106,9 +106,6 @@ data class RunProfile(
         }
     }
 
-    /** Whether this is a profile for the deck [deckId] and for no other: of decks, its scope names that one alone. */
-    fun studies(deckId: String): Boolean = "*" !in scope && scope.filter { it.startsWith("deck:") || it.startsWith("decks:") } == listOf("deck:$deckId")
-
     /**
      * Why a change may not be made under this profile's scope, or null when it may (O.2a's review): its [targets] are what
      * the tool declares it touches (`ScopeTargets.of`); null — a tool with no declaration — touches what no scope names.

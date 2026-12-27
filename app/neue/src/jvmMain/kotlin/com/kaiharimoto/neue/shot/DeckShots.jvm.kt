@@ -15,6 +15,7 @@ import com.kaiharimoto.neue.Note
 import com.kaiharimoto.neue.art.ArtLibrary
 import com.kaiharimoto.neue.cards.NameMasks
 import com.kaiharimoto.neue.cards.NameStyles
+import com.kaiharimoto.neue.platform.Platform
 import com.kaiharimoto.neue.platform.SystemDialogs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -62,7 +63,7 @@ actual class DeckShots actual constructor(
                 neue.note = Note(
                     if (missing == 0) "Saved ${file.name}" else "Saved ${file.name} · $missing without a picture",
                     action = "Show",
-                ) { neue.show(file.absoluteFile.parentFile) }
+                ) { Platform.open(file.parentFile) }
             } catch (e: Exception) {
                 neue.note = Note("The picture could not be saved: ${e.message ?: e::class.simpleName}")
             } finally {

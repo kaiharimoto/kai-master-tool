@@ -47,29 +47,4 @@ class SyncQueueTest {
         checks.complete(230_000, known)
         assertTrue(checks.ready(230_001))
     }
-
-    /** B1329: a clock set back an hour while the app is open stopped the looks for that hour. */
-    @Test
-    fun aClockSetBackHoldsNoLookUp() {
-        val at = 1_800_000_000_000L
-        val failed = SyncChecks()
-        failed.failed(at)
-        assertFalse(failed.ready(at + 9_999))
-        assertTrue(failed.ready(at - 3_600_000))
-        val done = SyncChecks()
-        done.complete(at, mapOf("peer" to "a"))
-        assertTrue(done.canProbe(at - 1_000 + 1_000))
-        assertFalse(done.canProbe(at - 3_600_000), "a full pass is due")
-    }
-
-    /** B1167: a server that says how long to wait is left alone for so long, three minutes at most, and never for less than it would be. */
-    @Test
-    fun aServerThatSaysHowLongToWaitIsLeftAloneForSoLong() {
-        for ((asked, waits) in listOf(60_000L to 60_000L, 1_000L to 10_000L, 3_600_000L to 180_000L, null to 10_000L)) {
-            val checks = SyncChecks()
-            checks.failed(0, asked)
-            assertFalse(checks.ready(waits - 1), "$asked")
-            assertTrue(checks.ready(waits), "$asked")
-        }
-    }
 }

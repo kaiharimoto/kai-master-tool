@@ -188,7 +188,7 @@ impl Library<'_> {
             Some((_, record)) => *record = a.clone(),
             None => all.0.push((hash, a.clone())),
         }
-        self.files.write(&code_tools::admitted_path(deck), &code_tools::write_admitted(&all)?)?;
+        self.files.write(&code_tools::admitted_path(deck), &code_tools::write_admitted(&all))?;
         Ok(a)
     }
 
@@ -225,7 +225,7 @@ impl Library<'_> {
         if let Some(why) = code_package::refusal(&p, |path| self.files.read(path).is_some(), deck) {
             return Ok(Answer::fail(why));
         }
-        let text = code_package::write(&p)?;
+        let text = code_package::write(&p);
         self.files.write(&code_package::version(deck, &p.name, p.version), &text)?;
         let a = self.admit(deck, &p, &text)?;
         let named = format!("{}@{}", p.name, p.version);

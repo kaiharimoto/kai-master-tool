@@ -2,7 +2,6 @@
 //! pictures, what stands over the page, and what one page keeps for another to read.
 
 use std::any::{Any, TypeId};
-use std::borrow::Cow;
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -11,16 +10,12 @@ use neue_core::ai::helping::Models;
 use neue_core::data::pool_sync::PoolProgress;
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::input::desk_words;
-use neue_core::model::unknown_card;
 use neue_core::stored::documents;
 use neue_core::stored::generated::{NeuePreferences, NeueTheme};
 use neue_core::ydk::deck_file;
 use neue_kit::tokens::Look;
 use neue_profile::DataRoot;
-use neue_store::shelf::Shelf;
-
-use crate::brought::Waits;
-use crate::library::{Every, Saving};
+use neue_store::Database;
 
 use super::ambient::Ambient;
 use super::choosing;
@@ -111,11 +106,7 @@ pub struct App {
     /// The cards' pictures.
     pub faces: Faces,
     /// The preview's own library, its settings and its other documents; none for a scene, which is never written.
-    pub library: Option<Shelf>,
-    /// The builder's deck on its way to the library ([`crate::library::save_away`]).
-    pub saving: Option<Saving>,
-    /// The saved decks as they were last read, for the pages that show them ([`crate::library::every`]).
-    pub(crate) every: Every,
+    pub library: Option<Database>,
     /// Whoever can reach a model for a page; none where the data folder could not be used as the window opened, and for a scene.
     pub models: Option<Arc<dyn Models>>,
     /// The preview's own folder, for what a page keeps in files; none for a scene.
@@ -144,8 +135,6 @@ pub struct App {
     pub unmetered: fn() -> bool,
     /// What it last said, and when ([`App::on_free_network`]).
     pub(super) network: Cell<Option<(i64, bool)>>,
-    /// Whether Ai's panel had the page's whole room when the window was last laid out, as a small tablet gives it.
-    pub(super) all_ai: Cell<bool>,
     /// How many times their size the device itself sets words (Android's font size); 1 on a desk.
     pub font_scale: f32,
     /// The app's version, as the index says it.
@@ -197,10 +186,6 @@ pub struct App {
     /// What takes a file for the page on show, before the builder does: set as the page is turned to, and cleared as it is
     /// turned from.
     pub(crate) taking: Option<Takes>,
-    /// Who waits for a file or a picture asked of the system.
-    pub(crate) waits: Waits,
-    /// How many dialogs were opened.
-    opened: u64,
     /// The time of the input being answered, on the clock [`Page::input`](super::Page::input) is given.
     pub time: i64,
     /// How many screens this computer has, as the window last counted them.
@@ -304,8 +289,6 @@ impl App {
             desk: Desk::new(),
             faces,
             library: None,
-            saving: None,
-            every: Every::default(),
             models: None,
             folder: None,
             unread: RefCell::default(),
@@ -320,7 +303,6 @@ impl App {
             zone: |_| 0,
             unmetered: || true,
             network: Cell::new(None),
-            all_ai: Cell::new(false),
             font_scale: 1.0,
             version: String::new(),
             syncing: false,
@@ -343,8 +325,6 @@ impl App {
             memory: None,
             waker: Waker::default(),
             taking: None,
-            waits: Waits::default(),
-            opened: 0,
             time: 0,
             screens: 1,
             beside_changed: false,
@@ -539,7 +519,7 @@ impl App {
             return false;
         }
         self.builder.still = self.look().0 == Look::Material && !self.settings.material_motion;
-        let cut = cuts::follow(self);
+        cuts::follow(self);
         let ruled = rules::follow(self);
         let read = field::follow(self);
         let judged = shootout::follow(self);
@@ -549,10 +529,10 @@ impl App {
             | crate::pages::present::show_takes(self)
             | crate::pages::present::with_ai::watch(self);
         let taken = shot::follow(self);
-        let paired = remote::follow(self);
+        remote::follow(self);
         let listed = lists::follow(self);
         let found = self.builder.seek() || listed;
-        field::beside(self) || cut || ruled || read || judged || written || presented || taken || paired || found
+        field::beside(self) || ruled || read || judged || written || presented || taken || found
     }
 
     /// The day the deck is checked for made the day it is where the person is, which an app left open goes past (`today`, B142):
@@ -596,8 +576,8 @@ impl App {
         self.note(if self.guest { format!("{what} is not on the Lounge's page.") } else { not_here(what) });
     }
 
-    /// A file dropped on the window, called `name`: a picture is the newest dialog's to take, else the card's that is read; a
-    /// deck's file is the builder's next deck. One that was asked for goes to whoever asked ([`crate::brought`]).
+    /// A file the window was handed, dropped on it, chosen or pasted, called `name`: a picture is the newest dialog's to
+    /// take, else the card's that is read; a deck's file is the builder's next deck.
     pub fn given(&mut self, name: &str, bytes: &[u8]) {
         if crate::GUESTS_ALONE {
             return;
@@ -609,11 +589,11 @@ impl App {
                 crate::ai::pictures::attach(self, name, bytes);
                 return;
             }
-            let took = self.dialog_open().then(|| self.dialog_given(bytes));
+            let took = self.with_dialog(|dialog, app| (After::Stays, dialog.given(app, bytes)));
             if took != Some(true) && self.takes(name, bytes) {
                 return;
             }
-            match (took, self.builder.inspected().filter(|card| !unknown_card::holds(card)).map(Cow::into_owned)) {
+            match (took, self.builder.inspected().cloned()) {
                 (Some(_), _) => {}
                 (None, Some(card)) => ArtCrop::open(self, &card, Some(bytes.to_vec())),
                 (None, None) => self.note("Point at a card, then drop the picture to make it its art"),
@@ -651,18 +631,7 @@ impl App {
 
     /// Opens a dialog over what is open.
     pub fn open_dialog(&mut self, dialog: impl Dialog + 'static) {
-        self.opened += 1;
         self.dialogs.push(Box::new(dialog));
-    }
-
-    /// How many dialogs are open, and how many were opened: the same twice where the newest is the same one.
-    pub(crate) fn stood(&self) -> (usize, u64) {
-        (self.dialogs.len(), self.opened)
-    }
-
-    /// A picture handed to the newest dialog. Whether it took it.
-    pub(crate) fn dialog_given(&mut self, picture: &[u8]) -> bool {
-        self.with_dialog(|dialog, app| (After::Stays, dialog.given(app, picture))) == Some(true)
     }
 
     /// The dialogs open, the first opened first.
@@ -810,28 +779,14 @@ impl App {
             || crate::ai::hands::back(self)
     }
 
-    /// What has the whole window put away, for a deck another app opened with this one: it came in unseen under a guide, the search
-    /// studio, a card opened large and a phone's Ai (B1318). What was written in them is kept as when they are closed; a dialog
-    /// over a guide stays, with the guide, since what is written in it would be lost.
-    pub fn uncover(&mut self) {
-        (self.menu, self.desk.viewing, self.palette) = (None, None, None);
-        while self.dialogs.last().is_some_and(|top| top.stands() == Stands::Whole && !top.sets_up()) {
-            self.close_dialog();
-        }
-        if self.under_ai() && !crate::ai::hands::setting_up(self) {
-            crate::ai::hands::set_open(self, false);
-        }
-    }
-
     /// What is inside the newest dialog put away, else the dialog. Whether there was one.
     pub(super) fn back_or_close(&mut self) -> bool {
         self.with_dialog(|dialog, app| (After::Stays, dialog.back(app))) == Some(true) || self.close_dialog()
     }
 
-    /// Whether the page is under Ai, which has the whole screen of a phone (`aiSheet`) and the whole page of a small tablet.
-    pub(crate) fn under_ai(&self) -> bool {
-        let whole = self.builder.form.phone() || self.all_ai.get();
-        whole && crate::ai::hands::open(self) || crate::ai::hands::setting_up(self)
+    /// Whether a phone's page is under Ai, which has the whole screen there (`aiSheet`).
+    pub(super) fn under_ai(&self) -> bool {
+        (self.builder.form.phone() && crate::ai::hands::open(self)) || crate::ai::hands::setting_up(self)
     }
 
     /// The page asked for since this was last asked.

@@ -2,7 +2,7 @@
 //! clock kept by hand, and a frame drawn only when something says so. Pictures are held to one another here, never to the
 //! studio's (`foil_shots.rs`), so these run wherever the app does.
 
-use neue_pages_common as common;
+mod common;
 
 use common::hands::Hands;
 use neue_core::input::desk_shortcuts::DeskAction;

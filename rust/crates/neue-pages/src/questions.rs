@@ -346,15 +346,8 @@ impl Dialog for Goal {
                     let press = Press::new(format!("{ASK}{i}:{n}"));
                     kit.chosen_word(ask.label(), *ask == now, *ask == now).pressing(press)
                 });
-                let name = kit.words_line(name, false, TextAlign::Left);
-                if kit.large() {
-                    return Node::column(0, Bias::START, vec![name, kit.across(0, asks.collect())]);
-                }
-                Node::row(
-                    kit.px(8.0),
-                    Bias::CENTER,
-                    vec![name.weighted(1.0, true), Node::row(0, Bias::CENTER, asks.collect())],
-                )
+                let name = kit.words_line(name, false, TextAlign::Left).weighted(1.0, true);
+                Node::row(kit.px(8.0), Bias::CENTER, vec![name, Node::row(0, Bias::CENTER, asks.collect())])
             }));
             form.push(Node::column(0, Bias::START, rows));
         }

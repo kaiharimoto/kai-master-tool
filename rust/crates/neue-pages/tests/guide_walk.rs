@@ -2,7 +2,7 @@
 //! made as the app makes them, each beside Kotlin's page of the same (`GuideBrowserTest`), and the reader's own guide kept by
 //! the app's own **HTML**, both as it is and with a home of its own.
 
-use neue_pages_common as common;
+mod common;
 
 use std::fs;
 use std::path::PathBuf;
@@ -138,7 +138,7 @@ fn kept(home: GuideHome, marked: bool) -> Vec<u8> {
     let dir = tempfile::tempdir().expect("a folder");
     let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
     let mut hands = Hands::new(Form::Desk, 1920, 1080, 1.0);
-    hands.app.library = Some(neue_store::shelf::Shelf::new(neue_store::open(&root).expect("the database")));
+    hands.app.library = Some(neue_store::open(&root).expect("the database"));
     hands.app.folder = Some(root);
     library::save_builder(&mut hands.app).expect("the deck is saved");
     let deck = hands.app.builder.deck_id.clone().expect("a kept deck");
