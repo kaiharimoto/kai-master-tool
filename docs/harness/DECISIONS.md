@@ -1726,3 +1726,10 @@ decisions are at the top of each section, each with its date (UTC).
   - On the 26th it was decided that the test is loosened for it as soon as there is a sixth tree. The sixth, seventh and eighth went without it: the lead's omission. It is in now (2da948c4f, by reviewer B), and
     nothing else: such a Keep may wait for its line where its campaign was stopped first. On this line the test stays strict.
   - The ninth tree is therefore **f07c00a30**, da1f0ec06 and that test, laid now. kai's answer to the question above is still awaited.
+- **27 December, 10:20 UTC. The ninth run (52071944379) was green everywhere but the Intel Mac**: Linux, Windows, Apple silicon and seventeen others, B481's test among them. There two of the nine tests that
+  begin a browser at once fell with "Resource temporarily unavailable (os error 35)": the computer's own browser was silent past the ten seconds its first answer has, a step before the silence of the eighth run.
+  - The tests now begin one browser at a time, and those words count as a browser that stands still, so it is begun again, three times at most. With every second start planted to fail so, all nine are green; with
+    every one, seven fall. No bound is changed. The tenth tree is **75bf0b3e0**, laid now.
+  - The Rust app itself shows a person those system's words where it should say that the browser did not answer (`socket::connect`, by `take_hold`). It is to be B1363, Rust alone, once the pause is over.
+  - **"Kotlin reads what Rust wrote" had run in none of the five runs**: it waits for all four systems. Asked here instead: the four databases (Linux, Windows and Apple silicon of the ninth run, the Intel Mac's of the
+    seventh) are the same bytes, and the release's own Kotlin code reads each (`RustExchangeTest`, 4 of 4).
