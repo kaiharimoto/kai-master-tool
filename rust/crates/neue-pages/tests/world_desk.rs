@@ -1,7 +1,7 @@
 //! The World's desk and Ai's avatar on it held to Kotlin's: the made-up steps of `fixtures/world/desk.json`, which
 //! `WorldDeskFixtureTest` answered, taken here, and every line they say the same.
 
-use neue_pages_common as common;
+mod common;
 
 use std::fmt::Write as _;
 use std::path::Path;

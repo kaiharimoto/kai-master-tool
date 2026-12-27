@@ -17,7 +17,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.kaiharimoto.mastertool.core.deck.DeckRules
 import com.kaiharimoto.mastertool.core.deck.Legality
-import com.kaiharimoto.mastertool.core.layout.PoolStop
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.model.DeckSection
 import com.kaiharimoto.mastertool.core.model.Format
@@ -62,10 +61,8 @@ fun eventForRules(events: List<PrepEvent>, active: PrepEvent?, today: String): P
 internal fun showInDeck(state: DeckBuilderState, neue: NeueState, id: CardId, section: DeckSection? = null) {
     val at = section ?: DeckSection.entries.firstOrNull { id in state.deck[it] } ?: return
     val index = state.deck[at].indexOf(id)
-    val card = state.cardOf(id)
+    val card = state.index.byId(id)
     if (index >= 0 && card != null) neue.selection = Selection.InDeck(card, at, index)
-    // On an upright phone whose pool covers the deck, the card shown would be under it (B1246).
-    if (neue.phone && neue.posture.isTall && neue.prefs.phoneDockStop == PoolStop.FULL.name) neue.update { it.copy(phoneDockStop = PoolStop.HALF.name) }
     neue.drawer = null
 }
 

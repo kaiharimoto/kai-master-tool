@@ -79,9 +79,6 @@ fn every_page_is_laid_out_in_every_window_with_a_dialog_and_a_keyboard_and_witho
         let mut host = open(&root);
         shaped(&mut host, SHAPES[0]);
         host.app.go(page, None);
-        // The page is turned with the next thing that happens, which puts away what stood over the last one.
-        host.dispatch(Input::Tick);
-        assert_eq!(host.shell.page(), page);
         for dialog in [false, true] {
             if dialog {
                 let document = YdkDocument { deck: host.app.builder.deck.clone(), ..YdkDocument::default() };

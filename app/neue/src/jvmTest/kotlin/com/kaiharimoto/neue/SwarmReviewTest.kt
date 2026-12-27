@@ -130,17 +130,6 @@ class SwarmReviewTest {
         }
     }
 
-    /** One held whose deck was deleted meanwhile (B1353): kept, it began that deck's playbook again. */
-    @Test
-    fun oneOfADeckThatIsGoneIsNotKept() = runBlocking {
-        Bed(1).use { b ->
-            b.h.deps.deckRepository.delete(b.deck)
-            val said = b.h.swarm.reverse(b.c.id, 1, JournalOutcome.KEPT, DecidedBy.DESK, "this one")
-            assertEquals("Not kept: its deck is not in the library any more. The draft stays as it is.", said)
-            assertEquals(DraftState.HELD, b.h.swarm.draft(b.c.id, "d1")!!.state)
-        }
-    }
-
     @Test
     fun oneThePersonKeepsLandsWhileItWaits() = runBlocking {
         Bed(ForReview.MOST).use { b ->

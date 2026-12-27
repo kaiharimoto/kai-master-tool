@@ -6,10 +6,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
@@ -43,7 +41,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.kaiharimoto.mastertool.core.ai.report.book.Drawing
@@ -283,7 +280,8 @@ private fun Tile(tile: Tile, z: Float, cards: (String) -> Card?, from: Map<Strin
             val card = remember(o.name, cards) { cards(o.name) }
             val was = from?.get(tile.id)
             val fresh = from != null && was == null
-            Cut(tile.clip, z) {
+            val clip = tile.clip
+            val inner: @Composable () -> Unit = {
                 Box(
                     LocalDensity.current.tileBounds(o.x, o.top, o.w, o.h, z)
                         .graphicsLayer {
@@ -304,32 +302,34 @@ private fun Tile(tile: Tile, z: Float, cards: (String) -> Card?, from: Map<Strin
                     }
                 }
             }
+            if (clip != null) {
+                Box(Modifier.offset((clip.left * z).dp, (clip.top * z).dp).size((clip.width * z).dp, (clip.height * z).dp).clipToBounds()) {
+                    Box(Modifier.offset((-clip.left * z).dp, (-clip.top * z).dp)) { inner() }
+                }
+            } else {
+                inner()
+            }
         }
         is Drawing.Artwork -> Box(
             Modifier.offset((o.x * z).dp, (o.top * z).dp).size((o.w * z).dp, (o.h * z).dp).clipToBounds().graphicsLayer { alpha = tile.alpha },
         ) { Artwork(o.name, o.w * z, o.h * z, cards) }
         // kai's card back, as the Duel table draws a set card (2026-12): over the card's art at the alpha its group gives it.
-        is Drawing.Back -> Cut(tile.clip, z) {
-            Box(LocalDensity.current.tileBounds(o.x, o.top, o.w, o.h, z).graphicsLayer { alpha = tile.alpha }) {
-                ClassicCardBack(Modifier.fillMaxSize(), foil = Foils.OFF)
+        is Drawing.Back -> {
+            val clip = tile.clip
+            val back: @Composable () -> Unit = {
+                Box(Modifier.offset((o.x * z).dp, (o.top * z).dp).size((o.w * z).dp, (o.h * z).dp).graphicsLayer { alpha = tile.alpha }) {
+                    ClassicCardBack(Modifier.fillMaxSize(), foil = Foils.OFF)
+                }
+            }
+            if (clip != null) {
+                Box(Modifier.offset((clip.left * z).dp, (clip.top * z).dp).size((clip.width * z).dp, (clip.height * z).dp).clipToBounds()) {
+                    Box(Modifier.offset((-clip.left * z).dp, (-clip.top * z).dp)) { back() }
+                }
+            } else {
+                back()
             }
         }
         else -> Unit
-    }
-}
-
-/**
- * [what] cut to [clip], in the picture's own points. It keeps its size and its place, and the cut shows a part of it: measured inside
- * the cut it was made as small, and stood outside it (B641).
- */
-@Composable
-private fun Cut(clip: Rect?, z: Float, what: @Composable () -> Unit) {
-    if (clip == null) {
-        what()
-        return
-    }
-    Box(LocalDensity.current.tileBounds(clip.left, clip.top, clip.width, clip.height, z).clipToBounds()) {
-        Box(Modifier.wrapContentSize(Alignment.TopStart, unbounded = true).offset { IntOffset(-(clip.left * z).dp.roundToPx(), -(clip.top * z).dp.roundToPx()) }) { what() }
     }
 }
 

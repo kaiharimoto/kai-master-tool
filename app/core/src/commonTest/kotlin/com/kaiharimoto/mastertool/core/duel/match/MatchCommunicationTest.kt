@@ -197,14 +197,6 @@ class MatchCommunicationTest {
     }
 
     @Test
-    fun aSeatIsToldThatItsNotesAreItsOwn() {
-        for (against in listOf(null, "Robin")) {
-            val told = MatchPrompt.system("Ai", 0, "Kai", "Made-up deck", MatchRules(), "- A made-up line.", against)
-            assertTrue("What you studied is yours: never quote or read it out at the table." in told)
-        }
-    }
-
-    @Test
     fun theToolsAreDescribedAsThisTableAnswersThem() {
         val specs = MatchPrompt.tools(com.kaiharimoto.mastertool.core.ai.AiTools.all.filter { it.name in AiMatch.TOOLS })
         val act = specs.first { it.name == "duel_act" }

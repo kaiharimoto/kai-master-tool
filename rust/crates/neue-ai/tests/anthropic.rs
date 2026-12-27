@@ -197,8 +197,6 @@ fn an_answer_comes_over_http_and_the_key_goes_in_its_header_alone() {
     assert_eq!(betas, ["advisor-tool-2026-03-01", "server-side-fallback-2026-07-01"]);
 }
 
-const LATER: &str = "The provider cannot answer just now: try again in a few minutes.";
-
 #[test]
 fn a_failure_says_what_it_is_and_never_the_key() {
     let wrong = r#"{"type":"error","error":{"message":"bad made-up\/key\u002b1"}}"#;
@@ -217,22 +215,23 @@ fn a_failure_says_what_it_is_and_never_the_key() {
         answer("200 OK", &broke),
         away.to_string(),
     ]);
-    let refused = "bad [a key, withheld]";
-    assert_eq!(failure(&at), (format!("Anthropic did not accept the key (401): {refused}"), true, false));
+    let refused = r#"{"type":"error","error":{"message":"bad [a key, withheld]"}}"#;
+    assert_eq!(failure(&at), (format!("Anthropic did not accept the key: 401: {refused}"), true, false));
     assert_eq!(
         failure(&at),
-        ("The key cannot use claude-opus-5-5 (403): no [a key, withheld]".to_string(), true, false)
+        ("The key cannot use claude-opus-5-5: 403: \"no [a key, withheld]\"".to_string(), true, false)
     );
     let slow = "Anthropic is rate-limiting this key; try again in a moment.";
     assert_eq!(failure(&at), (slow.to_string(), false, true));
-    assert_eq!(failure(&at), (format!("Anthropic answered 529. {LATER}"), false, true));
-    let early = "The connection broke off before the answer was whole. Say \u{201c}go on\u{201d} for the rest.";
-    assert_eq!(failure(&at), (early.to_string(), false, true), "the line lost in the middle of its words");
-    assert_eq!(failure(&at), (early.to_string(), false, true));
+    assert_eq!(failure(&at), ("Anthropic answered 529: 529: Unknown".to_string(), false, true));
+    let broken = "Could not reach 127.0.0.1: Stream failed";
+    assert_eq!(failure(&at), (broken.to_string(), false, true));
+    let early = "The app could not read Anthropic's answer: 'message_stop' event not yet received.";
+    assert_eq!(failure(&at), (early.to_string(), false, false));
     let unknown = "The app could not read Anthropic's answer: Unknown RawMessageStreamEvent: {type=[a key, withheld]}";
     assert_eq!(failure(&at), (unknown.to_string(), false, false));
-    assert_eq!(failure(&at), (format!("Anthropic answered 200: {refused}"), false, false), "of no kind we know");
-    assert_eq!(failure(&at), ("Anthropic answered 307".to_string(), false, false));
+    assert_eq!(failure(&at), (format!("Anthropic answered 200: 200: {refused}"), false, false), "of no kind we know");
+    assert_eq!(failure(&at), ("Anthropic answered 307: 307: Unknown".to_string(), false, false));
     assert_eq!(asked.try_iter().count(), 9, "each was asked once, and nobody was sent elsewhere");
 }
 
@@ -240,11 +239,11 @@ fn a_failure_says_what_it_is_and_never_the_key() {
 #[test]
 fn an_error_in_the_middle_is_what_it_says_it_is() {
     for (kind, begins, auth, again) in [
-        ("overloaded_error", "Anthropic answered 529: Made-up. The", false, true),
-        ("api_error", "Anthropic answered 500: Made-up. The", false, true),
+        ("overloaded_error", "Anthropic answered 529: 529: {", false, true),
+        ("api_error", "Anthropic answered 500: 500: {", false, true),
         ("rate_limit_error", "Anthropic is rate-limiting this key;", false, true),
-        ("authentication_error", "Anthropic did not accept the key (401): Made-up.", true, false),
-        ("invalid_request_error", "Anthropic answered 400: Made-up.", false, false),
+        ("authentication_error", "Anthropic did not accept the key: 401: {", true, false),
+        ("invalid_request_error", "Anthropic answered 400: 400: {", false, false),
     ] {
         let error = format!(r#"{{"type":"error","error":{{"type":"{kind}","message":"Made-up."}}}}"#);
         let body = format!("{}event: error\ndata: {error}\n\n", said(&[START, BLOCK, WORDS]));
@@ -348,10 +347,7 @@ fn a_takeover_that_names_nobody_is_read() {
 #[test]
 fn nobody_there_and_nowhere_to_ask() {
     let (said, _, again) = failure("http://127.0.0.1:1");
-    assert_eq!(
-        (said.as_str(), again),
-        ("Could not connect to 127.0.0.1: the network did not answer. Check the connection and try again.", true)
-    );
+    assert_eq!((said.as_str(), again), ("Could not reach 127.0.0.1: Request failed", true));
     let (said, _, again) = failure("http://example.org");
     assert!(said.starts_with("Plain http only on this machine") && !again, "{said}");
     let mut request = hi();

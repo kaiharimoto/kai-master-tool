@@ -5,7 +5,7 @@
 //! `NEUE_LAID="World wheel" valgrind --tool=callgrind --collect-atstart=no --toggle-collect='*laid_once::counted*'
 //! <the test's program> --ignored --exact what_each_takes`
 
-use neue_pages_common as common;
+mod common;
 
 use common::hands::Hands;
 use common::shootout::{self as made_up, Ask};
@@ -153,7 +153,7 @@ fn opened_too(page: &str, what: &str) -> (Window, [&'static str; 3]) {
         "Decks" => {
             let mut w = Window::over(Form::Desk, SIZE, 1.0, PageId::Builder);
             let main: Vec<CardId> = w.hands.app.builder.cards.cards().iter().take(6).map(|card| card.id).collect();
-            let db = w.hands.app.library.as_deref().expect("a library");
+            let db = w.hands.app.library.as_ref().expect("a library");
             for i in 0..300_i64 {
                 let deck = Deck { main: main.clone(), ..Deck::default() };
                 let (id, name, notes) = (format!("d{i}"), format!("Marsh Choir {i}"), String::new());

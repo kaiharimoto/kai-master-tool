@@ -1,7 +1,7 @@
 //! Thoughts as a window works it: the conversation as one stream and by its words or its actions, a thought opened and folded,
 //! what was made opened from its line, the end kept in view while Ai works, and the line that asks.
 
-use neue_pages_common as common;
+mod common;
 
 use std::cell::RefCell;
 use std::rc::Rc;

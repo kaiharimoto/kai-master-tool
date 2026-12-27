@@ -5,17 +5,11 @@ use neue_core::ai::agent_loop::{BackendEvent, TurnRequest};
 use neue_core::ai::chat::Part;
 use neue_core::ai::wire::anthropic;
 use neue_core::ai::wire::anthropic_stream::{self, AnthropicStream, Wrong};
-use neue_core::ai::wire::unreachable::Fault;
 use neue_core::json::{Element, Object};
 use serde_json::{Value, json};
 
 use crate::ai::{backend_json, tools_of, turns_read};
 use crate::input::text;
-
-/// What the library's own failure has under it.
-fn io(words: &str) -> Fault {
-    Fault { kind: Some("IOException".into()), message: Some(words.into()), illegal_state: false, cause: None }
-}
 
 fn flag(input: &Value, key: &str) -> bool {
     input[key].as_bool().expect("yes or no")
@@ -80,7 +74,7 @@ fn turn(input: &Value) -> Vec<BackendEvent> {
     let said = text(input, "text");
     let failed = |why: &Wrong| anthropic_stream::failed(why, model, input["base"].as_str());
     if flag(input, "refused") {
-        return vec![failed(&anthropic_stream::broken_off_by("Request failed", io("made-up refusal")))];
+        return vec![failed(&anthropic_stream::broken_off("Request failed"))];
     }
     let status = u16::try_from(input["status"].as_u64().expect("a status")).expect("a status");
     if status != 200 {
@@ -96,14 +90,13 @@ fn turn(input: &Value) -> Vec<BackendEvent> {
         match stream.line(line) {
             Ok(events) => out.extend(events),
             Err(why) => {
-                out.extend(stream.lost(&why, failed(&why)));
+                out.push(failed(&why));
                 return out;
             }
         }
     }
     if cut {
-        let why = anthropic_stream::broken_off_by("Stream failed", io("made-up end"));
-        out.extend(stream.lost(&why, failed(&why)));
+        out.push(failed(&anthropic_stream::broken_off("Stream failed")));
     } else {
         out.extend(stream.finish(77));
     }

@@ -31,8 +31,6 @@ pub struct Identity {
     pub id: Option<String>,
     /// Its payload.
     pub extended: Option<Object>,
-    /// The covers a scanned deck still owes ([`BuilderState::owes`]), and no other deck's.
-    pub covers: Vec<i32>,
 }
 
 /// One step of the history (`HistoryEntry`): the deck as it was, and who it was and its groups only when the step
@@ -45,23 +43,6 @@ pub struct Entry {
     pub identity: Option<Identity>,
     /// Its groups, for a step that touched them.
     pub groups: Option<StoredGroups>,
-}
-
-impl Entry {
-    /// The step that brings a saved deck back as it is saved.
-    fn of(stored: &StoredDeck) -> Self {
-        let StoredDeck { entry, extended } = stored;
-        Entry {
-            deck: entry.deck.clone(),
-            identity: Some(Identity {
-                name: entry.name.clone(),
-                id: Some(entry.id.clone()),
-                extended: extended.clone(),
-                covers: Vec::new(),
-            }),
-            groups: Some(deck_groups_codec::read(extended.as_ref())),
-        }
-    }
 }
 
 /// The two stacks, the newest step last in each.
@@ -121,12 +102,7 @@ impl BuilderState {
     }
 
     fn identity(&self) -> Identity {
-        Identity {
-            name: self.name.clone(),
-            id: self.deck_id.clone(),
-            extended: self.extended.clone(),
-            covers: self.owes.clone(),
-        }
+        Identity { name: self.name.clone(), id: self.deck_id.clone(), extended: self.extended.clone() }
     }
 
     /// `pushUndo`: the deck as it was before an edit, with who it was and its groups when the edit changes them. A new
@@ -183,7 +159,6 @@ impl BuilderState {
         self.stand_on(None);
         self.arrived += 1;
         self.extended = extended;
-        self.owes = Vec::new();
         self.apply_groups(groups);
         self.say_undo(format!("Imported {} cards.", self.deck.total_cards()));
     }
@@ -204,70 +179,9 @@ impl BuilderState {
         self.stand_on(Some(stored.entry.id));
         self.apply_groups(deck_groups_codec::read(stored.extended.as_ref()));
         self.extended = stored.extended;
-        self.owes = Vec::new();
         self.history = History::default();
         self.edited();
         self.dirty = false;
-    }
-
-    /// The decks before this one that undo or redo would bring back, by their ids.
-    pub(crate) fn decks_behind(&self) -> Vec<String> {
-        let entries = self.history.undo.iter().chain(&self.history.redo);
-        let mut ids: Vec<String> = entries.filter_map(|entry| entry.identity.as_ref()?.id.clone()).collect();
-        ids.sort_unstable();
-        ids.dedup();
-        ids
-    }
-
-    /// `cameElsewhere`: a saved deck was changed where the builder did not do it, by sync or a backup. Where undo or redo would
-    /// bring that deck back, it is this one they bring, and not what it was, which the next save would put over it. Its steps
-    /// from before are of a deck that is no more.
-    pub(crate) fn came_elsewhere(&mut self, stored: &StoredDeck) {
-        let history = &mut self.history;
-        for stack in [&mut history.undo, &mut history.redo] {
-            let mut its = false;
-            // The newest first: a step that brings a deck back stands over the steps made on it.
-            let mut kept: Vec<Entry> = std::mem::take(stack)
-                .into_iter()
-                .rev()
-                .filter_map(|entry| {
-                    let Some(who) = &entry.identity else { return (!its).then_some(entry) };
-                    its = who.id.as_ref() == Some(&stored.entry.id);
-                    Some(if its { Entry::of(stored) } else { entry })
-                })
-                .collect();
-            kept.reverse();
-            *stack = kept;
-        }
-    }
-
-    /// `changeBehind`: what deck `id` holds beside its cards, changed the same in every step that would bring it back.
-    pub(crate) fn change_behind(&mut self, id: &str, change: impl Fn(Option<&Object>) -> Option<Object>) {
-        let history = &mut self.history;
-        let entries = history.undo.iter_mut().chain(&mut history.redo);
-        for who in entries.filter_map(|entry| entry.identity.as_mut()).filter(|who| who.id.as_deref() == Some(id)) {
-            who.extended = change(who.extended.as_ref());
-        }
-    }
-
-    /// The covers deck `id` owed are chosen, wherever it stands by now.
-    pub(crate) fn paid(&mut self, id: &str) {
-        if self.deck_id.as_deref() == Some(id) {
-            self.owes = Vec::new();
-        }
-        let entries = self.history.undo.iter_mut().chain(&mut self.history.redo);
-        for who in entries.filter_map(|entry| entry.identity.as_mut()).filter(|who| who.id.as_deref() == Some(id)) {
-            who.covers = Vec::new();
-        }
-    }
-
-    /// `goneBehind`: deck `id` was deleted. Undo and Redo bring its cards back as a deck of its own, never saved, and not under the
-    /// id of the one that is gone, which the next save would bring back here and on every other device (B1348).
-    pub(crate) fn gone_behind(&mut self, id: &str) {
-        let entries = self.history.undo.iter_mut().chain(&mut self.history.redo);
-        for who in entries.filter_map(|entry| entry.identity.as_mut()).filter(|who| who.id.as_deref() == Some(id)) {
-            who.id = None;
-        }
     }
 
     /// `setCards`: another deck's cards in place of this one's, as one step of undo, `said` as it is done. The same cards
@@ -281,18 +195,6 @@ impl BuilderState {
         self.say_undo(said);
     }
 
-    /// `putBack`: the one edit taken back that made `after` of `before`, in deck `id`, and nothing else (B1332): by undo where it is
-    /// the last step, and as a step of its own where it was itself an undo. An edit made since stays, and why is said.
-    pub(crate) fn put_back(&mut self, id: Option<&str>, before: &Deck, after: &Deck) {
-        if self.deck_id.as_deref() != id || self.deck != *after {
-            self.say("The deck has changed since. Its History has every step.");
-        } else if self.history.undo.last().is_some_and(|last| last.identity.is_none() && last.deck == *before) {
-            self.undo();
-        } else {
-            self.set_cards(before.clone(), "Put back.");
-        }
-    }
-
     /// `newDeck`: an empty deck begun, as one step that undo takes back whole.
     pub fn new_deck(&mut self) {
         let previous = std::mem::take(&mut self.deck);
@@ -302,7 +204,6 @@ impl BuilderState {
         self.stand_on(None);
         self.arrived += 1;
         self.extended = None;
-        self.owes = Vec::new();
         self.apply_groups(StoredGroups::default());
         self.say_undo("Started a new deck.");
     }
@@ -593,7 +494,6 @@ impl BuilderState {
             self.name = identity.name;
             self.stand_on(identity.id);
             self.extended = identity.extended;
-            self.owes = identity.covers;
         }
         if let Some(groups) = entry.groups {
             self.apply_groups(groups);

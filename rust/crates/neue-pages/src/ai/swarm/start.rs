@@ -110,7 +110,7 @@ impl Start {
             if i > 0 {
                 parts.push(kit.action("Up", plain).pressing(Press::new(format!("{UP}{of}:{i}"))));
             }
-            holds.push(kit.across(kit.px(6.0), parts).outside(vec![kit.flush_start()]));
+            holds.push(Node::row(kit.px(6.0), Bias::CENTER, parts).outside(vec![kit.flush_start()]));
         }
         labelled(kit, title, holds)
     }

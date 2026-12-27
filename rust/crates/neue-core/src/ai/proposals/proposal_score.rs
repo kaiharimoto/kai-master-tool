@@ -4,7 +4,6 @@
 //!
 //! Parity lane: `ai-proposals`.
 
-use crate::everywhere::exp;
 use std::fmt::Write as _;
 
 use crate::ai::{count, round_to_int};
@@ -215,6 +214,6 @@ fn normal_cdf(z: f64) -> f64 {
     let erf = 1.0
         - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592)
             * t
-            * exp(-x * x);
+            * (-x * x).exp();
     if z >= 0.0 { 0.5 * (1.0 + erf) } else { 0.5 * (1.0 - erf) }
 }

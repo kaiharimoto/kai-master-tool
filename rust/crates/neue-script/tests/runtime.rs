@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use common::{dated, host, library};
+use common::{dated, host, library, within};
 use neue_core::json;
 use neue_core::world::world::BoardKind;
 use neue_core::world::world_api::{Limits as Door, WorldApi};
@@ -170,12 +170,13 @@ fn stop_stops_within_a_second_whatever_a_script_does() {
         "for (;;) { ygo.stats.binomCdf(1000000, 500000, 0.5); }",
         "var a = 'a'.repeat(190000) + 'b'; var t = 'a'.repeat(200000); for (;;) t.indexOf(a);",
     ] {
-        let began = Instant::now();
-        let stop = Arc::new(move || began.elapsed() > Duration::from_millis(200));
-        let ears = Ears { stop, ..Ears::default() };
-        let r = run(Limits::default(), Script { code, name: "test.js", data: false }, &host(library()), &ears);
-        assert_eq!((r.ok, r.err.as_str()), (false, "Stopped."), "{code}");
-        assert!(began.elapsed() < Duration::from_millis(1_200), "{code}: {:?}", began.elapsed());
+        within(Duration::from_millis(1_200), || {
+            let began = Instant::now();
+            let stop = Arc::new(move || began.elapsed() > Duration::from_millis(200));
+            let ears = Ears { stop, ..Ears::default() };
+            let r = run(Limits::default(), Script { code, name: "test.js", data: false }, &host(library()), &ears);
+            assert_eq!((r.ok, r.err.as_str()), (false, "Stopped."), "{code}");
+        });
     }
 }
 

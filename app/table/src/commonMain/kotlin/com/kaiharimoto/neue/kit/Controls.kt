@@ -157,8 +157,7 @@ fun Field(
     }
     val scope = rememberCoroutineScope()
     val latest by rememberUpdatedState(value)
-    // Dense or not, a finger is given its own line to press (B1053).
-    val lineHeight = if (LocalTouchFirst.current) 48.dp else if (dense) NuGrid.line else 28.dp
+    val lineHeight = if (dense) NuGrid.line else if (LocalTouchFirst.current) 48.dp else 28.dp
     Box(
         (if (holdsKey) modifier.holdsKey(value) else modifier)
             .heightIn(min = lineHeight)

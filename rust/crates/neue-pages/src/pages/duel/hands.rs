@@ -272,7 +272,7 @@ impl Hands {
         }
         if let Some(seat) = duels.lp_pad {
             let score = scene.layout.score_of(seat).is_some_and(|s| s.contains(x, y));
-            let pad = chrome::lp_pad_slot(&scene.layout, seat, app.builder.form.touch(), app.text_scale());
+            let pad = chrome::lp_pad_slot(&scene.layout, seat, app.builder.form.touch());
             if !score && !pad.contains(x, y) {
                 duels.lp_pad = None;
             }

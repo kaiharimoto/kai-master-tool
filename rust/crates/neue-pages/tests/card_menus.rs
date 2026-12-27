@@ -1,7 +1,7 @@
 //! What can be done to one card, row by row (`CardActions.kt`): every word, what else does it, why a row is off and which is
 //! in use; and what a row does that the other tests do not press.
 
-use neue_pages_common as common;
+mod common;
 
 use common::window::Window;
 use neue_core::model::card::{Card, CardId};

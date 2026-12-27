@@ -18,10 +18,10 @@ use neue_core::motion::desk_lean::{self, LeanField};
 use neue_core::motion::lean_pose::{LeanPose, MAX_DEGREES};
 use neue_core::motion::zen::{self as motion, Homes, ZenArrangement, ZenHome, ZenMembership, ZenPhase, ZenStage};
 use neue_kit::kit::{ActionStyle, Kit};
-use neue_kit::layout::{Along, Bias, Fade, Layer, Modifier, Node, Painter, Rect, Seen, Through, kotlin_round};
+use neue_kit::layout::{Bias, Fade, Layer, Modifier, Node, Painter, Rect, Seen, kotlin_round};
 use neue_kit::press::Press;
 use neue_kit::tokens::tokens;
-use skia_safe::{Canvas, M44, Picture};
+use skia_safe::M44;
 
 use crate::desk::Outcome;
 use crate::faces::Slot;
@@ -51,9 +51,6 @@ const GAP_LEAST: f32 = 0.3;
 const GAP_MOST: f32 = 5.0;
 /// What a notch of it does.
 const GAP_STEP: f32 = 0.15;
-
-/// How far toward the middle a deck with no place of its own is whole (`POOL_FADE`).
-const POOL_FADE: f32 = 0.5;
 
 /// How much higher a card being carried floats than its neighbours (`HELD_LIFT`).
 const HELD_LIFT: f32 = 0.1;
@@ -298,7 +295,7 @@ impl ZenLayer {
     }
 
     /// How far the deck has come to the middle.
-    pub fn deep(&self) -> f32 {
+    pub(crate) fn deep(&self) -> f32 {
         self.deep.get()
     }
 
@@ -428,10 +425,7 @@ impl ZenLayer {
         let [left, top, right, bottom] = self.stage_rect();
         let (width, height) = (right - left, bottom - top);
         let fill = (motion::FILL_WIDTH, motion::FILL_HEIGHT);
-        // A phone's enlarged deck scrolls, and is taller than the window: whole in it, however small that is (B1187).
-        let past = self.deck_rect().is_some_and(|[_, top, _, bottom]| bottom - top > self.window.get().1);
-        let (deck, window) = ([left, top, width, height], self.window.get());
-        let stage = if past { ZenStage::at_least(deck, window, fill, 0.0) } else { ZenStage::of(deck, window, fill) };
+        let stage = ZenStage::of([left, top, width, height], self.window.get(), fill);
         ((left + width / 2.0, top + height / 2.0), stage)
     }
 
@@ -469,37 +463,6 @@ impl ZenLayer {
             (at, lift)
         };
         (0..stone.cards.len()).map(one).collect()
-    }
-
-    /// Whether the deck is on its way to the middle, there, or on its way back.
-    pub(crate) fn floats(&self) -> bool {
-        self.asleep.get() || self.deep.get() > 0.0
-    }
-
-    /// A deck under a phone's dock at Pool, which has no place to come back to: it goes as the pool comes, and comes as the pool
-    /// goes.
-    pub(crate) fn homeless(self: &Rc<Self>) -> Modifier {
-        let zen = self.clone();
-        Modifier::Fade(Fade(Rc::new(move || Seen::Drawn((zen.deep.get() / POOL_FADE).clamp(0.0, 1.0)))))
-    }
-
-    /// The cut at the top and the bottom of a deck that scrolls, `past` pixels of which are out of its box: it goes as the deck
-    /// comes to the middle, and comes back with it.
-    pub(crate) fn uncut(self: &Rc<Self>, past: i32) -> Modifier {
-        let zen = self.clone();
-        Modifier::Through(Through(Rc::new(move |canvas: &Canvas, bounds: Rect, own: &Picture| {
-            let deep = zen.deep.get();
-            let saved = canvas.save();
-            if deep < 1.0 {
-                let (x, y) = (bounds.x as f32, bounds.y as f32);
-                let (wide, tall) = (bounds.width as f32, bounds.height as f32);
-                let past = past as f32 * deep / (1.0 - deep);
-                let cut = skia_safe::Rect::new(x - wide, y - past, x + wide * 2.0, y + tall + past);
-                canvas.clip_rect(cut, None, true);
-            }
-            canvas.draw_picture(own, None, None);
-            canvas.restore_to_count(saved);
-        })))
     }
 
     /// The layer the whole deck comes to the middle in, a transform and never another fit, so nothing jumps on the way.
@@ -1208,8 +1171,7 @@ fn row(kit: &Kit, app: &App) -> Node {
         words.push(action("Put the cards back", HOME));
     }
     let round = kit.px(tokens().grid.pane as f32);
-    // A phone has no room for all the words on one line, so they go on to another, against the same edge (B966).
-    Node::flow(kit.px(tokens().grid.gutter as f32), Along::At(Bias::END), 0, words)
+    Node::row(kit.px(tokens().grid.gutter as f32), Bias::CENTER, words)
         .outside(vec![Modifier::Named(ROW.into()), Modifier::Padding(round, round, round, round)])
 }
 

@@ -3,7 +3,7 @@
 //! them back (`docs/usability/by-ear.md`).
 #![allow(clippy::expect_used, clippy::panic)] // A test says what is missing by failing.
 
-use neue_pages_common as common;
+mod common;
 
 use common::table::{Table, onto, zone};
 use common::window::Window;

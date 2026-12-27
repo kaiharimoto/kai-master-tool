@@ -173,8 +173,7 @@ object BookProse {
     /** Every quotation in [t] (a card's words, a ruling's), as written. */
     fun quotes(t: String): List<String> = QUOTE.findAll(t).map { it.groupValues[1] }.toList()
 
-    // `*+` gives nothing back: with `*` Java goes a call deeper for each part, and thousands joined by commas close the app.
-    private val NUMBER = Regex("""\d+(?:[.,]\d+)*+""")
+    private val NUMBER = Regex("""\d+(?:[.,]\d+)*""")
     private val NAME = Regex("""\[\[([^\]]+)]]""")
     private val QUOTE = Regex("""["“]([^"”]{4,})["”]""")
 }

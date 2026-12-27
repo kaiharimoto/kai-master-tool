@@ -12,7 +12,6 @@ import com.kaiharimoto.mastertool.core.ai.ToolSpec
 import com.kaiharimoto.mastertool.core.ai.TurnRequest
 import com.kaiharimoto.mastertool.core.ai.cli.ClaudeCli
 import com.kaiharimoto.mastertool.core.ai.cli.ClaudeStream
-import com.kaiharimoto.mastertool.core.ai.cli.CliUnread
 import com.kaiharimoto.mastertool.core.ai.cli.CliCarry
 import com.kaiharimoto.mastertool.core.ai.cli.CliLaunch
 import com.kaiharimoto.mastertool.core.ai.cli.CliNames
@@ -242,7 +241,7 @@ internal object ParityAiServers {
         ask("1", "initialize", """{"protocolVersion":"2025-03-26","capabilities":{}}"""), ask("\"a\"", "initialize", """{"protocolVersion":"2099-01-01"}"""), ask("2", "initialize"), ask("3", "initialize", """{"protocolVersion":20250618}"""), ask("3", "initialize", """{"protocolVersion":null}"""), ask("3", "initialize", """{"protocolVersion":["2024-11-05"]}"""), ask("3", "initialize", "[]"), """{"method":"initialize"}""",
         ask("null", "ping"), ask("1.50", "ping"), ask("-0", "ping"), ask("12345678901234567890", "ping"), ask("true", "ping"), ask("[1, 2]", "ping"), ask("""{"b":1,"a":2}""", "ping"), ask("\"\\u00e9\\n\\\"\"", "ping"), """{"method":"ping","id":1}""", """{"id":1}""", """{"id":1,"method":null}""", """{"id":1,"method":7}""", """{"id":1,"method":["ping"]}""", """{"id":1,"result":{}}""", """{"id":1,"id":2,"method":"ping"}""",
         ask("4", "tools/list"), ask("4", "tools/list", """{"cursor":"2"}"""), ask("5", "resources/list"), ask("6", "prompts/list"), ask("7", "tools/other"), ask("8", "Ping"), ask("8", ""), ask("8", "a \\\"b\\\" \\u00e9"), """{"jsonrpc":"2.0","method":"notifications/initialized"}""", """{"jsonrpc":"2.0","method":"tools/list"}""",
-        call("9", "look"), call("9", "look", null), call("9", "look", "null"), call("9", "look", "[1]"), call("\"9\"", "look", """{"deck_id":"x","n":"3"}"""), call("9", "look", """{"n":40}"""), call("9", "look", """{"n":9000}"""), call("9", "look", """{"deck_id":"x","of":[{"n":-1e400}]}"""), call("9", "look", """{"n":NaN}"""), call("9", "drop", """{"deck_id":"x"}"""), call("9", "nope"), call("9", ""), ask("9", "tools/call"), ask("9", "tools/call", """{"name":null}"""), ask("9", "tools/call", """{"name":7}"""), ask("9", "tools/call", """{"name":{}}"""), call("9", "show"), call("9", "read", """{"n":2}"""),
+        call("9", "look"), call("9", "look", null), call("9", "look", "null"), call("9", "look", "[1]"), call("\"9\"", "look", """{"deck_id":"x","n":"3"}"""), call("9", "look", """{"n":40}"""), call("9", "look", """{"n":9000}"""), call("9", "drop", """{"deck_id":"x"}"""), call("9", "nope"), call("9", ""), ask("9", "tools/call"), ask("9", "tools/call", """{"name":null}"""), ask("9", "tools/call", """{"name":7}"""), ask("9", "tools/call", """{"name":{}}"""), call("9", "show"), call("9", "read", """{"n":2}"""),
         "[]", "[1,\"x\",null,[]]", "[${ask("7", "ping")},{\"method\":\"notifications/cancelled\"}]", "[${call("1", "look")},${ask("2", "ping")},${call("\"3\"", "drop")},${ask("4", "none")},7,${call("5", "look")}]", "[${ask("1", "tools/list")},${call("2", "swap", """{"n":1}""")},${ask("3", "tools/list")},${call("4", "drop")},${call("5", "read")}]", "[${ask("1", "initialize")}]", "[{\"method\":\"ping\"}]",
         "not json", "", " ", "{", "null", "7", "\"ping\"", "true", "{\"id\":1,\"method\":\"ping\"} x", "{'id':1}", "{\"id\":1,}", "[1,]", "nul", " {\"id\":1,\"method\":\"ping\"}\n", "\ufeff{\"id\":1,\"method\":\"ping\"}",
     )
@@ -293,17 +292,15 @@ internal object ParityAiServers {
         is BackendEvent.Finished -> "finished ${e.stop} ${e.turn} ${e.usage} [${e.served}] ${e.text}"
         is BackendEvent.Failed -> "failed ${e.auth} ${e.retryable} ${e.message}"
         is BackendEvent.Delivered -> "delivered"
-        is BackendEvent.AsksToWait -> "asks for ${e.seconds}"
         is BackendEvent.Taken -> "taken but ${e.left}"
         is BackendEvent.Spent -> "spent ${e.usage}"
-        is BackendEvent.Lost -> "lost ${e.usage}"
     }
 
     /** Each line's events, how it stands at the end, and none when a line made Kotlin throw. */
     private fun streamed(claude: Boolean, lines: List<String>): List<String>? = runCatching {
         val c = ClaudeStream()
         val x = CodexStream()
-        lines.map { l -> (if (claude) c.line(l) else x.line(l)).map { clean(heard(it)) }.toString() + if (claude && c.begun) " begun" else "" } + (if (claude) "${c.finished?.let(::heard)} ${c.served} used ${c.used} steps ${c.steps} turnings ${c.turnings} calls ${c.calls}" else "${x.finished?.let(::heard)} steps ${x.steps}")
+        lines.map { l -> (if (claude) c.line(l) else x.line(l)).map { clean(heard(it)) }.toString() + if (claude && c.begun) " begun" else "" } + (if (claude) "${c.finished?.let(::heard)} ${c.served} used ${c.used} steps ${c.steps} turnings ${c.turnings}" else "${x.finished?.let(::heard)} steps ${x.steps}")
     }.getOrNull()
 
     private fun delta(text: String) = """{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"$text"}}}"""
@@ -336,7 +333,6 @@ internal object ParityAiServers {
         "the plan's limit met" to listOf("""{"type":"rate_limit_event","rate_limit_info":{"status":"allowed_warning","utilization":0.9}}""", """{"type":"rate_limit_event","rate_limit_info":{"status":"rejected","resetsAt":1800000000}}""", """{"type":"assistant","message":{"model":"<synthetic>","content":[{"type":"text","text":"You've hit your session limit"}]}}""", """{"type":"result","subtype":"success","is_error":true,"result":"You've hit your session limit","total_cost_usd":0.5,"usage":{"input_tokens":7,"output_tokens":3}}"""),
         "a limit gone past by paying" to listOf("""{"type":"rate_limit_event","rate_limit_info":{"status":"rejected","isUsingOverage":true}}""", """{"type":"result","is_error":true,"result":"x"}"""),
         "a limit let go again" to listOf("""{"type":"rate_limit_event","rate_limit_info":{"status":"rejected"}}""", """{"type":"rate_limit_event","rate_limit_info":{"status":"allowed"}}""", """{"type":"rate_limit_event"}""", """{"type":"result","is_error":true,"result":"x"}"""),
-        "failed as its provider was busy" to listOf("""{"type":"result","is_error":true,"result":"API Error: 529 {\"type\":\"error\",\"error\":{\"message\":\"Overloaded\"}}"}""", """{"type":"result","is_error":true,"result":"API Error: 400 made up"}"""),
         "failed with its errors named" to listOf("""{"type":"result","subtype":"error_during_execution","is_error":true,"errors":[" ",7,"It broke."]}""", """{"type":"result","subtype":"error_during_execution","is_error":true,"errors":[" ",null,{}]}"""),
         "failed for the login" to listOf("""{"type":"result","is_error":true,"result":"Invalid API key \u00b7 Please run /login"}"""),
         "servers that did not join" to listOf(init("""[{"name":"neue","status":"failed"}]"""), init("""[{"name":"neue"}]"""), init("""[{"name":"neue","status":null}]"""), init("""[{"name":"neue","status":"failed"},{"name":"neue","status":"connected"}]"""), init("{}"), init("null"), """{"type":"system","subtype":"init"}""", """{"type":"system","subtype":"init","model":" "}""", """{"type":"system","subtype":"other","session_id":"s-2"}""", """{"type":"system","subtype":"init","session_id":5,"model":7}"""),
@@ -350,7 +346,7 @@ internal object ParityAiServers {
         "an answer" to listOf("""{"type":"thread.started","thread_id":"th-1"}""", """{"type":"turn.started"}""", item("started", """"type":"reasoning""""), item("completed", """"type":"reasoning","text":"x""""), item("started", """"type":"web_search","query":"pond newt""""), item("started", """"type":"mcp_tool_call","server":"neue","tool":"get_deck""""), item("started", """"type":"mcp_tool_call","server":"other","tool":"x""""),
             item("updated", """"type":"agent_message","text":"The ne""""), item("completed", """"type":"agent_message","text":" The newt wins. """"), item("completed", """"type":"agent_message","text":" """"), item("completed", """"type":"agent_message","text":"Then the heron.\n""""), """{"type":"turn.completed","usage":{"input_tokens":100,"cached_input_tokens":60,"output_tokens":7}}"""),
         "items" to listOf(item("started", """"type":"web_search""""), item("completed", """"type":"web_search","query":"x""""), item("updated", """"type":"mcp_tool_call""""), item("started", """"type":"command_execution","command":"ls""""), item("started", """"type":"command_execution""""), item("completed", """"type":"command_execution","command":"ls""""), item("completed", """"type":"error","message":"${"\ud835\udd52".repeat(99)}xyz""""), item("started", """"type":"error""""), item("started", """"type":"file_change""""), """{"type":"item.started"}""", """{"type":"item.started","item":[]}""", """{"type":"item.deleted","item":{"type":"reasoning"}}""", """{"type":"turn.completed"}"""),
-        "failed" to listOf("""{"type":"error","message":"Reconnecting... 1/5 (stream lost)"}""", """{"type":"error","message":"Reconnecting"}""", """{"type":"error","message":"it broke (badly)"}""", """{"type":"error"}""", """{"type":"turn.failed"}""", """{"type":"error","message":"last status: 429 Too Many"}""", """{"type":"turn.failed"}""", """{"type":"turn.failed","error":{"message":"unexpected status 401 Unauthorized"}}""", """{"type":"turn.failed","error":{"message":"stream disconnected before completion"}}"""),
+        "failed" to listOf("""{"type":"error","message":"Reconnecting... 1/5 (stream lost)"}""", """{"type":"error","message":"Reconnecting"}""", """{"type":"error","message":"it broke (badly)"}""", """{"type":"error"}""", """{"type":"turn.failed"}"""),
         "failed with why" to listOf("""{"type":"turn.failed","error":{"message":"HTTP 401"}}"""),
         "failed with no words" to listOf("""{"type":"turn.failed","error":{"code":1}}"""),
         "refused, not for the login" to listOf("""{"type":"error","message":"Reconnectin (x)"}""", """{"type":"error","message":"Reconnecting  2/5  (x) (y)"}""", """{"type":"turn.failed","error":{"message":"HTTP 403"}}"""),
@@ -392,33 +388,6 @@ internal object ParityAiServers {
             // A cost or an `is_error` that is a list or an object makes Kotlin throw: such a stream is not asked.
             val seeds = all.flatMap { it.second }.filter { runCatching { Json.parseToJsonElement(it) is JsonObject }.getOrDefault(false) }
             ParityStir.documents("a line of $who", seeds).chunked(12).forEachIndexed { i, some -> stream("$who, shaken $i", claude, some) }
-        }
-        // What it was written and has not begun on: `w` written, `l` a line, with the steps and turnings by then.
-        fun unread(name: String, script: List<List<Any>>) {
-            val of = CliUnread()
-            add(case(name, "cli-unread", "script" to steps(script), expect = words(script.map { (what, now, begun, turned) ->
-                if (what == "w") { of.written((now as Int).toLong()); "-" } else "${of.line(begun as Int, turned as Int, what == "call", (now as Int).toLong())}"
-            })))
-        }
-        fun w(now: Int) = listOf<Any>("w", now, 0, 0)
-        fun l(now: Int, begun: Int, turned: Int) = listOf<Any>("l", now, begun, turned)
-        fun call(now: Int, begun: Int, turned: Int) = listOf<Any>("call", now, begun, turned)
-        val began = l(0, 1, 0)
-        unread("words read by the message after a tool's answer", listOf(began, w(10), l(500, 1, 0), l(600, 1, 1), l(900, 2, 1), l(950, 2, 2)))
-        unread("words a tool's answer crossed", listOf(began, w(10), l(60, 1, 1), l(400, 2, 1), l(700, 2, 2), l(800, 3, 2)))
-        unread("words crossed by the last of them that counts", listOf(began, w(10), l(109, 1, 1), l(300, 2, 1), l(400, 3, 1)))
-        unread("words crossed, and a call by the message after", listOf(began, w(10), call(15, 1, 0), l(60, 1, 1), call(70, 1, 1), l(400, 2, 1), call(700, 2, 1), l(800, 2, 2)))
-        unread("words crossed, and a message that begins with its call", listOf(began, w(10), l(60, 1, 1), call(400, 2, 1), l(800, 2, 2)))
-        unread("words a tool's answer did not cross", listOf(began, w(10), l(110, 1, 1), l(300, 2, 1)))
-        unread("words two answers of one message crossed", listOf(began, w(10), l(20, 1, 1), l(30, 1, 2), l(400, 2, 2), l(600, 2, 3)))
-        unread("a turning much later after one that crossed", listOf(began, w(10), l(20, 1, 1), l(900, 1, 2), l(1000, 2, 2), l(1100, 3, 2), l(1200, 3, 3)))
-        unread("words before and after an answer", listOf(began, w(10), l(500, 1, 1), w(510), l(700, 2, 1), l(900, 2, 2), l(950, 3, 2)))
-        for (i in 0 until 60) {
-            var (now, begun, turned) = listOf(0, 0, 0)
-            unread("written and read $i", List(18) {
-                now += listOf(0, 7, 40, 99, 100, 300)[r.below(6)]
-                when (r.below(4)) { 0 -> w(now); 1 -> l(now, ++begun, turned); 2 -> l(now, begun, ++turned); else -> if (r.below(2) == 0) call(now, begun, turned) else l(now, begun, turned) }
-            })
         }
         val statuses = listOf("", "{}", "{\"loggedIn\":true}", "warning\n{\"loggedIn\": false, \"x\": 1}\n", "{\"loggedIn\":\"TRUE\"}", "{\"loggedIn\":null}", "{\"loggedIn\":1}", "{\"loggedIn\":[]}", "{\"loggedIn\":true} x", "no { here", "[{\"loggedIn\":true}]", "logged in", "{\"x\":{\"y\":1},\"loggedIn\":true}") + ParityStir.documents("a login's status", listOf("{\"loggedIn\": true, \"method\": \"oauth\"}"))
         add(case("logged in to claude", "claude-login", "of" to words(statuses), expect = words(statuses.map { ClaudeCli.loggedIn(it) })))

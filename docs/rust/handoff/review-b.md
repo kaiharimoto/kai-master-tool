@@ -33,85 +33,17 @@
   `32df0f76e` and `292ccb0a5` (a Keystore that is away, on Android 8 to 11), by reading Android's own source and not on a device;
   the lead's joins from `b44d8b3ed` to `bb350779e`, with faults planted where two met. One of those is told by no test: what is half
   written to Ai, kept as the app closes on a desk (`Host::closing`).
-- **Passed after that**: `rust-work/r713` `b841abe6d`, read whole and its script run, the tree it leaves not built by me; `hunt/pages`
-  `a79278098` (B364 to B367; its later `5eb1da4d4` not read); `rust-work/r710a-sync` `f369eedd5` (B900, B143, B145, B146, B551) in both
-  apps, Kotlin's `:neue` half by reading only.
-- **Sync's join passed whole**: `rust-work/r710a-sync` `9e48e2717`, both apps (B900, B902, B183, B834, B809, Shootout's hands, B400),
-  Kotlin's tests not run by me and B400's twins left to reviewer C. Beside it `f964476e2` of `release-prep/installs` (Kotlin: what came is
-  on the disk before it is agreed), by reading, and its join over that hash, `98c45d895`, with `b46795dc6` and `38878317f` (B144), by reading.
-- **Passed too**: `rust-work/r67b-apps` `f0ad6c670` and `0ed46d691` (B178, B194, B196, B197); of `hunt/ai` at `c6ac2d0bf` B467 to B469,
-  B471 to B474; `rust-work/r78a` `a40a30f9a` and `ddd41f5a1` (B417's two holes, B20, B21, B44, B45, B46, B73, B603, B604, B651, B706);
-  `release-prep/security` `00da3a6e5`, nine mends in both apps, and the comments of `122537572`. Kotlin's `:neue` in all of these by reading only.
-- **Told, small, still open**: a file sync refuses should also be let go of by `SeenTimes` (`seen.forget`, both apps), or one rewritten with the
-  same length and time is refused for good, and in Rust stops the whole sync; `stood` in `NeueSyncLocal` is copied whole for each item; an
-  emoji joined of several, or a flag, still gives a part of itself as a group's mark (B45).
-- **Sent back**: the soak `27fefe8e2` (since mended and joined; the mends are not read by me); B470 on `hunt/ai` (words queued while Claude Code
-  is in the middle of a message are marked as taken when that message ends).
-- **B924**: r64b's `4ee1ab22d` and `2474af849` go in, without the clause that goes by the deck's name, and with the test's thread and load of
-  `76b2c1c25`.
-- **Sync, still open and small** (B901): two values of one setting, where a third device settled only the first, can settle as the first
-  (34 of 2,000 plays made to be hard; the old engine lost a setting in 762). `GuideHistory.of` puts a version's own old base before a
-  newer one it was joined with. A device not yet updated goes on losing what it lost before.
+- **Sent back**: the soak `27fefe8e2` (since mended and joined; the mends are not read by me), and `rust-work/r713` `97a05095c`. Its script
+  is good: with `app/` gone the workspace builds and passes on Linux. Two things in what writes the kept answers are to be mended:
+  `NEUE_ANSWERS_INTO` given the repository's own folder writes over them with Kotlin still there, and a picture the Rust app wrote is
+  held to the wide bounds made for Kotlin's. On `bb350779e` its script has also to learn of `neue-android/tests/wiring.rs`.
 - **On this branch, over `bb350779e`, for the lead to take**: `84c9983eb` (a closing window keeps what a phone out of sight keeps),
-  `733b7daff` (B757), `73464284d` (B758), `847b7da53` (B759), and the row of B923.
-- **The merged app as a stranger to it** (`bb350779e`): about 180,000 made-up presses, keys, drags, drops and waits over all the pages, on
-  a desk, a tablet and a phone either way up, and 74,000 more on Settings, Decks and the World alone and with Ai's panel open, no model
-  behind it. Nothing broke, and nothing at rest was drawn otherwise when laid out again. The same on Duel and on
+  `733b7daff` (B757), `73464284d` (B758), and B759 after it.
+- **The merged app as a stranger to it** (`c6ae72008`): about 180,000 made-up presses, keys, drags, drops and waits over all the pages, on
+  a desk, a tablet and a phone either way up, and some 85,000 more on Prep's neighbours one at a time (Settings, Decks, the World, Ai's
+  panel with no model behind it). Nothing broke, and nothing at rest was drawn otherwise when laid out again. The same on Duel and on
   the builder alone was cut off by its time and had found nothing. It looks for what breaks and not for what is unlike Kotlin.
-- **Passed on `hunt/pages`**: `a68e1fdb7`, `6d31d33fa`, `13fb39d7f`, `093e49054` (B111, B369, B75, B114, B115, B85, B35, B99, B112, B113, B61),
-  all but B74: a duplicate's first version is still looked up by its print in `AiDeckTools.kt:334`, `tools/decks.rs:623` and `versions.rs:108`.
-  What the branch holds between `a79278098` and these is not read.
-- **Passed after those**: `release-prep/installs` `3f87701c7` and `4d6c5279b`; `rust-work/r713`'s code at `5a6e0c781` (B606, B620, B622,
-  B623, B689, B705, B109, B152, B173, B187); `rust-work/r67c` at `f7391ae1c` (B842, B843, B844, B845, B165, B168, `walk.js`), without its
-  other dialogs, which are critic A's.
-- **B901** is out of the release: `r62-book` found plays that go right without it and wrong with it. It is not read further by me.
-- **Passed on `hunt/pages`**: `1c4531a55` and `29426b19e` (B74 whole, B959).
-- **Thirty rows of `docs/rust/BUGS.md` looked through** at `f1592b332`: of the first 200 rows, 76 say "Mended in both"; thirty drawn with Python's
-  `random.seed(20261225)`. All thirty say what the code does. The ten that could lose work or let somebody in were taken out and a test
-  failed for each in Rust, and in Kotlin's `:core` for the five that lie there; `:neue`'s five by reading. Kotlin has no test for B81, B531
-  and the counts of B205; Rust has. The lead leaves those as they are.
-- **The notes of neue-v1.3.7 and v1.5.13** passed at `rust-work/r713` `38781af6a`: every sentence held to the Kotlin by reading. Ten were
-  changed. They tell of commits outside that branch too (`r62-book`, `r68a`, `r72a-decks`, `usability/practice`); where one does not join,
-  its line goes. Still open: `neue/mapper/MapperTraining.kt:287` writes the deck's name into the log.
-- **Passed on `rust-work/r72a-decks`**: `e098972ab` (B934, B935), that commit alone. Its scripts on a phone press by the screen reader's
-  action, on a page as tall as all it holds: the bar, the tabs, the dock, Back, scrolling and what a finger reaches are not asked there.
-- **Passed for the sync release**: `rust-work/r68a` `70919fef4` and `0cc5239dd` (B649; B1066 is what is left of it); `rust-work/r712`
-  `ea0caff21` and `ed9406b62` (B328; its B213 and B214 give way to `r62-book`'s); `rust-work/r713` `40ea582fa` (B1040, Kotlin) and
-  `014f140c3` (Rust, but the Rust app on Android still writes a deck's file name into the device's log, and neither law sees
-  `entry.name` or `builder.name`).
-- **Prep and Shootout read as one** at `233f49192`: yes. B1080 found, and mended in both apps over that base: `e19125d8e` (Kotlin),
-  `aca8ec0a2` (Rust) and the commit after them, which writes `fixtures/pages/shootout.json` again: one step of script 2. Kotlin's 14
-  Shootout tests and Rust's pass; Rust's new test fails without the mend, and Kotlin's was not tried without it. r72a reads it.
-- **Kotlin's `:neue` can be tested here**: `tools/rewrite/neue-tests.sh`, with `ANDROID_HOME` unset; about seven minutes the first time.
-- **The release's notes** passed at `rust-work/r713` `c573310d1`, if `usability/practice`'s `f70259776` and `574c10dce` join.
-- **Passed on `rust-work/r68a`**: `0f7879487` and `af6cdea04` (B1066), `e803e26ec` (B1063, Kotlin).
-- **The release's notes, last**: passed at `rust-work/r713` `ae6ce00f6`, with the lines of B573 (`53dbf2a66`) and B1087 (`736e1ee77`) added by the
-  lead, by reading. They hold only with `a94306e4f` (B1064), `1aa7f9c8c` (B1000) and `736e1ee77` in the build. Android's half was not run.
-- **B1080**: r72a says yes to all three commits. If `shootout.json` meets another's, Kotlin writes it again on the join.
-- **Passed for the next base**: `usability/practice` `7e34e203e` (B947, B949) by reading, with B1031 and B1030; `hunt/pages` `8db92007e` (B950), its
-  eleven test files run; `hunt/duel` `20a17bb3c` (B234 to B237), every lane, Kotlin's fixtures and both apps' touched tests run, and on
-  `51cdb8c2b` 300 of the gate's thousand duels and all its tables by hand. Its wrong ports and the full thousand duels were not run by me.
-- **Passed on `release-prep/security`**: the sample guide (`b7b7642ea`, `2358b0122`) by reading; B416 in Rust (`d1e1ff362`, `c0f91497c`,
-  `e59e26f3c`), run.
-- **Passed on `rust-work/r713`**, for after the release: which of Kotlin's tests stand aside at the switch (`7f7843ac5`, `2c4fd99a0`), and the two
-  scripts of the switch up to `9ba11326d`. Both ran to their end in a throwaway tree; the tree they leave was not built, but for `wiring.rs`.
-- **Passed on `rust-work/r67b-apps`**: `da1dca6e8` (B1089 to B1091). What Android keeps by a name was looked through and nothing more is forgotten.
-  No APK was built, and `switch-android-keeps.sh` has never run.
-- **Passed there too** (B1092): `b9baa6a2c` (Rust), `35525088d` with `f47196341` (Kotlin), run; `f1cfa0e10` by reading. No APK was built by me.
-- **Passed on `hunt/platform`**: the Rust half of `b45bde842` (B574), run on Linux. A Mac's way of handing a file over is not covered by it.
-- **Passed on `hunt/pages`**: `f887e6ff4` (B961 to B965, Rust, run) and `2ca0e6536` (Kotlin's guest page, by reading: CI's web job says).
-  Told: the passcode's fetch wants a time limit, and a test that the second press of *Delete* is on the same deck (reviewer A's finds).
-- **Passed**: `e358c9621` (the memory test with twelve crews), run with a leak planted and without. A bound of 6 is advised.
-- **Passed on `hunt/ai`** at `d97e9cb24`: B478 and B479 (`c01e8520c`, `f2cdf8392`), run; critic A has B475 and B476. Told, to mend after: in Rust an
-  answer in a conversation whose swarm is over is lost at closing, and closing does not wait for the crews' own log.
-- **B1080's last two roads** (reviewer A's and critic A's finds): a deck opened before or during Ai's exam is the page's once the exam is over
-  and the page is on its setup, in both apps. The first is joined (`8432f05d4`, `761286b3d`); critic A reads the second.
-- **Passed on `hunt/ai`**: B478 and B479's mends, B480, and B481 with B482 as three pairs and `ee4dcc752`, run at `281b2c8c7`. B1159 is what is left.
-- **B1150** and B1180 mended in both apps on `review/b`, *Is it better?* with them; critic A reads them.
-- **Passed on `rust-work/r76b`**: B752 (`5f54589c8b`), run.
-- **Passed on `rust-work/r712`**: `120b19c32`, `5fa95bfa1`, `066ca2bcf`, `d38b98afd`, run; the browser's page is CI's to compile.
-- **Passed on `rust-work/r67b-apps`**: B790 in Kotlin, `451ce9a38` with `7c50eb522`.
-- **Told, still open** (B950): three sentences send to Settings to download the voice model, in both apps, and the row there only chooses it.
+- **Next**: r713's mends.
 - **On this machine**: `rust/target` filled the disk at 38 GB. Its old test programs in `debug/deps` can go; the libraries stay.
 - **Two small mends of mine** are on the lead's base at `758caf0c2`: an em space after a name typed at the duel table, and where
   the crew's lane ends a stopped task. Random inputs 62250 to 62499 found both.

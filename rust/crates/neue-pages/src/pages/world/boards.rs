@@ -14,7 +14,6 @@ use neue_core::ai::report::book::engine_layout::EngineLayout;
 use neue_core::ai::report::reader_guide;
 use neue_core::ai::text::chat_chart::{self, Chart, Type, Unread};
 use neue_core::ai::text::micro_caps;
-use neue_core::everywhere;
 use neue_core::kotlin;
 use neue_core::model::card::Card;
 use neue_core::world::graph_layout;
@@ -83,7 +82,7 @@ pub fn axis(lo: f64, hi: f64) -> Vec<f64> {
     let same = lo.total_cmp(&hi).is_eq();
     let (a, b) = if same { (lo - 1.0, hi + 1.0) } else { (lo, hi) };
     let raw = (b - a) / 5.0;
-    let power = everywhere::pow(10.0, everywhere::log10(raw).floor());
+    let power = 10f64.powf(raw.log10().floor());
     let step = [1.0, 2.0, 5.0, 10.0].into_iter().map(|by| by * power).find(|step| *step >= raw).unwrap_or(raw);
     let (first, last) = ((a / step).floor() * step, (b / step).ceil() * step);
     let n = (((last - first) / step) as i32).clamp(1, 20);
@@ -328,7 +327,6 @@ impl Paints<'_> {
             struck: false,
             first: 0,
             field: false,
-            least: None,
         }
     }
 

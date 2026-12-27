@@ -19,7 +19,7 @@ use neue_kit::press::Press;
 
 use crate::desk::Input;
 use crate::inspector::attribute_words;
-use crate::parts::{self, Writing, Wrote, figures};
+use crate::parts::{self, Writing, Wrote};
 use crate::shell::Field;
 
 /// The most ATK, DEF or points a range left open reaches (`MAX_STAT`).
@@ -95,11 +95,6 @@ impl Filling {
     /// Hands the field that has the keys to `change` (`Dialog::edits`).
     pub(crate) fn edits(&mut self, change: &mut dyn FnMut(&mut Field)) -> bool {
         parts::edits(&mut self.writing, change)
-    }
-
-    /// What the field being written is called.
-    pub(crate) fn written(&self) -> Option<&str> {
-        self.writing.as_ref().map(|w| w.name.as_str())
     }
 
     /// The keys taken from it.
@@ -216,13 +211,13 @@ impl Filling {
                     return (true, None);
                 };
                 // Five figures and nothing else.
-                writing.kept(figures(writing.field.text(), 5));
+                writing.kept(writing.field.text().chars().filter(char::is_ascii_digit).take(5).collect());
                 let words = writing.field.text().to_string();
                 let other = if name.ends_with("low") { "high" } else { "low" };
                 let beside = shown(filter, &part, other, self);
                 self.said.insert(name, words);
                 self.said.insert(format!("{part}:{other}"), beside);
-                let bound = |end: &str| kotlin::to_int_or_null(self.says(&format!("{part}:{end}")));
+                let bound = |end: &str| self.says(&format!("{part}:{end}")).parse::<i32>().ok();
                 let range = match (bound("low"), bound("high")) {
                     (None, None) => None,
                     (low, high) => Some(low.unwrap_or(0)..=high.unwrap_or(MOST)),

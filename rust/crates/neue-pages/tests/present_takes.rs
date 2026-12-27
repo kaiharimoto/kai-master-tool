@@ -2,7 +2,7 @@
 //! is kept, and that nothing is held a moment longer than it is wanted.
 #![cfg(unix)]
 
-use neue_pages_common as common;
+mod common;
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
@@ -118,20 +118,6 @@ fn the_shows_end_keeps_the_take_and_shows_it() {
     let takes = t.kept();
     assert_eq!((takes.len(), takes[0].duration_ms, takes[0].camera.as_deref()), (1, 2_500, None));
     t.until("shown", |t| t.says("Takes of ") && t.says("Take 1"));
-}
-
-/// B1305: the lid shut for an hour in a take: on Windows its clock ran on, and what was shown after it stood an hour past its sound.
-#[test]
-fn the_hour_a_computer_slept_is_no_part_of_a_take() {
-    let mut t = table(false);
-    t.window.key("f5");
-    t.record();
-    t.pass(2_000);
-    t.now.fetch_add(3_600_000, Ordering::SeqCst);
-    t.pass(1_000);
-    t.window.key("escape");
-    let long = t.kept()[0].duration_ms;
-    assert!((2_000..=3_000).contains(&long), "{long}");
 }
 
 #[test]
@@ -445,8 +431,8 @@ fn a_phone_put_away_keeps_its_take_and_says_so_when_it_is_seen_again() {
 /// B993: a call answered while a take records. Android gives the app silence for as long, and the take went on without a word.
 #[test]
 fn a_take_says_where_another_app_had_the_microphone() {
-    const TAKEN: &str = "The microphone is off, or another app has it: this part of the take has no sound.";
-    const LIGHT: &str = "Recording without sound \u{b7} the microphone is off or taken";
+    const TAKEN: &str = "Another app has the microphone: this part of the take has no sound.";
+    const LIGHT: &str = "Recording without sound \u{b7} another app has the microphone";
     let mut t = table(false);
     t.window.key("f5");
     t.record();
@@ -472,8 +458,7 @@ fn a_take_says_where_another_app_had_the_microphone() {
     assert_eq!(events.collect::<Vec<_>>(), [(off, 1), (on, 21), (off, 23)]);
     assert_eq!((take.finished, take.audio.as_deref()), (true, Some(Take::AUDIO)));
     // The list says so, and the note went with the take.
-    let said =
-        "The microphone was off, or another app had it, so there is no sound from 0:01 to 0:21 and from 0:23 to 0:24.";
+    let said = "Another app had the microphone, so there is no sound from 0:01 to 0:21 and from 0:23 to 0:24.";
     t.until("shown", |t| t.says(said));
     assert!(!t.says(TAKEN), "{:?}", t.window.said());
 }

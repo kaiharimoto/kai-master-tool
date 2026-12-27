@@ -1,7 +1,7 @@
 //! `core/shootout/sim/SyntheticDeck.kt`: forty cards, twenty-four of them different, in four roles, whose true worth is
 //! drawn from a seed.
 
-use crate::everywhere::{cos, ln};
+use crate::shootout::math::everywhere::{cos, ln};
 use std::f64::consts::PI;
 
 use crate::kotlin::random::Random;

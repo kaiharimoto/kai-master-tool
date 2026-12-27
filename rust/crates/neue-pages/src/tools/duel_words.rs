@@ -2,6 +2,7 @@
 //! log read back a line an entry. Its Kotlin file is pinned, and `duel_search` in `fixtures/tools/` holds what it says.
 
 use neue_core::duel::Thrown;
+use neue_core::duel::action::{self, DuelAction};
 use neue_core::duel::effects::goldfish::kit::GoldfishKit;
 use neue_core::duel::effects::script_book::ScriptBook;
 use neue_core::duel::log::DuelGame;
@@ -88,4 +89,9 @@ pub(super) fn struck(g: &DuelGame) -> Result<usize, Thrown> {
         }
     }
     Ok(struck)
+}
+
+/// A line of the log's that changes nothing on the table.
+pub(super) fn note(text: &str, seat: i32) -> DuelAction {
+    DuelAction::Note(action::Note { text: text.to_string(), seat: Some(seat) })
 }

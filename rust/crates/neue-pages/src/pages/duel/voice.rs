@@ -2,22 +2,17 @@
 //! was said is read as a line, shown before it is made, and read back. What hears and what speaks is the platform's, behind
 //! [`Speech`]: [`super::ear`] where the device has a voice, and none in a scene, which has no microphone.
 
-use std::collections::HashMap;
-
 use neue_core::ai::voice::hints;
 use neue_core::ai::voice::voice_model::VoiceModel;
 use neue_core::duel::action::{self, DuelAction};
-use neue_core::duel::net::duel_wire::Line;
 use neue_core::duel::text::Eyes;
 use neue_core::duel::text::answer;
 use neue_core::duel::text::preview::preview;
 use neue_core::duel::text::spotlight::{self, Mode, State};
-use neue_core::duel::voice::duel_aloud::{self, Names};
 use neue_core::duel::voice::duel_speech::{self, Spoken};
 use neue_core::kotlin;
 
 use super::duels::Duels;
-use super::net::Role;
 use crate::ai::hearing;
 use crate::shell::App;
 
@@ -92,11 +87,6 @@ pub trait Speech {
 
     /// Says nothing more.
     fn hush(&mut self);
-
-    /// Whether it says something still, or anybody listens at the microphone: what comes next would talk over them.
-    fn taken(&mut self) -> bool {
-        false
-    }
 }
 
 /// What is told of a listening (`Heard`).
@@ -152,24 +142,6 @@ pub struct Voice {
     boxed: bool,
     /// Since when the box waits with nothing listening.
     still: Option<i64>,
-    /// A die or a coin is in the air, whose number the log holds back.
-    pub(super) rolls: bool,
-    /// How far the other player's moves were said.
-    told: Option<Told>,
-}
-
-/// The table whose moves are said as they land (B617), and how far they were.
-struct Told {
-    /// The duel, and the person's part at it.
-    of: (String, Option<Role>),
-    /// How far back the log has gone since it was last read.
-    low: usize,
-    /// What was hidden on a guest's table since then.
-    called: Names,
-    /// What has been said, by entry.
-    said: HashMap<i32, Line>,
-    /// How far the log went as it was last looked at, and since when it goes no further.
-    seen: (usize, i64),
 }
 
 impl Voice {
@@ -196,11 +168,6 @@ impl Voice {
     /// The level as the figure says it: a hundred is as loud as it shows.
     pub fn percent(&self) -> i32 {
         ((self.level * LOUD).clamp(0.0, 1.0) * 100.0) as i32
-    }
-
-    /// The page opened: what was done while it was shut is not said.
-    pub(super) fn begins_anew(&mut self) {
-        self.told = None;
     }
 
     /// `finally`: a listening that ended, whatever came of it.
@@ -340,100 +307,6 @@ impl Duels {
         if let Some(speech) = self.voice.speech.as_mut().filter(|s| s.speaks()) {
             speech.say(words, settings.ai.speech_rate);
         }
-    }
-
-    /// The other player's moves as this seat may see them, for whom that is asked for: how far the log goes, and whose table it is.
-    fn followed(&self, app: &App) -> Option<((String, Option<Role>), usize)> {
-        let on = app.settings().duel.speak
-            && self.voice.is_here()
-            && self.replay.is_none()
-            && !self.spectating()
-            && !self.watching();
-        if !on {
-            return None;
-        }
-        let game = self.game.as_ref();
-        let id = game.map(|g| g.header.id.clone()).unwrap_or_default();
-        // A guest's log comes with the first table it is sent: before that there is nothing to begin from.
-        let to = if self.net.guest() { usize::try_from(self.net.lines.last()?.i + 1).ok()? } else { game?.cursor };
-        Some(((id, self.net.role), to))
-    }
-
-    /// `readTheirMoves()`: said as they land ([`duel_aloud`]). Begun at the table as it stands, each is said once; a run waits
-    /// until the table is still, and nothing is said while the person speaks, anyone listens, or something else is being read.
-    pub(super) fn read_their_moves(&mut self, app: &App) {
-        if crate::GUESTS_ALONE {
-            return;
-        }
-        self.finds_the_voice(app);
-        let Some((of, to)) = self.followed(app) else {
-            self.voice.told = None;
-            return;
-        };
-        let now = self.now();
-        let Some(told) = self.voice.told.as_mut().filter(|told| told.of == of) else {
-            let mut said = HashMap::new();
-            // Begun at the table as it stands: what is taken back and made again is not new.
-            let old = self.moves_across(app, to.saturating_sub(duel_aloud::BACK));
-            duel_aloud::fresh(old, &mut said);
-            self.voice.told = Some(Told { of, low: to, called: self.names(app), said, seen: (to, now) });
-            return;
-        };
-        told.low = told.low.min(to);
-        let moved = told.seen.0 != to;
-        if moved {
-            told.seen = (to, now);
-            let names = self.names(app);
-            self.voice.told.iter_mut().for_each(|told| told.called.plus(names.clone()));
-        }
-        let Some(told) = self.voice.told.as_ref() else { return };
-        if told.low == to || now < told.seen.1 + duel_aloud::SETTLE_MS {
-            return;
-        }
-        if self.voice.rolls
-            || self.voice.held
-            || self.voice.busy()
-            || hearing::reads(app)
-            || self.voice.speech.as_mut().is_some_and(|s| s.taken())
-        {
-            return;
-        }
-        let from = self.voice.told.as_mut().map_or(to, |told| std::mem::replace(&mut told.low, to));
-        let theirs = self.moves_across(app, from);
-        let names = self.names(app);
-        let Some(told) = self.voice.told.as_mut() else { return };
-        let called = std::mem::replace(&mut told.called, names);
-        let fresh: Vec<String> =
-            duel_aloud::fresh(theirs, &mut told.said).iter().map(|line| called.open(&line.text)).collect();
-        self.read_out(app, &duel_aloud::words(&fresh));
-    }
-
-    /// What the cards of a guest's table are called; nothing at any other.
-    fn names(&self, app: &App) -> Names {
-        let table = self.net.remote.as_ref().filter(|_| self.net.guest());
-        table.map(|g| duel_aloud::names(&g.state, self.my_seat(), &self.pool(app))).unwrap_or_default()
-    }
-
-    /// What the other player did from entry `from` on, as it may be said here.
-    fn moves_across(&self, app: &App, from: usize) -> Vec<Line> {
-        let seat = if self.net.role.is_some() { self.my_seat() } else { 1 - app.settings().duel.ai_seat };
-        if self.net.guest() {
-            return duel_aloud::sent(&self.net.lines, i32::try_from(from).unwrap_or(i32::MAX), seat);
-        }
-        let pool = self.pool(app);
-        let game = self.game.as_ref().filter(|g| !g.state.solo);
-        game.and_then(|g| duel_aloud::moves(g, from, seat, &pool, self.net.role.is_some()).ok()).unwrap_or_default()
-    }
-
-    /// When the other player's moves are looked at next.
-    pub(super) fn aloud_due(&self, app: &App) -> Option<i64> {
-        let (of, to) = self.followed(app)?;
-        let now = self.now();
-        let Some(told) = self.voice.told.as_ref().filter(|told| told.of == of) else { return Some(now) };
-        if told.seen.0 != to {
-            return Some(now);
-        }
-        (told.low != to).then(|| (told.seen.1 + duel_aloud::SETTLE_MS).max(now + LISTENS_MS))
     }
 
     /// What was told of the listening since it was last asked. Whether anything drawn changed.

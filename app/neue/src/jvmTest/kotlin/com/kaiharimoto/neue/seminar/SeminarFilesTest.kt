@@ -237,7 +237,7 @@ class SeminarFilesTest {
         assertFalse(AiFiles(File(Platform.dataDir, "ai")).file(SeminarPaths.path(s.deck, s.id)).exists())
     }
 
-    /** A deck deleted and brought back in the same run, by a backup or another device, is taught as any other (B344). */
+    /** A deck deleted and brought back in the same run, by Undo, a backup or another device, is taught as any other (B344). */
     @Test
     fun aDeckThatCameBackIsTaughtAndNothingOfItIsLost() = runBlocking {
         val h = TestHolders.make(CoroutineScope(SupervisorJob() + Dispatchers.Default), fill = { decks, _ ->
@@ -250,16 +250,15 @@ class SeminarFilesTest {
         withContext(Dispatchers.Main) {
             h.seminars.start()
             assertTrue(h.seminars.recording)
-            // The only deck deleted, and there again.
+            // The only deck deleted, and the note's own Undo pressed.
             h.deps.deckRepository.delete("back-deck")
             h.deckGone("back-deck")
         }
         until("the new deck") { h.builder.deckId == null && h.builder.toast?.undo != null }
-        assertFalse(h.seminars.recording)
-        h.deps.deckRepository.save("back-deck", "Lanterns", Deck(main = listOf(CardId(1))), null)
-        withContext(Dispatchers.Main) { h.builder.load("back-deck") }
-        until("the deck again") { h.builder.deckId == "back-deck" }
         withContext(Dispatchers.Main) {
+            assertFalse(h.seminars.recording)
+            h.builder.toast!!.undo!!()
+            assertEquals("back-deck", h.builder.deckId)
             h.seminars.start()
         }
         assertTrue(names(SeminarPaths.audioDir("back-deck")).any { it.endsWith(SeminarPaths.WORKING) }, "a working copy at once")

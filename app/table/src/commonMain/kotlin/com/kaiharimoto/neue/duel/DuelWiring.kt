@@ -117,7 +117,7 @@ fun runDuel(h: TableHost, action: DeskAction) {
         DeskAction.DUEL_NEXT_PHASE -> if (s.phase == DuelPhase.END) duels.goPhase(null, end = true) else duels.goPhase(s.phase.next())
         DeskAction.DUEL_END_TURN -> duels.goPhase(null, end = true)
         // A match of Ai's is watched: no press in the pad would be taken, so it does not open (B337).
-        DeskAction.DUEL_LP -> if (duels.spectating) duels.problem = LiveMatch.ON_THE_TABLE else if (duels.network.watching) duels.problem = TableNet.WATCHING else duels.lpPad = if (duels.lpPad == null) duels.bottom else null
+        DeskAction.DUEL_LP -> if (duels.spectating) duels.problem = LiveMatch.ON_THE_TABLE else duels.lpPad = if (duels.lpPad == null) duels.bottom else null
         DeskAction.DUEL_THINK -> duels.act(DuelAction.Thinking(duels.bottom, duels.bottom !in s.thinking), duels.bottom)
         // Command mode (1.0.87): the Spotlight, open — or, open already, its field given the keyboard back.
         DeskAction.DUEL_COMMAND -> duels.openSpotlight(swallow = '/')

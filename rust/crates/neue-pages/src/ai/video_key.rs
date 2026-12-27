@@ -95,7 +95,7 @@ impl VideoKey {
         let mut holds: Vec<Node> = explain.then(|| kit.words(about, false, true)).into_iter().collect();
         holds.extend([
             Node::row(kit.px(8.0), Bias::CENTER, vec![field, shows]),
-            kit.across(0, ways).outside(vec![kit.flush_start()]),
+            Node::row(0, Bias::CENTER, ways).outside(vec![kit.flush_start()]),
         ]);
         holds.extend(self.said.as_ref().map(|said| kit.words(said, false, false)));
         holds

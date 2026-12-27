@@ -4,13 +4,12 @@
 //! left when it ends.
 #![cfg(target_os = "linux")]
 
-use neue_pages_common as common;
+mod common;
 
 use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
 
-use common::answers;
 use common::window::Window;
 use neue_core::ai::chessy::takeover as film;
 use neue_core::audio::takeover_sound;
@@ -157,41 +156,24 @@ fn apart(ours: &Picture, theirs: &Picture, [left, top, right, bottom]: [u32; 4],
     (sum / f64::max(all, 1.0), seen / f64::max(all, 1.0))
 }
 
-/// Where `ours` is not Kotlin's moment `name`, by squares of a hundred pixels, so that blank paper hides nothing; the chaos whole, for
-/// the light on her heads moves with Kotlin's own clock there.
-fn unlike(name: &str, blind: &[[u32; 4]], ours: &Picture, theirs: &Picture) -> Vec<String> {
-    let side = if name == "wide-light-8.7" { 1_200 } else { 100 };
-    let squares = (0..10).flat_map(|i| (0..12).map(move |j| (i * side, j * side)));
-    squares
-        .filter_map(|(left, top)| {
-            let (mean, share) = apart(ours, theirs, [left, top, left + side, top + side], blind);
-            // The slice's own bounds, stated before its first comparison.
-            let past = mean > 1.0 || share > 0.005;
-            past.then(|| format!("{name} at {left}, {top}: {mean:.3} on average, {:.3} %", share * 100.0))
-        })
-        .collect()
-}
-
 #[test]
 fn its_moments_are_kotlins() {
-    // Places in Settings as Kotlin says them (B950).
-    neue_pages::places::as_the_studio(true);
     let mut window = Window::desk(PageId::Builder);
     let mut wrong = Vec::new();
     for (name, blind) in KEPT {
         let folder = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../fixtures/ui/ai");
-        let (stem, before) = (folder.join(format!("takeover-{name}")), wrong.len());
-        let file = folder.join(format!("takeover-{name}.png"));
-        let theirs = std::fs::read(answers::kept(&file)).expect("Kotlin's picture");
+        let theirs = std::fs::read(folder.join(format!("takeover-{name}.png"))).expect("Kotlin's picture");
         let theirs = Picture::decode(&theirs).expect("a PNG");
         let ours = named(&mut window.hands.app, name);
-        if answers::own(&stem) {
-            wrong.extend(answers::redrawn_whole(&theirs, &ours).map(|why| format!("{name}: {why}")));
-        } else {
-            wrong.extend(unlike(name, blind, &ours, &theirs));
-        }
-        if answers::alone(&file, wrong.len() > before, &ours) {
-            wrong.truncate(before);
+        // By squares of a hundred pixels, so that blank paper hides nothing; the chaos whole, for the light on her heads moves
+        // with Kotlin's own clock there.
+        let side = if name == "wide-light-8.7" { 1_200 } else { 100 };
+        for (left, top) in (0..10).flat_map(|i| (0..12).map(move |j| (i * side, j * side))) {
+            let (mean, share) = apart(&ours, &theirs, [left, top, left + side, top + side], blind);
+            // The slice's own bounds, stated before its first comparison.
+            if mean > 1.0 || share > 0.005 {
+                wrong.push(format!("{name} at {left}, {top}: {mean:.3} on average, {:.3} %", share * 100.0));
+            }
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));

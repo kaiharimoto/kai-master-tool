@@ -43,7 +43,7 @@ pub fn misplay_drills(input: &Value) -> Value {
                 review::decode(t).map_or(Value::Null, |b| {
                     let prints = |n: i32| ["", "aa11", "bb22"].map(|print| b.fits(n, print).to_string());
                     let fits: Vec<String> = [0, 4, 12, 13].into_iter().flat_map(prints).collect();
-                    json!({ "text": review::encode(&b).expect("it writes"), "fits": fits })
+                    json!({ "text": review::encode(&b), "fits": fits })
                 })
             };
             texts(input, "texts").into_iter().map(read).collect()

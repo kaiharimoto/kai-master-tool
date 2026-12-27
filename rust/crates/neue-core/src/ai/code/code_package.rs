@@ -6,7 +6,7 @@
 use crate::ai::memory::ai_memory;
 use crate::ai::units;
 use crate::kotlin;
-use crate::kotlinx::{self, Config, Failure, Map};
+use crate::kotlinx::{self, Config, Map};
 use crate::kotlinx_class;
 
 use super::admission::Admission;
@@ -100,12 +100,9 @@ pub fn read(text: Option<&str>) -> Option<CodePackage> {
 }
 
 /// `CodeCodec.write(p)`.
-///
-/// # Errors
-///
-/// It holds a number that no document can hold.
-pub fn write(p: &CodePackage) -> Result<String, Failure> {
-    kotlinx::encode(p, &JSON)
+#[must_use]
+pub fn write(p: &CodePackage) -> String {
+    kotlinx::encode(p, &JSON).unwrap_or_default()
 }
 
 /// `CodeCodec.manifest(text)`: none when it is written and does not read.

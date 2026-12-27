@@ -214,12 +214,12 @@ class CrewFixtureTest {
                     delay(400)
                     val log = logged(id)
                     val others = File(data, "ai/crews").listFiles().orEmpty().filter { it.isDirectory && it.name != id }
-                        .map { d -> Said(whole, false).text(named(d.name)) to byWhom(logged(d.name)) }.filter { it.second.isNotEmpty() }
+                        .map { d -> Said(whole, false).text(named(d.name)) to logged(d.name).groupByTo(TreeMap(), ::whose) }.filter { it.second.isNotEmpty() }
                         .sortedBy { it.first }
                     out.append("{\"name\":${scene["name"]},\n\"asked\":{\n")
                     out.append(asked.toSortedMap().entries.joinToString(",\n") { (who, all) -> "\"$who\":[\n${all.joinToString(",\n")}\n]" })
                     out.append("\n},\n\"log\":{\n")
-                    out.append(byWhom(log).entries.joinToString(",\n") { (who, all) -> "\"$who\":[\n${all.joinToString(",\n") { line(it).toString() }}\n]" })
+                    out.append(log.groupByTo(TreeMap(), ::whose).entries.joinToString(",\n") { (who, all) -> "\"$who\":[\n${all.joinToString(",\n") { line(it).toString() }}\n]" })
                     out.append("\n},\n\"crew\":${shown(h.ai.crews.of(id).snapshot())},\n\"asks\":${JsonArray(questions)},\n")
                     out.append("\"plan\":${JsonArray(h.ai.todos.map(::text))},\n\"problem\":${h.ai.problem?.let { text(it.first) } ?: JsonNull},\n")
                     out.append("\"writes\":${writes(h, id)}")
@@ -297,14 +297,6 @@ class CrewFixtureTest {
         fun logged(id: String): List<CrewEntry> =
             File(Platform.dataDir, "ai/crews/$id").listFiles().orEmpty().filter { it.name.startsWith("log-") }.sortedBy { it.name }
                 .flatMap { CrewLog.read(it.readText()) }.filter { it.kind != CrewEntry.ALIVE }
-
-        /**
-         * [log] by whose line it is. A Stop ends the root's wait and its run at once, and either is written first, which nothing
-         * reads (`CrewBudgetTest`): told here with the run's end first.
-         */
-        fun byWhom(log: List<CrewEntry>): Map<String, List<CrewEntry>> = log.groupByTo(TreeMap(), ::whose).onEach { (_, all) ->
-            for (i in 1 until all.size) if (all[i - 1].kind == CrewEntry.ROOT_WOKE && all[i].kind == CrewEntry.ROOT_IDLE) all[i - 1] = all[i].also { all[i] = all[i - 1] }
-        }
 
         /** Whose line it is: a task's that it is from or for, else who wrote it. */
         fun whose(e: CrewEntry) = listOf(e.from, e.to).firstOrNull { it.startsWith("t") } ?: e.from

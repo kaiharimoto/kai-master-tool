@@ -54,7 +54,7 @@ winit 0.30.13 and in Microsoft's pages on
 | `taskkill /F` | Nothing; the process is ended | Ended as it stands. What was changed in the last moments and not yet saved is lost (a second and a half for a deck) |
 | The Install button's script, the operator's update and restart | Nothing. The app closes itself, and the script waits for its process by number, 60 seconds at most, then `taskkill /F` | No window is looked at, so neither can be taken for the other |
 | An installer run by hand over an open Neue (`/i` by a double click, `/passive`) | Windows Installer finds the files in use and asks the *person*: close it, or go on and restart the computer later | On "close", as the next row. kai's days begin with Neue closed, so this is not met |
-| An installer run in silence (`/quiet`), Restart Manager | `WM_QUERYENDSESSION`, `WM_ENDSESSION`, then `WM_CLOSE` to an app that is still there. It uses no force unless the package says so (`MSIRMSHUTDOWN`, which ours leaves alone), and gives up after 30 seconds | Says yes to the first, does nothing at the second, closes at the third. Which of the two windows the third goes to is written nowhere, but the app's own gets it: on 25 December the installer was done in 6 seconds, and the app had closed itself with "closed" in its log (switch trial, run 51829048264) |
+| An installer run in silence (`/quiet`), Restart Manager | `WM_QUERYENDSESSION`, `WM_ENDSESSION`, then `WM_CLOSE` to an app that is still there. It uses no force unless the package says so (`MSIRMSHUTDOWN`, which ours leaves alone), and gives up after 30 seconds | Says yes to the first, does nothing at the second, closes at the third. **Which of the two windows the third goes to is written nowhere**: the switch trial runs an installer over the open app and says how it ended |
 | Signing out, shutting down | `WM_QUERYENDSESSION` and `WM_ENDSESSION` to every one, and no `WM_CLOSE` | Both windows say yes, so Windows is not held up. The app is ended without "closed"; the next start asks Windows' log and calls it no crash (`session_end.rs`) |
 | PowerShell's `CloseMainWindow`, `MainWindowHandle` | `WM_CLOSE` to the first visible window it finds, which may be winit's | The app may stay, half deaf. Only our own tests did so. They look for a window with a title now |
 
@@ -87,7 +87,7 @@ Our release notes still say "right-click the app and choose Open". Apple took th
 [its own page](https://support.apple.com/guide/mac-help/open-a-mac-app-from-an-unidentified-developer-mh40616/mac) gives
 the way above. **The notes in `release-neue.yml` should change now, for the Kotlin app too.**
 
-**Linux.** (The Rust package. The Kotlin one, 1.3.6 read, asks for `libasound2t64` and goes in on Ubuntu 24.04 and Debian 13 or newer alone.) The software centre or `sudo apt install ./<file>`. No warning, and a password. The package is for Ubuntu 22.04,
+**Linux.** The software centre or `sudo apt install ./<file>`. No warning, and a password. The package is for Ubuntu 22.04,
 Debian 12 and newer. Somebody who unpacks it on another Linux needs that system's packages for the C library 2.35, `libstdc++`, X11 and
 xcb (with `xcb-shm`), `freetype`, `fontconfig` and ALSA, and to record a take PulseAudio's library, `libudev`, `libva`, `libva-drm`
 and `libdrm`. Without one of those the app opens, and a camera or a video says "FFmpeg cannot start without libva.so.2, which is not

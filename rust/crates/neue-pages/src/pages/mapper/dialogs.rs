@@ -23,7 +23,7 @@ impl Dialog for Inspect {
     }
 
     fn body(&self, kit: &Kit, app: &App, _room: i32) -> Option<Node> {
-        let sheet = Sheet { phone: true, ..Sheet::of(kit, app, None)? };
+        let sheet = Sheet::of(kit, app, None)?;
         let m = sheet.m;
         if m.tab == Tab::Library {
             Some(sheet.board_inspector(m.side().library.by_key(m.selected.as_deref()?)?))
@@ -59,7 +59,7 @@ impl Dialog for Tune {
     }
 
     fn body(&self, kit: &Kit, app: &App, _room: i32) -> Option<Node> {
-        Some(Sheet { phone: true, ..Sheet::of(kit, app, self.writing.as_ref())? }.query_panel())
+        Some(Sheet::of(kit, app, self.writing.as_ref())?.query_panel())
     }
 
     fn chose_at(&mut self, app: &mut App, drawn: &Drawn<'_>, name: &str) -> After {

@@ -146,7 +146,7 @@ pub(super) trait Asks: Sized + 'static {
 
 /// The dialog of what is asked.
 pub(super) struct Asked<S> {
-    pub(super) kept: Kept<S>,
+    kept: Kept<S>,
     writing: Option<Writing>,
 }
 

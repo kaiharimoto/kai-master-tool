@@ -718,9 +718,26 @@ impl World {
         let went: Vec<String> = self.framed.iter().filter(|app| !framed.contains(app)).cloned().collect();
         for gone in &went {
             avatar.targets.forget(gone);
-            self.put_away(app, gone);
+            // A window put away and brought back is read from its top again.
+            for list in lists_of(gone) {
+                app.scrolls.remove(*list);
+            }
+            if gone == BuiltInApp::Instruments.id() {
+                // A form put away is at its defaults when it is opened again.
+                self.study = studies::Study::default();
+            }
+            if gone == BuiltInApp::Browser.id() {
+                self.forget_browser();
+            }
+            if gone == BuiltInApp::Thoughts.id() {
+                self.stream = thoughts::Stream::default();
+                self.drafts.remove(thoughts::ASK_HERE);
+            }
+            if let Some(AppRef::Made(slug)) = AppRef::parse(gone) {
+                app.scrolls.remove(&app_window::scroll(&slug));
+                self.held.forget(&slug);
+            }
         }
-        w.picked = w.picked.take().filter(|_| !went.iter().any(|app| app == BuiltInApp::Files.id()));
         self.framed = framed;
         if let Some(r) = one(CODE) {
             let line = 20.0 * d;
@@ -737,32 +754,6 @@ impl World {
         if let Some(r) = one(DESKTOP) {
             let size = ((r[2] - r[0]).round() as i32, (r[3] - r[1]).round() as i32);
             w.desk.area = view::area(size, d, w.desk.apps.len());
-        }
-    }
-
-    /// What the window of `gone` held of its own let go of, as the window is: put away, or the page turned from.
-    fn put_away(&mut self, app: &mut App, gone: &str) {
-        // A window put away and brought back is read from its top again.
-        for list in lists_of(gone) {
-            app.scrolls.remove(*list);
-        }
-        if gone == BuiltInApp::Instruments.id() {
-            // A form put away is at its defaults when it is opened again.
-            self.study = studies::Study::default();
-        }
-        if gone == BuiltInApp::Browser.id() {
-            self.forget_browser();
-        }
-        if gone == BuiltInApp::Terminal.id() {
-            self.drafts.remove(PROMPT);
-        }
-        if gone == BuiltInApp::Thoughts.id() {
-            self.stream = thoughts::Stream::default();
-            self.drafts.remove(thoughts::ASK_HERE);
-        }
-        if let Some(AppRef::Made(slug)) = AppRef::parse(gone) {
-            app.scrolls.remove(&app_window::scroll(&slug));
-            self.held.forget(&slug);
         }
     }
 
@@ -924,14 +915,6 @@ fn lists_of(app: &str) -> &'static [&'static str] {
 fn place(drawn: &Drawn<'_>) -> Option<Place> {
     let (_, r) = drawn.placed.targets(PAGE).into_iter().find(|(name, _)| name == PAGE)?;
     Some(Place { corner: (r[0], r[1]), density: drawn.density })
-}
-
-impl World {
-    /// Whether something is typed on a phone lying down: the window's bar and the dock give up their room for it, since the soft
-    /// keyboard leaves some 160 dp there and they are near a hundred (B1298).
-    pub(super) fn typed_low(&self, app: &App) -> bool {
-        parts::lying(app) && app.ime > 0 && self.written().is_some()
-    }
 }
 
 impl Page for World {
@@ -1259,10 +1242,6 @@ impl Page for World {
         breathes.then(|| self.stepped.map_or(i64::MIN, |at| at + BREATH_STEP))
     }
 
-    fn takes_the_bar(&self, app: &App) -> bool {
-        self.typed_low(app)
-    }
-
     fn typing(&self) -> Option<&str> {
         self.written().map(|w| w.name.as_str())
     }
@@ -1344,13 +1323,6 @@ impl Page for World {
                 w.save_editor(app);
             }
             page.write(app, w, None);
-            // What the page and its windows held of their own goes with them (B948).
-            for gone in std::mem::take(&mut page.framed) {
-                page.put_away(app, &gone);
-            }
-            page.drafts.clear();
-            page.all_worlds = false;
-            w.picked = None;
             page.effects.writing = None;
             page.hands.cancel(w);
             w.desk.avatar.shown = false;

@@ -138,21 +138,6 @@ fn a_deleted_schedule_that_comes_back_runs_only_after_a_new_yes() {
     assert!(kept.standing().iter().all(|(_, here)| *here));
 }
 
-/// A list that reads and says nothing this version knows is not taken for none: nothing is written over it (B416).
-#[test]
-fn a_damaged_list_of_schedules_is_never_written_over() {
-    let room = Room::new();
-    let input = r#"{"brief":"check the field","every":"daily","minutes":20}"#;
-    for torn in [r#"[{"id":"older"#, r#"{"version":9}"#] {
-        room.put(&format!("../{PATH}"), torn);
-        let said = ask(&room, None, input);
-        assert!(said.is_error && said.content.contains("cannot read what it says"), "{said:?}");
-        let deleted = room.crews.schedules().delete("older");
-        assert!(deleted.is_err_and(|why| why.ends_with("put it back from a backup.")));
-        assert_eq!(room.read(&format!("../{PATH}")).as_deref(), Some(torn));
-    }
-}
-
 /// One due while its last crew still works is skipped, and said; with Ai off, nothing runs at all.
 #[test]
 fn a_run_is_skipped_while_the_last_still_works_and_none_runs_with_ai_off() {
@@ -228,82 +213,4 @@ fn a_schedule_changed_elsewhere_runs_only_after_a_new_yes() {
     assert_eq!(confirm(&room), Ok(true));
     room.crews.tick_schedules(6 * AN_HOUR);
     assert_eq!(one(&room, "w").last_run, 6 * AN_HOUR, "runs after the new yes");
-}
-
-/// `aScheduledRunsReportIsOwedPastTheAppsEnd`: an app closed after a scheduled agent's end, or under it, still puts its report in
-/// its conversation, once; and nobody there was in the middle of an answer.
-#[test]
-fn a_scheduled_runs_report_is_owed_past_the_apps_end() {
-    for under in [false, true] {
-        let mut room = Room::new();
-        let hold = Stop::new();
-        if !under {
-            hold.stop();
-        }
-        let h = hold.clone();
-        room.mind(move |_, _, stop| {
-            while !h.stopped() && !stop.wait(std::time::Duration::from_millis(5)) {}
-            vec![answers("There were three.")]
-        });
-        let mut mine = schedule(&room, "mine", None);
-        mine.profile.resume = true;
-        put(&room, std::slice::from_ref(&mine), &[&mine]);
-        let now = 10 * AN_HOUR;
-        room.crews.tick_schedules(now);
-        let run = one(&room, "mine").last_conversation;
-        let kept = |room: &Room| held(&room.desk.sessions).iter().find(|s| s.id == run).cloned().expect("its own");
-        if under {
-            until("asked", || !held(&room.desk.made).is_empty());
-        } else {
-            until("reported", || kept(&room).turns.len() == 2);
-            until("its run over", || room.crews.of(&run).is_over());
-            // The app closed before its conversation was on the disk.
-            held(&room.desk.sessions).iter_mut().for_each(|s| s.turns.truncate(1));
-        }
-        let old = room.crews.clone();
-        room.again();
-        room.crews.reopen();
-        room.crews.owed_reports();
-        if under {
-            until("taken up", || !held(&room.desk.made).is_empty());
-            assert_eq!(kept(&room).turns.len(), 1, "it works still");
-            hold.stop();
-        }
-        until("reported after all", || kept(&room).turns.len() == 2);
-        assert_eq!(kept(&room).turns[1].text(), "There were three.");
-        let logs = || std::fs::read_dir(room.path(&run)).expect("its swarm's folder").count();
-        let one = logs();
-        assert!(held(&room.desk.cues).is_empty(), "nobody there was answering");
-        room.crews.owed_reports();
-        std::thread::sleep(std::time::Duration::from_millis(200));
-        assert_eq!(kept(&room).turns.len(), 2, "told once");
-        assert_eq!(logs(), one, "no other swarm is begun");
-        old.stop(&run);
-    }
-}
-
-/// A deck deleted (B1304): a crew started on it alone is known for it, and this desk's schedules of such are paused; one on every
-/// deck goes on, and so does another desk's.
-#[test]
-fn a_schedule_on_a_deck_that_is_gone_is_paused() {
-    let room = Room::new();
-    let on = |deck: &str| run_profile::preset(run_profile::STUDY, ASK, Some(deck), Some("web-1"));
-    let its = Schedule { profile: on("lamps"), ..schedule(&room, "its", None) };
-    let all = [
-        its.clone(),
-        Schedule { profile: on("ponds"), ..schedule(&room, "beside", None) },
-        Schedule {
-            profile: run_profile::preset(run_profile::FREE_HAND, ASK, None, None),
-            ..schedule(&room, "every", None)
-        },
-        Schedule { profile: on("lamps"), ..schedule(&room, "theirs", Some("desk-2")) },
-    ];
-    put(&room, &all, &[&its]);
-    let schedules = room.crews.schedules();
-    assert_eq!((schedules.loses_deck("reeds"), schedules.loses_deck("lamps")), (Ok(false), Ok(true)));
-    let paused: Vec<String> = schedules.read().into_iter().filter(|s| s.paused).map(|s| s.id).collect();
-    assert_eq!(paused, ["its"]);
-    room.crews.begin("s-lamps", &on("lamps")).expect("begun");
-    room.crews.begin("s-every", &all[2].profile).expect("begun");
-    assert_eq!((room.crews.studying("lamps"), room.crews.studying("ponds")), (vec!["s-lamps".to_string()], Vec::new()));
 }

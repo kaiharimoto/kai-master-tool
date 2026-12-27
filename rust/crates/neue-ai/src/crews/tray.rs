@@ -6,8 +6,6 @@ use std::time::{Duration, Instant};
 
 use neue_net::live::Stop;
 
-use crate::awake::Left;
-
 /// One question. Its words are fixed when it is made: a phone's signed yes to its id is a yes to exactly these.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Row {
@@ -73,8 +71,7 @@ impl Tray {
 
     /// Until `id` is answered, its time is over, or whoever asks is stopped; it is gone from the tray then.
     pub(super) fn wait(&self, id: &str, time: Option<Duration>, stop: &Stop) -> Answer {
-        // Of the time this computer is awake: a night asleep is nobody's no (B1224).
-        let (tray, mut time) = (self.clone(), time.map(Left::of));
+        let (tray, until) = (self.clone(), time.map(|time| Instant::now() + time));
         let _also = stop.also(move || {
             let _rows = tray.held();
             tray.0.1.notify_all();
@@ -88,14 +85,10 @@ impl Tray {
             if stop.stopped() {
                 break Answer::Stopped;
             }
-            rows = match time.as_mut().map(|left| (left.next(), left)) {
-                Some((None, _)) => break Answer::Late,
-                Some((Some(beat), left)) => {
-                    let since = Instant::now();
-                    let rows = self.0.1.wait_timeout(rows, beat).unwrap_or_else(PoisonError::into_inner).0;
-                    left.waited(since);
-                    rows
-                }
+            let left = until.map(|until| until.saturating_duration_since(Instant::now()));
+            rows = match left {
+                Some(Duration::ZERO) => break Answer::Late,
+                Some(left) => self.0.1.wait_timeout(rows, left).unwrap_or_else(PoisonError::into_inner).0,
                 None => self.0.1.wait(rows).unwrap_or_else(PoisonError::into_inner),
             };
         };
