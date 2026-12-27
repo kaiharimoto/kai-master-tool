@@ -2,7 +2,7 @@
 //! another connection's scores, and what is measured with no connection at all.
 #![allow(clippy::expect_used, clippy::panic)] // A test says what is missing by failing.
 
-mod common;
+use neue_pages_common as common;
 
 use std::cell::RefCell;
 use std::collections::VecDeque;

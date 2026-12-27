@@ -4,7 +4,7 @@
 
 #![allow(clippy::many_single_char_names)] // Tables, stages and places, each its own letter.
 
-mod common;
+use neue_pages_common as common;
 
 use common::table::{NAMES, Table, header};
 use neue_core::duel::action::{Coin, Dice, DuelAction};

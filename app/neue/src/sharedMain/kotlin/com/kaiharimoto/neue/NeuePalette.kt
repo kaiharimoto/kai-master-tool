@@ -50,7 +50,7 @@ private fun NeueHolders.playEntry(at: Offset) =
 private fun NeueHolders.legalityEntry(): MenuEntry {
     val errors = builder.validation.errors.size
     val notes = builder.validation.warnings.size
-    val hint = when {
+    val hint = builder.unjudged ?: when {
         errors > 0 -> if (errors == 1) "1 issue" else "$errors issues"
         notes > 0 -> if (notes == 1) "1 note" else "$notes notes"
         else -> builder.rulesInForce.short()

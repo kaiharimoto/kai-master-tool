@@ -28,6 +28,7 @@ import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookPaths
 import com.kaiharimoto.mastertool.core.ai.report.book.BookNotes
 import com.kaiharimoto.mastertool.core.ai.report.book.GuideBook
 import com.kaiharimoto.mastertool.core.ai.skills.Skills
+import com.kaiharimoto.mastertool.core.files.WholeFiles
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.model.Deck
 import com.kaiharimoto.mastertool.core.prefs.AiConnection
@@ -36,9 +37,13 @@ import com.kaiharimoto.neue.TestHolders
 import com.kaiharimoto.neue.platform.Platform
 import com.kaiharimoto.neue.operator.Operated
 import com.kaiharimoto.neue.operator.OperatorLab
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -53,6 +58,7 @@ import java.nio.file.Files
 import java.security.MessageDigest
 import java.util.Collections
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -204,6 +210,66 @@ class LabTrialTest {
         assertNull(labs.operatorVerdict(plan.id, second.pair, 2, "right", "tie", ""))
         assertNull(labs.operatorNext(plan.id))
         assertTrue(labs.reading(plan.id)!!.judges.any { it.judge == LabJudge.OPERATOR })
+    }
+
+    /** A model asked, which lets go of a stopped run only when it is told to. */
+    private class Holding : ModelBackend {
+        override val runsOwnLoop = false
+        val asked = AtomicInteger()
+        val letGo = CompletableDeferred<Unit>()
+        override fun turn(request: TurnRequest): Flow<BackendEvent> = flow {
+            asked.incrementAndGet()
+            withContext(NonCancellable) { letGo.await() }
+        }
+    }
+
+    /** B1142: a trial started again right after Stop began a second run in the folder the stopped one was still writing. */
+    @Test
+    fun aStoppedTrialIsNotStartedAgainBeforeItsRunIsWritten() = runBlocking {
+        val h = TestHolders.make(scope)
+        val deckId = "deck-" + UUID.randomUUID().toString().take(8)
+        withContext(Dispatchers.Main) { h.neue.update { it.copy(ai = it.ai.copy(connections = listOf(conn), active = conn.id), lab = it.lab.copy(allowed = true)) } }
+        seeded(h, deckId)
+        val model = Holding()
+        val labs = Labs(h, Files.createTempDirectory("lab").toFile(), make = { _, _ -> model }, close = {})
+        labs.saveVariant("""{"id":"same","note":"The baseline again."}""").getOrThrow()
+        withContext(Dispatchers.Main) { labs.make(TrialPlan("st-1", deckId = deckId, connection = conn.id, arms = listOf("baseline", "same"), repeats = 1, why = "A/A")) }.getOrThrow()
+        assertNull(withContext(Dispatchers.Main) { labs.start("st-1") })
+        withTimeout(60_000) { while (model.asked.get() == 0) delay(10) }
+        val again = withContext(Dispatchers.Main) {
+            labs.stop()
+            labs.start("st-1")
+        }
+        delay(300)
+        assertEquals(1, model.asked.get(), "one run at a time")
+        assertTrue("still being written" in again.orEmpty(), again)
+        assertTrue(labs.busyRunning)
+        model.letGo.complete(Unit)
+        withTimeout(60_000) { while (labs.busyRunning) delay(10) }
+        val (run, measures) = labs.runs("st-1").single()
+        assertEquals(RunRecord.STOPPED, run.end)
+        assertNotNull(measures, "written whole by the time another may start")
+        assertNull(withContext(Dispatchers.Main) { labs.start("st-1") })
+        withTimeout(60_000) { while (labs.busyRunning) delay(10) }
+    }
+
+    /** Two starts at once, while the first still asks what else is at work: one of them begins. */
+    @Test
+    fun oneOfTwoStartsAtOnceBegins() = runBlocking {
+        val h = TestHolders.make(scope)
+        val deckId = "deck-" + UUID.randomUUID().toString().take(8)
+        withContext(Dispatchers.Main) {
+            h.neue.update { it.copy(ai = it.ai.copy(connections = listOf(conn), active = conn.id, heavySwarm = true), lab = it.lab.copy(allowed = true)) }
+            h.swarm
+        }
+        seeded(h, deckId)
+        val labs = labs(h, Writer())
+        labs.saveVariant("""{"id":"same","note":"The baseline again."}""").getOrThrow()
+        withContext(Dispatchers.Main) { labs.make(TrialPlan("st-2", deckId = deckId, connection = conn.id, arms = listOf("baseline", "same"), repeats = 1, why = "A/A")) }.getOrThrow()
+        val said = withContext(Dispatchers.Main) { listOf(async { labs.start("st-2") }, async { labs.start("st-2") }).awaitAll() }
+        assertEquals(1, said.count { it == null }, said.toString())
+        withTimeout(60_000) { while (labs.busyRunning) delay(50) }
+        assertEquals(2, labs.runs("st-2").size)
     }
 
     @Test
@@ -407,5 +473,64 @@ class LabTrialTest {
         // Never on a deck changed since the trial.
         h.deps.deckRepository.save(deckId, "Lab deck", Deck(List(3) { pot } + List(3) { raigeki } + List(33) { ash } + listOf(pot), emptyList(), List(3) { ash }))
         assertTrue(labs.keepDraft(plan.id, second, labs.adoptable(plan.id, second).single().id)!!.contains("deck changed"))
+    }
+
+    /** B1085: what a run cost was written last, so a file refused before it left the money out of the day. */
+    @Test
+    fun whatARunCostIsCountedWhateverElseIsRefused() = runBlocking {
+        val h = TestHolders.make(scope)
+        val deckId = "deck-" + UUID.randomUUID().toString().take(8)
+        withContext(Dispatchers.Main) { h.neue.update { it.copy(ai = it.ai.copy(connections = listOf(conn), active = conn.id), lab = it.lab.copy(allowed = true)) } }
+        seeded(h, deckId)
+        val labs = labs(h, Writer())
+        labs.saveVariant("""{"id":"same","note":"The baseline again."}""")
+        val plan = withContext(Dispatchers.Main) {
+            labs.make(TrialPlan("cost-1", deckId = deckId, connection = conn.id, arms = listOf("baseline", "same"), repeats = 1, why = "A/A"))
+        }.getOrThrow()
+        val (place, pause) = WholeFiles.place to WholeFiles.pause
+        var tries = 0
+        WholeFiles.pause = {}
+        WholeFiles.place = { from, to -> if (to.name == "transcript.json") { tries++; throw java.io.IOException("held") } else place(from, to) }
+        try {
+            assertNull(withContext(Dispatchers.Main) { labs.start(plan.id) })
+            withTimeout(60_000) { while (!labs.atRest) delay(50) }
+        } finally {
+            WholeFiles.place = place
+            WholeFiles.pause = pause
+        }
+        assertEquals(30, tries, "it is tried again, and then the trial ends")
+        assertTrue(labs.day().tokens > 0, "${labs.day()}")
+    }
+
+    /** A book saved while its run goes on was written once: held for a moment, its last chapter was in no file, and paid for. */
+    @Test
+    fun aBookHeldForAMomentIsWrittenAllTheSame() = runBlocking {
+        val h = TestHolders.make(scope)
+        val deckId = "deck-" + UUID.randomUUID().toString().take(8)
+        withContext(Dispatchers.Main) { h.neue.update { it.copy(ai = it.ai.copy(connections = listOf(conn), active = conn.id), lab = it.lab.copy(allowed = true)) } }
+        seeded(h, deckId)
+        val labs = labs(h, Writer())
+        labs.saveVariant("""{"id":"same","note":"The baseline again."}""")
+        val plan = withContext(Dispatchers.Main) {
+            labs.make(TrialPlan("held-1", deckId = deckId, connection = conn.id, arms = listOf("baseline", "same"), repeats = 1, why = "A/A"))
+        }.getOrThrow()
+        val (place, pause) = WholeFiles.place to WholeFiles.pause
+        val held = HashMap<String, Int>()
+        WholeFiles.pause = {}
+        // The book with its chapter in it is refused twice: at the chapter, and at the note after it.
+        WholeFiles.place = { from, to ->
+            if (to.name == "book.json" && "Pot first" in from.readText() && held.merge(to.path, 1, Int::plus)!! <= 2) throw java.io.IOException("held")
+            place(from, to)
+        }
+        try {
+            assertNull(withContext(Dispatchers.Main) { labs.start(plan.id) })
+            withTimeout(60_000) { while (!labs.atRest) delay(50) }
+        } finally {
+            WholeFiles.place = place
+            WholeFiles.pause = pause
+        }
+        val books = labs.root.walkTopDown().filter { it.name == "book.json" && plan.id in it.path }.toList()
+        assertEquals(2, books.size)
+        books.forEach { assertTrue("Pot first" in it.readText(), "the chapter is in it: ${it.path}") }
     }
 }

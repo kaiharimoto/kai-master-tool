@@ -132,6 +132,14 @@ impl Held for Hearing {
     }
 }
 
+/// Whether an answer of Ai's is being read aloud (`aloud`).
+pub(crate) fn reads(app: &App) -> bool {
+    if crate::GUESTS_ALONE {
+        return false;
+    }
+    app.held::<Hearing>().is_some_and(|h| h.reading.is_some())
+}
+
 impl Hearing {
     /// The microphone is open.
     pub fn hears(&self) -> bool {

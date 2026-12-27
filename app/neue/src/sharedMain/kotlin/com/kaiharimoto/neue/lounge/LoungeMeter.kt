@@ -26,6 +26,7 @@ internal class LoungeMeter(private val model: ModelBackend, private val spending
         var whole = 0L
         var told: Long? = null
         var failed = false
+        var lost = false
         refused = false
         spending.begun(sent)
         try {
@@ -33,6 +34,8 @@ internal class LoungeMeter(private val model: ModelBackend, private val spending
                 when (e) {
                     is BackendEvent.TextDelta -> back += e.text.length
                     is BackendEvent.ReasoningDelta -> back += e.text.length
+                    // Begun on and paid for, though not a word of it came.
+                    is BackendEvent.Lost -> { lost = true; if (e.whole) told = e.usage?.let { it.read + it.output }?.takeIf { it > 0 } }
                     is BackendEvent.Failed -> { failed = true; refused = e.auth }
                     is BackendEvent.Finished -> {
                         whole = e.turn?.let { Compaction.estimate("", listOf(it)).toLong() } ?: (e.text.length.toLong() / Compaction.CHARS_PER_TOKEN)
@@ -44,7 +47,7 @@ internal class LoungeMeter(private val model: ModelBackend, private val spending
             }
         } finally {
             // One turned away before a word of an answer came has spent nothing.
-            val away = failed && back == 0L && whole == 0L
+            val away = failed && !lost && back == 0L && whole == 0L
             val size = maxOf(1L, sent + maxOf(whole, back / Compaction.CHARS_PER_TOKEN))
             spending.over(sent, told ?: if (away) 0L else size)
         }

@@ -37,7 +37,11 @@ In the engine, or in what a task's tool server hands out. **Never in an instruct
 
 - **Something other than the person's press that starts, keeps, undoes or answers.** `neue-ai --test person_law` and
   `neue-pages --test crews_law` name the files that may. A new name there is almost always wrong.
-- **What came from outside kept by itself.**
+- **What came from outside kept by itself.** A task that read a page, a course or the web waits for the person's Keep in all it writes, and so
+  does whoever it hands words to. The conversation that leads a crew the person started is held to the same.
+- **Two that write one thing.** A task claims all it will write or nothing (`claim_board.rs`), inside what the person allowed; what it starts shares
+  its claim. A deck's cards, undo and the window are never a task's.
+- **A run begun on a looser word than the person's.** A profile is never looser than their tiers, and a budget nobody can measure stops the run.
 - **A draft of Heavy Swarm's in a store before it is kept**: the table, the search and sync would use it.
 - **What chooses work reading the exam**: then the exam measures nothing (`neue-lanes --test insight_law`).
 - **A phone's answer that is not signed** over what the phone showed, or not checked again by the desk.

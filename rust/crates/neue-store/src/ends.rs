@@ -183,15 +183,25 @@ fn a_first_start_ended_at_any_moment_leaves_the_data_and_the_next_keeps_it_whole
     let was = std::cell::RefCell::new(BTreeMap::new());
     let made = |folder: &Path| {
         home(folder);
+        // One the Kotlin app was cut off in the saving of (B1082).
+        put(folder, "ai/decks/.d2.md.tmp", b"- cut off\n");
         *was.borrow_mut() = data(folder);
     };
-    let untouched = |folder: &Path, at: &str| assert!(data(folder) == *was.borrow(), "{at}: the data changed");
+    let recovered = Path::new("recovered/cut-off");
+    let untouched = |folder: &Path, at: &str| {
+        let mut now = data(folder);
+        now.retain(|path, _| !path.starts_with(recovered));
+        assert!(now == *was.borrow(), "{at}: the data changed");
+    };
     for times in [1, 2] {
         at_every_moment(times, made, untouched, |folder, at| {
             untouched(folder, at);
             let root = taken(folder);
             assert_eq!(start::kept(&root), ["backups/before-1.3.3"], "{at}");
-            tidy(&everything(folder), at);
+            let mut there = everything(folder);
+            tidy(&there, at);
+            there.retain(|path, _| path.starts_with("recovered"));
+            assert_eq!(there, BTreeMap::from([(recovered.join("ai/decks/d2.md"), b"- cut off\n".to_vec())]), "{at}");
             // Whole: it goes back over a library and a file that were spoilt since.
             root.write("backups/last-version.txt", b"2.0.0").expect("used here");
             fs::remove_file(library(folder)).expect("gone");
@@ -499,4 +509,29 @@ fn a_list_of_sums_leads_nowhere_else() {
     let root = taken(folder);
     assert!(matches!(start::begin(&root, "2.0.0"), Ok(Began::AsEver)));
     assert!(root.read(super::UNSETTLED).is_ok(), "it stays on the list");
+}
+
+/// B1087. A full disk as the copy is settled was called a damaged library, and the person told to move a whole one away.
+#[test]
+fn only_what_is_wrong_with_the_file_is_damage() {
+    use rusqlite::ffi;
+    let said = |code: i32| super::unread(&rusqlite::Error::SqliteFailure(ffi::Error::new(code), None));
+    for code in [ffi::SQLITE_CORRUPT, ffi::SQLITE_NOTADB, ffi::SQLITE_IOERR_SHORT_READ, ffi::SQLITE_ERROR] {
+        assert!(matches!(said(code), Stops::Damaged(_)), "{code}");
+    }
+    for code in [ffi::SQLITE_FULL, ffi::SQLITE_IOERR_SHMSIZE] {
+        assert_eq!(said(code), Stops::NoRoom(0), "{code}");
+    }
+    for code in
+        [ffi::SQLITE_IOERR_WRITE, ffi::SQLITE_IOERR_READ, ffi::SQLITE_CANTOPEN, ffi::SQLITE_READONLY, ffi::SQLITE_BUSY]
+    {
+        assert!(matches!(said(code), Stops::Io(_)), "{code}");
+    }
+    let dir = tempfile::tempdir().expect("a folder");
+    let folder = &dir.path().join("data");
+    home(folder);
+    let library = library(folder);
+    let long = |path: &Path| fs::metadata(path).expect("there").len();
+    let files = long(&folder.join("ai/decks/d1.md")) + long(&folder.join("present/p1/show.json"));
+    assert_eq!(super::takes(super::Home { folder, library: &library }), 2 * long(&library) + files);
 }

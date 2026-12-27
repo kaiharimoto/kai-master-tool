@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use common::{Library, host, library, within};
+use common::{Library, host, library};
 use neue_core::json;
 use neue_core::world::apps::app_runner::{AppCall, AppCode, Failed};
 use neue_core::world::apps::ui_node::{PRESS, UiEvent};
@@ -83,15 +83,14 @@ fn a_call_past_the_time_is_given_up_on_and_says_so() {
 #[test]
 fn promises_without_end_are_ended() {
     let few = Limits { steps: 5_000_000, ..Limits::default() };
-    let first =
+    let began = Instant::now();
+    let code =
         "function again() { Promise.resolve().then(again); Promise.resolve().then(again); while (true) {} } again();";
-    let then = "Promise.resolve().then(function again() { Promise.resolve().then(again); Promise.resolve().then(again); \
+    assert!(bound(code, few).err.starts_with("Stopped: past 5 million steps."));
+    let code = "Promise.resolve().then(function again() { Promise.resolve().then(again); Promise.resolve().then(again); \
                 while (true) {} });";
-    within(Duration::from_secs(5), || {
-        for code in [first, then] {
-            assert!(bound(code, few).err.starts_with("Stopped: past 5 million steps."));
-        }
-    });
+    assert!(bound(code, few).err.starts_with("Stopped: past 5 million steps."));
+    assert!(began.elapsed() < Duration::from_secs(5), "{:?}", began.elapsed());
 }
 
 /// Much is kept, and it is something else that goes wrong: that is what is said.
@@ -301,8 +300,10 @@ fn a_value_read_as_data_holds_so_much_text_and_no_more() {
     let at = "A function at c[1].d e[2]: an effect is built as data, never code. Call the builder, do not pass it.";
     assert_eq!(read(deep), Err(at.into()));
     // A long key over many values is not written out for each of them.
+    let began = Instant::now();
     let wide = "var o = {}, l = []; for (var i = 0; i < 40000; i++) l.push(i); o['k'.repeat(4000000)] = l; o";
-    assert!(within(Duration::from_secs(5), || read(wide).is_ok()));
+    assert!(read(wide).is_ok());
+    assert!(began.elapsed() < Duration::from_secs(5), "{:?}", began.elapsed());
 }
 
 /// With nothing left the engine has no room for an error, and throws `null`: by the time it is looked at the room is back.
@@ -359,21 +360,26 @@ fn what_an_app_prints_is_kept_to_so_many_letters_a_line() {
     );
     assert!(printed[7].starts_with("7 \u{4e16}") && printed[7].ends_with('\u{4e16}'), "no letter is cut in two");
     // One line of many long words is no more than that either, and takes no time to say.
+    let began = Instant::now();
     let view =
         format!("{BIG} var l = new Array(8).fill(big('x', 4000000)); print.apply(null, l); return ui.text('x');");
-    let wide = within(Duration::from_secs(5), || drawn("wide", &view));
-    let AppCall::Ok { printed, .. } = wide else { panic!("it did not run") };
+    let AppCall::Ok { printed, .. } = drawn("wide", &view) else { panic!("it did not run") };
     assert_eq!(printed.iter().map(String::len).collect::<Vec<_>>(), [20_000]);
+    assert!(began.elapsed() < Duration::from_secs(5), "{:?}", began.elapsed());
     let AppCall::Ok { printed, .. } = drawn("few", "print('a', 1, null, ''); return ui.text('x');") else { panic!() };
     assert_eq!(printed, ["a 1 null "]);
 }
 
 #[test]
 fn a_script_prints_no_more_at_once_than_the_door_takes() {
-    let code = format!("{BIG} print.apply(null, new Array(8).fill(big('x', 4000000))); print('after')");
-    let r = within(Duration::from_secs(10), || bound(&code, Limits::default()));
+    let began = Instant::now();
+    let r = bound(
+        &format!("{BIG} print.apply(null, new Array(8).fill(big('x', 4000000))); print('after')"),
+        Limits::default(),
+    );
     assert!(r.ok && r.cut, "{}", r.err);
     assert_eq!(r.out, "after\n");
+    assert!(began.elapsed() < Duration::from_secs(10), "{:?}", began.elapsed());
 }
 
 /// A screen far past what is drawn is refused before it is copied out of the engine or read.

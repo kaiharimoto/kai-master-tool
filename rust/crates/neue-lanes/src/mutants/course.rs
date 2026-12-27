@@ -612,15 +612,22 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "course-guard",
         file: PACE,
-        from: "if course.loads_day == day { course.loads.wrapping_add(1) } else { 1 }",
-        to: "course.loads.wrapping_add(1)",
+        from: "(0..=1).contains(&kept.wrapping_sub(day))",
+        to: "(-1..=1).contains(&kept.wrapping_sub(day))",
         what: "yesterday's pages counted today",
     },
     Mutant {
         lane: "course-guard",
         file: PACE,
-        from: "course.loads >= DAILY",
-        to: "course.loads > DAILY",
+        from: "(0..=1).contains(&kept.wrapping_sub(day))",
+        to: "kept == day",
+        what: "a second day's pages where the clock was set back over midnight",
+    },
+    Mutant {
+        lane: "course-guard",
+        file: PACE,
+        from: "loads >= DAILY",
+        to: "loads > DAILY",
         what: "a page more than a day's",
     },
     Mutant {

@@ -57,7 +57,14 @@ const JSON: Config = Config { ignore_unknown_keys: true, ..Config::DEFAULT };
 /// `BrainChecks.read(text)`: a bare array, for good; one that cannot be read is none.
 #[must_use]
 pub fn read(text: Option<&str>) -> Vec<BrainCheck> {
-    text.and_then(|t| kotlinx::decode(t, &JSON).ok()).unwrap_or_default()
+    read_or_none(text).unwrap_or_default()
+}
+
+/// `BrainChecks.readOrNull(text)`: the same, none for a file that does not read: for whoever writes it back.
+#[must_use]
+pub fn read_or_none(text: Option<&str>) -> Option<Vec<BrainCheck>> {
+    let Some(text) = text.filter(|t| !kotlin::is_blank(t)) else { return Some(Vec::new()) };
+    kotlinx::decode(text, &JSON).ok()
 }
 
 /// `BrainChecks.write(list)`.

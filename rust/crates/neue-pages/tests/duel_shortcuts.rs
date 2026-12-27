@@ -3,7 +3,7 @@
 //! answers. Nothing is on the log until the last answer; one choice back is one press; and what is read from the folder of
 //! scripts is read a little at a time, and left alone where it cannot be.
 
-mod common;
+use neue_pages_common as common;
 
 use std::rc::Rc;
 
@@ -22,10 +22,11 @@ use neue_core::duel::state::{PileKind, ZoneKind};
 use neue_core::duel::verbs::{self, DuelVerb};
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::search::card_index::CardIndex;
+use neue_kit::kit::Role;
 use neue_pages::builder::Form;
 use neue_pages::desk::Button;
 use neue_pages::pages::duel::duels::Duels;
-use neue_pages::pages::duel::net::Role;
+use neue_pages::pages::duel::net::Role as Net;
 use neue_pages::shell::PageId;
 use serde_json::Value;
 
@@ -348,7 +349,7 @@ fn a_use_asked_for_here_is_not_made_on_a_table_another_app_joined() {
     t.key("enter");
     assert!(matches!(asked(&t), Decision::Zone { .. }));
     let was = (t.entries(), t.log());
-    t.window.hands.app.with(|d: &mut Duels, _| d.net.role = Some(Role::Host));
+    t.window.hands.app.with(|d: &mut Duels, _| d.net.role = Some(Net::Host));
     t.window.hands.lay_out();
     t.key("3");
     assert_eq!((t.note().as_str(), t.entries(), t.log()), (NO_SHORTCUTS, was.0, was.1));
@@ -360,6 +361,32 @@ fn a_replay_opened_while_it_asks_lets_the_use_go() {
     t.duels(|d, _| shortcut::put_away_and_open(d));
     assert!(t.duel().replay.is_some() && t.duel().choosing().is_none());
     assert!(!stands(&t, "duel:shortcut"));
+}
+
+/// B614. A question half answered went on by its answers' places on a table that had moved under it.
+#[test]
+fn a_question_goes_with_the_table_it_was_asked_on() {
+    let lp = |seat| DuelAction::Lp(neue_core::duel::action::Lp { seat, delta: -100, set: None });
+    let mut t = called(false, "call");
+    pick(&mut t, &[uid::VELL_HAND]);
+    // Words change nothing it asks about.
+    let said = DuelAction::Chat(neue_core::duel::action::Chat { seat: 1, text: "a moment".into() });
+    assert!(t.duels(|d, app| d.act(app, &[said], Some(1))));
+    assert_eq!(picked(&t), [uid::VELL_HAND]);
+    // The other seat's move does.
+    assert!(t.duels(|d, app| d.act(app, &[lp(1)], Some(1))));
+    assert!(t.duel().choosing().is_none());
+    assert!(t.note().contains("The table moved on"), "{}", t.note());
+    let was = t.entries();
+    t.key("enter");
+    assert_eq!(t.entries(), was, "nothing is made of what was picked");
+    // Another duel has nothing said of it.
+    let mut t = called(false, "call");
+    pick(&mut t, &[uid::VELL_HAND]);
+    let mut other = t.duel().game.clone().expect("a duel");
+    other.header.id = "another".into();
+    t.duels(|d, _| d.changed(other));
+    assert!(t.duel().choosing().is_none() && t.duel().problem.is_none());
 }
 
 // ---- while it asks --------------------------------------------------------------------------------------------------------
@@ -473,6 +500,34 @@ fn enter_waits_for_enough_and_says_what_for() {
     pick(&mut t, &[uid::HERALD_DECK]);
     assert_eq!(picked(&t).len(), 2);
     assert!(hint(&t).expect("a word").contains("let one go first"));
+}
+
+/// What Enter does is said whole where the letters are a third larger, on a desk's smallest window and on a phone (B238).
+#[test]
+fn enters_words_are_whole_in_a_small_window_with_larger_letters() {
+    for (form, size, density) in [
+        (Form::Desk, (1_000, 800), 1.0),
+        (Form::Tablet, (800, 1_280), 1.0),
+        (Form::Phone { tall: true }, (720, 1_600), 2.0),
+    ] {
+        let mut t = Table::bare(form, size, density);
+        t.window.hands.app.font_scale = 1.3;
+        for shot in ["pick", "place"] {
+            t.duels(|d, app| {
+                shortcut::dealt(app, d, true);
+                shortcut::stand_at(app, d, shot);
+            });
+            t.window.settled();
+            // What stands over the table is read last.
+            let [left, top, right, foot] = t.window.hands.page.press_at("duel:shortcut:enter").expect("Enter");
+            let read = t.window.hands.page.readings().into_iter().rfind(|r| {
+                let b = r.exact;
+                b[0] >= left - 1.0 && b[1] >= top - 1.0 && b[2] <= right + 1.0 && b[3] <= foot + 1.0
+            });
+            let said = read.expect("Enter's words").value;
+            assert!(t.whole(&said, Role::TextMedium), "{form:?}, {shot}: {said}");
+        }
+    }
 }
 
 #[test]
@@ -953,6 +1008,166 @@ fn on_a_phone_lying_down_the_table_is_seen_and_a_lit_zone_is_tapped() {
     }
 }
 
+/// Where a question on a phone scrolls.
+const PLACE: &str = "scroll:duel:shortcut:";
+
+/// A finger draws the question up a little, over the words at its left edge: the names under a field, where it has them.
+fn drawn_up(t: &mut Table) {
+    let (_, [left, top, _, bottom]) =
+        t.window.hands.page.targets(PLACE).into_iter().last().expect("a place that scrolls");
+    let from = (left + 6.0, top + (bottom - top) * 0.75);
+    t.window.hands.drag(from, (from.0, top + 4.0), 6);
+    t.still();
+    t.window.hands.lay_out();
+}
+
+/// With the phone's largest letters and the app's own on top of them the question filled the column, and its buttons were cut;
+/// on the smallest phone one player's table had no column at all. The buttons are whole in sight at every size, beside the
+/// table, and what is asked is reached by scrolling.
+#[test]
+fn a_question_s_buttons_are_in_sight_at_any_size_of_letters() {
+    for (wide, letters) in [2220, 1920].into_iter().flat_map(|wide| [1.0, 1.3, 2.0, 2.6].map(|letters| (wide, letters)))
+    {
+        for shot in ["which", "pick", "pick2", "place", "extra", "target", "order", "declare"] {
+            let said = format!("{shot}, {} dp wide, letters {letters}", wide / 3);
+            let mut t = Table::bare(Form::Phone { tall: false }, (wide, 1080), 3.0);
+            t.window.hands.app.font_scale = letters;
+            t.window.hands.lay_out();
+            t.duels(|d, app| shortcut::stand_at(app, d, shot));
+            t.window.hands.lay_out();
+            let [left, top, right, bottom] = t.window.hands.rect("duel:shortcut");
+            let field = t.duel().layout.borrow().as_ref().expect("a table").field.left;
+            assert!(right <= t.window.hands.rect("duel:table")[0] + field * 3.0, "{said}: over the table");
+            assert!(bottom <= 1080.0, "{said}: out of the window, {bottom}");
+            let inside = |at: [f32; 4]| at[0] >= left && at[1] >= top && at[2] <= right && at[3] <= bottom;
+            let mut buttons = vec!["duel:shortcut:back"];
+            if shot != "declare" {
+                buttons.push("duel:shortcut:enter");
+            }
+            for button in buttons {
+                let at = t.window.hands.page.press_at(button).unwrap_or_else(|| panic!("{said}: no {button}"));
+                assert!(at[3] - at[1] >= 143.0 && at[2] - at[0] >= 143.0 && inside(at), "{said}: {button} {at:?}");
+            }
+            // The first of what is asked, by a finger that draws the question up.
+            let first = match shot {
+                "which" => "duel:shortcut:answer:0",
+                "pick" | "pick2" | "target" => "duel:shortcut:pick:0",
+                "place" | "extra" => "duel:shortcut:position:Attack",
+                "order" => "duel:shortcut:row:0",
+                _ => "duel:shortcut:declare:0",
+            };
+            let seen = |t: &Table| t.window.hands.page.press_at(first).is_some_and(|at| at[3] - at[1] >= 60.0);
+            for _ in 0..20 {
+                if seen(&t) {
+                    break;
+                }
+                drawn_up(&mut t);
+            }
+            assert!(seen(&t), "{said}: {first} is never reached");
+        }
+    }
+}
+
+/// B1060: the field a card's name is typed in lay under the soft keyboard. Android's own takes nearly two thirds of a phone
+/// lying down (seen on its emulator: 686 of 1080 pixels, under a status bar of 95), and two fifths of one upright.
+#[test]
+fn a_name_is_declared_over_the_soft_keyboard() {
+    for (tall, size, density, keyboard) in [
+        (false, (2400, 985), 2.625, 591),
+        (false, (2220, 1080), 3.0, 690),
+        (false, (1920, 1080), 3.0, 690),
+        (true, (1080, 2400), 2.625, 1_000),
+    ] {
+        for letters in [1.0, 1.3, 2.0] {
+            let said = format!("{size:?}, letters {letters}");
+            let mut t = Table::bare(Form::Phone { tall }, size, density);
+            t.window.hands.app.font_scale = letters;
+            t.window.hands.lay_out();
+            t.duels(|d, app| shortcut::stand_at(app, d, "declare"));
+            t.window.hands.lay_out();
+            // Lying down the question is read first: nothing asks for the keyboard until the field is pressed.
+            t.still();
+            let asked = |t: &Table| t.window.hands.shell.field(&t.window.hands.app).is_some();
+            assert_eq!(asked(&t), tall, "{said}: the keyboard is asked for unasked");
+            t.tap("duel:shortcut:name");
+            assert!(asked(&t), "{said}: a press asks for it");
+            t.window.hands.app.ime = keyboard;
+            t.still();
+            t.window.hands.lay_out();
+            let over = (size.1 - keyboard) as f32;
+            let whole = |name: &str, least: f32| {
+                let at = t.window.hands.page.press_at(name).unwrap_or_else(|| panic!("{said}: no {name}"));
+                assert!(at[3] <= over && at[3] - at[1] >= least * density, "{said}: {name} {at:?}");
+            };
+            whole("duel:shortcut:name", 44.0);
+            whole("duel:shortcut:back", 44.0);
+            // And something of the first name that answers it.
+            whole("duel:shortcut:declare:0", 14.0);
+        }
+    }
+}
+
+/// The soft keyboard put away while a card's name is typed lets go of the field, so a press on it brings the keyboard again.
+/// What was typed stays, and the question with it. (Seen on the emulator: the field kept the keys, and the press asked for nothing.)
+#[test]
+fn a_name_pressed_again_brings_the_keyboard_that_was_put_away() {
+    for (tall, size) in [(false, (2400, 985)), (true, (1080, 2400))] {
+        let mut t = Table::bare(Form::Phone { tall }, size, 2.625);
+        t.duels(|d, app| shortcut::stand_at(app, d, "declare"));
+        t.window.hands.lay_out();
+        t.still();
+        t.tap("duel:shortcut:name");
+        t.window.typed(" and");
+        t.still();
+        let hands = &mut t.window.hands;
+        assert_eq!(hands.shell.field(&hands.app), Some("Gate and"), "{size:?}");
+        assert!(hands.shell.let_go_of_field(&mut hands.app), "{size:?}: the field is let go of");
+        hands.lay_out();
+        t.still();
+        let hands = &t.window.hands;
+        assert_eq!(hands.shell.field(&hands.app), None, "{size:?}: and does not take the keys back by itself");
+        t.tap("duel:shortcut:name");
+        let hands = &t.window.hands;
+        assert_eq!(
+            hands.shell.field(&hands.app),
+            Some("Gate and"),
+            "{size:?}: a press gives it the keys, and what was typed is there"
+        );
+    }
+}
+
+/// The log put away is not drawn beside a question that has made the columns stand, on a phone wide enough for both.
+#[test]
+fn a_log_put_away_stays_away_while_a_question_stands_beside_the_table() {
+    for shown in [true, false] {
+        let mut t = Table::bare(Form::Phone { tall: false }, (2400, 1080), 2.625);
+        t.window.hands.app.update_settings(|s| s.duel.log_shown = shown);
+        t.window.hands.lay_out();
+        t.duels(|d, app| shortcut::stand_at(app, d, "pick2"));
+        t.window.hands.lay_out();
+        assert!(t.duel().layout.borrow().as_ref().expect("a table").log.is_some(), "it has room for a log");
+        assert_eq!(!t.window.hands.page.targets("scroll:duel:log").is_empty(), shown);
+    }
+}
+
+/// Each question begins at its top, however far the one before it was scrolled.
+#[test]
+fn the_next_question_begins_at_its_top() {
+    let mut t = Table::bare(Form::Phone { tall: false }, (1920, 1080), 3.0);
+    t.window.hands.app.font_scale = 2.0;
+    t.window.hands.lay_out();
+    t.duels(|d, app| shortcut::stand_at(app, d, "pick2"));
+    t.window.hands.lay_out();
+    let place = |t: &Table| t.window.hands.page.targets(PLACE).into_iter().map(|(name, _)| name).next();
+    let was = place(&t).expect("a place that scrolls");
+    drawn_up(&mut t);
+    assert!(t.window.hands.app.scrolled(&was) > 0, "it was scrolled");
+    t.duels(|d, app| d.confirm_choice(app));
+    t.window.hands.lay_out();
+    let now = place(&t).expect("the next question");
+    assert!(now != was && t.window.hands.app.scrolled(&now) == 0, "{was}, {now}");
+}
+
 #[test]
 fn nothing_asks_for_a_frame_while_it_waits_for_an_answer() {
     for shot in ["which", "pick2", "place", "target", "order", "declare"] {
@@ -1013,7 +1228,7 @@ fn the_default_and_the_right_click_are_unchanged() {
 #[test]
 fn a_networked_table_refuses_the_verb_in_words() {
     let mut t = desk(false);
-    t.window.hands.app.with(|d: &mut Duels, _| d.net.role = Some(Role::Host));
+    t.window.hands.app.with(|d: &mut Duels, _| d.net.role = Some(Net::Host));
     let was = t.entries();
     t.window.hands.app.with(|d: &mut Duels, app| assert!(!d.use_shortcut(app, uid::HERALD, None)));
     t.window.settled();

@@ -4,6 +4,7 @@ pub mod app_version;
 pub mod download;
 pub mod github_release_api;
 pub mod mac_install;
+pub mod notes_text;
 pub mod release_track;
 pub mod update_checker;
 

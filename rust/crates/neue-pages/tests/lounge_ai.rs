@@ -4,7 +4,7 @@
 
 #![allow(clippy::unwrap_used)]
 
-mod common;
+use neue_pages_common as common;
 
 use std::cell::Cell;
 use std::collections::BTreeMap;

@@ -136,7 +136,9 @@ $listed = @(Get-ChildItem $lists -ErrorAction SilentlyContinue | ForEach-Object 
 $shell = New-Object -ComObject WScript.Shell
 $places = [Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('Programs')
 $opens = @(Get-ChildItem $places -Recurse -Filter 'Neue*.lnk' -ErrorAction SilentlyContinue | ForEach-Object { $shell.CreateShortcut($_.FullName).TargetPath })
-@{ held = $held; listed = $listed; opens = $opens } | ConvertTo-Json -Compress
+$said = @{ held = $held; listed = $listed; opens = $opens } | ConvertTo-Json -Compress
+# In letters every code page has: a person's folder may be called otherwise, and this shell says it in the computer's old one.
+[regex]::Replace($said, '[^\x00-\x7F]', { param($one) '\u{0:x4}' -f [int][char]$one.Value })
 """
 
     def data(self, _):

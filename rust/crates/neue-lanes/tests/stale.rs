@@ -8,7 +8,8 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
-use neue_lanes::mutants;
+use neue_core::kotlin;
+use neue_lanes::{LANES, mutants};
 
 #[test]
 fn every_wrong_port_names_one_place() {
@@ -26,4 +27,40 @@ fn every_wrong_port_names_one_place() {
     }
     assert!(wrong.is_empty(), "wrong ports that name no one place:\n{}", wrong.join("\n"));
     assert!(read.len() > 20, "the wrong ports of {} files", read.len());
+}
+
+#[test]
+fn every_lane_names_wrong_ports_it_must_catch() {
+    for lane in LANES {
+        let count = mutants::all().filter(|mutant| mutant.lane == lane.name).count();
+        assert!(count >= 2, "lane {} lists {count} wrong ports: a lane says what it was written to refuse", lane.name);
+    }
+    for mutant in mutants::all() {
+        assert!(LANES.iter().any(|lane| lane.name == mutant.lane), "{}: no such lane", mutant.lane);
+        assert_ne!(mutant.from, mutant.to, "{}", mutant.what);
+    }
+}
+
+/// `src` is built once, as what the tests ask, and never as a program of tests (`[lib] test = false`): a test written there
+/// would never run, and nobody would be told.
+#[test]
+fn no_test_is_written_where_none_is_run() {
+    let mut folders = vec![Path::new(env!("CARGO_MANIFEST_DIR")).join("src")];
+    let (mut read, mut wrong) = (0, Vec::new());
+    while let Some(folder) = folders.pop() {
+        for entry in fs::read_dir(&folder).expect("a folder of the lanes").flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                folders.push(path);
+            } else if path.extension().is_some_and(|e| e == "rs") {
+                read += 1;
+                let text = fs::read_to_string(&path).expect("a source of the lanes");
+                if text.lines().any(|line| kotlin::trim(line) == "#[test]") {
+                    wrong.push(path);
+                }
+            }
+        }
+    }
+    assert!(read > 100, "the sources of the lanes: {read}");
+    assert!(wrong.is_empty(), "write it in neue-lanes/tests, where it runs: {wrong:?}");
 }

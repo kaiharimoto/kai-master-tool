@@ -7,6 +7,7 @@
 //!
 //! Parity lane: `mapper-compare`.
 
+use crate::everywhere::{exp, ln, pow};
 use crate::kotlin;
 
 use super::super::train::train_gate;
@@ -211,7 +212,7 @@ pub fn newcombe(both: i32, only_a: i32, only_b: i32, neither: i32, z: f64) -> (f
         return (-1.0, 1.0);
     }
     if only_a + only_b == 0 {
-        let bound = 1.0 - 0.025_f64.powf(1.0 / f64::from(n));
+        let bound = 1.0 - pow(0.025, 1.0 / f64::from(n));
         return (-bound, bound);
     }
     let nf = f64::from(n);
@@ -254,14 +255,14 @@ pub fn mcnemar(only_a: i32, only_b: i32) -> f64 {
         return 1.0;
     }
     let k = only_a.min(only_b);
-    let log_half = f64::from(n) * 0.5_f64.ln();
+    let log_half = f64::from(n) * ln(0.5);
     let mut tail = 0.0;
     let mut log_c = 0.0;
     for i in 0..=k {
         if i > 0 {
-            log_c += f64::from(n - i + 1).ln() - f64::from(i).ln();
+            log_c += ln(f64::from(n - i + 1)) - ln(f64::from(i));
         }
-        tail += (log_c + log_half).exp();
+        tail += exp(log_c + log_half);
     }
     at_most(2.0 * tail, 1.0)
 }

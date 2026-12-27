@@ -84,7 +84,7 @@ pub fn refusal(p: &MapPuzzle) -> Option<String> {
     let Some(g) = p.game() else {
         return Some("The position could not be read: it may have been written by a newer version.".to_string());
     };
-    if g.state.active != p.seat {
+    if g.state.active != p.seat || g.state.seat(p.seat).is_err() {
         return Some("The position is not the solving seat's turn.".to_string());
     }
     map_puzzle::refusal(&g)

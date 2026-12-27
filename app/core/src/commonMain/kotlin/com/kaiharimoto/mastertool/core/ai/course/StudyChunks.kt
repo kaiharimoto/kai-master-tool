@@ -143,7 +143,7 @@ object StudyRetry {
     fun offline(message: String): Boolean = message.lowercase().let { m -> OFFLINE.any { it in m } }
 
     private val BLOCKS = listOf(
-        "credit balance", "billing", "payment required", "insufficient_quota", "insufficient quota", "api key", "did not accept the key",
+        "credit balance", "no credit left", "billing", "payment required", "insufficient_quota", "insufficient quota", "api key", "did not accept the key",
         "cannot use", "no connection set up", "unauthorized", "authentication", "not logged in", "please log in", "/login",
     )
 

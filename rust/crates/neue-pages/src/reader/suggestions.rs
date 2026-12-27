@@ -190,6 +190,16 @@ impl Suggestions {
         next: BookSuggestions,
         held: impl Fn(&BookSuggestions) -> Result<(), String>,
     ) -> bool {
+        // From the file read to the file written.
+        app.books.clone().with(|| self.kept_if(app, next, held))
+    }
+
+    fn kept_if(
+        &mut self,
+        app: &mut App,
+        next: BookSuggestions,
+        held: impl Fn(&BookSuggestions) -> Result<(), String>,
+    ) -> bool {
         if next == self.doc {
             return held(&next).map_err(|why| app.note(why)).is_ok();
         }

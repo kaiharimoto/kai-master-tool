@@ -67,7 +67,11 @@ internal object StudioTalk {
             val kept = Json.encodeToJsonElement(AiPrefs.serializer(), h.neue.prefs.ai).jsonObject
             h.neue.update { it.copy(ai = Json.decodeFromJsonElement(AiPrefs.serializer(), JsonObject(kept + more))) }
         }
-        talk["session"]?.let { ai.preview(Json.decodeFromJsonElement(AiSession.serializer(), it)) }
+        talk["session"]?.let {
+            val session = Json.decodeFromJsonElement(AiSession.serializer(), it)
+            // Held since the app was opened, or one that ends on a tool's card would be said to have broken off (`Unanswered`).
+            ai.preview(session.copy(turns = session.turns.dropLast(1) + listOfNotNull(session.turns.lastOrNull()?.copy(at = System.currentTimeMillis()))))
+        }
         ai.todos = talk.words("todos")
         talk["question"]?.jsonObject?.let { q ->
             val cards = q.words("cards").mapNotNull { h.builder.index.byId(CardId(it.toInt())) }

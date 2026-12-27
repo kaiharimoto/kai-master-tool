@@ -44,11 +44,14 @@ import com.kaiharimoto.mastertool.core.duel.mapper.compare.VersionCompare
 import com.kaiharimoto.mastertool.core.duel.mapper.stress.StressRun
 import com.kaiharimoto.mastertool.core.duel.mapper.stress.StressSet
 import com.kaiharimoto.mastertool.core.duel.mapper.stress.StressSuite
+import com.kaiharimoto.mastertool.core.files.FreeId
+import com.kaiharimoto.mastertool.core.files.writeWhole
 import com.kaiharimoto.neue.platform.FileToChange
 import com.kaiharimoto.neue.platform.UnreadableFile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -167,6 +170,9 @@ class Mappers(private val effectsDir: File) {
 
     /** A phone's inspector, open over the list. */
     var inspecting by mutableStateOf(false)
+
+    /** Whether the page was last drawn with no room for a pane beside another, as a phone's is: what is chosen opens over the list. */
+    internal var narrow = false
 
     data class Only(val words: String, val keys: Set<String>)
 
@@ -596,7 +602,8 @@ class Mappers(private val effectsDir: File) {
                         if (held == null || side.unreadable.isNotEmpty()) side else side.copy(library = held.merged(side.library))
                     }
                     merged.forEach { (first, side) ->
-                        if (side.library != read.getValue(first).library) atomic(File(effectsDir, MapperPaths.library(id, first)), side.library.encode())
+                        // Not kept, it is on the page all the same, and goes in with the next run.
+                        if (side.library != read.getValue(first).library) runCatching { atomic(File(effectsDir, MapperPaths.library(id, first)), side.library.encode()) }
                     }
                     Triple(merged, readPresets(id), readSuite(id))
                 }
@@ -624,9 +631,10 @@ class Mappers(private val effectsDir: File) {
     /** A deck deleted: its mapper folder goes with it, `train/` too. */
     fun forgetDeck(id: String) {
         scope.launch {
+            // Ended first, and never by [stop], which keeps what it mapped: the folder would be back (B1352).
+            if (running?.deckId == id) job?.run { stopping = true; cancelAndJoin() }
             work.withLock { withContext(Dispatchers.IO) { File(effectsDir, MapperPaths.deck(id)).deleteRecursively() } }
             if (deckId == id) {
-                if (running?.deckId == id) stop()
                 deckId = null
                 sides = emptyMap()
                 presets = MapperPresets()
@@ -851,7 +859,7 @@ class Mappers(private val effectsDir: File) {
     /** A preset Ai suggests, kept as Ai's with its reason, and put on screen. */
     fun putAiPreset(p: BoardPreset): Job? {
         val id = deckId ?: return null
-        val kept = p.copy(by = BoardPreset.AI, id = p.id.ifEmpty { "ai${System.currentTimeMillis()}" })
+        val kept = p.copy(by = BoardPreset.AI, id = p.id.ifEmpty { FreeId.at(System.currentTimeMillis(), { own -> presets.byId(own) != null }) { "ai$it" } })
         query = kept
         return setPresets(id) { it.put(kept).copy(chosen = kept.id) }
     }
@@ -876,18 +884,7 @@ class Mappers(private val effectsDir: File) {
         }
 
     /** [text] written to [f] through a file beside it, so a reader never sees half a file. */
-    private fun atomic(f: File, text: String) {
-        f.parentFile?.mkdirs()
-        val tmp = File(f.parentFile, ".${f.name}.tmp")
-        tmp.writeText(text)
-        if (!tmp.renameTo(f)) {
-            f.delete()
-            if (!tmp.renameTo(f)) {
-                f.writeText(text)
-                tmp.delete()
-            }
-        }
-    }
+    private fun atomic(f: File, text: String) = f.writeWhole(text)
 
     /** The seed typed, or 1. */
     val seed: Long get() = seedText.trim().toLongOrNull() ?: 1L

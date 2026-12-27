@@ -85,7 +85,7 @@ pub fn line(text: &str, most: usize) -> String {
         }
     }
     let cut = if units <= LINE { text } else { cut.map_or(PLACE, |cut| &text[..cut]) };
-    let kept: Vec<u16> = scrub(cut).replace('\n', " ").encode_utf16().take(most).collect();
+    let kept: Vec<u16> = scrub(cut).replace(['\n', '\r'], " ").encode_utf16().take(most).collect();
     String::from_utf16_lossy(&kept)
 }
 
@@ -520,14 +520,9 @@ mod tests {
         };
         for piece in pieces {
             // A slow machine is slow at both lengths. Gone over once, eight times the line is eight times the time; read again
-            // from each beginning, it is sixty-four. A computer that is called away for a moment is timed again, five times at most.
-            let mut times = Vec::new();
-            let once = (0..5).any(|_| {
-                let (short, long) = (took(piece, 12_500), took(piece, 100_000));
-                times.push((short, long));
-                long < 24 * short + Duration::from_millis(100)
-            });
-            assert!(once, "{piece} took, short and then long, {times:?}");
+            // from each beginning, it is sixty-four.
+            let (short, long) = (took(piece, 12_500), took(piece, 100_000));
+            assert!(long < 24 * short + Duration::from_millis(100), "{piece} took {short:?}, and then {long:?}");
         }
     }
 }

@@ -61,6 +61,8 @@ pub struct Is {
     /// How far it is scrolled and how far it may be, in pixels, and what its scrolling is called, for a list that keeps that
     /// itself.
     pub scrolled: Option<(String, i32, i32)>,
+    /// What it is known by from one frame to the next, where its place among the others is not that.
+    pub known: Option<String>,
 }
 
 impl Is {
@@ -93,6 +95,13 @@ impl Is {
     #[must_use]
     pub fn called(mut self, name: impl Into<String>) -> Self {
         self.name = Some(name.into());
+        self
+    }
+
+    /// The same, known as `name` wherever it comes to stand.
+    #[must_use]
+    pub fn known(mut self, name: &str) -> Self {
+        self.known = Some(name.to_string());
         self
     }
 
@@ -238,11 +247,13 @@ struct Way<'a> {
     parent: u64,
     listed: bool,
     taps: Option<&'a str>,
+    /// What the control it stands in was told to be: said once, by the control.
+    told: Option<&'a Is>,
 }
 
 impl Default for Way<'_> {
     fn default() -> Self {
-        Way { clip: None, drawn: Drawn::AS_LAID, name: None, parent: PAGE, listed: false, taps: None }
+        Way { clip: None, drawn: Drawn::AS_LAID, name: None, parent: PAGE, listed: false, taps: None, told: None }
     }
 }
 
@@ -306,7 +317,7 @@ impl Placed {
             out.push(control);
             return;
         }
-        if let Some(said) = self.is.as_deref().filter(|_| !away).map(|is| self.thing(is, &way, at, out.len())) {
+        if let Some(said) = self.is_still(&way).filter(|_| !away).map(|is| self.thing(is, &way, at, out.len())) {
             // Words nobody is to hear are no heading either.
             if !(said.name.is_empty() && said.inside.is_empty() && said.does == Does::Nothing) {
                 out.push(said);
@@ -357,6 +368,11 @@ impl Placed {
         }
     }
 
+    /// What it says it is, but for what the control round it has said already.
+    fn is_still<'a>(&'a self, way: &Way<'a>) -> Option<&'a Is> {
+        self.is.as_deref().filter(|is| !way.told.is_some_and(|told| std::ptr::eq(told, *is)))
+    }
+
     /// What stands in it, in the order it is read.
     fn in_order(&self) -> Vec<&Placed> {
         let mut children: Vec<&Placed> = self.children.iter().collect();
@@ -378,8 +394,8 @@ impl Placed {
     }
 
     /// The one control in this box, when what it is was said round it and not in it.
-    fn marked(&self, way: &Way<'_>) -> Option<Said> {
-        let is = self.is.as_deref().filter(|is| is.hands.is_none() && is.pressed() == is.what && !is.holds())?;
+    fn marked<'a>(&'a self, way: &Way<'a>) -> Option<Said> {
+        let is = self.is_still(way).filter(|is| is.hands.is_none() && is.pressed() == is.what && !is.holds())?;
         let mut inside = Vec::new();
         self.children.iter().for_each(|child| child.say(way, &mut inside));
         let control = inside.pop().filter(|said| inside.is_empty() && matches!(said.does, Does::Press(_)))?;
@@ -403,7 +419,7 @@ impl Placed {
     fn thing<'a>(&'a self, is: &'a Is, way: &Way<'a>, at: [f32; 4], index: usize) -> Said {
         let told = Told::of(self, way.taps);
         let holds = is.holds();
-        let key = is.hands.as_ref().or(is.scrolled.as_ref().map(|(name, ..)| name));
+        let key = is.known.as_ref().or(is.hands.as_ref()).or(is.scrolled.as_ref().map(|(name, ..)| name));
         let id = key.map_or_else(|| number(way.parent, &format!("{:?} {index}", is.what)), |key| number(0, key));
         let mut inside = Vec::new();
         if holds {
@@ -449,13 +465,21 @@ impl Placed {
         let id = number(0, &format!("press {}", press.name));
         let mut inside = Vec::new();
         if told.holds {
-            let within = Way { parent: id, ..*way };
+            // Only what the control itself was told to be is said already: a heading on a button is a heading still.
+            let said = told.is.filter(|is| is.pressed() == is.what);
+            let within = Way { parent: id, told: said, ..*way };
             self.children.iter().for_each(|child| child.say(&within, &mut inside));
-            inside.retain(|said| said.does != Does::Nothing);
+            inside.retain(|said| said.all().iter().any(|said| said.does != Does::Nothing));
         }
         let words = Some(plain(&told.words.join(" "))).filter(|words| !words.is_empty());
         let is = told.is;
-        let named = press.label.clone().or_else(|| is.and_then(|is| is.name.clone())).or(words);
+        // A row that is one switch is called by its first words, and the rest say what it does or how it stands: all of it is its
+        // name, as Compose has it. What would stand beside a name no Android reader is told.
+        let row = is.filter(|is| is.what == What::Switch).and_then(|is| is.name.as_deref()).map(|called| {
+            let rest = told.words.iter().copied().filter(|words| *words != called);
+            std::iter::once(called).chain(rest).collect::<Vec<_>>().join(", ")
+        });
+        let named = press.label.clone().or(row).or_else(|| is.and_then(|is| is.name.clone())).or(words);
         let said = press.reason.clone().or_else(|| press.caption.clone()).or_else(|| press.tip.clone());
         let name = named.or_else(|| said.clone()).unwrap_or_default();
         Said {
@@ -484,10 +508,23 @@ impl Placed {
             told.holds = true;
             return;
         }
+        // What only holds a press off stands before a veil, whose words these are not. One that says something under a pointer is a
+        // word of the button it is on.
+        told.keeps |=
+            self.press.as_ref().is_some_and(|press| press.holds() && press.caption.is_none() && press.tip.is_none());
         if let Some(is) = &self.is {
             told.keeps |= matches!(is.what, What::Dialog | What::Menu);
             told.holds |= is.hands.is_some();
             told.is = told.is.or(Some(is));
+            if is.what == What::List {
+                // What it holds to press is told in it, and its words beside that.
+                let mut within = Told { taps: told.taps, ..Told::default() };
+                self.children.iter().for_each(|child| child.tell(&mut within));
+                if within.holds {
+                    (told.holds, told.keeps) = (true, told.keeps || within.keeps);
+                    return;
+                }
+            }
         }
         for (property, value) in &self.reads {
             if *property == Property::EditableText {

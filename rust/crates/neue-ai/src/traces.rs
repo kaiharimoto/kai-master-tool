@@ -2,6 +2,7 @@
 //! past two weeks deleted. This device's alone, and never a word of the conversation: when it ran, which tools, how long,
 //! what it cost.
 
+use std::collections::HashSet;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use neue_core::ai::agent_loop::{AgentEvent, BackendEvent};
@@ -37,8 +38,23 @@ struct Held {
     recent: Vec<RunTrace>,
     live: Vec<(u64, RunTracer)>,
     begun: u64,
+    /// The ids given since the app was opened.
+    given: HashSet<String>,
     /// The day the old ones were last looked for.
     pruned: String,
+}
+
+impl Held {
+    /// `idOf(session, now)`: the id of a run begun now: a crew's agents are all of one conversation, and begin at once (B1270).
+    fn id_of(&mut self, session: &str, now: i64) -> String {
+        let mut id = format!("{session}-{now}");
+        let mut n = 1;
+        while !self.given.insert(id.clone()) {
+            n += 1;
+            id = format!("{session}-{now}-{n}");
+        }
+        id
+    }
 }
 
 impl std::fmt::Debug for Traces {
@@ -75,9 +91,9 @@ impl Traces {
     #[must_use]
     pub fn begin(&self, mode: &str, session: &str, connection: &AiConnection) -> Tracing {
         let now = self.0.clock.now();
-        let id = format!("{session}-{now}");
-        let tracer = RunTracer::new(&id, session, mode, &connection.provider, &connection.model, now);
         let mut held = self.held();
+        let id = held.id_of(session, now);
+        let tracer = RunTracer::new(&id, session, mode, &connection.provider, &connection.model, now);
         held.begun += 1;
         let id = held.begun;
         held.live.push((id, tracer));
@@ -182,7 +198,7 @@ impl Tracing {
                     tracer.round(usage);
                 }
             }
-            BackendEvent::Spent(usage) => tracer.round(usage),
+            BackendEvent::Spent(usage) | BackendEvent::Lost { usage: Some(usage), .. } => tracer.round(usage),
             BackendEvent::Failed { message, .. } => tracer.failed(message),
             _ => {}
         });
@@ -209,5 +225,18 @@ impl Tracing {
 impl Drop for Tracing {
     fn drop(&mut self) {
         self.over(true);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The time is read before the book is held: agents on two threads may come with it out of order.
+    #[test]
+    fn a_moment_that_comes_late_gives_no_id_twice() {
+        let mut held = Held::default();
+        let ids: Vec<String> = [1_000, 1_001, 1_000, 1_001].map(|now| held.id_of("crew", now)).into();
+        assert_eq!(ids, ["crew-1000", "crew-1001", "crew-1000-2", "crew-1001-2"]);
     }
 }

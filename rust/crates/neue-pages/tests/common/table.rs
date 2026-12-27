@@ -13,6 +13,7 @@ use neue_core::layout::duel_layout::DuelSpot;
 use neue_core::layout::slot::Slot;
 use neue_core::model::card::{Card, CardId};
 use neue_core::search::card_index::CardIndex;
+use neue_kit::kit::Role;
 use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Holding, Input, Wheel, WheelSystem};
 use neue_pages::fingers::FingerPhase;
@@ -132,6 +133,7 @@ impl Table {
     }
 
     /// The duel begun there.
+    #[must_use]
     pub fn begun(mut self) -> Self {
         let header = header(&self.window);
         self.duels(|d, app| d.start(app, &header));
@@ -164,6 +166,13 @@ impl Table {
 
     pub fn phone() -> Self {
         Self::new(Form::Phone { tall: true }, (1080, 2400), 2.625)
+    }
+
+    /// Whether `words`, in `role`, stand on one line with the width they ask for.
+    pub fn whole(&self, words: &str, role: Role) -> bool {
+        let read = self.window.hands.page.readings();
+        let wide = read.iter().filter(|r| r.value == words).map(|r| r.exact[2] - r.exact[0]).fold(0.0, f32::max);
+        wide + 1.0 >= self.window.hands.kit.width_of(words, role) as f32
     }
 
     /// The app closed and opened again over the same folder, on the desk: the page finds what it kept.

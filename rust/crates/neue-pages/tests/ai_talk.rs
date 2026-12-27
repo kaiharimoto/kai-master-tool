@@ -1,7 +1,7 @@
 //! What stands between the words of Ai's conversation, in every state each has: a check and its claims, a summary, a question, a
 //! change proposed and effects offered, and how the rows make room for one another.
 
-mod common;
+use neue_pages_common as common;
 
 use std::sync::Arc;
 
@@ -9,6 +9,7 @@ use common::ai::{DESK, ai, called, long, open, put_on, send, show, tell};
 use common::window::Window;
 use neue_core::ai::agent_loop::AgentEvent;
 use neue_core::ai::chat::{AiSession, SESSION_JSON};
+use neue_core::ai::unanswered::{BROKE_OFF, NONE};
 use neue_core::kotlinx;
 use neue_core::model::card::CardId;
 use neue_core::stored::generated::{PrepDoc, TestGame};
@@ -286,6 +287,37 @@ fn a_change_applied_is_on_the_builder_once_and_says_what_the_games_since_say() {
     assert_eq!(kept()["proposals"].as_array().map(Vec::len), Some(1));
 }
 
+/// Its deck's book is read as Kotlin reads it: `{}` is an empty one, and one spoilt byte spoils its letter alone. One cut off, or a
+/// newer version's, is said and left as it is (B416).
+#[test]
+fn a_change_is_put_aside_only_in_a_book_that_reads() {
+    let p = json!({"id": "p", "deckId": "lanterns", "title": "Two Heron",
+        "ops": [{"op": "set", "card": "Made-up Heron", "count": 2}]});
+    let aside = "Not now: the deck was left as it was.";
+    let spoilt = b"{\"deckId\":\"lanterns\",\"proposals\":[{\"id\":\"older\",\"deckId\":\"lanterns\",\"title\":\"One \xff\",\"ops\":[]}]}";
+    let reads: [(&[u8], usize); 3] = [(b"{}", 1), (b"", 1), (spoilt, 2)];
+    let torn: [&[u8]; 2] =
+        [br#"{"deckId":"lanterns","proposals":[{"id":"older"#, br#"{"proposals":{"of":"a newer shape"}}"#];
+    for (had, holds) in reads.into_iter().chain(torn.map(|had| (had, 0))) {
+        let (mut w, _) = open(DESK);
+        let root = w.hands.app.folder.clone().expect("a folder");
+        root.create_dir("ai/proposals").expect("made");
+        root.write("ai/proposals/lanterns.json", had).expect("kept");
+        put(&mut w, &json!([told("deck_propose", &format!("Proposal card: {p}"))]), &json!({}));
+        w.click("ai:decline:0");
+        let now = root.read("ai/proposals/lanterns.json").expect("the book");
+        assert_eq!(w.says(aside), holds > 0, "{:?}", w.said());
+        if holds > 0 {
+            let now: Value = serde_json::from_slice(&now).expect("json");
+            assert_eq!(now["proposals"].as_array().map(Vec::len), Some(holds));
+        } else {
+            assert_eq!(now, had);
+            let said = "this version of Neue cannot read what it says, so nothing was written";
+            assert!(w.mentions(said) && w.has("ai:decline:0"), "{:?}", w.said());
+        }
+    }
+}
+
 /// Made on the builder, but its book cannot be written: it stands as applied, and a second press cannot make it twice.
 #[test]
 fn a_change_made_that_could_not_be_kept_is_not_offered_again() {
@@ -369,6 +401,89 @@ fn the_plan_stands_above_what_is_being_written() {
     assert!(top(&w, "Three") < top(&w, "So"));
     tell(&mut w, &made, [Told::Event(AgentEvent::Text(" be it".into()))]);
     assert!(w.says("So be it") || !ai(&w).running(), "{:?}", w.said());
+}
+
+/// LATER 36: a question the app ended before it was answered says that no answer comes, and nothing that is on its way does.
+#[test]
+fn a_question_the_app_ended_on_says_that_no_answer_comes() {
+    let (mut w, made) = open(DESK);
+    let calls = json!({"role": "ASSISTANT", "at": 0, "parts": [{"type": "tool_use", "id": "t", "name": "calculate", "input": {}}]});
+    put(&mut w, &json!([asked("How do I open?")]), &json!({}));
+    assert!(w.says(NONE) && !w.says(BROKE_OFF), "{:?}", w.said());
+    put(&mut w, &json!([asked("How do I open?"), calls]), &json!({}));
+    assert!(w.says(BROKE_OFF) && !w.says(NONE));
+    put(&mut w, &json!([asked("How do I open?"), calls, told("calculate", "2")]), &json!({}));
+    assert!(w.says(BROKE_OFF));
+    put(&mut w, &json!([asked("How do I open?"), said("Like this.")]), &json!({}));
+    let quiet = |w: &Window, at: &str| assert!(!w.says(NONE) && !w.says(BROKE_OFF), "{at}: {:?}", w.said());
+    quiet(&w, "answered");
+    // Asked again: steps, a card that asks first, a question of its own and a queued message, looked at at each.
+    put(&mut w, &json!([asked("How do I open?")]), &json!({}));
+    send(&mut w, "How do I open?");
+    quiet(&w, "sent");
+    let step = |w: &Window, more: &[Value]| {
+        let mut of = made.0.borrow().begun.last().expect("begun").session.clone();
+        of.turns.extend(session(&json!({"id": "a", "createdAt": 0, "updatedAt": 0, "turns": more})).turns);
+        quiet(w, "before a step");
+        Told::Session(Box::new(of))
+    };
+    let next = step(&w, std::slice::from_ref(&calls));
+    tell(&mut w, &made, [next]);
+    quiet(&w, "a call");
+    send(&mut w, "And then?");
+    quiet(&w, "queued");
+    let sure = Asked::Confirm { title: "Go?".into(), detail: String::new(), action: "Go".into() };
+    tell(&mut w, &made, [Told::Asks { id: 1, what: sure }]);
+    quiet(&w, "asks first");
+    w.click("ai:yes");
+    quiet(&w, "its yes");
+    let which = Asked::Question {
+        question: "Which?".into(),
+        options: vec!["Lantern".into(), "Heron".into()],
+        multiple: false,
+        cards: Vec::new(),
+        heard: Vec::new(),
+    };
+    tell(&mut w, &made, [Told::Asks { id: 2, what: which }]);
+    quiet(&w, "its own question");
+    w.click("ai:option:1");
+    let next = step(&w, &[calls.clone(), told("calculate", "2")]);
+    tell(&mut w, &made, [next]);
+    quiet(&w, "results");
+    // Stopped, the person knows that nothing comes.
+    w.click("ai:stop");
+    quiet(&w, "stopped");
+}
+
+/// The desk may still be at work on what a phone's sync brought: a phone never asks for it a second time.
+#[test]
+fn a_question_another_device_is_at_work_on_says_nothing() {
+    let (mut w, _) = open(DESK);
+    let at = |id: &str, updated: i64| {
+        let turns = json!([asked("How do I open?")]);
+        session(&json!({"id": id, "createdAt": 0, "updatedAt": updated, "turns": turns}))
+    };
+    let version = |device: &str| json!({"hash": "h", "at": 5_000, "device": device});
+    let write = |w: &Window, name: &str, items: Value| {
+        let state = json!({"device": "d-here", "items": items}).to_string();
+        let root = w.hands.app.folder.as_ref().expect("a folder");
+        root.create_dir("sync").and_then(|()| root.write(name, state.as_bytes())).expect("written");
+    };
+    let state = "sync/state.json";
+    write(&w, state, json!({"ai/sessions/desks.json": version("d-there"), "ai/sessions/own.json": version("d-here")}));
+    show(&mut w, at("desks", 4_000));
+    assert!(!w.says(NONE), "the desk may be at work on it");
+    show(&mut w, at("own", 4_000));
+    assert!(w.says(NONE));
+    show(&mut w, at("never-synced", 4_000));
+    assert!(w.says(NONE));
+    // Gone on with here since, it is this one's to say.
+    show(&mut w, at("desks", 9_000));
+    assert!(w.says(NONE));
+    // Brought by a sync that has not ended, as the desk goes on with one that was ours.
+    write(&w, "sync/taken.jsonl", json!({"ai/sessions/own.json": {"hash": "i", "at": 6_000, "device": "d-there"}}));
+    show(&mut w, at("own", 5_500));
+    assert!(!w.says(NONE));
 }
 
 #[test]

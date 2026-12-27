@@ -1,6 +1,7 @@
 package com.kaiharimoto.neue.sync
 
 import com.kaiharimoto.mastertool.core.ai.memory.AiMemory
+import com.kaiharimoto.mastertool.core.files.WholeBatch
 import com.kaiharimoto.neue.platform.Platform
 import java.io.File
 
@@ -21,8 +22,11 @@ object KeptAside {
         val at = File(File(root, path.substringBeforeLast('/', "")), "$stem (from $by) $print.$end")
         // Belt and braces: whatever the path said, the file stays inside the folder.
         require(at.canonicalPath.startsWith(root.canonicalPath + File.separator)) { "A path that leaves the folder: $path" }
-        at.parentFile.mkdirs()
-        at.writeBytes(bytes)
+        // On the disk, its name too, before the other version takes the file's place: a power cut else leaves neither of the two.
+        WholeBatch().use {
+            it.put(at, bytes)
+            it.settle()
+        }
     }
 
     /** Whose of [deck] is gone: a deck's files are named by its id, or lie in a folder that is. */

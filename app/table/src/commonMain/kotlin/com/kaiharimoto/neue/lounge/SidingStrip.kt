@@ -28,6 +28,7 @@ import com.kaiharimoto.neue.cursor.cursorPointer
 import com.kaiharimoto.neue.kit.muClickable
 import com.kaiharimoto.neue.kit.Action
 import com.kaiharimoto.neue.kit.Label
+import com.kaiharimoto.neue.kit.LocalTouchFirst
 import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.Choice
 import com.kaiharimoto.neue.kit.flushStart
@@ -62,7 +63,7 @@ fun SidingStrip(client: LoungeClient, siding: LoungeWire.Siding, cardOf: (Int) -
             Action("As it came", { main.clear(); main += kept.main; extra.clear(); extra += kept.extra; side.clear(); side += kept.side },
                 enabled = out > 0, reason = "Nothing is sided yet")
         }
-        Words("Click a card in the Main or Extra Deck to side it out, and one in the Side Deck to bring it in.", quiet = true)
+        Words("${if (LocalTouchFirst.current) "Tap" else "Click"} a card in the Main or Extra Deck to side it out, and one in the Side Deck to bring it in.", quiet = true)
         Pile("Main deck", main, cardOf, "Side out") { i -> side += main.removeAt(i) }
         if (extra.isNotEmpty() || kept.extra.isNotEmpty()) Pile("Extra deck", extra, cardOf, "Side out") { i -> side += extra.removeAt(i) }
         Pile("Side deck", side, cardOf, "Bring in") { i ->

@@ -2,7 +2,7 @@
 //! wheel over the conversation, and its edge dragged. The window asks it first for what is named `ai:`.
 
 use crate::effects::asks;
-use neue_core::ai::chat::Role;
+use neue_core::ai::chat::{AiSession, Role};
 use neue_core::ai::memory::ai_memory::MemoryKind;
 use neue_core::ai::queued::Queued;
 use neue_core::ai::report::session_report::SessionReport;
@@ -37,6 +37,7 @@ use super::talk;
 use super::trust::Trust;
 use super::tune;
 use super::video_key;
+use crate::brought::{self, For};
 use crate::menus::Ask;
 use crate::prep::Prep;
 use crate::reader::page;
@@ -130,14 +131,13 @@ pub fn forget(app: &mut App, id: &str) {
     setup::forget(app, id);
 }
 
-/// Whether Back and Esc have something of the panel's to go back from: the first setup, what is behind More, and on a phone the
-/// panel.
+/// Whether Back and Esc have something of the panel's to go back from: the first setup, what is behind More, and the
+/// panel where the page is under it.
 pub fn goes_back(app: &App) -> bool {
     if crate::GUESTS_ALONE {
         return false;
     }
-    setting_up(app)
-        || open(app) && (app.builder.form.phone() || app.held::<AiState>().is_some_and(|ai| ai.history_open))
+    app.under_ai() || open(app) && app.held::<AiState>().is_some_and(|ai| ai.history_open)
 }
 
 /// Goes back from it. Whether there was anything.
@@ -173,10 +173,47 @@ pub fn stops(app: &mut App) {
         return;
     }
     let on = app.held::<AiState>().and_then(|ai| Some(ai.session()?.id.clone()));
+    // The answer first: one that starts an agent at this moment starts none after its crew is stopped.
+    app.with(|ai: &mut AiState, _| ai.stop());
     if let Some((engine, on)) = crews::engine(app).zip(on) {
         engine.stop(&on);
     }
-    app.with(|ai: &mut AiState, _| ai.stop());
+}
+
+/// `losesDeck(deckId)`: the deck called `id` was deleted, whoever did (B1303): an answer in a conversation that is about that deck
+/// to its end, a lesson or its guide being written, is paid for no further, nor is a crew that the person started on that deck
+/// alone, and a schedule of one is paused (B1304).
+pub(crate) fn loses_deck(app: &mut App, id: &str) {
+    let engine = crews::engine(app).filter(|_| crews::here(app));
+    let on = engine.as_ref().map(|engine| engine.studying(id)).unwrap_or_default();
+    let lesson = app.held::<AiState>().and_then(|ai| {
+        let session = ai.session()?;
+        let about = session.pins_guide() && session.deck_id.as_deref() == Some(id);
+        let deck = session.deck_name.clone().filter(|name| about && !neue_core::kotlin::is_blank(name));
+        (ai.running() && (about || on.contains(&session.id))).then_some(deck)
+    });
+    if lesson.is_some() {
+        stops(app);
+    }
+    let mut ends = lesson.is_some();
+    if let Some(engine) = engine {
+        ends |= engine.working().iter().any(|(at, _)| on.contains(at));
+        for conversation in &on {
+            engine.stop(conversation);
+        }
+    }
+    if ends {
+        let deck = lesson.flatten().map_or_else(|| "the deck".to_string(), |name| format!("\u{201c}{name}\u{201d}"));
+        app.note(format!("{} stopped: {deck} was deleted.", crate::tools::name(app)));
+    }
+    let id = id.to_string();
+    crews::does(app, "schedule", move |engine| match engine.unscheduled(&id) {
+        // That what worked was stopped is said already.
+        Ok(false) => None,
+        Ok(true) if ends => None,
+        Ok(true) => Some("A schedule was paused: the deck it studies was deleted.".to_string()),
+        Err(why) => Some(why),
+    });
 }
 
 /// `words` written in the box and sent, as the person's own.
@@ -729,8 +766,10 @@ pub fn chose(app: &mut App, drawn: &Drawn<'_>, name: &str) {
         }
     } else if let Some(id) = number(panel::EDIT) {
         app.with(|ai: &mut AiState, _| ai.edit_queued(id as u64));
+        keep_unsent(app);
     } else if let Some(id) = number(panel::REMOVE) {
         app.with(|ai: &mut AiState, _| ai.queue.off(id as u64));
+        keep_unsent(app);
     } else if let Some(at) = number(directory::SCOPE) {
         app.with(|ai: &mut AiState, _| {
             ai.directory.scope = [Scope::All, Scope::Tools, Scope::Conversations][at.min(2)];
@@ -821,8 +860,8 @@ fn press(app: &mut App, _: &Drawn<'_>, name: &str) {
         panel::SEMINAR => seminar::bar::toggle(app),
         panel::CONTEXT => open_context(app),
         panel::READ => read_guide(app),
-        panel::PICTURE => app.asked.push(Ask::ChoosePicture),
-        panel::PHOTO => app.asked.push(Ask::TakePhoto),
+        panel::PICTURE => brought::ask(app, For::Ai, Ask::ChoosePicture),
+        panel::PHOTO => brought::ask(app, For::Ai, Ask::TakePhoto),
         panel::STOP => stops(app),
         talk::YES => joined::answers(app, Answer::Confirmed(true)),
         talk::NO => joined::answers(app, Answer::Confirmed(false)),
@@ -849,7 +888,7 @@ fn press(app: &mut App, _: &Drawn<'_>, name: &str) {
         }
         directory::DELETE => app.with(|ai: &mut AiState, _| ai.directory.confirming = true),
         directory::KEEP => app.with(|ai: &mut AiState, _| ai.directory.confirming = false),
-        directory::OPEN => app.with(|ai: &mut AiState, _| ai.open_previewed()),
+        directory::OPEN => app.with(|ai: &mut AiState, app| ai.open_previewed(app)),
         directory::REALLY => {
             app.with(delete);
             keep_unsent(app);
@@ -921,19 +960,37 @@ fn choose_row(app: &mut App, at: usize) {
     }
 }
 
+/// The app closes: an answer under way is let go of, with what it had said and what waited behind it kept, and a swarm's left to be
+/// taken up as the app opens. Never as a phone puts the app out of sight, where the answer goes on.
+pub fn shut(app: &mut App) {
+    if app.held::<AiState>().is_some() {
+        app.with(|ai: &mut AiState, _| ai.closes());
+    }
+}
+
 /// The app is out of sight on a phone, or closing: what is half written to Ai is kept until it is back (B790).
-pub fn keep_unsent(app: &mut App) {
-    let Some(root) = app.folder.clone().filter(|_| app.held::<AiState>().is_some()) else { return };
+/// Whether the disk took it.
+pub fn keep_unsent(app: &mut App) -> bool {
+    let Some(root) = app.folder.clone().filter(|_| app.held::<AiState>().is_some()) else { return true };
     app.with(|ai: &mut AiState, app| {
         // One with nothing said in it is kept nowhere, and is not there to be opened again.
         let id = ai.session().filter(|s| !s.turns.is_empty()).map(|s| s.id.clone());
-        match ai.unsent.keep(&root, id.as_deref(), ai.draft.text()) {
-            Ok(all) => ai.unsent.kept(all),
+        match ai.unsent.keep(&root, id.as_deref(), ai.draft.text(), ai.queue.untold()) {
+            Ok(all) => {
+                ai.unsent.kept(all);
+                true
+            }
             Err(why) => {
                 app.note(format!("What you were writing to {} could not be kept: {why}", app.assistant()));
+                false
             }
         }
-    });
+    })
+}
+
+/// Whether anything is half written to Ai.
+pub fn owes_unsent(app: &App) -> bool {
+    app.held::<AiState>().is_some_and(|ai| !neue_core::kotlin::is_blank(ai.draft.text()))
 }
 
 /// `open(id)` and the panel with it: a conversation kept among Ai's, to be read and carried on; one that is there no more
@@ -942,14 +999,11 @@ pub fn open_kept(app: &mut App, id: &str) {
     if crate::GUESTS_ALONE {
         return;
     }
-    let kept = app.folder.clone().and_then(|root| directory::load(&root, id));
-    app.with(|ai: &mut AiState, _| {
-        if let Some(session) = kept.filter(|_| !ai.running()) {
-            ai.problem = None;
-            ai.leaves_for(Some(&session.id));
-            ai.show(Some(session));
-            ai.come_back();
-            ai.history_open = false;
+    app.with(|ai: &mut AiState, app| {
+        if !ai.running()
+            && let Some(session) = ai.newest(app, id)
+        {
+            ai.puts_on(session);
         }
     });
     set_open(app, true);
@@ -969,14 +1023,26 @@ impl AiState {
     }
 
     /// The conversation being read put on screen, to be carried on.
-    fn open_previewed(&mut self) {
+    ///
+    /// As it is now, and not as it was when the reading began: an answer or a scheduled run's report may have come since, and what
+    /// is on screen is what its next message is kept with (B1295).
+    fn open_previewed(&mut self, app: &mut App) {
         if self.running() {
             return;
         }
-        let Some((_, Read::Here(reading))) = self.directory.preview.take() else { return };
+        let Some((id, Read::Here(_))) = self.directory.preview.take() else { return };
+        if let Some(session) = self.newest(app, &id) {
+            return self.puts_on(session);
+        }
+        // Deleted meanwhile, on another device say.
+        app.note(directory::GONE);
+        look(self, app);
+    }
+
+    fn puts_on(&mut self, session: AiSession) {
         self.problem = None;
-        self.leaves_for(Some(&reading.session.id));
-        self.show(Some(reading.session));
+        self.leaves_for(Some(&session.id));
+        self.show(Some(session));
         self.come_back();
         self.history_open = false;
     }

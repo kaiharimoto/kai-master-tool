@@ -4,6 +4,7 @@
 
 use super::run_profile::{self, CLOCK, DOLLARS, FREE_HAND, LOOK_ONLY, OVERNIGHT, PLAN, RunBudget, RunProfile, STUDY};
 use crate::ai::tool_tiers::{ALLOW, ASK, OFF};
+use crate::ai::usage::dollars::{self, Read};
 use crate::kotlin;
 
 /// `CrewForm.Fields`.
@@ -75,10 +76,13 @@ pub fn read(f: &Fields, priced: bool, plan: bool) -> Result<RunProfile, String> 
                 "This connection's model has no price the app knows, so dollars could not be counted. Choose minutes.",
             );
         }
-        DOLLARS => match kotlin::to_double_or_null(kotlin::trim(&f.dollars)).filter(|d| d.is_finite() && *d > 0.0) {
-            None => return no("Say how many dollars it may spend."),
-            Some(d) if d > MAX_DOLLARS => return no("At most $500."),
-            Some(d) => RunBudget::of_dollars(d),
+        DOLLARS => match dollars::read(&f.dollars) {
+            Read::Unclear => return no(dollars::UNCLEAR),
+            Read::Nothing | Read::Sum(0) => return no("Say how many dollars it may spend."),
+            Read::Sum(cents) => match dollars::dollars(cents) {
+                d if d > MAX_DOLLARS => return no("At most $500."),
+                d => RunBudget::of_dollars(d),
+            },
         },
         PLAN => {
             return no(

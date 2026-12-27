@@ -451,7 +451,7 @@ fn spread(
     took: &mut dyn FnMut(usize, Came),
 ) -> Result<(), String> {
     // A target's words are shared by `Rc`, as a kit's are: a worker reads its own.
-    let target = encode_target(target);
+    let target = encode_target(target).map_err(|why| why.to_string())?;
     let next = AtomicUsize::new(0);
     let failed = AtomicBool::new(false);
     let stopped = || failed.load(Ordering::Relaxed) || (pool.stop)();

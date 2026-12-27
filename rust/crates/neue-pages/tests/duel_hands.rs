@@ -1,7 +1,7 @@
 //! The table's one arbiter, pressed as a window presses it: what is pressed is heard once and by one thing, a gesture holds a
 //! card and never a place, and nothing done at the window's edges falls through them.
 
-mod common;
+use neue_pages_common as common;
 
 use common::table::{Table, header, onto, zone};
 use neue_core::duel::action::{self, DuelAction, Zone};
@@ -485,7 +485,7 @@ fn a_cards_menu_is_never_over_it() {
         for uid in t.hand(0).into_iter().chain(field) {
             t.tap_at(t.card(uid));
             assert!(t.duel().verbs_shown(), "{size:?} {uid} at {:?}, {:?}", t.card(uid), t.duel().inspected);
-            let menu = t.window.hands.page.whole("scroll:duel:verbs").expect("its menu");
+            let menu = t.window.hands.page.whole(&t.duel().menu_scroll()).expect("its menu");
             let (x, y) = t.card(uid);
             assert!(
                 !(menu[0] < x && x < menu[2] && menu[1] < y && y < menu[3]),

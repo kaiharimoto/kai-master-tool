@@ -21,7 +21,8 @@ import android.util.Log;
  */
 public final class DeskFollow extends Service {
     private static final String LOG = "NeueRemote";
-    private static final String CHANNEL_FOLLOWING = "at-work";
+    /** Kotlin's {@code CHANNEL_WORKING}, so that somebody who turned it off has it off still. */
+    private static final String CHANNEL_FOLLOWING = "ai-working";
     private static final String CHANNEL_REMOTE = "remote";
     private static final int FOLLOWING = 7301;
     private static final int REMOTE = 7400;
@@ -181,18 +182,17 @@ public final class DeskFollow extends Service {
     private static Notification made(Context context, String title, String line, String channel) {
         boolean following = CHANNEL_FOLLOWING.equals(channel);
         NotificationManager manager = manager(context);
-        if (manager.getNotificationChannel(channel) == null) {
-            boolean answered = CHANNEL_ANSWERED.equals(channel);
-            String name = following ? "Out of sight" : answered ? "Ai answered" : "Your desk";
-            NotificationChannel made = new NotificationChannel(
-                    channel, name, following ? NotificationManager.IMPORTANCE_LOW : NotificationManager.IMPORTANCE_DEFAULT);
-            made.setDescription(following
-                    ? "Shown while Ai works, a run on your computer is followed or a sign-in is waited for, with the app out of sight."
-                    : answered
-                            ? "When Ai finishes an answer while the app is out of sight."
-                            : "While this phone follows a run on your computer: a question it asks, and a run that finished.");
-            manager.createNotificationChannel(made);
-        }
+        // Made each time: one that is there takes the words, which the Kotlin app may have had others for, and keeps what the person set.
+        boolean answered = CHANNEL_ANSWERED.equals(channel);
+        String name = following ? "Out of sight" : answered ? "Ai answered" : "Your desk";
+        NotificationChannel made = new NotificationChannel(
+                channel, name, following ? NotificationManager.IMPORTANCE_LOW : NotificationManager.IMPORTANCE_DEFAULT);
+        made.setDescription(following
+                ? "Shown while Ai works, a run on your computer is followed or a sign-in is waited for, with the app out of sight."
+                : answered
+                        ? "When Ai finishes an answer while the app is out of sight."
+                        : "While this phone follows a run on your computer: a question it asks, and a run that finished.");
+        manager.createNotificationChannel(made);
         Intent front = new Intent(context, StartActivity.class)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         PendingIntent open = PendingIntent.getActivity(

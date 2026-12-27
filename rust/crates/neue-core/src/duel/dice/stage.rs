@@ -331,7 +331,7 @@ mod tests {
     #[test]
     fn a_throw_across_never_leaves_the_table_drawn() {
         for (width, height, form) in [(1920.0, 1080.0, FormFactor::Desk), (411.0, 830.0, FormFactor::Phone)] {
-            let l = solve(&Asked { width, height, two_sided: true, form, bottom: 0, want_rails: true });
+            let l = solve(&Asked { width, height, two_sided: true, form, bottom: 0, want_rails: true, column: false });
             let stage = DiceStage::new(&l);
             for seat in 0..2 {
                 let at = stage.to_table(seat, stage.shown(seat, V3::of(10.0, -ACROSS, 0.0), ACROSS));

@@ -10,7 +10,7 @@
 use std::rc::Rc;
 
 use crate::duel::Thrown;
-use crate::duel::action::DuelAction;
+use crate::duel::action::{DuelAction, Place};
 use crate::duel::effects::card_script::FxTag;
 use crate::duel::effects::fx_engine::Chooser;
 use crate::duel::reach::DuelReach;
@@ -18,7 +18,7 @@ use crate::duel::rules;
 use crate::duel::shortcuts::Shortcuts;
 use crate::duel::state::DuelState;
 use crate::duel::text::command::{self, Parsed};
-use crate::duel::text::{name_score, shortcut_line};
+use crate::duel::text::{lookup, name_score, shortcut_line};
 use crate::duel::verbs::{DuelCatalog, name_of};
 use crate::kotlin;
 use crate::kotlinx::{self, Config};
@@ -176,6 +176,8 @@ pub struct Playing<'a> {
     pub shortcuts: Option<Shortcuts>,
     /// `guess`.
     pub guess: Option<&'a mut dyn Chooser>,
+    /// `over`: a Field Spell goes over the seat's own, for a person and for Ai at their table (B1192).
+    pub over: bool,
 }
 
 /// `ComboRunner.plan(s, seat, steps, …)`: every step made in turn on the table the ones before it leave.
@@ -184,11 +186,14 @@ pub struct Playing<'a> {
 ///
 /// Where Kotlin throws.
 pub fn plan(s: &Rc<DuelState>, seat: i32, steps: &[String], with: Playing<'_>) -> Result<ComboRun, Thrown> {
-    let Playing { catalog, secret, shortcuts: mut written, mut guess } = with;
+    let Playing { catalog, secret, shortcuts: mut written, mut guess, over } = with;
     let mut state = s.clone();
     let mut run = ComboRun::default();
     for (i, text) in steps.iter().enumerate() {
-        match command::parse(text, &state, seat, catalog, secret, true)? {
+        if says_it_again(steps, i, &state)? {
+            continue;
+        }
+        match command::parse_over(text, &state, seat, catalog, secret, true, over)? {
             Parsed::Problem(p) => {
                 run.fx.clear();
                 return Ok(run.stopped(i, text, &p.text));
@@ -246,6 +251,26 @@ pub fn plan(s: &Rc<DuelState>, seat: i32, steps: &[String], with: Playing<'_>) -
         }
     }
     Ok(run)
+}
+
+/// `saysItAgain(steps, i, state)`: whether step `i` is the "link X" that a combo kept until B1079 says after its own "activate X
+/// from hand to s3": that step put the card on the chain already, so this one adds nothing. A second "link X" is the card's
+/// next effect, and a "link X" after anything else, or where the activation made no link, is one of its own.
+///
+/// # Errors
+///
+/// A chain whose card the table does not hold.
+pub fn says_it_again(steps: &[String], i: usize, state: &DuelState) -> Result<bool, Thrown> {
+    let card = steps[i].strip_prefix("link ");
+    let before = i.checked_sub(1).and_then(|k| steps[k].strip_prefix("activate "));
+    let (Some(card), Some(before)) = (card, before) else { return Ok(false) };
+    if !before.strip_prefix(card).is_some_and(|rest| rest.starts_with(' ')) {
+        return Ok(false);
+    }
+    let Some(link) = state.chain.last().and_then(|l| l.uid) else { return Ok(false) };
+    let zone = before.rsplit_once(" to ").map_or(before, |(_, zone)| zone);
+    let zone = lookup::zone_of(zone, state.card_value(link)?.controller).map(Place::Zone);
+    Ok(zone == state.place_of(link))
 }
 
 /// What the engine makes of a step made by hand, so the Shortcut steps after it know of it.

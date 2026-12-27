@@ -2,7 +2,7 @@
 #![allow(dead_code)] // Each test file asks for some of it.
 
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use neue_core::cards::banlists::{BanlistHistory, LimitationList};
 use neue_core::duel::ai::combos::Combo;
@@ -139,19 +139,4 @@ pub fn dated() -> Library {
 
 pub fn host(library: Library) -> Host {
     Arc::new(library)
-}
-
-/// What `asks` comes to, in less than `most`. A busy computer may be called away as it asks, which is no answer to how long it
-/// takes: it is asked again, five times at most, and is too slow where it is so each time.
-pub fn within<T>(most: Duration, mut asks: impl FnMut() -> T) -> T {
-    let mut took = Vec::new();
-    for _ in 0..5 {
-        let began = Instant::now();
-        let came = asks();
-        took.push(began.elapsed());
-        if took.last().is_some_and(|t| *t < most) {
-            return came;
-        }
-    }
-    panic!("not once in {most:?}: {took:?}")
 }

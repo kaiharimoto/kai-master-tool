@@ -40,6 +40,20 @@ pub const MUTANTS: &[Mutant] = &[
     wrong(
         "duel-layout",
         LAYOUT,
+        "asked.column && width > height",
+        "asked.column",
+        "a column made on a phone held upright, which leaves no table",
+    ),
+    wrong(
+        "duel-layout",
+        LAYOUT,
+        "(room - margin - grid(MIN_CARD)).clamp(COLUMN_MIN, INSPECTOR_MIN)",
+        "INSPECTOR_MIN",
+        "a made column as wide as the inspector on the smallest phones",
+    ),
+    wrong(
+        "duel-layout",
+        LAYOUT,
         "    } else if grid(c) + INSPECTOR_MIN + margin <= room {",
         "    } else if grid(c) + INSPECTOR_MIN <= room {",
         "the inspector kept with no margin beside it",

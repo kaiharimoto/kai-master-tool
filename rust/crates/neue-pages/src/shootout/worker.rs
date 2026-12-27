@@ -5,6 +5,8 @@
 //! the window is woken. A deck or a target changed lets the thread go: what it was still doing is finished, so an answer given
 //! is kept, and what that came to is told to nobody.
 
+use std::collections::VecDeque;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread;
 
@@ -25,6 +27,9 @@ use neue_profile::DataRoot;
 use super::{Shootouts, UNREAD};
 use crate::pages::duel::store::is_file_of_nothing;
 use crate::shell::{App, Waker};
+
+/// How many threads there have been.
+static LINES: AtomicU64 = AtomicU64::new(1);
 
 /// Something asked of a thread.
 pub(super) type Job = Box<dyn for<'b, 'c> FnOnce(&mut Table<'b, 'c>) -> Then + Send>;
@@ -208,12 +213,25 @@ pub(super) fn write(root: &DataRoot, path: &str, text: &str) -> Option<String> {
     root.create_dir(folder).and_then(|()| root.write(path, text.as_bytes())).err().map(|why| why.to_string())
 }
 
+/// To whom what a job came to is told.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Owed {
+    /// The page, while it is on this thread.
+    Page,
+    /// Ai's exam or "Is it better?", wherever the page is.
+    Going,
+    /// The page has left since it asked.
+    Nobody,
+}
+
 /// The window's end of a thread.
 pub(super) struct Line {
     jobs: Sender<Job>,
     then: Receiver<Then>,
-    /// How many jobs have not come back.
-    owed: usize,
+    /// The jobs that have not come back, oldest first, and to whom each is told.
+    owed: VecDeque<Owed>,
+    /// Which thread this is: what goes on asks its own, wherever the page is.
+    pub id: u64,
 }
 
 impl Line {
@@ -251,30 +269,53 @@ impl Line {
             }
         };
         thread::Builder::new().name("shootout".to_string()).spawn(work).ok()?;
-        Some(Line { jobs, then, owed: 0 })
+        Some(Line { jobs, then, owed: VecDeque::new(), id: LINES.fetch_add(1, Ordering::Relaxed) })
     }
 
     /// Asks for `job`. Whether there is anyone to do it.
     pub fn ask(&mut self, job: Job) -> bool {
+        self.sends(job, Owed::Page)
+    }
+
+    /// The same for a job of Ai's exam or of "Is it better?", which go on when the page has left this thread.
+    pub fn ask_kept(&mut self, job: Job) -> bool {
+        self.sends(job, Owed::Going)
+    }
+
+    fn sends(&mut self, job: Job, owed: Owed) -> bool {
         let sent = self.jobs.send(job).is_ok();
-        self.owed += usize::from(sent);
+        if sent {
+            self.owed.push_back(owed);
+        }
         sent
+    }
+
+    /// The page has left this thread: what it had asked is told to nobody.
+    pub fn leaves(&mut self) {
+        self.owed.iter_mut().filter(|owed| **owed == Owed::Page).for_each(|owed| *owed = Owed::Nobody);
     }
 
     /// What has come back, oldest first.
     pub fn take(&mut self) -> Option<Then> {
-        let then = self.then.try_recv().ok()?;
-        self.owed -= 1;
-        Some(then)
+        loop {
+            let then = self.then.try_recv().ok()?;
+            if self.owed.pop_front() != Some(Owed::Nobody) {
+                return Some(then);
+            }
+        }
     }
 
     /// The next thing to come back, waited for; none when nothing is owed.
     pub fn wait(&mut self) -> Option<Then> {
-        if self.owed == 0 {
-            return None;
+        while let Some(owed) = self.owed.pop_front() {
+            let Ok(then) = self.then.recv() else {
+                self.owed.clear();
+                return None;
+            };
+            if owed != Owed::Nobody {
+                return Some(then);
+            }
         }
-        let then = self.then.recv().ok();
-        self.owed = if then.is_some() { self.owed - 1 } else { 0 };
-        then
+        None
     }
 }
