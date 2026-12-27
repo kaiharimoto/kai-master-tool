@@ -7,7 +7,7 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use neue_ai::crews::reviews::Reviews;
@@ -326,6 +326,7 @@ impl Round {
         self.changes(&format!("ai/reports/{DECK}.json"), &["/1"]);
         // What the app is testing is judged again by the games there are.
         self.tool("brain_candidates", "{}");
+        study::opened_by(&mut self.host.app, Arc::new(Browses));
         let away = ("example-kites", "Example Kites");
         let decks = ["example-kites".to_string()];
         let refused = self.host.app.with(|s: &mut Studies, _| s.repoint("made-up", away, &decks));
@@ -368,7 +369,6 @@ impl Round {
         library::open_kept(&mut self.host.app, DECK);
         self.settled();
 
-        study::opened_by(&mut self.host.app, Arc::new(Browses));
         self.host.app.with(|shelf: &mut ReplayShelf, app| {
             let all = ReplayShelf::entries(app);
             let gone = all.iter().find(|e| e.id == "100-2").expect("the second");
@@ -483,6 +483,8 @@ impl Round {
         self.settled();
         let ended = self.host.app.with(|d: &mut Duels, _| (d.records.results.len(), d.records.unread()));
         assert_eq!(ended, (2, 0));
+        // A practice game of Prep's, once: which duel it was is written down beside it.
+        self.changes("duel/logged.txt", &["rewritten"]);
         self.tool("predict", r#"{"about":"round","chance":0.5,"round":2,"words":"One more"}"#);
         let said = predictions::read(Some(&self.read("ai/predictions.json")));
         assert!(said.iter().any(|p| p.words == "Another made-up chance" && !p.open()), "{said:?}");
@@ -597,9 +599,12 @@ impl Round {
         self.changes("logs/neue.log", &["text"]);
         self.host.app.version = "2.0.0".into();
         backups::opened(&mut self.host.app);
-        self.until("the backup", |_| root.read("backups/last-version.txt").is_ok_and(|said| said == b"2.0.0"));
-        let made = root.files("backups").expect("the folder");
-        assert!(made.iter().any(|name| name.ends_with(".nmtbackup")), "one is made before a new version: {made:?}");
+        // Who opened the folder is written at once, and what the version before left is owed until its backup stands.
+        self.until("the backup made before a new version", |_| {
+            let names = root.files("backups").expect("the folder");
+            names.iter().any(|name| name.ends_with(".nmtbackup")) && !names.iter().any(|name| name == "owed.txt")
+        });
+        assert_eq!(root.read("backups/last-version.txt").expect("who opened it"), b"2.0.0");
         self.changes("backups/last-version.txt", &["rewritten"]);
     }
 }
@@ -613,53 +618,104 @@ fn every_store_the_kotlin_app_wrote_is_opened_and_changed_as_its_page_does() {
     round(&beside(&home), &beside(&back), false);
 }
 
+/// The same steps over `NEUE_STORES_WORDS`/home, one of whose documents holds a word this version does not know where it knows a few: a step
+/// that is refused is written down in `said.txt` and the next goes on. `tools/rewrite/later_words.py` makes the folder and says what
+/// became of the document in `back`.
+#[test]
+fn a_folder_with_a_word_nobody_knows_is_opened_and_changed() {
+    let Some(at) = std::env::var_os("NEUE_STORES_WORDS").filter(|at| !at.is_empty()).map(PathBuf::from) else { return };
+    let said = Arc::new(Mutex::new(String::new()));
+    let hears = Arc::clone(&said);
+    std::panic::set_hook(Box::new(move |why| {
+        let line = why.to_string().replace('\n', " ");
+        hears.lock().expect("said").push_str(&format!("{line}\n"));
+    }));
+    let (home, own) = (at.join("home"), at.join("data"));
+    let root = DataRoot::open_at(&own).expect("a data folder");
+    copy(&home, &own, &taken);
+    let mut round = opened(&root, false);
+    for (name, step) in STEPS {
+        said.lock().expect("said").push_str(&format!("# {name}\n"));
+        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| step(&mut round, &root)));
+    }
+    round.settled();
+    round.host.closing();
+    drop(round.host);
+    copy(&own, &at.join("back"), &left);
+    fs::write(at.join("said.txt"), said.lock().expect("said").as_str()).expect("written");
+}
+
+/// A file of the Kotlin app's folder by its name in the preview's; none for what the preview refuses.
+fn taken(name: &str) -> Option<String> {
+    match name {
+        KOTLIN => Some(neue_store::FILE.to_string()),
+        name => (!LEFT.contains(&name)).then(|| name.to_string()),
+    }
+}
+
+/// And back: under the names the switched app keeps (`DataRoot::open_taken_at`), and without the preview's own marker.
+fn left(name: &str) -> Option<String> {
+    match name {
+        neue_store::FILE => Some(KOTLIN.to_string()),
+        name => (name != neue_profile::MARKER).then(|| name.replace(neue_store::FILE, KOTLIN)),
+    }
+}
+
 /// One folder opened, changed and left. `later`: its documents hold a key no build knows.
 fn round(home: &Path, back: &Path, later: bool) {
     assert!(!back.exists(), "{} is there already", back.display());
     let dir = tempfile::tempdir().expect("a folder");
     let own = dir.path().join("data");
     let root = DataRoot::open_at(&own).expect("a data folder");
-    copy(home, &own, &|name| match name {
-        KOTLIN => Some(neue_store::FILE.to_string()),
-        name => (!LEFT.contains(&name)).then(|| name.to_string()),
-    });
+    copy(home, &own, &taken);
 
-    let mut host = Host::new(Fonts::new().expect("the fonts"), builder::own(Ok(&root)), None, Box::new(|_| {}));
-    host.set_window(1920, 1080, 1.0);
-    let mut round = Round { host, later, changed: Vec::new() };
-    round.settled();
-    for page in PageId::ALL {
-        round.host.app.go(page, None);
-        round.settled();
+    let mut round = opened(&root, later);
+    for (_, step) in STEPS {
+        step(&mut round, &root);
     }
-    round.host.app.go(PageId::Builder, None);
-    round.settled();
-    round.the_library();
-    round.what_ai_keeps();
-    round.the_talk(&root);
-    round.the_learning(&root);
-    round.the_kept();
-    Round::the_lounge(&root);
-    round.the_guide(&root);
-    round.the_duel();
-    round.the_effects();
-    round.the_pages();
-    round.the_slides();
-    round.the_device(&root);
     round.settled();
     // As the window closes.
     round.host.closing();
     let changed = round.changed;
     drop(round.host);
 
-    // Under the names the switched app keeps (`DataRoot::open_taken_at`), and without the preview's own marker.
-    copy(&own, back, &|name| match name {
-        neue_store::FILE => Some(KOTLIN.to_string()),
-        name => (name != neue_profile::MARKER).then(|| name.replace(neue_store::FILE, KOTLIN)),
-    });
+    copy(&own, back, &left);
     for name in LEFT.iter().filter(|name| home.join(name).exists()) {
         fs::copy(home.join(name), back.join(name)).expect("copied");
     }
     let lines: String = changed.iter().flat_map(|(file, at)| [file, "\t", at, "\n"]).collect();
     fs::write(format!("{}.changed.tsv", back.display()), lines).expect("written");
 }
+
+/// The app over the folder, with nothing changed yet.
+fn opened(root: &DataRoot, later: bool) -> Round {
+    let mut host = Host::new(Fonts::new().expect("the fonts"), builder::own(Ok(root)), None, Box::new(|_| {}));
+    host.set_window(1920, 1080, 1.0);
+    let mut round = Round { host, later, changed: Vec::new() };
+    round.settled();
+    round
+}
+
+type Step = fn(&mut Round, &DataRoot);
+
+/// What is done over a folder, in order: every page opened, then one thing changed in each store.
+const STEPS: [(&str, Step); 13] = [
+    ("every page", |round, _| {
+        for page in PageId::ALL.into_iter().chain([PageId::Builder]) {
+            round.host.app.go(page, None);
+            round.settled();
+        }
+    }),
+    ("the library", |round, _| round.the_library()),
+    ("what Ai keeps", |round, _| round.what_ai_keeps()),
+    ("the talk", Round::the_talk),
+    ("the learning", Round::the_learning),
+    ("the kept", |round, _| round.the_kept()),
+    ("the Lounge", |_, root| Round::the_lounge(root)),
+    ("the guide", Round::the_guide),
+    ("the duel", |round, _| round.the_duel()),
+    ("the effects", |round, _| round.the_effects()),
+    ("the pages", |round, _| round.the_pages()),
+    ("the slides", |round, _| round.the_slides()),
+    ("the device", Round::the_device),
+];

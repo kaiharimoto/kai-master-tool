@@ -11,6 +11,7 @@ use neue_kit::press::Press;
 use neue_kit::tokens::tokens;
 
 use crate::ai::{pictures, slides};
+use crate::brought::{self, For};
 use crate::desk::Input;
 use crate::menus::Ask;
 use crate::own_art;
@@ -349,7 +350,7 @@ impl Dialog for Restyle {
             labelled(
                 kit,
                 "A picture, if you like: your logo, banner or channel",
-                vec![Node::row(0, Bias::CENTER, picture).outside(vec![kit.flush_start()])],
+                vec![kit.across(0, picture).outside(vec![kit.flush_start()])],
             ),
         ];
         Some(form(kit, parts))
@@ -371,7 +372,7 @@ impl Dialog for Restyle {
             ALL => self.only_this = false,
             THIS => self.only_this = true,
             READABLE => self.readable = !self.readable,
-            PICTURE => app.asked.push(Ask::ChoosePicture),
+            PICTURE => brought::ask(app, For::Dialog, Ask::ChoosePicture),
             _ => {
                 let idea = name.strip_prefix(IDEA).and_then(|at| SUGGESTIONS.get(at.parse::<usize>().ok()?));
                 if let Some(idea) = idea {

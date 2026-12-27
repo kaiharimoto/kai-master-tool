@@ -14,6 +14,8 @@ import com.kaiharimoto.mastertool.core.duel.search.ladder.LadderMatch
 import com.kaiharimoto.mastertool.core.duel.search.ladder.LadderReading
 import com.kaiharimoto.mastertool.core.duel.search.ladder.LadderRoster
 import com.kaiharimoto.mastertool.core.duel.search.ladder.LadderRun
+import com.kaiharimoto.mastertool.core.files.insist
+import com.kaiharimoto.mastertool.core.files.writeWhole
 import com.kaiharimoto.neue.platform.FileToChange
 import com.kaiharimoto.neue.platform.UnreadableFile
 import kotlinx.coroutines.CancellationException
@@ -180,7 +182,7 @@ class Ladders(private val dir: File) {
                         val r = roster
                         val g = withContext(Dispatchers.Default) { LadderRun.play(m, System::currentTimeMillis, r) }
                         book = book.with(g)
-                        withContext(Dispatchers.IO) { write(book) }
+                        withContext(Dispatchers.IO) { insist { write(book) } }
                         judge()
                         reading = withContext(Dispatchers.Default) { LadderReading.of(book, roster) }
                         played++
@@ -203,7 +205,7 @@ class Ladders(private val dir: File) {
     private suspend fun judge() {
         val judged = withContext(Dispatchers.Default) { LadderJudge.judge(book, versions, System.currentTimeMillis()) }
         for (v in judged) {
-            withContext(Dispatchers.IO) { writeVersion(v) }
+            withContext(Dispatchers.IO) { insist { writeVersion(v) } }
             versions = SearchVersions.all(versions.filter { it.source != SearchVersions.BUILT_IN && it.n != v.n } + v)
         }
     }
@@ -248,13 +250,5 @@ class Ladders(private val dir: File) {
 
     private fun writeVersion(v: SearchVersion) = atomically(File(versionsDir, SearchVersions.file(v.n)), SearchVersions.encode(v))
 
-    private fun atomically(target: File, text: String) {
-        target.parentFile?.mkdirs()
-        val temp = File(target.parentFile, ".${target.name}.tmp")
-        temp.writeText(text)
-        if (!temp.renameTo(target)) {
-            target.delete()
-            temp.renameTo(target)
-        }
-    }
+    private fun atomically(target: File, text: String) = target.writeWhole(text)
 }

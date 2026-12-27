@@ -40,6 +40,7 @@ import com.kaiharimoto.mastertool.core.ai.crew.Schedules
 import com.kaiharimoto.mastertool.core.ai.memory.Persona
 import com.kaiharimoto.mastertool.core.ai.providers.Prices
 import com.kaiharimoto.mastertool.core.ai.providers.Providers
+import com.kaiharimoto.mastertool.core.ai.remote.RemoteDevices
 import com.kaiharimoto.mastertool.core.ai.swarm.Campaign
 import com.kaiharimoto.mastertool.core.ai.swarm.CampaignView
 import com.kaiharimoto.mastertool.core.ai.swarm.ForReview
@@ -116,7 +117,7 @@ import com.kaiharimoto.neue.sync.SyncSection
 import com.kaiharimoto.neue.theme.Nu
 import com.kaiharimoto.neue.theme.NuGrid
 import com.kaiharimoto.neue.world.WorldPython
-import java.text.DateFormat
+import java.text.SimpleDateFormat
 import java.util.Date
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -482,7 +483,7 @@ private fun OfflineSettings(state: DeckBuilderState, neue: NeueState, host: Sett
                 }
                 // A folder is a desktop's to open; Android has nothing to hand one to.
                 if (Platform.os != DesktopOs.ANDROID) {
-                    Action("Open folder", { Platform.open(art.dir) })
+                    Action("Open folder", { art.dir.mkdirs(); neue.show(art.dir) })
                 }
             }
         }
@@ -601,10 +602,13 @@ private fun RemoteRows(ai: AiState, neue: NeueState, aiOn: Boolean) {
                     QrMatrix.of(c)?.let { QrPicture(it, Modifier.size(180.dp).holdsKey(c)) }
                     Words("Scan it with Neue on your phone: good for ${left / 60}:${(left % 60).toString().padStart(2, '0')}, for one phone.")
                 }
+                // The note that a phone was paired may have unpaired it.
+                LaunchedEffect(neue.note) { devices = RemoteDoor.devices(ai) }
                 if (devices.isEmpty()) Words("No phone is paired.")
                 devices.forEach { d ->
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Words(d.name + if (d.lastSeen > 0) " · last here ${DateFormat.getDateTimeInstance().format(Date(d.lastSeen))}" else "")
+                        val moment = { at: Long -> SimpleDateFormat("d MMM yyyy, HH:mm").format(Date(at)) }
+                        Words(RemoteDevices.shown(d.name) + (if (d.pairedAt > 0) " · paired ${moment(d.pairedAt)}" else "") + (if (d.lastSeen > 0) " · last here ${moment(d.lastSeen)}" else ""), Modifier.weight(1f, fill = false))
                         Action("Unpair", { RemoteDoor.revoke(ai, d.fingerprint); devices = RemoteDoor.devices(ai) })
                     }
                 }
@@ -621,7 +625,7 @@ private fun RemoteRows(ai: AiState, neue: NeueState, aiOn: Boolean) {
                 val locked = remember(desk) { remote.refusal() }
                 when {
                     desk != null -> {
-                        Words("Paired with ${desk.address}" + if (desk.pairedAt > 0) " since ${DateFormat.getDateInstance().format(Date(desk.pairedAt))}" else "")
+                        Words("Paired with ${desk.address}" + if (desk.pairedAt > 0) " since ${SimpleDateFormat("d MMM yyyy").format(Date(desk.pairedAt))}" else "")
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             if (aiOn) Action("Open the desk", { ai.remoteOpen = true })
                             Action("Unpair", { remote.unpair(); said = "Unpaired. Unpair it on the computer too, under Remote." })
@@ -823,7 +827,7 @@ private fun MemorySettings(ai: AiState, neue: NeueState) {
             Action("Open", { ai.memoryOpen = "USER.md" })
             Action("Voice", { ai.memoryOpen = Persona.FILE })
             if (Platform.os != DesktopOs.ANDROID) {
-                Action("Open folder", { ai.files.root.mkdirs(); Platform.open(ai.files.root) })
+                Action("Open folder", { ai.files.root.mkdirs(); neue.show(ai.files.root) })
             }
             Action("Forget everything", { ai.forgetAsked = true })
         }

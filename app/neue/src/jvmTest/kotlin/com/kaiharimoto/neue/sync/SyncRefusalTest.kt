@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.sync
 
+import com.kaiharimoto.mastertool.core.ai.AiSession
 import com.kaiharimoto.mastertool.core.model.Format
 import com.kaiharimoto.neue.platform.Platform
 import com.kaiharimoto.mastertool.core.prefs.UiPreferences
@@ -16,6 +17,7 @@ import com.kaiharimoto.mastertool.core.siding.SidingCodec
 import com.kaiharimoto.mastertool.core.sync.LocalItem
 import com.kaiharimoto.mastertool.core.sync.Sync
 import com.kaiharimoto.mastertool.core.sync.SyncEngine
+import com.kaiharimoto.mastertool.core.sync.SyncException
 import com.kaiharimoto.mastertool.core.sync.SyncLocal
 import com.kaiharimoto.mastertool.core.sync.SyncState
 import com.kaiharimoto.mastertool.core.sync.SyncStore
@@ -39,6 +41,7 @@ import kotlin.coroutines.CoroutineContext
 import org.junit.Assume.assumeTrue
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -124,6 +127,76 @@ class SyncRefusalTest {
     }
 
     private suspend fun stays(path: String, here: Here, newer: Newer) = stay(here, newer, path)
+
+    /** This device with what it agreed on a disk of its own, and an app that may end as it deletes something: before that, or after. */
+    private inner class Kept(val h: NeueHolders, val store: Store) {
+        private val dir = Files.createTempDirectory("sync").toFile()
+        private var mark: String? = null
+        private val library = object : SyncMemory.Library {
+            override suspend fun mark() = mark
+            override suspend fun mark(next: String) { mark = next }
+        }
+        private fun files(memory: SyncMemory) = NeueSyncLocal(h, SeenTimes(File(dir, "seen.json")) { now++ }, memory = memory)
+
+        suspend fun sync(ends: String? = null, done: Boolean = false) {
+            val memory = SyncMemory(dir, library) { emptyList() }
+            val state = memory.read("there") { "here" }
+            val files = files(memory)
+            val local = object : SyncLocal by files {
+                override suspend fun apply(path: String, bytes: ByteArray?): Boolean {
+                    val now = bytes == null && path == ends
+                    if (now && !done) error("the app ended")
+                    return files.apply(path, bytes).also { if (now) error("the app ended") }
+                }
+            }
+            val next = SyncEngine(store, local, "here", "here", { now++ }).run(state).first
+            h.kept()
+            memory.write(next, "there")
+        }
+
+        /** As `SyncCenter.began`. */
+        suspend fun opens() = SyncMemory(dir, library) { emptyList() }.let { memory -> memory.began { files(memory).isHere(it) } }
+    }
+
+    /**
+     * B1285, through the app's own side: the app ended as it was deleting a note and a web that are gone elsewhere. What was not done is
+     * done by the next sync; and what the person put back once it had been, each with the time it had, stays.
+     */
+    @Test
+    fun whatWasBeingDeletedAsTheAppEndedGoesAndWhatIsPutBackStays() = runBlocking {
+        for (putBack in listOf(false, true)) {
+            val store = Store()
+            val here = Kept(holders(), store)
+            val newer = Newer(store)
+            val kept = DeckWeb(id = "w-$putBack", name = "A field", updatedAtEpochMs = 5)
+            val web = NeueSyncLocal.webPath(kept.id)
+            val note = "ai/decks/back-$putBack.md"
+            val place = File(here.h.ai.files.root, "decks/back-$putBack.md")
+            newer.put(web, Sync.json.encodeToString(DeckWeb.serializer(), kept))
+            newer.put(note, "- Lead with it.")
+            newer.sync()
+            repeat(2) { here.sync(); newer.sync() }
+            val time = place.lastModified()
+            assertTrue(place.isFile && here.h.webs.library.byId(kept.id) != null)
+            newer.items -= listOf(web, note)
+            newer.sync()
+            // The note goes first. Before anything went, or as the last of the two had gone.
+            assertTrue(runCatching { here.sync(ends = if (putBack) web else note, done = putBack) }.isFailure)
+            here.h.kept()
+            assertEquals(!putBack, place.isFile)
+            assertEquals(!putBack, here.h.webs.library.byId(kept.id) != null)
+            here.opens()
+            if (putBack) {
+                withContext(window) { here.h.webs.adopt(kept) }
+                place.writeText("- Lead with it.")
+                assertTrue(place.setLastModified(time))
+            }
+            repeat(2) { here.sync(); newer.sync() }
+            assertEquals(putBack, place.isFile)
+            assertEquals(putBack, here.h.webs.library.byId(kept.id) != null)
+            assertEquals(putBack to putBack, (newer.text(note) != null) to (newer.text(web) != null))
+        }
+    }
 
     @Test
     fun aPathThisBuildHasNoPlaceForIsNotDeletedOnTheNewerDevice() = runBlocking {
@@ -494,6 +567,44 @@ class SyncRefusalTest {
         Unit
     }
 
+    /** B1064: whatever both do to one name before either hears of it, they come to rest, and what stood last on either is on one of them. */
+    @Test
+    fun whateverBothDoToOneNameNothingGoes() = runBlocking {
+        for (folds in disks) for (hereFirst in listOf(true, false)) for (mine in listOf("Other.md", "README.md", "readme.md", "edit", "delete", "nothing")) for (theirs in listOf("README.md", "readme.md", "edit", "delete")) {
+            val id = world()
+            val what = "folds $folds, here first $hereFirst, here $mine, there $theirs"
+            val store = Store()
+            val here = Here(holders(), store, folds = folds)
+            val newer = Newer(store)
+            suspend fun both() = if (hereFirst) { here.sync(); newer.sync() } else { newer.sync(); here.sync() }
+            val at = "world/$id/files"
+            newer.put("$at/Readme.md", "made up")
+            repeat(3) { both() }
+            val file = File(Platform.dataDir, "$at/Readme.md")
+            when (mine) {
+                "edit" -> file.writeText("edited here")
+                "delete" -> assertTrue(file.delete())
+                "nothing" -> Unit
+                else -> assertTrue(file.renameTo(File(file.parentFile, mine)))
+            }
+            when (theirs) {
+                "edit" -> newer.put("$at/Readme.md", "edited there")
+                "delete" -> newer.items.remove("$at/Readme.md")
+                else -> { newer.items.remove("$at/Readme.md"); newer.put("$at/$theirs", "made up") }
+            }
+            repeat(4) { both() }
+            val held = files(id) to newer.files(id)
+            both()
+            assertEquals(held, files(id) to newer.files(id), "$what: there is always more to say")
+            fun last(does: String, where: String) = when (does) { "edit" -> "edited $where"; "delete", "nothing" -> null; else -> "made up" }
+            val all = held.first.values + held.second.values
+            // Of two edits of one file the later stands, and the other is put aside.
+            if (mine == "edit" && theirs == "edit") assertTrue(all.any { it in listOf("edited here", "edited there") }, what)
+            else for (text in listOfNotNull(last(mine, "here"), last(theirs, "there"))) assertTrue(text in all, "$what: $text is gone, $held")
+            File(Platform.dataDir, "world/$id").deleteRecursively()
+        }
+    }
+
     @Test
     fun aDeckThatDoesNotReadIsNeitherAgreedNorDeleted() = runBlocking {
         val store = Store()
@@ -717,5 +828,24 @@ class SyncRefusalTest {
         withTimeout(10_000) { while (h.builder.dirty) delay(10) }
         repeat(3) { here.sync(); newer.sync() }
         assertEquals(2, h.deps.deckRepository.all().size, "${h.deps.deckRepository.all().map { it.entry.name }}")
+    }
+
+    /** B1094: a seat's conversation that would not read just then was taken for a chat, and sent. */
+    @Test
+    fun aConversationThatDoesNotReadEndsTheSyncAndIsAskedAgain() = runBlocking<Unit> {
+        val h = holders()
+        val file = File(h.ai.files.root, "sessions/made-up-seat.json")
+        file.parentFile.mkdirs()
+        file.writeText("""{"id":"made-up-seat","mode":"${AiSession.MODE_MATCH}","turns":[]}""")
+        val seen = SeenTimes(File(Files.createTempDirectory("seen").toFile(), "seen.json")) { now++ }
+        var fails = 1
+        val local = NeueSyncLocal(h, seen, words = { f ->
+            if (f.name == file.name && fails-- > 0) throw java.io.IOException("made up") else f.readText()
+        })
+        val said = assertFailsWith<SyncException> { local.snapshot() }
+        assertTrue("made-up-seat.json" in said.message.orEmpty(), said.message)
+        assertFalse(seen.knows("ai/sessions/made-up-seat.json"))
+        assertFalse("ai/sessions/made-up-seat.json" in local.snapshot(), "a seat's own stays here")
+        file.delete()
     }
 }

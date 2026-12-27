@@ -19,7 +19,7 @@ use super::Thrown;
 use super::action::{self, DuelAction, Place, Zone};
 use super::effects::card_script::FxTag;
 use super::effects::fx_engine::{self, Chooser, Decision};
-use super::rules;
+use super::rules::{self, Outcome};
 use super::shortcuts::{self, Shortcuts};
 use super::state::{CardInst, DuelState, PileKind, ZoneKind};
 use super::word::Word;
@@ -574,6 +574,19 @@ pub fn field_zone(card: Option<&CardInst>, catalog: &dyn DuelCatalog) -> Option<
     (monster && known(card, catalog)).then_some("A monster can't go in the Field Zone")
 }
 
+/// `DuelVerbs.replaced(s, seat, z)`: the card in a seat's own Field Zone, sent to its owner's GY as another takes its place;
+/// none for any other zone, and where none is there.
+///
+/// # Errors
+///
+/// A zone that names a card the table does not hold.
+pub fn replaced(s: &DuelState, seat: i32, z: &Zone) -> Result<Option<DuelAction>, Thrown> {
+    let there = if z.kind == ZoneKind::Field && z.seat == seat { s.at(z)? } else { None };
+    let Some(uid) = there else { return Ok(None) };
+    let to = Place::pile(s.card_value(uid)?.owner, PileKind::Gy, None);
+    Ok(Some(DuelAction::Move(action::Move { uid, to, pos: None, how: Some(Word::Known("send")), over: false })))
+}
+
 /// `DuelVerbs.known(card, catalog)`: whether a card's kind is known, and not taken for a monster's because the library has no
 /// such card.
 #[must_use]
@@ -635,10 +648,8 @@ pub fn offered(
                 if can_attack(s, seat, uid) {
                     list.push(V::Attack);
                 }
-                if !card.face_up() {
-                    list.push(V::Summon);
-                }
-                list.push(V::Position);
+                // Face-down, it is flipped first: a row that would only say so is none.
+                list.push(if card.face_up() { V::Position } else { V::Summon });
             }
             list.extend([V::Flip, V::Target, V::Grave, V::Banish, V::BanishDown, V::Hand]);
             list.extend([V::DeckTop, V::DeckBottom, V::DeckShuffle]);
@@ -677,7 +688,7 @@ pub fn offered(
             if p.kind != PileKind::Banished {
                 list.extend([V::Banish, V::BanishDown]);
             }
-            if p.kind != PileKind::Deck && kind != CardKind::ExtraMonster {
+            if p.kind != PileKind::Deck {
                 list.extend([V::DeckTop, V::DeckBottom, V::DeckShuffle]);
             }
             if p.kind != PileKind::Extra && extra {
@@ -685,9 +696,12 @@ pub fn offered(
             }
             list.extend([V::Attach, V::Reveal, V::Target]);
         }
+        Some(Place::Under(_)) if card.extra_deck => list.extend([V::Detach, V::Extra, V::Banish]),
         Some(Place::Under(_)) => list.extend([V::Detach, V::Hand, V::Banish, V::DeckTop]),
         _ => {}
     }
+    // No Extra Deck monster goes to a hand or the Deck: their keys send it back to the Extra Deck, and one row says that.
+    list.retain(|v| !card.extra_deck || !matches!(v, V::Hand | V::DeckTop | V::DeckBottom | V::DeckShuffle));
     let mut out = vec![default_verb(s, seat, uid, catalog)];
     if shortcuts.is_some_and(|sc| sc.has(s, seat, uid)) {
         out.push(V::Shortcut);
@@ -752,6 +766,9 @@ pub struct With<'a> {
     pub shortcuts: Option<&'a Shortcuts>,
     /// `effect`: for a Shortcut, which one.
     pub effect: Option<&'a str>,
+    /// `over`: a Field Spell goes over the seat's own, which goes to its owner's GY, as the rules have it (B1192). Asked for by
+    /// a person's own hand and by Ai's typed moves; the app's players and a match are refused as ever.
+    pub over: bool,
 }
 
 const NO_MONSTER_ZONE: &str = "No free Monster Zone";
@@ -774,6 +791,29 @@ pub fn actions(
     let Some(from) = s.place_of(uid) else { return Ok(VerbResult::no("That card has left the duel")) };
     let kind = kind_of(card, catalog);
     let v = if verb == DuelVerb::Default { default_verb(s, seat, uid, catalog) } else { verb };
+    if with.over
+        && kind == CardKind::FieldSpell
+        && !matches!(from, Place::Zone(_))
+        && matches!(
+            v,
+            DuelVerb::Summon
+                | DuelVerb::Special
+                | DuelVerb::Set
+                | DuelVerb::Activate
+                | DuelVerb::Place
+                | DuelVerb::Move
+        )
+        && let Some(first) = replaced(s, seat, &with.zone.unwrap_or(Zone { seat, kind: ZoneKind::Field, index: 0 }))?
+        && let Outcome::Ok(next) = rules::apply(s, &first, Some(seat))?
+    {
+        // The one there gone first, the verb is made on the table that leaves.
+        let mut r = actions(&next, seat, uid, v, catalog, &With { over: false, ..*with }, chooser)?;
+        let lands = |a: &DuelAction| matches!(a, DuelAction::Move(m) if m.uid == uid && matches!(m.to, Place::Zone(z) if z.kind == ZoneKind::Field));
+        if r.actions.iter().any(lands) {
+            r.actions.insert(0, first);
+            return Ok(r);
+        }
+    }
     let owner = card.owner;
     let move_to = |to: Place, pos: Option<CardPosition>, how: &'static str| {
         DuelAction::Move(action::Move { uid, to, pos, how: Some(Word::Known(how)), over: false })
@@ -806,8 +846,12 @@ pub fn actions(
         let fits = match v {
             DuelVerb::Summon | DuelVerb::Special => monster_zone(named.kind) || spellish(kind),
             DuelVerb::Activate => {
-                hand && spellish(kind)
-                    && named.kind == if kind == CardKind::FieldSpell { ZoneKind::Field } else { ZoneKind::Spell }
+                hand && match kind {
+                    CardKind::Spell | CardKind::Trap => named.kind == ZoneKind::Spell,
+                    CardKind::FieldSpell => named.kind == ZoneKind::Field,
+                    // In a Pendulum Zone named, as in the one it finds by itself: put there, and no Chain Link.
+                    _ => pendulum(card, catalog) && named.kind == ZoneKind::Spell && matches!(named.index, 0 | 4),
+                }
             }
             _ => false,
         };
@@ -851,7 +895,7 @@ pub fn actions(
                     VerbResult::no("It is already on the field")
                 }
             } else if spellish(kind) {
-                let named = With { zone, ..With::default() };
+                let named = With { zone, over: with.over, ..With::default() };
                 actions(s, seat, uid, DuelVerb::Activate, catalog, &named, &mut Cancels)?
             } else {
                 let prefer = kind == CardKind::ExtraMonster && link(card, catalog);
@@ -959,7 +1003,7 @@ pub fn actions(
         }
         DuelVerb::Hand => {
             // A card added from the Deck is shown to the other player, as at a table.
-            let search = matches!(from, Place::Pile(p) if p.kind == PileKind::Deck);
+            let search = matches!(from, Place::Pile(p) if p.kind == PileKind::Deck) && !card.extra_deck;
             let mut r = pile_move(card, &from, PileKind::Hand, None, if search { "search" } else { "return" }, None);
             if search && r.problem.is_none() {
                 r.actions.push(DuelAction::Reveal(action::Reveal { seat: owner, uids: vec![uid], to: None }));
@@ -971,7 +1015,7 @@ pub fn actions(
         // Onto the Deck, then the Deck shuffled: one gesture, so its place is never seen.
         DuelVerb::DeckShuffle => {
             let mut r = pile_move(card, &from, PileKind::Deck, None, "shuffle", Some(Place::TOP));
-            if r.problem.is_none() {
+            if r.problem.is_none() && !card.extra_deck {
                 r.actions.push(shuffle(owner));
             }
             r
@@ -1066,6 +1110,13 @@ fn pile_move(
     how: &'static str,
     at: Option<i32>,
 ) -> VerbResult {
+    // An Extra Deck monster sent to the hand or the Deck goes back to the Extra Deck, as the effects' engine puts it. Asked here
+    // and not as a move is folded: a duel played before opens as it was.
+    let back = card.extra_deck && matches!(kind, PileKind::Hand | PileKind::Deck);
+    if back && from.is_pile(PileKind::Extra) {
+        return VerbResult::no("An Extra Deck monster goes to no hand and no Deck");
+    }
+    let (kind, how, at) = if back { (PileKind::Extra, "return", None) } else { (kind, how, at) };
     if from.is_pile(kind) && kind != PileKind::Deck {
         return VerbResult::no("It is already there");
     }

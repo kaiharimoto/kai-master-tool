@@ -57,6 +57,9 @@ class SideCoverage(
         /** More than this share of the field is "most of it". */
         const val MOST = 0.5
 
+        /** By share; those of one share by turn, then by card number: a map's own order is another at every start (B79). */
+        private val AS_THEY_STAND = compareByDescending<Moved> { it.share }.thenBy { it.turn }.thenBy { it.card.value }
+
         /**
          * [deck]'s Side Deck read across [opponents]' plans. [isExtra] places a card for the post-side check (null: not
          * known, so not judged).
@@ -106,8 +109,8 @@ class SideCoverage(
             return SideCoverage(
                 cards = sideCards,
                 deadCopies = sideCards.sumOf { it.dead },
-                outAgainstMost = outShare.filter { (k, v) -> v > MOST && k.first !in sideSet }.map { (k, v) -> Moved(k.first, k.second, v) }.sortedByDescending { it.share },
-                inAgainstMost = inShare.filter { (_, v) -> v > MOST }.map { (k, v) -> Moved(k.first, k.second, v) }.sortedByDescending { it.share },
+                outAgainstMost = outShare.filter { (k, v) -> v > MOST && k.first !in sideSet }.map { (k, v) -> Moved(k.first, k.second, v) }.sortedWith(AS_THEY_STAND),
+                inAgainstMost = inShare.filter { (_, v) -> v > MOST }.map { (k, v) -> Moved(k.first, k.second, v) }.sortedWith(AS_THEY_STAND),
                 unplannedFirst = unplannedFirst,
                 unplannedSecond = unplannedSecond,
                 unplanned = unplanned,

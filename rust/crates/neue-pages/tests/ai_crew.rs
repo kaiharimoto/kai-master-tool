@@ -1,7 +1,7 @@
 //! A crew's start and the editor of what its agents run on: what is said of each choice, why Start waits, what is typed kept to
 //! what may be, and that the person's press begins nothing here and nobody else's could.
 
-mod common;
+use neue_pages_common as common;
 
 use common::ai::{DESK, Made, called, connection, open};
 use common::window::Window;
@@ -60,9 +60,22 @@ fn a_crew_waits_until_it_is_told_what_to_do_within_what() {
     w.typed("9x90000");
     w.hands.lay_out();
     assert!(w.says("9900") && w.says("At most 24 hours."), "four figures and no more: {:?}", w.said());
+    for _ in 0..4 {
+        w.key("backspace");
+    }
+    w.typed("\u{6f4}\u{6f5}");
+    w.hands.lay_out();
+    assert_eq!(w.why_not(WHY), None, "figures of another script are a number too (B1200)");
+    for _ in 0..2 {
+        w.key("backspace");
+    }
+    w.typed("9900");
     w.click("ai:start:kind:1");
-    write(&mut w, "ai:start:dollars", "x.5");
-    assert!(w.says("2.5") && w.has("ai:start:dollars") && !w.has("ai:start:minutes"));
+    write(&mut w, "ai:start:dollars", ",50");
+    assert!(w.says("2,50") && w.says("$2.50"), "what is typed stays, and what it comes to is said: {:?}", w.said());
+    assert!(w.has("ai:start:dollars") && !w.has("ai:start:minutes"));
+    write(&mut w, "ai:start:dollars", "x");
+    assert!(w.says("2,50x") && !w.says("$2.50"), "nothing typed is let go of, or guessed at: {:?}", w.said());
     assert!(w.why_not(WHY).is_some(), "a model whose price is unknown has no budget in dollars");
     w.click("ai:start:kind:2");
     assert!(!w.has("ai:start:dollars"));
@@ -75,7 +88,8 @@ fn a_crew_waits_until_it_is_told_what_to_do_within_what() {
 fn each_preset_says_what_it_may_do() {
     let (mut w, _) = asked();
     write(&mut w, "ai:start:brief", "Read.");
-    let says = "Reads the app and nothing else. Never more than Settings \u{203a} Ai allows.";
+    let says =
+        "Reads the app and nothing else. Never more than Settings \u{203a} Assistant \u{203a} Permissions allows.";
     assert!(w.says(says));
     w.click("ai:start:preset:1");
     assert!(w.mentions("Writes about the open deck and reaches the web") && !w.says(says));
@@ -106,6 +120,7 @@ fn start_begins_nothing_where_nobody_runs_them_and_says_so() {
         .with(|ai: &mut AiState, _| ai.stand(Standing { working: Some("Reading".into()), ..Standing::default() }));
     w.hands.lay_out();
     assert_eq!(w.why_not(WHY).as_deref(), Some("Wait for the answer under way."));
+    assert!(w.says("Wait for the answer under way."), "in words, where a finger has no hover: {:?}", w.said());
     set(&mut w, |ai| ai.connections.clear());
     assert_eq!(w.why_not(WHY).as_deref(), Some("Set up a connection first."));
     assert!(w.says("None set up\u{2026}") || w.says("None set up"), "{:?}", w.said());
@@ -121,7 +136,7 @@ fn what_ai_proposes_only_fills_it_in() {
         Proposal { brief: "Read three lists.".into(), preset: "overnight".into(), minutes: None, dollars: Some(3.5) };
     start::open(&mut w.hands.app, Some(proposal));
     w.hands.lay_out();
-    assert!(w.says("Ai proposes a swarm") && w.says("Read three lists.") && w.says("3.5"));
+    assert!(w.says("Ai proposes a swarm") && w.says("Read three lists.") && w.says("$3.50"));
     w.is_set(&[("tm", "Overnight"), ("tm", "Dollars"), ("tm", "Off")]);
     assert!(made.0.borrow().begun.is_empty());
     w.click("ai:start:cancel");

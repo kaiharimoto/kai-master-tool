@@ -84,6 +84,65 @@ class WebDavStoreTest {
         assertTrue("app password" in e.message.orEmpty())
     }
 
+    // ---- An answer that is no list (B1165), and a server that is busy (B1167) ----------------------------------------------
+
+    private fun says(status: Int, body: String, wait: String? = null) = WebDavStore(
+        HttpClientFactory.create(MockEngine { respond(body, HttpStatusCode.fromValue(status), wait?.let { headersOf("Retry-After", it) } ?: headersOf()) }),
+        "https://cloud.example/dav", "kai", password,
+    )
+
+    @Test
+    fun aPageToSignInOnIsNoEmptyFolder() = runTest {
+        val page = "<html><body>Welcome to our network. <a href=\"/in\">Sign in</a></body></html>"
+        val local = MemoryLocal { 1L }.apply { put("ai/MEMORY.md", "notes") }
+        val e = assertFailsWith<SyncException> { SyncEngine(says(200, page), local, "a", "A", { 10L }).run(SyncState("a")) }
+        assertTrue("sign-in page" in e.message.orEmpty(), e.message)
+        assertFailsWith<SyncException>("nor is it a server to keep") { says(200, page).test() }
+        assertFailsWith<SyncException> { says(200, "").list("devices") }
+        // A server that says 200 of a list all the same is one that worked until now.
+        val list = """<D:multistatus xmlns:D="DAV:"><D:response><D:href>/dav/NeueMasterTool/devices/a.json</D:href></D:response></D:multistatus>"""
+        assertEquals(listOf("a.json"), says(200, list).list("devices"))
+    }
+
+    @Test
+    fun aBusyServerIsSaidToBeTriedAgainAndIsLeftAloneForAsLongAsItAsks() = runTest {
+        for ((code, wait) in listOf(429 to "120", 503 to null)) {
+            val e = assertFailsWith<SyncException> { says(code, "", wait).list("devices") }
+            assertTrue(e.message.orEmpty().endsWith("Sync will try again in a few minutes."), e.message)
+            assertEquals(wait?.let { 120_000L }, e.waitMs)
+            val tried = assertFailsWith<SyncException> { says(code, "", wait).test() }.message.orEmpty()
+            assertTrue(tried.endsWith(" Try again in a few minutes.") && "Sync will" !in tried, tried)
+        }
+    }
+
+    /** B1230: 207 said of what is no whole list was an empty folder too, and the other device's news was missed by a sync that went well. */
+    @Test
+    fun aListThatIsNotWholeIsNoEmptyFolder() = runTest {
+        val own = "/dav/NeueMasterTool/devices/"
+        fun of(at: String, more: String = "") = "<d:response><d:href>$at</d:href>$more</d:response>"
+        val whole = """<?xml version="1.0"?><d:multistatus xmlns:d="DAV:">${of(own)}${of(own + "a.json")}${of(own + "b.json")}</d:multistatus>"""
+        assertEquals(listOf("a.json", "b.json"), says(207, whole).list("devices"))
+        val cut = (0 until whole.length).filter { n -> runCatching { says(207, whole.take(n)).list("devices") }.isSuccess }
+        assertEquals(emptyList(), cut, "cut off after so many characters it is taken for a list")
+        for ((n, list) in listOf("", "<html>Sign in</html>", "<html>multistatus</html>").withIndex()) for (code in listOf(200, 207)) {
+            assertFailsWith<SyncException>("$code, $n") { says(code, list).list("devices") }
+        }
+        // The folder's own answer in the list: that it may not be read, or that the disk is full, is not that it is empty.
+        fun self(status: String) = """<d:multistatus xmlns:d="DAV:">${of(own, status)}</d:multistatus>"""
+        for ((code, words) in listOf(403 to "permissions", 507 to "out of space", 503 to "will try again", 500 to "(500)")) {
+            val e = assertFailsWith<SyncException>("$code") { says(207, self("<d:status>HTTP/1.1 $code No</d:status>")).list("devices") }
+            assertTrue(words in e.message.orEmpty(), e.message)
+        }
+        // One of its properties it has not, as every server says of a folder's length.
+        val none = "<d:propstat><d:prop><d:getcontentlength/></d:prop><d:status>HTTP/1.1 404 Not Found</d:status></d:propstat>"
+        for (empty in listOf(self(none), self("<d:status>HTTP/1.1 404 Not Found</d:status>"), """<multistatus xmlns="DAV:"/>""")) {
+            assertEquals(emptyList(), says(207, empty).list("devices"))
+        }
+        // An address whose mark names its own namespace.
+        val named = """<D:multistatus xmlns:D="DAV:"><D:response><D:href xmlns:D="DAV:">${own}a.json</D:href></D:response></D:multistatus>"""
+        assertEquals(listOf("a.json"), says(207, named).list("devices"))
+    }
+
     // ---- Where the password goes (B665) ------------------------------------------------------------------------------------
 
     private fun at(address: String, client: HttpClient = HttpClientFactory.create(engine)) = WebDavStore(client, address, "kai", password)

@@ -4,13 +4,13 @@
 //!
 //! `NEUE_BUILDER_ASKED=<folder>` asks the scripts of that folder in place of the committed ones.
 
-mod common;
+use neue_pages_common as common;
 
 use std::fs;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use common::steps::{Asked, Plays, Steps, difference, place};
+use common::steps::{Asked, LOWER, Plays, Steps, by_fingers, difference, place};
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::present::{modules, present_codec};
 use neue_pages::menus::Ask;
@@ -70,6 +70,8 @@ fn made(id: &str) -> bool {
 
 impl Played {
     fn of(asked: &Asked, script: &Value) -> Self {
+        // Places in Settings as Kotlin says them (B950).
+        neue_pages::places::as_the_studio(true);
         let mut on = Steps::of(asked, script, 3048, ["06", "Present"], |app| {
             let root = app.folder.as_ref().expect("a folder").file_path("present").expect("a folder");
             fs::create_dir_all(&root).expect("a folder");
@@ -376,4 +378,11 @@ fn a_talk_is_made_as_on_kotlin_s_page() {
     let told: Vec<String> =
         asked.scripts.iter().filter_map(|script| difference(&mut Played::of(&asked, script), script)).collect();
     assert!(told.is_empty(), "{} of {} scripts differ\n{}", told.len(), asked.scripts.len(), told.join("\n"));
+}
+
+#[test]
+fn on_a_phone_of_its_real_height_a_finger_reaches_all_of_it() {
+    let asked = Asked::read("present");
+    // What a hover says of the notes is no press of a finger's.
+    by_fingers(&asked, &[("present:notes:tip ", LOWER)], |script| Played::of(&asked, script));
 }

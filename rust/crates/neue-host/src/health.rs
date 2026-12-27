@@ -295,9 +295,14 @@ impl Health {
         memory
     }
 
-    /// The app closed as a program should.
-    pub fn closed(&self) {
-        self.log.event(&format!("closed \u{b7} memory {}", self.now()));
+    /// One thing that happened, in the log.
+    pub fn event(&self, words: &str) {
+        self.log.event(words);
+    }
+
+    /// The app closed as a program should, but for what `left` says ([`crate::last::Last::words`]).
+    pub fn closed(&self, left: &str) {
+        self.log.event(&format!("closed{left} \u{b7} memory {}", self.now()));
         held(&self.hours).closing();
     }
 }
@@ -418,7 +423,7 @@ mod tests {
         health.note("study", None);
         health.note("page", Some(&"\u{e9}".repeat(300)));
         health.minute();
-        health.closed();
+        health.closed("");
         let said = lines(&root);
         assert_eq!(said[1], memory, "no frame yet: nothing is said of them");
         assert!(said[2].starts_with("first frame drawn, ") && said[2].ends_with(" ms after its log"), "{}", said[2]);
@@ -471,7 +476,7 @@ mod tests {
         assert_eq!(span(&kept(), 0).2, 10);
         health.minute();
         assert_eq!(span(&kept(), 0).2, 10, "and ten more until the next");
-        health.closed();
+        health.closed("");
         assert_eq!(span(&kept(), 0), ("1.2.3".to_string(), 1, 11));
         assert!(kept().versions[0].first > 0 && kept().versions[0].last >= kept().versions[0].first);
         // The next version counts beside it; a file that does not read is begun again, as Kotlin begins it.

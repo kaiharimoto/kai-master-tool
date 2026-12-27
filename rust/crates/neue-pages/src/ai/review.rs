@@ -181,7 +181,13 @@ pub(crate) fn deck_gone(app: &mut App, id: &str) {
     let only =
         |changes: &[MemoryChange]| !changes.is_empty() && changes.iter().all(|change| its.contains(&change.path));
     if app.held::<AiState>().is_some() {
-        app.with(|ai: &mut AiState, _| ai.under.retain(|under| !only(&under.changes)));
+        app.with(|ai: &mut AiState, _| {
+            ai.under.retain(|under| !only(&under.changes));
+            // A lesson not left yet would list them all as taken out by it.
+            if let Some(lesson) = &mut ai.lesson {
+                lesson.before.said.retain(|path, _| !its.contains(path));
+            }
+        });
     }
     if app.dialog_of::<Review>().is_some_and(|open| only(&open.changes)) {
         app.shut::<Review>();

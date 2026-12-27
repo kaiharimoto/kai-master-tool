@@ -62,10 +62,10 @@ internal actual fun handOffInstaller(installer: File): String? = when (Platform.
         // data folder's lock free, and the installer the files no longer in use.
         val script = File(installer.parentFile, "neue-update.cmd")
         // The keeper is held off meanwhile (the quit file, Unattended.HOLD), and a hung old process is ended after a minute.
-        script.writeText(
+        script.writeBytes(Unattended.cmdFile(
             Unattended.windowsManual(installer.absolutePath, exe, ProcessHandle.current().pid(), DeskLaunch.updateLog().absolutePath, DeskLaunch.quitPath()),
-        )
-        ProcessBuilder("cmd", "/c", script.absolutePath).start()
+        ))
+        DeskLaunch.handOver.begin { DeskLaunch.windowsScript(script).start() }
         DeskLaunch.leave()
     }
     DesktopOs.MAC -> {
@@ -87,10 +87,12 @@ internal actual fun handOffInstaller(installer: File): String? = when (Platform.
                 ),
             )
             script.setExecutable(true)
-            ProcessBuilder("/usr/bin/nohup", "/bin/sh", script.absolutePath)
-                .redirectOutput(ProcessBuilder.Redirect.DISCARD)
-                .redirectError(ProcessBuilder.Redirect.DISCARD)
-                .start()
+            DeskLaunch.handOver.begin {
+                ProcessBuilder("/usr/bin/nohup", "/bin/sh", script.absolutePath)
+                    .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+                    .redirectError(ProcessBuilder.Redirect.DISCARD)
+                    .start()
+            }
             DeskLaunch.leave()
         }
         ProcessBuilder("open", installer.absolutePath).start()

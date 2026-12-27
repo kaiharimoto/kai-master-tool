@@ -2,6 +2,7 @@
 //! cards, else by the cards it is known by, else by name.
 
 use crate::ai::meta::field_builder::similarity;
+use crate::everywhere::ln;
 use crate::kotlin;
 use crate::kotlin::java_hash_map::JavaHashMap;
 use crate::model::card::CardId;
@@ -128,7 +129,7 @@ pub fn weights(current: &[Opponent]) -> JavaHashMap<i32, f64> {
     let n = double_of(current.len());
     let mut weights = JavaHashMap::new();
     for (c, k) in lists {
-        let w = ((n + 1.0) / (double(k) + 0.5)).ln();
+        let w = ln((n + 1.0) / (double(k) + 0.5));
         weights.put(c.0, if w < 0.01 { 0.01 } else { w });
     }
     weights

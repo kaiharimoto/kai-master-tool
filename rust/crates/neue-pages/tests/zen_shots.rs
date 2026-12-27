@@ -3,7 +3,7 @@
 //! hand picked and moved, as the studio's log had it. Linux only: the references are Linux's text.
 #![cfg(target_os = "linux")]
 
-mod common;
+use neue_pages_common as common;
 
 use std::collections::BTreeSet;
 

@@ -39,7 +39,7 @@ pub struct Fault {
 /// `BookMath.FUNCTIONS`, with how many parts each takes.
 const FUNCTIONS: &[(&str, usize)] = &[("frac", 2), ("binom", 2), ("sum", 3), ("sub", 2)];
 
-/// The deepest nesting read. Kotlin runs out of its stack some way past this; the port says so before it does.
+/// `BookMath.DEPTH`: the deepest nesting read.
 const DEPTH: usize = 300;
 
 const OPEN: u16 = 0x28;

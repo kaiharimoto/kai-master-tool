@@ -106,7 +106,7 @@ pub fn attempt(
     known: &[String],
 ) -> Outcome {
     let Some(window) = window.filter(|w| w.open(now)) else {
-        return Outcome::Refused { why: "no pairing window is open", closed: false };
+        return Outcome::Refused { why: NO_WINDOW, closed: false };
     };
     let print = kotlin::lowercase(cert_fingerprint);
     let why = if !is_fingerprint(&print) {
@@ -174,6 +174,14 @@ kotlinx_class! {
         "approvalKey" => pub approval_key: String,
     }
 }
+
+/// `RemotePairing.NO_WINDOW`.
+pub const NO_WINDOW: &str = "no pairing window is open";
+/// `RemotePairing.NOT_TAKEN`: said on the phone the desk did not pair, though it was reached: whoever saw the code may have been
+/// first with it.
+pub const NOT_TAKEN: &str = "The desk did not take this code. Its time may be up, or another phone may have used it. On your \
+     computer, look at the phones listed in Settings › Assistant › Runs & usage › Remote, unpair any that is not yours, then \
+     choose Pair a phone again.";
 
 const JSON: Config = Config { ignore_unknown_keys: true, ..Config::DEFAULT };
 

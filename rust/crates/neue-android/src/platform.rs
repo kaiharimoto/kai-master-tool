@@ -15,6 +15,7 @@ use std::num::NonZeroU32;
 use std::os::fd::IntoRawFd;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::ptr::NonNull;
+use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 use std::sync::{Mutex, OnceLock, PoisonError};
 
@@ -37,6 +38,7 @@ use raw_window_handle::{AndroidDisplayHandle, AndroidNdkWindowHandle, RawDisplay
 // android-activity declares it `extern "Rust"` and calls it by this name, handing the app over.
 #[allow(clippy::no_mangle_with_rust_abi, clippy::needless_pass_by_value)]
 fn android_main(app: AndroidApp) {
+    crate::crashes::app_thread();
     // android-activity would catch a panic here, finish the activity and leave the process, whose next activity would
     // start on what the panic left behind. The hook has kept the crash by now, so the process ends, as Kotlin's does.
     if catch_unwind(AssertUnwindSafe(|| crate::shell::run(&app))).is_err() {
@@ -52,9 +54,16 @@ unsafe extern "C" {
     safe fn _exit(status: c_int) -> !;
 }
 
-/// Whether Back has something of the app's to close (`BackChain.back`): Java hands it to the app only then, and leaves
-/// the system's own back (home, with its preview) otherwise, as Kotlin's `MainActivity` enables its callback.
+/// Whether Back has something of the app's to close (`BackChain.back`): Java hands it to the app only then, and the
+/// app goes behind what was there before it otherwise, kept as it is.
 pub static WANTS_BACK: AtomicBool = AtomicBool::new(false);
+
+/// How often Back was pressed while it was the app's, and the app has not closed anything for it yet: by its key, or by Android 16's
+/// own asking, which sends none. One road for both, so that no press closes two things.
+pub static BACK_PRESSED: AtomicI32 = AtomicI32::new(0);
+
+/// Android asked for the page to be drawn anew, and waits to hear that it is (`NeueActivity.surfaceRedrawNeededAsync`).
+pub static REDRAW: AtomicBool = AtomicBool::new(false);
 
 /// The system bars' and the cutout's insets, left, top, right and bottom, then the soft keyboard's height, in pixels.
 pub static INSETS: [AtomicI32; 5] =
@@ -82,6 +91,13 @@ pub fn wake() {
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_rs_neue_preview_NeueActivity_wantsBack(_env: *mut c_void, _class: *mut c_void) -> u8 {
     u8::from(WANTS_BACK.load(Ordering::SeqCst))
+}
+
+/// `NeueActivity.backPressed()`.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_rs_neue_preview_NeueActivity_backPressed(_env: *mut c_void, _class: *mut c_void) {
+    BACK_PRESSED.fetch_add(1, Ordering::SeqCst);
+    wake();
 }
 
 /// `NeueActivity.insetsChanged(left, top, right, bottom, ime)`.
@@ -668,14 +684,15 @@ pub extern "system" fn Java_rs_neue_preview_Rust_trim<'local>(
     crate::handed::trim(level);
 }
 
-/// `Rust.reading(on)`: whether anything that reads the screen is on.
+/// `Rust.reading(on, speaks)`: whether anything that reads the screen is on, and whether a person listens to it.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_rs_neue_preview_Rust_reading<'local>(
     _env: EnvUnowned<'local>,
     _class: JClass<'local>,
     on: u8,
+    speaks: u8,
 ) {
-    crate::reader::reading(on != 0);
+    crate::reader::reading(on != 0, speaks != 0);
 }
 
 /// `Rust.pinnable(supported)`: whether the launcher can pin a shortcut.
@@ -790,21 +807,51 @@ pub fn zone_ahead(at: i64) -> i64 {
     .unwrap_or(0)
 }
 
-/// AccessKit's adapter on the view `app`'s activity draws its page in (`NeueActivity.page()`), asking `wanted` for the page and
+/// What makes the adapter on the view it is handed.
+type Makes = Box<dyn FnOnce(&mut Env<'_>, &JObject<'_>)>;
+
+thread_local! {
+    /// What [`Java_rs_neue_preview_Rust_reads`] is to do on this thread, which asked for it just before.
+    static MAKES: RefCell<Option<Makes>> = const { RefCell::new(None) };
+}
+
+/// `Rust.reads(page)`: from inside a call of Java's the APK's own classes are found, as AccessKit's has to be.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_rs_neue_preview_Rust_reads<'local>(
+    mut env: EnvUnowned<'local>,
+    _class: JClass<'local>,
+    page: JObject<'local>,
+) {
+    env.with_env(|env| -> jni::errors::Result<()> {
+        if let Some(makes) = MAKES.take() {
+            makes(env, &page);
+        }
+        Ok(())
+    })
+    .resolve::<LogErrorAndDefault>();
+}
+
+/// AccessKit's adapter on the view `app`'s activity draws its page in (`NeueActivity.reads()`), asking `wanted` for the page and
 /// handing `kept` what is asked of it, both on Android's own thread.
 pub fn reads(
     app: &AndroidApp,
     wanted: impl accesskit::ActivationHandler + Send + 'static,
     kept: impl accesskit::ActionHandler + Send + 'static,
 ) -> Result<InjectingAdapter, String> {
+    let made = Rc::new(RefCell::new(None));
+    let to = Rc::clone(&made);
+    MAKES.set(Some(Box::new(move |env, page| {
+        *to.borrow_mut() = Some(InjectingAdapter::new(env, page, wanted, kept));
+    })));
     let vm = JavaVM::singleton().map_err(|why| format!("no Java VM: {why}"))?;
-    vm.attach_current_thread(|env| -> jni::errors::Result<InjectingAdapter> {
+    vm.attach_current_thread(|env| -> jni::errors::Result<()> {
         // SAFETY: the activity's global reference, as in `ask`.
         let activity = unsafe { JObject::from_raw(env, app.activity_as_ptr().cast()) };
-        let view = env.call_method(&activity, jni_str!("page"), jni_sig!("()Landroid/view/View;"), &[])?.l()?;
-        Ok(InjectingAdapter::new(env, &view, wanted, kept))
+        env.call_method(&activity, jni_str!("reads"), jni_sig!("()V"), &[])?;
+        Ok(())
     })
-    .map_err(|why: jni::errors::Error| why.to_string())
+    .map_err(|why: jni::errors::Error| why.to_string())?;
+    made.take().ok_or_else(|| "the adapter was not made".to_owned())
 }
 
 /// `NeueActivity.ask(what, first, second)` on the activity `app` is: a picker, the camera, a document to write or the

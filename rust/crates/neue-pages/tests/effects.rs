@@ -1,7 +1,7 @@
 //! The Effects app pressed as a window presses it (`EffectsApp.kt`, `EffectsViews.kt`): what of the open deck there is to write,
 //! the library's warnings accepted and taken back, a file that does not read left as it is, and nothing asked for by a press.
 
-mod common;
+use neue_pages_common as common;
 
 use std::fs;
 use std::path::PathBuf;

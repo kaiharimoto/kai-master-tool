@@ -6,6 +6,7 @@
 //!
 //! Parity lane: `field-lists`.
 
+use crate::everywhere::ln;
 use crate::json::{self, Element, Object};
 use crate::kotlin;
 use crate::model::card::CardId;
@@ -394,5 +395,5 @@ pub fn placement_weight(placement: &str) -> f64 {
 #[must_use]
 pub fn size_weight(players: Option<i32>) -> f64 {
     let n = players.unwrap_or(32).max(4);
-    (f64::from(n).ln() / 64f64.ln()).clamp(0.4, 1.8)
+    (ln(f64::from(n)) / ln(64.0)).clamp(0.4, 1.8)
 }

@@ -154,7 +154,7 @@ object SyncMerges {
      * that ending (a world's files, a skill's) is theirs, and a guide's original is kept because it does not read.
      */
     fun reads(path: String, rule: ConflictRule, bytes: ByteArray): Boolean {
-        val own = path.endsWith(".json") && !path.startsWith("world/") && !path.startsWith("ai/skills/") && !path.startsWith("${Sync.GUIDE_RECOVERY}/")
+        val own = path.endsWith(".json") && SyncPlan.judged(path)
         if (rule == ConflictRule.KEEP_BOTH || rule == ConflictRule.NEWER && !own) return true
         val text = runCatching { bytes.decodeToString(throwOnInvalidSequence = true) }.getOrNull() ?: return false
         return when (rule) {

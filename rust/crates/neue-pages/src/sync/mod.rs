@@ -13,14 +13,20 @@ mod shelf;
 mod stores;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+pub(crate) use tests::app as app_in;
 mod window;
 
 pub use centre::*;
 
+use crate::shell::App;
+use neue_core::ai::unanswered;
 use neue_core::sync::own_place::OwnPlace;
 use neue_core::sync::sync::{SyncError, SyncReport, SyncStore};
 use neue_core::sync::sync_engine::{ManifestCache, SyncEngine};
 use neue_profile::DataRoot;
+
+use crate::shell::BookLock;
 
 use art::Art;
 use copies::Copies;
@@ -39,7 +45,7 @@ pub(crate) fn meet_afresh(library: &neue_store::Database) -> Result<(), String> 
 
 /// A start on the Kotlin app's own data: what that app agreed with the place it synced to is taken over with the library
 /// it was made for, so that this device goes on as the one it was, and a deck deleted since its last sync stays deleted.
-/// Whether there was anything to take.
+/// Whether there was anything to take. What the app was about to delete as it ended is looked at too ([`memory::began`]).
 ///
 /// Called once the data is kept and before anything syncs; again, it does nothing. Where the agreement does not hold, or could
 /// not be taken, the place is met afresh, as by a new device that deletes nothing.
@@ -48,7 +54,22 @@ pub(crate) fn meet_afresh(library: &neue_store::Database) -> Result<(), String> 
 ///
 /// It could not be read or written down.
 pub fn take_over(root: &DataRoot, library: &neue_store::Database) -> Result<bool, String> {
+    let _ = memory::began(root, library, |path| items::is_here(root, library, path));
     if root.taken() { memory::take_over(root, library) } else { Ok(false) }
+}
+
+/// What a question before a deletion adds while sync is on (`SyncPrefs.deletesToo`): the other devices delete it too at
+/// their next sync, which "removed from this computer" alone denies (B1036). Nothing while it is off.
+pub(crate) fn deletes_too(app: &App) -> &'static str {
+    if on(app) { " Sync is on: it is deleted on your other devices too." } else { "" }
+}
+
+/// Whether another device wrote what is kept at `path` last, going by the word it has of when it `changed`; or while a sync is on its
+/// way may have, where nothing is known of it yet. It reads the disk.
+pub(crate) fn elsewhere(app: &App, path: &str, changed: i64) -> bool {
+    let agreed = app.folder.as_ref().and_then(memory::last_synced);
+    let known = agreed.filter(|agreed| agreed.items.0.iter().any(|(at, _)| at == path));
+    known.map_or_else(|| running(app), |agreed| unanswered::elsewhere(&agreed, path, changed))
 }
 
 /// Whose sync it is.
@@ -62,6 +83,8 @@ struct Who<'a> {
     /// The app's version.
     version: &'a str,
     clock: seen::Clock,
+    /// The app's one writer of guide books at a time.
+    books: &'a BookLock,
 }
 
 /// One sync with `place`, which is known here as `at`: what `SyncCenter.run` does on its own thread. What it agreed is kept
@@ -75,7 +98,7 @@ fn run_once(
     window: &dyn Window,
     known: Option<&mut ManifestCache>,
 ) -> (Result<SyncReport, SyncError>, Changed, usize, Art, Vec<String>) {
-    let items = match Items::new(window, who.root, who.version, std::rc::Rc::clone(&who.clock)) {
+    let items = match Items::new(window, who.root, who.version, std::rc::Rc::clone(&who.clock), who.books) {
         Ok(items) => items,
         Err(why) => return (Err(why), Changed::new(), 0, Art::default(), Vec::new()),
     };
@@ -112,8 +135,9 @@ fn met(
     let set_aside = memory::aside(who.root).map_err(SyncError::Said)?;
     let mut state = memory::read(who.root, at, &mark, who.switched);
     let agreed = state.items.clone();
-    if memory::resume(who.root, &mut state, at, &mark) {
-        items.agrees.replace(Some(mark.clone()));
+    if let Some(undone) = memory::resume(who.root, &mut state, at, &mark) {
+        items.undone.replace(undone);
+        items.agrees.replace(Some((mark.clone(), state.last_sync)));
     }
     let stores = Stores::begin(who.root, &state.items).map_err(SyncError::Said)?;
     let afresh = stores.forget_lost(&mut state);

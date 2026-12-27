@@ -62,8 +62,11 @@ class Device:
                 path = said.read().strip()
             what = ["java", home, f"-Djava.io.tmpdir={self.base}/tmp", "-Djava.awt.headless=true", "-Xshare:auto", "-XX:TieredStopAtLevel=1", "-cp", path,
                     "org.junit.runner.JUnitCore", "com.kaiharimoto.neue.stores.FortnightDevice"]
-            with open(f"{self.data}/backups/last-version.txt", "w") as said:
-                said.write("1.3.5")
+            version = f"{self.data}/backups/last-version.txt"
+            # Not where it stands: on a full disk that would take it away and write nothing.
+            if not os.path.exists(version) or open(version).read() != "1.3.5":
+                with open(version, "w") as said:
+                    said.write("1.3.5")
         else:
             env["HOME"] = f"{self.base}/{self.name}"
             env.pop("XDG_DATA_HOME", None)
@@ -133,8 +136,11 @@ class Device:
         for here, _, files in os.walk(self.data):
             for name in files:
                 at = f"{here}/{name}"
-                if os.stat(at).st_mtime_ns < REAL * 1_000_000:
-                    self.stamp(at, now)
+                try:
+                    if os.stat(at).st_mtime_ns < REAL * 1_000_000:
+                        self.stamp(at, now)
+                except FileNotFoundError:
+                    pass  # The library's own journal, gone as it ended a step.
 
     def holds(self, now):
         """Everything that travels, by path, as it is."""

@@ -12,9 +12,6 @@ pub const CTRL: u32 = 0x1000;
 /// Meta, which Kotlin's `DeskKeys.chord` reads as Control.
 pub const META: u32 = 0x1_0000;
 
-/// `KEYCODE_BACK`.
-pub const BACK: i32 = 4;
-
 /// The key's name for Android's key `code`, or none for a key nothing binds.
 pub fn name(code: i32) -> Option<&'static str> {
     const LETTERS: [&str; 26] = [
@@ -76,7 +73,7 @@ mod tests {
             [54, 76, 112, 22, 111, 70].map(name),
             [Some("z"), Some("slash"), Some("delete"), Some("right"), Some("escape"), Some("equals")]
         );
-        assert_eq!(name(BACK), None, "Back is the chain's, never a key of the table");
+        assert_eq!(name(4), None, "Back is the chain's, never a key of the table");
         assert_eq!(name(115), None, "Caps Lock binds nothing");
         assert_eq!(modifiers(CTRL | SHIFT), (true, true, false));
         assert_eq!(modifiers(META | ALT), (true, false, true));

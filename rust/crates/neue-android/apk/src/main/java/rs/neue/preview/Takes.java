@@ -33,6 +33,17 @@ final class Takes {
     static final int RELEASED = 7;
     static final int SILENCED = 8;
 
+    /**
+     * The walk's alone, in a debug build: in place of what the camera sees and the microphone hears, a flash and a click at the same moment
+     * every two seconds, by which the two are held together in the video.
+     */
+    static volatile boolean beats;
+
+    /** Whether the moment {@code nanos} is within {@code lasts} of a beat's beginning, both in nanoseconds. */
+    static boolean beat(long nanos, long lasts) {
+        return Math.floorMod(nanos, 2_000_000_000L) < lasts;
+    }
+
     /** What waits for the person's word on a permission. */
     private static final class Waiting {
         final long number;
@@ -66,8 +77,21 @@ final class Takes {
     }
 
     static String why(Throwable e) {
-        String said = e.getMessage();
-        return said != null && !said.isEmpty() ? said : e.getClass().getSimpleName();
+        String said = words(e);
+        return said != null ? said : "it gave no reason";
+    }
+
+    /**
+     * What an error says of itself, or null ({@code TakeNames.words}). The name of its class is no word for a person, nor is that of the error
+     * it was made from, which stands in its message where it was given none.
+     */
+    static String words(Throwable e) {
+        String said = e.getMessage() == null ? "" : e.getMessage().trim();
+        Throwable cause = e.getCause();
+        if (cause != null && said.equals(cause.toString().trim())) {
+            return words(cause);
+        }
+        return said.isEmpty() ? null : said;
     }
 
     /** {@code first} is what, its number and its figures; {@code words} a device's name, or a video's file. */

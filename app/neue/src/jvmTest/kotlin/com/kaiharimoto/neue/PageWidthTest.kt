@@ -44,6 +44,7 @@ import com.kaiharimoto.mastertool.core.prep.PrepEvent
 import com.kaiharimoto.mastertool.core.prep.TestStats
 import com.kaiharimoto.mastertool.core.ydk.YdkDocument
 import com.kaiharimoto.neue.kit.LocalPhone
+import com.kaiharimoto.neue.kit.LocalTouchFirst
 import com.kaiharimoto.neue.pages.BoardGroups
 import com.kaiharimoto.neue.pages.DecksPage
 import com.kaiharimoto.neue.pages.FormatPage
@@ -227,5 +228,29 @@ class PageWidthTest {
             assertTrue(cards.all { (x, wide) -> abs(wide - cards[0].second) <= 2 && x + wide <= dp }, "$dp: $cards")
             assertTrue(onNodeWithText("Extra Deck 15").fetchSemanticsNode().size.width > 60, "$dp: the switch")
         }
+    }
+
+    /** On an upright tablet More stood on the tags, and neither could be read (B968). */
+    @Test
+    fun aTabletsMoreStandsBesideTheTags() = runComposeUiTest {
+        val h = TestHolders.make(scope)
+        // An Extra Deck of its own kinds, and nothing but monsters: tags of its own.
+        runBlocking { h.deps.deckRepository.saveImported("marsh", "Marsh Choir", YdkDocument(Deck(main = List(40) { CardId(14558127) }, extra = List(15) { CardId(86066372) }))) }
+        waitUntil(timeoutMillis = 5_000) { h.builder.index.size > 0 }
+        setContent {
+            CompositionLocalProvider(LocalDensity provides Density(0.5f, 1.3f), LocalTouchFirst provides true) {
+                NuTheme(NuLook.LIGHT) { Box(Modifier.width(720.dp).height(1_000.dp)) { DecksPage(h.deps, h.builder, h.neue, 0, h.ai) } }
+            }
+        }
+        waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("Marsh Choir").fetchSemanticsNodes().isNotEmpty() }
+        waitForIdle()
+        val more = onNodeWithText("More", substring = true).getUnclippedBoundsInRoot()
+        // The words themselves: the row is one thing to a screen reader.
+        val tags = listOf("Monster-heavy", "Link").flatMap { tag ->
+            val all = onAllNodesWithText(tag, useUnmergedTree = true)
+            all.fetchSemanticsNodes().indices.map { all[it].getUnclippedBoundsInRoot() }
+        }
+        val inRow = tags.filter { it.top < more.bottom && it.bottom > more.top }
+        assertTrue(inRow.isNotEmpty() && inRow.all { it.right <= more.left || it.left >= more.right }, "$inRow beside $more")
     }
 }

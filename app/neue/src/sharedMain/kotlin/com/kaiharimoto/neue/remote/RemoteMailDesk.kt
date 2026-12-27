@@ -1,8 +1,10 @@
 package com.kaiharimoto.neue.remote
 
+import com.kaiharimoto.mastertool.core.ai.remote.RemoteDevice
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteDevices
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteFeed
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteMail
+import com.kaiharimoto.mastertool.core.ai.remote.RemoteMessage
 import com.kaiharimoto.mastertool.core.ai.swarm.SwarmFeed
 import com.kaiharimoto.mastertool.core.ai.swarm.keep.KeepJournal
 import com.kaiharimoto.mastertool.core.ai.swarm.keep.KeeperCalibration
@@ -48,16 +50,34 @@ internal suspend fun AiState.remoteMailDesk(now: Long = System.currentTimeMillis
         val replies = if (big) emptyList() else RemoteMail.readReplies(MailSeal.open(files.read(path), path, identity.fingerprint))
         val answered = replies.map { it.seq }.toSet()
         // A letter already answered (seen again at a later sync) is answered once.
-        val fresh = mine.filter { it.letter.seq !in answered }.map { j ->
-            val m = j.message
-            val said = if (m == null) "Refused: ${j.refusal}" else runCatching { withContext(Dispatchers.Main) { desk.apply(device, m) } }.fold({ it }, { "Not done: ${it.message}" })
-            RemoteMail.Reply(j.letter.seq, now, m != null && !said.startsWith("Not done"), said)
+        val fresh = lettersDone(device, mine.filter { it.letter.seq !in answered }, now, { RemoteDevices.read(files.read(RemoteDevices.PATH)) }) { m ->
+            withContext(Dispatchers.Main) { desk.apply(device, m) }
         }
         if (fresh.isNotEmpty()) {
             files.write(path, MailSeal.seal(identity, path, RemoteMail.writeReplies(replies + fresh)), whole = true)
             if (h.sync.prefs.auto) h.sync.syncNow(quiet = true)
         }
     }
+    // How far the work has come goes with the next sync there is, and calls none.
+    showPhones(desk, identity, now, whole = false)
+}
+
+/**
+ * Before each sync, and each look whether one is needed: where the desk is another than it was at the last, what its phones are shown is
+ * written, so that this sync carries it. At rest nothing else would say so (B1190). It asks no network. Unless [whole], how far the work
+ * has come is no news ([RemoteMail.feedRests]): it would call a sync of its own.
+ */
+internal suspend fun AiState.remoteTells(whole: Boolean, now: Long = System.currentTimeMillis()) {
+    if (!crews.here || !h.neue.prefs.ai.enabled || RemoteDevices.read(files.read(RemoteDevices.PATH)).isEmpty()) return
+    val desk = RemoteDesk(this)
+    val words = RemoteFeed.encode(withContext(Dispatchers.Main) { desk.feed() })
+    if (!whole && RemoteMail.feedRests(remoteSaid, words, now)) return
+    showPhones(desk, withContext(Dispatchers.IO) { RemoteServer.identity(SecretStore::get, SecretStore::put, "Neue Master Tool") }, now, whole)
+    remoteSaid = words
+}
+
+/** What every phone is shown, written only where it says something else than what stands there sealed (B1190). */
+private suspend fun AiState.showPhones(desk: RemoteDesk, identity: DeskCertificate.Made, now: Long, whole: Boolean) {
     // The feed is written only while Ai is on: off, the phone is shown nothing of it.
     if (!h.neue.prefs.ai.enabled) return
     // Heavy Swarm's part of the sealed feed is read fresh, off the frame thread (the X.4 review): never the last one the
@@ -65,7 +85,11 @@ internal suspend fun AiState.remoteMailDesk(now: Long = System.currentTimeMillis
     val feed = withContext(Dispatchers.Main) { desk.feed() }.let { f ->
         if (h.neue.prefs.ai.heavySwarm && h.swarmStarted) f.copy(swarm = SwarmFeed.decode(SwarmFeed.encode(h.swarm.feed()))) else f
     }
-    files.write(RemoteMail.FEED, MailSeal.seal(identity, RemoteMail.FEED, RemoteFeed.encode(feed)), whole = true)
+    suspend fun put(path: String, words: String, stands: (String?) -> Boolean) = withContext(Dispatchers.IO) {
+        val there = if (files.file(path).length() > PhoneRemote.SYNCED_MOST) null else MailSeal.open(files.read(path), path, identity.fingerprint)
+        if (!stands(there)) files.write(path, MailSeal.seal(identity, path, words), whole = true)
+    }
+    RemoteFeed.encode(feed).let { words -> put(RemoteMail.FEED, words) { if (whole) RemoteMail.feedStands(it, words, now) else RemoteMail.feedRests(it, words, now) } }
     // Heavy Swarm's journal in sealed pages (Phase X, X.md §5.7): 50 entries a page, the newest 400; each file one writer.
     if (h.neue.prefs.ai.heavySwarm && h.swarmStarted) {
         val swarm = h.swarm
@@ -75,9 +99,30 @@ internal suspend fun AiState.remoteMailDesk(now: Long = System.currentTimeMillis
             val standing = KeepJournal.standing(all)
             val rows = KeepJournal.decisions(all).map { e -> SwarmFeed.row(e, KeeperCalibration.of(e).id, e.n in reversed, standing[e.draft]) }
             SwarmFeed.pages(rows).forEachIndexed { k, page ->
-                val path = SwarmFeed.pagePath(c, k)
-                files.write(path, MailSeal.seal(identity, path, SwarmFeed.encodePage(page)), whole = true)
+                val words = SwarmFeed.encodePage(page)
+                put(SwarmFeed.pagePath(c, k), words) { it == words }
             }
         }
     }
+}
+
+/**
+ * [judged], one phone's, each done by [apply] in order, and what is said of each. The phone is looked for among [paired]
+ * again before each, as the line asks before each message: one unpaired meanwhile has no more of its letters done.
+ */
+internal suspend fun lettersDone(
+    device: RemoteDevice,
+    judged: List<RemoteMail.Judged>,
+    now: Long,
+    paired: suspend () -> List<RemoteDevice>,
+    apply: suspend (RemoteMessage) -> String,
+): List<RemoteMail.Reply> = judged.map { j ->
+    val m = j.message
+    val here = m == null || paired().any { it.fingerprint == device.fingerprint && it.approvalKey == device.approvalKey }
+    val said = when {
+        m == null -> "Refused: ${j.refusal}"
+        !here -> "Refused: this phone is not paired with the desk"
+        else -> runCatching { apply(m) }.fold({ it }, { "Not done: ${it.message}" })
+    }
+    RemoteMail.Reply(j.letter.seq, now, m != null && here && !said.startsWith("Not done"), said)
 }

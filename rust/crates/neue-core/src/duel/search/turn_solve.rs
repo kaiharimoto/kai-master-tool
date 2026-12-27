@@ -47,7 +47,7 @@ pub fn refusal(game: &DuelGame, seat: i32) -> Option<String> {
     let s = &game.state;
     if s.conceded.is_some() || s.seats.iter().any(|x| x.lp <= 0) {
         Some("The duel is over.".to_string())
-    } else if s.active != seat {
+    } else if s.active != seat || s.seat(seat).is_err() {
         Some("It is not that seat's turn: a turn is solved by the player whose turn it is.".to_string())
     } else if s.phase != DuelPhase::Main1 && s.phase != DuelPhase::Main2 {
         Some(format!("A turn is solved from a Main Phase: it is the {} Phase.", phase_label(s.phase)))
@@ -65,6 +65,17 @@ pub fn refusal(game: &DuelGame, seat: i32) -> Option<String> {
 pub fn fork(game: &DuelGame, seat: i32, knows: &str) -> DuelGame {
     let src = DuelFork::source(game, seat, knows).expect("a view of the duel");
     DuelFork::table(&src, game.header.seed ^ FORK_SALT, &format!("solve-{}", game.header.id))
+}
+
+/// `nothing(complete)`: said where the line has no step in it: every line was searched, or the search was cut short before it
+/// found a better one.
+#[must_use]
+pub fn nothing(complete: bool) -> &'static str {
+    if complete {
+        "Nothing is worth doing: end the turn as it stands."
+    } else {
+        "The search was cut short before it found anything better than ending the turn as it stands."
+    }
 }
 
 /// `solve(game, seat, kit, knows, budget, by, value, answers, cancelled)`, the search's settings given whole: none when

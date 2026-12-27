@@ -4,6 +4,7 @@
 use std::collections::VecDeque;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread;
+use std::time::Duration;
 
 type Job = Box<dyn FnOnce() + Send>;
 
@@ -56,6 +57,14 @@ impl Keeper {
     pub fn done(&self, job: impl FnOnce() + Send + 'static) {
         self.put(job);
         self.settle();
+    }
+
+    /// [`Self::settle`], for `most` at the longest. Whether all of it is done.
+    pub fn settle_within(&self, most: Duration) -> bool {
+        let held = self.held();
+        let put = held.put;
+        let waited = self.0.done.wait_timeout_while(held, most, |held| held.done < put);
+        !waited.unwrap_or_else(PoisonError::into_inner).1.timed_out()
     }
 
     /// Until all that was handed over so far is done.
