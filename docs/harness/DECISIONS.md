@@ -1733,3 +1733,9 @@ decisions are at the top of each section, each with its date (UTC).
   - The Rust app itself shows a person those system's words where it should say that the browser did not answer (`socket::connect`, by `take_hold`). It is to be B1363, Rust alone, once the pause is over.
   - **"Kotlin reads what Rust wrote" had run in none of the five runs**: it waits for all four systems. Asked here instead: the four databases (Linux, Windows and Apple silicon of the ninth run, the Intel Mac's of the
     seventh) are the same bytes, and the release's own Kotlin code reads each (`RustExchangeTest`, 4 of 4).
+- **27 December, 14:06 UTC. 1.3.7 / 1.5.13, the sync release, is out**, from 75bf0b3e0, where `main` now is. The tenth run (52092701396) was green whole at its first attempt: 22 of 22 jobs with every step, "Kotlin
+  reads what Rust wrote" among them. `neue-v1.3.7` has its four installers and `v1.5.13` its APK; `/releases/latest` is v1.5.13.
+  - The lead's own script held it for a moment: it asked for 21 green jobs, and a run that is whole has 22. It asks for 22 now. For the next release: a job that waits for the others is counted too.
+  - The rule stood to the end: kai was asked whether to publish without one clean run, had not answered, and it was not done.
+  - All else stays paused until Monday 28 December, 18:00 UTC, by kai's word. The word promised to the sessions that wait for this release goes out then, since a message would wake them now.
+  - Next, in this order: how many sessions kai wants this week; then what 1.3.8 waits for (B1357, and reviewer C's join); then what waits for the release's own files (the update from 1.3.6 first).
