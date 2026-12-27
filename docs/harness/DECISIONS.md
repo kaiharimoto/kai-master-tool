@@ -1721,3 +1721,8 @@ decisions are at the top of each section, each with its date (UTC).
   - From the fifth tree (48d8b8c82) to the ninth nothing has changed but tests of the Rust app, nine files. On that same app every system has been green whole at least once: Linux in all four runs, Windows
     in the fifth, sixth and eighth, the Apple silicon Mac in the fifth, the Intel Mac in the seventh. No one run has had all of them.
   - Whether that is enough to publish is asked of kai, who has been told that 1.3.7 goes only when every check of a run has passed. Until there is an answer the rule stands.
+- **27 December, 07:05 UTC. The eighth run's Intel Mac fell too**, by `a_campaign_the_app_was_ended_under_goes_on_to_a_keep`: the test that B481 makes fall about once in two hundred runs. This tree's
+  log does not print the journal, so that it was B481 is likely and not shown. B481 is in both apps of 1.3.7 / 1.5.13, as in the releases before, and mended in both on this line, for 1.3.8.
+  - On the 26th it was decided that the test is loosened for it as soon as there is a sixth tree. The sixth, seventh and eighth went without it: the lead's omission. It is in now (2da948c4f, by reviewer B), and
+    nothing else: such a Keep may wait for its line where its campaign was stopped first. On this line the test stays strict.
+  - The ninth tree is therefore **f07c00a30**, da1f0ec06 and that test, laid now. kai's answer to the question above is still awaited.
