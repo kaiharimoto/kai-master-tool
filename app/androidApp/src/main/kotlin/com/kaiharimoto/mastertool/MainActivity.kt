@@ -64,6 +64,7 @@ import com.kaiharimoto.mastertool.ui.Exported
 import com.kaiharimoto.mastertool.ui.ImportedFile
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.NeueRoot
+import com.kaiharimoto.neue.Page
 import com.kaiharimoto.neue.platform.MAX_PICTURE_SIDE
 import com.kaiharimoto.neue.platform.HandedFile
 import com.kaiharimoto.neue.platform.PickedFile
@@ -76,7 +77,6 @@ import com.kaiharimoto.neue.platform.sharedFile
 import com.kaiharimoto.mastertool.core.data.DatabaseFactory
 import com.kaiharimoto.neue.platform.QrScan
 import com.kaiharimoto.neue.makeHolders
-import com.kaiharimoto.neue.takeOpenedDeck
 import com.kaiharimoto.neue.update.NeueUpdates
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -398,7 +398,6 @@ class MainActivity : ComponentActivity(), DeckFileAccess {
                     }
                 }
                 LaunchedEffect(h) {
-                    h.updates.beforeInstaller = h::keepAll
                     if (companionAsked) {
                         companionAsked = false
                         h.neue.openCompanion()
@@ -456,7 +455,8 @@ class MainActivity : ComponentActivity(), DeckFileAccess {
                 // A deck opened from another app, once the builder is there to take it.
                 LaunchedEffect(h) {
                     if (incoming != null) {
-                        h.takeOpenedDeck()
+                        h.neue.page = Page.BUILDER
+                        h.builder.importFromFile()
                     }
                 }
                 Box(
@@ -558,7 +558,12 @@ class MainActivity : ComponentActivity(), DeckFileAccess {
     override fun onStop() {
         super.onStop()
         window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        holders?.keepAll()
+        val h = holders ?: return
+        val state = h.builder
+        if (state.unkept()) state.save(quiet = true)
+        // A slide's last edit (B12), and every other debounced save, before the tablet is put away and the app killed
+        // in the background.
+        h.flushOutOfSight()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -573,7 +578,8 @@ class MainActivity : ComponentActivity(), DeckFileAccess {
         incoming = file
         incomingFrom = intent.data?.toString()
         holders?.let { h ->
-            h.takeOpenedDeck()
+            h.neue.page = Page.BUILDER
+            h.builder.importFromFile()
         }
     }
 
@@ -828,17 +834,15 @@ class MainActivity : ComponentActivity(), DeckFileAccess {
     }.getOrNull()
 
     private fun readPicked(uri: Uri, most: Long): PickedFile? = runCatching {
-        val name = displayName(uri) ?: "picture.${runCatching { contentResolver.getType(uri) }.getOrNull()?.substringAfter('/') ?: "jpg"}"
+        val name = displayName(uri) ?: "picture.${contentResolver.getType(uri)?.substringAfter('/') ?: "jpg"}"
         PickedFile(name, handed(uri, most) ?: return null)
     }.getOrNull()
 
-    /** Null where its app says none or no longer lets it be asked: whether the file itself can be read is said by [handed] (B1319). */
-    private fun displayName(uri: Uri): String? = runCatching {
+    private fun displayName(uri: Uri): String? =
         contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
             ?.use { cursor ->
                 if (cursor.moveToFirst()) cursor.getString(0) else null
             }
-    }.getOrNull()
 
     private companion object {
         const val MIME_TYPE = "text/plain"

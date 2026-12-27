@@ -6,7 +6,6 @@ import com.kaiharimoto.mastertool.core.deck.DeckCounts
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
@@ -43,11 +42,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.isShiftPressed
@@ -56,7 +53,6 @@ import androidx.compose.ui.layout.Measurable
 import androidx.compose.ui.layout.MeasureResult
 import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.layout.boundsInWindow
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.node.LayoutModifierNode
@@ -67,7 +63,6 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.dp
 import com.kaiharimoto.mastertool.core.ai.chessy.ChessyPoint
 import com.kaiharimoto.mastertool.core.deck.DeckLenses
@@ -99,7 +94,6 @@ import com.kaiharimoto.mastertool.core.layout.SectionFit
 import com.kaiharimoto.mastertool.core.layout.SectionFitRequest
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.model.DeckSection
-import com.kaiharimoto.mastertool.core.model.UnknownCard
 import com.kaiharimoto.mastertool.core.motion.LeanPose
 import com.kaiharimoto.mastertool.core.motion.ZenArrangement
 import com.kaiharimoto.mastertool.core.motion.ZenFloat
@@ -619,7 +613,6 @@ private fun DeckBody(state: DeckBuilderState, neue: NeueState, drag: NeueDrag, m
         }
         val viewport = remember { floatArrayOf(0f, 0f, 0f, 0f) }
         val carrying = scrolls && drag.held != null
-        val afloat by remember(zen) { derivedStateOf { zen.asleep || zen.deep > 0f } }
         LaunchedEffect(carrying) {
             if (!carrying) return@LaunchedEffect
             val edge = with(density) { AUTOSCROLL_EDGE.toPx() }
@@ -649,7 +642,7 @@ private fun DeckBody(state: DeckBuilderState, neue: NeueState, drag: NeueDrag, m
         }
         Column(
             Modifier.padding(top = lensRow(neue), bottom = bottomSafe).fillMaxSize()
-                .let { if (scrolls) it.onGloballyPositioned { coords -> val b = coords.boundsInWindow(); viewport[0] = b.top; viewport[1] = b.bottom; viewport[2] = b.left; viewport[3] = b.right }.let { on -> if (afloat) on.scrolledUncut(scroll, zen) else on.verticalScroll(scroll) } else it },
+                .let { if (scrolls) it.onGloballyPositioned { coords -> val b = coords.boundsInWindow(); viewport[0] = b.top; viewport[1] = b.bottom; viewport[2] = b.left; viewport[3] = b.right }.verticalScroll(scroll) else it },
             // Immersive: past the page's fixed strip at the top (IMMERSIVE_TOP), whatever
             // height the deck does not need is shared above and below it, so the deck sits
             // in the middle of the screen (kai, 1.0.12: all of it above was too much).
@@ -696,22 +689,6 @@ private fun DeckBody(state: DeckBuilderState, neue: NeueState, drag: NeueDrag, m
             }
         }
     }
-}
-
-/**
- * Where `verticalScroll([scroll])` had it, for a deck that scrolls and is in zen: afloat it is whole, so the cut at its own
- * top and bottom goes as the deck comes to the middle, and comes back with it (B1187).
- */
-private fun Modifier.scrolledUncut(scroll: ScrollState, zen: ZenLayer): Modifier = drawWithContent {
-    val deep = zen.deep
-    if (deep >= 1f) drawContent() else {
-        val past = scroll.maxValue * deep / (1f - deep)
-        clipRect(-size.width, -past, size.width * 2f, size.height + past) { this@drawWithContent.drawContent() }
-    }
-}.layout { measurable, constraints ->
-    val whole = measurable.measure(constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity))
-    val height = constraints.constrainHeight(whole.height)
-    layout(whole.width, height) { whole.place(0, -scroll.value.coerceIn(0, (whole.height - height).coerceAtLeast(0))) }
 }
 
 /** The drawn size of the deck while the wheel's glide runs (`DeckZoom.approach`); NaN at rest. */
@@ -1295,8 +1272,7 @@ private fun DeckCardSlot(
 ) {
     val density = LocalDensity.current
     val zen = LocalZen.current
-    // A number the card list does not know keeps its place, quiet (NEUE-UI §1), and answers as a card does (B923).
-    val card = state.index.byId(id) ?: remember(id, section) { UnknownCard.of(id, section) }
+    val card = state.index.byId(id)
     val held = drag.held?.let { it.from == section && it.index == position } == true
     val covered = state.isolatedKey != null && state.isolatedKey != keyId
     // Both edges snapped to the pixel, not the corner and the size apart:
@@ -1332,56 +1308,63 @@ private fun DeckCardSlot(
             // Keep a faint copy where the drag began.
             .alpha(if (held) 0.3f else if (covered) 0.3f else 1f),
     ) {
-        val selected = (neue.selection as? Selection.InDeck)?.let { it.section == section && it.index == position } == true
-        val press = rememberPress()
-        NeueCard(
-            card = card,
-            modifier = Modifier
-                .fillMaxSize()
-                .cardPointer(
-                    card = card,
-                    neue = neue,
-                    drag = drag,
-                    from = section,
-                    index = position,
-                    target = MouseTarget.DECK,
-                    press = press,
-                    onAction = { action, at -> CardActions.onDeck(action, at, card, section, position, state, neue) },
-                    zenKey = zenKey,
-                    drafting = state.groupDraft != null,
-                    // Drawing up a group, each tap is its own card's vote: a quick tap on a
-                    // neighbour counted with the section's would un-vote the first (the red team, 2026-10).
-                    taps = if (state.groupDraft != null) null else taps,
-                    scrolls = scrolls,
-                ),
-            motion = {
-                // Where the card is at rest: zen's lean works out from there where it has gone.
-                val o = laid.restOrigin ?: laid.grid?.origin ?: Offset.Zero
-                val moved = zen.offsetOf(zenKey)
-                val lean = if (held) LeanPose.REST else motion.poseAt(Offset(o.x + left + moved.x + cardWidth / 2f, o.y + top + moved.y + cardHeight / 2f))
-                val pressed = press.pose()
-                val deep = zen.deep
-                val drift = if (deep > 0f) zenFloat(zen, section, position, rolePieces.value, keyId, roleKey, zen.time).times(deep) else LeanPose.REST
-                val carried = if (zenKey in zen.carrying) HELD_LIFT * deep else 0f
-                lean.copy(lift = lean.lift + pressed.lift + carried) + drift
-            },
-            format = state.format,
-            marks = state.marks,
-            section = section,
-            // No artwork chip on the card (kai, 1.0.89: "distracting and not necessary"): the
-            // inspector's arrows and A step the art.
-            artChip = false,
-            // In deep zen, the cards picked out to move together.
-            selected = selected && neue.zen != ZenPhase.DEEP || zen.isSelected(zenKey),
-            foil = neue.prefs.foil,
-            // The group's name is on its piece's tab now (1.0.18), not a mark on every card.
-            marker = null,
-        )
-        // Where a finger's add or drop landed (touch swarm, rec 15): a ring inside the
-        // card for a moment, then gone at once — nothing moves, nothing is re-fitted.
-        if (ring.value?.let { it.section == section && it.position == position } == true) {
-            // The selected card's line (NEUE-UI §12, `CardMarks`), where a ring inside the card was.
-            Box(Modifier.fillMaxSize().selectedLine(true))
+        if (card == null) {
+            // A card the pool cannot draw keeps its place and its passcode, quiet: no grey box, no hatch (NEUE-UI §1).
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Label(id.value.toString(), quiet = true)
+            }
+        } else {
+            val selected = (neue.selection as? Selection.InDeck)?.let { it.section == section && it.index == position } == true
+            val press = rememberPress()
+            NeueCard(
+                card = card,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .cardPointer(
+                        card = card,
+                        neue = neue,
+                        drag = drag,
+                        from = section,
+                        index = position,
+                        target = MouseTarget.DECK,
+                        press = press,
+                        onAction = { action, at -> CardActions.onDeck(action, at, card, section, position, state, neue) },
+                        zenKey = zenKey,
+                        drafting = state.groupDraft != null,
+                        // Drawing up a group, each tap is its own card's vote: a quick tap on a
+                        // neighbour counted with the section's would un-vote the first (the red team, 2026-10).
+                        taps = if (state.groupDraft != null) null else taps,
+                        scrolls = scrolls,
+                    ),
+                motion = {
+                    // Where the card is at rest: zen's lean works out from there where it has gone.
+                    val o = laid.restOrigin ?: laid.grid?.origin ?: Offset.Zero
+                    val moved = zen.offsetOf(zenKey)
+                    val lean = if (held) LeanPose.REST else motion.poseAt(Offset(o.x + left + moved.x + cardWidth / 2f, o.y + top + moved.y + cardHeight / 2f))
+                    val pressed = press.pose()
+                    val deep = zen.deep
+                    val drift = if (deep > 0f) zenFloat(zen, section, position, rolePieces.value, keyId, roleKey, zen.time).times(deep) else LeanPose.REST
+                    val carried = if (zenKey in zen.carrying) HELD_LIFT * deep else 0f
+                    lean.copy(lift = lean.lift + pressed.lift + carried) + drift
+                },
+                format = state.format,
+                marks = state.marks,
+                section = section,
+                // No artwork chip on the card (kai, 1.0.89: "distracting and not necessary"): the
+                // inspector's arrows and A step the art.
+                artChip = false,
+                // In deep zen, the cards picked out to move together.
+                selected = selected && neue.zen != ZenPhase.DEEP || zen.isSelected(zenKey),
+                foil = neue.prefs.foil,
+                // The group's name is on its piece's tab now (1.0.18), not a mark on every card.
+                marker = null,
+            )
+            // Where a finger's add or drop landed (touch swarm, rec 15): a ring inside the
+            // card for a moment, then gone at once — nothing moves, nothing is re-fitted.
+            if (ring.value?.let { it.section == section && it.position == position } == true) {
+                // The selected card's line (NEUE-UI §12, `CardMarks`), where a ring inside the card was.
+                Box(Modifier.fillMaxSize().selectedLine(true))
+            }
         }
     }
 }

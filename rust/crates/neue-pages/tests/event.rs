@@ -2,7 +2,7 @@
 //! lists asked for by a press, kept on this device and read again, and where else they are read: the inspector and a matchup
 //! with no decklist.
 
-use neue_pages_common as common;
+mod common;
 
 use std::sync::mpsc::channel;
 use std::sync::{Arc, Mutex};

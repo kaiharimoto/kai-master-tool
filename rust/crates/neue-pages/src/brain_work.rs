@@ -195,13 +195,6 @@ pub fn deck_name(window: &Wishes, deck: &str) -> Option<String> {
     window.does(move |app| learn::known_name(app, &of))?
 }
 
-/// Whether the library has no such deck; one that cannot be read, or a window that has closed, is not taken for gone.
-#[must_use]
-pub fn deck_is_gone(window: &Wishes, deck: &str) -> bool {
-    let of = deck.to_string();
-    window.does(move |app| crate::tools::is_gone(app, &of)).unwrap_or(false)
-}
-
 /// A card by its name: its own, and its text.
 #[must_use]
 pub fn card(window: &Wishes, name: &str) -> Option<(String, String)> {

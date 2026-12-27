@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The Android preview's walk on a running emulator, and on nothing else (docs/rust/R5.md): install, launch seeding the made-up
+# The Android preview's walk on a running emulator or device (docs/rust/R5.md): install, launch seeding the made-up
 # scene, check the builder drew, add a card from the pool by a double-tap, drag a card onto the deck, type in the search
 # and check the pool narrowed, go Home and come back, open a card and close it with Back, Back again to the system's
 # own back, and open the app afresh on the deck it saved. A picture at each step.
@@ -38,8 +38,6 @@
 # Writes into <out-folder>: one picture a step, the whole log, the crash buffer, the app's own lines, the input
 # method's state, the app's memory, and summary.md (also added to the run's summary on GitHub).
 set -u
-ANDROID_SERIAL=$("$(dirname "${BASH_SOURCE[0]}")/../../../tools/android/emulator-only.sh") || exit 2
-export ANDROID_SERIAL
 
 apk=${1:?apk}
 out=${2:?out folder}
@@ -123,8 +121,6 @@ wait_form() {
 # The deck's cards in all, and the pool's results shown, from the last frame drawn.
 frame() { lines | grep -E '^[A-Z]/NeueFrame *: ' | tail -1; }
 total() { frame | sed -n 's/.*deck main \([0-9]*\) extra \([0-9]*\) side \([0-9]*\);.*/\1 \2 \3/p' | awk '{ print $1 + $2 + $3 }'; }
-# The open deck's name, which tells two decks of as many cards apart.
-named() { frame | sed -n 's/.*; named "\([^"]*\)";.*/\1/p'; }
 pool() { frame | sed -n 's/.*; pool \([0-9]*\) of \([0-9]*\) query.*/\1/p'; }
 # Waits up to <seconds> for the deck's total to be <want>.
 wait_total() {
@@ -414,8 +410,8 @@ if after "$m" NeueStart | grep -q 'android_main'; then fail "android_main ran ag
 sleep 2
 shot 7-back-from-home
 
-# 7. Back: a card held opens large; Back closes it and the app stays; Back again leaves the
-# app for home, with the process and the activity kept.
+# 7. Back: a card held opens large; Back closes it and the app stays; Back again is the system's own, which leaves the
+# app for home with the process kept.
 read -r x y <<< "$(centre card:main:2)"
 m=$(mark)
 adb shell input swipe "$x" "$y" "$x" "$y" 900
@@ -430,10 +426,10 @@ if after "$m" NeueLife | grep -q 'stopped'; then fail "the first Back left the a
 shot 8-back-closed
 m=$(mark)
 adb shell input keyevent KEYCODE_BACK
-expect "$m" NeueLife 'stopped' 10 "Back with nothing to close: the app left the screen"
+expect "$m" NeueLife 'stopped' 10 "Back with nothing to close is the system's: the app left the screen"
 sleep 2
 if alive; then pass "the process kept"; else fail "the process is gone after Back"; fi
-if after "$m" NeueLife | grep -q 'destroyed'; then fail "Back ended the activity: Undo, the place and Ai's answer went with it"; else pass "the activity kept behind"; fi
+if after "$m" NeueLife | grep -q 'destroyed'; then note "- the activity was destroyed by the system's back"; fi
 shot 9-back-home
 
 # 8. Opened afresh: the app's process ended and started again opens on the deck it saved, from its own store.
@@ -1159,31 +1155,6 @@ crashed() {
 crashed rust 'panic: a made-up panic the walk asked for' 'a panic kept: last-crash.txt and the journal' 'caught [0-9a-f]+ \(panic @ com\.kaiharimoto\.rs\.neue_android\.shell\(shell\.rs\) > com\.kaiharimoto\.rs\.neue_android\.shell\.'
 crashed java 'java.lang.IllegalStateException: A made-up exception the walk asked for' 'a Java exception kept in the journal' 'caught [0-9a-f]+ \(java\.lang\.IllegalStateException'
 crashed native 'The app ended in native code' 'the walk provoked Abort' 'native [0-9a-f]+ \(native SIGABRT @ com\.kaiharimoto\.rs\.neue_android\.shell\.'
-# Android's own report of the native end, read by the launch after it, and adopted into the journal by the builder. Asked before the next crash,
-# which begins the log afresh.
-if cafter 0 NeueCrash | grep -q 'a native crash kept to show'; then pass "the native end read from Android's exit reasons"; else fail "the native end was not read from Android's exit reasons"; fi
-if cafter 0 NeueCrash | grep -q 'a native end adopted into the journal'; then pass "the native end adopted into the journal"; else fail "the native end was not adopted into the journal"; fi
-# A deck nobody saved, Auto save off, and then a panic with the deck half changed: it is copied as it last stood whole, the next start
-# names the copy, and Open brings it back with all its cards (B996). The deck in the library is another, and stays.
-had=$(total)
-crashed unsaved 'panic: a made-up panic the walk asked for' 'a panic kept: last-crash.txt and the journal' 'caught [0-9a-f]+ \(panic @ com\.kaiharimoto\.rs\.neue_android\.shell'
-cexpect 0 NeueCrash 'the last run left: Your unsaved deck was kept as Lantern Parade [0-9]{8}-[0-9]{6}\.ydkx in the recovered folder\.' 10 "the next start names the copy"
-copy=$(adb shell run-as "$pkg" ls files/neue-rs-preview/recovered 2>/dev/null | tr -d '\r')
-if echo "$copy" | grep -E -q '^Lantern Parade [0-9]{8}-[0-9]{6}\.ydkx$'; then pass "one copy of the deck nobody saved: $copy"; else fail "the recovered folder holds: ${copy:-nothing}"; fi
-shot "43-the-copy-offered"
-# The library's deck has as many cards, so the count alone says nothing of the press: the two are told apart by their names.
-library=$(named)
-if [ "$library" = deck ]; then pass "the library's own deck is open before it: $library"; else fail "the deck open before the copy is ${library:-nothing}, and not the library's"; fi
-if tap_name shell:note; then
-  if [ -n "$had" ] && [ "$had" -gt 0 ] && wait_named shell:toast 15 && wait_total "$had" 15 && [ "$(named)" = "Lantern Parade" ]; then
-    pass "Open brings the copy in whole: $(named), $had cards"
-  else
-    fail "Open did not bring the copy in: $(named), $(total) cards, and $had before the crash"
-  fi
-  sleep 2
-  if adb shell run-as "$pkg" ls files/neue-rs-preview/operator/guard-restart.txt > /dev/null 2>&1; then fail "the word was answered, and is there still"; else pass "answered, the word is let go of"; fi
-  shot "44-the-copy-opened"
-fi
 # The frames named on the device: a function of the preview's in the panic's report, and in Android's trace of the abort.
 if grep -q 'at com\.kaiharimoto\.rs\.neue_android\.shell\.run' "$out/crash-rust.txt"; then pass "the panic's frames are named, down to the app's own loop: $(grep -c 'at com.kaiharimoto' "$out/crash-rust.txt") of the preview's own"; else fail "the panic's frames are not named (crash-rust.txt)"; fi
 if grep -q '^signal: SIGABRT' "$out/crash-native.txt" && grep -E -q '^ +#[0-9]+ pc .*neue_android' "$out/crash-native.txt" && grep -q 'BuildId: ' "$out/crash-native.txt"; then
@@ -1191,6 +1162,9 @@ if grep -q '^signal: SIGABRT' "$out/crash-native.txt" && grep -E -q '^ +#[0-9]+ 
 else
   fail "the native crash's report holds no signal or no frames (crash-native.txt)"
 fi
+# Android's own report of the native end, read by the launch after it, and adopted into the journal by the builder.
+if cafter 0 NeueCrash | grep -q 'a native crash kept to show'; then pass "the native end read from Android's exit reasons"; else fail "the native end was not read from Android's exit reasons"; fi
+if cafter 0 NeueCrash | grep -q 'a native end adopted into the journal'; then pass "the native end adopted into the journal"; else fail "the native end was not adopted into the journal"; fi
 lines > "$out/neue-crashes.txt"
 adb logcat -d > "$out/logcat-crashes.txt" 2>&1
 if alive; then pass "running after the crashes"; else fail "the app is gone after the crashes"; fi

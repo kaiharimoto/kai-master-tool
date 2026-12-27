@@ -1,7 +1,7 @@
 //! What an answer of Ai's is drawn as (`AiChat.kt`, `ChatBlocks.kt`, `CardLayouts.kt`), from words alone: a model's words are
 //! words, whatever they hold and wherever they are cut.
 
-use neue_pages_common as common;
+mod common;
 
 use std::collections::BTreeSet;
 

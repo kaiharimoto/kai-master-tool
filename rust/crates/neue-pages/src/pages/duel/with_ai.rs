@@ -5,19 +5,16 @@
 use std::rc::{Rc, Weak};
 
 use neue_core::duel::Thrown;
-use neue_core::duel::action::{DuelAction, Note};
 use neue_core::duel::ai::combos::{self, ComboBook, ComboRun, Playing};
 use neue_core::duel::ai::duel_triggers::{self, Watch};
 use neue_core::duel::net::duel_host;
 use neue_core::duel::search::search_version::SearchVersion;
 use neue_core::duel::search::worlds::Prior;
-use neue_core::duel::state::DuelState;
 use neue_core::duel::text::hand_words;
 
 use super::answering::Answering;
 use super::at_table::{Cue, Keys, Want};
 use super::duels::{Acting, Duels};
-use super::matches::ON_THE_TABLE;
 use super::net::Role;
 use super::reviews::{field_of, prior_of, version_in_use};
 use super::store::Kept;
@@ -196,40 +193,6 @@ impl Duels {
         done
     }
 
-    /// The one way what Ai's seat cannot see is told to it: `sees` is read off the table and handed back only once the `line`
-    /// that says it looked is in this duel's log and in its file. Why it is told nothing, otherwise.
-    pub(crate) fn looks<T>(
-        &mut self,
-        app: &App,
-        line: &str,
-        seat: i32,
-        sees: impl FnOnce(&DuelState) -> T,
-    ) -> Result<T, String> {
-        // The line would be the replay's, and a match of Ai's takes none.
-        if self.replay.is_some() {
-            return Err("A replay is open on the table; the person must close it first.".into());
-        }
-        if self.spectating() {
-            return Err(ON_THE_TABLE.into());
-        }
-        if self.networked() {
-            return Err("This table is two people's: you look at nobody's cards there.".into());
-        }
-        let Some(was) = self.game.clone() else { return Err("There is no duel on the table.".into()) };
-        let made = self.as_ai(true, |d| {
-            d.act(app, &[DuelAction::Note(Note { text: line.to_string(), seat: Some(seat) })], Some(seat))
-        });
-        let stands = self.game.as_ref().is_some_and(|g| g.header.id == was.header.id && g.cursor > was.cursor);
-        if !made || !stands {
-            let why = self.problem.clone().unwrap_or_else(|| "the table refused it".into());
-            return Err(format!("That you looked could not be written in the log, so you are told nothing: {why}"));
-        }
-        if !self.is_kept() {
-            return Err("That you looked could not be kept in the duel's file, so you are told nothing.".into());
-        }
-        Ok(sees(&was.state))
-    }
-
     /// `playOut(steps, seat, …, guard = true)` up to its first step: the line checked whole, or why nothing is played.
     pub(crate) fn line(
         &self,
@@ -243,7 +206,7 @@ impl Duels {
             return Ok(Err("A replay is open on the table; close it first.".into()));
         }
         let (pool, written) = (self.pool(app), self.shortcuts().as_deref().cloned());
-        let with = Playing { catalog: &pool, secret: g.header.seed, shortcuts: written, guess: None, over: true };
+        let with = Playing { catalog: &pool, secret: g.header.seed, shortcuts: written, guess: None };
         let plan = combos::plan(&g.state, seat, steps, with)?;
         if let Some(why) = plan.problem {
             return Ok(Err(format!("Nothing was played. {why}")));

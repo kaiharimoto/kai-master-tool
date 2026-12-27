@@ -39,7 +39,7 @@ use crate::webs::Webs;
 use crate::world::Worlds;
 
 /// `Swarms.PREFIX` and `Swarms.DRAFTED`: a Heavy Swarm unit's conversation, and what it writes, as drafts alone.
-pub(crate) const SWARM: &str = "swarm-";
+const SWARM: &str = "swarm-";
 const DRAFTED: [&str; 2] = ["playbook_write", "playbook_check"];
 
 /// `MoodTracker.finding`: tools whose answer is something found.
@@ -294,19 +294,9 @@ impl Host {
         self.permit(app, j, spec)
     }
 
-    /// Whether what it asks of a tool and what it found are its own to know: at its own table either may name a card of its hand,
-    /// which the log shows only where its thinking is shown.
-    fn keeps_to_itself(&self, app: &mut App) -> bool {
-        self.talk.session.as_ref().is_some_and(|s| s.mode == MODE_DUEL)
-            && !app.settings().duel.ai_thinking
-            && crate::pages::duel::seen_by_both(app).is_some()
-    }
-
     /// The panel told what runs, and a write of a profiled crew's root marked for its crew's review.
     fn show(&mut self, app: &mut App, j: &mut Judged, spec: &ToolSpec) {
-        let nothing = Object::default();
-        let asked = if self.keeps_to_itself(app) { &nothing } else { &j.input };
-        let (line, tool) = (describe(&spec.name, asked), spec.name.clone());
+        let (line, tool) = (describe(&spec.name, &j.input), spec.name.clone());
         self.talk.worked.push(Worked::Began { tool, input: j.input.clone(), line: line.clone() });
         self.talk.working = Some(line);
         self.talk.tool = Some(spec.name.clone());
@@ -561,7 +551,7 @@ impl Host {
         if id.is_empty() || app.builder.deck_id.as_deref() == Some(id) {
             return Some(app.builder.name.clone());
         }
-        Some(decks::by_id(app.library.as_deref()?, id).ok()??.entry.name)
+        Some(decks::by_id(app.library.as_ref()?, id).ok()??.entry.name)
     }
 
     /// `outsideRefusal`: why a task of a crew under a profile that read from outside the app may not do this at all.
@@ -612,12 +602,7 @@ impl Host {
         if j.shown {
             self.talk.working = None;
             self.talk.tool = None;
-            let failed = answer.is_error;
-            let summary = match self.keeps_to_itself(app) {
-                true if failed => "Not done".to_string(),
-                true => "Done".to_string(),
-                false => answer.summary.clone(),
-            };
+            let (summary, failed) = (answer.summary.clone(), answer.is_error);
             self.talk.worked.push(Worked::Ended { summary, failed });
             self.talk.found |= !answer.is_error && FINDING.contains(&name) && !answer.summary.starts_with("No ");
             if self.talk.own_loop {
@@ -880,7 +865,7 @@ fn consequence(app: &mut App, spec: &ToolSpec, input: &Object) -> Result<(String
     let string = |key: &str| tool_spec::string(input, key);
     let deck = |app: &App| -> Result<String, String> {
         let id = string("deck_id").ok_or("NullPointerException")?;
-        let stored = app.library.as_deref().map(|l| decks::by_id(l, id)).transpose().map_err(|why| why.to_string())?;
+        let stored = app.library.as_ref().map(|l| decks::by_id(l, id)).transpose().map_err(|why| why.to_string())?;
         Ok(stored.flatten().map_or_else(|| "this deck".to_string(), |s| s.entry.name))
     };
     let web = |app: &mut App| {

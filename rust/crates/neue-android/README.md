@@ -28,7 +28,7 @@ what Rust cannot reach alone. Nothing here is released.
   read goes to Rust as text (`src/imports.rs`), and the deck opens as Kotlin's import opens it. Export and sharing are
   seams (`src/asks.rs`) R7's menus will call.
 - **The Duel Companion** (R5.3): `neue_pages::companion` over the builder, opened from a phone's More or by the pinned
-  shortcut (Kotlin's own action, `DUEL_COMPANION`, and the preview's older one, through the front door into the activity already open), its match kept by
+  shortcut (`rs.neue.preview.OPEN_COMPANION`, through the front door into the activity already open), its match kept by
   `neue_host::companion`. The round's clock runs by `CLOCK_BOOTTIME`, which counts sleep, and asks for one frame a second
   while it is looked at; Standby asks for none, and nothing here keeps the screen on.
 - **Tilt**: `Tilt.java` listens to the rotation vector, else gravity, else the accelerometer, only while a card that leans
@@ -102,7 +102,7 @@ a deck file and a picture of several codes handed in by the path the picker's an
 `--es neue.picture`: the picker itself is the system's and cannot be driven reliably), each opened with its counts; the
 camera taken away, asked for by the scanner and granted on the system's dialog, frames analysed, Back with nothing read;
 the export written (`--es neue.export`) and the share sheet reached (`--es neue.share`); then a Rust panic, a Java
-exception and a native crash (`--es neue.crash rust|java|native|unsaved`), each shown on the next launch, Share and Continue
+exception and a native crash (`--es neue.crash rust|java|native`), each shown on the next launch, Share and Continue
 pressed, and each found in the crash journal. Every `neue.*` extra is read by a debug build alone.
 
 R5.3's steps stand before those crashes: the companion opened from More and by its shortcut, into a running app and from

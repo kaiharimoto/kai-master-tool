@@ -106,7 +106,7 @@ fn monster_zone(place: Option<&Place>) -> bool {
 
 impl Menu<'_> {
     fn plan(&self, line: &str) -> Result<Option<Vec<DuelAction>>, Thrown> {
-        let playing = Playing { catalog: self.catalog, secret: self.secret, shortcuts: None, guess: None, over: false };
+        let playing = Playing { catalog: self.catalog, secret: self.secret, shortcuts: None, guess: None };
         let run = combos::plan(self.s, self.seat, &[line.to_string()], playing)?;
         if !run.ok() || run.steps.is_empty() || combos::reach(self.s, self.seat, &run)?.is_some() {
             return Ok(None);

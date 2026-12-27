@@ -2,7 +2,7 @@
 //! nobody else, what stands when the panel turns elsewhere, and a start that never loses its brief (`CrewBlock`,
 //! `CrewReviewRows`, `AiState.open`).
 
-use neue_pages_common as common;
+mod common;
 
 use std::sync::Arc;
 use std::sync::mpsc::channel;

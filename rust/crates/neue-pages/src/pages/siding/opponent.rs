@@ -157,11 +157,9 @@ impl Opponent {
 
     fn save(&self, app: &mut App) {
         let (name, covers) = (kotlin::trim(&self.name).to_string(), self.taken(app));
-        super::fresh(app);
         let Some((deck, siding)) = read(app, |m| Some((m.me.entry.id.clone(), m.siding.clone()))) else { return };
         let matchup = match &self.start {
-            // Its plans as they are now: Ai or another device may have changed them while this was open (B1311).
-            Some(start) => Matchup { name, covers, ..siding.by_id(Some(&start.id)).unwrap_or(start).clone() },
+            Some(start) => Matchup { name, covers, ..start.clone() },
             None => Matchup { id: webs::new_matchup(), name, covers, ..Matchup::default() },
         };
         let at = format!("{LOOSE}{}", matchup.id);

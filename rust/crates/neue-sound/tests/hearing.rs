@@ -585,13 +585,14 @@ fn a_microphone_is_opened_once_the_one_before_is_shut_and_not_its_words_waited_f
     drop(before);
 
     // One whose words are still being written out, by a transcriber that cannot be hurried: its microphone is shut already.
-    let slow = Writer { takes: Duration::from_secs(3), ..Writer::default() };
+    let slow = Writer { takes: Duration::from_millis(900), ..Writer::default() };
     let t = table(at_once(&[(ROOM, 5), (VOICE, 5), (ROOM, 20)]), slow);
     let ai = t.listen(Owner::Ai, false);
     until(|| t.handed().len() == 1);
+    let begun = Instant::now();
     let _duel = t.listen(Owner::Duel, true);
     until(|| t.opened.load(Ordering::SeqCst) == 2);
-    assert!(!ai.done.is_finished(), "its words were waited for");
+    assert!(begun.elapsed() < AT_ONCE, "{:?}", begun.elapsed());
     assert_eq!(ai.end(), [Heard::Transcribing]);
 }
 
@@ -630,14 +631,13 @@ fn a_seminar_keeps_the_microphone() {
     assert_eq!(mic.owner(), None);
     let (duel, mut next) = mic.take(Owner::Duel).expect("one let go of keeps nobody out");
     // It waits for a microphone nobody shuts, and is let go of itself.
-    let goes = thread::spawn(move || {
+    let begun = Instant::now();
+    thread::spawn(move || {
         thread::sleep(Duration::from_millis(30));
         drop(duel);
-        Instant::now()
     });
     next.wait();
-    let gone = goes.join().expect("let go of").elapsed();
-    assert!(gone < Duration::from_millis(250), "{gone:?}");
+    assert!(begun.elapsed() < Duration::from_millis(250), "{:?}", begun.elapsed());
     drop(still);
 }
 

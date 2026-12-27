@@ -1,7 +1,7 @@
 //! What holds of Ai's tools whatever they are asked: every one is answered, none does what is the person's alone, a stop is
 //! heard at once, and one that breaks down is an answer (`ArchitectureLawTest`, `AiPermissionsTest`, `AiToolsTest`).
 
-use neue_pages_common as common;
+mod common;
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};

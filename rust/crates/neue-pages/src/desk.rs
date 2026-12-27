@@ -15,8 +15,6 @@
 //!   desktop scrolls a list ([`Wheel`]), over the deck it sizes the deck a notch at a time (`DeckZoom.wheel`), and with
 //!   Shift and the groups out it sets the gap between them (`DeckColumn.kt`'s `onPointer(Scroll)`).
 
-use std::borrow::Cow;
-
 use neue_core::input::back_chain::{self, BackFlags, Unwind};
 use neue_core::input::carry_offset;
 use neue_core::input::desk_mouse::{self, MouseAction, MouseGesture, MouseTarget};
@@ -266,7 +264,7 @@ impl Target {
         match self {
             Target::Pool(row) => state.results().0.get(row).map(|c| (*c).clone()),
             Target::Deck(section, at) => {
-                state.deck.section(section).get(at).and_then(|id| state.card_of(*id)).map(Cow::into_owned)
+                state.deck.section(section).get(at).and_then(|id| state.cards.by_id(*id)).cloned()
             }
         }
     }
@@ -768,8 +766,6 @@ impl Desk {
             DeskAction::PoolNext => move_selection(state, view, StepDirection::Down),
             DeskAction::SelectLeft => move_selection(state, view, StepDirection::Left),
             DeskAction::SelectRight => move_selection(state, view, StepDirection::Right),
-            // Never a card nobody sees: where the pool is away it comes, with its search (B575).
-            DeskAction::PoolAdd | DeskAction::PoolAddToSide if state.pool_away() => state.focus_search(),
             DeskAction::PoolAdd | DeskAction::PoolAddToSide => {
                 let card = state.results().0.get(state.pool_cursor).map(|c| (*c).clone());
                 if let Some(card) = card {
@@ -779,14 +775,14 @@ impl Desk {
             }
             DeskAction::RemoveSelected => {
                 if let Some(Selection::InDeck(id, section, at)) = state.selection {
-                    if let Some(card) = state.card_of(id).map(Cow::into_owned) {
+                    if let Some(card) = state.cards.by_id(id).cloned() {
                         state.remove_at(&card, section, at as i32);
                     }
                     // Stay on the same slot, so Delete held down clears a row.
                     let ids = state.deck.section(section);
                     let next = at.min(ids.len().saturating_sub(1));
-                    let there = ids.get(next).and_then(|id| state.card_of(*id)).map(|card| card.id);
-                    state.selection = there.map(|id| Selection::InDeck(id, section, next));
+                    let there = ids.get(next).and_then(|id| state.cards.by_id(*id));
+                    state.selection = there.map(|card| Selection::InDeck(card.id, section, next));
                 }
             }
             DeskAction::ViewSelected => {
@@ -971,9 +967,10 @@ fn on_deck(
     None
 }
 
-/// The card at `at` of `section` chosen, by the card it is whatever picture it is in.
+/// The card at `at` of `section` chosen, by the card it is whatever picture it is in; one the pool does not know is not, and what
+/// was chosen stays.
 fn choose(state: &mut BuilderState, section: DeckSection, at: usize) {
-    let id = state.deck.section(section).get(at).and_then(|id| state.card_of(*id)).map(|card| card.id);
+    let id = state.deck.section(section).get(at).and_then(|id| state.cards.by_id(*id)).map(|card| card.id);
     if let Some(id) = id {
         state.selection = Some(Selection::InDeck(id, section, at));
     }
@@ -1017,7 +1014,6 @@ fn move_selection(state: &mut BuilderState, view: &View<'_>, direction: StepDire
                 }
             }
         }
-        Some(Selection::InPool(..)) if state.pool_away() => state.focus_search(),
         Some(Selection::InPool(_, row)) => {
             let results: Vec<CardId> = state.results().0.iter().map(|c| c.id).collect();
             let columns = pool_columns(state, view).max(1);
@@ -1027,9 +1023,6 @@ fn move_selection(state: &mut BuilderState, view: &View<'_>, direction: StepDire
                 state.pool_cursor = next;
                 reveal(state, view, next);
             }
-        }
-        None if state.pool_away() && matches!(direction, StepDirection::Up | StepDirection::Down) => {
-            state.focus_search();
         }
         None => {
             let count = state.results().0.len();

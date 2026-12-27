@@ -150,7 +150,7 @@ impl Sheet<'_> {
             let press = Press::new(format!("{PLACE}{at}")).unless(never, Some(NO_DRIVE));
             kit.chosen_word(word, on, on).pressing(press)
         };
-        let places = kit.across(0, words.iter().enumerate().map(one).collect());
+        let places = Node::row(0, Bias::CENTER, words.iter().enumerate().map(one).collect());
         let help = format!(
             "Decks, webs, Prep, settings, {}'s notes and your own pictures on every device, through a place you already \
              have.",

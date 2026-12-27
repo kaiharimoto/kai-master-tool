@@ -35,10 +35,7 @@ fn answer(input: &Value) -> Value {
     match text(input, "op") {
         "names" => texts(input, "of").iter().map(|n| json!(code_package::valid_name(n))).collect(),
         "package" => {
-            json!(
-                code_package::read(maybe(input, "text"))
-                    .map(|p| json!([plain_text(&p), code_package::write(&p).expect("it writes")]))
-            )
+            json!(code_package::read(maybe(input, "text")).map(|p| json!([plain_text(&p), code_package::write(&p)])))
         }
         "manifest" => json!(code_package::read_manifest(maybe(input, "text")).map(|m: CodeManifest| {
             let used: serde_json::Map<String, Value> = m.in_use.0.iter().map(|(k, v)| (k.clone(), json!(v))).collect();
@@ -69,7 +66,7 @@ fn answer(input: &Value) -> Value {
             let here = |f: &String| code_tools::admitted_here(&r, f).map(plain_text);
             json!([
                 r.0.iter().map(|(k, _)| k).collect::<Vec<_>>(),
-                code_tools::write_admitted(&r).expect("it writes"),
+                code_tools::write_admitted(&r),
                 files.iter().map(|f| code_tools::hash(f)).collect::<Vec<_>>(),
                 files.iter().map(here).collect::<Vec<_>>()
             ])
@@ -176,7 +173,7 @@ fn judged(op: &str, input: &Value) -> Value {
             let one = |v: &Value| {
                 let all = data(v.as_str());
                 goldfish_result::target("t1", text(input, "name"), "d1", all.as_ref(), "ai", 5)
-                    .map_or_else(|why| why, |t| goldfish_result::encode_target(&t).expect("it writes"))
+                    .map_or_else(|why| why, |t| goldfish_result::encode_target(&t))
             };
             list(input, "of").iter().map(|v| json!(one(v))).collect()
         }

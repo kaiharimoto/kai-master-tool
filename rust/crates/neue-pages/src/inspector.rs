@@ -12,7 +12,6 @@ use neue_core::kotlin;
 use neue_core::model::card::{Attribute, Card, CardCategory};
 use neue_core::model::card_identity;
 use neue_core::model::deck::DeckSection;
-use neue_core::model::unknown_card;
 use neue_core::search::card_filter::CardFilter;
 use neue_core::shootout::model::ratings::Estimate;
 use neue_core::shootout::model::trial::Stratum;
@@ -28,7 +27,6 @@ use crate::builder::{BuilderState, CARD_RATIO, CARD_SCROLL, SCROLL_REACH, flow, 
 use crate::faces::{self, Faces, Shown, Slot};
 use crate::groups;
 use crate::lists;
-use crate::offline;
 use crate::own_art::{self, Artwork};
 use crate::pages;
 use crate::questions;
@@ -222,10 +220,7 @@ pub fn card_part(kit: &Kit, state: &BuilderState, faces: &Faces, width: i32, hid
             let says = [kit.title("Nothing here.", false), kit.words(empty, false, true)];
             children.extend(says.map(|words| words.outside(vec![state.zen.quiet()])));
         }
-        Some(card) if unknown_card::holds(&card) => {
-            children.push(unknown(kit, state, INSPECT, &card).outside(vec![state.zen.quiet()]));
-        }
-        Some(card) => children.extend(read(kit, state, faces, &card, width)),
+        Some(card) => children.extend(read(kit, state, faces, card, width)),
     }
     // `fillMaxSize().verticalScroll(…)`: what the card says laid out whole, the column's height of it shown.
     Node::column(kit.px(unit * 2.0), Bias::START, children)
@@ -234,24 +229,6 @@ pub fn card_part(kit: &Kit, state: &BuilderState, faces: &Faces, width: i32, hid
         .with(Modifier::VerticalScrolled(kit.px(SCROLL_REACH), state.scrolled.get().card))
         .outside(vec![state.zen.away()])
 }
-
-/// `UnknownRead`: a number the card list does not know: the number, why it is one, the card list fetched anew, and its copies.
-pub(crate) fn unknown(kit: &Kit, state: &BuilderState, own: &str, card: &Card) -> Node {
-    let words = if state.fetching { "Updating cards" } else { "Update cards" };
-    let press = Press::new(format!("{own}{UPDATE}")).unless(state.fetching, Some("Asking YGOPRODeck"));
-    let said = vec![
-        heading(kit, state, card, false),
-        kit.words(&card.description, false, false),
-        kit.action(words, ActionStyle { disabled: state.fetching, ..ActionStyle::default() })
-            .pressing(press)
-            .outside(vec![kit.flush_start()]),
-        copies(kit, state, own, card),
-    ];
-    Node::column(kit.px(16.0), Bias::START, said).with(Modifier::FillMaxWidth)
-}
-
-/// The card list fetched anew, beside a number it does not know.
-const UPDATE: &str = "update-cards";
 
 /// What the part says of `card`, in its order.
 fn read(kit: &Kit, state: &BuilderState, faces: &Faces, card: &Card, column: i32) -> Vec<Node> {
@@ -410,7 +387,6 @@ pub(crate) fn chose(app: &mut App, drawn: &Drawn<'_>, (own, name): (&str, &str),
         return true;
     }
     match part {
-        UPDATE => offline::update(app),
         "group" => app.menu = Some(group_menu(app, drawn.under_choice(name), card)),
         "like" => {
             let state = &app.builder;
@@ -462,53 +438,23 @@ pub(crate) fn heading(kit: &Kit, state: &BuilderState, card: &Card, large: bool)
     let mut said = vec![
         kit.nu_text(&card.name, Role::Title, kit.colors.ink, Some(3), TextAlign::Left).is(Is::a(What::Heading)),
         lines(kit, &card.type_name, Role::Label, true, 2),
+        lines(kit, &standing.words, Role::Label, !standing.blocked, 2),
     ];
-    // Nothing is known of where a number stands.
-    if !unknown_card::holds(card) {
-        said.push(lines(kit, &standing.words, Role::Label, !standing.blocked, 2));
-    }
-    let figures = figures(card);
-    if !figures.is_empty() {
-        let figures = figures.iter().map(|(label, value)| kit.figure(label, value)).collect();
-        let row = Node::row(kit.px(figures_apart(large)), Bias::START, figures);
+    if card.category() == CardCategory::Monster {
+        let number = |v: Option<i32>| v.map_or("?".to_string(), |v| v.to_string());
+        let rank = if card.frame_type.contains("xyz") { "Rank" } else { "Level" };
+        let mut figures = Vec::new();
+        figures.extend(card.level.map(|level| kit.figure(rank, &level.to_string())));
+        figures.extend(card.link_value.map(|link| kit.figure("Link", &link.to_string())));
+        figures.push(kit.figure("ATK", &number(card.atk)));
+        if card.link_value.is_none() {
+            figures.push(kit.figure("DEF", &number(card.def)));
+        }
+        figures.extend(card.pendulum_scale.map(|scale| kit.figure("Scale", &scale.to_string())));
+        let row = Node::row(kit.px(if large { 40.0 } else { 28.0 }), Bias::START, figures);
         said.push(row.outside(vec![Modifier::Padding(0, kit.px(4.0), 0, 0)]));
     }
     Node::column(kit.px(8.0), Bias::START, said)
-}
-
-fn figures_apart(large: bool) -> f32 {
-    if large { 40.0 } else { 28.0 }
-}
-
-/// A monster's figures, each with what it is; none for another card.
-fn figures(card: &Card) -> Vec<(&'static str, String)> {
-    if card.category() != CardCategory::Monster {
-        return Vec::new();
-    }
-    let number = |v: Option<i32>| v.map_or("?".to_string(), |v| v.to_string());
-    let rank = if card.frame_type.contains("xyz") { "Rank" } else { "Level" };
-    let mut figures = Vec::new();
-    figures.extend(card.level.map(|level| (rank, level.to_string())));
-    figures.extend(card.link_value.map(|link| ("Link", link.to_string())));
-    figures.push(("ATK", number(card.atk)));
-    if card.link_value.is_none() {
-        figures.push(("DEF", number(card.def)));
-    }
-    figures.extend(card.pendulum_scale.map(|scale| ("Scale", scale.to_string())));
-    figures
-}
-
-/// The least width [`heading`] is whole in: its longest word, or its figures beside each other.
-pub(crate) fn heading_least(kit: &Kit, state: &BuilderState, card: &Card, large: bool) -> i32 {
-    let longest = |text: &str, role: Role| text.split(' ').map(|word| kit.width_of(word, role)).max().unwrap_or(0);
-    let standing = state.rules().standing(card, &state.today).words;
-    let words = [(card.name.as_str(), Role::Title), (&card.type_name, Role::Label), (&standing, Role::Label)];
-    let words = words.into_iter().map(|(text, role)| longest(text, role)).max().unwrap_or(0);
-    let row = figures(card)
-        .iter()
-        .map(|(label, value)| kit.width_of(label, Role::Label).max(kit.width_of(value, Role::Text)))
-        .reduce(|row, one| row + kit.px(figures_apart(large)) + one);
-    words.max(row.unwrap_or(0))
 }
 
 /// Shootout's number per copy in each situation the person's hands have rated, with one more copy's; nothing for a card they

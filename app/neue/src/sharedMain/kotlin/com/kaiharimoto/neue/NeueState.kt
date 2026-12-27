@@ -12,7 +12,6 @@ import com.kaiharimoto.mastertool.core.haptics.DeskEvent
 import com.kaiharimoto.mastertool.core.haptics.DeskFeel
 import com.kaiharimoto.mastertool.core.haptics.Haptic
 import com.kaiharimoto.mastertool.core.input.DeskTouch
-import com.kaiharimoto.mastertool.core.input.DeskWords
 import com.kaiharimoto.mastertool.core.layout.FormFactor
 import com.kaiharimoto.mastertool.core.layout.PhoneCardSize
 import com.kaiharimoto.mastertool.core.layout.PoolStop
@@ -54,7 +53,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlinx.coroutines.withContext
-import java.io.File
 
 /** The rail's pages, numbered the way the family numbers them. Settings sits below the rail's rule, unnumbered. */
 enum class Page(val numeral: Int?, val title: String) {
@@ -93,23 +91,15 @@ enum class Page(val numeral: Int?, val title: String) {
 
 enum class Drawer { ISSUES }
 
-/** A toast the shell owns, with at most one action, and *Dismiss* beside it where [onDismiss] is there. */
+/** A toast the shell owns, with at most one action. */
 data class Note(
     val message: String,
     val action: String? = null,
     val id: Long = System.nanoTime(),
     /** How long it stays: six seconds, longer for a note with something to read. */
     val lastsMs: Long = 6000,
-    val onDismiss: (() -> Unit)? = null,
     val onAction: () -> Unit = {},
 )
-
-/** What is said where the system opened nothing at [file]; on Android its place is the app's own, and no use to anybody. */
-internal fun notOpened(file: File, android: Boolean): Note {
-    if (android) return Note(if (file.isDirectory) "No Files app on this device would show the data folder." else "Nothing on this device opens ${file.name}")
-    val what = if (file.isDirectory) "The folder" else file.name
-    return Note("$what could not be opened. It is at ${file.absolutePath}", action = "Copy", lastsMs = 12_000) { Platform.copy(file.absolutePath) }
-}
 
 /** A card picked out on the builder: a deck position, or a pool row. */
 sealed interface Selection {
@@ -174,15 +164,7 @@ class NeueState(
     private val scope: CoroutineScope,
     private val desktop: NeueState? = null,
 ) {
-    private var turned by mutableStateOf(Page.BUILDER)
-
-    /** The page on show. What a finger does to a card is said of the builder's cards, and goes with them (B1280). */
-    var page: Page
-        get() = turned
-        set(to) {
-            turned = to
-            if (to != Page.BUILDER && note?.message == DeskWords.TOUCH_INTRO) note = null
-        }
+    var page by mutableStateOf(Page.BUILDER)
     var phoneCardSize: PhoneCardSize
         get() = if (prefs.phoneOverview) PhoneCardSize.OVERVIEW else
             PhoneCardSize.entries.firstOrNull { it.name == prefs.phoneCardSize } ?: PhoneCardSize.STANDARD
@@ -418,18 +400,6 @@ class NeueState(
     /** A line at the bottom right that is the app's rather than the deck's: "Saved", "Copied". */
     var note by mutableStateOf<Note?>(null)
 
-    /** [of]'s action pressed: it goes first, so that what the action has to say stands in its place. */
-    fun answer(of: Note) {
-        note = null
-        of.onAction()
-    }
-
-    /** [of] put away by the person. */
-    fun dismiss(of: Note) {
-        note = null
-        of.onDismiss?.invoke()
-    }
-
     /**
      * The search pop-out (1.0.19), when it is open: the window given over to
      * finding cards, adding to the deck or to a list.
@@ -564,19 +534,6 @@ class NeueState(
      */
     var viewTrace: List<String> = emptyList()
         private set
-
-    /** What opens a file or a folder for [show]: the system's. */
-    internal var opens: suspend (File) -> Boolean = Platform::opens
-
-    /**
-     * [file], or a folder, opened by the system; where it opens nothing, that is said with its place, to be copied: it is the only
-     * way a person has to some of them, and a press did nothing and said nothing (B1191).
-     */
-    fun show(file: File) {
-        scope.launch(Dispatchers.Main) {
-            if (!opens(file)) note = notOpened(file, Platform.os == DesktopOs.ANDROID)
-        }
-    }
 
     /** A card's gesture, as the actions saw it, into [viewTrace]. */
     fun noteAction(line: String) = trace(line)
@@ -872,21 +829,9 @@ class NeueState(
     }
 
     fun focusSearch() {
-        bringPool()
-        focusSearchTick++
-    }
-
-    /** Whether the pool is out of sight: hidden, made a layer by the width and not out, or another page's behind (B575). */
-    val poolAway: Boolean get() = page != Page.BUILDER || (!phone && (!prefs.poolVisible || (builderPanes?.poolLayer == true && !poolOut)))
-
-    /**
-     * The builder with its pool in sight, for what is asked of it: shown, and out over the deck where the width makes it a layer
-     * (B575). Where it stands beside the deck the page takes the second back.
-     */
-    fun bringPool() {
         page = Page.BUILDER
         if (!prefs.poolVisible) update { it.copy(poolVisible = true) }
-        poolOut = !phone
+        focusSearchTick++
     }
 }
 

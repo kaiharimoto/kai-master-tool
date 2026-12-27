@@ -1,7 +1,7 @@
 //! Immersive mode, the window as the page and nothing else: the ways in and out, the bars reached for at the window's edges
 //! and by a finger, and a page that keeps its place through all of it.
 
-use neue_pages_common as common;
+mod common;
 
 use common::window::Window;
 use neue_core::input::desk_shortcuts::DeskAction;

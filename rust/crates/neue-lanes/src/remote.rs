@@ -204,7 +204,7 @@ fn judge(input: &Value) -> Value {
 }
 
 fn remote_mail_values() -> Value {
-    json!([remote_mail::MAX_AGE_MS, remote_mail::MOST, remote_mail::HOUR_MS])
+    json!([remote_mail::MAX_AGE_MS, remote_mail::MOST,])
 }
 
 /// `remote-mail`: a phone's letters through sync.
@@ -213,12 +213,6 @@ pub fn remote_mail(input: &Value) -> Value {
         "paths" => {
             let p = text(input, "phone");
             json!([remote_mail::folder(p), remote_mail::path(p, 7), remote_mail::replies(p)])
-        }
-        "stands" => {
-            json!(remote_mail::feed_stands(maybe(input, "was"), text(input, "next"), long(input, "now")))
-        }
-        "rests" => {
-            json!(remote_mail::feed_rests(maybe(input, "was"), text(input, "next"), long(input, "now")))
         }
         "to-read" => json!(remote_mail::to_read(&words(input, "names"), long(input, "after"))),
         "letter" => {

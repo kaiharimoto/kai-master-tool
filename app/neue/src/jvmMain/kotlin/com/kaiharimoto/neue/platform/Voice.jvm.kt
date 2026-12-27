@@ -7,7 +7,6 @@ import com.kaiharimoto.mastertool.core.ai.voice.Pcm
 import com.kaiharimoto.mastertool.core.ai.voice.SpeechGate
 import com.kaiharimoto.mastertool.core.ai.voice.VoiceModel
 import com.kaiharimoto.mastertool.core.duel.voice.DuelSpeech
-import com.kaiharimoto.mastertool.core.files.WholeFiles
 import com.kaiharimoto.mastertool.core.update.DesktopOs
 import io.github.givimad.whisperjni.WhisperContext
 import io.github.givimad.whisperjni.WhisperFullParams
@@ -96,7 +95,8 @@ actual object Voice {
             if (response.statusCode() !in 200..299) error("The download was refused (${response.statusCode()}).")
             val context = currentCoroutineContext()
             keep(response.body(), part, model.bytes, model.sha256, { context.isActive }, progress)
-            runCatching { WholeFiles.place(part, target) }.onFailure { error("The model could not be put in place.") }
+            if (target.exists()) target.delete()
+            if (!part.renameTo(target)) error("The model could not be put in place.")
             sums[target] = true
         }
     }

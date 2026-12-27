@@ -10,9 +10,8 @@ use neue_core::present::edit::present_edits;
 use neue_core::present::modules::{self, ModuleInput, Pick, Shoutout, SideMatchup};
 use neue_core::present::present_model::Presentation;
 
-use super::asked::{self, Asked, Asks, Foot, Kept};
+use super::asked::{self, Asks, Foot, Kept};
 use super::form::{Choice, Form, Hold, Voice, Wide};
-use crate::brought::{self, For};
 use crate::library::now;
 use crate::menus::Ask;
 use crate::present::holder::Presentations;
@@ -33,21 +32,8 @@ struct Module {
     /// The events there are, each with its date, and the one chosen.
     events: Vec<(String, String)>,
     event: Option<String>,
-    /// How many of those thanked were taken out: a logo asked for before that is for none of the others.
-    gone: usize,
-}
-
-/// The logo of the one thanked at `at`, unless any was taken out since it was asked for.
-pub(super) fn thanked(app: &mut App, (at, gone): (usize, usize), picture: &[u8]) -> bool {
-    let Some(kept) = app.dialog_of::<Asked<Module>>().map(|dialog| dialog.kept.clone()) else { return false };
-    if kept.0.borrow().gone != gone || at >= kept.0.borrow().input.shoutouts.len() {
-        return false;
-    }
-    match super::keep_picture(app, picture) {
-        Ok(name) => kept.0.borrow_mut().input.shoutouts[at].media = Some(name),
-        Err(why) => app.note(why),
-    }
-    true
+    /// Whose logo the picture asked for is.
+    logo: Option<usize>,
 }
 
 /// Opens it for one of [`modules::ALL`].
@@ -60,7 +46,7 @@ pub(super) fn open(app: &mut App, kind: &'static str) {
         without: Vec::new(),
         events: Vec::new(),
         event: None,
-        gone: 0,
+        logo: None,
         p,
     };
     match kind {
@@ -231,8 +217,13 @@ impl Module {
     }
 
     fn shoutouts(&self, kept: &Kept<Self>, form: &mut Form) {
-        let gone = self.gone;
-        let ask = |i: usize, what: Ask| move |app: &mut App| brought::ask(app, For::Thanked(i, gone), what.clone());
+        fn ask(kept: &Kept<Module>, i: usize, what: Ask) -> impl Fn(&mut App) + use<> {
+            let kept = kept.clone();
+            move |app: &mut App| {
+                kept.0.borrow_mut().logo = Some(i);
+                app.asked.push(what.clone());
+            }
+        }
         for (i, thanked) in self.input.shoutouts.iter().enumerate() {
             let mut field = |label: &str, said: &str, none: &'static str, set: fn(&mut Shoutout, &str)| {
                 form.field(
@@ -247,17 +238,11 @@ impl Module {
             let name = field("Name", &thanked.name, "", |s, v| s.name = v.into());
             let handle = field("Handle", &thanked.handle, "@handle", |s, v| s.handle = v.into());
             let line = field("What for", &thanked.line, "", |s, v| s.line = v.into());
-            let logo =
-                form.word(if thanked.media.is_none() { "Logo" } else { "Logo, chosen" }, ask(i, Ask::ChoosePicture));
+            let logo = form
+                .word(if thanked.media.is_none() { "Logo" } else { "Logo, chosen" }, ask(kept, i, Ask::ChoosePicture));
             let logo = if thanked.media.is_none() { logo.opens() } else { logo };
-            let paste = form.word("Paste", ask(i, Ask::PastePicture));
-            let gone = form.word(
-                "Remove",
-                kept.does(move |m: &mut Self| {
-                    m.input.shoutouts.remove(i);
-                    m.gone += 1;
-                }),
-            );
+            let paste = form.word("Paste", ask(kept, i, Ask::PastePicture));
+            let gone = form.word("Remove", kept.does(move |m: &mut Self| drop(m.input.shoutouts.remove(i))));
             let row = vec![
                 (Hold::Flow(vec![logo, paste]), Wide::Own),
                 (name, Wide::Rest),
@@ -400,5 +385,14 @@ impl Asks for Module {
     fn foot(&self, _: &App) -> Vec<Foot<Self>> {
         let make = Foot::new("Add to the presentation", Some(make)).first(self.lacks().as_deref());
         vec![Foot::new("Cancel", None), make]
+    }
+
+    fn given(&mut self, app: &mut App, picture: &[u8]) -> bool {
+        let Some(at) = self.logo.take().filter(|at| *at < self.input.shoutouts.len()) else { return false };
+        match super::keep_picture(app, picture) {
+            Ok(name) => self.input.shoutouts[at].media = Some(name),
+            Err(why) => app.note(why),
+        }
+        true
     }
 }

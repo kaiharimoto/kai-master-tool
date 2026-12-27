@@ -20,7 +20,6 @@ use skia_safe::textlayout::TextAlign;
 use super::editing::{self, Draft, Edit, free};
 use super::exports::{self, Doing, Exports};
 use super::shelf::{self, Books};
-use crate::brought::{self, For};
 use crate::desk::Input;
 use crate::menus::Ask;
 use crate::parts::{self, Writing, Wrote};
@@ -946,7 +945,7 @@ impl Dialog for HomeEditor {
                 self.design.enabled = name == "home:custom";
                 self.feedback = None;
             }
-            "home:import" => brought::ask(app, For::Dialog, Ask::ChooseArt),
+            "home:import" => app.asked.push(Ask::ChooseArt),
             "home:detach" => (self.design.asset_id, self.pack) = (String::new(), None),
             "home:defaults" => (self.picks, self.writing) = (String::new(), None),
             "home:copy-pack" => {

@@ -1,8 +1,3 @@
-Not in yet: it waits for the new Android key's print, which kai alone gives (docs/release/android-key.md). It goes in together with
-rust-release-sign.patch, in one commit, by tools/android/take-new-key.sh, whichever app is released first: from the first release with both
-keys on, an APK signed by the old key alone is refused by every device that took that release. `packaging.rs` fails where one is in
-and the other is not.
-
 diff --git a/.github/workflows/release.yml b/.github/workflows/release.yml
 index 6d7e92632..7378dcc65 100644
 --- a/.github/workflows/release.yml

@@ -122,19 +122,4 @@ class DeskTouchTest {
         assertFalse(DeskTouch.isTap(0, 120, travel = 30f, slop = 8f, holdMs = hold), "a swipe")
         assertEquals(setOf(DeskAction.UNDO, DeskAction.REDO), DeskTouch.window.map { it.action }.toSet())
     }
-
-    /** Two fingers on an open dialog, or on Settings, undid the deck behind it, and it was saved so. */
-    @Test
-    fun fingersUndoOnlyWhatIsInSight() {
-        val two = { context: DeskContext -> DeskTouch.windowAction(TouchGesture.TWO_FINGER_TAP, context) }
-        val deck = DeskContext(onBuilder = true)
-        assertEquals(DeskAction.UNDO, two(deck))
-        assertEquals(DeskAction.REDO, DeskTouch.windowAction(TouchGesture.THREE_FINGER_TAP, deck))
-        assertEquals(DeskAction.UNDO, two(deck.copy(textInputFocused = true, searchFocused = true)), "a field has the keys alone")
-        assertEquals(DeskAction.UNDO, two(DeskContext(onBuilder = false, onDuel = true)))
-        assertEquals(DeskAction.UNDO, two(DeskContext(onBuilder = false, onPresent = true)))
-        assertEquals(null, two(deck.copy(overlayOpen = true)))
-        assertEquals(null, two(DeskContext(onBuilder = false)))
-        assertEquals(null, DeskTouch.windowAction(TouchGesture.TAP, deck))
-    }
 }

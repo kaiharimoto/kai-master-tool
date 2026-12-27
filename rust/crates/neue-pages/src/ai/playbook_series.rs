@@ -249,7 +249,7 @@ fn print_now(app: &App, deck: &str) -> Option<String> {
     if app.builder.deck_id.as_deref() == Some(deck) {
         return Some(print(&app.builder.deck));
     }
-    let kept = decks::by_id(app.library.as_deref()?, deck).ok()??;
+    let kept = decks::by_id(app.library.as_ref()?, deck).ok()??;
     Some(print(&kept.entry.deck))
 }
 

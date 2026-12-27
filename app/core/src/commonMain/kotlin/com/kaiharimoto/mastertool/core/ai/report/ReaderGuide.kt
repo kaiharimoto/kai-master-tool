@@ -16,7 +16,7 @@ import kotlinx.serialization.json.Json
 @Serializable
 data class ReaderGuide(
     val deckName: String,
-    /** Who played it and where, when it is a list from somewhere: "Robin Vale · Northport Regional, Top 8". */
+    /** Who played it and where, when it is a list from somewhere: "Kaihuang Zhang · Las Vegas Regional, Top 8". */
     val subtitle: String = "",
     /** What the deck does and why it wins, in two or three sentences a newcomer follows. */
     val pitch: String,

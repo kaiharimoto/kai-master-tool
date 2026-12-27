@@ -1094,5 +1094,5 @@ night's own Escape, in the two rounds in which it opened Ai's panel over a crew 
 With no leak and 15 MB of chance in each round, the line through its use fails about one night in eight (the review's count). If Windows
 shows such a spread, compare like rounds with like.
 
-Windows ran it for five hours on 25 December and passed: [what each system held](release/NIGHT.md). A runner has no graphics card. The Rust app draws by the processor on every desk, so that is how it draws
+Windows has not run it yet, and a runner has no graphics card. The Rust app draws by the processor on every desk, so that is how it draws
 on kai's too.

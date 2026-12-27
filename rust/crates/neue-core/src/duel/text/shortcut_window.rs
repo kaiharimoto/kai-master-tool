@@ -954,15 +954,7 @@ mod tests {
     #[test]
     fn on_a_phone_the_sheet_leaves_the_zones_it_asks_for_in_reach() {
         let form = FormFactor::Phone;
-        let l = solve(&Asked {
-            width: 412.0,
-            height: 700.0,
-            two_sided: true,
-            form,
-            bottom: 0,
-            want_rails: true,
-            column: false,
-        });
+        let l = solve(&Asked { width: 412.0, height: 700.0, two_sided: true, form, bottom: 0, want_rails: true });
         let table = Table {
             width: l.width,
             height: l.height,

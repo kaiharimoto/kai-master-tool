@@ -15,7 +15,7 @@ use super::rows::Sheet;
 use crate::desk::Input;
 use crate::lounge::center::Center;
 use crate::menus::Ask;
-use crate::parts::{self, Writing, Wrote, is_figure, written};
+use crate::parts::{Writing, Wrote, written};
 use crate::shell::{App, Field, Held};
 
 const ALL: &str = "settings:lounge:";
@@ -115,11 +115,6 @@ pub(super) fn field(app: &App) -> Option<&str> {
     app.held::<Fields>()?.writing.as_ref().map(|w| w.field.text())
 }
 
-/// The field with the keys handed to `change`: its caret, what is chosen in it, and the clipboard. Whether one has them.
-pub(super) fn edits(app: &mut App, change: &mut dyn FnMut(&mut Field)) -> bool {
-    field(app).is_some() && app.with(|fields: &mut Fields, _| parts::edits(&mut fields.writing, change))
-}
-
 /// The field with the keys lets go of them, and what is kept as it is typed is kept (`onFocusChange`).
 pub(super) fn lets_go(app: &mut App) -> bool {
     let writes = app.held::<Fields>().and_then(|f| f.writing.as_ref()).map(|w| w.name.clone());
@@ -139,7 +134,7 @@ fn keep(app: &mut App, fields: &mut Fields, name: &str) {
             app.update_settings(|s| s.lounge.address = address);
         }
         PORT => {
-            let port = kotlin::to_int_or_null(&fields.port).filter(|n| (1024..=65_535).contains(n));
+            let port = fields.port.parse::<i32>().ok().filter(|n| (1024..=65_535).contains(n));
             if let Some(port) = port {
                 app.update_settings(|s| s.lounge.port = port);
             }
@@ -171,7 +166,7 @@ pub(super) fn takes(app: &mut App, input: &Input<'_>) -> bool {
                     fields.said = None;
                 }
                 if let Some((kept, most)) = fields.kept(&name) {
-                    *kept = typed.chars().filter(|c| name != PORT || is_figure(*c)).take(most).collect();
+                    *kept = typed.chars().filter(|c| name != PORT || c.is_ascii_digit()).take(most).collect();
                     writing.kept(kept.clone());
                 }
                 fields.writing = Some(writing);
@@ -335,7 +330,7 @@ impl Sheet<'_> {
             let chosen = (i == 0) == on;
             self.kit.chosen_word(word, chosen, chosen).pressing(Press::new(format!("{name}{i}")))
         };
-        let ways = self.kit.across(0, ["On", "Off"].into_iter().enumerate().map(one).collect());
+        let ways = Node::row(0, Bias::CENTER, ["On", "Off"].into_iter().enumerate().map(one).collect());
         ways.outside(vec![Modifier::Describes(called.into())])
     }
 

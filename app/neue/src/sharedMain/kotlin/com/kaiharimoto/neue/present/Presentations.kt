@@ -308,24 +308,17 @@ class Presentations(
 
     fun load() {
         scope.launch {
-            readNow()?.let { library = it }
+            library = readNow()
             loaded = true
         }
     }
 
-    /** The folder read, with what became of it while it was being read, which the reading may not have seen (B649): [mine]. None where one begun later is here already. */
-    private suspend fun readNow(): List<Presentation>? {
-        val number = synchronized(deleted) {
-            busy++
-            ++readings
-        }
+    /** The folder read, with what became of it while it was being read, which the reading may not have seen (B649): [mine]. */
+    private suspend fun readNow(): List<Presentation> {
+        synchronized(deleted) { busy++ }
         try {
             val all = withContext(reading) { readAll() }
-            return synchronized(deleted) {
-                if (number < taken) return null
-                taken = number
-                mine(all.filterNot { it.id in deleted }, number)
-            }
+            return synchronized(deleted) { mine(all.filterNot { it.id in deleted }) }
         } finally {
             settled()
         }
@@ -335,12 +328,8 @@ class Presentations(
     private val deleted = HashSet<String>()
     private var busy = 0
 
-    /** The readings begun, each by its number, and the last of them that was taken. */
-    private var readings = 0L
-    private var taken = 0L
-
-    /** Those written meanwhile, as they were written, by id, each with the last reading that may not have seen it. */
-    private val since = HashMap<String, Pair<Long, Presentation>>()
+    /** Those written meanwhile, as they were written, by id. */
+    private val since = HashMap<String, Presentation>()
 
     private fun settled() = synchronized(deleted) {
         if (--busy == 0) {
@@ -353,27 +342,27 @@ class Presentations(
      * [read] with what this editor has not written yet in place of what the files say, and what it wrote while they were read: an
      * older copy left in the list would be opened from there, and its next edit written over the newer.
      */
-    private fun mine(read: List<Presentation>, number: Long): List<Presentation> {
+    private fun mine(read: List<Presentation>): List<Presentation> {
         val unwritten = listOfNotNull(pending) + owed.values.map { it.first }
-        val just = since.values.filter { it.first >= number }.map { it.second }.filter { w -> unwritten.none { it.id == w.id } && read.none { it.id == w.id && it.updatedAt > w.updatedAt } }
+        val just = since.values.filter { w -> unwritten.none { it.id == w.id } && read.none { it.id == w.id && it.updatedAt > w.updatedAt } }
         val own = unwritten + just
         return own + read.filterNot { r -> own.any { it.id == r.id } }
     }
 
     /** [p] is in its file, whose reading may have begun before. */
-    private fun isWritten(p: Presentation) = synchronized(deleted) { if (busy > 0) since[p.id] = readings to p }
+    private fun isWritten(p: Presentation) = synchronized(deleted) { if (busy > 0) since[p.id] = p }
 
     /** The library read, if it has not been yet: Ai can ask before the page was ever opened. */
     suspend fun ensureLoaded() {
         if (loaded) return
-        readNow()?.let { library = it }
+        library = readNow()
         loaded = true
     }
 
     /** Read the folder again: after a sync or a restore brought presentations in. */
     fun reload() {
         scope.launch {
-            val all = readNow() ?: return@launch
+            val all = readNow()
             // The JSON and its media can arrive on different syncs. Negative cache entries expire here.
             retryPictures()
             library = all
@@ -390,66 +379,6 @@ class Presentations(
                 }
             }
             loaded = true
-        }
-    }
-
-    /** [bytes], a backup's entry [name], as the presentation it is, where a restore put just them in its file; null where it is none of these. */
-    internal fun isBack(name: String, bytes: ByteArray): Presentation? {
-        val id = name.removePrefix("present/").removeSuffix(".json")
-        if (name != "present/$id.json" || !PresentFiles.validId(id)) return null
-        val there = runCatching { File(dir, "$id.json").readBytes() }.getOrNull() ?: return null
-        return if (there.contentEquals(bytes)) read(bytes.decodeToString(), id) else null
-    }
-
-    /**
-     * A restore put [back] in their files, and that is what they are from now on, whatever their time. An edit of the person's that the
-     * disk had refused is let go of, or the next write would put it over what came back (B1337): it is the step Undo goes back to where
-     * the presentation is open, and a copy beside it where it is not. What is said of that.
-     */
-    internal fun putBack(back: List<Presentation>): String = takenBack(back.filter(::isStill))
-
-    /**
-     * Whether [p] is still what its file holds. The file has a new turn then, so that an older write already on its way is passed over
-     * and does not land on what came back (B1337). One that came first is an edit made since, and stays.
-     */
-    private fun isStill(p: Presentation): Boolean {
-        val turn = ++seq
-        return synchronized(fileLock) {
-            val there = runCatching { File(dir, "${p.id}.json").readText() }.getOrNull()
-            (there != null && read(there, p.id) == p).also { if (it) written[p.id] = turn }
-        }
-    }
-
-    private fun takenBack(back: List<Presentation>): String {
-        // All of them first: a copy that is saved writes whatever else still waits.
-        val refused = back.associate { p ->
-            val waiting = pending?.takeIf { it.id == p.id }
-            if (waiting != null) {
-                saveJob?.cancel()
-                pending = null
-            }
-            p.id to (waiting ?: owed[p.id]?.first).also { owed.remove(p.id) }
-        }
-        unsaid()
-        return back.joinToString("") { p -> putBack(p, refused[p.id]) }
-    }
-
-    private fun putBack(p: Presentation, refused: Presentation?): String {
-        library = library.map { if (it.id == p.id) p else it }
-        val o = open?.takeIf { it.id == p.id }
-        if (o != null && o != p) {
-            history.push(o, "Restore a backup")
-            history.seal()
-            open = p
-            revision++
-            if (p.slide(slideId) == null) slideId = p.slides.firstOrNull()?.id
-            selection = emptySet()
-            editingText = null
-        }
-        return when {
-            refused == null -> ""
-            o != null -> ". Your last change to “${refused.name}” had not been saved: Undo in Present brings it back"
-            else -> ". Your last change to “${refused.name}” had not been saved, and is kept as “${duplicate(refused).name}”"
         }
     }
 
@@ -526,8 +455,7 @@ class Presentations(
 
     private fun put(next: Presentation) {
         // A Camera element (an older build's paste, Ai's add_element) becomes the slide's own camera.
-        // Later than what it is made of, though that came from a device whose clock is ahead: the newer of the two is the one kept.
-        val stamped = SlideCamera.fold(next).copy(updatedAt = maxOf(System.currentTimeMillis(), (open?.updatedAt ?: 0L) + 1))
+        val stamped = SlideCamera.fold(next).copy(updatedAt = System.currentTimeMillis())
         open = stamped
         library = listOf(stamped) + library.filterNot { it.id == stamped.id }
         if (slideId != null && stamped.slide(slideId) == null) slideId = stamped.slides.firstOrNull()?.id
@@ -591,19 +519,19 @@ class Presentations(
         scope.launch { write(p, n) }
     }
 
+    /**
+     * The last edit written now, on this thread, before this returns: the window closing, Ctrl Q, the
+     * tablet put away (the editor's audit, B12). [flush] only launched a write the closing scope might
+     * never run, and a note typed half a second before quitting was lost. A few kilobytes of JSON; the
+     * write in flight, if any, finishes first under the same lock.
+     */
     var saveProblem by mutableStateOf<String?>(null)
         private set
 
     val saving: Boolean get() = pending != null || owed.isNotEmpty()
 
-    /**
-     * The last edit written now, on this thread, before this returns: the window closing, Ctrl Q, the
-     * tablet put away (the editor's audit, B12). [flush] only launched a write the closing scope might
-     * never run, and a note typed half a second before quitting was lost. A few kilobytes of JSON; the
-     * write in flight, if any, finishes first under the same lock. Whether nothing is left to write.
-     */
-    fun flushNow(): Boolean {
-        val p = pending ?: return payOwed().let { !saving }
+    fun flushNow() {
+        val p = pending ?: return payOwed()
         val n = pendingSeq
         saveJob?.cancel()
         try {
@@ -613,7 +541,6 @@ class Presentations(
         } catch (error: Exception) {
             failed(error)
         }
-        return !saving
     }
 
     private fun saved(p: Presentation, n: Long) {

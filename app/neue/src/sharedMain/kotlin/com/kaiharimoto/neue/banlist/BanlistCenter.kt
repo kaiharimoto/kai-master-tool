@@ -11,7 +11,6 @@ import com.kaiharimoto.mastertool.core.cards.BanlistPlan
 import com.kaiharimoto.mastertool.core.cards.LimitationList
 import com.kaiharimoto.mastertool.core.cards.LimitationParser
 import com.kaiharimoto.mastertool.core.cards.YugipediaLists
-import com.kaiharimoto.mastertool.core.files.writeWhole
 import com.kaiharimoto.mastertool.core.model.Format
 import com.kaiharimoto.mastertool.core.remote.HttpClientFactory
 import com.kaiharimoto.neue.platform.Platform
@@ -220,7 +219,13 @@ class BanlistCenter(
             val doc = RegionDoc(checked = clock(), tcg = tcg, ocg = ocg)
             synchronized(docs) { regionDoc = doc; regionRead = true }
             runCatching {
-                regionFile.writeWhole(RegionDoc.encode(doc))
+                dir.mkdirs()
+                val temp = File(dir, regionFile.name + ".tmp")
+                temp.writeText(RegionDoc.encode(doc))
+                if (!temp.renameTo(regionFile)) {
+                    regionFile.delete()
+                    temp.renameTo(regionFile)
+                }
             }
             doc
         }
@@ -256,7 +261,14 @@ class BanlistCenter(
     private fun save(region: Format, doc: BanlistDoc) {
         synchronized(docs) { docs[region] = doc }
         runCatching {
-            file(region).writeWhole(BanlistCodec.encode(doc))
+            dir.mkdirs()
+            val target = file(region)
+            val temp = File(dir, target.name + ".tmp")
+            temp.writeText(BanlistCodec.encode(doc))
+            if (!temp.renameTo(target)) {
+                target.delete()
+                temp.renameTo(target)
+            }
         }
     }
 

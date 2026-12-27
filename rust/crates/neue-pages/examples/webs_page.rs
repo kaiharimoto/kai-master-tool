@@ -5,7 +5,8 @@
 use std::fs;
 use std::path::Path;
 
-use neue_pages_common as common;
+#[path = "../tests/common/mod.rs"]
+mod common;
 
 fn main() {
     let mut args = std::env::args().skip(1);

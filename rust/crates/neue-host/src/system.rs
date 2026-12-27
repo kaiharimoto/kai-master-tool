@@ -12,8 +12,8 @@ use neue_core::ydk::deck_file;
 use neue_kit::text::Caret;
 use neue_pages::menus::{Ask, From};
 use neue_pages::reader::shelf::Books;
-use neue_pages::shell::{App, Note, pasting};
-use neue_pages::{backups, brought, imports, installers, study, sync, webs};
+use neue_pages::shell::pasting;
+use neue_pages::{backups, imports, installers, study, sync, webs};
 use neue_profile::DataRoot;
 use skia_safe::{AlphaType, ColorType, Data, EncodedImageFormat, ImageInfo, images};
 
@@ -134,8 +134,6 @@ pub enum Answer {
     Opened(Opens, String, Result<Vec<u8>, String>),
     /// A folder was chosen.
     Folder(std::path::PathBuf),
-    /// The file or the folder at this place was not opened: what opens one here started, and failed.
-    Unopened(std::path::PathBuf),
     /// A file was written: what for, the name it was given, or why it could not be.
     Saved(Saves, String, Result<(), String>),
 }
@@ -163,8 +161,7 @@ pub trait System {
     /// The same of a copy of the file at `from`, as a document's; it is copied as it is and never held whole.
     fn keep(&mut self, name: &str, from: PathBuf);
 
-    /// The file or the folder at `path`, one of the app's own, opened by the system, or why it could not be. What starts and
-    /// fails answers [`Answer::Unopened`] later, as it does for [`Self::reveal`].
+    /// The file or the folder at `path`, one of the app's own, opened by the system, or why it could not be.
     fn open_own(&mut self, path: &Path) -> Result<(), String>;
 
     /// Words put on the clipboard, or why they could not be.
@@ -230,7 +227,6 @@ impl Host {
             | Ask::Web { from: From::File, .. }
                 if self.dialog =>
             {
-                brought::refused(&mut self.app);
                 self.not_opened(&asked);
             }
             Ask::ImportFile => self.opening(system, Opens::Deck),
@@ -246,9 +242,9 @@ impl Host {
             Ask::ChooseFindings => self.opening(system, Opens::Findings),
             Ask::OpenGuide { html, finish, tuner } => self.show_guide(system, &html, finish.as_deref(), tuner),
             Ask::DataFolder => {
-                let folder = self.app.folder.clone();
-                if let Some(folder) = folder.filter(|folder| system.reveal(folder).is_err()) {
-                    self.unopened(Path::new(&folder.describe()));
+                let shown = self.app.folder.as_ref().map(|folder| system.reveal(folder));
+                if let Some(Err(why)) = shown {
+                    self.app.note(format!("The data folder could not be opened: {why}"));
                 }
             }
             Ask::OpenInstaller(name) => {
@@ -283,8 +279,8 @@ impl Host {
                 system.keep(&name, from);
             }
             Ask::Show(path) => {
-                if system.open_own(&path).is_err() {
-                    self.unopened(&path);
+                if let Err(why) = system.open_own(&path) {
+                    self.app.note(format!("It could not be opened: {why}"));
                 }
             }
             Ask::Copy { text, said } => match system.copy(&text) {
@@ -292,14 +288,18 @@ impl Host {
                 Ok(()) => self.app.note(said),
                 Err(why) => self.app.note(format!("That could not be copied: {why}")),
             },
-            Ask::PasteForAi => {
-                if !self.pastes(system, true) {
-                    self.answer(Ask::PasteWords, Some(system));
-                }
-            }
-            Ask::PastePicture => {
-                self.pastes(system, false);
-            }
+            Ask::PasteForAi => match system.paste().ok().flatten().and_then(Pasted::file) {
+                Some(bytes) => self.app.given("pasted.png", &bytes),
+                None => self.answer(Ask::PasteWords, Some(system)),
+            },
+            Ask::PastePicture => match system.paste() {
+                Ok(Some(pasted)) => match pasted.file() {
+                    Some(bytes) => self.app.given("pasted.png", &bytes),
+                    None => self.app.note("There is no picture on the clipboard."),
+                },
+                Ok(None) => self.app.note("There is no picture on the clipboard."),
+                Err(why) => self.app.note(format!("The clipboard could not be read: {why}")),
+            },
             Ask::PasteWords => match system.words() {
                 Ok(words) => self.pasted(&words.unwrap_or_default()),
                 Err(why) => self.app.note(format!("The clipboard could not be read: {why}")),
@@ -310,26 +310,6 @@ impl Host {
             }
             Ask::Companion | Ask::Rotate | Ask::TakePhoto | Ask::PickDay { .. } => {}
         }
-    }
-
-    /// The clipboard's picture handed to whoever asked for it; whether there was one. Where there is none it is said, but where
-    /// `quietly`.
-    fn pastes(&mut self, system: &mut (dyn System + 'static), quietly: bool) -> bool {
-        brought::opened(&mut self.app, true);
-        let none = match system.paste() {
-            Ok(pasted) => match pasted.and_then(Pasted::file) {
-                Some(bytes) => {
-                    brought::picture(&mut self.app, true, "pasted.png", &bytes);
-                    return true;
-                }
-                None => "There is no picture on the clipboard.".to_string(),
-            },
-            Err(why) => format!("The clipboard could not be read: {why}"),
-        };
-        if !quietly {
-            self.app.note(none);
-        }
-        false
     }
 
     fn keeps(&mut self, system: &mut (dyn System + 'static), name: &str, bytes: Vec<u8>, missing: usize) {
@@ -395,20 +375,8 @@ impl Host {
     }
 
     fn opening(&mut self, system: &mut (dyn System + 'static), what: Opens) {
-        brought::opened(&mut self.app, false);
         self.dialog = true;
         system.open(what);
-    }
-
-    /// The system opened nothing at `path`: said with its place, to be copied, since it is the only way a person has to some of
-    /// them (B1191).
-    fn unopened(&mut self, path: &Path) {
-        let place = path.display().to_string();
-        let name = path.file_name().filter(|_| !path.is_dir()).map(|name| name.to_string_lossy().into_owned());
-        let what = name.unwrap_or_else(|| "The folder".into());
-        let words = format!("{what} could not be opened. It is at {place}");
-        let copies = move |app: &mut App| app.asked.push(Ask::Copy { text: place.clone(), said: "Copied".into() });
-        self.app.notes.say(Note::new(words).with("Copy", copies).lasting(12_000));
     }
 
     /// A guide's page written to the preview's own folder with its artwork's tuner beside it, and one of them opened in the
@@ -444,12 +412,6 @@ impl Host {
 
     /// How a dialog ended: the file opened made the builder's deck or a card's picture, or the one written said so.
     pub fn answered(&mut self, answer: Answer) {
-        // No dialog's end: one may stand meanwhile.
-        if let Answer::Unopened(path) = answer {
-            self.unopened(&path);
-            self.invalidate();
-            return;
-        }
         self.dialog = false;
         // Whoever closed it is there.
         self.app.ambient.input(self.now());
@@ -463,7 +425,7 @@ impl Host {
             self.invalidate();
         }
         match answer {
-            Answer::Closed | Answer::Unopened(_) => return,
+            Answer::Closed => return,
             Answer::Nowhere => self.app.note(
                 "This system has nothing to choose a file with. Install zenity, or your desktop's own portal \
                  (xdg-desktop-portal), and try again.",
@@ -476,17 +438,14 @@ impl Host {
             Answer::Opened(Opens::Web(into), name, Ok(bytes)) => {
                 webs::file(&mut self.app, into.as_deref(), &name, &deck_file::text(&bytes));
             }
-            Answer::Opened(Opens::Picture, name, Ok(bytes)) => brought::picture(&mut self.app, false, &name, &bytes),
-            Answer::Opened(Opens::Talk, name, Ok(bytes)) => brought::talk(&mut self.app, &name, &bytes),
+            Answer::Opened(Opens::Picture | Opens::Talk, name, Ok(bytes)) => self.app.given(&name, &bytes),
             Answer::Opened(Opens::Backup, name, Ok(bytes)) => backups::restore(&mut self.app, name, bytes),
             Answer::Folder(folder) => match folder.to_str() {
                 Some(folder) => sync::folder_chosen(&mut self.app, folder),
                 None => self.app.note("That folder's name cannot be kept. Choose another."),
             },
             Answer::Opened(Opens::Art | Opens::Findings, name, Ok(bytes)) => {
-                if brought::stands(&mut self.app) {
-                    self.app.with(|books: &mut Books, _| books.picked = Some((name, bytes)));
-                }
+                self.app.with(|books: &mut Books, _| books.picked = Some((name, bytes)));
             }
             Answer::Saved(Saves::Deck, name, Ok(())) => self.app.note(format!("Exported {name}")),
             Answer::Saved(Saves::Picture(0) | Saves::Document(0), name, Ok(())) => {

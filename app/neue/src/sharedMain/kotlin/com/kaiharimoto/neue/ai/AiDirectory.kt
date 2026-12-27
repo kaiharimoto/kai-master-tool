@@ -36,7 +36,6 @@ import com.kaiharimoto.mastertool.core.ai.OperatorWords
 import com.kaiharimoto.mastertool.core.ai.Role
 import com.kaiharimoto.mastertool.core.ai.crew.CrewCarryOn
 import com.kaiharimoto.mastertool.core.ai.crew.Schedules
-import com.kaiharimoto.mastertool.core.duel.ai.AiCue
 import com.kaiharimoto.neue.cursor.cursorPointer
 import com.kaiharimoto.neue.kit.Action
 import com.kaiharimoto.neue.kit.Field
@@ -148,7 +147,7 @@ private fun ChatTurn.directoryWords(): String = when {
     role == Role.ASSISTANT -> text
     by == OperatorWords.BY || OperatorWords.isLed(text) -> text.removePrefix(OperatorWords.LEAD)
     by == CrewCarryOn.BY -> text.removePrefix(CrewCarryOn.LEAD)
-    by == Schedules.BY || by == AiCue.BY -> text
+    by == Schedules.BY -> text
     else -> personText
 }
 
@@ -156,7 +155,7 @@ private fun ChatTurn.speaker(aiName: String): String = when {
     role == Role.ASSISTANT -> aiName
     by == OperatorWords.BY || OperatorWords.isLed(text) -> "Claude"
     by == Schedules.BY -> "Scheduled"
-    by == CrewCarryOn.BY || by == AiCue.BY -> "The app"
+    by == CrewCarryOn.BY -> "The app"
     else -> "You"
 }
 

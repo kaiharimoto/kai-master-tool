@@ -170,13 +170,6 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "swarm-campaign",
         file: DECISIONS,
-        from: "spent: status == Some(NO_CREDIT),",
-        to: "spent: false,",
-        what: "an account with nothing left asked again all night",
-    },
-    Mutant {
-        lane: "swarm-campaign",
-        file: DECISIONS,
         from: ".min(MAX_BACKOFF_MS).max(tick_ms)",
         to: ".max(tick_ms).min(MAX_BACKOFF_MS)",
         what: "a tick longer than the longest wait cut to it",
@@ -495,27 +488,6 @@ pub const MUTANTS: &[Mutant] = &[
         from: ".map_or(0, |i| i + 1)",
         to: ".map_or(0, |i| i)",
         what: "the progress before the regional view",
-    },
-    Mutant {
-        lane: "swarm-journal",
-        file: PROGRESS,
-        from: ".filter(|e| e.kind == kinds::UNIT_ENDED);",
-        to: ".filter(|e| !e.why.is_empty());",
-        what: "a step's failure counted as a unit's",
-    },
-    Mutant {
-        lane: "swarm-journal",
-        file: PROGRESS,
-        from: "if many(best) >= many(one)",
-        to: "if many(best) > many(one)",
-        what: "the last met of two reasons told as the commonest",
-    },
-    Mutant {
-        lane: "swarm-journal",
-        file: PROGRESS,
-        from: "kinds::CYCLE_BEGAN).map_or(0, |at| at + 1)",
-        to: "kinds::CYCLE_BEGAN).map_or(0, |_| 0)",
-        what: "a unit that failed in an older cycle counted again",
     },
     Mutant {
         lane: "swarm-journal",

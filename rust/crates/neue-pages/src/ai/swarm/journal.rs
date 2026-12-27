@@ -9,7 +9,6 @@ use neue_core::ai::feedback::{self as taps, GOOD, NOT_GOOD};
 use neue_core::ai::swarm::keep::keep_journal::{self, JournalEntry, JournalOutcome};
 use neue_core::ai::swarm::swarm_paths;
 use neue_core::kotlin;
-use neue_core::settings::settings_catalog::SettingsTopic;
 use neue_kit::kit::{ActionStyle, Kit, Role};
 use neue_kit::layout::{Bias, Modifier, Node};
 use neue_kit::press::Press;
@@ -190,9 +189,8 @@ impl Dialog for Journal {
         if !self.read && self.reading.is_some() {
             head.push(kit.words("Reading it\u{2026}", false, true));
         } else if self.standing.is_empty() {
-            let place = crate::places::to(SettingsTopic::Memory, Some("Heavy Swarm"), "Ai \u{203a} Heavy Swarm");
-            let none = format!("Nothing decided yet. Start a unit from {place}.");
-            head.push(kit.words(&none, false, true));
+            let none = "Nothing decided yet. Start a unit from Settings \u{203a} Ai \u{203a} Heavy Swarm.";
+            head.push(kit.words(none, false, true));
         }
         let all = self.standing.iter().enumerate();
         let shown = all.filter(|(i, entry)| *i < MOST || entry.outcome == JournalOutcome::Held);

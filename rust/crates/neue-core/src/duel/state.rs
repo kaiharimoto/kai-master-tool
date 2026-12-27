@@ -631,10 +631,6 @@ impl Typed for DuelState {
             && opening.same(&other.opening)
             && chance.same(&other.chance)
     }
-
-    fn samples<M: crate::kotlinx::samples::Maker>(maker: &mut M) -> Vec<Element> {
-        StateDoc::samples(maker)
-    }
 }
 
 impl DuelState {

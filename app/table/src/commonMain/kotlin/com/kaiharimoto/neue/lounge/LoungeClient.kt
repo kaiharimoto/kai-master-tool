@@ -7,7 +7,6 @@ import com.kaiharimoto.mastertool.core.duel.lounge.DeckInfo
 import com.kaiharimoto.mastertool.core.duel.lounge.Lounge
 import com.kaiharimoto.mastertool.core.duel.lounge.LoungeWire
 import com.kaiharimoto.mastertool.core.duel.lounge.TalkEntry
-import com.kaiharimoto.mastertool.core.duel.record.DuelResults
 import com.kaiharimoto.neue.duel.Duels
 import com.kaiharimoto.neue.duel.RoomLine
 import com.kaiharimoto.neue.duel.TableNet
@@ -62,13 +61,6 @@ class LoungeClient(
     val member get() = me?.let(lounge::member)
     val room get() = lounge.room(member?.room)
 
-    /** The duel at the room's table is over, and no game of a match is to follow: nothing is lost by leaving it. */
-    private val over: Boolean
-        get() = room?.match?.let { it.bestOf > 1 && !it.over } != true && tableNet?.remote?.state?.let(DuelResults::ending) != null
-
-    /** What this member is asked before they leave the duel they are in. */
-    val asksFirst: String? get() = me?.let { room?.leaving(it) }?.takeIf { !over }
-
     fun ask(w: LoungeWire) = send(w)
 
     /** What is said in the member's room, as the duel's log sets it among the moves (`TableHost.roomChat`). */
@@ -86,9 +78,9 @@ class LoungeClient(
             }
         }
 
-    /** What comes after a room's duel has ended: its End, in the room's page, for its players to press. */
+    /** What comes after a room's duel has ended: its End, in the room's page. */
     val afterDuel: String?
-        get() = room?.takeIf { tableNet?.watching != true }?.let { r -> if (r.match?.let { it.bestOf > 1 && !it.over } == true) null else "End it in the room's page (Lobby) to play again." }
+        get() = room?.let { r -> if (r.match?.let { it.bestOf > 1 && !it.over } == true) null else "End it in the room's page (Lobby) to play again." }
 
     /** Words to the room (a watcher's, who has no seat to chat from). */
     fun roomSay(text: String): Boolean {
@@ -105,7 +97,7 @@ class LoungeClient(
                 lounge = w.lounge
                 tableNet?.peer = room?.name
                 tableNet?.roomChanged()
-                if (asksFirst == null) leaving = false
+                if (me?.let { room?.leaving(it) } == null) leaving = false
                 // Sided, or the match over or given up: nothing left to side.
                 val m = room?.match
                 val seat = room?.seated(me.orEmpty())
@@ -133,57 +125,22 @@ class LoungeClient(
         // Another room, another conversation.
         if (was?.room != w.room) { talk = emptyList(); aiThinking = false; aiStreaming = "" }
         if (w.room == null) {
-            goesHome()
+            if (tableNet != null) { tableNet = null; duels.network = away().also { it.readBack() } }
             return
         }
-        if (was != null && was.room == w.room && was.seat == w.seat && tableNet != null) { tableNet?.again(); return }
-        val net = LoungeTableNet(duels, w.seat, send, { asksFirst }) {
-            // By the name of whoever holds the seat now: seats are swapped, and taken, in a duel dealt to others.
-            me?.let { id -> room?.absent(id)?.takeIf { !over }?.let { (at, why) ->
-                val nobody = if (room?.seated(id) == null) "A player" else "The other player"
-                "${lounge.member(room?.seats?.get(at)?.member.orEmpty())?.nick ?: nobody} $why"
-            } }
-        }
+        if (was != null && was.room == w.room && was.seat == w.seat && tableNet != null) return
+        val net = LoungeTableNet(duels, w.seat, send) { me?.let { room?.leaving(it) } }
         net.peer = room?.name
-        if (tableNet == null) home = duels.bottom
         tableNet = net
         duels.network = net
-        duels.closeReplay()
-        letsGo()
         // Your own seat at the bottom; a watcher starts with the room's first seat there, and can turn the table.
         duels.bottom = w.seat ?: 0
     }
 
     /** The connection went: the table is let go, and the member is no one until welcomed again. */
     fun lost() {
-        goesHome()
+        if (tableNet != null) { tableNet = null; duels.network = away().also { it.readBack() } }
         seated = null
-    }
-
-    /** The seat had at the member's own table, before a room's. */
-    private var home = 0
-
-    /** The member's own table again, seen from the seat they had there: the room's may have been the other. */
-    private fun goesHome() {
-        if (tableNet == null) return
-        tableNet = null
-        duels.network = away()
-        duels.bottom = home
-        letsGo()
-        duels.network.readBack()
-        duels.sitsAcross()
-    }
-
-    /** What was picked, laid open or begun was on the table before, or another seat's. */
-    private fun letsGo() {
-        // And a line that waited was typed there (B1279).
-        duels.line.left()
-        duels.strip = null
-        duels.lpPad = null
-        duels.clearSelection()
-        duels.attacking = null
-        duels.attaching = null
-        duels.linkTarget = null
     }
 
     companion object {
