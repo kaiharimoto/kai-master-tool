@@ -1708,3 +1708,9 @@ decisions are at the top of each section, each with its date (UTC).
     `runtime.rs`, `world_library.rs` and `lounge_desk.rs`). A seventh tree, **899c57a15**, the sixth and these; whole run **52033161210**. On green as written at 18:00 on the 26th.
   - With a steady lateness planted, seven of the eight fall in all five measures; the eighth (a long key over many values, in `shut_in.rs`) stands on the same helper and was not tried by itself.
   - Some two hundred tests assert a time. The rest are left: most wait for something and give it 10 seconds or more, but some give a second or less, and one of those may yet fall on a busy Mac.
+- **27 December, 03:15 UTC. The sync release's seventh whole run (52033161210) ended red on Windows**, by one test of the Rust app: `it_goes_when_a_place_is_chosen_a_little_after_a_save_and_every_few_minutes`.
+  - The cause is known: the made-up clock of `sync.rs` began at 22:55:59, and a sync's own clock goes on as it runs, so one that took more than a second said 22:56. With 1.5 s added to a sync, six
+    tests of that file fall from the old moment and none from the new (22:55:01). Its bounds and its words are as they were, but for one sentence that had passed the minute on purpose or not and now
+    says 22:55.
+  - Decided: an eighth tree, **dd70e018a**, the seventh and this. Its run begins by itself (`next8.sh`) once the seventh's Intel Mac has ended green, since a new run ends the old; where that Mac
+    falls too, what fell there is mended first. The Apple silicon Mac got no machine in the sixth run nor the seventh.
