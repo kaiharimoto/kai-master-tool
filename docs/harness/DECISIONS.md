@@ -1714,3 +1714,10 @@ decisions are at the top of each section, each with its date (UTC).
     says 22:55.
   - Decided: an eighth tree, **dd70e018a**, the seventh and this. Its run begins by itself (`next8.sh`) once the seventh's Intel Mac has ended green, since a new run ends the old; where that Mac
     falls too, what fell there is mended first. The Apple silicon Mac got no machine in the sixth run nor the seventh.
+- **27 December, 06:35 UTC. The sync release's eighth whole run (52054552764) ended red on the Apple silicon Mac**: `a_videos_sound_is_recorded_as_it_plays` never came to its film, since the Mac's own Chrome
+  answered nothing for 30 seconds as it began ("The browser did not answer (Page.enable)"). The app ends such a browser and says so. Windows and Linux are green, with the seventh run's mend.
+  - The test's `begun` now starts such a browser again, three times at most; one that never answers still falls (planted once: passes; planted always: falls). A ninth tree, **da1f0ec06**, begins by
+    itself (`next9.sh`) once the eighth's Intel Mac has ended green.
+  - From the fifth tree (48d8b8c82) to the ninth nothing has changed but tests of the Rust app, nine files. On that same app every system has been green whole at least once: Linux in all four runs, Windows
+    in the fifth, sixth and eighth, the Apple silicon Mac in the fifth, the Intel Mac in the seventh. No one run has had all of them.
+  - Whether that is enough to publish is asked of kai, who has been told that 1.3.7 goes only when every check of a run has passed. Until there is an answer the rule stands.
