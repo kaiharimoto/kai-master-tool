@@ -520,9 +520,14 @@ mod tests {
         };
         for piece in pieces {
             // A slow machine is slow at both lengths. Gone over once, eight times the line is eight times the time; read again
-            // from each beginning, it is sixty-four.
-            let (short, long) = (took(piece, 12_500), took(piece, 100_000));
-            assert!(long < 24 * short + Duration::from_millis(100), "{piece} took {short:?}, and then {long:?}");
+            // from each beginning, it is sixty-four. A computer that is called away for a moment is timed again, five times at most.
+            let mut times = Vec::new();
+            let once = (0..5).any(|_| {
+                let (short, long) = (took(piece, 12_500), took(piece, 100_000));
+                times.push((short, long));
+                long < 24 * short + Duration::from_millis(100)
+            });
+            assert!(once, "{piece} took, short and then long, {times:?}");
         }
     }
 }
