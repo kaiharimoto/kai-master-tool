@@ -8,8 +8,8 @@ use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::PathBuf;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -174,15 +174,21 @@ fn never() -> Stop {
     Stop::new()
 }
 
+/// One browser starts at a time: nine at once are more than a small machine has room for, and nothing here is about their start.
+static STARTS: Mutex<()> = Mutex::new(());
+
 fn begun(program: &std::path::Path, folder: &std::path::Path, stop: &Stop) -> Browser {
+    let _one = STARTS.lock().unwrap_or_else(PoisonError::into_inner);
     let profile = folder.join("profile");
     let launched = || {
         let how = Launch { program, profile: &profile, start: "about:blank", visible: false, extra: &["--no-sandbox"] };
         browser::launch(how, stop.clone())
     };
     // The computer's own browser may stand still as it starts, which says nothing of what is asked here: the app ends it and says
-    // so, and it is started again as a person would, three times at most.
-    let still = |b: &Result<Browser, String>| b.as_ref().is_err_and(|why| why.contains("did not answer"));
+    // so, and it is started again as a person would, three times at most. Its first answer has ten seconds of its own, and a
+    // system has its own words for that wait's end: a Mac's and Linux's, then Windows's.
+    let waited = ["did not answer", "temporarily unavailable", "os error 10060"];
+    let still = |b: &Result<Browser, String>| b.as_ref().is_err_and(|why| waited.iter().any(|w| why.contains(w)));
     (0..2).map(|_| launched()).find(|b| !still(b)).unwrap_or_else(launched).expect("the browser")
 }
 
