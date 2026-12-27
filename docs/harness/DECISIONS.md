@@ -1739,3 +1739,6 @@ decisions are at the top of each section, each with its date (UTC).
   - The rule stood to the end: kai was asked whether to publish without one clean run, had not answered, and it was not done.
   - All else stays paused until Monday 28 December, 18:00 UTC, by kai's word. The word promised to the sessions that wait for this release goes out then, since a message would wake them now.
   - Next, in this order: how many sessions kai wants this week; then what 1.3.8 waits for (B1357, and reviewer C's join); then what waits for the release's own files (the update from 1.3.6 first).
+- **27 December, 16:15 UTC. `main`'s own runs of the released tree:** the desktop's and Android's build and the emulator's walk are green. In the Rust run (52117030968) the Apple silicon Mac fell by
+  `ai_series.rs a_plan_is_not_played_once_what_it_was_made_from_has_changed` (line 202), on the very tree that was green whole on that system three hours before. It is a test of the Rust app alone, not of what was
+  released, and its cause is not looked for before the pause ends. It is to be found on Monday, before the next base: a test that falls now and then costs a whole run each time.
