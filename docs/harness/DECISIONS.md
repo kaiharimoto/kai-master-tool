@@ -1707,4 +1707,4 @@ decisions are at the top of each section, each with its date (UTC).
   - Decided: by the standing rule the bounds stay and the measure is taken up to five times, in these two and in six more that time work once at a close bound (three in `shut_in.rs`, one each in
     `runtime.rs`, `world_library.rs` and `lounge_desk.rs`). A seventh tree, **899c57a15**, the sixth and these; whole run **52033161210**. On green as written at 18:00 on the 26th.
   - With a steady lateness planted, seven of the eight fall in all five measures; the eighth (a long key over many values, in `shut_in.rs`) stands on the same helper and was not tried by itself.
-  - Some two hundred tests assert a time. Those that only wait for something have 20 seconds and more and are left.
+  - Some two hundred tests assert a time. The rest are left: most wait for something and give it 10 seconds or more, but some give a second or less, and one of those may yet fall on a busy Mac.
