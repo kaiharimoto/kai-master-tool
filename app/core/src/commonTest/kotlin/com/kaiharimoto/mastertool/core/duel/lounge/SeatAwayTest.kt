@@ -29,18 +29,6 @@ class SeatAwayTest {
     }
 
     @Test
-    fun aSeatIsSaidToBeKeptOnlyWhileOneIs() {
-        val kept = "${SeatAway.RETURNING} your seat is kept for you."
-        SeatAway(0).run {
-            dropped(playing, "ash", 1_000)
-            assertEquals(kept, returning(1_000 + hold - 1))
-            assertEquals(SeatAway.RETURNING, returning(1_000 + hold))
-        }
-        assertEquals(SeatAway.RETURNING, SeatAway(0).run { dropped(playing, "kim", 1_000); returning(2_000) }, "a watcher has none")
-        assertEquals(SeatAway.RETURNING, SeatAway(0).run { beats(5_000); dropped(playing, "ash", 5_000 + hold); returning(5_000 + hold) }, "slept for longer")
-    }
-
-    @Test
     fun aPageThatSleptCountsFromWhenItFellAsleep() {
         // The close is heard first, or a beat is.
         for (beatFirst in listOf(false, true)) SeatAway(0).run {

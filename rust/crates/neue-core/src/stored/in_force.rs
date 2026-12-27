@@ -32,13 +32,7 @@ impl NeuePreferences {
     /// `textScaleOn`: the text size in force: the chosen one, else a size up on a tablet and none on a phone.
     #[must_use]
     pub fn text_scale_on(&self, touch: bool, phone: bool) -> f32 {
-        self.text_scale.unwrap_or(Self::own_text_scale(touch, phone))
-    }
-
-    /// The size a form has until another is chosen: a size up on a tablet and none on a phone.
-    #[must_use]
-    pub const fn own_text_scale(touch: bool, phone: bool) -> f32 {
-        if touch && !phone { TABLET_TEXT_SCALE } else { 1.0 }
+        self.text_scale.unwrap_or(if touch && !phone { TABLET_TEXT_SCALE } else { 1.0 })
     }
 
     /// `zoomedIn`: one step larger on [`SCALES`], or as it is at the top.

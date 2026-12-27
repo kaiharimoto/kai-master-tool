@@ -2,7 +2,7 @@
 //! number came from, the ways on from them, and the notes and a session's report as files to keep.
 #![allow(clippy::expect_used, clippy::panic)] // A test says what is missing by failing.
 
-use neue_pages_common as common;
+mod common;
 
 use common::ai::window;
 use common::window::Window;

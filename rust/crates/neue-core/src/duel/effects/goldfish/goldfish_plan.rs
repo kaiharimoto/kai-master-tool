@@ -55,10 +55,7 @@ impl GoldfishPlan<'_> {
         let mut spent = 0;
         let mut cur = t.clone();
         let mut line: Vec<LineStep> = Vec::new();
-        for (i, text) in self.combo.steps.iter().enumerate() {
-            if combos::says_it_again(&self.combo.steps, i, &cur.state)? {
-                continue;
-            }
+        for text in &self.combo.steps {
             let Some(expected) = self.expected(&cur, text)? else {
                 return Ok(Found::new(HandEnd::NoLine, line, spent));
             };
@@ -199,7 +196,7 @@ impl GoldfishPlan<'_> {
 ///
 /// Where Kotlin throws reading a step.
 pub fn needs_inert(combo: &Combo, t: &FxTable, kit: &GoldfishKit) -> Result<Vec<i32>, Thrown> {
-    let with = Playing { catalog: &kit.catalog, secret: t.seed, shortcuts: None, guess: None, over: false };
+    let with = Playing { catalog: &kit.catalog, secret: t.seed, shortcuts: None, guess: None };
     let run = combos::plan(&t.state, 0, &combo.steps, with)?;
     let mut s = t.state.clone();
     let mut out: Vec<i32> = Vec::new();

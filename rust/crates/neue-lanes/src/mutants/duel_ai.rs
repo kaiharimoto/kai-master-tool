@@ -827,8 +827,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "duel-combos",
         file: RECORDER,
-        from: "(to.index == 0) == (self.reader.seat.unwrap_or(to.seat) == 0)",
-        to: "to.index == 0",
+        from: "if (to.index == 0) == (to.seat == 0) { \"emz left\" }",
+        to: "if to.index == 0 { \"emz left\" }",
         what: "an Extra Monster Zone from the table's side",
     },
     Mutant {
@@ -841,58 +841,9 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "duel-combos",
         file: RECORDER,
-        from: "if seat == self.reader.seat.unwrap_or(0) { \"\" }",
-        to: "if seat == 0 { \"\" }",
-        what: "the other player's life points by the table's side",
-    },
-    Mutant {
-        lane: "duel-combos",
-        file: RECORDER,
-        from: "Some(if theirs && named { format!(\"their {plain}\") } else { plain })",
-        to: "Some(plain)",
-        what: "a card of the other side not said to be theirs",
-    },
-    Mutant {
-        lane: "duel-combos",
-        file: RECORDER,
-        from: "if beside || !DuelSight::sees(self.s, uid, Some(seat)) {",
-        to: "if !DuelSight::sees(self.s, uid, Some(seat)) {",
-        what: "one of two copies side by side by its name",
-    },
-    Mutant {
-        lane: "duel-combos",
-        file: RECORDER,
-        from: "if beside || !DuelSight::sees(self.s, uid, Some(seat)) {",
-        to: "if beside {",
-        what: "a Set card named before it is shown",
-    },
-    Mutant {
-        lane: "duel-combos",
-        file: RECORDER,
-        from: "self.stands(u) && self.side(u) == self.side(uid)",
-        to: "self.stands(u)",
-        what: "a copy on the other side taken for one beside it",
-    },
-    Mutant {
-        lane: "duel-combos",
-        file: RECORDER,
-        from: "let theirs = if self.reader.seat.is_some_and(|seat| seat != to.seat) { \"o\" } else { \"\" };",
-        to: "let theirs = \"\";",
-        what: "a zone of the other side as one's own",
-    },
-    Mutant {
-        lane: "duel-combos",
-        file: RECORDER,
-        from: "if let Some(turned) = self.turned(a, &card, &source) {\n            return Some(turned);\n        }",
-        to: "",
-        what: "a card turned over where it lies sent to where it is",
-    },
-    Mutant {
-        lane: "duel-combos",
-        file: RECORDER,
-        from: "let at = if mixed { self.coord(a.uid) } else { None };",
-        to: "let at: Option<String> = None;",
-        what: "one of two copies in a pile, turned otherwise, by its name",
+        from: "let theirs = |seat: i32| if seat == 1 { \"opp \" } else { \"\" };",
+        to: "let theirs = |seat: i32| if seat == 0 { \"opp \" } else { \"\" };",
+        what: "the other seat's life points",
     },
     Mutant {
         lane: "duel-combos",
@@ -1023,13 +974,6 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "duel-table",
         file: WIRE,
-        from: "!a.social() && !matches!(a, DuelAction::Answer(_))",
-        to: "!a.social()",
-        what: "a Pass that asks the other player again",
-    },
-    Mutant {
-        lane: "duel-table",
-        file: WIRE,
         from: "DuelAction::Token(_) => true,",
         to: "",
         what: "no window on a token",
@@ -1080,16 +1024,16 @@ pub const MUTANTS: &[Mutant] = &[
         lane: "duel-combos",
         file: RECORDER,
         from: "if p.kind == PileKind::Hand)
-            && self.s.card(a.uid)",
+        && s.card(a.uid)",
         to: ")
-            && self.s.card(a.uid)",
+        && s.card(a.uid)",
         what: "a monster put down from anywhere a Normal Summon",
     },
     Mutant {
         lane: "duel-combos",
         file: RECORDER,
-        from: "verbs::kind_of(c, self.reader.catalog) == CardKind::Monster",
-        to: "verbs::kind_of(c, self.reader.catalog) != CardKind::Spell",
+        from: "verbs::kind_of(c, catalog) == CardKind::Monster",
+        to: "verbs::kind_of(c, catalog) != CardKind::Spell",
         what: "a card of the Extra Deck, or a Trap, Normal Summoned",
     },
     Mutant {

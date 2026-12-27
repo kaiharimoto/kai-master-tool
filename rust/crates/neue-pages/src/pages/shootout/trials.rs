@@ -162,15 +162,14 @@ impl Line<'_> {
         let mut head = vec![
             kit.label(&if t.at > 0 { when(t.at, self.app.zone) } else { String::new() }, true),
             self.words(of.map_or(t.stratum.as_str(), |of| words::stratum(of)), true, 1),
-            // What was answered has what the rest leaves, and with large letters its own room.
-            if kit.large() { kit.label(&given, false) } else { kit.label(&given, false).weighted(1.0, true) },
+            kit.label(&given, false).weighted(1.0, true),
         ];
         let marks = self.marks(t, *older);
         if !marks.is_empty() {
             head.push(self.words(&marks.join(" · "), true, 1));
         }
         let gap = kit.px((tokens().grid.unit * 2) as f32);
-        let mut line = vec![kit.across(gap, head).with(Modifier::FillMaxWidth)];
+        let mut line = vec![Node::row(gap, Bias::CENTER, head).with(Modifier::FillMaxWidth)];
         // Ai's own line: how sure it said it was, and why.
         if let Some(said) = t.ai.as_ref().filter(|_| t.judge == AI) {
             let sure = said.sure.map(|sure| words::certainty(sure).to_string());

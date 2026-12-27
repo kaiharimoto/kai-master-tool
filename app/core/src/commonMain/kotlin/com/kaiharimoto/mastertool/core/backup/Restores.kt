@@ -52,50 +52,6 @@ object Restores {
         else -> ". $decks of its decks could not be read, and were left out"
     }
 
-    /** What is said of the files that were not put back, by name: the [unnamed], which Windows has no files called, and the [unwritten]. */
-    fun leftOut(unnamed: List<String>, unwritten: List<String>): String {
-        val first = when (unnamed.size) {
-            0 -> ""
-            1 -> ". One file was left out: Windows has no files of its name (${names(unnamed)})"
-            else -> ". ${unnamed.size} files were left out: Windows has no files of their names (${names(unnamed)})"
-        }
-        return first + when (unwritten.size) {
-            0 -> ""
-            1 -> ". One file could not be written, and was left out (${names(unwritten)})"
-            else -> ". ${unwritten.size} files could not be written, and were left out (${names(unwritten)})"
-        }
-    }
-
-    /** The first [NAMED] of [paths] by their own names, a long one clipped, and how many more there are. */
-    private fun names(paths: List<String>): String {
-        val said = paths.take(NAMED).joinToString(", ") { path ->
-            val name = path.substringAfterLast('/')
-            if (name.length <= NAME_CHARS) name else name.take(NAME_CHARS - 1).dropLastWhile { it.isHighSurrogate() } + "…"
-        }
-        return if (paths.size > NAMED) "$said and ${paths.size - NAMED} more" else said
-    }
-
-    private const val NAMED = 3
-    private const val NAME_CHARS = 40
-
-    /** What is said of a restore that the disk ran out of room for, [decks] of it put back: nothing after them would fit either. */
-    fun full(decks: Int): String {
-        val back = if (decks == 1) "1 deck is" else "$decks decks are"
-        return "The disk is full, so the restore stopped before its end: $back back, and your settings stay as they were. Make room and restore it again"
-    }
-
-    /** Why a backup was not restored at all, when it does not read. */
-    const val DAMAGED = "the file is damaged"
-
-    /** Why one was not, when there is no room for it. */
-    const val NO_ROOM = "the disk is full"
-
-    /** Why one was not, when how things are now could not be kept first. */
-    const val NOT_KEPT = "a backup of how things are now could not be made first"
-
-    /** Why one stopped for what nothing else is said of. */
-    const val WENT_WRONG = "something in it could not be put in place"
-
     /** Whether [restored] was made where Ai was connected and [here] it is not: the person connects it again. */
     fun toConnect(restored: NeuePreferences?, here: NeuePreferences): Boolean =
         restored != null && restored.ai.connections.isNotEmpty() && here.ai.connections.isEmpty()

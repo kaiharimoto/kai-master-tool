@@ -46,8 +46,6 @@ pub struct Answer {
     pub status: i32,
     /// Its body.
     pub body: Vec<u8>,
-    /// Its `Retry-After`: how long it asks to be left alone.
-    pub retry_after: Option<String>,
 }
 
 impl Answer {

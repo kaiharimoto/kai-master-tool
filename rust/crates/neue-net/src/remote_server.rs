@@ -75,8 +75,6 @@ pub trait Desk: Send + Sync + 'static {
     fn apply(&self, device: &RemoteDevice, message: &RemoteMessage) -> Result<String, String>;
     /// `log(line)`.
     fn log(&self, line: &str);
-    /// `paired(device)`: told of each phone as it is paired.
-    fn paired(&self, _: &RemoteDevice) {}
     /// `feed()`: the desk as a phone sees it, encoded; empty for none.
     fn feed(&self) -> String;
     /// `now()`, in milliseconds since 1970.
@@ -479,8 +477,6 @@ fn serve(place: &Place, config: &Arc<ServerConfig>, socket: TcpStream) {
     line.close();
 }
 
-const PAIRED: &str = "Remote: a phone was paired";
-
 /// An unpinned phone in the window: its request to pair and nothing else, then closed either way.
 fn pair(place: &Place, print: &str, line: &Line, until: Instant) {
     let its = &place.its;
@@ -521,7 +517,10 @@ fn pair(place: &Place, print: &str, line: &Line, until: Instant) {
                         None => refused(format!("{} phones are paired: unpair one first", remote_devices::MOST), true),
                         // Nor is one the desk could not keep.
                         Some(all) if its.desk.save(&all).is_err() => refused(UNKEPT.to_string(), true),
-                        Some(_) => (one("paired", Element::literal("true".to_string())), PAIRED.to_string()),
+                        Some(_) => (
+                            one("paired", Element::literal("true".to_string())),
+                            "Remote: a phone was paired".to_string(),
+                        ),
                     }
                 }
             }
@@ -534,9 +533,6 @@ fn pair(place: &Place, print: &str, line: &Line, until: Instant) {
         }
     };
     its.desk.log(&log);
-    if let Some(device) = its.pinned(print).filter(|_| log == PAIRED) {
-        its.desk.paired(&device);
-    }
     let _ = line.say(&answer);
 }
 

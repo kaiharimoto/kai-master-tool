@@ -1,7 +1,7 @@
 //! The deck's picture (`neue_pages::shot`) as it is laid out and drawn: every thing on it where `ShotDesigns.kt`'s arithmetic
 //! puts it, in both shapes, with groups and without, and the marks a card wears.
 
-use neue_pages_common as common;
+mod common;
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};

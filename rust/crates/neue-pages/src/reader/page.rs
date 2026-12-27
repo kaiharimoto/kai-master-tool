@@ -446,7 +446,7 @@ impl Reader {
 
     /// The deck as it is kept, when it is not on the builder.
     fn stored(&self, app: &App) -> Option<StoredDeck> {
-        app.library.as_deref().and_then(|library| decks::by_id(library, &self.deck).ok().flatten())
+        app.library.as_ref().and_then(|library| decks::by_id(library, &self.deck).ok().flatten())
     }
 
     /// Everything read again: the guide, the marks on it, and the deck it is of.
@@ -533,7 +533,7 @@ impl Reader {
 
     /// `OtherDeckGuides`: the other decks with a guide, one of this name first. Titles are no identities.
     fn other_guides(&mut self, app: &App) -> Vec<(String, String)> {
-        let all = app.library.as_deref().and_then(|library| decks::all(library).ok()).unwrap_or_default();
+        let all = app.library.as_ref().and_then(|library| decks::all(library).ok()).unwrap_or_default();
         let names: Vec<(String, String)> = all.into_iter().map(|d| (d.entry.id, d.entry.name)).collect();
         let own = names.iter().find(|(id, _)| *id == self.deck).map(|(_, name)| kotlin::trim(name).to_string());
         let ids = names.iter().map(|(id, _)| id.as_str()).filter(|id| *id != self.deck);
@@ -1447,7 +1447,7 @@ impl Reader {
 
 /// `deckCovers`: each kept deck's first cover card, by its name in lower case.
 pub(super) fn covers(app: &App) -> HashMap<String, String> {
-    let all = app.library.as_deref().and_then(|library| decks::all(library).ok()).unwrap_or_default();
+    let all = app.library.as_ref().and_then(|library| decks::all(library).ok()).unwrap_or_default();
     let cards = &app.builder.cards;
     let of = |stored: StoredDeck| {
         let name = kotlin::lowercase(kotlin::trim(&stored.entry.name));

@@ -183,7 +183,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "incoming = waiting.deck?.let(Uri::parse)?.let(::readDeckFile)",
             "holders?.neue?.openCompanion() ?: run {",
             "val file = intent.data?.let(::readDeckFile) ?: return",
-            "h.takeOpenedDeck()",
+            "h.neue.page = Page.BUILDER",
         ],
     ),
     (

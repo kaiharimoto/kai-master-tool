@@ -1,7 +1,7 @@
 //! The lists that grow: a library of effects, a run's hands and a starter table of hundreds. Only what is in view is laid out,
 //! and each row stands where it would with all of them there; what a row says follows what it is read from.
 
-use neue_pages_common as common;
+mod common;
 
 use std::collections::BTreeMap;
 use std::fs;

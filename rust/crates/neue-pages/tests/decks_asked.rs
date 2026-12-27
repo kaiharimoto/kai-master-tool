@@ -4,9 +4,9 @@
 //!
 //! `NEUE_BUILDER_ASKED=<folder>` asks the scripts of that folder in place of the committed ones.
 
-use neue_pages_common as common;
+mod common;
 
-use common::steps::{Asked, Plays, Steps, by_fingers, difference, number, place};
+use common::steps::{Asked, Plays, Steps, difference, number, place};
 use neue_core::model::deck::DeckSection;
 use neue_pages::desk::Input;
 use neue_pages::imports;
@@ -31,7 +31,7 @@ impl<'a> Played<'a> {
     fn of(asked: &'a Asked, script: &Value) -> Self {
         let began = library::now();
         let mut on = Steps::of(asked, script, 3048, ["02", "Decks"], |app| {
-            let library = app.library.as_deref().expect("a library");
+            let library = app.library.as_ref().expect("a library");
             let ages = asked.all["ages"].as_array().expect("ages");
             for (at, ((name, deck, extended), age)) in asked.decks.iter().zip(ages).enumerate() {
                 let then = began - age.as_i64().expect("an age");
@@ -155,7 +155,9 @@ impl Plays for Played<'_> {
             }
             "menu" => {
                 let name = self.row(&step[1]);
-                self.on.context(&name);
+                self.on.window.right_click(&name);
+                self.on.window.hands.dispatch(Input::Left);
+                self.on.window.settled();
                 let mut told = vec![self.on.menu(place(&step[2]))];
                 told.extend(self.more(&step[3]));
                 return [told, self.went()].concat().into();
@@ -206,10 +208,4 @@ fn a_library_is_kept_as_on_kotlin_s_page() {
     let told: Vec<String> =
         asked.scripts.iter().filter_map(|script| difference(&mut Played::of(&asked, script), script)).collect();
     assert!(told.is_empty(), "{} of {} scripts differ\n{}", told.len(), asked.scripts.len(), told.join("\n"));
-}
-
-#[test]
-fn on_a_phone_of_its_real_height_a_finger_reaches_all_of_it() {
-    let asked = Asked::read_today("decks");
-    by_fingers(&asked, &[], |script| Played::of(&asked, script));
 }

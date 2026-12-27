@@ -5,7 +5,6 @@
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use crate::awake::{Limit, of_minutes};
 use crate::crews::hosted::Stopped;
 use neue_core::ai::agent_loop::{Thrown, ToolRunner};
 use neue_core::ai::blind_work;
@@ -109,8 +108,6 @@ impl Sleep {
     }
 
     pub(super) fn with_ai_now(&self, deck: &str, terms: &Terms, stop: &Stop) -> Result<SleepRecord, String> {
-        // Stopped before it had begun, it leaves nothing; stopped later, the light one that comes first stands.
-        Self::on(stop)?;
         let light = self.light_now(deck)?;
         Self::on(stop)?;
         let brief = format!("Sleep {}: Ai tidies this deck's brain for your review", light.n);
@@ -132,9 +129,7 @@ impl Sleep {
             return work(self, stop);
         }
         let (conversation, own) = (format!("sleep-{deck}-{n}"), self.clone());
-        let work = move |task: &Task| {
-            work(&own, &task.stop).and_then(|record| sleep::write_record(&record).map_err(|why| why.to_string()))
-        };
+        let work = move |task: &Task| work(&own, &task.stop).map(|record| sleep::write_record(&record));
         let said = self.0.crews.code_task((&conversation, None), (&agent_role::sleeper(), brief), work, stop)?;
         sleep::read_record(Some(&said)).ok_or_else(|| "The sleep's record could not be read.".to_string())
     }
@@ -157,8 +152,7 @@ impl Sleep {
         let sight = self.sight(&light.deck).ok_or(UNREAD)?;
         let read = |v: &_| sight.read(v);
         let (view, _) = read(&sight.view);
-        // Its minutes, of those this computer is awake (B1224).
-        let limit = Limit::begin(of_minutes(terms.minutes.clamp(1, MAX_MINUTES)));
+        let deadline = self.now().wrapping_add(i64::from(terms.minutes.clamp(1, MAX_MINUTES)) * 60_000);
         // A part the profile leaves out is neither shown nor counted as not reached.
         let clusters = if terms.profile.merges { sleep_brief::clusters(&view) } else { Vec::new() };
         let labels = if terms.profile.distils { sleep_brief::labels(&view) } else { Vec::new() };
@@ -183,7 +177,7 @@ impl Sleep {
             Ok(runner.held().got.clone())
         };
         // The cap at list prices, looked at before each ask: a sleep stops at the first past it, and what is left is said.
-        let over = |used: &Usage| limit.over() || terms.capped(0.0, used);
+        let over = |used: &Usage| self.now() > deadline || terms.capped(0.0, used);
         for group in &clusters {
             if over(&used) {
                 break;

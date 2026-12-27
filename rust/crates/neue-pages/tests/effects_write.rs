@@ -2,7 +2,7 @@
 //! read by every printing; the library's own files are never a World's to write; a newer build's script is never compiled over;
 //! and nothing is written by Ai that the person did not ask for.
 
-use neue_pages_common as common;
+mod common;
 
 use std::fs;
 use std::path::PathBuf;
@@ -231,31 +231,6 @@ fn a_session_that_stops_leaves_its_cards_asked_not_started() {
         e.ended(app, "session-2");
     });
     assert_eq!((ask(&w, HERALD).state, ask(&w, BROKEN).state), (NOT_STARTED.to_string(), NOT_STARTED.to_string()));
-}
-
-/// Another device's ask for `card`, its file put in place as a sync puts it, before the list is read again.
-fn brought(w: &Window, card: i32) {
-    let file = files(w).join("asked.json");
-    let here = FxAsked::decode(fs::read_to_string(&file).ok().as_deref());
-    fs::write(file, here.go(&request(&[card]), PERSON).expect("a go").encode()).expect("written");
-}
-
-#[test]
-fn what_another_device_asked_for_outlives_a_write_a_check_and_a_conversations_end() {
-    let mut w = over(|_| ());
-    let go = effects(&mut w, |e, app| e.go(app, &request(&[HERALD, BROKEN]), PERSON)).expect("kept").expect("a go");
-    effects(&mut w, |e, app| e.begin(app, "session-1", &go, Usage::default(), (None, None)));
-    let there = |w: &Window| list(w).asks.iter().map(|a| a.card).filter(|c| *c > 900_000_300).collect::<Vec<_>>();
-    brought(&w, 900_000_301);
-    write(&mut w, "900000201.js", HERALD_JS, AI).expect("written");
-    assert_eq!(there(&w), [900_000_301], "a write");
-    brought(&w, 900_000_302);
-    effects(&mut w, |e, app| e.checked(app, HERALD, "session-1", &Usage { input: 9_000, ..Usage::default() }));
-    assert_eq!(there(&w), [900_000_301, 900_000_302], "a check");
-    brought(&w, 900_000_303);
-    effects(&mut w, |e, app| e.ended(app, "session-1"));
-    assert_eq!(there(&w), [900_000_301, 900_000_302, 900_000_303], "the end");
-    assert_eq!((ask(&w, HERALD).state, ask(&w, BROKEN).state), (WRITTEN.to_string(), NOT_STARTED.to_string()));
 }
 
 #[test]

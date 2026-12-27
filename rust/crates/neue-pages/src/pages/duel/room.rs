@@ -4,7 +4,7 @@
 //! every move is refused.
 
 use neue_core::duel::lounge::lounge_wire::{AskAi, Enter, LoungeWire, Say, Table, TalkEntry};
-use neue_core::duel::net::duel_wire::{SetWindows, Wire};
+use neue_core::duel::net::duel_wire::{self, SetWindows, Wire};
 use neue_core::kotlin;
 use neue_kit::kit::Kit;
 use neue_kit::layout::Node;
@@ -58,8 +58,8 @@ pub(super) struct Room {
     seat: Option<i32>,
     /// A watcher's choice of eyes: a place in [`SIGHTS`].
     sight: usize,
-    /// How much of the other player's moves waits, as the room was told; none until it is, as one sits down (B1289).
-    windows: Option<String>,
+    /// How much of the other player's moves waits, as the room was last told.
+    windows: String,
     /// What is asked of the Lounge, for whoever carries it.
     asks: Vec<LoungeWire>,
     /// What was said in the room, by when: the log sets it among the moves.
@@ -70,22 +70,15 @@ pub(super) struct Room {
     after: Option<&'static str>,
     /// What this player is asked before the table is left; none where nothing is lost by leaving.
     asks_first: Option<&'static str>,
-    absent: Option<String>,
     /// That was asked, and is not answered yet.
     asked: bool,
-    /// The network the table goes back to, and the seat its player had there.
+    /// The network the table goes back to.
     away: Net,
-    came_from: i32,
 }
 
 impl Room {
     pub(super) fn asks(&mut self, wire: Wire) {
         self.asks.push(LoungeWire::Table(Table { wire }));
-    }
-
-    /// Another link: how much waits is said again.
-    pub(super) fn says_again(&mut self) {
-        self.windows = None;
     }
 
     pub(super) fn seat(&self) -> Option<i32> {
@@ -123,29 +116,25 @@ impl Duels {
     pub(crate) fn enters_room(&mut self, seat: Option<i32>, name: &str) {
         self.leaves_room();
         self.replay = None;
-        let (away, came_from) = (std::mem::take(&mut self.net), self.bottom);
+        let away = std::mem::take(&mut self.net);
         self.net.role = Some(Role::Guest);
         self.net.peer = Some(name.to_string());
         self.net.room = Some(Box::new(Room {
             seat,
             sight: 0,
-            windows: None,
+            windows: duel_wire::ACTIVATIONS.into(),
             asks: Vec::new(),
             said: Vec::new(),
             talk: None,
             after: None,
             asks_first: None,
-            absent: None,
             asked: false,
             away,
-            came_from,
         }));
-        // A pile left open was another table's, and the life points' pad another seat's.
-        (self.strip, self.lp_pad) = (None, None);
         // One's own seat at the bottom; a watcher starts with the first there, and can turn the table.
         self.bottom = seat.unwrap_or(0);
         self.selection = Vec::new();
-        (self.attacking, self.attaching, self.link_target) = (None, None, None);
+        self.attacking = None;
         self.turned();
     }
 
@@ -153,10 +142,9 @@ impl Duels {
     pub(crate) fn leaves_room(&mut self) {
         let Some(room) = self.net.room.take() else { return };
         self.net = room.away;
-        self.bottom = room.came_from;
+        self.bottom = 0;
         self.selection = Vec::new();
-        (self.attacking, self.attaching, self.link_target) = (None, None, None);
-        (self.strip, self.lp_pad) = (None, None);
+        self.attacking = None;
         self.read_back();
         self.turned();
     }
@@ -178,10 +166,9 @@ impl Duels {
         said: Vec<(i64, String)>,
         after: Option<&'static str>,
         asks_first: Option<&'static str>,
-        absent: Option<String>,
     ) {
         let Some(room) = self.net.room.as_mut() else { return };
-        (room.said, room.after, room.asks_first, room.absent) = (said, after, asks_first, absent);
+        (room.said, room.after, room.asks_first) = (said, after, asks_first);
         room.asked &= asks_first.is_some();
         self.net.peer = Some(name.to_string());
     }
@@ -211,11 +198,6 @@ impl Duels {
         true
     }
 
-    /// `absent`: a player who is not at their seat, and what became of them.
-    pub(super) fn absent(&self) -> Option<String> {
-        self.net.room.as_ref()?.absent.clone()
-    }
-
     /// `leaving`: what this player is asked, once they pressed Leave and until they answer.
     pub fn leaving(&self) -> Option<&'static str> {
         self.net.room.as_ref().filter(|room| room.asked)?.asks_first
@@ -235,9 +217,6 @@ impl Duels {
             return;
         }
         self.net.asks.hears(&wire);
-        if let Some(why) = self.net.asks.lost() {
-            self.problem = Some(why);
-        }
         match wire {
             Wire::Update(update) => {
                 self.shown_by_the_host(update);
@@ -245,12 +224,7 @@ impl Duels {
                 let seat = self.net.room.as_ref().and_then(|room| room.seat);
                 self.net.asked = self.net.asked.filter(|asker| seat.is_some_and(|seat| seat != *asker));
             }
-            Wire::Refused(refused) => {
-                if refused.seq == 0 {
-                    self.not_told();
-                }
-                self.problem = Some(refused.reason);
-            }
+            Wire::Refused(refused) => self.problem = Some(refused.reason),
             Wire::Rejected(rejected) => self.problem = Some(rejected.reason),
             _ => {}
         }
@@ -260,10 +234,8 @@ impl Duels {
     /// The room is told how much of the other player's moves waits, when that is another choice than it was told.
     fn says_what_waits(&mut self, app: &App) {
         let windows = &app.settings().duel.windows;
-        if let Some(room) =
-            self.net.room.as_mut().filter(|room| room.seat.is_some() && room.windows.as_ref() != Some(windows))
-        {
-            room.windows = Some(windows.clone());
+        if let Some(room) = self.net.room.as_mut().filter(|room| room.seat.is_some() && room.windows != *windows) {
+            room.windows.clone_from(windows);
             room.asks(Wire::SetWindows(SetWindows { windows: windows.clone() }));
         }
     }
@@ -271,7 +243,6 @@ impl Duels {
     /// What the table asks of the Lounge, to be carried there.
     pub(crate) fn asks_of_room(&mut self, app: &App) -> Vec<LoungeWire> {
         self.says_what_waits(app);
-        self.looks_in_the_deck(app);
         self.net.room.as_mut().map(|room| std::mem::take(&mut room.asks)).unwrap_or_default()
     }
 

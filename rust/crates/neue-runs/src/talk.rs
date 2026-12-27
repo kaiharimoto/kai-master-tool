@@ -8,7 +8,7 @@
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::sync::{Arc, Mutex};
 use std::thread;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use neue_ai::crews::running::runs_as_cli;
 use neue_ai::helper::{self, Checked as Found, Helper};
@@ -26,7 +26,6 @@ use neue_core::ai::ai_modes;
 use neue_core::ai::chat::{AiSession, ChatTurn, MODE_DUEL, Part, Role};
 use neue_core::ai::chessy::chessy_voice;
 use neue_core::ai::claude_tools;
-use neue_core::ai::crew::schedules;
 use neue_core::ai::memory::ai_memory::{self, MemoryKind};
 use neue_core::ai::memory::memory_budget::{self, Focus};
 use neue_core::ai::memory::persona;
@@ -73,7 +72,7 @@ pub fn answers(app: &mut App, root: DataRoot, secrets: Secrets, place: &Place) -
         }
     }
     let clock = Arc::new(Here { ahead: app.zone });
-    let (talks, traces) = (Talks::new(root.clone()).logged(event), Traces::new(root.clone(), clock));
+    let (talks, traces) = (Talks::new(root.clone()), Traces::new(root.clone(), clock));
     let models = Models::new(root.clone(), secrets.clone(), desk);
     let reaching = helps(app, &models, &traces);
     let calls = app.with(|host: &mut Host, _| host.calls());
@@ -280,20 +279,13 @@ impl Run for Desktop {
     fn answer(&mut self, _: u64, _: Answer) {}
 
     fn stop(&mut self) -> Option<AiSession> {
-        self.lets_go(Talk::stop)
-    }
-
-    fn closes(&mut self) -> Option<AiSession> {
-        let left = self.lets_go(Talk::leave);
-        let until = Instant::now() + CLOSING;
-        if !self.talker.talks().settle_within(CLOSING) {
-            crate::event("closing: a conversation was not kept in time");
-        }
-        let rest = until.saturating_duration_since(Instant::now());
-        if self.runs.as_ref().is_some_and(|runs| !runs.crews().settle_within(rest)) {
-            crate::event("closing: a swarm's log was not kept in time");
-        }
-        left
+        let talk = self.talk.take()?;
+        self.served = None;
+        // One that ended before it was stopped may have told of its end already: what it left is the last it told.
+        talk.stop().or_else(|| {
+            let told = std::iter::from_fn(|| talk.next());
+            told.filter_map(|told| if let talk::Told::Session(left) = told { Some(*left) } else { None }).last()
+        })
     }
 
     /// What waits is let go, and what is being written now is waited for: its file is there to be deleted then.
@@ -313,12 +305,6 @@ impl Run for Desktop {
                 session.context = 0;
             })
         })
-    }
-
-    fn reported(&mut self, words: &str, now: i64) -> bool {
-        self.talk
-            .as_ref()
-            .is_some_and(|talk| talk.change(|session| *session = schedules::reported(session, words, now)))
     }
 
     fn reads_queue(&self) -> bool {
@@ -389,10 +375,6 @@ impl Run for Desktop {
         self.talker.talks().stored(id)
     }
 
-    fn unkept(&mut self) -> Option<(String, String)> {
-        self.talker.talks().unkept()
-    }
-
     fn keeps(&self, session: &AiSession) -> bool {
         self.talker.talks().save(session);
         true
@@ -410,17 +392,6 @@ impl Run for Desktop {
 }
 
 impl Desktop {
-    /// The answer under way ended by `ends`, and the conversation as it left it.
-    fn lets_go(&mut self, ends: impl FnOnce(&Talk) -> Option<AiSession>) -> Option<AiSession> {
-        let talk = self.talk.take()?;
-        self.served = None;
-        // One that ended before that may have told of its end already: what it left is the last it told.
-        ends(&talk).or_else(|| {
-            let told = std::iter::from_fn(|| talk.next());
-            told.filter_map(|told| if let talk::Told::Session(left) = told { Some(*left) } else { None }).last()
-        })
-    }
-
     fn read(&self, path: &str) -> Option<String> {
         String::from_utf8(self.root.read(&format!("ai/{path}")).ok()?).ok()
     }
@@ -473,8 +444,6 @@ pub(crate) fn claude_line(session: &AiSession, work: &Work, tools: &[ToolSpec]) 
 
 /// `AiState.PHASE`: the release phase of the tools and skills offered.
 const PHASE: i32 = 3;
-/// `CLOSING_MS`: how long the app that closes waits for what is not on the disk.
-const CLOSING: Duration = Duration::from_secs(5);
 
 /// In a conversation that was told it has no tools, the message now being answered says that it has them, once.
 fn told_of_tools(session: &mut AiSession) {
@@ -496,10 +465,6 @@ struct Queue(Arc<dyn Inbox>);
 impl talk::Inbox for Queue {
     fn take(&self) -> Vec<Queued> {
         self.0.take()
-    }
-
-    fn waits(&self) -> bool {
-        self.0.waits()
     }
 }
 

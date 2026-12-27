@@ -2,7 +2,7 @@
 //! Finish asks for, and that however it ends what it learned is put before the person.
 #![allow(clippy::expect_used, clippy::panic)] // A test says what is missing by failing.
 
-use neue_pages_common as common;
+mod common;
 
 use common::ai::{Made, ai, called, notes_read, open};
 use common::window::Window;
@@ -336,25 +336,6 @@ fn a_deck_deleted_takes_its_review_with_it() {
         w.settled();
         assert!(!w.has("ai:review:keep") && get(&w, "guides/d.md").is_none());
     }
-}
-
-/// A lesson whose deck is deleted while it goes on (B1303): it was answered to its end, a round paid for after another.
-#[test]
-fn a_lesson_ends_with_its_deck() {
-    let (mut w, _made) = begun(&[("guides/d.md", GUIDE)], "study");
-    let answering = |w: &Window| ai(w).running();
-    assert!(answering(&w));
-    neue_pages::library::delete(&mut w.hands.app, "other").expect("deleted");
-    assert!(answering(&w), "another deck's deletion is nothing to it");
-    neue_pages::library::delete(&mut w.hands.app, "d").expect("deleted");
-    assert!(!answering(&w));
-    w.settled();
-    assert!(w.mentions("was deleted."), "{:?}", w.said());
-    assert!(!w.has("ai:review:keep") && get(&w, "guides/d.md").is_none());
-    // Left now, it puts nothing of that deck before the person, whose Undo would write its guide again.
-    neue_pages::ai::hands::new_chat(&mut w.hands.app);
-    w.settled();
-    assert!(!w.has("ai:review:keep"), "{:?}", w.said());
 }
 
 #[test]

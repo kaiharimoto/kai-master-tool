@@ -106,40 +106,6 @@ object Unattended {
      */
     private fun pause(seconds: Int) = "ping -n ${seconds + 1} 127.0.0.1 >nul"
 
-    /**
-     * A Windows script's first lines (B730). `chcp 65001`: the paths after it are read as the UTF-8 they are written in
-     * ([cmdFile]) and not by the computer's old code page, by which a folder with an accent or in another script is another
-     * folder. And the system's own folder to stand in, so a program these scripts name is not looked for beside them.
-     */
-    private val WINDOWS_HEAD = listOf("@echo off", "cd /d \"%SystemRoot%\"", "chcp 65001 >nul", "setlocal")
-
-    /**
-     * How the script at [path] is begun (B730): the words, and the folder it is begun in, none for the app's own. By its name in its
-     * own folder, since a folder's name may hold what the shell reads as its own ("Tom & Ann") and `/c` takes the quotes off a path
-     * that does. On a server (`\\server\…`, a roaming profile) by its whole path: the shell cannot stand there, goes to Windows' own
-     * folder instead and would not find it. `/d`: nothing the computer has set to run in every shell runs first, and moves it.
-     */
-    fun windowsBegins(path: String): Pair<List<String>, String?> {
-        val at = path.lastIndexOf('\\')
-        return if (at < 0 || path.startsWith("\\\\")) listOf("cmd", "/d", "/c", path) to null
-        else listOf("cmd", "/d", "/c", ".\\" + path.substring(at + 1)) to path.substring(0, at + 1)
-    }
-
-    /** [script] as Windows' shell reads it: UTF-8, no mark before it, its lines ended as that shell looks for a label. */
-    fun cmdFile(script: String): ByteArray = script.replace("\r\n", "\n").replace("\n", "\r\n").encodeToByteArray()
-
-    /** [script] as Windows' script host reads any letter: UTF-16 with its mark. UTF-8 it reads by the old code page (B730). */
-    fun vbsFile(script: String): ByteArray {
-        val out = ByteArray(2 + script.length * 2)
-        out[0] = 0xFF.toByte()
-        out[1] = 0xFE.toByte()
-        script.forEachIndexed { i, c ->
-            out[2 + i * 2] = c.code.toByte()
-            out[3 + i * 2] = (c.code shr 8).toByte()
-        }
-        return out
-    }
-
     /** A value inside a `set "NAME=value"` line: `%` doubled so cmd never expands it. */
     private fun cmdValue(v: String) = v.replace("%", "%%").replace("\"", "")
 
@@ -154,9 +120,6 @@ object Unattended {
     const val HOLD = MacInstall.HOLD
     const val HOLD_MINUTES = 30
 
-    /** A quit written this long before a Mac started, or less, is taken for its shutdown's and not for the person's (B1116). */
-    const val SHUTDOWN_MINUTES = 5
-
     /** The longest a script waits for the old process before it ends it by force (the coordinator's ceiling, 2026-12-08). */
     const val WAIT_CEILING = 60
 
@@ -169,11 +132,8 @@ object Unattended {
     /** Holds the keeper off, unless the person's own quit is there already. */
     private fun holdLine() = "if not exist \"%QUIT%\" (>\"%QUIT%\" echo $HOLD)"
 
-    /**
-     * Lets the hold go: only the script's own word, never the person's quit. `findstr` is handed the file open (`<`), here and
-     * for `alive.json`: given its name, it finds none whose letters the computer's old code page has not (B730).
-     */
-    private fun releaseLine() = "findstr /X /C:\"$HOLD\" <\"%QUIT%\" >nul 2>&1 && del /q \"%QUIT%\""
+    /** Lets the hold go: only the script's own word, never the person's quit. */
+    private fun releaseLine() = "findstr /X /C:\"$HOLD\" \"%QUIT%\" >nul 2>&1 && del /q \"%QUIT%\""
 
     /**
      * Waits for [pid] to end, a second a turn, at most [WAIT_CEILING] turns; then ends it by force, says so in `%LOG%`, and
@@ -184,8 +144,8 @@ object Unattended {
         ":wait",
         // The old process by its id and its program's name together (the review of G2, G12): an id the system gave again to
         // another program is never waited on, or ended.
-        // Found by its id in what is left of the list: `tasklist` cuts a name at 25 letters, and a longer one was never waited on.
-        "tasklist /FI \"PID eq $pid\"${image?.let { " /FI \"IMAGENAME eq ${cmdValue(it)}\"" }.orEmpty()} /NH | findstr /R /C:\" $pid \" >nul || goto gone",
+        image?.let { "tasklist /FI \"PID eq $pid\" /FI \"IMAGENAME eq ${cmdValue(it)}\" /NH | find /I \"${cmdValue(it)}\" >nul || goto gone" }
+            ?: "tasklist /FI \"PID eq $pid\" /NH | findstr /R /C:\" $pid \" >nul || goto gone",
         "if %WAITED% GEQ $WAIT_CEILING goto force",
         pause(1),
         "set /a WAITED+=1",
@@ -210,9 +170,10 @@ object Unattended {
         val image = exe.substringAfterLast('\\').substringAfterLast('/')
         val seconds = aliveSeconds(server)
         // Alive is the version — and, when the server must open, its stamp too (`"serverAt":` above zero).
-        val said = "findstr /C:\"\\\"$version\\\"\" <\"%ALIVE%\" >nul 2>&1" + if (server) " && findstr /R /C:\"\\\"serverAt\\\":[1-9]\" <\"%ALIVE%\" >nul 2>&1" else ""
+        val said = "findstr /C:\"\\\"$version\\\"\" \"%ALIVE%\" >nul 2>&1" + if (server) " && findstr /R /C:\"\\\"serverAt\\\":[1-9]\" \"%ALIVE%\" >nul 2>&1" else ""
         val late = if (server) "its server did not open within $seconds s" else "it did not say it was alive within $seconds s"
-        WINDOWS_HEAD.forEach { appendLine(it) }
+        appendLine("@echo off")
+        appendLine("setlocal")
         appendLine("set \"NEW=${cmdValue(newMsi)}\"")
         appendLine("set \"KEPT=${cmdValue(keptMsi.orEmpty())}\"")
         appendLine("set \"EXE=${cmdValue(exe)}\"")
@@ -220,7 +181,6 @@ object Unattended {
         appendLine("set \"LOG=${cmdValue(log)}\"")
         appendLine("set \"QUIT=${cmdValue(quit)}\"")
         appendLine(holdLine())
-        appendLine(">>\"%LOG%\" echo %DATE% %TIME% ${MacInstall.waitingLine(version, from)}")
         waitLines(pid, image).forEach { appendLine(it) }
         appendLine(">>\"%LOG%\" echo %DATE% %TIME% $INSTALLING $version over $from")
         appendLine("del /q \"%ALIVE%\" 2>nul")
@@ -260,7 +220,8 @@ object Unattended {
      * installs [keptMsi] ([to]) and starts it.
      */
     fun windowsRollback(newMsi: String, keptMsi: String, exe: String, version: String, to: String, log: String, pid: Long, why: String, quit: String): String = buildString {
-        WINDOWS_HEAD.forEach { appendLine(it) }
+        appendLine("@echo off")
+        appendLine("setlocal")
         appendLine("set \"NEW=${cmdValue(newMsi)}\"")
         appendLine("set \"KEPT=${cmdValue(keptMsi)}\"")
         appendLine("set \"EXE=${cmdValue(exe)}\"")
@@ -283,7 +244,8 @@ object Unattended {
      * pressed Update and was left with no app. The new start waits for the lock too (`InstanceLock.WAIT_MS`).
      */
     fun windowsManual(msi: String, exe: String?, pid: Long, log: String, quit: String): String = buildString {
-        WINDOWS_HEAD.forEach { appendLine(it) }
+        appendLine("@echo off")
+        appendLine("setlocal")
         appendLine("set \"NEW=${cmdValue(msi)}\"")
         appendLine("set \"LOG=${cmdValue(log)}\"")
         appendLine("set \"QUIT=${cmdValue(quit)}\"")
@@ -300,7 +262,8 @@ object Unattended {
 
     /** A restart on Windows: waits for [pid] (at most [WAIT_CEILING] s, said in [log]), then starts [exe]; the keeper held meanwhile. */
     fun windowsRestart(exe: String, pid: Long, log: String, quit: String): String = buildString {
-        WINDOWS_HEAD.forEach { appendLine(it) }
+        appendLine("@echo off")
+        appendLine("setlocal")
         appendLine("set \"EXE=${cmdValue(exe)}\"")
         appendLine("set \"LOG=${cmdValue(log)}\"")
         appendLine("set \"QUIT=${cmdValue(quit)}\"")
@@ -398,11 +361,7 @@ object Unattended {
     /** The Mac's LaunchAgent: at sign-in and every [MINUTES] minutes, opens [bundle] in the background unless it runs. */
     fun macAgent(bundle: String, quit: String): String {
         // A person's quit holds for good; a script's hold ([HOLD]) only while younger than [HOLD_MINUTES].
-        // And one written just before the Mac last started is the shutdown's own: it ends the app as ⌘Q does (B1116).
-        val d = '$'
-        val stale = "[ \"$d(head -n 1 ${q(quit)})\" = $HOLD ] && [ -n \"$d(find ${q(quit)} -mmin +$HOLD_MINUTES)\" ]"
-        val down = "ago=$d(($d(sysctl -n kern.boottime | sed 's/^{ sec = \\([0-9]*\\).*/\\1/') - $d(stat -f %m ${q(quit)}))) && [ \"${d}ago\" -ge 0 ] && [ \"${d}ago\" -lt ${SHUTDOWN_MINUTES * 60} ]"
-        val held = "if [ -e ${q(quit)} ]; then { $stale; } || { $down; } || exit 0; fi"
+        val held = "if [ -e ${q(quit)} ]; then [ \"${'$'}(head -n 1 ${q(quit)})\" = $HOLD ] && [ -n \"${'$'}(find ${q(quit)} -mmin +$HOLD_MINUTES)\" ] || exit 0; fi"
         val check = "$held; pgrep -f ${q("$bundle/Contents/MacOS/")} >/dev/null || open -g ${q(bundle)}"
         return """
             |<?xml version="1.0" encoding="UTF-8"?>

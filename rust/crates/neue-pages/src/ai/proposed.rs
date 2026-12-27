@@ -18,27 +18,24 @@ fn at(deck: &str) -> String {
     format!("ai/{}", proposals::path(deck))
 }
 
-/// `proposalBook(deckId)`, to be written back: none where there is no file, and why not where it is there and does not read,
-/// which is then never written over.
-fn book(root: &DataRoot, deck: &str) -> Result<ProposalBook, String> {
+/// `proposalBook(deckId)`, to be written back: none where its file is there and does not read, which is then never written over.
+/// Kotlin's reads a broken one as empty, and the next proposal kept writes over it.
+fn book(root: &DataRoot, deck: &str) -> Option<ProposalBook> {
     let path = at(deck);
     if !stored::there(root, &path) {
-        return Ok(proposals::decode(None));
+        return Some(proposals::decode(None));
     }
-    let bytes = root
-        .read(&path)
-        .map_err(|_| format!("{path} could not be read just now, so nothing is written over it. Try again."))?;
-    let text = String::from_utf8_lossy(&bytes);
-    if kotlin::is_blank(&text) {
-        return Ok(proposals::decode(None));
-    }
-    proposals::read_book(&text).ok_or_else(|| tools::files::unknown(&path))
+    let text = String::from_utf8(root.read(&path).ok()?).ok()?;
+    let kept = proposals::decode(Some(&text));
+    let holds = !kept.proposals.is_empty() || !kept.deck_id.is_empty() || kotlin::is_blank(&text);
+    holds.then_some(kept)
 }
 
 /// `keepProposal(p)`: `p` in its deck's book, in place of the one with its id.
 fn keep(root: &DataRoot, p: Proposal) -> Result<(), String> {
     let path = at(&p.deck_id);
-    let kept = book(root, &p.deck_id)?;
+    let kept = book(root, &p.deck_id)
+        .ok_or_else(|| format!("{path} could not be read just now, so nothing is written over it. Try again."))?;
     let unkept = |why: String| format!("Not now could not be kept: {why}");
     let deck_id = p.deck_id.clone();
     let text = proposals::encode(&ProposalBook { deck_id, ..kept }.put(p)).map_err(|why| unkept(why.to_string()))?;
@@ -72,8 +69,7 @@ pub(super) fn apply(app: &mut App, row: usize) {
         _ => None,
     });
     let Some(p) = p else { return };
-    let kept =
-        app.folder.as_ref().and_then(|root| book(root, &p.deck_id).ok()).and_then(|book| book.by_id(&p.id).cloned());
+    let kept = app.folder.as_ref().and_then(|root| book(root, &p.deck_id)).and_then(|book| book.by_id(&p.id).cloned());
     if kept.as_ref().is_none_or(|kept| kept.state == OPEN) {
         let said = tools::apply_proposal(app, &p);
         app.with(|ai: &mut AiState, _| {
@@ -119,7 +115,7 @@ pub(super) fn settle(app: &mut App) -> bool {
         for (row, entry) in ai.rows().iter().enumerate() {
             let Entry::Proposed(p) = entry else { continue };
             if !books.iter().any(|(deck, _)| *deck == p.deck_id) {
-                books.push((p.deck_id.clone(), book(root, &p.deck_id).ok()));
+                books.push((p.deck_id.clone(), book(root, &p.deck_id)));
             }
             let kept = books.iter().find(|(deck, _)| *deck == p.deck_id).and_then(|(_, book)| book.as_ref());
             let mut stands = kept.and_then(|book| book.by_id(&p.id)).unwrap_or(p).clone();

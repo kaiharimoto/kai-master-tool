@@ -814,7 +814,7 @@ fun neueMain(args: Array<String>) {
                 println("[neue-studio] sync: ${decks.size} decks here: ${decks.joinToString { it.entry.name }}")
                 println("[neue-studio] sync: theme ${h.neue.prefs.theme}, ${h.webs.library.webs.size} webs, ai files ${java.io.File(com.kaiharimoto.neue.platform.Platform.dataDir, "ai").walkTopDown().count { it.isFile }}")
             }
-            // --book=pdf|slides|json|all: the sample reader's guide (a Labrynth list as a book) written to shots/ (1.0.67);
+            // --book=pdf|slides|json|all: the sample reader's guide (the Las Vegas Labrynth as a book) written to shots/ (1.0.67);
             // --book-sample=textbook: the sample with the textbook's chapters (docs/guide/TEXTBOOK.md).
             map["book"]?.let { which ->
                 val book = if (map["book-sample"] == "textbook") BookSample.textbook else BookSample.labrynth
@@ -1962,7 +1962,7 @@ The long reasons sit under the first table only where they must; the third is to
                     title = "Learn from a deck profile",
                     connection = "anthropic-demo",
                     turns = listOf(
-                        ChatTurn.user("Learn the deck from this deck profile: https://youtu.be/aB-CdefgH1I"),
+                        ChatTurn.user("Learn the deck from this deck profile: https://youtu.be/fE-RsenvS5I"),
                         ChatTurn(
                             com.kaiharimoto.mastertool.core.ai.Role.USER,
                             listOf(Part.ToolResult("t-video", "watch_video", "{}", isError = true, summary = "Watching a video needs a Gemini API key")),
@@ -2547,17 +2547,11 @@ private suspend fun studioRecovered(h: NeueHolders, from: File, clock: FrameCloc
         val leaf = GuideBook.path(deckId).substringAfterLast('/').removeSuffix("book.json") + "$kind.json"
         h.ai.files.write("guide-recovery/$leaf/$hash.json", text)
     }
-    // The settings first, as the app reads them: what is changed before that is put back to what was stored.
-    h.neue.start()
-    var reads = 0
-    while (!h.neue.ready && reads++ < 200) {
-        clock.run(1)
-        delay(25)
-    }
     val place = java.nio.file.Files.createTempDirectory("neue-studio-sync").toFile()
     h.sync.update { it.copy(service = com.kaiharimoto.mastertool.core.sync.SyncPrefs.FOLDER, folder = place.path, auto = false) }
-    h.neue.update { it.copy(touchIntroSeen = true) }
     // Read by the app as it opens, and by nothing in a shot; a sync waits for all three.
+    h.neue.update { it.copy(touchIntroSeen = true) }
+    if (!h.neue.ready) h.neue.start()
     if (!h.webs.loaded) h.webs.load()
     if (!h.prep.loaded) h.prep.load()
     h.sync.syncNow()

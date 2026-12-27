@@ -333,7 +333,7 @@ pub mod slide_color {
     pub fn luminance(argb: i64) -> f64 {
         let ch = |shift: u32| {
             let c = f64::from(channel(argb, shift)) / 255.0;
-            if c <= 0.03928 { c / 12.92 } else { crate::everywhere::pow((c + 0.055) / 1.055, 2.4) }
+            if c <= 0.03928 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) }
         };
         0.2126 * ch(16) + 0.7152 * ch(8) + 0.0722 * ch(0)
     }

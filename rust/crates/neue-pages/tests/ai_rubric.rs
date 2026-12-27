@@ -2,7 +2,7 @@
 //! while the page turns elsewhere, and that Undo takes back Ai's words and never the person's.
 #![allow(clippy::expect_used, clippy::panic)] // A test says what is missing by failing.
 
-use neue_pages_common as common;
+mod common;
 
 use std::time::Duration;
 

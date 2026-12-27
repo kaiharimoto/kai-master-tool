@@ -76,10 +76,9 @@ class YgoProDeckDecks(
 
     /** The page at [url], and the address it came from in the end (the site redirects). */
     private suspend fun fetched(url: String): Pair<String, String> {
-        texts[url]?.takeIf { clock() - it.first in 0 until CACHE_MS }?.let { return it.second to (landed[url] ?: url) }
+        texts[url]?.takeIf { clock() - it.first < CACHE_MS }?.let { return it.second to (landed[url] ?: url) }
         val (body, final) = pace.withLock {
-            // No longer than that: with the clock set back it would be as long as it was set back (B1329).
-            val wait = (MIN_INTERVAL_MS - (clock() - last)).coerceAtMost(MIN_INTERVAL_MS)
+            val wait = MIN_INTERVAL_MS - (clock() - last)
             if (wait > 0) delay(wait)
             last = clock()
             val response = http.get(url) { header("User-Agent", userAgent) }
@@ -97,7 +96,7 @@ class YgoProDeckDecks(
      * Players with results whose name has [query] (a part of a name is enough), as the site's player
      * search finds them. When only one player matches, the site sends the browser straight to that
      * player's page (a 303) instead of a list of one — so a page that is a player's is that player
-     * (1.0.60: a whole name found nobody, because the list of rows was looked for on the player's page).
+     * (1.0.60: "kaihuang zhang" found nobody, because the list of rows was looked for on the player's page).
      */
     suspend fun players(query: String): Result<List<TournamentPlayer>> = runCatching {
         val (body, final) = fetched("$site/tournaments/player-search/?search=" + query.trim().split(Regex("\\s+")).joinToString("+") { PlayerPages.encodeWord(it) })

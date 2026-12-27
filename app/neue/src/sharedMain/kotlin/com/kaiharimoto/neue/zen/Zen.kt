@@ -247,11 +247,7 @@ class ZenLayer {
     val pivot: Offset get() = stageRect.center
 
     val stage: ZenStage
-        get() = stageRect.let {
-            // A phone's enlarged deck scrolls, and is taller than the window: whole in it, however small that is (B1187).
-            if (deck.height > window.height) ZenStage.of(it.left, it.top, it.width, it.height, window.width, window.height, least = 0f)
-            else ZenStage.of(it.left, it.top, it.width, it.height, window.width, window.height)
-        }
+        get() = stageRect.let { ZenStage.of(it.left, it.top, it.width, it.height, window.width, window.height) }
 
     /** The deck's rectangle once it has come to the middle. */
     val deckInZen: Rect

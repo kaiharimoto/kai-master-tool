@@ -2,7 +2,7 @@
 //! measured is the whole process, and tests of one file run beside one another in it.
 #![cfg(target_os = "linux")]
 
-use neue_pages_common as common;
+mod common;
 
 use common::window::Window;
 use neue_pages::builder::Form;

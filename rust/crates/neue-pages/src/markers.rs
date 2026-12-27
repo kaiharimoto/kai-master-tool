@@ -293,7 +293,6 @@ fn name_words(kit: &Kit, role: &TypeRole, name: &str, colour: Color) -> Words {
         caret: None,
         chosen: None,
         field: false,
-        least: None,
         spans: Vec::new(),
     }
 }
