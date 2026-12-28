@@ -15,6 +15,7 @@ use super::memory;
 use crate::ai::AiState;
 use crate::pages::duel::duels::Duels;
 use crate::prep::{self, Prep};
+use crate::present::holder::Presentations;
 use crate::shell::App;
 use crate::webs::Webs;
 use crate::world::Worlds;
@@ -282,13 +283,14 @@ fn named<'a>(path: &'a str, folder: &str) -> Option<&'a str> {
 }
 
 const TALKS: &str = "ai/sessions/";
+const SLIDES: &str = "present/";
 const REPLAYS: &str = "duel/replays/";
 /// The World's editor writes in its own folders, and in that of the written effects.
 const EDITED: [&str; 2] = ["world/", "effects/"];
 
 /// Whether the file of `path` is of a kind that a page holds open, and writes whole.
 pub(super) fn may_be_open(path: &str) -> bool {
-    [TALKS, REPLAYS].iter().any(|folder| named(path, folder).is_some())
+    [TALKS, SLIDES, REPLAYS].iter().any(|folder| named(path, folder).is_some())
         || EDITED.iter().any(|folder| path.starts_with(folder))
 }
 
@@ -298,6 +300,9 @@ pub(super) fn may_be_open(path: &str) -> bool {
 pub(super) fn may_take(app: &mut App, path: &str, text: &str) -> bool {
     if let Some(name) = named(path, TALKS).filter(|_| app.held::<AiState>().is_some()) {
         return app.with(|ai: &mut AiState, app| ai.came_elsewhere(app, name, text));
+    }
+    if let Some(id) = named(path, SLIDES).filter(|_| app.held::<Presentations>().is_some()) {
+        return app.with(|present: &mut Presentations, _| present.came_elsewhere(id, text));
     }
     if let Some(id) = named(path, REPLAYS).filter(|_| app.held::<Duels>().is_some()) {
         return app.with(|duels: &mut Duels, _| duels.came_elsewhere(id, text));

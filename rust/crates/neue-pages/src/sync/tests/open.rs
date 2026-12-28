@@ -1,11 +1,16 @@
 //! What is open on a page here and was changed on another device (B1382 to B1384): the next edit here is made on what came, and what is
 //! written here and not saved yet is not written over. Nothing either device did is lost.
 
+use std::sync::Arc;
+
 use super::*;
 use crate::pages::duel::duels::Duels;
+use crate::present::holder::Presentations;
 use crate::world::Worlds;
 use neue_core::duel::log::{DuelCodec, DuelGame, DuelHeader};
 use neue_core::duel::replay::replays;
+use neue_core::present::present_codec;
+use neue_core::present::present_model::Presentation;
 use neue_core::world::world::{Board, BoardKind, World};
 use neue_core::world::world_api::Shown;
 use neue_core::world::world_codec;
@@ -93,4 +98,46 @@ fn words_in_the_worlds_editor_that_are_not_saved_are_not_written_over_what_came_
     assert_eq!(pair.desk.read("world/w1/files/a.js").as_deref(), Some("// from the desk\n"));
     assert_eq!(aside(&pair, "world/w1/files"), ["// from the phone\n"]);
     pair.settle();
+}
+
+#[test]
+fn an_edit_made_in_a_presentation_before_the_sync_ends_is_made_on_what_came() {
+    const AT: &str = "present/p7.json";
+    let pair = Pair::new();
+    let made = |slides: &str| {
+        present_codec::decode(Some(&format!(r#"{{"id":"p7","name":"Made up","slides":[{slides}],"updatedAt":1}}"#)))
+    };
+    let first = made(r#"{"id":"s1"}"#).expect("a presentation");
+    let put = |device: &Device, p: &Presentation| device.write(AT, &present_codec::encode(p).expect("written"));
+    let now = |device: &Device| present_codec::decode(device.read(AT).as_deref()).expect("a presentation");
+    put(&pair.desk, &first);
+    pair.settle();
+    let edits = |name: &str, written: bool| {
+        pair.desk.app.borrow_mut().with(|present: &mut Presentations, _| {
+            present.rename(name);
+            if written {
+                present.flush_now();
+            }
+        });
+    };
+    pair.desk.app.borrow_mut().with(|present: &mut Presentations, _| {
+        present.ensure_loaded();
+        let own = present.library.iter().find(|p| p.id == "p7").map(Arc::clone).expect("there");
+        present.open_it(&own);
+    });
+    put(&pair.phone, &Presentation { updated_at: 2, ..made(r#"{"id":"s1"},{"id":"s2"}"#).expect("a presentation") });
+    pair.sync(&pair.phone);
+    pair.sync(&pair.desk);
+    edits("Named at the desk", true);
+    assert_eq!((now(&pair.desk).name.as_str(), now(&pair.desk).slides.len()), ("Named at the desk", 2));
+    pair.settle();
+    // One not written yet is not written over: what came waits, and is kept beside it.
+    put(&pair.phone, &Presentation { name: "On the phone".into(), ..now(&pair.phone) });
+    pair.sync(&pair.phone);
+    edits("Again", false);
+    pair.sync(&pair.desk);
+    edits("Again", true);
+    assert_eq!(now(&pair.desk).name, "Again");
+    pair.sync(&pair.desk);
+    assert!(aside(&pair, "present").iter().any(|text| text.contains("On the phone")));
 }
