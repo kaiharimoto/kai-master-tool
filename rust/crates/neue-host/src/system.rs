@@ -13,7 +13,7 @@ use neue_kit::text::Caret;
 use neue_pages::menus::{Ask, From};
 use neue_pages::reader::shelf::Books;
 use neue_pages::shell::{App, Note, pasting};
-use neue_pages::{backups, imports, installers, study, sync, webs};
+use neue_pages::{backups, brought, imports, installers, study, sync, webs};
 use neue_profile::DataRoot;
 use skia_safe::{AlphaType, ColorType, Data, EncodedImageFormat, ImageInfo, images};
 
@@ -230,6 +230,7 @@ impl Host {
             | Ask::Web { from: From::File, .. }
                 if self.dialog =>
             {
+                brought::refused(&mut self.app);
                 self.not_opened(&asked);
             }
             Ask::ImportFile => self.opening(system, Opens::Deck),
@@ -291,18 +292,14 @@ impl Host {
                 Ok(()) => self.app.note(said),
                 Err(why) => self.app.note(format!("That could not be copied: {why}")),
             },
-            Ask::PasteForAi => match system.paste().ok().flatten().and_then(Pasted::file) {
-                Some(bytes) => self.app.given("pasted.png", &bytes),
-                None => self.answer(Ask::PasteWords, Some(system)),
-            },
-            Ask::PastePicture => match system.paste() {
-                Ok(Some(pasted)) => match pasted.file() {
-                    Some(bytes) => self.app.given("pasted.png", &bytes),
-                    None => self.app.note("There is no picture on the clipboard."),
-                },
-                Ok(None) => self.app.note("There is no picture on the clipboard."),
-                Err(why) => self.app.note(format!("The clipboard could not be read: {why}")),
-            },
+            Ask::PasteForAi => {
+                if !self.pastes(system, true) {
+                    self.answer(Ask::PasteWords, Some(system));
+                }
+            }
+            Ask::PastePicture => {
+                self.pastes(system, false);
+            }
             Ask::PasteWords => match system.words() {
                 Ok(words) => self.pasted(&words.unwrap_or_default()),
                 Err(why) => self.app.note(format!("The clipboard could not be read: {why}")),
@@ -313,6 +310,26 @@ impl Host {
             }
             Ask::Companion | Ask::Rotate | Ask::TakePhoto | Ask::PickDay { .. } => {}
         }
+    }
+
+    /// The clipboard's picture handed to whoever asked for it; whether there was one. Where there is none it is said, but where
+    /// `quietly`.
+    fn pastes(&mut self, system: &mut (dyn System + 'static), quietly: bool) -> bool {
+        brought::opened(&mut self.app, true);
+        let none = match system.paste() {
+            Ok(pasted) => match pasted.and_then(Pasted::file) {
+                Some(bytes) => {
+                    brought::picture(&mut self.app, true, "pasted.png", &bytes);
+                    return true;
+                }
+                None => "There is no picture on the clipboard.".to_string(),
+            },
+            Err(why) => format!("The clipboard could not be read: {why}"),
+        };
+        if !quietly {
+            self.app.note(none);
+        }
+        false
     }
 
     fn keeps(&mut self, system: &mut (dyn System + 'static), name: &str, bytes: Vec<u8>, missing: usize) {
@@ -378,6 +395,7 @@ impl Host {
     }
 
     fn opening(&mut self, system: &mut (dyn System + 'static), what: Opens) {
+        brought::opened(&mut self.app, false);
         self.dialog = true;
         system.open(what);
     }
@@ -458,14 +476,17 @@ impl Host {
             Answer::Opened(Opens::Web(into), name, Ok(bytes)) => {
                 webs::file(&mut self.app, into.as_deref(), &name, &deck_file::text(&bytes));
             }
-            Answer::Opened(Opens::Picture | Opens::Talk, name, Ok(bytes)) => self.app.given(&name, &bytes),
+            Answer::Opened(Opens::Picture, name, Ok(bytes)) => brought::picture(&mut self.app, false, &name, &bytes),
+            Answer::Opened(Opens::Talk, name, Ok(bytes)) => brought::talk(&mut self.app, &name, &bytes),
             Answer::Opened(Opens::Backup, name, Ok(bytes)) => backups::restore(&mut self.app, name, bytes),
             Answer::Folder(folder) => match folder.to_str() {
                 Some(folder) => sync::folder_chosen(&mut self.app, folder),
                 None => self.app.note("That folder's name cannot be kept. Choose another."),
             },
             Answer::Opened(Opens::Art | Opens::Findings, name, Ok(bytes)) => {
-                self.app.with(|books: &mut Books, _| books.picked = Some((name, bytes)));
+                if brought::stands(&mut self.app) {
+                    self.app.with(|books: &mut Books, _| books.picked = Some((name, bytes)));
+                }
             }
             Answer::Saved(Saves::Deck, name, Ok(())) => self.app.note(format!("Exported {name}")),
             Answer::Saved(Saves::Picture(0) | Saves::Document(0), name, Ok(())) => {

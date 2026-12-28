@@ -1,12 +1,14 @@
 package com.kaiharimoto.neue.ai
 
 import com.kaiharimoto.mastertool.core.ai.seminar.Seminar
+import com.kaiharimoto.neue.Note
 import com.kaiharimoto.neue.seminar.Seminars
 import com.kaiharimoto.mastertool.core.ai.DeckLearning
 import com.kaiharimoto.neue.platform.Platform
 
 import com.kaiharimoto.mastertool.core.ai.report.book.BookNotes
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import com.kaiharimoto.mastertool.core.ai.AgentLoop
 import com.kaiharimoto.mastertool.core.ai.AiSession
@@ -499,11 +501,17 @@ private fun AiState.nextReview() {
     endReport = under?.report
 }
 
-/** The deck whose files are [its] is gone: a review of those alone goes too, since its Undo would write them again. */
+/** The deck whose files are [its] is gone: they go from every review, one of those alone with them, since its Undo would write them again. */
 internal fun AiState.dropReviewsOf(its: Set<String>) {
     fun List<MemoryChange>?.only() = this != null && all { it.path in its }
     reviewsUnder.removeAll { it.changes.only() }
-    if (review.only()) nextReview()
+    reviewsUnder.replaceAll { u -> ReviewUnder(u.before - its, u.changes?.filterNot { it.path in its }, u.report) }
+    if (review.only()) nextReview() else {
+        reviewBefore = reviewBefore - its
+        review = review?.filterNot { it.path in its }
+    }
+    // A lesson not left yet would list them all as taken out by it.
+    tuneBefore = tuneBefore?.minus(its)
 }
 
 /**
@@ -710,6 +718,33 @@ fun AiState.forgetDeckLearning(deckId: String) {
     h.seminars.forgetDeck(deckId)
     files.deleteLearning(deckId)
     DeckLearning.outside(deckId).forEach { File(Platform.dataDir, it).delete() }
+}
+
+/** Whether the library has no deck [deckId]; one that cannot be read is not taken for gone. */
+internal suspend fun AiState.deckIsGone(deckId: String): Boolean = try {
+    h.deps.deckRepository.byId(deckId) == null
+} catch (c: CancellationException) {
+    throw c
+} catch (_: Exception) {
+    false
+}
+
+/**
+ * The deck [deckId] was deleted, whoever did (B1303): an answer in a conversation that is about that deck to its end — a lesson, its
+ * guide being written — is paid for no further, nor is a crew that the person started on that deck alone, and a schedule of one
+ * is paused (B1304).
+ */
+suspend fun AiState.losesDeck(deckId: String) {
+    val on = if (crews.here) crews.studying(deckId) else emptySet()
+    val about = session?.takeIf { (it.pinsGuide && it.deckId == deckId) || it.id in on }
+    val ends = running && about != null
+    if (ends) stop()
+    val working = on.filter { it in crews.working }
+    on.forEach(crews::stop)
+    val paused = crews.here && crews.schedules.losesDeck(deckId)
+    val called = about?.takeIf { it.pinsGuide }?.deckName.orEmpty().ifBlank { "the deck" }.let { if (it == "the deck") it else "“$it”" }
+    if (ends || working.isNotEmpty()) h.neue.note = Note("${name} stopped: $called was deleted.")
+    else if (paused) h.neue.note = Note("A schedule was paused: the deck it studies was deleted.")
 }
 
 /** Memory, skills and conversations deleted; the connections stay. */

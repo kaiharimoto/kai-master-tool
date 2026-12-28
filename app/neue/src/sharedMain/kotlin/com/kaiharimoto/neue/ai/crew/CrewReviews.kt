@@ -26,6 +26,7 @@ import com.kaiharimoto.neue.ai.AiState
 import com.kaiharimoto.neue.ai.UnreadableFile
 import com.kaiharimoto.neue.ai.BookLocks
 import com.kaiharimoto.neue.ai.bookChanged
+import com.kaiharimoto.neue.sync.SyncStores
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 
@@ -174,8 +175,10 @@ class CrewReviews(private val ai: AiState) {
 
     /** [conversation] was begun on this desk: marked at once ([markHere]) and in its record, which every later run reads. */
     fun begunHere(conversation: String) {
-        here += conversation
         synchronized(lock) {
+            // One that is gone by now, its mark still on its way, is not begun again.
+            if (conversation in ended && !kept(conversation)) return
+            here += conversation
             val all = read(conversation) ?: return
             if (DESK in all) return
             ai.files.write(taintPath(conversation), taintJson.encodeToString(taintSer, all + (DESK to emptyList())))
@@ -349,14 +352,35 @@ class CrewReviews(private val ai: AiState) {
      * remembered while the app runs: one still in the middle of a step writes as the reader it is.
      */
     fun delete(conversation: String) = synchronized(lock) {
+        ends(conversation)
+        ai.files.deleteSession(conversation)
+        here -= conversation
+        revision++
+    }
+
+    /**
+     * Everything is forgotten, [crews] being those open in the app: every conversation there was is ended, so that an agent still
+     * in the middle of a step, or one begun a moment ago, puts no record of itself back (B1361). What each had read is remembered
+     * while the app runs, as [delete]'s is. The conversations' own files go here too, before anybody else can write: while one is
+     * still there its conversation counts as kept, and its record would be written after all. The caller empties the rest.
+     */
+    fun forget(crews: Collection<String>) = synchronized(lock) {
+        val sessions = ai.files.file("sessions")
+        val all = crews + here + unwritten.keys + ai.files.file(CrewLog.FOLDER).list().orEmpty() +
+            sessions.list().orEmpty().filter { it.endsWith(".json") }.map { it.removeSuffix(".json") }
+        all.toSet().forEach(::ends)
+        SyncStores.empty(sessions)
+        held.clear()
+        here.clear()
+        revision++
+    }
+
+    private fun ends(conversation: String) {
         val was = read(conversation) ?: mapOf(ALL to listOf(Taint.UNREADABLE))
         val waiting = unwritten[conversation].orEmpty()
         unwritten[conversation] = waiting.entries.fold(was) { to, (key, sources) -> to + (key to Taint.add(to[key].orEmpty(), sources)) }
         ended += conversation
         held.remove(AiMemory.safeId(conversation))
-        ai.files.deleteSession(conversation)
-        here -= conversation
-        revision++
     }
 
     fun of(conversation: String): List<CrewWrite> = CrewReview.read(ai.files.read(CrewReview.path(conversation)))

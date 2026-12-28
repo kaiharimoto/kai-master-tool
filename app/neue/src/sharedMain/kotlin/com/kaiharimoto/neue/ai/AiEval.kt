@@ -3,6 +3,7 @@ package com.kaiharimoto.neue.ai
 import com.kaiharimoto.mastertool.core.ai.AgentEvent
 import com.kaiharimoto.mastertool.core.ai.AgentLoop
 import com.kaiharimoto.mastertool.core.ai.ChatTurn
+import com.kaiharimoto.mastertool.core.ai.HeldBackend
 import com.kaiharimoto.mastertool.core.ai.ModelBackend
 import com.kaiharimoto.mastertool.core.ai.Part
 import com.kaiharimoto.mastertool.core.ai.Role
@@ -27,6 +28,7 @@ import com.kaiharimoto.mastertool.core.ai.eval.Puzzles
 import com.kaiharimoto.mastertool.core.ai.rules.RulesPrimer
 import com.kaiharimoto.mastertool.core.ai.vision.Vision
 import com.kaiharimoto.mastertool.core.prefs.AiConnection
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -136,6 +138,12 @@ fun AiState.startEval(set: EvalSet, connection: AiConnection, tries: Int = 1) {
                 evalProgress = Triple(set.id, i + 1, set.items.size)
             }
             stopped = false
+        } catch (gone: AskedNoMore) {
+            // Ai turned off, or its connection taken away: the rest are not wrong answers of its, so none of them is marked.
+            evalNote = "Stopped after ${outcomes.size} of ${set.items.size}: ${gone.message}"
+        } catch (c: CancellationException) {
+            if (!prefs.enabled) evalNote = "Stopped after ${outcomes.size} of ${set.items.size}: ${HeldBackend.AI_OFF}"
+            throw c
         } finally {
             if (outcomes.isNotEmpty()) {
                 val run = EvalRun(set.id, connection.id, connection.model, started, tries, outcomes.toList(), usage.input + usage.cacheRead, usage.output, stoppedEarly = stopped)
@@ -150,6 +158,14 @@ fun AiState.startEval(set: EvalSet, connection: AiConnection, tries: Int = 1) {
 
 fun AiState.stopEval() {
     evalJob?.cancel()
+}
+
+/** A model may be asked no more ([HeldBackend.ends]), in [why]'s words: what it was asked ends there, unanswered. */
+internal class AskedNoMore(why: String) : Exception(why)
+
+/** Throws where [failed], a model's own word of its failure, is that it may be asked no more. */
+internal fun askedNoMore(failed: String?) {
+    if (failed != null && HeldBackend.ends(failed)) throw AskedNoMore(failed)
 }
 
 /**
@@ -171,6 +187,7 @@ internal suspend fun AiState.answer(
     }
     var said = ""
     var spent = Usage()
+    var gone: String? = null
     // A decklist picture is drawn for the question and sent with it, its bytes in the part alone (I.6).
     val pictures = item.picture?.let { p -> listOf(withContext(Dispatchers.Default) { EvalPictures.image(p) }) }.orEmpty()
     AgentLoop(model, runner, maxSteps = 8, now = System::currentTimeMillis, budget = budgetFor(connection))
@@ -187,10 +204,14 @@ internal suspend fun AiState.answer(
             when (e) {
                 is AgentEvent.Appended -> if (e.turn.role == Role.ASSISTANT && e.turn.text.isNotBlank()) said = e.turn.text
                 is AgentEvent.Done -> spent = e.usage
-                is AgentEvent.Failed -> said = "(failed: ${e.message})"
+                is AgentEvent.Failed -> {
+                    said = "(failed: ${e.message})"
+                    gone = e.message
+                }
                 else -> Unit
             }
         }
+    askedNoMore(gone)
     return Triple(Grading.grade(item.grader, said), said, spent)
 }
 
@@ -208,6 +229,7 @@ private suspend fun AiState.playPuzzle(model: ModelBackend, connection: AiConnec
     }
     var said = ""
     var spent = Usage()
+    var gone: String? = null
     AgentLoop(model, runner, maxSteps = PUZZLE_STEPS + puzzle.budget, now = System::currentTimeMillis, budget = budgetFor(connection))
         .run(
             TurnRequest(
@@ -222,10 +244,14 @@ private suspend fun AiState.playPuzzle(model: ModelBackend, connection: AiConnec
             when (e) {
                 is AgentEvent.Appended -> if (e.turn.role == Role.ASSISTANT && e.turn.text.isNotBlank()) said = e.turn.text
                 is AgentEvent.Done -> spent = e.usage
-                is AgentEvent.Failed -> said = "(failed: ${e.message})"
+                is AgentEvent.Failed -> {
+                    said = "(failed: ${e.message})"
+                    gone = e.message
+                }
                 else -> Unit
             }
         }
+    askedNoMore(gone)
     val moves = table.lines.joinToString("; ").ifBlank { "no moves" }
     return Triple(table.grade(), "Played: $moves\n$said", spent)
 }
@@ -244,6 +270,7 @@ private suspend fun AiState.optimize(model: ModelBackend, connection: AiConnecti
     }
     var said = ""
     var spent = Usage()
+    var gone: String? = null
     AgentLoop(model, runner, maxSteps = OPTIMIZE_STEPS, now = System::currentTimeMillis, budget = budgetFor(connection))
         .run(
             TurnRequest(
@@ -258,10 +285,14 @@ private suspend fun AiState.optimize(model: ModelBackend, connection: AiConnecti
             when (e) {
                 is AgentEvent.Appended -> if (e.turn.role == Role.ASSISTANT && e.turn.text.isNotBlank()) said = e.turn.text
                 is AgentEvent.Done -> spent = e.usage
-                is AgentEvent.Failed -> said = "(failed: ${e.message})"
+                is AgentEvent.Failed -> {
+                    said = "(failed: ${e.message})"
+                    gone = e.message
+                }
                 else -> Unit
             }
         }
+    askedNoMore(gone)
     return Triple(table.grade(), said, spent)
 }
 
@@ -273,7 +304,8 @@ private const val PUZZLE_STEPS = 8
 
 /** A planted answer given to the checker the chat uses, and its claims graded: a mistake caught, a clean answer left alone. */
 private suspend fun AiState.checkPlanted(model: ModelBackend, connection: AiConnection, item: EvalItem): Triple<Graded, String, Usage> {
-    val (claims, spent) = runChecker(model, connection, item.prompt)
+    val (claims, spent, _, failed) = runChecker(model, connection, item.prompt)
+    askedNoMore(failed)
     val graded = Grading.planted(item.grader as Grader.Planted, claims)
     return Triple(graded, claims.joinToString("\n") { "${it.verdict}: ${it.claim}" }, spent)
 }

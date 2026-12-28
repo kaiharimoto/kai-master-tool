@@ -54,6 +54,8 @@ RISE, IDLE = 30, 10
 USED, USED_LEAST = 12, 10
 # A year's library is held to the same, since its first nights of five hours asked for no more (26 December 2026, Linux and Windows):
 # at most 6.2 MB an hour while used, 4.2 over the second half and none behind. Its crews left 28 MB on Linux and 11 on Windows.
+# MB from one minute to the next that a Mac's night tells the kinds of. Nothing is held to it.
+STEP = 5
 # The most MB the crews' part may leave behind, from the last rest before it to the first after.
 CREWS = 36
 # The fewest frames in the busiest minute of a round, and the most seconds the model may be left unasked, by the average, while a
@@ -150,17 +152,21 @@ class Run:
         self.app = subprocess.Popen([app], env=self.env, stdout=open(self.out / "stdout.txt", "wb"), stderr=subprocess.STDOUT)
         self.hands = system.hands()(self.app.pid)
         if hasattr(self.hands, "footprint"):
-            self.did["footprint"] = []
+            self.did["footprint"], self.did["kinds"] = [], []
             threading.Thread(target=self.weighs, daemon=True).start()
         self.cover = None
         self.touched = self.spoke = 0.0
 
     def weighs(self):
-        """What the system counts as the app's, every minute until it ends."""
+        """What the system counts as the app's, every minute until it ends, and of which kinds. All its words are kept beside."""
         while self.up():
-            began, held = time.time(), self.hands.footprint(self.app.pid)
+            began, at, told = time.time(), self.now(), self.hands.regions(self.app.pid)
+            held = system.footprint_of(told)
             if held is not None:
-                self.did["footprint"].append([self.now(), held])
+                self.did["footprint"].append([at, held])
+                self.did["kinds"].append([at, system.kinds_of(told)])
+            with open(self.out / "memory.txt", "a", encoding="utf-8") as to:
+                to.write(f"==== {at:.0f} s\n{told}\n{self.hands.beside(self.app.pid)}\n")
             time.sleep(max(0, began + 60 - time.time()))
 
     def now(self):
@@ -480,6 +486,16 @@ def of_memory(used, second, behind):
         yield f"private memory climbs with nobody there: {said(behind)}, past {IDLE} MB"
 
 
+def steps(did):
+    """Where the system's count of a Mac's app went up or down by STEP between two minutes, and which kinds of memory did."""
+    counts, kinds = did.get("footprint", []), did.get("kinds", [])
+    for (_, was), (at, now), (_, of), (_, by) in zip(counts, counts[1:], kinds, kinds[1:]):
+        if abs(now - was) < STEP:
+            continue
+        moved = sorted(((by.get(kind, 0) - of.get(kind, 0), kind) for kind in {*of, *by}), key=lambda one: -abs(one[0]))
+        yield f"at {at / 60:.1f} min {now - was:+.1f} MB: " + ", ".join(f"{kind} {mb:+.1f}" for mb, kind in moved[:6] if abs(mb) >= 0.5)
+
+
 def read(out):
     """What a night kept in `out` came to: its lines in Markdown, and why it fails."""
     did = json.loads((out / "night.json").read_text())
@@ -541,6 +557,8 @@ def read(out):
              f"| Frames in the busiest minute | {max((row[2] or 0 for row in rows), default=0)} |",
              f"| Rounds, crews begun, their tasks done, the model's answers | {len(did['rounds'])}, {len(did['crews'])}, "
              f"{sum(state == 'done' for _, state, _ in tasks)}, {did['answers']} |", "",
+             *([f"Where the system's count moved by {STEP} MB from one minute to the next, and what did:", "",
+                *(f"- {step}" for step in steps(did)), ""] if "kinds" in did else []),
              "<details><summary>Every minute: private MB, frames</summary>", "", "```",
              *(f"{int(at) // 60:4}  {held:5}  {'?' if frames is None else frames:>5}" for at, held, frames in rows), "```", "</details>"]
     kept = "".join(f"{int(at)},{held},{'' if frames is None else frames}\n" for at, held, frames in rows)

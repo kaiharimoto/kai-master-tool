@@ -100,6 +100,8 @@ internal class AiLearn(private val h: NeueHolders, private val ai: AiState) {
         // A course study keeps to its own deck, whatever deck it names (1.1.52: it could write another deck's playbook).
         val deck = currentCoroutineContext()[StudyRun]?.deckId ?: ToolArgs.string(i, "deck_id")?.trim()?.takeIf { it.isNotEmpty() } ?: deckId
             ?: return fail("No deck in view: open one, or name it with deck_id.")
+        // What is kept of a deck went with it, and is not begun again (B1303).
+        if (name == "playbook_write" && ai.deckIsGone(deck)) return fail(AiState.DECK_IS_GONE)
         return when (name) {
             "playbook_search" -> search(deck, i)
             "playbook_read" -> read(deck, ToolArgs.strings(i, "ids"))
