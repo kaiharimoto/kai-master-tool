@@ -13,6 +13,7 @@ use crate::ai;
 use crate::ai::agent_loop::{self, AgentEvent, AgentLoop, ModelBackend, ToolRunner, TurnRequest};
 use crate::ai::chat::{AiSession, ChatTurn, Part, Role, ToolResult, ToolUse, Usage};
 use crate::ai::compaction;
+use crate::ai::held;
 use crate::ai::learn_tools;
 use crate::ai::providers::prices::{self, Price};
 use crate::ai::tool_spec::ToolSpec;
@@ -273,6 +274,8 @@ pub struct MatchEnd {
     pub result: Option<DuelResult>,
     /// `words`.
     pub words: String,
+    /// `stopped`: a model of it may be asked no more. The person's own Stop has no end at all.
+    pub stopped: bool,
 }
 
 /// A seat's own tools at the table: `table.runner(seat)`.
@@ -318,6 +321,8 @@ pub struct AiMatch {
     pub memo: MatchMemo,
     /// `usage`: each seat's.
     pub usage: Vec<Usage>,
+    /// Why a model of it may be asked no more.
+    let_go: Option<String>,
 }
 
 fn place(seat: i32) -> usize {
@@ -358,6 +363,7 @@ impl AiMatch {
             cut: Box::new(|| None),
             memo: MatchMemo::default(),
             usage,
+            let_go: None,
         }
     }
 
@@ -394,7 +400,7 @@ impl AiMatch {
                         continue;
                     }
                     if !self.cue(seat, kind, &mut nudge)? {
-                        return Ok(None);
+                        return self.let_go.take().map(|why| self.stops(&why)).transpose();
                     }
                 }
             }
@@ -437,6 +443,14 @@ impl AiMatch {
             }
             Err((Cut::Threw(why), r)) => CueResult { failed: Some(why), ..r },
         };
+        self.usage[i] = self.usage[i].plus(&r.usage);
+        if let Some(why) = r.failed.as_ref().filter(|why| held::ends(why)) {
+            self.let_go = Some(why.clone());
+            self.memo.tokens = self.memo.tokens.wrapping_add(r.tokens);
+            (self.spent)(self.memo.tokens);
+            (self.used)(&self.usage);
+            return Ok(false);
+        }
         if let Some(why) = &r.failed {
             let name = seat_name(self.table.state(), seat);
             self.table.say(&format!("{name}'s session failed this cue: {}", ai::take(why, 160)))?;
@@ -445,7 +459,6 @@ impl AiMatch {
         let answered = Cued { seat, kind, moves, failed: r.failed, tokens: r.tokens };
         let (memo, left) = match_referee::after(&before, &self.table.game, &answered, &self.memo, &self.table.rules);
         self.memo = memo;
-        self.usage[i] = self.usage[i].plus(&r.usage);
         (self.spent)(self.memo.tokens);
         (self.used)(&self.usage);
         for t in left {
@@ -468,6 +481,13 @@ impl AiMatch {
         let links = self.table.state().chain.len();
         self.memo.passed_on = (links > 0).then_some(links);
         Ok(())
+    }
+
+    /// A model of it may be asked no more: nobody lost by that, so the match stops where it stands.
+    fn stops(&mut self, why: &str) -> Result<MatchEnd, Thrown> {
+        self.table.say(&format!("Stopped: {why} No result is kept."))?;
+        let words = format!("The match stopped in turn {}: {why}", self.table.state().turn);
+        Ok(MatchEnd { result: None, words, stopped: true })
     }
 
     fn limit(&mut self, why: &str) -> Result<MatchEnd, Thrown> {
@@ -499,7 +519,7 @@ impl AiMatch {
         if limit.is_none() {
             self.table.say(&words)?;
         }
-        Ok(MatchEnd { result, words })
+        Ok(MatchEnd { result, words, stopped: false })
     }
 }
 

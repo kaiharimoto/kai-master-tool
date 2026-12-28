@@ -49,12 +49,12 @@ use super::combos::PlayOut;
 use super::dice::{ChanceCarry, DiceCarry};
 use super::effects::Effects;
 use super::matches::{Matches, ON_THE_TABLE};
-use super::net::{Net, Role};
+use super::net::{Net, OTHERS, Role};
 use super::records::Records;
 use super::replays::{Library, Replay};
 use super::reviews::Reviews;
 use super::room;
-use super::saves::{LONGEST, Saves};
+use super::saves::{A_MOMENT, LONGEST, Saves};
 use super::search_seat::SearchSeat;
 use super::shortcuts::Part;
 use super::solve::Solver;
@@ -562,7 +562,7 @@ impl Duels {
     /// What the table shows (`shown`): the guest's view of the host's duel, a match of Ai's being watched, the replay open on
     /// it where it stands, or the duel in play.
     pub fn shown(&self) -> Option<&DuelGame> {
-        if let Some(live) = self.matches.live().filter(|_| !self.net.guest()) {
+        if let Some(live) = self.matches.live().filter(|_| self.spectating()) {
             return Some(live);
         }
         let played =
@@ -638,6 +638,10 @@ impl Duels {
 
     /// The same, dealt `by_ai`'s own answer, which goes on, or by anybody else's hand.
     pub(crate) fn deals(&mut self, app: &App, header: &DuelHeader, by_ai: bool) {
+        // It would lie unseen under the table of others, and turn that one round.
+        if self.net.guest() {
+            return self.refuse(OTHERS);
+        }
         let game = match DuelGame::start(header, self.now()) {
             Ok(game) => game,
             Err(thrown) => return self.refuse(thrown.what),
@@ -651,7 +655,10 @@ impl Duels {
         self.changed(game);
         self.origin = None;
         self.dealt();
-        self.bottom = 0;
+        // Across from Ai, where it deals for its own seat or plays there.
+        let its = app.settings().duel.ai_seat;
+        self.bottom = i32::from(by_ai && its == 0 && !header.solo);
+        self.sits_across(app);
         self.close_spotlight();
         self.close_choice();
         self.choice.resolve_strip = false;
@@ -1207,7 +1214,7 @@ impl Duels {
         if self.between_two() || self.spectating() || self.game.as_ref().is_none_or(|g| g.state.solo) {
             return;
         }
-        if self.ai_engaged(app).is_some() {
+        if self.ai_engaged(app).is_some_and(|its| its != self.bottom) {
             self.refuse("Ai plays the other seat: sitting there would show you its hand.");
             return;
         }
@@ -1345,6 +1352,11 @@ impl Duels {
             self.saves.settle(LONGEST);
         }
         !self.saves.owed()
+    }
+
+    /// Whether the duel's last move is in its file, waited for a moment.
+    pub(super) fn is_kept(&self) -> bool {
+        !self.unread.contains(&CURRENT) && self.saves.settle(A_MOMENT) && !self.saves.owed()
     }
 
     /// Whether a move of the duel's is not in its file yet.
@@ -1497,7 +1509,7 @@ impl Duels {
     pub fn viewers(&self, app: &App) -> Vec<i32> {
         if self.watching() {
             room::SIGHTS[self.watch_sight()].1.to_vec()
-        } else if self.spectating() && !self.net.guest() {
+        } else if self.spectating() {
             // Whoever watches a match sees both hands; neither session is ever handed that view.
             vec![0, 1]
         } else if self.between_two() {

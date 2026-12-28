@@ -27,6 +27,7 @@ use neue_kit::tokens::tokens;
 use neue_profile::{DataRoot, Refusal};
 use neue_store::adopt::Stops;
 use neue_store::backup::{self as store, Backup, Made, Newer, Restored};
+use neue_store::decks::{self, StoredDeck};
 use neue_store::prefs;
 use neue_store::start::{self, Began};
 
@@ -85,6 +86,8 @@ struct Stood(NeuePreferences, Format, bool);
 enum Told {
     /// What it is doing now, or nothing.
     Working(Option<&'static str>),
+    /// A restore is over that stopped before its end, or never began.
+    NotRestored,
     /// The folder holds others than it did.
     Changed,
     /// Said.
@@ -93,6 +96,8 @@ enum Told {
     Lasting(String),
     /// One made to be kept elsewhere.
     Exported(String, Vec<u8>),
+    /// A backup is read whole, how things are is kept, and its files are put in the place of these from now on.
+    PutsBack,
     /// A backup's decks and files put back: its settings documents go over what the window holds now, once that is written, and what to
     /// say then.
     Restored(Box<Backup>, String),
@@ -118,6 +123,10 @@ pub struct Backups {
     clock: fn() -> i64,
     /// Whether a restore's settings are on their way into the library.
     settling: bool,
+    /// Whether a backup is being put back: Auto save waits (B1357).
+    restoring: bool,
+    /// The open deck as the library had it before.
+    stood: Option<StoredDeck>,
     /// Whether what is asked for is done before it returns: a test's.
     at_once: bool,
 }
@@ -133,6 +142,8 @@ impl Held for Backups {
             came_from: Arc::default(),
             clock: library::now,
             settling: false,
+            restoring: false,
+            stood: None,
             at_once: false,
         };
         made.read(app);
@@ -207,7 +218,7 @@ impl Backups {
         if self.at_once {
             run();
         } else if let Err(why) = thread::Builder::new().name("backups".into()).spawn(run) {
-            self.working = None;
+            (self.working, self.restoring) = (None, false);
             let _ = self.told.0.send(Told::Note(format!("{NOT_MADE}: {why}")));
         }
     }
@@ -385,6 +396,7 @@ impl Work {
             Ok((backup, _, said)) => return self.say(Told::Restored(Box::new(backup), said)),
             Err(said) => Told::Note(said),
         });
+        self.say(Told::NotRestored);
         self.say(Told::Working(None));
         self.say(Told::Changed);
     }
@@ -405,6 +417,7 @@ impl Work {
         self.say(Told::Working(Some(RESTORING)));
         let connection = neue_store::open(&self.root).map_err(|_| failed(WENT_WRONG))?;
         let now = (self.clock)();
+        self.say(Told::PutsBack);
         let done = store::restore_work(&connection, &self.root, &backup, now);
         let made = date(backup.manifest.at, self.zone, now);
         let out = without(done.decks_left()) + &left_out(&done.unnamed(), &done.unwritten()) + &same(&done.folded());
@@ -827,9 +840,50 @@ fn at_a_table(app: &mut App) -> bool {
     open
 }
 
+/// Edits of the open deck not saved yet, saved before a restore: they would go over the restored one at the next save, and are in no
+/// backup but the one made first. Whether they are; where not, that is said, and nothing is restored.
+fn edits_kept(app: &mut App) -> bool {
+    if app.folder.is_none() {
+        return true;
+    }
+    if !library::keep_standing(app) {
+        return false;
+    }
+    let open = app.builder.deck_id.clone();
+    let stood = app.library.as_deref().zip(open).and_then(|(library, id)| decks::by_id(library, &id).ok().flatten());
+    app.with(|backups: &mut Backups, _| (backups.restoring, backups.stood) = (true, stood));
+    true
+}
+
+/// Whether a backup is being put back: Auto save waits, or what it saves would go over a deck just restored.
+#[must_use]
+pub fn restoring(app: &App) -> bool {
+    app.held::<Backups>().is_some_and(|backups| backups.restoring)
+}
+
+/// The open deck shown as it was restored, where it was; what was changed here meanwhile is a step of Undo, which is said.
+fn over_edits(app: &mut App) -> String {
+    let stood = app.with(|backups: &mut Backups, _| {
+        backups.restoring = false;
+        backups.stood.take()
+    });
+    let now = stood.and_then(|was| {
+        let now = decks::by_id(app.library.as_deref()?, &was.entry.id).ok()??;
+        let other =
+            (&now.entry.name, &now.entry.deck, &now.extended) != (&was.entry.name, &was.entry.deck, &was.extended);
+        other.then_some(now)
+    });
+    let Some(now) = now else { return String::new() };
+    let name = now.entry.name.clone();
+    if !app.builder.restored_over(now) {
+        return String::new();
+    }
+    format!(". \u{201c}{name}\u{201d} was changed here meanwhile: Undo brings that back")
+}
+
 /// The backup in `bytes`, a file called `name` the person chose, put back.
 pub fn restore(app: &mut App, name: String, bytes: Vec<u8>) {
-    if at_a_table(app) {
+    if at_a_table(app) || !edits_kept(app) {
         return;
     }
     begin(app, Some(RESTORING), move |work| work.restore(&name, &bytes));
@@ -837,13 +891,14 @@ pub fn restore(app: &mut App, name: String, bytes: Vec<u8>) {
 
 /// The one in the folder called `file` put back.
 fn restore_kept(app: &mut App, file: String) {
-    if at_a_table(app) {
+    if at_a_table(app) || !edits_kept(app) {
         return;
     }
     begin(app, Some(RESTORING), move |work| match work.root.read(&format!("{DIR}/{file}")) {
         Ok(bytes) => work.restore(&file, &bytes),
         Err(why) => {
             work.say(Told::Note(failed(why)));
+            work.say(Told::NotRestored);
             work.say(Told::Working(None));
         }
     });
@@ -859,16 +914,20 @@ pub fn follow(app: &mut App) -> bool {
         any = true;
         match one {
             Told::Working(doing) => app.with(|backups: &mut Backups, _| backups.working = doing),
+            Told::NotRestored => app.with(|backups: &mut Backups, _| backups.restoring = false),
             Told::Changed => reread(app),
             Told::Note(words) => app.note(words),
             Told::Lasting(words) => app.notes.beside(Note::new(words).lasting(READ_IN)),
             Told::Exported(name, bytes) => app.asked.push(Ask::KeepDocument { name, bytes, missing: 0 }),
+            // Not before: of a file that turns out damaged nothing is put back, and what was refused is owed still.
+            Told::PutsBack => world::lets_go_of_refused(app),
             // The settings are left: they are written after, and would not fit.
             Told::Full(backup, decks) => {
                 let kept = present::holder::restored(app, &backup);
                 settle(app);
                 read_back(app, kept_pages::From::Backup);
-                app.note(full(decks) + &kept);
+                let undo = over_edits(app);
+                app.note(full(decks) + &kept + &undo);
             }
             // By the library's own thread: the window waits for no slow disk here either.
             Told::Restored(backup, said) => {
@@ -905,6 +964,7 @@ pub fn follow(app: &mut App) -> bool {
                 app.with(|backups: &mut Backups, _| (backups.working, backups.settling) = (None, false));
                 reread(app);
                 read_back(app, kept_pages::From::Backup);
+                let said = said + &over_edits(app);
                 let connect = store::to_connect(&backup, app.settings());
                 app.note(match settings {
                     Ok(left) => {
@@ -990,6 +1050,13 @@ fn read_back(app: &mut App, from: kept_pages::From) {
     kept_pages::read_again(app, |_| true, from);
     if let Some(id) = app.builder.deck_id.clone().filter(|_| !app.builder.dirty) {
         library::load(app, &id);
+    }
+    // One that Undo would bring back comes as it is kept now, or the next save would put what it was over what was restored.
+    for id in app.builder.decks_behind() {
+        let stored = app.library.as_deref().and_then(|library| neue_store::decks::by_id(library, &id).ok().flatten());
+        if let Some(stored) = stored {
+            app.builder.came_elsewhere(&stored);
+        }
     }
     app.follow_rules();
 }

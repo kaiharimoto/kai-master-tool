@@ -22,6 +22,7 @@ use neue_core::ai::crew::claims;
 use neue_core::ai::crew::crew_engine::Outcome;
 use neue_core::ai::crew::crew_failure;
 use neue_core::ai::crew::{assumptions, crew_fold, scope_targets, taint};
+use neue_core::ai::held::{HeldBackend, held_now};
 use neue_core::ai::memory::ai_memory;
 use neue_core::ai::prompt::prompt_builder;
 use neue_core::ai::tool_spec::ToolSpec;
@@ -364,6 +365,15 @@ impl Crews {
         CliWeb::in_hands(&on.provider, &offered.iter().map(|t| t.name.as_str()).collect::<Vec<_>>(), open)
     }
 
+    /// Whether the provider's own web is open to each of `of`, on the settings as they are when it is asked.
+    fn open_to(&self, of: Vec<AiConnection>) -> impl Fn() -> bool + Send + 'static {
+        let crews = self.clone();
+        move || {
+            let prefs = crews.0.app.prefs();
+            of.iter().all(|on| tool_tiers::server_web(&prefs, Some(&held_now(on, &prefs))))
+        }
+    }
+
     /// `run(w, conversation, …)`: one agent's work to its report.
     ///
     /// # Errors
@@ -399,7 +409,17 @@ impl Crews {
         } else {
             None
         };
-        let mut model = shared.app.backend(on, served.as_ref(), &task.stop)?;
+        // What its run's connection, and its own, may do now holds for its provider's web too, as it does for its tools.
+        let judged_on = agent.judged_on.clone();
+        let panel = self.clone();
+        let web = self.open_to(vec![judged_on.clone()]);
+        let web = move || web() && panel.open_to(panel.0.app.panel().into_iter().collect())();
+        // One that holds its web already is ended for it only by what was tightened, on the connections it began on: never by the
+        // panel's going over to another.
+        let ends = self.open_to([Some(judged_on), shared.app.panel()].into_iter().flatten().collect());
+        let model = shared.app.backend(on, served.as_ref(), &task.stop)?;
+        let mut model =
+            HeldBackend { inner: model, ended: Box::new(|| None), web: Box::new(web), web_ends: Some(Box::new(ends)) };
 
         // Its conversation: taken up from its transcript when resumed; else its brief, which is the agent that started it
         // speaking and never the person: never evidence of a number.
@@ -434,7 +454,7 @@ impl Crews {
         request.max_turns = Some(work.steps);
 
         let mut turns = start;
-        let came = self.listen(task, &mut *model, &answers, &request, (on, conversation), &mut |turn| {
+        let came = self.listen(task, &mut model, &answers, &request, (on, conversation), &mut |turn| {
             turns.push(turn.clone());
             held(&by.heard).push(turn.clone());
             // A turn that asks for calls is on disk before they run.

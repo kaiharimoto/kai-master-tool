@@ -285,7 +285,8 @@ internal fun SidingEditor(
         }
         changing?.let { m ->
             OpponentDialog(m, state, { changing = null }) { n, covers ->
-                save(siding.put(m.copy(name = n, covers = covers)))
+                // Its plans as they are now: Ai or another device may have changed them while this was open (B1311).
+                save(siding.put((siding.byId(m.id) ?: m).copy(name = n, covers = covers)))
                 changing = null
             }
         }

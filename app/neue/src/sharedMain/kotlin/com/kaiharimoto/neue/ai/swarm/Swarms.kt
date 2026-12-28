@@ -64,6 +64,7 @@ import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.ai.AiLearn
 import com.kaiharimoto.neue.ai.AiState
 import com.kaiharimoto.neue.ai.crew.CrewRun
+import com.kaiharimoto.neue.ai.deckIsGone
 import com.kaiharimoto.neue.ai.playbookStored
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
@@ -234,6 +235,24 @@ class Swarms(private val h: NeueHolders) {
     /** A test's seam: called in each [Moment]. */
     internal var moment: (Moment) -> Unit = {}
 
+    /** The decks deleted since the app opened: a unit that was at work there as it went has its draft judged by nobody (B1320). */
+    private val gone = ConcurrentHashMap.newKeySet<String>()
+
+    internal fun lost(deck: String) {
+        gone += deck
+    }
+
+    /** The person starts something on [deck]: it is there again. */
+    internal fun found(deck: String) {
+        gone -= deck
+    }
+
+    /** What still waits of [deck]'s drafts waits no more, and asks no advisor. */
+    internal fun dropWaiting(deck: String) {
+        campaignIds().flatMap(::drafts).filter { it.deck == deck && (it.state == DraftState.WAITING || it.state == DraftState.AWAITING_KEEPER) }
+            .forEach { saveDraft(it.copy(state = DraftState.UNDONE)) }
+    }
+
     private suspend fun judgeHandOnce(): Int {
         var left = 0
         val (hands, others) = campaignIds().partition { it.startsWith(HAND) }
@@ -261,6 +280,7 @@ class Swarms(private val h: NeueHolders) {
      * Returns what came of it in words.
      */
     fun studyLine(deck: String, focus: String) {
+        found(deck)
         lastUnit = "A unit is studying a line…"
         work.launch {
             lastUnit = try {
@@ -310,6 +330,8 @@ class Swarms(private val h: NeueHolders) {
         val budgetSpent: Boolean = false,
         /** How long its crew worked: a night the computer slept through is none of it (B485). */
         val workedMs: Long = 0,
+        /** Ai was turned off, or its connection removed, under it: its work is not done ([CampaignDecisions.cutOff]). */
+        val cutOff: Boolean = false,
     )
 
     /**
@@ -403,10 +425,11 @@ class Swarms(private val h: NeueHolders) {
             unit.freeze()
             units.remove(conversation)
         }
+        val cutOff = crews.wasCutOff(conversation) || CampaignDecisions.cutOff(failure)
         val snap = crews.of(conversation).snapshot()
         val worked = CrewClock.worked(crews.of(conversation).entries.value, System.currentTimeMillis(), live = true)
         crews.forgetCrew(conversation)
-        return UnitResult(unit.draft, state, failure, snap.spent, snap.unpriced, conversation, task, on, budgetSpent = snap.limit != null, workedMs = worked)
+        return UnitResult(unit.draft, state, failure, snap.spent, snap.unpriced, conversation, task, on, budgetSpent = snap.limit != null, workedMs = worked, cutOff = cutOff && state != TaskState.DONE)
     }
 
     /** A unit's profile (`X.md` §6): its deck, writing drafts, the web for reading, destructive Off, never asking, no resume. */
@@ -434,6 +457,7 @@ class Swarms(private val h: NeueHolders) {
     suspend fun judge(campaign: String, id: String): String = judging.withLock {
         val d = draft(campaign, id) ?: return@withLock "No draft $id."
         if (d.state in DraftState.SETTLED) return@withLock "Draft $id is already ${d.state}."
+        if (d.deck in gone) return@withLock "The deck was deleted: nothing is kept for it.".also { saveDraft(d.copy(state = DraftState.UNDONE)) }
         withContext(Dispatchers.Main) { judgeNow(d) }
     }
 
@@ -602,6 +626,8 @@ class Swarms(private val h: NeueHolders) {
             val failedOn = chosen.keepers.zip(runs).filter { it.second.failed }.map { it.first.connection }
             if (failedOn.isEmpty()) break
             DiagnosticLog.note("heavy-swarm", "an advisor failed on ${d.id}: " + runs.filter { it.failed }.joinToString { it.verdict.void.take(200) })
+            // Turned off between the two: that is no failure of theirs, and it waits.
+            if (!on()) return "Heavy Swarm is off: the draft waits."
             if (d.outsideSourced && chosen.keepers.size >= 2) {
                 settle(d, DraftState.HELD, base.copy(outcome = JournalOutcome.HELD, by = DecidedBy(keepers = runs.map { it.verdict.keeper }), reasons = listOf("one of its two advisors failed, and an outside-sourced draft needs both: held for you")))
                 return "Held for you: one of its two advisors failed."
@@ -1137,6 +1163,7 @@ class Swarms(private val h: NeueHolders) {
      * one — and the kept lines are checked again on the stored entries, as the advisor's Keep is (the X.1 review).
      */
     private suspend fun keepByHand(campaign: String, d: Draft, standing: JournalEntry, device: String, why: String, sampled: Boolean = false): String {
+        if (ai.deckIsGone(d.deck)) return "Not kept: its deck is not in the library any more. The draft stays as it is."
         val stored = ai.playbookStored(d.deck) ?: return "The playbook cannot be read."
         // An undo that failed left its entries in the playbook: keeping it again would write them twice.
         if (KeepApply.stillIn(stored, standing.undo) || KeepApply.stillIn(stored, KeepJournal.lastUndo(journal(campaign), d.id))) {

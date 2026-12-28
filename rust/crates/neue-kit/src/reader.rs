@@ -61,6 +61,8 @@ pub struct Is {
     /// How far it is scrolled and how far it may be, in pixels, and what its scrolling is called, for a list that keeps that
     /// itself.
     pub scrolled: Option<(String, i32, i32)>,
+    /// What it is known by from one frame to the next, where its place among the others is not that.
+    pub known: Option<String>,
 }
 
 impl Is {
@@ -93,6 +95,13 @@ impl Is {
     #[must_use]
     pub fn called(mut self, name: impl Into<String>) -> Self {
         self.name = Some(name.into());
+        self
+    }
+
+    /// The same, known as `name` wherever it comes to stand.
+    #[must_use]
+    pub fn known(mut self, name: &str) -> Self {
+        self.known = Some(name.to_string());
         self
     }
 
@@ -410,7 +419,7 @@ impl Placed {
     fn thing<'a>(&'a self, is: &'a Is, way: &Way<'a>, at: [f32; 4], index: usize) -> Said {
         let told = Told::of(self, way.taps);
         let holds = is.holds();
-        let key = is.hands.as_ref().or(is.scrolled.as_ref().map(|(name, ..)| name));
+        let key = is.known.as_ref().or(is.hands.as_ref()).or(is.scrolled.as_ref().map(|(name, ..)| name));
         let id = key.map_or_else(|| number(way.parent, &format!("{:?} {index}", is.what)), |key| number(0, key));
         let mut inside = Vec::new();
         if holds {

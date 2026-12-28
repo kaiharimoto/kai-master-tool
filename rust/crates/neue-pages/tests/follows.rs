@@ -1,5 +1,7 @@
 //! A field that is typed in is brought over a soft keyboard, in every box that scrolls round it, and left alone after that.
 
+use std::borrow::Cow;
+
 use neue_pages_common as common;
 
 use common::hands::Hands;
@@ -41,8 +43,8 @@ impl Page for Nested {
         scrolls(kit, app, OUTER, 500.0, vec![space(kit, 400.0), inner, space(kit, 2_000.0)])
     }
 
-    fn typing_over(&self) -> Option<&str> {
-        Some(FIELD)
+    fn typing_over<'a>(&'a self, _app: &'a App) -> Option<Cow<'a, str>> {
+        Some(FIELD.into())
     }
 }
 
@@ -68,4 +70,20 @@ fn a_page_is_read_away_from_the_field_typed_in_whatever_its_boxes_show() {
         settle(&mut hands);
         assert_eq!(hands.app.scrolled(OUTER), at, "the page came back to the field");
     }
+    // Nor does a keyboard that shows a row more, or one less (B1343); put away and back, it does.
+    hands.app.ime = 600;
+    settle(&mut hands);
+    let brought = hands.app.scrolled(OUTER);
+    hands.app.scrolls.insert(OUTER.into(), (brought + 900) as f32);
+    settle(&mut hands);
+    for tall in [720, 560] {
+        hands.app.ime = tall;
+        settle(&mut hands);
+        assert_eq!(hands.app.scrolled(OUTER), brought + 900, "a keyboard {tall} high drew the page back");
+    }
+    hands.app.ime = 0;
+    settle(&mut hands);
+    hands.app.ime = 600;
+    settle(&mut hands);
+    assert_eq!(hands.app.scrolled(OUTER), brought);
 }
