@@ -47,6 +47,7 @@ use neue_core::ai::swarm::keep::keeper_verdict;
 use neue_core::ai::swarm::measure::{sealed_exam, three_way};
 use neue_core::ai::swarm::plan_admit;
 use neue_core::ai::swarm::rate::parts::WebDeck;
+use neue_core::ai::swarm::steer::ENOUGH;
 use neue_core::ai::swarm::{progress_chapter, regional_view, swarm_paths};
 use neue_core::ai::tool_tiers;
 use neue_core::ai::tool_tiers::OFF;
@@ -1710,6 +1711,40 @@ fn a_missing_model_pauses_nothing_while_another_connection_stands() {
     bed.swarms.stop(&c.id).expect("written");
 }
 
+/// A unit that every connection of the order has refused pauses its campaign, however long ago the first of them did: a unit may
+/// work for an hour before it is refused, and it would go round between them all night.
+#[test]
+fn a_unit_every_connection_refused_is_not_tried_round_and_round() {
+    let bed = bed();
+    let deck = "deck-round-all";
+    bed.brains.book(deck, Vec::new());
+    bed.prefs(|p| p.connections = vec![connection("c-made"), connection("c-two")]);
+    let time = bed.room.time.clone();
+    bed.room.mind(move |_, request, _| {
+        if request.tools.iter().any(|t| t.name == plan_admit::TOOL) {
+            return all_minds(request);
+        }
+        on(&time, 25 * MINUTE);
+        let message = "HTTP 404: model not found".to_string();
+        vec![BackendEvent::Failed { message, auth: false, retryable: false }]
+    });
+    *held(&bed.room.time.0) = Some(EVENING);
+    *held(&bed.desk.night) = Some(bed.room.time.clone());
+    let c = bed.swarms.start((deck, "", "Lacks"), None, None).expect("started");
+    until("paused", || bed.swarms.view(&c.id).state == PAUSED);
+    let mut over: Vec<(String, String)> = bed
+        .swarms
+        .log(&c.id)
+        .into_iter()
+        .filter(|e| e.kind == kinds::HANDOVER)
+        .map(|e| (e.unit, e.connection))
+        .collect();
+    let all = over.len();
+    over.sort();
+    over.dedup();
+    assert_eq!(over.len(), all, "none is handed over by one connection twice");
+}
+
 /// In quiet hours no model is asked, and the switch ends every loop with its state kept.
 #[test]
 fn quiet_hours_ask_nobody_and_the_switch_keeps_the_state() {
@@ -1980,6 +2015,22 @@ fn a_part_that_goes_round_in_circles_rests_and_is_taken_up_by_a_keep() {
     assert_eq!(kept, "Kept.");
     until("it is taken up again", || line(kinds::WAKES).is_some() && bed.queued_after(&c, "lines", rests.n) > 0);
     bed.swarms.stop(&c.id).expect("written");
+}
+
+/// What the person marked Enough is written for by nobody, so it does not stand for work that goes on.
+#[test]
+fn parts_marked_enough_are_not_the_rest_of_the_campaign() {
+    let bed = studies("deck-enough", |n, _| principle(&format!("principle-{}", 40 + n)));
+    let c = bed.campaign("deck-enough");
+    let others = ["plan", "decisions", "field:deck-field", "matchup:deck-field", "siding:deck-field"];
+    for (n, part) in (2..).zip(others) {
+        let mark = CampaignEntry { target: part.into(), part: ENOUGH.into(), ..line(n, 1, kinds::STEER) };
+        bed.log(&c.id, &mark);
+    }
+    bed.swarms.restore();
+    until("it rests", || !held(&bed.desk.told).is_empty());
+    let said = "Test. The study of the deck's lines rests: its last units brought nothing new. Every part rests now, and is looked at once a day. A mark, a Keep, another version of the deck or Go on takes it up again.";
+    assert_eq!(*held(&bed.desk.told), [said]);
 }
 
 /// A night in which every unit brings something new and nobody keeps any of it: it goes on past twenty drafts that wait, told

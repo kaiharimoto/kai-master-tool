@@ -310,10 +310,12 @@ impl Swarms {
         Ok(asks(&Look::new(&log, &self.drafts_of(&c.id), &journal, &print, self.now())))
     }
 
-    /// The parts of `c` that take no writing unit now, and whether that is every one.
+    /// The parts of `c` that take no writing unit now, and whether that is every one the person has not marked Enough.
     pub(super) fn resting(&self, c: &Campaign, parts: &[Part]) -> Result<(Vec<String>, bool), String> {
         let resting = self.look(c, parts, |l| rests::now(parts, l))?;
-        let every = rests::all(parts, &resting, &RUNNABLE);
+        let marks = steer::marks(&self.log_known(&c.id)?);
+        let wanted: Vec<Part> = parts.iter().filter(|p| steer::multiplier(&marks, &p.id, 0) > 0.0).cloned().collect();
+        let every = rests::all(&wanted, &resting, &RUNNABLE);
         Ok((resting, every))
     }
 
