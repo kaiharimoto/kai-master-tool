@@ -1798,3 +1798,13 @@ decisions are at the top of each section, each with its date (UTC).
   restarted, so the release's page says to close Neue first. The page of 1.3.7 does not, and cannot be edited from here.
 - **Jobs asked for once more, since they never got a machine** (28 December, "not acquired by Runner of type hosted"): the window
   walk's Mac in 52365133945, the two Macs of the switch trial 52365137947, and the Macs of 52369716621. None had run a step.
+- **28 December, 20:55 UTC. What a sync brings to something that stands open** (B1380's rule, for every page): where nothing here is unsaved it is on the screen from the moment its file is replaced; where words here are not
+  saved, they stay, and what came is offered again or put aside and said. It is never written over unasked, and *Undo* does not bring the old whole back over it. Conversations have it already; a replay on the table
+  (B1382), a World and the file in its editor (B1383), a presentation (B1384) and Ai's voice changed by hand (B1385) get it now, in both apps. Two sessions had mended the first three at once: Kotlin's half is
+  r67c's, which goes further in the World, Rust's is hunt/ai's, and both keep the other's tests where they ask something more.
+  - *If the guard is not green by 21:15 UTC*, the end of Heavy Swarm's pause at twenty goes into the release after 1.3.8 with it, as decided at 19:06: out together or neither.
+- **What a hang had hidden.** Kotlin's page tests stood still for ever from 26 December on (`PageFixtureTest.aLibraryKept` waited on the window's own thread for something that asks for that thread, since B1304), so no
+  whole run of the Kotlin app's tests since then had reached its end. The test is mended (3209ba2d27), the page's fixtures are compared again and agree, and the whole run is made anew before 1.3.8.
+- **`CrewsTest.turningAiOffStopsAllOfIt` fell once here.** It is the test's own fault: Ai was turned off before the two agents had asked their model, and one that asks after that is refused with that as its reason
+  instead of being stopped. Both end, and nothing is asked of a model either way. The test waits until both are at work.
+- **The switch trial is green on every system over 1.5.13 and 1.3.7** (run 52373142169). It is made once more for the lent folder, which only a stand-in had tried.
