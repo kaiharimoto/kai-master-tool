@@ -437,4 +437,16 @@ class MetaTest {
         assertTrue("Main 40" in text)
         assertTrue("Not legal" in text, "three Ash at Limited is not legal: $text")
     }
+
+    /** B1329: with the clock set back an hour while the app was open, the next page waited that hour. */
+    @Test
+    fun aClockSetBackDoesNotHoldTheNextPage() = runTest {
+        var now = 1_800_000_000_000L
+        val site = YgoProDeckDecks(HttpClientFactory.create(MockEngine { respond("[]", HttpStatusCode.OK) }), clock = { now })
+        site.page(2, 0)
+        now -= 3_600_000
+        val began = testScheduler.currentTime
+        site.page(2, 1)
+        assertTrue(testScheduler.currentTime - began < 60_000, "waited ${testScheduler.currentTime - began} ms")
+    }
 }

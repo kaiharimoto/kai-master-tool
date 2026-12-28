@@ -3,7 +3,7 @@
 # Rust app and of Kotlin's, taken down by strace, and the app started and synced again on the disks a cut could leave
 # (power_cut_batch.py, which says what is asked of each). Linux, as root, with strace and a JDK. Everything in it is made up; nobody's own folder is ever read.
 #
-#   tools/rewrite/power-cut-batch.sh <empty folder> [--apps rust,kotlin] [--scenes first,again,restore] [--most 400] [--mixed 4] [--seed 1]
+#   tools/rewrite/power-cut-batch.sh <empty folder> [--apps rust,kotlin] [--scenes first,again,restore,back] [--most 400] [--mixed 4] [--seed 1]
 #
 # With --built <folder> first, what `fortnight.sh <folder> --build` made is taken and nothing is built. In memory (/dev/shm) it is
 # much sooner done: nothing here waits for a real disk. It fails where anything is lost.

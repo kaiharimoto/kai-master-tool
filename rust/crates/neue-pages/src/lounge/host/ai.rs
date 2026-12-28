@@ -25,7 +25,7 @@ use neue_core::duel::lounge::ai_spend::AiSpend;
 use neue_core::duel::lounge::lounge_rules::{LoungeAsk, SeatAi};
 use neue_core::duel::lounge::lounge_wire::{AiSeat, AskAi, LoungeWire, Talk, TalkEntry};
 use neue_core::duel::lounge::room_ai::{self, Cued, Next, RoomAiMemo};
-use neue_core::duel::lounge::room_table::PUBLIC;
+use neue_core::duel::lounge::room_table::{PUBLIC, RoomTable};
 use neue_core::duel::lounge::rooms::Room;
 use neue_core::duel::lounge::{lounge_decks, lounge_talk};
 use neue_core::duel::matches::ai_match::{CueResult, Cut};
@@ -33,11 +33,12 @@ use neue_core::duel::matches::match_prompt;
 use neue_core::duel::matches::match_table::{MatchTable, Reaches};
 use neue_core::duel::net::duel_wire;
 use neue_core::duel::provenance::Provenance;
+use neue_core::duel::record::duel_results;
 use neue_core::duel::search::seat_door::CueKind;
 use neue_core::{kotlin, kotlinx};
 
 use super::{AI_OFF, Around, LoungeHost, refused};
-use crate::lounge::speaker::{Meter, SeatOf, Speaker, Tells, answered};
+use crate::lounge::speaker::{Meter, SeatOf, Speaker, Tells, answered, no_more};
 use crate::work::Came;
 
 /// `ai-spend.json`: what the day has spent.
@@ -209,10 +210,16 @@ impl LoungeHost {
     /// `driveAi`: Ai plays its seats wherever one is owed a move; a room it is let into no more has none of it.
     pub(super) fn drive_ai(&mut self, around: &Around<'_>) {
         let here = |room: &Room| around.ai.is_some() && room.ai;
-        let off: Vec<String> = self.lounge.rooms.iter().filter(|r| !here(r)).map(|r| r.id.clone()).collect();
+        let off: Vec<Room> = self.lounge.rooms.iter().filter(|r| !here(r)).cloned().collect();
         for room in off {
-            self.ai.tables.remove(&room);
-            self.hush(&room, around);
+            self.ai.tables.remove(&room.id);
+            self.hush(&room.id, around);
+            // Whoever sits across is told why nothing more comes of it, while there is a duel to go on with.
+            let goes_on = |t: &RoomTable| duel_results::ending(&t.game.state).is_none();
+            let waits = room.ai && room.playing && room.seats.iter().any(|s| s.ai);
+            if waits && self.tables.get(&room.id).is_some_and(goes_on) {
+                self.ai_stops(&room.id, format!("Ai stops here: {AI_OFF}"), around);
+            }
         }
         let plays = |r: &&Room| here(r) && r.playing && r.seats.iter().any(|s| s.ai);
         let rooms: Vec<Room> = self.lounge.rooms.iter().filter(plays).cloned().collect();
@@ -405,6 +412,13 @@ impl LoungeHost {
         let Some(playing) = self.ai.tables.get_mut(room) else { return };
         playing.busy = false;
         let Some(mut cue) = playing.cue.take() else { return };
+        if no_more(came.as_ref().ok().and_then(|result| result.failed.as_deref())) {
+            // No failure of the seat's: it sits down anew, on what the person has now, or is told to have stopped.
+            if let Some(sat) = usize::try_from(cue.seat).ok().and_then(|at| playing.sat.get_mut(at)) {
+                *sat = false;
+            }
+            return;
+        }
         let result = match came {
             Ok(result) => result,
             Err(Cut::TimedOut) => {
@@ -559,6 +573,10 @@ impl LoungeHost {
                         let reply = reply.map(|text| kotlin::trim(&text).to_string()).filter(|text| !text.is_empty());
                         let none = || format!("(No answer: {}.)", failed.as_deref().unwrap_or("it said nothing"));
                         self.ai_answers(&of, reply.unwrap_or_else(none), around);
+                        // Whoever asks next is answered on what the person has now.
+                        if no_more(failed.as_deref()) {
+                            self.ai.talkers.remove(&of);
+                        }
                     }
                     Came::Found(Tells::Shown(_) | Tells::Rested) => {}
                     Came::Died(_) => {

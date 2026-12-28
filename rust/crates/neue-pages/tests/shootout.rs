@@ -1424,6 +1424,108 @@ fn an_answer_changed_or_a_hand_erased_reads_the_ratings_again_and_undo_puts_it_b
     assert_eq!((numbers(&window), log(&window).trials), (now.0, now.1.trials));
 }
 
+/// Undone once the page is on another opponent's hands, or another deck's, a hand goes back among those it was of (B1316).
+#[test]
+fn a_hand_erased_goes_back_among_its_own_whatever_the_page_is_on_by_then() {
+    let mut window = results(20);
+    let ids = window.ids();
+    let of = shootout_paths::file(&ids[0], Some(&ids[1]));
+    let of = data(&window, &of);
+    let hands = |file: &PathBuf| {
+        shootout_log::decode(fs::read_to_string(file).ok().as_deref()).map_or(0, |log| log.trials.len())
+    };
+    press(&mut window, "shootout:behind:rate:2");
+    press(&mut window, "trials:erase:0");
+    press(&mut window, "trials:gone:0");
+    assert_eq!((note(&window).as_str(), hands(&of)), ("Hand erased.", 19));
+    let other = window.hands.app.with(|s: &mut Shootouts, app| {
+        s.prepare(app, Some(ids[0].clone()), None);
+        s.settle(app);
+        s.log.as_ref().map_or(0, |log| log.trials.len())
+    });
+    press(&mut window, "shell:note");
+    wait(&mut window);
+    assert_eq!(hands(&of), 20);
+    assert_eq!(s(&window).log.as_ref().map_or(0, |log| log.trials.len()), other, "none of it in the other's");
+}
+
+/// A guide that is gone already is no guide that could not be written.
+#[test]
+fn a_guide_gone_since_its_lines_were_written_is_no_failure() {
+    let mut window = results(120);
+    window.click("shootout:write-up");
+    window.click("writeup:write");
+    for of in ["ai/guides/{}.md", "ai/evidence/{}.json"] {
+        fs::remove_file(data(&window, &of.replace("{}", &window.ids()[0]))).expect("there");
+    }
+    window.click("shell:note");
+    assert!(!note(&window).contains("could not be"), "{}", note(&window));
+}
+
+/// Lines the disk will not take back out are not said to be out.
+#[test]
+fn lines_that_could_not_be_taken_back_are_not_said_to_be() {
+    let mut window = results(120);
+    let guide = data(&window, &format!("ai/guides/{}.md", window.ids()[0]));
+    fs::create_dir_all(guide.parent().expect("a folder")).expect("made");
+    fs::write(&guide, "# A guide\n\n- An older line.\n").expect("kept");
+    window.click("shootout:write-up");
+    window.click("writeup:write");
+    // A folder, and something in it, where the proofs are: nothing can be put in its place.
+    let ledger = data(&window, &format!("ai/evidence/{}.json", window.ids()[0]));
+    fs::remove_file(&ledger).expect("there");
+    fs::create_dir_all(ledger.join("held")).expect("made");
+    window.click("shell:note");
+    assert!(note(&window).starts_with("The guide could not be written: "), "{}", note(&window));
+}
+
+/// A hand erased of a deck that can be dealt no more goes back all the same: nobody is on the page to be asked (B1316).
+#[test]
+fn a_hand_erased_goes_back_when_its_deck_can_be_dealt_no_more() {
+    let mut window = results(20);
+    let ids = window.ids();
+    let of = data(&window, &shootout_paths::file(&ids[0], Some(&ids[1])));
+    let hands = || shootout_log::decode(fs::read_to_string(&of).ok().as_deref()).map_or(0, |log| log.trials.len());
+    press(&mut window, "shootout:behind:rate:2");
+    press(&mut window, "trials:erase:0");
+    press(&mut window, "trials:gone:0");
+    assert_eq!(hands(), 19);
+    let mut deck = window.deck(&ids[0]);
+    deck.entry.deck.main.truncate(2);
+    let library = window.hands.app.library.as_deref().expect("a library");
+    neue_store::decks::save(library, &ids[0], &deck.entry.name, &deck.entry.deck, deck.extended.as_ref(), "", 1)
+        .expect("saved");
+    window.hands.app.with(|s: &mut Shootouts, app| {
+        s.prepare(app, Some(ids[0].clone()), Some(ids[1].clone()));
+        s.settle(app);
+        assert!(s.problem.is_some() && s.log.is_some());
+    });
+    press(&mut window, "shell:note");
+    assert_eq!(hands(), 20);
+}
+
+/// What is written in the guide after the lines were stays when they are taken back (B1316).
+#[test]
+fn lines_taken_back_out_of_the_guide_leave_what_was_written_since() {
+    let mut window = results(120);
+    let guide = data(&window, &format!("ai/guides/{}.md", window.ids()[0]));
+    let ledger = data(&window, &format!("ai/evidence/{}.json", window.ids()[0]));
+    fs::create_dir_all(guide.parent().expect("a folder")).expect("made");
+    fs::write(&guide, "# A guide\n\n- An older line.\n").expect("kept");
+    window.click("shootout:write-up");
+    window.click("writeup:write");
+    let mut text = fs::read_to_string(&guide).expect("a guide");
+    assert!(text.contains("(Shootout, against"), "{text}");
+    text.push_str("- A line written since.\n");
+    fs::write(&guide, text).expect("kept");
+    window.click("shell:note");
+    let text = fs::read_to_string(&guide).expect("a guide");
+    assert!(text.contains("- An older line.") && text.contains("- A line written since."), "{text}");
+    assert!(!text.contains("(Shootout, against"), "{text}");
+    assert!(!fs::read_to_string(&ledger).expect("proofs").contains("(Shootout, against"));
+    assert_eq!(note(&window), "Those lines are out of the guide again. What was written in it since stays.");
+}
+
 #[test]
 fn a_called_card_is_tried_in_the_builder_and_sided_out() {
     let window = Window::over(Form::Desk, (1920, 6000), 1.0, PageId::Builder);
@@ -3443,4 +3545,21 @@ fn the_hands_of_a_phone_lying_down_start_from_their_top_with_each_new_hand() {
     assert!(s(&window).asking.is_none());
     let now = top(&window);
     assert!((now - stood).abs() < 1.0, "{now}, and the first stood at {stood}");
+}
+
+/// B1345: a rule put in on the page was put on the rubric as the page had last read it, and what was written in it since went.
+#[test]
+fn a_rule_added_leaves_what_was_written_in_the_rubric_meanwhile() {
+    let window = Window::over(Form::Desk, (1920, 2400), 1.0, PageId::Builder);
+    let mut window = judged(window, Some(1), &Ask { teach: Some("solo".into()), ..Ask::of(60, View::Setup) });
+    let path = data(&window, &shootout_paths::rubric(&window.ids()[0], Some(&window.ids()[1])));
+    window.click("shootout:rubric");
+    fs::create_dir_all(path.parent().expect("a folder")).expect("made");
+    fs::write(&path, "# Rubric\n\n- Written in the brain\n").expect("kept");
+    window.click("rubric:draft");
+    window.typed("The person's");
+    window.key("enter");
+    let text = fs::read_to_string(&path).expect("a rubric");
+    assert!(text.contains("- Written in the brain\n") && text.contains("- The person's"), "{text}");
+    says(&window, "Written in the brain");
 }

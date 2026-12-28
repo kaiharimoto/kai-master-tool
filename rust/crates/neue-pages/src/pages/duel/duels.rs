@@ -54,7 +54,7 @@ use super::records::Records;
 use super::replays::{Library, Replay};
 use super::reviews::Reviews;
 use super::room;
-use super::saves::{LONGEST, Saves};
+use super::saves::{A_MOMENT, LONGEST, Saves};
 use super::search_seat::SearchSeat;
 use super::shortcuts::Part;
 use super::solve::Solver;
@@ -422,7 +422,7 @@ impl Duels {
             Kept::Read(record) if record.header.id != id || record.entries.len() > played => {
                 let now = self.now();
                 let record = DuelRecord { name: "Left in play on the drive".into(), saved: now, ..record };
-                if self.write_replay(&format!("r{now}"), &record) {
+                if self.write_replay(&self.free_id(now), &record) {
                     self.unsaid.push("The duel another computer left in play is kept among your replays.".into());
                 } else {
                     // Kept nowhere else, it is not written over.
@@ -655,7 +655,10 @@ impl Duels {
         self.changed(game);
         self.origin = None;
         self.dealt();
-        self.bottom = 0;
+        // Across from Ai, where it deals for its own seat or plays there.
+        let its = app.settings().duel.ai_seat;
+        self.bottom = i32::from(by_ai && its == 0 && !header.solo);
+        self.sits_across(app);
         self.close_spotlight();
         self.close_choice();
         self.choice.resolve_strip = false;
@@ -1211,7 +1214,7 @@ impl Duels {
         if self.between_two() || self.spectating() || self.game.as_ref().is_none_or(|g| g.state.solo) {
             return;
         }
-        if self.ai_engaged(app).is_some() {
+        if self.ai_engaged(app).is_some_and(|its| its != self.bottom) {
             self.refuse("Ai plays the other seat: sitting there would show you its hand.");
             return;
         }
@@ -1349,6 +1352,11 @@ impl Duels {
             self.saves.settle(LONGEST);
         }
         !self.saves.owed()
+    }
+
+    /// Whether the duel's last move is in its file, waited for a moment.
+    pub(super) fn is_kept(&self) -> bool {
+        !self.unread.contains(&CURRENT) && self.saves.settle(A_MOMENT) && !self.saves.owed()
     }
 
     /// Whether a move of the duel's is not in its file yet.

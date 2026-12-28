@@ -151,7 +151,7 @@ pub fn ask_remove(app: &mut App, card: &Card) {
     if choice >= 0 {
         return;
     }
-    let of = if app.builder.form.touch() { "tablet" } else { "computer" };
+    let of = if app.builder.form.touch() { "device" } else { "computer" };
     let name = &card.name;
     let words =
         format!("Your picture for \u{201c}{name}\u{201d} will be deleted from this {of}. This cannot be undone.");

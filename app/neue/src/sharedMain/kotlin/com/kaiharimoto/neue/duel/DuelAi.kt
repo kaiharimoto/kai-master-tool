@@ -209,6 +209,16 @@ internal fun tableGuide(guide: String): String {
     return MemoryBudget.pick(entries, DuelGuide.GUIDE_BUDGET, kind = MemoryKind.GUIDE, scope = "guide").lines()
 }
 
+/**
+ * The seat Ai plays at this screen's own table, or null: it takes its turns, is spoken to there, or [deals] a duel for its own
+ * seat now.
+ */
+internal fun aiSitsAt(h: NeueHolders, deals: Boolean): Int? {
+    val g = h.duel.game ?: return null
+    val d = h.neue.prefs.duel
+    return d.aiSeat.takeIf { aiAtTable(h) && !g.state.solo && (d.aiPlays || h.duel.aiSession != null || deals) }
+}
+
 /** Whether Ai sits at this table: on, and not a networked table (there the log is the other player's). */
 internal fun aiAtTable(h: NeueHolders): Boolean = h.neue.prefs.ai.enabled && h.duel.role == null && h.duel.game != null
 

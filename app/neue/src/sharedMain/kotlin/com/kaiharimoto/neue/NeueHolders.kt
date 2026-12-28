@@ -62,6 +62,7 @@ import com.kaiharimoto.neue.duel.Duels
 import com.kaiharimoto.neue.duel.TurnSolver
 import com.kaiharimoto.neue.duel.SearchSeat
 import com.kaiharimoto.neue.duel.flushNow
+import com.kaiharimoto.neue.duel.aiSitsAt
 import com.kaiharimoto.neue.duel.duelContext
 import com.kaiharimoto.neue.kit.Overlays
 import com.kaiharimoto.neue.kit.TextFocus
@@ -203,6 +204,7 @@ class NeueHolders(
             d.aiWatch.endSearch = { searchSeat.stop() }
             d.aiWatch.answering = { if (ai.running) DuelAiWatch.Answering(ai.runToken, ai.handed) else null }
             d.context = { duelContext(this) }
+            d.aiSits = { deals -> aiSitsAt(this, deals) }
             // Shortcut at the table (Phase D §5½): the effects library's book and the pool's facts, rebuilt when the book
             // moves on (`Effects.revision`) or the pool changes; none written, nothing offered.
             var memo: Pair<Pair<Int, Any>, Shortcuts?>? = null
@@ -342,6 +344,9 @@ class NeueHolders(
 
     /** Whether it was ever opened this run, which `restartBlockers` asks first. */
     val labStarted: Boolean get() = labHolder.isInitialized()
+
+    /** A trial under way stopped, as Ai is turned off: whether there was one. */
+    internal fun stopTrial(): Boolean = (labStarted && !lab.atRest).also { if (it) lab.stop() }
 
     /**
      * The settings, the webs and Prep on the disk as they are here; it throws where the disk refuses one. Sync asks before it writes down

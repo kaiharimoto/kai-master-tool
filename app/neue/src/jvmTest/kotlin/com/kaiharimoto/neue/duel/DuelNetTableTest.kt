@@ -10,16 +10,21 @@ import com.kaiharimoto.mastertool.core.duel.DuelPrefs
 import com.kaiharimoto.mastertool.core.duel.Place
 import com.kaiharimoto.mastertool.core.duel.PileKind
 import com.kaiharimoto.mastertool.core.duel.SeatSetup
+import com.kaiharimoto.mastertool.core.duel.net.DuelHost
 import com.kaiharimoto.mastertool.core.duel.net.NetReplay
 import com.kaiharimoto.mastertool.core.duel.net.PairCode
 import com.kaiharimoto.mastertool.core.duel.net.Windows
 import com.kaiharimoto.mastertool.core.duel.net.Wire
 import com.kaiharimoto.mastertool.core.duel.net.WireCodec
 import com.kaiharimoto.neue.TestHolders
+import com.kaiharimoto.neue.nothingLeftIn
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -38,10 +43,16 @@ import kotlin.test.assertTrue
 
 /** A table of two devices, met over a real socket by something with no app: what it may do before it has given the code, and after. */
 class DuelNetTableTest {
-    private val duels = TestHolders.make(CoroutineScope(SupervisorJob() + Dispatchers.Default)).duel
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val duels = TestHolders.make(scope.also { nothingLeftIn("duel") }).duel
 
+    /** Its last write is waited for: the next test's table has the same file. */
     @AfterTest
-    fun close() = runBlocking(Dispatchers.Main) { duels.leave() }
+    fun close() = runBlocking {
+        main { duels.leave() }
+        withTimeout(10_000) { duels.scope.coroutineContext.job.cancelAndJoin() }
+        scope.cancel()
+    }
 
     /** Somebody at the socket: what it says, and what it hears until the table lets it go. */
     private class Somebody(code: PairCode.Table) {
@@ -203,7 +214,7 @@ class DuelNetTableTest {
         }
         held("left")
         // The app closed and opened again.
-        duels.saveNow(main { duels.game!! })
+        assertTrue(duels.saveNow(main { duels.game!! }), "it is in its file: ${duels.problem}")
         main { duels.reload() }
         until("read back") { duels.game != null }
         held("read back")
@@ -375,6 +386,47 @@ class DuelNetTableTest {
         until("typed") { duels.game!!.state.seats[1].hand.size == before + 3 }
         until("shut again") { !other.network.deckTold && !other.lineAsks }
         main { assertNull(other.strip); assertNull(other.problem); other.leave() }
+    }
+
+    /** B1279: a line that waits to be told what is in a Deck was made at the next table, whose Deck was told of first. */
+    @Test
+    fun aLineThatWaitedAtATableThatWasLeftIsMadeAtNoOther() = runBlocking {
+        val other = TestHolders.make(CoroutineScope(SupervisorJob() + Dispatchers.Default)).duel
+        val rival = SeatSetup(name = "Rival", main = List(40) { 900000002 })
+        val names = DuelCatalog { DuelCardInfo("Rival Card", CardKind.MONSTER) }
+        main { other.catalog = names }
+        // A host that says it tells, and is never heard again.
+        ServerSocket(0, 1, java.net.InetAddress.getByName("127.0.0.1")).use { server ->
+            main { other.join(PairCode.encode(PairCode.Table("127.0.0.1", server.localPort, 5))!!, rival) }
+            withContext(Dispatchers.IO) { server.accept() }.use { link ->
+                val out = DataOutputStream(link.getOutputStream())
+                fun says(w: Wire) { val b = WireCodec.encode(w).encodeToByteArray(); out.writeInt(b.size); out.write(b); out.flush() }
+                val game = DuelGame.start(DuelHeader("d1", 3, listOf(mine, rival))).let { it.copy(state = it.state.copy(opening = null)) }
+                says(Wire.Welcome(1, "x", "Silent", looks = true))
+                says(DuelHost.update(game, 1, 0, 3, names))
+                until("sat down") { other.remote != null }
+                main {
+                    assertTrue(other.runLine("add rival card").ok)
+                    assertTrue(other.lineAsks, "it waits")
+                    other.leave()
+                    assertFalse(other.lineAsks)
+                }
+            }
+        }
+        val code = PairCode.encode(opened())!!
+        main { other.join(code, rival) }
+        until("sat down again") { other.remote != null }
+        val held = main {
+            duels.game = duels.game!!.let { it.copy(state = it.state.copy(opening = null)) }
+            other.openPile(1, PileKind.DECK)
+            duels.game!!.state.seats[1].hand.size
+        }
+        until("told") { other.network.deckTold }
+        delay(300)
+        main {
+            assertEquals(held, duels.game!!.state.seats[1].hand.size, "nothing was added at this table")
+            other.leave()
+        }
     }
 
     /** An app of before this, at either end: nothing of it is an error, and the guest is told why its Deck shows backs. */

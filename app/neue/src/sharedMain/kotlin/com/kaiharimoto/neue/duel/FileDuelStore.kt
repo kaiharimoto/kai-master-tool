@@ -38,9 +38,9 @@ fun Duels.flushNow(): Boolean {
     val g = takeUnsaved()
     return kotlinx.coroutines.runBlocking(Dispatchers.IO) {
         kotlinx.coroutines.withTimeoutOrNull(2000) {
-            // One of them that fails holds the others back no longer.
-            val kept = runCatching { saveSending() }.isSuccess
-            (g == null || saveNow(g)) && kept
+            // The duel in play first: what of the time it leaves is the others'.
+            val kept = g == null || saveNow(g)
+            saveSending() && kept
         }
     } ?: false
 }

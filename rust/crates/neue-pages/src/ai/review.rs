@@ -150,7 +150,8 @@ pub(super) fn ends(app: &mut App, report: Option<SessionReport>) -> bool {
     let under = open.or_else(|| held(&slot).take().map(Under::from));
     app.shut::<Review>();
     app.with(|ai: &mut AiState, _| ai.under.extend(under));
-    let next = Under { before: before.unwrap_or_default(), changes, filed: report.map(|of| Filed::of(app, of)) };
+    let ended = report.map(|of| Filed::of(app, of));
+    let next = Under { before: before.unwrap_or_default(), changes, filed: ended, shown: HashMap::new() };
     puts(app, slot, next);
     true
 }
@@ -174,29 +175,58 @@ pub(super) fn offered(app: &mut App) -> bool {
     any
 }
 
-/// The deck called `id` is gone: a review of what was learned of it alone goes too, since its Undo would write its files again
+/// The deck called `id` is gone: its files go from every review, one of those alone with them, since its Undo would write them again
 /// (`dropReviewsOf`).
 pub(crate) fn deck_gone(app: &mut App, id: &str) {
     let its = deck_learning::paths(id, &[]);
-    let only =
-        |changes: &[MemoryChange]| !changes.is_empty() && changes.iter().all(|change| its.contains(&change.path));
+    let of_it = |changes: &[MemoryChange]| changes.iter().any(|change| its.contains(&change.path));
+    let left = |under: &mut Under| {
+        let any = of_it(&under.changes);
+        under.changes.retain(|change| !its.contains(&change.path));
+        under.before.said.retain(|path, _| !its.contains(path));
+        !any || !under.changes.is_empty()
+    };
     if app.held::<AiState>().is_some() {
-        app.with(|ai: &mut AiState, _| ai.under.retain(|under| !only(&under.changes)));
+        app.with(|ai: &mut AiState, _| {
+            ai.under.retain_mut(left);
+            // A lesson not left yet would list them all as taken out by it.
+            if let Some(lesson) = &mut ai.lesson {
+                lesson.before.said.retain(|path, _| !its.contains(path));
+            }
+        });
     }
-    if app.dialog_of::<Review>().is_some_and(|open| only(&open.changes)) {
+    let slot = app.held::<Host>().map(|host| Arc::clone(&host.talk.review));
+    if let Some(slot) = &slot {
+        let waiting = held(slot).take().map(Under::from);
+        if let Some(mut waiting) = waiting
+            && left(&mut waiting)
+        {
+            let before = waiting.before.said.into_iter().collect();
+            *held(slot) = Some(study::Review { before, changes: waiting.changes });
+        }
+    }
+    // The one before the person is put there again without them.
+    let open = app.dialog_of::<Review>().filter(|open| of_it(&open.changes)).map(Review::leaves);
+    if let Some((mut open, slot)) = open.zip(slot) {
+        let stays = left(&mut open);
         app.shut::<Review>();
-    }
-    if let Some(slot) = app.held::<Host>().map(|host| Arc::clone(&host.talk.review)) {
-        held(&slot).take_if(|waiting| only(&waiting.changes));
+        if stays {
+            puts(app, slot, open);
+        }
     }
 }
 
-fn puts(app: &mut App, slot: study::Reviews, Under { before, changes, filed }: Under) {
+fn puts(app: &mut App, slot: study::Reviews, Under { before, changes, filed, mut shown }: Under) {
+    if let Some(root) = app.folder.clone() {
+        for path in changes.iter().map(|change| &change.path).filter(|path| is_book(path)) {
+            shown.entry(path.clone()).or_insert_with(|| on_disk(&root, path).ok().flatten());
+        }
+    }
     let said = before.said.iter().map(|(path, text)| (path.clone(), text.clone())).collect();
     *held(&slot) = Some(study::Review { before: said, changes: changes.clone() });
     let known = crate::library::names(app);
     let names = changes.iter().map(|change| (change.path.clone(), memory::called(app, &known, &change.path))).collect();
-    app.open_dialog(Review { names, before, changes, filed, _waits: Waits(slot) });
+    app.open_dialog(Review { names, before, changes, filed, shown, _waits: Waits(slot) });
 }
 
 /// A review not yet answered (`ReviewUnder`): the files as they were, what changed, and the report over it.
@@ -205,12 +235,16 @@ pub(super) struct Under {
     before: Stood,
     changes: Vec<MemoryChange>,
     filed: Option<Filed>,
+    shown: Shown,
 }
+
+/// The books of a review as they stood when it was first put before the person: a chapter changed since is somebody's own.
+type Shown = HashMap<String, Option<String>>;
 
 impl From<study::Review> for Under {
     fn from(study::Review { before, changes }: study::Review) -> Self {
         let before = Stood { said: before.into_iter().collect(), unread: HashSet::new() };
-        Self { before, changes, filed: None }
+        Self { before, changes, filed: None, shown: Shown::new() }
     }
 }
 
@@ -273,6 +307,7 @@ struct Review {
     names: HashMap<String, String>,
     before: Stood,
     changes: Vec<MemoryChange>,
+    shown: Shown,
     _waits: Waits,
 }
 
@@ -287,7 +322,8 @@ impl Review {
     /// What is left of it to answer, for when it is before the person again.
     fn leaves(&mut self) -> Under {
         let changes = std::mem::take(&mut self.changes);
-        Under { before: std::mem::take(&mut self.before), changes, filed: self.filed.take() }
+        let shown = std::mem::take(&mut self.shown);
+        Under { before: std::mem::take(&mut self.before), changes, filed: self.filed.take(), shown }
     }
 
     fn called<'a>(&'a self, path: &'a str) -> &'a str {
@@ -310,8 +346,8 @@ impl Review {
         Ok(())
     }
 
-    /// What `change` says of one file taken back, and whatever anyone else wrote there meanwhile left.
-    fn undo(&self, app: &mut App, change: &MemoryChange) -> Result<(), String> {
+    /// What `change` says of one file taken back, and whatever anyone else wrote there meanwhile left: what of it stays for that.
+    fn undo(&self, app: &mut App, change: &MemoryChange) -> Result<MemoryChange, String> {
         if is_book(&change.path) {
             // Read and written with no other writer at it.
             let books = app.books.clone();
@@ -320,16 +356,22 @@ impl Review {
         self.undone(app, change)
     }
 
-    fn undone(&self, app: &mut App, change: &MemoryChange) -> Result<(), String> {
+    fn undone(&self, app: &mut App, change: &MemoryChange) -> Result<MemoryChange, String> {
+        let mut stays = MemoryChange { path: change.path.clone(), added: Vec::new(), removed: Vec::new() };
         let root = app.folder.clone().ok_or("there is no folder to keep it in")?;
         let path = change.path.as_str();
         let now = on_disk(&root, path)?;
         let text = if is_book(path) {
             let each = change.added.iter().map(|e| (e, true)).chain(change.removed.iter().map(|e| (e, false)));
-            let mut text = now;
+            let shown = self.shown.get(path).map(Option::as_deref);
+            let (was, mut text) = (self.before.of(path), now.clone());
             for (entry, added) in each {
-                text =
-                    book_review::revert(self.before.of(path), text.as_deref(), entry, added).map_err(|why| why.what)?;
+                let since = shown.map(|shown| book_review::gone_on([was, shown, now.as_deref()], (entry, added)));
+                if since.transpose().map_err(|why| why.what)? == Some(true) {
+                    if added { &mut stays.added } else { &mut stays.removed }.push(entry.clone());
+                    continue;
+                }
+                text = book_review::revert(was, text.as_deref(), entry, added).map_err(|why| why.what)?;
             }
             text
         } else if skills::is_path(path) {
@@ -337,7 +379,20 @@ impl Review {
         } else {
             memory_review::revert(now.as_deref(), change)
         };
-        Self::put_back(app, path, text.as_deref())
+        if text != now || !is_book(path) {
+            Self::put_back(app, path, text.as_deref())?;
+        }
+        Ok(stays)
+    }
+
+    /// What stays of the guide because it was changed since the review was made, said.
+    fn left(app: &mut App, stays: &MemoryChange) {
+        let what: Vec<String> =
+            stays.added.iter().chain(&stays.removed).map(|entry| format!("\u{201c}{entry}\u{201d}")).collect();
+        if !what.is_empty() {
+            let was = if what.len() == 1 { "was" } else { "were" };
+            app.note(format!("{} {was} changed since, and left as the guide has it now.", what.join(", ")));
+        }
     }
 
     /// One entry put back (`undoEntry`), and listed no longer.
@@ -353,9 +408,9 @@ impl Review {
         } else {
             one.removed.push(entry.clone());
         }
-        if let Err(why) = self.undo(app, &one) {
-            app.note(format!("{} was not put back: {why}", self.called(&one.path)));
-            return;
+        match self.undo(app, &one) {
+            Ok(stays) => Self::left(app, &stays),
+            Err(why) => return app.note(format!("{} was not put back: {why}", self.called(&one.path))),
         }
         let change = &mut self.changes[of];
         let list = if added == 1 { &mut change.added } else { &mut change.removed };
@@ -367,9 +422,12 @@ impl Review {
     fn undo_all(&mut self, app: &mut App) {
         let mut left = Vec::new();
         for change in std::mem::take(&mut self.changes) {
-            if let Err(why) = self.undo(app, &change) {
-                app.note(format!("{} was not put back: {why}", self.called(&change.path)));
-                left.push(change);
+            match self.undo(app, &change) {
+                Ok(stays) => Self::left(app, &stays),
+                Err(why) => {
+                    app.note(format!("{} was not put back: {why}", self.called(&change.path)));
+                    left.push(change);
+                }
             }
         }
         self.changes = left;

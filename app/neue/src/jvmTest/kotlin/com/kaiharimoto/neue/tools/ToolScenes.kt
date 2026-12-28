@@ -328,6 +328,8 @@ private fun played(cards: List<Card>, scene: Scene, whole: File?): String {
                 before = after
                 line.toString()
             }
+            // The duel is written once more 300 ms after a move, which is by then another scene's folder.
+            h.duel.scope.cancel()
             // An empty list is asked for again, and a real one would be written down: a scene that reads one is given one.
             check(File(data, "banlists").list().isNullOrEmpty()) { "${scene.name} read real banlists: give it made-up ones" }
             "{\"name\":${JsonPrimitive(scene.name)},\"given\":${given(scene).toString().let { if (scene.near) near(it) else it }},\"calls\":[\n${calls.joinToString(",\n")}\n]}"

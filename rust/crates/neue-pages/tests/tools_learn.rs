@@ -397,6 +397,7 @@ fn a_study_keeps_to_its_own_deck_and_a_unit_with_no_campaign_writes_nothing() {
         study: Some(Study { course: "first".into(), deck: "deck-1".into(), ..Study::default() }),
         ..Caller::default()
     };
+    w.keep("deck-1", "Lanterns", &[1, 2], None);
     let own = w.hands.app.builder.deck_id.clone().expect("a deck");
     let input = format!("{{\"op\":\"add\",\"deck_id\":\"{own}\",\"entry\":{{{CARD}}}}}");
     let said = asked_by(&mut w, caller, "playbook_write", &input);

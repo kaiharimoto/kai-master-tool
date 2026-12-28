@@ -12,7 +12,9 @@ import com.kaiharimoto.mastertool.core.duel.CardKind
 import com.kaiharimoto.mastertool.core.duel.DuelAction
 import com.kaiharimoto.mastertool.core.duel.DuelCardInfo
 import com.kaiharimoto.mastertool.core.duel.DuelCatalog
+import com.kaiharimoto.mastertool.core.duel.DuelCodec
 import com.kaiharimoto.mastertool.core.duel.DuelHeader
+import com.kaiharimoto.mastertool.core.duel.DuelPrefs
 import com.kaiharimoto.mastertool.core.duel.PileKind
 import com.kaiharimoto.mastertool.core.duel.SeatSetup
 import com.kaiharimoto.mastertool.core.duel.ai.DuelBrief
@@ -34,8 +36,10 @@ import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.Page
 import com.kaiharimoto.neue.TestHolders
 import com.kaiharimoto.neue.duel.Cue
+import com.kaiharimoto.neue.duel.DuelStore
 import com.kaiharimoto.neue.duel.Duels
 import com.kaiharimoto.neue.duel.MatchChoice
+import com.kaiharimoto.neue.duel.MemoryDuelStore
 import com.kaiharimoto.neue.duel.OfflineNet
 import com.kaiharimoto.neue.duel.TableDoor
 import com.kaiharimoto.neue.duel.TableNet
@@ -181,6 +185,53 @@ class TableOfOthersTest {
         assertEquals(0, h.duel.bottom)
     }
 
+    /** They had turned their own table round: a room, whichever seat was had there, leaves it as it was. */
+    @Test
+    fun theSeatHadBeforeARoomIsTheSeatComeBackTo() = main {
+        own()
+        h.duel.swap()
+        assertEquals(1, h.duel.bottom)
+        sitsDown(0)
+        assertEquals(0, h.duel.bottom)
+        // From one seat there to the other, and out.
+        client.hear(LoungeWire.Seated("r1", null))
+        client.hear(LoungeWire.Seated(null, null))
+        assertEquals(1, h.duel.bottom)
+    }
+
+    /** From the seat Ai plays they would look into its hand: they sit across from it, whichever way the duel came to the table. */
+    @Test
+    fun thePersonSitsAcrossFromAi() = main {
+        fun plays(on: Boolean, seat: Int) = h.neue.update { it.copy(ai = it.ai.copy(enabled = true), duel = it.duel.copy(aiPlays = on, aiSeat = seat, knowledge = DuelPrefs.KNOW_SEAT)) }
+        plays(true, 0)
+        own()
+        assertEquals(1, h.duel.bottom)
+        assertEquals(setOf(1), h.duel.viewers(h.neue.prefs.duel))
+        h.duel.swap()
+        assertEquals(1, h.duel.bottom, "never to its seat")
+        assertTrue(h.duel.problem.orEmpty().startsWith("Ai plays the other seat"), "${h.duel.problem}")
+        h.duel.openGame("An old one", h.duel.game!!)
+        h.duel.bottom = 0
+        h.duel.branch()
+        assertEquals(1, h.duel.bottom, "one played on from a replay")
+        // From its seat they may always turn away.
+        h.duel.bottom = 0
+        h.duel.swap()
+        assertEquals(1, h.duel.bottom)
+        sitsDown(0)
+        client.lost()
+        assertEquals(1, h.duel.bottom)
+        // Two people at one screen: a new duel begins at the first seat, and the table is turned as they like.
+        plays(false, 0)
+        own("two")
+        assertEquals(0, h.duel.bottom)
+        h.duel.swap()
+        assertEquals(1, h.duel.bottom)
+        // One that Ai deals for its own seat.
+        h.duel.start(DuelHeader("dealt", 7, seats(900000003, 900000004)), byAi = true)
+        assertEquals(1, h.duel.bottom)
+    }
+
     /** Ai sits at this screen's own table alone, though it was set to play the other seat there. */
     @Test
     fun aiIsHandedNoTableOfTwoPeople() = main {
@@ -201,6 +252,26 @@ class TableOfOthersTest {
         assertTrue(h.ai.host.situation().none { "Duel on the table" in it })
         assertNull(h.duel.aiSession)
         h.duel.network = lan
+    }
+
+    /** The app closing: a replay that cannot be written holds back none of those after it. */
+    @Test
+    fun oneFileThatFailsHoldsNoOtherBack() = main {
+        val files = MemoryDuelStore()
+        var refuses = true
+        val duels = Duels(object : DuelStore by files {
+            override suspend fun write(path: String, text: String) {
+                // As often as it is tried: each is written as it is kept, beside what the closing writes.
+                if (refuses && DuelCodec.decode(text)?.name == "One") throw java.io.IOException("the disk is full")
+                files.write(path, text)
+            }
+        })
+        listOf("One", "Two").forEach { duels.replayer.keepReplay(it, theirs.game) }
+        assertFalse(duels.saveSending())
+        assertEquals(listOf("Two"), files.list("replays", ".json").map { DuelCodec.decode(it.text)!!.name })
+        refuses = false
+        assertTrue(duels.saveSending(), "and it is tried again")
+        assertEquals(2, files.list("replays", ".json").size)
     }
 
     /** The app closed with friends at its tables: what they played is among the replays, as it is when the Lounge is closed. */

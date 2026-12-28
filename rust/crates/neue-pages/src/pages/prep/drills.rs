@@ -379,7 +379,7 @@ fn going(sheet: &Sheet<'_>, p: &Drilled) -> Node {
     let (box_, tried) =
         stat.map_or((0, "new".to_string()), |s: &DrillStat| (s.box_, format!("{}/{}", s.correct, s.seen)));
     let label = |words: &str, dp: f32| kit.label(words, true).with(Modifier::Width(sheet.px(dp)));
-    let due = kit.words_line(&drill::due_words(stat, now), drill::due_at(stat) > now, TextAlign::Left);
+    let due = kit.words_line(&drill::due_words(stat, now), !drill::is_due(stat, now), TextAlign::Left);
     let standing = vec![
         label(&format!("box {box_} of {TOP_BOX}"), 80.0),
         label(&tried, 48.0),

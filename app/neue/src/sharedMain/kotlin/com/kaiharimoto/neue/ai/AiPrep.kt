@@ -145,13 +145,15 @@ internal class AiPrep(private val h: NeueHolders) {
 
     private suspend fun setEvent(i: JsonObject): MetaAnswer {
         val id = ToolArgs.string(i, "event_id")
-        val base = if (id != null) prep.doc.event(id) ?: return fail("No event $id.") else PrepEvent(prep.newId("ev"), "New event", IsoDate.of((IsoDate.epochDay(prep.today()) ?: 0) + 14))
+        if (id != null && prep.doc.event(id) == null) return fail("No event $id.")
         val date = ToolArgs.string(i, "date")
         if (date != null && IsoDate.epochDay(date) == null) return fail("The date must be yyyy-mm-dd, not “$date”.")
         val webId = ToolArgs.string(i, "web_id")
         if (webId != null && webs.library.byId(webId) == null) return fail("No web $webId.")
         val deckId = ToolArgs.string(i, "deck_id")
         if (deckId != null && deck(deckId) == null) return fail("No deck $deckId.")
+        // As it is after the last wait: what was typed in it meanwhile stays (B1313).
+        val base = if (id != null) prep.doc.event(id) ?: return fail("No event $id.") else PrepEvent(prep.newId("ev"), "New event", IsoDate.of((IsoDate.epochDay(prep.today()) ?: 0) + 14))
         val e = base.copy(
             name = ToolArgs.string(i, "name") ?: base.name,
             date = date ?: base.date,
@@ -166,7 +168,7 @@ internal class AiPrep(private val h: NeueHolders) {
         )
         prep.putEvent(e)
         h.neue.go(Page.PREP)
-        return ok("Saved: ${day(e)}.", if (id == null) "Made the event ${e.name}" else "Changed the event ${e.name}")
+        return ok("Saved: ${day(e)}." + replaced(base.notes, ToolArgs.string(i, "notes")), if (id == null) "Made the event ${e.name}" else "Changed the event ${e.name}")
     }
 
     private suspend fun logGame(i: JsonObject): MetaAnswer {

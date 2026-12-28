@@ -2,8 +2,9 @@
 //! together, and nothing is told of before it is there (`FlushedTogetherTest`).
 
 use std::cell::{Cell, RefCell};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
+use neue_core::sync::hash_order::HashOrdered;
 use neue_core::sync::sha256;
 use neue_core::sync::sync::{LocalItem, SyncError, SyncLocal, SyncReport, SyncState, SyncStore, Version};
 use neue_core::sync::sync_engine::SyncEngine;
@@ -84,14 +85,24 @@ impl SyncLocal for Scene {
     fn took(&self, _: &str, _: &Version) {
         self.does("took");
     }
-    fn coming(&self, files: Vec<(String, Vec<u8>)>) {
+    fn coming(&self, files: Vec<(String, Vec<u8>)>) -> Vec<String> {
         let here = self.here.borrow();
         assert!(files.iter().all(|(path, _)| !here.contains_key(path)), "none is in its place yet");
         self.most.set(self.most.get().max(files.iter().map(|(_, bytes)| bytes.len()).sum()));
         self.does(format!("{} coming", files.len()));
+        Vec::new()
     }
     fn settle(&self) {
         self.does("settled");
+    }
+    fn sync_guide_art(
+        &self,
+        _: &dyn SyncStore,
+        _: &HashOrdered<Version>,
+        _: Option<&HashSet<String>>,
+    ) -> Result<(), SyncError> {
+        self.does("art");
+        Ok(())
     }
 }
 
@@ -134,6 +145,9 @@ fn what_comes_is_waited_for_some_at_a_time_and_told_of_after() {
     let coming: Vec<&String> = did.iter().filter(|what| what.ends_with(" coming")).collect();
     assert_eq!(coming, ["32 coming", "32 coming", "6 coming"]);
     assert!(settled_after_the_last(&did), "{did:?}");
+    // So is what a book's artwork, and what mends another's, puts here after the steps.
+    let art = did.iter().position(|what| what == "art").expect("the artwork is looked at");
+    assert_eq!(did[art + 1], "settled", "{did:?}");
     // Each part is settled before the next is looked at.
     let next = did.iter().enumerate().filter(|(_, what)| what.ends_with(" coming")).skip(1);
     assert!(next.clone().count() == 2 && next.into_iter().all(|(at, _)| did[at - 1] == "settled"), "{did:?}");
