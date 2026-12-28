@@ -1185,6 +1185,26 @@ fn what_a_person_cleared_stays_cleared() {
     }
 }
 
+/// The voice open in its editor while a sync brings another device's: what each changed stays, and two changes of the words above the
+/// entries are not laid together.
+#[test]
+fn a_voice_changed_on_both_loses_neither() {
+    let pair = Pair::new();
+    let saves =
+        |loaded: &str, text: &str| crate::ai::memory::save_by_hand(&pair.desk.root, "SOUL.md", Some(loaded), text);
+    let there = || pair.desk.read("ai/SOUL.md").expect("there");
+    let (opened, came) = ("Be calm.\n\n- Short\n", "Be calm, by the phone.\n\n- Short\n");
+    pair.desk.write("ai/SOUL.md", came);
+    saves(opened, "Be calm.\n\n- Short\n- Kind\n").expect("saved");
+    assert_eq!(there(), "Be calm, by the phone.\n\n- Short\n- Kind\n");
+    pair.desk.write("ai/SOUL.md", "Be calm.\n\n- Long\n");
+    saves(opened, "Be quick.\n\n- Short\n").expect("saved");
+    assert_eq!(there(), "Be quick.\n\n- Long\n");
+    pair.desk.write("ai/SOUL.md", came);
+    assert!(saves(opened, "Be quick.\n\n- Short\n").is_err_and(|why| why.contains("Copy your words")));
+    assert_eq!(there(), came);
+}
+
 /// The place written to as a device with a newer app would write.
 fn newer(pair: &Pair, items: &[(&str, &str)]) {
     use neue_core::kotlinx::Map;
