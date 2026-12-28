@@ -125,6 +125,48 @@ class NobodyAnswersTest {
         assertTrue(budget.await())
     }
 
+    /**
+     * As a run ends its own cards go, the one behind another's too, and nobody else's: the other swarm was answered no, and stopped by
+     * itself. Ai turned off, every card goes.
+     */
+    @Test
+    fun aRunThatEndsTakesItsOwnCardsAlone() = runBlocking {
+        val h = begun(RunProfile.FREE_HAND)
+        until { h.ai.question != null }
+        val id = h.ai.session!!.id
+        fun asks(title: String) = scope.async(Dispatchers.Main) { h.ai.ask(Confirm(title, "", action = "made-up")) }
+        val budget = asks("Go on with the swarm?")
+        until { h.ai.confirm != null }
+        val own = scope.async(Dispatchers.Main + RootCall(id)) { h.ai.ask(Confirm("Its own", "", action = "made-up")) }
+        val schedule = asks("Run this on a schedule?")
+        delay(200)
+        onMain { h.ai.stop() }
+        until { own.isCompleted }
+        assertFalse(own.await())
+        onMain { assertEquals("Go on with the swarm?", h.ai.confirm?.title); assertFalse(budget.isCompleted); h.ai.confirm!!.reply(true) }
+        assertTrue(budget.await())
+        until { h.ai.confirm != null }
+        onMain { assertEquals("Run this on a schedule?", h.ai.confirm!!.title); h.ai.shutDown() }
+        assertFalse(schedule.await())
+        onMain { assertNull(h.ai.confirm) }
+    }
+
+    /** What an ordinary conversation's run must ask first is that run's own, and goes with it. */
+    @Test
+    fun whatAnOrdinaryRunAsksGoesWithIt() = runBlocking {
+        val h = begun(null)
+        until { h.ai.question != null }
+        onMain { h.ai.question!!.reply("Left") }
+        until { h.ai.confirm != null }
+        // As a command-line app's call has it, which is no part of the run's own job.
+        val beside = scope.async(Dispatchers.Main) { h.ai.host.run(Part.ToolUse("c9", "set_setting", buildJsonObject { put("key", "poolVisible"); put("value", false) })) }
+        delay(200)
+        onMain { assertFalse(beside.isCompleted); h.ai.stop(); assertNull(h.ai.confirm) }
+        assertTrue(beside.await().isError)
+        delay(200)
+        onMain { assertNull(h.ai.confirm, "none comes up after it"); assertTrue(h.neue.prefs.poolVisible) }
+    }
+
     /** Another conversation opened during the wait does not end the run: it is cued once its own is in the panel again. */
     @Test
     fun theWaitOutlastsAnotherConversation() = runBlocking {
@@ -189,8 +231,8 @@ class NobodyAnswersTest {
         }
     }
 
-    /** A swarm of [preset] whose orchestrator asks a question, then for a change that needs a yes, and then is done; with [fails], what its first answers end in instead. */
-    private suspend fun begun(preset: String, fails: List<String> = emptyList(), waitMs: Long = 40, standsMs: Long = 60): NeueHolders {
+    /** A swarm of [preset], or an ordinary conversation where that is null, whose orchestrator asks a question, then for a change that needs a yes, and then is done; with [fails], what its first answers end in instead. */
+    private suspend fun begun(preset: String?, fails: List<String> = emptyList(), waitMs: Long = 40, standsMs: Long = 60): NeueHolders {
         val h = TestHolders.make(scope)
         val asks = listOf(
             Part.ToolUse("c1", "ask_user", buildJsonObject { put("question", "Which lantern first?"); putJsonArray("options") { add("Left"); add("Right") } }),
@@ -215,7 +257,7 @@ class NobodyAnswersTest {
             h.ai.backend = "${conn.id}:${conn.model}:${conn.baseUrl}:${conn.program}" to model
             h.ai.standsMs = standsMs
             h.ai.crews.waitMs = waitMs
-            assertNotNull(h.ai.startCrew("Count the lanterns", RunProfile.preset(preset).copy(budget = RunBudget(RunBudget.CLOCK, minutes = 30))))
+            if (preset == null) h.ai.send("Count the lanterns") else assertNotNull(h.ai.startCrew("Count the lanterns", RunProfile.preset(preset).copy(budget = RunBudget(RunBudget.CLOCK, minutes = 30))))
         }
         return h
     }

@@ -535,13 +535,13 @@ fn advisor(bed: &Bed, says: &'static str) {
 
 /// A unit's writing tool, as the app's host answers it: into the unit's draft and nowhere else.
 fn writes(bed: &Bed, p: impl Fn() -> Play + Send + Sync + 'static) {
-    let (swarms, desk) = (bed.swarms.clone(), bed.desk.clone());
+    let (swarms, place) = (bed.swarms.clone(), bed.desk.clone());
     bed.room.hand(move |call, by| {
         let unit = swarms.unit_of(&by.crew);
         let Some(unit) = unit.filter(|_| call.name == "playbook_write") else {
             return Ok(ToolResult::new(&call.id, &call.name, "Nothing written."));
         };
-        let stored = read(&desk.files, &unit.deck);
+        let stored = read(&place.files, &unit.deck);
         let mut after = unit.overlay(&stored);
         let p = p();
         after.entries.push(p.clone());
@@ -1915,7 +1915,7 @@ fn studies(deck: &str, p: impl Fn(i32, &str) -> Play + Send + Sync + 'static) ->
     bed.brains.book(deck, Vec::new());
     let other = WebDeck { id: "deck-field".into(), name: "Made Field".into(), share: 0.5, mine: false };
     *held(&bed.desk.web) = vec![other];
-    let (swarms, desk) = (bed.swarms.clone(), bed.desk.clone());
+    let (swarms, home) = (bed.swarms.clone(), bed.desk.clone());
     let n = Mutex::new(0);
     bed.room.hand(move |call, by| {
         let Some(unit) = swarms.unit_of(&by.crew).filter(|_| call.name == "playbook_write") else {
@@ -1926,7 +1926,7 @@ fn studies(deck: &str, p: impl Fn(i32, &str) -> Play + Send + Sync + 'static) ->
             *n += 1;
             *n
         };
-        let stored = read(&desk.files, &unit.deck);
+        let stored = read(&home.files, &unit.deck);
         let mut after = unit.overlay(&stored);
         let p = p(n, &unit.draft().against);
         after.entries.push(p.clone());

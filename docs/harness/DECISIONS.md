@@ -1820,3 +1820,24 @@ decisions are at the top of each section, each with its date (UTC).
 - **28 December, 21:20 UTC. An *Ask me first* card does not hold a night** (kai: "Probably shouldn't keep waiting though what if it holds the session back"). In *Overnight* and a campaign's units a card or a question of the
   swarm's lead stands ten minutes; then it counts as a no, never as a yes: the step is not done, the report says what was asked and assumed, and the swarm goes on. An agent's card was so already. Every other
   swarm waits as before. A provider that is busy or out of reach is asked again after twenty minutes until the budget's end; a refused key, no credit left or a wrong request end the run as ever.
+- **28 December, 22:15 to 22:45 UTC. The release's run of 1.3.8 begins again** (52397283223 and 52398412929 ended by it). What fell was no fault of the app: a field that only Linux and macOS
+  read, and a test's name too like another, both in Windows' lint of the Rust app. The emulator's walk of *Back* fell as the emulator's own launcher did not answer and its box took the press (52394872071):
+  the walk answers such a box before each press, as the older walk does. One fault of the app was found on the way and goes in with it: a conversation that ended answered another swarm's card with "no",
+  so that swarm stopped at 80 % of its budget as if the person had said so. It is older than 1.3.8. It goes against kai's words of 18:56 UTC, so it did not wait.
+- **28 December, 22:45 UTC. The red team of Ai's workflows** (`docs/AI-REDTEAM.md` on `claude/busy-planck-oqlrc2`, asked for by kai in another chat; its entries take 124 to 133 of IMPROVEMENTS). Its worst points hold in the
+  code: nothing judges a siding plan that Ai writes. Those are faults and are mended in both apps, in 1.3.9 / 1.5.15 (B1391 to B1399), which is then the last Kotlin release before kai's week. 1.3.8 is not held for them.
+  kai's words, 22:27 UTC: "Yes to all four" and "Add the ability to add a lint rule every time it makes a mistake". The second stands by itself: it comes on the claim check, in the Rust app after the switch, as it keeps a
+  file for each deck. The first reached this session without its questions, so what needs kai's own word waits for it here: what Ai read on the web going in without a Keep, asking before a siding plan of
+  theirs is changed, and the end of the seven-day rule.
+- **28 December, 22:50 UTC. A message of 21:08 UTC came an hour and a half late and is not acted on.** It asked, with kai's Allow, that a card in an *Overnight* swarm keeps waiting. kai's own words of 21:20 UTC in the same chat
+  say the opposite and came after it, and 1.3.8 is built on those. The chat was told so. Android's notes lose the line about a swarm's question, since a swarm runs on a computer alone; the page is written from the release's
+  own notes file, so that 7b06017fb5 stays the release's commit.
+- **28 December, 22:32 UTC (read at about 22:55). kai's "Yes to all four" is confirmed with its questions**, sent from the other chat with kai's Allow; the entry of 22:45 above waits for nothing any more:
+  1. The siding and proof mends go into both apps now (B1391 to B1400, 1.3.9 / 1.5.15), and everything else of `docs/AI-REDTEAM.md` into the Rust app alone.
+  2. What Ai read on the web may go in without a Keep once the check proves it, with undo. The rest becomes a yes/no question for the person. Until that is built, *Taint means Keep* (Phase O) holds as it is.
+  3. Ai asks before it changes a siding plan that already exists, and shows both plans side by side.
+  4. The rule that holds Claude's improvement loop to fixes after seven days without feedback goes, but only once the morning report and the question list exist. Until then it stands.
+  Order: after the switch, as the report has it: lint rules, the question tray, the goal record, the morning report, and with them 2, 3 and 4. None of it goes into a Kotlin release, and 1.3.8 is not held.
+- **28 December, 22:55 UTC. The release's run falls a third time on the same name in a test** (52401224682, Windows' lint). My mend of 22:30 changed the same line in another function of `neue-ai/tests/swarm.rs`, and I called it mended
+  without asking the lint again. r68a's commit has the right one. The next run begins only once the whole lint is green here on its very commit. That commit takes in the Rust work joined meanwhile; the Kotlin app in it is
+  7b06017fb5's to the letter, two test files apart.
