@@ -14,6 +14,8 @@ import com.kaiharimoto.mastertool.core.sync.SyncPrefs
 import com.kaiharimoto.mastertool.core.sync.SyncState
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.TestHolders
+import com.kaiharimoto.neue.ai.ChangedMeanwhile
+import com.kaiharimoto.neue.ai.saveByHand
 import com.kaiharimoto.neue.platform.Platform
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -28,6 +30,7 @@ import java.io.File
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -156,6 +159,24 @@ class TalkElsewhereTest {
         assertTrue("by the phone" in now(file) && "More at the desk" in now(file), now(file))
         assertTrue("Lanterns" in now("world/${world.id}/world.json"), "its record is written on from what came")
         listOf(talk, replay, "world/${world.id}").forEach { File(Platform.dataDir, it).deleteRecursively() }
+    }
+
+    /** The voice open in its editor while a sync brings another device's: what each changed stays, and two that cannot be laid together are not. */
+    @Test
+    fun aVoiceChangedOnBothLosesNeither() = held { h, _ ->
+        val voice = File(Platform.dataDir, "ai/SOUL.md")
+        val opened = "Be calm.\n\n- Short\n"
+        val came = "Be calm, by the phone.\n\n- Short\n"
+        voice.writeText(came)
+        h.ai.saveByHand("SOUL.md", opened, "Be calm.\n\n- Short\n- Kind\n")
+        assertEquals("Be calm, by the phone.\n\n- Short\n- Kind\n", voice.readText())
+        voice.writeText("Be calm.\n\n- Long\n")
+        h.ai.saveByHand("SOUL.md", opened, "Be quick.\n\n- Short\n")
+        assertEquals("Be quick.\n\n- Long\n", voice.readText())
+        voice.writeText(came)
+        assertFailsWith<ChangedMeanwhile> { h.ai.saveByHand("SOUL.md", opened, "Be quick.\n\n- Short\n") }
+        assertEquals(came, voice.readText())
+        voice.delete()
     }
 
     /** The conversation of one message on both devices, and open here. */
