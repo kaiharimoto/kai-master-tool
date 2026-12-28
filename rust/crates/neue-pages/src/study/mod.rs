@@ -509,7 +509,7 @@ impl Studies {
     }
 
     /// `letGo(forget)`: Ai turned off, or told to forget: the browser closed, nothing waiting for a login, and with `forget`
-    /// every course left stopped, its review dropped. How many of them could not be written so.
+    /// every course left stopped, its review dropped. How many of them could not be read, or written so.
     pub fn let_go(&mut self, forget: bool) -> usize {
         let Some(engine) = self.engine.clone() else { return 0 };
         self.halts();
@@ -521,7 +521,7 @@ impl Studies {
         if !forget {
             return 0;
         }
-        let mut unkept = 0;
+        let mut unkept = engine.unread();
         for c in engine.courses() {
             let done = c.state == CourseState::Done;
             let saved = engine.save(&Course {
