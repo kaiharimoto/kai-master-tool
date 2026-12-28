@@ -117,6 +117,10 @@ impl Engine for Acts {
         Ok(true)
     }
 
+    fn stop_all(&self) {
+        self.did("stop all".to_string());
+    }
+
     fn cancel(&self, of: &str, task: &str) {
         self.did(format!("cancel {of} {task}"));
     }

@@ -36,14 +36,14 @@ const PINS: &[(&str, &str, &str)] = &[
     (
         "lab (mod, bench, files, judged, guide), run::Walk",
         "lab/Labs.kt",
-        "57337181a262b0a6cb1fd3ba57c61486c1954c9cb00125818734ab54dde91d0e",
+        "6e00ce6976f47f12ba622649190547dc3d6240e3d2d0cf2f9f6e2f2767e6d6e9",
     ),
     ("ai::lab::pick", "lab/LabPickDialog.kt", "612112d94791c97ef71a035de792a2fd9340148cbcace7783a1e06034e5484ac"),
     ("pages::settings::lab", "lab/LabSettings.kt", "0a8b2703035c4c70447c60bf5bbfc8eba838be6a42166d946338b024c293e395"),
     ("lab::desk", "../operator/OperatorLab.kt", "1eb6511a5816092bb25fbe2d02b339fe505df3d39a0cc9454907cf2447d6f89e"),
-    ("lab::run", "lab/LabRun.kt", "bc4ab78157338350978dfd45bbb9ccc07f7a68cfd659cb2d714cd8cbb30320c4"),
+    ("lab::run", "lab/LabRun.kt", "959dbcd6c97588d00b5029be774aef0fad7314d50d2890a3ee20b6a9576ce151"),
     ("lab::host", "lab/LabHost.kt", "a717962e42277a070771e40a584221b2b3d74ee8285741e4712792d7465999c8"),
-    ("neue-ai scores", "AiEval.kt", "4dfde9033c872f5f0203a314719d245aac0b60bd62160fad8e9be10d6e8ba728"),
+    ("neue-ai scores", "AiEval.kt", "65510e35ce6c38afadf0b02cae39cdcc2692d11e3a46c269390ae562c389a489"),
     ("neue-ai trials", "AiCrewTrial.kt", "3c9485a64d15a995ccc75cbabc5f559984a05d7f1eb531c518b86d09244d25ac"),
     ("neue-ai trials", "AiAdvisorTrial.kt", "41555e81a7040d83da781229c4ba1ae465149d11ad29eea29b754405fe98e341"),
     ("eval_pictures", "EvalPictures.kt", "3d1674a8629df6eaa3d79b55d2099ef0b1a58b7e0520fed53afcc264c614a92f"),
@@ -114,7 +114,7 @@ const PINS: &[(&str, &str, &str)] = &[
     (
         "tools::helpers, neue-ai's helper",
         "AiHelpers.kt",
-        "0104a2cbdc0ff6d2d6bd4123c5b71830eb9ab185f40f17b0c88e67500b30f08e",
+        "9e2316175e30165d14243a1d7af13c1bf34cffe83e69170890967e1e0e69a02d",
     ),
     (
         "tools::helpers, neue-ai's helping",

@@ -21,6 +21,7 @@ import com.kaiharimoto.mastertool.core.ai.AiSession
 import com.kaiharimoto.mastertool.core.ai.AiTools
 import com.kaiharimoto.mastertool.core.ai.ChatTurn
 import com.kaiharimoto.mastertool.core.operator.OperatorInbox
+import com.kaiharimoto.mastertool.core.ai.HeldBackend
 import com.kaiharimoto.mastertool.core.ai.Part
 import com.kaiharimoto.mastertool.core.ai.Role
 import com.kaiharimoto.mastertool.core.ai.ToolRunner
@@ -64,6 +65,8 @@ import com.kaiharimoto.neue.ai.rootCutOff
 import com.kaiharimoto.neue.ai.listModelsOf
 import com.kaiharimoto.neue.ai.budgetFor
 import com.kaiharimoto.neue.ai.closeBackend
+import com.kaiharimoto.neue.ai.heldNow
+import com.kaiharimoto.neue.ai.heldToSettings
 import com.kaiharimoto.neue.ai.newBackend
 import com.kaiharimoto.neue.ai.ownMcp
 import com.kaiharimoto.neue.ai.runsAsCli
@@ -736,6 +739,21 @@ class Crews(private val ai: AiState) {
         if (looks.containsKey(conversation)) rootDone(conversation, CrewCarryOn.STOPPED)
     }
 
+    /** Every crew stopped, whichever conversation began it, waiting tasks and all (Ai turned off, B1335): how many agents were at work. */
+    fun stopAll(): Int {
+        val open = synchronized(engines) { engines.toMap() }
+        val working = open.filterValues { it.snapshot().active.isNotEmpty() }
+        val agents = working.values.sumOf { it.snapshot().active.size }
+        cutOff += working.keys
+        open.keys.forEach(::stop)
+        return agents
+    }
+
+    /** The crews [stopAll] cut off, until whoever waits for one has asked: their work is not done, nor stopped by the person. */
+    private val cutOff: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+    internal fun wasCutOff(conversation: String): Boolean = cutOff.remove(conversation)
+
     /** Whether [conversation]'s crew is open in the app (its engine built), for a stop or a resume to say so (REDTEAM R6). */
     fun has(conversation: String): Boolean = synchronized(engines) { conversation in engines }
 
@@ -882,7 +900,16 @@ class Crews(private val ai: AiState) {
             null
         }
         val model = try {
-            ai.agentBackends?.invoke(connection) ?: ai.newBackend(connection, served)
+            // What its run's connection, and its own, may do now holds for its provider's web too, as it does for its tools.
+            // One that holds its web already is ended for it only by what was tightened, on the connections it began on: never by
+            // the panel's going over to another.
+            val began = listOfNotNull(judgedOn, ai.runConnection ?: ai.prefs.connection)
+            fun open(of: List<AiConnection>): Boolean = ai.prefs.let { p -> of.all { ToolTiers.serverWeb(p, it.heldNow(p)) } }
+            HeldBackend(
+                ai.agentBackends?.invoke(connection)?.let { ai.heldToSettings(connection, it) } ?: ai.newBackend(connection, served),
+                web = { open(listOfNotNull(judgedOn, ai.runConnection ?: ai.prefs.connection)) },
+                webEnds = { open(began) },
+            )
         } catch (t: Throwable) {
             served?.stop()
             throw t

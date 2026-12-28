@@ -596,7 +596,7 @@ fn play(input: Input, asked: &Asked, tell: &Tell<Told>) {
     m.cut = Box::new(move || clock.cut());
     let stopped = |words: String| End { result: None, words, stopped: true };
     let end = match m.run() {
-        Ok(Some(end)) => End { result: end.result, words: end.words, stopped: false },
+        Ok(Some(end)) => End { result: end.result, words: end.words, stopped: end.stopped },
         Ok(None) => {
             let turn = m.table.state().turn;
             let _ = m.table.say("Stopped by the person: no result is kept.");
@@ -605,6 +605,18 @@ fn play(input: Input, asked: &Asked, tell: &Tell<Told>) {
         Err(thrown) => stopped(format!("The match stopped: {}.", thrown.what)),
     };
     tell.say(Told::Over(Box::new(end)));
+}
+
+/// Whether a match is played now.
+pub fn running(app: &App) -> bool {
+    app.held::<Duels>().is_some_and(|duels| duels.matches.running())
+}
+
+/// A match on the table ends where it stands.
+pub fn stop(app: &mut App) {
+    if running(app) {
+        app.with(|duels: &mut Duels, _| duels.matches.stop());
+    }
 }
 
 /// `matchProblems(h, choice)`: what is wrong with starting it here, in words; none when it can start.

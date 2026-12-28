@@ -3,6 +3,7 @@ package com.kaiharimoto.neue.lounge
 import com.kaiharimoto.mastertool.core.ai.AiSession
 import com.kaiharimoto.mastertool.core.ai.BackendEvent
 import com.kaiharimoto.mastertool.core.ai.ChatTurn
+import com.kaiharimoto.mastertool.core.ai.HeldBackend
 import com.kaiharimoto.mastertool.core.ai.ModelBackend
 import com.kaiharimoto.mastertool.core.ai.Part
 import com.kaiharimoto.mastertool.core.ai.Role
@@ -56,7 +57,10 @@ class LoungeAiTest {
         override suspend fun cue(text: String, tools: ToolRunner): CueResult {
             val kind = text.lineSequence().first().substringAfterLast("· ").removeSuffix("]")
             kinds += kind
-            failing.get()?.let { return CueResult(tokens = 5, failed = it) }
+            failing.get()?.let { why ->
+                switched.getAndSet(null)?.invoke()
+                return CueResult(tokens = 5, failed = why)
+            }
             val ops = when (kind) {
                 "choose" -> listOf("go first")
                 "play" -> listOf("end")
@@ -72,7 +76,10 @@ class LoungeAiTest {
     private class Talker(val cues: MutableList<String>, private val gate: () -> CompletableDeferred<Unit>?) : LoungeTalker {
         override suspend fun ask(cue: String, tools: ToolRunner, saying: (String) -> Unit): Pair<String?, CueResult> {
             cues += cue
-            failing.get()?.let { return null to CueResult(tokens = 5, failed = it) }
+            failing.get()?.let { why ->
+                switched.getAndSet(null)?.invoke()
+                return null to CueResult(tokens = 5, failed = why)
+            }
             // Held until the test lets it look: it answers with the table as it reads it then.
             gate()?.let { held ->
                 held.await()
@@ -122,7 +129,10 @@ class LoungeAiTest {
         var cannot = false
         var gate: CompletableDeferred<Unit>? = null
         override fun cardText(name: String): String? = null
-        override fun unavailable(): String? = null
+        /** Ai is on on kai's computer, and why it cannot play all the same. */
+        @Volatile var on = true
+        @Volatile var why: String? = null
+        override fun unavailable(): String? = why
         val libraries = mutableListOf<String?>()
         val strengths = mutableListOf<String>()
         override fun player(seat: Int, seatName: String, deckName: String, against: String?, library: String?, strength: String): MatchPlayer =
@@ -142,10 +152,14 @@ class LoungeAiTest {
     /** Every line of a table's log that anybody was sent. */
     private val lines = java.util.concurrent.CopyOnWriteArrayList<String>()
     /** What a scripted player or conversation fails with, or null. */
-    private companion object { val failing = java.util.concurrent.atomic.AtomicReference<String?>(null) }
+    private companion object {
+        val failing = java.util.concurrent.atomic.AtomicReference<String?>(null)
+        /** What kai does in the settings while they think, by which they fail. */
+        val switched = java.util.concurrent.atomic.AtomicReference<(() -> Unit)?>(null)
+    }
     private val players = Players(dir)
     private val told = java.util.concurrent.CopyOnWriteArrayList<String>()
-    private val host = LoungeHost(dir, catalog = { DuelCatalog.NONE }, tell = { told += it }, ai = { players })
+    private val host = LoungeHost(dir, catalog = { DuelCatalog.NONE }, tell = { told += it }, ai = { players.takeIf { it.on } })
 
     /** A member's side, in-process: what they hear, queued. */
     private inner class Member {
@@ -491,6 +505,60 @@ class LoungeAiTest {
         gate.complete(Unit)
         val answer = mira.talk(2).entries.last().text
         assertTrue("#3003" !in answer && "#1001" !in answer, answer)
+    }
+
+    /**
+     * Turned off, or its connection taken away, while Ai thinks at a table (B1335): whoever sits across is told why it stopped,
+     * nothing more is asked, and the duel stands: Ai's seat has not lost it.
+     */
+    private fun toldWhy(failed: String, said: String, does: () -> Unit) {
+        players.rules = players.rules.copy(failures = 1)
+        failing.set(failed)
+        switched.set(does)
+        try {
+            aiCued()
+            eventually { lines.any { "Ai stops here: $said" in it } }
+            Thread.sleep(300)
+            assertEquals(1, main { players.made.sumOf { it.kinds.size } }, "nothing more is asked")
+            assertTrue(lines.none { "concedes" in it || "failed" in it }, lines.toString())
+            assertEquals(1, lines.distinct().count { "Ai stops here" in it }, "said once")
+        } finally {
+            failing.set(null)
+            switched.set(null)
+        }
+    }
+
+    @Test
+    fun aFriendIsToldThatAiWasTurnedOff() = toldWhy(HeldBackend.AI_OFF, "Ai is off on kai's computer") { players.on = false }
+
+    @Test
+    fun aFriendIsToldThatAisConnectionIsGone() =
+        toldWhy(HeldBackend.REMOVED, "kai has no Ai connection set up") { players.why = "kai has no Ai connection set up" }
+
+    /** Its connection taken away while kai has another: Ai's seat goes on with that one, from the table as it is. */
+    @Test
+    fun aiGoesOnWithTheConnectionKaiHasNow() {
+        players.rules = players.rules.copy(failures = 1)
+        failing.set(HeldBackend.REMOVED)
+        switched.set { failing.set(null) }
+        try {
+            // Its second player may be there before anybody has looked for the first.
+            val ash = aiSeated()
+            eventually { players.made.size == 2 && players.made[1].kinds.isNotEmpty() }
+            assertEquals(1, players.released)
+            assertTrue(lines.none { "concedes" in it || "failed" in it || "Ai stops" in it }, lines.toString())
+            // Cut off in the middle of its words.
+            failing.set("${HeldBackend.REMOVED} What it cost is not known.")
+            ash.say(LoungeWire.AskAi("One?"))
+            assertEquals("(No answer: the connection it ran on was removed.)", ash.talk(2).entries.last().text)
+            failing.set(null)
+            ash.say(LoungeWire.AskAi("Two?"))
+            assertTrue(ash.talk(4).entries.last().text.startsWith("Answered"))
+            assertEquals(2, players.talkers.size, "asked anew, not of the one let go")
+        } finally {
+            failing.set(null)
+            switched.set(null)
+        }
     }
 
     /** What a provider says of a failure may hold all it was sent: a room is told in words of the app's own. */

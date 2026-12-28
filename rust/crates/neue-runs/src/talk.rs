@@ -74,7 +74,7 @@ pub fn answers(app: &mut App, root: DataRoot, secrets: Secrets, place: &Place) -
     }
     let clock = Arc::new(Here { ahead: app.zone });
     let (talks, traces) = (Talks::new(root.clone()).logged(event), Traces::new(root.clone(), clock));
-    let models = Models::new(root.clone(), secrets.clone(), desk);
+    let models = Models::new(root.clone(), secrets.clone(), desk).held_to(app.ai_now.clone());
     let reaching = helps(app, &models, &traces);
     let calls = app.with(|host: &mut Host, _| host.calls());
     let coded = Helpers::new(reaching.clone(), calls);

@@ -864,6 +864,9 @@ class AiState(internal val h: NeueHolders) {
     internal val proposalsMade = java.util.concurrent.ConcurrentHashMap<String, Proposal>()
     internal var evalJob: Job? = null
 
+    /** Every connection that was the person's when a model was made for a run ([heldToSettings]), whether it is still kept. */
+    internal val everKept: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
     /** The guide's stale numbers are being computed again (1.0.98). */
     internal var rechecking = false
 

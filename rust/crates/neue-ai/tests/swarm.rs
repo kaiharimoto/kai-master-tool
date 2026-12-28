@@ -29,6 +29,7 @@ use neue_core::ai::crew::crew_clearing::{DAY_MS, LOOKS, Looks, Stays};
 use neue_core::ai::crew::routes::{CUSTOM, Resolved};
 use neue_core::ai::crew::run_profile::RunProfile;
 use neue_core::ai::evidence::evidence::Source as Evidence;
+use neue_core::ai::held;
 use neue_core::ai::playbook::playbook::{self, Check, Kind, Play, Playbook, Source, Step, line_print};
 use neue_core::ai::playbook::playbook_edits;
 use neue_core::ai::playbook::playbook_ids;
@@ -2704,6 +2705,37 @@ fn a_unit_cut_off_in_a_paused_campaign_is_taken_up_by_go_on() {
     bed.swarms.pause(&c.id).expect("written");
     bed.swarms.go_on(&c.id).expect("written");
     assert_eq!(again(bed.swarms.log(&c.id)), 1);
+}
+
+/// Ai turned off under a unit, or its connection removed: its work is not done, so it is queued again with its draft and never
+/// put down as ended; and so where every crew was stopped with Ai, though Ai is on again by the time its campaign looks (B1335).
+#[test]
+fn a_unit_cut_off_as_ai_goes_off_is_queued_again() {
+    for way in [held::AI_OFF, held::REMOVED, "every crew stopped"] {
+        let bed = bed();
+        let c = bed.campaign("deck-off");
+        bed.brains.book(&c.deck, Vec::new());
+        let (crews, once) = (bed.room.crews.clone(), AtomicUsize::new(0));
+        bed.room.mind(move |_, request, stop| {
+            if request.tools.iter().any(|t| t.name == plan_admit::TOOL) || once.fetch_add(1, Ordering::SeqCst) > 0 {
+                return all_minds(request);
+            }
+            if way == held::AI_OFF || way == held::REMOVED {
+                return vec![BackendEvent::Failed { message: way.to_string(), auth: false, retryable: false }];
+            }
+            crews.stop_all();
+            let _ = stop.wait(Duration::from_secs(20));
+            Vec::new()
+        });
+        bed.swarms.go_on(&c.id).expect("written");
+        let cut = |e: &CampaignEntry| e.kind == kinds::REQUEUED && e.why == "cut off: it goes on from its draft";
+        until("it is queued again", || bed.swarms.log(&c.id).iter().any(cut));
+        let log = bed.swarms.log(&c.id);
+        let of = log.iter().find(|e| cut(e)).expect("one");
+        assert_eq!(of.drafts.len(), 1, "with its draft: {of:?}");
+        let before = log.iter().take_while(|e| !cut(e));
+        assert!(before.into_iter().all(|e| e.unit != of.unit || e.kind != kinds::UNIT_ENDED), "{way}: {log:?}");
+    }
 }
 
 /// Two Go ons at once, a phone's and the desk's: the cut unit is queued again once and begun once, whoever is first.

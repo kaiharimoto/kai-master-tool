@@ -268,6 +268,10 @@ fun NeueEffects(h: NeueHolders) {
             DeskMenuBar.aiShown = neue.prefs.ai.enabled
             if (!neue.prefs.ai.enabled) h.ai.shutDown()
         }
+        // Python no longer allowed: what of it runs is stopped, and a script of the app's own goes on (B1336).
+        LaunchedEffect(neue.prefs.world.python) {
+            if (!neue.prefs.world.python && h.worldStarted) h.world.pythonOff()
+        }
         LaunchedEffect(neue.prefs.ai.name) { DeskMenuBar.aiName = neue.prefs.ai.name }
         // Study a course: a study left going when the app closed goes on, and one finished meanwhile is offered for review.
         LaunchedEffect(neue.ready, neue.prefs.ai.enabled) {

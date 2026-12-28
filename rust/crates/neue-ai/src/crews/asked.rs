@@ -752,6 +752,24 @@ impl Crews {
         }
     }
 
+    /// `stopAll()`: every crew stopped, whichever conversation began it, waiting tasks and all: Ai turned off.
+    pub fn stop_all(&self) {
+        let open: Vec<(String, bool)> = held(&self.0.open)
+            .iter()
+            .map(|(of, open)| (of.clone(), open.crew.snapshot().active().next().is_some()))
+            .collect();
+        held(&self.0.cut_off).extend(open.iter().filter(|(_, works)| *works).map(|(of, _)| of.clone()));
+        for (of, _) in &open {
+            self.stop(of);
+        }
+    }
+
+    /// `wasCutOff(conversation)`: whether [`Self::stop_all`] cut its crew off, said once: its work is not done, nor stopped by
+    /// the person.
+    pub fn was_cut_off(&self, conversation: &str) -> bool {
+        held(&self.0.cut_off).remove(conversation)
+    }
+
     /// `cancel(conversation, task)`: one agent, and those it started, stopped.
     pub fn cancel(&self, conversation: &str, task: &str) {
         if let Some(open) = self.opened(conversation) {
