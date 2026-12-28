@@ -469,6 +469,7 @@ Not in that table, read and not mended. Each only between the file's coming and 
 Well, by reading: combos, house rulings, the lists of effects asked and played, the goldfish, the Mapper's suite, Shootout's hands and rubric,
 Ai's proposals, the settings. The duel in play does not travel.
 
-Seen beside it, and not of this work: `backups::tests::an_edit_that_was_refused_is_not_written_over_what_a_restore_put_back` fails now and
-then where the machine is busy (7 of 96 runs before d954b2f87a, 10 and 13 of 96 after): the refused edit is on the disk after the restore.
-Not looked into, whether the app or the test.
+`backups::tests::an_edit_that_was_refused_is_not_written_over_what_a_restore_put_back` fell now and then on a busy machine, before this work
+too: the test's own fault, mended on the lead's line (251c92ea76). What is real behind it is B1386.
+
+Done for tonight; r76b reads d954b2f87a. The whole of neue-pages was not run on it, nor Android or the rest of `:neue` on the Kotlin half.
