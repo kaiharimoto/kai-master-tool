@@ -185,10 +185,8 @@ fn begun(program: &std::path::Path, folder: &std::path::Path, stop: &Stop) -> Br
         browser::launch(how, stop.clone())
     };
     // The computer's own browser may stand still as it starts, which says nothing of what is asked here: the app ends it and says
-    // so, and it is started again as a person would, three times at most. Its first answer has ten seconds of its own, and a
-    // system has its own words for that wait's end: a Mac's and Linux's, then Windows's.
-    let waited = ["did not answer", "temporarily unavailable", "os error 10060"];
-    let still = |b: &Result<Browser, String>| b.as_ref().is_err_and(|why| waited.iter().any(|w| why.contains(w)));
+    // so, and it is started again as a person would, three times at most.
+    let still = |b: &Result<Browser, String>| b.as_ref().is_err_and(|why| why.contains("did not answer"));
     (0..2).map(|_| launched()).find(|b| !still(b)).unwrap_or_else(launched).expect("the browser")
 }
 
