@@ -674,7 +674,8 @@ class CrewEngine(
     }
 
     /**
-     * Reads the budget (O.2): at [CrewBudget.ASK_AT] the person is asked once, the crew parked meanwhile; at 1, or when it
+     * Reads the budget (O.2): at [CrewBudget.ASK_AT] the person is asked once, the crew parked meanwhile, but never on
+     * Overnight ([RunProfile.asksNearEnd]); at 1, or when it
      * cannot be read, it is spent — every task is told at its next tool, nothing more starts, and those still waiting their
      * turn are cancelled.
      */
@@ -688,7 +689,7 @@ class CrewEngine(
             val used = m.used
             when {
                 used == null || used >= 1.0 -> stop(b.spentWords(m))
-                used >= CrewBudget.ASK_AT && !asked -> {
+                used >= CrewBudget.ASK_AT && !asked && profile?.asksNearEnd != false -> {
                     asked = true
                     val q = b.askWords(m)
                     parked.value = true

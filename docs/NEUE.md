@@ -6525,7 +6525,7 @@ this app be a fully fledged harness". O.1 is the mechanism, with agents that onl
     the person's Start begins a crew. A crew never writes card effects. Study's scope is enforced.
   - The crew runs under its `RunProfile`, never looser than Settings › Ai (`AiHost.dispatch` clamps each call). Its
     budget is held by `CrewEngine`:
-    - asked once at four fifths, with the crew parked between calls;
+    - asked once at four fifths, with the crew parked between calls, but never on Overnight, which uses the whole of it;
     - at the end, every agent is told at its next tool and cut off after one more call or three minutes, with its words
       as its report; what the reports took is said beside the stop.
   - A budget that cannot be measured (an unpriced model, a plan's share) is spent: it fails closed.
