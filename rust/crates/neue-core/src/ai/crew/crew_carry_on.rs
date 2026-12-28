@@ -23,6 +23,10 @@ pub const STOPPED: &str = "the person stopped it";
 /// `CrewCarryOn.WAIT_MS`: how long an unattended run waits for a provider that is busy, limited or out of reach before its root is
 /// cued again, as a campaign waits.
 pub const WAIT_MS: u64 = 20 * 60_000;
+/// `CrewCarryOn.WAITS_MOST`: how many such waits in a row, with no answer between them, end the run: a day of them.
+pub const WAITS_MOST: u32 = 72;
+/// `CrewCarryOn.SILENT`.
+pub const SILENT: &str = "its provider did not answer for a day";
 /// `CrewCarryOn.UNREACHED`.
 pub const UNREACHED: &str = "its connection was removed while it waited for the provider";
 

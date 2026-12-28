@@ -8,7 +8,7 @@
 //! - What the app is asked, told and shown of goes through [`App`].
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::Duration;
 
@@ -252,6 +252,9 @@ pub(super) struct Shared {
     /// The conversations whose root waits for its provider, and until when; and how long that is.
     pub waits: Mutex<BTreeMap<String, i64>>,
     pub waits_for: Mutex<Duration>,
+    /// How many of them each has made with no answer of its provider's between them, and how many end its run.
+    pub waits_in_row: Mutex<BTreeMap<String, u32>>,
+    pub waits_most: AtomicU32,
     /// `cutOff`: the crews stopped as Ai was turned off, until whoever waits for one has asked.
     pub cut_off: Mutex<BTreeSet<String>>,
 }
@@ -528,6 +531,8 @@ impl Crews {
             looks: Mutex::default(),
             waits: Mutex::default(),
             waits_for: Mutex::new(Duration::from_millis(crew_carry_on::WAIT_MS)),
+            waits_in_row: Mutex::default(),
+            waits_most: AtomicU32::new(crew_carry_on::WAITS_MOST),
             cut_off: Mutex::default(),
         }))
     }
