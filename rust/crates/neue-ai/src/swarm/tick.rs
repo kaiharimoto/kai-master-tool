@@ -47,19 +47,19 @@ impl Swarms {
         c.quiet.is_some_and(|q| q.quiet(self.0.home.local(self.now()).hour))
     }
 
-    /// `reviewTurn(c)`: it begins to wait for the person's review, or goes on ([`for_review`]): a line of its log, and one quiet
-    /// note as it begins. The line is written first: with none of it kept the note would come again at every step.
+    /// `reviewTurn(c)`: enough drafts wait for the person to say so, or no longer ([`for_review`]): a line of its log, and one quiet
+    /// note as it begins; it goes on all the same. The line is written first: with none of it kept the note would come again at every step.
     fn review_turn(&self, c: &Campaign) -> Result<(), String> {
         let waiting = for_review::held(&self.drafts_of(&c.id));
         let Some(turn) = for_review::turn(&self.log_known(&c.id)?, waiting) else { return Ok(()) };
         let (words, most) = (for_review::words(RUNNING, waiting), for_review::MOST);
         self.append(&c.id, CampaignEntry { why: words.clone(), ..self.entry(turn) })?;
         if words.is_empty() {
-            self.0.home.note(&format!("campaign {} goes on: fewer than {most} drafts wait for review", c.id));
+            self.0.home.note(&format!("campaign {}: fewer than {most} drafts wait for review", c.id));
         } else {
-            self.0.home.note(&format!("campaign {} waits: {waiting} drafts to review", c.id));
+            self.0.home.note(&format!("campaign {}: {waiting} drafts to review", c.id));
             let name = &c.name;
-            self.0.home.tells(&format!("{name}. {words}. It starts nothing new until fewer than {most} wait."));
+            self.0.home.tells(&format!("{name}. {words}. It goes on meanwhile."));
         }
         Ok(())
     }
@@ -112,10 +112,9 @@ impl Swarms {
         if running >= lanes {
             return Ok(());
         }
-        // Past the advisor's backlog, or while too much waits for the person, only units that need no model start; and none
-        // writes while a sitting of the deck's exam reads what it would write.
+        // Past the advisor's backlog only units that need no model start; and none writes while a sitting of the deck's exam reads what it would write.
         let backlog = failover::waiting(&self.drafts_of(&c.id));
-        let writing = failover::writing_allowed(backlog, c) && !self.reviewing(&c.id) && !self.0.home.sitting(&c.deck);
+        let writing = failover::writing_allowed(backlog, c) && !self.0.home.sitting(&c.deck);
         let read = held(&self.0.campaigns.cycle).get(&c.id).cloned();
         let Some((parts, ratings)) = read else { return Ok(()) };
         // The seminar first: while any part of it is unread, a unit that reads it goes ahead of the allocation.
@@ -155,8 +154,16 @@ impl Swarms {
         if running >= lanes {
             return Ok(());
         }
+        let (resting, again) = self.rest_turn(c, &parts)?;
+        let free = lanes - running;
         // Every free lane chosen at once, its shares counted across the cycle; read again as each unit ends.
-        let filling = Filling { lanes: lanes - running, cycle_lanes: lanes, writing, said_lines: self.said_lines(c) };
+        let filling = Filling {
+            lanes: if again > 0 { free.min(again) } else { free },
+            cycle_lanes: lanes,
+            writing,
+            said_lines: self.said_lines(c),
+            resting,
+        };
         for choice in self.choose(c, &parts, &ratings, &filling)? {
             if running >= lanes || stop.stopped() {
                 break;
@@ -288,6 +295,13 @@ impl Swarms {
             return Ok(());
         };
         let low = self.part_low(c, &u.part);
+        // Beside the playbook it reads: what this campaign wrote for the part, and is not in it.
+        let base = if u.kind == SEMINAR_READ {
+            base
+        } else {
+            let known = |name: &str| self.0.home.card(name).map(|(name, _)| name);
+            base + &rests::shown(&u.part, &self.log(&c.id), &self.drafts_of(&c.id), &known)
+        };
         let brief = if u.handovers > 0 || carried.is_some() {
             let drafts: Vec<Draft> = carried.iter().cloned().collect();
             let required = "Check each line you write with playbook_check.";
@@ -477,7 +491,14 @@ impl Swarms {
         // restart does not ask it again.
         let planned = self.log_known(&c.id)?.iter().any(|e| e.kind == kinds::PLANNED && e.cycle == cycle);
         let mut tried: Vec<String> = Vec::new();
-        while !planned && !self.reviewing(&c.id) {
+        let (_, every) = self.resting(c, &parts)?;
+        if !planned && every {
+            // Nobody is paid to plan what no unit would write.
+            let why = rests::NO_PLAN.to_string();
+            self.append(&c.id, CampaignEntry { why, cycle, ..self.entry(kinds::BOARD) })?;
+        }
+        let mut asks = !planned && !every;
+        while asks {
             let Some(on) = self.decider(c, &tried) else {
                 let why = NO_PLANNER.to_string();
                 self.append(&c.id, CampaignEntry { why, cycle, ..self.entry(kinds::BOARD) })?;
@@ -506,9 +527,7 @@ impl Swarms {
             let line = CampaignEntry { connection: on.id.clone(), why, cycle, ..self.entry(kinds::BOARD) };
             self.append(&c.id, line)?;
             tried.push(on.id);
-            if !self.may_step(c) {
-                break;
-            }
+            asks = self.may_step(c);
         }
         for p in &parts {
             if let Some(r) = rated(&ratings, &p.id) {

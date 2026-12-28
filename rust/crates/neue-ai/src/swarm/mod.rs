@@ -143,6 +143,8 @@ pub trait Home: Send + Sync {
         let _ = deck;
         false
     }
+    /// The print of `deck` as it is saved now (`Ledger.fingerprint`); empty where it cannot be read.
+    fn deck_print(&self, deck: &str) -> String;
     /// A card by its name: its own, and its text.
     fn card(&self, name: &str) -> Option<(String, String)>;
     /// `AiLearn.keep(deck, listOf(draft))`: the person's own correction kept in the playbook: the answer in words.

@@ -288,6 +288,12 @@ pub(super) fn deck_of(app: &App, deck: &str) -> Result<Option<Deck>, String> {
     Ok(stored(app, deck)?.map(|d| d.entry.deck))
 }
 
+/// `Ledger.fingerprint(deckOf(deck))`: the deck's print as it stands; empty where it cannot be read.
+pub(crate) fn deck_print(app: &App, deck: &str) -> String {
+    let deck = deck_of(app, deck).ok().flatten();
+    deck.map(|d| super::decks::print(&app.builder.cards, &d)).unwrap_or_default()
+}
+
 /// `deckCards(deck)`: the names of its cards, each once.
 fn deck_cards(app: &App, deck: &str) -> Result<Vec<String>, String> {
     let Some(d) = deck_of(app, deck)? else { return Ok(Vec::new()) };
