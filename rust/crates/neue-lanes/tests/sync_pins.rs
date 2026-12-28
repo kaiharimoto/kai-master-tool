@@ -428,7 +428,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
         "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/sync/FolderStore.kt",
         &[
             "private val root = File(folder, \"NeueMasterTool\")",
-            "all.filter { it.name.endsWith(WholeBatch.LEFT) && System.currentTimeMillis() - it.lastModified() > A_DAY_MS }.forEach { it.delete() }",
+            "all.filter { halfOfOurs(it.name) && System.currentTimeMillis() - it.lastModified() > A_DAY_MS }.forEach { it.delete() }",
             "all.filter { it.isFile && !it.name.startsWith(\".\") && !it.name.endsWith(\".tmp\") }.map { it.name }",
             "File(root, name).takeIf { it.isFile }?.let { f -> runCatching { f.readBytes() }.getOrElse { throw SyncException(\"A file in the folder could not be read: ${it.message}\", it) } }",
             "if (!this@FileFolderStore.folder.isDirectory) throw SyncException(\"The sync folder is not there any more. Choose it again in Settings › Sync.\")",
