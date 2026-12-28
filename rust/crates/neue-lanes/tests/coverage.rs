@@ -1532,6 +1532,11 @@ const NAMED_AS: &[(&str, &str)] = &[
 /// An entry is a claim, and the test holds the part of it that text can hold: the port's own code uses the name
 /// somewhere besides where it is declared, and no runner names it (an entry a runner has made needless fails).
 const THROUGH: &[(&str, &str, &str)] = &[
+    (
+        "ai/report/book/book_review.rs",
+        "gone_on",
+        "taking a lesson's change back asks it, by changes, which book-review asks",
+    ),
     ("duel/matches/series/player_series.rs", "chance", "judge says it in its words, which match-series asks"),
     ("everywhere.rs", "cos", "a graph is laid out by it, which world-layout asks"),
     ("everywhere.rs", "exp", "Calc raises e by it and the fit weighs by it, which ai-calc and shootout-fit ask"),
