@@ -1841,3 +1841,8 @@ decisions are at the top of each section, each with its date (UTC).
 - **28 December, 22:55 UTC. The release's run falls a third time on the same name in a test** (52401224682, Windows' lint). My mend of 22:30 changed the same line in another function of `neue-ai/tests/swarm.rs`, and I called it mended
   without asking the lint again. r68a's commit has the right one. The next run begins only once the whole lint is green here on its very commit. That commit takes in the Rust work joined meanwhile; the Kotlin app in it is
   7b06017fb5's to the letter, two test files apart.
+- **28 December, 23:20 UTC. The phone's emulator walk fell for want of memory** (52401230969, `QuestionWalkTest`), and is not simply run again. Side by side with 1.3.7's run, the app's live memory climbs by the same 20 MB a cold start in both
+  (41, 60, 80, 108, 126 MB then; 42 to 188 MB now, with two more classes of walks). It is what the tests' own cold start leaves, which the app never does; the count of live screens is 0 or 1 after every walk. So the two newest classes
+  are walked in a process of their own, none is left out, and the walk is made whole again on the release's commit.
+- **The release's commit** is the branch's tip at this entry. Its Kotlin app is 7b06017fb5's to the letter, whose build was green on Android, in the browser and in core before this entry; build-app runs again on the tip all the same, since the
+  release is cut from it.

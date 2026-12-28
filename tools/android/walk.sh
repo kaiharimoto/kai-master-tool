@@ -27,12 +27,30 @@ print(f"{ran} tests ran")
 sys.exit(0 if ran else 1)
 PY
 }
+walked() {
+  rm -rf androidApp/build/outputs/androidTest-results
+  if walk "$@" && ran "$@"; then return 0; fi
+  if grep -q 'Starting 0 tests' walk.log && [ -z "$(adb logcat -d -b crash 2>/dev/null | tr -d '[:space:]')" ]; then
+    echo "No test began and the crash log is empty: the emulator never started the app. Trying once more."
+    [ -n "${GITHUB_STEP_SUMMARY:-}" ] && echo "The walk was run twice: the first time the emulator never started the app." >> "$GITHUB_STEP_SUMMARY"
+    if walk "$@" && ran "$@"; then return 0; fi
+  fi
+  touch smoke-failed
+  return 1
+}
 rm -f smoke-failed
-rm -rf androidApp/build/outputs/androidTest-results
-if walk "$@" && ran "$@"; then exit 0; fi
-if grep -q 'Starting 0 tests' walk.log && [ -z "$(adb logcat -d -b crash 2>/dev/null | tr -d '[:space:]')" ]; then
-  echo "No test began and the crash log is empty: the emulator never started the app. Trying once more."
-  [ -n "${GITHUB_STEP_SUMMARY:-}" ] && echo "The walk was run twice: the first time the emulator never started the app." >> "$GITHUB_STEP_SUMMARY"
-  if walk "$@" && ran "$@"; then exit 0; fi
-fi
-touch smoke-failed
+if [ $# -gt 0 ]; then walked "$@"; exit 0; fi
+# Every walk, in two processes. A walk's cold start leaves the app's state before it behind (MasterToolApplication.dropHoldersForTest:
+# the app itself makes one set a process), about 20 MB of the 192 the emulator's phone allows, and with these two in it the
+# process of the others ran out (28 December 2026). A class of walks not named here is walked with the others.
+of=-Pandroid.testInstrumentationRunnerArguments
+own=com.kaiharimoto.mastertool.BackWalkTest,com.kaiharimoto.mastertool.QuestionWalkTest
+walked "$of.class=$own"
+# Their pictures now, should the second install take the app's folder with it.
+mkdir -p smoke && adb pull /sdcard/Android/data/com.kaiharimoto.mastertool/files/. smoke/ >/dev/null 2>&1
+rm -rf walk-first && mkdir walk-first
+mv androidApp/build/outputs/androidTest-results walk-first/ 2>/dev/null
+mv androidApp/build/reports/androidTests walk-first/ 2>/dev/null
+walked "$of.notClass=$own"
+mkdir -p androidApp/build/outputs/androidTest-results && mv walk-first androidApp/build/outputs/androidTest-results/first
+exit 0
