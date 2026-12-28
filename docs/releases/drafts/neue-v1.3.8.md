@@ -1,4 +1,6 @@
-If you sync, and one of your devices is older than 1.3.7 (computer) or 1.5.13 (phone or tablet), read [the notes of 1.3.7](https://github.com/kaiharimoto/kai-master-tool/releases/tag/neue-v1.3.7) first. With those two or newer on every device, just update.
+If you sync, and one of your devices is older than 1.3.7 (computer) or 1.5.13 (phone or tablet), read the notes of 1.3.7 first: https://github.com/kaiharimoto/kai-master-tool/releases/tag/neue-v1.3.7
+
+With those two or newer on every device, just update.
 
 In short:
 
