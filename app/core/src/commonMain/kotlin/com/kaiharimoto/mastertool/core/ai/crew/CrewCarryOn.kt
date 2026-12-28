@@ -21,11 +21,28 @@ object CrewCarryOn {
     const val NO_CHANGE = 3
     const val CUES_MAX = 40
 
+    /** How long an unattended run waits for a provider that is busy, limited or out of reach before its root is cued again, as a campaign waits. */
+    const val WAIT_MS = 20 * 60_000L
+
+    /** What the root is cued with after such a wait. It is none of the cues that are counted: nothing was asked in vain. */
+    val WAITED: String by lazy { lead("The provider was busy or could not be reached, and your swarm waited for it: carry on where you were.") }
+
+    /** What the panel says while it waits; [at] is the time of day it asks again. */
+    fun waits(at: String): String = "The provider is busy or could not be reached. It is asked again at $at."
+
+    /**
+     * Whether a root's failed answer is waited out: in a run that uses its whole budget unattended, while that lasts, where what went
+     * wrong [passes] by itself. A refused key, no credit left or a request the provider calls wrong does not.
+     */
+    fun waitsOut(profile: RunProfile, passes: Boolean, stopped: Boolean, budgetLeft: Boolean): Boolean =
+        passes && !stopped && budgetLeft && !profile.asksNearEnd
+
     // Why a root's run ended, as its crew's log keeps it (the coordinator, G1): each a sentence, read by kai and by Claude.
     const val DONE = "its work is done: every part and item of its plan is marked done"
     const val STOPPED = "the person stopped it"
     const val FAILED = "its answer ended in an error"
     const val SPENT = "its budget is spent"
+    const val UNREACHED = "its connection was removed while it waited for the provider"
 
     /** What the supervisor remembers of a run's cues: how many, and the work counted at the last one. */
     data class Memo(val cues: Int = 0, val unchanged: Int = 0, val changes: Long = -1)
