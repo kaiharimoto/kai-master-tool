@@ -61,6 +61,14 @@ def run(*words, fails=False):
     return came
 
 
+def not_tried(words):
+    """What this machine would not let be tried: no yes, and no fault of the app's."""
+    picture("not-tried")
+    say(f"NOT TRIED: {words}")
+    print(f"::warning::not tried: {words}", flush=True)
+    sys.exit(0)
+
+
 def until(what, has, seconds=120):
     end = time.monotonic() + seconds
     while time.monotonic() < end:
@@ -103,7 +111,13 @@ Get-ChildItem $places -Recurse -Filter '*.lnk' | ForEach-Object { $shell.CreateS
         return re.findall(r'"NeueMasterTool\.exe","(\d+)"', said)
 
     def ends(self):
-        run("taskkill", "/IM", "NeueMasterTool.exe", fails=True)
+        # By the cross in its own window's bar. `taskkill` without /F also closes a window nobody sees, of the launcher Java puts before
+        # the app: the launcher then ends with an error box of its own and takes the app with it, which never hears that it is to close
+        # (run 52367327101).
+        window = self.window()
+        if not window:
+            fail("the app has no window to close")
+        user.PostMessageW(window[2], 0x10, 0, 0)
 
     def window(self):
         found = []
@@ -196,7 +210,8 @@ class Linux:
         return path.read_text(errors="replace")
 
     def installs(self, file):
-        run(*([] if os.getuid() == 0 else ["sudo"]), "dpkg", "-i", file)
+        # As a person's own tool does it, with what the package asks for.
+        run(*([] if os.getuid() == 0 else ["sudo"]), "apt-get", "install", "-y", "-q", "--allow-downgrades", file.resolve())
 
     def installed(self):
         held = run("dpkg-query", "-W", "-f", "${Status} ${Version}\n", "neue-master-tool", fails=True).stdout
@@ -293,6 +308,8 @@ class Desk:
 
 
 PORT = 47619
+# When nothing more is waited for: the job has 110 minutes, and an update a quarter of an hour.
+BY = time.monotonic() + 80 * 60
 
 
 def version():
@@ -374,6 +391,40 @@ def presses(desk, words, came):
     fail(f"{words} was pressed, and nothing came of it")
 
 
+LIMIT = "https://api.github.com/rate_limit"
+
+
+def github_answers(asks):
+    """How many asks GitHub still allows this machine's address, which on GitHub's own it shares with strangers: waited for until there
+    are `asks`, or not tried. To ask that costs none."""
+    while True:
+        with urllib.request.urlopen(LIMIT, timeout=60) as came:
+            core = json.load(came)["resources"]["core"]
+        if core["remaining"] >= asks:
+            return
+        waits = max(core["reset"] - time.time(), 0) + 5
+        if time.monotonic() + waits > BY:
+            not_tried(f"GitHub allows this machine's address {core['remaining']} more asks, and more only in {waits / 60:.0f} minutes")
+        say(f"GitHub allows this machine's address {core['remaining']} more asks: waited {waits / 60:.0f} minutes for more")
+        time.sleep(waits)
+
+
+def finds(desk, to):
+    """The app's own look at GitHub, which its bar learns of too. Whoever shares the address may have been quicker."""
+    for _ in range(6):
+        github_answers(4)
+        said = desk.calls("desk_update")
+        if "403" not in said and "429" not in said:
+            break
+        say(f"the app says: {said}")
+        time.sleep(20)
+    else:
+        not_tried("GitHub refused the app each time, for the asks of others at this address")
+    say(f"desk_update: {said}")
+    if f"Would install {to}" not in said and not (sys.platform == "linux" and to in said):
+        fail(f"it does not find {to}")
+
+
 def by_press(desk, to):
     # In a small window the bar says "Update" alone; the update's own window names the version.
     install = "Install|Download"
@@ -394,11 +445,52 @@ def by_press(desk, to):
 
 
 def by_desk(desk, to):
-    said = desk.calls("desk_update")
-    say(f"desk_update: {said}")
-    if f"Would install {to}" not in said:
-        fail(f"it does not find {to}")
-    say("desk_update, confirmed: " + desk.calls("desk_update", confirm=True, wait_minutes=5))
+    last = desk.calls("desk_inbox")
+    for _ in range(4):
+        said = desk.calls("desk_update", confirm=True, wait_minutes=5)
+        say(f"desk_update, confirmed: {said}")
+        # It goes on by itself, and says in its inbox why where it does not.
+        end = time.monotonic() + 600
+        while time.monotonic() < end:
+            time.sleep(5)
+            try:
+                told = desk.calls("desk_inbox")
+            except (OSError, ValueError):
+                return  # It closes, for the new one.
+            why = re.findall(r"Not installed[^\n]*", told)
+            if why and told != last:
+                last = told
+                say(f"its inbox: {why[-1]}")
+                break
+        else:
+            fail("desk_update did nothing in ten minutes")
+        if "403" not in why[-1] and "429" not in why[-1]:
+            fail("it did not install")
+        github_answers(4)
+    not_tried("GitHub refused the app each time, for the asks of others at this address")
+
+
+def over_an_open_app(old, deck):
+    """Windows alone: an installer run by hand over the open app, as the release's page tells whom an update left with the old version.
+    The older one, since the newer is there. Whoever does so may lose nothing, and what the app did is said."""
+    HERE.starts()
+    until("the app is open", lambda: HERE.window() and version(), 120)
+    time.sleep(10)
+    began = time.monotonic()
+    try:
+        ended = subprocess.run(["msiexec", "/i", str(old), "/quiet", "/norestart"], timeout=300).returncode
+    except subprocess.TimeoutExpired:
+        ended = "nothing in five minutes"
+    picture("6-an-installer-over-it")
+    tail = HERE.read(HERE.data / "logs/neue.log").splitlines()[-3:]
+    said = "closed itself, and its log says so" if any(re.match(r"\S+ \S+\s+closed", line) for line in tail) else "did not say that it closed"
+    say(f"an installer run over the open app: ended with {ended} after {time.monotonic() - began:.0f} s; the app {said}; "
+        f"open still: {bool(HERE.running())}; installed: {HERE.installed()}")
+    if HERE.running():
+        run("taskkill", "/F", "/IM", "NeueMasterTool.exe", fails=True)
+        time.sleep(3)
+    if kept() != (deck, "ok"):
+        fail(f"the decks were {deck} and are {kept()}")
 
 
 def main():
@@ -425,6 +517,7 @@ def main():
     say(f"{old} installed, opened on a made-up deck, its server open")
     picture("1-the-older-app")
     desk = Desk()
+    finds(desk, asked.to)
     if asked.road == "press":
         by_press(desk, asked.to)
     else:
@@ -463,6 +556,8 @@ def main():
     closes()
     say(f"{old} to {asked.to} by its own updater ({asked.road}): {asked.to} alone is installed, it opened again{'' if WINDOWS or MAC else ' when it was opened'}, "
         "its backup of before is there, the deck and the file are as they were")
+    if WINDOWS and asked.road == "press":
+        over_an_open_app(asked.old.resolve(), deck)
 
 
 if __name__ == "__main__":
