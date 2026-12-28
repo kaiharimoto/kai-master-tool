@@ -2,6 +2,8 @@ If you sync, and one of your devices is older than 1.3.7 (computer) or 1.5.13 (p
 
 With those two or newer on every device, just update.
 
+On Windows, if your user folder's name has a letter with an accent, or letters of another script: this one update may not finish by itself. If Neue doesn't open again, open it by its icon. If it is still the old version, run the installer from this page. From 1.3.8 on, updates work there.
+
 In short:
 
 - Your work is kept when Neue closes: a deck you didn't save, and what you had half written to Ai.
