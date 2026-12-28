@@ -2,7 +2,7 @@ If you sync, and one of your devices is older than 1.3.7 (computer) or 1.5.13 (p
 
 With those two or newer on every device, just update.
 
-On Windows, if your user folder's name has a letter with an accent, or letters of another script: this one update may not finish by itself. If Neue doesn't open again, open it by its icon. If it is still the old version, run the installer from this page. From 1.3.8 on, updates work there.
+On Windows, if your user folder's name has a letter with an accent, or letters of another script: this one update may not finish by itself. If Neue doesn't open again, open it by its icon. If it is still the old version, close Neue and run the installer from this page. From 1.3.8 on, updates work there.
 
 In short:
 
@@ -24,6 +24,7 @@ Everything that is new follows, part by part.
 - The deck you asked for last is the one that opens. Before, one asked for earlier could take its place a moment later.
 - A backup with a file this computer can't write is restored all the same, and the note names what was left out. When the disk is full, it stops and says so.
 - When you restore a backup, what you had changed in the open deck and not saved is first kept in the backup called *Before restoring*. The restored deck is the one that opens.
+- A deck you open or change while a backup is being restored no longer takes the restored one's place. The restored deck stays, and *Undo* brings your change back.
 - A presentation you put back from a backup stays as the backup had it. Before, a change to it that the disk had just refused could be written over it later, without a word. That change isn't lost: *Undo* brings it back where the presentation is open, and otherwise it is kept beside it as a copy. The note after the restore says which.
 - The weekly backup is made again after a clock that ran ahead is put right.
 - Restoring a backup, and the first sync with a new place, are several times faster on a slow drive.
