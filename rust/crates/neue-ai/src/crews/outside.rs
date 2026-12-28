@@ -21,6 +21,8 @@ const DESK: &str = "@desk";
 const UNKNOWN: &str = "@unknown";
 /// The record's key for what every task of it is to be read as having read: its record did not read as it was deleted.
 const ALL: &str = "@all";
+/// The folder of the conversations' own files.
+const SESSIONS: &str = "sessions";
 
 /// Told of every outside read as it is recorded: Heavy Swarm puts it on the unit's draft at once.
 pub type OnTaint = Box<dyn Fn(&str, &[String]) + Send + Sync>;
@@ -163,7 +165,7 @@ impl Outside {
 
     /// Whether it is there to be opened. One that was deleted is again, when it comes from another device or a backup.
     pub(super) fn is_kept(&self, conversation: &str) -> bool {
-        self.files.size(&format!("sessions/{}.json", ai_memory::safe_id(conversation))).is_some()
+        self.files.size(&format!("{SESSIONS}/{}.json", ai_memory::safe_id(conversation))).is_some()
     }
 
     /// Whether it was deleted in this run of the app, and has not come back.
@@ -175,6 +177,11 @@ impl Outside {
     /// the middle of a step writes as the reader it is.
     pub(super) fn ends(&self, conversation: &str) {
         let _turn = held(&self.turn);
+        self.is_over(conversation);
+    }
+
+    /// The same, its turn taken already.
+    fn is_over(&self, conversation: &str) {
         let was =
             self.read(conversation).unwrap_or_else(|| vec![(ALL.to_string(), vec![taint::UNREADABLE.to_string()])]);
         let mut unwritten = held(&self.unwritten);
@@ -184,12 +191,17 @@ impl Outside {
         held(&self.here).remove(conversation);
     }
 
-    /// Everything is forgotten: every conversation known of, and `more`, is ended as a deleted one is.
+    /// Everything is forgotten: every conversation known of, and `more`, is ended as a deleted one is. The conversations' own
+    /// files go here too, before anybody else has a turn: while one is still there its conversation counts as kept, and its record
+    /// would be written after all.
     pub(super) fn all_end(&self, more: impl IntoIterator<Item = String>) {
+        let _turn = held(&self.turn);
         let mut all: BTreeSet<String> = more.into_iter().collect();
+        all.extend(self.files.list(SESSIONS).iter().filter_map(|name| name.strip_suffix(".json")).map(str::to_string));
         all.extend(held(&self.here).iter().cloned());
         all.extend(held(&self.unwritten).keys().cloned());
-        all.iter().for_each(|conversation| self.ends(conversation));
+        all.iter().for_each(|conversation| self.is_over(conversation));
+        self.files.remove_folder(SESSIONS);
     }
 
     /// `begunHere(conversation)`: marked, and in its record, which every later run reads. Nothing of one that is gone by now.
