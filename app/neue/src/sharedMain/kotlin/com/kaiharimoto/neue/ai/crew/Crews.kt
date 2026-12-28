@@ -704,16 +704,17 @@ class Crews(private val ai: AiState) {
             shown.clear()
         }
         val all = synchronized(engines) {
-            engines.values.toList().also {
+            engines.toMap().also {
                 engines.clear()
                 profiles.clear()
             }
         }
-        all.forEach { e ->
+        all.values.forEach { e ->
             e.close()
             work.launch { e.cancelAll() }
         }
         synchronized(full) { full.clear() }
+        reviews.forget(all.keys)
         schedules.forgetHere()
         writer.launch { repeat(2) { runCatching { SyncStores.empty(File(ai.files.root, CrewLog.FOLDER)) } } }
     }

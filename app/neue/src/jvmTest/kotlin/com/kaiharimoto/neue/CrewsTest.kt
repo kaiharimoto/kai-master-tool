@@ -685,6 +685,31 @@ class CrewsTest {
     }
 
     /**
+     * Everything forgotten while an agent is in the middle of a step, and a moment after a conversation was begun: neither puts a
+     * record of itself back, with the pages it read in it (B1361). The agent stays the reader it is.
+     */
+    @Test
+    fun whatIsForgottenPutsNoRecordBack() = runBlocking {
+        val h = TestHolders.make(scope)
+        val reviews = h.ai.crews.reviews
+        val (was, new, after) = listOf("was", "new", "after").map { "s-forgotten-$it-" + UUID.randomUUID() }
+        fun record(of: String) = File(h.ai.files.root, "${CrewLog.FOLDER}/$of/outside.json")
+        reviews.begunHere(was)
+        reviews.taint(was, "t1", listOf("web: made-up page 1"))
+        reviews.markHere(new)
+        assertTrue(record(was).isFile)
+        h.ai.forgetEverything()
+        h.ai.crews.written().join()
+        assertTrue(!record(was).exists())
+        reviews.taint(was, "t1", listOf("web: made-up page 2"))
+        reviews.begunHere(new)
+        assertTrue(!record(was).parentFile.exists() && !record(new).parentFile.exists(), "neither is back")
+        assertEquals(listOf("web: made-up page 1", "web: made-up page 2"), reviews.outsideOf(was, "t1"))
+        reviews.begunHere(after)
+        assertTrue(record(after).isFile, "one begun after it has its own")
+    }
+
+    /**
      * The review of 933f74b3: a schedule whose brief or profile changed on another device stops running here until the
      * person confirms it again on its full card; then it runs.
      */
