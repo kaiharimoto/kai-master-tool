@@ -17,7 +17,7 @@ Kotlin app and in the Rust one, most serious first. It is brought up to date wit
 
 Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 
-**In the Rust app: 45.** The row of each says the rest, and why some wait on purpose.
+**In the Rust app: 46.** The row of each says the rest, and why some wait on purpose.
 
 *Serious*
 
@@ -27,6 +27,7 @@ Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 *Middling*
 
 - **B1333** Ai's `undo` takes back the last step of the deck whoever made it, and answers only how many
+- **B1381** *Forget everything* leaves a Fine Tuning review that waits for its answer, and the notes as they were before a run still under way, in the open app
 - **B904** A mark in a guide that is taken out just after it was sent can come back, when the other device changes marks of that guide in the same moments (once in 158 rounds of…
 - **B1005** A device put back to an older copy of itself, whose clock is also far behind (a year, in the plays), can lose a setting it changes afterwards
 - **B1009** A version of a deck, or of another whole file, is lost with no copy kept where one device's clock was ahead of the others'
@@ -175,6 +176,7 @@ These give a wrong answer, or stop one piece of work, and someone would notice.
 | No. | What happens | Where | Fixed? |
 | --- | --- | --- | --- |
 | B1333 | Ai's `undo` takes back the last step of the deck whoever made it, and answers only how many. Asked to take back its own change after the person has edited the deck, it takes the person's, and neither is told which. Redo has it. Found by reading. | `neue/ai/AiDeckTools.kt` (`undo`); Rust `tools/edits.rs` | Open in both |
+| B1381 | *Forget everything* leaves a Fine Tuning review that waits for its answer, and the notes as they were before a run still under way, in the open app. *Undo all* there writes the notes back that were just forgotten: by the person's own click alone, and only until the app closes. Found by reading. | `neue/ai/AiState.kt` (`review`, `reviewBefore`, `reviewsUnder`), `AiTuning.kt` (`tuneBefore`); Rust `neue-pages/src/ai/state.rs`, `review.rs` | Open in both |
 | B1190 | With a phone paired and Ai on, sync never comes to rest. After every sync the desk writes `ai/mail/desk/feed.json` anew: its signature is another each time though nothing in it changed, and with a Heavy Swarm campaign its hour too, and each page of the journal. So the next sync always sends (seen in 1.3.6 and in 1.3.7's tree: "3 sent" at each press of Sync now). On Google Drive it is not small: each device looks every 20 seconds whether another's list has changed, and syncs whole where it has. The desk's list changes at each of its syncs, the other takes that in and writes its own, and that wakes the desk. Counted with the app's own engine and its own rule for looking, two devices open for an hour, nothing changed by anybody: 180 whole syncs on each and 182 files in the store, against 22 and 21 and 4 files where the feed is let be. In a folder and on WebDAV a whole sync comes every three minutes in any case, and leaves its files. It stops where the other device is closed or in the background. To mend: write the feed and a page only where what they say is other than what stands sealed there, its hour left out. | `remote/RemoteMailDesk.kt`; `neue-ai/src/remote/mail_desk.rs` | Mended in both: what a phone is shown is sealed and written only where it says something else, and is looked at before each quiet look, so that a phone still hears of a crew's end at its next one. Counted over an hour with a phone paired: 20 to 25 whole syncs, where there were 180 |
 | B506 | On a desk the Duel Companion always says "The saved match could not be opened", and the match is lost as the app closes: nothing gives it its file. | `neue-app/src/main.rs` | Rust only. Mended on hunt/platform |
 | B507 | On a tablet with a mouse, every click counts as two, so one left click on a card in the pool or the deck does what a double-click does. Android tells a press twice, to two listeners, and both are handed on. Read from the libraries' code; the preview's walk uses no mouse. | `neue-android/src/shell.rs` (`mouse`) | Rust only. Mended on hunt/platform, not run on a device |
