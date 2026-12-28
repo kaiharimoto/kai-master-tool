@@ -333,7 +333,7 @@ class NeueSyncLocal internal constructor(
                 val talk = conversation(path)
                 val put = withContext(Dispatchers.IO) {
                     replaced(path) {
-                        val free = talk == null || bytes == null || withContext(Dispatchers.Main) { h.ai.cameElsewhere(talk, bytes) }
+                        val free = bytes == null || withContext(Dispatchers.Main) { mayTake(path, target, talk, bytes) }
                         written = free && write(target, bytes)
                     }
                 }
@@ -354,6 +354,23 @@ class NeueSyncLocal internal constructor(
         if (path.startsWith("prefs/") || path.startsWith(WEBS)) h.kept()
         if (isFile(path)) place(path).let { (root, rel) -> if (bytes == null) names.gone(root, rel) else names.made(root, rel) }
         return true
+    }
+
+    /**
+     * Whether what came may take the place of [target]: what is open on a page is put on the screen as it came, now and not once the
+     * sync has ended, or the next edit there would be made on the old one and written over it. False where words here have not
+     * been saved yet: it is offered again.
+     */
+    private fun mayTake(path: String, target: File, talk: String?, bytes: ByteArray): Boolean {
+        fun words() = bytes.decodeToString()
+        fun of(folder: String) = path.removePrefix(folder).takeIf { it != path && it.endsWith(".json") && '/' !in it }?.removeSuffix(".json")
+        return when {
+            talk != null -> h.ai.cameElsewhere(talk, bytes)
+            path.startsWith("present/") -> !h.presentStarted || of("present/")?.let { h.present.cameElsewhere(it, words()) } ?: true
+            path.startsWith("duel/replays/") -> !h.duelStarted || of("duel/replays/")?.let { h.duel.replayer.cameElsewhere(it, words()) } ?: true
+            path.startsWith("world/") || path.startsWith("${FxPaths.FOLDER}/") -> !h.worldStarted || h.world.cameElsewhere(target, words())
+            else -> true
+        }
     }
 
     /** The name of the conversation [path] keeps, as its file has it; null for anything else. */

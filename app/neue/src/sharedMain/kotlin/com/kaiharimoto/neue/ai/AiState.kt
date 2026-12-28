@@ -9,6 +9,7 @@ import com.kaiharimoto.neue.ai.crew.CrewProposal
 import com.kaiharimoto.mastertool.core.ai.crew.RunProfile
 import com.kaiharimoto.mastertool.core.ai.CrewTools
 import com.kaiharimoto.mastertool.core.ai.ClaudeTools
+import com.kaiharimoto.mastertool.core.ai.crew.Assumptions
 import com.kaiharimoto.mastertool.core.ai.crew.CrewCarryOn
 import com.kaiharimoto.mastertool.core.ai.crew.CrewEntry
 import com.kaiharimoto.mastertool.core.ai.crew.KnowledgeReach
@@ -75,6 +76,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
@@ -434,6 +436,9 @@ class AiState(internal val h: NeueHolders) {
 
     /** Whether the empty conversation has winked hello yet, this run. */
     internal var greeted = false
+
+    /** What the last answer ended in passes by itself: the provider busy, limited or out of reach ([StudyRetry], as a study judges it). */
+    internal var passes = false
 
     /** Stop was pressed: the turn's end is a sad face, not a done one. */
     internal var stopping = false
@@ -1213,7 +1218,9 @@ class AiState(internal val h: NeueHolders) {
         confirm = c
         h.neue.update { it.copy(ai = it.ai.copy(panelOpen = true)) }
         try {
-            c.answer.await()
+            val yes = stands { c.answer.await() }
+            lapsed = c.takeIf { yes == null }
+            yes == true
         } finally {
             if (confirm === c) confirm = null
         }
@@ -1238,12 +1245,28 @@ class AiState(internal val h: NeueHolders) {
         focusTick++
     }
 
-    suspend fun ask(q: Question): String {
+    /** The last card asked, where nobody answered it in the time it had ([stands]): it was taken for no. */
+    internal var lapsed: Confirm? = null
+
+    /** How long a question of an unattended run stands; a test's is shorter. */
+    internal var standsMs = Assumptions.STANDS_MS
+
+    /**
+     * [answer], waited for: as long as it takes, and in an unattended run's own conversation no longer than [standsMs], or one question
+     * would hold the whole night. Null where nobody came.
+     */
+    private suspend fun <T : Any> stands(answer: suspend () -> T): T? {
+        val run = session?.id?.takeIf { crews.budgeted(it) != null }
+        return if (run == null || crews.profileOf(run)?.asksNearEnd != false) answer() else withTimeoutOrNull(standsMs) { answer() }
+    }
+
+    /** The person's words; null where nobody answered in the time it had ([stands]). */
+    suspend fun ask(q: Question): String? {
         question = q
         // At the duel table the question stands in the log's foot, not the side panel (1.0.80).
         if (session?.mode != AiSession.MODE_DUEL || h.neue.page != com.kaiharimoto.neue.Page.DUEL) h.neue.update { it.copy(ai = it.ai.copy(panelOpen = true)) }
         return try {
-            q.answer.await()
+            stands { q.answer.await() }
         } finally {
             keepUnsent(q)
             if (question === q) question = null

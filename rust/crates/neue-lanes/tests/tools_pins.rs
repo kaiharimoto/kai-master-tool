@@ -15,11 +15,11 @@ const AI: &str = "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai";
 
 /// What was ported from it, a Kotlin file, and its sum.
 const PINS: &[(&str, &str, &str)] = &[
-    ("tools (policy, mod)", "AiHost.kt", "7bb90a15547e3005303bb14e672cb0aa77cfb22b3ca28aaf6c9fb95ebc4f258e"),
+    ("tools (policy, mod)", "AiHost.kt", "48af27e48b73ae5eb60044ae8a5e4a223e831599a4eb1423f4e93d93310db43c"),
     (
         "tools (decks, edits, settings)",
         "AiDeckTools.kt",
-        "d5a7cc00266f99da69b934ce336a982a3575a1e0f6126fb7e7e5683cc3db679f",
+        "ff782da578afc4cab457ed9072948326a38dcf7f2cbc57a272afcf5c6fa68821",
     ),
     ("tools::webs", "AiWebs.kt", "49d5bef26de7f0c26e0e8efecc2f093b7dee47c6b0b5f242521cb06a5acf93bd"),
     ("study::shelf", "course/ReplayShelf.kt", "87afa5d9270232eca9411e0c2dbc95661a611e3e29110ae5b58bc053602f3a89"),

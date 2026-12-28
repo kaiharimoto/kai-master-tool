@@ -25,8 +25,8 @@ COPY = "Reed copy"
 
 
 def row(name):
-    """A deck's row, which a reader of the screen may have in one with its counts and its day."""
-    return re.escape(name) + r"(\s+\d.*)?"
+    """A deck's row, which a reader of the screen may have in one with its counts and its day, and that it is on the builder (run 52382855461)."""
+    return re.escape(name) + r"(\s+(On the builder|\d).*)?"
 
 
 class Walk:

@@ -465,6 +465,10 @@ impl page::Engine for Runs {
         self.crews.shown(conversation)
     }
 
+    fn waits(&self, conversation: &str) -> Option<i64> {
+        self.crews.waits(conversation)
+    }
+
     fn used(&self, conversation: &str) -> Option<f64> {
         self.crews.budgeted(conversation)?.shown_used()
     }

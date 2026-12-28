@@ -3,6 +3,7 @@ package com.kaiharimoto.neue.ai
 import com.kaiharimoto.mastertool.core.ai.AiSession
 import com.kaiharimoto.mastertool.core.ai.Role
 import com.kaiharimoto.mastertool.core.ai.crew.CrewCarryOn
+import com.kaiharimoto.mastertool.core.ai.crew.CrewEngine
 import com.kaiharimoto.mastertool.core.ai.crew.Schedules
 import com.kaiharimoto.mastertool.core.ai.crew.CrewWrite
 import com.kaiharimoto.mastertool.core.operator.ChannelThread
@@ -27,11 +28,16 @@ internal fun AiState.carryOn(runSession: String): String? {
     val engine = crews.budgeted(runSession) ?: return CrewCarryOn.DONE
     val s = session?.takeIf { it.id == runSession } ?: return "its conversation was no longer the one in the panel"
     val profile = crews.profileOf(runSession)?.sanitised() ?: return CrewCarryOn.DONE
+    val left = !engine.ended && engine.limited == null
+    if (problem != null && CrewCarryOn.waitsOut(profile, passes, stopping, left)) {
+        waitsOut(runSession, engine)
+        return null
+    }
     val next = CrewCarryOn.next(
         parts = profile.parts,
         plan = todos,
         outOfSteps = cutShort,
-        budgetLeft = !engine.ended && engine.limited == null,
+        budgetLeft = left,
         stopped = stopping,
         failed = problem != null,
         changes = workDone(s),
@@ -56,6 +62,39 @@ internal fun AiState.carryOn(runSession: String): String? {
                 } else crews.rootDone(runSession, "the supervisor's cue could not be sent")
             }
             null
+        }
+    }
+}
+
+/**
+ * [conversation]'s root cued again once its provider had time to come back; what the person writes there meanwhile is answered at
+ * once, and that answer's end decides anew. Over before that at a Stop, where its budget is spent, and where its connection is gone.
+ */
+private fun AiState.waitsOut(conversation: String, engine: CrewEngine) {
+    val look = Any()
+    val until = System.currentTimeMillis() + crews.waitMs
+    crews.looks[conversation] = look
+    crews.waits[conversation] = until
+    DiagnosticLog.event("crew $conversation: its provider is busy or out of reach; the root is cued again in ${crews.waitMs / 60_000} minutes")
+    scope.launch {
+        var waited = 0L
+        // not ambient: one wait for a provider, of an unattended run; it ends with the time it has, or at a Stop.
+        while (waited < crews.waitMs && System.currentTimeMillis() < until) {
+            val step = minOf(CUE_DELAY_MS, crews.waitMs)
+            delay(step)
+            waited += step
+            if (crews.looks[conversation] !== look) return@launch
+            val on = session?.takeIf { it.id == conversation }?.connection
+            when {
+                engine.limited != null -> return@launch crews.rootDone(conversation, CrewCarryOn.SPENT)
+                on != null && prefs.connections.none { it.id == on } -> return@launch crews.rootDone(conversation, CrewCarryOn.UNREACHED)
+            }
+        }
+        crews.waits.remove(conversation)
+        looks(conversation) { there ->
+            if (!there) crews.rootDone(conversation, "the supervisor's cue found the crew stopped or another conversation open")
+            else if (cued(conversation, CrewCarryOn.WAITED)) DiagnosticLog.event("crew $conversation: the supervisor cued its root after the wait")
+            else crews.rootDone(conversation, "the supervisor's cue could not be sent")
         }
     }
 }

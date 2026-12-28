@@ -184,15 +184,10 @@ refusal is journalled.
   count. The scheduler stops starting writing units once the backlog passes `Campaign.keepBacklog` (default 40) and
   spends the lanes on engine units, which need no model. The progress chapter says "the advisor is waiting on
   <connection>; N drafts wait".
-- **When too many drafts wait for the person** (kai, 25 December 2026; `ForReview`), the campaign waits for them: with 20 of
-  its drafts held, whatever held each (a gate, an advisor, or an outside read with one maker's advisors), nothing that asks a
-  model starts: no unit, planner, advisor or exam sitting, on any lane, a unit queued before a restart included.
-  - What is under way ends and is kept as always, and a draft it leaves waits for the advisor. The engine's own checks go on.
-    A cycle that begins meanwhile has no planner: the next one asks it.
-  - It is read from the drafts at each tick and is no `PAUSED`: the campaign goes on by itself once fewer than 20 are held,
-    and the person's Keep or Undo lands while it waits. **Nothing is ever kept or thrown away to get there.** Drafts that
-    wait for the advisor count against `keepBacklog` alone. A campaign of another desk or one the person paused stays as it
-    is, and a unit started by hand is of no campaign.
+- **When many drafts wait for the person** (`ForReview`), the campaign says so and goes on (kai, 28 December 2026; from 25
+  December it had stood still at 20). Nothing is held back by it, and **nothing is ever kept or thrown away for it**. Drafts
+  that wait for the advisor count against `keepBacklog` alone. What keeps a night from writing the same thing again is a
+  part's rest (§7.5).
   - It says "Waiting for you: 20 drafts to review" on its page, in the phone's feed, `desk_runs` and `desk_digest`. The log's
     `review-waits` and `review-over` mark a spell, so its one quiet note comes once a spell and not again after a restart.
 
@@ -519,6 +514,20 @@ off what the advisor keeps rejecting.
   goes; they never change a rating.
 - **The planner's proposals** enter as units with the allocation's own gain × 1.5, capped at a third of the lanes (§8).
 - **A paused class** (§5.8) halves the gain of the parts that produce it.
+- **What is written and waits counts as work on its part** (kai, 28 December 2026; `Rests`). Each draft held for the person or
+  waiting for the advisor diminishes its part as a queued unit does. The planner is given the counts, and a unit's brief lists
+  what its part's drafts already hold. A draft that read outside the app is named there by its cards alone.
+- **A part that goes round in circles rests.** It has had three writing units, and the last two brought nothing new: nothing
+  drafted, everything refused or undone, or only what an earlier draft of the campaign says already (the same kind and
+  opponent, four cards of five; for anything but a line, half the title's words too). New work held for the person is new.
+  - Code counts it from the log, the drafts and the journal, never from a model's words. The log gets a `rests` line and one
+    quiet note is shown. The part's lanes go to the others, and the engine's checks of it go on.
+  - It is taken up again, with a `wakes` line, when the person keeps or takes back one of its drafts, marks it or presses
+    Go on, or when the deck or its field changes. An entry or the guide edited by hand does not wake it. The campaign's line in
+    Settings and on the phone names the parts at rest and says what wakes one (`Rests.page`).
+  - Where every part rests, those marked Enough left out, the campaign says so and is not paused. No planner is asked. Each part gets one unit as the next
+    cycle begins, and then one a day.
+  - Three units in a row that failed for another reason rest their part for an hour, with no line of its own.
 - **Measuring units are in the same sum.** A `series` or `teach-back` has a yield in range narrowed per hour, so the
   swarm measures when not knowing costs more than not writing.
 
@@ -640,8 +649,9 @@ parts are all gap at weight 1, so they draw the work by themselves; as they fill
   never run during a sitting; busy, they are skipped until next time.
 - **G10 stays as §5.3 has it.** No unit runs `DecisionCheck` or `RulingCheck` yet, so a unit's write of a decision or a
   ruling is refused when it is written, with why, rather than drafted for G10 to refuse.
-- **A unit that could never run pauses its campaign**, with the reason in its log: its crew refused to start it, or the
-  provider answered 400 or 404 (`CampaignDecisions.pauses`).
+- **A unit that could never run on its connection goes on with the next** (B1378): its crew refused to start it, or the
+  provider answered 400 or 404 (`CampaignDecisions.pauses`). That connection is passed over for a while, as one out is. With
+  no other left in the order that has not refused the same unit since the last Go on, the campaign pauses, with the reason in its log and a note that names the connection.
 - **G8 reads the campaign's own deck** from its file (a hand campaign: the deck it is named for), never the draft's word.
 - A second advisor of the writer's own make and family is marked same-model, and a phone's agreement is checked and
   written under the journal's lock.

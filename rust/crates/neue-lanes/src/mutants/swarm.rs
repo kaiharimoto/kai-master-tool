@@ -11,6 +11,7 @@ const CAMPAIGN: &str = "crates/neue-core/src/ai/swarm/campaign.rs";
 const DECISIONS: &str = "crates/neue-core/src/ai/swarm/campaign_decisions.rs";
 const EFFECTS: &str = "crates/neue-core/src/ai/swarm/effects_plan.rs";
 const EXAM: &str = "crates/neue-core/src/ai/swarm/measure/sealed_exam.rs";
+const RESTS: &str = "crates/neue-core/src/ai/swarm/rests.rs";
 const FAILOVER: &str = "crates/neue-core/src/ai/swarm/failover.rs";
 const GATES: &str = "crates/neue-core/src/ai/swarm/measure/gate_ledger.rs";
 const LOG: &str = "crates/neue-core/src/ai/swarm/campaign_log.rs";
@@ -873,5 +874,75 @@ pub const MUTANTS: &[Mutant] = &[
         from: r#"p == "NONE" || labelled"#,
         to: "labelled",
         what: "a pick of none unread",
+    },
+    Mutant {
+        lane: "swarm-rate",
+        file: RESTS,
+        from: "last.iter().take(ROUND).all(",
+        to: "last.iter().all(",
+        what: "a part that had one new thing in three never rests",
+    },
+    Mutant {
+        lane: "swarm-rate",
+        file: RESTS,
+        from: "if !(x.is_empty() && y.is_empty()) && jaccard(&x, &y) < ALIKE {",
+        to: "if jaccard(&x, &y) < 0.0 {",
+        what: "entries with other cards taken for one",
+    },
+    Mutant {
+        lane: "swarm-rate",
+        file: RESTS,
+        from: "(a.kind == Kind::Line && !x.is_empty()) || jaccard",
+        to: "(!x.is_empty()) || jaccard",
+        what: "two lessons on one card taken for one",
+    },
+    Mutant {
+        lane: "swarm-rate",
+        file: RESTS,
+        from: "            || e.kind == kinds::RESUMED\n",
+        to: "",
+        what: "Go on wakes nothing",
+    },
+    Mutant {
+        lane: "swarm-rate",
+        file: RESTS,
+        from: "state(at) == KEPT || (state(at) == HELD && new(*at))",
+        to: "state(at) == KEPT",
+        what: "new work held for the person taken for none",
+    },
+    Mutant {
+        lane: "swarm-rate",
+        file: RESTS,
+        from: "let what = if d.outside_sourced() {",
+        to: "let what = if false {",
+        what: "words read outside the app shown to a unit that read nothing there",
+    },
+    Mutant {
+        lane: "swarm-rate",
+        file: RESTS,
+        from: "e.reverses.is_some() && its.contains",
+        to: "its.contains",
+        what: "the advisor's own word taken for the person's",
+    },
+    Mutant {
+        lane: "swarm-rate",
+        file: RESTS,
+        from: "Some(e) if !l.print.is_empty() && e.target != l.print",
+        to: "Some(e) if e.target != l.print",
+        what: "a deck that could not be read taken for another",
+    },
+    Mutant {
+        lane: "swarm-rate",
+        file: RESTS,
+        from: "last.map_or(cycle > rests,",
+        to: "last.map_or(true,",
+        what: "a part looked at again before the next cycle",
+    },
+    Mutant {
+        lane: "swarm-rate",
+        file: ALLOC,
+        from: "!rests && self.runnable",
+        to: "self.runnable",
+        what: "a part at rest written for",
     },
 ];

@@ -563,3 +563,14 @@ to the card's right half now, and a swipe that takes nothing ends the app. *Back
 **The folder lent to sync, in use after the switch** (`tools/rewrite/switch-folder.py`, called by `switch-android-keeps.sh`). A made-up PC's deck is laid in the folder before the old app is given it, and another once the new app is there. *Sync now* has to say
 "Synced at", both decks have to be in the library, and a deck made on the phone, by *Duplicate*, has to be in the folder by its name and with its cards. It presses and reads by `day_six.py`. Tried on the stand-in, on no emulator yet. Day 6's own walk on a phone
 (52373754405) had the old app sync with such a folder and all four decks in the new one, and stopped before the new one's *Sync now*.
+
+**Android 16's walk once more** (52379543805, at 68e999c23). One red, at the same step: the app's card stood in the middle, the launcher took the finger three times, and the card stayed. Nothing of the app's was wrong. That a quick flick is too little on a slow
+emulator is a guess. The finger is longer and slower now, the third try carries the card up in steps, and each try that takes nothing leaves a picture (`12c-after-finger-*.png`). No emulator has run it. On 16 the words were seen kept in the conversation once
+(52365141491); that they are on the page again was seen on 13 alone.
+
+**Day 6, the third run** (52380589654). *Phone*: green, nothing left untried; the new app's *Sync now* brought the deck a made-up PC laid in the folder. *Tablet*: one red, the walk's: at line 6 it pressed the last "More" on the screen, which is Ai's panel's there, and
+found no Import. The topmost "More" is the builder's; `day_six.py` is r76b's. "One file could not be read … in ai", on both, is the made-up folder's `ai/feedback.jsonl`, whose one line is of a made-up kind: Kotlin passes it by too. *The switch* with the folder check
+in it is 52382855461; its arm Mac got no machine from GitHub.
+
+**The switch with the folder in use** (52382855461, Android 14): the folder syncs both ways, by the pictures and the folder itself, and R8's table says so. Its one red was the check's: the deck on the builder has "On the builder" between its name and its counts, and
+the check knew no such row. It does now; no emulator has run it since. Everything else of the Android half held, nothing left untried.

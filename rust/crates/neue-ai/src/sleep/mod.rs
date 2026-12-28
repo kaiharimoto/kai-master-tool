@@ -302,6 +302,10 @@ impl Sleep {
     /// What a decision changed of the brain, each store that did.
     fn write(&self, deck: &str, before: &BrainView, after: &BrainView) -> Result<(), String> {
         let files = &self.0.files;
+        // First, since it alone can say that another hand was before it: then nothing is written.
+        if after.book != before.book {
+            self.0.home.save(&before.book, &after.book)?.then_some(()).ok_or(MOVED)?;
+        }
         // A distil's guide is written beside the marks and forwards it goes with, or they would point at entries the guide
         // never held, and every later Keep would be refused.
         if after.guide != before.guide {
@@ -312,9 +316,6 @@ impl Sleep {
         }
         if after.ledger != before.ledger {
             files.write(&ledger::path(deck), Some(&ledger::write(&after.ledger).map_err(|why| why.what)?))?;
-        }
-        if after.book != before.book {
-            self.0.home.save(&before.book, &after.book)?.then_some(()).ok_or(MOVED)?;
         }
         if after.marks != before.marks {
             files.write(&sleep::marks_path(deck), Some(&sleep::write_marks(&after.marks)?))?;

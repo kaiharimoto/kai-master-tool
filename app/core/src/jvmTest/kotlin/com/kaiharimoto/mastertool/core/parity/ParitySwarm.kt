@@ -24,6 +24,7 @@ import com.kaiharimoto.mastertool.core.ai.swarm.ForReview
 import com.kaiharimoto.mastertool.core.ai.swarm.GapBoard
 import com.kaiharimoto.mastertool.core.ai.swarm.Handover
 import com.kaiharimoto.mastertool.core.ai.swarm.PlanAdmit
+import com.kaiharimoto.mastertool.core.ai.swarm.Rests
 import com.kaiharimoto.mastertool.core.ai.swarm.QuietHours
 import com.kaiharimoto.mastertool.core.ai.swarm.RouteStep
 import com.kaiharimoto.mastertool.core.ai.swarm.StartOrders
@@ -35,8 +36,10 @@ import com.kaiharimoto.mastertool.core.ai.swarm.UnitView
 import com.kaiharimoto.mastertool.core.ai.swarm.WarnLine
 import com.kaiharimoto.mastertool.core.ai.swarm.keep.Draft
 import com.kaiharimoto.mastertool.core.ai.swarm.keep.DraftCodec
+import com.kaiharimoto.mastertool.core.ai.swarm.keep.DraftState
 import com.kaiharimoto.mastertool.core.ai.swarm.keep.JournalEntry
 import com.kaiharimoto.mastertool.core.ai.swarm.keep.JournalOutcome
+import com.kaiharimoto.mastertool.core.ai.swarm.keep.KeepJournal
 import com.kaiharimoto.mastertool.core.ai.swarm.keep.KeeperVerdict
 import com.kaiharimoto.mastertool.core.ai.swarm.measure.GateEntry
 import com.kaiharimoto.mastertool.core.ai.swarm.measure.GateLedger
@@ -257,7 +260,7 @@ internal object ParitySwarm {
         for (k in 0..4) c.ask("backlog", { put("drafts", strs(drafts.take(k))) }, Backlog.waiting(read.take(k)).let { n -> list(n, Backlog.words(n, "a"), Backlog.writingAllowed(n, Campaign("c", deck = "d", keepBacklog = 2)), Backlog.writingAllowed(n, Campaign("c", deck = "d", keepBacklog = 1))) })
 
         val spells = listOf(emptyList(), listOf(CampaignKinds.REVIEW_WAITS), listOf(CampaignKinds.REVIEW_WAITS, CampaignKinds.PAUSED, CampaignKinds.RESUMED), listOf(CampaignKinds.REVIEW_WAITS, CampaignKinds.REVIEW_OVER), listOf(CampaignKinds.REVIEW_OVER, CampaignKinds.REVIEW_WAITS), listOf(CampaignKinds.PAUSED))
-        for (held in listOf(0, 1, ForReview.MOST - 1, ForReview.MOST, ForReview.MOST + 1, 300)) c.ask("review", { put("held", held); put("logs", element(spells)) }, list(ForReview.full(held), listOf(Campaign.RUNNING, Campaign.PAUSED, Campaign.STOPPED).map { ForReview.words(it, held) }, spells.map { ks -> ForReview.turn(ks.mapIndexed { i, k -> CampaignEntry(i + 1, 1, k) }, held) }, ForReview.WAITS))
+        for (held in listOf(0, 1, ForReview.MOST - 1, ForReview.MOST, ForReview.MOST + 1, 300)) c.ask("review", { put("held", held); put("logs", element(spells)) }, list(ForReview.full(held), listOf(Campaign.RUNNING, Campaign.PAUSED, Campaign.STOPPED).map { ForReview.words(it, held) }, spells.map { ks -> ForReview.turn(ks.mapIndexed { i, k -> CampaignEntry(i + 1, 1, k) }, held) }))
         val standing = drafts + listOf("held", "kept", "undone", "refused", "waiting", "open", "held").mapIndexed { i, s -> """{"id":"h-$i","resource":"playbook:d1","state":"$s"}""" }
         for (k in 0..standing.size) c.ask("held", { put("drafts", strs(standing.take(k))) }, JsonPrimitive(ForReview.held(standing.take(k).map { DraftCodec.read(it)!! })))
 
@@ -343,10 +346,53 @@ internal object ParitySwarm {
         val (cycle, starved, gave) = Triple(r.pick(listOf(0, 1, 6, 30)), r.below(3), r.below(3))
         val i = Allocation.Inputs(parts, ratings.associateBy { it.part }, results, marks, busy, unread, planned, paused, runnable, writing, { p, k -> (p.id to k) !in stuck }, cycle, starved, gave, chosen)
         val lanes = r.pick(listOf(0, 1, 2, 3, 5, 9))
+        val resting = if (chosen.size == 1) chosen.keys else emptySet()
         ask("choose", {
             put("parts", JsonArray(parts.map(::part))); put("ratings", strs(ratings.map(::ratingText))); put("results", strs(results.map { small.encodeToString(UnitResult.serializer(), it) })); put("marks", element(marks.toList())); put("busy", element(busy.toList())); put("unread", element(unread.toList()))
-            put("planned", element(planned.map { listOf(it.part, it.unitKind, it.target) })); put("paused", strs(paused)); put("runnable", strs(runnable)); put("stuck", element(stuck.toList())); put("writing", writing); put("cycle", element(listOf(cycle, starved, gave))); put("chosen", element(chosen.toList())); put("lanes", lanes)
-        }, choices(Allocation.choose(i, lanes)))
+            put("planned", element(planned.map { listOf(it.part, it.unitKind, it.target) })); put("paused", strs(paused)); put("runnable", strs(runnable)); put("stuck", element(stuck.toList())); put("writing", writing); put("cycle", element(listOf(cycle, starved, gave))); put("chosen", element(chosen.toList())); put("lanes", lanes); put("resting", strs(resting))
+        }, choices(Allocation.choose(i.copy(resting = resting), lanes)))
+    }
+
+    /** A campaign's log, drafts and journal made up, and what [Rests] reads in them. */
+    private fun ParityAiCourse.Cases.rests(r: SplitMix) {
+        val parts = Parts.derive(Parts.Inputs("d1", listOf(Parts.WebDeck("w0", "Deck 0", 0.4)), chapters = listOf("ch1" to "plan")))
+        val worked = parts.filter { it.kind in setOf(Parts.LINES, Parts.FIELD, Parts.MATCHUP) }
+        val names = listOf("Paper Lantern", "Ember Fox", "Tide Bell", "Quiet Spring", "ember fox")
+        fun play(i: Int): Play {
+            val kind = r.pick(listOf(Play.Kind.LINE, Play.Kind.PRINCIPLE, Play.Kind.CARD))
+            val title = r.pick(listOf("Open with the lantern", "open with the bell", "Hold the fox", "Hold  the Fox [now]", ""))
+            return Play("p-$i", kind, title, cards = List(r.below(3)) { r.pick(names) }, needs = List(r.below(2)) { r.pick(names) }, againstId = r.pick(listOf("", "", "w0")))
+        }
+        val states = listOf(DraftState.HELD, DraftState.HELD, DraftState.REFUSED, DraftState.UNDONE, DraftState.KEPT, DraftState.WAITING, DraftState.OPEN)
+        val n = r.below(9)
+        val drafts = List(n) { i ->
+            Draft("d$i", campaign = "c", unit = "u$i", at = r.below(6).toLong(), resource = "playbook:d1", state = r.pick(states), ops = List(if (r.below(6) == 0) 0 else r.between(1, 2)) { DraftCodec.add(play(i * 10 + it)) }, outside = if (r.below(3) == 0) listOf("web_fetch https://made.up/page") else emptyList())
+        }
+        val lone = r.below(2) == 0
+        val print = Rests.print("deck-1", parts)
+        val log = ArrayList<CampaignEntry>()
+        fun line(kind: String, make: (CampaignEntry) -> CampaignEntry = { it }) { log += make(CampaignEntry(log.size + 1, log.size * 10L, kind)) }
+        repeat(n) { i ->
+            val p = if (lone) worked.first() else r.pick(worked)
+            val kind = if (r.below(6) == 0) "check" else Allocation.WRITING.getValue(p.kind).first()
+            line(CampaignKinds.UNIT_QUEUED) { it.copy(unit = "u$i", unitKind = kind, part = p.id) }
+            line(CampaignKinds.UNIT_ENDED) { it.copy(unit = "u$i", unitKind = kind, part = p.id, why = r.pick(listOf("done", "failed: made up", "stopped")), drafts = if (r.below(5) == 0) emptyList() else listOf("d$i")) }
+            when (r.below(12)) {
+                0 -> line(CampaignKinds.STEER) { it.copy(target = p.id, part = Steer.DEEPER) }
+                1 -> line(CampaignKinds.WAKES) { it.copy(part = p.id) }
+                2, 3, 4 -> line(CampaignKinds.RESTS) { it.copy(part = p.id, target = r.pick(listOf(print, print, "another")), why = p.words + Rests.SO) }
+                6 -> line(CampaignKinds.RESUMED)
+                5 -> line(CampaignKinds.CYCLE_BEGAN) { it.copy(cycle = 1) }
+            }
+        }
+        val journal = if (n > 0 && r.below(4) == 0) listOf(JournalEntry(1, r.below(150).toLong(), "c", "d${r.below(n)}", outcome = JournalOutcome.UNDONE, reverses = if (r.below(3) == 0) null else 1)) else emptyList()
+        val now = log.size * 10L + r.pick(listOf(0L, Rests.FAILED_MS - 20, Rests.FAILED_MS))
+        val look = Rests.Look(log, drafts, journal, if (r.below(6) == 0) "" else print, now)
+        val resting = Rests.now(parts, look)
+        val waits = Rests.waiting(parts, log, drafts)
+        val runnable = r.pick(listOf(setOf("study-line"), setOf("study-line", "opponent-read"), emptySet()))
+        ask("rests", { put("parts", JsonArray(parts.map(::part))); put("log", strs(log.map { CampaignLog.line(it).trim() })); put("drafts", strs(drafts.map(DraftCodec::write))); put("journal", strs(journal.map { KeepJournal.line(it).trim() })); put("print", look.print); put("now", now); put("runnable", strs(runnable)) },
+            list(Rests.turns(parts, look).map { listOf(it.kind, it.part, it.target, it.why, it.at) }, resting.toList(), Rests.all(parts, resting, runnable), Rests.again(resting, log, now).toList(), Rests.again(resting, log, now + Rests.DAY_MS).toList(), Rests.page(Campaign.RUNNING, 20, log), Rests.page(Campaign.RUNNING, 1, log), Rests.page(Campaign.PAUSED, 20, log), waits.toList(), Rests.words(waits, resting), worked.map { p -> held(Rests.shown(p.id, log, drafts) { c -> c.takeIf { "Fox" in it }?.uppercase() }) }, Rests.print("deck-2", parts), Rests.note("Lanterns", resting.toList(), resting.size > 1)))
     }
 
     private fun ParityAiCourse.Cases.board(r: SplitMix, full: Boolean) {
@@ -408,6 +454,7 @@ internal object ParitySwarm {
         for (k in listOf(0, 1, 20, 25, 26)) for ((p, u) in listOf("lines" to "check", "plan" to "check", "lines" to "map")) c.ask("yield", { put("results", strs(results.take(k).map { small.encodeToString(UnitResult.serializer(), it) })); put("part", p); put("unit", u) }, double(Yield.of(results.take(k), p, u)))
         repeat(150) { c.choose(r) }
         repeat(8) { c.board(r, it % 2 == 0) }
+        SplitMix(67).let { s -> repeat(160) { c.rests(s) } }
         for (p in proposals) c.admit(listOf(p))
         c.admit(emptyList()); c.admit(proposals.take(2))
         for (s in listOf(PlanAdmit.SPEC, TeachBack.SPEC, KeeperVerdict.SPEC)) c.ask("spec", { put("name", s.name) }, spec(s))
