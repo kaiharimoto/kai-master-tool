@@ -110,7 +110,8 @@ class Screen:
         for _ in range(6):
             if self.sees("Later|Not now|Skip", 1):
                 self.press("Later|Not now|Skip")
-            elif self.sees("Ask .*", 0) and self.sees("Send", 0):
+            elif self.sees("Ask .*", 0) and self.sees("Send", 0) and self.size()[0] < self.size()[1]:
+                # Ai over the page, as on a phone. Beside it, on a tablet, it stands in nobody's way, and Back would leave the app.
                 self.back()
                 self.wait(1)
             else:
@@ -194,6 +195,12 @@ class Emulator(Screen):
     def picture(self, name):
         with open(f"{self.out}/{name}.png", "wb") as to:
             to.write(subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True, timeout=120).stdout)
+
+    def stands(self):
+        """Who has the screen, and what the system says ended badly: for whoever reads that a line could not go on."""
+        front = re.search(r"topResumedActivity=.*?(\S+/\S+)", self.shell("dumpsys activity activities"))
+        crashed = self.adb("logcat", "-d", "-b", "crash").strip()
+        return f"  in front: {front[1] if front else 'nobody'}; " + (f"what crashed: {crashed[-1200:]}" if crashed else "nothing crashed")
 
     # ---- what only a phone has
 
@@ -299,6 +306,9 @@ class StandIn(Screen):
     def picture(self, name):
         self.does(f"picture {self.out}/{name}.png")
 
+    def stands(self):
+        return f"  the stand-in {'runs' if self.app and self.app.poll() is None else 'has ended'}"
+
     def version(self):
         return self.now
 
@@ -360,6 +370,7 @@ class Six:
         except (Gone, OSError, subprocess.TimeoutExpired) as why:
             self.held(False, f"it could not go on: {why}")
             self.phone.picture(f"{n}-stopped".replace(" ", "-"))
+            self.note(self.phone.stands())
             return False
 
     # ---- the day before
@@ -512,8 +523,14 @@ class Six:
                 phone.picture("4-asked")
                 phone.press("(?i)settings", then=3)
                 phone.press("(?i)allow from this source", then=2)
-                phone.back()
-                phone.wait(3)
+                # Back to what asked. One Back was not enough on the first run (52362788669).
+                for _ in range(4):
+                    if not phone.sees("(?i)allow from this source", 1):
+                        break
+                    phone.back()
+                    phone.wait(3)
+                if not phone.sees("(?i)update|install", 5) and phone.sees(re.escape(new), 2):
+                    phone.press(re.escape(new), then=4)
             phone.picture("4-update")
             phone.press("(?i)update|install|update anyway", 20, then=3)
             for _ in range(60):
@@ -629,7 +646,8 @@ class Six:
         phone = self.phone
         self.duel()
         phone.press("New( duel)?")
-        phone.press("Shuffle and draw", then=4)
+        # Long enough for the note of who plays the other seat to be gone: it goes by itself, call or none.
+        phone.press("Shuffle and draw", then=12)
         phone.picture("9-before")
         # But for a clock, and Ai's face, which changes by itself.
         moved = lambda: [words for words, *_ in phone.words() if not re.search(r"\d+:\d\d|Made up name, |^[(（].*[)）]|[☆♪]$", words)]
@@ -663,7 +681,12 @@ class Six:
         if not self.phone.here:
             self.line(1, self.one)
             self.line(2, self.two)
+            old = self.phone.version()
             self.line(4, self.four)
+            if self.phone.version() == old:
+                # The lines after it are the new app's: on the old one they would say nothing of it.
+                put = self.phone.adb("install", "-r", self.args.rust)
+                self.held("Success" in put, f"for the lines below, adb puts the new app over the old one: {put.strip()[-120:]}")
         for n, does in ((5, self.five), (6, self.six), (7, self.seven), (8, self.eight), (9, self.nine)):
             self.line(n, does)
         self.line("Opened again", self.ends)
