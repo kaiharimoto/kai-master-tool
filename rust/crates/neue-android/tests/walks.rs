@@ -83,7 +83,7 @@ fn walks() -> Vec<(&'static str, Vec<String>)> {
     let night = at("rust/crates/neue-android/night.py");
     let trial = at("rust/trials/android/walk.sh");
     let (six, made_up) = (at("tools/rewrite/day_six.py"), at("tools/android"));
-    let walks: [(&str, Vec<&str>); 15] = [
+    let walks: [(&str, Vec<&str>); 16] = [
         ("day", vec!["python3", "-B", &day, "--apk", "made-up.apk", "out"]),
         ("versions", vec!["python3", "-B", &versions, "--apk", "made-up.apk", "out", "--kotlin", "made-up.apk"]),
         ("walk", vec!["bash", &walk, "made-up.apk", "out"]),

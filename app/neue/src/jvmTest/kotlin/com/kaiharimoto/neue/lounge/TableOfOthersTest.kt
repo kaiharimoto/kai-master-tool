@@ -232,6 +232,42 @@ class TableOfOthersTest {
         assertEquals(1, h.duel.bottom)
     }
 
+    /** Ai across, a replay beside it, a friend's room at the seat Ai has at home, a replay there, the line lost under it, and back. */
+    @Test
+    fun anEveningFromTableToTableLooksThroughNobodyElsesEyes() = main {
+        h.neue.update { it.copy(ai = it.ai.copy(enabled = true), duel = it.duel.copy(aiPlays = true, aiSeat = 1, knowledge = DuelPrefs.KNOW_SEAT)) }
+        fun eyes(of: Int, now: String) {
+            repeat(3) {
+                assertEquals(setOf(of), h.duel.viewers(h.neue.prefs.duel), now)
+                h.duel.swap()
+            }
+            h.duel.problem = null
+        }
+        own()
+        val old = h.duel.game!!
+        eyes(0, "across from Ai")
+        for (seat in listOf(1, 0, 1)) {
+            h.duel.openGame("An old one", old)
+            h.duel.swap()
+            h.duel.closeReplay()
+            eyes(0, "back from a replay")
+            h.duel.openGame("An old one", old)
+            h.duel.swap()
+            // Sat down with the replay still open and turned: it gives way.
+            sitsDown(seat)
+            eyes(seat, "at seat $seat of a room")
+            h.duel.openGame("An old one", old)
+            h.duel.swap()
+            h.duel.closeReplay()
+            eyes(seat, "a replay put away there")
+            h.duel.openGame("An old one", old)
+            h.duel.swap()
+            client.lost()
+            h.duel.closeReplay()
+            eyes(0, "the line lost under a replay, and it closed")
+        }
+    }
+
     /** Ai sits at this screen's own table alone, though it was set to play the other seat there. */
     @Test
     fun aiIsHandedNoTableOfTwoPeople() = main {

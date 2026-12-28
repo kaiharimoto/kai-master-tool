@@ -1,10 +1,16 @@
 package com.kaiharimoto.neue
 
 import com.kaiharimoto.mastertool.core.files.WholeFiles
+import com.kaiharimoto.mastertool.core.present.Element
 import com.kaiharimoto.mastertool.core.present.PresentCodec
 import com.kaiharimoto.mastertool.core.present.Presentation
 import com.kaiharimoto.mastertool.core.present.Slide
+import com.kaiharimoto.mastertool.core.present.record.Take
+import com.kaiharimoto.mastertool.core.present.record.TakeCodec
 import com.kaiharimoto.neue.platform.Platform
+import com.kaiharimoto.neue.present.record.Recording
+import com.kaiharimoto.neue.present.record.record
+import com.kaiharimoto.neue.present.record.stopRecording
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -13,9 +19,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import java.awt.image.BufferedImage
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.util.UUID
+import javax.imageio.ImageIO
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -151,5 +160,68 @@ class RestoredPresentationTest {
             assertTrue(h.present.flushNow())
         }
         assertEquals("Changed after", onDisk())
+    }
+
+    /** The show and its take are as they were begun, and the talk behind them is the one that came back, its picture with it. */
+    @Test
+    fun oneBeingShownAndRecordedIsPutBackAndItsTakeGoesOn() = runBlocking {
+        val camera = System.getProperty("neue.camera")
+        System.setProperty("neue.camera", "synthetic")
+        try {
+            val h = TestHolders.make(scope)
+            val takes = h.present.takes
+            val pixel = ByteArrayOutputStream().also { ImageIO.write(BufferedImage(16, 16, BufferedImage.TYPE_INT_RGB), "png", it) }.toByteArray()
+            val name = h.present.putMedia(pixel, "png")
+            val picture = File(h.present.mediaDir, name)
+            val shown = Slide(id = "s", elements = listOf(Element("e", Element.IMAGE, 0f, 0f, 100f, 100f, media = name)))
+            val was = Presentation(id = id, name = "As it was", slides = listOf(shown, Slide(id = "t")))
+            onPage {
+                h.present.create(was)
+                assertTrue(h.present.flushNow())
+            }
+            val whole = PresentCodec.decode(file.readText())
+            val had = h.backups.list().map { it.file.name }.toSet()
+            h.backups.backUpNow()
+            until { h.backups.working == null && h.backups.list().any { it.file.name !in had } }
+            val backup = h.backups.list().first { it.file.name !in had }
+            onPage {
+                h.present.rename("Changed since")
+                assertTrue(h.present.flushNow())
+                assertTrue(picture.delete())
+                h.neue.update { it.copy(record = it.record.copy(countdown = 0)) }
+                h.present.present(0)
+                takes.record(h)
+            }
+            until { onPage { takes.recording?.phase == Recording.Phase.RECORDING && (takes.recording?.shownMs ?: 0) > 500 } }
+            h.neue.note = null
+            h.backups.restore(backup)
+            until { h.neue.note?.message.orEmpty().startsWith("Restored") }
+            assertEquals(whole, PresentCodec.decode(file.readText()))
+            assertTrue(picture.readBytes().contentEquals(pixel), "its picture is back")
+            onPage {
+                assertEquals("As it was", h.present.open?.name)
+                assertEquals("Changed since", h.present.playing?.show?.presentation?.name, "the show goes on")
+                assertEquals(Recording.Phase.RECORDING, takes.recording?.phase)
+            }
+            until { onPage { (takes.recording?.shownMs ?: 0) > 1_400 } }
+            onPage { takes.stopRecording(h, thenShow = false) }
+            val own = takes.folder(id)
+            until { own.listFiles().orEmpty().any { TakeCodec.decode(File(it, Take.FILE).takeIf(File::isFile)?.readText())?.finished == true } }
+            val take = own.listFiles().orEmpty().single()
+            assertEquals("Changed since", PresentCodec.decode(File(take, Take.PRESENTATION).readText())?.name, "what was shown")
+            onPage {
+                h.present.stop()
+                h.present.flushNow()
+            }
+            assertEquals("As it was", onDisk(), "the show's end writes nothing over it")
+            onPage {
+                h.present.undo()
+                h.present.flushNow()
+            }
+            assertEquals("Changed since", onDisk())
+        } finally {
+            if (camera == null) System.clearProperty("neue.camera") else System.setProperty("neue.camera", camera)
+            File(folder, id).deleteRecursively()
+        }
     }
 }
