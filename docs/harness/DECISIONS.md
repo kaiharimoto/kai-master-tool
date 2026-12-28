@@ -1767,3 +1767,13 @@ decisions are at the top of each section, each with its date (UTC).
     changed; kai is asked.
   - B1361's first mend left a moment between the two steps of *Forget everything*, which a reader found; it is closed in both apps (27dbc3398, a4484e2ca). B1365 is what is left of it in Kotlin, a few milliseconds.
   - Kotlin's tests of what was joined on the 28th: 302, none failing, on 2fad84f89.
+- **28 December, 19:10 UTC. Runs at night go on by themselves** (kai, 18:56 and 18:57 UTC): each part of a Heavy Swarm campaign runs its whole hour without asking, and the pause at twenty waiting drafts, which was kai's
+  own of 25 December, goes. In kai's words: overnight runs "work autonomously with an orchestrator to keep it productive and continuous", with "no real constraints unless it's looping in a wrong direction but the
+  orchestrators should keep track of that". Both for 1.3.8 / 1.5.14, in both apps. A budget the person set still ends its run, and a draft still waits for the Keep it waited for.
+  - A campaign has no budget, only a daily line that warns, so the pause was also what stood between it and a night of the same work. Whether it would write again what already waits is read first (r68a). If it would, a
+    guard goes into the same release: counted by code from the journal, never judged by a model; it rests the part that goes round in circles and gives its lanes to others. Anything larger is put to kai before it is built.
+  - What else stops a run at night, or leaves it standing, is read in both apps (hunt/ai for crews, r68a for campaigns) and told to kai.
+  - **The daily line of dollars stays a warning** (28 December, 19:06 UTC, kai: "Let them decide on which is better for my vision"). A stop at an amount would end a good night's work for a reason that has nothing to do
+    with the work. The guard against going round in circles is therefore no longer an "if": it goes out with the end of the pause, in one release, or neither does. An amount that stops a campaign is written down as a
+    choice for other people, after the switch (IMPROVEMENTS 122).
+- **B1370**, a deck opened while a backup is put back, is for 1.3.8 too: the next save would put the old deck over the restored one.

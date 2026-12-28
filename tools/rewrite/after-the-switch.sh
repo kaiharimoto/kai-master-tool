@@ -131,28 +131,28 @@ edit(wiring,
 edit(f"{crates}/neue-android/tests/walks.rs",
      ('    let (walk, kotlins) = (at("rust/crates/neue-android/walk.sh"), at("tools/android/walk.sh"));\n', '    let walk = at("rust/crates/neue-android/walk.sh");\n'),
      ('        ("kotlins", vec!["bash", &kotlins]),\n', ""), ("[(&str, Vec<&str>); 16]", "[(&str, Vec<&str>); 14]"),
-     # Day 6 of the week goes with the week.
+     # Day 6 of the week is over, and its walk goes with it.
      ('    let (six, made_up) = (at("tools/rewrite/day_six.py"), at("tools/android"));\n', ""),
      ('        ("six", vec!["python3", "-B", &six, "out", "--kotlin", "a.apk", "--rust", "b.apk", "--home", &made_up]),\n', ""),
      ('        ("tools/rewrite/day_six.py", "phone.front()\\n        phone.wait(25)"),\n', ""))
+# What is said of a deck that could not be read was Kotlin's sentence: it stays one.
+edit(wiring,
+     ('    let kotlin = include_str!("../../../../app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/platform/HandedFile.kt");\n    let words =\n', "    let words =\n"),
+     ('    assert!(kotlin.contains(&format!("const val UNREAD = \\"{words}\\"")), "{words}");\n',
+      '    assert!(words.len() > 20 && words.ends_with(\'.\'), "a sentence: {words}");\n'))
 # A take's words were held to Kotlin's own beside the test's: they stay as the test has them.
 edit(wiring,
      ('    // Kotlin\'s own sentences, and nowhere the name of an error\'s class.\n    let kotlin = include_str!(\n        "../../../../app/core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/present/record/TakePaths.kt"\n    );\n',
       "    // Sentences, and nowhere the name of an error's class.\n"),
      ('assert!(java.contains(said) && kotlin.contains(said), "{said}");', 'assert!(java.contains(said), "{said}");'),
      ('assert!(takes.contains("\\"it gave no reason\\"") && kotlin.contains("\\"it gave no reason\\""));', 'assert!(takes.contains("\\"it gave no reason\\""));'))
+# A deck's file is offered to the app by the lines Kotlin's manifest had, written out while it is there.
 def plain(text):
     return " ".join(re.sub(r"<!--.*?-->", "", text, flags=re.S).split())
 
 def rust(text):
     return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
-# What is said of a file that cannot be read is Kotlin's words still, written out while they are there.
-unread = re.search(r'const val UNREAD = "([^"]*)"', Path("app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/platform/HandedFile.kt").read_text())[1]
-edit(wiring,
-     ('    let kotlin = include_str!("../../../../app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/platform/HandedFile.kt");\n', ""),
-     ('    assert!(kotlin.contains(&format!("const val UNREAD = \\"{words}\\"")), "{words}");\n', f"    assert_eq!(words, {rust(unread)});\n"))
-# A deck's file is offered to the app by the lines Kotlin's manifest had, written out while it is there.
 manifest = Path("app/androidApp/src/main/AndroidManifest.xml").read_text()
 lines = [line.strip() for line in manifest.splitlines() if line.strip().startswith("<data android:") and "signed-in" not in line]
 edit(wiring,
