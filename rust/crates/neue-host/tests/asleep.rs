@@ -164,6 +164,26 @@ fn an_edit_made_meanwhile_is_still_owed() {
     assert_eq!(desk.stored(&id), desk.host.app.builder.deck);
 }
 
+/// Nor is another name, or a group put on the deck: no card changed, and they would have gone with the window.
+#[test]
+fn a_name_and_a_group_given_meanwhile_are_still_owed() {
+    let renamed: fn(&mut neue_pages::builder::BuilderState) = |deck| deck.name = "Given meanwhile".into();
+    let grouped: fn(&mut neue_pages::builder::BuilderState) = |deck| deck.groups_on = !deck.groups_on;
+    for (what, change) in [("a name", renamed), ("a group", grouped)] {
+        let mut desk = Desk::new();
+        let asleep = desk.falls_asleep();
+        desk.adds(900_000_001);
+        desk.asks_to_save();
+        desk.turns(Duration::from_millis(100));
+        assert!(library::being_saved(&desk.host.app), "{what}");
+        change(&mut desk.host.app.builder);
+        assert!(!library::being_saved(&desk.host.app), "{what}");
+        drop(asleep);
+        desk.until("the first is heard of", |host| host.app.saving.is_none());
+        assert!(desk.host.app.builder.dirty, "{what} is not in it");
+    }
+}
+
 /// Sync, a backup, Export: whoever reads the library straight after a save finds it, however long the disk takes.
 #[test]
 fn whoever_reads_after_a_save_finds_it() {
