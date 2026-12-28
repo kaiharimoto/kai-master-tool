@@ -1040,8 +1040,8 @@ word on why, never deleted.
   implemented autonomously"): kai says an idea with one key, or code notices what broke or was hard. Claude builds it on a branch; GitHub refuses it unless every test
   passed on that commit; it goes to kai's copy alone, with Undo, and is taken back if it did not help. Left out of the public app when that is built, and powerless without
   kai's key. The repository is public, so ideas are kept in a private one.
-- **Settled**: no approval of the first few changes; at most 5 % of a night's budget, out of it (picked on kai's behalf, 28 December). **Open**: how much of kai's Claude
-  plan the building may use.
+- **Settled**: no approval of the first few changes; at most 5 % of a night's budget, out of it (picked on kai's behalf, 28 December). "No weekly limit" on what
+  the building uses of kai's Claude plan (kai, 28 December); that it pauses while the plan is nearly spent is our reading, not kai's words.
 - **Size**: L, after #124 to #131; the release check and the kept skill text are S each and need not wait. **Release**: yes, after the switch, off until kai turns it on.
 
 ## Done

@@ -482,8 +482,9 @@ Three changes taken back in a row stop the loop until kai looks.
 
 Kai left the last two to the session kai was talking with ("I'll let you decide these"), which picked them on 28 December 2026.
 
-**For kai to decide**: how much of kai's Claude plan the building may use. It is not in the 5 %, and an unlimited loop could use up the plan kai works with. Recommended: two changes a week to begin with, kai's own
-ideas first, and none while the plan is nearly spent.
+**How much of kai's Claude plan the building may use**: "No weekly limit" (kai, 28 December 2026). There is no cap on changes a week. Kai's own ideas still go first, changes still land one at
+a time, and three taken back in a row still stop the loop. The building also pauses while the plan is nearly spent, so that kai can go on working: that pause is our reading of the answer, not
+kai's words.
 
 ## Order of building
 
