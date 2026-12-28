@@ -24,6 +24,7 @@ use neue_core::ai::withheld;
 use neue_core::duel::log::{DuelHeader, SeatSetup};
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::json::{self, Element, Object};
+use neue_core::kotlin;
 use neue_core::kotlinx::{self, Config};
 use neue_core::model::card::CardId;
 use neue_core::model::deck::Deck;
@@ -1402,7 +1403,7 @@ fn a_decision_of_kais_that_waits_or_comes_meanwhile_is_not_reversed() {
     h.write("ai/swarm/camp1/journal.jsonl", &rows);
     h.write("ai/swarm/camp1/drafts/a.json", &draft("a", ""));
     assert_eq!(h.ok(names::CREW, &ask("undo", 1)), "Decided.");
-    let keeps = row(4, "a", "KEPT").trim_end().replacen('{', r#"{"reverses":3,"#, 1);
+    let keeps = kotlin::trim_end(&row(4, "a", "KEPT")).replacen('{', r#"{"reverses":3,"#, 1);
     h.write("ai/swarm/camp1/drafts/a.json", &waits.replace("DECIDED", &keeps));
     h.law(names::CREW, &ask("undo", 1), "journal.jsonl #1");
     // Theirs, said while this one waited its turn, is theirs too.
