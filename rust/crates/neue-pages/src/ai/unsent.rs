@@ -169,3 +169,91 @@ impl Unsent {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn folder(conversations: &[&str]) -> (tempfile::TempDir, DataRoot) {
+        let dir = tempfile::tempdir().expect("a scratch folder");
+        let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
+        root.create_dir("ai/sessions").expect("made");
+        for id in conversations {
+            root.write(&directory::file(id), b"{}").expect("kept");
+        }
+        (dir, root)
+    }
+
+    fn waited(at: i64, text: &str) -> Waiting {
+        Waiting { at, text: text.into() }
+    }
+
+    /// Kept, and read again as the app opens.
+    fn ended(root: &DataRoot, unsent: &mut Unsent, id: Option<&str>, text: &str, queued: Vec<Waiting>) {
+        let all = unsent.keep(root, id, text, queued).expect("written");
+        unsent.kept(all);
+        *unsent = Unsent::read(Some(root));
+    }
+
+    /// The box's words and those that waited come back under their own conversation, once, and in the order they were given; the file
+    /// goes with the last of them.
+    #[test]
+    fn what_waited_comes_back_with_the_box_s_own_under_its_conversation() {
+        let (_dir, root) = folder(&["lamps", "boats"]);
+        let mut unsent = Unsent::read(Some(&root));
+        ended(
+            &root,
+            &mut unsent,
+            Some("lamps"),
+            "In the box",
+            vec![waited(5, "First"), waited(6, " "), waited(7, "Then")],
+        );
+        ended(&root, &mut unsent, Some("boats"), " ", vec![waited(8, "Of boats")]);
+        ended(&root, &mut unsent, None, "To nobody", Vec::new());
+        assert_eq!(unsent.take(None, &[]).as_deref(), Some("To nobody"));
+        assert_eq!(unsent.take(Some("lamps"), &[]).as_deref(), Some("In the box\n\nFirst\n\nThen"));
+        assert_eq!(unsent.take(Some("lamps"), &[]), None);
+        let there = || root.read(&format!("ai/{UNSENT_PATH}")).is_ok();
+        ended(&root, &mut unsent, None, "", Vec::new());
+        assert!(there());
+        assert_eq!(unsent.take(Some("boats"), &[]).as_deref(), Some("Of boats"));
+        ended(&root, &mut unsent, None, "", Vec::new());
+        assert!(!there() && unsent.take(Some("boats"), &[]).is_none());
+    }
+
+    /// What waited was told where the person says it in the conversation from then on, alone or among others sent as one: it is not given
+    /// back as well. The same said before it waited, or by nobody but Ai, was not it.
+    #[test]
+    fn what_was_told_since_is_not_given_back_and_the_rest_is() {
+        let (_dir, root) = folder(&["lamps"]);
+        let mut unsent = Unsent::read(Some(&root));
+        let list = ["Once", "Again", "Never", "Part"].map(|text| waited(5, text)).to_vec();
+        ended(&root, &mut unsent, Some("lamps"), "", list);
+        let said = |text: &str, at| ChatTurn::user(text, None, at, Vec::new());
+        let turns = [said("Again", 4), said("Once", 5), said("Another\n\nPart", 9), said("Never mind", 9)];
+        assert_eq!(unsent.take(Some("lamps"), &turns).as_deref(), Some("Again\n\nNever"));
+    }
+
+    /// A conversation deleted here or elsewhere takes what was written to it along, and no other's.
+    #[test]
+    fn a_conversation_that_is_gone_takes_its_own_words_alone() {
+        let (_dir, root) = folder(&["lamps", "boats", "gone"]);
+        let mut unsent = Unsent::read(Some(&root));
+        let all = ["lamps", "boats", "gone"];
+        for id in all {
+            ended(&root, &mut unsent, Some(id), id, vec![waited(5, "and more")]);
+        }
+        root.remove_file(&directory::file("gone")).expect("deleted elsewhere");
+        let mut unsent = Unsent::read(Some(&root));
+        unsent.forget("lamps");
+        let given = all.map(|id| unsent.take(Some(id), &[]));
+        assert_eq!(given, [None, Some("boats\n\nand more".to_string()), None]);
+
+        let mut unsent = Unsent::read(Some(&root));
+        unsent.forget_all();
+        assert_eq!(all.map(|id| unsent.take(Some(id), &[])), [None, None, None]);
+        root.remove_file(&format!("ai/{UNSENT_PATH}")).expect("with the folder");
+        ended(&root, &mut unsent, Some("boats"), "Since", Vec::new());
+        assert_eq!(unsent.take(Some("boats"), &[]).as_deref(), Some("Since"), "what is written after is kept as ever");
+    }
+}
