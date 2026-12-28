@@ -1,5 +1,16 @@
 If you sync, and one of your devices is older than 1.3.7 (computer) or 1.5.13 (phone or tablet), read [the notes of 1.3.7](https://github.com/kaiharimoto/kai-master-tool/releases/tag/neue-v1.3.7) first. With those two or newer on every device, just update.
 
+In short:
+
+- Your work is kept when Neue closes: a deck you didn't save, and what you had half written to Ai.
+- A power cut in the middle of a sync or a restore loses nothing.
+- Undo after New deck or an import brings back the deck as it is now, and no older one.
+- When you delete a deck, what Ai was doing with it stops, and you no longer pay for it.
+- Combos you kept play again as you made them.
+- In the Lounge, a friend's page comes back by itself when the line breaks.
+
+Everything that is new follows, part by part.
+
 ## Your work is kept
 
 - **A deck you didn't save is copied as Neue closes**, when *Auto save* is off or the save doesn't come through, and when Neue closes after an error. The next time you open it, Neue says so, and *Open* puts the deck back on the builder as a deck of its own. The copy also stays in the `recovered` folder: Settings › Diagnostics & performance › Data folder › *Open*.
