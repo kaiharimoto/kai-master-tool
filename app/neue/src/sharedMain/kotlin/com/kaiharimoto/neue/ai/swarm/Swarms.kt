@@ -1081,15 +1081,17 @@ class Swarms(private val h: NeueHolders) {
     /**
      * The person reverses entry [n] of [campaign] to [to] (keep or undo), from [device] with [why] (`X.md` §5.7). A reversed
      * Keep takes the undo back if the store allows and flags what was built on it; a reversed Undo or Hold runs the gates on
-     * today's stores before it applies — the person's word never lifts G1–G5. Its outcome in words.
+     * today's stores before it applies — the person's word never lifts G1–G5. Its outcome in words. [law] is asked once it is
+     * its turn, for one who may not decide everything the person may: why not, in words.
      */
-    suspend fun reverse(campaign: String, n: Int, to: JournalOutcome, device: String, why: String, sampled: Boolean = false, print: String? = null): String = judging.withLock {
+    suspend fun reverse(campaign: String, n: Int, to: JournalOutcome, device: String, why: String, sampled: Boolean = false, print: String? = null, law: suspend () -> String? = { null }): String = judging.withLock {
         // A phone's signature is checked under the lock (the X.4 review): a decision that moved since — a Keep at the desk,
         // another phone — is refused, never applied on top of what the phone showed.
         if (print != null) {
             val row = withContext(Dispatchers.IO) { rowOf(campaign, n) } ?: return@withLock "No entry $n."
             if (row.print != print) return@withLock STALE
         }
+        law()?.let { return@withLock it }
         withContext(Dispatchers.Main) { reverseNow(campaign, n, to, device, why, sampled) }
     }
 
