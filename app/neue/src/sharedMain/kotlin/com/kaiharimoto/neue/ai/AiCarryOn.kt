@@ -30,7 +30,10 @@ internal fun AiState.carryOn(runSession: String): String? {
     val profile = crews.profileOf(runSession)?.sanitised() ?: return CrewCarryOn.DONE
     val left = !engine.ended && engine.limited == null
     if (problem != null && CrewCarryOn.waitsOut(profile, passes, stopping, left)) {
-        waitsOut(runSession, engine)
+        val inRow = crews.waitsInRow.merge(runSession, 1, Int::plus) ?: 1
+        if (inRow > crews.waitsMost) return ends(runSession, CrewCarryOn.Next.End(CrewCarryOn.SILENT, CrewCarryOn.SILENT))
+        DiagnosticLog.event("crew $runSession: its provider is busy or out of reach; the root is cued again in ${crews.waitMs / 60_000} minutes (wait $inRow)")
+        waitsOut(runSession, engine, s.connection)
         return null
     }
     val next = CrewCarryOn.next(
@@ -67,32 +70,33 @@ internal fun AiState.carryOn(runSession: String): String? {
 }
 
 /**
- * [conversation]'s root cued again once its provider had time to come back; what the person writes there meanwhile is answered at
- * once, and that answer's end decides anew. Over before that at a Stop, where its budget is spent, and where its connection is gone.
+ * [conversation]'s root cued again once its provider had [time] to come back, and its conversation is in the panel, for a wait is long
+ * and another may be opened meanwhile. What the person writes there is answered at once, and that answer's end decides anew. Over
+ * before that at a Stop, where its budget is spent, and where its connection [on] is gone.
  */
-private fun AiState.waitsOut(conversation: String, engine: CrewEngine) {
+private fun AiState.waitsOut(conversation: String, engine: CrewEngine, on: String?, time: Long = crews.waitMs) {
     val look = Any()
-    val until = System.currentTimeMillis() + crews.waitMs
+    val until = System.currentTimeMillis() + time
     crews.looks[conversation] = look
     crews.waits[conversation] = until
-    DiagnosticLog.event("crew $conversation: its provider is busy or out of reach; the root is cued again in ${crews.waitMs / 60_000} minutes")
     scope.launch {
         var waited = 0L
-        // not ambient: one wait for a provider, of an unattended run; it ends with the time it has, or at a Stop.
-        while (waited < crews.waitMs && System.currentTimeMillis() < until) {
+        // not ambient: one wait for a provider, of an unattended run; it ends with its cue, its budget, its connection or a Stop.
+        while (true) {
             val step = minOf(CUE_DELAY_MS, crews.waitMs)
             delay(step)
             waited += step
             if (crews.looks[conversation] !== look) return@launch
-            val on = session?.takeIf { it.id == conversation }?.connection
             when {
                 engine.limited != null -> return@launch crews.rootDone(conversation, CrewCarryOn.SPENT)
                 on != null && prefs.connections.none { it.id == on } -> return@launch crews.rootDone(conversation, CrewCarryOn.UNREACHED)
             }
+            val due = waited >= time || System.currentTimeMillis() >= until
+            if (due && session?.id == conversation && !running) break
         }
         crews.waits.remove(conversation)
         looks(conversation) { there ->
-            if (!there) crews.rootDone(conversation, "the supervisor's cue found the crew stopped or another conversation open")
+            if (!there) waitsOut(conversation, engine, on, time = 0)
             else if (cued(conversation, CrewCarryOn.WAITED)) DiagnosticLog.event("crew $conversation: the supervisor cued its root after the wait")
             else crews.rootDone(conversation, "the supervisor's cue could not be sent")
         }
@@ -173,7 +177,8 @@ internal fun AiState.rootCutOff(conversation: String): Boolean? {
 internal fun AiState.resumeRoot(conversation: String) {
     val profile = crews.profileOf(conversation)?.sanitised() ?: return
     if (!profile.resume) return
-    if (rootCutOff(conversation) != true) return
+    // One that waits for its provider is cued by its wait.
+    if (conversation in crews.waits || rootCutOff(conversation) != true) return
     val waits = {
         h.operator.tell(OperatorInbox.NOTICE, "swarm $conversation's root was cut off when the app closed: open its conversation in the panel to carry it on", listOf("crew:$conversation"))
     }
