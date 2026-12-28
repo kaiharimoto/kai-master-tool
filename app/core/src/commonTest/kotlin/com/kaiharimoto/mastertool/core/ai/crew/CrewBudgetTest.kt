@@ -84,21 +84,24 @@ class CrewBudgetTest {
         assertNotNull(e.spawn(CrewEntry.ROOT, null, Roles.SCOUT, "more", null, "api") { CrewEngine.Outcome("x") }.refused)
     }
 
-    /** Overnight, and that preset alone, uses its whole budget without asking, and stops at the budget itself. */
+    /**
+     * Overnight and a campaign's unit use their whole budget without asking, and stop at the budget itself. It goes by the preset's
+     * name: Overnight saved under a name of the person's own is asked as the others are.
+     */
     @Test
-    fun overnightGoesOnToItsBudgetsEndWithoutAsking() = runTest {
-        for (id in RunProfile.PRESETS + "heavy-swarm") {
+    fun overnightAndACampaignGoOnToTheirBudgetsEndWithoutAsking() = runTest {
+        for (id in RunProfile.PRESETS + RunProfile.CAMPAIGN + "My nights") {
             val began = testScheduler.currentTime
             var asked = 0
-            val e = engine(RunBudget(RunBudget.CLOCK, minutes = 10), ask = { asked++; delay(60_000); true }, profile = RunProfile.preset(id).copy(name = id))
+            val e = engine(RunBudget(RunBudget.CLOCK, minutes = 10), ask = { asked++; delay(60_000); true }, profile = RunProfile.preset(if (id in RunProfile.PRESETS) id else RunProfile.OVERNIGHT).copy(name = id))
             val task = e.spawn(CrewEntry.ROOT, null, Roles.SCOUT, "dig", null, "api") { polite(it, null) }.task!!
             val v = e.wait(listOf(task), all = true, timeoutMs = 60 * 60_000).single()
-            val alone = id == RunProfile.OVERNIGHT
+            val alone = id == RunProfile.OVERNIGHT || id == RunProfile.CAMPAIGN
             assertEquals(if (alone) 0 else 1, asked, id)
             assertEquals(!alone, e.entries.value.any { it.state == CrewEntry.ASKED }, id)
             assertEquals("Its budget of 10 minutes is spent.", e.snapshot().limit, id)
             assertEquals("my report, written after the stop", v.report, id)
-            // The minute the person took is none of the crew's, and Overnight never waited one.
+            // The minute the person took is none of the crew's, and one left alone never waited it.
             val took = testScheduler.currentTime - began - if (alone) 0 else 60_000
             assertTrue(took in 600_000..620_000, "$id: $took")
             e.close()
