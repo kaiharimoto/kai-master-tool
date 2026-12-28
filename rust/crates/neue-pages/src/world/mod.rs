@@ -225,6 +225,17 @@ pub fn keep(app: &mut App) -> bool {
         })
 }
 
+/// What the disk refused of a world let go of, as a restore puts its files in place: written once the disk takes it, it would lie over what was put
+/// back.
+pub(crate) fn lets_go_of_refused(app: &mut App) {
+    if app.held::<Worlds>().is_some() {
+        on_worlds(app, |w, _| {
+            w.desk.lets_go();
+            w.apps.lets_go_of_refused();
+        });
+    }
+}
+
 /// Whether anything of a world waits to be written.
 pub fn owes(app: &App) -> bool {
     app.held::<Worlds>()

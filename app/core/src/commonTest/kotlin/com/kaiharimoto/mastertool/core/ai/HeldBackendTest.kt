@@ -37,6 +37,13 @@ class HeldBackendTest {
     private fun seen(name: String) = BackendEvent.ToolSeen(name, "")
 
     @Test
+    fun whatWasStoppedIsSaidInOneSentence() {
+        assertEquals(null, HeldBackend.stopped("Ai", emptyList()))
+        assertEquals("Ai is off, which stopped its answer.", HeldBackend.stopped("Ai", listOf("its answer")))
+        assertEquals("Ai is off, which stopped its answer, 2 agents and a match.", HeldBackend.stopped("Ai", listOf("its answer", "2 agents", "a match")))
+    }
+
+    @Test
     fun itsWebIsAskedAboutAtEveryRound() = runTest {
         val events = listOf(text("a"), whole)
         told(false, events, 9, ai = false)
@@ -51,6 +58,17 @@ class HeldBackendTest {
         assertEquals(events.take(4) + lost + BackendEvent.Failed(HeldBackend.WEB_CLOSED) + events, told(true, events, 1, ai = false))
         assertEquals(listOf(true, false), given)
         assertEquals(events + events, told(true, events, 9, ai = false))
+    }
+
+    /** One that holds its web is ended by what was tightened alone; what else takes the web does so from its next request. */
+    @Test
+    fun itsWebIsTakenFromItsNextRequestWhereNothingWasTightened() = runTest {
+        val events = listOf(text("a"), seen("WebSearch"), whole)
+        off = false
+        val held = HeldBackend(says(true, events, 1), web = { !off }, webEnds = { true })
+        val asked = TurnRequest("", emptyList(), emptyList(), serverWeb = true)
+        assertEquals(events + events, held.turn(asked).toList() + held.turn(asked).toList())
+        assertEquals(listOf(true, false), given)
     }
 
     @Test

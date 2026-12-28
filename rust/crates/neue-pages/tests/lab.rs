@@ -6,7 +6,7 @@ use neue_pages_common as common;
 
 use std::collections::BTreeMap;
 use std::ops::ControlFlow;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -71,6 +71,8 @@ struct Scene {
     asked: AtomicUsize,
     /// Where the trial under way is stopped, or another of Ai's runs begins.
     at: Mutex<Option<usize>>,
+    /// It says a word before the rest of its answer.
+    speaks: AtomicBool,
     /// The app's settings as they stand.
     standing: Mutex<Standing>,
 }
@@ -188,6 +190,9 @@ impl ModelBackend for Scripted {
         }
         if self.halt.stopped() {
             return ControlFlow::Break(());
+        }
+        if scene.speaks.load(Ordering::SeqCst) {
+            emit(BackendEvent::TextDelta("So. ".into()))?;
         }
         let of = |n: usize| its["usage"][n].as_i64().unwrap_or([100, 10, 0][n]);
         let usage = Some(Usage { input: of(0), output: of(1), cache_read: of(2), ..Usage::default() });
@@ -459,6 +464,7 @@ fn scene(given: &Value) -> Played {
         begun: AtomicUsize::new(0),
         asked: AtomicUsize::new(0),
         at: Mutex::new(None),
+        speaks: AtomicBool::default(),
         standing: Mutex::default(),
     }))
 }
@@ -560,8 +566,10 @@ fn a_trial_ends_as_ai_goes_and_goes_on_when_it_can() {
     let start =
         steps.iter().position(|step| asked(step) == "start" && step["start"] != "gone").expect("a trial that is there");
     // As the window hears of Ai turned off it presses the trial's own Stop.
-    for (removed, why) in [(false, "stopped"), (true, "The connection it ran on was removed.")] {
+    let gone = "The connection it ran on was removed.";
+    for (removed, speaks, why) in [(false, false, "stopped"), (true, false, gone), (true, true, gone)] {
         let played = scene(given);
+        played.0.speaks.store(speaks, Ordering::SeqCst);
         let mut w = opens(&cards, &played);
         for step in &steps[..start] {
             does(&mut w, &cards, &played, step);
@@ -578,7 +586,7 @@ fn a_trial_ends_as_ai_goes_and_goes_on_when_it_can() {
         assert_eq!(played.0.asked.load(Ordering::SeqCst), 1, "{why} Nothing more is asked");
         let made = labs(&mut w, |l, _| l.made(trial));
         let [(run, _)] = &made[..] else { panic!("{why} {} runs", made.len()) };
-        assert_eq!((run.why.as_str(), run.counts()), (why, false), "{}", run.end);
+        assert!(run.why.starts_with(why) && !run.counts() && run.end != "failed", "{}: {}", run.end, run.why);
         assert!(!removed || labs(&mut w, |l, _| l.said()).contains(why), "{}", labs(&mut w, |l, _| l.said()));
         w.hands.app.update_settings(|s| s.ai = kept.clone());
         played.0.begun.store(0, Ordering::SeqCst);

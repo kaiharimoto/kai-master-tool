@@ -3,6 +3,7 @@
 
 use crate::effects::asks;
 use neue_core::ai::chat::{AiSession, Role};
+use neue_core::ai::held;
 use neue_core::ai::memory::ai_memory::MemoryKind;
 use neue_core::ai::queued::Queued;
 use neue_core::ai::report::session_report::SessionReport;
@@ -16,6 +17,7 @@ use super::crew;
 use super::crews;
 use super::demo;
 use super::directory::{self, Read, Scope, Shown};
+use super::exams::Exams;
 use super::face;
 use super::hearing;
 use super::in_world;
@@ -37,10 +39,14 @@ use super::talk;
 use super::trust::Trust;
 use super::tune;
 use super::video_key;
+use crate::brought::{self, For};
+use crate::lab::Labs;
 use crate::menus::Ask;
+use crate::pages::duel::matches;
 use crate::prep::Prep;
 use crate::reader::page;
 use crate::shell::{App, Drawn, Field, Held};
+use crate::study::Studies as Study;
 
 /// What everything of the panel's to press begins with.
 pub const OWN: &str = "ai:";
@@ -177,6 +183,42 @@ pub fn stops(app: &mut App) {
     if let Some((engine, on)) = crews::engine(app).zip(on) {
         engine.stop(&on);
     }
+}
+
+/// `losesDeck(deckId)`: the deck called `id` was deleted, whoever did (B1303): an answer in a conversation that is about that deck
+/// to its end, a lesson or its guide being written, is paid for no further, nor is a crew that the person started on that deck
+/// alone, and a schedule of one is paused (B1304).
+pub(crate) fn loses_deck(app: &mut App, id: &str) {
+    let engine = crews::engine(app).filter(|_| crews::here(app));
+    let on = engine.as_ref().map(|engine| engine.studying(id)).unwrap_or_default();
+    let lesson = app.held::<AiState>().and_then(|ai| {
+        let session = ai.session()?;
+        let about = session.pins_guide() && session.deck_id.as_deref() == Some(id);
+        let deck = session.deck_name.clone().filter(|name| about && !neue_core::kotlin::is_blank(name));
+        (ai.running() && (about || on.contains(&session.id))).then_some(deck)
+    });
+    if lesson.is_some() {
+        stops(app);
+    }
+    let mut ends = lesson.is_some();
+    if let Some(engine) = engine {
+        ends |= engine.working().iter().any(|(at, _)| on.contains(at));
+        for conversation in &on {
+            engine.stop(conversation);
+        }
+    }
+    if ends {
+        let deck = lesson.flatten().map_or_else(|| "the deck".to_string(), |name| format!("\u{201c}{name}\u{201d}"));
+        app.note(format!("{} stopped: {deck} was deleted.", crate::tools::name(app)));
+    }
+    let id = id.to_string();
+    crews::does(app, "schedule", move |engine| match engine.unscheduled(&id) {
+        // That what worked was stopped is said already.
+        Ok(false) => None,
+        Ok(true) if ends => None,
+        Ok(true) => Some("A schedule was paused: the deck it studies was deleted.".to_string()),
+        Err(why) => Some(why),
+    });
 }
 
 /// `words` written in the box and sent, as the person's own.
@@ -479,22 +521,50 @@ impl Held for WereOn {
 
 /// What the person has turned off, by whichever way, stops what goes on of it (B1335): of Ai's, what would otherwise go on to a
 /// mark, a forfeit or a run that says nothing.
-fn follows_the_switches(app: &mut App) {
+pub(crate) fn follows_the_switches(app: &mut App) -> bool {
+    if crate::GUESTS_ALONE {
+        return false;
+    }
     let now = (app.settings().ai.enabled, app.settings().world.python);
     let was = app.with(|were: &mut WereOn, _| were.0.replace(now)).unwrap_or(now);
     if was.0 && !now.0 {
+        let work = at_work(app);
         setup::put_away(app);
+        // The answer first: one that starts an agent at this moment starts none after its crew is stopped.
         stops(app);
-        hearing::off(app);
-        if app.held::<super::exams::Exams>().is_some() {
-            app.with(|exams: &mut super::exams::Exams, _| exams.stop());
+        if let Some(engine) = crews::engine(app) {
+            engine.stop_all();
         }
-        crate::pages::duel::matches::stop(app);
+        hearing::off(app);
+        if app.held::<Exams>().is_some() {
+            app.with(|exams: &mut Exams, _| exams.stop());
+        }
+        matches::stop(app);
         crate::lab::shut(app);
+        if let Some(words) = held::stopped(app.assistant(), &work) {
+            app.note(words);
+        }
     }
     if was.1 && !now.1 {
         crate::world::python_off(app);
     }
+    was != now
+}
+
+/// What Ai is at now, each in a word or two.
+fn at_work(app: &App) -> Vec<String> {
+    let agents: usize = crews::engine(app).map_or(0, |engine| engine.working().iter().map(|(_, n)| n).sum());
+    let studies = app.held::<Study>();
+    let all = [
+        (app.held::<AiState>().is_some_and(AiState::running), "its answer".to_string()),
+        (agents > 0, if agents == 1 { "an agent".to_string() } else { format!("{agents} agents") }),
+        (studies.is_some_and(Study::runs), "a course study".to_string()),
+        (studies.is_some_and(Study::sits), "an exam".to_string()),
+        (app.held::<Exams>().is_some_and(Exams::running), "Test scores".to_string()),
+        (matches::running(app), "a match".to_string()),
+        (app.held::<Labs>().is_some_and(Labs::runs), "a trial".to_string()),
+    ];
+    all.into_iter().filter_map(|(is, words)| is.then_some(words)).collect()
 }
 
 /// What the run has said since the last tick, and what was found behind More. Whether any of it is drawn.
@@ -502,7 +572,6 @@ pub fn hear(app: &mut App) -> bool {
     if crate::GUESTS_ALONE {
         return false;
     }
-    follows_the_switches(app);
     let campaigns = super::swarm::campaigns::hear(app);
     let lab = super::lab::hear(app);
     let run = app.held::<AiState>().is_some() && (AiState::hear(app) | lessons::wrapped(app));
@@ -854,8 +923,8 @@ fn press(app: &mut App, _: &Drawn<'_>, name: &str) {
         panel::SEMINAR => seminar::bar::toggle(app),
         panel::CONTEXT => open_context(app),
         panel::READ => read_guide(app),
-        panel::PICTURE => app.asked.push(Ask::ChoosePicture),
-        panel::PHOTO => app.asked.push(Ask::TakePhoto),
+        panel::PICTURE => brought::ask(app, For::Ai, Ask::ChoosePicture),
+        panel::PHOTO => brought::ask(app, For::Ai, Ask::TakePhoto),
         panel::STOP => stops(app),
         talk::YES => joined::answers(app, Answer::Confirmed(true)),
         talk::NO => joined::answers(app, Answer::Confirmed(false)),

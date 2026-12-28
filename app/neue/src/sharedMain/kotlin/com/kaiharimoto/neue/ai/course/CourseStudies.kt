@@ -1586,7 +1586,7 @@ class CourseStudies(private val ai: AiState) {
         // The day's pages are the account's, whichever course reads them (1.1.52: each course counted its own, so a second
         // course on the same day began from nothing).
         val (day, count) = profileLoads()
-        if (id?.let(::load)?.let { HumanPace.spent(it, now) } == true || (day == now / DAY_MS && count >= HumanPace.DAILY)) {
+        if (id?.let(::load)?.let { HumanPace.spent(it, now) } == true || HumanPace.spent(day, count, now)) {
             line = "Resting: it has read as many pages today as a person would. It goes on tomorrow."
             rest(HumanPace.untilTomorrow(now))
         }
@@ -1595,7 +1595,8 @@ class CourseStudies(private val ai: AiState) {
         lastLoad = System.currentTimeMillis()
         id?.let(::load)?.let { save(HumanPace.loaded(it, lastLoad)) }
         val today = lastLoad / DAY_MS
-        files.write(PACE, "$today ${if (profileLoads().first == today) profileLoads().second + 1 else 1}", whole = true)
+        val (kept, loads) = profileLoads()
+        files.write(PACE, if (HumanPace.counts(kept, today)) "$kept ${loads + 1}" else "$today 1", whole = true)
         return result
     }
 

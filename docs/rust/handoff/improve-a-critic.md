@@ -614,4 +614,56 @@ scrolled out of sight while it is typed in, and typing does not bring it back, i
 **Half an hour on a phone, from nothing**: `docs/improve/half-hour-on-a-phone.md`, nine wrong turns, four of them new. To walk a phone's window, `4967c571d`'s
 change to `neue-app/src/main.rs` and `NEUE_PREVIEW_PHONE=360x800`; the window needs `xdotool windowfocus` before it hears a key.
 
-Expected: B1059's second round.
+**B1059, second round** (`54e206894`): yes.
+
+B1241 (`1b4e113da8`), round 1, not yet: phones upright are whole at 200 %. Still cut are "Thinking" on an upright tablet at 130 %
+and up, and on a phone lying down "End turn" and the phase now. Its test takes a word cut in height for a small one.
+
+B1245 (`85adb5b85f`, `b4d0585b44`), round 1, not yet: the new sentence is right; an error without words is still told by its bare
+name from the other branch, on the phone and on Kotlin's desk.
+
+B1241, round 2: yes at `c890ac82a`. Lying down at larger letters the phase next is left out, and the phase now and "End turn" are
+whole; ordinary letters wait for B1257.
+
+Lists on a phone lying down (`c348f68ac`), round 1, not yet: the same to the pixel on tablets, the desk and ordinary tall phones, but a
+tall phone 540 dp wide gets Ai's two dialogs side by side, since the mend asks for a width and not for a phone lying down.
+
+B1245: yes, at `0d1e5b1cbb` (Kotlin) and `ba203a7a9d` (Rust). B1246 to B1250: yes, at `33347141e` and `7fa0cd4d7`; the words of
+B1248's note could say what was left and the way back.
+
+Lists on a phone lying down (B1261 to B1263): yes, at `8b2ca52c1` (Kotlin) and `41a3c2281` (Rust) over `c348f68ac`.
+
+The eleven redesigns of `usability/practice` (`5b883885f`), tried together: `docs/improve/eleven-redesigns.md`. 10 and 11 are not
+ready; 1, 4, 8 and 9 have a change each.
+
+B1274 to B1277: yes, at `83f4c78aa` (Kotlin) and `5089d5c8c` (Rust). The keyboard's part has been on no device.
+
+Entry 113, a damaged backup (`7564523ffa`), round 1, not yet: a file cut between a campaign and its log puts the campaign back over one at
+work; a course without its notes; and the words do not say that what comes back replaces what is here.
+
+Entry 113: yes, at `58f3019e64`. Entry 118 (`30911ac4ef`), round 1, not yet: after ten hands the sentence names a card that three others
+beat on the same page.
+
+Entry 118: yes, at `6d8dc0a0ee`.
+
+The last Kotlin release's pages, read at `0357a9490`: no, for one red test (`BuilderBarTest`, against B1276); 48 dp in place of 64 mends
+it, in Kotlin and in Rust. Nothing found that loses work.
+
+Usability's mends of the redesigns at `77aab46bc`: yes to 1, 4, 8, 9, 10 and 11, tried by hand (`docs/improve/eleven-redesigns.md`). A duel
+for two on a phone lying down is not yet to be played. Three mistakes planted: two were caught. No test falls when a siding plan of six cards
+and more runs out of its half.
+
+B1280: yes, Kotlin `1093cd388` and Rust `0dc9a4853`.
+
+r72a's four pairs: yes to B1276's bar (`090ec5b73`, `1b305dd9b`), B1282 (`fcd172442`, `10316dee3`), B1293 (`495bb0ff4`, `c48ed4e87`) and
+B1288 (`fb7fa9212`, `db2a0505f`); the row of B1288 is theirs. With the bar in, the no on the release's pages falls.
+
+Paused on 26 December, unfinished. Tests that lean on one another, both to be taken by their hash (this branch's tree does not hold them):
+`524572de4` over `0357a9490` (LabTrial, PhoneDialogs, DialogsHaveRoom, UnsentKept) stands in the opposite order; `1be53e3e25` over hunt/duel's
+`e7cf2e71b` (DuelNetTable, TableOfOthers, a test's duel ends with it): its two classes pass, its whole run in a shuffled order was stopped.
+Open: `LoungeMatchFlowTest.howMuchWaitsIsWhoeversWhoSitsThere` falls four times in five (hunt/duel's, told);
+`ClosingTest.aDuelThatWasNotKeptBeforeTheCloseIsNamed` fell once in five runs, not understood; the lead's message of 17:55 and B1361 are
+not read or begun. Usability's `30ff1a315`, `561a19b90`, `0fb395c3e` and `0fd9dba8c` (joined at `a252f1027`) are read and nothing was found;
+they were not run or tried by hand, so there is no yes.
+
+Expected: the lead's word after Monday 28 December, 18:00 UTC.

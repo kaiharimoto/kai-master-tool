@@ -10,6 +10,7 @@ use neue_core::ai::agent_loop::{BackendEvent, ModelBackend, TurnRequest};
 use neue_core::ai::chat::{StopReason, Usage};
 use neue_core::ai::held::{self, HeldBackend, Standing};
 use neue_core::ai::queued::Queued;
+use neue_core::ai::wire::provider_trouble::UNCOUNTED;
 use neue_core::kotlinx;
 use neue_core::stored::generated::{AiConnection, AiPrefs, TierCeiling};
 
@@ -59,6 +60,7 @@ fn told(own_loop: bool, events: &[BackendEvent], most: usize, ai: bool) -> (Vec<
         inner: Says(own_loop, events.to_vec(), most, off, RefCell::default()),
         ended: Box::new(move || (ai && one.load(SeqCst)).then(|| held::AI_OFF.to_string())),
         web: Box::new(move || !two.load(SeqCst)),
+        web_ends: None,
     };
     let mut request = TurnRequest::new("", Vec::new(), Vec::new());
     request.server_web = true;
@@ -97,6 +99,30 @@ fn a_plans_app_is_ended_where_it_reaches_for_the_web_and_not_before() {
     assert_eq!(told(true, &events, 9, false).0.len(), 2 * events.len());
 }
 
+/// One that holds its web is ended by what was tightened alone; what else takes the web does so from its next request.
+#[test]
+fn its_web_is_taken_from_its_next_request_where_nothing_was_tightened() {
+    let off = Arc::new(AtomicBool::new(false));
+    let events = [text("a"), seen("WebSearch"), whole()];
+    let gone = off.clone();
+    let mut held = HeldBackend {
+        inner: Says(true, events.to_vec(), 1, off, RefCell::default()),
+        ended: Box::new(|| None),
+        web: Box::new(move || !gone.load(SeqCst)),
+        web_ends: Some(Box::new(|| true)),
+    };
+    let mut request = TurnRequest::new("", Vec::new(), Vec::new());
+    request.server_web = true;
+    let mut out = Vec::new();
+    for _ in 0..2 {
+        let _ = held.turn(&request, None, &mut |event| {
+            out.push(event);
+            ControlFlow::Continue(())
+        });
+    }
+    assert_eq!((out, held.inner.4.take()), ([events.clone(), events].concat(), vec![true, false]));
+}
+
 #[test]
 fn it_is_asked_nothing_more_once_it_is_ended() {
     let events = [text("a"), text("b"), whole()];
@@ -126,6 +152,15 @@ fn a_limit_only_ever_tightens() {
     assert_eq!((limited.write.as_str(), limited.outward.as_str()), ("ask", "off"));
 }
 
+#[test]
+fn what_was_stopped_is_said_in_one_sentence() {
+    let said = |work: &[&str]| held::stopped("Ai", &work.iter().map(ToString::to_string).collect::<Vec<_>>());
+    assert_eq!(said(&[]), None);
+    assert_eq!(said(&["its answer"]).as_deref(), Some("Ai is off, which stopped its answer."));
+    let three = said(&["its answer", "2 agents", "a match"]);
+    assert_eq!(three.as_deref(), Some("Ai is off, which stopped its answer, 2 agents and a match."));
+}
+
 /// The settings as they were last told, everywhere they are read.
 #[test]
 fn what_is_told_once_is_known_everywhere() {
@@ -134,7 +169,13 @@ fn what_is_told_once_is_known_everywhere() {
     assert!(there.now().is_none());
     here.told(&kotlinx::constant(r#"{"enabled":false}"#));
     assert!(!there.now().expect("told").enabled);
-    assert_ne!(held::REMOVED, held::AI_OFF);
+}
+
+/// A unit's end that is no end of its work begins with the app's own words.
+#[test]
+fn a_unit_is_cut_off_by_the_persons_own_choice_alone() {
+    assert!(held::cut_off(held::AI_OFF) && held::cut_off(held::REMOVED));
+    assert!(!held::cut_off("") && !held::cut_off(held::WEB_CLOSED) && !held::cut_off("429: Ai was turned off."));
 }
 
 /// A run makes its models one after another: one made after its connection was removed is held as the first was. One that never
@@ -170,4 +211,6 @@ fn a_connection_taken_away_is_asked_no_more_whenever_its_model_is_made() {
     standing.told(&off);
     assert_eq!([standing.ended("one"), standing.ended("new")], [Some(held::AI_OFF); 2]);
     assert!(held::ends(held::AI_OFF) && held::ends(held::REMOVED) && !held::ends(held::WEB_CLOSED));
+    // Cut off in the middle of an answer, what it may have cost is said after it.
+    assert!(held::ends(&format!("{} {UNCOUNTED}", held::REMOVED)) && !held::ends("It says: Ai was turned off."));
 }

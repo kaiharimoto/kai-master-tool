@@ -7,10 +7,12 @@ use std::time::Duration;
 use neue_core::ai::chat::{AiSession, MODE_TUNE, MODE_WRITE};
 use neue_core::ai::evidence::ledger::{self, Proof, Proven, Status};
 use neue_core::kotlinx;
+use neue_core::model::deck::Deck;
 use neue_core::stored::generated::AiConnection;
 use neue_pages::ai::{AiState, hands};
 use neue_pages::desk::Input;
 use neue_pages::tools::Host as Tools;
+use neue_store::decks;
 
 use crate::crews::tests::{Room, Says};
 use crate::tools_tests::told;
@@ -33,9 +35,13 @@ pub fn put(room: &Room, path: &str, text: &str) {
     room.root.write(path, text.as_bytes()).expect("kept");
 }
 
+/// The deck `id` open on the builder, and in the library as every deck with an id is.
 pub fn open(room: &mut Room, id: &str) {
+    let name = format!("Paper {id}");
+    let library = room.host.app.library.as_deref().expect("a library");
+    decks::save(library, id, &name, &Deck::default(), None, "", 1).expect("kept");
     room.host.app.builder.deck_id = Some(id.into());
-    room.host.app.builder.name = format!("Paper {id}");
+    room.host.app.builder.name = name;
     // What the runs' own threads read of the window is what its last tick left there.
     room.host.dispatch(Input::Tick);
 }
@@ -274,7 +280,8 @@ fn what_waits_of_a_deleted_conversation_is_found_behind_more() {
     }
     crate::tools_tests::press(&mut room, "ai:crew:keep:1@first");
     room.until("it to be gone", |room| {
-        let there = room.root.file_path("ai/crews/first").expect("a path").exists();
+        // By its name in the folder over it: Windows lets nobody look at a folder on its way out, not even at where it stands.
+        let there = room.root.list("ai/crews").is_ok_and(|names| names.iter().any(|name| name == "first"));
         let shown = room.host.lay_out()?.placed.press_at("ai:crew:keep:1@first").is_some();
         (!there && !shown).then_some(())
     });

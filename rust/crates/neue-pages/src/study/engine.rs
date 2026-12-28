@@ -518,7 +518,7 @@ impl Engine {
         // The day's pages are the account's, whichever course reads them.
         let (day, count) = self.loads();
         let spent = id.as_deref().and_then(|id| self.load(id)).is_some_and(|c| human_pace::spent(&c, now));
-        if spent || (day == now / DAY_MS && count >= human_pace::DAILY) {
+        if spent || human_pace::spent_on(day, count, now) {
             self.line("Resting: it has read as many pages today as a person would. It goes on tomorrow.");
             self.rest(human_pace::until_tomorrow(now))?;
         }
@@ -531,7 +531,8 @@ impl Engine {
             self.save(&human_pace::loaded(&course, now))?;
         }
         let (today, (day, count)) = (now / DAY_MS, self.loads());
-        self.overwrite(PACE, &format!("{today} {}", if day == today { count.saturating_add(1) } else { 1 }))?;
+        let (day, count) = if human_pace::counts(day, today) { (day, count.saturating_add(1)) } else { (today, 1) };
+        self.overwrite(PACE, &format!("{day} {count}"))?;
         Ok(result)
     }
 

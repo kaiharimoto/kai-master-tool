@@ -21,7 +21,7 @@ pub mod study;
 mod tick;
 pub mod unit;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::Duration;
@@ -138,6 +138,11 @@ pub trait Home: Send + Sync {
     fn web(&self, deck: &str) -> Vec<WebDeck>;
     /// `deckNames[deck]`.
     fn deck_name(&self, deck: &str) -> Option<String>;
+    /// `deckIsGone(deck)`: whether the library has no such deck; one that cannot be read is not taken for gone.
+    fn deck_is_gone(&self, deck: &str) -> bool {
+        let _ = deck;
+        false
+    }
     /// A card by its name: its own, and its text.
     fn card(&self, name: &str) -> Option<(String, String)>;
     /// `AiLearn.keep(deck, listOf(draft))`: the person's own correction kept in the playbook: the answer in words.
@@ -212,6 +217,8 @@ pub(crate) struct Of {
     pub feed: Mutex<Option<SwarmFeed>>,
     pub reading: AtomicBool,
     pub last_unit: Mutex<String>,
+    /// The decks deleted since the app opened: a unit that was at work there as it went has its draft judged by nobody (B1320).
+    pub gone: Mutex<BTreeSet<String>>,
     pub campaigns: Campaigns,
 }
 
@@ -290,6 +297,7 @@ impl Swarms {
                 feed: Mutex::default(),
                 reading: AtomicBool::new(false),
                 last_unit: Mutex::default(),
+                gone: Mutex::default(),
                 campaigns: Campaigns::default(),
             }
         });
@@ -387,6 +395,21 @@ impl Swarms {
         self.0.drafts_at.fetch_add(1, Ordering::SeqCst);
         self.0.home.changed();
         done
+    }
+
+    /// The person starts something on `deck`: it is there again.
+    pub(super) fn found(&self, deck: &str) {
+        held(&self.0.gone).remove(deck);
+    }
+
+    /// `dropWaiting(deck)`: what still waits of the deck's drafts waits no more, and asks no advisor.
+    pub(super) fn drop_waiting(&self, deck: &str) {
+        let drafts = self.campaign_ids().into_iter().flat_map(|id| self.drafts(&id));
+        for d in
+            drafts.filter(|d| d.deck == deck && [draft::WAITING, draft::AWAITING_KEEPER].contains(&d.state.as_str()))
+        {
+            self.say_unwritten(self.save_draft(&Draft { state: draft::UNDONE.to_string(), ..d }));
+        }
     }
 
     /// Whether a draft is past its unit: waiting for the advisor, or decided.

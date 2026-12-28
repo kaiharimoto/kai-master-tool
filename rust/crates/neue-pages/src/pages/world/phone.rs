@@ -51,7 +51,8 @@ impl View<'_> {
     /// `WorldPhone`.
     pub(super) fn phone_page(&self, room: Room) -> Node {
         let (desk, size) = (&self.worlds.desk, (room.width, room.height));
-        let dock = self.px(DOCK_DP);
+        let typed = self.page.typed_low(self.app);
+        let dock = if typed { 0 } else { self.px(DOCK_DP) };
         let inside = (size.0, (size.1 - dock).max(0));
         let page = if desk.phone_switcher {
             self.switcher(size.0)
@@ -68,7 +69,8 @@ impl View<'_> {
         };
         let page =
             page.outside(vec![Modifier::Width(inside.0), Modifier::HeightIn(inside.1, inside.1), Modifier::Clip]);
-        let mut layers = vec![Node::column(0, Bias::START, vec![page, self.dock(size.0)])];
+        let foot = (!typed).then(|| self.dock(size.0));
+        let mut layers = vec![Node::column(0, Bias::START, std::iter::once(page).chain(foot).collect())];
         layers.extend(desk.notices.toast.as_ref().map(|n| self.phone_toast(n, size)));
         layers.extend(desk.tray_open.then(|| self.tray(size, dock)));
         layers.extend(self.avatar(size));

@@ -59,12 +59,25 @@ class SwitchedOffTest {
     @AfterTest
     fun over() = scope.cancel()
 
+    /** Whether it says its words as they come, as every provider does: then it is cut off in the middle of them. */
+    private var speaks = false
+
+    /** Each [does] of a switch, for a model that answers whole and for one that is cut off in its words. */
+    private suspend fun eachWay(does: suspend (Switch) -> Unit) {
+        for (way in listOf(false, true)) for (switch in Switch.entries) {
+            speaks = way
+            does(switch)
+        }
+    }
+
     /** A model that takes a moment over a word, held to the settings as every one of the app's is. */
     private fun NeueHolders.slow(c: AiConnection): ModelBackend = ai.heldToSettings(c, object : ModelBackend {
         override val runsOwnLoop = false
         override fun turn(request: TurnRequest): Flow<BackendEvent> = flow {
             asked.incrementAndGet()
+            if (speaks) emit(BackendEvent.TextDelta("Do"))
             delay(40)
+            if (speaks) emit(BackendEvent.TextDelta("ne."))
             emit(BackendEvent.Finished(StopReason.END, ChatTurn.assistant("Done."), Usage(input = 10, output = 1)))
         }
     })
@@ -90,7 +103,7 @@ class SwitchedOffTest {
 
     @Test
     fun aMatchOfAiAgainstAiEndsAsAiGoes() = runBlocking {
-        for (switch in Switch.entries) {
+        eachWay { switch ->
             asked.set(0)
             val (h, c) = connected()
             val seats = listOf("Lamp", "Tin").map { MatchSeat(it, null, "$it's deck", List(40) { 900000001 }, connection = "Made", model = "made") }
@@ -115,7 +128,7 @@ class SwitchedOffTest {
     @Test
     fun testScoresStopAsAiGoesAndMarkNothingThatWasNotAnswered() = runBlocking {
         val set = EvalSet("made-switch", "Made up", "", (1..30).map { EvalItem("q$it", "Question $it?", Grader.Number(3)) })
-        for (switch in Switch.entries) {
+        eachWay { switch ->
             asked.set(0)
             val (h, c) = connected()
             h.ai.files.delete(EvalLog.path(c.id))
@@ -134,7 +147,7 @@ class SwitchedOffTest {
 
     @Test
     fun aTrialEndsAsAiGoesAndGoesOnWhenItCan() = runBlocking {
-        for (switch in Switch.entries) {
+        eachWay { switch ->
             asked.set(0)
             val (h, c) = connected()
             val kept = h.neue.prefs.ai

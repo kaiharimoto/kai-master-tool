@@ -69,6 +69,6 @@ internal class LoungeMeter(private val model: ModelBackend, private val spending
         const val OFF = "Ai was turned off"
         const val REMOVED = "the connection it ran on was removed"
 
-        fun whyNot(failed: String): String = if (failed == HeldBackend.AI_OFF) OFF else if (failed == HeldBackend.REMOVED) REMOVED else listOf(SILENT, REFUSED).firstOrNull { it.equals(failed.trimEnd('.'), ignoreCase = true) } ?: FAILED
+        fun whyNot(failed: String): String = if (failed.startsWith(HeldBackend.AI_OFF)) OFF else if (failed.startsWith(HeldBackend.REMOVED)) REMOVED else listOf(SILENT, REFUSED).firstOrNull { it.equals(failed.trimEnd('.'), ignoreCase = true) } ?: FAILED
     }
 }

@@ -231,7 +231,7 @@ class AiMatchTest {
     /** A model that may be asked no more has not lost the duel (B1335): the match stops, says why, and nothing is asked after. */
     @Test
     fun aMatchStopsWhereItsModelMayBeAskedNoMore() = runTest {
-        for (why in listOf(HeldBackend.AI_OFF, HeldBackend.REMOVED)) {
+        for (why in listOf(HeldBackend.AI_OFF, HeldBackend.REMOVED, "${HeldBackend.AI_OFF} What it cost is not known.")) {
             var cues = 0
             val held = object : MatchPlayer {
                 override suspend fun cue(text: String, tools: ToolRunner) = CueResult(tokens = 5, failed = why, usage = Usage(input = 5)).also { cues++ }

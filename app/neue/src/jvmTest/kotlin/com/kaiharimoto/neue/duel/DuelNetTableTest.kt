@@ -17,10 +17,14 @@ import com.kaiharimoto.mastertool.core.duel.net.Windows
 import com.kaiharimoto.mastertool.core.duel.net.Wire
 import com.kaiharimoto.mastertool.core.duel.net.WireCodec
 import com.kaiharimoto.neue.TestHolders
+import com.kaiharimoto.neue.nothingLeftIn
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -39,10 +43,16 @@ import kotlin.test.assertTrue
 
 /** A table of two devices, met over a real socket by something with no app: what it may do before it has given the code, and after. */
 class DuelNetTableTest {
-    private val duels = TestHolders.make(CoroutineScope(SupervisorJob() + Dispatchers.Default)).duel
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val duels = TestHolders.make(scope.also { nothingLeftIn("duel") }).duel
 
+    /** Its last write is waited for: the next test's table has the same file. */
     @AfterTest
-    fun close() = runBlocking(Dispatchers.Main) { duels.leave() }
+    fun close() = runBlocking {
+        main { duels.leave() }
+        withTimeout(10_000) { duels.scope.coroutineContext.job.cancelAndJoin() }
+        scope.cancel()
+    }
 
     /** Somebody at the socket: what it says, and what it hears until the table lets it go. */
     private class Somebody(code: PairCode.Table) {
@@ -204,7 +214,7 @@ class DuelNetTableTest {
         }
         held("left")
         // The app closed and opened again.
-        duels.saveNow(main { duels.game!! })
+        assertTrue(duels.saveNow(main { duels.game!! }), "it is in its file: ${duels.problem}")
         main { duels.reload() }
         until("read back") { duels.game != null }
         held("read back")

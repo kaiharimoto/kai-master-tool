@@ -607,9 +607,14 @@ fn play(input: Input, asked: &Asked, tell: &Tell<Told>) {
     tell.say(Told::Over(Box::new(end)));
 }
 
+/// Whether a match is played now.
+pub fn running(app: &App) -> bool {
+    app.held::<Duels>().is_some_and(|duels| duels.matches.running())
+}
+
 /// A match on the table ends where it stands.
 pub fn stop(app: &mut App) {
-    if app.held::<Duels>().is_some_and(|duels| duels.matches.running()) {
+    if running(app) {
         app.with(|duels: &mut Duels, _| duels.matches.stop());
     }
 }

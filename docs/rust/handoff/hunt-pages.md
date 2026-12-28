@@ -183,3 +183,17 @@
   looked for in Rust. B1123 and B1124 came of it. B1125 too: a second start brings the window up.
 - **Left at 200 %**: the duel's table on a phone on its side and on small tablets, whose rail has the life points and phases cut across, is
   hunt/duel's. A long name is still cut. Letters up to 130 % draw what they drew, but for Format and a replay on a small tablet.
+## Paused on 26 December, 17:55 UTC (kai's word: the week's usage)
+
+Go on only when the lead writes, after Monday 28 December, 18:00 UTC. Everything is pushed; nothing is half done.
+
+- **Where it stands**: 544b1b9dd. YES from the readers to all of B1298, B1299, B1342, B1343 and 544b1b9dd; 3868d54ee (B1126, a restore) waits
+  for r78a.
+- **The 247 test files** of `neue-pages` and `neue-host`, one at a time on 544b1b9dd: 177 passed (`neue-pages`' own, then its files in the
+  order of their names up to `settings_shots`). One red, `crews_law`, which is the base's own and mended on the lead's branch (cfccca8a1).
+  Not run: what comes after `settings_shots` in `neue-pages/tests`, and all of `neue-host`.
+- **The whole difference since the release's tree** (129f1fce3 to 0357a9490, my part): read; the YES waits for those files.
+- **Next**: 1. the files not run. 2. B1349, Rust alone: with a life total's pad open and a Shortcut question's field typed in, the page is
+  raised for the pad, and on a phone lying down the top 24 of the question's 126 pixels are cut. `raised_for` (`pages/duel/mod.rs`) is to
+  name the pad's field or the typed line only while `typing_over` names none; a test that falls first, and its row. 3. B1344 is open.
+

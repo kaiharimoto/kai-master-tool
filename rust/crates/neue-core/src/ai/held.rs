@@ -18,11 +18,27 @@ pub const REMOVED: &str = "The connection it ran on was removed.";
 pub const WEB_CLOSED: &str =
     "It reached for the web by itself, which the settings no longer allow, so it was stopped there.";
 
+/// `stopped(name, work)`: what is said as `name` is turned off with `work` going on: one sentence, or none when nothing was.
+#[must_use]
+pub fn stopped(name: &str, work: &[String]) -> Option<String> {
+    let (last, before) = work.split_last()?;
+    let and = if before.is_empty() { String::new() } else { format!("{} and ", before.join(", ")) };
+    Some(format!("{name} is off, which stopped {and}{last}."))
+}
+
+/// `CampaignDecisions.cutOff(failure)`: whether a unit's end is no end of its work: Ai was turned off or its connection removed
+/// under it. It is queued again with its draft, as one stopped with its campaign is.
+#[must_use]
+pub fn cut_off(failure: &str) -> bool {
+    ends(failure)
+}
+
 /// `ends(why)`: whether `why` a model failed is that it may be asked no more: whoever asks it stops there, and holds it for
-/// neither a forfeit nor a wrong answer.
+/// neither a forfeit nor a wrong answer. It begins with the app's own words, never a model's; what an answer cut off in the
+/// middle may have cost is said after them (`provider_trouble::UNCOUNTED`).
 #[must_use]
 pub fn ends(why: &str) -> bool {
-    [AI_OFF, REMOVED].contains(&why)
+    [AI_OFF, REMOVED].iter().any(|own| why.starts_with(own))
 }
 
 /// Ai's settings as they stand now, for whoever works beside the window: told anew at every change of them.
@@ -100,6 +116,9 @@ pub struct HeldBackend<B> {
     pub ended: Ended,
     /// `web`.
     pub web: Web,
+    /// `webEnds`: the same, asked of an app that holds its web already and would be ended for it: only what the person
+    /// tightened. None is [`Self::web`].
+    pub web_ends: Option<Web>,
 }
 
 impl<B: ModelBackend> HeldBackend<B> {
@@ -109,7 +128,7 @@ impl<B: ModelBackend> HeldBackend<B> {
         let ended = move || now.ended(&id).map(str::to_string);
         let (now, on) = (standing.clone(), connection.clone());
         let web = move || now.now().is_none_or(|prefs| tool_tiers::server_web(&prefs, Some(&held_now(&on, &prefs))));
-        Self { inner, ended: Box::new(ended), web: Box::new(web) }
+        Self { inner, ended: Box::new(ended), web: Box::new(web), web_ends: None }
     }
 }
 
@@ -139,7 +158,7 @@ impl<B: ModelBackend> ModelBackend for HeldBackend<B> {
         }
         let (own_loop, given) = (self.inner.runs_own_loop(), request.server_web && (self.web)());
         let asked = TurnRequest { server_web: given, ..request.clone() };
-        let (ended, web) = (&self.ended, &self.web);
+        let (ended, web) = (&self.ended, self.web_ends.as_ref().unwrap_or(&self.web));
         let (mut began, mut why) = (false, None);
         let end = self.inner.turn(&asked, inbox, &mut |event| {
             let (mut whole, mut reaches) = (false, false);

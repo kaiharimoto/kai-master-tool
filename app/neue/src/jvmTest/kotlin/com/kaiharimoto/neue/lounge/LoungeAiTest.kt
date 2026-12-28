@@ -542,11 +542,13 @@ class LoungeAiTest {
         failing.set(HeldBackend.REMOVED)
         switched.set { failing.set(null) }
         try {
-            val ash = aiCued()
+            // Its second player may be there before anybody has looked for the first.
+            val ash = aiSeated()
             eventually { players.made.size == 2 && players.made[1].kinds.isNotEmpty() }
             assertEquals(1, players.released)
             assertTrue(lines.none { "concedes" in it || "failed" in it || "Ai stops" in it }, lines.toString())
-            failing.set(HeldBackend.REMOVED)
+            // Cut off in the middle of its words.
+            failing.set("${HeldBackend.REMOVED} What it cost is not known.")
             ash.say(LoungeWire.AskAi("One?"))
             assertEquals("(No answer: the connection it ran on was removed.)", ash.talk(2).entries.last().text)
             failing.set(null)

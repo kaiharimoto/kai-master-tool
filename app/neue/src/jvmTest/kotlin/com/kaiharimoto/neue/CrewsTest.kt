@@ -30,6 +30,8 @@ import com.kaiharimoto.mastertool.core.ai.crew.Schedule
 import com.kaiharimoto.mastertool.core.ai.trace.RunTrace
 import com.kaiharimoto.neue.ai.AiUsageTools
 import com.kaiharimoto.mastertool.core.ai.crew.TaskState
+import com.kaiharimoto.mastertool.core.model.CardId
+import com.kaiharimoto.mastertool.core.model.Deck
 import com.kaiharimoto.mastertool.core.prefs.AiConnection
 import com.kaiharimoto.mastertool.core.prefs.AiPrefs
 import com.kaiharimoto.mastertool.core.ai.ToolTiers
@@ -206,16 +208,38 @@ class CrewsTest {
         }
     }
 
-    /** Ai turned off ends what else of its asks a model, though nobody looks at it (B1335). */
+    /** Ai turned off stops all of it, in whichever conversation it began, waiting tasks too, and says so in one sentence (B1335). */
     @Test
-    fun turningAiOffEndsItsTestScores() = runBlocking {
+    fun turningAiOffStopsAllOfIt() = runBlocking {
         val h = TestHolders.make(scope)
+        val conn = AiConnection("c-off", "anthropic", model = "scripted")
+        h.neue.update { it.copy(ai = it.ai.copy(enabled = true, connections = listOf(conn), active = conn.id)) }
+        h.ai.agentBackends = {
+            object : ModelBackend {
+                override val runsOwnLoop = false
+                override fun turn(request: TurnRequest) = flow<BackendEvent> { awaitCancellation() }
+            }
+        }
+        val ids = listOf("s-off-a-", "s-off-b-").map { it + UUID.randomUUID() }
+        for (id in ids) {
+            h.ai.session = AiSession(id, turns = listOf(ChatTurn.user("Read the lists")))
+            assertTrue(!h.tool("agent_spawn", "role" to "scout", "brief" to "read").isError)
+        }
         val scores = scope.launch { awaitCancellation() }
         withContext(Dispatchers.Main) {
             h.ai.evalJob = scores
+            h.neue.update { it.copy(ai = it.ai.copy(enabled = false)) }
             h.ai.shutDown()
         }
         assertTrue(scores.isCancelled)
+        assertEquals("${h.ai.name} is off, which stopped 2 agents and Test scores.", h.neue.note?.message)
+        for (id in ids) assertEquals(TaskState.CANCELLED, h.ai.crews.of(id).wait(listOf("t1"), all = true, timeoutMs = 30_000).single().state)
+        // With nothing at work, nothing is said.
+        withContext(Dispatchers.Main) {
+            h.neue.note = null
+            h.ai.shutDown()
+        }
+        assertEquals(null, h.neue.note)
     }
 
     @Test
@@ -661,6 +685,37 @@ class CrewsTest {
     }
 
     /**
+     * Everything forgotten while an agent is in the middle of a step, and a moment after a conversation was begun: neither puts a
+     * record of itself back, with the pages it read in it (B1361). The agent stays the reader it is.
+     */
+    @Test
+    fun whatIsForgottenPutsNoRecordBack() = runBlocking {
+        val h = TestHolders.make(scope)
+        val reviews = h.ai.crews.reviews
+        val (was, new, after) = listOf("was", "new", "after").map { "s-forgotten-$it-" + UUID.randomUUID() }
+        fun record(of: String) = File(h.ai.files.root, "${CrewLog.FOLDER}/$of/outside.json")
+        reviews.begunHere(was)
+        reviews.taint(was, "t1", listOf("web: made-up page 1"))
+        reviews.markHere(new)
+        // Kept as conversations are: while its file is there it is not gone, whatever is being forgotten.
+        listOf(was, new).forEach { h.ai.files.write("sessions/$it.json", "{}") }
+        assertTrue(record(was).isFile)
+        reviews.forget(emptyList())
+        reviews.taint(was, "t1", listOf("web: made-up page 2"))
+        reviews.begunHere(new)
+        assertTrue("made-up page 2" !in record(was).readText(), "an agent's word between the two steps is not written down")
+        h.ai.forgetEverything()
+        h.ai.crews.written().join()
+        assertTrue(!record(was).exists())
+        reviews.taint(was, "t1", listOf("web: made-up page 3"))
+        reviews.begunHere(new)
+        assertTrue(!record(was).parentFile.exists() && !record(new).parentFile.exists(), "neither is back")
+        assertEquals((1..3).map { "web: made-up page $it" }, reviews.outsideOf(was, "t1"))
+        reviews.begunHere(after)
+        assertTrue(record(after).isFile, "one begun after it has its own")
+    }
+
+    /**
      * The review of 933f74b3: a schedule whose brief or profile changed on another device stops running here until the
      * person confirms it again on its full card; then it runs.
      */
@@ -698,6 +753,7 @@ class CrewsTest {
         val conn = AiConnection("c-std", "anthropic", model = "scripted")
         h.neue.update { it.copy(ai = it.ai.copy(connections = listOf(conn), active = conn.id)) }
         h.ai.crews.begin("s-std", RunProfile.preset(RunProfile.LOOK_ONLY))
+        h.deps.deckRepository.save("d-std", "Labrynth", Deck(List(40) { CardId(12580477) }, emptyList(), emptyList()))
         val study = StudyRun("course-1", "d-std", "Labrynth", turns = { emptyList() })
         val write = Part.ToolUse("m1", "memory", buildJsonObject { put("action", "add"); put("scope", "guide"); put("text", "Game plan: a note from the study, ${UUID.randomUUID()}.") })
         val held = withContext(study + CrewRun("s-std", "t1", Roles.SCOUT, AiSession.MODE_COURSE)) { h.ai.host.run(write) }

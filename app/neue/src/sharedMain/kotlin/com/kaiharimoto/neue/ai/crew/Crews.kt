@@ -322,6 +322,10 @@ class Crews(private val ai: AiState) {
     /** The profile [conversation]'s crew runs under, or null for the panel's own scouts (the person's tiers alone). */
     fun profileOf(conversation: String?): RunProfile? = conversation?.let { synchronized(engines) { profiles[it] } }
 
+    /** The conversations whose crews the person started on the deck [deckId] and no other, and that have not ended. */
+    internal fun studying(deckId: String): Set<String> =
+        synchronized(engines) { profiles.filter { (id, p) -> p.studies(deckId) && engines[id]?.ended == false }.keys.toSet() }
+
     private val profiles = HashMap<String, RunProfile>()
 
     /**
@@ -700,16 +704,17 @@ class Crews(private val ai: AiState) {
             shown.clear()
         }
         val all = synchronized(engines) {
-            engines.values.toList().also {
+            engines.toMap().also {
                 engines.clear()
                 profiles.clear()
             }
         }
-        all.forEach { e ->
+        all.values.forEach { e ->
             e.close()
             work.launch { e.cancelAll() }
         }
         synchronized(full) { full.clear() }
+        reviews.forget(all.keys)
         schedules.forgetHere()
         writer.launch { repeat(2) { runCatching { SyncStores.empty(File(ai.files.root, CrewLog.FOLDER)) } } }
     }
@@ -734,6 +739,21 @@ class Crews(private val ai: AiState) {
         // Its root was to be cued in a moment, and nothing is past a Stop.
         if (looks.containsKey(conversation)) rootDone(conversation, CrewCarryOn.STOPPED)
     }
+
+    /** Every crew stopped, whichever conversation began it, waiting tasks and all (Ai turned off, B1335): how many agents were at work. */
+    fun stopAll(): Int {
+        val open = synchronized(engines) { engines.toMap() }
+        val working = open.filterValues { it.snapshot().active.isNotEmpty() }
+        val agents = working.values.sumOf { it.snapshot().active.size }
+        cutOff += working.keys
+        open.keys.forEach(::stop)
+        return agents
+    }
+
+    /** The crews [stopAll] cut off, until whoever waits for one has asked: their work is not done, nor stopped by the person. */
+    private val cutOff: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+    internal fun wasCutOff(conversation: String): Boolean = cutOff.remove(conversation)
 
     /** Whether [conversation]'s crew is open in the app (its engine built), for a stop or a resume to say so (REDTEAM R6). */
     fun has(conversation: String): Boolean = synchronized(engines) { conversation in engines }
@@ -882,10 +902,15 @@ class Crews(private val ai: AiState) {
         }
         val model = try {
             // What its run's connection, and its own, may do now holds for its provider's web too, as it does for its tools.
-            HeldBackend(ai.agentBackends?.invoke(connection)?.let { ai.heldToSettings(connection, it) } ?: ai.newBackend(connection, served), web = {
-                val p = ai.prefs
-                listOfNotNull(judgedOn, ai.runConnection ?: p.connection).all { ToolTiers.serverWeb(p, it.heldNow(p)) }
-            })
+            // One that holds its web already is ended for it only by what was tightened, on the connections it began on: never by
+            // the panel's going over to another.
+            val began = listOfNotNull(judgedOn, ai.runConnection ?: ai.prefs.connection)
+            fun open(of: List<AiConnection>): Boolean = ai.prefs.let { p -> of.all { ToolTiers.serverWeb(p, it.heldNow(p)) } }
+            HeldBackend(
+                ai.agentBackends?.invoke(connection)?.let { ai.heldToSettings(connection, it) } ?: ai.newBackend(connection, served),
+                web = { open(listOfNotNull(judgedOn, ai.runConnection ?: ai.prefs.connection)) },
+                webEnds = { open(began) },
+            )
         } catch (t: Throwable) {
             served?.stop()
             throw t
