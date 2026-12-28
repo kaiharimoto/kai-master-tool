@@ -9,6 +9,9 @@ import com.kaiharimoto.mastertool.core.sync.SyncEngine
 import com.kaiharimoto.mastertool.core.sync.SyncLocal
 import com.kaiharimoto.mastertool.core.sync.SyncPrefs
 import com.kaiharimoto.mastertool.core.sync.SyncState
+import com.kaiharimoto.mastertool.core.world.Board
+import com.kaiharimoto.mastertool.core.world.World
+import com.kaiharimoto.mastertool.core.world.WorldCodec
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.TestHolders
 import com.kaiharimoto.neue.platform.Platform
@@ -24,6 +27,7 @@ import java.io.File
 import java.nio.file.Files
 import java.util.UUID
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -71,6 +75,58 @@ class OpenElsewhereTest {
         assertTrue("Said on the phone" in here.readText(), here.readText())
     }
 
+    @Test
+    fun aBoardPinnedInAnOpenWorldIsPutBesideTheOtherDevicesBoard() = held("world/$id/world.json") { h, phone, path ->
+        val file = here(path).apply { parentFile.mkdirs() }
+        file.writeText(WorldCodec.encode(World(id, "Made up", updated = 1)))
+        onMain { h.world.load() }
+        until { h.world.list.any { it.id == id } }
+        onMain { h.world.openWorld(id) }
+        assertNull(h.syncs())
+        phone.sync()
+        val there = checkNotNull(WorldCodec.decode(phone.holds(path)))
+        phone.puts(path, WorldCodec.encode(there.put(Board("phone", "Pinned on the phone")).copy(updated = System.currentTimeMillis())))
+        phone.sync()
+        assertNull(h.syncs())
+        onMain { h.world.putBoard("desk", "markdown", "Pinned at the desk", "words", null).getOrThrow() }
+        assertEquals(listOf("Pinned on the phone", "Pinned at the desk"), WorldCodec.decode(file.readText())!!.boards.map { it.title })
+    }
+
+    @Test
+    fun theFileInTheWorldsEditorIsTheOneThatCame() = inEditor { h, phone, path ->
+        phone.puts(path, "// from the phone\n")
+        phone.sync()
+        assertNull(h.syncs())
+        assertEquals("// from the phone\n", onMain { h.world.editorText })
+    }
+
+    @Test
+    fun wordsInTheWorldsEditorThatAreNotSavedAreNotWrittenOverWhatCameUnsaid() = inEditor { h, phone, path ->
+        onMain { h.world.personEdited("// from the desk\n") }
+        phone.puts(path, "// from the phone\n")
+        phone.sync()
+        assertNull(h.syncs())
+        assertEquals("// at first\n", here(path).readText(), "it waits")
+        assertTrue(onMain { h.world.keepEditor() })
+        assertNull(h.syncs())
+        assertEquals("// from the desk\n", here(path).readText())
+        val kept = here("sync/kept").walk().filter { it.isFile }.map { it.readText() }.toList()
+        assertTrue("// from the phone\n" in kept, "$kept")
+    }
+
+    private fun inEditor(test: suspend (NeueHolders, Phone, String) -> Unit) = held("world/$id/files/a.js") { h, phone, path ->
+        here("world/$id/files").mkdirs()
+        here("world/$id/world.json").writeText(WorldCodec.encode(World(id, "Made up", updated = 1, open = "a.js")))
+        here(path).writeText("// at first\n")
+        onMain { h.world.load() }
+        until { h.world.list.any { it.id == id } }
+        onMain { h.world.openWorld(id) }
+        assertEquals("// at first\n", onMain { h.world.editorText })
+        assertNull(h.syncs())
+        phone.sync()
+        test(h, phone, path)
+    }
+
     private fun held(path: String, test: suspend (NeueHolders, Phone, String) -> Unit) = runBlocking {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val sync = here("sync").apply { deleteRecursively() }
@@ -85,6 +141,7 @@ class OpenElsewhereTest {
             place.deleteRecursively()
             sync.deleteRecursively()
             here(path).delete()
+            here("world/$id").deleteRecursively()
         }
     }
 
