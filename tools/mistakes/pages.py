@@ -70,6 +70,23 @@ def where_set(stdout):
     return out
 
 
+def building():
+    return dict(os.environ, CARGO_TARGET_DIR=TARGET, RUSTFLAGS='-Awarnings', CARGO_INCREMENTAL='0', CARGO_PROFILE_DEV_OPT_LEVEL='1', CARGO_PROFILE_DEV_DEBUG='0')
+
+
+def programs(stdout):
+    all = [m['executable'] for m in map(run.json.loads, filter(lambda l: l.startswith('{'), stdout.splitlines())) if m.get('executable') and m['profile']['test']]
+    return [t for t in all if not any(s in os.path.basename(t) for s in SLOW)]
+
+
+def also(crate):
+    """The tests of a crate that stands on this one, asked too from now on."""
+    r = subprocess.run(['cargo', 'test', '--no-run', '--tests', '-p', crate, '--message-format=json'], cwd=COPY, env=building(), capture_output=True, text=True)
+    if r.returncode:
+        sys.exit(r.stderr[-3000:])
+    reach(programs(r.stdout), 'a')
+
+
 def build(paths, since):
     files = wanted(paths, since)
     if not files:
@@ -92,7 +109,7 @@ def build(paths, since):
             f.write(f"{OUT}/plain/{name}\t{src}{name}\t{name}\t{','.join(f'{a}-{b}' for a, b in ranges)}\n")
     open(OUT + '/skip', 'w').close()
     root = open(src + 'lib.rs').read()
-    env = dict(os.environ, CARGO_TARGET_DIR=TARGET, RUSTFLAGS='-Awarnings', CARGO_INCREMENTAL='0', CARGO_PROFILE_DEV_OPT_LEVEL='1', CARGO_PROFILE_DEV_DEBUG='0')
+    env = building()
     run.COPY, checking = COPY, True
     for turn in range(80):
         n = int(subprocess.run([OUT + '/instrument/release/instrument', OUT + '/plain', OUT + '/list', OUT + '/skip', OUT + '/table'], stdout=subprocess.PIPE, text=True, check=True).stdout)
@@ -101,10 +118,9 @@ def build(paths, since):
             print(f'{n} mistakes in {len(files)} files', flush=True)
         r = subprocess.run(['cargo', *(['check', '--lib'] if checking else ['test', '--no-run', '--tests']), '-p', CRATE, '--message-format=json'], cwd=COPY, env=env, capture_output=True, text=True)
         if r.returncode == 0 and not checking:
-            tests = [m['executable'] for m in map(run.json.loads, filter(lambda l: l.startswith('{'), r.stdout.splitlines())) if m.get('executable') and m['profile']['test']]
-            open(OUT + '/tests', 'w').write('\n'.join(t for t in tests if not any(s in os.path.basename(t) for s in SLOW)))
+            open(OUT + '/tests', 'w').write('\n'.join(programs(r.stdout)))
             print(f"built: {len(open(OUT + '/skip').read().split())} of them do not compile and are left out")
-            return reach()
+            return reach(open(OUT + '/tests').read().split(), 'w')
         if r.returncode == 0:
             checking = False
             continue
@@ -135,17 +151,17 @@ def ask(program, *names, mistake=None, reached=None):
     return failed or ('no end' if late.is_set() else None if r.returncode == 0 else 'the program stopped')
 
 
-def reach():
+def reach(programs, how):
     """Each test alone, with no mistake on: the mistakes whose place it comes by."""
     shutil.rmtree(OUT + '/reach', ignore_errors=True)
     os.makedirs(OUT + '/reach')
     tests = []
-    for program in open(OUT + '/tests').read().split():
+    for program in programs:
         listed = subprocess.run([program, '--list'], cwd=f'{COPY}/crates/{CRATE}', capture_output=True, text=True).stdout
         tests += [(program, line[:-6]) for line in listed.splitlines() if line.endswith(': test')]
     with concurrent.futures.ThreadPoolExecutor(os.cpu_count()) as pool:
         fine = list(pool.map(lambda t: ask(*t[1], reached=f'{OUT}/reach/{t[0]}') is None, enumerate(tests)))
-    with open(OUT + '/reached', 'w') as f:
+    with open(OUT + '/reached', how) as f:
         for i, (program, name) in enumerate(tests):
             if not fine[i]:
                 print('left out, it fails with no mistake on:', name)
@@ -202,9 +218,12 @@ t.add_argument('--seed', type=int, default=1)
 t.add_argument('--most', type=int, default=0, help='ask only this many tests of each, those that come by the fewest places: what gets past them may be noticed by another')
 t.add_argument('ids', nargs='*')
 sub.add_parser('show')
+sub.add_parser('also', help="another crate's tests asked too, of the same build").add_argument('crate')
 a = p.parse_args()
 if a.what == 'build':
     build(a.paths, a.since)
+elif a.what == 'also':
+    also(a.crate)
 elif a.what == 'try':
     attempt(a.of, a.seed, a.ids, a.most)
 else:
