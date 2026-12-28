@@ -1773,4 +1773,7 @@ decisions are at the top of each section, each with its date (UTC).
   - A campaign has no budget, only a daily line that warns, so the pause was also what stood between it and a night of the same work. Whether it would write again what already waits is read first (r68a). If it would, a
     guard goes into the same release: counted by code from the journal, never judged by a model; it rests the part that goes round in circles and gives its lanes to others. Anything larger is put to kai before it is built.
   - What else stops a run at night, or leaves it standing, is read in both apps (hunt/ai for crews, r68a for campaigns) and told to kai.
+  - **The daily line of dollars stays a warning** (28 December, 19:06 UTC, kai: "Let them decide on which is better for my vision"). A stop at an amount would end a good night's work for a reason that has nothing to do
+    with the work. The guard against going round in circles is therefore no longer an "if": it goes out with the end of the pause, in one release, or neither does. An amount that stops a campaign is written down as a
+    choice for other people, after the switch (IMPROVEMENTS 122).
 - **B1370**, a deck opened while a backup is put back, is for 1.3.8 too: the next save would put the old deck over the restored one.
