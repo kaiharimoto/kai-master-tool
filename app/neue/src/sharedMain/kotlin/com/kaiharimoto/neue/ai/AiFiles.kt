@@ -258,6 +258,15 @@ class AiFiles(val root: File) {
     fun loadSession(id: String): AiSession? =
         read("sessions/${AiMemory.safeId(id)}.json")?.let { runCatching { json.decodeFromString(AiSession.serializer(), it) }.getOrNull() }
 
+    /** A conversation's file, read; null where it does not read. */
+    fun sessionOf(text: String): AiSession? = runCatching { json.decodeFromString(AiSession.serializer(), text) }.getOrNull()
+
+    /** Whether [session] is what its file says, and nothing more. */
+    fun isAsKept(session: AiSession): Boolean {
+        fun said(s: AiSession) = json.encodeToString(AiSession.serializer(), s)
+        return loadSession(session.id)?.let { said(it) == said(session) } == true
+    }
+
     /** What was half written to Ai when the app was last left (B790). */
     fun unsent(): Unsent {
         val text = read(Unsent.PATH)

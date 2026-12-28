@@ -70,7 +70,7 @@ const PINS: &[(&str, &str, &str)] = &[
         "AiMemoryTools.kt",
         "07be712c87b474fcaaa0fa8ba227660acb4cb156c45e534af2fc6d337bf5f39f",
     ),
-    ("tools::files", "AiFiles.kt", "927caf064b03e28bd2987c982271fc13dfce174c304f7ec9eef7c61f58047fb1"),
+    ("tools::files", "AiFiles.kt", "25a71efe751283ce1966b33198e1764fed49be2e6ae458785b6efe1efdd5eef2"),
     (
         "tools::memory (what is in reach)",
         "AiMemoryRoom.kt",
@@ -161,7 +161,7 @@ const PINS: &[(&str, &str, &str)] = &[
     (
         "tournaments",
         "core/remote/YgoProDeckDecks.kt",
-        "0c96b981d9d52ef61096076ff6b7806cebce8d6e139b1e694bfa608866a8a44b",
+        "355a42ce17b84ce2cc9313067490950ac96f10f236e1d42cc4921a0c889ff55f",
     ),
     ("tools::odds", "core/hand/CardSetOdds.kt", "125cf5deecae332d8f777361c86806d66ea5ff0e331274a363b04c6d41fd6c9d"),
     ("tools::Desk::proof", "ProofTurns.kt", "d98868f7644d380e8ac493935cc4f512489033123970dbf78b93b0a084473a6d"),

@@ -84,6 +84,8 @@ fn the_shipped_way_never_names_the_lab() {
         let text = fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join(name)).expect("read");
         let code =
             text.lines().filter(|l| !neue_core::kotlin::trim_start(l).starts_with("//")).collect::<Vec<_>>().join("\n");
+        // Android's shell shuts it as its activity goes for good, as the desk's app does, and may name nothing else of it.
+        let code = if name == "neue-android/src/shell.rs" { code.replace("neue_pages::lab::shut(", "") } else { code };
         names.iter().any(|n| code.contains(n))
     };
     let found: Vec<String> = found.into_iter().filter(words_alone).collect();

@@ -29,6 +29,7 @@ use neue_store::decks::{self, StoredDeck};
 use neue_store::shelf::{Answer, Asked, Shelf, waited};
 use neue_store::{Database, Seen};
 
+use crate::backups;
 use crate::builder::BuilderState;
 use crate::reader::shelf::{self, Books};
 use crate::shell::{App, Field, Held};
@@ -562,8 +563,8 @@ fn lies_beside(stored: &StoredDeck, extended: Option<&Object>) -> bool {
     extended == had || extended == deck_groups_codec::write(had, &deck_groups_codec::read(had)).as_ref()
 }
 
-/// Whether a deck of the library's is what `text`, a `.ydkx`, holds: called `name` as a file's name has it, with its cards and
-/// what lies beside them. One the library does not answer for within a moment is not.
+/// Whether a deck of the library's is what `text`, a `.ydkx`, holds (`libraryHolds`): called `name` as a file's name has it,
+/// with its cards and what lies beside them. One the library does not answer for within a moment is not.
 pub fn holds_copy(app: &App, name: &str, text: &str) -> bool {
     let Some(library) = &app.library else { return false };
     let copy = ydk_codec::parse(text).document;
@@ -669,6 +670,7 @@ pub fn named(name: &str) -> &str {
 pub fn load(app: &mut App, id: &str) -> bool {
     let stored = app.library.as_deref().and_then(|library| decks::by_id(library, id).ok().flatten());
     let Some(stored) = stored else { return false };
+    backups::opened_meanwhile(app, &stored);
     app.builder.load(stored);
     true
 }
@@ -695,13 +697,28 @@ pub fn step_to(app: &mut App, id: &str) -> bool {
     there
 }
 
+/// Whether the deck here is not to be saved yet, since a backup is being put back and it would lie over the one just restored
+/// (B1370); which is said. One never saved lies over none.
+pub fn waits_for_a_backup(app: &mut App) -> bool {
+    let waits = app.builder.deck_id.is_some() && backups::restoring(app);
+    if waits {
+        let name = named(&app.builder.name);
+        app.note(format!("A backup is being put back. \u{201c}{name}\u{201d} can be saved once that is done"));
+    }
+    waits
+}
+
 /// What stands on the builder saved, whatever Auto save says, a deck never saved included. Whether another may take its place:
-/// not where it could not be saved, which is said, or the changes would be gone with it (B162, B320).
+/// not where it could not be saved, which is said, or the changes would be gone with it (B162, B320). Nor while a backup is put
+/// back ([`waits_for_a_backup`]).
 #[must_use]
 pub fn keep_standing(app: &mut App) -> bool {
     let state = &app.builder;
     if app.library.is_none() || !state.unkept() {
         return true;
+    }
+    if waits_for_a_backup(app) {
+        return false;
     }
     match save_builder(app) {
         Ok(()) => true,

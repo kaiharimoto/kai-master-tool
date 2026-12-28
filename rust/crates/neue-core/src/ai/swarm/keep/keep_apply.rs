@@ -106,6 +106,18 @@ pub fn undo(now: &Playbook, undo: &[EntryChange]) -> Result<Playbook, String> {
     crew_review::undo_playbook(&write, &book)
 }
 
+/// `KeepApply.checkedSince(stored, undo)`: each entry as `stored` holds it now where that is what the Keep set and a check run on
+/// it since; otherwise as the Keep set it, so that what another hand made of it is never taken for the Keep's own, and never
+/// taken back with it.
+#[must_use]
+pub fn checked_since(stored: Option<&Playbook>, undo: &[EntryChange]) -> Vec<EntryChange> {
+    let now = |c: &EntryChange| {
+        let (have, want) = (stored?.entry(&c.id)?, play(c.after.as_deref())?);
+        same(have, &want).then(|| draft::encode(have).ok())?
+    };
+    undo.iter().map(|c| EntryChange { after: now(c).or_else(|| c.after.clone()), ..c.clone() }).collect()
+}
+
 /// `KeepApply.same(a, b)`: the same entry but for what a check sets on it.
 #[must_use]
 pub fn same(a: &Play, b: &Play) -> bool {

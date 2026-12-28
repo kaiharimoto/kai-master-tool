@@ -118,8 +118,7 @@ impl Swarms {
             return Ok(format!("Draft {id} is already {}.", d.state));
         }
         if held(&self.0.gone).contains(&d.deck) {
-            self.save_draft(&Draft { state: draft::UNDONE.to_string(), ..d })?;
-            return Ok("The deck was deleted: nothing is kept for it.".to_string());
+            return Ok(self.deck_went(&d)?);
         }
         self.judge_now(&d, stop)
     }

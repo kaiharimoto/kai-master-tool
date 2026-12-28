@@ -1444,7 +1444,9 @@ fn panes(kit: &Kit, state: &BuilderState, faces: &Faces, frame: &Frame, docked: 
         row.push(Node::space().with(Modifier::Width(px(pane_budget::PANE_GAP))));
         let tall = if budget.holds == Holds::Ai { frame.height } else { clear };
         let column = side_column(kit, state, faces, budget.holds, (px(budget.column), tall), docked);
-        row.push(column.with(Modifier::Height(tall)).outside(vec![Modifier::Width(px(budget.column))]));
+        // Its height goes round what scrolls in it: inside, what the card says would be cut at it, with nothing to scroll.
+        let size = vec![Modifier::Width(px(budget.column)), Modifier::Height(tall)];
+        row.push(column.with(Modifier::FillMaxHeight).outside(size));
     }
     let margin = px(pane_budget::MARGIN);
     let page = Node::row(0, Bias::START, row).with(Modifier::FillMaxSize).with(Modifier::Padding(margin, 0, margin, 0));

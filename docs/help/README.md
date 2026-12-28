@@ -11,6 +11,7 @@ Short guides, each for one thing. The cards in the pictures are made up.
 | Bring in a deck you have somewhere else | [Import a deck](import.md) |
 | Build a deck, and play a first hand with it | [From nothing to a deck you have played once](from-nothing.md) |
 | Prepare for a tournament | [Get ready for an event](event.md) |
+| Plan what to swap between games | [Siding](siding.md) |
 | Play a friend who sits beside you | [A duel at one screen](duel.md) |
 | Play a friend on another computer in the house | [Duel a friend in a browser](lounge.md) |
 | Have your decks on two devices | [The same decks on two devices](sync.md) |
@@ -18,4 +19,4 @@ Short guides, each for one thing. The cards in the pictures are made up.
 
 ## Changes that are not in the app yet
 
-These describe designs that wait for a decision: [the first deck](first-deck.md), [a test hand](test-hand.md), [an event](event-redesign.md) and [siding](siding.md).
+These describe designs that wait for a decision: [the first deck](first-deck.md), [a test hand](test-hand.md) and [an event](event-redesign.md).
