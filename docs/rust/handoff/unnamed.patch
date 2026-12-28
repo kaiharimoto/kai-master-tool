@@ -1,0 +1,416 @@
+From 80377f837f1851aaad0f94739b4114593a60a389 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 28 Dec 2026 20:03:06 +0000
+Subject: [PATCH] Say of this week's Kotlin names what Rust calls them, and
+ hold a deck opened from another app during a show
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Sk61mU96LpUd3SBkd3R9Ck
+---
+ docs/rust/start/unnamed.txt                   | 16 +++++-----
+ rust/crates/neue-ai/src/scores.rs             |  3 +-
+ rust/crates/neue-core/src/ai/held.rs          |  2 +-
+ rust/crates/neue-net/src/door.rs              |  2 +-
+ rust/crates/neue-pages/src/ai/memory.rs       |  3 +-
+ rust/crates/neue-pages/src/ai/notice.rs       |  2 +-
+ rust/crates/neue-pages/src/ai/review.rs       |  2 +-
+ rust/crates/neue-pages/src/ai/swarm/mod.rs    |  4 +--
+ rust/crates/neue-pages/src/backups.rs         |  3 +-
+ rust/crates/neue-pages/src/lab/mod.rs         |  2 +-
+ rust/crates/neue-pages/src/library.rs         |  4 +--
+ .../neue-pages/src/pages/duel/at_table.rs     |  3 +-
+ .../neue-pages/src/pages/duel/chrome.rs       |  3 +-
+ rust/crates/neue-pages/src/pages/duel/room.rs |  2 +-
+ rust/crates/neue-pages/src/shell/app.rs       |  3 +-
+ rust/crates/neue-pages/src/shell/notes.rs     |  4 +--
+ rust/crates/neue-pages/src/shootout/mod.rs    |  2 +-
+ rust/crates/neue-pages/src/tools/policy.rs    |  3 +-
+ rust/crates/neue-pages/src/world/runs.rs      |  2 +-
+ rust/crates/neue-pages/tests/present_show.rs  | 30 +++++++++++++++++++
+ 20 files changed, 65 insertions(+), 30 deletions(-)
+
+diff --git a/docs/rust/start/unnamed.txt b/docs/rust/start/unnamed.txt
+index 1a1250454c..625caf678a 100644
+--- a/docs/rust/start/unnamed.txt
++++ b/docs/rust/start/unnamed.txt
+@@ -249,7 +249,7 @@ core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/duel/lounge/Lounge.kt
+ core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/duel/lounge/LoungePrefs.kt
+   DEFAULT_AI_TOKENS: a number or a word that stands in Rust where it is used
+ core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/duel/lounge/SeatAway.kt
+-  SeatAway, ASLEEP_MS: the guest's own in neue-pages' lounge/guest.rs, in the same words
++  SeatAway: the guest's own in neue-pages' lounge/guest.rs, in the same words
+ core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/duel/mapper/Mapper.kt
+   MapperProgress: a type of the way Kotlin does it; Rust has another shape for the same
+ core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/duel/mapper/TrainingExport.kt
+@@ -549,7 +549,7 @@ builder/src/commonMain/kotlin/com/kaiharimoto/mastertool/ui/ImageLoading.kt
+   configureImageLoader: folded into what calls it, or under a name that says what Rust's does
+ builder/src/commonMain/kotlin/com/kaiharimoto/mastertool/ui/deckbuilder/DeckBuilderState.kt
+   UndoToken, KeepFirst, Inspection, RevealRequest, HistoryView: a type of the way Kotlin does it; Rust has another shape for the same
+-  indexState, syncMessage, inspection, groupsState, groupManagerVisible, editingGoal, heldCard, filtersVisible, statsVisible, issuesVisible, helpVisible, eggVisible, focusedTextFields, statsSection, revealRequest, searchJob, toastCounter, rulesState, savesByItself, afterEverySave, onWebFile, afterFirstSave: a holder's own state, under another name or worked out when asked
++  indexState, syncMessage, inspection, groupsState, groupManagerVisible, editingGoal, heldCard, filtersVisible, statsVisible, issuesVisible, helpVisible, eggVisible, focusedTextFields, statsSection, revealRequest, searchJob, toastCounter, rulesState, savesByItself, afterEverySave, onWebFile: a holder's own state, under another name or worked out when asked
+   canonicalOf, KeyingMemo, undoStack, redoStack, currentIdentity, applyIdentity, applyStoredGroups, mintGroupId, extendedForWrite: a step inside its own file, folded into what calls it there
+   useLens, nextLens, previousLens, clearTextFieldFocus, onTextFieldFocusChanged, adoptIndex, onQueryChange, clearFilters, removeOne, sortSection, sectionsHolding, peekHistory, moveGroupSet, setGoalName, setGoalHandSize, setGoalAsk, clearGoalAsks, setGoalCondition, saveGoal, deleteGoal, cancelGoal, setDraftName, setDraftColor, cancelGroupDraft, extendedNow, onFormatChange, adoptDeck, exportToFile, pageInspection, onInspectionPageChanged, consumeToast: folded into what calls it, or under a name that says what Rust's does
+   mainStatistics: a value worked out in Rust where it is used
+@@ -656,6 +656,7 @@ table/src/commonMain/kotlin/com/kaiharimoto/neue/duel/DuelCards.kt
+   GLINT_SIZE, OVER_DECK_SCALE, OVER_DECK_ALPHA, SET_BACK_ALPHA: a number or a word that stands in Rust where it is used
+   cardSize: a behaviour worn by a Compose node; Rust's pointer, page or kit has it
+ table/src/commonMain/kotlin/com/kaiharimoto/neue/duel/DuelChrome.kt
++  TWO_LINES: a number or a word that stands in Rust where it is used
+   PHASE_SHORT: a step inside its own file, folded into what calls it there
+ table/src/commonMain/kotlin/com/kaiharimoto/neue/duel/DuelCombos.kt
+   combosOpen, aiAskedTurn: a holder's own state, under another name or worked out when asked
+@@ -702,6 +703,7 @@ table/src/commonMain/kotlin/com/kaiharimoto/neue/duel/DuelTable.kt
+ table/src/commonMain/kotlin/com/kaiharimoto/neue/duel/DuelWiring.kt
+   answerAi, chatKey: a step inside its own file, folded into what calls it there
+ table/src/commonMain/kotlin/com/kaiharimoto/neue/duel/Duels.kt
++  saveSending: a replay, a record and a combo are written before Rust goes on, so none is still on its way as the app closes
+   replayer, aiWatch, focusPart, resultId, combosPart: a value worked out in Rust where it is used
+   tableMenuAt, chatFocus, setupOpen, verbsOpen, verbStripShown, aiRead, aiFresh, aiResponding, writtenEffects, autoPlays, aiAnswering, queuedCue, watchSeat, aiTookBack, spotlightTyping, spotlightFocus, spotlightMarks, spotlightLevels, spotlightSeed, aiOpeningSeat, libraryOpen, saveJob, netStatus, netCode, remoteLines, takeBackAsked, myWindows, combosOpen, aiAskedTurn, tallyOf: a holder's own state, under another name or worked out when asked
+   nextWatchId, typeIntoSpotlight, keepOpenReplay, combosNow, loadRulings, rulingsSettled: folded into what calls it, or under a name that says what Rust's does
+@@ -721,7 +723,6 @@ table/src/commonMain/kotlin/com/kaiharimoto/neue/duel/TableHost.kt
+   RoomLine, TableAi, TableVoice: a type of the way Kotlin does it; Rust has another shape for the same
+   onListen, onHeard: a holder's own state, under another name or worked out when asked
+ table/src/commonMain/kotlin/com/kaiharimoto/neue/duel/TableNet.kt
+-  TableNet: a type of the way Kotlin does it; Rust has another shape for the same
+   netStatus, netCode, remoteLines, takeBackAsked, myWindows: a holder's own state, under another name or worked out when asked
+   OfflineNet: a step inside its own file, folded into what calls it there
+   deckTold: the guest's own Deck is asked of the host in neue-pages' pages/duel/open_deck.rs
+@@ -751,7 +752,6 @@ table/src/commonMain/kotlin/com/kaiharimoto/neue/kit/Overlays.kt
+   LocalOverlays: Compose's way of handing a value down; Rust hands it to who asks
+   OverlayLayer: drawn by Compose; the page lays the same part out where it stands
+   blockClicks: a behaviour worn by a Compose node; Rust's pointer, page or kit has it
+-  onDismiss: what its class is made with; Rust hands it where it is used, under another name
+ table/src/commonMain/kotlin/com/kaiharimoto/neue/kit/Parts.kt
+   SectionTitle: drawn by Compose; the page lays the same part out where it stands
+   ScrollbarFor: one platform's half of a seam; Rust's are in neue-app, neue-host and neue-android
+@@ -770,7 +770,7 @@ table/src/commonMain/kotlin/com/kaiharimoto/neue/kit/PressEcho.kt
+ table/src/commonMain/kotlin/com/kaiharimoto/neue/kit/Tilt.kt
+   LocalTilt, LocalDeviceTilt: Compose's way of handing a value down; Rust hands it to who asks
+ table/src/commonMain/kotlin/com/kaiharimoto/neue/lounge/LoungeClient.kt
+-  tableAi, tableNet, roomLines, aiHint: the Lounge's page in a browser, which stays Kotlin's
++  tableAi, roomLines, aiHint: the Lounge's page in a browser, which stays Kotlin's
+ table/src/commonMain/kotlin/com/kaiharimoto/neue/lounge/LoungeLobby.kt
+   RoomPanel, ChatStrip, watchersLine: the Lounge's page in a browser, which stays Kotlin's
+ table/src/commonMain/kotlin/com/kaiharimoto/neue/lounge/LoungeTableNet.kt
+@@ -1014,7 +1014,7 @@ neue/src/sharedMain/kotlin/com/kaiharimoto/neue/NeueHolders.kt
+   phoneView, bornAt, presentStarted, seminarRecording, duelStarted, worldStarted, shootoutStarted, mapperStarted, trainingStarted, effectsStarted, siteStarted, labStarted, ladderStarted, reviewsStarted, puzzlesStarted, seriesStarted, playbookSeriesStarted, brainPairsStarted, textFocus: a value worked out in Rust where it is used
+   bookChanges, swarmBuilt, decksKnown, zenRequest, zenWaitsForLayout, zenHandled, zenAuto, deckChanges, decksReload: a holder's own state, under another name or worked out when asked
+   windowGone, flushSeminar, flushWorld, flushDuel, setFormat, setSearchEffects, canGoBack, makeHolders: folded into what calls it, or under a name that says what Rust's does
+-  presentHolder, duelHolder, worldHolder, shootoutHolder, mapperHolder, swarmHolder, trainingHolder, effectsHolder, siteHolder, labHolder, closingScope, ladderHolder, reviewsHolder, puzzlesHolder, seriesHolder, playbookSeriesHolder, brainPairsHolder, amieOpen, takeoverBack, closesDialog, aiDirectoryBack, dismissAiDirectoryLayer: a step inside its own file, folded into what calls it there
++  presentHolder, duelHolder, loungeHolder, worldHolder, shootoutHolder, mapperHolder, swarmHolder, trainingHolder, effectsHolder, siteHolder, labHolder, closingScope, ladderHolder, reviewsHolder, puzzlesHolder, seriesHolder, playbookSeriesHolder, brainPairsHolder, amieOpen, takeoverBack, closesDialog, aiDirectoryBack, dismissAiDirectoryLayer: a step inside its own file, folded into what calls it there
+   rememberHolders: drawn by Compose; the page lays the same part out where it stands
+   keepAll: neue-host's lib.rs keeps all of it (`closing`, `out_of_sight` and what is kept before an installer)
+   recoveryRoot, recoveryAt: neue-host's guard.rs, with the same file and folder
+@@ -1555,8 +1555,6 @@ neue/src/sharedMain/kotlin/com/kaiharimoto/neue/platform/Download.kt
+   httpDownload, downloadDir: one platform's half of a seam; Rust's are in neue-app, neue-host and neue-android
+ neue/src/sharedMain/kotlin/com/kaiharimoto/neue/platform/EnglishFormats.kt
+   EnglishFormats: the JVM writes numbers as the system's language does unless told; Rust writes them its own way (B579)
+-neue/src/sharedMain/kotlin/com/kaiharimoto/neue/platform/HandedFile.kt
+-  HandedFile: a type of the way Kotlin does it; Rust has another shape for the same
+ neue/src/sharedMain/kotlin/com/kaiharimoto/neue/platform/KeptExport.kt
+   KeptExport: a step inside its own file, folded into what calls it there
+ neue/src/sharedMain/kotlin/com/kaiharimoto/neue/platform/LastClose.kt
+@@ -1739,7 +1737,7 @@ neue/src/sharedMain/kotlin/com/kaiharimoto/neue/shootout/ShootoutVersusView.kt
+ neue/src/sharedMain/kotlin/com/kaiharimoto/neue/shootout/Shootouts.kt
+   deckReading, handsJudged: a value worked out in Rust where it is used
+   rubricText, sessionAnswers, sinceAsked, fatigueSeen, sessionStart, shownId, rubricElsewhere: a holder's own state, under another name or worked out when asked
+-  readRubric, myRest, readFatigue, writeRubric, heldAs: a step inside its own file, folded into what calls it there
++  readRubric, myRest, readFatigue, heldAs: a step inside its own file, folded into what calls it there
+   OpponentChoice: a type of the way Kotlin does it; Rust has another shape for the same
+   myHand, myPair, myShown, sessionFor, addNote, removeRubricEntry, addRubricEntry, ratesKey: folded into what calls it, or under a name that says what Rust's does
+   studioScroll: for the studio's pictures; Rust's tests and scenes set the same up themselves
+diff --git a/rust/crates/neue-ai/src/scores.rs b/rust/crates/neue-ai/src/scores.rs
+index 4faa00c5f4..40cc673782 100644
+--- a/rust/crates/neue-ai/src/scores.rs
++++ b/rust/crates/neue-ai/src/scores.rs
+@@ -92,7 +92,8 @@ pub(crate) struct Went {
+     pub rounds: Usage,
+ }
+ 
+-/// A model that ends the whole of what it is asked for once it may be asked no more: the rest are not wrong answers of its.
++/// A model that ends the whole of what it is asked for once it may be asked no more (`AskedNoMore`, `askedNoMore`): the rest
++/// are not wrong answers of its.
+ pub(crate) struct Ending(pub Box<dyn ModelBackend + Send>, pub Stop, pub Why);
+ 
+ /// Why it was asked no more, once it was.
+diff --git a/rust/crates/neue-core/src/ai/held.rs b/rust/crates/neue-core/src/ai/held.rs
+index 9b0d7d9bdf..f2c0e59403 100644
+--- a/rust/crates/neue-core/src/ai/held.rs
++++ b/rust/crates/neue-core/src/ai/held.rs
+@@ -48,7 +48,7 @@ pub struct Standing(Arc<Mutex<Told>>);
+ #[derive(Debug, Default)]
+ struct Told {
+     now: Option<Arc<AiPrefs>>,
+-    /// Every connection that was ever among the person's.
++    /// Every connection that was ever among the person's (`everKept`).
+     ever: BTreeSet<String>,
+ }
+ 
+diff --git a/rust/crates/neue-net/src/door.rs b/rust/crates/neue-net/src/door.rs
+index 5c4a696837..b976203c70 100644
+--- a/rust/crates/neue-net/src/door.rs
++++ b/rust/crates/neue-net/src/door.rs
+@@ -25,7 +25,7 @@ use std::time::{Duration, Instant};
+ 
+ use rustix::event::{PollFd, PollFlags, Timespec, poll};
+ 
+-/// How much a request may be, and how long it may take to come.
++/// How much a request may be, and how long it may take to come (`LocalHttp`, for the app's own servers).
+ #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+ pub struct Bounds {
+     /// The most bytes of its first line and headers.
+diff --git a/rust/crates/neue-pages/src/ai/memory.rs b/rust/crates/neue-pages/src/ai/memory.rs
+index 945b9aa3ff..488b52bfee 100644
+--- a/rust/crates/neue-pages/src/ai/memory.rs
++++ b/rust/crates/neue-pages/src/ai/memory.rs
+@@ -115,7 +115,8 @@ pub(super) fn is_entries(path: &str) -> bool {
+     path.strip_suffix(".md").is_some() && !skills::is_path(path)
+ }
+ 
+-/// `saveByHand(path, loaded, text)`: the person's change, `loaded` to `text`, made on what is in the file now.
++/// `saveByHand(path, loaded, text)`: the person's change, `loaded` to `text`, made on what is in the file now;
++/// refused (`ChangedMeanwhile`) where that cannot be.
+ ///
+ /// # Errors
+ ///
+diff --git a/rust/crates/neue-pages/src/ai/notice.rs b/rust/crates/neue-pages/src/ai/notice.rs
+index 02eaac318c..c308d6be78 100644
+--- a/rust/crates/neue-pages/src/ai/notice.rs
++++ b/rust/crates/neue-pages/src/ai/notice.rs
+@@ -30,7 +30,7 @@ pub(super) struct Ended {
+ }
+ 
+ impl Ended {
+-    /// At its own table it says no more there than the log writes of its words.
++    /// At its own table it says no more there than the log writes of its words (`firstLineOf`).
+     pub(super) fn of(app: &mut App, session: Option<&AiSession>, problem: Option<&str>) -> Self {
+         let said = session.and_then(|s| {
+             let words = answer(s)?;
+diff --git a/rust/crates/neue-pages/src/ai/review.rs b/rust/crates/neue-pages/src/ai/review.rs
+index 28ebbd2d53..e5363bca92 100644
+--- a/rust/crates/neue-pages/src/ai/review.rs
++++ b/rust/crates/neue-pages/src/ai/review.rs
+@@ -272,7 +272,7 @@ fn changed(before: &Stood, after: &Stood) -> Vec<MemoryChange> {
+     changes
+ }
+ 
+-/// What the person wrote themselves in a file while a lesson runs, made on what it was before too (`saveByHand`): the review
++/// What the person wrote themselves in a file while a lesson runs, made on what it was before too (`notedByHand`): the review
+ /// lists Ai's changes alone, and Undo never takes the person's back.
+ pub(crate) fn by_hand(app: &mut App, path: &str, loaded: Option<&str>, text: &str) {
+     app.with(|ai: &mut AiState, _| {
+diff --git a/rust/crates/neue-pages/src/ai/swarm/mod.rs b/rust/crates/neue-pages/src/ai/swarm/mod.rs
+index 6f3e5b7ff8..4a15f16e31 100644
+--- a/rust/crates/neue-pages/src/ai/swarm/mod.rs
++++ b/rust/crates/neue-pages/src/ai/swarm/mod.rs
+@@ -10,8 +10,8 @@ use neue_profile::DataRoot;
+ use super::crews::Wish;
+ use crate::shell::App;
+ 
+-/// The deck called `id` was deleted, here or on another device: Heavy Swarm studies it no more (B1320). `kept` where what is kept
+-/// for it goes with it, which goes again once what was at work there has ended.
++/// The deck called `id` was deleted, here or on another device: Heavy Swarm studies it no more (`swarmLoses`, B1320). `kept`
++/// where what is kept for it goes with it, which goes again once what was at work there has ended.
+ pub(crate) fn deck_gone(app: &mut App, id: &str, kept: Option<DataRoot>) {
+     let id = id.to_string();
+     let window = super::crews::window(app);
+diff --git a/rust/crates/neue-pages/src/backups.rs b/rust/crates/neue-pages/src/backups.rs
+index 14b90a49b3..3939281449 100644
+--- a/rust/crates/neue-pages/src/backups.rs
++++ b/rust/crates/neue-pages/src/backups.rs
+@@ -869,7 +869,8 @@ pub fn restoring(app: &App) -> bool {
+     app.held::<Backups>().is_some_and(|backups| backups.restoring)
+ }
+ 
+-/// The open deck shown as it was restored, where it was; what was changed here meanwhile is a step of Undo, which is said.
++/// The open deck shown as it was restored, where it was; what was changed here meanwhile (`saysOther`) is a step of Undo,
++/// which is said.
+ fn over_edits(app: &mut App) -> String {
+     let stood = app.with(|backups: &mut Backups, _| {
+         backups.restoring = false;
+diff --git a/rust/crates/neue-pages/src/lab/mod.rs b/rust/crates/neue-pages/src/lab/mod.rs
+index 470b414053..889260eae6 100644
+--- a/rust/crates/neue-pages/src/lab/mod.rs
++++ b/rust/crates/neue-pages/src/lab/mod.rs
+@@ -103,7 +103,7 @@ pub fn opened_by(app: &mut App, ways: Arc<dyn Ways>) {
+     app.with(|labs: &mut Labs, _| labs.bench = Some(Arc::new(bench)));
+ }
+ 
+-/// The app is closing: a run under way stops, and is made again when its trial is started again.
++/// The app is closing, or Ai is off (`stopTrial`): a run under way stops, and is made again when its trial is started again.
+ pub fn shut(app: &mut App) {
+     if app.held::<Labs>().is_some() {
+         app.with(|labs: &mut Labs, _| labs.stop());
+diff --git a/rust/crates/neue-pages/src/library.rs b/rust/crates/neue-pages/src/library.rs
+index 4c7d536b68..e104acd9e9 100644
+--- a/rust/crates/neue-pages/src/library.rs
++++ b/rust/crates/neue-pages/src/library.rs
+@@ -563,8 +563,8 @@ fn lies_beside(stored: &StoredDeck, extended: Option<&Object>) -> bool {
+     extended == had || extended == deck_groups_codec::write(had, &deck_groups_codec::read(had)).as_ref()
+ }
+ 
+-/// Whether a deck of the library's is what `text`, a `.ydkx`, holds: called `name` as a file's name has it, with its cards and
+-/// what lies beside them. One the library does not answer for within a moment is not.
++/// Whether a deck of the library's is what `text`, a `.ydkx`, holds (`libraryHolds`): called `name` as a file's name has it,
++/// with its cards and what lies beside them. One the library does not answer for within a moment is not.
+ pub fn holds_copy(app: &App, name: &str, text: &str) -> bool {
+     let Some(library) = &app.library else { return false };
+     let copy = ydk_codec::parse(text).document;
+diff --git a/rust/crates/neue-pages/src/pages/duel/at_table.rs b/rust/crates/neue-pages/src/pages/duel/at_table.rs
+index 258f355ce0..926bfc0a16 100644
+--- a/rust/crates/neue-pages/src/pages/duel/at_table.rs
++++ b/rust/crates/neue-pages/src/pages/duel/at_table.rs
+@@ -152,7 +152,8 @@ impl Duels {
+         (self.ai_at_table(app) && prefs.ai_plays && two).then_some(prefs.ai_seat)
+     }
+ 
+-    /// `aiEngaged`: the seat Ai sits at, which is not the person's to look out of: it takes its turns, or is spoken to here.
++    /// `aiEngaged`, `aiSitsAt`: the seat Ai sits at, which is not the person's to look out of: it takes its turns, or is
++    /// spoken to here.
+     pub(crate) fn ai_engaged(&self, app: &App) -> Option<i32> {
+         let two = self.game.as_ref().is_some_and(|g| !g.state.solo);
+         let sits = self.ai_at_table(app) && two && self.ai.session.is_some();
+diff --git a/rust/crates/neue-pages/src/pages/duel/chrome.rs b/rust/crates/neue-pages/src/pages/duel/chrome.rs
+index 6bda8274ab..a7d2e5ecdc 100644
+--- a/rust/crates/neue-pages/src/pages/duel/chrome.rs
++++ b/rust/crates/neue-pages/src/pages/duel/chrome.rs
+@@ -159,7 +159,8 @@ fn enlarged(v: &View<'_>) -> bool {
+ }
+ 
+ /// The kit the score column's words are set with: larger letters no larger than keeps `words` whole beside the table and each stack
+-/// of them within its box, since the column cannot grow and End turn has to be read (B1241).
++/// of them within its box, since the column cannot grow and End turn has to be read (B1241;
++/// `phaseLetters`).
+ fn beside(v: &View<'_>, words: &[(&str, Role)], stacks: &[(&[Role], f32)]) -> Kit {
+     let (kit, l, larger) = (v.kit, v.layout(), enlarged(v));
+     let room = l.log.map_or(l.width, |log| log.left) - l.turn.left;
+diff --git a/rust/crates/neue-pages/src/pages/duel/room.rs b/rust/crates/neue-pages/src/pages/duel/room.rs
+index c8111e7719..2e05291781 100644
+--- a/rust/crates/neue-pages/src/pages/duel/room.rs
++++ b/rust/crates/neue-pages/src/pages/duel/room.rs
+@@ -149,7 +149,7 @@ impl Duels {
+         self.turned();
+     }
+ 
+-    /// The room's table is let go of, and what was there before it comes back.
++    /// The room's table is let go of, and what was there before it comes back (`goesHome`).
+     pub(crate) fn leaves_room(&mut self) {
+         let Some(room) = self.net.room.take() else { return };
+         self.net = room.away;
+diff --git a/rust/crates/neue-pages/src/shell/app.rs b/rust/crates/neue-pages/src/shell/app.rs
+index 19a83aa1e4..498637198c 100644
+--- a/rust/crates/neue-pages/src/shell/app.rs
++++ b/rust/crates/neue-pages/src/shell/app.rs
+@@ -818,7 +818,8 @@ impl App {
+ 
+     /// What has the whole window put away, for a deck another app opened with this one: it came in unseen under a guide, the search
+     /// studio, a card opened large and a phone's Ai (B1318). What was written in them is kept as when they are closed; a dialog
+-    /// over a guide stays, with the guide, since what is written in it would be lost.
++    /// over a guide stays, with the guide, since what is written in it would be lost. A show ends as the builder is turned to
++    /// (`takeOpenedDeck`).
+     pub fn uncover(&mut self) {
+         (self.menu, self.desk.viewing, self.palette) = (None, None, None);
+         while self.dialogs.last().is_some_and(|top| top.stands() == Stands::Whole && !top.sets_up()) {
+diff --git a/rust/crates/neue-pages/src/shell/notes.rs b/rust/crates/neue-pages/src/shell/notes.rs
+index c36902f501..2ca4f9c1a3 100644
+--- a/rust/crates/neue-pages/src/shell/notes.rs
++++ b/rust/crates/neue-pages/src/shell/notes.rs
+@@ -21,7 +21,7 @@ pub(super) const AWAY: &str = "shell:note-away";
+ /// The toast's Undo.
+ pub(super) const UNDO: &str = "shell:toast";
+ 
+-/// A passing note (`Note`).
++/// A passing note (`Note`, drawn by `OwnNote`).
+ #[derive(Clone)]
+ pub struct Note {
+     words: String,
+@@ -44,7 +44,7 @@ impl Note {
+         self
+     }
+ 
+-    /// With *Dismiss* before its action, which puts the note away and does `does`.
++    /// With *Dismiss* before its action, which puts the note away and does `does` (`onDismiss`).
+     #[must_use]
+     pub fn dismissed(mut self, does: impl Fn(&mut App) + 'static) -> Self {
+         self.dismiss = Some(std::rc::Rc::new(does));
+diff --git a/rust/crates/neue-pages/src/shootout/mod.rs b/rust/crates/neue-pages/src/shootout/mod.rs
+index 6009a72726..92c1e7734e 100644
+--- a/rust/crates/neue-pages/src/shootout/mod.rs
++++ b/rust/crates/neue-pages/src/shootout/mod.rs
+@@ -1418,7 +1418,7 @@ impl Shootouts {
+         self.stand.as_ref()?.opponent.as_deref()
+     }
+ 
+-    /// A rule put in the rubric, or taken out of it.
++    /// A rule put in the rubric, or taken out of it (`changeRubric`).
+     pub fn rule(&mut self, app: &mut App, entry: &str, add: bool) {
+         let Some((deck, opponent)) = self.target() else { return };
+         let path = shootout_paths::rubric(&deck, opponent.as_deref());
+diff --git a/rust/crates/neue-pages/src/tools/policy.rs b/rust/crates/neue-pages/src/tools/policy.rs
+index 8bd9671ee8..7b3b6f6e7a 100644
+--- a/rust/crates/neue-pages/src/tools/policy.rs
++++ b/rust/crates/neue-pages/src/tools/policy.rs
+@@ -296,7 +296,8 @@ impl Host {
+     }
+ 
+     /// Whether what it asks of a tool and what it found are its own to know: at its own table either may name a card of its hand,
+-    /// which the log shows only where its thinking is shown.
++    /// which the log shows only where its thinking is shown. The answer's steps say no more than that it was done, then
++    /// (`cameOf`).
+     fn keeps_to_itself(&self, app: &mut App) -> bool {
+         self.talk.session.as_ref().is_some_and(|s| s.mode == MODE_DUEL)
+             && !app.settings().duel.ai_thinking
+diff --git a/rust/crates/neue-pages/src/world/runs.rs b/rust/crates/neue-pages/src/world/runs.rs
+index 0e15c01ffc..1d39917223 100644
+--- a/rust/crates/neue-pages/src/world/runs.rs
++++ b/rust/crates/neue-pages/src/world/runs.rs
+@@ -160,7 +160,7 @@ impl Worlds {
+         }
+     }
+ 
+-    /// Python is allowed on this computer no longer: a run of it ends.
++    /// Python is allowed on this computer no longer: a run of it ends (`inPython`).
+     pub(super) fn python_off(&mut self) {
+         if self.running.as_ref().is_some_and(|r| r.python) {
+             self.stop();
+diff --git a/rust/crates/neue-pages/tests/present_show.rs b/rust/crates/neue-pages/tests/present_show.rs
+index b2acd04390..32483eec12 100644
+--- a/rust/crates/neue-pages/tests/present_show.rs
++++ b/rust/crates/neue-pages/tests/present_show.rs
+@@ -687,3 +687,33 @@ fn going_back_a_slide_is_as_it_was_left_with_its_builds_done() {
+     assert_eq!((at(&window).0, playing.backward), (0, true));
+     assert_eq!(playing.state(&built, now), playing.state(&built, now + 60_000), "it does not come in again");
+ }
++
++/// `takeOpenedDeck`: the deck another app opened stands on the builder with the show over, and the question of the one nobody
++/// saved is asked over the slides.
++#[test]
++fn a_deck_another_app_opened_ends_the_show() {
++    let opens = |window: &mut Window, name: &str, text: &str| {
++        window.hands.app.uncover();
++        neue_pages::imports::document(&mut window.hands.app, name, text);
++        window.settled();
++        window.settled();
++    };
++    let mut window = made(Form::Phone { tall: false }, (2400, 1080), 2.625);
++    window.hands.app.update_settings(|s| s.auto_save_on = false);
++    opens(&mut window, "Marsh.ydk", "#main\n900000001\n");
++    assert!(window.hands.shell.page() == PageId::Builder && window.says("Marsh"));
++    window.hands.app.builder.dirty = true;
++    window.go(PageId::Present);
++    window.key("f5");
++    assert_eq!(at(&window), (0, 0));
++
++    opens(&mut window, "Empty.ydk", "nothing");
++    assert!(window.mentions("Empty.ydk"), "why not, over the slides: {:?}", window.said());
++
++    opens(&mut window, "Fen.ydk", "#main\n900000002\n");
++    assert!(window.says("Keep the unsaved deck?"), "{:?}", window.said());
++    window.tap("unsaved:save");
++    window.settled();
++    assert!(present(&window).playing.is_none() && !window.hands.app.covered());
++    assert!(window.hands.shell.page() == PageId::Builder && window.says("Fen"), "{:?}", window.said());
++}
+-- 
+2.43.0
+

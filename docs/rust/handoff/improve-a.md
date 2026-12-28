@@ -227,3 +227,5 @@ r67c, 15:42: **yes** to B1281 in both apps (`5194871b90`, `14debb0a38`).
 2. The drafts are held to the code; four lines and a summary in plain words are new.
 3. 1.3.7's update window was drawn with the page: it shows the text's own marks, so the summary has none.
 Then: stop and wait.
+
+**28 December, 20:15.** `tools/rewrite/unnamed.py` was red on the line, 25 names of this week's mends. Read one by one: **Rust has forgotten none.** The commit that makes it clean is `unnamed.patch` beside this note, made over `82fe19a1b`; it is a file since this branch's own work conflicts with it. Take it with `git am docs/rust/handoff/unnamed.patch`, then take the file away. It holds comments that name Kotlin's, `docs/rust/start/unnamed.txt`, and one new test: a deck opened from another app during a slide show. Next: the script once more on the last tip, about 23:00 UTC.
