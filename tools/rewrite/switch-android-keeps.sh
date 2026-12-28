@@ -123,6 +123,8 @@ fi
 
 folder=no
 adb shell mkdir -p /sdcard/Documents/Neue
+# A made-up PC has been in it, so there is something to come from it.
+python3 -B "$(dirname "$0")/switch-folder.py" lay "$pictures" || echo "  the made-up PC's deck was not laid in the folder"
 adb shell am force-stop "$id"
 adb shell am start -W -n "$door" > /dev/null
 sleep 8
@@ -200,6 +202,12 @@ if adb logcat -d -s NeueAsk | grep -q "the companion's shortcut opened"; then sa
 if [ "$folder" = no ]; then skip "the folder lent to sync, which was not chosen"
 elif [ -n "$(lent)" ]; then say "The folder lent to sync is lent still"
 else fail "the folder lent to sync is lent no more"; fi
+# And in use: what the PC changed meanwhile comes, and a deck made here goes. The companion lies over the window, so it is begun anew.
+if [ "$folder" = yes ]; then
+  adb shell am force-stop "$id"
+  used=$(python3 -B "$(dirname "$0")/switch-folder.py" after "$pictures" 2>&1) || failed=1
+  while IFS= read -r line; do say "The folder: $line"; done <<< "$used"
+fi
 
 # The old app over the new one, as a person opens an APK, from the Files app: what Android tells them.
 adb root > /dev/null; adb wait-for-device; sleep 2
