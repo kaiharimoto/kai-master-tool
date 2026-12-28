@@ -310,10 +310,10 @@ impl Standing {
     }
 
     /// `reverse(campaign, n, to, DecidedBy.OPERATOR, why)`: decided by Claude at the desk for the person, and written down so: its
-    /// gates run as they do for them.
-    pub fn decides(&self, row: (&str, i32), to: JournalOutcome, why: &str) -> String {
+    /// gates run as they do for them, and `law` is asked once it is its turn.
+    pub fn decides(&self, row: (&str, i32), to: JournalOutcome, why: &str, law: &dyn Fn() -> Option<String>) -> String {
         let by = Said { device: OPERATOR, why, sampled: false };
-        let said = self.swarms().reverse(row, to, by, None, &Stop::new());
+        let said = self.swarms().reverse_if(row, to, by, law, &Stop::new());
         said.unwrap_or_else(|_| "Stopped.".to_string())
     }
 }

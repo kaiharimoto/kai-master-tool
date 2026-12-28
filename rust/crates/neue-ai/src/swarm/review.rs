@@ -66,14 +66,34 @@ impl Swarms {
         print: Option<&str>,
         stop: &Stop,
     ) -> Result<String, Stopped> {
-        let _turn = self.0.judging.enter(stop)?;
-        // Checked with the turn held: a decision that moved since is refused, never applied on top of what the phone showed.
-        if let Some(print) = print {
+        let stale = || {
+            // A decision that moved since is refused, never applied on top of what the phone showed.
+            let print = print?;
             match self.row_of(campaign, n) {
-                None => return Ok(format!("No entry {n}.")),
-                Some(row) if row.print != print => return Ok(STALE.to_string()),
-                Some(_) => {}
+                None => Some(format!("No entry {n}.")),
+                Some(row) => (row.print != print).then(|| STALE.to_string()),
             }
+        };
+        self.reverse_if((campaign, n), to, by, &stale, stop)
+    }
+
+    /// [`Swarms::reverse`], where `not` has nothing against it once it is its turn: what it says is the answer, and nothing is
+    /// decided.
+    ///
+    /// # Errors
+    ///
+    /// It was stopped while it waited its turn.
+    pub fn reverse_if(
+        &self,
+        (campaign, n): (&str, i32),
+        to: JournalOutcome,
+        by: Said<'_>,
+        not: &dyn Fn() -> Option<String>,
+        stop: &Stop,
+    ) -> Result<String, Stopped> {
+        let _turn = self.0.judging.enter(stop)?;
+        if let Some(why) = not() {
+            return Ok(why);
         }
         Ok(self
             .reverse_now(campaign, n, to, by)
