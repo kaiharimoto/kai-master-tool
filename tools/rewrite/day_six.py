@@ -77,7 +77,7 @@ class Screen:
         """A finger on `pattern`: the last of its words, which is the one on top of the others, or the `topmost`, nearest the screen's head."""
         one = self.sees(pattern, seconds)
         if one and topmost:
-            one = min((w for w in self.words() if re.fullmatch(pattern, w[0], re.S)), key=lambda w: (w[2][1], w[2][0]), default=one)
+            one = min((w for w in self.words() if re.fullmatch(pattern, w[0], re.S) and w[2][3] - w[2][1] >= 12), key=lambda w: (w[2][1], w[2][0]), default=one)
         if not one:
             raise Gone(f"no \"{pattern}\" on the screen, which has: {'; '.join(dict.fromkeys(w[:40] for w, *_ in self.words()))[:500]}")
         l, t, r, b = one[2]
