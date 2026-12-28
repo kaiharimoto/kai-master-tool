@@ -41,6 +41,7 @@ Everything that is new follows, part by part.
 
 ## Sync
 
+- **What another device adds to the conversation you have open** shows as soon as it has synced. Before, your next message was written over it, on every device. While Ai is answering there, it waits for the next sync.
 - Before you delete a deck or a web, Neue says that sync deletes it on your other devices as well. A deck you have open that is deleted elsewhere stays open, and a note says so. Its guide and its playbook are gone.
 - When Neue can't read what it synced last, it deletes nothing on your other devices because of it.
 - **A power cut in or just after a sync or a restore loses nothing.** Before, it could leave a guide empty, or make files look deleted to your other devices.
@@ -100,6 +101,8 @@ Everything that is new follows, part by part.
 ## Ai, guides and Present
 
 - A scheduled run's report comes even when Neue was closed under it.
+- ***Overnight* uses the whole time you give it.** Before, it stopped at four fifths and waited for your answer, all night if you were asleep. It still ends when the time is up.
+- **Each part of a Heavy Swarm campaign works to the end of its hour.** Before, it too could stop to wait for an answer.
 - **A swarm's Stop reaches an agent that is only just starting.** Before, that agent worked on, and its work was paid for.
 - **When you delete a deck, what works on it stops**: a Heavy Swarm campaign, a lesson, and a swarm that studies that deck alone, with its schedule. Before, they went on and were paid for.
 - **A swarm you write to while it runs goes on with its parts**, and every answer in the run counts towards its budget. When the budget is spent, the swarm ends first and says so. If you wrote to Ai while its swarm was working, the swarm could stop there with parts of its work undone. What it wrote is kept: look through it, then start a new swarm with the parts that are left.
