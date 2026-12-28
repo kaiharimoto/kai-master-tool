@@ -1798,3 +1798,12 @@ decisions are at the top of each section, each with its date (UTC).
   restarted, so the release's page says to close Neue first. The page of 1.3.7 does not, and cannot be edited from here.
 - **Jobs asked for once more, since they never got a machine** (28 December, "not acquired by Runner of type hosted"): the window
   walk's Mac in 52365133945, the two Macs of the switch trial 52365137947, and the Macs of 52369716621. None had run a step.
+- **28 December, 21:00 UTC. A campaign no longer stands still at twenty drafts to review; a part that goes round in circles
+  rests instead** (kai's words of 18:56 and 18:57 UTC: a night goes on by itself, with no real constraint "unless it's looping
+  in a wrong direction"). The one goes in with the other or neither. As built it is `docs/phases/X.md` §5.4 and §7.5, `Rests`.
+  - **When**: after three writing units, where the last two brought nothing new. Code reads it from the log, the drafts and the
+    journal. New work that waits for kai is new, so a night of it never rests.
+  - **What wakes a part**: a Keep, a draft taken back, a mark, *Go on*, another version of the deck or its field. An entry or
+    the guide edited by hand does not.
+  - **Every part at rest**: the campaign says so and is not paused; one unit a part at the next cycle, then one a day.
+  - No setting and no field is new. Two new kinds of line in a campaign's log are skipped by 1.3.7, which loses nothing else.
