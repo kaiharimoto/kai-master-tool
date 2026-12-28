@@ -29,7 +29,7 @@ use neue_core::world::desk::app_ref::{BuiltInApp, is_slug};
 use neue_core::world::desk::avatar_pilot::AiDoes;
 use neue_core::world::world::{AI, Board, EventKind, MAX_BOARDS, SCOPE_DECK, World, WorldEvent, YOU};
 use neue_core::world::world_api::Shown;
-use neue_core::world::world_codec::{LANG_PY, lang, safe};
+use neue_core::world::world_codec::{self, LANG_PY, lang, safe};
 use neue_core::world::world_limits::MAX_FILE;
 use neue_core::world::{world, world_show};
 use neue_script::Host;
@@ -376,6 +376,34 @@ impl Worlds {
                 self.show_file(self.editor_path.clone());
             }
         }
+    }
+
+    /// `cameElsewhere(path, text)`: what another device wrote in the open world is about to be put in `path`, of the worlds' folder:
+    /// its record is the one this device writes on from, and the file in the editor is shown as it came. False while either holds
+    /// what its file does not.
+    pub(crate) fn came_elsewhere(&mut self, path: &str, text: &str) -> bool {
+        let Some(w) = &self.open else { return true };
+        let Some(own) = path.strip_prefix(&w.id).and_then(|own| own.strip_prefix('/')) else { return true };
+        if own == "world.json" {
+            let Some(fresh) = world_codec::decode(Some(text)).filter(|fresh| fresh.id == w.id) else { return false };
+            if !matches!(self.disk.world(&w.id), Kept::Read(there) if there == *w) {
+                return false;
+            }
+            for w in self.list.iter_mut().filter(|w| w.id == fresh.id) {
+                *w = fresh.clone();
+            }
+            self.open = Some(fresh);
+            return true;
+        }
+        let shown = self.editor_path.as_deref().and_then(safe);
+        if own.strip_prefix("files/").is_none_or(|own| shown.as_deref() != Some(own)) {
+            return true;
+        }
+        if self.edited || self.is_typing() {
+            return false;
+        }
+        self.editor_text = text.to_string();
+        true
     }
 
     /// `create(title, scope, by)`. Whether it was made: not while the file in the editor cannot be saved.
