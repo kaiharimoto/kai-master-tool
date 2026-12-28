@@ -14,10 +14,11 @@ use std::time::Duration;
 
 use neue_core::ai::agent_loop::{ModelBackend, Thrown};
 use neue_core::ai::chat::{AiSession, ToolResult, ToolUse, Usage};
+use neue_core::ai::crew::assumptions;
 use neue_core::ai::crew::claim_board::ClaimBoard;
 use neue_core::ai::crew::claims::Claims;
 use neue_core::ai::crew::crew_budget::CrewBudget;
-use neue_core::ai::crew::crew_carry_on::Memo;
+use neue_core::ai::crew::crew_carry_on::{self, Memo};
 use neue_core::ai::crew::crew_ends;
 use neue_core::ai::crew::crew_engine::{Board, Made, Outcome, Seams};
 use neue_core::ai::crew::crew_fold::{self, CrewSnapshot, TaskState};
@@ -226,6 +227,8 @@ pub(super) struct Shared {
     bounds: Mutex<CrewBounds>,
     /// How long a question under a profile waits for the person.
     pub tray_waits: Mutex<Duration>,
+    /// How long what an unattended run's root asks the person stands.
+    pub stands: Mutex<Duration>,
     board: Board,
     /// The crews' tasks at work or waiting their turn, as claim holders.
     alive: Arc<Mutex<BTreeSet<String>>>,
@@ -246,6 +249,9 @@ pub(super) struct Shared {
     pub memos: Mutex<BTreeMap<String, Memo>>,
     /// The look at each conversation's root that is still to come, by its number.
     pub looks: Mutex<BTreeMap<String, u64>>,
+    /// The conversations whose root waits for its provider, and until when; and how long that is.
+    pub waits: Mutex<BTreeMap<String, i64>>,
+    pub waits_for: Mutex<Duration>,
     /// `cutOff`: the crews stopped as Ai was turned off, until whoever waits for one has asked.
     pub cut_off: Mutex<BTreeSet<String>>,
 }
@@ -507,6 +513,7 @@ impl Crews {
             shown: Mutex::default(),
             bounds: Mutex::default(),
             tray_waits: Mutex::new(Duration::from_millis(TRAY_DEADLINE_MS.unsigned_abs())),
+            stands: Mutex::new(Duration::from_millis(assumptions::STANDS_MS)),
             board: Arc::new(Mutex::new(ClaimBoard::new(Box::new(at_work), Box::new(on_leak)))),
             alive,
             jobs_alive,
@@ -519,6 +526,8 @@ impl Crews {
             full: Mutex::default(),
             memos: Mutex::default(),
             looks: Mutex::default(),
+            waits: Mutex::default(),
+            waits_for: Mutex::new(Duration::from_millis(crew_carry_on::WAIT_MS)),
             cut_off: Mutex::default(),
         }))
     }
