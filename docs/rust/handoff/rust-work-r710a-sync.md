@@ -522,3 +522,6 @@ A batch is worth no more than a moment's work: its lines wait for its last flush
   line, and another device had seen the line and written in the file meanwhile. In 8,192 orders of that round it came back in no other case.
 - **A deck deleted on one device is back whole**, seen once with 1.3.7 beside: a second device edited it unseen of a first deletion; its edit
   stands and is sent anew; a third, which had taken the first sending, deletes it, and does not know the second. Nothing is lost.
+- **B901 and Ai's notes**, for after the switch (the lead, 28 December): the ignored tests `a_line_put_back_is_there` (a loss, always) and
+  `a_line_taken_out_again_stays_out` in `sync_apart.rs`. The mend that was tried is `tests/b901-notes-nearest.patch` beside this note, Rust
+  alone: with it the first passes, and lines taken out come back in 57 of 1,200 busy plays instead of 16.
