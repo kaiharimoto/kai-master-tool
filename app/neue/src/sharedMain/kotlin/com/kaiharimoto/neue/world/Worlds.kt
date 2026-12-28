@@ -273,7 +273,7 @@ class Worlds(val dir: File) {
             // One changed here and not in its file yet, on its way there or refused by the disk.
             val shown = open?.takeIf { it.id == known.id } ?: known
             if (WorldCodec.decode(runCatching { target.readText() }.getOrNull()) != shown) return false
-            val fresh = WorldCodec.decode(text)?.takeIf { it.id == known.id } ?: return true
+            val fresh = WorldCodec.decode(text)?.takeIf { it.id == known.id } ?: return open?.id != known.id
             list = list.map { if (it.id == fresh.id) fresh else it }
             if (open?.id == fresh.id) open = fresh
             return true

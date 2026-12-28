@@ -163,6 +163,30 @@ class OpenElsewhereTest {
         assertTrue("Named on the phone" in record.readText(), record.readText())
     }
 
+    /** A newer version's file, that this one cannot read, is not put under what is open, whose next change would be written over it. */
+    @Test
+    fun whatCannotBeReadWaitsWhileItIsOpen() = held("duel/replays/$id.json") { h, _, path ->
+        val local = NeueSyncLocal(h, SeenTimes(File(Files.createTempDirectory("seen").toFile(), "seen.json")) { 0L })
+        val strange = "{\"made\": \"later\"".encodeToByteArray()
+        here(path).apply { parentFile.mkdirs() }.writeText(DuelCodec.encode(DuelGame.start(DuelHeader(id = id, seed = 5)).record("Made up", saved = 1)))
+        val slides = here("present/$id.json").apply { parentFile.mkdirs() }
+        slides.writeText(PresentCodec.encode(Presentation(id, name = "Made up", slides = listOf(Slide("s1")), updatedAt = 1)))
+        val world = here("world/$id/world.json").apply { parentFile.mkdirs() }
+        world.writeText(WorldCodec.encode(World(id, "Made up", updated = 1)))
+        try {
+            onMain { h.duel.openReplay(id); h.present.reload(); h.world.load() }
+            until { h.duel.replay?.id == id && h.present.library.any { it.id == id } && h.world.list.any { it.id == id } }
+            onMain { h.present.openIt(h.present.library.first { it.id == id }); h.world.openWorld(id) }
+            val taken = listOf(path, "present/$id.json", "world/$id/world.json").filter { local.apply(it, strange) }
+            assertEquals(emptyList(), taken)
+            onMain { h.duel.closeReplay() }
+            assertTrue(local.apply(path, strange), "nothing is open there now")
+        } finally {
+            onMain { h.present.close() }
+            slides.delete()
+        }
+    }
+
     @Test
     fun theFileInTheWorldsEditorIsTheOneThatCame() = inEditor { h, phone, path ->
         phone.puts(path, "// from the phone\n")
