@@ -18,16 +18,20 @@ import com.kaiharimoto.mastertool.core.prefs.AiConnection
 import com.kaiharimoto.mastertool.core.prefs.TierPrefs
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.TestHolders
+import com.kaiharimoto.neue.ai.Confirm
+import com.kaiharimoto.neue.ai.course.StudyRun
 import com.kaiharimoto.neue.ai.shutDown
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flow
@@ -62,7 +66,88 @@ class NobodyAnswersTest {
             assertEquals(Assumptions.UNANSWERED, question.content)
             assertTrue(card.isError && card.content.startsWith(Assumptions.PREFIX) && card.content != ToolTiers.DENIED, card.content)
             assertTrue(card.summary.startsWith("Nobody answered in ten minutes"), card.summary)
+            assertTrue(h.neue.prefs.poolVisible, "what the card asked for is not done")
         }
+    }
+
+    /** One answered in the time it has is done, as ever. */
+    @Test
+    fun aCardAnsweredInTimeIsDone() = runBlocking {
+        val h = begun(RunProfile.OVERNIGHT, standsMs = 15_000)
+        until { h.ai.question != null }
+        onMain { h.ai.question!!.reply("Left") }
+        until { h.ai.confirm != null }
+        onMain { assertTrue(h.neue.prefs.poolVisible); h.ai.confirm!!.reply(true) }
+        until { !h.ai.running && h.ai.session!!.turns.last().text == "Done." }
+        assertFalse(h.neue.prefs.poolVisible)
+    }
+
+    /**
+     * Only what the night's own orchestrator asks is gone on without: another swarm's budget, asked through the same card, and a course
+     * study's own call stand while its conversation is in the panel.
+     */
+    @Test
+    fun whatOthersAskBesideItStands() = runBlocking {
+        val h = begun(RunProfile.OVERNIGHT, standsMs = 15_000)
+        until { h.ai.question != null }
+        h.ai.standsMs = 60
+        val budget = scope.async(Dispatchers.Main) { h.ai.ask(Confirm("Go on with the swarm?", "It used most of it.", action = "crew_budget")) }
+        until { h.ai.confirm != null }
+        delay(400)
+        assertFalse(budget.isCompleted, "another swarm's budget waits for the person")
+        onMain { h.ai.confirm!!.reply(true) }
+        assertTrue(budget.await())
+        val study = StudyRun("course-1", "d-1", "Lanterns", turns = { emptyList() })
+        val call = Part.ToolUse("c9", "world_app", buildJsonObject { put("action", "delete"); put("slug", "none-such") })
+        val asked = scope.async(Dispatchers.Main + study) { h.ai.host.run(call) }
+        until { h.ai.confirm != null || asked.isCompleted }
+        delay(400)
+        assertFalse(asked.isCompleted, "a course's study waits for the person: ${if (asked.isCompleted) asked.await().content else ""}")
+        onMain { h.ai.confirm!!.reply(false) }
+        assertEquals(ToolTiers.DENIED, asked.await().content)
+        onMain { h.ai.stop() }
+    }
+
+    /** One card is on the screen at a time. The night's own does not wait for one before it that stands until the person comes. */
+    @Test
+    fun aCardBehindAnotherIsGoneOnWithoutToo() = runBlocking {
+        val h = begun(RunProfile.OVERNIGHT, standsMs = 15_000)
+        until { h.ai.question != null }
+        val budget = scope.async(Dispatchers.Main) { h.ai.ask(Confirm("Go on with the swarm?", "It used most of it.", action = "crew_budget")) }
+        until { h.ai.confirm != null }
+        h.ai.standsMs = 60
+        onMain { h.ai.question!!.reply("Left") }
+        until { !h.ai.running && h.ai.session!!.turns.last().text == "Done." }
+        val card = h.ai.session!!.turns.flatMap { it.parts }.filterIsInstance<Part.ToolResult>().last()
+        assertTrue(card.isError && card.content.startsWith(Assumptions.PREFIX), card.content)
+        assertTrue(h.neue.prefs.poolVisible, "what the card asked for is not done")
+        onMain { assertEquals("Go on with the swarm?", h.ai.confirm?.title); assertFalse(budget.isCompleted); h.ai.confirm!!.reply(true) }
+        assertTrue(budget.await())
+    }
+
+    /** Another conversation opened during the wait does not end the run: it is cued once its own is in the panel again. */
+    @Test
+    fun theWaitOutlastsAnotherConversation() = runBlocking {
+        val h = begun(RunProfile.OVERNIGHT, listOf("Too many requests"))
+        val id = h.ai.session!!.id
+        until { id in h.ai.crews.waits }
+        onMain { h.ai.newChat() }
+        delay(2_500)
+        assertNotNull(h.ai.crews.budgeted(id), "it waits on")
+        onMain { h.ai.open(id) }
+        until { !h.ai.running && h.ai.session?.turns?.lastOrNull()?.text == "Done." }
+        assertEquals(listOf(CrewCarryOn.WAITED), h.ai.session!!.turns.filter { it.by == CrewCarryOn.BY }.map { it.text })
+    }
+
+    /** A provider that never answers ends the run after so many waits in a row. */
+    @Test
+    fun aProviderSilentForADayEndsIt() = runBlocking {
+        val h = begun(RunProfile.OVERNIGHT, List(9) { "Too many requests" })
+        h.ai.crews.waitsMost = 2
+        val id = h.ai.session!!.id
+        until { h.ai.crews.budgeted(id) == null }
+        assertEquals(2, h.ai.session!!.turns.count { it.by == CrewCarryOn.BY })
+        until { h.ai.crews.of(id).snapshot().overWhy == CrewCarryOn.SILENT }
     }
 
     /** A provider at its limit is waited for at night, and the run goes on; another swarm ends there, as one does whose account has nothing left. */
@@ -105,7 +190,7 @@ class NobodyAnswersTest {
     }
 
     /** A swarm of [preset] whose orchestrator asks a question, then for a change that needs a yes, and then is done; with [fails], what its first answers end in instead. */
-    private suspend fun begun(preset: String, fails: List<String> = emptyList(), waitMs: Long = 40): NeueHolders {
+    private suspend fun begun(preset: String, fails: List<String> = emptyList(), waitMs: Long = 40, standsMs: Long = 60): NeueHolders {
         val h = TestHolders.make(scope)
         val asks = listOf(
             Part.ToolUse("c1", "ask_user", buildJsonObject { put("question", "Which lantern first?"); putJsonArray("options") { add("Left"); add("Right") } }),
@@ -128,7 +213,7 @@ class NobodyAnswersTest {
         onMain {
             h.neue.update { it.copy(ai = it.ai.copy(enabled = true, factCheck = false, connections = listOf(conn), active = conn.id, tiers = it.ai.tiers.copy(write = TierPrefs.ASK))) }
             h.ai.backend = "${conn.id}:${conn.model}:${conn.baseUrl}:${conn.program}" to model
-            h.ai.standsMs = 60
+            h.ai.standsMs = standsMs
             h.ai.crews.waitMs = waitMs
             assertNotNull(h.ai.startCrew("Count the lanterns", RunProfile.preset(preset).copy(budget = RunBudget(RunBudget.CLOCK, minutes = 30))))
         }

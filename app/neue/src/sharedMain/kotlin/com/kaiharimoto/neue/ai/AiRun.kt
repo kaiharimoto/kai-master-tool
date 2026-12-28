@@ -206,6 +206,8 @@ internal fun AiState.respond(start: AiSession, connection: AiConnection, correct
                     }
                     // What the model read this round is how full the window is now (1.0.56).
                     is AgentEvent.Round -> {
+                        // Its provider answers: a wait for it from here on is the first again.
+                        crews.waitsInRow.remove(start.id)
                         if (event.served.isNotBlank()) served = Triple(connection.id, connection.model, event.served)
                         // Every round's tokens, all told: what a written effect cost is read off this (Phase D step 2).
                         spent += event.usage

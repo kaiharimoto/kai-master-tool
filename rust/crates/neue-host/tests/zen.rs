@@ -5,6 +5,8 @@ use std::path::PathBuf;
 use neue_host::{Host, builder};
 use neue_kit::fonts::Fonts;
 use neue_pages::desk::{Button, Input};
+use neue_pages::pages::duel::duels::Duels;
+use neue_pages::pages::duel::net::Role;
 
 /// The made-up scene filling a desk's screen, drawn.
 fn scene() -> Host {
@@ -52,4 +54,14 @@ fn deep_zen_keeps_the_screen_on_and_floats_only_while_it_is_looked_at() {
     assert!(!host.app.zen.held() && host.app.zen.layer.carrying().is_empty());
     host.dispatch(Input::Key("escape", false, false, false));
     assert!(!host.app.zen.deep() && !host.keeps_screen_on(), "a key ends it, wherever it came from");
+}
+
+/// B1340: whatever page is on show, since the other player is at the table all the same.
+#[test]
+fn a_table_with_another_device_keeps_the_screen_on() {
+    let mut host = scene();
+    host.app.with(|duels: &mut Duels, _| duels.net.role = Some(Role::Host));
+    assert!(host.keeps_screen_on());
+    host.app.with(|duels: &mut Duels, _| duels.leave_table());
+    assert!(!host.keeps_screen_on());
 }

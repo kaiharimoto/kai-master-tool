@@ -369,6 +369,10 @@ class Crews(private val ai: AiState) {
     /** How long that is; a test's is shorter. */
     internal var waitMs = CrewCarryOn.WAIT_MS
 
+    /** How many waits each has made with no answer of its provider's between them; and how many end its run, fewer in a test. */
+    internal val waitsInRow = ConcurrentHashMap<String, Int>()
+    internal var waitsMost = CrewCarryOn.WAITS_MOST
+
     /** An answer began in [conversation], or its run is over: the look to come lets go. */
     internal fun letsLook(conversation: String) {
         looks.remove(conversation)
@@ -380,6 +384,7 @@ class Crews(private val ai: AiState) {
     fun rootDone(conversation: String?, why: String? = null) {
         conversation?.let {
             letsLook(it)
+            waitsInRow.remove(it)
             // What the supervisor remembers of its cues is this run's.
             ai.carryMemos.remove(it)
         }
