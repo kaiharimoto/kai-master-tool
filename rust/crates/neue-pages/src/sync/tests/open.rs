@@ -1,143 +1,117 @@
-//! What is open on a page here and was changed on another device (B1382 to B1384): the next edit here is made on what came, and what is
-//! written here and not saved yet is not written over. Nothing either device did is lost.
-
-use std::sync::Arc;
+//! What stands open here while a sync brings another device's version of it: a presentation in the editor, a replay on the table and
+//! a file in the World's editor. The next change is made to what came, and never written over it, though the sync goes on (B1380's kin).
 
 use super::*;
-use crate::pages::duel::duels::Duels;
+use crate::pages::duel::Duels;
 use crate::present::holder::Presentations;
 use crate::world::Worlds;
-use neue_core::duel::log::{DuelCodec, DuelGame, DuelHeader};
-use neue_core::duel::replay::replays;
+use neue_core::duel::log::{DuelCodec, DuelRecord};
 use neue_core::present::present_codec;
 use neue_core::present::present_model::Presentation;
-use neue_core::world::world::{Board, BoardKind, World};
-use neue_core::world::world_api::Shown;
-use neue_core::world::world_codec;
 
-/// What of `path` is kept aside on the desk, whoever wrote it.
+/// `at` on both devices, and `from` in it made `to` on the phone, on its way to the desk.
+fn changed(pair: &Pair, at: &str, from: &str, to: &str) {
+    pair.settle();
+    let was = pair.phone.read(at).expect("on the phone");
+    assert!(was.contains(from), "{was}");
+    pair.phone.write(at, &was.replace(from, to));
+    pair.sync(&pair.phone);
+}
+
+/// What the desk put aside of `at`'s folder.
 fn aside(pair: &Pair, folder: &str) -> Vec<String> {
-    let kept = pair.desk.dir.path().join("data/sync/kept").join(folder);
-    let files = std::fs::read_dir(kept).into_iter().flatten().flatten();
-    files.map(|file| std::fs::read_to_string(file.path()).expect("read")).collect()
+    let kept = std::fs::read_dir(pair.desk.dir.path().join("data/sync/kept").join(folder));
+    kept.into_iter().flatten().flatten().map(|file| std::fs::read_to_string(file.path()).expect("read")).collect()
+}
+
+fn deck_of_slides(name: &str) -> Presentation {
+    let text = format!(r#"{{"id":"p1","name":"{name}","updatedAt":5,"slides":[{{"id":"s-one"}}]}}"#);
+    present_codec::decode(Some(&text)).expect("a presentation")
+}
+
+const TALK: &str = "present/p1.json";
+
+fn present<T>(device: &Device, does: impl FnOnce(&mut Presentations) -> T) -> T {
+    device.app.borrow_mut().with(|present: &mut Presentations, _| does(present))
 }
 
 #[test]
-fn a_note_made_in_an_open_replay_is_put_beside_the_other_devices_note() {
-    const AT: &str = "duel/replays/r7.json";
+fn an_edit_of_an_open_presentation_is_made_to_what_came() {
     let pair = Pair::new();
-    let header = DuelHeader { id: "made-up".into(), seed: 5, ..DuelHeader::default() };
-    let game = DuelGame::start(&header, 0).expect("a duel");
-    let record = game.record("Made up", None, None, 1);
-    pair.desk.write(AT, &DuelCodec::encode(&record).expect("written"));
-    pair.settle();
-    pair.desk.app.borrow_mut().with(|duels: &mut Duels, _| assert!(duels.open_replay("r7", None)));
-    let said = replays::annotate(&record, 0, "Said on the phone", Some(0)).expect("a note");
-    pair.phone.write(AT, &DuelCodec::encode(&said).expect("written"));
-    pair.sync(&pair.phone);
-    pair.sync(&pair.desk);
-    pair.desk.app.borrow_mut().with(|duels: &mut Duels, _| duels.annotate("Said at the desk"));
-    let now = pair.desk.read(AT).expect("there");
-    assert!(now.contains("Said on the phone") && now.contains("Said at the desk"), "{now}");
-    pair.settle();
-}
-
-/// The desk with a world open, and `a.js` in its editor.
-fn world_open() -> Pair {
-    let pair = Pair::new();
-    let world = World { title: "Made up".into(), open: Some("a.js".into()), ..World::new("w1", "Made up") };
-    pair.desk.write("world/w1/world.json", &world_codec::encode(&world).expect("written"));
-    pair.desk.write("world/w1/files/a.js", "// at first\n");
-    pair.settle();
-    pair.desk.app.borrow_mut().with(|worlds: &mut Worlds, app| {
-        worlds.reload(app);
-        assert!(worlds.open_world(app, "w1"));
-        assert_eq!(worlds.editor_text, "// at first\n");
-    });
-    pair
-}
-
-#[test]
-fn a_board_and_a_file_that_came_are_on_the_screen_before_the_sync_has_ended() {
-    let pair = world_open();
-    let board = Board { title: "Pinned on the phone".into(), ..Board::new("phone") };
-    let there = world_codec::decode(pair.phone.read("world/w1/world.json").as_deref()).expect("a world");
-    pair.phone.write("world/w1/world.json", &world_codec::encode(&there.put(&board)).expect("written"));
-    pair.phone.write("world/w1/files/a.js", "// from the phone\n");
-    pair.sync(&pair.phone);
-    // No page is told that the sync has ended here.
-    pair.sync(&pair.desk);
-    pair.desk.app.borrow_mut().with(|worlds: &mut Worlds, app| {
-        assert_eq!(worlds.editor_text, "// from the phone\n");
-        let kind = BoardKind::of("markdown").expect("a kind");
-        let words = |words: &str| words.to_string();
-        let asked = Shown {
-            id: Some(words("desk")),
-            title: words("Pinned at the desk"),
-            kind,
-            payload: words("words"),
-            note: words(""),
-        };
-        worlds.put_board(app, &asked, "markdown", "you", true).expect("pinned");
-    });
-    let now = world_codec::decode(pair.desk.read("world/w1/world.json").as_deref()).expect("a world");
-    let titles: Vec<&str> = now.boards.iter().map(|b| b.title.as_str()).collect();
-    assert_eq!(titles, ["Pinned on the phone", "Pinned at the desk"]);
-}
-
-#[test]
-fn words_in_the_worlds_editor_that_are_not_saved_are_not_written_over_what_came_unsaid() {
-    let pair = world_open();
-    pair.desk.app.borrow_mut().with(|worlds: &mut Worlds, _| worlds.person_edited("// from the desk\n".to_string()));
-    pair.phone.write("world/w1/files/a.js", "// from the phone\n");
-    pair.sync(&pair.phone);
-    pair.sync(&pair.desk);
-    assert_eq!(pair.desk.read("world/w1/files/a.js").as_deref(), Some("// at first\n"), "it waits");
-    assert!(pair.desk.app.borrow_mut().with(|worlds: &mut Worlds, app| worlds.keep_editor(app)));
-    pair.sync(&pair.desk);
-    assert_eq!(pair.desk.read("world/w1/files/a.js").as_deref(), Some("// from the desk\n"));
-    assert_eq!(aside(&pair, "world/w1/files"), ["// from the phone\n"]);
-    pair.settle();
-}
-
-#[test]
-fn an_edit_made_in_a_presentation_before_the_sync_ends_is_made_on_what_came() {
-    const AT: &str = "present/p7.json";
-    let pair = Pair::new();
-    let made = |slides: &str| {
-        present_codec::decode(Some(&format!(r#"{{"id":"p7","name":"Made up","slides":[{slides}],"updatedAt":1}}"#)))
-    };
-    let first = made(r#"{"id":"s1"}"#).expect("a presentation");
-    let put = |device: &Device, p: &Presentation| device.write(AT, &present_codec::encode(p).expect("written"));
-    let now = |device: &Device| present_codec::decode(device.read(AT).as_deref()).expect("a presentation");
-    put(&pair.desk, &first);
-    pair.settle();
-    let edits = |name: &str, written: bool| {
-        pair.desk.app.borrow_mut().with(|present: &mut Presentations, _| {
-            present.rename(name);
-            if written {
-                present.flush_now();
-            }
-        });
-    };
-    pair.desk.app.borrow_mut().with(|present: &mut Presentations, _| {
+    present(&pair.desk, |present| {
         present.ensure_loaded();
-        let own = present.library.iter().find(|p| p.id == "p7").map(Arc::clone).expect("there");
-        present.open_it(&own);
+        present.create(deck_of_slides("As it was"));
+        present.flush_now();
     });
-    put(&pair.phone, &Presentation { updated_at: 2, ..made(r#"{"id":"s1"},{"id":"s2"}"#).expect("a presentation") });
-    pair.sync(&pair.phone);
+    changed(&pair, TALK, "s-one", "s-phone");
+    // The sync has put it there, and goes on: nothing has told the page yet.
     pair.sync(&pair.desk);
-    edits("Named at the desk", true);
-    assert_eq!((now(&pair.desk).name.as_str(), now(&pair.desk).slides.len()), ("Named at the desk", 2));
+    present(&pair.desk, |present| {
+        present.rename("Renamed at the desk");
+        present.flush_now();
+    });
+    let now = pair.desk.read(TALK).expect("there");
+    assert!(now.contains("s-phone") && now.contains("Renamed at the desk"), "{now}");
+}
+
+#[test]
+fn an_edit_of_a_presentation_not_written_yet_waits_beside_what_came() {
+    let pair = Pair::new();
+    present(&pair.desk, |present| {
+        present.ensure_loaded();
+        present.create(deck_of_slides("As it was"));
+        present.flush_now();
+    });
+    changed(&pair, TALK, "As it was", "Named on the phone");
+    present(&pair.desk, |present| present.rename("Named at the desk"));
+    pair.sync(&pair.desk);
+    present(&pair.desk, Presentations::flush_now);
+    assert_eq!(pair.sync(&pair.desk).aside, [TALK]);
+    assert!(pair.desk.read(TALK).expect("there").contains("Named at the desk"));
+    assert!(aside(&pair, "present").iter().any(|text| text.contains("Named on the phone")));
     pair.settle();
-    // One not written yet is not written over: what came waits, and is kept beside it.
-    put(&pair.phone, &Presentation { name: "On the phone".into(), ..now(&pair.phone) });
-    pair.sync(&pair.phone);
-    edits("Again", false);
+}
+
+#[test]
+fn a_note_on_an_open_replay_goes_into_what_came() {
+    let pair = Pair::new();
+    let at = "duel/replays/r1.json";
+    let record = DuelRecord { name: "Long game".into(), saved: 5, ..DuelRecord::default() };
+    pair.desk.write(at, &DuelCodec::encode(&record).expect("written"));
+    pair.desk.app.borrow_mut().with(|duels: &mut Duels, _| assert!(duels.open_replay("r1", None)));
+    changed(&pair, at, "Long game", "Named on the phone");
     pair.sync(&pair.desk);
-    edits("Again", true);
-    assert_eq!(now(&pair.desk).name, "Again");
+    pair.desk.app.borrow_mut().with(|duels: &mut Duels, _| duels.annotate("Noted at the desk"));
+    let now = pair.desk.read(at).expect("there");
+    assert!(now.contains("Named on the phone") && now.contains("Noted at the desk"), "{now}");
+}
+
+#[test]
+fn the_worlds_editor_shows_what_came_and_keeps_what_is_typed() {
+    let pair = Pair::new();
+    let id = pair.desk.app.borrow_mut().with(|worlds: &mut Worlds, app| {
+        assert!(worlds.create(app, "Lamps", None, "you"));
+        worlds.open.as_ref().expect("open").id.clone()
+    });
+    let (at, record) = (format!("world/{id}/files/README.md"), format!("world/{id}/world.json"));
+    pair.desk.app.borrow_mut().with(|worlds: &mut Worlds, _| worlds.show_file(Some("README.md".into())));
+    changed(&pair, &at, "# Lamps", "# Lamps, by the phone");
+    changed(&pair, &record, "Lamps", "Lanterns");
     pair.sync(&pair.desk);
-    assert!(aside(&pair, "present").iter().any(|text| text.contains("On the phone")));
+    pair.desk.app.borrow_mut().with(|worlds: &mut Worlds, app| {
+        assert!(worlds.editor_text.contains("by the phone"), "{}", worlds.editor_text);
+        worlds.person_edited(format!("{}\nMore at the desk", worlds.editor_text));
+        assert!(worlds.keep_editor(app));
+    });
+    assert!(pair.desk.read(&at).expect("there").contains("by the phone"));
+    assert!(pair.desk.read(&record).expect("there").contains("Lanterns"), "its record is written on from what came");
+
+    // Typed and not saved: it is not written over, and what came is kept beside it.
+    changed(&pair, &at, "by the phone", "by the phone again");
+    pair.desk.app.borrow_mut().with(|worlds: &mut Worlds, _| worlds.person_edited("Typed at the desk".into()));
+    pair.sync(&pair.desk);
+    pair.desk.app.borrow_mut().with(|worlds: &mut Worlds, app| assert!(worlds.keep_editor(app)));
+    pair.sync(&pair.desk);
+    assert_eq!(pair.desk.read(&at).as_deref(), Some("Typed at the desk"));
+    assert!(aside(&pair, &format!("world/{id}/files")).iter().any(|text| text.contains("by the phone again")));
 }

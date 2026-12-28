@@ -529,6 +529,26 @@ impl Duels {
         true
     }
 
+    /// `cameElsewhere(id, text)`: the replay `id` as another device saved it, about to be put in its file: on the table from now on where
+    /// it is open there, so that the next step or note goes into it. False while what is on the table is not what its file holds.
+    pub(crate) fn replay_came(&mut self, id: &str, text: &str) -> bool {
+        let Some(r) = self.replay.as_mut().filter(|r| r.kept && r.id == id) else { return true };
+        // When it was saved is no part of what was edited.
+        let said = |record: &DuelRecord| DuelCodec::encode(&DuelRecord { saved: 0, ..record.clone() }).ok();
+        let same = match self.store.read(&format!("{FOLDER}/{id}{ENDS}"), DuelCodec::decode) {
+            Kept::Read(there) => said(&there) == said(&r.record),
+            _ => false,
+        };
+        let Some(fresh) = DuelCodec::decode(text).filter(|_| same) else { return false };
+        let at = r.at;
+        if r.become_of(fresh, at).is_err() {
+            return false;
+        }
+        (r.playing, r.due) = (0, None);
+        self.turned();
+        true
+    }
+
     /// `edit(record, at)`: the replay is another now, written at once when it is in the library.
     fn edit(&mut self, record: DuelRecord, at: usize) -> bool {
         let Some(r) = &mut self.replay else { return false };
@@ -542,26 +562,6 @@ impl Duels {
         if kept {
             self.write_replay(&id, &record);
         }
-        true
-    }
-
-    /// `cameElsewhere(id, text)`: the file of replay `id` is about to hold `text`, from another device: where it is the one on the table, it is
-    /// that from now on, or the next note here would be written over it. False where an edit made here could not be written.
-    pub(crate) fn came_elsewhere(&mut self, id: &str, text: &str) -> bool {
-        let Some(r) = self.replay.as_mut().filter(|r| r.kept && r.id == id) else { return true };
-        let there = self.store.read(&format!("{FOLDER}/{id}{ENDS}"), DuelCodec::decode);
-        let words = |record: &DuelRecord| DuelCodec::encode(record).ok();
-        if !matches!(there, Kept::Read(there) if words(&there) == words(&r.record)) {
-            return false;
-        }
-        let Some(record) = DuelCodec::decode(text) else { return true };
-        // One that does not play here is still the other device's: what is on the table is let go of rather than written over it.
-        if r.become_of(record, r.at).is_err() {
-            self.close_replay();
-            return true;
-        }
-        (r.playing, r.due) = (0, None);
-        self.turned();
         true
     }
 

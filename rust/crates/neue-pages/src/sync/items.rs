@@ -41,8 +41,8 @@ pub(super) trait Window {
         Ok(decks.iter().map(|_| None).collect())
     }
     fn copy(&self, deck: synced_deck::SyncedDeck, from: &str) -> Result<(), SyncError>;
-    /// Whether the file of this item may be written over with this ([`window::may_take`]).
-    fn may_take(&self, path: &str, text: &str) -> Result<bool, SyncError>;
+    /// Whether what stands open of `path` may be written over with this, and is on screen from now on ([`window::open_here`]).
+    fn open_here(&self, path: &str, text: &str) -> Result<bool, SyncError>;
     /// The library's mark (`memory.rs`).
     fn mark(&self) -> Result<String, SyncError>;
     /// The library marked anew: whether it is still the one marked `was`.
@@ -467,7 +467,7 @@ impl<'a> Items<'a> {
             // One whose name differs only in capitals from a file here, on a disk that has one file for both, or is a folder's with
             // files in it, is kept aside: what is here is neither written over nor taken away.
             Some(at) if self.other(&at, bytes.is_some())? => Ok(Routed::unless(bytes)),
-            // A conversation Ai works in here waits on the shelf, and is looked at again by the next sync.
+            // What is changed here and not written yet waits on the shelf, and is looked at again by the next sync.
             Some(at) if !self.may_take(path, &at, bytes, was)? => Ok(Routed::Unread),
             Some(at) => self.file(path, &at, bytes, was, window::MOVED).map(Routed::Put),
             None => Ok(Routed::unless(bytes)),
@@ -505,18 +505,17 @@ impl<'a> Items<'a> {
         here
     }
 
-    /// Whether what came may take the place of the file `at`: what may be open on a page is asked for, but where there was none here, or
-    /// its file is not the one the sync found, which [`Self::file`] says.
+    /// Whether what came may take the place of the file `at`: what may stand open is asked for, but where its file is not the one the
+    /// sync found, which [`Self::file`] says.
     fn may_take(&self, path: &str, at: &str, bytes: Option<&[u8]>, was: Option<&str>) -> Result<bool, SyncError> {
-        let Some(text) = bytes.filter(|_| window::may_be_open(path)).and_then(|bytes| std::str::from_utf8(bytes).ok())
-        else {
-            return Ok(true);
-        };
+        // A picture or a sound is nothing anybody writes in.
+        let text = bytes.and_then(|bytes| std::str::from_utf8(bytes).ok());
+        let Some(text) = text.filter(|_| window::stands_open(path)) else { return Ok(true) };
         let now = self.root.read(at).ok().map(|now| sha256::hex(&now));
-        if now.is_none() || now.as_deref() != was {
+        if now.as_deref() != was {
             return Ok(true);
         }
-        self.window.may_take(path, text)
+        self.window.open_here(path, text)
     }
 
     fn other(&self, at: &str, clear: bool) -> Result<bool, SyncError> {

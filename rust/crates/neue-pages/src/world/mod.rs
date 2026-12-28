@@ -378,35 +378,31 @@ impl Worlds {
         }
     }
 
-    /// `cameElsewhere(target, text)`: the file of `path` is about to hold `text`, from another device: a world, or the file in the editor, is
-    /// that here from now on, or what is done here next would be written over it. False where what the person or Ai writes in it, or the
-    /// world as it is here, is not saved.
+    /// `cameElsewhere(path, text)`: what another device wrote in the open world is about to be put in `path`, of the worlds' folder:
+    /// its record is the one this device writes on from, and the file in the editor is shown as it came. False while either holds
+    /// what its file does not.
     pub(crate) fn came_elsewhere(&mut self, path: &str, text: &str) -> bool {
-        let of = |w: &World| format!("{}/world.json", WorldFiles::folder(&w.id));
-        if let Some(at) = self.list.iter().position(|w| of(w) == path) {
-            let id = self.list[at].id.clone();
-            let open = self.open.as_ref().filter(|w| w.id == id);
-            if open.is_some_and(|w| !matches!(self.disk.world(&id), Kept::Read(there) if there == *w)) {
+        let Some(w) = &self.open else { return true };
+        let Some(own) = path.strip_prefix(&w.id).and_then(|own| own.strip_prefix('/')) else { return true };
+        if own == "world.json" {
+            let Some(fresh) = world_codec::decode(Some(text)).filter(|fresh| fresh.id == w.id) else { return false };
+            if !matches!(self.disk.world(&w.id), Kept::Read(there) if there == *w) {
                 return false;
             }
-            let Some(fresh) = world_codec::decode(Some(text)).filter(|w| w.id == id) else { return true };
-            if open.is_some() {
-                self.open = Some(fresh.clone());
+            for w in self.list.iter_mut().filter(|w| w.id == fresh.id) {
+                *w = fresh.clone();
             }
-            self.list[at] = fresh;
+            self.open = Some(fresh);
             return true;
         }
-        let editor = self.editor_path.as_deref().and_then(safe).and_then(|own| match slug_of_code(&own) {
-            Some(_) => self.open.as_ref().map(|w| format!("{}/{own}", WorldFiles::folder(&w.id))),
-            None => self.place(&own),
-        });
-        if editor.as_deref() != Some(path) {
+        let shown = self.editor_path.as_deref().and_then(safe);
+        if own.strip_prefix("files/").is_none_or(|own| shown.as_deref() != Some(own)) {
             return true;
         }
         if self.edited || self.is_typing() {
             return false;
         }
-        self.editor_text = text.chars().take(MAX_FILE).collect();
+        self.editor_text = text.to_string();
         true
     }
 
