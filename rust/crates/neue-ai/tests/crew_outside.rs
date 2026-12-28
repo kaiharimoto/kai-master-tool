@@ -185,7 +185,9 @@ fn what_is_forgotten_puts_no_record_back() {
     outside.taint("s-was", "t1", &[page(1)]).expect("written");
     outside.mark_here("s-new");
     // Kept as conversations are: while its file is there it is not gone, whatever is being forgotten.
-    ["s-was", "s-new"].iter().for_each(|id| room.put(&format!("../sessions/{id}.json"), "{}"));
+    for id in ["s-was", "s-new"] {
+        room.put(&format!("../sessions/{id}.json"), "{}");
+    }
     room.crews.reviews().forget(Vec::new());
     outside.taint("s-was", "t1", &[page(2)]).expect("remembered");
     outside.begun_here("s-new").expect("nothing to write");

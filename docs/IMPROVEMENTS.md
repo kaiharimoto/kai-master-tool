@@ -1014,6 +1014,14 @@ word on why, never deleted.
 - **Change**: the same choice in the page's Table menu. The host already keeps it for each member and sets it at every deal (B1289).
 - **Size**: S. **Release**: after the switch.
 
+### 122. An amount a day at which a Heavy Swarm campaign stops, for whoever wants one
+
+- **What happens now**: a campaign has no budget. Its daily line of dollars only warns (D8; kai left it to the lead on 28 December, and it stayed so:
+  their runs are to go on, and only going round in circles stops them). Somebody with an API key who does not know that can be sent a large bill.
+- **Change**: a choice beside the line in the start card, "Stop for the day at this amount", off unless somebody turns it on. It goes on by itself the
+  next day. Calls that have no price are counted as what they are: not known, and said. Before the public release.
+- **Size**: S. **Release**: after the switch, in the Rust app.
+
 ## Done
 
 ### 1. A crew keeps going until its work is done, not until the orchestrator says so
