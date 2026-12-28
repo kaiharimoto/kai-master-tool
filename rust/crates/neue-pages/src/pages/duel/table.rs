@@ -17,6 +17,7 @@ use neue_core::layout::duel_frames::{CardFrame, CardLook, Z_STRIP};
 use neue_core::layout::duel_layout::{CARD_RATIO, DuelLayout, DuelSpot};
 use neue_core::layout::slot::Slot;
 use neue_core::model::card::{Card, CardId};
+use neue_core::stored::generated::NeuePreferences;
 use neue_kit::kit::{Kit, Role};
 use neue_kit::layout::{Bias, Constraints, INFINITY, Modifier, Node, Turned, measure};
 use neue_kit::reader::{Is, What};
@@ -56,6 +57,8 @@ pub(super) const PILE: &str = "duel:pile:";
 pub(super) const FOCUS: &str = "duel:focus";
 /// The focus's tag, a Label and its room, dp.
 const TAG_H: f32 = 20.0;
+/// The room either side of a pile's count, dp.
+const COUNT_PAD: f32 = 4.0;
 
 /// What the table is drawn from.
 pub(super) struct View<'a> {
@@ -255,18 +258,48 @@ pub(super) fn tagged(kit: &Kit, words: &str, quiet: bool, across: f32, down: f32
     kit.label(words, quiet).outside(vec![over(kit), Modifier::Padding(x, y, x, y)])
 }
 
+/// The kit a pile's words are set with: larger letters no larger than keeps `word` whole in `room`, wide and high in dp, since a pile
+/// cannot grow and its count would hide it (B1376); never under their own size.
+fn on_pile(v: &View<'_>, word: &str, (wide, high): (f32, f32)) -> Kit {
+    let form = v.app.builder.form;
+    let own = NeuePreferences::own_text_scale(form.touch(), form.phone());
+    if v.kit.text_scale <= own {
+        return v.kit.clone();
+    }
+    let whole =
+        |kit: &Kit| kit.width_of(word, Role::Label) <= kit.px(wide) && kit.tall(Role::Label) <= high * kit.density;
+    if whole(v.kit) {
+        return v.kit.clone();
+    }
+    let (mut from, mut to) = (own, v.kit.text_scale);
+    for _ in 0..5 {
+        let half = f32::midpoint(from, to);
+        if whole(&v.kit.clone().with_text(half)) { from = half } else { to = half }
+    }
+    v.kit.clone().with_text(from)
+}
+
 /// `PileLabels`: each pile's name over its frame when it is empty, and its count beneath it.
 fn pile_labels(v: &View<'_>, out: &mut Layers<'_>) {
-    let kit = v.kit;
     for (spot, slot) in &v.layout().spots {
         let DuelSpot::Pile(seat, kind) = spot else { continue };
         let n = v.state().seat(*seat).map_or(0, |st| st.pile(*kind).len());
         if n > 0 {
-            let count = Node::stack((Bias::END, Bias::END), vec![tagged(kit, &n.to_string(), false, 4.0, 0.0)]);
+            // Two figures whatever it holds, so that both ends of the table are counted in one size, over half the card at most.
+            let kit = &on_pile(v, "00", (slot.width - 2.0 * COUNT_PAD, slot.height / 2.0));
+            let words = n.to_string();
+            // A pile too narrow for its figures and the room beside them, the other seat's on a phone lying down, gives up the room.
+            // A hair's breadth over is as Kotlin has it, and is read.
+            let (wide, room) = (kit.width_of(&words, Role::Label), kit.px(slot.width));
+            let narrow = ((room - 2 * kit.px(COUNT_PAD)) as f32) < 0.9 * wide as f32;
+            let pad = if narrow { ((room - wide).max(0) / 2) as f32 / kit.density } else { COUNT_PAD };
+            let count = tagged(kit, &words, false, pad.min(COUNT_PAD), 0.0);
+            let count = Node::stack((Bias::END, Bias::END), vec![count]);
             let count = count.outside(vec![Modifier::Width(kit.px(slot.width)), Modifier::Height(kit.px(slot.height))]);
             out.put(3.0, (slot.left, slot.top), pile_told(v, count, *seat, *kind, n));
             continue;
         }
+        let kit = &on_pile(v, "Extra", (slot.width, slot.height));
         let name = match kind {
             PileKind::Deck => "Deck",
             PileKind::Extra => "Extra",
