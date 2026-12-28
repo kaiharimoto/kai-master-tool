@@ -1670,9 +1670,44 @@ fn a_refused_key_hands_the_unit_over_and_a_missing_model_pauses() {
     until("paused", || bed.swarms.view(&c.id).state == PAUSED);
     let why = bed.swarms.log(&c.id).into_iter().rfind(|e| e.kind == kinds::PAUSED).expect("a line").why;
     assert!(why.starts_with("paused: ") && why.contains("404"), "{why}");
+    until("the person is told", || !held(&bed.desk.told).is_empty());
+    let told = held(&bed.desk.told).clone();
+    let name = connection("c-made").model;
+    let said = format!("Gone is paused, since no connection is left for its work: {name} refused it (");
+    assert!(told.len() == 1 && told[0].starts_with(&said) && told[0].contains("404"), "{told:?}");
     until("the desk may sleep", || *held(&bed.desk.awake) == [true, false]);
     let events = held(&bed.room.desk.events).clone();
     assert!(events.iter().any(|e| e.starts_with("heavy-swarm campaign ") && e.contains(" paused: ")), "{events:?}");
+}
+
+/// One connection has not the model a unit asks for, and another does the work (B1378): the campaign goes on with that one, and is
+/// not paused for the person, who sleeps. One that is only busy for a while counts as one that is left.
+#[test]
+fn a_missing_model_pauses_nothing_while_another_connection_stands() {
+    let bed = bed();
+    let deck = "deck-lacks";
+    bed.brains.book(deck, Vec::new());
+    writes(&bed, || principle("principle-40"));
+    bed.prefs(|p| p.connections = vec![connection("c-made"), connection("c-two")]);
+    bed.room.mind(move |on, request, _| {
+        if on.id == "c-made" && !request.tools.iter().any(|t| t.name == plan_admit::TOOL) {
+            let message = "HTTP 404: model not found".to_string();
+            return vec![BackendEvent::Failed { message, auth: false, retryable: false }];
+        }
+        all_minds(request)
+    });
+    *held(&bed.room.time.0) = Some(EVENING);
+    *held(&bed.desk.night) = Some(bed.room.time.clone());
+    let c = bed.swarms.start((deck, "", "Lacks"), None, None).expect("started");
+    let log = |kind: &str| bed.swarms.log(&c.id).into_iter().filter(|e| e.kind == kind).collect::<Vec<_>>();
+    until("a unit's end", || !log(kinds::UNIT_ENDED).is_empty());
+    let over = log(kinds::HANDOVER);
+    assert!(!over.is_empty() && over.iter().all(|e| e.connection == "c-made"), "{over:?}");
+    assert!(over[0].why.starts_with("it refused what a unit asks of it: ") && over[0].why.contains("404"), "{over:?}");
+    let spent = log(kinds::SPENT);
+    assert!(spent.iter().any(|e| e.why == "a unit" && e.connection == "c-two"), "{spent:?}");
+    assert_eq!((bed.swarms.view(&c.id).state, log(kinds::PAUSED).len()), (RUNNING, 0));
+    bed.swarms.stop(&c.id).expect("written");
 }
 
 /// In quiet hours no model is asked, and the switch ends every loop with its state kept.
