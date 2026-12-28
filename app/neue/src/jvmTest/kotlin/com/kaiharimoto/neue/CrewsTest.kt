@@ -697,14 +697,20 @@ class CrewsTest {
         reviews.begunHere(was)
         reviews.taint(was, "t1", listOf("web: made-up page 1"))
         reviews.markHere(new)
+        // Kept as conversations are: while its file is there it is not gone, whatever is being forgotten.
+        listOf(was, new).forEach { h.ai.files.write("sessions/$it.json", "{}") }
         assertTrue(record(was).isFile)
+        reviews.forget(emptyList())
+        reviews.taint(was, "t1", listOf("web: made-up page 2"))
+        reviews.begunHere(new)
+        assertTrue("made-up page 2" !in record(was).readText(), "an agent's word between the two steps is not written down")
         h.ai.forgetEverything()
         h.ai.crews.written().join()
         assertTrue(!record(was).exists())
-        reviews.taint(was, "t1", listOf("web: made-up page 2"))
+        reviews.taint(was, "t1", listOf("web: made-up page 3"))
         reviews.begunHere(new)
         assertTrue(!record(was).parentFile.exists() && !record(new).parentFile.exists(), "neither is back")
-        assertEquals(listOf("web: made-up page 1", "web: made-up page 2"), reviews.outsideOf(was, "t1"))
+        assertEquals((1..3).map { "web: made-up page $it" }, reviews.outsideOf(was, "t1"))
         reviews.begunHere(after)
         assertTrue(record(after).isFile, "one begun after it has its own")
     }

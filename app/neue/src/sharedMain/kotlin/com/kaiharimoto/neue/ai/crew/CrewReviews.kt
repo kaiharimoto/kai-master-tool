@@ -26,6 +26,7 @@ import com.kaiharimoto.neue.ai.AiState
 import com.kaiharimoto.neue.ai.UnreadableFile
 import com.kaiharimoto.neue.ai.BookLocks
 import com.kaiharimoto.neue.ai.bookChanged
+import com.kaiharimoto.neue.sync.SyncStores
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 
@@ -360,11 +361,15 @@ class CrewReviews(private val ai: AiState) {
     /**
      * Everything is forgotten, [crews] being those open in the app: every conversation there was is ended, so that an agent still
      * in the middle of a step, or one begun a moment ago, puts no record of itself back (B1361). What each had read is remembered
-     * while the app runs, as [delete]'s is. The caller empties the folder after.
+     * while the app runs, as [delete]'s is. The conversations' own files go here too, before anybody else can write: while one is
+     * still there its conversation counts as kept, and its record would be written after all. The caller empties the rest.
      */
     fun forget(crews: Collection<String>) = synchronized(lock) {
-        val all = crews + here + unwritten.keys + ai.files.file(CrewLog.FOLDER).list().orEmpty()
+        val sessions = ai.files.file("sessions")
+        val all = crews + here + unwritten.keys + ai.files.file(CrewLog.FOLDER).list().orEmpty() +
+            sessions.list().orEmpty().filter { it.endsWith(".json") }.map { it.removeSuffix(".json") }
         all.toSet().forEach(::ends)
+        SyncStores.empty(sessions)
         held.clear()
         here.clear()
         revision++
