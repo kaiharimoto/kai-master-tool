@@ -89,6 +89,7 @@ Everything that is new follows, part by part.
 - In the Lounge you see when the other player is away or has left. A friend is asked before a deck is deleted, and can build one on a phone.
 - In the Lounge, your choice of what waits for you (*Every move waits*, for one) holds from the first duel, and goes with you when you change seats. Before, the room heard of it only when you changed it at the table.
 - In the Lounge, a Deck you open between two duels shows its cards once the next one begins. A line typed in between that names a card in it is let go, and isn't made in the next duel.
+- In the Lounge, `/` opens the command box at every press. Before, every second one did nothing, and what a friend typed went to the table: "draw" drew a card.
 - When you leave the second seat of a Lounge room, your own table is the right way round again. A replay you left open no longer covers a room's table.
 - When your computer slept or the line broke, a friend's page comes back by itself and their seat is kept. If a move was lost on the way, the page says so. The arrow of a battle that may be over is not shown again.
 - The Lounge holds an evening in bounds: names are one plain line, and a duel takes 10,000 moves.
