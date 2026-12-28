@@ -17,15 +17,24 @@ Kotlin app and in the Rust one, most serious first. It is brought up to date wit
 
 Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 
-**In the Rust app: 49.** The row of each says the rest, and why some wait on purpose.
+**In the Rust app: 59.** The row of each says the rest, and why some wait on purpose.
 
 *Serious*
 
+- **B1391** A siding plan that Ai writes is judged by nobody
 - **B1006** What one device takes out and both have seen gone, then one puts back just as it was, is lost again if the other device changes something else in the same document…
 - **B1007** Where both devices change one setting, the earlier of the two can stand
 
 *Middling*
 
+- **B1392** Heavy Swarm's advisor is told that every draft is "a study-line unit" whose lines ran on the engine, whatever it is, and is not given the deck's list
+- **B1393** A matchup entry that names a card that does not exist, or rests on "general knowledge" alone, passes every gate
+- **B1394** One entry of a draft that a gate refuses takes every good one beside it with it
+- **B1395** A line that the engine disproved is still shown to Ai at the table, and in Ai vs Ai
+- **B1396** *Undo all* after a learning run puts back the readable copy of the playbook and not the playbook
+- **B1397** On a plan's command-line app answers are not fact-checked though the switch says so, and nothing tells it
+- **B1398** An entry given with no confidence is kept as *stated*, the stronger word, and one whose source begins "the person" counts as the person's own word with nobody looking…
+- **B1399** *Overnight* in the start dialog leaves the time at thirty minutes
 - **B1333** Ai's `undo` takes back the last step of the deck whoever made it, and answers only how many
 - **B1381** *Forget everything* leaves a Fine Tuning review that waits for its answer, and the notes as they were before a run still under way, in the open app
 - **B904** A mark in a guide that is taken out just after it was sent can come back, when the other device changes marks of that guide in the same moments (once in 158 rounds of…
@@ -48,6 +57,7 @@ Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 
 *Small*
 
+- **B1400** After *Forget everything* during a night's wait for its provider, the wait looks every second and a half until the app closes
 - **B1068** A match of Ai against Ai is played by typing, and its table holds what is typed to no rule that is counted
 - **B1069** In a match between two seats of Ai's, and on the ladder, two monsters of equal ATK fight and only the attacker is destroyed
 - **B950** Some fifty sentences send to places Settings does not have
@@ -85,6 +95,7 @@ These can lose work, show what should stay hidden, send a key in the clear, or s
 
 | No. | What happens | Where | Fixed? |
 | --- | --- | --- | --- |
+| B1391 | A siding plan that Ai writes is judged by nobody: one with three cards in and one out, none of them in the deck, is kept in a guide; `set_siding_plan` saves what is left after dropping names it cannot use, over the plan that was there; Heavy Swarm keeps a matchup that sides cards nobody has. Prep then drills the person on it. | `report/book/BookWriter.kt`, `ai/AiWebs.kt` (`setSidingPlan`), `swarm/keep/KeepGates.kt`; Rust the same | Open in both; being mended for 1.3.9 / 1.5.15 |
 | B1 | Settings, webs or Prep that cannot be read (damaged, or stored by a newer build in a shape this one does not know) are taken as empty, and the next save writes the empty one over them. A web that syncs in unreadable is deleted here. Prep becomes empty the same way from sync and from a backup. | `data/PreferencesRepository.kt:61-63`, `:85`, `:103`; `prep/PrepModel.kt:209-216`; `neue/sync/NeueSyncLocal.kt:158-163`; `neue/backup/BackupCenter.kt:187` (entry 102) | Mended in Kotlin with B643 (neue-v1.3.5): what does not read is kept whole in `backups/unread` before anything is written in its place, that is said, and sync meets its place afresh, so the empty one goes to nobody. What it leaves: after going back a version, the keys a newer version added are dropped by Kotlin's next save. The Rust app refuses to save over one it could not read, or not whole |
 | B102 | A deck's judged hands that cannot be read (a damaged file, or one that names no deck) are taken as none, and the next answer writes a new file over them. Card against card does the same. | `shootout/store/ShootoutLog.kt` (`ShootoutCodec.decode`); `neue/shootout/Shootouts.kt` (`load`); `neue/shootout/ShootoutVersus.kt` (`begin`) | Mended in both: Kotlin on `release-prep/security`, as Rust does. The hands are left as they are, the page says why in place of the bench, and one that another program holds for a moment is asked for again |
 | B118 | A duel left in play that cannot be read (a damaged file, or one from a newer version) is taken as none, and the first move of the next duel writes over it. The table's house rulings are lost the same way. | `app/table/…/neue/duel/Duels.kt:436`; `app/table/…/neue/duel/DuelRulings.kt:21` | Mended in both (`release-prep/installs`). One that does not read is moved whole to `backups/unread` as a `.txt`, that is said, and the next duel is kept; an empty file is none. Where it cannot be moved it is left as it is, and that the next duel is not kept is said. The house rulings were mended with B430. A file of nothing (empty, or the zeros a power cut leaves) is none in both, here and for the hands and a presentation: it kept every later duel from being kept |
@@ -178,6 +189,14 @@ These give a wrong answer, or stop one piece of work, and someone would notice.
 
 | No. | What happens | Where | Fixed? |
 | --- | --- | --- | --- |
+| B1392 | Heavy Swarm's advisor is told that every draft is "a study-line unit" whose lines ran on the engine, whatever it is, and is not given the deck's list. | `ai/swarm/Swarms.kt` (`unitBriefOf`); Rust `swarm/judge.rs` (`UNIT_BRIEF`) | Open in both; being mended for 1.3.9 / 1.5.15 |
+| B1393 | A matchup entry that names a card that does not exist, or rests on "general knowledge" alone, passes every gate. | `swarm/keep/Draft.kt` (`CHECKED`), `KeepGates.kt`; Rust the same | Open in both; being mended for 1.3.9 / 1.5.15 |
+| B1394 | One entry of a draft that a gate refuses takes every good one beside it with it. | `swarm/keep/KeepGates.kt`, `ai/swarm/Swarms.kt`; Rust the same | Open in both; being mended for 1.3.9 / 1.5.15 |
+| B1395 | A line that the engine disproved is still shown to Ai at the table, and in Ai vs Ai. | `ai/DuelAi.kt` (behind `brainRetrieval`, which is off); Rust the same | Open in both; being mended for 1.3.9 / 1.5.15 |
+| B1396 | *Undo all* after a learning run puts back the readable copy of the playbook and not the playbook. Siding it wrote is not named at all. | `ai/AiTuning.kt`; Rust the same | Open in both; being mended for 1.3.9 / 1.5.15 |
+| B1397 | On a plan's command-line app answers are not fact-checked though the switch says so, and nothing tells it. | `ai/AiHelpers.kt`; Rust the same | Open in both; being mended for 1.3.9 / 1.5.15 |
+| B1398 | An entry given with no confidence is kept as *stated*, the stronger word, and one whose source begins "the person" counts as the person's own word with nobody looking for it. | `core/ai/playbook`; Rust the same | Open in both; being mended for 1.3.9 / 1.5.15 |
+| B1399 | *Overnight* in the start dialog leaves the time at thirty minutes. A swarm that wrote itself no list, or ticked it with nothing kept, ends as "done". *Stop* from the phone or through Claude leaves an orchestrator that is answering at work. A paused campaign is told to Claude as running. | `ai/crew`, `core/ai/crew/CrewCarryOn.kt`, `operator/OperatorHost.kt`; Rust the same | Open in both; being mended for 1.3.9 / 1.5.15 |
 | B1333 | Ai's `undo` takes back the last step of the deck whoever made it, and answers only how many. Asked to take back its own change after the person has edited the deck, it takes the person's, and neither is told which. Redo has it. Found by reading. | `neue/ai/AiDeckTools.kt` (`undo`); Rust `tools/edits.rs` | Open in both |
 | B1381 | *Forget everything* leaves a Fine Tuning review that waits for its answer, and the notes as they were before a run still under way, in the open app. *Undo all* there writes the notes back that were just forgotten: by the person's own click alone, and only until the app closes. Found by reading. | `neue/ai/AiState.kt` (`review`, `reviewBefore`, `reviewsUnder`), `AiTuning.kt` (`tuneBefore`); Rust `neue-pages/src/ai/state.rs`, `review.rs` | Open in both |
 | B1190 | With a phone paired and Ai on, sync never comes to rest. After every sync the desk writes `ai/mail/desk/feed.json` anew: its signature is another each time though nothing in it changed, and with a Heavy Swarm campaign its hour too, and each page of the journal. So the next sync always sends (seen in 1.3.6 and in 1.3.7's tree: "3 sent" at each press of Sync now). On Google Drive it is not small: each device looks every 20 seconds whether another's list has changed, and syncs whole where it has. The desk's list changes at each of its syncs, the other takes that in and writes its own, and that wakes the desk. Counted with the app's own engine and its own rule for looking, two devices open for an hour, nothing changed by anybody: 180 whole syncs on each and 182 files in the store, against 22 and 21 and 4 files where the feed is let be. In a folder and on WebDAV a whole sync comes every three minutes in any case, and leaves its files. It stops where the other device is closed or in the background. To mend: write the feed and a page only where what they say is other than what stands sealed there, its hour left out. | `remote/RemoteMailDesk.kt`; `neue-ai/src/remote/mail_desk.rs` | Mended in both: what a phone is shown is sealed and written only where it says something else, and is looked at before each quiet look, so that a phone still hears of a crew's end at its next one. Counted over an hour with a phone paired: 20 to 25 whole syncs, where there were 180 |
@@ -570,6 +589,7 @@ These need odd input, or are only words.
 
 | No. | What happens | Where | Fixed? |
 | --- | --- | --- | --- |
+| B1400 | After *Forget everything* during a night's wait for its provider, the wait looks every second and a half until the app closes. It asks and sends nothing. | `ai/AiCarryOn.kt` (`waitsOut`); Rust to be read | Open in both; being mended for 1.3.9 / 1.5.15 |
 | B203 | The longer a duel's log, the slower every frame of the table, since all its lines are laid out each time: 4 ms at 100 entries, 15 ms at 1,000, 34 ms at 2,000 and 78 ms at 4,000 (a shipped build, on a cloud machine). Each move also writes the whole duel to its file before the window goes on: 11 ms at 1,000 entries, 52 ms at 4,000. A match is a few hundred entries, so few will feel it; a table left in play all day may. Measured, not seen by a person. | `neue-pages`, `pages/duel/log.rs` (`rail`); `pages/duel/duels.rs` (`save`) | Mended. Rust alone had it. |
 | B510 | A process that ended while writing a file leaves half of it under a name with its own number in it. A later process given the same number could not write that file at all. | `neue-profile/src/lib.rs` (`write`) | Rust only. Mended on hunt/platform |
 | B511 | On Android, each time the activity is made again in one process, four more threads that fetch pictures wait for ever. | `neue-android/src/fetch.rs` | Rust only. Mended on hunt/platform, not run |
