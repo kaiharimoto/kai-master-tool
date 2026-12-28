@@ -967,7 +967,7 @@ word on why, never deleted.
 - **Change**: siding must be legal, even and playable with the deck, or it is refused whole; the guide draws its siding from the Siding page; a
   quote is compared with the card or the seminar; each entry is judged alone; the advisor is told the truth about the draft and given the deck
   list; disproved entries never reach the table; undo covers the playbook and siding; an unchecked answer says so.
-- **Size**: M. **Release**: yes, in both apps if kai agrees.
+- **Size**: M. **Release**: yes, in both apps (kai, 28 December).
 
 ### 125. Overnight means a night, done means done, and Stop stops
 

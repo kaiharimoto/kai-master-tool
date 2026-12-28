@@ -313,13 +313,11 @@ get units; a campaign that runs dry picks a goal; the fourth exchange goes throu
 trusted, one whole night is played with scripted answers from a model that lies, repeats itself, wanders and ticks boxes, and the report
 must say so.
 
-## For kai to decide
+## Decided by kai, 28 December 2026
 
-1. **What Ai read on the web, when Claude is the only maker.** Today it all waits for kai. Recommended: whatever the claim check proves goes in
-   and can be undone; the rest becomes a question.
-2. **Siding.** Recommended: a plan goes live by itself only where kai has none for that matchup and it passes the check. Where kai has one, it
-   is a question with both plans side by side.
-3. **Seven days with no taps** holds the loop to fixes alone (AUTONOMY A14). Recommended: let it go, since the morning report and the tray do
-   its work.
-4. **Which app.** Recommended: step 1 in both apps, because wrong siding is not acceptable while the switch is waited for; the rest
-   in the Rust app alone.
+1. **Which app.** The siding and proof fixes (step 1) go into both apps now; everything else into the Rust app only.
+2. **What Ai read on the web.** It can go in without kai's Keep when the claim check proves it, with undo. The rest becomes questions for kai.
+   Once built, this replaces the rule in B11 that two advisors of different makers must agree.
+3. **Siding.** Ai asks before changing a siding plan kai already has, showing both plans side by side.
+4. **Seven days with no taps.** The rule that then holds Claude's loop to fixes (AUTONOMY A14) goes, once the morning report and the question
+   tray exist. Until then it stands.
