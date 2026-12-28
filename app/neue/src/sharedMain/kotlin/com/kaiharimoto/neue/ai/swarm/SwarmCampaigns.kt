@@ -688,7 +688,7 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
             append(c.id) { n -> CampaignEntry(n, System.currentTimeMillis(), CampaignKinds.REQUEUED, unit = u.unit, drafts = listOfNotNull(r.draft?.id), why = "cut off: it goes on from its draft") }
             return
         }
-        if (CampaignDecisions.pauses(r.failure) && passesOver(c, r.connection.id)) {
+        if (CampaignDecisions.pauses(r.failure) && passesOver(c, u.unit, r.connection.id)) {
             handedOver(c, u, r, Failover.Out.REFUSED)
             return
         }
@@ -727,17 +727,17 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
     }
 
     /**
-     * A connection that [refused] a unit is out for a while, where another of [c]'s order may do it, now or once it answers again;
-     * where none may, it is left as it is. Whether another may.
+     * The connection that [refused] [unit] is out for a while, where another of [c]'s order may do it, now or once it answers
+     * again: one that has not refused this unit too since the campaign last went on, however long ago, or a unit nobody can do
+     * would go round for ever. Where none may, it is left as it is. Whether another may.
      */
-    private fun passesOver(c: Campaign, refused: String): Boolean = synchronized(outUntil) {
-        val now = System.currentTimeMillis()
-        val another = c.failover["worker"].orEmpty().ifEmpty { defaultOrder() }.any { step ->
-            val out = outUntil[step.connection]?.let { it.why == Failover.Out.REFUSED && it.until > now } == true
-            step.connection != refused && !out && allows(c, Failover.Conn(step.connection, "", ""))
-        }
-        if (another) outUntil[refused] = OutFor(now + Failover.PATIENCE_MS, Failover.Out.REFUSED)
-        another
+    private fun passesOver(c: Campaign, unit: String, refused: String): Boolean {
+        val log = log(c.id)
+        val since = log.lastOrNull { it.kind == CampaignKinds.RESUMED }?.n ?: 0
+        val no = log.filter { it.n > since && it.unit == unit && it.kind == CampaignKinds.HANDOVER && it.why.startsWith(Failover.Out.REFUSED.words) }.map { it.connection } + refused
+        val another = c.failover["worker"].orEmpty().ifEmpty { defaultOrder() }.any { it.connection !in no && allows(c, Failover.Conn(it.connection, "", "")) }
+        if (another) outUntil[refused] = OutFor(System.currentTimeMillis() + Failover.PATIENCE_MS, Failover.Out.REFUSED)
+        return another
     }
 
     /**

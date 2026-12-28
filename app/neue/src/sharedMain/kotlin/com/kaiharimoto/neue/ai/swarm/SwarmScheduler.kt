@@ -190,10 +190,11 @@ internal class SwarmScheduler(private val swarms: Swarms, private val ai: AiStat
         return withContext(Dispatchers.IO) { Rests.Look(swarms.campaigns.log(c.id), swarms.draftsOf(c.id), swarms.journalToJudge(c.id), print, System.currentTimeMillis()) }
     }
 
-    /** The parts of [c] that take no writing unit now, and whether that is every one. */
+    /** The parts of [c] that take no writing unit now, and whether that is every one the person has not marked Enough. */
     suspend fun resting(c: Campaign, parts: List<Part>): Pair<Set<String>, Boolean> {
         val resting = Rests.now(parts, look(c, parts))
-        return resting to Rests.all(parts, resting, runnable)
+        val marks = Steer.marks(swarms.campaigns.log(c.id))
+        return resting to Rests.all(parts.filter { Steer.multiplier(marks, it.id, 0) > 0.0 }, resting, runnable)
     }
 
     /**

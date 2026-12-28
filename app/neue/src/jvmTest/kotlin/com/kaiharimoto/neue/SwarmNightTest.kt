@@ -3,6 +3,7 @@ package com.kaiharimoto.neue
 import com.kaiharimoto.mastertool.core.ai.swarm.Campaign
 import com.kaiharimoto.mastertool.core.ai.swarm.CampaignEntry
 import com.kaiharimoto.mastertool.core.ai.swarm.CampaignKinds
+import com.kaiharimoto.mastertool.core.ai.swarm.Failover
 import com.kaiharimoto.mastertool.core.ai.swarm.PlanAdmit
 import com.kaiharimoto.mastertool.core.ai.swarm.RouteStep
 import com.kaiharimoto.mastertool.core.model.Deck
@@ -122,6 +123,21 @@ class SwarmNightTest {
             assertEquals(Campaign.PAUSED, b.h.swarm.campaigns.view(b.c.id).state, b.log.toString())
             val told = b.h.neue.note?.message.orEmpty()
             assertTrue(told.startsWith("Night is paused, since no connection is left for its work: scripted refused it (") && "404" in told, told)
+        }
+    }
+
+    /** A unit every connection has refused pauses its campaign, however long ago the first of them did. */
+    @Test
+    fun aUnitEveryConnectionRefusedIsNotTriedRoundAndRound() = runBlocking {
+        for (goneOn in listOf(false, true)) Bed(second = true, planned = true, status = 404).use { b ->
+            b.line(2, CampaignKinds.UNIT_QUEUED, "u1")
+            b.line(3, CampaignKinds.UNIT_BEGAN, "u1")
+            b.h.swarm.campaigns.append(b.c.id) { CampaignEntry(4, 4, CampaignKinds.HANDOVER, unit = "u1", connection = "n", why = Failover.Out.REFUSED.words + ": HTTP 404") }
+            b.line(5, CampaignKinds.REQUEUED, "u1")
+            if (goneOn) b.line(6, CampaignKinds.RESUMED)
+            b.step()
+            assertTrue(b.log.any { it.kind == CampaignKinds.UNIT_BEGAN && it.unit == "u1" && it.connection == "m" }, b.log.toString())
+            assertEquals(if (goneOn) Campaign.RUNNING else Campaign.PAUSED, b.h.swarm.campaigns.view(b.c.id).state, b.log.toString())
         }
     }
 

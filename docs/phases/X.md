@@ -525,7 +525,7 @@ off what the advisor keeps rejecting.
   - It is taken up again, with a `wakes` line, when the person keeps or takes back one of its drafts, marks it or presses
     Go on, or when the deck or its field changes. An entry or the guide edited by hand does not wake it. The campaign's line in
     Settings and on the phone names the parts at rest and says what wakes one (`Rests.page`).
-  - Where every part rests, the campaign says so and is not paused. No planner is asked. Each part gets one unit as the next
+  - Where every part rests, those marked Enough left out, the campaign says so and is not paused. No planner is asked. Each part gets one unit as the next
     cycle begins, and then one a day.
   - Three units in a row that failed for another reason rest their part for an hour, with no line of its own.
 - **Measuring units are in the same sum.** A `series` or `teach-back` has a yield in range narrowed per hour, so the
@@ -651,7 +651,7 @@ parts are all gap at weight 1, so they draw the work by themselves; as they fill
   ruling is refused when it is written, with why, rather than drafted for G10 to refuse.
 - **A unit that could never run on its connection goes on with the next** (B1378): its crew refused to start it, or the
   provider answered 400 or 404 (`CampaignDecisions.pauses`). That connection is passed over for a while, as one out is. With
-  no other left in the order the campaign pauses, with the reason in its log and a note that names the connection.
+  no other left in the order that has not refused the same unit since the last Go on, the campaign pauses, with the reason in its log and a note that names the connection.
 - **G8 reads the campaign's own deck** from its file (a hand campaign: the deck it is named for), never the draft's word.
 - A second advisor of the writer's own make and family is marked same-model, and a phone's agreement is checked and
   written under the journal's lock.
