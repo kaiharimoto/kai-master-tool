@@ -4,6 +4,9 @@ import com.kaiharimoto.mastertool.core.duel.DuelCodec
 import com.kaiharimoto.mastertool.core.duel.DuelGame
 import com.kaiharimoto.mastertool.core.duel.DuelHeader
 import com.kaiharimoto.mastertool.core.duel.replay.Replays
+import com.kaiharimoto.mastertool.core.present.PresentCodec
+import com.kaiharimoto.mastertool.core.present.Presentation
+import com.kaiharimoto.mastertool.core.present.Slide
 import com.kaiharimoto.mastertool.core.sync.LocalItem
 import com.kaiharimoto.mastertool.core.sync.SyncEngine
 import com.kaiharimoto.mastertool.core.sync.SyncLocal
@@ -125,6 +128,29 @@ class OpenElsewhereTest {
         assertNull(h.syncs())
         phone.sync()
         test(h, phone, path)
+    }
+
+    /** The slide deck's file is written, and the rest of the sync goes on while the person edits. */
+    @Test
+    fun anEditMadeInAPresentationBeforeTheSyncEndsIsMadeOnWhatCame() = held("present/$id.json") { h, phone, path ->
+        val first = Presentation(id, name = "Made up", slides = listOf(Slide("s1")), updatedAt = 1)
+        val file = here(path).apply { parentFile.mkdirs() }
+        file.writeText(PresentCodec.encode(first))
+        onMain { h.present.reload() }
+        until { h.present.library.any { it.id == id } }
+        onMain { h.present.openIt(h.present.library.first { it.id == id }) }
+        val came = first.copy(slides = first.slides + Slide("s2"), updatedAt = 2)
+        val local = NeueSyncLocal(h, SeenTimes(File(Files.createTempDirectory("seen").toFile(), "seen.json")) { 0L })
+        assertTrue(local.apply(path, PresentCodec.encode(came).encodeToByteArray()))
+        onMain { h.present.rename("Named at the desk") }
+        assertTrue(onMain { h.present.flushNow() })
+        val now = checkNotNull(PresentCodec.decode(file.readText()))
+        assertEquals("Named at the desk" to listOf("s1", "s2"), now.name to now.slides.map { it.id })
+        // One not written yet is not written over: what came waits.
+        onMain { h.present.rename("Again") }
+        assertTrue(!local.apply(path, PresentCodec.encode(came.copy(name = "On the phone", updatedAt = 3)).encodeToByteArray()))
+        assertTrue(onMain { h.present.flushNow() })
+        assertEquals("Again", PresentCodec.decode(file.readText())?.name)
     }
 
     private fun held(path: String, test: suspend (NeueHolders, Phone, String) -> Unit) = runBlocking {
