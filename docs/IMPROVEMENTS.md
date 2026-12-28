@@ -1020,6 +1020,15 @@ word on why, never deleted.
   next day. Calls that have no price are counted as what they are: not known, and said. Before the public release.
 - **Size**: S. **Release**: after the switch, in the Rust app.
 
+### 123. A swarm at night goes on after a restart, and keeps the computer awake if you want it to
+
+- **What happens now** (read in both apps on 28 December, table in `docs/rust/handoff/hunt-ai.md`): after a restart or an update the agents go on by
+  themselves, but the orchestrator waits until somebody opens its conversation; where no agent was at work at that moment, the swarm is not taken up at
+  all, and nobody is told. A swarm doesn't keep the computer awake either; a Heavy Swarm campaign can.
+- **Change**: a run on *Overnight* is taken up whole after a restart, whichever conversation is open, and says so. The start dialog gets the switch a
+  campaign's card has, *Keep this computer awake*. A night of reading alone, which ends at the fourth answer today, goes on while what is read is new.
+- **Size**: M. **Release**: after the switch, in the Rust app, on kai's word.
+
 ## Done
 
 ### 1. A crew keeps going until its work is done, not until the orchestrator says so

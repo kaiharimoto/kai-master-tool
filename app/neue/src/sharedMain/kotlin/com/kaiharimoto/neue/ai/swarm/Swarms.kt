@@ -230,6 +230,9 @@ class Swarms(private val h: NeueHolders) {
 
         /** No campaign was seen to run, and the computer is still held awake. */
         NONE_RUNS,
+
+        /** A Keep's entries are in the playbook, and its lines are about to be checked there. */
+        KEEP_SAVED,
     }
 
     /** A test's seam: called in each [Moment]. */
@@ -434,7 +437,7 @@ class Swarms(private val h: NeueHolders) {
 
     /** A unit's profile (`X.md` §6): its deck, writing drafts, the web for reading, destructive Off, never asking, no resume. */
     fun unitProfile(deck: String): RunProfile = RunProfile.preset(RunProfile.OVERNIGHT, deck = deck).copy(
-        name = "heavy-swarm",
+        name = RunProfile.CAMPAIGN,
         scope = listOf("deck:$deck"),
         asks = RunProfile.ASSUME,
         resume = false,
@@ -816,7 +819,7 @@ class Swarms(private val h: NeueHolders) {
                 saveDraft(d.copy(state = DraftState.HELD, decided = null))
                 return false
             }
-            val back = KeepApply.undo(now, undo0.map { c -> c.copy(after = now.entry(c.id)?.let(DraftCodec::encode) ?: c.after) }).getOrElse { err ->
+            val back = KeepApply.undo(now, KeepApply.checkedSince(now, undo0)).getOrElse { err ->
                 journalNow(d.campaign, decided.copy(outcome = JournalOutcome.HELD, by = DecidedBy(gate = KeepGates.G10), reasons = listOf("$why, and it could not be taken back out cleanly: ${err.message}"), undo = undo0, items = items, reverses = null, agrees = null))
                 saveDraft(d.copy(state = DraftState.HELD))
                 return false
@@ -825,6 +828,7 @@ class Swarms(private val h: NeueHolders) {
             return true
         }
         if (lines.isNotEmpty()) {
+            moment(Moment.KEEP_SAVED)
             val refused = lines.chunked(LineCheck.MOST).mapNotNull { chunk -> learn.check(d.deck, chunk).takeIf { it.isError || AiLearn.DECK_MOVED in it.content }?.let { it.summary.ifBlank { it.content } } }
             val after = ai.playbookStored(d.deck)
             val unproven = lines.filter { id -> after?.entry(id)?.checked != true }
@@ -840,9 +844,7 @@ class Swarms(private val h: NeueHolders) {
                 return "Refused: the check at Keep did not prove ${unproven.joinToString()}."
             }
         }
-        val now = ai.playbookStored(d.deck)
-        val undo = undo0.map { c -> c.copy(after = now?.entry(c.id)?.let(DraftCodec::encode) ?: c.after) }
-        val e = entry(undo)
+        val e = entry(KeepApply.checkedSince(ai.playbookStored(d.deck), undo0))
         settle(d, DraftState.KEPT, e)
         return if (e.reverses != null) "Kept." else "Kept by the advisor: ${ids.joinToString()}."
     }

@@ -818,7 +818,8 @@ impl App {
 
     /// What has the whole window put away, for a deck another app opened with this one: it came in unseen under a guide, the search
     /// studio, a card opened large and a phone's Ai (B1318). What was written in them is kept as when they are closed; a dialog
-    /// over a guide stays, with the guide, since what is written in it would be lost.
+    /// over a guide stays, with the guide, since what is written in it would be lost. A show ends as the builder is turned to
+    /// (`takeOpenedDeck`).
     pub fn uncover(&mut self) {
         (self.menu, self.desk.viewing, self.palette) = (None, None, None);
         while self.dialogs.last().is_some_and(|top| top.stands() == Stands::Whole && !top.sets_up()) {

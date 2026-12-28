@@ -99,8 +99,10 @@ fn each_preset_says_what_it_may_do() {
     assert_eq!(w.why_not(WHY), None);
     w.click("ai:start:preset:2");
     assert!(w.mentions("Writes and reaches the web anywhere; asks before deleting."));
+    assert!(!w.mentions("without asking you") && w.mentions("you are asked once whether to go on"));
     w.click("ai:start:preset:3");
     assert!(w.mentions("Runs unattended for hours."));
+    assert!(w.mentions("to the end of its minutes without asking you") && !w.mentions("you are asked once"));
     w.click("ai:start:kind:2");
     assert_eq!(w.why_not(WHY).as_deref(), Some("Overnight runs to a time you set: choose minutes."));
 }

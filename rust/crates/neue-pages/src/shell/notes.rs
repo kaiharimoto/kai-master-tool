@@ -21,7 +21,7 @@ pub(super) const AWAY: &str = "shell:note-away";
 /// The toast's Undo.
 pub(super) const UNDO: &str = "shell:toast";
 
-/// A passing note (`Note`).
+/// A passing note (`Note`, drawn by `OwnNote`).
 #[derive(Clone)]
 pub struct Note {
     words: String,
@@ -44,7 +44,7 @@ impl Note {
         self
     }
 
-    /// With *Dismiss* before its action, which puts the note away and does `does`.
+    /// With *Dismiss* before its action, which puts the note away and does `does` (`onDismiss`).
     #[must_use]
     pub fn dismissed(mut self, does: impl Fn(&mut App) + 'static) -> Self {
         self.dismiss = Some(std::rc::Rc::new(does));

@@ -520,10 +520,11 @@ fn the_deck_on_the_builder_is_the_one_restored_and_its_edits_are_in_the_backup_b
     }
 }
 
-/// An edit made while the backup is put back: the restored deck is what stands there, and the edit is a step of Undo.
+/// An edit made while the backup is put back: the restored deck is what stands there, and the edit is a step of Undo. So it is where
+/// the deck was opened meanwhile: the edit lay over the restored one at the next save, and nothing said so (B1370).
 #[test]
 fn an_edit_made_while_a_backup_is_put_back_is_a_step_of_undo() {
-    for restored in [true, false] {
+    for (restored, opened) in [(true, false), (false, false), (true, true)] {
         // On threads of their own, as in the app.
         let mut window = Window::bare(Form::Desk, (1920, 1080), 1.0);
         window.hands.app.zone = |_| 0;
@@ -546,11 +547,23 @@ fn an_edit_made_while_a_backup_is_put_back_is_a_step_of_undo() {
         // The other is not in the backup: it is not put back, and its edits stay as they are.
         let id = if restored { "d1" } else { "d9" };
         window.keep(id, "Marsh Choir", &[4, 5, 6, 7], None);
-        neue_pages::library::load(&mut window.hands.app, id);
+        window.keep("d8", "Reed Bank", &[8, 9], None);
+        neue_pages::library::load(&mut window.hands.app, if opened { "d8" } else { id });
+        // The library is held until the deck is opened and changed.
+        let turn = backups::turn(&mut window.hands.app);
+        let held = turn.lock().expect("held");
         backups::restore(&mut window.hands.app, "one.nmtbackup".into(), bytes.clone());
         assert!(backups::restoring(&window.hands.app));
+        if opened {
+            assert!(neue_pages::library::step_to(&mut window.hands.app, id));
+        }
         window.hands.app.builder.deck.main.pop();
         window.hands.app.builder.dirty = true;
+        // Left for another it would be saved, over the one restored: it stays until that is done.
+        assert!(!neue_pages::library::step_to(&mut window.hands.app, "d8"));
+        assert!(note(&window).contains("can be saved once that is done"), "{}", note(&window));
+        assert_eq!(window.hands.app.builder.deck_id.as_deref(), Some(id));
+        drop(held);
         until(&mut window, &|w| !backups::restoring(&w.hands.app));
         let stands = |w: &Window| {
             let builder = &w.hands.app.builder;
@@ -787,6 +800,24 @@ fn release(version: &str, notes: &str) -> Release {
 
 fn newer(version: &str, notes: &str) -> Update {
     Update { version_name: version.into(), release: release(version, notes), installer: None }
+}
+
+/// The notes are shorter on a phone lying down, and what is to be done about them stands under them: it lay under the phone's edge
+/// (B1371).
+#[test]
+fn what_is_done_about_a_newer_version_is_in_sight_on_a_phone_lying_down() {
+    let notes = "- A made-up line that is long enough to go on over the edge of a phone.\n".repeat(30);
+    for size in [(2400, 985), (1680, 945)] {
+        let mut window = sized(Form::Phone { tall: false }, size, 2.625);
+        updates::offer(&mut window.hands.app, newer("0.5.0", &notes));
+        window.settled();
+        for name in ["update:later", "update:page"] {
+            let [_, top, _, foot] = window.hands.page.press_at(name).expect("drawn");
+            assert!(foot - top > 100.0 && foot <= size.1 as f32, "{size:?}: {name} from {top} to {foot}");
+        }
+        let [_, top, _, foot] = window.hands.page.whole("scroll:dialog:update").expect("the notes");
+        assert!(foot - top > 200.0, "{size:?}: the notes have {}", foot - top);
+    }
 }
 
 #[test]

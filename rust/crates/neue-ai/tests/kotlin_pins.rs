@@ -664,7 +664,7 @@ const PINS: &[(&str, &[&str])] = &[
             "val holder = \"swarm-keep/${d.campaign}/${d.id}\"",
             "if (refused.isNotEmpty() && unproven.isNotEmpty()) {",
             "if (unproven.isNotEmpty()) {",
-            "val undo = undo0.map { c -> c.copy(after = now?.entry(c.id)?.let(DraftCodec::encode) ?: c.after) }",
+            "val e = entry(KeepApply.checkedSince(ai.playbookStored(d.deck), undo0))",
             "ref.startsWith(\"exam:\") || ref.startsWith(\"sitting:\")",
             "if (campaigns.campaign(campaign)?.ordersSet == true) return",
             "if (row.print != print) return@withLock STALE",

@@ -70,6 +70,8 @@ struct Desk {
     proves: Mutex<Option<Vec<String>>>,
     refuses: Mutex<Option<String>>,
     checked: Mutex<Vec<Vec<String>>>,
+    /// What another hand does as lines are checked.
+    checking: Mutex<Option<Then>>,
     engine: Mutex<bool>,
     sitting: Mutex<Option<String>>,
     /// The deck that is in the library no more.
@@ -104,6 +106,10 @@ impl Home for Desk {
             std::process::exit(ENDED);
         }
         held(&self.checked).push(lines.to_vec());
+        let checking = held(&self.checking).take();
+        if let Some(checking) = checking {
+            checking();
+        }
         if let Some(why) = held(&self.refuses).clone() {
             return Checked { refused: Some(why) };
         }
@@ -309,6 +315,7 @@ fn bed() -> Bed {
         proves: Mutex::default(),
         refuses: Mutex::default(),
         checked: Mutex::default(),
+        checking: Mutex::default(),
         engine: Mutex::default(),
         sitting: Mutex::default(),
         lost: Mutex::default(),
@@ -863,6 +870,45 @@ fn a_lines_keep_is_proved_or_taken_back() {
     assert!(said.starts_with("Kept by the advisor: line-"), "{said}");
     assert_eq!(held(&bed.room.desk.made).len(), asked, "the advisor is never asked twice");
     assert!(read(bed.files(), &c.deck).entries[0].checked());
+}
+
+/// The person changes a kept line while it is checked: the check says nothing of what it is now, and their words are neither
+/// taken out with the Keep nor written down as the advisor's (B1366).
+#[test]
+fn an_edit_made_while_a_keep_is_checked_is_never_taken_back_with_it() {
+    let bed = bed();
+    let c = bed.campaign("deck-edited");
+    bed.brains.book(&c.deck, Vec::new());
+    advisor(&bed, "keep");
+    let mine = "My own words, written while it was checked.";
+    let edits = |bed: &Bed| {
+        let (files, deck) = (bed.files().clone(), c.deck.clone());
+        *held(&bed.desk.checking) = Some(Box::new(move || {
+            let mut book = read(&files, &deck);
+            book.entries[0].body = mine.into();
+            write(&files, &book);
+        }));
+    };
+    let d = checked(adding(&c, &a_line("line-1")));
+    bed.put(&d);
+    *held(&bed.desk.proves) = Some(Vec::new());
+    edits(&bed);
+    assert_eq!(bed.judge(&d), "Held: the check failed and the Keep could not be taken back.");
+    let stands = || read(bed.files(), &c.deck).entries.first().map(|p| p.body.clone());
+    assert_eq!(stands().as_deref(), Some(mine));
+    assert_eq!(bed.state(&d), HELD);
+
+    // Proved all the same, as another device's check may be: the Keep's own words are what an undo takes out, not these.
+    let next = Draft { id: "d2".into(), ..d.clone() };
+    bed.brains.book(&c.deck, Vec::new());
+    bed.put(&next);
+    *held(&bed.desk.proves) = None;
+    edits(&bed);
+    assert!(bed.judge(&next).starts_with("Kept by the advisor: "));
+    let n = bed.swarms.journal(&c.id).last().expect("a line").n;
+    let said = bed.reverse(&c.id, n, JournalOutcome::Undone);
+    assert!(said.starts_with("Could not undo cleanly: "), "{said}");
+    assert_eq!(stands().as_deref(), Some(mine));
 }
 
 /// `aRecoveredKeepLandsOnlyUnderTheClaimAndOnce`.
@@ -1938,6 +1984,9 @@ fn a_seminars_part_whose_unit_broke_off_is_given_again() {
 #[test]
 fn a_units_profile_deletes_nothing_and_asks_nobody() {
     let p = Swarms::unit_profile("deck-1");
+    assert!(!p.asks_near_end(), "it uses its whole budget, and asks nobody");
+    let named = RunProfile { name: "My nights".into(), ..p.clone() };
+    assert!(named.asks_near_end(), "by its name alone");
     assert_eq!((p.scope, p.tiers.destructive.as_str(), p.asks.as_str()), (vec!["deck:deck-1".into()], "off", "assume"));
     assert!(!p.resume && p.write_effects == "off" && p.budget.minutes == 60);
     let brief = Swarms::brief(OPPONENT_READ, None);

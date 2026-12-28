@@ -9,9 +9,7 @@ use neue_core::ai::crew::claim_board::Claim;
 use neue_core::ai::crew::crew_review::EntryChange;
 use neue_core::ai::playbook::line_check;
 use neue_core::ai::playbook::playbook::{Kind, Play, Playbook};
-use neue_core::ai::swarm::keep::draft::{
-    self, CLAIM, DECK, Draft, ENGINE, HELD, KEPT, READ, REFUSED, SITTING, WAITING,
-};
+use neue_core::ai::swarm::keep::draft::{CLAIM, DECK, Draft, ENGINE, HELD, KEPT, READ, REFUSED, SITTING, WAITING};
 use neue_core::ai::swarm::keep::keep_apply;
 use neue_core::ai::swarm::keep::keep_gates::{G7, G10};
 use neue_core::ai::swarm::keep::keep_journal::{DecidedBy, JournalEntry, JournalOutcome, KEEPING};
@@ -56,12 +54,6 @@ fn refusal(decided: &JournalEntry, gate: &str, why: String) -> JournalEntry {
 
 fn by_gate(gate: &str) -> DecidedBy {
     DecidedBy { gate: gate.to_string(), ..DecidedBy::default() }
-}
-
-/// `undo` with each entry as the store holds it now, where it still does.
-fn as_now(undo: &[EntryChange], now: Option<&Playbook>) -> Vec<EntryChange> {
-    let after = |c: &EntryChange| now.and_then(|b| b.entry(&c.id)).and_then(|p| draft::encode(p).ok());
-    undo.iter().map(|c| EntryChange { after: after(c).or_else(|| c.after.clone()), ..c.clone() }).collect()
 }
 
 impl Swarms {
@@ -195,7 +187,7 @@ impl Swarms {
         let Some(now) = self.stored(&d.deck) else {
             return held(format!("{why}, and the playbook could not be read to take it back out"));
         };
-        let back = keep_apply::undo(&now, &as_now(&landed.undo, Some(&now)));
+        let back = keep_apply::undo(&now, &keep_apply::checked_since(Some(&now), &landed.undo));
         match back.and_then(|book| self.0.sleep.save(&book)) {
             Ok(()) => Ok(true),
             Err(err) => held(format!("{why}, and it could not be taken back out cleanly: {err}")),
@@ -234,7 +226,7 @@ impl Swarms {
                 return Ok(format!("Refused: {why}."));
             }
         }
-        let undo = as_now(&landed.undo, self.stored(&d.deck).as_ref());
+        let undo = keep_apply::checked_since(self.stored(&d.deck).as_ref(), &landed.undo);
         self.settle(d, KEPT, JournalEntry { outcome: JournalOutcome::Kept, undo, ..decided.clone() })?;
         Ok(if decided.reverses.is_some() {
             "Kept.".to_string()

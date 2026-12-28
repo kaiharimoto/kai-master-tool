@@ -99,7 +99,8 @@ fn undo(input: &Value) -> Value {
         keep_apply::landed(&now, &undo),
         keep_apply::still_in(&now, &undo),
         keep_apply::left_in(&now, &undo),
-        keep_apply::stands(&now, &undo)
+        keep_apply::stands(&now, &undo),
+        changes(&keep_apply::checked_since(Some(&now), &undo))
     ])
 }
 

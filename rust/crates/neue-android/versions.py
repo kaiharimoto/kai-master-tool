@@ -731,8 +731,12 @@ class Versions(day.Day):
         phone.wait(2)
         talk = next((talk for talk in self.sessions() if words in talk), "")
         self.held("Three \u2026" in talk, "what Ai had said so far is in the conversation" if talk else "the conversation itself is gone")
+        since = phone.mark()
         phone.front()
         self.held(phone.stands("card:main:0", 40) and phone.page()["total"] == self.cards, f"opened again with {phone.page()['total']} cards")
+        # Its page is laid out before Android gives the window its touches: one pressed in between is nobody's (run 52365141491).
+        phone.says("NeueLife", "focus gained", since, 20)
+        phone.wait(2)
         if not phone.stands("ai:box", 2):
             phone.tap("ai:badge", 2)
         phone.tap("ai:more")

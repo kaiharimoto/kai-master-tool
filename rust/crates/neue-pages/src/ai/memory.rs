@@ -115,7 +115,8 @@ pub(super) fn is_entries(path: &str) -> bool {
     path.strip_suffix(".md").is_some() && !skills::is_path(path)
 }
 
-/// `saveByHand(path, loaded, text)`: the person's change, `loaded` to `text`, made on what is in the file now.
+/// `saveByHand(path, loaded, text)`: the person's change, `loaded` to `text`, made on what is in the file now;
+/// refused (`ChangedMeanwhile`) where that cannot be.
 ///
 /// # Errors
 ///
