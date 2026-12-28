@@ -137,13 +137,18 @@ edit(wiring,
       "    // Sentences, and nowhere the name of an error's class.\n"),
      ('assert!(java.contains(said) && kotlin.contains(said), "{said}");', 'assert!(java.contains(said), "{said}");'),
      ('assert!(takes.contains("\\"it gave no reason\\"") && kotlin.contains("\\"it gave no reason\\""));', 'assert!(takes.contains("\\"it gave no reason\\""));'))
-# A deck's file is offered to the app by the lines Kotlin's manifest had, written out while it is there.
 def plain(text):
     return " ".join(re.sub(r"<!--.*?-->", "", text, flags=re.S).split())
 
 def rust(text):
     return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
+# What is said of a file that cannot be read is Kotlin's words still, written out while they are there.
+unread = re.search(r'const val UNREAD = "([^"]*)"', Path("app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/platform/HandedFile.kt").read_text())[1]
+edit(wiring,
+     ('    let kotlin = include_str!("../../../../app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/platform/HandedFile.kt");\n', ""),
+     ('    assert!(kotlin.contains(&format!("const val UNREAD = \\"{words}\\"")), "{words}");\n', f"    assert_eq!(words, {rust(unread)});\n"))
+# A deck's file is offered to the app by the lines Kotlin's manifest had, written out while it is there.
 manifest = Path("app/androidApp/src/main/AndroidManifest.xml").read_text()
 lines = [line.strip() for line in manifest.splitlines() if line.strip().startswith("<data android:") and "signed-in" not in line]
 edit(wiring,
