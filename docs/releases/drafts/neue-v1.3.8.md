@@ -117,6 +117,7 @@ Everything that is new follows, part by part.
 - When a provider is busy, breaks off or has no credit left, Neue says it in plain words and what to do. An answer that broke off after it had begun isn't asked for again by itself, since you would pay for it twice.
 - When a provider has newer models than Neue knows by name, Neue suggests one of that provider's own, and no longer offers models made for film or music.
 - **Heavy Swarm** goes on with the next account when one has nothing left. Before, it asked the empty one until morning. *Pause* begins no new unit, *Go on* takes up a unit that was cut off, and the hours of a unit no longer count the time your computer slept.
+- What you change in an entry while Neue checks it for your *Keep* stays. Before, it could be taken back with the entry, without a word.
 - In Ai World's browser, a run's tab has its script's name.
 - A sum for a swarm can be typed with a comma. One that can be read two ways is asked again.
 - A card set face down in a guide shows its back.
