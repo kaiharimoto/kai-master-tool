@@ -39,6 +39,7 @@ use crate::own_art;
 use crate::pages::duel::duels::Duels;
 use crate::shell::{After, App, Dialog, Held, Menu, Note, Row, Waker};
 use crate::webs::{self, Webs};
+use crate::world::Worlds;
 use crate::{prep, present, world};
 
 /// The folder in the preview's own, and the file in it that says which version last opened it.
@@ -1057,6 +1058,9 @@ fn read_back(app: &mut App, from: kept_pages::From) {
     app.with(|prep: &mut prep::Prep, app| *prep = prep::Prep::make(app));
     webs::reread(app);
     own_art::reread(app);
+    if app.held::<Worlds>().is_some() {
+        app.with(|worlds: &mut Worlds, _| worlds.owes_nothing());
+    }
     kept_pages::read_again(app, |_| true, from);
     if let Some(id) = app.builder.deck_id.clone().filter(|_| !app.builder.dirty) {
         library::load(app, &id);
