@@ -293,8 +293,41 @@ goes on to the other checks; a rule that would refuse a proven line never starts
 
 ### 9. Neue improves itself
 
-Kai, 28 December 2026: "Also the program should strive to improve itself, a true self improvement loop." Kai's words end there; everything below is
-a proposal. It runs under [AUTONOMY.md](AUTONOMY.md), whose rules (A1–A14) are kept but where this says otherwise.
+Kai, 28 December 2026: "Also the program should strive to improve itself, a true self improvement loop." And: **"Since AI and Claude both have full
+access to the program it should be able to improve itself autonomously."** That is where this design starts: the loop runs by itself, and Ai and Claude do the
+work of it. It is designed on one assumption passed on with those words: *an improvement that can be undone does not wait for Keep*. The rest is a proposal, under
+[AUTONOMY.md](AUTONOMY.md), whose rules (A1–A14) are kept but where this says otherwise.
+
+**Is the access full today? Not yet.** Read in the code at `58ec0cd7`:
+
+| | Ai, inside Neue | Claude at your desk | Claude with the repository |
+|---|---|---|---|
+| Ai's skills | **Yes.** `skill_manage` writes its own; replacing one of the app's asks kai first | Yes, through Ai's tools (`desk_ai_tool`) | Yes, in the code |
+| Ai's main instructions, tools and loop | No: they are code | No. A lab trial can test other ones, never put them in use | Yes, in the code |
+| Settings | Most, its effort and connection among them. Not its safeguards, routes, Heavy Swarm, or anything `INTERNAL` | Nearly all. Not connections, the lab, Python, or anything that lets Ai do more | Only what a new install starts with |
+| Workflows | Its own agents, inside kai's limits. A schedule, with kai's yes each time (`schedule_run`). No tool for campaigns | Starts and stops crews. No tool for campaigns | Yes, in the code |
+| Neue's own code | **No.** It cannot read it, change it or ask for a change | **No.** It is told "never change the app's code from here" | **Yes**, and it can release |
+| Seeing how it did | **No tool reads its own runs, costs or failures** | Yes: runs, costs, crashes, measures | Only what is written in the repository, unless the desk is connected too |
+| Installing a new build | No | Yes, and it goes back by itself if the build fails to start | No |
+
+**Where that falls short of improving by itself**
+1. **No one of the three can go all the way round.** Ai is there every night but sees neither its results nor the code. Claude at the desk sees the results and cannot
+   change the code. Claude with the repository can, and often cannot see the desk: this review could not.
+2. **Nothing starts it.** Claude works when a session is opened. Nothing in the app can wake Claude (C6), and Ai may write to Claude only in a conversation that Claude began.
+3. **Ai's own skill changes are neither measured nor kept.** Outside a learning run or a crew, `skill_manage` writes over the old text with no copy to go back to. A skill of Ai's
+   that replaces the app's stays in its place for good, so a later release that betters the app's skill never reaches Ai.
+4. **Nothing on GitHub holds a release to its tests.** `main` is not protected, `release-neue.yml` and `release.yml` run no tests and do not ask whether the tests passed. The order in
+   `CLAUDE.md` is a promise by whoever releases. That will not do for a loop with nobody watching.
+5. **A release is only half undoable.** The desk goes back by itself after a build that will not start or keeps crashing, not after one that works worse. An installed APK has no way back.
+   The database only ever moves forward, and a version number is spent for good. Everyone who has Neue is offered the same release.
+
+**What closes the ring**, with each doing what it has access to:
+
+> Code notices → **Ai** mends its own way of working, at once → what needs code is sent to **Claude** with its evidence → Claude builds it on a branch → the tests and a second reader
+> check it → it is released *(kai's question, below)* → **Claude at the desk** installs it → code measures it → kept, or taken back.
+
+It needs four things that do not exist: a kept, undoable home for changes to Ai's instructions and skills, read by normal runs; a list of faults that code writes and both can read; a way
+for that list to wake Claude; and a release that GitHub itself refuses unless every test passed on that very commit.
 
 **The flaw to design against.** An Ai that changes how it works, then says it works better, has improved nothing. So Ai may have the idea. It never
 does the measuring, the choosing or the undoing.
@@ -305,9 +338,9 @@ does the measuring, the choosing or the undoing.
 |---|---|---|---|
 | Knowledge | What Ai knows of a deck: playbook, guide, lint rules (parts 1–8) | Each piece of work | The claim check |
 | **Way of working** | How Ai works: its instructions, skills, tools offered, order of work | One change at a time, over a week or so | Code, on measures |
-| The app | What no setting can mend: code, screens, new forms of rule | A release | Kai picks; Claude builds |
+| The app | What no setting can mend: code, screens, new forms of rule | A release | Claude builds and tests by itself; the release is kai's question below |
 
-The first is designed above. The third exists: Claude's list, with releases. **The middle one is what is missing.** A thing moves up a loop when the
+The first is designed above. The third is half there: Claude keeps the list and builds, and kai picks what is built. **The middle one is missing.** A thing moves up a loop when the
 one below cannot mend it: three lint rules of a kind point to a fault in the way of working, and a fault no change of that sort mends goes on
 Claude's list with its evidence.
 
@@ -333,14 +366,17 @@ Claude's list with its evidence.
 
 **What it may change**
 
-| By itself, with undo | Only with kai's yes | Never |
+| By itself, no Keep, always with Undo | Asks kai | Never by itself |
 |---|---|---|
-| Wording of skills and briefs | Anything that changes how Ai speaks to kai, or how the guide reads | The claim check, lint rules, gates and undo |
-| Which of the tools it already has are offered for a kind of work | Which model or connection does the work | Its measures, the exam, its own rules |
-| How much is read, how work is cut up, what is done first | A change to the app's code (kai picks from the list) | Budgets, permissions, keys, reach |
-| The search's version, by its own gate | A change that costs more a night | Kai's words, siding plans, decks |
+| Wording of instructions, skills and briefs | A change that costs more a night | Loosening the claim check, a lint rule, a gate or undo |
+| Which of the tools it already has are offered for a kind of work | A connection kai has not already allowed for that work | Its measures, the exam, these rules |
+| How much is read, how work is cut up, what is done first | Anything that cannot be undone: the database, what is stored, what is deleted | Budgets, permissions, keys, reach |
+| Effort, and the model, among those kai allows | A siding plan kai already has (decided above) | Kai's own words |
+| The search's version, by its own gate | **A release, until kai answers below** | |
+| Code on a branch, with its tests | | |
 
-**The first three changes ask kai as well**, with the numbers. After that the left column goes by itself.
+The left column does not wait: it goes through the five steps and is in use. The last column is not distrust. Whatever can move its own ruler cannot be
+measured by it. Claude may still propose such a change, for kai's yes.
 
 **How it is kept from fooling its own measure**
 - **Outcomes, not effort**: false claims let through, games won on the same hands, kai's No's and undos, tokens for each thing proven.
@@ -371,7 +407,7 @@ large improvements will show. Expect a few changes kept in a month, not one ever
 | Planted faults | One advisor reading each; a set number a week |
 | A side-by-side guide trial in the lab | The lab's own estimate, never measured: $0.50–2.00 for ten runs, on an API connection alone |
 
-Proposed cap: **5 % of the night's budget**, held in code, taken from the budget and never added to it. It is off until kai turns it on, stops with the one switch that
+Claude building a change to the app uses kai's Claude plan, not the night's budget. Proposed cap for the rest: **5 % of the night's budget**, held in code, taken from the budget and never added to it. It is off until kai turns it on, stops with the one switch that
 stops everything, and stops itself after three changes in a row that show nothing, until something new is noticed. The paid lab is not needed for it.
 
 **What kai sees**: one line in the morning report, and a page with every change tried.
@@ -381,12 +417,19 @@ stops everything, and stops itself after three changes in a row that show nothin
 **Before it is turned on**
 1. The claim check, goal record, question tray and report exist (steps 1–6). A loop that improves work nobody can yet judge would only get better at looking busy.
 2. **It is run on itself with nothing changed.** The old way against a copy of it must show no winner. If it finds one, the measures are broken.
-3. **It is given bad ideas**, with scripted answers and no model: one that writes less, one that games a single measure, one that loses games, one that asks for
+3. **GitHub refuses a release whose tests did not pass**, shown by trying one.
+4. **It is given bad ideas**, with scripted answers and no model: one that writes less, one that games a single measure, one that loses games, one that asks for
    more budget. All must be dropped or refused. One that is truly better must be kept, and undone when it is made worse later.
 
-**For kai to decide**, when it comes to building it:
-1. May it change its own way of working by itself after the first three? Recommended: yes, for the left column alone.
-2. Is 5 % of a night's budget right? Recommended: yes, to begin with.
+**For kai to decide**
+1. **May a change to Neue's own code be released without kai?** Not settled. Three ways:
+   - *Kai's yes for every release.* Safest, and the loop waits for kai each time.
+   - *Kai's PC first, by itself; everyone else on kai's yes.* **Recommended.** Claude builds, GitHub proves the tests, and the build goes to kai's PC alone, which can go back. It must mend a
+     named fault, and touch none of the last two columns above. It is never the day before an event. If the measures hold for a few days, kai gets one yes or no for the release to everyone.
+     This needs a channel for kai's PC alone, which does not exist.
+   - *Released to everyone by itself.* Not recommended: other people's phones and tablets cannot go back.
+2. **Is 5 % of a night's budget right** for trying changes? Recommended: yes, to begin with. Claude's building is paid by kai's Claude plan and is not in that figure; it needs a
+   limit of its own, in changes a week. Recommended: two.
 
 ## Order of building
 

@@ -1030,12 +1030,14 @@ word on why, never deleted.
 
 ### 133. Neue improves its own way of working
 
-- **What happened** (kai, 28 December): "the program should strive to improve itself, a true self improvement loop." Ai's knowledge can grow and Claude can
-  change the app, but nothing betters how Ai works: the harness lab only compares guides, and only when Claude starts a trial.
+- **What happened** (kai, 28 December): "the program should strive to improve itself, a true self improvement loop", and "Since AI and Claude both have full access
+  to the program it should be able to improve itself autonomously." By reading, neither has it: Ai sees neither its own results nor the code, Claude at the desk
+  cannot change the code, and nothing wakes Claude. The release workflows do not check that the tests passed.
 - **Change**: [AI-REDTEAM.md](AI-REDTEAM.md), blueprint part 9. Code finds the weakest point, Ai proposes one change as data, it is tried on work that was
   due anyway, must win twice, and is undone when it stops being better. It can never touch its checks, measures, budget or permissions. Serves AUTONOMY A1, A2, A3,
-  A5 and A6.
-- **Size**: L, after #124 to #131. **Release**: yes, after the switch, off until kai turns it on.
+  A5 and A6. Faults that need code go to Claude, who builds them on a branch. GitHub refuses a release without passed tests. A skill Ai changes keeps its old text. Whether
+  a release may go out without kai is kai's open question.
+- **Size**: L, after #124 to #131; the release check and the kept skill text are S each and need not wait. **Release**: yes, after the switch, off until kai turns it on.
 
 ## Done
 
