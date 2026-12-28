@@ -223,8 +223,8 @@ class BackupCenter(private val h: NeueHolders) {
             // Edits of the open deck not saved yet: over the restored one at the next save, and in no backup. Saved now, they are in
             // the one made below. One that will not save stops the restore, which the builder says.
             if (!withContext(Dispatchers.Main) { h.builder.keepStanding() }) return@withLock
+            withContext(Dispatchers.Main) { h.builder.puttingBack = true }
             restoring = true
-            val stood = h.builder.deckId?.let { h.deps.deckRepository.byId(it) }
             why = Restores.NOT_KEPT
             cameFrom = named
             runCatching {
@@ -250,6 +250,8 @@ class BackupCenter(private val h: NeueHolders) {
             val saved = HashSet<String>()
             val read = entries.filterKeys { it.startsWith("decks/") }
                 .mapNotNull { (name, data) -> runCatching { name to Backups.json.decodeFromString(BackupDeck.serializer(), data.decodeToString()) }.getOrNull() }
+            // As they stood: whichever of them is on the builder by the end, opened meanwhile or not, an edit there goes over none (B1370).
+            val stood = read.mapNotNull { (_, d) -> runCatching { h.deps.deckRepository.byId(d.id) }.getOrNull() }.associateBy { it.entry.id }
             runCatching { h.deps.deckRepository.saveAll(read.map { (_, d) -> d.toSave() }) }.onSuccess { all ->
                 withContext(Dispatchers.Main) {
                     all.forEach {
@@ -345,7 +347,7 @@ class BackupCenter(private val h: NeueHolders) {
                 }
                 // However it ended, what is here now is read again.
                 h.decksReload++
-                val over = h.builder.deckId?.let { id -> stood?.takeIf { it.entry.id == id } }
+                val over = h.builder.deckId?.let(stood::get)
                     ?.let { was -> h.deps.deckRepository.byId(was.entry.id)?.takeIf { it.saysOther(was) } }?.takeIf { h.builder.restoredOver(it) }
                 if (over == null) h.builder.deckId?.let(h.builder::offer)
                 h.ai.bookChanged()
@@ -381,6 +383,7 @@ class BackupCenter(private val h: NeueHolders) {
             beside.close()
             working = null
             restoring = false
+            h.builder.puttingBack = false
             revision++
         }
     }

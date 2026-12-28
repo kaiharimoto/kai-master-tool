@@ -229,7 +229,14 @@ fn a_providers_bad_days() {
                 .collect();
             lived.into_iter().map(|day| day.join().expect("lived")).collect()
         });
-        for (now, then) in now.iter().zip(then) {
+        for ((day, mut now), then) in days.iter().zip(now).zip(then) {
+            // How long it waited is measured, and a busy computer makes it longer: taken again, five times at most, by itself.
+            for _ in 1..5 {
+                if now["waits"] == then["waits"] {
+                    break;
+                }
+                now = lives(day);
+            }
             assert!(!now.to_string().contains(KEY), "a key is shown");
             for (key, kotlin) in then.as_object().expect("a day") {
                 if now[key] != *kotlin {

@@ -126,7 +126,8 @@ adb shell mkdir -p /sdcard/Documents/Neue
 adb shell am force-stop "$id"
 adb shell am start -W -n "$door" > /dev/null
 sleep 8
-if press "Settings" 4 && press "Sync" 8 && press "Folder" 8 && press "Choose folder" 6; then
+# A phone's settings stand by topics, each under its family.
+if press "Settings" 4 && press "Topics" 4 && press "Data &amp; offline" 4 && press "Device sync" 4 && press "Folder" 6 && press "Choose folder" 6; then
   sleep 3
   press "Documents" 3
   press "Neue" 3
@@ -206,7 +207,10 @@ adb push "$kotlin" /sdcard/Download/old.apk > /dev/null
 # Put there by adb, it is in the Files app's lists once Android has looked at it.
 adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/old.apk > /dev/null 2>&1
 adb shell content call --uri content://media --method scan_file --arg /sdcard/Download/old.apk > /dev/null 2>&1
-for files in com.google.android.documentsui com.android.documentsui; do adb shell appops set "$files" REQUEST_INSTALL_PACKAGES allow > /dev/null 2>&1; done
+# The Files app hands a file of the downloads over in the name of whoever keeps them, and Android asks whether that one may install.
+for files in $(adb shell pm list packages | tr -d '\r' | sed -n 's/^package://p' | grep -E 'documentsui|providers\.(media|downloads)'); do
+  adb shell appops set "$files" REQUEST_INSTALL_PACKAGES allow > /dev/null 2>&1
+done
 # The Files app at its downloads, by the first way that brings it: in the trial of 25 December the plain asking brought nothing, and the
 # companion was still on the screen (run 51838869589).
 adb shell input keyevent KEYCODE_HOME
@@ -226,6 +230,14 @@ pressed=no
 if [ "$came" = yes ] && press "old.apk" 5; then
   shot 11a-pressed
   press "Package installer|Just once" 1 > /dev/null
+  # Asked all the same, a person allows it there and comes back.
+  if screen | grep -q 'unknown apps from this source' && press "Settings" 2; then
+    press "Allow from this source" 3
+    adb shell input keyevent KEYCODE_BACK
+    sleep 3
+    shot 11b-allowed
+    where "Update|Install|Update anyway" | grep -q . || press "old.apk" 3
+  fi
   press "Update|Install|Update anyway" 4 && pressed=yes
 fi
 # Android takes its time over an APK, and what is asked for is its answer.
@@ -251,8 +263,9 @@ fi
 # A phone with no room left as the new app is first opened: it says how much it needs, changes nothing, and opens once there is room.
 # The room is taken by one file of this script's, and given back whatever happens.
 # Every file of the old app's by its sum: the library with what SQLite keeps beside it, and all there is under files/. Its log is
-# the one thing written to whatever happens, and -shm is SQLite's own scratch.
-kept_files() { adb shell "cd /data/data/$id && find databases files -type f ! -name '*-shm' ! -path 'files/logs/*' -exec md5sum {} +" | tr -d '\r' | sort; }
+# the one thing written to whatever happens, and -shm is SQLite's own scratch. The two profile files are a library's of Android's, which
+# notes in them, for each APK as it first opens, that its compiled profile was looked at (run 52365137947): nothing of a person's.
+kept_files() { adb shell "cd /data/data/$id && find databases files -type f ! -name '*-shm' ! -path 'files/logs/*' ! -path files/profileInstalled ! -path files/profileinstaller_profileWrittenFor_lastUpdateTime.dat -exec md5sum {} +" | tr -d '\r' | sort; }
 full() {
   local at=/data/data/$id filler=/data/local/tmp/neue-filler free was now words shown by changed
   adb uninstall "$id" > /dev/null 2>&1

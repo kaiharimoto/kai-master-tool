@@ -375,8 +375,9 @@ fn what_is_written_down_of_a_call_holds_no_key() {
     assert_eq!(came.status, 200, "{}", came.body);
     open.call(names::NOTE, &format!(r#"{{"text":"The word is {SECRET}."}}"#));
     let calls = open.desk.logged();
-    assert_eq!(calls.len(), 2);
-    assert!(calls[1].input.contains(&format!("The word is {}.", neue_core::ai::withheld::KEY)), "{}", calls[1].input);
+    // A tool nobody has is refused before anything is called, and nothing is written down of it.
+    assert_eq!(calls.len(), 1);
+    assert!(calls[0].input.contains(&format!("The word is {}.", neue_core::ai::withheld::KEY)), "{}", calls[0].input);
     for call in &calls {
         let kept = [&call.tool, &call.input, &call.client, &call.why].map(String::as_str).join(" ");
         assert!(!kept.contains("sk-PLANTED") && call.reads.iter().all(|r| !r.contains("sk-PLANTED")), "{kept}");
