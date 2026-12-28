@@ -17,7 +17,7 @@ Kotlin app and in the Rust one, most serious first. It is brought up to date wit
 
 Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 
-**In the Rust app: 44.** The row of each says the rest, and why some wait on purpose.
+**In the Rust app: 45.** The row of each says the rest, and why some wait on purpose.
 
 *Serious*
 
@@ -71,6 +71,7 @@ Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 - **B1236** A deck changed on two devices that settle it in the same moment
 - **B1283** Ai's list of its moves at a person's table (`duel_moves`) leaves out a Field Spell played over its own old one, though the move itself is made since B1192
 - **B1344** (Rust alone) Opening another world lets go of what the disk is still refusing of the first one's apps
+- **B1371** (Rust alone) On a phone lying down, the window about an update has its buttons below the edge of the screen
 
 **In the Kotlin app alone, or in its tests: 72.** They go when it does: B1374, B514, B352, B963, B964, B965, B967, B969, B1104, B1105, B1106, B1111, B1118, B1120, B1121, B1122, B204, B550, B558, B574, B26, B27, B28, B610, B814, B1127, B86, B56, B77, B80, B98, B101, B155, B991, B175, B188, B191, B192, B605, B615, B642, B650, B652, B653, B662, B675, B676, B677, B690, B691, B692, B694, B716, B874, B755, B940, B861, B862, B882, B1241, B1376, B1272, B1362, B1355, B1365, B63, B64, B65, B66, B67, B90, B619.
 
@@ -982,7 +983,6 @@ These need odd input, or are only words.
 | B1326 | Kotlin's app on Android reads a file opened from another app on the thread that draws, so a cloud's slow file holds the window until it has come. Read from the code. | `MainActivity.kt` (`onCreate`, `onNewIntent`) | Kotlin only. Open until the switch: the file stays where it was |
 | B1327 | Kotlin's app on Android loses a photo or a chosen file without a word where Android makes the activity again under the camera or the picker. Read from the code. | `MainActivity.kt` | Kotlin only. Open until the switch: the file stays where it was |
 | B1344 | Opening another world lets go of what the disk is still refusing of the first one's apps: what an app held since its last write is gone. Only while the disk refuses it, as while another program holds the file. Read from the code. | `neue-pages/src/world/apps.rs` | Open in Rust alone. Kotlin never tries a refused write again, so it has lost it already. |
-| B1375 | What an app that was ended left half written beside a file's place stayed for good where the other app has the folder now: Kotlin's `.name.<eight>.ahead.tmp`, `.name.tmp` and `.guide-<n>.tmp` under the Rust app. Neither *Forget everything* nor a deck deleted took them, and a person's words can be in one. Nothing ever read, sent or backed one up. Found by reading. | `neue-profile/src/halves.rs`, `neue-store/src/start.rs` (`clear_halves`) | Mended in Rust, where it matters after the switch: either app's go as the app opens, once a day old, and at once with the file they belong to. One with no file beside it stays until that is forgotten: it may be the last that was written (B1082). `halves.rs`; `tests/keeping.rs`, `tests/ai_memory.rs`, `tests/homes.rs` |
 | B1371 | On a phone lying down, the window about an update has its buttons below the edge of the screen. Seen. | `neue-pages/src/`, the updates' dialog | Open in Rust alone |
 
 ## In tests, CI and tools
@@ -1005,6 +1005,7 @@ These need odd input, or are only words.
 
 | What happened | Where | Fixed in |
 | --- | --- | --- |
+| What an app that was ended left half written beside a file's place stayed for good where the other app has the folder now: Kotlin's `.name.<eight>.ahead.tmp`, `.name.tmp` and `.guide-<n>.tmp` under the Rust app (B1375). Neither *Forget everything* nor a deck deleted took them, and a person's words can be in one. Nothing ever read, sent or backed one up. Found by reading. | `neue-profile/src/halves.rs`, `neue-store/src/start.rs` (`clear_halves`) | Fixed in both: mended in Rust, where it matters after the switch: either app's go as the app opens, once a day old, and at once with the file they belong to. One with no file beside it stays until that is forgotten: it may be the last that was written (B1082). `halves.rs`; `tests/keeping.rs`, `tests/ai_memory.rs`, `tests/homes.rs` |
 | Two devices that send the same file to one synced folder at the same moment, as when both keep the same copy of a deck, write it under one half-written name and take it from each other: one of them says "A file could not be saved in the sync folder" (B1377). Nothing is lost, and the next sync goes through. Seen twice in twenty seeds of day 5's walk. | `core/files/WholeFiles.kt` (`WholeBatch.put`), `neue/sync/FolderStore.kt`; `neue-store/src/folder_place.rs` | Fixed in both: each writes under a word of its own, whatever way it is written. A half left there is taken away after a day, one by the old name too, and never another program's. On Android, where the folder is reached through the system, the name is as it was. `WholeBatchTest`, `PlacedAheadTest`; `neue-store/tests/folder_place.rs` |
 | A conversation open in Ai's panel does not see what a sync brings to it (B1380). Said in on one device and gone on with on another: the next message here writes the older conversation over the other device's words, and the next sync takes them away there too, with nothing said. The same where the sync lands while Ai answers in it. Found by reading, seen with tests in both. | `neue/sync/NeueSyncLocal.kt` (`apply`), `neue/ai/AiState.kt`; Rust `neue-pages/src/sync/items.rs`, `ai/state.rs` | Fixed in both, 28 December: `TalkElsewhereTest`, `sync/tests/talk.rs`. |
 | In the Rust app, what somebody taught Ai about a deck (*Teach Ai*, a lesson, an edit) in the moment a Keep or a sleep was being saved was written over (B1367). Found by reading. | `neue-ai/src/swarm/land.rs`, `sleep/mod.rs`; `neue-pages/src/playbooks.rs` | Fixed: the save says no where the playbook is not the one it began from, and is done again. `swarm.rs`, `ai_swarm.rs`. |
