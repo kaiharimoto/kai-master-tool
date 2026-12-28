@@ -189,6 +189,36 @@ class SwarmOnPathTest {
     }
 
     /**
+     * The person changes a kept line as it is checked, and the check does not prove it: their words are never taken out with the
+     * Keep (B1366). The draft is held, which says so.
+     */
+    @Test
+    fun anEditMadeWhileAKeepIsCheckedIsNeverTakenBackWithIt() = runBlocking {
+        val h = TestHolders.make(scope)
+        on(h)
+        val deck = "deck-edited-" + UUID.randomUUID().toString().take(6)
+        val c = campaign(h, deck)
+        val learn = AiLearn(h = h, ai = h.ai)
+        val line = Play(id = "line-1", kind = Play.Kind.LINE, title = "A line", body = "Its steps.")
+        val d = principleDraft(c, deck).copy(ops = listOf(DraftCodec.add(line)))
+        val applied = KeepApply.apply(Playbook(deck), d, 5L).getOrThrow()
+        learn.save(applied.book)
+        val by = DecidedBy(keepers = listOf(Who("a", "openai", "g")))
+        h.swarm.saveDraft(d.copy(decided = JournalEntry(0, 0, c.id, "d1", deck = deck, outcome = JournalOutcome.KEPT, by = by)))
+        line(h, c, JournalEntry(1, 5, c.id, "d1", deck = deck, outcome = JournalOutcome.WAITING, reasons = listOf(KeepJournal.KEEPING), by = by, undo = applied.undo, items = applied.items))
+        val mine = "My own words, written while it was checked."
+        val once = AtomicBoolean()
+        h.swarm.moment = { at ->
+            if (at == Swarms.Moment.KEEP_SAVED && once.compareAndSet(false, true)) h.ai.playbookStored(deck)!!.let { b -> learn.save(b.with(b.entries.single().copy(body = mine))) }
+        }
+        // No such deck is saved, so the check cannot run.
+        h.swarm.judge(c.id, "d1")
+        assertTrue(once.get(), "it was checked")
+        assertEquals(listOf(mine), h.ai.playbookStored(deck)!!.entries.map { it.body })
+        assertEquals(DraftState.HELD, h.swarm.draft(c.id, "d1")!!.state)
+    }
+
+    /**
      * The app ended between a Keep's save and its journal line, and its campaign stopped, or paused, before that draft was looked
      * at again (B481): its entries are in the playbook, so the journal says who kept them at the next launch, and nobody is asked.
      */
