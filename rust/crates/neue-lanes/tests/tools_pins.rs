@@ -19,7 +19,7 @@ const PINS: &[(&str, &str, &str)] = &[
     (
         "tools (decks, edits, settings)",
         "AiDeckTools.kt",
-        "06e9b188f1b13e9de0a4f7f5890633bea2e7d174409a2676f3f958df22d2b6bd",
+        "d5a7cc00266f99da69b934ce336a982a3575a1e0f6126fb7e7e5683cc3db679f",
     ),
     ("tools::webs", "AiWebs.kt", "49d5bef26de7f0c26e0e8efecc2f093b7dee47c6b0b5f242521cb06a5acf93bd"),
     ("study::shelf", "course/ReplayShelf.kt", "87afa5d9270232eca9411e0c2dbc95661a611e3e29110ae5b58bc053602f3a89"),
@@ -70,7 +70,7 @@ const PINS: &[(&str, &str, &str)] = &[
         "AiMemoryTools.kt",
         "07be712c87b474fcaaa0fa8ba227660acb4cb156c45e534af2fc6d337bf5f39f",
     ),
-    ("tools::files", "AiFiles.kt", "927caf064b03e28bd2987c982271fc13dfce174c304f7ec9eef7c61f58047fb1"),
+    ("tools::files", "AiFiles.kt", "25a71efe751283ce1966b33198e1764fed49be2e6ae458785b6efe1efdd5eef2"),
     (
         "tools::memory (what is in reach)",
         "AiMemoryRoom.kt",

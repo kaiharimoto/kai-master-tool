@@ -159,7 +159,8 @@ fn enlarged(v: &View<'_>) -> bool {
 }
 
 /// The kit the score column's words are set with: larger letters no larger than keeps `words` whole beside the table and each stack
-/// of them within its box, since the column cannot grow and End turn has to be read (B1241).
+/// of them within its box, since the column cannot grow and End turn has to be read (B1241;
+/// `phaseLetters`).
 fn beside(v: &View<'_>, words: &[(&str, Role)], stacks: &[(&[Role], f32)]) -> Kit {
     let (kit, l, larger) = (v.kit, v.layout(), enlarged(v));
     let room = l.log.map_or(l.width, |log| log.left) - l.turn.left;

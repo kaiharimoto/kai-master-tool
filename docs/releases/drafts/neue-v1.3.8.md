@@ -41,6 +41,8 @@ Everything that is new follows, part by part.
 
 ## Sync
 
+- **What another device adds to the conversation you have open** shows as soon as it has synced. Before, your next message was written over it, on every device. While Ai is answering there, it waits for the next sync.
+- Two devices that sync into the same folder at the same moment no longer get in each other's way. Before, one could say that a file couldn't be saved, or the file was gone until it was sent again.
 - Before you delete a deck or a web, Neue says that sync deletes it on your other devices as well. A deck you have open that is deleted elsewhere stays open, and a note says so. Its guide and its playbook are gone.
 - When Neue can't read what it synced last, it deletes nothing on your other devices because of it.
 - **A power cut in or just after a sync or a restore loses nothing.** Before, it could leave a guide empty, or make files look deleted to your other devices.
@@ -100,6 +102,8 @@ Everything that is new follows, part by part.
 ## Ai, guides and Present
 
 - A scheduled run's report comes even when Neue was closed under it.
+- ***Overnight* uses the whole time you give it.** Before, it stopped at four fifths and waited for your answer, all night if you were asleep. It still ends when the time is up.
+- **Each part of a Heavy Swarm campaign works to the end of its hour.** Before, it too could stop to wait for an answer.
 - **A swarm's Stop reaches an agent that is only just starting.** Before, that agent worked on, and its work was paid for.
 - **When you delete a deck, what works on it stops**: a Heavy Swarm campaign, a lesson, and a swarm that studies that deck alone, with its schedule. Before, they went on and were paid for.
 - **A swarm you write to while it runs goes on with its parts**, and every answer in the run counts towards its budget. When the budget is spent, the swarm ends first and says so. If you wrote to Ai while its swarm was working, the swarm could stop there with parts of its work undone. What it wrote is kept: look through it, then start a new swarm with the parts that are left.
@@ -117,6 +121,7 @@ Everything that is new follows, part by part.
 - When a provider is busy, breaks off or has no credit left, Neue says it in plain words and what to do. An answer that broke off after it had begun isn't asked for again by itself, since you would pay for it twice.
 - When a provider has newer models than Neue knows by name, Neue suggests one of that provider's own, and no longer offers models made for film or music.
 - **Heavy Swarm** goes on with the next account when one has nothing left. Before, it asked the empty one until morning. *Pause* begins no new unit, *Go on* takes up a unit that was cut off, and the hours of a unit no longer count the time your computer slept.
+- What you change in an entry while Neue checks it for your *Keep* stays. Before, it could be taken back with the entry, without a word.
 - In Ai World's browser, a run's tab has its script's name.
 - A sum for a swarm can be typed with a comma. One that can be read two ways is asked again.
 - A card set face down in a guide shows its back.

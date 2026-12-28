@@ -330,7 +330,14 @@ class NeueSyncLocal internal constructor(
             else -> {
                 val target = file(path) ?: return false
                 var written = false
-                if (!withContext(Dispatchers.IO) { replaced(path) { written = write(target, bytes) } } || !written) return false
+                val talk = conversation(path)
+                val put = withContext(Dispatchers.IO) {
+                    replaced(path) {
+                        val free = talk == null || bytes == null || withContext(Dispatchers.Main) { h.ai.cameElsewhere(talk, bytes) }
+                        written = free && write(target, bytes)
+                    }
+                }
+                if (!put || !written) return false
                 seen.forget(path)
                 changed += when (val folder = path.substringBefore('/')) {
                     DeckVersions.FOLDER -> "versions"
@@ -340,11 +347,7 @@ class NeueSyncLocal internal constructor(
                     else -> folder
                 }
                 // A conversation that arrived from another device: what it read there is not known here (the review of G2, C).
-                val rel = path.removePrefix("ai/")
-                if (bytes != null && rel != path && rel.startsWith("sessions/") && rel.endsWith(".json") && '/' !in rel.removePrefix("sessions/") && h.ai.crews.here) {
-                    val id = rel.removePrefix("sessions/").removeSuffix(".json")
-                    if (id !in arrived) runCatching { h.ai.crews.reviews.arrived(id) }
-                }
+                if (bytes != null && talk != null && h.ai.crews.here && talk !in arrived) runCatching { h.ai.crews.reviews.arrived(talk) }
             }
         }
         // Taken once it is on the disk, as a file is.
@@ -352,6 +355,10 @@ class NeueSyncLocal internal constructor(
         if (isFile(path)) place(path).let { (root, rel) -> if (bytes == null) names.gone(root, rel) else names.made(root, rel) }
         return true
     }
+
+    /** The name of the conversation [path] keeps, as its file has it; null for anything else. */
+    private fun conversation(path: String): String? =
+        path.removePrefix("ai/sessions/").takeIf { it != path && it.endsWith(".json") && '/' !in it }?.removeSuffix(".json")
 
     private fun isFile(path: String) = !path.startsWith(SyncedDeck.FOLDER) && !path.startsWith(WEBS) && !path.startsWith("prefs/")
 

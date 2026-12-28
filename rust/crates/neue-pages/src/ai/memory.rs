@@ -115,7 +115,8 @@ pub(super) fn is_entries(path: &str) -> bool {
     path.strip_suffix(".md").is_some() && !skills::is_path(path)
 }
 
-/// `saveByHand(path, loaded, text)`: the person's change, `loaded` to `text`, made on what is in the file now.
+/// `saveByHand(path, loaded, text)`: the person's change, `loaded` to `text`, made on what is in the file now;
+/// refused (`ChangedMeanwhile`) where that cannot be.
 ///
 /// # Errors
 ///
@@ -784,23 +785,43 @@ impl Dialog for Forgetting {
 fn forget_everything(app: &mut App) -> usize {
     app.with(|ai: &mut AiState, _| ai.forgets());
     // A study going, or waiting for a login, stops for good: it would write the forgotten guide again.
-    app.with(|studies: &mut study::Studies, _| studies.let_go(true));
+    let unsaid = app.with(|studies: &mut study::Studies, _| studies.let_go(true));
     // Every crew stopped and let go of before the folders are emptied: none writes itself down again.
     if let Some(engine) = super::crews::engine(app) {
         engine.forget();
     }
     let Some(root) = app.folder.clone() else { return 0 };
     // Before `run/` is emptied, and with it this desk's id.
-    let unkept = usize::from(forget_schedules(&root).is_err());
+    let mut left = unsaid + usize::from(forget_schedules(&root).is_err());
     let own = [persona::FILE, MemoryKind::User.file(), MemoryKind::Agent.file()];
     let own = own.iter().map(|file| format!("{FOLDER}/{file}"));
     let mut files: Vec<String> = own.filter(|file| root.file_path(file).is_ok_and(|at| at.exists())).collect();
     for folder in deck_learning::FORGOTTEN {
-        files.extend(root.files(&format!("{FOLDER}/{folder}")).unwrap_or_default());
+        left += below(&root, &format!("{FOLDER}/{folder}"), &mut files);
     }
     // The other versions sync put aside of Ai's own files hold what they held.
-    files.extend(root.files(&format!("{}/{FOLDER}", crate::sync::ASIDE)).unwrap_or_default());
-    unkept + files.iter().filter(|file| root.remove_file(file).is_err()).count()
+    left += below(&root, &format!("{}/{FOLDER}", crate::sync::ASIDE), &mut files);
+    left + files.iter().filter(|file| root.remove_file(file).is_err()).count()
+}
+
+/// The files below `at`, put to `files`, and how many places there would not be looked into. One of them keeps no other from being
+/// found: a folder that does not list whole is gone through name by name.
+fn below(root: &DataRoot, at: &str, files: &mut Vec<String>) -> usize {
+    if let Ok(all) = root.files(at) {
+        files.extend(all);
+        return 0;
+    }
+    let Ok(names) = root.list(at) else { return 1 };
+    let mut left = 0;
+    for name in names.iter().filter(|name| !name.starts_with('.')) {
+        let one = format!("{at}/{name}");
+        match root.file_path(&one) {
+            Ok(path) if path.is_dir() => left += below(root, &one, files),
+            Ok(_) => files.push(one),
+            Err(_) => left += 1,
+        }
+    }
+    left
 }
 
 /// `CrewSchedules.forgetHere()`: the schedules made on this desk gone from the list every device keeps, and every other desk's

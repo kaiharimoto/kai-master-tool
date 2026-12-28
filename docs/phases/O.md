@@ -421,7 +421,7 @@ RunProfile(
 | Destructive (delete a deck, empty an archive, overwrite a file unread) | Rule 6 | Ask (parks the task) or Off; never Allow unattended. |
 | The person's own moves (`PERSON_ONLY`) | They are the person's | Untouched. |
 | The safeguards (`GUARDS`), tiers, profiles, `trustOwnCode` | Ai may not loosen its own limits | `INTERNAL`; `set_setting` refuses. |
-| Money | kai's own | The hard pool, and the Ask at 80 %. |
+| Money | kai's own | The hard pool, and the Ask at 80 %, but never on Overnight nor in a campaign's unit. |
 | Outward, unattended | Prompt injection arrives from the web | The profile's host list; `Untrusted.wrap`; `UrlGuard`. |
 | Python on the desk, the command-line apps' own shell | They reach the computer | Python only where `WorldPrefs.python` is on and outward is Allow; the command-line apps never get their own tools. |
 | The deck's cards | It is the deck kai takes to the event | `deck_propose` (W's proposals) unless the profile's scope says the deck may change, or the person asked in so many words. A change to a deck is a new deck version, so it can always be undone. |
@@ -790,7 +790,8 @@ Questions tray, self-study as a crew and schedules.
     dollar budget, or a plan budget with no reading, is spent.
   - `CrewEngine` holds it:
     - it reads the budget after every model call, before every tool and every 15 s;
-    - at four fifths it asks once, and the crew is parked between calls (never inside one);
+    - at four fifths it asks once, and the crew is parked between calls (never inside one); Overnight and a campaign's
+      unit are never asked, and stop at the budget itself (kai, 2026-12);
     - at the end it refuses new spawns, cancels tasks still waiting their turn, refuses tools, and cuts a task off after
       one more call or three minutes, with its last words as its report.
   - The root's calls count too (`rootSpent`, `beforeRootTool`).

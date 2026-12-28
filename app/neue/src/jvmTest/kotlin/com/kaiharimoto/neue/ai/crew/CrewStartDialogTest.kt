@@ -15,6 +15,8 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import com.kaiharimoto.mastertool.core.ai.crew.CrewForm
+import com.kaiharimoto.mastertool.core.ai.crew.RunProfile
 import com.kaiharimoto.mastertool.core.prefs.AiConnection
 import com.kaiharimoto.neue.TestHolders
 import com.kaiharimoto.neue.theme.NuLook
@@ -35,6 +37,28 @@ class CrewStartDialogTest {
 
     @AfterTest
     fun over() = scope.cancel()
+
+    /** Overnight says that it goes on to the end of its minutes without asking; the others that they ask once. */
+    @Test
+    fun overnightSaysThatItDoesNotAsk() = runDesktopComposeUiTest(1200, 1200) {
+        val h = TestHolders.make(scope)
+        val conn = AiConnection("c", "anthropic", model = "scripted")
+        h.neue.update { it.copy(ai = it.ai.copy(enabled = true, connections = listOf(conn), active = conn.id)) }
+        h.ai.crewStartOpen = true
+        setContent {
+            CompositionLocalProvider(LocalDensity provides Density(1f)) {
+                NuTheme(NuLook.LIGHT) { Box(Modifier.requiredSize(1200.dp, 1200.dp)) { CrewStartDialog(h.ai) } }
+            }
+        }
+        for (id in CrewForm.OFFERED) {
+            waitForIdle()
+            onAllNodes(hasText(presetName(id)) and hasClickAction()).onFirst().fetchSemanticsNode().config[SemanticsActions.OnClick].action!!.let { runOnIdle { it() } }
+            waitForIdle()
+            val alone = if (id == RunProfile.OVERNIGHT) 1 else 0
+            assertEquals(alone, onAllNodes(hasText("to the end of its minutes without asking you", substring = true)).fetchSemanticsNodes().size, id)
+            assertEquals(1 - alone, onAllNodes(hasText("you are asked once", substring = true)).fetchSemanticsNodes().size, id)
+        }
+    }
 
     @Test
     fun aSwarmThatCouldNotStartLeavesTheDialogAndTheBrief() = runDesktopComposeUiTest(1200, 1200) {

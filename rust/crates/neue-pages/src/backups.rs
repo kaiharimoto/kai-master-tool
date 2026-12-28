@@ -869,7 +869,8 @@ pub fn restoring(app: &App) -> bool {
     app.held::<Backups>().is_some_and(|backups| backups.restoring)
 }
 
-/// The open deck shown as it was restored, where it was; what was changed here meanwhile is a step of Undo, which is said.
+/// The open deck shown as it was restored, where it was; what was changed here meanwhile (`saysOther`) is a step of Undo,
+/// which is said.
 fn over_edits(app: &mut App) -> String {
     let stood = app.with(|backups: &mut Backups, _| {
         backups.restoring = false;
