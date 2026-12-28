@@ -71,6 +71,10 @@ object CampaignKinds {
     /** It begins to wait for the person's review, and goes on ([ForReview]). Neither changes its state. */
     const val REVIEW_WAITS = "review-waits"
     const val REVIEW_OVER = "review-over"
+
+    /** A part that only goes round in circles rests ([Rests]; `target` is the deck and its field then), and is taken up again. */
+    const val RESTS = "rests"
+    const val WAKES = "wakes"
 }
 
 object CampaignLog {

@@ -24,6 +24,7 @@ import com.kaiharimoto.mastertool.core.ai.swarm.GapBoard
 import com.kaiharimoto.mastertool.core.ai.swarm.PlanAdmit
 import com.kaiharimoto.mastertool.core.ai.swarm.ProgressChapter
 import com.kaiharimoto.mastertool.core.ai.swarm.RegionalView
+import com.kaiharimoto.mastertool.core.ai.swarm.Rests
 import com.kaiharimoto.mastertool.core.ai.swarm.Steer
 import com.kaiharimoto.mastertool.core.ai.swarm.SwarmPaths
 import com.kaiharimoto.mastertool.core.ai.swarm.SwarmRecheck
@@ -43,12 +44,15 @@ import com.kaiharimoto.mastertool.core.ai.swarm.rate.Parts
 import com.kaiharimoto.mastertool.core.ai.swarm.rate.Rating
 import com.kaiharimoto.mastertool.core.ai.swarm.rate.Reading
 import com.kaiharimoto.mastertool.core.ai.swarm.rate.UnitResult
+import com.kaiharimoto.neue.platform.DiagnosticLog
+import com.kaiharimoto.neue.Note
 import com.kaiharimoto.mastertool.core.prefs.AiConnection
 import com.kaiharimoto.mastertool.core.world.WorldStats
 import com.kaiharimoto.neue.ai.AiState
 import com.kaiharimoto.neue.ai.brainRead
 import com.kaiharimoto.neue.ai.budgetFor
 import com.kaiharimoto.neue.ai.closeBackend
+import com.kaiharimoto.neue.ai.deckPrint
 import com.kaiharimoto.neue.ai.newBackend
 import com.kaiharimoto.neue.ai.ownMcp
 import com.kaiharimoto.neue.ai.playbookStored
@@ -177,12 +181,52 @@ internal class SwarmScheduler(private val swarms: Swarms, private val ai: AiStat
     fun results(c: Campaign): List<UnitResult> = swarms.campaigns.log(c.id).filter { it.kind == CampaignKinds.UNIT_ENDED && it.part.isNotBlank() }
         .map { UnitResult(it.part.substringBefore(':'), it.unitKind, it.hours ?: 1.0, it.gain ?: 0.0, it.at) }
 
+    /**
+     * What keeps [c] from going round in circles is read from ([Rests]): its log, its drafts and its journal, and the deck and
+     * its field as they are now.
+     */
+    private suspend fun look(c: Campaign, parts: List<Part>): Rests.Look {
+        val print = Rests.print(ai.deckPrint(c.deck), parts)
+        return withContext(Dispatchers.IO) { Rests.Look(swarms.campaigns.log(c.id), swarms.draftsOf(c.id), swarms.journalToJudge(c.id), print, System.currentTimeMillis()) }
+    }
+
+    /** The parts of [c] that take no writing unit now, and whether that is every one. */
+    suspend fun resting(c: Campaign, parts: List<Part>): Pair<Set<String>, Boolean> {
+        val resting = Rests.now(parts, look(c, parts))
+        return resting to Rests.all(parts, resting, runnable)
+    }
+
+    /**
+     * Each part that begins to rest or is taken up again: a line of [c]'s log, and one quiet note as any begins. Those that rest
+     * now; where that is every one, each is looked at again now and then ([Rests.again]), by one unit: how many now.
+     */
+    suspend fun restTurn(c: Campaign, parts: List<Part>): Pair<Set<String>, Int> {
+        val begun = ArrayList<String>()
+        Rests.turns(parts, look(c, parts)).forEach { turn ->
+            DiagnosticLog.event("heavy-swarm campaign ${c.id}: ${turn.part} ${turn.kind}: ${turn.why}")
+            swarms.campaigns.append(c.id) { n -> turn.copy(n = n, at = System.currentTimeMillis()) }
+            if (turn.kind == CampaignKinds.RESTS) parts.firstOrNull { it.id == turn.part }?.let { begun += it.words }
+        }
+        val (resting, every) = resting(c, parts)
+        if (begun.isNotEmpty()) withContext(Dispatchers.Main) { ai.h.neue.note = Note(Rests.note(c.name, begun, every)) }
+        val again = if (every) Rests.again(resting, swarms.campaigns.log(c.id), System.currentTimeMillis()) else emptySet()
+        return resting - again to again.size
+    }
+
+    /** What a unit on [part] is shown beside the playbook: what [c] wrote for it, and is not in it. */
+    fun shown(c: Campaign, part: String): String {
+        val index = ai.h.builder.index
+        return Rests.shown(part, swarms.campaigns.log(c.id), swarms.draftsOf(c.id)) { index.byName(it.trim())?.name }
+    }
+
     /** The units to start now in [lanes] free lanes (§7.5). */
-    fun choose(c: Campaign, parts: List<Part>, ratings: Map<String, Rating>, lanes: Int, writing: Boolean, cycleLanes: Int = lanes, saidLines: Int = 0): List<Allocation.Choice> {
+    fun choose(c: Campaign, parts: List<Part>, ratings: Map<String, Rating>, lanes: Int, writing: Boolean, cycleLanes: Int = lanes, saidLines: Int = 0, resting: Set<String> = emptySet()): List<Allocation.Choice> {
         val log = swarms.campaigns.log(c.id)
         val view = swarms.campaigns.view(c.id)
         val marks = Steer.marks(log)
-        val busy = (view.queued + view.running).groupingBy { it.part }.eachCount()
+        // What is written and waits is work on its part already: the lanes go to the others first.
+        val waits = Rests.waiting(parts, log, swarms.draftsOf(c.id))
+        val busy = (view.queued + view.running).groupingBy { it.part }.eachCount().let { b -> (b.keys + waits.keys).associateWith { (b[it] ?: 0) + (waits[it] ?: 0) } }
         // Cycles begun since the part's newest reading: a part not measured for three of them is measured first (§7.5).
         val cycles = log.filter { it.kind == CampaignKinds.CYCLE_BEGAN }.map { it.at }
         val unread = parts.associate { p ->
@@ -210,6 +254,7 @@ internal class SwarmScheduler(private val swarms: Swarms, private val ai: AiStat
                 starvedThisCycle = thisCycle.count { it.why == Allocation.FEWEST },
                 plannedThisCycle = thisCycle.count { it.why == Allocation.PLANNED },
                 chosenThisCycle = thisCycle.groupingBy { it.part }.eachCount(),
+                resting = resting,
             ),
             lanes,
         )
@@ -368,7 +413,8 @@ internal class SwarmScheduler(private val swarms: Swarms, private val ai: AiStat
         val refused = log.filter { it.kind == CampaignKinds.REFUSED }.takeLast(12).joinToString("\n") { "- ${it.unitKind} on ${it.part}: ${it.why}" }
         val marks = Steer.marks(log).joinToString("\n") { "- ${it.target}: ${it.mark.lowercase()}" + if (it.words.isNotBlank()) " — the person's words: ${it.words.take(200)}" else "" }
         val targets = targetsOf(c)
-        val brief = board.words() + "\n\nThe person's marks:\n" + marks.ifBlank { "none" } + "\n\nRefused last time:\n" + refused.ifBlank { "nothing" } +
+        val written = Rests.words(Rests.waiting(parts, log, swarms.draftsOf(c.id)), resting(c, parts).first)
+        val brief = board.words() + "\n\nWritten already, by part, and not in the playbook (never propose the same again):\n" + written.ifEmpty { "nothing" } + "\n\nThe person's marks:\n" + marks.ifBlank { "none" } + "\n\nRefused last time:\n" + refused.ifBlank { "nothing" } +
             "\n\nTargets you may name (entries, decks): " + targets.take(200).joinToString()
         val served = if (runsAsCli(connection)) ai.ownMcp(listOf(PlanAdmit.SPEC), take) ?: return null else null
         val model = runCatching { if (served != null) ai.newBackend(connection, served) else ai.newBackend(connection) }.getOrElse { served?.stop(); failed(it.message.orEmpty()); return null }
