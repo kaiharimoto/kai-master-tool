@@ -1829,3 +1829,6 @@ decisions are at the top of each section, each with its date (UTC).
   kai's words, 22:27 UTC: "Yes to all four" and "Add the ability to add a lint rule every time it makes a mistake". The second stands by itself: it comes on the claim check, in the Rust app after the switch, as it keeps a
   file for each deck. The first reached this session without its questions, so what needs kai's own word waits for it here: what Ai read on the web going in without a Keep, asking before a siding plan of
   theirs is changed, and the end of the seven-day rule.
+- **28 December, 22:50 UTC. A message of 21:08 UTC came an hour and a half late and is not acted on.** It asked, with kai's Allow, that a card in an *Overnight* swarm keeps waiting. kai's own words of 21:20 UTC in the same chat
+  say the opposite and came after it, and 1.3.8 is built on those. The chat was told so. Android's notes lose the line about a swarm's question, since a swarm runs on a computer alone; the page is written from the release's
+  own notes file, so that 7b06017fb5 stays the release's commit.
