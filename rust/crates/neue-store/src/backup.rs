@@ -960,6 +960,43 @@ mod tests {
         put(root, &mut Together::new(root), name, data)
     }
 
+    /// What a sync, a restore or a save of either app leaves beside a file's place where the app is ended is nobody's.
+    #[test]
+    fn what_an_ended_app_left_half_written_is_not_backed_up() {
+        let dir = tempfile::tempdir().expect("a temporary folder");
+        let (from, root) = store(&dir.path().join("a"));
+        let whole = [
+            "ai/decks/a.md",
+            "ai/guides/a.book.json",
+            "ai/sessions/a.json",
+            "deckversions/a/a.json",
+            "duel/replays/a.json",
+            "effects/goldfish/a.json",
+            "present/a/a.json",
+            "shootout/a/alone.json",
+            "world/a/files/a.js",
+        ];
+        for at in whole {
+            let (folder, name) = at.rsplit_once('/').expect("a folder");
+            root.create_dir(folder).expect("a folder");
+            root.write(at, b"{}").expect("written");
+            let place = root.file_path(at).expect("inside");
+            for half in [
+                format!(".{name}.0a1b2c3d.ahead.tmp"),
+                format!(".{name}.tmp"),
+                format!("{name}.tmp"),
+                format!("{name}.writing-1-2.tmp"),
+                format!("{name}.writing-{}-9.tmp", std::process::id()),
+            ] {
+                std::fs::write(place.with_file_name(half), b"half of it").expect("left");
+            }
+        }
+        let backup = read(&write(&from, &root, &made("By hand")).expect("written")).expect("read");
+        let names: Vec<&str> = backup.entries().map(|(name, _)| name).filter(|name| name.contains("/a")).collect();
+        assert_eq!(names.iter().filter(|name| whole.contains(*name)).count(), whole.len(), "{names:?}");
+        assert_eq!(names.len(), whole.len(), "{names:?}");
+    }
+
     #[test]
     fn a_backup_written_restores_into_another_store_as_it_was() {
         let dir = tempfile::tempdir().expect("a temporary folder");
