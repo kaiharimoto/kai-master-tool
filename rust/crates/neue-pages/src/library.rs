@@ -707,10 +707,9 @@ pub(crate) fn held_for_a_backup(app: &App) -> Option<String> {
 
 /// Whether it is so, which is said to the person.
 pub fn waits_for_a_backup(app: &mut App) -> bool {
-    let why = held_for_a_backup(app);
-    let waits = why.is_some();
-    why.into_iter().for_each(|why| app.note(why));
-    waits
+    let Some(why) = held_for_a_backup(app) else { return false };
+    app.note(why);
+    true
 }
 
 /// What stands on the builder saved, whatever Auto save says, a deck never saved included. Whether another may take its place:
