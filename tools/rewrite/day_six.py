@@ -73,8 +73,11 @@ class Screen:
             self.wait(1.2)
         return self.sees(pattern, 1)
 
-    def press(self, pattern, seconds=10, then=1.5):
+    def press(self, pattern, seconds=10, then=1.5, topmost=False):
+        """A finger on `pattern`: the last of its words, which is the one on top of the others, or the `topmost`, nearest the screen's head."""
         one = self.sees(pattern, seconds)
+        if one and topmost:
+            one = min((w for w in self.words() if re.fullmatch(pattern, w[0], re.S)), key=lambda w: (w[2][1], w[2][0]), default=one)
         if not one:
             raise Gone(f"no \"{pattern}\" on the screen, which has: {'; '.join(dict.fromkeys(w[:40] for w, *_ in self.words()))[:500]}")
         l, t, r, b = one[2]
@@ -588,7 +591,8 @@ class Six:
             rights = phone.allowed()
             self.held(rights == set(RIGHTS), f"what was allowed is allowed still: {', '.join(sorted(rights)) or 'nothing'}")
         if not phone.sees("Import", 1):
-            phone.press("More")
+            # The bar's own: Ai's panel, beside the page on a tablet, has one too.
+            phone.press("More", topmost=True)
             # On a phone it is far down a list that is longer than the screen.
             phone.reaches("Import( .*)?")
         phone.press("Import( .*)?")
