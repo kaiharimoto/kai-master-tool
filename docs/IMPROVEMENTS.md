@@ -1028,15 +1028,20 @@ word on why, never deleted.
   mistake and on everything proven before it counts, stops by itself when proven wrong, and kai can turn it off with what it refused brought back.
 - **Size**: M, after #124; its tray half needs #126. **Release**: yes, with #124.
 
-### 133. Neue improves its own way of working
+### 133. Neue improves itself, and builds itself as kai uses it
 
 - **What happened** (kai, 28 December): "the program should strive to improve itself, a true self improvement loop", and "Since AI and Claude both have full access
   to the program it should be able to improve itself autonomously." By reading, neither has it: Ai sees neither its own results nor the code, Claude at the desk
   cannot change the code, and nothing wakes Claude. The release workflows do not check that the tests passed.
 - **Change**: [AI-REDTEAM.md](AI-REDTEAM.md), blueprint part 9. Code finds the weakest point, Ai proposes one change as data, it is tried on work that was
   due anyway, must win twice, and is undone when it stops being better. It can never touch its checks, measures, budget or permissions. Serves AUTONOMY A1, A2, A3,
-  A5 and A6. Faults that need code go to Claude, who builds them on a branch. GitHub refuses a release without passed tests. A skill Ai changes keeps its old text. Whether
-  a release may go out without kai is kai's open question.
+  A5 and A6. A skill Ai changes keeps its old text.
+- **Change, the app itself** (kai: "The app builds itself (just for me of course as the developer) but as I use it it can push changes or submit change ideas to be
+  implemented autonomously"): kai says an idea with one key, or code notices what broke or was hard. Claude builds it on a branch; GitHub refuses it unless every test
+  passed on that commit; it goes to kai's copy alone, with Undo, and is taken back if it did not help. Left out of the public app when that is built, and powerless without
+  kai's key. The repository is public, so ideas are kept in a private one.
+- **Settled**: no approval of the first few changes; at most 5 % of a night's budget, out of it (picked on kai's behalf, 28 December). **Open**: how much of kai's Claude
+  plan the building may use.
 - **Size**: L, after #124 to #131; the release check and the kept skill text are S each and need not wait. **Release**: yes, after the switch, off until kai turns it on.
 
 ## Done
