@@ -400,12 +400,12 @@ impl Worlds {
         let of = |w: &World| format!("{}/world.json", WorldFiles::folder(&w.id));
         if let Some(at) = self.list.iter().position(|w| of(w) == path) {
             let id = self.list[at].id.clone();
-            let open = self.open.as_ref().filter(|w| w.id == id);
-            let fresh = world_codec::decode(Some(text)).filter(|w| w.id == id);
-            let Some(fresh) = fresh else { return open.is_none() };
             if self.owed.contains(&id) {
                 return false;
             }
+            let open = self.open.as_ref().filter(|w| w.id == id);
+            let fresh = world_codec::decode(Some(text)).filter(|w| w.id == id);
+            let Some(fresh) = fresh else { return open.is_none() };
             if open.is_some() {
                 self.open = Some(fresh.clone());
             }

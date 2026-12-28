@@ -145,15 +145,11 @@ impl Replay {
         Ok(())
     }
 
+    /// Another record in this one's place, standing still, at the speed it had. Read whole beside it first: one that does not play
+    /// leaves this one as it was, and one of another deal is played from its own.
     fn become_of(&mut self, record: DuelRecord, at: usize) -> Result<(), Thrown> {
-        self.folds.sync(&record.entries)?;
-        let at = at.min(record.entries.len());
-        self.table = table(&record, &self.folds, at)?;
-        self.print = DuelCodec::print(&record);
-        self.marks = replays::marks(&record.entries);
-        self.refused = replays::refused(&record)?;
-        self.record = Rc::new(record);
-        self.at = at;
+        let fresh = Replay::of(self.id.clone(), record, Some(at), self.kept)?;
+        *self = Replay { speed: self.speed, ..fresh };
         Ok(())
     }
 
@@ -542,7 +538,6 @@ impl Duels {
         if r.become_of(fresh, at).is_err() {
             return false;
         }
-        (r.playing, r.due) = (0, None);
         self.turned();
         true
     }
@@ -554,7 +549,6 @@ impl Duels {
             self.problem = Some(thrown.what.into());
             return false;
         }
-        (r.playing, r.due) = (0, None);
         let (kept, id, record) = (r.kept, r.id.clone(), r.record.clone());
         self.turned();
         if kept {
