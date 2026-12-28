@@ -747,18 +747,29 @@ suspend fun AiState.losesDeck(deckId: String) {
     else if (paused) h.neue.note = Note("A schedule was paused: the deck it studies was deleted.")
 }
 
-/** Memory, skills and conversations deleted; the connections stay. */
-fun AiState.forgetEverything() {
+/**
+ * Memory, skills and conversations deleted; the connections stay. How many files would not go, or could not be written without what
+ * was forgotten: each step is gone through whatever came of the one before, a full disk's too.
+ */
+fun AiState.forgetEverything(): Int {
     stop()
     // A study going, or waiting for a login, stops for good: it would write the forgotten guide again (1.1.52).
-    courses.letGo(forget = true)
+    var left = courses.letGo(forget = true)
     cancelBackground()
     forgetSaves()
     // Every crew stopped and let go, this desk's schedules out of the synced list, before the folders are emptied.
-    if (crews.here) crews.forget()
-    files.forgetEverything()
+    if (crews.here) left += crews.forget()
+    left += files.forgetEverything()
     unsent.forgetAll()
     session = null
+    return left
+}
+
+/** What is said once [name] forgot everything but [left] files. */
+internal fun forgotWords(name: String, left: Int): String = "$name forgot everything" + when (left) {
+    0 -> ""
+    1 -> " but one file, which would not go"
+    else -> " but $left files, which would not go"
 }
 
 /** The builder's deck's Main and Extra Deck passcodes: what the goldfish's library fingerprint is taken over. */
