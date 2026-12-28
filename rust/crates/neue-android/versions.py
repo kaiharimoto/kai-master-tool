@@ -721,11 +721,16 @@ class Versions(day.Day):
             if phone.api < 28:
                 phone.swipe(wide // 4, tall // 2, wide - 5, tall // 2, 200)
             else:
-                phone.swipe(wide // 2, tall // 2, wide // 2, tall // 20, 200)
+                # Right of the middle: the launcher may come to rest beside *Clear all*, with the app's card half out at the right.
+                phone.swipe(wide * 3 // 4, tall // 2, wide * 3 // 4, tall // 20, 200)
             if phone.says("NeueLife", "android_main ends", since, 6):
                 break
         else:
             phone.home()
+            # Its answer goes on for minutes and holds the process, which the steps after this one have Android end.
+            phone.shell(f"am force-stop {phone.pkg}")
+            phone.front()
+            phone.wait(4)
             raise Gone("the finger did not take the app out of the recent apps (12c-recent-apps.png)")
         self.note(f"- its process, {was}, " + ("goes on without a window" if phone.pid() == was else "ended with it"))
         phone.wait(2)
