@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue
 
+import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import com.kaiharimoto.mastertool.core.web.WebLibrary
 import com.kaiharimoto.mastertool.core.web.DeckWeb
 import com.kaiharimoto.mastertool.core.prep.PrepDoc
@@ -27,7 +28,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
@@ -168,6 +171,66 @@ class BackupRoundTripTest {
         b.list().filter { it.file.lastModified() >= made.file.lastModified() }.forEach { it.file.delete() }
     }
 
+    /**
+     * The deck on the builder has edits not saved yet as its backup is restored: they stayed there and went over it at the next
+     * save, while it was said to be restored, and no backup had them. They are saved first now, for the one made before.
+     */
+    @Test
+    fun theOpenDeckIsTheOneRestoredAndItsEditsAreInTheBackupBefore() {
+        if (!inTestsFolder()) return
+        val h = TestHolders.make(scope)
+        val b = h.backups
+        b.list().forEach { it.file.delete() }
+        val id = "open-" + UUID.randomUUID()
+        val deck = Deck(List(3) { CardId(14558127) }, emptyList(), emptyList())
+        runBlocking { h.deps.deckRepository.save(id, "As it was", deck) }
+        b.backUpNow()
+        waitFor("a backup was made") { b.list().size == 1 && b.working == null }
+        runBlocking {
+            h.builder.opened(id)
+            withContext(Dispatchers.Main) { h.builder.setCards(Deck(listOf(CardId(27204311)), emptyList(), emptyList()), "Edited") }
+        }
+        assertTrue(h.builder.dirty)
+        b.restore(b.list().single())
+        waitFor("restored") { h.neue.note?.message.orEmpty().startsWith("Restored ") && b.working == null }
+        waitFor("the restored one is on the builder") { h.builder.deck == deck && !h.builder.dirty }
+        assertEquals(deck, runBlocking { h.deps.deckRepository.byId(id) }!!.entry.deck)
+        val before = b.list().single { it.manifest.reason == "Before restoring" }
+        assertTrue("27204311" in ZipFile(before.file).use { z -> z.getInputStream(z.getEntry("decks/$id.json")).readBytes().decodeToString() })
+        b.list().forEach { it.file.delete() }
+    }
+
+    /** An edit made while the backup is put back: the restored deck is what stands there, and the edit is a step of Undo. */
+    @Test
+    fun anEditMadeWhileItIsPutBackIsAStepOfUndo() {
+        if (!inTestsFolder()) return
+        val h = TestHolders.make(scope)
+        val b = h.backups
+        b.list().forEach { it.file.delete() }
+        val id = "meanwhile-" + UUID.randomUUID()
+        val (asItWas, before, edited) = listOf(14558127, 27204311, 10045474).map { Deck(listOf(CardId(it)), emptyList(), emptyList()) }
+        runBlocking { h.deps.deckRepository.save(id, "As it was", asItWas) }
+        b.backUpNow()
+        waitFor("a backup was made") { b.list().size == 1 && b.working == null }
+        runBlocking {
+            h.deps.deckRepository.save(id, "Since", before)
+            h.builder.opened(id)
+        }
+        val edits = scope.launch(Dispatchers.Main) {
+            while (!b.restoring) delay(1)
+            h.builder.setCards(edited, "Edited")
+        }
+        b.restore(b.list().single())
+        waitFor("restored") { h.neue.note?.message.orEmpty().startsWith("Restored ") && b.working == null }
+        waitFor("edited") { edits.isCompleted }
+        waitFor("shown") { h.builder.deck == asItWas && h.builder.deckName == "As it was" }
+        assertFalse(h.builder.dirty)
+        assertTrue("Undo brings that back" in h.neue.note!!.message, h.neue.note!!.message)
+        runBlocking(Dispatchers.Main) { h.builder.undo() }
+        assertEquals(edited to "Since", h.builder.deck to h.builder.deckName)
+        b.list().forEach { it.file.delete() }
+    }
+
     /** B184: what is put back counts as changed now, so it goes to the other devices: said before it is, and only where they are. */
     @Test
     fun whoSyncsIsToldThatTheOtherDevicesGetItToo() {
@@ -213,6 +276,28 @@ class BackupRoundTripTest {
         assertEquals(listOf("w"), good.webs.library.webs.map { it.id })
         assertTrue("Its settings and webs and events and games could not be read, so yours stay as they were" in good.neue.note?.message.orEmpty(), good.neue.note?.message)
         b.list().filter { it.file.lastModified() >= made.file.lastModified() }.forEach { it.file.delete() }
+    }
+
+    /** B1244: the webs were read from the library, so one on its way there, or refused by the disk, was in no backup. */
+    @Test
+    fun aWebNotWrittenYetIsInTheBackup() {
+        if (!inTestsFolder()) return
+        lateinit var disk: JdbcSqliteDriver
+        val h = TestHolders.make(scope, opened = { disk = it })
+        val b = h.backups
+        val before = b.list().map { it.file }.toSet()
+        disk.execute(null, "PRAGMA query_only = ON", 0)
+        try {
+            h.webs.restore(WebLibrary(listOf(DeckWeb("w", "Just made"))))
+            b.backUpNow()
+            waitFor("a backup was made") { b.working == null && b.list().any { it.file !in before } }
+            val made = b.list().single { it.file !in before }.file
+            val kept = ZipFile(made).use { zip -> zip.getInputStream(zip.getEntry("prefs/neue.webs.json")).readBytes().decodeToString() }
+            made.delete()
+            assertTrue("Just made" in kept, kept)
+        } finally {
+            disk.execute(null, "PRAGMA query_only = OFF", 0)
+        }
     }
 
     /** B318: put back in the middle of a duel, a backup would take the table away while the other device plays on. */
@@ -674,13 +759,14 @@ class BackupRoundTripTest {
         b.restore(BackupCenter.Entry(f, BackupManifest()))
         waitFor("stopped") { h.neue.note != null && b.working == null }
         assertEquals(
-            "The disk is full, so the restore stopped before its end: 1 deck is back, and your settings stay as they were. Make room and restore it again",
+            "The disk is full, so the restore stopped before its end: 2 decks are back, and your settings stay as they were. Make room and restore it again",
             h.neue.note?.message,
         )
         assertEquals(listOf("log.jsonl", "a.js"), tried, "the log first, and nothing after the one that did not fit")
         assertEquals(theme, h.neue.prefs.theme)
-        assertTrue(h.decksReload > reads, "the deck that is back is seen")
-        assertEquals(null, runBlocking { h.deps.deckRepository.byId("$id-2") })
+        assertTrue(h.decksReload > reads, "the decks that are back are seen")
+        // The decks go in one step of the library, before the files.
+        assertEquals("After it", runBlocking { h.deps.deckRepository.byId("$id-2") }?.entry?.name)
         val log = CampaignLog.read(File(h.ai.files.root, "swarm/$id/log.jsonl").readText())
         assertEquals(listOf(4 to "started", 5 to CampaignKinds.PAUSED), log.map { it.n to it.kind })
         File(Platform.dataDir, "world/$id").deleteRecursively()

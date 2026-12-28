@@ -570,7 +570,7 @@ fn opens(cards: &CardIndex, played: &Played, data: Option<DataRoot>) -> Window {
     let at = library::now();
     let (id, name) = ("lantern-deck".to_string(), "Lanterns".to_string());
     let entry = DeckEntry { id: id.clone(), name, deck, created_at: at, updated_at: at, notes: String::new() };
-    decks::put(app.library.as_ref().unwrap(), &StoredDeck { entry, extended: None }).expect("kept");
+    decks::put(app.library.as_deref().unwrap(), &StoredDeck { entry, extended: None }).expect("kept");
     app.update_settings(|s| {
         s.ai = stored(r#"{"connections":[{"id":"made-up","provider":"custom","model":"made-up","baseUrl":"http://127.0.0.1:1/v1"}],"active":"made-up"}"#);
     });
@@ -1148,7 +1148,7 @@ fn a_deck_deleted_ends_its_study_and_leaves_nothing_of_it() {
         let deck = Deck { main: vec![cards.cards()[0].id], ..Deck::default() };
         let (id, name) = ("other-deck".to_string(), "Other".to_string());
         let entry = DeckEntry { id: id.clone(), name, deck, created_at: 1, updated_at: 1, notes: String::new() };
-        decks::put(w.hands.app.library.as_ref().unwrap(), &StoredDeck { entry, extended: None }).expect("kept");
+        decks::put(w.hands.app.library.as_deref().unwrap(), &StoredDeck { entry, extended: None }).expect("kept");
         assert_eq!(studies(&mut w, |s, _| s.repoint(&c.id, (&id, "Other"), std::slice::from_ref(&id))), None);
         assert_eq!((course(&mut w).note, studies(&mut w, |s, _| s.shown().line)), (String::new(), String::new()));
         played.0.seen.lock().unwrap().cut = None;
@@ -1194,7 +1194,7 @@ fn a_deck_another_device_deletes_ends_its_study_too() {
     let app = &mut w.hands.app;
     sync::sync_now(app);
     synced(app);
-    assert_eq!(decks::by_id(app.library.as_ref().unwrap(), "lantern-deck").expect("read"), None);
+    assert_eq!(decks::by_id(app.library.as_deref().unwrap(), "lantern-deck").expect("read"), None);
     settle(&mut w, &played, "its end", |w| !runs(w) && studies(w, |s, _| s.shown().line) == "Its deck was deleted.");
     assert_eq!(of_the_deck(&w), Vec::<String>::new());
     assert_eq!((course(&mut w).state, course(&mut w).reviewed), (CourseState::Blocked, true));
@@ -1210,7 +1210,7 @@ fn a_study_is_not_gone_on_with_for_a_deck_that_is_gone() {
     study::shut(&mut w.hands.app);
     settle(&mut w, &played, "its end", |w| !runs(w));
     assert_eq!(course(&mut w).state, CourseState::Studying);
-    decks::delete(w.hands.app.library.as_ref().unwrap(), "lantern-deck").expect("deleted");
+    decks::delete(w.hands.app.library.as_deref().unwrap(), "lantern-deck").expect("deleted");
     let steps = played.0.seen.lock().unwrap().log.len();
     studies(&mut w, Studies::reopen);
     w.settled();

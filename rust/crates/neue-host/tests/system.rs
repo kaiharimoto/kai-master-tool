@@ -13,6 +13,7 @@ use neue_kit::fonts::Fonts;
 use neue_kit::text::Caret;
 use neue_pages::art_crop::ArtCrop;
 use neue_pages::art_library::{Library, Ways};
+use neue_pages::brought::{self, For};
 use neue_pages::desk::{Button, Input};
 use neue_pages::menus::{Ask, From};
 use neue_pages::reader::shelf::Books;
@@ -261,7 +262,7 @@ fn a_web_s_file_is_opened_for_the_web_that_asked_or_as_a_web_of_its_own() {
     let (mut host, asked) = scene();
     let dir = tempfile::tempdir().expect("a folder");
     let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
-    host.app.library = Some(neue_store::open(&root).expect("the database"));
+    host.app.library = Some(neue_store::shelf::Shelf::new(neue_store::open(&root).expect("the database")));
     ask(&mut host, Ask::Web { into: None, from: From::File });
     let field = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../fixtures/ui/format/field.ydkw");
     let field = std::fs::read(field).expect("the web");
@@ -604,6 +605,44 @@ fn artwork_is_chosen_by_its_kinds_and_handed_to_the_editor_that_asked() {
     host.answered(Answer::Opened(Opens::Art, "dusk.png".into(), Ok(vec![1, 2, 3])));
     let picked = host.app.with(|books: &mut Books, _| books.picked.take());
     assert_eq!(picked, Some(("dusk.png".to_string(), vec![1, 2, 3])));
+}
+
+/// B1317: artwork chosen for one guide's page is not handed to whatever is open once that has closed, and a dialog that did not open
+/// asks for nothing in the place of the one that stands.
+#[test]
+fn a_file_chosen_for_a_dialog_that_closed_goes_nowhere_and_is_said() {
+    let (mut host, _asked) = scene();
+    let cards: Vec<_> = host.app.builder.cards.cards()[..2].to_vec();
+    let asks = |host: &mut Host, what: Ask| {
+        brought::ask(&mut host.app, For::Dialog, what);
+        host.answer_asks();
+    };
+    let art = || Answer::Opened(Opens::Art, "dusk.png".into(), Ok(vec![1, 2, 3]));
+    let picked = |host: &mut Host| host.app.with(|books: &mut Books, _| books.picked.take()).is_some();
+    ArtCrop::open(&mut host.app, &cards[0], None);
+    asks(&mut host, Ask::ChooseArt);
+    // Pressed again under the system's dialog.
+    asks(&mut host, Ask::ChooseArt);
+    host.answered(art());
+    assert!(picked(&mut host), "it is there still");
+    asks(&mut host, Ask::ChooseArt);
+    host.app.close_dialog();
+    ArtCrop::open(&mut host.app, &cards[1], None);
+    host.answered(art());
+    assert!(!picked(&mut host) && says(&mut host, "The file was not used: what it was chosen for is closed."));
+    // Nor a picture on another card.
+    asks(&mut host, Ask::ChoosePicture);
+    host.app.close_dialog();
+    ArtCrop::open(&mut host.app, &cards[0], None);
+    let Some(png) = png() else { panic!("a picture") };
+    host.answered(Answer::Opened(Opens::Picture, "a.png".into(), Ok(png)));
+    assert!(says(&mut host, "The picture was not used: what it was chosen for has changed."));
+    assert!(!says(&mut host, "Another picture"), "the other card has none");
+}
+
+fn png() -> Option<Vec<u8>> {
+    let mut surface = skia_safe::surfaces::raster_n32_premul((40, 30))?;
+    Some(surface.image_snapshot().encode(None, skia_safe::EncodedImageFormat::PNG, None)?.as_bytes().to_vec())
 }
 
 /// `B309`: an input method says all of a field and where its caret is, and is told where a hand has put it since.

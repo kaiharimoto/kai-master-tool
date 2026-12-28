@@ -320,7 +320,8 @@ fn one_closed_in_the_middle_of_a_call_is_let_go_with_what_it_had() {
     let mut w = window();
     let slow = COUNTER.replace("else if (e.id === 'boom') {", "else if (e.id === 'boom') { while (true) {}");
     made(&mut w, "counter", &slow);
-    on(&mut w, |x, _| x.desk.avatar.shown = true);
+    // The clock stands still: what it had is kept half a second after its last event, which has not gone by here.
+    on(&mut w, |x, _| (x.desk.avatar.shown, x.clock) = (true, || 5_000_000));
     press(&mut w, "counter", "add");
     answered(&mut w, "counter", 1);
     assert_eq!(file(&mut w, "apps/counter/state.json"), None, "half a second after the last event");
@@ -660,4 +661,74 @@ fn ai_reads_a_state_kept_on_disk_and_is_told_when_there_is_none() {
     assert_eq!(state(&mut w), open, "closed, it is read from the disk");
     assert!(open.replace(' ', "").contains("\"n\":1"), "{open}");
     assert_eq!(on(&mut w, |x, _| x.app_state_for_ai("none")), None);
+}
+
+thread_local! {
+    static AT: std::cell::Cell<i64> = const { std::cell::Cell::new(5_000_000) };
+}
+
+/// The counter pressed once, what it holds refused by the disk, on that clock and off the World's page; and what is in the way.
+fn refused() -> (Window, std::path::PathBuf) {
+    AT.set(5_000_000);
+    let mut w = window();
+    made(&mut w, "counter", COUNTER);
+    let id = on(&mut w, |x, _| {
+        (x.clock, x.desk.avatar.shown) = (|| AT.get(), false);
+        x.open.as_ref().expect("a world").id.clone()
+    });
+    let root = w.hands.app.folder.as_ref().expect("a folder");
+    let at = root.file_path(&format!("world/{id}/apps/counter/state.json")).expect("its path");
+    let _ = std::fs::remove_file(&at);
+    std::fs::create_dir(&at).expect("in the way");
+    press(&mut w, "counter", "add");
+    answered(&mut w, "counter", 1);
+    until(&mut w, "it heard", |_| true);
+    (w, at)
+}
+
+const ONE: &str = r#"{"n":1,"label":"Count"}"#;
+
+/// B1126: off the page it was tried again each time the window looked.
+#[test]
+fn a_state_that_was_refused_is_tried_again_after_a_while_and_not_at_every_look() {
+    let (mut w, at) = refused();
+    std::fs::remove_dir(&at).expect("out of the way");
+    for _ in 0..5 {
+        until(&mut w, "it heard", |_| true);
+    }
+    assert!(!at.exists(), "not before it is due");
+    AT.set(5_005_000);
+    until(&mut w, "it heard", |_| true);
+    assert_eq!(std::fs::read_to_string(&at).expect("written"), ONE);
+}
+
+/// B1299: an app's window closed while the disk refuses: what it held was gone with it.
+#[test]
+fn an_app_closed_while_the_disk_refuses_keeps_its_state_until_it_is_taken() {
+    let (mut w, at) = refused();
+    on(&mut w, |x, _| x.close_app("counter"));
+    assert!(on(&mut w, |x, _| x.apps.live("counter").is_none()), "its window is gone");
+    // Opened again meanwhile, it goes on.
+    on(&mut w, |x, app| {
+        x.app_host(app, "counter");
+    });
+    assert_eq!(stat(&mut w, "counter").0, "1");
+    on(&mut w, |x, _| x.close_app("counter"));
+    std::fs::remove_dir(&at).expect("out of the way");
+    AT.set(5_020_000);
+    until(&mut w, "it heard", |_| true);
+    assert_eq!(std::fs::read_to_string(&at).expect("written"), ONE);
+    on(&mut w, |x, app| {
+        x.app_host(app, "counter");
+    });
+    until(&mut w, "its screen", |x| x.apps.live("counter").is_some_and(|h| h.tree.is_some()));
+    assert_eq!(live(&mut w, "counter", |h| h.answered), 0, "it was let go of, and begins from its file");
+    // One whose app is gone is not waited for.
+    let (mut w, at) = refused();
+    let folder = at.parent().expect("its folder").to_path_buf();
+    std::fs::remove_dir_all(&folder).expect("gone");
+    on(&mut w, |x, _| x.close_app("counter"));
+    AT.set(5_020_000);
+    until(&mut w, "it heard", |_| true);
+    assert!(!folder.exists(), "its folder does not come back");
 }

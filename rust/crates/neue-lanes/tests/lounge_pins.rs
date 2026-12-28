@@ -81,7 +81,8 @@ const PINS: &[(&str, &str, &[&str])] = &[
         "neue_net::{door, ws} and neue_app::lounge",
         "app/neue/src/jvmMain/kotlin/com/kaiharimoto/neue/lounge/LoungeServer.kt",
         &[
-            "server = embeddedServer(CIO, port = port, host = if (lan) \"0.0.0.0\" else \"127.0.0.1\") {",
+            "val at = if (lan) \"0.0.0.0\" else \"127.0.0.1\"",
+            "server = embeddedServer(CIO, whole) { connector { this.port = port; host = at } }.start(wait = false)",
             "pingPeriodMillis = 20_000",
             "timeoutMillis = 40_000",
             "post(\"/api/enter\") { enter(call) }",
@@ -183,6 +184,8 @@ const PINS: &[(&str, &str, &[&str])] = &[
         "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/lounge/LoungeHost.kt",
         &[
             "private val scope = Background.scope(\"the Lounge's door\", Dispatchers.Main)",
+            "if (w.windows in Windows.ALL) chosen[me] = w.windows",
+            "if (shut && (at == null || at.first.id !in tables)) { looks.remove(me); return }",
             "if (ticker == null) {",
             "away.filter { (id, since) -> now() - since >= AWAY_MS && lounge.seatOf(id) == null }.keys.forEach {",
             "sessions.values.toList().forEach { it.send(LoungeWire.Rejected(\"kai closed the Lounge\")); it.shut() }",
@@ -205,7 +208,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "if (!act(s, LoungeAsk.Ready(me, deckId, kept.name))) return",
             "LoungeDecks.read(kept.text)?.takeIf { LoungeDecks.tooLarge(it) == null } ?: return",
             "val library = seat.deck?.takeIf { seat.member == HOST }?.let { readDeck(HOST, it)?.library }",
-            "else DuelHeader(id = \"lounge-$at\", seed = random.nextLong(), seats = seats, created = at, openingRoll = true)",
+            "else DuelHeader(id = id, seed = random.nextLong(), seats = seats, created = at, openingRoll = true)",
             "if (match != null) {",
             "roomSay(roomId, \"Game ${match.games + 1}: ${seats[header.first].name} goes first\")",
             "lounge.members.filter { it.room == roomId }.forEach { sentTo.remove(it.id) }",
@@ -380,7 +383,9 @@ const PINS: &[(&str, &str, &[&str])] = &[
         "neue_pages::pages::duel::room",
         "app/table/src/commonMain/kotlin/com/kaiharimoto/neue/lounge/LoungeTableNet.kt",
         &[
-            "if (v != field && seat != null) send(LoungeWire.Table(Wire.SetWindows(v)))",
+            "if (v != toldWindows && seat != null) {",
+            "toldWindows?.let { send(LoungeWire.Table(Wire.SetWindows(it))) }",
+            "if (w.seq == 0 && deck.notTold()) d.line.left()",
             "DuelMirror.refusal(w.view)?.let { d.problem = it; return }",
             "remoteLines = remoteLines.filter { it.i < first && it.i < w.cursor } + w.lines",
             "takeBackAsked = w.takeBackFrom?.takeIf { seat != null && it != seat }",

@@ -35,6 +35,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.zIndex
 import com.kaiharimoto.mastertool.core.input.CursorMode
 import com.kaiharimoto.mastertool.core.layout.PhoneDeck
@@ -136,7 +137,15 @@ fun TallBuilder(state: DeckBuilderState, neue: NeueState, drag: NeueDrag, onSear
         val fitted = if (afloat && settled == PoolStop.FULL) PoolStop.HALF else settled
         val deckHeight = with(density) { PoolDock.deckHeight(fitted, metrics).toDp() }
 
-        DeckColumn(state, neue, drag, Modifier.zIndex(if (zen.asleep) 1f else 0f).fillMaxWidth().height(deckHeight))
+        // Over the dock until it is back at its place, or its foot goes under the dock's paper on the way (B1058). Under a dock at
+        // Pool it has no place to come back to: it goes as the pool comes, and comes as the pool goes. The layer is the page's
+        // size, since one of the deck's own would cut what floats past it.
+        Box(
+            Modifier.zIndex(if (afloat) 1f else 0f).fillMaxSize()
+                .graphicsLayer { alpha = if (settled == PoolStop.FULL) (zen.deep / POOL_FADE).coerceIn(0f, 1f) else 1f },
+        ) {
+            DeckColumn(state, neue, drag, Modifier.fillMaxWidth().height(deckHeight))
+        }
 
         Box(
             Modifier
@@ -254,6 +263,9 @@ private fun DockTab(label: String, active: Boolean, modifier: Modifier, count: I
         if (count != null) Words(" $count", medium = active, quiet = !active, maxLines = 1)
     }
 }
+
+/** How far toward the middle a deck with no place of its own is whole. */
+private const val POOL_FADE = 0.5f
 
 /** The phone dock's three tabs (LAYOUT.md §7). */
 private enum class DockPane { CARDS, GROUPS, CARD }

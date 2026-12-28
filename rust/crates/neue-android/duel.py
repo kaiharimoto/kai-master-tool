@@ -395,8 +395,17 @@ class Duel:
         name = "duel:bar:replays"
         if name not in self.boxes():
             # No room for it in the bar.
+            x = middle(self.phone.named("duel:bar:table"))[0]
             self.tap("duel:bar:table")
-            name = next((n for n in self.boxes() if n.startswith("menu:") and n.endswith(":replays")), name)
+            tall = self.phone.page()["size"][1]
+            for _ in range(8):
+                at = next(((n, b) for n, b in self.boxes().items() if n.startswith("menu:") and n.endswith(":replays")), None)
+                # Whole in sight: on a phone lying down the menu's last rows stand below the screen.
+                if at and at[1][3] - at[1][1] >= 80:
+                    name = at[0]
+                    break
+                self.phone.swipe(x, tall * 3 // 4, x, tall // 4)
+                self.phone.wait(0.8)
         self.tap(name, 2)
         self.phone.picture("library")
         self.tap("duel:library:keep", 2)

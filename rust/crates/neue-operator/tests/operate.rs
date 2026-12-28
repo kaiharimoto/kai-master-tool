@@ -347,7 +347,7 @@ fn proposal(id: &str, card: &str, state: &str, decided: i64) -> Proposal {
 fn a_setting_is_kept_before_it_is_said_to_be_applied() {
     let mut h = Seat::new();
     h.ok(names::SET_PREFS, r#"{"patch":{"theme":"INK","operator":{"keepRunning":true}}}"#);
-    let library = h.host.app.library.as_ref().expect("a library");
+    let library = h.host.app.library.as_deref().expect("a library");
     let kept = neue_store::prefs::neue_ui(library).expect("read").value;
     assert_eq!((kept.theme, kept.operator.keep_running), (NeueTheme::Ink, true));
 }
@@ -386,7 +386,7 @@ fn settings_are_patched_whole_or_not_at_all() {
     assert_eq!(h.host.app.settings().operator, OperatorPrefs { keep_running: true, ..before.clone() });
     // On the disk before it is answered: the app ended by force a moment later came back with the switch off, and took away what
     // was to keep it running (B567).
-    let library = h.host.app.library.as_ref().expect("a library");
+    let library = h.host.app.library.as_deref().expect("a library");
     assert!(neue_store::prefs::neue_ui(library).expect("it reads").value.operator.keep_running);
     assert!(h.note().contains("Keep Neue running is now on"));
     h.ok(names::SET_PREFS, r#"{"patch":{"operator":{"keepRunning":false}}}"#);
@@ -706,7 +706,7 @@ fn the_log_reads_every_store_and_the_law_refuses_a_reversal_of_kais() {
     h.law(names::ACTION, r#"{"action":"UNDO"}"#, &p2);
     h.law(names::AI_TOOL, &format!(r#"{{"tool":"delete_deck","input":{{"deck_id":"{DECK}"}}}}"#), &p2);
     assert_eq!(h.host.app.builder.deck, deck, "nothing was undone");
-    let library = h.host.app.library.as_ref().expect("a library");
+    let library = h.host.app.library.as_deref().expect("a library");
     assert!(neue_store::decks::by_id(library, DECK).expect("it reads").is_some(), "nothing was deleted");
     // More of what kai added is no reversal.
     h.ok(names::AI_TOOL, r#"{"tool":"edit_deck","input":{"ops":[{"op":"add","card":"900000060"}]}}"#);
@@ -996,7 +996,7 @@ fn a_call_that_acts_is_written_down_before_it_is_done() {
     assert_eq!(asks.join().expect("answered"), Some(Ok("Applied.".to_string())));
     // And what it left to be kept is kept by the window's next turns, with nobody touching anything.
     let kept = |h: &Seat| {
-        let library = h.host.app.library.as_ref().expect("a library");
+        let library = h.host.app.library.as_deref().expect("a library");
         neue_store::prefs::neue_ui(library).expect("it reads").value.theme
     };
     let began = std::time::Instant::now();
@@ -1145,7 +1145,7 @@ fn a_worlds_python_is_never_run_from_the_editor() {
 
 /// The deck in the library.
 fn library(h: &Seat) -> Deck {
-    let library = h.host.app.library.as_ref().expect("a library");
+    let library = h.host.app.library.as_deref().expect("a library");
     neue_store::decks::by_id(library, DECK).expect("it reads").expect("the deck").entry.deck
 }
 

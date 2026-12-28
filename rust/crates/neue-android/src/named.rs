@@ -14,10 +14,14 @@ use neue_pages::pages::duel::duels::Duels;
 use crate::spoken;
 
 /// What a press's or a place's name begins with, of those a walk has a use for.
-const NAMED: [&str; 21] = [
+const NAMED: [&str; 25] = [
     "chessy:takeover:",
     "field:",
     "dock:",
+    "dock-pane:",
+    "deck:",
+    "groups:",
+    "draft:",
     "action:",
     "ai:",
     "menu:",

@@ -159,6 +159,18 @@ impl Duels {
         self.ais_turns(app).or(sits.then_some(app.settings().duel.ai_seat))
     }
 
+    /// `sitsAcross`: the person never sits at the seat Ai plays, whichever way the duel came to the table, a new one or one played
+    /// on, and whenever Ai sat down to it: from there they would look into its hand. Whether they were moved.
+    pub(super) fn sits_across(&mut self, app: &App) -> bool {
+        let its = self.ai_engaged(app) == Some(self.bottom) && !self.spectating();
+        if its {
+            (self.bottom, self.strip, self.attacking) = (1 - self.bottom, None, None);
+            self.close_spotlight();
+            self.turned();
+        }
+        its
+    }
+
     /// `aiCueNow`: what the log's foot offers Ai now, which its first button and the key both give.
     pub(super) fn cue_now(&self, app: &App) -> AiCue {
         let Some(s) = self.state() else { return AiCue::YourMove };
@@ -612,11 +624,11 @@ pub(crate) fn mind(app: &mut App, on_show: bool) -> bool {
     {
         hands::stops(app);
     }
-    let wants = duels(app, |d, app| {
+    let (moved, wants) = duels(app, |d, app| {
         d.follow_the_seat(app);
-        std::mem::take(&mut d.ai.wants)
+        (d.sits_across(app), std::mem::take(&mut d.ai.wants))
     });
-    let mut any = !wants.is_empty();
+    let mut any = moved || !wants.is_empty();
     for want in wants {
         match want {
             Want::Cue(cue) => drop(cue_ai(app, cue, "")),

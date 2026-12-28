@@ -8,6 +8,7 @@ const CATALOGUE: &str = "crates/neue-core/src/ai/ai_tools.rs";
 const MODES: &str = "crates/neue-core/src/ai/ai_modes.rs";
 const SPEC: &str = "crates/neue-core/src/ai/tool_spec.rs";
 const CHAT: &str = "crates/neue-core/src/ai/chat.rs";
+const UNANSWERED: &str = "crates/neue-core/src/ai/unanswered.rs";
 const FACT_CHECK: &str = "crates/neue-core/src/ai/check/fact_check.rs";
 const QUEUED: &str = "crates/neue-core/src/ai/queued.rs";
 const OPERATOR: &str = "crates/neue-core/src/ai/operator_words.rs";
@@ -603,6 +604,41 @@ pub const MUTANTS: &[Mutant] = &[
         to: "\"queued\" => queued: Vec<String> = Vec::new(),",
         what: "an empty queue written on every result",
     },
+    Mutant {
+        lane: "ai-session",
+        file: UNANSWERED,
+        from: "if turns[at..].iter().any(|t| t.at >= opened) {",
+        to: "if last.at >= opened {",
+        what: "an answer said to have broken off between two steps, where one has no time of its own",
+    },
+    Mutant {
+        lane: "ai-session",
+        file: UNANSWERED,
+        from: "if !asked.by.is_empty() || ",
+        to: "if ",
+        what: "no answer said to come to a schedule's brief or an agent's",
+    },
+    Mutant {
+        lane: "ai-session",
+        file: UNANSWERED,
+        from: "            && wrote.device != agreed.device\n",
+        to: "",
+        what: "a question of this device's own taken for one another device is at work on",
+    },
+    Mutant {
+        lane: "ai-session",
+        file: UNANSWERED,
+        from: "            && changed <= wrote.at.saturating_add(STEP_MS)\n",
+        to: "",
+        what: "a conversation gone on with here still taken for the other device's",
+    },
+    Mutant {
+        lane: "ai-session",
+        file: UNANSWERED,
+        from: "matches!(p, Part::ToolResult(r) if ended_there(r))",
+        to: "matches!(p, Part::ToolResult(r) if ended_there(r) && !r.content.starts_with('N'))",
+        what: "the rest of a refusal offered",
+    },
     // ---- kotlinx-typed -------------------------------------------------------------------------------------------------
     // ---- ai-session ----------------------------------------------------------------------------------------------------
     Mutant {
@@ -1095,14 +1131,14 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-loop",
         file: LOOP,
-        from: "if !overflow_retried && !said && !own_loop && compaction::overflowed(message) {",
-        to: "if !overflow_retried && !own_loop && compaction::overflowed(message) {",
+        from: "if !overflow_retried && !said && !lost && !own_loop && compaction::overflowed(message) {",
+        to: "if !overflow_retried && !lost && !own_loop && compaction::overflowed(message) {",
         what: "a history shortened after words went out",
     },
     Mutant {
         lane: "ai-loop",
         file: LOOP,
-        from: "if !overflow_retried && !said && !own_loop && compaction::overflowed(message) {",
+        from: "if !overflow_retried && !said && !lost && !own_loop && compaction::overflowed(message) {",
         to: "if !overflow_retried && !said && compaction::overflowed(message) {",
         what: "a command-line app's history shortened, which it keeps itself",
     },

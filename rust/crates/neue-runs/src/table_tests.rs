@@ -30,11 +30,11 @@ use crate::tools_tests::{heard, press, results, waits};
 const MINE: &str = "Paper Lantern";
 const ITS: &str = "Tin Whistle";
 
-fn code(seat: i32, i: i32) -> i32 {
+pub fn code(seat: i32, i: i32) -> i32 {
     900_000_100 + 100 * seat + i
 }
 
-fn cards() -> Vec<Card> {
+pub fn cards() -> Vec<Card> {
     let of = |(seat, name): (i32, &'static str)| {
         (1..=8).map(move |i| Card {
             id: CardId(code(seat, i)),

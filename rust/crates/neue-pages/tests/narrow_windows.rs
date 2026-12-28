@@ -336,3 +336,20 @@ fn a_setting_is_looked_for_beside_ai_on_a_small_upright_tablet() {
         }
     }
 }
+
+/// A page was left 150 dp of a tablet 600 dp wide, and 24 of one 800 wide where the panel had been drawn out on a larger one.
+#[test]
+fn ai_s_panel_leaves_a_page_a_phone_s_width_or_has_it_all() {
+    let panel = |scene: &mut Scene, wide| {
+        let placed = upright(scene, wide, 1.0);
+        placed.whole("spot:chessy.panel").expect("the panel")
+    };
+    let mut scene = scene("settings", "ai-connections");
+    for drawn_out in [400.0, 720.0] {
+        scene.framed.app.update_settings(|s| s.ai.panel_width = drawn_out);
+        let at = panel(&mut scene, 600);
+        assert!(at[0] <= 64.0 && at[2] >= 600.0, "it has the page: {at:?}");
+        let at = panel(&mut scene, 800);
+        assert!(at[0] >= 48.0 + 320.0 && at[2] - at[0] >= 320.0, "a page beside it: {at:?}");
+    }
+}

@@ -15,6 +15,7 @@ import com.kaiharimoto.mastertool.core.present.record.TakeNames
 import com.kaiharimoto.mastertool.core.present.record.TakePaths
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.Note
+import com.kaiharimoto.neue.platform.AwakeClock
 import com.kaiharimoto.neue.platform.Capture
 import com.kaiharimoto.neue.platform.LiveCamera
 import com.kaiharimoto.neue.platform.LiveMic
@@ -62,7 +63,9 @@ class Recording internal constructor(
         internal set
 
     val startedAt: Long = System.currentTimeMillis()
-    internal val clock = TakeClock { System.nanoTime() / 1_000_000 }
+    /** On Windows the machine's own time runs on while it sleeps. */
+    internal val awake = AwakeClock { System.nanoTime() / 1_000_000 }
+    internal val clock = TakeClock(awake::read)
     internal val log = TakeLog()
     internal var camera: LiveCamera? = null
     internal var mic: LiveMic? = null
@@ -175,6 +178,8 @@ private fun TakeLibrary.begin(h: NeueHolders, pl: Playing) {
         // not ambient: a take's clock while it records, real content, and its five-second save
         while (true) {
             rec.shownMs = rec.clock.elapsed
+            // Paused, nothing else looks.
+            rec.awake.read()
             delay(200)
             // Every five seconds the take so far is written down, unfinished: if the app closes mid-take, what was
             // recorded until then still renders.

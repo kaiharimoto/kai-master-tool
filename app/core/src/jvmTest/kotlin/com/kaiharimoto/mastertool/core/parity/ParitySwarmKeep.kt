@@ -400,7 +400,7 @@ internal object ParitySwarmKeep {
         val reviewed = { xs: List<Pair<JournalEntry, KeeperCalibration.Review>> -> xs.map { (e, v) -> "${e.n} ${v.agreed} ${v.sampled}" } }
         val rows = all.map { e -> SwarmFeed.row(e, KeeperCalibration.of(e).id, e.n % 2 == 0, KeepJournal.standing(all)[e.draft]) }
         val v = CampaignFold.fold(CampaignLog.read(log), ::day)
-        val progress = ProgressChapter.build(ProgressChapter.Input(Campaign("c1", if (whole) " " else "Study", "d1"), v, all, all.size / 3, readings[0], WarnLine.read(v, "day 0", 150.0), if (whole) listOf("m on a: answering") else emptyList(), if (whole) "A sleep would help." else " "))
+        val progress = ProgressChapter.build(ProgressChapter.Input(Campaign("c1", if (whole) " " else "Study", "d1"), v, all, all.size / 3, readings[0], WarnLine.read(v, "day 0", 150.0), if (whole) listOf("m on a: answering") else emptyList(), if (whole) "A sleep would help." else " ", CampaignLog.read(log), if (whole) "26 Dec 2026, 07:14" else " "))
         return buildJsonObject {
             put("lines", held(all.joinToString("", transform = KeepJournal::line))); put("next", KeepJournal.next(all)); put("standing", element(KeepJournal.standing(all).values.map { it.n })); put("decisions", element(KeepJournal.decisions(all).map { it.n })); put("counts", element(KeepJournal.counts(all).toList().map { it.first.word to it.second }))
             val drafts = all.map { it.draft }.distinct()
@@ -456,6 +456,12 @@ internal object ParitySwarmKeep {
         val r = SplitMix(69)
         fun ask(t: String, log: String, whole: Boolean) = c.ask("journal", { put("text", t); put("log", log); put("whole", whole) }, journaled(KeepJournal.read(t), log, whole))
         for (t in journals) ask(t, ParitySwarm.madeLog(r), true)
+        // The units that failed since the last cycle: one before it, one with no reason, two of a kind met last, two reasons as many times.
+        val old = """{"n":1,"at":5,"kind":"unit-ended","unit":"u1","why":"failed: old"}
+{"n":2,"at":6,"kind":"cycle-began","cycle":1}
+"""
+        fun ends(vararg whys: String) = whys.withIndex().joinToString("\n") { (i, why) -> """{"n":${i + 3},"at":7,"kind":"unit-ended","unit":"v$i","why":"$why"}""" }
+        for (log in listOf(old, old + ends("failed", "failed: b", "done", "failed:  a ", "failed: a"), old + ends("failed: b", "failed: a", "cancelled: a"), old + ends("failed: ${"w".repeat(170)}", "failedly"), ends("failed: b") + "\n" + """{"n":9,"at":8,"kind":"spent","why":"failed: c"}""")) ask("", log, true)
         val waits = (1..12).joinToString("\n") { """{"n":$it,"at":1,"kind":"unit-queued","unit":"u$it","unitKind":"check","part":"${if (it == 2) " " else "lines"}"}""" }
         for (t in oddJournals + intents) ask(t, waits, true)
         repeat(60) { i -> ask(madeJournal(r, listOf(6, 14, 30, 60)[i % 4]).joinToString("", transform = KeepJournal::line).trimEnd(), if (i % 3 == 0) ParitySwarm.madeLog(r) else "", i % 12 == 0) }

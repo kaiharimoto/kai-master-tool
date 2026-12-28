@@ -31,6 +31,7 @@ use neue_core::stored::generated::{DeckWeb, DrillStat, PrepDoc, PrepEvent, PrepP
 use neue_core::world::match_math::{self, FieldDraws};
 use neue_store::decks::StoredDeck;
 use neue_store::prefs;
+use neue_store::shelf::{Answer, Asked};
 
 use crate::library::{self, now};
 use crate::shell::{App, Held};
@@ -183,6 +184,8 @@ pub struct Prep {
     unread: bool,
     /// The last write failed, and the person was told.
     failed: bool,
+    /// The last write, until it is heard of.
+    writing: Option<Asked<Result<(), prefs::SaveError>>>,
     /// A typed change is still to be written, and whether the window was told since it was made.
     typed: bool,
     told: bool,
@@ -207,13 +210,14 @@ pub struct Prep {
 
 impl Held for Prep {
     fn make(app: &App) -> Self {
-        let read = app.library.as_ref().map(prefs::prep);
+        let read = app.library.as_deref().map(prefs::prep);
         let unread = matches!(read, Some(Err(_)));
         let doc = read.and_then(Result::ok).map_or_else(|| neue_core::kotlinx::constant("{}"), |read| read.value);
         Prep {
             doc,
             unread,
             failed: false,
+            writing: None,
             typed: false,
             told: false,
             tab: Tab::Plan,
@@ -274,7 +278,20 @@ impl Prep {
             app.note("Prep could not be read, so nothing is written over it. Open the app again to go on");
             return;
         }
-        if let Some(Err(why)) = app.library.as_ref().map(|library| prefs::save_prep(library, &self.doc)) {
+        let doc = self.doc.clone();
+        self.writing = app.library.as_mut().map(|library| library.ask("prep", move |l| prefs::save_prep(l, &doc)));
+        self.hear(app);
+    }
+
+    /// What came of the last write, once it is known.
+    fn hear(&mut self, app: &mut App) {
+        let came = match self.writing.as_ref().map(Asked::now) {
+            None | Some(Answer::Waits) => return,
+            Some(Answer::Came(came)) => came,
+            Some(Answer::Never) => Err(prefs::SaveError::broke_down()),
+        };
+        self.writing = None;
+        if let Err(why) = came {
             // Said once, and still owed where only the disk refused it: the window tries again.
             if !std::mem::replace(&mut self.failed, true) {
                 app.note(format!("Prep was not saved: {why}"));
@@ -641,6 +658,32 @@ pub fn typed(app: &mut App) -> bool {
         app.with(|prep: &mut Prep, _| prep.told = true);
     }
     fresh
+}
+
+/// Whether something the disk refused is still to be written.
+pub fn owes(app: &App) -> bool {
+    app.held::<Prep>().is_some_and(|of| of.typed && of.failed)
+}
+
+/// Whether anything typed is not in the library yet, for whatever reason.
+pub fn owed(app: &App) -> bool {
+    app.held::<Prep>().is_some_and(|of| of.typed || of.writing.is_some())
+}
+
+/// Whether a write is under way.
+pub fn writes(app: &App) -> bool {
+    app.held::<Prep>().is_some_and(|of| of.writing.is_some())
+}
+
+/// What came of a write that was under way, and whether any is still.
+pub fn hear(app: &mut App) -> bool {
+    if app.held::<Prep>().is_none_or(|prep| prep.writing.is_none()) {
+        return false;
+    }
+    app.with(|prep: &mut Prep, app| {
+        prep.hear(app);
+        prep.writing.is_some()
+    })
 }
 
 /// What was typed written now: a moment after the last key, and as the window closes (`flush`). Whether anything was.

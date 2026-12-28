@@ -59,7 +59,7 @@ impl Desk {
         let dir = tempfile::tempdir().expect("a folder");
         let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
         let mut hands = Hands::new(form, width, height, density);
-        hands.app.library = Some(neue_store::open(&root).expect("the database"));
+        hands.app.library = Some(neue_store::shelf::Shelf::new(neue_store::open(&root).expect("the database")));
         hands.app.folder = Some(root);
         library::save_builder(&mut hands.app).expect("the deck is saved");
         let deck = hands.app.builder.deck_id.clone().expect("a kept deck");

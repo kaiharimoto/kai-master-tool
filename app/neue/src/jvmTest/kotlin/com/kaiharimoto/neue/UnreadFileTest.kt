@@ -4,6 +4,7 @@ import com.kaiharimoto.mastertool.core.ai.crew.Unwatched
 import com.kaiharimoto.mastertool.core.ai.memory.AiMemory
 import com.kaiharimoto.mastertool.core.ai.memory.MemoryChange
 import com.kaiharimoto.mastertool.core.ai.memory.MemoryKind
+import com.kaiharimoto.mastertool.core.ai.memory.Persona
 import com.kaiharimoto.mastertool.core.ai.playbook.Play
 import com.kaiharimoto.mastertool.core.ai.playbook.Playbook
 import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookCodec
@@ -186,6 +187,18 @@ class UnreadFileTest {
         assertEquals(own, files.read(guide))
         h.ai.saveByHand(guide, null, "- typed\n")
         assertTrue(files.read(guide).orEmpty().let { "typed" in it && "The person's line" in it })
+    }
+
+    /** Sync takes a file with nothing in it for one a power cut left, and would bring the old one back (B1265). */
+    @Test
+    fun aFileClearedByHandIsNotLeftWithNothingInIt() {
+        val h = holders()
+        val files = h.ai.files
+        for ((path, held) in listOf(Persona.FILE to "calm\n", guide to "- One\n")) {
+            files.write(path, held)
+            h.ai.saveByHand(path, held, "")
+            assertEquals("\n", files.read(path), path)
+        }
     }
 
     @Test

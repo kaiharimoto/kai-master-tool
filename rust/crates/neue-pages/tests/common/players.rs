@@ -8,6 +8,7 @@ use std::time::Duration;
 
 use neue_core::ai::agent_loop::{BackendEvent, ModelBackend, TurnRequest};
 use neue_core::ai::chat::{AiSession, ChatTurn, Part, Role, StopReason, ToolUse, Usage};
+use neue_core::ai::held::{HeldBackend, Standing};
 use neue_core::ai::queued::Queued;
 use neue_core::json::{Element, Object};
 use neue_core::stored::generated::AiConnection;
@@ -45,6 +46,8 @@ pub struct Script {
     pub looks: AtomicBool,
     /// No answer comes, at a table either.
     pub stuck: AtomicBool,
+    /// A word is on its way as it is let go of, and the rest comes after.
+    pub speaks: AtomicBool,
     /// The provider never says what an answer spent.
     pub silent: AtomicBool,
     /// It fails, and says back all it was sent; who goes first it still chooses.
@@ -81,9 +84,9 @@ impl Script {
 pub struct Made(pub Arc<Script>);
 
 impl Connect for Made {
-    fn model(&self, _: &App, _: &AiConnection) -> Result<Box<dyn Model>, String> {
+    fn model(&self, app: &App, connection: &AiConnection) -> Result<Box<dyn Model>, String> {
         let id = usize::try_from(self.0.models.fetch_add(1, Ordering::SeqCst)).unwrap();
-        Ok(Box::new(Opens(id, self.0.clone())))
+        Ok(Box::new(Opens(id, self.0.clone(), connection.clone(), app.ai_now.clone())))
     }
 
     fn keeps(&self) -> Arc<dyn Fn(&AiSession) + Send + Sync> {
@@ -103,7 +106,8 @@ impl Connect for Made {
     }
 }
 
-struct Opens(usize, Arc<Script>);
+/// Held to the person's settings, as every model of the app's is.
+struct Opens(usize, Arc<Script>, AiConnection, Standing);
 
 impl Drop for Opens {
     fn drop(&mut self) {
@@ -119,7 +123,8 @@ impl Model for Opens {
     fn open(&mut self) -> (Box<dyn ModelBackend>, Ender) {
         let ended = Arc::new(AtomicBool::new(false));
         let backend = Backend { id: self.0, script: self.1.clone(), ended: ended.clone() };
-        (Box::new(backend), Arc::new(move || ended.store(true, Ordering::SeqCst)))
+        let held = HeldBackend::held_to(backend, &self.2, &self.3);
+        (Box::new(held), Arc::new(move || ended.store(true, Ordering::SeqCst)))
     }
 }
 
@@ -192,6 +197,9 @@ impl ModelBackend for Backend {
                 return ControlFlow::Break(());
             }
             std::thread::sleep(Duration::from_millis(1));
+        }
+        if self.script.speaks.load(Ordering::SeqCst) {
+            emit(BackendEvent::TextDelta("So. ".into()))?;
         }
         let (stop, part) = match call {
             None => (StopReason::End, Part::of_text(&format!("Heard: {head}"))),

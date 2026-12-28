@@ -92,6 +92,9 @@ interface TableNet {
     /** What is in the guest's own Deck was told, and is on [remote]. */
     val deckTold: Boolean get() = false
 
+    /** The attack whose arrow stands on the guest's table ([com.kaiharimoto.mastertool.core.duel.DuelBattle.arrow]): it has no log to read it from. */
+    val attack: com.kaiharimoto.mastertool.core.duel.Attack? get() = null
+
     /** This player's own Deck lies open on their screen, or does no more. Whether the table tells what is in it. */
     fun looks(open: Boolean): Boolean = true
 
@@ -107,6 +110,12 @@ interface TableNet {
     companion object {
         /** What whoever only watches a room is told, as they press what is a player's. */
         const val WATCHING = "You are watching: sit down to play"
+
+        /** Said as a duel of one's own is dealt, or played on from a replay, while sitting at a table of others. */
+        const val OTHERS = "You are at a table with other people. Leave it first, in the Table menu, and then deal your own."
+
+        /** Why a guest keeps no replay: the duel's log is with whoever holds the table. */
+        const val THEIRS_TO_KEEP = "This duel's log is with whoever hosts the table: it is kept there, not here."
     }
 }
 

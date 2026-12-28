@@ -2588,7 +2588,7 @@ const SWITCHES: [Switch; 6] = [
         w.key("enter");
     }),
     ("another page", |w| w.go(PageId::Decks)),
-    ("closing the app", |w| neue_pages::world::keep(&mut w.hands.app)),
+    ("closing the app", |w| _ = neue_pages::world::keep(&mut w.hands.app)),
 ];
 
 fn editor(w: &mut Window) -> (Option<String>, String, bool) {

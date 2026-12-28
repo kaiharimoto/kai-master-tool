@@ -307,6 +307,45 @@ fn a_lessons_review_leaves_the_one_it_came_over() {
     }
 }
 
+/// A chapter somebody went on with once the review was there is theirs: Undo leaves it, says so, and takes back the rest (B1355).
+#[test]
+fn undo_leaves_a_chapter_that_was_changed_since_the_review() {
+    let chapter = |id: &str, says: &str| {
+        format!(
+            r#"{{"id":"{id}","title":"{id}","sections":[{{"id":"{id}-s","title":"Said","blocks":[{{"kind":"text","id":"{id}-b","text":"{says}"}}]}}]}}"#
+        )
+    };
+    let book = |all: &[String]| format!(r#"{{"title":"Lamps","chapters":[{}]}}"#, all.join(","));
+    let was = book(&[chapter("Plan", "Hold two back."), chapter("Fears", "The wind.")]);
+    for all in [true, false] {
+        let path = "guides/d.book.json";
+        let (mut w, made) = begun(&[(path, &was)], "study");
+        answers(&mut w, &made, 1);
+        put(&w, path, &book(&[chapter("Plan", "Hold one."), chapter("Fears", "The rain."), chapter("Ends", "Dark.")]));
+        common::ai::show(&mut w, common::ai::long(1));
+        w.settled();
+        assert!(w.says("New: Ends"), "{:?}", w.said());
+        // From another device, or a crew, while the review waits.
+        let mine =
+            [chapter("Plan", "Hold three, I say."), chapter("Fears", "The rain."), chapter("Ends", "Dark, I say.")];
+        put(&w, path, &book(&mine));
+        if all {
+            press(&mut w, "ai:review:undo-all");
+        } else {
+            for _ in 0..3 {
+                press(&mut w, "ai:review:undo:0:1:0");
+            }
+        }
+        assert!(!w.has("ai:review:keep"));
+        let now = get(&w, path).expect("a guide");
+        assert!(
+            now.contains("Hold three, I say.") && now.contains("Dark, I say.") && now.contains("The wind."),
+            "{now}"
+        );
+        assert!(w.mentions("changed since, and left as the guide has it now."), "{:?}", w.said());
+    }
+}
+
 /// The review of what was learned of a deck alone goes with the deck, on screen or under another: its Undo would write the
 /// deck's files again.
 #[test]
@@ -335,6 +374,55 @@ fn a_deck_deleted_takes_its_review_with_it() {
         }
         w.settled();
         assert!(!w.has("ai:review:keep") && get(&w, "guides/d.md").is_none());
+    }
+}
+
+/// A lesson whose deck is deleted while it goes on (B1303): it was answered to its end, a round paid for after another.
+#[test]
+fn a_lesson_ends_with_its_deck() {
+    let (mut w, _made) = begun(&[("guides/d.md", GUIDE)], "study");
+    let answering = |w: &Window| ai(w).running();
+    assert!(answering(&w));
+    neue_pages::library::delete(&mut w.hands.app, "other").expect("deleted");
+    assert!(answering(&w), "another deck's deletion is nothing to it");
+    neue_pages::library::delete(&mut w.hands.app, "d").expect("deleted");
+    assert!(!answering(&w));
+    w.settled();
+    assert!(w.mentions("was deleted."), "{:?}", w.said());
+    assert!(!w.has("ai:review:keep") && get(&w, "guides/d.md").is_none());
+    // Left now, it puts nothing of that deck before the person, whose Undo would write its guide again.
+    neue_pages::ai::hands::new_chat(&mut w.hands.app);
+    w.settled();
+    assert!(!w.has("ai:review:keep"), "{:?}", w.said());
+}
+
+/// A review of that deck's files and of another together keeps the other alone (B1356): its Undo wrote the guide again.
+#[test]
+fn a_review_keeps_what_is_of_others_when_a_deck_goes() {
+    for open in [true, false] {
+        let (mut w, made) = begun(&[("guides/d.md", GUIDE)], "study");
+        answers(&mut w, &made, 1);
+        put(&w, "USER.md", "- Plays on Fridays\n- Sits by the door\n");
+        let of =
+            |path: &str, added: &str| MemoryChange { path: path.into(), added: vec![added.into()], removed: vec![] };
+        let changes = vec![of("guides/d.md", "Plan: Hold two back"), of("USER.md", "Sits by the door")];
+        let before = vec![
+            ("guides/d.md".into(), Some("# Guide\n\n- As it was\n".into())),
+            ("USER.md".into(), Some("- Plays on Fridays\n".into())),
+        ];
+        let waits = |w: &mut Window| {
+            talk(w, |talk| *talk.review.lock().expect("held") = Some(Review { before, changes }));
+        };
+        waits(&mut w);
+        if open {
+            w.settled();
+            assert!(w.says("Plan: Hold two back"));
+        }
+        neue_pages::library::delete(&mut w.hands.app, "d").expect("deleted");
+        w.settled();
+        assert!(w.says("Sits by the door") && !w.says("Plan: Hold two back"), "{open}: {:?}", w.said());
+        press(&mut w, "ai:review:undo-all");
+        assert_eq!((get(&w, "guides/d.md"), get(&w, "USER.md").as_deref()), (None, Some("- Plays on Fridays\n")));
     }
 }
 

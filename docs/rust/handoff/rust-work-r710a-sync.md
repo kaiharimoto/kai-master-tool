@@ -462,3 +462,54 @@ twice. This way round, the next start finds an agreed file missing or old, and t
     in place under the old marks tells every device to delete what it lacks.
 
 A batch is worth no more than a moment's work: its lines wait for its last flush, and what has no line is met as two edits at the next start.
+
+## B1230: a 207 that is no whole list
+
+- What rel-installs found on real servers, mended as its row says, in both apps; the test failed first, at every length a list may be cut to.
+- The folder's own status is read only where the server gave the folder one: a `propstat`'s 404 is a property it lacks, which every server says.
+- `sync-cloud` has 28 wrong ports, all caught. `centre.rs`'s two lines that reviewer A found told by no test are held by one now.
+
+## B907: a deletion that came is written down too (26 December)
+
+- Its row says the loss and its steps. A year on three devices found it (`two_years.py`, rrk, seed 33, round 11); a test in each app holds it,
+  which fails without the mend. In r67c's words: a deletion has a line in `taken.jsonl` now, on the disk BEFORE the file goes, where rule 6 above said none: it may not wait for a part's end.
+- Of the lines of a sync that ended early **the last stands, whichever is the newer**, where it was laid over the state that is kept: each
+  line says that state's `lastSync` beside the mark. One of another state, or of 1.3.7, says only what is newer, as before. An item that
+  waits on the shelf unread gets no line for its deletion.
+- **B1285**: a deletion's line has `was` beside `items`, by path: the sum and the time of what was about to go. `lay_over` hands back what may
+  not have been done, and the engine asks `undone` once it has read what is here: the very same thing there still, the line is passed over
+  and what was agreed before it stands. Said twice, the first one's before is kept. Once
+  the deletion is done, and its folder settled, a line without `was` follows. Where the app ended before that line, the next start writes it for all that is gone (`memory::began`,
+  `SyncMemory.began`), before a sync or a restore: what is here after that was put back. Only a file put back while the app is closed after such
+  an end is told apart by its sum and time alone. 1.3.7 passes over the field.
+- `two_years.py --full <n> [--full-place]`: a device whose own small disk is full for a day in every other round. It wants root.
+- Four plays so (Rust, today's Kotlin, 1.3.6; and Rust with the synced folder on that disk): 209 rounds, 106 such days, no loss put down to
+  the full disk.
+- **B906** is left: what a sync joined before it ended early is taken for this device's own.
+
+## A backup put back, and the app closed or killed within a second
+
+- `two_years.py --restore`: before every other round one device makes a backup, and after it puts that back, to its end, or closed or killed
+  on the way or up to 0.7 s after its end. The others may write meanwhile. It asks that every thing is of the backup or as it was and
+  never half there, that all of the backup is there where the restore ended, and then what every round is asked.
+- In r67c's tree a restore's settings go in by the library's thread. Merged with it, `restores` in `tests/fortnight.rs` closes as
+  `Host::asks_to_keep` does: while `backups::settling`, `library.settled_within(library.left())` and then `follow`. Played so.
+- Merged with r67c, `Items::deletes` calls `settle()` first where `told` holds the same path: the last line on a thing is what stands.
+- Played so: rkr 71 rounds with 47 restores, kr 97 with 62: no loss. One was put down as wrong, a list that was empty in the backup and is
+  empty again once put back, which the play took for half there; it knows better now.
+- **B909**, found by the same play: decks go in the library ahead of their turn, so `coming` is given each one's version and tells of it at
+  once. One wrong round of that play is not explained by it: a line added to `ai/MEMORY.md`, sent, and taken out again before the others had
+  synced was back (seed 71, round 3; not seen again in 180 rounds). My reading, not proven: the file was then just as before the line, and
+  its hash is all that tells two versions apart.
+
+## Where it stands at the pause (26 December, 18:05 UTC)
+
+- **B1285 and B1328** are read and joined by the lead. Added since: `SyncBeganTest` and `as_sync_is_opened_what_was_deleted_is_said`, which
+  hold the call at the app's start; each fails with the call taken out. The accepted case is in B1285's row.
+- **B909** (cc856c7539 Kotlin, f6bfe9a18a Rust) is mended in both, and nobody has read it yet. Without it for 1.3.8: take the call
+  `placeDecks(files, versions)` out of `NeueSyncLocal.coming`, one line; each deck is then put at its own turn, as in 1.3.7. B1239's files,
+  B1285 and B1328 do not lean on it. Tried in Kotlin: all but B909's own test is green. In Rust the same call is in `Items::coming` (read only).
+- **Run on that head**: Kotlin core.sync and neue.sync; Rust pages' sync::, four lanes, pins, clippy; cut disks `again` and `back`, 150 each in
+  Rust, 0 wrong. The two fleet plays (rkr and krk) were stopped at the pause, with 0 wrong in the rounds they had played.
+  Not run: the whole suites, Android.
+- **Next**: reviewer A's word on B909; a long fleet play on this head; the line that came back once in `ai/MEMORY.md`; B908.

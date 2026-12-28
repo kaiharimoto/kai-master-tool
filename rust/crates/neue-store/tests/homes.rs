@@ -660,7 +660,7 @@ fn what_was_cut_off_in_its_saving_is_copied_to_where_the_person_can_look() {
     let dir = tempfile::tempdir().expect("a scratch folder");
     let folder = dir.path();
     home(folder, schema::VERSION);
-    let all: [(&str, &[u8]); 13] = [
+    let all: [(&str, &[u8]); 14] = [
         ("ai/decks/.gone.md.tmp", b"the newest"),
         ("duel/current.json.tmp", b"the newest"),
         ("lab/trials/t/.trial.json.tmp", b"the newest"),
@@ -669,6 +669,7 @@ fn what_was_cut_off_in_its_saving_is_copied_to_where_the_person_can_look() {
         ("ai/decks/.here.md.tmp", b"ha"),
         // Of nothing, of no file's name, the machine's own, and what is never copied.
         ("ai/decks/.empty.md.tmp", b""),
+        ("ai/decks/.sent.md.ahead.tmp", b"what a sync was about to put there"),
         ("present/pending-123.tmp", b"made up"),
         ("banlists/tcg.json.tmp", b"made up"),
         ("secrets/.credentials.json.tmp", b"planted"),
@@ -762,6 +763,7 @@ fn every_store_is_kept_and_put_back_or_left_out_on_purpose() {
         "logs/neue.log",
         "lounge/members.json",
         "neue.lock",
+        "neue.open",
         "operator/alive.json",
         "operator/quit",
         "operator/update.log",

@@ -17,10 +17,17 @@
     "phoneFirstMs": 800,
     "phoneLayP95Ms": 8,
     "phoneDrawP95Ms": 25,
+    "phoneScrollP95Ms": 60,
+    "phoneCardMs": 60,
+    "phonePageMs": 120,
+    "phoneDeckMs": 200,
     "mapHandMs": 4500,
     "peakMb": 300,
     "kaisMs": 75,
     "kaisP95Ms": 150,
-    "kaisPeakMb": 250
+    "kaisPeakMb": 250,
+    "yearFirstFrameMs": 290,
+    "yearScrollP95Ms": 60,
+    "yearPeakMb": 300
   }
 }

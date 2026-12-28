@@ -7,6 +7,7 @@ import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookIds
 import com.kaiharimoto.mastertool.core.ai.swarm.Campaign
 import com.kaiharimoto.mastertool.core.ai.swarm.CampaignEntry
 import com.kaiharimoto.mastertool.core.ai.swarm.CampaignKinds
+import com.kaiharimoto.mastertool.core.ai.swarm.QuietHours
 import com.kaiharimoto.mastertool.core.ai.swarm.SwarmPaths
 import com.kaiharimoto.mastertool.core.ai.swarm.keep.DecidedBy
 import com.kaiharimoto.mastertool.core.ai.swarm.keep.Draft
@@ -25,6 +26,7 @@ import com.kaiharimoto.mastertool.core.ai.seminar.SpeechSegment
 import com.kaiharimoto.mastertool.core.ai.seminar.Transcription
 import com.kaiharimoto.neue.ai.AiLearn
 import com.kaiharimoto.neue.ai.playbookStored
+import com.kaiharimoto.neue.ai.swarm.SwarmCampaigns
 import com.kaiharimoto.neue.ai.swarm.SwarmFiles
 import com.kaiharimoto.neue.ai.swarm.SwarmScheduler
 import com.kaiharimoto.neue.ai.swarm.Swarms
@@ -37,13 +39,24 @@ import kotlin.test.assertNotEquals
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
+import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.model.Deck
+import com.kaiharimoto.mastertool.core.sync.SyncedDeck
+import com.kaiharimoto.neue.sync.NeueSyncLocal
+import com.kaiharimoto.neue.sync.SeenTimes
 import kotlinx.serialization.json.JsonObject
 import java.io.File
+import java.nio.file.Files
+import java.time.LocalTime
 import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.concurrent.thread
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeout
@@ -52,6 +65,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 /** The on-path review of Heavy Swarm, held on the real app: a restart never writes over a settled draft, and the rest. */
@@ -222,9 +236,9 @@ class SwarmOnPathTest {
             h.swarm.saveDraft(d.copy(decided = JournalEntry(0, 0, c.id, "d1", deck = deck, outcome = JournalOutcome.KEPT, by = by)))
             line(h, c, JournalEntry(1, 5, c.id, "d1", deck = deck, outcome = JournalOutcome.WAITING, reasons = listOf(KeepJournal.KEEPING), by = by, undo = applied.undo, items = applied.items))
             val ends = AtomicInteger()
-            h.swarm.handLoopEnds = {
+            h.swarm.moment = { at ->
                 // It runs, so the look passed it by: a campaign that runs looks at its own.
-                if (ends.getAndIncrement() == 0) h.swarm.campaigns.run { if (kind == CampaignKinds.STOPPED) stop(c.id) else pause(c.id) }
+                if (at == Swarms.Moment.HAND_LOOP_ENDS && ends.getAndIncrement() == 0) h.swarm.campaigns.run { if (kind == CampaignKinds.STOPPED) stop(c.id) else pause(c.id) }
             }
             h.swarm.judgeHandWaiting()
             withTimeout(20_000) { while (h.swarm.draft(c.id, "d1")!!.state != DraftState.KEPT) delay(20) }
@@ -234,6 +248,154 @@ class SwarmOnPathTest {
             h.swarm.judgeHandWaiting()
             withTimeout(20_000) { while (ends.get() < 3) delay(20) }
         }
+    }
+
+    /** A campaign that runs and, in its quiet hours, asks nobody. */
+    private fun atRest(h: NeueHolders, deck: String): Campaign {
+        val hour = LocalTime.now().hour
+        val c = campaign(h, deck).copy(quiet = QuietHours(hour, (hour + 12) % 24))
+        h.swarm.campaigns.save(c)
+        h.swarm.campaigns.resume(c.id)
+        return c
+    }
+
+    /** In the next moment [at], which is held open until [then] is done by another hand, or has had long enough and waits. */
+    private fun beside(h: NeueHolders, at: Swarms.Moment, then: () -> Unit): () -> Thread? {
+        val once = AtomicBoolean()
+        var hand: Thread? = null
+        h.swarm.moment = { if (it == at && once.compareAndSet(false, true)) hand = thread { then() }.also { t -> t.join(500) } }
+        return { hand }
+    }
+
+    /**
+     * Heavy Swarm switched off and on again before a campaign's loop had ended: its end leaves the list to the loop that began
+     * meanwhile, so a later Go on begins no second one beside it, each of them paid for.
+     */
+    @Test
+    fun aLoopThatEndsLateLeavesTheOneAfterItOnTheList() = runBlocking {
+        val h = TestHolders.make(scope)
+        on(h)
+        val c = atRest(h, "deck-late")
+        val first = h.swarm.campaigns.loopOf(c.id)!!
+        val once = AtomicBoolean()
+        val switched = CompletableDeferred<Unit>()
+        h.swarm.moment = { at ->
+            if (at == Swarms.Moment.LOOP_LEAVES && once.compareAndSet(false, true)) {
+                runBlocking { switched.await() }
+                h.swarm.campaigns.resume(c.id)
+            }
+        }
+        // Begun, so that its end is its own.
+        delay(100)
+        h.swarm.campaigns.switchedOff()
+        switched.complete(Unit)
+        withTimeout(20_000) { first.join() }
+        val second = h.swarm.campaigns.loopOf(c.id)
+        assertTrue(second != null && second !== first && second.isActive, "the one that began meanwhile")
+        h.swarm.campaigns.resume(c.id)
+        assertSame(second, h.swarm.campaigns.loopOf(c.id))
+        h.swarm.campaigns.stop(c.id)
+    }
+
+    /**
+     * A deck that is gone is studied no more, whoever deleted it (B1320): its campaign went on for ever, a unit paid for after
+     * another, and wrote a playbook and a book of a deck nobody can open.
+     */
+    @Test
+    fun aCampaignEndsWithItsDeck() = runBlocking {
+        val h = TestHolders.make(scope)
+        on(h)
+        val sync = NeueSyncLocal(h, SeenTimes(File(Files.createTempDirectory("seen").toFile(), "seen.json")) { 0L })
+        val ways = listOf<suspend (String) -> Unit>({ h.deps.deckRepository.delete(it); h.deckGone(it) }, { assertTrue(sync.apply(SyncedDeck.path(it), null)) })
+        ways.forEachIndexed { n, gone ->
+            val (deck, other) = listOf("deck-gone-$n-", "deck-stays-$n-").map { it + UUID.randomUUID().toString().take(6) }
+            listOf(deck, other).forEach { h.deps.deckRepository.save(it, it, Deck(List(40) { CardId(12580477) }, emptyList(), emptyList())) }
+            val (its, beside) = atRest(h, deck) to atRest(h, other)
+            val loop = h.swarm.campaigns.loopOf(its.id)!!
+            // One started by hand there waits for an advisor, who would be asked again and again.
+            val hand = principleDraft(its, deck, DraftState.AWAITING_KEEPER).copy(campaign = h.swarm.handCampaign(deck))
+            h.swarm.saveDraft(hand)
+            gone(deck)
+            assertEquals(Campaign.STOPPED, h.swarm.campaigns.view(its.id).state)
+            assertEquals("its deck was deleted", h.swarm.campaigns.log(its.id).last().why)
+            withTimeout(5_000) { loop.join() }
+            assertEquals(DraftState.UNDONE, h.swarm.draft(hand.campaign, hand.id)!!.state)
+            assertEquals(Campaign.RUNNING, h.swarm.campaigns.view(beside.id).state)
+            h.swarm.campaigns.stop(beside.id)
+        }
+    }
+
+    /** A backup put the deck back, and its campaign, which the person goes on with: what that studies is judged, as before. */
+    @Test
+    fun aCampaignPutBackWithItsDeckIsJudgedAgain() = runBlocking {
+        val h = TestHolders.make(scope)
+        on(h)
+        val deck = "deck-back-" + UUID.randomUUID().toString().take(6)
+        suspend fun kept() = h.deps.deckRepository.save(deck, deck, Deck(List(40) { CardId(12580477) }, emptyList(), emptyList()))
+        kept()
+        val c = atRest(h, deck)
+        h.deps.deckRepository.delete(deck)
+        h.deckGone(deck)
+        kept()
+        h.swarm.campaigns.resume(c.id)
+        val d = principleDraft(c, deck)
+        h.swarm.saveDraft(d)
+        val said = h.swarm.judge(c.id, d.id)
+        h.swarm.campaigns.stop(c.id)
+        assertFalse("The deck was deleted" in said, said)
+    }
+
+    /** The same with Heavy Swarm switched off and nothing of it built since the app opened: it is not taken up as it is switched on. */
+    @Test
+    fun aCampaignAtRestEndsWithItsDeckToo() = runBlocking {
+        val c = campaign(TestHolders.make(scope), "deck-rest-" + UUID.randomUUID().toString().take(6))
+        val h = TestHolders.make(scope)
+        assertFalse(h.swarmStarted)
+        h.deckGone(c.deck)
+        assertEquals(Campaign.STOPPED, h.swarm.campaigns.view(c.id).state)
+    }
+
+    /** A phone's Go on and the desk's in the same moment begin one loop. */
+    @Test
+    fun twoGoOnsAtOnceBeginOneLoop() = runBlocking {
+        val h = TestHolders.make(scope)
+        on(h)
+        val c = campaign(h, "deck-twice")
+        val hour = LocalTime.now().hour
+        h.swarm.campaigns.save(c.copy(quiet = QuietHours(hour, (hour + 12) % 24)))
+        var others: Job? = null
+        val hand = beside(h, Swarms.Moment.LOOP_BEGINS) {
+            h.swarm.campaigns.resume(c.id)
+            others = h.swarm.campaigns.loopOf(c.id)
+        }
+        h.swarm.campaigns.resume(c.id)
+        hand()!!.join()
+        assertSame(others, h.swarm.campaigns.loopOf(c.id))
+        h.swarm.campaigns.stop(c.id)
+    }
+
+    /** A campaign gone on with just as none was seen to run: the computer stays awake for it. */
+    @Test
+    fun theComputerStaysAwakeForACampaignGoneOnWithAsItWasLetGo() = runBlocking {
+        val h = TestHolders.make(scope)
+        on(h)
+        h.neue.update { it.copy(ai = it.ai.copy(swarmKeepAwake = true)) }
+        val said = CopyOnWriteArrayList<Boolean>()
+        h.swarm.campaigns.computer = object : SwarmCampaigns.Computer {
+            override val held get() = said.lastOrNull() == true
+            override fun hold(): String? = null.also { said += true }
+            override fun release() {
+                if (held) said += false
+            }
+        }
+        val c = atRest(h, "deck-awake")
+        withTimeout(20_000) { while (said.toList() != listOf(true)) delay(20) }
+        val hand = beside(h, Swarms.Moment.NONE_RUNS) { h.swarm.campaigns.resume(c.id) }
+        h.swarm.campaigns.pause(c.id)
+        withTimeout(20_000) { while (said.toList() != listOf(true, false, true)) delay(20) }
+        hand()!!.join()
+        assertEquals(Campaign.RUNNING, h.swarm.campaigns.view(c.id).state)
+        h.swarm.campaigns.stop(c.id)
     }
 
     /**

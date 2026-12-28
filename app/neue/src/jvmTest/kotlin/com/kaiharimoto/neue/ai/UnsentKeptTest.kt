@@ -17,7 +17,10 @@ import kotlin.test.assertFalse
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.job
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** B790: a message half written to Ai was gone when Android had ended the app out of sight, and nothing said so. */
 class UnsentKeptTest {
@@ -38,10 +41,11 @@ class UnsentKeptTest {
 
     @AfterTest
     fun away() {
+        // A conversation still being written would meet the next test's own write of it.
+        runBlocking { withTimeoutOrNull(10_000) { scope.coroutineContext.job.cancelAndJoin() } }
         file.delete()
         files.deleteSession("unsent-lamps")
         files.deleteSession("unsent-boats")
-        scope.cancel()
     }
 
     @Test
@@ -92,5 +96,43 @@ class UnsentKeptTest {
         CliRun.prepare(files.root.absoluteFile.parentFile)
         second.keepAll()
         assertEquals("Half a question", open().ai.apply { open("unsent-lamps") }.draft)
+    }
+
+    /** A message queued while Ai works was gone when the app was ended: nothing had written it, and nothing said so (B1273). */
+    @Test
+    fun whatWaitsWhileAiWorksIsBackInTheBoxOfItsConversation() {
+        for ((id, words) in listOf("unsent-lamps" to "And paper ones?", "unsent-boats" to "And sails?")) open().ai.apply {
+            open(id)
+            pretendWorking("Looking")
+            submit(words)
+            submit("Thank you")
+            assertEquals("", draft)
+            // One taken off the queue is not to come back.
+            removeQueued(queued.last().id)
+        }
+        // Each app was ended there. In the first conversation Ai's run had read it, and the conversation was kept so.
+        val again = open()
+        again.ai.open("unsent-boats")
+        assertEquals("And sails?", again.ai.draft)
+        again.ai.draft = ""
+        again.ai.open("unsent-lamps")
+        assertEquals("And paper ones?", again.ai.draft)
+        val told = files.loadSession("unsent-lamps")!!
+        files.saveSession(told.copy(turns = told.turns + ChatTurn(Role.USER, listOf(Part.Text("And paper ones?")), System.currentTimeMillis())))
+        assertEquals("", open().ai.apply { open("unsent-lamps") }.draft, "told, it is not given back as well")
+    }
+
+    /** Stop gives it back to the box: kept from there, it is there once. */
+    @Test
+    fun whatStopGaveBackIsThereOnce() {
+        val first = open()
+        first.ai.open("unsent-lamps")
+        first.ai.pretendWorking("Looking")
+        first.ai.submit("And paper ones?")
+        first.ai.queueToBox()
+        assertEquals("And paper ones?", first.ai.draft)
+        assertEquals("And paper ones?", open().ai.apply { open("unsent-lamps") }.draft)
+        first.keepAll()
+        assertEquals("And paper ones?", open().ai.apply { open("unsent-lamps") }.draft)
     }
 }

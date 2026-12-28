@@ -117,6 +117,10 @@ impl Swarms {
         if SETTLED.contains(&d.state.as_str()) {
             return Ok(format!("Draft {id} is already {}.", d.state));
         }
+        if held(&self.0.gone).contains(&d.deck) {
+            self.save_draft(&Draft { state: draft::UNDONE.to_string(), ..d })?;
+            return Ok("The deck was deleted: nothing is kept for it.".to_string());
+        }
         self.judge_now(&d, stop)
     }
 
@@ -332,6 +336,10 @@ impl Swarms {
             }
             let said = failed.iter().map(|r| take(&r.verdict.void, 200)).collect::<Vec<_>>().join(", ");
             self.0.home.note(&format!("an advisor failed on {}: {said}", d.id));
+            // Turned off between the two: that is no failure of theirs, and it waits.
+            if !self.on() {
+                return Ok(OFF_WAITS.to_string());
+            }
             if d.outside_sourced() && pick.keepers.len() >= 2 {
                 let why = "one of its two advisors failed, and an outside-sourced draft needs both: held for you";
                 let by =

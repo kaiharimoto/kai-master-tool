@@ -27,8 +27,8 @@ pub(crate) struct Key {
     text: String,
     font: String,
     weight: i32,
-    /// Their size, line, tracking and pixels a dp, bit for bit.
-    sizes: [u32; 4],
+    /// Their size, line, tracking, pixels a dp and the least of those, bit for bit.
+    sizes: [u32; 5],
     colour: u32,
     raster: (i32, i32, bool),
     align: i32,
@@ -50,8 +50,14 @@ impl Key {
             text: words.text.clone(),
             font: role.font.clone(),
             weight: role.weight,
-            sizes: [role.size, role.line_height, role.letter_spacing_thousandths_of_em, words.density]
-                .map(f32::to_bits),
+            sizes: [
+                role.size,
+                role.line_height,
+                role.letter_spacing_thousandths_of_em,
+                words.density,
+                words.least.unwrap_or(0.0),
+            ]
+            .map(f32::to_bits),
             colour: u32::from_be_bytes([words.colour.a(), words.colour.r(), words.colour.g(), words.colour.b()]),
             raster: (raster.edging as i32, raster.hinting as i32, raster.subpixel),
             align: words.align as i32,
@@ -133,6 +139,7 @@ mod tests {
             spans: Vec::new(),
             first: 0,
             field: false,
+            least: None,
         }
     }
 
@@ -220,6 +227,31 @@ mod tests {
             assert!(second == drawn(&fresh(other.0), other.1), "{what}: the second");
             assert!(first != second, "{what} is seen in them, or this asks nothing");
         }
+    }
+
+    /// Large letters set down where they would be cut, as large as there is room for and never under their own size: what is cut
+    /// at that too stays as large as it was asked for.
+    #[test]
+    fn what_is_whole_at_its_own_size_is_not_cut_by_larger_letters() {
+        let fonts = Fonts::new().expect("the fonts");
+        let set = |words: &Words, within: Constraints| {
+            let placed = crate::layout::measure(&crate::layout::Node::text(words.clone()), within);
+            let cut = placed.paragraph.as_ref().is_some_and(|(paragraph, ..)| paragraph.did_exceed_max_lines());
+            (placed.bounds.width, placed.bounds.height, cut)
+        };
+        let line = |text: &str, density: f32| Words { max_lines: Some(1), density, ..words(&fonts, text) };
+        let ask = |words: &Words| set(words, Constraints::up_to(4_000, 200));
+        let own = ask(&line("27.1\u{2013}51.0 %", 1.0));
+        let room = Constraints::up_to(own.0 * 3 / 2, 200);
+        let large = Words { least: Some(1.0), ..line("27.1\u{2013}51.0 %", 2.0) };
+        assert!(set(&Words { least: None, ..large.clone() }, room).2);
+        let seen = set(&large, room);
+        assert!(!seen.2);
+        assert!(seen.1 > own.1 * 5 / 4 && seen.1 < own.1 * 3 / 2 + 2, "{} of {}", seen.1, own.1);
+        // With room for it nothing changes, and what no size helps stays large.
+        assert_eq!(set(&large, Constraints::up_to(4_000, 200)).1, ask(&line("27.1\u{2013}51.0 %", 2.0)).1);
+        let long = Words { least: Some(1.0), ..line("What a hand of five says, and what the sixth adds", 2.0) };
+        assert_eq!(set(&long, room).1, ask(&line("What", 2.0)).1);
     }
 
     #[test]

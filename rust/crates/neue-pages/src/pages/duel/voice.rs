@@ -362,6 +362,9 @@ impl Duels {
     /// `readTheirMoves()`: said as they land ([`duel_aloud`]). Begun at the table as it stands, each is said once; a run waits
     /// until the table is still, and nothing is said while the person speaks, anyone listens, or something else is being read.
     pub(super) fn read_their_moves(&mut self, app: &App) {
+        if crate::GUESTS_ALONE {
+            return;
+        }
         self.finds_the_voice(app);
         let Some((of, to)) = self.followed(app) else {
             self.voice.told = None;

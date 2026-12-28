@@ -20,6 +20,7 @@ use neue_core::model::deck::{Deck, DeckSection};
 use neue_core::search::card_filter::CardFilter;
 use neue_core::ydk::deck_exports;
 use neue_core::ydk::deck_qr::Miniz;
+use neue_profile::DataRoot;
 
 use super::decks::{errors, filter_of, follow, open, print, section_of, stored, validation};
 use super::{Answer, Desk, Group, Reply, files, units};
@@ -391,33 +392,52 @@ fn edit_deck(desk: &mut Desk<'_>, ops: &[&Object]) -> Said {
     Ok(Answer { is_error: done.is_empty() && !a.problems.is_empty(), ..Answer::ok(content, summary) })
 }
 
-/// `cutBreaks`: what a change breaks of a deck's lines: the combos and the playbook's lines that used a card whose last copy
-/// goes, and the boards its starters reach where the Mapper holds the deck.
-pub(crate) fn cut_breaks(app: &App, deck: Option<&str>, before: &Deck, after: &Deck) -> Vec<deck_dependents::Of> {
-    let cards = &app.builder.cards;
-    if cards.size() == 0 {
-        return Vec::new();
+/// A card's last copy gone from a deck, and the boards its starters reach where the Mapper holds the deck: what is still to be read
+/// is in the deck's files.
+pub(crate) struct Cut {
+    deck: String,
+    gone: Vec<Card>,
+    starters: Vec<StarterRow>,
+}
+
+impl Cut {
+    /// What the change from `before` to `after` took out of `deck`; none where every card is still in it.
+    pub(crate) fn of(app: &App, deck: Option<&str>, before: &Deck, after: &Deck) -> Option<Cut> {
+        let cards = &app.builder.cards;
+        if cards.size() == 0 {
+            return None;
+        }
+        let gone = deck_dependents::last_copies_gone(before, after, |id| cards.by_id(id));
+        let deck = deck.filter(|_| !gone.is_empty())?;
+        let mapped = app.held::<Mappers>().filter(|mapper| mapper.deck_id() == Some(deck));
+        let rows = mapped.map(Mappers::starter_rows).unwrap_or_default();
+        let starters = rows.iter().map(|r| StarterRow { cards: r.cards.clone(), ends: r.ends.clone() }).collect();
+        Some(Cut { deck: deck.to_string(), gone, starters })
     }
-    let gone = deck_dependents::last_copies_gone(before, after, |id| cards.by_id(id));
-    let Some(deck) = deck.filter(|_| !gone.is_empty()) else { return Vec::new() };
-    let book = files::beside(app, &format!("duel/{}", combos::path(deck))).map(|text| ComboBook::decode(&text));
-    let lines = book.map(|b| b.combos).unwrap_or_default().into_iter();
-    let lines: Vec<Combo> = lines.map(|c| Combo { name: c.name, needs: c.needs, steps: c.steps }).collect();
-    let text = files::read(app, &playbook::path(deck));
-    let plays = playbook::read(text.as_deref(), deck).map(|b| b.entries).unwrap_or_default().into_iter();
-    let plays: Vec<Play> = plays
-        .map(|p| Play {
-            title: p.title,
-            cards: p.cards,
-            needs: p.needs,
-            step_cards: p.steps.into_iter().map(|s| s.card).collect(),
-        })
-        .collect();
-    let mapped = app.held::<Mappers>().filter(|mapper| mapper.deck_id() == Some(deck));
-    let rows = mapped.map(Mappers::starter_rows).unwrap_or_default();
-    let starters: Vec<StarterRow> =
-        rows.iter().map(|r| StarterRow { cards: r.cards.clone(), ends: r.ends.clone() }).collect();
-    deck_dependents::of(&gone, &lines, &plays, &starters)
+
+    /// What it breaks of the deck's lines: the combos and the playbook's lines that used a card of it, and the boards.
+    pub(crate) fn breaks(&self, root: Option<&DataRoot>) -> Vec<deck_dependents::Of> {
+        let said = |path: String| root.and_then(|root| files::said(root, &path));
+        let book = said(format!("duel/{}", combos::path(&self.deck))).map(|text| ComboBook::decode(&text));
+        let lines = book.map(|b| b.combos).unwrap_or_default().into_iter();
+        let lines: Vec<Combo> = lines.map(|c| Combo { name: c.name, needs: c.needs, steps: c.steps }).collect();
+        let text = said(format!("{}/{}", files::FOLDER, playbook::path(&self.deck)));
+        let plays = playbook::read(text.as_deref(), &self.deck).map(|b| b.entries).unwrap_or_default().into_iter();
+        let plays: Vec<Play> = plays
+            .map(|p| Play {
+                title: p.title,
+                cards: p.cards,
+                needs: p.needs,
+                step_cards: p.steps.into_iter().map(|s| s.card).collect(),
+            })
+            .collect();
+        deck_dependents::of(&self.gone, &lines, &plays, &self.starters)
+    }
+}
+
+/// `cutBreaks`: what a change breaks of a deck's lines ([`Cut`]).
+fn cut_breaks(app: &App, deck: Option<&str>, before: &Deck, after: &Deck) -> Vec<deck_dependents::Of> {
+    Cut::of(app, deck, before, after).map(|cut| cut.breaks(app.folder.as_ref())).unwrap_or_default()
 }
 
 // ---- proposals -----------------------------------------------------------------------------------------------------

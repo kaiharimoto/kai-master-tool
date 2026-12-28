@@ -37,8 +37,8 @@ use neue_store::secrets::Secrets;
 
 use super::art::Art;
 use super::items::{Changed, Window};
-use super::queue::{Checks, Queue, Request};
-use super::window::{self, Came, Here, Put};
+use super::queue::{Checks, FULL_MS, Queue, Request};
+use super::window::{self, Came, DeckCame, Here, Put};
 use super::{Who, memory, run_once};
 use crate::kept_pages;
 use crate::library;
@@ -128,6 +128,7 @@ type Found = Box<dyn FnOnce(&mut SyncPrefs) + Send>;
 enum Told {
     Here(Sender<Result<Here, SyncError>>),
     Put(Came, Option<String>, Sender<Result<Put, SyncError>>),
+    PutDecks(Vec<DeckCame>, Sender<Result<Vec<Option<Put>>, SyncError>>),
     Copy(Box<SyncedDeck>, String, Sender<Result<(), SyncError>>),
     Mark(Sender<Result<String, SyncError>>),
     MarkAgain(String, String, Sender<Result<bool, SyncError>>),
@@ -190,6 +191,9 @@ impl Window for Remote {
     }
     fn put(&self, came: Came, was: Option<&str>) -> Result<Put, SyncError> {
         self.ask(|done| Told::Put(came, was.map(str::to_string), done))
+    }
+    fn put_decks(&self, decks: Vec<DeckCame>) -> Result<Vec<Option<Put>>, SyncError> {
+        self.ask(|done| Told::PutDecks(decks, done))
     }
     fn copy(&self, deck: SyncedDeck, from: &str) -> Result<(), SyncError> {
         self.ask(|done| Told::Copy(Box::new(deck), from.to_string(), done))
@@ -663,7 +667,9 @@ impl SyncCenter {
 
     /// What travels of what the window holds, in a word: it moves when any of it does, and not when a pane is made wider.
     fn watch(&mut self, app: &mut App) {
-        let Some(changes) = app.library.as_ref().map(neue_store::changes) else { return };
+        // What is being written is looked at once it is: the window waits for no disk.
+        let Some(library) = app.library.as_ref().filter(|library| library.idle()) else { return };
+        let changes = neue_store::changes(library);
         if self.watched.as_ref().is_some_and(|(seen, _)| *seen == changes) {
             return;
         }
@@ -705,7 +711,7 @@ impl Drop for Ends {
 }
 
 fn watched(app: &mut App) -> String {
-    let decks = app.library.as_ref().and_then(|library| {
+    let decks = app.library.as_deref().and_then(|library| {
         let of = "SELECT COUNT(*) || ' ' || IFNULL(MAX(updatedAtEpochMs), 0) FROM deckEntity";
         library.query_row(of, [], |row| row.get::<_, String>(0)).ok()
     });
@@ -751,7 +757,7 @@ fn reload(app: &mut App, changed: &Changed) {
 /// syncs before this, so what the Kotlin app agreed is taken over first ([`super::take_over`]): a word of it for the app's log, where it
 /// was taken or could not be.
 pub fn reached_by(app: &mut App, ways: Arc<dyn Ways>, secrets: Secrets) -> Option<String> {
-    let took = app.folder.as_ref().zip(app.library.as_ref()).map(|(root, library)| super::take_over(root, library));
+    let took = app.folder.as_ref().zip(app.library.as_deref()).map(|(root, library)| super::take_over(root, library));
     app.with(|centre: &mut SyncCenter, app| {
         (centre.ways, centre.secrets) = (Some(ways), Some(secrets));
         centre.look_for_the_key(&SyncCenter::prefs(app).clone());
@@ -788,7 +794,7 @@ pub fn follow(app: &mut App) -> bool {
             any = true;
         }
         centre.auto = auto;
-        if centre.send_at.is_some_and(|at| now >= at) {
+        if centre.send_at.is_some_and(|at| now >= at || at - now > SETTLES_MS) {
             centre.send_at = None;
             if auto {
                 centre.request(app, Request::Save);
@@ -804,7 +810,8 @@ pub fn follow(app: &mut App) -> bool {
             // Opened a moment ago, its page does not wait for what was due before it.
             centre.look_at = centre.look_at.map(|at| at.min(now + READING_MS));
         }
-        if !centre.rests && centre.look_at.is_none_or(|at| now >= at) {
+        if !centre.rests && centre.look_at.is_none_or(|at| now >= at || at - now > FULL_MS) {
+            // Further off than a look is ever put, the clock was set back since (B1329).
             centre.look_at = Some(now + centre.looks_every(app));
             if auto {
                 centre.request(app, Request::Check);
@@ -845,6 +852,10 @@ impl SyncCenter {
                 let shown = matches!(came, Came::Deck(..));
                 drop(to.send(window::put(app, came, was.as_deref(), now)));
                 return shown;
+            }
+            Told::PutDecks(decks, to) => {
+                drop(to.send(Ok(window::put_decks(app, &decks, now))));
+                return true;
             }
             Told::Copy(deck, from, to) => drop(to.send(window::copy(app, &deck, &from, now))),
             Told::Mark(to) => drop(to.send(window::mark(app))),
@@ -919,7 +930,7 @@ pub fn wait(app: &App) -> Option<Duration> {
     let centre = app.held::<SyncCenter>().filter(|centre| centre.on(app))?;
     let looks = centre.look_at.filter(|_| !centre.rests);
     let due = centre.send_at.into_iter().chain(looks).min()?;
-    Some(Duration::from_millis(u64::try_from(due - (centre.clock)()).unwrap_or(0)))
+    Some(Duration::from_millis(u64::try_from((due - (centre.clock)()).min(FULL_MS)).unwrap_or(0)))
 }
 
 /// A phone's window has the keys, or no longer (`NeueEffects`' `active`): nothing is asked of the place out of sight, over a network

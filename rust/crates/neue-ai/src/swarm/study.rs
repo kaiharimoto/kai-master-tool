@@ -7,10 +7,12 @@ use std::time::Duration;
 
 use neue_core::ai::chat::{MODE_SWARM, Usage};
 use neue_core::ai::crew::agent_role;
+use neue_core::ai::crew::crew_clock;
 use neue_core::ai::crew::crew_fold::TaskState;
 use neue_core::ai::crew::crew_log;
 use neue_core::ai::crew::routes::Resolved;
 use neue_core::ai::crew::run_profile::{self, RunBudget, RunProfile};
+use neue_core::ai::held;
 use neue_core::ai::memory::ai_memory;
 use neue_core::ai::swarm::campaign::RUNNING;
 use neue_core::ai::swarm::campaign_decisions;
@@ -21,7 +23,7 @@ use neue_core::stored::generated::AiConnection;
 use neue_net::live::Stop;
 
 use super::unit::Unit;
-use super::{HAND, PREFIX, Swarms, held};
+use super::{HAND, Moment, PREFIX, Swarms, held};
 use crate::crews::asked::Ask;
 use crate::crews::hosted::Stopped;
 
@@ -66,6 +68,10 @@ pub(super) struct UnitRan {
     pub connection: AiConnection,
     /// Its own budget ended it: the unit's limit, never the connection's.
     pub budget_spent: bool,
+    /// How long its crew worked: a night the computer slept through is none of it (B485).
+    pub worked: i64,
+    /// Ai was turned off, or its connection removed, under it: its work is not done.
+    pub cut_off: bool,
 }
 
 /// Why a unit, or a judging, came to no end of its own.
@@ -137,6 +143,7 @@ impl Swarms {
     /// `studyLine(deck, focus)`: one unit on the deck, started by the person at the desk; its draft judged once it ends. What
     /// came of it is [`Self::last_unit`].
     pub fn study_line(&self, deck: &str, focus: &str) {
+        self.found(deck);
         self.say("A unit is studying a line…");
         let (own, deck, focus) = (self.clone(), deck.to_string(), focus.to_string());
         self.off_the_window("a unit by hand", move || {
@@ -239,7 +246,7 @@ impl Swarms {
                 let left = if own.on() { own.judge_hand_once(&stop) } else { Ok(0) };
                 match left {
                     Ok(0) => {
-                        own.0.home.hand_loop_ends();
+                        own.0.home.moment(Moment::HandLoopEnds);
                         if looking.is_over() {
                             break;
                         }
@@ -300,6 +307,8 @@ impl Swarms {
             unpriced: false,
             connection: connection.clone(),
             budget_spent: false,
+            worked: 0,
+            cut_off: false,
         };
         // A unit whose draft is settled never runs again over it: queued again after a restart between its draft's save and its
         // end, it ends with none of its own, and the settled one stands.
@@ -383,15 +392,20 @@ impl Swarms {
         outside();
         drop(at_work);
         let crew = crews.of(&conversation).snapshot();
+        let at_it = crew_clock::worked(&crews.of(&conversation).entries(), self.now(), true);
         crews.forget_crew(&conversation);
+        let failure = view.map_or_else(String::new, |v| v.why);
+        let cut_off = crews.was_cut_off(&conversation) || held::cut_off(&failure);
         Ok(UnitRan {
             draft: Some(unit.draft()),
+            cut_off: cut_off && state != Some(TaskState::Done),
             state,
-            failure: view.map_or_else(String::new, |v| v.why),
+            failure,
             spent: crew.spent,
             unpriced: crew.unpriced,
             connection: on,
             budget_spent: crew.limit.is_some(),
+            worked: at_it,
         })
     }
 }

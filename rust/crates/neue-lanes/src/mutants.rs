@@ -2529,8 +2529,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "store-rows",
         file: STORE_DECKS,
-        from: "ORDER BY updatedAtEpochMs DESC",
-        to: "ORDER BY updatedAtEpochMs ASC",
+        from: "SELECT * FROM deckEntity ORDER BY updatedAtEpochMs DESC",
+        to: "SELECT * FROM deckEntity ORDER BY updatedAtEpochMs ASC",
         what: "the library listed the first saved first",
     },
     Mutant {

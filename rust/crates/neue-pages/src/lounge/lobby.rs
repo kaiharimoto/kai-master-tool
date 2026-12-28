@@ -178,7 +178,7 @@ fn choice(kit: &Kit, prefix: &str, words: &[String], chosen: usize) -> Node {
     let one = |(i, word): (usize, &String)| {
         kit.chosen_word(word, i == chosen, i == chosen).pressing(Press::new(format!("{prefix}{i}")))
     };
-    Node::row(0, Bias::CENTER, words.iter().enumerate().map(one).collect())
+    kit.across(0, words.iter().enumerate().map(one).collect())
 }
 
 fn seat_name<'a>(lounge: &'a Lounge, seat: &'a Seat) -> &'a str {
@@ -299,7 +299,7 @@ impl Lobby {
             // The answer that keeps the duel last.
             let presses =
                 vec![does(kit, LEAVE, "Leave the duel", plain(), None), does(kit, STAY, "Stay", primary(), None)];
-            let presses = Node::row(0, Bias::CENTER, presses).outside(vec![kit.flush_start()]);
+            let presses = kit.across(0, presses).outside(vec![kit.flush_start()]);
             parts.push(section(vec![kit.words(words, true, false), presses]));
         }
         parts.push(match_row(kit, client, room, me));
@@ -329,7 +329,7 @@ impl Lobby {
             }
             let words = if of_match { "End the match" } else { "End the duel" };
             presses.push(does(kit, END, words, plain(), None));
-            parts.push(Node::row(0, Bias::CENTER, presses).outside(vec![kit.flush_start()]));
+            parts.push(kit.across(0, presses).outside(vec![kit.flush_start()]));
         }
         let watching = |m: &&Member| m.room.as_ref() == Some(&room.id) && room.seated(&m.id).is_none();
         let watching: Vec<&str> = lounge.members.iter().filter(watching).map(|m| m.nick.as_str()).collect();

@@ -9,6 +9,7 @@ use neue_kit::kit::{Kit, Role};
 use neue_kit::layout::{Bias, Constraints, Modifier, Node, Placed, measure};
 use neue_kit::reader::{Is, What};
 use neue_kit::tokens::{Look, tokens};
+use neue_store::start::Began;
 use neue_store::watch::Far;
 use skia_safe::Canvas;
 use skia_safe::textlayout::TextAlign;
@@ -19,6 +20,8 @@ use crate::reader;
 pub const SHOWN_AFTER: std::time::Duration = std::time::Duration::from_secs(1);
 /// How often it looks how far the copy is.
 pub const LOOKS: std::time::Duration = std::time::Duration::from_millis(100);
+/// How long the page was there for its end to be said aloud too.
+pub const SAID_OVER_AFTER: std::time::Duration = std::time::Duration::from_secs(5);
 /// How large its window opens on a desk, in dp.
 pub const SIZE: (f64, f64) = (560.0, 220.0);
 
@@ -69,6 +72,25 @@ pub fn held() -> [String; 3] {
     .map(String::from)
 }
 
+/// The page said aloud in one breath, where no reader is told the page itself: its heading and its promise.
+#[must_use]
+pub fn aloud([title, _, promise]: &[String; 3]) -> String {
+    format!("{title}. {promise}")
+}
+
+/// Said aloud once it is over: what the start did, as it answers it, and nothing where it did none of what the page said. A way back that
+/// could not be made has a note of the app's own, with why.
+#[must_use]
+pub fn over(began: &Began, far: Far) -> Option<&'static str> {
+    match began {
+        Began::Kept(_) => Some("The copy of your data is made. Neue opens."),
+        Began::PutBack(_) => Some("The data that was kept is back. Neue opens."),
+        // Looked at for as long as a start may wait, and not always to its end: that it is checked is not said.
+        Began::AsEver if far.again => Some("Neue opens."),
+        Began::AsEver | Began::Gone | Began::NotPutBack(_) => None,
+    }
+}
+
 /// The page drawn on `canvas`, `size` pixels large at `density` pixels a dp, clear of the system's `insets` (left, top, right, bottom).
 pub fn paint(
     canvas: &Canvas,
@@ -112,6 +134,9 @@ fn laid(
 
 #[cfg(test)]
 mod tests {
+    use neue_store::adopt::{Back, Copied, Stops};
+    use neue_store::check::Snapshot;
+
     use super::*;
 
     fn far(done: usize, of: usize) -> Far {
@@ -144,6 +169,47 @@ mod tests {
             assert!(!promise.contains("half copy") && promise.contains("window") == desk, "{promise}");
         }
         assert_eq!(words(Far { again: true, ..far(988, 988) }, true)[1], "Almost done");
+    }
+
+    /// Said aloud on Android: what it does and what holds, with no count.
+    #[test]
+    fn it_is_said_aloud_as_it_begins() {
+        assert_eq!(
+            aloud(&words(far(12, 988), false)),
+            "Making a copy of your data before the first start. Nothing of yours is changed meanwhile. Keep Neue open until it is done."
+        );
+    }
+
+    /// What is said at the end is what the start did, never what the page set out to do.
+    #[test]
+    fn its_end_is_said_as_it_came_out() {
+        let kept = || {
+            Began::Kept(Copied {
+                place: "made-up".into(),
+                version: 4,
+                held: Snapshot { decks: Vec::new(), cards: Vec::new(), saved: None, prefs: Vec::new() },
+                files: 988,
+                links: 0,
+                recovered: 0,
+                unrecovered: 0,
+            })
+        };
+        let (new, back) = (far(988, 988), Far { back: true, ..far(988, 988) });
+        let again = Far { again: true, ..far(988, 988) };
+        for page in [new, back, again] {
+            assert_eq!(over(&kept(), page), Some("The copy of your data is made. Neue opens."));
+            let put = Began::PutBack(Back { place: "backups/kept".into(), put: 988, aside: None, since: 0 });
+            assert_eq!(over(&put, page), Some("The data that was kept is back. Neue opens."));
+            // The app's own note has why.
+            assert_eq!(over(&Began::NotPutBack(Stops::Midway("made up".into())), page), None);
+            assert_eq!(over(&Began::NotPutBack(Stops::Nothing), page), None);
+            assert_eq!(over(&Began::Gone, page), None);
+        }
+        assert_eq!(over(&Began::AsEver, again), Some("Neue opens."));
+        // An activity made anew in the middle, whose copy was another's.
+        assert_eq!(over(&Began::AsEver, new), None);
+        assert_eq!(over(&Began::AsEver, back), None);
+        assert_eq!(over(&Began::AsEver, Far::default()), None);
     }
 
     #[test]

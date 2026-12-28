@@ -5,6 +5,8 @@ use super::Mutant;
 
 const BOARD: &str = "crates/neue-core/src/duel/effects/goldfish/end_board.rs";
 const DRAFT: &str = "crates/neue-core/src/duel/effects/goldfish/target_draft.rs";
+const READER: &str = "crates/neue-core/src/duel/text/reader.rs";
+const RECORDER: &str = "crates/neue-core/src/duel/ai/combo_recorder.rs";
 const COMBO: &str = "crates/neue-core/src/duel/ai/combos.rs";
 const HANDS: &str = "crates/neue-core/src/duel/effects/goldfish/hands.rs";
 const DECK: &str = "crates/neue-core/src/duel/effects/goldfish/deck.rs";
@@ -1764,5 +1766,54 @@ pub const MUTANTS: &[Mutant] = &[
         from: "Self::Unknown(raw) => Ok(as_it_came(raw)),",
         to: "Self::Unknown(raw) => Ok(Element::Object(raw.clone())),",
         what: "a condition that is no object stored in a shape of the app's own",
+    },
+    Mutant {
+        lane: "goldfish-combos",
+        file: COMBO,
+        from: "if says_it_again(steps, i, &state)? {",
+        to: "if false {",
+        what: "an activation's link said again made again",
+    },
+    Mutant {
+        lane: "duel-combos",
+        file: COMBO,
+        from: "    Ok(zone == state.place_of(link))",
+        to: "    Ok(zone.is_some())",
+        what: "a link left out whoever stands there",
+    },
+    Mutant {
+        lane: "goldfish-combos",
+        file: COMBO,
+        from: "let before = i.checked_sub(1).and_then(|k| steps[k].strip_prefix(\"activate \"));",
+        to: "let before = steps[..i].iter().rev().find_map(|s| s.strip_prefix(\"activate \"));",
+        what: "a link left out long after the activation",
+    },
+    Mutant {
+        lane: "goldfish-combos",
+        file: READER,
+        from: "out.defense |= up;",
+        to: "let _ = up;",
+        what: "a position after the pile lost",
+    },
+    Mutant {
+        lane: "goldfish-combos",
+        file: READER,
+        from: "&& !comes && is_coordinate",
+        to: "&& is_coordinate",
+        what: "the GY it comes from the GY it goes to",
+    },
+    Mutant {
+        lane: "duel-combos",
+        file: RECORDER,
+        from: "{verb} {card}{def}{source} to {zone}",
+        to: "{verb} {card}{source}{def} to {zone}",
+        what: "a position written after the pile",
+    },
+    Mutant {
+        lane: "duel-combos",
+        file: RECORDER,
+        from: "Some(at) => format!(\"chain {card} from {at}\"),",
+        to: "Some(_) => format!(\"link {card}\"),",
+        what: "a link that takes the copy in the hand",
     },
 ];

@@ -139,4 +139,85 @@ Ai's seat has its test (`a_cue_that_cannot_begin_leaves_nobody_waiting`). The mi
 
 **26 December.** kai's page after critic A's three musts: e3a4b2605, its boxes now 6 and 10 to 14 and 16; none has been pasted into PowerShell yet. R8 and DATA say nothing of kai's part: 3f873fe55. The notes of 2.0.0 are a draft, 6bfbf8e0f
 (`docs/releases/drafts/2.0.0.md`); what is still to fill in stands in its last lines. Written from the documents and the code: no Mac and no phone was at hand.
-The faults a person will meet with the new app are in `docs/release/what-is-left.md`: 14 of the 44 open rows are mended on branches not joined yet, and seven that matter were on no list of the base. Critic A said yes to `kais-week.md` at e3a4b2605.
+The faults a person will meet with the new app are in `docs/release/what-is-left.md`: 14 of the 44 open rows are mended on branches not joined yet, and six that matter are not in the base's list. Critic A said yes to `kais-week.md` at e3a4b2605.
+
+**26 December, 04:00.** B923 (841e6c715c with 6f9f434014, Rust c00e2e0a91), B1151 (add82dfe48, Rust f21ad381d6) and LATER 35 (1f84bce880, Rust alone) are built on the base c3e3ed9ddc and wait for critic A. Kotlin's whole desktop suite: 1,518 tests, two red, both green since (the hold in
+`UnknownNumberTest` pressed the wrong place; `AfterUndoTest` timed out under the load and passes alone). All of neue-pages' tests ran on the base before it, and what they showed red was mended or the old base's own. Not run: Android, the web build, the whole Rust suite on the new base.
+With kai: whether an Overnight swarm goes on unasked past four fifths of its budget.
+
+**26 December, 04:30.** B1159 is mended in both apps. The other loops of the swarm and the crews, asked the same question (can a request fall between a loop's last look and its end?), by reading:
+- *Mended.* B1227 and B1228, whose rows say what they were, each with a test that failed on the code before it.
+- *Not a fault, though I wrote here that it was:* a campaign stopped by one hand and gone on with by another in the same moment never says Running with nothing at work. Stop is for good in both apps' logs: a Go on after it changes nothing, and the loop it begins
+  reads that and ends. A test written for it showed it.
+- *Mended since:* B1232 and B1233, Kotlin alone, and with them, by reading and with no test, the root's own next turn against its run's end (`rootBusy`, `rootDone` and `takenUp` under the engine's lock) and a loop that begins as Heavy Swarm is switched off.
+  A stopped agent in the middle of its last step may still start another, in both apps alike: the lane `crew-engine` holds that, and it caught a mend that went further.
+- *No such gap.* Kotlin's schedules and the clearing of old crews never end; Rust's schedule clock looks again after it lets go; Rust's crew clock and its writer of files end under their one lock; a crew's telling lets go before it reads; Kotlin's budget clock ends
+  only once nothing more may start; the feed a phone is shown is read again at its next ask.
+
+`docs/release/what-is-left.md` is read again at the lead's base `21d00d10e`: all 40 open rows are on it; eight that a person meets are mended on branches not joined yet, and their commits stand there. Waiting: numbers from the lead for the two loops that are open, and critic A's reading.
+
+**`:core`'s own tests where Maven refuses okhttp (429).** They compile, and only Gradle's run asks for it. They run from the compiled classes: `java -cp build/classes/kotlin/jvm/test:build/classes/kotlin/jvm/main:build/processedResources/jvm/main:<the jars of
+/root/.neue-maven, the newest of each> org.junit.runner.JUnitCore <classes>`, in `app/core`. So 69 passed on B1228's engine: the crew's, and `ParityFixturesTest` whole, which finds no answer changed.
+
+**26 December, 05:00.** B1229 is mended. Critic A's two shoulds are done: where the window that waits for a library cannot be made, the app says why and ends, as before LATER 35 (tried with the real program on Linux, the window's making taken out for the trial;
+no test holds it, since it takes a system that gives no window), and *Update cards* stands under the words over it, in both apps. Their could is left: before there is any card list every card is a number it does not know, and one may be dropped in the wrong
+section; the deck says so as soon as the list has come, and to ask for the list first would leave such a deck stiff again.
+
+**26 December, 05:45.** Joined the lead's `c93e80b3c`; where the two met, the base had an earlier copy of what stood here. `docs/release/what-is-left.md` is not read again yet: the lead's next hash is waited for. kai's page has critic A's two musts and two shoulds.
+
+**26 December, 07:00.** Three things on the lead's and rel-installs' word. A crew's run ends with its last agent though that was stopped before it began (both apps; the lane `crew-engine` has a script of it, which moved two drawn ones, and `CrewBudgetTest`). The notes of 1.3.8 and 1.5.14
+are finished after r62-book's reading, but for B1242, and B1244's line, which was written from the lead's words alone. kai's page: on a phone *Settings* is on the tabs, not in *More…* (r76b).
+The whole of `cargo xtask parity`: 407 lanes, one case of `world-hands` differs, in the words of a refusal. It is `goal_count.rs`'s own on this branch (names that hold a comma), and stands until that is joined or changed.
+
+**26 December, 09:50.** LATER 36's line stands in both apps, by one rule in `:core` (`Unanswered`), which the lane `ai-session` holds in its op `unanswered`. It is said only of turns written before the app was opened, so nothing shows between two steps, after a Stop or after
+a run that failed. One that another device wrote last says nothing here, since that one may be at work on it still (rel-installs' finding: a phone would have asked for a second answer, paid for twice); sync's own files say whose it is (`Unanswered.elsewhere`,
+`lastSynced`). Nor does an answer that the model or a Stop ended in the middle of a call. The studios' made-up conversations (`StudioTalk`, `tests/common/ai.rs`) now end in this launch, or two of them would show the line.
+*Ask again* waits for the switch and has the row. Two tests of `neue-pages` are red here with and without it: `settings_remote`'s day and hour of a pairing, whose test reads "2025-12-24 00:00" and whose page writes a comma between them since B578, and `world_shots`' `board-34`.
+
+**26 December, 10:10.** The notes of 1.3.8 and 1.5.14 tell of the kept combos (B1234, B1235, B1242), of the Pass without end (B1258) and, for Android, of the dialogs and the menu (B1109, B1110, B1112, B1119), written from the rows on hunt/duel and hunt/pages, since the join is not pushed yet. kai's page no longer says that Duel is cut (B1241).
+
+**26 December, 10:20.** Joined the lead's `6121d3437`, and held the notes of 1.3.8 and 1.5.14 to the code joined there. They have, beside the last ones, B483 to B487, B1245 to B1249, B1252 to B1255 (backups, plans, slides) and B1268. Not told, since Kotlin's half is not in the joined code: the Mapper's
+page and a course's watch on a phone lying down (the rows B1253 and B1251 of hunt/pages; those numbers and B1252 each stand on two rows). To follow as they are joined: B1261 to B1263, B907.
+
+**26 December, 11:30.** rel-installs' finding on LATER 36 is mended (`b4561febe`, `b78315697`) and waits for their second reading. Built since, for after the switch and in Rust alone: 113,
+[a damaged backup gives back the rest](../../improve/a-damaged-backup.md). It wants a reader, since it writes over a person's data.
+
+**26 December, 12:20.** rel-installs: **yes** to LATER 36 with its second round. Built for after the switch, Rust alone: 118, [the first ten hands of Shootout](../../improve/the-first-ten-hands.md), but for the
+hint about a long swipe, whose words six of the studio's pictures hold: to do once `fixtures/SWITCHED` is there.
+
+**26 December, 12:08.** Critic A's three musts on 113 are mended (`58f3019e6`), for their second round; 118 is `30911ac4e`, to be read. The notes of 1.3.8 and 1.5.14 tell since of B907, B1239, B1264 to B1267, B1261, B1262
+and B1275 to B1277, from the rows on `r62-book` and `r72a-decks`, since that join is not pushed. Not told, being read still: B1269 to B1271 and B1273.
+
+**26 December, 12:30.** Critic A: **yes** to 113 at `58f3019e6`. 118 named the wrong card on its first hands; mended, for their second round.
+
+**26 December, 12:38.** Critic A: **yes** to 118 at `6d8dc0a0e`. 84 is built: `tools/compare.py` fails where it could not compare, with tests that the studio job runs.
+
+**26 December, 13:12.** Read for the lead: what changed in Kotlin since the 1.3.7 tree, as one difference (`e35784002` to `0357a9490`), for `neue/ai`, `neue/sync`, `neue/lounge`, `jvmMain`, `androidMain` and `androidApp`. One fault, made by two mends that met (what came is
+written down, and decks put in the library ahead of their turn): a sync folder that had lost one file gave every deck another device then edited a second copy, in both apps. Mended, with `PlacedAheadTest` and
+`decks_put_in_place_before_their_turn_are_not_taken_for_edits_made_here`, each of which falls on the code before. The drafts said that messages waiting for Ai are lost; since B1273 they are kept.
+
+The fault is B1281; r67c reads its two commits.
+
+**26 December, 15:10.** The notes of 1.3.8 and 1.5.14 have a line each, to be taken out alone, for B1286 with B1287 (one line in each), B1301 with B1302, B1289 and B1291 (desktop), and B1282 with B1293, B1276's bar and
+B1288 (Android), written from the rows and the code on their branches; none is joined here. B1285's is left out on the lead's word, since nobody met it. The faults of B1286, B1287 and B1291 came with this release's own mends, so their lines say what happens and no "before".
+
+**26 December, 15:13.** r67c read B1281: Kotlin yes; Rust needed one line, since a newer app's deck told of before its turn went back poorer. It is in, with their play as a test, which fails without the line (111 sync tests green with it, clippy clean).
+Kotlin gets no test of the same: it has no shelf, and `take` says the same word at a deck's own turn, so a sync that ends early leaves it as a whole one does.
+
+**26 December, 15:39.** Read for the lead: r68a's seam of two hands on one thing (`4ca1506cd`, B1311 to B1315): yes to all five. One more of B1313's kind was found, in Kotlin's `set_event`, shown by a test and sent to the lead and r68a.
+
+r67c, 15:42: **yes** to B1281 in both apps (`5194871b90`, `14debb0a38`).
+
+**26 December, 15:44.** The notes of 1.3.8 and 1.5.14 have B1311 to B1314, and the lead's words for B1301. Lines not joined yet end in `<!-- if joined: B… -->` (B1308 to B1310, B1318, B1319, B1321, B1337): take the mark or the whole line away before a release. No line for B1281, B1295 (in no release; Rust alone). (Those marks are gone since: joined, on the lead's word.)
+
+**26 December, 16:43.** Read and yes: r68a's rest of B1313, B1345 and B1346 (`0f1a44985`; they were B1334 and B1335 there), and B1350 (`72b80f636`). The notes have B1305 to B1307, B1316, B1322, B1329, B1331 and B1332; B1317 is Rust alone and has no line. Next: r713's seam (B1303, B1304, B1320), once it is pushed.
+
+**26 December, 17:17.** Read: Kotlin's half of r713's seam at `2912bfa10`. B1303 and B1304 yes; B1320 wants one line (a campaign put back from a backup). The tests are in `tests/r713-deck-gone.patch`, for r713 to take. Rust's half read and run too: the same, with the same line wanted for B1320.
+
+**26 December, 17:43.** r713's mends read and run: yes to B1303, B1304 and B1320 in both apps (`6112e9661`, `4fa9b2e9b`). The two tests kept here are in their branch, so the patch is gone.
+
+**26 December, 17:53.** Read and yes: B1352 (`5d9b3d002`, Kotlin) and B1353 (`9058ceac2`, `a27c2369b`). In the notes: what cost money after a deck was deleted, B1348 without its mark, B1285 with B1328 (in no release: no "before"), and a line for pull request 26, marked, since it is still open.
+
+**26 December, 17:54.** B909 on `rust-work/r710a-sync` (`cc856c753`, `f6bfe9a18`) is the fault of B1281, mended twice: told to the lead. B1357 has a line, marked. Next, after 20:00 UTC and on the lead's word: the whole difference since 1.3.7, read for one thing, what a stored document of the one looks like to the other.
+
+**26 December, 17:56. Paused on the lead's word, until they write after Monday 28 December, 18:00 UTC.** Nothing is half done here and nothing runs. Next, when told: the difference of 1.3.8 since 1.3.7, read for what a stored document of the one looks like to the other, both ways. Open: B1357's line in both drafts is marked `if joined`; whether B909 is left out as B1281 again, and one line in Kotlin's `placeDecks` (tell of a deck only where it is held as it came), wait for the lead; r713 writes B1362.

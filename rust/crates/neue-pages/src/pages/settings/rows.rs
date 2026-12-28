@@ -369,7 +369,7 @@ impl Sheet<'_> {
             let press = Press::new(format!("{prefix}{at}"));
             self.kit.chosen_word(word, on, on).pressing(press)
         };
-        Node::row(0, Bias::CENTER, words.iter().enumerate().map(one).collect())
+        self.kit.across(0, words.iter().enumerate().map(one).collect())
     }
 
     /// A value with its choices a press away (`Choice.menu`): `name` is what a press is called, `what` what is chosen.

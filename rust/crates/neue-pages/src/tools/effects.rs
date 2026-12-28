@@ -30,6 +30,7 @@ use super::decks::stored;
 use super::{Answer, Desk, Group, Reply};
 use crate::effects::goldfish::{Change, GoldfishRuns, HELD};
 use crate::effects::{Effects, canonical, told};
+use crate::free_id;
 use crate::library::now;
 use crate::pages::duel::store::{Kept, Store};
 use crate::shell::App;
@@ -440,12 +441,15 @@ fn put(
         return Err(format!("\u{201c}{}\u{201d} is the person's target: name yours differently.", theirs.name));
     }
     let at = now();
-    let own = same.map_or_else(|| format!("ai-{at}"), |t| t.id.clone());
+    let own = same.map(|t| t.id.clone()).unwrap_or_default();
     let t = goldfish_result::target(&own, asked, id, all.as_ref(), AI, at).map_err(|why| format!("Not kept: {why}"))?;
     let ids = |of: &[CardId]| of.iter().map(|c| c.0).collect::<Vec<_>>();
     let dealt = GoldfishDeck::new(ids(&deck.main), ids(&deck.extra));
     let (kept, id) = (t.clone(), id.to_string());
-    Ok(file(app, &id.clone(), Some(Box::new(move |doc| doc.put_target(&kept))), move |app, _| {
+    let puts = move |doc: &GoldfishDoc| {
+        if kept.id.is_empty() { free_id::target(doc, &kept) } else { doc.put_target(&kept) }
+    };
+    Ok(file(app, &id.clone(), Some(Box::new(puts)), move |app, _| {
         // One that needs a card the goldfish plays as inert is kept, and said to be so: it is not computable until it is written.
         let kit = app.with(|e: &mut Effects, app| e.kit(app));
         let refused = goldfish::refusal(&GoldfishSetup::new(dealt, t.clone()), &kit);

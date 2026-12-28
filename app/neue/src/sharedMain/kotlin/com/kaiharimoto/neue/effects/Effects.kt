@@ -38,6 +38,7 @@ import com.kaiharimoto.mastertool.core.duel.mapper.MapperPaths
 import com.kaiharimoto.mastertool.core.duel.effects.goldfish.GoldfishDoc
 import com.kaiharimoto.mastertool.core.duel.effects.goldfish.GoldfishResult
 import com.kaiharimoto.mastertool.core.duel.effects.ScriptBook
+import com.kaiharimoto.mastertool.core.files.FreeId
 import com.kaiharimoto.mastertool.core.files.writeWhole
 import com.kaiharimoto.mastertool.core.model.Card
 import com.kaiharimoto.mastertool.core.model.CardId
@@ -545,8 +546,14 @@ class Effects(val dir: File, val cacheDir: File) {
         return next
     }
 
-    /** A target named for [deckId] (the person's from the pane, Ai's from `fx_target`): put in, replacing one of its id. */
-    suspend fun putTarget(deckId: String, target: EndBoard): GoldfishDoc? = updateGoldfish(deckId) { GoldfishCodec.putTarget(it, target) }
+    /**
+     * A target named for [deckId] (the person's from the pane, Ai's from `fx_target`): put in, replacing one of its id. A [fresh] one of
+     * Ai's takes an id nothing there has, whatever else was named in its moment (B1269).
+     */
+    suspend fun putTarget(deckId: String, target: EndBoard, fresh: Boolean = false): GoldfishDoc? = updateGoldfish(deckId) { d ->
+        val own = if (fresh) target.copy(id = FreeId.at(target.at, { id -> d.targets.any { it.id == id } }) { "ai-$it" }) else target
+        GoldfishCodec.putTarget(d, own)
+    }
 
     /** A result the person kept. */
     suspend fun keepResult(deckId: String, result: GoldfishResult): GoldfishDoc? = updateGoldfish(deckId) { GoldfishCodec.keep(it, result) }

@@ -31,9 +31,10 @@ use neue_core::duel::replay::{past, replays};
 use neue_core::duel::rules;
 use neue_core::duel::seats::{DuelSeats, KNOW_SEAT};
 use neue_core::duel::selection;
-use neue_core::duel::state::{DuelState, PileKind, ZoneKind};
+use neue_core::duel::state::{Attack, DuelState, PileKind, ZoneKind};
 use neue_core::duel::tally::{DuelTally, Tally};
-use neue_core::duel::verbs::{self, Cancels, DuelCardInfo, DuelCatalog, DuelVerb, With};
+use neue_core::duel::text::words::seat_name;
+use neue_core::duel::verbs::{self, Cancels, DuelCardInfo, DuelCatalog, DuelVerb, With, name_of};
 use neue_core::kotlin;
 use neue_core::kotlinx;
 use neue_core::layout::duel_focus::{Eyes, FocusSlot};
@@ -48,12 +49,12 @@ use super::combos::PlayOut;
 use super::dice::{ChanceCarry, DiceCarry};
 use super::effects::Effects;
 use super::matches::{Matches, ON_THE_TABLE};
-use super::net::{Net, Role};
+use super::net::{Net, OTHERS, Role};
 use super::records::Records;
 use super::replays::{Library, Replay};
 use super::reviews::Reviews;
 use super::room;
-use super::saves::{LONGEST, Saves};
+use super::saves::{A_MOMENT, LONGEST, Saves};
 use super::search_seat::SearchSeat;
 use super::shortcuts::Part;
 use super::solve::Solver;
@@ -61,6 +62,7 @@ use super::spotlight::{LINES, Spot, read_lines};
 use super::store::{CURRENT, Kept, Store};
 use super::voice::Voice;
 use super::with_ai::WithAi;
+use crate::free_id;
 use crate::library::now;
 use crate::shell::{App, Held};
 
@@ -299,6 +301,8 @@ pub struct Duels {
     unread: Vec<&'static str>,
     /// What of that is still to be said.
     pub unsaid: Vec<String>,
+    /// The turn of the log whose battle's chip was let go.
+    pub battle_let_go: Option<u64>,
     /// The wall's clock, in milliseconds.
     pub clock: fn() -> i64,
     /// How many pings stood on the table when its moments were last looked at.
@@ -418,7 +422,7 @@ impl Duels {
             Kept::Read(record) if record.header.id != id || record.entries.len() > played => {
                 let now = self.now();
                 let record = DuelRecord { name: "Left in play on the drive".into(), saved: now, ..record };
-                if self.write_replay(&format!("r{now}"), &record) {
+                if self.write_replay(&self.free_id(now), &record) {
                     self.unsaid.push("The duel another computer left in play is kept among your replays.".into());
                 } else {
                     // Kept nowhere else, it is not written over.
@@ -506,6 +510,7 @@ impl Duels {
             saves: Saves::default(),
             unread: Vec::new(),
             unsaid: Vec::new(),
+            battle_let_go: None,
             clock: now,
             pinged: 0,
         }
@@ -557,12 +562,18 @@ impl Duels {
     /// What the table shows (`shown`): the guest's view of the host's duel, a match of Ai's being watched, the replay open on
     /// it where it stands, or the duel in play.
     pub fn shown(&self) -> Option<&DuelGame> {
-        if let Some(live) = self.matches.live().filter(|_| !self.net.guest()) {
+        if let Some(live) = self.matches.live().filter(|_| self.spectating()) {
             return Some(live);
         }
         let played =
             if self.net.guest() { self.net.deck.game().or(self.net.remote.as_ref()) } else { self.game.as_ref() };
         self.replay.as_ref().map(Replay::game).or(played)
+    }
+
+    /// The attack whose arrow stands on what is [`Self::shown`]: a guest has no log to read it from, and keeps it (B1077).
+    pub(super) fn attack_shown(&self) -> Option<Attack> {
+        let guests = self.net.guest() && self.replay.is_none();
+        if guests { self.net.attack.clone() } else { DuelBattle::arrow(self.shown()?) }
     }
 
     /// What the deck `seat` sat down with is called, where it has a name.
@@ -627,6 +638,10 @@ impl Duels {
 
     /// The same, dealt `by_ai`'s own answer, which goes on, or by anybody else's hand.
     pub(crate) fn deals(&mut self, app: &App, header: &DuelHeader, by_ai: bool) {
+        // It would lie unseen under the table of others, and turn that one round.
+        if self.net.guest() {
+            return self.refuse(OTHERS);
+        }
         let game = match DuelGame::start(header, self.now()) {
             Ok(game) => game,
             Err(thrown) => return self.refuse(thrown.what),
@@ -640,7 +655,10 @@ impl Duels {
         self.changed(game);
         self.origin = None;
         self.dealt();
-        self.bottom = 0;
+        // Across from Ai, where it deals for its own seat or plays there.
+        let its = app.settings().duel.ai_seat;
+        self.bottom = i32::from(by_ai && its == 0 && !header.solo);
+        self.sits_across(app);
         self.close_spotlight();
         self.close_choice();
         self.choice.resolve_strip = false;
@@ -713,7 +731,41 @@ impl Duels {
 
     /// `act(actions, seat)`: one group by `seat`. False, and the reason said, when the table refuses.
     pub fn act(&mut self, app: &App, actions: &[DuelAction], seat: Option<i32>) -> bool {
-        self.act_tagged(app, actions, seat, &[])
+        let left = self.leaves(app, actions);
+        let was = self.turn();
+        let done = self.act_tagged(app, actions, seat, &[]);
+        // A change held for Ai has not been made: it is said as it is.
+        if done && self.turn() != was {
+            // Among what is still to be said, which neither the Spotlight nor the next move of a line takes back (B1272).
+            self.unsaid.extend(left);
+        }
+        done
+    }
+
+    /// What is said as the person's `actions` leave the Battle Phase with its last attack's battle not applied (B1248):
+    /// nothing once it is applied, or let go with its cross.
+    fn leaves(&self, app: &App, actions: &[DuelAction]) -> Option<String> {
+        let ends = |a: &DuelAction| match a {
+            DuelAction::EndTurn => true,
+            DuelAction::Phase(to) => to.phase != DuelPhase::Battle,
+            _ => false,
+        };
+        let hand = self.acting.is_none() && !self.auto_acting && self.replay.is_none() && !self.spectating();
+        if !hand || self.insert_after.is_some() || !actions.iter().any(ends) {
+            return None;
+        }
+        let game = self.game.as_ref().filter(|_| self.battle_let_go != Some(self.turn()))?;
+        let pool = self.pool(app);
+        let outcome = DuelBattle::pending(game, &pool)?;
+        // What it comes to, not the chip's words: those say to do it, and its time is past.
+        let s = &game.state;
+        let hurt = outcome.damaged.filter(|_| outcome.damage > 0);
+        let mut left: Vec<String> =
+            hurt.map(|seat| format!("{} damage to {}", outcome.damage, seat_name(s, seat))).into_iter().collect();
+        let gone = outcome.destroyed.iter().filter_map(|uid| s.card(*uid));
+        left.extend(gone.map(|card| format!("{} destroyed", name_of(&pool, card))));
+        let left = left.join(", ");
+        Some(format!("The last attack\u{2019}s battle was not applied: {left}. Undo goes back to it."))
     }
 
     /// [`Duels::act`], each action with the tag of the written effect that made it: a Shortcut's, or a move of the app's own
@@ -1162,7 +1214,7 @@ impl Duels {
         if self.between_two() || self.spectating() || self.game.as_ref().is_none_or(|g| g.state.solo) {
             return;
         }
-        if self.ai_engaged(app).is_some() {
+        if self.ai_engaged(app).is_some_and(|its| its != self.bottom) {
             self.refuse("Ai plays the other seat: sitting there would show you its hand.");
             return;
         }
@@ -1302,6 +1354,16 @@ impl Duels {
         !self.saves.owed()
     }
 
+    /// Whether the duel's last move is in its file, waited for a moment.
+    pub(super) fn is_kept(&self) -> bool {
+        !self.unread.contains(&CURRENT) && self.saves.settle(A_MOMENT) && !self.saves.owed()
+    }
+
+    /// Whether a move of the duel's is not in its file yet.
+    pub fn unsaved(&self) -> bool {
+        self.saves.owed() || !self.saves.settle(std::time::Duration::ZERO)
+    }
+
     /// `keepRuling(code, card, text)`: a ruling agreed at the table.
     ///
     /// None where the rulings kept cannot be read: nothing is written over them.
@@ -1311,8 +1373,13 @@ impl Duels {
     /// Why it was not kept, to be said: it is not on the table either.
     pub fn keep_ruling(&mut self, code: Option<i32>, card: Option<String>, text: &str) -> Result<HouseRuling, String> {
         let at = self.now();
-        let ruling = HouseRuling { id: format!("r{at}"), text: text.to_string(), code, card, at };
-        self.change_rulings(|rulings| rulings.add(ruling.clone())).map(|()| ruling)
+        let mut ruling = HouseRuling { id: String::new(), text: text.to_string(), code, card, at };
+        self.change_rulings(|book| {
+            let taken = |id: &str| book.rulings.iter().any(|r| r.id == id);
+            ruling.id = free_id::at(at, taken, |at| format!("r{at}"));
+            book.add(ruling.clone())
+        })?;
+        Ok(ruling)
     }
 
     /// Why the house rulings on the table may not be all there are: their file is there and does not read.
@@ -1442,7 +1509,7 @@ impl Duels {
     pub fn viewers(&self, app: &App) -> Vec<i32> {
         if self.watching() {
             room::SIGHTS[self.watch_sight()].1.to_vec()
-        } else if self.spectating() && !self.net.guest() {
+        } else if self.spectating() {
             // Whoever watches a match sees both hands; neither session is ever handed that view.
             vec![0, 1]
         } else if self.between_two() {

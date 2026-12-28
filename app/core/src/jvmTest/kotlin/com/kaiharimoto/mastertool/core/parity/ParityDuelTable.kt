@@ -88,6 +88,10 @@ internal object ParityDuelTable {
             put("phases", l.phaseBoxes().joinToString(";") { "${it.kind} ${it.phase} ${rect(it.slot)}" })
             put("asked", listOf(l.zone(T.zone(1, ZoneKind.EMZ, 1)), l.zone(T.zone(1, ZoneKind.MONSTER, 2)), l.zone(T.zone(0, ZoneKind.SPELL, 5)), l.pile(0, PileKind.HAND), l.pile(1, PileKind.HAND), l.pile(1, PileKind.GY), l[DuelSpot.Chain]).joinToString(";") { rect(it) })
             put("at", points(l).joinToString(";") { (x, y) -> spotWord(l.spotAt(x, y)) })
+            put("words", (l.spots.values + listOfNotNull(l.score[0], l.score[1])).joinToString(";") { s ->
+                val held = Slot(s.centerX - l.card * 0.25f, s.centerY - l.cardHeight * 0.75f, l.card, l.cardHeight)
+                rect(l.dropWords(s, 90f, 19f, held, s.centerX, s.centerY)) + " " + rect(l.dropWords(s, 90f, 19f, null, 0f, 0f))
+            })
             put("over", listOf(l.overTable(300f), l.overTable(Float.MAX_VALUE), l.overTable(120f, 30f)).joinToString(";", "${l.logPlace};") { (left, wide) -> "$left $wide" })
         }
     }
@@ -113,7 +117,7 @@ internal object ParityDuelTable {
         val sizes = listOf(0f, 20f, 34f, 40f, 60f, 95.5f, 100f, 132f, 139.9f, 140.1f, 150f, 260f)
         return ParityLane(
             "duel-layout",
-            "DuelLayouter.solve, gapFor, scoreFor, scoreHeightFor, turnHeightFor, capFor and its constants; DuelLayout get, zone, pile, cardFor, spotAt, phasesCompact, phaseBoxes, logPlace, overTable; Slot contains, inflated, centerY",
+            "DuelLayouter.solve, gapFor, scoreFor, scoreHeightFor, turnHeightFor, capFor and its constants; DuelLayout get, zone, pile, cardFor, spotAt, phasesCompact, phaseBoxes, logPlace, overTable, dropWords; Slot contains, inflated, centerY",
             listOf(
                 ParityCase(
                     "the bands a card's width makes",
@@ -121,7 +125,7 @@ internal object ParityDuelTable {
                     buildJsonObject {
                         put("bands", T.words(sizes.map { "${DuelLayouter.gapFor(it)} ${DuelLayouter.scoreFor(it)} ${DuelLayouter.scoreHeightFor(it)} ${DuelLayouter.turnHeightFor(it)}" }))
                         put("caps", FormFactor.entries.joinToString(" ") { "$it ${DuelLayouter.capFor(it)}" })
-                        put("constants", with(DuelLayouter) { listOf(CARD_RATIO, MIN_CARD, CAP_DESK, CAP_TABLET, CAP_PHONE, INSPECTOR_MIN, INSPECTOR_MAX, LOG_MIN, LOG_MAX, FAR_SHRUNK, PHASE_MIN, PHASE_SPACING, PHASES_FULL, HAND_SCALE, HAND_CUT) }.joinToString(" "))
+                        put("constants", with(DuelLayouter) { listOf(CARD_RATIO, MIN_CARD, CAP_DESK, CAP_TABLET, CAP_PHONE, INSPECTOR_MIN, INSPECTOR_MAX, LOG_MIN, LOG_MAX, FAR_SHRUNK, PHASE_MIN, PHASE_SPACING, PHASES_FULL, HAND_SCALE, HAND_CUT, DROP_WORDS, FINGER) }.joinToString(" "))
                     },
                 ),
                 windows("a desktop's windows", desk), windows("windows growing short", short), windows("windows growing narrow", narrow),

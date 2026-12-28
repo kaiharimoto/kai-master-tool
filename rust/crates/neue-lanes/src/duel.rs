@@ -372,6 +372,9 @@ fn game_answer(g: &DuelGame, problem: Option<&str>, catalog: &dyn DuelCatalog) -
         "drew": TurnStart::drew_this_turn(g),
         "pending": DuelBattle::pending(g, catalog).map_or(Value::Null, |o| battle(&g.state, &o, catalog)),
         "owed": DuelBattle::owed(g, catalog).map_or(Value::Null, |o| battle(&g.state, &o, catalog)),
+        "arrow": DuelBattle::arrow(g).map(|a| {
+            format!("{} {} {}", a.seat, a.attacker, a.target.map_or("null".to_string(), |t| t.to_string()))
+        }),
         "tally": tally,
     })
 }

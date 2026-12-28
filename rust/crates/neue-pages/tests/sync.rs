@@ -43,7 +43,8 @@ use neue_store::folder_place::FolderPlace;
 use neue_store::guide_art;
 use neue_store::secrets::Secrets;
 
-const FIRST: i64 = 1_797_893_759_000;
+/// 22:55 and a second: a sync's own clock goes on as it runs, and the minute it says is a slow computer's too.
+const FIRST: i64 = 1_797_893_701_000;
 const WORD: &str = "a made-up password";
 
 thread_local! {
@@ -110,7 +111,7 @@ impl Http for Dav {
             "PROPFIND" => {
                 let inside = kept.files.keys().filter(|name| name.starts_with(&path));
                 let list: Vec<String> = inside.map(|name| format!("<d:href>{name}</d:href>")).collect();
-                let list = list.concat();
+                let list = format!("<d:multistatus>{}</d:multistatus>", list.concat());
                 say(207, list.as_bytes())
             }
             _ => kept.files.get(&path).map_or_else(|| say(404, b""), |file| say(200, file)),
@@ -487,7 +488,7 @@ fn a_setting_that_does_not_travel_sends_nothing() {
     desk.rest();
     let keep = |app: &mut App, change: fn(&mut neue_core::stored::generated::NeuePreferences)| {
         app.update_settings(change);
-        let library = app.library.as_ref().expect("a library");
+        let library = app.library.as_deref().expect("a library");
         neue_store::prefs::save_neue_ui(library, app.settings()).expect("kept");
         sync::follow(app);
         later(2_000);
@@ -1244,7 +1245,7 @@ fn a_presentation_goes_out_as_it_stands_when_a_sync_begins_and_one_not_saved_sto
         device.rest();
     };
     wait(&mut desk);
-    assert_eq!(said(&mut desk), "Synced at 22:56. No other device has confirmed this copy yet.");
+    assert_eq!(said(&mut desk), "Synced at 22:55. No other device has confirmed this copy yet.");
     desk.app().with(|present: &mut Presentations, _| present.delete("p1"));
     let end = Instant::now() + Duration::from_mins(1);
     while said(&mut desk) != "Waiting for sync." {

@@ -4,6 +4,7 @@
 
 use std::rc::Rc;
 
+use neue_core::input::desk_shortcuts;
 use neue_kit::kit::{Kit, MENU_MIN, MenuEntry};
 use neue_kit::layout::{Constraints, Modifier, Node, measure};
 use neue_kit::press::Press;
@@ -145,6 +146,16 @@ impl Menu {
         }
         let press =
             Press::new(format!("{MENU}{}:{}", self.name, row.key)).unless(row.entry.disabled, row.reason.as_deref());
-        kit.menu_row(&row.entry).outside(vec![Modifier::Press(press)])
+        entry(kit, &row.entry).outside(vec![Modifier::Press(press)])
     }
+}
+
+/// A menu's row; its key is said only where there are keys (B1277).
+pub(crate) fn entry(kit: &Kit, entry: &MenuEntry) -> Node {
+    let mac = cfg!(target_os = "macos");
+    let key = |hint: &str| desk_shortcuts::ALL.iter().any(|one| desk_shortcuts::kbd(&one.chord, mac) == hint);
+    if !kit.has_keys() && entry.hint.as_deref().is_some_and(key) {
+        return kit.menu_row(&MenuEntry { hint: None, ..entry.clone() });
+    }
+    kit.menu_row(entry)
 }

@@ -85,12 +85,19 @@ $folders = Join-Path ([IO.Path]::GetTempPath()) ('neue-walk-' + [Guid]::NewGuid(
 New-Item -ItemType Directory $folders | Out-Null
 $data = Join-Path $folders 'data'
 
+# A look that throws while the window is being built is made again: Windows PowerShell's own `ArgumentException` ("Argument
+# types do not match"), or a thing gone between two words of it. It is said, and thrown if it is still so at the end.
 function Wait-For([string] $what, [scriptblock] $asks, [double] $seconds = 15) {
     $end = (Get-Date).AddSeconds($seconds)
     while ($true) {
-        $said = & $asks
+        $said = $null; $threw = $null
+        try { $said = & $asks }
+        catch [ArgumentException], [Windows.Automation.ElementNotAvailableException] {
+            $threw = $_
+            Write-Host "      looking for ${what}: $_ $(($_.ScriptStackTrace -split "`n")[0])"
+        }
         if ($said) { return $said }
-        if ((Get-Date) -gt $end) { throw "never came: $what" }
+        if ((Get-Date) -gt $end) { if ($threw) { throw $threw } else { throw "never came: $what" } }
         Start-Sleep -Milliseconds 150
     }
 }
@@ -239,6 +246,15 @@ function Save-Picture([string] $name) {
     finally { $on.Dispose(); $picture.Dispose() }
 }
 
+# Settings at its backups, by the presses a person makes: only one of its sections is open at a time.
+function Show-Backups {
+    Press-Key 'ctrl+comma'
+    [void](Get-Shown 'Data & offline' 'Button')
+    if (-not (Find-Thing 'Backups & restore' 'Button')) { Press-Thing (Get-Shown 'Data & offline' 'Button') }
+    if (-not (Find-Thing 'Back up now' 'Button')) { Press-Thing (Get-Shown 'Backups & restore' 'Button') }
+    [void](Get-Shown 'Back up now' 'Button')
+}
+
 # `-Unread`: nothing asks for what is in the window, as on a computer with no screen reader.
 function Start-Program([string] $folder, [switch] $Unread) {
     $env:NEUE_RS_DATA_DIR = $folder
@@ -250,12 +266,13 @@ function Start-Program([string] $folder, [switch] $Unread) {
     [void]$script:app.Handle
     $window = Wait-For 'the window' { Get-Window } 60
     $script:began = Get-Date
-    if (-not $Unread) { [void](Wait-For 'the page' { (Get-Things).Count -gt 3 } 30) }
+    if (-not $Unread) { [void](Wait-For 'the page' { @(Get-Things).Count -gt 3 } 30) }
     # Nothing after it would mean anything.
-    foreach ($thing in $(if (-not $Unread) { Get-Things })) {
-        if ($thing.Current.Name -like 'Nothing you do here will be kept*') {
+    if (-not $Unread) {
+        $not = Find-Thing 'Nothing you do here will be kept.*'
+        if ($not) {
             Save-Picture 'not-kept'
-            Write-Host "the program opened no folder of its own: $($thing.Current.Name)"
+            Write-Host "the program opened no folder of its own: $($not.Current.Name)"
             $script:app.Kill()
             exit 1
         }
@@ -470,12 +487,41 @@ $steps = [ordered]@{
         Assert-Cards 7
         if ((Get-Written 'Deck name') -ne ('Walk' + [char]0xE9)) { throw "the deck is called $(Get-Written 'Deck name')" }
     }
+    # Started while it is open (B1125): its window comes up from the taskbar, from behind another and as it fills the screen, and the second
+    # start leaves by itself.
+    'second-start' = {
+        $window = Get-Window
+        $other = Start-Process notepad -PassThru
+        try {
+            $files = Wait-For 'the other window' { $w = [Hands]::Shown($other.Id); if ($w -ne [IntPtr]::Zero) { $w } }
+            foreach ($how in 'minimised', 'behind', 'filling the screen') {
+                if ($how -eq 'filling the screen') { Press-Key 'f11'; Start-Sleep -Seconds 1 }
+                if ($how -eq 'minimised') { [void][Hands]::ShowWindow($window, 6) }
+                [void](Wait-For "another window in front, $how" {
+                    [Hands]::Button(1)
+                    [void][Hands]::SetForegroundWindow($files)
+                    [Hands]::GetForegroundWindow() -eq $files
+                })
+                $began = Get-Date
+                $second = Start-Process -FilePath $Program -PassThru -NoNewWindow
+                [void]$second.Handle
+                if (-not $second.WaitForExit(20000)) { $second.Kill(); throw "${how}: the second start stays" }
+                if ($second.ExitCode -ne 0) { throw "${how}: the second start ended with $($second.ExitCode)" }
+                Write-Host ("      {0}: the second start left after {1:n1} s" -f $how, ((Get-Date) - $began).TotalSeconds)
+                [void](Wait-For "the window in front, $how" { [Hands]::GetForegroundWindow() -eq $window } 5)
+                Save-Picture "second-start-$(($how -split ' ')[0])"
+            }
+            Press-Key 'f11'
+            [void](Get-Shown 'Deck name' 'Edit')
+        } finally {
+            if (-not $other.HasExited) { $other.Kill() }
+        }
+    }
     # A backup made by hand, the deck changed and saved, and the backup put back: the deck is as it was.
     'backed-up'    = {
         $kept = { @(Get-ChildItem (Join-Path $data 'backups') -Filter '*.nmtbackup' -ErrorAction SilentlyContinue | Where-Object { $_.Length -gt 0 }) }
         $before = (& $kept).Count
-        Press-Key 'ctrl+comma'
-        Press-Thing (Get-Shown 'Backups')
+        Show-Backups
         Press-Thing (Get-Shown 'Back up now')
         [void](Wait-For 'one backup more' { (& $kept).Count -gt $before } 60)
         [void](Get-Shown 'Back up now')
@@ -484,8 +530,7 @@ $steps = [ordered]@{
         Assert-Cards 8
         Press-Key 'escape', 'ctrl+s'
         [void](Wait-For 'it saved' { Find-Thing 'Saved' 'Button' })
-        Press-Key 'ctrl+comma'
-        Press-Thing (Get-Shown 'Backups')
+        Show-Backups
         $row = Get-Middle (Get-Shown 'Restore')
         Press-Thing (Get-Shown 'Restore')
         [void](Get-Shown 'Restore a backup')
@@ -535,6 +580,7 @@ foreach ($name in $steps.Keys) {
     } catch {
         $script:failed += $name
         Write-Host "FAIL  ${name}: $_"
+        $_.ScriptStackTrace -split "`n" | ForEach-Object { Write-Host "      $($_.Trim())" }
         try {
             Show-Stuck $name
             # How long it lasts: it was two and a half minutes, and then it heard everything at once.

@@ -3,6 +3,7 @@ package com.kaiharimoto.neue.duel
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.kaiharimoto.mastertool.core.duel.Attack
 import com.kaiharimoto.mastertool.core.duel.DuelAction
 import com.kaiharimoto.mastertool.core.duel.DuelGame
 import com.kaiharimoto.mastertool.core.duel.DuelHeader
@@ -83,6 +84,7 @@ internal class DuelNet(private val d: Duels) : TableNet {
     private var tells = false
     override val closed: DuelGame? get() = deck.closed.takeIf { role == NetRole.GUEST }
     override val deckTold: Boolean get() = deck.names != null
+    override val attack: Attack? get() = deck.attack
     override fun looks(open: Boolean): Boolean {
         if (role != NetRole.GUEST) return true
         if (tells) deck.looks(open)
@@ -244,6 +246,10 @@ internal class DuelNet(private val d: Duels) : TableNet {
                 val back = seated && isTheGuest(w)
                 if (seated && !back) {
                     l.send(com.kaiharimoto.mastertool.core.duel.net.Wire.Rejected(TAKEN)); l.close(); link = null; return
+                }
+                // Its duel would be dealt under the room's that this screen sits at: whoever comes now comes again later.
+                if (!back && d.network !== this) {
+                    l.send(com.kaiharimoto.mastertool.core.duel.net.Wire.Rejected(ELSEWHERE)); l.close(); link = null; return
                 }
                 greeted = true
                 guestWindows = w.windows
@@ -470,6 +476,7 @@ internal class DuelNet(private val d: Duels) : TableNet {
         lookedFor = null
         if (role == NetRole.GUEST) { deck.forget(); remote = null; remoteLines = emptyList(); d.bottom = 0 }
         role = null
+        d.line.left()
         netCode = null
         netStatus = null
         peer = null
@@ -489,6 +496,7 @@ internal class DuelNet(private val d: Duels) : TableNet {
         const val HELLO_MS = 10_000L
         private const val SILENT = "The table heard nothing. Join again with its code."
         private const val OVER = "You are back at the same table, and this game is over. For another, the host leaves it and opens a new one."
+        private const val ELSEWHERE = "The host is at another table just now. Join again in a while."
         private const val TAKEN = "A duel is in play at this table."
     }
 }

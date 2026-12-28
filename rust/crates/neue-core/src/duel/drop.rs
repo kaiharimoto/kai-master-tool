@@ -195,6 +195,16 @@ impl Carried<'_> {
             .then(|| DuelAction::Reveal(action::Reveal { seat: self.card.owner, uids: vec![self.uid], to: None }))
     }
 
+    /// What a label says of one's old Field Spell, sent to the GY as another takes its place; nothing where none is.
+    fn gone(&self, actions: &[DuelAction]) -> String {
+        let old = match actions.first() {
+            Some(DuelAction::Move(m)) if m.uid != self.uid => self.s.card(m.uid),
+            _ => None,
+        };
+        let name = |c: &CardInst| if c.face_up() { name_of(self.catalog, c) } else { "the Set card".to_string() };
+        old.map(|c| format!(", {} to the GY", name(c))).unwrap_or_default()
+    }
+
     fn on_chain(&self) -> Result<Intent, Thrown> {
         // From the hand, activated as the verb would: a hand trap goes to the GY and onto the chain.
         if self.in_pile(PileKind::Hand) && !self.held.unseen {
@@ -210,7 +220,8 @@ impl Carried<'_> {
             return Ok(if r.problem.is_some() || r.actions.is_empty() {
                 Intent::default()
             } else {
-                Intent::of(r.actions, "Activate")
+                let label = format!("Activate{}", self.gone(&r.actions));
+                Intent::of(r.actions, label)
             });
         }
         // A Set card is activated face-up, as the verb does: never a Chain Link with a hidden name.
@@ -248,7 +259,9 @@ impl Carried<'_> {
         let another = self.kind == CardKind::FieldSpell && !matches!(self.from, Place::Zone(_));
         if let Some(first) = verbs::replaced(self.s, self.seat, &z)?.filter(|_| another && !self.held.unseen) {
             let on = self.on_empty(z);
-            return Ok(Intent { actions: std::iter::once(first).chain(on.actions).collect(), ..on });
+            let actions: Vec<DuelAction> = std::iter::once(first).chain(on.actions).collect();
+            let label = format!("{}{}", on.label, self.gone(&actions));
+            return Ok(Intent { actions, label });
         }
         if !monster_zone(z.kind) || host.under.contains(&self.uid) {
             return Ok(Intent::default());

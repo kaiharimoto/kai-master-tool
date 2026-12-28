@@ -393,6 +393,66 @@ class Presentations(
         }
     }
 
+    /** [bytes], a backup's entry [name], as the presentation it is, where a restore put just them in its file; null where it is none of these. */
+    internal fun isBack(name: String, bytes: ByteArray): Presentation? {
+        val id = name.removePrefix("present/").removeSuffix(".json")
+        if (name != "present/$id.json" || !PresentFiles.validId(id)) return null
+        val there = runCatching { File(dir, "$id.json").readBytes() }.getOrNull() ?: return null
+        return if (there.contentEquals(bytes)) read(bytes.decodeToString(), id) else null
+    }
+
+    /**
+     * A restore put [back] in their files, and that is what they are from now on, whatever their time. An edit of the person's that the
+     * disk had refused is let go of, or the next write would put it over what came back (B1337): it is the step Undo goes back to where
+     * the presentation is open, and a copy beside it where it is not. What is said of that.
+     */
+    internal fun putBack(back: List<Presentation>): String = takenBack(back.filter(::isStill))
+
+    /**
+     * Whether [p] is still what its file holds. The file has a new turn then, so that an older write already on its way is passed over
+     * and does not land on what came back (B1337). One that came first is an edit made since, and stays.
+     */
+    private fun isStill(p: Presentation): Boolean {
+        val turn = ++seq
+        return synchronized(fileLock) {
+            val there = runCatching { File(dir, "${p.id}.json").readText() }.getOrNull()
+            (there != null && read(there, p.id) == p).also { if (it) written[p.id] = turn }
+        }
+    }
+
+    private fun takenBack(back: List<Presentation>): String {
+        // All of them first: a copy that is saved writes whatever else still waits.
+        val refused = back.associate { p ->
+            val waiting = pending?.takeIf { it.id == p.id }
+            if (waiting != null) {
+                saveJob?.cancel()
+                pending = null
+            }
+            p.id to (waiting ?: owed[p.id]?.first).also { owed.remove(p.id) }
+        }
+        unsaid()
+        return back.joinToString("") { p -> putBack(p, refused[p.id]) }
+    }
+
+    private fun putBack(p: Presentation, refused: Presentation?): String {
+        library = library.map { if (it.id == p.id) p else it }
+        val o = open?.takeIf { it.id == p.id }
+        if (o != null && o != p) {
+            history.push(o, "Restore a backup")
+            history.seal()
+            open = p
+            revision++
+            if (p.slide(slideId) == null) slideId = p.slides.firstOrNull()?.id
+            selection = emptySet()
+            editingText = null
+        }
+        return when {
+            refused == null -> ""
+            o != null -> ". Your last change to “${refused.name}” had not been saved: Undo in Present brings it back"
+            else -> ". Your last change to “${refused.name}” had not been saved, and is kept as “${duplicate(refused).name}”"
+        }
+    }
+
     private fun readAll(): List<Presentation> {
         val files = dir.listFiles { f -> f.isFile && f.extension == "json" }.orEmpty()
         val read = files.associateWith { f -> read(runCatching { f.readText() }.getOrNull(), f.nameWithoutExtension) }

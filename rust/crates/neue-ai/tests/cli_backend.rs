@@ -152,6 +152,9 @@ fn words_written_mid_message_are_taken_only_by_the_next_one() {
     // An answer that came in the moment they were written: the message after it may have been begun without them.
     let crossed = ["line first", INIT, ANSWERS, "line second", call, answer, ANSWERS, "exit 1"];
     assert_eq!(told(&crossed, 1), ["but 0", "written"]);
+    // Where that message calls a tool, the app's own among them, it may be doing what they asked for: they are read.
+    let acted = ["line first", INIT, ANSWERS, "line second", call, answer, ANSWERS, call, "exit 1"];
+    assert_eq!(told(&acted, 1), ["but 0", "written", "but 0"]);
     let whole = ["line first", INIT, ANSWERS, "line second", call, answer, ANSWERS, NOTED, DONE];
     assert_eq!(told(&whole, 1), ["but 0", "written", "but 0"]);
 }

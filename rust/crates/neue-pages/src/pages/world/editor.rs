@@ -10,12 +10,13 @@ use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::kotlin;
 use neue_core::world::world_codec::lang;
 use neue_kit::kit::{ActionStyle, Role};
-use neue_kit::layout::{Bias, Modifier, Node};
+use neue_kit::layout::{Bias, Constraints, INFINITY, Modifier, Node, measure};
 use neue_kit::press::Press;
 use skia_safe::textlayout::TextAlign;
 
 use super::view::View;
 use super::{AS_PAGE, CODE, EDITED_FILES, LETS_GO, RUN, SAVE, SKIP, TAKE_OVER};
+use crate::parts;
 use crate::shell::keys;
 use crate::world::{LET_GO, Worlds};
 
@@ -32,6 +33,8 @@ const AT_ONCE: usize = 400;
 const LONGEST: usize = 24;
 /// A line of code, dp.
 const LINE: f32 = 20.0;
+/// The window's width, dp, under which its bar has room for its actions alone.
+const CROWDED: f32 = 380.0;
 
 /// `languageOf(path)`: `js`, `py`, or its ending.
 pub fn language_of(path: &str) -> String {
@@ -89,6 +92,8 @@ impl View<'_> {
 
     fn editor_bar(&self, width: i32, tall: i32) -> Node {
         let (w, phone) = (self.worlds, self.phone());
+        // Its window's title names the file, and what is done to it is what must be in reach.
+        let crowded = parts::under(self.kit, width, CROWDED);
         let quiet = |words: &str, end: f32| {
             self.kit.words_line(words, true, TextAlign::Left).with(Modifier::Padding(0, 0, self.px(end), 0))
         };
@@ -100,7 +105,7 @@ impl View<'_> {
         let mut row = vec![self.act("Run", ActionStyle { disabled: blocked.is_some(), ..primary }, run)];
         if let Some(path) = &w.editor_path {
             row.push(self.kit.label(&language_of(path), true));
-            if !phone {
+            if !phone && !crowded {
                 let opens = ActionStyle { opens: true, ..ActionStyle::default() };
                 let name = self.kit.action(path, opens);
                 let press = Press::new(EDITED_FILES).caption("Files");
@@ -112,7 +117,8 @@ impl View<'_> {
             let ai = crate::pages::duel::ai_name(self.app);
             let words = if phone { "Typing".to_string() } else { format!("{ai} is typing") };
             let skip = Press::new(SKIP).tip("Finish the typing at once", keys(DeskAction::WorldSkip).as_deref());
-            let mut state = vec![quiet(&words, 4.0), self.act("Skip", ActionStyle::default(), skip)];
+            let mut state = if crowded { Vec::new() } else { vec![quiet(&words, 4.0)] };
+            state.push(self.act("Skip", ActionStyle::default(), skip));
             if !phone {
                 let tip = "The editor is yours: Ai's typing ends, and it may not overwrite your change";
                 let take = Press::new(TAKE_OVER).tip(tip, None);
@@ -231,9 +237,10 @@ impl View<'_> {
             kit.words_line("Over a megabyte: read-only here.", true, TextAlign::Left),
             self.act("Open as page", goes, Press::new(AS_PAGE)),
         ];
-        let head = Node::row(self.px(8.0), Bias::CENTER, head)
+        let head = kit
+            .across(self.px(8.0), head)
             .outside(vec![Modifier::Width(width), Modifier::Padding(across, down, across, down)]);
-        let used = kit.line() + 2 * down;
+        let used = measure(&head, Constraints::up_to(width, INFINITY)).bounds.height;
         let room = (height - used).max(0);
         let lines = kotlin::lines(&self.worlds.editor_text);
         // Only what is in sight is laid out: the rest is the room it takes.

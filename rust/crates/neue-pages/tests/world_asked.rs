@@ -75,8 +75,13 @@ impl Played {
     fn worked(&mut self) {
         let until = Instant::now() + Duration::from_secs(20);
         self.on.window.settled();
-        while self.world(|world| world.running().is_some()) {
-            assert!(Instant::now() < until, "the run never ended");
+        // A run, or the catalogue and a document of the Library's, each read on a thread of its own.
+        let works = |own: &mut Self| {
+            own.world(|world| world.running().is_some() || world.library.reading.is_some())
+                || own.on.window.says("Reading the catalogue\u{2026}")
+        };
+        while works(self) {
+            assert!(Instant::now() < until, "it never ended: {:?}", self.on.window.said());
             std::thread::sleep(Duration::from_millis(2));
             self.on.window.settled();
         }

@@ -51,6 +51,11 @@ jobs:
         with:
           gradle-version: '8.14.3'
 
+      # Maven Central refuses so many callers: its files come from Google's mirror first, each held to Maven Central's own sum.
+      - name: Kotlin's packages, from the mirror and checked
+        working-directory: ${{ github.workspace }}
+        run: tools/rewrite/maven.sh || echo "::warning::the mirror did not give them all, so Gradle asks Maven Central"
+
       # The one version rust/rust-toolchain.toml pins, with the two Android targets, and cargo-ndk.
       - name: Install the pinned toolchain and cargo-ndk
         working-directory: rust

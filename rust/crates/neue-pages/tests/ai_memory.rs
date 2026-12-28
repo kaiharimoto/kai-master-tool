@@ -455,8 +455,23 @@ fn on_a_phone_lying_down_the_line_written_on_is_in_sight() {
     w.tap("ai:memory:edit");
     w.settled();
     let words = w.hands.page.press_at("ai:memory:text").expect("the words");
-    let foot = w.hands.page.press_at("ai:memory:close").expect("its foot");
-    assert!(words[3] - words[1] >= 40.0 && words[3] <= foot[1], "{words:?} over {foot:?}");
+    // Some lines of it, and not the one there was room for over the foot.
+    assert!(words[3] - words[1] >= 160.0, "{words:?}");
     let caret = w.hands.page.caret_place().expect("a caret");
     assert!(caret[1] >= words[1] && caret[1] + caret[3] <= words[3] + 1.0, "{caret:?} in {words:?}");
+    w.hands.brings(lying.0, lying.1, 1.0, "ai:memory:close");
+}
+
+/// B1314: a skill saved from here took away what Ai had made better in it since it was opened. Two changes to one piece of
+/// writing are not laid together: the later one is stopped, and said.
+#[test]
+fn a_skill_changed_since_it_was_opened_is_not_written_over() {
+    let path = "skills/tune-siding/SKILL.md";
+    let mut w = open(DESK, &[(path, "Look first.\n")], path);
+    edit(&mut w, "Look last.\n");
+    put(&w, path, "Look first, and twice.\n");
+    press(&mut w, "ai:memory:save");
+    assert_eq!(get(&w, path), "Look first, and twice.\n");
+    assert!(w.mentions("was changed since you opened it"), "{:?}", w.said());
+    assert!(w.has("ai:memory:text"), "what was typed is still there");
 }

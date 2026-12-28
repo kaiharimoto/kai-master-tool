@@ -9,6 +9,7 @@ use std::time::Duration;
 use crate::crews::hosted::Stopped;
 use neue_core::ai::agent_loop::{AgentEvent, AgentLoop, ModelBackend, Thrown, ToolRunner, TurnRequest};
 use neue_core::ai::chat::{ChatTurn, Role, ToolResult, ToolUse, Usage};
+use neue_core::ai::crew::crew_failure;
 use neue_core::ai::tool_spec::ToolSpec;
 use neue_core::json::Object;
 use neue_core::kotlin;
@@ -62,6 +63,8 @@ pub(crate) struct Came {
     pub measured: bool,
     /// Why it failed.
     pub failed: Option<String>,
+    /// The same with the typed reason in front ([`crew_failure::word`]), for code that reads what kind it is.
+    pub typed: String,
 }
 
 impl<'a> Asker<'a> {
@@ -121,7 +124,10 @@ impl<'a> Asker<'a> {
                     came.used = came.used.plus(&usage);
                     came.measured &= measured;
                 }
-                AgentEvent::Failed { message, .. } => came.failed = Some(message),
+                AgentEvent::Failed { message, auth, retryable, .. } => {
+                    came.typed = crew_failure::word(&message, auth, retryable);
+                    came.failed = Some(message);
+                }
                 AgentEvent::Done { usage, .. } => came.whole = Some(usage),
                 _ => {}
             }

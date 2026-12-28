@@ -28,6 +28,7 @@ import com.kaiharimoto.neue.kit.Label
 import com.kaiharimoto.neue.kit.Labelled
 import com.kaiharimoto.neue.kit.NuDialog
 import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.shootout.lyingDown
 import com.kaiharimoto.neue.theme.NuGrid
 
 /**
@@ -52,7 +53,8 @@ fun CourseMonitor(ai: AiState) {
         footer = { Action("Close", { m.open = false }) },
     ) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val wide = maxWidth >= 720.dp
+            // A phone lying down has the width for two and the height for one: under what is read, what is written had none (B1262).
+            val wide = maxWidth >= 720.dp || lyingDown(ai.h)
             if (wide) {
                 Row(Modifier.fillMaxWidth().heightIn(max = 620.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                     Column(Modifier.weight(1f)) { Reading(m) }

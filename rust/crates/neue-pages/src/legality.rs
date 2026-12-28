@@ -16,10 +16,11 @@ use neue_kit::text::Caret;
 use neue_kit::tokens::tokens;
 use skia_safe::textlayout::TextAlign;
 
-use crate::builder::{BuilderState, Selection, section_word};
+use crate::builder::{BuilderState, Form, Selection, section_word};
 use crate::desk::Input;
 use crate::menus::Ask;
 use crate::parts::{self, Writing, Wrote, figures};
+use crate::phone::PoolStop;
 use crate::prep::Prep;
 use crate::shell::{After, App, Dialog, Field, Stands};
 
@@ -165,7 +166,7 @@ impl Legality {
             let on = m == mode;
             kit.chosen_word(&words, on, on).pressing(Press::new(format!("{ON}{name}")))
         });
-        parts.push(Node::row(0, Bias::CENTER, modes.collect()));
+        parts.push(kit.across(0, modes.collect()));
         if mode == Mode::Day && app.android {
             parts.push(picked_day(kit, &app.settings().legal_as_of));
         } else if mode == Mode::Day {
@@ -342,6 +343,10 @@ impl Dialog for Legality {
             if let (Some(at), Some(card)) = (at, card) {
                 app.builder.selection = Some(Selection::InDeck(card, section, at));
             }
+        }
+        // On an upright phone whose pool covers the deck, the card shown would be under it (B1246).
+        if app.builder.form == (Form::Phone { tall: true }) && app.builder.prefs.dock == PoolStop::Full {
+            app.builder.dock_to(PoolStop::Half);
         }
         After::Closes
     }

@@ -44,6 +44,7 @@ fun NetBar(h: TableHost, duels: Duels, overlay: Boolean = false) {
         if (waiting == me && prefs.autoPass > 0) {
             delay(prefs.autoPass * 1000L)
             // An answer of their own on its way over a slow line is the answer.
+            // not ambient: only while an answer the player gave is on its way, and it draws nothing
             while (duels.network.asking) delay(250)
             if (duels.waitingFor == me) duels.answerWindow(respond = false)
         }

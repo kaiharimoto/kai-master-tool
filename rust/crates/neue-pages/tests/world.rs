@@ -23,6 +23,7 @@ use neue_core::world::desk::world_notices::NoticeKind;
 use neue_core::world::world::{AI, BoardKind, EventKind, World, YOU};
 use neue_core::world::world_codec;
 use neue_pages::builder::Form;
+use neue_pages::desk::Input;
 use neue_pages::pages::duel::duels::Duels;
 use neue_pages::prep::Prep;
 use neue_pages::shell::App;
@@ -364,6 +365,34 @@ fn a_run_that_cannot_begin_says_why_in_the_terminal() {
         assert_eq!(x.tool(app, "ratios", &Object::default(), YOU), none);
         assert_eq!(x.run(app, None, Some("1"), None, 1, YOU), none);
     });
+}
+
+/// Python allowed no longer while it runs: that run ends, and a script of the app's own goes on (B1336).
+#[test]
+fn python_forbidden_stops_what_runs_of_it() {
+    let mut w = made("Py off");
+    w.hands.app.update_settings(|s| s.world.python = true);
+    let forbids = |w: &mut Window| {
+        w.hands.dispatch(Input::Tick);
+        w.hands.app.update_settings(|s| s.world.python = false);
+        w.hands.dispatch(Input::Tick);
+    };
+    world(&mut w, |x, app| {
+        x.run(app, None, Some("let n = 0; for (let i = 0; i < 300000; i++) n += i; n"), None, 30, AI)
+    })
+    .expect("begun");
+    forbids(&mut w);
+    assert!(over(&mut w).expect("it ran").record.ok);
+    if python::find("").is_none() {
+        return;
+    }
+    w.hands.app.update_settings(|s| s.world.python = true);
+    world(&mut w, |x, app| x.run(app, None, Some("import time\nwhile True: time.sleep(0.05)"), Some("py"), 30, AI))
+        .expect("begun");
+    let at = std::time::Instant::now();
+    forbids(&mut w);
+    assert!(!over(&mut w).is_ok_and(|run| run.record.ok));
+    assert!(at.elapsed().as_secs() < 10, "it ran to its time");
 }
 
 #[test]

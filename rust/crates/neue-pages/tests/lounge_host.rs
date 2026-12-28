@@ -768,6 +768,20 @@ fn a_full_lounge_makes_room_and_takes_so_many_new_names_an_hour() {
     l.joins(24, "Eve");
 }
 
+/// The computer asleep, nobody could come back: a full Lounge gives no friend's place away for the night that went by.
+#[test]
+fn a_full_lounge_lets_nobody_go_for_the_time_it_slept() {
+    let mut l = Lounge::new();
+    (1..17).for_each(|n| drop(l.joins(n, &format!("G{n}"))));
+    l.with(|host, around| host.gone(1, around));
+    l.wait(10);
+    l.now.set(l.now.get() + 8 * 3_600_000);
+    assert_eq!(l.refusal(20, &hi("Ash", None)), "The Lounge is full");
+    l.wait(60);
+    l.joins(20, "Ash");
+    assert!(l.host.lounge.members.iter().all(|m| m.nick != "G1"));
+}
+
 /// What is said is one plain line, and nobody speaks as the table; whoever was kept under its name has a number after it.
 #[test]
 fn a_line_is_one_plain_line_and_the_tables_name_is_its_own() {
@@ -1551,4 +1565,67 @@ fn what_a_player_sets_for_their_own_screen_is_sent_to_nobody_else() {
     assert!([ASH, MIRA, KIM].into_iter().all(|who| l.took(who).is_empty()));
     l.does(ASH, vec![life(0, 7000)]);
     assert_eq!(l.last(ASH, update).waiting_for, Some(1), "and it holds");
+}
+
+/// B1289: a player's page says how much waits for them as they sit down, before there is a duel. It was refused, and the duel dealt
+/// asked them as it asks everybody; and whoever took a seat was asked as the one before them chose.
+#[test]
+fn how_much_waits_is_whoevers_who_sits_there() {
+    let chooses = |l: &mut Lounge, who: u64, windows: &str| {
+        l.took(who);
+        l.say(who, &LoungeWire::Table(Table { wire: Wire::SetWindows(SetWindows { windows: windows.into() }) }));
+        assert!(l.took(who).is_empty(), "nothing is said to it");
+    };
+    let mut l = Lounge::new();
+    let decks = l.table();
+    chooses(&mut l, MIRA, ALWAYS);
+    chooses(&mut l, MIRA, "a word of nobody's");
+    l.deals(&decks);
+    l.opens();
+    let asked = |l: &mut Lounge, to: i32| {
+        l.does(ASH, vec![life(0, to)]);
+        l.last(ASH, update).waiting_for
+    };
+    assert_eq!(asked(&mut l, 7000), Some(1), "every move waits for her");
+    l.does(MIRA, vec![DuelAction::Answer(Answer { seat: 1, respond: false })]);
+    // The seat is another's, who chose nothing.
+    l.say(MIRA, &LoungeWire::Enter(Enter { room: None }));
+    let (noa, _) = l.joins(KIM + 10, "Noa");
+    let room = l.room();
+    l.say(KIM + 10, &LoungeWire::Sit(Sit { seat: 1, room: Some(room) }));
+    assert_eq!(l.host.lounge.rooms[0].seats[1].member.as_ref(), Some(&noa));
+    assert_eq!(asked(&mut l, 6000), None);
+    // Back at it, her page says what she chose by now; one of an older app says nothing where that is the usual.
+    let room = l.room();
+    l.say(KIM + 10, &LoungeWire::Enter(Enter { room: None }));
+    l.say(MIRA, &LoungeWire::Sit(Sit { seat: 1, room: Some(room.clone()) }));
+    assert_eq!(asked(&mut l, 5000), None);
+    // Where she sits already, she sits down at nothing.
+    chooses(&mut l, MIRA, ALWAYS);
+    l.say(MIRA, &LoungeWire::Sit(Sit { seat: 1, room: Some(room) }));
+    assert_eq!(asked(&mut l, 4000), Some(1));
+}
+
+/// B1271: a duel's record is a file of its id's name, and two rooms may be dealt in one millisecond.
+#[test]
+fn rooms_dealt_at_once_have_a_duel_of_their_own_each() {
+    let mut l = Lounge::new();
+    let mut dealt = Vec::new();
+    for (name, two) in [("Den", [ASH, MIRA]), ("Loft", [KIM, LEE])] {
+        for who in two {
+            l.joins(who, &format!("{name} {who}"));
+        }
+        l.say(two[0], &LoungeWire::Create(Create { name: name.into() }));
+        let room = l.host.lounge.rooms.iter().find(|r| r.name == name).expect("made").id.clone();
+        l.say(two[1], &LoungeWire::Enter(Enter { room: Some(room.clone()) }));
+        for (who, seat) in two.into_iter().zip([0, 1]) {
+            l.say(who, &LoungeWire::Sit(Sit { seat, room: None }));
+        }
+        let decks = [l.deck(two[0], &deck(1)), l.deck(two[1], &deck(2))];
+        l.say(two[0], &LoungeWire::Ready(Ready { deck: decks[0].clone() }));
+        l.now.set(1_800_000_000_000);
+        l.say(two[1], &LoungeWire::Ready(Ready { deck: decks[1].clone() }));
+        dealt.push(l.host.duel(&room).expect("dealt").header.id.clone());
+    }
+    assert_eq!(dealt, ["lounge-1800000000001", "lounge-1800000000002"]);
 }

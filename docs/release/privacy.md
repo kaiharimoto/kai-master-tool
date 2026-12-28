@@ -85,16 +85,13 @@ page of 1 October stood, which was wrong on uninstalling, on Yugipedia and on Go
 **Whoever changes what the app sends anywhere writes the change to that page in the same work, here below. Only kai puts it up**: whatever is on `main` in
 `site/` is published.
 
-**True only once 1.3.7 (desktop) and 1.5.13 (Android) are out**: "every card's large picture, about 2 GB, if you say yes to it". 1.3.6 and 1.5.12, the
-newest on 25 December, begin without a yes. Take this paragraph out when both are released.
-
 Waiting for kai:
 
 1. The only contact is a public issue. A private address is needed (K13).
 2. Who is responsible, and the parts for the EU and the UK (K14); an age, if the page is to name one (K5).
 
 **Said since the first of these went up** (25 December, on kai's word): what the app asks for by itself "[doesn't] include your name or your deck lists, but YGOPRODeck can tell which
-cards you looked at". It is so in 1.3.6 and in what 1.3.7 is made from: the card list, small pictures by their card's number and one at a time, two public lists of Yugipedia's and GitHub's
+cards you looked at". It is so in 1.3.6 and in 1.3.7: the card list, small pictures by their card's number and one at a time, two public lists of Yugipedia's and GitHub's
 releases, each with the app's name and version or nothing. A new request that begins by itself makes that sentence be read again.
 
 **labrynth.info/privacy.html is a copy**, in kai's repository for that site (`privacy.html` on its `main`), of the same text word for word; only the link at its head differs, since the page
