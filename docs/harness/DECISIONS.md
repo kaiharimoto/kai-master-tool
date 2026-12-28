@@ -1838,3 +1838,6 @@ decisions are at the top of each section, each with its date (UTC).
   3. Ai asks before it changes a siding plan that already exists, and shows both plans side by side.
   4. The rule that holds Claude's improvement loop to fixes after seven days without feedback goes, but only once the morning report and the question list exist. Until then it stands.
   Order: after the switch, as the report has it: lint rules, the question tray, the goal record, the morning report, and with them 2, 3 and 4. None of it goes into a Kotlin release, and 1.3.8 is not held.
+- **28 December, 22:55 UTC. The release's run falls a third time on the same name in a test** (52401224682, Windows' lint). My mend of 22:30 changed the same line in another function of `neue-ai/tests/swarm.rs`, and I called it mended
+  without asking the lint again. r68a's commit has the right one. The next run begins only once the whole lint is green here on its very commit. That commit takes in the Rust work joined meanwhile; the Kotlin app in it is
+  7b06017fb5's to the letter, two test files apart.
