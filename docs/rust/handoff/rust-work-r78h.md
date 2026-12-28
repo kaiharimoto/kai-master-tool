@@ -551,10 +551,7 @@ card of the deck moves. Swiped out of the recent apps as Ai answered: gone from 
 the walk pressed before Android gave the new window its touches. It waits for them now. *The switch* (52365137947, Android 14, Kotlin 1.5.13 to 1.90.0): "Always", the shortcut on the home screen, the recent apps, the three permissions and the full phone
 hold. Not tried: sync's folder, since a phone's settings stand by topics now, and the old APK from the Files app, since Android asked whether the media's keeper may install. One red that was the script's: two notes of an Android library's about compiled
 code, which it counted as the old app's data. The script knows all three now, and no emulator has run it since.
-<<<<<<< HEAD
 
 **The key rehearsal of 28 December** (52367008552). Red twice, by the walk both times. *released-unsaved* expected 1.5.13 to have B1092's mend; it has not, and lost the deck's new name and the message, as 1.5.12 does. This code's own build kept all three
 in the same run. The walk goes by the version it begins with now. *always* on Android 13: Android's own question of an update stood over the app as it opened, and its Update was pressed for the app's. It is taken for one left by 1.5.7, which is not proved; it is
 put away first now. No emulator has run either since.
-=======
->>>>>>> origin/claude/lucid-franklin-yc4auk
