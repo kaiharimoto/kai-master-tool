@@ -523,7 +523,7 @@ impl Desk {
                         () if message.starts_with(held::REMOVED) => REMOVED,
                         () if *auth => REFUSED,
                         () if silent => SILENT,
-                        _ => FAILED,
+                        () => FAILED,
                     });
                 }
                 // The last thing it says to this cue, never an earlier one's.
