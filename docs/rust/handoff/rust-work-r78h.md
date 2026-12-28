@@ -312,7 +312,7 @@ installer's prompt stands over the app, which is paused and never stopped, so no
   as the conversation is next sent. Nothing says that no answer will come: the question stands alone, and is sent again by the person.
 - *The library:* a journal SQLite left is taken over with it (`adopt.rs`).
 - *The deck:* **a fault, mended in both.** Auto save writes 1.5 seconds after an edit. With Auto save off nothing was written, and the last edits were gone, where Home would
-  have saved them. Everything is kept now before the installer is asked (`Host::before_the_installer`, `NeueUpdates.beforeInstaller`). The releases before 1.5.13 have the fault.
+  have saved them. Everything is kept now before the installer is asked (`Host::before_the_installer`, `NeueUpdates.beforeInstaller`). The releases up to and with 1.5.13 have the fault: the mend is not in that tag, as was written here at first.
 
 Red on the lead's own 67f6facd0 and mended here: `how_an_export_ended_is_the_hosts_to_say`, two
 lines of which held words `asks.rs` no longer has.
@@ -330,7 +330,7 @@ branch's build nothing may be. Its first run is told of at the end of this note.
 **The rehearsal with work unsaved, first run (51842856616).** Both jobs stopped in the script, before the update was pressed, so it says nothing
 of either app yet: Ai's box was looked for by the words an empty field shows, and an empty field gives the tree no words. It is known now by being
 an empty field, and every line written is looked for on the screen before the next step. What to expect of it: from 1.5.12 the deck and the message are
-gone, as before 1.5.13; from this branch's build all three are there.
+gone, as up to 1.5.13; from this branch's build all three are there.
 
 **The two emulator scripts read for a "kept" that nothing looked at** (eleven points, all taken). In `switch-android-keeps.sh`: the old APK counts as
 refused only when Android says so; a screen that could not be read is never the last one read again; a folder is lent when Android has the grant
@@ -343,7 +343,7 @@ were tried on made-up answers; neither script has run on an emulator since.
 **The rehearsal with work unsaved, read** (run 51847462019 on 510aed848, Android 14, both jobs green; Auto save off, the app's own Update, Download, and
 Android's own button):
 
-| Half done as the update was pressed | From 1.5.12, as before 1.5.13 | From this branch's Kotlin |
+| Half done as the update was pressed | From 1.5.12, as up to 1.5.13 | From this branch's Kotlin |
 | --- | --- | --- |
 | The deck, renamed and not saved | The new name is gone; the cards are as they were | There, with its cards |
 | A message half written to Ai | Gone | There, on the disk and in Ai's box |
@@ -551,3 +551,7 @@ card of the deck moves. Swiped out of the recent apps as Ai answered: gone from 
 the walk pressed before Android gave the new window its touches. It waits for them now. *The switch* (52365137947, Android 14, Kotlin 1.5.13 to 1.90.0): "Always", the shortcut on the home screen, the recent apps, the three permissions and the full phone
 hold. Not tried: sync's folder, since a phone's settings stand by topics now, and the old APK from the Files app, since Android asked whether the media's keeper may install. One red that was the script's: two notes of an Android library's about compiled
 code, which it counted as the old app's data. The script knows all three now, and no emulator has run it since.
+
+**The key rehearsal of 28 December** (52367008552). Red twice, by the walk both times. *released-unsaved* expected 1.5.13 to have B1092's mend; it has not, and lost the deck's new name and the message, as 1.5.12 does. This code's own build kept all three
+in the same run. The walk goes by the version it begins with now. *always* on Android 13: Android's own question of an update stood over the app as it opened, and its Update was pressed for the app's. It is taken for one left by 1.5.7, which is not proved; it is
+put away first now. No emulator has run either since.
