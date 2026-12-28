@@ -147,9 +147,9 @@ impl Swarms {
 
     /// `undoKeep(…)`: a Keep's entries out again, if the store allows, and what was built on it said.
     fn undo_keep(&self, of: &Of<'_>) -> Result<String, String> {
-        let Some(book) = self.stored(&of.draft.deck) else { return Ok("The playbook cannot be read.".to_string()) };
-        let back = keep_apply::undo(&book, &of.standing.undo);
-        if let Err(err) = back.and_then(|back| self.0.sleep.save(&back)) {
+        let taken = self.taken_out(&of.draft.deck, |now| keep_apply::undo(now, &of.standing.undo));
+        let Some(taken) = taken else { return Ok("The playbook cannot be read.".to_string()) };
+        if let Err(err) = taken {
             // The held line keeps the undo it could not apply: a later Keep sees that its entries are still there.
             let why = format!("{} — could not undo cleanly: {err}", of.by.why);
             let by = Reversal {

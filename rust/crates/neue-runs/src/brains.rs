@@ -96,8 +96,8 @@ impl sleep::Home for Brains {
         brain_work::tuning(&self.wishes, deck).then_some(Learning::Tuning)
     }
 
-    fn save(&self, book: &Playbook) -> Result<(), String> {
-        brain_work::save(&self.wishes, &self.root, book)
+    fn save(&self, was: &Playbook, book: &Playbook) -> Result<bool, String> {
+        brain_work::save(&self.wishes, &self.root, was, book)
     }
 
     fn batches(&self, connection: &AiConnection, stop: &Stop) -> Option<Box<dyn Batches>> {

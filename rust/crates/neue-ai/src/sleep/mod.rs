@@ -71,12 +71,13 @@ pub trait Home: Send + Sync {
     fn measure(&self, deck: &str, stale: &[Play]) -> Vec<BrainCheck>;
     /// Whether a course study or Fine Tuning works on `deck` now.
     fn learning(&self, deck: &str) -> Option<Learning>;
-    /// `AiLearn.save(book)`: the playbook written, and in words beside it.
+    /// `AiLearn.save(book)`: the playbook written, and in words beside it, where it still reads as `was`, which `book` was
+    /// made from. False when another hand wrote it since: it is as that hand left it.
     ///
     /// # Errors
     ///
     /// It is as it was: why.
-    fn save(&self, book: &Playbook) -> Result<(), String>;
+    fn save(&self, was: &Playbook, book: &Playbook) -> Result<bool, String>;
     /// `batchesFor(connection)`: its batches, with the key kept for it ([`batches::of`]); none where its provider has none, or
     /// it has no key.
     fn batches(&self, connection: &AiConnection, stop: &Stop) -> Option<Box<dyn Batches>>;
@@ -124,6 +125,7 @@ impl Sight {
 }
 
 const UNREAD: &str = "This deck's brain could not be read.";
+const MOVED: &str = "The deck's brain changed while this was worked out: nothing was written. Try again.";
 const STOPPED: &str = "The sleep was stopped.";
 const NO_CONNECTION: &str = "Set up a connection first.";
 
@@ -168,8 +170,8 @@ impl Sleep {
     }
 
     /// `AiLearn.save(book)`, for what else writes a playbook whole.
-    pub(crate) fn save(&self, book: &Playbook) -> Result<(), String> {
-        self.0.home.save(book)
+    pub(crate) fn save(&self, was: &Playbook, book: &Playbook) -> Result<bool, String> {
+        self.0.home.save(was, book)
     }
 
     /// `sleeps(deck)`: its sleeps, newest first.
@@ -250,6 +252,7 @@ impl Sleep {
         }
         let o = record.ops.iter().find(|o| o.n == op).ok_or("That change is not in the sleep.")?;
         self.written_whole(deck)?;
+        let was = self.stores(deck)?;
         let sight = self.sight(deck).ok_or(UNREAD)?;
         let (view, items) = sight.read(&sight.view);
         let after = if keep {
@@ -259,6 +262,10 @@ impl Sleep {
         } else {
             return Err("Only a kept change can be undone.".to_string());
         };
+        // One change over several files: every one as it was when the change was worked out, or none is written.
+        if self.stores(deck)? != was {
+            return Err(MOVED.to_string());
+        }
         self.write(deck, &sight.view, &after)?;
         for o in record.ops.iter_mut().filter(|o| o.n == op) {
             o.status = if keep { KEPT } else { UNDONE }.to_string();
@@ -278,6 +285,20 @@ impl Sleep {
         Ok(())
     }
 
+    /// The stores a decision may write over, as each says now.
+    fn stores(&self, deck: &str) -> Result<Vec<Option<String>>, String> {
+        let guide = ai_memory::path(MemoryKind::Guide, Some(deck));
+        let paths = [
+            guide,
+            ledger::path(deck),
+            playbook::path(deck),
+            sleep::marks_path(deck),
+            sleep::archive_path(deck),
+            brain_checks::path(deck),
+        ];
+        paths.iter().map(|path| kept(&*self.0.files, path)).collect()
+    }
+
     /// What a decision changed of the brain, each store that did.
     fn write(&self, deck: &str, before: &BrainView, after: &BrainView) -> Result<(), String> {
         let files = &self.0.files;
@@ -293,7 +314,7 @@ impl Sleep {
             files.write(&ledger::path(deck), Some(&ledger::write(&after.ledger).map_err(|why| why.what)?))?;
         }
         if after.book != before.book {
-            self.0.home.save(&after.book)?;
+            self.0.home.save(&before.book, &after.book)?.then_some(()).ok_or(MOVED)?;
         }
         if after.marks != before.marks {
             files.write(&sleep::marks_path(deck), Some(&sleep::write_marks(&after.marks)?))?;
