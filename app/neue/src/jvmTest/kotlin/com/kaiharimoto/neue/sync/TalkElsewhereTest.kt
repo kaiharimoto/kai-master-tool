@@ -121,6 +121,7 @@ class TalkElsewhereTest {
         assertFailsWith<ChangedMeanwhile> { h.ai.saveByHand("SOUL.md", opened, "Be quick.\n\n- Short\n") }
         assertEquals(came, voice.readText())
         voice.delete()
+    }
 
     /**
      * What a sync puts in place while it goes on, before the pages are told: a presentation in the editor, a replay on the table and a
