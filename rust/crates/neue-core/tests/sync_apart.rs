@@ -1177,3 +1177,51 @@ fn an_older_deletion_met_while_the_list_with_the_change_is_away_takes_it_nowhere
         }
     }
 }
+
+/// A line of Ai's notes taken out and seen by both, and put back by one while the other, unseen, writes a line of its own: it is gone again,
+/// though it was put back on purpose. The first and the last thing the file was are both what the two came from (B901).
+#[test]
+#[ignore = "B901, for after the switch: which ancestor was made of which is not stored"]
+fn a_line_put_back_is_there() {
+    let mut gone = Vec::new();
+    for (more, desk_first) in [("", true), ("", false), ("- more\n", true), ("- more\n", false)] {
+        let (desk, tablet) = two(MEMORY, "- a\n- line\n");
+        desk.put(MEMORY, Some("- a\n"));
+        settled(&[&desk, &tablet]);
+        both(&desk, &tablet, MEMORY, Some(&format!("- a\n- line\n{more}")), Some("- a\n- tablet\n"));
+        carried(&[&desk, &tablet]);
+        if !desk_first {
+            tablet.sync().expect("a sync");
+        }
+        settled(&[&desk, &tablet]);
+        let held = desk.holds(MEMORY).expect("the file");
+        assert!(held.contains("- a\n") && held.contains("- tablet"), "{held}");
+        if !held.contains("- line") {
+            gone.push((more, desk_first));
+        }
+    }
+    assert!(gone.is_empty(), "{gone:?}");
+}
+
+/// The other way round: a line written, seen by the other, and taken out again so that the file is just as before. It is back where the
+/// other wrote in the file meanwhile: what names a version is what is in it, and the two are one. Nothing is lost by it (B901).
+#[test]
+#[ignore = "B901, for after the switch: which ancestor was made of which is not stored"]
+fn a_line_taken_out_again_stays_out() {
+    let mut back = Vec::new();
+    for (more, desk_first) in [("", true), ("", false), ("- more\n", true), ("- more\n", false)] {
+        let (desk, tablet) = two(MEMORY, "- a\n");
+        desk.put(MEMORY, Some("- a\n- line\n"));
+        settled(&[&desk, &tablet]);
+        both(&desk, &tablet, MEMORY, Some(&format!("- a\n{more}")), Some("- a\n- line\n- tablet\n"));
+        carried(&[&desk, &tablet]);
+        if !desk_first {
+            tablet.sync().expect("a sync");
+        }
+        settled(&[&desk, &tablet]);
+        if desk.holds(MEMORY).expect("the file").contains("- line") {
+            back.push((more, desk_first));
+        }
+    }
+    assert!(back.is_empty(), "{back:?}");
+}

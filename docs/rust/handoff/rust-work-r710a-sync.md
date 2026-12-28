@@ -513,3 +513,12 @@ A batch is worth no more than a moment's work: its lines wait for its last flush
   Rust, 0 wrong. The two fleet plays (rkr and krk) were stopped at the pause, with 0 wrong in the rounds they had played.
   Not run: the whole suites, Android.
 - **Next**: reviewer A's word on B909; a long fleet play on this head; the line that came back once in `ai/MEMORY.md`; B908.
+
+## Mixed devices (28 December)
+
+- `two_years.py` has `--stays` (a device stays on the release before), `--clock 3:-1500` (a wrong clock, in minutes), `--stops n` (killed in
+  the middle of some syncs) and `--trace` (what each agreed and listed around every sync, for a round that went wrong).
+- **The line that came back in `ai/MEMORY.md`** is found: B901's row. It was taken out again so that the file was byte for byte as before the
+  line, and another device had seen the line and written in the file meanwhile. In 8,192 orders of that round it came back in no other case.
+- **A deck deleted on one device is back whole**, seen once with 1.3.7 beside: a second device edited it unseen of a first deletion; its edit
+  stands and is sent anew; a third, which had taken the first sending, deletes it, and does not know the second. Nothing is lost.

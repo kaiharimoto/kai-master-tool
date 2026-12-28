@@ -3,7 +3,7 @@
 
     two_years.py <folder> --home <a folder Kotlin wrote> --classpath <file> --rust <test program> --cut <librename-cut.so>
                  [--devices rk,kk,rkr] [--minutes 60] [--seed 1] [--late] [--before] [--older <file>] [--one-name <n>]
-                 [--full <n> [--full-place]] [--restore]
+                 [--full <n> [--full-place]] [--restore] [--stays] [--clock <n:minutes>] [--stops <n>] [--trace]
 
 The devices are fortnight.py's own (FortnightDevice, and its twin in Rust), a letter each: k for Kotlin's app, r for one switched to
 Rust's after its first sync, and o for a Kotlin app of the release before (--older, its class path), which is brought up to the others'
@@ -27,6 +27,11 @@ that disk too. It wants root, for the disk.
 With --restore one of the devices makes a backup before every other round, and puts it back after it: to its end, or it is closed or
 killed on the way or a moment after, and opened again. The others may write meanwhile. What it holds then is of the backup or as it was,
 nothing of it is half there or gone, and all of the backup where the restore ended; and that is what it wrote, by the rules of any round.
+
+With --stays an o is never brought up to the others', and what goes wrong beside it is as wrong as anything: for a release that has B900's
+mend. With --clock the device of that number has a clock that is so many minutes ahead, or behind (3:-1500); more than one, by commas. With
+--stops the device of that number is killed in the middle of some of its syncs, and opened again. With --trace what every device agreed and
+listed around each sync is kept beside the log, for each round that went wrong.
 
 After each round everything arrives, all sync until there is no more to say, and it is asked that all hold the same, and of every
 thing touched: what the last to know of it wrote is there, nothing that was written over or deleted is back, no version of a deck
@@ -138,6 +143,8 @@ class Copy(Device):
             subprocess.Popen([sys.executable, f"{HERE}/one_name.py", f"{base}/{self.name}/disk", self.data], start_new_session=True)
             while not os.path.ismount(self.data):
                 time.sleep(0.1)
+        self.offset = dict((int(a), int(b)) for a, b in (one.split(":") for one in args.clock.split(",") if one)).get(n + 1, 0) * MINUTE
+        self.stops = args.stops == n + 1
         self.full = args.full == n + 1
         if self.full:
             self.disk = f"{base}/{self.name}/xdg"
@@ -311,7 +318,8 @@ class Years:
         self.times = {"k": [], "r": []}
         self.told = {"at once": 0, "during a sync": 0, "refused for a while": 0, "decks gone whole": 0, "taken back": 0, "edits": 0, "renamed in capitals": 0, "beside one in capitals": 0,
                      "days with a full disk": 0, "done on it": 0, "refused on it": 0, "opened on it": 0, "not opened on it": 0,
-                     "put back": 0, "put back to the end": 0, "things put back": 0}
+                     "killed in a sync": 0, "put back": 0, "put back to the end": 0, "things put back": 0}
+        self.step = 0
         # How long a restore takes, by whose app it is.
         self.takes = {}
         self.refusals = {}
@@ -432,7 +440,8 @@ class Years:
 
     def edit(self, d, about, files=False):
         kind, which = about
-        r, now, token = self.r, self.now, self.token()
+        # An entry has the time of the clock of the device it is written on.
+        r, now, token = self.r, self.now + d.offset, self.token()
         if files and kind in ("deck", "web", "settings", "prep"):
             kind = "learned"
         if kind in ("learned", "shared"):
@@ -578,7 +587,7 @@ class Years:
             else:
                 doc = written.load(held)
                 every = written.of(doc)
-                every.append(written.worded(written.named(every[0], token, self.now + self.tokens), f"Made up {token}", self.now))
+                every.append(written.worded(written.named(every[0], token, self.now + other.offset + self.tokens), f"Made up {token}", self.now + other.offset))
                 held = written.save(doc)
             other.write(written.path, held, self.now)
             other.book[written.path] = held
@@ -590,12 +599,26 @@ class Years:
 
     # ---- syncs
 
+    def traces(self, d, when):
+        if not self.args.trace:
+            return
+        self.step += 1
+        to = f"{self.base}/trace/{self.step:04}-{d.name}-{when}"
+        os.makedirs(to)
+        for name in ("state.json", "taken.jsonl", "lists.txt", "library.txt"):
+            if os.path.exists(f"{d.data}/sync/{name}"):
+                shutil.copy(f"{d.data}/sync/{name}", to)
+        for name in os.listdir(f"{d.place}/devices") if os.path.isdir(f"{d.place}/devices") else []:
+            shutil.copy(f"{d.place}/devices/{name}", f"{to}/list-{name}")
+
     def syncs(self, some, settling, during=False):
         """`some` of the devices at the same moment. What each came to, by the counts it says."""
         self.now += 1000
         for d in some:
             if self.cloud:
                 self.cloud.passes(d, settling)
+        for d in some:
+            self.traces(d, "before")
         for d in some:
             d.tells(self.now, "sync")
         if len(some) > 1 or self.cloud and not settling:
@@ -609,12 +632,29 @@ class Years:
                 self.told["during a sync"] += 1
         out = []
         for d in some:
+            if d.stops and not settling and self.r.random() < 0.4:
+                # What is measured of its syncs says where the middle is.
+                took = self.times[d.engine[0]][-20:] or [1.0]
+                time.sleep(max(0, self.r.random() * 1.1 * statistics.median(took) - (time.monotonic() - d.began)))
+                d.proc.kill()
+                d.proc.wait()
+                d.start(d.engine, self.now)
+                d.last = None
+                d.restamped(self.now)
+                self.told["killed in a sync"] += 1
+                self.say(f"  {d.name} is killed as it syncs")
+                self.traces(d, "killed")
+                out.append([0] * 5)
+                if self.cloud:
+                    self.cloud.passes(d, settling)
+                continue
             said = d.answer("sync")
             if said is None:
                 raise Fault(f"{d.name} ({d.engine}) ended in a sync")
             self.times[d.engine[0]].append(time.monotonic() - d.began)
             d.restamped(self.now)
             self.say(f"  {d.name} syncs {said.get('counts')} {said.get('problem') or ''}")
+            self.traces(d, "after")
             if said.get("problem"):
                 # What another device said is there has not come yet, or not whole; or another was writing just then.
                 if settling:
@@ -822,10 +862,14 @@ class Years:
         self.times = {"k": [], "r": []}
         middle = (time.monotonic() + until) / 2
         while time.monotonic() < until:
-            if "o" in self.letters and not self.updated and time.monotonic() > middle:
+            if "o" in self.letters and not self.args.stays and not self.updated and time.monotonic() > middle:
                 self.updates()
             self.rounds += 1
+            wrong = len(self.wrong)
+            shutil.rmtree(f"{self.base}/trace", ignore_errors=True)
             self.round()
+            if len(self.wrong) > wrong and os.path.isdir(f"{self.base}/trace"):
+                os.rename(f"{self.base}/trace", f"{self.base}/trace-{self.rounds}")
         for d in self.devices:
             unread = d.do(self.now, "reads")
             if unread:
@@ -954,6 +998,10 @@ def main():
     p.add_argument("--full", type=int, default=0, help="the device, from 1, whose disk is full for a day in every other round")
     p.add_argument("--full-place", action="store_true", help="its copy of the synced folder lies on that disk too")
     p.add_argument("--restore", action="store_true", help="a device puts a backup back after every other round, and is closed or killed on the way")
+    p.add_argument("--stays", action="store_true", help="an o is never brought up to the others', and nothing is counted apart for it")
+    p.add_argument("--clock", default="", help="a device's number and how many minutes its clock is ahead: 1:300,3:-1500")
+    p.add_argument("--stops", type=int, default=0, help="the device, from 1, that is killed in the middle of some of its syncs")
+    p.add_argument("--trace", action="store_true", help="what was agreed and listed around each sync is kept, for each round that went wrong")
     args = p.parse_args()
     if args.full_place and not (args.full and args.late):
         p.error("--full-place wants --full and --late")
@@ -970,7 +1018,7 @@ def main():
     wrong = 0
     for letters in every:
         global BEFORE
-        BEFORE = args.before and "k" in letters or "o" in letters
+        BEFORE = args.before and "k" in letters or "o" in letters and not args.stays
         play = Years(args, home, letters, args.seed)
         try:
             play.play(time.monotonic() + args.minutes * 60 / len(every))
