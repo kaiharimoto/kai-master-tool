@@ -37,7 +37,7 @@ impl Window for Switched {
         window::put(&mut self.app.borrow_mut(), came, was, self.now.get())
     }
     fn put_decks(&self, decks: Vec<DeckCame>) -> Result<Vec<Option<Put>>, SyncError> {
-        Ok(window::put_decks(&self.app.borrow(), &decks, self.now.get()))
+        Ok(window::put_decks(&mut self.app.borrow_mut(), &decks, self.now.get()))
     }
     fn copy(&self, deck: SyncedDeck, from: &str) -> Result<(), SyncError> {
         window::copy(&self.app.borrow(), &deck, from, self.now.get())

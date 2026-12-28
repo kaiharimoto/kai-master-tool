@@ -433,7 +433,7 @@ class ArtLibrary(
         val url = card.imageUrl?.takeIf(::isAddress) ?: run { markMissing(id); inFlight -= id; changed(); return null }
         try {
             pace.withLock {
-                val wait = lastStart + MIN_INTERVAL_MS - System.currentTimeMillis()
+                val wait = (lastStart + MIN_INTERVAL_MS - System.currentTimeMillis()).coerceAtMost(MIN_INTERVAL_MS)
                 if (wait > 0) delay(wait)
                 lastStart = System.currentTimeMillis()
             }

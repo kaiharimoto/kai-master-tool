@@ -160,7 +160,7 @@ class SyncRefusalTest {
     }
 
     /**
-     * B909: decks go in the library some together, ahead of their turn. The sync ends before it, at a file that is missing from the place:
+     * B1281: decks go in the library some together, ahead of their turn. The sync ends before it, at a file that is missing from the place:
      * what is here came from the other device all the same, and is no edit made here.
      */
     @Test

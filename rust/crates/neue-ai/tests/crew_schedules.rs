@@ -281,3 +281,29 @@ fn a_scheduled_runs_report_is_owed_past_the_apps_end() {
         old.stop(&run);
     }
 }
+
+/// A deck deleted (B1304): a crew started on it alone is known for it, and this desk's schedules of such are paused; one on every
+/// deck goes on, and so does another desk's.
+#[test]
+fn a_schedule_on_a_deck_that_is_gone_is_paused() {
+    let room = Room::new();
+    let on = |deck: &str| run_profile::preset(run_profile::STUDY, ASK, Some(deck), Some("web-1"));
+    let its = Schedule { profile: on("lamps"), ..schedule(&room, "its", None) };
+    let all = [
+        its.clone(),
+        Schedule { profile: on("ponds"), ..schedule(&room, "beside", None) },
+        Schedule {
+            profile: run_profile::preset(run_profile::FREE_HAND, ASK, None, None),
+            ..schedule(&room, "every", None)
+        },
+        Schedule { profile: on("lamps"), ..schedule(&room, "theirs", Some("desk-2")) },
+    ];
+    put(&room, &all, &[&its]);
+    let schedules = room.crews.schedules();
+    assert_eq!((schedules.loses_deck("reeds"), schedules.loses_deck("lamps")), (Ok(false), Ok(true)));
+    let paused: Vec<String> = schedules.read().into_iter().filter(|s| s.paused).map(|s| s.id).collect();
+    assert_eq!(paused, ["its"]);
+    room.crews.begin("s-lamps", &on("lamps")).expect("begun");
+    room.crews.begin("s-every", &all[2].profile).expect("begun");
+    assert_eq!((room.crews.studying("lamps"), room.crews.studying("ponds")), (vec!["s-lamps".to_string()], Vec::new()));
+}

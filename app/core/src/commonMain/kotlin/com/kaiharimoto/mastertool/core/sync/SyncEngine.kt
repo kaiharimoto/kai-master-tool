@@ -242,7 +242,6 @@ class SyncEngine(
             fun plain(path: String) = InboundPath.guideDeck(path) == null
             val out = LinkedHashMap<String, ByteArray>()
             val into = LinkedHashMap<String, ByteArray>()
-            val versions = HashMap<String, Version>()
             var sends = 0L
             var comes = 0L
             for (step in steps) runCatching {
@@ -257,14 +256,16 @@ class SyncEngine(
                         val bytes = fetch(step.version)
                         comes += bytes.size
                         if (comes <= AHEAD_BYTES) into[step.path] = bytes
-                        versions[step.path] = step.version
                         readAhead[step.version.hash] = bytes
                     }
                     else -> Unit
                 }
             }.onFailure { if (it is CancellationException) throw it }
             if (out.isNotEmpty()) store.ahead(out)
-            if (into.isNotEmpty()) local.coming(into, versions)
+            val here = if (into.isEmpty()) emptySet() else local.coming(into)
+            // Said now, for this sync may end before their turn: changed again where they came from, each would be taken for an edit made
+            // here, and a copy of it kept beside the newer one.
+            for (step in steps) if (step is SyncPlan.Step.Take && step.path in here && !step.republish) local.took(step.path, step.version)
         }
 
         /**
@@ -482,7 +483,8 @@ class SyncEngine(
 
         private const val OWN_CUT = "This device's own list did not arrive whole from where you sync, so nothing was synced. It is read again at the next sync."
 
-        private val NAME = Regex("\"name\":(\"(?:[^\"\\\\]|\\\\.)*\")")
+        // `*+` gives nothing back: with `*` Java goes a call deeper for each sign, and a very long name ended the sync there (B1284).
+        private val NAME = Regex("\"name\":(\"(?:[^\"\\\\]|\\\\.)*+\")")
 
         /** What is said of another device's list that does not read: whose it is, where its beginning still says so, and what cures it. */
         private fun unread(name: String, bytes: ByteArray): String {

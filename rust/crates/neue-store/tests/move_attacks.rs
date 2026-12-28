@@ -436,6 +436,12 @@ fn a_library_a_write_was_cut_off_in_stands_and_is_opened_as_it_was() {
     let library = neue_store::again(&to).expect("opened");
     assert_eq!(decks::all(&library).unwrap()[0].entry.name, "First");
     assert_eq!(neue_store::print(&to), Some(print));
+    // It waits for the disk as the one that went did: sync counts on what it is told is kept (B1264).
+    let waits = |library: &Connection| {
+        ["synchronous", "fullfsync"].map(|of| library.pragma_query_value(None, of, |row| row.get::<_, i64>(0)).unwrap())
+    };
+    assert_eq!(waits(&library), [3, 1]);
+    assert_eq!(waits(&library), waits(&neue_store::open(&to).unwrap()));
     drop(library);
     let file = back.path().join(check::DATABASE);
     let whole = fs::read(&file).unwrap();

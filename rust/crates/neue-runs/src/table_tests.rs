@@ -30,7 +30,7 @@ use crate::tools_tests::{heard, press, results, waits};
 const MINE: &str = "Paper Lantern";
 const ITS: &str = "Tin Whistle";
 
-fn code(seat: i32, i: i32) -> i32 {
+pub fn code(seat: i32, i: i32) -> i32 {
     900_000_100 + 100 * seat + i
 }
 

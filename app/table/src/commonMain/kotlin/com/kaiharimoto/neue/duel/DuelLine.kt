@@ -26,6 +26,12 @@ class DuelLine(private val d: Duels) {
         if (waits == null) d.lineAsks = !text.isNullOrBlank() && asksOfDeck(text)
     }
 
+    /** The table was left: a line that waited at it is made at no other. */
+    fun left() {
+        waits = null
+        d.lineAsks = false
+    }
+
     /** What is in the guest's Deck was told: the line that waited for it is run. */
     fun deckCame() {
         val text = waits?.takeIf { d.network.deckTold } ?: return

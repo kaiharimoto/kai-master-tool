@@ -184,10 +184,10 @@ interface SyncLocal {
     suspend fun apply(path: String, bytes: ByteArray?): Boolean
 
     /**
-     * What is about to be [apply]'d, by path, and which version each is: a help as [SyncStore.ahead] is. What is put in its place at once is
-     * agreed from then on, as its version says: this sync may end before its turn (B909).
+     * What is about to be [apply]'d, by path: a help as [SyncStore.ahead] is. Answers those that are in their place already, before
+     * their turn: they came, whatever becomes of the rest of this sync ([took]).
      */
-    suspend fun coming(files: Map<String, ByteArray>, versions: Map<String, Version>) {}
+    suspend fun coming(files: Map<String, ByteArray>): Set<String> = emptySet()
 
     /** A guide may have changed while its remote blob was downloading. File owners check under their write lock. */
     suspend fun applyGuide(path: String, bytes: ByteArray?, expectedHash: String?): Boolean {

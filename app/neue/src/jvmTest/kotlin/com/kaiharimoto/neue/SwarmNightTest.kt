@@ -7,6 +7,7 @@ import com.kaiharimoto.mastertool.core.ai.swarm.PlanAdmit
 import com.kaiharimoto.mastertool.core.ai.swarm.RouteStep
 import com.kaiharimoto.mastertool.core.model.Deck
 import com.kaiharimoto.mastertool.core.prefs.AiConnection
+import com.kaiharimoto.neue.ai.shutDown
 import com.kaiharimoto.neue.ai.swarm.SwarmScheduler
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
@@ -32,7 +33,7 @@ class SwarmNightTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     /** A campaign over one made-up provider with no credit left, or none once it was [planned]; [second], one after it that answers. */
-    private inner class Bed(second: Boolean = false, private val planned: Boolean = false, private val asks: (Bed) -> Unit = {}) : AutoCloseable {
+    private inner class Bed(second: Boolean = false, private val planned: Boolean = false, private val units: (Bed) -> Unit = {}, private val asks: (Bed) -> Unit = {}) : AutoCloseable {
         val asked = AtomicInteger()
 
         /** "Nothing more.", after a moment. */
@@ -56,7 +57,8 @@ class SwarmNightTest {
                 ex.close()
             }
             createContext("/second/") { ex ->
-                ex.requestBody.readBytes()
+                val body = ex.requestBody.readBytes().decodeToString()
+                if (PlanAdmit.TOOL !in body) units(this@Bed)
                 nothing(ex)
             }
             start()
@@ -145,6 +147,32 @@ class SwarmNightTest {
             b.step()
             assertTrue(b.log.any { it.why.startsWith("no plan this cycle") }, b.log.toString())
             assertEquals(0, b.count(CampaignKinds.PLANNED))
+        }
+    }
+
+    /** Ai turned off under a unit, or its connection removed: its work is not done, and it goes on from its draft (B1335). */
+    @Test
+    fun aUnitCutOffAsAiGoesOffIsQueuedAgain() = runBlocking {
+        val ways = listOf<Pair<String, (Bed) -> Unit>>(
+            "off" to { b -> b.h.neue.update { it.copy(ai = it.ai.copy(enabled = false)) } },
+            "removed" to { b -> b.h.neue.update { p -> p.copy(ai = p.ai.copy(connections = p.ai.connections.filter { it.id != "n" })) } },
+            "all stopped" to { b ->
+                runBlocking(Dispatchers.Main) {
+                    b.h.neue.update { it.copy(ai = it.ai.copy(enabled = false)) }
+                    b.h.ai.shutDown()
+                    // On again before the campaign looks.
+                    b.h.neue.update { it.copy(ai = it.ai.copy(enabled = true)) }
+                }
+            },
+        )
+        for ((way, does) in ways) {
+            val once = AtomicInteger()
+            Bed(second = true, units = { if (once.getAndIncrement() == 0) does(it) else Thread.sleep(1_000) }).use { b ->
+                b.step()
+                val left = b.h.swarm.campaigns.view(b.c.id)
+                assertEquals(0, b.count(CampaignKinds.UNIT_ENDED), "$way: ${b.log}")
+                assertTrue(b.log.any { it.kind == CampaignKinds.UNIT_BEGAN } && left.running.isEmpty() && left.queued.isNotEmpty(), way)
+            }
         }
     }
 

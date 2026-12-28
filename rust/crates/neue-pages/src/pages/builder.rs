@@ -6,6 +6,7 @@ use std::borrow::Cow;
 use crate::effects::asks;
 use neue_core::input::back_chain::{BackFlags, Unwind};
 use neue_core::input::desk_shortcuts::{DeskAction, DeskContext};
+use neue_core::layout::pane_budget::{Holds, Panes};
 use neue_core::model::unknown_card;
 use neue_kit::kit::{ActionStyle, Kit, Role};
 use neue_kit::layout::{Bias, INFINITY, Modifier, Node};
@@ -65,8 +66,8 @@ const LEAST: f32 = 540.0;
 const SWITCH: f32 = 208.0;
 /// A phone's bar has Undo and Redo of its own from this many dp up.
 const PHONE_UNDO: f32 = 316.0;
-/// The least of a phone's bar that the deck's name keeps, in dp.
-const NAME_LEAST: f32 = 64.0;
+/// The least of a phone's bar that the deck's name keeps, in dp at the letters' own size: three of them and the dots.
+const NAME_LEAST: f32 = 34.0;
 
 impl Page for Builder {
     fn id(&self) -> PageId {
@@ -101,6 +102,11 @@ impl Page for Builder {
             groups: app.scrolled(GROUPS_SCROLL),
             row: app.scrolled(builder::ACROSS),
         });
+        // The soft keyboard over the page's foot: what is typed in the pool and in the groups stands clear of it, and the deck
+        // keeps its room, or its cards would jump (`imePadding` of the pool, its dock and the groups).
+        let ends = app.builder.zen.window.get().1 as i32 - room.top - room.height;
+        let typed = app.builder.form.touch() && self.field(app).is_some();
+        app.builder.covered.set(if typed { (app.ime - ends).clamp(0, room.height) } else { 0 });
         let docked = |size| ai::panel::draw(kit, app, size, ai::panel::Place::Column);
         builder::body(kit, &app.builder, &app.faces, (room.width, room.height), &docked)
     }
@@ -327,6 +333,13 @@ impl Page for Builder {
         name.or(state.filling.field()).or_else(|| state.search_focused.then_some(state.query.as_str()))
     }
 
+    fn typing_over<'a>(&'a self, app: &'a App) -> Option<Cow<'a, str>> {
+        let state = &app.builder;
+        let own = self.writing.as_ref().map(|writing| writing.name.as_str());
+        let filter = || state.filling.written().map(|name| Cow::from(format!("{FILTER}{name}")));
+        own.map(Cow::from).or_else(filter).or(state.search_focused.then_some(Cow::from(SEARCH)))
+    }
+
     fn menu(&mut self, app: &mut App, drawn: &Drawn<'_>, name: &str, at: (f32, f32)) -> Outcome {
         if let Some(id) = name.strip_prefix(drafting::ROW).or_else(|| name.strip_prefix(drafting::SQUARE)) {
             app.menu = drafting::menu(app, id, at);
@@ -420,6 +433,7 @@ impl Page for Builder {
                 app.builder.bring_pool();
                 return Outcome::done();
             }
+            DeskAction::ToggleInspector if card_for_ai(app) => return Outcome::done(),
             DeskAction::AdvancedSearch => {
                 app.go(PageId::Builder, Some(STUDIO.into()));
                 return Outcome::done();
@@ -787,7 +801,8 @@ fn phone_bar(kit: &Kit, app: &App, writing: Option<&Writing>, room: f32) -> Node
     let mut items = vec![Node::column(0, Bias::START, vec![named, under]).weighted(1.0, true)];
     // Before the deck's name has no room, the guide gives way: Decks has it too.
     let left = room * kit.density * kit.text_scale.max(1.0);
-    let taken = kit.width_of("Guide", Role::Text) + kit.px(NAME_LEAST + grid.phone_gutter as f32);
+    let taken = kit.width_of("Guide", Role::Text)
+        + kit.px((grid.unit * 4 + grid.phone_gutter) as f32 + NAME_LEAST * kit.text_scale.max(1.0));
     if left >= taken as f32 {
         items.push(guide(kit, app));
     }
@@ -804,4 +819,18 @@ fn to_the_search(app: &mut App) {
         app.go(PageId::Builder, None);
     }
     app.builder.focus_search();
+}
+
+/// The side column's key where Ai has its place beside the deck: Ai is put away and the card's column comes
+/// (`TOGGLE_INSPECTOR`). Whether it was so.
+fn card_for_ai(app: &mut App) -> bool {
+    let beside = |budget: &Panes| budget.holds == Holds::Ai && !budget.column_layer;
+    let there = app.page() == PageId::Builder
+        && ai::hands::open(app)
+        && app.builder.frame().is_some_and(|frame| beside(&frame.budget));
+    if there {
+        ai::hands::set_open(app, false);
+        app.builder.prefs.inspector_visible = true;
+    }
+    there
 }

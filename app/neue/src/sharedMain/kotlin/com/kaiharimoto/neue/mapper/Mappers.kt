@@ -51,6 +51,7 @@ import com.kaiharimoto.neue.platform.UnreadableFile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -630,9 +631,10 @@ class Mappers(private val effectsDir: File) {
     /** A deck deleted: its mapper folder goes with it, `train/` too. */
     fun forgetDeck(id: String) {
         scope.launch {
+            // Ended first, and never by [stop], which keeps what it mapped: the folder would be back (B1352).
+            if (running?.deckId == id) job?.run { stopping = true; cancelAndJoin() }
             work.withLock { withContext(Dispatchers.IO) { File(effectsDir, MapperPaths.deck(id)).deleteRecursively() } }
             if (deckId == id) {
-                if (running?.deckId == id) stop()
                 deckId = null
                 sides = emptyMap()
                 presets = MapperPresets()

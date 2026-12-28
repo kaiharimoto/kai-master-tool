@@ -87,7 +87,7 @@ impl Window for Device {
         window::put(&mut self.app.borrow_mut(), came, was, now())
     }
     fn put_decks(&self, decks: Vec<DeckCame>) -> Result<Vec<Option<Put>>, SyncError> {
-        Ok(window::put_decks(&self.app.borrow(), &decks, now()))
+        Ok(window::put_decks(&mut self.app.borrow_mut(), &decks, now()))
     }
     fn copy(&self, deck: SyncedDeck, from: &str) -> Result<(), SyncError> {
         window::copy(&self.app.borrow(), &deck, from, now())
@@ -686,6 +686,62 @@ fn what_came_in_a_sync_that_was_cut_off_is_not_taken_for_an_edit_made_here() {
         }
     }
     panic!("it never ends");
+}
+
+/// The same in a folder of this computer, where decks are put in the library before their turn: a sync that ends at a file the place
+/// has lost, before the turn of any deck, has them here all the same.
+#[test]
+fn decks_put_in_place_before_their_turn_are_not_taken_for_edits_made_here() {
+    let pair = Pair::new();
+    let place = pair.place();
+    assert!(place.near());
+    let edit = |to: &str| {
+        for id in ["a", "b", "c"] {
+            pair.desk.deck(id, &format!("{id} {to}"), &[i32::try_from(to.len()).expect("few")]);
+        }
+    };
+    edit("one");
+    pair.desk.write("ai/MEMORY.md", "- One.\n");
+    pair.settle();
+    edit("second");
+    pair.desk.write("ai/MEMORY.md", "- Two.\n");
+    pair.sync(&pair.desk);
+    let blob = pair.folder.path().join(format!("NeueMasterTool/{BLOBS}/{}", neue_core::sync::sha256::hex(b"- Two.\n")));
+    std::fs::remove_file(&blob).unwrap_or_else(|why| panic!("{}: {why}", blob.display()));
+    assert!(pair.phone.sync(&place).is_err(), "it stops at the file that is gone");
+    pair.phone.restart();
+    assert_eq!(pair.phone.decks(), ["a second", "b second", "c second"], "and has the decks");
+    edit("third time");
+    pair.sync(&pair.desk);
+    // The desk sends again what the place lost.
+    pair.desk.write("ai/MEMORY.md", "- Three.\n");
+    pair.sync(&pair.desk);
+    assert_eq!(pair.sync(&pair.phone).copies, 0, "{:?}", pair.phone.decks());
+}
+
+/// A newer app's deck with a field this one does not know, put in the library before its turn in a sync that then ended, is not said to
+/// be here as it came: the next sync sent what this app holds of it over the newer app's.
+#[test]
+fn a_newer_apps_deck_put_in_place_before_its_turn_is_never_sent_back_poorer() {
+    use neue_core::sync::sha256;
+    let pair = Pair::new();
+    pair.desk.deck("a", "First", &[1]);
+    pair.desk.write("ai/MEMORY.md", "- One.\n");
+    pair.settle();
+    let whole = r#"{"name":"Newer","main":[1,2],"extra":[],"side":[],"notes":"","future":{"made":"up"}}"#;
+    newer(&pair, &[("ai/MEMORY.md", "- Two.\n"), ("decks/d.json", whole)]);
+    let lost = format!("{BLOBS}/{}", sha256::hex(b"- Two.\n"));
+    let blob = pair.folder.path().join(format!("NeueMasterTool/{lost}"));
+    std::fs::remove_file(&blob).unwrap_or_else(|why| panic!("{}: {why}", blob.display()));
+    assert!(pair.phone.sync(&pair.place()).is_err(), "it stops at the file that is gone");
+    pair.phone.restart();
+    assert!(pair.phone.decks().contains(&"Newer".to_string()), "and has the deck: {:?}", pair.phone.decks());
+    pair.place().write(&lost, b"- Two.\n").expect("sent again");
+    pair.sync(&pair.phone);
+    let said = said(&pair, "decks/d.json");
+    assert!(said.contains_key("rs-newer") && said.len() > 1, "the phone tells of it too: {said:?}");
+    let sent = sha256::hex(whole.as_bytes());
+    assert!(said.values().all(|hash| hash.as_deref() == Some(sent.as_str())), "{sent}: {said:?}");
 }
 
 /// So it is where the next sync ends with the library marked and nothing written down yet, and the one after it.
@@ -2410,6 +2466,94 @@ fn what_cannot_be_written_down_as_deleted_is_not_deleted() {
     assert_eq!((pair.phone.decks(), pair.desk.decks()), (vec!["Fern".to_string()], vec!["Fern".to_string()]));
 }
 
+/// A deck left for a new one, changed on the other device meanwhile, and brought back by Undo: it comes as it is now, or the next
+/// save would write the older one over the other device's work (B1331).
+#[test]
+fn undo_brings_back_a_deck_that_came_meanwhile_as_it_came() {
+    for at_once in [false, true] {
+        let pair = Pair::new();
+        pair.desk.deck("a", "Moss", &[1, 2]);
+        pair.settle();
+        {
+            let app = &mut *pair.phone.app.borrow_mut();
+            assert!(crate::library::load(app, "a"));
+            let next = Deck { main: vec![CardId(2)], ..Deck::default() };
+            app.builder.set_cards(next, "One out.");
+            app.builder.take_back();
+            app.builder.dirty = false;
+            app.builder.new_deck();
+        }
+        pair.desk.deck("a", "Moss, longer", &[1, 2, 3]);
+        if at_once {
+            // More than one comes, in one step of the library.
+            pair.desk.deck("b", "Reed", &[4]);
+        }
+        pair.sync(&pair.desk);
+        pair.sync(&pair.phone);
+        let app = &mut *pair.phone.app.borrow_mut();
+        app.builder.undo();
+        assert_eq!((app.builder.name.as_str(), app.builder.deck.main.len()), ("Moss, longer", 3));
+        crate::library::save_builder(app).expect("saved");
+        let kept = decks::by_id(app.library.as_deref().expect("a library"), "a").expect("read").expect("there");
+        assert_eq!((kept.entry.name.as_str(), kept.entry.deck.main.len()), ("Moss, longer", 3));
+        // Its steps of before are of a deck that is no more, and Redo still goes to the new one.
+        assert!(!app.builder.history.can_undo());
+        app.builder.redo();
+        assert_eq!(app.builder.deck_id, None);
+    }
+}
+
+/// A deck left for a new one and deleted meanwhile, here or on the other device, comes back by Undo as a deck of its own, never
+/// saved: under its old id the next save would bring it back on every device (B1348).
+#[test]
+fn undo_does_not_bring_back_a_deleted_deck_under_its_id() {
+    for elsewhere in [false, true] {
+        let pair = Pair::new();
+        pair.desk.deck("a", "Moss", &[1, 2]);
+        pair.desk.deck("b", "Reed", &[3]);
+        pair.settle();
+        {
+            let app = &mut *pair.phone.app.borrow_mut();
+            assert!(crate::library::load(app, "a"));
+            app.builder.new_deck();
+            if !elsewhere {
+                crate::library::delete(app, "a").expect("deleted");
+            }
+        }
+        if elsewhere {
+            pair.desk.drop_deck("a");
+            pair.sync(&pair.desk);
+        }
+        pair.sync(&pair.phone);
+        {
+            let app = &mut *pair.phone.app.borrow_mut();
+            app.builder.undo();
+            assert_eq!((app.builder.deck_id.as_deref(), app.builder.name.as_str()), (None, "Moss"));
+            assert_eq!((app.builder.deck.main.len(), app.builder.dirty), (2, true));
+            crate::library::save_builder(app).expect("saved");
+            assert_ne!(app.builder.deck_id.as_deref(), Some("a"));
+        }
+        pair.settle();
+        for device in [&pair.desk, &pair.phone] {
+            let app = device.app.borrow();
+            assert!(decks::by_id(app.library.as_deref().expect("a library"), "a").expect("read").is_none());
+        }
+    }
+}
+
+/// The last deck deleted leaves a new one on the builder, and its Undo is no other.
+#[test]
+fn the_last_deck_deleted_comes_back_by_undo_as_one_never_saved() {
+    let pair = Pair::new();
+    pair.desk.deck("a", "Moss", &[1, 2]);
+    let app = &mut *pair.desk.app.borrow_mut();
+    assert!(crate::library::load(app, "a"));
+    crate::library::delete(app, "a").expect("deleted");
+    assert!(app.builder.deck.main.is_empty());
+    app.builder.take_back();
+    assert_eq!((app.builder.deck_id.as_deref(), app.builder.deck.main.len()), (None, 2));
+}
+
 /// B1285: the app ended as it was deleting, with a web and a note gone and a script not. It opens, and the person puts both back, each with the
 /// time it had: they stay, and the script goes.
 #[test]
@@ -2460,7 +2604,7 @@ fn what_was_put_back_after_the_app_opened_stays_whatever_its_time() {
     }
 }
 
-/// B909: decks go in the library some together, ahead of their turn. The sync ends before it, at a file that is missing from the place: what
+/// B1281: decks go in the library some together, ahead of their turn. The sync ends before it, at a file that is missing from the place: what
 /// is here came from the other device all the same, and is no edit made here.
 #[test]
 fn a_deck_that_is_here_ahead_of_its_turn_as_a_sync_ends_came_from_elsewhere() {

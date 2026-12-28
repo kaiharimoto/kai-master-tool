@@ -461,29 +461,34 @@ impl<'a> Items<'a> {
     }
 
     /// Those of `files` that are decks put in the library in one step: each is looked at as its turn comes, and is there then.
-    fn place_decks(&self, files: &[(String, Version, Vec<u8>)]) {
-        let decks = files.iter().filter_map(|(path, version, bytes)| {
+    /// The paths of those that are there.
+    fn place_decks(&self, files: &[(String, Vec<u8>)]) -> Vec<String> {
+        let decks = files.iter().filter_map(|(path, bytes)| {
             let id = paths::safe(path).and_then(synced_deck::id_of)?;
             Some((
-                (path, version, sha256::hex(bytes)),
+                path,
+                sha256::hex(bytes),
                 DeckCame { id: id.to_string(), deck: window::deck_of(bytes)?, was: self.was(path) },
             ))
         });
-        let (came, decks): (Vec<_>, Vec<_>) = decks.unzip();
+        let (came, decks): (Vec<_>, Vec<_>) = decks.map(|(path, hash, deck)| ((path, hash), deck)).unzip();
+        let mut here = Vec::new();
         if decks.is_empty() {
-            return;
+            return here;
         }
         // What went wrong is met as each has its turn.
-        for ((path, version, hash), put) in came.into_iter().zip(self.window.put_decks(decks).unwrap_or_default()) {
+        for ((path, hash), put) in came.into_iter().zip(self.window.put_decks(decks).unwrap_or_default()) {
             if let Some(put) = put {
                 self.change("decks");
-                // It is here from now on, whether or not this sync comes to its turn (B909).
-                if !put.beside && put.held.as_ref() == Some(&hash) {
-                    self.took(path, version);
+                // One held otherwise than it came waits for its turn, which keeps it whole on the shelf: said to be here before that, it
+                // would go back as this app holds it, over a newer app's.
+                if put.held.as_ref() == Some(&hash) {
+                    here.push(path.clone());
                 }
                 self.decks.borrow_mut().insert(path.clone(), (hash, put));
             }
         }
+        here
     }
 
     fn other(&self, at: &str, clear: bool) -> Result<bool, SyncError> {
@@ -758,10 +763,10 @@ impl SyncLocal for Items<'_> {
         }
     }
 
-    fn coming(&self, files: Vec<(String, Version, Vec<u8>)>) {
-        self.place_decks(&files);
+    fn coming(&self, files: Vec<(String, Vec<u8>)>) -> Vec<String> {
+        let here = self.place_decks(&files);
         // Only what has a place here, with nothing in its way; the rest is looked at as its turn comes.
-        let files = files.into_iter().filter_map(|(path, _, bytes)| {
+        let files = files.into_iter().filter_map(|(path, bytes)| {
             let at = place(&path, self.window.windows())?;
             let free = matches!(self.root.no_place(&at, false), Ok(false));
             (free && matches!(self.names.other(&self.root, &at, false), Ok(false))).then_some((at, bytes))
@@ -769,12 +774,15 @@ impl SyncLocal for Items<'_> {
         let mut files: Vec<(String, Vec<u8>)> = files.collect();
         let files = files.iter_mut().map(|(at, bytes)| (at.as_str(), std::mem::take(bytes)));
         self.together.borrow_mut().ahead(files);
+        here
     }
 
     fn settle(&self) {
         self.together.borrow_mut().settle();
         let told = self.told.take();
         if let Some(over) = self.agrees.borrow().as_ref().filter(|_| !told.is_empty()) {
+            // Every test of a sync asks it: a power cut in between would have it said here, and gone.
+            debug_assert!(!self.together.borrow().owes(), "written down before its folder was waited for");
             memory::took(&self.root, over, told);
         }
     }

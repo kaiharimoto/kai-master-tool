@@ -26,7 +26,9 @@ import com.kaiharimoto.mastertool.core.sync.Was
 import com.kaiharimoto.mastertool.core.web.DeckWeb
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.Note
+import com.kaiharimoto.neue.swarmLoses
 import com.kaiharimoto.neue.ai.GuideArtwork
+import com.kaiharimoto.neue.ai.losesDeck
 import com.kaiharimoto.neue.duel.Duels
 import com.kaiharimoto.neue.platform.FolderNames
 import com.kaiharimoto.neue.platform.Platform
@@ -233,10 +235,13 @@ class NeueSyncLocal internal constructor(
         if (d == null) {
             h.deps.deckRepository.delete(id)
             // What another device deletes ends its study here too (B342).
+            h.ai.losesDeck(id)
             h.ai.courses.deckGone(id)
             if (h.playbookSeriesStarted) h.playbookSeries.deckGone(id)
+            h.swarmLoses(id)
             // A guide of it on this device's site is not taken down by a sync: the person is told that it is up (B678).
             h.site.deletedElsewhere(id)
+            h.builder.goneBehind(id)
             // Open here, it stays: what the person sees is not taken from under them, and a change to it keeps it (B1038).
             // Said last: what is up on the site is said in Settings as well.
             if (h.builder.deckId == id) h.neue.note = Note("“${h.builder.deckName}” was deleted on another device. It is still open here: change it, and the deck is kept, though not its guide or its playbook.")
@@ -246,6 +251,7 @@ class NeueSyncLocal internal constructor(
         val stored = h.deps.deckRepository.save(id, d.name, d.deck, d.extended, d.notes)
         stands(path, Sha256.hex(SyncedDeck.of(stored).bytes()))
         h.webs.came(stored)
+        h.builder.cameElsewhere(stored)
         if (h.builder.arrived(stored, before)) return true
         // Edited while it was written: the person's stays here, and what came is kept beside it.
         copy(d, "another device")
@@ -428,8 +434,8 @@ class NeueSyncLocal internal constructor(
 
     private val beside = WholeBatch()
 
-    override suspend fun coming(files: Map<String, ByteArray>, versions: Map<String, Version>) {
-        placeDecks(files, versions)
+    override suspend fun coming(files: Map<String, ByteArray>): Set<String> {
+        val here = placeDecks(files)
         beside.ahead(
             files.mapNotNull { (path, bytes) ->
                 val target = file(path)?.takeIf { InboundPath.safe(path) != null && takes(path, bytes) } ?: return@mapNotNull null
@@ -440,6 +446,7 @@ class NeueSyncLocal internal constructor(
         // Conversations are marked as come from elsewhere before they are here, so that an end in between leaves none that is not.
         val talks = files.keys.filter { it.startsWith("ai/sessions/") && it.endsWith(".json") && it.count { c -> c == '/' } == 2 }.map { it.substringAfterLast('/').removeSuffix(".json") }
         if (talks.isNotEmpty() && h.ai.crews.here) arrived += h.ai.crews.reviews.arrived(talks)
+        return here
     }
 
     /** Decks put in the library as they were [coming], each with what it was made of. */
@@ -447,35 +454,34 @@ class NeueSyncLocal internal constructor(
 
     /**
      * The decks of [files] put in the library in one step. The one on the builder, and one that is not what the sync found, are [put]'s to
-     * look at, and so is each where the step fails.
+     * look at, and so is each where the step fails. Answers the paths of those that are there.
      */
-    private suspend fun placeDecks(files: Map<String, ByteArray>, versions: Map<String, Version>) {
-        val found = stood ?: return
+    private suspend fun placeDecks(files: Map<String, ByteArray>): Set<String> {
+        val found = stood ?: return emptySet()
         val decks = files.mapNotNull { (path, bytes) ->
             val id = SyncedDeck.idOf(path)?.takeIf { it != h.builder.deckId && takes(path, bytes) } ?: return@mapNotNull null
             SyncedDeck.read(bytes)?.let { DeckRepository.ToSave(id, it.name, it.deck, it.extended, it.notes) }
         }
-        if (decks.isEmpty()) return
+        if (decks.isEmpty()) return emptySet()
         val was = found.toMap()
         val saved = runCatching {
             h.deps.deckRepository.saveAll(decks) { d, here ->
                 h.builder.deckId != d.id && was[SyncedDeck.path(d.id)] == here?.let { Sha256.hex(SyncedDeck.of(it).bytes()) }
             }
-        }.onFailure { if (it is CancellationException) throw it }.getOrNull() ?: return
+        }.onFailure { if (it is CancellationException) throw it }.getOrNull() ?: return emptySet()
         withContext(Dispatchers.Main) {
             for (deck in saved.filterNotNull()) {
                 val path = SyncedDeck.path(deck.entry.id)
-                val hash = Sha256.hex(SyncedDeck.of(deck).bytes())
-                stands(path, hash)
-                // It is here from now on, whether or not this sync comes to its turn (B909).
-                versions[path]?.takeIf { it.hash == hash }?.let { took(path, it) }
+                stands(path, Sha256.hex(SyncedDeck.of(deck).bytes()))
                 h.webs.came(deck)
+                h.builder.cameElsewhere(deck)
                 placed[path] = files.getValue(path)
                 // Opened as it was written: the builder has what came, or, edited already, the two are kept beside each other.
                 if (!h.builder.arrived(deck, h.builder.stands())) SyncedDeck.read(files.getValue(path))?.let { copy(it, "another device") }
             }
         }
         if (saved.any { it != null }) changed += "decks"
+        return saved.filterNotNull().mapTo(HashSet()) { SyncedDeck.path(it.entry.id) }
     }
 
     /** Conversations of this sync that are marked as come from elsewhere already. */

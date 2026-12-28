@@ -772,7 +772,7 @@ impl Pass<'_> {
                     if fits(&mut came, &bytes)
                         && (rule == ConflictRule::Merge || sync_merges::reads(path, rule, &bytes))
                     {
-                        into.push((path.clone(), version.clone(), bytes.clone()));
+                        into.push((path.clone(), bytes.clone()));
                     }
                     self.read.borrow_mut().insert(version.hash.clone(), bytes);
                 }
@@ -783,7 +783,16 @@ impl Pass<'_> {
             self.engine.store.ahead(out);
         }
         if !into.is_empty() {
-            self.engine.local.coming(into);
+            let here = self.engine.local.coming(into);
+            // Said now, for this sync may end before their turn: changed again where they came from, each would be taken for an edit made
+            // here, and a copy of it kept beside the newer one.
+            for step in steps {
+                if let Step::Take { path, version, republish: false } = step
+                    && here.contains(path)
+                {
+                    self.engine.local.took(path, version);
+                }
+            }
         }
     }
 
