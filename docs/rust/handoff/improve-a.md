@@ -221,3 +221,9 @@ r67c, 15:42: **yes** to B1281 in both apps (`5194871b90`, `14debb0a38`).
 **26 December, 17:54.** B909 on `rust-work/r710a-sync` (`cc856c753`, `f6bfe9a18`) is the fault of B1281, mended twice: told to the lead. B1357 has a line, marked. Next, after 20:00 UTC and on the lead's word: the whole difference since 1.3.7, read for one thing, what a stored document of the one looks like to the other.
 
 **26 December, 17:56. Paused on the lead's word, until they write after Monday 28 December, 18:00 UTC.** Nothing is half done here and nothing runs. Next, when told: the difference of 1.3.8 since 1.3.7, read for what a stored document of the one looks like to the other, both ways. Open: B1357's line in both drafts is marked `if joined`; whether B909 is left out as B1281 again, and one line in Kotlin's `placeDecks` (tell of a deck only where it is held as it came), wait for the lead; r713 writes B1362.
+
+**28 December, 18:57.** Going on for 1.3.8 on the lead's word, with `9f0c2c703` as the line. Not merged here: this branch holds work for after the switch, which conflicts.
+1. Stored documents, 1.3.7 and 1.3.8, both ways: **yes**. No schema step, no field added or changed in a synced document. Combos recorded by 1.3.8 were played by 1.3.7's reader (`ComboKeptTest`): every line 1.3.8 writes is read.
+2. The drafts are held to the code; four lines and a summary in plain words are new.
+3. 1.3.7's update window was drawn with the page: it shows the text's own marks, so the summary has none.
+Then: stop and wait.
