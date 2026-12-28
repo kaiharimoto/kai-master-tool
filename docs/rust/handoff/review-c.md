@@ -305,5 +305,6 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
 - **Kotlin whole on `9f0c2c703`** hung in `PageFixtureTest.aLibraryKept`: its script deleted a deck by `runBlocking` on the window's own
   thread, which `deckGone` asks for since B1304. The app launches it, and is right. `tests/decks_script.patch` mends the script: with it, on
   `096000226`, that class, `LoungeMatchFlowTest`, `BackupRoundTripTest`, `KeptBeforeAnotherTest` and `WaysBackTest` pass (75 tests).
-  No other test was found that waits so. Whole again, with `:core`, from 20:36 UTC on.
+  No other test was found that waits so.
+  Whole again on `3209ba2d2`, to its end: `:core` 5,635 tests and `:neue` 1,765, none fell, one of each left out.
 - **B1370** (`f97e2e709`, `aa8b11ad9`, `f9a4bdd8c`; then `0529869fa`, `3b359cc5d`, `45b08d43c`) and **B1374** (`d919e7b22`): agreed to, by reading.
