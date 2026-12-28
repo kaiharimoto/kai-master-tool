@@ -11,7 +11,6 @@ use super::campaign_log::UnitView;
 use super::failover::{self, Out};
 use crate::ai::crew::crew_failure;
 use crate::ai::take;
-use crate::ai::web::one_line;
 use crate::kotlin;
 use crate::kotlin::regex::Regex;
 
@@ -149,14 +148,6 @@ pub const COULD_NOT_START: &str = "The unit could not start";
 #[must_use]
 pub fn pauses(failure: &str) -> bool {
     failure.starts_with(COULD_NOT_START) || matches!(status(failure), Some(400 | 404))
-}
-
-/// `CampaignDecisions.pausedNote(campaign, connection, failure)`: what the person is told as the last connection that could do its
-/// units' work refused them.
-#[must_use]
-pub fn paused_note(campaign: &str, connection: &str, failure: &str) -> String {
-    let why = one_line::of(failure, 160, true);
-    format!("{campaign} is paused, since no connection is left for its work: {connection} refused it ({why}).")
 }
 
 /// `MAX_BACKOFF_MS`.

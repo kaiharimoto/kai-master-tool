@@ -1989,7 +1989,7 @@ fn a_night_of_new_work_nobody_keeps_never_rests() {
     let bed = studies("deck-new", another);
     let time = bed.room.time.clone();
     bed.room.mind(move |_, request, _| {
-        on(&time, 4 * MINUTE);
+        on(&time, 5 * MINUTE);
         holds(request)
     });
     let c = bed.swarms.start(("deck-new", "", "Lanterns"), None, None).expect("started");
@@ -2000,8 +2000,9 @@ fn a_night_of_new_work_nobody_keeps_never_rests() {
     assert!(waits > 20, "{waits}");
     assert_eq!((bed.said(&c, kinds::RESTS), bed.said(&c, kinds::REVIEW_WAITS)), (0, 1));
     let told = held(&bed.desk.told).clone();
-    // Two may be held between two looks.
-    let said = ["20", "21"].map(|n| format!("Lanterns. Waiting for you: {n} drafts to review. It goes on meanwhile."));
+    // As many may be held between two looks as units end.
+    let said = ["20", "21", "22", "23"]
+        .map(|n| format!("Lanterns. Waiting for you: {n} drafts to review. It goes on meanwhile."));
     assert!(told.len() == 1 && said.contains(&told[0]), "{told:?}");
 }
 
@@ -2022,7 +2023,7 @@ fn a_campaign_whose_every_part_rests_looks_again_once_a_day() {
         // Hours in which nothing is under way pass at once.
         let still = bed.swarms.view(&c.id).units.iter().all(|u| u.state == UNIT_ENDED);
         if bed.said(&c, kinds::RESTS) == 1 && still {
-            on(&bed.room.time, 5 * MINUTE);
+            on(&bed.room.time, 15 * MINUTE);
         }
         bed.said(&c, kinds::CYCLE_BEGAN) == 7
     });

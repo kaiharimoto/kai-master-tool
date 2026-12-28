@@ -33,8 +33,6 @@ pub const WORDS: f64 = 0.5;
 pub const FAILED_MS: i64 = 60 * 60_000;
 /// `Rests.SHOWN`: how many of a part's drafts a unit is shown.
 pub const SHOWN: usize = 40;
-/// `Rests.NO_PLAN`.
-pub const NO_PLAN: &str = "no plan this cycle: every part rests";
 /// `Rests.SO`: what follows a part's own words in the line that says it rests.
 pub const SO: &str = ": its last units brought nothing new";
 /// `Rests.DAY_MS`: how often a part is looked at again where every part rests, once the first look brought nothing.
@@ -292,7 +290,7 @@ pub fn shown(part: &str, log: &[CampaignEntry], drafts: &[Draft], known: &dyn Fn
 }
 
 /// `Rests.WAKE`: what takes a part up again, as the person is told it.
-pub const WAKE: &str = "A mark, a Keep, another version of the deck or Go on takes it up again";
+const WAKE: &str = "A mark, a Keep, another version of the deck or Go on takes it up again";
 
 /// `Rests.page(state, held, log)`: what a campaign in `state` says beside it: the drafts that wait ([`for_review`]), and the parts
 /// that rest and what wakes one.
