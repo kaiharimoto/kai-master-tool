@@ -71,6 +71,12 @@ const BOUNDS = /many new guests|keeps no more guests|lounge is full|table's own|
 
 const numbers = (of, into) => { for (const [n] of of.matchAll(/\d{9}/g)) if (+n >= first && +n < first + MANY) into.add(+n); };
 
+// Whether something is being typed into: Compose lays a field of the browser's over its own, in a tree of its own.
+const writes = () => {
+  const has = root => [...root.querySelectorAll('*')].some(e => e.matches('input, textarea') || (e.shadowRoot && has(e.shadowRoot)));
+  return has(document);
+};
+
 class Friend {
   constructor(called) { Object.assign(this, { called, told: new Set(), asked: new Set(), shown: new Set(), sockets: [], reached: true, away: false, says: {}, wrong: [], refused: [], words: 0, met: [], lines: [], log: [], texts: [], knocks: 0 }); }
 
@@ -224,8 +230,10 @@ class Friend {
   async plays(line) {
     await this.shuts();
     await this.page.keyboard.press('/');
-    // Kotlin's box takes a moment to open, and what is typed before that is the table's keys.
-    await wait(this.kotlin ? 500 : 60);
+    // Kotlin's box takes a moment to open, longer on a busy computer, and what is typed before that is the table's keys: the page
+    // has a field of the browser's own once it stands.
+    if (this.kotlin) { for (const end = Date.now() + 5000; Date.now() < end && !(await this.page.evaluate(writes)); ) await wait(50); await wait(200); }
+    else await wait(60);
     await this.page.keyboard.type(line);
     await this.page.keyboard.press('Enter');
     await wait(this.kotlin ? 300 : 60);
