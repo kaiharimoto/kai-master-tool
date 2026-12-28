@@ -380,17 +380,33 @@ class Presentations(
             val o = open
             if (o != null) {
                 val fresh = all.firstOrNull { it.id == o.id }
-                if (fresh != null && fresh.updatedAt > o.updatedAt && pending?.id != o.id && o.id !in owed) {
-                    history.clear()
-                    open = fresh
-                    revision++
-                    if (fresh.slide(slideId) == null) slideId = fresh.slides.firstOrNull()?.id
-                    selection = emptySet()
-                    editingText = null
-                }
+                if (fresh != null && fresh.updatedAt > o.updatedAt && pending?.id != o.id && o.id !in owed) follows(fresh)
             }
             loaded = true
         }
+    }
+
+    /** [fresh] in the editor, in place of what it was made of. */
+    private fun follows(fresh: Presentation) {
+        history.clear()
+        open = fresh
+        revision++
+        if (fresh.slide(slideId) == null) slideId = fresh.slides.firstOrNull()?.id
+        selection = emptySet()
+        editingText = null
+    }
+
+    /**
+     * Presentation [id] as another device saved it, about to be put in its file: in the editor from now on where it is open there. A
+     * sync goes on for a while after, and an edit made meanwhile was written over it. False while an edit made here is not written yet.
+     */
+    internal fun cameElsewhere(id: String, text: String): Boolean {
+        if (pending?.id == id || id in owed) return false
+        val here = open?.id == id
+        val fresh = read(text, id) ?: return !here
+        library = library.map { if (it.id == id) fresh else it }
+        if (here) follows(fresh)
+        return true
     }
 
     /** [bytes], a backup's entry [name], as the presentation it is, where a restore put just them in its file; null where it is none of these. */

@@ -466,6 +466,7 @@ class Duels(val store: DuelStore) {
     var libraryOpen by replayer::libraryOpen
     fun refused(): Set<Int> = replayer.refused()
     fun loadReplays() = replayer.loadReplays()
+    fun replayCame(id: String, text: String) = replayer.cameElsewhere(id, text)
     fun saveReplay(name: String) = replayer.saveReplay(name)
     val keepRefusal: String? get() = replayer.keepRefusal
     fun reviewRefusal(record: DuelRecord): String? = replayer.reviewRefusal(record)

@@ -264,6 +264,20 @@ class DuelReplays(private val d: Duels) {
         if (r.kept) d.scope.launch { writeReplay(r.id, record) }
     }
 
+    /**
+     * Replay [id] as another device saved it, about to be put in its file: on the table from now on where it is open there, so that the
+     * next step or note goes into it. False while an edit made here is not written yet.
+     */
+    fun cameElsewhere(id: String, text: String): Boolean {
+        val r = replay?.takeIf { it.kept && it.id == id } ?: return true
+        // When it was saved is no part of what was edited.
+        fun said(record: DuelRecord) = DuelCodec.encode(record.copy(saved = 0))
+        if (d.store.readNow(fileOf(id))?.let(DuelCodec::decode)?.let(::said) != said(r.record)) return false
+        val fresh = DuelCodec.decode(text) ?: return false
+        replay = r.copy(record = fresh, at = r.at.coerceIn(0, fresh.entries.size), playing = 0)
+        return true
+    }
+
     /** Actions done on the table while a replay is open go into it where it stands. */
     fun insert(actions: List<DuelAction>, seat: Int?): Boolean {
         val r = replay ?: return false

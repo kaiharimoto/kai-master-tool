@@ -239,7 +239,29 @@ class Worlds(val dir: File) {
         open?.let { w ->
             desk.load(root(w))
             apps.reload()
+            // An app's code in the editor is of the version it was read at.
+            if (!edited && !typing) showFile(editorPath)
         }
+    }
+
+    /**
+     * What another device wrote in the open world is about to be put in [path], of the worlds' folder: its record is the one this
+     * device writes on from, and the file in the editor is shown as it came. False while either holds what its file does not.
+     */
+    internal fun cameElsewhere(path: String, text: String): Boolean {
+        val w = open?.takeIf { path.startsWith("${it.id}/") } ?: return true
+        val own = path.removePrefix("${w.id}/")
+        if (own == "world.json") {
+            val fresh = WorldCodec.decode(text)?.takeIf { it.id == w.id } ?: return false
+            if (WorldCodec.decode(runCatching { File(root(w), own).readText() }.getOrNull()) != w) return false
+            open = fresh
+            list = list.map { if (it.id == w.id) fresh else it }
+            return true
+        }
+        if (own.removePrefix("files/") != editorPath?.let(WorldPaths::safe) || !own.startsWith("files/")) return true
+        if (edited || typing) return false
+        editorText = text
+        return true
     }
 
     /** A new world, opened. The file in the editor is saved first ([keepEditor]); it throws where that cannot be. */
