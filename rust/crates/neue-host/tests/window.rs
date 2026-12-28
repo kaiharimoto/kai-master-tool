@@ -507,7 +507,7 @@ fn a_save_waits_for_a_backup_that_is_put_back() {
     drop(held);
     let since = Instant::now();
     while host.app.builder.dirty {
-        assert!(since.elapsed() < Duration::from_secs(60), "it was never saved");
+        assert!(since.elapsed() < Duration::from_mins(1), "it was never saved");
         std::thread::sleep(Duration::from_millis(20));
         host.dispatch(Input::Tick);
         host.tick();
