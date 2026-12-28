@@ -41,6 +41,7 @@ If you sync, and one of your devices is older than 1.3.7 (computer) or 1.5.13 (p
 - The last siding plan of a deck from the old web tool can be deleted. It came back before.
 - Until the card pool is there, Neue says that a deck isn't checked yet, and no longer that it has forty issues.
 - A number in a deck that the card list doesn't know can be opened, moved and taken out. Before, you couldn't press it. It may be a new card, or a wrong number in the file.
+- A card you drop on a new deck right after its first change lands there. Before, it could go nowhere, without a word.
 - The Forbidden & Limited Lists are read again after your clock ran ahead. Before, an old one could stay in use without a word.
 - After your clock ran ahead, the card list is fetched again and your drills are due again. Before, both could wait until the wrong date came.
 - You can open another deck in Shootout while Ai sits its exam. Ai is asked about the right deck, and a hand you erase stays erased.
@@ -57,6 +58,8 @@ If you sync, and one of your devices is older than 1.3.7 (computer) or 1.5.13 (p
 - **Keep a combo again if a step in it is on the other player's card, or if the player in the second seat kept it and life points change in it.** Such a step could stop the combo or move another card, and the second player's life points went to the wrong side. Those kept from now on are right; the old ones stay as they are.
 - Two combos Ai keeps in one answer are both kept. Before, the second could take the first's place.
 - With both players on *Every move waits*, a Pass no longer asks the other player again, without end. In a game between two devices, the one that opened the table needs this version.
+- A move the other player has answered with *Respond* or *Pass* can be taken back, once they allow it. Before, that was refused even when they allowed it.
+- On a slow line, a move you press twice is made once. Before, a second press could draw a second card.
 - *Say the moves aloud* reads the other player's moves. It did nothing before.
 - A guest at a game for two, or in the Lounge, sees what is left in their own Deck when they open it, by name and never in its order. In a game between two devices, both need this version.
 - In the Lounge you see when the other player is away or has left. A friend is asked before a deck is deleted, and can build one on a phone.
@@ -93,6 +96,7 @@ If you sync, and one of your devices is older than 1.3.7 (computer) or 1.5.13 (p
 - An answer that takes longer than ten minutes is no longer cut off while its words still come, so a slow model on your own computer can finish.
 - When a conversation is too long for its model, Neue says how to go on: *Start fresh with a summary*.
 - When a provider is busy, breaks off or has no credit left, Neue says it in plain words and what to do. An answer that broke off after it had begun isn't asked for again by itself, since you would pay for it twice.
+- When a provider has newer models than Neue knows by name, Neue suggests one of that provider's own, and no longer offers models made for film or music.
 - **Heavy Swarm** goes on with the next account when one has nothing left. Before, it asked the empty one until morning. *Pause* begins no new unit, *Go on* takes up a unit that was cut off, and the hours of a unit no longer count the time your computer slept.
 - In Ai World's browser, a run's tab has its script's name.
 - A sum for a swarm can be typed with a comma. One that can be read two ways is asked again.
