@@ -20,7 +20,7 @@ The app calls it a **web**.
 3. **Add your own deck** with **Add from library…**. Then press **Mine**, beside its cards. It turns black. It needs no share.
 
    This is a **copy**, and the event uses the copy. To change it later, click it here, on Format: it opens in the Builder. The deck of the same name on the page Decks stays as it was.
-4. **Say how much of the room plays each deck.** Right-click a deck (on a phone, press and hold it), choose **Share of the field…**, and then a number. A guess is fine, and so is the nearest
+4. **Say how much of the room plays each deck.** Right-click a deck (on a phone, press **More** under it), choose **Share of the field…**, and then a number. A guess is fine, and so is the nearest
    number in the list.
 
 ![Three decks, one of them yours, and the shares of the other two](pictures/today-field.png)
