@@ -10,6 +10,7 @@ use neue_core::ai::chat::{AiSession, ToolResult, ToolUse};
 use neue_core::ai::proposals::proposals::{self, Proposal};
 use neue_core::json::{Element, parse};
 use neue_core::model::card::CardId;
+use neue_pages::backups;
 use neue_pages::shell::PageId;
 use neue_pages::tools::{Caller, Host, apply_proposal};
 use neue_profile::DataRoot;
@@ -42,6 +43,43 @@ fn asked(w: &mut Window, name: &str, input: &str) -> ToolResult {
         std::thread::sleep(Duration::from_millis(1));
     }
     panic!("{name} never came back")
+}
+
+/// Ai's save of the open deck, and another put in its place, lay over the deck a backup was just putting back (B1370).
+#[test]
+fn ai_saves_no_deck_over_one_a_backup_is_putting_back() {
+    let mut w = window();
+    let turn = backups::turn(&mut w.hands.app);
+    let held = turn.lock().expect("held");
+    // No backup, and it says so once it is its turn.
+    backups::restore(&mut w.hands.app, "one.nmtbackup".into(), b"none".to_vec());
+    w.hands.app.builder.deck.main.pop().expect("a card");
+    w.hands.app.builder.dirty = true;
+    for (tool, input, then) in [
+        ("save_deck", "{}", "Nothing was saved: try save_deck again then."),
+        (
+            "import_deck",
+            r##"{"text":"#main\n900000001\n900000001\n#extra\n!side"}"##,
+            "Nothing was put in its place: try again then.",
+        ),
+    ] {
+        let said = asked(&mut w, tool, input);
+        assert!(said.is_error, "{tool}: {}", said.content);
+        assert!(said.content.contains("\u{201c}Lanterns\u{201d} can be saved once that is done"), "{}", said.content);
+        assert!(said.content.ends_with(then), "{}", said.content);
+        assert_eq!(w.deck(DECK).entry.deck.main.len(), 4);
+    }
+    drop(held);
+    for _ in 0..5_000 {
+        backups::follow(&mut w.hands.app);
+        if !backups::restoring(&w.hands.app) {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    let said = asked(&mut w, "save_deck", "{}");
+    assert!(!said.is_error, "{}", said.content);
+    assert_eq!(w.deck(DECK).entry.deck.main.len(), 3);
 }
 
 /// A folder stands where Ai's file `path` is, so that it is there and does not read; and what it held, put back by the second.

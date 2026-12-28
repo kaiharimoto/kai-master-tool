@@ -76,6 +76,70 @@ fn note(window: &Window) -> String {
     window.hands.app.notes.said().map(|note| note.words().to_string()).unwrap_or_default()
 }
 
+/// `path` in the window's folder, written `days` ago.
+fn left(window: &Window, path: &str, days: u32) -> std::path::PathBuf {
+    let root = window.hands.app.folder.as_ref().expect("a folder");
+    root.create_dir(path.rsplit_once('/').expect("a folder").0).expect("made");
+    let place = root.file_path(path).expect("inside");
+    std::fs::write(&place, "words").expect("left");
+    let ago = std::time::Duration::from_hours(24) * days;
+    let file = std::fs::File::options().write(true).open(&place).expect("open");
+    file.set_modified(std::time::SystemTime::now() - ago).expect("its time");
+    place
+}
+
+/// B1375: neither app read what it left half written, nor took the other's away, and a person's words can be in it.
+#[test]
+fn what_either_app_left_half_written_long_ago_goes_as_the_app_opens() {
+    let mut window = desk();
+    for path in ["duel/replays/r.json", "secrets/keys.json"] {
+        left(&window, path, 9);
+    }
+    let gone = [
+        "ai/decks/.a.md.0a1b2c3d.ahead.tmp",
+        "ai/guides/.guide-184467.tmp",
+        "backups/.2026-12-01 Weekly.nmtbackup.tmp",
+        "duel/replays/.r.json.tmp",
+        "duel/replays/r.json.writing-1-2.tmp",
+        "present/pending-12.tmp",
+        "secrets/.keys.json.tmp",
+        "world/w/files/.b.js.0a1b2c3d.ahead.tmp",
+    ]
+    .map(|path| left(&window, path, 2));
+    let stays = [
+        // Of this very day; the only words there are; a kept copy; a seminar's, which its own start reads; and a person's own.
+        ("ai/decks/.b.md.0a1b2c3d.ahead.tmp", 0),
+        ("ai/decks/.gone.md.tmp", 9),
+        ("backups/before-1/ai/decks/.a.md.0a1b2c3d.ahead.tmp", 9),
+        ("browser/.a.json.0a1b2c3d.ahead.tmp", 9),
+        ("seminar-audio/d1/.s.working.json.0a1b2c3d.ahead.tmp", 9),
+        ("ai/decks/my list.tmp", 9),
+    ]
+    .map(|(path, days)| left(&window, path, days));
+    opened(&mut window, "0.4.0");
+    assert_eq!(gone.iter().filter(|half| half.exists()).collect::<Vec<_>>(), Vec::<&std::path::PathBuf>::new());
+    assert_eq!(stays.iter().filter(|half| !half.exists()).collect::<Vec<_>>(), Vec::<&std::path::PathBuf>::new());
+}
+
+#[test]
+fn a_deck_deleted_takes_every_half_of_its_files_with_it() {
+    let mut window = desk();
+    let of = |deck: &str| {
+        [
+            format!("ai/decks/.{deck}.md.tmp"),
+            format!("ai/guides/{deck}.book.json.writing-1-2.tmp"),
+            format!("deckversions/{deck}/.p.json.tmp"),
+            format!("shootout/{deck}/.alone.json.0a1b2c3d.ahead.tmp"),
+            format!("sync/kept/ai/decks/.{deck} (from Desk) 1a2b3c4d.md.tmp"),
+        ]
+        .map(|path| left(&window, &path, 0))
+    };
+    let (gone, stays) = (of("d1"), of("d10"));
+    neue_pages::library::delete(&mut window.hands.app, "d1").expect("deleted");
+    let there = |halves: &[std::path::PathBuf]| halves.iter().map(|half| half.exists()).collect::<Vec<_>>();
+    assert_eq!((there(&gone), there(&stays)), (vec![false; 5], vec![true; 5]));
+}
+
 #[test]
 fn one_is_made_by_itself_before_a_new_version_and_once_a_week() {
     let mut window = desk();

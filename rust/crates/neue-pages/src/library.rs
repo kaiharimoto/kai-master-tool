@@ -24,7 +24,7 @@ use neue_core::model::deck::{Deck, DeckEntry};
 use neue_core::search::card_index::CardIndex;
 use neue_core::sync::sha256;
 use neue_core::ydk::{file_names, ydk_codec};
-use neue_profile::DataRoot;
+use neue_profile::{DataRoot, halves};
 use neue_store::decks::{self, StoredDeck};
 use neue_store::shelf::{Answer, Asked, Shelf, waited};
 use neue_store::{Database, Seen};
@@ -697,15 +697,19 @@ pub fn step_to(app: &mut App, id: &str) -> bool {
     there
 }
 
-/// Whether the deck here is not to be saved yet, since a backup is being put back and it would lie over the one just restored
-/// (B1370); which is said. One never saved lies over none.
+/// Why the deck here is not to be saved yet: a backup is being put back, and it would lie over the one just restored (B1370). One
+/// never saved lies over none.
+pub(crate) fn held_for_a_backup(app: &App) -> Option<String> {
+    let name = named(&app.builder.name);
+    (app.builder.deck_id.is_some() && backups::restoring(app))
+        .then(|| format!("A backup is being put back. \u{201c}{name}\u{201d} can be saved once that is done"))
+}
+
+/// Whether it is so, which is said to the person.
 pub fn waits_for_a_backup(app: &mut App) -> bool {
-    let waits = app.builder.deck_id.is_some() && backups::restoring(app);
-    if waits {
-        let name = named(&app.builder.name);
-        app.note(format!("A backup is being put back. \u{201c}{name}\u{201d} can be saved once that is done"));
-    }
-    waits
+    let Some(why) = held_for_a_backup(app) else { return false };
+    app.note(why);
+    true
 }
 
 /// What stands on the builder saved, whatever Auto save says, a deck never saved included. Whether another may take its place:
@@ -964,9 +968,9 @@ fn forget(app: &mut App, id: &str) {
     let its = |part: &str| {
         part == id || part.strip_prefix(&safe).is_some_and(|rest| rest.is_empty() || rest.starts_with(['.', ' ']))
     };
-    let mut files = root.files(crate::sync::ASIDE).unwrap_or_default();
-    files.retain(|file| file.split('/').skip(2).any(its));
-    for file in files.into_iter().chain(root.files(&deck_versions::dir(id)).unwrap_or_default()) {
+    let mut files = root.files_and_halves(crate::sync::ASIDE).unwrap_or_default();
+    files.retain(|file| halves::own(file).split('/').skip(2).any(its));
+    for file in files.into_iter().chain(root.files_and_halves(&deck_versions::dir(id)).unwrap_or_default()) {
         // One that cannot be removed is a version of a deck nobody can open; the rest still go.
         let _ = root.remove_file(&file);
     }

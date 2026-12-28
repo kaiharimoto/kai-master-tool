@@ -380,6 +380,15 @@ fn everything_is_forgotten_only_when_asked_twice_and_the_connection_stays() {
     for (path, text) in files {
         put(&w, path, text);
     }
+    // Words lie half written beside their places too, as either app was ended; with nothing beside them, some (B1375).
+    let halves =
+        ["ai/.SOUL.md.tmp", "ai/.MEMORY.md.tmp", "ai/guides/.d1.md.0a1b2c3d.ahead.tmp", "ai/guides/.guide-12.tmp"];
+    let halves = halves.into_iter().chain(["ai/guides/.d7.md.tmp", "ai/skills/x/SKILL.md.writing-1-2.tmp"]);
+    let halves: Vec<_> = halves.map(|half| root(&w).file_path(half).expect("inside")).collect();
+    let own = root(&w).file_path("ai/guides/my list.tmp").expect("inside");
+    for half in halves.iter().chain([&own]) {
+        std::fs::write(half, "words").expect("left");
+    }
     let there = |w: &Window| files.iter().filter(|(path, _)| root(w).read(&format!("ai/{path}")).is_ok()).count();
     hands::ask_to_forget(&mut w.hands.app);
     w.settled();
@@ -392,6 +401,8 @@ fn everything_is_forgotten_only_when_asked_twice_and_the_connection_stays() {
     assert_eq!((there(&w), w.hands.app.settings().ai.connections.len()), (0, 1));
     assert!(ai(&w).session().is_none() && w.says("Ai forgot everything"), "{:?}", w.said());
     assert_eq!(aside.map(|path| root(&w).read(path).is_ok()), [false, true]);
+    assert_eq!(halves.iter().filter(|half| half.exists()).collect::<Vec<_>>(), Vec::<&std::path::PathBuf>::new());
+    assert!(own.exists(), "nobody's half");
     assert_eq!(made.0.borrow().forgets, [1], "stopped, and then nothing of it is kept any more");
     for (path, text) in others {
         assert_eq!(get(&w, path), text, "{path}");
