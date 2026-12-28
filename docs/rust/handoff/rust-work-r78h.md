@@ -571,3 +571,6 @@ emulator is a guess. The finger is longer and slower now, the third try carries 
 **Day 6, the third run** (52380589654). *Phone*: green, nothing left untried; the new app's *Sync now* brought the deck a made-up PC laid in the folder. *Tablet*: one red, the walk's: at line 6 it pressed the last "More" on the screen, which is Ai's panel's there, and
 found no Import. The topmost "More" is the builder's; `day_six.py` is r76b's. "One file could not be read … in ai", on both, is the made-up folder's `ai/feedback.jsonl`, whose one line is of a made-up kind: Kotlin passes it by too. *The switch* with the folder check
 in it is 52382855461; its arm Mac got no machine from GitHub.
+
+**The switch with the folder in use** (52382855461, Android 14): the folder syncs both ways, by the pictures and the folder itself, and R8's table says so. Its one red was the check's: the deck on the builder has "On the builder" between its name and its counts, and
+the check knew no such row. It does now; no emulator has run it since. Everything else of the Android half held, nothing left untried.
