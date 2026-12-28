@@ -311,7 +311,7 @@ edit(cuts,
      ("      # The runner has an Android SDK, and nothing here may use or accept it.\n      - name: The folder Kotlin writes, with one of every store in it\n", "      - name: The folder Kotlin wrote last, with one of every store in it\n"),
      ('          mkdir -p "$WORK"\n          env -u ANDROID_HOME -u ANDROID_SDK_ROOT -u ANDROID_NDK_HOME -u ANDROID_NDK_ROOT tools/rewrite/stores.sh --home "$WORK/kotlin"\n',
       '          mkdir -p "$WORK/kotlin"\n          tar -xzf fixtures/whole/home.tar.gz -C "$WORK/kotlin"\n'),
-     ("(B1239, B1264 to B1267), in both apps.\n", "(B1239, B1264 to B1267).\n"),
+     ("B1264 to B1267, B1285, B1328), in both apps.\n", "B1264 to B1267, B1285, B1328).\n"),
      ("      # The runner has an Android SDK, and nothing here may use or accept it.\n      - name: What is cut, built as the runner's own user\n        run: |\n"
       "          env -u ANDROID_HOME -u ANDROID_SDK_ROOT -u ANDROID_NDK_HOME -u ANDROID_NDK_ROOT \\\n            tools/rewrite/fortnight.sh \"$PWD/../batch-built\" --build\n",
       "      - name: What is cut, built as the runner's own user\n        run: cd rust && cargo test -p neue-pages --lib --no-run --locked\n"),
