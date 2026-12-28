@@ -387,10 +387,32 @@ internal object ParitySwarm {
         }
         val journal = if (n > 0 && r.below(4) == 0) listOf(JournalEntry(1, r.below(150).toLong(), "c", "d${r.below(n)}", outcome = JournalOutcome.UNDONE, reverses = if (r.below(3) == 0) null else 1)) else emptyList()
         val now = log.size * 10L + r.pick(listOf(0L, Rests.FAILED_MS - 20, Rests.FAILED_MS))
-        val look = Rests.Look(log, drafts, journal, if (r.below(6) == 0) "" else print, now)
+        val seen = if (r.below(6) == 0) "" else print
+        rests(parts, Rests.Look(log, drafts, journal, seen, now), r.pick(listOf(setOf("study-line"), setOf("study-line", "opponent-read"), emptySet())))
+    }
+
+    /** Three units that wrote one thing, and what the journal says of it after: the person's word takes the part up again, the advisor's does not. */
+    private fun ParityAiCourse.Cases.saidAfter(reverses: Int?) {
+        val parts = Parts.derive(Parts.Inputs("d1", emptyList()))
+        val drafts = List(3) { i -> Draft("d$i", campaign = "c", unit = "u$i", at = i.toLong(), resource = "playbook:d1", state = DraftState.HELD, ops = listOf(DraftCodec.add(Play("p-$i", Play.Kind.PRINCIPLE, "Hold the fox")))) }
+        val log = drafts.flatMapIndexed { i, d ->
+            listOf(CampaignKinds.UNIT_QUEUED, CampaignKinds.UNIT_ENDED).mapIndexed { k, kind -> CampaignEntry(i * 2 + k + 1, i * 20L + k * 10, kind, unit = d.unit, unitKind = "study-line", part = Parts.LINES, drafts = listOf(d.id).filter { k == 1 }) }
+        }
+        rests(parts, Rests.Look(log, drafts, listOf(JournalEntry(2, 100, "c", "d2", outcome = JournalOutcome.UNDONE, reverses = reverses)), Rests.print("deck-1", parts), 200), setOf("study-line"))
+    }
+
+    private fun ParityAiCourse.Cases.repeats() {
+        val cards = listOf(emptyList(), listOf("Ember Fox"), listOf("Tide Bell"), listOf("Ember Fox", "Tide Bell"), listOf("a", "b", "c", "d", "Ember Fox"), listOf("a", "b", "c", "d"))
+        val plays = listOf(Play.Kind.LINE, Play.Kind.PRINCIPLE).flatMap { kind -> listOf("Hold the fox", "hold the bell", "Open with the lantern").flatMap { title -> cards.map { Play("p", kind, title, cards = it) } } } + Play("p", Play.Kind.LINE, "Hold the fox", needs = listOf("ember fox"), againstId = "w0")
+        for (a in plays) for (b in plays) if (a.kind == b.kind) ask("repeats", { put("a", ParityAiPlaybook.text(Playbook("d1", listOf(a)))); put("b", ParityAiPlaybook.text(Playbook("d1", listOf(b)))) }, JsonPrimitive(Rests.repeats(a, b)))
+    }
+
+    private fun ParityAiCourse.Cases.rests(parts: List<Part>, look: Rests.Look, runnable: Set<String>) {
+        val worked = parts.filter { it.kind in setOf(Parts.LINES, Parts.FIELD, Parts.MATCHUP) }
+        val (log, drafts, journal) = Triple(look.log, look.drafts, look.journal)
+        val now = look.now
         val resting = Rests.now(parts, look)
         val waits = Rests.waiting(parts, log, drafts)
-        val runnable = r.pick(listOf(setOf("study-line"), setOf("study-line", "opponent-read"), emptySet()))
         ask("rests", { put("parts", JsonArray(parts.map(::part))); put("log", strs(log.map { CampaignLog.line(it).trim() })); put("drafts", strs(drafts.map(DraftCodec::write))); put("journal", strs(journal.map { KeepJournal.line(it).trim() })); put("print", look.print); put("now", now); put("runnable", strs(runnable)) },
             list(Rests.turns(parts, look).map { listOf(it.kind, it.part, it.target, it.why, it.at) }, resting.toList(), Rests.all(parts, resting, runnable), Rests.again(resting, log, now).toList(), Rests.again(resting, log, now + Rests.DAY_MS).toList(), Rests.page(Campaign.RUNNING, 20, log), Rests.page(Campaign.RUNNING, 1, log), Rests.page(Campaign.PAUSED, 20, log), waits.toList(), Rests.words(waits, resting), worked.map { p -> held(Rests.shown(p.id, log, drafts) { c -> c.takeIf { "Fox" in it }?.uppercase() }) }, Rests.print("deck-2", parts), Rests.note("Lanterns", resting.toList(), resting.size > 1)))
     }
@@ -455,6 +477,8 @@ internal object ParitySwarm {
         repeat(150) { c.choose(r) }
         repeat(8) { c.board(r, it % 2 == 0) }
         SplitMix(67).let { s -> repeat(160) { c.rests(s) } }
+        listOf(1, null).forEach { c.saidAfter(it) }
+        c.repeats()
         for (p in proposals) c.admit(listOf(p))
         c.admit(emptyList()); c.admit(proposals.take(2))
         for (s in listOf(PlanAdmit.SPEC, TeachBack.SPEC, KeeperVerdict.SPEC)) c.ask("spec", { put("name", s.name) }, spec(s))
