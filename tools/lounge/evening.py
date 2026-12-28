@@ -972,8 +972,8 @@ def goes_and_comes(of, kindly):
     knocked = {who: of.tells(who)["knocks"] for who in here}
     if kindly:
         for who in here:
-            if not of.tells(who)["away"]:
-                of.wrong(f"{who} was never told that the Lounge closed")
+            # A phone's line brings it some seconds late.
+            of.tries(f"{who}, as the Lounge closed", lambda who=who: of.until(lambda: of.tells(who)["away"], "told them so", 15) or True)
     of.app.comes_up()
     of.opens_the_door()
     def finds(who):
