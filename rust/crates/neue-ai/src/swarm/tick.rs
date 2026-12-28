@@ -19,6 +19,7 @@ use neue_core::ai::swarm::rate::competency::Rating;
 use neue_core::ai::swarm::rate::parts::{self, FIELD, MATCHUP, PLAN, SIDING};
 use neue_core::ai::swarm::rests;
 use neue_core::ai::tool_tiers::ALLOW;
+use neue_core::ai::web::one_line;
 use neue_core::kotlin;
 use neue_core::stored::generated::AiConnection;
 use neue_net::live::Stop;
@@ -29,6 +30,8 @@ use super::study::{Cut, Runs, SETTLED, UnitRan, waits};
 use super::{Local, Swarms, held};
 use crate::crews::uuid;
 
+/// `Rests.NO_PLAN`: why a cycle in which every part rests asks for no plan.
+const NO_PLAN: &str = "no plan this cycle: every part rests";
 /// Why a cycle has no plan.
 const NO_PLANNER: &str = "no plan this cycle: no connection that decides can be asked now";
 /// Told apart where the system gave no random number.
@@ -395,10 +398,14 @@ impl Swarms {
         if refused {
             self.requeued(c, u, drafts, &connection.id, "its campaign paused".to_string())?;
             let why = format!("paused: {}", short(&failure));
-            self.append(&c.id, CampaignEntry { why, ..self.entry(kinds::PAUSED) })?;
+            let said = self.append(&c.id, CampaignEntry { why, ..self.entry(kinds::PAUSED) })?;
             debug_assert_eq!(self.view(&c.id).state, PAUSED);
-            let name = or_other(&connection.label, &connection.model);
-            self.0.home.tells(&decisions::paused_note(&c.name, name, &failure));
+            // Told once, by the first of the units that ends so.
+            let turns = |e: &CampaignEntry| e.n < said.n && [kinds::PAUSED, kinds::RESUMED].contains(&&*e.kind);
+            if self.log(&c.id).into_iter().rfind(turns).is_none_or(|e| e.kind != kinds::PAUSED) {
+                let name = or_other(&connection.label, &connection.model);
+                self.0.home.tells(&paused_note(&c.name, name, &failure));
+            }
             self.awake();
             return Ok(());
         }
@@ -525,7 +532,7 @@ impl Swarms {
         let (_, every) = self.resting(c, &parts)?;
         if !planned && every {
             // Nobody is paid to plan what no unit would write.
-            let why = rests::NO_PLAN.to_string();
+            let why = NO_PLAN.to_string();
             self.append(&c.id, CampaignEntry { why, cycle, ..self.entry(kinds::BOARD) })?;
         }
         let mut asks = !planned && !every;
@@ -634,6 +641,13 @@ impl Swarms {
         let (cycle, drafts) = (view.cycle.wrapping_add(1), vec![top.to_string()]);
         self.append(&c.id, CampaignEntry { cycle, drafts, ..self.entry(kinds::CYCLE_BEGAN) }).map(|_| ())
     }
+}
+
+/// `CampaignDecisions.pausedNote(campaign, connection, failure)`: what the person is told as the last connection that could do its
+/// units' work refused them.
+fn paused_note(campaign: &str, connection: &str, failure: &str) -> String {
+    let why = one_line::of(failure, 160, true);
+    format!("{campaign} is paused, since no connection is left for its work: {connection} refused it ({why}).")
 }
 
 /// `words`, or `other` where they say nothing.
