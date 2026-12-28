@@ -7,7 +7,7 @@
 #
 #   from  today  the app released today, unchanged
 #         mended this branch's own build, which must not let Android ask which app is to open the update
-#         always the same, on a device where today's app was once chosen "Always" for opening one
+#         always the same, on a device where 1.5.7, the last that had Android ask, was once chosen "Always" for opening one
 #         today-unsaved, mended-unsaved
 #               those two, with Auto save off and three things half done as the update is pressed: a deck renamed, a web's
 #               note and a message to Ai written on (B1092, B790). The first is 1.5.12 and must lose the deck's name,

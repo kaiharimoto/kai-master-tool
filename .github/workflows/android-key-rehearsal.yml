@@ -149,7 +149,7 @@ jobs:
     timeout-minutes: 40
     strategy:
       fail-fast: false
-      # From `mended`, this branch's own build; from `today` and `released`, the released one; `always`, where today's was once chosen for every file.
+      # From `mended`, this branch's own build; from `today` and `released`, the released one; `always`, where 1.5.7 was once chosen for every file.
       matrix:
         include: >-
           ${{ fromJSON(inputs.unsaved && '[{"api":34,"from":"today-unsaved"},{"api":34,"from":"mended-unsaved"},{"api":34,"from":"released-unsaved"}]'
@@ -163,8 +163,9 @@ jobs:
       - name: Fetch the app people have today
         env:
           GH_TOKEN: ${{ github.token }}
-          # With work unsaved it is the last version before the mend, whatever is out by now.
-          WHICH: ${{ matrix.from == 'today-unsaved' && 'tags/v1.5.12' || 'latest' }}
+          # Two begin from the last version before a mend, whatever is out by now: the one that loses what is half done, and the one
+          # that has Android ask which app is to open an update, where alone "Always" can be chosen.
+          WHICH: ${{ matrix.from == 'today-unsaved' && 'tags/v1.5.12' || matrix.from == 'always' && 'tags/v1.5.7' || 'latest' }}
         run: |
           gh api "repos/$GITHUB_REPOSITORY/releases/$WHICH" --jq '.assets[] | select(.name | endswith(".apk")) | .browser_download_url' | xargs curl -fsSL -o walk/today.apk
       - name: Enable KVM
