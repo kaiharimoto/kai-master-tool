@@ -1,0 +1,119 @@
+# One released Kotlin app updated to the newest one by its own updater (tools/release/update-by-itself.py), on Windows, both Macs and
+# Linux: from GitHub's real release, as on somebody's computer, by the window's own buttons and by Claude at your desk's desk_update.
+# Everything it is given is made up, no card is fetched, and the machine is thrown away. It releases nothing and keeps nothing but what
+# the walk said and its pictures.
+#
+# By hand, or by a push to a `claude/**` branch that changes this file or the walk.
+name: Update a released app by itself
+
+on:
+  push:
+    branches: ['claude/**']
+    paths:
+      - '.github/workflows/update-by-itself.yml'
+      - 'tools/release/update-by-itself.py'
+  workflow_dispatch:
+    inputs:
+      from:
+        description: 'The version that updates itself. Empty: the last but one'
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: update-by-itself-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  versions:
+    name: Which two
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      from: ${{ steps.two.outputs.from }}
+      to: ${{ steps.two.outputs.to }}
+    steps:
+      - id: two
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FROM: ${{ inputs.from }}
+        run: |
+          set -euo pipefail
+          out=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 200 --json tagName --jq '.[].tagName' | sed -nE 's/^neue-v([0-9]+\.[0-9]+\.[0-9]+)$/\1/p' | sort -V)
+          to=$(tail -n 1 <<< "$out"); from=${FROM:-$(tail -n 2 <<< "$out" | head -n 1)}
+          grep -qxF -- "$from" <<< "$out" && [ "$from" != "$to" ] || { echo "::error::$from is no release before $to"; exit 1; }
+          echo "from=$from" >> "$GITHUB_OUTPUT"; echo "to=$to" >> "$GITHUB_OUTPUT"
+          echo "$from to $to" >> "$GITHUB_STEP_SUMMARY"
+
+  walk:
+    name: ${{ matrix.name }}, by ${{ matrix.road }}
+    needs: versions
+    strategy:
+      fail-fast: false
+      matrix:
+        name: [windows, macos-arm64, macos-x64]
+        road: [press, desk]
+        include:
+          - { name: windows, os: windows-2022, installer: '*.msi' }
+          - { name: macos-arm64, os: macos-15, installer: '*-arm64.dmg' }
+          - { name: macos-x64, os: macos-15-intel, installer: '*-x64.dmg' }
+          # It never installs over itself there: the package is handed over.
+          - { name: linux, road: press, os: ubuntu-24.04, installer: '*.deb' }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      # With no cards to be had, none is fetched, and none stands in a picture.
+      - name: Nobody who has cards is reached
+        run: |
+          set -euo pipefail
+          lines=$'\n127.0.0.1 db.ygoprodeck.com\n127.0.0.1 images.ygoprodeck.com\n127.0.0.1 ygoprodeck.com\n127.0.0.1 yugipedia.com\n127.0.0.1 ms.yugipedia.com\n'
+          if [ "${{ matrix.name }}" = windows ]; then
+            printf '%s' "$lines" >> /c/Windows/System32/drivers/etc/hosts; ipconfig //flushdns > /dev/null
+          else
+            printf '%s' "$lines" | sudo tee -a /etc/hosts > /dev/null
+          fi
+      - name: What the walk needs on Linux
+        if: matrix.name == 'linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q xvfb openbox xdotool imagemagick
+      - name: What the walk needs on a Mac
+        if: startsWith(matrix.name, 'macos')
+        run: |
+          python3 -m venv "$RUNNER_TEMP/py"
+          "$RUNNER_TEMP/py/bin/pip" install --quiet pyobjc-framework-Quartz
+          echo "$RUNNER_TEMP/py/bin" >> "$GITHUB_PATH"
+      - name: The older app
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FROM: ${{ needs.versions.outputs.from }}
+        run: gh release download "neue-v$FROM" --repo "$GITHUB_REPOSITORY" --pattern '${{ matrix.installer }}' --dir older
+      - name: It updates itself
+        env:
+          NEUE_THROWAWAY: '1'
+          TO: ${{ needs.versions.outputs.to }}
+          PYTHONIOENCODING: utf-8
+        run: |
+          set -euo pipefail
+          walk=(-B tools/release/update-by-itself.py --from "$(ls older/*)" --to "$TO" --road ${{ matrix.road }} --out walked)
+          case ${{ matrix.name }} in
+            windows) python "${walk[@]}" ;;
+            linux) xvfb-run -a -s '-screen 0 1440x900x24' bash -c 'openbox & sleep 2; exec "$@"' walk python3 "${walk[@]}" ;;
+            *) python3 "${walk[@]}" ;;
+          esac
+      - name: What it said
+        if: always()
+        run: |
+          { echo '```'; cat walked/said.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY" || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: walked-${{ matrix.name }}-${{ matrix.road }}
+          path: walked
+          if-no-files-found: ignore
+          retention-days: 7

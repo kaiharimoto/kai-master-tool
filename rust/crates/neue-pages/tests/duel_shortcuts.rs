@@ -1124,7 +1124,7 @@ fn a_pad_left_open_does_not_lift_the_question_that_is_typed_in() {
         t.still();
         t.window.hands.lay_out();
         assert_eq!(t.duel().lp_pad, pad, "the pad is as it was");
-        t.window.hands.rect("duel:shortcut")
+        t.window.hands.rect("duel:shortcut").map(f32::to_bits)
     };
     assert_eq!(stands(Some(0)), stands(None));
     assert_eq!(stands(Some(1)), stands(None));

@@ -2313,7 +2313,8 @@ fn as_sync_is_opened_what_was_deleted_is_said() {
     root.write("sync/taken.jsonl", lines.as_bytes()).expect("written");
     reached_by(&mut app, std::sync::Arc::new(Nowhere), Secrets::new(root.clone(), None));
     let now = String::from_utf8(root.read("sync/taken.jsonl").expect("there")).expect("words");
-    let said: Taken = sync::decode(now.strip_prefix(&lines).expect("after what was there").trim()).expect("a line");
+    let said: Taken =
+        sync::decode(neue_core::kotlin::trim(now.strip_prefix(&lines).expect("after what was there"))).expect("a line");
     let gone = paths[..3].iter().map(|path| ((*path).to_string(), goes.clone())).collect();
     assert_eq!(said, Taken { device: "made-up".into(), items: Map(gone), last_sync: 5, was: Map::default() });
 }

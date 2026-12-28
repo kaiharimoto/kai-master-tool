@@ -1759,3 +1759,29 @@ decisions are at the top of each section, each with its date (UTC).
   - Joined since: B1349 (a question typed in is not lifted off a phone's screen) and B1355's Rust half (a chapter somebody has gone on with is left; open in Kotlin, for the way back only). The desktop's release
     page says what is new first now, and `privacy.md` no longer waits for 1.3.7.
   - This line is pushed before clippy has built every target of it, so without a run of GitHub's.
+- **28 December, 18:55 UTC. All go on.** kai's later word, also of 18:12 UTC, was for all of the paused sessions, not four; it was read at 18:47. The other nineteen have their parts since 18:55: what their notes named as
+  next, cut so that nobody does another's (the pages' tests among three, the planted mistakes between two), and the day a mixed set of devices will have. Nobody starts a workflow but the lead.
+  - **Two of kai's answers, 28 December, 18:14 UTC, both yes:** a swarm on the *Overnight* preset, and on that alone, may use the whole budget the person set, without stopping at four fifths to ask (hunt/ai builds it in
+    both apps, for 1.3.8 / 1.5.14); and day 6's walk may stand in the public repository and start by itself where it changes (`rust-day-six.yml`, from r76b's draft; its APK is public for a day).
+  - Found while reading for the first: a campaign's unit, whose profile is made from Overnight's, is asked at 48 of its 60 minutes too, and waits until somebody answers. That is not what kai was asked, so it is not
+    changed; kai is asked.
+  - B1361's first mend left a moment between the two steps of *Forget everything*, which a reader found; it is closed in both apps (27dbc3398, a4484e2ca). B1365 is what is left of it in Kotlin, a few milliseconds.
+  - Kotlin's tests of what was joined on the 28th: 302, none failing, on 2fad84f89.
+- **28 December, 19:10 UTC. Runs at night go on by themselves** (kai, 18:56 and 18:57 UTC): each part of a Heavy Swarm campaign runs its whole hour without asking, and the pause at twenty waiting drafts, which was kai's
+  own of 25 December, goes. In kai's words: overnight runs "work autonomously with an orchestrator to keep it productive and continuous", with "no real constraints unless it's looping in a wrong direction but the
+  orchestrators should keep track of that". Both for 1.3.8 / 1.5.14, in both apps. A budget the person set still ends its run, and a draft still waits for the Keep it waited for.
+  - A campaign has no budget, only a daily line that warns, so the pause was also what stood between it and a night of the same work. Whether it would write again what already waits is read first (r68a). If it would, a
+    guard goes into the same release: counted by code from the journal, never judged by a model; it rests the part that goes round in circles and gives its lanes to others. Anything larger is put to kai before it is built.
+  - What else stops a run at night, or leaves it standing, is read in both apps (hunt/ai for crews, r68a for campaigns) and told to kai.
+  - **The daily line of dollars stays a warning** (28 December, 19:06 UTC, kai: "Let them decide on which is better for my vision"). A stop at an amount would end a good night's work for a reason that has nothing to do
+    with the work. The guard against going round in circles is therefore no longer an "if": it goes out with the end of the pause, in one release, or neither does. An amount that stops a campaign is written down as a
+    choice for other people, after the switch (IMPROVEMENTS 122).
+- **B1370**, a deck opened while a backup is put back, is for 1.3.8 too: the next save would put the old deck over the restored one.
+- **28 December, 19:30 UTC. The guard, as it is built** (r68a's reading and plan). It would write the same again: a unit is shown what is kept and its own draft, never what waits or was refused, and a part whose drafts
+  are all held stays the weakest one there is. So: a unit's brief lists what its part's drafts already hold, and waiting drafts count as work done when lanes are given out; a part whose last three writing units in a
+  row brought nothing new rests and gives its lanes away; it begins again when a draft of it is kept or taken back, or something it reads is changed by anybody else. New work that waits for a Keep is progress. A plain
+  failure rests a part for an hour, never a night. It is all counted by code, with no new setting or stored field.
+  - With it, as a pair of commits of its own: one connection that refuses a campaign's request (a model it does not have) is left out and the next one taken; the campaign pauses only when none is left. Today it pauses
+    at the first, until somebody presses Go on.
+- **The app's own updater has a walk** (`update-by-itself.yml`, from Release-installs): the last release but one updates itself to the newest on Windows and both Macs, by its own buttons and by the desk's tool, with a
+  made-up deck that must be there afterwards. It releases nothing, asks no card's server and starts by itself only where its own two files change. It is run again the moment 1.3.8 is out.

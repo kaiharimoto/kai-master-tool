@@ -80,7 +80,7 @@ const PINS: &[(&str, &[&str])] = &[
             "val script = \"$command; exec \\\"\\${SHELL:-bash}\\\"\"",
             "listOf(\"xfce4-terminal\", \"-x\", \"bash\", \"-lc\", script)",
             "ByteArray(24).also { SecureRandom().nextBytes(it) }.joinToString(\"\") { \"%02x\".format(it) }",
-            "HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0)",
+            "val server = LocalHttp.create()",
             "!McpServerCore.originAllowed(exchange.requestHeaders.getFirst(\"Origin\")) -> McpReply(403, null)",
             "exchange.requestMethod == \"DELETE\" -> McpReply(200, null)",
             "exchange.requestMethod != \"POST\" -> McpReply(405, null)",
