@@ -46,7 +46,9 @@ Found on the way and mended in both apps: B1036 to B1038 (22ec04b3d); in Rust al
 reached by Undo or Redo cues nobody until the person has moved or asked. Critic A said yes to these. After that reading, 428db3b63 (Kotlin) and 68eaa8bd2 (Rust): an answer to the person's
 own words goes on through Undo and moves nothing, and no turn Ai has played is asked for again. B1035's row holds the positions the search's mend is held to.
 **The words of sync's deletions, refined** (B1036, B1038): 29e9f5957, 0c9becebc and 5c676875f, on top of 0ff8961f6 to 850d540c5, to be lifted together with them. B1151 is a row alone.
-**Next:** one look at the joined Shootout page (r67c's one hash), and new readers of `docs/help/install.md` on `release-prep/installs`.
+**The guides walked again on the Rust app** (28 December, 5dc23857d) and a new reader on Shootout: `docs/usability/before-the-switch.md`, with ten lines for after it. `install.md` has had its
+new reader and is mended. When `siding` 561a19b90 is joined, `docs/help/siding.md` loses its line on the deck that moves, and the name beside Siding as opens the list again.
+**Next:** nothing until the switch.
 
 Usability of practising (test hand, duel, replay, Shootout) and preparing (event, field, siding, drills, decklist, the day).
 
