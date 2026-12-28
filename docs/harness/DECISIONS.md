@@ -1759,3 +1759,11 @@ decisions are at the top of each section, each with its date (UTC).
   - Joined since: B1349 (a question typed in is not lifted off a phone's screen) and B1355's Rust half (a chapter somebody has gone on with is left; open in Kotlin, for the way back only). The desktop's release
     page says what is new first now, and `privacy.md` no longer waits for 1.3.7.
   - This line is pushed before clippy has built every target of it, so without a run of GitHub's.
+- **28 December, 19:15 UTC. All go on.** kai's later word, also of 18:12 UTC, was for all of the paused sessions, not four; it was read at 18:47. The other nineteen have their parts since 19:00: what their notes named as
+  next, cut so that nobody does another's (the pages' tests among three, the planted mistakes between two), and the day a mixed set of devices will have. Nobody starts a workflow but the lead.
+  - **Two of kai's answers, 28 December, 18:14 UTC, both yes:** a swarm on the *Overnight* preset, and on that alone, may use the whole budget the person set, without stopping at four fifths to ask (hunt/ai builds it in
+    both apps, for 1.3.8 / 1.5.14); and day 6's walk may stand in the public repository and start by itself where it changes (`rust-day-six.yml`, from r76b's draft; its APK is public for a day).
+  - Found while reading for the first: a campaign's unit, whose profile is made from Overnight's, is asked at 48 of its 60 minutes too, and waits until somebody answers. That is not what kai was asked, so it is not
+    changed; kai is asked.
+  - B1361's first mend left a moment between the two steps of *Forget everything*, which a reader found; it is closed in both apps (27dbc3398, a4484e2ca). B1365 is what is left of it in Kotlin, a few milliseconds.
+  - Kotlin's tests of what was joined on the 28th: 302, none failing, on 2fad84f89.
