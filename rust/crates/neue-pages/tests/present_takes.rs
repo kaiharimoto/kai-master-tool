@@ -12,9 +12,12 @@ use common::takes::{MadeUp, Table, present, table};
 use common::window::Window;
 use neue_core::ai::voice::voice_model::VoiceModel;
 use neue_core::present::record::take::{Take, TakeEvent};
+use neue_pages::backups;
 use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Input};
 use neue_pages::menus::Ask;
+use neue_pages::present::actions;
+use neue_pages::present::files::Files;
 use neue_pages::present::holder::Presentations;
 use neue_pages::present::takes::{self, Phase, Takes};
 use neue_pages::shell::PageId;
@@ -132,6 +135,78 @@ fn the_hour_a_computer_slept_is_no_part_of_a_take() {
     t.window.key("escape");
     let long = t.kept()[0].duration_ms;
     assert!((2_000..=3_000).contains(&long), "{long}");
+}
+
+/// B1337: a backup put back while the talk is open, shown and recorded: the show and its take are as they were begun, and the
+/// talk behind them is the one that came back, its picture with it.
+#[test]
+fn a_restore_in_the_middle_of_a_take_leaves_the_take_and_puts_the_talk_back() {
+    let mut t = table(true);
+    let root = t.window.hands.app.folder.clone().expect("a folder");
+    backups::at_once(&mut t.window.hands.app, || 1_760_000_000_000);
+    let mut square = skia_safe::surfaces::raster_n32_premul((16, 16)).expect("a surface");
+    square.canvas().clear(skia_safe::Color::from_rgb(20, 90, 160));
+    let png = square.image_snapshot().encode(None, skia_safe::EncodedImageFormat::PNG, 100).expect("a png");
+    t.window.hands.app.with(|present: &mut Presentations, _| {
+        assert!(actions::insert_picture(present, png.as_bytes().to_vec(), "png").is_none());
+        present.flush_now();
+    });
+    t.until("the picture kept", |_| !root.list("present/media").unwrap_or_default().is_empty());
+    let picture = format!("present/media/{}", root.list("present/media").expect("listed")[0]);
+    let (was, id) = {
+        let open = present(&t.window).open().expect("open");
+        (open.clone(), open.id.clone())
+    };
+    backups::back_up(&mut t.window.hands.app);
+    t.window.settled();
+    let made = root.list("backups").expect("listed").into_iter().find(|f| f.ends_with(".nmtbackup")).expect("a backup");
+    let backup = root.read(&format!("backups/{made}")).expect("read");
+    // Then it is changed, a slide fewer, and its picture is gone from the disk.
+    t.window.hands.app.with(|present: &mut Presentations, _| {
+        present.edit("Fewer", None, |mut p, _| {
+            p.name = "Changed since".into();
+            p.slides.truncate(2);
+            p
+        });
+        present.flush_now();
+    });
+    root.remove_file(&picture).expect("gone");
+    t.window.settled();
+    t.window.key("f5");
+    t.record();
+    t.pass(1_000);
+    t.window.key("right");
+    t.pass(1_000);
+    backups::restore(&mut t.window.hands.app, made, backup);
+    t.window.settled();
+    assert!(t.says("Restored "), "{:?}", t.window.said());
+    let on_disk = || Files::new(Some(root.clone())).read_all().library.into_iter().find(|p| p.id == id).expect("there");
+    assert_eq!(on_disk(), was);
+    assert!(Files::new(Some(root.clone())).intact(picture.rsplit('/').next().expect("a name")), "its picture is back");
+    assert_eq!(present(&t.window).open(), Some(&was));
+    // The take goes on over the show it was begun on.
+    assert_eq!(t.takes().recording.as_ref().expect("a take").phase, Phase::Recording);
+    assert_eq!(present(&t.window).playing.as_ref().expect("the show").cursor.slide, 1);
+    t.pass(1_000);
+    t.window.hands.dispatch(Input::Key("r", false, true, false));
+    let takes = t.kept();
+    assert_eq!((takes.len(), takes[0].duration_ms, takes[0].finished), (1, 3_000, true));
+    assert_eq!(kinds(&takes[0]), [(TakeEvent::GO, 0), (TakeEvent::GO, 1_000)]);
+    let store = Store::new(root.clone());
+    let frozen = store.frozen(&takes[0]).expect("frozen");
+    assert_eq!((frozen.name.as_str(), frozen.slides.len()), ("Changed since", 2), "what was shown");
+    t.window.key("escape");
+    t.window.settled();
+    t.window.hands.app.with(|present: &mut Presentations, _| present.flush_now());
+    assert_eq!(on_disk(), was, "the show's end writes nothing over it");
+    // What it was before the restore is a step of Undo.
+    t.window.hands.app.with(|present: &mut Presentations, _| {
+        assert!(present.undo());
+        assert_eq!(present.open().expect("open").name, "Changed since");
+        present.flush_now();
+    });
+    assert_eq!(on_disk().name, "Changed since");
+    assert_eq!(store.of(&id).len(), 1, "and the take is still its own");
 }
 
 #[test]
