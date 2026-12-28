@@ -17,12 +17,14 @@ Kotlin app and in the Rust one, most serious first. It is brought up to date wit
 
 Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 
-**In the Rust app: 44.** The row of each says the rest, and why some wait on purpose.
+**In the Rust app: 47.** The row of each says the rest, and why some wait on purpose.
 
 *Serious*
 
 - **B1006** What one device takes out and both have seen gone, then one puts back just as it was, is lost again if the other device changes something else in the same document…
 - **B1007** Where both devices change one setting, the earlier of the two can stand
+- **B1366** An edit to an entry Ai is keeping can be lost
+- **B1370** A deck opened and changed while a backup is being put back stays on the builder with that change, and the next save writes it over the deck the backup brought
 
 *Middling*
 
@@ -71,6 +73,7 @@ Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 - **B1236** A deck changed on two devices that settle it in the same moment
 - **B1283** Ai's list of its moves at a person's table (`duel_moves`) leaves out a Field Spell played over its own old one, though the move itself is made since B1192
 - **B1344** (Rust alone) Opening another world lets go of what the disk is still refusing of the first one's apps
+- **B1371** (Rust alone) On a phone lying down, the window about an update has its buttons below the edge of the screen
 
 **In the Kotlin app alone, or in its tests: 70.** They go when it does: B514, B352, B963, B964, B965, B967, B969, B1104, B1105, B1106, B1111, B1118, B1120, B1121, B1122, B204, B550, B558, B574, B26, B27, B28, B610, B814, B1127, B86, B56, B77, B80, B98, B101, B155, B991, B175, B188, B191, B192, B605, B615, B642, B650, B652, B653, B662, B675, B676, B677, B690, B691, B692, B694, B716, B874, B755, B940, B861, B862, B882, B1241, B1272, B1362, B1355, B1365, B63, B64, B65, B66, B67, B90, B619.
 
@@ -165,6 +168,8 @@ These can lose work, show what should stay hidden, send a key in the clear, or s
 | B1158 | (Rust alone) On Android 16, Back always left the app, whatever was open: a card, a dialog, Ai's panel. Android 16 sends no key for Back to an app built for it. It asks beforehand who takes it, and nobody had asked. | `neue-android/apk/…/NeueActivity.java` (`dispatchKeyEvent`); `neue-android/src/shell.rs` | Mended before any release: the activity asks for Back while the app has something to close, as Kotlin's `MainActivity` does (`neue-android/tests/wiring.rs`). Found by reading, by r67b-apps. The walk over Android's versions is to show it on a device |
 | B1161 | A WebDAV server that keeps half of an upload that was cut off stops sync for good on every device, where the half is a device's own list. Steps: the network goes while a device writes `devices/<id>.json`, for longer than the client's own second try. Every device, that one too, then says "Could not read devices/<id>.json. Wait for it to finish syncing and try again.", and the one that could write it anew stops at it first. Only deleting the file by hand helps. Nothing is lost on the devices. Found by `handoff/tests/bad_days`. | `sync/SyncEngine.kt` (`run`, the lists read); `sync/sync_engine.rs` (`manifests`) | Mended in both: a device writes its own list anew, as it agreed it last, before it looks at the others', and another's list that does not read is said by its device's name, with what cures it. Not in the sync release of 25 December: in the Kotlin release after it |
 | B1196 | In the Rust app on Android 8 and 9, the app ended as soon as anything read the screen: TalkBack, or any other service of the kind. The library that speaks to them carries its own Java class inside itself, and those versions do not load it so. | Rust `neue-android/src/platform.rs` (`reads`), `apk/…/dev/accesskit/android/Delegate.java` | Mended: the class is in the APK. Seen before the mend on two phones' and a tablet's emulators, and going on since on 8 to 16. A reader that looks once was then told an empty page, on every version; seen told at its first look on 8, 9, 11, 13 and 16 since, and empty once on 15, where the reader was quicker than the page: the page is there before the reader's road is now, and Android is told so. Seen so since: at the first look 49, 50 and 50 things were handed over on 8, 15 and 16 (run 51887731651). Seen on 15 and 16 with TalkBack itself (run 51890127471): it speaks at the first page and goes on through it a thing at a time. What it says is unheard: it stands in no log. On 16 its frame stood on nothing until the first swipe. Not in Kotlin's. |
+| B1366 | An edit to an entry Ai is keeping can be lost. As an entry is kept its line is played through, to check it; somebody who edits that same entry meanwhile has their words taken back with it when the check then fails, since the check no longer fits what the entry says, and nothing is said. Found by reading. | `neue/ai/swarm/Swarms.kt`; `neue-ai/src/swarm/` | Open in both, for 1.3.8 / 1.5.14 |
+| B1370 | A deck opened and changed while a backup is being put back stays on the builder with that change, and the next save writes it over the deck the backup brought. What B1357 saves first is only the deck that was open as the restore began. Found by reading. | `neue/backup/`, `neue-pages/src/backups.rs` | Open in both, for 1.3.8 / 1.5.14 |
 
 ## Middling
 
@@ -980,6 +985,7 @@ These need odd input, or are only words.
 | B1326 | Kotlin's app on Android reads a file opened from another app on the thread that draws, so a cloud's slow file holds the window until it has come. Read from the code. | `MainActivity.kt` (`onCreate`, `onNewIntent`) | Kotlin only. Open until the switch: the file stays where it was |
 | B1327 | Kotlin's app on Android loses a photo or a chosen file without a word where Android makes the activity again under the camera or the picker. Read from the code. | `MainActivity.kt` | Kotlin only. Open until the switch: the file stays where it was |
 | B1344 | Opening another world lets go of what the disk is still refusing of the first one's apps: what an app held since its last write is gone. Only while the disk refuses it, as while another program holds the file. Read from the code. | `neue-pages/src/world/apps.rs` | Open in Rust alone. Kotlin never tries a refused write again, so it has lost it already. |
+| B1371 | On a phone lying down, the window about an update has its buttons below the edge of the screen. Seen. | `neue-pages/src/`, the updates' dialog | Open in Rust alone |
 
 ## In tests, CI and tools
 
