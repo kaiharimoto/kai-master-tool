@@ -125,22 +125,40 @@ pub(crate) fn save_by_hand(root: &DataRoot, path: &str, loaded: Option<&str>, te
     let now = on_disk(root, path)?;
     // A skill is one piece of writing: two changes to it are not laid together, so the later one is stopped and said (B1314).
     if !is_entries(path) && now.is_some() && now.as_deref() != loaded {
-        return Err("it was changed since you opened it. Copy your words, open it again and put them in".into());
+        return Err(CHANGED.into());
+    }
+    // What stands above the entries, as most of the voice does, is one piece of writing too.
+    let alone = |now: &str| {
+        let (was, now, mine) = (above(loaded.unwrap_or_default()), above(now), above(text));
+        was != now && now != mine && mine != was
+    };
+    if is_entries(path) && now.as_deref().is_some_and(alone) {
+        return Err(CHANGED.into());
     }
     let next = if is_entries(path) { merged(loaded, now.as_deref(), text) } else { text.to_string() };
     // One the person cleared is a line break and not nothing: sync takes a file with nothing in it for one a power cut left (B1265).
     to_disk(root, path, if next.is_empty() { "\n" } else { &next })
 }
 
-/// `MemoryReview.merge`, and what the person changed above the first entry with it: a change there alone is no entry's, and
-/// Kotlin's lets it go when the file was written meanwhile.
+/// What is said where the file was changed meanwhile and the two cannot be laid together.
+const CHANGED: &str = "it was changed since you opened it. Copy your words, open it again and put them in";
+
+/// What a memory file says above its first entry.
+fn above(text: &str) -> Vec<String> {
+    ai_memory::parse(text).preamble
+}
+
+/// `laid(loaded, now, text)`: `MemoryReview.merge`, and what stands above the first entry as the person left it where they changed
+/// that, and else as it is now.
 pub(super) fn merged(loaded: Option<&str>, now: Option<&str>, text: &str) -> String {
     let next = memory_review::merge(loaded, now, text);
-    let above = |text: &str| ai_memory::parse(text).preamble;
-    if now == loaded || above(loaded.unwrap_or_default()) == above(text) {
+    if now == loaded {
         return next;
     }
-    MemoryDoc { preamble: above(text), entries: ai_memory::parse(&next).entries }.render()
+    let same = above(loaded.unwrap_or_default()) == above(text);
+    let preamble = above(now.filter(|_| same).unwrap_or(text));
+    let doc = ai_memory::parse(&next);
+    if doc.preamble == preamble { next } else { MemoryDoc { preamble, ..doc }.render() }
 }
 
 /// A deck's name, from the builder and the library's `names`.
