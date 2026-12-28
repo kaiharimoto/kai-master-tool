@@ -3,6 +3,7 @@
 
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use neue_core::ai::chat::{self, Usage};
 use neue_core::ai::crew::agent_role::{self, AgentRole};
@@ -170,6 +171,20 @@ impl Crews {
         (!open.crew.is_over()).then_some(open.crew)
     }
 
+    /// `stands`: how long what `conversation` asks the person may stand: none where it is no run of a crew that uses its whole
+    /// budget unattended, and a question waits as long as it takes.
+    #[must_use]
+    pub fn stands(&self, conversation: &str) -> Option<Duration> {
+        self.budgeted(conversation)?;
+        let unattended = self.profile_of(conversation).is_some_and(|profile| !profile.asks_near_end());
+        unattended.then(|| *held(&self.0.stands))
+    }
+
+    /// Another time for it: a test's.
+    pub fn stands_for(&self, time: Duration) {
+        *held(&self.0.stands) = time;
+    }
+
     /// `rootSpent(conversation, u, connection)`: the root's model call, counted against its crew's budget when it has one,
     /// before the root's next tool.
     ///
@@ -208,6 +223,7 @@ impl Crews {
     /// `rootDone(conversation, why)`: the root answered and nothing cues it again; why its run ended is kept in the log.
     pub fn root_done(&self, conversation: &str, why: Option<&str>) {
         held(&self.0.looks).remove(conversation);
+        held(&self.0.waits).remove(conversation);
         // What the supervisor remembers of its cues is this run's.
         held(&self.0.memos).remove(conversation);
         if let Some(crew) = self.budgeted(conversation) {
