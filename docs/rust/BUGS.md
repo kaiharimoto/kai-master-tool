@@ -17,8 +17,7 @@ Kotlin app and in the Rust one, most serious first. It is brought up to date wit
 
 Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 
-**In the Rust app: 46.** The row of each says the rest, and why some wait on purpose.
-**In the Rust app: 45.** The row of each says the rest, and why some wait on purpose.
+**In the Rust app: 47.** The row of each says the rest, and why some wait on purpose.
 
 *Serious*
 
@@ -45,6 +44,7 @@ Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 - **B176** A match between two devices stops after its first game
 - **B1035** The app's own player (*Search*) never attacks a face-down monster, so one card Set in a Monster Zone holds it off for as long as its player likes
 - **B1203** Two desks on one place, each with a phone paired, write each other's `mail/desk/feed.json` over for ever
+- **B1385** Ai's voice changed by hand while another device's change of it comes in
 
 *Small*
 
@@ -555,6 +555,7 @@ These give a wrong answer, or stop one piece of work, and someone would notice.
 | B1162 | A file that is gone from the place, while its owner's list names it, is never sent again unless it is a guide's: every other device stops at each sync with "A file another device sent is missing from the store. Sync that device again, then this one.", and doing so mends nothing until that item is edited. A place restored in part, files cleared by hand, or a page to sign in on that answered 200 to an upload. Found by `handoff/tests/bad_days`. | `sync/SyncEngine.kt` (after the steps: `guideDeck(path) == null` passes it by); `sync_engine.rs` (`mend`) | Mended in both: whoever still has it as it was agreed sends it again, before anything is taken in. The place is asked which files it has as the app starts, once an hour, and when the person presses Sync now. Goes with B1161's. A file that is listed and cannot be had (a server's leftover) stays so |
 | B1203 | Two desks on one place, each with a phone paired, write each other's `mail/desk/feed.json` over for ever: some 180 whole syncs an hour each on Drive, and a phone sees its desk only while that one wrote last. By reading and by the count of B1190. | `RemoteMail.FEED`; `remote_mail::FEED` | Open in both, for after the switch. A phone on 1.3.6 reads that one name and believes its own desk's seal alone, so the second desk cannot leave the name to the first without its phone losing sight of it. Then: each desk writes a name of its own as well, by its key's first sixteen hex, a phone reads that first, and the old name is written only where nothing or the desk's own stands |
 | B1166 | Google Drive refusing a token before its hour is up (the device's clock set back, access taken away) is said as "has signed this device out. Sign in again", though a new token could be asked for with what is kept. It is asked with the same token until the hour is up by this device's clock. By reading. | `sync/SyncCenter.kt` (`access`); `sync/centre.rs` (`drive`) | Mended in both: at a 401 a new token is asked for, once, and the request sent again |
+| B1385 | Ai's voice changed by hand while another device's change of it comes in. Where the person changed only the words above the list, Kotlin lets theirs go without a word; where they changed the list too, both apps write over the other device's words above it. Seen with a test in both. | `neue/ai/AiTuning.kt` (`saveByHand`); Rust `neue-pages/src/ai/memory.rs` (`save_by_hand`) | Open in both; mended on `hunt/ai` (`dcd599f7f`, `b7606e11d`). One of the two changes stands with the other's list; two of the same words are refused and said, and what was typed stays: `aVoiceChangedOnBothLosesNeither`, `a_voice_changed_on_both_loses_neither`. |
 
 
 ## Small
