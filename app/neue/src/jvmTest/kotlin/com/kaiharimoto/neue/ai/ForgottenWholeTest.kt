@@ -9,6 +9,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.Path
 import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -47,20 +49,54 @@ class ForgottenWholeTest {
         }
     }
 
+    /** One course whose file cannot be read ended it there, before a single file was gone. */
+    @Test
+    fun aCourseThatDoesNotReadKeepsNothingFromGoing() {
+        // What Linux lists as a file and gives nobody a word of: root reads whatever only has no leave to be read.
+        val nobodys = Path.of("/proc/self/mem")
+        if (!Files.isRegularFile(nobodys)) return
+        val h = TestHolders.make(scope)
+        val ai = h.ai.files
+        val (id, other) = List(2) { "f-" + UUID.randomUUID() }
+        ai.write("sessions/$id.json", "{}")
+        ai.write(CoursePaths.course(other), CourseCodec.write(Course(id = other, start = "https://example.com", title = "Made up")))
+        val held = ai.file(CoursePaths.course(id)).apply { parentFile.mkdirs() }
+        Files.createSymbolicLink(held.toPath(), nobodys)
+        try {
+            assertEquals(1, h.ai.forgetEverything())
+            assertFalse(ai.file("sessions/$id.json").exists())
+            assertEquals(listOf(Course.State.BLOCKED), h.ai.courses.courses().filter { it.id == other }.map { it.state }, "the other one is stopped")
+        } finally {
+            Files.delete(held.toPath())
+            listOf(id, other).forEach { ai.file(CoursePaths.course(it)).parentFile.deleteRecursively() }
+        }
+    }
+
     @Test
     fun whatWouldNotGoIsCountedAndSaid() {
         val h = TestHolders.make(scope)
         val ai = h.ai.files
         val session = "sessions/f-${UUID.randomUUID()}.json"
+        val held = ai.file("skills/f-${UUID.randomUUID()}/SKILL.md")
         ai.write(session, "{}")
-        // A folder with something in it goes by no file's name, as one that is held does not.
-        val held = File(ai.file("USER.md").apply { delete() }, "held").apply { parentFile.mkdirs(); writeText("words") }
-        try {
-            assertEquals(1, h.ai.forgetEverything())
-            assertFalse(ai.file(session).exists())
-        } finally {
-            held.parentFile.deleteRecursively()
+        held.apply { parentFile.mkdirs(); writeText("words") }
+        // Windows lets nobody delete a file that is open, a Mac and Linux none from a folder that may not be written; root may, but
+        // for a file that is marked never to change.
+        fun shut(yes: Boolean) {
+            held.parentFile.setWritable(!yes)
+            runCatching { ProcessBuilder("chattr", if (yes) "+i" else "-i", held.path).redirectErrorStream(true).start().waitFor() }
         }
+        held.inputStream().use {
+            shut(true)
+            try {
+                assertEquals(1, h.ai.forgetEverything())
+                assertTrue(held.exists())
+                assertFalse(ai.file(session).exists())
+            } finally {
+                shut(false)
+            }
+        }
+        held.parentFile.deleteRecursively()
         assertEquals(
             listOf("Ai forgot everything", "Ai forgot everything but one file, which would not go", "Ai forgot everything but 3 files, which would not go"),
             listOf(0, 1, 3).map { forgotWords("Ai", it) },

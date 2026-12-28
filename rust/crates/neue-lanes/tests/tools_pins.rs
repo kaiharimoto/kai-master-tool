@@ -26,7 +26,7 @@ const PINS: &[(&str, &str, &str)] = &[
     (
         "study (engine, run, watch, tools, mod), tools::courses",
         "course/CourseStudies.kt",
-        "3cc944d12377327c53cb13fab62fa6ef76b4f3e5e13c0386da54a9b823bfa0aa",
+        "53f6bc5c30ad78ea6a0dace482562f4bae3ca5e729512d6faacc30498e02bb09",
     ),
     ("study::step (Its)", "course/StudyRun.kt", "cfa205cb428e751e1a6048d01e31d4d86d156328b90b2f25f02ebd3d5f2a02c9"),
     ("study::step", "course/StudyStep.kt", "7a630da15c185def135fea2ada18779a694e46513035c3729896d3689932c821"),
@@ -70,7 +70,7 @@ const PINS: &[(&str, &str, &str)] = &[
         "AiMemoryTools.kt",
         "07be712c87b474fcaaa0fa8ba227660acb4cb156c45e534af2fc6d337bf5f39f",
     ),
-    ("tools::files", "AiFiles.kt", "25a71efe751283ce1966b33198e1764fed49be2e6ae458785b6efe1efdd5eef2"),
+    ("tools::files", "AiFiles.kt", "1ed9db523c349ec20c4aa0f7a749bc779e316eaba9aa50f64b724e9053705ffd"),
     (
         "tools::memory (what is in reach)",
         "AiMemoryRoom.kt",

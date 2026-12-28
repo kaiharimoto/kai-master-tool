@@ -254,7 +254,7 @@ class CourseStudies(private val ai: AiState) {
     /**
      * Ai turned off or told to forget (1.1.52): the study's browser closed and nothing waits for a login. The study is
      * cancelled with the other background work; [forget] also leaves every course stopped, its review dropped — the guide
-     * it would have offered to put back is forgotten too.
+     * it would have offered to put back is forgotten too. How many courses could not be read, or written so.
      */
     fun letGo(forget: Boolean = false): Int {
         job?.cancel()
@@ -262,6 +262,7 @@ class CourseStudies(private val ai: AiState) {
         closeBrowser()
         var unkept = 0
         if (forget) {
+            unkept = written().count { it.isFailure }
             courses().forEach { c ->
                 val gone = runCatching { save(c.copy(state = if (c.state == Course.State.DONE) c.state else Course.State.BLOCKED, note = if (c.state == Course.State.DONE) c.note else STOPPED, reviewed = true, guideBefore = "", retryAt = 0, tries = 0)) }
                 if (gone.isFailure) unkept++
@@ -428,10 +429,12 @@ class CourseStudies(private val ai: AiState) {
         if (going.state == Course.State.STUDYING && ai.configured && missing(ai.prefs.courseBrowser) == null) run(going)
     }
 
-    /** Every course studied or begun, newest first. */
-    fun courses(): List<Course> = files.file(CoursePaths.ROOT).listFiles()?.mapNotNull { dir ->
-        CourseCodec.read(File(dir, "course.json").takeIf { it.isFile }?.readText())
-    }.orEmpty().sortedByDescending { it.updatedAt }
+    /** Every course studied or begun, newest first. One whose file cannot be read now is passed by, and keeps no other from being seen. */
+    fun courses(): List<Course> = written().mapNotNull { CourseCodec.read(it.getOrNull()) }.sortedByDescending { it.updatedAt }
+
+    /** What each course's file holds, or why it could not be read. */
+    private fun written(): List<Result<String>> = files.file(CoursePaths.ROOT).listFiles().orEmpty()
+        .map { File(it, "course.json") }.filter { it.isFile }.map { runCatching { it.readText() } }
 
     // ---- the study --------------------------------------------------------------
 

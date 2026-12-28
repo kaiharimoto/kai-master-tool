@@ -213,9 +213,7 @@ class AiFiles(val root: File) {
         val own = listOf(Persona.FILE, MemoryKind.USER.file, MemoryKind.AGENT.file)
         val aside = root.absoluteFile.parentFile?.let { File(it, "${KeptAside.FOLDER}/ai") }
         // As they stand now: what a crew's writer still puts there meanwhile it takes away itself. A folder that cannot be read is one.
-        val there = (own.map(::file) + DeckLearning.FORGOTTEN.map(::file) + listOfNotNull(aside)).flatMap { at ->
-            at.walkTopDown().filter { if (it.isDirectory) it.listFiles() == null else it.name != Sync.STORE_MARK }.toList()
-        }
+        val there = (own.map(::file) + DeckLearning.FORGOTTEN.map(::file) + listOfNotNull(aside)).flatMap(::standing)
         own.forEach(::delete)
         // The playbooks and the guides' proofs are what Ai learned too (1.1.52: they stayed); exams and crews too (W.1a).
         // A folder another thread is emptying too (the crews' writer, O.3's forget) can trip one walk: a second goes on.
@@ -223,7 +221,22 @@ class AiFiles(val root: File) {
         // The other versions sync put aside of Ai's own files (B900) hold what they held.
         runCatching { aside?.deleteRecursively() }
         listed.clear()
-        return there.count { it.exists() }
+        // On Windows a virus scanner or the search index holds a file for a blink.
+        var left = there.flatMap(::standing)
+        repeat(3) {
+            if (left.isEmpty()) return 0
+            Thread.sleep(50)
+            left.forEach { f -> if (f.isDirectory) runCatching { SyncStores.empty(f) } else f.delete() }
+            left = left.flatMap(::standing)
+        }
+        return left.size
+    }
+
+    /** What stands at [at] and below, a folder at a time: one that does not list, as while its writer empties it, keeps no other from being seen. */
+    private fun standing(at: File): List<File> = when {
+        at.isDirectory -> at.listFiles()?.flatMap(::standing) ?: listOf(at)
+        at.exists() && at.name != Sync.STORE_MARK -> listOf(at)
+        else -> emptyList()
     }
 
     // ---- skills -------------------------------------------------------------
