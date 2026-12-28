@@ -45,6 +45,7 @@ import com.kaiharimoto.mastertool.core.ai.avatar.AiSignals
 import com.kaiharimoto.mastertool.core.ai.avatar.AvatarPlay
 import com.kaiharimoto.mastertool.core.ai.avatar.Expression
 import com.kaiharimoto.mastertool.core.ai.avatar.MoodTracker
+import com.kaiharimoto.mastertool.core.ai.memory.AiMemory
 import com.kaiharimoto.mastertool.core.ai.memory.MemoryChange
 import com.kaiharimoto.mastertool.core.ai.memory.MemoryKind
 import com.kaiharimoto.mastertool.core.ai.proposals.Proposal
@@ -1190,6 +1191,18 @@ class AiState(internal val h: NeueHolders) {
 
     /** A saved conversation, the newest copy: one still on its way to the disk before the file. */
     internal fun stored(id: String): AiSession? = if (saves.has(id)) saves.pending(id) else files.loadSession(id)
+
+    /**
+     * The conversation kept as [file] was gone on with on another device, and has come as [bytes]: put on screen where it is the one
+     * there, so that the next message is said after it and not over it. False where it may not take the file's place yet: Ai works in
+     * it, or it holds what its file does not.
+     */
+    internal fun cameElsewhere(file: String, bytes: ByteArray): Boolean {
+        val on = session?.takeIf { AiMemory.safeId(it.id) == file } ?: return !saves.has(file)
+        if (running || saves.has(on.id) || !files.isAsKept(on)) return false
+        session = files.sessionOf(bytes.decodeToString()) ?: return false
+        return true
+    }
 
     /** Nothing waiting to be saved is saved after all (everything is being forgotten). */
     internal fun forgetSaves() = saves.dropAll()
