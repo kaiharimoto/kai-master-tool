@@ -104,16 +104,30 @@ fun AiState.saveByHand(path: String, loaded: String?, text: String) {
     val now = files.readToChange(path)
     // A skill is one piece of writing: two changes to it are not laid together, so the later one is stopped and said (B1314).
     if (!isMemory && now != null && now != loaded) throw ChangedMeanwhile(path)
+    // What stands above the entries, as most of the voice does, is one piece of writing too.
+    if (isMemory && now != null && setOf(above(loaded), above(now), above(text)).size == 3) throw ChangedMeanwhile(path)
     // One the person cleared is a line break and not nothing: sync takes a file with nothing in it for one a power cut left (B1265).
-    files.write(path, (if (isMemory) MemoryReview.merge(loaded, now, text) else text).ifEmpty { "\n" })
+    files.write(path, (if (isMemory) laid(loaded, now, text) else text).ifEmpty { "\n" })
     notedByHand(path, loaded, text)
+}
+
+/** What a memory file says above its first entry. */
+private fun above(text: String?): List<String> = AiMemory.parse(text.orEmpty()).preamble
+
+/** The person's change, [loaded] to [text], made on [now]: its entries, and what stands above them where the person changed that. */
+private fun laid(loaded: String?, now: String?, text: String): String {
+    val next = MemoryReview.merge(loaded, now, text)
+    if (now == loaded) return next
+    val doc = AiMemory.parse(next)
+    val over = if (now == null || above(text) != above(loaded)) above(text) else above(now)
+    return if (over == doc.preamble) next else doc.copy(preamble = over).render()
 }
 
 /** The person's change of [path], [loaded] to [text], made on the "before" of a run under review too, if there is one. */
 internal fun AiState.notedByHand(path: String, loaded: String?, text: String) {
     val isMemory = path.endsWith(".md") && !Skills.isPath(path)
     val baseline = tuneBefore?.takeIf { it[path] != UNREAD } ?: return
-    tuneBefore = baseline + (path to if (isMemory) MemoryReview.merge(loaded, baseline[path], text) else text)
+    tuneBefore = baseline + (path to if (isMemory) laid(loaded, baseline[path], text) else text)
 }
 
 /**

@@ -294,7 +294,7 @@ pub fn forget(app: &App, deck: &str) {
     let mut files: Vec<String> = deck_learning::paths(deck, &sittings).iter().map(|path| placed(path)).collect();
     files.extend(deck_learning::outside(deck));
     for folder in deck_learning::folders(deck).iter().map(|dir| placed(dir)).chain([seminar::audio_dir(deck)]) {
-        files.extend(root.files(&folder).unwrap_or_default());
+        files.extend(root.files_and_halves(&folder).unwrap_or_default());
     }
     for file in files {
         // One that is not there, or will not go, keeps none of the others.

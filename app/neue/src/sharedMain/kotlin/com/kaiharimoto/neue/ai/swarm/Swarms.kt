@@ -436,7 +436,7 @@ class Swarms(private val h: NeueHolders) {
 
     /** A unit's profile (`X.md` §6): its deck, writing drafts, the web for reading, destructive Off, never asking, no resume. */
     fun unitProfile(deck: String): RunProfile = RunProfile.preset(RunProfile.OVERNIGHT, deck = deck).copy(
-        name = "heavy-swarm",
+        name = RunProfile.CAMPAIGN,
         scope = listOf("deck:$deck"),
         asks = RunProfile.ASSUME,
         resume = false,

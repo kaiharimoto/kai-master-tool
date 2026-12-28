@@ -58,6 +58,7 @@ import kotlin.coroutines.CoroutineContext
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /** Two hands on one thing: the person's, Ai's and Claude's. What one did stands, or whoever wrote over it is told what it said. */
@@ -70,6 +71,25 @@ class TwoHandsTest {
     fun ends() = scope.cancel()
 
     private suspend fun NeueHolders.tool(name: String, input: JsonObject): Part.ToolResult = ai.host.run(Part.ToolUse("t-$name", name, input))
+
+    /** B1370: Ai's save of the open deck lay over the one a backup was just putting back; so did its putting another there. */
+    @Test
+    fun aiSavesNoDeckOverOneABackupIsPuttingBack() {
+        val h = TestHolders.make(scope)
+        val more = Deck(deck.main + deck.main.first(), deck.extra, deck.side)
+        fun stored() = runBlocking { h.deps.deckRepository.byId("fox") }?.entry?.deck
+        runBlocking { h.deps.deckRepository.save("fox", "Fox", deck, null) }
+        runBlocking { h.builder.opened("fox") }
+        h.builder.setCards(more)
+        h.builder.puttingBack = true
+        val saved = runBlocking { h.tool("save_deck", JsonObject(emptyMap())) }
+        assertTrue(saved.isError && "“Fox” can be saved once that is done" in saved.content && "try save_deck again" in saved.content, saved.content)
+        assertEquals(deck, stored())
+        h.builder.puttingBack = false
+        val after = runBlocking { h.tool("save_deck", JsonObject(emptyMap())) }
+        assertFalse(after.isError, after.content)
+        assertEquals(more, stored())
+    }
 
     /** B1311: *Save* on an opponent's name and cards put the matchup's plans back as they were when the window was opened. */
     @Test

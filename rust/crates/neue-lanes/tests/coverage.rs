@@ -1534,6 +1534,11 @@ const NAMED_AS: &[(&str, &str)] = &[
 /// An entry is a claim, and the test holds the part of it that text can hold: the port's own code uses the name
 /// somewhere besides where it is declared, and no runner names it (an entry a runner has made needless fails).
 const THROUGH: &[(&str, &str, &str)] = &[
+    (
+        "ai/report/book/book_review.rs",
+        "gone_on",
+        "taking a lesson's change back asks it, by changes, which book-review asks",
+    ),
     ("duel/matches/series/player_series.rs", "chance", "judge says it in its words, which match-series asks"),
     ("everywhere.rs", "cos", "a graph is laid out by it, which world-layout asks"),
     ("everywhere.rs", "exp", "Calc raises e by it and the fit weighs by it, which ai-calc and shootout-fit ask"),
@@ -2325,6 +2330,11 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ),
     (
         "ai/crew/run_profile.rs",
+        "asks_near_end",
+        "the engine asks it at four fifths of a budget, which crew-engine plays",
+    ),
+    (
+        "ai/crew/run_profile.rs",
         "STUDY",
         "a profile's word or its budget's kind, which crew-profile's presets, forms and measures hold",
     ),
@@ -2337,6 +2347,11 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "ai/crew/run_profile.rs",
         "OVERNIGHT",
         "a profile's word or its budget's kind, which crew-profile's presets, forms and measures hold",
+    ),
+    (
+        "ai/crew/run_profile.rs",
+        "CAMPAIGN",
+        "a unit's profile is asked nothing near its budget's end, which neue-ai's tests of the swarm hold",
     ),
     (
         "ai/crew/run_profile.rs",
@@ -4021,8 +4036,8 @@ fn every_public_function_and_constant_of_the_port_is_asked_by_a_lane() {
         runner_files.iter().map(|file| fs::read_to_string(file).expect("the runners")).collect::<Vec<_>>().join("\n");
     // What is built on the port and held to Kotlin outside a lane: the database files the two hand each other, the
     // releases the preview asks after, the backups its window makes and restores, the library it opens on, the keys Ai's setup
-    // keeps, a guide's artwork, what Ai is told at the duel's table, what the table says of a card nobody was shown, and the scripts
-    // an update runs.
+    // keeps, a guide's artwork, what Ai is told at the duel's table, what the table says of a card nobody was shown, what of a guide
+    // stays when a lesson's change is taken back, and the scripts an update runs.
     let users: Vec<(String, String)> = [
         ("xtask/src", "exchange.rs"),
         ("xtask/src", "copy_check.rs"),
@@ -4035,6 +4050,7 @@ fn every_public_function_and_constant_of_the_port_is_asked_by_a_lane() {
         ("neue-pages/src", "lounge/guest.rs"),
         ("neue-pages/src", "lounge/host.rs"),
         ("neue-pages/src", "ai/reflect.rs"),
+        ("neue-pages/src", "ai/review.rs"),
         ("neue-pages/src", "ai/setup.rs"),
         ("neue-pages/src", "ai/unsent.rs"),
         ("neue-host/src", "builder.rs"),

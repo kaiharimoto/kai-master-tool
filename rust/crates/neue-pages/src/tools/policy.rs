@@ -296,7 +296,8 @@ impl Host {
     }
 
     /// Whether what it asks of a tool and what it found are its own to know: at its own table either may name a card of its hand,
-    /// which the log shows only where its thinking is shown.
+    /// which the log shows only where its thinking is shown. The answer's steps say no more than that it was done, then
+    /// (`cameOf`).
     fn keeps_to_itself(&self, app: &mut App) -> bool {
         self.talk.session.as_ref().is_some_and(|s| s.mode == MODE_DUEL)
             && !app.settings().duel.ai_thinking

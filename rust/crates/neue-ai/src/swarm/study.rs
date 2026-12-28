@@ -113,7 +113,7 @@ impl Swarms {
     #[must_use]
     pub fn unit_profile(deck: &str) -> RunProfile {
         let mut profile = run_profile::preset(run_profile::OVERNIGHT, OFF, Some(deck), None);
-        profile.name = "heavy-swarm".to_string();
+        profile.name = run_profile::CAMPAIGN.to_string();
         profile.scope = vec![format!("deck:{deck}")];
         profile.asks = run_profile::ASSUME.to_string();
         profile.resume = false;

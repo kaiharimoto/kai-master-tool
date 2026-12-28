@@ -374,6 +374,8 @@ Campaign(
 - `neue/ai/swarm/Swarms.kt` is the holder: lazy `h.swarm`, on `Background.scope("swarm", …)`, the desk's alone. Every
   model loop it starts is wrapped with `tracedFor`.
 - One campaign a deck. Two campaigns on one desk share lanes.
+- **A unit is never asked near the end of its budget** (kai, 28 December 2026): it uses the whole of it, which ends it, as Overnight
+  does (`RunProfile.asksNearEnd`).
 - **The daily line only warns** (D8). Spend is read from each `AgentEvent.Round` through `Prices`, as `CrewBudget`
   reads it. Past `warnAt`, the progress chapter's head and the phone's Now tab say "Today: $212, over your $150 line",
   with one notice a day (`RemoteNotices`). Nothing pauses. A call the app cannot price is said as "plus unpriced calls

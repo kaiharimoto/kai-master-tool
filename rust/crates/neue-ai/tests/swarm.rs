@@ -2273,6 +2273,9 @@ fn a_seminars_part_whose_unit_broke_off_is_given_again() {
 #[test]
 fn a_units_profile_deletes_nothing_and_asks_nobody() {
     let p = Swarms::unit_profile("deck-1");
+    assert!(!p.asks_near_end(), "it uses its whole budget, and asks nobody");
+    let named = RunProfile { name: "My nights".into(), ..p.clone() };
+    assert!(named.asks_near_end(), "by its name alone");
     assert_eq!((p.scope, p.tiers.destructive.as_str(), p.asks.as_str()), (vec!["deck:deck-1".into()], "off", "assume"));
     assert!(!p.resume && p.write_effects == "off" && p.budget.minutes == 60);
     let brief = Swarms::brief(OPPONENT_READ, None);

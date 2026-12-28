@@ -42,6 +42,9 @@ impl Window for Switched {
     fn copy(&self, deck: SyncedDeck, from: &str) -> Result<(), SyncError> {
         window::copy(&self.app.borrow(), &deck, from, self.now.get())
     }
+    fn open_here(&self, path: &str, text: &str) -> Result<bool, SyncError> {
+        Ok(window::open_here(&mut self.app.borrow_mut(), path, text))
+    }
     fn mark(&self) -> Result<String, SyncError> {
         window::mark(&self.app.borrow())
     }
