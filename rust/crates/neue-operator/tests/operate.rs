@@ -1360,16 +1360,18 @@ fn a_crew_is_taken_up_again_by_where_its_tasks_began_and_only_while_ai_is_on() {
     assert_eq!(h.crew.told(), ["stop open"]);
 }
 
+/// Entry `n` of a campaign's journal: what the person decided about a draft at this desk, a day ago.
+fn row(n: i32, draft: &str, outcome: &str) -> String {
+    let text = format!(
+        r#"{{"n":{n},"at":{},"campaign":"camp1","draft":"{draft}","title":"Made up","outcome":"{outcome}","by":{{"person":"desk"}}}}"#,
+        now() - DAY
+    );
+    keep_journal::line(&kotlinx::decode(&text, &Config::DEFAULT).expect("a row")).expect("a line") + "\n"
+}
+
 #[test]
 fn a_draft_is_judged_by_its_own_row() {
     let mut h = Seat::new();
-    let row = |n: i32, draft: &str, outcome: &str| {
-        let text = format!(
-            r#"{{"n":{n},"at":{},"campaign":"camp1","draft":"{draft}","title":"Made up","outcome":"{outcome}","by":{{"person":"desk"}}}}"#,
-            now() - DAY
-        );
-        keep_journal::line(&kotlinx::decode(&text, &Config::DEFAULT).expect("a row")).expect("a line") + "\n"
-    };
     h.write("ai/swarm/camp1/journal.jsonl", &(row(1, "a", "HELD") + &row(2, "b", "KEPT")));
     let ask = |op: &str, n: i32| format!(r#"{{"op":"{op}","campaign":"camp1","n":{n}}}"#);
     h.law(names::CREW, &ask("keep", 1), "journal.jsonl #1");
@@ -1382,6 +1384,17 @@ fn a_draft_is_judged_by_its_own_row() {
     h.write("ai/swarm/camp1/drafts/b.json", &draft("b", ""));
     assert_eq!(h.ok(names::CREW, &ask("keep", 2)), "Decided.");
     assert_eq!(h.crew.told(), ["camp1 2 kept "]);
+    // One that read from outside is kept only once the app has verified it.
+    h.write("ai/swarm/camp1/drafts/b.json", &draft("b", r#""web: made up""#));
+    let why = h.no(names::CREW, &ask("keep", 2));
+    assert!(why.starts_with("[refused_law]") && why.contains("no entry a check attaches to"), "{why}");
+    assert_eq!(h.crew.told(), Vec::<String>::new());
+}
+
+#[test]
+fn a_decision_of_kais_that_waits_or_comes_meanwhile_is_not_reversed() {
+    let mut h = Seat::new();
+    let ask = |op: &str, n: i32| format!(r#"{{"op":"{op}","campaign":"camp1","n":{n}}}"#);
     // The person's own Keep that waits to land is on the draft, and in no line of the journal yet (B1368).
     let waits = draft("a", "").replacen('{', r#"{"state":"WAITING","decided":DECIDED,"#, 1);
     let old = row(3, "a", "UNDONE").replace(&(now() - DAY).to_string(), &(now() - 40 * DAY).to_string());
@@ -1399,11 +1412,6 @@ fn a_draft_is_judged_by_its_own_row() {
         Some(Box::new(move || std::fs::write(at, rows + &keeps + "\n").expect("written")));
     h.crew.told();
     h.law(names::CREW, &ask("undo", 1), "journal.jsonl #4");
-    assert_eq!(h.crew.told(), Vec::<String>::new());
-    // One that read from outside is kept only once the app has verified it.
-    h.write("ai/swarm/camp1/drafts/b.json", &draft("b", r#""web: made up""#));
-    let why = h.no(names::CREW, &ask("keep", 2));
-    assert!(why.starts_with("[refused_law]") && why.contains("no entry a check attaches to"), "{why}");
     assert_eq!(h.crew.told(), Vec::<String>::new());
 }
 
