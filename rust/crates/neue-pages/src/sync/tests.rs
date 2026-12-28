@@ -5,6 +5,7 @@
 mod fortnight;
 mod gone;
 mod lost_file;
+mod open;
 mod over_the_switch;
 mod own_list;
 mod stripped;
@@ -96,8 +97,8 @@ impl Window for Device {
     fn copy(&self, deck: SyncedDeck, from: &str) -> Result<(), SyncError> {
         window::copy(&self.app.borrow(), &deck, from, now())
     }
-    fn talk(&self, file: &str, text: &str) -> Result<bool, SyncError> {
-        Ok(window::talk(&mut self.app.borrow_mut(), file, text))
+    fn may_take(&self, path: &str, text: &str) -> Result<bool, SyncError> {
+        Ok(window::may_take(&mut self.app.borrow_mut(), path, text))
     }
     fn mark(&self) -> Result<String, SyncError> {
         window::mark(&self.app.borrow())

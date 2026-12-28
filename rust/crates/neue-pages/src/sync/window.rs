@@ -13,6 +13,7 @@ use neue_store::{decks, prefs};
 
 use super::memory;
 use crate::ai::AiState;
+use crate::pages::duel::duels::Duels;
 use crate::prep::{self, Prep};
 use crate::shell::App;
 use crate::webs::Webs;
@@ -274,10 +275,30 @@ fn put_deck(app: &mut App, id: &str, deck: Option<&SyncedDeck>, was: Option<&str
     Ok(put)
 }
 
-/// Whether the conversation `file`, gone on with on another device, may take its place here: it is on screen from this moment where it
-/// is the one there. Not while Ai works in it.
-pub(super) fn talk(app: &mut App, file: &str, text: &str) -> bool {
-    app.held::<AiState>().is_none() || app.with(|ai: &mut AiState, app| ai.came_elsewhere(app, file, text))
+/// The name of the file at `path` where it is one of `folder`'s own `.json`.
+fn named<'a>(path: &'a str, folder: &str) -> Option<&'a str> {
+    path.strip_prefix(folder)?.strip_suffix(".json").filter(|name| !name.contains('/'))
+}
+
+const TALKS: &str = "ai/sessions/";
+const REPLAYS: &str = "duel/replays/";
+
+/// Whether the file of `path` is of a kind that a page holds open, and writes whole.
+pub(super) fn may_be_open(path: &str) -> bool {
+    [TALKS, REPLAYS].iter().any(|folder| named(path, folder).is_some())
+}
+
+/// `mayTake`: whether `text`, from another device, may take the place of the file of `path`. What is open on a page is on the screen as
+/// it came from this moment, and not once the sync has ended: the next edit there would be made on the old one and written over it. Not
+/// where words here have not been saved yet, or while Ai works in it: it is looked at again by the next sync.
+pub(super) fn may_take(app: &mut App, path: &str, text: &str) -> bool {
+    if let Some(name) = named(path, TALKS).filter(|_| app.held::<AiState>().is_some()) {
+        return app.with(|ai: &mut AiState, app| ai.came_elsewhere(app, name, text));
+    }
+    if let Some(id) = named(path, REPLAYS).filter(|_| app.held::<Duels>().is_some()) {
+        return app.with(|duels: &mut Duels, _| duels.came_elsewhere(id, text));
+    }
+    true
 }
 
 /// `keepCopy`: a deck kept beside another, "Labrynth (from Kai's phone)". Its id is made of what is in it: where two devices

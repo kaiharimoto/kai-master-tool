@@ -545,6 +545,26 @@ impl Duels {
         true
     }
 
+    /// `cameElsewhere(id, text)`: the file of replay `id` is about to hold `text`, from another device: where it is the one on the table, it is
+    /// that from now on, or the next note here would be written over it. False where an edit made here could not be written.
+    pub(crate) fn came_elsewhere(&mut self, id: &str, text: &str) -> bool {
+        let Some(r) = self.replay.as_mut().filter(|r| r.kept && r.id == id) else { return true };
+        let there = self.store.read(&format!("{FOLDER}/{id}{ENDS}"), DuelCodec::decode);
+        let words = |record: &DuelRecord| DuelCodec::encode(record).ok();
+        if !matches!(there, Kept::Read(there) if words(&there) == words(&r.record)) {
+            return false;
+        }
+        let Some(record) = DuelCodec::decode(text) else { return true };
+        // One that does not play here is still the other device's: what is on the table is let go of rather than written over it.
+        if r.become_of(record, r.at).is_err() {
+            self.close_replay();
+            return true;
+        }
+        (r.playing, r.due) = (0, None);
+        self.turned();
+        true
+    }
+
     /// `insert(actions, seat)`: a move made with a replay open goes into it where it stands.
     pub(super) fn insert(&mut self, app: &App, actions: &[DuelAction], seat: Option<i32>) -> bool {
         let Some(r) = &self.replay else { return false };

@@ -41,8 +41,8 @@ pub(super) trait Window {
         Ok(decks.iter().map(|_| None).collect())
     }
     fn copy(&self, deck: synced_deck::SyncedDeck, from: &str) -> Result<(), SyncError>;
-    /// Whether the conversation of this name may be written over with this ([`window::talk`]).
-    fn talk(&self, file: &str, text: &str) -> Result<bool, SyncError>;
+    /// Whether the file of this item may be written over with this ([`window::may_take`]).
+    fn may_take(&self, path: &str, text: &str) -> Result<bool, SyncError>;
     /// The library's mark (`memory.rs`).
     fn mark(&self) -> Result<String, SyncError>;
     /// The library marked anew: whether it is still the one marked `was`.
@@ -505,16 +505,18 @@ impl<'a> Items<'a> {
         here
     }
 
-    /// Whether what came may take the place of the file `at`: a conversation is asked for, but where its file is not the one the sync
-    /// found, which [`Self::file`] says.
+    /// Whether what came may take the place of the file `at`: what may be open on a page is asked for, but where there was none here, or
+    /// its file is not the one the sync found, which [`Self::file`] says.
     fn may_take(&self, path: &str, at: &str, bytes: Option<&[u8]>, was: Option<&str>) -> Result<bool, SyncError> {
-        let name = path.strip_prefix("ai/sessions/").and_then(|name| name.strip_suffix(".json"));
-        let (Some(name), Some(bytes)) = (name.filter(|name| !name.contains('/')), bytes) else { return Ok(true) };
+        let Some(text) = bytes.filter(|_| window::may_be_open(path)).and_then(|bytes| std::str::from_utf8(bytes).ok())
+        else {
+            return Ok(true);
+        };
         let now = self.root.read(at).ok().map(|now| sha256::hex(&now));
-        if now.as_deref() != was {
+        if now.is_none() || now.as_deref() != was {
             return Ok(true);
         }
-        self.window.talk(name, &String::from_utf8_lossy(bytes))
+        self.window.may_take(path, text)
     }
 
     fn other(&self, at: &str, clear: bool) -> Result<bool, SyncError> {
