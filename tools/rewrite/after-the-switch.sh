@@ -316,7 +316,7 @@ edit(cuts,
       "          env -u ANDROID_HOME -u ANDROID_SDK_ROOT -u ANDROID_NDK_HOME -u ANDROID_NDK_ROOT \\\n            tools/rewrite/fortnight.sh \"$PWD/../batch-built\" --build\n",
       "      - name: What is cut, built as the runner's own user\n        run: cd rust && cargo test -p neue-pages --lib --no-run --locked\n"),
      ('sudo -E env -u ANDROID_HOME -u ANDROID_SDK_ROOT -u ANDROID_NDK_HOME -u ANDROID_NDK_ROOT "PATH=$PATH" "HOME=$HOME" \\\n', 'sudo -E env "PATH=$PATH" "HOME=$HOME" \\\n'),
-     (' --built "$PWD/../batch-built" --most 300', " --most 300"))
+     (' --built "$PWD/../batch-built" --scenes', " --scenes"))
 batch = "tools/walk/power-cut-batch.sh"
 cut(batch, "for name in ANDROID_HOME", 'python3 "$root/tools/rewrite/power_cut_batch.py"',
     """mkdir "$at/kotlin"; tar -xzf "$root/fixtures/whole/home.tar.gz" -C "$at/kotlin"
