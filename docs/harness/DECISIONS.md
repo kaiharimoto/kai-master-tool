@@ -1753,3 +1753,9 @@ decisions are at the top of each section, each with its date (UTC).
   - **The whole difference of the Kotlin app since 1.3.7 has been read as one** (`app/core` by reviewer C, everything else by the lead: 239 files). No fault was found. One stray file (`app/laws`, a command's
     output kept by mistake) is taken out.
   - A small difference between the apps that stays: the Rust app keeps the open deck's edits before it knows whether the file chosen is a backup of ours, Kotlin after. Nothing is lost by either.
+- **28 December, 18:50 UTC. Four sessions go on, by kai's word of 18:12 UTC**, for 1.3.8 / 1.5.14 alone: reviewer C (reads the lead's mends, and runs Kotlin whole), r713 (clippy, Android's lint and the pages'
+  tests), r64b (wrong ports, parity lanes, the stores of 1.3.7) and improve-a (the release's notes held to the code). The other nineteen stay paused until kai says otherwise, and nobody writes to them: a message
+  would wake them.
+  - Joined since: B1349 (a question typed in is not lifted off a phone's screen) and B1355's Rust half (a chapter somebody has gone on with is left; open in Kotlin, for the way back only). The desktop's release
+    page says what is new first now, and `privacy.md` no longer waits for 1.3.7.
+  - This line is pushed before clippy has built every target of it, so without a run of GitHub's.
