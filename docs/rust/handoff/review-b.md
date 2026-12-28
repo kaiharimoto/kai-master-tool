@@ -107,7 +107,15 @@
 - **B1080's last two roads** (reviewer A's and critic A's finds): a deck opened before or during Ai's exam is the page's once the exam is over
   and the page is on its setup, in both apps. The first is joined (`8432f05d4`, `761286b3d`); critic A reads the second.
 - **Passed on `hunt/ai`**: B478 and B479's mends, B480, and B481 with B482 as three pairs and `ee4dcc752`, run at `281b2c8c7`. B1159 is what is left.
-- **B1150** and B1180 mended in both apps on `review/b`, *Is it better?* with them; critic A reads them.
+- **B1150** and B1180 mended in both apps, *Is it better?* with them, the last of it `1c99e85ff`; critic A says yes, and they are joined.
+- **Passed on `rust-work/r72a-decks`**: `dd22f0db5` (B966), `4ed84d106`, `820b9b56c`, `ee495f466` (B1187), `3ff97b4fa` (B1065), run, with every
+  lane at `8a63f80ca`. B614's Rust half too; its Kotlin half left Search waiting after a replay, mended in `203e1d2fc`, on which reviewer A
+  gives the word. By reading only, and older: in zen a deck just under the window's height, with very wide gaps, can pass the window.
+- **`rust-work/r62-book`'s patches for the referee**: yes to the page and the wrong ports, played through on `15657aa4e` after `switched.sh`; the
+  rules are reviewer C's. 245 of 245 planted mistakes of the twelve lanes are caught. The page's base wants looking at again on the day.
+- **Passed on `hunt/platform`**: B576, `f2598bbf8` with `6fd94a43c` and `9ef8d729b`, and `0b1f45183`, run.
+- **Passed on `rust-work/r67c`**: one maths for every system, `5a1c9b0c7`, swept against Kotlin on 58,000 random inputs with no difference;
+  `acd332907` and `eba41b697` by reading. A series' chance in four decimals can read as on the other side of its bar, from a second attempt on.
 - **Passed on `rust-work/r76b`**: B752 (`5f54589c8b`), run.
 - **Passed on `rust-work/r712`**: `120b19c32`, `5fa95bfa1`, `066ca2bcf`, `d38b98afd`, run; the browser's page is CI's to compile.
 - **Passed on `rust-work/r67b-apps`**: B790 in Kotlin, `451ce9a38` with `7c50eb522`.
@@ -121,3 +129,16 @@
   `3d7115195`, `f605df4e4`, `05087b535`.
 - **Small, still open from R6.7a**: `ai/video` reads three answers with `json::parse`, which takes a key without quotes, where
   Kotlin refuses it (`gemini_video.rs` `read` and `names`, `you_tube.rs` `title_of`).
+
+**Paused on 26 December, 17:55 UTC, on the lead's word.** Go on only when the lead writes, after Monday 28 December, 18:00 UTC. Nothing runs.
+
+- **Uneven tests, done**: every test program of core, ai, net, host, sound, takes, script, store, profile, operator, prior, app and runs, and 86 of
+  the pages', 3 to 60 times beside busy loops. Four fell and are mended on this branch: `8bf3afb5e`, `7912818af`, `9481e651e`, `b2435d49e`.
+- **`b2435d49e` is for 1.3.7's tree alone.** The test fell because that tree is without B481's mend (`d4ddab9ab`). The lead's line has
+  the mend and keeps the strict test, which the looser one would undo. The strict test at `288da3f92`: 35 of 35 runs passed beside six
+  busy loops (60 were meant). No row was needed for it: B1351 is free.
+- **Passed**: `dac27903b`, `64646ac8d`, `48d8b8c82` (1.3.7's fifth tree). `the_specks_are_the_list_s_own` is still strict on Windows.
+- **Next, first**: the wrong ports of banlist-plan, duel-notation, duel-layout, goldfish-combos, remote-mail, search-ladder, zen, search-turn,
+  ai-memory, anthropic-stream, key-scrub, take-log. Begun and stopped, so none has an answer. On the lead's line merged with
+  `rust-work/r710a-sync`, at the tips of the day (they were `0357a9490` and `884ac20bf`).
+- **Next, after**: the pages' other test files (some 126), beside busy loops, those first that wait for a thread, a door or a process. About four hours.

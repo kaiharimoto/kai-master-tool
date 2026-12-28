@@ -1,5 +1,6 @@
 package com.kaiharimoto.mastertool.core.ai.swarm
 
+import com.kaiharimoto.mastertool.core.ai.HeldBackend
 import com.kaiharimoto.mastertool.core.ai.crew.CrewFailure
 
 /**
@@ -101,6 +102,12 @@ object CampaignDecisions {
         val s = status(failure)
         return s == 400 || s == 404
     }
+
+    /**
+     * Whether a unit's end is no end of its work: Ai was turned off or its connection removed under it (B1335). It is queued again
+     * with its draft, as one stopped with its campaign is. [failure] begins with the app's own words, never a model's.
+     */
+    fun cutOff(failure: String): Boolean = HeldBackend.ends(failure)
 
     /** How a unit that could not start says so: what [pauses] reads, typed by the desk, never a model's words. */
     const val COULD_NOT_START = "The unit could not start"

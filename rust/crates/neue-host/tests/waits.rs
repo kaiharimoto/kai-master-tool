@@ -603,6 +603,7 @@ impl crews::Engine for Busy {
     }
     fn reply(&self, _: &str, _: bool) {}
     fn stop(&self, _: &str) {}
+    fn stop_all(&self) {}
     fn cancel(&self, _: &str, _: &str) {}
     fn reviewed(&self) -> u64 {
         0
@@ -652,6 +653,8 @@ impl crews::Engine for Busy {
 }
 
 impl crews::Campaigns for Busy {
+    fn deck_gone(&self, _: &str) {}
+
     fn last_unit(&self) -> String {
         String::new()
     }

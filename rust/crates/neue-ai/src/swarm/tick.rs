@@ -361,6 +361,10 @@ impl Swarms {
     fn after_unit(&self, c: &Campaign, u: &UnitView, ran: UnitRan, low: f64, stop: &Stop) -> Result<(), Cut> {
         let UnitRan { draft, connection, failure, worked, .. } = ran;
         let drafts: Vec<String> = draft.iter().map(|d| d.id.clone()).collect();
+        if ran.cut_off {
+            self.requeued(c, u, drafts, "", "cut off: it goes on from its draft".to_string())?;
+            return Ok(());
+        }
         // One that would come the same on every relaunch: the unit queued again, and the campaign paused for the person.
         if decisions::pauses(&failure) {
             self.requeued(c, u, drafts, &connection.id, "its campaign paused".to_string())?;

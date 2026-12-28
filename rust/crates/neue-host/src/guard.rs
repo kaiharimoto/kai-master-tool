@@ -39,7 +39,7 @@ use neue_pages::shell::{App, Note};
 use neue_pages::shootout::Shootouts;
 use neue_pages::study;
 use neue_pages::world::Worlds;
-use neue_pages::{backups, deck_files, imports, library, present, site, sync, updates};
+use neue_pages::{backups, deck_files, imports, library, present, site, start, sync, updates};
 use neue_profile::DataRoot;
 use std::cell::Cell;
 use std::rc::Rc;
@@ -335,18 +335,22 @@ impl Host {
         let now = log::now();
         let (stamp, _) = stamps(now, (self.app.zone)(now));
         if let Some((name, true)) = self.recovered(&root, &stamp) {
+            let before = root.read(MARKER).ok();
             leave_word(&root, &kept_as(&name));
-            self.early = Some(name);
+            self.early = Some(Early { name, before });
             self.last.copied(true);
         }
     }
 
-    /// The copy made early is of a deck that is in the library now.
+    /// The copy made early is of a deck that is in the library now: it goes, and what waited to be said before it waits again.
     fn uncopy(&mut self) {
-        let (Some(name), Some(root)) = (self.early.take(), &self.app.folder) else { return };
+        let (Some(Early { name, before }), Some(root)) = (self.early.take(), &self.app.folder) else { return };
         let _ = root.remove_file(&format!("{RECOVERED}/{name}"));
         if root.read(MARKER).is_ok_and(|said| said == kept_as(&name).as_bytes()) {
-            let _ = root.remove_file(MARKER);
+            let _ = match before {
+                Some(words) => root.write(MARKER, &words),
+                None => root.remove_file(MARKER),
+            };
         }
         self.copied = None;
         self.last.copied(false);
@@ -391,21 +395,41 @@ impl Host {
     pub fn restarted(&mut self, root: &DataRoot) {
         let Ok(bytes) = root.read(MARKER) else { return };
         let words = String::from_utf8_lossy(&bytes).into_owned();
-        self.left = Some(Left { words, root: root.clone(), stands: false, answered: Rc::default() });
+        let copy = copy_named(&words).map(str::to_string);
+        let again = self.app.android && copy.is_some();
+        let text = copy.as_deref().filter(|_| again).and_then(|file| copy_of(root, file));
+        if copy.zip(text).is_some_and(|(file, text)| library::holds_copy(&self.app, called_in(&file), &text)) {
+            let _ = root.remove_file(MARKER);
+            return;
+        }
+        self.left = Some(Left { words, root: root.clone(), again, stands: false, answered: Rc::default() });
         self.say_what_was_left();
     }
 
     /// It is said until it was answered or has run out, and only then let go of: there is one place for a note, and another's (a
     /// crash's, say) takes it. Then it waits for that one to go and is said again; an app closed meanwhile says it at the next start.
+    ///
+    /// On Android the recovered folder is the app's own, where nobody can look, so an offer that ran out is made again at every start
+    /// until it is answered or put away (B1287). It is left out once the library holds what the copy holds, and it stands aside for
+    /// the setup and the update, whose buttons are where it stands.
     pub(crate) fn say_what_was_left(&mut self) {
         let Some(left) = &mut self.left else { return };
         // Answered, whatever its action has to say in its place.
+        if left.again && !left.answered.get() && (start::open(&self.app) || updates::asking(&self.app)) {
+            if std::mem::take(&mut left.stands) {
+                self.app.notes.over(&left.words);
+                self.invalidate();
+            }
+            return;
+        }
         let said = self.app.notes.said().filter(|_| !left.answered.get());
         match said {
             Some(note) => left.stands = note.words() == left.words,
             None if left.stands => {
                 // Unless this run has left a word of its own since.
-                if left.root.read(MARKER).is_ok_and(|now| now == left.words.as_bytes()) {
+                if (left.answered.get() || !left.again)
+                    && left.root.read(MARKER).is_ok_and(|now| now == left.words.as_bytes())
+                {
                     let _ = left.root.remove_file(MARKER);
                 }
                 self.left = None;
@@ -419,7 +443,9 @@ impl Host {
                             answered.set(true);
                             open_copy(app, &file);
                         };
-                        note.with("Open", opens).lasting(60_000)
+                        let note = note.with("Open", opens).lasting(60_000);
+                        let away = Rc::clone(&left.answered);
+                        if left.again { note.dismissed(move |_| away.set(true)) } else { note }
                     }
                     None => note.lasting(20_000),
                 };
@@ -435,8 +461,10 @@ impl Host {
 pub(crate) struct Left {
     words: String,
     root: DataRoot,
+    /// It is said at every start until it is answered.
+    again: bool,
     stands: bool,
-    /// Its action was pressed.
+    /// Its action was pressed, or it was put away.
     answered: Rc<Cell<bool>>,
 }
 
@@ -445,6 +473,12 @@ pub(crate) struct Copied {
     text: String,
     called: String,
     file: String,
+}
+
+/// The file of a copy made before the library had its say, and the words that waited for the next start until then.
+pub(crate) struct Early {
+    name: String,
+    before: Option<Vec<u8>>,
 }
 
 /// What stands round the copy's name in the words a run leaves for the next, which are read again there to offer it. The Kotlin
@@ -481,14 +515,22 @@ fn copy_named(words: &str) -> Option<&str> {
 
 /// The copy put on the builder as a deck of its own, under the name it had, with the one there kept first as for any import.
 fn open_copy(app: &mut App, file: &str) {
-    let read = app.folder.as_ref().and_then(|root| root.read(&format!("{RECOVERED}/{file}")).ok());
-    let Some(text) = read.and_then(|bytes| String::from_utf8(bytes).ok()) else {
+    let Some(text) = app.folder.as_ref().and_then(|root| copy_of(root, file)) else {
         app.note(format!("{file} could not be read in the recovered folder."));
         return;
     };
+    let _ = imports::recovered(app, called_in(file), &text);
+}
+
+/// What `file` of the recovered folder holds, where it reads.
+fn copy_of(root: &DataRoot, file: &str) -> Option<String> {
+    String::from_utf8(root.read(&format!("{RECOVERED}/{file}")).ok()?).ok()
+}
+
+/// What the deck in `file` of the recovered folder is called: the file's name without its moment.
+fn called_in(file: &str) -> &str {
     let stem = file.strip_suffix(".ydkx").unwrap_or(file);
-    let name = stem.rsplit_once(' ').map_or(stem, |(name, _)| name);
-    let _ = imports::recovered(app, kotlin::trim(name), &text);
+    kotlin::trim(stem.rsplit_once(' ').map_or(stem, |(name, _)| name))
 }
 
 #[cfg(test)]

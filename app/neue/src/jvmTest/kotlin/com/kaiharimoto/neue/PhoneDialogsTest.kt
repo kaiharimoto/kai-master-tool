@@ -35,14 +35,16 @@ import kotlin.test.Test
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
 /** The dialogs of several parts on a phone held either way, at the letters' own size and a third larger (B1109, B1110). */
-@OptIn(ExperimentalTestApi::class)
+@OptIn(ExperimentalTestApi::class, ExperimentalCoroutinesApi::class)
 class PhoneDialogsTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -59,7 +61,9 @@ class PhoneDialogsTest {
             val h = TestHolders.make(scope)
             h.neue.posture = if (wide > tall) Posture.WIDE else Posture.TALL
             files.forEach { (path, text) -> h.ai.files.write(path, text) }
-            runSkikoComposeUiTest(Size(wide.toFloat(), tall.toFloat()), Density(1f)) {
+            // What a page reads aside comes back to the window's own thread, as in the app: as the tests have it, it is set from the
+            // thread it was read on, and one set in the middle of a drawing is never drawn.
+            runSkikoComposeUiTest(Size(wide.toFloat(), tall.toFloat()), Density(1f), effectContext = StandardTestDispatcher()) {
                 setContent {
                     NuTheme(NuLook.LIGHT) {
                         CompositionLocalProvider(LocalPhone provides (sizes == PHONES), LocalDensity provides Density(1f, letters)) { content(h) }
@@ -87,6 +91,7 @@ class PhoneDialogsTest {
 
     @Test
     fun aReplayIsReadAndPlayedOnAPhone() {
+        nothingLeftIn("ai/courses", "ai/replays")
         val shot = Json.parseToJsonElement(File("../../fixtures/ui/ai/replays.talk.json").readText()).jsonObject
         val files = shot.getValue("files").jsonObject.mapValues { it.value.jsonPrimitive.content }.mapKeys { it.key.removePrefix("ai/") }
         onPhones({ h -> h.ai.replays.open = true; ReplayLibraryDialog(h.ai) { _, _ -> } }, files) { where ->

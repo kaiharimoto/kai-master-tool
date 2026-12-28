@@ -319,6 +319,7 @@ class Webs(private val deps: AppDependencies, private val scope: CoroutineScope)
     fun saveSiding(deckId: String, siding: DeckSiding, state: DeckBuilderState) {
         written[deckId] = siding
         if (state.deckId == deckId) state.putExtended(SidingCodec.KEY, SidingCodec.write(state.extendedNow(), siding)?.get(SidingCodec.KEY))
+        state.changeBehind(deckId) { SidingCodec.write(it, siding) }
         scope.launch {
             sidingLock.withLock { deps.deckRepository.saveExtended(deckId) { SidingCodec.write(it, siding) } }
         }
