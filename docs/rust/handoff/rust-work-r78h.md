@@ -555,3 +555,7 @@ code, which it counted as the old app's data. The script knows all three now, an
 **The key rehearsal of 28 December** (52367008552). Red twice, by the walk both times. *released-unsaved* expected 1.5.13 to have B1092's mend; it has not, and lost the deck's new name and the message, as 1.5.12 does. This code's own build kept all three
 in the same run. The walk goes by the version it begins with now. *always* on Android 13: Android's own question of an update stood over the app as it opened, and its Update was pressed for the app's. It is taken for one left by 1.5.7, which is not proved; it is
 put away first now. No emulator has run either since.
+
+**The same walks again** (10d17e882). *The switch*, 52373142169, its Android half: green, with nothing left untried; R8's table says what of it is seen. That the new app syncs with the folder is not in it. *Android 13*, 52373148117: all of it held, Ai's words on
+the page after the swipe too. *Android 16*: the launcher came to rest beside "Clear all", with the app's card half out, and the finger did not take it; the two reds after that one are its followers, since Ai went on answering and held the process. The finger goes
+to the card's right half now, and a swipe that takes nothing ends the app. *Back on Android 16* (Kotlin), 52373164945: green.
