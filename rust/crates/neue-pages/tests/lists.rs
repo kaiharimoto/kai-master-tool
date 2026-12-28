@@ -623,6 +623,10 @@ fn a_range_replaced_from_elsewhere_leaves_nothing_in_its_fields() {
     w.click("pool:filter:atk:high");
     w.typed("9");
     assert_eq!(w.hands.app.builder.filter.atk_range, Some(0..=9));
+    // The figures of another script are figures (B1200).
+    w.key("backspace");
+    w.typed("\u{0668}");
+    assert_eq!(w.hands.app.builder.filter.atk_range, Some(0..=8));
 }
 
 #[test]

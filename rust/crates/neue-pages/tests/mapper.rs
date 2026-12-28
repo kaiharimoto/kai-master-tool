@@ -18,6 +18,7 @@ use neue_core::duel::mapper::mapper_lines;
 use neue_core::duel::mapper::mapper_view::Order;
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::model::card::CardId;
+use neue_kit::reader::{Does, What};
 use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Input, Wheel, WheelSystem};
 use neue_pages::effects::goldfish_deck;
@@ -707,4 +708,56 @@ fn the_palette_s_rows_begin_and_end_a_run() {
     assert!(mapper(&w).busy());
     over_with(&mut w);
     assert!(said(&w).starts_with("Played every line again: "), "{}", said(&w));
+}
+
+/// Turned upright, what was open beside the list is over it, and turned back it is beside it again, once each (B956).
+#[test]
+fn a_tablet_turned_keeps_what_was_open_once() {
+    let mut w = page(Form::Tablet, (1280, 800), 1.0, |_| ());
+    let shown = |w: &Window| called(w, "mapper:weigh:bodies:+").len();
+    let turn = |w: &mut Window, size: (i32, i32)| {
+        w.hands.size = size;
+        w.settled();
+    };
+    w.click("mapper:tab:0");
+    w.click("mapper:tune");
+    assert_eq!((shown(&w), w.hands.app.dialog_open()), (1, false), "beside");
+    turn(&mut w, (800, 1280));
+    assert_eq!((shown(&w), w.hands.app.dialog_open()), (1, true), "over");
+    w.key("escape");
+    assert_eq!((shown(&w), mapper(&w).tuning, w.hands.app.dialog_open()), (0, false, false), "put away");
+    w.click("mapper:tune");
+    assert_eq!((shown(&w), w.hands.app.dialog_open()), (1, true), "at the first press");
+    turn(&mut w, (1280, 800));
+    assert_eq!((shown(&w), w.hands.app.dialog_open(), mapper(&w).tuning), (1, false, true), "beside again");
+    w.click("mapper:tune");
+    w.click("mapper:settings");
+    turn(&mut w, (800, 1280));
+    assert!(w.hands.app.dialog_open() && called(&w, "mapper:in:hands").len() == 1);
+    turn(&mut w, (1280, 800));
+    assert!(!w.hands.app.dialog_open() && called(&w, "mapper:in:hands").len() == 1);
+    w.click("mapper:settings");
+    // A board's own pane, too.
+    turn(&mut w, (800, 1280));
+    let key = order(&w)[0].clone();
+    w.click(&board(&key));
+    assert!(w.hands.app.dialog_open());
+    turn(&mut w, (1280, 800));
+    assert!(!w.hands.app.dialog_open() && mapper(&w).selected.is_some());
+    says(&w, "How to make it");
+}
+
+/// Each board is one button to somebody who hears the page, the word on an unbeaten one a part of it.
+#[test]
+fn every_board_is_a_button_to_a_screen_reader() {
+    let w = desk();
+    says(&w, "Unbeaten");
+    let page = w.hands.page.said();
+    let shown: Vec<String> =
+        order(&w).iter().map(|key| board(key)).filter(|name| called(&w, name).len() == 1).collect();
+    assert!(!shown.is_empty());
+    for name in shown {
+        let told = page.all().into_iter().find(|said| said.does == Does::Press(name.clone()));
+        assert!(told.is_some_and(|said| said.what == What::Button && !said.name.is_empty()), "{name} is not told");
+    }
 }

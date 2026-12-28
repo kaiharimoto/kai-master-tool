@@ -183,15 +183,25 @@ fn a_first_start_ended_at_any_moment_leaves_the_data_and_the_next_keeps_it_whole
     let was = std::cell::RefCell::new(BTreeMap::new());
     let made = |folder: &Path| {
         home(folder);
+        // One the Kotlin app was cut off in the saving of (B1082).
+        put(folder, "ai/decks/.d2.md.tmp", b"- cut off\n");
         *was.borrow_mut() = data(folder);
     };
-    let untouched = |folder: &Path, at: &str| assert!(data(folder) == *was.borrow(), "{at}: the data changed");
+    let recovered = Path::new("recovered/cut-off");
+    let untouched = |folder: &Path, at: &str| {
+        let mut now = data(folder);
+        now.retain(|path, _| !path.starts_with(recovered));
+        assert!(now == *was.borrow(), "{at}: the data changed");
+    };
     for times in [1, 2] {
         at_every_moment(times, made, untouched, |folder, at| {
             untouched(folder, at);
             let root = taken(folder);
             assert_eq!(start::kept(&root), ["backups/before-1.3.3"], "{at}");
-            tidy(&everything(folder), at);
+            let mut there = everything(folder);
+            tidy(&there, at);
+            there.retain(|path, _| path.starts_with("recovered"));
+            assert_eq!(there, BTreeMap::from([(recovered.join("ai/decks/d2.md"), b"- cut off\n".to_vec())]), "{at}");
             // Whole: it goes back over a library and a file that were spoilt since.
             root.write("backups/last-version.txt", b"2.0.0").expect("used here");
             fs::remove_file(library(folder)).expect("gone");

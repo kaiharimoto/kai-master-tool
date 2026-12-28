@@ -132,23 +132,28 @@ internal class AiPrep(private val h: NeueHolders) {
 
     /** [text] with no number in a name anybody gave: an event's, a web's, a deck's or an opponent's proves none (B436). */
     private suspend fun nobodys(text: String, games: List<TestGame>): String {
-        val decks = webs.library.deckIds + prep.doc.events.mapNotNull { it.deckId }
+        val played = prep.doc.events.mapNotNull { it.deckId }.distinct()
+        val decks = webs.library.deckIds + played
+        // The matchups its plans are for, named where one is not ready to register (B475).
+        val sided = played.mapNotNull { deck(it) }.flatMap { d -> webs.sidingOf(d, state).matchups.map { it.name } }
         return Evidence.unproved(
             text,
             prep.doc.events.map { it.name } + webs.library.webs.map { it.name } + decks.mapNotNull { deck(it)?.entry?.name } +
-                games.flatMap { listOf(it.opponentName, it.opponent) },
+                games.flatMap { listOf(it.opponentName, it.opponent) } + sided,
         )
     }
 
     private suspend fun setEvent(i: JsonObject): MetaAnswer {
         val id = ToolArgs.string(i, "event_id")
-        val base = if (id != null) prep.doc.event(id) ?: return fail("No event $id.") else PrepEvent(prep.newId("ev"), "New event", IsoDate.of((IsoDate.epochDay(prep.today()) ?: 0) + 14))
+        if (id != null && prep.doc.event(id) == null) return fail("No event $id.")
         val date = ToolArgs.string(i, "date")
         if (date != null && IsoDate.epochDay(date) == null) return fail("The date must be yyyy-mm-dd, not “$date”.")
         val webId = ToolArgs.string(i, "web_id")
         if (webId != null && webs.library.byId(webId) == null) return fail("No web $webId.")
         val deckId = ToolArgs.string(i, "deck_id")
         if (deckId != null && deck(deckId) == null) return fail("No deck $deckId.")
+        // As it is after the last wait: what was typed in it meanwhile stays (B1313).
+        val base = if (id != null) prep.doc.event(id) ?: return fail("No event $id.") else PrepEvent(prep.newId("ev"), "New event", IsoDate.of((IsoDate.epochDay(prep.today()) ?: 0) + 14))
         val e = base.copy(
             name = ToolArgs.string(i, "name") ?: base.name,
             date = date ?: base.date,
@@ -163,7 +168,7 @@ internal class AiPrep(private val h: NeueHolders) {
         )
         prep.putEvent(e)
         h.neue.go(Page.PREP)
-        return ok("Saved: ${day(e)}.", if (id == null) "Made the event ${e.name}" else "Changed the event ${e.name}")
+        return ok("Saved: ${day(e)}." + replaced(base.notes, ToolArgs.string(i, "notes")), if (id == null) "Made the event ${e.name}" else "Changed the event ${e.name}")
     }
 
     private suspend fun logGame(i: JsonObject): MetaAnswer {

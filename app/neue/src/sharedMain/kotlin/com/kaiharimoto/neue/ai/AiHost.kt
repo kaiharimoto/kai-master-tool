@@ -265,7 +265,7 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
         }
         // The crew's root, under a budget (O.2): it waits while the person is asked, and stops reaching for tools once spent.
         ai.session?.id?.let { ai.crews.budgeted(it) }?.beforeRootTool()?.let { return result(call, fail("$it Write your answer now, with what the swarm found: no more tools.")) }
-        val line = describe(spec, call.input)
+        val line = doing(spec, call.input)
         ai.working(line)
         ai.tool = spec.name
         // Chessy, busy: a copy of her blinks in beside what this tool touches and says what she is doing (kai, 2026-10)
@@ -293,7 +293,7 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
         } finally {
             ai.working(null)
             ai.tool = null
-            copy?.let { id -> said.let { a -> ai.crew.done(id, a?.summary ?: "Stopped", a?.isError ?: true) } }
+            copy?.let { id -> said.let { a -> ai.crew.done(id, a?.let { cameOf(it.summary, it.isError) } ?: "Stopped", a?.isError ?: true) } }
         }
         // Something found: the face lights up for a moment.
         if (!answer.isError && spec.name in MoodTracker.finding && !answer.summary.startsWith("No ")) ai.mood.found(ai.clock())
@@ -357,6 +357,20 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
         "present_view" -> "Looking at slide " + (ToolArgs.element(input, "slide")?.toString()?.trim('"') ?: "")
         else -> spec.name.replace('_', ' ').replaceFirstChar(Char::titlecase)
     }
+
+    /**
+     * Whether what Ai asks of a tool and what it found are its own to know: at its own table either may name a card of its hand,
+     * which the log shows only where its thinking is shown.
+     */
+    private val keepsToItself: Boolean
+        get() = ai.session?.mode == AiSession.MODE_DUEL && !neue.prefs.duel.aiThinking &&
+            h.duel.role == null && h.duel.game?.state?.solo == false
+
+    /** What a tool is doing, as the screen and a phone's notification say it. */
+    internal fun doing(spec: ToolSpec, input: JsonObject): String = describe(spec, if (keepsToItself) JsonObject(emptyMap()) else input)
+
+    /** What came of it, as Chessy's copy beside its work says it. */
+    internal fun cameOf(summary: String, isError: Boolean): String = if (!keepsToItself) summary else if (isError) "Not done" else "Done"
 
     private suspend fun dispatch(
         spec: ToolSpec,
@@ -769,6 +783,11 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
         return Secrets.redact(text, g.state, 1 - seat, seat, h.duel.catalog).text
     }
 
+    /** An answer's first line for what stands outside the conversation, a phone's notification: no more than the log writes of it. */
+    internal fun firstLineOf(answer: String): String =
+        // Any other conversation never opens the duel's table for it.
+        AiState.firstLine(if (ai.session?.mode == AiSession.MODE_DUEL) asTheLogSays(answer) else answer)
+
     /**
      * What <app_context> says: the date, the device, the page, the open deck, the selection. In a duel's cue ([duel]) to a seat
      * that knows its own cards alone, never the builder's deck nor the card chosen there: they are mostly the person's own, whom
@@ -794,7 +813,8 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
         if (!secret) neue.selection?.let { add("Selected card: ${it.card.name}") }
         if (neue.page == Page.FORMAT || neue.page == Page.SIDING) webs.selected?.let { add("Web on screen: “${it.name}” (id ${it.id}), ${it.entries.size} decks") }
         if (neue.page == Page.PREP) h.prep.active?.let { e -> add("Event being prepared for: “${e.name}” (id ${e.id}) on ${e.date}, tab ${h.prep.tab.title}; prep_state has the rest") }
-        if (neue.page == Page.DUEL) h.duel.game?.let { g ->
+        // At a table of two people it neither reads nor sits: the duel in play here is not the one shown, or not its own.
+        if (neue.page == Page.DUEL && h.duel.role == null) h.duel.game?.let { g ->
             val d = neue.prefs.duel
             add("Duel on the table: turn ${g.state.turn}, ${g.state.phase.label} Phase, ${if (g.state.solo) "one player's table" else "two seats"}; you play seat ${d.aiSeat} with ${d.aiKnowledge} knowledge; duel_state reads it")
         }
@@ -811,7 +831,7 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
         }
     }
 
-    private companion object {
+    internal companion object {
         /** The tools an agent's report comes back through: what the agent read from outside comes with it. */
         val REPORTS = setOf("agent_wait", "agent_inbox", "consult", "delegate")
 

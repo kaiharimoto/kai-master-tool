@@ -695,10 +695,22 @@ impl Shootouts {
         self.input.as_ref().map_or(passcode, |input| input.canonical(passcode))
     }
 
-    /// The group a card is in (`roleOf`).
+    /// `grouped`: whether the deck has groups, of its own or Ai's: the bench gives one that has none a single role, which says
+    /// nothing (B1151).
+    pub fn grouped(&self) -> bool {
+        self.stand.as_ref().is_some_and(|stand| !stand.ungrouped())
+    }
+
+    /// The group a card is in (`roleOf`); none in a deck with no groups.
     pub fn role_of(&self, passcode: i32) -> Option<&str> {
         let own = self.canonical(passcode);
-        self.stand.as_ref()?.own.iter().find(|(id, _)| *id == own).map(|(_, role)| role.as_str())
+        self.stand
+            .as_ref()
+            .filter(|stand| !stand.ungrouped())?
+            .own
+            .iter()
+            .find(|(id, _)| *id == own)
+            .map(|(_, role)| role.as_str())
     }
 
     // ---- the deck and its target ---------------------------------------------------------------------------------
@@ -1410,10 +1422,11 @@ impl Shootouts {
     pub fn rule(&mut self, app: &mut App, entry: &str, add: bool) {
         let Some((deck, opponent)) = self.target() else { return };
         let path = shootout_paths::rubric(&deck, opponent.as_deref());
-        if to_change(app, &path).is_err() {
+        // As it is on the disk now, whoever wrote in it since the page read it (B1345).
+        let Ok(now) = to_change(app, &path) else {
             return app.note("The rubric could not be read, so nothing is written over it.");
-        }
-        let doc = rubric::read(self.teach.rubric.as_deref(), &self.deck_name, self.opponent_name());
+        };
+        let doc = rubric::read(now.as_deref(), &self.deck_name, self.opponent_name());
         let next = if add {
             match rubric::add(&doc, entry) {
                 MemoryWrite::Done(doc, _) => doc,
@@ -1429,7 +1442,7 @@ impl Shootouts {
             return app.note(format!("The rubric could not be written: {why}"));
         }
         // The person's own, whatever an interview that is under way wrote beside it: its review never takes this back.
-        review::by_hand(app, &format!("../{path}"), self.teach.rubric.as_deref(), &text);
+        review::by_hand(app, &format!("../{path}"), now.as_deref(), &text);
         self.teach.rubric = Some(text);
     }
 
@@ -1595,15 +1608,44 @@ fn first(words: &str, most: usize) -> String {
     words.chars().take_while(fits).collect()
 }
 
+/// What was erased of hands the page is on no more put back among them, where they are kept. Why it could not be, in words.
+fn back_in_its_file(app: &App, gone: &shootout_log::Erasure) -> Option<String> {
+    let path = shootout_paths::file(&gone.log.deck, gone.log.opponent.as_deref());
+    let there = match kept(app, &path) {
+        Ok(there) => there?,
+        Err(why) => return Some(why),
+    };
+    match shootout_log::encode(&there.restored(gone)) {
+        Ok(text) => worker::write(app.folder.as_ref()?, &path, &text),
+        Err(why) => Some(format!("{why}")),
+    }
+}
+
 /// The note that a hand was erased, and the way to have it back.
 fn erased(gone: shootout_log::Erasure) -> Note {
     let gone = Arc::new(gone);
     Note::new("Hand erased.")
         .with("Undo", move |app| {
-            let gone = Arc::clone(&gone);
-            app.with(|s: &mut Shootouts, _| {
-                s.rewrite("The hand could not be put back", move |log| (Some(log.restored(&gone)), None));
+            let failed = "The hand could not be put back";
+            // A deck that can be dealt no more leaves its hands on the page and nobody to ask.
+            let its = |s: &Shootouts| {
+                s.line.is_some()
+                    && s.log
+                        .as_ref()
+                        .is_some_and(|log| (&log.deck, &log.opponent) == (&gone.log.deck, &gone.log.opponent))
+            };
+            let back = Arc::clone(&gone);
+            let here = app.with(|s: &mut Shootouts, _| {
+                let here = its(s);
+                if here {
+                    s.rewrite(failed, move |log| (Some(log.restored(&back)), None));
+                }
+                here
             });
+            // The page is on another deck's hands by now, or another opponent's: it goes among those it was of (B1316).
+            if let Some(why) = (!here).then(|| back_in_its_file(app, &gone)).flatten() {
+                app.note(format!("{failed}: {why}"));
+            }
         })
         .lasting(10_000)
 }
@@ -1706,22 +1748,25 @@ pub fn chose_left(t: &StoredTrial) -> bool {
 }
 
 /// A deck's hands copied with it (`carryMeasurements`), each log saying whose it is now; nothing where the copy has some.
-pub(crate) fn carry(app: &App, from: &str, to: &str) {
-    let Some(root) = &app.folder else { return };
+/// The first the folder would not take is said; the rest are written all the same.
+pub(crate) fn carry(root: &neue_profile::DataRoot, from: &str, to: &str) -> Result<(), String> {
+    let mut all_kept = Ok(());
     let (from, into) = (shootout_paths::folder(from), shootout_paths::folder(to));
     if !root.files(&into).unwrap_or_default().is_empty() {
-        return;
+        return all_kept;
     }
     for file in root.files(&from).unwrap_or_default() {
         let Some(name) = file.strip_prefix(&*from).map(|n| n.trim_start_matches('/')) else { continue };
         if name.contains('/') || name.strip_suffix(".json").is_none() {
             continue;
         }
-        let Some(log) = shootout_log::decode(text(app, &file).as_deref()) else { continue };
+        let Some(log) = root.read(&file).ok().and_then(|bytes| String::from_utf8(bytes).ok()) else { continue };
+        let Some(log) = shootout_log::decode(Some(&log)) else { continue };
         if let Ok(text) = shootout_log::encode(&ShootoutLog { deck: to.to_string(), ..log }) {
-            worker::write(root, &format!("{into}/{name}"), &text);
+            all_kept = all_kept.and(worker::write(root, &format!("{into}/{name}"), &text).map_or(Ok(()), Err));
         }
     }
+    all_kept
 }
 
 /// Other files may be in the place of those the page read: they are read again.

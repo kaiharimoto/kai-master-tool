@@ -272,7 +272,12 @@ fn keys_held_by_another_program_are_whole_and_a_new_one_is_not_called_kept() {
     assert_eq!(std::fs::read(&at).expect("read"), before);
     let there = std::fs::read_dir(at.parent().expect("its folder")).expect("read").count();
     assert_eq!(there, 1, "and no other copy is left");
-    drop(held);
-    secrets.put("two", "2").expect("kept once it is let go");
+    // Let go of while the key is being kept, as a virus scanner does: it is tried again, and nobody is told anything.
+    let scanner = std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        drop(held);
+    });
+    secrets.put("two", "2").expect("kept as soon as it is let go");
+    scanner.join().expect("let go");
     assert_eq!((secrets.get("one").as_deref(), secrets.get("two").as_deref()), (Some("1"), Some("2")));
 }

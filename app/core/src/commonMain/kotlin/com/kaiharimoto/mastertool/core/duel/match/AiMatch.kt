@@ -1,6 +1,7 @@
 package com.kaiharimoto.mastertool.core.duel.match
 
 import com.kaiharimoto.mastertool.core.ai.LearnTools
+import com.kaiharimoto.mastertool.core.duel.ai.AiCue
 import com.kaiharimoto.mastertool.core.duel.effects.goldfish.GoldfishKit
 
 import com.kaiharimoto.mastertool.core.ai.AgentEvent
@@ -8,6 +9,7 @@ import com.kaiharimoto.mastertool.core.ai.AgentLoop
 import com.kaiharimoto.mastertool.core.ai.AiSession
 import com.kaiharimoto.mastertool.core.ai.ChatTurn
 import com.kaiharimoto.mastertool.core.ai.Compaction
+import com.kaiharimoto.mastertool.core.ai.HeldBackend
 import com.kaiharimoto.mastertool.core.ai.ModelBackend
 import com.kaiharimoto.mastertool.core.ai.Part
 import com.kaiharimoto.mastertool.core.ai.Role
@@ -30,7 +32,7 @@ import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
+import com.kaiharimoto.mastertool.core.async.Awake
 
 /** One seat's player in a match: given a cue's words and its seat's tools, it plays until it stops. */
 interface MatchPlayer {
@@ -104,10 +106,10 @@ class AgentPlayer(
         // or a model that binds its thinking to the conversation (Opus 5.5, Fable 5.1) refuses every later cue, and the
         // prompt cache is lost each time. A conversation grown long starts a new page instead, the cue's table its all.
         val fresh = page > 0 || session.turns.isNotEmpty()
-        session = session.copy(turns = session.turns + ChatTurn.user(text, at = now()), updatedAt = now())
+        session = session.copy(turns = session.turns + ChatTurn.user(text, at = now()).copy(by = AiCue.BY), updatedAt = now())
         if (fresh && Compaction.estimate(system, session.turns.drop(page), specs) > pageAt()) {
             page = session.turns.size - 1
-            session = session.copy(turns = session.turns.dropLast(1) + ChatTurn.user(NEW_PAGE + "\n\n" + text, at = now()))
+            session = session.copy(turns = session.turns.dropLast(1) + ChatTurn.user(NEW_PAGE + "\n\n" + text, at = now()).copy(by = AiCue.BY))
         }
         var spent = Usage()
         spentInCue = spent
@@ -173,7 +175,7 @@ class AgentPlayer(
     }
 }
 
-/** How a match ended: its record (null when the person stopped it before it ended), and in words. */
+/** How a match ended: its record (null when it was stopped before it ended), and in words. */
 data class MatchEnd(val result: DuelResult?, val words: String, val stopped: Boolean = false)
 
 /**
@@ -244,7 +246,7 @@ class AiMatch(
                     status("${DuelWords.seatName(g.state, seat)} is ${words(n.kind)}")
                     val player = players[seat]
                     val r = try {
-                        withTimeoutOrNull(rules.cueMillis) {
+                        Awake.within(rules.cueMillis) {
                             if (player is DoorPlayer && kit != null) player.cue(table.door(seat, n.kind, kit)) else player.cue(text, table.runner(seat))
                         }
                             // What it spent before its time ran out still counts, against the budget and in its bill.
@@ -255,6 +257,15 @@ class AiMatch(
                         players[seat].spentInCue.let { u -> CueResult(u.read + u.output, t.message ?: t::class.simpleName.orEmpty(), u) }
                     } finally {
                         table.endCue()
+                    }
+                    // A model of it may be asked no more: nobody lost by that, so the match stops where it stands.
+                    if (HeldBackend.ends(r.failed)) {
+                        memo = memo.copy(tokens = memo.tokens + r.tokens)
+                        usage = usage.mapIndexed { i, u -> if (i == seat) u + r.usage else u }
+                        spent(memo.tokens)
+                        used(usage)
+                        table.say("Stopped: ${r.failed} No result is kept.")
+                        return MatchEnd(null, "The match stopped in turn ${table.state.turn}: ${r.failed}", stopped = true)
                     }
                     if (r.failed != null) table.say("${DuelWords.seatName(table.state, seat)}'s session failed this cue: ${r.failed.take(160)}")
                     val after = MatchReferee.after(g, table.game, MatchReferee.Cued(seat, n.kind, table.movesSince(from, seat), r.failed, r.tokens), memo, rules)

@@ -35,7 +35,7 @@ impl<'a> Played<'a> {
         let doc = said::today(&asked.all["docs"][place(&script["kept"])].to_string());
         let doc: PrepDoc = said::stored(&doc);
         let mut on = Steps::of(asked, script, 4048, ["04", "Format"], |app| {
-            let library = app.library.as_ref().expect("a library");
+            let library = app.library.as_deref().expect("a library");
             // One after another, as they were saved there.
             for (at, (name, deck, extended)) in (1_000..).zip(&asked.decks) {
                 let id = format!("deck-{}", at - 1_000);
@@ -235,6 +235,5 @@ fn a_field_is_kept_as_on_kotlin_s_page() {
 #[test]
 fn on_a_phone_of_its_real_height_a_finger_reaches_all_of_it() {
     let asked = Asked::read("format");
-    // Lower than a finger is given in both apps (B1053).
-    by_fingers(&asked, &["format:name "], |script| Played::of(&asked, script));
+    by_fingers(&asked, &[], |script| Played::of(&asked, script));
 }

@@ -225,7 +225,7 @@ fn labelled(kit: &Kit, label: &str, inside: Vec<Node>) -> Node {
 fn solved(kit: &Kit, found: &Found) -> Vec<Node> {
     let mut line: Vec<Node> = Vec::new();
     if found.line.is_empty() {
-        line.push(kit.words("Nothing is worth doing: end the turn as it stands.", false, false));
+        line.push(kit.words(turn_solve::nothing(found.complete), false, false));
     }
     for (i, step) in found.line.iter().enumerate() {
         let n = kit.label(&format!("{:0>2}", i + 1), true).outside(vec![Modifier::Width(kit.px(20.0))]);
@@ -234,7 +234,11 @@ fn solved(kit: &Kit, found: &Found) -> Vec<Node> {
     if let Some(why) = &found.problem {
         line.push(kit.words(&format!("It could not be played out to the end: {why}"), false, false));
     }
-    let searched = if found.complete { "Every line searched" } else { "The search was cut short: the best line found" };
+    let searched = match (found.complete, found.line.is_empty()) {
+        (true, _) => "Every line searched",
+        (false, true) => "Not every line searched",
+        (false, false) => "The search was cut short: the best line found",
+    };
     let (moves, tables) = found.counted;
     let foot = vec![
         kit.words(ASSUMES, false, true),

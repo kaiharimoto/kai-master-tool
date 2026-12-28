@@ -17,7 +17,7 @@ use super::hearing;
 use super::offered::Offered;
 use super::video_key::{self, VideoKey};
 use crate::desk::Input;
-use crate::parts::{self, Writing, Wrote};
+use crate::parts::{self, Writing, Wrote, figures};
 use crate::shell::{After, App, Dialog, Drawn, Field, Menu, Row};
 use crate::sound::Sound;
 
@@ -200,9 +200,9 @@ impl Quick {
                 }
                 _ => {
                     // Figures alone, and no more of them than a window has.
-                    let kept: String = writing.field.text().chars().filter(char::is_ascii_digit).take(8).collect();
+                    let kept = figures(writing.field.text(), 8);
                     writing.kept(kept.clone());
-                    let tokens = kept.parse().ok().filter(|tokens: &i32| *tokens >= LEAST);
+                    let tokens = kotlin::to_int_or_null(&kept).filter(|tokens| *tokens >= LEAST);
                     self.window = kept;
                     tweak(app, |c| c.window = tokens);
                 }
@@ -307,7 +307,7 @@ fn row(kit: &Kit, asks: Asks, ai: &AiPrefs, provider: Option<&Provider>) -> Node
         let chosen = now == Some(i);
         kit.chosen_word(&words, chosen, chosen).pressing(Press::new(format!("{CHOICE}{of}:{i}")))
     });
-    Node::row(0, Bias::CENTER, words.collect()).outside(vec![kit.flush_start()])
+    kit.across(0, words.collect()).outside(vec![kit.flush_start()])
 }
 
 fn voice(kit: &Kit, app: &App) -> Vec<Node> {

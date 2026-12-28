@@ -73,7 +73,9 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -139,6 +141,8 @@ internal object TestHolders {
         exported: Exported = Exported.PutAway,
         opened: (JdbcSqliteDriver) -> Unit = {},
         library: CoroutineDispatcher = Dispatchers.IO,
+        /** What the settings, the webs and Prep are read and written on. */
+        settings: CoroutineDispatcher = Dispatchers.IO,
         stored: Map<String, String> = emptyMap(),
         unread: Unread = Unread.NOWHERE,
         under: (MasterToolDatabase) -> Unit = {},
@@ -175,7 +179,7 @@ internal object TestHolders {
         // Nothing here may reach the network: the pool's refresh is answered with an error.
         val offline = HttpClientFactory.create(MockEngine { respondError(HttpStatusCode.ServiceUnavailable) })
         val decks = DeckRepository(database = database, clock = clock, ioDispatcher = library, unread = unread)
-        val preferences = PreferencesRepository(database = database, ioDispatcher = Dispatchers.IO, unread = unread)
+        val preferences = PreferencesRepository(database = database, ioDispatcher = settings, unread = unread)
         runBlocking { fill(decks, preferences) }
         val deps = AppDependencies(
             cardRepository = CardRepository(database = database, api = YgoProDeckApi(offline), clock = clock, ioDispatcher = Dispatchers.IO),
@@ -213,6 +217,9 @@ internal object TestHolders {
             webs = Webs(deps, scope),
             prep = Prep(deps, scope),
         )
+        h.banlistsFrom = { throw java.io.IOException("a test asks nobody") }
+        // The duel has a scope of its own, and writes 300 ms after a move: it ends with the test's, or it writes into the next one's.
+        scope.coroutineContext[Job]?.invokeOnCompletion { if (h.duelStarted) h.duel.scope.cancel() }
         builder.start()
         h.webs.load()
         // The webs too: one made before they were read is put away by what was read.
@@ -230,6 +237,15 @@ internal object TestHolders {
     )
 
     private class Seed(val id: Int, val name: String, val type: String, val frame: String, val tcg: String = "UNLIMITED", val alts: List<Int> = emptyList())
+}
+
+/**
+ * [folders] of the tests' own data folder emptied, for a test that takes them to be empty: every test of a run has the same one, and
+ * one before it may have left a duel in play or a campaign at work.
+ */
+internal fun nothingLeftIn(vararg folders: String) {
+    check("/build/test-home/" in Platform.dataDir.invariantSeparatorsPath) { "${Platform.dataDir} is not the tests' own" }
+    folders.forEach { File(Platform.dataDir, it).deleteRecursively() }
 }
 
 /**

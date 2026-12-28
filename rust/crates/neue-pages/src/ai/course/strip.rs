@@ -69,7 +69,7 @@ pub(in crate::ai) fn draw(kit: &Kit, app: &App) -> Option<Node> {
                 "{waiting} chapter video{} without captions wait for the voice model: download it in {}, \
                  and they are watched next.",
                 s(waiting),
-                crate::places::to(SettingsTopic::Teaching, None, "Voice")
+                crate::places::to(SettingsTopic::Teaching, Some("Seminar speech model"), "Voice")
             );
             parts.push(kit.words(&said, true, false));
         }

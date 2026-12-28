@@ -16,6 +16,7 @@ import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.Note
 import com.kaiharimoto.neue.platform.Platform
 import java.io.File
+import java.util.concurrent.atomic.AtomicLong
 
 /*
  * The person's go (Phase D step 2, `docs/phases/D.md` §3.1, §3.6): wherever the ask starts — the card viewer, an inspector,
@@ -33,7 +34,11 @@ fun NeueHolders.offerFor(cards: List<Int>, what: String, deck: String?, id: Stri
     return effects.offer(id, what, deck, cards, c?.let(::modelKey), c?.let { Prices.of(it) })
 }
 
-fun newRequestId(): String = "fxr-${System.currentTimeMillis().toString(36)}"
+/** The moment the last offer was made under. */
+private val offered = AtomicLong()
+
+/** An offer's own id: its moment, or the next where another was made in it, for one answer is to one offer (B1269). */
+fun newRequestId(): String = "fxr-" + offered.updateAndGet { maxOf(it + 1, System.currentTimeMillis()) }.toString(36)
 
 /** Why a go cannot start now, in words, or null: Ai is off, or nothing is to write. */
 fun NeueHolders.goBlocked(offer: FxOffer): String? = when {

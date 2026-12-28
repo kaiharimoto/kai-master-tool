@@ -300,9 +300,9 @@ impl Health {
         self.log.event(words);
     }
 
-    /// The app closed as a program should.
-    pub fn closed(&self) {
-        self.log.event(&format!("closed \u{b7} memory {}", self.now()));
+    /// The app closed as a program should, but for what `left` says ([`crate::last::Last::words`]).
+    pub fn closed(&self, left: &str) {
+        self.log.event(&format!("closed{left} \u{b7} memory {}", self.now()));
         held(&self.hours).closing();
     }
 }
@@ -356,11 +356,19 @@ mod tests {
     #[cfg(target_os = "linux")]
     #[test]
     fn the_process_is_seen_to_grow() {
-        let before = Memory::read_proc();
-        let held = std::hint::black_box(vec![1_u8; 100 * MB as usize]);
-        let after = Memory::read_proc();
-        let grew = after.own.expect("read") - before.own.expect("read");
-        assert!((90..200).contains(&grew), "{grew} MB for {}", held.len());
+        // The other tests' threads are this process too, and may let go of some of theirs between the two readings: then it is
+        // read again.
+        let mut seen = Vec::new();
+        let after = loop {
+            let before = Memory::read_proc();
+            let held = std::hint::black_box(vec![1_u8; 100 * MB as usize]);
+            let after = Memory::read_proc();
+            seen.push(after.own.expect("read") - before.own.expect("read"));
+            if seen.last().is_some_and(|grew| (90..200).contains(grew)) {
+                break after;
+            }
+            assert!(seen.len() < 20, "{seen:?} MB for {}", held.len());
+        };
         assert!(after.total >= after.free);
     }
 
@@ -415,7 +423,7 @@ mod tests {
         health.note("study", None);
         health.note("page", Some(&"\u{e9}".repeat(300)));
         health.minute();
-        health.closed();
+        health.closed("");
         let said = lines(&root);
         assert_eq!(said[1], memory, "no frame yet: nothing is said of them");
         assert!(said[2].starts_with("first frame drawn, ") && said[2].ends_with(" ms after its log"), "{}", said[2]);
@@ -468,7 +476,7 @@ mod tests {
         assert_eq!(span(&kept(), 0).2, 10);
         health.minute();
         assert_eq!(span(&kept(), 0).2, 10, "and ten more until the next");
-        health.closed();
+        health.closed("");
         assert_eq!(span(&kept(), 0), ("1.2.3".to_string(), 1, 11));
         assert!(kept().versions[0].first > 0 && kept().versions[0].last >= kept().versions[0].first);
         // The next version counts beside it; a file that does not read is begun again, as Kotlin begins it.

@@ -51,8 +51,28 @@ object TakeNames {
         else -> "${(bytes / 1_000L).coerceAtLeast(1)} KB"
     }
 
-    /** Said while another app has the microphone. */
-    const val TAKEN = "Another app has the microphone: this part of the take has no sound."
+    /** Said while Android gives silence for the microphone. It does not say why: another app has it, or the person switched it off for
+     *  every app in the quick settings (B1226). */
+    const val TAKEN = "The microphone is off, or another app has it: this part of the take has no sound."
+
+    /** Said where a video was not made and the error has no words of its own. */
+    const val NOT_MADE = "Something went wrong while the video was made. Render it again."
+
+    /** Said where Android's encoder gave up, which it does with no words, or a number, where a call to it takes seconds on a busy phone (B1245). */
+    const val ENCODER_STOPPED = "The phone's encoder stopped. Render it again."
+
+    /**
+     * What an error says of itself, or null. The name of its class is no word for a person, nor is that of the error it was made from, which
+     * stands in its message where it was given none.
+     */
+    fun words(e: Throwable): String? {
+        val cause = e.cause
+        val said = e.message?.trim().orEmpty()
+        return if (cause != null && cause !== e && said == cause.toString().trim()) words(cause) else said.ifEmpty { null }
+    }
+
+    /** The same after "would not open: " and its like. */
+    fun why(e: Throwable): String = words(e) ?: "it gave no reason"
 
     /** What a take in the list says of itself beside its length: where it has no sound and why, and why it ended early. */
     fun told(events: List<TakeEvent>, durationMs: Long): List<String> {
@@ -62,7 +82,7 @@ object TakeNames {
         }
         val where = if (silent.size < 2) silent.firstOrNull() else silent.dropLast(1).joinToString(", ") + " and " + silent.last()
         return listOfNotNull(
-            where?.let { "Another app had the microphone, so there is no sound $it." },
+            where?.let { "The microphone was off, or another app had it, so there is no sound $it." },
             "It ended as the app went out of sight.".takeIf { events.any { it.kind == TakeEvent.LEFT } },
         )
     }

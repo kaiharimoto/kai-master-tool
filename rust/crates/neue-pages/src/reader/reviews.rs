@@ -24,6 +24,7 @@ use super::list::first_at;
 use super::page::{NUMBERS, PASS, REMINDER, Reader, reminder_path};
 use super::reviewing::{self, Change, Checked, Filter, label};
 use super::shelf::{self, Books};
+use crate::brought::{self, For};
 use crate::desk::Input;
 use crate::library;
 use crate::menus::Ask;
@@ -674,7 +675,7 @@ impl Reviews {
         }
         if let Some(was) = original {
             let earlier = if item.stale { "Earlier version \u{b7} " } else { "" };
-            let date = library::medium_date(app, was.at);
+            let date = library::written_day(app, was.at);
             column.push(words(&format!("{earlier}{} \u{b7} {date}", label(was.status)), false, true));
             if item.stale {
                 let all = [&was.reason, &was.evidence, &was.counterexample];
@@ -812,7 +813,7 @@ impl Dialog for Reviews {
                     app.open_dialog(TextEditor::new(app, &self.deck, edit));
                 }
             }
-            IMPORT => app.asked.push(Ask::ChooseFindings),
+            IMPORT => brought::ask(app, For::Dialog, Ask::ChooseFindings),
             EXPORT => {
                 let bytes = guide_review::csv(self.all(), &self.notes).into_bytes();
                 app.asked.push(Ask::KeepDocument { name: "Private guide review.csv".into(), bytes, missing: 0 });

@@ -563,10 +563,10 @@ fn a_study_as_a_crew_holds_its_claims_and_the_browser_as_one_task() {
 #[test]
 fn a_study_as_a_crew_runs_past_the_stall_watch_and_a_stop_is_never_success() {
     let room = Room::new();
-    room.crews.bound(CrewBounds { stall_ms: 200, ..CrewBounds::default() });
+    room.crews.bound(CrewBounds { stall_ms: 2_000, ..CrewBounds::default() });
     let (profile, claims) = (study_claims::profile("d-long", "course-L"), study_claims::study("d-long"));
     let waits = |_: &CrewRun| {
-        thread::sleep(Duration::from_millis(700));
+        thread::sleep(Duration::from_secs(4));
         Ok(())
     };
     let ran = room.crews.study_task(("course-L", &profile), claims.clone(), "Study L", waits, &Stop::new());
@@ -591,7 +591,7 @@ fn a_study_as_a_crew_runs_past_the_stall_watch_and_a_stop_is_never_success() {
 #[test]
 fn a_study_its_crew_ended_is_not_said_to_have_failed_by_itself() {
     let room = Room::new();
-    room.crews.bound(CrewBounds { stall_ms: 200, ..CrewBounds::default() });
+    room.crews.bound(CrewBounds { stall_ms: 2_000, ..CrewBounds::default() });
     let (began, over) = (Arc::new(AtomicBool::new(false)), Stop::new());
     let (crews, b, o) = (room.crews.clone(), began.clone(), over.clone());
     let studies = move |by: &CrewRun| {
@@ -822,6 +822,11 @@ fn reads_run_at_once_and_a_write_alone() {
             w.store(at, Ordering::SeqCst);
         } else {
             m.fetch_max(at, Ordering::SeqCst);
+            // The first of them are there until all three are, as long as that takes.
+            let began = Instant::now();
+            while m.load(Ordering::SeqCst) < 3 && began.elapsed() < Duration::from_secs(10) {
+                thread::sleep(Duration::from_millis(2));
+            }
         }
         thread::sleep(Duration::from_millis(50));
         n.fetch_sub(1, Ordering::SeqCst);

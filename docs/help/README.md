@@ -6,6 +6,7 @@ Short guides, each for one thing. The cards in the pictures are made up.
 
 | You want to | Read |
 | --- | --- |
+| Get Neue onto a computer, phone or tablet | [Get Neue](install.md) |
 | Open the app for the first time | [The first launch](first-launch.md) |
 | Bring in a deck you have somewhere else | [Import a deck](import.md) |
 | Build a deck, and play a first hand with it | [From nothing to a deck you have played once](from-nothing.md) |

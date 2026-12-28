@@ -8,7 +8,7 @@
 //! Linux only: the text of the pictures is Linux's.
 #![cfg(target_os = "linux")]
 
-mod common;
+use neue_pages_common as common;
 
 use std::collections::{BTreeSet, HashSet};
 use std::path::Path;

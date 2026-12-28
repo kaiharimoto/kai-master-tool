@@ -237,6 +237,8 @@ fn four_at_a_time_each_begun_a_while_after_the_last() {
     shelf.server.shut(true);
     shelf.library.enable(true);
     shelf.library.catalogue(&pool(&cards(12)));
+    // The fourth asked for, however long that takes, a fifth would come a while after it.
+    until("four", || (shelf.server.asked().len() >= 4).then_some(()));
     a_while();
     a_while();
     assert_eq!(shelf.server.asked().len(), 4, "four and no more");

@@ -123,7 +123,11 @@ pub(crate) fn turn(app: &mut App) {
     let id = active(app.settings()).map(|list| list.id.clone());
     let id = id.unwrap_or_else(|| new(app));
     show(app, Some(id));
+    if app.page() != crate::shell::PageId::Builder {
+        app.go(crate::shell::PageId::Builder, None);
+    }
     app.update_settings(|s| s.pool_visible = true);
+    app.builder.bring_pool();
 }
 
 /// The palette's row for a new list.

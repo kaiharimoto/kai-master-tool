@@ -68,6 +68,10 @@ impl Duels {
 
     /// `run(text)`.
     pub fn run_line(&mut self, app: &App, text: &str) -> Ran {
+        if self.waits_for_the_deck(app, text) {
+            self.looks_in_the_deck(app);
+            return Ran::Moved;
+        }
         let Some(g) = self.shown() else { return Ran::Refused("No duel".into()) };
         let (s, secret, bottom) = (g.state.clone(), g.header.seed, self.bottom);
         let pool = self.pool(app);
@@ -161,7 +165,7 @@ impl Duels {
             }
             UiKind::Swap => self.swap(app),
             UiKind::Undo => self.undo(app),
-            UiKind::Redo => self.redo(),
+            UiKind::Redo => self.redo(app),
         }
         None
     }

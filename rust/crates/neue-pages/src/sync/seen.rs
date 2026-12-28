@@ -2,6 +2,7 @@
 //! thing itself keeps no time (the settings, Prep, Ai's guides), and a file's hash kept with its size and its time, so one that
 //! did not change is not read again every sync. Kept in `sync/seen.json`, in Kotlin's own shape.
 
+use std::fs::Metadata;
 use std::rc::Rc;
 use std::time::UNIX_EPOCH;
 
@@ -26,6 +27,9 @@ kotlinx_class! {
         "size" => pub size: i64 = -1,
         /// A file's own time, or -1.
         "modified" => pub modified: i64 = -1,
+        /// A conversation this app has read as it is and found to be no seat's (`Items::seat`). Not Kotlin's, which reads each
+        /// at every sync.
+        "open" => pub open: bool = false,
     }
 }
 
@@ -60,7 +64,7 @@ impl SeenTimes {
     /// `agree(path, bytes)`: what this device holds after it took another's version, seen as of now.
     pub fn agree(&mut self, path: &str, hash: &str) -> i64 {
         let at = (self.clock)();
-        self.map.insert(path.to_string(), Seen { hash: hash.to_string(), at, size: -1, modified: -1 });
+        self.map.insert(path.to_string(), Seen { hash: hash.to_string(), at, size: -1, modified: -1, open: false });
         self.dirty = true;
         at
     }
@@ -71,8 +75,9 @@ impl SeenTimes {
     }
 
     /// `file(path, f)`: the file kept at `at` as the item `path`, its hash read again only when its size or its time moved.
-    pub fn file(&mut self, path: &str, at: &str) -> Result<LocalItem, SyncError> {
-        let (size, modified) = stat(&self.root, at)?;
+    /// `meta` is what its folder said of it as it was listed.
+    pub fn file(&mut self, path: &str, at: &str, meta: &Metadata) -> Result<LocalItem, SyncError> {
+        let (size, modified) = (i64::try_from(meta.len()).unwrap_or(i64::MAX), changed(meta));
         let root = self.root.clone();
         let place = at.to_string();
         let bytes = Rc::new(move || read(&root, &place));
@@ -80,9 +85,23 @@ impl SeenTimes {
             return Ok(LocalItem { hash: seen.hash.clone(), at: modified, bytes });
         }
         let hash = sha256::hex(&bytes()?);
-        self.map.insert(path.to_string(), Seen { hash: hash.clone(), at: modified, size, modified });
+        self.map.insert(path.to_string(), Seen { hash: hash.clone(), at: modified, size, modified, open: false });
         self.dirty = true;
         Ok(LocalItem { hash, at: modified, bytes })
+    }
+
+    /// Whether the conversation `path`, listed as `meta`, was found to be no seat's as it is.
+    pub fn open(&self, path: &str, meta: &Metadata) -> bool {
+        let size = i64::try_from(meta.len()).unwrap_or(i64::MAX);
+        self.map.get(path).is_some_and(|seen| seen.open && (seen.size, seen.modified) == (size, changed(meta)))
+    }
+
+    /// It was found to be, by these `bytes` of it.
+    pub fn opened(&mut self, path: &str, bytes: &[u8], meta: &Metadata) {
+        let (size, modified) = (i64::try_from(meta.len()).unwrap_or(i64::MAX), changed(meta));
+        let seen = Seen { hash: sha256::hex(bytes), at: modified, size, modified, open: true };
+        self.map.insert(path.to_string(), seen);
+        self.dirty = true;
     }
 
     /// `save()`: kept, when it moved. A file that cannot be is made again by the next sync.
@@ -102,12 +121,8 @@ pub(super) fn read(root: &DataRoot, at: &str) -> Result<Vec<u8>, SyncError> {
     root.read(at).map_err(|why| SyncError::Fault(why.to_string()))
 }
 
-/// A file's size and its time in milliseconds.
-pub(super) fn stat(root: &DataRoot, at: &str) -> Result<(i64, i64), SyncError> {
-    let fault = |why: String| SyncError::Fault(why);
-    let path = root.file_path(at).map_err(|why| fault(why.to_string()))?;
-    let meta = std::fs::metadata(path).map_err(|why| fault(format!("{at}: {why}")))?;
+/// When a file was last changed, in milliseconds.
+pub(super) fn changed(meta: &Metadata) -> i64 {
     let modified = meta.modified().ok().and_then(|at| at.duration_since(UNIX_EPOCH).ok());
-    let modified = modified.map_or(0, |since| i64::try_from(since.as_millis()).unwrap_or(0));
-    Ok((i64::try_from(meta.len()).unwrap_or(i64::MAX), modified))
+    modified.map_or(0, |since| i64::try_from(since.as_millis()).unwrap_or(0))
 }

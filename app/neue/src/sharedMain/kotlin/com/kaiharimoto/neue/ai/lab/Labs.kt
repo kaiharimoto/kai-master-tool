@@ -6,6 +6,7 @@ import com.kaiharimoto.mastertool.core.ai.BlindWork
 import com.kaiharimoto.mastertool.core.ai.ChatTurn
 import com.kaiharimoto.mastertool.core.ai.ModelBackend
 import com.kaiharimoto.mastertool.core.ai.ToolTiers
+import com.kaiharimoto.mastertool.core.ai.Usage
 import com.kaiharimoto.mastertool.core.ai.chessy.ChessyVoice
 import com.kaiharimoto.mastertool.core.ai.evidence.Ledger
 import com.kaiharimoto.mastertool.core.ai.lab.GuideMeasures
@@ -36,6 +37,8 @@ import com.kaiharimoto.mastertool.core.ai.report.book.GuideBook
 import com.kaiharimoto.mastertool.core.ai.skills.Skills
 import com.kaiharimoto.mastertool.core.ai.swarm.Campaign
 import com.kaiharimoto.mastertool.core.async.Background
+import com.kaiharimoto.mastertool.core.files.insist
+import com.kaiharimoto.mastertool.core.files.writeWhole
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.prefs.AiConnection
 import com.kaiharimoto.neue.NeueHolders
@@ -101,7 +104,19 @@ class Labs(
     var said: String = ""
         private set
 
-    val busyRunning: Boolean get() = job?.isActive == true
+    /** Until the job has ended: one stopped still writes what its run had, and nothing else may write there meanwhile (B1142). */
+    val busyRunning: Boolean get() = job?.isCompleted == false
+
+    /** Why no trial starts now: one runs, or is stopped and still being written. */
+    private fun oneAtATime(): String? {
+        val now = job?.takeIf { !it.isCompleted } ?: return null
+        val at = running?.let { "${it.first}, run ${it.second}" }
+        return if (now.isCancelled) "Stopping ${at ?: "a trial"}: what it had is still being written. Start again in a moment."
+        else "A trial is running: ${at ?: "starting"}. One at a time."
+    }
+
+    /** Whether all of the last run is written: one that was stopped is no longer running, and keeps what it has a moment after. */
+    internal val atRest: Boolean get() = job?.isCompleted != false
 
     // ---- files ----------------------------------------------------------------------------------------------------------
 
@@ -111,14 +126,7 @@ class Labs(
 
     /** Written whole, through a temporary file: a run cut short never leaves half a record. */
     internal fun write(rel: String, text: String) {
-        val f = file(rel)
-        f.parentFile?.mkdirs()
-        val tmp = File(f.parentFile, ".${f.name}.tmp")
-        tmp.writeText(text)
-        if (!tmp.renameTo(f)) {
-            f.delete()
-            tmp.renameTo(f)
-        }
+        file(rel).writeWhole(text)
     }
 
     private fun log(kind: String, trial: String = "", run: String = "", words: String = "") {
@@ -257,6 +265,7 @@ class Labs(
 
     /** What else of Ai's is running now, or null (AUTONOMY A11: never two at once). The cheap checks, read every round. */
     fun busyNow(): String? = when {
+        !ai.prefs.enabled -> "Ai is off"
         ai.running -> "Ai is answering in the panel"
         ai.evalJob?.isActive == true -> "Test scores are running"
         ai.crews.shown.values.any { it.active.isNotEmpty() || it.asking != null } -> "a swarm is at work"
@@ -283,13 +292,15 @@ class Labs(
      * waiting for tomorrow's budget carries on from its next run when started again.
      */
     suspend fun start(trialId: String): String? {
-        if (busyRunning) return "A trial is running: ${running?.let { "${it.first}, run ${it.second}" } ?: "starting"}. One at a time."
+        oneAtATime()?.let { return it }
         val plan = trial(trialId) ?: return "No trial $trialId."
         val snap = snapshot(trialId) ?: return "Trial $trialId has no snapshot."
         busyAtStart()?.let { return "Not now: $it. A lab run never runs beside another of Ai's." }
         LabBudget.startRefusal(h.neue.prefs.lab, day())?.let { return it }
         val connection = ai.prefs.connections.firstOrNull { it.id == plan.connection } ?: return "The trial's connection ${plan.connection} is gone."
         connectionRefusal(connection, "A lab run")?.let { return it }
+        // Asked again: another may have started while this one asked what else is at work.
+        oneAtATime()?.let { return it }
         job = scope.launch { runTrial(plan, snap, connection) }
         return null
     }
@@ -329,10 +340,13 @@ class Labs(
 
     private suspend fun runOne(plan: TrialPlan, snap: LabSnapshot, variant: HarnessVariant, connection: AiConnection, pair: Int, seq: Int, dir: String): RunRecord {
         val run = LabRun(
-            h, plan, snap, variant, connection, h.neue.prefs.lab, pair, seq,
+            h, plan, snap, variant, connection, pair, seq,
             save = { book, notes ->
-                write("$dir/book.json", GuideBook.write(book))
-                write("$dir/notes.md", notes)
+                // Paid for, so tried again where it is held, and written though the run is being stopped.
+                withContext(NonCancellable + Dispatchers.IO) {
+                    insist { write("$dir/book.json", GuideBook.write(book)) }
+                    insist { write("$dir/notes.md", notes) }
+                }
             },
             stillAlone = ::busyNow,
             make = make,
@@ -355,13 +369,14 @@ class Labs(
 
     /** The run's record, transcript and measures written; the day's spend counted. */
     private suspend fun finish(run: LabRun, dir: String, plan: TrialPlan, snap: LabSnapshot, record: RunRecord) = withContext(Dispatchers.IO) {
-        write("$dir/run.json", json.encodeToString(RunRecord.serializer(), record))
-        write("$dir/transcript.json", json.encodeToString(ListSerializer(ChatTurn.serializer()), run.turns.toList()))
+        // What it cost first: whatever is refused after it, the money is counted.
+        insist { write(LabPaths.SPEND, json.encodeToString(LabBudget.Day.serializer(), LabBudget.add(day(), today(), record.usage, record.cents))) }
+        insist { write("$dir/run.json", json.encodeToString(RunRecord.serializer(), record)) }
+        insist { write("$dir/transcript.json", json.encodeToString(ListSerializer(ChatTurn.serializer()), run.turns.toList())) }
         val book = runCatching { run.host.book }.getOrNull() ?: GuideBook(snap.deckName)
-        if (!file("$dir/book.json").isFile) write("$dir/book.json", GuideBook.write(book))
+        if (!file("$dir/book.json").isFile) insist { write("$dir/book.json", GuideBook.write(book)) }
         val m = measures(plan, snap, record, LabStart.own(startOf(snap), book), run.turns.toList(), runCatching { run.host.notes }.getOrDefault(snap.notes))
-        write("$dir/measures.json", json.encodeToString(GuideMeasures.serializer(), m))
-        write(LabPaths.SPEND, json.encodeToString(LabBudget.Day.serializer(), LabBudget.add(day(), today(), record.usage, record.cents)))
+        insist { write("$dir/measures.json", json.encodeToString(GuideMeasures.serializer(), m)) }
     }
 
     private fun measures(plan: TrialPlan, snap: LabSnapshot, record: RunRecord, book: GuideBook, turns: List<ChatTurn>, notes: String): GuideMeasures {
@@ -446,17 +461,20 @@ class Labs(
         val one = if (firstArm == a.arm) (a.arm to bookA) to (b.arm to bookB) else (b.arm to bookB) to (a.arm to bookA)
         val session = "lab-${plan.id}-judge-$pair"
         val r1 = LabRun.judge(h, judge, snap, one.first, one.second, session, make, close)
-        val r2 = LabRun.judge(h, judge, snap, one.second, one.first, session, make, close)
+        val r2 = if (r1.gone != null) r1.copy(usage = Usage()) else LabRun.judge(h, judge, snap, one.second, one.first, session, make, close)
         val spent = r1.usage + r2.usage
         val cents = (Prices.of(judge)?.let { Prices.cost(it, spent) * 100 })
         withContext(Dispatchers.IO) {
-            write(LabPaths.SPEND, json.encodeToString(LabBudget.Day.serializer(), LabBudget.add(day(), today(), spent, cents)))
+            insist { write(LabPaths.SPEND, json.encodeToString(LabBudget.Day.serializer(), LabBudget.add(day(), today(), spent, cents))) }
+            // One asked no more has read nothing: the pair waits, and is never kept as read without a verdict.
+            if (r2.gone != null) return@withContext
             val all = judged(plan.id) + LabJudge.Judged(
                 pair, r1.teaches ?: "none", r2.teaches ?: "none", r1.why, r2.why, judge.model,
                 readsFirst = r1.reads ?: "none", readsSecond = r2.reads ?: "none", judge = LabJudge.API, weak = plan.judgeWeak,
             )
-            write(LabPaths.judged(plan.id), json.encodeToString(ListSerializer(LabJudge.Judged.serializer()), all))
+            insist { write(LabPaths.judged(plan.id), json.encodeToString(ListSerializer(LabJudge.Judged.serializer()), all)) }
         }
+        r2.gone?.let { why -> log("refused", plan.id, "pair $pair", "not judged: $why"); return }
         log("judged", plan.id, "pair $pair", "${r1.teaches ?: "no verdict"} / ${r2.teaches ?: "no verdict"}${if (plan.judgeWeak) " (weak: the writer's own connection)" else ""}")
     }
 
@@ -704,7 +722,7 @@ class Labs(
             write("$dir/right.html", r)
             write("$dir/index.html", LabPickPage.html(p.pair))
         }
-        Platform.open(file("$dir/index.html"))
+        h.neue.show(file("$dir/index.html"))
         return null
     }
 

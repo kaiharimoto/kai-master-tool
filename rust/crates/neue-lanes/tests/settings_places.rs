@@ -132,3 +132,23 @@ fn every_place_in_settings_a_sentence_sends_to_is_there() {
     let done: Vec<&&str> = kept.keys().filter(|file| !lost.contains_key(**file)).collect();
     assert!(done.is_empty(), "right by now, so take them off the list: {done:?}");
 }
+
+/// Kotlin's words for a place are for the tests that hold a window to its picture: the app never asks for them.
+#[test]
+fn no_code_of_the_app_says_places_as_the_studio_does() {
+    let mut files = Vec::new();
+    let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    for entry in fs::read_dir(crates).expect("the crates") {
+        let src = entry.expect("a crate").path().join("src");
+        if src.is_dir() {
+            sources(&src, &mut files);
+        }
+    }
+    assert!(files.len() > 500, "{} files", files.len());
+    let asks = |path: &PathBuf| {
+        let source = fs::read_to_string(path).expect("a file");
+        source.lines().any(|line| line.contains("as_the_studio(") && !line.contains("pub fn as_the_studio("))
+    };
+    let asked: Vec<&PathBuf> = files.iter().filter(|path| asks(path)).collect();
+    assert!(asked.is_empty(), "{asked:?}");
+}

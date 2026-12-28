@@ -943,6 +943,7 @@ org/jetbrains/kotlinx/kotlinx-coroutines-android/1.6.4/kotlinx-coroutines-androi
 org/jetbrains/kotlinx/kotlinx-coroutines-android/1.7.3/kotlinx-coroutines-android-1.7.3.jar	59fffb26bee12c32dadcfa5d420c2a7db85d3253518128b170efda726613256d
 org/jetbrains/kotlinx/kotlinx-coroutines-android/1.7.3/kotlinx-coroutines-android-1.7.3.module	48dfd8139edee5481bcc8b25e24d7586aca615f0d1ed2beb242dc7478ed4cee0
 org/jetbrains/kotlinx/kotlinx-coroutines-android/1.7.3/kotlinx-coroutines-android-1.7.3.pom	020515246d19e176d5626eb118f80f97f7876d1accd8cec15b1a4159257d5054
+org/jetbrains/kotlinx/kotlinx-coroutines-android/1.8.1/kotlinx-coroutines-android-1.8.1.jar	a134dacf4e6578b29b32e97aa50548d09cb45e3cb3551ce77ac27e55e265d8f5
 org/jetbrains/kotlinx/kotlinx-coroutines-android/1.8.1/kotlinx-coroutines-android-1.8.1.module	f00af0920cb7dc4611205ff592eec5aa0071bc959b3797026abfe43cf14bfad4
 org/jetbrains/kotlinx/kotlinx-coroutines-android/1.8.1/kotlinx-coroutines-android-1.8.1.pom	88e8c7ede4d29b8027a2da6ea9e3ce550c556a4213633f8f6de28bb9fb201c90
 org/jetbrains/kotlinx/kotlinx-coroutines-android/1.9.0/kotlinx-coroutines-android-1.9.0.module	7df1e04d77f0cc411890d999a9449b0e3bcd4f159a46c3060b110204ca607d43
@@ -965,6 +966,9 @@ org/jetbrains/kotlinx/kotlinx-coroutines-core-jvm/1.7.3/kotlinx-coroutines-core-
 org/jetbrains/kotlinx/kotlinx-coroutines-core-jvm/1.8.0/kotlinx-coroutines-core-jvm-1.8.0.jar	9860906a1937490bf5f3b06d2f0e10ef451e65b95b269f22daf68a3d1f5065c5
 org/jetbrains/kotlinx/kotlinx-coroutines-core-jvm/1.8.0/kotlinx-coroutines-core-jvm-1.8.0.module	ff6a22da40040938751db0ae21177e76517dbf126a76796f5426727bf76c1228
 org/jetbrains/kotlinx/kotlinx-coroutines-core-jvm/1.8.0/kotlinx-coroutines-core-jvm-1.8.0.pom	a5633abd53467ceb91622d81f2e982080877145e0b76e1b75788715434885d0b
+org/jetbrains/kotlinx/kotlinx-coroutines-core-jvm/1.8.1/kotlinx-coroutines-core-jvm-1.8.1.jar	f3d4f5de1c391bbcc20f3b3435ccbac013521e76b6902d7d59635ec15c1f797e
+org/jetbrains/kotlinx/kotlinx-coroutines-core-jvm/1.8.1/kotlinx-coroutines-core-jvm-1.8.1.module	09b81c9d11c2deebf133ad87b707927c1f04099cb611ef008c7725b3eb308329
+org/jetbrains/kotlinx/kotlinx-coroutines-core-jvm/1.8.1/kotlinx-coroutines-core-jvm-1.8.1.pom	47c6a50b14151e8faf7f350a95235c37d12abc38bfb055b668974293172daf2c
 org/jetbrains/kotlinx/kotlinx-coroutines-core-jvm/1.9.0/kotlinx-coroutines-core-jvm-1.9.0.jar	ad89c2892235e670f222d819cb3d81188143cb19a05b59df9889ae4269f5c70a
 org/jetbrains/kotlinx/kotlinx-coroutines-core-jvm/1.9.0/kotlinx-coroutines-core-jvm-1.9.0.module	b321a899e40d3ce345707aa2cfda9983ad0dcc69fea74a9b8bf906a16c1cf8a9
 org/jetbrains/kotlinx/kotlinx-coroutines-core-jvm/1.9.0/kotlinx-coroutines-core-jvm-1.9.0.pom	19c4889941b3aa098bd57cc64f02f9adacc654d571a12a956de4b5bb148c6499
@@ -979,6 +983,8 @@ org/jetbrains/kotlinx/kotlinx-coroutines-core/1.7.3/kotlinx-coroutines-core-1.7.
 org/jetbrains/kotlinx/kotlinx-coroutines-core/1.7.3/kotlinx-coroutines-core-1.7.3.pom	ed6eb0398717035e29f1c1d60a4e3ddbb89858f3db9e07b57ad759d374dae829
 org/jetbrains/kotlinx/kotlinx-coroutines-core/1.8.0/kotlinx-coroutines-core-1.8.0.module	144eecd5365de3e30d7b46226c058051e39955b5c189e31fa4c7cffb99d620ba
 org/jetbrains/kotlinx/kotlinx-coroutines-core/1.8.0/kotlinx-coroutines-core-1.8.0.pom	ca095a4bf88b474fadace8332c10970b79cb801bbf5df047a393afe10976f321
+org/jetbrains/kotlinx/kotlinx-coroutines-core/1.8.1/kotlinx-coroutines-core-1.8.1.module	08cbaf3325b54e0f8ef8da85e4eb596f7d946f843e5d1600385463f3268a4ef0
+org/jetbrains/kotlinx/kotlinx-coroutines-core/1.8.1/kotlinx-coroutines-core-1.8.1.pom	f88918dbfa8787c4d171ab02553a14ad1def8aa9b0c5c2c20cc99455d3241e22
 org/jetbrains/kotlinx/kotlinx-coroutines-core/1.9.0/kotlinx-coroutines-core-1.9.0.module	ad534034a953b4e12cbeeb874c66adf8b1ca14df15fe0d2e6547aa34e86dfeca
 org/jetbrains/kotlinx/kotlinx-coroutines-core/1.9.0/kotlinx-coroutines-core-1.9.0.pom	770f2793d05e2b027b9c799938ec1d2d4ef141ce5819c780c32c3995cadb0a47
 org/jetbrains/kotlinx/kotlinx-coroutines-slf4j/1.11.0/kotlinx-coroutines-slf4j-1.11.0.jar	1043471e7d5f99680df3a056cf766276e0fe339e48030dea503fc1c94c33743e

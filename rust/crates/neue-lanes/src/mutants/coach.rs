@@ -200,8 +200,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "misplay-review",
         file: WIN,
-        from: "(-(A + B * value)).exp()",
-        to: "(-(B * value)).exp()",
+        from: "exp(-(A + B * value))",
+        to: "exp(-(B * value))",
         what: "an even table an even chance",
     },
     Mutant {

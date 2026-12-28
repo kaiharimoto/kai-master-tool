@@ -1,5 +1,6 @@
 package com.kaiharimoto.mastertool.core.ai.swarm
 
+import com.kaiharimoto.mastertool.core.ai.HeldBackend
 import com.kaiharimoto.mastertool.core.ai.crew.CrewFailure
 
 /**
@@ -55,7 +56,7 @@ object CampaignDecisions {
         val busy = CrewFailure.busy(failure)
         val limited = busy || status == 429 || status == 529
         return Ended(
-            status = status, ownBudget = ownBudget, keyRefused = CrewFailure.keyRefused(failure), busy = busy,
+            status = status, ownBudget = ownBudget, spent = status == NO_CREDIT, keyRefused = CrewFailure.keyRefused(failure), busy = busy,
             waitedMs = if (limited && busySinceMs != null) (now - busySinceMs).coerceAtLeast(0) else 0,
         )
     }
@@ -72,12 +73,15 @@ object CampaignDecisions {
         else -> null
     }
 
+    /** The status that says nothing is left to pay with: waiting mends it for nobody, so the unit moves at once (B483). */
+    private const val NO_CREDIT = 402
+
     /** A limited connection not yet waited out: the unit goes back in the queue, its draft carried, on the same order. */
     fun retryLater(e: Ended): Boolean = !e.ownBudget && e.limited && outage(e) == null
 
     /**
      * The HTTP status a failure names as a status — "HTTP 429", "status 403", "429 Too Many Requests", Anthropic's own
-     * "Anthropic answered 529: …" — never a number in prose.
+     * "Anthropic answered 529: …", Claude Code's "API Error: 529" — never a number in prose.
      */
     fun status(failure: String): Int? {
         val m = STATUS.find(failure) ?: return null
@@ -85,7 +89,7 @@ object CampaignDecisions {
     }
 
     private val STATUS = Regex(
-        "(?i)(?:\\bhttp(?:/[0-9.]+)?\\s*|\\bstatus(?:\\s*code)?[:= ]\\s*)([1-5][0-9]{2})\\b|^\\s*([1-5][0-9]{2})\\s+[A-Z][a-z]|\\b(?:Anthropic|OpenAI|The provider) answered ([1-5][0-9]{2})\\b",
+        "(?i)(?:\\bhttp(?:/[0-9.]+)?\\s*|\\bstatus(?:\\s*code)?[:= ]\\s*)([1-5][0-9]{2})\\b|^\\s*([1-5][0-9]{2})\\s+[A-Z][a-z]|\\b(?:Anthropic|OpenAI|The provider) answered ([1-5][0-9]{2})\\b|\\bAPI Error[: (]{1,3}([1-5][0-9]{2})\\b",
     )
 
     /**
@@ -98,6 +102,12 @@ object CampaignDecisions {
         val s = status(failure)
         return s == 400 || s == 404
     }
+
+    /**
+     * Whether a unit's end is no end of its work: Ai was turned off or its connection removed under it (B1335). It is queued again
+     * with its draft, as one stopped with its campaign is. [failure] begins with the app's own words, never a model's.
+     */
+    fun cutOff(failure: String): Boolean = HeldBackend.ends(failure)
 
     /** How a unit that could not start says so: what [pauses] reads, typed by the desk, never a model's words. */
     const val COULD_NOT_START = "The unit could not start"

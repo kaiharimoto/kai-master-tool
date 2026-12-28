@@ -43,6 +43,7 @@ import com.kaiharimoto.mastertool.core.model.CardIdentity
 import com.kaiharimoto.mastertool.core.model.Deck
 import com.kaiharimoto.mastertool.core.model.DeckSection
 import com.kaiharimoto.mastertool.core.model.Format
+import com.kaiharimoto.mastertool.core.model.UnknownCard
 import com.kaiharimoto.mastertool.core.search.CardFilter
 import com.kaiharimoto.mastertool.core.search.CardIndex
 import com.kaiharimoto.mastertool.core.search.SearchScope
@@ -799,6 +800,8 @@ class DeckBuilderState(
         val name: String,
         val id: String?,
         val extended: JsonObject?,
+        /** What it still owes once it is first saved: its covers, and no other deck's. */
+        val first: ((String) -> Unit)? = null,
     )
 
     private data class HistoryEntry(
@@ -808,13 +811,14 @@ class DeckBuilderState(
         val groups: StoredGroups?,
     )
 
-    private fun currentIdentity() = DeckIdentity(deckName, deckId, extended)
+    private fun currentIdentity() = DeckIdentity(deckName, deckId, extended, afterFirstSave)
 
     private fun applyIdentity(identity: DeckIdentity) {
         deckName = identity.name
         asking = null
         deckId = identity.id
         extended = identity.extended
+        afterFirstSave = identity.first
     }
 
     private fun currentStoredGroups() = StoredGroups(groups, lens, goals, groupSets)
@@ -1045,6 +1049,14 @@ class DeckBuilderState(
     /** The name a goal's condition reads a card by: its own, whatever printing the deck holds. */
     fun nameOf(id: CardId): String? = index.byId(id)?.name
 
+    /** The card [id] is; where the card list does not know it and the deck holds it, what stands for its number (B923). */
+    fun cardOf(id: CardId): Card? = index.byId(id) ?: sectionsHolding(id).let { held ->
+        if (held.isEmpty()) null else UnknownCard.of(id, if (DeckSection.EXTRA in held) DeckSection.EXTRA else DeckSection.MAIN)
+    }
+
+    /** [card] as it is known now: what stood for a number is the card itself once a newer card list has it. */
+    fun known(card: Card): Card = if (UnknownCard.holds(card)) index.byId(card.id) ?: card else card
+
     fun saveGoal() {
         val goal = editingGoal ?: return
         // A question that asks nothing is not a question; saving it would put a
@@ -1164,6 +1176,55 @@ class DeckBuilderState(
         extended = if (next.isEmpty()) null else JsonObject(next)
     }
 
+    /**
+     * [stored] was put in the library where the builder did not do it, by sync or from a backup. Where Undo or Redo would bring
+     * that deck back, it is this one they bring, and not what it was, which the next save would put over it (B1331). Its steps
+     * from before are of a deck that is no more.
+     */
+    fun cameElsewhere(stored: StoredDeck) {
+        for (stack in listOf(undoStack, redoStack)) {
+            if (stack.none { it.identity?.id == stored.entry.id }) continue
+            val kept = ArrayDeque<HistoryEntry>()
+            var its = false
+            // The newest first: a step that brings a deck back stands over the steps made on it.
+            for (entry in stack.asReversed()) {
+                if (entry.identity != null) its = entry.identity.id == stored.entry.id
+                when {
+                    entry.identity == null -> if (!its) kept.addFirst(entry)
+                    its -> kept.addFirst(HistoryEntry(stored.entry.deck, DeckIdentity(stored.entry.name, stored.entry.id, stored.extended), DeckGroupsCodec.read(stored.extended)))
+                    else -> kept.addFirst(entry)
+                }
+            }
+            stack.clear()
+            stack.addAll(kept)
+        }
+        canUndo = undoStack.isNotEmpty()
+        canRedo = redoStack.isNotEmpty()
+    }
+
+    /** What deck [id] holds beside its cards, changed the same in every step that would bring it back (B1331). */
+    fun changeBehind(id: String, change: (JsonObject?) -> JsonObject?) {
+        for (stack in listOf(undoStack, redoStack)) {
+            stack.forEachIndexed { i, entry ->
+                val who = entry.identity?.takeIf { it.id == id } ?: return@forEachIndexed
+                stack[i] = entry.copy(identity = who.copy(extended = change(who.extended)))
+            }
+        }
+    }
+
+    /**
+     * Deck [id] was deleted. Undo and Redo bring its cards back as a deck of its own, never saved, and not under the id of the
+     * one that is gone, which the next save would bring back here and on every other device (B1348).
+     */
+    fun goneBehind(id: String) {
+        for (stack in listOf(undoStack, redoStack)) {
+            stack.forEachIndexed { i, entry ->
+                val who = entry.identity?.takeIf { it.id == id } ?: return@forEachIndexed
+                stack[i] = entry.copy(identity = who.copy(id = null))
+            }
+        }
+    }
+
     /** The extended payload with the current breakdown written into it. */
     private fun extendedForWrite() =
         DeckGroupsCodec.write(extended, currentStoredGroups())
@@ -1224,36 +1285,66 @@ class DeckBuilderState(
     fun answer(save: Boolean) {
         val asked = asking ?: return
         asking = null
+        val mine = Request().also { latest = it }
         // Saved since it was asked about (Ai may), it is no longer one to let go.
-        if (save || deckId != null) scope.launch { if (keepStanding()) asked.then() } else asked.then()
+        if (save || deckId != null) mine.goes { if (keepStanding() && mine === latest) asked.then() } else asked.then()
     }
 
-    /** The question put away: the deck stays, and nothing takes its place. */
+    /** The deck stays, and nothing takes its place: the question about it is put away, and a deck still on its way is let go. */
     fun stay() {
+        latest = Request()
         asking = null
+    }
+
+    /** Another deck asked for here, and what of it is still under way: a save, a reading. */
+    private class Request {
+        var jobs = 0
+    }
+
+    /**
+     * The one asked for last stands: one whose save or whose reading ends after a later one was asked for takes nobody's place
+     * (B1099: a new deck stood where the deck opened after it was).
+     */
+    private var latest = Request()
+
+    private fun Request.goes(does: suspend () -> Unit) {
+        jobs++
+        scope.launch {
+            try {
+                does()
+            } finally {
+                jobs--
+            }
+        }
     }
 
     /**
      * The one way another deck takes the builder's place (B162, B624): what is here and not saved is saved first, and a deck
      * never saved is asked about unless Auto save is on. [then] puts the other one here, at once when nothing is owed, and
-     * never when the save fails. Undo is no way back from it: the next deck opened clears it.
+     * never when the save fails or another was asked for meanwhile. Undo is no way back from it: the next deck opened clears it.
      */
     private fun replace(keep: KeepFirst, by: String, then: () -> Unit) {
+        val mine = Request().also { latest = it }
         when {
             keep == KeepFirst.NEVER || !unkept() -> then()
             keep == KeepFirst.ASK && deckId == null && !savesByItself() -> asking = Asking(deckName.ifBlank { UNTITLED }, by, then)
-            else -> scope.launch { if (keepStanding()) then() }
+            else -> mine.goes { if (keepStanding() && mine === latest) then() }
         }
     }
 
     /**
      * What stands here saved, whatever Auto save says, an edit made meanwhile included. False when it could not be, which is
-     * said: then nothing may take its place.
+     * said: then nothing may take its place. A deck that came while it was written is not the one asked for, and is never
+     * saved unasked (B1143): false too, while that one holds anything unsaved.
      */
     suspend fun keepStanding(): Boolean {
+        var asked: String? = null
         while (unkept()) {
+            if (asked != null && deckId != asked) return false
             try {
-                write(standing())
+                val kept = standing()
+                asked = kept.id
+                write(kept)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -1307,9 +1398,13 @@ class DeckBuilderState(
 
     /** An empty deck begun; [keep] says what becomes of the changes not saved yet. */
     fun newDeck(keep: KeepFirst = KeepFirst.ASK) = replace(keep, "A new deck") {
+        begin()
+    }
+
+    private fun begin() {
         asking = null
-        afterFirstSave = null
         val token = pushUndo(deck, currentIdentity(), currentStoredGroups())
+        afterFirstSave = null
         deck = Deck.EMPTY
         deckName = UNTITLED
         deckId = null
@@ -1368,24 +1463,60 @@ class DeckBuilderState(
 
     /**
      * The saved deck [id] put on the builder, once what stands there is saved as [keep] says: a load leaves no undo.
-     * [loaded] hears that it is there. What is edited while the library is read is kept too.
+     * [loaded] hears that it is there, and nothing when another was asked for before it was. What is edited while the library
+     * is read is kept too.
      */
     fun load(id: String, keep: KeepFirst = KeepFirst.ASK, loaded: () -> Unit = {}) = replace(keep, "Opening another deck") {
         val (serial, named) = editSerial to deckName
-        scope.launch {
-            val stored = deps.deckRepository.byId(id) ?: return@launch
+        val mine = latest
+        mine.goes {
+            val stored = deps.deckRepository.byId(id) ?: return@goes
+            if (mine !== latest) return@goes
             if (keep != KeepFirst.NEVER && (editSerial != serial || deckName != named) && unkept()) {
                 // Edited while the library was read. The same deck, read again, is never put over its own edits; any other waits
                 // until they are saved.
                 if (deckId == id) {
                     loaded()
-                    return@launch
+                    return@goes
                 }
-                if (!keepStanding()) return@launch
+                if (!keepStanding() || mine !== latest) return@goes
             }
             show(stored)
             loaded()
         }
+    }
+
+    /**
+     * The saved deck [id] put here by the app itself, as it opens or once a backup is restored: nobody asked for it, so it
+     * gives way to a deck somebody did, before or since, and to anything here that is not saved.
+     */
+    fun offer(id: String) {
+        if (latest.jobs > 0 || unkept()) return
+        val (mine, stood) = latest to stands()
+        scope.launch {
+            val stored = deps.deckRepository.byId(id) ?: return@launch
+            if (mine === latest && stands() == stood && !unkept()) show(stored)
+        }
+    }
+
+    /**
+     * [stored], the deck here as a backup had it, put in the place of edits made here while it was restored: they are a step of
+     * Undo (B1357). False, and nothing done, where there are none, or another deck stands here.
+     */
+    fun restoredOver(stored: StoredDeck): Boolean {
+        if (deckId != stored.entry.id || !unkept()) return false
+        val was = HistoryEntry(deck, currentIdentity(), currentStoredGroups())
+        show(stored)
+        undoStack.addLast(was)
+        canUndo = true
+        return true
+    }
+
+    /** The deck here was deleted, and is never saved again: [next] takes its place, or an empty one until the deck somebody asked for has come. */
+    fun gone(next: String?) = when {
+        latest.jobs > 0 -> begin()
+        next != null -> load(next, KeepFirst.NEVER)
+        else -> newDeck(KeepFirst.NEVER)
     }
 
     private fun show(stored: StoredDeck) {
@@ -1467,6 +1598,16 @@ class DeckBuilderState(
     }
 
     /**
+     * The copy of a deck nobody had saved, made as the app closed ([text], its file's words), as a deck of its own called
+     * [name]. One with a name and no card yet is taken too: it was somebody's.
+     */
+    fun importCopy(name: String, text: String) {
+        val read = YdkCodec.parse(text)
+        read.document.deck.tooMany()?.let { return showToast(it) }
+        adopt(read, name)
+    }
+
+    /**
      * The deck's cards replaced by [next] as one step of undo, with the toast's Undo
      * (Ai's edits, 1.0.43: a request of many changes is taken back in one press).
      */
@@ -1475,6 +1616,16 @@ class DeckBuilderState(
         val token = pushUndo(deck)
         deck = next
         message?.let { showToast(it, undo = { undoIfCurrent(token) }) }
+    }
+
+    /**
+     * The one edit taken back that made [after] of [before], in deck [id], and nothing else (B1332): by undo where it is the
+     * last step, and as a step of its own where it was itself an undo. An edit made since stays, and why is said.
+     */
+    fun putBack(id: String?, before: Deck, after: Deck) = when {
+        deckId != id || deck != after -> showToast("The deck has changed since. Its History has every step.")
+        undoStack.lastOrNull().let { it != null && it.identity == null && it.deck == before } -> undo()
+        else -> setCards(before, "Put back.")
     }
 
     /**
@@ -1489,8 +1640,8 @@ class DeckBuilderState(
 
     private fun adopt(parsed: YdkParseResult, name: String, first: ((String) -> Unit)? = null) = replace(KeepFirst.ASK, "Importing a deck") {
         asking = null
-        afterFirstSave = first
         val token = pushUndo(deck, currentIdentity(), currentStoredGroups())
+        afterFirstSave = first
         deck = parsed.document.deck
         deckName = name
         deckId = null
@@ -1536,6 +1687,22 @@ class DeckBuilderState(
             val text = YdkCodec.write(deck, createdBy = "kai's master tool", extended = payload)
             val extension = if (payload != null) "ydkx" else "ydk"
             deps.fileAccess.shareDeck("${deckName.ifBlank { "deck" }}.$extension", text)
+        }
+    }
+
+    /**
+     * Whether the library has the deck just as it stands here now: its cards, its name and what it holds beside them. A deck
+     * changed and changed back is, though it is [dirty]. Taken at once, and asked of the library on any thread.
+     */
+    fun asKept(): suspend () -> Boolean {
+        val id = deckId ?: return { false }
+        val (name, cards, payload) = Triple(deckName.ifBlank { UNTITLED }, deck, extendedForWrite())
+        return {
+            // The payload as it is, or as this build would write it again.
+            deps.deckRepository.byId(id)?.let { stored ->
+                stored.entry.name == name && stored.entry.deck == cards &&
+                    (stored.extended == payload || DeckGroupsCodec.write(stored.extended, DeckGroupsCodec.read(stored.extended)) == payload)
+            } ?: false
         }
     }
 

@@ -85,10 +85,18 @@ impl Desk {
 
     /// The window's own loop for `long`: ticked when it asked to be, drawn when a frame is asked for. How many were.
     fn draws_for(&mut self, long: Duration) -> usize {
-        let (until, mut frames) = (Instant::now() + long, 0);
+        self.draws(long).0
+    }
+
+    /// The same, and how much time went by in them as what moves counts it: of a frame no more than a tenth of a second
+    /// (`lean.rs`), however long a machine at other work took over it.
+    fn draws(&mut self, long: Duration) -> (usize, Duration) {
+        let (until, mut frames, mut moved) = (Instant::now() + long, 0, Duration::ZERO);
         while Instant::now() < until {
+            let began = Instant::now();
             let next = self.host.tick();
-            if self.host.take_redraw() {
+            let drew = self.host.take_redraw();
+            if drew {
                 self.host.lay_out().expect("a page");
                 self.host.paint(self.surface.canvas());
                 frames += 1;
@@ -96,8 +104,21 @@ impl Desk {
             let soon = Instant::now() + Duration::from_millis(16);
             let wait = next.map_or(soon, |at| at.min(soon));
             std::thread::sleep(wait.saturating_duration_since(Instant::now()));
+            if drew {
+                moved += began.elapsed().min(Duration::from_millis(100));
+            }
         }
-        frames
+        (frames, moved)
+    }
+
+    /// What was under way ends: within two seconds as it counts them, of which the longest takes one here, and then a whole second goes
+    /// by with no frame.
+    fn comes_to_rest(&mut self, what: &str) {
+        let mut moved = Duration::ZERO;
+        while let (1.., more) = self.draws(Duration::from_secs(1)) {
+            moved += more;
+            assert!(moved < Duration::from_secs(2), "{what}: it goes on drawing");
+        }
     }
 
     /// A card of the Main Deck, by its middle.
@@ -109,10 +130,10 @@ impl Desk {
     }
 
     /// The last hand on it was `ago`, and what it had begun is over.
-    fn left(&mut self, ago: Duration) {
+    fn left(&mut self, ago: Duration, what: &str) {
         self.draws_for(Duration::from_secs(1));
         self.host.app.ambient.input(self.host.now() - i64::try_from(ago.as_millis()).expect("a while"));
-        self.draws_for(Duration::from_secs(1));
+        self.comes_to_rest(what);
     }
 
     fn press(&mut self, name: &str) {
@@ -151,12 +172,12 @@ fn left_as_kai_leaves_it_it_draws_nothing() {
             match state {
                 "unfocused" => desk.host.set_focused(false),
                 "minimised" => desk.host.set_hidden(true),
-                "overnight" => desk.left(10 * MINUTE),
-                _ => desk.left(MINUTE),
+                "overnight" => desk.left(10 * MINUTE, state),
+                _ => desk.left(MINUTE, state),
             }
             if state == "unfocused" {
                 // What was under way as the window lost its focus ends.
-                desk.draws_for(Duration::from_secs(1));
+                desk.comes_to_rest(state);
             }
             let drew = desk.draws_for(Duration::from_secs(2));
             if drew > 0 {

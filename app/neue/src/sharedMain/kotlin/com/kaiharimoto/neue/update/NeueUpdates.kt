@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.update
 
+import com.kaiharimoto.mastertool.core.files.WholeFiles
 import com.kaiharimoto.neue.platform.DiagnosticLog
 import java.net.SocketException
 import java.net.SocketTimeoutException
@@ -212,8 +213,7 @@ class NeueUpdates(
             error("GitHub returned $status")
         }
         asset.problem(sha256Of(partial))?.let { why -> partial.delete(); error(why) }
-        target.delete()
-        if (!partial.renameTo(target)) error("Could not write ${target.name}")
+        runCatching { WholeFiles.place(partial, target) }.onFailure { error("Could not write ${target.name}") }
         return target
     }
 

@@ -195,7 +195,7 @@ impl Shell {
     }
 
     /// What is on screen, as the shortcut table reads it (`deskContext`).
-    fn context(&self, app: &App) -> DeskContext {
+    pub(super) fn context(&self, app: &App) -> DeskContext {
         let mut context = DeskContext {
             text_input_focused: self.field(app).is_some(),
             on_builder: self.on == PageId::Builder,

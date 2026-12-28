@@ -7,6 +7,7 @@ use std::rc::Rc;
 
 use common::bench::{self, until};
 use common::table::{Table, zone};
+use neue_core::ai::chat::ToolUse;
 use neue_core::board::board_card::DuelPhase;
 use neue_core::duel::action::{self, DuelAction};
 use neue_core::duel::effects::fx_engine::{self, Decision, First, FxMove, FxPlay};
@@ -18,6 +19,7 @@ use neue_core::duel::search::deciders;
 use neue_core::duel::state::{PileKind, ZoneKind};
 use neue_pages::pages::duel::duels::Duels;
 use neue_pages::shell::PageId;
+use neue_pages::tools::{Caller, Host};
 
 /// The ladder's cards dealt, the search at the far seat, quick and at once.
 fn seated(seed: i64) -> Table {
@@ -498,20 +500,26 @@ fn it_plays_on_under_the_persons_windows() {
 #[test]
 fn it_waits_for_a_shortcut_of_the_persons_to_be_done() {
     let mut t = seated(7);
+    settled(&mut t, false);
     // Its effects were written into the folder after the page was first shown: it looks again as it comes back.
     t.window.go(PageId::Decks);
     t.window.go(PageId::Duel);
     until(&mut t, "the effects", |t| t.duel().shortcuts().is_some());
-    let theirs = t.held(1, true, 0);
-    t.put(theirs, zone(1, ZoneKind::Monster, 2));
-    let uid = t
-        .hand(0)
-        .into_iter()
-        .find(|uid| t.duel().options(*uid).iter().any(|o| o.legal))
-        .unwrap_or_else(|| panic!("{:?}", t.hand(0).iter().map(|u| t.duel().options(*u)).collect::<Vec<_>>()));
+    // Two to choose between, or it would be aimed at the one unasked.
+    for at in [2, 3] {
+        let theirs = t.held(1, true, 0);
+        t.put(theirs, zone(1, ZoneKind::Monster, at));
+    }
+    // A question goes with the table it was asked on, so it is asked in the turn the search is to play: of a Quick-Play
+    // Spell Set a turn before.
+    let uid = t.hand(0).into_iter().find(|uid| t.duel().options(*uid).iter().any(|o| o.label == "Destroy"));
+    let uid = uid.expect("a Quick-Play Spell in the hand");
+    let at = t.hand(0).iter().position(|it| *it == uid).expect("a place") + 1;
+    t.played(&format!("set h{at}"));
+    end(&mut t);
     t.duels(|d, app| assert!(d.use_shortcut(app, uid, None), "{:?}", d.problem));
     assert!(t.duel().choosing().is_some_and(|c| !c.another), "{}", t.note());
-    end(&mut t);
+    settled(&mut t, true);
     t.pass(1_000);
     assert!(idle(&t) && t.state().turn == 2, "it is not cued yet");
     while t.duel().choosing().is_some() {
@@ -746,4 +754,101 @@ fn it_plays_the_same_whatever_the_person_holds_unseen() {
         open += usize::from(played(seed, 0, "full").1 != played(seed, 17, "full").1);
     }
     assert!(open > 0, "with every card open it plays by what it sees");
+}
+
+// ---- two monsters of equal ATK --------------------------------------------------------------------------------------
+
+/// The attack of `by`'s monster on one of equal ATK is declared, at the person's own table; the attacker and its target.
+fn even(t: &mut Table, by: i32) -> (i32, i32) {
+    if by == 1 {
+        t.duels(|d, app| assert!(d.act(app, &[DuelAction::EndTurn], Some(0))));
+    } else {
+        // Nobody attacks in the first turn.
+        for seat in [0, 1] {
+            t.duels(|d, app| assert!(d.act(app, &[DuelAction::EndTurn], Some(seat))));
+        }
+    }
+    let atk = |code: i32| fx_ref::cards().iter().find(|c| c.id.0 == code).and_then(|c| c.atk).filter(|n| *n > 0);
+    let s = t.state().clone();
+    let of = |seat: i32| s.cards.values().filter(move |c| c.owner == seat).filter_map(|c| Some((c.uid, atk(c.code)?)));
+    let extra = |uid: i32| s.seats.iter().any(|x| x.extra.contains(&uid));
+    let main = |seat: i32| of(seat).filter(|(uid, _)| !extra(*uid)).collect::<Vec<_>>();
+    let mut pairs = main(by).into_iter().flat_map(|a| main(1 - by).into_iter().map(move |b| (a, b)));
+    let ((mine, _), (theirs, _)) = pairs.find(|(a, b)| a.1 == b.1).expect("two of equal ATK");
+    for (uid, seat) in [(mine, by), (theirs, 1 - by)] {
+        let to = zone(seat, ZoneKind::Monster, 2);
+        let up = Some(neue_core::board::board_card::CardPosition::FaceUpAtk);
+        let put = DuelAction::Move(action::Move { uid, to, pos: up, how: None, over: false });
+        t.duels(|d, app| assert!(d.act(app, &[put], Some(seat))));
+    }
+    bench::phase(t, DuelPhase::Battle);
+    let attack = DuelAction::Attack(action::Attack { seat: by, attacker: mine, target: Some(theirs) });
+    t.duels(|d, app| assert!(d.act(app, &[attack], Some(by))));
+    (mine, theirs)
+}
+
+fn both_gone(t: &Table, (mine, theirs): (i32, i32), who: &str) {
+    for uid in [mine, theirs] {
+        let at = t.state().place_of(uid);
+        assert!(
+            at.as_ref().is_some_and(|p| matches!(p, action::Place::Pile(p) if p.kind == PileKind::Gy)),
+            "{who}: {uid} is at {at:?}"
+        );
+    }
+}
+
+/// At the person's table both are destroyed, whoever attacked and whoever settles it: the search, the person's press and the
+/// person's line. A match between two seats of Ai's destroys the attacker alone (B1069).
+#[test]
+fn two_monsters_of_equal_atk_both_go_at_the_persons_table() {
+    let mut t = bench::desk(5);
+    settled(&mut t, false);
+    let fought = even(&mut t, 1);
+    settled(&mut t, true);
+    until(&mut t, "the battle fought", |t| !t.stands(1, fought.0));
+    until(&mut t, "its rest", idle);
+    both_gone(&t, fought, "the search attacked");
+    for by_line in [false, true] {
+        let mut t = bench::desk(5);
+        settled(&mut t, false);
+        let fought = even(&mut t, 0);
+        if by_line {
+            t.spot_line("g m3; g om3");
+        } else {
+            t.click("duel:battle:apply");
+        }
+        both_gone(&t, fought, "the person attacked");
+    }
+}
+
+/// The same with Ai in the seat, by the moves it types, its own monster first and the person's first.
+#[test]
+fn ai_sends_both_of_equal_atk_whichever_it_names_first() {
+    for ops in [r#"["g m3; g om3"]"#, r#"["g m3", "g om3"]"#, r#"["g om3", "g m3"]"#] {
+        for by in [1, 0] {
+            let mut t = bench::desk(5);
+            settled(&mut t, false);
+            let fought = even(&mut t, by);
+            let said = ai_acts(&mut t, ops);
+            // The person's own attack is the person's to settle, but a player may send what is destroyed to the GY.
+            both_gone(&t, fought, &format!("{ops}, seat {by} attacked: {said}"));
+        }
+    }
+}
+
+fn ai_acts(t: &mut Table, ops: &str) -> String {
+    let calls = t.window.hands.app.with(|host: &mut Host, _| host.calls());
+    let input = neue_core::json::parse(&format!(r#"{{"ops": {ops}, "pace_ms": 0}}"#)).expect("JSON");
+    let input = input.as_object().expect("an object").clone();
+    let call = ToolUse { id: "c".into(), name: "duel_act".into(), input, extra: None, extra_from: String::new() };
+    let waiting = calls.ask(call, Caller::default);
+    let said = std::cell::RefCell::new(None);
+    until(t, "its answer", |_| {
+        if said.borrow().is_none() {
+            *said.borrow_mut() = waiting.now();
+        }
+        said.borrow().is_some()
+    });
+    t.still();
+    said.into_inner().expect("an answer").content
 }

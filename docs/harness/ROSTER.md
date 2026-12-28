@@ -7,29 +7,29 @@
 
 | Part | Work | Branch | Session |
 | --- | --- | --- | --- |
-| Reviewer A | Yes to every page laid out for a tablet held upright and to the Lounge on a phone lying down, joined. Reads the crash's copy of a deck nobody saved (B996), then a late save (B1143) | `review/a` | session_01Sk61mU48SuacqhpoEo5PtC |
-| Reviewer C, and builder | Reads the judge of a thousand duels again once its two gaps are closed, and says how many duels are enough at each push | `review/c` | session_01Sk61mSxeGEhJNqNpnKyYnP |
-| Reviewer B | Its mend of Shootout's page under Ai's exam: joined. Reads a Keep lost as the app ends (B481, B482), then mends B1150 | `review/b` | session_01Sk61mRKqRdxxGtfv68C11u |
-| Reads for others | B153, B154, B674 and B1056: joined. A note on the phone's Shootout has the page to itself (B1054), with usability | `rust-work/r72a-decks` | session_01Sk61mR8rsYnL4DtPZLxGcX |
-| Builder | Its rescue of files cut short and four pages' pictures: joined. A guide's save beside Ai's judging (B1155), then a card face down in the reader (B641) | `rust-work/r64b-studying` | session_01Sk61mPrgGJ64LtPkd3Pfbu |
-| Builder | Reads the Lounge's evening again. Then the three Android checks of the switch trial, after the sync release | `rust-work/r67b-apps` | session_01Sk61mTFxaL2GEg4cRXqETm |
-| Builder | Shootout lying down, one plan for one opponent and *Begin a session* (B105, B23, B1057) with r72a's phone work, in one hash | `rust-work/r67c` | session_01Sk61mSkDAW6ngFBF3uWCeZ |
-| Builder | Reads four faults the guides' walks found (B1036 to B1039), then a Sleep's file, then the tests of four mistakes it planted | `rust-work/r710a-sync` | session_01Sk61mTmyMCEQuyTVfTrVeA |
-| Builder | The referee's and the search's mends (B1069 first) as patches for the day after the switch | `rust-work/r62-book` | session_01Sk61mS3JJ3FNqYVk5dA9Nt |
-| Builder | The Mac's shutdown: joined. Reads the third form of the ground's test, then what the pool's keys do from another page | `rust-work/r68a` | session_01Sk61mUDvJu6kHiLFcmrAEa |
-| Builder | Its no to one test of the sync release, with a third form of it written. Then the tests that failed once without a fault | `rust-work/r78a` | session_01Sk61mTtQ4MgHdkcRg1rL2t |
-| Builder | Every store there and back between 1.3.7 and today's Rust: nothing lost. Two notes for a newer app's data, and the round's documents | `rust-work/r76b` | session_01Sk61mTuaFAC2jxAZwu5ryi |
-| Builder | The closed tree built and tested whole; the long shaking of random inputs in `switched.sh` | `rust-work/r713` | session_01Sk61mSooCzY55RBquYXHqC |
-| Builder | A friend's own Deck in the Lounge (B1095) and the evening's messages, with their readers. Then siding, a watcher and a deck built on the page, in a browser | `rust-work/r712` | session_01Sk61mQpwNE151UNGq26kpM |
-| Builder and hunter | Matches judged by the rules: closes the judge's two gaps and counts B1069 at a thousand | `hunt/duel` | session_01Sk61mSGfhQgR9PgMRTFBx3 |
-| Bug hunter | Tablets held upright and the Lounge on a phone lying down: joined. Four tests a reader asked for, then the dialogs by touch | `hunt/pages` | session_01Sk61mTJvfjmtyi29o9mqSF |
-| Bug hunter | A Keep lost as the app ends (B481, B482) with its reader. Which tokens the traces miss (B1152) | `hunt/ai` | session_01Sk61mRxU5fRjrGU6aaTYAA |
-| Bug hunter | What the pool's keys do from another page and with the pool away; its Linux walk is whole. Then reads B502 again | `hunt/platform` | session_01Sk61mS49shPiyP6E96VUZB |
-| improve-a | The lab's Start after Stop (B1142), a late save (B1143) and what the app opens by itself (B1099), with their readers | `improve/a` | session_01Sk61mU96LpUd3SBkd3R9Ck |
-| critic-a | Yes to Shootout under Ai's exam. Reads B1142 and B1099's last | `improve/a-critic` | session_01Sk61mTTQeAcP6kqnk8NKru |
-| Usability | A stranger got through Shootout on a phone lying down (B105): yes. Looks at the joined page once, then a stranger at *Slow* | `usability/practice` | session_01Sk61mPvTyMWED2ugbrEzRv |
-| Release | Reads a friend's own Deck again (B1095). The signing rehearsal once there are machines, then 1.3.7's files unpacked | `release-prep/security` | session_01Sk61mPdF7uuBXAstxU7iHY |
-| Release | A crash's copy of the deck, seen on two emulators, with its reader. The moment 1.3.7 is out, the update from 1.3.6 | `release-prep/installs` | session_01Sk61mQZSTeyM5WXqK3Xq98 |
+| Reviewer A | Reads the third form of B1285, by 19:15 | `review/a` | session_01Sk61mU48SuacqhpoEo5PtC |
+| Reviewer C, and builder | What hunt/ai and hunt/duel mended last, joined and run | `review/c` | session_01Sk61mSxeGEhJNqNpnKyYnP |
+| Reviewer B | Twelve lanes' wrong ports, then the last 126 files of the pages beside busy loops | `review/b` | session_01Sk61mRKqRdxxGtfv68C11u |
+| Reads for others | Has read B1347 (yes); free | `rust-work/r72a-decks` | session_01Sk61mR8rsYnL4DtPZLxGcX |
+| Builder | Reads r76b's B1348 and the rest of B1316; then the Mac's second night | `rust-work/r64b-studying` | session_01Sk61mPrgGJ64LtPkd3Pfbu |
+| Builder | The soft keyboard is read and joined; free | `rust-work/r67b-apps` | session_01Sk61mTFxaL2GEg4cRXqETm |
+| Builder | Reads pull request 26 and holds the guide the same in both apps | `rust-work/r67c` | session_01Sk61mSkDAW6ngFBF3uWCeZ |
+| Builder | B1285's third form is made; waits for its reading | `rust-work/r710a-sync` | session_01Sk61mTmyMCEQuyTVfTrVeA |
+| Builder | Has played 1,100 cut disks on B1285 without a fault; plays the rest | `rust-work/r62-book` | session_01Sk61mS3JJ3FNqYVk5dA9Nt |
+| Builder | Two hands on one thing: all joined (B1311 to B1315, B1345, B1346, B1350); rests | `rust-work/r68a` | session_01Sk61mUDvJu6kHiLFcmrAEa |
+| Builder | Three readings done (yes); B1337 and B1347 joined; free | `rust-work/r78a` | session_01Sk61mTtQ4MgHdkcRg1rL2t |
+| Builder | B1348 made, being read; day 6 waits for kai's word | `rust-work/r76b` | session_01Sk61mTuaFAC2jxAZwu5ryi |
+| Builder | A deck deleted while something works on it (B1303, B1304, B1320); then the rest of that seam | `rust-work/r713` | session_01Sk61mSooCzY55RBquYXHqC |
+| Builder | A table of others is joined; a phone that hosts and is locked, and the Lounge's evening on its tip | `rust-work/r712` | session_01Sk61mQpwNE151UNGq26kpM |
+| Builder and hunter | What ends when Ai is turned off, at the table and in Test scores, being read | `hunt/duel` | session_01Sk61mSGfhQgR9PgMRTFBx3 |
+| Bug hunter | Runs all the pages' files on its last commits, then B1349 | `hunt/pages` | session_01Sk61mTJvfjmtyi29o9mqSF |
+| Bug hunter | A choice changed while Ai works: made, being read; rests | `hunt/ai` | session_01Sk61mRxU5fRjrGU6aaTYAA |
+| Bug hunter | The slowest that is left on a phone | `hunt/platform` | session_01Sk61mS49shPiyP6E96VUZB |
+| improve-a | The notes of 1.3.8; reads r713's seam | `improve/a` | session_01Sk61mU96LpUd3SBkd3R9Ck |
+| critic-a | Kotlin's tests that hang on what runs beside them (seven); then redesigns 11, 13 and 14 | `improve/a-critic` | session_01Sk61mTTQeAcP6kqnk8NKru |
+| Usability | One more stranger, on redesigns 13 and 14 | `usability/practice` | session_01Sk61mPvTyMWED2ugbrEzRv |
+| Release | 1.3.7's files once they are out | `release-prep/security` | session_01Sk61mPdF7uuBXAstxU7iHY |
+| Release | B1286 and B1287: a crash's copy offered so that it can be taken; then 1.3.7's update | `release-prep/installs` | session_01Sk61mQZSTeyM5WXqK3Xq98 |
 
 R7.3d, the duel's Spotlight, dice, Shortcut window and combos, was built on the lead's own machine and is merged. Pair B
 (session_01Sk61mQ3A3ivYMow31MKxuf) is closed: what it built stands below, and critic A reads its last mend, B624.

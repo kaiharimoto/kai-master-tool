@@ -8,6 +8,8 @@ use neue_pages::ai::setup::Ways;
 use neue_profile::DataRoot;
 
 pub mod apart;
+#[cfg(test)]
+mod bad_days_tests;
 mod brains;
 #[cfg(test)]
 mod checks_tests;
@@ -24,10 +26,14 @@ mod evening_tests;
 mod learning;
 pub mod machine;
 mod model;
+#[cfg(test)]
+mod read_back_tests;
 mod scores;
 pub mod seats;
 #[cfg(test)]
 mod swarm_tests;
+#[cfg(test)]
+mod switched_tests;
 #[cfg(test)]
 mod table_tests;
 pub mod talk;
@@ -35,6 +41,8 @@ pub mod talk;
 mod told_tests;
 #[cfg(test)]
 mod tools_tests;
+#[cfg(test)]
+mod whole_tests;
 
 /// Keeps the app alive out of sight under a name, said by a title and a line; or no longer (`Platform.keepAwake`).
 pub type HoldsAwake = fn(&'static str, Option<(&str, &str)>);

@@ -26,6 +26,10 @@ class SeatAway(now: Long) {
         at = slept?.takeIf { now - it.last < ASLEEP_MS }?.first ?: now
     }
 
+    /** What the page says while it tries to come back, as it stands at [now]: of a seat only while one of theirs is kept. */
+    fun returning(now: Long): String =
+        if (room != null && now - at < LoungeRules.HOLD_MS) "$RETURNING your seat is kept for you." else RETURNING
+
     /** Told at [now] where they are: [WORDS] when they came back without the seat they had and its duel goes on, else null. */
     fun back(lounge: Lounge, seat: Int?, now: Long): String? {
         val left = lounge.room(room)
@@ -37,6 +41,7 @@ class SeatAway(now: Long) {
     private val Room.on: Boolean get() = playing || siding
 
     companion object {
+        const val RETURNING = "Reconnecting to kai's computer…"
         const val WORDS = "You were away longer than a seat is kept, which is three minutes. If it is still free, sit down again in the Lobby."
         /** The pause between beats, and how long without one is a page asleep: a page in the background beats once a minute. */
         const val BEAT_MS = 5_000L

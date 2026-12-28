@@ -285,7 +285,8 @@ internal fun SidingEditor(
         }
         changing?.let { m ->
             OpponentDialog(m, state, { changing = null }) { n, covers ->
-                save(siding.put(m.copy(name = n, covers = covers)))
+                // Its plans as they are now: Ai or another device may have changed them while this was open (B1311).
+                save(siding.put((siding.byId(m.id) ?: m).copy(name = n, covers = covers)))
                 changing = null
             }
         }
@@ -395,7 +396,10 @@ internal fun SidingEditor(
                         Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = 16.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                             plans()
                             CompositionLocalProvider(LocalCopyNote provides copyNote) {
-                                SidingBoard(myDeck, plan(turn), turn, state, showExtra, onShowExtra, grouping = grouping) { setPlan(turn, it) }
+                                SidingBoard(
+                                    myDeck, plan(turn), turn, state, showExtra, onShowExtra, grouping = grouping,
+                                    toBuilder = holders?.let { h -> { h.openDeck(me.entry.id) } },
+                                ) { setPlan(turn, it) }
                             }
                             if (showTheirs) theirs(Modifier.fillMaxWidth())
                         }

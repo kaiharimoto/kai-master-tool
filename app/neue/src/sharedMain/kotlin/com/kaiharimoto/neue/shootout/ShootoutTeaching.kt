@@ -107,6 +107,10 @@ class ShootoutTeach internal constructor(private val s: Shootouts, private val h
     var ask by mutableStateOf<Ask?>(null)
     var draft by mutableStateOf("")
 
+    /** The note just written is kept: said until the next answer. */
+    var noted by mutableStateOf(false)
+        private set
+
     /** This session's: Ai's solo hands and the audits sent back. */
     var solo by mutableStateOf(0)
         private set
@@ -301,6 +305,7 @@ class ShootoutTeach internal constructor(private val s: Shootouts, private val h
      */
     internal fun answered(r: ShootoutRun, p: Proposal, kept: StoredTrial) {
         lastAnswered = kept.id
+        noted = false
         verdict = null
         judging = false
         if (set != null && fromSet() == p) setAt++
@@ -346,6 +351,7 @@ class ShootoutTeach internal constructor(private val s: Shootouts, private val h
         ask = null
         draft = ""
         if (text.isEmpty()) return
+        noted = true
         s.addNote(TrialNote(a.trial, text, h.deps.now(), a.question))
     }
 
@@ -370,6 +376,7 @@ class ShootoutTeach internal constructor(private val s: Shootouts, private val h
         setId = null
         state = null
         ask = null
+        noted = false
         progress = null
         if (exam?.finished != false) exam = null
     }

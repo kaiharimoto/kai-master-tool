@@ -1,6 +1,6 @@
 # Duel a friend in a browser
 
-Your friend needs no Neue: a browser on a computer or a tablet is enough. Your own Neue keeps the table, so it stays open while you play. The app calls this **the Lounge**.
+Your friend needs no Neue: a browser is enough, on a computer, a tablet or a phone. Your own Neue keeps the table, so it stays open while you play. The app calls this **the Lounge**.
 
 This page is for a friend **in the same house**, on the same Wi-Fi. For a friend elsewhere, see the end.
 
@@ -42,8 +42,9 @@ It goes as [a duel at one screen](duel.md) does: you move every card yourself, a
 
 ![The table in your friend's browser](pictures/today-lounge-table.png)
 
-For another duel, go back to the room: your friend presses **Lobby**, and you open the Lounge as before. One of you presses **End the duel**. Then each of you presses the word beside your deck,
-which says **Ready** now.
+For another duel, go back to the room: your friend presses **Lobby**, and you open the Lounge as before. One of you presses **End the duel**. Then each of you presses **Use** beside your deck again.
+
+If your friend's Wi-Fi drops, the page comes back by itself. The seat is kept for three minutes.
 
 When you are done, press **Off** beside **The Lounge** in Settings, or close Neue.
 

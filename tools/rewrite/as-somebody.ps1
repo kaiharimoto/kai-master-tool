@@ -1,12 +1,13 @@
 # A walk run by a person whose Windows account is called as people are called: an account is made, signed in to, and the script run from
 # it, in a profile of its own whose folder has its name. What the runner's own account never meets: an accent, a space, another script.
 #
-#   as-somebody.ps1 -Name <the account> -Script <a .ps1> -Log <a file> [-Minutes 60] [-Given @{ Name = 'value' }]
+#   as-somebody.ps1 -Name <the account> -Script <a .ps1> -Log <a file> [-Minutes 60] [-Given @{ Name = 'value' }] [-Plain]
 #
 # It makes and removes an account, so it runs only on a machine made to be thrown away: NEUE_THROWAWAY=1. The account is one of the
-# administrators, since the walks trust a certificate and shut a program off from the network. Windows PowerShell 5.1.
+# administrators, since the walks trust a certificate and shut a program off from the network; with -Plain it is not, and what would ask
+# for an administrator's password is refused. Windows PowerShell 5.1.
 param(
-    [string] $Name, [string] $Script, [string] $Log, [int] $Minutes = 60, [hashtable] $Given = @{},
+    [string] $Name, [string] $Script, [string] $Log, [int] $Minutes = 60, [hashtable] $Given = @{}, [switch] $Plain,
     # The second half, run by that person.
     [string] $Told
 )
@@ -18,7 +19,7 @@ if (-not $Told) {
     $secret = ConvertTo-SecureString $word -AsPlainText -Force
     New-LocalUser -Name $Name -Password $secret -Description 'Made for a walk' | Out-Null
     $sid = (Get-LocalUser -Name $Name).SID.Value
-    foreach ($group in 'S-1-5-32-544', 'S-1-5-32-545') { Add-LocalGroupMember -SID $group -Member $Name -ErrorAction SilentlyContinue }
+    foreach ($group in @(if (-not $Plain) { 'S-1-5-32-544' }) + 'S-1-5-32-545') { Add-LocalGroupMember -SID $group -Member $Name -ErrorAction SilentlyContinue }
     $work = Join-Path $env:RUNNER_TEMP ('somebody-' + [Guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory $work | Out-Null
     # What it reads and writes: the checkout, the runner's own folder, and the compilers of the runner's account.
@@ -27,7 +28,7 @@ if (-not $Told) {
     }
     $said = Join-Path $work 'said.txt'; $ended = Join-Path $work 'ended.txt'; $file = Join-Path $work 'told.json'
     @{
-        script = (Resolve-Path $Script).Path; said = $said; ended = $ended; given = $Given; sid = $sid; folder = $env:GITHUB_WORKSPACE
+        script = (Resolve-Path $Script).Path; said = $said; ended = $ended; given = $Given; sid = $sid; folder = $env:GITHUB_WORKSPACE; plain = [bool]$Plain
         around = @{
             PATH = "$env:PATH;C:\Program Files\Git\usr\bin"; NEUE_THROWAWAY = '1'; PYTHONUTF8 = '1'; WIX = "$env:WIX"
             CARGO_HOME = $(if ($env:CARGO_HOME) { $env:CARGO_HOME } else { "$env:USERPROFILE\.cargo" })
@@ -66,7 +67,7 @@ if (-not $Told) {
 
 $of = Get-Content -Raw -Encoding utf8 $Told | ConvertFrom-Json
 $me = New-Object Security.Principal.WindowsPrincipal ([Security.Principal.WindowsIdentity]::GetCurrent())
-if (-not $me.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+if (-not $of.plain -and -not $me.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
     # Its token without an administrator's rights, where the machine makes two: asked for whole, once.
     $again = '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSCommandPath`"", '-Told', "`"$Told`""
     Start-Process powershell.exe -Verb RunAs -ArgumentList $again -Wait

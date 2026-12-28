@@ -162,4 +162,41 @@ impl DuelBattle {
         }
         out
     }
+
+    /// `arrow(game)`: the attack whose arrow stands on the table (B1077): the one declared last, until its battle is applied (life
+    /// points lost, or a monster gone by battle) or the Battle Phase ends. What an effect takes is no battle. That it has
+    /// attacked stays in [`DuelState::attacks`].
+    #[must_use]
+    pub fn arrow(game: &DuelGame) -> Option<Attack> {
+        let s = &game.state;
+        if s.phase != DuelPhase::Battle {
+            return None;
+        }
+        for e in game.played().iter().rev() {
+            match &e.action {
+                DuelAction::Attack(a) => {
+                    return s.attacks.last().filter(|at| at.attacker == a.attacker && at.target == a.target).cloned();
+                }
+                DuelAction::Lp(a) if e.fx.is_none() && (a.delta < 0 || a.set.is_some()) => return None,
+                DuelAction::Move(a) if a.how.as_deref() == Some(Self::HOW) => return None,
+                DuelAction::Phase(_) => return None,
+                _ => {}
+            }
+        }
+        None
+    }
+
+    /// `arrow(before, now, was)`: [`DuelBattle::arrow`] where there is no log to read, at a guest's table: from the one that stood
+    /// and the table before and now. Coming to a table in the middle of a turn, none: whether the last
+    /// battle was applied is not told there, and a question that still waits names its attack.
+    #[must_use]
+    pub fn arrow_sent(before: Option<&DuelState>, now: &DuelState, was: Option<&Attack>) -> Option<Attack> {
+        let last = now.attacks.last().filter(|_| now.phase == DuelPhase::Battle)?;
+        let before = before?;
+        if now.attacks.len() > before.attacks.len() || before.turn != now.turn {
+            return Some(last.clone());
+        }
+        let hurt = now.seats.iter().zip(before.seats.iter()).any(|(now, before)| now.lp < before.lp);
+        was.filter(|was| !hurt && was.attacker == last.attacker).map(|_| last.clone())
+    }
 }

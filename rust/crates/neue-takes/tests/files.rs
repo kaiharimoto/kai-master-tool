@@ -2,7 +2,7 @@
 
 use std::fs;
 
-use neue_core::present::record::wav;
+use neue_core::present::record::{take, wav};
 use neue_takes::frames::{self, Reader, Track, Writer};
 use neue_takes::sound;
 
@@ -45,6 +45,31 @@ fn pictures_that_come_two_at_a_time_are_both_kept() {
     assert!(kept.last().is_some_and(|last| last - quick[179] <= 34), "{kept:?}");
     // Three at once are two: the third is as late as a picture nobody would miss.
     assert_eq!(kept_of(&[100, 100, 100]).len(), 2);
+}
+
+/// The second of two that come together at a take's very end stood in the place after it, 33 ms past the take.
+#[test]
+fn a_take_holds_no_picture_past_its_end() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let path = dir.path().join("camera.frames");
+    let ended = |moments: &[i64], end: i64| {
+        let mut writer = Writer::new(&path).expect("begun");
+        for (n, at) in (0..).zip(moments) {
+            writer.write(&picture(n), *at).expect("written");
+        }
+        writer.close_at(end).expect("closed");
+        let mut reader = Reader::open(&path).expect("whole");
+        let kept: Vec<i64> = reader.entries().iter().map(|entry| entry.at).collect();
+        assert!((0..).zip(0..kept.len()).all(|(n, i)| reader.read(i).expect("read") == picture(n)));
+        kept
+    };
+    assert_eq!(ended(&[4_400, 4_500, 4_500], 4_500), [4_400, 4_500]);
+    assert_eq!(ended(&[4_400, 4_500, 4_500], 4_533), [4_400, 4_500, 4_533]);
+    assert_eq!(ended(&[], 0), Vec::<i64>::new());
+    // And no frame of a video, in Kotlin's app either, asks for one there: the last comes before the take ends.
+    for fps in [30, 60] {
+        assert!((1..5_000).all(|ms| take::ms_of(take::frames(ms, fps) - 1, fps) < ms));
+    }
 }
 
 #[test]

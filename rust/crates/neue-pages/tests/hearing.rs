@@ -11,6 +11,7 @@ use neue_core::ai::chat::{ChatTurn, MODE_CHAT, MODE_DUEL};
 use neue_core::ai::voice::voice_model::VoiceModel;
 use neue_core::duel::text::spotlight::Mode;
 use neue_core::input::desk_shortcuts::DeskAction;
+use neue_core::settings::settings_catalog::SettingsTopic;
 use neue_pages::ai::hearing;
 use neue_pages::ai::run::{Problem, Told};
 use neue_pages::builder::Form;
@@ -498,7 +499,7 @@ fn an_answer_being_read_stops_as_m_goes_down() {
 /// An answer of the duel's own conversation is read aloud as the log writes it, its hidden cards "a card"; in any other
 /// conversation it is read as it was written.
 #[test]
-fn at_the_table_no_more_is_read_aloud_than_the_log_writes() {
+fn at_the_table_no_more_is_said_aloud_or_in_a_notification_than_the_log_writes() {
     for (mode, told) in [(MODE_DUEL, "I set a card."), (MODE_CHAT, "I set ")] {
         let (mut t, mouth) = table();
         mouth.kept().reads = 1;
@@ -515,6 +516,9 @@ fn at_the_table_no_more_is_read_aloud_than_the_log_writes() {
         until(w, "read aloud", |_| mouth.kept().read.len() == 1);
         let read = mouth.kept().read[0].0.clone();
         assert!(read.starts_with(told) && read.contains(&held) == (mode == MODE_CHAT), "{mode}: {read}");
+        // Nor on the phone's notification, which stands outside the app.
+        let (_, line) = neue_pages::ai::notice::answered(&mut w.hands.app).expect("told of");
+        assert!(line.starts_with(told) && line.contains(&held) == (mode == MODE_CHAT), "{mode}: {line}");
     }
 }
 
@@ -656,4 +660,27 @@ fn talk_mode_begun_as_the_model_comes_for_the_table_listens_once_it_is_here() {
         }
         assert_eq!(mouth.kept().asks.len(), usize::from(talks));
     }
+}
+
+#[test]
+fn the_model_is_fetched_from_its_row_in_settings_where_people_are_sent_for_it() {
+    const FETCH: &str = "settings:seminars:fetch";
+    let (mut w, _, mouth) = desk();
+    mouth.kept().lacks = true;
+    w.go(PageId::Settings);
+    let topic = SettingsTopic::Teaching;
+    let place = SettingsTopic::ENTRIES.iter().position(|t| *t == topic).expect("a topic");
+    w.click(&format!("settings:family:{}", topic.family().ordinal()));
+    w.click(&format!("settings:topic:{place}"));
+    w.settled();
+    assert!(w.says("Download 147 MB"));
+    w.click(FETCH);
+    assert!(!w.has(FETCH) && hearing::fetching(&w.hands.app));
+    mouth.kept().pieces.push_back(Ok(VoiceModel::BaseEn.bytes() / 2 + 1));
+    until(&mut w, "half", |w| w.says("Downloading the speech model \u{b7} 50%"));
+    mouth.kept().pieces.push_back(Ok(VoiceModel::BaseEn.bytes()));
+    until(&mut w, "here", |w| !hearing::fetching(&w.hands.app));
+    w.settled();
+    assert!(!w.has(FETCH) && !w.mentions("Downloading the speech model"));
+    assert!(mouth.kept().asks.is_empty(), "nobody listens for it");
 }

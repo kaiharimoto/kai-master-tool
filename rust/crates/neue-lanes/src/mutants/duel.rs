@@ -371,6 +371,27 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "duel-log",
         file: LOG,
+        from: "self.header.id == was.header.id\n            && last(self)",
+        to: "last(self)",
+        what: "a question kept at another duel",
+    },
+    Mutant {
+        lane: "duel-log",
+        file: LOG,
+        from: "since.iter().all(|e| e.action.social())",
+        to: "since.iter().any(|e| e.action.social()) || since.is_empty()",
+        what: "a question kept past a move said over",
+    },
+    Mutant {
+        lane: "duel-log",
+        file: LOG,
+        from: "&& last(self) == last(was)\n",
+        to: "\n",
+        what: "a question kept past a move made again another way",
+    },
+    Mutant {
+        lane: "duel-log",
+        file: LOG,
         from: "!matches!(p.phase, DuelPhase::Standby | DuelPhase::Main1)",
         to: "p.phase != DuelPhase::Standby",
         what: "a duel begun as its first turn opens",
@@ -448,8 +469,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "duel-log",
         file: THROW,
-        from: "Quat { w: a * u2.sin(), x: a * u2.cos(), y: b * u3.sin(), z: b * u3.cos() }.normalized()",
-        to: "Quat { w: a * u2.cos(), x: a * u2.sin(), y: b * u3.sin(), z: b * u3.cos() }.normalized()",
+        from: "Quat { w: a * sin(u2), x: a * cos(u2), y: b * sin(u3), z: b * cos(u3) }.normalized()",
+        to: "Quat { w: a * cos(u2), x: a * sin(u2), y: b * sin(u3), z: b * cos(u3) }.normalized()",
         what: "Shoemake's turn with its first sine and cosine swapped",
     },
     Mutant {

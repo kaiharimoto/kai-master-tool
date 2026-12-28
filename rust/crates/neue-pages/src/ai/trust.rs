@@ -279,7 +279,7 @@ impl Trust {
             let chosen = times == self.tries;
             kit.chosen_word(words, chosen, chosen).pressing(Press::new(format!("{TRIES}{times}")))
         });
-        let row = Node::row(0, Bias::CENTER, words.into()).outside(vec![kit.flush_start()]);
+        let row = kit.across(0, words.into()).outside(vec![kit.flush_start()]);
         let times = Node::column(0, Bias::START, vec![kit.label("Tries", false), row]);
         if app.builder.form.phone() {
             return Node::column(kit.px(12.0), Bias::START, vec![connection, times]);
@@ -442,8 +442,7 @@ impl Trust {
             let mut words = chat_markdown::inline(&miss.question);
             let lead = if words.is_empty() { "" } else { " \u{2014} " };
             words.push(chat_markdown::Inline::Text(format!("{lead}{}", miss.verdict)));
-            words.push(chat_markdown::Inline::Text(format!("  \u{b7}  {}", miss.id)));
-            sheet.text(&words)
+            sheet.tailed(&words, &format!("  \u{b7}  {}", miss.id))
         };
         let mut lines: Vec<Node> = missed.iter().take(NAMED).map(line).collect();
         if missed.len() > NAMED {

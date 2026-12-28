@@ -2,6 +2,7 @@ package com.kaiharimoto.neue.lounge
 
 import com.kaiharimoto.mastertool.core.ai.BackendEvent
 import com.kaiharimoto.mastertool.core.ai.Compaction
+import com.kaiharimoto.mastertool.core.ai.HeldBackend
 import com.kaiharimoto.mastertool.core.ai.ModelBackend
 import com.kaiharimoto.mastertool.core.ai.TurnRequest
 import com.kaiharimoto.mastertool.core.duel.match.AgentPlayer
@@ -26,6 +27,7 @@ internal class LoungeMeter(private val model: ModelBackend, private val spending
         var whole = 0L
         var told: Long? = null
         var failed = false
+        var lost = false
         refused = false
         spending.begun(sent)
         try {
@@ -33,6 +35,8 @@ internal class LoungeMeter(private val model: ModelBackend, private val spending
                 when (e) {
                     is BackendEvent.TextDelta -> back += e.text.length
                     is BackendEvent.ReasoningDelta -> back += e.text.length
+                    // Begun on and paid for, though not a word of it came.
+                    is BackendEvent.Lost -> { lost = true; if (e.whole) told = e.usage?.let { it.read + it.output }?.takeIf { it > 0 } }
                     is BackendEvent.Failed -> { failed = true; refused = e.auth }
                     is BackendEvent.Finished -> {
                         whole = e.turn?.let { Compaction.estimate("", listOf(it)).toLong() } ?: (e.text.length.toLong() / Compaction.CHARS_PER_TOKEN)
@@ -44,7 +48,7 @@ internal class LoungeMeter(private val model: ModelBackend, private val spending
             }
         } finally {
             // One turned away before a word of an answer came has spent nothing.
-            val away = failed && back == 0L && whole == 0L
+            val away = failed && !lost && back == 0L && whole == 0L
             val size = maxOf(1L, sent + maxOf(whole, back / Compaction.CHARS_PER_TOKEN))
             spending.over(sent, told ?: if (away) 0L else size)
         }
@@ -62,6 +66,9 @@ internal class LoungeMeter(private val model: ModelBackend, private val spending
         const val REFUSED = "the provider refused the connection"
         const val FAILED = "the provider could not answer"
 
-        fun whyNot(failed: String): String = listOf(SILENT, REFUSED).firstOrNull { it.equals(failed.trimEnd('.'), ignoreCase = true) } ?: FAILED
+        const val OFF = "Ai was turned off"
+        const val REMOVED = "the connection it ran on was removed"
+
+        fun whyNot(failed: String): String = if (failed.startsWith(HeldBackend.AI_OFF)) OFF else if (failed.startsWith(HeldBackend.REMOVED)) REMOVED else listOf(SILENT, REFUSED).firstOrNull { it.equals(failed.trimEnd('.'), ignoreCase = true) } ?: FAILED
     }
 }

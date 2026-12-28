@@ -153,6 +153,11 @@ fn nobodys(app: &mut App, text: &str, games: &[TestGame]) -> Result<String, Stri
     let mut names: Vec<String> =
         events.iter().map(|e| e.name.clone()).chain(webs.iter().map(|w| w.name.clone())).collect();
     let decks = webs.iter().flat_map(|w| w.entries.iter().map(|e| e.deck_id.clone()));
+    // The matchups its plans are for, named where one is not ready to register.
+    for played in events.iter().filter_map(|e| e.deck_id.as_deref()) {
+        let plans = deck(app, Some(played))?.map(|d| webs::siding_of(app, &d).matchups);
+        names.extend(plans.into_iter().flatten().map(|m| m.name));
+    }
     for id in decks.chain(events.iter().filter_map(|e| e.deck_id.clone())).collect::<Vec<_>>() {
         names.extend(deck(app, Some(&id))?.map(|d| d.entry.name));
     }
@@ -280,7 +285,8 @@ fn set_event(app: &mut App, i: &Object) -> Said {
     });
     app.go(PageId::Prep, None);
     let did = if id.is_none() { "Made" } else { "Changed" };
-    Ok(Answer::ok(format!("Saved: {}.", day(&e, &today)), format!("{did} the event {}", e.name)))
+    let over = super::webs::replaced(&base.notes, string("notes"));
+    Ok(Answer::ok(format!("Saved: {}.{over}", day(&e, &today)), format!("{did} the event {}", e.name)))
 }
 
 /// The deck of the library `against` names: by its id, one of the event's web when it has one, else by its name there.

@@ -37,6 +37,9 @@ object SyncPlan {
     /** An item here: its hash and when it changed. */
     data class LocalMeta(val hash: String, val at: Long)
 
+    /** Whether what is at [path] is the app's own to look into: a world's files, a skill's and a guide's original are not. */
+    fun judged(path: String): Boolean = !path.startsWith("world/") && !path.startsWith("ai/skills/") && !path.startsWith("${Sync.GUIDE_RECOVERY}/")
+
     /** [me] is this device. */
     fun plan(base: Map<String, Version>, local: Map<String, LocalMeta>, remote: Map<String, Version>, me: String = ""): List<Step> {
         val paths = (base.keys + local.keys + remote.keys).sorted()

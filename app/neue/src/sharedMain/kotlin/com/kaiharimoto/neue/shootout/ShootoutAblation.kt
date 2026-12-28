@@ -3,6 +3,7 @@ package com.kaiharimoto.neue.shootout
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.kaiharimoto.mastertool.core.files.writeWhole
 import com.kaiharimoto.mastertool.core.shootout.bench.ShootoutRun
 import com.kaiharimoto.mastertool.core.shootout.bench.ShootoutWords
 import com.kaiharimoto.mastertool.core.shootout.store.ShootoutPaths
@@ -161,8 +162,7 @@ class ShootoutAblation internal constructor(private val s: Shootouts, private va
         val next = withContext(Dispatchers.IO) {
             val f = File(s.dataDir, ShootoutPaths.ablation(deck, opponent))
             val base = shown ?: f.takeIf { it.isFile }?.let { JudgeAblation.decode(it.readText()) } ?: JudgeAblation.Log(deck = deck, opponent = opponent)
-            f.parentFile?.mkdirs()
-            base.copy(runs = base.runs.filterNot { it.id == run.id } + run).also { f.writeText(JudgeAblation.encode(it)) }
+            base.copy(runs = base.runs.filterNot { it.id == run.id } + run).also { f.writeWhole(JudgeAblation.encode(it)) }
         }
         if (log?.isIts() != false) log = next
     }

@@ -66,8 +66,17 @@ impl Group for Decks {
 
 /// The deck called `id` as it is kept.
 pub(crate) fn stored(app: &App, id: &str) -> Result<Option<StoredDeck>, String> {
-    let read = app.library.as_ref().map(|library| decks::by_id(library, id)).transpose();
+    let read = app.library.as_deref().map(|library| decks::by_id(library, id)).transpose();
     Ok(read.map_err(|why| why.to_string())?.flatten())
+}
+
+/// What a write for a deck that is not in the library is answered (`DECK_IS_GONE`).
+pub(crate) const DECK_IS_GONE: &str =
+    "That deck is not in the library any more, so nothing is kept for it: nothing was written.";
+
+/// `deckIsGone(id)`: whether the library has no such deck; one that cannot be read is not taken for gone.
+pub(crate) fn is_gone(app: &App, id: &str) -> bool {
+    app.library.as_deref().is_some_and(|library| matches!(decks::by_id(library, id), Ok(None)))
 }
 
 /// The kept decks and webs as they are now, for whoever reads them through the pages' holders.
@@ -109,7 +118,8 @@ fn app_state(app: &mut App) -> Answer {
 }
 
 fn list_decks(app: &mut App, query: Option<&str>) -> Said {
-    let mut all = app.library.as_ref().map(decks::all).transpose().map_err(|why| why.to_string())?.unwrap_or_default();
+    let mut all =
+        app.library.as_deref().map(decks::all).transpose().map_err(|why| why.to_string())?.unwrap_or_default();
     all.sort_by_key(|d| std::cmp::Reverse(d.entry.updated_at));
     let q = query.map(kotlin::lowercase);
     let cards = &app.builder.cards;

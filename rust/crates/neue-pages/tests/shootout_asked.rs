@@ -82,7 +82,7 @@ impl<'a> Played<'a> {
         let began = asked.all["began"].as_i64().expect("a moment");
         NOW.set(began);
         let mut on = Steps::of(asked, script, 6048, ["09", "Shootout"], |app| {
-            let library = app.library.as_ref().expect("a library");
+            let library = app.library.as_deref().expect("a library");
             for (at, (name, deck, extended)) in asked.decks.iter().enumerate() {
                 passes(1);
                 decks::save(library, &format!("deck-{at}"), name, deck, extended.as_ref(), "", now()).expect("saved");
@@ -359,6 +359,5 @@ fn hands_are_judged_as_on_kotlin_s_page() {
 #[test]
 fn on_a_phone_of_its_real_height_a_finger_reaches_all_of_it() {
     let asked = Asked::read("shootout");
-    // A hand's cards are small under what else is said over them, in both apps (B1053).
-    by_fingers(&asked, &["shootout:card:"], |script| Played::of(&asked, script));
+    by_fingers(&asked, &[], |script| Played::of(&asked, script));
 }

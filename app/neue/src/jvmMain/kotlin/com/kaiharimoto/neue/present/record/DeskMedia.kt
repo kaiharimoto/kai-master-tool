@@ -160,7 +160,7 @@ internal class DeskCamera(
             } catch (e: Throwable) {
                 failures++
                 if (failures > 30) {
-                    errorState.value = "The camera stopped: ${e.message ?: e::class.simpleName}"
+                    errorState.value = TakeFault.of("The camera stopped", e)
                     break
                 }
                 Thread.sleep(30)
@@ -171,7 +171,7 @@ internal class DeskCamera(
             runCatching { pictureState.value = f.bitmap() }
             synchronized(lock) {
                 val w = writer
-                if (w != null && !paused()) runCatching { w.write(f, clock()) }.onFailure { errorState.value = "The camera's file: ${it.message}" }
+                if (w != null && !paused()) runCatching { w.write(f, clock()) }.onFailure { errorState.value = TakeFault.of("The camera's file", it) }
             }
         }
     }
@@ -190,7 +190,7 @@ internal class DeskCamera(
                 writer = cw
                 true
             }.getOrElse {
-                errorState.value = "The camera's file could not be begun: ${it.message}"
+                errorState.value = TakeFault.of("The camera's file could not be begun", it)
                 false
             }
         }
@@ -286,7 +286,7 @@ internal class DeskMic(override val name: String, private val line: TargetDataLi
         } catch (e: Exception) {
             // A line closed under its read is the microphone let go of; anything else is said, and written down.
             if (running) {
-                errorState.value = "The microphone stopped: ${e.message ?: e::class.simpleName}"
+                errorState.value = TakeFault.of("The microphone stopped", e)
                 throw e
             }
         }
@@ -328,7 +328,7 @@ internal class DeskMic(override val name: String, private val line: TargetDataLi
             try {
                 write(w)
             } catch (e: Exception) {
-                errorState.value = "The sound's file: ${e.message ?: e::class.simpleName}"
+                errorState.value = TakeFault.of("The sound's file", e)
                 writer = null
                 w.close()
             }

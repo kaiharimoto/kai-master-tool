@@ -14,6 +14,7 @@ use std::sync::OnceLock;
 use super::faces;
 use super::math::{Quat, V3};
 use super::throw::{DiceThrow, DieStart, coerce_in};
+use crate::everywhere::{cos, sin};
 use crate::layout::double_to_int;
 
 /// `ARENA_W`: the seat's arena across, in die edges.
@@ -223,7 +224,7 @@ fn rim() -> &'static [V3] {
         [-COIN_H, COIN_H]
             .into_iter()
             .flat_map(|z| (0u32..24).map(move |i| (f64::from(i) * PI / 12.0, z)))
-            .map(|(a, z)| V3::of(COIN_R * a.cos(), COIN_R * a.sin(), z).rounded_to(6))
+            .map(|(a, z)| V3::of(COIN_R * cos(a), COIN_R * sin(a), z).rounded_to(6))
             .collect()
     })
 }
