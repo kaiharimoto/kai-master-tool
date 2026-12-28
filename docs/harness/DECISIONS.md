@@ -1832,3 +1832,9 @@ decisions are at the top of each section, each with its date (UTC).
 - **28 December, 22:50 UTC. A message of 21:08 UTC came an hour and a half late and is not acted on.** It asked, with kai's Allow, that a card in an *Overnight* swarm keeps waiting. kai's own words of 21:20 UTC in the same chat
   say the opposite and came after it, and 1.3.8 is built on those. The chat was told so. Android's notes lose the line about a swarm's question, since a swarm runs on a computer alone; the page is written from the release's
   own notes file, so that 7b06017fb5 stays the release's commit.
+- **28 December, 22:32 UTC (read at about 22:55). kai's "Yes to all four" is confirmed with its questions**, sent from the other chat with kai's Allow; the entry of 22:45 above waits for nothing any more:
+  1. The siding and proof mends go into both apps now (B1391 to B1400, 1.3.9 / 1.5.15), and everything else of `docs/AI-REDTEAM.md` into the Rust app alone.
+  2. What Ai read on the web may go in without a Keep once the check proves it, with undo. The rest becomes a yes/no question for the person. Until that is built, *Taint means Keep* (Phase O) holds as it is.
+  3. Ai asks before it changes a siding plan that already exists, and shows both plans side by side.
+  4. The rule that holds Claude's improvement loop to fixes after seven days without feedback goes, but only once the morning report and the question list exist. Until then it stands.
+  Order: after the switch, as the report has it: lint rules, the question tray, the goal record, the morning report, and with them 2, 3 and 4. None of it goes into a Kotlin release, and 1.3.8 is not held.
