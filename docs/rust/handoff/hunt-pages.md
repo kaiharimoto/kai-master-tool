@@ -183,17 +183,17 @@
   looked for in Rust. B1123 and B1124 came of it. B1125 too: a second start brings the window up.
 - **Left at 200 %**: the duel's table on a phone on its side and on small tablets, whose rail has the life points and phases cut across, is
   hunt/duel's. A long name is still cut. Letters up to 130 % draw what they drew, but for Format and a replay on a small tablet.
-## Paused on 26 December, 17:55 UTC (kai's word: the week's usage)
+## Stopped on 28 December, 20:30 UTC: the lead's three tasks are done
 
-Go on only when the lead writes, after Monday 28 December, 18:00 UTC. Everything is pushed; nothing is half done.
+All of it is pushed, and the lead has it on the line.
 
-- **Where it stands**: 544b1b9dd. YES from the readers to all of B1298, B1299, B1342, B1343 and 544b1b9dd; 3868d54ee (B1126, a restore) waits
-  for r78a.
-- **The 247 test files** of `neue-pages` and `neue-host`, one at a time on 544b1b9dd: 177 passed (`neue-pages`' own, then its files in the
-  order of their names up to `settings_shots`). One red, `crews_law`, which is the base's own and mended on the lead's branch (cfccca8a1).
-  Not run: what comes after `settings_shots` in `neue-pages/tests`, and all of `neue-host`.
-- **The whole difference since the release's tree** (129f1fce3 to 0357a9490, my part): read; the YES waits for those files.
-- **Next**: 1. the files not run. 2. B1349, Rust alone: with a life total's pad open and a Shortcut question's field typed in, the page is
-  raised for the pad, and on a phone lying down the top 24 of the question's 126 pixels are cut. `raised_for` (`pages/duel/mod.rs`) is to
-  name the pad's field or the typed line only while `typing_over` names none; a test that falls first, and its row. 3. B1344 is open.
+- **B1349** (the lead's mend) holds on four phone sizes, upright and lying down, letters at 100 and 200 %, with either seat's pad open or none.
+- **B1370**: nothing asked for by the person or by Ai is saved over a deck that a backup is putting back. Kotlin f97e2e709 and 0529869fa, Rust
+  aa8b11ad9, 3b359cc5d and 45b08d43c. Left on purpose: a close, and a tablet put away, in the middle of a restore. Not touched: Siding's plans,
+  which go into the stored deck directly.
+- **B1371**: the updates' dialog on a phone lying down (4113a3ef0). With the largest letters and no installer it scrolls as a whole still.
+- **The test files** asked for ran on f9a4bdd8c or just after: all of `neue-host`, and `neue-pages`' from after `duel_combos` to `kept_before`.
+  `duel_shots` was red, by its own scene, and is mended (5be5b9c1d). `neue-lanes`: its pins, `coverage` and `stale` are green; the whole of it at
+  once was not run to its end.
+- **Open**: B1344. Nothing was tried on a phone, a tablet or Windows.
 
