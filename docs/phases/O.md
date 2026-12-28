@@ -790,8 +790,8 @@ Questions tray, self-study as a crew and schedules.
     dollar budget, or a plan budget with no reading, is spent.
   - `CrewEngine` holds it:
     - it reads the budget after every model call, before every tool and every 15 s;
-    - at four fifths it asks once, and the crew is parked between calls (never inside one); Overnight is never asked, and
-      stops at the budget itself (kai, 2026-12);
+    - at four fifths it asks once, and the crew is parked between calls (never inside one); Overnight and a campaign's
+      unit are never asked, and stop at the budget itself (kai, 2026-12);
     - at the end it refuses new spawns, cancels tasks still waiting their turn, refuses tools, and cuts a task off after
       one more call or three minutes, with its last words as its report.
   - The root's calls count too (`rootSpent`, `beforeRootTool`).
