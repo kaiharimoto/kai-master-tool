@@ -1277,10 +1277,12 @@ class DeckBuilderState(
     /** Whether a backup is being put back over the library. */
     var puttingBack = false
 
-    /** Whether the deck here is not to be saved yet: it would lie over the one a backup just put back (B1370); which is said. One never saved lies over none. */
-    private fun waitsForABackup(): Boolean = (puttingBack && deckId != null).also {
-        if (it) showToast("A backup is being put back. “${deckName.ifBlank { UNTITLED }}” can be saved once that is done")
-    }
+    /** Why the deck here is not to be saved yet: it would lie over the one a backup just put back (B1370). One never saved lies over none. */
+    fun heldForABackup(): String? =
+        if (puttingBack && deckId != null) "A backup is being put back. “${deckName.ifBlank { UNTITLED }}” can be saved once that is done" else null
+
+    /** The same, said to the person. */
+    private fun waitsForABackup(): Boolean = heldForABackup()?.let { showToast(it) } != null
 
     /** The question of a deck never saved, while another waits to take its place; the app's dialog reads it (Neue's `KeepUnsaved`). */
     var asking: Asking? by mutableStateOf(null)
@@ -1457,7 +1459,8 @@ class DeckBuilderState(
                 refused = true
                 if (again) {
                     retry = scope.launch {
-                        delay(KeepTrying.everyMs)
+                        // Not over a deck that is being put back from a backup.
+                        do delay(KeepTrying.everyMs) while (puttingBack)
                         // Another deck here since is its own: this one was saved before it came, or let go.
                         val same = deckId == kept.id || (kept.fresh && deckId == null)
                         retry = null

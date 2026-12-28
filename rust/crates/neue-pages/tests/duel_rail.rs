@@ -110,3 +110,49 @@ fn the_life_points_the_phases_and_end_turn_are_whole_at_larger_letters() {
     }
     assert!(wrong.is_empty(), "{} wrong:\n{}", wrong.len(), wrong.join("\n"));
 }
+
+/// B1376: a pile's count had the room of its letters, and at the largest hid the card's back, and itself, on a phone lying down. It
+/// covers half the pile at most, whole, at both ends of the table; and an empty pile's name is whole where its own size is.
+#[test]
+fn a_piles_count_leaves_its_card_in_sight_at_larger_letters() {
+    let mut wrong = Vec::new();
+    for size in [(640, 360), (800, 360), (844, 390)] {
+        for letters in [1.0, 1.3, 2.0] {
+            let scene = scene_in("field", Form::Phone { tall: false }, size, letters);
+            let page = scene.framed.lay_out();
+            let kit = scene.framed.kit().with_text(1.0);
+            let all = page.readings();
+            for (seat, pile) in
+                (0..2).flat_map(|seat| ["Deck", "Extra Deck", "GY", "Banished"].map(|pile| (seat, pile)))
+            {
+                let at = format!("{size:?} x{letters}: {seat}'s {pile}");
+                let Some(b) = page.whole(&format!("duel:pile:{seat}:{pile}")) else {
+                    wrong.push(format!("{at} is not there"));
+                    continue;
+                };
+                let within = |r: &&Reading| {
+                    let e = r.exact;
+                    r.property == Property::Text
+                        && e[0] >= b[0] - 1.0
+                        && e[1] >= b[1] - 1.0
+                        && e[2] <= b[2] + 1.0
+                        && e[3] <= b[3] + 1.0
+                };
+                let Some((word, e)) = all.iter().find(within).map(|r| (r.value.as_str(), r.exact)) else {
+                    wrong.push(format!("{at} says nothing in {b:?}"));
+                    continue;
+                };
+                let (own, tall) = (kit.width_of(word, Role::Label) as f32, e[3] - e[1]);
+                // As at its own size at least; larger only where the count leaves half its card in sight.
+                if tall < 15.9 || tall > (b[3] - b[1]).max(32.0) / 2.0 + 1.0 {
+                    wrong.push(format!("{at}: {word} is {tall} high in {b:?}"));
+                }
+                let whole = 0.9 * own.min(b[2] - b[0]);
+                if e[2] - e[0] < whole || word.parse::<i32>().is_ok() && e[2] - e[0] < 0.9 * own * tall / 16.0 {
+                    wrong.push(format!("{at}: {word} is cut: {e:?} of {own} in {b:?}"));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{} wrong:\n{}", wrong.len(), wrong.join("\n"));
+}

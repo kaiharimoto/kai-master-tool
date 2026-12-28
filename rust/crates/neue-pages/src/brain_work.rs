@@ -133,15 +133,21 @@ pub fn check(window: &Wishes, deck: &str, ids: &[String]) -> Option<String> {
     }
 }
 
-/// `AiLearn.save(book)`: the playbook written, and in words beside it.
+/// `AiLearn.save(book)`: the playbook written, and in words beside it, where it still reads as `was`, which `book` was made
+/// from. Read and written in one go on the window's thread, where the person's own hand and Ai's tools write it: what they put
+/// in it since is never written over. False when it reads otherwise, and nothing is written.
 ///
 /// # Errors
 ///
 /// It is as it was: why.
-pub fn save(window: &Wishes, root: &DataRoot, book: &Playbook) -> Result<(), String> {
-    let of = book.deck_id.clone();
-    let name = window.does(move |app| learn::deck_name(app, &of)).unwrap_or_else(|| "the deck".to_string());
-    crate::playbooks::save_in(root, book, &name)
+pub fn save(window: &Wishes, root: &DataRoot, was: &Playbook, book: &Playbook) -> Result<bool, String> {
+    let (at, before, after) = (root.clone(), was.clone(), book.clone());
+    let said = window.does(move |app| {
+        let name = learn::deck_name(app, &after.deck_id);
+        crate::playbooks::save_over(&at, &before, &after, &name)
+    });
+    // Closed, no window writes it any more.
+    said.unwrap_or_else(|| crate::playbooks::save_over(root, was, book, "the deck"))
 }
 
 /// `AiLearn.keep(deck, listOf(draft))`: the person's own correction kept in the playbook: the answer in words.

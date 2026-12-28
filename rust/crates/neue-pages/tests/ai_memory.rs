@@ -409,6 +409,27 @@ fn everything_is_forgotten_only_when_asked_twice_and_the_connection_stays() {
     }
 }
 
+/// A file the app does not touch, one with a second name elsewhere, kept its whole folder from going, and nobody was told.
+#[test]
+fn one_file_that_stays_keeps_no_other_of_its_folder() {
+    let (mut w, _) = window(DESK);
+    let gone = ["sessions/a.json", "sessions/more/b.json", "skills/x/SKILL.md", "guides/d1.md"];
+    for path in gone.into_iter().chain(["sessions/more/held.json"]) {
+        put(&w, path, "words");
+    }
+    let held = root(&w).file_path("ai/sessions/more/held.json").expect("a path");
+    std::fs::hard_link(&held, held.ancestors().nth(4).expect("the data folder").join("elsewhere.json"))
+        .expect("a second name");
+    hands::ask_to_forget(&mut w.hands.app);
+    w.settled();
+    press(&mut w, "ai:forget:everything");
+    assert!(w.says("Ai forgot everything but one file, which would not go"), "{:?}", w.said());
+    assert!(held.exists());
+    for path in gone {
+        assert!(!root(&w).file_path(&format!("ai/{path}")).expect("a path").exists(), "{path}");
+    }
+}
+
 #[test]
 fn forgetting_everything_takes_this_desk_s_schedules_out_of_the_shared_list_and_leaves_the_others() {
     let list = |of: &[(&str, &str)]| {

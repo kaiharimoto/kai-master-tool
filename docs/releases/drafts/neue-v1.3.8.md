@@ -42,6 +42,7 @@ Everything that is new follows, part by part.
 ## Sync
 
 - **What another device adds to the conversation you have open** shows as soon as it has synced. Before, your next message was written over it, on every device. While Ai is answering there, it waits for the next sync.
+- Two devices that sync into the same folder at the same moment no longer get in each other's way. Before, one could say that a file couldn't be saved, or the file was gone until it was sent again.
 - Before you delete a deck or a web, Neue says that sync deletes it on your other devices as well. A deck you have open that is deleted elsewhere stays open, and a note says so. Its guide and its playbook are gone.
 - When Neue can't read what it synced last, it deletes nothing on your other devices because of it.
 - **A power cut in or just after a sync or a restore loses nothing.** Before, it could leave a guide empty, or make files look deleted to your other devices.
