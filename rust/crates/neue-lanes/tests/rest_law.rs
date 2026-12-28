@@ -82,8 +82,9 @@ const SLEEPS: &[(&str, usize, &str)] = &[
     ("neue-ai/src/awake.rs", 1, "a second at a time while Ai's own sleep goes on, until its limit is over or it is"),
     (
         "neue-ai/src/crews/carry_on.rs",
-        1,
-        "a moment before a swarm's root is cued, and again while it makes a summary or answers Claude",
+        2,
+        "a moment before a swarm's root is cued, and again while it makes a summary or answers Claude; and a night's swarm \
+         waiting for its provider, until its time is up or it is stopped",
     ),
     (
         "neue-ai/src/crews/clearing.rs",

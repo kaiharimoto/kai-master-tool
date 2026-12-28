@@ -1418,7 +1418,7 @@ impl Shootouts {
         self.stand.as_ref()?.opponent.as_deref()
     }
 
-    /// A rule put in the rubric, or taken out of it.
+    /// A rule put in the rubric, or taken out of it (`changeRubric`).
     pub fn rule(&mut self, app: &mut App, entry: &str, add: bool) {
         let Some((deck, opponent)) = self.target() else { return };
         let path = shootout_paths::rubric(&deck, opponent.as_deref());
@@ -1780,7 +1780,7 @@ pub fn read_again(app: &mut App) {
 /// A deck deleted: everything kept of its hands goes.
 pub(crate) fn forget(app: &mut App, id: &str) {
     if let Some(root) = &app.folder {
-        for file in root.files(&shootout_paths::folder(id)).unwrap_or_default() {
+        for file in root.files_and_halves(&shootout_paths::folder(id)).unwrap_or_default() {
             let _ = root.remove_file(&file);
         }
     }

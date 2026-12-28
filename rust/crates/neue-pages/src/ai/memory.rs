@@ -24,7 +24,7 @@ use neue_kit::layout::{Bias, Constraints, INFINITY, Modifier, Node, measure};
 use neue_kit::press::Press;
 use neue_kit::reader::{Is, What};
 use neue_kit::tokens::tokens;
-use neue_profile::DataRoot;
+use neue_profile::{DataRoot, halves};
 
 use self::brain::Brain;
 use self::read::File;
@@ -115,7 +115,8 @@ pub(super) fn is_entries(path: &str) -> bool {
     path.strip_suffix(".md").is_some() && !skills::is_path(path)
 }
 
-/// `saveByHand(path, loaded, text)`: the person's change, `loaded` to `text`, made on what is in the file now.
+/// `saveByHand(path, loaded, text)`: the person's change, `loaded` to `text`, made on what is in the file now;
+/// refused (`ChangedMeanwhile`) where that cannot be.
 ///
 /// # Errors
 ///
@@ -124,22 +125,40 @@ pub(crate) fn save_by_hand(root: &DataRoot, path: &str, loaded: Option<&str>, te
     let now = on_disk(root, path)?;
     // A skill is one piece of writing: two changes to it are not laid together, so the later one is stopped and said (B1314).
     if !is_entries(path) && now.is_some() && now.as_deref() != loaded {
-        return Err("it was changed since you opened it. Copy your words, open it again and put them in".into());
+        return Err(CHANGED.into());
+    }
+    // What stands above the entries, as most of the voice does, is one piece of writing too.
+    let alone = |now: &str| {
+        let (was, now, mine) = (above(loaded.unwrap_or_default()), above(now), above(text));
+        was != now && now != mine && mine != was
+    };
+    if is_entries(path) && now.as_deref().is_some_and(alone) {
+        return Err(CHANGED.into());
     }
     let next = if is_entries(path) { merged(loaded, now.as_deref(), text) } else { text.to_string() };
     // One the person cleared is a line break and not nothing: sync takes a file with nothing in it for one a power cut left (B1265).
     to_disk(root, path, if next.is_empty() { "\n" } else { &next })
 }
 
-/// `MemoryReview.merge`, and what the person changed above the first entry with it: a change there alone is no entry's, and
-/// Kotlin's lets it go when the file was written meanwhile.
+/// What is said where the file was changed meanwhile and the two cannot be laid together.
+const CHANGED: &str = "it was changed since you opened it. Copy your words, open it again and put them in";
+
+/// What a memory file says above its first entry.
+fn above(text: &str) -> Vec<String> {
+    ai_memory::parse(text).preamble
+}
+
+/// `laid(loaded, now, text)`: `MemoryReview.merge`, and what stands above the first entry as the person left it where they changed
+/// that, and else as it is now.
 pub(super) fn merged(loaded: Option<&str>, now: Option<&str>, text: &str) -> String {
     let next = memory_review::merge(loaded, now, text);
-    let above = |text: &str| ai_memory::parse(text).preamble;
-    if now == loaded || above(loaded.unwrap_or_default()) == above(text) {
+    if now == loaded {
         return next;
     }
-    MemoryDoc { preamble: above(text), entries: ai_memory::parse(&next).entries }.render()
+    let same = above(loaded.unwrap_or_default()) == above(text);
+    let preamble = above(now.filter(|_| same).unwrap_or(text));
+    let doc = ai_memory::parse(&next);
+    if doc.preamble == preamble { next } else { MemoryDoc { preamble, ..doc }.render() }
 }
 
 /// A deck's name, from the builder and the library's `names`.
@@ -784,23 +803,46 @@ impl Dialog for Forgetting {
 fn forget_everything(app: &mut App) -> usize {
     app.with(|ai: &mut AiState, _| ai.forgets());
     // A study going, or waiting for a login, stops for good: it would write the forgotten guide again.
-    app.with(|studies: &mut study::Studies, _| studies.let_go(true));
+    let unsaid = app.with(|studies: &mut study::Studies, _| studies.let_go(true));
     // Every crew stopped and let go of before the folders are emptied: none writes itself down again.
     if let Some(engine) = super::crews::engine(app) {
         engine.forget();
     }
     let Some(root) = app.folder.clone() else { return 0 };
     // Before `run/` is emptied, and with it this desk's id.
-    let unkept = usize::from(forget_schedules(&root).is_err());
+    let mut left = unsaid + usize::from(forget_schedules(&root).is_err());
     let own = [persona::FILE, MemoryKind::User.file(), MemoryKind::Agent.file()];
     let own = own.iter().map(|file| format!("{FOLDER}/{file}"));
-    let mut files: Vec<String> = own.filter(|file| root.file_path(file).is_ok_and(|at| at.exists())).collect();
+    // Asked of each, there or not: one that is not may lie half written beside its place (B1375).
+    let mut files: Vec<String> = own.collect();
     for folder in deck_learning::FORGOTTEN {
-        files.extend(root.files(&format!("{FOLDER}/{folder}")).unwrap_or_default());
+        left += below(&root, &format!("{FOLDER}/{folder}"), &mut files);
     }
     // The other versions sync put aside of Ai's own files hold what they held.
-    files.extend(root.files(&format!("{}/{FOLDER}", crate::sync::ASIDE)).unwrap_or_default());
-    unkept + files.iter().filter(|file| root.remove_file(file).is_err()).count()
+    left += below(&root, &format!("{}/{FOLDER}", crate::sync::ASIDE), &mut files);
+    // One that is not there is no longer kept: it went with the file it was to be, or never was.
+    let gone = |file: &String| root.file_path(file).is_ok_and(|at| !at.exists());
+    left + files.iter().filter(|file| root.remove_file(file).is_err() && !gone(file)).count()
+}
+
+/// The files below `at`, the half-written ones too (B1375), put to `files`, and how many places there would not be looked into. One of
+/// them keeps no other from being found: a folder that does not list whole is gone through name by name.
+fn below(root: &DataRoot, at: &str, files: &mut Vec<String>) -> usize {
+    if let Ok(all) = root.files_and_halves(at) {
+        files.extend(all);
+        return 0;
+    }
+    let Ok(names) = root.list(at) else { return 1 };
+    let mut left = 0;
+    for name in names.iter().filter(|name| !name.starts_with('.') || halves::own(name) != **name) {
+        let one = format!("{at}/{name}");
+        match root.file_path(&one) {
+            Ok(path) if path.is_dir() => left += below(root, &one, files),
+            Ok(_) => files.push(one),
+            Err(_) => left += 1,
+        }
+    }
+    left
 }
 
 /// `CrewSchedules.forgetHere()`: the schedules made on this desk gone from the list every device keeps, and every other desk's

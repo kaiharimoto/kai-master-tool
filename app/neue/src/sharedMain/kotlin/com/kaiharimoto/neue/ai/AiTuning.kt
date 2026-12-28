@@ -104,16 +104,30 @@ fun AiState.saveByHand(path: String, loaded: String?, text: String) {
     val now = files.readToChange(path)
     // A skill is one piece of writing: two changes to it are not laid together, so the later one is stopped and said (B1314).
     if (!isMemory && now != null && now != loaded) throw ChangedMeanwhile(path)
+    // What stands above the entries, as most of the voice does, is one piece of writing too.
+    if (isMemory && now != null && setOf(above(loaded), above(now), above(text)).size == 3) throw ChangedMeanwhile(path)
     // One the person cleared is a line break and not nothing: sync takes a file with nothing in it for one a power cut left (B1265).
-    files.write(path, (if (isMemory) MemoryReview.merge(loaded, now, text) else text).ifEmpty { "\n" })
+    files.write(path, (if (isMemory) laid(loaded, now, text) else text).ifEmpty { "\n" })
     notedByHand(path, loaded, text)
+}
+
+/** What a memory file says above its first entry. */
+private fun above(text: String?): List<String> = AiMemory.parse(text.orEmpty()).preamble
+
+/** The person's change, [loaded] to [text], made on [now]: its entries, and what stands above them where the person changed that. */
+private fun laid(loaded: String?, now: String?, text: String): String {
+    val next = MemoryReview.merge(loaded, now, text)
+    if (now == loaded) return next
+    val doc = AiMemory.parse(next)
+    val over = if (now == null || above(text) != above(loaded)) above(text) else above(now)
+    return if (over == doc.preamble) next else doc.copy(preamble = over).render()
 }
 
 /** The person's change of [path], [loaded] to [text], made on the "before" of a run under review too, if there is one. */
 internal fun AiState.notedByHand(path: String, loaded: String?, text: String) {
     val isMemory = path.endsWith(".md") && !Skills.isPath(path)
     val baseline = tuneBefore?.takeIf { it[path] != UNREAD } ?: return
-    tuneBefore = baseline + (path to if (isMemory) MemoryReview.merge(loaded, baseline[path], text) else text)
+    tuneBefore = baseline + (path to if (isMemory) laid(loaded, baseline[path], text) else text)
 }
 
 /**
@@ -720,6 +734,18 @@ fun AiState.forgetDeckLearning(deckId: String) {
     DeckLearning.outside(deckId).forEach { File(Platform.dataDir, it).delete() }
 }
 
+/** The print of deck [deckId] as it stands (`Ledger.fingerprint`); empty when it cannot be read. */
+internal suspend fun AiState.deckPrint(deckId: String): String = try {
+    withContext(Dispatchers.Main) {
+        val deck = if (deckId == h.builder.deckId) h.builder.deck else h.deps.deckRepository.byId(deckId)?.entry?.deck
+        deck?.let { Ledger.fingerprint(it, h.builder.index::byId) }.orEmpty()
+    }
+} catch (c: CancellationException) {
+    throw c
+} catch (_: Exception) {
+    ""
+}
+
 /** Whether the library has no deck [deckId]; one that cannot be read is not taken for gone. */
 internal suspend fun AiState.deckIsGone(deckId: String): Boolean = try {
     h.deps.deckRepository.byId(deckId) == null
@@ -747,18 +773,29 @@ suspend fun AiState.losesDeck(deckId: String) {
     else if (paused) h.neue.note = Note("A schedule was paused: the deck it studies was deleted.")
 }
 
-/** Memory, skills and conversations deleted; the connections stay. */
-fun AiState.forgetEverything() {
+/**
+ * Memory, skills and conversations deleted; the connections stay. How many files would not go, or could not be written without what
+ * was forgotten: each step is gone through whatever came of the one before, a full disk's too.
+ */
+fun AiState.forgetEverything(): Int {
     stop()
     // A study going, or waiting for a login, stops for good: it would write the forgotten guide again (1.1.52).
-    courses.letGo(forget = true)
+    var left = courses.letGo(forget = true)
     cancelBackground()
     forgetSaves()
     // Every crew stopped and let go, this desk's schedules out of the synced list, before the folders are emptied.
-    if (crews.here) crews.forget()
-    files.forgetEverything()
+    if (crews.here) left += crews.forget()
+    left += files.forgetEverything()
     unsent.forgetAll()
     session = null
+    return left
+}
+
+/** What is said once [name] forgot everything but [left] files. */
+internal fun forgotWords(name: String, left: Int): String = "$name forgot everything" + when (left) {
+    0 -> ""
+    1 -> " but one file, which would not go"
+    else -> " but $left files, which would not go"
 }
 
 /** The builder's deck's Main and Extra Deck passcodes: what the goldfish's library fingerprint is taken over. */

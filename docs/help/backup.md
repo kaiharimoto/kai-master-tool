@@ -3,13 +3,14 @@
 A backup holds your decks, events, settings and notes. **The app makes one by itself** once a week, and before a new version changes anything. It keeps the last ten.
 
 Open **Settings** (click the page's name at the top left, such as **01 Builder**, and then **Settings**), click **Data & offline**, then **Backups & restore**.
+On a phone, tap **Settings** at the bottom, then **Topics…**, **Data & offline** and **Backups & restore**.
 
 ## Make one now
 
 Press **Back up now**. It says "Backed up".
 
-These backups are on this device. If the device breaks, they are gone. **For a copy somewhere else**, press **Export**, type a name for the file,
-and save it on a stick or in a cloud. The app adds `.nmtbackup` to the name. Do that now and then.
+These backups are on this device. If the device breaks, they are gone. **For a copy somewhere else**, press **Export**
+and save the file on a stick or in a cloud. It has a name already, with the date in it. If you type another, the app adds `.nmtbackup` to it. Do that now and then.
 
 ## Get something back
 

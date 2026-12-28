@@ -384,8 +384,8 @@ impl Runs {
     }
 
     /// A draft of Heavy Swarm's decided by Claude at the desk, for the person.
-    pub fn decides(&self, row: (&str, i32), to: JournalOutcome, why: &str) -> String {
-        self.standing.decides(row, to, why)
+    pub fn decides(&self, row: (&str, i32), to: JournalOutcome, why: &str, law: &dyn Fn() -> Option<String>) -> String {
+        self.standing.decides(row, to, why, law)
     }
 
     /// Whether Heavy Swarm runs.
@@ -463,6 +463,10 @@ impl page::Engine for Runs {
 
     fn shown(&self, conversation: &str) -> Option<CrewSnapshot> {
         self.crews.shown(conversation)
+    }
+
+    fn waits(&self, conversation: &str) -> Option<i64> {
+        self.crews.waits(conversation)
     }
 
     fn used(&self, conversation: &str) -> Option<f64> {

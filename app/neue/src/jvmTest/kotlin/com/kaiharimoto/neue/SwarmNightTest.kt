@@ -3,6 +3,7 @@ package com.kaiharimoto.neue
 import com.kaiharimoto.mastertool.core.ai.swarm.Campaign
 import com.kaiharimoto.mastertool.core.ai.swarm.CampaignEntry
 import com.kaiharimoto.mastertool.core.ai.swarm.CampaignKinds
+import com.kaiharimoto.mastertool.core.ai.swarm.Failover
 import com.kaiharimoto.mastertool.core.ai.swarm.PlanAdmit
 import com.kaiharimoto.mastertool.core.ai.swarm.RouteStep
 import com.kaiharimoto.mastertool.core.model.Deck
@@ -33,7 +34,7 @@ class SwarmNightTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     /** A campaign over one made-up provider with no credit left, or none once it was [planned]; [second], one after it that answers. */
-    private inner class Bed(second: Boolean = false, private val planned: Boolean = false, private val units: (Bed) -> Unit = {}, private val asks: (Bed) -> Unit = {}) : AutoCloseable {
+    private inner class Bed(second: Boolean = false, private val planned: Boolean = false, private val status: Int = 402, private val units: (Bed) -> Unit = {}, private val asks: (Bed) -> Unit = {}) : AutoCloseable {
         val asked = AtomicInteger()
 
         /** "Nothing more.", after a moment. */
@@ -53,7 +54,7 @@ class SwarmNightTest {
                 val body = ex.requestBody.readBytes().decodeToString()
                 asks(this@Bed)
                 if (planned && PlanAdmit.TOOL in body) return@createContext nothing(ex)
-                ex.sendResponseHeaders(402, -1)
+                ex.sendResponseHeaders(status, -1)
                 ex.close()
             }
             createContext("/second/") { ex ->
@@ -103,6 +104,40 @@ class SwarmNightTest {
             val asked = b.asked.get()
             b.step()
             assertEquals(asked, b.asked.get(), "it is out, so nobody asks it")
+        }
+    }
+
+    /** One connection has not the model a unit asks for: another does the work, and nothing is paused (B1378); with none left it is. */
+    @Test
+    fun aMissingModelPausesNothingWhileAnotherConnectionStands() = runBlocking {
+        Bed(second = true, planned = true, status = 404).use { b ->
+            b.step()
+            b.step()
+            val over = b.log.filter { it.kind == CampaignKinds.HANDOVER }
+            assertTrue(over.isNotEmpty() && over.all { it.connection == "m" && it.why.startsWith("it refused what a unit asks of it: ") }, b.log.toString())
+            assertTrue(b.log.any { it.kind == CampaignKinds.UNIT_BEGAN && it.connection == "n" }, b.log.toString())
+            assertEquals(Campaign.RUNNING, b.h.swarm.campaigns.view(b.c.id).state)
+        }
+        Bed(planned = true, status = 404).use { b ->
+            b.step()
+            assertEquals(Campaign.PAUSED, b.h.swarm.campaigns.view(b.c.id).state, b.log.toString())
+            val told = b.h.neue.note?.message.orEmpty()
+            assertTrue(told.startsWith("Night is paused, since no connection is left for its work: scripted refused it (") && "404" in told, told)
+        }
+    }
+
+    /** A unit every connection has refused pauses its campaign, however long ago the first of them did. */
+    @Test
+    fun aUnitEveryConnectionRefusedIsNotTriedRoundAndRound() = runBlocking {
+        for (goneOn in listOf(false, true)) Bed(second = true, planned = true, status = 404).use { b ->
+            b.line(2, CampaignKinds.UNIT_QUEUED, "u1")
+            b.line(3, CampaignKinds.UNIT_BEGAN, "u1")
+            b.h.swarm.campaigns.append(b.c.id) { CampaignEntry(4, 4, CampaignKinds.HANDOVER, unit = "u1", connection = "n", why = Failover.Out.REFUSED.words + ": HTTP 404") }
+            b.line(5, CampaignKinds.REQUEUED, "u1")
+            if (goneOn) b.line(6, CampaignKinds.RESUMED)
+            b.step()
+            assertTrue(b.log.any { it.kind == CampaignKinds.UNIT_BEGAN && it.unit == "u1" && it.connection == "m" }, b.log.toString())
+            assertEquals(if (goneOn) Campaign.RUNNING else Campaign.PAUSED, b.h.swarm.campaigns.view(b.c.id).state, b.log.toString())
         }
     }
 

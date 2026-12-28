@@ -15,18 +15,18 @@ const AI: &str = "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai";
 
 /// What was ported from it, a Kotlin file, and its sum.
 const PINS: &[(&str, &str, &str)] = &[
-    ("tools (policy, mod)", "AiHost.kt", "7bb90a15547e3005303bb14e672cb0aa77cfb22b3ca28aaf6c9fb95ebc4f258e"),
+    ("tools (policy, mod)", "AiHost.kt", "ece62f520e8ea29ac63f710c17aaa831d72172379ee2a0758224277aaa4b0756"),
     (
         "tools (decks, edits, settings)",
         "AiDeckTools.kt",
-        "06e9b188f1b13e9de0a4f7f5890633bea2e7d174409a2676f3f958df22d2b6bd",
+        "ff782da578afc4cab457ed9072948326a38dcf7f2cbc57a272afcf5c6fa68821",
     ),
     ("tools::webs", "AiWebs.kt", "49d5bef26de7f0c26e0e8efecc2f093b7dee47c6b0b5f242521cb06a5acf93bd"),
     ("study::shelf", "course/ReplayShelf.kt", "87afa5d9270232eca9411e0c2dbc95661a611e3e29110ae5b58bc053602f3a89"),
     (
         "study (engine, run, watch, tools, mod), tools::courses",
         "course/CourseStudies.kt",
-        "3cc944d12377327c53cb13fab62fa6ef76b4f3e5e13c0386da54a9b823bfa0aa",
+        "53f6bc5c30ad78ea6a0dace482562f4bae3ca5e729512d6faacc30498e02bb09",
     ),
     ("study::step (Its)", "course/StudyRun.kt", "cfa205cb428e751e1a6048d01e31d4d86d156328b90b2f25f02ebd3d5f2a02c9"),
     ("study::step", "course/StudyStep.kt", "7a630da15c185def135fea2ada18779a694e46513035c3729896d3689932c821"),
@@ -70,7 +70,7 @@ const PINS: &[(&str, &str, &str)] = &[
         "AiMemoryTools.kt",
         "07be712c87b474fcaaa0fa8ba227660acb4cb156c45e534af2fc6d337bf5f39f",
     ),
-    ("tools::files", "AiFiles.kt", "927caf064b03e28bd2987c982271fc13dfce174c304f7ec9eef7c61f58047fb1"),
+    ("tools::files", "AiFiles.kt", "1ed9db523c349ec20c4aa0f7a749bc779e316eaba9aa50f64b724e9053705ffd"),
     (
         "tools::memory (what is in reach)",
         "AiMemoryRoom.kt",
@@ -161,7 +161,7 @@ const PINS: &[(&str, &str, &str)] = &[
     (
         "tournaments",
         "core/remote/YgoProDeckDecks.kt",
-        "0c96b981d9d52ef61096076ff6b7806cebce8d6e139b1e694bfa608866a8a44b",
+        "355a42ce17b84ce2cc9313067490950ac96f10f236e1d42cc4921a0c889ff55f",
     ),
     ("tools::odds", "core/hand/CardSetOdds.kt", "125cf5deecae332d8f777361c86806d66ea5ff0e331274a363b04c6d41fd6c9d"),
     ("tools::Desk::proof", "ProofTurns.kt", "d98868f7644d380e8ac493935cc4f512489033123970dbf78b93b0a084473a6d"),

@@ -200,7 +200,9 @@ impl Outside {
         all.extend(self.files.list(SESSIONS).iter().filter_map(|name| name.strip_suffix(".json")).map(str::to_string));
         all.extend(held(&self.here).iter().cloned());
         all.extend(held(&self.unwritten).keys().cloned());
-        all.iter().for_each(|conversation| self.is_over(conversation));
+        for conversation in &all {
+            self.is_over(conversation);
+        }
         self.files.remove_folder(SESSIONS);
     }
 

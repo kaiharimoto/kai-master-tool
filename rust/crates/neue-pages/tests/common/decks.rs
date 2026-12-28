@@ -338,6 +338,8 @@ impl Shot {
             // this one scrolls (B793).
             "course-phone" => [self.faces(), vec![[42, 1755, 1038, 1967]]].concat(),
             _ if self.arg("duel-search").is_some() || self.says("ai-off", "false") => self.faces(),
+            // Kotlin's counts on the far Decks are a hair wider than their room there, and are not drawn (B1376).
+            "lying" if self.page == "duel" => vec![[940, 450, 990, 500], [1465, 450, 1515, 500]],
             _ if self.page == "duel" => self.unlit_caret().into_iter().collect(),
             _ => Vec::new(),
         }

@@ -99,7 +99,8 @@ fn undo(input: &Value) -> Value {
         keep_apply::landed(&now, &undo),
         keep_apply::still_in(&now, &undo),
         keep_apply::left_in(&now, &undo),
-        keep_apply::stands(&now, &undo)
+        keep_apply::stands(&now, &undo),
+        changes(&keep_apply::checked_since(Some(&now), &undo))
     ])
 }
 
@@ -249,7 +250,7 @@ pub fn swarm_keep(input: &Value) -> Value {
         "wait" => {
             let h: Vec<bool> = list(input, "held").iter().map(|b| *b == json!(true)).collect();
             let held = Held { engine: h[0], claim: h[1], sitting: h[2] };
-            json!(draft::wait_ready(text(input, "for"), 0, long(input, "since"), held, h[3]))
+            json!(draft::wait_ready(text(input, "for"), 0, long(input, "since"), held))
         }
         "jaccard" => double(conflicts::jaccard(&words(input, "a"), &words(input, "b"))),
         "values" => swarm_keep_values(),
