@@ -351,6 +351,9 @@ class Evening:
             try:
                 return self.until(done, what, 6)
             except Trouble:
+                if not self.flows.is_set():
+                    # The time the way was down is nobody's.
+                    end = time.monotonic() + most
                 if self.pause.is_set() or time.monotonic() > end:
                     raise
 
@@ -911,10 +914,14 @@ def the_tunnel_ends(of):
     finally:
         for who in all_:
             of.friends("backs", who)
+    try:
+        for who in all_:
+            # A phone that sleeps comes back as it wakes, and is looked for there.
+            of.until(lambda who=who: (t := of.tells(who))["joined"] or t["asleep"], f"saw {who} back after the tunnel", 60)
+        time.sleep(1)
+    finally:
+        # Nobody types before their page is back: a box that closes under them leaves the rest of the line to the table's keys.
         of.flows.set()
-    for who in all_:
-        # A phone that sleeps comes back as it wakes, and is looked for there.
-        of.until(lambda who=who: (t := of.tells(who))["joined"] or t["asleep"], f"saw {who} back after the tunnel", 60)
 
 
 def the_app_goes(of, kindly):
