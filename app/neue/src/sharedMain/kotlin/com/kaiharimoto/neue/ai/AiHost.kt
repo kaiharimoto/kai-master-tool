@@ -94,6 +94,7 @@ import com.kaiharimoto.neue.ai.course.StudyRun
 import com.kaiharimoto.neue.ai.crew.AiCrewTools
 import com.kaiharimoto.neue.ai.crew.BookWrite
 import com.kaiharimoto.neue.ai.crew.CrewRun
+import com.kaiharimoto.neue.ai.crew.RootCall
 import com.kaiharimoto.neue.ai.swarm.Swarms
 import com.kaiharimoto.neue.builder.CardActions
 import com.kaiharimoto.neue.run
@@ -285,11 +286,11 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
         } else null
         val book = if (spec.name == "reader_guide") bookWrite(rootNeeds.takeIf { reviewed != null }) else null
         var said: Answer? = null
-        ai.lapsed = null
+        val own = RootCall(conversation)
         val answer = try {
-            val came = keeping(book) { dispatch(spec, call.input, beforeRun = reviewed) }
+            val came = withContext(own) { keeping(book) { dispatch(spec, call.input, beforeRun = reviewed) } }
             // A card nobody was there to answer is no "no" of the person's: said as an agent of the run is told it.
-            val lapsed = ai.lapsed?.takeIf { came.isError }
+            val lapsed = own.lapsed?.takeIf { came.isError }
             (if (lapsed == null) came else Answer(Assumptions.assumedNo(spec.name, lapsed.title), Assumptions.unanswered(lapsed.title), isError = true)).also { said = it }
         } catch (c: CancellationException) {
             throw c

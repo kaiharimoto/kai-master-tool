@@ -6,6 +6,7 @@ import com.kaiharimoto.neue.remote.PhoneRemote
 import com.kaiharimoto.neue.remote.remoteKeys
 import com.kaiharimoto.neue.remote.RemoteDesk
 import com.kaiharimoto.neue.ai.crew.CrewProposal
+import com.kaiharimoto.neue.ai.crew.RootCall
 import com.kaiharimoto.mastertool.core.ai.crew.RunProfile
 import com.kaiharimoto.mastertool.core.ai.CrewTools
 import com.kaiharimoto.mastertool.core.ai.ClaudeTools
@@ -75,6 +76,7 @@ import com.kaiharimoto.neue.platform.Platform
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.Job
@@ -1219,7 +1221,7 @@ class AiState(internal val h: NeueHolders) {
         h.neue.update { it.copy(ai = it.ai.copy(panelOpen = true)) }
         try {
             val yes = stands { c.answer.await() }
-            lapsed = c.takeIf { yes == null }
+            if (yes == null) currentCoroutineContext()[RootCall]?.lapsed = c
             yes == true
         } finally {
             if (confirm === c) confirm = null
@@ -1245,18 +1247,15 @@ class AiState(internal val h: NeueHolders) {
         focusTick++
     }
 
-    /** The last card asked, where nobody answered it in the time it had ([stands]): it was taken for no. */
-    internal var lapsed: Confirm? = null
-
     /** How long a question of an unattended run stands; a test's is shorter. */
     internal var standsMs = Assumptions.STANDS_MS
 
     /**
-     * [answer], waited for: as long as it takes, and in an unattended run's own conversation no longer than [standsMs], or one question
+     * [answer], waited for: as long as it takes, and for a call of an unattended run's own ([RootCall]) no longer than [standsMs], or one question
      * would hold the whole night. Null where nobody came.
      */
     private suspend fun <T : Any> stands(answer: suspend () -> T): T? {
-        val run = session?.id?.takeIf { crews.budgeted(it) != null }
+        val run = currentCoroutineContext()[RootCall]?.conversation?.takeIf { crews.budgeted(it) != null }
         return if (run == null || crews.profileOf(run)?.asksNearEnd != false) answer() else withTimeoutOrNull(standsMs) { answer() }
     }
 

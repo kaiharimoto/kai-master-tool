@@ -24,6 +24,9 @@ object CrewCarryOn {
     /** How long an unattended run waits for a provider that is busy, limited or out of reach before its root is cued again, as a campaign waits. */
     const val WAIT_MS = 20 * 60_000L
 
+    /** How many such waits in a row, with no answer between them, end the run: a day of them. */
+    const val WAITS_MOST = 72
+
     /** What the root is cued with after such a wait. It is none of the cues that are counted: nothing was asked in vain. */
     val WAITED: String by lazy { lead("The provider was busy or could not be reached, and your swarm waited for it: carry on where you were.") }
 
@@ -42,6 +45,7 @@ object CrewCarryOn {
     const val STOPPED = "the person stopped it"
     const val FAILED = "its answer ended in an error"
     const val SPENT = "its budget is spent"
+    const val SILENT = "its provider did not answer for a day"
     const val UNREACHED = "its connection was removed while it waited for the provider"
 
     /** What the supervisor remembers of a run's cues: how many, and the work counted at the last one. */
