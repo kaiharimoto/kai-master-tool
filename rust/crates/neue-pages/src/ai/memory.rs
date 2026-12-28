@@ -24,7 +24,7 @@ use neue_kit::layout::{Bias, Constraints, INFINITY, Modifier, Node, measure};
 use neue_kit::press::Press;
 use neue_kit::reader::{Is, What};
 use neue_kit::tokens::tokens;
-use neue_profile::DataRoot;
+use neue_profile::{DataRoot, halves};
 
 use self::brain::Brain;
 use self::read::File;
@@ -795,25 +795,28 @@ fn forget_everything(app: &mut App) -> usize {
     let mut left = unsaid + usize::from(forget_schedules(&root).is_err());
     let own = [persona::FILE, MemoryKind::User.file(), MemoryKind::Agent.file()];
     let own = own.iter().map(|file| format!("{FOLDER}/{file}"));
-    let mut files: Vec<String> = own.filter(|file| root.file_path(file).is_ok_and(|at| at.exists())).collect();
+    // Asked of each, there or not: one that is not may lie half written beside its place (B1375).
+    let mut files: Vec<String> = own.collect();
     for folder in deck_learning::FORGOTTEN {
         left += below(&root, &format!("{FOLDER}/{folder}"), &mut files);
     }
     // The other versions sync put aside of Ai's own files hold what they held.
     left += below(&root, &format!("{}/{FOLDER}", crate::sync::ASIDE), &mut files);
-    left + files.iter().filter(|file| root.remove_file(file).is_err()).count()
+    // One that is not there is no longer kept: it went with the file it was to be, or never was.
+    let gone = |file: &String| root.file_path(file).is_ok_and(|at| !at.exists());
+    left + files.iter().filter(|file| root.remove_file(file).is_err() && !gone(file)).count()
 }
 
-/// The files below `at`, put to `files`, and how many places there would not be looked into. One of them keeps no other from being
-/// found: a folder that does not list whole is gone through name by name.
+/// The files below `at`, the half-written ones too (B1375), put to `files`, and how many places there would not be looked into. One of
+/// them keeps no other from being found: a folder that does not list whole is gone through name by name.
 fn below(root: &DataRoot, at: &str, files: &mut Vec<String>) -> usize {
-    if let Ok(all) = root.files(at) {
+    if let Ok(all) = root.files_and_halves(at) {
         files.extend(all);
         return 0;
     }
     let Ok(names) = root.list(at) else { return 1 };
     let mut left = 0;
-    for name in names.iter().filter(|name| !name.starts_with('.')) {
+    for name in names.iter().filter(|name| !name.starts_with('.') || halves::own(name) != **name) {
         let one = format!("{at}/{name}");
         match root.file_path(&one) {
             Ok(path) if path.is_dir() => left += below(root, &one, files),

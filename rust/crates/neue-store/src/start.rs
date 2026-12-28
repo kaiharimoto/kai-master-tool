@@ -7,6 +7,7 @@
 
 use std::path::PathBuf;
 use std::sync::{Mutex, PoisonError};
+use std::time::Duration;
 
 use neue_core::kotlin;
 use neue_profile::{DataRoot, Refusal};
@@ -284,6 +285,17 @@ fn keep(root: &DataRoot, version: &str, watch: &Watch) -> Result<Began, Stops> {
         moment();
     }
     Ok(began)
+}
+
+/// How old a half is before a start takes it away: as old as one that a sync's place is rid of.
+const A_DAY: Duration = Duration::from_hours(24);
+
+/// What an app that was ended left half written beside its places long ago taken away (B1375): this one's and the Kotlin app's, in the folders
+/// the app itself writes. Of the backups only what lies beside them, since a kept copy of the data stays as it was made; and none of a
+/// seminar's sound, whose own start asks what each half holds. For whoever holds the folder, once [`begin`] kept what there was. How many went.
+pub fn clear_halves(root: &DataRoot) -> usize {
+    let folders = adopt::NOT_MADE_AGAIN.iter().chain(&["lab", "sync"]).filter(|folder| **folder != "seminar-audio");
+    folders.map(|folder| root.clear_halves(folder, *folder != "backups", A_DAY)).sum()
 }
 
 /// A version as part of a folder's name. One from before the app wrote which it was has none.

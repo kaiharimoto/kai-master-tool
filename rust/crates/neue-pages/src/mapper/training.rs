@@ -96,7 +96,7 @@ impl Files {
         if !self.gone.load(Ordering::SeqCst) {
             return;
         }
-        for file in self.root.files(&self.dir).unwrap_or_default() {
+        for file in self.root.files_and_halves(&self.dir).unwrap_or_default() {
             let _ = self.root.remove_file(&file);
         }
     }
