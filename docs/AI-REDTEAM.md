@@ -230,6 +230,67 @@ no tokens. The result goes in the report, and lost games become tomorrow's goals
 Claude can start, pause, steer and set the goal of any run, and speak to one that is working. Turns are limited by progress, not number: they
 go on while something measurable moves, and stop after three that move nothing. Pauses, held questions and dropped goals reach Claude's inbox.
 
+### 8. A lint rule for every mistake
+
+Kai, 28 December 2026: "Add the ability to add a lint rule every time it makes a mistake." A mistake becomes a rule in the claim check
+(part 1), so the same one is refused by code and never left to a model's memory.
+
+**A rule is data, never code or a prompt.** It is one of a few fixed forms that the app knows how to run:
+
+| Form | Example |
+|---|---|
+| Never this move | Never side out Ash Blossom against Blue-Eyes, going second |
+| Not true of this card | "Can be used twice a turn", said of a card whose text says once |
+| Needs this proof first | Any claim about how these two cards chain needs a ruling or an engine run |
+| Not a good enough source | "General knowledge" for what an opponent plays |
+| Never these words | A phrase or name kai does not want in the guide |
+
+It also keeps its scope (one deck, a matchup, going first or second), the mistake it came from, the words or proof behind it, and what it
+has refused. A mistake that fits no form is kept as a reminder in the worker's brief and is called that, never a rule. Three of a
+kind are a sign that the app needs a new form, and go on the improvements list.
+
+**How a mistake is noticed.** By code, from things that happened:
+- Kai presses **Never again** on anything Ai wrote, answers No in the question tray, undoes a write, or marks something Wrong. An undo with no reason
+  asks for one in the tray; it makes no rule by itself, since kai may only have changed their mind.
+- The engine disproves an entry, or a quote turns out not to be in the card's text or the seminar.
+- The fact-check, with a look-up behind it, finds a claim wrong.
+
+A refusal by a check that exists already makes no rule: it was caught. A misplay at the table stays a lesson, as today. The sealed exam never makes a
+rule, or it would be studied for.
+
+**Who writes it.** Ai fills in the form; code checks that every field is real (cards, matchup, deck) and shows it as one plain sentence. Kai's own
+words are kept beside it, unchanged. Ai can never edit or remove a rule, and a rule can only refuse. It never lets anything through that
+another check would stop.
+
+**How it is tested before it counts.** All by code, with no model asked:
+1. It refuses the mistake it came from. If it does not, it is not that rule.
+2. It is run over everything already kept for the deck, and over kai's own words. If it would refuse something proven or something kai said, it does
+   not count; it goes to the tray with both sides shown.
+3. It does not repeat or contradict another rule. A repeat adds its mistake to the rule that exists.
+
+A rule from kai's own correction, or from a proof, counts as soon as it passes. One that Ai only infers **watches** first: it marks what it would have
+refused and refuses nothing until kai says yes. A rule covers one deck. It covers every deck only when it is a fact about a card's text, or when kai says so.
+
+**What it does.** It refuses that one entry, never the draft around it, and tells the worker the rule and its reason. The worker sees the deck's rules
+before it writes, so the work is not wasted.
+
+**How a wrong rule is found and undone.**
+- What a rule refuses is kept, and listed under the rule.
+- It stops at once, and kai is told, when the engine proves something it refused, or when kai keeps something it refused or says the opposite. Where kai
+  made the rule and the evidence is against it, kai sees the evidence.
+- A change to the deck, a card's text or the banlist tests it again.
+- **Off** and **Undo** are kai's, one press each, on the desk and the phone. What it refused is then put through the other checks again, so nothing
+  good stays lost. The rule and its history are kept, so it is not made again from the same mistake.
+
+**Where kai sees it.** One list per deck: the sentence, where it came from, how often it has refused something. The morning report says which rules are new, which
+stopped, and which mistakes were tried again.
+
+**Where it is kept.** `ai/rules/<deck>.json`, merged by rule when devices sync, in backups, and deleted with the deck (`DeckLearning`). A rule arriving from
+another device is tested there before it counts.
+
+**Done when**: the wrong siding plan of finding A1, marked **Never again**, is refused in the guide, Heavy Swarm and the Siding page; the same plan for another matchup
+goes on to the other checks; a rule that would refuse a proven line never starts to count; and turning a rule off brings back what it alone refused.
+
 ## Order of building
 
 Each step is useful alone. Entries in [IMPROVEMENTS.md](IMPROVEMENTS.md) carry the numbers.
@@ -237,6 +298,7 @@ Each step is useful alone. Entries in [IMPROVEMENTS.md](IMPROVEMENTS.md) carry t
 | Step | What | Size | Entry |
 |---|---|---|---|
 | 1 | Stop wrong siding and unproven knowledge: A1–A8, B7 | M | 124 |
+| 1½ | A lint rule for every mistake, on step 1's check | M | 132 |
 | 2 | Small faults: Overnight's 30 minutes, "done" with no list, Stop that stops, a paused campaign said to run | S | 125 |
 | 3 | The question tray | M | 126 |
 | 4 | The goal record and an orchestrator of its own | L | 127 |

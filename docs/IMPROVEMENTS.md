@@ -1020,6 +1020,14 @@ word on why, never deleted.
   lost games become goals. A seat on a plan's app gets a tool server of its own, as a course's step has.
 - **Size**: M. **Release**: yes, after the switch.
 
+### 132. A lint rule for every mistake Ai makes
+
+- **What happened** (kai, 28 December): "Add the ability to add a lint rule every time it makes a mistake." Today a correction is a sentence in memory, which
+  a model may or may not heed.
+- **Change**: [AI-REDTEAM.md](AI-REDTEAM.md), blueprint part 8. A mistake becomes a rule, as data in a fixed form, in #124's check. It is tested on the
+  mistake and on everything proven before it counts, stops by itself when proven wrong, and kai can turn it off with what it refused brought back.
+- **Size**: M, after #124; its tray half needs #126. **Release**: yes, with #124.
+
 ## Done
 
 ### 1. A crew keeps going until its work is done, not until the orchestrator says so
