@@ -3825,6 +3825,7 @@ const OWN: &[(&str, &str, &str)] = &[
     ("ai/code/code_mounts.rs", "code_mounts", "../neue-core/tests/code_mounts.rs"),
     ("ai/unsent.rs", "unsent", "../neue-core/tests/unsent.rs"),
     ("ai/held.rs", "held", "../neue-core/tests/held.rs"),
+    ("ai/held.rs", "HeldBackend", "../neue-core/tests/held.rs"),
     ("ai/held.rs", "Standing", "../neue-core/tests/held.rs"),
     ("ai/helping.rs", "helping", "../neue-core/tests/helping.rs"),
     ("ai/helping.rs", "Ending", "../neue-core/tests/helping.rs"),
