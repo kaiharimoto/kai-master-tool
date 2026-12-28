@@ -7,6 +7,7 @@ import com.kaiharimoto.mastertool.core.ai.swarm.ForReview
 import com.kaiharimoto.mastertool.core.ai.swarm.PlanAdmit
 import com.kaiharimoto.mastertool.core.ai.swarm.Rests
 import com.kaiharimoto.mastertool.core.ai.swarm.RouteStep
+import com.kaiharimoto.mastertool.core.ai.swarm.Steer
 import com.kaiharimoto.mastertool.core.ai.swarm.keep.DecidedBy
 import com.kaiharimoto.mastertool.core.ai.swarm.keep.DraftState
 import com.kaiharimoto.mastertool.core.ai.swarm.keep.JournalOutcome
@@ -15,6 +16,7 @@ import com.kaiharimoto.mastertool.core.model.Deck
 import com.kaiharimoto.mastertool.core.prefs.AiConnection
 import com.kaiharimoto.mastertool.core.web.DeckWeb
 import com.kaiharimoto.mastertool.core.web.WebEntry
+import com.kaiharimoto.neue.ai.swarm.SwarmScheduler
 import com.sun.net.httpserver.HttpServer
 import java.net.InetSocketAddress
 import java.util.UUID
@@ -127,6 +129,18 @@ class SwarmRestTest {
             repeat(3) { b.step() }
             assertEquals(Rests.TOUCHED, b.line(CampaignKinds.WAKES)?.why, b.log.toString())
             assertTrue(b.queued(rests.n, lines = true) > 0, "it is taken up again")
+        }
+    }
+
+    /** What the person marked Enough is written for by nobody, so it does not stand for work that goes on. */
+    @Test
+    fun partsMarkedEnoughAreNotTheRestOfTheCampaign() = runBlocking {
+        Bed { _, _ -> "Hold the lantern" }.use { b ->
+            for (p in SwarmScheduler(b.h.swarm, b.h.ai).parts(b.c)) if (p.id != "lines") {
+                b.h.swarm.campaigns.append(b.c.id) { n -> CampaignEntry(n, 1, CampaignKinds.STEER, target = p.id, part = Steer.ENOUGH) }
+            }
+            for (n in 1..12) if (b.line(CampaignKinds.RESTS) == null) b.step()
+            assertEquals(listOf("Lanterns. The study of the deck's lines rests: its last units brought nothing new. Every part rests now, and is looked at once a day. ${Rests.WAKE}."), b.told, b.log.toString())
         }
     }
 
