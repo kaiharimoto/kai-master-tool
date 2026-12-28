@@ -95,6 +95,74 @@ class OpenElsewhereTest {
         assertEquals(listOf("Pinned on the phone", "Pinned at the desk"), WorldCodec.decode(file.readText())!!.boards.map { it.title })
     }
 
+    /** The disk refused the note: the table holds what the file does not, though nothing is on its way there any more. */
+    @Test
+    fun aNoteTheDiskRefusedIsNotTakenOffTheTableByWhatCame() = held("duel/replays/$id.json") { h, phone, path ->
+        val here = here(path).apply { parentFile.mkdirs() }
+        here.writeText(DuelCodec.encode(DuelGame.start(DuelHeader(id = id, seed = 5)).record("Made up", saved = 1)))
+        onMain { h.duel.openReplay(id) }
+        until { h.duel.replay?.id == id }
+        assertNull(h.syncs())
+        phone.sync()
+        val there = checkNotNull(DuelCodec.decode(phone.holds(path)))
+        refused(here) {
+            onMain { h.duel.replayer.note("Said at the desk") }
+            delay(300)
+        }
+        assertTrue("Said at the desk" !in here.readText(), "the disk refused it")
+        phone.puts(path, DuelCodec.encode(Replays.annotate(there, 0, "Said on the phone", 0)))
+        phone.sync()
+        assertNull(h.syncs())
+        assertTrue("Said at the desk" in onMain { DuelCodec.encode(h.duel.replay!!.record) }, "still on the table")
+        assertTrue("Said on the phone" !in here.readText(), "it waits")
+        onMain { h.duel.replayer.note("Said again") }
+        until { "Said again" in here.readText() }
+        assertTrue("Said at the desk" in here.readText(), here.readText())
+        assertNull(h.syncs())
+        val kept = here("sync/kept").walk().filter { it.isFile }.map { it.readText() }.toList()
+        assertTrue(kept.any { "Said on the phone" in it }, "$kept")
+    }
+
+    @Test
+    fun aBoardTheDiskRefusedIsNotTakenOffTheWorldByWhatCame() = held("world/$id/world.json") { h, phone, path ->
+        val file = here(path).apply { parentFile.mkdirs() }
+        file.writeText(WorldCodec.encode(World(id, "Made up", updated = 1)))
+        onMain { h.world.load() }
+        until { h.world.list.any { it.id == id } }
+        onMain { h.world.openWorld(id) }
+        assertNull(h.syncs())
+        phone.sync()
+        val there = checkNotNull(WorldCodec.decode(phone.holds(path)))
+        refused(file) { onMain { runCatching { h.world.putBoard("desk", "markdown", "Pinned at the desk", "words", null) } } }
+        assertTrue("Pinned at the desk" !in file.readText(), "the disk refused it")
+        phone.puts(path, WorldCodec.encode(there.put(Board("phone", "Pinned on the phone")).copy(updated = System.currentTimeMillis())))
+        phone.sync()
+        val local = NeueSyncLocal(h, SeenTimes(File(Files.createTempDirectory("seen").toFile(), "seen.json")) { 0L })
+        assertTrue(!local.apply(path, phone.items.getValue(path)), "it waits")
+        assertEquals(listOf("Pinned at the desk"), onMain { h.world.open!!.boards.map { it.title } })
+        assertTrue("Pinned on the phone" !in file.readText())
+    }
+
+    /** [body], while nothing can be put in [file]'s place: a folder stands where it is first written. */
+    private suspend fun refused(file: File, body: suspend () -> Unit) {
+        val temp = File(file.parentFile, "." + file.name + ".tmp").apply { assertTrue(mkdirs()) }
+        body()
+        assertTrue(temp.delete())
+    }
+
+    /** What is not text, a picture among a world's files, is nothing anybody writes in: it is taken, and the editor is left alone. */
+    @Test
+    fun aPictureOfTheOpenWorldIsTakenAndTheRecordIsWrittenOnFrom() = inEditor { h, _, _ ->
+        val local = NeueSyncLocal(h, SeenTimes(File(Files.createTempDirectory("seen").toFile(), "seen.json")) { 0L })
+        val picture = byteArrayOf(-119, 80, 78, 71, 0, -1)
+        assertTrue(local.apply("world/$id/files/a.png", picture))
+        assertTrue(here("world/$id/files/a.png").readBytes().contentEquals(picture))
+        val record = here("world/$id/world.json")
+        assertTrue(local.apply("world/$id/world.json", record.readText().replace("Made up", "Named on the phone").encodeToByteArray()))
+        onMain { h.world.personEdited("// from the desk\n"); assertTrue(h.world.keepEditor()) }
+        assertTrue("Named on the phone" in record.readText(), record.readText())
+    }
+
     @Test
     fun theFileInTheWorldsEditorIsTheOneThatCame() = inEditor { h, phone, path ->
         phone.puts(path, "// from the phone\n")
