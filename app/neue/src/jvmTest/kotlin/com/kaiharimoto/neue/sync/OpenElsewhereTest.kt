@@ -4,6 +4,7 @@ import com.kaiharimoto.mastertool.core.duel.DuelCodec
 import com.kaiharimoto.mastertool.core.duel.DuelGame
 import com.kaiharimoto.mastertool.core.duel.DuelHeader
 import com.kaiharimoto.mastertool.core.duel.replay.Replays
+import com.kaiharimoto.mastertool.core.files.WholeFiles
 import com.kaiharimoto.mastertool.core.present.PresentCodec
 import com.kaiharimoto.mastertool.core.present.Presentation
 import com.kaiharimoto.mastertool.core.present.Slide
@@ -27,6 +28,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import java.io.File
+import java.io.IOException
 import java.nio.file.Files
 import java.util.UUID
 import kotlin.test.Test
@@ -183,6 +185,96 @@ class OpenElsewhereTest {
         assertEquals("// from the desk\n", here(path).readText())
         val kept = here("sync/kept").walk().filter { it.isFile }.map { it.readText() }.toList()
         assertTrue("// from the phone\n" in kept, "$kept")
+    }
+
+    /** What the disk refused of a world, and then another file of it comes: the folder is read again, and the board is still there. */
+    @Test
+    fun aRefusedBoardStaysWhereSomethingElseOfAWorldCame() = held("world/$id/world.json") { h, phone, path ->
+        val file = here(path).apply { parentFile.mkdirs() }
+        file.writeText(WorldCodec.encode(World(id, "Made up", updated = 1)))
+        onMain { h.world.load() }
+        until { h.world.list.any { it.id == id } }
+        onMain { h.world.openWorld(id) }
+        assertNull(h.syncs())
+        phone.sync()
+        refused(file) { onMain { runCatching { h.world.putBoard("desk", "markdown", "Pinned at the desk", "words", null) } } }
+        phone.puts("world/$id/files/b.js", "// from the phone\n")
+        phone.sync()
+        assertNull(h.syncs())
+        assertTrue(here("world/$id/files/b.js").isFile, "it came")
+        delay(500)
+        assertEquals(listOf("Pinned at the desk"), onMain { h.world.open!!.boards.map { it.title } })
+        onMain { h.world.putBoard("again", "markdown", "Pinned again", "words", null).getOrThrow() }
+        assertEquals(listOf("Pinned at the desk", "Pinned again"), WorldCodec.decode(file.readText())!!.boards.map { it.title })
+        // A backup put back is what the world is, whatever had been refused.
+        refused(file) { onMain { runCatching { h.world.putBoard("last", "markdown", "Refused", "words", null) } } }
+        file.writeText(WorldCodec.encode(World(id, "From a backup", updated = 1)))
+        onMain { h.world.reload(restored = true) }
+        until { h.world.open?.title == "From a backup" }
+    }
+
+    @Test
+    fun aWorldWhoseFileCouldNotBeWrittenIsTakenByTheNext() = halfWay("world/$id/world.json", open = true)
+
+    @Test
+    fun aWorldNotOpenWhoseFileCouldNotBeWrittenIsTakenByTheNext() = halfWay("world/$id/world.json", open = false)
+
+    private fun halfWay(at: String, open: Boolean) = held(at) { h, _, path ->
+        val file = here(path).apply { parentFile.mkdirs() }
+        val first = World(id, "Made up", updated = 1)
+        file.writeText(WorldCodec.encode(first))
+        onMain { h.world.load() }
+        until { h.world.list.any { it.id == id } }
+        if (open) onMain { h.world.openWorld(id) }
+        val came = WorldCodec.encode(first.put(Board("phone", "Pinned on the phone")).copy(updated = 2)).encodeToByteArray()
+        val local = NeueSyncLocal(h, SeenTimes(File(Files.createTempDirectory("seen").toFile(), "seen.json")) { 0L })
+        heldBack(file) { assertTrue(!local.apply(path, came), "the disk refused it") }
+        assertTrue(local.apply(path, came), "taken by the next sync")
+    }
+
+    @Test
+    fun aReplayWhoseFileCouldNotBeWrittenIsTakenByTheNext() = held("duel/replays/$id.json") { h, _, path ->
+        val file = here(path).apply { parentFile.mkdirs() }
+        val first = DuelGame.start(DuelHeader(id = id, seed = 5)).record("Made up", saved = 1)
+        file.writeText(DuelCodec.encode(first))
+        onMain { h.duel.openReplay(id) }
+        until { h.duel.replay?.id == id }
+        val came = DuelCodec.encode(Replays.annotate(first, 0, "Said on the phone", 0)).encodeToByteArray()
+        val local = NeueSyncLocal(h, SeenTimes(File(Files.createTempDirectory("seen").toFile(), "seen.json")) { 0L })
+        heldBack(file) { assertTrue(!local.apply(path, came), "the disk refused it") }
+        assertTrue(local.apply(path, came), "taken by the next sync")
+    }
+
+    @Test
+    fun whatWasSavedHereAndThenChangedThereIsTaken() = held("duel/replays/$id.json") { h, _, path ->
+        val file = here(path).apply { parentFile.mkdirs() }
+        file.writeText(DuelCodec.encode(DuelGame.start(DuelHeader(id = id, seed = 5)).record("Made up", saved = 1)))
+        onMain { h.duel.openReplay(id) }
+        until { h.duel.replay?.id == id }
+        onMain { h.duel.replayer.note("Said at the desk") }
+        until { "Said at the desk" in file.readText() }
+        val local = NeueSyncLocal(h, SeenTimes(File(Files.createTempDirectory("seen").toFile(), "seen.json")) { 0L })
+        val came = DuelCodec.encode(Replays.annotate(DuelCodec.decode(file.readText())!!, 0, "Said on the phone", 0))
+        assertTrue(local.apply(path, came.encodeToByteArray()))
+        val w = here("world/$id/world.json").apply { parentFile.mkdirs() }
+        w.writeText(WorldCodec.encode(World(id, "Made up", updated = 1)))
+        onMain { h.world.load() }
+        until { h.world.list.any { it.id == id } }
+        onMain { h.world.openWorld(id) }
+        onMain { h.world.putBoard("desk", "markdown", "Pinned at the desk", "words", null).getOrThrow() }
+        assertTrue(local.apply("world/$id/world.json", w.readText().replace("Made up", "Named there").encodeToByteArray()))
+        assertEquals("Named there", onMain { h.world.open!!.title })
+    }
+
+    /** [body], while another program holds [file]. */
+    private suspend fun heldBack(file: File, body: suspend () -> Unit) {
+        val was = WholeFiles.place
+        WholeFiles.place = { a, b -> if (b.name == file.name) throw IOException("held") else was(a, b) }
+        try {
+            body()
+        } finally {
+            WholeFiles.place = was
+        }
     }
 
     private fun inEditor(test: suspend (NeueHolders, Phone, String) -> Unit) = held("world/$id/files/a.js") { h, phone, path ->
