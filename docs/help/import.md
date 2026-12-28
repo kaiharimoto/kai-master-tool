@@ -6,7 +6,7 @@ files, and the site YGOPRODeck lets you download them.
 ## On a computer
 
 1. In the Builder, press **Import**, at the top. Ctrl O does the same.
-2. A window of your computer opens. Find the file there, and press **Open** or **OK**. If the window is empty, choose a
+2. A window of your computer opens. Find the file there, and press **Open** (on some computers **OK** or **Select**). If the window is empty, choose a
    folder at its left first, such as your downloads.
 
 Or drag the file onto the window.

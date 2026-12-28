@@ -41,11 +41,20 @@ const PINS: &[(&str, &[&str])] = &[
         ],
     ),
     (
+        // `door::Bounds`: thirty seconds for a request to come whole, and this computer's own address alone.
+        "app/neue/src/jvmMain/kotlin/com/kaiharimoto/neue/platform/LocalHttp.kt",
+        &[
+            r#"private const val ARRIVES = "30""#,
+            "HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), port), 0)",
+        ],
+    ),
+    (
         "app/neue/src/jvmMain/kotlin/com/kaiharimoto/neue/operator/OperatorServer.kt",
         &[
             "DoorThrottle(perAddress = 600, total = 600, open = 16, openPerAddress = 16)",
             "DoorThrottle(perAddress = 240, total = 600, open = 16, openPerAddress = 8)",
-            "InetSocketAddress(InetAddress.getLoopbackAddress(), port)",
+            "LocalHttp.create(port)",
+            "if (DECIDES.any { (ex.requestHeaders[it]?.size ?: 0) > 1 }) return answer(ex, McpReply(400, null))",
             r#"if (ex.requestMethod != "POST" && ex.requestMethod != "DELETE") {"#,
             r#"ex.responseHeaders.add("Allow", "POST, DELETE")"#,
             "if (v.badToken) synchronized(lockout) { lockout.failed(v.address, System.currentTimeMillis()) }",
@@ -349,6 +358,8 @@ const TESTS: &[(&str, &[&str])] = &[
             "aKeyNeverComesOutAPieceAtATime",
             "aRunIdNeverLeavesItsFolder",
             "aSessionBegunOnAnotherBuildsToolsHearsTheyChanged",
+            "connectionsThatSendNoMoreDoNotShutTheDoor",
+            "whatDecidesWhoMayComeInIsSaidOnce",
         ],
     ),
     (
@@ -467,6 +478,7 @@ const TESTS: &[(&str, &[&str])] = &[
             "aKeyOverAPagesEdgeIsInNeitherPage",
             "aFirstAnswerIsKeptWithNoKeyInIt",
             "whatProvesANumberHoldsNoKey",
+            "whatIsWrittenDownOfACallHoldsNoKey",
             "aWriteThatIsNotThereIsNotSaidToBeKept",
             "aCallTheWindowDidNotTakeUpIsNeverMadeAndOneItBeganIsNotSaidToBeUndone",
         ],
