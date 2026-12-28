@@ -61,7 +61,8 @@ jobs:
           # It never installs over itself there: the package is handed over.
           - { name: linux, road: press, os: ubuntu-24.04, installer: '*.deb' }
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    # An hour of it may be the wait for GitHub, which allows an address sixty asks an hour.
+    timeout-minutes: 110
     defaults:
       run:
         shell: bash
