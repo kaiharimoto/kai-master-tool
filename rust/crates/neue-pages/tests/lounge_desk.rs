@@ -299,6 +299,31 @@ fn the_seat_had_before_a_room_is_the_seat_come_back_to() {
     assert_eq!(t.bottom(), 1);
 }
 
+/// Ai was given the seat meanwhile: the own table is never drawn from there, not for one frame.
+#[test]
+fn a_seat_ai_took_during_a_room_is_not_the_seat_come_back_to() {
+    let (mut t, door) = opened();
+    own(&mut t);
+    let ash = Friend::at(&door, 1, "Ash");
+    tick(&mut t);
+    ash.says(&LoungeWire::Create(Create { name: "Theirs".into() }));
+    tick(&mut t);
+    t.click("lounge:go:0");
+    tick(&mut t);
+    assert!(t.duel().in_room() && t.bottom() == 0);
+    t.window.hands.app.update_settings(|s| (s.ai.enabled, s.duel.ai_plays, s.duel.ai_seat) = (true, true, 0));
+    t.duels(|d, _| d.leave_table());
+    for _ in 0..400 {
+        t.window.hands.dispatch(Input::Tick);
+        if !t.duel().in_room() {
+            assert_eq!(t.bottom(), 1);
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    panic!("never left the room");
+}
+
 /// `TableOfOthersTest.noDuelIsDealtAtATableOfOthers`, `.theDuelUnderATableOfOthersIsNotKeptInItsPlace`.
 #[test]
 fn no_duel_is_dealt_at_a_table_of_others_nor_the_one_under_it_kept_for_it() {

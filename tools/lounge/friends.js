@@ -101,7 +101,13 @@ class Friend {
     await this.settles();
   }
 
+  // Kotlin's page is drawn before the field that is typed into stands.
+  async awaits(most = 20000) {
+    for (const end = Date.now() + most; this.kotlin && Date.now() < end && !(await this.page.evaluate(writes)); ) await wait(50);
+  }
+
   async names(nick) {
+    await this.awaits();
     await this.page.keyboard.type(nick);
     await this.page.keyboard.press('Enter');
   }
@@ -129,6 +135,7 @@ class Friend {
     await page.goto(url);
     await page.waitForFunction(drawn, null, { timeout: 90000 });
     this.kotlin = await page.evaluate(() => !window.Module);
+    await this.awaits();
     await wait(500);
   }
 
@@ -232,8 +239,8 @@ class Friend {
     await this.page.keyboard.press('/');
     // Kotlin's box takes a moment to open, longer on a busy computer, and what is typed before that is the table's keys: the page
     // has a field of the browser's own once it stands.
-    if (this.kotlin) { for (const end = Date.now() + 5000; Date.now() < end && !(await this.page.evaluate(writes)); ) await wait(50); await wait(200); }
-    else await wait(60);
+    await this.awaits(5000);
+    await wait(this.kotlin ? 200 : 60);
     await this.page.keyboard.type(line);
     await this.page.keyboard.press('Enter');
     await wait(this.kotlin ? 300 : 60);

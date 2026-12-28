@@ -223,6 +223,7 @@ class Evening:
     # ---- friends
 
     def comes(self, called, engine, device=None, nick=None, as_=None):
+        self.last = called
         self.friends("comes", called, self.engine(engine), device, nick or called, as_)
         if called not in self.pages:
             self.pages[called] = []
@@ -811,6 +812,11 @@ def main():
     except Trouble as why:
         if given.keep:
             subprocess.run(["import", "-window", "root", str(folder / "window.png")], check=False)
+            for who in [of.last] if of and of.friends else ():
+                try:
+                    of.friends("shot", who, str(folder / f"{who}.png"), most=20)
+                except Trouble:
+                    pass
         fail(f"the evening could not go on: {why}")
     finally:
         if of and of.friends:

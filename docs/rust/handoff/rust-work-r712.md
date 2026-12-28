@@ -614,3 +614,12 @@ By reading, and in a test as far as a test goes. No phone was used: what Android
 - **Then**: read hunt/duel's B1338 and B1339, its `saveSending` and `flushNow`, and the seat of a new duel, when they come. What is left of
   the seam goes over its join.
 - B1340 in `MainActivity.kt` was not compiled here: the job that builds the APK has to.
+
+# On the line of 5dc23857d (28 December)
+
+- **Rust's evening** with the mended script, an hour and twelve minutes ten times as fast: it went well. Closed with duels under way at two
+  tables: both among the replays. Ended by force: both lost (LATER, 60). The next day: everybody's names and decks. 13 ended, 13 written down.
+- **The fault at 0:17** was the script's. It typed before Kotlin's box stood, and the letters were the table's own keys: *end* went to the
+  next phase and drew a card, as the replay kept of it shows. It waits for the box now, and after a tunnel for everybody's page.
+- **Read**: the seat come back to after a room (B1338), sitting across from Ai (B1339), `saveSending`, `flushNow`, how much waits for each
+  player, a Deck laid open before a duel. Nothing found. One more test: Ai given the seat while its player was in a room.
