@@ -1,0 +1,46 @@
+diff --git a/app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/pages/DecksScripts.kt b/app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/pages/DecksScripts.kt
+index 995d6ce0a9..404a431077 100644
+--- a/app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/pages/DecksScripts.kt
++++ b/app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/pages/DecksScripts.kt
+@@ -45,10 +45,13 @@ import java.util.concurrent.atomic.AtomicLong
+ import kotlin.time.Duration.Companion.minutes
+ import kotlinx.coroutines.CoroutineScope
+ import kotlinx.coroutines.Dispatchers
++import kotlinx.coroutines.Job
+ import kotlinx.coroutines.SupervisorJob
+ import kotlinx.coroutines.cancel
++import kotlinx.coroutines.launch
+ import kotlinx.coroutines.runBlocking
+ import kotlinx.coroutines.test.StandardTestDispatcher
++import kotlinx.coroutines.withTimeout
+ import kotlinx.serialization.json.JsonObject
+ import kotlinx.serialization.json.JsonPrimitive
+ 
+@@ -61,6 +64,9 @@ internal class DecksScript(private val n: Int, h: NeueHolders, test: ComposeUiTe
+     private val d = Draw("DecksScript".hashCode() * 1_000_003L + n)
+     private var shown by mutableStateOf(true)
+ 
++    /** The deck being deleted, as the window does it: never waited for on its own thread, which it needs. */
++    private var deleting: Job? = null
++
+     /** Everything there is to press but the fields; while something is asked, what answers it alone. */
+     private fun others(): List<SemanticsNode> {
+         val asked = page.indexOfLast { node -> own(node).singleOrNull()?.let { it == "Delete deck" || it == "Keep the unsaved deck?" || it.startsWith("Covers for “") } == true }
+@@ -113,6 +119,8 @@ internal class DecksScript(private val n: Int, h: NeueHolders, test: ComposeUiTe
+ 
+     /** What a press opened over the page and put away again, what it handed out, and where it went, and back at once. */
+     private fun went(): List<Any?> {
++        deleting?.let { runBlocking { withTimeout(20_000) { it.join() } } }
++        deleting = null
+         test.waitForIdle()
+         val opened = listOfNotNull(h.neue.versionsOf?.let { "versions of ${it.second}" }, h.neue.reading?.let { "a guide" })
+         test.runOnIdle { h.neue.versionsOf = null; h.neue.reading = null }
+@@ -195,7 +203,7 @@ internal class DecksScript(private val n: Int, h: NeueHolders, test: ComposeUiTe
+                     }
+                     // The window's own two questions over it (`NeueApp`).
+                     KeepUnsaved(h.builder)
+-                    h.neue.confirmDelete?.let { (id, name) -> DeckDeletion(name, { h.neue.confirmDelete = null }) { runBlocking { h.deps.deckRepository.delete(id); h.deckGone(id) } } }
++                    h.neue.confirmDelete?.let { (id, name) -> DeckDeletion(name, { h.neue.confirmDelete = null }) { deleting = CoroutineScope(Dispatchers.Main).launch { h.deps.deckRepository.delete(id); h.deckGone(id) } } }
+                     OverlayLayer(h.overlays)
+                 }
+             }
