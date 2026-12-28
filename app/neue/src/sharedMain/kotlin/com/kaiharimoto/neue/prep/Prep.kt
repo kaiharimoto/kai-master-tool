@@ -123,12 +123,6 @@ class Prep(private val deps: AppDependencies, private val scope: CoroutineScope)
         return flushScope.launch { write(last) }
     }
 
-    /** The last change written and waited for, before something reads the stored document (a backup). */
-    suspend fun settle() {
-        val last = pending ?: return
-        write(last)
-    }
-
     val active: PrepEvent? get() = doc.activeEvent ?: doc.events.firstOrNull()
 
     fun newId(prefix: String): String = "$prefix-${deps.now().toString(36)}-${(0..0xffff).random().toString(36)}"

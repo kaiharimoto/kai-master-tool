@@ -160,6 +160,12 @@ impl View {
             "me" => self.answered(Answer::Me(whole(v, "status") as u16)),
             "entered" => self.answered(Answer::Entered(whole(v, "status") as u16, word(v, "words").to_string())),
             "opened" => self.answered(Answer::Opened),
+            "heard" if guest::beats(&mut self.app, word(v, "text")) => {}
+            "look" => {
+                if guest::looks(&mut self.app) {
+                    self.changed();
+                }
+            }
             "heard" => self.answered(Answer::Heard(word(v, "text").to_string())),
             "closed" if whole(v, "code") == i64::from(NOT_LET_IN) => self.answered(Answer::NotLetIn),
             "closed" => self.answered(Answer::Closed(whole(v, "ago").max(0))),

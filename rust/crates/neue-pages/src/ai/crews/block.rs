@@ -3,7 +3,7 @@
 
 use neue_core::ai::crew::crew_budget::ASK_AT;
 use neue_core::ai::crew::crew_clearing;
-use neue_core::ai::crew::crew_fold::{TaskState, TaskView};
+use neue_core::ai::crew::crew_fold::{CrewSnapshot, TaskState, TaskView};
 use neue_core::ai::crew::crew_history::CrewHistory;
 use neue_core::ai::crew::crew_review::{self, BOOK, CrewWrite, MEMORY, PLAYBOOK};
 use neue_core::ai::crew::run_profile::{NONE, RunBudget};
@@ -126,6 +126,14 @@ impl<'a> Block<'a> {
     /// Whether its agents are to be shown.
     pub(in crate::ai) fn stands(&self) -> bool {
         self.crews.shown.is_some()
+    }
+
+    /// Whether the crew's root is carried on by itself, as its profile has it.
+    pub(in crate::ai) fn carries_on(&self) -> bool {
+        let resumes = |crew: &CrewSnapshot| crew.profile.as_ref().is_some_and(|profile| profile.sanitised().resume);
+        // Asked of the crews themselves: what is shown of them comes a moment later.
+        let crew = self.crews.engine.as_ref().and_then(|engine| engine.shown(self.conversation));
+        crew.is_some_and(|crew| !crew.over && resumes(&crew))
     }
 
     fn space(&self, units: i32) -> i32 {

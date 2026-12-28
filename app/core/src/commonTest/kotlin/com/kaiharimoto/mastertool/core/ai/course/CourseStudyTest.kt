@@ -238,4 +238,16 @@ class CourseStudyTest {
         assertEquals(listOf(LibraryKind.COURSE), docs.map { it.kind })
         assertEquals("Course · c1 · ch. 2", docs.single().title)
     }
+
+    /** B1306, B1329: a clock set back gives no second day's pages, and no wait as long as it was set back. */
+    @Test
+    fun aClockSetBackGivesNoSecondDayAndNoLongWait() {
+        val day = 86_400_000L * 20_000
+        var c = course()
+        repeat(HumanPace.DAILY) { c = HumanPace.loaded(c, day + 60_000 + it) }
+        assertTrue(HumanPace.spent(c, day - 3_600_000), "an hour back, over midnight")
+        assertEquals(HumanPace.DAILY + 1, HumanPace.loaded(c, day - 3_600_000).loads)
+        assertTrue(!HumanPace.spent(c, day - 3 * 86_400_000L), "a clock that was days ahead holds nothing up")
+        assertEquals(HumanPace.MIN_GAP_MS, HumanPace.wait(day, day - 86_400_000L, 0.0))
+    }
 }

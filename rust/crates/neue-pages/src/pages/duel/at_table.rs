@@ -159,6 +159,18 @@ impl Duels {
         self.ais_turns(app).or(sits.then_some(app.settings().duel.ai_seat))
     }
 
+    /// `sitsAcross`: the person never sits at the seat Ai plays, whichever way the duel came to the table, a new one or one played
+    /// on, and whenever Ai sat down to it: from there they would look into its hand. Whether they were moved.
+    pub(super) fn sits_across(&mut self, app: &App) -> bool {
+        let its = self.ai_engaged(app) == Some(self.bottom) && !self.spectating();
+        if its {
+            (self.bottom, self.strip, self.attacking) = (1 - self.bottom, None, None);
+            self.close_spotlight();
+            self.turned();
+        }
+        its
+    }
+
     /// `aiCueNow`: what the log's foot offers Ai now, which its first button and the key both give.
     pub(super) fn cue_now(&self, app: &App) -> AiCue {
         let Some(s) = self.state() else { return AiCue::YourMove };
@@ -509,14 +521,14 @@ fn running(app: &App) -> bool {
     app.held::<AiState>().is_some_and(AiState::running)
 }
 
-/// `said` sent in the duel's own conversation with what every cue carries, `ask` last. Whether it went.
-fn sent(app: &mut App, said: &str, ask: &str, asked: bool) -> bool {
+/// `said` sent in the duel's own conversation with what every cue carries, `ask` last: `asked` in their own words, or `handed` the move. Whether it went.
+fn sent(app: &mut App, said: &str, ask: &str, (asked, handed): (bool, bool)) -> bool {
     let Some(Prepared { context, session, fresh, cursor }) = duels(app, |d, app| d.prepared(app, ask, said)) else {
         return false;
     };
     let guide = duels(app, |d, app| d.guides(app))
         .map(|(key, decks)| Guide { key, block: Box::new(move |app: &mut App| guide_block(app, &decks)) });
-    let cued = Cued { words: said, context, session: session.as_deref(), fresh, asked, guide };
+    let cued = Cued { words: said, context, session: session.as_deref(), fresh, asked, handed, guide };
     let Some(id) = AiState::at_the_table(app, cued) else { return false };
     duels(app, |d, _| d.cued(id, cursor));
     true
@@ -535,12 +547,13 @@ fn cue_ai(app: &mut App, cue: Cue, own: &str) -> bool {
     let (shown, ask) = cue.both();
     let said = [own, shown, "(the table)"].into_iter().find(|words| !kotlin::is_blank(words)).unwrap_or_default();
     // The person's own words are coaching asked for: the answer is checked when it lands.
-    let went = sent(app, said, ask, cue == Cue::Say && !kotlin::is_blank(own));
+    let handed = !matches!(cue, Cue::Say | Cue::CatchUp);
+    let went = sent(app, said, ask, (cue == Cue::Say && !kotlin::is_blank(own), handed));
     if went {
         duels(app, |d, _| {
             d.ai.responding = false;
             // On a table put back, a cue that hands Ai the move is the person asking it to go on; words and Catch up are not.
-            if !matches!(cue, Cue::Say | Cue::CatchUp) {
+            if handed {
                 d.go_on();
             }
         });
@@ -587,7 +600,7 @@ fn cue_triggered(app: &mut App) {
          true to your hand with duel_watch (clear the ones you spent)."
     );
     let kinds: Vec<&str> = hits.iter().map(|hit| hit.happening.kind.words()).collect();
-    let went = sent(app, &format!("(trigger) {}", kinds.join("; ")), &ask, false);
+    let went = sent(app, &format!("(trigger) {}", kinds.join("; ")), &ask, (false, true));
     duels(app, |d, app| {
         // Where it would not start, the person is never left waiting.
         if went { d.ai.answer.going = true } else { d.dont_wait(app) }
@@ -611,11 +624,11 @@ pub(crate) fn mind(app: &mut App, on_show: bool) -> bool {
     {
         hands::stops(app);
     }
-    let wants = duels(app, |d, app| {
+    let (moved, wants) = duels(app, |d, app| {
         d.follow_the_seat(app);
-        std::mem::take(&mut d.ai.wants)
+        (d.sits_across(app), std::mem::take(&mut d.ai.wants))
     });
-    let mut any = !wants.is_empty();
+    let mut any = moved || !wants.is_empty();
     for want in wants {
         match want {
             Want::Cue(cue) => drop(cue_ai(app, cue, "")),

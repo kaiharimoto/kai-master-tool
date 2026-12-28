@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue
 
+import com.kaiharimoto.mastertool.core.model.UnknownCard
 import com.kaiharimoto.neue.kit.Ambient
 import com.kaiharimoto.mastertool.core.input.KeyChord
 import com.kaiharimoto.mastertool.core.layout.GroupArrangement
@@ -262,7 +263,7 @@ fun NeueHolders.run(action: DeskAction) {
             // Stay on the same slot, so Delete held down clears a row.
             val ids = state.deck[sel.section]
             val next = sel.index.coerceAtMost(ids.size - 1)
-            neue.selection = ids.getOrNull(next)?.let(state.index::byId)?.let { Selection.InDeck(it, sel.section, next) }
+            neue.selection = ids.getOrNull(next)?.let(state::cardOf)?.let { Selection.InDeck(it, sel.section, next) }
         }
         DeskAction.VIEW_SELECTED -> neue.viewing = when (val sel = neue.selection) {
             is Selection.InDeck -> Viewing(sel.card, sel.section, sel.index)
@@ -306,7 +307,7 @@ fun NeueHolders.run(action: DeskAction) {
             neue.page = Page.BUILDER
             neue.studio = com.kaiharimoto.neue.Studio()
         }
-        DeskAction.LIST_CARD -> if (neue.inspected == null && neue.poolAway) neue.focusSearch() else (neue.inspected ?: state.results.getOrNull(neue.poolCursor))?.let { neue.toggleOnList(it) }
+        DeskAction.LIST_CARD -> if (neue.inspected == null && neue.poolAway) neue.focusSearch() else (neue.inspected ?: state.results.getOrNull(neue.poolCursor))?.takeUnless(UnknownCard::holds)?.let { neue.toggleOnList(it) }
         DeskAction.SHOW_LIST -> if (neue.prefs.poolList != null) {
             neue.showList(null)
         } else {
@@ -367,7 +368,7 @@ private fun NeueHolders.moveSelection(direction: StepDirection) {
             val ids = state.deck[sel.section]
             val columns = (neue.phoneColumns ?: com.kaiharimoto.neue.builder.columnsOf(sel.section))
             GridStep.move(sel.index, ids.size, columns, direction)?.let { next ->
-                state.index.byId(ids[next])?.let { neue.selection = Selection.InDeck(it, sel.section, next) }
+                state.cardOf(ids[next])?.let { neue.selection = Selection.InDeck(it, sel.section, next) }
             } ?: run {
                 if (direction != StepDirection.UP && direction != StepDirection.DOWN) return@run
                 val shown = buildList {
@@ -385,7 +386,7 @@ private fun NeueHolders.moveSelection(direction: StepDirection) {
                 } else {
                     (((there.size - 1) / cols) * cols + column).coerceAtMost(there.lastIndex)
                 }
-                state.index.byId(there[index])?.let { neue.selection = Selection.InDeck(it, target, index) }
+                state.cardOf(there[index])?.let { neue.selection = Selection.InDeck(it, target, index) }
             }
         }
         is Selection.InPool -> if (neue.poolAway) neue.focusSearch() else {

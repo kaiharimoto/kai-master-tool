@@ -8,6 +8,7 @@ import com.kaiharimoto.mastertool.core.duel.DuelGame
 import com.kaiharimoto.mastertool.core.duel.DuelState
 import com.kaiharimoto.mastertool.core.duel.lounge.LoungeWire
 import com.kaiharimoto.mastertool.core.duel.net.DuelMirror
+import com.kaiharimoto.mastertool.core.duel.net.Windows
 import com.kaiharimoto.mastertool.core.duel.net.Wire
 import com.kaiharimoto.mastertool.core.duel.record.DuelResult
 import com.kaiharimoto.mastertool.core.model.CardId
@@ -91,6 +92,86 @@ class LoungeMatchFlowTest {
             if (System.currentTimeMillis() > until) fail("it never came to be")
             Thread.sleep(50)
         }
+    }
+
+    /**
+     * A phone that slept comes back over another line: it is told which of its moves was heard last, and what was still in the line it
+     * left is not made after it was told that it never came.
+     */
+    @Test
+    fun whoeverComesBackIsToldWhatWasHeardAndNothingComesLate() {
+        val kai = Member()
+        main { host.hostJoin(kai.session, "kai") }
+        val ash = Member().also { it.say(LoungeWire.Hi(nick = "Ash")); it.next<LoungeWire.Welcome>() }
+        val phone = Member().also { it.say(LoungeWire.Hi(nick = "Mira")) }
+        val token = phone.next<LoungeWire.Welcome>().token
+        ash.say(LoungeWire.Create("Den"))
+        phone.say(LoungeWire.Enter(main { host.lounge.rooms.single().id }))
+        for ((at, m) in listOf(ash, phone).withIndex()) {
+            m.say(LoungeWire.Sit(at))
+            m.say(LoungeWire.DeckSave(null, "Mine", deck(1001)))
+            m.say(LoungeWire.Ready(m.next<LoungeWire.Deck>().id))
+        }
+        fun Member.update(where: (Wire.Update) -> Boolean) = next<LoungeWire.Table> { w -> (w.wire as? Wire.Update)?.let(where) == true }.wire as Wire.Update
+        fun draw(seq: Int) = LoungeWire.Table(Wire.Intent(seq, listOf(DuelAction.Chat(1, "move $seq"))))
+        phone.say(draw(1))
+        phone.say(draw(2))
+        assertEquals(2, phone.update { it.heard == 2 }.heard)
+        val awake = Member().also { it.say(LoungeWire.Hi(token = token)) }
+        val back = awake.update { true }
+        assertEquals(2, back.heard, "and not as if nothing had been")
+        phone.say(draw(3))
+        awake.say(draw(4))
+        val lines = generateSequence { awake.update { true } }.first { it.heard == 4 }.lines.map { it.text }
+        assertTrue(lines.any { "move 4" in it } && lines.none { "move 3" in it }, "$lines")
+    }
+
+    /** B1289: said as they sit down, before there is a duel, it was refused, and the duel dealt asked them as it asks everybody. */
+    @Test
+    fun howMuchWaitsIsWhoeversWhoSitsThere() {
+        val kai = Member()
+        main { host.hostJoin(kai.session, "kai") }
+        val (ash, mira, noa) = listOf("Ash", "Mira", "Noa").map { nick -> Member().also { it.say(LoungeWire.Hi(nick = nick)); it.next<LoungeWire.Welcome>() } }
+        ash.say(LoungeWire.Create("Den"))
+        val room = main { host.lounge.rooms.single().id }
+        for ((at, m) in listOf(ash, mira).withIndex()) {
+            if (at == 1) m.say(LoungeWire.Enter(room))
+            m.say(LoungeWire.Sit(at))
+            m.say(LoungeWire.DeckSave(null, "Mine", deck(1001)))
+        }
+        val decks = listOf(ash, mira).map { it.next<LoungeWire.Deck>().id }
+        mira.heard.clear()
+        mira.say(LoungeWire.Table(Wire.SetWindows(Windows.ALWAYS)))
+        assertTrue(mira.heard.isEmpty(), "nothing is said to it")
+        ash.say(LoungeWire.Ready(decks[0]))
+        mira.say(LoungeWire.Ready(decks[1]))
+        var seq = 0
+        var tiedAt = 0
+        var winner: Int? = null
+        while (winner == null) {
+            ash.say(LoungeWire.Table(Wire.Intent(++seq, listOf(DuelAction.OpeningRoll(0)))))
+            mira.say(LoungeWire.Table(Wire.Intent(++seq, listOf(DuelAction.OpeningRoll(1)))))
+            val o = ash.table { s -> s.opening?.let { it.winner != null || (it.tied && it.round > tiedAt) } == true }.opening!!
+            winner = o.winner
+            tiedAt = o.round
+        }
+        (if (winner == 0) ash else mira).say(LoungeWire.Table(Wire.Intent(++seq, listOf(DuelAction.GoFirst(winner, first = true)))))
+        ash.table { it.opening?.first != null }
+        fun asked(to: Int): Int? {
+            ash.say(LoungeWire.Table(Wire.Intent(++seq, listOf(DuelAction.Lp(0, set = to)))))
+            return (ash.next<LoungeWire.Table> { w -> (w.wire as? Wire.Update)?.view?.seats?.get(0)?.lp == to }.wire as Wire.Update).waitingFor
+        }
+        assertEquals(1, asked(7000), "every move waits for her")
+        mira.say(LoungeWire.Table(Wire.Intent(++seq, listOf(DuelAction.Answer(1, respond = false)))))
+        // The seat is another's, who chose nothing.
+        mira.say(LoungeWire.Enter(null))
+        noa.say(LoungeWire.Sit(1, room))
+        assertEquals(1, main { host.lounge.room(room)!!.seated(host.lounge.members.single { it.nick == "Noa" }.id) })
+        assertEquals(null, asked(6000))
+        // Back at it, her page says what she chose by now; one of an older app says nothing where that is the usual.
+        noa.say(LoungeWire.Enter(null))
+        mira.say(LoungeWire.Sit(1, room))
+        assertEquals(null, asked(5000))
     }
 
     @Test

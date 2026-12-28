@@ -447,11 +447,24 @@ pub fn parse(
     secret: i64,
     any_copy: bool,
 ) -> Result<Parsed, Thrown> {
+    parse_over(text, s, seat, catalog, secret, any_copy, !any_copy)
+}
+
+/// [`parse`] with `over`: whether a Field Spell goes over the seat's own (B1192), as it does for a person's line.
+pub(crate) fn parse_over(
+    text: &str,
+    s: &Rc<DuelState>,
+    seat: i32,
+    catalog: &dyn DuelCatalog,
+    secret: i64,
+    any_copy: bool,
+    over: bool,
+) -> Result<Parsed, Thrown> {
     let line = clean(text);
     if line.is_empty() {
         return Ok(Parsed::problem(NOTHING));
     }
-    let reader = Reader { s, seat, catalog, secret, any_copy };
+    let reader = Reader { s, seat, catalog, secret, any_copy, over };
     let head = kotlin::lowercase(before(&line, " "));
     if !line.contains(';') || FREE_TEXT.contains(&head.as_str()) {
         return reader.read(&line);

@@ -74,8 +74,8 @@ fn content(e: Option<&Element>) -> Option<&str> {
     }
 }
 
-/// What gives a current access token, a new one when the last has run out.
-pub type Token<'a> = &'a dyn Fn() -> Result<String, SyncError>;
+/// What gives a current access token, a new one when the last has run out, or is the one given, which the service refused.
+pub type Token<'a> = &'a dyn Fn(Option<&str>) -> Result<String, SyncError>;
 
 /// `GoogleDriveStore`: one sync's view of the folder. The names are read once, so a store lives for one sync.
 pub struct GoogleDriveStore<'a> {
@@ -99,12 +99,35 @@ impl<'a> GoogleDriveStore<'a> {
     }
 
     fn call(&self, mut request: Request) -> Result<Answer, SyncError> {
-        request.headers.push(("Authorization", format!("Bearer {}", (self.token)()?)));
-        self.http.send(&request).map_err(|_| unreached(self.cloud))
+        let token = (self.token)(None)?;
+        let send = |request: &Request| self.http.send(request).map_err(|_| unreached(self.cloud));
+        let at = request.headers.len();
+        request.headers.push(("Authorization", format!("Bearer {token}")));
+        let r = send(&request)?;
+        if r.status != 401 {
+            return Ok(r);
+        }
+        // Its hour may be up by the service's clock and not by this device's: a new one is asked for, once (B1166).
+        let fresh = (self.token)(Some(&token))?;
+        if fresh == token {
+            return Ok(r);
+        }
+        request.headers[at].1 = format!("Bearer {fresh}");
+        send(&request)
     }
 
     fn check(&self, r: &Answer, doing: &str) -> Result<(), SyncError> {
         if r.ok() { Ok(()) } else { Err(SyncError::Said(explain(self.cloud.label, r.status, &r.text(), doing))) }
+    }
+
+    /// `json(r)`: what is no JSON is not Drive's: a network has put its own page in the way (B1168).
+    fn json(&self, r: &Answer) -> Result<Object, SyncError> {
+        json_object(&r.text()).map_err(|_| {
+            SyncError::Said(format!(
+                "{} answered with a page instead of your files: a network's sign-in page may be in the way.",
+                self.cloud.label
+            ))
+        })
     }
 
     /// `deviceStamps()`: a stamp for each device's manifest, asked for alone between whole syncs; none when one has none.
@@ -153,7 +176,7 @@ impl<'a> GoogleDriveStore<'a> {
             );
             let r = self.call(Request::new("GET", url))?;
             self.check(&r, "list its files")?;
-            let o = json_object(&r.text())?;
+            let o = self.json(&r)?;
             for f in items(&o, "files")? {
                 let f = object(f)?;
                 let need = |key: &str| field(f, key)?.ok_or_else(|| SyncError::Fault(format!("a file with no {key}")));
@@ -237,7 +260,7 @@ impl SyncStore for GoogleDriveStore<'_> {
             .with(&format!("multipart/related; boundary={boundary}"), body);
         let r = self.call(request)?;
         self.check(&r, "save a file")?;
-        if let Some(id) = field(&json_object(&r.text())?, "id")? {
+        if let Some(id) = field(&self.json(&r)?, "id")? {
             self.index(|ids| ids.put(name.to_string(), id.to_string()))?;
         }
         Ok(())

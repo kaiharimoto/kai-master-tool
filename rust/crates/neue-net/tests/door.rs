@@ -264,7 +264,22 @@ fn only_so_many_are_heard_at_once_and_none_waits_for_another() {
     let third = loop {
         let mut third = connect(&one.door);
         third.write_all(waits.as_bytes()).expect("asked");
-        if one.asked.recv_timeout(Duration::from_millis(100)).is_ok() {
+        // Heard, or refused, however long either takes.
+        third.set_read_timeout(Some(Duration::from_millis(5))).expect("a limit");
+        let (since, mut refused) = (Instant::now(), false);
+        let heard = loop {
+            if one.asked.try_recv().is_ok() {
+                break true;
+            }
+            if refused {
+                break false;
+            }
+            assert!(since.elapsed() < SOON, "neither heard nor refused");
+            // Looked at once more after a refusal, which is of this one alone.
+            refused = third.peek(&mut [0]).is_ok();
+        };
+        if heard {
+            third.set_read_timeout(Some(SOON)).expect("a limit");
             break third;
         }
         assert!(Instant::now() < until, "its place is held after its answer");

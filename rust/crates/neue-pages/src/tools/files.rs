@@ -17,7 +17,7 @@ use crate::shell::App;
 pub(super) const FOLDER: &str = "ai";
 
 /// What a file of the app's own says, a byte that is no text's put as Java puts it; none when it is not there.
-fn said(root: &DataRoot, path: &str) -> Option<String> {
+pub(super) fn said(root: &DataRoot, path: &str) -> Option<String> {
     Some(String::from_utf8_lossy(&root.read(path).ok()?).into_owned())
 }
 
@@ -181,6 +181,39 @@ pub(crate) fn carry_learning(app: &App, from: &str, to: &str) {
         // One that cannot be written is learned again: the copy is a deck all the same.
         let _ = write(app, &is, &text);
     }
+}
+
+/// What is copied as it is for a copy of a deck (`carryMeasurements`): the goldfish's runs, the Mapper's library and the combos, never
+/// over the copy's own. What a training of the Mapper's works in stays: it is large, and is made again by the next.
+///
+/// # Errors
+///
+/// The first file the folder would not take, in words: the rest are written all the same.
+pub(crate) fn carry_files(root: &DataRoot, from: &str, to: &str) -> Result<(), String> {
+    let fish = |deck: &str| format!("{EFFECTS}/{}", goldfish_result::path(deck));
+    let boards = |deck: &str| format!("{EFFECTS}/{}/", mapper_files::deck(deck));
+    let mut files = vec![(fish(from), fish(to))];
+    files.extend(deck_learning::outside(from).into_iter().zip(deck_learning::outside(to)));
+    let (ours, theirs) = (boards(from), boards(to));
+    if from != to && root.files(theirs.trim_end_matches('/')).unwrap_or_default().is_empty() {
+        let all = root.files(ours.trim_end_matches('/')).unwrap_or_default();
+        let kept = all.into_iter().filter(|file| !file.starts_with(&format!("{ours}train/")));
+        files.extend(kept.filter_map(|file| {
+            let copy = format!("{theirs}{}", file.strip_prefix(&ours)?);
+            Some((file, copy))
+        }));
+    }
+    let mut all_kept = Ok(());
+    for (file, copy) in files {
+        let Ok(bytes) = root.read(&file) else { continue };
+        if root.read(&copy).is_ok() {
+            continue;
+        }
+        let folder = copy.rsplit_once('/').map_or("", |(folder, _)| folder);
+        let kept = root.create_dir(folder).and_then(|()| root.write(&copy, &bytes));
+        all_kept = all_kept.and(kept.map_err(|why| why.to_string()));
+    }
+    all_kept
 }
 
 /// `forgetDeckLearning`, with the goldfish's runs and the Mapper's library (`Effects.forgetDeck`, `Mappers.forgetDeck`):

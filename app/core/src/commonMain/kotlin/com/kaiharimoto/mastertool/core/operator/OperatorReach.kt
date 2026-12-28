@@ -73,8 +73,11 @@ object OperatorReach {
      */
     val REFUSED_SYNC_PREFS = setOf("service", "folder", "webdavUrl", "webdavUser", "account")
 
+    /** The Lounge's address: the links friends are given are made from it, and they type the passcode there (B1201). */
+    val REFUSED_LOUNGE_PREFS = setOf("address")
+
     /** Each settings object with fields the operator may not change, and those fields. */
-    val REFUSED_UNDER: Map<String, Set<String>> = mapOf("ai" to REFUSED_AI_PREFS, "sync" to REFUSED_SYNC_PREFS)
+    val REFUSED_UNDER: Map<String, Set<String>> = mapOf("ai" to REFUSED_AI_PREFS, "sync" to REFUSED_SYNC_PREFS, "lounge" to REFUSED_LOUNGE_PREFS)
 
     /**
      * Why a run on [providers] (the connections the work would use: the panel's and every agent's route) may not start under
@@ -142,7 +145,7 @@ object OperatorPatch {
         OperatorReach.REFUSED_UNDER.forEach { (parent, refused) ->
             val v = patch[parent] ?: return@forEach
             val hit = if (v is JsonObject) refused.firstOrNull { it in v } else refused.first()
-            if (hit != null) return "$parent.$hit is the person's alone: it names a program to run or an address a key is sent to."
+            if (hit != null) return "$parent.$hit is the person's alone: it names a program to run or an address a key or a passcode is given to."
         }
         return null
     }

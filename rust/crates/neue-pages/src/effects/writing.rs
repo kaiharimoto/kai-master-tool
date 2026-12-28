@@ -219,6 +219,17 @@ impl Effects {
         Ok(())
     }
 
+    /// The list changed as its file holds it now, never as it was read: a sync may have just brought what another device asked.
+    fn change_asked(&mut self, app: &App, change: impl FnOnce(&FxAsked) -> FxAsked) {
+        let kept = self.asked_now(app).and_then(|now| {
+            let next = change(&now);
+            if next == now { Ok(()) } else { self.keep_asked(app, next) }
+        });
+        if let Err(why) = kept {
+            self.problem = Some(why);
+        }
+    }
+
     fn canonical_all(app: &App, request: &FxRequest) -> FxRequest {
         let mut cards: Vec<i32> = Vec::new();
         for card in request.cards.iter().map(|c| canonical(app, *c)) {
@@ -283,21 +294,14 @@ impl Effects {
         let card = canonical(app, card);
         let asked = self.shelf.asked.of(card).is_some();
         let Some(a) = self.authoring.as_mut().filter(|a| a.session == session && asked) else { return };
-        let next = self.shelf.asked.spent(card, &a.meter.since(spent), a.price, a.model.as_deref());
-        if let Err(why) = self.keep_asked(app, next) {
-            self.problem = Some(why);
-        }
+        let (since, price, model) = (a.meter.since(spent), a.price, a.model.clone());
+        self.change_asked(app, |list| list.spent(card, &since, price, model.as_deref()));
     }
 
     /// `ended(session)`: that conversation's run is over: the cards it never reached stay asked for, marked not started.
     pub fn ended(&mut self, app: &App, session: &str) {
         let Some(a) = self.authoring.take_if(|a| a.session == session) else { return };
-        let next = self.shelf.asked.stopped(&a.request);
-        if next != self.shelf.asked
-            && let Err(why) = self.keep_asked(app, next)
-        {
-            self.problem = Some(why);
-        }
+        self.change_asked(app, |list| list.stopped(&a.request));
     }
 
     // ---- as the worlds see it ------------------------------------------------------------------------------------------
@@ -325,12 +329,7 @@ impl Effects {
         }
         let own = canonical(app, card);
         if by == AI && self.shelf.asked.of(own).is_some() {
-            let next = self.shelf.asked.started(own);
-            if next != self.shelf.asked
-                && let Err(why) = self.keep_asked(app, next)
-            {
-                self.problem = Some(why);
-            }
+            self.change_asked(app, |list| list.started(own));
         }
         let ticket = self.compile(app, card);
         self.waits_for(rel, by, ticket);

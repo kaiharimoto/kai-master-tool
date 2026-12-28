@@ -29,8 +29,9 @@ import org.w3c.files.get
 val origin: String get() = window.location.origin
 
 /** The Lounge's socket to kai's computer: what it hears decoded, what is sent encoded. */
-class LoungeSocket(onOpen: () -> Unit, private val onHear: (LoungeWire) -> Unit, onClose: (code: Int, why: String) -> Unit) {
+class LoungeSocket(onOpen: () -> Unit, private val onHear: (LoungeWire) -> Unit, private val onClose: (code: Int, why: String) -> Unit) {
     private val ws: WebSocket
+    private var over = false
 
     init {
         val scheme = if (window.location.protocol == "https:") "wss" else "ws"
@@ -39,11 +40,24 @@ class LoungeSocket(onOpen: () -> Unit, private val onHear: (LoungeWire) -> Unit,
         ws.onmessage = { event: MessageEvent ->
             event.data?.toString()?.let(LoungeCodec::decode)?.let(onHear)
         }
-        ws.onclose = { event -> onClose((event as? CloseEvent)?.code?.toInt() ?: 0, "The connection to kai's computer closed") }
+        ws.onclose = { event -> ends((event as? CloseEvent)?.code?.toInt() ?: 0) }
     }
 
     fun send(w: LoungeWire) {
         if (ws.readyState == WebSocket.OPEN) ws.send(LoungeCodec.encode(w))
+    }
+
+    /** Said once, whoever finds out first. */
+    private fun ends(code: Int) {
+        if (over) return
+        over = true
+        onClose(code, "The connection to kai's computer closed")
+    }
+
+    /** It carries nothing any more, though the browser has not said so. */
+    fun lost() {
+        ends(0)
+        ws.close()
     }
 
     fun close() = ws.close()

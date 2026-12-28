@@ -141,7 +141,7 @@ fn the_name_and_the_notes_are_written_where_they_stand_and_kept_as_they_are_type
     assert!(window.web().notes.ends_with("full of Saddles.\nBring dice."), "{}", window.web().notes);
     // Escape lets go of the field and nothing else.
     window.key("escape");
-    let kept = neue_store::prefs::webs(window.hands.app.library.as_ref().expect("a library")).expect("read").value;
+    let kept = neue_store::prefs::webs(window.hands.app.library.as_deref().expect("a library")).expect("read").value;
     assert!(kept.webs[0].notes.ends_with("Bring dice."), "written as it is let go of");
     window.typed("x");
     assert!(window.web().notes.ends_with("dice."));
@@ -149,7 +149,7 @@ fn the_name_and_the_notes_are_written_where_they_stand_and_kept_as_they_are_type
     window.click("format:notes");
     window.typed(" And water.");
     window.go(PageId::Decks);
-    let kept = neue_store::prefs::webs(window.hands.app.library.as_ref().expect("a library")).expect("read").value;
+    let kept = neue_store::prefs::webs(window.hands.app.library.as_deref().expect("a library")).expect("read").value;
     assert!(kept.webs[0].notes.ends_with("And water."), "written as the page is left");
     window.go(PageId::Format);
     // And a press elsewhere.
@@ -158,7 +158,7 @@ fn the_name_and_the_notes_are_written_where_they_stand_and_kept_as_they_are_type
     window.typed("x");
     assert_eq!(window.web().name, "Winter Regional 2027");
     // Kept: another app over the same library reads them.
-    let library = window.hands.app.library.as_ref().expect("a library");
+    let library = window.hands.app.library.as_deref().expect("a library");
     let kept = neue_store::prefs::webs(library).expect("read").value;
     assert_eq!(kept.webs[0].name, "Winter Regional 2027");
     assert!(kept.webs[0].updated_at_epoch_ms > 0);
@@ -276,7 +276,7 @@ fn a_deck_is_copied_out_and_removing_one_asks_first() {
     // What is written on it goes along.
     let mut noted = window.deck(&id);
     noted.entry.notes = "Mulligan nothing.".into();
-    decks::put(window.hands.app.library.as_ref().expect("a library"), &noted).expect("kept");
+    decks::put(window.hands.app.library.as_deref().expect("a library"), &noted).expect("kept");
     webs::reread(&mut window.hands.app);
     window.settled();
     window.right_click(&tile(&window, 1));

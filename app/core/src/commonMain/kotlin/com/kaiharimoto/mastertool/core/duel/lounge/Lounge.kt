@@ -189,9 +189,20 @@ object LoungeRules {
 
     /** [raw] as a nickname, or null when it cannot be one: letters, digits, spaces and `_ - .`, at most [NICK_MAX]. */
     fun nick(raw: String): String? {
-        val n = raw.trim().replace(Regex("\\s+"), " ")
+        val n = LoungeWords.plain(raw)
         if (n.isEmpty() || n.length > NICK_MAX) return null
         return n.takeIf { it.all { c -> c.isLetterOrDigit() || c == ' ' || c == '_' || c == '-' || c == '.' } }
+    }
+
+    /**
+     * The name a guest known here comes back under: [raw], unless it is one that was let through before and is not now, the
+     * table's own or one that shows nothing. That one has a number after it, so nobody loses their seat or their decks by it.
+     */
+    fun again(l: Lounge, id: String, raw: String): String {
+        val shown = LoungeWords.plain(raw)
+        if (shown.isNotEmpty() && !shown.equals(LoungeWords.TABLE, ignoreCase = true)) return raw
+        val base = shown.ifEmpty { "Guest" }
+        return (2..MAX_MEMBERS + 1).map { "$base $it" }.first { name -> l.members.none { it.id != id && it.nick.equals(name, ignoreCase = true) } }
     }
 
     fun apply(l: Lounge, ask: LoungeAsk): LoungeResult = when (val r = step(l, ask)) {
@@ -261,6 +272,8 @@ object LoungeRules {
 
     private fun join(l: Lounge, a: LoungeAsk.Join): LoungeResult {
         val nick = nick(a.nick) ?: return no("A nickname is up to $NICK_MAX letters, digits, spaces, _ - or .")
+        // Its lines stand in a room's log beside everyone's, told apart by their name.
+        if (nick.equals(LoungeWords.TABLE, ignoreCase = true)) return no("That name is the table's own: choose another")
         val taken = l.members.any { it.id != a.id && it.nick.equals(nick, ignoreCase = true) }
         if (taken) return no("Someone here is already called $nick")
         val back = l.member(a.id)
@@ -298,7 +311,7 @@ object LoungeRules {
 
     private fun create(l: Lounge, a: LoungeAsk.Create): LoungeResult {
         l.member(a.by) ?: return no("Join the Lounge first")
-        val name = a.name.trim().replace(Regex("\\s+"), " ")
+        val name = LoungeWords.plain(a.name)
         if (name.isEmpty() || name.length > ROOM_NAME_MAX) return no("A room's name is up to $ROOM_NAME_MAX characters")
         if (l.rooms.size >= MAX_ROOMS) return no("There are already $MAX_ROOMS rooms; close one first")
         if (l.rooms.any { it.id == a.roomId }) return no("That room already exists")
@@ -381,6 +394,8 @@ object LoungeRules {
         val s = r.seats[a.seat]
         if (!a.on) {
             if (!s.ai) return ok(l)
+            if (r.playing) return no("A duel is on: Ai stands up after it")
+            if (r.siding && !m.host && s.aiDeckOf != m.id && r.seated(m.id) == null) return no("A match is on: its players, or whoever sat Ai down, stand it up")
             return ok(l.withRoom(r.copy(seats = r.seats.mapIndexed { k, x -> if (k == a.seat) Seat() else x })))
         }
         if (!r.ai) return no("Ai is not on in this room: kai turns it on")

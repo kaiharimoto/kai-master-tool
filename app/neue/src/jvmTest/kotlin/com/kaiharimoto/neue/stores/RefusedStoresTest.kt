@@ -53,6 +53,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import java.io.File
 import java.io.IOException
 import java.lang.reflect.InvocationTargetException
+import java.lang.reflect.Method
 import java.nio.file.Files
 import kotlin.coroutines.intrinsics.suspendCoroutineUninterceptedOrReturn
 import kotlin.test.AfterTest
@@ -90,7 +91,9 @@ class RefusedStoresTest {
     /** [on]'s own [name], private or suspending as it may be. */
     private suspend fun call(on: Any, name: String, vararg given: Any?): Any? {
         val all = on.javaClass.declaredMethods.filter { it.name.substringBefore('$') == name && !it.isSynthetic }
-        val m = all.firstOrNull { it.parameterCount == given.size || it.parameterCount == given.size + 1 && it.parameterTypes.last().simpleName == "Continuation" }
+        // A function inside it is compiled beside it under its name, and may take as many: what is given says which is meant.
+        fun takes(m: Method) = given.withIndex().all { (i, v) -> v == null || m.parameterTypes[i].kotlin.javaObjectType.isInstance(v) }
+        val m = all.firstOrNull { (it.parameterCount == given.size || it.parameterCount == given.size + 1 && it.parameterTypes.last().simpleName == "Continuation") && takes(it) }
             ?: error("${on.javaClass.simpleName} has no $name of ${given.size}")
         m.isAccessible = true
         return try {

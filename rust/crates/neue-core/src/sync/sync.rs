@@ -14,6 +14,7 @@ use std::rc::Rc;
 use super::guide_history::GuideHistory;
 use super::hash_order::HashOrdered;
 use super::sha256;
+use super::taken::Was;
 use crate::ai::crew::schedules;
 use crate::ai::feedback;
 use crate::ai::predict::predictions;
@@ -139,6 +140,8 @@ pub fn encode<T: kotlinx::Typed>(of: &T) -> Result<String, Failure> {
 pub enum SyncError {
     /// `SyncException`: worded for the person.
     Said(String),
+    /// `SyncException(message, waitMs = …)`: the same, of a server that is busy, and how long it asked to be left alone.
+    Busy(String, Option<i64>),
     /// Anything else Kotlin would have thrown there.
     Fault(String),
 }
@@ -152,7 +155,7 @@ impl SyncError {
 
 impl fmt::Display for SyncError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let (Self::Said(what) | Self::Fault(what)) = self;
+        let (Self::Said(what) | Self::Busy(what, _) | Self::Fault(what)) = self;
         f.write_str(what)
     }
 }
@@ -228,6 +231,18 @@ pub trait SyncStore {
     ///
     /// The file could not be written.
     fn write(&self, name: &str, bytes: &[u8]) -> Result<(), SyncError>;
+
+    /// `near`: whether [`SyncStore::ahead`] is any help, and a file is read here at no cost: a folder on this computer.
+    fn near(&self) -> bool {
+        false
+    }
+
+    /// `ahead(files)`: what is about to be written, by name, for a store on this computer to write beside its places and wait for
+    /// together. Only a help: each is still [`SyncStore::write`]'s to put in its place, and to say what went wrong.
+    fn ahead(&self, _files: Vec<(String, Vec<u8>)>) {}
+
+    /// Everything written has its name on the disk, before a list says it is there: a folder's to wait for.
+    fn settle(&self) {}
 
     /// `delete(name)`.
     ///
@@ -351,9 +366,36 @@ pub trait SyncLocal {
         Ok(false)
     }
 
-    /// `path` is here as `version`, which another device published: agreed, whatever becomes of the rest of this sync. Not
+    /// `path` is here as `version`, or gone, which another device published: agreed, whatever becomes of the rest of this sync. Not
     /// Kotlin's, which agrees nothing of a sync that ends early (`docs/rust/BUGS.md`, B551). A guide is not told of.
     fn took(&self, _path: &str, _version: &Version) {}
+
+    /// `coming(files)`: what is about to be [`SyncLocal::apply`]'d, by path: a help as [`SyncStore::ahead`] is. Answers those that are
+    /// in their place already, before their turn: they came, whatever becomes of the rest of this sync ([`SyncLocal::took`]).
+    fn coming(&self, _files: Vec<(String, Vec<u8>)>) -> Vec<String> {
+        Vec::new()
+    }
+
+    /// Everything applied so far has its name on the disk, and only then is what [`SyncLocal::took`] said written down.
+    fn settle(&self) {}
+
+    /// `path` is about to be deleted here, as `version` says, which another device published: [`Self::took`], but on the disk before the
+    /// file goes. Gone with nothing said, it would be taken for deleted by this device, and what another made of it before with it (B907).
+    /// `was` is what is about to go. Once it is gone [`Self::took`] is told too.
+    ///
+    /// # Errors
+    ///
+    /// It could not be written down: it is not deleted.
+    fn deletes(&self, path: &str, version: &Version, _was: Option<Was>) -> Result<(), SyncError> {
+        self.took(path, version);
+        Ok(())
+    }
+
+    /// `undone(items, snapshot)`: what was agreed, `items`, but for the deletions that [`Self::deletes`] was told of and that a sync that
+    /// ended there did not do: what was to go is in `snapshot` as it was ([`super::taken::stands`], B1285).
+    fn undone(&self, items: &Map<String, Version>, _snapshot: &HashMap<String, LocalItem>) -> Map<String, Version> {
+        items.clone()
+    }
 
     /// This device's list is about to be put into the store, saying `at`. Written down, and let go once what was agreed is saved, it
     /// tells a sync that ended in between from a device put back to an older copy of itself: [`Self::published`] knows only the

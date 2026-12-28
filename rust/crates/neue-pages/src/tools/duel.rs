@@ -49,6 +49,7 @@ use neue_profile::DataRoot;
 use super::decks::stored;
 use super::{Answer, Desk, Group, Reply, duel_words, ladder};
 use crate::effects;
+use crate::free_id;
 use crate::library::{civil, now};
 use crate::pages::duel::Duels;
 use crate::pages::duel::setup;
@@ -439,7 +440,7 @@ fn opponent(app: &mut App, i: &Object) -> Said {
         duels(app, |d, _| d.ai.opponent = None);
         return Ok(Answer::ok("Forgotten: the search guesses from the field again.", "Forgot the opponent's deck"));
     }
-    let library = app.library.as_ref().and_then(|l| neue_store::decks::all(l).ok()).unwrap_or_default();
+    let library = app.library.as_deref().and_then(|l| neue_store::decks::all(l).ok()).unwrap_or_default();
     let listed = || {
         let one = |d: &neue_store::decks::StoredDeck| format!("{} ({})", d.entry.name, d.entry.id);
         format!(" The library: {}", library.iter().map(one).collect::<Vec<_>>().join("; "))
@@ -637,7 +638,7 @@ fn into_the_past(d: &mut Duels, app: &App, at: &str, ops: &[String], seat: i32) 
     let before = g.state_at(index)?;
     let actions: Vec<DuelAction> = {
         let pool = d.pool(app);
-        let with = Playing { catalog: &pool, secret: g.header.seed, shortcuts: None, guess: None };
+        let with = Playing { catalog: &pool, secret: g.header.seed, shortcuts: None, guess: None, over: true };
         let plan = combos::plan(&before, seat, ops, with)?;
         if let Some(why) = plan.problem {
             return fail(format!("Nothing was put in. {why}"));
@@ -686,20 +687,15 @@ fn peek(d: &mut Duels, app: &App, i: &Object, ai: &str) -> Said {
     let Some(reason) = trimmed(i, "reason") else { return fail("Say why you need to look.") };
     let count = usize::try_from(tool_spec::int(i, "count").unwrap_or(1).clamp(1, 10)).unwrap_or(1);
     let (s, pool) = (&g.state, d.pool(app));
-    let names = |uids: &[i32]| {
-        let one = |uid: &i32| s.card(*uid).map(|c| format!("#{uid} {}", name_of(&pool, c)));
-        let all = uids.iter().filter_map(one).collect::<Vec<_>>().join(", ");
-        if all.is_empty() { "nothing".to_string() } else { all }
-    };
     let whose = words::possessive(&words::seat_name(s, them));
     let side = |seat: i32| usize::try_from(seat).ok().and_then(|i| s.seats.get(i));
-    let top = |seat: i32| side(seat).map(|of| names(&of.deck[..count.min(of.deck.len())])).unwrap_or_default();
-    let (what, seen) = match string(i, "what") {
-        Some("their_hand") => (format!("{whose} hand"), side(them).map(|of| names(&of.hand)).unwrap_or_default()),
+    let top = |seat: i32| side(seat).map(|of| of.deck[..count.min(of.deck.len())].to_vec()).unwrap_or_default();
+    let (what, uids) = match string(i, "what") {
+        Some("their_hand") => (format!("{whose} hand"), side(them).map(|of| of.hand.to_vec()).unwrap_or_default()),
         Some("their_set") => {
             let down = |uid: &i32| s.card(*uid).is_some_and(|c| c.controller == them && !c.face_up());
             let cards: Vec<i32> = s.on_field().into_iter().filter(down).collect();
-            (format!("{whose} set cards"), names(&cards))
+            (format!("{whose} set cards"), cards)
         }
         Some("their_deck_top") => (format!("the top {count} of {whose} deck"), top(them)),
         Some("my_deck_top") => (format!("the top {count} of its own deck"), top(seat)),
@@ -709,7 +705,15 @@ fn peek(d: &mut Duels, app: &App, i: &Object, ai: &str) -> Said {
     let said = secrets::redact(reason, s, them, seat, &pool).text;
     let note = format!("{ai} looked at {what}: {said}");
     drop(pool);
-    d.as_ai(true, |d| d.act(app, &[duel_words::note(&note, seat)], Some(seat)));
+    let seen = match d.looks(app, &note, seat, |s| {
+        uids.iter().filter_map(|uid| Some((*uid, s.card(*uid)?.clone()))).collect::<Vec<_>>()
+    }) {
+        Ok(seen) => seen,
+        Err(why) => return fail(why),
+    };
+    let pool = d.pool(app);
+    let seen = seen.iter().map(|(uid, c)| format!("#{uid} {}", name_of(&pool, c))).collect::<Vec<_>>().join(", ");
+    let seen = if seen.is_empty() { "nothing" } else { &seen };
     Ok(Answer::ok(
         format!("You see {what}: {seen}. (Written in the log: \u{201c}{note}\u{201d}.)"),
         format!("Peeked at {what}"),
@@ -852,10 +856,10 @@ fn save(d: &Duels, deck: &str, book: &ComboBook, i: &Object) -> Said {
         return fail("Name cards in a combo's steps, not #uids: uids change with every shuffle.");
     }
     let at = now();
-    let id = string(i, "combo_id").map_or_else(|| format!("c{at}"), String::from);
+    let given = string(i, "combo_id");
     let name = string(i, "name").unwrap_or("Combo").to_string();
     let c = Combo {
-        id: id.clone(),
+        id: given.unwrap_or_default().to_string(),
         name: name.clone(),
         deck_id: Some(deck.to_string()),
         needs: tool_spec::strings(i, "needs"),
@@ -863,6 +867,8 @@ fn save(d: &Duels, deck: &str, book: &ComboBook, i: &Object) -> Said {
         notes: string(i, "notes").unwrap_or_default().to_string(),
         created: at,
     };
+    let c = if given.is_some() { c } else { free_id::combo(book, c) };
+    let id = c.id.clone();
     put(d, deck, book, c)?;
     Ok(Answer::ok(format!("Kept \u{201c}{name}\u{201d} (id {id}) with the deck."), "Kept a combo"))
 }
@@ -886,15 +892,18 @@ fn record(d: &Duels, app: &App, seat: i32, (deck, book): (&str, &ComboBook), i: 
     }
     let needs = combo_recorder::needs(&start, seat, &span, &pool)?;
     let at = now();
-    let (id, name) = (format!("c{at}"), string(i, "name").unwrap_or("Recorded line").to_string());
+    let name = string(i, "name").unwrap_or("Recorded line").to_string();
+    let notes = string(i, "notes").unwrap_or_default().to_string();
+    let c = Combo { id: String::new(), name, deck_id: Some(deck.to_string()), needs, steps, notes, created: at };
+    let c = free_id::combo(book, c);
+    let Combo { id, name, needs, steps, .. } = &c;
     let said = format!(
         "Recorded \u{201c}{name}\u{201d} (id {id}): needs {}; {} steps:\n{}",
         needs.join(", "),
         steps.len(),
         steps.join("\n")
     );
-    let notes = string(i, "notes").unwrap_or_default().to_string();
-    put(d, deck, book, Combo { id, name, deck_id: Some(deck.to_string()), needs, steps, notes, created: at })?;
+    put(d, deck, book, c)?;
     Ok(Answer::ok(said, "Recorded a combo"))
 }
 

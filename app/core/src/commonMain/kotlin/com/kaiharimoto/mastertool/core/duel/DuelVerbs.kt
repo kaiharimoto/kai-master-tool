@@ -339,6 +339,12 @@ object DuelVerbs {
         }
     }
 
+    /** The card in a seat's own Field Zone, sent to its owner's GY as another takes its place; null for any other zone, and where none is there. */
+    fun replaced(s: DuelState, seat: Int, z: Place.Zone): DuelAction? {
+        val there = (if (z.kind == ZoneKind.FIELD && z.seat == seat) s.at(z) else null) ?: return null
+        return DuelAction.Move(there, Place.Pile(s.cards.getValue(there).owner, PileKind.GY), how = "send")
+    }
+
     /**
      * The actions [verb] on [uid] comes to. [zone], when given, is where it goes (a key's number, the
      * zone under the pointer); otherwise the free zone nearest the middle. [host] is the card an
@@ -360,11 +366,25 @@ object DuelVerbs {
         effect: String? = null,
         /** For [DuelVerb.SHORTCUT]: who answers the engine's choices; by default the first one cancels. */
         chooser: Chooser = Chooser { Chooser.CANCEL },
+        /**
+         * A Field Spell goes over the seat's own, which goes to its owner's GY, as the rules have it (B1192). Asked for by a
+         * person's own hand and by Ai's typed moves; the app's players and a match are refused as ever.
+         */
+        over: Boolean = false,
     ): VerbResult {
         val card = s.cards[uid] ?: return VerbResult.no("No such card")
         val from = s.placeOf(uid) ?: return VerbResult.no("That card has left the duel")
         val kind = kindOf(card, catalog)
         val v = if (verb == DuelVerb.DEFAULT) default(s, seat, uid, catalog) else verb
+        if (over && kind == CardKind.FIELD_SPELL && from !is Place.Zone && v in setOf(DuelVerb.SUMMON, DuelVerb.SPECIAL, DuelVerb.SET, DuelVerb.ACTIVATE, DuelVerb.PLACE, DuelVerb.MOVE)) {
+            val first = replaced(s, seat, zone ?: Place.Zone(seat, ZoneKind.FIELD))
+            val next = first?.let { (DuelRules.apply(s, it, seat) as? Outcome.Ok)?.state }
+            if (first != null && next != null) {
+                // The one there gone first, the verb is made on the table that leaves.
+                val r = actions(next, seat, uid, v, catalog, zone, host, direct, shortcuts, effect, chooser)
+                if (r.actions.any { it is DuelAction.Move && it.uid == uid && (it.to as? Place.Zone)?.kind == ZoneKind.FIELD }) return r.copy(actions = listOf(first) + r.actions)
+            }
+        }
         val owner = card.owner
         fun move(to: Place, pos: CardPosition? = null, how: String? = null) = DuelAction.Move(uid, to, pos, how)
         fun into(k: ZoneKind, preferEmz: Boolean = false): Place.Zone? = zone?.takeIf { it.kind == k || (k == ZoneKind.MONSTER && it.kind == ZoneKind.EMZ) }

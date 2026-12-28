@@ -28,6 +28,7 @@ pub mod pool;
 pub mod prefs;
 pub mod schema;
 pub mod secrets;
+pub mod shelf;
 pub mod start;
 pub mod tree_place;
 pub mod trial;
@@ -110,6 +111,15 @@ pub fn changes(library: &Database) -> u64 {
     library.total_changes()
 }
 
+/// What is told as written is on the disk, through whichever connection it was written.
+fn done_is_done(library: &Database) -> rusqlite::Result<()> {
+    // On a Mac a file waited for may still be in the drive's own memory, which a power cut empties. Elsewhere this changes nothing.
+    library.pragma_update(None, "fullfsync", true)?;
+    // Done is done: the folder is waited for too once the journal is gone from it. A disk that keeps names in no order, as an Android
+    // phone's, else has it back after a power cut and plays it, and decks that sync has written down as here are gone from the library.
+    library.pragma_update(None, "synchronous", "EXTRA")
+}
+
 /// Opens the preview's database in `root`, made or brought up to [`schema::VERSION`].
 ///
 /// # Errors
@@ -118,8 +128,7 @@ pub fn changes(library: &Database) -> u64 {
 pub fn open(root: &DataRoot) -> Result<Connection, OpenError> {
     let path = root.file_path(file(root)).map_err(OpenError::Wall)?;
     let mut connection = Connection::open(path)?;
-    // On a Mac a file waited for may still be in the drive's own memory, which a power cut empties. Elsewhere this changes nothing.
-    connection.pragma_update(None, "fullfsync", true)?;
+    done_is_done(&connection)?;
     if root.taken() && schema::version(&connection)? == 0 {
         // Made here, and so never the Kotlin app's that was away ([`start::Began::Gone`]).
         connection.pragma_update(None, "application_id", start::OURS)?;
@@ -129,13 +138,13 @@ pub fn open(root: &DataRoot) -> Result<Connection, OpenError> {
 }
 
 /// Whether `library` can write no more because its file is gone: its drive went away, or another file was put in its place. Not
-/// while it is refused for something else (a full disk, another program at it).
+/// while it is refused for something else (a full disk, another program at it, which is not waited for).
 #[must_use]
 pub fn gone(library: &Database) -> bool {
     use rusqlite::ErrorCode::{CannotOpen, SystemIoFailure};
     /// `SQLITE_READONLY_DBMOVED`.
     const MOVED: i32 = 1032;
-    let Err(rusqlite::Error::SqliteFailure(why, _)) = can_write(library) else { return false };
+    let Err(rusqlite::Error::SqliteFailure(why, _)) = shelf::at_once(library, can_write) else { return false };
     why.extended_code == MOVED || matches!(why.code, SystemIoFailure | CannotOpen)
 }
 
@@ -160,6 +169,7 @@ pub fn stands(root: &DataRoot) -> bool {
 pub fn again(root: &DataRoot) -> Option<Database> {
     let flags = OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX;
     let now = Connection::open_with_flags(root.file_path(file(root)).ok()?, flags).ok()?;
+    done_is_done(&now).ok()?;
     (schema::version(&now).ok()? == schema::VERSION && can_write(&now).is_ok()).then_some(now)
 }
 
@@ -186,6 +196,25 @@ pub struct Print {
 pub fn print(root: &DataRoot) -> Option<Print> {
     let (head, length) = head(root)?;
     Some(Print { written: [head[24], head[25], head[26], head[27]], length })
+}
+
+/// The library as this window last saw it: how often it had written to it, how often others had, and its file then.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Seen {
+    /// How often this connection had.
+    pub own: u64,
+    /// How often others had.
+    pub others: Option<i64>,
+    /// The file.
+    pub print: Print,
+}
+
+/// The library as it stands now; none where its file cannot be read.
+#[must_use]
+pub fn seen(root: &DataRoot, library: &Database) -> Option<Seen> {
+    let (own, others) = (changes(library), others(library));
+    others?;
+    Some(Seen { own, others, print: print(root)? })
 }
 
 /// How often the file `library` is open on was written by others, as a number that moves; none where it cannot be read.

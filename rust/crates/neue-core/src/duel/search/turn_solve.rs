@@ -47,7 +47,7 @@ pub fn refusal(game: &DuelGame, seat: i32) -> Option<String> {
     let s = &game.state;
     if s.conceded.is_some() || s.seats.iter().any(|x| x.lp <= 0) {
         Some("The duel is over.".to_string())
-    } else if s.active != seat {
+    } else if s.active != seat || s.seat(seat).is_err() {
         Some("It is not that seat's turn: a turn is solved by the player whose turn it is.".to_string())
     } else if s.phase != DuelPhase::Main1 && s.phase != DuelPhase::Main2 {
         Some(format!("A turn is solved from a Main Phase: it is the {} Phase.", phase_label(s.phase)))

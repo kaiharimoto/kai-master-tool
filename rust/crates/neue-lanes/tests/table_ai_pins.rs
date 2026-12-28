@@ -185,8 +185,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
         "neue_pages::pages::duel::at_table::mind (whose answer ends)",
         "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/NeueHolders.kt",
         &[
-            "val answers = d.aiSession?.let { id -> ai.running && ai.session?.let { it.id == id && it.mode == AiSession.MODE_DUEL } == true } == true",
-            "if (answers) ai.stop()",
+            "d.aiSession?.let { id -> if (ai.running && ai.session?.let { it.id == id && it.mode == AiSession.MODE_DUEL } == true) ai.stop() }",
         ],
     ),
     (

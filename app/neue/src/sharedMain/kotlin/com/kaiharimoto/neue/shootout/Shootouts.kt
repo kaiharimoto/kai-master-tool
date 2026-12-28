@@ -2,6 +2,7 @@ package com.kaiharimoto.neue.shootout
 
 import com.kaiharimoto.mastertool.core.files.writeWhole
 import com.kaiharimoto.mastertool.core.shootout.bench.ShootoutPatterns
+import com.kaiharimoto.neue.ai.notedByHand
 import com.kaiharimoto.neue.ai.AiCodeTools
 import com.kaiharimoto.mastertool.core.async.Background
 import com.kaiharimoto.mastertool.core.shootout.model.Estimate
@@ -22,6 +23,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Rect
 import com.kaiharimoto.mastertool.core.ai.AiSession
+import com.kaiharimoto.mastertool.core.ai.memory.MemoryDoc
 import com.kaiharimoto.mastertool.core.ai.memory.MemoryWrite
 import com.kaiharimoto.mastertool.core.data.StoredDeck
 import com.kaiharimoto.mastertool.core.deck.DeckGroups
@@ -827,37 +829,45 @@ class Shootouts(internal val dataDir: File, private val h: NeueHolders) {
 
     /** One of the rubric's entries taken out by the person. */
     fun removeRubricEntry(entry: String) {
-        val t = rubricTarget() ?: return
-        val doc = Rubric.read(rubricText, t.deckName, t.opponentName)
-        val next = doc.copy(entries = doc.entries.filter { it != entry })
-        writeRubric(t, next.render())
+        changeRubric { doc -> doc.copy(entries = doc.entries.filter { it != entry }) }
     }
 
     /** A recurring note offered for the rubric, taken: the person's own words, an entry. */
     fun addRubricEntry(entry: String) {
-        val t = rubricTarget() ?: return
-        when (val w = Rubric.add(Rubric.read(rubricText, t.deckName, t.opponentName), entry)) {
-            is MemoryWrite.Done -> writeRubric(t, w.doc.render())
-            is MemoryWrite.Refused -> h.neue.note = Note(w.message)
+        changeRubric { doc ->
+            when (val w = Rubric.add(doc, entry)) {
+                is MemoryWrite.Done -> w.doc
+                is MemoryWrite.Refused -> null.also { h.neue.note = Note(w.message) }
+            }
         }
     }
 
-    private fun writeRubric(t: RubricTarget, text: String) {
-        rubricText = text
-        rubricAt = h.deps.now()
+    /** [change] made on the rubric as it is on the disk now, whoever wrote in it since the page read it (B1345); null leaves it. */
+    private fun changeRubric(change: (MemoryDoc) -> MemoryDoc?) {
+        val t = rubricTarget() ?: return
         scope.launch {
             writing.withLock {
-                withContext(Dispatchers.IO) {
-                    // Written whole, then put in place, as the trials are: sync never reads half a rubric.
-                    File(dataDir, ShootoutPaths.rubric(t.deck, t.opponent)).writeWhole(text)
+                val f = File(dataDir, ShootoutPaths.rubric(t.deck, t.opponent))
+                val now = withContext(Dispatchers.IO) { if (f.isFile) f.readText() else null }
+                val text = change(Rubric.read(now, t.deckName, t.opponentName))?.render() ?: return@withLock
+                // Written whole, then put in place, as the trials are: sync never reads half a rubric.
+                withContext(Dispatchers.IO) { f.writeWhole(text) }
+                // The person's own, whatever an interview about it writes beside it: its review never takes this back (B1350).
+                if (interviewing?.let(::reviewPath) == reviewPath(t)) h.ai.notedByHand(reviewPath(t), now, text)
+                if (rubricTarget() == t) {
+                    rubricText = text
+                    rubricAt = h.deps.now()
                 }
             }
         }
     }
 
-    /** [passcode]'s group, as the bench numbers the deck's roles; null for a card it does not hold. */
+    /** Whether the deck has groups, of its own or Ai's: the bench gives one that has none a single role, which says nothing (B1151). */
+    val grouped: Boolean get() = bench?.let { it.roleNames != listOf(Bench.ALL_CARDS) } == true
+
+    /** [passcode]'s group, as the bench numbers the deck's roles; null for a card it does not hold, and in a deck with no groups. */
     fun roleOf(passcode: Int): String? {
-        val b = bench ?: return null
+        val b = bench?.takeIf { grouped } ?: return null
         val i = b.own.indexOf(b.canonical(passcode)).takeIf { it >= 0 } ?: return null
         return b.roleNames.getOrNull(b.spec.roles.getOrNull(i) ?: return null)
     }
@@ -1056,9 +1066,24 @@ class Shootouts(internal val dataDir: File, private val h: NeueHolders) {
         rewrite("The hand could not be erased", after = {
             val e = gone ?: return@rewrite
             h.neue.note = Note("Hand erased.", action = "Undo", lastsMs = 10_000) {
-                rewrite("The hand could not be put back") { it.restored(e) }
+                val failed = "The hand could not be put back"
+                val now = log
+                if (now != null && now.deck == e.log.deck && now.opponent == e.log.opponent) rewrite(failed) { it.restored(e) } else backInItsFile(failed, e)
             }
         }) { l -> l.erased(setOf(t.id)).also { gone = it }.log }
+    }
+
+    /** What was erased of hands the page is on no more put back among them, where they are kept: never among another deck's (B1316). */
+    private fun backInItsFile(failed: String, e: Erasure) {
+        val path = ShootoutPaths.file(e.log.deck, e.log.opponent)
+        scope.launch {
+            try {
+                val there = withContext(Dispatchers.IO) { handsIn(File(dataDir, path)) } ?: return@launch
+                write(path, there.restored(e), there)
+            } catch (why: Exception) {
+                h.neue.note = Note("$failed: ${why.message ?: why::class.simpleName}")
+            }
+        }
     }
 
     /**

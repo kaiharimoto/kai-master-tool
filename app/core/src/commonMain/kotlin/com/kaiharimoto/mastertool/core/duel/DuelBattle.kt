@@ -89,6 +89,40 @@ object DuelBattle {
         return outcome(s, attack, catalog)?.takeUnless { it.nothing }
     }
 
+    /**
+     * The attack whose arrow stands on the table (B1077): the one declared last, until its battle is applied — life points
+     * lost, or a monster gone by battle — or the Battle Phase ends. What an effect takes ([DuelEntry.fx]) is no battle.
+     * That it has attacked stays in [DuelState.attacks].
+     */
+    fun arrow(game: DuelGame): Attack? {
+        val s = game.state
+        if (s.phase != DuelPhase.BATTLE) return null
+        for (i in game.cursor - 1 downTo 0) {
+            val e = game.entries[i]
+            when (val a = e.action) {
+                is DuelAction.Attack -> return s.attacks.lastOrNull()?.takeIf { it.attacker == a.attacker && it.target == a.target }
+                is DuelAction.Lp -> if (e.fx == null && (a.delta < 0 || a.set != null)) return null
+                is DuelAction.Move -> if (a.how == HOW) return null
+                is DuelAction.Phase -> return null
+                else -> Unit
+            }
+        }
+        return null
+    }
+
+    /**
+     * [arrow] where there is no log to read, at a guest's table: from the one that stood ([was]) and the table [before] and
+     * [now]. Coming to a table in the middle of a turn, none: whether the last
+     * battle was applied is not told there, and a question that still waits names its attack.
+     */
+    fun arrow(before: DuelState?, now: DuelState, was: Attack?): Attack? {
+        val last = now.attacks.lastOrNull()?.takeIf { now.phase == DuelPhase.BATTLE } ?: return null
+        if (before == null) return null
+        if (now.attacks.size > before.attacks.size || before.turn != now.turn) return last
+        val hurt = now.seats.indices.any { i -> now.seats[i].lp < (before.seats.getOrNull(i)?.lp ?: 0) }
+        return last.takeIf { !hurt && was != null && it.attacker == was.attacker }
+    }
+
     /** The outcome as moves, one group: the life points, then each monster destroyed to its owner's GY. */
     fun actions(s: DuelState, o: BattleOutcome): List<DuelAction> = buildList {
         if (o.damaged != null && o.damage > 0) add(DuelAction.Lp(o.damaged, delta = -o.damage))

@@ -271,7 +271,7 @@ private fun VersusTrial(h: NeueHolders, phone: Boolean) {
         val theirs = v.theirShown(d)
         HandsBeside(
             h, ShootoutWords.situation(d.proposal.stratum, bench.opponentName), d, oneHand = theirs == null,
-            handsModifier = Modifier.swipeToAnswer(onHint = { hint = it }, onAnswer = v::answer),
+            handsModifier = { up -> Modifier.swipeToAnswer(onHint = { hint = it }, onAnswer = v::answer, up = up) },
             hands = {
                 HandsLying(h, v.myShown(d), theirs, v::drawMine, v::drawTheirs)
                 SwipeHint(hint, bench.alone)

@@ -104,7 +104,7 @@ internal object ParityOperatorDesk {
         """{"operator":{"keepRunning":true}}""", """{"operator":{"keepRunning":false,"on":false}}""", """{"operator":{"keepRunning":"true"}}""", """{"operator":{"keepRunning":null}}""", """{"operator":{"keepRunning":1}}""", """{"operator":{"on":false,"door":true}}""", """{"operator":{"port":1}}""", """{"operator":{"On":false}}""",
         """{"operator":{"on":false},"theme":"PAPER"}""", """{"theme":"PAPER"}""", """{"theme":null}""", """{"nothing":1}""", """{"deckZoom":1}""", """{"deckZoom":1.0e0}""", """{"deckZoom":"1.0"}""", """{"cardLists":[{"name":"L","ids":[1,2.0]}]}""", """{"cardLists":[{"name":"L"}]}""", """{"cardLists":{}}""", """{"cardLists":[{"name":"L","ids":[1,3]}]}""", """{"cardLists":[{"name":"L","ids":[2,2]}]}""", """{"cardLists":[{"name":"L","ids":[1,2,3]}]}""",
         """{"world":{}}""", """{"world":null}""", """{"mapperTrain":true}""", """{"lab":{"budget":9}}""", """{"lab":1,"world":1}""", """{"ai":{"connections":[]}}""", """{"ai":{"courseBrowser":"x"}}""", """{"ai":{"courseBrowser":"x","connections":[]}}""", """{"sync":{"webdavUser":"u","folder":"/x","webdavUrl":"u"}}""", """{"ai":{"effort":"high"}}""", """{"ai":{"effort":null,"name":"Bo"}}""", """{"ai":null}""", """{"ai":7}""", """{"ai":[]}""", """{"ai":{}}""",
-        """{"sync":{"service":"webdav"}}""", """{"sync":{"folder":"/x"}}""", """{"sync":{"webdavUrl":"u"}}""", """{"sync":{"webdavUser":"u"}}""", """{"sync":{"account":"u"}}""", """{"sync":{"auto":false}}""", """{"sync":{"deviceName":"Desk"}}""", """{"sync":null}""", """{"ai":{"tiers":{"write":"allow","outward":null}},"new":{"a":{"b":null,"c":[null]}}}""", "{}",
+        """{"lounge":{"address":"elsewhere.example"}}""", """{"lounge":{"port":47000}}""", """{"lounge":null}""", """{"sync":{"service":"webdav"}}""", """{"sync":{"folder":"/x"}}""", """{"sync":{"webdavUrl":"u"}}""", """{"sync":{"webdavUser":"u"}}""", """{"sync":{"account":"u"}}""", """{"sync":{"auto":false}}""", """{"sync":{"deviceName":"Desk"}}""", """{"sync":null}""", """{"ai":{"tiers":{"write":"allow","outward":null}},"new":{"a":{"b":null,"c":[null]}}}""", "{}",
         """{"nums":[1.0,2]}""", """{"nums":[1,3]}""", """{"nums":[3,2]}""", """{"nums":[1]}""", """{"deep":[[1.0],[2]]}""", """{"ai":{"nothing":1}}""", """{"ai":{"tiers":{"write":{"x":1}}}}""", """{"theme":{"a":1}}""", """{"cardLists":null,"theme":"INK"}""",
     )
 
@@ -169,7 +169,7 @@ internal object ParityOperatorDesk {
         listOf(emptyList(), listOf(null), listOf("codex"), listOf("claude-code", "anthropic"), listOf(null, "openai", "codex"), listOf("Codex"), listOf("nothing")).forEach { ps ->
             c.ask("shell", { put("providers", list(ps)) }, opt(OperatorReach.shellRefusal(ps, "This crew")))
         }
-        c.ask("fixed", {}, list(OperatorReach.REFUSED_AI_PREFS.toList(), OperatorReach.REFUSED_SYNC_PREFS.toList(), OperatorReach.PYTHON, OperatorPatch.OWN_WORDS, OperatorPrefsView.WITHHELD))
+        c.ask("fixed", {}, list(OperatorReach.REFUSED_AI_PREFS.toList(), OperatorReach.REFUSED_SYNC_PREFS.toList(), OperatorReach.REFUSED_LOUNGE_PREFS.toList(), OperatorReach.PYTHON, OperatorPatch.OWN_WORDS, OperatorPrefsView.WITHHELD))
         return lane("operator-reach", "operator: OperatorLock.reachOf, aiToolChanges, actionChanges, prefsChange, acts, LOOKS; OperatorReach; OperatorPatch; OperatorPrefsView", c)
     }
 

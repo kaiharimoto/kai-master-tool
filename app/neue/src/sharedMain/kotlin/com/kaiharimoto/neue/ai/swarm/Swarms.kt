@@ -15,6 +15,7 @@ import com.kaiharimoto.mastertool.core.ai.playbook.LineCheck
 import com.kaiharimoto.mastertool.core.ai.course.DbReplays
 import com.kaiharimoto.mastertool.core.ai.course.ReplayExam
 import com.kaiharimoto.mastertool.core.ai.crew.Claim
+import com.kaiharimoto.mastertool.core.ai.crew.CrewClock
 import com.kaiharimoto.mastertool.core.ai.crew.CrewEntry
 import com.kaiharimoto.mastertool.core.ai.crew.RunBudget
 import com.kaiharimoto.mastertool.core.ai.crew.RunProfile
@@ -63,6 +64,7 @@ import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.ai.AiLearn
 import com.kaiharimoto.neue.ai.AiState
 import com.kaiharimoto.neue.ai.crew.CrewRun
+import com.kaiharimoto.neue.ai.deckIsGone
 import com.kaiharimoto.neue.ai.playbookStored
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
@@ -70,7 +72,6 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
@@ -188,20 +189,69 @@ class Swarms(private val h: NeueHolders) {
     /**
      * Drafts of units started by hand left waiting (the advisor out, a claim, a sitting) judged again once what each waited on
      * changed, as a campaign's tick does (the on-path review), and the Keeps of campaigns that do not run finished where the app
-     * ended in the middle (B481): one loop, ending when none waits or Heavy Swarm is off.
+     * ended in the middle (B481): one loop, ending when none waits or Heavy Swarm is off, and never while a look
+     * is asked for that it has not had (B1159).
      */
     fun judgeHandWaiting() {
-        if (handLoop?.isActive == true) return
-        handLoop = work.launch {
+        if (!handLooks.ask()) return
+        work.launch {
             // not ambient: off the frame thread: the hand's judgment retried while a draft waits, ending when none does
-            while (on()) {
-                if (judgeHandOnce() == 0) break
-                delay(WaitFor.RETRY_MS)
+            while (true) {
+                handLooks.begins()
+                try {
+                    if (on() && judgeHandOnce() > 0) {
+                        delay(WaitFor.RETRY_MS)
+                        continue
+                    }
+                } catch (t: Throwable) {
+                    // It ends with what broke it, as it did, unless a look was asked for meanwhile.
+                    if (handLooks.isOver()) throw t
+                    DiagnosticLog.note("heavy-swarm", "a look at the waiting drafts failed: ${DiagnosticLog.fault(t)}")
+                    continue
+                }
+                moment(Moment.HAND_LOOP_ENDS)
+                if (handLooks.isOver()) break
             }
         }
     }
 
-    @Volatile private var handLoop: Job? = null
+    private val handLooks = Looks()
+
+    /** The moments another hand could fall into: a test holds them open ([moment]). */
+    internal enum class Moment {
+        /** The last look of the loop over waiting drafts found none, and it has not ended. */
+        HAND_LOOP_ENDS,
+
+        /** A campaign was found with no loop, and none has begun. */
+        LOOP_BEGINS,
+
+        /** A campaign's loop has ended, and is about to leave the list. */
+        LOOP_LEAVES,
+
+        /** No campaign was seen to run, and the computer is still held awake. */
+        NONE_RUNS,
+    }
+
+    /** A test's seam: called in each [Moment]. */
+    internal var moment: (Moment) -> Unit = {}
+
+    /** The decks deleted since the app opened: a unit that was at work there as it went has its draft judged by nobody (B1320). */
+    private val gone = ConcurrentHashMap.newKeySet<String>()
+
+    internal fun lost(deck: String) {
+        gone += deck
+    }
+
+    /** The person starts something on [deck]: it is there again. */
+    internal fun found(deck: String) {
+        gone -= deck
+    }
+
+    /** What still waits of [deck]'s drafts waits no more, and asks no advisor. */
+    internal fun dropWaiting(deck: String) {
+        campaignIds().flatMap(::drafts).filter { it.deck == deck && (it.state == DraftState.WAITING || it.state == DraftState.AWAITING_KEEPER) }
+            .forEach { saveDraft(it.copy(state = DraftState.UNDONE)) }
+    }
 
     private suspend fun judgeHandOnce(): Int {
         var left = 0
@@ -230,6 +280,7 @@ class Swarms(private val h: NeueHolders) {
      * Returns what came of it in words.
      */
     fun studyLine(deck: String, focus: String) {
+        found(deck)
         lastUnit = "A unit is studying a line…"
         work.launch {
             lastUnit = try {
@@ -277,6 +328,10 @@ class Swarms(private val h: NeueHolders) {
         val connection: AiConnection,
         /** The unit's own budget (its clock) ended it: the crew's typed stop, the unit's limit — never the connection's. */
         val budgetSpent: Boolean = false,
+        /** How long its crew worked: a night the computer slept through is none of it (B485). */
+        val workedMs: Long = 0,
+        /** Ai was turned off, or its connection removed, under it: its work is not done ([CampaignDecisions.cutOff]). */
+        val cutOff: Boolean = false,
     )
 
     /**
@@ -370,9 +425,11 @@ class Swarms(private val h: NeueHolders) {
             unit.freeze()
             units.remove(conversation)
         }
+        val cutOff = crews.wasCutOff(conversation) || CampaignDecisions.cutOff(failure)
         val snap = crews.of(conversation).snapshot()
+        val worked = CrewClock.worked(crews.of(conversation).entries.value, System.currentTimeMillis(), live = true)
         crews.forgetCrew(conversation)
-        return UnitResult(unit.draft, state, failure, snap.spent, snap.unpriced, conversation, task, on, budgetSpent = snap.limit != null)
+        return UnitResult(unit.draft, state, failure, snap.spent, snap.unpriced, conversation, task, on, budgetSpent = snap.limit != null, workedMs = worked, cutOff = cutOff && state != TaskState.DONE)
     }
 
     /** A unit's profile (`X.md` §6): its deck, writing drafts, the web for reading, destructive Off, never asking, no resume. */
@@ -400,6 +457,7 @@ class Swarms(private val h: NeueHolders) {
     suspend fun judge(campaign: String, id: String): String = judging.withLock {
         val d = draft(campaign, id) ?: return@withLock "No draft $id."
         if (d.state in DraftState.SETTLED) return@withLock "Draft $id is already ${d.state}."
+        if (d.deck in gone) return@withLock "The deck was deleted: nothing is kept for it.".also { saveDraft(d.copy(state = DraftState.UNDONE)) }
         withContext(Dispatchers.Main) { judgeNow(d) }
     }
 
@@ -568,6 +626,8 @@ class Swarms(private val h: NeueHolders) {
             val failedOn = chosen.keepers.zip(runs).filter { it.second.failed }.map { it.first.connection }
             if (failedOn.isEmpty()) break
             DiagnosticLog.note("heavy-swarm", "an advisor failed on ${d.id}: " + runs.filter { it.failed }.joinToString { it.verdict.void.take(200) })
+            // Turned off between the two: that is no failure of theirs, and it waits.
+            if (!on()) return "Heavy Swarm is off: the draft waits."
             if (d.outsideSourced && chosen.keepers.size >= 2) {
                 settle(d, DraftState.HELD, base.copy(outcome = JournalOutcome.HELD, by = DecidedBy(keepers = runs.map { it.verdict.keeper }), reasons = listOf("one of its two advisors failed, and an outside-sourced draft needs both: held for you")))
                 return "Held for you: one of its two advisors failed."
@@ -1103,6 +1163,7 @@ class Swarms(private val h: NeueHolders) {
      * one — and the kept lines are checked again on the stored entries, as the advisor's Keep is (the X.1 review).
      */
     private suspend fun keepByHand(campaign: String, d: Draft, standing: JournalEntry, device: String, why: String, sampled: Boolean = false): String {
+        if (ai.deckIsGone(d.deck)) return "Not kept: its deck is not in the library any more. The draft stays as it is."
         val stored = ai.playbookStored(d.deck) ?: return "The playbook cannot be read."
         // An undo that failed left its entries in the playbook: keeping it again would write them twice.
         if (KeepApply.stillIn(stored, standing.undo) || KeepApply.stillIn(stored, KeepJournal.lastUndo(journal(campaign), d.id))) {
@@ -1145,9 +1206,9 @@ class Swarms(private val h: NeueHolders) {
 
         private val WAITS = setOf(DraftState.WAITING, DraftState.AWAITING_KEEPER)
 
-        /** Said when a campaign's own file cannot be read: its drafts are held, never refused by G8. */
         /** Why a draft is held whose Keep the app ended in, where what stands under its entry's id reads otherwise. */
         const val NOT_AS_KEPT = "the app ended while this was being kept, and the playbook's entry under its id does not read as it was kept: it may be your own. Held for you"
+        /** Said when a campaign's own file cannot be read: its drafts are held, never refused by G8. */
         const val CAMPAIGN_UNREADABLE = "its campaign's file could not be read, so its scope cannot be checked: its drafts are held for you"
 
         /** A unit that did not run because its draft was already settled. */

@@ -6,11 +6,13 @@ use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use neue_core::json::parse_strict;
+use neue_core::kotlinx::Map;
 use neue_core::sync::sha256;
 use neue_core::sync::sync::{
     LocalItem, Manifest, SyncError, SyncLocal, SyncReport, SyncState, SyncStore, Version, decode, encode,
 };
 use neue_core::sync::sync_engine::SyncEngine;
+use neue_core::sync::taken::{self, Taken, Undone, Was};
 
 type Files = BTreeMap<String, Vec<u8>>;
 
@@ -27,12 +29,15 @@ struct Device {
     state: RefCell<SyncState>,
     aside: RefCell<Vec<String>>,
     /// What came in a sync that ended early, which the app writes down as it comes.
-    taken: RefCell<Vec<(String, Version)>>,
+    taken: RefCell<Vec<Taken>>,
+    undone: RefCell<Vec<Undone>>,
     /// The lists it put into its store since its state was last saved.
     sent: RefCell<Vec<i64>>,
     /// How many of the store's requests are answered before it goes away.
     left: Cell<u32>,
     now: Cell<i64>,
+    /// The app ends as the next thing is deleted here: before it is, or after.
+    falls: Cell<Option<bool>>,
 }
 
 impl SyncStore for Device {
@@ -65,6 +70,13 @@ impl SyncLocal for Device {
         Ok(self.items.borrow().iter().map(|(k, (b, at))| (k.clone(), LocalItem::of(b.clone(), *at))).collect())
     }
     fn apply(&self, path: &str, bytes: Option<&[u8]>) -> Result<(), SyncError> {
+        if let Some(after) = self.falls.get().filter(|_| bytes.is_none()) {
+            self.falls.set(None);
+            if after {
+                self.put(path, None);
+            }
+            return Err(SyncError::said("The app was ended."));
+        }
         self.put(path, bytes.map(|b| std::str::from_utf8(b).expect("words")));
         Ok(())
     }
@@ -81,7 +93,14 @@ impl SyncLocal for Device {
         self.sent.borrow().contains(&at)
     }
     fn took(&self, path: &str, version: &Version) {
-        self.taken.borrow_mut().push((path.into(), version.clone()));
+        self.says(path, version, None);
+    }
+    fn deletes(&self, path: &str, version: &Version, was: Option<Was>) -> Result<(), SyncError> {
+        self.says(path, version, was);
+        Ok(())
+    }
+    fn undone(&self, items: &Map<String, Version>, snapshot: &HashMap<String, LocalItem>) -> Map<String, Version> {
+        taken::stands(items, &self.undone.borrow(), snapshot)
     }
     fn keep_aside(&self, _: &str, bytes: &[u8], from: &str) -> Result<bool, SyncError> {
         self.aside.borrow_mut().push(format!("{from}: {}", String::from_utf8_lossy(bytes)));
@@ -100,10 +119,21 @@ impl Device {
             state,
             aside: RefCell::default(),
             taken: RefCell::default(),
+            undone: RefCell::default(),
             sent: RefCell::default(),
             left: Cell::new(u32::MAX),
             now: Cell::new(1_000),
+            falls: Cell::default(),
         }
+    }
+
+    fn says(&self, path: &str, version: &Version, was: Option<Was>) {
+        self.taken.borrow_mut().push(Taken {
+            device: String::new(),
+            items: Map(vec![(path.into(), version.clone())]),
+            last_sync: self.state.borrow().last_sync,
+            was: Map(was.into_iter().map(|was| (path.into(), was)).collect()),
+        });
     }
 
     fn asked(&self) -> Result<(), SyncError> {
@@ -130,10 +160,7 @@ impl Device {
         let device = self.name.to_lowercase();
         let engine = SyncEngine { store: self, local: self, device: &device, device_name: self.name, clock: &clock };
         let mut state = self.state.borrow().clone();
-        for (path, version) in self.taken.borrow().iter() {
-            state.items.0.retain(|(p, _)| p != path);
-            state.items.0.push((path.clone(), version.clone()));
-        }
+        self.undone.replace(taken::lay_over(&mut state, self.taken.borrow().iter().cloned()));
         let (next, report) = engine.run(&state, None)?;
         self.state.replace(next);
         self.taken.borrow_mut().clear();
@@ -909,5 +936,244 @@ fn a_game_put_back_is_there() {
         println!("{count} devices, {plays} plays: games gone {gone}, back {back}");
         // Today 33 and 27 of 3,000 are gone, with two devices and three (`docs/rust/BUGS.md`, B901). A mend that was taken out had 1 and 3.
         assert!(gone * 300 <= plays && back * 300 <= plays, "{count} devices: {gone} gone, {back} back");
+    }
+}
+
+/// B1161: its own list says less than it agreed, and what it deleted is told by no history, as an app of before wrote it.
+#[test]
+fn what_a_device_agreed_and_its_list_lacks_is_not_brought_back() {
+    let (desk, tablet) = two(DECK, "x");
+    desk.put(DECK, None);
+    desk.sync().expect("a sync");
+    desk.as_before();
+    let mut list = desk.list("Desk");
+    list.items.0.clear();
+    desk.store.borrow_mut().insert("devices/desk.json".into(), encode(&list).expect("written").into_bytes());
+    desk.sync().expect("a sync");
+    assert_eq!(desk.holds(DECK), None);
+    settled(&[&desk, &tablet]);
+    assert_eq!(tablet.holds(DECK), None);
+}
+
+/// B906: two edits made one by a sync that then ends early. The other device takes its line out again: it is gone everywhere.
+#[test]
+#[ignore = "B906, for after the switch"]
+fn what_a_sync_that_ended_early_joined_is_not_taken_for_this_devices_own() {
+    let mut back = Vec::new();
+    for asked in 0..40 {
+        let (desk, tablet) = two(MEMORY, "- a\n");
+        desk.put(MEMORY, Some("- a\n- b\n- c\n"));
+        desk.sync().expect("sent");
+        tablet.put(MEMORY, Some("- a\n- t\n"));
+        carried(&[&desk, &tablet]);
+        tablet.left.set(asked);
+        let ended = tablet.sync().is_err();
+        tablet.left.set(u32::MAX);
+        desk.put(MEMORY, Some("- a\n- c\n"));
+        desk.sync().expect("sent");
+        settled(&[&desk, &tablet]);
+        let held = desk.holds(MEMORY).expect("there");
+        assert!(held.contains("- t") && held.contains("- a"), "{asked}: {held}");
+        if held.contains("- b") {
+            back.push((asked, ended));
+        }
+    }
+    assert!(back.is_empty(), "back, by how many requests were answered: {back:?}");
+}
+
+/// B907: one device changes a file while another deletes it, and a third hears of the two in either order, its syncs ending early: the change is
+/// there on all of them, as where nothing ends early.
+#[test]
+fn a_change_beats_a_deletion_on_a_device_whose_syncs_end_early() {
+    let mut gone = Vec::new();
+    let book = |words: &str| {
+        format!(
+            r#"{{"title":"T","chapters":[{{"title":"One","id":"c1","summary":"{words}","sections":[{{"title":"S","id":"s1","blocks":[]}}]}}]}}"#
+        )
+    };
+    let kinds = [
+        (MEMORY, "- a\n".to_string(), "- a\n- b\n".to_string()),
+        (
+            DECK,
+            r#"{"name":"Lanterns","main":[900000001]}"#.into(),
+            r#"{"name":"Lanterns b","main":[900000001]}"#.into(),
+        ),
+        ("ai/guides/d1.book.json", book("as it was"), book("changed b")),
+    ];
+    for (path, was, is) in &kinds {
+        for first in 0..3 {
+            for second in 0..3 {
+                for (one, two_) in (4..7).flat_map(|one| (4..7).map(move |two_| (one, two_))) {
+                    for edit_later in [false, true] {
+                        let (desk, tablet, phone) = (Device::new("Desk"), Device::new("Tablet"), Device::new("Phone"));
+                        let all = [&desk, &tablet, &phone];
+                        desk.put(path, Some(was));
+                        desk.put(VOICE, Some("a voice"));
+                        settled(&all);
+                        if edit_later {
+                            desk.now.set(desk.now.get() + 500);
+                        } else {
+                            phone.now.set(phone.now.get() + 500);
+                        }
+                        desk.put(path, Some(is));
+                        phone.put(path, None);
+                        desk.sync().expect("sent");
+                        phone.sync().expect("sent");
+                        for (from, left) in [(first, one), (second, two_)] {
+                            if from != 1 {
+                                carry(&desk, &tablet, |_| true);
+                            }
+                            if from != 0 {
+                                carry(&phone, &tablet, |_| true);
+                            }
+                            tablet.left.set(left);
+                            let _ = tablet.sync();
+                            tablet.left.set(u32::MAX);
+                        }
+                        settled(&all);
+                        if desk.holds(path).is_none_or(|held| !held.contains(" b")) {
+                            gone.push((*path, first, second, one, two_, edit_later));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert!(gone.is_empty(), "{} times gone: {:?}", gone.len(), &gone[..gone.len().min(12)]);
+}
+
+/// B907: ended between the deletion here and what says that it came, on either side of it: a change that did not know of it stands.
+#[test]
+fn an_app_ended_as_it_deletes_what_came_deleted_takes_nobodys_change_with_it() {
+    for (path, was, is) in [(MEMORY, "- a\n", "- a\n- b\n"), (DECK, r#"{"name":"a"}"#, r#"{"name":"b"}"#)] {
+        for after in [false, true] {
+            let (desk, tablet, phone) = (Device::new("Desk"), Device::new("Tablet"), Device::new("Phone"));
+            let all = [&desk, &tablet, &phone];
+            desk.put(path, Some(was));
+            settled(&all);
+            phone.now.set(phone.now.get() + 500);
+            desk.put(path, Some(is));
+            phone.put(path, None);
+            desk.sync().expect("sent");
+            phone.sync().expect("sent");
+            carry(&desk, &tablet, |_| true);
+            tablet.sync().expect("taken");
+            carry(&phone, &tablet, |_| true);
+            tablet.falls.set(Some(after));
+            assert!(tablet.sync().is_err());
+            settled(&all);
+            assert_eq!(phone.holds(path).as_deref(), Some(is), "{path}, ended after it: {after}");
+        }
+    }
+}
+
+/// B1285: ended before the deletion was done, it is done by the next sync, however often that ends there; and the other one, whose turn had
+/// not come, with it. What the person changed here since stays, and so does what another device made of it meanwhile.
+#[test]
+fn a_deletion_that_was_said_and_not_done_is_done_by_the_next_sync() {
+    let other = "ai/USER.md";
+    for (path, was, is) in [(MEMORY, "- a\n", "- a\n- b\n"), (DECK, r#"{"name":"a"}"#, r#"{"name":"b"}"#)] {
+        for (times, since) in (1..4).flat_map(|times| [(times, "nothing"), (times, "here"), (times, "there")]) {
+            let (desk, tablet) = two(path, was);
+            desk.put(other, Some("- other\n"));
+            settled(&[&desk, &tablet]);
+            desk.put(path, None);
+            desk.put(other, None);
+            desk.sync().expect("sent");
+            carry(&desk, &tablet, |_| true);
+            for _ in 0..times {
+                tablet.falls.set(Some(false));
+                assert!(tablet.sync().is_err());
+            }
+            assert_eq!((tablet.holds(path).as_deref(), tablet.holds(other).is_some()), (Some(was), true));
+            tablet.now.set(tablet.now.get() + 500);
+            desk.now.set(tablet.now.get());
+            match since {
+                "here" => tablet.put(path, Some(is)),
+                "there" => desk.put(path, Some(is)),
+                _ => {}
+            }
+            settled(&[&desk, &tablet]);
+            let left = (since != "nothing").then_some(is);
+            assert_eq!((desk.holds(path).as_deref(), desk.holds(other)), (left, None), "{path}, {times}: {since}");
+        }
+    }
+}
+
+/// B1285: what was deleted, and is here just as it was because the person put it back before the next sync, stays.
+#[test]
+fn what_was_deleted_and_put_back_as_it_was_stays() {
+    for (path, was) in [(MEMORY, "- a\n"), (DECK, r#"{"name":"a"}"#)] {
+        let (desk, tablet) = two(path, was);
+        desk.put(path, None);
+        desk.sync().expect("sent");
+        carry(&desk, &tablet, |_| true);
+        tablet.falls.set(Some(true));
+        assert!(tablet.sync().is_err());
+        assert_eq!(tablet.holds(path), None);
+        tablet.now.set(tablet.now.get() + 500);
+        tablet.put(path, Some(was));
+        settled(&[&desk, &tablet]);
+        assert_eq!(desk.holds(path).as_deref(), Some(was));
+    }
+}
+
+/// B1285: the same put back with the time it had, as a web of a backup is, after the sync went on from the deletion and then ended early.
+#[test]
+fn what_was_deleted_and_put_back_with_its_own_time_stays() {
+    for (path, was) in [("webs/w.json", r#"{"name":"a"}"#), (MEMORY, "- a\n")] {
+        let mut cut = 0;
+        for answers in 0..12 {
+            let (desk, tablet) = two(path, was);
+            desk.put(path, None);
+            desk.sync().expect("sent");
+            carry(&desk, &tablet, |_| true);
+            let before = tablet.items.borrow()[path].clone();
+            tablet.left.set(answers);
+            let early = tablet.sync().is_err();
+            tablet.left.set(u32::MAX);
+            if !early || tablet.holds(path).is_some() {
+                continue;
+            }
+            cut += 1;
+            tablet.items.borrow_mut().insert(path.into(), before);
+            settled(&[&desk, &tablet]);
+            assert_eq!(desk.holds(path).as_deref(), Some(was), "{path}, after {answers}");
+        }
+        assert!(cut > 0, "{path}");
+    }
+}
+
+/// B907: the same where the deletion is the older, and the list of who made the change is away for that one sync. The change came in a sync
+/// that ended early, before this device's own list said so.
+#[test]
+fn an_older_deletion_met_while_the_list_with_the_change_is_away_takes_it_nowhere() {
+    for (path, was, is) in [(MEMORY, "- a\n", "- a\n- b\n"), (DECK, r#"{"name":"a"}"#, r#"{"name":"b"}"#)] {
+        for ends in [None, Some(false), Some(true)] {
+            let (desk, tablet, phone) = (Device::new("Desk"), Device::new("Tablet"), Device::new("Phone"));
+            let all = [&desk, &tablet, &phone];
+            desk.put(path, Some(was));
+            settled(&all);
+            desk.now.set(desk.now.get() + 500);
+            desk.put(path, Some(is));
+            phone.put(path, None);
+            desk.sync().expect("sent");
+            phone.sync().expect("sent");
+            carry(&desk, &tablet, |_| true);
+            // Ended as soon as the change is here.
+            let cut = (1..12).any(|answers| {
+                tablet.left.set(answers);
+                tablet.sync().is_err() && tablet.holds(path).as_deref() == Some(is)
+            });
+            assert!(cut);
+            tablet.left.set(u32::MAX);
+            carry(&phone, &tablet, |_| true);
+            tablet.store.borrow_mut().remove("devices/desk.json");
+            tablet.falls.set(ends);
+            assert_eq!(tablet.sync().is_err(), ends.is_some());
+            assert_eq!(tablet.holds(path).is_none(), ends != Some(false), "the older is taken");
+            settled(&all);
+            assert_eq!(desk.holds(path).as_deref(), Some(is), "{path}, ended after it: {ends:?}");
+        }
     }
 }

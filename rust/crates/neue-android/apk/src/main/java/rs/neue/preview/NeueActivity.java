@@ -1,5 +1,7 @@
 package rs.neue.preview;
 
+import android.accessibilityservice.AccessibilityServiceInfo;
+import android.annotation.SuppressLint;
 import android.Manifest;
 import android.app.AlertDialog;
 import android.app.DatePickerDialog;
@@ -36,9 +38,13 @@ import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.Surface;
+import android.view.SurfaceHolder;
 import android.view.View;
 import android.view.WindowManager;
+import android.view.accessibility.AccessibilityEvent;
 import android.view.accessibility.AccessibilityManager;
+import android.window.OnBackInvokedDispatcher;
+import android.window.SystemOnBackInvokedCallbacks;
 import androidx.activity.EdgeToEdge;
 import androidx.activity.OnBackPressedCallback;
 import androidx.activity.SystemBarStyle;
@@ -59,6 +65,7 @@ import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -84,7 +91,8 @@ import java.util.List;
  *       model where one is named ({@code neue.ai}), a crash provoked
  *       ({@code neue.crash}), a document or a picture handed in by the path the picker's answer takes ({@code
  *       neue.document}, {@code neue.picture}), an export written to a file of the app's ({@code neue.export}), a share
- *       ({@code neue.share}) and a request to the pool's host ({@code neue.net}).
+ *       ({@code neue.share}), a request to the pool's host ({@code neue.net}), and a take's camera and microphone made up, a
+ *       flash and a click together every two seconds ({@code neue.beats}).
  * </ul>
  */
 public final class NeueActivity extends GameActivity {
@@ -144,6 +152,10 @@ public final class NeueActivity extends GameActivity {
     static final int STOPPED = 35;
     /** Whether Back has something of the app's to close, {@code on} or {@code off}. */
     static final int BACK = 36;
+    /** The page is drawn where Android asked for it ({@link #surfaceRedrawNeededAsync}). */
+    static final int DRAWN = 37;
+    /** Words for whatever reads the screen, over a page it is told nothing of: the one over the first copy. */
+    static final int ANNOUNCE = 38;
 
     /** How an ask ended ({@code src/asks.rs}'s {@code outcome}). */
     static final int DONE = 0;
@@ -219,11 +231,15 @@ public final class NeueActivity extends GameActivity {
     private Takes takes;
     /** Whether anything reads the screen, and what is told when that changes. */
     private AccessibilityManager readers;
-    private final AccessibilityManager.AccessibilityStateChangeListener reading = Rust::reading;
+    private final AccessibilityManager.AccessibilityStateChangeListener reading = on -> reads(on);
+    private final AccessibilityManager.TouchExplorationStateChangeListener exploring = on -> reads(readers.isEnabled());
     /** What hears that the device is on a network, while the app is in sight. */
     private ConnectivityManager.NetworkCallback online;
     /** Whether the screen stays on past the system's timeout, as Rust last said. */
     private boolean staysOn;
+
+    /** Whether a press of Back began here ({@link #dispatchKeyEvent}). */
+    private boolean backDown;
 
     /**
      * Back while the app has something to close, and no longer, as {@code MainActivity}'s own. Android 16 sends an app no key for Back
@@ -235,6 +251,11 @@ public final class NeueActivity extends GameActivity {
             backPressed();
         }
     };
+
+    /** What Android is told once the page is drawn ({@link #surfaceRedrawNeededAsync}), on the main thread alone. */
+    private final List<Runnable> waiting = new ArrayList<>();
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final Runnable late = this::drawn;
 
     private boolean debuggable() {
         return (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
@@ -272,7 +293,8 @@ public final class NeueActivity extends GameActivity {
         readers = getSystemService(AccessibilityManager.class);
         if (readers != null) {
             readers.addAccessibilityStateChangeListener(reading);
-            Rust.reading(readers.isEnabled());
+            readers.addTouchExplorationStateChangeListener(exploring);
+            reads(readers.isEnabled());
         }
         Rust.places(new Places(this));
         boolean ready = Rust.initNet(getApplicationContext());
@@ -310,6 +332,13 @@ public final class NeueActivity extends GameActivity {
             }
         });
         takePicture = registerForActivityResult(new ActivityResultContracts.TakePicture(), taken -> off(() -> photographed(taken)));
+        if (Build.VERSION.SDK_INT >= 36) {
+            // With nothing to close the app goes behind, with Android's preview of what comes. Android's own way ends the activity,
+            // whose task the launcher's icon did not begin with it, and with it Undo, the place and Ai's answer under way.
+            // `takesBack` is asked before this while it is on, being put there after it.
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT,
+                    SystemOnBackInvokedCallbacks.moveTaskToBackCallback(this));
+        }
         getOnBackPressedDispatcher().addCallback(this, takesBack);
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
         // An activity made again has the first one's intent still, and a deck saved since: the scene is put there once.
@@ -446,6 +475,10 @@ public final class NeueActivity extends GameActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        if (readers != null) {
+            // One changed for another in the system's settings, over the app, is told to nobody.
+            reads(readers.isEnabled());
+        }
         if (tilt != null) {
             tilt.front(true);
             // Read again each time the app is looked at: it is changed in the system's settings, over the app.
@@ -480,6 +513,7 @@ public final class NeueActivity extends GameActivity {
         PhoneKeys.gone(this);
         if (readers != null) {
             readers.removeAccessibilityStateChangeListener(reading);
+            readers.removeTouchExplorationStateChangeListener(exploring);
         }
         if (hearing != null) {
             hearing.close();
@@ -490,9 +524,22 @@ public final class NeueActivity extends GameActivity {
         super.onDestroy();
     }
 
-    /** The view the page is drawn in, which its words for a screen reader are put on. Called on Rust's thread. */
-    public View page() {
-        return mSurfaceView;
+    private void reads(boolean on) {
+        int spoken = AccessibilityServiceInfo.FEEDBACK_SPOKEN | AccessibilityServiceInfo.FEEDBACK_BRAILLE;
+        Rust.reading(on, on && (readers.isTouchExplorationEnabled() || !readers.getEnabledAccessibilityServiceList(spoken).isEmpty()));
+    }
+
+    /** The page's words for a screen reader put on the view it is drawn in. Called on Rust's thread, which is called back on it. */
+    public void reads() {
+        Rust.reads(mSurfaceView);
+        // Rust's are put on it in a turn of this thread, and this is the turn after: whoever looked before that saw a view with nothing
+        // in it, keeps what it saw, and looks again only where it is told that something changed.
+        View page = mSurfaceView;
+        page.post(() -> {
+            if (page.getParent() != null) {
+                page.getParent().notifySubtreeAccessibilityStateChanged(page, page, AccessibilityEvent.CONTENT_CHANGE_TYPE_SUBTREE);
+            }
+        });
     }
 
     /**
@@ -572,6 +619,7 @@ public final class NeueActivity extends GameActivity {
         if (intent == null || !debuggable()) {
             return;
         }
+        Takes.beats |= intent.getBooleanExtra("neue.beats", false);
         String crash = intent.getStringExtra("neue.crash");
         if ("rust".equals(crash)) {
             Rust.provoke(PANIC);
@@ -697,6 +745,12 @@ public final class NeueActivity extends GameActivity {
                         break;
                     case FEEL:
                         getWindow().getDecorView().performHapticFeedback(feel(first));
+                        break;
+                    case ANNOUNCE:
+                        mSurfaceView.announceForAccessibility(first);
+                        break;
+                    case DRAWN:
+                        drawn();
                         break;
                     case BACK:
                         takesBack.setEnabled("on".equals(first));
@@ -1272,22 +1326,53 @@ public final class NeueActivity extends GameActivity {
         }
     }
 
+    // Android's own asking is answered too, where it asks (`takesBack` and the one beside it): lint knows only the other half.
+    @SuppressLint("GestureBackNavigation")
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
-        // Back is never a key of the game's: while Rust has something to close it is told, once a press, and else it is the
-        // system's own, home with its predictive preview. Rust's word is newer than the callback's, which may not have come yet.
+        // Back is never a key of the game's: while Rust has something to close it is told, once a press, and else the app goes behind
+        // what was there before it. Rust's word is newer than the callback's, which may not have come yet.
         if (event.getKeyCode() == KeyEvent.KEYCODE_BACK) {
-            if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) {
+            if (event.getAction() == KeyEvent.ACTION_DOWN) {
+                backDown = true;
+                return true;
+            }
+            // Android 16 asks for Back by `takesBack` and sends no key for it, but for the end of a press that put the keyboard away. An
+            // end whose beginning went elsewhere is no press of the app's: it would close the page under the keyboard as well.
+            boolean whole = backDown;
+            backDown = false;
+            if (whole && !event.isCanceled()) {
                 if (wantsBack()) {
                     backPressed();
                 } else {
-                    takesBack.setEnabled(false);
-                    getOnBackPressedDispatcher().onBackPressed();
+                    moveTaskToBack(true);
                 }
             }
             return true;
         }
         return super.dispatchKeyEvent(event);
+    }
+
+    /**
+     * The window is shown once Rust has drawn on its surface, and not before: until then the surface is black, for a moment at every
+     * return to the app. Android is kept waiting a second at most from the first asking, whatever becomes of the drawing.
+     */
+    @Override
+    public void surfaceRedrawNeededAsync(SurfaceHolder holder, Runnable finished) {
+        waiting.add(finished);
+        surfaceRedrawNeeded(holder);
+        if (waiting.size() == 1) {
+            main.postDelayed(late, 1000);
+        }
+    }
+
+    private void drawn() {
+        main.removeCallbacks(late);
+        List<Runnable> all = new ArrayList<>(waiting);
+        waiting.clear();
+        for (Runnable finished : all) {
+            finished.run();
+        }
     }
 
     @Override

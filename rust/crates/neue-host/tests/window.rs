@@ -8,7 +8,9 @@ use neue_core::ai::voice::voice_model::VoiceModel;
 use neue_core::duel::action::{self, DuelAction};
 use neue_core::duel::log::{DuelCodec, DuelHeader, SeatSetup};
 use neue_core::input::desk_shortcuts::DeskAction;
+use neue_core::start::start_steps::StartStep;
 use neue_core::stored::generated::NeueTheme;
+use neue_core::update::release_track::{Release, Update};
 use neue_host::{Host, builder, seed};
 use neue_kit::fonts::Fonts;
 use neue_kit::tokens::{Look, tokens};
@@ -124,6 +126,15 @@ fn the_frame_meter_asks_for_every_frame_while_it_stands_and_none_after() {
     assert!(!host.take_redraw() && !says(&mut host, &line));
 }
 
+/// The window's look, what it asked of the library's thread written, and heard of.
+fn turn(host: &mut Host) -> Option<Instant> {
+    host.tick();
+    if let Some(library) = &host.app.library {
+        library.settle();
+    }
+    host.tick()
+}
+
 #[test]
 fn a_setting_changed_is_drawn_at_once_kept_a_moment_later_and_there_next_time() {
     let (_dir, root) = root();
@@ -140,7 +151,7 @@ fn a_setting_changed_is_drawn_at_once_kept_a_moment_later_and_there_next_time() 
     let wake = host.tick().expect("the settings are owed");
     assert!(wake <= Instant::now() + neue_host::KEEP_SETTINGS);
     std::thread::sleep(neue_host::KEEP_SETTINGS + Duration::from_millis(20));
-    assert_eq!(host.tick(), None);
+    assert_eq!(turn(&mut host), None);
     assert_eq!((stored().theme, stored().scale.to_bits()), (NeueTheme::Ink, 1.125f32.to_bits()));
     drop(host);
     assert_eq!(open(&root).app.look(), (Look::Dark, false));
@@ -158,11 +169,13 @@ fn a_save_asked_for_is_written_whatever_the_deck_holds_and_says_so() {
     host.save();
     assert_eq!(decks(), before);
     press(&mut host, DeskAction::Save);
+    turn(&mut host);
     assert_eq!(decks(), before + 1, "asked for, it is kept");
     assert!(says(&mut host, "Saved \"Untitled Deck\"."));
     // Asked for again with nothing changed since, it still says so.
     host.app.builder.toast = None;
     press(&mut host, DeskAction::Save);
+    turn(&mut host);
     assert_eq!((decks(), host.app.builder.said()), (before + 1, Some("Saved \"Untitled Deck\".")));
 }
 
@@ -213,6 +226,24 @@ fn a_fingers_screen_is_told_its_gestures_once() {
     again.app.builder.form = Form::Tablet;
     again.tick();
     assert!(!told(&mut again), "once");
+}
+
+/// B1280: on Duel a card pressed and held says what it can do, and does not open large as the builder's first words have it.
+#[test]
+fn a_fingers_gestures_are_told_on_the_builder_alone() {
+    let (_dir, root) = root();
+    let mut host = open(&root);
+    host.app.builder.form = Form::Phone { tall: true };
+    host.set_window(1080, 2400, 3.0);
+    host.tick();
+    let words = |host: &Host| host.app.notes.said().map(|note| note.words().to_string());
+    assert_eq!(words(&host).as_deref(), Some(neue_core::input::desk_words::TOUCH_INTRO));
+    press(&mut host, DeskAction::GoDuel);
+    assert_eq!((host.shell.page(), words(&host)), (PageId::Duel, None));
+    // Any other note goes along.
+    host.app.note("Saved");
+    press(&mut host, DeskAction::GoDecks);
+    assert_eq!(words(&host).as_deref(), Some("Saved"));
 }
 
 #[test]
@@ -266,7 +297,7 @@ fn what_is_typed_on_prep_is_written_a_moment_after_the_last_key() {
     host.dispatch(Input::Moved(1_500.0, 800.0));
     assert_eq!(host.tick(), Some(later));
     std::thread::sleep(neue_host::KEEP_SETTINGS);
-    host.tick();
+    turn(&mut host);
     assert_eq!(stored().events[0].name, "New event!!");
     // And as the window closes.
     host.dispatch(Input::Typed("?"));
@@ -448,7 +479,7 @@ fn auto_save_turned_on_saves_what_was_not_saved() {
     let wake = host.tick().expect("a save is owed");
     assert!(host.app.builder.dirty && wake > Instant::now(), "a moment later, not at once");
     std::thread::sleep(neue_host::AUTO_SAVE + Duration::from_millis(50));
-    host.tick();
+    turn(&mut host);
     assert!(!host.app.builder.dirty, "Auto save wrote it");
     assert_eq!(open(&root).app.builder.deck, changed);
 }
@@ -576,6 +607,144 @@ fn a_copy_that_does_not_open_is_offered_once() {
     host.app.notes.over(&said);
     host.tick();
     assert!(host.app.notes.said().is_none());
+}
+
+const MARKER: &str = "operator/guard-restart.txt";
+
+/// `words` of a copy called `file`, left for the next start.
+fn left(root: &DataRoot, file: &str) {
+    root.create_dir("operator").expect("a folder");
+    let words = format!("Your unsaved deck was kept as {file} in the recovered folder.");
+    root.write(MARKER, words.as_bytes()).expect("written");
+}
+
+/// A start of the app on Android, or on the desk, with what the last run left said.
+fn started(root: &DataRoot, android: bool) -> Host {
+    let mut host = open(root);
+    host.app.android = android;
+    host.restarted(root);
+    host
+}
+
+fn offered(host: &Host) -> Option<String> {
+    host.app.notes.said().map(|note| note.words().to_string())
+}
+
+/// The note gone by itself, as after its minute.
+fn runs_out(host: &mut Host) {
+    let words = offered(host).expect("a note");
+    host.app.notes.over(&words);
+    host.tick();
+}
+
+/// B1287: nobody can look in the recovered folder on Android, so an offer that ran out unread is made at the next start again, until
+/// it is opened or put away. On the desk it is said once.
+#[test]
+fn on_android_an_offer_nobody_answered_is_made_again_at_every_start() {
+    let (_dir, root) = root();
+    let word = |root: &DataRoot| root.read(MARKER).is_ok();
+    for answer in ["shell:note-away", "shell:note"] {
+        left(&root, "Lantern 20261225-101010.ydkx");
+        for _ in 0..3 {
+            let mut host = started(&root, true);
+            assert!(offered(&host).expect("offered").contains("Lantern 20261225-101010.ydkx"));
+            runs_out(&mut host);
+            assert!(offered(&host).is_none() && word(&root), "it ran out, and nobody answered");
+        }
+        let mut host = started(&root, true);
+        click(&mut host, answer);
+        host.tick();
+        assert!(!word(&root), "{answer}");
+        assert!(offered(&started(&root, true)).is_none(), "{answer}");
+    }
+    left(&root, "Lantern 20261225-101010.ydkx");
+    let mut host = started(&root, false);
+    let page = host.lay_out().expect("laid out");
+    assert!(page.placed.press_at("shell:note").is_some() && page.placed.press_at("shell:note-away").is_none());
+    runs_out(&mut host);
+    assert!(!word(&root), "said once");
+}
+
+/// An old copy is no news where the library holds the same, and opened it lies beside what was saved since.
+#[test]
+fn on_android_a_copy_the_library_holds_is_not_offered() {
+    let (_dir, root) = root();
+    let mut host = open(&root);
+    host.app.builder.prefs.auto_save = false;
+    let id = host.app.builder.deck_id.clone().expect("a deck");
+    host.app.builder.deck.main.pop().expect("a card");
+    host.app.builder.dirty = true;
+    let copied = host.app.builder.deck.clone();
+    host.closing();
+    let mut next = started(&root, true);
+    assert!(offered(&next).is_some(), "the library has it as it was before");
+    // Changed otherwise and saved since.
+    next.app.builder.deck.main.truncate(3);
+    next.app.builder.dirty = true;
+    next.save();
+    let saved = next.app.builder.deck.clone();
+    let mut next = started(&root, true);
+    click(&mut next, "shell:note");
+    next.tick();
+    assert_eq!((&next.app.builder.deck, &next.app.builder.deck_id), (&copied, &None));
+    let kept = |id: &str| neue_store::decks::by_id(&neue_store::open(&root).expect("opened"), id).expect("read");
+    assert_eq!(kept(&id).expect("there").entry.deck, saved, "written over by an old copy");
+    // The library has what the copy has.
+    let copy = root.files("recovered").expect("listed").remove(0);
+    left(&root, &copy["recovered/".len()..]);
+    let mut same = open(&root);
+    same.app.builder.deck = copied;
+    same.app.builder.dirty = true;
+    let beside = same.app.builder.extended.clone();
+    let mut other = beside.clone().unwrap_or_default();
+    other.put("notes", neue_core::json::Element::string("Side the lake"));
+    same.app.builder.extended = Some(other);
+    same.save();
+    assert!(offered(&started(&root, true)).is_some(), "its cards alone are the same");
+    same.app.builder.extended = beside;
+    same.app.builder.dirty = true;
+    same.save();
+    assert!(offered(&started(&root, true)).is_none());
+    assert!(root.read(MARKER).is_err(), "nothing to say any more");
+}
+
+/// Two crashes, and nobody answered in between: the later copy is the one offered, and the first one's note takes nothing from it.
+#[test]
+fn on_android_the_later_of_two_crashes_is_offered() {
+    let (_dir, root) = root();
+    left(&root, "Lantern 20261225-101010.ydkx");
+    let mut host = started(&root, true);
+    let standing = host.standing();
+    host.app.builder.name = "Harbour".into();
+    host.app.builder.dirty = true;
+    host.dispatch(Input::Moved(1.0, 1.0));
+    standing.copy();
+    click(&mut host, "shell:note-away");
+    host.tick();
+    let said = offered(&started(&root, true)).expect("offered");
+    assert!(said.contains("Harbour 20"), "{said}");
+}
+
+/// What a first start and an update ask stands where the offer does: it goes for them, and comes back after.
+#[test]
+fn on_android_an_offer_stands_aside_for_the_setup_and_the_update() {
+    let (_dir, root) = root();
+    left(&root, "Lantern 20261225-101010.ydkx");
+    let mut host = started(&root, true);
+    assert!(offered(&host).is_some());
+    neue_pages::start::show(&mut host.app, vec![StartStep::Art], 0);
+    host.tick();
+    assert!(offered(&host).is_none(), "over the setup's buttons");
+    host.app.close_dialog();
+    host.tick();
+    assert!(offered(&host).is_some(), "it comes back");
+    let update = Update { version_name: "9.9.9".into(), release: Release::default(), installer: None };
+    neue_pages::updates::offer(&mut host.app, update);
+    host.tick();
+    assert!(offered(&host).is_none(), "over the update's");
+    host.app.close_dialog();
+    host.tick();
+    assert!(offered(&host).is_some() && root.read(MARKER).is_ok());
 }
 
 /// Another program holds the library as the app closes: the change is kept all the same, and soon.

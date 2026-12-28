@@ -39,6 +39,7 @@ mod crew;
 mod crew_engine;
 mod cursor;
 mod deck;
+mod dollars;
 mod duel;
 mod duel_ai;
 mod duel_dice;
@@ -221,6 +222,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "crash-loop", at_least: 48, answer: settings::crash_loop },
     LaneRunner { name: "crash-status", at_least: 65, answer: crash::crash_status },
     LaneRunner { name: "key-scrub", at_least: 10, answer: key_scrub::key_scrub },
+    LaneRunner { name: "typed-dollars", at_least: 10, answer: dollars::typed_dollars },
     LaneRunner { name: "days-typed", at_least: 6, answer: siding::days_typed },
     LaneRunner { name: "deck-editor", at_least: 73, answer: deck::deck_editor },
     LaneRunner { name: "deck-file", at_least: 100, answer: runners::deck_file },
@@ -420,7 +422,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "search-lines", at_least: 15, answer: |i| effects::packed(duel_series::search_lines(i)) },
     LaneRunner { name: "search-moves", at_least: 52, answer: duel_search::search_moves },
     LaneRunner { name: "search-ratings", at_least: 38, answer: duel_search::search_ratings },
-    LaneRunner { name: "search-turn", at_least: 58, answer: duel_search::search_turn },
+    LaneRunner { name: "search-turn", at_least: 71, answer: duel_search::search_turn },
     LaneRunner { name: "search-value", at_least: 88, answer: duel_search::search_value },
     LaneRunner { name: "search-versions", at_least: 34, answer: duel_search::search_versions },
     LaneRunner { name: "search-words", at_least: 17, answer: duel_search::search_words },
@@ -431,7 +433,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "desk-menu-bar", at_least: 52, answer: cursor::desk_menu_bar },
     LaneRunner { name: "desk-mouse", at_least: 71, answer: input::desk_mouse },
     LaneRunner { name: "desk-shortcuts", at_least: 1086, answer: input::desk_shortcuts },
-    LaneRunner { name: "desk-touch", at_least: 309, answer: input::desk_touch },
+    LaneRunner { name: "desk-touch", at_least: 458, answer: input::desk_touch },
     LaneRunner { name: "desk-words", at_least: 3, answer: cursor::desk_words },
     LaneRunner { name: "effect-kinds", at_least: 145, answer: search::effect_kinds },
     LaneRunner { name: "effect-matching", at_least: 85, answer: search::effect_matching },

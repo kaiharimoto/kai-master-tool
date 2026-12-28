@@ -2,7 +2,7 @@
 //! with, and its download.
 
 use neue_kit::kit::{ActionStyle, Kit};
-use neue_kit::layout::{Bias, Node};
+use neue_kit::layout::Node;
 use neue_kit::press::Press;
 
 use super::context::{form, labelled};
@@ -21,7 +21,7 @@ pub(crate) fn choice(kit: &Kit, app: &App) -> Node {
     let words = SPEECH.iter().enumerate().map(|(at, (id, words, _))| {
         kit.chosen_word(words, *id == now, *id == now).pressing(Press::new(format!("{CHOICE}{at}")))
     });
-    let row = Node::row(0, Bias::CENTER, words.collect()).outside(vec![kit.flush_start()]);
+    let row = kit.across(0, words.collect()).outside(vec![kit.flush_start()]);
     let about = SPEECH.iter().find(|(id, ..)| *id == now).map_or("", |(.., about)| about);
     labelled(kit, "Speech model", vec![row, kit.words(about, false, false)])
 }

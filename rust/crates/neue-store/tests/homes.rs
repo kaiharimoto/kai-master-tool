@@ -660,7 +660,7 @@ fn what_was_cut_off_in_its_saving_is_copied_to_where_the_person_can_look() {
     let dir = tempfile::tempdir().expect("a scratch folder");
     let folder = dir.path();
     home(folder, schema::VERSION);
-    let all: [(&str, &[u8]); 13] = [
+    let all: [(&str, &[u8]); 14] = [
         ("ai/decks/.gone.md.tmp", b"the newest"),
         ("duel/current.json.tmp", b"the newest"),
         ("lab/trials/t/.trial.json.tmp", b"the newest"),
@@ -669,6 +669,7 @@ fn what_was_cut_off_in_its_saving_is_copied_to_where_the_person_can_look() {
         ("ai/decks/.here.md.tmp", b"ha"),
         // Of nothing, of no file's name, the machine's own, and what is never copied.
         ("ai/decks/.empty.md.tmp", b""),
+        ("ai/decks/.sent.md.ahead.tmp", b"what a sync was about to put there"),
         ("present/pending-123.tmp", b"made up"),
         ("banlists/tcg.json.tmp", b"made up"),
         ("secrets/.credentials.json.tmp", b"planted"),
@@ -762,6 +763,7 @@ fn every_store_is_kept_and_put_back_or_left_out_on_purpose() {
         "logs/neue.log",
         "lounge/members.json",
         "neue.lock",
+        "neue.open",
         "operator/alive.json",
         "operator/quit",
         "operator/update.log",
@@ -807,7 +809,7 @@ fn every_store_is_kept_and_put_back_or_left_out_on_purpose() {
 
     // Again, there is nothing to do, and nothing is made.
     let again = adopt::put_back(dir.path(), "backups/before-1.3.0", NOW).expect("again");
-    assert_eq!(again, adopt::Back { put: 0, aside: None, since: 1 });
+    assert_eq!(again, adopt::Back { place: again.place.clone(), put: 0, aside: None, since: 1 });
     assert_eq!(everything(dir.path()), after);
 }
 
@@ -993,12 +995,15 @@ fn what_was_kept_is_put_back_by_the_next_start_once_it_is_asked_for() {
 
     assert_eq!(start::ask_back(&root, "backups/before-9"), Err(Stops::Nothing));
     start::ask_back(&root, &kept.place).expect("asked");
-    assert!(start::is_asked(&root));
+    assert!(start::is_asked(&root) && start::asked(&root).as_ref() == Some(&kept.place));
+    assert_eq!(start::kept_at(&root, &kept.place), start::began(&root), "the only one is the last");
+    assert!(start::kept_at(&root, "backups/before-9").is_none());
     start::ask_no_more(&root).expect("taken back");
+    assert_eq!(start::asked(&root), None);
     assert!(matches!(start::begin(&root, "2.0.0"), Ok(Began::AsEver)));
     start::ask_back(&root, &kept.place).expect("asked");
     let Ok(Began::PutBack(back)) = start::begin(&root, "2.0.0") else { panic!("put back") };
-    assert_eq!(back.put, 1, "only what had changed");
+    assert_eq!((back.put, &back.place), (1, &kept.place), "only what had changed");
     assert_eq!(fs::read(dir.path().join("ai/MEMORY.md")).expect("it"), b"- made up\n");
     assert!(!start::is_asked(&root) && matches!(start::begin(&root, "2.0.0"), Ok(Began::AsEver)), "once");
 

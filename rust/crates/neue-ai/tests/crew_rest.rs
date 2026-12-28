@@ -24,6 +24,7 @@ use neue_core::ai::crew::crew_review::{KEPT, PENDING};
 use neue_core::ai::crew::crew_rules::CrewBounds;
 use neue_core::ai::crew::run_profile::{self, RunBudget, RunProfile};
 use neue_core::ai::crew::schedules;
+use neue_core::ai::operator_words;
 use neue_core::ai::tool_tiers::{ALLOW, ASK};
 use neue_core::stored::generated::AiConnection;
 use neue_net::live::Stop;
@@ -258,13 +259,14 @@ fn work_that_breaks_down_is_a_failure() {
     assert_eq!(ran, Err("The agent broke off in the app itself.".to_string()));
 }
 
-/// The stall watch rests while a tool works, and only then: a model that says nothing after one is ended.
+/// The stall watch rests while a tool works, and only then: a model that says nothing after one is ended. Its time is long enough
+/// for an agent to begin in on a busy machine: one ended before its tool shows nothing of either.
 #[test]
 fn a_model_that_hangs_after_its_tool_is_stalled() {
     let room = Room::new();
-    room.crews.bound(CrewBounds { stall_ms: 250, ..CrewBounds::default() });
+    room.crews.bound(CrewBounds { stall_ms: 2_000, ..CrewBounds::default() });
     room.hand(|call, _| {
-        thread::sleep(Duration::from_millis(600));
+        thread::sleep(Duration::from_secs(4));
         Ok(ToolResult::new(&call.id, &call.name, "1"))
     });
     room.mind(|_, request, stop| {
@@ -397,7 +399,7 @@ fn asked(id: &str) -> AiSession {
     AiSession { turns: vec![ChatTurn::user("Go", None, 1, Vec::new())], ..AiSession::new(id) }
 }
 
-const WELL: Answered = Answered { out_of_steps: false, stopped: false, failed: false };
+const WELL: Answered = Answered { out_of_steps: false, stopped: false, failed: false, waits: false };
 
 /// Cued while its plan is open, a root that changes nothing is let be after three; and what is remembered of one run is not
 /// the next one's.
@@ -434,6 +436,115 @@ fn a_cue_never_reaches_a_conversation_left_meanwhile() {
     let why = room.crews.of("s").snapshot().over_why;
     assert_eq!(why.as_deref(), Some("the supervisor's cue found the crew stopped or another conversation open"));
     assert!(held(&room.desk.cues).is_empty());
+}
+
+/// A summary under way is waited for, and Claude's turn that waits for its answer: the root is cued after them. A stop meanwhile
+/// ends the run, and so does the conversation left (B1301).
+#[test]
+fn a_cue_waits_for_a_summary_and_for_claudes_turn_and_never_goes_past_a_stop() {
+    let long = Duration::from_millis(1_900);
+    let begun = |working: bool| {
+        let room = Room::new();
+        *held(&room.desk.panel_shows) = Some(("s".into(), working));
+        *held(&room.desk.plan) = vec!["[ ] Part one".into()];
+        room.crews.begin("s", &preset(run_profile::FREE_HAND)).expect("begun");
+        room
+    };
+    let shown = |room: &Room, working: bool| *held(&room.desk.panel_shows) = Some(("s".into(), working));
+    let cued = |room: &Room| held(&room.desk.cues).len();
+    let room = begun(true);
+    room.crews.root_answered(&asked("s"), WELL);
+    thread::sleep(long);
+    assert_eq!((cued(&room), room.crews.budgeted("s").is_some()), (0, true), "a summary goes on");
+    shown(&room, false);
+    until("cued", || cued(&room) == 1);
+    // Its turn is written, and its answer has not begun.
+    let room = begun(false);
+    let mut session = asked("s");
+    session.turns.push(ChatTurn { by: operator_words::BY.into(), ..ChatTurn::user("And?", None, 2, Vec::new()) });
+    held(&room.desk.sessions).push(session.clone());
+    room.crews.root_answered(&session, WELL);
+    thread::sleep(long);
+    assert_eq!((cued(&room), room.crews.budgeted("s").is_some()), (0, true), "Claude speaks");
+    held(&room.desk.sessions)[0].turns.push(ChatTurn::assistant("Yes.", 3));
+    until("cued", || cued(&room) == 1);
+    // An answer begun meanwhile is looked at as it ends.
+    let room = begun(false);
+    room.crews.root_answered(&asked("s"), WELL);
+    room.crews.root_begins("s");
+    thread::sleep(long);
+    assert_eq!((cued(&room), room.crews.budgeted("s").is_some()), (0, true), "it answers");
+    // Stopped.
+    room.crews.root_answered(&asked("s"), WELL);
+    room.crews.stop("s");
+    until("over", || room.crews.budgeted("s").is_none());
+    let why = room.crews.of("s").snapshot().over_why;
+    assert_eq!((why.as_deref(), cued(&room)), (Some(crew_carry_on::STOPPED), 0));
+}
+
+/// The run goes on where the supervisor gives up after cues that changed nothing, just as the person wrote: that answer is counted,
+/// and at its end the run is over for the same reason, never cued again, unless something changed. The next run there begins with
+/// no cues to remember (B1302).
+#[test]
+fn words_wait_as_the_supervisor_gives_up() {
+    for changes in [false, true] {
+        let room = Room::new();
+        *held(&room.desk.panel_shows) = Some(("s".into(), false));
+        *held(&room.desk.plan) = vec!["[ ] Part one".into()];
+        room.crews.begin("s", &preset(run_profile::FREE_HAND)).expect("begun");
+        let many = usize::try_from(crew_carry_on::NO_CHANGE).expect("few");
+        for n in 1..=many {
+            room.crews.root_answered(&asked("s"), WELL);
+            until("cued", || held(&room.desk.cues).len() == n);
+            room.crews.root_begins("s");
+        }
+        room.crews.root_answered(&asked("s"), Answered { waits: true, ..WELL });
+        room.crews.root_begins("s");
+        thread::sleep(Duration::from_millis(1_900));
+        assert!(room.crews.budgeted("s").is_some(), "over: {:?}", room.crews.of("s").snapshot().over_why);
+        let mut session = asked("s");
+        if changes {
+            let written = call("w", "memory", &[("action", "add"), ("text", "Paper burns.")]);
+            session.turns.push(ChatTurn::new(Role::Assistant, vec![written], 2));
+            let result = ToolResult::new("w", "memory", "Kept.");
+            session.turns.push(ChatTurn::new(Role::User, vec![Part::ToolResult(result)], 3));
+        }
+        room.crews.root_answered(&session, WELL);
+        if changes {
+            until("cued again", || held(&room.desk.cues).len() == many + 1);
+            continue;
+        }
+        until("over", || room.crews.budgeted("s").is_none());
+        assert!(room.crews.of("s").snapshot().over_why.is_some_and(|why| why.contains("changed nothing")));
+        assert_eq!(held(&room.desk.cues).len(), many);
+        // Left, and begun anew: three cues more.
+        room.crews.begin("s", &preset(run_profile::FREE_HAND)).expect("begun");
+        room.crews.root_answered(&asked("s"), WELL);
+        until("cued", || held(&room.desk.cues).len() == many + 1);
+    }
+}
+
+/// A swarm taken up again while somebody is at work in its conversation is told of, and no look waits through that: a stop of its
+/// agents then never ends the run of a root that answers (B1301).
+#[test]
+fn a_root_taken_up_under_an_answer_is_not_looked_at() {
+    let mut room = Room::new();
+    let hold = holding(&room);
+    room.crews.begin("s", &RunProfile { resume: true, ..preset(run_profile::OVERNIGHT) }).expect("begun");
+    spawned(&room, "s", r#"{"role":"scout","brief":"look"}"#);
+    until("asked", || !held(&room.desk.made).is_empty());
+    held(&room.desk.sessions).push(asked("s"));
+    *held(&room.desk.panel_shows) = Some(("s".into(), true));
+    let old = room.crews.clone();
+    room.again();
+    room.crews.restore("s");
+    room.crews.root_busy("s");
+    room.crews.stop("s");
+    thread::sleep(Duration::from_millis(1_900));
+    assert!(room.crews.budgeted("s").is_some(), "its root answers");
+    assert!(held(&room.desk.cues).is_empty());
+    old.stop("s");
+    hold.stop();
 }
 
 /// Only a write kept counts as kept work: one that still waits is not a decision.

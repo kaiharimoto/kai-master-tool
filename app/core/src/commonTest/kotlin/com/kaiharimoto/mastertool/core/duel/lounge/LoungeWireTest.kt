@@ -42,7 +42,7 @@ class LoungeWireTest {
             LoungeWire.End,
             LoungeWire.Table(Wire.Intent(3, listOf(DuelAction.Move(5, Place.Pile(1, PileKind.GY))))),
             LoungeWire.Table(t.update(Viewer.Watcher(false), 0, catalog)),
-            LoungeWire.Bye,
+            LoungeWire.Bye, LoungeWire.Beat,
             LoungeWire.Welcome("ash", "tok"),
             LoungeWire.State(lounge),
             LoungeWire.Seated("r1", null, publicOnly = true),

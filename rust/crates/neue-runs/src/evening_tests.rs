@@ -483,10 +483,12 @@ impl App {
 
     /// Every crew's log reads, and no agent of it works that nobody works on.
     fn nobody_is_left_at_work(&mut self) {
-        self.runs.crews().settle();
-        for crew in self.crew_logs("") {
-            assert!(crew.active().count() == 0, "{:?}", crew.tasks);
-        }
+        // A conversation may have its last words while an agent of its has its own still to say: a report from before the app was
+        // ended is all it waited for.
+        self.until("nobody at work", |app| {
+            app.runs.crews().settle();
+            app.crew_logs("").iter().all(|crew| crew.active().count() == 0).then_some(())
+        });
     }
 
     /// What the traces hold: the conversations' own runs, and their agents'.
@@ -773,6 +775,27 @@ fn the_app_closed_waits_for_a_slow_save() {
     assert!(talks.settle_within(Duration::ZERO), "nothing is on its way any more");
     let kept = folder.root().read(&format!("ai/sessions/{}.json", long.id)).expect("read");
     assert!(kept.len() > 32_000_000, "{}", kept.len());
+}
+
+/// One that cannot be kept as the app closes: nobody asks any more, so the log says it by itself, and before `closes` is over.
+#[test]
+fn a_save_that_fails_as_the_app_closes_is_in_the_log() {
+    static SAID: Mutex<Vec<String>> = Mutex::new(Vec::new());
+    crate::logs_to(|words| SAID.lock().expect("nobody fell").push(words.to_string()));
+    let models = Models::serve(evening());
+    let folder = DataRoot::scratch().expect("a folder");
+    let mut app = App::opens(folder.root(), &models.at);
+    app.says("How many lanterns?");
+    let mut left = app.answered();
+    app.until("it is kept", |app| app.kept().contains(&left).then_some(()));
+    // A folder where its file is to be.
+    left.id = "in-the-way".into();
+    folder.root().create_dir("ai/sessions/in-the-way.json/full").expect("a folder");
+    app.runs.window().talks.save(&left);
+    app.closes();
+    let said = SAID.lock().expect("nobody fell");
+    let of_it = |line: &&String| line.starts_with("a conversation could not be saved: ") && line.contains("in-the-way");
+    assert_eq!(said.iter().filter(of_it).count(), 1, "{said:?}");
 }
 
 /// The app closed while Ai answers: the question stands, what waited behind it is in the box again, and neither is told twice.
@@ -1469,4 +1492,36 @@ fn a_week(models: &Models, home: &Home) {
         let own = cost(&|r| r.session == talk.id && !r.mode.starts_with("agent:"));
         assert_eq!(talk.usage.input + talk.usage.output, own, "{}", talk.title);
     }
+}
+
+/// A window that goes in the middle of an answer without a word of it, as a phone's may, keeps what was said so far.
+#[test]
+fn an_answer_under_way_as_its_window_goes_keeps_what_it_said() {
+    let door = TcpListener::bind("127.0.0.1:0").expect("a port");
+    let at = format!("http://{}/v1", door.local_addr().expect("its address"));
+    thread::spawn(move || {
+        for came in door.incoming() {
+            let mut came = came.expect("a caller");
+            let mut asked = vec![0; 1 << 16];
+            let _ = std::io::Read::read(&mut came, &mut asked);
+            let said = json!({ "choices": [{ "delta": { "content": "Three " } }] });
+            let head = "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\nconnection: close\r\n\r\n";
+            let _ = std::io::Write::write_all(&mut came, format!("{head}data: {said}\n\n").as_bytes());
+            thread::sleep(Duration::from_secs(20));
+        }
+    });
+    let folder = DataRoot::scratch().expect("a folder");
+    let mut app = App::opens(folder.root(), &at);
+    app.says("How many lanterns?");
+    let begun = Instant::now();
+    app.until("it began", |app| {
+        let on = app.ai(AiState::running);
+        (on && begun.elapsed() > Duration::from_secs(2)).then_some(())
+    });
+    let talks = app.runs.window().talks.clone();
+    drop(app);
+    assert!(talks.settle_within(Duration::from_secs(20)), "on its way to the disk still");
+    let file = folder.root().files("ai/sessions").expect("kept");
+    let kept = String::from_utf8(folder.root().read(&file[0]).expect("read")).expect("text");
+    assert!(kept.contains("\"Three \u{2026}\""), "the words so far, and that they stop there");
 }

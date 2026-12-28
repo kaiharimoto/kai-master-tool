@@ -31,7 +31,7 @@ impl<'a> Played<'a> {
     fn of(asked: &'a Asked, script: &Value) -> Self {
         let began = library::now();
         let mut on = Steps::of(asked, script, 3048, ["02", "Decks"], |app| {
-            let library = app.library.as_ref().expect("a library");
+            let library = app.library.as_deref().expect("a library");
             let ages = asked.all["ages"].as_array().expect("ages");
             for (at, ((name, deck, extended), age)) in asked.decks.iter().zip(ages).enumerate() {
                 let then = began - age.as_i64().expect("an age");

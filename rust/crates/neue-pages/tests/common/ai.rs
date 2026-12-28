@@ -170,7 +170,13 @@ pub fn put(talk: &Value, app: &mut App) {
         app.update_settings(|s| s.ai = ai);
     }
     let standing = standing(talk, on);
-    let session = talk.get("session").map(|s| kotlinx::decode(&s.to_string(), &SESSION_JSON).expect("a conversation"));
+    let mut session: Option<AiSession> =
+        talk.get("session").map(|s| kotlinx::decode(&s.to_string(), &SESSION_JSON).expect("a conversation"));
+    // Held since the app was opened, which its panel counts from a moment after this, or one that ends on a tool's card would be said to
+    // have broken off.
+    if let Some(last) = session.as_mut().and_then(|s| s.turns.last_mut()) {
+        last.at = neue_pages::library::now() + 60_000;
+    }
     app.with(|ai: &mut AiState, _| {
         ai.runs_on(Box::new(Made::default()));
         ai.show(session);
@@ -319,10 +325,7 @@ fn opens(talk: &Value, app: &mut App) {
                 let at = |id: &str| sets.iter().position(|set| set.id == id).expect("a set");
                 hands::open_scores_on(app, &of.split(',').map(at).collect::<Vec<_>>());
             }
-            "seminars" => {
-                seminars::read(app, of);
-                std::thread::sleep(std::time::Duration::from_millis(100));
-            }
+            "seminars" => seminars::read(app, of),
             "lab" => {
                 lab::reread(app);
                 for _ in 0..400 {
@@ -361,15 +364,8 @@ fn opens(talk: &Value, app: &mut App) {
         Some("replays") => replays::open(app),
         Some("campaign") => campaign::open(app),
         Some("seminar") => seminar::start::open(app),
-        Some("seminars") => {
-            seminars::open(app);
-            std::thread::sleep(std::time::Duration::from_millis(100));
-        }
-        Some("journal") => {
-            journal::open(app);
-            // It is read on a thread of its own.
-            std::thread::sleep(std::time::Duration::from_millis(100));
-        }
+        Some("seminars") => seminars::open(app),
+        Some("journal") => journal::open(app),
         Some("context") => {
             // The studio's deck has been saved by the time it is asked what is remembered of it.
             app.builder.deck_id = Some("made-up".to_string());

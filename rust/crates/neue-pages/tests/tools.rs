@@ -169,7 +169,7 @@ fn state(w: &mut Window) -> BTreeMap<String, String> {
     let mut out = BTreeMap::new();
     let page = w.hands.shell.page();
     let app = &mut w.hands.app;
-    for d in decks::all(app.library.as_ref().expect("a library")).expect("the decks") {
+    for d in decks::all(app.library.as_deref().expect("a library")).expect("the decks") {
         let extended = d.extended.as_ref().map(|o| json::to_text(&Element::Object(o.clone()))).unwrap_or_default();
         out.insert(format!("deck {}", d.entry.id), format!("{} | {} | {extended}", d.entry.name, cards(&d.entry.deck)));
     }
@@ -226,7 +226,7 @@ fn window(all: &CardIndex, given: &Value, asked: &Arc<Mutex<Vec<String>>>) -> Wi
     app.builder.hovered = None;
     app.builder.today = day(library::now());
     app.builder.format = Format::ENTRIES.iter().copied().find(|f| f.name() == text(given, "format")).expect("a format");
-    let db = app.library.as_ref().expect("a library");
+    let db = app.library.as_deref().expect("a library");
     for d in given["decks"].as_array().expect("decks") {
         let at = d["at"].as_i64().expect("a moment");
         let deck = Deck { main: codes(d, "main"), extra: codes(d, "extra"), side: codes(d, "side") };

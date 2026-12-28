@@ -39,6 +39,12 @@ two devices always one's own. `Duels::swap` sits the person at the other seat.
 A step or a condition is a new word in `effects/card_script.rs` with its reading in `fx_codec.rs`, its doing in `fx_steps.rs` or
 `fx_filters.rs`, its words in `fx_words.rs`, and what may be wrong with it in `fx_check.rs`. Scripts are stored: a word is never renamed.
 
+## What comes first after the switch
+
+A match between two devices: the next game, siding, and each game counted in Prep (B176). It is designed in
+`docs/rust/handoff/two-device-match.md`, decided by the lead on 26 December, and is the first slice after the referee's mends. It is Rust's alone;
+with an app of before at either end the table goes on as it does today.
+
 ## What breaks when done wrong
 
 - **A hidden card named.** A log line, a refusal, a completion or a count can say what a seat never saw. Every name goes through

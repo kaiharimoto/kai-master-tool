@@ -46,6 +46,8 @@ pub(super) const REALLY: &str = "ai:directory:really";
 pub(super) const LIST: &str = "scroll:ai:directory";
 pub(super) const READING: &str = "scroll:ai:reading";
 
+pub(super) const GONE: &str = "This conversation is no longer available.";
+
 /// Where the conversations are kept, under the data folder (`AiFiles`).
 const SESSIONS: &str = "ai/sessions";
 
@@ -476,6 +478,15 @@ impl Directory {
         };
         self.preview = Some((id.to_string(), read));
     }
+
+    /// `session` is on screen now: where it is the one being read, that says so too, and stands where it did.
+    pub fn follows(&mut self, session: &AiSession) {
+        if let Some((id, Read::Here(here))) = &mut self.preview
+            && *id == session.id
+        {
+            **here = Reading::of(session.clone(), &Query::of(self.find.text()));
+        }
+    }
 }
 
 /// The pause before words are looked for. Whether it was asked to stop meanwhile, as more were typed.
@@ -539,7 +550,7 @@ pub(super) fn draw(kit: &Kit, app: &App, ai: &AiState, (width, height): (i32, i3
     let on = Drawing { kit, app, ai, size: (width - 2 * gutter, height) };
     match &directory.preview {
         Some((_, Read::Here(reading))) => on.conversation(reading, &mut parts),
-        Some((_, Read::Gone)) => parts.push(kit.words("This conversation is no longer available.", false, true)),
+        Some((_, Read::Gone)) => parts.push(kit.words(GONE, false, true)),
         Some((_, Read::Opening(_))) => parts.push(kit.words("Opening conversation\u{2026}", false, true)),
         None => on.list(&mut parts),
     }
@@ -571,7 +582,7 @@ impl Drawing<'_> {
             action(kit, words, &format!("{SCOPE}{i}"), style)
         });
         if !ai.wizard_open {
-            parts.push(Node::row(0, Bias::CENTER, scopes.collect()));
+            parts.push(kit.across(0, scopes.collect()));
         }
         // A person who used a newer Neue and came back would think a conversation lost.
         let unread =

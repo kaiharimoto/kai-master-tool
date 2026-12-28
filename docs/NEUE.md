@@ -221,8 +221,8 @@ fixes the frame:
   slid up or down with the groups on sets their gap; spread past full size hides
   the pool and the inspector, pinched at full size brings them back. The size is
   held and written once, on release (`NeueState.update(persist = false)`).
-- **Two fingers tapped undo, three redo**, anywhere (`MultiTap`, `DeskTouch.window`,
-  in the help's **Anywhere** column). On a tablet the History menu leads with
+- **Two fingers tapped undo, three redo**, wherever the key would and never under a dialog
+  (`MultiTap`, `DeskTouch.windowAction`; in the help's **Anywhere** column). On a tablet the History menu leads with
   **Undo: …**, and a goal edit is named as one (`goalsChanged`).
 - **A resting thumb fires nothing** (`muClickable`): a finger's click must be a
   tap by `DeskTouch.isTap`, the cards' own rule; the kit's controls and the
@@ -6794,7 +6794,7 @@ hand):
 
 **What it refuses** (`OperatorReach`, law 5): its own switches but `{"operator":{"on":false}}` and Keep Neue running either way (kai, 2026-12-08); `world` (Python),
 `mapperTrain`, `ai.connections`, `ai.courseBrowser` and sync's service and addresses (`sync.service`, `folder`, `webdavUrl`,
-`webdavUser`, `account`: where a key is sent), a parent reset whole (`{"ai":null}`) counting as touching them; a World's Python (`world_run` in Python, `WORLD_RUN` on a `.py`) and the
+`webdavUser`, `account`: where a key is sent) and `lounge.address` (where friends type the passcode), a parent reset whole (`{"ai":null}`) counting as touching them; a World's Python (`world_run` in Python, `WORLD_RUN` on a `.py`) and the
 trainer (`train_start`, `train_gate`); and any run of Ai's — a tool, an Ai action, a crew's start or resume — while the panel's
 connection or any route's is one whose app has its own shell (`BlindWork`'s Codex). **Law 7**: a duel entry made by Claude's
 hand keeps the person's `by` with `Provenance.via = "operator"`. `OperatorPatchTest` (core) and `OperatorOperateTest` (the

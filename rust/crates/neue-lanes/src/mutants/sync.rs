@@ -4,10 +4,12 @@
 use super::Mutant;
 
 const MERGES: &str = "crates/neue-core/src/sync/sync_merges.rs";
+const ENGINE: &str = "crates/neue-core/src/sync/sync_engine.rs";
 const PLAN: &str = "crates/neue-core/src/sync/sync_plan.rs";
 const HISTORY: &str = "crates/neue-core/src/sync/guide_history.rs";
 const JSON: &str = "crates/neue-core/src/sync/json_merge.rs";
 const GUIDE: &str = "crates/neue-core/src/sync/guide_merge.rs";
+const TAKEN: &str = "crates/neue-core/src/sync/taken.rs";
 const FILES: &str = "crates/neue-core/src/sync/sync.rs";
 const DECK: &str = "crates/neue-core/src/sync/synced_deck.rs";
 const PREFS: &str = "crates/neue-core/src/sync/synced_prefs.rs";
@@ -15,6 +17,69 @@ const PREFS: &str = "crates/neue-core/src/sync/synced_prefs.rs";
 /// Its wrong ports.
 pub const MUTANTS: &[Mutant] = &[
     // ---- sync-plan -----------------------------------------------------------------------------------------------------
+    Mutant {
+        lane: "sync-engine",
+        file: ENGINE,
+        from: "whole.then_some(if empty { Hollow::Here } else { Hollow::There })",
+        to: "whole.then_some(Hollow::There)",
+        what: "a file a power cut left empty takes every entry of it away elsewhere (B1265)",
+    },
+    Mutant {
+        lane: "sync-engine",
+        file: ENGINE,
+        from: "Some(Hollow::There) => drop(others.remove(path)),",
+        to: "Some(Hollow::There) => {}",
+        what: "an empty file another device sent is taken over the good one here (B1265)",
+    },
+    Mutant {
+        lane: "sync-engine",
+        file: ENGINE,
+        from: "let empty = mine.iter().all(|byte| *byte == 0);",
+        to: "let empty = mine.is_empty();",
+        what: "a file a power cut left as noughts reads as one with every entry taken out (B1265)",
+    },
+    Mutant {
+        lane: "sync-engine",
+        file: ENGINE,
+        from: "|| rule == ConflictRule::Merge || !none(theirs) {",
+        to: "|| rule == ConflictRule::Merge || none(theirs) {",
+        what: "noughts another device sent are taken over the good one here (B1265)",
+    },
+    Mutant {
+        lane: "sync-engine",
+        file: ENGINE,
+        from: "|| self.local.rule(path) != ConflictRule::Entries",
+        to: "|| true",
+        what: "the last line taken out of notes with no heading is back at every sync (B1265)",
+    },
+    Mutant {
+        lane: "sync-plan",
+        file: TAKEN,
+        from: "is_some_and(|here| Was::of(here) == one.was)",
+        to: "is_some_and(|here| here.at < 0)",
+        what: "a deletion the app ended before is taken for done, and what is there comes back everywhere (B1285)",
+    },
+    Mutant {
+        lane: "sync-plan",
+        file: TAKEN,
+        from: "is_some_and(|here| Was::of(here) == one.was)",
+        to: "is_some_and(|here| here.hash == one.was.hash)",
+        what: "what the person put back as it was is deleted again (B1285)",
+    },
+    Mutant {
+        lane: "sync-plan",
+        file: TAKEN,
+        from: "Some(earlier) if earlier.was == *was => earlier.before,",
+        to: "Some(earlier) if earlier.was.at < 0 => earlier.before,",
+        what: "a deletion the app ended before twice is taken for done (B1285)",
+    },
+    Mutant {
+        lane: "sync-plan",
+        file: TAKEN,
+        from: "is_some_and(|(_, known)| !over && !version.newer_than(known))",
+        to: "is_some_and(|(_, known)| !version.newer_than(known))",
+        what: "an older deletion that came is taken for this device's own, and an edit goes with it (B907)",
+    },
     Mutant {
         lane: "sync-plan",
         file: PLAN,

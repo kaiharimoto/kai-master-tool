@@ -3,26 +3,42 @@ package com.kaiharimoto.neue
 import androidx.compose.runtime.snapshots.Snapshot
 import com.kaiharimoto.mastertool.core.ai.AiSession
 import com.kaiharimoto.mastertool.core.ai.ChatTurn
+import com.kaiharimoto.mastertool.core.ai.Part
+import com.kaiharimoto.mastertool.core.ai.Role
 import com.kaiharimoto.mastertool.core.ai.crew.CrewEntry
 import com.kaiharimoto.mastertool.core.ai.crew.CrewLog
 import com.kaiharimoto.mastertool.core.ai.crew.RunProfile
-import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.duel.DuelHeader
 import com.kaiharimoto.mastertool.core.duel.SeatSetup
+import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.model.Deck
 import com.kaiharimoto.mastertool.core.present.Presentation
+import com.kaiharimoto.mastertool.core.start.StartStep
 import com.kaiharimoto.neue.duel.Duels
 import com.kaiharimoto.neue.perf.copyAtCrash
-import com.kaiharimoto.neue.platform.LastClose
-import com.kaiharimoto.neue.platform.Platform
 import com.kaiharimoto.neue.perf.keepForRestart
 import com.kaiharimoto.neue.perf.keptAs
 import com.kaiharimoto.neue.perf.leaveWord
-import com.kaiharimoto.neue.perf.sayWhatWasLeft
 import com.kaiharimoto.neue.perf.restartedNote
+import com.kaiharimoto.neue.perf.sayWhatWasLeft
+import com.kaiharimoto.neue.platform.DiagnosticLog
+import com.kaiharimoto.neue.platform.LastClose
+import com.kaiharimoto.neue.platform.Platform
+import java.io.File
+import java.nio.file.Files
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
@@ -32,16 +48,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
-import java.io.File
-import java.nio.file.Files
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.Executors
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertFalse
-import kotlin.test.assertNotNull
-import kotlin.test.assertNull
-import kotlin.test.assertTrue
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
 /** The app closed in the moment before Auto save comes to a changed deck (B702): the deck is kept, by whichever way out. */
 class ClosingTest {
@@ -93,6 +102,20 @@ class ClosingTest {
             h.closing()
         }
         assertEquals("There are three.", assertNotNull(h.ai.files.loadSession("s-closing")).turns.last().text)
+    }
+
+    /** One that cannot be written then: nobody is left to be told, so the log says it, by its kind, before the app has closed. */
+    @Test
+    fun aConversationThatCannotBeSavedAsTheAppClosesIsInTheLog() = onTheWindow { h ->
+        val input = Json.parseToJsonElement("""{"n":1e400}""") as JsonObject
+        withContext(Dispatchers.Main) {
+            h.ai.commit(AiSession("s-refused", title = "Lanterns", turns = listOf(ChatTurn(Role.ASSISTANT, listOf(Part.ToolUse("c", "calculate", input))))))
+            DiagnosticLog.event("the test closes")
+            h.closing()
+            val since = DiagnosticLog.lastLines(200).takeLastWhile { "the test closes" !in it }
+            assertEquals(1, since.count { "a conversation could not be saved: " in it && "Exception" in it }, "$since")
+            assertTrue(since.none { "Lanterns" in it })
+        }
     }
 
     /** A Stop, and the app closed at once: the swarm's log says that its run is over, though it waits for the conversation first. */
@@ -147,7 +170,6 @@ class ClosingTest {
         val data = Files.createTempDirectory("closing").toFile()
         leaveWord(data, keptAs("Lantern 20261225-101010.ydkx"))
         val left = File(data, "operator/guard-restart.txt")
-        suspend fun until(so: () -> Boolean) = withTimeout(10_000) { while (!so()) { Snapshot.sendApplyNotifications(); delay(5) } }
         fun offered() = h.neue.note?.action == "Open"
         h.neue.note = Note("Neue closed after an error last time")
         val says = CoroutineScope(currentCoroutineContext()).launch { h.sayWhatWasLeft(data) }
@@ -189,6 +211,136 @@ class ClosingTest {
         h.neue.note = null
         settle()
         assertNull(h.neue.note, "offered once")
+    }
+
+    private suspend fun settle() = repeat(20) { Snapshot.sendApplyNotifications(); delay(5) }
+
+    private suspend fun until(so: () -> Boolean) = withTimeout(10_000) { while (!so()) { Snapshot.sendApplyNotifications(); delay(5) } }
+
+    /** Apart from a test's own, which would wait for an offer that stands. */
+    private val starts = CoroutineScope(SupervisorJob() + one)
+
+    @AfterTest
+    fun over() = starts.cancel()
+
+    /** A start on a phone, or on the desk: what the last run left is said, or is not, and the note that stands. */
+    private suspend fun started(h: NeueHolders, data: File, android: Boolean = true): Pair<Job, Note?> {
+        val says = starts.launch { h.sayWhatWasLeft(data, android) }
+        until { h.neue.note != null || says.isCompleted }
+        return says to h.neue.note
+    }
+
+    /** B1287: nobody can look in the recovered folder on Android, so an offer that ran out unread is made at the next start again. */
+    @Test
+    fun onAndroidAnOfferNobodyAnsweredIsMadeAgainAtEveryStart() {
+        val data = Files.createTempDirectory("closing").toFile()
+        val left = File(data, "operator/guard-restart.txt")
+        fun start(android: Boolean, then: suspend (NeueHolders, Note?) -> Unit) = onTheWindow { h ->
+            val (says, note) = started(h, data, android)
+            then(h, note)
+            until { says.isCompleted }
+        }
+        leaveWord(data, keptAs("Lantern 20261225-101010.ydkx"))
+        repeat(3) {
+            start(android = true) { h, note ->
+                assertTrue("Lantern 20261225-101010.ydkx" in assertNotNull(note).message)
+                assertNotNull(note.onDismiss)
+                h.neue.note = null
+            }
+            assertTrue(left.isFile, "it ran out, and nobody answered")
+        }
+        start(android = true) { h, note -> h.neue.dismiss(assertNotNull(note)) }
+        assertFalse(left.exists(), "put away by the person")
+        start(android = true) { _, note -> assertNull(note) }
+
+        leaveWord(data, keptAs("Lantern 20261225-101010.ydkx"))
+        start(android = true) { h, note -> h.neue.answer(assertNotNull(note)); h.neue.note = null }
+        assertFalse(left.exists(), "opened")
+
+        // Where the folder can be looked in, it is said once as before.
+        leaveWord(data, keptAs("Lantern 20261225-101010.ydkx"))
+        start(android = false) { h, note -> assertNull(assertNotNull(note).onDismiss); h.neue.note = null }
+        assertFalse(left.exists())
+    }
+
+    /** An old copy is no news where the library holds the same, and opened it lies beside what was saved since. */
+    @Test
+    fun onAndroidACopyTheLibraryHoldsIsNotOffered() {
+        val data = Files.createTempDirectory("closing").toFile()
+        val left = File(data, "operator/guard-restart.txt")
+        onTheWindow { h ->
+            h.recoveryRoot = data
+            open(h)
+            h.builder.setCards(deck(12580477))
+            h.copyAtCrash()
+        }
+        val copy = File(data, "recovered").listFiles()!!.single().name
+        onTheWindow { h ->
+            // The library has the deck as it was before, and then with other cards still.
+            open(h)
+            val (says, before) = started(h, data)
+            assertNotNull(before)
+            h.neue.note = null
+            until { says.isCompleted }
+            val since = deck(12580477, 14558127)
+            h.deps.deckRepository.save("d1", "Lantern Parade", since)
+            h.deps.deckRepository.save("d2", "Another", deck(12580477))
+            h.neue.answer(assertNotNull(started(h, data).second, "another deck's cards are not this one"))
+            withTimeout(10_000) { while (h.builder.deck != deck(12580477) || h.builder.deckId != null) delay(10) }
+            assertEquals(since, assertNotNull(h.deps.deckRepository.byId("d1")).entry.deck, "written over by an old copy")
+
+            leaveWord(data, keptAs(copy))
+            h.neue.note = null
+            h.deps.deckRepository.save("d1", "Lantern Parade", deck(12580477), extended = JsonObject(mapOf("notes" to JsonPrimitive("Side the lake"))))
+            val (also, differs) = started(h, data)
+            assertNotNull(differs, "its cards alone are the same")
+            h.neue.note = null
+            until { also.isCompleted }
+            h.deps.deckRepository.save("d1", "Lantern Parade", deck(12580477))
+            assertNull(started(h, data).second, "the library holds it")
+            assertFalse(left.exists())
+        }
+    }
+
+    /** Two crashes, and nobody answered in between: the later copy is the one offered, and the first one's note takes nothing from it. */
+    @Test
+    fun onAndroidTheLaterOfTwoCrashesIsOffered() = onTheWindow { h ->
+        val data = Files.createTempDirectory("closing").toFile()
+        h.recoveryRoot = data
+        leaveWord(data, keptAs("Lantern 20261225-101010.ydkx"))
+        val first = assertNotNull(started(h, data).second)
+        h.builder.rename("Lantern Parade")
+        h.builder.setCards(deck(12580477))
+        h.copyAtCrash()
+        h.neue.dismiss(first)
+        settle()
+        val note = assertNotNull(started(h, data).second)
+        assertTrue("Lantern Parade 20" in note.message, note.message)
+    }
+
+    /** What a first start and an update ask stands where the offer does: it goes for them, and comes back after. */
+    @Test
+    fun onAndroidAnOfferStandsAsideForTheSetupAndTheUpdate() = onTheWindow { h ->
+        val data = Files.createTempDirectory("closing").toFile()
+        leaveWord(data, keptAs("Lantern 20261225-101010.ydkx"))
+        h.neue.startSteps = listOf(StartStep.ART)
+        val says = starts.launch { h.sayWhatWasLeft(data, android = true) }
+        settle()
+        assertNull(h.neue.note, "over the setup's buttons")
+        h.neue.startSteps = emptyList()
+        until { h.neue.note?.action == "Open" }
+        h.updates.dialogOpen = true
+        until { h.neue.note == null }
+        h.updates.dialogOpen = false
+        until { h.neue.note?.action == "Open" }
+        h.neue.note = Note("Opened something")
+        settle()
+        assertEquals("Opened something", h.neue.note?.message, "nor in the way of another's words")
+        h.neue.note = null
+        until { h.neue.note?.action == "Open" }
+        h.neue.dismiss(h.neue.note!!)
+        until { says.isCompleted }
+        assertNull(h.neue.note)
     }
 
     /** A crash in the window: Auto save's moment does not come any more, and nobody is asked whether the library has the deck. */
@@ -338,8 +490,9 @@ class ClosingTest {
                 assertTrue("not kept in time: the duel" in LastClose.app.words(0, null), how)
             } finally {
                 // Whoever waits at the pipe is let go, and fails: what goes into a pipe is on no disk. It is taken away before it is
-                // closed: a write that waited its turn behind that one would come to it with nobody there, and wait for ever.
-                if (hangs) java.io.RandomAccessFile(part, "rw").use { assertTrue(part.delete()); delay(100) }
+                // closed: a write that waited its turn behind that one would come to it with nobody there, and wait for ever. And by
+                // itself, since `deleteRecursively` passes a pipe over, being no file and no folder.
+                if (hangs) java.io.RandomAccessFile(part, "rw").use { assertTrue(part.delete(), "what stood in the duel's way is gone"); delay(100) }
                 part.deleteRecursively()
                 // A write that waited behind that one comes after it, and would stand where the next window's pipe goes: this one is last.
                 h.duel.game?.let { withTimeout(10_000) { h.duel.saveNow(it) } }

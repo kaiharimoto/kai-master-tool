@@ -28,6 +28,7 @@ import com.kaiharimoto.mastertool.core.duel.DuelCatalog
 import com.kaiharimoto.mastertool.core.duel.DuelHeader
 import com.kaiharimoto.mastertool.core.duel.DuelPrefs
 import com.kaiharimoto.mastertool.core.duel.Opening
+import com.kaiharimoto.mastertool.core.duel.PileKind
 import com.kaiharimoto.mastertool.core.duel.Proposal
 import com.kaiharimoto.mastertool.core.duel.SeatSetup
 import com.kaiharimoto.mastertool.core.duel.lounge.Lounge
@@ -38,6 +39,8 @@ import com.kaiharimoto.mastertool.core.duel.lounge.Seat
 import com.kaiharimoto.mastertool.core.duel.lounge.LoungeWire
 import com.kaiharimoto.mastertool.core.duel.lounge.RoomTable
 import com.kaiharimoto.mastertool.core.duel.lounge.Viewer
+import com.kaiharimoto.mastertool.core.duel.net.Asked
+import com.kaiharimoto.mastertool.core.duel.net.Windows
 import com.kaiharimoto.mastertool.core.duel.net.Wire
 import com.kaiharimoto.mastertool.core.layout.FormFactor
 import com.kaiharimoto.mastertool.core.model.Card
@@ -54,15 +57,16 @@ import com.kaiharimoto.neue.theme.NuLook
 import com.kaiharimoto.neue.theme.NuTheme
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
 
 /** A friend in a browser is asked what the table waits on them for, as anyone is (B216); a watcher is asked nothing. */
 @OptIn(ExperimentalTestApi::class)
 class RoomTableAsksTest {
     /** What the browser's page gives the table (`GuestHost`): the duel and the cards, and nothing of the app's own. */
-    private class Browser : TableHost {
+    private class Browser(override val duelPrefs: DuelPrefs = DuelPrefs()) : TableHost {
         override val duel = Duels(MemoryDuelStore())
         override val cards = CardIndex.EMPTY
-        override val duelPrefs = DuelPrefs()
         override val foil = "off"
         override fun updateDuelPrefs(change: (DuelPrefs) -> DuelPrefs) = Unit
         override fun note(text: String) = Unit
@@ -81,10 +85,10 @@ class RoomTableAsksTest {
 
     /** The room's table drawn for [seat] (null watching), once it has been told [what]. */
     private fun ComposeUiTest.shows(
-        seat: Int?, form: FormFactor, wide: Dp = 412.dp, letters: Float = 1f, gone: String? = null, of: RoomTable = table,
+        seat: Int?, form: FormFactor, wide: Dp = 412.dp, letters: Float = 1f, gone: String? = null, of: RoomTable = table, prefs: DuelPrefs = DuelPrefs(),
         what: Wire.Update.() -> Wire.Update,
     ): Browser {
-        val browser = Browser()
+        val browser = Browser(prefs)
         val net = LoungeTableNet(browser.duel, seat, { sent += it }) { gone }
         net.peer = "Locals"
         browser.duel.network = net
@@ -159,6 +163,73 @@ class RoomTableAsksTest {
         assertTrue(client.asksFirst != null)
         client.hear(LoungeWire.State(client.lounge.copy(rooms = listOf(room))))
         assertEquals(null to null, client.asksFirst to client.tableNet?.absent)
+    }
+
+    /** B1289: the room is told how much waits as one sits down, the usual too, once, and again on another line. */
+    @Test
+    fun theRoomIsToldHowMuchWaitsAsOneSitsDown() {
+        val told = { sent.map { ((it as LoungeWire.Table).wire as Wire.SetWindows).windows } }
+        sent.clear()
+        val net = LoungeTableNet(Browser().duel, 1, { sent += it })
+        repeat(2) { net.myWindows = Windows.ACTIVATIONS }
+        assertEquals(listOf(Windows.ACTIVATIONS), told())
+        repeat(2) { net.myWindows = Windows.OFF }
+        assertEquals(listOf(Windows.ACTIVATIONS, Windows.OFF), told())
+        net.again()
+        assertEquals(Windows.OFF, told().last())
+        assertEquals(3, sent.size)
+        sent.clear()
+        LoungeTableNet(Browser().duel, null, { sent += it }).myWindows = Windows.OFF
+        assertEquals(emptyList<LoungeWire>(), sent.toList(), "a watcher is asked nothing")
+    }
+
+    /** B1291: refused where no duel is on, a Deck laid open was never told of in the next duel, and a line that waited was made there. */
+    @Test
+    fun aDeckAskedForBetweenTwoDuelsIsAskedForAgainInTheNext() {
+        sent.clear()
+        val duels = Browser().duel
+        val names = DuelCatalog { DuelCardInfo("Rival Card", CardKind.MONSTER) }
+        duels.catalog = names
+        val net = LoungeTableNet(duels, 1, { sent += it })
+        duels.network = net
+        val on = table.copy(game = table.game.copy(state = table.game.state.copy(opening = null)))
+        net.hear(on.update(Viewer.Seat(1), 0, names))
+        assertTrue(duels.runLine("add rival card").ok)
+        net.hear(Wire.Refused(0, "No duel is on"))
+        assertFalse(duels.lineAsks, "the line is let go")
+        duels.openPile(1, PileKind.DECK)
+        net.hear(Wire.Refused(0, "No duel is on"))
+        sent.clear()
+        net.hear(on.update(Viewer.Seat(1), 0, names))
+        assertEquals(listOf<LoungeWire>(LoungeWire.Table(Wire.Look(true))), sent.toList(), "asked again, once")
+        net.hear(on.update(Viewer.Seat(1), 0, names))
+        assertEquals(1, sent.size)
+        net.hear(on.update(Viewer.Seat(1), 0, names, open = true))
+        assertTrue(duels.network.deckTold)
+        assertEquals(1, sent.size, "and the line is made in no duel")
+    }
+
+    /** B1279: a line that waited in one room to be told what is in a Deck was made in the next, once that one told. */
+    @Test
+    fun aLineThatWaitedInARoomIsMadeInNoOther() {
+        sent.clear()
+        val duels = Browser().duel
+        val names = DuelCatalog { DuelCardInfo("Rival Card", CardKind.MONSTER) }
+        duels.catalog = names
+        val client = LoungeClient(duels, { sent += it }) { duels.network }
+        client.hear(LoungeWire.Welcome("mira", "t"))
+        val on = table.copy(game = table.game.copy(state = table.game.state.copy(opening = null)))
+        client.hear(LoungeWire.Seated("r", 1))
+        client.hear(LoungeWire.Table(on.update(Viewer.Seat(1), 0, names)))
+        assertTrue(duels.runLine("add rival card").ok)
+        assertTrue(LoungeWire.Table(Wire.Look(true)) in sent, "it waits")
+        client.hear(LoungeWire.Seated("s", 1))
+        assertFalse(duels.lineAsks)
+        client.hear(LoungeWire.Table(on.update(Viewer.Seat(1), 0, names)))
+        duels.openPile(1, PileKind.DECK)
+        client.hear(LoungeWire.Table(on.update(Viewer.Seat(1), 0, names, open = true)))
+        assertTrue(duels.network.deckTold)
+        assertEquals(emptyList(), sent.filterIsInstance<LoungeWire.Table>().map { it.wire }.filterIsInstance<Wire.Intent>())
     }
 
     /** The last answers had no width on a phone, with its letters large or a name longer than a word (B960). */
@@ -268,5 +339,74 @@ class RoomTableAsksTest {
         waitForIdle()
         assertEquals("card", h.duel.drawer)
         assertEquals(1, count("wins the duel"), "it is said again")
+    }
+
+    /** A move made into a line that died as a phone slept was refused as on its way ever after, and nothing said that it was lost. */
+    @Test
+    fun aMoveLostWithTheLineIsSaidToBeAndCanBeMadeAgain() = runComposeUiTest {
+        val h = shows(1, FormFactor.PHONE) { copy(heard = 1) }
+        val net = h.duel.network as LoungeTableNet
+        val draw = listOf(DuelAction.Draw(1))
+        fun comes(heard: Int?) = net.hear(table.update(Viewer.Seat(1), 0, catalog).copy(heard = heard))
+        assertTrue(net.ask(draw))
+        assertFalse(net.ask(draw), "it is on its way")
+        h.duel.problem = null
+        net.again()
+        comes(heard = 1)
+        assertEquals(Asked.LOST, h.duel.problem)
+        assertTrue(net.ask(draw), "and can be made again")
+        h.duel.problem = null
+        net.again()
+        comes(heard = 3)
+        assertNull(h.duel.problem, "that one was made")
+        assertTrue(net.ask(draw))
+        // A host that forgets who comes back can only be asked to be looked at.
+        net.again()
+        comes(heard = 0)
+        assertEquals(Asked.LOOK, h.duel.problem)
+    }
+
+    /**
+     * A window that passes by itself: a Respond on its way over a slow line is the answer, and a second window told of with the end of
+     * the first has all of its own time.
+     */
+    @Test
+    fun aSlowLineCostsNobodyTheirTimeToRespond() = runComposeUiTest {
+        mainClock.autoAdvance = false
+        sent.clear()
+        val h = shows(1, FormFactor.DESK, prefs = DuelPrefs(autoPass = 5)) { copy(waitingFor = 1, heard = 0) }
+        val net = h.duel.network as LoungeTableNet
+        fun answers() = sent.mapNotNull { ((it as? LoungeWire.Table)?.wire as? Wire.Intent)?.actions?.single() as? DuelAction.Answer }.map { it.respond }
+        fun comes(waits: Int?, heard: Int) = net.hear(table.update(Viewer.Seat(1), 0, catalog).copy(waitingFor = waits, heard = heard))
+        mainClock.advanceTimeBy(4_800)
+        h.duel.answerWindow(respond = true)
+        mainClock.advanceTimeBy(3_000)
+        assertEquals(listOf(true), answers())
+        comes(null, 1)
+        comes(1, 1)
+        mainClock.advanceTimeBy(4_000)
+        comes(null, 1)
+        comes(1, 1)
+        mainClock.advanceTimeBy(4_000)
+        assertEquals(listOf(true), answers())
+        mainClock.advanceTimeBy(1_500)
+        assertEquals(listOf(true, false), answers())
+    }
+
+    /** One that did arrive and was refused, the refusal lost with the line: it was not made, and nothing said so. */
+    @Test
+    fun aRefusalLostWithTheLineIsSaidOnce() = runComposeUiTest {
+        val h = shows(1, FormFactor.PHONE) { copy(heard = 1) }
+        val net = h.duel.network as LoungeTableNet
+        fun comes(heard: Int?) = net.hear(table.update(Viewer.Seat(1), 0, catalog).copy(heard = heard, unmade = "It is not your turn"))
+        assertTrue(net.ask(listOf(DuelAction.Draw(1))))
+        h.duel.problem = null
+        net.again()
+        comes(heard = 2)
+        assertEquals("It is not your turn", h.duel.problem)
+        h.duel.problem = null
+        net.again()
+        comes(heard = 2)
+        assertNull(h.duel.problem, "said once")
     }
 }

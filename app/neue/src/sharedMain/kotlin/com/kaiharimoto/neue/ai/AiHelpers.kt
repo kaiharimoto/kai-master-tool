@@ -114,6 +114,7 @@ internal suspend fun AiState.runChecker(
     var said = ""
     var spent = Usage()
     var outOfSteps = false
+    var failed: String? = null
     AgentLoop(model, runner, maxSteps = CHECKER_STEPS, now = System::currentTimeMillis, budget = budgetFor(connection))
         .run(
             TurnRequest(
@@ -131,17 +132,18 @@ internal suspend fun AiState.runChecker(
                     spent = e.usage
                     outOfSteps = e.outOfSteps
                 }
+                is AgentEvent.Failed -> failed = e.message
                 else -> Unit
             }
         }
     val grounded = FactCheck.ground(FactCheck.parse(said), looked, cards.map { it.second }, calculated)
     // Out of steps (H14): what it finished stands, what it did not reach is listed as unchecked, never as ok, never dropped.
     if (outOfSteps) return CheckerResult(FactCheck.unfinished(reply, grounded), spent, complete = false)
-    return CheckerResult(grounded.ifEmpty { FactCheck.unreadable(said) }, spent, complete = true)
+    return CheckerResult(grounded.ifEmpty { FactCheck.unreadable(said) }, spent, complete = true, failed)
 }
 
-/** The checker's claims, what it spent, and whether it finished within its steps (H14). */
-internal data class CheckerResult(val claims: List<FactCheck.Claim>, val spent: Usage, val complete: Boolean)
+/** The checker's claims, what it spent, whether it finished within its steps (H14), and why its model failed if it did. */
+internal data class CheckerResult(val claims: List<FactCheck.Claim>, val spent: Usage, val complete: Boolean, val failed: String? = null)
 
 /** The checker's rounds: unchanged by H14 (a larger cap is a lab question, the orchestrator, 2026-12-08). */
 internal const val CHECKER_STEPS = 8

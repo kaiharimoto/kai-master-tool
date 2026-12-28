@@ -218,3 +218,32 @@ Brief: `docs/harness/briefs/hunt-duel.md`. Numbers B200 to B299; the next free o
   with siding are the Lounge's, whose page comes from the host's own app, so the two sides there are always one version. The host alone
   keeps the duel's record, in both apps: a guest holds what it was shown and writes nothing.
 - An older release's Kotlin compiles in some twelve minutes the first time (`git worktree add <dir> neue-v1.3.6`).
+
+## A whole duel by hand
+
+- `rust/crates/neue-android/duel.py` plays one by finger, `tools/rewrite/window-duel.py` the same by mouse in the real window: the roll, a
+  drag from the hand, a Set by its verb, an effect answered in the Shortcut window, a pile, life points, undo and redo, an attack, the menu,
+  the app ended and brought back, the replay. Each step is held to the duel the app keeps in `duel/current.json`; the times are said and
+  held to nothing. `rust-phone-duel.yml` runs both, as its files change on a `claude/**` branch or by hand: a phone upright, the same lying down, a tablet, and the window on half
+  of two cores.
+- The walk finds the table's zones, and a card's verbs by their words, in what the app says of its page while a walk watches
+  (`src/named.rs`, `src/spoken.rs`). A card's number at the table is its place in the deck, so the walk knows what it holds.
+- Tried here: all three forms on the stand-in (a page drawn with no phone, so nothing is measured), and the window for real: a press seen
+  after about 30 ms in the middle and 80 at most.
+
+## What was kept over a year, and combos
+
+- `tools/rewrite/long-ago.py` has seven old releases write what they kept of duels, each with its own code, and both of today's apps read it:
+  the table, the refusals and the words at every step, combos, rulings, results, puzzles, and the page over the whole folder. 420 duels,
+  39,581 steps, no difference. Two duels of each release stand in `fixtures/old/duels`; `told.txt` is the print of what Kotlin makes of
+  each, so a rule of the table, a word of the log or a combo's wording that changes writes it again (the tool's `.now` files).
+- A combo's steps are read by 1.3.6 too, since combos sync: what is written anew must be in words it plays rightly, or stops at.
+- What a kept step says since B1234, B1235 and B1242: the other side's card is "their X" and its zones `om4`, `os2`; one of two copies side
+  by side, and a card its player could not read where it stood, goes by its zone; a card turned over in a pile is `flip X from banished`;
+  "opp" is the other player to who keeps the combo. Every move of sixty old duels said again and played: none that was right is worse.
+  4,946 made-up lines (reviewer C's) play as they were but for 61, moves the table does not offer, alike in both apps.
+- Left: a step for counters says neither how many nor which kind (`counter X`), and a combo the second seat kept before B1242 stays wrong.
+- A drop of a Field Spell over one's own says that the old one goes: "Set in the Field Zone, <its name> to the GY" (`DuelDrop.gone`, `drop.rs`).
+- The column beside the table (`chrome.rs`, `beside`) sets its words no larger than it has room for (B1241). *End turn* on a phone lying down: B1257.
+- Played again on 26 December, after the kept steps, the drag and B1258: 22 duels between the Rust app and neue-v1.3.6, each hosting 11, 2,624
+  steps, none at fault; and 280 more duels of the seven old releases (numbers 201 to 240), 26,341 steps, read alike by both of today's apps.

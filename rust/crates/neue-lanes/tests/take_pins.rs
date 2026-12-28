@@ -46,7 +46,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             r#"h.neue.note = Note("One take renders at a time: ${rendering?.take?.name} is rendering")"#,
             "before?.takeIf { it != new }?.delete()",
             "val done = task.take.copy(rendered = named.name, renderedCodec = result.codec, renderedAt = System.currentTimeMillis())",
-            r#"h.neue.note = Note("${done.name} is a video: ${TakeNames.length(done.durationMs)}, ${EncoderPick.describe(result.codec)}$beside", action = "Play", lastsMs = 12_000) { Platform.open(named) }"#,
+            r#"h.neue.note = Note("${done.name} is a video: ${TakeNames.length(done.durationMs)}, ${EncoderPick.describe(result.codec)}$beside", action = "Play", lastsMs = 12_000) { h.neue.show(named) }"#,
             r#"is RenderResult.Failed -> h.neue.note = Note("${task.take.name} could not be rendered: ${result.reason}", lastsMs = 12_000)"#,
             r#"RenderResult.Cancelled -> h.neue.note = Note("Rendering ${task.take.name} stopped")"#,
         ],
@@ -224,6 +224,8 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "val (w, h) = withContext(Dispatchers.Default) { PhoneEncoder.size(request.width, request.height) }",
             "request.take.camera?.let { File(request.dir, it) }?.takeIf { it.isFile && it.length() > 0 && CameraFrames.isFrames(it) }",
             "s?.let { enc.sound(it.take(RenderPlan.samplesThrough(f.n, fps, it.rate))) }",
+            "e is MediaCodec.CodecException || e is IllegalStateException && TakeNames.words(e) == null -> TakeNames.ENCODER_STOPPED",
+            "else -> TakeNames.words(e) ?: TakeNames.NOT_MADE",
         ],
     ),
 ];

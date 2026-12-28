@@ -611,11 +611,31 @@ internal object ParityDuelAi {
         return at
     }
 
+    /** Two copies of each side's, one beside the other on the field, turned over in the banished pile, and both sides' zones named (B1234, B1235). */
+    private fun sideBySide(): DuelGame {
+        var g = game(T.hands)
+        val s = g.state
+        fun act(a: DuelAction, by: Int = 0) { g = g.act(listOf(a), by, 9L).game }
+        val up = CardPosition.FACE_UP_ATK; val down = CardPosition.FACE_DOWN_DEF
+        for (seat in 0..1) {
+            val (a, b) = (s.seats[seat].hand + s.seats[seat].deck).groupBy { s.cards.getValue(it).code }.values.first { it.size > 1 }
+            val m = { n: Int -> T.zone(seat, ZoneKind.MONSTER, n) }
+            val out = Place.Pile(seat, PileKind.BANISHED)
+            act(DuelAction.Move(a, m(0), up, "special")); act(DuelAction.Move(a, m(1), how = "move"))
+            act(DuelAction.Move(b, m(3), up, "special")); act(DuelAction.Move(b, m(4), how = "move")); act(DuelAction.ChainAdd(0, b)); act(DuelAction.ChainClear)
+            act(DuelAction.Position(b, down)); act(DuelAction.Position(b, up)); act(DuelAction.Move(b, T.zone(seat, ZoneKind.EMZ, seat), how = "move")); act(DuelAction.Move(b, T.zone(seat, ZoneKind.SPELL, 2), how = "move"))
+            act(DuelAction.Move(b, out, up, "banish")); act(DuelAction.Move(b, out, down, "flip")); act(DuelAction.Move(b, out, up, "flip"))
+            act(DuelAction.Move(a, out, up, "banish")); act(DuelAction.Move(a, out, down, "flip")); act(DuelAction.Move(b, out, down, "flip")); act(DuelAction.Move(b, out, down, "flip"))
+            act(DuelAction.Move(a, out, up, "flip")); act(DuelAction.Move(a, m(2), up, "special")); act(DuelAction.Lp(seat, -300)); act(DuelAction.Lp(seat, set = 6000), 1)
+        }
+        return g
+    }
+
     private fun combos(): ParityLane = ParityLane(
         "duel-combos",
         "ComboRecorder.steps, knew, command, needs; ComboRunner.redacted, reach",
         buildList {
-            for ((name, text) in logs + listOf("groups a Shortcut made" to recordText(tagged()), "moves of every kind" to recordText(everyKind()), "summons that say no kind" to recordText(unsaid()))) {
+            for ((name, text) in logs + listOf("groups a Shortcut made" to recordText(tagged()), "moves of every kind" to recordText(everyKind()), "summons that say no kind" to recordText(unsaid()), "copies side by side, and turned over in a pile" to recordText(sideBySide()))) {
                 val n = read(text).cursor
                 val spans = listOf(0 to n, n / 3 to n, n / 2 to n / 2 + 5).filter { it.first <= it.second && it.second <= n }.distinct()
                 val asks = spans.map { (a, b) -> line { put("from", a); put("to", b) } }
@@ -635,6 +655,8 @@ internal object ParityDuelAi {
                 // A card drawn is in sight only once it is drawn.
                 listOf("draw", "g h2"), listOf("draw", "g h4"), listOf("draw", "g h5"), listOf("draw", "g h6"), listOf("draw", "g h8"),
                 *(1..8).map { listOf("om1 to hand", "t oh$it") }.toTypedArray(),
+                // Put in a Pendulum Zone it goes on no chain, so its link is a link, whoever's stands last (B1079).
+                listOf("link h1", "Scale Piper to hand", "activate Scale Piper from hand to s1", "link Scale Piper"), listOf("link h1", "activate Scale Piper from hand to s1", "link Scale Piper"),
             )
             for (t in listOf(T.main, T.leak, T.leakBattle, T.crowd, T.solo, T.chain)) add(W.atTable("a run cleared of what it may not say: ${t.name}", t, (0..1).map { seat ->
                 ParityDuelText.Ask("run", seat, runs.map { T.strings(it) }) { s, l ->
@@ -692,13 +714,18 @@ internal object ParityDuelAi {
             val u = T::uid
             val settings = listOf(Windows.OFF, Windows.ACTIVATIONS, Windows.SUMMONS, Windows.ALWAYS, Windows.FULL, "sometimes")
             val moves: List<List<DuelAction>> = listOf(
-                emptyList(), listOf(DuelAction.Chat(0, "x")), listOf(DuelAction.ChainAdd(0, 1)), listOf(DuelAction.Move(1, T.zone(0, ZoneKind.MONSTER), how = "normal")), listOf(DuelAction.Move(1, T.zone(0, ZoneKind.MONSTER), how = "special")), listOf(DuelAction.Move(1, T.zone(0, ZoneKind.MONSTER), how = "tribute")),
+                emptyList(), listOf(DuelAction.Answer(1, false)), listOf(DuelAction.Answer(1, true), DuelAction.Chat(1, "x")), listOf(DuelAction.Answer(1, true), DuelAction.Draw(1)), listOf(DuelAction.Chat(0, "x")), listOf(DuelAction.ChainAdd(0, 1)), listOf(DuelAction.Move(1, T.zone(0, ZoneKind.MONSTER), how = "normal")), listOf(DuelAction.Move(1, T.zone(0, ZoneKind.MONSTER), how = "special")), listOf(DuelAction.Move(1, T.zone(0, ZoneKind.MONSTER), how = "tribute")),
                 listOf(DuelAction.Move(1, T.zone(0, ZoneKind.MONSTER), how = "set")), listOf(DuelAction.Move(1, T.zone(0, ZoneKind.MONSTER))), listOf(DuelAction.Token(0, T.zone(0, ZoneKind.MONSTER))), listOf(DuelAction.Attack(0, 1, null)), listOf(DuelAction.Phase(DuelPhase.BATTLE)), listOf(DuelAction.EndTurn), listOf(DuelAction.Chat(0, "x"), DuelAction.Draw(0)), listOf(DuelAction.Move(1, T.zone(0, ZoneKind.MONSTER), how = "normal"), DuelAction.Draw(0)), listOf(DuelAction.Attack(0, 1, null), DuelAction.Lp(1, -100)),
             )
             add(ParityCase("which moves ask the other player", buildJsonObject { put("op", "windows"); put("settings", T.words(settings)); put("moves", JsonArray(moves.map { T.strings(it.map(W::actionText)) })) }, JsonArray(settings.map { s -> T.ints(moves.map { if (Windows.opens(it, s)) 1 else 0 }) })))
             val all = listOf<String?>(Windows.ACTIVATIONS, Windows.FULL)
             val set = CardPosition.FACE_DOWN_ATK
             add(hosted("words said with a move that asks", game(T.main), listOf(Hosted(0, listOf(DuelAction.Chat(0, "x"), DuelAction.Move(u(0, 0), T.zone(0, ZoneKind.MONSTER, 4), how = "normal")), listOf(null, Windows.ALWAYS)))))
+            val every = listOf<String?>(Windows.ALWAYS, Windows.ALWAYS)
+            add(hosted("every move waits, and an answer is none", game(T.hands), listOf(
+                Hosted(0, listOf(DuelAction.Draw(0)), every), Hosted(1, listOf(DuelAction.Answer(1, false)), every), Hosted(0, listOf(DuelAction.Draw(0)), every), Hosted(1, listOf(DuelAction.Answer(1, true)), every),
+                Hosted(1, listOf(DuelAction.ChainAdd(1, u(1, 6))), every), Hosted(0, listOf(DuelAction.Answer(0, false)), every), Hosted(1, listOf(DuelAction.ChainResolve), every),
+            )))
             add(hosted("a table that asks", game(T.hands), listOf(
                 Hosted(0, listOf(DuelAction.Move(u(0, 0), T.zone(0, ZoneKind.MONSTER, 0), CardPosition.FACE_UP_ATK, "normal")), all, by = ai(0)), Hosted(0, listOf(DuelAction.Phase(DuelPhase.BATTLE)), all), Hosted(0, listOf(DuelAction.Chat(0, "well?")), all),
                 Hosted(1, listOf(DuelAction.Answer(1, false)), all), Hosted(0, listOf(DuelAction.Move(u(0, 2), T.zone(0, ZoneKind.SPELL, 0), CardPosition.FACE_UP_ATK, "activate"), DuelAction.ChainAdd(0, u(0, 2))), all, by = person()),

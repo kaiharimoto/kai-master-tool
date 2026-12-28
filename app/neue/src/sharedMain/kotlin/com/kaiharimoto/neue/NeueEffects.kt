@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue
 
+import com.kaiharimoto.mastertool.core.model.UnknownCard
 import com.kaiharimoto.neue.start.followArt
 import com.kaiharimoto.mastertool.core.data.KeepTrying
 import com.kaiharimoto.neue.kit.Ambient
@@ -160,7 +161,7 @@ fun NeueEffects(h: NeueHolders) {
             last = id to deck
             if (before == null || before.first != id || id == null || before.second === deck) return@collect
             val broke = h.cutBreaks(id, before.second, deck)
-            if (broke.isNotEmpty()) neue.note = Note(broke.joinToString(" · ") { DeckDependents.words(it) }, action = "Undo") { state.undo() }
+            if (broke.isNotEmpty()) neue.note = Note(broke.joinToString(" · ") { DeckDependents.words(it) }, action = "Undo".takeIf { state.deck == deck }) { state.putBack(id, before.second, deck) }
         }
     }
     // The engine's first pass played before anyone waits on it (Phase I, I.1): once, on the desk, the first time a page that
@@ -267,6 +268,10 @@ fun NeueEffects(h: NeueHolders) {
             DeskMenuBar.aiShown = neue.prefs.ai.enabled
             if (!neue.prefs.ai.enabled) h.ai.shutDown()
         }
+        // Python no longer allowed: what of it runs is stopped, and a script of the app's own goes on (B1336).
+        LaunchedEffect(neue.prefs.world.python) {
+            if (!neue.prefs.world.python && h.worldStarted) h.world.pythonOff()
+        }
         LaunchedEffect(neue.prefs.ai.name) { DeskMenuBar.aiName = neue.prefs.ai.name }
         // Study a course: a study left going when the app closed goes on, and one finished meanwhile is offered for review.
         LaunchedEffect(neue.ready, neue.prefs.ai.enabled) {
@@ -291,7 +296,7 @@ fun NeueEffects(h: NeueHolders) {
                 if (withContext(Dispatchers.IO) { LoginStart.set(false) } == null) neue.update { it.copy(ai = it.ai.copy(swarmLoginStart = false)) }
             }
         }
-        LaunchedEffect(neue.inspected) { neue.inspected?.let(h.art::want) }
+        LaunchedEffect(neue.inspected) { neue.inspected?.takeUnless(UnknownCard::holds)?.let(h.art::want) }
         // How long opening took (docs/PERFORMANCE.md §2): the settings read and the pool's cards on screen, said once.
         LaunchedEffect(Unit) {
             snapshotFlow { neue.ready && h.builder.index.size > 0 }.first { it }

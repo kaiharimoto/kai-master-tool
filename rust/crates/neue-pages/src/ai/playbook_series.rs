@@ -249,7 +249,7 @@ fn print_now(app: &App, deck: &str) -> Option<String> {
     if app.builder.deck_id.as_deref() == Some(deck) {
         return Some(print(&app.builder.deck));
     }
-    let kept = decks::by_id(app.library.as_ref()?, deck).ok()??;
+    let kept = decks::by_id(app.library.as_deref()?, deck).ok()??;
     Some(print(&kept.entry.deck))
 }
 
@@ -299,11 +299,12 @@ impl PlaybookSeries {
         let mut any = false;
         while let Some(came) = self.plans.as_ref().and_then(Work::next) {
             any = true;
+            // Its plan is all it says, and *Start* is there from then on: a press of it must not wait for the thread's end.
+            self.plans = None;
             match came {
                 Came::Found(Told::Planned(Ok(plan))) => self.plan = Some(plan),
                 Came::Found(Told::Planned(Err(why))) | Came::Died(why) => self.said = Some(why),
-                Came::Found(_) => {}
-                Came::Over => self.plans = None,
+                Came::Found(_) | Came::Over => {}
             }
         }
         while let Some(came) = self.runs.as_ref().and_then(Work::next) {
@@ -609,7 +610,8 @@ mod tests {
     use neue_core::model::deck::Deck;
 
     use super::{
-        Arc, Came, CardIndex, Input, Opponent, SearchPlayer, SeriesDeck, Told, Work, kept, player_series, record, sat,
+        Arc, Came, CardIndex, Input, Opponent, Plan, PlaybookSeries, SearchPlayer, SeriesDeck, Told, Work, kept,
+        player_series, record, sat,
     };
     use crate::shell::Waker;
 
@@ -629,6 +631,27 @@ mod tests {
     fn deck(id: &str, from: i32) -> SeriesDeck {
         let main = (0..40).map(|i| CardId(900_000_000 + from + i / 3)).collect();
         SeriesDeck { id: id.into(), name: id.into(), deck: Deck { main, ..Deck::default() }, ..SeriesDeck::default() }
+    }
+
+    /// *Start* is there as soon as a plan is, so nothing is under way any more by then, whether its thread has ended or not.
+    #[test]
+    fn a_plan_that_has_come_can_be_played_at_once() {
+        let (go, held) = std::sync::mpsc::channel::<()>();
+        let plan = Plan { deals: Vec::new(), bar: 0.0, words: "a plan".into() };
+        let work = Work::begin("a test", Waker::default(), move |_, tell| {
+            tell.say(Told::Planned(Ok(plan)));
+            // It lingers after its last word.
+            let _ = held.recv();
+        });
+        let mut series = PlaybookSeries { plans: Some(work.expect("begun")), ..PlaybookSeries::default() };
+        let since = std::time::Instant::now();
+        while series.plan.is_none() {
+            assert!(since.elapsed().as_secs() < 20, "it was never told");
+            series.hears();
+            std::thread::yield_now();
+        }
+        assert!(series.plans.is_none(), "a press of Start would be let fall");
+        drop(go);
     }
 
     #[test]

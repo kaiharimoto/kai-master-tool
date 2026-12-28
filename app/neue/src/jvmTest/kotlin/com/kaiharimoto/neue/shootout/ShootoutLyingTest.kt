@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.semantics.SemanticsNode
@@ -14,12 +15,15 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SkikoComposeUiTest
 import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.runSkikoComposeUiTest
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -79,7 +83,7 @@ class ShootoutLyingTest {
     private fun page(phone: Lying, against: Boolean, set: (NeueHolders, String, String?) -> Unit, look: SkikoComposeUiTest.(NeueHolders, List<SemanticsNode>) -> Unit) {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         try {
-            runSkikoComposeUiTest(phone.size, Density(phone.density)) {
+            runSkikoComposeUiTest(phone.size, Density(phone.density, phone.letters)) {
                 mainClock.autoAdvance = false
                 val h = TestHolders.make(scope)
                 val opponent = if (against) saved(h, 2) else null
@@ -240,12 +244,50 @@ class ShootoutLyingTest {
         }
     }
 
+    /**
+     * B1194: with the system's letters at 200 % the hand had 14 dp or nothing. It keeps its room, whatever is asked of it and
+     * whoever it is against, and what is past the window's foot is drawn up by a finger.
+     */
+    @Test
+    fun withLargeLettersTheHandsKeepTheirRoom() {
+        for (phone in listOf(Lying(640, 360, 2f, 2f), Lying(915, 412, 2.625f, 2f), Lying(800, 360, 2f, 1.3f))) for (against in listOf(false, true)) for (compares in listOf(false, true)) {
+            page(phone, against, set = { h, mine, opponent ->
+                for (answers in (if (compares) 20 else 0)..90) {
+                    h.shootout.demo(mine, opponent, answers, Shootouts.View.TRIAL)
+                    if ((h.shootout.proposal is Proposal.Compare) == compares) break
+                }
+            }) { h, before ->
+                val asked = "$phone, against $against, two $compares"
+                fun cards(nodes: List<SemanticsNode>) = nodes.filter { it.config.getOrNull(SemanticsProperties.ContentDescription)?.firstOrNull() in names }
+                cards(before).forEach { card ->
+                    assertTrue(card.whole().height >= 38 * phone.density, "a card is ${card.whole().height / phone.density} dp high ($asked)")
+                }
+                val hands = hasScrollAction() and hasAnyDescendant(hasContentDescription(names.first()))
+                val inSight = { nodes: List<SemanticsNode> -> cards(nodes).filter { it.boundsInRoot.height >= it.whole().height - 1f }.map { it.id }.toSet() }
+                val seen = inSight(before).toMutableSet()
+                if (!compares) {
+                    val up = onAllNodes(hasText("up for a coin flip", substring = true)).fetchSemanticsNodes().isNotEmpty()
+                    assertEquals(onAllNodes(hands).fetchSemanticsNodes().isEmpty(), up, "up is a coin flip where nothing is drawn up ($asked)")
+                }
+                // Drawn up a little at a time, every card is whole in sight at one place or another.
+                val s = h.shootout
+                val (asks, answered) = s.proposal to s.log?.trials?.size
+                repeat(12) {
+                    onAllNodes(hands).fetchSemanticsNodes().firstOrNull()?.let { onAllNodes(hands).onFirst().performTouchInput { swipe(Offset(centerX, height * 0.6f), Offset(centerX, height * 0.4f), 200) } }
+                    seen += inSight(drawn())
+                }
+                assertEquals(cards(before).map { it.id }.toSet(), seen, "every card is reached ($asked)")
+                assertTrue(asks === s.proposal && answered == s.log?.trials?.size && s.asking == null, "and drawing them up answers nothing ($asked)")
+            }
+        }
+    }
+
     private companion object {
         val PHONES = listOf(Lying(640, 360, 2f), Lying(800, 360, 2f), Lying(915, 412, 2.625f))
     }
 }
 
 /** A phone lying down, [wide] by [high] in dp. */
-private data class Lying(val wide: Int, val high: Int, val density: Float) {
+private data class Lying(val wide: Int, val high: Int, val density: Float, val letters: Float = 1f) {
     val size = Size(wide * density, high * density)
 }

@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Arc;
 use std::thread;
+use std::time::{Duration, Instant};
 
 use neue_host::system::{Answer, Opens, Pasted, Saves, System};
 use neue_profile::DataRoot;
@@ -120,6 +121,23 @@ fn start(program: &str, arguments: &[&str]) -> Result<(), String> {
     thread::Builder::new().name("opener".into()).spawn(wait).map(|_| ()).map_err(|why| why.to_string())
 }
 
+/// How long what opens a folder is judged by how it ends: one still at it by then has something open.
+const JUDGED: Duration = Duration::from_secs(10);
+
+/// [`start`], for the file or the folder at `path`: `failed` is told where what was started ends within [`JUDGED`] and says that it
+/// failed, as `xdg-open` does with no file manager (B1191). Windows' own ends so whether it opened one or not.
+fn opens(program: &str, arguments: &[&str], failed: impl FnOnce() + Send + 'static) -> Result<(), String> {
+    let mut started = Command::new(program).args(arguments).spawn().map_err(|why| format!("{program}: {why}"))?;
+    let began = Instant::now();
+    let wait = move || {
+        let ended = started.wait();
+        if !cfg!(windows) && ended.is_ok_and(|how| !how.success()) && began.elapsed() < JUDGED {
+            failed();
+        }
+    };
+    thread::Builder::new().name("opener".into()).spawn(wait).map(|_| ()).map_err(|why| why.to_string())
+}
+
 /// What this system opens a page and a folder with.
 fn opener(what: &str) -> (&'static str, Vec<&str>) {
     if cfg!(target_os = "windows") {
@@ -211,9 +229,10 @@ impl System for Desk {
     }
 
     fn open_own(&mut self, path: &Path) -> Result<(), String> {
+        let (tell, at) = (Arc::clone(&self.tell), path.to_path_buf());
         let path = path.to_str().ok_or("its name cannot be read")?;
         let (program, arguments) = opener(path);
-        start(program, &arguments)
+        opens(program, &arguments, move || tell(Answer::Unopened(at)))
     }
 
     fn copy(&mut self, words: &str) -> Result<(), String> {
@@ -259,9 +278,7 @@ impl System for Desk {
     }
 
     fn reveal(&mut self, folder: &DataRoot) -> Result<(), String> {
-        let folder = folder.describe();
-        let (program, arguments) = opener(&folder);
-        start(program, &arguments)
+        self.open_own(Path::new(&folder.describe()))
     }
 
     fn install(&mut self, file: &Path) -> Result<(), String> {
@@ -319,6 +336,21 @@ mod tests {
         assert_eq!(std::fs::read(&to).expect("read").len(), 100_000, "what was there stays");
         assert_eq!(std::fs::read_dir(&folder).expect("read").count(), 2);
         std::fs::remove_dir_all(&folder).expect("cleared");
+    }
+
+    /// B1191: what opens a folder may start and then fail, and says so by how it ends.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn what_starts_and_fails_is_told_and_what_opens_is_not() {
+        let told = |script: &str| {
+            let (tell, told) = std::sync::mpsc::channel();
+            opens("sh", &["-c", script], move || tell.send(()).expect("heard")).expect("started");
+            // The sender goes with the thread, told or not.
+            told.recv().is_ok()
+        };
+        assert!(told("exit 3"));
+        assert!(!told("exit 0"));
+        assert!(opens("neue-no-such-program", &[], || ()).is_err());
     }
 
     #[test]

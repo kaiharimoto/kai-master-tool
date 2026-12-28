@@ -741,3 +741,124 @@ So the two Kotlin releases to come must pass `tools/release/kotlin-stores.sh <ta
   studies' engine, the backup that is owed, the duel written down as logged). It passes again.
 
 The bound on what a crew leaves (`ef188f4de`) holds: 1.3 to 1.8 MB with nothing beside it, 0.5 to 3.3 MB under eight programs on four cores, against 6.0.
+
+## Every dialog opened, and whether it has room (26 December)
+
+`DialogsHaveRoomTest` (Kotlin) opens dialogs in the app's own window at 1440 by 900, 412 by 915 and 915 by 412, and asks of every text in them
+whether it has a size and a place to be seen in. It finds B1188's two by itself, and found B1214. A window never falls idle there (something on some
+page always asks for the next frame), so the test moves the clock by hand. Drawers, menus and anchored boxes are asked the same.
+
+**What it does not open**, each because of what has to be there first. Read in the code instead: none stands in a part that scrolls.
+
+- The mapper's *The board*, *The starter*, *Weights and filters* and *Through …* (boards of a mapped deck). On a phone the last two stand over the page's
+  body and not over its head, by reading; they are bounded.
+- *Teach Ai …* (a review with lessons), *Choose its substitute*, a hand's *Trust* with hands behind it.
+- The reader's *Edit …*, *Recovered copies* (a copy from another device), *Scope and tools*, *Review passage*, an archetype's.
+- *Your desk* (a phone paired), a study's monitor, a seminar read, the Lounge's lobby once open, the update's notes.
+- Present's *Card choices*, *Frame picture* and a take's *Delete*; the companion's *History*, *Life points* and *Clear match notes*; *Edit opponent*,
+  *Remove …* from a web, *Keep unsaved*, a World's *Rename*.
+
+In Rust a dialog is drawn by the shell over the page, by one layout, and `window_ways.rs` and `reshaped.rs` hold it at every window: nothing was added.
+
+The wrong ports of the lanes this branch touched: search-turn 16, match-run 26, ai-compaction 25, all caught. Four are new, for B175 and B62. One of them was
+not caught at first (a line kept though the turn ended as it is was worth more), so the lane has a search of six moves for every layout now.
+
+## Which kept copy goes back (B1193), and the reviews of B62 and B617
+
+- *Before this Neue*: one copy, as before, with when it was kept. More: a menu, the newest first. It says "kept on", not "left on": the moment known is that of
+  the copy, made as the new Neue first opened, and not the day the old one was last used.
+- A guest's app has the log's words alone, so a name of its own hidden card is taken out of them before they are said ("a card"). Where the other player has a card
+  of the same name in sight, that is said as "a card" too.
+
+## Day 5 walked: three devices at once (26 December)
+
+`tools/rewrite/day_five.py`, on the fortnight's two device programs: the PC on this branch's Rust app, the tablet and the phone on Kotlin as 1.3.7 is
+(`129f1fce3`, built in a checkout of its own), over one synced folder. They are the desktop's Kotlin, told by their names alone: no Android ran, and no Google Drive or WebDAV. To run it:
+`WALK=day_five.py KOTLIN=<a checkout of 129f1fce3> tools/rewrite/fortnight.sh <empty folder> --days 1-12 [--cuts] [--carried]`.
+
+- **The page holds, line by line.** After line 2 all three have the same decks, `Week one` too, and nothing is there twice. Line 5's change is on the PC.
+- **The made-up day**: a deck changed on two, a guide's note and a mark on the tablet, games on all three, two decks and a "(from …)" copy deleted and a crew's end on the
+  PC, the phone off for the afternoon with a game and a deck it had not sent. In the end all three hold the same, nothing is lost, nothing deleted is back, no game or deck stands
+  twice. A deck deleted on the PC and changed on the phone stays, as the phone has it.
+- **What comes late**: with all three at one moment, each sees what the others had sent before it looked, so a thing is everywhere after the second turn, three at most in the days from a
+  seed but for two of four.
+- **Days from a seed**: 18 of eight rounds over one folder and 18 with syncs cut off in their middle; 12 with `--carried`, where each has a copy of the folder that its program
+  carries late and in no order. No loss. A device's list may then come before what it speaks of: the sync says "A file another device sent is missing from the store. Sync that device again, then this
+  one.", and the next one has it (63 times in 12 runs, each over by itself).
+- **One small fault, in both apps, not mended (B1236).** Two devices that settle one clash in the same moment each make the same "(from …)" copy. Whoever deletes it, or changes it, before that
+  device has synced again finds it back once: as it was, or as "(from Desk) (from Tablet)" beside the changed one. Nothing is lost, and deleted again it stays away. The engine takes the other's
+  copy for an edit made without knowing of the deletion, though its content is the one that was deleted. Synced in turn, as the page has it, it does not happen.
+- Where all three programs write in one real folder, two that write the same content in the same instant use one temporary name, and one says "A file could not be saved in the
+  sync folder." Seen in one of 36 runs, over at the next sync. A folder each device has its own copy of cannot do it; one on a server that all write to can.
+
+## Day 6 walked, as far as this computer goes (26 December)
+
+`tools/rewrite/day_six.py` reads the words on the screen and presses them, in the old app and the new one alike, for the app under its own name says nothing of its layout. On an
+emulator it does lines 1, 2 and 4 to 9; `tools/rewrite/day_six.yml` is a draft of the workflow for it, not in use until a person says yes. **No emulator has run it yet.** Here it was played from line 5 on, on
+the stand-in as a phone and as a tablet, over a folder Kotlin 1.3.7 wrote with something in every place: `day_six.py <out> --here rust/target/debug/examples/stand_in
+--home <stores.sh --home's home-plain> [--tablet]`. The stand-in takes such a folder over with `NEUE_TAKES_OVER=<version>`, and has two new words: `words` (what a reader is told) and `lends <folder>`.
+
+- **Held here**: it opens, every deck is there, sync goes on as the same device with "(1.90.0)" after its name and all of its 90 things, a deck changed on the PC comes,
+  the duel is as it was after the app was away, and all is there opened again.
+- **Found and mended, Rust alone, on phones and tablets: a settings row that is one switch told a screen reader its name and nothing else (B1243).** Neither what the last sync did nor *Sync
+  now* was told, nor the help of any such row, nor 34 controls in such rows. The kit's reader (`reader.rs`): the row is called by all its words, as Compose has it, and what is in it is told in it.
+  `screen_reader.rs` now asks of every page and every topic whether all there is to press is told.
+- **Found, in both apps, not mended: with Android's largest letters the Duel page's right column runs off a phone's screen** ("Stan", "Battl", the life points cut). The column is 52 dp on a phone
+  whatever the letters (`DuelLayouter.scoreFor`). Line 8 of the page has kai look at just that page. Widening it takes from the cards, so it is a choice, and moves the layout's fixtures.
+- **For the page**: on a phone the topics of Settings stand behind *Topics*, in both apps, and days 5 and 6 leave that word out.
+- **No description reaches a reader on Android**: AccessKit's adapter there hands on names and values alone. So why a control cannot be pressed ("Nothing to take back") is not heard. Not looked at in Kotlin.
+- Not walked by it: line 3's cable or cloud, a card tilted, line 10's take under a call, TalkBack itself.
+
+## Real cards on the pictures the walks keep (26 December)
+
+Every script that opens either app and has its pictures kept by a workflow, read, and its newest artifact looked at.
+
+| Walk | Real cards on it? | Now |
+| --- | --- | --- |
+| `rust-switch-trial` (`switch-android-keeps.sh`) | It had a network and fetched them; they were not seen only because the launcher's message and the first start stood over the page | No network |
+| `android-key-rehearsal` (`rehearse-update.sh`) | **Yes**, the pool on four pictures | The cards' own places answer nothing there; its made-up GitHub does |
+| `android-smoke`, a crash (`crash-keeps.sh`) | It could | No network |
+| `rust-android-day` with *versions* (`versions.py`, the Kotlin app beside it) | **Yes**, `kotlin-2` and `kotlin-3` | No network while that app is open (r67b, 38c271e9a) |
+| The same with *talks* (`talks.py`) | It could: it stops at the first start's page | The same |
+| `android-smoke` (`NeueSmokeTest`, `walk.sh`) | **Yes**, `neue-smoke.png`: its deck is of four real passcodes, and it waits for their art on purpose | Open, for the lead: it is what a Kotlin release waits for, so not changed unwalked |
+| `rust-android`, `rust-android-day` (the day, the takes), `rust-phone-duel` | No: the made-up pool is seeded as fresh that day, and none is fetched | |
+| `rust-window-walk`, `windows-letters` | No: no network, or a made-up pool | |
+| `rust-update-walk`, `rust-week-boxes`, `rust-operator-walk` | No pictures of cards are kept, or the way out is shut | |
+| `shots`, `build-app`'s studio | Yes, by intent: they are kai's own pictures for the README and for comparing | |
+
+- `tools/android/no-network.sh` turns it off and ends well only where Android itself says it has none. A ping says nothing: an emulator passes none on. It is r67b's, who wrote one in the same minutes. `walks.rs` holds the three scripts to asking it
+  before the app is first opened, r67b's two to opening the Kotlin app inside it, and `rehearse-update.sh` to shutting every host the app has (`neue_net::HOSTS`).
+- None of this has run on an emulator yet. No workflow file needs a change for it.
+- The artifacts that hold real cards already lie there until they run out. Nothing was deleted.
+
+## Day 6, lines 1, 2 and 4 read against the code
+
+- **How to find a setting, the phone.** The page says *More…*, *Settings*. *More…* has no *Settings* (`phoneMenu`), in either app: it is the last word along the phone's foot, or of the strip at the left when it lies down.
+- **1.** "Synced at 10:00, nothing changed. With …" or ": 2 sent, 1 received. With …": as the page has it.
+- **2.** *Export* opens Android's own list of apps, called by the file's name ("… .nmtbackup"). There is no window to save in: a cloud folder is there only as that cloud's app in the list. The day 6 walk pressed a *Save* that never comes, and is
+  mended.
+- **4.** Android's window, seen in the update rehearsal on Android 14: "Neue Master Tool", "Do you want to update this app?", *Cancel* and *Update*. The page's *Update* is right. Its question about *Files* before that is
+  Android's, whose words were not seen here; nor was Play Protect, which may look at a file from outside the store first, and which no emulator without a Google account shows.
+
+## The ways back, both apps (26 December, over 0357a9490)
+
+Undo, Redo, History, *Put back*, versions, *Before restoring*, *Don't save*, *Undo restyle* and every note with *Undo*, read with something else done in between.
+
+| Way back | What it does when something came between |
+| --- | --- |
+| Undo or Redo over a deck left (New deck, an import) | **Brought the older deck back over a newer (B1331), mended** |
+| Undo over a deck deleted since | **Brought it back under its old id, here and on every device (B1348), mended**: a deck of its own, never saved |
+| Undo of an edit, a sort, a group or set deleted | Its own, or nothing once edited since. The button then does nothing and says nothing: left |
+| The note of a cut | **Took back the last edit, whatever it was (B1332), mended** |
+| *Hand erased*, *Written into the guide* | **Went to another deck's hands; took the whole guide back (B1316), mended** |
+| Removed matchup, a game logged by hand or from a duel, what Ai remembered | By its own id or entry; the rest stays |
+| A version put back | The cards alone, one step of Undo; groups and siding stay |
+| *Before restoring* | Decks, settings, webs, Prep and files as they were; decks the first restore brought back stay, as the page says |
+| *Don't save* | Undo on the next note still has the deck, until another is opened |
+| Present: Undo, *Undo restyle* | The look alone; a newer copy from a sync clears the steps |
+| A crew's write, Sleep, Heavy Swarm, a trial's chapter | Each refuses where what it wrote has changed since |
+| The duel's Undo | Steps over talk; at a table for two it is asked for; a logged end goes with it |
+
+- **Over to the other app and back**: no undo steps are kept on the disk by either, so none goes over. Versions, backups and what sync kept beside do.
+- **Not mended, small, no number yet.** Undo in the review of what Ai learned puts a guide's chapter back whole, though somebody edited that same chapter since; crews and trials
+  refuse there. The review stands over the page, so only a sync or a crew can come between.

@@ -925,16 +925,23 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-cli",
         file: CLAUDE,
-        from: "retryable: self.limited }",
-        to: "retryable: false }",
+        from: "retryable: self.limited || passes",
+        to: "retryable: passes",
         what: "a plan's limit read as an end",
     },
     Mutant {
         lane: "ai-cli",
         file: CODEX,
-        from: "retryable: message.contains(LIMIT)",
-        to: "retryable: false",
+        from: "retryable: passes || message.contains(LIMIT)",
+        to: "retryable: passes",
         what: "Codex's limit read as an end",
+    },
+    Mutant {
+        lane: "ai-cli",
+        file: CODEX,
+        from: "retryable: passes || message.contains(LIMIT)",
+        to: "retryable: message.contains(LIMIT)",
+        what: "Codex's busy provider read as an end",
     },
     Mutant {
         lane: "ai-cli",
@@ -1447,6 +1454,13 @@ pub const MUTANTS: &[Mutant] = &[
         from: "            Some(\"user\") => self.turnings += 1,\n",
         to: "",
         what: "a tool's answer that settles nothing",
+    },
+    Mutant {
+        lane: "ai-cli",
+        file: CLAUDE,
+        from: "                        self.calls += 1;\n                        let name = str(block, \"name\").unwrap_or(\"\");\n                        // The app's own tools are shown by the app as it runs them.\n                        if !name.starts_with(CLAUDE_PREFIX) {\n",
+        to: "                        let name = str(block, \"name\").unwrap_or(\"\");\n                        // The app's own tools are shown by the app as it runs them.\n                        if !name.starts_with(CLAUDE_PREFIX) {\n                            self.calls += 1;\n",
+        what: "a call of the app's own tools taken for none",
     },
     Mutant {
         lane: "ai-cli",

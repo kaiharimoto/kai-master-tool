@@ -73,7 +73,9 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -215,6 +217,9 @@ internal object TestHolders {
             webs = Webs(deps, scope),
             prep = Prep(deps, scope),
         )
+        h.banlistsFrom = { throw java.io.IOException("a test asks nobody") }
+        // The duel has a scope of its own, and writes 300 ms after a move: it ends with the test's, or it writes into the next one's.
+        scope.coroutineContext[Job]?.invokeOnCompletion { if (h.duelStarted) h.duel.scope.cancel() }
         builder.start()
         h.webs.load()
         // The webs too: one made before they were read is put away by what was read.
@@ -232,6 +237,15 @@ internal object TestHolders {
     )
 
     private class Seed(val id: Int, val name: String, val type: String, val frame: String, val tcg: String = "UNLIMITED", val alts: List<Int> = emptyList())
+}
+
+/**
+ * [folders] of the tests' own data folder emptied, for a test that takes them to be empty: every test of a run has the same one, and
+ * one before it may have left a duel in play or a campaign at work.
+ */
+internal fun nothingLeftIn(vararg folders: String) {
+    check("/build/test-home/" in Platform.dataDir.invariantSeparatorsPath) { "${Platform.dataDir} is not the tests' own" }
+    folders.forEach { File(Platform.dataDir, it).deleteRecursively() }
 }
 
 /**

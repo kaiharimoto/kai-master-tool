@@ -697,6 +697,39 @@ fn a_place_to_sync_with_is_chosen_in_its_step() {
     assert!(!window.says("rowan") && window.says("User name"));
 }
 
+/// Each field of the setup is written in where it can be seen, whatever a soft keyboard leaves of the window.
+#[test]
+fn what_is_typed_in_the_setup_is_seen_over_the_keyboard() {
+    let looks = [
+        (Form::Tablet, (1280, 800), 416),
+        (Form::Tablet, (800, 1280), 486),
+        (Form::Phone { tall: true }, (360, 740), 281),
+        (Form::Phone { tall: false }, (800, 360), 187),
+    ];
+    for ((form, size, keyboard), letters) in looks.into_iter().flat_map(|look| [(look, 1.0), (look, 1.3)]) {
+        for name in ["settings:sync:url", "settings:sync:user", "settings:sync:word", "settings:sync:name"] {
+            let mut window = sized(form, size, 1.0);
+            start::show(&mut window.hands.app, vec![StartStep::Sync, StartStep::Play], 0);
+            window.settled();
+            window.hands.brings(form, size, letters, "settings:sync:place:2");
+            window.tap("settings:sync:place:2");
+            window.hands.brings(form, size, letters, name);
+            window.tap(name);
+            window.hands.app.ime = keyboard;
+            window.settled();
+            for said in ["as the keyboard comes", "as it is written"] {
+                let caret = window.hands.page.caret_place().expect("a caret");
+                let clear = (size.1 - keyboard) as f32;
+                let seen = window.hands.page.press_at(name).expect("the field");
+                let inside = caret[1] >= seen[1] - 1.0 && caret[1] + caret[3] <= seen[3].min(clear) + 1.0;
+                assert!(inside, "{name} on {size:?} at {letters}, {said}: {caret:?} in {seen:?} over {clear}");
+                window.typed("a");
+                window.settled();
+            }
+        }
+    }
+}
+
 #[test]
 fn the_speech_model_is_fetched_from_its_step_or_typing_is_enough() {
     for typing in [false, true] {

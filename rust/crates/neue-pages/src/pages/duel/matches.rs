@@ -325,10 +325,42 @@ impl Matches {
     }
 }
 
+/// How long without a look the computer was asleep, as the Lounge's door reads it.
+const SLEPT: Duration = Duration::from_secs(30);
+
+/// How long the computer was awake since this was made, for who looks at it all the while: what went by unseen for long, it slept.
+#[derive(Debug, Clone, Copy)]
+struct Gone {
+    looked: Instant,
+    gone: Duration,
+}
+
+impl Default for Gone {
+    fn default() -> Self {
+        Self { looked: Instant::now(), gone: Duration::ZERO }
+    }
+}
+
+impl Gone {
+    /// So long by now.
+    fn look(&mut self) -> Duration {
+        self.looks(Instant::now())
+    }
+
+    fn looks(&mut self, now: Instant) -> Duration {
+        let since = now.saturating_duration_since(self.looked);
+        self.looked = now;
+        if since < SLEPT {
+            self.gone += since;
+        }
+        self.gone
+    }
+}
+
 /// The time a cue may take, kept beside the match: past it, or once the person stops it, whatever a model waits for is ended.
 pub(crate) struct Clock {
     asked: Asked,
-    from: Instant,
+    gone: Mutex<Gone>,
     due: AtomicI64,
     late: AtomicBool,
     millis: i64,
@@ -340,7 +372,7 @@ impl Clock {
     pub(crate) fn new(asked: Asked, millis: i64) -> Arc<Self> {
         Arc::new(Clock {
             asked,
-            from: Instant::now(),
+            gone: Mutex::default(),
             due: AtomicI64::new(NEVER),
             late: AtomicBool::new(false),
             millis,
@@ -360,7 +392,9 @@ impl Clock {
     }
 
     fn at(&self) -> i64 {
-        i64::try_from(self.from.elapsed().as_millis()).unwrap_or(NEVER)
+        // Of the time this computer is awake (B1224): its watch looks at it all the while.
+        let gone = self.gone.lock().unwrap_or_else(PoisonError::into_inner).look();
+        i64::try_from(gone.as_millis()).unwrap_or(NEVER)
     }
 
     fn begins(&self) {
@@ -562,7 +596,7 @@ fn play(input: Input, asked: &Asked, tell: &Tell<Told>) {
     m.cut = Box::new(move || clock.cut());
     let stopped = |words: String| End { result: None, words, stopped: true };
     let end = match m.run() {
-        Ok(Some(end)) => End { result: end.result, words: end.words, stopped: false },
+        Ok(Some(end)) => End { result: end.result, words: end.words, stopped: end.stopped },
         Ok(None) => {
             let turn = m.table.state().turn;
             let _ = m.table.say("Stopped by the person: no result is kept.");
@@ -571,6 +605,18 @@ fn play(input: Input, asked: &Asked, tell: &Tell<Told>) {
         Err(thrown) => stopped(format!("The match stopped: {}.", thrown.what)),
     };
     tell.say(Told::Over(Box::new(end)));
+}
+
+/// Whether a match is played now.
+pub fn running(app: &App) -> bool {
+    app.held::<Duels>().is_some_and(|duels| duels.matches.running())
+}
+
+/// A match on the table ends where it stands.
+pub fn stop(app: &mut App) {
+    if running(app) {
+        app.with(|duels: &mut Duels, _| duels.matches.stop());
+    }
 }
 
 /// `matchProblems(h, choice)`: what is wrong with starting it here, in words; none when it can start.
@@ -717,9 +763,10 @@ pub(crate) fn hear(app: &mut App) -> bool {
 }
 
 impl Duels {
-    /// `spectating`: a match of Ai's is on the table: watched, never played into.
+    /// `spectating`: a match of Ai's is on the table: watched, never played into. One under way while this player sits at
+    /// others' table is not.
     pub fn spectating(&self) -> bool {
-        self.matches.live.is_some()
+        self.matches.live.is_some() && !self.net.guest()
     }
 
     /// `looksOn`: what is on the table is others' duel, a match of Ai's or a Lounge room's: read, and never played into.
@@ -864,5 +911,22 @@ impl Duels {
         }
         self.pairs.ended = Some(if end.stopped { Err(end.words.clone()) } else { Ok(()) });
         self.matches.ended = Some(end.words);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Gone;
+    use std::time::Duration;
+
+    #[test]
+    fn what_nobody_looked_at_for_long_was_slept_through() {
+        let mut gone = Gone::default();
+        let start = gone.looked;
+        let (second, evening) = (Duration::from_secs(1), Duration::from_secs(29));
+        assert_eq!(gone.looks(start + evening), evening);
+        let morning = start + Duration::from_hours(8);
+        assert_eq!(gone.looks(morning), evening);
+        assert_eq!(gone.looks(morning + second), evening + second);
     }
 }

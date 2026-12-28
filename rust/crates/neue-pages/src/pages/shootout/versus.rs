@@ -272,9 +272,9 @@ impl Sheet<'_> {
         if !self.lying() {
             below.push(self.words(words::question(alone)));
         }
-        below.push(self.answer_scale(v.thinking, alone));
+        below.push(self.answer_scale(v.thinking, alone, room));
         if self.lying() && !self.one_hand() {
-            below.push(self.strip_beside(None));
+            below.push(self.strip_beside(None, &above, room));
         }
         below.push(self.row(6.0, last));
         if self.lying() {

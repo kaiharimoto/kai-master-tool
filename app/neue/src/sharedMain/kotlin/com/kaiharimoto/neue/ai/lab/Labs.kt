@@ -6,6 +6,7 @@ import com.kaiharimoto.mastertool.core.ai.BlindWork
 import com.kaiharimoto.mastertool.core.ai.ChatTurn
 import com.kaiharimoto.mastertool.core.ai.ModelBackend
 import com.kaiharimoto.mastertool.core.ai.ToolTiers
+import com.kaiharimoto.mastertool.core.ai.Usage
 import com.kaiharimoto.mastertool.core.ai.chessy.ChessyVoice
 import com.kaiharimoto.mastertool.core.ai.evidence.Ledger
 import com.kaiharimoto.mastertool.core.ai.lab.GuideMeasures
@@ -264,6 +265,7 @@ class Labs(
 
     /** What else of Ai's is running now, or null (AUTONOMY A11: never two at once). The cheap checks, read every round. */
     fun busyNow(): String? = when {
+        !ai.prefs.enabled -> "Ai is off"
         ai.running -> "Ai is answering in the panel"
         ai.evalJob?.isActive == true -> "Test scores are running"
         ai.crews.shown.values.any { it.active.isNotEmpty() || it.asking != null } -> "a swarm is at work"
@@ -338,7 +340,7 @@ class Labs(
 
     private suspend fun runOne(plan: TrialPlan, snap: LabSnapshot, variant: HarnessVariant, connection: AiConnection, pair: Int, seq: Int, dir: String): RunRecord {
         val run = LabRun(
-            h, plan, snap, variant, connection, h.neue.prefs.lab, pair, seq,
+            h, plan, snap, variant, connection, pair, seq,
             save = { book, notes ->
                 // Paid for, so tried again where it is held, and written though the run is being stopped.
                 withContext(NonCancellable + Dispatchers.IO) {
@@ -459,17 +461,20 @@ class Labs(
         val one = if (firstArm == a.arm) (a.arm to bookA) to (b.arm to bookB) else (b.arm to bookB) to (a.arm to bookA)
         val session = "lab-${plan.id}-judge-$pair"
         val r1 = LabRun.judge(h, judge, snap, one.first, one.second, session, make, close)
-        val r2 = LabRun.judge(h, judge, snap, one.second, one.first, session, make, close)
+        val r2 = if (r1.gone != null) r1.copy(usage = Usage()) else LabRun.judge(h, judge, snap, one.second, one.first, session, make, close)
         val spent = r1.usage + r2.usage
         val cents = (Prices.of(judge)?.let { Prices.cost(it, spent) * 100 })
         withContext(Dispatchers.IO) {
             insist { write(LabPaths.SPEND, json.encodeToString(LabBudget.Day.serializer(), LabBudget.add(day(), today(), spent, cents))) }
+            // One asked no more has read nothing: the pair waits, and is never kept as read without a verdict.
+            if (r2.gone != null) return@withContext
             val all = judged(plan.id) + LabJudge.Judged(
                 pair, r1.teaches ?: "none", r2.teaches ?: "none", r1.why, r2.why, judge.model,
                 readsFirst = r1.reads ?: "none", readsSecond = r2.reads ?: "none", judge = LabJudge.API, weak = plan.judgeWeak,
             )
             insist { write(LabPaths.judged(plan.id), json.encodeToString(ListSerializer(LabJudge.Judged.serializer()), all)) }
         }
+        r2.gone?.let { why -> log("refused", plan.id, "pair $pair", "not judged: $why"); return }
         log("judged", plan.id, "pair $pair", "${r1.teaches ?: "no verdict"} / ${r2.teaches ?: "no verdict"}${if (plan.judgeWeak) " (weak: the writer's own connection)" else ""}")
     }
 
@@ -717,7 +722,7 @@ class Labs(
             write("$dir/right.html", r)
             write("$dir/index.html", LabPickPage.html(p.pair))
         }
-        Platform.open(file("$dir/index.html"))
+        h.neue.show(file("$dir/index.html"))
         return null
     }
 

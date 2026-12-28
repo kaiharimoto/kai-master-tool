@@ -21,7 +21,7 @@ use neue_ai::talks::Talks;
 use neue_core::ai::asked::Asked;
 use neue_core::ai::chat::{MODE_STUDY, MODE_WRITE, Usage};
 use neue_core::ai::crew::crew_fold::{CrewSnapshot, TaskState};
-use neue_core::ai::crew::crew_log::{self, ALIVE, CrewEntry, ROOT_WAITING};
+use neue_core::ai::crew::crew_log::{self, ALIVE, CrewEntry, ROOT_IDLE, ROOT_WAITING, ROOT_WOKE};
 use neue_core::ai::crew::crew_rules::CrewBounds;
 use neue_core::ai::crew::run_profile::RunProfile;
 use neue_core::ai::crew::study_claims;
@@ -74,6 +74,8 @@ fn counted(of: &Value) -> Option<(String, usize)> {
 /// What is known of a scene from any thread of it.
 struct Scene {
     given: Value,
+    /// The day it began on, which is said as today where midnight comes before it is read.
+    day: String,
     /// What each model was asked, by its rule's name.
     asked: Mutex<BTreeMap<String, Vec<Value>>>,
     crew: Mutex<String>,
@@ -95,7 +97,11 @@ impl Scene {
     /// The conversations' own ids said the same whenever this runs.
     fn named(&self, raw: &str) -> String {
         let crew = self.crew.lock().unwrap().clone();
-        let raw = if crew.is_empty() { raw.to_string() } else { raw.replace(&crew, "<crew>") };
+        let mut raw = if crew.is_empty() { raw.to_string() } else { raw.replace(&crew, "<crew>") };
+        let today = day(library::now());
+        if self.day != today {
+            raw = raw.replace(&self.day, &today);
+        }
         let beside = self.beside.lock().unwrap();
         beside.iter().zip(1..).fold(raw, |raw, (id, n)| raw.replace(id, &format!("<beside {n}>")))
     }
@@ -303,7 +309,7 @@ impl Room {
         let now = library::now();
         let (id, name) = ("lantern-deck".to_string(), "Lanterns".to_string());
         let entry = DeckEntry { id: id.clone(), name, deck, created_at: now, updated_at: now, notes: String::new() };
-        decks::put(app.library.as_ref().expect("a library"), &StoredDeck { entry, extended: None }).expect("kept");
+        decks::put(app.library.as_deref().expect("a library"), &StoredDeck { entry, extended: None }).expect("kept");
         assert!(library::load(app, &id));
         let secrets = Secrets::new(root.clone(), None);
         if priced {
@@ -521,14 +527,23 @@ impl Room {
         let folder = format!("ai/crews/{crew}");
         let mut files: Vec<String> = walked(&self.root, &folder);
         files.retain(|f| f.rsplit('/').next().is_some_and(|name| name.starts_with("log-")));
-        let mut out = BTreeMap::<String, Vec<Value>>::new();
+        let mut out = BTreeMap::<String, Vec<CrewEntry>>::new();
         for file in files {
             let text = String::from_utf8(self.root.read(&file).expect("its log")).expect("text");
             for e in crew_log::read(&text).into_iter().filter(|e| e.kind != ALIVE) {
-                out.entry(whose(&e)).or_default().push(self.line(&e));
+                out.entry(whose(&e)).or_default().push(e);
             }
         }
-        out
+        // A Stop ends the root's wait and its run at once, and either is written first, which nothing reads: told here with the
+        // run's end first.
+        for all in out.values_mut() {
+            for i in 1..all.len() {
+                if all[i - 1].kind == ROOT_WOKE && all[i].kind == ROOT_IDLE {
+                    all.swap(i - 1, i);
+                }
+            }
+        }
+        out.into_iter().map(|(who, all)| (who, all.iter().map(|e| self.line(e)).collect())).collect()
     }
 
     fn line(&self, e: &CrewEntry) -> Value {
@@ -623,6 +638,7 @@ fn copied(from: &Path, to: &Path) {
 fn played(given: &Value, cards: &[neue_core::model::card::Card]) -> Value {
     let scene = Arc::new(Scene {
         given: given.clone(),
+        day: day(library::now()),
         asked: Mutex::default(),
         crew: Mutex::default(),
         beside: Mutex::default(),

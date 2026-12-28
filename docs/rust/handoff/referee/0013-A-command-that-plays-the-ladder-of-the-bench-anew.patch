@@ -1,0 +1,123 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 25 Dec 2026 23:24:41 +0000
+Subject: [PATCH 13/22] A command that plays the ladder of the bench anew
+
+Test scores plays it in the app alone; ladder-play does so here, side by side, and says what its book then reads.
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Sk61mS3JJ3FNqYVk5dA9Nt
+---
+ rust/crates/xtask/src/ladder_play.rs | 65 ++++++++++++++++++++++++++++
+ rust/crates/xtask/src/main.rs        |  5 +++
+ 2 files changed, 70 insertions(+)
+ create mode 100644 rust/crates/xtask/src/ladder_play.rs
+
+diff --git a/rust/crates/xtask/src/ladder_play.rs b/rust/crates/xtask/src/ladder_play.rs
+new file mode 100644
+index 0000000000..8daf893a63
+--- /dev/null
++++ b/rust/crates/xtask/src/ladder_play.rs
+@@ -0,0 +1,65 @@
++//! `ladder-play`: the ladder of the bench played by the app's own players, as Test scores plays it, every game its book still
++//! lacks, side by side. Its book is written after each, so a run that was stopped goes on where it was.
++
++use std::path::PathBuf;
++use std::rc::Rc;
++use std::sync::atomic::{AtomicUsize, Ordering};
++use std::sync::{Mutex, PoisonError};
++use std::time::{Instant, SystemTime, UNIX_EPOCH};
++use std::{fs, thread};
++
++use neue_core::duel::search::ladder::bench;
++use neue_core::duel::search::ladder::ladder::{self, LadderBook, LadderRoster};
++use neue_core::duel::search::ladder::ladder_run::{self, Playing};
++use neue_core::duel::search::ladder::{ladder_ratings, ladder_words};
++
++use crate::args::{Args, Takes};
++
++fn now() -> i64 {
++    let past = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
++    i64::try_from(past.as_millis()).unwrap_or_default()
++}
++
++pub fn run(args: &[String]) -> Result<(), String> {
++    let args = Args::read("ladder-play", args, &[("--book", Takes::One), ("--jobs", Takes::One)])?;
++    let file = PathBuf::from(args.one("--book").ok_or("--book names the file its games are kept in")?);
++    let said = |e: std::io::Error| format!("{}: {e}", file.display());
++    let threads = thread::available_parallelism().map_or(1, std::num::NonZeroUsize::get);
++    let jobs = args.one("--jobs").map_or(Ok(threads), str::parse).map_err(|_| "--jobs is not a number")?;
++    let book = match fs::read_to_string(&file) {
++        Ok(text) => ladder::read(&text).ok_or_else(|| format!("{} is no ladder's book", file.display()))?,
++        Err(e) if e.kind() == std::io::ErrorKind::NotFound => LadderBook::default(),
++        Err(e) => return Err(said(e)),
++    };
++    let print = bench::print(&bench::kit());
++    let owed = ladder::owed(&book, &LadderRoster::built_in(), &print);
++    println!("{} games to play on {jobs} threads", owed.len());
++    let (next, book, wrong) = (AtomicUsize::new(0), Mutex::new(book), Mutex::new(None));
++    let started = Instant::now();
++    thread::scope(|all| {
++        for _ in 0..jobs.max(1) {
++            all.spawn(|| {
++                let (kit, roster) = (bench::kit(), LadderRoster::built_in());
++                let with = Playing { roster: &roster, kit: &kit, now: Rc::new(now), stop: Rc::new(|| false) };
++                while let Some(m) = owed.get(next.fetch_add(1, Ordering::Relaxed)) {
++                    let kept = ladder_run::play(m, &with).map_err(|t| t.what.to_string()).and_then(|game| {
++                        let mut book = book.lock().unwrap_or_else(PoisonError::into_inner);
++                        *book = book.with(game.ok_or("a game was stopped")?);
++                        fs::write(&file, ladder::encode(&book)).map_err(said)
++                    });
++                    if let Err(why) = kept {
++                        *wrong.lock().unwrap_or_else(PoisonError::into_inner) = Some(why);
++                        return;
++                    }
++                }
++            });
++        }
++    });
++    if let Some(why) = wrong.into_inner().unwrap_or_else(PoisonError::into_inner) {
++        return Err(why);
++    }
++    let (book, roster) = (book.into_inner().unwrap_or_else(PoisonError::into_inner), LadderRoster::built_in());
++    println!("played in {:.0} s\n", started.elapsed().as_secs_f64());
++    println!("{}", ladder_words::of(&ladder_ratings::reading(&book, &roster, &print), &roster, None, 0));
++    Ok(())
++}
+diff --git a/rust/crates/xtask/src/main.rs b/rust/crates/xtask/src/main.rs
+index 029219b371..2693dd991e 100644
+--- a/rust/crates/xtask/src/main.rs
++++ b/rust/crates/xtask/src/main.rs
+@@ -6,6 +6,8 @@
+ //! - `trace-gate --trace <folder>`: the duel's physics in neue-core against Kotlin's engine trace, the counts held.
+ //! - `ladder-gate --trace <folder>`: the ladder's players in neue-core against Kotlin's at the app's own strength, every
+ //!   call and decision held; built in release.
++//! - `ladder-play --book <file>`: the ladder of the bench played by neue-core's own players, every game its book lacks, and what
++//!   it then reads; built in release.
+ //! - `mapper-gate --trace <folder>`: the Gameplay Mapper in neue-core against Kotlin's at the app's own budgets, every
+ //!   map, library, stress result and puzzle answer held; built in release.
+ //! - `duel-gate`: a thousand whole duels between the app's own players, held to the prints of Kotlin's, and
+@@ -55,6 +57,7 @@ mod guest;
+ mod kept;
+ mod kit_page;
+ mod ladder;
++mod ladder_play;
+ mod mapper;
+ mod mutants;
+ mod notices;
+@@ -96,6 +99,7 @@ fn fresh(given: &str, committed: &Path, how: &str) -> Result<PathBuf, String> {
+ const USAGE: &str = "cargo xtask parity [--fresh <folder> | --lane <name>[,<name>…] [--write | --words] | --stirred <folder>]
+ cargo xtask trace-gate --trace <folder> [--min-moves <n>] [--min-actions <n>]
+ cargo run --release -p xtask -- ladder-gate --trace <folder> [--min-games <n>] [--min-cues <n>] [--min-decisions <n>] [--jobs <n>]
++cargo run --release -p xtask -- ladder-play --book <file> [--jobs <n>]
+ cargo run --release -p xtask -- mapper-gate --trace <folder> [--min-hands <n>] [--min-moves <n>] [--jobs <n>] [--show <n>]
+ cargo run --release -p xtask -- duel-gate [--from <n>] [--to <n>] [--jobs <n>] [--out <file>] [--logs <folder>] [--hands] [--rules] [--write]
+ cargo xtask deps
+@@ -122,6 +126,7 @@ fn main() -> ExitCode {
+         Some("parity") => parity::run(&args[1..]),
+         Some("trace-gate") => trace::run(&args[1..]),
+         Some("ladder-gate") => ladder::run(&args[1..]),
++        Some("ladder-play") => ladder_play::run(&args[1..]),
+         Some("mapper-gate") => mapper::run(&args[1..]),
+         Some("duel-gate") => duel::run(&args[1..]),
+         Some("deps") => deps::run(&args[1..]),
