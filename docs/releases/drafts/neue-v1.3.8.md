@@ -74,6 +74,7 @@ Everything that is new follows, part by part.
 - **Keep a combo again if a step in it is on the other player's card, or if the player in the second seat kept it and life points change in it.** Such a step could stop the combo or move another card, and the second player's life points went to the wrong side. Those kept from now on are right; the old ones stay as they are.
 - Two combos Ai keeps in one answer are both kept. Before, the second could take the first's place.
 - With both players on *Every move waits*, a Pass no longer asks the other player again, without end. In a game between two devices, the one that opened the table needs this version.
+- With *Every move waits*, the dice and who goes first no longer wait for the other player.
 - A move the other player has answered with *Respond* or *Pass* can be taken back, once they allow it. Before, that was refused even when they allowed it.
 - On a slow line, a move you press twice is made once. Before, a second press could draw a second card.
 - *Say the moves aloud* reads the other player's moves. It did nothing before.
