@@ -449,9 +449,14 @@ of `swarm.rs` and `sleep.rs`. Every place in `crews/`, `sleep/` and `swarm/` tha
     its clock moves it a second at a time (`pass`), and `sleeps` is the lid.
   - A budget by the day asks `IsoDate.counts` (`prep_plan::counts`), never whether two days are the same.
   - Whatever waits until a moment of the wall clock asks too whether that moment is further off than it was ever put.
-- **Paused on 26 December, 17:57 UTC**, on kai's word, until the lead writes after Monday 28 December, 18:00 UTC. Nothing unfinished lies here.
-  - Read with a yes, and told to the lead: B1337 (r78a), B1348, B1316 and B1351 (r76b).
-  - B1354 (r76b, d762d54e1, Rust: a scanned deck keeps its covers): read, and right. Its tests, `decks`, `hurt` and the pages' own pass. **The yes is
-    not told yet, neither to r76b nor to the lead.**
-  - Next: r713's B1357 (a backup restored over unsaved edits) once its hashes come; it has six points of mine to go by. Then the Mac's second five hours,
-    whose number the lead sends: read `memory.txt`, and put it in `docs/release/NIGHT.md`. Ask the lead before any workflow is started.
+- **Reviews of 26 and 28 December**: B1337, B1348, B1316, B1351, B1354 and B1357, all read with a yes and told to the lead. Two things
+  are left of B1357, for after 1.3.8: a save by hand, or another deck opened, while a backup is being restored writes the edits over the
+  restored deck; and in Kotlin a restore another error stops after the decks are in does not show the open deck anew.
+- **What was run for 1.3.8** (28 December, at `9f0c2c703`). Nothing failed.
+  - Stores against 1.3.7: `cargo xtask older neue-v1.3.7` (98 kinds, 768 documents, nothing refused or lost; three kinds are not asked),
+    and `kotlin-stores.sh neue-v1.3.7`: 1.3.7 wrote every store, Rust went on with them, 1.3.7 read them all back.
+  - Wrong ports of search-turn, ai-memory, anthropic-stream, key-scrub, take-log and fx-rules: 327 of 327 caught.
+  - `cargo xtask parity`: 407 lanes, 69,775 cases, none differing; every changed answer noticed.
+  - The guest page: 4,486,839 bytes as sent, of 5,000,000. `duel-gate --to 400`: every line as Kotlin's.
+- **Next**: the Mac's second five hours, which the lead starts: read `memory.txt`, and put it in `docs/release/NIGHT.md`. Ask the lead
+  before any workflow is started.
