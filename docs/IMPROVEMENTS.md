@@ -1028,6 +1028,15 @@ word on why, never deleted.
   mistake and on everything proven before it counts, stops by itself when proven wrong, and kai can turn it off with what it refused brought back.
 - **Size**: M, after #124; its tray half needs #126. **Release**: yes, with #124.
 
+### 133. Neue improves its own way of working
+
+- **What happened** (kai, 28 December): "the program should strive to improve itself, a true self improvement loop." Ai's knowledge can grow and Claude can
+  change the app, but nothing betters how Ai works: the harness lab only compares guides, and only when Claude starts a trial.
+- **Change**: [AI-REDTEAM.md](AI-REDTEAM.md), blueprint part 9. Code finds the weakest point, Ai proposes one change as data, it is tried on work that was
+  due anyway, must win twice, and is undone when it stops being better. It can never touch its checks, measures, budget or permissions. Serves AUTONOMY A1, A2, A3,
+  A5 and A6.
+- **Size**: L, after #124 to #131. **Release**: yes, after the switch, off until kai turns it on.
+
 ## Done
 
 ### 1. A crew keeps going until its work is done, not until the orchestrator says so

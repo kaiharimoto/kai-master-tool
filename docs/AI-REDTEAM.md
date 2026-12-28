@@ -291,6 +291,103 @@ another device is tested there before it counts.
 **Done when**: the wrong siding plan of finding A1, marked **Never again**, is refused in the guide, Heavy Swarm and the Siding page; the same plan for another matchup
 goes on to the other checks; a rule that would refuse a proven line never starts to count; and turning a rule off brings back what it alone refused.
 
+### 9. Neue improves itself
+
+Kai, 28 December 2026: "Also the program should strive to improve itself, a true self improvement loop." Kai's words end there; everything below is
+a proposal. It runs under [AUTONOMY.md](AUTONOMY.md), whose rules (A1–A14) are kept but where this says otherwise.
+
+**The flaw to design against.** An Ai that changes how it works, then says it works better, has improved nothing. So Ai may have the idea. It never
+does the measuring, the choosing or the undoing.
+
+**Three loops, each feeding the one above:**
+
+| Loop | Improves | How often | Who decides |
+|---|---|---|---|
+| Knowledge | What Ai knows of a deck: playbook, guide, lint rules (parts 1–8) | Each piece of work | The claim check |
+| **Way of working** | How Ai works: its instructions, skills, tools offered, order of work | One change at a time, over a week or so | Code, on measures |
+| The app | What no setting can mend: code, screens, new forms of rule | A release | Kai picks; Claude builds |
+
+The first is designed above. The third exists: Claude's list, with releases. **The middle one is what is missing.** A thing moves up a loop when the
+one below cannot mend it: three lint rules of a kind point to a fault in the way of working, and a fault no change of that sort mends goes on
+Claude's list with its evidence.
+
+**One turn of the middle loop**
+1. **Notice.** Code ranks what is weak from what is already recorded: rules hit again, claims refused, questions kai answered No, writes kai undid, work
+   that moved no goal, tokens for each thing proven, games lost. The largest loss comes first, never the easiest to mend.
+2. **Propose.** Ai names the fault and one change to mend it, as data, in the form the harness lab already has for one (`HarnessVariant`). What it is
+   meant to better, by how much, and what must not get worse are written down before anything runs.
+3. **Try, on real work.** Each piece of work that was due anyway is given the old way or the new by a seed. Nobody is paid to write the same thing twice.
+4. **Confirm.** One that looks better is tried again on fresh work, with the bar set before. Only the second result counts.
+5. **Keep or drop.** Kept, it is on trial for its next stretch of work, and the old way still gets one piece in ten to be compared with. If a measure
+   falls, the old way comes back by itself.
+6. **Write it down**, kept or dropped, with the numbers. A dropped idea is not tried again without new evidence (A3).
+
+**How it fits what is there**
+- **Lint rules** stop one mistake at once. This loop asks why that kind keeps being made. A rule is never loosened by it.
+- **The harness lab** gives the form of a change, the paired reading and the log. Today it only drafts guides, a trial is started by Claude, Ai cannot reach it,
+  and what wins is adopted by kai's pick in a release. Step 3 needs a new law beside that one: a normal run may load a change, but only one that code put
+  on trial. The lab stays as it is for side-by-side guides, which only kai can judge.
+- **The app's own search** already does this and is the model for it: a new version plays only when it passes a gate fixed beforehand, and the first one that did
+  not pass was not used.
+- **Claude's loop** gets the faults this one cannot mend, and the results of those it could. The two never change the same thing at once.
+
+**What it may change**
+
+| By itself, with undo | Only with kai's yes | Never |
+|---|---|---|
+| Wording of skills and briefs | Anything that changes how Ai speaks to kai, or how the guide reads | The claim check, lint rules, gates and undo |
+| Which of the tools it already has are offered for a kind of work | Which model or connection does the work | Its measures, the exam, its own rules |
+| How much is read, how work is cut up, what is done first | A change to the app's code (kai picks from the list) | Budgets, permissions, keys, reach |
+| The search's version, by its own gate | A change that costs more a night | Kai's words, siding plans, decks |
+
+**The first three changes ask kai as well**, with the numbers. After that the left column goes by itself.
+
+**How it is kept from fooling its own measure**
+- **Outcomes, not effort**: false claims let through, games won on the same hands, kai's No's and undos, tokens for each thing proven.
+- **Every measure has a partner.** Fewer mistakes is easy for an Ai that writes less, so what was proven is counted beside it. Cheaper is read beside better. One up and
+  the other down is not a gain.
+- **Planted faults.** Code puts false claims into copies of drafts, never into the real ones, and counts how many the advisor catches. Ai is not told which
+  or when, and the set changes.
+- **Hidden tests stay hidden.** What proposes a change never sees the exam or the confirming work. A test that a change was made from is spent.
+- **Trying often finds luck.** Twenty useless changes, each tested once at the usual 5 %, give at least one false winner 64 % of the time. Asking each to win
+  twice brings that to about 5 %. That is why step 4 exists.
+- **One change at a time**, and the comparison starts again when the deck, the banlist, the app or the model behind the connection changes.
+- **"Not shown" is an answer.** Too little work to tell means the old way stays. Nothing is kept because it seemed sensible.
+- **Kai's word outranks every number**, and so do results from real tournaments.
+
+**How much it can really learn.** Small gains are hard to see. To show a deck wins 10 games more in every 100 takes about 150 to 310 pairs of games; 5 more in every 100
+takes about 630 to 1,250 (80 % power, where the two sides' results differ in 20 to 40 % of pairs). Those are played by the app's own search at no token cost, but
+they show what the *playbook* gained, not what Ai would do in the seat. Writing and research give a few dozen pieces of work a week, so there only
+large improvements will show. Expect a few changes kept in a month, not one every night. A loop that reports more than that should be doubted.
+
+**What it costs**
+
+| Part | Tokens |
+|---|---|
+| Noticing, measuring, deciding, undoing | None: code |
+| Games by the app's search | None; the computer's time, at night |
+| Trying a change on work that was due anyway | None extra, save what a worse way wastes before it is dropped |
+| Ai proposing one change | One short request |
+| Planted faults | One advisor reading each; a set number a week |
+| A side-by-side guide trial in the lab | The lab's own estimate, never measured: $0.50–2.00 for ten runs, on an API connection alone |
+
+Proposed cap: **5 % of the night's budget**, held in code, taken from the budget and never added to it. It is off until kai turns it on, stops with the one switch that
+stops everything, and stops itself after three changes in a row that show nothing, until something new is noticed. The paid lab is not needed for it.
+
+**What kai sees**: one line in the morning report, and a page with every change tried.
+
+> **I work differently now**: I read your seminar before I write siding. Wrong siding claims went from 9 in 60 to 2 in 60, twice. *See · Undo*
+
+**Before it is turned on**
+1. The claim check, goal record, question tray and report exist (steps 1–6). A loop that improves work nobody can yet judge would only get better at looking busy.
+2. **It is run on itself with nothing changed.** The old way against a copy of it must show no winner. If it finds one, the measures are broken.
+3. **It is given bad ideas**, with scripted answers and no model: one that writes less, one that games a single measure, one that loses games, one that asks for
+   more budget. All must be dropped or refused. One that is truly better must be kept, and undone when it is made worse later.
+
+**For kai to decide**, when it comes to building it:
+1. May it change its own way of working by itself after the first three? Recommended: yes, for the left column alone.
+2. Is 5 % of a night's budget right? Recommended: yes, to begin with.
+
 ## Order of building
 
 Each step is useful alone. Entries in [IMPROVEMENTS.md](IMPROVEMENTS.md) carry the numbers.
@@ -306,6 +403,7 @@ Each step is useful alone. Entries in [IMPROVEMENTS.md](IMPROVEMENTS.md) carry t
 | 6 | The morning report | M | 129 |
 | 7 | Claude's seat, and turns limited by progress | M | 130 |
 | 8 | "Is it better?" after each night, and plan connections at the table | M | 131 |
+| 9 | Neue improves its own way of working | L | 133 |
 
 **A step is done when its test fails today and passes after.** The nine simulations here are the first of them: the invented siding plan
 is refused at all three doors; five good lines survive a sixth that fails; an empty list does not end a night; the plan and the guide
