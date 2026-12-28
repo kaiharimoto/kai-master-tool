@@ -35,7 +35,7 @@ use neue_core::kotlinx;
 use neue_core::stored::generated::AiConnection;
 use neue_host::{Host, builder};
 use neue_kit::fonts::Fonts;
-use neue_pages::ai::crews::{self, Engine};
+use neue_pages::ai::crews::{self, Engine, Wish};
 use neue_pages::ai::setup::secret_name;
 use neue_pages::ai::{AiState, hands};
 use neue_pages::desk::{Button, Input};
@@ -937,6 +937,26 @@ fn what_nobody_answers_at_night_is_gone_on_without() {
         };
         assert!(!notes(&app), "what the card asked for is not done");
         models.refused_nothing();
+
+        // Behind another swarm's card, which stands until the person comes, its time goes too, and that card stands on.
+        let home = Home::new();
+        let mut app = App::opens(&home.root(), &models.at);
+        app.runs.crews().stands_for(Duration::from_millis(60));
+        app.host.app.update_settings(|s| s.ai.tiers.write = "ask".into());
+        app.host.dispatch(Input::Tick);
+        let gone = Arc::default();
+        let budget = app.runs.window().wishes.ask(|to| Wish::Confirm {
+            title: "Go on with the swarm?".into(),
+            detail: "It used most of it.".into(),
+            action: "crew_budget".into(),
+            to,
+            gone,
+        });
+        app.until("the other's card", |app| asked(app).then_some(()));
+        let runs = app.runs.clone();
+        spawned(move || runs.start(&swarm_form()).expect("begun"));
+        app.answered();
+        assert!(!notes(&app) && asked(&app) && budget.try_recv().is_err(), "another swarm's card waits for the person");
 
         // Answered in the time it has, it is done, as ever.
         let home = Home::new();
