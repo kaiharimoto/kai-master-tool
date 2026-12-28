@@ -688,6 +688,10 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
             append(c.id) { n -> CampaignEntry(n, System.currentTimeMillis(), CampaignKinds.REQUEUED, unit = u.unit, drafts = listOfNotNull(r.draft?.id), why = "cut off: it goes on from its draft") }
             return
         }
+        if (CampaignDecisions.pauses(r.failure) && passesOver(c, r.connection.id)) {
+            handedOver(c, u, r, Failover.Out.REFUSED)
+            return
+        }
         if (pauseFor(c.id, u.unit, r.draft?.id, r.connection.id, r.failure)) return
         val e = ended(r)
         val out = CampaignDecisions.outage(e)
@@ -701,8 +705,7 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
             // The unit moves, not the task: its crew is already cancelled; its draft goes on, under a handover brief.
             busySince.remove(r.connection.id)
             outUntil[r.connection.id] = OutFor(System.currentTimeMillis() + Failover.PATIENCE_MS, out)
-            append(c.id) { n -> CampaignEntry(n, System.currentTimeMillis(), CampaignKinds.HANDOVER, unit = u.unit, connection = r.connection.id, why = out.words + ": " + CampaignDecisions.why(r.failure)) }
-            append(c.id) { n -> CampaignEntry(n, System.currentTimeMillis(), CampaignKinds.REQUEUED, unit = u.unit, drafts = listOfNotNull(r.draft?.id), why = out.words) }
+            handedOver(c, u, r, out)
             return
         }
         val d = r.draft
@@ -717,6 +720,26 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
         ended(c, u, r.workedMs, lowBefore, listOfNotNull(d?.id), how)
     }
 
+    /** [u] goes on with the next connection of the order, since the one it was on is [out]. */
+    private fun handedOver(c: Campaign, u: UnitView, r: Swarms.UnitResult, out: Failover.Out) {
+        append(c.id) { n -> CampaignEntry(n, System.currentTimeMillis(), CampaignKinds.HANDOVER, unit = u.unit, connection = r.connection.id, why = out.words + ": " + CampaignDecisions.why(r.failure)) }
+        append(c.id) { n -> CampaignEntry(n, System.currentTimeMillis(), CampaignKinds.REQUEUED, unit = u.unit, drafts = listOfNotNull(r.draft?.id), why = out.words) }
+    }
+
+    /**
+     * A connection that [refused] a unit is out for a while, where another of [c]'s order may do it, now or once it answers again;
+     * where none may, it is left as it is. Whether another may.
+     */
+    private fun passesOver(c: Campaign, refused: String): Boolean = synchronized(outUntil) {
+        val now = System.currentTimeMillis()
+        val another = c.failover["worker"].orEmpty().ifEmpty { defaultOrder() }.any { step ->
+            val out = outUntil[step.connection]?.let { it.why == Failover.Out.REFUSED && it.until > now } == true
+            step.connection != refused && !out && allows(c, Failover.Conn(step.connection, "", ""))
+        }
+        if (another) outUntil[refused] = OutFor(now + Failover.PATIENCE_MS, Failover.Out.REFUSED)
+        another
+    }
+
     /**
      * A unit's end that would come the same on every relaunch ([CampaignDecisions.pauses]): the unit queued again with its
      * draft, the campaign paused for the person with the reason in its log, and the desk let sleep. Whether it paused.
@@ -725,6 +748,8 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
         if (!CampaignDecisions.pauses(failure)) return false
         append(campaign) { n -> CampaignEntry(n, System.currentTimeMillis(), CampaignKinds.REQUEUED, unit = unit, drafts = listOfNotNull(draft), connection = connection, why = "its campaign paused") }
         append(campaign) { n -> CampaignEntry(n, System.currentTimeMillis(), CampaignKinds.PAUSED, why = "paused: " + CampaignDecisions.why(failure)) }
+        val on = ai.prefs.connections.firstOrNull { it.id == connection }
+        ai.h.neue.note = Note(CampaignDecisions.pausedNote(campaign(campaign)?.name.orEmpty(), on?.let { it.label.ifBlank { it.model } } ?: connection, failure))
         awake()
         return true
     }
