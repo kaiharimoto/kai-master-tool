@@ -1780,7 +1780,7 @@ pub fn read_again(app: &mut App) {
 /// A deck deleted: everything kept of its hands goes.
 pub(crate) fn forget(app: &mut App, id: &str) {
     if let Some(root) = &app.folder {
-        for file in root.files(&shootout_paths::folder(id)).unwrap_or_default() {
+        for file in root.files_and_halves(&shootout_paths::folder(id)).unwrap_or_default() {
             let _ = root.remove_file(&file);
         }
     }

@@ -794,13 +794,15 @@ fn forget_everything(app: &mut App) -> usize {
     let unkept = usize::from(forget_schedules(&root).is_err());
     let own = [persona::FILE, MemoryKind::User.file(), MemoryKind::Agent.file()];
     let own = own.iter().map(|file| format!("{FOLDER}/{file}"));
-    let mut files: Vec<String> = own.filter(|file| root.file_path(file).is_ok_and(|at| at.exists())).collect();
+    // Asked of each, there or not: one that is not may lie half written beside its place (B1375).
+    let mut files: Vec<String> = own.collect();
     for folder in deck_learning::FORGOTTEN {
-        files.extend(root.files(&format!("{FOLDER}/{folder}")).unwrap_or_default());
+        files.extend(root.files_and_halves(&format!("{FOLDER}/{folder}")).unwrap_or_default());
     }
     // The other versions sync put aside of Ai's own files hold what they held.
-    files.extend(root.files(&format!("{}/{FOLDER}", crate::sync::ASIDE)).unwrap_or_default());
-    unkept + files.iter().filter(|file| root.remove_file(file).is_err()).count()
+    files.extend(root.files_and_halves(&format!("{}/{FOLDER}", crate::sync::ASIDE)).unwrap_or_default());
+    let stays = |file: &&String| root.remove_file(file).is_err() && root.file_path(file).is_ok_and(|at| at.exists());
+    unkept + files.iter().filter(stays).count()
 }
 
 /// `CrewSchedules.forgetHere()`: the schedules made on this desk gone from the list every device keeps, and every other desk's

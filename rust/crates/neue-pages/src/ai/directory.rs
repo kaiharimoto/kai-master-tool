@@ -508,7 +508,8 @@ fn hit(line: &Summary, query: &Query, whole: impl FnOnce() -> Option<AiSession>)
 /// The conversation called `id` deleted, with the pictures it was sent and what other devices told of its crews; what its crew
 /// left here is the crews' own to let go of, but for the writes that wait. Whether it could be.
 pub(super) fn delete(root: &DataRoot, id: &str) -> bool {
-    let of = |folder: &str| root.files(&format!("ai/{folder}/{}", ai_memory::safe_id(id))).unwrap_or_default();
+    let of =
+        |folder: &str| root.files_and_halves(&format!("ai/{folder}/{}", ai_memory::safe_id(id))).unwrap_or_default();
     let gone = root.remove_file(&file(id)).is_ok();
     if gone {
         for left in ["images", "crewhistory"].into_iter().flat_map(of) {

@@ -366,6 +366,7 @@ impl Work {
                 self.say(Told::Lasting(words));
             }
         }
+        neue_store::start::clear_halves(&self.root);
     }
 
     /// The backup that is due where `from` was here last, if one is. A library that cannot be read is no library with nothing in it.

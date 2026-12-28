@@ -24,7 +24,7 @@ use neue_core::model::deck::{Deck, DeckEntry};
 use neue_core::search::card_index::CardIndex;
 use neue_core::sync::sha256;
 use neue_core::ydk::{file_names, ydk_codec};
-use neue_profile::DataRoot;
+use neue_profile::{DataRoot, halves};
 use neue_store::decks::{self, StoredDeck};
 use neue_store::shelf::{Answer, Asked, Shelf, waited};
 use neue_store::{Database, Seen};
@@ -947,9 +947,9 @@ fn forget(app: &mut App, id: &str) {
     let its = |part: &str| {
         part == id || part.strip_prefix(&safe).is_some_and(|rest| rest.is_empty() || rest.starts_with(['.', ' ']))
     };
-    let mut files = root.files(crate::sync::ASIDE).unwrap_or_default();
-    files.retain(|file| file.split('/').skip(2).any(its));
-    for file in files.into_iter().chain(root.files(&deck_versions::dir(id)).unwrap_or_default()) {
+    let mut files = root.files_and_halves(crate::sync::ASIDE).unwrap_or_default();
+    files.retain(|file| halves::own(file).split('/').skip(2).any(its));
+    for file in files.into_iter().chain(root.files_and_halves(&deck_versions::dir(id)).unwrap_or_default()) {
         // One that cannot be removed is a version of a deck nobody can open; the rest still go.
         let _ = root.remove_file(&file);
     }
