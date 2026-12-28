@@ -649,8 +649,9 @@ parts are all gap at weight 1, so they draw the work by themselves; as they fill
   never run during a sitting; busy, they are skipped until next time.
 - **G10 stays as §5.3 has it.** No unit runs `DecisionCheck` or `RulingCheck` yet, so a unit's write of a decision or a
   ruling is refused when it is written, with why, rather than drafted for G10 to refuse.
-- **A unit that could never run pauses its campaign**, with the reason in its log: its crew refused to start it, or the
-  provider answered 400 or 404 (`CampaignDecisions.pauses`).
+- **A unit that could never run on its connection goes on with the next** (B1378): its crew refused to start it, or the
+  provider answered 400 or 404 (`CampaignDecisions.pauses`). That connection is passed over for a while, as one out is. With
+  no other left in the order the campaign pauses, with the reason in its log and a note that names the connection.
 - **G8 reads the campaign's own deck** from its file (a hand campaign: the deck it is named for), never the draft's word.
 - A second advisor of the writer's own make and family is marked same-model, and a phone's agreement is checked and
   written under the journal's lock.
