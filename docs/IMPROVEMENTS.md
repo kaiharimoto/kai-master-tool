@@ -600,7 +600,7 @@ word on why, never deleted.
 
 - **Seen** in R0: it exits 0 when two shots differ in size or one is missing, so "what moved" can say nothing moved.
 - **Change**. Exit non-zero on a size mismatch or a missing shot, and say which.
-- **Size** S. **Release** None.
+- **Size** S. **Release** None. Built on `improve/a`, with `tools/test_compare.py`: a shot that is in the folder before alone is named and fails nothing, since CI holds one page to a whole folder.
 
 ### 85. Half a surrogate pair hashes differently in the browser
 
@@ -1004,6 +1004,13 @@ word on why, never deleted.
 - **Change**: a list under Settings › The Lounge: who, when they were last there, how many decks, and *Let go* for each, asked twice, since their decks
   at this Lounge go with them.
 - **Size**: S. **Release**: after the switch, in the Rust app.
+
+### 121. A friend in the Lounge's web page chooses when they are asked
+
+- **What happens now** (read on 26 December): the player at the desk chooses how much waits for them, always, on activations or off. The web page has no
+  place for it, so a friend is always asked on activations.
+- **Change**: the same choice in the page's Table menu. The host already keeps it for each member and sets it at every deal (B1289).
+- **Size**: S. **Release**: after the switch.
 
 ## Done
 

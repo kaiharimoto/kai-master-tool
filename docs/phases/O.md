@@ -818,7 +818,9 @@ Questions tray, self-study as a crew and schedules.
     outside every scope but "*" (`everyChangingToolDeclaresWhatItTouches`). Depth and agents at once come from the profile on both lanes.
   - The grace counts from the stop and cuts only past two calls, so the report written after a clock stop is kept.
   - A crew run ends when the root has answered and no agent works (`rootDone`, a `budget` entry `over`). Its clock stops
-    and the conversation goes on as an ordinary one. `close()` stops a replaced crew's clock.
+    and the conversation goes on. `close()` stops a replaced crew's clock.
+  - What the person wrote while the root did its last part is still the run's to answer (B1302). After the run's end its
+    conversation keeps the profile's tighter limits and its Keep; only the counting ends, and the run says that it ended.
   - Every confirm card waits its turn (`AiState.ask` queues).
   - The clock does not count the time the person is asked, and the stall watch does not either.
   - The root's spend is counted before its next tool.

@@ -34,6 +34,7 @@ use std::collections::HashMap;
 use neue_core::input::back_chain::Unwind;
 use neue_core::input::desk_menu_bar::ActionEcho;
 use neue_core::input::desk_shortcuts::DeskAction;
+use neue_core::input::desk_words;
 use neue_core::layout::edge_reveal::Revealed;
 use std::rc::Rc;
 
@@ -237,6 +238,10 @@ impl Shell {
         }
         self.on = page;
         app.on = page;
+        // What a finger does to a card is said of the builder's cards, and is not so of another page's (B1280).
+        if page != PageId::Builder {
+            app.notes.over(desk_words::TOUCH_INTRO);
+        }
         if from != to || about.is_some() {
             self.pages[to].open(app, about);
         }
@@ -649,6 +654,8 @@ impl Shell {
                 outcome.redraw |= self.zen_ticks(app, drawn, time);
                 outcome.redraw |=
                     app.with_dialog(|dialog, app| (dialog::After::Stays, dialog.tick(app, time))).unwrap_or_default();
+                // Before anything that ends with them looks for itself: what was at work is said.
+                outcome.redraw |= crate::ai::hands::follows_the_switches(app);
                 // The other player moves whatever page is on show.
                 outcome.redraw |= crate::pages::duel::net::hear(app);
                 outcome.redraw |= crate::lounge::center::hear(app);
@@ -661,9 +668,9 @@ impl Shell {
                 outcome.redraw |= crate::ai::joined::hear(app);
                 outcome.edited |= before.is_some_and(|before| before != deck(app));
                 outcome.redraw |= stage::tick(app, drawn, time);
-                outcome.redraw |= crate::reader::exports::hear(app);
-                // Pictures come whatever page is on show.
+                // Pictures come whatever page is on show, and what waited for them is made then.
                 outcome.redraw |= crate::art_library::hear(app, time);
+                outcome.redraw |= crate::reader::exports::hear(app);
                 outcome.redraw |= crate::study::hear(app);
                 outcome.redraw |= crate::lab::hear(app);
                 outcome.redraw |= crate::ai::recheck::hear(app);

@@ -788,8 +788,12 @@ impl Page for Duel {
     }
 
     /// The line typed and a seat's life points stand over the table where they stand: on a phone lying down that is under the soft
-    /// keyboard, and the page is raised (B1298); as it is for the log's box, where the log is low in its column (B1342).
+    /// keyboard, and the page is raised (B1298); as it is for the log's box, where the log is low in its column (B1342). Not while the
+    /// keys are a question's, which makes its own room: a pad left open under it would lift the question off the screen (B1349).
     fn raised_for(&self, app: &App) -> Option<&str> {
+        if self.typing_over(app).is_some() {
+            return None;
+        }
         let duels = app.held::<Duels>()?;
         let line = duels.spot.open.is_some().then_some(spotlight::FIELD);
         let says = || self.writing.as_ref().is_some_and(|w| w.name == log::SAY).then_some(log::SAY);

@@ -35,6 +35,33 @@ fn a_crash_copies_the_deck_once_it_is_written_down() {
     assert!(at("host.restarted(root);") < at("crashes::copies(host.standing());"));
 }
 
+/// An activity that goes while Ai answers, swiped from the recent apps say, keeps what was said so far, as a desk's window does: what
+/// stops by itself on a desk stops here, and before what is half written to Ai is kept.
+#[test]
+fn an_activity_that_goes_keeps_what_ai_has_said() {
+    let (shell, desk) = (shell(), include_str!("../../neue-app/src/main.rs"));
+    let gone = shell.split("MainEvent::Destroy => { self.save(").nth(1).expect("it hears of its end");
+    assert!(gone.find("self.shuts();").expect("shut") < gone.find("self.host.closing();").expect("closed"));
+    let shuts =
+        shell.split("fn shuts(&mut self) {").nth(1).and_then(|rest| rest.split('}').next()).expect("its shutting");
+    for what in ["study::shut(", "lab::shut(", "hands::shut("] {
+        assert!(shuts.contains(what) && desk.contains(what), "{what}");
+    }
+}
+
+/// A deck another app opened with this one is seen, and one that cannot be read is said (B1318, B1319).
+#[test]
+fn a_file_another_app_opened_is_never_taken_unseen() {
+    let asks = include_str!("../src/asks.rs").split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(asks.contains("fn document(host: &mut Host, from: i32, name: &str, text: &str) { host.uncovers(); let said = imports::document("));
+    assert_eq!(asks.matches("imports::document(").count(), 1, "one way for a deck to come in");
+    assert!(asks.contains("if ended == outcome::FAILED { host.uncovers(); host.app.note(UNREAD); }"));
+    let kotlin = include_str!("../../../../app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/platform/HandedFile.kt");
+    let words =
+        asks.split("const UNREAD: &str = \"").nth(1).and_then(|rest| rest.split('"').next()).expect("its words");
+    assert!(kotlin.contains(&format!("const val UNREAD = \"{words}\"")), "{words}");
+}
+
 /// What Rust asks of the activity has one number on both sides.
 #[test]
 fn an_ask_has_the_number_java_knows_it_by() {

@@ -76,9 +76,10 @@ class YgoProDeckDecks(
 
     /** The page at [url], and the address it came from in the end (the site redirects). */
     private suspend fun fetched(url: String): Pair<String, String> {
-        texts[url]?.takeIf { clock() - it.first < CACHE_MS }?.let { return it.second to (landed[url] ?: url) }
+        texts[url]?.takeIf { clock() - it.first in 0 until CACHE_MS }?.let { return it.second to (landed[url] ?: url) }
         val (body, final) = pace.withLock {
-            val wait = MIN_INTERVAL_MS - (clock() - last)
+            // No longer than that: with the clock set back it would be as long as it was set back (B1329).
+            val wait = (MIN_INTERVAL_MS - (clock() - last)).coerceAtMost(MIN_INTERVAL_MS)
             if (wait > 0) delay(wait)
             last = clock()
             val response = http.get(url) { header("User-Agent", userAgent) }

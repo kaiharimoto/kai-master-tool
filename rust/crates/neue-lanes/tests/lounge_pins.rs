@@ -184,6 +184,8 @@ const PINS: &[(&str, &str, &[&str])] = &[
         "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/lounge/LoungeHost.kt",
         &[
             "private val scope = Background.scope(\"the Lounge's door\", Dispatchers.Main)",
+            "if (w.windows in Windows.ALL) chosen[me] = w.windows",
+            "if (shut && (at == null || at.first.id !in tables)) { looks.remove(me); return }",
             "if (ticker == null) {",
             "away.filter { (id, since) -> now() - since >= AWAY_MS && lounge.seatOf(id) == null }.keys.forEach {",
             "sessions.values.toList().forEach { it.send(LoungeWire.Rejected(\"kai closed the Lounge\")); it.shut() }",
@@ -381,7 +383,9 @@ const PINS: &[(&str, &str, &[&str])] = &[
         "neue_pages::pages::duel::room",
         "app/table/src/commonMain/kotlin/com/kaiharimoto/neue/lounge/LoungeTableNet.kt",
         &[
-            "if (v != field && seat != null) send(LoungeWire.Table(Wire.SetWindows(v)))",
+            "if (v != toldWindows && seat != null) {",
+            "toldWindows?.let { send(LoungeWire.Table(Wire.SetWindows(it))) }",
+            "if (w.seq == 0 && deck.notTold()) d.line.left()",
             "DuelMirror.refusal(w.view)?.let { d.problem = it; return }",
             "remoteLines = remoteLines.filter { it.i < first && it.i < w.cursor } + w.lines",
             "takeBackAsked = w.takeBackFrom?.takeIf { seat != null && it != seat }",
