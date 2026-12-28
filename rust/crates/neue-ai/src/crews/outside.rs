@@ -189,7 +189,9 @@ impl Outside {
         let mut all: BTreeSet<String> = more.into_iter().collect();
         all.extend(held(&self.here).iter().cloned());
         all.extend(held(&self.unwritten).keys().cloned());
-        all.iter().for_each(|conversation| self.ends(conversation));
+        for conversation in &all {
+            self.ends(conversation);
+        }
     }
 
     /// `begunHere(conversation)`: marked, and in its record, which every later run reads. Nothing of one that is gone by now.
