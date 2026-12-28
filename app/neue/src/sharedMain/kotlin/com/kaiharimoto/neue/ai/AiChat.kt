@@ -132,6 +132,9 @@ import com.kaiharimoto.neue.theme.NuType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
 /** One thing drawn in the transcript. */
 private sealed interface Entry {
@@ -1028,9 +1031,11 @@ internal fun elsewhere(s: AiSession, syncing: Boolean): Boolean {
     return if (agreed?.items?.get(path) == null) syncing else Unanswered.elsewhere(agreed, path, s.updatedAt)
 }
 
-/** The conversation's crew, when it has started agents (Phase O, O.1). */
+private val AT: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
+
+/** The conversation's crew, when it has started agents (Phase O, O.1), or waits for its provider. */
 private fun crewShown(ai: AiState): CrewSnapshot? =
-    ai.session?.id?.let { id -> if (ai.crews.here) ai.crews.shown[id] else null }?.takeIf { it.tasks.isNotEmpty() }
+    ai.session?.id?.let { id -> if (ai.crews.here) ai.crews.shown[id] else null }?.takeIf { it.tasks.isNotEmpty() || ai.session?.id in ai.crews.waits }
 
 /** "on Claude Code · Fable 5.2": a task's connection (from its lane) and the model that answered, or null for a lane of the app's own. */
 private fun taskOn(ai: AiState, t: TaskView): String? {
@@ -1051,8 +1056,9 @@ private fun CrewBlock(ai: AiState, crew: CrewSnapshot) {
     Column(Modifier.fillMaxWidth().padding(vertical = NuGrid.unit * 2), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Label("Agents · ${crew.active.size} working of ${crew.tasks.size}", Modifier.weight(1f))
-            if (crew.active.isNotEmpty()) Action("Stop all", { ai.crews.stop(conversation) })
+            if (crew.active.isNotEmpty() || conversation in ai.crews.waits) Action("Stop all", { ai.crews.stop(conversation) })
         }
+        ai.crews.waits[conversation]?.let { Words(CrewCarryOn.waits(AT.format(Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()))), quiet = true) }
         crew.tasks.forEach { t ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Label(t.id, quiet = true)

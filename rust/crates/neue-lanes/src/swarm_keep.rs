@@ -250,7 +250,7 @@ pub fn swarm_keep(input: &Value) -> Value {
         "wait" => {
             let h: Vec<bool> = list(input, "held").iter().map(|b| *b == json!(true)).collect();
             let held = Held { engine: h[0], claim: h[1], sitting: h[2] };
-            json!(draft::wait_ready(text(input, "for"), 0, long(input, "since"), held, h[3]))
+            json!(draft::wait_ready(text(input, "for"), 0, long(input, "since"), held))
         }
         "jaccard" => double(conflicts::jaccard(&words(input, "a"), &words(input, "b"))),
         "values" => swarm_keep_values(),

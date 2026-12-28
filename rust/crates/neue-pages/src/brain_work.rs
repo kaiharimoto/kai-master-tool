@@ -74,6 +74,13 @@ pub fn open_print(window: &Wishes, deck: &str) -> String {
     prints.into_iter().next().unwrap_or_default()
 }
 
+/// The print of a deck as it is saved now, or as it is open; empty where it cannot be read, or the window closed.
+#[must_use]
+pub fn deck_print(window: &Wishes, deck: &str) -> String {
+    let of = deck.to_string();
+    window.does(move |app| learn::deck_print(app, &of)).unwrap_or_default()
+}
+
 /// What a deck's entries are measured and followed with, taken from the window.
 struct Bench {
     on: crate::tools::measure::Bench,

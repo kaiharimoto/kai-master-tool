@@ -21,6 +21,7 @@ object Failover {
         SPENT("its budget reads spent"),
         KEY("its key was refused"),
         PERSON("you moved the order"),
+        REFUSED("it refused what a unit asks of it"),
     }
 
     /** Whether a connection that has waited [waitedMs] on a limit, or whose budget or key failed, is out — and why. */
@@ -110,22 +111,18 @@ object Backlog {
 }
 
 /**
- * What a campaign waits for the person with (kai, 25 December 2026; `X.md` §5.4): once [MOST] of its drafts are held for them,
- * whatever held each, nothing that asks a model starts: no unit, planner, advisor or sitting. What is under way ends as ever,
- * and the engine's own checks go on. It is read from the drafts each time and is no pause of the person's: the campaign goes on
- * by itself once fewer wait. **Nothing is ever kept or thrown away to get there.**
+ * The drafts held for the person (`X.md` §5.4). Once [MOST] of them wait, whatever held each, it is told, once a spell, and the
+ * campaign goes on meanwhile (kai, 28 December 2026): nothing is held back by it, and **nothing is ever kept or thrown away for
+ * it**. What keeps a night from writing the same thing again is [Rests].
  */
 object ForReview {
     const val MOST = 20
-
-    /** Why a draft waits while its campaign does. */
-    const val WAITS = "the advisor is asked again once fewer than $MOST drafts wait for you"
 
     fun held(drafts: List<Draft>): Int = drafts.count { it.state == DraftState.HELD }
 
     fun full(held: Int): Boolean = held >= MOST
 
-    /** What a campaign in [state] says beside it; empty while it waits for nobody, or is paused or stopped. */
+    /** What a campaign in [state] says beside it; empty while fewer wait, or it is paused or stopped. */
     fun words(state: String, held: Int): String = if (state == Campaign.RUNNING && full(held)) "Waiting for you: $held drafts to review" else ""
 
     /** The line its log takes now: it begins to wait, or goes on; null when that is said already, so it is told once a spell. */

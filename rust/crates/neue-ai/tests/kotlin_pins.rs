@@ -347,7 +347,7 @@ const PINS: &[(&str, &[&str])] = &[
             "if (turn.role == Role.ASSISTANT || turn.isToolResults) activity = emptyList()",
             "session?.let { commit(it.copy(usage = it.usage + event.usage, context = if (event.measured) event.usage.window else it.context)) }",
             "is AgentEvent.Retrying -> reasoning = \"\"",
-            "if (start.turns.any { t -> t.images.isNotEmpty() } && Vision.refused(event.message)) {",
+            "val blind = start.turns.any { t -> t.images.isNotEmpty() } && Vision.refused(event.message)",
             "Part.Text(\"$partial \u{2026}\")",
             "AgentLoop.unanswered(it, ranResults[it.id], it.id == runningCall, stopping)",
             "serverWeb = profile?.serverWeb(prefs, connection) ?: ToolTiers.serverWeb(prefs, connection),",
@@ -504,7 +504,7 @@ const PINS: &[(&str, &[&str])] = &[
         "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiCarryOn.kt",
         &[
             "private const val CUE_DELAY_MS = 1_500L",
-            "budgetLeft = !engine.ended && engine.limited == null,",
+            "val left = !engine.ended && engine.limited == null",
             "memo = carryMemos[runSession] ?: CrewCarryOn.Memo(),",
             "return last.role != Role.ASSISTANT || last.toolUses.isNotEmpty()",
             "if (rootCutOff(conversation) != true) return",

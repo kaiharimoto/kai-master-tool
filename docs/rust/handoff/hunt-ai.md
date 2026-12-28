@@ -184,3 +184,28 @@ A backup restored now ends Ai's answer to the duel before it too (critic A's). `
 | The orchestrator's window full | **Goes on** as a rule: old results are cut short within an answer (AgentLoop.kt:241), the start is summed up between answers (AiRun.kt:129; talk.rs:863). An answer may be 200 rounds with no sum in between: where its own words alone fill the window the provider refuses, and the run **ends** as in the first row | As in the first row |
 
 The three that cost a night most likely, in order: the orchestrator's own provider busy for more than some seconds; its question; a restart.
+
+*What stands open while a sync comes in* (28 December, asked by the lead). Does the next save write over what the other device sent?
+
+| Open here | Before | Kotlin | Rust |
+|---|---|---|---|
+| A conversation with Ai | **Wrote over it** (B1380). Mended | `ai/AiState.kt:1200` | `ai/state.rs:506` |
+| A presentation in the editor | **Wrote over it** where the edit fell between its file's coming and the sync's end, which a slow place can stretch to minutes; after that the page follows the file. Mended | `present/Presentations.kt:403` | `present/holder.rs:438` |
+| A replay on the table | **Wrote over it**: the open replay was never read again, so the next step or note wrote the old one back. Mended | `duel/DuelReplays.kt:271` | `duel/replays.rs:535` |
+| A file in the World's editor, and the open world's own record (its title and boards) | Kotlin **wrote over both**: neither was read again. Rust did only until the sync's end. In both, words typed and not saved were later written over what had come. Mended | `world/Worlds.kt:251` | `world/mod.rs:384` |
+| A deck on the builder: its cards, groups and notes | Well. Unsaved here: both are kept. Saved: the builder shows what came at once | `sync/NeueSyncLocal.kt:229` | `sync/window.rs:237` |
+| A plan in Siding | Well. The page holds no copy of its own; what came is its plan from that moment (B330, B333) | `web/Webs.kt:306` | `src/webs.rs:477` |
+| A web in Format, with its notes | Well. In memory from the moment it comes; two edits are merged | `web/Webs.kt:129` | `sync/window.rs:151` |
+| Prep's document | Well. The same; one typed into meanwhile is offered again and merged | `sync/NeueSyncLocal.kt:325` | `sync/window.rs:189` |
+| A playbook entry | Nobody edits one by hand. Ai's tools read the file anew for each write, and sync merges by entry | `ai/AiLearn.kt:129` | the same tools |
+| A seminar | Well. Only the device that recorded it writes in it; the page only reads | `seminar/Seminars.kt:589` | the same |
+| Ai's memory | Well. The change is made to the file as it is now, entry by entry | `ai/AiTuning.kt` (`saveByHand`) | `ai/memory.rs` (`save_by_hand`) |
+| Ai's voice, which is mostly words above the entries | Kotlin **let the person's words go** where the file had changed meanwhile and they had changed no entry, and **wrote over the other device's** where they had. Rust did the second alone. Mended: one change above the entries stands with the other's entries; two are refused and said, as a skill's | the same (`laid`) | the same (`merged`) |
+| A skill of Ai's | Asked: refused and said, with the words kept (B1314) | `ai/AiTuning.kt:102` | `ai/memory.rs:123` |
+| The guide's words, marks and suggestions | Well. The change is made to the file as it is now, under the deck's lock | `reader/GuideTextEdit.kt:239`, `reader/BookSuggestionsUi.kt:158` | `reader/shelf.rs:254`, `reader/suggestions.rs:267` |
+
+One rule holds the first four: what is about to be put in a file is shown first where that file is open (`NeueSyncLocal.openHere`, `window::open_here`), and waits where the screen holds what its file does not. Held by `TalkElsewhereTest` and `sync/tests/talk.rs`, `open.rs`. A new thing that stands open and is written whole joins `standsOpen`.
+
+*A night goes on by itself* (28 December; kai: overnight runs work on their own). Two rows of the table above are mended, for runs whose `asksNearEnd` is false alone, Overnight and a campaign's unit, and for their orchestrator. What it asks the person stands ten minutes (`AiState.stands`, Rust's `Host::lapses`): then a card is taken for no in the words an agent hears, a question is told that nobody was there, the card goes, and the conversation says so in one line. A failed answer that passes by itself, as `StudyRetry` judges it for a study, is waited out twenty minutes and the root cued again (`waitsOut`, `waits_for_it`): no counted cue, until the budget's end, with a line over the agents that says when, and *Stop all* beside it. A Stop, Ai turned off, the connection removed, or a message of the person's ends the wait. Held by `NobodyAnswersTest` and `evening_tests.rs` (`what_nobody_answers_at_night_is_gone_on_without`, `a_provider_at_its_limit_is_waited_for_at_night`), each with an ordinary swarm that does neither. *Left as it is:* another conversation open in the panel as the wait ends ends the run, as it does for any cue; a restart in the wait is the table's restart; the computer asleep.
+
+*What the person sees where the voice was changed on both* (B1385): the skill's own words, as a note ("… was changed since you opened it, so yours was not written over that. Copy your words, open it again and put them in."), and what they typed stays in the editor.
