@@ -9,12 +9,14 @@ use neue_core::ai::crew::claim_board::Claim;
 use neue_core::ai::crew::crew_review::EntryChange;
 use neue_core::ai::playbook::line_check;
 use neue_core::ai::playbook::playbook::{Kind, Play, Playbook};
-use neue_core::ai::swarm::keep::draft::{CLAIM, DECK, Draft, ENGINE, HELD, KEPT, READ, REFUSED, SITTING, WAITING};
+use neue_core::ai::swarm::keep::draft::{
+    CLAIM, DECK, Draft, ENGINE, HELD, KEPT, READ, REFUSED, SITTING, UNDONE, WAITING,
+};
 use neue_core::ai::swarm::keep::keep_apply;
 use neue_core::ai::swarm::keep::keep_gates::{G7, G10};
 use neue_core::ai::swarm::keep::keep_journal::{DecidedBy, JournalEntry, JournalOutcome, KEEPING};
 
-use super::Swarms;
+use super::{Swarms, held};
 use crate::crews::take;
 
 /// How often a playbook another hand keeps writing is read again to take a Keep out of it.
@@ -105,11 +107,21 @@ impl Swarms {
         if !self.on() {
             return waits(OFF_LANDS, READ);
         }
+        // And the deck: deleted while the advisor was asked, its playbook is never made again.
+        if held(&self.0.gone).contains(&d.deck) {
+            return self.deck_went(d);
+        }
         let d = Draft { decided: None, wait_for: String::new(), ..d.clone() };
         match recovered {
             Some(intent) => self.recover_held(&d, decided, intent),
             None => self.keep_held(&d, decided),
         }
+    }
+
+    /// `deckGone(d)`: nothing is kept of a draft whose deck was deleted.
+    pub(super) fn deck_went(&self, d: &Draft) -> Result<String, String> {
+        self.save_draft(&Draft { state: UNDONE.to_string(), ..d.clone() })?;
+        Ok("The deck was deleted: nothing is kept for it.".to_string())
     }
 
     /// `recoverHeld(d, decided, intent)`: read again under the claim, its lines checked as any Keep's; gone since, it is judged
