@@ -545,3 +545,9 @@ restore settling, Drive's return, and a permission granted late.
 
 **The keyboard over the builder in the walk** (B1298). `versions.py` types a number into the filters, a group's name and a life total at the table, held upright and lying down, and holds that each is seen above the keyboard and that no card of the deck moves. Tried on the
 stand-in, which has no keyboard. It needs B1298 in the base: without it those lines are red.
+
+**The walks of 28 December** (the line at 3b874838f). *Versions* (52365141491, Android 13 and 16, a phone): the keyboard's three fields, a filter's number, a group's name and a life total, are seen above the real keyboard upright and lying down, and no
+card of the deck moves. Swiped out of the recent apps as Ai answered: gone from there, its words are in the conversation and the deck is whole; on 13 the process went on without a window, on 16 it ended. That the words are on the page again was not reached:
+the walk pressed before Android gave the new window its touches. It waits for them now. *The switch* (52365137947, Android 14, Kotlin 1.5.13 to 1.90.0): "Always", the shortcut on the home screen, the recent apps, the three permissions and the full phone
+hold. Not tried: sync's folder, since a phone's settings stand by topics now, and the old APK from the Files app, since Android asked whether the media's keeper may install. One red that was the script's: two notes of an Android library's about compiled
+code, which it counted as the old app's data. The script knows all three now, and no emulator has run it since.
