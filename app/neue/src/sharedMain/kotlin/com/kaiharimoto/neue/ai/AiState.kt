@@ -1216,16 +1216,21 @@ class AiState(internal val h: NeueHolders) {
 
     // ---- waiting on the person -------------------------------------------------
 
-    suspend fun ask(c: Confirm): Boolean = confirmQueue.withLock {
-        confirm = c
-        h.neue.update { it.copy(ai = it.ai.copy(panelOpen = true)) }
-        try {
-            val yes = stands { c.answer.await() }
-            if (yes == null) currentCoroutineContext()[RootCall]?.lapsed = c
-            yes == true
-        } finally {
-            if (confirm === c) confirm = null
+    /** Whether the person said yes to [c]. One whose time ends ([stands]) while another stands before it is gone on without all the same. */
+    suspend fun ask(c: Confirm): Boolean {
+        val yes = stands {
+            confirmQueue.withLock {
+                confirm = c
+                h.neue.update { it.copy(ai = it.ai.copy(panelOpen = true)) }
+                try {
+                    c.answer.await()
+                } finally {
+                    if (confirm === c) confirm = null
+                }
+            }
         }
+        if (yes == null) currentCoroutineContext()[RootCall]?.lapsed = c
+        return yes == true
     }
 
     /**

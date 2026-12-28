@@ -590,12 +590,13 @@ impl Host {
 
     /// Whether the screen stays on past the system's timeout (`MainActivity.keepsScreenOn`): while a presentation is shown, and
     /// never for the companion, which lets it sleep, in Standby most of all. Deep zen keeps it on, a card shown full
-    /// screen, and a take's video being made, which a phone gone to sleep would stop.
+    /// screen, a duel with another device, and a take's video being made, which a phone gone to sleep would stop.
     pub fn keeps_screen_on(&self) -> bool {
         let shows = self.app.held::<Presentations>().is_some_and(|present| present.playing.is_some());
         let rests = self.app.zen.deep() || neue_pages::showcase::is_open(&self.app);
         let renders = present::takes::renders(&self.app);
-        self.companion.is_none() && (shows || rests || renders)
+        let duels = self.app.held::<Duels>().is_some_and(Duels::holds_the_screen);
+        self.companion.is_none() && (shows || rests || renders || duels)
     }
 
     /// The pointer over the window.

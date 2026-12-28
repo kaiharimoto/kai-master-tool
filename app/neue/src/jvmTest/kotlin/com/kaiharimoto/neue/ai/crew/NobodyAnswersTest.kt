@@ -108,6 +108,23 @@ class NobodyAnswersTest {
         onMain { h.ai.stop() }
     }
 
+    /** One card is on the screen at a time. The night's own does not wait for one before it that stands until the person comes. */
+    @Test
+    fun aCardBehindAnotherIsGoneOnWithoutToo() = runBlocking {
+        val h = begun(RunProfile.OVERNIGHT, standsMs = 15_000)
+        until { h.ai.question != null }
+        val budget = scope.async(Dispatchers.Main) { h.ai.ask(Confirm("Go on with the swarm?", "It used most of it.", action = "crew_budget")) }
+        until { h.ai.confirm != null }
+        h.ai.standsMs = 60
+        onMain { h.ai.question!!.reply("Left") }
+        until { !h.ai.running && h.ai.session!!.turns.last().text == "Done." }
+        val card = h.ai.session!!.turns.flatMap { it.parts }.filterIsInstance<Part.ToolResult>().last()
+        assertTrue(card.isError && card.content.startsWith(Assumptions.PREFIX), card.content)
+        assertTrue(h.neue.prefs.poolVisible, "what the card asked for is not done")
+        onMain { assertEquals("Go on with the swarm?", h.ai.confirm?.title); assertFalse(budget.isCompleted); h.ai.confirm!!.reply(true) }
+        assertTrue(budget.await())
+    }
+
     /** Another conversation opened during the wait does not end the run: it is cued once its own is in the panel again. */
     @Test
     fun theWaitOutlastsAnotherConversation() = runBlocking {

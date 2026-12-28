@@ -253,7 +253,7 @@ private fun Lounge(host: GuestHost, client: LoungeClient, deck: HeldDeck) {
     LaunchedEffect(seated?.room, room?.playing) { if (seated?.room == null || room?.playing != true) { if (screen == Screen.TABLE) screen = Screen.LOBBY } else if (screen == Screen.LOBBY) screen = Screen.TABLE }
     host.onTable = screen == Screen.TABLE
     LaunchedEffect(host.onTable) { holdTableKeys(host.onTable) }
-    val keys = remember { TableKeys(host) }
+    val keys = remember { TableKeys(host, ::keyAgain) }
     // Which field has the keyboard (the log's box, the Spotlight's): the duel's keys leave it the letters and Enter.
     val textFocus = remember { TextFocus() }
     val focus = remember { FocusRequester() }
