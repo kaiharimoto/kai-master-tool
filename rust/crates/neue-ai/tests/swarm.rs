@@ -911,6 +911,23 @@ fn an_edit_made_while_a_keep_is_checked_is_never_taken_back_with_it() {
     assert_eq!(stands().as_deref(), Some(mine));
 }
 
+/// The deck is deleted while the advisor is asked: no playbook is made again for it (B1369).
+#[test]
+fn a_keep_never_lands_for_a_deck_deleted_meanwhile() {
+    let bed = bed();
+    let c = bed.campaign("deck-went");
+    let swarms = bed.swarms.clone();
+    bed.room.mind(move |_, request, _| {
+        swarms.deck_gone("deck-went");
+        verdict(request, "keep", 4)
+    });
+    let d = adding(&c, &principle("principle-1"));
+    bed.put(&d);
+    assert_eq!(bed.judge(&d), "The deck was deleted: nothing is kept for it.");
+    assert_eq!(bed.state(&d), UNDONE);
+    assert_eq!(bed.files().read("playbooks/deck-went.json"), None);
+}
+
 /// Another hand writes the playbook between Heavy Swarm's reading of it and its save: what that hand wrote stays, whether a
 /// Keep lands, is taken back or is undone (B1367).
 #[test]
