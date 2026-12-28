@@ -5,6 +5,7 @@ import com.kaiharimoto.mastertool.core.ai.Withheld
 import com.kaiharimoto.mastertool.core.ai.crew.CrewReview
 import com.kaiharimoto.mastertool.core.ai.evidence.Ledger
 import com.kaiharimoto.mastertool.core.model.Deck
+import com.kaiharimoto.mastertool.core.operator.OperatorCall
 import com.kaiharimoto.mastertool.core.operator.OperatorLog
 import com.kaiharimoto.mastertool.core.operator.OperatorRequests
 import com.kaiharimoto.mastertool.core.operator.OperatorTools
@@ -109,6 +110,16 @@ class OperatorKeptTest {
         // The same call is still known, over a restart too.
         for (o in listOf(op, OperatorOperate(h))) assertTrue("nothing run again" in o.run(OperatorTools.NOTE, call, "here").text)
         assertTrue("nothing run again" in op.run(OperatorTools.NOTE, obj("""{"text":"x","request_id":"old"}"""), "here").text)
+    }
+
+    @Test
+    fun whatIsWrittenDownOfACallHoldsNoKey() = runBlocking {
+        val (h, _) = ready()
+        h.operator.called(OperatorCall(1, "here", "127.0.0.1", KEY, "text: The word is $KEY.", ok = false, client = "agent $KEY", why = "No tool $KEY"))
+        val said = h.operator.logFile.readText()
+        assertTrue("The word is ${Withheld.KEY}." in said, said)
+        assertFalse(KEY in said, said)
+        assertFalse(KEY in File(Platform.dataDir, "logs/neue.log").let { if (it.isFile) it.readText() else "" })
     }
 
     @Test

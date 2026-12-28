@@ -74,7 +74,7 @@ class SyncRefusalTest {
     private var now = 10_000_000_000_000L
 
     /** The newer device: it places everything. */
-    private inner class Newer(val store: Store) : SyncLocal {
+    private inner class Newer(val store: SyncStore) : SyncLocal {
         val items = mutableMapOf<String, Pair<ByteArray, Long>>()
         var state = SyncState("newer")
         fun put(path: String, text: String) { items[path] = text.encodeToByteArray() to now++ }
@@ -127,6 +127,151 @@ class SyncRefusalTest {
     }
 
     private suspend fun stays(path: String, here: Here, newer: Newer) = stay(here, newer, path)
+
+    /** This device with what it agreed on a disk of its own, and an app that may end as it deletes something: before that, or after. */
+    private inner class Kept(val h: NeueHolders, val store: SyncStore) {
+        private val dir = Files.createTempDirectory("sync").toFile()
+        private var mark: String? = null
+        private val library = object : SyncMemory.Library {
+            override suspend fun mark() = mark
+            override suspend fun mark(next: String) { mark = next }
+        }
+        private fun files(memory: SyncMemory) = NeueSyncLocal(h, SeenTimes(File(dir, "seen.json")) { now++ }, memory = memory)
+
+        suspend fun sync(ends: String? = null, done: Boolean = false) {
+            val memory = SyncMemory(dir, library) { emptyList() }
+            val state = memory.read("there") { "here" }
+            val files = files(memory)
+            val local = object : SyncLocal by files {
+                override suspend fun apply(path: String, bytes: ByteArray?): Boolean {
+                    val now = bytes == null && path == ends
+                    if (now && !done) error("the app ended")
+                    return files.apply(path, bytes).also { if (now) error("the app ended") }
+                }
+            }
+            val next = try { SyncEngine(store, local, "here", "here", { now++ }).run(state).first } finally { files.close() }
+            h.kept()
+            memory.write(next, "there")
+        }
+
+        /** As `SyncCenter.began`. */
+        suspend fun opens() = SyncMemory(dir, library) { emptyList() }.let { memory -> memory.began { files(memory).isHere(it) } }
+    }
+
+    /**
+     * Decks changed, made and deleted by one device at a time, over syncs of this one that end anywhere, in a folder of this computer: what
+     * was done last is what both have, and there is no copy, since nothing was edited twice unseen (B1239, B1281 and B1285 together).
+     */
+    @Test
+    fun aSyncThatEndsAnywhereInAFolderHereKeepsTheLastWordAndMakesNoCopies() = runBlocking {
+        var early = 0
+        var ahead = 0
+        var undone = 0
+        for (seed in 0 until (System.getenv("NEUE_PLAYS")?.toInt() ?: 4)) {
+            val dice = kotlin.random.Random(seed)
+            var left = -1
+            val base = Store()
+            val cut = object : SyncStore by base {
+                override val near = true
+                fun there() { if (left == 0) throw SyncException("gone") else if (left > 0) left-- }
+                override suspend fun list(folder: String) = there().let { base.list(folder) }
+                override suspend fun read(name: String) = there().let { base.read(name) }
+                override suspend fun write(name: String, bytes: ByteArray) = there().let { base.write(name, bytes) }
+            }
+            val here = Kept(holders(), cut)
+            val newer = Newer(base)
+            val library = here.h.deps.deckRepository
+            val ids = listOf("a", "b", "c", "d", "e")
+            val last = ids.associateWith { "$it first" }.toMutableMap<String, String?>()
+            fun words(name: String) = SyncedDeck(name, listOf(900000001)).bytes().decodeToString()
+            suspend fun ours() = library.all().associate { it.entry.id to it.entry.name }
+            fun theirs() = newer.items.filterKeys { it.startsWith(SyncedDeck.FOLDER) }
+                .entries.associate { (path, held) -> SyncedDeck.idOf(path)!! to SyncedDeck.read(held.first)!!.name }
+            ids.forEach { newer.put(SyncedDeck.path(it), words("$it first")) }
+            newer.sync()
+            repeat(2) { here.sync(); newer.sync() }
+            for (step in 0 until 12) {
+                val mine = dice.nextBoolean()
+                for (id in ids) {
+                    val held = (if (mine) ours() else theirs())[id]
+                    if (held != last[id] || dice.nextInt(3) == 0) continue
+                    val name = "$id $seed $step".takeIf { held == null || dice.nextInt(3) > 0 }
+                    last[id] = name
+                    when {
+                        mine && name == null -> library.delete(id)
+                        mine -> library.save(id, name!!, Deck(main = listOf(CardId(900000002 + step))), null)
+                        name == null -> newer.items -= SyncedDeck.path(id)
+                        else -> newer.put(SyncedDeck.path(id), words(name))
+                    }
+                }
+                repeat(2) { if (mine) here.sync() else newer.sync() }
+                if (!mine) repeat(dice.nextInt(3)) {
+                    val before = ours()
+                    val going = ids.firstOrNull { last[it] == null && it in before }?.takeIf { dice.nextInt(3) > 0 }
+                    left = if (going != null) -1 else dice.nextInt(14)
+                    val ended = runCatching { here.sync(ends = going?.let(SyncedDeck::path), done = dice.nextBoolean()) }.isFailure
+                    left = -1
+                    if (ended) early++
+                    if (ended && going != null) undone++
+                    val now = ours()
+                    if (ended && now != before) {
+                        ahead++
+                        // One that came, and was deleted here before the sync had come to an end.
+                        for (id in ids) if (last[id] != null && now[id] == last[id] && before[id] != last[id] && dice.nextBoolean()) {
+                            library.delete(id)
+                            last[id] = null
+                        }
+                    }
+                    if (dice.nextBoolean()) here.opens()
+                }
+                repeat(2) { here.sync(); newer.sync() }
+                val whole = last.filterValues { it != null }
+                assertEquals<Map<String, String?>>(whole, ours(), "seed $seed step $step: here")
+                assertEquals<Map<String, String?>>(whole, theirs(), "seed $seed step $step: there")
+            }
+        }
+        assertTrue(early > 0 && ahead > 0 && undone > 0)
+    }
+
+    /**
+     * B1285, through the app's own side: the app ended as it was deleting a note and a web that are gone elsewhere. What was not done is
+     * done by the next sync; and what the person put back once it had been, each with the time it had, stays.
+     */
+    @Test
+    fun whatWasBeingDeletedAsTheAppEndedGoesAndWhatIsPutBackStays() = runBlocking {
+        for (putBack in listOf(false, true)) {
+            val store = Store()
+            val here = Kept(holders(), store)
+            val newer = Newer(store)
+            val kept = DeckWeb(id = "w-$putBack", name = "A field", updatedAtEpochMs = 5)
+            val web = NeueSyncLocal.webPath(kept.id)
+            val note = "ai/decks/back-$putBack.md"
+            val place = File(here.h.ai.files.root, "decks/back-$putBack.md")
+            newer.put(web, Sync.json.encodeToString(DeckWeb.serializer(), kept))
+            newer.put(note, "- Lead with it.")
+            newer.sync()
+            repeat(2) { here.sync(); newer.sync() }
+            val time = place.lastModified()
+            assertTrue(place.isFile && here.h.webs.library.byId(kept.id) != null)
+            newer.items -= listOf(web, note)
+            newer.sync()
+            // The note goes first. Before anything went, or as the last of the two had gone.
+            assertTrue(runCatching { here.sync(ends = if (putBack) web else note, done = putBack) }.isFailure)
+            here.h.kept()
+            assertEquals(!putBack, place.isFile)
+            assertEquals(!putBack, here.h.webs.library.byId(kept.id) != null)
+            here.opens()
+            if (putBack) {
+                withContext(window) { here.h.webs.adopt(kept) }
+                place.writeText("- Lead with it.")
+                assertTrue(place.setLastModified(time))
+            }
+            repeat(2) { here.sync(); newer.sync() }
+            assertEquals(putBack, place.isFile)
+            assertEquals(putBack, here.h.webs.library.byId(kept.id) != null)
+            assertEquals(putBack to putBack, (newer.text(note) != null) to (newer.text(web) != null))
+        }
+    }
 
     @Test
     fun aPathThisBuildHasNoPlaceForIsNotDeletedOnTheNewerDevice() = runBlocking {

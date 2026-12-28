@@ -28,7 +28,7 @@ use neue_core::search::card_index::CardIndex;
 use neue_profile::DataRoot;
 use neue_store::decks;
 
-use super::decks::stored;
+use super::decks::{DECK_IS_GONE, is_gone, stored};
 use super::{Answer, Desk, Group, Reply, brain, crews, files, units};
 use crate::effects;
 use crate::library::now;
@@ -74,6 +74,10 @@ impl Group for Learn {
             return Some(Answer::fail("No deck in view: open one, or name it with deck_id.").into());
         };
         let of = of.as_str();
+        // What is kept of a deck went with it, and is not begun again (B1303).
+        if name == "playbook_write" && is_gone(desk.app, of) {
+            return Some(Answer::fail(DECK_IS_GONE).into());
+        }
         let app = &mut *desk.app;
         Some(match name {
             "playbook_search" => search(app, of, i, None).into(),
@@ -282,6 +286,12 @@ pub(super) fn deck_of(app: &App, deck: &str) -> Result<Option<Deck>, String> {
         return Ok(Some(app.builder.deck.clone()));
     }
     Ok(stored(app, deck)?.map(|d| d.entry.deck))
+}
+
+/// `Ledger.fingerprint(deckOf(deck))`: the deck's print as it stands; empty where it cannot be read.
+pub(crate) fn deck_print(app: &App, deck: &str) -> String {
+    let deck = deck_of(app, deck).ok().flatten();
+    deck.map(|d| super::decks::print(&app.builder.cards, &d)).unwrap_or_default()
 }
 
 /// `deckCards(deck)`: the names of its cards, each once.

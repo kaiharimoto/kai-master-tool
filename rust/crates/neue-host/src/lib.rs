@@ -244,7 +244,7 @@ pub struct Host {
     /// The deck copied last because nobody had saved it ([`Host::copy_unsaved`]).
     copied: Option<guard::Copied>,
     /// Its file, where that was before the library had its say ([`Host::copy_early`]).
-    early: Option<String>,
+    early: Option<guard::Early>,
     /// What the last run left to be said ([`Host::restarted`]).
     left: Option<guard::Left>,
     /// The deck nobody saved, for a crash's hook, and which one was left there last ([`crash_copy`]).
@@ -567,6 +567,17 @@ impl Host {
         }
     }
 
+    /// What covers the whole window put away for what another app opened with this one: a deck came in under it unseen, and so did
+    /// the question of the unsaved one it replaces (B1318). The companion's match goes on, as when it is closed.
+    pub fn uncovers(&mut self) {
+        if let Some(open) = &mut self.companion {
+            open.closed = true;
+            self.after_companion();
+        }
+        self.app.uncover();
+        self.invalidate();
+    }
+
     /// What the companion asked that only the window can answer, since this was last asked.
     pub fn take_asked(&mut self) -> Vec<Ask> {
         std::mem::take(&mut self.asked)
@@ -579,12 +590,13 @@ impl Host {
 
     /// Whether the screen stays on past the system's timeout (`MainActivity.keepsScreenOn`): while a presentation is shown, and
     /// never for the companion, which lets it sleep, in Standby most of all. Deep zen keeps it on, a card shown full
-    /// screen, and a take's video being made, which a phone gone to sleep would stop.
+    /// screen, a duel with another device, and a take's video being made, which a phone gone to sleep would stop.
     pub fn keeps_screen_on(&self) -> bool {
         let shows = self.app.held::<Presentations>().is_some_and(|present| present.playing.is_some());
         let rests = self.app.zen.deep() || neue_pages::showcase::is_open(&self.app);
         let renders = present::takes::renders(&self.app);
-        self.companion.is_none() && (shows || rests || renders)
+        let duels = self.app.held::<Duels>().is_some_and(Duels::holds_the_screen);
+        self.companion.is_none() && (shows || rests || renders || duels)
     }
 
     /// The pointer over the window.
@@ -1842,10 +1854,13 @@ impl Host {
         if outcome.save {
             // One the person asked for is answered each time.
             self.told.0 = false;
-            // One the person asked for is written whatever the deck holds, and says so; Auto save's says nothing.
-            self.save_at = None;
-            neue_pages::library::save_away(&mut self.app, true);
-            self.hears();
+            // One the person asked for is written whatever the deck holds, and says so; Auto save's says nothing, and is owed still
+            // while a backup is put back.
+            if !neue_pages::library::waits_for_a_backup(&mut self.app) {
+                self.save_at = None;
+                neue_pages::library::save_away(&mut self.app, true);
+                self.hears();
+            }
         }
     }
 
@@ -1996,8 +2011,9 @@ impl Host {
 
     /// The deck saved by the library's own thread where Auto save owes it; [`Host::hears`] is told.
     fn save_away(&mut self) {
-        self.save_at = None;
-        if owes_deck(&self.app) && !neue_pages::library::being_saved(&self.app) {
+        // Not over a deck that is being put back from a backup.
+        self.save_at = backups::restoring(&self.app).then(|| Instant::now() + AUTO_SAVE);
+        if self.save_at.is_none() && owes_deck(&self.app) && !neue_pages::library::being_saved(&self.app) {
             neue_pages::library::save_away(&mut self.app, false);
             self.hears();
         }

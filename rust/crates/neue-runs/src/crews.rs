@@ -340,7 +340,7 @@ pub fn runs(
         let sleep = Sleep::new(crews.clone(), brains.clone(), desk);
         let (of, on, root) = (crews.clone(), sleep.clone(), root.clone());
         let makes = Box::new(move || Swarms::new(of.clone(), on.clone(), brains.clone(), root.clone(), desk));
-        let standing = Arc::new(Standing { made: swarms.clone(), makes });
+        let standing = Arc::new(Standing { root: window.root.clone(), made: swarms.clone(), makes });
         let asleep = Asleep { sleep, wishes: window.wishes.clone() };
         let runs = Arc::new(Runs { crews, window, swarms, standing: standing.clone() });
         made = Some(runs.clone());
@@ -384,8 +384,8 @@ impl Runs {
     }
 
     /// A draft of Heavy Swarm's decided by Claude at the desk, for the person.
-    pub fn decides(&self, row: (&str, i32), to: JournalOutcome, why: &str) -> String {
-        self.standing.decides(row, to, why)
+    pub fn decides(&self, row: (&str, i32), to: JournalOutcome, why: &str, law: &dyn Fn() -> Option<String>) -> String {
+        self.standing.decides(row, to, why, law)
     }
 
     /// Whether Heavy Swarm runs.
@@ -465,6 +465,10 @@ impl page::Engine for Runs {
         self.crews.shown(conversation)
     }
 
+    fn waits(&self, conversation: &str) -> Option<i64> {
+        self.crews.waits(conversation)
+    }
+
     fn used(&self, conversation: &str) -> Option<f64> {
         self.crews.budgeted(conversation)?.shown_used()
     }
@@ -490,6 +494,14 @@ impl page::Engine for Runs {
 
     fn stop(&self, conversation: &str) {
         self.crews.stop(conversation);
+    }
+
+    fn studying(&self, deck: &str) -> Vec<String> {
+        self.crews.studying(deck)
+    }
+
+    fn unscheduled(&self, deck: &str) -> Result<bool, String> {
+        self.crews.schedules().loses_deck(deck)
     }
 
     fn stop_all(&self) {

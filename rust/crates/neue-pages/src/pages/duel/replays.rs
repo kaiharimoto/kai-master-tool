@@ -333,7 +333,7 @@ impl Duels {
         let name = if kotlin::is_blank(name) { format!("Duel of {}", stamp(app, now)) } else { name.to_string() };
         let origin = self.origin.as_ref();
         let record = g.record(&name, origin.map(|(id, _)| id.as_str()), origin.map(|(_, at)| *at), now);
-        let kept = self.write_replay(&format!("r{now}"), &record);
+        let kept = self.write_replay(&self.free_id(now), &record);
         self.load_replays();
         kept
     }
@@ -356,7 +356,7 @@ impl Duels {
     }
 
     /// The id a replay kept now has, which no file there has.
-    fn free_id(&self, now: i64) -> String {
+    pub(super) fn free_id(&self, now: i64) -> String {
         let mut at = now;
         while matches!(self.store.read(&format!("{FOLDER}/r{at}{ENDS}"), |_| Some(())), Kept::Read(()) | Kept::Unread) {
             at += 1;
@@ -526,6 +526,26 @@ impl Duels {
             }
             r.wait(now);
         }
+        true
+    }
+
+    /// `cameElsewhere(id, text)`: the replay `id` as another device saved it, about to be put in its file: on the table from now on where
+    /// it is open there, so that the next step or note goes into it. False while what is on the table is not what its file holds.
+    pub(crate) fn replay_came(&mut self, id: &str, text: &str) -> bool {
+        let Some(r) = self.replay.as_mut().filter(|r| r.kept && r.id == id) else { return true };
+        // When it was saved is no part of what was edited.
+        let said = |record: &DuelRecord| DuelCodec::encode(&DuelRecord { saved: 0, ..record.clone() }).ok();
+        let same = match self.store.read(&format!("{FOLDER}/{id}{ENDS}"), DuelCodec::decode) {
+            Kept::Read(there) => said(&there) == said(&r.record),
+            _ => false,
+        };
+        let Some(fresh) = DuelCodec::decode(text).filter(|_| same) else { return false };
+        let at = r.at;
+        if r.become_of(fresh, at).is_err() {
+            return false;
+        }
+        (r.playing, r.due) = (0, None);
+        self.turned();
         true
     }
 

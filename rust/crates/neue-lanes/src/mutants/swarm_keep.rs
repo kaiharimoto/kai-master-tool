@@ -286,9 +286,9 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "swarm-keep",
         file: DRAFT,
-        from: "REVIEW => !reviewing,",
-        to: "REVIEW => true,",
-        what: "the advisor asked while the campaign waits for the person",
+        from: "REVIEW | \"\" => true,",
+        to: "\"\" => true,",
+        what: "a draft an older build left waiting on the review judged half an hour late",
     },
     Mutant {
         lane: "swarm-keep",

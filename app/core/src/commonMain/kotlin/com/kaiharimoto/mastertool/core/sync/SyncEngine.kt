@@ -49,7 +49,7 @@ class SyncEngine(
         // A folder's own program may leave an older copy of a list beside it.
         val mine = manifests.filter { it.device == device }.maxByOrNull { it.at }
         val snapshot = local.snapshot()
-        val baseItems = GuideHistory.resume(state.items, mine?.takeIf { local.published(it.at) }, snapshot)
+        val baseItems = GuideHistory.resume(local.undone(state.items, snapshot), mine?.takeIf { local.published(it.at) }, snapshot)
         // What this device agreed and its own list lacks was cut off it: it is what it was, not gone from the place, nor new.
         if (mine != null && mine.items != baseItems) older = true
         val lacks = mine?.let { m -> baseItems.filterKeys { it !in m.items } }.orEmpty()
@@ -189,12 +189,13 @@ class SyncEngine(
             // Settings and Prep are looked at by who holds them (`takes`).
             if (bytes != null && rule != ConflictRule.MERGE && !SyncMerges.reads(path, rule, bytes)) return waits(path)
             // Said before it is done, where what comes is said after: ended in between, it comes back (B907).
-            if (bytes == null && InboundPath.guideDeck(path) == null) local.deletes(path, v)
+            if (bytes == null && InboundPath.guideDeck(path) == null) local.deletes(path, v, snapshot[path]?.let(Was::of))
             if (!install(path, bytes)) return refuse(path)
             if (bytes != null && path.startsWith("${Sync.GUIDE_RECOVERY}/") && path.endsWith("/${v.hash}.json")) recoveries += path
             received++
             agreed[path] = if (republish && bytes != null) send(path, bytes, clock()) else v
-            if (agreed[path] === v && v.content != null && InboundPath.guideDeck(path) == null) local.took(path, v)
+            // A deletion too, now that it is done: what is here again after this was put back (B1285).
+            if (agreed[path] === v && InboundPath.guideDeck(path) == null) local.took(path, v)
         }
 
         /**
@@ -261,7 +262,10 @@ class SyncEngine(
                 }
             }.onFailure { if (it is CancellationException) throw it }
             if (out.isNotEmpty()) store.ahead(out)
-            if (into.isNotEmpty()) local.coming(into)
+            val here = if (into.isEmpty()) emptySet() else local.coming(into)
+            // Said now, for this sync may end before their turn: changed again where they came from, each would be taken for an edit made
+            // here, and a copy of it kept beside the newer one.
+            for (step in steps) if (step is SyncPlan.Step.Take && step.path in here && !step.republish) local.took(step.path, step.version)
         }
 
         /**

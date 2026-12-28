@@ -600,7 +600,7 @@ word on why, never deleted.
 
 - **Seen** in R0: it exits 0 when two shots differ in size or one is missing, so "what moved" can say nothing moved.
 - **Change**. Exit non-zero on a size mismatch or a missing shot, and say which.
-- **Size** S. **Release** None.
+- **Size** S. **Release** None. Built on `improve/a`, with `tools/test_compare.py`: a shot that is in the folder before alone is named and fails nothing, since CI holds one page to a whole folder.
 
 ### 85. Half a surrogate pair hashes differently in the browser
 
@@ -1004,6 +1004,30 @@ word on why, never deleted.
 - **Change**: a list under Settings › The Lounge: who, when they were last there, how many decks, and *Let go* for each, asked twice, since their decks
   at this Lounge go with them.
 - **Size**: S. **Release**: after the switch, in the Rust app.
+
+### 121. A friend in the Lounge's web page chooses when they are asked
+
+- **What happens now** (read on 26 December): the player at the desk chooses how much waits for them, always, on activations or off. The web page has no
+  place for it, so a friend is always asked on activations.
+- **Change**: the same choice in the page's Table menu. The host already keeps it for each member and sets it at every deal (B1289).
+- **Size**: S. **Release**: after the switch.
+
+### 122. An amount a day at which a Heavy Swarm campaign stops, for whoever wants one
+
+- **What happens now**: a campaign has no budget. Its daily line of dollars only warns (D8; kai left it to the lead on 28 December, and it stayed so:
+  their runs are to go on, and only going round in circles stops them). Somebody with an API key who does not know that can be sent a large bill.
+- **Change**: a choice beside the line in the start card, "Stop for the day at this amount", off unless somebody turns it on. It goes on by itself the
+  next day. Calls that have no price are counted as what they are: not known, and said. Before the public release.
+- **Size**: S. **Release**: after the switch, in the Rust app.
+
+### 123. A swarm at night goes on after a restart, and keeps the computer awake if you want it to
+
+- **What happens now** (read in both apps on 28 December, table in `docs/rust/handoff/hunt-ai.md`): after a restart or an update the agents go on by
+  themselves, but the orchestrator waits until somebody opens its conversation; where no agent was at work at that moment, the swarm is not taken up at
+  all, and nobody is told. A swarm doesn't keep the computer awake either; a Heavy Swarm campaign can.
+- **Change**: a run on *Overnight* is taken up whole after a restart, whichever conversation is open, and says so. The start dialog gets the switch a
+  campaign's card has, *Keep this computer awake*. A night of reading alone, which ends at the fourth answer today, goes on while what is read is new.
+- **Size**: M. **Release**: after the switch, in the Rust app, on kai's word.
 
 ## Done
 

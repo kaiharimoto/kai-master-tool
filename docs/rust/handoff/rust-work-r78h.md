@@ -19,7 +19,7 @@ The brief is `docs/harness/briefs/r78h.md`. What ran Ai behind the desk's window
 - Ai's instructions say the device it is on (`phone`, `tablet`, `desktop`), as Kotlin's do. The Rust desk always said `desktop`.
 - The walk's model is `neue-android/walk-model.py`, on the runner, reached at 10.0.2.2. `neue.ai` names its address, read in a
   debug build alone, as `neue.seed` is. No line of the workflow changes.
-- The activity destroyed ends the run, and the hold with it. In Kotlin the run outlives the activity, since its state is the
+- The activity destroyed ends the run, and the hold with it. What was said so far is kept, and is waited for (B1300); an exam stops where it is. In Kotlin the run outlives the activity, since its state is the
   process's; here the window's state goes with `android_main`.
 
 **Not here**: the fact-check after an answer (`rust-work/r78a`) and Ai's own seat at the table (the same). Neither is on the desk.
@@ -312,7 +312,7 @@ installer's prompt stands over the app, which is paused and never stopped, so no
   as the conversation is next sent. Nothing says that no answer will come: the question stands alone, and is sent again by the person.
 - *The library:* a journal SQLite left is taken over with it (`adopt.rs`).
 - *The deck:* **a fault, mended in both.** Auto save writes 1.5 seconds after an edit. With Auto save off nothing was written, and the last edits were gone, where Home would
-  have saved them. Everything is kept now before the installer is asked (`Host::before_the_installer`, `NeueUpdates.beforeInstaller`). The releases before 1.5.13 have the fault.
+  have saved them. Everything is kept now before the installer is asked (`Host::before_the_installer`, `NeueUpdates.beforeInstaller`). The releases up to and with 1.5.13 have the fault: the mend is not in that tag, as was written here at first.
 
 Red on the lead's own 67f6facd0 and mended here: `how_an_export_ended_is_the_hosts_to_say`, two
 lines of which held words `asks.rs` no longer has.
@@ -330,7 +330,7 @@ branch's build nothing may be. Its first run is told of at the end of this note.
 **The rehearsal with work unsaved, first run (51842856616).** Both jobs stopped in the script, before the update was pressed, so it says nothing
 of either app yet: Ai's box was looked for by the words an empty field shows, and an empty field gives the tree no words. It is known now by being
 an empty field, and every line written is looked for on the screen before the next step. What to expect of it: from 1.5.12 the deck and the message are
-gone, as before 1.5.13; from this branch's build all three are there.
+gone, as up to 1.5.13; from this branch's build all three are there.
 
 **The two emulator scripts read for a "kept" that nothing looked at** (eleven points, all taken). In `switch-android-keeps.sh`: the old APK counts as
 refused only when Android says so; a screen that could not be read is never the last one read again; a folder is lent when Android has the grant
@@ -343,7 +343,7 @@ were tried on made-up answers; neither script has run on an emulator since.
 **The rehearsal with work unsaved, read** (run 51847462019 on 510aed848, Android 14, both jobs green; Auto save off, the app's own Update, Download, and
 Android's own button):
 
-| Half done as the update was pressed | From 1.5.12, as before 1.5.13 | From this branch's Kotlin |
+| Half done as the update was pressed | From 1.5.12, as up to 1.5.13 | From this branch's Kotlin |
 | --- | --- | --- |
 | The deck, renamed and not saved | The new name is gone; the cards are as they were | There, with its cards |
 | A message half written to Ai | Gone | There, on the disk and in Ai's box |
@@ -533,3 +533,44 @@ Drawing each kind once out of sight at the start would move that, not save it, a
 
 **The takes, all green** (run 51910702858, `7c750445de`; Android 13 and 16 as phones, 14 as a tablet): twelve takes, twelve videos. **Lips and voice** over 66 seconds: a flash stands 22 and 30 milliseconds after its click in the first ten beats and
 the last ten (13), 33 and 0 (14), 6 and 24 (16), the furthest single one 86: they do not drift. How late a real phone's own camera and microphone are is not in it. **B1245**: no error's name reaches a person in Present's takes any more, in either app. Every such error is in the log, those told in other words, an encoder passed over for the next and a video that could not be put in its place among them. **Later**: a NullPointerException, ClassCastException or IndexOutOfBoundsException has words of Java's own, and could count as having none (critic A).
+
+**The difference since the release read as one** (129f1fce3 to 0357a9490; the Android crate, takes, sound, and the pages where they are a phone's). Found: B1300, B1287 (another's), and two test mends of the release's line that a tree laid and taken back had left
+out. Read and found right: Back on 16 and before it, the keyboard under a card opened large, the page raised over the keyboard, the window waited for until it is drawn, a screen reader come and gone, a restore under way as the app is left, the library's thread as it
+is left and as it closes, and a copy at a crash with a second activity.
+
+**What is handed to the app from outside while it is at something else** (both apps, over 0357a9490). Mended: B1317 (Rust), B1318 and B1319 (both). No device has run them. Smaller, and not mended: Kotlin reads a file opened from another app on
+the thread that draws, so a cloud's slow file holds the window; and Kotlin loses a photo or a chosen file without a word where Android remakes the activity under the camera or the picker. Read and found right: several files dropped together, a
+second file before the first is answered, an export under a remade activity, a web's file and who asked for it, the first start, the crash screen and the recent apps with a file, a second start on the desk with one, a starting deck and an import, a
+restore settling, Drive's return, and a permission granted late.
+
+**The keyboard over the builder in the walk** (B1298). `versions.py` types a number into the filters, a group's name and a life total at the table, held upright and lying down, and holds that each is seen above the keyboard and that no card of the deck moves. Tried on the
+stand-in, which has no keyboard. It needs B1298 in the base: without it those lines are red.
+
+**The walks of 28 December** (the line at 3b874838f). *Versions* (52365141491, Android 13 and 16, a phone): the keyboard's three fields, a filter's number, a group's name and a life total, are seen above the real keyboard upright and lying down, and no
+card of the deck moves. Swiped out of the recent apps as Ai answered: gone from there, its words are in the conversation and the deck is whole; on 13 the process went on without a window, on 16 it ended. That the words are on the page again was not reached:
+the walk pressed before Android gave the new window its touches. It waits for them now. *The switch* (52365137947, Android 14, Kotlin 1.5.13 to 1.90.0): "Always", the shortcut on the home screen, the recent apps, the three permissions and the full phone
+hold. Not tried: sync's folder, since a phone's settings stand by topics now, and the old APK from the Files app, since Android asked whether the media's keeper may install. One red that was the script's: two notes of an Android library's about compiled
+code, which it counted as the old app's data. The script knows all three now, and no emulator has run it since.
+
+**The key rehearsal of 28 December** (52367008552). Red twice, by the walk both times. *released-unsaved* expected 1.5.13 to have B1092's mend; it has not, and lost the deck's new name and the message, as 1.5.12 does. This code's own build kept all three
+in the same run. The walk goes by the version it begins with now. *always* on Android 13: Android's own question of an update stood over the app as it opened, and its Update was pressed for the app's. It is taken for one left by 1.5.7, which is not proved; it is
+put away first now. No emulator has run either since.
+
+**The same walks again** (10d17e882). *The switch*, 52373142169, its Android half: green, with nothing left untried; R8's table says what of it is seen. That the new app syncs with the folder is not in it. *Android 13*, 52373148117: all of it held, Ai's words on
+the page after the swipe too. *Android 16*: the launcher came to rest beside "Clear all", with the app's card half out, and the finger did not take it; the two reds after that one are its followers, since Ai went on answering and held the process. The finger goes
+to the card's right half now, and a swipe that takes nothing ends the app. *Back on Android 16* (Kotlin), 52373164945: green.
+
+**The folder lent to sync, in use after the switch** (`tools/rewrite/switch-folder.py`, called by `switch-android-keeps.sh`). A made-up PC's deck is laid in the folder before the old app is given it, and another once the new app is there. *Sync now* has to say
+"Synced at", both decks have to be in the library, and a deck made on the phone, by *Duplicate*, has to be in the folder by its name and with its cards. It presses and reads by `day_six.py`. Tried on the stand-in, on no emulator yet. Day 6's own walk on a phone
+(52373754405) had the old app sync with such a folder and all four decks in the new one, and stopped before the new one's *Sync now*.
+
+**Android 16's walk once more** (52379543805, at 68e999c23). One red, at the same step: the app's card stood in the middle, the launcher took the finger three times, and the card stayed. Nothing of the app's was wrong. That a quick flick is too little on a slow
+emulator is a guess. The finger is longer and slower now, the third try carries the card up in steps, and each try that takes nothing leaves a picture (`12c-after-finger-*.png`). No emulator has run it. On 16 the words were seen kept in the conversation once
+(52365141491); that they are on the page again was seen on 13 alone.
+
+**Day 6, the third run** (52380589654). *Phone*: green, nothing left untried; the new app's *Sync now* brought the deck a made-up PC laid in the folder. *Tablet*: one red, the walk's: at line 6 it pressed the last "More" on the screen, which is Ai's panel's there, and
+found no Import. The topmost "More" is the builder's; `day_six.py` is r76b's. "One file could not be read … in ai", on both, is the made-up folder's `ai/feedback.jsonl`, whose one line is of a made-up kind: Kotlin passes it by too. *The switch* with the folder check
+in it is 52382855461; its arm Mac got no machine from GitHub.
+
+**The switch with the folder in use** (52382855461, Android 14): the folder syncs both ways, by the pictures and the folder itself, and R8's table says so. Its one red was the check's: the deck on the builder has "On the builder" between its name and its counts, and
+the check knew no such row. It does now; no emulator has run it since. Everything else of the Android half held, nothing left untried.

@@ -113,7 +113,7 @@ impl Swarms {
     #[must_use]
     pub fn unit_profile(deck: &str) -> RunProfile {
         let mut profile = run_profile::preset(run_profile::OVERNIGHT, OFF, Some(deck), None);
-        profile.name = "heavy-swarm".to_string();
+        profile.name = run_profile::CAMPAIGN.to_string();
         profile.scope = vec![format!("deck:{deck}")];
         profile.asks = run_profile::ASSUME.to_string();
         profile.resume = false;
@@ -143,6 +143,7 @@ impl Swarms {
     /// `studyLine(deck, focus)`: one unit on the deck, started by the person at the desk; its draft judged once it ends. What
     /// came of it is [`Self::last_unit`].
     pub fn study_line(&self, deck: &str, focus: &str) {
+        self.found(deck);
         self.say("A unit is studying a line…");
         let (own, deck, focus) = (self.clone(), deck.to_string(), focus.to_string());
         self.off_the_window("a unit by hand", move || {

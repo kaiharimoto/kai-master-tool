@@ -37,7 +37,7 @@ use neue_store::secrets::Secrets;
 
 use super::art::Art;
 use super::items::{Changed, Window};
-use super::queue::{Checks, Queue, Request};
+use super::queue::{Checks, FULL_MS, Queue, Request};
 use super::window::{self, Came, DeckCame, Here, Put};
 use super::{Who, memory, run_once};
 use crate::kept_pages;
@@ -130,6 +130,7 @@ enum Told {
     Put(Came, Option<String>, Sender<Result<Put, SyncError>>),
     PutDecks(Vec<DeckCame>, Sender<Result<Vec<Option<Put>>, SyncError>>),
     Copy(Box<SyncedDeck>, String, Sender<Result<(), SyncError>>),
+    Open(String, String, Sender<Result<bool, SyncError>>),
     Mark(Sender<Result<String, SyncError>>),
     MarkAgain(String, String, Sender<Result<bool, SyncError>>),
     Synced(Box<Synced>),
@@ -197,6 +198,9 @@ impl Window for Remote {
     }
     fn copy(&self, deck: SyncedDeck, from: &str) -> Result<(), SyncError> {
         self.ask(|done| Told::Copy(Box::new(deck), from.to_string(), done))
+    }
+    fn open_here(&self, path: &str, text: &str) -> Result<bool, SyncError> {
+        self.ask(|done| Told::Open(path.to_string(), text.to_string(), done))
     }
     fn mark(&self) -> Result<String, SyncError> {
         self.ask(Told::Mark)
@@ -794,7 +798,7 @@ pub fn follow(app: &mut App) -> bool {
             any = true;
         }
         centre.auto = auto;
-        if centre.send_at.is_some_and(|at| now >= at) {
+        if centre.send_at.is_some_and(|at| now >= at || at - now > SETTLES_MS) {
             centre.send_at = None;
             if auto {
                 centre.request(app, Request::Save);
@@ -810,7 +814,8 @@ pub fn follow(app: &mut App) -> bool {
             // Opened a moment ago, its page does not wait for what was due before it.
             centre.look_at = centre.look_at.map(|at| at.min(now + READING_MS));
         }
-        if !centre.rests && centre.look_at.is_none_or(|at| now >= at) {
+        if !centre.rests && centre.look_at.is_none_or(|at| now >= at || at - now > FULL_MS) {
+            // Further off than a look is ever put, the clock was set back since (B1329).
             centre.look_at = Some(now + centre.looks_every(app));
             if auto {
                 centre.request(app, Request::Check);
@@ -857,6 +862,10 @@ impl SyncCenter {
                 return true;
             }
             Told::Copy(deck, from, to) => drop(to.send(window::copy(app, &deck, &from, now))),
+            Told::Open(path, text, to) => {
+                drop(to.send(Ok(window::open_here(app, &path, &text))));
+                return true;
+            }
             Told::Mark(to) => drop(to.send(window::mark(app))),
             Told::MarkAgain(was, next, to) => drop(to.send(window::mark_again(app, &was, &next))),
             Told::Synced(ended) => {
@@ -929,7 +938,7 @@ pub fn wait(app: &App) -> Option<Duration> {
     let centre = app.held::<SyncCenter>().filter(|centre| centre.on(app))?;
     let looks = centre.look_at.filter(|_| !centre.rests);
     let due = centre.send_at.into_iter().chain(looks).min()?;
-    Some(Duration::from_millis(u64::try_from(due - (centre.clock)()).unwrap_or(0)))
+    Some(Duration::from_millis(u64::try_from((due - (centre.clock)()).min(FULL_MS)).unwrap_or(0)))
 }
 
 /// A phone's window has the keys, or no longer (`NeueEffects`' `active`): nothing is asked of the place out of sight, over a network

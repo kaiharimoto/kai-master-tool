@@ -759,6 +759,14 @@ impl Shell {
         neue_pages::sound::closing(&mut self.host.app);
     }
 
+    /// What works beside the window ends with it, as a desk's does as it closes: a study stops where it is, and an answer of Ai's keeps
+    /// what it has said, with what waited behind it put back in the box. Before the host keeps what is half written there.
+    fn shuts(&mut self) {
+        neue_pages::study::shut(&mut self.host.app);
+        neue_pages::lab::shut(&mut self.host.app);
+        neue_pages::ai::hands::shut(&mut self.host.app);
+    }
+
     /// How long the loop may sleep: until a hold or a save is owed, else a while.
     fn next_look(&mut self) -> Duration {
         let wake = self.host.tick();
@@ -819,6 +827,7 @@ impl Shell {
             }
             MainEvent::Destroy => {
                 self.save("the activity is destroyed");
+                self.shuts();
                 self.host.closing();
                 say(LIFE, "destroyed");
                 self.gone = true;

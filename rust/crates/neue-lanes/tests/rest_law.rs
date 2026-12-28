@@ -82,8 +82,9 @@ const SLEEPS: &[(&str, usize, &str)] = &[
     ("neue-ai/src/awake.rs", 1, "a second at a time while Ai's own sleep goes on, until its limit is over or it is"),
     (
         "neue-ai/src/crews/carry_on.rs",
-        1,
-        "a moment before a swarm's root is cued, and again while it makes a summary or answers Claude",
+        2,
+        "a moment before a swarm's root is cued, and again while it makes a summary or answers Claude; and a night's swarm \
+         waiting for its provider, until its time is up or it is stopped",
     ),
     (
         "neue-ai/src/crews/clearing.rs",
@@ -104,6 +105,7 @@ const SLEEPS: &[(&str, usize, &str)] = &[
     ("neue-ai/src/crews/tray.rs", 1, "for the person's answer, no longer than its time, or until it is stopped"),
     ("neue-ai/src/programs/mod.rs", 3, "for what a command-line app says, until it ends or its time is up"),
     ("neue-ai/src/programs/tree.rs", 2, "once, for an app's last line after its end"),
+    ("neue-ai/src/swarm/campaigns.rs", 1, "for a deleted deck's campaign to end, a few seconds at most"),
     ("neue-ai/src/swarm/mod.rs", 1, "for its turn, until whoever has it is done or it is stopped itself"),
     ("neue-ai/src/talks.rs", 1, "for the conversations' files as the app closes, a few seconds at most"),
     ("neue-android/src/fetch.rs", 1, "between two requests, no faster than the site allows"),

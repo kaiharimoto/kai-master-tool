@@ -79,6 +79,30 @@ class OperatorServerTest {
     }
 
     @Test
+    fun connectionsThatSendNoMoreDoNotShutTheDoor() {
+        val idle = List(100) { java.net.Socket("127.0.0.1", server.port).apply { getOutputStream().write("POST /mcp HTTP/1.1\r\nHost: x\r\n".toByteArray()) } }
+        try {
+            val ask = HttpRequest.newBuilder(URI(url)).timeout(java.time.Duration.ofSeconds(10)).header("Authorization", "Bearer $token")
+                .POST(HttpRequest.BodyPublishers.ofString(rpc("ping"))).build()
+            assertEquals(200, http.send(ask, HttpResponse.BodyHandlers.ofString()).statusCode())
+        } finally {
+            idle.forEach { it.close() }
+        }
+    }
+
+    @Test
+    fun whatDecidesWhoMayComeInIsSaidOnce() {
+        fun twice(name: String, first: String, then: String): Int {
+            val b = HttpRequest.newBuilder(URI(url)).POST(HttpRequest.BodyPublishers.ofString(rpc("ping")))
+            if (name != "Authorization") b.header("Authorization", "Bearer $token")
+            return http.send(b.header(name, first).header(name, then).build(), HttpResponse.BodyHandlers.ofString()).statusCode()
+        }
+        assertEquals(400, twice("Authorization", "Bearer $token", "Bearer x"))
+        assertEquals(400, twice("Origin", "http://127.0.0.1", "https://evil.example"))
+        assertEquals(400, twice("CF-Connecting-IP", "160.79.104.1", "127.0.0.1"))
+    }
+
+    @Test
     fun aWebPagesOriginIsRefused() {
         assertEquals(403, post(rpc("ping"), origin = "https://evil.example").statusCode())
         assertEquals(200, post(rpc("ping"), origin = "http://localhost:5173").statusCode())

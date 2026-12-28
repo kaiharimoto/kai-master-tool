@@ -444,3 +444,65 @@ fn the_journal_is_read_again_once_one_was_turned_round() {
     w.click("ai:journal:undo:1:one");
     until(&mut w, |w| w.has("ai:journal:keep:2:one") && !w.has("ai:journal:undo:1:one"));
 }
+
+/// Whoever deletes a deck, Heavy Swarm is told (B1320): with its switch off too, since a campaign it left running is taken up again.
+#[test]
+fn a_deck_deleted_is_studied_no_more() {
+    let (mut w, _) = window();
+    let acts = over(&mut w);
+    let deck = w.hands.app.builder.deck_id.clone().expect("a deck");
+    library::delete(&mut w.hands.app, &deck).expect("deleted");
+    common::crews::until(&mut w, "told", |_| acts.done().contains(&format!("deck gone {deck}")));
+}
+
+/// So does a crew that was started on that deck alone, and its schedule is paused (B1304).
+#[test]
+fn a_deck_deleted_ends_the_crews_started_on_it() {
+    let (mut w, _) = window();
+    let acts = over(&mut w);
+    let deck = w.hands.app.builder.deck_id.clone().expect("a deck");
+    let its = format!("s-{deck}");
+    acts.at(|kept| {
+        kept.profiled = vec![its.clone(), "s-other".into()];
+        kept.working = vec![(its.clone(), 1), ("s-other".into(), 1)];
+    });
+    library::delete(&mut w.hands.app, &deck).expect("deleted");
+    assert!(w.hands.app.notes.said().is_some_and(|said| said.words().ends_with("stopped: the deck was deleted.")));
+    common::crews::until(&mut w, "asked", |_| acts.at(|kept| kept.did.contains(&format!("unscheduled {deck}"))));
+    let stopped: Vec<String> = acts.done().into_iter().filter(|did| did.starts_with("stop ")).collect();
+    assert_eq!(stopped, [format!("stop {its}")]);
+}
+
+/// A Keep's thread hands the window a playbook made from what it read; the person's lesson is written before the window comes to
+/// it, and is not written over (B1367).
+#[test]
+fn a_lesson_taught_as_a_keep_is_saved_is_never_written_over() {
+    use neue_core::ai::playbook::playbook::{self, Kind, Play, Playbook};
+    let (mut w, _) = window();
+    let acts = over(&mut w);
+    let wishes = acts.at(|kept| kept.wishes.clone()).expect("its wishes");
+    let root = w.hands.app.folder.clone().expect("a folder");
+    let holds = |id: &str| Playbook {
+        entries: vec![Play::new(id, Kind::Principle, "Hold the lantern")],
+        ..Playbook::new("deck-two-hands")
+    };
+    let path = format!("ai/{}", playbook::path("deck-two-hands"));
+    let was = Playbook::new("deck-two-hands");
+    let save = |was: Playbook, book: Playbook| {
+        let (wishes, root) = (wishes.clone(), root.clone());
+        std::thread::spawn(move || neue_pages::brain_work::save(&wishes, &root, &was, &book))
+    };
+    let came = |w: &mut Window, saving: std::thread::JoinHandle<Result<bool, String>>| {
+        until(w, |_| saving.is_finished());
+        saving.join().expect("it ran").expect("the disk took it")
+    };
+
+    let saving = save(was.clone(), holds("kept"));
+    write(&w, &path, &playbook::write(&holds("mine")).expect("written"));
+    assert!(!came(&mut w, saving), "it reads otherwise");
+    assert_eq!(playbook::read(Some(&kept(&w, &path)), "deck-two-hands"), Some(holds("mine")));
+
+    let saving = save(holds("mine"), holds("both"));
+    assert!(came(&mut w, saving));
+    assert_eq!(playbook::read(Some(&kept(&w, &path)), "deck-two-hands"), Some(holds("both")));
+}

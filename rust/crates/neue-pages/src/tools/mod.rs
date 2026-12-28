@@ -52,11 +52,11 @@ mod world;
 mod world_app;
 pub(crate) mod wrote;
 
-pub(crate) use decks::{follow, print, stored};
+pub(crate) use decks::{follow, is_gone, print, stored};
 pub(crate) use edits::Cut;
 pub use edits::{apply_proposal, steps_refused};
 pub use files::soul_of;
-pub(crate) use files::{delete, forget_deck};
+pub(crate) use files::{carry_files, delete, forget_deck};
 pub(crate) use files::{known as known_file, read as read_file, soul, unknown, unread, write as write_file};
 pub(crate) use guide::stats;
 pub(crate) use memory::{all_skills, window_of};
@@ -74,8 +74,8 @@ use neue_core::ai::agent_loop::{Thrown, ToolRunner};
 use neue_core::ai::ai_tools;
 use neue_core::ai::asked::{Asked, Said};
 use neue_core::ai::chat::{Activity, AiSession, ChatTurn, Image, ToolResult, ToolUse};
-use neue_core::ai::crew::crew_log;
 use neue_core::ai::crew::knowledge_reach::KnowledgeReach;
+use neue_core::ai::crew::{assumptions, crew_log};
 use neue_core::ai::memory::memory_scope::MemoryScope;
 use neue_core::json::{Element, Object, to_text};
 use neue_core::stored::generated::{AiConnection, AiPrefs};
@@ -670,6 +670,8 @@ pub struct Host {
     running: Vec<Running>,
     /// What the person is asked, the oldest first; one at a time.
     asked: VecDeque<(u64, Asked)>,
+    /// The first of them, and what says that it stood as long as it may; none where it stands as long as it takes.
+    stands: Option<(u64, Option<Waits<()>>)>,
     asks: u64,
     /// Those of them that no tool asks (`AiState.ask`, called by a crew): who is told, and whether they still wait.
     owed: Vec<(u64, Sender<bool>, Arc<AtomicBool>)>,
@@ -724,6 +726,7 @@ impl Host {
             calls: Calls::default(),
             running: Vec::new(),
             asked: VecDeque::new(),
+            stands: None,
             asks: 0,
             owed: Vec::new(),
         }
@@ -797,6 +800,7 @@ impl Host {
     /// What was asked for since, begun, and what waits asked after. Whether anything came of it.
     fn hear(&mut self, app: &mut App) -> bool {
         let mut any = self.withdraw();
+        any |= self.lapses(app);
         while let Some(does) = self.calls.does() {
             if held::held(|| does(self, app)).is_err() {
                 app.mend();
@@ -827,6 +831,59 @@ impl Host {
             any = true;
         }
         any
+    }
+
+    /// `stands`: whether what the person is asked now stood as long as it may, and was taken for unanswered: a card for no, and of a
+    /// question that nobody was there. Its time begins as it is shown.
+    fn lapses(&mut self, app: &mut App) -> bool {
+        let front = self.asked.front().map(|(id, _)| *id);
+        if self.stands.as_ref().map(|(id, _)| *id) != front {
+            // An agent's asks its crew, and one that no tool asks its own caller.
+            let own = |r: &Running| {
+                matches!(&r.stage, Stage::Asks(id, _) if Some(*id) == front)
+                    && r.judged.caller.agent.is_none()
+                    && r.judged.caller.study.is_none()
+            };
+            let session = self.talk.session.as_ref().filter(|_| self.running.iter().any(own)).map(|s| s.id.clone());
+            self.stands = front.map(|id| (id, session.and_then(|session| self.crews.stands(&session))));
+        }
+        let Some((id, Some(waits))) = &mut self.stands else { return false };
+        if waits(app).is_pending() {
+            return false;
+        }
+        let id = *id;
+        self.unanswered(app, id);
+        true
+    }
+
+    /// The ask called `id` taken for unanswered.
+    fn unanswered(&mut self, app: &mut App, id: u64) {
+        let of = |r: &Running| matches!(&r.stage, Stage::Asks(ask, _) if *ask == id);
+        let (Some(at), Some(front)) =
+            (self.running.iter().position(of), self.asked.iter().position(|(ask, _)| *ask == id))
+        else {
+            return;
+        };
+        let Some((_, asked)) = self.asked.remove(front) else { return };
+        let mut run = self.running.remove(at);
+        let Stage::Asks(_, then) = run.stage else { return };
+        let step = match asked {
+            Asked::Question { question, .. } => {
+                let summary = assumptions::unanswered(&units(&question, 90));
+                Step::Over(Answer::ok(assumptions::UNANSWERED, summary))
+            }
+            // What goes on without a yes does; the rest is no "no" of the person's, and is said as an agent is told it.
+            Asked::Confirm { title, .. } => {
+                match guarded(app, |app| then(self, app, &mut run.judged, Said::Confirmed(false))) {
+                    Step::Judge(at) => Step::Judge(at),
+                    _ => Step::Over(Answer {
+                        summary: assumptions::unanswered(&title),
+                        ..Answer::fail(assumptions::assumed_no(&run.judged.call.name, &title))
+                    }),
+                }
+            }
+        };
+        self.on(app, run.judged, step, run.to, run.gone);
     }
 
     /// The calls nobody waits for any more, let go of with what they asked.

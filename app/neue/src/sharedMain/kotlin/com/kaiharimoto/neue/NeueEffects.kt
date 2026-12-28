@@ -161,7 +161,7 @@ fun NeueEffects(h: NeueHolders) {
             last = id to deck
             if (before == null || before.first != id || id == null || before.second === deck) return@collect
             val broke = h.cutBreaks(id, before.second, deck)
-            if (broke.isNotEmpty()) neue.note = Note(broke.joinToString(" · ") { DeckDependents.words(it) }, action = "Undo") { state.undo() }
+            if (broke.isNotEmpty()) neue.note = Note(broke.joinToString(" · ") { DeckDependents.words(it) }, action = "Undo".takeIf { state.deck == deck }) { state.putBack(id, before.second, deck) }
         }
     }
     // The engine's first pass played before anyone waits on it (Phase I, I.1): once, on the desk, the first time a page that

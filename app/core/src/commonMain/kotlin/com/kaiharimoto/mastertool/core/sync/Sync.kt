@@ -183,8 +183,11 @@ interface SyncLocal {
     /** Writes [bytes] as the item at [path], or deletes it when null. False when it was not placed, and so is not agreed. */
     suspend fun apply(path: String, bytes: ByteArray?): Boolean
 
-    /** What is about to be [apply]'d, by path: a help as [SyncStore.ahead] is. */
-    suspend fun coming(files: Map<String, ByteArray>) {}
+    /**
+     * What is about to be [apply]'d, by path: a help as [SyncStore.ahead] is. Answers those that are in their place already, before
+     * their turn: they came, whatever becomes of the rest of this sync ([took]).
+     */
+    suspend fun coming(files: Map<String, ByteArray>): Set<String> = emptySet()
 
     /** A guide may have changed while its remote blob was downloading. File owners check under their write lock. */
     suspend fun applyGuide(path: String, bytes: ByteArray?, expectedHash: String?): Boolean {
@@ -199,7 +202,7 @@ interface SyncLocal {
     suspend fun keepCopy(path: String, bytes: ByteArray, from: String): Boolean = false
 
     /**
-     * [path] is here as [version], which another device published: agreed, whatever becomes of the rest of this sync (B551).
+     * [path] is here as [version], or gone, which another device published: agreed, whatever becomes of the rest of this sync (B551).
      * Taken for a change made here after a sync that ended early, it would be settled with what the other device made of it since.
      * A guide is not told of.
      */
@@ -208,9 +211,16 @@ interface SyncLocal {
     /**
      * [path] is about to be deleted here, as [version] says, which another device published: [took], but on the disk before the file goes.
      * Gone with nothing said, it would be taken for deleted by this device, and what another made of it before with it (B907). Where it
-     * cannot be written down it throws, and nothing is deleted.
+     * cannot be written down it throws, and nothing is deleted. [was] is what is about to go. Once it is
+     * gone [took] is told too.
      */
-    suspend fun deletes(path: String, version: Version) = took(path, version)
+    suspend fun deletes(path: String, version: Version, was: Was?) = took(path, version)
+
+    /**
+     * What was agreed, [items], but for the deletions that [deletes] was told of and that a sync that ended there did not do: what was to go
+     * is in [snapshot] as it was ([SyncTaken.stands], B1285).
+     */
+    fun undone(items: Map<String, Version>, snapshot: Map<String, LocalItem>): Map<String, Version> = items
 
     /**
      * What was placed so far, some files together, is waited for by its names too, and only then is what [took] was told written

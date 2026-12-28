@@ -10,6 +10,7 @@ use neue_core::ai::swarm::keep::draft::{AWAITING_KEEPER, HELD, REFUSED, WAITING}
 use neue_core::ai::swarm::keep::keep_journal::{self, JournalEntry, JournalOutcome};
 use neue_core::ai::swarm::keep::keeper_calibration::{self, Reading};
 use neue_core::ai::swarm::keep::keeper_pick;
+use neue_core::ai::swarm::rests;
 use neue_core::ai::swarm::swarm_feed::{self, CampaignCard, ClassCard, DraftStatus, MOST_DRAFTS, Row, SwarmFeed};
 use neue_core::ai::usage::spend;
 use neue_core::kotlin;
@@ -132,7 +133,7 @@ impl Swarms {
             }
             let mut drafts = self.drafts_of(&c.id);
             let waiting = drafts.iter().filter(|d| waits(d)).count();
-            let review = for_review::words(v.state, for_review::held(&drafts));
+            let review = rests::page(v.state, for_review::held(&drafts), &self.log(&c.id));
             drafts.retain(|d| [WAITING, AWAITING_KEEPER, HELD, REFUSED].contains(&d.state.as_str()));
             let past = drafts.len().saturating_sub(MOST_DRAFTS);
             out.drafts.extend(drafts.iter().skip(past).map(|d| DraftStatus {

@@ -8,7 +8,7 @@ go on Android 14 alone.
 What is looked at: the surface and its GL; the page between the system's bars, upright and lying down; Back by its key and by a
 finger's swipe, with something open and with nothing; a field low on the page over the keyboard, and what is typed in it; Settings, the
 duel and its dialog; the system's picker; a file another app hands over; the scanner; Ai at work out of sight, the question for
-notifications and the notification; the app ended by the system and opened again; and a crash told at the next start.
+notifications and the notification; the app swiped away while Ai answers; the app ended by the system and opened again; and a crash told at the next start.
 
 Walked on GitHub are 8, 9, 11, 13, 15 and 16 (rust-android-day.yml); 10 and 12 by nobody, and 14 by walk.sh and day.py.
 
@@ -221,6 +221,20 @@ class Device(day.Emulator):
                 l, t, r, b = map(int, at.groups())
                 return (l + r) // 2, (t + b) // 2
         return None
+
+
+class StandIn(day.StandIn):
+    """The app on this computer, which has no soft keyboard, asked as a device is."""
+
+    keyboard = 0
+
+    def comes(self, asks, seconds):
+        """Its clock is moved by the walk alone."""
+        for _ in range(seconds):
+            if asks():
+                return True
+            self.wait(1)
+        return False
 
 
 class Versions(day.Day):
@@ -461,6 +475,105 @@ class Versions(day.Day):
             self.held(phone.keyboard == 0 and phone.in_front(), "Back puts the keyboard away, and the app stays")
         self.comes_home()
 
+    def clear_of_the_keyboard(self, name, picture):
+        """The field `name`, just tapped: enough of it to read its words stands above the soft keyboard."""
+        phone = self.phone
+        if self.here:
+            return
+        up = phone.comes(lambda: phone.keyboard > 0, 15)
+        phone.wait(1.5)
+        # As much of it as is seen: a field a list cuts is as short as what is left.
+        _, top, _, foot = phone.page()["boxes"].get(name, (0, 0, 0, 0))
+        edge = phone.at[1] + phone.page()["size"][1] - phone.keyboard
+        self.held(up and foot <= edge and foot - top >= 60, f"{name} is seen from {top} to {foot}, and the keyboard, {phone.keyboard} high, begins at {edge}")
+        phone.picture(picture)
+
+    def writes_on_the_builder(self, how):
+        """A number of the filters and a group's name, seen as they are typed, and the deck's cards where they were (B1298)."""
+        phone = self.phone
+        self.comes_home()
+        low = "pool:filter:atk:low"
+        phone.tap("pool:filters", 2)
+        if phone.stands("dock:FULL", 1):
+            # Beside the deck the filters have a line or two, which a finger draws by a few pixels at a time.
+            phone.tap("dock:FULL", 2)
+        lists = ("scroll:pool-filters", "scroll:pool-head")
+        for _ in range(40):
+            boxes = phone.page()["boxes"]
+            at = boxes.get(low)
+            if at and at[3] - at[1] >= 60:
+                break
+            l, t, r, b = next((boxes[name] for name in lists if name in boxes), None) or phone.named(lists[0])
+            phone.swipe(l + 8, b - (b - t) // 6, l + 8, t + (b - t) // 6)
+            phone.wait(0.4)
+        phone.still(low)
+        phone.tap(low, 2)
+        self.clear_of_the_keyboard(low, f"4-a-number-{how}")
+        # More than any card has: what was typed is known by the pool that it empties.
+        phone.types("9999")
+        phone.wait(1.5)
+        if not self.here:
+            phone.back()
+            phone.wait(1.5)
+        self.held(phone.stands(low, 5) and not phone.stands("card:pool:0", 1), "the number is typed, Back leaves the filters open, and no card is as strong")
+        phone.tap(low, 2)
+        phone.erases(4)
+        phone.wait(1)
+        phone.back()
+        phone.wait(1.5)
+        for _ in range(40):
+            # Lying down the pool's own lines scroll with the filters, and went with them.
+            at = phone.page()["boxes"].get("pool:filters")
+            if at and at[3] - at[1] >= 60:
+                break
+            l, t, r, b = phone.named("scroll:pool-head")
+            phone.swipe(l + 8, t + (b - t) // 6, l + 8, b - (b - t) // 6)
+            phone.wait(0.4)
+        phone.still("pool:filters")
+        phone.tap("pool:filters", 2)
+        self.held(phone.stands("card:pool:0", 5), "the number taken out, the pool has its cards")
+        if phone.stands("dock:HALF", 1):
+            phone.tap("dock:HALF", 2)
+        phone.tap("deck:groups", 2)
+        phone.drawn_to("groups:new", "scroll:column-groups")
+        phone.tap("groups:new", 2)
+        phone.still("draft:name")
+        page, stood = phone.page(), phone.named("card:main:0")
+        phone.tap("draft:name", 2)
+        self.clear_of_the_keyboard("draft:name", f"4-a-group-{how}")
+        wide, tall = page["size"]
+        if page["form"] != "phone upright" or tall >= 2 * wide:
+            # On a short phone the page's tabs go as a field is typed in, and the deck takes their room, as Kotlin's does.
+            self.held(phone.named("card:main:0") == stood, "no card of the deck moves as the keyboard comes")
+        phone.types("lamp")
+        phone.wait(1)
+        phone.back()
+        phone.wait(1.5)
+        self.held(phone.stands("draft:name", 5), "Back leaves the group that is being drawn up")
+        phone.tap("draft:cancel", 2)
+        phone.tap("deck:groups", 2)
+        self.comes_home()
+
+    def writes_a_life_total(self, how):
+        """A seat's life points, typed over the table of the duel in play (B1298)."""
+        phone = self.phone
+        self.comes_home()
+        phone.more("duel")
+        phone.named("duel:table")
+        phone.tap("duel:score:0", 2)
+        phone.tap("duel:lp:field", 2)
+        self.clear_of_the_keyboard("duel:lp:field", f"4-a-life-total-{how}")
+        phone.types("-1000")
+        phone.wait(1)
+        phone.enter()
+        phone.wait(2)
+        # It closes on a change it can make, and on no other.
+        boxes = phone.page()["boxes"]
+        self.held("duel:lp:field" not in boxes and "duel:table" in boxes, "the change is made, and the table stands")
+        if not self.here:
+            self.held(phone.keyboard == 0, "the keyboard has gone with the field")
+        self.comes_home()
+
     def looks(self):
         """Settings, and the duel's dialog, for their pictures."""
         phone = self.phone
@@ -492,6 +605,8 @@ class Versions(day.Day):
         self.held(form == "phone lying down", f"Rotate laid it down: it is a {form}")
         phone.picture("7-lying-down")
         self.between("lying down")
+        self.step("the keyboard over the builder, lying down", lambda: self.writes_on_the_builder("lying"))
+        self.step("a life total, lying down", lambda: self.writes_a_life_total("lying"))
         phone.more("rotate")
         phone.wait(5)
         form = phone.page()["form"]
@@ -577,6 +692,65 @@ class Versions(day.Day):
         self.held(phone.stands("ai:answer:28", 25), "the answer is on the page")
         phone.wait(3)
         phone.picture("12-ai")
+        phone.back()
+        phone.wait(1)
+        self.comes_home()
+
+    def swiped_away(self):
+        """Swiped out of the recent apps by a finger while Ai answers, and opened again: what it had said so far is kept (B1300)."""
+        phone = self.phone
+        self.comes_home()
+        phone.tap("ai:badge", 2)
+        phone.tap("ai:box")
+        words = "Count the lanterns once more and take your time"
+        phone.types(words)
+        phone.wait(1)
+        since = phone.mark()
+        phone.tap("ai:send", 2)
+        self.asked.append(words)
+        # Its first word is said at once, and the rest in five minutes.
+        phone.wait(6)
+        phone.picture("12b-answering")
+        self.held("isForeground=true" in phone.shell(f"dumpsys activity services {phone.pkg}"), "a service holds it at work")
+        was = phone.pid()
+        phone.shell("input keyevent KEYCODE_APP_SWITCH")
+        phone.wait(4)
+        phone.picture("12c-recent-apps")
+        wide, tall = phone.screen()
+        for _ in range(3):
+            if phone.api < 28:
+                phone.swipe(wide // 4, tall // 2, wide - 5, tall // 2, 200)
+            else:
+                # Right of the middle: the launcher may come to rest beside *Clear all*, with the app's card half out at the right.
+                phone.swipe(wide * 3 // 4, tall // 2, wide * 3 // 4, tall // 20, 200)
+            if phone.says("NeueLife", "android_main ends", since, 6):
+                break
+        else:
+            phone.home()
+            # Its answer goes on for minutes and holds the process, which the steps after this one have Android end.
+            phone.shell(f"am force-stop {phone.pkg}")
+            phone.front()
+            phone.wait(4)
+            raise Gone("the finger did not take the app out of the recent apps (12c-recent-apps.png)")
+        self.note(f"- its process, {was}, " + ("goes on without a window" if phone.pid() == was else "ended with it"))
+        phone.wait(2)
+        talk = next((talk for talk in self.sessions() if words in talk), "")
+        self.held("Three \u2026" in talk, "what Ai had said so far is in the conversation" if talk else "the conversation itself is gone")
+        since = phone.mark()
+        phone.front()
+        self.held(phone.stands("card:main:0", 40) and phone.page()["total"] == self.cards, f"opened again with {phone.page()['total']} cards")
+        # Its page is laid out before Android gives the window its touches: one pressed in between is nobody's (run 52365141491).
+        phone.says("NeueLife", "focus gained", since, 20)
+        phone.wait(2)
+        if not phone.stands("ai:box", 2):
+            phone.tap("ai:badge", 2)
+        phone.tap("ai:more")
+        phone.tap("ai:directory:scope:2")
+        phone.tap("ai:directory:row:0")
+        phone.tap("ai:directory:open")
+        phone.wait(2)
+        self.held(any("Three \u2026" in told for told in phone.read_aloud()), "and it is on the page")
+        phone.picture("12d-after-the-swipe")
         phone.back()
         phone.wait(1)
         self.comes_home()
@@ -763,7 +937,9 @@ class Versions(day.Day):
         self.step("Back, twice", lambda: self.one_at_a_time("the key", phone.back))
         self.step("Back by a swipe", self.swiped)
         self.step("the keyboard", self.writes)
+        self.step("the keyboard over the builder", lambda: self.writes_on_the_builder("upright"))
         self.step("Settings and the duel", self.looks)
+        self.step("a life total", lambda: self.writes_a_life_total("upright"))
         self.step("lying down", self.lies)
         if self.here:
             self.kept("on the stand-in")
@@ -771,6 +947,7 @@ class Versions(day.Day):
             return
         self.step("the picker", self.picks)
         self.step("Ai out of sight", self.works)
+        self.step("swiped away as Ai answers", self.swiped_away)
         self.step("brought back", self.returns)
         self.step("ended and opened", self.ends_and_opens)
         self.step("a file handed over", self.handed)
@@ -815,7 +992,7 @@ def main():
         return not walk.failed and not walk.untried
 
     right = day.walks(given.out, 2 if given.here else ANSWERS,
-                      lambda: day.StandIn(given.out, None) if given.here else Device(given.out, given.apk),
+                      lambda: StandIn(given.out, None) if given.here else Device(given.out, given.apk),
                       lambda phone: Versions(phone, given.out, given.here, given.kotlin), title, last)
     sys.exit(0 if right else 1)
 

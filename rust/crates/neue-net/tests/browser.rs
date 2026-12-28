@@ -8,8 +8,8 @@ use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::PathBuf;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -174,10 +174,20 @@ fn never() -> Stop {
     Stop::new()
 }
 
-fn begun(program: &std::path::Path, folder: &std::path::Path, stop: Stop) -> Browser {
+/// One browser starts at a time: nine at once are more than a small machine has room for, and nothing here is about their start.
+static STARTS: Mutex<()> = Mutex::new(());
+
+fn begun(program: &std::path::Path, folder: &std::path::Path, stop: &Stop) -> Browser {
+    let _one = STARTS.lock().unwrap_or_else(PoisonError::into_inner);
     let profile = folder.join("profile");
-    let how = Launch { program, profile: &profile, start: "about:blank", visible: false, extra: &["--no-sandbox"] };
-    browser::launch(how, stop).expect("the browser")
+    let launched = || {
+        let how = Launch { program, profile: &profile, start: "about:blank", visible: false, extra: &["--no-sandbox"] };
+        browser::launch(how, stop.clone())
+    };
+    // The computer's own browser may stand still as it starts, which says nothing of what is asked here: the app ends it and says
+    // so, and it is started again as a person would, three times at most.
+    let still = |b: &Result<Browser, String>| b.as_ref().is_err_and(|why| why.contains("did not answer"));
+    (0..2).map(|_| launched()).find(|b| !still(b)).unwrap_or_else(launched).expect("the browser")
 }
 
 #[test]
@@ -185,7 +195,7 @@ fn the_studys_browser_reads_a_guide_and_presses_what_reveals_it() {
     let Some(program) = chrome() else { return };
     let (pages, folder) = (Pages::open(), tempfile::tempdir().expect("a folder"));
     let at = |path: &str| format!("{}{path}", pages.base);
-    let b = begun(&program, folder.path(), never());
+    let b = begun(&program, folder.path(), &never());
     let loaded = b.open(&at("/guide"), None).expect("the guide");
     assert_eq!((loaded.title.as_str(), loaded.url), ("Lantern Masterclass", at("/guide")));
     let list = chapters::from_links(&b.links().expect("links"), &at("/guide"));
@@ -239,7 +249,7 @@ fn the_studys_browser_reads_a_guide_and_presses_what_reveals_it() {
 fn a_picture_still_on_its_way_is_waited_for() {
     let Some(program) = chrome() else { return };
     let (pages, folder) = (Pages::open(), tempfile::tempdir().expect("a folder"));
-    let b = begun(&program, folder.path(), never());
+    let b = begun(&program, folder.path(), &never());
     b.open(&format!("{}/late", pages.base), None).expect("the page");
     let late = b.resource(&format!("{}/late.svg", pages.base)).expect("asked");
     assert_eq!(late.as_deref(), Some(PICTURE.as_bytes()));
@@ -250,7 +260,7 @@ fn a_picture_still_on_its_way_is_waited_for() {
 fn a_page_that_moves_as_it_is_pressed_is_not_pressed() {
     let Some(program) = chrome() else { return };
     let (pages, folder) = (Pages::open(), tempfile::tempdir().expect("a folder"));
-    let b = begun(&program, folder.path(), never());
+    let b = begun(&program, folder.path(), &never());
     b.open(&format!("{}/moves", pages.base), None).expect("the page");
     let shown = b.elements().expect("what can be pressed");
     let named = |words: &str| shown.iter().find(|e| e.text == words).expect("the button").handle;
@@ -271,7 +281,7 @@ fn a_page_that_moves_as_it_is_pressed_is_not_pressed() {
 fn a_link_that_is_a_button_is_known_as_one() {
     let Some(program) = chrome() else { return };
     let (pages, folder) = (Pages::open(), tempfile::tempdir().expect("a folder"));
-    let b = begun(&program, folder.path(), never());
+    let b = begun(&program, folder.path(), &never());
     b.open(&format!("{}/links", pages.base), None).expect("the page");
     let shown = b.elements().expect("what can be pressed");
     let told: Vec<_> = shown.iter().map(|e| (e.text.as_str(), e.acts, e.label.as_str())).collect();
@@ -313,7 +323,7 @@ fn what_a_page_itself_receives_is_kept_and_a_login_and_a_player_are_seen() {
     let Some(program) = chrome() else { return };
     let (pages, folder) = (Pages::open(), tempfile::tempdir().expect("a folder"));
     let at = |path: &str| format!("{}{path}", pages.base);
-    let b = begun(&program, folder.path(), never());
+    let b = begun(&program, folder.path(), &never());
     let (loaded, body) = b.open_receiving(&at("/replay"), &replays, Duration::from_secs(20)).expect("the replay");
     assert_eq!((loaded.url, body.as_deref()), (at("/replay"), Some(REPLAY)));
     let (_, none) = b.open_receiving(&at("/guide"), &replays, Duration::from_millis(1_500)).expect("the guide");
@@ -336,21 +346,26 @@ fn what_a_page_itself_receives_is_kept_and_a_login_and_a_player_are_seen() {
 fn a_videos_sound_is_recorded_as_it_plays() {
     let Some(program) = chrome() else { return };
     let (pages, folder) = (Pages::open(), tempfile::tempdir().expect("a folder"));
-    let b = begun(&program, folder.path(), never());
+    let b = begun(&program, folder.path(), &never());
     b.open(&format!("{}/film", pages.base), None).expect("a page");
     let until = Instant::now() + Duration::from_secs(40);
     while !b.has_video().expect("asked") && Instant::now() < until {
         thread::sleep(Duration::from_millis(200));
     }
     assert_eq!(b.listen(1.0).expect("asked"), "ok");
-    let mut sound = Vec::new();
-    while sound.is_empty() && Instant::now() < until {
+    // Given up on where the film stands still, and not where a slow machine is long about it.
+    let (mut sound, mut at, mut moved) = (Vec::new(), 0.0, Instant::now());
+    while sound.is_empty() && moved.elapsed() < Duration::from_secs(40) {
         thread::sleep(Duration::from_millis(500));
         sound = b.take_sound().expect("asked");
+        let time = b.video().expect("asked").map_or(0.0, |film| film.time);
+        if time > at {
+            (at, moved) = (time, Instant::now());
+        }
     }
     assert!(
         sound.first().is_some_and(|piece| piece.starts_with(b"\x1aE\xdf\xa3")),
-        "a webm's beginning: {:?}",
+        "a webm's beginning, the film at {at} s: {:?}",
         sound.iter().map(|p| (p.len(), p.iter().take(8).copied().collect::<Vec<_>>())).collect::<Vec<_>>()
     );
     b.stop_listening().expect("stopped");
@@ -363,7 +378,7 @@ fn a_stop_ends_a_wait_at_once_and_none_is_left_running() {
     let Some(program) = chrome() else { return };
     let (pages, folder) = (Pages::open(), tempfile::tempdir().expect("a folder"));
     let stop = Stop::new();
-    let b = begun(&program, folder.path(), stop.clone());
+    let b = begun(&program, folder.path(), &stop);
     thread::spawn(move || {
         thread::sleep(Duration::from_secs(5));
         stop.stop();
@@ -377,7 +392,7 @@ fn a_stop_ends_a_wait_at_once_and_none_is_left_running() {
     assert_eq!(b.here().expect_err("stopped"), browser::STOPPED);
     // Its profile is free again as soon as it is let go of.
     drop(b);
-    let again = begun(&program, folder.path(), never());
+    let again = begun(&program, folder.path(), &never());
     assert!(again.alive());
 }
 

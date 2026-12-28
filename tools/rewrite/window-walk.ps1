@@ -12,6 +12,9 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms, System.Drawing
+# Compiled in a folder of plain letters: in the person's own, named in others, Windows' compiler is not even started.
+$own = $env:TMP, $env:TEMP
+$env:TMP = $env:TEMP = (New-Item -ItemType Directory -Force "$env:PUBLIC\neue-walk-$PID").FullName
 Add-Type -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
@@ -73,6 +76,8 @@ public static class Hands {
     }
 }
 '@
+Remove-Item $env:TMP -Recurse -Force -ErrorAction SilentlyContinue
+$env:TMP, $env:TEMP = $own
 [void][Hands]::SetProcessDPIAware()
 $script:app = $null
 $script:failed = @()

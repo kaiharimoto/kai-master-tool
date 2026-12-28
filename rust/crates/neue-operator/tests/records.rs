@@ -445,7 +445,7 @@ fn a_campaign_that_waits_for_review_is_said_so() {
     assert!(said().iter().all(|text| !text.contains("tells kai")), "{:?}", said());
     draft(20, "held");
     assert!(said().iter().all(|text| text.contains(told)), "{:?}", said());
-    let line = format!("Paused for review: Overnight (camp1) {told}. [ai/swarm/]");
+    let line = format!("Waiting for review: Overnight (camp1) {told}. [ai/swarm/]");
     assert!(said()[2].contains(&line), "{}", said()[2]);
     // One the person paused waits for their Go on, not for a review.
     desk.write("ai/swarm/camp1/log.jsonl", "{\"n\":1,\"at\":1,\"kind\":\"paused\"}\n");

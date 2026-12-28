@@ -26,6 +26,8 @@ pub enum Out {
     Key,
     /// `PERSON`.
     Person,
+    /// `REFUSED`.
+    Refused,
 }
 
 impl Out {
@@ -37,6 +39,7 @@ impl Out {
             Self::Spent => "SPENT",
             Self::Key => "KEY",
             Self::Person => "PERSON",
+            Self::Refused => "REFUSED",
         }
     }
 
@@ -48,6 +51,7 @@ impl Out {
             Self::Spent => "its budget reads spent",
             Self::Key => "its key was refused",
             Self::Person => "you moved the order",
+            Self::Refused => "it refused what a unit asks of it",
         }
     }
 }
@@ -191,17 +195,14 @@ pub fn backlog_words(waiting: usize, connection: &str) -> String {
     format!("the advisor is waiting on {connection}; {waiting} draft{s} wait")
 }
 
-/// `ForReview`: what a campaign waits for the person with (kai, 25 December 2026; `X.md` §5.4). Once [`MOST`](for_review::MOST)
-/// of its drafts are held for them, whatever held each, nothing that asks a model starts: no unit, planner, advisor or sitting.
-/// What is under way ends as ever, and the engine's own checks go on. It is read from the drafts each time and is no pause of the
-/// person's: the campaign goes on by itself once fewer wait. **Nothing is ever kept or thrown away to get there.**
+/// `ForReview`: the drafts held for the person (`X.md` §5.4). Once [`MOST`](for_review::MOST) of them wait, whatever held each, it
+/// is told, once a spell, and the campaign goes on meanwhile (kai, 28 December 2026): nothing is held back by it, and nothing is
+/// ever kept or thrown away for it. What keeps a night from writing the same thing again is [`super::rests`].
 pub mod for_review {
     use super::{CampaignEntry, Draft, HELD, RUNNING, kinds};
 
     /// `ForReview.MOST`.
     pub const MOST: usize = 20;
-    /// `ForReview.WAITS`: why a draft waits while its campaign does.
-    pub const WAITS: &str = "the advisor is asked again once fewer than 20 drafts wait for you";
 
     /// `ForReview.held(drafts)`.
     #[must_use]
@@ -215,8 +216,8 @@ pub mod for_review {
         held >= MOST
     }
 
-    /// `ForReview.words(state, held)`: what a campaign in `state` says beside it; empty while it waits for nobody, or is paused
-    /// or stopped.
+    /// `ForReview.words(state, held)`: what a campaign in `state` says beside it; empty while fewer wait, or it is paused or
+    /// stopped.
     #[must_use]
     pub fn words(state: &str, held: usize) -> String {
         if state == RUNNING && full(held) { format!("Waiting for you: {held} drafts to review") } else { String::new() }

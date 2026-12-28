@@ -380,6 +380,15 @@ fn everything_is_forgotten_only_when_asked_twice_and_the_connection_stays() {
     for (path, text) in files {
         put(&w, path, text);
     }
+    // Words lie half written beside their places too, as either app was ended; with nothing beside them, some (B1375).
+    let halves =
+        ["ai/.SOUL.md.tmp", "ai/.MEMORY.md.tmp", "ai/guides/.d1.md.0a1b2c3d.ahead.tmp", "ai/guides/.guide-12.tmp"];
+    let halves = halves.into_iter().chain(["ai/guides/.d7.md.tmp", "ai/skills/x/SKILL.md.writing-1-2.tmp"]);
+    let halves: Vec<_> = halves.map(|half| root(&w).file_path(half).expect("inside")).collect();
+    let own = root(&w).file_path("ai/guides/my list.tmp").expect("inside");
+    for half in halves.iter().chain([&own]) {
+        std::fs::write(half, "words").expect("left");
+    }
     let there = |w: &Window| files.iter().filter(|(path, _)| root(w).read(&format!("ai/{path}")).is_ok()).count();
     hands::ask_to_forget(&mut w.hands.app);
     w.settled();
@@ -392,9 +401,32 @@ fn everything_is_forgotten_only_when_asked_twice_and_the_connection_stays() {
     assert_eq!((there(&w), w.hands.app.settings().ai.connections.len()), (0, 1));
     assert!(ai(&w).session().is_none() && w.says("Ai forgot everything"), "{:?}", w.said());
     assert_eq!(aside.map(|path| root(&w).read(path).is_ok()), [false, true]);
+    assert_eq!(halves.iter().filter(|half| half.exists()).collect::<Vec<_>>(), Vec::<&std::path::PathBuf>::new());
+    assert!(own.exists(), "nobody's half");
     assert_eq!(made.0.borrow().forgets, [1], "stopped, and then nothing of it is kept any more");
     for (path, text) in others {
         assert_eq!(get(&w, path), text, "{path}");
+    }
+}
+
+/// A file the app does not touch, one with a second name elsewhere, kept its whole folder from going, and nobody was told.
+#[test]
+fn one_file_that_stays_keeps_no_other_of_its_folder() {
+    let (mut w, _) = window(DESK);
+    let gone = ["sessions/a.json", "sessions/more/b.json", "skills/x/SKILL.md", "guides/d1.md"];
+    for path in gone.into_iter().chain(["sessions/more/held.json"]) {
+        put(&w, path, "words");
+    }
+    let held = root(&w).file_path("ai/sessions/more/held.json").expect("a path");
+    std::fs::hard_link(&held, held.ancestors().nth(4).expect("the data folder").join("elsewhere.json"))
+        .expect("a second name");
+    hands::ask_to_forget(&mut w.hands.app);
+    w.settled();
+    press(&mut w, "ai:forget:everything");
+    assert!(w.says("Ai forgot everything but one file, which would not go"), "{:?}", w.said());
+    assert!(held.exists());
+    for path in gone {
+        assert!(!root(&w).file_path(&format!("ai/{path}")).expect("a path").exists(), "{path}");
     }
 }
 
@@ -460,4 +492,18 @@ fn on_a_phone_lying_down_the_line_written_on_is_in_sight() {
     let caret = w.hands.page.caret_place().expect("a caret");
     assert!(caret[1] >= words[1] && caret[1] + caret[3] <= words[3] + 1.0, "{caret:?} in {words:?}");
     w.hands.brings(lying.0, lying.1, 1.0, "ai:memory:close");
+}
+
+/// B1314: a skill saved from here took away what Ai had made better in it since it was opened. Two changes to one piece of
+/// writing are not laid together: the later one is stopped, and said.
+#[test]
+fn a_skill_changed_since_it_was_opened_is_not_written_over() {
+    let path = "skills/tune-siding/SKILL.md";
+    let mut w = open(DESK, &[(path, "Look first.\n")], path);
+    edit(&mut w, "Look last.\n");
+    put(&w, path, "Look first, and twice.\n");
+    press(&mut w, "ai:memory:save");
+    assert_eq!(get(&w, path), "Look first, and twice.\n");
+    assert!(w.mentions("was changed since you opened it"), "{:?}", w.said());
+    assert!(w.has("ai:memory:text"), "what was typed is still there");
 }

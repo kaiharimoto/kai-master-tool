@@ -15,6 +15,7 @@ import com.kaiharimoto.mastertool.core.ai.swarm.CampaignLog
 import com.kaiharimoto.mastertool.core.ai.swarm.CampaignView
 import com.kaiharimoto.mastertool.core.ai.swarm.Failover
 import com.kaiharimoto.mastertool.core.ai.swarm.ForReview
+import com.kaiharimoto.mastertool.core.ai.swarm.Rests
 import com.kaiharimoto.mastertool.core.ai.swarm.Handover
 import com.kaiharimoto.mastertool.core.ai.swarm.RouteStep
 import com.kaiharimoto.mastertool.core.ai.swarm.SwarmPaths
@@ -40,6 +41,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import com.kaiharimoto.mastertool.core.ai.swarm.keep.DraftState
 import com.kaiharimoto.mastertool.core.ai.usage.Spend
 import com.kaiharimoto.mastertool.core.async.Background
@@ -63,6 +65,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.job
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 
 /**
@@ -142,6 +145,7 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
      * the deck's running one is returned instead.
      */
     fun start(deck: String, web: String, name: String, decides: List<RouteStep>? = null, writes: List<RouteStep>? = null): Campaign {
+        swarms.found(deck)
         all().firstOrNull { it.deck == deck && view(it.id).state != Campaign.STOPPED }?.let { return it }
         val now = System.currentTimeMillis()
         // The orders the person set on the start card (the provider mix): who decides (the planner and the advisor) and who
@@ -166,7 +170,10 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
 
     fun resume(id: String) {
         // Gone on with here, it is this desk's from now: never paused again at launch for being another's (the X.1–X.3 review).
-        campaign(id)?.takeIf { it.desk != deskId }?.let { save(it.copy(desk = deskId)) }
+        val c = campaign(id)
+        c?.takeIf { it.desk != deskId }?.let { save(it.copy(desk = deskId)) }
+        // Its deck may have been deleted and put back since the app opened: what is studied there is judged again.
+        c?.let { swarms.found(it.deck) }
         append(id) { n -> CampaignEntry(n, System.currentTimeMillis(), CampaignKinds.RESUMED) }
         run(id)
         awake()
@@ -176,13 +183,28 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
      * Stopped for good: its loop cancelled, and with it every unit, judge and three-way it started — they are the loop's
      * children — each unit's crew cancelled as it goes.
      */
-    fun stop(id: String) {
-        append(id) { n -> CampaignEntry(n, System.currentTimeMillis(), CampaignKinds.STOPPED) }
+    fun stop(id: String, why: String = "") {
+        append(id) { n -> CampaignEntry(n, System.currentTimeMillis(), CampaignKinds.STOPPED, why = why) }
         loops.remove(id)?.cancel()
         swarms.units.filterValues { it.campaign == id }.keys.forEach { ai.crews.stop(it) }
         awake()
         // What it had decided and not written down whole is nobody's to look at after this (B481).
         swarms.judgeHandWaiting()
+    }
+
+    /**
+     * The deck [deck] is out of the library, whoever deleted it (B1320): its campaign is stopped for good, and so is a unit started
+     * by hand there; what waited for an advisor asks none. Returns once their loops have ended, for what is kept for the deck to go
+     * next, or after a moment where one will not.
+     */
+    suspend fun deckGone(deck: String) = withContext(Dispatchers.IO) {
+        swarms.lost(deck)
+        val its = all().filter { it.deck == deck && view(it.id).state != Campaign.STOPPED }.map { it.id }
+        val ending = its.mapNotNull { loops[it] }
+        its.forEach { stop(it, DECK_GONE) }
+        swarms.units.filterValues { it.deck == deck }.keys.forEach { ai.crews.stop(it) }
+        withTimeoutOrNull(5_000) { ending.joinAll() }
+        swarms.dropWaiting(deck)
     }
 
     /**
@@ -456,7 +478,10 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
         // Once a cycle, remembered in the log, so a restart does not ask the planner again (the X.4 review).
         val planned = log(c.id).any { it.kind == CampaignKinds.PLANNED && it.cycle == v.cycle + 1 }
         val tried = HashSet<String>()
-        while (!planned && !swarms.reviewing(c.id)) {
+        // Nobody is paid to plan what no unit would write.
+        val every = scheduler.resting(c, parts).second
+        if (!planned && every) append(c.id) { n -> CampaignEntry(n, System.currentTimeMillis(), CampaignKinds.BOARD, why = Rests.NO_PLAN, cycle = v.cycle + 1) }
+        while (!planned && !every) {
             val step = Failover.choose(c.failover["keeper"].orEmpty().ifEmpty { defaultOrder() }, conns, outNow() + tried, blind = false) as? Failover.Choice.On
             if (step == null) {
                 append(c.id) { n -> CampaignEntry(n, System.currentTimeMillis(), CampaignKinds.BOARD, why = "no plan this cycle: no connection that decides can be asked now", cycle = v.cycle + 1) }
@@ -494,14 +519,14 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
     /** Whether [c]'s quiet hours hold now: no model is asked in them (§7.9) — not a unit, the advisor or the planner. */
     private fun quiet(c: Campaign): Boolean = c.quiet?.quiet(Instant.now().atZone(ZoneId.systemDefault()).hour) == true
 
-    /** [c] begins to wait for the person's review, or goes on ([ForReview]): a line of its log, and one quiet note as it begins. */
+    /** Enough of [c]'s drafts wait for the person to say so, or no longer ([ForReview]): a line of its log, and one quiet note; it goes on all the same. */
     private fun reviewTurn(c: Campaign) {
         val held = ForReview.held(swarms.draftsOf(c.id))
         val turn = ForReview.turn(log(c.id), held) ?: return
         val words = ForReview.words(Campaign.RUNNING, held)
         append(c.id) { n -> CampaignEntry(n, System.currentTimeMillis(), turn, why = words) }
-        DiagnosticLog.event("heavy-swarm campaign ${c.id} " + if (words.isEmpty()) "goes on: fewer than ${ForReview.MOST} drafts wait for review" else "waits: $held drafts to review")
-        if (words.isNotEmpty()) ai.h.neue.note = Note("${c.name}. $words. It starts nothing new until fewer than ${ForReview.MOST} wait.")
+        DiagnosticLog.event("heavy-swarm campaign ${c.id}" + if (words.isEmpty()) ": fewer than ${ForReview.MOST} drafts wait for review" else ": $held drafts to review")
+        if (words.isNotEmpty()) ai.h.neue.note = Note("${c.name}. $words. It goes on meanwhile.")
     }
 
     /** The gate ledger and the sealed exam (X.5). */
@@ -533,12 +558,11 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
         val lanes = c.lanes.perConnection * maxOf(1, ai.prefs.connections.size)
         if (running >= lanes) return
         val waiting = Backlog.waiting(swarms.draftsOf(c.id))
-        val reviewing = swarms.reviewing(c.id)
         // Past the advisor's backlog only units that need no model start (§5.4); while the sealed exam is due or sitting,
         // the deck's writers drain first (§14.2).
-        val sitting = !reviewing && runCatching { measures.exam(c) }.getOrDefault(false)
+        val sitting = runCatching { measures.exam(c) }.getOrDefault(false)
         // A sitting the person started by hand on this deck holds the swarm's writing too: the exam reads what it would write.
-        val writing = Backlog.writingAllowed(waiting, c) && !reviewing && !sitting && !swarms.sitting(c.deck)
+        val writing = Backlog.writingAllowed(waiting, c) && !sitting && !swarms.sitting(c.deck)
         val (parts, ratings) = cycleRead[c.id] ?: return
         // The seminar first (§16): while any part of it is unread, a seminar-read unit goes ahead of the allocation.
         if (writing && v.queued.none { it.kind == SwarmScheduler.SEMINAR_READ }) {
@@ -560,7 +584,9 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
         // Every free lane chosen at once (the X.4 review), its shares counted across the cycle; re-read as each unit ends.
         val said = runCatching { scheduler.saidLines(c) }.getOrDefault(0)
         val marks = Steer.marks(log(c.id))
-        for (ch in scheduler.choose(c, parts, ratings, lanes - running, writing, cycleLanes = lanes, saidLines = said)) {
+        val (resting, again) = scheduler.restTurn(c, parts)
+        val free = (lanes - running).let { if (again > 0) minOf(it, again) else it }
+        for (ch in scheduler.choose(c, parts, ratings, free, writing, cycleLanes = lanes, saidLines = said, resting = resting)) {
             if (running >= lanes) break
             val part = parts.firstOrNull { it.id == ch.part }
             val mark = marks.lastOrNull { it.target == ch.part }?.mark
@@ -632,7 +658,7 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
         val carried = stored
         val handed = u.handovers > 0 || carried != null
         val part = cycleRead[c.id]?.first?.firstOrNull { it.id == u.part }
-        val base = if (u.kind == SwarmScheduler.SEMINAR_READ) seminarPart(c, u.target) else scheduler.brief(u.kind, part)
+        val base = if (u.kind == SwarmScheduler.SEMINAR_READ) seminarPart(c, u.target) else scheduler.brief(u.kind, part) + scheduler.shown(c, u.part)
         if (base == null) {
             ended(c, u, 0, 0.0, emptyList(), "its seminar part is gone")
             return
@@ -662,6 +688,10 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
             append(c.id) { n -> CampaignEntry(n, System.currentTimeMillis(), CampaignKinds.REQUEUED, unit = u.unit, drafts = listOfNotNull(r.draft?.id), why = "cut off: it goes on from its draft") }
             return
         }
+        if (CampaignDecisions.pauses(r.failure) && passesOver(c, u.unit, r.connection.id)) {
+            handedOver(c, u, r, Failover.Out.REFUSED)
+            return
+        }
         if (pauseFor(c.id, u.unit, r.draft?.id, r.connection.id, r.failure)) return
         val e = ended(r)
         val out = CampaignDecisions.outage(e)
@@ -675,8 +705,7 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
             // The unit moves, not the task: its crew is already cancelled; its draft goes on, under a handover brief.
             busySince.remove(r.connection.id)
             outUntil[r.connection.id] = OutFor(System.currentTimeMillis() + Failover.PATIENCE_MS, out)
-            append(c.id) { n -> CampaignEntry(n, System.currentTimeMillis(), CampaignKinds.HANDOVER, unit = u.unit, connection = r.connection.id, why = out.words + ": " + CampaignDecisions.why(r.failure)) }
-            append(c.id) { n -> CampaignEntry(n, System.currentTimeMillis(), CampaignKinds.REQUEUED, unit = u.unit, drafts = listOfNotNull(r.draft?.id), why = out.words) }
+            handedOver(c, u, r, out)
             return
         }
         val d = r.draft
@@ -691,6 +720,26 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
         ended(c, u, r.workedMs, lowBefore, listOfNotNull(d?.id), how)
     }
 
+    /** [u] goes on with the next connection of the order, since the one it was on is [out]. */
+    private fun handedOver(c: Campaign, u: UnitView, r: Swarms.UnitResult, out: Failover.Out) {
+        append(c.id) { n -> CampaignEntry(n, System.currentTimeMillis(), CampaignKinds.HANDOVER, unit = u.unit, connection = r.connection.id, why = out.words + ": " + CampaignDecisions.why(r.failure)) }
+        append(c.id) { n -> CampaignEntry(n, System.currentTimeMillis(), CampaignKinds.REQUEUED, unit = u.unit, drafts = listOfNotNull(r.draft?.id), why = out.words) }
+    }
+
+    /**
+     * The connection that [refused] [unit] is out for a while, where another of [c]'s order may do it, now or once it answers
+     * again: one that has not refused this unit too since the campaign last went on, however long ago, or a unit nobody can do
+     * would go round for ever. Where none may, it is left as it is. Whether another may.
+     */
+    private fun passesOver(c: Campaign, unit: String, refused: String): Boolean {
+        val log = log(c.id)
+        val since = log.lastOrNull { it.kind == CampaignKinds.RESUMED }?.n ?: 0
+        val no = log.filter { it.n > since && it.unit == unit && it.kind == CampaignKinds.HANDOVER && it.why.startsWith(Failover.Out.REFUSED.words) }.map { it.connection } + refused
+        val another = c.failover["worker"].orEmpty().ifEmpty { defaultOrder() }.any { it.connection !in no && allows(c, Failover.Conn(it.connection, "", "")) }
+        if (another) outUntil[refused] = OutFor(System.currentTimeMillis() + Failover.PATIENCE_MS, Failover.Out.REFUSED)
+        return another
+    }
+
     /**
      * A unit's end that would come the same on every relaunch ([CampaignDecisions.pauses]): the unit queued again with its
      * draft, the campaign paused for the person with the reason in its log, and the desk let sleep. Whether it paused.
@@ -698,7 +747,12 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
     internal fun pauseFor(campaign: String, unit: String, draft: String?, connection: String, failure: String): Boolean {
         if (!CampaignDecisions.pauses(failure)) return false
         append(campaign) { n -> CampaignEntry(n, System.currentTimeMillis(), CampaignKinds.REQUEUED, unit = unit, drafts = listOfNotNull(draft), connection = connection, why = "its campaign paused") }
-        append(campaign) { n -> CampaignEntry(n, System.currentTimeMillis(), CampaignKinds.PAUSED, why = "paused: " + CampaignDecisions.why(failure)) }
+        val said = append(campaign) { n -> CampaignEntry(n, System.currentTimeMillis(), CampaignKinds.PAUSED, why = "paused: " + CampaignDecisions.why(failure)) }
+        // Told once, by the first of the units that ends so.
+        if (log(campaign).lastOrNull { it.n < said.n && (it.kind == CampaignKinds.PAUSED || it.kind == CampaignKinds.RESUMED) }?.kind != CampaignKinds.PAUSED) {
+            val on = ai.prefs.connections.firstOrNull { it.id == connection }
+            ai.h.neue.note = Note(CampaignDecisions.pausedNote(campaign(campaign)?.name.orEmpty(), on?.let { it.label.ifBlank { it.model } } ?: connection, failure))
+        }
         awake()
         return true
     }
@@ -831,6 +885,9 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
         /** The part kinds whose units work against another deck: their drafts carry it. */
         val AGAINST = setOf(Parts.FIELD, Parts.MATCHUP, Parts.SIDING)
         const val TICK_MS = 30_000L
+
+        /** Why a campaign ended whose deck was deleted. */
+        const val DECK_GONE = "its deck was deleted"
 
         /** A time as the app's lists say it, in the guide's own language. */
         private val WRITTEN = java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm", java.util.Locale.ENGLISH)
