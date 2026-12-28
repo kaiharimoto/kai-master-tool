@@ -12,6 +12,8 @@
 #               those two, with Auto save off and three things half done as the update is pressed: a deck renamed, a web's
 #               note and a message to Ai written on (B1092, B790). The first is 1.5.12 and must lose the deck's name,
 #               or the walk proves nothing; this branch's must keep all three
+#         released-unsaved
+#               the same from the app released today, which has the mend since 1.5.13 and must keep all three
 set -uo pipefail
 ANDROID_SERIAL=$("$(dirname "$0")/emulator-only.sh") || exit 2
 export ANDROID_SERIAL
