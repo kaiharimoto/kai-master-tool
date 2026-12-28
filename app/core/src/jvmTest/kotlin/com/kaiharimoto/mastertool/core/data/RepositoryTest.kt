@@ -418,4 +418,15 @@ class RepositoryTest {
         assertIs<SyncResult.UpToDate>(CardRepository(db, api, clock = { 3_000L }).sync())
         assertEquals(2, fetches)
     }
+
+    /** B1307: a pool fetched while the clock stood a year ahead was not fetched again for that year. */
+    @Test
+    fun aPoolFetchedInATimeStillToComeIsFetchedAgain() = runTest {
+        val db = database()
+        val day = 86_400_000L
+        val now = 1_000 * day
+        CardRepository(db, apiReturning(sampleFeed), clock = { now + 365 * day }).sync()
+        assertIs<SyncResult.Updated>(CardRepository(db, apiReturning(sampleFeed), clock = { now }).sync())
+        assertIs<SyncResult.UpToDate>(CardRepository(db, apiReturning(sampleFeed), clock = { now - 60_000 }).sync(), "a minute put right")
+    }
 }

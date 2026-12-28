@@ -1,5 +1,10 @@
 //! The wrong ports of `sync-engine`: each a change that would lose what a person wrote on one device, or leave two devices
 //! never agreeing.
+//!
+//! What the lane cannot tell, since its store is no folder here: that a part of a sync is waited for, then written down, and the list goes
+//! last (B1239, B1266), and that no more than 16 MB is held ahead. Each such mistake was made by hand in both apps on 26 December, and
+//! plain tests fall for it. Rust: `neue-core/tests/sync_ahead.rs`, and for the line before the folders every test in `neue-pages/src/sync`
+//! that takes something in (`Items::settle` asks it). Kotlin: `HollowFileTest`, `SyncAheadTest` and `FlushedTogetherTest`.
 
 use super::Mutant;
 

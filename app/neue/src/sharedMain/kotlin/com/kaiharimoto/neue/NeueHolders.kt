@@ -62,6 +62,7 @@ import com.kaiharimoto.neue.duel.Duels
 import com.kaiharimoto.neue.duel.TurnSolver
 import com.kaiharimoto.neue.duel.SearchSeat
 import com.kaiharimoto.neue.duel.flushNow
+import com.kaiharimoto.neue.duel.aiSitsAt
 import com.kaiharimoto.neue.duel.duelContext
 import com.kaiharimoto.neue.kit.Overlays
 import com.kaiharimoto.neue.kit.TextFocus
@@ -203,6 +204,7 @@ class NeueHolders(
             d.aiWatch.endSearch = { searchSeat.stop() }
             d.aiWatch.answering = { if (ai.running) DuelAiWatch.Answering(ai.runToken, ai.handed) else null }
             d.context = { duelContext(this) }
+            d.aiSits = { deals -> aiSitsAt(this, deals) }
             // Shortcut at the table (Phase D §5½): the effects library's book and the pool's facts, rebuilt when the book
             // moves on (`Effects.revision`) or the pool changes; none written, nothing offered.
             var memo: Pair<Pair<Int, Any>, Shortcuts?>? = null
@@ -319,7 +321,8 @@ class NeueHolders(
     /** The duel table's view of the app (`TableHost`): what the table reaches, here and in the Lounge's browser. */
     val table: TableHost by lazy { NeueTableHost(this) }
     /** The Lounge (`docs/LOUNGE.md`): friends duel from a browser on this computer. Opened from Settings › Lounge. */
-    val lounge: LoungeCenter by lazy { LoungeCenter(this) }
+    private val loungeHolder = lazy { LoungeCenter(this) }
+    val lounge: LoungeCenter by loungeHolder
 
     /** kai's Cloudflare tunnel, one process while the Lounge's door or the operator's wants it (Phase K, `K.md` §1). */
     val tunnel: TunnelHolder by lazy {
@@ -341,6 +344,9 @@ class NeueHolders(
 
     /** Whether it was ever opened this run, which `restartBlockers` asks first. */
     val labStarted: Boolean get() = labHolder.isInitialized()
+
+    /** A trial under way stopped, as Ai is turned off: whether there was one. */
+    internal fun stopTrial(): Boolean = (labStarted && !lab.atRest).also { if (it) lab.stop() }
 
     /**
      * The settings, the webs and Prep on the disk as they are here; it throws where the disk refuses one. Sync asks before it writes down
@@ -429,6 +435,8 @@ class NeueHolders(
         // The deck first: it costs a person most. The others beside it, off this thread: one that fails ends itself alone, and one
         // whose drive never answers is waited for no longer than the rest (B576).
         val deck = builder.owed()?.let { it to closingScope.launch { it.write() } }
+        // Friends at this computer's tables are told, and what they played is kept, before the duel's files are asked for.
+        if (loungeHolder.isInitialized()) runCatching { lounge.closeLounge() }.onFailure { DiagnosticLog.event("closing: the Lounge: ${DiagnosticLog.fault(it)}") }
         val beside = listOf(
             "the duel" to ::flushDuel, "the World's editor" to ::flushWorld, "the slides" to ::flushPresent,
             "the seminar" to ::flushSeminar, "the words typed to Ai" to ::keepUnsent,

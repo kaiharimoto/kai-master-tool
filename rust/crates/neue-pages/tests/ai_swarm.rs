@@ -444,3 +444,31 @@ fn the_journal_is_read_again_once_one_was_turned_round() {
     w.click("ai:journal:undo:1:one");
     until(&mut w, |w| w.has("ai:journal:keep:2:one") && !w.has("ai:journal:undo:1:one"));
 }
+
+/// Whoever deletes a deck, Heavy Swarm is told (B1320): with its switch off too, since a campaign it left running is taken up again.
+#[test]
+fn a_deck_deleted_is_studied_no_more() {
+    let (mut w, _) = window();
+    let acts = over(&mut w);
+    let deck = w.hands.app.builder.deck_id.clone().expect("a deck");
+    library::delete(&mut w.hands.app, &deck).expect("deleted");
+    common::crews::until(&mut w, "told", |_| acts.done().contains(&format!("deck gone {deck}")));
+}
+
+/// So does a crew that was started on that deck alone, and its schedule is paused (B1304).
+#[test]
+fn a_deck_deleted_ends_the_crews_started_on_it() {
+    let (mut w, _) = window();
+    let acts = over(&mut w);
+    let deck = w.hands.app.builder.deck_id.clone().expect("a deck");
+    let its = format!("s-{deck}");
+    acts.at(|kept| {
+        kept.profiled = vec![its.clone(), "s-other".into()];
+        kept.working = vec![(its.clone(), 1), ("s-other".into(), 1)];
+    });
+    library::delete(&mut w.hands.app, &deck).expect("deleted");
+    assert!(w.hands.app.notes.said().is_some_and(|said| said.words().ends_with("stopped: the deck was deleted.")));
+    common::crews::until(&mut w, "asked", |_| acts.at(|kept| kept.did.contains(&format!("unscheduled {deck}"))));
+    let stopped: Vec<String> = acts.done().into_iter().filter(|did| did.starts_with("stop ")).collect();
+    assert_eq!(stopped, [format!("stop {its}")]);
+}

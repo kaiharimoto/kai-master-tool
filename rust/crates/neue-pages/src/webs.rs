@@ -480,6 +480,7 @@ impl Webs {
             let value = written.and_then(|of| of.get(deck_siding::KEY).cloned());
             put_extended(&mut app.builder, deck_siding::KEY, value);
         }
+        app.builder.change_behind(deck, |extended| deck_siding::write(extended, siding));
         let library = app.library.as_deref().ok_or(NO_LIBRARY)?;
         let stored = decks::by_id(library, deck).map_err(|why| why.to_string())?.ok_or("the deck is gone")?;
         let entry = &stored.entry;

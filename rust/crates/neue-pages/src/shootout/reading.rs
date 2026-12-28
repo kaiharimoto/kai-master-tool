@@ -3,6 +3,7 @@
 
 use neue_core::ai::evidence::ledger;
 use neue_core::ai::memory::ai_memory::{self, MemoryDoc, MemoryKind};
+use neue_core::ai::memory::memory_review;
 use neue_core::shootout::bench::shootout_write_up::{self, About, WriteUpEntry};
 use neue_core::shootout::store::shootout_paths;
 use neue_core::shootout::store::shootout_priors::{self, BY_PERSON, MOST_STEPS, RoleLean, ShootoutPriors};
@@ -21,15 +22,13 @@ fn ai(path: &str) -> String {
     format!("ai/{path}")
 }
 
-/// A file made what it was: gone, where it was not there.
-fn put_back(root: &DataRoot, path: &str, was: Option<&str>) {
+/// A file made what it was: gone, where it was not there. Why it could not be, in words.
+fn put_back(root: &DataRoot, path: &str, was: Option<&str>) -> Option<String> {
     match was {
-        Some(text) => {
-            worker::write(root, path, text);
-        }
-        None => {
-            let _ = root.remove_file(path);
-        }
+        Some(text) => worker::write(root, path, text),
+        // One that is not there already is as it was.
+        None if root.file_path(path).is_ok_and(|file| matches!(file.try_exists(), Ok(false))) => None,
+        None => root.remove_file(path).err().map(|why| why.to_string()),
     }
 }
 
@@ -141,24 +140,49 @@ impl Shootouts {
         for line in chosen {
             proven = ledger::put(&proven, line.proven(now), None);
         }
-        let failed = match ledger::write(&proven) {
+        let written = (next.render(), ledger::write(&proven));
+        let failed = match &written.1 {
             Ok(text) => {
-                worker::write(&root, &guide_path, &next.render()).or_else(|| worker::write(&root, &ledger_path, &text))
+                worker::write(&root, &guide_path, &written.0).or_else(|| worker::write(&root, &ledger_path, text))
             }
             Err(why) => Some(format!("{why}")),
         };
         if let Some(why) = failed {
-            put_back(&root, &guide_path, guide.as_deref());
-            put_back(&root, &ledger_path, proofs.as_deref());
+            // Whatever was not written over is as it was already.
+            let _ = put_back(&root, &guide_path, guide.as_deref());
+            let _ = put_back(&root, &ledger_path, proofs.as_deref());
             return app.note(format!("The guide could not be written: {why}"));
         }
         let n = chosen.len();
         let s = if n == 1 { "" } else { "s" };
         let words = format!("{n} line{s} written into the guide of {}, each with its proof.", self.deck_name);
         let undo = move |app: &mut App| {
-            put_back(&root, &guide_path, guide.as_deref());
-            put_back(&root, &ledger_path, proofs.as_deref());
-            app.note("The guide is as it was.");
+            let back = |left: Option<&str>, proofs: Option<&str>| {
+                put_back(&root, &guide_path, left).or_else(|| put_back(&root, &ledger_path, proofs))
+            };
+            let say = |app: &mut App, failed: Option<String>, done: &str| {
+                app.note(failed.map_or_else(|| done.into(), |why| format!("The guide could not be written: {why}")));
+            };
+            let (Ok(now), Ok(proven)) = (to_change(app, &guide_path), to_change(app, &ledger_path)) else {
+                return app.note("The guide could not be read, so nothing is written over it.");
+            };
+            if now.as_ref() == Some(&written.0) && proven.as_ref() == written.1.as_ref().ok() {
+                return say(app, back(guide.as_deref(), proofs.as_deref()), "The guide is as it was.");
+            }
+            // Somebody has written in it since, and that stays: these lines alone go, and those they replaced come back (B1316).
+            let of = |text: Option<&str>| vec![(guide_path.clone(), text.map(String::from))];
+            let changes = memory_review::diff(&of(guide.as_deref()), &of(Some(&written.0)));
+            let left =
+                changes.first().map_or_else(|| now.clone(), |change| memory_review::revert(now.as_deref(), change));
+            let Some(mut kept) = ledger::read_or_none(proven.as_deref()) else {
+                return app.note(crate::tools::unknown(&ledger::path(&deck)));
+            };
+            let lost: Vec<_> = was.iter().filter(|p| kept.iter().all(|k| k.entry != p.entry)).cloned().collect();
+            kept.extend(lost);
+            let entries = left.as_deref().map(ai_memory::parse).unwrap_or_default().entries;
+            let Ok(text) = ledger::write(&ledger::prune(&kept, &entries)) else { return };
+            let done = "Those lines are out of the guide again. What was written in it since stays.";
+            say(app, back(left.as_deref(), Some(&text)), done);
         };
         app.notes.say(Note::new(words).with("Undo", undo).lasting(10_000));
     }

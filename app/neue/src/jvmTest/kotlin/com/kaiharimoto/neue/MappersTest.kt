@@ -162,6 +162,21 @@ class MappersTest {
         }
     }
 
+    /** A deck deleted while its hands are mapped (B1352): the run was stopped, and wrote what it had into the folder that was gone. */
+    @Test
+    fun aRunOfADeckThatIsGoneWritesNothing() = runBlocking {
+        for (shown in listOf(true, false)) {
+            val effects = dir()
+            val m = opened(effects)
+            val run = assertNotNull(withContext(Dispatchers.Main) { m.startHands(deck, kit, hands = if (shown) 200_000 else 2_000, seed = 3) })
+            if (!shown) withContext(Dispatchers.Main) { m.open("another") }?.join()
+            withContext(Dispatchers.Main) { m.forgetDeck(deck.id!!) }
+            run.join()
+            Thread.sleep(300)
+            assertFalse(File(effects, MapperPaths.deck(deck.id!!)).exists(), "on screen: $shown")
+        }
+    }
+
     @Test
     fun aFileThisBuildCannotReadRefusesEveryRunAndIsNeverWrittenOver() = runBlocking {
         val effects = dir()

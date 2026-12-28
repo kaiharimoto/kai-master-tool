@@ -244,7 +244,7 @@ pub struct Host {
     /// The deck copied last because nobody had saved it ([`Host::copy_unsaved`]).
     copied: Option<guard::Copied>,
     /// Its file, where that was before the library had its say ([`Host::copy_early`]).
-    early: Option<String>,
+    early: Option<guard::Early>,
     /// What the last run left to be said ([`Host::restarted`]).
     left: Option<guard::Left>,
     /// The deck nobody saved, for a crash's hook, and which one was left there last ([`crash_copy`]).
@@ -2007,8 +2007,9 @@ impl Host {
 
     /// The deck saved by the library's own thread where Auto save owes it; [`Host::hears`] is told.
     fn save_away(&mut self) {
-        self.save_at = None;
-        if owes_deck(&self.app) && !neue_pages::library::being_saved(&self.app) {
+        // Not over a deck that is being put back from a backup.
+        self.save_at = backups::restoring(&self.app).then(|| Instant::now() + AUTO_SAVE);
+        if self.save_at.is_none() && owes_deck(&self.app) && !neue_pages::library::being_saved(&self.app) {
             neue_pages::library::save_away(&mut self.app, false);
             self.hears();
         }
