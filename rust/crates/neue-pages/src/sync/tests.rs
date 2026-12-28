@@ -2774,7 +2774,7 @@ fn a_sync_that_ends_anywhere_in_a_folder_here_keeps_the_last_word_and_makes_no_c
                     last.insert(id.into(), None);
                 } else {
                     let name = format!("{id} {seed} {step}");
-                    one.deck(id, &name, &[i32::try_from(step).expect("few") + 2]);
+                    one.deck(id, &name, &[step + 2]);
                     last.insert(id.into(), Some(name));
                 }
             }
