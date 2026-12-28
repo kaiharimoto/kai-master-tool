@@ -270,7 +270,9 @@ class Worlds(val dir: File) {
         fun File.isIt() = absoluteFile.normalize() == at
         val known = list.firstOrNull { File(root(it), "world.json").isIt() }
         if (known != null) {
-            if (saving > 0) return false
+            // One changed here and not in its file yet, on its way there or refused by the disk.
+            val shown = open?.takeIf { it.id == known.id } ?: known
+            if (WorldCodec.decode(runCatching { target.readText() }.getOrNull()) != shown) return false
             val fresh = WorldCodec.decode(text)?.takeIf { it.id == known.id } ?: return true
             list = list.map { if (it.id == fresh.id) fresh else it }
             if (open?.id == fresh.id) open = fresh
@@ -945,15 +947,9 @@ class Worlds(val dir: File) {
         save(next)
     }
 
-    /** The worlds on their way to their files. */
-    private var saving = 0
-
-    private suspend fun save(w: World) {
-        saving++
-        try {
-            io.withLock { withContext(Dispatchers.IO) { File(root(w), "world.json").writeWhole(WorldCodec.encode(w)) } }
-        } finally {
-            saving--
+    private suspend fun save(w: World) = io.withLock {
+        withContext(Dispatchers.IO) {
+            File(root(w), "world.json").writeWhole(WorldCodec.encode(w))
         }
     }
 
