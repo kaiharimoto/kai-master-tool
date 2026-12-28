@@ -156,7 +156,10 @@ class LoungeMatchFlowTest {
             tiedAt = o.round
         }
         (if (winner == 0) ash else mira).say(LoungeWire.Table(Wire.Intent(++seq, listOf(DuelAction.GoFirst(winner, first = true)))))
-        ash.table { it.opening?.first != null }
+        // Who wins the roll is chance. Going first is a move as well: where Ash made it, it waits for Mira, who passes.
+        val began = ash.next<LoungeWire.Table> { w -> (w.wire as? Wire.Update)?.view?.opening?.first != null }.wire as Wire.Update
+        assertEquals(1.takeIf { winner == 0 }, began.waitingFor)
+        if (winner == 0) mira.say(LoungeWire.Table(Wire.Intent(++seq, listOf(DuelAction.Answer(1, respond = false)))))
         fun asked(to: Int): Int? {
             ash.say(LoungeWire.Table(Wire.Intent(++seq, listOf(DuelAction.Lp(0, set = to)))))
             return (ash.next<LoungeWire.Table> { w -> (w.wire as? Wire.Update)?.view?.seats?.get(0)?.lp == to }.wire as Wire.Update).waitingFor
