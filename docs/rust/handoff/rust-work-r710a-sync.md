@@ -525,3 +525,6 @@ A batch is worth no more than a moment's work: its lines wait for its last flush
 - **B901 and Ai's notes**, for after the switch (the lead, 28 December): the ignored tests `a_line_put_back_is_there` (a loss, always) and
   `a_line_taken_out_again_stays_out` in `sync_apart.rs`. The mend that was tried is `tests/b901-notes-nearest.patch` beside this note, Rust
   alone: with it the first passes, and lines taken out come back in 57 of 1,200 busy plays instead of 16.
+- **Counts**, on 5dc23857d, 1.3.7 never updated, one clock 5 hours ahead or 25 behind, one device killed in some of its syncs (seeds 101 to
+  104): 1.3.7, 1.3.8 and Rust, 143 and 160 rounds; one 1.3.8 among two 1.3.7, 128 and 124. 555 rounds, 354 syncs killed, nothing lost; one
+  deck deleted twice while it was edited came back whole.
