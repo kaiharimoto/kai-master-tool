@@ -377,6 +377,55 @@ fn a_deck_deleted_takes_its_review_with_it() {
     }
 }
 
+/// A lesson whose deck is deleted while it goes on (B1303): it was answered to its end, a round paid for after another.
+#[test]
+fn a_lesson_ends_with_its_deck() {
+    let (mut w, _made) = begun(&[("guides/d.md", GUIDE)], "study");
+    let answering = |w: &Window| ai(w).running();
+    assert!(answering(&w));
+    neue_pages::library::delete(&mut w.hands.app, "other").expect("deleted");
+    assert!(answering(&w), "another deck's deletion is nothing to it");
+    neue_pages::library::delete(&mut w.hands.app, "d").expect("deleted");
+    assert!(!answering(&w));
+    w.settled();
+    assert!(w.mentions("was deleted."), "{:?}", w.said());
+    assert!(!w.has("ai:review:keep") && get(&w, "guides/d.md").is_none());
+    // Left now, it puts nothing of that deck before the person, whose Undo would write its guide again.
+    neue_pages::ai::hands::new_chat(&mut w.hands.app);
+    w.settled();
+    assert!(!w.has("ai:review:keep"), "{:?}", w.said());
+}
+
+/// A review of that deck's files and of another together keeps the other alone (B1356): its Undo wrote the guide again.
+#[test]
+fn a_review_keeps_what_is_of_others_when_a_deck_goes() {
+    for open in [true, false] {
+        let (mut w, made) = begun(&[("guides/d.md", GUIDE)], "study");
+        answers(&mut w, &made, 1);
+        put(&w, "USER.md", "- Plays on Fridays\n- Sits by the door\n");
+        let of =
+            |path: &str, added: &str| MemoryChange { path: path.into(), added: vec![added.into()], removed: vec![] };
+        let changes = vec![of("guides/d.md", "Plan: Hold two back"), of("USER.md", "Sits by the door")];
+        let before = vec![
+            ("guides/d.md".into(), Some("# Guide\n\n- As it was\n".into())),
+            ("USER.md".into(), Some("- Plays on Fridays\n".into())),
+        ];
+        let waits = |w: &mut Window| {
+            talk(w, |talk| *talk.review.lock().expect("held") = Some(Review { before, changes }));
+        };
+        waits(&mut w);
+        if open {
+            w.settled();
+            assert!(w.says("Plan: Hold two back"));
+        }
+        neue_pages::library::delete(&mut w.hands.app, "d").expect("deleted");
+        w.settled();
+        assert!(w.says("Sits by the door") && !w.says("Plan: Hold two back"), "{open}: {:?}", w.said());
+        press(&mut w, "ai:review:undo-all");
+        assert_eq!((get(&w, "guides/d.md"), get(&w, "USER.md").as_deref()), (None, Some("- Plays on Fridays\n")));
+    }
+}
+
 #[test]
 fn a_lesson_that_filled_its_room_says_so_however_it_is_left() {
     for finishes in [true, false] {

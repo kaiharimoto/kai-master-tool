@@ -120,6 +120,20 @@ fn the_shows_end_keeps_the_take_and_shows_it() {
     t.until("shown", |t| t.says("Takes of ") && t.says("Take 1"));
 }
 
+/// B1305: the lid shut for an hour in a take: on Windows its clock ran on, and what was shown after it stood an hour past its sound.
+#[test]
+fn the_hour_a_computer_slept_is_no_part_of_a_take() {
+    let mut t = table(false);
+    t.window.key("f5");
+    t.record();
+    t.pass(2_000);
+    t.now.fetch_add(3_600_000, Ordering::SeqCst);
+    t.pass(1_000);
+    t.window.key("escape");
+    let long = t.kept()[0].duration_ms;
+    assert!((2_000..=3_000).contains(&long), "{long}");
+}
+
 #[test]
 fn a_camera_that_does_not_open_is_said_and_the_take_goes_on() {
     let mut t = table(true);

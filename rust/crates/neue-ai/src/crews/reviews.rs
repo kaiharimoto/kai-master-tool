@@ -134,6 +134,16 @@ impl Reviews {
         !self.outside.is_here(conversation) && !self.outside.is_kept(conversation)
     }
 
+    /// `forget(crews)`: everything is forgotten, `crews` being those open in the app: every conversation there was is ended, so
+    /// that an agent still in the middle of a step, or one begun a moment ago, puts no record of itself back. What each had
+    /// read is remembered while the app runs, as [`Self::gone`]'s is. The caller empties the folder after.
+    pub fn forget(&self, crews: Vec<String>) {
+        let _turn = self.turn();
+        self.outside.all_end(crews.into_iter().chain(self.files.list(FOLDER)));
+        self.held.lock().unwrap_or_else(PoisonError::into_inner).clear();
+        self.revision.fetch_add(1, Ordering::AcqRel);
+    }
+
     /// `gone(conversation)`, and what `AiFiles.deleteSession` does of its crew: it was deleted here, and all of its crew's goes
     /// with it but the writes that wait for the person's Keep: what they put in Ai's knowledge stands there still. What its
     /// tasks read from outside is remembered while the app runs.

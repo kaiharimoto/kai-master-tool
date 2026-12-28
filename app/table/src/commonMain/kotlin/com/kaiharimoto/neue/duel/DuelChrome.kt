@@ -1,5 +1,8 @@
 package com.kaiharimoto.neue.duel
 
+import com.kaiharimoto.neue.theme.LocalNuFonts
+import com.kaiharimoto.neue.theme.NuType
+import com.kaiharimoto.neue.theme.widthOf
 import kotlin.math.roundToInt
 import com.kaiharimoto.mastertool.core.duel.text.ShortcutWindow
 import androidx.compose.foundation.ScrollState
@@ -55,8 +58,10 @@ import com.kaiharimoto.mastertool.core.layout.CardFrame
 import com.kaiharimoto.mastertool.core.layout.DuelFocus
 import com.kaiharimoto.mastertool.core.layout.DuelFrames
 import com.kaiharimoto.mastertool.core.layout.DuelLayout
+import com.kaiharimoto.mastertool.core.layout.DuelLayouter
 import com.kaiharimoto.mastertool.core.layout.DuelSpot
 import com.kaiharimoto.mastertool.core.layout.PhaseBox
+import com.kaiharimoto.mastertool.core.layout.Slot
 import com.kaiharimoto.neue.cursor.cursorPointer
 import com.kaiharimoto.neue.duel.dice.DICE_Z
 import com.kaiharimoto.neue.kit.Action
@@ -65,11 +70,13 @@ import com.kaiharimoto.neue.kit.Glyph
 import com.kaiharimoto.neue.kit.Keys
 import com.kaiharimoto.neue.kit.Label
 import com.kaiharimoto.neue.kit.LocalHardwareKeyboard
+import com.kaiharimoto.neue.kit.LocalPhone
 import com.kaiharimoto.neue.kit.LocalTouchFirst
 import com.kaiharimoto.neue.kit.MenuEntry
 import com.kaiharimoto.neue.kit.MenuSpec
 import com.kaiharimoto.neue.kit.RequestFocusOnce
 import com.kaiharimoto.neue.kit.Title
+import com.kaiharimoto.neue.kit.WithLetters
 import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.actionWords
 import com.kaiharimoto.neue.kit.flushStart
@@ -174,7 +181,8 @@ fun PhaseStrip(h: TableHost, duels: Duels, s: DuelState, l: DuelLayout) {
     val watching = duels.looksOn
     fun Modifier.acts(caption: String, onClick: () -> Unit): Modifier = if (watching) this else cursorPointer(caption = caption).muClickable(onClick = onClick)
     var menuAt by remember { mutableStateOf(Offset.Zero) }
-    l.phaseBoxes().forEach { b ->
+    val (boxes, lines) = phaseBoxes(l)
+    phaseLetters(l, boxes, lines, listOf(actionWords(s.phase.label, opens = !watching), if (s.solo) "Next turn" else "End turn")) { boxes.forEach { b ->
         val slot = b.slot
         val place = Modifier.zIndex(30f).offset(slot.left.dp, slot.top.dp).size(slot.width.dp, slot.height.dp)
         when (b.kind) {
@@ -190,7 +198,7 @@ fun PhaseStrip(h: TableHost, duels: Duels, s: DuelState, l: DuelLayout) {
                     .acts("${s.phase.label} Phase · every phase") { h.menu(MenuSpec(menuAt, phaseMenu(duels, s))) },
                 verticalArrangement = Arrangement.Center,
             ) {
-                Label("Turn ${s.turn}", Modifier.unbounded(), quiet = true)
+                if (lines > 1) Label("Turn ${s.turn}", Modifier.unbounded(), quiet = true)
                 Words(actionWords(s.phase.label, opens = !watching), Modifier.unbounded(), medium = true, quiet = watching, maxLines = 1)
             }
             PhaseBox.Kind.NEXT -> {
@@ -209,7 +217,46 @@ fun PhaseStrip(h: TableHost, duels: Duels, s: DuelState, l: DuelLayout) {
                 Words(if (s.solo) "Next turn" else "End turn", Modifier.unbounded(), quiet = watching, maxLines = 1)
             }
         }
-    }
+    } }
+}
+
+/**
+ * The boxes of the phases, and how many lines the phase now has. A short column whose three boxes are lower than a press may be
+ * (a phone lying down), or whose letters are larger, gives each what its words ask at their own size and shares the rest; where that
+ * is more than there is, the phase next is left out, which the phase now's menu has, and then the turn over the phase (B1257).
+ */
+@Composable
+private fun phaseBoxes(l: DuelLayout): Pair<List<PhaseBox>, Int> {
+    val own = l.phaseBoxes()
+    val larger = LocalPhone.current && LocalDensity.current.fontScale > 1f
+    if (!l.phasesCompact || !larger && own.all { it.slot.height >= DuelLayouter.PHASE_MIN }) return own to 2
+    val space = DuelLayouter.PHASE_SPACING
+    val room = l.phases.bottom - l.turn.top
+    val (now, next, end) = Triple(PhaseBox.Kind.NOW, PhaseBox.Kind.NEXT, PhaseBox.Kind.END)
+    val all = listOf(listOf(now to TWO_LINES, next to TWO_LINES, end to ONE_LINE), listOf(now to TWO_LINES, end to ONE_LINE), listOf(now to ONE_LINE, end to ONE_LINE))
+    fun spare(boxes: List<Pair<PhaseBox.Kind, Float>>) = room - boxes.fold(0f) { sum, b -> sum + b.second } - space * (boxes.size - 1)
+    val boxes = all.firstOrNull { spare(it) >= 0f } ?: all.last()
+    val more = spare(boxes) / boxes.size
+    var top = l.turn.top
+    return boxes.map { (kind, tall) ->
+        PhaseBox(kind, Slot(l.phases.left, top, l.phases.width, tall + more)).also { top += tall + more + space }
+    } to if (boxes[0].second < TWO_LINES) 1 else 2
+}
+
+/** What a Label over a line of Text takes at their own size, and a line of Text alone. */
+private const val TWO_LINES = 36f
+private const val ONE_LINE = 20f
+
+/** [content] with larger letters no larger than a short column's boxes hold, since it cannot grow and End turn has to be read. */
+@Composable
+private fun phaseLetters(l: DuelLayout, boxes: List<PhaseBox>, lines: Int, words: List<String>, content: @Composable () -> Unit) {
+    val asked = LocalDensity.current.fontScale
+    if (!l.phasesCompact || asked <= 1f) return content()
+    val high = boxes.minOf { it.slot.height / if (it.kind == PhaseBox.Kind.END || lines == 1) ONE_LINE else TWO_LINES }
+    val medium = NuType.textMedium(LocalNuFonts.current)
+    val room = (l.log?.left ?: l.width) - l.phases.left - DECK_EDGE / 2
+    val wide = asked * room / words.maxOf { NuType.widthOf(it, medium).value }
+    WithLetters(minOf(asked, high, wide).coerceAtLeast(1f), content)
 }
 
 /** Every phase, and End turn, from the phase now's name on a short column (a menu in the window's own layer). */

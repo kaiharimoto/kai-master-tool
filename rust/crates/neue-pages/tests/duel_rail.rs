@@ -55,13 +55,17 @@ fn the_life_points_the_phases_and_end_turn_are_whole_at_larger_letters() {
         (upright, (360, 740)),
         (lying, (740, 360)),
         (lying, (800, 360)),
+        (lying, (640, 360)),
+        (lying, (844, 390)),
         (lying, (914, 411)),
         (Form::Tablet, (600, 960)),
         (Form::Tablet, (800, 1280)),
         (Form::Tablet, (960, 600)),
         (Form::Tablet, (1280, 800)),
     ] {
-        for letters in [1.3, 1.5, 2.0] {
+        // At their own size, on a phone lying down: End turn was cut in half there (B1257).
+        let own = (form == lying).then_some(1.0);
+        for letters in own.into_iter().chain([1.3, 1.5, 2.0]) {
             let scene = scene_in("field", form, size, letters);
             let page = scene.framed.lay_out();
             let kit = scene.framed.kit().with_text(1.0);

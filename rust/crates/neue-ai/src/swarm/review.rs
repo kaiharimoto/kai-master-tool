@@ -176,6 +176,9 @@ impl Swarms {
     /// `keepByHand(…)`: the person keeps what the advisor undid or held: the gates run again on today's stores, and its lines are
     /// checked again on the stored entries, as the advisor's Keep is.
     fn keep_by_hand(&self, of: &Of<'_>) -> Result<String, String> {
+        if self.0.home.deck_is_gone(&of.draft.deck) {
+            return Ok("Not kept: its deck is not in the library any more. The draft stays as it is.".to_string());
+        }
         let Some(stored) = self.stored(&of.draft.deck) else { return Ok("The playbook cannot be read.".to_string()) };
         // An undo that failed left its entries in the playbook: keeping it again would write them twice.
         let last = keep_journal::last_undo(&of.all, &of.draft.id);

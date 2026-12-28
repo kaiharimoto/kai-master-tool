@@ -23,6 +23,7 @@ use neue_core::model::card::CardId;
 use neue_core::model::deck::{Deck, DeckEntry};
 use neue_core::search::card_index::CardIndex;
 use neue_core::sync::sha256;
+use neue_core::ydk::{file_names, ydk_codec};
 use neue_profile::DataRoot;
 use neue_store::decks::{self, StoredDeck};
 use neue_store::shelf::{Answer, Asked, Shelf, waited};
@@ -551,12 +552,34 @@ pub fn is_kept(app: &App) -> bool {
     let stored = decks::by_id(library, id);
     let _ = library.busy_timeout(had);
     let Ok(Some(stored)) = stored else { return false };
-    let extended = stored.extended.as_ref();
     let now = deck_groups_codec::write(state.extended.as_ref(), &state.stored_groups());
-    // As it is, or as this build would write it again.
-    let same =
-        || now == stored.extended || now == deck_groups_codec::write(extended, &deck_groups_codec::read(extended));
-    stored.entry.name == named(&state.name) && stored.entry.deck == state.deck && same()
+    stored.entry.name == named(&state.name) && stored.entry.deck == state.deck && lies_beside(&stored, now.as_ref())
+}
+
+/// Whether `extended` is what `stored` holds beside its cards, as it is or as this build would write it again.
+fn lies_beside(stored: &StoredDeck, extended: Option<&Object>) -> bool {
+    let had = stored.extended.as_ref();
+    extended == had || extended == deck_groups_codec::write(had, &deck_groups_codec::read(had)).as_ref()
+}
+
+/// Whether a deck of the library's is what `text`, a `.ydkx`, holds: called `name` as a file's name has it, with its cards and
+/// what lies beside them. One the library does not answer for within a moment is not.
+pub fn holds_copy(app: &App, name: &str, text: &str) -> bool {
+    let Some(library) = &app.library else { return false };
+    let copy = ydk_codec::parse(text).document;
+    // No deck of the library's is so large, and Open says why.
+    if copy.deck.too_many().is_some() {
+        return false;
+    }
+    let had = waited(library);
+    let _ = library.busy_timeout(had.min(ASKED).min(library.left()));
+    let all = decks::all(library);
+    let _ = library.busy_timeout(had);
+    let called = |stored: &StoredDeck| file_names::safe(&format!("{}.ydkx", stored.entry.name));
+    let name = format!("{name}.ydkx");
+    all.unwrap_or_default().iter().any(|stored| {
+        called(stored) == name && stored.entry.deck == copy.deck && lies_beside(stored, copy.extended.as_ref())
+    })
 }
 
 /// Where what does not read is kept (`UnreadDocuments`).
@@ -816,8 +839,8 @@ fn copied(app: &mut App, copying: &Copying, came: Answer<Result<(), String>>) ->
 }
 
 /// What goes with a copy (`carryMeasurements`, `carryLearning`): it begins as its source's version, and takes its
-/// Shootout's hands and what Ai learned of it. The goldfish's runs, the Mapper's library and the combos go too in
-/// Kotlin; each joins here with its page. What the folder will not take is only not carried.
+/// Shootout's hands, what Ai learned of it, the goldfish's runs, the Mapper's library and the combos. What the folder will
+/// not take is only not carried.
 pub(crate) fn carry(app: &App, from: &str, to: &str) {
     let (Some(library), Some(root)) = (&app.library, &app.folder) else { return };
     let _ = carry_in(library, root, &app.builder.cards, from, to);
@@ -838,7 +861,10 @@ fn carry_in(library: &Database, root: &DataRoot, cards: &CardIndex, from: &str, 
     let saved = Saved { at: now(), parent_deck: Some(from), parent_print: print.as_deref(), ..of_entry(&copy.entry) };
     let versioned = record(root, &saved, cards) || copy.entry.deck.main.is_empty() || !versions(root, to).is_empty();
     let versioned = if versioned { Ok(()) } else { Err("its first version could not be written".to_string()) };
-    versioned.and(shelf::carry(root, from, to)).and(crate::shootout::carry(root, from, to))
+    versioned
+        .and(shelf::carry(root, from, to))
+        .and(crate::shootout::carry(root, from, to))
+        .and(crate::tools::carry_files(root, from, to))
 }
 
 /// The cards chosen for a deck's cover (`prefs.covers`).
@@ -904,8 +930,10 @@ pub(crate) fn gone(app: &mut App, id: &str) {
 /// that Ai learned of it, from the one list ([`crate::tools::forget_deck`]), its guide with it, and that guide on the person's
 /// site.
 fn forget(app: &mut App, id: &str) {
+    crate::ai::hands::loses_deck(app, id);
     crate::study::deck_gone(app, id);
     crate::ai::playbook_series::deck_gone(app, id);
+    crate::ai::swarm::deck_gone(app, id, app.folder.clone());
     crate::shootout::forget(app, id);
     crate::seminars::forget_deck(app, id);
     crate::mapper::forget(app, id);

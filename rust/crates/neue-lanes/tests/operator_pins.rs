@@ -268,7 +268,7 @@ const PINS: &[(&str, &[&str])] = &[
             "val ids = listOfNotNull(ai.connection?.id) + ai.routes.roles.values.map { it.connection } + ai.routeConnections.values",
             r#"PhoneViewport(ToolArgs.int(input, "width_dp") ?: 390, ToolArgs.int(input, "height_dp") ?: 780)"#,
             "if (action in DeskAction.AI) OperatorReach.shellRefusal(providersInPlay(), action.name)?.let { return Operated(it, true) }",
-            "if (target.neue.page == Page.PRESENT || target.neue.page == Page.DUEL) null else OperatorDeckLaw.steps(target, action == DeskAction.REDO)",
+            "OperatorDeckLaw.steps(target, action == DeskAction.REDO)?.let { return@onMain Operated(it, true) }",
             r#"if (target.neue.companionOpen && action != DeskAction.DISMISS) return@onMain Operated("Dismiss Duel Companion first.", true)"#,
             "val came = withContext(OperatorRun(who, id) { turns }) { h.ai.host.run(use) }",
             "evidence.kept(scope, use.copy(input = asked), said)",

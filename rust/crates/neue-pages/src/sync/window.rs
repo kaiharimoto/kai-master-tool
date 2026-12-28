@@ -245,8 +245,10 @@ fn put_deck(app: &mut App, id: &str, deck: Option<&SyncedDeck>, was: Option<&str
     let Some(deck) = deck else {
         decks::delete(library, id).map_err(unwritten)?;
         // What runs for it ends here too, as the person's own press ends it (B342, B350).
+        crate::ai::hands::loses_deck(app, id);
         crate::study::deck_gone(app, id);
         crate::ai::playbook_series::deck_gone(app, id);
+        crate::ai::swarm::deck_gone(app, id, None);
         crate::site::deleted_elsewhere(app, id);
         app.builder.gone_behind(id);
         // Open here, it stays: what the person sees is not taken from under them, and a change to it keeps it (B1038).

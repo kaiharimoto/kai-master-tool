@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.ai
 
+import com.kaiharimoto.mastertool.core.ai.HeldBackend
 import com.kaiharimoto.mastertool.core.ai.ModelBackend
 import com.kaiharimoto.mastertool.core.ai.Part
 import com.kaiharimoto.mastertool.core.ai.ToolSpec
@@ -16,6 +17,7 @@ import com.kaiharimoto.mastertool.core.ai.wire.OpenAiEndpoint
 import com.kaiharimoto.mastertool.core.ai.wire.Unreachable
 import com.kaiharimoto.mastertool.core.prefs.AiConnection
 import com.kaiharimoto.mastertool.core.prefs.AiPrefs
+import com.kaiharimoto.neue.Note
 import com.kaiharimoto.neue.platform.Platform
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -77,7 +79,30 @@ internal fun AiState.newBackend(
         }
     }
     // A provider's words are kept with the conversation, in the trace and in the log: no key of the app's goes with them.
-    return WithheldBackend(made, SecretStore::values)
+    return heldToSettings(connection, WithheldBackend(made, SecretStore::values))
+}
+
+/**
+ * [made] held to the person's settings as they stand while it answers (B1334): asked nothing more once Ai is off or its
+ * connection is removed, and its provider's own web taken away where reaching out is no longer allowed without asking.
+ */
+internal fun AiState.heldToSettings(connection: AiConnection, made: ModelBackend): ModelBackend {
+    fun kept() = prefs.connections.any { it.id == connection.id }
+    // One tried before it is kept, or a run's own, was never among them. A run may make its models one after another, so one
+    // made after its connection was removed is held as the first was.
+    prefs.connections.mapTo(everKept) { it.id }
+    val was = connection.id in everKept
+    return HeldBackend(
+        made,
+        ended = {
+            when {
+                !prefs.enabled -> HeldBackend.AI_OFF
+                was && !kept() -> HeldBackend.REMOVED
+                else -> null
+            }
+        },
+        web = { prefs.let { p -> ToolTiers.serverWeb(p, connection.heldNow(p)) } },
+    )
 }
 
 /**
@@ -115,7 +140,11 @@ internal fun AiState.ownMcp(tools: List<ToolSpec>, call: suspend (Part.ToolUse) 
 
 /** A backend made by [newBackend], let go. */
 internal fun closeBackend(b: ModelBackend) {
-    ((b as? WithheldBackend)?.inner ?: b).let { (it as? AnthropicBackend)?.close() }
+    when (b) {
+        is HeldBackend -> closeBackend(b.inner)
+        is WithheldBackend -> closeBackend(b.inner)
+        is AnthropicBackend -> b.close()
+    }
 }
 
 /** The app's MCP server, started on first use by a CLI. */
@@ -183,9 +212,22 @@ fun AiState.rename(to: String) {
 
 /** Ai off: every trace gone, nothing running, nothing listening. */
 fun AiState.shutDown() {
+    val agents = crews.stopAll()
+    val work = listOfNotNull(
+        "its answer".takeIf { job?.isActive == true },
+        if (agents == 0) null else if (agents == 1) "an agent" else "$agents agents",
+        "a course study".takeIf { courses.running },
+        "an exam".takeIf { exams.running },
+        "Test scores".takeIf { evalJob?.isActive == true },
+        "a match".takeIf { h.duelStarted && h.duel.match?.running == true },
+        "a trial".takeIf { h.stopTrial() },
+    )
     // Whether or not an answer is under way: listening is no part of one.
     shutVoice()
     stop()
+    // What else of Ai's asks a model: each would otherwise go on to a mark, a forfeit or a run that says nothing (B1335).
+    evalJob?.cancel()
+    if (h.duelStarted) h.duel.match?.stop()
     // The study's browser closes too, and nothing waits for a login (1.1.52: it stayed open, Begin still on screen).
     courses.letGo()
     cancelBackground()
@@ -194,4 +236,5 @@ fun AiState.shutDown() {
     backend?.second?.let(::closeBackend)
     backend = null
     wizardOpen = false
+    HeldBackend.stopped(name, work)?.let { h.neue.note = Note(it) }
 }

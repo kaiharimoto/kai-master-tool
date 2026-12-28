@@ -89,7 +89,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "if (deckId != id) return@launch",
             "if (!loaded) query = p.byId(p.chosen) ?: BoardPreset.DEFAULT",
             "if (running == null) open(deckId, force = true)",
-            "if (running?.deckId == id) stop()",
+            "if (running?.deckId == id) job?.run { stopping = true; cancelAndJoin() }",
             "fun <T> load(rel: String, decode: (String) -> T?): T? {",
             "if (!f.isFile) return null",
             "if (v == null) bad += f.name",

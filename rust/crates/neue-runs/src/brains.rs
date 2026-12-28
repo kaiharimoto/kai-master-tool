@@ -16,6 +16,7 @@ use neue_core::ai::playbook::playbook_edits;
 use neue_core::ai::swarm::campaign::RouteStep;
 use neue_core::ai::swarm::keep::keep_journal::{DESK, JournalOutcome, OPERATOR};
 use neue_core::ai::swarm::rate::parts::WebDeck;
+use neue_core::ai::swarm::swarm_paths;
 use neue_core::duel::matches::series::player_series::Verdict;
 use neue_core::kotlin;
 use neue_core::stored::generated::AiConnection;
@@ -179,6 +180,10 @@ impl swarm::Home for Brains {
         brain_work::deck_name(&self.wishes, deck)
     }
 
+    fn deck_is_gone(&self, deck: &str) -> bool {
+        brain_work::deck_is_gone(&self.wishes, deck)
+    }
+
     fn card(&self, name: &str) -> Option<(String, String)> {
         brain_work::card(&self.wishes, name)
     }
@@ -294,6 +299,7 @@ impl Sleeps for Asleep {
 
 /// Heavy Swarm, made when it is first wanted: with its switch off nothing of it is built.
 pub struct Standing {
+    pub root: DataRoot,
     pub made: Arc<OnceLock<Swarms>>,
     pub makes: Box<dyn Fn() -> Swarms + Send + Sync>,
 }
@@ -343,6 +349,14 @@ impl Campaigns for Standing {
 
     fn stop(&self, campaign: &str) -> Result<(), String> {
         self.swarms().stop(campaign)
+    }
+
+    fn deck_gone(&self, deck: &str) {
+        // A campaign it left running is taken up as it is switched on, though nothing of it runs now.
+        let ever = || self.root.file_path(&format!("ai/{}", swarm_paths::ROOT)).is_ok_and(|at| at.is_dir());
+        if self.made.get().is_some() || ever() {
+            self.swarms().deck_gone(deck);
+        }
     }
 
     fn reverse(&self, campaign: &str, n: i32, keep: bool) -> String {

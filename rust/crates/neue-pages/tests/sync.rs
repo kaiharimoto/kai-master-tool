@@ -43,7 +43,8 @@ use neue_store::folder_place::FolderPlace;
 use neue_store::guide_art;
 use neue_store::secrets::Secrets;
 
-const FIRST: i64 = 1_797_893_759_000;
+/// 22:55 and a second: a sync's own clock goes on as it runs, and the minute it says is a slow computer's too.
+const FIRST: i64 = 1_797_893_701_000;
 const WORD: &str = "a made-up password";
 
 thread_local! {
@@ -1244,7 +1245,7 @@ fn a_presentation_goes_out_as_it_stands_when_a_sync_begins_and_one_not_saved_sto
         device.rest();
     };
     wait(&mut desk);
-    assert_eq!(said(&mut desk), "Synced at 22:56. No other device has confirmed this copy yet.");
+    assert_eq!(said(&mut desk), "Synced at 22:55. No other device has confirmed this copy yet.");
     desk.app().with(|present: &mut Presentations, _| present.delete("p1"));
     let end = Instant::now() + Duration::from_mins(1);
     while said(&mut desk) != "Waiting for sync." {
