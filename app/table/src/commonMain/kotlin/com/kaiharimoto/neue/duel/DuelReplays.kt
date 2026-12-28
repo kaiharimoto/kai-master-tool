@@ -261,7 +261,30 @@ class DuelReplays(private val d: Duels) {
         val r = replay ?: return
         replay = r.copy(record = record, at = at.coerceIn(0, record.entries.size), playing = 0)
         // A game opened to watch is written only once the person keeps it.
-        if (r.kept) d.scope.launch { writeReplay(r.id, record) }
+        if (!r.kept) return
+        writing++
+        d.scope.launch {
+            try {
+                writeReplay(r.id, record)
+            } finally {
+                writing--
+            }
+        }
+    }
+
+    /** The edits of the open replay on their way to its file. */
+    private var writing = 0
+
+    /**
+     * The file of replay [id] is about to hold [text], from another device: where it is the one on the table, it is that from now on, or
+     * the next note here would be written over it. False while an edit made here is on its way to the file.
+     */
+    fun cameElsewhere(id: String, text: String): Boolean {
+        val r = replay?.takeIf { it.kept && it.id == id } ?: return true
+        if (writing > 0) return false
+        val record = DuelCodec.decode(text) ?: return true
+        if (record != r.record) replay = r.copy(record = record, at = r.at.coerceIn(0, record.entries.size), playing = 0)
+        return true
     }
 
     /** Actions done on the table while a replay is open go into it where it stands. */
