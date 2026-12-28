@@ -666,4 +666,9 @@ Open: `LoungeMatchFlowTest.howMuchWaitsIsWhoeversWhoSitsThere` falls four times 
 not read or begun. Usability's `30ff1a315`, `561a19b90`, `0fb395c3e` and `0fd9dba8c` (joined at `a252f1027`) are read and nothing was found;
 they were not run or tried by hand, so there is no yes.
 
-Expected: the lead's word after Monday 28 December, 18:00 UTC.
+28 December. Taken by their hash: `19179010d` (BeforeTheyAreRead, BackupRoundTrip, AsItStands); `560de35da` was left out for B1372. All of
+`:neue` in a shuffled order: seed 303 on `19179010d`, 1,792 tests, none fell; seed 404 on `f38d72d258` is under way. Yes to a night's run going on
+by itself (`94062982e8`, `b2f51e491a`) and to a run's end answering its own cards alone. Not explained: `AsItStandsTest`'s backup without its
+duel, once; `ClosingTest`'s duel, once.
+
+Expected: what is built from the red team's list (B1391 to B1400), to read. Usability's four of the 26th are still not tried by hand.
