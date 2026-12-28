@@ -420,3 +420,17 @@ At 801fee545 (c5d547556 and B1239's half): `:neue` 1,605, one failed and one ski
 was `AfterUndoTest.aSearchUnderWayEndsWithUndo`, a test's own: the search thinks for half a second, once, and the test looked for that
 between two frames. With frames of a second it fails each time. Mended by looking and undoing on the window's own thread (c72e41691); the
 lead's line has r78a's mend of the same.
+
+# Paused on 26 December, 18:16 UTC (kai's word: the week's usage)
+
+- **Pull request 26**: yes with f47492d33a. The walk's "looks otherwise in the dark" is mended too (f0d627d380): it compared files, not pictures.
+- **B909 is B1281**, the same hole mended twice, and the two change `coming` in two ways. Keep one: B1281 (5194871b90, 14debb0a38) or B909
+  (cc856c7539, f6bfe9a18a). In Rust each was laid over 884ac20bf with this branch, and each holds the other's tests and the play.
+- **Whether anything else has that hole**: no, by reading both apps. Only decks are put in place ahead of their turn. Files are laid beside
+  and take their place at their turn; webs and settings are written at theirs.
+- **The play of B1239, B1281 and B1285 together**, Rust: 60 seeds green over B909's head and over B1281's (411 syncs ended early, 244 with
+  decks here ahead, 115 with a deletion said); 116 sync tests, none failed, in each.
+- **UNFINISHED: the same play in Kotlin.** It has never compiled nor run. It stands in `rust-work-r67c-play-kotlin.txt`, to go in
+  `SyncRefusalTest` after the class `Kept`; without cc856c7539, `Kept` and `Newer` there take a `Store` and have to take a `SyncStore`.
+- **Next**: once the base holds all three, `git apply --3way` the Rust play (`rust-work-r67c-play-rust.patch`, 4 seeds in 8 s, `NEUE_PLAYS` for
+  more), run Kotlin's, commit both as tests, and take these two files away.

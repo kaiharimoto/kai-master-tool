@@ -160,7 +160,8 @@ impl Opponent {
         super::fresh(app);
         let Some((deck, siding)) = read(app, |m| Some((m.me.entry.id.clone(), m.siding.clone()))) else { return };
         let matchup = match &self.start {
-            Some(start) => Matchup { name, covers, ..start.clone() },
+            // Its plans as they are now: Ai or another device may have changed them while this was open (B1311).
+            Some(start) => Matchup { name, covers, ..siding.by_id(Some(&start.id)).unwrap_or(start).clone() },
             None => Matchup { id: webs::new_matchup(), name, covers, ..Matchup::default() },
         };
         let at = format!("{LOOSE}{}", matchup.id);

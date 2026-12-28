@@ -1698,6 +1698,59 @@ fn a_deck_is_ready_only_while_its_player_is() {
     assert!(b.said().iter().any(|said| said == "Ready"), "{:?}", b.said());
 }
 
+/// B1289: the page says how much waits for its player as they sit down, before any duel is dealt: that duel asks them so, and nothing
+/// is said of a duel that is not on. B1291: a Deck looked into, or a line that names a card of it, after the duel was put away was
+/// refused, and in the next one the Deck was never told of; and the line would have been made there.
+#[test]
+fn what_is_chosen_or_asked_between_two_duels_holds_in_the_next() {
+    use neue_core::duel::state::PileKind;
+    let (mut t, _door, mut b, ash) = seated(DESK, 1);
+    b.hands.app.update_settings(|s| s.duel.windows = "off".into());
+    let settles = |b: &mut Browser, t: &mut Table| {
+        b.hands.dispatch(Input::Tick);
+        b.runs(t);
+    };
+    settles(&mut b, &mut t);
+    assert!(!b.says("No duel is on") && b.duels().problem.is_none(), "{:?}", b.said());
+    b.click("lounge:ready:0");
+    b.runs(&mut t);
+    roll(&mut t, &mut b, &ash);
+    let codes = |b: &Browser| {
+        let s = b.duels().state().unwrap().clone();
+        s.seats[1].deck.iter().map(|uid| s.cards.get(*uid).unwrap().code).collect::<Vec<_>>()
+    };
+    let asks = |b: &mut Browser, t: &mut Table| {
+        let summon = DuelAction::ChainAdd(neue_core::duel::action::ChainAdd {
+            seat: 0,
+            uid: None,
+            note: "made up".into(),
+            targets: Vec::new(),
+        });
+        intent(&ash, summon);
+        settles(b, t);
+        b.duels().waiting_for()
+    };
+    assert_eq!(asks(&mut b, &mut t), None, "they asked never to be waited for");
+    ash.says(&LoungeWire::End);
+    settles(&mut b, &mut t);
+    b.hands.app.with(|duels: &mut Duels, app| assert!(duels.run_line(app, "add nothing of the kind").ok()));
+    settles(&mut b, &mut t);
+    b.hands.app.with(|duels: &mut Duels, _| duels.open_pile(1, PileKind::Deck));
+    settles(&mut b, &mut t);
+    let deck = ash.told().0.into_iter().rev().find_map(|w| match w {
+        LoungeWire::State(s) => s.lounge.rooms[0].seats[0].deck.clone(),
+        _ => None,
+    });
+    ash.says(&LoungeWire::Ready(Ready { deck: deck.expect("a deck") }));
+    b.click("lounge:ready:0");
+    settles(&mut b, &mut t);
+    roll(&mut t, &mut b, &ash);
+    settles(&mut b, &mut t);
+    b.hands.app.with(|duels: &mut Duels, _| duels.problem = None);
+    assert!(codes(&b).iter().all(|code| *code != 0), "it lies open, and is told of: {:?}", b.said());
+    assert!(!b.says("No card"), "the line went with its duel: {:?}", b.said());
+}
+
 /// The other player's line dropped, or their seat empty, is said at the table and not only on the room's page.
 #[test]
 fn the_table_says_that_the_other_player_is_away() {

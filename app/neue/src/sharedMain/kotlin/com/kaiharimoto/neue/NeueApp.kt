@@ -25,6 +25,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -767,27 +768,32 @@ private fun PoolSource(h: NeueHolders) {
 private fun AutoSave(h: NeueHolders) {
     val state = h.builder
     val on = h.neue.prefs.autoSave
-    LaunchedEffect(on, state.dirty, state.deck, state.deckName, state.groups, state.goals) {
-        if (!on || !state.unkept()) return@LaunchedEffect
+    val restoring = h.backups.restoring
+    LaunchedEffect(on, restoring, state.dirty, state.deck, state.deckName, state.groups, state.goals) {
+        if (!on || restoring || !state.unkept()) return@LaunchedEffect
         delay(1_500)
         state.save(quiet = true) { h.decksReload++ }
     }
 }
 
+/**
+ * The passing notes. The column stands on its foot, so whatever is under another moves it as it comes and as it goes: one with an
+ * action, which is about to be pressed, stands lowest.
+ */
 @Composable
-private fun Toasts(h: NeueHolders, modifier: Modifier) {
+internal fun Toasts(h: NeueHolders, modifier: Modifier) {
     val toast = h.builder.toast
     val note = h.updates.message
     val own = h.neue.note
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.End) {
+        val acts = own?.action != null
+        // The one with an action has its room first, and the others what it leaves: letters may be large, and the window low.
+        val others = if (acts) Modifier.weight(1f, fill = false) else Modifier
         if (note != null) {
             LaunchedEffect(note) { delay(4000); h.updates.message = null }
-            Notice(note, null, {})
+            Notice(note, null, {}, others)
         }
-        if (own != null) {
-            LaunchedEffect(own.id) { delay(own.lastsMs); if (h.neue.note?.id == own.id) h.neue.note = null }
-            Notice(own.message, own.action, { h.neue.answer(own) })
-        }
+        if (own != null && !acts) key(own.id) { OwnNote(h, own) }
         if (toast != null) {
             LaunchedEffect(toast.id) { delay(4000); h.builder.consumeToast() }
             Notice(
@@ -797,9 +803,17 @@ private fun Toasts(h: NeueHolders, modifier: Modifier) {
                     toast.undo?.invoke()
                     h.builder.consumeToast()
                 },
+                modifier = others,
             )
         }
+        if (own != null && acts) key(own.id) { OwnNote(h, own) }
     }
+}
+
+@Composable
+private fun OwnNote(h: NeueHolders, own: Note) {
+    LaunchedEffect(own.id) { delay(own.lastsMs); if (h.neue.note?.id == own.id) h.neue.note = null }
+    Notice(own.message, own.action, { h.neue.answer(own) }, onDismiss = own.onDismiss?.let { { h.neue.dismiss(own) } })
 }
 
 @Composable

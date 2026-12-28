@@ -39,9 +39,14 @@ import kotlin.test.assertNotEquals
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
+import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.model.Deck
+import com.kaiharimoto.mastertool.core.sync.SyncedDeck
+import com.kaiharimoto.neue.sync.NeueSyncLocal
+import com.kaiharimoto.neue.sync.SeenTimes
 import kotlinx.serialization.json.JsonObject
 import java.io.File
+import java.nio.file.Files
 import java.time.LocalTime
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
@@ -290,6 +295,64 @@ class SwarmOnPathTest {
         h.swarm.campaigns.resume(c.id)
         assertSame(second, h.swarm.campaigns.loopOf(c.id))
         h.swarm.campaigns.stop(c.id)
+    }
+
+    /**
+     * A deck that is gone is studied no more, whoever deleted it (B1320): its campaign went on for ever, a unit paid for after
+     * another, and wrote a playbook and a book of a deck nobody can open.
+     */
+    @Test
+    fun aCampaignEndsWithItsDeck() = runBlocking {
+        val h = TestHolders.make(scope)
+        on(h)
+        val sync = NeueSyncLocal(h, SeenTimes(File(Files.createTempDirectory("seen").toFile(), "seen.json")) { 0L })
+        val ways = listOf<suspend (String) -> Unit>({ h.deps.deckRepository.delete(it); h.deckGone(it) }, { assertTrue(sync.apply(SyncedDeck.path(it), null)) })
+        ways.forEachIndexed { n, gone ->
+            val (deck, other) = listOf("deck-gone-$n-", "deck-stays-$n-").map { it + UUID.randomUUID().toString().take(6) }
+            listOf(deck, other).forEach { h.deps.deckRepository.save(it, it, Deck(List(40) { CardId(12580477) }, emptyList(), emptyList())) }
+            val (its, beside) = atRest(h, deck) to atRest(h, other)
+            val loop = h.swarm.campaigns.loopOf(its.id)!!
+            // One started by hand there waits for an advisor, who would be asked again and again.
+            val hand = principleDraft(its, deck, DraftState.AWAITING_KEEPER).copy(campaign = h.swarm.handCampaign(deck))
+            h.swarm.saveDraft(hand)
+            gone(deck)
+            assertEquals(Campaign.STOPPED, h.swarm.campaigns.view(its.id).state)
+            assertEquals("its deck was deleted", h.swarm.campaigns.log(its.id).last().why)
+            withTimeout(5_000) { loop.join() }
+            assertEquals(DraftState.UNDONE, h.swarm.draft(hand.campaign, hand.id)!!.state)
+            assertEquals(Campaign.RUNNING, h.swarm.campaigns.view(beside.id).state)
+            h.swarm.campaigns.stop(beside.id)
+        }
+    }
+
+    /** A backup put the deck back, and its campaign, which the person goes on with: what that studies is judged, as before. */
+    @Test
+    fun aCampaignPutBackWithItsDeckIsJudgedAgain() = runBlocking {
+        val h = TestHolders.make(scope)
+        on(h)
+        val deck = "deck-back-" + UUID.randomUUID().toString().take(6)
+        suspend fun kept() = h.deps.deckRepository.save(deck, deck, Deck(List(40) { CardId(12580477) }, emptyList(), emptyList()))
+        kept()
+        val c = atRest(h, deck)
+        h.deps.deckRepository.delete(deck)
+        h.deckGone(deck)
+        kept()
+        h.swarm.campaigns.resume(c.id)
+        val d = principleDraft(c, deck)
+        h.swarm.saveDraft(d)
+        val said = h.swarm.judge(c.id, d.id)
+        h.swarm.campaigns.stop(c.id)
+        assertFalse("The deck was deleted" in said, said)
+    }
+
+    /** The same with Heavy Swarm switched off and nothing of it built since the app opened: it is not taken up as it is switched on. */
+    @Test
+    fun aCampaignAtRestEndsWithItsDeckToo() = runBlocking {
+        val c = campaign(TestHolders.make(scope), "deck-rest-" + UUID.randomUUID().toString().take(6))
+        val h = TestHolders.make(scope)
+        assertFalse(h.swarmStarted)
+        h.deckGone(c.deck)
+        assertEquals(Campaign.STOPPED, h.swarm.campaigns.view(c.id).state)
     }
 
     /** A phone's Go on and the desk's in the same moment begin one loop. */

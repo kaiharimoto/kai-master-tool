@@ -16,6 +16,7 @@ use neue_core::ai::crew::review_targets;
 use neue_core::ai::crew::run_profile::{self, RunProfile};
 use neue_core::ai::crew::scope_targets;
 use neue_core::ai::crew::taint;
+use neue_core::ai::held::{held_now, limited};
 use neue_core::ai::lab::lab_tools;
 use neue_core::ai::learn_tools;
 use neue_core::ai::memory::ai_memory::MemoryKind;
@@ -25,7 +26,7 @@ use neue_core::ai::tool_tiers::{self, ALLOW, ASK, OFF, ToolTier};
 use neue_core::ai::wire::open_ai_chat::BROKEN_ARGS;
 use neue_core::json::{Element, Object};
 use neue_core::kotlin;
-use neue_core::stored::generated::{AiConnection, AiPrefs, TierCeiling};
+use neue_core::stored::generated::{AiConnection, AiPrefs};
 use neue_core::world::apps::app_manifest::AppManifest;
 use neue_store::decks;
 
@@ -294,9 +295,19 @@ impl Host {
         self.permit(app, j, spec)
     }
 
+    /// Whether what it asks of a tool and what it found are its own to know: at its own table either may name a card of its hand,
+    /// which the log shows only where its thinking is shown.
+    fn keeps_to_itself(&self, app: &mut App) -> bool {
+        self.talk.session.as_ref().is_some_and(|s| s.mode == MODE_DUEL)
+            && !app.settings().duel.ai_thinking
+            && crate::pages::duel::seen_by_both(app).is_some()
+    }
+
     /// The panel told what runs, and a write of a profiled crew's root marked for its crew's review.
     fn show(&mut self, app: &mut App, j: &mut Judged, spec: &ToolSpec) {
-        let (line, tool) = (describe(&spec.name, &j.input), spec.name.clone());
+        let nothing = Object::default();
+        let asked = if self.keeps_to_itself(app) { &nothing } else { &j.input };
+        let (line, tool) = (describe(&spec.name, asked), spec.name.clone());
         self.talk.worked.push(Worked::Began { tool, input: j.input.clone(), line: line.clone() });
         self.talk.working = Some(line);
         self.talk.tool = Some(spec.name.clone());
@@ -602,7 +613,12 @@ impl Host {
         if j.shown {
             self.talk.working = None;
             self.talk.tool = None;
-            let (summary, failed) = (answer.summary.clone(), answer.is_error);
+            let failed = answer.is_error;
+            let summary = match self.keeps_to_itself(app) {
+                true if failed => "Not done".to_string(),
+                true => "Done".to_string(),
+                false => answer.summary.clone(),
+            };
             self.talk.worked.push(Worked::Ended { summary, failed });
             self.talk.found |= !answer.is_error && FINDING.contains(&name) && !answer.summary.starts_with("No ");
             if self.talk.own_loop {
@@ -774,22 +790,6 @@ impl Judges {
 
 /// What Ai is told when another deck or web came into view while the person was asked: their yes was to the one before.
 const MOVED_ON: &str = "Another deck, web, world, presentation or duel was opened while the person was asked, so this was not done: look at what is open now, and ask again if it is still wanted.";
-
-/// `TierCeiling.with`: `on` with a ceiling no looser than `more`.
-fn limited(mut on: AiConnection, more: &TierCeiling) -> AiConnection {
-    let mine = &mut on.ceiling;
-    mine.write = tool_tiers::stricter(&mine.write, &more.write);
-    mine.outward = tool_tiers::stricter(&mine.outward, &more.outward);
-    mine.destructive = tool_tiers::stricter(&mine.destructive, &more.destructive);
-    on
-}
-
-/// `AiConnection.heldNow(prefs)`: `on` with a limit no looser than the one the person has set on it by now; one no longer kept
-/// stays as it was.
-pub(super) fn held_now(on: &AiConnection, prefs: &AiPrefs) -> AiConnection {
-    let now = prefs.connections.iter().find(|c| c.id == on.id);
-    now.map_or_else(|| on.clone(), |now| limited(on.clone(), &now.ceiling))
-}
 
 /// `scope()`: the memory scope now: the open deck's, its web's, or the web on show; on Present, the deck the open talk is of.
 pub(crate) fn scope(app: &mut App) -> Option<MemoryScope> {

@@ -16,7 +16,7 @@ use neue_core::search::card_index::CardIndex;
 use neue_core::stored::generated::{AiConnection, AiPrefs};
 use neue_net::live::Stop;
 
-use crate::scores::{Asker, Drawing};
+use crate::scores::{Asker, Drawing, Ending, Why};
 use crate::traces::Traces;
 
 /// How a run is begun.
@@ -114,6 +114,7 @@ impl Drop for Exam {
 impl Sitting {
     /// `startEval`'s work.
     fn all(mut self, to: &Sender<Told>) {
+        self.model = Box::new(Ending(self.model, self.stop.clone(), Why::default()));
         let clock = self.traces.clock();
         let started = clock.now();
         let items = std::mem::take(&mut self.set.items);

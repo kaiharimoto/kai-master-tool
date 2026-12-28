@@ -833,6 +833,32 @@ fn versions_say_what_changed_and_one_put_back_is_one_step_of_undo() {
     assert_eq!(shelf.hands.app.builder.deck.main.len(), 4);
 }
 
+/// The Mapper's boards, the goldfish's results and the combos go with a copy, as in Kotlin (B1358): it began with none of them.
+#[test]
+fn a_duplicate_has_its_source_s_boards_results_and_combos() {
+    let mut shelf = Shelf::desk();
+    let app = &mut shelf.hands.app;
+    let root = app.folder.clone().expect("a folder");
+    let of = |id: &str| {
+        [
+            format!("effects/{}", neue_core::duel::mapper::mapper_files::library(id, true)),
+            format!("effects/{}", neue_core::duel::effects::goldfish::goldfish_result::path(id)),
+            neue_core::ai::deck_learning::outside(id).remove(0),
+        ]
+    };
+    let train = |id: &str| format!("effects/{}/train/loop.json", neue_core::duel::mapper::mapper_files::deck(id));
+    for path in of("a").into_iter().chain([train("a")]) {
+        root.create_dir(path.rsplit_once('/').expect("a folder").0).expect("made");
+        root.write(&path, path.as_bytes()).expect("written");
+    }
+    let copy = library::duplicate(app, "a").expect("a copy");
+    // What a training works in is large, and this device's own.
+    assert!(root.read(&train(&copy)).is_err());
+    for (from, to) in of("a").into_iter().zip(of(&copy)) {
+        assert_eq!(root.read(&to).ok(), Some(from.into_bytes()), "{to}");
+    }
+}
+
 #[test]
 fn a_duplicate_s_versions_say_where_it_came_from() {
     let mut shelf = Shelf::desk();

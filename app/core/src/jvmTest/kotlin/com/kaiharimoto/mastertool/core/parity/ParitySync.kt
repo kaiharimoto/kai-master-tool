@@ -24,6 +24,9 @@ import com.kaiharimoto.mastertool.core.sync.SyncPrefs
 import com.kaiharimoto.mastertool.core.sync.SyncState
 import com.kaiharimoto.mastertool.core.sync.SyncedDeck
 import com.kaiharimoto.mastertool.core.sync.SyncedPrefs
+import com.kaiharimoto.mastertool.core.sync.Taken
+import com.kaiharimoto.mastertool.core.sync.SyncTaken
+import com.kaiharimoto.mastertool.core.sync.Was
 import com.kaiharimoto.mastertool.core.sync.Version
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.Json
@@ -73,6 +76,7 @@ internal object ParitySync {
         histories(a)
         documents(a)
         caches(a)
+        taken(a)
     }
 
     /** The order a Java table lists its keys in, for one begun empty and one begun from another. */
@@ -162,6 +166,40 @@ internal object ParitySync {
                 "theirs made over one with none, before" to theirs.copy(guide = seen(mapOf("" to 49L), emptyList())), "theirs made over one with none, after" to theirs.copy(guide = seen(mapOf("" to 50L), emptyList())), "nothing in common" to theirs.copy(guide = seen(emptyMap(), emptyList())),
             )) askPlan(a, "one $name, $what, $of", mapOf(item to ours), here, mapOf(item to r))
             askPlan(a, "a deletion $name, $what, theirs unseen", mapOf(item to ours.copy(hash = "", deleted = true)), here, mapOf(item to theirs))
+        }
+    }
+
+    /** What syncs that ended early wrote down, laid over what was agreed, and what of it stands with what is here (B907, B1285). */
+    private fun taken(a: Asking) {
+        val path = "decks/a.json"
+        fun v(hash: String, at: Long) = Version(hash, at, "b", hash.isEmpty())
+        fun ask(name: String, state: SyncState, lines: List<Taken>, here: Map<String, Was>) = a.ask(
+            name, "taken", "state" to Sync.json.encodeToString(SyncState.serializer(), state), "lines" to lines.map { Sync.json.encodeToString(Taken.serializer(), it) },
+            "here" to here.mapValues { listOf(it.value.hash, it.value.at) },
+        ) {
+            val over = SyncTaken.over(state, lines)
+            mapOf(
+                "state" to texts(over.state.items.toSortedMap()),
+                "stands" to texts(SyncTaken.stands(over.state.items, over.undone, here.mapValues { LocalItem(it.value.hash, it.value.at) { ByteArray(0) } }).toSortedMap()),
+            )
+        }
+        val state = SyncState("a", mapOf(path to v("h1", 20), "webs/1.json" to v("w", 5)), lastSync = 7)
+        fun line(version: Version, was: Was? = null, over: Long = 7) = Taken("m", mapOf(path to version), over, was?.let { mapOf(path to it) }.orEmpty())
+        val here = Was("h1", 3)
+        for ((name, lines) in listOf(
+            "nothing" to emptyList(),
+            "a deletion" to listOf(line(v("", 30), here)),
+            "a deletion of an app of before" to listOf(line(v("", 30))),
+            "a deletion said twice" to listOf(line(v("", 30), here), line(v("", 31), here)),
+            "a deletion of what came before it" to listOf(line(v("h2", 40)), line(v("", 30), Was("h2", 8))),
+            "an older deletion said twice of what came before it" to listOf(line(v("h2", 40)), line(v("", 30), Was("h2", 8)), line(v("", 30), Was("h2", 8))),
+            "a deletion of one put back" to listOf(line(v("", 30), here), line(v("", 50), Was("h1", 9))),
+            "one that came after the deletion" to listOf(line(v("", 30), here), line(v("h2", 40))),
+            "an older deletion of another state" to listOf(line(v("", 10), here, over = 6)),
+            "a newer deletion of another state" to listOf(line(v("", 30), here, over = 6)),
+            "a deletion of what was never agreed" to listOf(Taken("m", mapOf("ai/new.md" to v("", 30)), 7, mapOf("ai/new.md" to Was("n", 1)))),
+        )) for ((what, held) in listOf("as it was" to here, "as what came" to Was("h2", 8), "put back" to Was("h1", 9), "another" to Was("h3", 3), "gone" to null)) {
+            ask("$name, and it is here $what", state, lines, held?.let { mapOf(path to it, "ai/new.md" to Was("n", 1)) }.orEmpty())
         }
     }
 

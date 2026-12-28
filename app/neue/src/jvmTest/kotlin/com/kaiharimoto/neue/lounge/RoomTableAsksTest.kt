@@ -28,6 +28,7 @@ import com.kaiharimoto.mastertool.core.duel.DuelCatalog
 import com.kaiharimoto.mastertool.core.duel.DuelHeader
 import com.kaiharimoto.mastertool.core.duel.DuelPrefs
 import com.kaiharimoto.mastertool.core.duel.Opening
+import com.kaiharimoto.mastertool.core.duel.PileKind
 import com.kaiharimoto.mastertool.core.duel.Proposal
 import com.kaiharimoto.mastertool.core.duel.SeatSetup
 import com.kaiharimoto.mastertool.core.duel.lounge.Lounge
@@ -39,6 +40,7 @@ import com.kaiharimoto.mastertool.core.duel.lounge.LoungeWire
 import com.kaiharimoto.mastertool.core.duel.lounge.RoomTable
 import com.kaiharimoto.mastertool.core.duel.lounge.Viewer
 import com.kaiharimoto.mastertool.core.duel.net.Asked
+import com.kaiharimoto.mastertool.core.duel.net.Windows
 import com.kaiharimoto.mastertool.core.duel.net.Wire
 import com.kaiharimoto.mastertool.core.layout.FormFactor
 import com.kaiharimoto.mastertool.core.model.Card
@@ -161,6 +163,73 @@ class RoomTableAsksTest {
         assertTrue(client.asksFirst != null)
         client.hear(LoungeWire.State(client.lounge.copy(rooms = listOf(room))))
         assertEquals(null to null, client.asksFirst to client.tableNet?.absent)
+    }
+
+    /** B1289: the room is told how much waits as one sits down, the usual too, once, and again on another line. */
+    @Test
+    fun theRoomIsToldHowMuchWaitsAsOneSitsDown() {
+        val told = { sent.map { ((it as LoungeWire.Table).wire as Wire.SetWindows).windows } }
+        sent.clear()
+        val net = LoungeTableNet(Browser().duel, 1, { sent += it })
+        repeat(2) { net.myWindows = Windows.ACTIVATIONS }
+        assertEquals(listOf(Windows.ACTIVATIONS), told())
+        repeat(2) { net.myWindows = Windows.OFF }
+        assertEquals(listOf(Windows.ACTIVATIONS, Windows.OFF), told())
+        net.again()
+        assertEquals(Windows.OFF, told().last())
+        assertEquals(3, sent.size)
+        sent.clear()
+        LoungeTableNet(Browser().duel, null, { sent += it }).myWindows = Windows.OFF
+        assertEquals(emptyList<LoungeWire>(), sent.toList(), "a watcher is asked nothing")
+    }
+
+    /** B1291: refused where no duel is on, a Deck laid open was never told of in the next duel, and a line that waited was made there. */
+    @Test
+    fun aDeckAskedForBetweenTwoDuelsIsAskedForAgainInTheNext() {
+        sent.clear()
+        val duels = Browser().duel
+        val names = DuelCatalog { DuelCardInfo("Rival Card", CardKind.MONSTER) }
+        duels.catalog = names
+        val net = LoungeTableNet(duels, 1, { sent += it })
+        duels.network = net
+        val on = table.copy(game = table.game.copy(state = table.game.state.copy(opening = null)))
+        net.hear(on.update(Viewer.Seat(1), 0, names))
+        assertTrue(duels.runLine("add rival card").ok)
+        net.hear(Wire.Refused(0, "No duel is on"))
+        assertFalse(duels.lineAsks, "the line is let go")
+        duels.openPile(1, PileKind.DECK)
+        net.hear(Wire.Refused(0, "No duel is on"))
+        sent.clear()
+        net.hear(on.update(Viewer.Seat(1), 0, names))
+        assertEquals(listOf<LoungeWire>(LoungeWire.Table(Wire.Look(true))), sent.toList(), "asked again, once")
+        net.hear(on.update(Viewer.Seat(1), 0, names))
+        assertEquals(1, sent.size)
+        net.hear(on.update(Viewer.Seat(1), 0, names, open = true))
+        assertTrue(duels.network.deckTold)
+        assertEquals(1, sent.size, "and the line is made in no duel")
+    }
+
+    /** B1279: a line that waited in one room to be told what is in a Deck was made in the next, once that one told. */
+    @Test
+    fun aLineThatWaitedInARoomIsMadeInNoOther() {
+        sent.clear()
+        val duels = Browser().duel
+        val names = DuelCatalog { DuelCardInfo("Rival Card", CardKind.MONSTER) }
+        duels.catalog = names
+        val client = LoungeClient(duels, { sent += it }) { duels.network }
+        client.hear(LoungeWire.Welcome("mira", "t"))
+        val on = table.copy(game = table.game.copy(state = table.game.state.copy(opening = null)))
+        client.hear(LoungeWire.Seated("r", 1))
+        client.hear(LoungeWire.Table(on.update(Viewer.Seat(1), 0, names)))
+        assertTrue(duels.runLine("add rival card").ok)
+        assertTrue(LoungeWire.Table(Wire.Look(true)) in sent, "it waits")
+        client.hear(LoungeWire.Seated("s", 1))
+        assertFalse(duels.lineAsks)
+        client.hear(LoungeWire.Table(on.update(Viewer.Seat(1), 0, names)))
+        duels.openPile(1, PileKind.DECK)
+        client.hear(LoungeWire.Table(on.update(Viewer.Seat(1), 0, names, open = true)))
+        assertTrue(duels.network.deckTold)
+        assertEquals(emptyList(), sent.filterIsInstance<LoungeWire.Table>().map { it.wire }.filterIsInstance<Wire.Intent>())
     }
 
     /** The last answers had no width on a phone, with its letters large or a name longer than a word (B960). */

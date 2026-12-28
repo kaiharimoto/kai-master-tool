@@ -152,6 +152,22 @@ class CrewSchedules(private val ai: AiState, private val crews: Crews) {
     suspend fun pause(id: String, paused: Boolean) = lock.withLock { write(toChange().map { if (it.id == id) it.copy(paused = paused) else it }) }
 
     /**
+     * The deck [deckId] was deleted (B1304): this desk's schedules on it alone are paused, or each would go on beginning a paid
+     * run on a deck that is not there. Whether any was.
+     */
+    suspend fun losesDeck(deckId: String): Boolean = lock.withLock {
+        fun its(s: Schedule) = !s.paused && s.desk == desk && s.profile.studies(deckId)
+        try {
+            if (read().none(::its)) return@withLock false
+            write(toChange().map { if (its(it)) it.copy(paused = true) else it })
+            true
+        } catch (e: java.io.IOException) {
+            DiagnosticLog.note("schedules", "a schedule of a deck that is gone could not be paused: ${DiagnosticLog.fault(e)}")
+            false
+        }
+    }
+
+    /**
      * Deleting is the person's: Settings' Delete is the only caller. Its yes goes first (B753), so that the same schedule
      * brought back by a sync asks again, and one that could not be deleted runs no more until it is confirmed.
      */

@@ -15,6 +15,7 @@ import com.kaiharimoto.mastertool.core.siding.Matchup
 import com.kaiharimoto.mastertool.core.siding.SidingCodec
 import com.kaiharimoto.neue.platform.Platform
 import com.kaiharimoto.neue.present.ModuleData
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -31,7 +32,8 @@ import kotlin.test.assertTrue
 
 /** B1244's kin: whoever reads the store or the disk while the window has it newer, and what is lost by it. */
 class AsItStandsTest {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    // As the app's own scope: a write the disk refuses is no throw of the thread's, which another test would be told of.
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, _ -> })
 
     @AfterTest
     fun ends() = scope.cancel()
