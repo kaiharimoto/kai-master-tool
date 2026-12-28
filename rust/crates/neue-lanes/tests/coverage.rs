@@ -1812,6 +1812,11 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("ai/report/book/key_tagline.rs", "CUSTOM", "a template KeyTagline::resolve and KeyTagline::problem tell apart"),
     ("ai/report/book/key_tagline.rs", "NONE", "a template KeyTagline::resolve and KeyTagline::problem tell apart"),
     ("ydk/deck_exports.rs", "base64", "ydke_encode writes each section by it"),
+    (
+        "ai/report/book/book_review.rs",
+        "gone_on",
+        "Rust's own (B1355), Kotlin undoes such a chapter still: neue-pages' tests/ai_lessons.rs asks it by Undo in the review",
+    ),
     ("store/decks.rs", "ids", "Rust's own (B1225): neue-store's tests hold it, and no Kotlin function has its like"),
     (
         "store/decks.rs",
