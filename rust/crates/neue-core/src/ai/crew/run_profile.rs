@@ -321,6 +321,13 @@ impl RunProfile {
         if self.root_steps > 0 { self.root_steps } else { i32::try_from(MAX_STEPS).unwrap_or(i32::MAX) }
     }
 
+    /// `asksNearEnd`: whether the person is asked near the end of the budget: not on Overnight, which uses the whole of it
+    /// unattended.
+    #[must_use]
+    pub fn asks_near_end(&self) -> bool {
+        self.name != OVERNIGHT
+    }
+
     /// `narrows(other)`: true when another gives nothing this one does not.
     #[must_use]
     pub fn narrows(&self, other: &Self) -> bool {
