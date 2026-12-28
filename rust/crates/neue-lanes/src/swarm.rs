@@ -707,6 +707,15 @@ pub fn swarm_rate(input: &Value) -> Value {
         "choose" => allocate(input),
         "board" => board(input),
         "rests" => resting(input),
+        "repeats" => {
+            let entry = |key: &str| {
+                neue_core::ai::playbook::playbook::read(Some(text(input, key)), "d1")
+                    .expect("a playbook")
+                    .entries
+                    .remove(0)
+            };
+            json!(rests::repeats(&entry("a"), &entry("b")))
+        }
         "admit" => admit(input),
         "spec" => match text(input, "name") {
             plan_admit::TOOL => spec(&plan_admit::SPEC),
