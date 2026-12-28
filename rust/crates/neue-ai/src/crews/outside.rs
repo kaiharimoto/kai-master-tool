@@ -184,14 +184,25 @@ impl Outside {
         held(&self.here).remove(conversation);
     }
 
-    /// `begunHere(conversation)`: marked, and in its record, which every later run reads.
+    /// Everything is forgotten: every conversation known of, and `more`, is ended as a deleted one is.
+    pub(super) fn all_end(&self, more: impl IntoIterator<Item = String>) {
+        let mut all: BTreeSet<String> = more.into_iter().collect();
+        all.extend(held(&self.here).iter().cloned());
+        all.extend(held(&self.unwritten).keys().cloned());
+        all.iter().for_each(|conversation| self.ends(conversation));
+    }
+
+    /// `begunHere(conversation)`: marked, and in its record, which every later run reads. Nothing of one that is gone by now.
     ///
     /// # Errors
     ///
     /// It is marked for this run of the app alone.
     pub fn begun_here(&self, conversation: &str) -> Result<(), String> {
-        self.mark_here(conversation);
         let _turn = held(&self.turn);
+        if self.is_ended(conversation) {
+            return Ok(());
+        }
+        self.mark_here(conversation);
         if let Some(all) = self.read(conversation).filter(|all| of(all, DESK).is_none()) {
             self.write(conversation, &Self::with(all, DESK, Vec::new()))?;
         }

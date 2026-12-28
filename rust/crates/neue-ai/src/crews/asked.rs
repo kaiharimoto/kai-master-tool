@@ -695,6 +695,7 @@ impl Crews {
             open.crew.cancel_all();
         }
         held(&self.0.full).clear();
+        self.0.reviews.forget(all.into_keys().collect());
         // This desk's out of the synced list; the other desks' stay, or a sync would delete them everywhere.
         if let Err(why) = self.0.schedules.forget_here() {
             self.0.app.event(&format!("schedules: {why}"));
