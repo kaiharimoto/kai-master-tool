@@ -127,7 +127,8 @@ fun CrewStartDialog(ai: AiState) {
                 (if (ai.running) why else read.refusal)?.takeIf { brief.isNotBlank() }?.let { Words(it) }
 
                 Words(
-                    "At four fifths of it you are asked once whether to go on; at the end every agent writes its report and stops. " +
+                    (if (preset == RunProfile.OVERNIGHT) "It goes on to the end of its minutes without asking you; then every agent writes its report and stops. "
+                    else "At four fifths of it you are asked once whether to go on; at the end every agent writes its report and stops. ") +
                         "What a run used is never refunded: Undo takes back what it wrote, not what it spent.",
                     quiet = true,
                 )
@@ -216,7 +217,7 @@ fun CrewStartDialog(ai: AiState) {
     }
 }
 
-private fun presetName(id: String): String = when (id) {
+internal fun presetName(id: String): String = when (id) {
     RunProfile.STUDY -> "Study this deck"
     RunProfile.FREE_HAND -> "Free hand"
     RunProfile.OVERNIGHT -> "Overnight"

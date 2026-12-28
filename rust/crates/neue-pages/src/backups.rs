@@ -366,6 +366,7 @@ impl Work {
                 self.say(Told::Lasting(words));
             }
         }
+        neue_store::start::clear_halves(&self.root);
     }
 
     /// The backup that is due where `from` was here last, if one is. A library that cannot be read is no library with nothing in it.
@@ -855,13 +856,22 @@ fn edits_kept(app: &mut App) -> bool {
     true
 }
 
+/// `stored` is opened while a backup is put back: from now on it is the one an edit is measured by, or the edit would go over the
+/// restored deck at the next save (B1370).
+pub(crate) fn opened_meanwhile(app: &mut App, stored: &StoredDeck) {
+    if restoring(app) {
+        app.with(|backups: &mut Backups, _| backups.stood = Some(stored.clone()));
+    }
+}
+
 /// Whether a backup is being put back: Auto save waits, or what it saves would go over a deck just restored.
 #[must_use]
 pub fn restoring(app: &App) -> bool {
     app.held::<Backups>().is_some_and(|backups| backups.restoring)
 }
 
-/// The open deck shown as it was restored, where it was; what was changed here meanwhile is a step of Undo, which is said.
+/// The open deck shown as it was restored, where it was; what was changed here meanwhile (`saysOther`) is a step of Undo,
+/// which is said.
 fn over_edits(app: &mut App) -> String {
     let stood = app.with(|backups: &mut Backups, _| {
         backups.restoring = false;
@@ -1076,6 +1086,11 @@ pub fn at_once(app: &mut App, clock: fn() -> i64) {
 /// For a test: `clock` is the time to them, and a thread that asks for it waits for as long as `clock` does.
 pub fn timed(app: &mut App, clock: fn() -> i64) {
     app.with(|backups: &mut Backups, _| backups.clock = clock);
+}
+
+/// For a test: what is held while one is made or put back, so that whoever holds it keeps it waiting.
+pub fn turn(app: &mut App) -> Arc<Mutex<()>> {
+    app.with(|backups: &mut Backups, _| Arc::clone(&backups.turn))
 }
 
 /// An older Neue opened first keeps the decks as they are now, and what was asked for is let go ([`start`]).
@@ -1297,6 +1312,9 @@ mod tests {
                 assert!(present.saving(), "refused");
                 if !open {
                     present.close();
+                    // It is tried once more as it closes, away from the window, which a restore waits for before it begins.
+                    present.flush_now();
+                    assert!(present.saving(), "refused again");
                 }
             });
             std::fs::remove_dir_all(root.file_path("present/p.json").expect("inside")).expect("out of the way");

@@ -4,6 +4,8 @@ import com.kaiharimoto.mastertool.core.ai.Usage
 import com.kaiharimoto.mastertool.core.ai.playbook.Play
 import com.kaiharimoto.mastertool.core.ai.playbook.Playbook
 import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookIds
+import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookPaths
+import com.kaiharimoto.mastertool.core.ai.playbook.Source
 import com.kaiharimoto.mastertool.core.ai.swarm.Campaign
 import com.kaiharimoto.mastertool.core.ai.swarm.CampaignEntry
 import com.kaiharimoto.mastertool.core.ai.swarm.CampaignKinds
@@ -189,6 +191,36 @@ class SwarmOnPathTest {
     }
 
     /**
+     * The person changes a kept line as it is checked, and the check does not prove it: their words are never taken out with the
+     * Keep (B1366). The draft is held, which says so.
+     */
+    @Test
+    fun anEditMadeWhileAKeepIsCheckedIsNeverTakenBackWithIt() = runBlocking {
+        val h = TestHolders.make(scope)
+        on(h)
+        val deck = "deck-edited-" + UUID.randomUUID().toString().take(6)
+        val c = campaign(h, deck)
+        val learn = AiLearn(h = h, ai = h.ai)
+        val line = Play(id = "line-1", kind = Play.Kind.LINE, title = "A line", body = "Its steps.")
+        val d = principleDraft(c, deck).copy(ops = listOf(DraftCodec.add(line)))
+        val applied = KeepApply.apply(Playbook(deck), d, 5L).getOrThrow()
+        learn.save(applied.book)
+        val by = DecidedBy(keepers = listOf(Who("a", "openai", "g")))
+        h.swarm.saveDraft(d.copy(decided = JournalEntry(0, 0, c.id, "d1", deck = deck, outcome = JournalOutcome.KEPT, by = by)))
+        line(h, c, JournalEntry(1, 5, c.id, "d1", deck = deck, outcome = JournalOutcome.WAITING, reasons = listOf(KeepJournal.KEEPING), by = by, undo = applied.undo, items = applied.items))
+        val mine = "My own words, written while it was checked."
+        val once = AtomicBoolean()
+        h.swarm.moment = { at ->
+            if (at == Swarms.Moment.KEEP_SAVED && once.compareAndSet(false, true)) h.ai.playbookStored(deck)!!.let { b -> learn.save(b.with(b.entries.single().copy(body = mine))) }
+        }
+        // No such deck is saved, so the check cannot run.
+        h.swarm.judge(c.id, "d1")
+        assertTrue(once.get(), "it was checked")
+        assertEquals(listOf(mine), h.ai.playbookStored(deck)!!.entries.map { it.body })
+        assertEquals(DraftState.HELD, h.swarm.draft(c.id, "d1")!!.state)
+    }
+
+    /**
      * The app ended between a Keep's save and its journal line, and its campaign stopped, or paused, before that draft was looked
      * at again (B481): its entries are in the playbook, so the journal says who kept them at the next launch, and nobody is asked.
      */
@@ -323,6 +355,26 @@ class SwarmOnPathTest {
             assertEquals(Campaign.RUNNING, h.swarm.campaigns.view(beside.id).state)
             h.swarm.campaigns.stop(beside.id)
         }
+    }
+
+    /** A deck deleted after its Keep was decided and before it landed: no playbook is made again for it (B1369). */
+    @Test
+    fun aKeepNeverLandsForADeckDeletedMeanwhile() = runBlocking {
+        val h = TestHolders.make(scope)
+        on(h)
+        val deck = "deck-went-" + UUID.randomUUID().toString().take(6)
+        val c = campaign(h, deck)
+        val hold = Play(id = "principle-1", kind = Play.Kind.PRINCIPLE, title = "Hold the lantern", body = "Keep the made-up lantern for their starter, and never for their second monster.", sources = listOf(Source("Ai's own study", "")))
+        val by = DecidedBy(keepers = listOf(Who("a", "openai", "g")))
+        val d = principleDraft(c, deck).copy(ops = listOf(DraftCodec.add(hold)), decided = JournalEntry(0, 0, c.id, "d1", deck = deck, outcome = JournalOutcome.KEPT, by = by))
+        h.swarm.saveDraft(d)
+        val lands = AtomicBoolean()
+        h.swarm.moment = { at -> if (at == Swarms.Moment.KEEP_LANDS) h.swarm.lost(deck).also { lands.set(true) } }
+        val said = h.swarm.judge(c.id, "d1")
+        assertTrue(lands.get(), said)
+        assertFalse(File(h.ai.files.root, PlaybookPaths.of(deck)).exists(), said)
+        assertEquals(DraftState.UNDONE, h.swarm.draft(c.id, "d1")!!.state)
+        assertTrue(h.swarm.journal(c.id).isEmpty())
     }
 
     /** A backup put the deck back, and its campaign, which the person goes on with: what that studies is judged, as before. */

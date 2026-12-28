@@ -675,7 +675,15 @@ class OperatorCenter(private val h: NeueHolders) : OperatorDesk {
 
     override suspend fun prefsJson(): String = OperatorPrefsView.redact(prefsJson.encodeToString(NeuePreferences.serializer(), h.neue.prefs))
 
-    override fun called(call: OperatorCall) {
+    override fun called(call: OperatorCall) = keep(less(call, secrets()))
+
+    /** [call] as it is written down: what a client sends is its own words, and none of the app's keys stay in them. */
+    private fun less(call: OperatorCall, secrets: Collection<String>): OperatorCall {
+        fun of(text: String) = OperatorKeys.withheld(text, secrets)
+        return call.copy(tool = of(call.tool), input = of(call.input), client = of(call.client), why = of(call.why), reads = call.reads.map(::of))
+    }
+
+    private fun keep(call: OperatorCall) {
         // An operate call carries what Claude had read since the last one that did something (E5): written by code, never by
         // Claude. A refused call takes nothing (the review of S5, finding 8), nor one that only reads, notes or narrows (the
         // second review, L10): what was read stays for the call that acts.

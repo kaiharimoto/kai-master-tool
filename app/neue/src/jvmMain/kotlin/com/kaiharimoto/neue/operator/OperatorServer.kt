@@ -17,6 +17,7 @@ import com.kaiharimoto.mastertool.core.operator.OperatorProbe
 import com.kaiharimoto.mastertool.core.operator.RefusalTally
 import com.kaiharimoto.mastertool.core.operator.OperatorTools
 import com.kaiharimoto.mastertool.core.operator.TokenLockout
+import com.kaiharimoto.neue.platform.LocalHttp
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.Dispatchers
@@ -27,9 +28,9 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
-import java.net.InetAddress
-import java.net.InetSocketAddress
-import java.util.concurrent.Executors
+import java.util.concurrent.SynchronousQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 
@@ -65,8 +66,9 @@ class OperatorServer(private val desk: OperatorDesk, private val host: OperatorH
     fun start(port: Int) {
         stop()
         // Loopback only: Cloudflare's tunnel dials localhost; nothing on the network reaches this socket.
-        val s = HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), port), 0)
-        val p = Executors.newFixedThreadPool(8, Background.threads("Claude at your desk"))
+        val s = LocalHttp.create(port)
+        // A connection holds a thread from its first byte. Those that send no more must not take them all: the throttles let in few.
+        val p = ThreadPoolExecutor(0, THREADS, 30, TimeUnit.SECONDS, SynchronousQueue(), Background.threads("Claude at your desk"))
         s.executor = p
         s.createContext("/mcp") { ex -> serve(ex) }
         s.createContext(OperatorProbe.PATH) { ex -> probe(ex) }
@@ -103,6 +105,8 @@ class OperatorServer(private val desk: OperatorDesk, private val host: OperatorH
                 ex.responseHeaders.add("Allow", "POST, DELETE")
                 return answer(ex, McpReply(405, null))
             }
+            // Said twice, what decides who may come in has no one meaning.
+            if (DECIDES.any { (ex.requestHeaders[it]?.size ?: 0) > 1 }) return answer(ex, McpReply(400, null))
             // Counted per address before anything is read — the visitor's when Cloudflare names one from this computer —
             // and in two budgets: the tunnel's traffic never starves this computer's own door (the review).
             val counted = LoungeAddress.of(peer, cf)
@@ -233,6 +237,11 @@ class OperatorServer(private val desk: OperatorDesk, private val host: OperatorH
 
     companion object {
         const val MAX_BODY = 1024 * 1024
+
+        /** The most connections answered at once; one more is closed. */
+        const val THREADS = 256
+
+        private val DECIDES = listOf("Authorization", "Origin", LoungeAddress.HEADER)
 
         /** The most calls in one message: a batch of them is one knock at the door. */
         const val MOST_CALLS = 50

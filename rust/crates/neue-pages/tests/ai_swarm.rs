@@ -472,3 +472,37 @@ fn a_deck_deleted_ends_the_crews_started_on_it() {
     let stopped: Vec<String> = acts.done().into_iter().filter(|did| did.starts_with("stop ")).collect();
     assert_eq!(stopped, [format!("stop {its}")]);
 }
+
+/// A Keep's thread hands the window a playbook made from what it read; the person's lesson is written before the window comes to
+/// it, and is not written over (B1367).
+#[test]
+fn a_lesson_taught_as_a_keep_is_saved_is_never_written_over() {
+    use neue_core::ai::playbook::playbook::{self, Kind, Play, Playbook};
+    let (mut w, _) = window();
+    let acts = over(&mut w);
+    let wishes = acts.at(|kept| kept.wishes.clone()).expect("its wishes");
+    let root = w.hands.app.folder.clone().expect("a folder");
+    let holds = |id: &str| Playbook {
+        entries: vec![Play::new(id, Kind::Principle, "Hold the lantern")],
+        ..Playbook::new("deck-two-hands")
+    };
+    let path = format!("ai/{}", playbook::path("deck-two-hands"));
+    let was = Playbook::new("deck-two-hands");
+    let save = |was: Playbook, book: Playbook| {
+        let (wishes, root) = (wishes.clone(), root.clone());
+        std::thread::spawn(move || neue_pages::brain_work::save(&wishes, &root, &was, &book))
+    };
+    let came = |w: &mut Window, saving: std::thread::JoinHandle<Result<bool, String>>| {
+        until(w, |_| saving.is_finished());
+        saving.join().expect("it ran").expect("the disk took it")
+    };
+
+    let saving = save(was.clone(), holds("kept"));
+    write(&w, &path, &playbook::write(&holds("mine")).expect("written"));
+    assert!(!came(&mut w, saving), "it reads otherwise");
+    assert_eq!(playbook::read(Some(&kept(&w, &path)), "deck-two-hands"), Some(holds("mine")));
+
+    let saving = save(holds("mine"), holds("both"));
+    assert!(came(&mut w, saving));
+    assert_eq!(playbook::read(Some(&kept(&w, &path)), "deck-two-hands"), Some(holds("both")));
+}

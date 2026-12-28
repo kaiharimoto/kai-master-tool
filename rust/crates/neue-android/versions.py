@@ -721,18 +721,27 @@ class Versions(day.Day):
             if phone.api < 28:
                 phone.swipe(wide // 4, tall // 2, wide - 5, tall // 2, 200)
             else:
-                phone.swipe(wide // 2, tall // 2, wide // 2, tall // 20, 200)
+                # Right of the middle: the launcher may come to rest beside *Clear all*, with the app's card half out at the right.
+                phone.swipe(wide * 3 // 4, tall // 2, wide * 3 // 4, tall // 20, 200)
             if phone.says("NeueLife", "android_main ends", since, 6):
                 break
         else:
             phone.home()
+            # Its answer goes on for minutes and holds the process, which the steps after this one have Android end.
+            phone.shell(f"am force-stop {phone.pkg}")
+            phone.front()
+            phone.wait(4)
             raise Gone("the finger did not take the app out of the recent apps (12c-recent-apps.png)")
         self.note(f"- its process, {was}, " + ("goes on without a window" if phone.pid() == was else "ended with it"))
         phone.wait(2)
         talk = next((talk for talk in self.sessions() if words in talk), "")
         self.held("Three \u2026" in talk, "what Ai had said so far is in the conversation" if talk else "the conversation itself is gone")
+        since = phone.mark()
         phone.front()
         self.held(phone.stands("card:main:0", 40) and phone.page()["total"] == self.cards, f"opened again with {phone.page()['total']} cards")
+        # Its page is laid out before Android gives the window its touches: one pressed in between is nobody's (run 52365141491).
+        phone.says("NeueLife", "focus gained", since, 20)
+        phone.wait(2)
         if not phone.stands("ai:box", 2):
             phone.tap("ai:badge", 2)
         phone.tap("ai:more")

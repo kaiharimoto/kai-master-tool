@@ -500,6 +500,24 @@ impl AiState {
         on.or_else(|| self.run.as_ref()?.stored(id)).or_else(|| directory::load(app.folder.as_ref()?, id))
     }
 
+    /// The conversation kept as `file` was gone on with on another device, and has come as `text`: put on screen where it is the one
+    /// there, so that the next message is said after it and not over it. False where it may not take the file's place yet: Ai
+    /// works in it, or it holds what its file does not.
+    pub(crate) fn came_elsewhere(&mut self, app: &App, file: &str, text: &str) -> bool {
+        let safe = neue_core::ai::memory::ai_memory::safe_id;
+        if self.answering.as_ref().is_some_and(|id| safe(id) == file) {
+            return false;
+        }
+        let Some(on) = self.session().filter(|on| safe(&on.id) == file) else { return true };
+        if self.running() {
+            return false;
+        }
+        let kept = app.folder.as_ref().is_some_and(|root| directory::is_as_kept(root, on));
+        let Some(came) = directory::read(text).filter(|_| kept) else { return false };
+        self.show(Some(came));
+        true
+    }
+
     /// What was half written to `session` when the app was last left, back in the box. Where that holds other words
     /// now, it goes on waiting.
     fn gives_back(&mut self, session: Option<&AiSession>) {

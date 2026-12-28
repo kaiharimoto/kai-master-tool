@@ -110,3 +110,63 @@ fn the_life_points_the_phases_and_end_turn_are_whole_at_larger_letters() {
     }
     assert!(wrong.is_empty(), "{} wrong:\n{}", wrong.len(), wrong.join("\n"));
 }
+
+/// B1376: a pile's count had the room of its letters, and at the largest hid the card's back, and itself, on a phone lying down; and at
+/// their own size the other player's Decks said nothing. It covers half the pile at most, whole, at both ends of the table.
+#[test]
+fn a_piles_count_leaves_its_card_in_sight_at_larger_letters() {
+    let mut wrong = Vec::new();
+    for size in [(640, 360), (800, 360), (844, 390), (914, 411)] {
+        for letters in [1.0, 1.3, 2.0] {
+            let mut scene = scene_in("field", Form::Phone { tall: false }, size, letters);
+            // As fine as a phone's screen: a hair too wide is one there.
+            (scene.framed.size, scene.framed.density) = ((size.0 * 2, size.1 * 2), 2.0);
+            settle(&mut scene.framed);
+            settle(&mut scene.framed);
+            let page = scene.framed.lay_out();
+            let kit = scene.framed.kit().with_text(1.0);
+            let all = page.readings();
+            for (seat, pile) in (0..2).flat_map(|seat| ["Deck", "Extra Deck", "GY"].map(|pile| (seat, pile))) {
+                let at = format!("{size:?} x{letters}: {seat}'s {pile}");
+                let b = page.whole(&format!("duel:pile:{seat}:{pile}")).expect("a pile");
+                let inside = |e: [f32; 4]| e[0] >= b[0] && e[1] >= b[1] - 1.0 && e[2] <= b[2] && e[3] <= b[3] + 1.0;
+                let said = |r: &&Reading| r.property == Property::Text && inside(r.exact);
+                let Some((count, e)) = all.iter().find(said).map(|r| (r.value.as_str(), r.exact)) else {
+                    wrong.push(format!("{at} says nothing in {b:?}"));
+                    continue;
+                };
+                assert!(count.parse::<i32>().is_ok(), "{at}: {count}");
+                let (wide, tall) = (e[2] - e[0], e[3] - e[1]);
+                // At its own size at least, 16 dp high; larger only where it leaves half its card in sight.
+                if tall < 32.0 || tall > (b[3] - b[1]).max(64.0) / 2.0 + 1.0 {
+                    wrong.push(format!("{at}: {count} is {tall} high in {b:?}"));
+                }
+                // Figures with less than their room are not drawn.
+                let own = kit.width_of(count, Role::Label) as f32;
+                if wide < own || wide < own * tall / 32.0 - 1.5 {
+                    wrong.push(format!("{at}: {count} is cut: {wide} of {own} at {tall} high, in {b:?}"));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{} wrong:\n{}", wrong.len(), wrong.join("\n"));
+}
+
+/// The name of an empty GY too, the shortest there is: where the table has less room beside larger letters it was a hair too wide for
+/// the other seat's, and was not drawn.
+#[test]
+fn an_empty_gy_is_named_whole_at_larger_letters() {
+    for size in [(640, 360), (800, 360), (844, 390), (914, 411)] {
+        for letters in [1.0, 1.3, 2.0] {
+            let mut scene = scene_in("opening", Form::Phone { tall: false }, size, letters);
+            (scene.framed.size, scene.framed.density) = ((size.0 * 2, size.1 * 2), 2.0);
+            settle(&mut scene.framed);
+            settle(&mut scene.framed);
+            let own = scene.framed.kit().with_text(1.0).width_of("GY", Role::Label) as f32;
+            let all = scene.framed.lay_out().readings();
+            let named: Vec<f32> =
+                all.iter().filter(|r| r.value == "GY").map(|r| r.exact[2] - r.exact[0]).filter(|w| *w >= own).collect();
+            assert_eq!(named.len(), 2, "{size:?} x{letters}: {named:?} of {own}");
+        }
+    }
+}

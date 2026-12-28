@@ -1854,10 +1854,13 @@ impl Host {
         if outcome.save {
             // One the person asked for is answered each time.
             self.told.0 = false;
-            // One the person asked for is written whatever the deck holds, and says so; Auto save's says nothing.
-            self.save_at = None;
-            neue_pages::library::save_away(&mut self.app, true);
-            self.hears();
+            // One the person asked for is written whatever the deck holds, and says so; Auto save's says nothing, and is owed still
+            // while a backup is put back.
+            if !neue_pages::library::waits_for_a_backup(&mut self.app) {
+                self.save_at = None;
+                neue_pages::library::save_away(&mut self.app, true);
+                self.hears();
+            }
         }
     }
 
