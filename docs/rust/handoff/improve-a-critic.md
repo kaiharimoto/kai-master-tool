@@ -667,7 +667,7 @@ not read or begun. Usability's `30ff1a315`, `561a19b90`, `0fb395c3e` and `0fd9db
 they were not run or tried by hand, so there is no yes.
 
 28 December. Taken by their hash: `19179010d` (BeforeTheyAreRead, BackupRoundTrip, AsItStands); `560de35da` was left out for B1372. All of
-`:neue` in a shuffled order: seed 303 on `19179010d`, 1,792 tests, none fell; seed 404 on `f38d72d258` is under way. Yes to a night's run going on
+`:neue` in a shuffled order: seed 303 on `19179010d`, 1,792 tests, and seed 404 on `f38d72d258`, 1,802: none fell. Yes to a night's run going on
 by itself (`94062982e8`, `b2f51e491a`) and to a run's end answering its own cards alone. Not explained: `AsItStandsTest`'s backup without its
 duel, once; `ClosingTest`'s duel, once.
 
