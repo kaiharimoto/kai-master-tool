@@ -366,6 +366,7 @@ class NeueSyncLocal internal constructor(
         fun of(folder: String) = path.removePrefix(folder).takeIf { it != path && it.endsWith(".json") && '/' !in it }?.removeSuffix(".json")
         return when {
             talk != null -> h.ai.cameElsewhere(talk, bytes)
+            path.startsWith("present/") -> !h.presentStarted || of("present/")?.let { h.present.cameElsewhere(it, words()) } ?: true
             path.startsWith("duel/replays/") -> !h.duelStarted || of("duel/replays/")?.let { h.duel.replayer.cameElsewhere(it, words()) } ?: true
             path.startsWith("world/") || path.startsWith("${FxPaths.FOLDER}/") -> !h.worldStarted || h.world.cameElsewhere(target, words())
             else -> true
