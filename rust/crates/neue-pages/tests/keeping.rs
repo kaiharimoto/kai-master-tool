@@ -738,6 +738,24 @@ fn newer(version: &str, notes: &str) -> Update {
     Update { version_name: version.into(), release: release(version, notes), installer: None }
 }
 
+/// The notes are shorter on a phone lying down, and what is to be done about them stands under them: it lay under the phone's edge
+/// (B1371).
+#[test]
+fn what_is_done_about_a_newer_version_is_in_sight_on_a_phone_lying_down() {
+    let notes = "- A made-up line that is long enough to go on over the edge of a phone.\n".repeat(30);
+    for size in [(2400, 985), (1680, 945)] {
+        let mut window = sized(Form::Phone { tall: false }, size, 2.625);
+        updates::offer(&mut window.hands.app, newer("0.5.0", &notes));
+        window.settled();
+        for name in ["update:later", "update:page"] {
+            let [_, top, _, foot] = window.hands.page.press_at(name).expect("drawn");
+            assert!(foot - top > 100.0 && foot <= size.1 as f32, "{size:?}: {name} from {top} to {foot}");
+        }
+        let [_, top, _, foot] = window.hands.page.whole("scroll:dialog:update").expect("the notes");
+        assert!(foot - top > 200.0, "{size:?}: the notes have {}", foot - top);
+    }
+}
+
 #[test]
 fn a_newer_version_is_offered_on_the_bar_and_read_before_anything() {
     let mut window = desk();
