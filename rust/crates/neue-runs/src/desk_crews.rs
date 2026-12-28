@@ -61,8 +61,8 @@ impl CrewRuns for AtDesk {
         self.0.crews().tray().reply(row, yes).then_some(Asks { who: asked.who, title: asked.title })
     }
 
-    fn reverse(&self, campaign: &str, n: i32, to: JournalOutcome, why: &str) -> String {
-        self.0.decides((campaign, n), to, why)
+    fn reverse(&self, row: (&str, i32), to: JournalOutcome, why: &str, law: &dyn Fn() -> Option<String>) -> String {
+        self.0.decides(row, to, why, law)
     }
 
     fn measured(&self, conversation: &str) -> Measured {

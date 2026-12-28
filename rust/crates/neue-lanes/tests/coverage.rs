@@ -2327,6 +2327,11 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ),
     (
         "ai/crew/run_profile.rs",
+        "asks_near_end",
+        "the engine asks it at four fifths of a budget, which crew-engine plays",
+    ),
+    (
+        "ai/crew/run_profile.rs",
         "STUDY",
         "a profile's word or its budget's kind, which crew-profile's presets, forms and measures hold",
     ),
@@ -2339,6 +2344,11 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "ai/crew/run_profile.rs",
         "OVERNIGHT",
         "a profile's word or its budget's kind, which crew-profile's presets, forms and measures hold",
+    ),
+    (
+        "ai/crew/run_profile.rs",
+        "CAMPAIGN",
+        "a unit's profile is asked nothing near its budget's end, which neue-ai's tests of the swarm hold",
     ),
     (
         "ai/crew/run_profile.rs",

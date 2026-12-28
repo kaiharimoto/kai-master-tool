@@ -911,6 +911,67 @@ fn an_edit_made_while_a_keep_is_checked_is_never_taken_back_with_it() {
     assert_eq!(stands().as_deref(), Some(mine));
 }
 
+/// The deck is deleted while the advisor is asked: no playbook is made again for it (B1369).
+#[test]
+fn a_keep_never_lands_for_a_deck_deleted_meanwhile() {
+    let bed = bed();
+    let c = bed.campaign("deck-went");
+    let swarms = bed.swarms.clone();
+    bed.room.mind(move |_, request, _| {
+        swarms.deck_gone("deck-went");
+        verdict(request, "keep", 4)
+    });
+    let d = adding(&c, &principle("principle-1"));
+    bed.put(&d);
+    assert_eq!(bed.judge(&d), "The deck was deleted: nothing is kept for it.");
+    assert_eq!(bed.state(&d), UNDONE);
+    assert_eq!(bed.files().read("playbooks/deck-went.json"), None);
+}
+
+/// Another hand writes the playbook between Heavy Swarm's reading of it and its save: what that hand wrote stays, whether a
+/// Keep lands, is taken back or is undone (B1367).
+#[test]
+fn what_another_hand_writes_as_a_keep_is_saved_stays() {
+    let bed = bed();
+    let c = bed.campaign("deck-two-hands");
+    bed.brains.book(&c.deck, Vec::new());
+    advisor(&bed, "keep");
+    let teaches = |id: &'static str| -> Then {
+        let (files, deck) = (bed.files().clone(), c.deck.clone());
+        Box::new(move || {
+            let mut book = read(&files, &deck);
+            book.entries.push(principle(id));
+            write(&files, &book);
+        })
+    };
+    let ids = || read(bed.files(), &c.deck).entries.iter().map(|p| p.id.clone()).collect::<Vec<_>>();
+
+    let d = checked(adding(&c, &a_line("line-1")));
+    bed.put(&d);
+    held(&bed.brains.meanwhile).push(teaches("mine-1"));
+    let said = bed.judge(&d);
+    assert!(said.starts_with("The playbook was written by another hand at Keep"), "{said}");
+    assert_eq!(ids(), ["mine-1"]);
+    // It lands with the decision it had, and nobody is asked again.
+    let asked = held(&bed.room.desk.made).len();
+    assert!(bed.judge(&d).starts_with("Kept by the advisor: "));
+    assert_eq!(held(&bed.room.desk.made).len(), asked);
+    assert_eq!(ids().len(), 2);
+
+    held(&bed.brains.meanwhile).push(teaches("mine-2"));
+    let n = bed.swarms.journal(&c.id).last().expect("a line").n;
+    assert_eq!(bed.reverse(&c.id, n, JournalOutcome::Undone), "Undone.");
+    assert_eq!(ids(), ["mine-1", "mine-2"]);
+
+    let next = Draft { id: "d2".into(), ..d.clone() };
+    bed.put(&next);
+    *held(&bed.desk.proves) = Some(Vec::new());
+    // The Keep's own save first, then the one that takes it back.
+    *held(&bed.brains.meanwhile) = vec![teaches("mine-3"), Box::new(|| {})];
+    assert!(bed.judge(&next).starts_with("Refused: the check at Keep did not prove"));
+    assert_eq!(ids(), ["mine-1", "mine-2", "mine-3"]);
+}
+
 /// `aRecoveredKeepLandsOnlyUnderTheClaimAndOnce`.
 #[test]
 fn a_recovered_keep_lands_only_under_the_claim_and_once() {
@@ -1984,6 +2045,9 @@ fn a_seminars_part_whose_unit_broke_off_is_given_again() {
 #[test]
 fn a_units_profile_deletes_nothing_and_asks_nobody() {
     let p = Swarms::unit_profile("deck-1");
+    assert!(!p.asks_near_end(), "it uses its whole budget, and asks nobody");
+    let named = RunProfile { name: "My nights".into(), ..p.clone() };
+    assert!(named.asks_near_end(), "by its name alone");
     assert_eq!((p.scope, p.tiers.destructive.as_str(), p.asks.as_str()), (vec!["deck:deck-1".into()], "off", "assume"));
     assert!(!p.resume && p.write_effects == "off" && p.budget.minutes == 60);
     let brief = Swarms::brief(OPPONENT_READ, None);

@@ -1363,7 +1363,7 @@ decisions are at the top of each section, each with its date (UTC).
   - **B1216** (on Claude Code, words Ai had read and acted on are told again after a Stop) and **B1217** (a duel's last move, or an event in Prep, lost where the app closes while the one before is being
     written) are mended in both apps before the switch. Neither holds the sync release.
   - **B1218** (Rust alone): the Stop of a Sleep is to be made at the press, not on the thread it is to stop.
-  - **At four fifths of its budget a swarm asks whether to go on, the Overnight preset too.** That is a decision about kai's money, so it was put to kai; nothing is built before the answer.
+  - **At four fifths of its budget a swarm asks whether to go on, the Overnight preset too.** That is a decision about kai's money, so it was put to kai; nothing is built before the answer. (Answered on 28 December: they run on. Built that evening for both apps.)
   - **The mail's own progress calls no whole sync** (r710a's work, reviewer A reads it): an end, a question, a report and a Keep still do at once.
   - The nights of a Mac and of Android begin with half an hour each, started by the lead once machines are free.
   - Joined: B62 whole, B614, B617, B1112 (Kotlin), B1117, B1156, B1157, B1179, B1192 for a person, B1193, B1201, B1202, B1204, B1211 to B1215, r67b's Android whole, the old duels' test, r713's pictures, and

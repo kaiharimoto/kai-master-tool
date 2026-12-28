@@ -92,7 +92,8 @@ pub(crate) struct Went {
     pub rounds: Usage,
 }
 
-/// A model that ends the whole of what it is asked for once it may be asked no more: the rest are not wrong answers of its.
+/// A model that ends the whole of what it is asked for once it may be asked no more (`AskedNoMore`, `askedNoMore`): the rest
+/// are not wrong answers of its.
 pub(crate) struct Ending(pub Box<dyn ModelBackend + Send>, pub Stop, pub Why);
 
 /// Why it was asked no more, once it was.

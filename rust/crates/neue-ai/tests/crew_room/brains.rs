@@ -28,6 +28,8 @@ pub struct Brains {
     pub awake: Mutex<Vec<bool>>,
     /// While it is held, a brain is not read.
     pub gate: Mutex<()>,
+    /// What another hand does as a playbook is about to be saved, the last of them first.
+    pub meanwhile: Mutex<Vec<Box<dyn FnOnce() + Send>>>,
 }
 
 impl Home for Brains {
@@ -63,9 +65,17 @@ impl Home for Brains {
         *held(&self.learning)
     }
 
-    fn save(&self, book: &Playbook) -> Result<(), String> {
+    fn save(&self, was: &Playbook, book: &Playbook) -> Result<bool, String> {
+        let meanwhile = held(&self.meanwhile).pop();
+        if let Some(meanwhile) = meanwhile {
+            meanwhile();
+        }
+        let path = playbook::path(&book.deck_id);
+        if playbook::read(self.files.read(&path).as_deref(), &book.deck_id).as_ref() != Some(was) {
+            return Ok(false);
+        }
         let text = playbook::write(book).map_err(|why| why.what)?;
-        self.files.write(&playbook::path(&book.deck_id), Some(&text))
+        self.files.write(&path, Some(&text)).map(|()| true)
     }
 
     fn batches(&self, _: &AiConnection, _: &Stop) -> Option<Box<dyn Batches>> {
@@ -87,6 +97,7 @@ impl Brains {
             measured: Mutex::default(),
             awake: Mutex::default(),
             gate: Mutex::default(),
+            meanwhile: Mutex::default(),
         })
     }
 

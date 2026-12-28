@@ -439,3 +439,13 @@ lead's line has r78a's mend of the same.
   both apps: each has a test, which fails when the filters are out. The next sync takes its own app's away. The other app's stay until somebody
   deletes them: Kotlin's `.ahead.tmp` under Rust, Rust's `.writing-` under Kotlin.
 - Not played: the disk itself cut (r62-book's), and a restore cut in the middle.
+
+# B1375: what either app left half written (28 December, Rust alone)
+
+- `neue_profile::halves` says by its name what a file is a half of: this app's `x.writing-<process>-<n>.tmp`; Kotlin's `.x.<eight>.ahead.tmp`,
+  `.x.tmp`, `x.tmp` of long ago, and `.guide-`, `.pack-`, `pending-<n>.tmp`, which do not say of what.
+- **As the app opens** (`Backups::opened`, after the first start has kept its copy, on its own thread, the folder held): those a day old, in the
+  folders the app writes. Not in a kept copy, a browser's profile or a seminar's sound; not `x.tmp`, which a person may have named so; and not
+  `.x.tmp` with no `x` beside it, which may be the last that was written (B1082).
+- **With its file, at once** (`DataRoot::remove_file`), there or not; and a folder deleted whole asks `files_and_halves`.
+- Left: what `recovered/cut-off` holds of a deck deleted since stays there, as the person was told where it lies.

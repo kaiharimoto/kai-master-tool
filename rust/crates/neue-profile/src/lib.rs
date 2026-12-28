@@ -51,6 +51,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::SystemTime;
 
+pub mod halves;
 pub mod lexical;
 pub mod lock;
 pub mod names;
@@ -1081,6 +1082,8 @@ pub struct DataRoot {
     /// Where the Kotlin APK's library lies: Android gives an app's databases a folder of their own beside its files. None where it
     /// lies in this one, as on every desk.
     library: Option<Box<DataRoot>>,
+    /// What lay half written in the folders something was deleted from.
+    halves: halves::Seen,
 }
 
 /// A data folder of its own in the temporary folder ([`DataRoot::scratch`]), removed when dropped.
@@ -1185,7 +1188,15 @@ impl DataRoot {
         if real.parent().is_none() || homes.iter().any(holds) {
             return Err(Refusal::Malformed { path: real.text(), why: "it holds more than the app's own files" });
         }
-        Ok(Self { path, real, roots: others, identified: known, taken: true, library: None })
+        Ok(Self {
+            path,
+            real,
+            roots: others,
+            identified: known,
+            taken: true,
+            library: None,
+            halves: halves::Seen::default(),
+        })
     }
 
     /// A data folder at `dir`, a folder inside this system's temporary folder, checked by every rule against the
@@ -1350,7 +1361,15 @@ impl DataRoot {
             Err(error) => return Err(io(&marker, &error)),
         }
         close_to_others(&made_path);
-        Ok(Self { path: made_path, real: made, roots, identified: known, taken: false, library: None })
+        Ok(Self {
+            path: made_path,
+            real: made,
+            roots,
+            identified: known,
+            taken: false,
+            library: None,
+            halves: halves::Seen::default(),
+        })
     }
 
     /// A made-up folder of the Kotlin app's at `dir`, taken over as the switch will take the real one (`docs/rust/R8.md`):
@@ -1368,7 +1387,15 @@ impl DataRoot {
         }
         let known = identities(&roots);
         identified(&real, &known)?;
-        Ok(Self { path: PathBuf::from(real.text()), real, roots, identified: known, taken: true, library: None })
+        Ok(Self {
+            path: PathBuf::from(real.text()),
+            real,
+            roots,
+            identified: known,
+            taken: true,
+            library: None,
+            halves: halves::Seen::default(),
+        })
     }
 
     /// The same for a made-up APK's: `dir` is what the system gives an app, with its files in `files` and its library in `databases`
@@ -1847,10 +1874,14 @@ impl DataRoot {
         Ok(false)
     }
 
-    /// Removes a file inside the folder.
+    /// Removes a file inside the folder, and what an app that was ended left half written of it ([`halves`]), whether or not it is there.
     pub fn remove_file(&self, relative: &str) -> Result<(), Refusal> {
         let path = self.inside(relative)?;
-        fs::remove_file(&path).map_err(|error| io(&path, &error))?;
+        let gone = fs::remove_file(&path);
+        if gone.as_ref().err().is_none_or(|error| error.kind() == io::ErrorKind::NotFound) {
+            self.halves.go_with(&path);
+        }
+        gone.map_err(|error| io(&path, &error))?;
         let _ = names_settled(&path);
         Ok(())
     }
