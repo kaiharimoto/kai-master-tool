@@ -183,3 +183,10 @@
 - **To build with it**: a Mac hands a file over by an event and not by a word after the program's name; Linux' `.desktop` file has no `%f` (reviewer B).
 - **To know**: what an installer registers has a name that is kept for good. An uninstall takes it away again.
 - **Size**: M. **Release**: the Rust app, before many people have it.
+- **28 December, evening**: B1374 is joined in both apps. **B1381 is next**, in Rust alone and after 1.3.8: `AiState::forgets` lets go of the
+  waiting review, those under it and the notes a run began from. Kotlin and Rust put a backup back on a real small disk with nothing torn.
+- **An hour at rest and an hour of use** (Linux, release build, private memory): Kotlin 1.3.7 327 and 758 MB, Rust of 24 December 34 and 69, `5dc23857d`
+  47 and 88. No frame is drawn at rest. The first window takes 4.2, 0.23 and 0.26 s. `slow.sh` is within every bound. The program grew from 90 to
+  119 MB, at least 16 of them the library that runs the Mapper's network.
+- **Not settled**: in use the app's own data went between 50 and 60 MB over the hour and stood at 60 at its end. A run of several hours would say
+  whether it grows. To be read when they run: `windows-letters`, and Kotlin's window on a Mac, which had no machine.
