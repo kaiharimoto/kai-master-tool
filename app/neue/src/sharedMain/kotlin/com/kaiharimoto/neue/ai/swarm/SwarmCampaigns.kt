@@ -747,9 +747,12 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
     internal fun pauseFor(campaign: String, unit: String, draft: String?, connection: String, failure: String): Boolean {
         if (!CampaignDecisions.pauses(failure)) return false
         append(campaign) { n -> CampaignEntry(n, System.currentTimeMillis(), CampaignKinds.REQUEUED, unit = unit, drafts = listOfNotNull(draft), connection = connection, why = "its campaign paused") }
-        append(campaign) { n -> CampaignEntry(n, System.currentTimeMillis(), CampaignKinds.PAUSED, why = "paused: " + CampaignDecisions.why(failure)) }
-        val on = ai.prefs.connections.firstOrNull { it.id == connection }
-        ai.h.neue.note = Note(CampaignDecisions.pausedNote(campaign(campaign)?.name.orEmpty(), on?.let { it.label.ifBlank { it.model } } ?: connection, failure))
+        val said = append(campaign) { n -> CampaignEntry(n, System.currentTimeMillis(), CampaignKinds.PAUSED, why = "paused: " + CampaignDecisions.why(failure)) }
+        // Told once, by the first of the units that ends so.
+        if (log(campaign).lastOrNull { it.n < said.n && (it.kind == CampaignKinds.PAUSED || it.kind == CampaignKinds.RESUMED) }?.kind != CampaignKinds.PAUSED) {
+            val on = ai.prefs.connections.firstOrNull { it.id == connection }
+            ai.h.neue.note = Note(CampaignDecisions.pausedNote(campaign(campaign)?.name.orEmpty(), on?.let { it.label.ifBlank { it.model } } ?: connection, failure))
+        }
         awake()
         return true
     }
