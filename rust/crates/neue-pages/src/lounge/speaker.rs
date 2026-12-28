@@ -19,6 +19,7 @@ use std::time::{Duration, Instant};
 use neue_core::ai::agent_loop::{AgentEvent, BackendEvent, ModelBackend, Thrown, ToolRunner, TurnRequest};
 use neue_core::ai::chat::{self, AiSession, Role, ToolResult, ToolUse};
 use neue_core::ai::compaction;
+use neue_core::ai::held;
 use neue_core::ai::learn_tools;
 use neue_core::ai::playbook::playbook::Playbook;
 use neue_core::ai::providers::providers;
@@ -99,6 +100,8 @@ struct Request {
     back: i64,
     usage: Option<i64>,
     failed: bool,
+    /// Begun on, and paid for, though not a word of it came.
+    lost: bool,
     /// Its clock ended it.
     ended: Arc<AtomicBool>,
 }
@@ -113,6 +116,11 @@ impl Request {
                 self.back = self.back.max(whole);
                 self.usage = usage.as_ref().map(|u| u.read().saturating_add(u.output)).filter(|n| *n > 0);
             }
+            BackendEvent::Lost { usage, whole } => {
+                self.lost = true;
+                self.usage =
+                    usage.as_ref().filter(|_| *whole).map(|u| u.read().saturating_add(u.output)).filter(|n| *n > 0);
+            }
             BackendEvent::Failed { .. } => self.failed = true,
             _ => {}
         }
@@ -122,7 +130,7 @@ impl Request {
 impl Drop for Request {
     fn drop(&mut self) {
         // One a provider turned away before a word of it came has spent nothing.
-        let away = self.failed && self.back == 0 && !self.ended.load(Ordering::SeqCst);
+        let away = self.failed && !self.lost && self.back == 0 && !self.ended.load(Ordering::SeqCst);
         let size = self.sent + self.back / i64::from(compaction::CHARS_PER_TOKEN);
         let spent = self.usage.unwrap_or(if away { 0 } else { size.max(1) });
         self.meter.over.fetch_add(spent, Ordering::SeqCst);
@@ -173,7 +181,7 @@ impl ModelBackend for Counted {
         let sent = i64::from(compaction::estimate(&request.system, &request.history, &request.tools)).max(0);
         self.meter.open.fetch_add(sent, Ordering::SeqCst);
         let (meter, ended) = (self.meter.clone(), self.cut.clone());
-        let mut counted = Request { meter, sent, back: 0, usage: None, failed: false, ended };
+        let mut counted = Request { meter, sent, back: 0, usage: None, failed: false, lost: false, ended };
         self.backend.turn(request, inbox, &mut |event| {
             counted.hears(&event);
             emit(event)
@@ -185,6 +193,13 @@ impl ModelBackend for Counted {
 const SILENT: &str = "the model stopped without an answer";
 const REFUSED: &str = "the provider refused the connection";
 const FAILED: &str = "the provider could not answer";
+const OFF: &str = "Ai was turned off";
+const REMOVED: &str = "the connection it ran on was removed";
+
+/// Whether a session gave no answer because its model may be asked no more, which is no failure of the seat's.
+pub(crate) fn no_more(why: Option<&str>) -> bool {
+    why.is_some_and(|why| [OFF, REMOVED].contains(&why))
+}
 
 /// Ai as the Lounge's rooms may have it, on the person's own connection (`NeueLoungeAi`).
 pub struct Players<'a> {
@@ -503,12 +518,12 @@ impl Desk {
             match event {
                 AgentEvent::Failed { auth, message, .. } => {
                     let silent = message.eq_ignore_ascii_case(&format!("{SILENT}."));
-                    because.set(if *auth {
-                        REFUSED
-                    } else if silent {
-                        SILENT
-                    } else {
-                        FAILED
+                    because.set(match () {
+                        () if message.starts_with(held::AI_OFF) => OFF,
+                        () if message.starts_with(held::REMOVED) => REMOVED,
+                        () if *auth => REFUSED,
+                        () if silent => SILENT,
+                        _ => FAILED,
                     });
                 }
                 // The last thing it says to this cue, never an earlier one's.

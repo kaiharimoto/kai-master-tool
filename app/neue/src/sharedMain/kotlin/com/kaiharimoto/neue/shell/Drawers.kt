@@ -79,13 +79,16 @@ private fun Issues(state: DeckBuilderState, neue: NeueState, event: PrepEvent?) 
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
             RulesPicker(state, neue, event)
-            if (validation.issues.isEmpty()) {
+            val waits = state.unjudged
+            if (waits != null) {
+                EmptyState("$waits.", "The deck is checked once its cards are here.", inset = 24.dp)
+            } else if (validation.issues.isEmpty()) {
                 // Kit §6's empty state: the verdict, then what it was checked against in one line.
                 val words = state.rulesInForce.words()
                 EmptyState("Legal.", "In $words.", inset = 24.dp)
             }
             listOf(IssueSeverity.ERROR to "Not legal", IssueSeverity.WARNING to "Worth a look").forEach { (severity, heading) ->
-                val rows = validation.issues.filter { it.severity == severity }
+                val rows = if (waits != null) emptyList() else validation.issues.filter { it.severity == severity }
                 if (rows.isNotEmpty()) IssueRows(state, neue, rows, severity, heading)
             }
         }

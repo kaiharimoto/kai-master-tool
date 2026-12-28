@@ -15,6 +15,11 @@ on:
       - 'tools/android/update-server.py'
       - 'app/neue/src/androidMain/kotlin/com/kaiharimoto/neue/platform/Download.android.kt'
   workflow_dispatch:
+    inputs:
+      unsaved:
+        description: 'Only the update pressed with work half done (B1092, B790), two emulators and not twenty'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -85,7 +90,7 @@ jobs:
   walk:
     name: Android API ${{ matrix.api }}
     needs: build
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && !inputs.unsaved
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -144,13 +149,11 @@ jobs:
     timeout-minutes: 40
     strategy:
       fail-fast: false
+      # From `mended`, this branch's own build; from `today`, the released one; `always`, where today's was once chosen for every file.
       matrix:
-        api: [26, 28, 29, 30, 31, 33, 34, 35, 36]
-        from: [mended]
-        include:
-          - { api: 29, from: today }
-          - { api: 29, from: always }
-          - { api: 33, from: always }
+        include: >-
+          ${{ fromJSON(inputs.unsaved && '[{"api":34,"from":"today-unsaved"},{"api":34,"from":"mended-unsaved"}]'
+          || '[{"api":26,"from":"mended"},{"api":28,"from":"mended"},{"api":29,"from":"mended"},{"api":30,"from":"mended"},{"api":31,"from":"mended"},{"api":33,"from":"mended"},{"api":34,"from":"mended"},{"api":35,"from":"mended"},{"api":36,"from":"mended"},{"api":29,"from":"today"},{"api":29,"from":"always"},{"api":33,"from":"always"},{"api":34,"from":"today-unsaved"},{"api":34,"from":"mended-unsaved"}]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -160,8 +163,10 @@ jobs:
       - name: Fetch the app people have today
         env:
           GH_TOKEN: ${{ github.token }}
+          # With work unsaved it is the last version before the mend, whatever is out by now.
+          WHICH: ${{ matrix.from == 'today-unsaved' && 'tags/v1.5.12' || 'latest' }}
         run: |
-          gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq '.assets[] | select(.name | endswith(".apk")) | .browser_download_url' | xargs curl -fsSL -o walk/today.apk
+          gh api "repos/$GITHUB_REPOSITORY/releases/$WHICH" --jq '.assets[] | select(.name | endswith(".apk")) | .browser_download_url' | xargs curl -fsSL -o walk/today.apk
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules

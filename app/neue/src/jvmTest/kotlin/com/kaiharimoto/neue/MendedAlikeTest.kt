@@ -92,6 +92,12 @@ class MendedAlikeTest {
             h.ai.session = AiSession("s-mended", mode = AiSession.MODE_DUEL)
             val said = AiHost(h, h.ai).asTheLogSays("Shall I keep ${mine.name}?")
             assertFalse(mine.name in said, said)
+            // Nor does the phone's notification, which stands outside the app; in another conversation it is as it was written.
+            val written = "Shall I keep [[${mine.name}]]?\nOr not."
+            val line = h.ai.host.firstLineOf(written)
+            assertTrue(line.startsWith("Shall I keep") && mine.name !in line, line)
+            h.ai.session = AiSession("s-chat", mode = AiSession.MODE_CHAT)
+            assertEquals("Shall I keep ${mine.name}?", h.ai.host.firstLineOf(written))
         }
     }
 

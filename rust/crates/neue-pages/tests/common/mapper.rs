@@ -106,11 +106,24 @@ pub fn mapper(w: &Window) -> &Mappers {
     w.hands.app.held::<Mappers>().expect("the Mapper was asked for")
 }
 
+/// The Mapper's run as the window has it.
+fn seen(w: &Window) -> String {
+    let Some(m) = w.hands.app.held::<Mappers>() else { return "never asked for".into() };
+    format!("{:?}, {:?}, stopping {}, said {:?}", m.running().map(|r| r.kind), m.progress(), m.stopping(), m.said)
+}
+
 /// The window ticks, as a thread that found something wakes it, until `done`.
 pub fn until(w: &mut Window, what: &str, done: impl Fn(&Window) -> bool) {
     let begun = Instant::now();
+    let mut last = (seen(w), Instant::now());
     while !done(w) {
-        assert!(begun.elapsed() < Duration::from_mins(2), "{what} never came");
+        let now = seen(w);
+        if now != last.0 {
+            last = (now, Instant::now());
+        }
+        // Whether it was slow or stood still.
+        let (saw, since) = (&last.0, last.1.elapsed().as_secs());
+        assert!(begun.elapsed() < Duration::from_mins(2), "{what} never came; for {since} s it was {saw}");
         std::thread::sleep(Duration::from_millis(5));
         w.hands.dispatch(Input::Tick);
     }

@@ -34,7 +34,8 @@ class LabLawTest {
      */
     private fun allowed(f: File): Boolean {
         val p = f.invariantSeparatorsPath
-        return "/ai/lab/" in p || f.name in setOf("NeueHolders.kt", "NeueApp.kt", "SettingsPage.kt") || f.name.startsWith("OperatorLab")
+        // DialogsHaveRoomTest writes a made-up trial, to look at the lab's dialogs.
+        return "/ai/lab/" in p || f.name in setOf("NeueHolders.kt", "NeueApp.kt", "SettingsPage.kt", "DialogsHaveRoomTest.kt") || f.name.startsWith("OperatorLab")
     }
 
     @Test

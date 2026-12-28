@@ -190,7 +190,7 @@ mod aloud {
 
     /// A program that leaves `file` behind once it has run for `seconds`.
     fn leaves(file: &std::path::Path, seconds: &'static str) -> Arc<Aloud> {
-        let script = format!("sleep {seconds}; echo > '{}'", file.display());
+        let script = format!("echo >> '{0}.begun'; sleep {seconds}; echo > '{0}'", file.display());
         Arc::new(Aloud::made_up(move |_, _| Start {
             program: "sh",
             arguments: vec!["-c".to_string(), script.clone()],
@@ -204,10 +204,18 @@ mod aloud {
         let folder = tempfile::tempdir().expect("a folder");
         let file = folder.path().join("ran");
         let aloud = leaves(&file, "0.5");
+        let begun = |n: usize| {
+            let lines = || std::fs::read(folder.path().join("ran.begun")).unwrap_or_default().len();
+            let since = Instant::now();
+            while lines() < n {
+                assert!(since.elapsed() < Duration::from_secs(20), "it never began");
+                thread::sleep(Duration::from_millis(2));
+            }
+        };
         let first = reading(&aloud);
-        thread::sleep(Duration::from_millis(100));
+        begun(1);
         let second = reading(&aloud);
-        thread::sleep(Duration::from_millis(100));
+        begun(2);
         aloud.stop();
         assert!(first.join().is_ok() && second.join().is_ok());
         thread::sleep(Duration::from_millis(700));
@@ -251,7 +259,11 @@ mod aloud {
             hush: Some(hush),
         }));
         let read = reading(&aloud);
-        thread::sleep(Duration::from_millis(200));
+        let since = Instant::now();
+        while std::fs::read(&said).unwrap_or_default().is_empty() {
+            assert!(since.elapsed() < Duration::from_secs(20), "it never spoke");
+            thread::sleep(Duration::from_millis(2));
+        }
         aloud.stop();
         read.join().expect("read");
         assert_eq!(std::fs::read_to_string(said).expect("a file"), "some words\n-S\n");

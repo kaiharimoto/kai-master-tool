@@ -2,6 +2,7 @@ package com.kaiharimoto.mastertool.core.ai.lab
 
 import com.kaiharimoto.mastertool.core.ai.memory.GuideBudget
 import com.kaiharimoto.mastertool.core.ai.Usage
+import com.kaiharimoto.mastertool.core.prep.IsoDate
 import kotlinx.serialization.Serializable
 
 /**
@@ -78,7 +79,7 @@ object LabBudget {
 
     /** [day] with [spent] added, rolled over to [today] when the date changed. */
     fun add(day: Day, today: String, spent: Usage, cents: Double?): Day {
-        val base = if (day.date == today) day else Day(today, allTokens = day.allTokens, allCents = day.allCents)
+        val base = on(day, today)
         return base.copy(
             tokens = base.tokens + tokens(spent), cents = base.cents + (cents ?: 0.0),
             allTokens = base.allTokens + tokens(spent), allCents = base.allCents + (cents ?: 0.0),
@@ -86,7 +87,7 @@ object LabBudget {
     }
 
     /** What a day's record reads as on [today]: its day's spend once the date has passed, the lab's whole spend always. */
-    fun on(day: Day, today: String): Day = if (day.date == today) day else Day(today, allTokens = day.allTokens, allCents = day.allCents)
+    fun on(day: Day, today: String): Day = if (IsoDate.counts(day.date, today)) day else Day(today, allTokens = day.allTokens, allCents = day.allCents)
 
     private fun grouped(n: Long): String = GuideBudget.grouped(n)
 

@@ -1,7 +1,7 @@
 //! What Chessy's room costs a frame with no graphics card, measured and never held to a number a machine might miss:
 //! `cargo test --release -p neue-pages --test chessy_speed -- --ignored --nocapture`.
 
-mod common;
+use neue_pages_common as common;
 
 use std::time::{Duration, Instant};
 

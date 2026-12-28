@@ -1,7 +1,7 @@
 //! Backups and the newer version: one made by itself and by hand, the list of them restored from, and what GitHub's answer
 //! opens, pressed as a window presses them.
 
-mod common;
+use neue_pages_common as common;
 
 use common::window::Window;
 use neue_core::duel::log::DuelHeader;
@@ -351,7 +351,7 @@ fn what_is_shown_is_what_was_restored() {
     let put = |window: &mut Window, text: String| {
         let library = neue_core::kotlinx::constant::<neue_core::stored::generated::WebLibrary>;
         let library = library(Box::leak(text.into_boxed_str()));
-        neue_store::prefs::save_webs(window.hands.app.library.as_ref().expect("a library"), &library).expect("saved");
+        neue_store::prefs::save_webs(window.hands.app.library.as_deref().expect("a library"), &library).expect("saved");
         window.hands.app.with(|webs: &mut Webs, app| *webs = Webs::make(app));
     };
     put(&mut window, webs(&[web("w1", "Lake"), web("w2", "Hill")]));
@@ -384,6 +384,25 @@ fn three(window: &mut Window) {
     window.hands.app.update_settings(|s| s.scale = 2.0);
 }
 
+/// A deck left for a new one and restored meanwhile comes back by Undo as it was restored (B1331).
+#[test]
+fn undo_brings_back_a_deck_as_it_was_restored() {
+    let mut window = desk();
+    window.keep("d1", "Marsh Choir", &[0, 1], None);
+    backups::back_up(&mut window.hands.app);
+    later(60_000);
+    window.keep("d1", "Quiet Harbour", &[2], None);
+    assert!(neue_pages::library::load(&mut window.hands.app, "d1"));
+    window.hands.app.builder.new_deck();
+    backups::ask(&mut window.hands.app);
+    window.settled();
+    window.click("restore:0");
+    assert_eq!(window.deck("d1").entry.name, "Marsh Choir");
+    window.hands.app.builder.undo();
+    neue_pages::library::save_builder(&mut window.hands.app).expect("saved");
+    assert_eq!((window.deck("d1").entry.name, window.deck("d1").entry.deck.main.len()), ("Marsh Choir".into(), 2));
+}
+
 #[test]
 fn the_one_chosen_is_restored_over_a_backup_of_how_things_were() {
     let mut window = desk();
@@ -411,23 +430,74 @@ fn the_one_chosen_is_restored_over_a_backup_of_how_things_were() {
     assert_eq!((window.deck("d1").entry.name.as_str(), window.hands.app.settings().scale), ("Quiet Harbour", 2.0));
 }
 
+/// The deck on the builder is the one restored, unsaved edits or none. The edits stayed there and went over it at the next save,
+/// while it was said to be restored, and no backup had them: they are saved first now, for the one made before.
 #[test]
-fn the_deck_on_the_builder_is_read_again_unless_it_is_being_changed() {
+fn the_deck_on_the_builder_is_the_one_restored_and_its_edits_are_in_the_backup_before() {
     for dirty in [false, true] {
         let mut window = desk();
         backups::back_up(&mut window.hands.app);
         later(60_000);
         window.keep("d1", "Marsh Choir", &[4, 5, 6, 7], None);
         neue_pages::library::load(&mut window.hands.app, "d1");
-        window.hands.app.builder.dirty = dirty;
-        backups::ask(&mut window.hands.app);
-        window.settled();
-        window.click("restore:0");
-        let main = window.hands.app.builder.deck.main.len();
-        assert_eq!(
-            (main, window.hands.app.builder.name.as_str()),
-            if dirty { (4, "Marsh Choir") } else { (3, "Lantern Parade") }
-        );
+        if dirty {
+            window.hands.app.builder.deck.main.pop();
+            window.hands.app.builder.dirty = true;
+        }
+        for (at, len, name) in [(0, 3, "Lantern Parade"), (0, if dirty { 3 } else { 4 }, "Marsh Choir")] {
+            backups::ask(&mut window.hands.app);
+            window.settled();
+            window.click(&format!("restore:{at}"));
+            let builder = &window.hands.app.builder;
+            assert_eq!((builder.deck.main.len(), builder.name.as_str(), builder.dirty), (len, name, false));
+            assert_eq!(window.deck("d1").entry.name, name);
+            later(60_000);
+        }
+    }
+}
+
+/// An edit made while the backup is put back: the restored deck is what stands there, and the edit is a step of Undo.
+#[test]
+fn an_edit_made_while_a_backup_is_put_back_is_a_step_of_undo() {
+    for restored in [true, false] {
+        // On threads of their own, as in the app.
+        let mut window = Window::bare(Form::Desk, (1920, 1080), 1.0);
+        window.hands.app.zone = |_| 0;
+        window.keep("d1", "Lantern Parade", &[0, 0, 1], None);
+        let until = |window: &mut Window, done: &dyn Fn(&Window) -> bool| {
+            for _ in 0..4_000 {
+                backups::follow(&mut window.hands.app);
+                if done(window) {
+                    return;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+            panic!("never: {:?}", window.said());
+        };
+        backups::export(&mut window.hands.app);
+        until(&mut window, &|w| !w.hands.app.asked.is_empty());
+        let asked = window.asked();
+        let [Ask::KeepDocument { bytes, .. }] = &asked[..] else { panic!("{asked:?}") };
+        until(&mut window, &|w| backups::working(&w.hands.app).is_none());
+        // The other is not in the backup: it is not put back, and its edits stay as they are.
+        let id = if restored { "d1" } else { "d9" };
+        window.keep(id, "Marsh Choir", &[4, 5, 6, 7], None);
+        neue_pages::library::load(&mut window.hands.app, id);
+        backups::restore(&mut window.hands.app, "one.nmtbackup".into(), bytes.clone());
+        assert!(backups::restoring(&window.hands.app));
+        window.hands.app.builder.deck.main.pop();
+        window.hands.app.builder.dirty = true;
+        until(&mut window, &|w| !backups::restoring(&w.hands.app));
+        let stands = |w: &Window| {
+            let builder = &w.hands.app.builder;
+            (builder.deck.main.len(), builder.name.clone(), builder.dirty)
+        };
+        assert_eq!(note(&window).contains("Undo brings that back"), restored, "{}", note(&window));
+        if restored {
+            assert_eq!(stands(&window), (3, "Lantern Parade".to_string(), false));
+            window.hands.app.builder.undo();
+        }
+        assert_eq!(stands(&window), (3, "Marsh Choir".to_string(), true));
     }
 }
 
@@ -678,9 +748,20 @@ fn a_newer_version_is_offered_on_the_bar_and_read_before_anything() {
     assert_eq!(window.hands.shell.wakes(&window.hands.app, clock), None);
 }
 
+/// The markdown a release's page is written in is never seen: its words are, their headings in the medium weight (B1086).
+#[test]
+fn the_notes_are_words_under_their_headings() {
+    let mut window = desk();
+    let notes = "## Fixes\n\n**Decks**\n\n- *Undo* brings `it` back.\n- **Two**: more.";
+    updates::offer(&mut window.hands.app, newer("0.5.0", notes));
+    window.settled();
+    let said = "Fixes\n\nDecks\n\n\u{2013} Undo brings it back.\n\u{2013} Two: more.";
+    assert!(window.says(said), "{:?}", window.said());
+}
+
 #[test]
 fn long_notes_scroll_above_a_footer_that_stays() {
-    let notes = (1..=60).map(|n| format!("Line {n} of what changed.")).collect::<Vec<_>>().join("\n");
+    let notes = (1..=60).map(|n| format!("- Line {n} of what changed.")).collect::<Vec<_>>().join("\n");
     for (form, size) in [(Form::Desk, (900, 420)), (PHONE, (360, 420))] {
         let mut window = sized(form, size, 1.0);
         updates::offer(&mut window.hands.app, newer("0.5.0", &notes));
@@ -895,13 +976,83 @@ fn on_a_taken_folder(folder: &std::path::Path, form: Form, size: (i32, i32), den
     let app = &mut window.hands.app;
     app.version = "2.0.0".into();
     app.zone = |_| 0;
-    app.library = Some(neue_store::open(&root).expect("the library"));
+    app.library = Some(neue_store::shelf::Shelf::new(neue_store::open(&root).expect("the library")));
     app.folder = Some(root);
     backups::at_once(app, now);
     backups::opened(app);
     backups::began(app, &began);
     window.settled();
     window
+}
+
+/// A row that holds something this version does not know is never saved over: each start says so, before anything is changed.
+#[test]
+fn what_is_not_kept_is_said_as_the_app_opens() {
+    let newer = r#"{"aLaterBuildsKey":1}"#;
+    let opens = |rows: &[&str], used: bool| {
+        let dir = tempfile::tempdir().expect("a scratch folder");
+        let root = DataRoot::open_taken_at(dir.path()).expect("a made-up one");
+        let library = neue_store::open(&root).expect("a database");
+        for key in rows {
+            neue_store::prefs::upsert(&library, key, newer).expect("written");
+        }
+        drop((library, root));
+        std::fs::create_dir_all(dir.path().join("backups")).expect("made");
+        std::fs::write(dir.path().join("backups/last-version.txt"), b"1.3.3").expect("written");
+        if used {
+            drop(on_a_taken_folder(dir.path(), Form::Desk, (1920, 1080), 1.0));
+        }
+        note(&on_a_taken_folder(dir.path(), Form::Desk, (1920, 1080), 1.0))
+    };
+    let rest = "hold something this version cannot read, as a newer Neue writes it. They are left as they are, and what you change in \
+                them is not kept once Neue closes.";
+    assert_eq!(opens(&["neue.prep"], true), format!("Your events and games {rest}"));
+    let all = opens(&["neue.ui", "neue.webs", "neue.prep"], false);
+    assert!(all.starts_with("This is the new Neue. "), "{all}");
+    assert!(all.ends_with(&format!(" Your settings, webs and events and games {rest}")), "{all}");
+    assert_eq!(opens(&[], true), "");
+}
+
+/// The page Decks leaves a web's decks to Format: told of five decks and shown two, somebody took the other three for lost.
+#[test]
+fn the_first_start_says_which_decks_the_page_does_not_show() {
+    let says = |decks: usize, on_format: &[&str]| {
+        let dir = tempfile::tempdir().expect("a scratch folder");
+        {
+            let library =
+                neue_store::open(&DataRoot::open_taken_at(dir.path()).expect("a made-up one")).expect("a database");
+            for n in 1..=decks {
+                neue_store::decks::save(&library, &format!("d{n}"), "Paper Boats", &Deck::default(), None, "", 5)
+                    .expect("a deck");
+            }
+            // One the web names and nobody has is no deck of theirs.
+            let entries: Vec<String> =
+                on_format.iter().chain(&["gone"]).map(|id| format!(r#"{{"deckId":"{id}"}}"#)).collect();
+            let webs = format!(r#"{{"webs":[{{"id":"w","name":"Spring","entries":[{}]}}]}}"#, entries.join(","));
+            neue_store::prefs::upsert(&library, "neue.webs", &webs).expect("written");
+        }
+        std::fs::create_dir_all(dir.path().join("backups")).expect("made");
+        std::fs::write(dir.path().join("backups/last-version.txt"), b"1.3.3").expect("written");
+        let mut window = on_a_taken_folder(dir.path(), Form::Desk, (1920, 1080), 1.0);
+        let words = note(&window);
+        // The window was made before its library, which it is not in the app.
+        window.hands.app.with(|webs: &mut Webs, app| *webs = Webs::make(app));
+        neue_pages::webs::reread(&mut window.hands.app);
+        window.go(PageId::Decks);
+        let shown = decks - on_format.len();
+        if shown > 0 {
+            let many = if shown == 1 { "1 deck".to_string() } else { format!("{shown} decks") };
+            assert!(window.says(&many), "{many}: {:?}", window.said());
+        }
+        let said =
+            words.strip_prefix("This is the new Neue. ").and_then(|words| words.split_once(" Everything as it was"));
+        said.unwrap_or_else(|| panic!("{words}")).0.to_string()
+    };
+    assert_eq!(says(5, &["d1", "d3", "d4"]), "Your 5 decks are here, 3 of them on Format.");
+    assert_eq!(says(2, &[]), "Your 2 decks are here.");
+    assert_eq!(says(2, &["d1", "d2"]), "Your 2 decks are here, all of them on Format.");
+    assert_eq!((says(1, &["d1"]), says(1, &[])), ("Your deck is here, on Format.".into(), "Your deck is here.".into()));
+    assert_eq!(says(0, &[]), "Your settings are here.");
 }
 
 /// The first start on the Kotlin app's data, what it says, and the way back as a person presses it, at a desk and on a phone.
@@ -924,11 +1075,11 @@ fn what_the_kotlin_app_left_is_kept_said_and_put_back_from_settings() {
 
         let mut window = on_a_taken_folder(dir.path(), form, size, density);
         let words = note(&window);
-        let unread = "One file could not be read and was left as it is, in duel. Everything as it was is kept too, in Settings \u{203a} Backups.";
+        let unread = "One file could not be read and was left as it is, in duel. Everything as it was is kept too, in Settings \u{203a} Data & offline \u{203a} Backups & restore.";
         assert_eq!(words, unread);
 
         neue_store::decks::save(
-            window.hands.app.library.as_ref().expect("it"),
+            window.hands.app.library.as_deref().expect("it"),
             "d1",
             "Changed",
             &Deck::default(),
@@ -958,7 +1109,9 @@ fn what_the_kotlin_app_left_is_kept_said_and_put_back_from_settings() {
         assert!(row(&window).is_some_and(|said| said.contains("only if something is wrong")));
         window.click("settings:backup:before");
         window.click("before:yes");
-        assert!(row(&window).is_some_and(|said| said.contains("the next time Neue opens")));
+        assert!(row(&window).is_some_and(|said| said.contains("the next time this Neue opens")));
+        let first = row(&window).is_some_and(|said| said.contains("open this one once more first"));
+        assert_eq!(first, form == Form::Desk, "an older one is installed over it on a computer alone");
         window.click("settings:backup:not-before");
         assert!(row(&window).is_some_and(|said| said.contains("only if something is wrong")));
         window.click("settings:backup:before");
@@ -967,12 +1120,107 @@ fn what_the_kotlin_app_left_is_kept_said_and_put_back_from_settings() {
 
         let window = on_a_taken_folder(dir.path(), form, size, density);
         let words = note(&window);
-        assert!(words.contains("as they were before the new Neue") && words.contains("backups/replaced"), "{words}");
-        let decks = neue_store::decks::all(window.hands.app.library.as_ref().expect("it")).expect("decks");
+        assert!(
+            words.starts_with("Your decks, settings and files are as Neue 1.3.3 left them, kept on ")
+                && words.contains("backups/replaced"),
+            "{words}"
+        );
+        let decks = neue_store::decks::all(window.hands.app.library.as_deref().expect("it")).expect("decks");
         let mut names: Vec<_> = decks.iter().map(|deck| deck.entry.name.as_str()).collect();
         names.sort_unstable();
         assert_eq!(names, ["Lantern Parade", "Paper Boats"]);
     }
+}
+
+/// B1193: Kotlin, this one, Kotlin, this one. The newest copy is of the second time, and may be the spoilt one: the person says which
+/// goes back, and is told which did.
+#[test]
+fn of_two_copies_the_person_says_which_goes_back() {
+    for (form, size, density) in [(Form::Desk, (1920, 1080), 1.0), (Form::Phone { tall: true }, (1080, 2400), 3.0)] {
+        let dir = tempfile::tempdir().expect("a scratch folder");
+        let last = |version: &str| {
+            std::fs::create_dir_all(dir.path().join("backups")).expect("made");
+            std::fs::write(dir.path().join("backups/last-version.txt"), version).expect("written");
+        };
+        let named = |name: &str| {
+            let library =
+                neue_store::open(&DataRoot::open_taken_at(dir.path()).expect("a made-up one")).expect("a database");
+            neue_store::decks::save(&library, "d1", name, &Deck::default(), None, "", 5).expect("a deck");
+        };
+        named("Lantern Parade");
+        last("1.3.3");
+        drop(on_a_taken_folder(dir.path(), form, size, density));
+        named("Spoilt");
+        last("1.3.7");
+        let mut window = on_a_taken_folder(dir.path(), form, size, density);
+        window.go(PageId::Settings);
+        if form == Form::Desk {
+            window.click("settings:family:3");
+        } else {
+            window.tap("settings:topics");
+            window.tap("settings:family:3");
+        }
+        window.click("settings:topic:11");
+        window.settled();
+        let says = |window: &Window, words: &str| window.said().iter().any(|said| said.contains(words));
+        assert!(says(&window, "2 copies of everything are kept"), "{:?}", window.said());
+        window.click("settings:backup:before");
+        let rows: Vec<(String, String)> = window
+            .hands
+            .app
+            .menu
+            .as_ref()
+            .expect("which")
+            .rows
+            .iter()
+            .map(|r| (r.key.clone(), r.entry.label.clone()))
+            .collect();
+        assert_eq!(rows.len(), 2, "{rows:?}");
+        assert!(rows[0].1.starts_with("Neue 1.3.7 \u{b7} ") && rows[1].1.starts_with("Neue 1.3.3 \u{b7} "), "{rows:?}");
+        let does = window.hands.app.menu.take().expect("which").rows[1].does.clone().expect("a deed");
+        does(&mut window.hands.app);
+        window.settled();
+        assert!(says(&window, "go back to how Neue 1.3.3 left them, kept on "), "{:?}", window.said());
+        window.click("before:yes");
+        assert!(says(&window, "Everything as Neue 1.3.3 left it, kept on "), "the row says which: {:?}", window.said());
+        drop(window);
+
+        let window = on_a_taken_folder(dir.path(), form, size, density);
+        assert!(
+            note(&window).starts_with("Your decks, settings and files are as Neue 1.3.3 left them, kept on "),
+            "{}",
+            note(&window)
+        );
+        let decks = neue_store::decks::all(window.hands.app.library.as_ref().expect("it")).expect("decks");
+        assert_eq!(decks.iter().map(|d| d.entry.name.as_str()).collect::<Vec<_>>(), ["Lantern Parade"]);
+    }
+}
+
+/// Two kept in one minute, by one version, are told apart by their seconds.
+#[test]
+fn two_copies_of_one_minute_do_not_read_the_same() {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    drop(neue_store::open(&DataRoot::open_taken_at(dir.path()).expect("a made-up one")).expect("a database"));
+    std::fs::create_dir_all(dir.path().join("backups")).expect("made");
+    for _ in 0..2 {
+        std::fs::write(dir.path().join("backups/last-version.txt"), "1.3.7").expect("written");
+        drop(on_a_taken_folder(dir.path(), Form::Desk, (1920, 1080), 1.0));
+    }
+    let root = DataRoot::open_taken_at(dir.path()).expect("the same");
+    for (place, at) in start::kept(&root).iter().zip([1_766_716_807, 1_766_716_841]) {
+        let sums = std::fs::File::options().write(true).open(dir.path().join(place).join("sums.txt")).expect("it");
+        sums.set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(at)).expect("set");
+    }
+    drop(root);
+    let mut window = on_a_taken_folder(dir.path(), Form::Desk, (1920, 1080), 1.0);
+    window.go(PageId::Settings);
+    window.click("settings:family:3");
+    window.click("settings:topic:11");
+    window.click("settings:backup:before");
+    let rows: Vec<String> =
+        window.hands.app.menu.as_ref().expect("which").rows.iter().map(|r| r.entry.label.clone()).collect();
+    assert_eq!(rows.len(), 2, "{rows:?}");
+    assert!(rows[0].ends_with(":40:41") && rows[1].ends_with(":40:07"), "{rows:?}");
 }
 
 /// Shuts by turning every byte over, and opens nothing while it refuses: for now, or for good.
@@ -1027,6 +1275,23 @@ fn saved_keys_that_cannot_be_read_are_said_and_begun_anew_by_a_press_alone() {
             assert!(w.hands.app.notes.said().is_some_and(|note| note.words().contains("begun anew")));
         }
     }
+}
+
+/// The pool stood empty without a word before its cards came, as on a first run (B1015).
+#[test]
+fn a_pool_that_has_not_come_yet_says_so() {
+    let mut window = desk();
+    let cards = window.hands.app.builder.cards.cards().to_vec();
+    let empty = || neue_core::search::card_index::CardIndex::build(Vec::new());
+    window.hands.app.builder.renew_pool(empty());
+    window.settled();
+    assert!(window.says("No card pool yet"), "{:?}", window.said());
+    window.hands.app.syncing = true;
+    window.settled();
+    assert!(window.says("Fetching the card pool") && !window.says("No card pool yet"), "{:?}", window.said());
+    window.hands.app.builder.renew_pool(neue_core::search::card_index::CardIndex::build(cards));
+    window.settled();
+    assert!(!window.says("Fetching the card pool") && window.mentions("Search 60 cards"), "{:?}", window.said());
 }
 
 /// B1000: the backup of how things are makes eleven, and the oldest of them was let go of though it was the one going back.
@@ -1219,4 +1484,55 @@ fn the_one_put_back_is_kept_when_the_app_opens_again() {
     let files: Vec<String> = kept(&next).into_iter().map(|entry| entry.file).collect();
     assert_eq!((files.len(), files[0].ends_with(" Weekly.nmtbackup")), (10, true));
     assert_eq!(files.last(), Some(&oldest));
+}
+
+/// B1126: what the disk had refused of a World's desktop as a restore began was written over the one put back, once it took it.
+#[test]
+fn a_desktop_that_was_refused_is_not_written_over_the_one_put_back() {
+    use neue_core::world::desk::app_ref::AppRef;
+    use neue_pages::world::Worlds;
+    thread_local! {
+        static IN_THE_WAY: std::cell::RefCell<Option<std::path::PathBuf>> = const { std::cell::RefCell::new(None) };
+    }
+    // The first thing a restore does after the window's own is a backup, which asks the time: the disk takes files again then.
+    let clears = || {
+        if let Some(at) = IN_THE_WAY.take() {
+            std::fs::remove_dir(at).expect("out of the way");
+        }
+        FIRST
+    };
+    let mut window = Window::bare(Form::Desk, (1920, 1080), 1.0);
+    window.hands.app.version = "0.4.0".into();
+    backups::at_once(&mut window.hands.app, clears);
+    let on = |window: &mut Window, key: &str| {
+        let app = AppRef::parse(key).expect("an app");
+        window.hands.app.with(|w: &mut Worlds, _| w.desk.open(&app));
+    };
+    let world = window.hands.app.with(|w: &mut Worlds, app| {
+        w.create(app, "Lamps", None, "user");
+        w.open.as_ref().expect("a world").id.clone()
+    });
+    on(&mut window, "files");
+    let at = format!("world/{world}/desk.json");
+    let place = window.dir.path().join("data").join(&at);
+    window.hands.app.with(|w: &mut Worlds, _| assert!(w.desk.flush()));
+    let kept = std::fs::read_to_string(&place).expect("a desk");
+    on(&mut window, "terminal");
+    std::fs::remove_file(&place).expect("gone");
+    std::fs::create_dir(&place).expect("in the way");
+    IN_THE_WAY.set(Some(place.clone()));
+    let entries = zipped(&[(at.as_str(), kept.as_str()), ("manifest.json", MANIFEST)]);
+    // Of a damaged file nothing is put back, and what is on the desk is owed still.
+    backups::restore(&mut window.hands.app, "half.nmtbackup".into(), entries[..entries.len() / 2].to_vec());
+    assert!(!note(&window).starts_with("Restored "), "{}", note(&window));
+    assert!(place.is_dir() && neue_pages::world::owes(&window.hands.app), "refused, and not let go of");
+    backups::restore(&mut window.hands.app, "one.nmtbackup".into(), entries);
+    assert!(note(&window).starts_with("Restored "), "{}", note(&window));
+    let open = window
+        .hands
+        .app
+        .with(|w: &mut Worlds, _| w.desk.desk.windows.iter().map(|w| w.app.clone()).collect::<Vec<_>>());
+    assert_eq!(open, ["files"]);
+    window.hands.app.with(|w: &mut Worlds, _| w.desk.flush());
+    assert!(!std::fs::read_to_string(&place).expect("a desk").contains("terminal"));
 }

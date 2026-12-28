@@ -23,6 +23,7 @@ import com.kaiharimoto.mastertool.core.ydk.YdkDocument
 import com.kaiharimoto.mastertool.core.data.StoredDeck
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.Page
+import com.kaiharimoto.neue.duel.DuelHosting
 import com.kaiharimoto.neue.kit.Action
 import com.kaiharimoto.neue.kit.Choice
 import com.kaiharimoto.neue.kit.Form
@@ -85,9 +86,10 @@ internal fun LoungeDialog(h: NeueHolders) {
         // One form (§6.13): the address and its tunnel, a deck to bring, the results, then the lobby itself.
         Form {
             Labelled("The address") {
+                val toShare = lounge.prefs.toShare(remember(lounge.prefs.lan) { DuelHosting.lanAddress() })
                 Row(Modifier.flushStart(), verticalAlignment = Alignment.CenterVertically) {
-                    Words(lounge.prefs.address.ifBlank { "http://localhost:${lounge.prefs.port}" }, Modifier.padding(horizontal = NuGrid.unit), maxLines = 1)
-                    if (lounge.prefs.address.isNotBlank()) Action("Copy", { Platform.copy(lounge.prefs.address) })
+                    Words(toShare ?: "http://localhost:${lounge.prefs.port}", Modifier.padding(horizontal = NuGrid.unit), maxLines = 1)
+                    toShare?.let { Action("Copy", { Platform.copy(it) }) }
                 }
                 lounge.tunnel?.let { Words(it, quiet = true, maxLines = 2) }
             }

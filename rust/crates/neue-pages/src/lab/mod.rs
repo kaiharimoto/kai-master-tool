@@ -144,6 +144,9 @@ fn names(cards: &CardIndex, ids: &[CardId]) -> Vec<String> {
 
 /// `busyNow()`: what else of Ai's is running now: never two at once. Read every round.
 fn busy(app: &mut App) -> Option<String> {
+    if !app.settings().ai.enabled {
+        return Some("Ai is off".to_string());
+    }
     let scores = app.held::<Exams>().is_some_and(Exams::running);
     let crews = app.with(|host: &mut Host, _| {
         let answers = host.talk.run_connection.is_some();
@@ -464,8 +467,13 @@ impl Labs {
     pub fn start(&mut self, app: &mut App, trial: &str) -> Result<(), String> {
         let bench = self.bench()?;
         if self.runs() {
-            let at = self.running().map_or("starting".to_string(), |(trial, run)| format!("{trial}, run {run}"));
-            return Err(format!("A trial is running: {at}. One at a time."));
+            let at = self.running().map(|(trial, run)| format!("{trial}, run {run}"));
+            return Err(if self.job.as_ref().is_some_and(|job| job.halt.stopped()) {
+                let at = at.unwrap_or("a trial".into());
+                format!("Stopping {at}: what it had is still being written. Start again in a moment.")
+            } else {
+                format!("A trial is running: {}. One at a time.", at.unwrap_or("starting".into()))
+            });
         }
         let plan = bench.files.trial(trial).ok_or_else(|| format!("No trial {trial}."))?;
         let snap = bench.files.snapshot(trial).ok_or_else(|| format!("Trial {trial} has no snapshot."))?;

@@ -11,6 +11,7 @@ use neue_core::ai::agent_loop::{AgentEvent, AgentLoop, Thrown, ToolRunner, TurnR
 use neue_core::ai::ai_tools;
 use neue_core::ai::chat::{ChatTurn, Role, ToolResult, ToolUse, Usage};
 use neue_core::ai::evidence::ledger;
+use neue_core::ai::held;
 use neue_core::ai::lab::guide_measures::{self, Against};
 use neue_core::ai::lab::harness_variant::{self, HarnessVariant};
 use neue_core::ai::lab::lab_book::{self, Beside};
@@ -36,6 +37,7 @@ use neue_core::stored::generated::{AiConnection, AiPrefs, LabPrefs};
 use super::bench::Bench;
 use super::files::run_name;
 use super::host::{LabHost, Own};
+use crate::shell::App;
 use crate::study::halt::{Halt, held};
 use crate::study::ways::{Runners, Wanted};
 use crate::tools::{Calls, units};
@@ -155,10 +157,18 @@ impl Walk {
         let (one, two) = if lab_judge::first_of(plan.seed, pair, &plan.arms) == a.0 { (a, b) } else { (b, a) };
         let session = format!("lab-{}-judge-{pair}", plan.id);
         let first = self.verdict(judge, ai, (&one, &two), &session)?;
-        let second = self.verdict(judge, ai, (&two, &one), &session)?;
+        let second = match first.gone {
+            None => self.verdict(judge, ai, (&two, &one), &session)?,
+            Some(_) => Verdict { spent: Usage::default(), ..first.clone() },
+        };
         let spent = first.spent.plus(&second.spent);
         let price = prices::of(&judge.provider, &judge.model).map(|p| prices::cost(p, &spent) * 100.0);
         self.spends(&spent, price);
+        // One asked no more has read nothing: the pair waits, and is never kept as read without a verdict.
+        if let Some(why) = &second.gone {
+            bench.log("refused", &plan.id, &format!("pair {pair}"), &format!("not judged: {why}"));
+            return Ok(());
+        }
         let or_none = |said: &Option<String>| said.clone().unwrap_or_else(|| "none".into());
         let mut all = bench.files.judged(&plan.id);
         let weak = plan.judge_weak();
@@ -174,7 +184,7 @@ impl Walk {
             judge: API.into(),
             weak,
         });
-        if let Err(why) = bench.files.keep(&LabPaths::judged(&plan.id), &all) {
+        if let Err(why) = bench.files.insist(&LabPaths::judged(&plan.id), &all) {
             bench.log("error", &plan.id, "", &format!("the judge's reading was not written: {why}"));
         }
         let said = |v: &Option<String>| v.clone().unwrap_or_else(|| "no verdict".into());
@@ -196,7 +206,7 @@ impl Walk {
         let history = vec![ChatTurn::user(&brief, None, 0, Vec::new())];
         let mut request = TurnRequest::new(lab_judge::INSTRUCTIONS, history, Vec::new());
         request.model.clone_from(&judge.model);
-        let (mut said, mut spent) = (String::new(), Usage::default());
+        let (mut said, mut spent, mut gone) = (String::new(), Usage::default(), None);
         let mut agent = self.agent(1);
         // A judge that cannot be reached says nothing: no verdict.
         if let Ok(model) = self.bench.ways.model(self.wanted(judge, ai, ("lab-judge", session.into()), false)) {
@@ -208,6 +218,7 @@ impl Walk {
                         said = turn.text();
                     }
                     AgentEvent::Done { usage, .. } => spent = usage,
+                    AgentEvent::Failed { message, .. } if held::ends(&message) => gone = Some(message),
                     _ => {}
                 }
                 if self.halt.stopped() { ControlFlow::Break(()) } else { ControlFlow::Continue(()) }
@@ -218,7 +229,7 @@ impl Walk {
             return Err(Halted);
         }
         let won = |key: &str| lab_judge::winner(lab_judge::verdict(&said, key).as_deref(), &first.0, &second.0);
-        Ok(Verdict { teaches: won("teaches"), reads: won("reads"), why: units(&said, 600), spent })
+        Ok(Verdict { teaches: won("teaches"), reads: won("reads"), why: units(&said, 600), spent, gone })
     }
 
     fn wanted(&self, connection: &AiConnection, ai: &AiPrefs, of: (&'static str, String), effort: bool) -> Wanted {
@@ -245,18 +256,21 @@ impl Walk {
     fn spends(&self, usage: &Usage, price: Option<f64>) {
         let (files, today) = (&self.bench.files, self.bench.today());
         let day = lab_budget::add(&files.day(&today), &today, usage, price);
-        if let Err(why) = files.keep(LabPaths::SPEND, &day) {
+        if let Err(why) = files.insist(LabPaths::SPEND, &day) {
             self.bench.log("error", &self.plan.id, "", &format!("the day's spend was not written: {why}"));
         }
     }
 }
 
 /// A judge's reading of one order.
+#[derive(Clone)]
 struct Verdict {
     teaches: Option<String>,
     reads: Option<String>,
     why: String,
     spent: Usage,
+    /// Why it may be asked no more.
+    gone: Option<String>,
 }
 
 struct NoTools;
@@ -358,8 +372,8 @@ impl Run<'_> {
 
     fn save(&self, book: &GuideBook, notes: &str) -> Result<(), String> {
         let files = &self.walk.bench.files;
-        files.write(&format!("{}/book.json", self.dir), &guide_book::write(book).map_err(|why| why.what)?)?;
-        files.write(&format!("{}/notes.md", self.dir), notes)
+        files.insist_text(&format!("{}/book.json", self.dir), &guide_book::write(book).map_err(|why| why.what)?)?;
+        files.insist_text(&format!("{}/notes.md", self.dir), notes)
     }
 
     /// The run itself, `own` and `went` as they are when it ends, whatever ends it.
@@ -469,13 +483,17 @@ impl Run<'_> {
                     went.served = served;
                 }
                 let price = cents(&self.walk.connection, &went.usage, &went.served);
-                if let Some(why) = lab_budget::stop_refusal(&self.before.lab, &went.usage, price) {
+                // What it may spend is asked anew with what else is at work: the person may have lowered it since.
+                let now = |app: &mut App| (super::busy(app), app.settings().lab.clone());
+                let Some((busy, lab)) = self.walk.bench.main.ask(&self.walk.halt, now) else {
+                    return ControlFlow::Break(());
+                };
+                let over = lab_budget::stop_refusal(&lab, &went.usage, price);
+                if let Some(why) = over.or_else(|| (!lab.allowed).then(|| lab_budget::NOT_ALLOWED.to_string())) {
                     return stops(went, BUDGET, why);
                 }
-                match self.walk.bench.main.ask(&self.walk.halt, super::busy) {
-                    None => return ControlFlow::Break(()),
-                    Some(Some(why)) => return stops(went, VOID, why),
-                    Some(None) => {}
+                if let Some(why) = busy {
+                    return stops(went, VOID, why);
                 }
             }
             // The round the first chapter was kept in: how long the run read before it wrote.
@@ -494,7 +512,11 @@ impl Run<'_> {
                 }
                 went.end = if out_of_steps { OUT_OF_STEPS } else { DONE }.into();
             }
-            AgentEvent::Failed { message, .. } => (went.end, went.why) = (FAILED.into(), units(&message, 300)),
+            // Asked no more is not failed: the run is made again when its model may be asked.
+            AgentEvent::Failed { message, .. } => {
+                let end = if held::ends(&message) { VOID } else { FAILED };
+                (went.end, went.why) = (end.into(), units(&message, 300));
+            }
             _ => {}
         }
         ControlFlow::Continue(())
@@ -503,10 +525,12 @@ impl Run<'_> {
     /// `finish(…)`: the record, the transcript, the book and the measures written, and the day's spend counted.
     fn finish(&self, own: &Own, record: &RunRecord) -> Result<(), String> {
         let (files, dir, snap) = (&self.walk.bench.files, &self.dir, &self.walk.snap);
-        files.keep(&format!("{dir}/run.json"), record)?;
-        files.keep(&format!("{dir}/transcript.json"), &own.turns)?;
+        // What it cost first: whatever is refused after it, the money is counted (B1085).
+        self.walk.spends(&record.usage, record.cents);
+        files.insist(&format!("{dir}/run.json"), record)?;
+        files.insist(&format!("{dir}/transcript.json"), &own.turns)?;
         if !files.there(&format!("{dir}/book.json")) {
-            files.write(&format!("{dir}/book.json"), &guide_book::write(&own.book).map_err(|why| why.what)?)?;
+            files.insist_text(&format!("{dir}/book.json"), &guide_book::write(&own.book).map_err(|why| why.what)?)?;
         }
         let book = own_of(snap, &own.book);
         let entries = ai_memory::parse(&own.notes).entries;
@@ -524,8 +548,7 @@ impl Run<'_> {
             text: &text,
         };
         let measures = guide_measures::of(&book, record, against).map_err(|why| why.what)?;
-        files.keep(&format!("{dir}/measures.json"), &measures)?;
-        self.walk.spends(&record.usage, record.cents);
+        files.insist(&format!("{dir}/measures.json"), &measures)?;
         Ok(())
     }
 }

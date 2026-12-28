@@ -1,0 +1,85 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 25 Dec 2026 22:41:56 +0000
+Subject: [PATCH 03/22] A trigger that goes on the chain as its last link
+ resolves is a new link to the referee (B230)
+
+One link before and one after was read as the same link not resolved: the table cleared the new one with nothing done, and the other
+seat was never asked about it. The referee now goes by what was done.
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Sk61mS3JJ3FNqYVk5dA9Nt
+---
+ .../src/duel/matches/match_referee.rs         |  6 +++-
+ rust/crates/neue-core/tests/match_mends.rs    | 30 ++++++++++++++++++-
+ 2 files changed, 34 insertions(+), 2 deletions(-)
+
+diff --git a/rust/crates/neue-core/src/duel/matches/match_referee.rs b/rust/crates/neue-core/src/duel/matches/match_referee.rs
+index dc4499aebb..8d0b7d6920 100644
+--- a/rust/crates/neue-core/src/duel/matches/match_referee.rs
++++ b/rust/crates/neue-core/src/duel/matches/match_referee.rs
+@@ -265,7 +265,11 @@ pub fn after(
+             m.passed_on = (s.window.is_none() && links == links_before && links > 0).then_some(links);
+         }
+         CueKind::Resolve => {
+-            if links > links_before {
++            // By what was done, never by how long the chain is: a trigger may go on as the last link resolves (B230).
++            let made = after.played().get(before.cursor..).unwrap_or_default();
++            let linked = made.iter().rposition(|e| matches!(e.action, DuelAction::ChainAdd(_)));
++            let resolved = made.iter().rposition(|e| e.action == DuelAction::ChainResolve);
++            if links > links_before || (links > 0 && linked > resolved) {
+                 m.passed_on = None;
+             } else if links == links_before && links > 0 {
+                 out.push(Does { seat: Some(seat), actions: Vec::new(), note: Some(RESOLVE_FOR.to_string()) });
+diff --git a/rust/crates/neue-core/tests/match_mends.rs b/rust/crates/neue-core/tests/match_mends.rs
+index 55063e649e..de07337399 100644
+--- a/rust/crates/neue-core/tests/match_mends.rs
++++ b/rust/crates/neue-core/tests/match_mends.rs
+@@ -7,7 +7,7 @@ use neue_core::board::board_card::{CardPosition, DuelPhase};
+ use neue_core::duel::action::{self, DuelAction, Place};
+ use neue_core::duel::log::{DuelGame, DuelHeader, SeatSetup};
+ use neue_core::duel::matches::match_door::MatchDoor;
+-use neue_core::duel::matches::match_referee::MatchRules;
++use neue_core::duel::matches::match_referee::{self, Cued, MatchMemo, MatchRules, Next};
+ use neue_core::duel::matches::match_table::{MatchTable, Reaches};
+ use neue_core::duel::search::ladder::bench;
+ use neue_core::duel::search::search_player::{SearchPlayer, Strength};
+@@ -25,6 +25,7 @@ const COLOSSUS: i32 = 900_000_003;
+ const FLASH: i32 = 900_000_032;
+ const DENIAL: i32 = 900_000_033;
+ const SNARE: i32 = 900_000_039;
++const MILL: i32 = 900_000_044;
+ 
+ /// A table of two at the second turn, which is seat 1's, each seat dealt these five cards.
+ struct Sat {
+@@ -140,3 +141,30 @@ fn the_cards_a_search_chose_are_the_cards_it_sets() {
+     assert_eq!(set, [FLASH, DENIAL, SNARE]);
+     assert_eq!(s.seats[1].monsters.iter().flatten().count(), 0);
+ }
++
++/// B230: a trigger that goes on the chain as its last link resolves is a new link, and the other seat is asked about it.
++#[test]
++fn a_new_link_is_not_taken_for_the_one_that_resolved() {
++    let mut sat = Sat::with([[COLOSSUS; 5], [MILL, SNARE, FLASH, COLOSSUS, COLOSSUS]]);
++    let (mill, flash) = (sat.of(1, MILL, PileKind::Hand), sat.of(1, FLASH, PileKind::Hand));
++    let link =
++        |uid| DuelAction::ChainAdd(action::ChainAdd { seat: 1, uid: Some(uid), note: "".into(), targets: Vec::new() });
++    sat.does(&[link(mill)]);
++    let before = sat.game.clone();
++    let rules = MatchRules::default();
++    let memo = MatchMemo { passed_on: Some(1), turn: 2, ..MatchMemo::default() };
++    let cued = Cued { seat: 1, kind: CueKind::Resolve, moves: 1, failed: None, tokens: 0 };
++    // Nothing done: the table resolves the link.
++    let (_, left) = match_referee::after(&before, &before, &cued, &memo, &rules);
++    assert_eq!(left.len(), 1);
++    // Another card's link, and the same card's again.
++    for next in [flash, mill] {
++        let mut sat = Sat { game: before.clone() };
++        sat.does(&[DuelAction::ChainResolve]);
++        sat.does(&[link(next)]);
++        let (memo, left) = match_referee::after(&before, &sat.game, &cued, &memo, &rules);
++        assert_eq!((memo.passed_on, left), (None, Vec::new()));
++        let asked = match_referee::next(&sat.game, &memo, &rules).expect("a table that holds");
++        assert_eq!(asked, Next::Cue { seat: 0, kind: CueKind::Chain });
++    }
++}

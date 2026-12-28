@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.kaiharimoto.mastertool.core.async.Background
+import com.kaiharimoto.mastertool.core.files.writeWhole
 import com.kaiharimoto.mastertool.core.world.Board
 import com.kaiharimoto.mastertool.core.world.Instruments
 import com.kaiharimoto.mastertool.core.world.JsRuntime
@@ -413,15 +414,7 @@ class Worlds(val dir: File) {
     }
 
     /** [text] in [f], whole or not at all. */
-    private fun put(f: File, text: String) {
-        f.parentFile?.mkdirs()
-        val tmp = File(f.path + ".tmp")
-        tmp.writeText(text)
-        if (!tmp.renameTo(f)) {
-            f.writeText(text)
-            tmp.delete()
-        }
-    }
+    private fun put(f: File, text: String) = f.writeWhole(text)
 
     /** Ai's text, typed in at the person's chosen pace, never longer than a few seconds whatever its length. */
     internal suspend fun typeOut(path: String, text: String) {
@@ -557,22 +550,22 @@ class Worlds(val dir: File) {
         if (refused) showFile(editorPath)
     }
 
-    /** What is typed and not saved written now, without waiting: the app is closing, or going out of sight. */
-    fun flush() {
-        val w = open ?: return
-        val safe = editorPath?.takeIf { edited && !typing }?.let(WorldPaths::safe) ?: return
+    /** What is typed and not saved written now, without waiting: the app is closing, or going out of sight. False where it could not be. */
+    fun flush(): Boolean {
+        val w = open ?: return true
+        val safe = editorPath?.takeIf { edited && !typing }?.let(WorldPaths::safe) ?: return true
         val text = editorText
-        runCatching {
+        return runCatching {
             val slug = WorldApps.slugOfCode(safe)
             val mounted = mountOf(safe)
             when {
                 slug != null -> apps.keep(slug, text)
                 mounted == null -> put(File(filesDir(w), safe), text)
                 mounted.first.writable(mounted.second) && mounted.first.refuse(mounted.second, WorldEvent.YOU) == null -> put(File(mounted.first.dir, mounted.second), text)
-                else -> return
+                else -> return false
             }
             if (editorText == text) edited = false
-        }.onFailure { DiagnosticLog.event("The World's editor was not saved as the app closed: ${it::class.simpleName}") }
+        }.onFailure { DiagnosticLog.event("The World's editor was not saved as the app closed: ${it::class.simpleName}") }.isSuccess
     }
 
     // ---- The person's own hands (the page's buttons and keys) --------------------------------------------------
@@ -710,19 +703,26 @@ class Worlds(val dir: File) {
         val out = StringBuilder()
         val err = StringBuilder()
         var cut = false
-        val ended = withContext(Dispatchers.IO) {
-            WorldPython.run(python, base, listOf(File(support, "boot.py").absolutePath, script), seconds, onLine = { l, isErr ->
-                if (!isErr && l.startsWith(WorldPrelude.SHOW_MARK)) {
-                    show(api, l.removePrefix(WorldPrelude.SHOW_MARK))
-                } else {
-                    if (!isErr) synchronized(whole) { whole.line(l) }
-                    val sink = if (isErr) err else out
-                    synchronized(sink) {
-                        if (sink.length + l.length > MAX_OUTPUT) cut = true else sink.append(l).append('\n')
+        inPython = true
+        // Turned off while its files were laid out: not begun after all.
+        if (!prefs().python) stop()
+        val ended = try {
+            withContext(Dispatchers.IO) {
+                WorldPython.run(python, base, listOf(File(support, "boot.py").absolutePath, script), seconds, onLine = { l, isErr ->
+                    if (!isErr && l.startsWith(WorldPrelude.SHOW_MARK)) {
+                        show(api, l.removePrefix(WorldPrelude.SHOW_MARK))
+                    } else {
+                        if (!isErr) synchronized(whole) { whole.line(l) }
+                        val sink = if (isErr) err else out
+                        synchronized(sink) {
+                            if (sink.length + l.length > MAX_OUTPUT) cut = true else sink.append(l).append('\n')
+                        }
+                        if (!cut) line(if (isErr) TermLine.Kind.ERR else TermLine.Kind.OUT, l)
                     }
-                    if (!cut) line(if (isErr) TermLine.Kind.ERR else TermLine.Kind.OUT, l)
-                }
-            }, stop = { stopAsked })
+                }, stop = { stopAsked })
+            }
+        } finally {
+            inPython = false
         }
         val ok = ended.code == 0
         val why = when {
@@ -809,6 +809,15 @@ class Worlds(val dir: File) {
         skipTyping = true
     }
 
+    /** Whether what runs is Python: it reads and writes whatever the person may. */
+    @Volatile
+    private var inPython = false
+
+    /** Python is allowed on this computer no longer: a run of it ends. */
+    internal fun pythonOff() {
+        if (inPython) stop()
+    }
+
     // ---- Boards -----------------------------------------------------------------------------------------------
 
     /** Pins what a run asked to show: an id that exists replaces its board in place, a new one takes a free slot. */
@@ -893,15 +902,7 @@ class Worlds(val dir: File) {
 
     private suspend fun save(w: World) = io.withLock {
         withContext(Dispatchers.IO) {
-            val d = root(w)
-            d.mkdirs()
-            val tmp = File(d, "world.json.tmp")
-            tmp.writeText(WorldCodec.encode(w))
-            val f = File(d, "world.json")
-            if (!tmp.renameTo(f)) {
-                f.writeText(tmp.readText())
-                tmp.delete()
-            }
+            File(root(w), "world.json").writeWhole(WorldCodec.encode(w))
         }
     }
 

@@ -5,6 +5,7 @@ use super::legality;
 use crate::model::card::{Card, CardId, Format};
 use crate::model::card_identity;
 use crate::model::deck::{Deck, DeckSection};
+use crate::model::unknown_card;
 
 /// `IssueSeverity`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -49,9 +50,13 @@ pub fn copy_limit(card: &Card, format: Format, limits: Option<&dyn BanSource>) -
     limits.map_or_else(|| card.ban_status(format), |l| l.status_of(card)).max_copies().min(3)
 }
 
-/// `DeckEditor.sectionAccepts`: the Side Deck holds anything; the Extra Deck its cards, the Main Deck the rest.
+/// `DeckEditor.sectionAccepts`: the Side Deck holds anything; the Extra Deck its cards, the Main Deck the rest. Of a number the
+/// card list does not know nobody can say: anywhere.
 #[must_use]
 pub fn section_accepts(card: &Card, section: DeckSection) -> bool {
+    if unknown_card::holds(card) {
+        return true;
+    }
     match section {
         DeckSection::Side => true,
         DeckSection::Extra => card.is_extra_deck(),

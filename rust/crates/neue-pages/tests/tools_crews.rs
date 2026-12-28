@@ -1,7 +1,7 @@
 //! What the policy asks of the crews and writes down for them (`AiHost.run`, `dispatch`, `CrewReviews`): under a double that
 //! remembers all it is told, over tools that only say what reached them, so that nothing but the policy is judged here.
 
-mod common;
+use neue_pages_common as common;
 
 use std::sync::{Arc, Mutex};
 use std::task::Poll;
@@ -851,7 +851,7 @@ fn a_call_let_go_of_is_never_run() {
 fn a_deck_claude_changes_is_held_to_its_law() {
     let mut u = real(Double::default()).free();
     let deck = Deck { main: vec![CardId(1), CardId(1), CardId(2)], ..Deck::default() };
-    let library = u.w.hands.app.library.as_ref().expect("a library");
+    let library = u.w.hands.app.library.as_deref().expect("a library");
     neue_store::decks::save(library, "deck-1", "One", &deck, None, "", 1).expect("saved");
     let (index, app) = (cards(), &mut u.w.hands.app);
     app.builder.cards = Arc::new(index);
@@ -887,7 +887,7 @@ fn a_deck_claude_changes_is_held_to_its_law() {
     let (said, ..) = asks(true, "delete_deck", r#"{"deck_id":"deck-1"}"#);
     assert_eq!(said.content, no);
     let there = |u: &Under| {
-        neue_store::decks::by_id(u.w.hands.app.library.as_ref().expect("one"), "deck-1").expect("read").is_some()
+        neue_store::decks::by_id(u.w.hands.app.library.as_deref().expect("one"), "deck-1").expect("read").is_some()
     };
     assert!(there(&u));
 }
@@ -984,7 +984,7 @@ fn proofs_and_predictions_that_say_nothing_are_never_written_over() {
         )
     };
     std::fs::create_dir_all(root.join("evidence")).expect("a folder");
-    let library = u.w.hands.app.library.as_ref().expect("a library");
+    let library = u.w.hands.app.library.as_deref().expect("a library");
     neue_store::decks::save(library, "deck-1", "One", &Deck::default(), None, "", 1).expect("saved");
     u.w.hands.app.builder.deck_id = Some("deck-1".into());
     let (guide, ledger, chances) = (root.join("guides/deck-1.md"), "evidence/deck-1.json", "predictions.json");
@@ -1037,7 +1037,7 @@ fn a_file_that_cannot_be_read_is_not_written_over() {
     std::fs::create_dir_all(root.join("guides")).expect("a folder");
     let (guide, ledger) = ("guides/deck-1.md", "evidence/deck-1.json");
     std::fs::write(root.join(guide), kept).expect("a guide");
-    let library = u.w.hands.app.library.as_ref().expect("a library");
+    let library = u.w.hands.app.library.as_deref().expect("a library");
     neue_store::decks::save(library, "deck-1", "One", &Deck::default(), None, "", 1).expect("saved");
     u.w.hands.app.builder.deck_id = Some("deck-1".into());
     let add = r#"{"scope":"guide","action":"add","text":"Open with the warden."}"#;
@@ -1125,7 +1125,7 @@ fn a_hand_is_counted_from_a_deck_with_a_top() {
 fn a_line_let_go_of_is_not_playing() {
     let mut u = real(Double::default()).free();
     let deck = Deck { main: vec![CardId(1); 12], ..Deck::default() };
-    let library = u.w.hands.app.library.as_ref().expect("a library");
+    let library = u.w.hands.app.library.as_deref().expect("a library");
     neue_store::decks::save(library, "deck-open", "One", &deck, None, "", 1).expect("saved");
     u.w.hands.app.builder.cards = Arc::new(cards());
     let said = u.panel("duel_setup", r#"{"deck_id":"deck-open","solo":true}"#);
@@ -1746,7 +1746,7 @@ fn a_world_is_judged_by_its_own_log_and_by_its_own_name() {
 fn dealt() -> Under {
     let mut u = real(Double::default()).free();
     let deck = Deck { main: vec![CardId(1); 12], ..Deck::default() };
-    let library = u.w.hands.app.library.as_ref().expect("a library");
+    let library = u.w.hands.app.library.as_deref().expect("a library");
     neue_store::decks::save(library, "deck-open", "One", &deck, None, "", 1).expect("saved");
     u.w.hands.app.builder.cards = Arc::new(cards());
     let said = u.panel("duel_setup", r#"{"deck_id":"deck-open","solo":true}"#);

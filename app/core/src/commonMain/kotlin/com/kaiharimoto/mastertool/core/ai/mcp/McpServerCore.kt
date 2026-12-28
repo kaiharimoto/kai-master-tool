@@ -1,6 +1,7 @@
 package com.kaiharimoto.mastertool.core.ai.mcp
 
 import com.kaiharimoto.mastertool.core.ai.Compaction
+import com.kaiharimoto.mastertool.core.ai.KeptNumbers
 import com.kaiharimoto.mastertool.core.ai.Part
 import com.kaiharimoto.mastertool.core.ai.ToolSpec
 import kotlinx.serialization.json.Json
@@ -188,6 +189,7 @@ class McpServerCore(
                     ?: return error(id, INVALID_PARAMS, "tools/call needs a name")
                 if (tools().none { it.name == name }) return error(id, INVALID_PARAMS, "No tool named $name")
                 val args = params["arguments"] as? JsonObject ?: JsonObject(emptyMap())
+                KeptNumbers.refusal(args)?.let { return error(id, INVALID_PARAMS, it) }
                 val answer = call(Part.ToolUse("mcp-${nextCall++}", name, args))
                 result(id, buildJsonObject {
                     putJsonArray("content") {

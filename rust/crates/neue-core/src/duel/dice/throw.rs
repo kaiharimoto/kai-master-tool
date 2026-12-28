@@ -7,6 +7,7 @@ use std::f64::consts::PI;
 
 use super::math::{Quat, V3};
 use super::sim::{ARENA_D, ARENA_W};
+use crate::everywhere::{cos, sin};
 use crate::kotlin::random::Random;
 use crate::kotlinx_class;
 
@@ -151,15 +152,15 @@ pub(crate) fn slowed(velocity: V3) -> V3 {
 
 /// `randomTurn(r)`: a turn chosen evenly among all turns (Shoemake's).
 ///
-/// Its `sin` and `cos` are the platform's, which no standard rounds correctly; the turn is rounded to five places
-/// before it is written, so a last-place difference between two libraries reaches the log only at a rounding edge.
+/// Its `sin` and `cos` are the same on every system, and may differ from Kotlin's in the last place; the turn is rounded to
+/// five places before it is written, so that reaches the log only at a rounding edge.
 pub(crate) fn random_turn(r: &mut Random) -> Quat {
     let u1 = r.next_double();
     let u2 = r.next_double() * 2.0 * PI;
     let u3 = r.next_double() * 2.0 * PI;
     let a = (1.0 - u1).sqrt();
     let b = u1.sqrt();
-    Quat { w: a * u2.sin(), x: a * u2.cos(), y: b * u3.sin(), z: b * u3.cos() }.normalized()
+    Quat { w: a * sin(u2), x: a * cos(u2), y: b * sin(u3), z: b * cos(u3) }.normalized()
 }
 
 fn clamp_into(p: V3) -> V3 {

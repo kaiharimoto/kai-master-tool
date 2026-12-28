@@ -286,7 +286,13 @@ fn the_shell_beside_a_program_goes_with_it() {
     };
     let mut lines = programs::lines(&launch(&one.program, &[]), true, &Stop::new());
     eventually("begun", || one.at("pid").exists());
-    let ids = beside().expect("the shell beside it");
+    // It stands there a moment after the program does.
+    let mut ids = None;
+    eventually("the shell beside it", || {
+        ids = beside();
+        ids.is_some()
+    });
+    let ids = ids.expect("seen");
     assert_eq!(ids[0], ids[1], "a group of its own");
     assert!(lines.say("go\n".into()));
     assert_eq!(all(&mut lines).0, ["done"]);
@@ -341,7 +347,10 @@ fn a_stop_while_the_login_shell_is_asked_is_answered_at_once() {
     use std::os::unix::fs::PermissionsExt;
     let folder = tempfile::tempdir().expect("a folder");
     let shell = folder.path().join("shell");
-    fs::write(&shell, "#!/bin/sh\nsleep 100\n").expect("written");
+    // By another process: a file this one holds open to write as another test starts a program cannot be run then.
+    let written =
+        std::process::Command::new("sh").args(["-c", "printf '#!/bin/sh\nsleep 100\n' > \"$0\""]).arg(&shell).status();
+    assert!(written.expect("a shell").success());
     fs::set_permissions(&shell, fs::Permissions::from_mode(0o755)).expect("set");
     let ran = std::process::Command::new(std::env::current_exe().expect("this test"))
         .args(["--exact", "an_app_whose_login_shell_is_silent", "--ignored"])

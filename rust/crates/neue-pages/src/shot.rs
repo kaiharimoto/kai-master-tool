@@ -766,6 +766,7 @@ fn words(kit: &Kit, said: &Said, at: At) -> Node {
         caret: None,
         chosen: None,
         field: false,
+        least: None,
         spans: Vec::new(),
     });
     let line = line.outside(vec![Modifier::Width(kit.px(at.2)), Modifier::Height(kit.px(said.size * 1.3))]);

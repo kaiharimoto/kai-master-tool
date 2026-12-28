@@ -4,6 +4,8 @@
 //! over (`DeckReorder`, the targets staying still), and a deck card let go over the pool leaves the deck. The edit is
 //! made once, on release, through the builder's own edits, and refused if the deck changed under it.
 
+use std::borrow::Cow;
+
 use neue_core::deck::deck_groups_codec::StoredGroups;
 use neue_core::deck::group_drafts::GroupDraft;
 use neue_core::input::carry_offset;
@@ -225,7 +227,7 @@ impl Carry {
             );
             self.mark =
                 grid.places.band_keys.is_none().then(|| grid_drop_resolver::anchor(&items, point.1, tolerance, index));
-            let accepted = state.cards.by_id(self.card).is_some_and(|card| state.can_drop(card, self.from, section));
+            let accepted = state.card_of(self.card).is_some_and(|card| state.can_drop(&card, self.from, section));
             return Some(Landing { section: Some(section), index, accepted });
         }
         if let Some(session) = &mut self.session {
@@ -274,7 +276,7 @@ impl Carry {
         }
         let Some((by, after)) = self.mark else { return format!("{name} \u{b7} Original position") };
         let beside = usize::try_from(by).ok().and_then(|by| state.deck.section(section).get(by));
-        let Some(card) = beside.and_then(|id| state.cards.by_id(*id)) else {
+        let Some(card) = beside.and_then(|id| state.card_of(*id)) else {
             return format!("Drop into the {name} deck");
         };
         if grouped {
@@ -297,9 +299,12 @@ impl Carry {
 
     /// `drop`: let go, and the edit the landing promised made; whether the deck or its groups changed.
     pub fn drop(self, state: &mut BuilderState) -> bool {
-        let valid = before(state) == self.before;
+        let (now, was) = (before(state), &self.before);
+        // A new deck is given its place in the library by its first save, which may come with a card in the air: the same deck (B580).
+        let same = now.0 == was.0 || was.0.is_none();
+        let valid = same && (&now.1, &now.2, &now.3, now.4) == (&was.1, &was.2, &was.3, was.4);
         let Some(landed) = self.hover.filter(|l| valid && l.accepted) else { return false };
-        let Some(card) = state.cards.by_id(self.card).cloned() else { return false };
+        let Some(card) = state.card_of(self.card).map(Cow::into_owned) else { return false };
         let target = landed.section;
         if target.is_some() && target == self.from {
             return match self.preview {

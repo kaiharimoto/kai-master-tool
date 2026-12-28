@@ -139,30 +139,33 @@ actual object Platform {
 
     /** A file of the app's, handed to whatever opens it, through the app's FileProvider. */
     actual fun open(file: File) {
+        openNow(file)
+    }
+
+    actual suspend fun opens(file: File): Boolean = withContext(Dispatchers.Main) { openNow(file) }
+
+    private fun openNow(file: File): Boolean {
         // A folder of the app's own data is shown in the system's Files app, lent read only (I.2, `DataFolderProvider`).
-        if (file.isDirectory) {
-            openFolder(file)
-            return
-        }
-        runCatching {
+        if (file.isDirectory) return openFolder(file)
+        return runCatching {
             val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
             val intent = Intent(Intent.ACTION_VIEW)
                 .setDataAndType(uri, context.contentResolver.getType(uri) ?: "*/*")
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
             context.startActivity(Intent.createChooser(intent, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        }
+        }.isSuccess
     }
 
-    /** [dir] in the Files app: the data folder's root, or a folder inside it as a document of the lent tree. */
-    private fun openFolder(dir: File) {
+    /** [dir] in the Files app: the data folder's root, or a folder inside it as a document of the lent tree; whether it was. */
+    private fun openFolder(dir: File): Boolean {
         val base = dataDir.canonicalFile
         val path = dir.canonicalFile
         val rel = when {
             path == base -> ""
             path.path.startsWith(base.path + File.separator) -> path.path.removePrefix(base.path + File.separator).replace(File.separatorChar, '/')
-            else -> return
+            else -> return false
         }
-        if (!DataTree.visible(rel)) return
+        if (!DataTree.visible(rel)) return false
         val authority = "${context.packageName}.data"
         val intents = listOf(
             Intent(Intent.ACTION_VIEW).setDataAndType(DocumentsContract.buildDocumentUri(authority, DataTree.idOf(rel)), DocumentsContract.Document.MIME_TYPE_DIR),
@@ -172,8 +175,9 @@ actual object Platform {
             val opened = runCatching {
                 context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION))
             }.isSuccess
-            if (opened) return
+            if (opened) return true
         }
+        return false
     }
 
     actual fun copy(text: String) {

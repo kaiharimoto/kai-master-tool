@@ -1,7 +1,7 @@
 //! The builder left by a key with the pointer over a card, or a card in the air: what its hands were doing is put down with
 //! it, as Compose's own gestures end when what they are on goes.
 
-mod common;
+use neue_pages_common as common;
 
 use common::window::Window;
 use neue_core::model::deck::Deck;

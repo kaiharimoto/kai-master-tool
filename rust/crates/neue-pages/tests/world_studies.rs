@@ -1,7 +1,7 @@
 //! Instruments as a window works it: a study chosen, its form filled in by hand, by its menus and by the deck's groups, run off
 //! the frame's thread, answered under the form, stopped, and its pages and last runs opened.
 
-mod common;
+use neue_pages_common as common;
 
 use std::time::{Duration, Instant};
 

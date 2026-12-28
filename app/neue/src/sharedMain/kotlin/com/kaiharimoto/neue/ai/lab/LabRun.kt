@@ -5,6 +5,7 @@ import com.kaiharimoto.mastertool.core.ai.AgentLoop
 import com.kaiharimoto.mastertool.core.ai.AiTools
 import com.kaiharimoto.mastertool.core.ai.ChatTurn
 import com.kaiharimoto.mastertool.core.ai.Compaction
+import com.kaiharimoto.mastertool.core.ai.HeldBackend
 import com.kaiharimoto.mastertool.core.ai.ModelBackend
 import com.kaiharimoto.mastertool.core.ai.Part
 import com.kaiharimoto.mastertool.core.ai.Role
@@ -20,7 +21,6 @@ import com.kaiharimoto.mastertool.core.ai.lab.LabFacts
 import com.kaiharimoto.mastertool.core.ai.lab.LabHistory
 import com.kaiharimoto.mastertool.core.ai.lab.LabWire
 import com.kaiharimoto.mastertool.core.ai.lab.LabJudge
-import com.kaiharimoto.mastertool.core.ai.lab.LabPrefs
 import com.kaiharimoto.mastertool.core.ai.lab.LabPrompt
 import com.kaiharimoto.mastertool.core.ai.lab.LabSnapshot
 import com.kaiharimoto.mastertool.core.ai.lab.LabTools
@@ -47,11 +47,10 @@ internal class LabRun(
     private val snap: LabSnapshot,
     private val variant: HarnessVariant,
     private val connection: AiConnection,
-    private val prefs: LabPrefs,
     private val pair: Int,
     private val seq: Int,
     /** Writes the run's book and notes to its folder as they change. */
-    private val save: (GuideBook, String) -> Unit,
+    private val save: suspend (GuideBook, String) -> Unit,
     /** Why the run must stop now because something else of Ai's started, or null. */
     private val stillAlone: () -> String?,
     /** A backend for the connection: `newBackend` in the app, a scripted model in a test. */
@@ -119,7 +118,9 @@ internal class LabRun(
                                 usage += e.usage
                                 rounds++
                                 if (e.served.isNotBlank()) served = e.served
-                                LabBudget.stopRefusal(prefs, usage, cents(usage, served))?.let { throw Stop(RunRecord.BUDGET, it) }
+                                // What it may spend is read anew: the person may have lowered it since, or allowed no more trials (B1336).
+                                val now = h.neue.prefs.lab
+                                (LabBudget.stopRefusal(now, usage, cents(usage, served)) ?: LabBudget.NOT_ALLOWED.takeIf { !now.allowed })?.let { throw Stop(RunRecord.BUDGET, it) }
                                 stillAlone()?.let { throw Stop(RunRecord.VOID, it) }
                             }
                             // The round the first chapter was kept in: how long the run read before it wrote.
@@ -131,7 +132,8 @@ internal class LabRun(
                                 end = if (e.outOfSteps) RunRecord.OUT_OF_STEPS else RunRecord.DONE
                             }
                             is AgentEvent.Failed -> {
-                                end = RunRecord.FAILED
+                                // Asked no more is not failed: the run is made again when its model may be asked.
+                                end = if (HeldBackend.ends(e.message)) RunRecord.VOID else RunRecord.FAILED
                                 why = e.message.take(300)
                             }
                             else -> Unit
@@ -195,6 +197,7 @@ internal class LabRun(
             val model = make(judge, false)
             var said = ""
             var spent = Usage()
+            var gone: String? = null
             try {
                 AgentLoop(model, ToolRunner { c -> Part.ToolResult(c.id, c.name, "No tools here.", isError = true) }, maxSteps = 1, now = System::currentTimeMillis)
                     .run(TurnRequest(LabJudge.INSTRUCTIONS, listOf(ChatTurn.user(LabJudge.brief(snap.deck, first.second, second.second))), emptyList(), judge.model))
@@ -203,6 +206,7 @@ internal class LabRun(
                         when (e) {
                             is AgentEvent.Appended -> if (e.turn.role == Role.ASSISTANT && e.turn.text.isNotBlank()) said = e.turn.text
                             is AgentEvent.Done -> spent = e.usage
+                            is AgentEvent.Failed -> if (HeldBackend.ends(e.message)) gone = e.message
                             else -> Unit
                         }
                     }
@@ -214,10 +218,11 @@ internal class LabRun(
                 LabJudge.winner(LabJudge.verdict(said, "reads"), first.first, second.first),
                 said.take(600),
                 spent,
+                gone,
             )
         }
 
-        /** A judge's reading of one order: the arm that teaches better and the one that reads better (or "tie"; null: unsaid). */
-        class JudgeAnswer(val teaches: String?, val reads: String?, val why: String, val usage: Usage)
+        /** A judge's reading of one order: the arm that teaches better and the one that reads better (or "tie"; null: unsaid). [gone]: why it may be asked no more. */
+        data class JudgeAnswer(val teaches: String?, val reads: String?, val why: String, val usage: Usage, val gone: String? = null)
     }
 }

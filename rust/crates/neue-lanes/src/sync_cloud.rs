@@ -42,7 +42,7 @@ impl Http for Scripted {
 fn http(input: &Value, of: impl FnOnce(&Scripted) -> Result<Value, SyncError>) -> Value {
     let answer = |a: &Value| {
         let status = i32::try_from(a[0].as_i64()?).expect("a status");
-        Some(Answer { status, body: bytes(a[1].as_str().expect("a body")) })
+        Some(Answer { status, body: bytes(a[1].as_str().expect("a body")), retry_after: None })
     };
     let http = Scripted { answers: list(input, "answers").iter().map(answer).collect(), asked: RefCell::default() };
     let end = outcome(of(&http));
@@ -126,7 +126,11 @@ fn answered(input: &Value) -> Value {
             json!(list(input, "codes").iter().map(|c| outcome(Ok(json!(of(c))))).collect::<Vec<_>>())
         }
         "drive" => http(input, |h| {
-            let token = || maybe(input, "token").map(str::to_string).ok_or_else(|| SyncError::said("Sign in again."));
+            let token = |refused: Option<&str>| {
+                let held = maybe(input, "token");
+                let fresh = maybe(input, "fresh").filter(|_| refused == held);
+                fresh.or(held).map(str::to_string).ok_or_else(|| SyncError::said("Sign in again."))
+            };
             let store = GoogleDriveStore::new(h, &token, text(input, "account"));
             Ok(each(input, &store, &|_| store.device_stamps().map(|s| json!(s))))
         }),
@@ -135,6 +139,9 @@ fn answered(input: &Value) -> Value {
             let store = WebDavStore::new(h, of("url"), of("user"), of("password"), "Cloud");
             Ok(each(input, &store, &|_| store.test().map(|()| Value::Null)))
         }),
+        "waits" => {
+            json!(list(input, "of").iter().map(|t| web_dav_store::wait_ms(t.as_str())).collect::<Vec<_>>())
+        }
         "presets" => json!([web_dav_store::ROOT, web_dav_store::PRESETS]),
         other => panic!("no such question: {other}"),
     })

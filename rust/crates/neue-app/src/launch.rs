@@ -13,6 +13,7 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::OnceLock;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use neue_core::edition::{self, Edition};
 use neue_core::operator::{operator_log, unattended};
@@ -91,22 +92,35 @@ fn run(program: &str, args: &[&str]) -> Result<String, String> {
     Err(format!("{program} said: {said}"))
 }
 
-/// A script begun by the system's own shell, hearing nothing and heard by nobody, and not ended with this program. Windows' is
-/// named without its folder, which it is begun in: a folder's name may hold what its shell reads as its own.
+/// A script begun by the system's own shell, hearing nothing and heard by nobody, and not ended with this program.
 fn begin(script: &Path) -> Result<(), String> {
-    let (Some(folder), Some(name)) = (script.parent(), script.file_name()) else {
-        return Err("the script has no place".into());
-    };
-    let mut command = if HERE == Os::Windows { Command::new("cmd") } else { Command::new("/usr/bin/nohup") };
-    if HERE == Os::Windows {
-        command.arg("/c").arg(Path::new(".").join(name)).current_dir(folder);
+    let mut command = if HERE == Os::Windows {
+        let path = script.to_str().ok_or("the script's place has a name that cannot be written")?;
+        let ([shell, words @ ..], folder) = unattended::windows_begins(path);
+        let mut command = Command::new(shell);
+        command.args(words);
+        folder.map(|folder| command.current_dir(folder));
+        command
     } else {
+        let mut command = Command::new("/usr/bin/nohup");
         command.arg("/bin/sh").arg(script);
-    }
+        command
+    };
     command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
     #[cfg(windows)]
     std::os::windows::process::CommandExt::creation_flags(&mut command, 0x0800_0000); // No console window of its own.
-    command.spawn().map(|_| ()).map_err(|why| format!("the script could not be started: {why}"))
+    command.spawn().map_err(|why| format!("the script could not be started: {why}"))?;
+    WAITS.store(true, Ordering::SeqCst);
+    Ok(())
+}
+
+/// Whether a script has been begun that waits for this program to go.
+static WAITS: AtomicBool = AtomicBool::new(false);
+
+/// Whether a script waits for this program to go, and starts the app itself when it has done its work (Kotlin's `OneHandOver`). The
+/// app started again beside it would open in the middle of the installer's work.
+pub fn a_script_waits() -> bool {
+    WAITS.load(Ordering::SeqCst)
 }
 
 /// A folder a variable names, whole.
@@ -126,18 +140,15 @@ fn local(at: i64) -> String {
     format!("{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}", of_day / 3_600, of_day / 60 % 60, of_day % 60)
 }
 
-/// `text` as Windows' own programs read any letter: UTF-16, its mark first. Kotlin writes the script's in UTF-8, which the script
-/// host reads by the computer's old code page, so that a folder with an accent in its name is another.
+/// `Unattended.vbsFile`: `text` as Windows' own programs read any letter, UTF-16, its mark first. UTF-8 the script host reads by the
+/// computer's old code page, so that a folder with an accent in its name is another.
 fn wide(text: &str) -> Vec<u8> {
     [0xff, 0xfe].into_iter().chain(text.encode_utf16().flat_map(u16::to_le_bytes)).collect()
 }
 
-/// `script` for Windows' shell: its lines ended as that shell ends them, and read as UTF-8, which Kotlin's leaves to the
-/// computer's old code page. It goes to the system's own folder first: a program it names is looked for where it stands, and that
-/// is where they are.
+/// `Unattended.cmdFile`: `script` for Windows' shell, its lines ended as that shell ends them.
 fn cmd(script: &str) -> Vec<u8> {
-    const FIRST: &str = "@echo off\ncd /d \"%SystemRoot%\\System32\"\nchcp 65001 >nul\n";
-    script.replacen("@echo off\n", FIRST, 1).replace('\n', "\r\n").into_bytes()
+    script.replace('\n', "\r\n").into_bytes()
 }
 
 fn xml(text: &str) -> String {

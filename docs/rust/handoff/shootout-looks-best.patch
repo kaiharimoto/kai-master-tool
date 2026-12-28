@@ -1,0 +1,80 @@
+No. 118 of docs/IMPROVEMENTS.md, its first half: Shootout says which card looks best before anything is called, and that it is a guess.
+Written on 26 December 2026 as the first feature after the switch, on a copy (docs/rust/start/proof.md, "The day of the switch, walked"). Every
+check a change asks for was green there. It goes on after `switched.sh`, once kai has picked it. It holds no kept answers, which are written then:
+
+  cargo xtask parity --write --lane shootout-results,shootout-words      (first two cases "guess/1" and "guess/10" at the end of
+      fixtures/parity/shootout-words.json: {"name":"guess/10","input":{"op":"guess","name":"Made-up Lantern","hands":10},"expect":null})
+  NEUE_ANSWERS_WRITE=1 cargo test -p neue-pages --test webs_shots --test shootout_asked      (first the states "results-early" and
+      "results-early-phone" in fixtures/ui/shootout/shots.json: as "results" and "results-phone", alone, with --shootout-answers=10)
+
+Left out: the swipe's hint on a phone, and the arrows between two hands that stand one above the other.
+
+diff --git a/rust/crates/neue-core/src/shootout/bench/shootout_results.rs b/rust/crates/neue-core/src/shootout/bench/shootout_results.rs
+index 9f2302badf..cda6db0516 100644
+--- a/rust/crates/neue-core/src/shootout/bench/shootout_results.rs
++++ b/rust/crates/neue-core/src/shootout/bench/shootout_results.rs
+@@ -203,6 +203,15 @@ impl ShootoutResults {
+         out
+     }
+ 
++    /// The card whose worth in the opening hand is the highest where a hand has shown it, and above zero; none before that. A guess
++    /// until [`Self::calls`] has it.
++    #[must_use]
++    pub fn looks_best(&self) -> Option<i32> {
++        let seen = self.cards.iter().flat_map(|row| row.cells.iter().map(move |(_, cell)| (row.card, cell)));
++        let above = seen.filter(|(_, cell)| cell.trials > 0 && cell.estimate.value > 0.0);
++        above.max_by(|(_, a), (_, b)| a.estimate.value.total_cmp(&b.estimate.value)).map(|(card, _)| card)
++    }
++
+     /// `roll()`: in the first pair of strata dealt both ways.
+     #[must_use]
+     pub fn roll(&self) -> Option<Roll> {
+diff --git a/rust/crates/neue-core/src/shootout/bench/shootout_words.rs b/rust/crates/neue-core/src/shootout/bench/shootout_words.rs
+index 288a2db7bb..670031e98b 100644
+--- a/rust/crates/neue-core/src/shootout/bench/shootout_words.rs
++++ b/rust/crates/neue-core/src/shootout/bench/shootout_words.rs
+@@ -197,6 +197,12 @@ pub fn too_early(settled: &Settled, more: Option<i32>) -> String {
+     )
+ }
+ 
++/// What the hands say before they call anything: `name` as the card that looks best after `judged` hands, said as the guess it is.
++#[must_use]
++pub fn guess(name: &str, judged: usize) -> String {
++    format!("{name} looks best so far. After {} that is a guess.", hands(judged))
++}
++
+ /// `roundHands(n)`: to the nearest 10 past 20, the nearest 50 past 200.
+ #[must_use]
+ pub fn round_hands(n: i32) -> i32 {
+diff --git a/rust/crates/neue-lanes/src/shootout_bench.rs b/rust/crates/neue-lanes/src/shootout_bench.rs
+index 6de6ef4640..0098bbbdc9 100644
+--- a/rust/crates/neue-lanes/src/shootout_bench.rs
++++ b/rust/crates/neue-lanes/src/shootout_bench.rs
+@@ -943,6 +943,7 @@ fn said(
+             |s| later(r, s, against),
+         ),
+         "described": shootout_results_words::describe(r, "Made-up Deck", against, &name),
++        "looksBest": r.looks_best(),
+         "patternWords": shootout_patterns::describe(&r.patterns, &r.plans, &r.strata, b.alone(), against),
+         "whatIf": what_if,
+         "writeUp": write_up,
+@@ -1262,6 +1263,7 @@ pub fn shootout_words(input: &Value) -> Value {
+             let s = Settled { known, of: 24, half_width: 5.0, enough: known >= 21 };
+             json!({ "words": shootout_words::too_early(&s, optional_int(input, "more")), "said": s.to_text() })
+         }
++        "guess" => json!(shootout_words::guess(text(input, "name"), size(input, "hands"))),
+         "check" => {
+             let k = Check {
+                 stratum: Stratum::G1First,
+diff --git a/rust/crates/neue-pages/src/pages/shootout/results.rs b/rust/crates/neue-pages/src/pages/shootout/results.rs
+index e8276f6897..a8dd09cb00 100644
+--- a/rust/crates/neue-pages/src/pages/shootout/results.rs
++++ b/rust/crates/neue-pages/src/pages/shootout/results.rs
+@@ -214,6 +214,7 @@ impl Sheet<'_> {
+         let write = self.act_unless("Write into the guide", OPENS, WRITE_UP, why.is_some(), why);
+         let mut page = vec![self.row(12.0, vec![self.kit.section("So far"), write])];
+         if calls.is_empty() {
++            page.extend(r.looks_best().map(|card| self.words(&words::guess(&self.numbered(card), r.fitted))));
+             page.push(self.words(&words::too_early(&r.settled, r.hands_to_settle())));
+         } else {
+             let best = calls.iter().filter(|c| c.gains()).fold(None, |best: Option<&Call>, call| match best {

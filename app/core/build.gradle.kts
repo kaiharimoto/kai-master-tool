@@ -90,6 +90,10 @@ kotlin {
             implementation(libs.sqldelight.coroutines)
         }
 
+        // The sample guide: for the tests and the studio, and in nothing that is shipped.
+        commonTest {
+            kotlin.srcDir("src/samples/kotlin")
+        }
         commonTest.dependencies {
             implementation(kotlin("test"))
             implementation(libs.kotlinx.coroutines.test)
@@ -155,4 +159,21 @@ tasks.matching { it.name == "jvmTest" }.configureEach {
     inputs.property("parityOut", parityOut)
     outputs.upToDateWhen { parityWrite.get().isEmpty() && parityOut.get().isEmpty() }
     outputs.doNotCacheIf("the parity fixtures are being written") { parityWrite.get().isNotEmpty() || parityOut.get().isNotEmpty() }
+}
+
+// Once the Rust app is the app (`fixtures/SWITCHED`, docs/rust/start/switch.md), it writes the kept answers, and a feature of its own
+// moves them. A release of this app made in need is not red for that: the tests that hold those files to what Kotlin answers stand
+// aside, each said, and every other test runs as before.
+val switched = rootProject.layout.projectDirectory.file("../fixtures/SWITCHED").asFile
+val heldToKotlin = listOf(
+    "ParityFixturesTest",
+    "OldDataFixtureTest",
+    "WorldScriptsFixtureTest",
+)
+tasks.withType<Test>().configureEach {
+    inputs.property("switched", switched.isFile)
+    if (switched.isFile) {
+        heldToKotlin.forEach { filter.excludeTestsMatching("*.$it") }
+        doFirst { heldToKotlin.forEach { println("$it stands aside: fixtures/SWITCHED is there, so the files it holds are the Rust app's to write") } }
+    }
 }

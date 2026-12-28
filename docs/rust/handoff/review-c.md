@@ -117,6 +117,182 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
 - **`rust-work/r76b`'s `f5475afa4`** (B1062): read, `neue-store`'s tests run, yes. Asked for: words of its own in the waiting window, a bound
   on the reading so that an update's start stays under 120 seconds, and plain names alone out of `sums.txt`.
 - Both tests in `docs/rust/handoff/tests/` pass on the branches they were written for, and go in once those are joined. Here they would fail.
-- **Next**: what the lead gives, perhaps the security branch's B1064.
+- **`rust-work/r76b`'s `f744d0df8`**, what was asked for of B1062: read, `neue-store`'s tests run, yes. The lead puts the two waiting tests in.
+- **`docs/rust/start/` at `fd1f80543`**, tried against `233f49192`: paths, links, tests and names checked by script, `after-the-switch.sh` run
+  whole and its tree compiled. Six things sent to `rust-work/r713`: the days between the switch and the end of the way back, the workflows
+  that run what the script takes out, eight workflows the pages do not name, and three smaller.
+- **`rust-work/r76b`'s `81aa845e0`** (B1062, names held to the data folder's wall): read, yes.
+- **`release-prep/security`'s `9169070ea`** (B1064, the Rust half): read, its tests run and one of my own
+  (`docs/rust/handoff/tests/names_that_fold.rs`, for the end of `neue-pages/src/sync/tests.rs`), yes. Asked for: a folder whose capitals alone
+  changed is listed once for each of its files, 31 seconds for 1,000 in an unoptimised build. Older: a file that takes an emptied folder's name
+  stops the other device's sync.
+- **`release-prep/security`'s `74cddd43a` and `35cfe3f21`** (B1064's slow listing): read, their tests run and timed, yes. In Rust a link that
+  leads out of the data folder, in a folder renamed in its capitals, stops that sync: told to the builder.
+- **`rust-work/r710a-sync`'s `1c9e06c3a`** (a field an older app leaves out): read, its plays run and a test of my own
+  (`docs/rust/handoff/tests/known_fields.rs`, for the end of `three_versions.rs`), yes. Asked for: a test that no field of the settings, Prep
+  or a web is ever left out at its default; and the hole it names mended before the first new setting ships.
+- **`release-prep/installs`' `7b882b6ff`** (what each device runs): read, its tests and the engine's lane run, yes. A device put back to the
+  Kotlin app reads as the Rust app until something on it changes.
+- Fourteen cases for `rust-work/r62-book`'s part of the same were sent before it was built.
+- **`release-prep/security`'s `b4fe52a2d`** (read) and **`eb458e118`** (B1081: read, its tests and 600 shaken histories run): yes.
+- **`rust-work/r710a-sync`'s `7bd3c4d5d` and `089d2de19`** (a stripped field read from its ancestors): read, played, not yet. 67 of 300 plays lose
+  the last word on a new setting, none where no app strips; what both began from is not filled as what came is. The play and a trial that
+  leaves 6 are `docs/rust/handoff/tests/shaken_beside.patch`, over `089d2de19`. The wrong ports of `sync-engine` and `sync-plan`: 58 of 58 caught.
+- **`rust-work/r710a-sync`'s `15a17478f`** (that mend, joined with `rust-work/r62-book`'s B1088): read and played, nearly. The mend holds. Beside
+  every app from 1.2.24 on a chosen setting is never lost, and a cleared one comes back only from an older app that keeps its own. Beside an app
+  of before the looks it comes back as before (40 of 300), and one chosen is lost. `coverage` fails for `MAY_BE_EMPTY` and `with_unknown`.
+  At `7f3f2128c` alone 31 of 300 are lost beside such an app. The play is `docs/rust/handoff/tests/cleared_beside_older_apps.rs`.
+- **`rust-work/r710a-sync`'s `98199758b` and `e00a76c82`** (B1088 in Rust alone, over B117's mend): read, played, its tests, lanes and 63 wrong ports
+  run, yes. Beside an app of before the looks a chosen look is still lost in 2 of 300 plays, by that app's own joining.
+- **`hunt/duel`'s `beb7c4765`** (B238, B239, the thousand duels anew): read; the thousand played here from Rust's code, as Kotlin's to the line;
+  without the Setting the first 160 are the base's again. Of nine faults planted in the engine the judge names seven; a battle left
+  unfinished it does not see. Yes, once the judge's tests are moved out of `neue-lanes/src`, where they never run (`stale` fails).
+- **`hunt/duel` to its end, `ce2aab37c`**: yes. The judge's tests run in `tests/duel_judge.rs`; 1,000 typed matches and duels 1 to 60 played
+  at that hash. The thousand duels' logs compared: the first 400 leave out only a trap whose target is gone when it resolves (508), a Level
+  given to a token (523) and four typed moves refused late (481, 485, 757, 846), so `duel-gate --to 400` is enough for `rust.yml`.
+- **The base's `coverage`** failed for `not_opened` (B1087): it has its line on the lead's next base (`bdc804506`).
+- **`hunt/duel`'s `f181eb1f3`** (a battle half done, B1069 let by in its own shape alone): read; its tests in both apps and 200 duels run, yes.
+- **`hunt/duel`'s `fa70d9cc4`**: yes. 400 duels green at that hash; equal ATK destroying the target alone, planted, fails the gate (30 in 40 duels),
+  and a Normal Trap at Spell Speed 3 fails the lane `fx-rules` (12 of 21 cases).
+- **`rust-work/r712`'s `0fce237c3` to `41c17feed`** (a friend looking into their own Deck; the passcode's field): read for its play, its tests in
+  both apps run, yes. The Kotlin page cannot be built here; CI's browser job passed at `f6cf361de`, which has the same `GuestApp.kt`.
+- **`rust-work/r62-book`'s `9b63c2766`** (the twelve mends for the day after the switch, `docs/rust/handoff/referee/`): put together with
+  `hunt/duel`'s `fa70d9cc4` on a tree of my own, 400 duels by the judge: 0 broken, 0 known, so B1069 and B232 come out of `known`. Not yet, for five
+  tests that fail over them (`docs/rust/handoff/tests/referee_mends_missing.patch`, over the twelve): an attack that was answered is never
+  fought (8 in the 400); B1069 after an answer; a monster that won its battle can be sent away by the loser; a typed attack on a Set monster
+  does not turn it up; and at the person's table the search leaves such an attack behind and goes on with its turn.
+- **B1192** (a Field Spell over one's own) has its row in BUGS.md here.
+- **`hunt/platform`'s `2561dc386`** (B578, B579, Kotlin): read, its tests run, not yet. No place is left that formats by the system's language, on
+  the desk or Android. `LibraryUnopened` is still mirrored, and "2,50" typed as dollars reads as 250 (older, both apps).
+- **`rust-work/r67b-apps`' walks at `4f012a284`**: read, `versions.py` run against a made-up `adb`, not yet. What it calls green unseen and what it
+  leaves behind went to its builder. The device was never real here.
+- **B1195** (a sum of money typed with a comma), built here in both apps: one reader, `core/ai/usage/Dollars.kt` and `ai/usage/dollars.rs`, for the
+  swarm's budget and the lab's three sums, which are all the fields there are; lane `typed-dollars`, 16 wrong ports. A new field for a sum keeps
+  what is typed (`Dollars.kept`) and reads it with `Dollars.read`. The mark's own ruling: "1,000" is a thousand, and "2.500" is refused.
+- **`rust-work/r67b-apps` at `7c3258e67`**: read against `4f012a284`, not yet. The guard is asked once, and `day.py` goes on with another device
+  once the emulator has ended (played with a made-up `adb`: 41 commands to a tablet; none with ANDROID_SERIAL set). And B1196's mend counts any
+  accessibility service as a listener, which stops zen.
+- **Next**: `rust-work/r62-book`'s referee mends when they come back (what changed since `9b63c2766`, and the 400 again), then what the lead gives.
 - **Two worktrees and one `CARGO_TARGET_DIR`**: Cargo names a crate by its place in the workspace, so one tree's build is taken for the
   other's where its files are older. Touch the sources after changing trees.
+- **B1200**, mine to mend, in Rust alone: a field for a whole number keeps the figures of any script by one function (`parts::figures`)
+  and is read by `kotlin::to_int_or_null`. A new field for a number goes through both. Its reader is to be named by the lead.
+- **B1195** was read by rel-installs and joined. Two wishes of theirs are open, neither a fault: the harness lab could say what it
+  understood while a sum is typed, as the swarm's dialog does, and a refused sum there could say which one still stands.
+- **B1153 and B1154** (`08f7b9765`): agreed to. Rust alone; Kotlin's half of B1154 is as it was, as its row says.
+- **`rust-work/r67b-apps` to `35ba2573d`**: agreed to by reading, with the walks' tests, the wiring's and the reader's run. Its join of
+  bc39cd54b was read by its remerge-diff, and nothing of the base's is lost. Not run by me: any emulator, and Android's clippy.
+- **A full disk here** says "could not compile" and nothing of space. `cargo clean -p` for the workspace's own crates gave back 36 GB.
+- **B1187 and B1065** (`ee495f466`, `3ff97b4fa` on `rust-work/r72a-decks`): agreed to, both apps, by reading, by the pictures and by
+  their tests at `0131b4922`. The 16 pixels in two tablet pictures are none of the plate's: the log's writing line is 48 dp high for a
+  finger since `db121d657` (B1052), and those pictures were older. Left open: the deck goes under the dock's paper the moment phone zen
+  is left, and glides back cut; a plate's height is its row's, so two rows may differ.
+- **B1195's two wishes** wait for after the switch, on the lead's word.
+- **B1200** was read by critic A: yes, nothing to change.
+- **B1192 for a person's own table** (`de841f7c9` Rust, `b171c7822` Kotlin on `rust-work/r62-book`): agreed to, read and played, a guest's
+  drag over the network too. Left with its builder: `m h1 fz` is still told "That zone is taken", in both by reading.
+- **`hunt/pages` at `43a0a6a04`**: `16911f51d` (B1112, Kotlin) and `fcdcfa2a8` (B1117) agreed to; `5b5a9ab72` (B1109 to B1113, Rust) not
+  yet. One must: on a tablet 600 dp wide Ai's panel has the whole page now, and two fingers on it still take back a move of the duel
+  under it ([the test](tests/two_fingers_under_ai.md)). One should, both apps: with a menu open, two fingers close it and undo as well.
+- **`033b69c92` on `rust-work/r67b-apps`** (the page told to a screen reader before the reader's road is on the view): agreed to by reading,
+  beside accesskit_android 0.10.0's own source. Its run on Android 8, 15 and 16 is the other half.
+- **`6abc79308` and `142c215b1` on `hunt/pages`** (Kotlin, B1109 and B1110): not yet, for one thing. *Deep* is still off the end of its row
+  on a tablet: 1280 by 800 with text at 130 %, and 800 by 1280 at its own size too. The row that wraps is a phone's alone.
+- **The referee's nineteen patches** (`692607819`, on `f4a595bb2` with B1192's four): not yet, three things, all in what counts as a battle
+  still owed. Two have a test in [this patch](tests/referee_mends_missing_2.patch), over the nineteen. My five of before are mended.
+  The 400 duels: 0 rules broken, print `75457285d93026f7`; 4,705 attacks in their logs, none left unfought and no Set monster left unturned.
+- **`f98a81a64` on `rust-work/r67b-apps`** (the first page told before its first frame): agreed to by reading; nothing in it can wait. Said
+  beside it: the page over a long first copy is told to no screen reader.
+- **B1191 and B1194** (`47e6e778c`, `97262465c` on `rust-work/r72a-decks`): agreed to, both apps. The rule that had no test in B1194 has one
+  for Rust, [here](tests/hands_from_their_top.md), for its builder to take; Kotlin's holds by reading.
+- **B1078 and B1079** (`78aeae203` Kotlin, `66bf2fa91` Rust, on `hunt/duel`): agreed to. 4,946 made-up lines of one to five moves were kept
+  and played again. Written by 1.3.6 and read by it, 3,771 came out as they were; the same read by today's Kotlin, 4,562; written today,
+  4,671, the same ones in 1.3.6, today's Kotlin and Rust. None is worse than before, and no hidden card is named. Left: two copies on the
+  field at once, the other player's cards, and a card turned over in a pile, which is written as a line nobody reads.
+
+## B1226 and B1238 (rust-work/r67b-apps, 26 December)
+
+- **B1226** (0d92e0386, 17e2035c7): yes. No other words in either app lay a silence to another app. `present_takes` 28 passed and
+  lane `take-log` agrees in 183 cases. Kotlin's own tests and Android were not run.
+- **B1238** (f0b5347ab): not yet, for one thing. `begin_once` answers `Ok(Began::NotPutBack(..))` where a way back could not be made,
+  and `says_over` asks only for `Ok`, so "The data that was kept is back" is said of data that is not back. The end is to be worded
+  from what `Began` says, not from `Far`. The same mends an activity made anew in mid-copy, whose own `Watch` is empty and whose
+  answer is `AsEver`: it says "The copy of your data is made" even of a way back. The rest holds by reading; the 6 waiting tests passed.
+- The generator of the 4,946 combo lines compiles and gives them again: `tests/combo_lines.rs` and `tests/ComboLinesTest.kt`.
+
+## hunt/pages at 68053ef52 (26 December)
+
+- **`1b90676ce`** (Kotlin, B1119) and **`68053ef52`** (Rust, B1118 to B1121): yes. `PhoneDialogsTest` 4 and `NeueUiLawTest` 17 passed;
+  `large_letters` 12, and the tests of 24 other files of the pages' passed.
+- **Both earlier no's still stand**; nothing in the four commits touches them. `5b5a9ab72`: `under_ai` still asks for a phone alone, and
+  [the test](tests/two_fingers_under_ai.md) fails at `68053ef52`. `6abc79308` with `142c215b1`: `BrainPane`'s row wraps only where
+  `narrow` says so (a phone, or under 600 dp), so *Deep* is off its row on a tablet, by reading the same lines as before.
+- Five picture tests fail there and as much on its own base `1d9e6653f` (`ai_shots` 128, `duel_shots` 81, `present_shots` 105, `ways_shots`
+  107, `world_shots` 2,898 places), mostly fields as high as a finger since B1107. The kit's law fails on `sync/tests.rs`'s own thread, which is
+  mended on the lead's branch already. Neither is hunt/pages'.
+- **B1238 mended** (`4831e0319` on rust-work/r67b-apps): yes. The end is worded from `Began`; the 7 waiting tests passed. `bb80f74d7` (a debug
+  build's line on a slow frame): yes, by reading. Neither was compiled for Android here.
+
+## The referee's patches 20 to 22 (r62-book, `6385d4f4e`; the whole set is reviewer B's)
+
+- **20** and **21**: yes. My three findings of before are mended.
+- **22**: not yet, for one small thing: on the Duel page the note about a card with no written effect is said before it is asked whether the
+  battle is still owed, so a person who has taken a direct attack's damage by hand is asked to apply it again. The match's door asks in
+  the right order. [A test and the mend](tests/referee_mends_missing_3.patch): with it `duel_search` passes, and `match_mends` 23 before it.
+
+## Kept combos, once more (hunt/duel, `482f98d1e`, `2716ab2b4`, `e363fe4bf`; B1234, B1235, B1242)
+
+- Yes. Made-up lines kept and played again, the same count in Rust, in Kotlin and in neue-v1.3.6: 4,885 of 4,946; with cards turned over in
+  the piles 4,881 of 4,962; kept by the second seat, with life points, 5,101 of 5,170. No line names a hidden card.
+- What is left, by the ones read: the face of the other side's Set card moved or flipped with a verb the table does not offer, and a banished
+  copy taken that lies the other way up. `tests/combo_lines.rs` plays the second seat now (`SEAT=1`), and is up to B1192's `over`.
+
+## hunt/pages whole, at 36f520625 (26 December)
+
+- Yes, both earlier no's met: `c9569cfbb` (Kotlin) wraps *Deep* on every width, tablets in `PhoneDialogsTest`, and asks what was in sight at
+  the first finger; `36f520625` (Rust) has `under_ai` say yes where the panel takes all of the page, the same for a menu, and the bound at 360.
+  `254b691aa` (B1122): yes. Passed: the nine test files of the pages' it touches or leans on, and Kotlin's `PhoneDialogsTest`,
+  `TwoFingersTest` and `NeueUiLawTest`.
+
+## B1258 (hunt/duel) and B1251 to B1256 (rust-work/r68a), 26 December
+
+- **`dfa33f14f`, `8fa2f54d0`** (B1258): yes. `DuelNetTest`, `duel_windows` 2, `duel_net` 43, lanes `duel-table` and `lounge-table` 128 cases.
+- **`21f959b06`** (Kotlin, B1252 to B1255): yes; `AsItStandsTest` 5. `saveExtended` reads and writes in the repository's one turn, and a busy
+  library does both again. Two small things, neither holding it: the backup's three flushes run off the window's thread, and each cancels
+  the save that waits, so an edit made in that instant waits for the next one or the close to be written; and `saveExtended` takes its time
+  before its turn, so its stamp can be older than that of the save it waited for.
+- **`81f590e51`** (Rust, B1251, B1256): not yet, for one thing. A copy on the siding board is named by its place in the deck, and the deck is
+  now read anew between the press and what is made of it: where another device's deck has another order, another card is sided out than the
+  one pressed. [A test and the mend](tests/siding_pressed.patch), with which `siding` passes, 56. The backup half is right; `faults` 18.
+
+## Kotlin's half of the power-cut mends (r62-book, `87bc1b6c9`; B1265 to B1267), 26 December
+
+- Not yet, for three places where the Rust app waits and Kotlin does not. In a restore, nothing waits between a campaign's paused log and
+  the rest of the campaign: one with no log runs, and spends. What a sync puts aside (`KeptAside`) is written with no wait at all, for its
+  bytes or its name, before the version that replaces it. And `lists.txt` has its bytes and not its name on the disk before the list goes out.
+- [Three tests and the mend](tests/power_cut_order.patch): each test fails without it; with it 57 of `:neue`'s and the sync's and files'
+  tests of `:core` pass. The rest is right by reading: the backup's bytes, name and folder come before the restore's first file, none of the
+  new waits is on the window's thread, and `took` is told after its folders.
+- **`d02dd9e55`** over it (noughts already sent take nothing, a file cleared by hand is a line break): yes; `HollowFileTest` and the sync's
+  tests of `:core` pass. The three places above are still open at `84030f8b7`, where the patch applies as it is.
+- **Kotlin's whole half at `8f9c4fe79`**: yes. `e2f6078ba` is the patch line for line.
+
+## The core of the Kotlin app since 1.3.7, as one difference (`e35784002` to `0357a9490`, `app/core` without its tests), 26 December
+
+- **Yes.** All 102 files read together. `:core:jvmTest` whole passes. No stored document has a new field, the database's schema is as it was,
+  and what is new on the wires (`beat`, `look`, `looks`, `unmade`, `deck`) is asked only of a host that says it knows it, or read as none.
+- Devices of 1.3.6 and of this app over one store: [15,000 made-up walks](tests/BesideOlderTest.kt), with edits, deletions, clearing and
+  syncs cut off. All end alike and at rest, and nothing anybody wrote is gone. A planted fault is seen.
+- Known, and lost by nobody: notes a person clears to nothing on a 1.3.6 device come back from a newer one, which takes an empty file for
+  one a power cut left (B1265). Cleared on the new app they stay cleared.
+- Small, for a row: `duel_moves` does not list a Field Spell over one's own, which `duel_act` makes since B1192; and `SyncEngine.NAME` could
+  have the `*+` that `BookProse` and `YgoProDeckPlayers` have, by reading.
+- Not read: the tests' sources, and all outside `app/core`.
+- **B1301 and B1302** (`hunt/ai` to `17189d7af`; Kotlin `7aff4d10a`, `1e9929602`, `f883cd580`): agreed to, both apps. A plant in each
+  part was noticed but one: the profile's rounds given to a run whose budget is spent while its agents still work.
+  `tests/cannot_be_cued.patch` is a Kotlin test for a cue that would have gone to another conversation; it falls without the mend.
+- **B1297** (`dab098edf`): agreed to.
+- **B1331, B1332 and B1316** (`rust-work/r76b` to `ae128bf93`; there the first two are B1314 and B1315): agreed to, both apps.
+  `tests/ways_back.patch` adds two Kotlin tests: Redo brings what came as Undo does, and lines taken back out of the guide
+  bring those they replaced, with their proofs.
+- What was handed to this session last is joined, Kotlin and Rust, on the lead's line (28 December); its rows are the lead's to write.

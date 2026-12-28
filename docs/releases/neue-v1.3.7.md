@@ -15,6 +15,7 @@ A device you can't get to now can stay switched off. Before you next switch it o
 - A file this version can't read is left as it is, and the app says so.
 - A backup Neue makes by itself that fails is tried again when Neue next opens. Restoring a backup removes none to make room, not even the one you restore.
 - A World's file renamed by its capitals alone is no longer deleted by a PC, and a file whose name Windows can't hold no longer stops the sync.
+- When a newer file comes and this device can't put it in its place, because another program has it open, say, it waits for the next sync. Before, the older one could go out over it.
 - What you change in the first moment after Neue opens, before it has read your settings, no longer replaces all of them.
 - A duel you have played goes to Replays when another takes its place.
 - A deck you named is kept before it has a card, a presentation when a save fails, and a note half written in a guide when you leave it, as long as Neue stays open.
@@ -51,9 +52,13 @@ Files that went missing one by one while their folder stayed, and what was lost 
 
 ## The app itself
 
+- *Restore*, under Backups, shows your backups again. The window came up empty, with only "From a file…" to press.
 - Opening Neue when it is already open brings its window to the front.
 - When the file with your decks and settings can't be opened, a window now says so and what to do. Before, Neue just closed.
 - In the Lounge, a friend on a slow line misses no move, and one who comes back doesn't download the cards again.
 - The log holds none of the words you typed, and names no phone and no deck.
+
+**On Windows, if your user folder's name has a letter with an accent:** Neue may not open again by itself after an update. Open it by its icon. If it is still the old version, run the installer from
+this page.
 
 Many smaller faults are mended too. Stored settings, the database and deck files keep their format.
