@@ -310,7 +310,7 @@ pub const SITTING: &str = "sitting";
 pub const READ: &str = "read";
 /// `WaitFor.DECK`: the deck changed while the check ran.
 pub const DECK: &str = "deck";
-/// `WaitFor.REVIEW`: too many drafts wait for the person ([`super::super::failover::for_review`]): no advisor is asked.
+/// `WaitFor.REVIEW`: what an older build let a draft wait on while many waited for the person: nothing now.
 pub const REVIEW: &str = "review";
 /// `WaitFor.RETRY_MS`.
 pub const RETRY_MS: i64 = 30 * 60_000;
@@ -326,16 +326,15 @@ pub struct Held {
     pub sitting: bool,
 }
 
-/// `WaitFor.ready(waitFor, waitedAt, now, engineBusy, claimBusy, sitting, reviewing)`: whether it may be judged again now;
-/// `reviewing` while its campaign waits for the person's review.
+/// `WaitFor.ready(waitFor, waitedAt, now, engineBusy, claimBusy, sitting)`: whether it may be judged again now.
 #[must_use]
-pub fn wait_ready(wait_for: &str, waited_at: i64, now: i64, held: Held, reviewing: bool) -> bool {
+pub fn wait_ready(wait_for: &str, waited_at: i64, now: i64, held: Held) -> bool {
     match wait_for {
         ENGINE => !held.engine,
         CLAIM => !held.claim,
         SITTING => !held.sitting,
-        REVIEW => !reviewing,
-        "" => true,
+        // Nothing waits on it any more: a draft an older build left so is judged at the next look.
+        REVIEW | "" => true,
         _ => now.wrapping_sub(waited_at) >= RETRY_MS,
     }
 }
