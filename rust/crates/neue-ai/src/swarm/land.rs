@@ -17,6 +17,9 @@ use neue_core::ai::swarm::keep::keep_journal::{DecidedBy, JournalEntry, JournalO
 use super::Swarms;
 use crate::crews::take;
 
+/// How often a playbook another hand keeps writing is read again to take a Keep out of it.
+const TRIES: usize = 5;
+
 const OFF_LANDS: &str = "Heavy Swarm is off: the Keep lands when it is on again";
 
 /// The playbook of a deck claimed to write, let go of however its work ends.
@@ -156,9 +159,13 @@ impl Swarms {
         };
         // No Keep without its intent on the disk: nothing has been written of it yet.
         self.journal_now(&d.campaign, intent)?;
-        if let Err(why) = self.0.sleep.save(&applied.book) {
-            // Nothing landed: its intent stands beside a playbook without it, and it is judged again.
-            let why = format!("the playbook could not be written at Keep ({why}): the draft waits");
+        // Nothing landed where it is not written: its intent stands beside a playbook without it, and it is judged again.
+        let why = match self.0.sleep.save(&stored, &applied.book) {
+            Ok(true) => None,
+            Ok(false) => Some("the playbook was written by another hand at Keep: the draft waits".to_string()),
+            Err(why) => Some(format!("the playbook could not be written at Keep ({why}): the draft waits")),
+        };
+        if let Some(why) = why {
             return self.waits(d, WAITING, &why, READ, Some(decided));
         }
         let ids = applied.ids.into_iter().map(|(_, id)| id).collect();
@@ -184,14 +191,31 @@ impl Swarms {
             self.save_draft(&Draft { state: HELD.to_string(), ..d.clone() })?;
             Ok(false)
         };
-        let Some(now) = self.stored(&d.deck) else {
-            return held(format!("{why}, and the playbook could not be read to take it back out"));
-        };
-        let back = keep_apply::undo(&now, &keep_apply::checked_since(Some(&now), &landed.undo));
-        match back.and_then(|book| self.0.sleep.save(&book)) {
-            Ok(()) => Ok(true),
-            Err(err) => held(format!("{why}, and it could not be taken back out cleanly: {err}")),
+        let taken =
+            self.taken_out(&d.deck, |now| keep_apply::undo(now, &keep_apply::checked_since(Some(now), &landed.undo)));
+        match taken {
+            None => held(format!("{why}, and the playbook could not be read to take it back out")),
+            Some(Ok(())) => Ok(true),
+            Some(Err(err)) => held(format!("{why}, and it could not be taken back out cleanly: {err}")),
         }
+    }
+
+    /// `deck`'s playbook written as `back` makes it from what it holds, read again where another hand wrote it meanwhile; none
+    /// when it cannot be read.
+    pub(super) fn taken_out(
+        &self,
+        deck: &str,
+        back: impl Fn(&Playbook) -> Result<Playbook, String>,
+    ) -> Option<Result<(), String>> {
+        for _ in 0..TRIES {
+            let now = self.stored(deck)?;
+            match back(&now).and_then(|book| self.0.sleep.save(&now, &book)) {
+                Ok(true) => return Some(Ok(())),
+                Ok(false) => {}
+                Err(why) => return Some(Err(why)),
+            }
+        }
+        Some(Err("the playbook is being written by another hand".to_string()))
     }
 
     /// `proveAndSettle(…)`: the check run again at Keep on the stored entries, which writes each one's check. A line it does not
