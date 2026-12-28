@@ -308,3 +308,6 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
   No other test was found that waits so.
   Whole again on `3209ba2d2`, to its end: `:core` 5,635 tests and `:neue` 1,765, none fell, one of each left out.
 - **B1370** (`f97e2e709`, `aa8b11ad9`, `f9a4bdd8c`; then `0529869fa`, `3b359cc5d`, `45b08d43c`) and **B1374** (`d919e7b22`): agreed to, by reading.
+- **A swarm that ended by itself**: the whole run on `f9fa6c1fb` found it (`NobodyAnswersTest`), stopped there at 22:30 UTC. Any run's end
+  answered no to whatever card was on the screen, another swarm's budget too; so since 1.3.7 at least, in Kotlin alone. Mended in
+  `1f5d20ca9`, with two tests; 333 tests round it pass. The whole run is to be made again on the release's commit.
