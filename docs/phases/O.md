@@ -792,6 +792,9 @@ Questions tray, self-study as a crew and schedules.
     - it reads the budget after every model call, before every tool and every 15 s;
     - at four fifths it asks once, and the crew is parked between calls (never inside one); Overnight and a campaign's
       unit are never asked, and stop at the budget itself (kai, 2026-12);
+    - the orchestrator of such a run is held by nobody's absence either (kai, 28 December 2026): what it asks stands ten
+      minutes (`Assumptions.STANDS_MS`), and its provider's bad hour is waited out, twenty minutes at a time
+      (`CrewCarryOn.WAIT_MS`), by a cue that is none of the three nor of the forty;
     - at the end it refuses new spawns, cancels tasks still waiting their turn, refuses tools, and cuts a task off after
       one more call or three minutes, with its last words as its report.
   - The root's calls count too (`rootSpent`, `beforeRootTool`).
