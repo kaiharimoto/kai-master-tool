@@ -8,6 +8,7 @@ On Windows, if your user folder's name has a letter with an accent, or letters o
 
 In short:
 
+- Runs at night go on by themselves: *Overnight* and Heavy Swarm no longer wait for you.
 - Your work is kept when Neue closes: a deck you didn't save, and what you had half written to Ai.
 - A power cut in the middle of a sync or a restore loses nothing.
 - Undo after New deck or an import brings back the deck as it is now, and no older one.
@@ -42,6 +43,8 @@ Everything that is new follows, part by part.
 ## Sync
 
 - **What another device adds to the conversation you have open** shows as soon as it has synced. Before, your next message was written over it, on every device. While Ai is answering there, it waits for the next sync.
+- **A replay, a World or a presentation you have open** shows what another device changed as soon as a sync brings it. Before, your next note or edit could write the old one back over it. What you have changed there and not saved yet stays.
+- Ai's voice, changed by you on two devices, keeps both changes. Where they are to the same words, Neue says so, writes over nothing and leaves what you typed on the screen.
 - Two devices that sync into the same folder at the same moment no longer get in each other's way. Before, one could say that a file couldn't be saved, or the file was gone until it was sent again.
 - Before you delete a deck or a web, Neue says that sync deletes it on your other devices as well. A deck you have open that is deleted elsewhere stays open, and a note says so. Its guide and its playbook are gone.
 - When Neue can't read what it synced last, it deletes nothing on your other devices because of it.
@@ -103,6 +106,10 @@ Everything that is new follows, part by part.
 
 - A scheduled run's report comes even when Neue was closed under it.
 - ***Overnight* uses the whole time you give it.** Before, it stopped at four fifths and waited for your answer, all night if you were asleep. It still ends when the time is up.
+- **At night an unanswered question no longer holds a run back.** In *Overnight* and in a Heavy Swarm campaign, a question or an *Ask me first* card stands for ten minutes. Then it counts as no: that step isn't done, the swarm goes on with other work, and its report says what it asked. In every other swarm they wait for you, as before.
+- When the provider is busy or can't be reached, *Overnight* asks it again every twenty minutes until your time is up. Before, the run ended there.
+- **Heavy Swarm goes on while drafts wait for you**, however many. In 1.3.7 it stopped at twenty. A part that has had three units or more, and whose last two brought nothing new, rests while the others go on. It begins again when you keep or take back one of its drafts, mark it or press *Go on*, or when the deck or its field changes. Nothing it writes is kept without you or the advisor, as before.
+- When one account can't do a unit's work, because it doesn't have the model for one, the campaign goes on with another. Before, it stopped until you pressed *Go on*.
 - **Each part of a Heavy Swarm campaign works to the end of its hour.** Before, it too could stop to wait for an answer.
 - **A swarm's Stop reaches an agent that is only just starting.** Before, that agent worked on, and its work was paid for.
 - **When you delete a deck, what works on it stops**: a Heavy Swarm campaign, a lesson, and a swarm that studies that deck alone, with its schedule. Before, they went on and were paid for.
@@ -110,6 +117,7 @@ Everything that is new follows, part by part.
 - The time your computer sleeps is no swarm's work. Before, a laptop shut for the night could use up a budget in minutes, and the swarm stopped.
 - The time your computer sleeps no longer counts into a seminar or, on Windows, into a recorded take, so what you did stays with what you said. Those recorded before stay as they are.
 - *Forget everything* leaves nothing of a swarm that was still running. Before, the list of what it had read on the web could be written again a moment later.
+- *Forget everything* goes on when a file can't be deleted or written, and says how many stayed. Before, it could stop at the first and leave the rest.
 - A day's budget, such as Ai's in the Lounge or the pages a course study loads, isn't given twice when your clock goes back over midnight, after a flight for example.
 - When a swarm can't start because Ai is answering, the dialog stays open with your words in it.
 - When a conversation can't be saved, Neue says so.

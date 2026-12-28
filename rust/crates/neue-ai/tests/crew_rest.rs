@@ -399,7 +399,7 @@ fn asked(id: &str) -> AiSession {
     AiSession { turns: vec![ChatTurn::user("Go", None, 1, Vec::new())], ..AiSession::new(id) }
 }
 
-const WELL: Answered = Answered { out_of_steps: false, stopped: false, failed: false, waits: false };
+const WELL: Answered = Answered { out_of_steps: false, stopped: false, failed: false, passes: false, waits: false };
 
 /// Cued while its plan is open, a root that changes nothing is let be after three; and what is remembered of one run is not
 /// the next one's.

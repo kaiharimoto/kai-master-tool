@@ -1312,6 +1312,9 @@ mod tests {
                 assert!(present.saving(), "refused");
                 if !open {
                     present.close();
+                    // It is tried once more as it closes, away from the window, which a restore waits for before it begins.
+                    present.flush_now();
+                    assert!(present.saving(), "refused again");
                 }
             });
             std::fs::remove_dir_all(root.file_path("present/p.json").expect("inside")).expect("out of the way");

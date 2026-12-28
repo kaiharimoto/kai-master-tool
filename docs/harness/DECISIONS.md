@@ -1802,7 +1802,6 @@ decisions are at the top of each section, each with its date (UTC).
   saved, they stay, and what came is offered again or put aside and said. It is never written over unasked, and *Undo* does not bring the old whole back over it. Conversations have it already; a replay on the table
   (B1382), a World and the file in its editor (B1383), a presentation (B1384) and Ai's voice changed by hand (B1385) get it now, in both apps. Two sessions had mended the first three at once: Kotlin's half is
   r67c's, which goes further in the World, Rust's is hunt/ai's, and both keep the other's tests where they ask something more.
-  - *If the guard is not green by 21:15 UTC*, the end of Heavy Swarm's pause at twenty goes into the release after 1.3.8 with it, as decided at 19:06: out together or neither.
 - **What a hang had hidden.** On this line `PageFixtureTest.aLibraryKept` stood still for ever since B1304's mend: it waited on the window's own thread for something that asks for that thread. The first whole run of the
   Kotlin app's tests on it, today's, stopped there. The test is mended (3209ba2d27), the page's fixtures are compared again and agree, and the whole run is made anew before 1.3.8.
 - **`CrewsTest.turningAiOffStopsAllOfIt` fell once here.** It is the test's own fault: Ai was turned off before the two agents had asked their model, and one that asks after that is refused with that as its reason
@@ -1817,3 +1816,7 @@ decisions are at the top of each section, each with its date (UTC).
     the guide edited by hand does not.
   - **Every part at rest**: the campaign says so and is not paused; one unit a part at the next cycle, then one a day.
   - No setting and no field is new. Two new kinds of line in a campaign's log are skipped by 1.3.7, which loses nothing else.
+  - A unit that one connection refuses goes to another one that has not refused that unit; with none left the campaign pauses and says so once (B1378). Parts marked *Enough* are not counted where it asks whether all rest.
+- **28 December, 21:20 UTC. An *Ask me first* card does not hold a night** (kai: "Probably shouldn't keep waiting though what if it holds the session back"). In *Overnight* and a campaign's units a card or a question of the
+  swarm's lead stands ten minutes; then it counts as a no, never as a yes: the step is not done, the report says what was asked and assumed, and the swarm goes on. An agent's card was so already. Every other
+  swarm waits as before. A provider that is busy or out of reach is asked again after twenty minutes until the budget's end; a refused key, no credit left or a wrong request end the run as ever.
