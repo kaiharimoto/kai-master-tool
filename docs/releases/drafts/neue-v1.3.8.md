@@ -1,4 +1,21 @@
-If you sync, and one of your devices is older than 1.3.7 (computer) or 1.5.13 (phone or tablet), read [the notes of 1.3.7](https://github.com/kaiharimoto/kai-master-tool/releases/tag/neue-v1.3.7) first. With those two or newer on every device, just update.
+Before you update, save your deck if Auto save is off, and send what you have half written to Ai. The version you have now lets both go as it closes for the update. From this one on they are kept.
+
+If you sync, and one of your devices is older than 1.3.7 (computer) or 1.5.13 (phone or tablet), read the notes of 1.3.7 first: https://github.com/kaiharimoto/kai-master-tool/releases/tag/neue-v1.3.7
+
+With those two or newer on every device, just update.
+
+On Windows, if your user folder's name has a letter with an accent, or letters of another script: this one update may not finish by itself. If Neue doesn't open again, open it by its icon. If it is still the old version, close Neue and run the installer from this page. From 1.3.8 on, updates work there.
+
+In short:
+
+- Your work is kept when Neue closes: a deck you didn't save, and what you had half written to Ai.
+- A power cut in the middle of a sync or a restore loses nothing.
+- Undo after New deck or an import brings back the deck as it is now, and no older one.
+- When you delete a deck, what Ai was doing with it stops, and you no longer pay for it.
+- Combos you kept play again as you made them.
+- In the Lounge, a friend's page comes back by itself when the line breaks.
+
+Everything that is new follows, part by part.
 
 ## Your work is kept
 
@@ -9,6 +26,7 @@ If you sync, and one of your devices is older than 1.3.7 (computer) or 1.5.13 (p
 - The deck you asked for last is the one that opens. Before, one asked for earlier could take its place a moment later.
 - A backup with a file this computer can't write is restored all the same, and the note names what was left out. When the disk is full, it stops and says so.
 - When you restore a backup, what you had changed in the open deck and not saved is first kept in the backup called *Before restoring*. The restored deck is the one that opens.
+- A deck you open or change while a backup is being restored no longer takes the restored one's place. The restored deck stays, and *Undo* brings your change back.
 - A presentation you put back from a backup stays as the backup had it. Before, a change to it that the disk had just refused could be written over it later, without a word. That change isn't lost: *Undo* brings it back where the presentation is open, and otherwise it is kept beside it as a copy. The note after the restore says which.
 - The weekly backup is made again after a clock that ran ahead is put right.
 - Restoring a backup, and the first sync with a new place, are several times faster on a slow drive.
@@ -41,6 +59,7 @@ If you sync, and one of your devices is older than 1.3.7 (computer) or 1.5.13 (p
 - The last siding plan of a deck from the old web tool can be deleted. It came back before.
 - Until the card pool is there, Neue says that a deck isn't checked yet, and no longer that it has forty issues.
 - A number in a deck that the card list doesn't know can be opened, moved and taken out. Before, you couldn't press it. It may be a new card, or a wrong number in the file.
+- A card you drop on a new deck right after its first change lands there. Before, it could go nowhere, without a word.
 - The Forbidden & Limited Lists are read again after your clock ran ahead. Before, an old one could stay in use without a word.
 - After your clock ran ahead, the card list is fetched again and your drills are due again. Before, both could wait until the wrong date came.
 - You can open another deck in Shootout while Ai sits its exam. Ai is asked about the right deck, and a hand you erase stays erased.
@@ -57,6 +76,9 @@ If you sync, and one of your devices is older than 1.3.7 (computer) or 1.5.13 (p
 - **Keep a combo again if a step in it is on the other player's card, or if the player in the second seat kept it and life points change in it.** Such a step could stop the combo or move another card, and the second player's life points went to the wrong side. Those kept from now on are right; the old ones stay as they are.
 - Two combos Ai keeps in one answer are both kept. Before, the second could take the first's place.
 - With both players on *Every move waits*, a Pass no longer asks the other player again, without end. In a game between two devices, the one that opened the table needs this version.
+- With *Every move waits*, the dice and who goes first no longer wait for the other player.
+- A move the other player has answered with *Respond* or *Pass* can be taken back, once they allow it. Before, that was refused even when they allowed it.
+- On a slow line, a move you press twice is made once. Before, a second press could draw a second card.
 - *Say the moves aloud* reads the other player's moves. It did nothing before.
 - A guest at a game for two, or in the Lounge, sees what is left in their own Deck when they open it, by name and never in its order. In a game between two devices, both need this version.
 - In the Lounge you see when the other player is away or has left. A friend is asked before a deck is deleted, and can build one on a phone.
@@ -93,7 +115,9 @@ If you sync, and one of your devices is older than 1.3.7 (computer) or 1.5.13 (p
 - An answer that takes longer than ten minutes is no longer cut off while its words still come, so a slow model on your own computer can finish.
 - When a conversation is too long for its model, Neue says how to go on: *Start fresh with a summary*.
 - When a provider is busy, breaks off or has no credit left, Neue says it in plain words and what to do. An answer that broke off after it had begun isn't asked for again by itself, since you would pay for it twice.
+- When a provider has newer models than Neue knows by name, Neue suggests one of that provider's own, and no longer offers models made for film or music.
 - **Heavy Swarm** goes on with the next account when one has nothing left. Before, it asked the empty one until morning. *Pause* begins no new unit, *Go on* takes up a unit that was cut off, and the hours of a unit no longer count the time your computer slept.
+- What you change in an entry while Neue checks it for your *Keep* stays. Before, it could be taken back with the entry, without a word.
 - In Ai World's browser, a run's tab has its script's name.
 - A sum for a swarm can be typed with a comma. One that can be read two ways is asked again.
 - A card set face down in a guide shows its back.

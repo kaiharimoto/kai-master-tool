@@ -860,5 +860,4 @@ Undo, Redo, History, *Put back*, versions, *Before restoring*, *Don't save*, *Un
 | The duel's Undo | Steps over talk; at a table for two it is asked for; a logged end goes with it |
 
 - **Over to the other app and back**: no undo steps are kept on the disk by either, so none goes over. Versions, backups and what sync kept beside do.
-- **Not mended, small, no number yet.** Undo in the review of what Ai learned puts a guide's chapter back whole, though somebody edited that same chapter since; crews and trials
-  refuse there. The review stands over the page, so only a sync or a crew can come between.
+- **Not mended**: B1355 in Kotlin, and in both its part about an edit made in the reader while the lesson still runs.

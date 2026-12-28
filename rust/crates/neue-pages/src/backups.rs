@@ -855,6 +855,14 @@ fn edits_kept(app: &mut App) -> bool {
     true
 }
 
+/// `stored` is opened while a backup is put back: from now on it is the one an edit is measured by, or the edit would go over the
+/// restored deck at the next save (B1370).
+pub(crate) fn opened_meanwhile(app: &mut App, stored: &StoredDeck) {
+    if restoring(app) {
+        app.with(|backups: &mut Backups, _| backups.stood = Some(stored.clone()));
+    }
+}
+
 /// Whether a backup is being put back: Auto save waits, or what it saves would go over a deck just restored.
 #[must_use]
 pub fn restoring(app: &App) -> bool {
@@ -1076,6 +1084,11 @@ pub fn at_once(app: &mut App, clock: fn() -> i64) {
 /// For a test: `clock` is the time to them, and a thread that asks for it waits for as long as `clock` does.
 pub fn timed(app: &mut App, clock: fn() -> i64) {
     app.with(|backups: &mut Backups, _| backups.clock = clock);
+}
+
+/// For a test: what is held while one is made or put back, so that whoever holds it keeps it waiting.
+pub fn turn(app: &mut App) -> Arc<Mutex<()>> {
+    app.with(|backups: &mut Backups, _| Arc::clone(&backups.turn))
 }
 
 /// An older Neue opened first keeps the decks as they are now, and what was asked for is let go ([`start`]).
