@@ -7,6 +7,7 @@ use std::sync::{Arc, Mutex};
 use neue_core::ai::chat::{self, Usage};
 use neue_core::ai::crew::agent_role::{self, AgentRole};
 use neue_core::ai::crew::claim_board::Claim;
+use neue_core::ai::crew::crew_carry_on::STOPPED;
 use neue_core::ai::crew::crew_engine::{Outcome, Spawn, Spawned};
 use neue_core::ai::crew::crew_fold::{self, CrewSnapshot, TaskState};
 use neue_core::ai::crew::crew_history::{self, CrewHistory};
@@ -131,6 +132,19 @@ impl Crews {
         self.opened(conversation)?.profile
     }
 
+    /// `studying(deck)`: the conversations whose crews the person started on that deck and no other, and that have not ended.
+    #[must_use]
+    pub fn studying(&self, deck: &str) -> Vec<String> {
+        let ids: Vec<String> = held(&self.0.open).keys().cloned().collect();
+        ids.into_iter()
+            .filter(|id| {
+                self.opened(id).is_some_and(|open| {
+                    open.profile.as_ref().is_some_and(|p| p.studies(deck)) && !open.crew.snapshot().over
+                })
+            })
+            .collect()
+    }
+
     /// `heldToKeep(conversation)`: whether what it writes waits for the person's Keep, now or by what is kept of it: its root read
     /// from outside, or a crew of it ran under a profile. A record or a log that cannot be read says so too.
     #[must_use]
@@ -193,6 +207,9 @@ impl Crews {
 
     /// `rootDone(conversation, why)`: the root answered and nothing cues it again; why its run ended is kept in the log.
     pub fn root_done(&self, conversation: &str, why: Option<&str>) {
+        held(&self.0.looks).remove(conversation);
+        // What the supervisor remembers of its cues is this run's.
+        held(&self.0.memos).remove(conversation);
         if let Some(crew) = self.budgeted(conversation) {
             // The root's last words are on the disk before the log says that it is done: an app ended between the two would take
             // the run for over and never ask for them again.
@@ -678,6 +695,7 @@ impl Crews {
             open.crew.cancel_all();
         }
         held(&self.0.full).clear();
+        self.0.reviews.forget(all.into_keys().collect());
         // This desk's out of the synced list; the other desks' stay, or a sync would delete them everywhere.
         if let Err(why) = self.0.schedules.forget_here() {
             self.0.app.event(&format!("schedules: {why}"));
@@ -728,6 +746,29 @@ impl Crews {
         if let Some(open) = self.opened(conversation) {
             open.crew.cancel_all();
         }
+        // Its root was to be cued in a moment, and nothing is past a stop.
+        let looked = held(&self.0.looks).contains_key(conversation);
+        if looked {
+            self.root_done(conversation, Some(STOPPED));
+        }
+    }
+
+    /// `stopAll()`: every crew stopped, whichever conversation began it, waiting tasks and all: Ai turned off.
+    pub fn stop_all(&self) {
+        let open: Vec<(String, bool)> = held(&self.0.open)
+            .iter()
+            .map(|(of, open)| (of.clone(), open.crew.snapshot().active().next().is_some()))
+            .collect();
+        held(&self.0.cut_off).extend(open.iter().filter(|(_, works)| *works).map(|(of, _)| of.clone()));
+        for (of, _) in &open {
+            self.stop(of);
+        }
+    }
+
+    /// `wasCutOff(conversation)`: whether [`Self::stop_all`] cut its crew off, said once: its work is not done, nor stopped by
+    /// the person.
+    pub fn was_cut_off(&self, conversation: &str) -> bool {
+        held(&self.0.cut_off).remove(conversation)
     }
 
     /// `cancel(conversation, task)`: one agent, and those it started, stopped.

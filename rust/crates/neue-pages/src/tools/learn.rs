@@ -28,7 +28,7 @@ use neue_core::search::card_index::CardIndex;
 use neue_profile::DataRoot;
 use neue_store::decks;
 
-use super::decks::stored;
+use super::decks::{DECK_IS_GONE, is_gone, stored};
 use super::{Answer, Desk, Group, Reply, brain, crews, files, units};
 use crate::effects;
 use crate::library::now;
@@ -74,6 +74,10 @@ impl Group for Learn {
             return Some(Answer::fail("No deck in view: open one, or name it with deck_id.").into());
         };
         let of = of.as_str();
+        // What is kept of a deck went with it, and is not begun again (B1303).
+        if name == "playbook_write" && is_gone(desk.app, of) {
+            return Some(Answer::fail(DECK_IS_GONE).into());
+        }
         let app = &mut *desk.app;
         Some(match name {
             "playbook_search" => search(app, of, i, None).into(),

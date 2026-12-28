@@ -206,7 +206,9 @@ mod a_program {
             let file = std::env::temp_dir().join(format!("neue-stand-in-{}", std::process::id()));
             let script = "#!/bin/sh\necho \"args $*\"\necho \"token $TUNNEL_TOKEN\" >&2\nhead -c 100000 /dev/zero | tr '\\0' x\necho\necho \"pid $$\"\necho after\n\
                           [ \"$TUNNEL_TOKEN\" = waits ] && exec sleep 600\nexit 7\n";
-            fs::write(&file, script).unwrap();
+            // By another process: a file this one holds open to write as another test starts a program cannot be run then.
+            let written = Command::new("sh").args(["-c", "printf '%s' \"$1\" > \"$0\""]).arg(&file).arg(script).status();
+            assert!(written.unwrap().success());
             fs::set_permissions(&file, fs::Permissions::from_mode(0o700)).unwrap();
             file
         });

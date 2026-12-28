@@ -7,6 +7,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::{Arc, Mutex, PoisonError};
 
+use neue_core::ai::held::Standing;
 use neue_core::ai::helping::Models;
 use neue_core::data::pool_sync::PoolProgress;
 use neue_core::input::desk_shortcuts::DeskAction;
@@ -19,6 +20,7 @@ use neue_kit::tokens::Look;
 use neue_profile::DataRoot;
 use neue_store::shelf::Shelf;
 
+use crate::brought::Waits;
 use crate::library::{Every, Saving};
 
 use super::ambient::Ambient;
@@ -196,6 +198,10 @@ pub struct App {
     /// What takes a file for the page on show, before the builder does: set as the page is turned to, and cleared as it is
     /// turned from.
     pub(crate) taking: Option<Takes>,
+    /// Who waits for a file or a picture asked of the system.
+    pub(crate) waits: Waits,
+    /// How many dialogs were opened.
+    opened: u64,
     /// The time of the input being answered, on the clock [`Page::input`](super::Page::input) is given.
     pub time: i64,
     /// How many screens this computer has, as the window last counted them.
@@ -208,6 +214,8 @@ pub struct App {
     shut: Option<TypeId>,
     /// The settings, as they are kept.
     settings: NeuePreferences,
+    /// Ai's as they stand, for what works beside the window.
+    pub ai_now: Standing,
     /// What the faces were last given their artworks from ([`crate::own_art`]).
     pub(crate) worn: own_art::Worn,
     /// Whether they changed since they were last kept.
@@ -338,11 +346,14 @@ impl App {
             memory: None,
             waker: Waker::default(),
             taking: None,
+            waits: Waits::default(),
+            opened: 0,
             time: 0,
             screens: 1,
             beside_changed: false,
             dialogs: Vec::new(),
             shut: None,
+            ai_now: Standing::default(),
             settings,
             worn: own_art::Worn::default(),
             unsaved: false,
@@ -360,6 +371,7 @@ impl App {
     #[must_use]
     pub fn with_settings(mut self, settings: NeuePreferences) -> Self {
         self.settings = settings;
+        self.ai_now.told(&self.settings.ai);
         self.builder.prefs = Preferences::of(&self.settings, self.builder.prefs.search_effects);
         self.builder.lists = Lists::of(&self.settings);
         self
@@ -381,6 +393,7 @@ impl App {
     /// The settings replaced by those that were kept, which need not be kept again.
     pub(crate) fn adopt_settings(&mut self, settings: NeuePreferences) {
         self.settings = settings.sanitised();
+        self.ai_now.told(&self.settings.ai);
         self.builder.prefs = Preferences::of(&self.settings, self.builder.prefs.search_effects);
         self.builder.lists = Lists::of(&self.settings);
         own_art::dress(self);
@@ -589,8 +602,8 @@ impl App {
         self.note(if self.guest { format!("{what} is not on the Lounge's page.") } else { not_here(what) });
     }
 
-    /// A file the window was handed, dropped on it, chosen or pasted, called `name`: a picture is the newest dialog's to
-    /// take, else the card's that is read; a deck's file is the builder's next deck.
+    /// A file dropped on the window, called `name`: a picture is the newest dialog's to take, else the card's that is read; a
+    /// deck's file is the builder's next deck. One that was asked for goes to whoever asked ([`crate::brought`]).
     pub fn given(&mut self, name: &str, bytes: &[u8]) {
         if crate::GUESTS_ALONE {
             return;
@@ -602,7 +615,7 @@ impl App {
                 crate::ai::pictures::attach(self, name, bytes);
                 return;
             }
-            let took = self.with_dialog(|dialog, app| (After::Stays, dialog.given(app, bytes)));
+            let took = self.dialog_open().then(|| self.dialog_given(bytes));
             if took != Some(true) && self.takes(name, bytes) {
                 return;
             }
@@ -644,7 +657,18 @@ impl App {
 
     /// Opens a dialog over what is open.
     pub fn open_dialog(&mut self, dialog: impl Dialog + 'static) {
+        self.opened += 1;
         self.dialogs.push(Box::new(dialog));
+    }
+
+    /// How many dialogs are open, and how many were opened: the same twice where the newest is the same one.
+    pub(crate) fn stood(&self) -> (usize, u64) {
+        (self.dialogs.len(), self.opened)
+    }
+
+    /// A picture handed to the newest dialog. Whether it took it.
+    pub(crate) fn dialog_given(&mut self, picture: &[u8]) -> bool {
+        self.with_dialog(|dialog, app| (After::Stays, dialog.given(app, picture))) == Some(true)
     }
 
     /// The dialogs open, the first opened first.
@@ -790,6 +814,19 @@ impl App {
             || self.palette.take().is_some()
             || self.back_or_close()
             || crate::ai::hands::back(self)
+    }
+
+    /// What has the whole window put away, for a deck another app opened with this one: it came in unseen under a guide, the search
+    /// studio, a card opened large and a phone's Ai (B1318). What was written in them is kept as when they are closed; a dialog
+    /// over a guide stays, with the guide, since what is written in it would be lost.
+    pub fn uncover(&mut self) {
+        (self.menu, self.desk.viewing, self.palette) = (None, None, None);
+        while self.dialogs.last().is_some_and(|top| top.stands() == Stands::Whole && !top.sets_up()) {
+            self.close_dialog();
+        }
+        if self.under_ai() && !crate::ai::hands::setting_up(self) {
+            crate::ai::hands::set_open(self, false);
+        }
     }
 
     /// What is inside the newest dialog put away, else the dialog. Whether there was one.

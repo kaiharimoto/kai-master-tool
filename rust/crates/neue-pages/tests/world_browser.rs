@@ -645,6 +645,9 @@ fn with_every_program_open_the_page_at_rest_asks_for_its_clock_alone() {
     w.hands.app.notes = neue_pages::shell::Notes::default();
     w.hands.app.builder.toast = None;
     w.hands.wait(5_000);
+    // The window's clock was moved on by hand and the wall's was not: told of it, the page does not look for a minute that turns
+    // meanwhile before it has.
+    w.hands.dispatch(Input::Tick);
     let mut frames = 0;
     let begun = Instant::now();
     while begun.elapsed() < Duration::from_millis(1_500) {

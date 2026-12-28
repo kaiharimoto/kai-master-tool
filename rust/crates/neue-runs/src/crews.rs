@@ -340,7 +340,7 @@ pub fn runs(
         let sleep = Sleep::new(crews.clone(), brains.clone(), desk);
         let (of, on, root) = (crews.clone(), sleep.clone(), root.clone());
         let makes = Box::new(move || Swarms::new(of.clone(), on.clone(), brains.clone(), root.clone(), desk));
-        let standing = Arc::new(Standing { made: swarms.clone(), makes });
+        let standing = Arc::new(Standing { root: window.root.clone(), made: swarms.clone(), makes });
         let asleep = Asleep { sleep, wishes: window.wishes.clone() };
         let runs = Arc::new(Runs { crews, window, swarms, standing: standing.clone() });
         made = Some(runs.clone());
@@ -490,6 +490,18 @@ impl page::Engine for Runs {
 
     fn stop(&self, conversation: &str) {
         self.crews.stop(conversation);
+    }
+
+    fn studying(&self, deck: &str) -> Vec<String> {
+        self.crews.studying(deck)
+    }
+
+    fn unscheduled(&self, deck: &str) -> Result<bool, String> {
+        self.crews.schedules().loses_deck(deck)
+    }
+
+    fn stop_all(&self) {
+        self.crews.stop_all();
     }
 
     fn cancel(&self, conversation: &str, task: &str) {

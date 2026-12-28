@@ -111,6 +111,15 @@ pub fn changes(library: &Database) -> u64 {
     library.total_changes()
 }
 
+/// What is told as written is on the disk, through whichever connection it was written.
+fn done_is_done(library: &Database) -> rusqlite::Result<()> {
+    // On a Mac a file waited for may still be in the drive's own memory, which a power cut empties. Elsewhere this changes nothing.
+    library.pragma_update(None, "fullfsync", true)?;
+    // Done is done: the folder is waited for too once the journal is gone from it. A disk that keeps names in no order, as an Android
+    // phone's, else has it back after a power cut and plays it, and decks that sync has written down as here are gone from the library.
+    library.pragma_update(None, "synchronous", "EXTRA")
+}
+
 /// Opens the preview's database in `root`, made or brought up to [`schema::VERSION`].
 ///
 /// # Errors
@@ -119,11 +128,7 @@ pub fn changes(library: &Database) -> u64 {
 pub fn open(root: &DataRoot) -> Result<Connection, OpenError> {
     let path = root.file_path(file(root)).map_err(OpenError::Wall)?;
     let mut connection = Connection::open(path)?;
-    // On a Mac a file waited for may still be in the drive's own memory, which a power cut empties. Elsewhere this changes nothing.
-    connection.pragma_update(None, "fullfsync", true)?;
-    // Done is done: the folder is waited for too once the journal is gone from it. A disk that keeps names in no order, as an Android
-    // phone's, else has it back after a power cut and plays it, and decks that sync has written down as here are gone from the library.
-    connection.pragma_update(None, "synchronous", "EXTRA")?;
+    done_is_done(&connection)?;
     if root.taken() && schema::version(&connection)? == 0 {
         // Made here, and so never the Kotlin app's that was away ([`start::Began::Gone`]).
         connection.pragma_update(None, "application_id", start::OURS)?;
@@ -164,6 +169,7 @@ pub fn stands(root: &DataRoot) -> bool {
 pub fn again(root: &DataRoot) -> Option<Database> {
     let flags = OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX;
     let now = Connection::open_with_flags(root.file_path(file(root)).ok()?, flags).ok()?;
+    done_is_done(&now).ok()?;
     (schema::version(&now).ok()? == schema::VERSION && can_write(&now).is_ok()).then_some(now)
 }
 

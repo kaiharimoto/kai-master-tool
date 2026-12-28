@@ -20,6 +20,7 @@ use neue_core::stored::generated::{PrepDoc, TestGame};
 use neue_pages::banlists::Banlists;
 use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Input};
+use neue_pages::faces::Faces;
 use neue_pages::menus::Ask;
 use neue_pages::shell::{App, PageId};
 use neue_pages::siding_guide;
@@ -331,6 +332,23 @@ fn a_plan_kept_while_its_deck_is_on_the_builder_is_in_the_builder_s_payload_too(
     assert_eq!(on_it, kept(&window));
     // So the builder's next save does not write the plan of before over it.
     window.hands.app.builder.dirty = true;
+    neue_pages::library::save_builder(&mut window.hands.app).expect("saved");
+    assert_eq!(plan(&window, 3, Turn::First).out.len(), 1);
+}
+
+/// A plan written while its deck was left for a new one is not taken away by the Undo that brings the deck back (B1331).
+#[test]
+fn a_plan_written_since_a_new_deck_was_begun_is_kept_when_undo_brings_its_deck_back() {
+    let mut window = siding(3);
+    let ids = window.ids();
+    neue_pages::library::step_to(&mut window.hands.app, &ids[0]);
+    window.hands.app.builder.new_deck();
+    window.hands.app.with(|webs: &mut Webs, app| webs.side(app, &ids[0], Some(&ids[3])));
+    window.settled();
+    window.click("siding:card:main:0");
+    assert_eq!(plan(&window, 3, Turn::First).out.len(), 1);
+    window.hands.app.builder.undo();
+    assert_eq!(window.hands.app.builder.deck_id.as_ref(), Some(&ids[0]));
     neue_pages::library::save_builder(&mut window.hands.app).expect("saved");
     assert_eq!(plan(&window, 3, Turn::First).out.len(), 1);
 }
@@ -1366,6 +1384,11 @@ fn printed(window: &mut Window, button: &str) -> (String, Vec<u8>) {
         says(window, "Making the guide\u{2026}");
         window.click(button);
     }
+    arrives(window)
+}
+
+/// The guide under way, its name and its file, once it is made.
+fn arrives(window: &mut Window) -> (String, Vec<u8>) {
     let end = std::time::Instant::now() + std::time::Duration::from_mins(1);
     while window.hands.app.asked.is_empty() {
         assert!(std::time::Instant::now() < end, "never made: {:?}", window.said());
@@ -1377,6 +1400,35 @@ fn printed(window: &mut Window, button: &str) -> (String, Vec<u8>) {
     let asked = window.asked();
     let [Ask::KeepDocument { name, bytes, .. }] = &asked[..] else { panic!("{asked:?}") };
     (name.clone(), bytes.clone())
+}
+
+const PICTURE: &[u8] = include_bytes!("../../../../fixtures/ui/builder/art/900000006.png");
+
+/// It said that it was being made for as long as the app stood open, where a picture was still to come as it was asked for.
+#[test]
+fn a_guide_that_waits_for_pictures_is_made_once_they_are_here_or_nowhere() {
+    for comes in [true, false] {
+        let mut window = siding(3);
+        window.click("siding:card:main:0");
+        window.click("siding:card:side:0");
+        window.asked();
+        window.hands.app.faces = Faces::new();
+        window.hands.app.faces.fetch(true);
+        window.click("siding:guide");
+        let owed = window.hands.app.faces.owed();
+        assert!(!owed.is_empty());
+        window.settled();
+        assert!(window.hands.app.asked.is_empty(), "it waits for them");
+        for passcode in owed {
+            if comes {
+                window.hands.app.faces.add(passcode, PICTURE).expect("a picture");
+            } else {
+                window.hands.app.faces.fail(passcode);
+            }
+        }
+        let (name, bytes) = arrives(&mut window);
+        assert!(name.ends_with("siding guide.pdf") && bytes.starts_with(b"%PDF"), "{name}");
+    }
 }
 
 fn guide(window: &Window, linked: bool) -> GuideContent {
@@ -1611,4 +1663,21 @@ fn an_empty_side_deck_has_the_way_to_its_deck_on_the_builder() {
     window.settled();
     assert_eq!(window.hands.shell.page(), PageId::Builder);
     assert_eq!(window.hands.app.builder.deck_id.as_deref(), Some(window.ids()[0].as_str()));
+}
+
+/// B1311: *Save* on an opponent's name and cards put the matchup's plans back as they were when the window was opened.
+#[test]
+fn an_opponent_s_name_saved_leaves_the_plans_made_meanwhile() {
+    let mut window = siding(1);
+    window.click("siding:to:m:m-river");
+    window.click("siding:edit");
+    says(&window, "Edit opponent");
+    let of = kept(&window).by_id(Some("m-river")).cloned().expect("it");
+    let plan = SidePlan { note: "Ai's".into(), ..SidePlan::default() };
+    let next = kept(&window).with_matchup(of.with_plan(Turn::First, plan));
+    let id = window.ids()[0].clone();
+    webs(&mut window, |webs, app| webs.save_siding(app, &id, &next)).expect("saved");
+    window.click("opponent:done");
+    let now = kept(&window).by_id(Some("m-river")).cloned().expect("still there");
+    assert_eq!(now.plan(Turn::First).note, "Ai's");
 }
