@@ -302,4 +302,8 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
 
 - **Read, and agreed to**: what is forgotten puts no record back (`a8cf9baed`, `2fad84f89`, mended by `27dbc3398` and `a4484e2ca`;
   `crew_outside` passes, Kotlin's `CrewsTest` at the mend is still to run), `7266c59dc`, `97f0f0264`, `8757c0f42`, `889477add`.
-- **Kotlin whole on `9f0c2c703`**: running since 18:46 UTC, `:neue` and then `:core`.
+- **Kotlin whole on `9f0c2c703`** hung in `PageFixtureTest.aLibraryKept`: its script deleted a deck by `runBlocking` on the window's own
+  thread, which `deckGone` asks for since B1304. The app launches it, and is right. `tests/decks_script.patch` mends the script: with it, on
+  `096000226`, that class, `LoungeMatchFlowTest`, `BackupRoundTripTest`, `KeptBeforeAnotherTest` and `WaysBackTest` pass (75 tests).
+  No other test was found that waits so. Whole again, with `:core`, from 20:36 UTC on.
+- **B1370** (`f97e2e709`, `aa8b11ad9`, `f9a4bdd8c`; then `0529869fa`, `3b359cc5d`, `45b08d43c`) and **B1374** (`d919e7b22`): agreed to, by reading.
