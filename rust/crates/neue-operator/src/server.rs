@@ -250,7 +250,7 @@ impl Inner {
         let began = self.desk.now();
         let result = self.tools.call_from(call, who, &|| there.gone());
         let failed = result.is_error;
-        let mut line = OperatorCall::new(began, who.way.word(), &who.address, &call.name);
+        let mut line = OperatorCall::new(began, who.way.word(), &who.address, &self.tools.scrub(&call.name));
         // What was asked may hold a key as what was answered may, and this is kept.
         // Taken out before it is cut short, or a key's beginning would be left.
         let asked = self.tools.scrub(&json::to_text(&Element::Object(call.input.clone())));
@@ -266,7 +266,8 @@ impl Inner {
             line.code = operator_codes::of(&result.content).to_string();
         } else {
             let said = |key| tool_spec::string(&call.input, key);
-            line.reads = operator_lock::read_targets(&call.name, said("id"), said("path"));
+            let reads = operator_lock::read_targets(&call.name, said("id"), said("path"));
+            line.reads = reads.iter().map(|read| self.tools.scrub(read)).collect();
         }
         if operator_tools::operate().iter().any(|t| t.name == call.name) {
             line.reach = kotlin::lowercase(operator_lock::reach_of(&call.name, &call.input).name());
