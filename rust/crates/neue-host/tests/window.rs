@@ -484,6 +484,37 @@ fn auto_save_turned_on_saves_what_was_not_saved() {
     assert_eq!(open(&root).app.builder.deck, changed);
 }
 
+/// A save asked for while a backup is put back would lie over the deck just restored: it waits, which is said, and is made after
+/// (B1370).
+#[test]
+fn a_save_waits_for_a_backup_that_is_put_back() {
+    use neue_pages::backups;
+    use neue_pages::desk::Outcome;
+    let (_dir, root) = root();
+    let mut host = open(&root);
+    host.app.update_settings(|s| s.auto_save_on = true);
+    let was = host.app.builder.deck.clone();
+    let turn = backups::turn(&mut host.app);
+    let held = turn.lock().expect("held");
+    // No backup, and it says so once it is its turn.
+    backups::restore(&mut host.app, "one.nmtbackup".into(), b"none".to_vec());
+    host.app.builder.deck.main.pop().expect("a card");
+    host.app.builder.dirty = true;
+    host.edited(Outcome { edited: true, save: true, ..Outcome::default() });
+    let _ = host.tick();
+    assert!(host.app.builder.dirty && host.app.notes.said().is_some_and(|n| n.words().contains("once that is done")));
+    assert_eq!(open(&root).app.builder.deck, was);
+    drop(held);
+    let since = Instant::now();
+    while host.app.builder.dirty {
+        assert!(since.elapsed() < Duration::from_secs(60), "it was never saved");
+        std::thread::sleep(Duration::from_millis(20));
+        host.dispatch(Input::Tick);
+        host.tick();
+    }
+    assert_ne!(open(&root).app.builder.deck, was);
+}
+
 /// Closed at once, a changed deck is there next time while Auto save is on, and as it was while it is off.
 #[test]
 fn a_deck_changed_as_the_app_closes_is_kept_where_auto_save_owes_it() {
