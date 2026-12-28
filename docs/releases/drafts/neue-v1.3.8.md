@@ -1,3 +1,5 @@
+Before you update, save your deck if Auto save is off, and send what you have half written to Ai. The version you have now lets both go as it closes for the update. From this one on they are kept.
+
 If you sync, and one of your devices is older than 1.3.7 (computer) or 1.5.13 (phone or tablet), read the notes of 1.3.7 first: https://github.com/kaiharimoto/kai-master-tool/releases/tag/neue-v1.3.7
 
 With those two or newer on every device, just update.
