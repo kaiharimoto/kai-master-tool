@@ -113,7 +113,7 @@ Your decks stay. The app makes a [backup](backup.md) before a new version change
 
 Do this before you give the old one away. It is the same on a phone and on a computer, and from one to the other.
 
-1. **On the old one**, open [Backups](backup.md): in Neue open **Settings**, then **Data & offline**, then **Backups & restore**. Press **Export**, and save the file where the new one can reach it: send it to yourself by mail,
+1. **On the old one**, open [Backups](backup.md): in Neue open **Settings** (on a phone, then **Topics…**), then **Data & offline**, then **Backups & restore**. Press **Export**, and save the file where the new one can reach it: send it to yourself by mail,
    or put it on a stick or in a cloud.
 2. **On the new one**, install Neue, open the same page, press **Restore**, then **From a file…**, and choose that file.
 3. Look on the page **Decks**. Give the old one away only when your decks are there.

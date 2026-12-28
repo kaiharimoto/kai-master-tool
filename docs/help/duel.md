@@ -16,7 +16,8 @@ You need both decks in the app. [Import](import.md) a friend's deck first.
 
 3. Press **Shuffle and draw**. The hands are still face down.
 4. **So that nobody sees the other's hand**, press **Table…** now, and then **Only this seat's eyes**. The app remembers it for the next duel.
-5. Each of you clicks your own pair of dice on the table. Whoever rolls higher presses **Go first** or **Go second**.
+5. **Click the pair of dice nearest the bottom.** They are the first player's. Press the Tab key, and click the pair at the bottom again: those are the other player's.
+   Whoever rolls higher chooses. If it says that a player chooses and shows no buttons, press Tab once more, and then **Go first** or **Go second**.
 6. The name at the bottom right is the player who sits at the screen now. If the other player goes first, change places, and then press the Tab key.
 
 ## 2. A turn
