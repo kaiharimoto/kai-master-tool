@@ -1777,3 +1777,11 @@ decisions are at the top of each section, each with its date (UTC).
     with the work. The guard against going round in circles is therefore no longer an "if": it goes out with the end of the pause, in one release, or neither does. An amount that stops a campaign is written down as a
     choice for other people, after the switch (IMPROVEMENTS 122).
 - **B1370**, a deck opened while a backup is put back, is for 1.3.8 too: the next save would put the old deck over the restored one.
+- **28 December, 19:30 UTC. The guard, as it is built** (r68a's reading and plan). It would write the same again: a unit is shown what is kept and its own draft, never what waits or was refused, and a part whose drafts
+  are all held stays the weakest one there is. So: a unit's brief lists what its part's drafts already hold, and waiting drafts count as work done when lanes are given out; a part whose last three writing units in a
+  row brought nothing new rests and gives its lanes away; it begins again when a draft of it is kept or taken back, or something it reads is changed by anybody else. New work that waits for a Keep is progress. A plain
+  failure rests a part for an hour, never a night. It is all counted by code, with no new setting or stored field.
+  - With it, as a pair of commits of its own: one connection that refuses a campaign's request (a model it does not have) is left out and the next one taken; the campaign pauses only when none is left. Today it pauses
+    at the first, until somebody presses Go on.
+- **The app's own updater has a walk** (`update-by-itself.yml`, from Release-installs): the last release but one updates itself to the newest on Windows and both Macs, by its own buttons and by the desk's tool, with a
+  made-up deck that must be there afterwards. It releases nothing, asks no card's server and starts by itself only where its own two files change. It is run again the moment 1.3.8 is out.
