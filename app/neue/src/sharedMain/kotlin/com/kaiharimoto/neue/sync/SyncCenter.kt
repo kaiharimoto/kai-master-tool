@@ -46,6 +46,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import com.kaiharimoto.mastertool.core.present.pictureNames
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.kaiharimoto.neue.ai.recheckMatchups
@@ -77,6 +78,14 @@ class SyncCenter(private val h: NeueHolders) {
         private set
     private val scope = Background.scope("sync", Dispatchers.Default)
     private val http by lazy { HttpClientFactory.create() }
+
+    /** What the app was about to delete for another device as it ended is looked at: before any sync, and before a backup is put back. */
+    val began: Job = scope.launch {
+        runCatching {
+            val files = NeueSyncLocal(h, seen, stores, memory)
+            memory.began { files.isHere(it) }
+        }.onFailure { if (it is CancellationException) throw it else DiagnosticLog.event("sync: what was being deleted could not be looked at: ${it::class.simpleName}") }
+    }
 
     var running by mutableStateOf(false)
         private set
@@ -188,6 +197,7 @@ class SyncCenter(private val h: NeueHolders) {
         scope.launch {
             // A sync before the web and Prep loads could publish deletions of those files.
             snapshotFlow { h.neue.ready && h.webs.loaded && h.prep.loaded }.first { it }
+            began.join()
             while (true) {
                 val next = queue.next() ?: break
                 run(next)

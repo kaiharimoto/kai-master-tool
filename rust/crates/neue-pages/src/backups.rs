@@ -96,6 +96,8 @@ enum Told {
     Lasting(String),
     /// One made to be kept elsewhere.
     Exported(String, Vec<u8>),
+    /// A backup is read whole, how things are is kept, and its files are put in the place of these from now on.
+    PutsBack,
     /// A backup's decks and files put back: its settings documents go over what the window holds now, once that is written, and what to
     /// say then.
     Restored(Box<Backup>, String),
@@ -103,7 +105,7 @@ enum Told {
     /// they were.
     Settled(Box<Backup>, String, Put, Box<Stood>, u64),
     /// It stopped before its end for want of room, with so many decks back: what did change is read again all the same.
-    Full(usize),
+    Full(Box<Backup>, usize),
 }
 
 /// `BackupCenter`.
@@ -389,7 +391,7 @@ impl Work {
         self.say(Told::Working(Some(RESTORING)));
         let done = self.put_back(name, bytes);
         self.say(match done {
-            Ok((_, done, _)) if done.full => Told::Full(done.decks),
+            Ok((backup, done, _)) if done.full => Told::Full(Box::new(backup), done.decks),
             // Its settings are still to come.
             Ok((backup, _, said)) => return self.say(Told::Restored(Box::new(backup), said)),
             Err(said) => Told::Note(said),
@@ -415,6 +417,7 @@ impl Work {
         self.say(Told::Working(Some(RESTORING)));
         let connection = neue_store::open(&self.root).map_err(|_| failed(WENT_WRONG))?;
         let now = (self.clock)();
+        self.say(Told::PutsBack);
         let done = store::restore_work(&connection, &self.root, &backup, now);
         let made = date(backup.manifest.at, self.zone, now);
         let out = without(done.decks_left()) + &left_out(&done.unnamed(), &done.unwritten()) + &same(&done.folded());
@@ -916,15 +919,20 @@ pub fn follow(app: &mut App) -> bool {
             Told::Note(words) => app.note(words),
             Told::Lasting(words) => app.notes.beside(Note::new(words).lasting(READ_IN)),
             Told::Exported(name, bytes) => app.asked.push(Ask::KeepDocument { name, bytes, missing: 0 }),
+            // Not before: of a file that turns out damaged nothing is put back, and what was refused is owed still.
+            Told::PutsBack => world::lets_go_of_refused(app),
             // The settings are left: they are written after, and would not fit.
-            Told::Full(decks) => {
+            Told::Full(backup, decks) => {
+                let kept = present::holder::restored(app, &backup);
                 settle(app);
                 read_back(app, kept_pages::From::Backup);
                 let undo = over_edits(app);
-                app.note(full(decks) + &undo);
+                app.note(full(decks) + &kept + &undo);
             }
             // By the library's own thread: the window waits for no slow disk here either.
             Told::Restored(backup, said) => {
+                // First: what was refused as the restore began is not written over what came back.
+                let said = said + &present::holder::restored(app, &backup);
                 settle(app);
                 let stood = Box::new(stood(app));
                 let tell = app.with(|backups: &mut Backups, _| {
@@ -1042,6 +1050,13 @@ fn read_back(app: &mut App, from: kept_pages::From) {
     kept_pages::read_again(app, |_| true, from);
     if let Some(id) = app.builder.deck_id.clone().filter(|_| !app.builder.dirty) {
         library::load(app, &id);
+    }
+    // One that Undo would bring back comes as it is kept now, or the next save would put what it was over what was restored.
+    for id in app.builder.decks_behind() {
+        let stored = app.library.as_deref().and_then(|library| neue_store::decks::by_id(library, &id).ok().flatten());
+        if let Some(stored) = stored {
+            app.builder.came_elsewhere(&stored);
+        }
     }
     app.follow_rules();
 }
@@ -1249,6 +1264,71 @@ mod tests {
             let webs = prefs::webs(app.library.as_ref().expect("a library")).expect("read").value.webs;
             assert_eq!(webs.iter().map(|web| web.name.as_str()).collect::<Vec<_>>(), ["Lake"], "{meanwhile}");
             assert_eq!(app.notes.said().map(|note| note.words().to_string()).as_deref(), Some("Restored"));
+        }
+    }
+
+    /// An edit the disk refused as a restore began was written over the presentation it put back, at the next write of any (B1337). It is
+    /// the step Undo goes back to where it is open, and a copy where it is not.
+    #[test]
+    fn an_edit_that_was_refused_is_not_written_over_what_a_restore_put_back() {
+        use neue_core::present::present_model::{Presentation, Slide};
+        use present::holder::Presentations;
+        for open in [true, false] {
+            let dir = tempfile::tempdir().expect("a scratch folder");
+            let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
+            let mut app = crate::sync::app_in(&root);
+            at_once(&mut app, || 1_000);
+            let on_disk = |id: &str| {
+                let read = present::files::Files::new(Some(root.clone())).read_all().library;
+                read.iter().find(|p| p.id == id).map(|p| p.name.clone())
+            };
+            app.with(|present: &mut Presentations, _| {
+                present.create(Presentation { slides: vec![Slide::new("s")], ..Presentation::new("p", "As it was") });
+                present.flush_now();
+            });
+            back_up(&mut app);
+            let file = app.with(|backups: &mut Backups, _| backups.kept()[0].file.clone());
+            let backup = store::read(&root.read(&format!("{DIR}/{file}")).expect("there")).expect("one");
+            app.with(|present: &mut Presentations, _| present.rename("Changed since"));
+            root.remove_file("present/p.json").expect("taken away");
+            root.create_dir("present/p.json/in the way").expect("made");
+            settle(&mut app);
+            app.with(|present: &mut Presentations, _| {
+                assert!(present.saving(), "refused");
+                if !open {
+                    present.close();
+                }
+            });
+            std::fs::remove_dir_all(root.file_path("present/p.json").expect("inside")).expect("out of the way");
+            let library = neue_store::open(&root).expect("a library");
+            assert!(!store::restore_work(&library, &root, &backup, 2_000).full);
+            assert_eq!(on_disk("p").as_deref(), Some("As it was"));
+            let told = Told::Restored(Box::new(backup), "Restored".into());
+            app.with(|backups: &mut Backups, _| backups.told.0.send(told)).expect("told");
+            follow(&mut app);
+            follow(&mut app);
+            present::holder::closing(&mut app);
+            assert_eq!(on_disk("p").as_deref(), Some("As it was"), "open: {open}");
+            let said = app.notes.said().map(|note| note.words().to_string()).unwrap_or_default();
+            app.with(|present: &mut Presentations, _| {
+                assert!(!present.saving());
+                if open {
+                    assert!(
+                        said.ends_with(
+                            "\u{201c}Changed since\u{201d} had not been saved: Undo in Present brings it back"
+                        ),
+                        "{said}"
+                    );
+                    assert_eq!(present.open().map(|p| p.name.as_str()), Some("As it was"));
+                    assert!(present.undo());
+                    present.flush_now();
+                } else {
+                    assert!(said.ends_with("is kept as \u{201c}Changed since (copy)\u{201d}"), "{said}");
+                    let names = present::files::Files::new(Some(root.clone())).read_all().library;
+                    assert!(names.iter().any(|p| p.name == "Changed since (copy)"));
+                }
+            });
+            assert_eq!(on_disk("p").as_deref(), Some(if open { "Changed since" } else { "As it was" }));
         }
     }
 

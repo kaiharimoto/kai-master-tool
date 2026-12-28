@@ -83,9 +83,8 @@ Neither app is signed. This is what stands between a download and the first wind
     3. System Settings > Privacy & Security, down to Security:   [ Open Anyway ]
     4. Open Anyway once more, and the Mac's password.
 
-Our release notes still say "right-click the app and choose Open". Apple took that way out in macOS 15, and
-[its own page](https://support.apple.com/guide/mac-help/open-a-mac-app-from-an-unidentified-developer-mh40616/mac) gives
-the way above. **The notes in `release-neue.yml` should change now, for the Kotlin app too.**
+The release pages say it so, both apps' (`tools/release/notes.sh`). They used to say "right-click the app and choose Open" (B179). Apple took that way out in macOS 15, and
+[its own page](https://support.apple.com/guide/mac-help/open-a-mac-app-from-an-unidentified-developer-mh40616/mac) gives the way above.
 
 **Linux.** (The Rust package. The Kotlin one, 1.3.6 read, asks for `libasound2t64` and goes in on Ubuntu 24.04 and Debian 13 or newer alone.) The software centre or `sudo apt install ./<file>`. No warning, and a password. The package is for Ubuntu 22.04,
 Debian 12 and newer. Somebody who unpacks it on another Linux needs that system's packages for the C library 2.35, `libstdc++`, X11 and

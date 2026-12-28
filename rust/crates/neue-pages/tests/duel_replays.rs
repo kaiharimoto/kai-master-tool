@@ -745,10 +745,11 @@ fn what_no_longer_fits_is_known_when_it_is_opened() {
 fn the_step_cut_is_the_one_just_played() {
     let mut t = desk();
     let entries = replay(&t).record.entries.clone();
-    for to in [4, 7, 9] {
+    // The clock stands: each kept is a file of its own under the next moment (B1269).
+    for (own, to) in [(MOMENT + 1, 4), (MOMENT + 2, 7), (MOMENT + 3, 9)] {
         t.duels(|d, _| d.close_replay());
         t.duels(|d, app| assert!(d.save_replay(app, "Again")));
-        t.duels(|d, _| assert!(d.open_replay(&format!("r{MOMENT}"), Some(to))));
+        t.duels(|d, _| assert!(d.open_replay(&format!("r{own}"), Some(to))));
         let from = replays::previous(&entries, to, ReplayUnit::Group);
         t.duels(|d, _| d.delete_step());
         let kept: Vec<_> = entries[..from].iter().chain(&entries[to..]).map(|e| e.action.clone()).collect();

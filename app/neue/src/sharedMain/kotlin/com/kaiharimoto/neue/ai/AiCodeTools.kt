@@ -343,7 +343,7 @@ internal class AiCodeTools(private val h: NeueHolders, private val ai: AiState) 
             val doc = fx.goldfish(deck)
             val same = doc.targets.firstOrNull { it.name.equals(label, ignoreCase = true) }
             if (same != null && same.by != EndBoard.AI) return fail("“$label” is the person's target: name the package's differently.")
-            val t = runCatching { GoldfishCodec.target(same?.id .orEmpty(), label, deck, all, EndBoard.AI, now) }.getOrElse { return fail("Not kept: ${it.message}") }
+            val t = runCatching { GoldfishCodec.target(same?.id.orEmpty(), label, deck, all, EndBoard.AI, now) }.getOrElse { return fail("Not kept: ${it.message}") }
             fx.putTarget(deck, t, fresh = same == null) ?: return fail(Effects.GOLDFISH_HELD)
             said += "the goldfish's targets as “$label”"
         }

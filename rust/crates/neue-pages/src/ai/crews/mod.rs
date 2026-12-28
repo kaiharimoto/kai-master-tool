@@ -106,6 +106,8 @@ pub trait Engine: Send + Sync {
         let _ = deck;
         Ok(false)
     }
+    /// At once: every crew stopped, as Ai is turned off.
+    fn stop_all(&self);
     /// At once: one agent, and those it started.
     fn cancel(&self, conversation: &str, task: &str);
     /// At once: a number that is another whenever the reviews are (`reviews.revision`).

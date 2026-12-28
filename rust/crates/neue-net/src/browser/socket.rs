@@ -33,14 +33,29 @@ fn odd(why: &str) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, why)
 }
 
+/// A wait of `at_most` that ran out, in words of the app's own: each system has its own for it, and none names the browser.
+fn silent(why: io::Error, at_most: Duration) -> io::Error {
+    match why.kind() {
+        io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut => {
+            let words = format!("The browser did not answer in {} seconds.", at_most.as_secs());
+            io::Error::new(io::ErrorKind::TimedOut, words)
+        }
+        _ => why,
+    }
+}
+
 /// The browser listening at `port` of this computer, asked for `path`.
 pub(super) fn connect(port: u16, path: &str) -> io::Result<(Says, Hears)> {
+    asked(port, path, DIAL).map_err(|why| silent(why, DIAL))
+}
+
+fn asked(port: u16, path: &str, at_most: Duration) -> io::Result<(Says, Hears)> {
     if !path.starts_with('/') || path.chars().any(|c| c.is_control() || c == ' ') {
         return Err(odd("the browser's address is not one"));
     }
-    let mut stream = TcpStream::connect_timeout(&SocketAddr::from((Ipv4Addr::LOCALHOST, port)), DIAL)?;
+    let mut stream = TcpStream::connect_timeout(&SocketAddr::from((Ipv4Addr::LOCALHOST, port)), at_most)?;
     stream.set_nodelay(true)?;
-    stream.set_read_timeout(Some(DIAL))?;
+    stream.set_read_timeout(Some(at_most))?;
     // Sixteen bytes that differ from one connection to the next: the protocol asks for no more, and guards nothing by them.
     let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_nanos());
     let key = base64(&now.to_be_bytes());
@@ -98,7 +113,7 @@ impl Says {
         let mask = [0x6e, 0x65, 0x75, 0x65];
         out.extend(mask);
         out.extend(body.iter().zip(mask.iter().cycle()).map(|(b, m)| b ^ m));
-        self.0.write_all(&out)
+        self.0.write_all(&out).map_err(|why| silent(why, DIAL))
     }
 
     /// The connection ended, both ways: whoever reads it hears so at once.
@@ -160,8 +175,9 @@ mod tests {
     use std::io::{Read as _, Write as _};
     use std::net::TcpListener;
     use std::thread;
+    use std::time::Duration;
 
-    use super::connect;
+    use super::{asked, connect, silent};
 
     /// A browser that answers the first words, then sends `says` and gives back what it was told.
     fn browser(answer: &'static str, says: Vec<u8>, told: usize) -> (u16, thread::JoinHandle<Vec<u8>>) {
@@ -231,5 +247,16 @@ mod tests {
         let (to, mut from) = connect(port, "/x").expect("connected");
         does.join().expect("the browser");
         assert_eq!(from.next(&std::sync::Mutex::new(to)).expect("read"), None);
+    }
+
+    /// One that takes the connection and says nothing: what is said of it is the app's own words, on every system.
+    #[test]
+    fn one_that_says_nothing_is_said_in_words() {
+        let door = TcpListener::bind(("127.0.0.1", 0)).expect("a door");
+        let port = door.local_addr().expect("its place").port();
+        let why = asked(port, "/x", Duration::from_millis(50)).err().expect("nobody answered");
+        assert_eq!(silent(why, Duration::from_secs(10)).to_string(), "The browser did not answer in 10 seconds.");
+        let other = std::io::Error::new(std::io::ErrorKind::ConnectionRefused, "nobody listens there");
+        assert_eq!(silent(other, Duration::from_secs(10)).to_string(), "nobody listens there");
     }
 }

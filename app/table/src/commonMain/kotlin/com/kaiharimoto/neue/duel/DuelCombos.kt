@@ -51,7 +51,8 @@ class DuelCombos(private val d: Duels) {
      * Spell goes over the seat's own (B1192), but for the app's own search, which plays as it was rated.
      */
     suspend fun playOut(steps: List<String>, seat: Int, paceMs: Long, viewer: Int? = seat, guard: Boolean = false, over: Boolean = true): Duels.PlayReport {
-        val g = d.game ?: return Duels.PlayReport("There is no duel on the table.", 0, false)
+        // A guest's table is the host's; a line is played on a duel held here.
+        val g = d.game?.takeIf { d.network.role != Duels.NetRole.GUEST } ?: return Duels.PlayReport("There is no duel on the table.", 0, false)
         // Played on the live table only: never into an open replay (1.0.85).
         if (d.replayer.replay != null) return Duels.PlayReport("A replay is open on the table; close it first.", 0, false)
         // The table's written effects, so a Shortcut recorded in a combo is used again, tagged as it was the first time.
@@ -90,7 +91,7 @@ class DuelCombos(private val d: Duels) {
                 if (!acted) return report("Played $done of ${plan.steps.size}; “$text” no longer fits the table: ${d.problem ?: "refused"}. What was played:")
                 done++
                 val now = d.game
-                val lines = if (d.network.role == Duels.NetRole.GUEST || now == null) listOf("sent to the host")
+                val lines = if (now == null) listOf("sent to the host")
                 else DuelHost.lines(now, before, viewer, d.catalog, d.folds(now)).map { it.text }
                 said += "$done. $text → ${lines.joinToString("; ").ifBlank { "no change on the table" }}"
                 if (paceMs > 0 && done < plan.steps.size) delay(paceMs)

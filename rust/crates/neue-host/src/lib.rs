@@ -244,7 +244,7 @@ pub struct Host {
     /// The deck copied last because nobody had saved it ([`Host::copy_unsaved`]).
     copied: Option<guard::Copied>,
     /// Its file, where that was before the library had its say ([`Host::copy_early`]).
-    early: Option<String>,
+    early: Option<guard::Early>,
     /// What the last run left to be said ([`Host::restarted`]).
     left: Option<guard::Left>,
     /// The deck nobody saved, for a crash's hook, and which one was left there last ([`crash_copy`]).
@@ -565,6 +565,17 @@ impl Host {
         if open.closed {
             self.companion = None;
         }
+    }
+
+    /// What covers the whole window put away for what another app opened with this one: a deck came in under it unseen, and so did
+    /// the question of the unsaved one it replaces (B1318). The companion's match goes on, as when it is closed.
+    pub fn uncovers(&mut self) {
+        if let Some(open) = &mut self.companion {
+            open.closed = true;
+            self.after_companion();
+        }
+        self.app.uncover();
+        self.invalidate();
     }
 
     /// What the companion asked that only the window can answer, since this was last asked.

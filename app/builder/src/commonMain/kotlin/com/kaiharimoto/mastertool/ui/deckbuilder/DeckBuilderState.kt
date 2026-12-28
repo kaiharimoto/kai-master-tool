@@ -800,6 +800,8 @@ class DeckBuilderState(
         val name: String,
         val id: String?,
         val extended: JsonObject?,
+        /** What it still owes once it is first saved: its covers, and no other deck's. */
+        val first: ((String) -> Unit)? = null,
     )
 
     private data class HistoryEntry(
@@ -809,13 +811,14 @@ class DeckBuilderState(
         val groups: StoredGroups?,
     )
 
-    private fun currentIdentity() = DeckIdentity(deckName, deckId, extended)
+    private fun currentIdentity() = DeckIdentity(deckName, deckId, extended, afterFirstSave)
 
     private fun applyIdentity(identity: DeckIdentity) {
         deckName = identity.name
         asking = null
         deckId = identity.id
         extended = identity.extended
+        afterFirstSave = identity.first
     }
 
     private fun currentStoredGroups() = StoredGroups(groups, lens, goals, groupSets)
@@ -1173,6 +1176,55 @@ class DeckBuilderState(
         extended = if (next.isEmpty()) null else JsonObject(next)
     }
 
+    /**
+     * [stored] was put in the library where the builder did not do it, by sync or from a backup. Where Undo or Redo would bring
+     * that deck back, it is this one they bring, and not what it was, which the next save would put over it (B1331). Its steps
+     * from before are of a deck that is no more.
+     */
+    fun cameElsewhere(stored: StoredDeck) {
+        for (stack in listOf(undoStack, redoStack)) {
+            if (stack.none { it.identity?.id == stored.entry.id }) continue
+            val kept = ArrayDeque<HistoryEntry>()
+            var its = false
+            // The newest first: a step that brings a deck back stands over the steps made on it.
+            for (entry in stack.asReversed()) {
+                if (entry.identity != null) its = entry.identity.id == stored.entry.id
+                when {
+                    entry.identity == null -> if (!its) kept.addFirst(entry)
+                    its -> kept.addFirst(HistoryEntry(stored.entry.deck, DeckIdentity(stored.entry.name, stored.entry.id, stored.extended), DeckGroupsCodec.read(stored.extended)))
+                    else -> kept.addFirst(entry)
+                }
+            }
+            stack.clear()
+            stack.addAll(kept)
+        }
+        canUndo = undoStack.isNotEmpty()
+        canRedo = redoStack.isNotEmpty()
+    }
+
+    /** What deck [id] holds beside its cards, changed the same in every step that would bring it back (B1331). */
+    fun changeBehind(id: String, change: (JsonObject?) -> JsonObject?) {
+        for (stack in listOf(undoStack, redoStack)) {
+            stack.forEachIndexed { i, entry ->
+                val who = entry.identity?.takeIf { it.id == id } ?: return@forEachIndexed
+                stack[i] = entry.copy(identity = who.copy(extended = change(who.extended)))
+            }
+        }
+    }
+
+    /**
+     * Deck [id] was deleted. Undo and Redo bring its cards back as a deck of its own, never saved, and not under the id of the
+     * one that is gone, which the next save would bring back here and on every other device (B1348).
+     */
+    fun goneBehind(id: String) {
+        for (stack in listOf(undoStack, redoStack)) {
+            stack.forEachIndexed { i, entry ->
+                val who = entry.identity?.takeIf { it.id == id } ?: return@forEachIndexed
+                stack[i] = entry.copy(identity = who.copy(id = null))
+            }
+        }
+    }
+
     /** The extended payload with the current breakdown written into it. */
     private fun extendedForWrite() =
         DeckGroupsCodec.write(extended, currentStoredGroups())
@@ -1351,8 +1403,8 @@ class DeckBuilderState(
 
     private fun begin() {
         asking = null
-        afterFirstSave = null
         val token = pushUndo(deck, currentIdentity(), currentStoredGroups())
+        afterFirstSave = null
         deck = Deck.EMPTY
         deckName = UNTITLED
         deckId = null
@@ -1567,6 +1619,16 @@ class DeckBuilderState(
     }
 
     /**
+     * The one edit taken back that made [after] of [before], in deck [id], and nothing else (B1332): by undo where it is the
+     * last step, and as a step of its own where it was itself an undo. An edit made since stays, and why is said.
+     */
+    fun putBack(id: String?, before: Deck, after: Deck) = when {
+        deckId != id || deck != after -> showToast("The deck has changed since. Its History has every step.")
+        undoStack.lastOrNull().let { it != null && it.identity == null && it.deck == before } -> undo()
+        else -> setCards(before, "Put back.")
+    }
+
+    /**
      * A whole new deck, unsaved, as one step of undo — cards, name and payload, as an
      * import is (Ai's new deck, 1.0.43). Ai saves what stands here first ([keepStanding]), so nothing is asked in its place.
      */
@@ -1578,8 +1640,8 @@ class DeckBuilderState(
 
     private fun adopt(parsed: YdkParseResult, name: String, first: ((String) -> Unit)? = null) = replace(KeepFirst.ASK, "Importing a deck") {
         asking = null
-        afterFirstSave = first
         val token = pushUndo(deck, currentIdentity(), currentStoredGroups())
+        afterFirstSave = first
         deck = parsed.document.deck
         deckName = name
         deckId = null

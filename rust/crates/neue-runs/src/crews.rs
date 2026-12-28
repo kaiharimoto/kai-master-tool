@@ -500,6 +500,10 @@ impl page::Engine for Runs {
         self.crews.schedules().loses_deck(deck)
     }
 
+    fn stop_all(&self) {
+        self.crews.stop_all();
+    }
+
     fn cancel(&self, conversation: &str, task: &str) {
         self.crews.cancel(conversation, task);
     }

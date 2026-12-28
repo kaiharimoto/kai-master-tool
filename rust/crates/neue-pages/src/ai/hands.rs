@@ -2,7 +2,8 @@
 //! wheel over the conversation, and its edge dragged. The window asks it first for what is named `ai:`.
 
 use crate::effects::asks;
-use neue_core::ai::chat::Role;
+use neue_core::ai::chat::{AiSession, Role};
+use neue_core::ai::held;
 use neue_core::ai::memory::ai_memory::MemoryKind;
 use neue_core::ai::queued::Queued;
 use neue_core::ai::report::session_report::SessionReport;
@@ -16,6 +17,7 @@ use super::crew;
 use super::crews;
 use super::demo;
 use super::directory::{self, Read, Scope, Shown};
+use super::exams::Exams;
 use super::face;
 use super::hearing;
 use super::in_world;
@@ -37,10 +39,14 @@ use super::talk;
 use super::trust::Trust;
 use super::tune;
 use super::video_key;
+use crate::brought::{self, For};
+use crate::lab::Labs;
 use crate::menus::Ask;
+use crate::pages::duel::matches;
 use crate::prep::Prep;
 use crate::reader::page;
-use crate::shell::{App, Drawn, Field};
+use crate::shell::{App, Drawn, Field, Held};
+use crate::study::Studies as Study;
 
 /// What everything of the panel's to press begins with.
 pub const OWN: &str = "ai:";
@@ -503,6 +509,64 @@ pub fn talking(app: &App) -> bool {
     open(app) && app.held::<AiState>().is_none_or(|ai| !ai.wizard_open && !ai.history_open && !ai.groups_shown)
 }
 
+/// Whether Ai, and Python in the World, were on at the last tick.
+#[derive(Default)]
+struct WereOn(Option<(bool, bool)>);
+
+impl Held for WereOn {
+    fn make(_: &App) -> Self {
+        WereOn::default()
+    }
+}
+
+/// What the person has turned off, by whichever way, stops what goes on of it (B1335): of Ai's, what would otherwise go on to a
+/// mark, a forfeit or a run that says nothing.
+pub(crate) fn follows_the_switches(app: &mut App) -> bool {
+    if crate::GUESTS_ALONE {
+        return false;
+    }
+    let now = (app.settings().ai.enabled, app.settings().world.python);
+    let was = app.with(|were: &mut WereOn, _| were.0.replace(now)).unwrap_or(now);
+    if was.0 && !now.0 {
+        let work = at_work(app);
+        setup::put_away(app);
+        // The answer first: one that starts an agent at this moment starts none after its crew is stopped.
+        stops(app);
+        if let Some(engine) = crews::engine(app) {
+            engine.stop_all();
+        }
+        hearing::off(app);
+        if app.held::<Exams>().is_some() {
+            app.with(|exams: &mut Exams, _| exams.stop());
+        }
+        matches::stop(app);
+        crate::lab::shut(app);
+        if let Some(words) = held::stopped(app.assistant(), &work) {
+            app.note(words);
+        }
+    }
+    if was.1 && !now.1 {
+        crate::world::python_off(app);
+    }
+    was != now
+}
+
+/// What Ai is at now, each in a word or two.
+fn at_work(app: &App) -> Vec<String> {
+    let agents: usize = crews::engine(app).map_or(0, |engine| engine.working().iter().map(|(_, n)| n).sum());
+    let studies = app.held::<Study>();
+    let all = [
+        (app.held::<AiState>().is_some_and(AiState::running), "its answer".to_string()),
+        (agents > 0, if agents == 1 { "an agent".to_string() } else { format!("{agents} agents") }),
+        (studies.is_some_and(Study::runs), "a course study".to_string()),
+        (studies.is_some_and(Study::sits), "an exam".to_string()),
+        (app.held::<Exams>().is_some_and(Exams::running), "Test scores".to_string()),
+        (matches::running(app), "a match".to_string()),
+        (app.held::<Labs>().is_some_and(Labs::runs), "a trial".to_string()),
+    ];
+    all.into_iter().filter_map(|(is, words)| is.then_some(words)).collect()
+}
+
 /// What the run has said since the last tick, and what was found behind More. Whether any of it is drawn.
 pub fn hear(app: &mut App) -> bool {
     if crate::GUESTS_ALONE {
@@ -859,8 +923,8 @@ fn press(app: &mut App, _: &Drawn<'_>, name: &str) {
         panel::SEMINAR => seminar::bar::toggle(app),
         panel::CONTEXT => open_context(app),
         panel::READ => read_guide(app),
-        panel::PICTURE => app.asked.push(Ask::ChoosePicture),
-        panel::PHOTO => app.asked.push(Ask::TakePhoto),
+        panel::PICTURE => brought::ask(app, For::Ai, Ask::ChoosePicture),
+        panel::PHOTO => brought::ask(app, For::Ai, Ask::TakePhoto),
         panel::STOP => stops(app),
         talk::YES => joined::answers(app, Answer::Confirmed(true)),
         talk::NO => joined::answers(app, Answer::Confirmed(false)),
@@ -887,7 +951,7 @@ fn press(app: &mut App, _: &Drawn<'_>, name: &str) {
         }
         directory::DELETE => app.with(|ai: &mut AiState, _| ai.directory.confirming = true),
         directory::KEEP => app.with(|ai: &mut AiState, _| ai.directory.confirming = false),
-        directory::OPEN => app.with(|ai: &mut AiState, _| ai.open_previewed()),
+        directory::OPEN => app.with(|ai: &mut AiState, app| ai.open_previewed(app)),
         directory::REALLY => {
             app.with(delete);
             keep_unsent(app);
@@ -998,14 +1062,11 @@ pub fn open_kept(app: &mut App, id: &str) {
     if crate::GUESTS_ALONE {
         return;
     }
-    let kept = app.folder.clone().and_then(|root| directory::load(&root, id));
-    app.with(|ai: &mut AiState, _| {
-        if let Some(session) = kept.filter(|_| !ai.running()) {
-            ai.problem = None;
-            ai.leaves_for(Some(&session.id));
-            ai.show(Some(session));
-            ai.come_back();
-            ai.history_open = false;
+    app.with(|ai: &mut AiState, app| {
+        if !ai.running()
+            && let Some(session) = ai.newest(app, id)
+        {
+            ai.puts_on(session);
         }
     });
     set_open(app, true);
@@ -1025,14 +1086,26 @@ impl AiState {
     }
 
     /// The conversation being read put on screen, to be carried on.
-    fn open_previewed(&mut self) {
+    ///
+    /// As it is now, and not as it was when the reading began: an answer or a scheduled run's report may have come since, and what
+    /// is on screen is what its next message is kept with (B1295).
+    fn open_previewed(&mut self, app: &mut App) {
         if self.running() {
             return;
         }
-        let Some((_, Read::Here(reading))) = self.directory.preview.take() else { return };
+        let Some((id, Read::Here(_))) = self.directory.preview.take() else { return };
+        if let Some(session) = self.newest(app, &id) {
+            return self.puts_on(session);
+        }
+        // Deleted meanwhile, on another device say.
+        app.note(directory::GONE);
+        look(self, app);
+    }
+
+    fn puts_on(&mut self, session: AiSession) {
         self.problem = None;
-        self.leaves_for(Some(&reading.session.id));
-        self.show(Some(reading.session));
+        self.leaves_for(Some(&session.id));
+        self.show(Some(session));
         self.come_back();
         self.history_open = false;
     }

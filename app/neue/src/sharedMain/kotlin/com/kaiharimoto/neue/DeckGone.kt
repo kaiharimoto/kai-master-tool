@@ -27,6 +27,7 @@ suspend fun NeueHolders.deckGone(id: String): Unit = withContext(NonCancellable)
     if (builder.deckId == id) {
         builder.gone(StartingDeck.pick(deps.deckRepository.all().map { it.entry }, neue.prefs.defaultDeckId))
     }
+    builder.goneBehind(id)
     ai.courses.deckGone(id)
     if (playbookSeriesStarted) playbookSeries.deckGone(id)
     swarmLoses(id)
