@@ -269,13 +269,14 @@ class DuelReplays(private val d: Duels) {
 
     /**
      * The file of replay [id] is about to hold [text], from another device: where it is the one on the table, it is that from now on, or
-     * the next note here would be written over it. False while the table holds an edit its file does not, on its way there or refused.
+     * the next note here would be written over it. False while the table holds an edit its file does not, on its way there or refused,
+     * and where what came cannot be read.
      */
     fun cameElsewhere(id: String, text: String): Boolean {
         val r = replay?.takeIf { it.kept && it.id == id } ?: return true
         // When it was saved is no part of what was edited.
         if (r.record !== came && d.store.readNow(fileOf(id))?.let(DuelCodec::decode)?.copy(saved = r.record.saved) != r.record) return false
-        val record = DuelCodec.decode(text) ?: return true
+        val record = DuelCodec.decode(text) ?: return false
         if (record != r.record) {
             came = record
             replay = r.copy(record = record, at = r.at.coerceIn(0, record.entries.size), playing = 0)
