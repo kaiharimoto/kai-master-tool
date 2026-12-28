@@ -103,8 +103,13 @@ class Friend {
   // Told who they are, or why not.
   async settles() {
     await this.until(() => this.says.welcome || this.refused.length || this.away, 'was answered');
-    const has = this.says.welcome && !this.base && await this.looks();
-    if (has) this.base = has.found;
+    // Looked at three times, a moment apart: what is still being read then belongs to the pool as well.
+    for (let n = 0; this.says.welcome && !this.based && n < 3; n++) {
+      if (n) await wait(500);
+      const has = await this.looks();
+      if (has) this.base = has.found.map((found, i) => Math.max(found, (this.base || [])[i] || 0));
+    }
+    if (this.says.welcome) this.based = true;
   }
 
   async opens() {

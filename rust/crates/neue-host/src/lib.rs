@@ -567,6 +567,17 @@ impl Host {
         }
     }
 
+    /// What covers the whole window put away for what another app opened with this one: a deck came in under it unseen, and so did
+    /// the question of the unsaved one it replaces (B1318). The companion's match goes on, as when it is closed.
+    pub fn uncovers(&mut self) {
+        if let Some(open) = &mut self.companion {
+            open.closed = true;
+            self.after_companion();
+        }
+        self.app.uncover();
+        self.invalidate();
+    }
+
     /// What the companion asked that only the window can answer, since this was last asked.
     pub fn take_asked(&mut self) -> Vec<Ask> {
         std::mem::take(&mut self.asked)
@@ -1996,8 +2007,9 @@ impl Host {
 
     /// The deck saved by the library's own thread where Auto save owes it; [`Host::hears`] is told.
     fn save_away(&mut self) {
-        self.save_at = None;
-        if owes_deck(&self.app) && !neue_pages::library::being_saved(&self.app) {
+        // Not over a deck that is being put back from a backup.
+        self.save_at = backups::restoring(&self.app).then(|| Instant::now() + AUTO_SAVE);
+        if self.save_at.is_none() && owes_deck(&self.app) && !neue_pages::library::being_saved(&self.app) {
             neue_pages::library::save_away(&mut self.app, false);
             self.hears();
         }

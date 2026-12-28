@@ -16,7 +16,7 @@ use neue_core::search::card_index::CardIndex;
 use neue_core::stored::generated::{AiConnection, AiPrefs};
 use neue_net::live::Stop;
 
-use crate::scores::Asker;
+use crate::scores::{Asker, Ending, Why};
 use crate::traces::Traces;
 use crate::trials::{self, Scouts};
 
@@ -105,7 +105,9 @@ impl Drop for Trial {
 impl Trying {
     /// `crewTrial`: none once it was stopped.
     fn arms(&self) -> Result<Option<trials::Arms>, String> {
-        let (mut lead, mut alone, mut runner) = ((self.models)()?, (self.models)()?, (self.runners)());
+        let gone = Why::default();
+        let ending = || -> Result<Ending, String> { Ok(Ending((self.models)()?, self.stop.clone(), gone.clone())) };
+        let (mut lead, mut alone, mut runner) = (ending()?, ending()?, (self.runners)());
         let mut asker = Asker {
             connection: &self.connection,
             prefs: &self.prefs,
@@ -129,8 +131,8 @@ impl Trying {
             })
         };
         let who = (self.who.0.as_str(), self.who.1.as_str());
-        let arms = trials::crew(&mut asker, who, &self.sets, (&mut *lead, &mut *alone), &mut sends, price);
-        broke.map_or(Ok(arms), Err)
+        let arms = trials::crew(&mut asker, who, &self.sets, (&mut lead, &mut alone), &mut sends, price);
+        broke.or_else(|| gone.take()).map_or(Ok(arms), Err)
     }
 
     /// The scouts out all at once, a thread, a model and a runner each. Why one could not go, or nothing when it was stopped.

@@ -367,6 +367,8 @@ struct Standing {
     name: String,
     deck: Deck,
     extended: Option<Object>,
+    /// The covers it is given once it is there.
+    owes: Vec<i32>,
     cards: Arc<CardIndex>,
 }
 
@@ -378,6 +380,7 @@ impl Standing {
             name: named(&state.name).to_string(),
             deck: state.deck.clone(),
             extended: deck_groups_codec::write(state.extended.as_ref(), &state.stored_groups()),
+            owes: state.owes.clone(),
             cards: Arc::clone(&state.cards),
         }
     }
@@ -520,10 +523,19 @@ pub fn heard(app: &mut App) -> Option<Heard> {
             state.extended.clone_from(&standing.extended);
             state.dirty = false;
         }
+        pay(app, &standing);
     } else if standing.unborn() && state.deck_id.as_deref() == Some(&standing.id) {
         state.stand_on(None);
     }
     Some(Heard { came, by_hand })
+}
+
+/// The covers `of` came with chosen for it, now that it is in the library.
+fn pay(app: &mut App, of: &Standing) {
+    if !of.owes.is_empty() {
+        set_covers(app, &of.id, Some(of.owes.clone()));
+        app.builder.paid(&of.id);
+    }
 }
 
 /// How long the library is waited for as the app closes, to be asked whether it has the deck.
@@ -635,10 +647,11 @@ pub fn save_builder(app: &mut App) -> Result<(), String> {
         }
         return Err(why);
     }
+    let standing = Standing { id: app.builder.deck_id.clone().unwrap_or_default(), ..standing };
     if let Some(root) = &app.folder {
-        Standing { id: app.builder.deck_id.clone().unwrap_or_default(), ..standing }
-            .keep_version(root, &app.every.hurries);
+        standing.keep_version(root, &app.every.hurries);
     }
+    pay(app, &standing);
     Ok(())
 }
 
@@ -826,8 +839,8 @@ fn copied(app: &mut App, copying: &Copying, came: Answer<Result<(), String>>) ->
 }
 
 /// What goes with a copy (`carryMeasurements`, `carryLearning`): it begins as its source's version, and takes its
-/// Shootout's hands and what Ai learned of it. The goldfish's runs, the Mapper's library and the combos go too in
-/// Kotlin; each joins here with its page. What the folder will not take is only not carried.
+/// Shootout's hands, what Ai learned of it, the goldfish's runs, the Mapper's library and the combos. What the folder will
+/// not take is only not carried.
 pub(crate) fn carry(app: &App, from: &str, to: &str) {
     let (Some(library), Some(root)) = (&app.library, &app.folder) else { return };
     let _ = carry_in(library, root, &app.builder.cards, from, to);
@@ -848,7 +861,10 @@ fn carry_in(library: &Database, root: &DataRoot, cards: &CardIndex, from: &str, 
     let saved = Saved { at: now(), parent_deck: Some(from), parent_print: print.as_deref(), ..of_entry(&copy.entry) };
     let versioned = record(root, &saved, cards) || copy.entry.deck.main.is_empty() || !versions(root, to).is_empty();
     let versioned = if versioned { Ok(()) } else { Err("its first version could not be written".to_string()) };
-    versioned.and(shelf::carry(root, from, to)).and(crate::shootout::carry(root, from, to))
+    versioned
+        .and(shelf::carry(root, from, to))
+        .and(crate::shootout::carry(root, from, to))
+        .and(crate::tools::carry_files(root, from, to))
 }
 
 /// The cards chosen for a deck's cover (`prefs.covers`).
@@ -907,14 +923,17 @@ pub(crate) fn gone(app: &mut App, id: &str) {
             app.builder.new_deck();
         }
     }
+    app.builder.gone_behind(id);
 }
 
 /// Everything kept for a deck deleted with it: its Shootout's hands, the Mapper's boards, the goldfish's, its versions, and all
 /// that Ai learned of it, from the one list ([`crate::tools::forget_deck`]), its guide with it, and that guide on the person's
 /// site.
 fn forget(app: &mut App, id: &str) {
+    crate::ai::hands::loses_deck(app, id);
     crate::study::deck_gone(app, id);
     crate::ai::playbook_series::deck_gone(app, id);
+    crate::ai::swarm::deck_gone(app, id, app.folder.clone());
     crate::shootout::forget(app, id);
     crate::seminars::forget_deck(app, id);
     crate::mapper::forget(app, id);

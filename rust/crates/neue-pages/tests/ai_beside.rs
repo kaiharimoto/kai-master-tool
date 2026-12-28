@@ -210,3 +210,31 @@ fn the_panel_opened_takes_the_keys_from_the_search_and_the_search_takes_them_bac
         assert!(w.hands.app.builder.query.contains("two"), "{:?}", w.hands.app.builder.query);
     }
 }
+
+/// As Kotlin's `TOGGLE_INSPECTOR` and `showColumn` do with Ai in the side column.
+#[test]
+fn the_side_column_s_key_and_word_know_that_ai_stands_there() {
+    // Beside the deck its key puts Ai away and shows the card, however the column was left.
+    for left in [true, false] {
+        let (mut w, _) = open(WIDE);
+        w.key("escape");
+        w.hands.app.builder.prefs.inspector_visible = left;
+        does(&mut w, DeskAction::ToggleInspector);
+        assert!(!w.has("ai:chat") && w.hands.app.builder.prefs.inspector_visible, "{left}: {:?}", w.said());
+    }
+    // A layer that is away comes out with one press of either, and leaves the column as it was hidden.
+    for by_key in [true, false] {
+        let (mut w, _) = open(NARROW);
+        w.key("escape");
+        w.hands.app.builder.prefs.inspector_visible = false;
+        w.hands.app.builder.tuck_away();
+        w.settled();
+        assert!(!w.has("ai:chat"));
+        if by_key {
+            does(&mut w, DeskAction::ToggleInspector);
+        } else {
+            w.click("deck:show-column");
+        }
+        assert!(w.has("ai:chat") && !w.hands.app.builder.prefs.inspector_visible, "{by_key}: {:?}", w.said());
+    }
+}

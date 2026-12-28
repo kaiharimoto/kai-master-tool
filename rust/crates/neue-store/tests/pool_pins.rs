@@ -22,7 +22,7 @@ const PINS: &[(&str, &[&str])] = &[
             // sync
             "if (!force && !current.isEmpty && record()?.misc == true) {",
             "val age = current.lastSyncEpochMs?.let { clock() - it }",
-            "if (age != null && age < maxAgeMs) {",
+            "if (age != null && age in -AN_HOUR_MS until maxAgeMs) {",
             "return SyncResult.UpToDate(current.cardCount)",
             "onProgress(PoolProgress.Asking)",
             "val version = api.checkVersion().getOrNull()?.database",

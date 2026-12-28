@@ -624,7 +624,7 @@ private fun ShellIn(h: NeueHolders) {
                         title = "Remove your picture",
                         onDismiss = { neue.confirmRemoveArt = null },
                         width = 384.dp,
-                        description = "Your picture for “${card.name}” will be deleted from this ${if (neue.touchFirst) "tablet" else "computer"}. This cannot be undone.",
+                        description = "Your picture for “${card.name}” will be deleted from this ${if (neue.touchFirst) "device" else "computer"}. This cannot be undone.",
                         footer = {
                             Action("Cancel", { neue.confirmRemoveArt = null })
                             Action("Remove the picture", {
@@ -643,7 +643,7 @@ private fun ShellIn(h: NeueHolders) {
                         title = "Delete deck",
                         onDismiss = { neue.confirmDelete = null },
                         width = 384.dp,
-                        description = "“$name” will be removed from this computer. This cannot be undone." + SyncPrefs.deletesToo(h.sync.on),
+                        description = "“$name” will be removed from this ${if (neue.touchFirst) "device" else "computer"}. This cannot be undone." + SyncPrefs.deletesToo(h.sync.on),
                         footer = {
                             Action("Cancel", { neue.confirmDelete = null })
                             Action("Delete the deck", {
@@ -768,8 +768,9 @@ private fun PoolSource(h: NeueHolders) {
 private fun AutoSave(h: NeueHolders) {
     val state = h.builder
     val on = h.neue.prefs.autoSave
-    LaunchedEffect(on, state.dirty, state.deck, state.deckName, state.groups, state.goals) {
-        if (!on || !state.unkept()) return@LaunchedEffect
+    val restoring = h.backups.restoring
+    LaunchedEffect(on, restoring, state.dirty, state.deck, state.deckName, state.groups, state.goals) {
+        if (!on || restoring || !state.unkept()) return@LaunchedEffect
         delay(1_500)
         state.save(quiet = true) { h.decksReload++ }
     }

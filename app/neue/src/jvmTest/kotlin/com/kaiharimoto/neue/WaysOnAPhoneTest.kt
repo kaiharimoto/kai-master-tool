@@ -41,8 +41,10 @@ import com.kaiharimoto.neue.effects.LocalEffectsHolders
 import com.kaiharimoto.neue.kit.LocalPhone
 import com.kaiharimoto.neue.kit.LocalTouchFirst
 import com.kaiharimoto.neue.pages.SidingPage
+import com.kaiharimoto.neue.platform.Platform
 import com.kaiharimoto.neue.theme.NuLook
 import com.kaiharimoto.neue.theme.NuTheme
+import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -178,6 +180,8 @@ class WaysOnAPhoneTest {
     /** B1250: a phone has no right-click to be told of. */
     @Test
     fun aTableWithNoDuelSaysTheGesturesItsScreenHas() {
+        // The folder is every test's: a duel one of them left in play would be opened here.
+        File(Platform.dataDir, "duel/current.json").takeIf { "/build/test-home/" in it.invariantSeparatorsPath }?.delete()
         for (phone in listOf(true, false)) runComposeUiTest {
             val h = TestHolders.make(scope)
             if (phone) h.onAPhone()

@@ -239,7 +239,7 @@ custom-art/ | The person's own card pictures | opened | neue-pages/src/own_art.r
 guide-art/*.zip | A guide's own covers | opened | neue-store/src/guide_art.rs :: guide-art
   neue/ai/GuideArtwork.kt : *.zip @"guide-art" art.zip
 present/*.json, media/ | Presentations and their pictures | opened | neue-pages/src/present/files.rs :: root.write(&file
-  neue/present/Presentations.kt : *.json
+  neue/present/Presentations.kt : *.json present/*.json
   neue/NeueHolders.kt : @"present"
   neue/backup/BackupCenter.kt : @"present"
   neue/sync/NeueSyncLocal.kt : @"present"

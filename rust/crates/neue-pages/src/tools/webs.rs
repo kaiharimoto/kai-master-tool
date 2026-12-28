@@ -111,6 +111,17 @@ fn names(cards: &CardIndex, ids: &[CardId]) -> String {
     if ids.is_empty() { "nothing".into() } else { named(cards, &counted(ids)) }
 }
 
+/// What notes said that `now` took the place of, for the answer: they may be the person's, and there is no Undo for them (B1312).
+pub(super) fn replaced(was: &str, now: Option<&str>) -> String {
+    if now.is_none_or(|now| now == was) || kotlin::is_blank(was) {
+        return String::new();
+    }
+    format!(
+        "\nThe notes before, which these took the place of: \u{201c}{was}\u{201d}. If the person wrote them, put back what \
+         should stay."
+    )
+}
+
 fn noted(notes: &[String]) -> String {
     if notes.is_empty() { String::new() } else { format!("\n{}", notes.join("\n")) }
 }
@@ -355,7 +366,7 @@ fn set_notes(app: &mut App, i: &Object) -> Said {
         }
     });
     Ok(Answer::ok(
-        format!("Updated \u{201c}{}\u{201d}.", of.name),
+        format!("Updated \u{201c}{}\u{201d}.{}", of.name, replaced(&of.notes, tool_spec::string(i, "notes"))),
         format!("Updated the web \u{201c}{}\u{201d}", name.unwrap_or(&of.name)),
     ))
 }

@@ -4,6 +4,7 @@
 use std::sync::Arc;
 
 use neue_core::ai::eval::{self, EvalRun, EvalSet};
+use neue_core::ai::held;
 use neue_core::ai::memory::persona;
 use neue_core::ai::providers::providers;
 use neue_core::ai::tool_spec::ToolSpec;
@@ -109,6 +110,8 @@ pub struct Progress {
 pub struct Exams {
     examines: Option<Box<dyn Examines>>,
     progress: Option<Progress>,
+    /// The connection it is asked of, by its id.
+    on: Option<String>,
     /// Why the last one did not begin, or was not kept (`evalNote`).
     note: Option<String>,
     /// How many ended since the app opened (`evalVersion`): what is on show is read again at each.
@@ -174,6 +177,7 @@ pub fn start(app: &mut App, set: &EvalSet, connection: &AiConnection, tries: i32
         exams.note = begins(exams, app, set, connection, tries).err();
         if exams.note.is_none() {
             exams.progress = Some(Progress { set: set.id.clone(), done: 0, of: set.items.len() });
+            exams.on = Some(connection.id.clone());
         }
     });
 }
@@ -238,6 +242,20 @@ fn called(connection: &AiConnection) -> &str {
     providers::by_id(Some(&connection.provider)).map_or(&connection.provider, |provider| provider.label)
 }
 
+/// Why the set was let go of before its end, where the person's settings ended it and not its Stop.
+fn let_go(app: &App, exams: &Exams, run: Option<&EvalRun>) -> Option<String> {
+    let (ai, on) = (&app.settings().ai, exams.on.as_deref()?);
+    let whole = run.is_some_and(|run| !run.stopped_early);
+    let why = match () {
+        () if whole => return None,
+        () if !ai.enabled => held::AI_OFF,
+        () if !ai.connections.iter().any(|c| c.id == on) => held::REMOVED,
+        () => return None,
+    };
+    let (done, of) = (run.map_or(0, |run| run.items.len()), exams.progress.as_ref().map_or(0, |p| p.of));
+    Some(format!("Stopped after {done} of {of}: {why}"))
+}
+
 /// What the run has told since the last tick; one that is over is kept. Whether any of it is drawn.
 pub(super) fn hear(app: &mut App) -> bool {
     if !app.held::<Exams>().is_some_and(Exams::running) {
@@ -254,8 +272,9 @@ pub(super) fn hear(app: &mut App) -> bool {
                     }
                 }
                 Told::Over(run) => {
+                    let why = let_go(app, exams, run.as_deref());
                     let kept = run.zip(app.folder.as_ref()).map_or(Ok(()), |(run, root)| keep(root, *run));
-                    exams.note = kept.err();
+                    exams.note = kept.err().or(why);
                     exams.progress = None;
                     exams.ended += 1;
                     break;
