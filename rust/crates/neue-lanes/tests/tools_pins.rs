@@ -70,7 +70,7 @@ const PINS: &[(&str, &str, &str)] = &[
         "AiMemoryTools.kt",
         "07be712c87b474fcaaa0fa8ba227660acb4cb156c45e534af2fc6d337bf5f39f",
     ),
-    ("tools::files", "AiFiles.kt", "927caf064b03e28bd2987c982271fc13dfce174c304f7ec9eef7c61f58047fb1"),
+    ("tools::files", "AiFiles.kt", "25a71efe751283ce1966b33198e1764fed49be2e6ae458785b6efe1efdd5eef2"),
     (
         "tools::memory (what is in reach)",
         "AiMemoryRoom.kt",
