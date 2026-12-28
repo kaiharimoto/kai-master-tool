@@ -83,6 +83,8 @@ jobs:
         run: |
           sudo apt-get update -q
           sudo apt-get install -y -q xvfb openbox xdotool imagemagick
+          # As every desktop has them, and a server has not: the package's own script asks for them.
+          sudo mkdir -p /etc/xdg/menus/applications-merged /usr/share/desktop-directories /usr/share/applications
       - name: What the walk needs on a Mac
         if: startsWith(matrix.name, 'macos')
         run: |

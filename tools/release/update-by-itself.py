@@ -487,8 +487,28 @@ def over_an_open_app(old, deck):
     say(f"an installer run over the open app: ended with {ended} after {time.monotonic() - began:.0f} s; the app {said}; "
         f"open still: {bool(HERE.running())}; installed: {HERE.installed()}")
     if HERE.running():
-        run("taskkill", "/F", "/IM", "NeueMasterTool.exe", fails=True)
-        time.sleep(3)
+        closes()
+        # The files that were in use wait for a restart of the computer. What stands there until then:
+        HERE.starts()
+        end = time.monotonic() + 60
+        while time.monotonic() < end and not HERE.window():
+            time.sleep(1)
+        time.sleep(5)
+        picture("7-opened-after-it")
+        say(f"opened after it, with no restart of the computer: {'its window comes' if HERE.window() else 'NO WINDOW COMES'}")
+        if HERE.window():
+            closes()
+        else:
+            run("taskkill", "/F", "/IM", "NeueMasterTool.exe", fails=True)
+            time.sleep(3)
+        # As the page has it: Neue closed, and the installer run.
+        ended = run("msiexec", "/i", old, "/passive", "/norestart", fails=True).returncode
+        HERE.starts()
+        until("the app opens after its installer was run with it closed", lambda: HERE.window() and HERE.running(), 90)
+        time.sleep(5)
+        picture("8-installed-again-closed")
+        say(f"the installer run again with Neue closed: ended with {ended}, installed: {HERE.installed()}, and it opens")
+        closes()
     if kept() != (deck, "ok"):
         fail(f"the decks were {deck} and are {kept()}")
 
