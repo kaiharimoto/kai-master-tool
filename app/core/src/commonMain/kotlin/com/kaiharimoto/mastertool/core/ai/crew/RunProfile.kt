@@ -171,6 +171,9 @@ data class RunProfile(
             a.rootRounds <= b.rootRounds && (a.insideOnly || !b.insideOnly)
     }
 
+    /** Whether the person is asked near the end of the budget: not on Overnight, which uses the whole of it unattended (kai, 2026-12). */
+    val asksNearEnd: Boolean get() = name != OVERNIGHT
+
     companion object {
         const val VERSION = 1
 
