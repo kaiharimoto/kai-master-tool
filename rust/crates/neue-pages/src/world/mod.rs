@@ -29,7 +29,7 @@ use neue_core::world::desk::app_ref::{BuiltInApp, is_slug};
 use neue_core::world::desk::avatar_pilot::AiDoes;
 use neue_core::world::world::{AI, Board, EventKind, MAX_BOARDS, SCOPE_DECK, World, WorldEvent, YOU};
 use neue_core::world::world_api::Shown;
-use neue_core::world::world_codec::{LANG_PY, lang, safe};
+use neue_core::world::world_codec::{self, LANG_PY, lang, safe};
 use neue_core::world::world_limits::MAX_FILE;
 use neue_core::world::{world, world_show};
 use neue_script::Host;
@@ -376,6 +376,38 @@ impl Worlds {
                 self.show_file(self.editor_path.clone());
             }
         }
+    }
+
+    /// `cameElsewhere(target, text)`: the file of `path` is about to hold `text`, from another device: a world, or the file in the editor, is
+    /// that here from now on, or what is done here next would be written over it. False where what the person or Ai writes in it, or the
+    /// world as it is here, is not saved.
+    pub(crate) fn came_elsewhere(&mut self, path: &str, text: &str) -> bool {
+        let of = |w: &World| format!("{}/world.json", WorldFiles::folder(&w.id));
+        if let Some(at) = self.list.iter().position(|w| of(w) == path) {
+            let id = self.list[at].id.clone();
+            let open = self.open.as_ref().filter(|w| w.id == id);
+            if open.is_some_and(|w| !matches!(self.disk.world(&id), Kept::Read(there) if there == *w)) {
+                return false;
+            }
+            let Some(fresh) = world_codec::decode(Some(text)).filter(|w| w.id == id) else { return true };
+            if open.is_some() {
+                self.open = Some(fresh.clone());
+            }
+            self.list[at] = fresh;
+            return true;
+        }
+        let editor = self.editor_path.as_deref().and_then(safe).and_then(|own| match slug_of_code(&own) {
+            Some(_) => self.open.as_ref().map(|w| format!("{}/{own}", WorldFiles::folder(&w.id))),
+            None => self.place(&own),
+        });
+        if editor.as_deref() != Some(path) {
+            return true;
+        }
+        if self.edited || self.is_typing() {
+            return false;
+        }
+        self.editor_text = text.chars().take(MAX_FILE).collect();
+        true
     }
 
     /// `create(title, scope, by)`. Whether it was made: not while the file in the editor cannot be saved.
