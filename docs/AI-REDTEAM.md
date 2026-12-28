@@ -1,0 +1,263 @@
+# Red team: Ai's workflows against kai's vision
+
+28 December 2026. Nothing in the app was changed for this. It asks one question: if every workflow ran exactly as designed,
+would kai get what kai asked for?
+
+**Answer: not yet.** The safety work is strong: drafts, gates, undo, budgets, restarts, proofs. The judgement is missing.
+Nothing in the app holds a goal, decides whether the work serves it, or picks the next one. Siding, which kai trusts least, has
+the weakest checks of anything Ai writes.
+
+## How this was checked
+
+- **Against**: Neue 1.3.8 / 1.5.14 as it stood on its branch at `58ec0cd7` (its notes were being written that day), in both
+  apps. Findings that hold only in 1.3.7 are left out.
+- **Ran**: nine small simulations against the Rust app's own rules (`neue-core`), with made-up decks. No model was asked and
+  nothing was paid for. These findings are marked **Ran**.
+- **Read**: everything else is from the code. **Read** means the lines were checked for this report. **Reported** means one
+  reader found it and it was not checked a second time.
+- **Not done**: no real run was watched. Claude at your desk could not be reached (the connection answered 502), so the logs of
+  kai's own nights were not read. How often a model really makes these mistakes is not known; that the app would let them
+  through is.
+
+Already mended in 1.3.8, so not counted here: Overnight stopping to ask at 80 % of its budget, a plan's limit ending the run, 20
+held drafts stopping a campaign, a unit not being shown what was refused before it, and a part being studied for ever with nothing
+new (`Rests`).
+
+## The vision, line by line
+
+| What kai asked for | Today |
+|---|---|
+| Persistent, picks its own next goal | **No.** No goal is stored. When its list is done, it ends |
+| Drops a wrong direction and starts another | **Half.** A part that brings nothing new rests. Nothing new is chosen in its place |
+| Goes deep on the game plan, play style and deck building | **No.** Heavy Swarm cannot start work on the plan, decisions or guide |
+| Writes the guide overnight | **By a crew, if it writes itself a list.** Heavy Swarm writes no teaching chapter |
+| A claim works in the engine and matches the card text | **Playbook lines in Heavy Swarm only.** Not the guide, siding, matchups or card notes |
+| Never guesses; holds what it is unsure of for a yes or no | **No.** There is nowhere to hold a question |
+| Changes anything that can be undone | **Mostly.** Undo all misses the playbook, and siding is not listed |
+| In the morning: what changed, how far, what is left, what next | **No.** Pieces exist in four places; none says how far |
+| Claude and Ai take turns through the night | **No.** Three exchanges, then closed until kai types |
+| Run it from the phone or through Claude | **Half.** The phone cannot begin a new campaign; Claude cannot run one at all |
+| Plays better than kai, provably | **Not measured** unless somebody presses a button |
+| No wasted tokens | **Half.** Caps are sound. A good night's work can still be thrown away whole |
+
+## Findings, worst first
+
+### A. What reaches the deck and the guide can be wrong
+
+**A1. An invented siding plan passes every door.** Ran.
+- *Guide*: a siding table with 3 cards in and 1 out, none of them in the deck, was answered "Kept". `BookWriter.check` has no case
+  for a siding table; it checks only that the names are cards.
+- *Heavy Swarm*: a matchup entry naming a card that does not exist, sourced to "general knowledge", passed all eleven gates with no
+  refusal. `Draft.CHECKED` covers lines, decisions and rulings only.
+- *Siding page*: `set_siding_plan` saves what is left after dropping the names it cannot use, over the plan that was there. Uneven
+  counts are a note, not a refusal. The legality check the app has (`SidingMath.legalAfter`) is not called. (Read)
+- The plan does not say whose it is. Prep then drills kai on it.
+
+This is the likeliest way kai got wrong siding from a seminar. It is not proven: that run was not seen.
+
+**A2. The advisor is told something untrue.** Ran. Every draft reaches it as "a study-line unit", whatever it is
+(`Swarms.unitBriefOf`; Rust `judge.rs`, `UNIT_BRIEF`), and its instructions say the gates have run the lines. It gets the deck's id and no
+deck list, so it cannot see that a plan sides out a card the deck does not play.
+
+**A3. Nothing checks a seminar's siding against the seminar.** Ran for the conflict check, Read for the rest. With kai's own words
+in the playbook ("never side out Ash against Blue-Eyes", from a seminar), a draft saying the opposite was offered to the advisor
+with "May contradict the person: Nothing". Quotes from a seminar are compared with what was said only in Heavy Swarm
+(`SeminarCite`), not in *Learn from a seminar*.
+
+**A4. A guide line or ruling needs no proof.** Read. The guide never asks the engine, and never compares a quoted card text with the
+card. Only percentages and odds must be computed.
+
+**A5. A line the engine disproved is still shown to Ai at the table.** Read. The filter exists behind `brainRetrieval`, which is off,
+and Ai vs Ai does not use it even when it is on.
+
+**A6. "Undo all" after a learning run leaves the playbook as it was written.** Read; `docs/phases/W.md` says so too. It puts back only the
+readable copy. Siding is not in the review at all.
+
+**A7. Answers are not fact-checked on a Claude or Codex plan.** Read. `AiHelpers` returns early for any connection that runs its own
+loop. The switch still says on, and nothing says the answer was not checked.
+
+**A8. Ai's own inference can be stored as stated fact, or as kai's word.** Read. An entry with no confidence given is stored as *stated*,
+the stronger word, and a source beginning "the person" is taken as kai's. In a learning run no code checks that kai said it.
+
+### B. The orchestrator is a cue, not a manager
+
+**B1. No goal is kept.** Read. Neither a campaign nor a crew has a field for one.
+
+**B2. "Overnight" usually ends at the first answer.** Ran. A crew started from the dialog or phone has no list of parts. If the
+orchestrator writes none, its first answer ends an 8-hour run with "its work is done: every part and item of its plan is marked
+done". Choosing Overnight also leaves the time at **30 minutes** (Read, both apps).
+
+**B3. It marks its own homework.** Ran. A list it ticked itself, with nothing written, also ends as done.
+
+**B4. Heavy Swarm cannot work on what matters most.** Ran. It can start four kinds of unit: a line, an opponent, a matchup and a check.
+Over forty cycles the game plan (weight 1.0), the guide's chapters (1.0) and decisions (0.5) were given **no unit at all**. The
+planner may propose such work; the app accepts it and then silently never runs it.
+
+**B5. When it runs dry it stops being useful.** Ran, with a simple assumption: each part gives two new things, then nothing. With 1.3.8's
+rests, a campaign does 24, 24 and 12 units in its first three cycles and then almost none: one look a day at each part. That
+rightly ends the waste. It is also the moment kai wants the next goal, and none is chosen.
+
+**B6. Kai's and the planner's words do not reach the worker.** Read. A mark on a part changes how often it is chosen. Its words go to the
+planner, and the planner's target and reason are then dropped: the worker gets one fixed brief.
+
+**B7. One failed line throws away the whole draft.** Ran. Five lines that passed were refused with the one that failed. The worker is
+told to leave a failed line out, but is not allowed to remove one.
+
+**B8. Progress counts entries, not understanding.** Ran. Four principles of any content rate the game plan at 100 %; forty rate the same.
+Nothing weighs how often a situation comes up: the app could pass those figures in (`Parts.Inputs`) and passes none. So a rare
+ruling counts as much as the main opening.
+
+**B9. The orchestrator lives in the chat panel.** Read. *New chat* ends it while its agents work on. Stop from the phone or through Claude
+stops the agents, not an orchestrator that is answering, which may start more. The restart half is already
+[improvement 123](IMPROVEMENTS.md).
+
+**B10. A schedule is one reading agent with the same words every night.** Read. It cannot write, whatever its profile allows, and is not
+shown the last run's report.
+
+**B11. With Claude alone, everything read from the web waits for kai.** Ran. A keep at full sureness becomes a hold unless two advisors of
+different makers agree. That is kai's own earlier rule, and it now works against "change anything I can undo".
+
+### C. Kai cannot see it, answer it or steer it
+
+**C1. There is nowhere to hold a question.** Read. Overnight, a permission nobody gives becomes "no", and a question nobody answers in ten
+minutes becomes "go on with what you think best". Under other profiles it is "no" after 30 minutes. That is the guessing kai
+ruled out.
+
+**C2. There is no morning report.** Read. The digest is counts and goes to Claude alone. The campaign's progress chapter is in the guide. The
+crew's answer is in the chat. None has a goal, so none can say how far along it is.
+
+**C3. Claude and Ai get three exchanges.** Ran, with a kept change every time: the fourth was refused until kai speaks. The rule counts
+turns, not progress.
+
+**C4. Claude cannot steer.** Read: nothing in Claude's tools starts, pauses, steers or sets the aim of a campaign, and Claude cannot speak
+to an orchestrator that is working. Reported: Claude can only stop a crew.
+
+**C5. Claude is told a paused campaign is running.** Read. `desk_runs` prints a field that nothing updates; the phone reads the log and is right.
+
+**C6. Nobody is told when it matters.** Read. A campaign that pauses or rests tells Claude's inbox nothing, and nothing in the app can wake
+Claude. Reported: the phone is notified of new questions and finished runs only.
+
+### D. Nothing shows that Ai plays better
+
+**D1.** Read. The weekly exam and the three-way draft are switched off in code. The games with and without the playbook start from a
+dialog. Heavy Swarm does play one series after five new lines, and only logs the result.
+
+**D2.** Read. Ai vs Ai refuses plan connections, so kai's Claude subscription cannot sit at the table to be measured.
+
+**D3.** Reported. A decision such as "hold Ash for the searcher" can be checked only from three matching moments in saved replays, and
+Heavy Swarm refuses decisions and tells the worker to write them as a principle, which nothing checks (that refusal was Read).
+
+## What holds up
+
+- "Verified" cannot be typed: only an engine run on the entry as written sets it, and an edit or a new deck list drops it.
+- Drafts stay out of the playbook until kept. A gate cannot be argued with. An unreadable verdict is a hold, never a keep.
+- Budgets, depth and the number of agents are held in code. A run waits out a plan's limit, and agents resume after a restart.
+- Percentages need a computation or a source.
+- The search and the seats never see hidden cards, and the exam's positions are kept from study.
+- Claude's words, Ai's words and kai's words cannot be mistaken for each other in the channel between them.
+
+These are the hard parts, and the blueprint below keeps all of them.
+
+## The better blueprint
+
+**One orchestrator, one goal record, one claim check, one question tray, one report.** Everything else already exists and plugs in.
+
+### 1. The claim check: one door for everything Ai writes
+
+Guide, siding, playbook, notes. Code splits a draft into claims and checks each one alone:
+
+| Claim | Must pass |
+|---|---|
+| Siding | Cards are in the Main, Extra or Side Deck; counts equal; legal after; the opponent's list was read; each swap has a reason |
+| Line | `playbook_check` reached the board, on this deck list |
+| What a card does | The quoted words are in the card's text, letter for letter |
+| Ruling | A named source, or the engine's check |
+| "kai said" | The quote is in kai's words or the seminar's transcript |
+| Anything against kai's word | Shown to kai with the evidence; evidence wins |
+| Opinion | Written as opinion |
+
+What passes goes in, and can be undone. What fails goes back to the worker with the reason, alone. What cannot be checked becomes a
+question. **The guide's siding tables are drawn from the Siding page**, so there is one plan, not three. An entry the engine disproved
+is never shown at the table.
+
+### 2. The goal record: kept on disk, one per deck
+
+The goal in kai's words; why it matters for winning; what proves it done; what was tried; what is next; what was dropped and why.
+Crews, campaigns, schedules, Claude and the phone all read and write this one record.
+
+### 3. The orchestrator: a manager that outlives the panel
+
+It runs by itself, not in the chat, and is taken up again after a restart. After each piece of work it answers four questions, and code holds
+it to them:
+
+1. **Did it move the goal?** Counted from new proofs, new chapters that passed the check, questions settled and games won. Never
+   from entries written, and never from its own tick.
+2. **Is it new?** A finding that repeats an earlier one counts as nothing.
+3. **Does it win games?** Weight = how often it comes up × the matchup's share × what a mistake there costs. The app has opening odds,
+   the field's shares and the misplay finder for all three. A rare ruling is looked up once, noted and left.
+4. **What next?** Go on, go deeper, or drop it, write down why, and take the next goal.
+
+Two pieces of work with no movement drop the goal. A run ends when its time is up or it has written down that nothing worthwhile is
+left. An empty list is never "done". Workers get the goal, the target, the reason, and what was already refused.
+
+**Its goals, in order**, unless kai says otherwise: the deck's plan and win conditions; the main openings and their lines; the decisions
+that lose games; the most played matchups with their siding; the guide's chapters on each as it is proven; deck building.
+
+### 4. The question tray
+
+`hold_question` files a question and returns at once: the claim, why Ai thinks so, the evidence each way, what it would change. The run
+goes on with other work. Kai gets them one at a time, on the desk or phone: **Yes**, **No**, and room to say why. A yes writes it as
+confirmed by kai. A no is remembered and never asked again.
+
+### 5. The morning report
+
+Built by code at every end, however the run ended, and shown first on the desk and the phone. Claude reads the same one.
+
+> **Goal**: going second into the top three matchups. **Two of three proven.**
+> **Changed**: 9 lines, 2 chapters, 1 siding plan. *See · Undo*
+> **Dropped**: the Runick chain question. It came up in 1 hand in 200.
+> **You were wrong about**: … because …
+> **Your yes or no**: 3 questions
+> **Left**: the third matchup. **Next**: its first-turn choke points.
+
+### 6. The proof it worked
+
+After a night that changed the playbook, the app plays the deck with last night's knowledge against tonight's, on the same hands. That costs
+no tokens. The result goes in the report, and lost games become tomorrow's goals.
+
+### 7. Claude's seat
+
+Claude can start, pause, steer and set the goal of any run, and speak to one that is working. Turns are limited by progress, not number: they
+go on while something measurable moves, and stop after three that move nothing. Pauses, held questions and dropped goals reach Claude's inbox.
+
+## Order of building
+
+Each step is useful alone. Entries in [IMPROVEMENTS.md](IMPROVEMENTS.md) carry the numbers.
+
+| Step | What | Size | Entry |
+|---|---|---|---|
+| 1 | Stop wrong siding and unproven knowledge: A1–A8, B7 | M | 124 |
+| 2 | Small faults: Overnight's 30 minutes, "done" with no list, Stop that stops, a paused campaign said to run | S | 125 |
+| 3 | The question tray | M | 126 |
+| 4 | The goal record and an orchestrator of its own | L | 127 |
+| 5 | Heavy Swarm works on the plan, decisions and guide, weighed by what wins games | L | 128 |
+| 6 | The morning report | M | 129 |
+| 7 | Claude's seat, and turns limited by progress | M | 130 |
+| 8 | "Is it better?" after each night, and plan connections at the table | M | 131 |
+
+**A step is done when its test fails today and passes after.** The nine simulations here are the first of them: the invented siding plan
+is refused at all three doors; five good lines survive a sixth that fails; an empty list does not end a night; the plan and the guide
+get units; a campaign that runs dry picks a goal; the fourth exchange goes through when something changed. Before a real night is
+trusted, one whole night is played with scripted answers from a model that lies, repeats itself, wanders and ticks boxes, and the report
+must say so.
+
+## For kai to decide
+
+1. **What Ai read on the web, when Claude is the only maker.** Today it all waits for kai. Recommended: whatever the claim check proves goes in
+   and can be undone; the rest becomes a question.
+2. **Siding.** Recommended: a plan goes live by itself only where kai has none for that matchup and it passes the check. Where kai has one, it
+   is a question with both plans side by side.
+3. **Seven days with no taps** holds the loop to fixes alone (AUTONOMY A14). Recommended: let it go, since the morning report and the tray do
+   its work.
+4. **Which app.** Recommended: step 1 in both apps, because wrong siding is not acceptable while the switch is waited for; the rest
+   in the Rust app alone.

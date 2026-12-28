@@ -959,6 +959,67 @@ word on why, never deleted.
 - **Size**: S, in `Providers.recommended` and `neue-core/src/ai/providers`, with the lane `ai-providers`.
 - **Release**: after the switch (Rust), with the setup in three steps.
 
+### 124. One check for everything Ai writes about a deck
+
+- **What happened** (the red team of 28 December, [AI-REDTEAM.md](AI-REDTEAM.md) A1–A8, B7): in a simulation an invented siding plan passed
+  the guide's writer and every gate of Heavy Swarm, and one failed line threw away five that passed. By reading: *Undo all* misses the
+  playbook, a disproved line is still shown at the table, and answers on a plan's app are not fact-checked.
+- **Change**: siding must be legal, even and playable with the deck, or it is refused whole; the guide draws its siding from the Siding page; a
+  quote is compared with the card or the seminar; each entry is judged alone; the advisor is told the truth about the draft and given the deck
+  list; disproved entries never reach the table; undo covers the playbook and siding; an unchecked answer says so.
+- **Size**: M. **Release**: yes, in both apps if kai agrees.
+
+### 125. Overnight means a night, done means done, and Stop stops
+
+- **What happened** (AI-REDTEAM B2, B3, B9, C5): choosing Overnight leaves the time at 30 minutes; a run with no list ends at its first answer as
+  "done"; Stop from the phone leaves the orchestrator answering; `desk_runs` says a paused campaign is running.
+- **Change**: Overnight fills in 480 minutes; an empty list is asked for, never taken as done; Stop ends the orchestrator too; `desk_runs` reads
+  the log.
+- **Size**: S. **Release**: yes.
+
+### 126. A question Ai is unsure of is held until kai answers
+
+- **What happened** (AI-REDTEAM C1): overnight a question becomes "no" or "go on with what you think best". Nothing holds one.
+- **Change**: a tray kept on disk: the claim, why, the evidence, yes or no, room to say why; one at a time on the desk and phone. The run goes on
+  meanwhile. A no is never asked again.
+- **Size**: M. **Release**: yes.
+
+### 127. A goal kept on disk, and an orchestrator that outlives the panel
+
+- **What happened** (AI-REDTEAM B1, B5, B6, B9, B10): no goal is stored; a finished run never picks the next one; New chat ends the orchestrator.
+- **Change**: one goal record per deck, read by crews, campaigns, schedules, Claude and the phone. The orchestrator runs outside the chat, judges
+  each piece of work by proofs, drops a goal that does not move and takes the next. Includes #123's restart, and serves AUTONOMY's order.
+- **Size**: L. **Release**: yes, after the switch.
+
+### 128. Heavy Swarm studies the plan, the decisions and the guide
+
+- **What happened** (AI-REDTEAM B4, B8): over forty simulated cycles the game plan, decisions and guide chapters got no unit, and four principles
+  of any content rate as full understanding.
+- **Change**: units for each, with the planner's target and reason in the worker's brief; parts weighed by how often they come up, the matchup's
+  share and what a mistake costs; ratings from proofs and games, not counts.
+- **Size**: L. **Release**: yes, after the switch.
+
+### 129. A morning report
+
+- **What happened** (AI-REDTEAM C2): what a night did is spread over the chat, the guide, the review and Claude's digest; none says how far along it is.
+- **Change**: one page built by code at every end: the goal and how far, changed (with undo), dropped, questions, left, next. Desk, phone, Claude.
+- **Size**: M. **Release**: yes, with or after #127.
+
+### 130. Claude can run a swarm, and turns go on while something moves
+
+- **What happened** (AI-REDTEAM C3, C4, C6): a fourth exchange between Claude and Ai is refused until kai speaks, even with a change kept each time;
+  Claude has no tool to start, pause or steer a campaign; a paused campaign tells nobody.
+- **Change**: tools to start, pause, steer and set the goal of a run, and to speak to one that is working; turns limited by three with no
+  progress, not by six hops; campaign events in the inbox. Turning Heavy Swarm on stays kai's.
+- **Size**: M. **Release**: yes.
+
+### 131. Each night says whether Ai plays better
+
+- **What happened** (AI-REDTEAM D1, D2): games with and without the new knowledge start only from a dialog, and Ai vs Ai refuses plan connections.
+- **Change**: after a night that changed the playbook, the app's own search plays both versions on the same hands; the result leads the report and
+  lost games become goals. A seat on a plan's app gets a tool server of its own, as a course's step has.
+- **Size**: M. **Release**: yes, after the switch.
+
 ## Done
 
 ### 1. A crew keeps going until its work is done, not until the orchestrator says so
