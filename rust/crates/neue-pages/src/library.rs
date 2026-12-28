@@ -697,14 +697,19 @@ pub fn step_to(app: &mut App, id: &str) -> bool {
     there
 }
 
-/// Whether the deck here is not to be saved yet, since a backup is being put back and it would lie over the one just restored
-/// (B1370); which is said. One never saved lies over none.
+/// Why the deck here is not to be saved yet: a backup is being put back, and it would lie over the one just restored (B1370). One
+/// never saved lies over none.
+pub(crate) fn held_for_a_backup(app: &App) -> Option<String> {
+    let name = named(&app.builder.name);
+    (app.builder.deck_id.is_some() && backups::restoring(app))
+        .then(|| format!("A backup is being put back. \u{201c}{name}\u{201d} can be saved once that is done"))
+}
+
+/// Whether it is so, which is said to the person.
 pub fn waits_for_a_backup(app: &mut App) -> bool {
-    let waits = app.builder.deck_id.is_some() && backups::restoring(app);
-    if waits {
-        let name = named(&app.builder.name);
-        app.note(format!("A backup is being put back. \u{201c}{name}\u{201d} can be saved once that is done"));
-    }
+    let why = held_for_a_backup(app);
+    let waits = why.is_some();
+    why.into_iter().for_each(|why| app.note(why));
     waits
 }
 
