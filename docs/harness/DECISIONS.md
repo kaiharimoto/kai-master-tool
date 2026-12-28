@@ -1742,3 +1742,14 @@ decisions are at the top of each section, each with its date (UTC).
 - **27 December, 16:15 UTC. `main`'s own runs of the released tree:** the desktop's and Android's build and the emulator's walk are green. In the Rust run (52117030968) the Apple silicon Mac fell by
   `ai_series.rs a_plan_is_not_played_once_what_it_was_made_from_has_changed` (line 202), on the very tree that was green whole on that system three hours before. It is a test of the Rust app alone, not of what was
   released, and its cause is not looked for before the pause ends. It is to be found on Monday, before the next base: a test that falls now and then costs a whole run each time.
+- **28 December, 18:40 UTC. Taken up again, by the lead alone.** The go-ahead for twenty-three sessions ended today at 18:00 UTC, so none is woken: kai is asked for four, to finish 1.3.8 / 1.5.14, and how many the
+  week may have. Until there is an answer all is done in one container.
+  - **Joined for 1.3.8 / 1.5.14**: B1356 to B1358 (r713), critic A's mends of tests, r67c's and r710a's last tests, and reviewer C's last join. The lead read what the readers had not.
+  - **Three faults mended by the lead**, each with a test: B1361 (what is forgotten puts no record back; both apps), B1363 (a silent browser, in words; Rust alone), and **B1364, the cause of the fall of 27 December
+    on `main`** (`ai_series.rs`): not the test and not the Mac, but the app. *Start* stood on the page while the thread that had planned it was still ending, and a press in that moment did nothing.
+  - B1361's Kotlin is to be read by somebody who did not write it before 1.3.8 goes.
+  - A test of a swarm (`a_swarm_started_inside_only_reaches_nothing_outside_and_is_never_tainted`) fell on this line, every time: its deck was never in the library, and since B1303 a deck that is not there gets
+    nothing kept for it. The app is right. The runs' tests keep the deck they open in the library now.
+  - **The whole difference of the Kotlin app since 1.3.7 has been read as one** (`app/core` by reviewer C, everything else by the lead: 239 files). No fault was found. One stray file (`app/laws`, a command's
+    output kept by mistake) is taken out.
+  - A small difference between the apps that stays: the Rust app keeps the open deck's edits before it knows whether the file chosen is a backup of ours, Kotlin after. Nothing is lost by either.

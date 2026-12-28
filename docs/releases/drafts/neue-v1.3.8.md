@@ -83,6 +83,7 @@ If you sync, and one of your devices is older than 1.3.7 (computer) or 1.5.13 (p
 - **A swarm you write to while it runs goes on with its parts**, and every answer in the run counts towards its budget. When the budget is spent, the swarm ends first and says so. If you wrote to Ai while its swarm was working, the swarm could stop there with parts of its work undone. What it wrote is kept: look through it, then start a new swarm with the parts that are left.
 - The time your computer sleeps is no swarm's work. Before, a laptop shut for the night could use up a budget in minutes, and the swarm stopped.
 - The time your computer sleeps no longer counts into a seminar or, on Windows, into a recorded take, so what you did stays with what you said. Those recorded before stay as they are.
+- *Forget everything* leaves nothing of a swarm that was still running. Before, the list of what it had read on the web could be written again a moment later.
 - A day's budget, such as Ai's in the Lounge or the pages a course study loads, isn't given twice when your clock goes back over midnight, after a flight for example.
 - When a swarm can't start because Ai is answering, the dialog stays open with your words in it.
 - When a conversation can't be saved, Neue says so.
