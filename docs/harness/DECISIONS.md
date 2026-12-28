@@ -1785,3 +1785,16 @@ decisions are at the top of each section, each with its date (UTC).
     at the first, until somebody presses Go on.
 - **The app's own updater has a walk** (`update-by-itself.yml`, from Release-installs): the last release but one updates itself to the newest on Windows and both Macs, by its own buttons and by the desk's tool, with a
   made-up deck that must be there afterwards. It releases nothing, asks no card's server and starts by itself only where its own two files change. It is run again the moment 1.3.8 is out.
+- **The evening of 28 December, what goes into 1.3.8 and what does not** (19:55 UTC).
+  - *In, both apps:* a deck opened or changed while a backup is put back (B1370; what is left of it, Ai's own save in that moment,
+    is being mended), the dice that asked for a response (B1372), and *Forget everything* on a disk that refuses a file (B1374).
+  - *Not in:* a line of `ai/MEMORY.md` put back word for word while another device writes there (B901). The mend that was tried
+    keeps it, and brings forgotten lines back three times as often, for everybody. A pile's count at 200 % letters on a phone
+    lying down (B1376) is mended in Rust alone, since the Kotlin app has weeks left.
+  - *The two reasons for one test.* LoungeMatchFlowTest's wait was read by one session as the test's fault and by another as the
+    app's. It is the app's: before a card is dealt there is nothing to respond to. The test stays as it was.
+- **A released app has updated itself on Windows** (run 52369716621, 1.3.6 to 1.3.7, by its own button and by the desk's tool; an
+  Apple Silicon Mac by its own button). An installer run over the *open* app leaves the old one standing and wants the computer
+  restarted, so the release's page says to close Neue first. The page of 1.3.7 does not, and cannot be edited from here.
+- **Jobs asked for once more, since they never got a machine** (28 December, "not acquired by Runner of type hosted"): the window
+  walk's Mac in 52365133945, the two Macs of the switch trial 52365137947, and the Macs of 52369716621. None had run a step.
