@@ -4,6 +4,8 @@
   pages.py build <path>… [--from <commit>]   the files under neue-pages/src/<path>…, or only their lines changed since <commit>
   pages.py try [--of N] [--seed N] [id…]     N of them, chosen by the seed, or those named
   pages.py show                              each one that got through
+
+MISTAKES_CRATE=neue-ai does the same to another crate, against its own tests.
 """
 import argparse, concurrent.futures, glob, os, random, shutil, subprocess, sys
 
@@ -11,9 +13,10 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import run
 
-OUT = os.environ.get('MISTAKES_DIR', run.REPO + '/rust/target/mistakes-pages')
+CRATE = os.environ.get('MISTAKES_CRATE', 'neue-pages')
+OUT = os.environ.get('MISTAKES_DIR', f"{run.REPO}/rust/target/mistakes-{CRATE.removeprefix('neue-')}")
 COPY, TARGET = OUT + '/copy/rust', OUT + '/target'
-PAGES = 'rust/crates/neue-pages/src/'
+PAGES = f'rust/crates/{CRATE}/src/'
 # What compares whole pictures is slow, and says little of what a press does.
 SLOW = ('_shots', 'pixels')
 SWITCH = '''
@@ -82,8 +85,8 @@ def build(paths, since):
     shutil.copytree(run.REPO + '/rust', COPY, ignore=shutil.ignore_patterns('target'))
     shutil.rmtree(OUT + '/plain', ignore_errors=True)
     shutil.copytree(f'{run.REPO}/{PAGES}', OUT + '/plain')
-    run.edit(COPY + '/crates/neue-pages/Cargo.toml', lambda s: s.replace('[lints]\nworkspace = true\n', ''))
-    src = COPY + '/crates/neue-pages/src/'
+    run.edit(f'{COPY}/crates/{CRATE}/Cargo.toml', lambda s: s.replace('[lints]\nworkspace = true\n', ''))
+    src = f'{COPY}/crates/{CRATE}/src/'
     with open(OUT + '/list', 'w') as f:
         for name, ranges in files.items():
             f.write(f"{OUT}/plain/{name}\t{src}{name}\t{name}\t{','.join(f'{a}-{b}' for a, b in ranges)}\n")
@@ -96,7 +99,7 @@ def build(paths, since):
         open(src + 'lib.rs', 'w').write(root + SWITCH.replace('SIZE', str(n + 1)))
         if turn == 0:
             print(f'{n} mistakes in {len(files)} files', flush=True)
-        r = subprocess.run(['cargo', *(['check', '--lib'] if checking else ['test', '--no-run', '--tests']), '-p', 'neue-pages', '--message-format=json'], cwd=COPY, env=env, capture_output=True, text=True)
+        r = subprocess.run(['cargo', *(['check', '--lib'] if checking else ['test', '--no-run', '--tests']), '-p', CRATE, '--message-format=json'], cwd=COPY, env=env, capture_output=True, text=True)
         if r.returncode == 0 and not checking:
             tests = [m['executable'] for m in map(run.json.loads, filter(lambda l: l.startswith('{'), r.stdout.splitlines())) if m.get('executable') and m['profile']['test']]
             open(OUT + '/tests', 'w').write('\n'.join(t for t in tests if not any(s in os.path.basename(t) for s in SLOW)))
@@ -119,7 +122,7 @@ def ask(program, *names, mistake=None, reached=None):
     env = {k: v for k, v in os.environ.items() if k not in ('MISTAKE', 'REACHED')}
     env.update({'MISTAKE': str(mistake)} if mistake else {}, **({'REACHED': reached} if reached else {}))
     try:
-        r = subprocess.run([program, '--exact', *names, '--test-threads=1'], cwd=COPY + '/crates/neue-pages', env=env, capture_output=True, text=True, errors='replace', timeout=60 + len(names))
+        r = subprocess.run([program, '--exact', *names, '--test-threads=1'], cwd=f'{COPY}/crates/{CRATE}', env=env, capture_output=True, text=True, errors='replace', timeout=60 + len(names))
     except subprocess.TimeoutExpired:
         return 'no end'
     if r.returncode == 0:
@@ -134,7 +137,7 @@ def reach():
     os.makedirs(OUT + '/reach')
     tests = []
     for program in open(OUT + '/tests').read().split():
-        listed = subprocess.run([program, '--list'], cwd=COPY + '/crates/neue-pages', capture_output=True, text=True).stdout
+        listed = subprocess.run([program, '--list'], cwd=f'{COPY}/crates/{CRATE}', capture_output=True, text=True).stdout
         tests += [(program, line[:-6]) for line in listed.splitlines() if line.endswith(': test')]
     with concurrent.futures.ThreadPoolExecutor(os.cpu_count()) as pool:
         fine = list(pool.map(lambda t: ask(*t[1], reached=f'{OUT}/reach/{t[0]}') is None, enumerate(tests)))
