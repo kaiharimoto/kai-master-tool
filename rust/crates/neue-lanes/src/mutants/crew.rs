@@ -384,6 +384,13 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "crew-engine",
         file: ENGINE,
+        from: "&& !self.asked && self.asks_near_end",
+        to: "&& !self.asked",
+        what: "a night's swarm asked at four fifths of its budget",
+    },
+    Mutant {
+        lane: "crew-engine",
+        file: ENGINE,
         from: "self.asked = true;\n                    self.parked = true;",
         to: "self.asked = true;",
         what: "the crew at work while the person is asked",

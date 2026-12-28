@@ -2317,6 +2317,11 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ),
     (
         "ai/crew/run_profile.rs",
+        "asks_near_end",
+        "the engine asks it at four fifths of a budget, which crew-engine plays",
+    ),
+    (
+        "ai/crew/run_profile.rs",
         "STUDY",
         "a profile's word or its budget's kind, which crew-profile's presets, forms and measures hold",
     ),
