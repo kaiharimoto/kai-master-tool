@@ -720,6 +720,18 @@ fun AiState.forgetDeckLearning(deckId: String) {
     DeckLearning.outside(deckId).forEach { File(Platform.dataDir, it).delete() }
 }
 
+/** The print of deck [deckId] as it stands (`Ledger.fingerprint`); empty when it cannot be read. */
+internal suspend fun AiState.deckPrint(deckId: String): String = try {
+    withContext(Dispatchers.Main) {
+        val deck = if (deckId == h.builder.deckId) h.builder.deck else h.deps.deckRepository.byId(deckId)?.entry?.deck
+        deck?.let { Ledger.fingerprint(it, h.builder.index::byId) }.orEmpty()
+    }
+} catch (c: CancellationException) {
+    throw c
+} catch (_: Exception) {
+    ""
+}
+
 /** Whether the library has no deck [deckId]; one that cannot be read is not taken for gone. */
 internal suspend fun AiState.deckIsGone(deckId: String): Boolean = try {
     h.deps.deckRepository.byId(deckId) == null

@@ -34,6 +34,7 @@ import com.kaiharimoto.mastertool.core.ai.swarm.keep.KeeperCalibration
 import com.kaiharimoto.mastertool.core.ai.swarm.CampaignKinds
 import com.kaiharimoto.mastertool.core.ai.swarm.CampaignEntry
 import com.kaiharimoto.mastertool.core.ai.swarm.ForReview
+import com.kaiharimoto.mastertool.core.ai.swarm.Rests
 import com.kaiharimoto.mastertool.core.ai.swarm.Steer
 import com.kaiharimoto.mastertool.core.ai.swarm.RouteStep
 import com.kaiharimoto.mastertool.core.ai.swarm.SwarmFeed
@@ -508,7 +509,7 @@ class Swarms(private val h: NeueHolders) {
     /** Whether [d], waiting, may be judged again now (the X.1–X.3 review): only once what it waited on has changed. */
     internal suspend fun readyAgain(d: Draft): Boolean {
         val busy = ai.crews.board.holders().values.any { cs -> cs.any { it.write && it.resource == "playbook:${d.deck}" } }
-        return WaitFor.ready(d.waitFor, d.waitedAt, System.currentTimeMillis(), engineBusy = h.mapper.running != null, claimBusy = busy, sitting = ai.exams.sitsOn(d.deck), reviewing = reviewing(d.campaign))
+        return WaitFor.ready(d.waitFor, d.waitedAt, System.currentTimeMillis(), engineBusy = h.mapper.running != null, claimBusy = busy, sitting = ai.exams.sitsOn(d.deck))
     }
 
     private fun settledState(outcome: JournalOutcome): String = when (outcome) {
@@ -518,9 +519,6 @@ class Swarms(private val h: NeueHolders) {
         JournalOutcome.HELD -> DraftState.HELD
         JournalOutcome.WAITING -> DraftState.WAITING
     }
-
-    /** Whether [campaign] waits for the person's review ([ForReview]). A unit started by hand is of no campaign. */
-    internal fun reviewing(campaign: String): Boolean = !campaign.startsWith(HAND) && ForReview.full(ForReview.held(draftsOf(campaign)))
 
     private fun settledAlready(d: Draft, e: JournalEntry): String {
         saveDraft(d.copy(state = settledState(e.outcome), entry = e.n, decided = null, waitFor = ""))
@@ -607,7 +605,6 @@ class Swarms(private val h: NeueHolders) {
             settle(d, DraftState.HELD, base.copy(outcome = JournalOutcome.HELD, reasons = listOf("${cls.words} is paused by your checks: held for you")))
             return "Held for you: its class is paused."
         }
-        if (withContext(Dispatchers.IO) { reviewing(d.campaign) }) return waits(d, DraftState.AWAITING_KEEPER, ForReview.WAITS, WaitFor.REVIEW)
         val brief = KeeperBrief.of(
             d, unitBriefOf(d), candidates,
             related = rel, cards = cards, precedents = prior, omitted = Conflicts.omitted(d, stored),
@@ -699,10 +696,6 @@ class Swarms(private val h: NeueHolders) {
         if (!on()) return false
         if (survivors.size <= 1) {
             survivors.forEach { judgeNow(it) }
-            return false
-        }
-        if (reviewing(campaign)) {
-            survivors.forEach { waits(it, DraftState.AWAITING_KEEPER, ForReview.WAITS, WaitFor.REVIEW) }
             return false
         }
         val labelled = ThreeWay.labelled(survivors, survivors.first().at)
@@ -1009,7 +1002,7 @@ class Swarms(private val h: NeueHolders) {
                 spend = campaigns.today(c),
                 counts = KeepJournal.counts(all).mapKeys { it.key.word },
                 targets = campaigns.targets(c),
-                review = ForReview.words(v.state, ForReview.held(ds)),
+                review = Rests.page(v.state, ForReview.held(ds), campaigns.log(c.id)),
             )
             card.copy(print = SwarmFeed.print(card))
         }
