@@ -687,3 +687,33 @@ fn going_back_a_slide_is_as_it_was_left_with_its_builds_done() {
     assert_eq!((at(&window).0, playing.backward), (0, true));
     assert_eq!(playing.state(&built, now), playing.state(&built, now + 60_000), "it does not come in again");
 }
+
+/// `takeOpenedDeck`: the deck another app opened stands on the builder with the show over, and the question of the one nobody
+/// saved is asked over the slides.
+#[test]
+fn a_deck_another_app_opened_ends_the_show() {
+    let opens = |window: &mut Window, name: &str, text: &str| {
+        window.hands.app.uncover();
+        neue_pages::imports::document(&mut window.hands.app, name, text);
+        window.settled();
+        window.settled();
+    };
+    let mut window = made(Form::Phone { tall: false }, (2400, 1080), 2.625);
+    window.hands.app.update_settings(|s| s.auto_save_on = false);
+    opens(&mut window, "Marsh.ydk", "#main\n900000001\n");
+    assert!(window.hands.shell.page() == PageId::Builder && window.says("Marsh"));
+    window.hands.app.builder.dirty = true;
+    window.go(PageId::Present);
+    window.key("f5");
+    assert_eq!(at(&window), (0, 0));
+
+    opens(&mut window, "Empty.ydk", "nothing");
+    assert!(window.mentions("Empty.ydk"), "why not, over the slides: {:?}", window.said());
+
+    opens(&mut window, "Fen.ydk", "#main\n900000002\n");
+    assert!(window.says("Keep the unsaved deck?"), "{:?}", window.said());
+    window.tap("unsaved:save");
+    window.settled();
+    assert!(present(&window).playing.is_none() && !window.hands.app.covered());
+    assert!(window.hands.shell.page() == PageId::Builder && window.says("Fen"), "{:?}", window.said());
+}

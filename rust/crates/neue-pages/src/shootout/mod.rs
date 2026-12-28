@@ -1418,7 +1418,7 @@ impl Shootouts {
         self.stand.as_ref()?.opponent.as_deref()
     }
 
-    /// A rule put in the rubric, or taken out of it.
+    /// A rule put in the rubric, or taken out of it (`changeRubric`).
     pub fn rule(&mut self, app: &mut App, entry: &str, add: bool) {
         let Some((deck, opponent)) = self.target() else { return };
         let path = shootout_paths::rubric(&deck, opponent.as_deref());

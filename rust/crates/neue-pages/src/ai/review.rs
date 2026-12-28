@@ -272,7 +272,7 @@ fn changed(before: &Stood, after: &Stood) -> Vec<MemoryChange> {
     changes
 }
 
-/// What the person wrote themselves in a file while a lesson runs, made on what it was before too (`saveByHand`): the review
+/// What the person wrote themselves in a file while a lesson runs, made on what it was before too (`notedByHand`): the review
 /// lists Ai's changes alone, and Undo never takes the person's back.
 pub(crate) fn by_hand(app: &mut App, path: &str, loaded: Option<&str>, text: &str) {
     app.with(|ai: &mut AiState, _| {

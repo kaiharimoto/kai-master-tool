@@ -563,8 +563,8 @@ fn lies_beside(stored: &StoredDeck, extended: Option<&Object>) -> bool {
     extended == had || extended == deck_groups_codec::write(had, &deck_groups_codec::read(had)).as_ref()
 }
 
-/// Whether a deck of the library's is what `text`, a `.ydkx`, holds: called `name` as a file's name has it, with its cards and
-/// what lies beside them. One the library does not answer for within a moment is not.
+/// Whether a deck of the library's is what `text`, a `.ydkx`, holds (`libraryHolds`): called `name` as a file's name has it,
+/// with its cards and what lies beside them. One the library does not answer for within a moment is not.
 pub fn holds_copy(app: &App, name: &str, text: &str) -> bool {
     let Some(library) = &app.library else { return false };
     let copy = ydk_codec::parse(text).document;
