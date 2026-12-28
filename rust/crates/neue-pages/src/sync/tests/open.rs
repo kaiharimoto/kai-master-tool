@@ -85,6 +85,96 @@ fn a_board_and_a_file_that_came_are_on_the_screen_before_the_sync_has_ended() {
     assert_eq!(titles, ["Pinned on the phone", "Pinned at the desk"]);
 }
 
+/// `body`, while nothing can be put in the place of the desk's file `at`: a folder of its name stands there.
+fn held_back(pair: &Pair, at: &str, body: impl FnOnce()) {
+    let file = pair.desk.dir.path().join("data").join(at);
+    let aside = file.with_extension("aside");
+    std::fs::rename(&file, &aside).expect("aside");
+    std::fs::create_dir(&file).expect("a folder");
+    body();
+    std::fs::remove_dir(&file).expect("gone");
+    std::fs::rename(&aside, &file).expect("back");
+}
+
+fn pin(pair: &Pair, id: &str) {
+    let kind = BoardKind::of("markdown").expect("a kind");
+    let asked =
+        Shown { id: Some(id.to_string()), title: id.to_string(), kind, payload: "words".into(), note: String::new() };
+    pair.desk.app.borrow_mut().with(|worlds: &mut Worlds, app| {
+        worlds.put_board(app, &asked, "markdown", "you", true).expect("pinned");
+    });
+}
+
+fn boards(w: &World) -> Vec<String> {
+    w.boards.iter().map(|b| b.title.clone()).collect()
+}
+
+/// What the disk refused of a world, and then another file of it comes: the folder is read again, and the board is still there.
+#[test]
+fn a_refused_board_stays_where_something_else_of_a_world_came() {
+    const AT: &str = "world/w1/world.json";
+    let pair = world_open();
+    let on_screen =
+        || pair.desk.app.borrow_mut().with(|worlds: &mut Worlds, _| boards(worlds.open.as_ref().expect("open")));
+    let read_again = || pair.desk.app.borrow_mut().with(|worlds: &mut Worlds, app| worlds.reload(app));
+    held_back(&pair, AT, || pin(&pair, "first"));
+    pair.phone.write("world/w1/files/b.js", "// from the phone\n");
+    pair.sync(&pair.phone);
+    pair.sync(&pair.desk);
+    read_again();
+    assert_eq!(on_screen(), ["first"]);
+    // What came for the world itself waits.
+    let there = world_codec::decode(pair.phone.read(AT).as_deref()).expect("a world");
+    let board = Board { title: "Pinned on the phone".into(), ..Board::new("phone") };
+    pair.phone.write(AT, &world_codec::encode(&there.put(&board)).expect("written"));
+    pair.sync(&pair.phone);
+    pair.sync(&pair.desk);
+    read_again();
+    assert_eq!(on_screen(), ["first"]);
+    // The next change writes all of it.
+    pin(&pair, "second");
+    let now = world_codec::decode(pair.desk.read(AT).as_deref()).expect("a world");
+    assert_eq!(boards(&now), ["first", "second"]);
+}
+
+/// A sync that ended between the screen and the file: what is on the screen is nobody's edit, and the next sync writes the file.
+#[test]
+fn what_is_on_the_screen_and_not_in_its_file_yet_is_taken_by_the_next_sync() {
+    const AT: &str = "world/w1/world.json";
+    const REPLAY: &str = "duel/replays/r7.json";
+    let pair = world_open();
+    let header = DuelHeader { id: "made-up".into(), seed: 5, ..DuelHeader::default() };
+    let record = DuelGame::start(&header, 0).expect("a duel").record("Made up", None, None, 1);
+    pair.desk.write(REPLAY, &DuelCodec::encode(&record).expect("written"));
+    pair.settle();
+    pair.desk.app.borrow_mut().with(|duels: &mut Duels, _| assert!(duels.open_replay("r7", None)));
+    // A note the disk refused is an edit, though: what came waits for it.
+    held_back(&pair, REPLAY, || {
+        pair.desk.app.borrow_mut().with(|duels: &mut Duels, _| duels.annotate("Said at the desk"));
+    });
+    let text = DuelCodec::encode(&record).expect("written");
+    assert!(!window::may_take(&mut pair.desk.app.borrow_mut(), REPLAY, &text));
+    pair.desk.app.borrow_mut().with(|duels: &mut Duels, _| {
+        duels.close_replay();
+        assert!(duels.open_replay("r7", None));
+    });
+    let said = replays::annotate(&record, 0, "Said on the phone", Some(0)).expect("a note");
+    let there = world_codec::decode(pair.phone.read(AT).as_deref()).expect("a world");
+    let world = there.put(&Board { title: "Pinned on the phone".into(), ..Board::new("phone") });
+    let came =
+        [(REPLAY, DuelCodec::encode(&said).expect("written")), (AT, world_codec::encode(&world).expect("written"))];
+    for (at, text) in &came {
+        assert!(window::may_take(&mut pair.desk.app.borrow_mut(), at, text), "{at}");
+        pair.phone.write(at, text);
+    }
+    pair.sync(&pair.phone);
+    pair.sync(&pair.desk);
+    for (at, text) in &came {
+        assert_eq!(pair.desk.read(at).as_ref(), Some(text), "{at}");
+    }
+    pair.settle();
+}
+
 #[test]
 fn words_in_the_worlds_editor_that_are_not_saved_are_not_written_over_what_came_unsaid() {
     let pair = world_open();
