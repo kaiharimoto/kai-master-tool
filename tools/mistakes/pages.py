@@ -7,7 +7,7 @@
 
 MISTAKES_CRATE=neue-ai does the same to another crate, against its own tests.
 """
-import argparse, concurrent.futures, glob, os, random, shutil, subprocess, sys
+import argparse, concurrent.futures, glob, os, random, shutil, subprocess, sys, threading
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -121,14 +121,18 @@ def ask(program, *names, mistake=None, reached=None):
     """The first of these tests of one program to fail, none where they pass, with a mistake on; or, with none, what it reaches."""
     env = {k: v for k, v in os.environ.items() if k not in ('MISTAKE', 'REACHED')}
     env.update({'MISTAKE': str(mistake)} if mistake else {}, **({'REACHED': reached} if reached else {}))
-    try:
-        r = subprocess.run([program, '--exact', *names, '--test-threads=1'], cwd=f'{COPY}/crates/{CRATE}', env=env, capture_output=True, text=True, errors='replace', timeout=60 + len(names))
-    except subprocess.TimeoutExpired:
-        return 'no end'
-    if r.returncode == 0:
-        return None
-    failed = run.re.findall(r'^test (\S+) \.\.\. FAILED', r.stdout, run.re.M)
-    return failed[0] if failed else 'the program stopped'
+    args = [program, '--exact', *names, '--test-threads=1']
+    with subprocess.Popen(args, cwd=f'{COPY}/crates/{CRATE}', env=env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, errors='replace') as r:
+        late = threading.Event()
+        end = threading.Timer(300 + 3 * len(names), lambda: (late.set(), r.kill()))
+        end.start()
+        # One that fails is enough: the rest are not waited for.
+        failed = next((m[1] for m in map(lambda line: run.re.match(r'test (\S+) \.\.\. FAILED', line), r.stdout) if m), None)
+        if failed:
+            r.kill()
+        r.wait()
+        end.cancel()
+    return failed or ('no end' if late.is_set() else None if r.returncode == 0 else 'the program stopped')
 
 
 def reach():
@@ -150,11 +154,14 @@ def reach():
     print(f'{len(tests)} tests')
 
 
-def attempt(of, seed, ids):
-    by = {}
+def attempt(of, seed, ids, most):
+    by, asked = {}, {}
     # The tests that come by the fewest places are the ones about them: they are asked first.
     for program, name, hits in sorted((line.rstrip('\n').split('\t') for line in open(OUT + '/reached')), key=lambda r: len(r[2])):
         for i in hits.split():
+            asked[i] = asked.get(i, 0) + 1
+            if most and asked[i] > most:
+                continue
             by.setdefault(int(i), {}).setdefault(program, []).append(name)
     skip = set(map(int, open(OUT + '/skip').read().split()))
     table = {int(r[0]): r[1:] for r in (line.rstrip('\n').split('\t') for line in open(OUT + '/table'))}
@@ -192,12 +199,13 @@ b.add_argument('--from', dest='since')
 t = sub.add_parser('try')
 t.add_argument('--of', type=int, default=200)
 t.add_argument('--seed', type=int, default=1)
+t.add_argument('--most', type=int, default=0, help='ask only this many tests of each, those that come by the fewest places: what gets past them may be noticed by another')
 t.add_argument('ids', nargs='*')
 sub.add_parser('show')
 a = p.parse_args()
 if a.what == 'build':
     build(a.paths, a.since)
 elif a.what == 'try':
-    attempt(a.of, a.seed, a.ids)
+    attempt(a.of, a.seed, a.ids, a.most)
 else:
     show()
