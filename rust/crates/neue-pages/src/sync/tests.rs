@@ -8,6 +8,7 @@ mod lost_file;
 mod over_the_switch;
 mod own_list;
 mod stripped;
+mod talk;
 mod three_versions;
 
 use std::cell::{Cell, RefCell};
@@ -91,6 +92,9 @@ impl Window for Device {
     }
     fn copy(&self, deck: SyncedDeck, from: &str) -> Result<(), SyncError> {
         window::copy(&self.app.borrow(), &deck, from, now())
+    }
+    fn talk(&self, file: &str, text: &str) -> Result<bool, SyncError> {
+        Ok(window::talk(&mut self.app.borrow_mut(), file, text))
     }
     fn mark(&self) -> Result<String, SyncError> {
         window::mark(&self.app.borrow())

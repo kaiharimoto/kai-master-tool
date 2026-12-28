@@ -12,6 +12,7 @@ use neue_store::decks::StoredDeck;
 use neue_store::{decks, prefs};
 
 use super::memory;
+use crate::ai::AiState;
 use crate::prep::{self, Prep};
 use crate::shell::App;
 use crate::webs::Webs;
@@ -271,6 +272,12 @@ fn put_deck(app: &mut App, id: &str, deck: Option<&SyncedDeck>, was: Option<&str
         app.builder.load(saved);
     }
     Ok(put)
+}
+
+/// Whether the conversation `file`, gone on with on another device, may take its place here: it is on screen from this moment where it
+/// is the one there. Not while Ai works in it.
+pub(super) fn talk(app: &mut App, file: &str, text: &str) -> bool {
+    app.held::<AiState>().is_none() || app.with(|ai: &mut AiState, app| ai.came_elsewhere(app, file, text))
 }
 
 /// `keepCopy`: a deck kept beside another, "Labrynth (from Kai's phone)". Its id is made of what is in it: where two devices

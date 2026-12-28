@@ -61,8 +61,18 @@ pub(super) fn file(id: &str) -> String {
 
 /// A conversation as it is kept; none for one that cannot be read.
 pub(super) fn load(root: &DataRoot, id: &str) -> Option<AiSession> {
-    let text = String::from_utf8(root.read(&file(id)).ok()?).ok()?;
-    kotlinx::decode(&text, &SESSION_JSON).ok()
+    read(&String::from_utf8(root.read(&file(id)).ok()?).ok()?)
+}
+
+/// `sessionOf(text)`: a conversation's file, read; none where it does not read.
+pub(super) fn read(text: &str) -> Option<AiSession> {
+    kotlinx::decode(text, &SESSION_JSON).ok()
+}
+
+/// `isAsKept(session)`: whether `session` is what its file says, and nothing more.
+pub(super) fn is_as_kept(root: &DataRoot, session: &AiSession) -> bool {
+    let said = |session: &AiSession| kotlinx::encode(session, &SESSION_JSON).ok();
+    load(root, &session.id).and_then(|kept| said(&kept)) == said(session)
 }
 
 /// Whether a conversation is kept.

@@ -130,6 +130,7 @@ enum Told {
     Put(Came, Option<String>, Sender<Result<Put, SyncError>>),
     PutDecks(Vec<DeckCame>, Sender<Result<Vec<Option<Put>>, SyncError>>),
     Copy(Box<SyncedDeck>, String, Sender<Result<(), SyncError>>),
+    Talk(String, String, Sender<Result<bool, SyncError>>),
     Mark(Sender<Result<String, SyncError>>),
     MarkAgain(String, String, Sender<Result<bool, SyncError>>),
     Synced(Box<Synced>),
@@ -197,6 +198,9 @@ impl Window for Remote {
     }
     fn copy(&self, deck: SyncedDeck, from: &str) -> Result<(), SyncError> {
         self.ask(|done| Told::Copy(Box::new(deck), from.to_string(), done))
+    }
+    fn talk(&self, file: &str, text: &str) -> Result<bool, SyncError> {
+        self.ask(|done| Told::Talk(file.to_string(), text.to_string(), done))
     }
     fn mark(&self) -> Result<String, SyncError> {
         self.ask(Told::Mark)
@@ -858,6 +862,10 @@ impl SyncCenter {
                 return true;
             }
             Told::Copy(deck, from, to) => drop(to.send(window::copy(app, &deck, &from, now))),
+            Told::Talk(file, text, to) => {
+                drop(to.send(Ok(window::talk(app, &file, &text))));
+                return true;
+            }
             Told::Mark(to) => drop(to.send(window::mark(app))),
             Told::MarkAgain(was, next, to) => drop(to.send(window::mark_again(app, &was, &next))),
             Told::Synced(ended) => {
