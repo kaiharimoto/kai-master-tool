@@ -7,7 +7,8 @@ use crate::effects::Effects;
 use crate::pages::duel::Duels;
 use crate::present::holder::Presentations;
 use crate::world::Worlds;
-use neue_core::duel::log::{DuelCodec, DuelHeader, DuelRecord};
+use neue_core::duel::log::{DuelCodec, DuelGame, DuelHeader, DuelRecord};
+use neue_core::duel::replay::replays;
 use neue_core::present::present_codec;
 use neue_core::present::present_model::Presentation;
 use neue_core::world::world::{Board, BoardKind, World};
@@ -348,4 +349,47 @@ fn what_cannot_be_read_waits_while_it_is_open() {
     let open = [replay, TALK, "world/w1/world.json"].map(taken);
     assert_eq!(open, [false; 3]);
     assert!(taken("world/w2/world.json"), "nothing is open there");
+}
+
+/// What came may be of another deal: every step of it is of that one, and the replay keeps the speed it was given.
+#[test]
+fn a_replay_that_came_is_stepped_through_from_its_own_deal() {
+    let pair = Pair::new();
+    let at = "duel/replays/r1.json";
+    let dealt = |start_lp: i32| {
+        let header = DuelHeader { start_lp, ..DuelHeader::default() };
+        let game = DuelGame::start(&header, 0).expect("a duel");
+        let record = game.record("Made up", None, None, 5);
+        DuelCodec::encode(&replays::annotate(&record, 0, "Said", Some(0)).expect("a note")).expect("written")
+    };
+    pair.desk.write(at, &dealt(8_000));
+    let app = &mut pair.desk.app.borrow_mut();
+    app.with(|duels: &mut Duels, _| {
+        assert!(duels.open_replay("r1", None));
+        duels.speed(2.0);
+    });
+    assert!(window::open_here(app, at, &dealt(4_000)));
+    app.with(|duels: &mut Duels, _| {
+        for to in [0, 1, 0] {
+            duels.seek(to);
+            let r = duels.replay.as_ref().expect("open");
+            assert_eq!((r.at, r.game().state.seats[0].lp), (to, 4_000));
+        }
+        assert!((duels.replay.as_ref().expect("open").speed - 2.0).abs() < f32::EPSILON);
+    });
+}
+
+/// A world that is not open, with a change the disk refused: a newer version's file does not take that away either.
+#[test]
+fn what_cannot_be_read_does_not_take_a_refused_change_of_a_world_that_is_not_open() {
+    let pair = Pair::new();
+    world_open(&pair, "a.js", "world/w1/files/a.js");
+    refused(&pair, "world/w1", |app| {
+        app.with(|worlds: &mut Worlds, app| {
+            pins(worlds, app, "Pinned at the desk");
+            assert!(worlds.open_world(app, "w2"));
+        });
+    });
+    let app = &mut pair.desk.app.borrow_mut();
+    assert!(!window::open_here(app, "world/w1/world.json", "{\"made\": \"later\""));
 }
