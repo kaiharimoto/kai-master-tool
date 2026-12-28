@@ -333,7 +333,7 @@ class NeueSyncLocal internal constructor(
                 val talk = conversation(path)
                 val put = withContext(Dispatchers.IO) {
                     replaced(path) {
-                        val free = bytes == null || !standsOpen(path) || withContext(Dispatchers.Main) { openHere(path, bytes) }
+                        val free = bytes == null || withContext(Dispatchers.Main) { mayTake(path, target, talk, bytes) }
                         written = free && write(target, bytes)
                     }
                 }
@@ -356,29 +356,26 @@ class NeueSyncLocal internal constructor(
         return true
     }
 
-    /** The name of the conversation [path] keeps, as its file has it; null for anything else. */
-    private fun conversation(path: String): String? =
-        path.removePrefix("ai/sessions/").takeIf { it != path && it.endsWith(".json") && '/' !in it }?.removeSuffix(".json")
-
-    /** Whether [path] is of a kind that may stand open here: the screen holds what the file does, and writes all of it back. */
-    private fun standsOpen(path: String) = conversation(path) != null || path.startsWith("present/") || path.startsWith(REPLAYS) || path.startsWith("world/")
-
     /**
-     * What came for [path] put on screen where that is what is open there, so that the next change is made to it and not written over
-     * it (B1380). False while the screen holds what its file does not: it is offered again.
+     * Whether what came may take the place of [target]: what is open on a page is put on the screen as it came, now and not once the
+     * sync has ended, or the next edit there would be made on the old one and written over it. False where words here have not
+     * been saved yet: it is offered again.
      */
-    private fun openHere(path: String, bytes: ByteArray): Boolean {
-        val id = path.substringAfterLast('/').removeSuffix(".json")
-        // A picture or a sound is nothing anybody writes in.
-        val text = runCatching { bytes.decodeToString(throwOnInvalidSequence = true) }.getOrNull() ?: return true
+    private fun mayTake(path: String, target: File, talk: String?, bytes: ByteArray): Boolean {
+        fun words() = bytes.decodeToString()
+        fun of(folder: String) = path.removePrefix(folder).takeIf { it != path && it.endsWith(".json") && '/' !in it }?.removeSuffix(".json")
         return when {
-            conversation(path) != null -> h.ai.cameElsewhere(id, bytes)
-            path == "present/$id.json" -> !h.presentStarted || h.present.cameElsewhere(id, text)
-            path == "$REPLAYS$id.json" -> !h.duelStarted || h.duel.replayCame(id, text)
-            path.startsWith("world/") -> !h.worldStarted || h.world.cameElsewhere(path.removePrefix("world/"), text)
+            talk != null -> h.ai.cameElsewhere(talk, bytes)
+            path.startsWith("present/") -> !h.presentStarted || of("present/")?.let { h.present.cameElsewhere(it, words()) } ?: true
+            path.startsWith("duel/replays/") -> !h.duelStarted || of("duel/replays/")?.let { h.duel.replayer.cameElsewhere(it, words()) } ?: true
+            path.startsWith("world/") || path.startsWith("${FxPaths.FOLDER}/") -> !h.worldStarted || h.world.cameElsewhere(target, words())
             else -> true
         }
     }
+
+    /** The name of the conversation [path] keeps, as its file has it; null for anything else. */
+    private fun conversation(path: String): String? =
+        path.removePrefix("ai/sessions/").takeIf { it != path && it.endsWith(".json") && '/' !in it }?.removeSuffix(".json")
 
     private fun isFile(path: String) = !path.startsWith(SyncedDeck.FOLDER) && !path.startsWith(WEBS) && !path.startsWith("prefs/")
 
@@ -590,7 +587,6 @@ class NeueSyncLocal internal constructor(
 
     companion object {
         const val WEBS = "webs/"
-        const val REPLAYS = "duel/replays/"
         const val PREP = "prefs/prep.json"
 
         fun webPath(id: String) = "$WEBS$id.json"

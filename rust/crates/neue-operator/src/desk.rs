@@ -175,9 +175,10 @@ pub trait CrewRuns: Send + Sync {
     fn resume(&self, conversation: &str, task: &str) -> Result<(), String>;
     /// The question `row` answered, once; none where none waits by that name.
     fn answer(&self, row: &str, yes: bool) -> Option<Asks>;
-    /// `reverse(campaign, n, to, OPERATOR, why)`: a draft kept, held or undone; its gates run as they do for the person. What came
+    /// `reverse(campaign, n, to, OPERATOR, why, law)`: a draft kept, held or undone; its gates run as they do for the person.
+    /// `law` is asked once it is its turn, which may be minutes: what it says is the answer, and nothing is decided. What came
     /// of it, in words.
-    fn reverse(&self, campaign: &str, n: i32, to: JournalOutcome, why: &str) -> String;
+    fn reverse(&self, row: (&str, i32), to: JournalOutcome, why: &str, law: &dyn Fn() -> Option<String>) -> String;
     /// What of `conversation` a word of Ai's in it is judged by.
     fn measured(&self, conversation: &str) -> Measured;
     /// `conversation` was begun on this desk (`begunHere`), marked before anything in it can spawn.

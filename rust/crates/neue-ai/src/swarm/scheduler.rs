@@ -31,6 +31,7 @@ use neue_core::ai::swarm::rate::parts::{
     self, DECISIONS, FIELD, GUIDE, LINES, MATCHUP, PLAN, Part, RULINGS, SIDING, WebDeck,
 };
 use neue_core::ai::swarm::regional_view::{self, Matchup};
+use neue_core::ai::swarm::rests::{self, Look};
 use neue_core::ai::swarm::steer;
 use neue_core::ai::swarm::swarm_paths;
 use neue_core::ai::swarm::swarm_recheck;
@@ -80,6 +81,8 @@ pub(super) struct Filling {
     pub cycle_lanes: usize,
     pub writing: bool,
     pub said_lines: usize,
+    /// The parts that rest.
+    pub resting: Vec<String>,
 }
 
 fn count(n: usize) -> i32 {
@@ -299,6 +302,42 @@ impl Swarms {
             .collect()
     }
 
+    /// What of `c` keeps it from going round in circles is read from ([`rests`]): its log, its drafts and its journal, and the
+    /// deck and its field as they are now.
+    fn look<T>(&self, c: &Campaign, parts: &[Part], asks: impl FnOnce(&Look<'_>) -> T) -> Result<T, String> {
+        let (log, journal) = (self.log_known(&c.id)?, self.journal_known(&c.id)?);
+        let print = rests::print(&self.0.home.deck_print(&c.deck), parts);
+        Ok(asks(&Look::new(&log, &self.drafts_of(&c.id), &journal, &print, self.now())))
+    }
+
+    /// The parts of `c` that take no writing unit now, and whether that is every one the person has not marked Enough.
+    pub(super) fn resting(&self, c: &Campaign, parts: &[Part]) -> Result<(Vec<String>, bool), String> {
+        let resting = self.look(c, parts, |l| rests::now(parts, l))?;
+        let marks = steer::marks(&self.log_known(&c.id)?);
+        let wanted: Vec<Part> = parts.iter().filter(|p| steer::multiplier(&marks, &p.id, 0) > 0.0).cloned().collect();
+        let every = rests::all(&wanted, &resting, &RUNNABLE);
+        Ok((resting, every))
+    }
+
+    /// `restTurn(c, parts)`: each part that begins to rest or is taken up again: a line of its log, and one quiet note as any
+    /// begins. Those that rest now; where that is every one, each is looked at again now and then ([`rests::again`]), by one unit: how many now.
+    pub(super) fn rest_turn(&self, c: &Campaign, parts: &[Part]) -> Result<(Vec<String>, usize), String> {
+        let mut begun = Vec::new();
+        for turn in self.look(c, parts, |l| rests::turns(parts, l))? {
+            let (rests, part) = (turn.kind == kinds::RESTS, turn.part.clone());
+            self.0.home.note(&format!("campaign {}: {part} {}: {}", c.id, turn.kind, turn.why));
+            self.append(&c.id, CampaignEntry { ..turn })?;
+            begun.extend(parts.iter().find(|p| rests && p.id == part).map(|p| p.words.clone()));
+        }
+        let (mut resting, every) = self.resting(c, parts)?;
+        if !begun.is_empty() {
+            self.0.home.tells(&rests::note(&c.name, &begun, every));
+        }
+        let again = if every { rests::again(&resting, &self.log_known(&c.id)?, self.now()) } else { Vec::new() };
+        resting.retain(|p| !again.contains(p));
+        Ok((resting, again.len()))
+    }
+
     /// `choose(c, parts, ratings, …)`: the units to start now.
     pub(super) fn choose(
         &self,
@@ -316,7 +355,11 @@ impl Swarms {
             }
             out
         };
-        let busy = tally(&mut view.queued().chain(view.running()).map(|u: &UnitView| u.part.as_str()));
+        let mut busy = tally(&mut view.queued().chain(view.running()).map(|u: &UnitView| u.part.as_str()));
+        // What is written and waits is work on its part already: the lanes go to the others first.
+        for (part, n) in rests::waiting(parts, &log, &self.drafts_of(&c.id)) {
+            *busy.entry(part).or_insert(0) += n;
+        }
         // Cycles begun since a part's newest reading: one not measured for three of them is measured first.
         let cycles: Vec<i64> = log.iter().filter(|e| e.kind == kinds::CYCLE_BEGAN).map(|e| e.at).collect();
         let unread = |p: &Part| {
@@ -350,6 +393,7 @@ impl Swarms {
             starved_this_cycle: why(FEWEST),
             planned_this_cycle: why(PLANNED),
             chosen_this_cycle: tally(&mut queued.iter().map(|e| e.part.as_str())),
+            resting: filling.resting.clone(),
             ..Inputs::new(
                 parts.to_vec(),
                 ratings.iter().cloned().collect(),
@@ -553,9 +597,12 @@ impl Swarms {
         let marks: Vec<String> = steer::marks(&log).iter().map(mark).collect();
         let targets = self.targets_of(c);
         let or = |lines: Vec<String>, none: &str| if lines.is_empty() { none.to_string() } else { lines.join("\n") };
+        let (waits, _) = self.resting(c, parts)?;
+        let waits = rests::words(&rests::waiting(parts, &log, &self.drafts_of(&c.id)), &waits);
         let brief = format!(
-            "{}\n\nThe person's marks:\n{}\n\nRefused last time:\n{}\n\nTargets you may name (entries, decks): {}",
+            "{}\n\nWritten already, by part, and not in the playbook (never propose the same again):\n{}\n\nThe person's marks:\n{}\n\nRefused last time:\n{}\n\nTargets you may name (entries, decks): {}",
             board.words(),
+            if waits.is_empty() { "nothing" } else { &waits },
             or(marks, "none"),
             or(refused, "nothing"),
             targets.iter().take(200).cloned().collect::<Vec<_>>().join(", ")

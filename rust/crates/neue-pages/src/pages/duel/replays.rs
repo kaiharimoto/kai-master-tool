@@ -529,7 +529,6 @@ impl Duels {
         true
     }
 
-    /// `edit(record, at)`: the replay is another now, written at once when it is in the library.
     /// `cameElsewhere(id, text)`: the replay `id` as another device saved it, about to be put in its file: on the table from now on where
     /// it is open there, so that the next step or note goes into it. False while what is on the table is not what its file holds.
     pub(crate) fn replay_came(&mut self, id: &str, text: &str) -> bool {
@@ -550,6 +549,7 @@ impl Duels {
         true
     }
 
+    /// `edit(record, at)`: the replay is another now, written at once when it is in the library.
     fn edit(&mut self, record: DuelRecord, at: usize) -> bool {
         let Some(r) = &mut self.replay else { return false };
         if let Err(thrown) = r.become_of(record, at) {

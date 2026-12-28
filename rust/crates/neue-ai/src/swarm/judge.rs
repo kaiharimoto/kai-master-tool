@@ -11,10 +11,9 @@ use neue_core::ai::seminar::seminar::{self, Seminar};
 use neue_core::ai::seminar::seminar_codec;
 use neue_core::ai::swarm::campaign_decisions;
 use neue_core::ai::swarm::campaign_log::{CampaignEntry, kinds};
-use neue_core::ai::swarm::failover::for_review;
 use neue_core::ai::swarm::keep::conflicts;
 use neue_core::ai::swarm::keep::draft::{
-    self, AWAITING_KEEPER, Draft, HELD, Held, READ, REFUSED, REVIEW, SETTLED, WAITING, Who, wait_ready,
+    self, AWAITING_KEEPER, Draft, HELD, Held, READ, REFUSED, SETTLED, WAITING, Who, wait_ready,
 };
 use neue_core::ai::swarm::keep::keep_apply;
 use neue_core::ai::swarm::keep::keep_gates::{self, Brain, Context, Refusal};
@@ -118,8 +117,7 @@ impl Swarms {
             return Ok(format!("Draft {id} is already {}.", d.state));
         }
         if held(&self.0.gone).contains(&d.deck) {
-            self.save_draft(&Draft { state: draft::UNDONE.to_string(), ..d })?;
-            return Ok("The deck was deleted: nothing is kept for it.".to_string());
+            return Ok(self.deck_went(&d)?);
         }
         self.judge_now(&d, stop)
     }
@@ -176,12 +174,7 @@ impl Swarms {
             .iter()
             .any(|(_, claims)| claims.iter().any(|c| c.write && c.resource == resource));
         let now = Held { engine: self.0.home.engine_busy(), claim, sitting: self.0.home.sitting(&d.deck) };
-        wait_ready(&d.wait_for, d.waited_at, self.now(), now, self.reviewing(&d.campaign))
-    }
-
-    /// `reviewing(campaign)`: whether it waits for the person's review ([`for_review`]). A unit started by hand is of no campaign.
-    pub(super) fn reviewing(&self, campaign: &str) -> bool {
-        !campaign.starts_with(HAND) && for_review::full(for_review::held(&self.drafts_of(campaign)))
+        wait_ready(&d.wait_for, d.waited_at, self.now(), now)
     }
 
     fn settled_already(&self, d: &Draft, by: &JournalEntry) -> Result<String, String> {
@@ -274,9 +267,6 @@ impl Swarms {
             let why = format!("{} is paused by your checks: held for you", cls.words());
             self.settle(d, HELD, JournalEntry { outcome: JournalOutcome::Held, reasons: vec![why], ..base })?;
             return Ok("Held for you: its class is paused.".to_string());
-        }
-        if self.reviewing(&d.campaign) {
-            return Ok(self.waits(d, AWAITING_KEEPER, for_review::WAITS, REVIEW, None)?);
         }
         let brief = self.brief_of(d, &stored, &journal);
         self.ask_the_advisor(d, &brief, base, stop)

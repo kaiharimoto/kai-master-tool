@@ -138,7 +138,7 @@ internal class AiDeckTools(private val h: NeueHolders, private val ai: AiState, 
         "edit_deck" -> editDeck(ToolArgs.objects(i, "ops"))
         "set_groups" -> setGroups(ToolArgs.objects(i, "groups"), ToolArgs.bool(i, "replace") ?: false, ToolArgs.bool(i, "show") ?: true)
         "rename_deck" -> ToolArgs.string(i, "name")!!.let { state.rename(it); ok("Renamed to “$it”.", "Renamed the deck “$it”") }
-        "save_deck" -> save().let { ok("Saved as $it.", "Saved “${state.deckName}”") }
+        "save_deck" -> state.heldForABackup()?.let { fail("$it. Nothing was saved: try save_deck again then.") } ?: save().let { ok("Saved as $it.", "Saved “${state.deckName}”") }
         "undo" -> undo(ToolArgs.int(i, "steps") ?: 1, ToolArgs.bool(i, "redo") == true)
         "import_deck" -> importDeck(ToolArgs.string(i, "text")!!, ToolArgs.string(i, "name"))
         "export_deck" -> exportDeck(ToolArgs.string(i, "format")!!)
@@ -499,6 +499,8 @@ internal class AiDeckTools(private val h: NeueHolders, private val ai: AiState, 
         return (withTimeoutOrNull(20_000) { state.keepStanding() } ?: false).also { kept -> if (kept && owed) h.decksReload++ }
     }
 
+    private fun notKept() = state.heldForABackup()?.let { "$it. Nothing was put in its place: try again then." } ?: NOT_KEPT
+
     private suspend fun openDeck(id: String): MetaAnswer {
         val s = stored(id) ?: return fail("No deck $id. list_decks shows the ids.")
         h.openDeck(id)
@@ -555,7 +557,7 @@ internal class AiDeckTools(private val h: NeueHolders, private val ai: AiState, 
         deck = fill(deck, main, null, notes)
         deck = fill(deck, extra, null, notes)
         deck = fill(deck, side, DeckSection.SIDE, notes)
-        if (!keepOpenDeck()) return fail(NOT_KEPT)
+        if (!keepOpenDeck()) return fail(notKept())
         state.adoptDeck(deck, name)
         neue.go(Page.BUILDER)
         val id = save()
@@ -840,7 +842,7 @@ internal class AiDeckTools(private val h: NeueHolders, private val ai: AiState, 
         }
         if (deck.totalCards == 0) return fail("No deck in that text." + if (notes.isNotEmpty()) " " + notes.take(5).joinToString(" ") else "")
         deck.tooMany()?.let { return fail(it) }
-        if (!keepOpenDeck()) return fail(NOT_KEPT)
+        if (!keepOpenDeck()) return fail(notKept())
         val deckName = title ?: "Imported deck"
         state.adoptDeck(deck, deckName, extended)
         neue.go(Page.BUILDER)

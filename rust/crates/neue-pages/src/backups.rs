@@ -366,6 +366,7 @@ impl Work {
                 self.say(Told::Lasting(words));
             }
         }
+        neue_store::start::clear_halves(&self.root);
     }
 
     /// The backup that is due where `from` was here last, if one is. A library that cannot be read is no library with nothing in it.
@@ -869,7 +870,8 @@ pub fn restoring(app: &App) -> bool {
     app.held::<Backups>().is_some_and(|backups| backups.restoring)
 }
 
-/// The open deck shown as it was restored, where it was; what was changed here meanwhile is a step of Undo, which is said.
+/// The open deck shown as it was restored, where it was; what was changed here meanwhile (`saysOther`) is a step of Undo,
+/// which is said.
 fn over_edits(app: &mut App) -> String {
     let stood = app.with(|backups: &mut Backups, _| {
         backups.restoring = false;
@@ -1310,6 +1312,9 @@ mod tests {
                 assert!(present.saving(), "refused");
                 if !open {
                     present.close();
+                    // It is tried once more as it closes, away from the window, which a restore waits for before it begins.
+                    present.flush_now();
+                    assert!(present.saving(), "refused again");
                 }
             });
             std::fs::remove_dir_all(root.file_path("present/p.json").expect("inside")).expect("out of the way");

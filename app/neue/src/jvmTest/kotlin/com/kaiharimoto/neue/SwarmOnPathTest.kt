@@ -4,6 +4,8 @@ import com.kaiharimoto.mastertool.core.ai.Usage
 import com.kaiharimoto.mastertool.core.ai.playbook.Play
 import com.kaiharimoto.mastertool.core.ai.playbook.Playbook
 import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookIds
+import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookPaths
+import com.kaiharimoto.mastertool.core.ai.playbook.Source
 import com.kaiharimoto.mastertool.core.ai.swarm.Campaign
 import com.kaiharimoto.mastertool.core.ai.swarm.CampaignEntry
 import com.kaiharimoto.mastertool.core.ai.swarm.CampaignKinds
@@ -353,6 +355,26 @@ class SwarmOnPathTest {
             assertEquals(Campaign.RUNNING, h.swarm.campaigns.view(beside.id).state)
             h.swarm.campaigns.stop(beside.id)
         }
+    }
+
+    /** A deck deleted after its Keep was decided and before it landed: no playbook is made again for it (B1369). */
+    @Test
+    fun aKeepNeverLandsForADeckDeletedMeanwhile() = runBlocking {
+        val h = TestHolders.make(scope)
+        on(h)
+        val deck = "deck-went-" + UUID.randomUUID().toString().take(6)
+        val c = campaign(h, deck)
+        val hold = Play(id = "principle-1", kind = Play.Kind.PRINCIPLE, title = "Hold the lantern", body = "Keep the made-up lantern for their starter, and never for their second monster.", sources = listOf(Source("Ai's own study", "")))
+        val by = DecidedBy(keepers = listOf(Who("a", "openai", "g")))
+        val d = principleDraft(c, deck).copy(ops = listOf(DraftCodec.add(hold)), decided = JournalEntry(0, 0, c.id, "d1", deck = deck, outcome = JournalOutcome.KEPT, by = by))
+        h.swarm.saveDraft(d)
+        val lands = AtomicBoolean()
+        h.swarm.moment = { at -> if (at == Swarms.Moment.KEEP_LANDS) h.swarm.lost(deck).also { lands.set(true) } }
+        val said = h.swarm.judge(c.id, "d1")
+        assertTrue(lands.get(), said)
+        assertFalse(File(h.ai.files.root, PlaybookPaths.of(deck)).exists(), said)
+        assertEquals(DraftState.UNDONE, h.swarm.draft(c.id, "d1")!!.state)
+        assertTrue(h.swarm.journal(c.id).isEmpty())
     }
 
     /** A backup put the deck back, and its campaign, which the person goes on with: what that studies is judged, as before. */

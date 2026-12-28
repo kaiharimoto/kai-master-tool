@@ -264,17 +264,23 @@ class DuelReplays(private val d: Duels) {
         if (r.kept) d.scope.launch { writeReplay(r.id, record) }
     }
 
+    /** What came last for the replay on the table: nobody's edit, though the sync ended before its file held it. */
+    private var came: DuelRecord? = null
+
     /**
-     * Replay [id] as another device saved it, about to be put in its file: on the table from now on where it is open there, so that the
-     * next step or note goes into it. False while an edit made here is not written yet.
+     * The file of replay [id] is about to hold [text], from another device: where it is the one on the table, it is that from now on, or
+     * the next note here would be written over it. False while the table holds an edit its file does not, on its way there or refused,
+     * and where what came cannot be read.
      */
     fun cameElsewhere(id: String, text: String): Boolean {
         val r = replay?.takeIf { it.kept && it.id == id } ?: return true
         // When it was saved is no part of what was edited.
-        fun said(record: DuelRecord) = DuelCodec.encode(record.copy(saved = 0))
-        if (d.store.readNow(fileOf(id))?.let(DuelCodec::decode)?.let(::said) != said(r.record)) return false
-        val fresh = DuelCodec.decode(text) ?: return false
-        replay = r.copy(record = fresh, at = r.at.coerceIn(0, fresh.entries.size), playing = 0)
+        if (r.record !== came && d.store.readNow(fileOf(id))?.let(DuelCodec::decode)?.copy(saved = r.record.saved) != r.record) return false
+        val record = DuelCodec.decode(text) ?: return false
+        if (record != r.record) {
+            came = record
+            replay = r.copy(record = record, at = r.at.coerceIn(0, record.entries.size), playing = 0)
+        }
         return true
     }
 

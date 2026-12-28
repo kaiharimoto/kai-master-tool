@@ -76,6 +76,7 @@ fn walks() -> Vec<(&'static str, Vec<String>)> {
     let (walk, kotlins) = (at("rust/crates/neue-android/walk.sh"), at("tools/android/walk.sh"));
     let (update, rotation) = (at("tools/android/rehearse-update.sh"), at("tools/android/rehearse-rotation.sh"));
     let (switch, keeps) = (at("tools/rewrite/switch-android.sh"), at("tools/rewrite/switch-android-keeps.sh"));
+    let folder = at("tools/rewrite/switch-folder.py");
     let (start, over) = (at("tools/release/start.sh"), at("tools/rewrite/update-walk-android.py"));
     let crash = at("tools/android/crash-keeps.sh");
     let talks = at("rust/crates/neue-android/talks.py");
@@ -83,7 +84,7 @@ fn walks() -> Vec<(&'static str, Vec<String>)> {
     let night = at("rust/crates/neue-android/night.py");
     let trial = at("rust/trials/android/walk.sh");
     let (six, made_up) = (at("tools/rewrite/day_six.py"), at("tools/android"));
-    let walks: [(&str, Vec<&str>); 16] = [
+    let walks: [(&str, Vec<&str>); 17] = [
         ("day", vec!["python3", "-B", &day, "--apk", "made-up.apk", "out"]),
         ("versions", vec!["python3", "-B", &versions, "--apk", "made-up.apk", "out", "--kotlin", "made-up.apk"]),
         ("walk", vec!["bash", &walk, "made-up.apk", "out"]),
@@ -92,6 +93,7 @@ fn walks() -> Vec<(&'static str, Vec<String>)> {
         ("rotation", vec!["bash", &rotation, "."]),
         ("switch", vec!["bash", &switch, "a.apk", "b.apk", "said"]),
         ("keeps", vec!["bash", &keeps, "a.apk", "b.apk", "said", "pictures"]),
+        ("folder", vec!["python3", "-B", &folder, "after", "out"]),
         ("start", vec!["bash", &start, "android", "1.0.0", "a.apk"]),
         ("crash", vec!["bash", &crash, "a.apk", "out"]),
         ("talks", vec!["python3", "-B", &talks, "--apk", "made-up.apk", "out"]),

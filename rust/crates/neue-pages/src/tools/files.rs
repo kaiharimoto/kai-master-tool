@@ -227,7 +227,7 @@ pub(crate) fn forget_deck(root: &DataRoot, deck: &str) {
     let mut folders: Vec<String> = deck_learning::folders(deck).iter().map(ours).collect();
     folders.push(seminar::audio_dir(deck));
     folders.push(format!("{EFFECTS}/{}", mapper_files::deck(deck)));
-    gone.extend(folders.iter().flat_map(|dir| root.files(dir).unwrap_or_default()));
+    gone.extend(folders.iter().flat_map(|dir| root.files_and_halves(dir).unwrap_or_default()));
     for file in gone {
         // One that is not there, or cannot be removed, is of a deck nobody can open; the rest still go.
         let _ = root.remove_file(&file);
@@ -307,7 +307,19 @@ mod tests {
             root.create_dir(path.rsplit_once('/').expect("a folder").0).expect("made");
             root.write(path, b"kept").expect("written");
         }
+        // Each lies half written too, as Kotlin was ended at it, and one of them has nothing else left of it (B1375).
+        let half = |path: &String| {
+            let place = root.file_path(path).expect("inside");
+            let name = place.file_name().and_then(|name| name.to_str()).expect("a name");
+            [format!(".{name}.tmp"), format!(".{name}.0a1b2c3d.ahead.tmp")].map(|half| place.with_file_name(half))
+        };
+        for path in gone.iter().chain(&stays).flat_map(half) {
+            std::fs::write(path, b"words").expect("left");
+        }
+        std::fs::remove_file(root.file_path(&gone[0]).expect("inside")).expect("gone");
         forget_deck(root, "deck-1");
+        let halves = |paths: &[String]| paths.iter().flat_map(half).filter(|half| half.exists()).count();
+        assert_eq!((halves(&gone), halves(&stays)), (0, 2 * stays.len()));
         let there = |paths: &[String]| paths.iter().filter(|path| root.size(path).is_ok()).count();
         assert_eq!((there(&gone), there(&stays)), (0, stays.len()));
     }

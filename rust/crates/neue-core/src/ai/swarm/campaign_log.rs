@@ -113,6 +113,10 @@ pub mod kinds {
     pub const REVIEW_WAITS: &str = "review-waits";
     /// `REVIEW_OVER`: it goes on. Neither changes its state.
     pub const REVIEW_OVER: &str = "review-over";
+    /// `RESTS`: a part that only goes round in circles rests ([`super::super::rests`]); `target` is the deck and its field then.
+    pub const RESTS: &str = "rests";
+    /// `WAKES`: and is taken up again. Neither changes the campaign's state.
+    pub const WAKES: &str = "wakes";
 }
 
 const JSON: Config = Config { ignore_unknown_keys: true, ..Config::DEFAULT };

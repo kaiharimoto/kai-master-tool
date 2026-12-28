@@ -352,7 +352,7 @@ class BackupCenter(private val h: NeueHolders) {
                 if (over == null) h.builder.deckId?.let(h.builder::offer)
                 h.ai.bookChanged()
                 h.customArt.reload()
-                h.world.reload()
+                h.world.reload(restored = true)
                 h.versions.reload()
                 if (h.shootoutStarted) h.shootout.reload()
                 if (h.effectsStarted) h.effects.reload()

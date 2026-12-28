@@ -48,10 +48,14 @@ class Screen:
         raise NotImplementedError
 
     def sees(self, pattern, seconds=10):
-        """The last thing whose words are `pattern`, which is the one on top; None after so many seconds."""
+        """The last thing whose words are `pattern`, which is the one on top; None after so many seconds. A screen that could not be read,
+        as Android has it while something on it moves, is no screen without the thing: it is read again, for a minute at most."""
         end = time.time() + seconds
         while True:
-            found = [one for one in self.words() if re.fullmatch(pattern, one[0], re.S) and one[2][3] - one[2][1] >= 12]
+            words = self.words()
+            if not words and time.time() < end + 60:
+                continue
+            found = [one for one in words if re.fullmatch(pattern, one[0], re.S) and one[2][3] - one[2][1] >= 12]
             if found:
                 return found[-1]
             if time.time() > end:
@@ -199,8 +203,9 @@ class Emulator(Screen):
     def stands(self):
         """Who has the screen, and what the system says ended badly: for whoever reads that a line could not go on."""
         front = re.search(r"topResumedActivity=.*?(\S+/\S+)", self.shell("dumpsys activity activities"))
-        crashed = self.adb("logcat", "-d", "-b", "crash").strip()
-        return f"  in front: {front[1] if front else 'nobody'}; " + (f"what crashed: {crashed[-1200:]}" if crashed else "nothing crashed")
+        # Each program that ended badly, and Neue's alone said: what `adb root` ends is there too.
+        crashed = "\n".join(one for one in self.adb("logcat", "-d", "-b", "crash").split("FATAL EXCEPTION") if APP in one).strip()
+        return f"  in front: {front[1] if front else 'nobody'}; " + (f"Neue crashed: {crashed[:1200]}" if crashed else "Neue did not crash")
 
     # ---- what only a phone has
 
@@ -371,6 +376,11 @@ class Six:
             self.held(False, f"it could not go on: {why}")
             self.phone.picture(f"{n}-stopped".replace(" ", "-"))
             self.note(self.phone.stands())
+            # What stood open over the page is put away, and Neue in front, for the next line.
+            self.phone.back()
+            self.phone.wait(2)
+            self.phone.front()
+            self.phone.wait(3)
             return False
 
     # ---- the day before
@@ -574,14 +584,20 @@ class Six:
         self.held(bool(phone.sees("lantern", 5)), "what is typed in the search stands in it")
         phone.back()
         phone.wait(1)
-        if phone.here:
-            return self.skip("the scanner, on the stand-in")
-        rights = phone.allowed()
-        self.held(rights == set(RIGHTS), f"what was allowed is allowed still: {', '.join(sorted(rights)) or 'nothing'}")
+        if not phone.here:
+            rights = phone.allowed()
+            self.held(rights == set(RIGHTS), f"what was allowed is allowed still: {', '.join(sorted(rights)) or 'nothing'}")
         if not phone.sees("Import", 1):
             phone.press("More")
-        phone.press("Import")
-        phone.press("Scan a QR code", then=6)
+            # On a phone it is far down a list that is longer than the screen.
+            phone.reaches("Import( .*)?")
+        phone.press("Import( .*)?")
+        if phone.here:
+            self.held(bool(phone.sees("Scan a QR code( .*)?", 3)), "Import offers to scan a QR code")
+            phone.back()
+            phone.wait(1)
+            return self.skip("the scanner, on the stand-in")
+        phone.press("Scan a QR code( .*)?", then=6)
         phone.picture("6-scanner")
         asks = [words for words, *_ in phone.words() if re.search(r"(?i)allow .* to (take|record|use)", words)]
         self.held(not asks, "the scanner opens and asks for nothing" if not asks else f"it asks again: {asks[0]}")

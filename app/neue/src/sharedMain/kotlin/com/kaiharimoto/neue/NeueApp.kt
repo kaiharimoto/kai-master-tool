@@ -83,6 +83,7 @@ import com.kaiharimoto.neue.ai.course.ReplayLibraryDialog
 import com.kaiharimoto.neue.ai.course.playDbReplay
 import com.kaiharimoto.neue.ai.crew.CrewStartDialog
 import com.kaiharimoto.neue.ai.forgetEverything
+import com.kaiharimoto.neue.ai.forgotWords
 import com.kaiharimoto.neue.ai.reader.BookReader
 import com.kaiharimoto.neue.ai.swarm.SwarmJournalDialog
 import com.kaiharimoto.neue.ai.swarm.SwarmStartDialog
@@ -601,8 +602,7 @@ private fun ShellIn(h: NeueHolders) {
                                 Action("Cancel", { h.ai.forgetAsked = false })
                                 Action("Forget everything", {
                                     h.ai.forgetAsked = false
-                                    h.ai.forgetEverything()
-                                    neue.note = Note("${h.ai.name} forgot everything")
+                                    neue.note = Note(forgotWords(h.ai.name, h.ai.forgetEverything()))
                                 }, primary = true)
                             },
                         ) {}
