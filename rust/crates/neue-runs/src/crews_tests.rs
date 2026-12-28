@@ -364,7 +364,7 @@ fn a_swarm_claude_begins_is_said_to_be_claudes() {
     assert!(first.by == operator_words::BY && first.person_words().is_empty());
     assert!(runs_profile(&room, &talk.id) && desk.has(&talk.id) && desk.working().is_empty());
     assert!(desk.answer("no such row", true).is_none());
-    assert_eq!(desk.reverse("no-such", 1, JournalOutcome::Kept, ""), "No entry 1.");
+    assert_eq!(desk.reverse(("no-such", 1), JournalOutcome::Kept, "", &|| None), "No entry 1.");
 }
 
 fn runs_profile(room: &Room, id: &str) -> bool {
