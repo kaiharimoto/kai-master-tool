@@ -256,15 +256,20 @@ class CourseStudies(private val ai: AiState) {
      * cancelled with the other background work; [forget] also leaves every course stopped, its review dropped — the guide
      * it would have offered to put back is forgotten too.
      */
-    fun letGo(forget: Boolean = false) {
+    fun letGo(forget: Boolean = false): Int {
         job?.cancel()
         awaitingLogin = false
         closeBrowser()
+        var unkept = 0
         if (forget) {
-            courses().forEach { c -> save(c.copy(state = if (c.state == Course.State.DONE) c.state else Course.State.BLOCKED, note = if (c.state == Course.State.DONE) c.note else STOPPED, reviewed = true, guideBefore = "", retryAt = 0, tries = 0)) }
+            courses().forEach { c ->
+                val gone = runCatching { save(c.copy(state = if (c.state == Course.State.DONE) c.state else Course.State.BLOCKED, note = if (c.state == Course.State.DONE) c.note else STOPPED, reviewed = true, guideBefore = "", retryAt = 0, tries = 0)) }
+                if (gone.isFailure) unkept++
+            }
             current = null
             line = ""
         }
+        return unkept
     }
 
     /**
