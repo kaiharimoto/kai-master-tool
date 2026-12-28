@@ -4013,8 +4013,8 @@ fn every_public_function_and_constant_of_the_port_is_asked_by_a_lane() {
         runner_files.iter().map(|file| fs::read_to_string(file).expect("the runners")).collect::<Vec<_>>().join("\n");
     // What is built on the port and held to Kotlin outside a lane: the database files the two hand each other, the
     // releases the preview asks after, the backups its window makes and restores, the library it opens on, the keys Ai's setup
-    // keeps, a guide's artwork, what Ai is told at the duel's table, what the table says of a card nobody was shown, and the scripts
-    // an update runs.
+    // keeps, a guide's artwork, what Ai is told at the duel's table, what the table says of a card nobody was shown, what of a guide
+    // stays when a lesson's change is taken back, and the scripts an update runs.
     let users: Vec<(String, String)> = [
         ("xtask/src", "exchange.rs"),
         ("xtask/src", "copy_check.rs"),
@@ -4027,6 +4027,7 @@ fn every_public_function_and_constant_of_the_port_is_asked_by_a_lane() {
         ("neue-pages/src", "lounge/guest.rs"),
         ("neue-pages/src", "lounge/host.rs"),
         ("neue-pages/src", "ai/reflect.rs"),
+        ("neue-pages/src", "ai/review.rs"),
         ("neue-pages/src", "ai/setup.rs"),
         ("neue-pages/src", "ai/unsent.rs"),
         ("neue-host/src", "builder.rs"),
