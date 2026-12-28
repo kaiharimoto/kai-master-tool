@@ -623,3 +623,14 @@ By reading, and in a test as far as a test goes. No phone was used: what Android
   next phase and drew a card, as the replay kept of it shows. It waits for the box now, and after a tunnel for everybody's page.
 - **Read**: the seat come back to after a room (B1338), sitting across from Ai (B1339), `saveSending`, `flushNow`, how much waits for each
   player, a Deck laid open before a duel. Nothing found. One more test: Ai given the seat while its player was in a room.
+- **Kotlin's evening** at its own pace, an hour and a half to its end, with the page of neue-v1.3.7. Closed with duels under way at two
+  tables: both among the replays, and everybody told. Ended by force: both lost (LATER, 60). 12 ended, 12 written down, and the next day
+  names and decks were there. It wrote down two faults:
+  - *Lee was never told that the Lounge closed* was the script's: a phone's line brings it some seconds late. It waits for that now.
+  - A move said as the tunnel fell was "on its way" ever after: B1199, which the published page still has and this line mended.
+- **A fault of Kotlin's Lounge page, in 1.3.7 and on the line**: every second press of `/` did nothing, and what was typed after it was the
+  table's own keys: *draw* drew a card, *end* went to the next phase and drew one. This is also what the fault at 0:17 was, not a slow page.
+  The key opens the box and comes up in the box's own field; the table, which was not told, took it for held. Seen in Chromium with the key
+  held for 90 ms: every second time at one player's page, never at the other's, whose key was handed on to the table. Mended: the browser
+  says itself whether a key repeats, as the Rust page has always asked it. The page cannot be compiled here (two libraries of its web build
+  are not in this machine's store), so `GuestApp.kt` and `Web.kt` wait for CI's `web` job. It has no number yet.
