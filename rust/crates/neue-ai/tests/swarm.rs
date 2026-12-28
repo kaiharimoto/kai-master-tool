@@ -535,13 +535,13 @@ fn advisor(bed: &Bed, says: &'static str) {
 
 /// A unit's writing tool, as the app's host answers it: into the unit's draft and nowhere else.
 fn writes(bed: &Bed, p: impl Fn() -> Play + Send + Sync + 'static) {
-    let (swarms, desk) = (bed.swarms.clone(), bed.desk.clone());
+    let (swarms, place) = (bed.swarms.clone(), bed.desk.clone());
     bed.room.hand(move |call, by| {
         let unit = swarms.unit_of(&by.crew);
         let Some(unit) = unit.filter(|_| call.name == "playbook_write") else {
             return Ok(ToolResult::new(&call.id, &call.name, "Nothing written."));
         };
-        let stored = read(&desk.files, &unit.deck);
+        let stored = read(&place.files, &unit.deck);
         let mut after = unit.overlay(&stored);
         let p = p();
         after.entries.push(p.clone());
