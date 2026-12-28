@@ -563,3 +563,7 @@ to the card's right half now, and a swipe that takes nothing ends the app. *Back
 **The folder lent to sync, in use after the switch** (`tools/rewrite/switch-folder.py`, called by `switch-android-keeps.sh`). A made-up PC's deck is laid in the folder before the old app is given it, and another once the new app is there. *Sync now* has to say
 "Synced at", both decks have to be in the library, and a deck made on the phone, by *Duplicate*, has to be in the folder by its name and with its cards. It presses and reads by `day_six.py`. Tried on the stand-in, on no emulator yet. Day 6's own walk on a phone
 (52373754405) had the old app sync with such a folder and all four decks in the new one, and stopped before the new one's *Sync now*.
+
+**Android 16's walk once more** (52379543805, at 68e999c23). One red, at the same step: the app's card stood in the middle, the launcher took the finger three times, and the card stayed. Nothing of the app's was wrong. That a quick flick is too little on a slow
+emulator is a guess. The finger is longer and slower now, the third try carries the card up in steps, and each try that takes nothing leaves a picture (`12c-after-finger-*.png`). No emulator has run it. On 16 the words were seen kept in the conversation once
+(52365141491); that they are on the page again was seen on 13 alone.
