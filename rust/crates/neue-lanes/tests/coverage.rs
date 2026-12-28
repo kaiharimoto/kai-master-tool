@@ -2118,6 +2118,11 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("ai/swarm/keep/draft.rs", "play", "after, passing and every gate read an entry through it"),
     ("ai/swarm/keep/draft.rs", "encode", "add, edit and keep_apply::apply write an entry through it"),
     ("ai/swarm/keep/keep_apply.rs", "same", "undo, landed and left_in compare entries through it"),
+    (
+        "ai/swarm/campaign_decisions.rs",
+        "paused_note",
+        "words alone: neue-ai's a_refused_key_hands_the_unit_over_and_a_missing_model_pauses holds them",
+    ),
     ("ai/swarm/rests.rs", "repeats", "turns and now tell a draft that brings nothing new through it"),
     ("ai/swarm/keep/keep_gates.rs", "person_ref", "judge refuses a draft that names the person through it"),
     ("ai/swarm/keep/keep_journal.rs", "person", "reversal and agreement name the person's device through it"),

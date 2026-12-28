@@ -10,13 +10,14 @@ use std::time::Duration;
 use neue_core::ai::swarm::campaign::{Campaign, PAUSED, RUNNING};
 use neue_core::ai::swarm::campaign_decisions as decisions;
 use neue_core::ai::swarm::campaign_log::{CampaignEntry, UNIT_QUEUED, UnitView, kinds};
-use neue_core::ai::swarm::failover::{self, Choice, Conn, PATIENCE_MS, for_review};
+use neue_core::ai::swarm::failover::{self, Choice, Conn, Out, PATIENCE_MS, for_review};
 use neue_core::ai::swarm::gap_board::{self, GapBoard};
 use neue_core::ai::swarm::keep::draft::{Draft, OPEN, UNDONE, WAITING};
 use neue_core::ai::swarm::progress_chapter;
 use neue_core::ai::swarm::rate::allocation;
 use neue_core::ai::swarm::rate::competency::Rating;
 use neue_core::ai::swarm::rate::parts::{self, FIELD, MATCHUP, PLAN, SIDING};
+use neue_core::ai::swarm::rests;
 use neue_core::ai::tool_tiers::ALLOW;
 use neue_core::kotlin;
 use neue_core::stored::generated::AiConnection;
@@ -379,12 +380,25 @@ impl Swarms {
             self.requeued(c, u, drafts, "", "cut off: it goes on from its draft".to_string())?;
             return Ok(());
         }
-        // One that would come the same on every relaunch: the unit queued again, and the campaign paused for the person.
-        if decisions::pauses(&failure) {
+        // One that would come the same on every relaunch there: that connection is passed over for a while, and the unit goes on
+        // with the next (B1378).
+        let refused = decisions::pauses(&failure);
+        if refused && self.passes_over(c, &connection.id) {
+            let why = format!("{}: {}", Out::Refused.words(), short(&failure));
+            let line =
+                CampaignEntry { unit: u.unit.clone(), connection: connection.id, why, ..self.entry(kinds::HANDOVER) };
+            self.append(&c.id, line)?;
+            self.requeued(c, u, drafts, "", Out::Refused.words().to_string())?;
+            return Ok(());
+        }
+        // With no other: the unit queued again, and the campaign paused for the person.
+        if refused {
             self.requeued(c, u, drafts, &connection.id, "its campaign paused".to_string())?;
             let why = format!("paused: {}", short(&failure));
             self.append(&c.id, CampaignEntry { why, ..self.entry(kinds::PAUSED) })?;
             debug_assert_eq!(self.view(&c.id).state, PAUSED);
+            let name = or_other(&connection.label, &connection.model);
+            self.0.home.tells(&decisions::paused_note(&c.name, name, &failure));
             self.awake();
             return Ok(());
         }
@@ -436,6 +450,23 @@ impl Swarms {
             how = format!("{how}: {}", short(&failure));
         }
         Ok(self.unit_ended(c, u, (worked, low), drafts, &how)?)
+    }
+
+    /// A connection that refused a unit is out for a while, where another of the order may do it, now or once it answers again;
+    /// where none may, it is left as it is.
+    fn passes_over(&self, c: &Campaign, refused: &str) -> bool {
+        let all = self.connections();
+        let mut out = held(&self.0.campaigns.out_until);
+        let may = |step: &neue_core::ai::swarm::campaign::RouteStep| {
+            let out = out.get(&step.connection).is_some_and(|(until, why)| *why == Out::Refused && *until > self.now());
+            let on = all.iter().find(|k| k.id == step.connection);
+            step.connection != refused && !out && on.is_some_and(|k| k.ceiling.write == ALLOW)
+        };
+        let another = self.order(c, "worker").iter().any(may);
+        if another {
+            out.insert(refused.to_string(), (self.now().wrapping_add(PATIENCE_MS), Out::Refused));
+        }
+        another
     }
 
     /// A `check` unit: the app's own run of the deck's said lines; no model, no connection.
@@ -603,6 +634,11 @@ impl Swarms {
         let (cycle, drafts) = (view.cycle.wrapping_add(1), vec![top.to_string()]);
         self.append(&c.id, CampaignEntry { cycle, drafts, ..self.entry(kinds::CYCLE_BEGAN) }).map(|_| ())
     }
+}
+
+/// `words`, or `other` where they say nothing.
+fn or_other<'a>(words: &'a str, other: &'a str) -> &'a str {
+    if kotlin::is_blank(words) { other } else { words }
 }
 
 /// `newUnit()`: a unit's id, unique however many are queued in one millisecond.
