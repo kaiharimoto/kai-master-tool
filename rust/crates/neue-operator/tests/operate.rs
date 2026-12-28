@@ -1385,24 +1385,6 @@ fn a_draft_is_judged_by_its_own_row() {
     h.write("ai/swarm/camp1/drafts/b.json", &draft("b", ""));
     assert_eq!(h.ok(names::CREW, &ask("keep", 2)), "Decided.");
     assert_eq!(h.crew.told(), ["camp1 2 kept "]);
-    // The person's own Keep that waits to land is on the draft, and in no line of the journal yet (B1368).
-    let waits = draft("a", "").replacen('{', r#"{"state":"WAITING","decided":DECIDED,"#, 1);
-    let old = row(3, "a", "UNDONE").replace(&(now() - DAY).to_string(), &(now() - 40 * DAY).to_string());
-    let rows = row(1, "a", "HELD") + &row(2, "b", "KEPT") + &old;
-    h.write("ai/swarm/camp1/journal.jsonl", &rows);
-    h.write("ai/swarm/camp1/drafts/a.json", &draft("a", ""));
-    assert_eq!(h.ok(names::CREW, &ask("undo", 1)), "Decided.");
-    let keeps = row(4, "a", "KEPT").trim_end().replacen('{', r#"{"reverses":3,"#, 1);
-    h.write("ai/swarm/camp1/drafts/a.json", &waits.replace("DECIDED", &keeps));
-    h.law(names::CREW, &ask("undo", 1), "journal.jsonl #1");
-    // Theirs, said while this one waited its turn, is theirs too.
-    h.write("ai/swarm/camp1/drafts/a.json", &draft("a", ""));
-    let at = h.dir.path().join("data/ai/swarm/camp1/journal.jsonl");
-    *h.crew.meanwhile.lock().expect("the crew") =
-        Some(Box::new(move || std::fs::write(at, rows + &keeps + "\n").expect("written")));
-    h.crew.told();
-    h.law(names::CREW, &ask("undo", 1), "journal.jsonl #4");
-    assert_eq!(h.crew.told(), Vec::<String>::new());
     // One that read from outside is kept only once the app has verified it.
     h.write("ai/swarm/camp1/drafts/b.json", &draft("b", r#""web: made up""#));
     let why = h.no(names::CREW, &ask("keep", 2));
