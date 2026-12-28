@@ -217,3 +217,7 @@ r67c, 15:42: **yes** to B1281 in both apps (`5194871b90`, `14debb0a38`).
 **26 December, 17:43.** r713's mends read and run: yes to B1303, B1304 and B1320 in both apps (`6112e9661`, `4fa9b2e9b`). The two tests kept here are in their branch, so the patch is gone.
 
 **26 December, 17:53.** Read and yes: B1352 (`5d9b3d002`, Kotlin) and B1353 (`9058ceac2`, `a27c2369b`). In the notes: what cost money after a deck was deleted, B1348 without its mark, B1285 with B1328 (in no release: no "before"), and a line for pull request 26, marked, since it is still open.
+
+**26 December, 17:54.** B909 on `rust-work/r710a-sync` (`cc856c753`, `f6bfe9a18`) is the fault of B1281, mended twice: told to the lead. B1357 has a line, marked. Next, after 20:00 UTC and on the lead's word: the whole difference since 1.3.7, read for one thing, what a stored document of the one looks like to the other.
+
+**26 December, 17:56. Paused on the lead's word, until they write after Monday 28 December, 18:00 UTC.** Nothing is half done here and nothing runs. Next, when told: the difference of 1.3.8 since 1.3.7, read for what a stored document of the one looks like to the other, both ways. Open: B1357's line in both drafts is marked `if joined`; whether B909 is left out as B1281 again, and one line in Kotlin's `placeDecks` (tell of a deck only where it is held as it came), wait for the lead; r713 writes B1362.
