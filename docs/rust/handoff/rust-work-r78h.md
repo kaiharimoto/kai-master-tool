@@ -567,3 +567,7 @@ to the card's right half now, and a swipe that takes nothing ends the app. *Back
 **Android 16's walk once more** (52379543805, at 68e999c23). One red, at the same step: the app's card stood in the middle, the launcher took the finger three times, and the card stayed. Nothing of the app's was wrong. That a quick flick is too little on a slow
 emulator is a guess. The finger is longer and slower now, the third try carries the card up in steps, and each try that takes nothing leaves a picture (`12c-after-finger-*.png`). No emulator has run it. On 16 the words were seen kept in the conversation once
 (52365141491); that they are on the page again was seen on 13 alone.
+
+**Day 6, the third run** (52380589654). *Phone*: green, nothing left untried; the new app's *Sync now* brought the deck a made-up PC laid in the folder. *Tablet*: one red, the walk's: at line 6 it pressed the last "More" on the screen, which is Ai's panel's there, and
+found no Import. The topmost "More" is the builder's; `day_six.py` is r76b's. "One file could not be read … in ai", on both, is the made-up folder's `ai/feedback.jsonl`, whose one line is of a made-up kind: Kotlin passes it by too. *The switch* with the folder check
+in it is 52382855461; its arm Mac got no machine from GitHub.
