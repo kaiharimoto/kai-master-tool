@@ -202,6 +202,8 @@ internal class AiMemoryTools(private val h: NeueHolders, private val ai: AiState
             if (back != null) "The deck or web that conversation was about is not known, or gone: only the scopes user and agent are written to now."
             else if (scope == "web") "No web is in scope: the open deck is in no web, and none is on screen." else "Save the deck first; a deck never saved has no notes or guide yet.",
         )
+        // A deck deleted meanwhile has no file of its own any more, and gets none (B1303).
+        if (id != null && (kind == MemoryKind.GUIDE || kind == MemoryKind.DECK) && ai.deckIsGone(id)) return fail(AiState.DECK_IS_GONE)
         // A file that is there and cannot be read is not an empty one: nothing is written over it (B428).
         val began = try { ai.files.readToChange(AiMemory.path(kind, id)) } catch (e: UnreadableFile) { return fail(e.message.orEmpty()) }
         val doc = began?.let(AiMemory::parse) ?: MemoryDoc.blank(AiMemory.title(kind, name))
@@ -545,6 +547,7 @@ internal class AiMemoryTools(private val h: NeueHolders, private val ai: AiState
 
     private suspend fun sessionReport(i: JsonObject): MetaAnswer {
         val deckId = aboutId ?: return fail("There is no saved deck open to report on.")
+        if (ai.deckIsGone(deckId)) return fail(AiState.DECK_IS_GONE)
         val s = ai.session ?: return fail("There is no session to report on.")
         fun num(key: String) = (ToolArgs.element(i, key) as? kotlinx.serialization.json.JsonPrimitive)?.content?.toDoubleOrNull()
         val report = SessionReport(

@@ -322,6 +322,10 @@ class Crews(private val ai: AiState) {
     /** The profile [conversation]'s crew runs under, or null for the panel's own scouts (the person's tiers alone). */
     fun profileOf(conversation: String?): RunProfile? = conversation?.let { synchronized(engines) { profiles[it] } }
 
+    /** The conversations whose crews the person started on the deck [deckId] and no other, and that have not ended. */
+    internal fun studying(deckId: String): Set<String> =
+        synchronized(engines) { profiles.filter { (id, p) -> p.studies(deckId) && engines[id]?.ended == false }.keys.toSet() }
+
     private val profiles = HashMap<String, RunProfile>()
 
     /**
@@ -700,16 +704,17 @@ class Crews(private val ai: AiState) {
             shown.clear()
         }
         val all = synchronized(engines) {
-            engines.values.toList().also {
+            engines.toMap().also {
                 engines.clear()
                 profiles.clear()
             }
         }
-        all.forEach { e ->
+        all.values.forEach { e ->
             e.close()
             work.launch { e.cancelAll() }
         }
         synchronized(full) { full.clear() }
+        reviews.forget(all.keys)
         schedules.forgetHere()
         writer.launch { repeat(2) { runCatching { SyncStores.empty(File(ai.files.root, CrewLog.FOLDER)) } } }
     }

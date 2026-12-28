@@ -10,6 +10,7 @@ use neue_core::ai::agent_loop::{BackendEvent, ModelBackend, TurnRequest};
 use neue_core::ai::chat::{StopReason, Usage};
 use neue_core::ai::held::{self, HeldBackend, Standing};
 use neue_core::ai::queued::Queued;
+use neue_core::ai::wire::provider_trouble::UNCOUNTED;
 use neue_core::kotlinx;
 use neue_core::stored::generated::{AiConnection, AiPrefs, TierCeiling};
 
@@ -175,4 +176,41 @@ fn what_is_told_once_is_known_everywhere() {
 fn a_unit_is_cut_off_by_the_persons_own_choice_alone() {
     assert!(held::cut_off(held::AI_OFF) && held::cut_off(held::REMOVED));
     assert!(!held::cut_off("") && !held::cut_off(held::WEB_CLOSED) && !held::cut_off("429: Ai was turned off."));
+}
+
+/// A run makes its models one after another: one made after its connection was removed is held as the first was. One that never
+/// was the person's, tried before it is kept, is asked as it is.
+#[test]
+fn a_connection_taken_away_is_asked_no_more_whenever_its_model_is_made() {
+    let standing = Standing::default();
+    let of = |id: &str| -> AiConnection { kotlinx::constant(&format!(r#"{{"id":"{id}","provider":"ollama"}}"#)) };
+    let with = |all: &[&str]| AiPrefs {
+        connections: all.iter().map(|id| of(id)).collect(),
+        ..kotlinx::constant(r#"{"enabled":true}"#)
+    };
+    assert_eq!(standing.ended("one"), None, "nothing is told yet");
+    standing.told(&with(&["one", "two"]));
+    standing.told(&with(&["two"]));
+    assert_eq!(
+        [standing.ended("one"), standing.ended("two"), standing.ended("new")],
+        [Some(held::REMOVED), None, None]
+    );
+    let says = Says(false, vec![whole()], 9, Arc::default(), RefCell::default());
+    let mut model = HeldBackend::held_to(says, &of("one"), &standing);
+    let mut out = Vec::new();
+    let request = TurnRequest::new("", Vec::new(), Vec::new());
+    let end = model.turn(&request, None, &mut |event| {
+        out.push(event);
+        ControlFlow::Continue(())
+    });
+    assert!(end.is_continue());
+    assert_eq!((out, model.inner.4.borrow().len()), (vec![failed(held::REMOVED)], 0));
+    standing.told(&with(&["one"]));
+    assert_eq!(standing.ended("one"), None, "kept again");
+    let off = AiPrefs { enabled: false, ..with(&["one"]) };
+    standing.told(&off);
+    assert_eq!([standing.ended("one"), standing.ended("new")], [Some(held::AI_OFF); 2]);
+    assert!(held::ends(held::AI_OFF) && held::ends(held::REMOVED) && !held::ends(held::WEB_CLOSED));
+    // Cut off in the middle of an answer, what it may have cost is said after it.
+    assert!(held::ends(&format!("{} {UNCOUNTED}", held::REMOVED)) && !held::ends("It says: Ai was turned off."));
 }

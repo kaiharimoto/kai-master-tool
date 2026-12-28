@@ -27,12 +27,14 @@ mod rail;
 mod resting;
 mod waker;
 
+use std::borrow::Cow;
 use std::cell::Cell;
 use std::collections::HashMap;
 
 use neue_core::input::back_chain::Unwind;
 use neue_core::input::desk_menu_bar::ActionEcho;
 use neue_core::input::desk_shortcuts::DeskAction;
+use neue_core::input::desk_words;
 use neue_core::layout::edge_reveal::Revealed;
 use std::rc::Rc;
 
@@ -123,6 +125,9 @@ pub struct Shell {
     pressing: Option<editing::Pressing>,
     /// The field last brought into sight.
     followed: Option<Followed>,
+    /// How far down the boxes round it were as it was brought into sight, and whether the page was read away from it since.
+    brought: Vec<i32>,
+    away: bool,
     /// How far a phone lying down has its page raised over the soft keyboard, in pixels, while the field typed in is in no part
     /// of it that scrolls.
     raised: Option<i32>,
@@ -179,6 +184,8 @@ impl Shell {
             caret: Vec::new(),
             pressing: None,
             followed: None,
+            brought: Vec::new(),
+            away: false,
             raised: None,
             rooms: HashMap::new(),
         }
@@ -231,6 +238,10 @@ impl Shell {
         }
         self.on = page;
         app.on = page;
+        // What a finger does to a card is said of the builder's cards, and is not so of another page's (B1280).
+        if page != PageId::Builder {
+            app.notes.over(desk_words::TOUCH_INTRO);
+        }
         if from != to || about.is_some() {
             self.pages[to].open(app, about);
         }
@@ -657,9 +668,9 @@ impl Shell {
                 outcome.redraw |= crate::ai::joined::hear(app);
                 outcome.edited |= before.is_some_and(|before| before != deck(app));
                 outcome.redraw |= stage::tick(app, drawn, time);
-                outcome.redraw |= crate::reader::exports::hear(app);
-                // Pictures come whatever page is on show.
+                // Pictures come whatever page is on show, and what waited for them is made then.
                 outcome.redraw |= crate::art_library::hear(app, time);
+                outcome.redraw |= crate::reader::exports::hear(app);
                 outcome.redraw |= crate::study::hear(app);
                 outcome.redraw |= crate::lab::hear(app);
                 outcome.redraw |= crate::ai::recheck::hear(app);
@@ -766,25 +777,38 @@ impl Shell {
     }
 
     /// A finger's field scrolled into what the soft keyboard leaves of the page, when it takes the keys, when the keyboard
-    /// comes and when the box it scrolls in is given another size; never after, so the page may be read away from it. Whether
-    /// that moved anything.
+    /// comes and when the box it scrolls in is given another size; never after, so the page may be read away from it, and is
+    /// not drawn back by a keyboard that is up and only changes its height (B1343). Whether that moved anything.
     fn follow_field(&mut self, app: &mut App, drawn: &Drawn<'_>) -> bool {
         let page = self.shown();
         let typing = page
             .typing()
-            .or_else(|| page.typing_over())
+            .map(Cow::from)
+            .or_else(|| page.typing_over(app))
             .filter(|_| app.builder.form.touch() && !app.covered())
-            .map(str::to_string);
+            .map(Cow::into_owned);
         // Every box round it that scrolls down, whole: one inside another is cut as the other is scrolled, and has not changed.
         let round = typing.as_ref().and_then(|name| drawn.placed.standing("scroll:", name)).unwrap_or_default();
         let lists: Vec<_> = round.into_iter().filter(|(list, ..)| !pointer::flat(list)).collect();
         let size = |r: &[f32; 4]| ((r[2] - r[0]).round() as i32, (r[3] - r[1]).round() as i32);
         let sizes = lists.iter().map(|(_, r, _)| size(r)).collect();
         let now = typing.map(|name| Followed { name, ime: app.ime, sizes });
+        // Read away from: drawn on since it was brought there, and out of sight while nothing round it changed.
+        let stood = |app: &App| lists.iter().map(|(list, ..)| app.scrolled(list)).collect::<Vec<_>>();
+        let inside = |(_, seen, at): &(String, [f32; 4], [f32; 4])| {
+            at[3].min(seen[3]) - at[1].max(seen[1]) >= (at[3] - at[1]) / 2.0
+        };
         if now == self.followed {
+            self.away = stood(app) != self.brought && !lists.iter().all(inside);
             return false;
         }
+        let up = |of: &Option<Followed>| of.as_ref().filter(|at| at.ime > 0).map(|at| at.name.clone());
+        let same = up(&now).is_some() && up(&now) == up(&self.followed);
         self.followed = now;
+        // A keyboard that is up and only changes its height does not draw the page back.
+        if same && self.away {
+            return false;
+        }
         // From the inside out: what a box moves the field by, the ones round it need not.
         let (mut up, mut moved) = (0.0, false);
         for (list, seen, field) in lists.iter().rev() {
@@ -799,15 +823,22 @@ impl Shell {
             let by = app.scrolled(list) - was;
             (up, moved) = (up + by as f32, moved || by != 0);
         }
+        (self.brought, self.away) = (stood(app), false);
         moved
     }
 
     /// A phone lying down has some 160 dp over its keyboard, and a field its page does not scroll was squeezed to nothing there, or
     /// lay under the keyboard: the page keeps its height, and is raised until the field is clear (Android does it for Kotlin's
-    /// window). Whether it moved.
+    /// window). It stands still under a finger or a button that is down, or the tap that puts the keyboard away was a drag of what it
+    /// is on. Whether it moved.
     fn raise_page(&mut self, app: &App, drawn: &Drawn<'_>) -> bool {
-        let lying = app.builder.form == (Form::Phone { tall: false }) && app.ime > 0 && !app.covered();
-        let name = self.shown().raised_for(app).filter(|_| lying);
+        if self.raised.is_some() && (!self.hands.on.is_empty() || self.hands.button.is_some()) {
+            return false;
+        }
+        let form = app.builder.form;
+        // On another, only what its page makes no room for: the rest is as high as the keyboard leaves it (B1298).
+        let raises = form == (Form::Phone { tall: false }) || form.touch() && self.shown().typing().is_none();
+        let name = self.shown().raised_for(app).filter(|_| raises && app.ime > 0 && !app.covered());
         let scrolls = |name: &&str| {
             let round = drawn.placed.standing("scroll:", name).unwrap_or_default();
             round.iter().any(|(list, ..)| !pointer::flat(list))

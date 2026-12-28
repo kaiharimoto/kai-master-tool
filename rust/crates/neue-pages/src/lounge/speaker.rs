@@ -19,6 +19,7 @@ use std::time::{Duration, Instant};
 use neue_core::ai::agent_loop::{AgentEvent, BackendEvent, ModelBackend, Thrown, ToolRunner, TurnRequest};
 use neue_core::ai::chat::{self, AiSession, Role, ToolResult, ToolUse};
 use neue_core::ai::compaction;
+use neue_core::ai::held;
 use neue_core::ai::learn_tools;
 use neue_core::ai::playbook::playbook::Playbook;
 use neue_core::ai::providers::providers;
@@ -192,6 +193,13 @@ impl ModelBackend for Counted {
 const SILENT: &str = "the model stopped without an answer";
 const REFUSED: &str = "the provider refused the connection";
 const FAILED: &str = "the provider could not answer";
+const OFF: &str = "Ai was turned off";
+const REMOVED: &str = "the connection it ran on was removed";
+
+/// Whether a session gave no answer because its model may be asked no more, which is no failure of the seat's.
+pub(crate) fn no_more(why: Option<&str>) -> bool {
+    why.is_some_and(|why| [OFF, REMOVED].contains(&why))
+}
 
 /// Ai as the Lounge's rooms may have it, on the person's own connection (`NeueLoungeAi`).
 pub struct Players<'a> {
@@ -510,12 +518,12 @@ impl Desk {
             match event {
                 AgentEvent::Failed { auth, message, .. } => {
                     let silent = message.eq_ignore_ascii_case(&format!("{SILENT}."));
-                    because.set(if *auth {
-                        REFUSED
-                    } else if silent {
-                        SILENT
-                    } else {
-                        FAILED
+                    because.set(match () {
+                        () if message.starts_with(held::AI_OFF) => OFF,
+                        () if message.starts_with(held::REMOVED) => REMOVED,
+                        () if *auth => REFUSED,
+                        () if silent => SILENT,
+                        _ => FAILED,
                     });
                 }
                 // The last thing it says to this cue, never an earlier one's.

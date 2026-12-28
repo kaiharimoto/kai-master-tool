@@ -17,7 +17,10 @@ import kotlin.test.assertFalse
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.job
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** B790: a message half written to Ai was gone when Android had ended the app out of sight, and nothing said so. */
 class UnsentKeptTest {
@@ -38,10 +41,11 @@ class UnsentKeptTest {
 
     @AfterTest
     fun away() {
+        // A conversation still being written would meet the next test's own write of it.
+        runBlocking { withTimeoutOrNull(10_000) { scope.coroutineContext.job.cancelAndJoin() } }
         file.delete()
         files.deleteSession("unsent-lamps")
         files.deleteSession("unsent-boats")
-        scope.cancel()
     }
 
     @Test

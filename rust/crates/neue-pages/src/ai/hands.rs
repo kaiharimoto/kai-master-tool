@@ -39,6 +39,7 @@ use super::talk;
 use super::trust::Trust;
 use super::tune;
 use super::video_key;
+use crate::brought::{self, For};
 use crate::lab::Labs;
 use crate::menus::Ask;
 use crate::pages::duel::matches;
@@ -182,6 +183,42 @@ pub fn stops(app: &mut App) {
     if let Some((engine, on)) = crews::engine(app).zip(on) {
         engine.stop(&on);
     }
+}
+
+/// `losesDeck(deckId)`: the deck called `id` was deleted, whoever did (B1303): an answer in a conversation that is about that deck
+/// to its end, a lesson or its guide being written, is paid for no further, nor is a crew that the person started on that deck
+/// alone, and a schedule of one is paused (B1304).
+pub(crate) fn loses_deck(app: &mut App, id: &str) {
+    let engine = crews::engine(app).filter(|_| crews::here(app));
+    let on = engine.as_ref().map(|engine| engine.studying(id)).unwrap_or_default();
+    let lesson = app.held::<AiState>().and_then(|ai| {
+        let session = ai.session()?;
+        let about = session.pins_guide() && session.deck_id.as_deref() == Some(id);
+        let deck = session.deck_name.clone().filter(|name| about && !neue_core::kotlin::is_blank(name));
+        (ai.running() && (about || on.contains(&session.id))).then_some(deck)
+    });
+    if lesson.is_some() {
+        stops(app);
+    }
+    let mut ends = lesson.is_some();
+    if let Some(engine) = engine {
+        ends |= engine.working().iter().any(|(at, _)| on.contains(at));
+        for conversation in &on {
+            engine.stop(conversation);
+        }
+    }
+    if ends {
+        let deck = lesson.flatten().map_or_else(|| "the deck".to_string(), |name| format!("\u{201c}{name}\u{201d}"));
+        app.note(format!("{} stopped: {deck} was deleted.", crate::tools::name(app)));
+    }
+    let id = id.to_string();
+    crews::does(app, "schedule", move |engine| match engine.unscheduled(&id) {
+        // That what worked was stopped is said already.
+        Ok(false) => None,
+        Ok(true) if ends => None,
+        Ok(true) => Some("A schedule was paused: the deck it studies was deleted.".to_string()),
+        Err(why) => Some(why),
+    });
 }
 
 /// `words` written in the box and sent, as the person's own.
@@ -886,8 +923,8 @@ fn press(app: &mut App, _: &Drawn<'_>, name: &str) {
         panel::SEMINAR => seminar::bar::toggle(app),
         panel::CONTEXT => open_context(app),
         panel::READ => read_guide(app),
-        panel::PICTURE => app.asked.push(Ask::ChoosePicture),
-        panel::PHOTO => app.asked.push(Ask::TakePhoto),
+        panel::PICTURE => brought::ask(app, For::Ai, Ask::ChoosePicture),
+        panel::PHOTO => brought::ask(app, For::Ai, Ask::TakePhoto),
         panel::STOP => stops(app),
         talk::YES => joined::answers(app, Answer::Confirmed(true)),
         talk::NO => joined::answers(app, Answer::Confirmed(false)),

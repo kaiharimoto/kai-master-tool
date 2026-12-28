@@ -58,6 +58,13 @@ class HeldBackend(
             else -> "$name is off, which stopped ${work.dropLast(1).joinToString(", ")} and ${work.last()}."
         }
 
+        /**
+         * Whether [why] a model failed is that it may be asked no more: whoever asks it stops there, and holds it for neither a
+         * forfeit nor a wrong answer. [why] begins with the app's own words, never a model's; what an answer cut off in the middle
+         * may have cost is said after them ([com.kaiharimoto.mastertool.core.ai.wire.ProviderTrouble.UNCOUNTED]).
+         */
+        fun ends(why: String?): Boolean = why != null && (why.startsWith(AI_OFF) || why.startsWith(REMOVED))
+
         private fun reachesWeb(tool: String): Boolean = tool.lowercase().replace("_", "") in setOf("websearch", "webfetch")
     }
 }

@@ -248,6 +248,24 @@ impl Schedules {
         Ok(due.skipped)
     }
 
+    /// `losesDeck(deck)`: the deck was deleted (B1304): this desk's schedules on it alone are paused, or each would go on beginning a
+    /// paid run on a deck that is not there. Whether any was.
+    ///
+    /// # Errors
+    ///
+    /// It was not kept.
+    pub fn loses_deck(&self, deck: &str) -> Result<bool, String> {
+        let _turn = self.turn();
+        let here = self.id().unwrap_or_default();
+        let mut all = self.known()?;
+        let its = all.iter_mut().filter(|s| !s.paused && s.desk == here && s.profile.studies(deck));
+        let paused = its.map(|s| s.paused = true).count() > 0;
+        if paused {
+            self.write(&all)?;
+        }
+        Ok(paused)
+    }
+
     /// `pause(id, paused)`.
     ///
     /// # Errors

@@ -138,7 +138,11 @@ jobs:
               [ "$n" = 1 ] && { cat cold.txt; echo "left in the cache: $left"; }
             fi
             [ $((n % 50)) != 0 ] || echo "$n runs, $failed failed"
-            cargo test --locked -p "$crate" --test "$file" > said.txt 2>&1 && continue
+            if cargo test --locked -p "$crate" --test "$file" -- --nocapture > said.txt 2>&1; then
+              # What a test took once more before it was right (eval_pictures says so).
+              grep -a 'settled since' said.txt | sed "s/^/run $n, $began: /" || true
+              continue
+            fi
             failed=$((failed+1)); [ "$began" = warm ] || cold=$((cold+1))
             echo "== run $n, $began"; grep -a -A12 'panicked at' said.txt | head -60
           done

@@ -87,8 +87,6 @@ impl Apart {
             None
         };
         let (work, pictures) = (self.folder(private_folders::CLI_RUN)?, self.folder("ai")?);
-        // Past the hold that `Models::backend` puts on a model: a study and a trial stop by themselves as Ai is turned off, and a
-        // connection removed under a step of theirs goes on to that step's end.
         let backend = connect::backend(
             &connection,
             With {

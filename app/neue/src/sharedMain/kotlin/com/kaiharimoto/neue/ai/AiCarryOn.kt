@@ -79,7 +79,7 @@ private fun AiState.looks(conversation: String, then: (Boolean) -> Unit) {
     crews.looks[conversation] = look
     scope.launch {
         var waited = 0
-        // not ambient: ends at its first idle look, and draws nothing
+        // not ambient: one look while an answer or its cue is awaited; it ends with the first of them, or at a Stop.
         while (true) {
             delay(CUE_DELAY_MS)
             if (crews.looks[conversation] !== look) return@launch

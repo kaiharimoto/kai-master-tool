@@ -14,7 +14,7 @@ use neue_ai::remote::desk::{Go, Reversed};
 use neue_ai::remote::on_desk::{Begins, OnDesk};
 use neue_ai::remote::standing::Runs;
 use neue_ai::sleep::Sleep;
-use neue_ai::swarm::campaigns::{TICK_MS, entry as line};
+use neue_ai::swarm::campaigns::{self, TICK_MS, entry as line};
 use neue_ai::swarm::measures::{QUESTION, Series, Told, Verdict};
 use neue_ai::swarm::review::{STALE, Said};
 use neue_ai::swarm::scheduler::{CHECK, OPPONENT_READ, SEMINAR_READ, STUDY_LINE};
@@ -30,7 +30,7 @@ use neue_core::ai::crew::routes::{CUSTOM, Resolved};
 use neue_core::ai::crew::run_profile::RunProfile;
 use neue_core::ai::evidence::evidence::Source as Evidence;
 use neue_core::ai::held;
-use neue_core::ai::playbook::playbook::{Check, Kind, Play, Playbook, Source, Step, line_print};
+use neue_core::ai::playbook::playbook::{self, Check, Kind, Play, Playbook, Source, Step, line_print};
 use neue_core::ai::playbook::playbook_edits;
 use neue_core::ai::playbook::playbook_ids;
 use neue_core::ai::report::book::guide_book;
@@ -72,6 +72,8 @@ struct Desk {
     checked: Mutex<Vec<Vec<String>>>,
     engine: Mutex<bool>,
     sitting: Mutex<Option<String>>,
+    /// The deck that is in the library no more.
+    lost: Mutex<Option<String>>,
     web: Mutex<Vec<WebDeck>>,
     corrected: Mutex<Vec<playbook_edits::Draft>>,
     notes: Mutex<Vec<String>>,
@@ -134,6 +136,10 @@ impl Home for Desk {
 
     fn deck_name(&self, deck: &str) -> Option<String> {
         Some(format!("Made {deck}"))
+    }
+
+    fn deck_is_gone(&self, deck: &str) -> bool {
+        held(&self.lost).as_deref() == Some(deck)
     }
 
     fn card(&self, name: &str) -> Option<(String, String)> {
@@ -305,6 +311,7 @@ fn bed() -> Bed {
         checked: Mutex::default(),
         engine: Mutex::default(),
         sitting: Mutex::default(),
+        lost: Mutex::default(),
         web: Mutex::default(),
         corrected: Mutex::default(),
         notes: Mutex::default(),
@@ -1391,6 +1398,52 @@ fn a_campaign_works_and_stop_ends_it_within_a_second() {
     assert!(logs().is_empty(), "{:?}", logs());
 }
 
+/// A deck that is gone is studied no more, whoever deleted it (B1320): its campaign went on for ever, a unit paid for after
+/// another, and wrote a playbook and a book of a deck nobody can open.
+#[test]
+fn a_campaign_ends_with_its_deck() {
+    let bed = bed();
+    bed.inside();
+    let working: Arc<AtomicUsize> = Arc::default();
+    let seen = working.clone();
+    bed.room.mind(move |_, request, stop| {
+        if request.tools.iter().any(|t| t.name == plan_admit::TOOL) {
+            return vec![answers("Nothing.")];
+        }
+        seen.fetch_add(1, Ordering::SeqCst);
+        let _ = stop.wait(Duration::from_secs(20));
+        Vec::new()
+    });
+    bed.brains.book("deck-gone", Vec::new());
+    let its = bed.swarms.start(("deck-gone", "", "Gone"), None, None).expect("started");
+    until("a unit at work", || working.load(Ordering::SeqCst) > 0);
+    // Another, at rest, and a draft of a unit by hand that waits for an advisor.
+    let other = bed.campaign("deck-stays");
+    let by_hand = Campaign { id: Swarms::hand_campaign("deck-gone"), ..its.clone() };
+    let hand = Draft { state: AWAITING_KEEPER.into(), ..adding(&by_hand, &principle("principle-1")) };
+    assert_eq!(hand.deck, "deck-gone");
+    bed.put(&hand);
+    bed.swarms.deck_gone("deck-gone");
+    assert_eq!(bed.swarms.view(&its.id).state, STOPPED);
+    assert!(bed.swarms.log(&its.id).iter().any(|e| e.kind == kinds::STOPPED && e.why == campaigns::DECK_GONE));
+    assert_eq!(bed.state(&hand), UNDONE);
+    assert_ne!(bed.swarms.view(&other.id).state, STOPPED);
+    until("nothing is at work", || bed.swarms.is_over() && bed.room.crews.all_working().is_empty());
+    let began = working.load(Ordering::SeqCst);
+    thread::sleep(Duration::from_millis(150));
+    assert_eq!(working.load(Ordering::SeqCst), began, "nobody is asked any more");
+    // One that ended as it went is judged by nobody.
+    let late = Draft { id: "late".into(), unit: "late".into(), state: WAITING.into(), ..hand };
+    bed.put(&late);
+    assert!(bed.judge(&late).starts_with("The deck was deleted"));
+    assert_eq!(bed.state(&late), UNDONE);
+    // A backup put the deck back, and its campaign, which the person goes on with: what that studies is judged, as before.
+    bed.swarms.go_on(&its.id).expect("written");
+    let back = Draft { id: "back".into(), unit: "back".into(), ..late };
+    bed.put(&back);
+    assert!(!bed.judge(&back).starts_with("The deck was deleted"));
+}
+
 /// Cut off at every line of its log and opened again: what was at work is queued again once, what it spent is said as lost, and
 /// a stopped or paused campaign stays so.
 #[test]
@@ -2141,6 +2194,23 @@ fn the_persons_keep_is_proved_too_and_never_twice() {
     bed.line(&JournalEntry { undo: applied.undo, ..entry(&c, 1, JournalOutcome::Held) });
     let said = bed.reverse(&c.id, 1, JournalOutcome::Kept);
     assert_eq!(said, "Not kept: its entries are still in the playbook from before. Undo them there first.");
+}
+
+/// A draft held for the person whose deck was deleted meanwhile (B1353): kept, it began that deck's playbook again.
+#[test]
+fn a_held_draft_is_not_kept_for_a_deck_that_is_gone() {
+    let bed = bed();
+    let c = bed.campaign("deck-lost");
+    let d = Draft { state: HELD.into(), ..adding(&c, &principle("principle-1")) };
+    bed.put(&d);
+    bed.line(&entry(&c, 1, JournalOutcome::Held));
+    *held(&bed.desk.lost) = Some(c.deck.clone());
+    let said = bed.reverse(&c.id, 1, JournalOutcome::Kept);
+    assert_eq!(said, "Not kept: its deck is not in the library any more. The draft stays as it is.");
+    assert_eq!((bed.state(&d).as_str(), bed.files().read(&playbook::path(&c.deck))), (HELD, None));
+    // There again, from a backup, it is kept as any other.
+    *held(&bed.desk.lost) = None;
+    assert_eq!(bed.reverse(&c.id, 1, JournalOutcome::Kept), "Kept.");
 }
 
 /// A folder where a file belongs: it is there, and neither reads nor is written.

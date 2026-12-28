@@ -140,6 +140,8 @@ class DialogsHaveRoomTest {
     /** The app's window, a deck saved and open in it, and [wrong]: what of it cannot be read. */
     private fun window(size: Size, phone: Boolean, wrong: ComposeUiTest.(Opening, NeueHolders) -> List<String>) = runSkikoComposeUiTest(size) {
         mainClock.autoAdvance = false
+        // A long list of replays, of duels or of courses, scrolls its dialog's title and actions away on a phone lying down.
+        nothingLeftIn("duel", "ai/courses", "ai/replays")
         val h = TestHolders.make(scope)
         until("the pool") { h.builder.index.size > 0 }
         runOnUiThread {
@@ -352,6 +354,23 @@ class DialogsHaveRoomTest {
 
     @Test
     fun overWhatIsOpenOnAPhone() = check(scenes, PHONE, phone = true)
+
+    /** B1282: deleting a deck on a phone said that it goes "from this computer". */
+    @Test
+    fun aDeckIsDeletedFromWhatItIsOn() {
+        for (phone in listOf(true, false)) window(if (phone) PHONE else DESK, phone) { on, h ->
+            on.set { h.neue.confirmDelete = "none" to "Lanterns" }
+            settle()
+            val here = if (phone) "device" else "computer"
+            val deck = titled("“Lanterns” will be removed from this $here.").isNotEmpty()
+            // And the person's own picture of a card, which said "tablet" on a phone (B1293).
+            val card = h.builder.index.byId(CardId(12580477))!!
+            on.set { h.neue.confirmDelete = null; h.neue.confirmRemoveArt = card to 1 }
+            settle()
+            val art = titled("Your picture for “${card.name}” will be deleted from this $here.").isNotEmpty()
+            listOfNotNull("the deck's words".takeIf { !deck }, "the picture's words".takeIf { !art }).map { "$it have no “$here”, on a phone: $phone" }
+        }
+    }
 
     @Test
     fun drawersAndMenus() {

@@ -1,20 +1,90 @@
 # Handoff: reviewer A (`review/a`)
 
-Written 2026-12-23, last on 25 December at 17:30 UTC. The brief is `docs/harness/briefs/review-a.md`.
+Written 2026-12-23, last on 25 December at 19:15 UTC. The brief is `docs/harness/briefs/review-a.md`.
 
 **Built here, at the lead's word: a backup put back**, both apps, each fault with a test that failed first.
 
 - B1000 and B1003: joined and in the release after 1.3.6.
-- B1001, B1002, B1004 and B1070, and the one last put back kept over a restart (`backups/last-restored.txt`): on `review/a`, to be read by
-  rel-installs. One file that cannot be written is left out and named and the rest goes on; a full disk stops it at once, the settings
+- B1001, B1002, B1004 and B1070, and the one last put back kept over a restart (`backups/last-restored.txt`): `738addf83`, rel-installs' yes, for
+  the lead to join. One file that cannot be written is left out and named and the rest goes on; a full disk stops it at once, the settings
   left as they were. The words are `Restores` in Kotlin's core, and `backups.rs` in Rust. A test makes the disk full by `BackupCenter.writes`
   in Kotlin and by `System.puts` in Rust, since no system here can be made to refuse in earnest.
+- A campaign whose log is not put back is left out whole, since with no pause in its log it would run and spend.
+- Left for later: letting backups go by the moment in their manifest, those dated ahead first.
 - Left as it was at the lead's word: one damaged entry refuses the whole backup (IMPROVEMENTS 113).
 
-**Waiting here:** nothing. The lead will send hunt/platform's B54 and B569, and r72a's Format, Decks, Shootout and Present to plant mistakes in.
+## What to try by hand before Kotlin's next release
+
+Said to the lead on 25 December, after `ead288a3a..3102bb16e` was read as one difference. After each, who could play it without a hand.
+
+1. Android, over the version people have: Auto save off, a deck changed and a note half typed, *Install* pressed, updated, opened: both are there.
+   An emulator (r67b-apps).
+2. Windows with two screens, one at 150 %: closed on the second and opened; with that screen unplugged; on a laptop at 200 %, with the Setup's
+   *Next* in sight. A runner has one screen, whose size can be set (r76b's rig); two screens are a person's.
+3. Windows: a backup put back while a world, a duel and a presentation are open; then with one of its files held open by another program. A
+   Windows runner: a test can hold the file.
+4. A small disk filled: a restore stops, says so, and the app opens again whole. Linux with a small disk made for it (r76b did so for the first
+   start). Not tried by me: my tests make the disk full by a word.
+5. A phone lying down, the largest letters: a card's name declared with the keyboard up, and the way back pressed. An emulator
+   (`QuestionWalkTest` walks a part of it).
+6. A phone at a Lounge table: Respond, Pass, Allow and Leave each pressed. An emulator and a door on one machine; the browser's page in Chromium.
+7. A take of a minute on a Mac and on a phone: lips and voice together at its end. A person's: no runner has a camera.
+
+**The base `c5d547556`**: neue-pages whole, 3,728 passed and 2 failed, both explained and mended by the lead (a day written the old way in
+`settings_remote`; the World's graph laid out by another cosine than Kotlin's, `world_shots`). The wrong ports of its 16 joined lanes: 766 of 766
+caught. **B1244** (`4adaf71c4`): yes, its test run.
+
+**r67c's staged flushes** (B1239), the store, the shelf and the restore: yes at `cec101794`; r710a has the sync's half.
+
+**B907** (`rust-work/r710a-sync`): yes at `84af3f52ec` (Rust) and `7a985ca519` (Kotlin). Not held by a test: the deletion of an item that waits unread on
+the shelf. Joined with r67c's, a deletion's line must still be written before the file goes.
+
+**r78a's B1269 to B1271**: yes, with what was left of them (`cb9fd4783`, `704a61fbf`).
+
+**B907 joined over the staged flushes** (the lead's, `0357a9490`): yes. Thin by reading, for a power cut alone: `carryOver` and `carry_over` do not wait
+for the bytes of the lines they add. The lead has it.
+
+**B1286 and B1287** (`release-prep/installs`, `bdc4a15eae`): yes, both apps; the walk by reading alone.
+
+**B1285 with B1328** (`rust-work/r710a-sync`, `884ac20bf`): yes, for 1.3.8. No test holds that Kotlin's `SyncCenter.began` calls `memory.began`.
+`BackupRoundTripTest.aDocumentThatDoesNotRead...` wavers by itself: it takes the first backup of a folder that other tests write in.
+
+**B909** (`cc856c7539`, `f6bfe9a18a`, on the same branch): yes, both apps, read whole and told to the lead and r710a. Stopped at the pause before they
+ended: `sync_pins` and `coverage` at `f6bfe9a18a`, Rust's plant (the line in `place_decks` taken out), and two of B1285's four plants in Rust. Run those
+first.
+
+**Paused on 26 December, by the lead's word, until the lead writes after Monday 28 December, 18:00 UTC.** Nothing else waits here.
+
+A test that plants or reruns wants an empty `rust/target`, or `a_test_can_open_only_a_scratch_folder` fails.
+
+- **rust-work/r68a** at `c6c952b2b`, B1189 with B1181 and B576's Rust half, the close whole: yes. Four faults were mended on the way: the app ended itself
+  before what lies in files was kept, with a library another program held (twice: with nothing under way, and with a write under way); a new deck saved
+  twice; a refused copy left unsaid. Only a device can show Windows, a Mac's logout and a phone's slow storage.
+- **Kotlin's close** at `f77eeedbf7` (`6fd94a43c`, `4b7993526`, the merge `9ef8d729b`): yes; 3 planted, 3 caught.
+- **hunt/platform** `f1aec05c6` (B1181, Kotlin): yes; its tests pass. No Mac or Windows was tried.
+- **rust-work/r710a-sync** B1190 (`ad9c059e12`, `1f4d76bdf9`): yes in both apps. 4 planted, 3 caught; a test was asked for that the desk checks the seal of
+  what stands there. Two desks with paired phones on one place write the same feed and never come to rest (read, not tried; as before).
+- **rust-work/r710a-sync** `851d26913..a1b260351` (a crew's progress calls no sync, the feed's seal, B1163, B1166): yes in both apps. 4 planted, 2 caught;
+  two lines of `sync/centre.rs` want a test (`phone_took`, and the second `tell_phones(true)`).
+- **rust-work/r72a-decks** B614 at `dae913ba51`: yes in both apps, after two faults mended. The rest of that branch is reviewer B's.
+- **release-prep/installs** `a08d0da35` (the walk alone): yes by reading.
 
 Read on 25 December, each with the lead's answer sent:
 
+- **rust-work/r67c** to `ed97f6d23` (Shootout lying down, B23) and `b811de391` (its exp, ln, pow and cos the same on every system): yes. Open: with a phone's
+  letters at 200 % the hands are 0 to 15 dp high at 360 dp, in both apps. The 24 exact bits, and four million values, are the same on x86-64 and in WebAssembly.
+- **rust-work/r67b-apps** at `1166ea7fd`, Back on Android in both apps (B1158, B1182): yes by reading, on a green emulator run. Mended on the way:
+  the last Back ended the Rust app's activity, and Android 16's Back keys were all spent. Kotlin never had B1182, so its change was
+  taken back whole (`a1cb0775f`). `de4042734`, the screen reader on Android 8 and 9: yes by reading, on its runs.
+- **release-prep/installs** at `c08e5255a`, the crash copy (B996) in both apps: yes, after one fault was mended (a deck Auto save had just
+  written was copied by the next crash, in Rust). A second crash takes the first copy's place in the offer; both files stay.
+- **r76b** `a66bfcf98`, `e8a210603`: yes. The note as the app opens cannot come to somebody with nothing newer: 1,129 stored texts and every
+  key the settings, webs and Prep ever had were tried. **improve/a** `2001c520f`, `ed73c50bc`, B1142 (`9e3e65c41`, `516a9655f`): yes.
+- **hunt/pages** as one at `4e3ad50c8` (B956 in both apps, B960, B962, and in Rust B969, B1104 to B1106): yes. 21 mistakes planted in Rust:
+  15 caught, 2 made harmless by the code itself, 4 missed (told to them). Not run: Kotlin's guest page, a real phone or tablet.
+- **improve/a** `453d6b04d` (the test the sync release waited for) and `e53a5d50a` (B1099): yes. Older than B1099's mend and open, no deck lost:
+  the open deck asked for while another is read does not count, and a late save with Auto save off goes on to save the deck that came since.
+- **r76b** `46af2a4e0`, `54533ca49` (B1087): yes. **hunt/platform** B54, B569 to `dc02a6929`: yes. **hunt/pages** B960, B968 and B967: yes.
 - **r67b-apps** `2504bb09f` to `2cd2e86e0` (B993, B999): yes; nine planted mistakes all caught.
 - **r62-book** `77d1e8e11` (B206, B211), `0b2699499` and `bd86196f1` (B103, B104, B106, B654): yes. `1a6ff5d62` went to reviewer C with notes.
 - **r67c** to `e12393719` (B12, B22, B158, B159, B893, B894), both apps: yes.
