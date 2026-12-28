@@ -530,6 +530,26 @@ impl Duels {
     }
 
     /// `edit(record, at)`: the replay is another now, written at once when it is in the library.
+    /// `cameElsewhere(id, text)`: the replay `id` as another device saved it, about to be put in its file: on the table from now on where
+    /// it is open there, so that the next step or note goes into it. False while what is on the table is not what its file holds.
+    pub(crate) fn replay_came(&mut self, id: &str, text: &str) -> bool {
+        let Some(r) = self.replay.as_mut().filter(|r| r.kept && r.id == id) else { return true };
+        // When it was saved is no part of what was edited.
+        let said = |record: &DuelRecord| DuelCodec::encode(&DuelRecord { saved: 0, ..record.clone() }).ok();
+        let same = match self.store.read(&format!("{FOLDER}/{id}{ENDS}"), DuelCodec::decode) {
+            Kept::Read(there) => said(&there) == said(&r.record),
+            _ => false,
+        };
+        let Some(fresh) = DuelCodec::decode(text).filter(|_| same) else { return false };
+        let at = r.at;
+        if r.become_of(fresh, at).is_err() {
+            return false;
+        }
+        (r.playing, r.due) = (0, None);
+        self.turned();
+        true
+    }
+
     fn edit(&mut self, record: DuelRecord, at: usize) -> bool {
         let Some(r) = &mut self.replay else { return false };
         if let Err(thrown) = r.become_of(record, at) {
