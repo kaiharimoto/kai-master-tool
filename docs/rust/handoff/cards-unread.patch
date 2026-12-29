@@ -1,970 +1,635 @@
-From 3149c01fd7e4a20706b65de755198429e4db3612 Mon Sep 17 00:00:00 2001
+From ca1515fbb614b85b38880752f63883d9d194e97b Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
-Date: Tue, 29 Dec 2026 13:30:32 +0000
-Subject: [PATCH 1/3] A crew stopped from the phone is stopped on the window's
- thread
-
-Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
-Claude-Session: https://claude.ai/code/session_01Sk61mU96LpUd3SBkd3R9Ck
----
- .../kaiharimoto/neue/remote/RemoteStopTest.kt | 66 +++++++++++++++++++
- .../com/kaiharimoto/neue/remote/RemoteDesk.kt |  3 +-
- 2 files changed, 68 insertions(+), 1 deletion(-)
- create mode 100644 app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/remote/RemoteStopTest.kt
-
-diff --git a/app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/remote/RemoteStopTest.kt b/app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/remote/RemoteStopTest.kt
-new file mode 100644
-index 0000000000..93ac70e456
---- /dev/null
-+++ b/app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/remote/RemoteStopTest.kt
-@@ -0,0 +1,66 @@
-+package com.kaiharimoto.neue.remote
-+
-+import androidx.compose.runtime.snapshots.Snapshot
-+import com.kaiharimoto.mastertool.core.ai.BackendEvent
-+import com.kaiharimoto.mastertool.core.ai.ModelBackend
-+import com.kaiharimoto.mastertool.core.ai.TurnRequest
-+import com.kaiharimoto.mastertool.core.ai.crew.RunProfile
-+import com.kaiharimoto.mastertool.core.ai.remote.RemoteDevice
-+import com.kaiharimoto.mastertool.core.ai.remote.RemoteMessage
-+import com.kaiharimoto.mastertool.core.prefs.AiConnection
-+import com.kaiharimoto.neue.TestHolders
-+import kotlinx.coroutines.CompletableDeferred
-+import kotlinx.coroutines.CoroutineScope
-+import kotlinx.coroutines.Dispatchers
-+import kotlinx.coroutines.SupervisorJob
-+import kotlinx.coroutines.awaitCancellation
-+import kotlinx.coroutines.cancel
-+import kotlinx.coroutines.flow.Flow
-+import kotlinx.coroutines.flow.flow
-+import kotlinx.coroutines.runBlocking
-+import kotlinx.coroutines.withContext
-+import kotlinx.coroutines.withTimeout
-+import kotlin.concurrent.thread
-+import kotlin.test.Test
-+import kotlin.test.assertEquals
-+import kotlin.test.assertFalse
-+
-+/** A phone's Stop comes in on that phone's own thread: the panel's run is ended on the window's, which alone writes its state. */
-+class RemoteStopTest {
-+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-+    private val phone = RemoteDevice("A phone", "fp", "key", 0)
-+
-+    @Test
-+    fun aPhonesStopEndsThePanelsRunOnTheWindowsThread() = runBlocking {
-+        val h = TestHolders.make(scope)
-+        val conn = AiConnection("c-stop", "anthropic", model = "scripted")
-+        withContext(Dispatchers.Main) { h.neue.update { it.copy(ai = it.ai.copy(enabled = true, connections = listOf(conn), active = conn.id)) } }
-+        val began = CompletableDeferred<Unit>()
-+        h.ai.backend = "${conn.id}:${conn.model}:${conn.baseUrl}:${conn.program}" to object : ModelBackend {
-+            override val runsOwnLoop = false
-+            override fun turn(request: TurnRequest): Flow<BackendEvent> = flow {
-+                began.complete(Unit)
-+                awaitCancellation()
-+            }
-+        }
-+        val desk = RemoteDesk(h.ai)
-+        desk.apply(phone, RemoteMessage.Start(RunProfile.FREE_HAND, "Write my notes in.", 20))
-+        withTimeout(20_000) { began.await() }
-+        val id = withContext(Dispatchers.Main) { h.ai.session!!.id }
-+        var here = 0
-+        var said = ""
-+        thread(name = "a phone's line") {
-+            val own = Thread.currentThread()
-+            val watched = Snapshot.registerGlobalWriteObserver { if (Thread.currentThread() === own) here++ }
-+            try {
-+                said = runBlocking { desk.apply(phone, RemoteMessage.Stop(id)) }
-+            } finally {
-+                watched.dispose()
-+            }
-+        }.join(20_000)
-+        assertEquals("Stopping.", said)
-+        assertFalse(withContext(Dispatchers.Main) { h.ai.running }, "it is stopped")
-+        assertEquals(0, here, "nothing of the panel is written on the phone's thread")
-+        scope.cancel()
-+    }
-+}
-diff --git a/app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/remote/RemoteDesk.kt b/app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/remote/RemoteDesk.kt
-index a712a91408..d4a2bfefc7 100644
---- a/app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/remote/RemoteDesk.kt
-+++ b/app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/remote/RemoteDesk.kt
-@@ -96,7 +96,8 @@ class RemoteDesk(private val ai: AiState) {
-             if (m.reply == RemoteMessages.YES) "Allowed." else "Not allowed."
-         }
-         is RemoteMessage.Stop -> {
--            if (m.task.isBlank()) ai.stopCrew(m.conversation) else ai.crews.cancel(m.conversation, m.task)
-+            // On the window's thread: the panel's own run is ended there, and its state and what waits to be saved are touched there alone.
-+            withContext(Dispatchers.Main) { if (m.task.isBlank()) ai.stopCrew(m.conversation) else ai.crews.cancel(m.conversation, m.task) }
-             "Stopping."
-         }
-         is RemoteMessage.Start -> {
--- 
-2.43.0
-
-
-From f6335016810a5e39879b08ec383e5f940f02b3c5 Mon Sep 17 00:00:00 2001
-From: Claude <noreply@anthropic.com>
-Date: Tue, 29 Dec 2026 13:30:32 +0000
-Subject: [PATCH 2/3] No siding is judged before the app has read its cards,
- and a draft waits for them
-
-Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
-Claude-Session: https://claude.ai/code/session_01Sk61mU96LpUd3SBkd3R9Ck
----
- .../mastertool/core/ai/SidingJudge.kt         |  6 +-
- .../core/ai/playbook/MatchupWords.kt          |  3 +-
- .../core/ai/report/book/BookWriter.kt         |  8 +-
- .../com/kaiharimoto/neue/SidingDoorsTest.kt   | 98 +++++++++++++++++++
- .../com/kaiharimoto/neue/ai/swarm/Swarms.kt   | 24 ++++-
- docs/NEUE.md                                  |  3 +-
- 6 files changed, 135 insertions(+), 7 deletions(-)
-
-diff --git a/app/core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/SidingJudge.kt b/app/core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/SidingJudge.kt
-index bf90a25c99..db1569f418 100644
---- a/app/core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/SidingJudge.kt
-+++ b/app/core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/SidingJudge.kt
-@@ -18,8 +18,12 @@ object SidingJudge {
-     /** The plan as the deck's own copies, or null with what is wrong with it, each in words to act on. */
-     data class Judged(val plan: SidePlan?, val problems: List<String>)
- 
-+    /** What a plan hears while the app has not read its cards: it is not judged, and no card of it is called unknown. */
-+    const val UNREAD = "the app is still reading its cards, so no siding can be judged: try again in a moment"
-+
-     /** [out] and [into] as Ai writes them, a card an entry with or without its count, against [deck]. */
-     fun judge(deck: Deck, out: List<String>, into: List<String>, index: CardIndex): Judged {
-+        if (index.size == 0 && (out + into).any { it.isNotBlank() }) return Judged(null, listOf(UNREAD))
-         val problems = ArrayList<String>()
-         val outs = copies(out, deck.main + deck.extra, "the Main or Extra Deck", "go out", index, problems)
-         val ins = copies(into, deck.side, "the Side Deck", "come in", index, problems)
-@@ -53,5 +57,5 @@ object SidingJudge {
- 
-     /** [problems] as one refusal: nothing was kept, and what to do. */
-     fun refusal(problems: List<String>): String =
--        "Not saved, and the plan that was there stays: ${problems.joinToString("; ")}. Read the deck (get_deck), then send the whole plan again."
-+        "Not saved, and the plan that was there stays: ${problems.joinToString("; ")}." + if (UNREAD in problems) "" else " Read the deck (get_deck), then send the whole plan again."
- }
-diff --git a/app/core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/playbook/MatchupWords.kt b/app/core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/playbook/MatchupWords.kt
-index 30f9ff48ac..d9be61983f 100644
---- a/app/core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/playbook/MatchupWords.kt
-+++ b/app/core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/playbook/MatchupWords.kt
-@@ -1,5 +1,6 @@
- package com.kaiharimoto.mastertool.core.ai.playbook
- 
-+import com.kaiharimoto.mastertool.core.ai.SidingJudge
- import com.kaiharimoto.mastertool.core.siding.Turn
- 
- /**
-@@ -46,7 +47,7 @@ object MatchupWords {
-         val plans = plans(words)
-         if (plans.isEmpty()) return if (tellsToSide(words, held.names + p.cards)) "it says to side and gives no plan that can be checked. Write it in lines, each card with its count: $FORM. Of another list's plan, say whose it is (“the author sides out …”)" else null
-         return plans.firstNotNullOfOrNull { w ->
--            held.sided(w.out, w.into).takeIf { it.isNotEmpty() }?.let { "its plan${w.turn?.let { t -> " going ${t.name.lowercase()}" }.orEmpty()} cannot be played: ${it.joinToString("; ")}" }
-+            held.sided(w.out, w.into).takeIf { it.isNotEmpty() }?.let { if (SidingJudge.UNREAD in it) SidingJudge.UNREAD else "its plan${w.turn?.let { t -> " going ${t.name.lowercase()}" }.orEmpty()} cannot be played: ${it.joinToString("; ")}" }
-         }
-     }
- 
-diff --git a/app/core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/report/book/BookWriter.kt b/app/core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/report/book/BookWriter.kt
-index e633b21adb..16de6ef7ab 100644
---- a/app/core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/report/book/BookWriter.kt
-+++ b/app/core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/report/book/BookWriter.kt
-@@ -1,5 +1,6 @@
- package com.kaiharimoto.mastertool.core.ai.report.book
- 
-+import com.kaiharimoto.mastertool.core.ai.SidingJudge
- import com.kaiharimoto.mastertool.core.ai.report.ReaderGuide
- import com.kaiharimoto.mastertool.core.ai.ToolArgs
- import kotlinx.serialization.json.JsonElement
-@@ -501,6 +502,9 @@ object BookWriter {
-      */
-     fun check(c: GuideBook.Chapter, ctx: Context, held: GuideBook.Chapter? = null): List<String> = buildList {
-         if (c.sections.isEmpty()) add("A chapter needs sections.")
-+        // Before the app has read its cards no name can be told from a card's: a chapter that sides is asked for again, and told only that.
-+        val ledgers = c.sections.flatMap { it.blocks }.filterIsInstance<Block.Ledger>().filter { b -> held == null || held.sections.none { b in it.blocks } }
-+        if (ledgers.any { SidingJudge.UNREAD in siding(it, ctx) }) { add(SidingJudge.UNREAD.replaceFirstChar(Char::titlecase) + "."); return@buildList }
-         c.sections.forEach { s ->
-             if (s.blocks.isEmpty()) add("Section \"${s.title}\" has no blocks.")
-             s.blocks.forEach { b ->
-@@ -610,8 +614,8 @@ object BookWriter {
-     /** What is wrong with a matchup's siding, judged whole on the guide's deck (B1391); a name that is no card is said by [check]. */
-     fun siding(b: Block.Ledger, ctx: Context): List<String> {
-         val names = b.side.sideOut + b.side.sideIn
--        val sided = ctx.sided?.takeIf { names.all { it.isBlank() || ctx.known(it) != null } } ?: return emptyList()
--        return sided(b.side.sideOut, b.side.sideIn)
-+        val wrong = ctx.sided?.invoke(b.side.sideOut, b.side.sideIn) ?: return emptyList()
-+        return wrong.takeIf { SidingJudge.UNREAD in it || names.all { n -> n.isBlank() || ctx.known(n) != null } }.orEmpty()
-     }
- 
-     fun lookup(b: Block.Lookup, ctx: Context): String? {
-diff --git a/app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/SidingDoorsTest.kt b/app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/SidingDoorsTest.kt
-index f71d22ee48..f2c858204b 100644
---- a/app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/SidingDoorsTest.kt
-+++ b/app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/SidingDoorsTest.kt
-@@ -1,5 +1,18 @@
- package com.kaiharimoto.neue
- 
-+import com.kaiharimoto.mastertool.core.ai.swarm.SwarmPaths
-+import com.kaiharimoto.mastertool.core.ai.swarm.keep.KeepJournal
-+import com.kaiharimoto.mastertool.core.ai.swarm.keep.JournalEntry
-+import com.kaiharimoto.mastertool.core.ai.swarm.keep.DecidedBy
-+import com.kaiharimoto.mastertool.core.ai.swarm.keep.KeepApply
-+import com.kaiharimoto.mastertool.core.ai.swarm.keep.WaitFor
-+import com.kaiharimoto.mastertool.core.ai.playbook.Playbook
-+import com.kaiharimoto.mastertool.core.search.CardIndex
-+import com.kaiharimoto.neue.ai.AiLearn
-+import com.kaiharimoto.neue.ai.swarm.SwarmFiles
-+import java.io.File
-+import kotlinx.coroutines.delay
-+import kotlinx.coroutines.withTimeout
- import com.kaiharimoto.mastertool.core.ai.AiSession
- import com.kaiharimoto.mastertool.core.ai.Part
- import com.kaiharimoto.mastertool.core.ai.crew.Roles
-@@ -227,4 +240,89 @@ class SidingDoorsTest {
-             assertTrue("3 Lantern Fox, 37 Quiet Reed" in brief, "the deck's list")
-         }
-     }
-+
-+    /** The app as it opens: the deck is there, and no card has been read. */
-+    private fun unread() = TestHolders.make(scope, cards = emptyList()).also { h -> runBlocking { h.deps.deckRepository.save("fox", "Fox", deck) } }
-+
-+    /** A deck of this test alone: the tests share one folder. */
-+    private suspend fun ownDeck(h: NeueHolders) = ("fox-" + UUID.randomUUID().toString().take(8)).also { h.deps.deckRepository.save(it, "Fox", deck) }
-+
-+    /** Before the cards are read no name can be told from a card's: a right plan is asked for again, and none of it called wrong. */
-+    @Test
-+    fun beforeTheCardsAreReadAPlanIsAskedForAgain() = runBlocking {
-+        val h = unread()
-+        val own = ownDeck(h)
-+        h.builder.opened(own)
-+        val asked = listOf(
-+            "set_siding_plan" to """{"deck_id":"$own","against":"Marsh","turn":"first","out":["2 Lantern Fox"],"in":["2 Marsh Bell"],"why":"Slow."}""",
-+            "reader_guide" to """{"action":"write_chapter","chapter":{"title":"Matchups","sections":[{"title":"Marsh","blocks":[{"type":"ledger","side":{"matchup":"Marsh","sideOut":["Lantern Fox"],"sideIn":["Marsh Bell"],"plan":"Slow them."}}]}]}}""",
-+            "playbook_write" to entry("""Slow them.\nGoing second, out: 1 Lantern Fox\nGoing second, in: 1 Marsh Bell""").replace("\"fox\"", "\"$own\""),
-+        )
-+        for ((tool, input) in asked) {
-+            val said = h.tool(tool, input)
-+            assertTrue(said.isError && "try again in a moment" in said.content, "$tool: ${said.content}")
-+            for (wrong in listOf("no card is called", "not cards", "cannot be played", "get_deck")) assertFalse(wrong in said.content, "$tool: ${said.content}")
-+        }
-+        assertTrue(h.webs.plansOf(own)?.matchups.orEmpty().isEmpty())
-+        h.builder.adoptIndex(CardIndex.build(cards))
-+        for ((tool, input) in asked) h.tool(tool, input).let { assertFalse(it.isError, "$tool: ${it.content}") }
-+    }
-+
-+    /**
-+     * A draft that waited for its advisor over a restart met the gates before the cards were read, and a right plan was refused for
-+     * good. It waits, and is judged by itself once they are there: nobody starts the app again, nor presses anything.
-+     */
-+    @Test
-+    fun aDraftIsJudgedOnceTheCardsAreRead() = runBlocking {
-+        Advisor().use { advisor ->
-+            val h = unread()
-+            val own = ownDeck(h)
-+            h.neue.update { it.copy(ai = it.ai.copy(enabled = true, connections = listOf(advisor.connection), active = "m")) }
-+            val right = "\nGoing first, out: 3 Lantern Fox\nGoing first, in: 3 Marsh Bell"
-+            val c = begun(h)
-+            val d = matchup("d-now", c, right, "their deck in the web")
-+            h.swarm.saveDraft(d)
-+            assertTrue("still reading its cards" in h.swarm.judge(c.id, d.id))
-+            assertEquals(DraftState.WAITING, h.swarm.draft(c.id, d.id)!!.state)
-+            assertNull(h.swarm.draft(c.id, "d-now-refused"))
-+            // The person's own Keep of one held is no gate's refusal either.
-+            h.swarm.saveDraft(d.copy(id = "d-held", state = DraftState.HELD))
-+            SwarmFiles.append(File(h.ai.files.root, SwarmPaths.journal(c.id)), KeepJournal.line(JournalEntry(90, 5, c.id, "d-held", deck = "fox", outcome = JournalOutcome.HELD, by = DecidedBy())))
-+            val mine = h.swarm.reverse(c.id, 90, JournalOutcome.KEPT, DecidedBy.DESK, "this one")
-+            assertTrue(mine.startsWith("Not kept") && "Try again in a moment" in mine, mine)
-+
-+            // As the app finds it again: it waited for its advisor since long ago.
-+            val hand = h.swarm.handCampaign(own)
-+            h.swarm.saveDraft(d.copy(id = "d-hand", campaign = hand, deck = own, resource = "playbook:$own", state = DraftState.AWAITING_KEEPER, waitFor = WaitFor.READ, waitedAt = 5))
-+            h.swarm.judgeHandWaiting()
-+            delay(500)
-+            assertEquals(DraftState.AWAITING_KEEPER, h.swarm.draft(hand, "d-hand")!!.state)
-+            assertTrue(advisor.asked.isEmpty(), "nobody was asked")
-+            h.builder.adoptIndex(CardIndex.build(cards))
-+            withTimeout(20_000) { while (h.swarm.draft(hand, "d-hand")!!.state != DraftState.HELD) delay(20) }
-+            assertEquals(1, advisor.asked.size, "its advisor, once")
-+            assertTrue(h.swarm.readyAgain(h.swarm.draft(c.id, d.id)!!), "the campaign's own is looked at by its next step")
-+        }
-+    }
-+
-+    /** A Keep that landed as the app ended is checked by its cards: before they are read it is neither taken out nor refused. */
-+    @Test
-+    fun aLinesKeepWaitsForTheCards() = runBlocking {
-+        val h = unread()
-+        val own = ownDeck(h)
-+        val c = begun(h).copy(deck = own).also(h.swarm.campaigns::save)
-+        val line = Play(id = "line-1", kind = Play.Kind.LINE, title = "A line", body = "It opens.", needs = listOf("Lantern Fox"), sources = listOf(Source("course 1")))
-+        val d = Draft("d-line", campaign = c.id, unit = "u1", resource = "playbook:$own", deck = own, state = DraftState.WAITING, ops = listOf(DraftCodec.add(line)))
-+        val applied = KeepApply.apply(Playbook(own), d, 5L).getOrThrow()
-+        AiLearn(h = h, ai = h.ai).save(applied.book)
-+        val intent = JournalEntry(90, 5, c.id, d.id, deck = own, outcome = JournalOutcome.WAITING, reasons = listOf(KeepJournal.KEEPING, "Made up."), by = DecidedBy(), undo = applied.undo, items = applied.items)
-+        SwarmFiles.append(File(h.ai.files.root, SwarmPaths.journal(c.id)), KeepJournal.line(intent))
-+        h.swarm.saveDraft(d.copy(decided = intent.copy(outcome = JournalOutcome.KEPT)))
-+        val said = h.swarm.judge(c.id, d.id)
-+        assertTrue("still reading its cards" in said, said)
-+        val waits = h.swarm.draft(c.id, d.id)!!
-+        assertEquals(DraftState.WAITING, waits.state)
-+        assertNotNull(waits.decided)
-+        assertEquals(1, h.ai.playbookStored(own)!!.entries.size)
-+    }
- }
-diff --git a/app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/swarm/Swarms.kt b/app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/swarm/Swarms.kt
-index c9ef748595..85b56f16f6 100644
---- a/app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/swarm/Swarms.kt
-+++ b/app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/swarm/Swarms.kt
-@@ -200,7 +200,7 @@ class Swarms(private val h: NeueHolders) {
-                 handLooks.begins()
-                 try {
-                     if (on() && judgeHandOnce() > 0) {
--                        delay(WaitFor.RETRY_MS)
-+                        delay(if (noCards()) CARDS_MS else WaitFor.RETRY_MS)
-                         continue
-                     }
-                 } catch (t: Throwable) {
-@@ -520,8 +520,15 @@ class Swarms(private val h: NeueHolders) {
-         }
-     }
- 
-+    /** Whether the app has not read its cards yet: nothing is judged by them then, or a right siding is refused for good. */
-+    private fun noCards(): Boolean = h.builder.index.size == 0
-+
-+    /** [d] waits until the cards are read, and is judged at the next look after that. */
-+    private fun waitsForCards(d: Draft, decided: JournalEntry? = d.decided): String = waits(d, DraftState.WAITING, NO_CARDS, waitFor = "", decided)
-+
-     /** Whether [d], waiting, may be judged again now (the X.1–X.3 review): only once what it waited on has changed. */
-     internal suspend fun readyAgain(d: Draft): Boolean {
-+        if (noCards()) return false
-         val busy = ai.crews.board.holders().values.any { cs -> cs.any { it.write && it.resource == "playbook:${d.deck}" } }
-         return WaitFor.ready(d.waitFor, d.waitedAt, System.currentTimeMillis(), engineBusy = h.mapper.running != null, claimBusy = busy, sitting = ai.exams.sitsOn(d.deck))
-     }
-@@ -602,6 +609,7 @@ class Swarms(private val h: NeueHolders) {
-             settle(d, DraftState.HELD, entryOf(d, JournalOutcome.HELD).copy(reasons = listOf(CAMPAIGN_UNREADABLE)))
-             return "Held for you: its campaign's file could not be read."
-         }
-+        if (noCards()) return waitsForCards(d)
-         val ctx = withContext(Dispatchers.IO) { gateContext(d, stored) } ?: return waits(d, DraftState.WAITING, "the deck's brain could not be read whole, so the gates cannot run: the draft waits")
-         var gates = KeepGates.judge(d, ctx)
-         // The entries that fail alone are refused alone (B1394), and the rest judged again; a draft already decided on stays whole.
-@@ -709,6 +717,10 @@ class Swarms(private val h: NeueHolders) {
-             return false
-         }
-         val survivors = drafts.filter { d ->
-+            if (noCards()) {
-+                waitsForCards(d)
-+                return@filter false
-+            }
-             val ctx = gateContext(d, stored) ?: run {
-                 waits(d, DraftState.WAITING, "the deck's brain could not be read whole, so the gates cannot run: the draft waits")
-                 return@filter false
-@@ -770,6 +782,7 @@ class Swarms(private val h: NeueHolders) {
-         if (!on()) return waits(d, DraftState.WAITING, "Heavy Swarm is off: the Keep lands when it is on again", WaitFor.READ, decided)
-         if (ai.exams.sitsOn(d.deck)) return waits(d, DraftState.WAITING, "the deck's exam is sitting: the Keep waits until it ends", WaitFor.SITTING, decided)
-         val checked = d.after.any { it.kind in CHECKED_KINDS }
-+        if (checked && noCards()) return waitsForCards(d, decided)
-         if (checked && h.mapper.running != null) return waits(d, DraftState.WAITING, "the engine is busy, so the check at Keep cannot run: the Keep waits", WaitFor.ENGINE, decided)
-         moment(Moment.KEEP_LANDS)
-         val holder = "swarm-keep/${d.campaign}/${d.id}"
-@@ -899,7 +912,7 @@ class Swarms(private val h: NeueHolders) {
-     /**
-      * What the gates read (§5.3): the store as kept, and the deck's brain whole as Sleep reads it — its marks, archive, ledger
-      * and checks, each view's states computed (G5). Null when the brain cannot be read: the gates fail closed and the draft
--     * waits.
-+     * waits. Whoever asks has seen that there are cards ([noCards]).
-      */
-     private suspend fun gateContext(d: Draft, stored: Playbook): KeepGates.Context? {
-         val courses = runCatching { ai.courses.courses().filter { it.deckId == d.deck } }.getOrDefault(emptyList())
-@@ -1220,6 +1233,7 @@ class Swarms(private val h: NeueHolders) {
-         if (KeepApply.stillIn(stored, standing.undo) || KeepApply.stillIn(stored, KeepJournal.lastUndo(journal(campaign), d.id))) {
-             return "Not kept: its entries are still in the playbook from before. Undo them there first."
-         }
-+        if (noCards()) return "Not kept: the app is still reading its cards, so the gates cannot run. Try again in a moment."
-         val ctx = gateContext(d, stored) ?: return "Not kept: the deck's brain could not be read whole, so the gates cannot run."
-         val gates = KeepGates.judge(d, ctx)
-         if (gates.isNotEmpty()) return "Not kept: ${gates.first()} still refuses it, and your word does not lift a gate."
-@@ -1255,6 +1269,12 @@ class Swarms(private val h: NeueHolders) {
-         /** The start of a hand campaign's id: a unit started at the desk by hand, with a log and no campaign file. */
-         const val HAND = "desk-"
- 
-+        /** Why a draft waits while the app has not read its cards. */
-+        const val NO_CARDS = "the app is still reading its cards: the draft waits"
-+
-+        /** How soon the hand's drafts are looked at again while there are no cards. */
-+        private const val CARDS_MS = 2_000L
-+
-         private val WAITS = setOf(DraftState.WAITING, DraftState.AWAITING_KEEPER)
- 
-         /** Why a draft is held whose Keep the app ended in, where what stands under its entry's id reads otherwise. */
-diff --git a/docs/NEUE.md b/docs/NEUE.md
-index 1e3cd94e5d..13c5019570 100644
---- a/docs/NEUE.md
-+++ b/docs/NEUE.md
-@@ -5748,7 +5748,8 @@ characters in insertion order with no way to look anything up, at low effort). W
-   `playbook_write` of a matchup and Heavy Swarm's gates ask it, and a plan that fails leaves the one that was there. A playbook's
-   matchup has no fields for siding: its plan stands in lines ("Going first, out: 2 X, 1 Y", "Going first, in: 3 Z",
-   `MatchupWords`; near the form is read, too far from it is sent back), and what an opponent plays never rests on general
--  knowledge alone, dated or not (B1393).
-+  knowledge alone, dated or not (B1393). Before the app has read its cards nothing of siding is judged: a draft waits for them and is
-+  judged by itself once they are there, and whoever writes a plan is asked to try again in a moment (`SidingJudge.UNREAD`).
- - **Close reading** (`core/ai/course/CourseReading.kt`): a chapter is served in numbered sections (`Sections`), each note
-   cites its §, and `notes_coverage` / the step's own check send the study back to every section the notes left out, once
-   by name (`CourseBrief.uncovered`). `course_cards` lists every card the chapter or replay names (`CardMentions`, whole
--- 
-2.43.0
-
-
-From 321b90a10e6bb219188141022b36a915d8a4f9b5 Mon Sep 17 00:00:00 2001
-From: Claude <noreply@anthropic.com>
-Date: Tue, 29 Dec 2026 13:30:32 +0000
-Subject: [PATCH 3/3] The Rust app too judges no siding before it has read its
+Date: Tue, 29 Dec 2026 15:37:53 +0000
+Subject: [PATCH 1/2] Nothing proven is let go before the app has read its
  cards
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Sk61mU96LpUd3SBkd3R9Ck
 ---
- rust/crates/neue-ai/src/swarm/judge.rs        | 32 ++++++-
- rust/crates/neue-ai/src/swarm/land.rs         |  6 +-
- rust/crates/neue-ai/src/swarm/review.rs       |  7 +-
- rust/crates/neue-ai/src/swarm/study.rs        |  8 +-
- rust/crates/neue-ai/tests/swarm.rs            | 95 +++++++++++++++++++
- .../src/ai/playbook/matchup_words.rs          |  3 +
- .../src/ai/report/book/book_checks.rs         | 19 +++-
- rust/crates/neue-core/src/ai/siding_judge.rs  | 19 +++-
- rust/crates/neue-lanes/src/mutants/guide.rs   |  8 +-
- rust/crates/neue-lanes/tests/coverage.rs      |  2 +
- rust/crates/neue-pages/tests/tools_learn.rs   | 43 +++++++++
- rust/crates/neue-runs/src/evening_tests.rs    |  4 +
- 12 files changed, 226 insertions(+), 20 deletions(-)
+ .../kaiharimoto/neue/ChecksBeforeCardsTest.kt | 109 ++++++++++++++++++
+ .../com/kaiharimoto/neue/ai/AiBrainTools.kt   |   1 +
+ .../kotlin/com/kaiharimoto/neue/ai/AiLearn.kt |   5 +
+ .../kotlin/com/kaiharimoto/neue/ai/AiSleep.kt |   3 +
+ .../com/kaiharimoto/neue/ai/AiTuning.kt       |   6 +-
+ docs/NEUE.md                                  |   4 +-
+ rust/crates/neue-lanes/tests/ai_setup_pins.rs |   3 +-
+ rust/crates/neue-lanes/tests/tools_pins.rs    |   4 +-
+ 8 files changed, 129 insertions(+), 6 deletions(-)
+ create mode 100644 app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/ChecksBeforeCardsTest.kt
 
-diff --git a/rust/crates/neue-ai/src/swarm/judge.rs b/rust/crates/neue-ai/src/swarm/judge.rs
-index 4caa58265b..6c1b03dcc6 100644
---- a/rust/crates/neue-ai/src/swarm/judge.rs
-+++ b/rust/crates/neue-ai/src/swarm/judge.rs
-@@ -27,6 +27,7 @@ use neue_core::ai::swarm::keep::{seminar_cite, unit_job};
- use neue_core::ai::web::one_line;
- use neue_core::kotlin;
- use neue_core::model::deck::Deck;
-+use neue_core::search::card_index::CardIndex;
- use neue_core::stored::generated::AiConnection;
- use neue_net::live::Stop;
- 
-@@ -46,6 +47,9 @@ const OFF_WAITS: &str = "Heavy Swarm is off: the draft waits.";
- 
- const NO_BRAIN: &str = "the deck's brain could not be read whole, so the gates cannot run: the draft waits";
- 
-+/// `NO_CARDS`: why a draft waits while the app has not read its cards.
-+const NO_CARDS: &str = "the app is still reading its cards: the draft waits";
+diff --git a/app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/ChecksBeforeCardsTest.kt b/app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/ChecksBeforeCardsTest.kt
+new file mode 100644
+index 0000000000..74e425a6aa
+--- /dev/null
++++ b/app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/ChecksBeforeCardsTest.kt
+@@ -0,0 +1,109 @@
++package com.kaiharimoto.neue
 +
- /// `KeepJournal`'s words for a draft: its kind, its title, what it holds; the outcome is whoever's that decides.
- pub(super) fn entry_of(d: &Draft, outcome: JournalOutcome) -> JournalEntry {
-     let s = |n: usize| if n == 1 { "" } else { "s" };
-@@ -169,8 +173,22 @@ impl Swarms {
-         })
-     }
- 
-+    /// `noCards()`: whether the app has not read its cards yet, or its window has closed: nothing is judged by them then, or a
-+    /// right siding is refused for good.
-+    pub(super) fn no_cards(&self) -> bool {
-+        self.0.home.cards().cards().is_empty()
++import com.kaiharimoto.mastertool.core.ai.brain.BrainCheck
++import com.kaiharimoto.mastertool.core.ai.brain.BrainChecks
++import com.kaiharimoto.mastertool.core.ai.brain.BrainState
++import com.kaiharimoto.mastertool.core.ai.brain.sleep.SleepCodec
++import com.kaiharimoto.mastertool.core.ai.brain.sleep.SleepOp
++import com.kaiharimoto.mastertool.core.ai.brain.sleep.SleepPaths
++import com.kaiharimoto.mastertool.core.ai.brain.sleep.SleepRecord
++import com.kaiharimoto.mastertool.core.ai.Part
++import com.kaiharimoto.mastertool.core.ai.evidence.Ledger
++import com.kaiharimoto.mastertool.core.ai.evidence.Proof
++import com.kaiharimoto.mastertool.core.ai.evidence.Proven
++import com.kaiharimoto.mastertool.core.ai.memory.AiMemory
++import com.kaiharimoto.mastertool.core.ai.memory.MemoryKind
++import com.kaiharimoto.mastertool.core.ai.playbook.Check
++import com.kaiharimoto.mastertool.core.ai.playbook.LinePrint
++import com.kaiharimoto.mastertool.core.ai.playbook.Play
++import com.kaiharimoto.mastertool.core.ai.playbook.Playbook
++import com.kaiharimoto.mastertool.core.ai.playbook.Source
++import com.kaiharimoto.mastertool.core.ai.playbook.Step
++import com.kaiharimoto.mastertool.core.model.Card
++import com.kaiharimoto.mastertool.core.model.CardId
++import com.kaiharimoto.mastertool.core.model.Deck
++import com.kaiharimoto.mastertool.core.search.CardIndex
++import com.kaiharimoto.neue.ai.AiLearn
++import com.kaiharimoto.neue.ai.guideForPrompt
++import com.kaiharimoto.neue.ai.playbookStored
++import com.kaiharimoto.neue.ai.sleepDecide
++import com.kaiharimoto.neue.ai.sleepLight
++import com.kaiharimoto.neue.ai.sleeps
++import java.util.UUID
++import kotlinx.coroutines.CoroutineScope
++import kotlinx.coroutines.Dispatchers
++import kotlinx.coroutines.SupervisorJob
++import kotlinx.coroutines.delay
++import kotlinx.coroutines.runBlocking
++import kotlinx.coroutines.withTimeout
++import kotlinx.serialization.json.JsonArray
++import kotlinx.serialization.json.JsonObject
++import kotlinx.serialization.json.JsonPrimitive
++import kotlin.test.Test
++import kotlin.test.assertEquals
++import kotlin.test.assertNotNull
++import kotlin.test.assertTrue
++
++/** A line proven on its deck keeps its proof while the app has not read its cards, for no line can be followed without them. */
++class ChecksBeforeCardsTest {
++    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
++    private val cards = listOf("Lantern Fox", "Quiet Reed").mapIndexed { i, name -> Card(CardId(900_000_001 + i), name, "Effect Monster", "effect", alternateIds = listOf(CardId(900_000_011 + i))) }
++
++    private suspend fun proven(): Pair<NeueHolders, String> {
++        val h = TestHolders.make(scope, cards = emptyList())
++        val id = "proven-" + UUID.randomUUID().toString().take(8)
++        val deck = Deck(List(3) { CardId(900_000_011) } + List(37) { cards[1].id }, emptyList(), emptyList())
++        h.deps.deckRepository.save(id, "Fox", deck)
++        val line = Play(id = "line-1", kind = Play.Kind.LINE, title = "A line", body = "It opens.", needs = listOf("Lantern Fox"), steps = listOf(Step("Lantern Fox", "Normal Summon it", "It is on the field")), endBoard = "Lantern Fox", sources = listOf(Source("course 1")), confidence = Play.Confidence.VERIFIED)
++        val check = Check(Check.ENGINE, at = 5, entry = LinePrint.of(line), deck = Ledger.fingerprint(deck, CardIndex.build(cards)::byId))
++        AiLearn(h, h.ai).save(Playbook(id, listOf(line.copy(check = check)), next = 2))
++        h.neue.update { it.copy(ai = it.ai.copy(enabled = true, heavySwarm = true)) }
++        return h to id
 +    }
 +
-+    /// `waitsForCards(d, decided)`: until the cards are read, and judged at the next look after that.
-+    pub(super) fn waits_for_cards(&self, d: &Draft, decided: Option<&JournalEntry>) -> Result<String, String> {
-+        self.waits(d, WAITING, NO_CARDS, "", decided)
++    @Test
++    fun aCheckAskedForTakesNoProofAway() = runBlocking<Unit> {
++        val (h, id) = proven()
++        h.swarm.checkLines(id, "swarm-check/x", listOf("line-1"))
++        assertNotNull(h.ai.playbookStored(id)!!.entry("line-1")!!.check)
 +    }
 +
-     /// `readyAgain(d)`: whether a waiting draft may be judged again now.
-     pub(super) fn ready_again(&self, d: &Draft) -> bool {
-+        if self.no_cards() {
-+            return false;
-+        }
-         let resource = format!("playbook:{}", d.deck);
-         let claim = held(self.0.crews.board())
-             .holders()
-@@ -269,7 +287,11 @@ impl Swarms {
-             self.settle(d, HELD, line)?;
-             return Ok("Held for you: its campaign's file could not be read.".to_string());
-         }
--        let Some(mut gates) = self.gates(d, &stored) else { return Ok(waits(NO_BRAIN)?) };
-+        let cards = self.0.home.cards();
-+        if cards.cards().is_empty() {
-+            return Ok(self.waits_for_cards(d, decided.as_ref())?);
-+        }
-+        let Some(mut gates) = self.gates(d, &stored, &cards) else { return Ok(waits(NO_BRAIN)?) };
-         // The entries that fail alone are refused alone (B1394), and the rest judged again; a draft already decided on stays whole.
-         let mut rest = d.clone();
-         while decided.is_none()
-@@ -278,7 +300,7 @@ impl Swarms {
-             self.refuse_apart(bad, &gates)?;
-             self.save_draft(&stays)?;
-             rest = stays;
--            let Some(again) = self.gates(&rest, &stored) else {
-+            let Some(again) = self.gates(&rest, &stored, &cards) else {
-                 return Ok(self.waits(&rest, WAITING, NO_BRAIN, READ, None)?);
-             };
-             gates = again;
-@@ -441,8 +463,8 @@ impl Swarms {
-     }
- 
-     /// The gates' refusals (`gateContext`, `KeepGates.judge`): the store as kept, and the deck's brain whole as Sleep reads it.
--    /// None when the brain cannot be read: they fail closed, and the draft waits.
--    pub(super) fn gates(&self, d: &Draft, stored: &Playbook) -> Option<Vec<Refusal>> {
-+    /// None when the brain cannot be read: they fail closed, and the draft waits. Whoever asks has seen that there are `cards`.
-+    pub(super) fn gates(&self, d: &Draft, stored: &Playbook, cards: &CardIndex) -> Option<Vec<Refusal>> {
-         let sight: Sight = self.0.sleep.sight(&d.deck)?;
-         let read = |v: &_| sight.read(v);
-         let mut view = sight.view.clone();
-@@ -469,7 +491,7 @@ impl Swarms {
-         let home = &self.0.home;
-         let across: Vec<Deck> =
-             Some(&d.against).filter(|id| !kotlin::is_blank(id)).and_then(|id| home.deck(id)).into_iter().collect();
--        Some(matchup_words::on(home.deck(&d.deck).as_ref(), &across, &home.cards(), |held| {
-+        Some(matchup_words::on(home.deck(&d.deck).as_ref(), &across, cards, |held| {
-             let context = Context {
-                 stored,
-                 sources: &[],
-diff --git a/rust/crates/neue-ai/src/swarm/land.rs b/rust/crates/neue-ai/src/swarm/land.rs
-index f316121c41..35c6fdc919 100644
---- a/rust/crates/neue-ai/src/swarm/land.rs
-+++ b/rust/crates/neue-ai/src/swarm/land.rs
-@@ -93,7 +93,11 @@ impl Swarms {
-         if self.0.home.sitting(&d.deck) {
-             return waits("the deck's exam is sitting: the Keep waits until it ends", SITTING);
-         }
--        if d.after().iter().any(checked_kind) && self.0.home.engine_busy() {
-+        let checks = d.after().iter().any(checked_kind);
-+        if checks && self.no_cards() {
-+            return self.waits_for_cards(d, Some(decided));
-+        }
-+        if checks && self.0.home.engine_busy() {
-             return waits("the engine is busy, so the check at Keep cannot run: the Keep waits", ENGINE);
-         }
-         let _claimed = match self.claim(format!("swarm-keep/{}/{}", d.campaign, d.id), &d.deck) {
-diff --git a/rust/crates/neue-ai/src/swarm/review.rs b/rust/crates/neue-ai/src/swarm/review.rs
-index 5048b263f7..8e3d69aa0b 100644
---- a/rust/crates/neue-ai/src/swarm/review.rs
-+++ b/rust/crates/neue-ai/src/swarm/review.rs
-@@ -207,7 +207,12 @@ impl Swarms {
-                 "Not kept: its entries are still in the playbook from before. Undo them there first.".to_string()
-             );
-         }
--        let Some(gates) = self.gates(&of.draft, &stored) else {
-+        let cards = self.0.home.cards();
-+        if cards.cards().is_empty() {
-+            let why = "Not kept: the app is still reading its cards, so the gates cannot run. Try again in a moment.";
-+            return Ok(why.to_string());
-+        }
-+        let Some(gates) = self.gates(&of.draft, &stored, &cards) else {
-             return Ok("Not kept: the deck's brain could not be read whole, so the gates cannot run.".to_string());
-         };
-         if let Some(first) = gates.first() {
-diff --git a/rust/crates/neue-ai/src/swarm/study.rs b/rust/crates/neue-ai/src/swarm/study.rs
-index ce7e002c7c..4ab98015ac 100644
---- a/rust/crates/neue-ai/src/swarm/study.rs
-+++ b/rust/crates/neue-ai/src/swarm/study.rs
-@@ -110,6 +110,9 @@ impl Drop for AtWork<'_> {
-     }
- }
- 
-+/// `CARDS_MS`: how soon the hand's drafts are looked at again while there are no cards.
-+const CARDS_MS: u64 = 2_000;
-+
- impl Swarms {
-     /// `unitProfile(deck)`: its deck, writing drafts, the web for reading, deleting Off, never asking, never taken up again.
-     #[must_use]
-@@ -243,7 +246,8 @@ impl Swarms {
-         let Some(mut looking) = self.0.hand_waits.ask() else { return };
-         let own = self.clone();
-         self.off_the_window("the hand's drafts", move || {
--            let (stop, wait) = (own.0.closing.clone(), Duration::from_millis(RETRY_MS.unsigned_abs()));
-+            let stop = own.0.closing.clone();
-+            let wait = || Duration::from_millis(if own.no_cards() { CARDS_MS } else { RETRY_MS.unsigned_abs() });
-             while !stop.stopped() {
-                 looking.begins();
-                 let left = if own.on() { own.judge_hand_once(&stop) } else { Ok(0) };
-@@ -255,7 +259,7 @@ impl Swarms {
-                         }
-                     }
-                     Err(Stopped) => break,
--                    Ok(_) if stop.wait(wait) => break,
-+                    Ok(_) if stop.wait(wait()) => break,
-                     Ok(_) => {}
-                 }
-             }
-diff --git a/rust/crates/neue-ai/tests/swarm.rs b/rust/crates/neue-ai/tests/swarm.rs
-index fed3d0b221..3f76143cd4 100644
---- a/rust/crates/neue-ai/tests/swarm.rs
-+++ b/rust/crates/neue-ai/tests/swarm.rs
-@@ -53,6 +53,9 @@ use neue_core::ai::tool_tiers;
- use neue_core::ai::tool_tiers::OFF;
- use neue_core::json::{self, Element, Object};
- use neue_core::kotlinx::Map;
-+use neue_core::model::card::{Card, CardId};
-+use neue_core::model::deck::Deck;
-+use neue_core::search::card_index::CardIndex;
- use neue_core::stored::generated::{AiConnection, AiPrefs, Route, RoutePrefs};
- use neue_net::live::Stop;
- 
-@@ -81,6 +84,10 @@ struct Desk {
-     /// The deck that is in the library no more.
-     lost: Mutex<Option<String>>,
-     web: Mutex<Vec<WebDeck>>,
-+    /// Every deck there is, whichever is asked for.
-+    deck: Mutex<Option<Deck>>,
-+    /// The cards the app has read; none as it opens.
-+    cards: Mutex<Arc<CardIndex>>,
-     /// The deck's print.
-     print: Mutex<String>,
-     corrected: Mutex<Vec<playbook_edits::Draft>>,
-@@ -148,6 +155,14 @@ impl Home for Desk {
-         held(&self.web).clone()
-     }
- 
-+    fn deck(&self, _: &str) -> Option<Deck> {
-+        held(&self.deck).clone()
++    private suspend fun NeueHolders.open(id: String) {
++        builder.load(id)
++        withTimeout(5_000) { while (builder.deckId != id) delay(10) }
 +    }
 +
-+    fn cards(&self) -> Arc<CardIndex> {
-+        held(&self.cards).clone()
++    @Test
++    fun aBrainsRecordsStay() = runBlocking<Unit> {
++        val (h, id) = proven()
++        val measured = listOf(BrainCheck("p:line-1", "line", "x", state = BrainState.MEASURED.word, why = "it got there", at = 5))
++        h.ai.files.write(BrainChecks.path(id), BrainChecks.write(measured))
++        val said = h.ai.host.run(Part.ToolUse("b", "brain_check", JsonObject(mapOf("deck_id" to JsonPrimitive(id), "ids" to JsonArray(listOf(JsonPrimitive("p:line-1")))))))
++        assertEquals(AiLearn.NO_CARDS to true, said.content to said.isError)
++        assertEquals(measured, BrainChecks.read(h.ai.files.read(BrainChecks.path(id))))
 +    }
 +
-     fn deck_name(&self, deck: &str) -> Option<String> {
-         Some(format!("Made {deck}"))
-     }
-@@ -318,6 +333,19 @@ fn made(room: &Room, brains: &Arc<Brains>, desk: &Arc<Desk>) -> Swarms {
- const ENDS: &str = "NEUE_SWARM_ENDS";
- const ENDED: i32 = 86;
- 
-+const MADE: [&str; 3] = ["Made Starter", "Made Extender", "Made Answer"];
++    @Test
++    fun aSleepIsNeitherMadeNorKept() = runBlocking<Unit> {
++        val (h, id) = proven()
++        assertEquals(AiLearn.NO_CARDS, h.ai.sleepLight(id).exceptionOrNull()?.message)
++        assertEquals(emptyList(), h.ai.sleeps(id))
++        val op = SleepOp(1, SleepOp.COOL, listOf("p:line-1"), why = "not read for long")
++        h.ai.files.write(SleepPaths.record(id, 1), SleepCodec.write(SleepRecord(1, id, at = 5, ops = listOf(op))))
++        assertEquals(AiLearn.NO_CARDS, h.ai.sleepDecide(id, 1, 1, keep = true).exceptionOrNull()?.message)
++        assertEquals(SleepOp.PROPOSED, h.ai.sleeps(id).single().ops.single().status)
++    }
 +
-+fn made_cards() -> Arc<CardIndex> {
-+    let card = |(id, name): (i32, &str)| Card {
-+        id: CardId(id),
-+        name: name.into(),
-+        type_name: "Effect Monster".into(),
-+        frame_type: "effect".into(),
-+        ..Card::default()
-+    };
-+    Arc::new(CardIndex::build((900_000_001..).zip(MADE).map(card).collect()))
++    /** Its first card stands in another printing, which only the cards can tell: the deck is the one the number is of. */
++    @Test
++    fun aGuidesNumberIsNotCalledStale() = runBlocking<Unit> {
++        val (h, id) = proven()
++        h.open(id)
++        val entry = "Odds: the fox opens 33.76% of the time."
++        val number = Proven(entry, listOf(Proof("goldfish", "{}", deck = Ledger.fingerprint(h.builder.deck, CardIndex.build(cards)::byId))), Proven.Status.CHECKED)
++        h.ai.files.write(AiMemory.path(MemoryKind.GUIDE, id), "# Guide\n\n- $entry\n")
++        h.ai.files.write(Ledger.path(id), Ledger.write(listOf(number)))
++        assertTrue(entry in h.ai.guideForPrompt(id))
++        assertEquals(listOf(number), Ledger.read(h.ai.files.read(Ledger.path(id))))
++    }
 +}
-+
- fn bed() -> Bed {
-     let room = Room::new();
-     held(&room.desk.prefs).heavy_swarm = true;
-@@ -333,6 +361,8 @@ fn bed() -> Bed {
-         sitting: Mutex::default(),
-         lost: Mutex::default(),
-         web: Mutex::default(),
-+        deck: Mutex::default(),
-+        cards: Mutex::new(made_cards()),
-         print: Mutex::new("as-it-is".into()),
-         corrected: Mutex::default(),
-         notes: Mutex::default(),
-@@ -937,6 +967,71 @@ fn a_matchup_is_held_to_its_deck_and_to_what_was_read() {
-     assert!(came.starts_with("Kept by the advisor: matchup-"), "{came}");
- }
+diff --git a/app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiBrainTools.kt b/app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiBrainTools.kt
+index d30052388d..fb9457b153 100644
+--- a/app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiBrainTools.kt
++++ b/app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiBrainTools.kt
+@@ -203,6 +203,7 @@ internal class AiBrainTools(
+         val asked = ids.map { it.trim().removePrefix("p:") }.filter { it.isNotEmpty() }.distinct()
+         if (asked.isEmpty()) return fail("Name the entries to check (ids from brain_search, p:…).")
+         if (asked.size > LineCheck.MOST) return fail("At most ${LineCheck.MOST} entries a call.")
++        if (h.builder.index.size == 0) return fail(AiLearn.NO_CARDS)
+         val conversation = ai.session?.id
+         val words = if (ai.crews.here && conversation != null) {
+             ai.crews.codeTask(conversation, currentCoroutineContext()[CrewRun], "Check ${asked.joinToString()} by running them") {
+diff --git a/app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiLearn.kt b/app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiLearn.kt
+index c54bb61c46..3c26b951ce 100644
+--- a/app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiLearn.kt
++++ b/app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiLearn.kt
+@@ -315,6 +315,8 @@ internal class AiLearn(
+         val asked = ids.map { it.trim() }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() }
+         if (asked.isEmpty()) return fail("Name the lines to check (ids from playbook_search, kind line).")
+         if (asked.size > LineCheck.MOST) return fail("At most ${LineCheck.MOST} lines a call: check ${asked.take(LineCheck.MOST).joinToString()} first.")
++        // No line can be followed without them, and one that was proven would lose its check for it.
++        if (h.builder.index.size == 0) return fail(NO_CARDS)
+         val book = (book(deck) ?: return fail(UNREADABLE)).let { b -> unit?.overlay(b) ?: b }
+         h.mapper.running?.let { return fail("The Mapper is busy on page 10 (${it.kind.words.lowercase()}): check the lines once it is done, or the person stops it.") }
+         val fx = h.effects
+@@ -569,6 +571,9 @@ internal class AiLearn(
+     private fun fail(message: String) = MetaAnswer(message, message, isError = true)
  
-+/// A draft that waited for its advisor over a restart met the gates before the cards were read, and a right plan was refused for
-+/// good. It waits, and is judged by itself once they are there.
-+#[test]
-+fn a_draft_is_judged_once_the_cards_are_read() {
-+    let bed = bed();
-+    let c = bed.campaign("deck-early");
-+    bed.brains.book(&c.deck, Vec::new());
-+    advisor(&bed, "keep");
-+    let of = |n: i32, count: usize| vec![CardId(900_000_000 + n); count];
-+    *held(&bed.desk.deck) = Some(Deck { main: [of(1, 3), of(2, 37)].concat(), extra: Vec::new(), side: of(3, 3) });
-+    let read_them = std::mem::take(&mut *held(&bed.desk.cards));
-+    let p = Play {
-+        body: "They open slow; hold the answer for the second.\nGoing first, out: 3 Made Starter\nGoing first, in: 3 Made Answer"
-+            .into(),
-+        against: "The made-up foe".into(),
-+        sources: source("their deck in the web"),
-+        ..Play::new("matchup-1", Kind::Matchup, "Against the made-up foe")
-+    };
-+    let d = adding(&c, &p);
-+    bed.put(&d);
-+    assert_eq!(bed.judge(&d), "The app is still reading its cards: the draft waits.");
-+    assert_eq!((bed.state(&d).as_str(), bed.outcomes(&c.id)), (WAITING, vec![JournalOutcome::Waiting]));
-+    // The person's own Keep of one held is no gate's refusal either.
-+    let mine = Draft { id: "d-held".into(), state: HELD.into(), ..d.clone() };
-+    bed.put(&mine);
-+    bed.line(&JournalEntry { draft: mine.id.clone(), ..entry(&c, 9, JournalOutcome::Held) });
-+    let said = bed.reverse(&c.id, 9, JournalOutcome::Kept);
-+    assert!(said.starts_with("Not kept: ") && said.ends_with("Try again in a moment."), "{said}");
-+    // A Keep that landed as the app ended is checked by the cards: it is neither taken out nor refused meanwhile.
-+    let line = Draft { id: "d-line".into(), ..checked(adding(&c, &a_line("line-1"))) };
-+    let applied = keep_apply::apply(&Playbook::new(&c.deck), &line, 5).expect("applied");
-+    write(bed.files(), &applied.book);
-+    let intent = JournalEntry {
-+        draft: line.id.clone(),
-+        reasons: vec![KEEPING.into()],
-+        undo: applied.undo.clone(),
-+        items: applied.items(),
-+        ..entry(&c, 10, JournalOutcome::Waiting)
-+    };
-+    bed.line(&intent);
-+    bed.put(&line);
-+    assert_eq!(bed.judge(&line), "The app is still reading its cards: the draft waits.");
-+    assert!(bed.swarms.draft(&c.id, "d-line").expect("it").decided.is_some());
+     companion object {
++        /** What a check hears while the app has not read its cards: nothing was run, and nothing is changed. */
++        const val NO_CARDS = "The app is still reading its cards, so nothing can be checked by them: try again in a moment."
 +
-+    // As the app finds one again: it waited for its advisor since long ago.
-+    let hand = Swarms::hand_campaign(&c.deck);
-+    let old = Draft {
-+        id: "d-hand".into(),
-+        campaign: hand,
-+        state: AWAITING_KEEPER.into(),
-+        wait_for: "read".into(),
-+        waited_at: -DAY_MS,
-+        ..d.clone()
-+    };
-+    bed.put(&old);
-+    bed.swarms.judge_hand_waiting();
-+    thread::sleep(Duration::from_millis(300));
-+    assert_eq!(bed.state(&old), AWAITING_KEEPER);
-+    assert!(held(&bed.room.desk.made).is_empty(), "no advisor was asked");
-+    *held(&bed.desk.cards) = read_them;
-+    until("it is kept by itself", || bed.state(&old) == KEPT);
-+    let said = bed.judge(&line);
-+    assert!(said.starts_with("Kept by the advisor: line-"), "{said}");
-+}
-+
- /// A line's Keep is proved on the stored entry: not proved it is out again and refused; not run, it waits with its decision, and
- /// lands without another word of the advisor's.
- #[test]
-diff --git a/rust/crates/neue-core/src/ai/playbook/matchup_words.rs b/rust/crates/neue-core/src/ai/playbook/matchup_words.rs
-index 04e32c4aa9..337c9a9460 100644
---- a/rust/crates/neue-core/src/ai/playbook/matchup_words.rs
-+++ b/rust/crates/neue-core/src/ai/playbook/matchup_words.rs
-@@ -135,6 +135,9 @@ pub fn missided(p: &Play, held: &Held<'_>) -> Option<String> {
-             Some(Turn::Second) => " going second",
-             None => "",
-         };
-+        if siding_judge::unread(&wrong) {
-+            return Some(siding_judge::UNREAD.to_string());
-+        }
-         (!wrong.is_empty()).then(|| format!("its plan{going} cannot be played: {}", wrong.join("; ")))
-     })
- }
-diff --git a/rust/crates/neue-core/src/ai/report/book/book_checks.rs b/rust/crates/neue-core/src/ai/report/book/book_checks.rs
-index a3ef266c8b..13ac68d03f 100644
---- a/rust/crates/neue-core/src/ai/report/book/book_checks.rs
-+++ b/rust/crates/neue-core/src/ai/report/book/book_checks.rs
-@@ -20,6 +20,7 @@ use super::guide_book::{
- use super::lookups::{self, Cannons};
- use super::{book_glossary, book_math, pen};
- use crate::ai::report::reader_guide;
-+use crate::ai::siding_judge;
- use crate::ai::style::writing_style::letter_or_digit;
- use crate::ai::take;
- use crate::json::Element;
-@@ -109,6 +110,17 @@ pub(crate) fn check(c: &Chapter, ctx: &Context, held: Option<&Chapter>) -> Vec<S
-     if c.sections.is_empty() {
-         out.push("A chapter needs sections.".to_string());
-     }
-+    // Before the app has read its cards no name can be told from a card's: a chapter that sides is asked for again, and told only
-+    // that.
-+    let stood = |b: &Block| held.is_some_and(|h| h.sections.iter().any(|s| s.blocks.0.contains(b)));
-+    let unread = |b: &Block| match b {
-+        Block::Ledger(ledger) => !stood(b) && siding_judge::unread(&siding(ledger, ctx)),
-+        _ => false,
-+    };
-+    if c.sections.iter().flat_map(|s| &s.blocks.0).any(unread) {
-+        out.push(format!("{}.", siding_judge::UNREAD.replacen('t', "T", 1)));
-+        return out;
-+    }
-     for s in &c.sections {
-         let place = format!("Section \"{}\"", s.title);
-         if s.blocks.0.is_empty() {
-@@ -117,7 +129,7 @@ pub(crate) fn check(c: &Chapter, ctx: &Context, held: Option<&Chapter>) -> Vec<S
-         for b in &s.blocks.0 {
-             out.extend(block(b, c, ctx).into_iter().map(|why| format!("{place}: {why}")));
-             if let Block::Ledger(ledger) = b
--                && !held.is_some_and(|h| h.sections.iter().any(|s| s.blocks.0.contains(b)))
-+                && !stood(b)
-             {
-                 let who = if blank(&ledger.side.matchup) { "nobody" } else { &ledger.side.matchup };
-                 out.extend(siding(ledger, ctx).iter().map(|why| format!("{place}: the siding against {who}: {why}.")));
-@@ -180,8 +192,9 @@ fn block(b: &Block, c: &Chapter, ctx: &Context) -> Vec<String> {
- /// [`check`].
- fn siding(b: &SideLedger, ctx: &Context) -> Vec<String> {
-     let (out, into) = (&b.side.side_out, &b.side.side_in);
--    let known = out.iter().chain(into).all(|n| blank(n) || (ctx.known)(n).is_some());
--    ctx.sided.filter(|_| known).map(|sided| sided(out, into)).unwrap_or_default()
-+    let wrong = ctx.sided.map(|sided| sided(out, into)).unwrap_or_default();
-+    let known = || out.iter().chain(into).all(|n| blank(n) || (ctx.known)(n).is_some());
-+    if siding_judge::unread(&wrong) || known() { wrong } else { Vec::new() }
- }
+         /** Said when the deck changed while lines were checked: nothing of the run is kept (Heavy Swarm's Keep waits on it). */
+         const val DECK_MOVED = "The deck changed while they ran: nothing was kept — check them again."
  
- /// `BookWriter.chart(b, ctx, book)`.
-diff --git a/rust/crates/neue-core/src/ai/siding_judge.rs b/rust/crates/neue-core/src/ai/siding_judge.rs
-index 7963ece803..365529abea 100644
---- a/rust/crates/neue-core/src/ai/siding_judge.rs
-+++ b/rust/crates/neue-core/src/ai/siding_judge.rs
-@@ -16,6 +16,16 @@ use crate::siding::deck_siding::{self, SidePlan};
- /// What is wrong with a plan, out then in, on the deck of whoever hands it on.
- pub type Sided<'a> = &'a dyn Fn(&[String], &[String]) -> Vec<String>;
+diff --git a/app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiSleep.kt b/app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiSleep.kt
+index 7da9620de4..5ad81c2977 100644
+--- a/app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiSleep.kt
++++ b/app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiSleep.kt
+@@ -82,6 +82,8 @@ private fun AiState.lastSleep(deck: String): Int {
+ internal suspend fun AiState.sleepLight(deck: String): Result<SleepRecord> = runCatching { oneJob(deck, awake = false) { lightNow(deck) } }
  
-+/// `SidingJudge.UNREAD`: what a plan hears while the app has not read its cards: it is not judged, and no card of it is called
-+/// unknown.
-+pub const UNREAD: &str = "the app is still reading its cards, so no siding can be judged: try again in a moment";
-+
-+/// Whether a plan was not judged at all ([`UNREAD`]).
-+#[must_use]
-+pub fn unread(problems: &[String]) -> bool {
-+    problems.iter().any(|p| p == UNREAD)
-+}
-+
- /// `SidingJudge.judge(deck, out, into, index)`: the plan as the deck's own copies, from a card an entry, with or without its
- /// count.
- ///
-@@ -23,6 +33,9 @@ pub type Sided<'a> = &'a dyn Fn(&[String], &[String]) -> Vec<String>;
- ///
- /// It cannot be played: all that is wrong with it, each in words to act on.
- pub fn judge(deck: &Deck, out: &[String], into: &[String], index: &CardIndex) -> Result<SidePlan, Vec<String>> {
-+    if index.cards().is_empty() && out.iter().chain(into).any(|w| !kotlin::is_blank(w)) {
-+        return Err(vec![UNREAD.to_string()]);
-+    }
-     let mut problems = Vec::new();
-     let of = [deck.main.as_slice(), &deck.extra].concat();
-     let out = copies(out, &of, ("the Main or Extra Deck", "go out"), index, &mut problems);
-@@ -82,8 +95,6 @@ fn copies(
- /// `SidingJudge.refusal(problems)`: nothing was kept, and what to do.
- #[must_use]
- pub fn refusal(problems: &[String]) -> String {
--    format!(
--        "Not saved, and the plan that was there stays: {}. Read the deck (get_deck), then send the whole plan again.",
--        problems.join("; ")
--    )
-+    let next = if unread(problems) { "" } else { " Read the deck (get_deck), then send the whole plan again." };
-+    format!("Not saved, and the plan that was there stays: {}.{next}", problems.join("; "))
- }
-diff --git a/rust/crates/neue-lanes/src/mutants/guide.rs b/rust/crates/neue-lanes/src/mutants/guide.rs
-index bc1abe03e9..7bb8ad3d3e 100644
---- a/rust/crates/neue-lanes/src/mutants/guide.rs
-+++ b/rust/crates/neue-lanes/src/mutants/guide.rs
-@@ -955,15 +955,15 @@ pub const MUTANTS: &[Mutant] = &[
-     Mutant {
-         lane: "guide-writer",
-         file: CHECKS,
--        from: "&& !held.is_some_and(",
--        to: "&& held.is_none_or(",
-+        from: "&& !stood(b)",
-+        to: "&& (held.is_none() || stood(b))",
-         what: "an old plan that stands in the way of mending what is beside it",
-     },
-     Mutant {
-         lane: "guide-writer",
-         file: CHECKS,
--        from: "ctx.sided.filter(|_| known)",
--        to: "ctx.sided.filter(|_| false)",
-+        from: "if siding_judge::unread(&wrong) || known()",
-+        to: "if false",
-         what: "a guide's siding judged by nobody",
-     },
-     Mutant {
-diff --git a/rust/crates/neue-lanes/tests/coverage.rs b/rust/crates/neue-lanes/tests/coverage.rs
-index ce615b41fd..09ff72b0c0 100644
---- a/rust/crates/neue-lanes/tests/coverage.rs
-+++ b/rust/crates/neue-lanes/tests/coverage.rs
-@@ -2126,6 +2126,8 @@ const THROUGH: &[(&str, &str, &str)] = &[
-         "the desk's note says it; settings_pins and neue-ai's remote hold its words",
-     ),
-     ("ai/remote/remote_approval.rs", "refusal", "remote_messages::refusal checks every signed message through it"),
-+    ("ai/siding_judge.rs", "UNREAD", "judge says it while there are no cards, and playbook_write's own words do"),
-+    ("ai/siding_judge.rs", "unread", "missided and a chapter's check ask it, which swarm-keep and guide-writer ask"),
-     ("ai/playbook/matchup_words.rs", "FORM", "missided says it, and playbook_write's own words do"),
+ private suspend fun AiState.lightNow(deck: String): SleepRecord {
++    // Its checks would find no card, and every item read as stale.
++    if (h.builder.index.size == 0) error(AiLearn.NO_CARDS)
+     val (view, read) = sleepView(deck) ?: error("This deck's brain could not be read.")
+     val n = lastSleep(deck) + 1
+     // Where the folder could not be listed for a moment, none is seen in it: never written where one stands.
+@@ -118,6 +120,7 @@ internal suspend fun AiState.sleepDecide(deck: String, n: Int, op: Int, keep: Bo
+     val record = SleepCodec.record(files.read(SleepPaths.record(deck, n))) ?: error("That sleep is gone.")
+     if (n != lastSleep(deck)) error("Only the latest sleep's changes can be kept or undone: the ones before are folded in.")
+     val o = record.ops.firstOrNull { it.n == op } ?: error("That change is not in the sleep.")
++    if (keep && h.builder.index.size == 0) error(AiLearn.NO_CARDS)
+     val was = brainFiles(deck)
+     val (view, read) = sleepView(deck) ?: error("This deck's brain could not be read.")
+     val now = System.currentTimeMillis()
+diff --git a/app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiTuning.kt b/app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiTuning.kt
+index 78d4f12131..fe93ded092 100644
+--- a/app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiTuning.kt
++++ b/app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiTuning.kt
+@@ -184,7 +184,9 @@ private fun AiState.guideEntries(deckId: String): List<String> {
+     val entries = files.read(AiMemory.path(MemoryKind.GUIDE, deckId))?.let { AiMemory.parse(it).entries }.orEmpty()
+     if (entries.isEmpty()) return emptyList()
+     var ledger = Ledger.read(files.read(Ledger.path(deckId)))
+-    if (deckId == h.builder.deckId && ledger.isNotEmpty()) {
++    // Before the cards are read an alternate printing is not known for its card, so the deck reads as another: marked then, a
++    // number that holds would be stale in its file.
++    if (deckId == h.builder.deckId && ledger.isNotEmpty() && h.builder.index.size > 0) {
+         val marked = Ledger.staleAgainst(
+             ledger, Ledger.fingerprint(h.builder.deck, h.builder.index::byId), library = h.effects.trust().library(deckCodes()),
+             also = setOf(Ledger.fingerprintV1(h.builder.deck)),
+@@ -203,7 +205,7 @@ private fun AiState.guideEntries(deckId: String): List<String> {
+  * hand_odds, an instrument — asked the same question; the number found again is checked, a different one contradicted.
+  */
+ fun AiState.recheckGuide(deckId: String) {
+-    if (rechecking) return
++    if (rechecking || h.builder.index.size == 0) return
+     rechecking = true
+     scope.launch {
+         try {
+diff --git a/docs/NEUE.md b/docs/NEUE.md
+index 13c5019570..ae435c00a3 100644
+--- a/docs/NEUE.md
++++ b/docs/NEUE.md
+@@ -5749,7 +5749,9 @@ characters in insertion order with no way to look anything up, at low effort). W
+   matchup has no fields for siding: its plan stands in lines ("Going first, out: 2 X, 1 Y", "Going first, in: 3 Z",
+   `MatchupWords`; near the form is read, too far from it is sent back), and what an opponent plays never rests on general
+   knowledge alone, dated or not (B1393). Before the app has read its cards nothing of siding is judged: a draft waits for them and is
+-  judged by itself once they are there, and whoever writes a plan is asked to try again in a moment (`SidingJudge.UNREAD`).
++  judged by itself once they are there, and whoever writes a plan is asked to try again in a moment (`SidingJudge.UNREAD`). Nor
++  is anything proven let go by cards that are not there: `playbook_check`, `brain_check`, a sleep and its Keep answer
++  `AiLearn.NO_CARDS`, and the evidence ledger marks no number stale (`ChecksBeforeCardsTest`).
+ - **Close reading** (`core/ai/course/CourseReading.kt`): a chapter is served in numbered sections (`Sections`), each note
+   cites its §, and `notes_coverage` / the step's own check send the study back to every section the notes left out, once
+   by name (`CourseBrief.uncovered`). `course_cards` lists every card the chapter or replay names (`CardMentions`, whole
+diff --git a/rust/crates/neue-lanes/tests/ai_setup_pins.rs b/rust/crates/neue-lanes/tests/ai_setup_pins.rs
+index 0e97380b77..368ae30058 100644
+--- a/rust/crates/neue-lanes/tests/ai_setup_pins.rs
++++ b/rust/crates/neue-lanes/tests/ai_setup_pins.rs
+@@ -1007,7 +1007,8 @@ const PINS: &[(&str, &str, &[&str])] = &[
+             "val entries = files.read(AiMemory.path(MemoryKind.GUIDE, deckId))?.let { AiMemory.parse(it).entries }.orEmpty()",
+             "if (entries.isEmpty()) return emptyList()",
+             "var ledger = Ledger.read(files.read(Ledger.path(deckId)))",
+-            "if (deckId == h.builder.deckId && ledger.isNotEmpty()) {",
++            "if (deckId == h.builder.deckId && ledger.isNotEmpty() && h.builder.index.size > 0) {",
++            "if (rechecking || h.builder.index.size == 0) return",
+             "val marked = Ledger.staleAgainst(",
+             "ledger, Ledger.fingerprint(h.builder.deck, h.builder.index::byId), library = h.effects.trust().library(deckCodes()),",
+             "also = setOf(Ledger.fingerprintV1(h.builder.deck)),",
+diff --git a/rust/crates/neue-lanes/tests/tools_pins.rs b/rust/crates/neue-lanes/tests/tools_pins.rs
+index fe0736d6c6..a27bc41219 100644
+--- a/rust/crates/neue-lanes/tests/tools_pins.rs
++++ b/rust/crates/neue-lanes/tests/tools_pins.rs
+@@ -135,12 +135,12 @@ const PINS: &[(&str, &str, &str)] = &[
      (
-         "ai/playbook/matchup_words.rs",
+         "tools::brain, tools::brains, tools::measure",
+         "AiBrainTools.kt",
+-        "c5c75214a035920e114b066c6a02c4e303d14d67b1cb9d37414fffa51d9e6c8b",
++        "46b7953a0c7b84e912e0d03c0d599fa9ea928549f0547c8564bea94c39b2b9f1",
+     ),
+     (
+         "tools::learn, playbooks (save)",
+         "AiLearn.kt",
+-        "42abac47a7586aa5db7e00c674cdb386e2d46e7a9c5e96763961646df1b88317",
++        "1d177838cce26e584094adf2f2fd49315589e9c8e37dfb640b90cd7d2a107b80",
+     ),
+     (
+         "tools::learn (replays)",
+-- 
+2.43.0
+
+
+From 61ea9b79af48bb30c400e8c05d8c6bf1da22619d Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 29 Dec 2026 15:37:53 +0000
+Subject: [PATCH 2/2] The Rust app too lets nothing proven go before it has
+ read its cards
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Sk61mU96LpUd3SBkd3R9Ck
+---
+ rust/crates/neue-ai/src/sleep/mod.rs          |  9 ++++
+ rust/crates/neue-ai/tests/crew_room/brains.rs |  7 +++
+ rust/crates/neue-ai/tests/sleep.rs            | 21 ++++++++
+ rust/crates/neue-pages/src/ai/recheck.rs      |  7 ++-
+ rust/crates/neue-pages/src/tools/brains.rs    |  3 ++
+ rust/crates/neue-pages/src/tools/learn.rs     |  8 +++
+ rust/crates/neue-pages/tests/recheck.rs       | 23 ++++++++-
+ rust/crates/neue-pages/tests/tools_learn.rs   | 51 +++++++++++++++++++
+ rust/crates/neue-runs/src/brains.rs           |  4 ++
+ rust/crates/neue-runs/src/crews_tests.rs      |  5 ++
+ rust/crates/neue-runs/src/told_tests.rs       |  3 ++
+ 11 files changed, 138 insertions(+), 3 deletions(-)
+
+diff --git a/rust/crates/neue-ai/src/sleep/mod.rs b/rust/crates/neue-ai/src/sleep/mod.rs
+index 9bf1c49efd..e3ac9c1f41 100644
+--- a/rust/crates/neue-ai/src/sleep/mod.rs
++++ b/rust/crates/neue-ai/src/sleep/mod.rs
+@@ -69,6 +69,8 @@ pub trait Home: Send + Sync {
+     /// `AiBrainTools.measure(deck, stale)`: those run again by the app's own checks, their records and nothing written. A
+     /// line is never verified by it.
+     fn measure(&self, deck: &str, stale: &[Play]) -> Vec<BrainCheck>;
++    /// Whether the app has read its cards: until then its checks find none, and every item reads as stale.
++    fn has_cards(&self) -> bool;
+     /// Whether a course study or Fine Tuning works on `deck` now.
+     fn learning(&self, deck: &str) -> Option<Learning>;
+     /// `AiLearn.save(book)`: the playbook written, and in words beside it, where it still reads as `was`, which `book` was
+@@ -125,6 +127,7 @@ impl Sight {
+ }
+ 
+ const UNREAD: &str = "This deck's brain could not be read.";
++const NO_CARDS: &str = "The app is still reading its cards, so nothing can be checked by them: try again in a moment.";
+ const MOVED: &str = "The deck's brain changed while this was worked out: nothing was written. Try again.";
+ const STOPPED: &str = "The sleep was stopped.";
+ const NO_CONNECTION: &str = "Set up a connection first.";
+@@ -209,6 +212,9 @@ impl Sleep {
+     }
+ 
+     fn light_now(&self, deck: &str) -> Result<SleepRecord, String> {
++        if !self.0.home.has_cards() {
++            return Err(NO_CARDS.to_string());
++        }
+         let sight = self.sight(deck).ok_or(UNREAD)?;
+         let n = self.last(deck).wrapping_add(1);
+         // Where the folder could not be listed for a moment, none is seen in it: never written where one stands.
+@@ -251,6 +257,9 @@ impl Sleep {
+             return Err("Only the latest sleep's changes can be kept or undone: the ones before are folded in.".into());
+         }
+         let o = record.ops.iter().find(|o| o.n == op).ok_or("That change is not in the sleep.")?;
++        if keep && !self.0.home.has_cards() {
++            return Err(NO_CARDS.to_string());
++        }
+         self.written_whole(deck)?;
+         let was = self.stores(deck)?;
+         let sight = self.sight(deck).ok_or(UNREAD)?;
+diff --git a/rust/crates/neue-ai/tests/crew_room/brains.rs b/rust/crates/neue-ai/tests/crew_room/brains.rs
+index 2235156314..26522b0a52 100644
+--- a/rust/crates/neue-ai/tests/crew_room/brains.rs
++++ b/rust/crates/neue-ai/tests/crew_room/brains.rs
+@@ -26,6 +26,8 @@ pub struct Brains {
+     pub batches: Mutex<Option<Arc<Made>>>,
+     pub measured: Mutex<Vec<String>>,
+     pub awake: Mutex<Vec<bool>>,
++    /// Whether the app has yet to read its cards.
++    pub no_cards: Mutex<bool>,
+     /// While it is held, a brain is not read.
+     pub gate: Mutex<()>,
+     /// What another hand does as a playbook is about to be saved, the last of them first.
+@@ -67,6 +69,10 @@ impl Home for Brains {
+         Vec::new()
+     }
+ 
++    fn has_cards(&self) -> bool {
++        !*held(&self.no_cards)
++    }
++
+     fn learning(&self, _: &str) -> Option<Learning> {
+         *held(&self.learning)
+     }
+@@ -102,6 +108,7 @@ impl Brains {
+             batches: Mutex::default(),
+             measured: Mutex::default(),
+             awake: Mutex::default(),
++            no_cards: Mutex::default(),
+             gate: Mutex::default(),
+             once_read: Mutex::default(),
+             meanwhile: Mutex::default(),
+diff --git a/rust/crates/neue-ai/tests/sleep.rs b/rust/crates/neue-ai/tests/sleep.rs
+index 510bce9852..792b7a909a 100644
+--- a/rust/crates/neue-ai/tests/sleep.rs
++++ b/rust/crates/neue-ai/tests/sleep.rs
+@@ -140,6 +140,27 @@ fn a_light_sleep_is_kept_as_its_record_and_each_change_is_the_persons() {
+     assert!(why.starts_with("Only the latest sleep's changes"), "{why}");
+ }
+ 
++/// `ChecksBeforeCardsTest.aSleepIsNeitherMadeNorKept`: before the app has read its cards every item reads as stale.
++#[test]
++fn before_the_cards_are_read_a_sleep_is_neither_made_nor_kept() {
++    let (bed, deck) = (bed(), "sleep-deck");
++    let a = principle("principle-1", "Go second into floodgates", "chapter 1");
++    let b = Play { id: "principle-2".into(), sources: of_source("replay 2"), ..a.clone() };
++    bed.book(deck, vec![a, b]);
++    let r = bed.sleep.light(deck).expect("a sleep");
++    let merge = r.ops.iter().find(|o| o.kind == MERGE).expect("a merge").n;
++    *held(&bed.brains.no_cards) = true;
++    let why = "The app is still reading its cards, so nothing can be checked by them: try again in a moment.";
++    assert_eq!(bed.sleep.light(deck).expect_err("no cards"), why);
++    assert_eq!(bed.sleep.decide(deck, 1, merge, true).expect_err("no cards"), why);
++    assert_eq!((bed.sleep.sleeps(deck), bed.read(deck).entries.len()), (vec![r], 2));
++    *held(&bed.brains.no_cards) = false;
++    bed.sleep.decide(deck, 1, merge, true).expect("kept");
++    // What was kept is taken back without them.
++    *held(&bed.brains.no_cards) = true;
++    bed.sleep.decide(deck, 1, merge, false).expect("undone");
++}
++
+ /// `aSleepThatCannotBeReadKeepsItsNumberAndItsFile`: a later version's, with a word this one does not know.
+ #[test]
+ fn a_sleep_that_cannot_be_read_keeps_its_number_and_its_file() {
+diff --git a/rust/crates/neue-pages/src/ai/recheck.rs b/rust/crates/neue-pages/src/ai/recheck.rs
+index 42464c7252..abe415e673 100644
+--- a/rust/crates/neue-pages/src/ai/recheck.rs
++++ b/rust/crates/neue-pages/src/ai/recheck.rs
+@@ -68,7 +68,9 @@ fn write(app: &App, deck: &str, all: &[Proven]) -> Result<(), String> {
+ /// The deck's proofs as they are kept, and as they stand to the deck now.
+ fn stands(app: &App, deck: &str) -> (Vec<Proven>, Vec<Proven>) {
+     let kept = ledger::read(tools::read_file(app, &ledger::path(deck)).as_deref());
+-    if !open(app, deck) || kept.is_empty() {
++    // Before the cards are read an alternate printing is not known for its card, so the deck reads as another: marked then, a
++    // number that holds would be stale in its file.
++    if !open(app, deck) || kept.is_empty() || app.builder.cards.cards().is_empty() {
+         return (kept.clone(), kept);
+     }
+     // Only what was worked out with written effects is held to them, and they are many files to read.
+@@ -150,7 +152,8 @@ fn question(proof: &Proof, deck: &str, id: String) -> Option<Question> {
+ 
+ /// `recheckGuide(deck)`: the stale numbers of the deck's guide asked again, unless some are being asked already.
+ pub(crate) fn again(app: &mut App, deck: &str) {
+-    if app.held::<Recheck>().is_some_and(|r| r.0.is_some()) || !open(app, deck) {
++    let no_cards = app.builder.cards.cards().is_empty();
++    if no_cards || app.held::<Recheck>().is_some_and(|r| r.0.is_some()) || !open(app, deck) {
+         return;
+     }
+     let all = ledger::read(tools::read_file(app, &ledger::path(deck)).as_deref());
+diff --git a/rust/crates/neue-pages/src/tools/brains.rs b/rust/crates/neue-pages/src/tools/brains.rs
+index bea89060e0..0f26d96bd3 100644
+--- a/rust/crates/neue-pages/src/tools/brains.rs
++++ b/rust/crates/neue-pages/src/tools/brains.rs
+@@ -159,6 +159,9 @@ fn check(app: &mut App, deck: &str, ids: &[String]) -> Reply {
+     if asked.len() > usize::try_from(line_check::MOST).unwrap_or(0) {
+         return no(format!("At most {} entries a call.", line_check::MOST));
+     }
++    if app.builder.cards.cards().is_empty() {
++        return no(learn::NO_CARDS.into());
++    }
+     let ies = if asked.len() == 1 { "y" } else { "ies" };
+     let did = format!("Checked {} entr{ies} by running them", asked.len());
+     let Some(book) = files::playbook(app, deck) else {
+diff --git a/rust/crates/neue-pages/src/tools/learn.rs b/rust/crates/neue-pages/src/tools/learn.rs
+index 5941c46b2b..1a8cfb29b1 100644
+--- a/rust/crates/neue-pages/src/tools/learn.rs
++++ b/rust/crates/neue-pages/src/tools/learn.rs
+@@ -60,6 +60,10 @@ type Said = Result<Answer, String>;
+ /// `Swarms.ORPHAN`: a Heavy Swarm crew with no unit at work here.
+ const ORPHAN: &str = "This Heavy Swarm unit's campaign is not running here: nothing is written.";
+ 
++/// What a check hears while the app has not read its cards: nothing was run, and nothing is changed.
++pub(crate) const NO_CARDS: &str =
++    "The app is still reading its cards, so nothing can be checked by them: try again in a moment.";
++
+ pub(crate) const DECK_MOVED: &str = "The deck changed while they ran: nothing was kept \u{2014} check them again.";
+ 
+ impl Group for Learn {
+@@ -679,6 +683,10 @@ pub(crate) fn lines(
+     asked: Vec<String>,
+     unit: Unit<'_>,
+ ) -> Result<Result<Lines, String>, String> {
++    // No line can be followed without them, and one that was proven would lose its check for it.
++    if app.builder.cards.cards().is_empty() {
++        return Ok(Err(NO_CARDS.into()));
++    }
+     let Some(book) = kept(app, deck) else { return Ok(Err(UNREADABLE.into())) };
+     let book = unit.map_or_else(|| book.clone(), |unit| unit.overlay(&book));
+     if let Some(does) = app.held::<Mappers>().and_then(Mappers::at_work) {
+diff --git a/rust/crates/neue-pages/tests/recheck.rs b/rust/crates/neue-pages/tests/recheck.rs
+index d6315e5065..e61b618e74 100644
+--- a/rust/crates/neue-pages/tests/recheck.rs
++++ b/rust/crates/neue-pages/tests/recheck.rs
+@@ -7,7 +7,8 @@ use common::ai::{Made, window};
+ use common::window::Window;
+ use neue_core::ai::evidence::evidence;
+ use neue_core::ai::evidence::ledger::{self, Proof, Proven, Status};
+-use neue_core::model::card::CardId;
++use neue_core::model::card::{Card, CardId};
++use neue_core::search::card_index::CardIndex;
+ use neue_pages::ai::recheck;
+ use neue_pages::builder::Form;
+ 
+@@ -113,6 +114,26 @@ fn a_stale_number_is_worked_out_again_on_the_deck_as_it_is() {
+     assert!(read[0].starts_with(right) && read[1].contains("the check now says"), "{read:?}");
+ }
+ 
++/// `ChecksBeforeCardsTest.aGuidesNumberIsNotCalledStale`: the deck's first card stands in another printing, which only the cards
++/// can tell.
++#[test]
++fn before_the_cards_are_read_no_number_is_called_stale() {
++    let entry = "A line gets there 50% of the time.";
++    let (mut w, _made) = with(&[proven(entry, Status::Checked, vec![proof("goldfish", "{}", "")])]);
++    let state = &mut w.hands.app.builder;
++    let first = state.cards.by_id(state.deck.main[0]).expect("a card").clone();
++    let other = CardId(900_000_911);
++    let known = CardIndex::build(vec![Card { alternate_ids: vec![other], ..first }]);
++    state.deck.main[0] = other;
++    let print = ledger::fingerprint(&state.deck, Some(&|id: CardId| known.by_id(id)));
++    assert_ne!(print, ledger::fingerprint(&state.deck, Some(&|_: CardId| None)));
++    state.cards = std::sync::Arc::default();
++    let held = [proven(entry, Status::Checked, vec![proof("goldfish", "{}", &print)])];
++    write(&w, &format!("ai/{}", ledger::path(DECK)), &ledger::write(&held).expect("written"));
++    assert_eq!(recheck::read(&mut w.hands.app, DECK), [format!("{entry} [checked by goldfish]")]);
++    assert_eq!(proofs(&w), held);
++}
++
+ /// `CodeProofStaleTest.aRecheckNeverRevivesCodeAndTurningItOffStalesIt`.
+ #[test]
+ fn a_recheck_never_revives_code_and_turning_it_off_stales_it() {
 diff --git a/rust/crates/neue-pages/tests/tools_learn.rs b/rust/crates/neue-pages/tests/tools_learn.rs
-index 2833375c82..1a53d42188 100644
+index c8b22d8859..e64d735033 100644
 --- a/rust/crates/neue-pages/tests/tools_learn.rs
 +++ b/rust/crates/neue-pages/tests/tools_learn.rs
-@@ -14,6 +14,7 @@ use neue_core::ai::crew::run_profile::RunProfile;
- use neue_core::ai::evidence::evidence::Source;
- use neue_core::ai::playbook::playbook::{self, Check, Kind, Play, Playbook};
- use neue_core::json::{Element, parse};
-+use neue_core::model::card::CardId;
- use neue_pages::builder::Form;
- use neue_pages::shell::App;
- use neue_pages::tools::crews::{Agent, Before, BookWrite, Crews, NoCrews, Read, Unit, Waits, Wrote};
-@@ -1035,6 +1036,48 @@ fn a_unit_is_told_what_is_wrong_with_a_matchup_as_it_writes() {
-     assert!(!chat.is_error && chat.content.contains("No Such Lantern"), "{}", chat.content);
+@@ -1099,3 +1099,54 @@ fn a_unit_means_its_own_deck_with_another_open() {
+     assert!(!wrote.is_error, "{}", wrote.content);
+     assert_eq!(*unit.0.lock().expect("held"), ["drafted Hold the lantern"]);
  }
- 
-+/// Before the app has read its cards no name can be told from a card's: at each door a right plan is asked for again, and nothing of
-+/// it is called wrong.
++
++/// A line proven on its deck keeps its proof while the app has not read its cards, for no line can be followed without them.
 +#[test]
-+fn before_the_cards_are_read_a_plan_is_asked_for_again() {
++fn before_the_cards_are_read_a_check_takes_no_proof_away() {
++    let mut w = Window::bare(Form::Desk, (1280, 800), 1.0);
++    neue_pages::library::save_builder(&mut w.hands.app).expect("the deck is kept");
++    let app = &w.hands.app;
++    let (deck, list) = (app.builder.deck_id.clone().expect("a deck"), &app.builder.deck);
++    let name = app.builder.cards.by_id(*list.main.first().expect("a card")).expect("it").name.clone();
++    let line = serde_json::json!({
++        "id": "line-1", "kind": "LINE", "title": "A line", "body": "It opens.", "needs": [name], "endBoard": name,
++        "steps": [{ "card": name, "action": "Normal Summon it" }],
++    });
++    let read = |entry: &serde_json::Value| {
++        let text = serde_json::json!({ "deckId": deck, "entries": [entry], "next": 2 }).to_string();
++        playbook::read(Some(&text), &deck).expect("it reads")
++    };
++    let of = |id: CardId| app.builder.cards.by_id(id);
++    let mut proven = line.clone();
++    proven["check"] = serde_json::json!({
++        "tool": "engine", "at": 5, "entry": playbook::line_print(read(&line).entry("line-1").expect("it")),
++        "deck": neue_core::ai::evidence::ledger::fingerprint(list, Some(&of)),
++    });
++    let book = read(&proven);
++    assert!(book.entry("line-1").expect("it").check.is_some());
++    put(&w, &format!("ai/playbooks/{deck}.json"), &playbook::write(&book).expect("written"));
++    w.hands.app.builder.cards = std::sync::Arc::default();
++    let said = asked(&mut w, "playbook_check", r#"{"ids":["line-1"]}"#);
++    let now = w.hands.app.folder.clone().expect("a folder").read(&format!("ai/playbooks/{deck}.json")).expect("it");
++    let now = playbook::read(Some(&String::from_utf8(now).expect("text")), &deck).expect("it reads");
++    assert!(now.entry("line-1").expect("it").check.is_some(), "{}", said.content);
++}
++
++/// `ChecksBeforeCardsTest.aBrainsRecordsStay`.
++#[test]
++fn before_the_cards_are_read_a_brains_records_stay() {
 +    let mut w = Window::bare(Form::Desk, (1280, 800), 1.0);
 +    neue_pages::library::save_builder(&mut w.hands.app).expect("the deck is kept");
 +    let deck = w.hands.app.builder.deck_id.clone().expect("a deck");
-+    let name =
-+        |id: Option<&CardId>| id.and_then(|id| w.hands.app.builder.cards.by_id(*id)).expect("a card").name.clone();
-+    let (out, into) = (name(w.hands.app.builder.deck.main.first()), name(w.hands.app.builder.deck.side.first()));
-+    let body = format!("They open slow.\nGoing first, out: 1 {out}\nGoing first, in: 1 {into}");
-+    let entry = serde_json::json!({
-+        "kind": "matchup", "title": "Against the made-up foe", "against": "The made-up foe", "body": body,
-+        "sources": ["https://example.org/a-list"],
-+    });
-+    let side =
-+        serde_json::json!({ "matchup": "The made-up foe", "sideOut": [out], "sideIn": [into], "plan": "Slow them." });
-+    let blocks = serde_json::json!([{ "type": "ledger", "side": side }]);
-+    let chapter = serde_json::json!({ "title": "Matchups", "sections": [{ "title": "The foe", "blocks": blocks }] });
-+    let asks = [
-+        (
-+            "set_siding_plan",
-+            serde_json::json!({ "deck_id": deck, "against": "The made-up foe", "turn": "first", "out": [out], "in": [into] }),
-+        ),
-+        ("reader_guide", serde_json::json!({ "action": "write_chapter", "chapter": chapter })),
-+        ("playbook_write", serde_json::json!({ "op": "add", "entry": entry })),
-+    ];
-+    let cards = std::mem::take(&mut w.hands.app.builder.cards);
-+    for (tool, input) in &asks {
-+        let said = asked(&mut w, tool, &input.to_string());
-+        assert!(said.is_error && said.content.contains("try again in a moment"), "{tool}: {}", said.content);
-+        for wrong in ["no card is called", "not cards", "cannot be played", "get_deck"] {
-+            assert!(!said.content.contains(wrong), "{tool}: {}", said.content);
-+        }
-+    }
-+    w.hands.app.builder.cards = cards;
-+    for (tool, input) in &asks {
-+        let said = asked(&mut w, tool, &input.to_string());
-+        assert!(!said.is_error, "{tool}: {}", said.content);
-+    }
++    let card = r#"{"id":"card-1","kind":"CARD","title":"A card","body":"It opens.","cards":["Lantern Fox"]}"#;
++    put(&w, &format!("ai/playbooks/{deck}.json"), &format!(r#"{{"deckId":"{deck}","entries":[{card}],"next":2}}"#));
++    let path = format!("ai/{}", neue_core::ai::brain::brain_checks::path(&deck));
++    let had = r#"[{"item":"p:card-1","kind":"card","print":"x","state":"shown","why":"held","at":5}]"#;
++    put(&w, &path, had);
++    w.hands.app.builder.cards = Arc::default();
++    let said = asked(&mut w, "brain_check", r#"{"ids":["p:card-1"]}"#);
++    let now = w.hands.app.folder.clone().expect("a folder").read(&path).expect("it");
++    assert_eq!(String::from_utf8(now).expect("text"), had);
++    let why = "The app is still reading its cards, so nothing can be checked by them: try again in a moment.";
++    assert_eq!((said.content.as_str(), said.is_error), (why, true));
 +}
+diff --git a/rust/crates/neue-runs/src/brains.rs b/rust/crates/neue-runs/src/brains.rs
+index a8985278e2..8e2116e838 100644
+--- a/rust/crates/neue-runs/src/brains.rs
++++ b/rust/crates/neue-runs/src/brains.rs
+@@ -91,6 +91,10 @@ impl sleep::Home for Brains {
+         brain_work::measure(&self.wishes, deck, stale)
+     }
+ 
++    fn has_cards(&self) -> bool {
++        !brain_work::cards(&self.wishes).cards().is_empty()
++    }
 +
- /// It studies its own deck whatever deck the person opens meanwhile: a call that names none, or the open one, means its own.
- #[test]
- fn a_unit_means_its_own_deck_with_another_open() {
-diff --git a/rust/crates/neue-runs/src/evening_tests.rs b/rust/crates/neue-runs/src/evening_tests.rs
-index 8d8614ad70..10ab6361fd 100644
---- a/rust/crates/neue-runs/src/evening_tests.rs
-+++ b/rust/crates/neue-runs/src/evening_tests.rs
-@@ -33,6 +33,7 @@ use neue_core::ai::swarm::{plan_admit, swarm_paths};
- use neue_core::ai::tool_tiers::DENIED;
- use neue_core::ai::trace::run_trace;
+     fn learning(&self, deck: &str) -> Option<Learning> {
+         if self.learns.studies_on(deck) {
+             return Some(Learning::Course);
+diff --git a/rust/crates/neue-runs/src/crews_tests.rs b/rust/crates/neue-runs/src/crews_tests.rs
+index 219c5bedc1..f72ac29dba 100644
+--- a/rust/crates/neue-runs/src/crews_tests.rs
++++ b/rust/crates/neue-runs/src/crews_tests.rs
+@@ -32,6 +32,7 @@ use neue_core::ai::{operator_words, tool_tiers};
+ use neue_core::json::{self, Element, Object};
+ 
  use neue_core::kotlinx;
 +use neue_core::search::card_index::CardIndex;
  use neue_core::stored::generated::AiConnection;
  use neue_host::{Host, builder};
  use neue_kit::fonts::Fonts;
-@@ -49,6 +50,7 @@ use serde_json::{Value, json};
+@@ -51,6 +52,7 @@ use neue_store::secrets::Secrets;
  
- use super::crews::Runs;
- use super::desk_crews::AtDesk;
-+use super::table_tests::cards;
- use super::{Place, talk};
+ use super::Runs;
+ use crate::desk_crews::AtDesk;
++use crate::table_tests::cards;
+ use crate::talk;
  
- /// Set for the process that is ended by force: its folder, and where its models are.
-@@ -379,6 +381,8 @@ impl App {
-     fn opens(root: &DataRoot, at: &str) -> Self {
-         let mut host = Host::new(Fonts::new().expect("the fonts"), builder::own(Ok(root)), None, Box::new(|_| {}));
-         host.set_window(1400, 2400, 1.0);
-+        // Nothing is judged while the app has no cards.
-+        host.app.builder.renew_pool(CardIndex::build(cards()));
-         let of = |id: &str, provider: &str, at: &str| -> AiConnection {
-             let words = json!({ "id": id, "provider": provider, "label": id, "model": "lamp", "baseUrl": at });
-             kotlinx::constant(&words.to_string())
+ /// The connection's key, planted: it is in none of what is kept, said or told of the rest.
+@@ -1140,6 +1142,9 @@ fn both_windows_have_ai_answer_wherever_there_is_a_folder() {
+ fn a_sleep_stopped_before_its_thread_began_asks_nothing() {
+     for stopped in [true, false] {
+         let (mut room, asked) = Room::new(|_| Says::Words("So."));
++        // No sleep is made while the app has no cards.
++        room.host.app.builder.renew_pool(CardIndex::build(cards()));
++        room.host.dispatch(Input::Tick);
+         let entry = |n: i32, title: &str| {
+             format!(
+                 r#"{{"id":"principle-{n}","kind":"PRINCIPLE","title":"{title}","cards":["Made-up Lantern"],"updatedAt":{n}}}"#
+diff --git a/rust/crates/neue-runs/src/told_tests.rs b/rust/crates/neue-runs/src/told_tests.rs
+index bb94319092..7c8d0e11ec 100644
+--- a/rust/crates/neue-runs/src/told_tests.rs
++++ b/rust/crates/neue-runs/src/told_tests.rs
+@@ -8,6 +8,7 @@ use neue_core::ai::chat::{AiSession, MODE_TUNE, MODE_WRITE};
+ use neue_core::ai::evidence::ledger::{self, Proof, Proven, Status};
+ use neue_core::kotlinx;
+ use neue_core::model::deck::Deck;
++use neue_core::search::card_index::CardIndex;
+ use neue_core::stored::generated::AiConnection;
+ use neue_pages::ai::{AiState, hands};
+ use neue_pages::desk::Input;
+@@ -15,6 +16,7 @@ use neue_pages::tools::Host as Tools;
+ use neue_store::decks;
+ 
+ use crate::crews::tests::{Room, Says};
++use crate::table_tests::cards;
+ use crate::tools_tests::told;
+ 
+ const LAMPS: &str = "Hang three before anything.";
+@@ -196,6 +198,7 @@ fn a_stale_proof_is_marked_and_the_mark_kept() {
+         note: String::new(),
+     };
+     put(&room, "ai/evidence/lamps.json", &ledger::write(&[proven]).expect("written"));
++    room.host.app.builder.renew_pool(CardIndex::build(cards()));
+     open(&mut room, "lamps");
+     let told = says(&mut room, &asked, "One");
+     let kept = room.root.read("ai/evidence/lamps.json").expect("kept");
 -- 
 2.43.0
 
