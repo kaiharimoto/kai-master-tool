@@ -193,7 +193,7 @@ internal object ParityAiPlaybook {
         val claims = listOf(
             Draft(sources = listOf(Source("the person, 2026-12-28"))), Draft(sources = listOf(Source("The Person", "keep one PAPER lantern back"))), Draft(sources = listOf(Source("the person: chat", "yes")), confidence = Play.Confidence.STATED),
             Draft(sources = listOf(Source("the person", "one paper lantern backwards"), Source("ch. 4 \u00a73")), confidence = Play.Confidence.SHOWN), Draft(body = "Patient. I never go first with it!\nSo it is.", sources = listOf(Source(" the person "))),
-            Draft(sources = listOf(Source("The Personal Guide"), Source("the person2"))), Draft(title = "No source"), Draft(why = "go first with", sources = listOf(Source("the person", "go first"))),
+            Draft(sources = listOf(Source("The Personal Guide"), Source("the person2"))), Draft(title = "No source"), Draft(why = "go first now", sources = listOf(Source("the person", "go first"))),
         )
         for (d in claims) for (kept in listOf(emptyList(), listOf(Source("THE PERSON, 2026-12-28 ")), listOf(Source("ch. 1")))) a.ask("from the person", "fromPerson", "draft" to draft(d), "said" to heard, "kept" to kept.map { it.ref }) {
             PlaybookEdits.fromPerson(d, heard, kept).let { (made, why) -> listOf(draft(made), why) }
