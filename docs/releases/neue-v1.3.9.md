@@ -15,6 +15,7 @@ In short:
 - Heavy Swarm's advisor is told what a draft is and gets your decklist with it. Before, it was told that every draft was a line tried on the engine.
 - **An entry is only as sure as Ai says it is.** Where Ai doesn't say, it is marked as inferred. It counts as your own word only when you said it in that conversation. Entries from before stay as they are.
 - **At a table, Ai is no longer told a line that a check on this version of your deck has shown to be wrong**: at your table, in Ai against Ai and in the Lounge.
+- Just after Neue opens, checks and Heavy Swarm wait until it has read its cards. Before, a line that was proven could lose its check in that moment, and Heavy Swarm could rate a part of your deck too low and leave it there.
 
 ## Lessons and swarms
 

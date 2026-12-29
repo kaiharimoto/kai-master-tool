@@ -1966,3 +1966,10 @@ decisions are at the top of each section, each with its date (UTC).
     used up; the first three changes need no approval; at most 5 % of a night's budget. A release to anyone else needs kai's yes.
   - The private repository, its key and turning the loop on stay with kai, and none is needed before the switch. **Neither build holds up 1.3.8, 1.3.9 or the switch.** The order: 123 beside the goal record, whose orchestrator it needs; 133 last, for it stands on the
     question tray and the morning report.
+- **29 December, 18:04 UTC. Run 52547808461 fell on Windows by two tests of the Rust app, and nothing was released.** `hearing.rs` cleared a list before the thread that writes into it had written (the test's fault). `study.rs` met an empty list of courses, and there
+  the app was at fault, on Windows alone: B1413, a file read in the moment another takes its place was refused. Shown on a Windows machine by a probe, mended, read by hunt/platform, and asked of Windows again: 20,000 reads beside 1,300 replacements, 35 of them met that
+  moment, none was refused. The same probe says that Kotlin's reader has a moment of its own; it is left there.
+  - **The rust.yml step after *Test* runs where *Test* has failed**: that a later step is under way says nothing. The lead read it as a pass once and told kai so; each step's own word is read from now on.
+  - Eighty loops of the tests that wait for a thing and then give up now wait a whole minute. They measure nothing, so no bound is wider.
+  - The release's commit is made again over 2674262c66 with these mends. For its installers nothing differs: build-app 52438080510 and android-smoke 52441657675 were green on the Kotlin app they carry. Whether that is enough to publish on is asked of kai.
+- **29 December. A campaign of Heavy Swarm waits until the app has read its cards** (B1414, critic A), as checks, a sleep and the evidence ledger do (improve-a, read by critic A): joined for 1.3.9 in both apps.
