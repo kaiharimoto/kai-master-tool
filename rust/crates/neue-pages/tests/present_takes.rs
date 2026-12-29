@@ -81,6 +81,28 @@ fn a_take_is_the_show_as_it_was_given() {
     t.until("the takes made are shown", |t| t.says("Takes of ") && t.says("Take 1"));
 }
 
+/// Paused is paused: nothing seen or heard then is written down, though the microphone stays open.
+#[test]
+fn nothing_is_written_down_while_a_take_is_paused() {
+    let mut t = table(true);
+    t.window.key("f5");
+    t.until("a picture", |t| t.takes().newest().is_some());
+    t.record();
+    t.pass(1_000);
+    t.window.key("r");
+    assert!(t.says("Paused"));
+    // The microphone goes on hearing, and what it hears belongs to nobody's take.
+    std::thread::sleep(std::time::Duration::from_secs(5));
+    t.window.key("r");
+    t.pass(1_000);
+    t.window.hands.dispatch(Input::Key("r", false, true, false));
+    let take = t.kept().remove(0);
+    let long = std::fs::metadata(t.place(&take, take.audio.as_deref().expect("sound"))).expect("there").len();
+    // Two bytes a sample, 8,000 a second.
+    let whole = u64::try_from(take.duration_ms).expect("so long") * 16 + 44;
+    assert!(long <= whole, "{long} of {whole}");
+}
+
 #[test]
 fn a_take_put_off_leaves_nothing() {
     let mut t = table(true);
