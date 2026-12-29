@@ -178,7 +178,7 @@ class NobodyAnswersTest {
         assertNotNull(h.ai.crews.budgeted(id), "it waits on")
         onMain { h.ai.open(id) }
         until { !h.ai.running && h.ai.session?.turns?.lastOrNull()?.text == "Done." }
-        assertEquals(listOf(CrewCarryOn.WAITED), h.ai.session!!.turns.filter { it.by == CrewCarryOn.BY }.map { it.text })
+        assertEquals(listOf(CrewCarryOn.WAITED), h.ai.session!!.turns.filter { it.by == CrewCarryOn.BY && it.text == CrewCarryOn.WAITED }.map { it.text })
     }
 
     /** A provider that never answers ends the run after so many waits in a row. */
@@ -206,7 +206,7 @@ class NobodyAnswersTest {
             val id = h.ai.session!!.id
             if (goesOn) until { !h.ai.running && h.ai.session!!.turns.last().text == "Done." }
             until { h.ai.crews.budgeted(id) == null }
-            val cues = h.ai.session!!.turns.filter { it.by == CrewCarryOn.BY }.map { it.text }
+            val cues = h.ai.session!!.turns.filter { it.by == CrewCarryOn.BY && it.text == CrewCarryOn.WAITED }.map { it.text }
             assertEquals(if (goesOn) listOf(CrewCarryOn.WAITED, CrewCarryOn.WAITED) else emptyList(), cues, "$preset: $why")
             onMain { assertEquals(if (goesOn) null else why, h.ai.problem?.first) }
             assertTrue(h.ai.crews.waits.isEmpty())

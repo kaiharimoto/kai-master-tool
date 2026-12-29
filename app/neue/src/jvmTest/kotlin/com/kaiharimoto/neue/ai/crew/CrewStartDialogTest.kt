@@ -55,6 +55,8 @@ class CrewStartDialogTest {
             onAllNodes(hasText(presetName(id)) and hasClickAction()).onFirst().fetchSemanticsNode().config[SemanticsActions.OnClick].action!!.let { runOnIdle { it() } }
             waitForIdle()
             val alone = if (id == RunProfile.OVERNIGHT) 1 else 0
+            // It begins on a night's time and not on the others' half hour (B1399).
+            assertEquals(1, onAllNodes(hasSetTextAction() and hasText(if (alone == 1) "480" else "30")).fetchSemanticsNodes().size, "$id's minutes")
             assertEquals(alone, onAllNodes(hasText("to the end of its minutes without asking you", substring = true)).fetchSemanticsNodes().size, id)
             assertEquals(1 - alone, onAllNodes(hasText("you are asked once", substring = true)).fetchSemanticsNodes().size, id)
         }

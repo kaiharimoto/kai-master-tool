@@ -916,6 +916,14 @@ class AiState(internal val h: NeueHolders) {
     }
 
     /**
+     * [conversation]'s crew stopped from elsewhere than the panel, the phone or Claude at the desk: its agents, and its orchestrator
+     * where that is answering in the panel, which would else go on and start others (B1399).
+     */
+    internal fun stopCrew(conversation: String) {
+        if (session?.id == conversation && running) stop() else crews.stop(conversation)
+    }
+
+    /**
      * Every model round's tokens since the app started, all conversations together (Phase D step 2): an effects session
      * reads what a card cost as the difference between two of these (`FxMeter`). Never stored.
      */

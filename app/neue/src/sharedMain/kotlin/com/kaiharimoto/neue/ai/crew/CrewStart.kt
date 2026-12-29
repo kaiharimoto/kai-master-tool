@@ -52,7 +52,7 @@ fun CrewStartDialog(ai: AiState) {
     var brief by remember(p) { mutableStateOf(p?.brief.orEmpty()) }
     var preset by remember(p) { mutableStateOf(p?.preset?.takeIf { it in CrewForm.OFFERED } ?: RunProfile.LOOK_ONLY) }
     var kind by remember(p) { mutableStateOf(if (p?.dollars != null && p.minutes == null) RunBudget.DOLLARS else RunBudget.CLOCK) }
-    var minutes by remember(p) { mutableStateOf((p?.minutes ?: 30).toString()) }
+    var minutes by remember(p) { mutableStateOf((p?.minutes ?: CrewForm.minutesFor(preset)).toString()) }
     var dollars by remember(p) { mutableStateOf(p?.dollars?.let { Dollars.typed(it) } ?: "2") }
     var effects by remember(p) { mutableStateOf(TierPrefs.ASK) }
     var effectCards by remember(p) { mutableStateOf("") }
@@ -111,7 +111,10 @@ fun CrewStartDialog(ai: AiState) {
         Form(Modifier.fillMaxWidth()) {
             Field(brief, { brief = it }, Modifier.fillMaxWidth(), label = "What to do", placeholder = "Find the three lists that beat Labrynth most at regionals this month")
             Labelled("Start from") {
-                Choice.row(preset, CrewForm.OFFERED, ::presetName, { preset = it }, Modifier.flushStart())
+                Choice.row(preset, CrewForm.OFFERED, ::presetName, {
+                    minutes = CrewForm.chosen(minutes, from = preset, to = it)
+                    preset = it
+                }, Modifier.flushStart())
                 Words(presetWords(preset), quiet = true)
             }
             Labelled("Budget") {
