@@ -1051,7 +1051,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
         "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/ProposalCard.kt",
         &[
             "internal fun ProposalCard(ai: AiState, shown: Proposal) {",
-            "if (p.state == Proposal.APPLIED) value = runCatching { Proposals.outcome(p, h.ledger(p.deckId, null).all) }.getOrNull()",
+            "if (p.state == Proposal.APPLIED) value = whileWanted { Proposals.outcome(p, h.ledger(p.deckId, null).all) }.getOrNull()",
             "Column(Modifier.fillMaxWidth().padding(vertical = NuGrid.unit * 2), verticalArrangement = Arrangement.spacedBy(10.dp)) {",
             "Label(\"A change, proposed\")",
             "val across = if (LocalPhone.current) 5 else 6",

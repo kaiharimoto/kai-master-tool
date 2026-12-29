@@ -1041,7 +1041,7 @@ fn a_draft_is_judged_once_the_cards_are_read() {
 /// step on a computer that never gets them. It goes on by itself once they are there.
 #[test]
 fn a_campaign_waits_for_the_cards() {
-    let bed = studies("deck-dawn", |n, against| another(n, against));
+    let bed = studies("deck-dawn", another);
     let read_them = std::mem::take(&mut *held(&bed.desk.cards));
     bed.brains.book("deck-dawn", vec![Play { check: None, ..a_line("line-1") }]);
     *held(&bed.desk.refuses) = Some("The app is still reading its cards".into());
