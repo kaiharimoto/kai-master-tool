@@ -17,7 +17,7 @@ Kotlin app and in the Rust one, most serious first. It is brought up to date wit
 
 Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 
-**In the Rust app: 55.** The row of each says the rest, and why some wait on purpose.
+**In the Rust app: 54.** The row of each says the rest, and why some wait on purpose.
 
 *Serious*
 
@@ -75,7 +75,6 @@ Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 - **B1403** On a phone, once a Deck has been looked through, *Shuffle* on it reads "S…", and lying down it is an empty box; "Shuffle and close" over the open Deck reads "S…" there…
 - **B1405** Heavy Swarm: a unit's lane is free a moment before its end is written, so a look in between can begin one or two units more for a part that is about to rest
 - **B1388** A Heavy Swarm campaign whose parts are all marked *Enough* writes nothing, yet its planner is still asked once a cycle, and paid for
-- **B1411** (Rust alone) A process that ends while a thread still lays out words can crash as it ends
 - **B1409** (Rust alone) A conversation is deleted and the app closed in the same moment
 - **B1408** Two Heavy Swarm campaigns at once share the desk's places by nobody's turn
 - **B1406** On a tablet with Android's largest letters, the deck's counts ("Main 40 · Extra 15 · Side 15") are not in the row at all, for no form of them fits; and a screen reader…
@@ -995,7 +994,6 @@ These need odd input, or are only words.
 | B1405 | Heavy Swarm: a unit's lane is free a moment before its end is written, so a look in between can begin one or two units more for a part that is about to rest | `neue/ai/swarm/Swarms.kt`, Rust `neue-ai/src/swarm/study.rs`: the drop of `at_work`, then `after_unit` | Open in both, for after the switch |
 | B1388 | A Heavy Swarm campaign whose parts are all marked *Enough* writes nothing, yet its planner is still asked once a cycle, and paid for. Found by reading. | `core/ai/swarm/Rests.kt` (`all` of an empty list); Rust `neue-core/src/ai/swarm/rests.rs` | Open in both, for after the switch. |
 | B1412 | A night's swarm whose provider was at its limit goes on by a cue of the app's once the wait is over. Where its conversation is opened again in the second and a half before that cue is written, Ai is told "The app closed while you were answering" instead of "the wait is over". It goes on either way: only the words are wrong. | `neue-ai/src/crews/carry_on.rs` (`resume_root`), `neue/ai/AiCarryOn.kt` (`resumeRoot`) | Open in Kotlin alone, left there: it harms nothing. In Rust mended, with its test. |
-| B1411 | A process that ends while a thread still lays out words can crash as it ends: Skia keeps its shaper's fonts in a list that the end of the program destroys under that thread. Seen in a test program of Present (12 of 914 runs); the app ends in the same way, so closing Neue within a moment of opening Present's check could do it, after everything owed is written: nothing would be lost, but the system may say that Neue ended unexpectedly. | `neue-app/src/main.rs`, `neue-pages/tests/present_out.rs` | Open in Rust alone. Reviewer B mends it. |
 | B1410 | An agent's write taken back from the phone (*Undo* there) is taken back off the window's own thread: the files are behind one lock, but where it is a playbook's or a guide's, the app's own list of it is set from that thread too. Nothing wrong has been seen of it; found by reading, and so in 1.3.7. In Rust the window does it. | `neue/remote/RemoteDesk.kt` (`Review`), `neue/ai/AiLearn.kt` (`save`) | Open in Kotlin alone, for the way back only |
 | B1409 | A conversation is deleted and the app closed in the same moment: its crew's folder (the log, what it read from outside the app, the agents' conversations) can stay on the disk, with no row left to delete it by. Nothing of the person's is lost: files are left over. Kotlin deletes them in the press itself. Seen with a test that closes right after the delete. | `neue-pages/src/ai/hands.rs` (`delete`), `talk.rs` (`closes`) | Open in Rust alone, for after the switch |
 | B1408 | Two Heavy Swarm campaigns at once share the desk's places by nobody's turn: whichever looks first takes every free one, so the other may wait long, though not without end; and two that look in the same moment can both fill them, so that more agents work than the setting allows, for the length of a unit. A test of two campaigns met the first half; the second is found by reading. | `neue/ai/swarm/SwarmCampaigns.kt` (`running`, `lanes`), Rust `neue-ai/src/swarm/tick.rs` (`fill`) | Open in both, after the switch |
@@ -1031,6 +1029,7 @@ These need odd input, or are only words.
 
 | What happened | Where | Fixed in |
 | --- | --- | --- |
+| A process that ends while a thread still lays out words can crash as it ends: Skia keeps its shaper's fonts in a list that the end of the program destroys under that thread (B1411). Seen in a test program of Present (12 of 914 runs); the app ends in the same way, so closing Neue within a moment of opening Present's check could do it, after everything owed is written: nothing would be lost, but the system may say that Neue ended unexpectedly. | `neue-app/src/main.rs`, `neue-pages/tests/present_out.rs` | 09dc5cf1e3, 16eb98aa40 (Rust alone): the app ends without what C++ does at a program's end, after its last word. Its test puts three threads at laying out words; with the old end it crashed every time. On Windows by the source alone. |
 | A siding plan that Ai writes is judged by nobody: one with three cards in and one out, none of them in the deck, is kept in a guide; `set_siding_plan` saves what is left after dropping names it cannot use, over the plan that was there; Heavy Swarm keeps a matchup that sides cards nobody has (B1391). Prep then drills the person on it. | `report/book/BookWriter.kt`, `ai/AiWebs.kt` (`setSidingPlan`), `swarm/keep/KeepGates.kt`; Rust the same | Fixed in both |
 | Heavy Swarm's advisor is told that every draft is "a study-line unit" whose lines ran on the engine, whatever it is, and is not given the deck's list (B1392). | `ai/swarm/Swarms.kt` (`unitBriefOf`); Rust `swarm/judge.rs` (`UNIT_BRIEF`) | Fixed in both |
 | A matchup entry that names a card that does not exist, or rests on "general knowledge" alone, passes every gate (B1393). | `swarm/keep/Draft.kt` (`CHECKED`), `KeepGates.kt`; Rust the same | Fixed in both |
