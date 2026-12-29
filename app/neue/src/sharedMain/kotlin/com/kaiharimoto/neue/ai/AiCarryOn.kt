@@ -76,7 +76,7 @@ internal fun AiState.carryOn(runSession: String): String? {
 /**
  * [conversation]'s root cued again once its provider had [time] to come back, and its conversation is in the panel, for a wait is long
  * and another may be opened meanwhile. What the person writes there is answered at once, and that answer's end decides anew. Over
- * before that at a Stop, where its budget is spent, and where its connection [on] is gone.
+ * before that at a Stop, where its crew is forgotten, where its budget is spent, and where its connection [on] is gone.
  */
 private fun AiState.waitsOut(conversation: String, engine: CrewEngine, on: String?, time: Long = crews.waitMs) {
     val look = Any()
@@ -92,6 +92,8 @@ private fun AiState.waitsOut(conversation: String, engine: CrewEngine, on: Strin
             waited += step
             if (crews.looks[conversation] !== look) return@launch
             when {
+                // Forgotten with everything else: there is no run to go on with, nor one to end.
+                engine.ended -> return@launch crews.letsLook(conversation)
                 engine.limited != null -> return@launch crews.rootDone(conversation, CrewCarryOn.SPENT)
                 on != null && prefs.connections.none { it.id == on } -> return@launch crews.rootDone(conversation, CrewCarryOn.UNREACHED)
             }

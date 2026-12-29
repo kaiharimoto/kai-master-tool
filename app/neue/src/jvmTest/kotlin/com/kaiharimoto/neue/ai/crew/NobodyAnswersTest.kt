@@ -20,6 +20,7 @@ import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.TestHolders
 import com.kaiharimoto.neue.ai.Confirm
 import com.kaiharimoto.neue.ai.course.StudyRun
+import com.kaiharimoto.neue.ai.forgetEverything
 import com.kaiharimoto.neue.ai.shutDown
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -213,13 +214,15 @@ class NobodyAnswersTest {
         }
     }
 
-    /** Stop, Ai turned off and its connection removed each end the wait. */
+    /** Stop, Ai turned off, its connection removed and everything forgotten (B1400) each end the wait. */
     @Test
     fun theWaitEndsAtAStop() = runBlocking {
         val ends = listOf<suspend (NeueHolders) -> Unit>(
             { h -> h.ai.stop() },
             { h -> h.neue.update { it.copy(ai = it.ai.copy(enabled = false)) }; h.ai.shutDown() },
             { h -> h.neue.update { it.copy(ai = it.ai.copy(connections = emptyList())) } },
+            // With another conversation in the panel, whose Stop is not this one's.
+            { h -> h.ai.newChat(); h.ai.forgetEverything() },
         )
         for ((n, ending) in ends.withIndex()) {
             val h = begun(RunProfile.OVERNIGHT, listOf("Too many requests"), waitMs = 600_000)
