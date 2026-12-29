@@ -72,7 +72,33 @@ pub fn waits(out: &[(String, Out)]) -> String {
 /// sees to it.
 #[must_use]
 pub fn nobody(refused: &[String], out: &[(String, Out)]) -> String {
-    format!("failed: no connection can do it now. {} refused it; {}", refused.join(" and "), each(out))
+    format!("{NOBODY}. {} refused it; {}", refused.join(" and "), each(out))
+}
+
+/// How a unit's end begins that was given up so.
+const NOBODY: &str = "failed: no connection can do it now";
+
+/// `Failover.gaveUp(why)`: whether a unit that ended with `why` was given up for want of a connection: it was not tried, and says
+/// nothing of its part.
+#[must_use]
+pub fn gave_up(why: &str) -> bool {
+    why.starts_with(NOBODY)
+}
+
+/// `Failover.stands(out)`: whether waiting alone brings none of `out`, every connection a campaign has, back to its work: one of
+/// them needs the person.
+#[must_use]
+pub fn stands(out: &[Out]) -> bool {
+    out.iter().any(|o| o.lasts()) && out.iter().all(|o| o.lasts() || *o == Out::Refused)
+}
+
+/// `Failover.standsNote(campaign, out)`: what the person is told of `campaign` then, once a cycle.
+#[must_use]
+pub fn stands_note(campaign: &str, out: &[(String, Out)]) -> String {
+    let each = each(out);
+    format!(
+        "{campaign} stands still, since no connection can do its work now: {each}. It goes on by itself once one can."
+    )
 }
 
 fn each(out: &[(String, Out)]) -> String {

@@ -34,6 +34,9 @@ use crate::crews::uuid;
 const NO_PLAN: &str = "no plan this cycle: every part rests";
 /// Why a cycle has no plan.
 const NO_PLANNER: &str = "no plan this cycle: no connection that decides can be asked now";
+
+/// How many units of a part may wait for a connection that is out before no more is queued for it.
+const MOST_WAIT: usize = 3;
 /// Told apart where the system gave no random number.
 static UNITS: AtomicU64 = AtomicU64::new(0);
 
@@ -171,8 +174,10 @@ impl Swarms {
         }
         let (mut resting, again) = self.rest_turn(c, &parts)?;
         let free = lanes - running;
-        // Nothing is queued that nobody can begin, nor beside what waits for its part already: it would pile up a step at a time.
-        resting.extend(stuck.into_iter().map(|u| u.part));
+        // Nothing is queued that nobody can begin, nor for a part `MOST_WAIT` of whose units wait already: it would pile up a step
+        // at a time.
+        let full = |u: &&UnitView| stuck.iter().filter(|o| o.part == u.part).count() >= MOST_WAIT;
+        resting.extend(stuck.iter().filter(full).map(|u| u.part.clone()));
         // Every free lane chosen at once, its shares counted across the cycle; read again as each unit ends.
         let filling = Filling {
             lanes: if again > 0 { free.min(again) } else { free },
@@ -299,8 +304,7 @@ impl Swarms {
     }
 
     /// `giveUp(c, u, no)`: a unit that `no` have refused ends where every other connection is out until the person sees to it (a key,
-    /// an empty account): it would wait for good, and nothing else would be begun for its part. What it wrote so far goes to the
-    /// advisor (B1404).
+    /// an empty account): it would wait for good. What it wrote so far goes to the advisor (B1404).
     fn give_up(&self, c: &Campaign, u: &UnitView, no: &[String]) -> Result<(), String> {
         let out = if no.is_empty() { None } else { self.out_beside(c, no) };
         let Some(out) = out.filter(|out| !out.is_empty() && out.iter().all(|(_, why)| why.lasts())) else {
@@ -332,7 +336,7 @@ impl Swarms {
     }
 
     /// `sayWaits(c, stuck, begins)`: which connections units wait for, or every new one does where none begins, and why: said in the
-    /// log once a cycle.
+    /// log once a cycle, and to the person where waiting alone brings none of them back.
     fn say_waits(&self, c: &Campaign, stuck: &[UnitView], begins: bool) -> Result<(), String> {
         let mut of: Vec<(String, Out)> = Vec::new();
         for u in stuck {
@@ -352,14 +356,20 @@ impl Swarms {
         if out.is_empty() {
             return Ok(());
         }
-        let why = failover::waits(&self.by_name(out));
+        let stands = !begins && failover::stands(&out.iter().map(|(_, why)| *why).collect::<Vec<_>>());
+        let by = self.by_name(out);
+        let why = failover::waits(&by);
         let log = self.log_known(&c.id)?;
         let since = log.iter().rfind(|e| [kinds::CYCLE_BEGAN, kinds::RESUMED].contains(&&*e.kind)).map_or(0, |e| e.n);
         if log.iter().any(|e| e.n > since && e.kind == kinds::BOARD && e.why == why) {
             return Ok(());
         }
         let cycle = self.view(&c.id).cycle;
-        self.append(&c.id, CampaignEntry { why, cycle, ..self.entry(kinds::BOARD) }).map(|_| ())
+        self.append(&c.id, CampaignEntry { why, cycle, ..self.entry(kinds::BOARD) })?;
+        if stands {
+            self.0.home.tells(&failover::stands_note(&c.name, &by));
+        }
+        Ok(())
     }
 
     /// A connection as the person knows it.
