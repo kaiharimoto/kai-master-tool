@@ -401,7 +401,7 @@ internal object ParitySwarm {
         rests(parts, Rests.Look(log, drafts, listOf(JournalEntry(2, 100, "c", "d2", outcome = JournalOutcome.UNDONE, reverses = reverses)), Rests.print("deck-1", parts), 200), setOf("study-line"))
     }
 
-    /** Units that failed, and units given up for want of a connection, which count for nothing in their part's rest. */
+    /** Units that failed, and units given up for want of a connection: each may have been paid for first, so they rest their part alike. */
     private fun ParityAiCourse.Cases.gaveUp() {
         val parts = Parts.derive(Parts.Inputs("d1", emptyList()))
         val nobody = Failover.nobody(listOf("Tin"), listOf("Zinc" to Failover.Out.KEY))
