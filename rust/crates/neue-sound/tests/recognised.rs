@@ -1,6 +1,9 @@
 //! A phone's voice over a made-up system: one that asks for the microphone, answers late, answers for a listening already let go
 //! of, or never answers.
 
+#[path = "common/quick.rs"]
+mod quick;
+
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -9,6 +12,7 @@ use neue_core::ai::voice::voice_model::VoiceModel;
 use neue_sound::mic::{Hold, Mic, Owner};
 use neue_sound::recognised::{System, SystemVoice, Told};
 use neue_sound::{Ask, Heard, NOTHING_SAID, Voice};
+use quick::quick;
 
 const AT_ONCE: Duration = Duration::from_millis(250);
 
@@ -183,13 +187,18 @@ fn a_stop_is_told_to_the_recogniser_and_its_words_still_come() {
 
 #[test]
 fn a_key_let_go_before_the_microphone_was_allowed_says_nothing() {
+    quick(AT_ONCE, let_go_before_it_was_allowed);
+}
+
+fn let_go_before_it_was_allowed() -> Duration {
     let phone = phone();
     let listener = phone.listen(Owner::Duel, "", true);
     let stopped = Instant::now();
     listener.hold.stop();
     assert_eq!(listener.end(), [failed(NOTHING_SAID)]);
-    assert!(stopped.elapsed() < AT_ONCE);
+    let took = stopped.elapsed();
     assert_eq!(phone.asked.all()[1..], ["let go 1"]);
+    took
 }
 
 #[test]
