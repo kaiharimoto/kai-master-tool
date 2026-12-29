@@ -55,12 +55,16 @@ on:
         description: "Run the wrong ports too, on a branch outside claude/"
         type: boolean
         default: false
+      beside:
+        description: "Run beside the branch's other run: two releases, one after the other, are judged at the same time"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: rust-${{ github.ref }}
+  group: rust-${{ github.ref }}${{ inputs.beside && '-beside' || '' }}
   cancel-in-progress: true
 
 # A checkout that stands still for a minute gives up, and is tried again: one stood for an hour (25 December, run 51756243612).

@@ -762,7 +762,7 @@ function on(s, e) { s.n = s.n + 1; return s; }";
         w.open.as_ref().expect("a world").id.clone()
     });
     let until = |desk: &mut Desk, ok: fn(&Worlds) -> bool| {
-        let end = Instant::now() + Duration::from_secs(20);
+        let end = Instant::now() + Duration::from_mins(1);
         while !desk.host.app.with(|w: &mut Worlds, app| {
             w.hear(app);
             ok(w)

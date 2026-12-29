@@ -140,6 +140,27 @@ fn a_light_sleep_is_kept_as_its_record_and_each_change_is_the_persons() {
     assert!(why.starts_with("Only the latest sleep's changes"), "{why}");
 }
 
+/// `ChecksBeforeCardsTest.aSleepIsNeitherMadeNorKept`: before the app has read its cards every item reads as stale.
+#[test]
+fn before_the_cards_are_read_a_sleep_is_neither_made_nor_kept() {
+    let (bed, deck) = (bed(), "sleep-deck");
+    let a = principle("principle-1", "Go second into floodgates", "chapter 1");
+    let b = Play { id: "principle-2".into(), sources: of_source("replay 2"), ..a.clone() };
+    bed.book(deck, vec![a, b]);
+    let r = bed.sleep.light(deck).expect("a sleep");
+    let merge = r.ops.iter().find(|o| o.kind == MERGE).expect("a merge").n;
+    *held(&bed.brains.no_cards) = true;
+    let why = "The app is still reading its cards, so nothing can be checked by them: try again in a moment.";
+    assert_eq!(bed.sleep.light(deck).expect_err("no cards"), why);
+    assert_eq!(bed.sleep.decide(deck, 1, merge, true).expect_err("no cards"), why);
+    assert_eq!((bed.sleep.sleeps(deck), bed.read(deck).entries.len()), (vec![r], 2));
+    *held(&bed.brains.no_cards) = false;
+    bed.sleep.decide(deck, 1, merge, true).expect("kept");
+    // What was kept is taken back without them.
+    *held(&bed.brains.no_cards) = true;
+    bed.sleep.decide(deck, 1, merge, false).expect("undone");
+}
+
 /// `aSleepThatCannotBeReadKeepsItsNumberAndItsFile`: a later version's, with a word this one does not know.
 #[test]
 fn a_sleep_that_cannot_be_read_keeps_its_number_and_its_file() {

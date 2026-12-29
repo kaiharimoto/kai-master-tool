@@ -3,6 +3,9 @@
 //! code here is made up as it runs.
 #![allow(clippy::disallowed_types)] // Whoever knocks on the door is this test.
 
+#[path = "../../neue-sound/tests/common/quick.rs"]
+mod quick;
+
 use std::io::{Read, Write};
 use std::net::{IpAddr, Ipv4Addr, TcpStream};
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
@@ -21,6 +24,7 @@ use neue_net::door_relay;
 use neue_net::identity::{self, Identity, Signs};
 use neue_net::phone_link::{self, PhoneLink};
 use neue_net::remote_server::{self, Desk, RemoteServer};
+use quick::quick;
 use rustls::client::{ResolvesClientCert, Resumption};
 use rustls::pki_types::ServerName;
 use rustls::server::ServerSessionMemoryCache;
@@ -523,14 +527,18 @@ fn a_stranger_gets_no_word_while_no_window_is_open() {
     let end = one.server.start_door_end().expect("an end");
     let stranger = Phone::new(&one.print());
     let hears = |port: u16| {
-        let began = Instant::now();
-        let socket = TcpStream::connect((HERE, port)).expect("there");
-        let heard = Raw::over(socket, &stranger.tls).ok().and_then(|mut line| {
-            line.send("{}");
-            line.line()
+        let heard = std::cell::RefCell::new(None);
+        // It is told at once.
+        quick(Duration::from_secs(2), || {
+            let began = Instant::now();
+            let socket = TcpStream::connect((HERE, port)).expect("there");
+            *heard.borrow_mut() = Raw::over(socket, &stranger.tls).ok().and_then(|mut line| {
+                line.send("{}");
+                line.line()
+            });
+            began.elapsed()
         });
-        assert!(began.elapsed() < Duration::from_secs(2), "at once");
-        heard
+        heard.into_inner()
     };
     assert_eq!((hears(one.port()), hears(end)), (None, None));
     one.window();
@@ -598,6 +606,10 @@ fn the_longest_feed_is_shown() {
 /// `aRevokedPhoneIsCutOffLive`.
 #[test]
 fn a_revoked_phone_is_cut_off_live() {
+    quick(Duration::from_secs(1), cut_off_live);
+}
+
+fn cut_off_live() -> Duration {
     let one = Open::new();
     let (phone, stays) = (Phone::new(&one.print()), Phone::new(&one.print()));
     let gone = one.pair(&phone);
@@ -608,11 +620,12 @@ fn a_revoked_phone_is_cut_off_live() {
     one.server.revoke(&gone.fingerprint.to_uppercase()).expect("let go");
     let began = Instant::now();
     assert_eq!(line.read(), None, "its socket closed");
-    assert!(began.elapsed() < Duration::from_secs(1));
+    let took = began.elapsed();
     assert!(refused_at_the_door(&one, &phone.tls), "and it cannot come back");
     other.send(&encode(&stop()));
     assert_eq!(other.read().as_deref(), Some(r#"{"ok":"done"}"#), "another's line stays");
     assert_eq!(one.devices().len(), 1);
+    took
 }
 
 /// What cannot be kept is never said to be: a phone is not paired, and one let go of is cut off though it may come back.
@@ -634,9 +647,13 @@ fn a_desk_that_cannot_write_says_so() {
     assert!(one.logged().contains("it could not be unpaired"));
 }
 
-/// Let go of with two lines, after another of its own had closed: both end.
+/// Let go of with two lines, after another of its own had closed: both end, at once and not when the desk next looks.
 #[test]
 fn a_revoked_phones_every_line_is_cut_off() {
+    quick(Duration::from_secs(1), both_cut_off);
+}
+
+fn both_cut_off() -> Duration {
     let one = Open::new();
     let phone = Phone::new(&one.print());
     let gone = one.pair(&phone);
@@ -654,7 +671,7 @@ fn a_revoked_phones_every_line_is_cut_off() {
     for line in &mut lines {
         assert_eq!(line.read(), None);
     }
-    assert!(began.elapsed() < Duration::from_secs(1), "at once, not when the desk next looks");
+    began.elapsed()
 }
 
 /// What the desk holds at once and how long it waits, as Kotlin has it.
@@ -921,6 +938,11 @@ fn a_pairings_place_is_free_before_the_phone_is_told() {
 /// `thePhonesOwnLinkPairsAndTalks`.
 #[test]
 fn the_phones_own_link_pairs_and_talks() {
+    quick(Duration::from_secs(2), paired_and_talked);
+}
+
+/// How long after the desk closed the phone said so.
+fn paired_and_talked() -> Duration {
     let one = Open::new();
     let phone = Phone::new(&one.print());
     one.pair(&phone);
@@ -964,7 +986,7 @@ fn the_phones_own_link_pairs_and_talks() {
     one.server.close();
     let began = Instant::now();
     assert_eq!(link.send(&stop(), now(), &mut sign), Err("The desk closed the connection.".into()));
-    assert!(began.elapsed() < Duration::from_secs(2));
+    began.elapsed()
 }
 
 /// `anotherSocketClosingLeavesTheLiveLinesYesGood`.

@@ -546,7 +546,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "site.unread -> site.problem.orEmpty()",
             "if (state.address.isNotBlank()) Action(\"Open\", { Platform.browse(state.address) }, goes = true)",
             "val deckId = site.asking ?: return",
-            "value = book?.let { runCatching { site.reviewSummary(deckId, it) }.getOrDefault(\"Review status unavailable.\") }",
+            "value = book?.let { whileWanted { site.reviewSummary(deckId, it) }.getOrDefault(\"Review status unavailable.\") }",
             "val title = book?.title?.ifBlank { null } ?: \"this guide\"",
             "if (state.deck == deckId) \"Update the guide\" else \"Publish the guide\",",
             "enabled = site.ready && book != null && site.working == null && site.foreign != null,",

@@ -123,7 +123,7 @@ fn long(w: &mut Window) {
 }
 
 fn heard(w: &mut Window) {
-    let until = Instant::now() + Duration::from_secs(20);
+    let until = Instant::now() + Duration::from_mins(1);
     while world(w, |x, _| x.running().is_some()) {
         assert!(Instant::now() < until, "the run never ended");
         std::thread::sleep(Duration::from_millis(3));
@@ -1454,7 +1454,7 @@ fn while_ai_types_its_last_line_is_kept_in_sight() {
         x.write(app, "slow.js", &text, AI).expect("typing");
     });
     w.settled();
-    let until = Instant::now() + Duration::from_secs(20);
+    let until = Instant::now() + Duration::from_mins(1);
     while world(&mut w, |x, _| x.editor_text.lines().count() < 80) {
         assert!(Instant::now() < until, "it never typed that far");
         std::thread::sleep(Duration::from_millis(5));

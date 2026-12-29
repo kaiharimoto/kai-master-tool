@@ -18,6 +18,7 @@ use neue_core::ai::seminar::{seminar_codec, seminar_timeline};
 use neue_core::ai::swarm::campaign::Campaign;
 use neue_core::ai::swarm::campaign_log::{CampaignEntry, UnitView, kinds};
 use neue_core::ai::swarm::check_backoff;
+use neue_core::ai::swarm::failover;
 use neue_core::ai::swarm::gap_board::GapBoard;
 use neue_core::ai::swarm::keep::keep_journal;
 use neue_core::ai::swarm::keep::keeper_calibration::{self, Cls, FIELD as FIELD_CLASS, OWN_PLAY, OWN_WORDS};
@@ -289,10 +290,12 @@ impl Swarms {
         next
     }
 
-    /// `results(c)`: what finished units did to their parts, from the log: what the yield reads.
+    /// `results(c)`: what finished units did to their parts, from the log: what the yield reads. One given up for want of a
+    /// connection did nothing to it.
     fn results(log: &[CampaignEntry]) -> Vec<UnitResult> {
         let ended = log.iter().filter(|e| e.kind == kinds::UNIT_ENDED && !kotlin::is_blank(&e.part));
         ended
+            .filter(|e| !failover::gave_up(&e.why))
             .map(|e| UnitResult {
                 part_kind: e.part.split(':').next().unwrap_or_default().to_string(),
                 unit_kind: e.unit_kind.clone(),
@@ -553,16 +556,25 @@ impl Swarms {
     }
 
     /// `seminarPartsTaken(c)`: the parts no unit is to be given: each that is queued, being read or read. One whose unit broke off
-    /// with nothing drafted was not read (B446), and is given again, [`SEMINAR_TRIES`] times in all.
+    /// with nothing drafted was not read (B446), and is given again, [`SEMINAR_TRIES`] times in all. One given up for want of a
+    /// connection is no try, and is given again an hour later (B1404).
     fn seminar_parts_taken(&self, c: &Campaign) -> BTreeSet<String> {
         let log = self.log(&c.id);
         let of = |kind: &'static str| log.iter().filter(move |e| e.kind == kind && e.unit_kind == SEMINAR_READ);
         let empty = |id: &String| self.draft(&c.id, id).is_none_or(|d| d.ops.is_empty());
-        let broke_off = of(kinds::UNIT_ENDED).filter(|e| e.why.starts_with(BROKE_OFF) && e.drafts.iter().all(empty));
-        let broke_off: BTreeSet<&str> = broke_off.map(|e| e.unit.as_str()).collect();
+        let ends = of(kinds::UNIT_ENDED).filter(|e| e.why.starts_with(BROKE_OFF) && e.drafts.iter().all(empty));
+        // Each that broke off, and when it was given up where it was.
+        let broke_off: BTreeMap<&str, Option<i64>> =
+            ends.map(|e| (e.unit.as_str(), failover::gave_up(&e.why).then_some(e.at))).collect();
+        let now = self.now();
+        let read = |unit: &&str| match broke_off.get(unit) {
+            None => true,
+            Some(gave_up) => gave_up.is_some_and(|at| now.wrapping_sub(at) < rests::FAILED_MS),
+        };
+        let tried = |unit: &&&str| broke_off.get(**unit).is_none_or(Option::is_none);
         let mut units: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
         of(kinds::UNIT_QUEUED).for_each(|e| units.entry(&e.target).or_default().push(&e.unit));
-        units.retain(|_, given| given.len() >= SEMINAR_TRIES || given.iter().any(|unit| !broke_off.contains(unit)));
+        units.retain(|_, given| given.iter().filter(tried).count() >= SEMINAR_TRIES || given.iter().any(read));
         units.into_keys().map(str::to_string).collect()
     }
 

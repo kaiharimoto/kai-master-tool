@@ -1,7 +1,7 @@
 # Privacy: what the app does
 
-Written on 23 December 2026 from the code, and watched running; the network read and watched again on 25 December, and once more on 28 December
-for the Kotlin app. It covers that app (desktop 1.3.7, and what 1.3.8 changes, which asks nobody new) and the Rust app that takes its place. "The person" is whoever uses the app. The page people
+Written on 23 December 2026 from the code, and watched running; the network read and watched again on 25 December, and once more on 28 and 29 December
+for the Kotlin app. It covers that app (desktop 1.3.8) and the Rust app that takes its place. "The person" is whoever uses the app. The page people
 read is [site/privacy.html](../../site/privacy.html).
 
 **In short.** The developer runs no server and receives nothing. There are no accounts, adverts, analytics or automatic
@@ -26,7 +26,7 @@ works all the same, with what it has.
 
 **The Kotlin app up to 1.3.6 asks a fifth**: every card's large picture, about 2 GB, from the first minute, before the setup's question about it
 is answered. 1.3.6 was watched doing it. From 1.3.7 it waits for a yes, as the Rust app does. That was watched on 25 December at the commit 1.3.7 is made
-from, run from its source: in a new folder, and in one where 1.3.6 had begun and the setup was still unanswered, no large picture was asked for; 1.3.7's own package, watched on 28 December, asks the same four and nothing else. **Whoever
+from, run from its source: in a new folder, and in one where 1.3.6 had begun and the setup was still unanswered, no large picture was asked for; 1.3.7's and 1.3.8's own packages, watched on 28 and 29 December, ask the same four and nothing else. **Whoever
 pressed *Later* in 1.3.6 and never said yes is not asked again**: 1.3.7 goes on fetching, and Settings turns it off. The Rust app in the old one's place did the same with both folders.
 
 `tools/release/network-watch.py` is that closed network. `rust-release.yml` runs it on the Linux package before anything is published, and stops if the

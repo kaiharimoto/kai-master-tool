@@ -68,7 +68,9 @@ fn write(app: &App, deck: &str, all: &[Proven]) -> Result<(), String> {
 /// The deck's proofs as they are kept, and as they stand to the deck now.
 fn stands(app: &App, deck: &str) -> (Vec<Proven>, Vec<Proven>) {
     let kept = ledger::read(tools::read_file(app, &ledger::path(deck)).as_deref());
-    if !open(app, deck) || kept.is_empty() {
+    // Before the cards are read an alternate printing is not known for its card, so the deck reads as another: marked then, a
+    // number that holds would be stale in its file.
+    if !open(app, deck) || kept.is_empty() || app.builder.cards.cards().is_empty() {
         return (kept.clone(), kept);
     }
     // Only what was worked out with written effects is held to them, and they are many files to read.
@@ -150,7 +152,8 @@ fn question(proof: &Proof, deck: &str, id: String) -> Option<Question> {
 
 /// `recheckGuide(deck)`: the stale numbers of the deck's guide asked again, unless some are being asked already.
 pub(crate) fn again(app: &mut App, deck: &str) {
-    if app.held::<Recheck>().is_some_and(|r| r.0.is_some()) || !open(app, deck) {
+    let no_cards = app.builder.cards.cards().is_empty();
+    if no_cards || app.held::<Recheck>().is_some_and(|r| r.0.is_some()) || !open(app, deck) {
         return;
     }
     let all = ledger::read(tools::read_file(app, &ledger::path(deck)).as_deref());

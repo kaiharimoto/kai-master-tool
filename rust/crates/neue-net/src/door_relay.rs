@@ -624,6 +624,15 @@ mod tests {
 
     #[test]
     fn a_door_that_goes_or_says_nothing_or_nonsense_is_known_for_it() {
+        crate::quick::quick(Duration::from_secs(1), says_nothing);
+
+        let (phone, door) = secure(|mut both| both.sock.write_all(b"HTTP/1.1 502 Oh\r\n\r\n").expect("said"));
+        assert!(Carries::read(&phone, &mut [0; 8], SOON).is_err());
+        door.join().expect("no complaint");
+    }
+
+    /// How long one that says nothing was waited for, asked for a tenth of a second.
+    fn says_nothing() -> Duration {
         let (go, waits) = std::sync::mpsc::channel::<()>();
         let (phone, door) = secure(move |both| {
             waits.recv().expect("told");
@@ -631,14 +640,12 @@ mod tests {
         });
         let began = Instant::now();
         let late = Carries::read(&phone, &mut [0; 8], Duration::from_millis(100)).expect_err("nothing yet");
-        assert!(crate::line::late(&late) && began.elapsed() < Duration::from_secs(1));
+        let took = began.elapsed();
+        assert!(crate::line::late(&late));
         go.send(()).expect("told");
         assert_eq!(Carries::read(&phone, &mut [0; 8], SOON).expect("only gone"), 0);
         door.join().expect("no complaint");
-
-        let (phone, door) = secure(|mut both| both.sock.write_all(b"HTTP/1.1 502 Oh\r\n\r\n").expect("said"));
-        assert!(Carries::read(&phone, &mut [0; 8], SOON).is_err());
-        door.join().expect("no complaint");
+        took
     }
 
     /// Records of any length, as whoever is before the door cuts them.

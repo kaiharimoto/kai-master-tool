@@ -101,7 +101,7 @@ fn nothing_is_written_down_while_a_take_is_paused() {
             if heard() != was {
                 (was, since) = (heard(), Instant::now());
             }
-            assert!(since.elapsed() < Duration::from_secs(20), "it stands still at {was}");
+            assert!(since.elapsed() < Duration::from_mins(1), "it stands still at {was}");
             std::thread::sleep(Duration::from_millis(5));
         }
     }

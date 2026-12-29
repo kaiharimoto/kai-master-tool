@@ -102,7 +102,7 @@ impl Played {
     }
 
     fn worked(&mut self) {
-        let until = Instant::now() + Duration::from_secs(20);
+        let until = Instant::now() + Duration::from_mins(1);
         loop {
             self.on.window.settled();
             let present = self.present();

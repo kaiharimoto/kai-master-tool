@@ -1,6 +1,10 @@
 //! Heavy Swarm over a folder of its own, made-up models and a made-up desk: `SwarmOnPathTest`, `SwarmOffTest` and
 //! `ProviderMixTest` by name; a unit to its Keep; whole campaigns, stopped and cut off. No request leaves this device.
 
+#[path = "../../neue-sound/tests/common/quick.rs"]
+mod quick;
+
+use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, mpsc};
@@ -58,6 +62,7 @@ use neue_core::model::deck::Deck;
 use neue_core::search::card_index::CardIndex;
 use neue_core::stored::generated::{AiConnection, AiPrefs, Route, RoutePrefs};
 use neue_net::live::Stop;
+use quick::quick;
 
 use crew_room::brains::Brains;
 use crew_room::{Room, answered, answers, connection, held, plain, round, until, used};
@@ -1032,6 +1037,29 @@ fn a_draft_is_judged_once_the_cards_are_read() {
     assert!(said.starts_with("Kept by the advisor: line-"), "{said}");
 }
 
+/// A campaign taken up before the cards are read does nothing by them: no cycle, no rating, and no check begun again at every
+/// step on a computer that never gets them. It goes on by itself once they are there.
+#[test]
+fn a_campaign_waits_for_the_cards() {
+    let bed = studies("deck-dawn", another);
+    let read_them = std::mem::take(&mut *held(&bed.desk.cards));
+    bed.brains.book("deck-dawn", vec![Play { check: None, ..a_line("line-1") }]);
+    *held(&bed.desk.refuses) = Some("The app is still reading its cards".into());
+    let steps = Arc::new(AtomicUsize::new(0));
+    let seen = steps.clone();
+    bed.paced(move || {
+        seen.fetch_add(1, Ordering::SeqCst);
+        TICK_MS
+    });
+    let c = bed.swarms.start(("deck-dawn", "", "Lanterns"), None, None).expect("started");
+    comes("it looked often", || steps.load(Ordering::SeqCst) >= 20);
+    let kinds: Vec<String> = bed.swarms.log(&c.id).into_iter().map(|e| e.kind).collect();
+    assert_eq!(kinds, [kinds::MADE], "after 20 steps");
+    *held(&bed.desk.refuses) = None;
+    *held(&bed.desk.cards) = read_them;
+    comes("it goes on", || bed.said(&c, kinds::UNIT_ENDED) > 0);
+}
+
 /// A line's Keep is proved on the stored entry: not proved it is out again and refused; not run, it waits with its decision, and
 /// lands without another word of the advisor's.
 #[test]
@@ -1600,6 +1628,28 @@ fn the_journal_says_how_many_it_does_not_show_and_hides_no_held_one() {
     assert_eq!((decided.all, decided.counts[0].1, decided.counts[2].1), (6, 5, 1));
 }
 
+/// A campaign with a long unit begun, one more of `all`, and how long after the person's Stop nothing of it was left.
+fn stopped_at_work(bed: &Bed, working: &Mutex<bool>, all: &RefCell<Vec<String>>) -> Duration {
+    *held(working) = false;
+    let deck = format!("deck-long-{}", all.borrow().len());
+    bed.brains.book(&deck, Vec::new());
+    let other = bed.swarms.start((&deck, "", "Long"), None, None).expect("started");
+    all.borrow_mut().push(other.id.clone());
+    until("a unit at work", || bed.swarms.view(&other.id).running().any(|u| !u.crew.is_empty()) && *held(working));
+    let began = Instant::now();
+    bed.swarms.stop(&other.id).expect("written");
+    until("none is left", || bed.swarms.is_over() && bed.room.crews.all_working().is_empty());
+    let took = began.elapsed();
+    let size = || bed.files().read(&swarm_paths::log(&other.id)).map(|t| t.len());
+    let then = size();
+    thread::sleep(Duration::from_millis(150));
+    assert_eq!(size(), then, "nothing is written after");
+    // What was at work is queued again with its draft, for a later Go on.
+    let view = bed.swarms.view(&other.id);
+    assert!(view.queued().count() >= 1, "{:?}", view.units);
+    took
+}
+
 /// A whole campaign: a cycle begun, its lanes filled, its units' drafts kept, its two chapters in the guide, and Stop ending
 /// everything within a second with nothing written after.
 #[test]
@@ -1645,21 +1695,9 @@ fn a_campaign_works_and_stop_ends_it_within_a_second() {
     });
     bed.swarms.stop(&c.id).expect("written");
     until("the first is over", || bed.room.crews.all_working().is_empty());
-    *held(&working) = false;
-    bed.brains.book("deck-long", Vec::new());
-    let other = bed.swarms.start(("deck-long", "", "Long"), None, None).expect("started");
-    until("a unit at work", || bed.swarms.view(&other.id).running().any(|u| !u.crew.is_empty()) && *held(&working));
-    let began = Instant::now();
-    bed.swarms.stop(&other.id).expect("written");
-    until("none is left", || bed.swarms.is_over() && bed.room.crews.all_working().is_empty());
-    assert!(began.elapsed() < Duration::from_secs(1), "{:?}", began.elapsed());
-    let size = || bed.files().read(&swarm_paths::log(&other.id)).map(|t| t.len());
-    let then = size();
-    thread::sleep(Duration::from_millis(150));
-    assert_eq!(size(), then, "nothing is written after");
-    // What was at work is queued again with its draft, for a later Go on.
-    let view = bed.swarms.view(&other.id);
-    assert!(view.queued().count() >= 1, "{:?}", view.units);
+    let all = RefCell::new(vec![c.id.clone()]);
+    quick(Duration::from_secs(1), || stopped_at_work(&bed, &working, &all));
+    let all = all.into_inner();
 
     // Forty days on, the units that really ran are cleared, each with the line kept of it (B814).
     bed.again();
@@ -1683,7 +1721,7 @@ fn a_campaign_works_and_stop_ends_it_within_a_second() {
     // The unit that was at work when its campaign was stopped left its draft open, as one that waits: its crew stays with it.
     let waits = |of: &str| ![draft::KEPT, draft::UNDONE, draft::REFUSED].contains(&of);
     let mut stays: Vec<String> = Vec::new();
-    for id in [&c.id, &other.id] {
+    for id in &all {
         let open: Vec<String> = bed.swarms.drafts(id).into_iter().filter(|d| waits(&d.state)).map(|d| d.unit).collect();
         let crews = bed.swarms.log(id).into_iter().filter(|e| !e.crew.is_empty() && open.contains(&e.unit));
         stays.extend(crews.map(|e| e.crew));
@@ -1698,7 +1736,7 @@ fn a_campaign_works_and_stop_ends_it_within_a_second() {
     );
     assert!(done.crews > 0, "{ran:?}");
     // Refused by the person, it waits no more; and thirty days after that its crew goes too.
-    for id in [&c.id, &other.id] {
+    for id in &all {
         for d in bed.swarms.drafts(id).into_iter().filter(|d| waits(&d.state)) {
             bed.put(&Draft { state: REFUSED.into(), ..d });
         }
@@ -1991,6 +2029,75 @@ fn a_unit_every_connection_refused_is_not_tried_round_and_round() {
     assert_eq!(over.len(), all, "none is handed over by one connection twice");
 }
 
+/// Units that one connection refused and that wait for the other, which is out, hold no lane of what the first can do. That they
+/// wait, and why, is in the log once. Where only the person can bring the other back they are given up, in words (B1404).
+#[test]
+fn what_waits_for_one_that_is_out_leaves_room_for_the_rest() {
+    for (deck, says, lasts) in [
+        ("deck-waits-limit", "HTTP 429: too many requests", false),
+        ("deck-waits-key", "HTTP 401: the key was refused", true),
+    ] {
+        let bed = bed();
+        let c = bed.campaign(deck);
+        bed.brains.book(&c.deck, Vec::new());
+        bed.prefs(|p| p.connections = vec![connection("c-made"), connection("c-two")]);
+        let (time, first, second) = (bed.room.time.clone(), AtomicUsize::new(0), AtomicUsize::new(0));
+        bed.room.mind(move |to, request, _| {
+            let fails = |message: &str, auth| {
+                vec![BackendEvent::Failed { message: message.to_string(), auth, retryable: false }]
+            };
+            if request.tools.iter().any(|t| t.name == plan_admit::TOOL) {
+                return all_minds(request);
+            }
+            if to.id == "c-made" {
+                // Four units it will not do; any other it does.
+                let refuses = first.fetch_add(1, Ordering::SeqCst) < 4;
+                return if refuses { fails("HTTP 404: model not found", false) } else { all_minds(request) };
+            }
+            // By the time it is out the first answers again: a limit is asked of twice, and has stood past its patience the second time.
+            if second.fetch_add(1, Ordering::SeqCst) == if lasts { 3 } else { 4 } {
+                on(&time, 25 * MINUTE);
+            }
+            fails(says, lasts)
+        });
+        *held(&bed.room.time.0) = Some(EVENING);
+        *held(&bed.desk.night) = Some(bed.room.time.clone());
+        bed.swarms.go_on(&c.id).expect("written");
+        let log = || bed.swarms.log(&c.id);
+        let refused = || -> Vec<String> {
+            let of = |e: &CampaignEntry| e.kind == kinds::HANDOVER && e.connection == "c-made";
+            log().into_iter().filter(of).map(|e| e.unit).collect()
+        };
+        until("another is done", || {
+            let refused = refused();
+            refused.len() == 4 && log().iter().any(|e| e.why == "done" && !refused.contains(&e.unit))
+        });
+        let gave_up = || -> Vec<String> {
+            let of = |e: &CampaignEntry| e.kind == kinds::UNIT_ENDED && refused().contains(&e.unit);
+            log().into_iter().filter(of).map(|e| e.why).collect()
+        };
+        if lasts {
+            until("they are given up", || gave_up().len() == 4);
+            let words =
+                |why: &String| why.starts_with("failed: no connection can do it now. ") && why.contains("key was");
+            assert!(gave_up().iter().all(words), "{:?}", gave_up());
+        } else {
+            let said = |log: Vec<CampaignEntry>| {
+                log.into_iter().filter(|e| e.why.starts_with("units wait for a connection that is out: ")).count()
+            };
+            until("it is said", || said(log()) > 0);
+            thread::sleep(Duration::from_millis(300));
+            let mut lines: Vec<String> = log().into_iter().filter(|e| e.kind == kinds::BOARD).map(|e| e.why).collect();
+            let all = lines.len();
+            lines.sort();
+            lines.dedup();
+            assert_eq!(lines.len(), all, "none is said twice");
+            assert_eq!(gave_up(), Vec::<String>::new());
+        }
+        bed.swarms.stop(&c.id).expect("written");
+    }
+}
+
 /// In quiet hours no model is asked, and the switch ends every loop with its state kept.
 #[test]
 fn quiet_hours_ask_nobody_and_the_switch_keeps_the_state() {
@@ -2270,6 +2377,27 @@ impl Bed {
                 thread::sleep(Duration::from_millis(1));
             }
             hours()
+        }));
+    }
+
+    /// The night goes on by a tick at each rest, and never before what the loop last began is at work: on a computer that is slow to
+    /// begin a thread its hours would else go by with nothing done in them. Set again for an app that is opened again.
+    fn in_step(&self) {
+        let swarms = self.swarms.clone();
+        *held(&self.desk.pace) = Some(Arc::new(move || {
+            let began = Instant::now();
+            // The last word on each unit: begun, and by nobody yet.
+            let starts = || {
+                let mut last = std::collections::BTreeMap::new();
+                for e in swarms.all_campaigns().iter().flat_map(|c| swarms.log(&c.id)).filter(|e| !e.unit.is_empty()) {
+                    last.insert(e.unit, e.kind == kinds::UNIT_BEGAN && e.crew.is_empty());
+                }
+                last.into_values().any(|it| it)
+            };
+            while starts() && began.elapsed() < Duration::from_secs(20) {
+                thread::sleep(Duration::from_millis(1));
+            }
+            TICK_MS
         }));
     }
 
@@ -2612,12 +2740,16 @@ fn a_seminar_written_out_part_way_waits_until_it_is_whole() {
 #[test]
 fn a_seminars_part_whose_unit_broke_off_is_given_again() {
     let failed = "failed: it broke off";
-    let ways: [(&[&str], bool, bool); 5] = [
+    let nobody = "failed: no connection can do it now. Tin refused it; Zinc, its key was refused";
+    let ways: [(&[&str], bool, bool); 7] = [
         (&[failed], false, true),
         (&["done"], false, false),
         (&[failed, failed], false, true),
         (&[failed, failed, failed], false, false),
         (&[failed], true, false),
+        // Given up for want of a connection: it was not read, however often.
+        (&[nobody, nobody, nobody], false, true),
+        (&[nobody, failed, failed, failed], false, false),
     ];
     for (ends, drafted, again) in ways {
         let bed = bed();
@@ -2642,12 +2774,81 @@ fn a_seminars_part_whose_unit_broke_off_is_given_again() {
             log(kinds::UNIT_ENDED, &unit, "", why, if drafted { vec!["d1".into()] } else { Vec::new() });
         }
         bed.room.mind(|_, _, _| vec![answers("Nothing to draft.")]);
+        // Long after them.
+        *held(&bed.room.time.0) = Some(EVENING);
+        *held(&bed.desk.night) = Some(bed.room.time.clone());
         bed.swarms.restore();
         let new = |e: &CampaignEntry| e.kind == kinds::UNIT_QUEUED && !e.unit.starts_with("old-");
         until("a unit", || bed.swarms.log(&c.id).iter().any(new));
         bed.swarms.stop(&c.id).expect("written");
         let first = bed.swarms.log(&c.id).into_iter().find(new).expect("a unit");
         assert_eq!(first.unit_kind == SEMINAR_READ, again, "{ends:?}, drafted {drafted}: {first:?}");
+    }
+}
+
+/// A seminar's part no connection could take rests an hour before it is given again, or it would hold what answers from the rest.
+#[test]
+fn a_seminars_part_given_up_is_given_again_an_hour_later() {
+    let why = "failed: no connection can do it now. Tin refused it; Zinc, its key was refused";
+    for (ago, again) in [(59, false), (61, true)] {
+        let bed = bed();
+        let c = bed.campaign("deck-hour");
+        bed.brains.book(&c.deck, Vec::new());
+        let path = neue_core::ai::seminar::seminar::path(&c.deck, "s-1");
+        let text = r#"{"id":"s-1","deckId":"deck-hour","startedAt":5,"transcription":{"state":"done"},"speech":[{"from":1000,"to":4000,"text":"open with the made-up lantern"}]}"#;
+        bed.files().write(&path, Some(text)).expect("kept");
+        let at = EVENING - ago * MINUTE;
+        let of = |n, kind| CampaignEntry { unit: "old".into(), unit_kind: SEMINAR_READ.into(), ..line(n, at, kind) };
+        bed.log(&c.id, &CampaignEntry { target: "s-1#0".into(), ..of(2, kinds::UNIT_QUEUED) });
+        bed.log(&c.id, &CampaignEntry { why: why.into(), ..of(3, kinds::UNIT_ENDED) });
+        bed.room.mind(|_, _, _| vec![answers("Nothing to draft.")]);
+        *held(&bed.room.time.0) = Some(EVENING);
+        *held(&bed.desk.night) = Some(bed.room.time.clone());
+        bed.swarms.restore();
+        let new = |e: &CampaignEntry| e.kind == kinds::UNIT_QUEUED && e.unit != "old";
+        until("a unit", || bed.swarms.log(&c.id).iter().any(new));
+        bed.swarms.stop(&c.id).expect("written");
+        let first = bed.swarms.log(&c.id).into_iter().find(new).expect("a unit");
+        assert_eq!(first.unit_kind == SEMINAR_READ, again, "{ago}: {first:?}");
+    }
+}
+
+/// One connection refuses what every unit asks, the other's key is refused: the person is told, once, and the campaign goes on.
+#[test]
+fn a_night_that_stands_still_tells_the_person_once() {
+    for (says, auth, told) in [("HTTP 401: the key was refused", true, 1), ("HTTP 429: too many requests", false, 0)] {
+        let bed = bed();
+        let c = bed.campaign("deck-stands");
+        bed.brains.book(&c.deck, Vec::new());
+        bed.prefs(|p| p.connections = vec![connection("c-made"), connection("c-two")]);
+        let (time, second) = (bed.room.time.clone(), AtomicUsize::new(0));
+        bed.room.mind(move |to, request, _| {
+            if request.tools.iter().any(|t| t.name == plan_admit::TOOL) {
+                return all_minds(request);
+            }
+            let (message, auth) = if to.id == "c-made" { ("HTTP 404: model not found", false) } else { (says, auth) };
+            if to.id != "c-made" && !auth && second.fetch_add(1, Ordering::SeqCst) == 4 {
+                on(&time, 25 * MINUTE);
+            }
+            vec![BackendEvent::Failed { message: message.to_string(), auth, retryable: false }]
+        });
+        *held(&bed.room.time.0) = Some(EVENING);
+        *held(&bed.desk.night) = Some(bed.room.time.clone());
+        bed.swarms.go_on(&c.id).expect("written");
+        let waits = |e: &CampaignEntry| {
+            e.why.starts_with("units wait for a connection that is out: ") && (!auth || e.why.contains("; "))
+        };
+        until("it is said", || bed.swarms.log(&c.id).iter().any(waits));
+        thread::sleep(Duration::from_millis(400));
+        let notes: Vec<String> = held(&bed.desk.told).iter().filter(|w| w.contains("stands still")).cloned().collect();
+        assert_eq!(notes.len(), told, "{notes:?}");
+        assert!(
+            notes
+                .iter()
+                .all(|w| w.contains("it refused what a unit asks of it; ") && w.contains("its key was refused"))
+        );
+        assert_eq!(bed.swarms.view(&c.id).state, RUNNING);
+        bed.swarms.stop(&c.id).expect("written");
     }
 }
 
@@ -3221,6 +3422,7 @@ fn a_night(says: fn() -> BackendEvent) {
             *next += 1;
             Play { title: format!("Hold lantern {next}"), ..principle(&format!("principle-{next}")) }
         });
+        bed.in_step();
     };
     hands(&bed);
     let (time, slept) = (bed.room.time.clone(), Mutex::new(0));
@@ -3568,4 +3770,88 @@ fn a_planner_with_nothing_left_is_passed_over_for_the_next() {
         bed.swarms.log(&c.id).into_iter().filter(|e| e.kind == kinds::BOARD).map(|e| e.why).collect();
     assert!(whys.iter().any(|w| w.starts_with("no plan this cycle")), "{whys:?}");
     assert_eq!(bed.said(&c, kinds::PLANNED), 0);
+}
+
+/// One unit that a connection would not do waits for the other, which is out: the first goes on with the next, though both are of one
+/// part, the only one a deck with no field has (B1404).
+#[test]
+fn one_that_waits_does_not_stand_the_night_still() {
+    let bed = bed();
+    let c = bed.campaign("deck-still");
+    bed.brains.book(&c.deck, Vec::new());
+    bed.prefs(|p| p.connections = vec![connection("c-made"), connection("c-two")]);
+    for (n, kind, connection, why) in [
+        (2, kinds::UNIT_QUEUED, "", ""),
+        (3, kinds::UNIT_BEGAN, "", ""),
+        (4, kinds::HANDOVER, "c-made", "it refused what a unit asks of it: HTTP 404"),
+        (5, kinds::REQUEUED, "", ""),
+    ] {
+        let of = CampaignEntry {
+            unit: "u1".into(),
+            unit_kind: STUDY_LINE.into(),
+            part: "lines".into(),
+            draft: "u1".into(),
+            connection: connection.into(),
+            why: why.into(),
+            ..line(n, 1, kind)
+        };
+        bed.log(&c.id, &of);
+    }
+    let (time, second) = (bed.room.time.clone(), AtomicUsize::new(0));
+    bed.room.mind(move |to, request, stop| {
+        if request.tools.iter().any(|t| t.name == plan_admit::TOOL) {
+            return all_minds(request);
+        }
+        if to.id == "c-made" {
+            // At work for as long as this looks.
+            let _ = stop.wait(Duration::from_mins(3));
+            return Vec::new();
+        }
+        // Well after the step that began it, on a busy computer too: back within it, its lane is another's and it is not asked again.
+        thread::sleep(Duration::from_secs(1));
+        if second.fetch_add(1, Ordering::SeqCst) > 0 {
+            on(&time, 25 * MINUTE);
+        }
+        let message = "HTTP 429: too many requests".to_string();
+        vec![BackendEvent::Failed { message, auth: false, retryable: false }]
+    });
+    *held(&bed.room.time.0) = Some(EVENING);
+    *held(&bed.desk.night) = Some(bed.room.time.clone());
+    // A step a tenth of a second, never one before what the last began is at work: it would begin more than there are lanes.
+    let (swarms, night) = (bed.swarms.clone(), c.id.clone());
+    *held(&bed.desk.pace) = Some(Arc::new(move || {
+        thread::sleep(Duration::from_millis(100));
+        let began = Instant::now();
+        while began.elapsed() < Duration::from_secs(20) {
+            // The last word on each unit: begun, and by nobody yet.
+            let last: std::collections::BTreeMap<String, CampaignEntry> =
+                swarms.log(&night).into_iter().filter(|e| !e.unit.is_empty()).map(|e| (e.unit.clone(), e)).collect();
+            if !last.values().any(|e| e.kind == kinds::UNIT_BEGAN && e.crew.is_empty()) {
+                break;
+            }
+            thread::sleep(Duration::from_millis(5));
+        }
+        TICK_MS
+    }));
+    bed.swarms.restore();
+    let log = || bed.swarms.log(&c.id);
+    let out =
+        |e: &CampaignEntry| e.kind == kinds::BOARD && e.why.starts_with("units wait for a connection that is out: ");
+    until("the other is out", || log().iter().any(out));
+    let from = log().iter().find(|e| out(e)).expect("said").n;
+    let began = Instant::now();
+    while began.elapsed() < Duration::from_secs(4)
+        && !log().iter().any(|e| e.n > from && e.kind == kinds::UNIT_BEGAN && e.unit != "u1" && e.crew.is_empty())
+    {
+        thread::sleep(Duration::from_millis(20));
+    }
+    let after: Vec<String> = log()
+        .iter()
+        .map(|e| {
+            format!("{} {} {} {} {}", e.n, e.kind, e.unit, e.connection, e.why.chars().take(90).collect::<String>())
+        })
+        .collect();
+    let went = log().iter().any(|e| e.n > from && e.kind == kinds::UNIT_BEGAN && e.unit != "u1" && e.crew.is_empty());
+    bed.swarms.stop(&c.id).expect("written");
+    assert!(went, "{after:#?}");
 }
