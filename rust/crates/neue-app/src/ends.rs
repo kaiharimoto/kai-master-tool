@@ -23,9 +23,9 @@ mod tests {
 
     use neue_host::last::Last;
     use neue_host::log::Log;
-    use neue_kit::fonts::{Fonts, MONO};
-    use neue_kit::text::{self, Raster};
-    use neue_kit::tokens::TypeRole;
+    use neue_kit::fonts::Fonts;
+    use neue_kit::kit::{Kit, Role};
+    use neue_kit::tokens::{Look, tokens};
     use neue_profile::DataRoot;
 
     use crate::crashes;
@@ -39,24 +39,18 @@ mod tests {
         let (says, hears) = std::sync::mpsc::channel();
         for thread in 0..THREADS {
             let says = says.clone();
-            std::thread::spawn(move || {
-                let fonts = Fonts::new().expect("the fonts");
-                let role = TypeRole {
-                    font: MONO.to_string(),
-                    weight: 400,
-                    size: 14.0,
-                    line_height: 20.0,
-                    letter_spacing_thousandths_of_em: 0.0,
-                };
+            let lays_out = move || {
+                let kit = Kit::new(Fonts::new().expect("the fonts"), *tokens().colors(Look::Light, false), 1.0);
                 for n in 0_u64.. {
                     // Never the same words twice: those laid out already are remembered.
                     let words = format!("Lantern {thread} of {n}, and {} more", n.wrapping_mul(7919));
-                    let _ = text::words(&fonts, &role, skia_safe::Color::BLACK, 1.0, Raster::compose(), &words);
+                    let _ = kit.width_of(&words, Role::Text);
                     if n == 20 {
                         let _ = says.send(());
                     }
                 }
-            });
+            };
+            std::thread::Builder::new().name("words".into()).spawn(lays_out).expect("a thread");
         }
         (0..THREADS).for_each(|_| hears.recv().expect("it is at it"));
     }
