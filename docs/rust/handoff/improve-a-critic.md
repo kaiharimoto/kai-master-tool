@@ -706,4 +706,7 @@ B1404's lanes, second round (`f30dd63cc3`, `3fb4a4598e`): both musts are mended 
 line it added: a unit given up counts for nothing in its part's rest, though it may have worked and been paid for. `swarm-waits-tests-2.patch`
 beside this note, two commits over `1c8f785eda`, has the test, and steadies `one_that_waits_does_not_stand_the_night_still`.
 
-Expected: that line, taken out, by its hash.
+B1404's lanes, third round: **yes** for the whole chain `fde16441ce..309cbe1504`. The part rests again. Run at `309cbe1504`: Rust `--test swarm`
+83, all 407 parity lanes, and the lane red with the old fault put back; Kotlin's three swarm suites 21, and `ParityFixturesTest`.
+
+Expected: improve-a's commit on `playbook_check` while no cards are read.
