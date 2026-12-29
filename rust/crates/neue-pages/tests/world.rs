@@ -458,7 +458,7 @@ fn begun(w: &mut Window) {
     let given_up = Instant::now() + Duration::from_mins(3);
     while !says(w, LineKind::Out, "begun") {
         assert!(Instant::now() < given_up, "it never began");
-        world(w, |x, app| x.hear(app));
+        world(w, Worlds::hear);
         std::thread::sleep(Duration::from_millis(3));
     }
 }
