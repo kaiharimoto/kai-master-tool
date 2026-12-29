@@ -217,6 +217,8 @@ impl Swarms {
     /// `launchUnit(scope, c, u)`: on the first step of the order that answers, marked running at once, so that the next step does
     /// not start it twice; where none does it stays queued.
     fn launch<'s>(&self, scope: &'s Scope<'s, '_>, c: &Campaign, u: &UnitView, stop: &Stop) -> Result<(), String> {
+        // Counted before anything is looked at: Ai turned off from here on is found (B1407).
+        let since = self.0.crews.stops();
         if !self.may_step(c) {
             return Ok(());
         }
@@ -243,7 +245,6 @@ impl Swarms {
         let Some(on) = all.iter().find(|c| c.id == conn.id).map(|on| pinned(on.clone(), &step.model)) else {
             return Ok(());
         };
-        let since = self.0.crews.stops();
         self.append(
             &c.id,
             CampaignEntry {
