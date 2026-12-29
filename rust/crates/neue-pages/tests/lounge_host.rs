@@ -319,6 +319,35 @@ fn something(seat: i32, view: &Update, n: u64) -> DuelAction {
     }
 }
 
+/// A table is its own room's: whoever is in the lobby, in another room or has left is sent nothing of its cards, not even as a watcher
+/// would be; and whoever comes in is.
+#[test]
+fn a_table_is_sent_to_its_own_room_alone() {
+    let mut l = Lounge::new();
+    let decks = l.table();
+    let (lobby, elsewhere) = (30, 31);
+    l.joins(lobby, "Passer");
+    l.joins(elsewhere, "Other");
+    l.say(elsewhere, &LoungeWire::Create(Create { name: "Another".into() }));
+    l.deals(&decks);
+    l.opens();
+    l.say(LEE, &LoungeWire::Enter(Enter { room: None }));
+    let others = [lobby, elsewhere, LEE];
+    // What was sent before Lee left, their own as a watcher.
+    l.took(LEE);
+    l.does(ASH, vec![life(0, 7000)]);
+    l.does(MIRA, vec![DuelAction::Chat(Chats { seat: 1, text: "well played".into() })]);
+    assert!(l.took(KIM).into_iter().any(|wire| update(wire).is_some()), "a watcher is");
+    for who in others {
+        let heard = l.took(who);
+        assert!(!heard.iter().any(|wire| matches!(wire, LoungeWire::Table(_))), "{who}: {heard:?}");
+        assert!(heard.iter().all(|wire| numbers(wire).is_empty()), "{who}");
+    }
+    let room = l.host.lounge.rooms.iter().find(|r| r.name == "Locals").expect("the room").id.clone();
+    l.say(lobby, &LoungeWire::Enter(Enter { room: Some(room) }));
+    assert_eq!(l.last(lobby, update).view.seats[0].lp, 7000);
+}
+
 #[test]
 fn nobody_is_sent_a_card_they_have_not_seen() {
     let rounds = [(1, false), (2, true), (3, true), (4, true)];
