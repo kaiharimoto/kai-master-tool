@@ -60,6 +60,10 @@ type Said = Result<Answer, String>;
 /// `Swarms.ORPHAN`: a Heavy Swarm crew with no unit at work here.
 const ORPHAN: &str = "This Heavy Swarm unit's campaign is not running here: nothing is written.";
 
+/// What a check hears while the app has not read its cards: nothing was run, and nothing is changed.
+pub(crate) const NO_CARDS: &str =
+    "The app is still reading its cards, so nothing can be checked by them: try again in a moment.";
+
 pub(crate) const DECK_MOVED: &str = "The deck changed while they ran: nothing was kept \u{2014} check them again.";
 
 impl Group for Learn {
@@ -679,6 +683,10 @@ pub(crate) fn lines(
     asked: Vec<String>,
     unit: Unit<'_>,
 ) -> Result<Result<Lines, String>, String> {
+    // No line can be followed without them, and one that was proven would lose its check for it.
+    if app.builder.cards.cards().is_empty() {
+        return Ok(Err(NO_CARDS.into()));
+    }
     let Some(book) = kept(app, deck) else { return Ok(Err(UNREADABLE.into())) };
     let book = unit.map_or_else(|| book.clone(), |unit| unit.overlay(&book));
     if let Some(does) = app.held::<Mappers>().and_then(Mappers::at_work) {

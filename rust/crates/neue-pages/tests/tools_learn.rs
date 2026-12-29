@@ -1099,3 +1099,54 @@ fn a_unit_means_its_own_deck_with_another_open() {
     assert!(!wrote.is_error, "{}", wrote.content);
     assert_eq!(*unit.0.lock().expect("held"), ["drafted Hold the lantern"]);
 }
+
+/// A line proven on its deck keeps its proof while the app has not read its cards, for no line can be followed without them.
+#[test]
+fn before_the_cards_are_read_a_check_takes_no_proof_away() {
+    let mut w = Window::bare(Form::Desk, (1280, 800), 1.0);
+    neue_pages::library::save_builder(&mut w.hands.app).expect("the deck is kept");
+    let app = &w.hands.app;
+    let (deck, list) = (app.builder.deck_id.clone().expect("a deck"), &app.builder.deck);
+    let name = app.builder.cards.by_id(*list.main.first().expect("a card")).expect("it").name.clone();
+    let line = serde_json::json!({
+        "id": "line-1", "kind": "LINE", "title": "A line", "body": "It opens.", "needs": [name], "endBoard": name,
+        "steps": [{ "card": name, "action": "Normal Summon it" }],
+    });
+    let read = |entry: &serde_json::Value| {
+        let text = serde_json::json!({ "deckId": deck, "entries": [entry], "next": 2 }).to_string();
+        playbook::read(Some(&text), &deck).expect("it reads")
+    };
+    let of = |id: CardId| app.builder.cards.by_id(id);
+    let mut proven = line.clone();
+    proven["check"] = serde_json::json!({
+        "tool": "engine", "at": 5, "entry": playbook::line_print(read(&line).entry("line-1").expect("it")),
+        "deck": neue_core::ai::evidence::ledger::fingerprint(list, Some(&of)),
+    });
+    let book = read(&proven);
+    assert!(book.entry("line-1").expect("it").check.is_some());
+    put(&w, &format!("ai/playbooks/{deck}.json"), &playbook::write(&book).expect("written"));
+    w.hands.app.builder.cards = std::sync::Arc::default();
+    let said = asked(&mut w, "playbook_check", r#"{"ids":["line-1"]}"#);
+    let now = w.hands.app.folder.clone().expect("a folder").read(&format!("ai/playbooks/{deck}.json")).expect("it");
+    let now = playbook::read(Some(&String::from_utf8(now).expect("text")), &deck).expect("it reads");
+    assert!(now.entry("line-1").expect("it").check.is_some(), "{}", said.content);
+}
+
+/// `ChecksBeforeCardsTest.aBrainsRecordsStay`.
+#[test]
+fn before_the_cards_are_read_a_brains_records_stay() {
+    let mut w = Window::bare(Form::Desk, (1280, 800), 1.0);
+    neue_pages::library::save_builder(&mut w.hands.app).expect("the deck is kept");
+    let deck = w.hands.app.builder.deck_id.clone().expect("a deck");
+    let card = r#"{"id":"card-1","kind":"CARD","title":"A card","body":"It opens.","cards":["Lantern Fox"]}"#;
+    put(&w, &format!("ai/playbooks/{deck}.json"), &format!(r#"{{"deckId":"{deck}","entries":[{card}],"next":2}}"#));
+    let path = format!("ai/{}", neue_core::ai::brain::brain_checks::path(&deck));
+    let had = r#"[{"item":"p:card-1","kind":"card","print":"x","state":"shown","why":"held","at":5}]"#;
+    put(&w, &path, had);
+    w.hands.app.builder.cards = Arc::default();
+    let said = asked(&mut w, "brain_check", r#"{"ids":["p:card-1"]}"#);
+    let now = w.hands.app.folder.clone().expect("a folder").read(&path).expect("it");
+    assert_eq!(String::from_utf8(now).expect("text"), had);
+    let why = "The app is still reading its cards, so nothing can be checked by them: try again in a moment.";
+    assert_eq!((said.content.as_str(), said.is_error), (why, true));
+}

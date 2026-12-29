@@ -91,6 +91,10 @@ impl sleep::Home for Brains {
         brain_work::measure(&self.wishes, deck, stale)
     }
 
+    fn has_cards(&self) -> bool {
+        !brain_work::cards(&self.wishes).cards().is_empty()
+    }
+
     fn learning(&self, deck: &str) -> Option<Learning> {
         if self.learns.studies_on(deck) {
             return Some(Learning::Course);

@@ -32,6 +32,7 @@ use neue_core::ai::{operator_words, tool_tiers};
 use neue_core::json::{self, Element, Object};
 
 use neue_core::kotlinx;
+use neue_core::search::card_index::CardIndex;
 use neue_core::stored::generated::AiConnection;
 use neue_host::{Host, builder};
 use neue_kit::fonts::Fonts;
@@ -51,6 +52,7 @@ use neue_store::secrets::Secrets;
 
 use super::Runs;
 use crate::desk_crews::AtDesk;
+use crate::table_tests::cards;
 use crate::talk;
 
 /// The connection's key, planted: it is in none of what is kept, said or told of the rest.
@@ -1140,6 +1142,9 @@ fn both_windows_have_ai_answer_wherever_there_is_a_folder() {
 fn a_sleep_stopped_before_its_thread_began_asks_nothing() {
     for stopped in [true, false] {
         let (mut room, asked) = Room::new(|_| Says::Words("So."));
+        // No sleep is made while the app has no cards.
+        room.host.app.builder.renew_pool(CardIndex::build(cards()));
+        room.host.dispatch(Input::Tick);
         let entry = |n: i32, title: &str| {
             format!(
                 r#"{{"id":"principle-{n}","kind":"PRINCIPLE","title":"{title}","cards":["Made-up Lantern"],"updatedAt":{n}}}"#
