@@ -5,16 +5,16 @@
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use neue_core::ai::ai_tools;
 use neue_core::ai::chat::{AiSession, ChatTurn, Role};
 use neue_core::ai::crew::crew_carry_on::{self as core, Ended, Memo, Next};
 use neue_core::ai::crew::crew_review::{KEPT, UNDONE};
-use neue_core::ai::crew::run_profile::RunProfile;
+use neue_core::ai::crew::run_profile::{NONE, RunProfile};
 use neue_core::ai::crew::schedules;
 use neue_core::ai::operator_words;
-use neue_core::ai::tool_tiers::{self, ToolTier};
+use neue_core::ai::tool_tiers::{self, OFF, ToolTier};
 use neue_core::kotlin;
 
 use super::running::{Crews, Panel, held, kind};
@@ -40,12 +40,17 @@ const UNSENT: &str = "the supervisor's cue could not be sent";
 /// How often a turn of Claude's that nobody answers is waited for.
 const CLAUDES_TURN: i32 = 10;
 
+/// Each look's own number.
+static LOOKS: AtomicU64 = AtomicU64::new(1);
+
 /// What is done once a root is idle.
 enum Then {
     /// It is cued with these words, and the cue counted so.
     Cue(String, Memo),
     /// What it was cut off in is gone on with.
     Resume,
+    /// Its provider, on this connection, had time to come back: cued, and the cue not counted.
+    Waited(Option<String>),
     /// Its run is over, given up on (why) or not, for this reason: words that waited for its answer's end were not sent after all.
     Over(Option<String>, String),
 }
@@ -60,6 +65,8 @@ pub struct Answered {
     pub stopped: bool,
     /// It ended in an error.
     pub failed: bool,
+    /// The error is one that passes by itself: the provider busy, limited or out of reach.
+    pub passes: bool,
     /// Words of the person's wait for its end, and are answered next.
     pub waits: bool,
 }
@@ -87,9 +94,11 @@ impl Crews {
         }
     }
 
-    /// The root of `conversation` begins an answer, before its thread does: a look still to come lets go (B1301).
+    /// The root of `conversation` begins an answer, before its thread does: a look still to come lets go (`letsLook`,
+    /// B1301).
     pub fn root_begins(&self, conversation: &str) {
         held(&self.0.looks).remove(conversation);
+        held(&self.0.waits).remove(conversation);
     }
 
     /// None when the supervisor cued the root to carry on; else why the crew's run ends, which its log keeps.
@@ -100,15 +109,37 @@ impl Crews {
         if !how.failed && app.panel_is(conversation) == Panel::Elsewhere {
             return Some("its conversation was no longer the one in the panel".to_string());
         }
-        let parts = self.profile_of(conversation).map(|profile| profile.sanitised().parts).unwrap_or_default();
+        let profile = self.profile_of(conversation).map(|profile| profile.sanitised()).unwrap_or_default();
+        let writes = profile.tiers.write != OFF;
+        // One started for a question, that only looks, is over with its answer, as a lesson's own is: only a night's goes on.
+        let may = (writes, profile.budget.kind != NONE && (writes || !profile.asks_near_end()));
         let ended = Ended {
             out_of_steps: how.out_of_steps,
             budget_left: !crew.is_over() && crew.limited().is_none(),
             stopped: how.stopped,
             failed: how.failed,
         };
+        let unattended = |profile: &RunProfile| core::waits_out(profile, how.passes, how.stopped, ended.budget_left);
+        if how.failed && self.profile_of(conversation).as_ref().is_some_and(unattended) {
+            let in_row = {
+                let mut waits = held(&self.0.waits_in_row);
+                let own = waits.entry(conversation.to_string()).or_default();
+                *own += 1;
+                *own
+            };
+            if in_row > self.0.waits_most.load(Ordering::Relaxed) {
+                return Some(self.ends(conversation, Some(core::SILENT.to_string()), core::SILENT.to_string()));
+            }
+            let time = *held(&self.0.waits_for);
+            app.event(&format!(
+                "crew {conversation}: its provider is busy or out of reach; the root is cued again in {} minutes (wait {in_row})",
+                time.as_secs() / 60
+            ));
+            let unbegun = self.waits_for_it(conversation, session.connection.clone(), time);
+            return unbegun.then(|| core::FAILED.to_string());
+        }
         let memo = held(&self.0.memos).get(conversation).copied().unwrap_or_default();
-        match core::next(&parts, &app.plan(conversation), ended, self.work_done(session), memo) {
+        match core::next(&profile.parts, &app.plan(conversation), ended, self.work_done(session), memo, may) {
             // Done, or given up on: what the person wrote meanwhile is still this run's to answer, and at that answer's end it is asked
             // again, by the same count of cues (B1302).
             Next::End { why, reason } if how.waits && (why.is_some() || reason == core::DONE) => {
@@ -134,7 +165,6 @@ impl Crews {
     /// at as it ends, and this look lets go (B1301). A summary under way is waited for, and so is the answer to a turn of Claude's
     /// just written. Whether it could not be begun.
     fn looks(&self, conversation: &str, then: Then) -> bool {
-        static LOOKS: AtomicU64 = AtomicU64::new(1);
         let look = LOOKS.fetch_add(1, Ordering::Relaxed);
         held(&self.0.looks).insert(conversation.to_string(), look);
         let (crews, to) = (self.clone(), conversation.to_string());
@@ -157,6 +187,69 @@ impl Crews {
         thread::Builder::new().name("neue-crew-cue".into()).spawn(looks).is_err()
     }
 
+    /// `waitsOut(conversation, …)`: its root cued again once its provider had `time` to come back, and its conversation is in the
+    /// panel, for a wait is long and another may be opened meanwhile. What the person writes there is answered at once, and that
+    /// answer's end decides anew. Over before that at a stop, where its budget is spent, and where its connection `on` is gone.
+    /// Whether the wait could not be begun.
+    fn waits_for_it(&self, conversation: &str, on: Option<String>, time: Duration) -> bool {
+        let until = self.now().saturating_add(i64::try_from(time.as_millis()).unwrap_or(i64::MAX));
+        let look = LOOKS.fetch_add(1, Ordering::Relaxed);
+        held(&self.0.looks).insert(conversation.to_string(), look);
+        held(&self.0.waits).insert(conversation.to_string(), until);
+        self.0.app.changed();
+        let (crews, to) = (self.clone(), conversation.to_string());
+        let waits = move || {
+            let (begun, step) = (Instant::now(), CUE_DELAY.min(*held(&crews.0.waits_for)));
+            loop {
+                thread::sleep(step);
+                if !crews.still_looks(&to, look) {
+                    return;
+                }
+                let gone = on.as_ref().is_some_and(|on| crews.0.app.prefs().connections.iter().all(|c| c.id != *on));
+                if gone {
+                    return crews.root_done(&to, Some(core::UNREACHED));
+                }
+                if crews.budgeted(&to).is_none_or(|crew| crew.limited().is_some()) {
+                    return crews.root_done(&to, Some(core::SPENT));
+                }
+                let due = begun.elapsed() >= time || crews.now() >= until;
+                if due && crews.0.app.panel_is(&to) == Panel::Idle {
+                    break;
+                }
+            }
+            held(&crews.0.waits).remove(&to);
+            if crews.looks(&to, Then::Waited(on)) {
+                crews.root_done(&to, Some(UNSENT));
+            }
+        };
+        let unbegun = thread::Builder::new().name("neue-crew-waits".into()).spawn(waits).is_err();
+        if unbegun {
+            held(&self.0.waits).remove(conversation);
+        }
+        unbegun
+    }
+
+    /// Its provider answers: a wait for it from here on is the first again.
+    pub(crate) fn answers(&self, conversation: &str) {
+        held(&self.0.waits_in_row).remove(conversation);
+    }
+
+    /// Another number of waits in a row that ends a run: a test's.
+    pub fn waits_most(&self, most: u32) {
+        self.0.waits_most.store(most, Ordering::Relaxed);
+    }
+
+    /// Until when `conversation`'s root waits for its provider; none where it does not.
+    #[must_use]
+    pub fn waits(&self, conversation: &str) -> Option<i64> {
+        held(&self.0.waits).get(conversation).copied()
+    }
+
+    /// Another time for it: a test's.
+    pub fn waits_for(&self, time: Duration) {
+        *held(&self.0.waits_for) = time;
+    }
+
     /// Whether `look` is still the one to come: nobody stopped the crew, and no answer began.
     fn still_looks(&self, conversation: &str, look: u64) -> bool {
         held(&self.0.looks).get(conversation) == Some(&look)
@@ -172,6 +265,12 @@ impl Crews {
         let sent = |words: &str| app.cue(conversation, words);
         match then {
             Then::Over(why, reason) => self.root_done(conversation, Some(&self.ends(conversation, why, reason))),
+            // Another conversation was opened in that moment: it waits on.
+            Then::Waited(on) if !there => {
+                if self.waits_for_it(conversation, on, Duration::ZERO) {
+                    self.root_done(conversation, Some(UNSENT));
+                }
+            }
             Then::Cue(..) if !there => {
                 let why = "the supervisor's cue found the crew stopped or another conversation open";
                 self.root_done(conversation, Some(why));
@@ -188,6 +287,13 @@ impl Crews {
                     None => held(&self.0.memos).remove(conversation),
                 };
                 if self.still_looks(conversation, look) {
+                    self.root_done(conversation, Some(UNSENT));
+                }
+            }
+            Then::Waited(_) => {
+                if sent(&core::waited()) {
+                    app.event(&format!("crew {conversation}: the supervisor cued its root after the wait"));
+                } else if self.still_looks(conversation, look) {
                     self.root_done(conversation, Some(UNSENT));
                 }
             }
@@ -235,7 +341,9 @@ impl Crews {
         if !self.profile_of(conversation).is_some_and(|profile| profile.sanitised().resume) {
             return;
         }
-        if self.root_cut_off(conversation) != Some(true) {
+        // One that waits for its provider is cued by its wait, whose own look may be under way already (B1412).
+        let cued = self.waits(conversation).is_some() || held(&self.0.looks).contains_key(conversation);
+        if cued || self.root_cut_off(conversation) != Some(true) {
             return;
         }
         // An answer or a summary under way there is somebody at work: no look waits through it.

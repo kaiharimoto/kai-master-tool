@@ -3,6 +3,9 @@
 
 #![allow(clippy::disallowed_types)] // The servers are this test's own, on this device.
 
+#[path = "../../neue-sound/tests/common/quick.rs"]
+mod quick;
+
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::mpsc::{Receiver, channel};
@@ -10,6 +13,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use neue_net::live::{self, Ask, Got, Head, Place, Stop};
+use quick::quick;
 
 /// A server that gives each one who asks to `answer`, and its address; what each asked comes by the channel.
 fn server(answer: impl Fn(&mut TcpStream, usize) + Send + 'static) -> (String, Receiver<String>) {
@@ -108,38 +112,44 @@ fn an_answer_comes_a_line_at_a_time_as_it_is_written() {
 #[test]
 fn stop_answers_at_once_before_the_first_byte_and_between_words() {
     for begun in [false, true] {
-        let (shut, seen) = channel();
-        let (at, asked) = server(move |who, _| {
-            if begun {
-                let _ = who.write_all(STREAM.as_bytes());
-                let _ = who.write_all(b"data: one\nda");
-            }
-            // It never says more, and sees when the connection is shut.
-            let ended = who.read(&mut [0; 8]).map_or(true, |n| n == 0);
-            let _ = shut.send(ended);
-        });
-        let stop = Stop::new();
-        let mut live = live::ask(model(&at), &stop);
-        if begun {
-            assert!(matches!(live.got(), Got::Head(_)));
-            assert_eq!(live.got(), line("data: one"));
-        }
-        // Before the first byte of the answer, and after the question.
-        asked.recv_timeout(Duration::from_secs(20)).expect("asked");
-        let by = stop.clone();
-        let waited = thread::spawn(move || {
-            thread::sleep(Duration::from_millis(150));
-            by.stop();
-            Instant::now()
-        });
-        assert_eq!(live.got(), Got::Stopped);
-        let told = waited.join().expect("stopped");
-        assert!(told.elapsed() < Duration::from_millis(500), "{:?}", told.elapsed());
-        assert_eq!(live.got(), Got::Stopped);
-        assert!(seen.recv_timeout(Duration::from_secs(2)).expect("the server is told"), "the connection is shut");
-        // One stopped is stopped for whatever is asked next, too.
-        assert_eq!(live::ask(model(&at), &stop).got(), Got::Stopped);
+        quick(Duration::from_millis(500), || stopped(begun));
     }
+}
+
+/// How long after a stop its answer was, before the first byte or, once `begun`, between words.
+fn stopped(begun: bool) -> Duration {
+    let (shut, seen) = channel();
+    let (at, asked) = server(move |who, _| {
+        if begun {
+            let _ = who.write_all(STREAM.as_bytes());
+            let _ = who.write_all(b"data: one\nda");
+        }
+        // It never says more, and sees when the connection is shut.
+        let ended = who.read(&mut [0; 8]).map_or(true, |n| n == 0);
+        let _ = shut.send(ended);
+    });
+    let stop = Stop::new();
+    let mut live = live::ask(model(&at), &stop);
+    if begun {
+        assert!(matches!(live.got(), Got::Head(_)));
+        assert_eq!(live.got(), line("data: one"));
+    }
+    // Before the first byte of the answer, and after the question.
+    asked.recv_timeout(Duration::from_secs(20)).expect("asked");
+    let by = stop.clone();
+    let waited = thread::spawn(move || {
+        thread::sleep(Duration::from_millis(150));
+        by.stop();
+        Instant::now()
+    });
+    assert_eq!(live.got(), Got::Stopped);
+    let told = waited.join().expect("stopped");
+    let took = told.elapsed();
+    assert_eq!(live.got(), Got::Stopped);
+    assert!(seen.recv_timeout(Duration::from_secs(2)).expect("the server is told"), "the connection is shut");
+    // One stopped is stopped for whatever is asked next, too.
+    assert_eq!(live::ask(model(&at), &stop).got(), Got::Stopped);
+    took
 }
 
 #[test]
@@ -310,6 +320,11 @@ fn an_answer_that_drips_ends_all_the_same() {
 
 #[test]
 fn a_stop_ends_every_request_it_was_given_to() {
+    quick(Duration::from_millis(500), all_stopped);
+}
+
+/// How long after a stop the last of three was over.
+fn all_stopped() -> Duration {
     let (at, asked) = server(|who, _| {
         let _ = who.write_all(STREAM.as_bytes());
         let mut held = who.try_clone().expect("held on to");
@@ -330,11 +345,12 @@ fn a_stop_ends_every_request_it_was_given_to() {
     thread::sleep(Duration::from_millis(100));
     let from = Instant::now();
     stop.stop();
-    for one in waiting {
+    let ended = waiting.map(|one| {
         let (got, at) = one.join().expect("ended");
         assert_eq!(got, Got::Stopped);
-        assert!(at.duration_since(from) < Duration::from_millis(500));
-    }
+        at.duration_since(from)
+    });
+    ended.into_iter().max().expect("three")
 }
 
 #[test]

@@ -49,6 +49,19 @@ class PlacedAheadTest {
         suspend fun sync() { state = SyncEngine(FileFolderStore(place), this, "d-desk", "Desk", { at }).run(state).first }
     }
 
+    /** A half-written file left there is nobody's after a day, by the name it has now or had before; another program's is never touched. */
+    @Test
+    fun whatASyncLeftHalfWrittenIsTakenAwayAfterADay() = runBlocking {
+        val blobs = File(place, "NeueMasterTool/blobs").apply { mkdirs() }
+        fun left(name: String, days: Int) = File(blobs, name).apply { writeText("half"); setLastModified(System.currentTimeMillis() - days * 86_400_000L - 3_600_000L) }
+        val hash = "0123456789abcdef".repeat(4)
+        val stay = listOf(left(".$hash.1a2b3c4d.ahead.tmp", 0), left(".d-desk.json.tmp", 0), left(".syncthing.d-desk.json.tmp", 1), left(".notes.tmp", 1))
+        listOf(".a.1a2b3c4d.ahead.tmp", ".d-phone.json.tmp", ".$hash.tmp").forEach { left(it, 1) }
+        File(blobs, hash).writeText("whole")
+        assertEquals(listOf(hash), FileFolderStore(place).list("blobs"))
+        assertEquals((stay.map { it.name } + hash).toSet(), blobs.list()!!.toSet())
+    }
+
     @Test
     fun aDeckPutInPlaceBeforeItsTurnIsNotTakenForAnEditMadeHere() = runBlocking {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)

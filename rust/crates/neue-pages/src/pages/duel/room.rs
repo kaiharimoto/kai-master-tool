@@ -149,7 +149,7 @@ impl Duels {
         self.turned();
     }
 
-    /// The room's table is let go of, and what was there before it comes back.
+    /// The room's table is let go of, and what was there before it comes back (`goesHome`).
     pub(crate) fn leaves_room(&mut self) {
         let Some(room) = self.net.room.take() else { return };
         self.net = room.away;

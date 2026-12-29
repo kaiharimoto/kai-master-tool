@@ -7,6 +7,8 @@
 //!
 //! Parity lane: `ai-playbook`.
 
+use crate::ai::brain::brain_items::said_by_person;
+use crate::ai::evidence::evidence::PERSON;
 use crate::ai::{distinct, distinct_by, take};
 use crate::kotlin;
 
@@ -50,6 +52,50 @@ pub struct Draft {
     pub confidence: Option<Confidence>,
     /// `againstId`: set by the app.
     pub against_id: Option<String>,
+}
+
+/// `PlaybookEdits.UNSAID`: said of an entry added with no word on how sure it is.
+pub const UNSAID: &str = "no confidence given: kept as inferred. Say stated where the author or the person says it, shown where a replay shows it.";
+
+/// `PlaybookEdits.ACCOUNT`: what a source Ai calls the person's reads as where nothing they said holds it: Ai's own claim of what
+/// was said.
+pub const ACCOUNT: &str = "Ai's account of the person";
+
+/// `PlaybookEdits.fromPerson(d, said, kept)`: the draft with "the person" as a source only where `said`, what they said, holds the
+/// words (B1398): the source's note, or a whole sentence of the entry, as they said it. Any other is Ai's account of them, and an
+/// entry that rests on nothing else is inferred. A source of `kept`, the entry's own before, stands as it was.
+#[must_use]
+pub fn from_person(d: &Draft, said: &[String], kept: &[Source]) -> (Draft, Option<String>) {
+    let lower = |reference: &str| kotlin::lowercase(kotlin::trim(reference));
+    let heard: Vec<String> = said.iter().map(|s| format!(" {} ", playbook_search::norm(s))).collect();
+    let spoken = |words: &str| {
+        let words = playbook_search::norm(words);
+        words.split(' ').count() >= 3 && heard.iter().any(|said| said.contains(&format!(" {words} ")))
+    };
+    let fields = [&d.title, &d.body, &d.situation, &d.choice, &d.why, &d.end_board];
+    let whole = fields.into_iter().flatten().flat_map(|text| text.split(['.', '!', '?', '\n'])).any(spoken);
+    let mut out = d.clone();
+    let mut claimed = false;
+    for s in out.sources.iter_mut().flatten() {
+        let theirs = whole || spoken(&s.note) || kept.iter().any(|k| lower(&k.ref_) == lower(&s.ref_));
+        if said_by_person(&s.ref_) && !theirs {
+            let rest: String = kotlin::trim(&s.ref_).chars().skip(PERSON.chars().count()).collect();
+            s.ref_ = format!("{ACCOUNT}{rest}");
+            claimed = true;
+        }
+    }
+    if !claimed {
+        return (out, None);
+    }
+    let alone = kept.is_empty() && out.sources.iter().flatten().all(|s| s.ref_.starts_with(ACCOUNT));
+    if alone {
+        out.confidence = Some(Confidence::Inferred);
+    }
+    let sure = if alone { ", inferred" } else { "" };
+    let words = format!(
+        "\u{201c}the person\u{201d} is a source only where their words are found: this is kept as your account of them{sure}. Put what they said, word for word, in the source's note."
+    );
+    (out, Some(words))
 }
 
 /// `PlaybookEdits.Outcome`.
@@ -398,7 +444,7 @@ fn build(d: &Draft, now: i64) -> Play {
         against: field(d.against.as_ref(), FIELD_CAP, ""),
         going: d.going.unwrap_or(Going::Either),
         sources: sources(d.sources.as_deref().unwrap_or_default()),
-        confidence: d.confidence.unwrap_or(Confidence::Stated),
+        confidence: d.confidence.unwrap_or(Confidence::Inferred),
         updated_at: now,
         against_id: kotlin::trim(d.against_id.as_deref().unwrap_or_default()).to_string(),
         check: None,

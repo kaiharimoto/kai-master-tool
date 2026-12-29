@@ -103,7 +103,7 @@ pub fn opened_by(app: &mut App, ways: Arc<dyn Ways>) {
     app.with(|labs: &mut Labs, _| labs.bench = Some(Arc::new(bench)));
 }
 
-/// The app is closing: a run under way stops, and is made again when its trial is started again.
+/// The app is closing, or Ai is off (`stopTrial`): a run under way stops, and is made again when its trial is started again.
 pub fn shut(app: &mut App) {
     if app.held::<Labs>().is_some() {
         app.with(|labs: &mut Labs, _| labs.stop());

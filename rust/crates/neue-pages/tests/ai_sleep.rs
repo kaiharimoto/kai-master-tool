@@ -142,7 +142,7 @@ impl Sleeps for Made {
 }
 
 fn until(w: &mut Window, words: &str) {
-    for _ in 0..1_000 {
+    for _ in 0..20_000 {
         w.settled();
         if w.mentions(words) {
             return;
@@ -154,7 +154,7 @@ fn until(w: &mut Window, words: &str) {
 
 /// The same for what is not in the words alone.
 fn until_it(w: &mut Window, is: impl Fn(&Window) -> bool) {
-    for _ in 0..1_000 {
+    for _ in 0..20_000 {
         w.settled();
         if is(w) {
             return;

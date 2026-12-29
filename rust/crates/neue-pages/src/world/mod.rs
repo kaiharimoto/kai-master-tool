@@ -18,7 +18,7 @@ mod snapshot;
 mod talk;
 mod ui_words;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::hash::{DefaultHasher, Hash, Hasher};
 
 use neue_core::ai::text::chat_chart::Unread;
@@ -29,7 +29,7 @@ use neue_core::world::desk::app_ref::{BuiltInApp, is_slug};
 use neue_core::world::desk::avatar_pilot::AiDoes;
 use neue_core::world::world::{AI, Board, EventKind, MAX_BOARDS, SCOPE_DECK, World, WorldEvent, YOU};
 use neue_core::world::world_api::Shown;
-use neue_core::world::world_codec::{LANG_PY, lang, safe};
+use neue_core::world::world_codec::{self, LANG_PY, lang, safe};
 use neue_core::world::world_limits::MAX_FILE;
 use neue_core::world::{world, world_show};
 use neue_script::Host;
@@ -156,6 +156,8 @@ pub struct Worlds {
     pub host: Option<Host>,
     /// What could not be read, still to be said.
     pub unsaid: Vec<String>,
+    /// The worlds whose last change the disk refused, by id: what is here alone holds that.
+    owed: BTreeSet<String>,
     /// What a run came to, for whoever asked for it (Ai).
     pub outcome: Option<Result<RunOutcome, String>>,
     /// What Ai's last write came to, once it was typed.
@@ -300,6 +302,7 @@ impl Worlds {
             clock: library::now,
             host: None,
             unsaid: Vec::new(),
+            owed: BTreeSet::new(),
             outcome: None,
             typed: None,
             browser: Browser::default(),
@@ -361,9 +364,21 @@ impl Worlds {
         }
     }
 
+    /// `reload(restored = true)`: what is kept is what a world is, whatever had been refused, once it is read again.
+    pub(crate) fn owes_nothing(&mut self) {
+        self.owed.clear();
+    }
+
     /// `reload()`: read again after a sync or a restore, the open world's desk with them.
+    /// A change the disk refused stays.
     pub fn reload(&mut self, app: &App) {
+        let held: Vec<World> = self.list.iter().filter(|w| self.owed.contains(&w.id)).cloned().collect();
         self.load(app);
+        for w in held {
+            if let Some(place) = self.list.iter_mut().find(|there| there.id == w.id) {
+                *place = w;
+            }
+        }
         if let Some(id) = self.open.as_ref().map(|w| w.id.clone()) {
             if let Some(fresh) = self.list.iter().find(|w| w.id == id) {
                 self.open = Some(fresh.clone());
@@ -376,6 +391,39 @@ impl Worlds {
                 self.show_file(self.editor_path.clone());
             }
         }
+    }
+
+    /// `cameElsewhere(target, text)`: what another device wrote is about to be put in `path`, of the app's folder: a world's record is the
+    /// one this device writes on from, and the file in the editor, a world's own, an app's code or a written effect, is shown as it
+    /// came. False while either holds what is not saved, and where the open world's cannot be read.
+    pub(crate) fn came_elsewhere(&mut self, path: &str, text: &str) -> bool {
+        let of = |w: &World| format!("{}/world.json", WorldFiles::folder(&w.id));
+        if let Some(at) = self.list.iter().position(|w| of(w) == path) {
+            let id = self.list[at].id.clone();
+            if self.owed.contains(&id) {
+                return false;
+            }
+            let open = self.open.as_ref().filter(|w| w.id == id);
+            let fresh = world_codec::decode(Some(text)).filter(|w| w.id == id);
+            let Some(fresh) = fresh else { return open.is_none() };
+            if open.is_some() {
+                self.open = Some(fresh.clone());
+            }
+            self.list[at] = fresh;
+            return true;
+        }
+        let shown = self.editor_path.as_deref().and_then(safe).and_then(|own| match slug_of_code(&own) {
+            Some(_) => self.open.as_ref().map(|w| format!("{}/{own}", WorldFiles::folder(&w.id))),
+            None => self.place(&own),
+        });
+        if shown.as_deref() != Some(path) {
+            return true;
+        }
+        if self.edited || self.is_typing() {
+            return false;
+        }
+        self.editor_text = text.to_string();
+        true
     }
 
     /// `create(title, scope, by)`. Whether it was made: not while the file in the editor cannot be saved.
@@ -1026,6 +1074,11 @@ impl Worlds {
         self.list.retain(|x| x.id != next.id);
         self.list.insert(0, next.clone());
         let saved = self.disk.save(&next);
+        if saved.is_ok() {
+            self.owed.remove(&next.id);
+        } else {
+            self.owed.insert(next.id.clone());
+        }
         self.open = Some(next);
         self.tell(app, saved);
     }

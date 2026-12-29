@@ -2,6 +2,9 @@
 //! too much, too slowly, in two ways at once, or not at all.
 #![allow(clippy::disallowed_types)] // Whoever asks is this test.
 
+#[path = "../../neue-sound/tests/common/quick.rs"]
+mod quick;
+
 use std::io::{self, Read, Write};
 use std::net::{Ipv4Addr, SocketAddr, TcpStream};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -10,6 +13,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use neue_net::door::{self, Answer, Bounds, Door, Head, Plain, Secured, Secures, Serves, Speaks, There};
+use quick::quick;
 
 const SOON: Duration = Duration::from_secs(20);
 
@@ -324,6 +328,11 @@ fn a_silent_caller_gives_its_place_to_whoever_comes() {
 
 #[test]
 fn shut_it_lets_go_of_everybody_and_nobody_comes_in() {
+    quick(Duration::from_secs(1), shut_with_two_at_it);
+}
+
+/// How long everybody was let go of after.
+fn shut_with_two_at_it() -> Duration {
     let one = open(Bounds::default());
     let at = one.door.at();
     let mut waits = connect(&one.door);
@@ -334,13 +343,14 @@ fn shut_it_lets_go_of_everybody_and_nobody_comes_in() {
     let began = Instant::now();
     drop(one.door);
     assert!(rest(&mut waits).is_empty() && rest(&mut silent).is_empty());
-    assert!(began.elapsed() < Duration::from_secs(1), "{:?}", began.elapsed());
+    let took = began.elapsed();
     let until = Instant::now() + SOON;
     while let Ok(mut socket) = TcpStream::connect(at) {
         let _ = socket.write_all(format!("GET / HTTP/1.1\r\n{KEY}\r\n").as_bytes());
         assert!(rest(&mut socket).is_empty(), "nobody is answered any more");
         assert!(Instant::now() < until);
     }
+    took
 }
 
 /// What is spoken over a connection is whoever opened the door's to say: here, letters turned round.

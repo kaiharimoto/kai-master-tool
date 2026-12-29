@@ -9,9 +9,12 @@ import com.kaiharimoto.mastertool.core.ai.proposals.ProposalBook
 import com.kaiharimoto.mastertool.core.ai.proposals.ProposalCodec
 import com.kaiharimoto.mastertool.core.ai.proposals.ProposalOp
 import com.kaiharimoto.mastertool.core.ai.swarm.keep.DecidedBy
+import com.kaiharimoto.mastertool.core.ai.swarm.keep.Draft
+import com.kaiharimoto.mastertool.core.ai.swarm.keep.DraftState
 import com.kaiharimoto.mastertool.core.ai.swarm.keep.JournalEntry
 import com.kaiharimoto.mastertool.core.ai.swarm.keep.JournalOutcome
 import com.kaiharimoto.mastertool.core.ai.swarm.keep.KeepJournal
+import com.kaiharimoto.mastertool.core.ai.swarm.keep.WaitFor
 import com.kaiharimoto.mastertool.core.operator.OperatorCall
 import com.kaiharimoto.mastertool.core.operator.OperatorCodes
 import com.kaiharimoto.mastertool.core.operator.OperatorLog
@@ -22,10 +25,13 @@ import com.kaiharimoto.mastertool.core.operator.OperatorTools
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.TestHolders
 import com.kaiharimoto.neue.platform.Platform
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import com.kaiharimoto.mastertool.core.model.Deck
@@ -56,6 +62,42 @@ class OperatorDecisionsTest {
     private fun fresh(): NeueHolders {
         File(Platform.dataDir, OperatorLog.FOLDER).listFiles().orEmpty().forEach { it.delete() }
         return TestHolders.make(scope)
+    }
+
+    /**
+     * kai's word on a draft that no journal line says yet, or that is said while Claude's call waits behind another decision,
+     * is kai's all the same (B1368): Claude's undo is refused, and never takes kai's Keep away.
+     */
+    @Test
+    fun aDecisionOfKaisThatWaitsOrComesMeanwhileIsNotReversed() = runBlocking {
+        val h = fresh()
+        val campaign = "camp-waits-$tag"
+        val path = "ai/swarm/$campaign/journal.jsonl"
+        val undone = JournalEntry(1, now - 40 * DAY, campaign, "draft-a", title = "Line: made up", outcome = JournalOutcome.UNDONE, by = DecidedBy(person = DecidedBy.DESK), deck = "d-$tag")
+        write(path, KeepJournal.line(undone) + "\n")
+        val keeps = KeepJournal.reversal(listOf(undone), undone, JournalOutcome.KEPT, DecidedBy.DESK, "", now)
+        val draft = Draft("draft-a", campaign = campaign, unit = "u1", resource = "playbook:d-$tag", deck = "d-$tag", state = DraftState.WAITING, waitFor = WaitFor.SITTING, decided = keeps)
+        h.swarm.saveDraft(draft)
+        val op = OperatorOperate(h)
+        suspend fun crew(does: String) = op.run(OperatorTools.CREW, obj("""{"op":"$does","campaign":"$campaign","n":1}"""), "here 127.0.0.1")
+        fun law(r: Operated) = assertTrue(r.error && r.text.startsWith("[${OperatorCodes.LAW}]") && "$path #" in r.text, r.text)
+        law(crew("undo"))
+        assertEquals(keeps, h.swarm.draft(campaign, "draft-a")!!.decided, "kai's Keep still waits")
+
+        // Another decision has its turn; Claude's undo waits for it, and kai's Keep lands before it.
+        h.swarm.saveDraft(draft.copy(state = DraftState.UNDONE, waitFor = "", decided = null))
+        val (began, ends) = CompletableDeferred<Unit>() to CompletableDeferred<Unit>()
+        val other = launch(Dispatchers.Default) { h.swarm.reverse(campaign, 9, JournalOutcome.UNDONE, DecidedBy.DESK, "", law = { began.complete(Unit); ends.await(); "Not now." }) }
+        withTimeout(20_000) { began.await() }
+        val claude = async(Dispatchers.Default) { crew("hold") }
+        delay(500)
+        assertFalse(claude.isCompleted, "it waits its turn")
+        File(Platform.dataDir, path).appendText(KeepJournal.line(keeps) + "\n")
+        h.swarm.saveDraft(draft.copy(state = DraftState.KEPT, waitFor = "", decided = null))
+        ends.complete(Unit)
+        other.join()
+        law(withTimeout(20_000) { claude.await() })
+        assertEquals(2, h.swarm.journal(campaign).size)
     }
 
     @Test

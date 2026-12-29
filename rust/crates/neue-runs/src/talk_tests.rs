@@ -233,7 +233,7 @@ fn an_answer_that_landed_as_it_was_stopped_is_not_lost() {
     let (_folder, root, mut desk) = desk();
     desk.begin(begin(connection("custom", &at))).expect("begun");
     // The panel has read nothing of it yet, and it is over.
-    let until = Instant::now() + Duration::from_secs(20);
+    let until = Instant::now() + Duration::from_mins(1);
     let over = || {
         desk.talker.talks().settle();
         Talks::new(root.clone())

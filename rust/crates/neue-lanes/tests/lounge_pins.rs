@@ -422,8 +422,8 @@ const PINS: &[(&str, &str, &[&str])] = &[
         "neue_pages::shell::keys (a friend's keys)",
         "app/table/src/commonMain/kotlin/com/kaiharimoto/neue/lounge/TableKeys.kt",
         &[
-            "if (event.type == KeyEventType.KeyUp) { held.remove(event.key); return false }",
             "if (event.type != KeyEventType.KeyDown) return false",
+            "val repeat = again()",
             "if (duel.spotlight != null && !duel.spotlightTyping && !textFocused && !overlayOpen && !chord.ctrl && !chord.alt) {",
             "if (typed != null) { duel.typeIntoSpotlight(typed); return true }",
             "if (shortcut == null) {",
@@ -541,6 +541,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "val coarsePointer: Boolean get() = window.matchMedia(\"(pointer: coarse)\").matches",
             "val prefersDark: Boolean get() = window.matchMedia(\"(prefers-color-scheme: dark)\").matches",
             "if (!window.__loungeKeys) {",
+            "window.__loungeAgain = e.repeat;",
             "if (!window.__loungeOn) return;",
             "window.addEventListener('beforeunload', (e) => { if (window.__loungeOn) { e.preventDefault(); e.returnValue = ''; } });",
         ],

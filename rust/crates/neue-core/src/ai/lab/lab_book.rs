@@ -131,7 +131,7 @@ fn partially(book: &GuideBook, chapter: Option<&Element>, ctx: &Context<'_>, p: 
                 found.push(reader_guide_tool::numbers_refusal(&numbers));
             }
             match guide_book::from_tree::<Chapter>(&holding(vec![(*s).clone()])) {
-                Ok(read) => found.extend(book_checks::check(&read, ctx)),
+                Ok(read) => found.extend(book_checks::check(&read, ctx, None)),
                 Err(_) => found.push("this section did not read as a section of blocks".to_string()),
             }
             found

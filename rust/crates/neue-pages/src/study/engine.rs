@@ -381,6 +381,17 @@ impl Engine {
         all
     }
 
+    /// How many courses there are whose file cannot be read now.
+    pub(super) fn unread(&self) -> usize {
+        let folders = self.root.list(&at(course::ROOT)).unwrap_or_default();
+        let one = |id: &&String| {
+            let file = at(&format!("{}/{id}/course.json", course::ROOT));
+            // The wall lets no file of two names through, and one that is not there is no course.
+            self.root.read(&file).is_err() && !self.root.file_path(&file).is_ok_and(|path| !path.exists())
+        };
+        folders.iter().filter(one).count()
+    }
+
     /// Whether the connection the person has set is one no course is studied over.
     pub(super) fn over_codex(&self) -> bool {
         blind_work::refusal(self.given().prefs.connection().map(|c| c.provider.as_str()), "").is_some()

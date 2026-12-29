@@ -117,6 +117,16 @@ public class WinScripts {
             return read("starts.log").lines().filter(l -> l.startsWith("started ")).map(l -> Long.parseLong(l.substring(8).trim())).toList();
         }
 
+        /**
+         * The starts once there are [times] of them, waited for a minute at most: a start is the script's last act, and on a machine at
+         * its limit the program comes up seconds after the script has ended. One that never comes is still not there after the minute.
+         */
+        List<Long> starts(int times) throws Exception {
+            Instant end = Instant.now().plusSeconds(60);
+            while (starts().size() < times && Instant.now().isBefore(end)) Thread.sleep(200);
+            return starts();
+        }
+
         /** A msiexec ahead of the real one: notes its verb, its package and whether the keeper is held, and succeeds. */
         void stubMsiexec() throws IOException {
             // Its own folder by `%~dp0`: a path written in it would be read by whichever code page the script has set.
@@ -268,7 +278,7 @@ public class WinScripts {
         s.expect(!log.contains(w("ROLLED_BACK")), "nothing rolled back");
         s.expect(s.read("msiexec.log").lines().anyMatch(l -> l.startsWith("/i new.msi")), "msiexec /i new.msi ran (the stand-in on PATH)");
         s.waitedForOld("msiexec.log");
-        s.expect(s.starts().size() == 1, "the new build started once");
+        s.expect(s.starts(1).size() == 1, "the new build started once");
         s.heldAndLetGo();
         return s.result();
     }
@@ -285,7 +295,7 @@ public class WinScripts {
         s.expect(log.contains(w("ROLLED_BACK") + " " + version + " to " + from), "update.log says " + w("ROLLED_BACK") + " " + version + " to " + from);
         List<String> calls = s.read("msiexec.log").lines().map(l -> l.split(" hold=")[0]).toList();
         s.expect(calls.equals(List.of("/i new.msi", "/x new.msi", "/i kept.msi")), "msiexec: install, uninstall the new, install the kept: " + calls);
-        List<Long> starts = s.starts();
+        List<Long> starts = s.starts(2);
         s.expect(starts.size() == 2, "started twice: the new build, then the kept one");
         s.expect(starts.size() == 2 && ProcessHandle.of(starts.get(0)).map(h -> !h.isAlive()).orElse(true),
             "the new build that never said it was alive was ended by the script");
@@ -314,7 +324,7 @@ public class WinScripts {
         String log = s.read("update.log");
         s.expect(log.contains(w("FAILED") + " " + version), "update.log says " + w("FAILED") + " " + version + ": " + log.lines().filter(l -> l.contains(w("FAILED"))).findFirst().orElse("(no line)").trim());
         s.expect(!log.contains(w("ALIVE") + " " + version), "nothing claimed alive");
-        s.expect(s.starts().size() == 1, "the old build started again, once");
+        s.expect(s.starts(1).size() == 1, "the old build started again, once");
         s.heldAndLetGo();
         return s.result();
     }
@@ -330,7 +340,7 @@ public class WinScripts {
         s.expect(calls.equals(List.of("/x new.msi", "/i kept.msi")), "msiexec: uninstall the new, install the kept: " + calls);
         s.waitedForOld("msiexec.log");
         s.expect(s.read("update.log").contains(w("ROLLED_BACK") + " " + version + " to " + from), "update.log says " + w("ROLLED_BACK"));
-        s.expect(s.read("starts.log").contains("started"), "the kept build started");
+        s.expect(!s.starts(1).isEmpty(), "the kept build started");
         s.heldAndLetGo();
         return s.result();
     }
@@ -341,6 +351,7 @@ public class WinScripts {
         Process old = s.oldBuild(5);
         Duration took = s.run(s.script("restart.cmd", old.pid()), 90, false);
         s.expect(took != null, "the script ended");
+        s.starts(1);
         s.waitedForOld("starts.log");
         s.heldAndLetGo();
         return s.result();
@@ -376,7 +387,7 @@ public class WinScripts {
             Duration took = s.run(s.script("restart.cmd", other.pid()), 90, false);
             s.expect(took != null && took.toSeconds() < 20, "it did not wait on another program under the pid: " + (took == null ? "never ended" : took.toSeconds() + " s"));
             s.expect(other.isAlive(), "the other program under the pid was not ended");
-            s.expect(!s.starts().isEmpty(), "the app started");
+            s.expect(!s.starts(1).isEmpty(), "the app started");
             s.expect(!s.read("update.log").contains("ended it by force"), "update.log says nothing was ended by force");
             s.heldAndLetGo();
         } finally {
@@ -396,7 +407,7 @@ public class WinScripts {
         s.expect(!old.isAlive(), "the old build that never ended was ended by force");
         if (old.isAlive()) old.destroyForcibly();
         s.expect(s.read("update.log").contains("ended it by force"), "update.log says it ended it by force");
-        s.expect(s.read("starts.log").contains("started"), "the app started after");
+        s.expect(!s.starts(1).isEmpty(), "the app started after");
         s.heldAndLetGo();
         return s.result();
     }
@@ -411,7 +422,7 @@ public class WinScripts {
         s.expect(took != null, "the script ended");
         s.expect(s.read("msiexec.log").lines().anyMatch(l -> l.startsWith("/i new.msi")), "msiexec /i new.msi ran");
         s.waitedForOld("msiexec.log");
-        s.expect(s.read("starts.log").contains("started"), "the new build started");
+        s.expect(!s.starts(1).isEmpty(), "the new build started");
         s.heldAndLetGo();
         return s.result();
     }
@@ -469,8 +480,8 @@ public class WinScripts {
             Process p = new ProcessBuilder("wscript", "//B", keeper).redirectOutput(ProcessBuilder.Redirect.DISCARD)
                 .redirectError(ProcessBuilder.Redirect.DISCARD).start();
             boolean ended = p.waitFor(60, TimeUnit.SECONDS);
-            Thread.sleep(4000);
-            boolean started = s.read("starts.log").contains("started");
+            Thread.sleep(4000); // for one that must not come
+            boolean started = !s.starts(c.starts ? 1 : 0).isEmpty();
             all.expect(ended && started == c.starts, c.name + ": " + (c.starts ? "starts the app" : "starts nothing") + (ended ? "" : " (wscript never ended)") + (started != c.starts ? " — but it " + (started ? "started it" : "did not") : ""));
         }
         return all.result();

@@ -69,10 +69,23 @@ class BackWalkTest {
         decor.rootWindowInsets?.let { WindowInsetsCompat.toWindowInsetsCompat(it, decor).isVisible(WindowInsetsCompat.Type.ime()) } == true
     }
 
-    /** One press, and long enough after it for a second thing to close, if it closes two. */
+    private fun stands() = on { a -> a.neue!!.let { "dialog ${it.overlays.dialogOpen}, page ${it.neue.page}" } } + ", keyboard ${keyboardUp()}"
+
+    /**
+     * One press, and long enough after it for a second thing to close, if it closes two. A box of the emulator's own takes it, and
+     * one can open between the look for it and the press ("Pixel Launcher isn't responding", 29 December): where one stands after
+     * the press and nothing of Neue has changed, the press was the box's, and is made again.
+     */
     private fun back() {
-        shell("input keyevent KEYCODE_BACK")
-        Thread.sleep(2500)
+        repeat(5) {
+            if (answerSystemDialogs()) Thread.sleep(2500)
+            val before = stands()
+            shell("input keyevent KEYCODE_BACK")
+            Thread.sleep(2500)
+            if (!answerSystemDialogs()) return
+            Thread.sleep(2500)
+            if (stands() != before) return
+        }
     }
 
     @Test(timeout = 600_000)
@@ -88,11 +101,16 @@ class BackWalkTest {
         on { a -> a.neue!!.let { it.neue.renamingSet = it.builder.groupSets.current.id } }
         assertTrue("no dialog opened", until(10) { on { it.neue!!.overlays.dialogOpen } })
         assertTrue("no soft keyboard came", until(30) { keyboardUp() })
-        // Up, and done moving.
+        // Up, done moving, and no box of the emulator's own over it: its launcher that does not answer (28 December).
         Thread.sleep(2000)
+        repeat(3) {
+            if (answerSystemDialogs()) {
+                assertTrue("the soft keyboard did not come back", until(30) { keyboardUp() })
+                Thread.sleep(2000)
+            }
+        }
         shoot("1-keyboard")
 
-        fun stands() = on { a -> a.neue!!.let { "dialog ${it.overlays.dialogOpen}, page ${it.neue.page}" } } + ", keyboard ${keyboardUp()}"
         back()
         shoot("2-dialog")
         assertEquals("the first Back closes the keyboard alone", "dialog true, page SETTINGS, keyboard false", stands())

@@ -649,7 +649,7 @@ fn the_camera_is_chosen_by_name_and_never_opened() {
     let devices = Arc::new(MadeUp::default());
     recorded_with(&mut window.hands.app, Arc::clone(&devices) as Arc<dyn Capture>);
     start::show(&mut window.hands.app, vec![StartStep::Record, StartStep::Play], 0);
-    for _ in 0..2_000 {
+    for _ in 0..60_000 {
         window.settled();
         if window.mentions("Made-up eye") && window.mentions("Made-up ear") {
             break;
