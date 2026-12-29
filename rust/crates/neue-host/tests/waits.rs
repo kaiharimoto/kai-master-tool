@@ -800,14 +800,13 @@ fn speaks(desk: &mut Desk, voice: Speaks, action: DeskAction) {
 
 fn reads_aloud(desk: &mut Desk) {
     speaks(desk, Speaks { says: Some("One?"), lacks: false }, DeskAction::AiTalk);
-    for _ in 0..2_000 {
+    // It is heard, answered and spoken on threads of its own, each begun when the machine comes to it.
+    let given_up = Instant::now() + Duration::from_mins(3);
+    while !hearing::aloud(desk.app()) {
+        assert!(Instant::now() < given_up, "never read aloud");
         desk.host.dispatch(Input::Tick);
-        if hearing::aloud(desk.app()) {
-            return;
-        }
         a_moment();
     }
-    panic!("never read aloud");
 }
 
 fn records(desk: &mut Desk) {
