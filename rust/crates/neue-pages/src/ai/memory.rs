@@ -80,7 +80,7 @@ const BESIDE: f32 = 600.0;
 /// It is there and does not read.
 pub(super) fn on_disk(root: &DataRoot, path: &str) -> Result<Option<String>, String> {
     let name = place(path);
-    if !root.file_path(&name).is_ok_and(|at| at.exists()) {
+    if root.is_none(&name) {
         return Ok(None);
     }
     let bytes = root.read(&name).map_err(|why| why.to_string())?;
@@ -826,7 +826,7 @@ fn forget_everything(app: &mut App) -> usize {
     // The other versions sync put aside of Ai's own files hold what they held.
     left += below(&root, &format!("{}/{FOLDER}", crate::sync::ASIDE), &mut files);
     // One that is not there is no longer kept: it went with the file it was to be, or never was.
-    let gone = |file: &String| root.file_path(file).is_ok_and(|at| !at.exists());
+    let gone = |file: &String| root.is_none(file);
     left + files.iter().filter(|file| root.remove_file(file).is_err() && !gone(file)).count()
 }
 

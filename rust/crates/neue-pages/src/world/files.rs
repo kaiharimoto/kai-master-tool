@@ -76,7 +76,7 @@ impl WorldFiles {
     /// A world, as `world.json` has it.
     pub fn world(&self, id: &str) -> Kept<World> {
         let at = format!("{}/world.json", Self::folder(id));
-        if !self.path(&at).is_some_and(|p| p.is_file()) {
+        if self.root.as_ref().is_none_or(|root| root.is_none(&at)) {
             return Kept::None;
         }
         // Its folder is its name: a file that says another would be kept in that one's place.

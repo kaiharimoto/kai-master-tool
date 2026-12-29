@@ -92,8 +92,7 @@ impl Store {
     pub fn read<T>(&self, name: &str, parse: impl FnOnce(&str) -> Option<T>) -> Kept<T> {
         let Some(root) = &self.root else { return Kept::None };
         let file = self.path(name);
-        let there = root.file_path(&file).is_ok_and(|path| path.exists());
-        if !there {
+        if root.is_none(&file) {
             return Kept::None;
         }
         let read = root.read(&file).ok().and_then(|bytes| String::from_utf8(bytes).ok());
@@ -128,7 +127,7 @@ impl Store {
         let Some(root) = &self.root else { return Ok(None) };
         let file = self.path(name);
         for again in 1..=tries {
-            if !root.file_path(&file).is_ok_and(|path| path.exists()) {
+            if root.is_none(&file) {
                 return Ok(None);
             }
             match root.read(&file).ok().map(String::from_utf8) {
@@ -184,7 +183,7 @@ impl Store {
     pub fn remove(&self, name: &str) -> Result<(), String> {
         let Some(root) = &self.root else { return Ok(()) };
         let file = self.path(name);
-        if !root.file_path(&file).is_ok_and(|path| path.exists()) {
+        if root.is_none(&file) {
             return Ok(());
         }
         root.remove_file(&file).map_err(|refusal| refusal.to_string())
@@ -198,5 +197,27 @@ impl Store {
             why = why.or(root.remove_file(&file).err());
         }
         why.map_or(Ok(()), |refusal| Err(refusal.to_string()))
+    }
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+
+    /// A file whose very path is refused (here for its second name, on Windows as another takes its place) is there (B1422).
+    #[test]
+    fn a_file_whose_path_is_refused_is_not_taken_for_none() {
+        let data = DataRoot::scratch().expect("a folder");
+        let root = data.root();
+        root.create_dir("duel").expect("made");
+        root.write("duel/a.json", b"what was kept").expect("written");
+        let at = root.file_path("duel/a.json").expect("its place");
+        std::fs::hard_link(&at, at.with_file_name("b.json")).expect("a second name");
+        let store = Store::under(Some(root.clone()), "duel");
+        let parse = |text: &str| Some(text.to_string());
+        assert_eq!(store.read("a.json", parse), Kept::Unread);
+        assert!(store.to_change("a.json", 1, parse).is_err() && store.remove("a.json").is_err());
+        assert_eq!(store.read("c.json", parse), Kept::None);
+        assert_eq!(store.to_change("c.json", 1, parse), Ok(None));
     }
 }
