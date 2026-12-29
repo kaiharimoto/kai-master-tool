@@ -1956,6 +1956,53 @@ fn a_campaign_with_nineteen_drafts_held_works_on() {
     assert_eq!(bed.said(&c, kinds::REVIEW_WAITS), 0);
 }
 
+/// As many drafts as the campaign lets wait for its advisor, and no unit that would write another is begun, or each night would pay for
+/// what nobody reads; nor while the deck's exam is sat, which reads what it would write.
+#[test]
+fn a_campaign_writes_nothing_more_past_its_advisors_backlog_or_during_a_sitting() {
+    for (waiting, sat, writes) in [(3, false, false), (2, false, true), (0, true, false), (0, false, true)] {
+        let bed = bed();
+        let c = Campaign { keep_backlog: 3, ..bed.campaign("deck-backlog") };
+        bed.keep(&c);
+        bed.brains.book(&c.deck, Vec::new());
+        for n in 1..=waiting {
+            let id = format!("d{n}");
+            // Its advisor answered nobody a moment ago, and is asked again in a while.
+            let of = adding(&c, &principle(&format!("principle-{n}")));
+            let (state, wait_for, waited_at) = (AWAITING_KEEPER.into(), "connection".into(), 1_000_000);
+            bed.put(&Draft { id, state, wait_for, waited_at, ..of });
+        }
+        bed.log(
+            &c.id,
+            &CampaignEntry {
+                unit: "u-before".into(),
+                unit_kind: STUDY_LINE.into(),
+                part: "lines".into(),
+                draft: "u-before".into(),
+                ..line(2, 2, kinds::UNIT_QUEUED)
+            },
+        );
+        *held(&bed.desk.sitting) = sat.then(|| c.deck.clone());
+        let asked: Arc<AtomicUsize> = Arc::default();
+        let count = asked.clone();
+        bed.room.mind(move |_, request, _| {
+            let read = [keeper_verdict::TOOL, plan_admit::TOOL];
+            if !request.tools.iter().any(|t| read.contains(&t.name.as_str())) {
+                count.fetch_add(1, Ordering::SeqCst);
+            }
+            vec![answers("Nothing.")]
+        });
+        bed.swarms.restore();
+        if writes {
+            until("a unit's model asked", || asked.load(Ordering::SeqCst) > 0);
+        } else {
+            thread::sleep(Duration::from_millis(500));
+            assert_eq!(asked.load(Ordering::SeqCst), 0, "{waiting} wait, sat: {sat}");
+        }
+        bed.swarms.stop(&c.id).expect("written");
+    }
+}
+
 /// When the nights below begin.
 const EVENING: i64 = (20_000 * 24 + 22) * HOUR;
 
