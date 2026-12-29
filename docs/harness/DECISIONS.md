@@ -1861,3 +1861,8 @@ decisions are at the top of each section, each with its date (UTC).
   phone's scripts alone (`neue-android`'s `walks`), asked here on this tree: 5 of 5. The release's script asks again, before it sends anything, that nothing else differs.
 - **29 December, 01:25 UTC. `PageFixtureTest` stays in the *Neue Master Tool* job.** A job of its own (said above, 00:15) would save a quarter of an hour in the one or two runs Kotlin has left, 1.3.9's, and needs a filter that could leave a
   test out of both jobs unseen. The limit of 75 minutes covers it.
+- **29 December, 01:35 UTC. The tablet's walk fell on the clock** (52421374524): a take kept 9.3 pictures a second and all else of it was right, but between two of them stood 1,204 ms where 1,000 are allowed, on an emulator whose camera
+  alone made 1.6 a second just before. By the standing rule the bound stays and the measure is taken up to five times, each take of a talk of its own; an app that holds its camera up does so in every one. It compiles; the way through a second
+  take was not tried on a device. The phone's walk was green, and the mended crash check went to its end on both.
+  - **The release is made on its own tree**: c5e67ad622's with this one test, laid on the branch for its runs as the sync release's was, and the branch's own put back after it. `build-app.yml` and `android-smoke.yml` begin again on it;
+    `rust.yml` 52416623878 counts for it as said above, for no test of the Rust app's reads the emulator's walk. In it since: the Lounge's page is green on both phones, in Safari's engine too.
