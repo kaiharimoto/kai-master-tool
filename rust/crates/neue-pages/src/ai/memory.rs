@@ -196,6 +196,9 @@ pub(super) fn called(app: &App, names: &HashMap<String, String>, path: &str) -> 
         Some(("guides", name)) if name.ends_with(BOOK) => {
             format!("{} \u{b7} the player's guide", deck(name.strip_suffix(BOOK).unwrap_or(name)))
         }
+        Some(("playbooks", name)) if name.strip_suffix(".json").is_some() => {
+            format!("{} \u{b7} its playbook", deck(name.strip_suffix(".json").unwrap_or(name)))
+        }
         Some(("decks" | "guides" | "brain", name)) => deck(name),
         Some(("skills", name)) => name.split('/').next().unwrap_or(name).to_string(),
         _ if path.ends_with(shootout_paths::RUBRIC) => "Shootout rubric".to_string(),

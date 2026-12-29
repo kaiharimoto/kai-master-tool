@@ -17,6 +17,7 @@ use neue_core::ai::course::web_surface::WebSurface;
 use neue_core::ai::course_tools as tools;
 use neue_core::ai::memory::ai_memory::{self, MemoryKind};
 use neue_core::ai::memory::memory_review::{self, MemoryChange};
+use neue_core::ai::playbook::{playbook, playbook_review};
 use neue_core::ai::skills::course_skills;
 use neue_core::ai::web::html_text;
 use neue_core::kotlin;
@@ -765,7 +766,7 @@ impl Engine {
         self.offer_review(&done)
     }
 
-    /// `offerReview(course)`: what the study wrote into the guide, put before the person once: its own writes as they were made,
+    /// `offerReview(course)`: what the study wrote into the guide and the playbook, put before the person once: its own writes as they were made,
     /// less what was taken back since.
     pub(super) fn offer_review(&self, course: &Course) -> Result<(), Trouble> {
         if course.reviewed || kotlin::is_blank(&course.deck_id) {
@@ -776,7 +777,15 @@ impl Engine {
         // Either not to be read just now: offered at the next opening, never a review of what is not known.
         let (Ok(now), Ok(log)) = (self.known(&path), self.known(&wrote::path(&course.id))) else { return Ok(()) };
         let changes = match log {
-            Some(log) => net(&path, &wrote::read(Some(&log)), now.as_deref()).into_iter().collect(),
+            Some(log) => {
+                let (log, deck) = (wrote::read(Some(&log)), course.deck_id.as_str());
+                let played = playbook::path(deck);
+                // One that does not read is not known to have changed since: what the study wrote in it is listed whole.
+                let book = self.known(&played).ok().and_then(|text| playbook::read(text.as_deref(), deck));
+                let wrote: Vec<MemoryChange> = log.iter().filter(|c| c.path == played).cloned().collect();
+                let played = playbook_review::net(deck, &wrote, book.as_ref());
+                net(&path, &log, now.as_deref()).into_iter().chain(played).collect()
+            }
             None => memory_review::diff(&before, &[(path, now)]),
         };
         let offered = changes.is_empty() || {

@@ -4,6 +4,7 @@ use super::Mutant;
 
 const PLAYBOOK: &str = "crates/neue-core/src/ai/playbook/playbook.rs";
 const EDITS: &str = "crates/neue-core/src/ai/playbook/playbook_edits.rs";
+const REVIEW: &str = "crates/neue-core/src/ai/playbook/playbook_review.rs";
 const IDS: &str = "crates/neue-core/src/ai/playbook/playbook_ids.rs";
 const NAMES: &str = "crates/neue-core/src/ai/playbook/playbook_names.rs";
 const SEARCH: &str = "crates/neue-core/src/ai/playbook/playbook_search.rs";
@@ -12,6 +13,41 @@ const MATCH: &str = "crates/neue-core/src/ai/vision/name_match.rs";
 
 /// Its wrong ports.
 pub const MUTANTS: &[Mutant] = &[
+    Mutant {
+        lane: "ai-playbook",
+        file: EDITS,
+        from: "words.split(' ').count() >= 3",
+        to: "words.split(' ').count() >= 2",
+        what: "two words of theirs enough to make an entry the person's",
+    },
+    Mutant {
+        lane: "ai-playbook",
+        file: EDITS,
+        from: "let alone = kept.is_empty() && ",
+        to: "let alone = ",
+        what: "an entry that rested on another source called inferred",
+    },
+    Mutant {
+        lane: "ai-playbook",
+        file: REVIEW,
+        from: "if !same(here, wrote.as_ref()) {",
+        to: "if here.is_none() && wrote.is_some() {",
+        what: "an entry somebody changed since written over by an Undo",
+    },
+    Mutant {
+        lane: "ai-playbook",
+        file: REVIEW,
+        from: "let words = |p: &Play| Play { check: None, updated_at: 0, ..p.clone() };",
+        to: "let words = |p: &Play| Play { check: None, ..p.clone() };",
+        what: "the time of a write read as a change",
+    },
+    Mutant {
+        lane: "ai-playbook",
+        file: REVIEW,
+        from: "map(|play| Play { updated_at: at, ..play })",
+        to: "map(|play| play)",
+        what: "an entry put back that a sync would take away again",
+    },
     // ---- ai-playbook ---------------------------------------------------------------------------------------------------
     Mutant {
         lane: "ai-playbook",
