@@ -139,19 +139,21 @@ object MatchupWords {
     }
 
     /**
-     * Whether a sentence of [text] tells its reader to side a card of [names], and not that the opponent does or that it never
-     * should be. A card is there by its name, or by its first two words where it has more; in doubt it is no such sentence, and
-     * is left to whoever judges the entry, who has the deck's list.
+     * Whether a sentence of [text] tells its reader to side a card, and not that the opponent does or that it never should be: a
+     * count straight after it ("side out 3 Card"), whatever the card, or a card of [names], by its name or by its first two words
+     * where it has more. In doubt it is no such sentence, and is left to whoever judges the entry, who has the deck's list.
      */
     fun tellsToSide(text: String, names: List<String>): Boolean {
         val cards = names.map { words(it.lowercase()) }.filter { it.isNotEmpty() }.map { it.take(2) }.distinct()
         return text.lowercase().split('.', ';', '!', '?', '\n').any { sentence ->
             val w = words(sentence)
-            sides(w) && cards.any { c -> (0..w.size - c.size).any { i -> w.subList(i, i + c.size) == c } }
+            val sided = sides(w)
+            sided.any { w.getOrNull(it + 2)?.removeSuffix("x")?.toIntOrNull() != null } || sided.isNotEmpty() && cards.any { c -> (0..w.size - c.size).any { i -> w.subList(i, i + c.size) == c } }
         }
     }
 
-    private fun sides(w: List<String>): Boolean = w.none { it in THEIRS } && w.indices.any { i ->
+    /** Where [w] says to side out or in; nowhere where it says anything of them. */
+    private fun sides(w: List<String>): List<Int> = if (w.any { it in THEIRS }) emptyList() else w.indices.filter { i ->
         val moves = w[i] == "side" && w.getOrNull(i + 1) in WAYS ||
             w[i] == "siding" && w.getOrNull(i + 1) in WAYS && w.getOrNull(i - 1) !in setOf("after", "before")
         moves && w.subList(maxOf(0, i - BEFORE), i).none { it in NEVER }
@@ -162,16 +164,22 @@ object MatchupWords {
      * citation never is, nor one with a number of its own ("game 2").
      */
     fun general(ref: String): Boolean {
-        val said = ref.split(' ').filterNot(::hour)
+        val said = ref.split(' ').map(::hourless)
         if (said.any(::cites)) return false
         val w = undated(words(said.joinToString(" ").lowercase()))
         if (w.any { it.any(Char::isDigit) }) return false
         return w.isEmpty() || "knowledge" in w || w.all { it in GENERAL }
     }
 
-    /** "10:20", "(9:05:00)". */
+    /** [token] without its hour: "10:20" leaves nothing, "2026-12-28T10:20Z" its date. */
+    private fun hourless(token: String): String {
+        val at = token.lastIndexOf('T')
+        return if (hour(token.substring(at + 1))) token.take(maxOf(at, 0)) else token
+    }
+
+    /** "10:20", "(9:05:00)", "10:20Z". */
     private fun hour(token: String): Boolean {
-        val parts = token.trim(*"(),.;".toCharArray()).split(':')
+        val parts = token.trim(*"(),.;Z".toCharArray()).split(':')
         return parts.size in 2..3 && parts[0].length in 1..2 && parts.drop(1).all { it.length == 2 } && parts.all { p -> p.all { it in '0'..'9' } }
     }
 
