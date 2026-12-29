@@ -611,6 +611,8 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
     }
 
     private fun launchUnit(scope: CoroutineScope, c: Campaign, u: UnitView) {
+        // Counted before anything is looked at: Ai turned off from here on is found (B1407).
+        val since = ai.crews.stops.get()
         if (!goesOn(c.id)) return
         val now = System.currentTimeMillis()
         if (u.kind == SwarmScheduler.CHECK) {
@@ -627,7 +629,6 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
         val choice = Failover.choose(order, conns, out, blind = false, allows = { k -> allows(c, k) })
         if (choice !is Failover.Choice.On) return
         val connection = ai.prefs.connections.first { it.id == choice.conn.id }.let { if (choice.step.model.isNotBlank()) it.copy(model = choice.step.model) else it }
-        val since = ai.crews.stops.get()
         // Marked running at once, so the next tick does not start it twice.
         append(c.id) { n -> CampaignEntry(n, System.currentTimeMillis(), CampaignKinds.UNIT_BEGAN, unit = u.unit, unitKind = u.kind, connection = connection.id, provider = connection.provider, model = connection.model) }
         child(scope, c.id) { runOne(c, u, connection, pin = choice.step.model, since) }
