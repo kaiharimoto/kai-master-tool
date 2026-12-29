@@ -11,10 +11,10 @@ use neue_core::ai::ai_tools;
 use neue_core::ai::chat::{AiSession, ChatTurn, Role};
 use neue_core::ai::crew::crew_carry_on::{self as core, Ended, Memo, Next};
 use neue_core::ai::crew::crew_review::{KEPT, UNDONE};
-use neue_core::ai::crew::run_profile::RunProfile;
+use neue_core::ai::crew::run_profile::{NONE, RunProfile};
 use neue_core::ai::crew::schedules;
 use neue_core::ai::operator_words;
-use neue_core::ai::tool_tiers::{self, ToolTier};
+use neue_core::ai::tool_tiers::{self, OFF, ToolTier};
 use neue_core::kotlin;
 
 use super::running::{Crews, Panel, held, kind};
@@ -49,8 +49,8 @@ enum Then {
     Cue(String, Memo),
     /// What it was cut off in is gone on with.
     Resume,
-    /// Its provider had time to come back: cued, and the cue not counted.
-    Waited,
+    /// Its provider, on this connection, had time to come back: cued, and the cue not counted.
+    Waited(Option<String>),
     /// Its run is over, given up on (why) or not, for this reason: words that waited for its answer's end were not sent after all.
     Over(Option<String>, String),
 }
@@ -94,7 +94,8 @@ impl Crews {
         }
     }
 
-    /// The root of `conversation` begins an answer, before its thread does: a look still to come lets go (B1301).
+    /// The root of `conversation` begins an answer, before its thread does: a look still to come lets go (`letsLook`,
+    /// B1301).
     pub fn root_begins(&self, conversation: &str) {
         held(&self.0.looks).remove(conversation);
         held(&self.0.waits).remove(conversation);
@@ -108,7 +109,10 @@ impl Crews {
         if !how.failed && app.panel_is(conversation) == Panel::Elsewhere {
             return Some("its conversation was no longer the one in the panel".to_string());
         }
-        let parts = self.profile_of(conversation).map(|profile| profile.sanitised().parts).unwrap_or_default();
+        let profile = self.profile_of(conversation).map(|profile| profile.sanitised()).unwrap_or_default();
+        let writes = profile.tiers.write != OFF;
+        // One started for a question, that only looks, is over with its answer, as a lesson's own is: only a night's goes on.
+        let may = (writes, profile.budget.kind != NONE && (writes || !profile.asks_near_end()));
         let ended = Ended {
             out_of_steps: how.out_of_steps,
             budget_left: !crew.is_over() && crew.limited().is_none(),
@@ -117,10 +121,25 @@ impl Crews {
         };
         let unattended = |profile: &RunProfile| core::waits_out(profile, how.passes, how.stopped, ended.budget_left);
         if how.failed && self.profile_of(conversation).as_ref().is_some_and(unattended) {
-            return self.waits_for_it(conversation, session.connection.clone()).then(|| core::FAILED.to_string());
+            let in_row = {
+                let mut waits = held(&self.0.waits_in_row);
+                let own = waits.entry(conversation.to_string()).or_default();
+                *own += 1;
+                *own
+            };
+            if in_row > self.0.waits_most.load(Ordering::Relaxed) {
+                return Some(self.ends(conversation, Some(core::SILENT.to_string()), core::SILENT.to_string()));
+            }
+            let time = *held(&self.0.waits_for);
+            app.event(&format!(
+                "crew {conversation}: its provider is busy or out of reach; the root is cued again in {} minutes (wait {in_row})",
+                time.as_secs() / 60
+            ));
+            let unbegun = self.waits_for_it(conversation, session.connection.clone(), time);
+            return unbegun.then(|| core::FAILED.to_string());
         }
         let memo = held(&self.0.memos).get(conversation).copied().unwrap_or_default();
-        match core::next(&parts, &app.plan(conversation), ended, self.work_done(session), memo) {
+        match core::next(&profile.parts, &app.plan(conversation), ended, self.work_done(session), memo, may) {
             // Done, or given up on: what the person wrote meanwhile is still this run's to answer, and at that answer's end it is asked
             // again, by the same count of cues (B1302).
             Next::End { why, reason } if how.waits && (why.is_some() || reason == core::DONE) => {
@@ -168,25 +187,21 @@ impl Crews {
         thread::Builder::new().name("neue-crew-cue".into()).spawn(looks).is_err()
     }
 
-    /// `waitsOut(conversation)`: its root cued again once its provider had time to come back; what the person writes there meanwhile
-    /// is answered at once, and that answer's end decides anew. Over before that at a stop, where its budget is spent, and where its
-    /// connection `on` is gone. Whether the wait could not be begun.
-    fn waits_for_it(&self, conversation: &str, on: Option<String>) -> bool {
-        let time = *held(&self.0.waits_for);
+    /// `waitsOut(conversation, …)`: its root cued again once its provider had `time` to come back, and its conversation is in the
+    /// panel, for a wait is long and another may be opened meanwhile. What the person writes there is answered at once, and that
+    /// answer's end decides anew. Over before that at a stop, where its budget is spent, and where its connection `on` is gone.
+    /// Whether the wait could not be begun.
+    fn waits_for_it(&self, conversation: &str, on: Option<String>, time: Duration) -> bool {
         let until = self.now().saturating_add(i64::try_from(time.as_millis()).unwrap_or(i64::MAX));
         let look = LOOKS.fetch_add(1, Ordering::Relaxed);
         held(&self.0.looks).insert(conversation.to_string(), look);
         held(&self.0.waits).insert(conversation.to_string(), until);
-        let minutes = time.as_secs() / 60;
-        self.0.app.event(&format!(
-            "crew {conversation}: its provider is busy or out of reach; the root is cued again in {minutes} minutes"
-        ));
         self.0.app.changed();
         let (crews, to) = (self.clone(), conversation.to_string());
         let waits = move || {
-            let begun = Instant::now();
-            while begun.elapsed() < time && crews.now() < until {
-                thread::sleep(CUE_DELAY.min(time));
+            let (begun, step) = (Instant::now(), CUE_DELAY.min(*held(&crews.0.waits_for)));
+            loop {
+                thread::sleep(step);
                 if !crews.still_looks(&to, look) {
                     return;
                 }
@@ -197,9 +212,13 @@ impl Crews {
                 if crews.budgeted(&to).is_none_or(|crew| crew.limited().is_some()) {
                     return crews.root_done(&to, Some(core::SPENT));
                 }
+                let due = begun.elapsed() >= time || crews.now() >= until;
+                if due && crews.0.app.panel_is(&to) == Panel::Idle {
+                    break;
+                }
             }
             held(&crews.0.waits).remove(&to);
-            if crews.looks(&to, Then::Waited) {
+            if crews.looks(&to, Then::Waited(on)) {
                 crews.root_done(&to, Some(UNSENT));
             }
         };
@@ -208,6 +227,16 @@ impl Crews {
             held(&self.0.waits).remove(conversation);
         }
         unbegun
+    }
+
+    /// Its provider answers: a wait for it from here on is the first again.
+    pub(crate) fn answers(&self, conversation: &str) {
+        held(&self.0.waits_in_row).remove(conversation);
+    }
+
+    /// Another number of waits in a row that ends a run: a test's.
+    pub fn waits_most(&self, most: u32) {
+        self.0.waits_most.store(most, Ordering::Relaxed);
     }
 
     /// Until when `conversation`'s root waits for its provider; none where it does not.
@@ -236,7 +265,13 @@ impl Crews {
         let sent = |words: &str| app.cue(conversation, words);
         match then {
             Then::Over(why, reason) => self.root_done(conversation, Some(&self.ends(conversation, why, reason))),
-            Then::Cue(..) | Then::Waited if !there => {
+            // Another conversation was opened in that moment: it waits on.
+            Then::Waited(on) if !there => {
+                if self.waits_for_it(conversation, on, Duration::ZERO) {
+                    self.root_done(conversation, Some(UNSENT));
+                }
+            }
+            Then::Cue(..) if !there => {
                 let why = "the supervisor's cue found the crew stopped or another conversation open";
                 self.root_done(conversation, Some(why));
             }
@@ -255,7 +290,7 @@ impl Crews {
                     self.root_done(conversation, Some(UNSENT));
                 }
             }
-            Then::Waited => {
+            Then::Waited(_) => {
                 if sent(&core::waited()) {
                     app.event(&format!("crew {conversation}: the supervisor cued its root after the wait"));
                 } else if self.still_looks(conversation, look) {
@@ -306,7 +341,9 @@ impl Crews {
         if !self.profile_of(conversation).is_some_and(|profile| profile.sanitised().resume) {
             return;
         }
-        if self.root_cut_off(conversation) != Some(true) {
+        // One that waits for its provider is cued by its wait, whose own look may be under way already (B1412).
+        let cued = self.waits(conversation).is_some() || held(&self.0.looks).contains_key(conversation);
+        if cued || self.root_cut_off(conversation) != Some(true) {
             return;
         }
         // An answer or a summary under way there is somebody at work: no look waits through it.

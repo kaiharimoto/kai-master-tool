@@ -18,7 +18,7 @@ mod snapshot;
 mod talk;
 mod ui_words;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::hash::{DefaultHasher, Hash, Hasher};
 
 use neue_core::ai::text::chat_chart::Unread;
@@ -156,6 +156,8 @@ pub struct Worlds {
     pub host: Option<Host>,
     /// What could not be read, still to be said.
     pub unsaid: Vec<String>,
+    /// The worlds whose last change the disk refused, by id: what is here alone holds that.
+    owed: BTreeSet<String>,
     /// What a run came to, for whoever asked for it (Ai).
     pub outcome: Option<Result<RunOutcome, String>>,
     /// What Ai's last write came to, once it was typed.
@@ -300,6 +302,7 @@ impl Worlds {
             clock: library::now,
             host: None,
             unsaid: Vec::new(),
+            owed: BTreeSet::new(),
             outcome: None,
             typed: None,
             browser: Browser::default(),
@@ -361,9 +364,21 @@ impl Worlds {
         }
     }
 
+    /// `reload(restored = true)`: what is kept is what a world is, whatever had been refused, once it is read again.
+    pub(crate) fn owes_nothing(&mut self) {
+        self.owed.clear();
+    }
+
     /// `reload()`: read again after a sync or a restore, the open world's desk with them.
+    /// A change the disk refused stays.
     pub fn reload(&mut self, app: &App) {
+        let held: Vec<World> = self.list.iter().filter(|w| self.owed.contains(&w.id)).cloned().collect();
         self.load(app);
+        for w in held {
+            if let Some(place) = self.list.iter_mut().find(|there| there.id == w.id) {
+                *place = w;
+            }
+        }
         if let Some(id) = self.open.as_ref().map(|w| w.id.clone()) {
             if let Some(fresh) = self.list.iter().find(|w| w.id == id) {
                 self.open = Some(fresh.clone());
@@ -378,25 +393,30 @@ impl Worlds {
         }
     }
 
-    /// `cameElsewhere(path, text)`: what another device wrote in the open world is about to be put in `path`, of the worlds' folder:
-    /// its record is the one this device writes on from, and the file in the editor is shown as it came. False while either holds
-    /// what its file does not.
+    /// `cameElsewhere(target, text)`: what another device wrote is about to be put in `path`, of the app's folder: a world's record is the
+    /// one this device writes on from, and the file in the editor, a world's own, an app's code or a written effect, is shown as it
+    /// came. False while either holds what is not saved, and where the open world's cannot be read.
     pub(crate) fn came_elsewhere(&mut self, path: &str, text: &str) -> bool {
-        let Some(w) = &self.open else { return true };
-        let Some(own) = path.strip_prefix(&w.id).and_then(|own| own.strip_prefix('/')) else { return true };
-        if own == "world.json" {
-            let Some(fresh) = world_codec::decode(Some(text)).filter(|fresh| fresh.id == w.id) else { return false };
-            if !matches!(self.disk.world(&w.id), Kept::Read(there) if there == *w) {
+        let of = |w: &World| format!("{}/world.json", WorldFiles::folder(&w.id));
+        if let Some(at) = self.list.iter().position(|w| of(w) == path) {
+            let id = self.list[at].id.clone();
+            if self.owed.contains(&id) {
                 return false;
             }
-            for w in self.list.iter_mut().filter(|w| w.id == fresh.id) {
-                *w = fresh.clone();
+            let open = self.open.as_ref().filter(|w| w.id == id);
+            let fresh = world_codec::decode(Some(text)).filter(|w| w.id == id);
+            let Some(fresh) = fresh else { return open.is_none() };
+            if open.is_some() {
+                self.open = Some(fresh.clone());
             }
-            self.open = Some(fresh);
+            self.list[at] = fresh;
             return true;
         }
-        let shown = self.editor_path.as_deref().and_then(safe);
-        if own.strip_prefix("files/").is_none_or(|own| shown.as_deref() != Some(own)) {
+        let shown = self.editor_path.as_deref().and_then(safe).and_then(|own| match slug_of_code(&own) {
+            Some(_) => self.open.as_ref().map(|w| format!("{}/{own}", WorldFiles::folder(&w.id))),
+            None => self.place(&own),
+        });
+        if shown.as_deref() != Some(path) {
             return true;
         }
         if self.edited || self.is_typing() {
@@ -1054,6 +1074,11 @@ impl Worlds {
         self.list.retain(|x| x.id != next.id);
         self.list.insert(0, next.clone());
         let saved = self.disk.save(&next);
+        if saved.is_ok() {
+            self.owed.remove(&next.id);
+        } else {
+            self.owed.insert(next.id.clone());
+        }
         self.open = Some(next);
         self.tell(app, saved);
     }

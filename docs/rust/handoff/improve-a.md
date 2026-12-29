@@ -221,3 +221,36 @@ r67c, 15:42: **yes** to B1281 in both apps (`5194871b90`, `14debb0a38`).
 **26 December, 17:54.** B909 on `rust-work/r710a-sync` (`cc856c753`, `f6bfe9a18`) is the fault of B1281, mended twice: told to the lead. B1357 has a line, marked. Next, after 20:00 UTC and on the lead's word: the whole difference since 1.3.7, read for one thing, what a stored document of the one looks like to the other.
 
 **26 December, 17:56. Paused on the lead's word, until they write after Monday 28 December, 18:00 UTC.** Nothing is half done here and nothing runs. Next, when told: the difference of 1.3.8 since 1.3.7, read for what a stored document of the one looks like to the other, both ways. Open: B1357's line in both drafts is marked `if joined`; whether B909 is left out as B1281 again, and one line in Kotlin's `placeDecks` (tell of a deck only where it is held as it came), wait for the lead; r713 writes B1362.
+
+**28 December, 18:57.** Going on for 1.3.8 on the lead's word, with `9f0c2c703` as the line. Not merged here: this branch holds work for after the switch, which conflicts.
+1. Stored documents, 1.3.7 and 1.3.8, both ways: **yes**. No schema step, no field added or changed in a synced document. Combos recorded by 1.3.8 were played by 1.3.7's reader (`ComboKeptTest`): every line 1.3.8 writes is read.
+2. The drafts are held to the code; four lines and a summary in plain words are new.
+3. 1.3.7's update window was drawn with the page: it shows the text's own marks, so the summary has none.
+Then: stop and wait.
+
+**28 December, 20:15.** `tools/rewrite/unnamed.py` was red on the line, 25 names of this week's mends. Read one by one: **Rust has forgotten none.** The commit that makes it clean is `unnamed.patch` beside this note, made over `82fe19a1b`; it is a file since this branch's own work conflicts with it. Take it with `git am docs/rust/handoff/unnamed.patch`, then take the file away. It holds comments that name Kotlin's, `docs/rust/start/unnamed.txt`, and one new test: a deck opened from another app during a slide show. Next: the script once more on the last tip, about 23:00 UTC.
+
+**29 December, 02:00.** B1391 to B1394 in both apps, for 1.3.9 / 1.5.15: `b1391.patch` beside this note, three commits over `40212855b` (Kotlin with its fixtures and pins; the names `unnamed.py` asked after; Rust). Take it with `git am`, then take the file away. It stands in for `unnamed.patch`, whose work the line has. What is new: `SidingJudge` (every door a siding plan comes in by), `MatchupWords` (what a playbook's matchup says), `UnitJob` (what the advisor is told a draft is), `KeepGates.apart` (an entry refused alone). `docs/phases/X.md` §4.2, §5.3 and §5.5 say so. The whole of Kotlin's `:neue` suite: 1,807 tests, none failed, one skipped. Not run: Android, Mac, Windows. The wrong ports of the two lanes: 85 and 60, every one caught.
+
+**29 December, 03:00.** `b1391-tests.patch`, one commit over `b1391.patch`: two Rust tests for what no Rust test held, that the desk gives the gates the deck a matchup is held to (`swarm.rs`), and that a unit is told what is wrong with a matchup as it writes, where a chat is only told of a name that is no card's (`tools_learn.rs`). Both seen failing with the wiring taken out. `git am` takes the two in order; then take both files away.
+
+**29 December, 08:55.** `b1391.patch` is new and whole: six commits over `630ba7eda7`, which `git am -3` lays without a clash on `960a33878f` too. It stands in for the two patches named above (`b1391-tests.patch` is gone; its commit is in this one). Take it, then take the file away. The last two commits are critic A's points, in both apps:
+- *B1393.* A date or an hour is taken off before a source is asked whether anything was read: "general knowledge, 2026-12-28 10:20" is refused. "First principles, …" stays a source: that way of learning reads their deck's own card text, and refusing it would refuse every matchup it writes.
+- *`ai_shots`.* The tool words are shorter and the panel says "≈41k" as before; no picture was drawn again.
+- *Plans near the form.* "1. Going first, out:", "Going 1st, out:", "Game 2 going second, out:", "Going first (if …), out:", "Out going first:", and a turn on a line of its own above are read. What has a turn, a way and cards and still cannot be read, or has its cards on the lines below, is sent back with the form.
+- *True words.* They or their opponent anywhere in the sentence, "from the side" alone, and "after siding in" are no plan of ours.
+- *The two tests.* `SidingDoorsTest.theDesksGatesHoldAMatchupToItsDeckAndTheAdvisorHearsItsJob`: seen failing with G12 and G13 taken out of the desk's context, and with the wrong job told.
+- *The join.* `UndoneWithItsPlaybookTest`'s deck can make its plan; hunt/ai's `tuneSided` line stays; fixtures (parity, tools, lab) and pins recorded anew; three of hunt/ai's names said in `unnamed.txt`.
+
+The judge refuses a plan whenever the deck is not legal after it, so also where the deck was not legal before. A deck of 38 cards is given no plan until it is mended.
+
+**29 December, 10:47.** The six are on the line. `b1391.patch` is now commits 7 and 8 alone, over `4552dfffd7`:
+- "Side out 3 Card" (or in, or siding) with a count straight after it asks for the form, whatever the card is, so one of neither deck no longer passes. What was left alone still is: they, their and opponent, never and not, "after siding in", "from the side". Where the entry has a plan in lines that can be played, its other sentences are not asked.
+- An hour joined to its date by a T ("general knowledge, 2026-12-28T10:20", with a Z or without) is taken off with it. An hour with an offset ("+01:00") is not, and passes as before.
+- `AiLearn.kt`: the comment left over from `libraryDecks` is gone.
+
+Fixtures written again (`swarm-keep` alone moved); the lane's 103 wrong ports are all caught.
+
+*For LATER, not numbered*, both apps, after the switch:
+- One turn given twice in a matchup, for two builds of theirs ("Going first against the slow build, out: …", then again against the fast one), is read as one plan. Each build wants a plan of its own, in the playbook and on Siding alike.
+- Other wordings that no rule reads: "-3 X +1 Y", "Cut 3 X", and "common sense" or "inferred" as a source.

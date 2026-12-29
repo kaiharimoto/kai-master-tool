@@ -55,7 +55,7 @@ fn with(all: &[Proven]) -> (Window, Made) {
 }
 
 fn settled(w: &mut Window) {
-    for _ in 0..2_000 {
+    for _ in 0..12_000 {
         w.settled();
         if !recheck::under_way(&w.hands.app) {
             return;

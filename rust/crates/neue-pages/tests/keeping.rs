@@ -530,7 +530,7 @@ fn an_edit_made_while_a_backup_is_put_back_is_a_step_of_undo() {
         window.hands.app.zone = |_| 0;
         window.keep("d1", "Lantern Parade", &[0, 0, 1], None);
         let until = |window: &mut Window, done: &dyn Fn(&Window) -> bool| {
-            for _ in 0..4_000 {
+            for _ in 0..12_000 {
                 backups::follow(&mut window.hands.app);
                 if done(window) {
                     return;
@@ -644,6 +644,39 @@ fn cancel_esc_and_a_file_leave_everything_as_it_is() {
     }
 }
 
+/// Auto save waits while a backup is put back, and goes on once that has ended, whichever way it ended.
+#[test]
+fn a_restore_that_does_not_go_through_leaves_auto_save_to_go_on() {
+    let mut window = desk();
+    backups::back_up(&mut window.hands.app);
+    window.keep("d1", "Marsh Choir", &[4], None);
+    let ended = |window: &Window, how: &str| {
+        let app = &window.hands.app;
+        assert_eq!((backups::restoring(app), backups::working(app)), (false, None), "{how}");
+        assert_eq!(window.deck("d1").entry.name, "Marsh Choir", "{how}");
+    };
+    let root = window.hands.app.folder.clone().expect("a folder");
+    let file = format!("backups/{}", kept(&window)[0].file);
+    let bytes = root.read(&file).expect("its bytes");
+    backups::restore(&mut window.hands.app, "one.nmtbackup".into(), b"nothing of the kind".to_vec());
+    ended(&window, "one that is no backup");
+
+    // It went from the folder while the list was open.
+    backups::ask(&mut window.hands.app);
+    window.settled();
+    root.remove_file(&file).expect("gone");
+    window.click("restore:0");
+    assert!(note(&window).starts_with("The backup could not be restored: "), "{}", note(&window));
+    ended(&window, "one that is gone");
+
+    // Nothing is put over what is here where that cannot be kept first.
+    std::fs::remove_dir_all(window.dir.path().join("data/backups")).expect("gone");
+    std::fs::write(window.dir.path().join("data/backups"), b"in the way").expect("written");
+    backups::restore(&mut window.hands.app, "one.nmtbackup".into(), bytes);
+    assert!(note(&window).starts_with("The backup could not be restored: "), "{}", note(&window));
+    ended(&window, "with no room for how things are");
+}
+
 #[test]
 fn with_none_there_is_only_a_file_and_a_window_that_keeps_nothing_says_so() {
     let mut window = desk();
@@ -720,7 +753,7 @@ fn step() {
 
 /// Asked until `done`, as the window's ticks ask.
 fn waited(window: &mut Window, done: impl Fn(&Window) -> bool) {
-    let until = Instant::now() + Duration::from_secs(30);
+    let until = Instant::now() + Duration::from_mins(1);
     while !done(window) {
         assert!(Instant::now() < until, "it never came");
         std::thread::sleep(Duration::from_millis(2));

@@ -8,6 +8,7 @@ use neue_core::sync::http::Http;
 use neue_core::sync::sync::{SyncError, SyncStore};
 use neue_pages::shell::App;
 use neue_pages::sync;
+use neue_profile::DataRoot;
 use neue_store::folder_place::FolderPlace;
 use neue_store::secrets::Secrets;
 
@@ -55,4 +56,25 @@ pub fn meets(app: &mut App, name: &str, place: &Path) {
     sync::reached_by(app, Arc::new(AFolder), secrets);
     sync::folder_chosen(app, place.to_str().expect("its name"));
     synced(app);
+}
+
+/// The file at `path`, held so that the app can neither read it nor take it away until what this gives is let go of. On Linux and the
+/// Mac it has a second name beside, which the wall refuses; on Windows, where the wall cannot count a file's names, another program has
+/// it open for itself.
+#[must_use]
+pub fn held(root: &DataRoot, path: &str) -> std::fs::File {
+    let at = root.file_path(path).expect("a path");
+    #[cfg(windows)]
+    let mut open = {
+        use std::os::windows::fs::OpenOptionsExt;
+        let mut open = std::fs::OpenOptions::new();
+        open.share_mode(0);
+        open
+    };
+    #[cfg(not(windows))]
+    let mut open = {
+        std::fs::hard_link(&at, root.file_path("elsewhere.json").expect("a path")).expect("a second name");
+        std::fs::OpenOptions::new()
+    };
+    open.read(true).open(at).expect("held")
 }

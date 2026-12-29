@@ -369,6 +369,10 @@ class Crews(private val ai: AiState) {
     /** How long that is; a test's is shorter. */
     internal var waitMs = CrewCarryOn.WAIT_MS
 
+    /** How many waits each has made with no answer of its provider's between them; and how many end its run, fewer in a test. */
+    internal val waitsInRow = ConcurrentHashMap<String, Int>()
+    internal var waitsMost = CrewCarryOn.WAITS_MOST
+
     /** An answer began in [conversation], or its run is over: the look to come lets go. */
     internal fun letsLook(conversation: String) {
         looks.remove(conversation)
@@ -380,6 +384,7 @@ class Crews(private val ai: AiState) {
     fun rootDone(conversation: String?, why: String? = null) {
         conversation?.let {
             letsLook(it)
+            waitsInRow.remove(it)
             // What the supervisor remembers of its cues is this run's.
             ai.carryMemos.remove(it)
         }
@@ -755,6 +760,8 @@ class Crews(private val ai: AiState) {
 
     /** Every crew stopped, whichever conversation began it, waiting tasks and all (Ai turned off, B1335): how many agents were at work. */
     fun stopAll(): Int {
+        // Counted before they are looked for: a crew that begins now is either among them or finds that it was (B1407).
+        stops.incrementAndGet()
         val open = synchronized(engines) { engines.toMap() }
         val working = open.filterValues { it.snapshot().active.isNotEmpty() }
         val agents = working.values.sumOf { it.snapshot().active.size }
@@ -762,6 +769,9 @@ class Crews(private val ai: AiState) {
         open.keys.forEach(::stop)
         return agents
     }
+
+    /** How often [stopAll] was asked: a unit begun before the last of them, whose crew came after it, does not go on. */
+    internal val stops = java.util.concurrent.atomic.AtomicInteger()
 
     /** The crews [stopAll] cut off, until whoever waits for one has asked: their work is not done, nor stopped by the person. */
     private val cutOff: MutableSet<String> = ConcurrentHashMap.newKeySet()

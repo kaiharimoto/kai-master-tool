@@ -794,7 +794,13 @@ Questions tray, self-study as a crew and schedules.
       unit are never asked, and stop at the budget itself (kai, 2026-12);
     - the orchestrator of such a run is held by nobody's absence either (kai, 28 December 2026): what it asks stands ten
       minutes (`Assumptions.STANDS_MS`), and its provider's bad hour is waited out, twenty minutes at a time
-      (`CrewCarryOn.WAIT_MS`), by a cue that is none of the three nor of the forty;
+      (`CrewCarryOn.WAIT_MS`), by a cue that is none of the three nor of the forty. Only a call of its own is gone on
+      without (`RootCall`): another swarm's budget or a course's study stands. The wait outlasts another conversation in the
+      panel, and a day of waits with no answer between them ends the run, which says so;
+    - the orchestrator's own word that all is done is not enough (B1399): with no list, or with its list ticked and nothing
+      written, `CrewCarryOn` cues it on, within the three cues that change nothing and the forty of a run. A crew that may
+      not write is done with what it ticks. Over with its answer: a lesson's own crew, which has no budget, and one that may
+      not write, unless it is a night's;
     - at the end it refuses new spawns, cancels tasks still waiting their turn, refuses tools, and cuts a task off after
       one more call or three minutes, with its last words as its report.
   - The root's calls count too (`rootSpent`, `beforeRootTool`).

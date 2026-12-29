@@ -185,8 +185,8 @@ fn a_kotlin_apps_place_is_asked_what_is_in_it_and_nothing_else() {
 #[test]
 fn a_server_that_does_wrong_is_an_answer_in_words_that_hold_nothing_of_the_persons() {
     let server = Server::open();
-    let carrier = server.carrier().within(Duration::from_millis(700));
-    let dav = WebDavStore::new(&carrier, &format!("{}/dav", server.at), "rowan", WORD, "WebDAV");
+    // One that says something is given the time it needs; one that never does, little.
+    let (patient, brisk) = (server.carrier(), server.carrier().within(Duration::from_millis(700)));
     for (wrong, said) in [
         (Wrong::Status(401), "The server refused the sign-in."),
         (Wrong::Status(507), "The server is out of space."),
@@ -194,6 +194,8 @@ fn a_server_that_does_wrong_is_an_answer_in_words_that_hold_nothing_of_the_perso
         (Wrong::Stall, "The server could not be reached."),
         (Wrong::Cut, "The server could not be reached."),
     ] {
+        let carrier = if matches!(wrong, Wrong::Stall) { &brisk } else { &patient };
+        let dav = WebDavStore::new(carrier, &format!("{}/dav", server.at), "rowan", WORD, "WebDAV");
         server.wrong("GET", wrong, false);
         let began = Instant::now();
         let why = dav.read("devices/rs-1.json").expect_err("wrong").to_string();

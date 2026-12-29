@@ -6,6 +6,7 @@
 
 use std::sync::LazyLock;
 
+use crate::ai::chat::{ChatTurn, Role};
 use crate::ai::evidence::numbers;
 use crate::ai::take;
 use crate::json::{self, Element};
@@ -97,10 +98,52 @@ impl Check {
         self.claims.iter().filter(|c| c.opinion())
     }
 
+    /// `notRun`: whether it is the word that no check was made ([`not_run`]). A check that was kept has claims.
+    #[must_use]
+    pub fn not_run(&self) -> bool {
+        self.claims.is_empty() && !self.complete
+    }
+
     /// `unchecked`: what the check never reached.
     pub fn unchecked(&self) -> impl Iterator<Item = &Claim> {
         self.claims.iter().filter(|c| !c.checked)
     }
+}
+
+/// `NOT_RUN`: what stands in the place of a check's line under an answer nothing checked (B1397), said for a plan's command-line app.
+pub const NOT_RUN: &str =
+    "Not fact-checked: a check is made on an API connection, and this answer came through a plan's app.";
+
+/// `notRun(turns, kept, running, table)`: the answers that a check would have been made of, had their connection one, each as a
+/// [`Check::not_run`]: drawn, never kept. The last words before the person speaks again are an answer; one still being written is
+/// none yet. At the duel table only an answer to the person's own words is coaching.
+#[must_use]
+pub fn not_run(turns: &[ChatTurn], kept: &[Check], running: bool, table: bool) -> Vec<Check> {
+    let mut out = Vec::new();
+    let mut ends = |last: Option<usize>, asked: bool| {
+        let Some(at) = last else { return };
+        let turn = i32::try_from(at).unwrap_or(i32::MAX);
+        if kept.iter().any(|c| c.turn == turn) {
+            return;
+        }
+        let text = turns[at].text();
+        if if table { asked && worth_checking_coach(&text) } else { worth_checking(&text) } {
+            out.push(Check { turn, claims: Vec::new(), complete: false });
+        }
+    };
+    let (mut last, mut asked) = (None, false);
+    for (i, t) in turns.iter().enumerate() {
+        if t.role == Role::User && !t.is_tool_results() {
+            ends(last.take(), asked);
+            asked = t.person_words().iter().any(|words| !kotlin::is_blank(words));
+        } else if t.role == Role::Assistant && !kotlin::is_blank(&t.text()) {
+            last = Some(i);
+        }
+    }
+    if !running {
+        ends(last, asked);
+    }
+    out
 }
 
 /// `UNCHECKED`: what an unchecked claim says it is (H14).
@@ -337,6 +380,9 @@ pub const AGAINST_TEXT: &str = "the card text";
 /// `summary(check, against)`: the line under a checked answer.
 #[must_use]
 pub fn summary(check: &Check, against: &str) -> String {
+    if check.not_run() {
+        return NOT_RUN.to_string();
+    }
     let line = checked_summary(check, against);
     if check.complete {
         return line;

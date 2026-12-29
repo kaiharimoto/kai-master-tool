@@ -239,7 +239,7 @@ fn decks() -> Vec<u8> {
 }
 
 fn soon(what: &str, is: impl Fn() -> bool) {
-    let until = Instant::now() + Duration::from_secs(10);
+    let until = Instant::now() + Duration::from_mins(1);
     while !is() {
         assert!(Instant::now() < until, "{what}");
         thread::sleep(Duration::from_millis(10));

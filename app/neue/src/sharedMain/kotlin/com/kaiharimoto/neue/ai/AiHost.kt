@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.ai
 
+import com.kaiharimoto.mastertool.core.duel.SeatSetup
 import com.kaiharimoto.mastertool.core.ai.operator.OperatorRun
 import com.kaiharimoto.mastertool.core.ai.code.AgentRecipe
 import com.kaiharimoto.mastertool.core.ai.crew.KnowledgeReach
@@ -94,6 +95,7 @@ import com.kaiharimoto.neue.ai.course.StudyRun
 import com.kaiharimoto.neue.ai.crew.AiCrewTools
 import com.kaiharimoto.neue.ai.crew.BookWrite
 import com.kaiharimoto.neue.ai.crew.CrewRun
+import com.kaiharimoto.neue.ai.crew.RootCall
 import com.kaiharimoto.neue.ai.swarm.Swarms
 import com.kaiharimoto.neue.builder.CardActions
 import com.kaiharimoto.neue.run
@@ -285,11 +287,11 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
         } else null
         val book = if (spec.name == "reader_guide") bookWrite(rootNeeds.takeIf { reviewed != null }) else null
         var said: Answer? = null
-        ai.lapsed = null
+        val own = RootCall(conversation)
         val answer = try {
-            val came = keeping(book) { dispatch(spec, call.input, beforeRun = reviewed) }
+            val came = withContext(own) { keeping(book) { dispatch(spec, call.input, beforeRun = reviewed) } }
             // A card nobody was there to answer is no "no" of the person's: said as an agent of the run is told it.
-            val lapsed = ai.lapsed?.takeIf { came.isError }
+            val lapsed = own.lapsed?.takeIf { came.isError }
             (if (lapsed == null) came else Answer(Assumptions.assumedNo(spec.name, lapsed.title), Assumptions.unanswered(lapsed.title), isError = true)).also { said = it }
         } catch (c: CancellationException) {
             throw c
@@ -577,7 +579,7 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
     /** Tournament prep's (1.0.50): the event, the test games, the numbers, the drills. */
     private val prepTools = AiPrep(h)
     private val predictTools = AiPredict(h, ai)
-    private val learn = AiLearn(h, ai)
+    private val learn = AiLearn(h, ai) { deck -> aiSeat()?.takeIf { it.deckId == deck } }
     private val seminarTools = AiSeminarTools(h)
 
     /**
@@ -587,13 +589,18 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
     private fun learningDeck(study: StudyRun?): String? {
         study?.let { return it.deckId }
         if (ai.session?.mode == AiSession.MODE_DUEL) {
-            val g = h.duel.game
-            val seat = if (g?.state?.solo == true) 0 else neue.prefs.duel.aiSeat
-            g?.header?.seats?.getOrNull(seat)?.deckId?.let { return it }
+            aiSeat()?.deckId?.let { return it }
             // Its seat plays no saved deck: the builder's is the person's, whom it plays against (B449).
             if (acrossTheTable) return null
         }
         return state.deckId
+    }
+
+    /** What Ai's seat was dealt at the table its conversation is about; null in any other conversation. */
+    private fun aiSeat(): SeatSetup? {
+        if (ai.session?.mode != AiSession.MODE_DUEL) return null
+        val g = h.duel.game ?: return null
+        return g.header.seats.getOrNull(if (g.state.solo) 0 else neue.prefs.duel.aiSeat)
     }
 
     /** Present's (1.0.71): the outline, the edits, a look at a slide. */

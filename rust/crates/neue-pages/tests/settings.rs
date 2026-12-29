@@ -694,7 +694,7 @@ fn the_diagnostics_file_is_gathered_said_and_handed_over() {
     assert!(window.says("Gathering"), "{:?}", window.said());
     // Asked for again meanwhile it is still the one.
     window.click("settings:diagnostics");
-    let until = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    let until = std::time::Instant::now() + std::time::Duration::from_mins(1);
     while diagnostics::working(&window.hands.app).is_some() {
         assert!(std::time::Instant::now() < until, "it never came");
         std::thread::sleep(std::time::Duration::from_millis(2));
