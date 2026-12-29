@@ -38,6 +38,7 @@ internal fun AiState.carryOn(runSession: String): String? {
         waitsOut(runSession, engine, s.connection)
         return null
     }
+    val writes = profile.tiers.write != TierPrefs.OFF
     val next = CrewCarryOn.next(
         parts = profile.parts,
         plan = todos,
@@ -47,8 +48,9 @@ internal fun AiState.carryOn(runSession: String): String? {
         failed = problem != null,
         changes = workDone(s),
         memo = carryMemos[runSession] ?: CrewCarryOn.Memo(),
-        writes = profile.tiers.write != TierPrefs.OFF,
-        timed = profile.budget.kind != RunBudget.NONE,
+        writes = writes,
+        // One started for a question, that only looks, is over with its answer, as a lesson's own is: only a night's goes on.
+        timed = profile.budget.kind != RunBudget.NONE && (writes || !profile.asksNearEnd),
     )
     return when {
         // Done, or given up on: what the person wrote meanwhile is still this run's to answer, and at that answer's end it is asked
