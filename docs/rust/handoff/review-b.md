@@ -141,5 +141,7 @@
 - **Small, open**: with every part marked *Enough* the planner is still asked once a cycle. In Rust a sync asks nothing of a save still on its
   way for a conversation that is not on screen (`came_elsewhere`); Kotlin asks (`saves.has`).
 - **Planted mistakes, all caught**: banlist-plan 19, duel-notation 6, duel-layout 15, goldfish-combos 20, remote-mail 24, crew-engine 59, swarm-keep 69,
-  swarm-campaign 53. swarm-rate let three past; r68a writes their cases. search-ladder and zen run now; the other five are r64b's.
-- **Running after them**: the 79 test files of the pages that wait for a thread, a door or a process, beside six busy loops.
+  swarm-campaign 53. swarm-rate let three past; r68a writes their cases. search-ladder 13, zen 20.
+- **The pages' 79 test files that wait** for a thread, a door or a process, at `af2d1b85d`, 5 to 60 runs each beside six busy loops: one
+  fell, `present_tools`, where a profile was made before the test could do anything meanwhile. The test's own fault: `cae67dcdef`
+  tries again up to five times (60 of 60 runs since), and still falls where the person is left no turn or has an edit taken back.
