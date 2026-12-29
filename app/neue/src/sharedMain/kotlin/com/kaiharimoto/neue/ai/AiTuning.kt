@@ -184,7 +184,9 @@ private fun AiState.guideEntries(deckId: String): List<String> {
     val entries = files.read(AiMemory.path(MemoryKind.GUIDE, deckId))?.let { AiMemory.parse(it).entries }.orEmpty()
     if (entries.isEmpty()) return emptyList()
     var ledger = Ledger.read(files.read(Ledger.path(deckId)))
-    if (deckId == h.builder.deckId && ledger.isNotEmpty()) {
+    // Before the cards are read an alternate printing is not known for its card, so the deck reads as another: marked then, a
+    // number that holds would be stale in its file.
+    if (deckId == h.builder.deckId && ledger.isNotEmpty() && h.builder.index.size > 0) {
         val marked = Ledger.staleAgainst(
             ledger, Ledger.fingerprint(h.builder.deck, h.builder.index::byId), library = h.effects.trust().library(deckCodes()),
             also = setOf(Ledger.fingerprintV1(h.builder.deck)),
@@ -203,7 +205,7 @@ private fun AiState.guideEntries(deckId: String): List<String> {
  * hand_odds, an instrument — asked the same question; the number found again is checked, a different one contradicted.
  */
 fun AiState.recheckGuide(deckId: String) {
-    if (rechecking) return
+    if (rechecking || h.builder.index.size == 0) return
     rechecking = true
     scope.launch {
         try {

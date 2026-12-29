@@ -135,12 +135,12 @@ const PINS: &[(&str, &str, &str)] = &[
     (
         "tools::brain, tools::brains, tools::measure",
         "AiBrainTools.kt",
-        "c5c75214a035920e114b066c6a02c4e303d14d67b1cb9d37414fffa51d9e6c8b",
+        "46b7953a0c7b84e912e0d03c0d599fa9ea928549f0547c8564bea94c39b2b9f1",
     ),
     (
         "tools::learn, playbooks (save)",
         "AiLearn.kt",
-        "42abac47a7586aa5db7e00c674cdb386e2d46e7a9c5e96763961646df1b88317",
+        "1d177838cce26e584094adf2f2fd49315589e9c8e37dfb640b90cd7d2a107b80",
     ),
     (
         "tools::learn (replays)",
