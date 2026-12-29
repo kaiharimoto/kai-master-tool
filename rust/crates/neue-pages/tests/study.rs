@@ -994,8 +994,16 @@ fn short(also: &[(&str, Value)]) -> (CardIndex, Value, Value) {
     (cards, given, theirs)
 }
 
+/// The course as it is kept. None is there to read only for the moment in which Windows puts a new file in the old one's place.
 fn course(w: &mut Window) -> course::Course {
-    studies(w, |s, _| s.courses().remove(0))
+    let begun = Instant::now();
+    loop {
+        if let Some(course) = studies(w, |s, _| s.courses().into_iter().next()) {
+            return course;
+        }
+        assert!(begun.elapsed() < Duration::from_mins(1), "no course is there");
+        std::thread::sleep(Duration::from_millis(5));
+    }
 }
 
 /// Pause waits for the job, which saves nothing over it, and Go on takes the part up again: the same files as Kotlin leaves
