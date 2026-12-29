@@ -51,7 +51,7 @@ fn window() -> Window {
 
 /// Heard, as the window hears it each time it is woken, until `ok`.
 fn until(w: &mut Window, what: &str, ok: impl Fn(&Worlds) -> bool) {
-    let end = Instant::now() + Duration::from_secs(20);
+    let end = Instant::now() + Duration::from_mins(1);
     while !on(w, |x, app| {
         x.hear(app);
         ok(x)

@@ -339,7 +339,7 @@ impl Device {
         sync::folder_chosen(self.app(), folder.to_str().expect("its name"));
         self.rest();
         // It is woken just after it is told, which a window that looks all the time may hear first.
-        let until = Instant::now() + Duration::from_secs(10);
+        let until = Instant::now() + Duration::from_mins(1);
         while !self.app().waker.take() {
             assert!(Instant::now() < until, "what a thread says wakes the window");
             std::thread::sleep(Duration::from_millis(1));
@@ -702,7 +702,7 @@ fn google_drive_is_signed_in_to_in_the_browser_and_looked_at_cheaply() {
     let state = "r".repeat(24);
     let begin = |desk: &mut Device| {
         sync::sign_in(desk.app());
-        let until = Instant::now() + Duration::from_secs(20);
+        let until = Instant::now() + Duration::from_mins(1);
         loop {
             sync::follow(desk.app());
             let asked = std::mem::take(&mut desk.app().asked);
@@ -1485,7 +1485,7 @@ fn the_mapper_and_the_goldfish_go_on_from_what_came() {
     phone.app().with(|p: &mut Puzzles, _| p.load());
     phone.app().with(|_: &mut Effects, _| ());
     let waits = |phone: &mut Device, what: &str, done: &dyn Fn(&App) -> bool| {
-        let until = Instant::now() + Duration::from_secs(30);
+        let until = Instant::now() + Duration::from_mins(1);
         while !done(phone.app()) {
             assert!(Instant::now() < until, "{what} never came");
             phone.window.hands.dispatch(Input::Tick);

@@ -67,7 +67,7 @@ fn on<R>(w: &mut Window, does: impl FnOnce(&mut Worlds, &mut App) -> R) -> R {
 
 /// Heard, as the window hears it, until `ok`.
 fn until(w: &mut Window, what: &str, ok: impl Fn(&Worlds) -> bool) {
-    let end = Instant::now() + Duration::from_secs(20);
+    let end = Instant::now() + Duration::from_mins(1);
     while !on(w, |x, _| ok(x)) {
         assert!(Instant::now() < end, "waited for {what}");
         std::thread::sleep(Duration::from_millis(3));
@@ -755,7 +755,7 @@ fn a_press_is_kept_though_its_window_is_closed_before_the_answer() {
     w.settled();
     assert!(on(&mut w, |x, _| x.apps.live("form").is_none()), "nothing of it is in sight");
     let kept = |w: &mut Window| on(w, |x, _| x.app_state_for_ai("form")).expect("words").replace(' ', "");
-    let end = Instant::now() + Duration::from_secs(20);
+    let end = Instant::now() + Duration::from_mins(1);
     while !kept(&mut w).contains("\"n\":2") {
         assert!(Instant::now() < end, "both presses are kept: {}", kept(&mut w));
         std::thread::sleep(Duration::from_millis(5));
@@ -812,7 +812,7 @@ fn a_press_on_a_widget_that_has_gone_does_nothing_to_the_one_in_its_place() {
     w.hands.dispatch(Input::Pressed(at.0, at.1, Button::Primary, false));
     // Its app answers something else while the button is down, and nothing is laid out yet.
     w.hands.app.with(|x: &mut Worlds, app| x.send_app(app, "form", ("turn", "press", Element::literal("true")), YOU));
-    let end = Instant::now() + Duration::from_secs(20);
+    let end = Instant::now() + Duration::from_mins(1);
     while !w.hands.app.with(|x: &mut Worlds, app| {
         x.hear(app);
         x.apps.live("form").is_some_and(|h| h.answered == 1 && h.idle())

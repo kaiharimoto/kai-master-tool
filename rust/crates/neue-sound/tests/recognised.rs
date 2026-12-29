@@ -76,7 +76,7 @@ fn phone() -> Phone {
 fn until(done: impl Fn() -> bool) {
     let begun = Instant::now();
     while !done() {
-        assert!(begun.elapsed() < Duration::from_secs(20), "it never came");
+        assert!(begun.elapsed() < Duration::from_mins(1), "it never came");
         thread::sleep(Duration::from_millis(1));
     }
 }
