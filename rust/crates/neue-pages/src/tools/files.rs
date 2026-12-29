@@ -88,7 +88,7 @@ pub(crate) fn playbook(app: &App, deck: &str) -> Option<Playbook> {
 
 /// Whether a file of Ai's is there, read or not.
 pub(super) fn there(app: &App, path: &str) -> bool {
-    app.folder.as_ref().is_some_and(|root| root.size(&format!("{FOLDER}/{path}")).is_ok())
+    app.folder.as_ref().is_some_and(|root| !root.is_none(&format!("{FOLDER}/{path}")))
 }
 
 /// The files below a folder of Ai's, by their paths from it, in order.

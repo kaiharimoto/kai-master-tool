@@ -140,7 +140,7 @@ impl Held for Site {
 /// (B430).
 fn kept(root: Option<&DataRoot>) -> Option<SiteState> {
     let kept = text(root, site_publish::STATE);
-    let there = || root.is_some_and(|root| root.file_path(site_publish::STATE).is_ok_and(|path| path.exists()));
+    let there = || root.is_some_and(|root| !root.is_none(site_publish::STATE));
     if kept.is_none() && there() { None } else { Some(site_publish::read(kept.as_deref())) }
 }
 
