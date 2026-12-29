@@ -34,5 +34,6 @@ In short:
 
 ## Good to know
 
+- Your odds at an event stay where they are in Prep. Before, on a busy device, they could go away until something else changed.
 - The library that reads Anthropic's answers is newer, without the security faults that are known in the old one. We know of none that could be used against Neue.
 - Stored settings, the database and deck files keep their format.
