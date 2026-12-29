@@ -16,9 +16,11 @@ import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.kaiharimoto.mastertool.core.ai.crew.CrewForm
+import com.kaiharimoto.mastertool.core.ai.crew.RunBudget
 import com.kaiharimoto.mastertool.core.ai.crew.RunProfile
 import com.kaiharimoto.mastertool.core.prefs.AiConnection
 import com.kaiharimoto.neue.TestHolders
+import com.kaiharimoto.neue.remote.RemoteDesk
 import com.kaiharimoto.neue.theme.NuLook
 import com.kaiharimoto.neue.theme.NuTheme
 import kotlin.test.AfterTest
@@ -59,6 +61,29 @@ class CrewStartDialogTest {
             assertEquals(1, onAllNodes(hasSetTextAction() and hasText(if (alone == 1) "480" else "30")).fetchSemanticsNodes().size, "$id's minutes")
             assertEquals(alone, onAllNodes(hasText("to the end of its minutes without asking you", substring = true)).fetchSemanticsNodes().size, id)
             assertEquals(1 - alone, onAllNodes(hasText("you are asked once", substring = true)).fetchSemanticsNodes().size, id)
+        }
+    }
+
+    /** The time the person gave their last night wins over the 480; the half hour the dialog used to leave there is not theirs (B1399). */
+    @Test
+    fun overnightBeginsOnTheLastNightsTime() {
+        for ((kept, shown) in listOf(200 to "200", 30 to "480")) runDesktopComposeUiTest(1200, 1200) {
+            val h = TestHolders.make(scope)
+            val conn = AiConnection("c", "anthropic", model = "scripted")
+            h.neue.update { it.copy(ai = it.ai.copy(enabled = true, connections = listOf(conn), active = conn.id)) }
+            RemoteDesk.remember(h.ai, RunProfile.preset(RunProfile.OVERNIGHT).copy(budget = RunBudget(RunBudget.CLOCK, minutes = kept)))
+            h.ai.crewStartOpen = true
+            setContent {
+                CompositionLocalProvider(LocalDensity provides Density(1f)) {
+                    NuTheme(NuLook.LIGHT) { Box(Modifier.requiredSize(1200.dp, 1200.dp)) { CrewStartDialog(h.ai) } }
+                }
+            }
+            for ((id, minutes) in listOf(RunProfile.OVERNIGHT to shown, RunProfile.FREE_HAND to "30")) {
+                waitForIdle()
+                onAllNodes(hasText(presetName(id)) and hasClickAction()).onFirst().fetchSemanticsNode().config[SemanticsActions.OnClick].action!!.let { runOnIdle { it() } }
+                waitForIdle()
+                assertEquals(1, onAllNodes(hasSetTextAction() and hasText(minutes)).fetchSemanticsNodes().size, "$id after $kept")
+            }
         }
     }
 
