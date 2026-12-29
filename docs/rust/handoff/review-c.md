@@ -314,3 +314,12 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
 - **The release, `d225d744c`**: Kotlin whole passes at `7b06017fb`, whose app is the same: `:neue` 1,802 tests, `:core` 5,636, one of each left
   out; and the two classes that differ since, at `d225d744c` itself.
 - `ce4698041` and `5436a424c`, two mends of tests: agreed to. `present_asked` passes three times at `5b2e938ce`; the walk is read alone.
+
+## 29 December: 1.3.9 / 1.5.15 as one difference (`2f2e0164e` to `e486cdc32`, `app/`)
+
+- **Not yet**: three faults, each with a test that falls in `tests/v139.patch`. The phone's *Stop* ends the panel's run on the phone's own
+  thread (`RemoteDesk.kt:99`). A draft judged before the cards are read has its siding plan refused for good (`AiLearn.kt:582`). Units that
+  wait for a connection that is out hold the lanes, and four of them hold them all (`SwarmCampaigns.kt`, `tick`).
+- Two sentences of the notes are not true as they stand, and what a person taught in other words than Ai wrote is Ai's own now.
+- Stored shapes: nothing found that 1.3.8 or 1.3.7 could not read. Android: no pattern with a bare brace, and the APK is not shrunk.
+- Not run: the whole suites on this tree, and nothing on Android. Not read: the tests' sources, but for those of the places above.

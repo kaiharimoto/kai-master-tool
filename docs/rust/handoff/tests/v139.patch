@@ -1,0 +1,78 @@
+diff --git a/app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/SwarmNightTest.kt b/app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/SwarmNightTest.kt
+index 69c1c69a5c..8bb5c437a7 100644
+--- a/app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/SwarmNightTest.kt
++++ b/app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/SwarmNightTest.kt
+@@ -161,6 +161,33 @@ class SwarmNightTest {
+         }
+     }
+ 
++    /** Units refused by "m" that wait for "n", which is out: do they hold the lanes of the units "m" would do? */
++    @Test
++    fun whatWaitsForOneThatIsOutLeavesRoomForTheRest() = runBlocking {
++        val seen = LinkedHashMap<Int, Boolean>()
++        for (stuck in listOf(0, 3, 4)) Bed(second = true, planned = true, status = 404).use { b ->
++            var n = 2
++            for (i in 1..stuck) {
++                val u = "stuck$i"
++                b.line(n++, CampaignKinds.UNIT_QUEUED, u)
++                b.line(n++, CampaignKinds.UNIT_BEGAN, u)
++                val at = n++
++                b.h.swarm.campaigns.append(b.c.id) { CampaignEntry(at, at.toLong(), CampaignKinds.HANDOVER, unit = u, connection = "m", why = Failover.Out.REFUSED.words + ": HTTP 404") }
++                b.line(n++, CampaignKinds.REQUEUED, u)
++            }
++            b.line(n++, CampaignKinds.UNIT_QUEUED, "fresh")
++            val campaigns = b.h.swarm.campaigns
++            val out = campaigns.javaClass.getDeclaredField("outUntil").apply { isAccessible = true }.get(campaigns) as java.util.concurrent.ConcurrentHashMap<String, Any>
++            val of = Class.forName("com.kaiharimoto.neue.ai.swarm.SwarmCampaigns\$OutFor").declaredConstructors.first { it.parameterCount == 2 }.apply { isAccessible = true }
++            out["n"] = of.newInstance(System.currentTimeMillis() + 3_600_000, Failover.Out.KEY)
++            val from = n
++            b.step()
++            seen[stuck] = b.log.any { it.n >= from && it.kind == CampaignKinds.UNIT_BEGAN && it.unit == "fresh" }
++            println("PROOF lanes: $stuck waiting for n, state ${campaigns.view(b.c.id).state}, fresh began ${seen[stuck]}, said ${b.log.filter { it.n >= from }.map { it.kind + ":" + it.unit + ":" + it.why.take(60) }}")
++        }
++        assertEquals(mapOf(0 to true, 3 to true, 4 to true), seen.toMap())
++    }
++
+     @Test
+     fun pausedWhileThePlannerIsAskedItBeginsNothing() = runBlocking {
+         Bed(asks = { it.h.swarm.campaigns.pause(it.c.id) }).use { b ->
+diff --git a/app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/ai/crew/StoppedFromElsewhereTest.kt b/app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/ai/crew/StoppedFromElsewhereTest.kt
+index ca5cbfc427..36b09fc897 100644
+--- a/app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/ai/crew/StoppedFromElsewhereTest.kt
++++ b/app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/ai/crew/StoppedFromElsewhereTest.kt
+@@ -102,6 +102,35 @@ class StoppedFromElsewhereTest {
+         }
+     }
+ 
++    /** As the phone's door does it (RemoteDoor.jvm.kt: `desk.apply` under runBlocking on the line's own thread), the window's thread held. */
++    @Test
++    fun aStopThroughTheDoorIsMadeOnTheWindowsThread() = runBlocking {
++        val model = Thinks()
++        val (h, id) = swarm(model)
++        val held = java.util.concurrent.CountDownLatch(1)
++        val holding = java.util.concurrent.CountDownLatch(1)
++        java.awt.EventQueue.invokeLater { holding.countDown(); held.await() }
++        holding.await()
++        val line = kotlin.concurrent.thread(name = "a phone's line") { runBlocking { RemoteDesk(h.ai).apply(RemoteDevice("The phone", "fp", "key", 0), RemoteMessage.Stop(id)) } }
++        line.join(3_000)
++        val ended = !h.ai.running
++        println("PROOF door: ended while the window's thread was held: $ended, the line is done: ${!line.isAlive}")
++        held.countDown()
++        line.join(10_000)
++        assertFalse(ended, "the run was ended on the phone's own thread")
++    }
++
++    /** Before the pool is read, as at launch: a plan that is right. */
++    @Test
++    fun aRightPlanIsNotRefusedBeforeTheCardsAreRead() {
++        val deck = com.kaiharimoto.mastertool.core.model.Deck(List(40) { com.kaiharimoto.mastertool.core.model.CardId(900000001 + it / 3) }, emptyList(), listOf(com.kaiharimoto.mastertool.core.model.CardId(900000050)))
++        val held = com.kaiharimoto.neue.ai.heldTo(deck, emptyList(), com.kaiharimoto.mastertool.core.search.CardIndex.EMPTY)
++        val play = com.kaiharimoto.mastertool.core.ai.playbook.Play("matchup-1", com.kaiharimoto.mastertool.core.ai.playbook.Play.Kind.MATCHUP, "Against lanterns", body = "Going first, out: 1 Paper Lantern\nGoing first, in: 1 Rain Cloud", against = "Lanterns")
++        val why = com.kaiharimoto.mastertool.core.ai.playbook.MatchupWords.missided(play, held)
++        println("PROOF pool: $why")
++        assertEquals(null, why)
++    }
++
+     /** The file says how a campaign was made; that it was paused is in its log, and Claude was told that it runs. */
+     @Test
+     fun aPausedCampaignIsToldAsPaused() = runBlocking {
