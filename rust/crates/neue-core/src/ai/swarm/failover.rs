@@ -78,8 +78,8 @@ pub fn nobody(refused: &[String], out: &[(String, Out)]) -> String {
 /// How a unit's end begins that was given up so.
 const NOBODY: &str = "failed: no connection can do it now";
 
-/// `Failover.gaveUp(why)`: whether a unit that ended with `why` was given up for want of a connection: it was not tried, and says
-/// nothing of its part.
+/// `Failover.gaveUp(why)`: whether a unit that ended with `why` was given up for want of a connection: that says nothing of its
+/// part, though it may have been paid for.
 #[must_use]
 pub fn gave_up(why: &str) -> bool {
     why.starts_with(NOBODY)

@@ -906,9 +906,9 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "swarm-rate",
         file: RESTS,
-        from: "its.is_empty() && gave_up(&e.why)",
-        to: "false",
-        what: "a part rests for units no connection could take",
+        from: "its.is_empty() && e.why.starts_with(\"failed\")",
+        to: "its.is_empty() && e.why.starts_with(\"failed\") && !e.why.contains(\"no connection\")",
+        what: "a part never rests for units given up, each of which may have been paid for",
     },
     Mutant {
         lane: "swarm-campaign",
