@@ -2,6 +2,29 @@
 
 For a session that knows nothing. The brief is `docs/harness/briefs/hunt-ai.md`; the numbers are B400 to B499.
 
+## As the branch stands (29 December, for 1.3.9 and 1.5.15)
+
+What the line does not have yet begins at `517ed192e1`; it is all of B1381, B1395 to B1400 and Kotlin's half of B1404. Take the
+branch's tip, or these in this order. Each builds on those above it, for they share `AiLearn.kt`, `AiState.kt`, `learn.rs` and the
+fixtures' manifest. None was built alone.
+
+| For | Kotlin | Rust | Goes together because |
+|---|---|---|---|
+| B1397 | `517ed192e1` | `9a2bfaefd1` | |
+| B1399 | `56f68abd18`, `139c3b07bd`, `4aeb72089f` | `676b3233a2`, `0cf0b77384`, `7284fef327`, `8ca0015437` | the first alone asks a swarm that only looks to go on; the last of each mends that |
+| B1398 | `cadf947cb1`, `f447dcf2ca` | `b632e6112e` | the second asks the lane one question more |
+| B1396 | `d76aace9f3` | `b632e6112e`, `03c9096921` | without the last, `--test hurt` is red |
+| B1395 | `cfa93e992e` | `b632e6112e` | one commit holds Rust's three |
+| B1400 | `b28aef493b` | `7284fef327`, a test alone | Rust ended that wait already |
+| B1381 | `49fa9673fe` | `d7e9910687` | Kotlin's test file needs two imports that came in `4aeb72089f`: take both |
+| B1404 | `69e088f173` | `4299cbb71a`, on the line as `db94e86d8a` | |
+
+Kotlin's commits carry the fixtures, so Rust's lanes differ until Rust's half is in. The rows and documents are `25e00692d2`,
+`fcbb6208f2`, `615c96d104`, `3fd2305828`, `930833e05d` and `70e669126b`. Not run on any of it: Android, `neue-app` (no ALSA here), the whole of `:neue` and
+`:core`, the whole parity. Building every test of `neue-pages` at once fills this disk: a few at a time.
+
+## Before that
+
 - **Listed:** B400, B401, B403 to B412, B416 to B425. B402, B413, B414, B415 and what came with them were told to the
   lead in messages and are in no file, since someone could use them. B402 is mended by another session.
 - **Mended in Rust:** B401 (`kotlin/regex.rs`: a pattern is now steps in a list, never a call inside a call), B408
