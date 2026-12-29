@@ -809,11 +809,6 @@ fn io(path: &Path, error: &io::Error) -> Refusal {
 /// How many links whose targets are missing [`resolved`] follows before it calls them a loop, as the systems do.
 const LINKS: usize = 40;
 
-/// The path with every link resolved: the deepest part of it that exists is resolved by the file system, and the
-/// parts that do not exist yet are added to that.
-///
-/// A link whose target is missing is there, and is not a name that does not exist yet: a file made through it is
-/// made at its target. So it is read as its target, and that is resolved in turn.
 /// Whether `folder` is one of the Kotlin app's own data folders on this machine, lies inside one, or holds one: by
 /// every home the JVM may take and every spelling of the app's name, and on Unix by identity too, so a second path to
 /// the same folder is known. The copy check (`neue_store::check`) reads a copy of kai's data and refuses the folder the
@@ -833,12 +828,43 @@ pub fn is_kotlins_folder(folder: &Path) -> Result<bool, Refusal> {
     Ok(mine.is_some() && roots.iter().any(|root| identity(Path::new(&root.text())) == mine))
 }
 
+/// Where `path` stands once every link is resolved, as the system says it. Windows opens the file to say so. One whose place another
+/// takes in that moment it keeps, until whoever opened it lets go, in a folder of the disk's own (`\$Extend\$Deleted`), and says that:
+/// what is there under the name now is asked for again (B1413).
+///
+/// # Errors
+///
+/// Nothing is there, or it may not be looked at.
+pub fn standing(path: &Path) -> io::Result<PathBuf> {
+    stood(|| fs::canonicalize(path), || std::thread::sleep(std::time::Duration::from_millis(2)))
+}
+
+fn stood(mut once: impl FnMut() -> io::Result<PathBuf>, mut wait: impl FnMut()) -> io::Result<PathBuf> {
+    let gone = |said: &io::Result<PathBuf>| match said {
+        Ok(real) => real.to_string_lossy().contains(r"\$Extend\$Deleted\"),
+        Err(error) => matches!(error.raw_os_error(), Some(5 | 32 | 33)),
+    };
+    for _ in 0..10 {
+        let said = once();
+        if !(cfg!(any(windows, test)) && gone(&said)) {
+            return said;
+        }
+        wait();
+    }
+    once()
+}
+
+/// The path with every link resolved: the deepest part of it that exists is resolved by the file system, and the
+/// parts that do not exist yet are added to that.
+///
+/// A link whose target is missing is there, and is not a name that does not exist yet: a file made through it is
+/// made at its target. So it is read as its target, and that is resolved in turn.
 fn resolved(os: Os, path: &Path) -> Result<Lexical, Refusal> {
     let mut existing = path.to_path_buf();
     let mut rest = Vec::new();
     let mut links = 0;
     let real = loop {
-        match fs::canonicalize(&existing) {
+        match standing(&existing) {
             Ok(real) => break real,
             Err(error) if error.kind() == io::ErrorKind::NotFound => {
                 if fs::symlink_metadata(&existing).is_ok_and(|metadata| metadata.file_type().is_symlink()) {
