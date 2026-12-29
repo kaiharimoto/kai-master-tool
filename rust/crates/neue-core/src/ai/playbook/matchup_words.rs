@@ -135,6 +135,9 @@ pub fn missided(p: &Play, held: &Held<'_>) -> Option<String> {
             Some(Turn::Second) => " going second",
             None => "",
         };
+        if siding_judge::unread(&wrong) {
+            return Some(siding_judge::UNREAD.to_string());
+        }
         (!wrong.is_empty()).then(|| format!("its plan{going} cannot be played: {}", wrong.join("; ")))
     })
 }

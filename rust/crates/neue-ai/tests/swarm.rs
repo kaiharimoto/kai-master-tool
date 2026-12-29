@@ -53,6 +53,9 @@ use neue_core::ai::tool_tiers;
 use neue_core::ai::tool_tiers::OFF;
 use neue_core::json::{self, Element, Object};
 use neue_core::kotlinx::Map;
+use neue_core::model::card::{Card, CardId};
+use neue_core::model::deck::Deck;
+use neue_core::search::card_index::CardIndex;
 use neue_core::stored::generated::{AiConnection, AiPrefs, Route, RoutePrefs};
 use neue_net::live::Stop;
 
@@ -81,6 +84,10 @@ struct Desk {
     /// The deck that is in the library no more.
     lost: Mutex<Option<String>>,
     web: Mutex<Vec<WebDeck>>,
+    /// Every deck there is, whichever is asked for.
+    deck: Mutex<Option<Deck>>,
+    /// The cards the app has read; none as it opens.
+    cards: Mutex<Arc<CardIndex>>,
     /// The deck's print.
     print: Mutex<String>,
     corrected: Mutex<Vec<playbook_edits::Draft>>,
@@ -146,6 +153,14 @@ impl Home for Desk {
 
     fn web(&self, _: &str) -> Vec<WebDeck> {
         held(&self.web).clone()
+    }
+
+    fn deck(&self, _: &str) -> Option<Deck> {
+        held(&self.deck).clone()
+    }
+
+    fn cards(&self) -> Arc<CardIndex> {
+        held(&self.cards).clone()
     }
 
     fn deck_name(&self, deck: &str) -> Option<String> {
@@ -318,6 +333,19 @@ fn made(room: &Room, brains: &Arc<Brains>, desk: &Arc<Desk>) -> Swarms {
 const ENDS: &str = "NEUE_SWARM_ENDS";
 const ENDED: i32 = 86;
 
+const MADE: [&str; 3] = ["Made Starter", "Made Extender", "Made Answer"];
+
+fn made_cards() -> Arc<CardIndex> {
+    let card = |(id, name): (i32, &str)| Card {
+        id: CardId(id),
+        name: name.into(),
+        type_name: "Effect Monster".into(),
+        frame_type: "effect".into(),
+        ..Card::default()
+    };
+    Arc::new(CardIndex::build((900_000_001..).zip(MADE).map(card).collect()))
+}
+
 fn bed() -> Bed {
     let room = Room::new();
     held(&room.desk.prefs).heavy_swarm = true;
@@ -333,6 +361,8 @@ fn bed() -> Bed {
         sitting: Mutex::default(),
         lost: Mutex::default(),
         web: Mutex::default(),
+        deck: Mutex::default(),
+        cards: Mutex::new(made_cards()),
         print: Mutex::new("as-it-is".into()),
         corrected: Mutex::default(),
         notes: Mutex::default(),
@@ -935,6 +965,71 @@ fn a_matchup_is_held_to_its_deck_and_to_what_was_read() {
     bed.put(&read_of);
     let came = bed.judge(&read_of);
     assert!(came.starts_with("Kept by the advisor: matchup-"), "{came}");
+}
+
+/// A draft that waited for its advisor over a restart met the gates before the cards were read, and a right plan was refused for
+/// good. It waits, and is judged by itself once they are there.
+#[test]
+fn a_draft_is_judged_once_the_cards_are_read() {
+    let bed = bed();
+    let c = bed.campaign("deck-early");
+    bed.brains.book(&c.deck, Vec::new());
+    advisor(&bed, "keep");
+    let of = |n: i32, count: usize| vec![CardId(900_000_000 + n); count];
+    *held(&bed.desk.deck) = Some(Deck { main: [of(1, 3), of(2, 37)].concat(), extra: Vec::new(), side: of(3, 3) });
+    let read_them = std::mem::take(&mut *held(&bed.desk.cards));
+    let p = Play {
+        body: "They open slow; hold the answer for the second.\nGoing first, out: 3 Made Starter\nGoing first, in: 3 Made Answer"
+            .into(),
+        against: "The made-up foe".into(),
+        sources: source("their deck in the web"),
+        ..Play::new("matchup-1", Kind::Matchup, "Against the made-up foe")
+    };
+    let d = adding(&c, &p);
+    bed.put(&d);
+    assert_eq!(bed.judge(&d), "The app is still reading its cards: the draft waits.");
+    assert_eq!((bed.state(&d).as_str(), bed.outcomes(&c.id)), (WAITING, vec![JournalOutcome::Waiting]));
+    // The person's own Keep of one held is no gate's refusal either.
+    let mine = Draft { id: "d-held".into(), state: HELD.into(), ..d.clone() };
+    bed.put(&mine);
+    bed.line(&JournalEntry { draft: mine.id.clone(), ..entry(&c, 9, JournalOutcome::Held) });
+    let said = bed.reverse(&c.id, 9, JournalOutcome::Kept);
+    assert!(said.starts_with("Not kept: ") && said.ends_with("Try again in a moment."), "{said}");
+    // A Keep that landed as the app ended is checked by the cards: it is neither taken out nor refused meanwhile.
+    let line = Draft { id: "d-line".into(), ..checked(adding(&c, &a_line("line-1"))) };
+    let applied = keep_apply::apply(&Playbook::new(&c.deck), &line, 5).expect("applied");
+    write(bed.files(), &applied.book);
+    let intent = JournalEntry {
+        draft: line.id.clone(),
+        reasons: vec![KEEPING.into()],
+        undo: applied.undo.clone(),
+        items: applied.items(),
+        ..entry(&c, 10, JournalOutcome::Waiting)
+    };
+    bed.line(&intent);
+    bed.put(&line);
+    assert_eq!(bed.judge(&line), "The app is still reading its cards: the draft waits.");
+    assert!(bed.swarms.draft(&c.id, "d-line").expect("it").decided.is_some());
+
+    // As the app finds one again: it waited for its advisor since long ago.
+    let hand = Swarms::hand_campaign(&c.deck);
+    let old = Draft {
+        id: "d-hand".into(),
+        campaign: hand,
+        state: AWAITING_KEEPER.into(),
+        wait_for: "read".into(),
+        waited_at: -DAY_MS,
+        ..d.clone()
+    };
+    bed.put(&old);
+    bed.swarms.judge_hand_waiting();
+    thread::sleep(Duration::from_millis(300));
+    assert_eq!(bed.state(&old), AWAITING_KEEPER);
+    assert!(held(&bed.room.desk.made).is_empty(), "no advisor was asked");
+    *held(&bed.desk.cards) = read_them;
+    until("it is kept by itself", || bed.state(&old) == KEPT);
+    let said = bed.judge(&line);
+    assert!(said.starts_with("Kept by the advisor: line-"), "{said}");
 }
 
 /// A line's Keep is proved on the stored entry: not proved it is out again and refused; not run, it waits with its decision, and

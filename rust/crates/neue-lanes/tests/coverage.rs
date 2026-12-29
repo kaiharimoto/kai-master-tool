@@ -2126,6 +2126,8 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "the desk's note says it; settings_pins and neue-ai's remote hold its words",
     ),
     ("ai/remote/remote_approval.rs", "refusal", "remote_messages::refusal checks every signed message through it"),
+    ("ai/siding_judge.rs", "UNREAD", "judge says it while there are no cards, and playbook_write's own words do"),
+    ("ai/siding_judge.rs", "unread", "missided and a chapter's check ask it, which swarm-keep and guide-writer ask"),
     ("ai/playbook/matchup_words.rs", "FORM", "missided says it, and playbook_write's own words do"),
     (
         "ai/playbook/matchup_words.rs",

@@ -33,6 +33,7 @@ use neue_core::ai::swarm::{plan_admit, swarm_paths};
 use neue_core::ai::tool_tiers::DENIED;
 use neue_core::ai::trace::run_trace;
 use neue_core::kotlinx;
+use neue_core::search::card_index::CardIndex;
 use neue_core::stored::generated::AiConnection;
 use neue_host::{Host, builder};
 use neue_kit::fonts::Fonts;
@@ -49,6 +50,7 @@ use serde_json::{Value, json};
 
 use super::crews::Runs;
 use super::desk_crews::AtDesk;
+use super::table_tests::cards;
 use super::{Place, talk};
 
 /// Set for the process that is ended by force: its folder, and where its models are.
@@ -379,6 +381,8 @@ impl App {
     fn opens(root: &DataRoot, at: &str) -> Self {
         let mut host = Host::new(Fonts::new().expect("the fonts"), builder::own(Ok(root)), None, Box::new(|_| {}));
         host.set_window(1400, 2400, 1.0);
+        // Nothing is judged while the app has no cards.
+        host.app.builder.renew_pool(CardIndex::build(cards()));
         let of = |id: &str, provider: &str, at: &str| -> AiConnection {
             let words = json!({ "id": id, "provider": provider, "label": id, "model": "lamp", "baseUrl": at });
             kotlinx::constant(&words.to_string())

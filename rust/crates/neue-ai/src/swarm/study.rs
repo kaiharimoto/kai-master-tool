@@ -110,6 +110,9 @@ impl Drop for AtWork<'_> {
     }
 }
 
+/// `CARDS_MS`: how soon the hand's drafts are looked at again while there are no cards.
+const CARDS_MS: u64 = 2_000;
+
 impl Swarms {
     /// `unitProfile(deck)`: its deck, writing drafts, the web for reading, deleting Off, never asking, never taken up again.
     #[must_use]
@@ -243,7 +246,8 @@ impl Swarms {
         let Some(mut looking) = self.0.hand_waits.ask() else { return };
         let own = self.clone();
         self.off_the_window("the hand's drafts", move || {
-            let (stop, wait) = (own.0.closing.clone(), Duration::from_millis(RETRY_MS.unsigned_abs()));
+            let stop = own.0.closing.clone();
+            let wait = || Duration::from_millis(if own.no_cards() { CARDS_MS } else { RETRY_MS.unsigned_abs() });
             while !stop.stopped() {
                 looking.begins();
                 let left = if own.on() { own.judge_hand_once(&stop) } else { Ok(0) };
@@ -255,7 +259,7 @@ impl Swarms {
                         }
                     }
                     Err(Stopped) => break,
-                    Ok(_) if stop.wait(wait) => break,
+                    Ok(_) if stop.wait(wait()) => break,
                     Ok(_) => {}
                 }
             }
