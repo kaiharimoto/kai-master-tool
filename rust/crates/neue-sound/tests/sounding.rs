@@ -124,6 +124,7 @@ fn where_there_is_no_speaker_nothing_plays_and_nothing_fails() {
 #[cfg(unix)]
 mod aloud {
     use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
     use std::thread;
     use std::time::{Duration, Instant};
 
@@ -165,33 +166,62 @@ mod aloud {
         Aloud::by(None).speak("x", 1.0, &|| true);
     }
 
+    /// A voice whose words take half a minute, and how many readings it has begun.
+    fn slow() -> (Arc<Aloud>, Arc<AtomicUsize>) {
+        let begun = Arc::new(AtomicUsize::new(0));
+        let counts = Arc::clone(&begun);
+        let aloud = Aloud::made_up(move |_, _| {
+            counts.fetch_add(1, Ordering::SeqCst);
+            Start { program: "sleep", arguments: vec!["30".to_string()], input: None, hush: None }
+        });
+        (Arc::new(aloud), begun)
+    }
+
+    /// One more reading, once its thread has begun it.
+    fn under_way((aloud, begun): &(Arc<Aloud>, Arc<AtomicUsize>)) -> thread::JoinHandle<Duration> {
+        let before = begun.load(Ordering::SeqCst);
+        let read = reading(aloud);
+        let since = Instant::now();
+        while begun.load(Ordering::SeqCst) == before {
+            assert!(since.elapsed() < Duration::from_secs(20), "it never began");
+            thread::sleep(Duration::from_millis(1));
+        }
+        read
+    }
+
+    /// How long after `ends` a reading that has gone on for a tenth of a second is over.
+    fn ended(slow: &(Arc<Aloud>, Arc<AtomicUsize>), ends: impl FnOnce()) -> Duration {
+        let read = under_way(slow);
+        thread::sleep(Duration::from_millis(100));
+        let begun = Instant::now();
+        ends();
+        read.join().expect("read");
+        begun.elapsed()
+    }
+
     #[test]
     fn a_stop_ends_it_at_once_and_so_does_whoever_reads_next() {
-        quick(Duration::from_millis(100) + AT_ONCE, replaced);
-        quick(AT_ONCE, stopped);
+        quick(AT_ONCE, replaced);
+        quick(AT_ONCE, || {
+            let slow = slow();
+            ended(&slow, || slow.0.stop())
+        });
         quick(Duration::from_millis(60) + AT_ONCE, wanted_no_more);
     }
 
-    /// How long one is read whose place another takes a tenth of a second later.
+    /// How long one is read on whose place another has taken.
     fn replaced() -> Duration {
-        let aloud = by("sleep", &["30"]);
-        let first = reading(&aloud);
+        let slow = slow();
+        let first = under_way(&slow);
         thread::sleep(Duration::from_millis(100));
-        let second = reading(&aloud);
-        let took = first.join().expect("read");
-        aloud.stop();
+        let second = under_way(&slow);
+        let begun = Instant::now();
+        first.join().expect("read");
+        let took = begun.elapsed();
+        assert!(!second.is_finished(), "the second goes on");
+        slow.0.stop();
         second.join().expect("read");
         took
-    }
-
-    fn stopped() -> Duration {
-        let aloud = by("sleep", &["30"]);
-        let read = reading(&aloud);
-        thread::sleep(Duration::from_millis(100));
-        let stopped = Instant::now();
-        aloud.stop();
-        read.join().expect("read");
-        stopped.elapsed()
     }
 
     /// Of one that was stopped before, which keeps nothing from being read.
@@ -262,12 +292,9 @@ mod aloud {
         aloud.close();
         aloud.speak("x", 1.0, &|| true);
         assert!(!file.exists());
-        quick(Duration::from_millis(100) + AT_ONCE, || {
-            let open = by("sleep", &["30"]);
-            let read = reading(&open);
-            thread::sleep(Duration::from_millis(100));
-            open.close();
-            read.join().expect("read")
+        quick(AT_ONCE, || {
+            let slow = slow();
+            ended(&slow, || slow.0.close())
         });
     }
 
