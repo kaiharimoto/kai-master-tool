@@ -725,11 +725,21 @@ impl Refusal {
     /// Whether the disk or a quota had no room.
     #[must_use]
     pub fn is_full(&self) -> bool {
-        let Self::Io { error, .. } = self else { return false };
-        let number = error.rsplit_once(" (os error ").and_then(|(_, n)| n.strip_suffix(')')?.parse().ok());
-        number.is_some_and(|n| {
+        self.number().is_some_and(|n| {
             matches!(io::Error::from_raw_os_error(n).kind(), io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded)
         })
+    }
+
+    /// The system's own number of what went wrong.
+    fn number(&self) -> Option<i32> {
+        let Self::Io { error, .. } = self else { return None };
+        error.rsplit_once(" (os error ").and_then(|(_, n)| n.strip_suffix(')')?.parse().ok())
+    }
+
+    /// Whether Windows says that the file is another's just now: refused, shared with nobody, or a part of it locked. No other system
+    /// has such a moment, and there the numbers are other faults'.
+    fn is_taken(&self) -> bool {
+        cfg!(any(windows, test)) && matches!(self.number(), Some(5 | 32 | 33))
     }
 }
 
@@ -779,6 +789,17 @@ fn placed(from: &Path, to: &Path, mut wait: impl FnMut()) -> io::Result<()> {
         wait();
     }
     fs::rename(from, to)
+}
+
+/// `once`, and again a few times where the file was another's just then.
+fn read_again<T>(mut once: impl FnMut() -> Result<T, Refusal>, mut wait: impl FnMut()) -> Result<T, Refusal> {
+    for _ in 0..10 {
+        match once() {
+            Err(refused) if refused.is_taken() => wait(),
+            went => return went,
+        }
+    }
+    once()
 }
 
 fn io(path: &Path, error: &io::Error) -> Refusal {
@@ -1518,9 +1539,15 @@ impl DataRoot {
     }
 
     /// The bytes of a file inside the folder.
+    ///
+    /// Windows refuses a file for the moment in which another takes its place, though both are whole: read then, a file that is
+    /// there would be none. So it is asked again for a moment (B1413). What another program holds is refused after it, as before.
     pub fn read(&self, relative: &str) -> Result<Vec<u8>, Refusal> {
-        let path = self.inside(relative)?;
-        fs::read(&path).map_err(|error| io(&path, &error))
+        let once = || {
+            let path = self.inside(relative)?;
+            fs::read(&path).map_err(|error| io(&path, &error))
+        };
+        read_again(once, || std::thread::sleep(std::time::Duration::from_millis(2)))
     }
 
     /// Writes a file inside the folder whole: to a file of its own beside it first, then put in its place, so a file

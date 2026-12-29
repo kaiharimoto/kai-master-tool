@@ -1016,6 +1016,23 @@ fn what_took_hours_is_tried_again_where_it_is_held_and_not_for_another_fault() {
     assert_eq!(insisted(full, || panic!("it is given at once")), full());
 }
 
+/// A file that is another's just now is asked for again; one that is held all the while, or is not there, is refused as it was.
+#[test]
+fn a_file_that_is_anothers_just_now_is_read_again() {
+    let refused = |number| io(Path::new("ai/a.md"), &io::Error::from_raw_os_error(number));
+    for taken in [5, 32, 33] {
+        let (mut tries, mut waits) = (0, 0);
+        let mut once = || {
+            tries += 1;
+            if tries < 4 { Err(refused(taken)) } else { Ok("whole") }
+        };
+        assert_eq!((read_again(&mut once, || waits += 1), waits), (Ok("whole"), 3));
+        let mut waits = 0;
+        assert_eq!((read_again(|| Err::<(), _>(refused(taken)), || waits += 1), waits), (Err(refused(taken)), 10));
+    }
+    assert_eq!(read_again(|| Err::<(), _>(refused(2)), || panic!("it is given at once")), Err(refused(2)));
+}
+
 /// Windows refuses to replace a file another program has open and shares for reading alone, as a virus scanner or a backup does.
 #[cfg(windows)]
 #[test]
