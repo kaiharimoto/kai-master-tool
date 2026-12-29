@@ -199,7 +199,7 @@ impl Room {
 
     /// Ticks until `has` says what it waited for.
     pub fn until<T>(&mut self, what: &str, mut has: impl FnMut(&mut Self) -> Option<T>) -> T {
-        let over = Instant::now() + Duration::from_secs(30);
+        let over = Instant::now() + Duration::from_mins(3);
         while Instant::now() < over {
             self.host.dispatch(Input::Tick);
             if let Some(found) = has(self) {

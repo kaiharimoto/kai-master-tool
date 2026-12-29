@@ -200,7 +200,7 @@ class Swarms(private val h: NeueHolders) {
                 handLooks.begins()
                 try {
                     if (on() && judgeHandOnce() > 0) {
-                        delay(WaitFor.RETRY_MS)
+                        delay(if (noCards()) CARDS_MS else WaitFor.RETRY_MS)
                         continue
                     }
                 } catch (t: Throwable) {
@@ -520,8 +520,15 @@ class Swarms(private val h: NeueHolders) {
         }
     }
 
+    /** Whether the app has not read its cards yet: nothing is judged by them then, or a right siding is refused for good. */
+    private fun noCards(): Boolean = h.builder.index.size == 0
+
+    /** [d] waits until the cards are read, and is judged at the next look after that. */
+    private fun waitsForCards(d: Draft, decided: JournalEntry? = d.decided): String = waits(d, DraftState.WAITING, NO_CARDS, waitFor = "", decided)
+
     /** Whether [d], waiting, may be judged again now (the X.1–X.3 review): only once what it waited on has changed. */
     internal suspend fun readyAgain(d: Draft): Boolean {
+        if (noCards()) return false
         val busy = ai.crews.board.holders().values.any { cs -> cs.any { it.write && it.resource == "playbook:${d.deck}" } }
         return WaitFor.ready(d.waitFor, d.waitedAt, System.currentTimeMillis(), engineBusy = h.mapper.running != null, claimBusy = busy, sitting = ai.exams.sitsOn(d.deck))
     }
@@ -602,6 +609,7 @@ class Swarms(private val h: NeueHolders) {
             settle(d, DraftState.HELD, entryOf(d, JournalOutcome.HELD).copy(reasons = listOf(CAMPAIGN_UNREADABLE)))
             return "Held for you: its campaign's file could not be read."
         }
+        if (noCards()) return waitsForCards(d)
         val ctx = withContext(Dispatchers.IO) { gateContext(d, stored) } ?: return waits(d, DraftState.WAITING, "the deck's brain could not be read whole, so the gates cannot run: the draft waits")
         var gates = KeepGates.judge(d, ctx)
         // The entries that fail alone are refused alone (B1394), and the rest judged again; a draft already decided on stays whole.
@@ -709,6 +717,10 @@ class Swarms(private val h: NeueHolders) {
             return false
         }
         val survivors = drafts.filter { d ->
+            if (noCards()) {
+                waitsForCards(d)
+                return@filter false
+            }
             val ctx = gateContext(d, stored) ?: run {
                 waits(d, DraftState.WAITING, "the deck's brain could not be read whole, so the gates cannot run: the draft waits")
                 return@filter false
@@ -770,6 +782,7 @@ class Swarms(private val h: NeueHolders) {
         if (!on()) return waits(d, DraftState.WAITING, "Heavy Swarm is off: the Keep lands when it is on again", WaitFor.READ, decided)
         if (ai.exams.sitsOn(d.deck)) return waits(d, DraftState.WAITING, "the deck's exam is sitting: the Keep waits until it ends", WaitFor.SITTING, decided)
         val checked = d.after.any { it.kind in CHECKED_KINDS }
+        if (checked && noCards()) return waitsForCards(d, decided)
         if (checked && h.mapper.running != null) return waits(d, DraftState.WAITING, "the engine is busy, so the check at Keep cannot run: the Keep waits", WaitFor.ENGINE, decided)
         moment(Moment.KEEP_LANDS)
         val holder = "swarm-keep/${d.campaign}/${d.id}"
@@ -899,7 +912,7 @@ class Swarms(private val h: NeueHolders) {
     /**
      * What the gates read (§5.3): the store as kept, and the deck's brain whole as Sleep reads it — its marks, archive, ledger
      * and checks, each view's states computed (G5). Null when the brain cannot be read: the gates fail closed and the draft
-     * waits.
+     * waits. Whoever asks has seen that there are cards ([noCards]).
      */
     private suspend fun gateContext(d: Draft, stored: Playbook): KeepGates.Context? {
         val courses = runCatching { ai.courses.courses().filter { it.deckId == d.deck } }.getOrDefault(emptyList())
@@ -1220,6 +1233,7 @@ class Swarms(private val h: NeueHolders) {
         if (KeepApply.stillIn(stored, standing.undo) || KeepApply.stillIn(stored, KeepJournal.lastUndo(journal(campaign), d.id))) {
             return "Not kept: its entries are still in the playbook from before. Undo them there first."
         }
+        if (noCards()) return "Not kept: the app is still reading its cards, so the gates cannot run. Try again in a moment."
         val ctx = gateContext(d, stored) ?: return "Not kept: the deck's brain could not be read whole, so the gates cannot run."
         val gates = KeepGates.judge(d, ctx)
         if (gates.isNotEmpty()) return "Not kept: ${gates.first()} still refuses it, and your word does not lift a gate."
@@ -1254,6 +1268,12 @@ class Swarms(private val h: NeueHolders) {
 
         /** The start of a hand campaign's id: a unit started at the desk by hand, with a log and no campaign file. */
         const val HAND = "desk-"
+
+        /** Why a draft waits while the app has not read its cards. */
+        const val NO_CARDS = "the app is still reading its cards: the draft waits"
+
+        /** How soon the hand's drafts are looked at again while there are no cards. */
+        private const val CARDS_MS = 2_000L
 
         private val WAITS = setOf(DraftState.WAITING, DraftState.AWAITING_KEEPER)
 

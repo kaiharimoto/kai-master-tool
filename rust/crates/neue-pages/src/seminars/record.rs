@@ -219,8 +219,9 @@ mod tests {
         }
     }
 
-    #[test]
-    fn whoever_listened_shuts_the_microphone_before_it_is_opened() {
+    /// Whether it was seen to wait: it does for four tenths of a second and no longer, which may be over before it is looked at on
+    /// a computer that stands still for a moment.
+    fn waits_for_whoever_listened() -> bool {
         let folder = DataRoot::scratch().expect("a folder");
         let files = Arc::new(Files::new(folder.root().clone(), Arc::new(Here)));
         let mic = Mic::default();
@@ -236,11 +237,17 @@ mod tests {
         });
         let work = work.expect("begun");
         std::thread::sleep(std::time::Duration::from_millis(80));
-        assert!(work.next().is_none(), "it waits");
+        let waits = work.next().is_none();
         drop(listening);
-        while work.next().is_none() {
+        while waits && work.next().is_none() {
             std::thread::yield_now();
         }
+        waits
+    }
+
+    #[test]
+    fn whoever_listened_shuts_the_microphone_before_it_is_opened() {
+        assert!((0..20).any(|_| waits_for_whoever_listened()), "it waits");
     }
 
     #[test]

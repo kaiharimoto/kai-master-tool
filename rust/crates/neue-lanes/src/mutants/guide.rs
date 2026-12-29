@@ -955,15 +955,15 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "guide-writer",
         file: CHECKS,
-        from: "&& !held.is_some_and(",
-        to: "&& held.is_none_or(",
+        from: "&& !stood(b)",
+        to: "&& (held.is_none() || stood(b))",
         what: "an old plan that stands in the way of mending what is beside it",
     },
     Mutant {
         lane: "guide-writer",
         file: CHECKS,
-        from: "ctx.sided.filter(|_| known)",
-        to: "ctx.sided.filter(|_| false)",
+        from: "if siding_judge::unread(&wrong) || known()",
+        to: "if false",
         what: "a guide's siding judged by nobody",
     },
     Mutant {

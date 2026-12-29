@@ -306,12 +306,14 @@ fn clock(of: &str) -> Option<usize> {
     (digits && after).then_some(5)
 }
 
-/// `\b\d+ ms\b`.
+/// `\b\d+ ms\b`, and `\b\d+\.\d s\b`, which is how a second and more is said.
 fn took(of: &str) -> Option<usize> {
     let n = run(of, figure);
-    let rest = of[n..].strip_prefix(" ms")?;
+    let tenths = of[n..].strip_prefix('.').filter(|rest| run(rest, figure) == 1).map(|_| n + 2);
+    let (n, unit) = tenths.filter(|n| of[*n..].starts_with(" s")).map_or((n, " ms"), |n| (n, " s"));
+    let rest = of[n..].strip_prefix(unit)?;
     let after = rest.chars().next().is_none_or(|c| !c.is_alphanumeric() && c != '_');
-    (n > 0 && after).then_some(n + 3)
+    (n > 0 && after).then_some(n + unit.len())
 }
 
 impl Plays for Played {

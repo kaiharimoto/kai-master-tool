@@ -53,6 +53,9 @@ use neue_core::ai::tool_tiers;
 use neue_core::ai::tool_tiers::OFF;
 use neue_core::json::{self, Element, Object};
 use neue_core::kotlinx::Map;
+use neue_core::model::card::{Card, CardId};
+use neue_core::model::deck::Deck;
+use neue_core::search::card_index::CardIndex;
 use neue_core::stored::generated::{AiConnection, AiPrefs, Route, RoutePrefs};
 use neue_net::live::Stop;
 
@@ -81,6 +84,10 @@ struct Desk {
     /// The deck that is in the library no more.
     lost: Mutex<Option<String>>,
     web: Mutex<Vec<WebDeck>>,
+    /// Every deck there is, whichever is asked for.
+    deck: Mutex<Option<Deck>>,
+    /// The cards the app has read; none as it opens.
+    cards: Mutex<Arc<CardIndex>>,
     /// The deck's print.
     print: Mutex<String>,
     corrected: Mutex<Vec<playbook_edits::Draft>>,
@@ -146,6 +153,14 @@ impl Home for Desk {
 
     fn web(&self, _: &str) -> Vec<WebDeck> {
         held(&self.web).clone()
+    }
+
+    fn deck(&self, _: &str) -> Option<Deck> {
+        held(&self.deck).clone()
+    }
+
+    fn cards(&self) -> Arc<CardIndex> {
+        held(&self.cards).clone()
     }
 
     fn deck_name(&self, deck: &str) -> Option<String> {
@@ -318,6 +333,19 @@ fn made(room: &Room, brains: &Arc<Brains>, desk: &Arc<Desk>) -> Swarms {
 const ENDS: &str = "NEUE_SWARM_ENDS";
 const ENDED: i32 = 86;
 
+const MADE: [&str; 3] = ["Made Starter", "Made Extender", "Made Answer"];
+
+fn made_cards() -> Arc<CardIndex> {
+    let card = |(id, name): (i32, &str)| Card {
+        id: CardId(id),
+        name: name.into(),
+        type_name: "Effect Monster".into(),
+        frame_type: "effect".into(),
+        ..Card::default()
+    };
+    Arc::new(CardIndex::build((900_000_001..).zip(MADE).map(card).collect()))
+}
+
 fn bed() -> Bed {
     let room = Room::new();
     held(&room.desk.prefs).heavy_swarm = true;
@@ -333,6 +361,8 @@ fn bed() -> Bed {
         sitting: Mutex::default(),
         lost: Mutex::default(),
         web: Mutex::default(),
+        deck: Mutex::default(),
+        cards: Mutex::new(made_cards()),
         print: Mutex::new("as-it-is".into()),
         corrected: Mutex::default(),
         notes: Mutex::default(),
@@ -935,6 +965,71 @@ fn a_matchup_is_held_to_its_deck_and_to_what_was_read() {
     bed.put(&read_of);
     let came = bed.judge(&read_of);
     assert!(came.starts_with("Kept by the advisor: matchup-"), "{came}");
+}
+
+/// A draft that waited for its advisor over a restart met the gates before the cards were read, and a right plan was refused for
+/// good. It waits, and is judged by itself once they are there.
+#[test]
+fn a_draft_is_judged_once_the_cards_are_read() {
+    let bed = bed();
+    let c = bed.campaign("deck-early");
+    bed.brains.book(&c.deck, Vec::new());
+    advisor(&bed, "keep");
+    let of = |n: i32, count: usize| vec![CardId(900_000_000 + n); count];
+    *held(&bed.desk.deck) = Some(Deck { main: [of(1, 3), of(2, 37)].concat(), extra: Vec::new(), side: of(3, 3) });
+    let read_them = std::mem::take(&mut *held(&bed.desk.cards));
+    let p = Play {
+        body: "They open slow; hold the answer for the second.\nGoing first, out: 3 Made Starter\nGoing first, in: 3 Made Answer"
+            .into(),
+        against: "The made-up foe".into(),
+        sources: source("their deck in the web"),
+        ..Play::new("matchup-1", Kind::Matchup, "Against the made-up foe")
+    };
+    let d = adding(&c, &p);
+    bed.put(&d);
+    assert_eq!(bed.judge(&d), "The app is still reading its cards: the draft waits.");
+    assert_eq!((bed.state(&d).as_str(), bed.outcomes(&c.id)), (WAITING, vec![JournalOutcome::Waiting]));
+    // The person's own Keep of one held is no gate's refusal either.
+    let mine = Draft { id: "d-held".into(), state: HELD.into(), ..d.clone() };
+    bed.put(&mine);
+    bed.line(&JournalEntry { draft: mine.id.clone(), ..entry(&c, 9, JournalOutcome::Held) });
+    let said = bed.reverse(&c.id, 9, JournalOutcome::Kept);
+    assert!(said.starts_with("Not kept: ") && said.ends_with("Try again in a moment."), "{said}");
+    // A Keep that landed as the app ended is checked by the cards: it is neither taken out nor refused meanwhile.
+    let line = Draft { id: "d-line".into(), ..checked(adding(&c, &a_line("line-1"))) };
+    let applied = keep_apply::apply(&Playbook::new(&c.deck), &line, 5).expect("applied");
+    write(bed.files(), &applied.book);
+    let intent = JournalEntry {
+        draft: line.id.clone(),
+        reasons: vec![KEEPING.into()],
+        undo: applied.undo.clone(),
+        items: applied.items(),
+        ..entry(&c, 10, JournalOutcome::Waiting)
+    };
+    bed.line(&intent);
+    bed.put(&line);
+    assert_eq!(bed.judge(&line), "The app is still reading its cards: the draft waits.");
+    assert!(bed.swarms.draft(&c.id, "d-line").expect("it").decided.is_some());
+
+    // As the app finds one again: it waited for its advisor since long ago.
+    let hand = Swarms::hand_campaign(&c.deck);
+    let old = Draft {
+        id: "d-hand".into(),
+        campaign: hand,
+        state: AWAITING_KEEPER.into(),
+        wait_for: "read".into(),
+        waited_at: -DAY_MS,
+        ..d.clone()
+    };
+    bed.put(&old);
+    bed.swarms.judge_hand_waiting();
+    thread::sleep(Duration::from_millis(300));
+    assert_eq!(bed.state(&old), AWAITING_KEEPER);
+    assert!(held(&bed.room.desk.made).is_empty(), "no advisor was asked");
+    *held(&bed.desk.cards) = read_them;
+    until("it is kept by itself", || bed.state(&old) == KEPT);
+    let said = bed.judge(&line);
+    assert!(said.starts_with("Kept by the advisor: line-"), "{said}");
 }
 
 /// A line's Keep is proved on the stored entry: not proved it is out again and refused; not run, it waits with its decision, and
@@ -1896,6 +1991,75 @@ fn a_unit_every_connection_refused_is_not_tried_round_and_round() {
     assert_eq!(over.len(), all, "none is handed over by one connection twice");
 }
 
+/// Units that one connection refused and that wait for the other, which is out, hold no lane of what the first can do. That they
+/// wait, and why, is in the log once. Where only the person can bring the other back they are given up, in words (B1404).
+#[test]
+fn what_waits_for_one_that_is_out_leaves_room_for_the_rest() {
+    for (deck, says, lasts) in [
+        ("deck-waits-limit", "HTTP 429: too many requests", false),
+        ("deck-waits-key", "HTTP 401: the key was refused", true),
+    ] {
+        let bed = bed();
+        let c = bed.campaign(deck);
+        bed.brains.book(&c.deck, Vec::new());
+        bed.prefs(|p| p.connections = vec![connection("c-made"), connection("c-two")]);
+        let (time, first, second) = (bed.room.time.clone(), AtomicUsize::new(0), AtomicUsize::new(0));
+        bed.room.mind(move |to, request, _| {
+            let fails = |message: &str, auth| {
+                vec![BackendEvent::Failed { message: message.to_string(), auth, retryable: false }]
+            };
+            if request.tools.iter().any(|t| t.name == plan_admit::TOOL) {
+                return all_minds(request);
+            }
+            if to.id == "c-made" {
+                // Four units it will not do; any other it does.
+                let refuses = first.fetch_add(1, Ordering::SeqCst) < 4;
+                return if refuses { fails("HTTP 404: model not found", false) } else { all_minds(request) };
+            }
+            // By the time it is out the first answers again: a limit is asked of twice, and has stood past its patience the second time.
+            if second.fetch_add(1, Ordering::SeqCst) == if lasts { 3 } else { 4 } {
+                on(&time, 25 * MINUTE);
+            }
+            fails(says, lasts)
+        });
+        *held(&bed.room.time.0) = Some(EVENING);
+        *held(&bed.desk.night) = Some(bed.room.time.clone());
+        bed.swarms.go_on(&c.id).expect("written");
+        let log = || bed.swarms.log(&c.id);
+        let refused = || -> Vec<String> {
+            let of = |e: &CampaignEntry| e.kind == kinds::HANDOVER && e.connection == "c-made";
+            log().into_iter().filter(of).map(|e| e.unit).collect()
+        };
+        until("another is done", || {
+            let refused = refused();
+            refused.len() == 4 && log().iter().any(|e| e.why == "done" && !refused.contains(&e.unit))
+        });
+        let gave_up = || -> Vec<String> {
+            let of = |e: &CampaignEntry| e.kind == kinds::UNIT_ENDED && refused().contains(&e.unit);
+            log().into_iter().filter(of).map(|e| e.why).collect()
+        };
+        if lasts {
+            until("they are given up", || gave_up().len() == 4);
+            let words =
+                |why: &String| why.starts_with("failed: no connection can do it now. ") && why.contains("key was");
+            assert!(gave_up().iter().all(words), "{:?}", gave_up());
+        } else {
+            let said = |log: Vec<CampaignEntry>| {
+                log.into_iter().filter(|e| e.why.starts_with("units wait for a connection that is out: ")).count()
+            };
+            until("it is said", || said(log()) > 0);
+            thread::sleep(Duration::from_millis(300));
+            let mut lines: Vec<String> = log().into_iter().filter(|e| e.kind == kinds::BOARD).map(|e| e.why).collect();
+            let all = lines.len();
+            lines.sort();
+            lines.dedup();
+            assert_eq!(lines.len(), all, "none is said twice");
+            assert_eq!(gave_up(), Vec::<String>::new());
+        }
+        bed.swarms.stop(&c.id).expect("written");
+    }
+}
+
 /// In quiet hours no model is asked, and the switch ends every loop with its state kept.
 #[test]
 fn quiet_hours_ask_nobody_and_the_switch_keeps_the_state() {
@@ -2517,12 +2681,16 @@ fn a_seminar_written_out_part_way_waits_until_it_is_whole() {
 #[test]
 fn a_seminars_part_whose_unit_broke_off_is_given_again() {
     let failed = "failed: it broke off";
-    let ways: [(&[&str], bool, bool); 5] = [
+    let nobody = "failed: no connection can do it now. Tin refused it; Zinc, its key was refused";
+    let ways: [(&[&str], bool, bool); 7] = [
         (&[failed], false, true),
         (&["done"], false, false),
         (&[failed, failed], false, true),
         (&[failed, failed, failed], false, false),
         (&[failed], true, false),
+        // Given up for want of a connection: it was not read, however often.
+        (&[nobody, nobody, nobody], false, true),
+        (&[nobody, failed, failed, failed], false, false),
     ];
     for (ends, drafted, again) in ways {
         let bed = bed();
@@ -2547,12 +2715,81 @@ fn a_seminars_part_whose_unit_broke_off_is_given_again() {
             log(kinds::UNIT_ENDED, &unit, "", why, if drafted { vec!["d1".into()] } else { Vec::new() });
         }
         bed.room.mind(|_, _, _| vec![answers("Nothing to draft.")]);
+        // Long after them.
+        *held(&bed.room.time.0) = Some(EVENING);
+        *held(&bed.desk.night) = Some(bed.room.time.clone());
         bed.swarms.restore();
         let new = |e: &CampaignEntry| e.kind == kinds::UNIT_QUEUED && !e.unit.starts_with("old-");
         until("a unit", || bed.swarms.log(&c.id).iter().any(new));
         bed.swarms.stop(&c.id).expect("written");
         let first = bed.swarms.log(&c.id).into_iter().find(new).expect("a unit");
         assert_eq!(first.unit_kind == SEMINAR_READ, again, "{ends:?}, drafted {drafted}: {first:?}");
+    }
+}
+
+/// A seminar's part no connection could take rests an hour before it is given again, or it would hold what answers from the rest.
+#[test]
+fn a_seminars_part_given_up_is_given_again_an_hour_later() {
+    let why = "failed: no connection can do it now. Tin refused it; Zinc, its key was refused";
+    for (ago, again) in [(59, false), (61, true)] {
+        let bed = bed();
+        let c = bed.campaign("deck-hour");
+        bed.brains.book(&c.deck, Vec::new());
+        let path = neue_core::ai::seminar::seminar::path(&c.deck, "s-1");
+        let text = r#"{"id":"s-1","deckId":"deck-hour","startedAt":5,"transcription":{"state":"done"},"speech":[{"from":1000,"to":4000,"text":"open with the made-up lantern"}]}"#;
+        bed.files().write(&path, Some(text)).expect("kept");
+        let at = EVENING - ago * MINUTE;
+        let of = |n, kind| CampaignEntry { unit: "old".into(), unit_kind: SEMINAR_READ.into(), ..line(n, at, kind) };
+        bed.log(&c.id, &CampaignEntry { target: "s-1#0".into(), ..of(2, kinds::UNIT_QUEUED) });
+        bed.log(&c.id, &CampaignEntry { why: why.into(), ..of(3, kinds::UNIT_ENDED) });
+        bed.room.mind(|_, _, _| vec![answers("Nothing to draft.")]);
+        *held(&bed.room.time.0) = Some(EVENING);
+        *held(&bed.desk.night) = Some(bed.room.time.clone());
+        bed.swarms.restore();
+        let new = |e: &CampaignEntry| e.kind == kinds::UNIT_QUEUED && e.unit != "old";
+        until("a unit", || bed.swarms.log(&c.id).iter().any(new));
+        bed.swarms.stop(&c.id).expect("written");
+        let first = bed.swarms.log(&c.id).into_iter().find(new).expect("a unit");
+        assert_eq!(first.unit_kind == SEMINAR_READ, again, "{ago}: {first:?}");
+    }
+}
+
+/// One connection refuses what every unit asks, the other's key is refused: the person is told, once, and the campaign goes on.
+#[test]
+fn a_night_that_stands_still_tells_the_person_once() {
+    for (says, auth, told) in [("HTTP 401: the key was refused", true, 1), ("HTTP 429: too many requests", false, 0)] {
+        let bed = bed();
+        let c = bed.campaign("deck-stands");
+        bed.brains.book(&c.deck, Vec::new());
+        bed.prefs(|p| p.connections = vec![connection("c-made"), connection("c-two")]);
+        let (time, second) = (bed.room.time.clone(), AtomicUsize::new(0));
+        bed.room.mind(move |to, request, _| {
+            if request.tools.iter().any(|t| t.name == plan_admit::TOOL) {
+                return all_minds(request);
+            }
+            let (message, auth) = if to.id == "c-made" { ("HTTP 404: model not found", false) } else { (says, auth) };
+            if to.id != "c-made" && !auth && second.fetch_add(1, Ordering::SeqCst) == 4 {
+                on(&time, 25 * MINUTE);
+            }
+            vec![BackendEvent::Failed { message: message.to_string(), auth, retryable: false }]
+        });
+        *held(&bed.room.time.0) = Some(EVENING);
+        *held(&bed.desk.night) = Some(bed.room.time.clone());
+        bed.swarms.go_on(&c.id).expect("written");
+        let waits = |e: &CampaignEntry| {
+            e.why.starts_with("units wait for a connection that is out: ") && (!auth || e.why.contains("; "))
+        };
+        until("it is said", || bed.swarms.log(&c.id).iter().any(waits));
+        thread::sleep(Duration::from_millis(400));
+        let notes: Vec<String> = held(&bed.desk.told).iter().filter(|w| w.contains("stands still")).cloned().collect();
+        assert_eq!(notes.len(), told, "{notes:?}");
+        assert!(
+            notes
+                .iter()
+                .all(|w| w.contains("it refused what a unit asks of it; ") && w.contains("its key was refused"))
+        );
+        assert_eq!(bed.swarms.view(&c.id).state, RUNNING);
+        bed.swarms.stop(&c.id).expect("written");
     }
 }
 
@@ -3473,4 +3710,88 @@ fn a_planner_with_nothing_left_is_passed_over_for_the_next() {
         bed.swarms.log(&c.id).into_iter().filter(|e| e.kind == kinds::BOARD).map(|e| e.why).collect();
     assert!(whys.iter().any(|w| w.starts_with("no plan this cycle")), "{whys:?}");
     assert_eq!(bed.said(&c, kinds::PLANNED), 0);
+}
+
+/// One unit that a connection would not do waits for the other, which is out: the first goes on with the next, though both are of one
+/// part, the only one a deck with no field has (B1404).
+#[test]
+fn one_that_waits_does_not_stand_the_night_still() {
+    let bed = bed();
+    let c = bed.campaign("deck-still");
+    bed.brains.book(&c.deck, Vec::new());
+    bed.prefs(|p| p.connections = vec![connection("c-made"), connection("c-two")]);
+    for (n, kind, connection, why) in [
+        (2, kinds::UNIT_QUEUED, "", ""),
+        (3, kinds::UNIT_BEGAN, "", ""),
+        (4, kinds::HANDOVER, "c-made", "it refused what a unit asks of it: HTTP 404"),
+        (5, kinds::REQUEUED, "", ""),
+    ] {
+        let of = CampaignEntry {
+            unit: "u1".into(),
+            unit_kind: STUDY_LINE.into(),
+            part: "lines".into(),
+            draft: "u1".into(),
+            connection: connection.into(),
+            why: why.into(),
+            ..line(n, 1, kind)
+        };
+        bed.log(&c.id, &of);
+    }
+    let (time, second) = (bed.room.time.clone(), AtomicUsize::new(0));
+    bed.room.mind(move |to, request, stop| {
+        if request.tools.iter().any(|t| t.name == plan_admit::TOOL) {
+            return all_minds(request);
+        }
+        if to.id == "c-made" {
+            // At work for as long as this looks.
+            let _ = stop.wait(Duration::from_mins(3));
+            return Vec::new();
+        }
+        // Well after the step that began it, on a busy computer too: back within it, its lane is another's and it is not asked again.
+        thread::sleep(Duration::from_secs(1));
+        if second.fetch_add(1, Ordering::SeqCst) > 0 {
+            on(&time, 25 * MINUTE);
+        }
+        let message = "HTTP 429: too many requests".to_string();
+        vec![BackendEvent::Failed { message, auth: false, retryable: false }]
+    });
+    *held(&bed.room.time.0) = Some(EVENING);
+    *held(&bed.desk.night) = Some(bed.room.time.clone());
+    // A step a tenth of a second, never one before what the last began is at work: it would begin more than there are lanes.
+    let (swarms, night) = (bed.swarms.clone(), c.id.clone());
+    *held(&bed.desk.pace) = Some(Arc::new(move || {
+        thread::sleep(Duration::from_millis(100));
+        let began = Instant::now();
+        while began.elapsed() < Duration::from_secs(20) {
+            // The last word on each unit: begun, and by nobody yet.
+            let last: std::collections::BTreeMap<String, CampaignEntry> =
+                swarms.log(&night).into_iter().filter(|e| !e.unit.is_empty()).map(|e| (e.unit.clone(), e)).collect();
+            if !last.values().any(|e| e.kind == kinds::UNIT_BEGAN && e.crew.is_empty()) {
+                break;
+            }
+            thread::sleep(Duration::from_millis(5));
+        }
+        TICK_MS
+    }));
+    bed.swarms.restore();
+    let log = || bed.swarms.log(&c.id);
+    let out =
+        |e: &CampaignEntry| e.kind == kinds::BOARD && e.why.starts_with("units wait for a connection that is out: ");
+    until("the other is out", || log().iter().any(out));
+    let from = log().iter().find(|e| out(e)).expect("said").n;
+    let began = Instant::now();
+    while began.elapsed() < Duration::from_secs(4)
+        && !log().iter().any(|e| e.n > from && e.kind == kinds::UNIT_BEGAN && e.unit != "u1" && e.crew.is_empty())
+    {
+        thread::sleep(Duration::from_millis(20));
+    }
+    let after: Vec<String> = log()
+        .iter()
+        .map(|e| {
+            format!("{} {} {} {} {}", e.n, e.kind, e.unit, e.connection, e.why.chars().take(90).collect::<String>())
+        })
+        .collect();
+    let went = log().iter().any(|e| e.n > from && e.kind == kinds::UNIT_BEGAN && e.unit != "u1" && e.crew.is_empty());
+    bed.swarms.stop(&c.id).expect("written");
+    assert!(went, "{after:#?}");
 }

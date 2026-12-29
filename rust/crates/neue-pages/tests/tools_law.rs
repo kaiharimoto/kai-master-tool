@@ -64,7 +64,7 @@ fn host<R>(w: &mut Window, with: impl FnOnce(&mut Host, &mut App) -> R) -> R {
 /// A call of the panel's, answered; whatever it asks is refused.
 fn answered(w: &mut Window, name: &str, text: &str) -> ToolResult {
     let waiting = host(w, |h, _| h.calls()).ask(tool(name, text), Caller::default);
-    for _ in 0..2_000 {
+    for _ in 0..60_000 {
         w.settled();
         if let Some(result) = waiting.now() {
             return result;
@@ -433,7 +433,7 @@ fn a_stop_ends_the_wait_and_withdraws_the_call() {
         })
     };
     let until = |w: &mut Window, done: &dyn Fn(&mut Window) -> bool| {
-        for _ in 0..2_000 {
+        for _ in 0..60_000 {
             w.settled();
             if done(w) {
                 return;

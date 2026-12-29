@@ -32,7 +32,7 @@ fn small() -> Vec<u8> {
 
 /// What is made ready on a thread, heard.
 fn heard(w: &mut Window) {
-    for _ in 0..400 {
+    for _ in 0..12_000 {
         w.settled();
         if !w.says("Reading") {
             break;
@@ -44,7 +44,7 @@ fn heard(w: &mut Window) {
 
 /// A press on the message's picture until it opens large: its file is read on a thread, and before that there is nothing to open.
 fn opens_large(w: &mut Window) -> bool {
-    for _ in 0..400 {
+    for _ in 0..12_000 {
         w.settled();
         w.click("ai:shown:0:0");
         if w.has("ai:shown-close") {

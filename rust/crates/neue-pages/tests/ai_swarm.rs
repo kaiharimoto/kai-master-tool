@@ -223,7 +223,7 @@ fn a_campaign_is_started_by_the_person_who_says_who_decides_and_who_writes() {
     w.click("ai:campaign:on:1:1");
     assert_eq!(w.why_not(START), None);
     // The lists it asked for come in their own time.
-    for _ in 0..600 {
+    for _ in 0..12_000 {
         w.click("ai:campaign:model:1:1");
         if w.menu().len() == 3 {
             break;

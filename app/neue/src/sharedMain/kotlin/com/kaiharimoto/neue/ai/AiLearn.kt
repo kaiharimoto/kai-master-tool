@@ -384,7 +384,6 @@ internal class AiLearn(
         return { written -> PlaybookNames.read(written, { n -> index.byName(n)?.name }, near, { index.cards.asSequence().map { it.name } }) }
     }
 
-    /** The library's decks, by id and name. */
     /**
      * The library deck an entry's [against] means: the matchup a Fine Tuning run is about when it names that deck (or says
      * nothing else), else a deck of the library by its name; null when it means none.

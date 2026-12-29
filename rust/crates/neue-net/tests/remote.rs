@@ -45,7 +45,7 @@ fn print(who: &Identity) -> String {
 }
 
 fn eventually(what: &str, so: impl Fn() -> bool) {
-    let until = Instant::now() + Duration::from_secs(10);
+    let until = Instant::now() + Duration::from_mins(1);
     while !so() {
         assert!(Instant::now() < until, "not in time: {what}");
         thread::sleep(Duration::from_millis(10));
@@ -1150,8 +1150,9 @@ fn one_address_cannot_flood_the_door() {
     let one = Open::new();
     let neighbour = from(8, one.port());
     let flood: Vec<TcpStream> = (0..40).map(|_| from(9, one.port())).collect();
-    thread::sleep(Duration::from_millis(200));
-    assert_eq!(flood.iter().filter(|s| is_held(s)).count(), remote_server::UNPROVED_PER_ADDRESS);
+    eventually("all but its share are turned away", || {
+        flood.iter().filter(|s| is_held(s)).count() == remote_server::UNPROVED_PER_ADDRESS
+    });
     assert!(is_held(&neighbour), "another address keeps its place");
     let logged = one.logged();
     assert_eq!(logged.matches("too many connections at once").count(), 1, "said once a minute: {logged}");

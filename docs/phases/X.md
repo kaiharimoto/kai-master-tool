@@ -159,7 +159,7 @@ refusal is journalled.
 | G8 Scope | A resource outside the campaign's scope and claims; a deck's cards (those stay `deck_propose`). | `ClaimScope`, `ScopeTargets` |
 | G9 Shape | Instruction-shaped text in a tainted draft: a line addressed to an assistant, a tool name, a setting, a URL not among its declared sources. | New, `InjectionSigns`; the list is data with tests |
 | G11 Cited | A seminar unit's draft whose `seminar:<id>@mm:ss` source or quote does not resolve (§16). | The seminar's timeline (`core/ai/seminar`, on its branch) |
-| G12 Siding | A matchup whose plan the deck cannot play, or that tells to side a card of either deck and gives no plan in lines ("Going first, out: 2 X, 1 Y" and "Going first, in: 3 Z"; a head that says more, or a turn on a line of its own above, is read too, and what is too far from it is sent back for it). A sentence that says what they do is no plan. | `SidingJudge` (`SidingMath.legalAfter`), `MatchupWords` |
+| G12 Siding | A matchup whose plan the deck cannot play, or that tells to side a card of either deck, or any card with its count, and gives no plan in lines ("Going first, out: 2 X, 1 Y" and "Going first, in: 3 Z"; a head that says more, or a turn on a line of its own above, is read too, and what is too far from it is sent back for it). A sentence that says what they do is no plan. | `SidingJudge` (`SidingMath.legalAfter`), `MatchupWords` |
 | G13 Grounded | An entry about an opponent that names what is no card, or whose only source is general knowledge, whatever date is written after it. "First principles" is a source: their deck's own card text was read. | `MatchupWords` |
 | G10 Checked failed | A LINE, DECISION or RULING with no `DraftRun`, or whose run failed. It may be kept only as `CONTRADICTED` history if the unit asked for that. | `LineCheck`, `DecisionCheck`, `RulingCheck` |
 
@@ -665,6 +665,12 @@ parts are all gap at weight 1, so they draw the work by themselves; as they fill
 - **A unit that could never run on its connection goes on with the next** (B1378): its crew refused to start it, or the
   provider answered 400 or 404 (`CampaignDecisions.pauses`). That connection is passed over for a while, as one out is. With
   no other left in the order that has not refused the same unit since the last Go on, the campaign pauses, with the reason in its log and a note that names the connection.
+  The unit waits for such another while that one is out, and holds no lane as it waits (B1404); once three wait for one part
+  nothing more is queued for it, and the log says once a cycle which connection is waited for and why. Where each other one waits for the person (a refused
+  key, an empty account) the unit ends instead, what it wrote going to the advisor, and the night goes on.
+  A unit given up so may have been paid for first, so it counts as failed in its part's rest: three in a row rest the part an hour. It
+  counts for nothing in the yield or among a seminar part's three tries, and the seminar's part is given again an hour later. Where every connection is out and only the person can bring one back, they are told
+  once a cycle, and the campaign is not paused, since one that refused is asked again after its twenty minutes.
 - **G8 reads the campaign's own deck** from its file (a hand campaign: the deck it is named for), never the draft's word.
 - A second advisor of the writer's own make and family is marked same-model, and a phone's agreement is checked and
   written under the journal's lock.

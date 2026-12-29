@@ -106,6 +106,13 @@ class SidingJudgeTest {
     @Test
     fun sidingToldWithNoPlanIsSentBackForOne() {
         assertTrue(assertNotNull(missided("Going second, side out Lantern Fox for speed.")).contains(MatchupWords.FORM))
+        // A count straight after it asks for the form, whatever the card: one of neither deck is the worst of them.
+        for (told in listOf("Side out 3 Elsewhere Heron.", "Going first, side out 3 Elsewhere Heron.", "Siding in 2x Elsewhere Heron is right.")) {
+            assertTrue(assertNotNull(missided(told), told).contains(MatchupWords.FORM), told)
+        }
+        for (left in listOf("They side out 3 Elsewhere Heron.", "Never side out 3 Elsewhere Heron.", "After siding in 3 Elsewhere Heron, wait.", "3 Elsewhere Heron come from the side.")) {
+            assertNull(missided(left), left)
+        }
         fun tells(text: String) = MatchupWords.tellsToSide(text, listOf("Lantern Fox", "Ember, the Second"))
         assertTrue(tells("Going second, side in Ember, the Second."))
         assertTrue(tells("Side in ember, the first of the line"), "a longer name by its first two words")
@@ -129,7 +136,7 @@ class SidingJudgeTest {
         }
         // A date is no reading: every skill has one written after its source (critic A's reading of B1393).
         listOf(
-            "general knowledge, 2026-12-28", "general knowledge, 2026-12-28 10:20", "model knowledge 2026", "training data, 2026-12-28", "Training data (28 December 2026)", "general knowledge: December 28th, 2026", "training data/general knowledge",
+            "general knowledge, 2026-12-28", "general knowledge, 2026-12-28 10:20", "general knowledge, 2026-12-28T10:20", "model knowledge 2026", "training data, 2026-12-28", "Training data (28 December 2026)", "general knowledge: December 28th, 2026", "training data/general knowledge",
             "own reasoning, 28/12/2026", "from memory as of 2026-12", "2026-12-28", "common knowledge, 20261228",
         ).forEach { assertTrue(assertNotNull(why(matchup("It works.", sources = listOf(it))), it).contains("read somewhere first"), it) }
         listOf("the person, 2026-12-28", "game 2", "game 2, 2026-12-28", "first principles, 2026-12-28", "Marsh list, 28 December 2026", "made.up/knowledge").forEach { assertNull(why(matchup("It works.", sources = listOf(it))), it) }

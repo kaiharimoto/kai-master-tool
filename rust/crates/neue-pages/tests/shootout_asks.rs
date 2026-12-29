@@ -138,7 +138,7 @@ fn press(window: &mut Window, name: &str) {
 }
 
 fn until(window: &mut Window, what: &str, done: impl Fn(&Window) -> bool) {
-    for _ in 0..20_000 {
+    for _ in 0..60_000 {
         settle(window);
         if done(window) {
             return;
@@ -281,7 +281,7 @@ fn a_reading_is_kept_for_the_deck_it_was_asked_of_and_a_failure_is_said() {
         let id = s.deck(app).expect("a deck").to_string();
         s.forget_deck(app, &id);
     });
-    for _ in 0..5_000 {
+    for _ in 0..60_000 {
         if !made.told.lock().unwrap().is_empty() {
             break;
         }

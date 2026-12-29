@@ -16,6 +16,16 @@ use crate::siding::deck_siding::{self, SidePlan};
 /// What is wrong with a plan, out then in, on the deck of whoever hands it on.
 pub type Sided<'a> = &'a dyn Fn(&[String], &[String]) -> Vec<String>;
 
+/// `SidingJudge.UNREAD`: what a plan hears while the app has not read its cards: it is not judged, and no card of it is called
+/// unknown.
+pub const UNREAD: &str = "the app is still reading its cards, so no siding can be judged: try again in a moment";
+
+/// Whether a plan was not judged at all ([`UNREAD`]).
+#[must_use]
+pub fn unread(problems: &[String]) -> bool {
+    problems.iter().any(|p| p == UNREAD)
+}
+
 /// `SidingJudge.judge(deck, out, into, index)`: the plan as the deck's own copies, from a card an entry, with or without its
 /// count.
 ///
@@ -23,6 +33,9 @@ pub type Sided<'a> = &'a dyn Fn(&[String], &[String]) -> Vec<String>;
 ///
 /// It cannot be played: all that is wrong with it, each in words to act on.
 pub fn judge(deck: &Deck, out: &[String], into: &[String], index: &CardIndex) -> Result<SidePlan, Vec<String>> {
+    if index.cards().is_empty() && out.iter().chain(into).any(|w| !kotlin::is_blank(w)) {
+        return Err(vec![UNREAD.to_string()]);
+    }
     let mut problems = Vec::new();
     let of = [deck.main.as_slice(), &deck.extra].concat();
     let out = copies(out, &of, ("the Main or Extra Deck", "go out"), index, &mut problems);
@@ -82,8 +95,6 @@ fn copies(
 /// `SidingJudge.refusal(problems)`: nothing was kept, and what to do.
 #[must_use]
 pub fn refusal(problems: &[String]) -> String {
-    format!(
-        "Not saved, and the plan that was there stays: {}. Read the deck (get_deck), then send the whole plan again.",
-        problems.join("; ")
-    )
+    let next = if unread(problems) { "" } else { " Read the deck (get_deck), then send the whole plan again." };
+    format!("Not saved, and the plan that was there stays: {}.{next}", problems.join("; "))
 }

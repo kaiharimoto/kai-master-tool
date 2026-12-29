@@ -645,6 +645,10 @@ fn a_failed_write_keeps_the_working_copy_to_recover() {
     // The same of one that is stopped: the person is told, and the copy stays.
     let mut w = window(&desk);
     with(&mut w, Seminars::start);
+    // Its one note at a time: that there is no microphone here has been said before the next is looked for.
+    until(&mut w, "the microphone's word", |w| {
+        w.said().iter().any(|said| said.starts_with("No microphone could be opened"))
+    });
     puts(&self::root(&w), &format!("ai/seminars/{DECK}/s{BEGAN}.json/in-the-way"), b"x");
     with(&mut w, Seminars::pause);
     assert!(note(&mut w).contains("The seminar could not be written now"));

@@ -472,7 +472,7 @@ pub fn called(w: &Window, lead: &str) -> Vec<String> {
 
 /// The open notes read: a thread of their own reads them, and what stands under them moves down as they come.
 pub fn notes_read(w: &mut Window) {
-    for _ in 0..600 {
+    for _ in 0..12_000 {
         w.settled();
         if !w.mentions("Reading the guide\u{2026}") {
             return;

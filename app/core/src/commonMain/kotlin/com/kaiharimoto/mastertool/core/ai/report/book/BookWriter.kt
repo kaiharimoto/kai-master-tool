@@ -1,5 +1,6 @@
 package com.kaiharimoto.mastertool.core.ai.report.book
 
+import com.kaiharimoto.mastertool.core.ai.SidingJudge
 import com.kaiharimoto.mastertool.core.ai.report.ReaderGuide
 import com.kaiharimoto.mastertool.core.ai.ToolArgs
 import kotlinx.serialization.json.JsonElement
@@ -501,6 +502,9 @@ object BookWriter {
      */
     fun check(c: GuideBook.Chapter, ctx: Context, held: GuideBook.Chapter? = null): List<String> = buildList {
         if (c.sections.isEmpty()) add("A chapter needs sections.")
+        // Before the app has read its cards no name can be told from a card's: a chapter that sides is asked for again, and told only that.
+        val ledgers = c.sections.flatMap { it.blocks }.filterIsInstance<Block.Ledger>().filter { b -> held == null || held.sections.none { b in it.blocks } }
+        if (ledgers.any { SidingJudge.UNREAD in siding(it, ctx) }) { add(SidingJudge.UNREAD.replaceFirstChar(Char::titlecase) + "."); return@buildList }
         c.sections.forEach { s ->
             if (s.blocks.isEmpty()) add("Section \"${s.title}\" has no blocks.")
             s.blocks.forEach { b ->
@@ -610,8 +614,8 @@ object BookWriter {
     /** What is wrong with a matchup's siding, judged whole on the guide's deck (B1391); a name that is no card is said by [check]. */
     fun siding(b: Block.Ledger, ctx: Context): List<String> {
         val names = b.side.sideOut + b.side.sideIn
-        val sided = ctx.sided?.takeIf { names.all { it.isBlank() || ctx.known(it) != null } } ?: return emptyList()
-        return sided(b.side.sideOut, b.side.sideIn)
+        val wrong = ctx.sided?.invoke(b.side.sideOut, b.side.sideIn) ?: return emptyList()
+        return wrong.takeIf { SidingJudge.UNREAD in it || names.all { n -> n.isBlank() || ctx.known(n) != null } }.orEmpty()
     }
 
     fun lookup(b: Block.Lookup, ctx: Context): String? {

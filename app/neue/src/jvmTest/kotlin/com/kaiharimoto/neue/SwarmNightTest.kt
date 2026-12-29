@@ -82,6 +82,14 @@ class SwarmNightTest {
         fun line(n: Int, kind: String, unit: String = "") =
             h.swarm.campaigns.append(c.id) { CampaignEntry(n, n.toLong(), kind, unit = unit, unitKind = if (unit.isEmpty()) "" else SwarmScheduler.STUDY_LINE, part = "lines", draft = unit) }
 
+        /** [connection] out for an hour, as after an answer of its own that says [why]. */
+        fun outFor(connection: String, why: Failover.Out) {
+            val all = h.swarm.campaigns
+            val of = Class.forName(all.javaClass.name + "\$OutFor").declaredConstructors.first { it.parameterCount == 2 }.apply { isAccessible = true }
+            @Suppress("UNCHECKED_CAST")
+            (all.javaClass.getDeclaredField("outUntil").apply { isAccessible = true }.get(all) as MutableMap<String, Any>)[connection] = of.newInstance(System.currentTimeMillis() + 3_600_000, why)
+        }
+
         fun count(kind: String) = log.count { it.kind == kind }
 
         /** One step of its loop, and whatever it began to its end. */
@@ -158,6 +166,43 @@ class SwarmNightTest {
             val began = b.log.filter { it.n > 5 && it.kind == CampaignKinds.UNIT_BEGAN && it.unit == "u1" }.map { it.connection }.toSet()
             assertEquals(setOf(if (left) "n" else "m"), began, b.log.toString())
             assertEquals(if (left) Campaign.RUNNING else Campaign.PAUSED, b.h.swarm.campaigns.view(b.c.id).state, b.log.toString())
+        }
+    }
+
+    /**
+     * Units that "m" refused and that wait for "n", which is out, hold no lane of what "m" can do, and none is queued beside them step
+     * after step. That they wait, and why, is in the log once. Where only the person can bring "n" back they are given up, in words.
+     */
+    @Test
+    fun whatWaitsForOneThatIsOutLeavesRoomForTheRest() = runBlocking {
+        for (why in listOf(Failover.Out.LIMIT, Failover.Out.KEY)) for (stuck in listOf(0, 3, 4)) Bed(second = true, planned = true, status = 404).use { b ->
+            var n = 2
+            for (i in 1..stuck) {
+                val u = "stuck$i"
+                b.line(n++, CampaignKinds.UNIT_QUEUED, u)
+                b.line(n++, CampaignKinds.UNIT_BEGAN, u)
+                val at = n++
+                b.h.swarm.campaigns.append(b.c.id) { CampaignEntry(at, at.toLong(), CampaignKinds.HANDOVER, unit = u, connection = "m", why = Failover.Out.REFUSED.words + ": HTTP 404") }
+                b.line(n++, CampaignKinds.REQUEUED, u)
+            }
+            b.line(n++, CampaignKinds.UNIT_QUEUED, "fresh")
+            b.outFor("n", why)
+            val from = n
+            b.step()
+            val about = "$why, $stuck: ${b.log.filter { it.n >= from }.map { "${it.kind} ${it.unit} ${it.why.take(80)}" }}"
+            assertTrue(b.log.any { it.n >= from && it.kind == CampaignKinds.UNIT_BEGAN && it.unit == "fresh" }, about)
+            val view = b.h.swarm.campaigns.view(b.c.id)
+            val left = view.queued.filter { it.unit.startsWith("stuck") }
+            assertEquals(if (why == Failover.Out.KEY) 0 else stuck, left.size, about)
+            val gaveUp = b.log.filter { it.kind == CampaignKinds.UNIT_ENDED && it.unit.startsWith("stuck") }
+            assertEquals(stuck - left.size, gaveUp.size, about)
+            assertTrue(gaveUp.all { it.why == Failover.nobody(listOf("scripted"), listOf("scripted" to why)) }, about)
+            // Both are out now: nothing more is queued, and what is waited for is said once.
+            val queued = b.count(CampaignKinds.UNIT_QUEUED)
+            repeat(3) { b.step() }
+            assertEquals(queued, b.count(CampaignKinds.UNIT_QUEUED), b.log.takeLast(12).toString())
+            val said = b.log.filter { it.kind == CampaignKinds.BOARD && it.why.startsWith("units wait for a connection that is out: ") }.map { it.why }
+            assertTrue(said.isNotEmpty() && said == said.distinct() && said.all { why.words in it }, said.toString())
         }
     }
 

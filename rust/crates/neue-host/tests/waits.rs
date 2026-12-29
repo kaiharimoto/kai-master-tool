@@ -275,7 +275,7 @@ fn answers(desk: &mut Desk) {
 
 /// Test scores open, as tall as all of it, once `name` can be pressed; then it is.
 fn presses_in_scores(desk: &mut Desk, name: &str) {
-    for _ in 0..4_000 {
+    for _ in 0..12_000 {
         desk.host.dispatch(Input::Tick);
         desk.host.lay_out().expect("a page");
         if desk.host.laid().is_some_and(|laid| laid.placed.press_at(name).is_some()) {

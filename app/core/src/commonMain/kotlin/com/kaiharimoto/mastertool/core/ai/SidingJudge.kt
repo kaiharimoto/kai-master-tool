@@ -18,8 +18,12 @@ object SidingJudge {
     /** The plan as the deck's own copies, or null with what is wrong with it, each in words to act on. */
     data class Judged(val plan: SidePlan?, val problems: List<String>)
 
+    /** What a plan hears while the app has not read its cards: it is not judged, and no card of it is called unknown. */
+    const val UNREAD = "the app is still reading its cards, so no siding can be judged: try again in a moment"
+
     /** [out] and [into] as Ai writes them, a card an entry with or without its count, against [deck]. */
     fun judge(deck: Deck, out: List<String>, into: List<String>, index: CardIndex): Judged {
+        if (index.size == 0 && (out + into).any { it.isNotBlank() }) return Judged(null, listOf(UNREAD))
         val problems = ArrayList<String>()
         val outs = copies(out, deck.main + deck.extra, "the Main or Extra Deck", "go out", index, problems)
         val ins = copies(into, deck.side, "the Side Deck", "come in", index, problems)
@@ -53,5 +57,5 @@ object SidingJudge {
 
     /** [problems] as one refusal: nothing was kept, and what to do. */
     fun refusal(problems: List<String>): String =
-        "Not saved, and the plan that was there stays: ${problems.joinToString("; ")}. Read the deck (get_deck), then send the whole plan again."
+        "Not saved, and the plan that was there stays: ${problems.joinToString("; ")}." + if (UNREAD in problems) "" else " Read the deck (get_deck), then send the whole plan again."
 }
