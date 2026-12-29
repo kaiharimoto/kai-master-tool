@@ -453,6 +453,16 @@ fn one_at_a_time() -> (Duration, Duration) {
     (waited, took)
 }
 
+/// Until the script that runs has said so: its thread begins when the machine comes to it.
+fn begun(w: &mut Window) {
+    let given_up = Instant::now() + Duration::from_mins(3);
+    while !says(w, LineKind::Out, "begun") {
+        assert!(Instant::now() < given_up, "it never began");
+        world(w, |x, app| x.hear(app));
+        std::thread::sleep(Duration::from_millis(3));
+    }
+}
+
 /// A run holds the library it reads for as long as it lives: nothing holds it once its world, or the app, is gone.
 #[test]
 fn nothing_is_left_running_when_another_world_is_opened_or_the_app_goes() {
@@ -470,11 +480,13 @@ fn nothing_is_left_running_when_another_world_is_opened_or_the_app_goes() {
         x.run(app, None, Some("print('begun'); while (true) {}"), None, 30, YOU)
     })
     .expect("begun");
+    begun(&mut w);
     assert!(Arc::strong_count(&library) > 2);
     world(&mut w, |x, app| x.create(app, "Second", None, YOU));
     assert_eq!(gone(&library), 2, "the first world's run went on");
     assert!(world(&mut w, |x, _| x.running().is_none() && x.terminal.is_empty()));
-    world(&mut w, |x, app| x.run(app, None, Some("while (true) {}"), None, 30, YOU)).expect("begun");
+    world(&mut w, |x, app| x.run(app, None, Some("print('begun'); while (true) {}"), None, 30, YOU)).expect("begun");
+    begun(&mut w);
     drop(w);
     let until = Instant::now() + Duration::from_secs(2);
     while Arc::strong_count(&library) > 1 && Instant::now() < until {
