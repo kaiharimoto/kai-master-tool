@@ -287,8 +287,8 @@ fn stands_while_a_profile_is_made(chapters: &str, shows: bool) -> bool {
     assert_eq!((said.content.contains("Profile unchanged."), all.len()), (refused, if refused { 2 } else { 3 }));
     if shows {
         assert!(said.content.contains("Wait until the running presentation"), "{}", said.content);
-        let shown = w.hands.app.with(|present: &mut Presentations, _| present.playing.is_some());
-        assert!(shown && w.hands.app.with(|p: &mut Presentations, _| p.open().is_some_and(|o| o.id == "talk-a")));
+        let still = w.hands.app.with(|present: &mut Presentations, _| present.playing.is_some());
+        assert!(still && w.hands.app.with(|p: &mut Presentations, _| p.open().is_some_and(|o| o.id == "talk-a")));
     }
     true
 }
