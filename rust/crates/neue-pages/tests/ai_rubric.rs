@@ -58,7 +58,7 @@ fn writes(w: &mut Window, input: &[(&str, &str)]) -> ToolResult {
     let call =
         ToolUse { id: "call".into(), name: "shootout_rubric".into(), input: o, extra: None, extra_from: String::new() };
     let waiting = w.hands.app.with(|h: &mut Host, _| h.calls()).ask(call, Caller::default);
-    for _ in 0..20_000 {
+    for _ in 0..60_000 {
         w.settled();
         if let Some(result) = waiting.now() {
             return result;

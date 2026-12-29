@@ -595,10 +595,7 @@ fn past_conversations_are_found_read_opened_and_deleted() {
     let row = called(&w, "ai:directory:row:").len();
     assert_eq!(row, 2);
     w.typed("lanterns");
-    for _ in 0..50 {
-        w.settled();
-        std::thread::sleep(std::time::Duration::from_millis(5));
-    }
+    w.until("one alone is listed", |w| w.has("ai:directory:row:0") && !w.has("ai:directory:row:1"));
     w.key("enter");
     found(&mut w, "Open conversation");
     w.click("ai:directory:delete");
@@ -622,10 +619,7 @@ fn a_conversation_read_behind_more_is_opened_as_it_is_by_then() {
         w.click("ai:more");
         found(w, title);
         w.typed(title);
-        for _ in 0..50 {
-            w.settled();
-            std::thread::sleep(std::time::Duration::from_millis(5));
-        }
+        w.until("it alone is listed", |w| w.has("ai:directory:row:0") && !w.has("ai:directory:row:1"));
         w.key("down");
         w.key("enter");
         found(w, "Open conversation");

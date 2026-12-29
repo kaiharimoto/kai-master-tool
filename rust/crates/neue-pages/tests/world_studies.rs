@@ -5,6 +5,7 @@ use neue_pages_common as common;
 
 use std::time::{Duration, Instant};
 
+use common::quick::quick;
 use common::window::Window;
 use neue_core::kotlin;
 use neue_core::world::desk::app_ref::BuiltInApp;
@@ -158,6 +159,10 @@ fn what_cannot_be_read_is_said_and_nothing_runs() {
 
 #[test]
 fn a_stop_lets_go_of_a_study_at_once_and_another_may_begin() {
+    quick(Duration::from_secs(2), stopped_study);
+}
+
+fn stopped_study() -> Duration {
     let mut w = desk();
     fills(&mut w, "trials", "1000000");
     w.click(RUN);
@@ -166,7 +171,8 @@ fn a_stop_lets_go_of_a_study_at_once_and_another_may_begin() {
     on(&mut w, |x, _| x.stop());
     w.hands.dispatch(Input::Tick);
     w.settled();
-    assert!(on(&mut w, |x, _| x.running().is_none()) && begun.elapsed() < Duration::from_secs(2));
+    assert!(on(&mut w, |x, _| x.running().is_none()));
+    let took = begun.elapsed();
     assert!(w.says("Stopped.") && w.why_not(RUN).is_none(), "{:?}", w.said());
     pick(&mut w, "composition");
     w.click(RUN);
@@ -174,6 +180,7 @@ fn a_stop_lets_go_of_a_study_at_once_and_another_may_begin() {
     let ran = on(&mut w, |x, _| x.activity.iter().rev().find_map(|e| e.run.clone()).expect("a run"));
     assert_eq!(ran.path.as_deref(), Some("composition"));
     assert!(w.says("The answer") && !w.says("Stopped."));
+    took
 }
 
 #[test]

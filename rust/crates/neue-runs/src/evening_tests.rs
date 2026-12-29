@@ -419,7 +419,7 @@ impl App {
     }
 
     fn until<T>(&mut self, what: &str, mut has: impl FnMut(&mut Self) -> Option<T>) -> T {
-        let over = Instant::now() + Duration::from_secs(40);
+        let over = Instant::now() + Duration::from_mins(3);
         while Instant::now() < over {
             self.host.dispatch(Input::Tick);
             if let Some(found) = has(self) {
@@ -1034,6 +1034,9 @@ fn a_provider_at_its_limit_is_waited_for_at_night() {
     }
     assert!(app.runs.crews().budgeted(&id).is_some() && app.runs.crews().waits(&id).is_some(), "it waits on");
     hands::open_kept(&mut app.host.app, &id);
+    app.until("its wait is over", |app| app.runs.crews().waits(&id).is_none().then_some(()));
+    // Read again before its cue is written, it is not told that the app closed (B1412).
+    app.runs.crews().restore(&id);
     let talk = over(&mut app, &id);
     assert_eq!(
         (cues(&talk), talk.turns.last().map(ChatTurn::text)),

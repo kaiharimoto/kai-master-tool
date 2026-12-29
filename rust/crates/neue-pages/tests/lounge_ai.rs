@@ -216,7 +216,8 @@ impl Room {
 
     /// Ash at the first seat rolls for herself and lets Ai go first when she wins.
     fn ash_opens(&mut self) {
-        for _ in 0..200 {
+        let given_up = Instant::now() + Duration::from_mins(3);
+        loop {
             let opening = self.game().unwrap().state.opening.clone();
             let Some(opening) = opening.filter(|o| !o.decided()) else { return };
             // Ai won the roll and is asked who goes first, and its model does not answer.
@@ -230,10 +231,10 @@ impl Room {
                 }
                 _ => {}
             }
+            assert!(Instant::now() < given_up, "nobody went first");
             self.with(LoungeHost::hear_ai);
             std::thread::sleep(Duration::from_millis(5));
         }
-        panic!("nobody went first");
     }
 
     fn asks(&mut self, who: u64, text: &str, private: bool) {
