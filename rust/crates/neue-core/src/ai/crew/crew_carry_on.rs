@@ -105,8 +105,8 @@ pub struct Ended {
 }
 
 /// `CrewCarryOn.next(parts, plan, …, changes, memo, writes, timed)`: what follows a root's answer. `writes`: whether the crew may write at
-/// all; one that only looks has done what it marks done. `timed`: whether it has a budget to use; a lesson's own crew has none, and
-/// is over with its answer.
+/// all; one that only looks has done what it marks done. `timed`: whether it is to use its budget: not a
+/// lesson's own crew, which has none, nor one started for a question that may only look; those are over with their answer.
 #[must_use]
 pub fn next(
     parts: &[String],

@@ -226,11 +226,16 @@ fn a_root_that_stops_early_is_cued_until_its_parts_are_done() {
 #[test]
 fn a_root_with_no_list_or_a_ticked_one_is_asked_before_it_is_done() {
     let looks = run_profile::preset(run_profile::LOOK_ONLY, ASK, None, None);
+    let mut night = run_profile::preset(run_profile::OVERNIGHT, ASK, None, None);
+    night.tiers.write = looks.tiers.write.clone();
     let lesson = RunProfile { budget: RunBudget::default(), ..free(&[]) };
     for (id, profile, plan, says) in [
         ("s-none", free(&[]), &[][..], Some("You have no plan")),
         ("s-ticked", free(&[]), &["[x] The one part"][..], Some("nothing was written")),
-        ("s-looks", looks, &["[x] The one part"][..], None),
+        ("s-looks", looks.clone(), &["[x] The one part"][..], None),
+        // One started for a question is over with its answer; a night's goes on though it only looks.
+        ("s-question", looks, &[][..], None),
+        ("s-night", night, &[][..], Some("You have no plan")),
         // A lesson's own crew has no budget to use, and is over with its answer.
         ("s-lesson", lesson, &[][..], None),
     ] {
