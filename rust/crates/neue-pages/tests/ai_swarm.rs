@@ -34,14 +34,7 @@ fn kept(w: &Window, path: &str) -> String {
 
 /// Ticks until `done`, since what is kept is read on threads of their own.
 fn until(w: &mut Window, done: impl Fn(&Window) -> bool) {
-    for _ in 0..600 {
-        w.settled();
-        if done(w) {
-            return;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(5));
-    }
-    panic!("it never came: {:?}", w.said());
+    w.until("it came", done);
 }
 
 fn set(w: &mut Window, change: impl FnOnce(&mut AiPrefs)) {

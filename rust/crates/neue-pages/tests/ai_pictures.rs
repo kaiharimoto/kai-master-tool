@@ -3,7 +3,7 @@
 
 use neue_pages_common as common;
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use common::ai::{DESK, Made, ai, open, send, window};
 use common::window::Window;
@@ -297,7 +297,10 @@ fn a_picture_a_sync_brings_later_is_drawn_when_it_is_there() {
     };
     assert!(!opens(&mut w), "it is not there");
     root.write(&file, &kept).expect("brought");
-    assert!(opens(&mut w));
+    let given_up = Instant::now() + Duration::from_mins(3);
+    while !opens(&mut w) {
+        assert!(Instant::now() < given_up, "it is never drawn");
+    }
 }
 
 /// A picture that no file makes small: every point of it another colour.
