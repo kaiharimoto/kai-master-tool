@@ -205,8 +205,11 @@ internal class AiLearn(private val h: NeueHolders, private val ai: AiState) {
         // Wave 1: each entry as the model may write it — its card names read as the cards they mean, "verified" left to a run,
         // and the deck it is against tied to the library's — with what that changed said in the answer.
         val notes = LinkedHashSet<String>()
-        fun prepared(o: JsonObject): PlaybookEdits.Draft {
-            val (d0, said) = PlaybookEdits.fromModel(draft(o))
+        val pool by lazy { sources() }
+        // What the person said here, in the conversation and in answer to a question: what "the person" is held to as a source.
+        val theirs by lazy { pool.filter { it.tool == Evidence.PERSON || it.tool == "ask_user" }.map { it.content } }
+        fun prepared(o: JsonObject, was: Play? = null): PlaybookEdits.Draft {
+            val (given, said) = PlaybookEdits.fromModel(draft(o))
             said?.let(notes::add)
             val (d1, reads) = PlaybookNames.apply(d0, reader)
             PlaybookNames.words(reads).takeIf { it.isNotBlank() }?.let { notes += it.trim() }
@@ -216,12 +219,12 @@ internal class AiLearn(private val h: NeueHolders, private val ai: AiState) {
             "add" -> {
                 val entries = (i["entries"] as? JsonArray)?.mapNotNull { it as? JsonObject }
                     ?: (i["entry"] as? JsonObject)?.let(::listOf) ?: return fail("op add needs entries: [{kind, title, …}].")
-                PlaybookEdits.add(book, entries.map(::prepared), now, sourced)
+                PlaybookEdits.add(book, entries.map { prepared(it) }, now, sourced)
             }
             "update" -> {
                 val id = ToolArgs.string(i, "id") ?: return fail("op update needs the id.")
                 val e = i["entry"] as? JsonObject ?: return fail("op update needs entry: the fields to change.")
-                PlaybookEdits.update(book, id, prepared(e), now, sourced)
+                PlaybookEdits.update(book, id, prepared(e, book.entry(id)), now, sourced)
             }
             "merge" -> PlaybookEdits.merge(book, ToolArgs.string(i, "keep") ?: return fail("op merge needs keep."), ToolArgs.strings(i, "fold"), now)
             "remove" -> PlaybookEdits.remove(book, ToolArgs.string(i, "id") ?: return fail("op remove needs the id."))
@@ -229,8 +232,10 @@ internal class AiLearn(private val h: NeueHolders, private val ai: AiState) {
         }
         if (out.changed.isEmpty()) return fail(out.message)
         // A number in an entry carries its proof, as in the guide (1.0.98): one nobody computed or said is refused.
-        val pool by lazy { sources() }
         // Only words that are new are judged: an update that adds a source, and a merge, keep what was already proven.
+            if (was == null && given.confidence == null) notes += PlaybookEdits.UNSAID
+            val (d0, claimed) = PlaybookEdits.fromPerson(given, theirs, was?.sources.orEmpty())
+            claimed?.let(notes::add)
         val refused = out.changed.mapNotNull { out.book.entry(it) }
             .filter { p -> ToolArgs.string(i, "op") != "merge" && book.entry(p.id)?.let(::text) != text(p) }
             .mapNotNull { p -> (Evidence.judge(text(p), pool, "", now) as? Evidence.Verdict.Refused)?.let { p.id to it.message } }
