@@ -2,6 +2,8 @@
 //! bounds, a task that breaks off or hangs, and the supervisor's cues.
 
 mod crew_room;
+#[path = "../../neue-sound/tests/common/quick.rs"]
+mod quick;
 
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -28,6 +30,7 @@ use neue_core::ai::operator_words;
 use neue_core::ai::tool_tiers::{ALLOW, ASK};
 use neue_core::stored::generated::AiConnection;
 use neue_net::live::Stop;
+use quick::quick;
 
 fn brief(request: &TurnRequest) -> String {
     request.history[0].text()
@@ -284,6 +287,11 @@ fn a_model_that_hangs_after_its_tool_is_stalled() {
 /// A writer waits for what another crew writes, and begins once that is let go of.
 #[test]
 fn a_claim_let_go_of_in_one_crew_wakes_another() {
+    quick(Duration::from_secs(2), woken);
+}
+
+/// How long after one crew was stopped the other began: it is told, and does not find out as it looks again.
+fn woken() -> Duration {
     let room = Room::new();
     let hold = holding(&room);
     held(&room.desk.prefs).tiers.write = ALLOW.into();
@@ -296,9 +304,10 @@ fn a_claim_let_go_of_in_one_crew_wakes_another() {
     let began = Instant::now();
     room.crews.stop("a");
     until("its turn", || held(&room.desk.made).len() == 2);
-    assert!(began.elapsed() < Duration::from_secs(2), "told at once, and not found out as it looks again");
+    let took = began.elapsed();
     hold.stop();
     until("written", || room.crews.of("b").snapshot().tasks[0].state == TaskState::Done);
+    took
 }
 
 /// What an ended task left on the board is a leak: let go of when it is looked at, and said. A job of the app's is not.
@@ -399,7 +408,7 @@ fn asked(id: &str) -> AiSession {
     AiSession { turns: vec![ChatTurn::user("Go", None, 1, Vec::new())], ..AiSession::new(id) }
 }
 
-const WELL: Answered = Answered { out_of_steps: false, stopped: false, failed: false, waits: false };
+const WELL: Answered = Answered { out_of_steps: false, stopped: false, failed: false, passes: false, waits: false };
 
 /// Cued while its plan is open, a root that changes nothing is let be after three; and what is remembered of one run is not
 /// the next one's.

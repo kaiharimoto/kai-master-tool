@@ -74,9 +74,10 @@ use neue_core::ai::agent_loop::{Thrown, ToolRunner};
 use neue_core::ai::ai_tools;
 use neue_core::ai::asked::{Asked, Said};
 use neue_core::ai::chat::{Activity, AiSession, ChatTurn, Image, ToolResult, ToolUse};
-use neue_core::ai::crew::crew_log;
 use neue_core::ai::crew::knowledge_reach::KnowledgeReach;
+use neue_core::ai::crew::{assumptions, crew_log};
 use neue_core::ai::memory::memory_scope::MemoryScope;
+use neue_core::duel::log::SeatSetup;
 use neue_core::json::{Element, Object, to_text};
 use neue_core::stored::generated::{AiConnection, AiPrefs};
 
@@ -582,13 +583,13 @@ impl Calls {
     /// ends the wait.
     pub(crate) fn studied(
         &self,
-        deck: &str,
+        dealt: &SeatSetup,
         tool: &str,
         input: &Object,
         until: impl FnOnce(Ends) -> Box<dyn std::any::Any>,
     ) -> Option<String> {
-        let (deck, tool, input) = (deck.to_string(), tool.to_string(), input.clone());
-        let said = self.window(move |_, app| learn::of_a_seat(app, &deck, &tool, &input).unwrap_or_default(), until);
+        let (dealt, tool, input) = (dealt.clone(), tool.to_string(), input.clone());
+        let said = self.window(move |_, app| learn::of_a_seat(app, &dealt, &tool, &input).unwrap_or_default(), until);
         (!said.is_empty()).then_some(said)
     }
 
@@ -670,6 +671,8 @@ pub struct Host {
     running: Vec<Running>,
     /// What the person is asked, the oldest first; one at a time.
     asked: VecDeque<(u64, Asked)>,
+    /// Those of them a tool asks, each with what says that it stood as long as it may; none where it stands as long as it takes.
+    stands: Vec<(u64, Option<Waits<()>>)>,
     asks: u64,
     /// Those of them that no tool asks (`AiState.ask`, called by a crew): who is told, and whether they still wait.
     owed: Vec<(u64, Sender<bool>, Arc<AtomicBool>)>,
@@ -724,6 +727,7 @@ impl Host {
             calls: Calls::default(),
             running: Vec::new(),
             asked: VecDeque::new(),
+            stands: Vec::new(),
             asks: 0,
             owed: Vec::new(),
         }
@@ -797,6 +801,7 @@ impl Host {
     /// What was asked for since, begun, and what waits asked after. Whether anything came of it.
     fn hear(&mut self, app: &mut App) -> bool {
         let mut any = self.withdraw();
+        any |= self.lapses(app);
         while let Some(does) = self.calls.does() {
             if held::held(|| does(self, app)).is_err() {
                 app.mend();
@@ -829,7 +834,64 @@ impl Host {
         any
     }
 
-    /// The calls nobody waits for any more, let go of with what they asked.
+    /// `stands`, `RootCall`, `lapsed`: whether any question of the conversation's own run stood as long as it may, and was
+    /// taken for unanswered: a card for no, and of a question that nobody was there. Its time begins as it is asked, also
+    /// behind another's that stands as long as it takes.
+    fn lapses(&mut self, app: &mut App) -> bool {
+        self.stands.retain(|(id, _)| self.asked.iter().any(|(ask, _)| ask == id));
+        // An agent's asks its crew, a study's and Claude's stand, and one that no tool asks is its own caller's.
+        for run in &self.running {
+            let (Stage::Asks(id, _), of) = (&run.stage, &run.judged.caller) else { continue };
+            if self.stands.iter().any(|(ask, _)| ask == id) {
+                continue;
+            }
+            let own = of.agent.is_none() && of.study.is_none() && of.operator.is_none() && of.read_back.is_none();
+            let session = self.talk.session.as_ref().filter(|_| own);
+            self.stands.push((*id, session.and_then(|session| self.crews.stands(&session.id))));
+        }
+        let over = |(id, waits): &mut (u64, Option<Waits<()>>)| {
+            waits.as_mut().is_some_and(|waits| waits(app).is_ready()).then_some(*id)
+        };
+        let over: Vec<u64> = self.stands.iter_mut().filter_map(over).collect();
+        self.stands.retain(|(id, _)| !over.contains(id));
+        for id in &over {
+            self.unanswered(app, *id);
+        }
+        !over.is_empty()
+    }
+
+    /// The ask called `id` taken for unanswered.
+    fn unanswered(&mut self, app: &mut App, id: u64) {
+        let of = |r: &Running| matches!(&r.stage, Stage::Asks(ask, _) if *ask == id);
+        let (Some(at), Some(front)) =
+            (self.running.iter().position(of), self.asked.iter().position(|(ask, _)| *ask == id))
+        else {
+            return;
+        };
+        let Some((_, asked)) = self.asked.remove(front) else { return };
+        let mut run = self.running.remove(at);
+        let Stage::Asks(_, then) = run.stage else { return };
+        let step = match asked {
+            Asked::Question { question, .. } => {
+                let summary = assumptions::unanswered(&units(&question, 90));
+                Step::Over(Answer::ok(assumptions::UNANSWERED, summary))
+            }
+            // What goes on without a yes does; the rest is no "no" of the person's, and is said as an agent is told it.
+            Asked::Confirm { title, .. } => {
+                match guarded(app, |app| then(self, app, &mut run.judged, Said::Confirmed(false))) {
+                    Step::Judge(at) => Step::Judge(at),
+                    _ => Step::Over(Answer {
+                        summary: assumptions::unanswered(&title),
+                        ..Answer::fail(assumptions::assumed_no(&run.judged.call.name, &title))
+                    }),
+                }
+            }
+        };
+        self.on(app, run.judged, step, run.to, run.gone);
+    }
+
+    /// The calls nobody waits for any more, let go of with what they asked (`noToCards`): a run that ends says no to its own
+    /// alone.
     fn withdraw(&mut self) -> bool {
         let gone = |r: &Running| r.gone.is();
         let (away, here): (Vec<_>, Vec<_>) = std::mem::take(&mut self.running).into_iter().partition(gone);

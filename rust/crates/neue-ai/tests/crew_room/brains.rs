@@ -26,8 +26,14 @@ pub struct Brains {
     pub batches: Mutex<Option<Arc<Made>>>,
     pub measured: Mutex<Vec<String>>,
     pub awake: Mutex<Vec<bool>>,
+    /// Whether the app has yet to read its cards.
+    pub no_cards: Mutex<bool>,
     /// While it is held, a brain is not read.
     pub gate: Mutex<()>,
+    /// What another hand does as a playbook is about to be saved, the last of them first.
+    pub meanwhile: Mutex<Vec<Box<dyn FnOnce() + Send>>>,
+    /// The same, once a brain was read.
+    pub once_read: Mutex<Option<Box<dyn FnOnce() + Send>>>,
 }
 
 impl Home for Brains {
@@ -41,13 +47,17 @@ impl Home for Brains {
             out.extend(brain_items::guide(&v.guide, &v.ledger));
             out
         };
-        Some(Brain {
+        let brain = Brain {
             book,
             guide: guide.map_or_else(Vec::new, |text| ai_memory::parse(&text).entries),
             ledger: ledger::read(self.files.read(&ledger::path(deck)).as_deref()),
             checks: brain_checks::read(self.files.read(&brain_checks::path(deck)).as_deref()),
             items: Box::new(items),
-        })
+        };
+        if let Some(meanwhile) = held(&self.once_read).take() {
+            meanwhile();
+        }
+        Some(brain)
     }
 
     fn open_print(&self, _: &str) -> String {
@@ -59,13 +69,25 @@ impl Home for Brains {
         Vec::new()
     }
 
+    fn has_cards(&self) -> bool {
+        !*held(&self.no_cards)
+    }
+
     fn learning(&self, _: &str) -> Option<Learning> {
         *held(&self.learning)
     }
 
-    fn save(&self, book: &Playbook) -> Result<(), String> {
+    fn save(&self, was: &Playbook, book: &Playbook) -> Result<bool, String> {
+        let meanwhile = held(&self.meanwhile).pop();
+        if let Some(meanwhile) = meanwhile {
+            meanwhile();
+        }
+        let path = playbook::path(&book.deck_id);
+        if playbook::read(self.files.read(&path).as_deref(), &book.deck_id).as_ref() != Some(was) {
+            return Ok(false);
+        }
         let text = playbook::write(book).map_err(|why| why.what)?;
-        self.files.write(&playbook::path(&book.deck_id), Some(&text))
+        self.files.write(&path, Some(&text)).map(|()| true)
     }
 
     fn batches(&self, _: &AiConnection, _: &Stop) -> Option<Box<dyn Batches>> {
@@ -86,7 +108,10 @@ impl Brains {
             batches: Mutex::default(),
             measured: Mutex::default(),
             awake: Mutex::default(),
+            no_cards: Mutex::default(),
             gate: Mutex::default(),
+            once_read: Mutex::default(),
+            meanwhile: Mutex::default(),
         })
     }
 

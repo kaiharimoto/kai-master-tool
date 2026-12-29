@@ -144,7 +144,8 @@ fn met(
     items.stores.replace(Some(stores));
     let clock = || (who.clock)();
     let engine = SyncEngine { store: place, local: items, device: &state.device, device_name: who.name, clock: &clock };
-    let (next, report) = engine.run(&state, known)?;
+    let (next, mut report) = engine.run(&state, known)?;
+    report.aside.extend(items.aside.take());
     items.shelf.borrow_mut().save()?;
     items.seen.borrow_mut().save();
     // The time alone is no reason to write it all again; one that ended before all of it was written is.

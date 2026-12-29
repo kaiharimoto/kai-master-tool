@@ -1,4 +1,4 @@
-//! What a study changed in the deck's guide, written down as it was made (`CourseStudies.wrote`): its review lists it, and
+//! What a study changed in the deck's guide and its playbook, written down as it was made (`CourseStudies.wrote`): its review lists it, and
 //! undoing the study takes back that and nothing else.
 
 use neue_core::ai::course::course;
@@ -6,6 +6,9 @@ use neue_core::ai::memory::memory_review::MemoryChange;
 use neue_core::kotlin;
 use neue_core::kotlinx::{self, Config, Failure};
 use neue_core::kotlinx_class;
+
+use super::files;
+use crate::shell::App;
 
 kotlinx_class! {
     /// `CourseStudies.Written`.
@@ -15,6 +18,18 @@ kotlinx_class! {
         "added" => added: Vec<String> = Vec::new(),
         "removed" => removed: Vec<String> = Vec::new(),
     }
+}
+
+/// `CourseStudies.wrote(courseId, change)`: `changes` written down after what the study of `course` changed before.
+///
+/// # Errors
+///
+/// Why the list could not be read or kept.
+pub(super) fn add(app: &App, course: &str, changes: Vec<MemoryChange>) -> Result<(), String> {
+    let list = path(course);
+    let mut all = read(files::known(app, &list)?.as_deref());
+    all.extend(changes);
+    files::write(app, &list, &write(&all).map_err(|why| why.what)?)
 }
 
 /// `writesPath(courseId)`.

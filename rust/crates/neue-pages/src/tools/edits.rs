@@ -85,6 +85,9 @@ impl Group for Edits {
 
 /// The deck on the builder saved, quietly. Its id.
 fn save(app: &mut App) -> Result<String, String> {
+    if let Some(why) = library::held_for_a_backup(app) {
+        return Err(format!("{why}. Nothing was saved: try save_deck again then."));
+    }
     library::save_builder(app).map_err(|why| {
         format!("Saving the deck did not finish: {why}. Nothing may have been saved; try save_deck again.")
     })?;
@@ -97,7 +100,9 @@ fn save(app: &mut App) -> Result<String, String> {
 fn keep_open(app: &mut App) -> Result<(), String> {
     let owed = app.builder.dirty;
     if !library::keep_standing(app) {
-        return Err(NOT_KEPT.into());
+        let waits = library::held_for_a_backup(app);
+        let waits = waits.map(|why| format!("{why}. Nothing was put in its place: try again then."));
+        return Err(waits.unwrap_or_else(|| NOT_KEPT.into()));
     }
     if owed {
         library::reread(app);

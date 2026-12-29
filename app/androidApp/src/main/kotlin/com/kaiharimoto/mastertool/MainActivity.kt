@@ -1,6 +1,7 @@
 package com.kaiharimoto.mastertool
 
 import com.kaiharimoto.mastertool.core.async.Background
+import com.kaiharimoto.neue.duel.tableHoldsTheScreen
 import com.kaiharimoto.neue.onKey
 import android.content.Intent
 import android.net.Uri
@@ -512,10 +513,10 @@ class MainActivity : ComponentActivity(), DeckFileAccess {
 
     private val asking = Background.scope("the APK's asks", Dispatchers.Main)
 
-    /** What keeps the screen on: deep zen, a card full screen, a presentation playing. */
+    /** What keeps the screen on: deep zen, a card full screen, a presentation playing, a table with another device. */
     private fun keepsScreenOn(h: NeueHolders): Boolean =
         !h.neue.companionOpen && (h.neue.immersive && h.neue.zen == com.kaiharimoto.mastertool.core.motion.ZenPhase.DEEP ||
-            h.neue.showcase != null || h.present.playing != null)
+            h.neue.showcase != null || h.present.playing != null || h.tableHoldsTheScreen)
 
     /**
      * Going (2026-12, the activity leak): the app's static seams let go of this activity's closures, and its own scope of

@@ -51,6 +51,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::SystemTime;
 
+pub mod halves;
 pub mod lexical;
 pub mod lock;
 pub mod names;
@@ -724,11 +725,21 @@ impl Refusal {
     /// Whether the disk or a quota had no room.
     #[must_use]
     pub fn is_full(&self) -> bool {
-        let Self::Io { error, .. } = self else { return false };
-        let number = error.rsplit_once(" (os error ").and_then(|(_, n)| n.strip_suffix(')')?.parse().ok());
-        number.is_some_and(|n| {
+        self.number().is_some_and(|n| {
             matches!(io::Error::from_raw_os_error(n).kind(), io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded)
         })
+    }
+
+    /// The system's own number of what went wrong.
+    fn number(&self) -> Option<i32> {
+        let Self::Io { error, .. } = self else { return None };
+        error.rsplit_once(" (os error ").and_then(|(_, n)| n.strip_suffix(')')?.parse().ok())
+    }
+
+    /// Whether Windows says that the file is another's just now: refused, shared with nobody, or a part of it locked. No other system
+    /// has such a moment, and there the numbers are other faults'.
+    fn is_taken(&self) -> bool {
+        cfg!(any(windows, test)) && matches!(self.number(), Some(5 | 32 | 33))
     }
 }
 
@@ -780,6 +791,17 @@ fn placed(from: &Path, to: &Path, mut wait: impl FnMut()) -> io::Result<()> {
     fs::rename(from, to)
 }
 
+/// `once`, and again a few times where the file was another's just then.
+fn read_again<T>(mut once: impl FnMut() -> Result<T, Refusal>, mut wait: impl FnMut()) -> Result<T, Refusal> {
+    for _ in 0..10 {
+        match once() {
+            Err(refused) if refused.is_taken() => wait(),
+            went => return went,
+        }
+    }
+    once()
+}
+
 fn io(path: &Path, error: &io::Error) -> Refusal {
     Refusal::Io { path: path.display().to_string(), error: error.to_string() }
 }
@@ -787,11 +809,6 @@ fn io(path: &Path, error: &io::Error) -> Refusal {
 /// How many links whose targets are missing [`resolved`] follows before it calls them a loop, as the systems do.
 const LINKS: usize = 40;
 
-/// The path with every link resolved: the deepest part of it that exists is resolved by the file system, and the
-/// parts that do not exist yet are added to that.
-///
-/// A link whose target is missing is there, and is not a name that does not exist yet: a file made through it is
-/// made at its target. So it is read as its target, and that is resolved in turn.
 /// Whether `folder` is one of the Kotlin app's own data folders on this machine, lies inside one, or holds one: by
 /// every home the JVM may take and every spelling of the app's name, and on Unix by identity too, so a second path to
 /// the same folder is known. The copy check (`neue_store::check`) reads a copy of kai's data and refuses the folder the
@@ -811,12 +828,43 @@ pub fn is_kotlins_folder(folder: &Path) -> Result<bool, Refusal> {
     Ok(mine.is_some() && roots.iter().any(|root| identity(Path::new(&root.text())) == mine))
 }
 
+/// Where `path` stands once every link is resolved, as the system says it. Windows opens the file to say so. One whose place another
+/// takes in that moment it keeps, until whoever opened it lets go, in a folder of the disk's own (`\$Extend\$Deleted`), and says that:
+/// what is there under the name now is asked for again (B1413).
+///
+/// # Errors
+///
+/// Nothing is there, or it may not be looked at.
+pub fn standing(path: &Path) -> io::Result<PathBuf> {
+    stood(|| fs::canonicalize(path), || std::thread::sleep(std::time::Duration::from_millis(2)))
+}
+
+fn stood(mut once: impl FnMut() -> io::Result<PathBuf>, mut wait: impl FnMut()) -> io::Result<PathBuf> {
+    let gone = |said: &io::Result<PathBuf>| match said {
+        Ok(real) => real.to_string_lossy().contains(r"\$Extend\$Deleted\"),
+        Err(error) => matches!(error.raw_os_error(), Some(5 | 32 | 33)),
+    };
+    for _ in 0..10 {
+        let said = once();
+        if !(cfg!(any(windows, test)) && gone(&said)) {
+            return said;
+        }
+        wait();
+    }
+    once()
+}
+
+/// The path with every link resolved: the deepest part of it that exists is resolved by the file system, and the
+/// parts that do not exist yet are added to that.
+///
+/// A link whose target is missing is there, and is not a name that does not exist yet: a file made through it is
+/// made at its target. So it is read as its target, and that is resolved in turn.
 fn resolved(os: Os, path: &Path) -> Result<Lexical, Refusal> {
     let mut existing = path.to_path_buf();
     let mut rest = Vec::new();
     let mut links = 0;
     let real = loop {
-        match fs::canonicalize(&existing) {
+        match standing(&existing) {
             Ok(real) => break real,
             Err(error) if error.kind() == io::ErrorKind::NotFound => {
                 if fs::symlink_metadata(&existing).is_ok_and(|metadata| metadata.file_type().is_symlink()) {
@@ -1081,6 +1129,8 @@ pub struct DataRoot {
     /// Where the Kotlin APK's library lies: Android gives an app's databases a folder of their own beside its files. None where it
     /// lies in this one, as on every desk.
     library: Option<Box<DataRoot>>,
+    /// What lay half written in the folders something was deleted from.
+    halves: halves::Seen,
 }
 
 /// A data folder of its own in the temporary folder ([`DataRoot::scratch`]), removed when dropped.
@@ -1127,6 +1177,7 @@ struct Stands {
 /// How a file is written: for its owner's eyes alone, and waited for until the disk has it.
 #[derive(Clone, Copy)]
 struct Kept {
+    #[cfg_attr(not(unix), expect(dead_code, reason = "Windows keeps it by the folder, which is the person's own"))]
     private: bool,
     forced: bool,
 }
@@ -1185,7 +1236,15 @@ impl DataRoot {
         if real.parent().is_none() || homes.iter().any(holds) {
             return Err(Refusal::Malformed { path: real.text(), why: "it holds more than the app's own files" });
         }
-        Ok(Self { path, real, roots: others, identified: known, taken: true, library: None })
+        Ok(Self {
+            path,
+            real,
+            roots: others,
+            identified: known,
+            taken: true,
+            library: None,
+            halves: halves::Seen::default(),
+        })
     }
 
     /// A data folder at `dir`, a folder inside this system's temporary folder, checked by every rule against the
@@ -1350,7 +1409,15 @@ impl DataRoot {
             Err(error) => return Err(io(&marker, &error)),
         }
         close_to_others(&made_path);
-        Ok(Self { path: made_path, real: made, roots, identified: known, taken: false, library: None })
+        Ok(Self {
+            path: made_path,
+            real: made,
+            roots,
+            identified: known,
+            taken: false,
+            library: None,
+            halves: halves::Seen::default(),
+        })
     }
 
     /// A made-up folder of the Kotlin app's at `dir`, taken over as the switch will take the real one (`docs/rust/R8.md`):
@@ -1368,7 +1435,15 @@ impl DataRoot {
         }
         let known = identities(&roots);
         identified(&real, &known)?;
-        Ok(Self { path: PathBuf::from(real.text()), real, roots, identified: known, taken: true, library: None })
+        Ok(Self {
+            path: PathBuf::from(real.text()),
+            real,
+            roots,
+            identified: known,
+            taken: true,
+            library: None,
+            halves: halves::Seen::default(),
+        })
     }
 
     /// The same for a made-up APK's: `dir` is what the system gives an app, with its files in `files` and its library in `databases`
@@ -1490,9 +1565,15 @@ impl DataRoot {
     }
 
     /// The bytes of a file inside the folder.
+    ///
+    /// Windows refuses a file for the moment in which another takes its place, though both are whole: read then, a file that is
+    /// there would be none. So it is asked again for a moment (B1413). What another program holds is refused after it, as before.
     pub fn read(&self, relative: &str) -> Result<Vec<u8>, Refusal> {
-        let path = self.inside(relative)?;
-        fs::read(&path).map_err(|error| io(&path, &error))
+        let once = || {
+            let path = self.inside(relative)?;
+            fs::read(&path).map_err(|error| io(&path, &error))
+        };
+        read_again(once, || std::thread::sleep(std::time::Duration::from_millis(2)))
     }
 
     /// Writes a file inside the folder whole: to a file of its own beside it first, then put in its place, so a file
@@ -1847,10 +1928,14 @@ impl DataRoot {
         Ok(false)
     }
 
-    /// Removes a file inside the folder.
+    /// Removes a file inside the folder, and what an app that was ended left half written of it ([`halves`]), whether or not it is there.
     pub fn remove_file(&self, relative: &str) -> Result<(), Refusal> {
         let path = self.inside(relative)?;
-        fs::remove_file(&path).map_err(|error| io(&path, &error))?;
+        let gone = fs::remove_file(&path);
+        if gone.as_ref().err().is_none_or(|error| error.kind() == io::ErrorKind::NotFound) {
+            self.halves.go_with(&path);
+        }
+        gone.map_err(|error| io(&path, &error))?;
         let _ = names_settled(&path);
         Ok(())
     }

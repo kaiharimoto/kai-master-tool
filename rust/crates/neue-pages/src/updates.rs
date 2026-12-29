@@ -407,6 +407,11 @@ impl Dialog for Newer {
         false
     }
 
+    /// Three lines of the notes, or *Download* stood under a phone's edge lying down (B1371).
+    fn least(&self, _: &Kit, _: &App, _: i32) -> f32 {
+        88.0
+    }
+
     fn body(&self, kit: &Kit, app: &App, _room: i32) -> Option<Node> {
         let (notes, headings) = said(&available(app)?.release.notes);
         let words = kit.runs(&notes, headings, Role::Text, false, TextAlign::Left);

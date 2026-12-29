@@ -160,7 +160,7 @@ impl Worlds {
         }
     }
 
-    /// Python is allowed on this computer no longer: a run of it ends.
+    /// Python is allowed on this computer no longer: a run of it ends (`inPython`).
     pub(super) fn python_off(&mut self) {
         if self.running.as_ref().is_some_and(|r| r.python) {
             self.stop();

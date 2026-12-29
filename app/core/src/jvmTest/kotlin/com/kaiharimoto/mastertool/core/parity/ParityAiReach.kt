@@ -1,5 +1,6 @@
 package com.kaiharimoto.mastertool.core.parity
 
+import com.kaiharimoto.mastertool.core.ai.ChatTurn
 import com.kaiharimoto.mastertool.core.ai.check.FactCheck
 import com.kaiharimoto.mastertool.core.ai.web.HtmlText
 import com.kaiharimoto.mastertool.core.ai.web.SearchResults
@@ -51,9 +52,13 @@ internal object ParityAiReach {
         val some = stand.mapIndexed { i, c -> if (i % 3 == 2) c.copy(checked = false) else c }
         val left = FactCheck.unfinished(reply, some)
         val checks = listOf(FactCheck.Check(1, claims), FactCheck.Check(1, stand), FactCheck.Check(1, left, complete = false), FactCheck.Check(1, some, complete = false), FactCheck.Check(1, left.filter { !it.checked }, complete = false), FactCheck.Check(1, stand.filter { it.opinion }))
+        // The same answer, twice asked for and once to a button's words, with nothing to check it (B1397).
+        val turns = listOf(ChatTurn.user("Why?"), ChatTurn.assistant(reply), ChatTurn.user("Go on.").copy(by = "app:cue"), ChatTurn.assistant("Yes."), ChatTurn.assistant(reply), ChatTurn.user("And?"), ChatTurn.assistant(reply))
+        val none = listOf(false, true).flatMap { table -> listOf(false, true).map { FactCheck.notRun(turns, checks.take(1), running = it, table = table) } + listOf(FactCheck.notRun(turns, emptyList(), running = false, table = table)) }
         return case(name, "pass", "reply" to p(reply), "said" to p(said), "looked" to words(looked), "cards" to words(cards), "calculated" to words(calculated), expect = words(
             listOf(FactCheck.worthChecking(reply), FactCheck.worthCheckingCoach(reply), FactCheck.brief(reply, named).encodeToByteArray().decodeToString()) + (claims + stand + left + FactCheck.unreadable(said)).flatMap(::flat) +
-                checks.flatMap { listOf(FactCheck.summary(it), FactCheck.summary(it, FactCheck.AGAINST_TABLE), FactCheck.correction(it), FactCheck.correction(it, table = true)) },
+                checks.flatMap { listOf(FactCheck.summary(it), FactCheck.summary(it, FactCheck.AGAINST_TABLE), FactCheck.correction(it), FactCheck.correction(it, table = true)) } +
+                none.map { all -> all.joinToString(" ") { "${it.turn} ${it.notRun} ${FactCheck.summary(it)}" } },
         ))
     }
 

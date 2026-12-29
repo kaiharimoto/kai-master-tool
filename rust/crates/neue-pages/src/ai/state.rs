@@ -14,6 +14,7 @@ use neue_core::ai::chat::{
     Activity, AiSession, ChatTurn, DECK_MODES, Image, MODE_CHAT, MODE_DUEL, MODE_EFFECTS, MODE_MATCH, MODE_PRESENT,
     MODE_PROFILE, MODE_REFACTOR, MODE_RESTYLE, MODE_RUBRIC, MODE_WORLD, MODE_WRITE, Role, ToolUse,
 };
+use neue_core::ai::check::fact_check::{self, Check};
 use neue_core::ai::chessy::chessy::SlashCommand;
 use neue_core::ai::crew::knowledge_reach::KnowledgeReach;
 use neue_core::ai::crew::schedules;
@@ -28,7 +29,7 @@ use neue_core::duel::ai::cue;
 use neue_core::duel::effects::fx_asks::FxAsked;
 use neue_core::json::Element;
 use neue_core::kotlin;
-use neue_core::stored::generated::AiConnection;
+use neue_core::stored::generated::{AiConnection, AiPrefs};
 use neue_store::secrets::Secrets;
 
 use super::cards::Names;
@@ -200,6 +201,9 @@ pub(super) type Heights = RefCell<(i32, HashMap<u64, i32>)>;
 /// A conversation, when it changed, whether a sync was under way and when the last one ended.
 pub(super) type LastWritten = (String, i64, bool, Option<i64>);
 
+/// The answers nothing checked, and what they were read from: the turns' own count and whether a run is on.
+type Unchecked = ((u64, bool), Rc<Vec<Check>>);
+
 /// Ai's panel.
 #[derive(Default)]
 #[allow(clippy::struct_excessive_bools)] // What is open and what is under way, each read alone.
@@ -266,6 +270,8 @@ pub struct AiState {
     pub(super) since: HashMap<String, String>,
     /// The tokens the conversation is, counted once for as many turns as it has.
     counted: Cell<Option<(usize, i64)>>,
+    /// The answers nothing checked ([`AiState::not_checked`]), and what they were read from.
+    unchecked: RefCell<Option<Unchecked>>,
     run: Option<Box<dyn Run>>,
     /// Ai's own computer, which asks here and shows what is said.
     pub(super) in_world: InWorld,
@@ -417,6 +423,26 @@ impl AiState {
         self.served.as_ref().map(|(_, _, served)| served.as_str())
     }
 
+    /// `checksShown(session)`, less the checks that were made: the word that no check was, under each answer of a plan's command-line
+    /// app that would have had one (B1397). The switch says on, so an answer nothing checked is never left to look like one that
+    /// was.
+    pub(crate) fn not_checked(&self, prefs: &AiPrefs) -> Rc<Vec<Check>> {
+        let Some(session) = self.session.as_ref().filter(|_| prefs.fact_check) else { return Rc::default() };
+        let table = session.mode == MODE_DUEL;
+        let on = prefs.connections.iter().find(|c| Some(&c.id) == session.connection.as_ref());
+        if session.mode != MODE_CHAT && !table || !on.is_some_and(super::context::runs_as_cli) {
+            return Rc::default();
+        }
+        let of = (self.told_at, self.running());
+        let mut kept = self.unchecked.borrow_mut();
+        if let Some((_, all)) = kept.as_ref().filter(|(was, _)| *was == of) {
+            return all.clone();
+        }
+        let all = Rc::new(fact_check::not_run(&session.turns, &session.checks, self.running(), table));
+        *kept = Some((of, all.clone()));
+        all
+    }
+
     /// The proposals at these rows as they stand now.
     pub(super) fn became_of(&mut self, now: Vec<(usize, Proposal)>) {
         if now.is_empty() {
@@ -498,6 +524,24 @@ impl AiState {
     pub(super) fn newest(&self, app: &App, id: &str) -> Option<AiSession> {
         let on = self.session().filter(|on| on.id == id).cloned();
         on.or_else(|| self.run.as_ref()?.stored(id)).or_else(|| directory::load(app.folder.as_ref()?, id))
+    }
+
+    /// The conversation kept as `file` was gone on with on another device, and has come as `text`: put on screen where it is the one
+    /// there, so that the next message is said after it and not over it. False where it may not take the file's place yet: Ai
+    /// works in it, or it holds what its file does not.
+    pub(crate) fn came_elsewhere(&mut self, app: &App, file: &str, text: &str) -> bool {
+        let safe = neue_core::ai::memory::ai_memory::safe_id;
+        if self.answering.as_ref().is_some_and(|id| safe(id) == file) {
+            return false;
+        }
+        let Some(on) = self.session().filter(|on| safe(&on.id) == file) else { return true };
+        if self.running() {
+            return false;
+        }
+        let kept = app.folder.as_ref().is_some_and(|root| directory::is_as_kept(root, on));
+        let Some(came) = directory::read(text).filter(|_| kept) else { return false };
+        self.show(Some(came));
+        true
     }
 
     /// What was half written to `session` when the app was last left, back in the box. Where that holds other words

@@ -168,7 +168,7 @@ impl Room {
     }
 
     fn until(&mut self, what: &str, done: impl Fn() -> bool) {
-        for _ in 0..5_000 {
+        for _ in 0..60_000 {
             self.w.settled();
             if done() {
                 return;
@@ -181,7 +181,7 @@ impl Room {
     /// A call in the name of whom `caller` makes, answered.
     fn by(&mut self, name: &str, text: &str, caller: impl FnOnce() -> Caller + Send + 'static) -> ToolResult {
         let waiting = self.host(|h, _| h.calls()).ask(tool(name, text), caller);
-        for _ in 0..5_000 {
+        for _ in 0..60_000 {
             self.w.settled();
             if let Some(result) = waiting.now() {
                 return result;

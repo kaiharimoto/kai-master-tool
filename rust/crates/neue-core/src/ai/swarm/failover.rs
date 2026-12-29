@@ -26,6 +26,8 @@ pub enum Out {
     Key,
     /// `PERSON`.
     Person,
+    /// `REFUSED`.
+    Refused,
 }
 
 impl Out {
@@ -37,6 +39,7 @@ impl Out {
             Self::Spent => "SPENT",
             Self::Key => "KEY",
             Self::Person => "PERSON",
+            Self::Refused => "REFUSED",
         }
     }
 
@@ -48,8 +51,58 @@ impl Out {
             Self::Spent => "its budget reads spent",
             Self::Key => "its key was refused",
             Self::Person => "you moved the order",
+            Self::Refused => "it refused what a unit asks of it",
         }
     }
+
+    /// `lasts`: whether only the person can end it: waiting mends neither a key nor an empty account.
+    #[must_use]
+    pub fn lasts(self) -> bool {
+        matches!(self, Self::Key | Self::Spent)
+    }
+}
+
+/// `Failover.waits(out)`: what a campaign's log says, once a cycle, of units that wait for the connections `out`, by their names.
+#[must_use]
+pub fn waits(out: &[(String, Out)]) -> String {
+    format!("units wait for a connection that is out: {}", each(out))
+}
+
+/// `Failover.nobody(refused, out)`: why a unit is given up: `refused` would not do it, and each other one is `out` until the person
+/// sees to it.
+#[must_use]
+pub fn nobody(refused: &[String], out: &[(String, Out)]) -> String {
+    format!("{NOBODY}. {} refused it; {}", refused.join(" and "), each(out))
+}
+
+/// How a unit's end begins that was given up so.
+const NOBODY: &str = "failed: no connection can do it now";
+
+/// `Failover.gaveUp(why)`: whether a unit that ended with `why` was given up for want of a connection: that says nothing of its
+/// part, though it may have been paid for.
+#[must_use]
+pub fn gave_up(why: &str) -> bool {
+    why.starts_with(NOBODY)
+}
+
+/// `Failover.stands(out)`: whether waiting alone brings none of `out`, every connection a campaign has, back to its work: one of
+/// them needs the person.
+#[must_use]
+pub fn stands(out: &[Out]) -> bool {
+    out.iter().any(|o| o.lasts()) && out.iter().all(|o| o.lasts() || *o == Out::Refused)
+}
+
+/// `Failover.standsNote(campaign, out)`: what the person is told of `campaign` then, once a cycle.
+#[must_use]
+pub fn stands_note(campaign: &str, out: &[(String, Out)]) -> String {
+    let each = each(out);
+    format!(
+        "{campaign} stands still, since no connection can do its work now: {each}. It goes on by itself once one can."
+    )
+}
+
+fn each(out: &[(String, Out)]) -> String {
+    out.iter().map(|(name, why)| format!("{name}, {}", why.words())).collect::<Vec<_>>().join("; ")
 }
 
 /// `Failover.out(waitedMs, spent, keyRefused, person)`.
@@ -191,17 +244,14 @@ pub fn backlog_words(waiting: usize, connection: &str) -> String {
     format!("the advisor is waiting on {connection}; {waiting} draft{s} wait")
 }
 
-/// `ForReview`: what a campaign waits for the person with (kai, 25 December 2026; `X.md` §5.4). Once [`MOST`](for_review::MOST)
-/// of its drafts are held for them, whatever held each, nothing that asks a model starts: no unit, planner, advisor or sitting.
-/// What is under way ends as ever, and the engine's own checks go on. It is read from the drafts each time and is no pause of the
-/// person's: the campaign goes on by itself once fewer wait. **Nothing is ever kept or thrown away to get there.**
+/// `ForReview`: the drafts held for the person (`X.md` §5.4). Once [`MOST`](for_review::MOST) of them wait, whatever held each, it
+/// is told, once a spell, and the campaign goes on meanwhile (kai, 28 December 2026): nothing is held back by it, and nothing is
+/// ever kept or thrown away for it. What keeps a night from writing the same thing again is [`super::rests`].
 pub mod for_review {
     use super::{CampaignEntry, Draft, HELD, RUNNING, kinds};
 
     /// `ForReview.MOST`.
     pub const MOST: usize = 20;
-    /// `ForReview.WAITS`: why a draft waits while its campaign does.
-    pub const WAITS: &str = "the advisor is asked again once fewer than 20 drafts wait for you";
 
     /// `ForReview.held(drafts)`.
     #[must_use]
@@ -215,8 +265,8 @@ pub mod for_review {
         held >= MOST
     }
 
-    /// `ForReview.words(state, held)`: what a campaign in `state` says beside it; empty while it waits for nobody, or is paused
-    /// or stopped.
+    /// `ForReview.words(state, held)`: what a campaign in `state` says beside it; empty while fewer wait, or it is paused or
+    /// stopped.
     #[must_use]
     pub fn words(state: &str, held: usize) -> String {
         if state == RUNNING && full(held) { format!("Waiting for you: {held} drafts to review") } else { String::new() }

@@ -64,7 +64,7 @@ fn host<R>(w: &mut Window, with: impl FnOnce(&mut Host, &mut App) -> R) -> R {
 /// A call of the panel's, answered; whatever it asks is refused.
 fn answered(w: &mut Window, name: &str, text: &str) -> ToolResult {
     let waiting = host(w, |h, _| h.calls()).ask(tool(name, text), Caller::default);
-    for _ in 0..2_000 {
+    for _ in 0..60_000 {
         w.settled();
         if let Some(result) = waiting.now() {
             return result;
@@ -252,6 +252,9 @@ fn kept(w: &Window, path: &str) -> Option<String> {
 #[test]
 fn an_agent_writes_the_guide_it_claimed() {
     let mut w = Window::bare(neue_pages::builder::Form::Desk, (1280, 800), 1.0);
+    // Decks that are kept: for one that is not, nothing is written (B1303).
+    w.keep("deck-open", "Lanterns", &[0], None);
+    w.keep("deck-far", "Far Tide", &[1], None);
     w.hands.app.builder.deck_id = Some("deck-open".into());
     let turn = |text: &str| stored::<neue_core::ai::chat::ChatTurn>(text);
     let said = |words: &str| turn(&format!(r#"{{"role":"USER","parts":[{{"type":"text","text":"{words}"}}]}}"#));
@@ -292,6 +295,9 @@ fn an_agent_writes_the_guide_it_claimed() {
 #[test]
 fn a_run_says_what_it_leaves() {
     let mut w = Window::bare(neue_pages::builder::Form::Desk, (1280, 800), 1.0);
+    // Decks that are kept: for one that is not, nothing is written (B1303).
+    w.keep("deck-open", "Lanterns", &[0], None);
+    w.keep("deck-far", "Far Tide", &[1], None);
     w.hands.app.builder.deck_id = Some("deck-open".into());
     host(&mut w, |h, _| {
         let mut s = neue_core::ai::chat::AiSession::new("conv");
@@ -427,7 +433,7 @@ fn a_stop_ends_the_wait_and_withdraws_the_call() {
         })
     };
     let until = |w: &mut Window, done: &dyn Fn(&mut Window) -> bool| {
-        for _ in 0..2_000 {
+        for _ in 0..60_000 {
             w.settled();
             if done(w) {
                 return;

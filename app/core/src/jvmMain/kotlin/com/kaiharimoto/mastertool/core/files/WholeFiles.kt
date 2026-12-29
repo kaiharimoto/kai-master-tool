@@ -78,9 +78,11 @@ fun inItsPlace(from: File, to: File, wait: () -> Unit = { Thread.sleep(40) }) {
  * [bytes] in this file whole: written beside it, on the disk, then put in its place. Where that cannot be (a full disk, a file that is
  * held) it throws, [NotReplaced] for the second, and what the file held is still there. Its folder is made when it is not there.
  */
-fun File.writeWhole(bytes: ByteArray) {
+fun File.writeWhole(bytes: ByteArray) = writeWhole(bytes, File(parentFile, ".$name.tmp"))
+
+/** The same with [half] the file it is written to first. */
+private fun File.writeWhole(bytes: ByteArray, half: File) {
     parentFile?.mkdirs()
-    val half = File(parentFile, ".$name.tmp")
     synchronized(WholeFiles.turn(this)) {
         try {
             // On the disk before it takes the other's place, so that a power cut leaves one of the two.
@@ -163,7 +165,10 @@ class WholeBatch : Closeable {
         all.forEach { WholeFiles.settle(it) }
     }
 
-    /** [bytes] in [file], as [writeWhole] says. */
+    /**
+     * [bytes] in [file], as [writeWhole] says, and never by a name another device writes to: two that put the same in one folder at one
+     * moment took each other's half-written file, and one of them said that it could not be saved.
+     */
     fun put(file: File, bytes: ByteArray) {
         file.parentFile?.let(::make)
         named(file)
@@ -176,7 +181,7 @@ class WholeBatch : Closeable {
         } finally {
             half.delete()
         }
-        file.writeWhole(bytes)
+        file.writeWhole(bytes, half)
     }
 
     override fun close() {

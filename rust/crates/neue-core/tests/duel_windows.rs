@@ -57,3 +57,13 @@ fn who_responds_makes_their_move_and_does_not_wait() {
     assert!(with(draw(1)));
     assert!(!with(DuelAction::Decline(action::Decline { seat: 1 })));
 }
+
+/// The dice and who goes first are no moves of the duel: whoever has every move wait is asked nothing before it begins.
+#[test]
+fn the_opening_waits_for_nobody() {
+    let roll = DuelAction::OpeningRoll(action::OpeningRoll { seat: 0, values: vec![], toss: None });
+    let first = DuelAction::GoFirst(action::GoFirst { seat: 0, first: true });
+    assert!(!duel_wire::opens(std::slice::from_ref(&roll), ALWAYS));
+    assert!(!duel_wire::opens(std::slice::from_ref(&first), ALWAYS));
+    assert!(duel_wire::opens(&[first, draw(0)], ALWAYS));
+}

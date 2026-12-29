@@ -305,6 +305,8 @@ pub struct CrewEngine {
     lanes: BTreeMap<String, Lane>,
     read_to: BTreeMap<String, i32>,
     asked: bool,
+    /// Whether it is asked at all: not on Overnight.
+    asks_near_end: bool,
     stopped: Option<String>,
     stopped_at: i64,
     parked: bool,
@@ -409,6 +411,7 @@ impl CrewEngine {
             lanes: BTreeMap::new(),
             read_to: BTreeMap::new(),
             asked: false,
+            asks_near_end: profile.as_ref().is_none_or(RunProfile::asks_near_end),
             stopped: None,
             stopped_at: 0,
             parked: false,
@@ -1298,7 +1301,7 @@ impl CrewEngine {
             let plan = (budget.budget.sanitised().kind == run_profile::PLAN).then(|| (self.seams.plan_now)()).flatten();
             let measure: Measure = budget.measure(&self.log, self.clock(budget, now), plan);
             match measure.used {
-                Some(used) if (crew_budget::ASK_AT..1.0).contains(&used) && !self.asked => {
+                Some(used) if (crew_budget::ASK_AT..1.0).contains(&used) && !self.asked && self.asks_near_end => {
                     let question = budget.ask_words(&measure);
                     self.asked = true;
                     self.parked = true;

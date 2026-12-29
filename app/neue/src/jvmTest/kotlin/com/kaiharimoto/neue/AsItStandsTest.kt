@@ -116,7 +116,7 @@ class AsItStandsTest {
             h.duel.start(DuelHeader("as-it-stands", 3, List(2) { SeatSetup("Seat $it", List(40) { 900_000_001 }) }))
             val made = backedUp(h)
             assertEquals("print(2);", made["world/${world.id}/files/lamps.js"], "${made.keys.filter { "world" in it }}")
-            assertEquals("as-it-stands", DuelCodec.decode(made["duel/current.json"].orEmpty())?.header?.id)
+            assertEquals("as-it-stands", DuelCodec.decode(made["duel/current.json"].orEmpty())?.header?.id, "${h.duel.problem}; ${made.keys.filter { "duel" in it }}")
             File(Platform.dataDir, "world/${world.id}").deleteRecursively()
         }
     }

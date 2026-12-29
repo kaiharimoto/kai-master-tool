@@ -1363,7 +1363,7 @@ decisions are at the top of each section, each with its date (UTC).
   - **B1216** (on Claude Code, words Ai had read and acted on are told again after a Stop) and **B1217** (a duel's last move, or an event in Prep, lost where the app closes while the one before is being
     written) are mended in both apps before the switch. Neither holds the sync release.
   - **B1218** (Rust alone): the Stop of a Sleep is to be made at the press, not on the thread it is to stop.
-  - **At four fifths of its budget a swarm asks whether to go on, the Overnight preset too.** That is a decision about kai's money, so it was put to kai; nothing is built before the answer.
+  - **At four fifths of its budget a swarm asks whether to go on, the Overnight preset too.** That is a decision about kai's money, so it was put to kai; nothing is built before the answer. (Answered on 28 December: they run on. Built that evening for both apps.)
   - **The mail's own progress calls no whole sync** (r710a's work, reviewer A reads it): an end, a question, a report and a Keep still do at once.
   - The nights of a Mac and of Android begin with half an hour each, started by the lead once machines are free.
   - Joined: B62 whole, B614, B617, B1112 (Kotlin), B1117, B1156, B1157, B1179, B1192 for a person, B1193, B1201, B1202, B1204, B1211 to B1215, r67b's Android whole, the old duels' test, r713's pictures, and
@@ -1777,3 +1777,214 @@ decisions are at the top of each section, each with its date (UTC).
     with the work. The guard against going round in circles is therefore no longer an "if": it goes out with the end of the pause, in one release, or neither does. An amount that stops a campaign is written down as a
     choice for other people, after the switch (IMPROVEMENTS 122).
 - **B1370**, a deck opened while a backup is put back, is for 1.3.8 too: the next save would put the old deck over the restored one.
+- **28 December, 19:30 UTC. The guard, as it is built** (r68a's reading and plan). It would write the same again: a unit is shown what is kept and its own draft, never what waits or was refused, and a part whose drafts
+  are all held stays the weakest one there is. So: a unit's brief lists what its part's drafts already hold, and waiting drafts count as work done when lanes are given out; a part whose last three writing units in a
+  row brought nothing new rests and gives its lanes away; it begins again when a draft of it is kept or taken back, or something it reads is changed by anybody else. New work that waits for a Keep is progress. A plain
+  failure rests a part for an hour, never a night. It is all counted by code, with no new setting or stored field.
+  - With it, as a pair of commits of its own: one connection that refuses a campaign's request (a model it does not have) is left out and the next one taken; the campaign pauses only when none is left. Today it pauses
+    at the first, until somebody presses Go on.
+- **The app's own updater has a walk** (`update-by-itself.yml`, from Release-installs): the last release but one updates itself to the newest on Windows and both Macs, by its own buttons and by the desk's tool, with a
+  made-up deck that must be there afterwards. It releases nothing, asks no card's server and starts by itself only where its own two files change. It is run again the moment 1.3.8 is out.
+- **The evening of 28 December, what goes into 1.3.8 and what does not** (19:55 UTC).
+  - *In, both apps:* a deck opened or changed while a backup is put back (B1370; what is left of it, Ai's own save in that moment,
+    is being mended), the dice that asked for a response (B1372), and *Forget everything* on a disk that refuses a file (B1374).
+  - *Not in:* a line of `ai/MEMORY.md` put back word for word while another device writes there (B901). The mend that was tried
+    keeps it, and brings forgotten lines back three times as often, for everybody. A pile's count at 200 % letters on a phone
+    lying down (B1376) is mended in Rust alone, since the Kotlin app has weeks left.
+  - *The two reasons for one test.* LoungeMatchFlowTest's wait was read by one session as the test's fault and by another as the
+    app's. It is the app's: before a card is dealt there is nothing to respond to. The test stays as it was.
+- **A released app has updated itself on Windows** (run 52369716621, 1.3.6 to 1.3.7, by its own button and by the desk's tool; an
+  Apple Silicon Mac by its own button). An installer run over the *open* app leaves the old one standing and wants the computer
+  restarted, so the release's page says to close Neue first. The page of 1.3.7 does not, and cannot be edited from here.
+- **Jobs asked for once more, since they never got a machine** (28 December, "not acquired by Runner of type hosted"): the window
+  walk's Mac in 52365133945, the two Macs of the switch trial 52365137947, and the Macs of 52369716621. None had run a step.
+- **28 December, 20:55 UTC. What a sync brings to something that stands open** (B1380's rule, for every page): where nothing here is unsaved it is on the screen from the moment its file is replaced; where words here are not
+  saved, they stay, and what came is offered again or put aside and said. It is never written over unasked, and *Undo* does not bring the old whole back over it. Conversations have it already; a replay on the table
+  (B1382), a World and the file in its editor (B1383), a presentation (B1384) and Ai's voice changed by hand (B1385) get it now, in both apps. Two sessions had mended the first three at once: Kotlin's half is
+  r67c's, which goes further in the World, Rust's is hunt/ai's, and both keep the other's tests where they ask something more.
+- **What a hang had hidden.** On this line `PageFixtureTest.aLibraryKept` stood still for ever since B1304's mend: it waited on the window's own thread for something that asks for that thread. The first whole run of the
+  Kotlin app's tests on it, today's, stopped there. The test is mended (3209ba2d27), the page's fixtures are compared again and agree, and the whole run is made anew before 1.3.8.
+- **`CrewsTest.turningAiOffStopsAllOfIt` fell once here.** It is the test's own fault: Ai was turned off before the two agents had asked their model, and one that asks after that is refused with that as its reason
+  instead of being stopped. Both end, and nothing is asked of a model either way. The test waits until both are at work.
+- **The switch trial is green on every system over 1.5.13 and 1.3.7** (run 52373142169). It is made once more for the lent folder, which only a stand-in had tried.
+- **28 December, 21:00 UTC. A campaign no longer stands still at twenty drafts to review; a part that goes round in circles
+  rests instead** (kai's words of 18:56 and 18:57 UTC: a night goes on by itself, with no real constraint "unless it's looping
+  in a wrong direction"). The one goes in with the other or neither. As built it is `docs/phases/X.md` §5.4 and §7.5, `Rests`.
+  - **When**: after three writing units, where the last two brought nothing new. Code reads it from the log, the drafts and the
+    journal. New work that waits for kai is new, so a night of it never rests.
+  - **What wakes a part**: a Keep, a draft taken back, a mark, *Go on*, another version of the deck or its field. An entry or
+    the guide edited by hand does not.
+  - **Every part at rest**: the campaign says so and is not paused; one unit a part at the next cycle, then one a day.
+  - No setting and no field is new. Two new kinds of line in a campaign's log are skipped by 1.3.7, which loses nothing else.
+  - A unit that one connection refuses goes to another one that has not refused that unit; with none left the campaign pauses and says so once (B1378). Parts marked *Enough* are not counted where it asks whether all rest.
+- **28 December, 21:20 UTC. An *Ask me first* card does not hold a night** (kai: "Probably shouldn't keep waiting though what if it holds the session back"). In *Overnight* and a campaign's units a card or a question of the
+  swarm's lead stands ten minutes; then it counts as a no, never as a yes: the step is not done, the report says what was asked and assumed, and the swarm goes on. An agent's card was so already. Every other
+  swarm waits as before. A provider that is busy or out of reach is asked again after twenty minutes until the budget's end; a refused key, no credit left or a wrong request end the run as ever.
+- **28 December, 22:15 to 22:45 UTC. The release's run of 1.3.8 begins again** (52397283223 and 52398412929 ended by it). What fell was no fault of the app: a field that only Linux and macOS
+  read, and a test's name too like another, both in Windows' lint of the Rust app. The emulator's walk of *Back* fell as the emulator's own launcher did not answer and its box took the press (52394872071):
+  the walk answers such a box before each press, as the older walk does. One fault of the app was found on the way and goes in with it: a conversation that ended answered another swarm's card with "no",
+  so that swarm stopped at 80 % of its budget as if the person had said so. It is older than 1.3.8. It goes against kai's words of 18:56 UTC, so it did not wait.
+- **28 December, 22:45 UTC. The red team of Ai's workflows** (`docs/AI-REDTEAM.md` on `claude/busy-planck-oqlrc2`, asked for by kai in another chat; its entries take 124 to 133 of IMPROVEMENTS). Its worst points hold in the
+  code: nothing judges a siding plan that Ai writes. Those are faults and are mended in both apps, in 1.3.9 / 1.5.15 (B1391 to B1399), which is then the last Kotlin release before kai's week. 1.3.8 is not held for them.
+  kai's words, 22:27 UTC: "Yes to all four" and "Add the ability to add a lint rule every time it makes a mistake". The second stands by itself: it comes on the claim check, in the Rust app after the switch, as it keeps a
+  file for each deck. The first reached this session without its questions, so what needs kai's own word waits for it here: what Ai read on the web going in without a Keep, asking before a siding plan of
+  theirs is changed, and the end of the seven-day rule.
+- **28 December, 22:50 UTC. A message of 21:08 UTC came an hour and a half late and is not acted on.** It asked, with kai's Allow, that a card in an *Overnight* swarm keeps waiting. kai's own words of 21:20 UTC in the same chat
+  say the opposite and came after it, and 1.3.8 is built on those. The chat was told so. Android's notes lose the line about a swarm's question, since a swarm runs on a computer alone; the page is written from the release's
+  own notes file, so that 7b06017fb5 stays the release's commit.
+- **28 December, 22:32 UTC (read at about 22:55). kai's "Yes to all four" is confirmed with its questions**, sent from the other chat with kai's Allow; the entry of 22:45 above waits for nothing any more:
+  1. The siding and proof mends go into both apps now (B1391 to B1400, 1.3.9 / 1.5.15), and everything else of `docs/AI-REDTEAM.md` into the Rust app alone.
+  2. What Ai read on the web may go in without a Keep once the check proves it, with undo. The rest becomes a yes/no question for the person. Until that is built, *Taint means Keep* (Phase O) holds as it is.
+  3. Ai asks before it changes a siding plan that already exists, and shows both plans side by side.
+  4. The rule that holds Claude's improvement loop to fixes after seven days without feedback goes, but only once the morning report and the question list exist. Until then it stands.
+  Order: after the switch, as the report has it: lint rules, the question tray, the goal record, the morning report, and with them 2, 3 and 4. None of it goes into a Kotlin release, and 1.3.8 is not held.
+- **28 December, 22:55 UTC. The release's run falls a third time on the same name in a test** (52401224682, Windows' lint). My mend of 22:30 changed the same line in another function of `neue-ai/tests/swarm.rs`, and I called it mended
+  without asking the lint again. r68a's commit has the right one. The next run begins only once the whole lint is green here on its very commit. That commit takes in the Rust work joined meanwhile; the Kotlin app in it is
+  7b06017fb5's to the letter, two test files apart.
+- **28 December, 23:12 UTC. The phone's emulator walk fell for want of memory** (52401230969, `QuestionWalkTest`), and is not simply run again. Side by side with 1.3.7's run, the app's live memory climbs by the same 20 MB a cold start in both
+  (41, 60, 80, 108, 126 MB then; 42 to 188 MB now, with two more classes of walks). It is what the tests' own cold start leaves, which the app never does; the count of live screens is 0 or 1 after every walk. So the two newest classes
+  are walked in a process of their own, none is left out, and the walk is made whole again on the release's commit.
+- **The release's commit** is the branch's tip at this entry. Its Kotlin app is 7b06017fb5's to the letter. All three runs, the Rust one, build-app and the emulator walks, are begun on it, and it alone may become `main`.
+- **29 December, 00:00 UTC. The release's run falls on the walk of the Lounge's page on two phones** (52405972760), and it was not the page. Since 25 December *Concede* and *Log* stand beside the screens where all of it fits (B1106),
+  and the walk still tapped where their second line had been. No whole run had walked that page since. The places are moved, and the walk is green twice here at both phones' sizes in Chromium. A test of Present's dialogs fell once
+  in the checks here as well: it read *Saving here…* before a slow disk was done, about once in 13 runs under load. It waits for the save now. The app's own part of that is B1402 (Rust alone, for the next base).
+  All three runs are made again on one new commit, once the lint and the tests of what was joined are green here. The Kotlin app in it is still 7b06017fb5's to the letter; Reviewer C's yes (7,438 tests, none fallen) and critic A's
+  two shuffled runs stand for it.
+- **29 December, 00:15 UTC. The *Neue Master Tool* job was cut at its 45 minutes while its tests still went on** (52405975517); it did not hang: it passed each mark at the same pace as the run before it. The limit was set when
+  the job took 12 minutes, and 1.3.7's took 35. It is 75 now (Reviewer C's word: by that run's marks a slow machine
+  needs about 55); no test's own bound is touched. `PageFixtureTest` alone takes a third of the time and gets a job of its own after the release. All three runs begin on the commit after this entry; the whole lint, the laws, the
+  touched tests and Present's test under a slow disk were green on its Rust tree first, and Reviewer C read both test mends.
+- **29 December, 01:05 UTC. Two of the release's checks fell, and neither for the app.** *Windows scripts* (52416618375): after a restart it looked for the app three seconds after the script's end, and on a machine at its limit it came up later; the
+  line it writes stands in the run's own files. It now waits for the starts it expects, a minute at most, and one that never comes fails as before (tried with one 9 seconds late and one that never came). The phone's walk (52416620874): it
+  asked the library in the very moment the app was writing the deck, and took "database is locked" for the answer. The three scripts that ask it so now wait for the lock, ten seconds at most (tried here against a held lock, old way and new).
+  **`build-app.yml` and `android-smoke.yml` begin again on the commit of this entry; `rust.yml` 52416623878 goes on at 1df114053f and counts for it**: between the two there is nothing but these scripts and documents. Of them its tests read the
+  phone's scripts alone (`neue-android`'s `walks`), asked here on this tree: 5 of 5. The release's script asks again, before it sends anything, that nothing else differs.
+- **29 December, 01:25 UTC. `PageFixtureTest` stays in the *Neue Master Tool* job.** A job of its own (said above, 00:15) would save a quarter of an hour in the one or two runs Kotlin has left, 1.3.9's, and needs a filter that could leave a
+  test out of both jobs unseen. The limit of 75 minutes covers it.
+- **29 December, 01:35 UTC. The tablet's walk fell on the clock** (52421374524): a take kept 9.3 pictures a second and all else of it was right, but between two of them stood 1,204 ms where 1,000 are allowed, on an emulator whose camera
+  alone made 1.6 a second just before. By the standing rule the bound stays and the measure is taken up to five times, each take of a talk of its own; an app that holds its camera up does so in every one. It compiles; the way through a second
+  take was not tried on a device. The phone's walk was green, and the mended crash check went to its end on both.
+  - **The release is made on its own tree**: c5e67ad622's with this one test, laid on the branch for its runs as the sync release's was, and the branch's own put back after it. `build-app.yml` and `android-smoke.yml` begin again on it;
+    `rust.yml` 52416623878 counts for it as said above, for no test of the Rust app's reads the emulator's walk. In it since: the Lounge's page is green on both phones, in Safari's engine too.
+- **29 December, 02:10 UTC. The release's Rust run cannot be green, and a new whole one is made once its faults are mended** (52416623878 is left to go on, for what else it says).
+  - **Both Macs' lint has been red since 27 December**, and was passed over in 52405972760 because that run was stopped for the Lounge's page: one import only Linux and Windows use. From now on the workspace is also linted here as a Mac
+    reads it, with every Linux-only line off, before a base is pushed; and the lint on GitHub says everything it dislikes at once. **A run that was stopped is read for what it had already said.**
+  - **B1404: a unit two connections refused is offered again to the first** while the second is out for another unit. It costs a refused call, not money. Its test falls in half its runs, alone on a quiet machine: hunt/ai mends the app.
+  - Three tests of made-up nights in the same file go faster than a busy machine's loop: r68a and Reviewer B hold them by the loop and the log's own times, their bounds as they were. Reviewer B asks the crates nobody had asked under load.
+  - The phone's walk fell once more (52424256209): Android's "Pixel Launcher isn't responding" opened between the look for such a box and the press of Back, and took the press, with Neue standing right behind it (its own picture). Where a box
+    stands after a press and nothing of Neue has changed, the press is made again.
+  - **The release goes from the branch's own tree now**, not from one laid for it: a whole run is needed either way, no line the Kotlin app ships differs, and the same run answers for the next Rust base.
+- **29 December, 02:45 UTC. The release's new whole run**, on the branch's own tree.
+  - Joined for it: B1404's mend in the Rust app (4299cbb71a, read by the lead; its test fell in a third of its runs without it and in none of 400 with it), the nights that follow the campaign's loop and not the wall's clock (7a311c5b1d,
+    r68a: 0 of 400), a failing part's hour held by the log (7766892a01, Reviewer B), and a test that asks again where the desk had no place left yet for a stranger (60b21649ba). None of their bounds is wider; five nights wait up to
+    two minutes, not twenty seconds, before they say "never".
+  - Linux's job of the run before, let go on to its end, had two more: two checks of `xtask` that nobody ran here. The walk of day 6 opens the Kotlin app's folder as a trial does, and was not named among the trials; and one line of
+    the list of stores named a use Kotlin now writes another way. Nothing of either app was wrong. **What is asked before a base's run now has xtask's own tests, the stored types, the notices, the licences, the specimen's controls and
+    the list of stores in it**, for a red *Test* on GitHub hides every step after it.
+- **29 December, 03:10 UTC. The release's run is on 2e750fae84** (rust.yml 52438077862, build-app 52438080510, android-smoke 52438082974).
+  - Windows' job of the older run was let come to its end first, and had four tests red that Linux and the Macs pass, each the test's own fault: a temporary folder that goes by its short name there, a path written with the other
+    stroke, and twice a file held by a second name, which the wall can count on Linux and the Mac alone and which on Windows is now a file another program has open. The Intel Mac, stopped after 211 test programs, had the night's
+    test red alone. Nothing of either app was wrong.
+  - Linux' steps after *Test* (the release parity, the ladder, the engine's trace, the exchange, the kit's page and the builder's) are asked here beside the run, with the Kotlin reference of the run before.
+- **29 December, 03:45 UTC. The tablet's walk fell once more, by the walk's own fault, and the release goes on.** All twelve of the app's tests passed; the check of a crash with an unsaved deck found the deck and its three cards back,
+  and no "Main 3" beside them, for every letter on that emulator was twice its size.
+  - `QuestionWalkTest` asks for Android's largest letters, and on a tablet only then finds that it is not for tablets. Android writes its configuration down a moment behind a change, and may put the size before over the new one: in the
+    green run it took the large letters back after 0.17 seconds by itself, in this one it kept them, for every walk after. Now a tablet's letters are never touched, and a phone's are asked for, and put back, until they stand two
+    seconds; the check of the crash sets the usual size itself.
+  - The Rust run of 2e750fae84 goes on and counts for the release's commit: what changed since is documents, that walk and that script, which none of its tests reads but `walks`, asked here. build-app and android-smoke are made on the
+    release's commit itself.
+  - Reviewer A's eleven commits of tests wait for the release on a branch of this machine, as they are on `review/a-tests` (68a7fa344a), for a Rust test more would make the Rust run another tree's.
+- **29 December, 04:25 UTC. The first half of 1.3.9 / 1.5.15 is joined, and none of it can reach 1.3.8.** The release goes out from its own commit (400ad77dd4), which its script holds, whatever the branch has grown since.
+  - Critic A said yes to all of hunt/ai's for this release: B1381, B1395 to B1400 and Kotlin's half of B1404, with its two noes lifted by 03c9096921. Read: 264 Kotlin tests, all lanes, two planted faults caught. Reviewer A's eleven
+    tests are in with them (read by the lead, green here).
+  - B1391 to B1394 wait: critic A found that "general knowledge, 2026-12-28" still passes for a source (B1393), that plans near the form are neither read nor refused, and that true words of an opponent's side deck are refused at night.
+    improve-a mends them on the branch's new tip.
+  - Jackson, which comes with Anthropic's own library, is raised from 2.19.4 to 2.21.7 in Kotlin's build: sixteen advisories, none of which the app is known to be open to. Its files' sums are Maven Central's own. A walk on the emulator now
+    asks a made-up server through that library, which no test on a device had done.
+- **29 December, 06:40 UTC. The release's Rust run fell on three systems, over two tests that were at fault themselves, and is made again.** Of 52438077862 Linux was green whole, with the twelve shares of wrong ports, the Mapper, the duels, the
+  specimen and the Lounge's page; build-app and android-smoke were green before. Nothing red was the app's, neither one's.
+  - *The first pictures the library takes* (arm Mac): four threads take them in order and ask at once, and the test held the fourth to a place. A second test beside it leaned the same way. The made-up server now lets so many through while it is
+    shut, and what is asked is held as a set where the order within it is nobody's. Both fell with the race made on purpose, and 30 runs of the mended file are green; two planted faults are caught.
+  - *Saving here…* (Windows and the Intel Mac): the test ran the window's clock on until the save had landed, and took the last frame for the save's. The window asks for frames of its own at the eighth and the sixtieth second. With the landing held
+    to a chosen second the old test falls at those two and at none of six others. My first mend had a hole of its own (2 of 20); Reviewer B's form stands, 200 times alone and 40 with its file, and both planted faults are caught.
+  - **The run was let go on to its end on every system before the new one began**, though that cost an hour: the Intel Mac's word came last, and might have been a third fault.
+  - **A red *Test* hides no later step any more** (rust.yml): the parity on random inputs, the exchange, the engine's trace and the pictures are asked though a test fell.
+  - The new run is 52465565062, on the release's own tree (e1cba630c2) laid on the branch, as the sync release's was; the branch has grown 1.3.9 since. The release goes out only from that commit, and only when all 22 jobs are green.
+  - The rule stands that a Kotlin release waits for one whole green run, though these two tests judge the Rust app alone: four hours at night cost less than the habit of deciding which red may be passed over.
+- **29 December, 06:40 UTC. For 1.3.9:** Kotlin's two whole suites were run on the first joined tree: 1,822 tests of `:neue`, three red, and all of `:core` green. One red was a real fault, if a small one (B1407: a swarm's unit that only starts as Ai is
+  turned off and on again works on); two were the join's (a siding plan of a test that its deck cannot make, and a recording to be made anew), and are improve-a's to mend with B1391 to B1394. Jackson goes to 2.21.10 and not 2.21.7, on critic A's
+  word: five faults more. Android's emulator is asked before the release.
+- **29 December, 09:20 UTC. The release's Rust run (52465565062) fell on Linux by one test, again the test's own fault.** A session of Shootout is dealt by the clock, and the 18 tests of `shootout_asks.rs` shared one clock, so what each was dealt hung on
+  which of them read it first. Over 75 starting moments one deal leaves six hands with none that Ai may judge alone, and the test asks for one in six, twice: it falls about once in 38 runs. Each test has a clock of its own now (960a33878f, d20380d1bd on the
+  release's own tree); its deals are the same every time, and a bar not read again and a switch passed over are both still caught.
+  - Every other step on Linux was green, the first time they were asked beside a red *Test*; the arm Mac was green whole, and *Test* on Windows too. The Intel Mac and Windows' later steps are let go on to their end before the next run, as they had not
+    been asked on this tree.
+  - **Repeating a test some tens of times seldom shows such chance.** Reviewer B looks for every other test whose deal hangs on the real time or on something shared, and runs it over hundreds of seeds at once.
+- **29 December, 09:20 UTC. B1391 to B1394 are joined**, with critic A's yes to all six commits: it put 122 cases of its own through both apps, and they answer alike in each. Two decisions of improve-a's stand, critic A agreeing: "first principles" and a
+  date is a source, since that way of working reads the opponent's own cards; and a deck that is not legal gets no siding plan until it is mended, with the reason said. Two small holes are being closed for 1.3.9 (an invented card after "side out" and a number;
+  a date with its hour joined by a T); other wordings that pass are LATER 68: "-3 X +1 Y", "Cut 3 X for 1 Y", "Bring in 5 Y", a table, "On the play, out: 3 X", "Going first, out 3 X" without a colon; as sources "common sense", "inferred", "AI analysis",
+  "widely known", "general knowledge #3"; refused though true, with the form told: "watch out: X", "ways out: 1 X".
+- **29 December. Jackson 2.21.10 stands for 1.3.9**: android-smoke 52477460672 is green on the phone and the tablet, and `AnthropicOnADeviceTest` read a whole answer there through Anthropic's own library (critic A's condition).
+- **29 December, 10:40 UTC. The rest of run 52465565062, and the next.** Windows was green whole. The Intel Mac's *Test* fell by three tests, and each step after it was asked and green (*Same pixels* there says how far a Mac's letters stand from Linux', and fails
+  nothing). All three assume how fast a piece of the pages' own work is:
+  - `faces_rest.rs`, twice: Chessy's pictures, some seventy, are read off the window's thread, and the test gave them four seconds. It waits for them now. With the reading begun six seconds late it fell as on the Mac, and passes now.
+  - `duel_match.rs`: a made-up match is over within milliseconds of its start, and on a machine that stood still for a moment there was no *Stop* left to look at. What is watched is a match nobody answers now, so it is under way for as long as it is looked at. A
+    second test of that file had the same assumption, found below. The bar itself is whole at every moment of a match, on each of the five windows (looked at after every word that came).
+  - **The app is not at fault in any**, so nothing in it changes. The release's commit is 2f2e0164ec: over the one build-app and the emulators judged, a workflow and five test files. Its whole run is 52502207651.
+  - **The rest are looked for at once, not one a run.** Every piece of the pages' work begins in one place (`work.rs`, `Work::begin`), so all of it can be made late, or be over before whoever began it goes on, by one line that is never committed. The lead runs every
+    test of the pages and the host with the second, Reviewer A with the first.
+- **29 December, 10:40 UTC. Kotlin's whole run on the line with the siding mends (d680e79903) is green**: the Android compile, `:neue` (1,824 tests, one skipped) and `:core`.
+- **29 December, 12:05 UTC. The lead's half of the hunt for tests that assume speed is through**: every test program of the pages and the host, and the pages' own unit tests, with each piece of work over (or a second and a half gone) before whoever began it goes on.
+  Fourteen tests fell. Five of them already ask again up to a set number of times, and only fall where every try is held up, as the plant does. Eight are mended (`chessy_crew`, `duel_solve`, `goldfish`, `seminars`, `tools_crews`, `world_apps`, `faults`, the
+  microphone's turn in `record.rs`): each waits for the thing itself or is given more goes, and with a stall at every ninth start those of them that need the timing pass. The fourteenth, in `world.rs`, measures that the window is not held up by a run's beginning,
+  which the plant itself does. That one, and seven more that hold ONE measure of a second or two against the clock (`goldfish`, `world_page`, `mapper_tabs` three times, `world_studies`, the host's `window`), are measured again up to five times now
+  (`common/quick.rs`), as our rule says; no bound is wider, and a bound of a nanosecond still falls. **In none of them is the app at fault.**
+- **29 December, 12:05 UTC. Reviewer C has read 1.3.9's Kotlin whole: not yet.** Three faults, each made by one of 1.3.9's own mends, each with a test that falls, none in a release: *Stop* from the phone ends the answer on the phone's own thread instead of the
+  window's (`RemoteDesk.kt`); a siding plan that is right is refused for good where a draft is judged before the cards are read, as after a restart (`heldTo`, `gateContext`); and units that wait for a connection that is out take a lane each, so four of them
+  hold a night still without a word (B1404's mend, `SwarmCampaigns.tick`). improve-a has the first two, hunt/ai the third, in both apps; somebody else reads each. Two sentences of the notes were not true and are put right. What the person taught is found only
+  by three words as they said them: LATER 69.
+- **29 December. The arm Mac's job of run 52502207651 got no machine** (cancelled by GitHub, no runner). It is asked for again once the run has ended.
+- **29 December, 14:00 UTC. Run 52502207651 fell on Windows by one test, again the test's own fault, and the release is made again.** `faults.rs` read a web's document from the database at once, and the library is written by a thread of its own
+  (`neue-store/src/shelf.rs`): a second door the hunt above did not know, for it slowed `Work::begin` alone. Linux was green whole, and every test on the Intel Mac.
+  - **So all doors are slowed at once now, from outside and with nothing changed in our code**: a small library put before `pthread_create` begins every thread of a test program 0.4 s late. It made Windows' fall here at the first try. Every test program of the pages,
+    the host, the runs, the network and the operator was run so: twenty-two tests fell. Seventeen assumed speed and wait for the thing itself now, or ask again with more time; four were the plant's own (three threads in a row are 1.2 s against a bound of a second;
+    eighty questions in a row are longer than a minute; a provider's bad days are measured in seconds, five goes each). **One was the app's, and small** (B1412: a night's swarm is told that the app closed where it had only waited), mended with its test. Not run so
+    to their end: the tests inside `neue-pages` itself, for the sync's start thousands of threads one after the other; all that had ended had passed.
+  - Reviewer A ran the first door 2.5 s late over the pages, the host, the runs and two more crates: eighteen tests mended, read by the lead and joined (951ac619f9 to 28890fcbdc). And every loop of the tests that waits for a thing and then gives up now waits a minute
+    or more: they measure nothing, so no bound is wider. **In none of these is the app at fault**, but for B1409, a small one found beside them.
+  - The other twelve crates after that, on 1.3.9's tree: four fell. One of Heavy Swarm's began more units than there are lanes, for its night's step came before the last unit was at work (1f6c9043d2); three of the microphone's measured a quarter of a second once, and take
+    the measure again now, five times at most and with the bound as it was, as do the network's and the camera's (Reviewer A, d8c4c17395, fc6c1c8585). The app is at fault in none.
+  - Reviewer B gave every test that deals by chance three hundred seeds: none fell by its deal. Two others did (a press on a dialog that still grows; the minute turning in the middle of a test), and a crash as a program ends, B1411.
+  - A release still goes only when one whole run is green: rust.yml 52547808461 runs on 2674262c66 since 15:02 UTC. Over what build-app 52438080510 and android-smoke 52441657675 judged (400ad77dd4) that commit holds tests, `rust.yml` and one line of the Rust app
+    (B1412), which no installer of this release carries.
+- **29 December, 15:10 UTC. Two of reviewer C's three finds in 1.3.9 are joined, in both apps** (769244ad7d, 43c5215429, 5080d2d0ce, read by critic A): *Stop* from the phone goes through the window's thread, and no siding is judged while the app has not read its cards:
+  a write is told so and to try again, and a swarm's draft waits and is asked again by itself. None of the three was in a release. The third find, a swarm's units that held every lane while they waited for a connection, is joined after three rounds with critic A
+  (5226286970 to 28f6a826ad). To come with a reader's yes: no check is taken off a playbook's entry before the cards are read either.
+- **29 December, 17:45 UTC. kai says yes to two builds for the Rust app, after the switch** (sent from another chat with kai's Allow; it settles the short "Yes on next for neue" of 17:42):
+  - IMPROVEMENTS 123, whole: an *Overnight* run is taken up again after a restart, the start dialog can keep the computer awake, and a night of reading alone goes on while what it reads is new.
+  - IMPROVEMENTS 133, Neue improving itself, as part 9 of the red team's report has it (`docs/AI-REDTEAM.md` on `claude/busy-planck-oqlrc2`): for kai's copy alone and off until kai turns it on; no weekly limit on changes, and a pause while the Claude plan is nearly
+    used up; the first three changes need no approval; at most 5 % of a night's budget. A release to anyone else needs kai's yes.
+  - The private repository, its key and turning the loop on stay with kai, and none is needed before the switch. **Neither build holds up 1.3.8, 1.3.9 or the switch.** The order: 123 beside the goal record, whose orchestrator it needs; 133 last, for it stands on the
+    question tray and the morning report.
+- **29 December, 18:04 UTC. Run 52547808461 fell on Windows by two tests of the Rust app, and nothing was released.** `hearing.rs` cleared a list before the thread that writes into it had written (the test's fault). `study.rs` met an empty list of courses, and there
+  the app was at fault, on Windows alone: B1413, a file read in the moment another takes its place was refused. Shown on a Windows machine by a probe, mended, read by hunt/platform, and asked of Windows again: 20,000 reads beside 1,300 replacements, 35 of them met that
+  moment, none was refused. The same probe says that Kotlin's reader has a moment of its own; it is left there.
+  - **The rust.yml step after *Test* runs where *Test* has failed**: that a later step is under way says nothing. The lead read it as a pass once and told kai so; each step's own word is read from now on.
+  - Eighty loops of the tests that wait for a thing and then give up now wait a whole minute. They measure nothing, so no bound is wider.
+  - The release's commit is made again over 2674262c66 with these mends. For its installers nothing differs: build-app 52438080510 and android-smoke 52441657675 were green on the Kotlin app they carry. Whether that is enough to publish on is asked of kai.
+- **29 December. A campaign of Heavy Swarm waits until the app has read its cards** (B1414, critic A), as checks, a sleep and the evidence ledger do (improve-a, read by critic A): joined for 1.3.9 in both apps.
+- **29 December, 19:50 UTC. Kotlin's whole run on 1.3.9's tree fell by one test of 1,839, and the app was at fault** (B1415): Prep's odds could go away where a reading that had been let go ended late and wrote its end over the newer one's answer. Shown by holding
+  back only such readings: Prep's script falls without the mend and passes with it. Five other readings made the same way have it too. `:core` (5,655) and the Android compile were green; on the line with critic A's mend, the pages, the swarm, the cards and the laws
+  are green (156 tests). Kotlin alone: the Rust app keeps an answer by what it was read from.
+- **29 December, 19:24 UTC. The release's run is made again: rust.yml 52595783678, on the tree of 54b7d16924.** The Intel Mac's job of run 52547808461 had fallen as well, by two tests that gave up on a video after twenty seconds while the whole machine stood still; they
+  wait a minute since d56e440923. That run was stopped then, for its other systems had said what they had to. Here the new commit is green: its pins, both linters, the laws, and the 1,372 tests of every program it touches.
+- **29 December, 20:40 UTC. 1.3.9 / 1.5.15 is whole, and its checks run beside 1.3.8's.** Critic A has read B1415's mend: yes, in all six places (three more of the kind are B1416, small, left in Kotlin). `rust.yml` takes `beside` for that: a second run on the branch that does not
+  end the first. Main and the releases wait until 1.3.8 is out, as before. Day 6, the walk from accounts in other letters, the phone's duel, Android 16's and the usual Android walk run on the same line meanwhile, on machines that no release waits for.
+- **29 December, 20:41 UTC. kai's word: publish 1.3.8 and 1.5.14 now** (sent from another chat with kai's Allow, 19:33 UTC, read here at 20:40; it answers the question asked here): "This answers your question whether to publish 1.3.8 and 1.5.14 now or wait for the new full run:
+  Publish 1.3.8 and 1.5.14 now, and do the full run afterwards." It is of this release alone; the rule that a release waits for one whole green run stands for every other. main went to 54b7d16924 and both release workflows were begun from it (52609455910, 52609459996). The app in it
+  is, file for file, the one that build-app 52438080510 judged (but for one Android walk's test) and that android-smoke 52441657675 judged, green on every job. The full run is 52595783678, begun at 19:24 UTC, and goes on to its end.
+- **29 December, 21:22 UTC. 1.3.8 and 1.5.14 are out.** v1.5.14 at 20:52 UTC with its APK (`/releases/latest` gives it), neue-v1.3.8 at 21:22 UTC with the four installers, a pre-release as ever. The rows kept back until then stand in BUGS.md now (B1205 to B1210, B1240, B1334 to B1336, B1338, B1339, B1373);
+  hunt/duel writes B1323 to B1325. 1.3.9's three runs are of one tree (54c632716c; the two begun a little earlier differ from it by these documents alone): android-smoke 52609106307 is green, build-app 52609102898 and `rust.yml` 52611118574 go on, and that one whole green run is waited for.
+  - Kotlin's whole tests here on that app's tree: `:neue` 1,843, no failure, one skipped; `:core` as it stood; Android's build green.
+  - Two of my own runs were ended at 20:49 UTC so that the release's packages got machines: `rust.yml` 52609109587, begun again as 52611118574, and the duel by hand on a phone (52607312351), and at 21:16 the walk from accounts in other letters (52607312126). Neither walk had judged anything; both are to be begun again.
+  - Walks of the Rust app that ended: day 6 on phone and tablet green, whole (52607312127); the usual Android walk green on both (52607192976); Android 16's day red by one step, for the emulator's own recent-apps screen did not let the finger take the app out (52607196368), the same as before: the app was not judged in it.

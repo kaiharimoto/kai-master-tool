@@ -139,7 +139,10 @@ def files(n, word):
     """A few files of each kind that travels, of lengths from a line to some pages."""
     long = f"- [2027-12-29] Made up {word} {n}.\n" * (1 + n * 37 % 400)
     return {f"ai/decks/cut-{n}.md": long, f"ai/skills/cut-{n}/SKILL.md": f"---\nname: cut-{n}\ndescription: Made up {word}\n---\n{long}",
-            f"effects/{CARD + 100 + n}.js": f"// made up {word}\n{long.replace('- ', '// ')}"}
+            f"effects/{CARD + 100 + n}.js": f"// made up {word}\n{long.replace('- ', '// ')}",
+            f"deckversions/cut-{n}/made.json": json.dumps({"deckId": f"cut-{n}", "print": "made", "name": f"Made up {word}", "at": T0 - DAY, "main": [CARD + n % 20] * 40, "extra": [], "side": []}),
+            f"ai/sessions/cut-{n}.json": json.dumps({"id": f"cut-{n}", "title": f"Made up {word}", "createdAt": T0 - DAY, "updatedAt": T0 - DAY,
+                                                     "turns": [{"role": "USER", "parts": [{"type": "text", "text": long}]}]})}
 
 
 def backed_up(device, now):
