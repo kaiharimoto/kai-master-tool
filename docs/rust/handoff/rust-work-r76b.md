@@ -794,7 +794,7 @@ not caught at first (a line kept though the turn ended as it is was worth more),
 ## Day 6 walked, as far as this computer goes (26 December)
 
 `tools/rewrite/day_six.py` reads the words on the screen and presses them, in the old app and the new one alike, for the app under its own name says nothing of its layout. On an
-emulator it does lines 1, 2 and 4 to 9; `tools/rewrite/day_six.yml` is a draft of the workflow for it, not in use until a person says yes. **No emulator has run it yet.** Here it was played from line 5 on, on
+emulator it does lines 1, 2 and 4 to 9; `.github/workflows/rust-day-six.yml`, which the lead put there, runs it. **Run on an emulator since 28 December**: the phone has the old app synced and backed up, the new one put over it by the Files app with its data as it was, and the duel after a call. Here it was played from line 5 on, on
 the stand-in as a phone and as a tablet, over a folder Kotlin 1.3.7 wrote with something in every place: `day_six.py <out> --here rust/target/debug/examples/stand_in
 --home <stores.sh --home's home-plain> [--tablet]`. The stand-in takes such a folder over with `NEUE_TAKES_OVER=<version>`, and has two new words: `words` (what a reader is told) and `lends <folder>`.
 
@@ -860,5 +860,4 @@ Undo, Redo, History, *Put back*, versions, *Before restoring*, *Don't save*, *Un
 | The duel's Undo | Steps over talk; at a table for two it is asked for; a logged end goes with it |
 
 - **Over to the other app and back**: no undo steps are kept on the disk by either, so none goes over. Versions, backups and what sync kept beside do.
-- **Not mended, small, no number yet.** Undo in the review of what Ai learned puts a guide's chapter back whole, though somebody edited that same chapter since; crews and trials
-  refuse there. The review stands over the page, so only a sync or a crew can come between.
+- **Not mended**: B1355 in Kotlin, and in both its part about an edit made in the reader while the lesson still runs.

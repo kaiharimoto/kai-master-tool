@@ -1,6 +1,19 @@
 # Handoff: reviewer A (`review/a`)
 
-Written 2026-12-23, last on 25 December at 19:15 UTC. The brief is `docs/harness/briefs/review-a.md`.
+Written 2026-12-23, last on 29 December at 01:40 UTC. The brief is `docs/harness/briefs/review-a.md`.
+
+**Planted mistakes in what was joined since 1.3.7** (28 and 29 December; `tools/mistakes/pages.py`, whose README says how). The tests are on
+`review/a-tests`, each seen to fail with its mistake; no fault in the app but B1386, found by a test that wavered.
+
+- Asked of the pages' tests and neue-host's: library, brought. Of the pages' nearest 60: builder, webs, prep. Of all the pages' tests: backups.
+- Of the 12 nearest alone: tools, present, ai, most of sync, the end of Shootout. What got past was read, and asked of every test only where it keeps,
+  deletes, undoes or spends. The rest of those lists is unproved, and says nothing against the code: mostly sizes on phones and words.
+- Built and not tried: the Lounge, 795 mistakes. Held twice over, so that one planted mistake shows nothing: Ai turned off, a file changed
+  during a sync, a hand's own answer kept from its judge.
+- Next: neue-ai's lines since 1.3.7 (`MISTAKES_CRATE=neue-ai`, `--from 75bf0b3e0`), then the Lounge.
+
+**Rust's suites at `5dc23857d`** (28 December), all green: neue-core 606, neue-store 176, neue-profile 73, neue-net 220, neue-app 64, neue-operator
+168, neue-script 91, neue-sound 55, neue-takes 62.
 
 **Built here, at the lead's word: a backup put back**, both apps, each fault with a test that failed first.
 

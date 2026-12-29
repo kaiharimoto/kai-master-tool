@@ -14,6 +14,7 @@ use neue_core::present::edit::edit_history::EditHistory;
 use neue_core::present::edit::editor_edits::{self, SlidePicks};
 use neue_core::present::edit::slide_zoom::{self, SlideZoom};
 use neue_core::present::edit::snap::Guide;
+use neue_core::present::present_codec;
 use neue_core::present::present_model::{Element, Presentation, Slide};
 use neue_core::present::slide_layouts::present_ids;
 use neue_core::present::stage::slide_camera;
@@ -416,14 +417,39 @@ impl Presentations {
         let Some(open) = &self.open else { return };
         let fresh = self.library.iter().find(|p| p.id == open.id && p.updated_at > open.updated_at).cloned();
         if let Some(fresh) = fresh.filter(|fresh| self.pending.iter().all(|p| p.of.id != fresh.id)) {
-            self.history.clear();
-            if self.slide_id.as_deref().is_none_or(|id| fresh.slide(id).is_none()) {
-                self.slide_id = fresh.slides.first().map(|slide| slide.id.clone());
-            }
-            self.selection.clear();
-            self.writing = None;
-            self.open = Some(fresh);
+            self.follows(fresh);
         }
+    }
+
+    /// `follows(fresh)`: in the editor, in place of what it was made of.
+    fn follows(&mut self, fresh: Arc<Presentation>) {
+        self.history.clear();
+        if self.slide_id.as_deref().is_none_or(|id| fresh.slide(id).is_none()) {
+            self.slide_id = fresh.slides.first().map(|slide| slide.id.clone());
+        }
+        self.selection.clear();
+        self.writing = None;
+        self.open = Some(fresh);
+    }
+
+    /// `cameElsewhere(id, text)`: the presentation `id` as another device saved it, about to be put in its file: in the editor from now
+    /// on where it is open there. A sync goes on for a while after, and an edit made meanwhile was written over it. False while an
+    /// edit made here is not written yet.
+    pub(crate) fn came_elsewhere(&mut self, id: &str, text: &str) -> bool {
+        if self.pending.iter().any(|pending| pending.of.id == id) {
+            return false;
+        }
+        let here = self.open.as_ref().is_some_and(|open| open.id == id);
+        let Some(fresh) = present_codec::decode(Some(text)).filter(|p| p.id == id).map(Arc::new) else { return !here };
+        // What was written here before is no longer the newest of it.
+        self.written.remove(id);
+        for p in self.library.iter_mut().filter(|p| p.id == id) {
+            *p = Arc::clone(&fresh);
+        }
+        if here {
+            self.follows(fresh);
+        }
+        true
     }
 
     /// `newId()`.

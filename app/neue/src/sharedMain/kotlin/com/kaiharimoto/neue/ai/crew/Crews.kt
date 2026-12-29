@@ -363,11 +363,28 @@ class Crews(private val ai: AiState) {
     /** The supervisor's look at each conversation's root that is still to come; an answer that begins takes it away (B1301). */
     internal val looks = ConcurrentHashMap<String, Any>()
 
+    /** The conversations whose root waits for its provider ([CrewCarryOn.WAIT_MS]), and until when. */
+    internal val waits = mutableStateMapOf<String, Long>()
+
+    /** How long that is; a test's is shorter. */
+    internal var waitMs = CrewCarryOn.WAIT_MS
+
+    /** How many waits each has made with no answer of its provider's between them; and how many end its run, fewer in a test. */
+    internal val waitsInRow = ConcurrentHashMap<String, Int>()
+    internal var waitsMost = CrewCarryOn.WAITS_MOST
+
+    /** An answer began in [conversation], or its run is over: the look to come lets go. */
+    internal fun letsLook(conversation: String) {
+        looks.remove(conversation)
+        waits.remove(conversation)
+    }
+
     /** The root's answer is done: the crew's run ends once no agent works. */
     /** [conversation]'s root answered and nothing cues it again; [why] is why its run ended (G1), kept in the crew's log. */
     fun rootDone(conversation: String?, why: String? = null) {
         conversation?.let {
-            looks.remove(it)
+            letsLook(it)
+            waitsInRow.remove(it)
             // What the supervisor remembers of its cues is this run's.
             ai.carryMemos.remove(it)
         }
@@ -696,9 +713,9 @@ class Crews(private val ai: AiState) {
      * Forget everything (the review of W.2a): every crew stopped and let go, nothing they write after this kept, and this
      * desk's schedules taken out of the synced list — the other desks' stay, or a sync would delete them everywhere. The
      * caller empties the folders after; the crews' folder is emptied again on the writing thread, behind any write already
-     * under way.
+     * under way. 1 where the list could not be written.
      */
-    fun forget() {
+    fun forget(): Int {
         synchronized(shownLock) {
             era++
             shown.clear()
@@ -715,8 +732,9 @@ class Crews(private val ai: AiState) {
         }
         synchronized(full) { full.clear() }
         reviews.forget(all.keys)
-        schedules.forgetHere()
+        val unkept = runCatching { schedules.forgetHere() }.onFailure { DiagnosticLog.event("the forgotten schedules could not be taken out: ${it::class.simpleName}") }.isFailure
         writer.launch { repeat(2) { runCatching { SyncStores.empty(File(ai.files.root, CrewLog.FOLDER)) } } }
+        return if (unkept) 1 else 0
     }
 
     /**

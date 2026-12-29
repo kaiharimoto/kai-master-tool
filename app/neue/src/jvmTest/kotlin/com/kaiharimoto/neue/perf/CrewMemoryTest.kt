@@ -133,8 +133,13 @@ object CrewMemoryProbe {
         return server
     }
 
+    /** One that falls says why and ends: its server's threads would keep the program, and the test that reads it, for ever (a full disk, 28 December). */
     @JvmStatic
     fun main(args: Array<String>) {
+        runCatching { probe(args) }.onFailure { it.printStackTrace(); System.exit(1) }
+    }
+
+    private fun probe(args: Array<String>) {
         val crews = args.firstOrNull()?.toIntOrNull() ?: 6
         val wire = args.getOrNull(1) == "wire"
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)

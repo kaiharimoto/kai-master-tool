@@ -1,5 +1,7 @@
 package com.kaiharimoto.mastertool.core.ai.swarm.keep
 
+import com.kaiharimoto.mastertool.core.ai.playbook.Check
+import com.kaiharimoto.mastertool.core.ai.playbook.Play
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -85,6 +87,22 @@ class KeepApplyTest {
         // A change of the words is still never written over.
         val edited = checked.with(checked.entry(id)!!.copy(body = "Edited by hand"))
         assertTrue(KeepApply.undo(edited, applied.undo).isFailure)
+    }
+
+    /** What another hand makes of a kept entry is never taken for the Keep's own: its undo takes out only what the Keep set (B1366). */
+    @Test
+    fun anUndoIsOfWhatTheKeepSetAndACheckOnIt() {
+        val book = Fx.book()
+        val applied = KeepApply.apply(book, Fx.draft(DraftCodec.add(Fx.line())), 50L).getOrThrow()
+        val kept = applied.book.entry(applied.ids.values.single())!!
+        val checked = applied.book.with(kept.copy(check = Check("playbook_check", 70L), confidence = Play.Confidence.VERIFIED, updatedAt = 70L))
+        val since = KeepApply.checkedSince(checked, applied.undo)
+        assertEquals(checked.entry(kept.id), DraftCodec.play(since.single().after!!))
+        assertEquals(book.entries, KeepApply.undo(checked, since).getOrThrow().entries)
+        val edited = checked.with(kept.copy(body = "Edited by hand while it was checked"))
+        assertEquals(applied.undo, KeepApply.checkedSince(edited, applied.undo))
+        assertTrue(KeepApply.undo(edited, KeepApply.checkedSince(edited, applied.undo)).isFailure)
+        assertEquals(applied.undo, KeepApply.checkedSince(null, applied.undo))
     }
 
     @Test

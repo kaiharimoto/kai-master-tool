@@ -339,9 +339,14 @@ impl Start {
         let why = read.why.as_ref().filter(|_| read.running).or(self.refused.as_ref()).or(read.profile.as_ref().err());
         let why = why.filter(|_| !kotlin::is_blank(&self.brief));
         holds.extend(why.map(|why| kit.words(why, false, false)));
-        let about = "At four fifths of it you are asked once whether to go on; at the end every agent writes its report and stops. \
-                     What a run used is never refunded: Undo takes back what it wrote, not what it spent.";
-        holds.push(kit.words(about, false, true));
+        let ends = if self.preset == OVERNIGHT {
+            "It goes on to the end of its minutes without asking you; then every agent writes its report and stops."
+        } else {
+            "At four fifths of it you are asked once whether to go on; at the end every agent writes its report and stops."
+        };
+        let about =
+            format!("{ends} What a run used is never refunded: Undo takes back what it wrote, not what it spent.");
+        holds.push(kit.words(&about, false, true));
         labelled(kit, "Budget", holds)
     }
 

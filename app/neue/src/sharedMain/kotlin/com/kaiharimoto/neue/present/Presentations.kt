@@ -380,17 +380,33 @@ class Presentations(
             val o = open
             if (o != null) {
                 val fresh = all.firstOrNull { it.id == o.id }
-                if (fresh != null && fresh.updatedAt > o.updatedAt && pending?.id != o.id && o.id !in owed) {
-                    history.clear()
-                    open = fresh
-                    revision++
-                    if (fresh.slide(slideId) == null) slideId = fresh.slides.firstOrNull()?.id
-                    selection = emptySet()
-                    editingText = null
-                }
+                if (fresh != null && fresh.updatedAt > o.updatedAt && pending?.id != o.id && o.id !in owed) shows(fresh)
             }
             loaded = true
         }
+    }
+
+    /** [fresh], from another device, in the editor in place of the one there, whose steps of Undo are of what is no more. */
+    private fun shows(fresh: Presentation) {
+        history.clear()
+        open = fresh
+        revision++
+        if (fresh.slide(slideId) == null) slideId = fresh.slides.firstOrNull()?.id
+        selection = emptySet()
+        editingText = null
+    }
+
+    /**
+     * The file of [id] is about to hold [text], from another device: the list and the editor have it from now on, or an edit made before
+     * the sync has ended would be written over it. False where an edit here is not written yet, and where
+     * it is open and what came cannot be read.
+     */
+    internal fun cameElsewhere(id: String, text: String): Boolean {
+        if (pending?.id == id || id in owed) return false
+        val fresh = read(text, id) ?: return open?.id != id
+        library = library.map { if (it.id == id) fresh else it }
+        if (open?.id == id && open != fresh) shows(fresh)
+        return true
     }
 
     /** [bytes], a backup's entry [name], as the presentation it is, where a restore put just them in its file; null where it is none of these. */

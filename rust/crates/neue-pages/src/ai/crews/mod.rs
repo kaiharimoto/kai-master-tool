@@ -80,6 +80,10 @@ pub trait Engine: Send + Sync {
     fn with_ai(&self, on: bool, heavy: bool);
     /// At once: `shown[conversation]`: its crew, as the panel shows it.
     fn shown(&self, conversation: &str) -> Option<CrewSnapshot>;
+    /// At once: until when its root waits for its provider (`waits[conversation]`); none where it does not.
+    fn waits(&self, _conversation: &str) -> Option<i64> {
+        None
+    }
     /// At once: `budgeted(conversation)?.shownUsed()`: how much of its budget is used; none where that cannot be measured.
     fn used(&self, conversation: &str) -> Option<f64>;
     /// At once: `profileOf(conversation) != null`: the person started it, and it works on when the panel turns elsewhere.
@@ -339,6 +343,7 @@ pub struct Crews {
     /// The panel's conversation's crew, as it last was.
     pub(super) shown: Option<CrewSnapshot>,
     pub(super) used: Option<f64>,
+    pub(super) waits: Option<i64>,
     pub(super) tray: Vec<Row>,
     /// The conversation that was in the panel when it was last looked at.
     was: Option<String>,
@@ -370,6 +375,7 @@ impl Held for Crews {
             told: 0,
             shown: None,
             used: None,
+            waits: None,
             tray: Vec::new(),
             was: None,
             with_ai: None,

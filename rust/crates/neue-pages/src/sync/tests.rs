@@ -5,9 +5,11 @@
 mod fortnight;
 mod gone;
 mod lost_file;
+mod open;
 mod over_the_switch;
 mod own_list;
 mod stripped;
+mod talk;
 mod three_versions;
 
 use std::cell::{Cell, RefCell};
@@ -84,6 +86,9 @@ impl Window for Device {
         here
     }
     fn put(&self, came: Came, was: Option<&str>) -> Result<Put, SyncError> {
+        if DIES.get() && matches!(came, Came::Deck(_, None)) {
+            return Err(SyncError::said("ended by force"));
+        }
         window::put(&mut self.app.borrow_mut(), came, was, now())
     }
     fn put_decks(&self, decks: Vec<DeckCame>) -> Result<Vec<Option<Put>>, SyncError> {
@@ -91,6 +96,9 @@ impl Window for Device {
     }
     fn copy(&self, deck: SyncedDeck, from: &str) -> Result<(), SyncError> {
         window::copy(&self.app.borrow(), &deck, from, now())
+    }
+    fn open_here(&self, path: &str, text: &str) -> Result<bool, SyncError> {
+        Ok(window::open_here(&mut self.app.borrow_mut(), path, text))
     }
     fn mark(&self) -> Result<String, SyncError> {
         window::mark(&self.app.borrow())
@@ -1128,6 +1136,38 @@ fn noughts_another_device_sent_are_not_taken() {
     }
 }
 
+/// What a sync, a restore or a save of either app leaves beside a file's place where the app is ended is nobody's: no other device has it.
+#[test]
+fn what_an_ended_app_left_half_written_goes_nowhere() {
+    let pair = Pair::new();
+    let whole = ["ai/decks/a.md", "ai/sessions/a.json", "deckversions/a/a.json", "duel/replays/a.json"];
+    let whole = whole.iter().chain(&[
+        "effects/goldfish/a.json",
+        "present/a/a.json",
+        "shootout/a/alone.json",
+        "world/a/files/a.js",
+    ]);
+    for at in whole.clone() {
+        pair.desk.write(at, "{}");
+        let place = pair.desk.app.borrow().folder.as_ref().expect("a folder").file_path(at).expect("inside");
+        let name = place.file_name().and_then(|name| name.to_str()).expect("a name");
+        for half in [
+            format!(".{name}.0a1b2c3d.ahead.tmp"),
+            format!(".{name}.tmp"),
+            format!("{name}.tmp"),
+            format!("{name}.writing-1-2.tmp"),
+            format!("{name}.writing-{}-9.tmp", std::process::id()),
+        ] {
+            std::fs::write(place.with_file_name(half), "half of it").expect("left");
+        }
+    }
+    let here = pair.desk.here();
+    assert!(whole.clone().all(|at| here.contains_key(*at)), "{:?}", here.keys());
+    assert!(!here.keys().any(|at| at.contains(".tmp")), "{:?}", here.keys());
+    pair.sync(&pair.desk);
+    assert!(!String::from_utf8_lossy(&pair.everything()).contains("half of it"));
+}
+
 /// What a person clears by hand is cleared on the other device, and never comes back for a file a power cut left (B1265).
 #[test]
 fn what_a_person_cleared_stays_cleared() {
@@ -1143,6 +1183,26 @@ fn what_a_person_cleared_stays_cleared() {
             assert_eq!(device.read(at).as_deref(), Some("\n"), "{at}");
         }
     }
+}
+
+/// The voice open in its editor while a sync brings another device's: what each changed stays, and two changes of the words above the
+/// entries are not laid together.
+#[test]
+fn a_voice_changed_on_both_loses_neither() {
+    let pair = Pair::new();
+    let saves =
+        |loaded: &str, text: &str| crate::ai::memory::save_by_hand(&pair.desk.root, "SOUL.md", Some(loaded), text);
+    let there = || pair.desk.read("ai/SOUL.md").expect("there");
+    let (opened, came) = ("Be calm.\n\n- Short\n", "Be calm, by the phone.\n\n- Short\n");
+    pair.desk.write("ai/SOUL.md", came);
+    saves(opened, "Be calm.\n\n- Short\n- Kind\n").expect("saved");
+    assert_eq!(there(), "Be calm, by the phone.\n\n- Short\n- Kind\n");
+    pair.desk.write("ai/SOUL.md", "Be calm.\n\n- Long\n");
+    saves(opened, "Be quick.\n\n- Short\n").expect("saved");
+    assert_eq!(there(), "Be quick.\n\n- Long\n");
+    pair.desk.write("ai/SOUL.md", came);
+    assert!(saves(opened, "Be quick.\n\n- Short\n").is_err_and(|why| why.contains("Copy your words")));
+    assert_eq!(there(), came);
 }
 
 /// The place written to as a device with a newer app would write.
@@ -2278,7 +2338,8 @@ fn as_sync_is_opened_what_was_deleted_is_said() {
     root.write("sync/taken.jsonl", lines.as_bytes()).expect("written");
     reached_by(&mut app, std::sync::Arc::new(Nowhere), Secrets::new(root.clone(), None));
     let now = String::from_utf8(root.read("sync/taken.jsonl").expect("there")).expect("words");
-    let said: Taken = sync::decode(now.strip_prefix(&lines).expect("after what was there").trim()).expect("a line");
+    let said: Taken =
+        sync::decode(neue_core::kotlin::trim(now.strip_prefix(&lines).expect("after what was there"))).expect("a line");
     let gone = paths[..3].iter().map(|path| ((*path).to_string(), goes.clone())).collect();
     assert_eq!(said, Taken { device: "made-up".into(), items: Map(gone), last_sync: 5, was: Map::default() });
 }
@@ -2641,4 +2702,149 @@ fn what_was_put_back_with_its_own_time_stays() {
         }
     }
     assert!(gone.is_empty() && cut_there > 0, "{cut_there}, {gone:?}");
+}
+
+thread_local! {
+    /// Whether the app ends as a deck is about to be deleted.
+    static DIES: Cell<bool> = const { Cell::new(false) };
+}
+
+/// A folder of this computer that is gone from its nth asking on.
+struct Goes<'a> {
+    place: &'a dyn SyncStore,
+    left: Cell<u32>,
+}
+
+impl Goes<'_> {
+    fn there(&self) -> Result<(), SyncError> {
+        let left = self.left.get();
+        self.left.set(left.saturating_sub(1));
+        if left == 0 { Err(SyncError::said("gone")) } else { Ok(()) }
+    }
+}
+
+impl SyncStore for Goes<'_> {
+    fn label(&self) -> String {
+        self.place.label()
+    }
+    fn list(&self, folder: &str) -> Result<Vec<String>, SyncError> {
+        self.there()?;
+        self.place.list(folder)
+    }
+    fn read(&self, name: &str) -> Result<Option<Vec<u8>>, SyncError> {
+        self.there()?;
+        self.place.read(name)
+    }
+    fn write(&self, name: &str, bytes: &[u8]) -> Result<(), SyncError> {
+        self.there()?;
+        self.place.write(name, bytes)
+    }
+    fn near(&self) -> bool {
+        self.place.near()
+    }
+    fn ahead(&self, files: Vec<(String, Vec<u8>)>) {
+        self.place.ahead(files);
+    }
+    fn settle(&self) {
+        self.place.settle();
+    }
+    fn delete(&self, name: &str) -> Result<(), SyncError> {
+        self.place.delete(name)
+    }
+}
+
+/// Decks and notes changed, made and deleted by one device at a time, over syncs that end anywhere, in a folder of this computer: what a
+/// person did last is what both have, and nobody has a copy, since nobody edited the same twice unseen (B1239, B1281 and B1285 together).
+/// `NEUE_PLAYS` plays more of them.
+#[test]
+fn a_sync_that_ends_anywhere_in_a_folder_here_keeps_the_last_word_and_makes_no_copies() {
+    let rounds: u64 = std::env::var("NEUE_PLAYS").ok().and_then(|n| n.parse().ok()).unwrap_or(4);
+    let (mut early, mut ahead_deleted, mut undone) = (0, 0, 0);
+    for seed in 0..rounds {
+        let mut x = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
+        let mut roll = |n: u64| {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            x % n
+        };
+        let pair = Pair::new();
+        let ids = ["a", "b", "c", "d", "e"];
+        // What each deck and note is by the last word on it; none once it is deleted.
+        let mut last: BTreeMap<String, Option<String>> = BTreeMap::new();
+        for id in ids {
+            pair.desk.deck(id, &format!("{id} first"), &[1]);
+            last.insert(id.into(), Some(format!("{id} first")));
+        }
+        pair.desk.write("duel/replays/n.json", "\"first\"");
+        pair.settle();
+        let names = |device: &Device| -> BTreeMap<String, String> {
+            let app = device.app.borrow();
+            decks::all(app.library.as_ref().expect("a library"))
+                .expect("read")
+                .into_iter()
+                .map(|d| (d.entry.id, d.entry.name))
+                .collect()
+        };
+        for step in 0..12 {
+            let (one, other) = if roll(2) == 0 { (&pair.desk, &pair.phone) } else { (&pair.phone, &pair.desk) };
+            // Whoever has the last word of a thing in hand may go on with it.
+            for id in ids {
+                let held = names(one).get(id).cloned();
+                if held != last[id] || roll(3) == 0 {
+                    continue;
+                }
+                if held.is_some() && roll(3) == 0 {
+                    one.drop_deck(id);
+                    last.insert(id.into(), None);
+                } else {
+                    let name = format!("{id} {seed} {step}");
+                    one.deck(id, &name, &[step + 2]);
+                    last.insert(id.into(), Some(name));
+                }
+            }
+            // It goes out whole, or it would be edited unseen; the other's take of it ends anywhere.
+            for _ in 0..2 {
+                pair.sync(one);
+            }
+            let before = names(other);
+            for _ in 0..roll(3) {
+                let place = pair.place();
+                // Ended by force between the word of a deletion and the deed: what was to go is here still (B1285).
+                let dies = roll(3) == 0;
+                DIES.set(dies);
+                let n = if dies { 1_000 } else { roll(14) };
+                let cut = other.sync(&Goes { place: &place, left: Cell::new(u32::try_from(n).expect("few")) });
+                DIES.set(false);
+                early += u32::from(cut.is_err());
+                undone += u32::from(dies && cut.is_err());
+                if cut.is_err() && names(other) != before {
+                    ahead_deleted += 1;
+                    // One that came, and was deleted here before the sync had come to an end.
+                    for id in ids {
+                        if names(other).get(id) == last[id].as_ref()
+                            && before.get(id) != last[id].as_ref()
+                            && last[id].is_some()
+                            && roll(2) == 0
+                        {
+                            other.drop_deck(id);
+                            last.insert(id.into(), None);
+                        }
+                    }
+                }
+                if roll(2) == 0 {
+                    other.restart();
+                }
+            }
+            for _ in 0..2 {
+                assert_eq!(pair.sync(other).copies, 0, "seed {seed} step {step}: {:?}", names(other));
+                assert_eq!(pair.sync(one).copies, 0, "seed {seed} step {step}: {:?}", names(one));
+            }
+            let whole: BTreeMap<String, String> =
+                last.iter().filter_map(|(id, name)| Some((id.clone(), name.clone()?))).collect();
+            assert_eq!(names(one), whole, "seed {seed} step {step}: the one");
+            assert_eq!(names(other), whole, "seed {seed} step {step}: the other");
+        }
+    }
+    assert!(early > 0 && ahead_deleted > 0 && undone > 0);
 }

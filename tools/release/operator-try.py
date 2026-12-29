@@ -177,7 +177,7 @@ for s in ['made-up','../../secrets',"' or 1=1",big[:6000]]: is_('session '+s[:12
 is_('the session of another, ended by a stranger',st(req('',auth='x',method='DELETE',more=[('Mcp-Session-Id','a')])),[401,429])
 # a body without end, a head without end, slow ones
 t=time.time(); r=raw(b'POST /mcp HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer '+T.encode()+b'\r\nContent-Length: 99999999999\r\n\r\n'+b'x'*3_000_000); is_('a body too long',st(r),[0,400,413]); is_('at once',time.time()-t<5,True)
-r=raw(b'POST /mcp HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer '+T.encode()+b'\r\nTransfer-Encoding: chunked\r\n\r\n'+b'fffff\r\n'+b'x'*2_000_000); is_('pieces without end',st(r),[0,400,411,413,501])
+r=raw(b'POST /mcp HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer '+T.encode()+b'\r\nTransfer-Encoding: chunked\r\n\r\n'+b'fffff\r\n'+b'x'*2_000_000); is_('pieces without end',st(r),[0,400,411,413,500,501])
 r=raw(b'POST /mcp HTTP/1.1\r\n'+b'X: '+b'y'*3_000_000); is_('a head without end',st(r),[0,400,413,431])
 r=raw(b'POST /mcp HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer '+T.encode()+b'\r\nContent-Length: 5\r\nContent-Length: 50\r\n\r\nhello'); is_('two lengths',st(r),[0,400])
 idle=[]

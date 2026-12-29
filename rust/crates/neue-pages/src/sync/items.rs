@@ -41,6 +41,8 @@ pub(super) trait Window {
         Ok(decks.iter().map(|_| None).collect())
     }
     fn copy(&self, deck: synced_deck::SyncedDeck, from: &str) -> Result<(), SyncError>;
+    /// Whether what stands open of `path` may be written over with this, and is on screen from now on ([`window::open_here`]).
+    fn open_here(&self, path: &str, text: &str) -> Result<bool, SyncError>;
     /// The library's mark (`memory.rs`).
     fn mark(&self) -> Result<String, SyncError>;
     /// The library marked anew: whether it is still the one marked `was`.
@@ -120,6 +122,8 @@ pub(super) struct Items<'a> {
     pub changed: RefCell<Changed>,
     /// How many things changed here stay here, a newer version of each waiting on the shelf to be read.
     pub waiting: Cell<usize>,
+    /// What waited on the shelf and was put aside, for its place was changed here meanwhile.
+    pub aside: RefCell<Vec<String>>,
     /// What went and came of the guides' artwork.
     pub art: Cell<Art>,
     /// The library's mark, where what comes may be written down as agreed before the sync ends.
@@ -161,6 +165,7 @@ impl<'a> Items<'a> {
             version: version.to_string(),
             changed: RefCell::default(),
             waiting: Cell::default(),
+            aside: RefCell::default(),
             art: Cell::default(),
             agrees: RefCell::default(),
             undone: RefCell::default(),
@@ -327,6 +332,13 @@ impl<'a> Items<'a> {
                 (ConflictRule::Merge, Some(mine)) => {
                     sync_engine::joined(ConflictRule::Merge, None, mine, &bytes, true)?
                 }
+                // This device's stands, and the other is kept to be read.
+                (ConflictRule::Newer, Some(_)) => {
+                    if self.keep_aside(&path, &bytes, "another device")? {
+                        self.aside.borrow_mut().push(path.clone());
+                    }
+                    None
+                }
                 _ => None,
             };
             self.shelf.borrow_mut().take_off(&path);
@@ -455,6 +467,8 @@ impl<'a> Items<'a> {
             // One whose name differs only in capitals from a file here, on a disk that has one file for both, or is a folder's with
             // files in it, is kept aside: what is here is neither written over nor taken away.
             Some(at) if self.other(&at, bytes.is_some())? => Ok(Routed::unless(bytes)),
+            // What is changed here and not written yet waits on the shelf, and is looked at again by the next sync.
+            Some(at) if !self.may_take(path, &at, bytes, was)? => Ok(Routed::Unread),
             Some(at) => self.file(path, &at, bytes, was, window::MOVED).map(Routed::Put),
             None => Ok(Routed::unless(bytes)),
         }
@@ -489,6 +503,19 @@ impl<'a> Items<'a> {
             }
         }
         here
+    }
+
+    /// Whether what came may take the place of the file `at`: what may stand open is asked for, but where its file is not the one the
+    /// sync found, which [`Self::file`] says.
+    fn may_take(&self, path: &str, at: &str, bytes: Option<&[u8]>, was: Option<&str>) -> Result<bool, SyncError> {
+        // A picture or a sound is nothing anybody writes in.
+        let text = bytes.and_then(|bytes| std::str::from_utf8(bytes).ok());
+        let Some(text) = text.filter(|_| window::stands_open(path)) else { return Ok(true) };
+        let now = self.root.read(at).ok().map(|now| sha256::hex(&now));
+        if now.as_deref() != was {
+            return Ok(true);
+        }
+        self.window.open_here(path, text)
     }
 
     fn other(&self, at: &str, clear: bool) -> Result<bool, SyncError> {

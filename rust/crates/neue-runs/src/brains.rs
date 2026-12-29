@@ -96,8 +96,8 @@ impl sleep::Home for Brains {
         brain_work::tuning(&self.wishes, deck).then_some(Learning::Tuning)
     }
 
-    fn save(&self, book: &Playbook) -> Result<(), String> {
-        brain_work::save(&self.wishes, &self.root, book)
+    fn save(&self, was: &Playbook, book: &Playbook) -> Result<bool, String> {
+        brain_work::save(&self.wishes, &self.root, was, book)
     }
 
     fn batches(&self, connection: &AiConnection, stop: &Stop) -> Option<Box<dyn Batches>> {
@@ -182,6 +182,10 @@ impl swarm::Home for Brains {
 
     fn deck_is_gone(&self, deck: &str) -> bool {
         brain_work::deck_is_gone(&self.wishes, deck)
+    }
+
+    fn deck_print(&self, deck: &str) -> String {
+        brain_work::deck_print(&self.wishes, deck)
     }
 
     fn card(&self, name: &str) -> Option<(String, String)> {
@@ -310,10 +314,10 @@ impl Standing {
     }
 
     /// `reverse(campaign, n, to, DecidedBy.OPERATOR, why)`: decided by Claude at the desk for the person, and written down so: its
-    /// gates run as they do for them.
-    pub fn decides(&self, row: (&str, i32), to: JournalOutcome, why: &str) -> String {
+    /// gates run as they do for them, and `law` is asked once it is its turn.
+    pub fn decides(&self, row: (&str, i32), to: JournalOutcome, why: &str, law: &dyn Fn() -> Option<String>) -> String {
         let by = Said { device: OPERATOR, why, sampled: false };
-        let said = self.swarms().reverse(row, to, by, None, &Stop::new());
+        let said = self.swarms().reverse_if(row, to, by, law, &Stop::new());
         said.unwrap_or_else(|_| "Stopped.".to_string())
     }
 }

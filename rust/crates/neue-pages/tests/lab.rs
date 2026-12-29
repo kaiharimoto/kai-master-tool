@@ -597,6 +597,48 @@ fn a_trial_ends_as_ai_goes_and_goes_on_when_it_can() {
     }
 }
 
+/// The judge's connection taken away in its first reading of a pair (B1335): neither of its two is kept, as a verdict or as none,
+/// and the writers go on. An answer that comes whole all the same is a reading, and the second is the one refused.
+#[test]
+fn a_judge_cut_off_has_read_nothing() {
+    let (given, was) = (fixture("trials.json"), fixture("played.json"));
+    let cards = CardIndex::build(was["cards"].as_array().expect("cards").iter().map(card).collect());
+    let given = &given["scenes"][0];
+    let steps = given["steps"].as_array().expect("steps");
+    let start =
+        steps.iter().position(|step| asked(step) == "start" && step["start"] != "gone").expect("a trial that is there");
+    for speaks in [false, true] {
+        let played = scene(given);
+        let mut w = opens(&cards, &played);
+        for step in &steps[..start] {
+            does(&mut w, &cards, &played, step);
+        }
+        let trial = text(&steps[start], "start");
+        w.hands.app.update_settings(|s| s.lab.allowed = true);
+        // The first pair's two runs ask twelve times between them, and the judge after them.
+        *played.0.at.lock().unwrap() = Some(13);
+        assert_eq!(labs(&mut w, |l, app| l.start(app, trial)), Ok(()));
+        settle(&mut w, &played, |_| played.0.asked.load(Ordering::SeqCst) >= 13);
+        assert_eq!(played.0.begun.load(Ordering::SeqCst), 3, "the judge is asked");
+        w.hands.app.update_settings(|s| s.ai.connections.retain(|c| c.id != "reads"));
+        played.0.speaks.store(speaks, Ordering::SeqCst);
+        // What the runs of the second pair say.
+        played.0.begun.store(if speaks { 4 } else { 3 }, Ordering::SeqCst);
+        *played.0.at.lock().unwrap() = None;
+        settle(&mut w, &played, |w| !labs(w, |l, _| l.runs()));
+        let made = labs(&mut w, |l, _| l.made(trial));
+        assert!(
+            made.len() == 4 && made.iter().all(|(run, _)| run.counts()),
+            "what was written is kept, and all of it is"
+        );
+        assert_eq!(played.0.asked.load(Ordering::SeqCst), 25, "the other order was not asked");
+        let root = w.hands.app.folder.clone().expect("a folder");
+        assert!(root.read(&format!("lab/{}", LabPaths::judged(trial))).is_err(), "the pair waits for a judge");
+        let said: Vec<String> = labs(&mut w, |l, _| l.events()).iter().map(|e| e.words.clone()).collect();
+        assert!(said.iter().any(|w| w.starts_with("not judged: The connection it ran on was removed.")), "{said:?}");
+    }
+}
+
 /// Never two of Ai's at once: no trial begins while Test scores run.
 #[test]
 fn no_trial_begins_beside_test_scores() {

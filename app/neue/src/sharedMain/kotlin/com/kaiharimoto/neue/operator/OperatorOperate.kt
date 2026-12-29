@@ -9,6 +9,8 @@ import com.kaiharimoto.mastertool.core.ai.crew.RunProfile
 import com.kaiharimoto.mastertool.core.ai.operator.OperatorEvidence
 import com.kaiharimoto.mastertool.core.ai.operator.OperatorRun
 import com.kaiharimoto.mastertool.core.ai.swarm.keep.DecidedBy
+import com.kaiharimoto.mastertool.core.ai.swarm.keep.Draft
+import com.kaiharimoto.mastertool.core.ai.swarm.keep.JournalEntry
 import com.kaiharimoto.mastertool.core.ai.swarm.keep.JournalOutcome
 import com.kaiharimoto.mastertool.core.input.DeskAction
 import com.kaiharimoto.mastertool.core.ai.swarm.SwarmPaths
@@ -441,11 +443,22 @@ class OperatorOperate(
                         }
                         val to = when (op) { "keep" -> JournalOutcome.KEPT; "hold" -> JournalOutcome.HELD; else -> JournalOutcome.UNDONE }
                         // The 30-day law (G2): a decision of kai's on this draft is kai's to reverse, read off the journal.
-                        DecisionLaw.swarm(e.draft, to.word, DecisionLog.swarm(all, "ai/$at"), System.currentTimeMillis())?.let { return Operated(it.said, true) }
+                        swarmLaw(all, e, d, to)?.let { return Operated(it, true) }
                         // Where it read from is not known: never kept as one that read nothing from outside.
                         if (op == "keep" && d == null) return Operated("Not kept: the draft of entry $n is gone, or could not be read just now.", true)
                         // A swarm decision by kai's hand, said as Claude's (law 7): its gates run as they do for kai.
-                        Operated(h.swarm.reverse(campaign, n, to, DecidedBy.OPERATOR, why))
+                        // Judged again once it is its turn: another decision may take minutes, and kai may decide meanwhile.
+                        var refused = false
+                        val said = h.swarm.reverse(campaign, n, to, DecidedBy.OPERATOR, why, law = {
+                            withContext(Dispatchers.IO) {
+                                try {
+                                    swarmLaw(h.swarm.journalToJudge(campaign), e, h.swarm.draft(campaign, e.draft), to)
+                                } catch (_: UnreadableFile) {
+                                    DecisionLaw.unread("ai/$at", "deciding this draft").said
+                                }
+                            }.also { refused = it != null }
+                        })
+                        Operated(said, refused)
                     }
                     op == "hold" -> Operated("hold is for a Heavy Swarm draft: it needs a campaign.", true)
                     conversation != null -> {
@@ -490,6 +503,16 @@ class OperatorOperate(
         } else {
             reviews.undo(conversation, n)?.let { Operated(it, true) } ?: Operated("Undid write $n of $conversation.")
         }
+    }
+
+    /**
+     * The 30-day law on deciding the draft of [e] to [to]: by the campaign's journal [all], and by a Keep of kai's that still
+     * waits to land, which is on the draft [d] and in no journal yet (B1368). Why not, in words.
+     */
+    private fun swarmLaw(all: List<JournalEntry>, e: JournalEntry, d: Draft?, to: JournalOutcome): String? {
+        val waits = d?.decided?.takeIf { it.reverses != null }?.copy(n = e.n)
+        val decided = DecisionLog.swarm(all + listOfNotNull(waits), "ai/${SwarmPaths.journal(e.campaign)}")
+        return DecisionLaw.swarm(e.draft, to.word, decided, System.currentTimeMillis())?.said
     }
 
     /** The deck's prints as it is saved now (`Ledger.fingerprint`, and the older print): empty when it cannot be read. */

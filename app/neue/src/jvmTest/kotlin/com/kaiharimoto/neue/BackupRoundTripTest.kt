@@ -231,6 +231,42 @@ class BackupRoundTripTest {
         b.list().forEach { it.file.delete() }
     }
 
+    /** B1370: a deck opened and changed while a backup was put back lay over the restored one at the next save, and one left for another was saved over it. */
+    @Test
+    fun aDeckOpenedWhileABackupIsPutBackIsTheOneRestored() {
+        if (!inTestsFolder()) return
+        val h = TestHolders.make(scope)
+        val b = h.backups
+        b.list().forEach { it.file.delete() }
+        val (id, other) = List(2) { "opened-meanwhile-" + UUID.randomUUID() }
+        val (asItWas, before, edited) = listOf(14558127, 27204311, 10045474).map { Deck(listOf(CardId(it)), emptyList(), emptyList()) }
+        runBlocking { h.deps.deckRepository.save(id, "As it was", asItWas) }
+        b.backUpNow()
+        waitFor("a backup was made") { b.list().size == 1 && b.working == null }
+        runBlocking {
+            h.deps.deckRepository.save(id, "Since", before)
+            h.deps.deckRepository.save(other, "Another", before)
+            h.builder.opened(other)
+        }
+        var stayed: Boolean? = null
+        val edits = scope.launch(Dispatchers.Main) {
+            while (!b.restoring) delay(1)
+            h.builder.opened(id)
+            h.builder.setCards(edited, "Edited")
+            stayed = !h.builder.keepStanding()
+            h.builder.save()
+        }
+        b.restore(b.list().single())
+        waitFor("restored") { h.neue.note?.message.orEmpty().startsWith("Restored ") && b.working == null }
+        waitFor("edited") { edits.isCompleted }
+        assertEquals(true, stayed)
+        waitFor("shown") { h.builder.deck == asItWas && h.builder.deckName == "As it was" }
+        assertFalse(h.builder.dirty)
+        assertTrue("Undo brings that back" in h.neue.note!!.message, h.neue.note!!.message)
+        assertEquals(asItWas, runBlocking { h.deps.deckRepository.byId(id) }?.entry?.deck)
+        b.list().forEach { it.file.delete() }
+    }
+
     /** B184: what is put back counts as changed now, so it goes to the other devices: said before it is, and only where they are. */
     @Test
     fun whoSyncsIsToldThatTheOtherDevicesGetItToo() {
@@ -256,10 +292,11 @@ class BackupRoundTripTest {
         val stored = keys.associate { (key, _) -> key to """{"of":"$key","cut" """ }
         val h = TestHolders.make(scope, stored = stored)
         val b = h.backups
-        val before = b.list().size
+        // Another test's of this minute may stand before it.
+        val before = b.list().map { it.file }.toSet()
         b.backUpNow()
-        waitFor("a backup was made") { b.list().size > before && b.working == null }
-        val made = b.list().first()
+        waitFor("a backup was made") { b.list().size > before.size && b.working == null }
+        val made = b.list().single { it.file !in before }
         ZipFile(made.file).use { zip -> keys.forEach { (key, name) -> assertEquals(stored[key], zip.getInputStream(zip.getEntry(name)).readBytes().decodeToString(), name) } }
 
         // Put back over good ones, none of them takes their place, and that is said.

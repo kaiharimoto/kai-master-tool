@@ -31,3 +31,16 @@ Branch `rust-work/r78a` for both, by the lead's word. The briefs are `docs/harne
   - `ChessyRig.kt:371`, `blinkSoon`: in a mood whose eyes do not blink (asleep, laughing, winking, shy, crying) the next blink
     stays in the past, so she is lively for good and steps about 59 times a second where her calm step is 8 to 15.
   - `GiftPlay.open` and `takeOut`: with three gifts held, the one returned can have gone back into the chest already.
+
+
+## The notes of 2.0.0 (28 December)
+
+`docs/releases/drafts/2.0.0.md` is the one page now, made of the two drafts, for somebody who has 1.3.8 or 1.5.14. `docs/release/draft-2.0.0.md` is
+gone; what was in it and is no news after 1.3.8 (the copy of an unsaved deck, files that do not read) was left out. `notes.sh` takes the page
+as it stands. **Before it goes out**:
+
+- `1.3.LAST` becomes the last old release's number.
+- "Less than half", "more than twice", "well under a second" are of [SLOW](../../release/SLOW.md) (24 December, against 1.3.5). They hold with room
+  to spare, but whoever wants figures measures again first.
+- "By itself" and its order go if no device below 1.3.7 can be left.
+- Take out what [LATER](../LATER.md) has closed by then: 15 (a picture from a browser), and zen on a 4K screen.

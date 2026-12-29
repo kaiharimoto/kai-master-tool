@@ -125,6 +125,13 @@ impl Crews for Policy {
         })
     }
 
+    fn stands(&mut self, conversation: &str) -> Option<Waits<()>> {
+        let time = self.0.crews().stands(conversation)?;
+        Some(waits(("ai-crew-stands", self.waker()), (), move |stop| {
+            let _ = stop.wait(time);
+        }))
+    }
+
     fn claims_of(&self, agent: &Agent) -> Vec<Claim> {
         self.0.crews().claims_of(&run_of(agent, &Stop::new()))
     }

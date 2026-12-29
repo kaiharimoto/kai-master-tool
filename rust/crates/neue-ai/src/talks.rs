@@ -303,7 +303,7 @@ impl Kept {
     fn remove(&self, id: &str) {
         let _ = self.root.remove_file(&format!("{FOLDER}/{}", name(id)));
         held(&self.listed).retain(|(n, _, _)| *n != name(id));
-        for file in self.root.files(&format!("ai/images/{}", ai_memory::safe_id(id))).unwrap_or_default() {
+        for file in self.root.files_and_halves(&format!("ai/images/{}", ai_memory::safe_id(id))).unwrap_or_default() {
             let _ = self.root.remove_file(&file);
         }
     }

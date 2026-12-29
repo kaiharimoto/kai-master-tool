@@ -1051,6 +1051,22 @@ fn stop_is_for_good_and_what_it_wrote_is_reviewed() {
     assert!(wrote, "no cut fell after the guide was written in");
 }
 
+/// Told to forget, a course whose file cannot be read is stopped by nobody, so it is told of; a folder without a course is none.
+#[test]
+fn a_course_that_cannot_be_read_is_told_of_as_all_is_forgotten() {
+    let (cards, given, _) = short(&[]);
+    let (_, mut w) = begun(&cards, &given, None);
+    let root = w.hands.app.folder.clone().expect("a folder");
+    root.create_dir("ai/courses/none").expect("made");
+    assert_eq!(studies(&mut w, |s, _| s.let_go(true)), 0);
+    root.create_dir("ai/courses/one").expect("made");
+    root.write("ai/courses/one/course.json", b"{}").expect("written");
+    let held = root.file_path("ai/courses/one/course.json").expect("a path");
+    std::fs::hard_link(&held, held.ancestors().nth(4).expect("the data folder").join("elsewhere.json"))
+        .expect("a second name");
+    assert_eq!(studies(&mut w, |s, _| s.let_go(true)), 1);
+}
+
 /// A limit is waited out where it stands, and Try now goes on from the same part.
 #[test]
 fn a_limit_is_waited_out_and_try_now_goes_on() {

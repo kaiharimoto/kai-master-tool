@@ -113,7 +113,7 @@ class Evening:
         self.failed, self.rows, self.next, self.owner, self.whole, self.pages = [], [], CONTROL, {}, {}, {}
         self.strays, self.deals = [0, 0, 0], {}
         self.new, self.over, self.tunnels = [], [], 0
-        self.finished, self.played, self.stop, self.pause = 0, {}, False, threading.Event()
+        self.finished, self.played, self.stop, self.pause, self.hold = 0, {}, False, threading.Event(), threading.Event()
         self.lock, self.busy = threading.RLock(), 0
         self.flows, self.friends, self.saw, self.tables = threading.Event(), None, set(), []
         self.flows.set()
@@ -201,6 +201,21 @@ class Evening:
                 self.wrong(f"a record that cannot be read: {path.name}")
         return found
 
+    def under_way(self):
+        """The rooms whose duel is past its first turn and not over, and the turn it is."""
+        found = {}
+        for who, name in (("Rin", "Lanterns"), ("Mira", "Harbour"), ("Tam", "Quarry")):
+            t = self.tells(who)
+            room, table = self.room(who, t), t["table"]
+            if room and room["name"] == name and room.get("playing") and table and table.get("conceded") is None and table["turn"] > 1:
+                found[name] = table["turn"]
+        return found
+
+    def replays(self, name):
+        """The duels of the room `name` among kai's replays, by their file, each with how many moves are in it."""
+        kept = {path.name: json.loads(path.read_text()) for path in (self.app.data / "duel/replays").glob("*.json")}
+        return {file: len(of.get("entries", [])) for file, of in kept.items() if f" {name} " in of.get("name", "")}
+
     def writes_down(self):
         self.rows.append((self.minutes() / 60, *self.holds(), self.lines()))
         self.says("the app holds {:.1f} MB, {} threads, {} files; {} lines stand at the door".format(*self.rows[-1][1:]) + f"; {len(self.records())} records")
@@ -208,6 +223,7 @@ class Evening:
     # ---- friends
 
     def comes(self, called, engine, device=None, nick=None, as_=None):
+        self.last = called
         self.friends("comes", called, self.engine(engine), device, nick or called, as_)
         if called not in self.pages:
             self.pages[called] = []
@@ -336,6 +352,9 @@ class Evening:
             try:
                 return self.until(done, what, 6)
             except Trouble:
+                if not self.flows.is_set():
+                    # The time the way was down is nobody's.
+                    end = time.monotonic() + most
                 if self.pause.is_set() or time.monotonic() > end:
                     raise
 
@@ -343,6 +362,8 @@ class Evening:
         """So many turns: a card drawn, one Summoned for all to see, one Set for nobody to see, and the turn ended."""
         for _ in range(turns):
             table = self.table(two[0])
+            if table["turn"] > 1:
+                self.stands()
             at, turn = table["active"], table["turn"]
             who, hand = two[at], table["hands"][at]
             zone = 1 + turn // 2 % 5
@@ -352,13 +373,25 @@ class Evening:
 
     def ends(self, name, two, waits):
         """Conceded, and the table put away: at once, or once the end was written down by itself."""
+        self.stands()
         self.does(two[1], "concede", lambda: self.table(two[0]).get("conceded") is not None, "heard the concession")
         with self.lock:
             self.finished += 1
             self.over.append(self.minutes())
             words = WELL_PLAYED[self.finished % len(WELL_PLAYED)]
-        self.friends("asks", two[1], {"t": "say", "text": words})
-        self.until(lambda: any(said == words for _, said in self.tells(two[0])["lines"]), f"heard “{words}” whole", 20)
+
+        def heard():
+            return any(said == words for _, said in self.tells(two[0])["lines"])
+
+        # Said again where the line went as it was said.
+        for tries in range(3):
+            self.friends("asks", two[1], {"t": "say", "text": words})
+            try:
+                self.until(heard, f"heard “{words}” whole", 15)
+                break
+            except Trouble:
+                if tries == 2 or self.pause.is_set() or self.stop:
+                    raise
         if waits:
             self.waits(0.5)
 
@@ -428,6 +461,11 @@ class Evening:
             self.pages[who].append((held["long"] / 1e6, held["script"] / 1e6, own, theirs))
             if tell:
                 self.says(f"{who}'s page: {held['long'] / 1e6:.0f} MB, its script {held['script'] / 1e6:.0f} MB; in it {own} cards of their own and {theirs} of others'")
+
+    def stands(self):
+        """A duel stays as it is, under way, until the app has gone."""
+        while self.hold.is_set():
+            self.waits(0.05)
 
     def holds_on(self):
         """No table begins a duel while the app is away."""
@@ -774,6 +812,11 @@ def main():
     except Trouble as why:
         if given.keep:
             subprocess.run(["import", "-window", "root", str(folder / "window.png")], check=False)
+            for who in [of.last] if of and of.friends else ():
+                try:
+                    of.friends("shot", who, str(folder / f"{who}.png"), most=20)
+                except Trouble:
+                    pass
         fail(f"the evening could not go on: {why}")
     finally:
         if of and of.friends:
@@ -877,18 +920,25 @@ def the_tunnel_ends(of):
     finally:
         for who in all_:
             of.friends("backs", who)
+    try:
+        for who in all_:
+            # A phone that sleeps comes back as it wakes, and is looked for there.
+            of.until(lambda who=who: (t := of.tells(who))["joined"] or t["asleep"], f"saw {who} back after the tunnel", 60)
+        time.sleep(1)
+    finally:
+        # Nobody types before their page is back: a box that closes under them leaves the rest of the line to the table's keys.
         of.flows.set()
-    for who in all_:
-        # A phone that sleeps comes back as it wakes, and is looked for there.
-        of.until(lambda who=who: (t := of.tells(who))["joined"] or t["asleep"], f"saw {who} back after the tunnel", 60)
 
 
 def the_app_goes(of, kindly):
     """Closed as a person closes it, or ended by force, with duels on; then opened, and the Lounge with it by hand."""
-    of.pause.set()
+    of.hold.set()
     try:
+        of.until(lambda: len(of.under_way()) > 1, "had duels under way at two tables", 300)
+        of.pause.set()
         goes_and_comes(of, kindly)
     finally:
+        of.hold.clear()
         of.pause.clear()
 
 
@@ -897,23 +947,33 @@ def goes_and_comes(of, kindly):
     for who in of.here():
         of.friends("steadies", who)
     of.until(lambda: all(of.tells(who)["joined"] for who in of.here()), "had everybody's line up before the app went", 60)
+    on = of.under_way()
+    were = {name: of.replays(name) for name in on}
     began = time.monotonic()
     if kindly:
         of.app.closes()
         of.says(f"it closed in {time.monotonic() - began:.1f} seconds of real time")
     else:
+        # A game that has just ended is written down ten seconds later, since its end may be taken back.
+        of.waits(0.3)
         THIS.kills(of.app.pid)
         of.app.process.wait(30)
         for pid in of.app.ran():
             if THIS.alive(pid):
                 THIS.kills(pid)
+    for name, turn in on.items():
+        more = {file: moves for file, moves in of.replays(name).items() if file not in were[name]}
+        if kindly and (len(more) != 1 or min(more.values()) <= turn):
+            of.wrong(f"{name}'s duel was in turn {turn} as the app closed, and among the replays is {more}")
+        # Ended by force, what is on at a room's table is in memory alone.
+        of.saw.add(f"a room's duel cut off as the app was {'closed' if kindly else 'ended by force'} is {'among the replays' if more else 'lost'}")
+    of.says(f"cut off: {', '.join(f'{name} in turn {turn}' for name, turn in on.items())}")
     here = of.here()
     knocked = {who: of.tells(who)["knocks"] for who in here}
     if kindly:
         for who in here:
-            # Kotlin's goes without a word.
-            if not of.tells(who)["away"] and not of.given.kotlin:
-                of.wrong(f"{who} was never told that the Lounge closed")
+            # A phone's line brings it some seconds late.
+            of.tries(f"{who}, as the Lounge closed", lambda who=who: of.until(lambda: of.tells(who)["away"], "told them so", 15) or True)
     of.app.comes_up()
     of.opens_the_door()
     def finds(who):

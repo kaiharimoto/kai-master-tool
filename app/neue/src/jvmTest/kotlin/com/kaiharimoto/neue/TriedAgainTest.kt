@@ -75,6 +75,25 @@ class TriedAgainTest {
         until("told") { told == 1 }
     }
 
+    /** B1370: tried again while a backup was put back, it lay over the deck just restored. */
+    @Test
+    fun aDeckTheDiskRefusedIsNotTriedAgainWhileABackupIsPutBack() {
+        val h = made()
+        h.builder.savesByItself = { true }
+        runBlocking { h.deps.deckRepository.save("a", "First", cards(3), null) }
+        runBlocking { h.builder.opened("a") }
+        h.builder.setCards(cards(2))
+        full()
+        h.builder.save(quiet = true)
+        until("said") { h.builder.toast?.message.orEmpty().startsWith("The deck was not saved: ") }
+        h.builder.puttingBack = true
+        room()
+        runBlocking { delay(1_000) }
+        assertEquals(3, runBlocking { h.deps.deckRepository.byId("a") }?.entry?.deck?.main?.size)
+        h.builder.puttingBack = false
+        until("saved") { runBlocking { h.deps.deckRepository.byId("a") }?.entry?.deck?.main?.size == 2 }
+    }
+
     @Test
     fun oneAskedForByHandIsAnsweredEachTimeAndNotTriedUnasked() {
         val h = made()

@@ -1363,7 +1363,7 @@ decisions are at the top of each section, each with its date (UTC).
   - **B1216** (on Claude Code, words Ai had read and acted on are told again after a Stop) and **B1217** (a duel's last move, or an event in Prep, lost where the app closes while the one before is being
     written) are mended in both apps before the switch. Neither holds the sync release.
   - **B1218** (Rust alone): the Stop of a Sleep is to be made at the press, not on the thread it is to stop.
-  - **At four fifths of its budget a swarm asks whether to go on, the Overnight preset too.** That is a decision about kai's money, so it was put to kai; nothing is built before the answer.
+  - **At four fifths of its budget a swarm asks whether to go on, the Overnight preset too.** That is a decision about kai's money, so it was put to kai; nothing is built before the answer. (Answered on 28 December: they run on. Built that evening for both apps.)
   - **The mail's own progress calls no whole sync** (r710a's work, reviewer A reads it): an end, a question, a report and a Keep still do at once.
   - The nights of a Mac and of Android begin with half an hour each, started by the lead once machines are free.
   - Joined: B62 whole, B614, B617, B1112 (Kotlin), B1117, B1156, B1157, B1179, B1192 for a person, B1193, B1201, B1202, B1204, B1211 to B1215, r67b's Android whole, the old duels' test, r713's pictures, and
@@ -1759,3 +1759,98 @@ decisions are at the top of each section, each with its date (UTC).
   - Joined since: B1349 (a question typed in is not lifted off a phone's screen) and B1355's Rust half (a chapter somebody has gone on with is left; open in Kotlin, for the way back only). The desktop's release
     page says what is new first now, and `privacy.md` no longer waits for 1.3.7.
   - This line is pushed before clippy has built every target of it, so without a run of GitHub's.
+- **28 December, 18:55 UTC. All go on.** kai's later word, also of 18:12 UTC, was for all of the paused sessions, not four; it was read at 18:47. The other nineteen have their parts since 18:55: what their notes named as
+  next, cut so that nobody does another's (the pages' tests among three, the planted mistakes between two), and the day a mixed set of devices will have. Nobody starts a workflow but the lead.
+  - **Two of kai's answers, 28 December, 18:14 UTC, both yes:** a swarm on the *Overnight* preset, and on that alone, may use the whole budget the person set, without stopping at four fifths to ask (hunt/ai builds it in
+    both apps, for 1.3.8 / 1.5.14); and day 6's walk may stand in the public repository and start by itself where it changes (`rust-day-six.yml`, from r76b's draft; its APK is public for a day).
+  - Found while reading for the first: a campaign's unit, whose profile is made from Overnight's, is asked at 48 of its 60 minutes too, and waits until somebody answers. That is not what kai was asked, so it is not
+    changed; kai is asked.
+  - B1361's first mend left a moment between the two steps of *Forget everything*, which a reader found; it is closed in both apps (27dbc3398, a4484e2ca). B1365 is what is left of it in Kotlin, a few milliseconds.
+  - Kotlin's tests of what was joined on the 28th: 302, none failing, on 2fad84f89.
+- **28 December, 19:10 UTC. Runs at night go on by themselves** (kai, 18:56 and 18:57 UTC): each part of a Heavy Swarm campaign runs its whole hour without asking, and the pause at twenty waiting drafts, which was kai's
+  own of 25 December, goes. In kai's words: overnight runs "work autonomously with an orchestrator to keep it productive and continuous", with "no real constraints unless it's looping in a wrong direction but the
+  orchestrators should keep track of that". Both for 1.3.8 / 1.5.14, in both apps. A budget the person set still ends its run, and a draft still waits for the Keep it waited for.
+  - A campaign has no budget, only a daily line that warns, so the pause was also what stood between it and a night of the same work. Whether it would write again what already waits is read first (r68a). If it would, a
+    guard goes into the same release: counted by code from the journal, never judged by a model; it rests the part that goes round in circles and gives its lanes to others. Anything larger is put to kai before it is built.
+  - What else stops a run at night, or leaves it standing, is read in both apps (hunt/ai for crews, r68a for campaigns) and told to kai.
+  - **The daily line of dollars stays a warning** (28 December, 19:06 UTC, kai: "Let them decide on which is better for my vision"). A stop at an amount would end a good night's work for a reason that has nothing to do
+    with the work. The guard against going round in circles is therefore no longer an "if": it goes out with the end of the pause, in one release, or neither does. An amount that stops a campaign is written down as a
+    choice for other people, after the switch (IMPROVEMENTS 122).
+- **B1370**, a deck opened while a backup is put back, is for 1.3.8 too: the next save would put the old deck over the restored one.
+- **28 December, 19:30 UTC. The guard, as it is built** (r68a's reading and plan). It would write the same again: a unit is shown what is kept and its own draft, never what waits or was refused, and a part whose drafts
+  are all held stays the weakest one there is. So: a unit's brief lists what its part's drafts already hold, and waiting drafts count as work done when lanes are given out; a part whose last three writing units in a
+  row brought nothing new rests and gives its lanes away; it begins again when a draft of it is kept or taken back, or something it reads is changed by anybody else. New work that waits for a Keep is progress. A plain
+  failure rests a part for an hour, never a night. It is all counted by code, with no new setting or stored field.
+  - With it, as a pair of commits of its own: one connection that refuses a campaign's request (a model it does not have) is left out and the next one taken; the campaign pauses only when none is left. Today it pauses
+    at the first, until somebody presses Go on.
+- **The app's own updater has a walk** (`update-by-itself.yml`, from Release-installs): the last release but one updates itself to the newest on Windows and both Macs, by its own buttons and by the desk's tool, with a
+  made-up deck that must be there afterwards. It releases nothing, asks no card's server and starts by itself only where its own two files change. It is run again the moment 1.3.8 is out.
+- **The evening of 28 December, what goes into 1.3.8 and what does not** (19:55 UTC).
+  - *In, both apps:* a deck opened or changed while a backup is put back (B1370; what is left of it, Ai's own save in that moment,
+    is being mended), the dice that asked for a response (B1372), and *Forget everything* on a disk that refuses a file (B1374).
+  - *Not in:* a line of `ai/MEMORY.md` put back word for word while another device writes there (B901). The mend that was tried
+    keeps it, and brings forgotten lines back three times as often, for everybody. A pile's count at 200 % letters on a phone
+    lying down (B1376) is mended in Rust alone, since the Kotlin app has weeks left.
+  - *The two reasons for one test.* LoungeMatchFlowTest's wait was read by one session as the test's fault and by another as the
+    app's. It is the app's: before a card is dealt there is nothing to respond to. The test stays as it was.
+- **A released app has updated itself on Windows** (run 52369716621, 1.3.6 to 1.3.7, by its own button and by the desk's tool; an
+  Apple Silicon Mac by its own button). An installer run over the *open* app leaves the old one standing and wants the computer
+  restarted, so the release's page says to close Neue first. The page of 1.3.7 does not, and cannot be edited from here.
+- **Jobs asked for once more, since they never got a machine** (28 December, "not acquired by Runner of type hosted"): the window
+  walk's Mac in 52365133945, the two Macs of the switch trial 52365137947, and the Macs of 52369716621. None had run a step.
+- **28 December, 20:55 UTC. What a sync brings to something that stands open** (B1380's rule, for every page): where nothing here is unsaved it is on the screen from the moment its file is replaced; where words here are not
+  saved, they stay, and what came is offered again or put aside and said. It is never written over unasked, and *Undo* does not bring the old whole back over it. Conversations have it already; a replay on the table
+  (B1382), a World and the file in its editor (B1383), a presentation (B1384) and Ai's voice changed by hand (B1385) get it now, in both apps. Two sessions had mended the first three at once: Kotlin's half is
+  r67c's, which goes further in the World, Rust's is hunt/ai's, and both keep the other's tests where they ask something more.
+- **What a hang had hidden.** On this line `PageFixtureTest.aLibraryKept` stood still for ever since B1304's mend: it waited on the window's own thread for something that asks for that thread. The first whole run of the
+  Kotlin app's tests on it, today's, stopped there. The test is mended (3209ba2d27), the page's fixtures are compared again and agree, and the whole run is made anew before 1.3.8.
+- **`CrewsTest.turningAiOffStopsAllOfIt` fell once here.** It is the test's own fault: Ai was turned off before the two agents had asked their model, and one that asks after that is refused with that as its reason
+  instead of being stopped. Both end, and nothing is asked of a model either way. The test waits until both are at work.
+- **The switch trial is green on every system over 1.5.13 and 1.3.7** (run 52373142169). It is made once more for the lent folder, which only a stand-in had tried.
+- **28 December, 21:00 UTC. A campaign no longer stands still at twenty drafts to review; a part that goes round in circles
+  rests instead** (kai's words of 18:56 and 18:57 UTC: a night goes on by itself, with no real constraint "unless it's looping
+  in a wrong direction"). The one goes in with the other or neither. As built it is `docs/phases/X.md` §5.4 and §7.5, `Rests`.
+  - **When**: after three writing units, where the last two brought nothing new. Code reads it from the log, the drafts and the
+    journal. New work that waits for kai is new, so a night of it never rests.
+  - **What wakes a part**: a Keep, a draft taken back, a mark, *Go on*, another version of the deck or its field. An entry or
+    the guide edited by hand does not.
+  - **Every part at rest**: the campaign says so and is not paused; one unit a part at the next cycle, then one a day.
+  - No setting and no field is new. Two new kinds of line in a campaign's log are skipped by 1.3.7, which loses nothing else.
+  - A unit that one connection refuses goes to another one that has not refused that unit; with none left the campaign pauses and says so once (B1378). Parts marked *Enough* are not counted where it asks whether all rest.
+- **28 December, 21:20 UTC. An *Ask me first* card does not hold a night** (kai: "Probably shouldn't keep waiting though what if it holds the session back"). In *Overnight* and a campaign's units a card or a question of the
+  swarm's lead stands ten minutes; then it counts as a no, never as a yes: the step is not done, the report says what was asked and assumed, and the swarm goes on. An agent's card was so already. Every other
+  swarm waits as before. A provider that is busy or out of reach is asked again after twenty minutes until the budget's end; a refused key, no credit left or a wrong request end the run as ever.
+- **28 December, 22:15 to 22:45 UTC. The release's run of 1.3.8 begins again** (52397283223 and 52398412929 ended by it). What fell was no fault of the app: a field that only Linux and macOS
+  read, and a test's name too like another, both in Windows' lint of the Rust app. The emulator's walk of *Back* fell as the emulator's own launcher did not answer and its box took the press (52394872071):
+  the walk answers such a box before each press, as the older walk does. One fault of the app was found on the way and goes in with it: a conversation that ended answered another swarm's card with "no",
+  so that swarm stopped at 80 % of its budget as if the person had said so. It is older than 1.3.8. It goes against kai's words of 18:56 UTC, so it did not wait.
+- **28 December, 22:45 UTC. The red team of Ai's workflows** (`docs/AI-REDTEAM.md` on `claude/busy-planck-oqlrc2`, asked for by kai in another chat; its entries take 124 to 133 of IMPROVEMENTS). Its worst points hold in the
+  code: nothing judges a siding plan that Ai writes. Those are faults and are mended in both apps, in 1.3.9 / 1.5.15 (B1391 to B1399), which is then the last Kotlin release before kai's week. 1.3.8 is not held for them.
+  kai's words, 22:27 UTC: "Yes to all four" and "Add the ability to add a lint rule every time it makes a mistake". The second stands by itself: it comes on the claim check, in the Rust app after the switch, as it keeps a
+  file for each deck. The first reached this session without its questions, so what needs kai's own word waits for it here: what Ai read on the web going in without a Keep, asking before a siding plan of
+  theirs is changed, and the end of the seven-day rule.
+- **28 December, 22:50 UTC. A message of 21:08 UTC came an hour and a half late and is not acted on.** It asked, with kai's Allow, that a card in an *Overnight* swarm keeps waiting. kai's own words of 21:20 UTC in the same chat
+  say the opposite and came after it, and 1.3.8 is built on those. The chat was told so. Android's notes lose the line about a swarm's question, since a swarm runs on a computer alone; the page is written from the release's
+  own notes file, so that 7b06017fb5 stays the release's commit.
+- **28 December, 22:32 UTC (read at about 22:55). kai's "Yes to all four" is confirmed with its questions**, sent from the other chat with kai's Allow; the entry of 22:45 above waits for nothing any more:
+  1. The siding and proof mends go into both apps now (B1391 to B1400, 1.3.9 / 1.5.15), and everything else of `docs/AI-REDTEAM.md` into the Rust app alone.
+  2. What Ai read on the web may go in without a Keep once the check proves it, with undo. The rest becomes a yes/no question for the person. Until that is built, *Taint means Keep* (Phase O) holds as it is.
+  3. Ai asks before it changes a siding plan that already exists, and shows both plans side by side.
+  4. The rule that holds Claude's improvement loop to fixes after seven days without feedback goes, but only once the morning report and the question list exist. Until then it stands.
+  Order: after the switch, as the report has it: lint rules, the question tray, the goal record, the morning report, and with them 2, 3 and 4. None of it goes into a Kotlin release, and 1.3.8 is not held.
+- **28 December, 22:55 UTC. The release's run falls a third time on the same name in a test** (52401224682, Windows' lint). My mend of 22:30 changed the same line in another function of `neue-ai/tests/swarm.rs`, and I called it mended
+  without asking the lint again. r68a's commit has the right one. The next run begins only once the whole lint is green here on its very commit. That commit takes in the Rust work joined meanwhile; the Kotlin app in it is
+  7b06017fb5's to the letter, two test files apart.
+- **28 December, 23:12 UTC. The phone's emulator walk fell for want of memory** (52401230969, `QuestionWalkTest`), and is not simply run again. Side by side with 1.3.7's run, the app's live memory climbs by the same 20 MB a cold start in both
+  (41, 60, 80, 108, 126 MB then; 42 to 188 MB now, with two more classes of walks). It is what the tests' own cold start leaves, which the app never does; the count of live screens is 0 or 1 after every walk. So the two newest classes
+  are walked in a process of their own, none is left out, and the walk is made whole again on the release's commit.
+- **The release's commit** is the branch's tip at this entry. Its Kotlin app is 7b06017fb5's to the letter. All three runs, the Rust one, build-app and the emulator walks, are begun on it, and it alone may become `main`.
+- **29 December, 00:00 UTC. The release's run falls on the walk of the Lounge's page on two phones** (52405972760), and it was not the page. Since 25 December *Concede* and *Log* stand beside the screens where all of it fits (B1106),
+  and the walk still tapped where their second line had been. No whole run had walked that page since. The places are moved, and the walk is green twice here at both phones' sizes in Chromium. A test of Present's dialogs fell once
+  in the checks here as well: it read *Saving here…* before a slow disk was done, about once in 13 runs under load. It waits for the save now. The app's own part of that is B1402 (Rust alone, for the next base).
+  All three runs are made again on one new commit, once the lint and the tests of what was joined are green here. The Kotlin app in it is still 7b06017fb5's to the letter; Reviewer C's yes (7,438 tests, none fallen) and critic A's
+  two shuffled runs stand for it.
+- **29 December, 00:15 UTC. The *Neue Master Tool* job was cut at its 45 minutes while its tests still went on** (52405975517); it did not hang: it passed each mark at the same pace as the run before it. The limit was set when
+  the job took 12 minutes, and 1.3.7's took 35. It is 75 now (Reviewer C's word: by that run's marks a slow machine
+  needs about 55); no test's own bound is touched. `PageFixtureTest` alone takes a third of the time and gets a job of its own after the release. All three runs begin on the commit after this entry; the whole lint, the laws, the
+  touched tests and Present's test under a slow disk were green on its Rust tree first, and Reviewer C read both test mends.

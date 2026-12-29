@@ -4,6 +4,7 @@
 //!
 //! Parity lane: `crew-words`.
 
+use super::run_profile::RunProfile;
 use crate::ai::distinct_by;
 use crate::kotlin;
 
@@ -19,6 +20,35 @@ pub const CUES_MAX: i32 = 40;
 pub const DONE: &str = "its work is done: every part and item of its plan is marked done";
 /// `CrewCarryOn.STOPPED`.
 pub const STOPPED: &str = "the person stopped it";
+/// `CrewCarryOn.WAIT_MS`: how long an unattended run waits for a provider that is busy, limited or out of reach before its root is
+/// cued again, as a campaign waits.
+pub const WAIT_MS: u64 = 20 * 60_000;
+/// `CrewCarryOn.WAITS_MOST`: how many such waits in a row, with no answer between them, end the run: a day of them.
+pub const WAITS_MOST: u32 = 72;
+/// `CrewCarryOn.SILENT`.
+pub const SILENT: &str = "its provider did not answer for a day";
+/// `CrewCarryOn.UNREACHED`.
+pub const UNREACHED: &str = "its connection was removed while it waited for the provider";
+
+/// `CrewCarryOn.WAITED`: what the root is cued with after such a wait. It is none of the cues that are counted.
+#[must_use]
+pub fn waited() -> String {
+    lead("The provider was busy or could not be reached, and your swarm waited for it: carry on where you were.")
+}
+
+/// `CrewCarryOn.waits(at)`: what the panel says while it waits, `at` the time of day it asks again.
+#[must_use]
+pub fn waits(at: &str) -> String {
+    format!("The provider is busy or could not be reached. It is asked again at {at}.")
+}
+
+/// `CrewCarryOn.waitsOut(…)`: whether a root's failed answer is waited out: in a run that uses its whole budget unattended, while
+/// that lasts, where what went wrong `passes` by itself.
+#[must_use]
+pub fn waits_out(profile: &RunProfile, passes: bool, stopped: bool, budget_left: bool) -> bool {
+    passes && !stopped && budget_left && !profile.asks_near_end()
+}
+
 /// `CrewCarryOn.FAILED`.
 pub const FAILED: &str = "its answer ended in an error";
 /// `CrewCarryOn.SPENT`.

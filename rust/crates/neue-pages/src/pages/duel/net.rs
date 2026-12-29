@@ -25,6 +25,7 @@ use neue_core::duel::net::hello_gate::HelloGate;
 use neue_core::duel::net::net_replay;
 use neue_core::duel::net::pair_code::{self, Table};
 use neue_core::duel::provenance::Provenance;
+use neue_core::duel::record::duel_results;
 use neue_core::duel::state::{Attack, PileKind};
 use neue_core::kotlin;
 
@@ -397,6 +398,20 @@ impl Duels {
     /// `canLeave`: whether there is a table to leave: not one that was left, unless another is open and waits for someone.
     pub fn can_leave(&self) -> bool {
         !self.left() || self.net.table.is_some()
+    }
+
+    /// `holdsTheScreen`: whether a table with another device needs this screen on (B1340): a phone put to sleep by its own
+    /// timeout, while the other player thinks or has yet to come, lets go of the table for both. Not once the game has ended, or
+    /// the table was left.
+    pub fn holds_the_screen(&self) -> bool {
+        let (open, duel) = match self.net.role {
+            Some(Role::Host) => (self.can_leave(), self.game.as_ref()),
+            Some(Role::Guest) => (!self.net.gone, self.net.remote.as_ref()),
+            None => (false, None),
+        };
+        // A table still waited at has the duel before it lying under it.
+        let waits = self.net.peer.is_none() || self.left();
+        open && (waits || duel.is_none_or(|g| duel_results::ending(&g.state).is_none()))
     }
 
     /// `readBack()`: a duel played over a network stays at the host's seat when its table is left, and when it is read back from
