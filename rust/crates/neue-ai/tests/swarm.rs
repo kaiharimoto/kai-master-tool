@@ -3653,7 +3653,7 @@ fn one_that_waits_does_not_stand_the_night_still() {
             return Vec::new();
         }
         // Well after the step that began it, on a busy computer too: back within it, its lane is another's and it is not asked again.
-        thread::sleep(Duration::from_millis(1_000));
+        thread::sleep(Duration::from_secs(1));
         if second.fetch_add(1, Ordering::SeqCst) > 0 {
             on(&time, 25 * MINUTE);
         }

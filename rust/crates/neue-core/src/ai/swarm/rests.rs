@@ -9,7 +9,7 @@
 
 use super::campaign::RUNNING;
 use super::campaign_log::{self, CampaignEntry, kinds};
-use super::failover::{for_review, gave_up};
+use super::failover::for_review;
 use super::keep::conflicts::jaccard;
 use super::keep::draft::{AWAITING_KEEPER, Draft, HELD, KEPT, OPEN, SETTLED, WAITING};
 use super::keep::keep_journal::JournalEntry;
@@ -138,9 +138,6 @@ fn came(e: &CampaignEntry, l: &Look<'_>) -> Came {
     if its.iter().any(|at| state(at) == KEPT || (state(at) == HELD && new(*at))) {
         Came::New
     } else if its.iter().any(|at| state(at) != HELD && !SETTLED.contains(&state(at))) {
-        Came::Open
-    } else if its.is_empty() && gave_up(&e.why) {
-        // Given up for want of a connection: it was not tried.
         Came::Open
     } else if its.is_empty() && e.why.starts_with("failed") {
         Came::Failed
