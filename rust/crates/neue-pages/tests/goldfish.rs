@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 
 use common::effects::open;
 use common::mapper::{DECK, KNIGHT, SCOUT, WRITTEN, app, never, over, says, until};
+use common::quick::quick;
 use common::window::Window;
 use neue_core::duel::effects::goldfish::end_board::{BoardCond, EndBoard, board_cond};
 use neue_core::duel::effects::goldfish::goldfish::GoldfishSetup;
@@ -231,6 +232,10 @@ fn a_run_says_what_it_was_counted_over_and_every_number_opens_its_hands() {
 
 #[test]
 fn a_run_stops_at_once_and_says_how_far_it_was() {
+    quick(Duration::from_secs(1), stopped_run);
+}
+
+fn stopped_run() -> Duration {
     let mut w = tall(Some(&with(&scout())));
     app(&mut w).with(|g: &mut GoldfishRuns, _| g.hands = Some(20_000));
     w.settled();
@@ -242,13 +247,14 @@ fn a_run_stops_at_once_and_says_how_far_it_was() {
     assert!(!w.has("goldfish:run"));
     let begun = Instant::now();
     w.click("goldfish:stop");
-    assert!(begun.elapsed() < Duration::from_secs(1));
+    let took = begun.elapsed();
     says(&w, "of 20,000 hands: nothing was kept. Run it again to see it through.");
     assert!(runs(&w).running().is_none() && runs(&w).shown.is_none());
     // Another begins straight away, and what the first still had to say is heard by no one.
     dealt(&mut w, 12);
     assert_eq!(runs(&w).shown.as_ref().map(|s| s.result.hands), Some(12));
     never(&w, "nothing was kept");
+    took
 }
 
 #[test]

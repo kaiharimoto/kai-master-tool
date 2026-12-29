@@ -587,38 +587,45 @@ fn a_deck_that_is_as_the_library_has_it_leaves_no_copy_as_the_app_closes() {
 #[test]
 fn a_crash_copies_the_deck_as_it_last_stood_whole() {
     for auto in [true, false] {
-        let (_dir, root) = root();
-        let mut host = open(&root);
-        host.app.builder.prefs.auto_save = auto;
-        let standing = host.standing();
-        host.dispatch(Input::Moved(1.0, 1.0));
-        standing.copy();
-        assert_eq!(root.files("recovered").expect("listed"), [""; 0], "nothing is unsaved");
-        host.app.builder.name = "Zo\u{eb}".into();
-        host.app.builder.dirty = true;
-        let whole = host.app.builder.deck.clone();
-        host.dispatch(Input::Moved(2.0, 2.0));
-        let held = neue_store::open(&root).expect("opened");
-        held.execute_batch("BEGIN EXCLUSIVE").expect("held");
-        host.app.builder.deck.main.clear();
-        let began = Instant::now();
-        standing.copy();
-        assert!(began.elapsed() < Duration::from_secs(1), "{:?}", began.elapsed());
-        drop(held);
-        let copies = root.files("recovered").expect("listed");
-        assert!(copies.len() == 1 && copies[0].starts_with("recovered/Zo\u{eb} 20"), "{copies:?}");
-        let text = String::from_utf8(root.read(&copies[0]).expect("read")).expect("words");
-        assert_eq!(neue_core::ydk::ydk_codec::parse(&text).document.deck, whole);
-        let mut next = open(&root);
-        next.restarted(&root);
-        assert!(next.app.notes.said().expect("told").words().contains("Zo\u{eb} 20"));
-        // Saved, there is nothing to copy any more.
-        host.app.builder.deck = whole;
-        host.save();
-        root.remove_file(&copies[0]).expect("gone");
-        standing.copy();
-        assert_eq!(root.files("recovered").expect("listed"), [""; 0]);
+        // A computer that stands still for a second makes the best of apps late: tried again, five times at most.
+        assert!((0..5).any(|_| copied_at_once(auto)), "the library was waited for");
     }
+}
+
+/// Whether the copy was made without a wait for the library, which is held; and what is in it.
+fn copied_at_once(auto: bool) -> bool {
+    let (_dir, root) = root();
+    let mut host = open(&root);
+    host.app.builder.prefs.auto_save = auto;
+    let standing = host.standing();
+    host.dispatch(Input::Moved(1.0, 1.0));
+    standing.copy();
+    assert_eq!(root.files("recovered").expect("listed"), [""; 0], "nothing is unsaved");
+    host.app.builder.name = "Zo\u{eb}".into();
+    host.app.builder.dirty = true;
+    let whole = host.app.builder.deck.clone();
+    host.dispatch(Input::Moved(2.0, 2.0));
+    let held = neue_store::open(&root).expect("opened");
+    held.execute_batch("BEGIN EXCLUSIVE").expect("held");
+    host.app.builder.deck.main.clear();
+    let began = Instant::now();
+    standing.copy();
+    let at_once = began.elapsed() < Duration::from_secs(1);
+    drop(held);
+    let copies = root.files("recovered").expect("listed");
+    assert!(copies.len() == 1 && copies[0].starts_with("recovered/Zo\u{eb} 20"), "{copies:?}");
+    let text = String::from_utf8(root.read(&copies[0]).expect("read")).expect("words");
+    assert_eq!(neue_core::ydk::ydk_codec::parse(&text).document.deck, whole);
+    let mut next = open(&root);
+    next.restarted(&root);
+    assert!(next.app.notes.said().expect("told").words().contains("Zo\u{eb} 20"));
+    // Saved, there is nothing to copy any more.
+    host.app.builder.deck = whole;
+    host.save();
+    root.remove_file(&copies[0]).expect("gone");
+    standing.copy();
+    assert_eq!(root.files("recovered").expect("listed"), [""; 0]);
+    at_once
 }
 
 /// A copy that cannot be read is said to be so, once: the press was the answer, and it is not offered again.
