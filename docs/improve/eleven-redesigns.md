@@ -74,3 +74,22 @@ Still open, and small: under *List* the siding plan grows and moves the deck. Ly
 deck across the table is below, and nothing says so. The list under *Smaller* stands as it was.
 
 A stranger can be given the phone now, held upright. Lying down they can be given everything but a duel for two.
+
+## The four that came after, on 29 December
+
+`usability/practice` at `2eaa9822f`, by the same critic, in new folders: phones of 360 × 800, 800 × 360 and 914 × 411, each a window with a
+mouse for its finger, and larger letters not tried.
+
+| | Verdict | What I saw |
+| --- | --- | --- |
+| 11, again | **Ready** | The deck's name after "Siding as" opens the list of decks. That one can be chosen is held by its test: I had one deck |
+| 13, a card's name over what it can do | **Ready** | Upright it heads the menu; lying down it stands over the picture, and the next card begins at its name though the last was scrolled. With *Only this seat's eyes*, a card face down and a card in their hand have no name, and *Read it* says "A face-down card" |
+| 14, a duel for two lying down | **Ready** | At 800 × 360 a card on the table is 33 px wide and one in the hand 41, and I could tell them apart; at 914 × 411 39 on the table. *End turn* and the next phase are whole. I threw the dice, summoned, looked through the Deck, ended the turn and read the log |
+| B1292, the siding guide with pictures | **By its test alone** | The mend is on the lead's line and not in this branch's tree, so I could not press it here |
+
+A fault met on the way, older than these: after a Deck is looked through, *Shuffle* stands on it for some seconds, cut to "S…" at 914 × 411
+and an empty box at 800 × 360. *Shuffle and close*, over the open Deck, is "S…" at 800 × 360 too. So nobody new finds how to shuffle there.
+The offer is as wide as a card, in Kotlin's app too by reading.
+
+Small. Lying down, the dice come to rest on the numbers of the opening roll. A card's text is under its picture and wants a scroll. On the
+first page of the setup at 914 × 411, *Next* is below the window's foot and nothing says so.

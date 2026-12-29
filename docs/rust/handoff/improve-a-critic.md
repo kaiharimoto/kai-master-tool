@@ -671,4 +671,7 @@ they were not run or tried by hand, so there is no yes.
 by itself (`94062982e8`, `b2f51e491a`) and to a run's end answering its own cards alone. Not explained: `AsItStandsTest`'s backup without its
 duel, once; `ClosingTest`'s duel, once.
 
-Expected: what is built from the red team's list (B1391 to B1400), to read. Usability's four of the 26th are still not tried by hand.
+29 December. Usability's `561a19b90`, `d127afc10` and `46a151f1a`: yes, tried by hand; `30ff1a315` (B1292) by its test on the line
+(`docs/improve/eleven-redesigns.md`). Their branch as a whole is not to be merged: its tree lacks mends that the line has, B1292's own too.
+
+Expected: what is built from the red team's list (B1391 to B1400), to read.
