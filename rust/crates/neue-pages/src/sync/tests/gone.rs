@@ -154,6 +154,72 @@ fn marks_that_are_held_stop_the_sync_and_an_emptied_folder_is_still_told_on() {
     }
 }
 
+/// Whatever a sync goes by is held for a moment: it ends there with nothing written, and an edit made here before it is told on once that
+/// reads again (B1417).
+#[test]
+fn what_a_sync_goes_by_held_stops_it_and_an_edit_here_is_still_told_on() {
+    let at = "duel/replays/r1.json";
+    let mark = format!("{}/{}", store_of(at), neue_profile::STORE_MARK);
+    for held in ["sync/state.json", "sync/place.txt", "sync/library.txt", "sync/aside.txt", "sync/lists.txt", &mark] {
+        let pair = agreed();
+        if pair.desk.read(held).is_none() {
+            pair.desk.write(held, "");
+        }
+        pair.desk.write(at, &made(at, "edited"));
+        pair.desk.root.refuse(held, u32::MAX);
+        let was = |file: &str| std::fs::read(pair.desk.root.file_path(file).expect("its place")).ok();
+        let before = [held, "sync/state.json", "sync/library.txt", "sync/folders.json"].map(was);
+        let ended = pair.desk.sync(&pair.place());
+        assert!(
+            matches!(&ended, Err(SyncError::Said(why)) if why == super::super::stores::HELD),
+            "{held}: {}",
+            ended.map_or_else(|why| why.to_string(), |_| "it went on".to_string())
+        );
+        assert!([held, "sync/state.json", "sync/library.txt", "sync/folders.json"].map(was) == before, "{held}");
+        pair.desk.root.refuse(held, 0);
+        pair.settle();
+        for device in [&pair.desk, &pair.phone] {
+            assert_eq!(device.read(at), Some(made(at, "edited")), "{held}: {}", device.name);
+        }
+    }
+}
+
+/// The same held at any later look a sync takes at it, to its very end: whatever it had done by then, what is edited, deleted and put
+/// back here after it is told on.
+#[test]
+fn what_a_sync_goes_by_held_as_it_ends_loses_nothing_after_it() {
+    let (mine, came, went) = ("duel/replays/r1.json", "ai/decks/a.md", "duel/combos/a.json");
+    let mark = format!("{}/{}", store_of(mine), neue_profile::STORE_MARK);
+    let sync = ["state.json", "place.txt", "library.txt", "taken.jsonl", "lists.txt", "folders.json"];
+    let own = sync.iter().map(|name| format!("sync/{name}")).chain([mark]);
+    for held in own {
+        let mut ended = 0;
+        for looks in 0..12 {
+            let pair = agreed();
+            pair.desk.write(mine, &made(mine, "one"));
+            pair.phone.write(came, "- one there");
+            pair.phone.root.remove_file(went).expect("deleted there");
+            pair.sync(&pair.phone);
+            pair.desk.root.refuse_after(&held, looks, u32::MAX);
+            ended += usize::from(pair.desk.sync(&pair.place()).is_err());
+            pair.desk.root.refuse(&held, 0);
+            pair.desk.write(mine, &made(mine, "two"));
+            pair.desk.write(came, "- two here");
+            pair.desk.root.remove_file("ai/playbooks/a.json").expect("deleted");
+            pair.desk.write(went, &made(went, "back"));
+            pair.settle();
+            for device in [&pair.desk, &pair.phone] {
+                let at = format!("{held} after {looks}: {}", device.name);
+                assert_eq!(device.read(mine), Some(made(mine, "two")), "{at}");
+                assert!(device.read(came).is_some_and(|text| text.contains("two here")), "{at}");
+                assert_eq!(device.read("ai/playbooks/a.json"), None, "{at}");
+                assert_eq!(device.read(went), Some(made(went, "back")), "{at}");
+            }
+        }
+        assert!(ended > 0 || held.ends_with("lists.txt") || held.ends_with("taken.jsonl"), "{held}: never held");
+    }
+}
+
 #[test]
 fn an_older_copy_of_a_store_undoes_nothing_there() {
     let mut undone = Vec::new();
