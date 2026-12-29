@@ -8,7 +8,7 @@ use std::sync::Arc;
 use common::ai::{DESK, ai, called, long, open, put_on, send, show, tell};
 use common::window::Window;
 use neue_core::ai::agent_loop::AgentEvent;
-use neue_core::ai::chat::{AiSession, ChatTurn, SESSION_JSON};
+use neue_core::ai::chat::{AiSession, SESSION_JSON};
 use neue_core::ai::unanswered::{BROKE_OFF, NONE};
 use neue_core::kotlinx;
 use neue_core::model::card::CardId;
@@ -648,31 +648,4 @@ fn a_card_is_found_by_its_name_or_its_number() {
     let cards = called(&w, "ai:card:");
     assert_eq!(cards, ["ai:card:900000001", "ai:card:900000002"]);
     assert!(w.says("900000099"), "one nobody has is its words: {:?}", w.said());
-}
-
-/// Under a plan's command-line app no check is made, and its answers looked like those one had passed: each that would have had one
-/// says so, where the check's line would be, and nothing of it is kept (B1397).
-#[test]
-fn an_answer_through_a_plans_app_says_that_nothing_checked_it() {
-    let words = "Bring in [[Made-up Heron]] going second: it answers their first monster, and it can be used from the hand if you hold no cards of your own.";
-    let says = "Not fact-checked: a check is made on an API connection, and this answer came through a plan's app.";
-    for (provider, checks, owes) in
-        [("claude-code", true, 1), ("codex", true, 1), ("claude-code", false, 0), ("compatible", true, 0)]
-    {
-        let (mut w, _) = common::ai::open(common::ai::DESK);
-        w.hands.app.update_settings(|s| {
-            s.ai.connections[0].provider = provider.into();
-            s.ai.fact_check = checks;
-        });
-        let turns = [("What do I side?", words), ("Thanks.", "Any time.")];
-        let mut session = common::ai::long(0);
-        for (asked, said) in turns {
-            session.turns.push(ChatTurn::user(asked, None, 0, Vec::new()));
-            session.turns.push(ChatTurn::assistant(said, 0));
-        }
-        common::ai::show(&mut w, session);
-        let said = w.said().iter().filter(|line| line.contains(says)).count();
-        assert_eq!(said, owes, "{provider}, {checks}: {:?}", w.said());
-        assert!(common::ai::ai(&w).session().expect("it").checks.is_empty());
-    }
 }

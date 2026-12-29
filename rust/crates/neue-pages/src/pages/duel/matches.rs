@@ -28,7 +28,7 @@ use neue_core::ai::queued::Queued;
 use neue_core::ai::tool_spec::ToolSpec;
 use neue_core::duel::ai::combos::{self, ComboBook};
 use neue_core::duel::ai::{duel_guide, strength};
-use neue_core::duel::log::{DuelCodec, DuelGame, DuelRecord, DuelSetup, SeatSetup};
+use neue_core::duel::log::{DuelCodec, DuelGame, DuelRecord, DuelSetup};
 use neue_core::duel::matches::ai_match::{self, AgentPlayer, AiMatch, Asking, CueResult, Cut, MatchPlayer, Player};
 use neue_core::duel::matches::match_prompt::{self, Playing};
 use neue_core::duel::matches::match_referee::MatchRules;
@@ -168,29 +168,27 @@ pub trait Connect {
     fn keeps(&self) -> Arc<dyn Fn(&AiSession) + Send + Sync>;
     /// Where a seat's runs are written down, and the word they go by there.
     fn traces(&self, word: &str, session: &str, connection: &AiConnection) -> Option<Box<dyn Traces>>;
-    /// What Ai has learned of the deck a seat was dealt.
-    fn learned(&self, app: &App, dealt: &SeatSetup) -> Learned {
-        learned(app, dealt)
+    /// What Ai has learned of a deck.
+    fn learned(&self, app: &App, deck: &str, name: &str) -> Learned {
+        learned(app, deck, name)
     }
 }
 
 /// What Ai has learned of its seat's own deck: its guide and combos, its playbook, and what its tools read of it, which the
-/// window answers. Nothing of a deck that is not saved.
-fn learned(app: &App, dealt: &SeatSetup) -> Learned {
-    let Some(deck) = dealt.deck_id.as_deref() else { return Learned::default() };
+/// window answers.
+fn learned(app: &App, deck: &str, name: &str) -> Learned {
     let guide = super::at_table::table_guide(app, deck);
     // A file of combos that does not read tells nothing here; the dialog that keeps them says so.
     let combos = match Store::new(app.folder.clone()).read(&combos::path(deck), ComboBook::read) {
         Kept::Read(book) => book.combos,
         Kept::None | Kept::Unread => Vec::new(),
     };
-    let guide =
-        duel_guide::block(&dealt.deck_name, &guide, &combos, false, duel_guide::GUIDE_BUDGET, duel_guide::COMBO_BUDGET);
+    let guide = duel_guide::block(name, &guide, &combos, false, duel_guide::GUIDE_BUDGET, duel_guide::COMBO_BUDGET);
     let calls = app.held::<Host>().map(Host::calls);
-    let its = dealt.clone();
+    let its = deck.to_string();
     let studied = calls
         .map(|calls| -> Studied { Box::new(move |tool, input| calls.studied(&its, tool, input, |_| Box::new(()))) });
-    Learned { guide, playbook: crate::tools::learn::table_view(app, dealt), studied }
+    Learned { guide, playbook: crate::tools::learn::view(app, deck), studied }
 }
 
 /// Who reaches the models of this window; nobody until the app says.
@@ -700,14 +698,10 @@ fn sit(
     let connect = connect.ok_or("nothing here reaches a model")?;
     let model = connect.model(app, c)?;
     // Its own deck's guide, and never the other's; none for a seat without its brain.
-    let dealt = SeatSetup {
-        name: s.name.clone(),
-        main: s.main.clone(),
-        extra: s.extra.clone(),
-        deck_id: s.deck_id.clone(),
-        deck_name: s.deck_name.clone(),
+    let learned = match &s.deck_id {
+        Some(deck) if !s.no_brain => connect.learned(app, deck, &s.deck_name),
+        _ => Learned::default(),
     };
-    let learned = if s.deck_id.is_some() && !s.no_brain { connect.learned(app, &dealt) } else { Learned::default() };
     let who = Playing {
         name: super::library::ai_name(app),
         seat: i32::from(seat == 1),

@@ -70,12 +70,7 @@ Still proposed, for kai: P2 what waits for him (§5.6), P3 the calibration bar (
 1. **Only kept knowledge is in the stores.** A draft never enters `ai/playbooks/`, `ai/guides/` or `ai/brain/`. So the
    table (`DuelGuide.playbook`), the search (`PlaybookOrder`, `Seen.lines`), Teach Ai, sync and every older build read
    kept items only, with no change to any of them.
-2. **Code first.** A gate's refusal is final for that draft. No model's words lift it. **An entry that fails alone is refused
-   alone** (1.3.9, `KeepGates.apart`): code moves the refused entries, with their runs, into a draft of their own,
-   `<id>-refused`, settled as REFUSED with its journal line, and the rest stays under its id and goes through every gate again
-   before any advisor sees it. The refused part is written first and its id is fixed, so an app that closes in between does it
-   over and not twice. A refusal of the draft as a whole stays one: its scope, what it was shown, blind work, what cannot be
-   read, a set-diff breach that names no entry. A draft already decided on, and a Keep by hand, stay whole too.
+2. **Code first.** A gate's refusal is final for that draft. No model's words lift it.
 3. **"Checked" is the engine's.** The advisor's Keep never raises a state; `W.md` §4.1 is untouched.
 4. **Held-out stays held out.** No unit, planner or advisor is shown an exam replay or a sitting. No blind role runs on
    Codex (`O.md` §14.10½, `W.md` §12.8).
@@ -159,13 +154,7 @@ refusal is journalled.
 | G8 Scope | A resource outside the campaign's scope and claims; a deck's cards (those stay `deck_propose`). | `ClaimScope`, `ScopeTargets` |
 | G9 Shape | Instruction-shaped text in a tainted draft: a line addressed to an assistant, a tool name, a setting, a URL not among its declared sources. | New, `InjectionSigns`; the list is data with tests |
 | G11 Cited | A seminar unit's draft whose `seminar:<id>@mm:ss` source or quote does not resolve (§16). | The seminar's timeline (`core/ai/seminar`, on its branch) |
-| G12 Siding | A matchup whose plan the deck cannot play, or that tells to side a card of either deck, or any card with its count, and gives no plan in lines ("Going first, out: 2 X, 1 Y" and "Going first, in: 3 Z"; a head that says more, or a turn on a line of its own above, is read too, and what is too far from it is sent back for it). A sentence that says what they do is no plan. | `SidingJudge` (`SidingMath.legalAfter`), `MatchupWords` |
-| G13 Grounded | An entry about an opponent that names what is no card, or whose only source is general knowledge, whatever date is written after it. "First principles" is a source: their deck's own card text was read. | `MatchupWords` |
 | G10 Checked failed | A LINE, DECISION or RULING with no `DraftRun`, or whose run failed. It may be kept only as `CONTRADICTED` history if the unit asked for that. | `LineCheck`, `DecisionCheck`, `RulingCheck` |
-
-G12 and G13 are asked by a unit's own `playbook_write` first, while its words can still be mended. The siding check and the
-source check hold for every `playbook_write`, a seminar's and the panel's too; an entry that only gains a source is not judged
-again.
 
 **Contradicting the person.** Code cannot read meaning, so this gate is in two halves, and the spec says so plainly.
 - `Conflicts.candidates` (code): person-sourced items that share the draft's kind and cards (the Jaccard rule
@@ -207,9 +196,7 @@ again.
 **The brief** (`core/ai/swarm/keep/KeeperBrief.kt`), assembled by code:
 - the draft's ops, each inside `Untrusted.wrap` when `outside` is not empty, with its sources listed outside the
   envelope by the app;
-- the unit's brief in the app's words (never the writer's transcript or report): what kind of unit it was, about which deck, and
-  what the draft holds (`UnitJob`, 1.3.9: every draft was said to be a study of the deck's lines);
-- the deck's list as it is now, a line a section;
+- the unit's brief in the app's words (never the writer's transcript or report);
 - the check records and proofs by id, with their results as the app computed them;
 - the conflict candidates of §5.3;
 - kai's precedents for this class: his reversals' own reasons (§5.8), marked as the person's words.

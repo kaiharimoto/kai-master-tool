@@ -38,7 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.kaiharimoto.mastertool.core.duel.DuelAction
 import com.kaiharimoto.mastertool.core.duel.DuelPrefs
-import com.kaiharimoto.neue.ai.tablePlaybook
+import com.kaiharimoto.neue.ai.playbook
 import com.kaiharimoto.neue.ai.printsNow
 import com.kaiharimoto.neue.ai.aiScriptsOf
 import com.kaiharimoto.mastertool.core.ai.memory.MemoryKind
@@ -256,7 +256,7 @@ internal fun cueAi(h: NeueHolders, cue: Cue, words: String = ""): Boolean {
  * What every cue carries (1.0.85): Ai's seat and knowledge, what happened since it last read, **the table as
  * its seat sees it** (so it need not spend a round on duel_state), and its watches — then the ask.
  */
-internal fun cueContext(h: NeueHolders, ask: String, said: String): List<String> {
+private fun cueContext(h: NeueHolders, ask: String, said: String): List<String> {
     val duels = h.duel
     val g = duels.game ?: return listOf(ask)
     val d = h.neue.prefs.duel
@@ -297,8 +297,7 @@ internal fun cueContext(h: NeueHolders, ask: String, said: String): List<String>
         add("The table now, as your seat sees it (duel_state only if you need it again):")
         add(DuelBrief.describe(s, viewer, duels.catalog, g.header.seed, seat, duels.tally(viewer), duels.rulings))
         // The playbook's entries for this position (mastery, 1.1.43): what Ai learned about the hand and board in front of it.
-        g.header.seats.getOrNull(seat)?.let { dealt -> dealt.deckId?.let { h.ai.tablePlaybook(it, dealt) } }?.takeIf { it.entries.isNotEmpty() }?.let { book ->
-            // What is disproved on this deck is never among them, whatever the switch says; the rest of
+        g.header.seats.getOrNull(seat)?.deckId?.let { id -> h.ai.playbook(id) }?.takeIf { it.entries.isNotEmpty() }?.let { book ->
             // W.2b's retrieval only when the person turned it on: otherwise the table reads exactly as it did.
             val by = if (h.ai.prefs.brainRetrieval) brainByState(h, book) else null
             DuelGuide.playbook(book, DuelPosition.of(s, seat, viewer, duels.catalog, against = knownOpponent(h, seat)), by = by).takeIf { it.isNotBlank() }?.let(::add)

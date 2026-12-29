@@ -11,7 +11,6 @@ use neue_core::ai::agent_loop::{BackendEvent, ModelBackend, TurnRequest};
 use neue_core::ai::chat::{AiSession, ChatTurn, Part, Role, StopReason, ToolUse, Usage};
 use neue_core::ai::providers::model_names;
 use neue_core::ai::queued::Queued;
-use neue_core::duel::log::SeatSetup;
 use neue_core::duel::matches::match_referee::MatchRules;
 use neue_core::duel::matches::match_table::MatchSeat;
 use neue_core::json::{Element, Object};
@@ -147,7 +146,7 @@ impl Connect for Scripts {
         None
     }
 
-    fn learned(&self, _: &App, _: &SeatSetup) -> Learned {
+    fn learned(&self, _: &App, _: &str, _: &str) -> Learned {
         Learned::default()
     }
 }

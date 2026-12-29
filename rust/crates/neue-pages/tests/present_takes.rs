@@ -6,7 +6,7 @@ use neue_pages_common as common;
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use common::takes::{MadeUp, Table, present, table};
 use common::window::Window;
@@ -79,45 +79,6 @@ fn a_take_is_the_show_as_it_was_given() {
     t.window.key("escape");
     t.until("the camera let go of", |t| t.devices.cameras.load(Ordering::SeqCst) == 0);
     t.until("the takes made are shown", |t| t.says("Takes of ") && t.says("Take 1"));
-}
-
-/// Paused is paused: nothing heard then is written down, though the microphone stays open. Counted by what it hears, and not by a clock.
-#[test]
-fn nothing_is_written_down_while_a_take_is_paused() {
-    fn long(at: &std::path::Path) -> u64 {
-        let inside = std::fs::read_dir(at).expect("a folder").flatten();
-        let each = inside.map(|entry| match entry.path() {
-            path if path.is_dir() => long(&path),
-            path if path.ends_with(Take::AUDIO) => std::fs::metadata(path).expect("there").len(),
-            _ => 0,
-        });
-        each.sum()
-    }
-    /// Until it has heard `more`, however long that takes a slow machine: given up on only where it stands still.
-    fn hears(t: &Table, more: usize) {
-        let heard = || t.devices.listened.load(Ordering::SeqCst);
-        let (end, mut was, mut since) = (heard() + more, heard(), Instant::now());
-        while heard() < end {
-            if heard() != was {
-                (was, since) = (heard(), Instant::now());
-            }
-            assert!(since.elapsed() < Duration::from_secs(20), "it stands still at {was}");
-            std::thread::sleep(Duration::from_millis(5));
-        }
-    }
-    let mut t = table(false);
-    let there = t.window.hands.app.folder.as_ref().expect("a folder").file_path("present").expect("its place");
-    t.window.key("f5");
-    t.record();
-    t.pass(1_000);
-    t.until("what it hears written", |_| long(&there) > 0);
-    t.window.key("r");
-    assert!(t.says("Paused"));
-    // What was under way as it was pressed.
-    hears(&t, 5);
-    let then = long(&there);
-    hears(&t, 600);
-    assert_eq!(long(&there), then);
 }
 
 #[test]

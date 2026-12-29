@@ -448,29 +448,4 @@ class BookWriterTest {
         // The older kinds are still written by it.
         assertTrue(BookWriter.writeChapter(GuideBook("Labrynth"), chapter("""{"type":"text","text":"Words."}"""), old).ok)
     }
-
-    /** B1391: a matchup's siding with three cards in and one out, none of them in the deck, was answered "Kept". */
-    @Test
-    fun aMatchupsSidingIsJudgedOnTheGuidesDeckAndAnOldOneStandsInNobodysWay() {
-        var wrong = listOf("Ash Blossom & Joyous Spring is not in the Side Deck, so it cannot come in")
-        val judged = BookWriter.Context(ctx.known, ctx.deck, ctx.now, sided = { _, into -> if (into.isEmpty()) emptyList() else wrong })
-        fun ledger(into: String, plan: String = "Slow") = """{"type":"ledger","side":{"matchup":"Marsh","sideIn":[$into],"sideOut":["Welcome Labrynth"],"plan":"$plan"}}"""
-        fun chapter(ledger: String) = obj("""{"title":"Matchups","sections":[{"title":"Marsh","blocks":[$ledger,{"type":"text","text":"Go slow."}]}]}""")
-        val bad = ledger("\"Ash Blossom & Joyous Spring\"")
-        val refused = BookWriter.writeChapter(GuideBook("A"), chapter(bad), judged)
-        assertFalse(refused.ok)
-        assertTrue("the siding against Marsh: ${wrong.single()}." in refused.message, refused.message)
-        assertTrue(refused.book.chapters.isEmpty(), "nothing of it is kept")
-        assertTrue(BookWriter.writeChapter(GuideBook("A"), chapter(ledger("")), judged).ok)
-        // Written before, on another list: every other block of its chapter can still be mended, and the plan itself only by a right one.
-        val old = BookWriter.writeChapter(GuideBook("A"), chapter(bad), ctx).book
-        val c = old.chapters.single()
-        val (side, words) = c.sections.single().blocks.map { it.id }
-        assertTrue(BookWriter.replaceBlock(old, c.id, words, obj("""{"type":"text","text":"Go slower."}"""), judged).ok)
-        assertTrue(BookWriter.addSection(old, c.id, null, obj("""{"title":"More","blocks":[{"type":"text","text":"Another thing."}]}"""), judged).ok)
-        assertFalse(BookWriter.addSection(old, c.id, null, obj("""{"title":"More","blocks":[${ledger("\"Ash Blossom & Joyous Spring\"", "Fast")}]}"""), judged).ok)
-        assertFalse(BookWriter.replaceBlock(old, c.id, side, obj(ledger("\"Ash Blossom & Joyous Spring\"", "Fast")), judged).ok)
-        wrong = emptyList()
-        assertTrue(BookWriter.replaceBlock(old, c.id, side, obj(bad), judged).ok)
-    }
 }

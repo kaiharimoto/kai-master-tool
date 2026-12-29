@@ -23,9 +23,8 @@ object KeeperBrief {
 
     val SYSTEM = """
         You are the advisor of a Yu-Gi-Oh! deck study that runs while its owner is away. Another assistant wrote the draft
-        below for the deck's playbook. The app's own gates already checked its numbers, its sources and its shape; that a siding
-        plan written as out and in lines can be played with the deck listed below; and, for a line alone, that the engine
-        ran it, which is under "Runs the app made on it". Nothing ran for any other kind. You decide whether it becomes knowledge the owner will read and play from:
+        below for the deck's playbook; the app's own gates already checked its numbers, its sources, its shape and that its
+        lines run on the engine. You decide whether it becomes knowledge the owner will read and play from:
         - keep: it is right, useful, and says no more than its sources and runs support;
         - undo: it is wrong, misleading, redundant with what is kept, or not worth the owner's reading;
         - hold: you cannot tell, or it disagrees with the owner's own words and nothing run settles it.
@@ -54,14 +53,11 @@ object KeeperBrief {
         proofs: Map<String, String> = emptyMap(),
         /** The person's alike items left out past `Conflicts.MOST`. */
         omitted: Int = 0,
-        /** The deck's list as it is now, its sections each a line: what a claim about the deck is held to (B1392). */
-        deck: List<String> = emptyList(),
     ): Brief {
         val text = buildString {
             append("# Draft ${draft.id}\n")
             append("Deck: ${draft.deck}" + (if (draft.against.isNotBlank()) ", against ${draft.against}" else "") + "\n")
-            append("The unit's job (the app's words): ${unitBrief.ifBlank { UnitJob.words(draft.unitKind) }}\n")
-            append("What it holds: ${UnitJob.holds(draft)}\n\n")
+            append("The unit's job (the app's words): ${unitBrief.ifBlank { "study the deck's lines" }}\n\n")
             append("## What it would write\n")
             val ops = draft.ops.joinToString("\n\n") { op ->
                 val p = DraftCodec.play(op.after)
@@ -91,10 +87,6 @@ object KeeperBrief {
             if (proofs.isNotEmpty()) {
                 append("\n## Proofs of its numbers\n")
                 proofs.forEach { (id, what) -> append("- $id: ${what.take(200)}\n") }
-            }
-            if (deck.isNotEmpty()) {
-                append("\n## The deck as it is now, as the app reads it\n")
-                deck.forEach { append("$it\n") }
             }
             if (cards.isNotEmpty()) {
                 append("\n## The cards it names, as the app reads them\n")

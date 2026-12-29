@@ -1117,8 +1117,6 @@ impl Begins for Window {
         held(&self.begun).push((brief.to_string(), profile.name.clone()));
         Ok(())
     }
-
-    fn stops(&self, _: &str) {}
 }
 
 /// A start that is refused as it is pressed says why, and nothing of it is kept; the routes are read again as it is pressed.

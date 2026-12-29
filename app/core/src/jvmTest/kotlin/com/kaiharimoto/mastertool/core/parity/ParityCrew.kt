@@ -287,11 +287,11 @@ internal object ParityCrew {
         for (item in own + own.joinToString("\n")) for (q in asked) item.lines().let { p -> c.ask("open", { put("parts", strs(q)); put("plan", strs(p)) }, strs(CrewCarryOn.open(q, p) + "--" + CrewCarryOn.seed(q))) }
         for (p in plans) for (q in partsOf) c.ask("open", { put("parts", strs(q)); put("plan", strs(p)) }, strs(CrewCarryOn.open(q, p) + "--" + CrewCarryOn.seed(q)))
         val memos = listOf(CrewCarryOn.Memo(), CrewCarryOn.Memo(3, 1, 5), CrewCarryOn.Memo(3, 2, 5), CrewCarryOn.Memo(39, 0, 2), CrewCarryOn.Memo(40, 0, 2), CrewCarryOn.Memo(41, 2, 9))
-        for (p in listOf(plans[0], plans[2], plans[3])) for (q in partsOf.take(2)) for (m in memos) for (changes in listOf(0L, 5L, 6L)) for (k in listOf(1, 0) + if (m == memos[0] && changes == 5L) listOf(3, 5, 8, 15) else emptyList()) for ((writes, timed) in listOf(true to true, false to true, true to false)) {
+        for (p in listOf(plans[0], plans[2], plans[3])) for (q in partsOf.take(2)) for (m in memos) for (changes in listOf(0L, 5L, 6L)) for (k in listOf(1, 0) + if (m == memos[0] && changes == 5L) listOf(3, 5, 8, 15) else emptyList()) {
             // The four ways an answer ends, in one number.
             val (rounds, stopped, failed, spent) = listOf(k and 1 != 0, k and 2 != 0, k and 4 != 0, k and 8 != 0)
-            c.ask("next", { put("parts", strs(q)); put("plan", strs(p)); put("ended", flags(rounds, !spent, stopped, failed)); put("changes", changes); put("writes", writes); put("timed", timed); put("memo", JsonArray(listOf(m.cues, m.unchanged, m.changes).map { JsonPrimitive(it.toLong()) })) },
-                when (val n = CrewCarryOn.next(q, p, rounds, !spent, stopped, failed, changes, m, writes, timed)) {
+            c.ask("next", { put("parts", strs(q)); put("plan", strs(p)); put("ended", flags(rounds, !spent, stopped, failed)); put("changes", changes); put("memo", JsonArray(listOf(m.cues, m.unchanged, m.changes).map { JsonPrimitive(it.toLong()) })) },
+                when (val n = CrewCarryOn.next(q, p, rounds, !spent, stopped, failed, changes, m)) {
                     is CrewCarryOn.Next.End -> JsonArray(listOf(opt(n.why), JsonPrimitive(n.reason)))
                     is CrewCarryOn.Next.Cue -> JsonArray(listOf(JsonPrimitive(n.words), JsonPrimitive(n.memo.cues), JsonPrimitive(n.memo.unchanged), JsonPrimitive(n.memo.changes)))
                 })
@@ -317,8 +317,6 @@ internal object ParityCrew {
             Assumptions.HEADING, ConsultBrief.OPINION, "${ConsultBrief.MOST_REFS} ${ConsultBrief.DEFAULT_CAP} ${ConsultBrief.MOST_CAP}", CrewCarryOn.BY, "${CrewCarryOn.NO_CHANGE} ${CrewCarryOn.CUES_MAX}", Taint.PROVIDER_WEB, Taint.UNREADABLE, Taint.KNOWLEDGE_READS.sorted().joinToString(),
             Schedules.BY, Schedules.PATH, Schedules.CONFIRMED_PATH, Routes.SEEN_PATH, Claims.BROWSER, ClaimScope.PINNED, ClaimScope.PROPOSE, ClaimScope.DECK_WRITES.sorted().joinToString(), ClaimScope.DECK_CARDS.sorted().joinToString(), ClaimScope.PERSONS_UNDER_A_CREW.sorted().joinToString(),
             RunProfile.INSIDE_ONLY_REFUSAL, RunProfile.PROOF_TOOLS.sorted().joinToString(), RunProfile.PRESETS.joinToString(), RunProfile.ASKS.joinToString(), "${RunProfile.ROOT_STEPS_MAX} ${RunProfile.PARTS_MAX} ${RunProfile.PART_MAX}", CrewForm.OFFERED.joinToString(), "${CrewEnds.WHY_MAX} ${CrewForm.MAX_MINUTES} ${CrewForm.MAX_EFFECT_CARDS}",
-            CrewForm.OFFERED.joinToString { "${CrewForm.minutesFor(it)}" }, listOf("30", " 480 ", "", " ", "90", "480").joinToString { m -> CrewForm.OFFERED.flatMap { f -> CrewForm.OFFERED.map { t -> CrewForm.chosen(m, f, t) } }.joinToString("/") },
-            listOf(null, -5, 0, 30, 200, 480).joinToString { k -> CrewForm.OFFERED.joinToString("/") { "${CrewForm.minutesFor(it, k)}" } + " " + listOf("30", "200", "480").joinToString("/") { m -> CrewForm.OFFERED.joinToString("/") { t -> CrewForm.chosen(m, RunProfile.OVERNIGHT, t, k) } + "/" + CrewForm.chosen(m, RunProfile.FREE_HAND, RunProfile.OVERNIGHT, k) } },
             CrewBounds().let { "${it.depth} ${it.tasks} ${it.lifetime} ${it.atOnceApi} ${it.atOnceCli} ${it.stallMs} ${it.progressMs}" }, CrewBudget.run { "$ASK_AT $GRACE_ROUNDS $GRACE_MS $TICK_MS" }, "${ClaimBoard.RECHECK_MS}", CrewClock.CLOSED, CrewClock.CLOSED_BEFORE, Roles.MATCH_CREW, CrewHistory.FOLDER, CrewLog.FOLDER,
         )))
         return ParityLane("crew-words", "com.kaiharimoto.mastertool.core.ai.crew.Assumptions, ConsultBrief, CrewFailure, CrewCarryOn, Taint, Unwatched, CrewRules, CrewEnds", c.all)

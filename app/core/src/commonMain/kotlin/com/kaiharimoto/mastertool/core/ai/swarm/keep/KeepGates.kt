@@ -7,7 +7,6 @@ import com.kaiharimoto.mastertool.core.ai.brain.sleep.BrainView
 import com.kaiharimoto.mastertool.core.ai.brain.sleep.SleepGate
 import com.kaiharimoto.mastertool.core.ai.brain.sleep.SleepRev
 import com.kaiharimoto.mastertool.core.ai.evidence.Evidence
-import com.kaiharimoto.mastertool.core.ai.playbook.MatchupWords
 import com.kaiharimoto.mastertool.core.ai.playbook.Play
 import com.kaiharimoto.mastertool.core.ai.playbook.Playbook
 import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookEdits
@@ -18,11 +17,10 @@ import com.kaiharimoto.mastertool.core.ai.seminar.Seminar
 /**
  * The code gates before the advisor (Phase X, `X.md` §5.3; D3): each a pure function of the draft and the stores, every one
  * run, every refusal journalled. **A refusal is final for that draft** — the advisor never sees it, and no model's words lift
- * it. An entry that fails alone is refused alone, in a draft of its own ([apart]); a reversal by the person runs them again on that day's stores (§5.7). G11 resolves a seminar's citations ([SeminarCite]).
+ * it; a reversal by the person runs them again on that day's stores (§5.7). G11 resolves a seminar's citations ([SeminarCite]).
  */
 object KeepGates {
-    /** [op] is the id of the one entry it is about, null where it is of the draft as a whole. */
-    data class Refusal(val gate: String, val words: String, val op: String? = null) {
+    data class Refusal(val gate: String, val words: String) {
         override fun toString() = "$gate: $words"
     }
 
@@ -48,8 +46,6 @@ object KeepGates {
          */
         val brain: BrainView? = null,
         val reread: ((BrainView) -> Pair<BrainView, List<BrainItem>>)? = null,
-        /** What a matchup's words are held to (G12, G13); null in a test without a deck. */
-        val matchups: MatchupWords.Held? = null,
     )
 
     const val G1 = "G1 Numbers"
@@ -63,8 +59,6 @@ object KeepGates {
     const val G9 = "G9 Shape"
     const val G10 = "G10 Checked"
     const val G11 = "G11 Cited"
-    const val G12 = "G12 Siding"
-    const val G13 = "G13 Grounded"
 
     /** Every gate's refusals of [draft] under [c]; empty, it passes to the advisor. */
     fun judge(draft: Draft, c: Context): List<Refusal> {
@@ -84,30 +78,10 @@ object KeepGates {
         out += checked(draft)
         out += person(draft, c)
         out += SeminarCite.judge(draft, c.seminars)
-        out += matchups(draft, c)
         // G5 and G6 diff the store before and after: only where every op could be placed (G7 passed).
         if (out.none { it.gate == G7 }) out += setDiff(draft, c)
         return out
     }
-
-    /**
-     * [draft] with the entries [refusals] are about in a draft of their own, and the rest under its id (B1394): one line that
-     * failed threw away five that passed. Null where a refusal is of the whole, or nothing would be left. The refused draft is
-     * settled as any refused one is and no advisor sees it; the rest goes through every gate again.
-     */
-    fun apart(draft: Draft, refusals: List<Refusal>): Pair<Draft, Draft>? {
-        val bad = refusals.map { it.op ?: return null }.toSet()
-        val (out, stays) = draft.ops.partition { it.id in bad }
-        if (out.isEmpty() || stays.isEmpty()) return null
-        fun of(id: String, ops: List<DraftOp>) = draft.copy(
-            id = id, ops = ops, kind = ops.firstNotNullOfOrNull { DraftCodec.play(it.after)?.kind?.word }.orEmpty(),
-            runs = draft.runs.filter { r -> ops.any { it.id == r.key } },
-        )
-        return of(draft.id + REFUSED_PART, out) to of(draft.id, stays)
-    }
-
-    /** What the refused part of a draft is called after it. */
-    const val REFUSED_PART = "-refused"
 
     /** The words of [p] a number may hide in, as `playbook_write` judges them. */
     fun text(p: Play): String = listOf(
@@ -130,7 +104,7 @@ object KeepGates {
         // Only words that are new are judged, as `playbook_write` does: an edit keeps what was already proven.
         if (DraftCodec.play(op.before)?.let(::text) == text(after)) return@mapNotNull null
         val pool = c.sources + draft.evidence.map { Evidence.Source(it.tool, it.input, it.content) }
-        (Evidence.judge(text(after), pool, draft.deck, c.now) as? Evidence.Verdict.Refused)?.let { Refusal(G1, "${op.id}: ${it.message}", op.id) }
+        (Evidence.judge(text(after), pool, draft.deck, c.now) as? Evidence.Verdict.Refused)?.let { Refusal(G1, "${op.id}: ${it.message}") }
     }
 
     private fun states(draft: Draft): List<Refusal> = draft.ops.mapNotNull { op ->
@@ -138,9 +112,9 @@ object KeepGates {
         val before = DraftCodec.play(op.before)
         when {
             // Only a check the draft brings: an edit that leaves a kept check out lets it go (G5 weighs that), never sets one.
-            after.check != null && after.check != before?.check -> Refusal(G2, "${op.id} writes a check: a check is set by a run of the app, never by a draft", op.id)
+            after.check != null && after.check != before?.check -> Refusal(G2, "${op.id} writes a check: a check is set by a run of the app, never by a draft")
             after.confidence == Play.Confidence.VERIFIED && before?.confidence != Play.Confidence.VERIFIED ->
-                Refusal(G2, "${op.id} says verified: only a run says that", op.id)
+                Refusal(G2, "${op.id} says verified: only a run says that")
             else -> null
         }
     }
@@ -155,21 +129,21 @@ object KeepGates {
         draft.ops.forEach { op ->
             val p = DraftCodec.play(op.after) ?: return@forEach
             val refs = p.sources.map { it.ref } + ADDRESS.findAll(text(p) + " " + p.sources.joinToString(" ") { it.note }).map { it.value }
-            refs.firstOrNull(c.heldOut)?.let { out += Refusal(G3, "${op.id} names ${it.take(80)}, which is held out", op.id) }
+            refs.firstOrNull(c.heldOut)?.let { out += Refusal(G3, "${op.id} names ${it.take(80)}, which is held out") }
         }
         return out
     }
 
     private fun thin(draft: Draft): List<Refusal> = draft.ops.mapNotNull { op ->
         val p = DraftCodec.play(op.after) ?: return@mapNotNull null
-        PlaybookEdits.refusal(p, sourced = true)?.let { Refusal(G4, "${op.id}: $it", op.id) }
+        PlaybookEdits.refusal(p, sourced = true)?.let { Refusal(G4, "${op.id}: $it") }
     }
 
     private fun revs(draft: Draft, c: Context): List<Refusal> = draft.ops.filter { it.op == DraftOp.EDIT }.mapNotNull { op ->
         val now = c.stored.entry(op.id)
         when {
-            now == null -> Refusal(G7, "${op.id} is no longer in the playbook: the unit goes again", op.id)
-            SleepRev.of(now) != op.rev -> Refusal(G7, "${op.id} changed since the unit read it: the unit goes again", op.id)
+            now == null -> Refusal(G7, "${op.id} is no longer in the playbook: the unit goes again")
+            SleepRev.of(now) != op.rev -> Refusal(G7, "${op.id} changed since the unit read it: the unit goes again")
             else -> null
         }
     }
@@ -179,7 +153,7 @@ object KeepGates {
         return draft.ops.flatMap { op ->
             val p = DraftCodec.play(op.after) ?: return@flatMap emptyList()
             // Only what the host recorded as read outside declares an address: a draft's own refs never do (a model writes them).
-            InjectionSigns.find(shapeText(p), draft.outside).map { Refusal(G9, "${op.id}: $it", op.id) }
+            InjectionSigns.find(shapeText(p), draft.outside).map { Refusal(G9, "${op.id}: $it") }
         }
     }
 
@@ -188,18 +162,10 @@ object KeepGates {
         if (DraftKind.of(p.kind) !in DraftKind.CHECKED) return@mapNotNull null
         val ran = draft.runs.filter { it.key == op.id }
         when {
-            ran.isEmpty() -> Refusal(G10, "${op.id} is a ${p.kind.word} with no run behind it: check it in the unit", op.id)
-            draft.passing(op).isEmpty() -> Refusal(G10, "${op.id}'s run did not pass on the entry as written", op.id)
+            ran.isEmpty() -> Refusal(G10, "${op.id} is a ${p.kind.word} with no run behind it: check it in the unit")
+            draft.passing(op).isEmpty() -> Refusal(G10, "${op.id}'s run did not pass on the entry as written")
             else -> null
         }
-    }
-
-    /** G12 and G13 (B1391, B1393): a plan the deck can play, and what an opponent plays resting on something read. */
-    private fun matchups(draft: Draft, c: Context): List<Refusal> = draft.ops.flatMap { op ->
-        val p = DraftCodec.play(op.after) ?: return@flatMap emptyList()
-        val held = c.matchups?.takeIf { MatchupWords.changed(DraftCodec.play(op.before), p) } ?: return@flatMap emptyList()
-        listOfNotNull(MatchupWords.missided(p, held)?.let { Refusal(G12, "${op.id}: $it", op.id) }) +
-            listOfNotNull(MatchupWords.unnamed(p, held), MatchupWords.unsourced(p)).map { Refusal(G13, "${op.id}: $it", op.id) }
     }
 
     /**
@@ -210,8 +176,8 @@ object KeepGates {
         val kept = if (op.op == DraftOp.EDIT) c.stored.entry(op.id) else null
         val after = DraftCodec.play(op.after)
         when {
-            kept != null && BrainItems.sourceOf(kept) == BrainItems.PERSON -> Refusal(G6, "${op.id} is the person's own words: a unit never edits them", op.id)
-            after != null && after.sources.any { personRef(it.ref) } -> Refusal(G6, "${op.id} names the person as its source: only the person's own act writes that", op.id)
+            kept != null && BrainItems.sourceOf(kept) == BrainItems.PERSON -> Refusal(G6, "${op.id} is the person's own words: a unit never edits them")
+            after != null && after.sources.any { personRef(it.ref) } -> Refusal(G6, "${op.id} names the person as its source: only the person's own act writes that")
             else -> null
         }
     }
@@ -226,9 +192,7 @@ object KeepGates {
     ).joinToString("\n")
 
     private fun setDiff(draft: Draft, c: Context): List<Refusal> {
-        val applied = KeepApply.apply(c.stored, draft, c.now).getOrElse { return listOf(Refusal(G7, it.message ?: "it could not be placed")) }
-        val after = applied.book
-        val opOf = applied.ids.entries.associate { (op, id) -> "p:$id" to op }
+        val after = KeepApply.apply(c.stored, draft, c.now).getOrElse { return listOf(Refusal(G7, it.message ?: "it could not be placed")) }.book
         fun view(b: Playbook, states: Map<String, BrainState>) =
             BrainView(b, states = states, sources = b.entries.associate { "p:${it.id}" to BrainItems.sourceOf(it) })
         val breaches = if (c.brain != null && c.reread != null) {
@@ -240,7 +204,7 @@ object KeepGates {
             SleepGate.hold(view(c.stored, c.states), view(after, c.states))
         }
         return breaches.map { b ->
-            Refusal(if (b.rule == "person") G6 else G5, "${b.rule}: ${b.id} — ${b.words}", opOf[b.id])
+            Refusal(if (b.rule == "person") G6 else G5, "${b.rule}: ${b.id} — ${b.words}")
         }
     }
 

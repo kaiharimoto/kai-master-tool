@@ -188,12 +188,12 @@ const APART: &[&str] = &[
 /// What the table calls of those, and is not shut itself: by file, and what keeps a friend from coming to it.
 const BEHIND: &[(&str, &[&str], &str)] = &[
     ("at_table.rs", &["ai::recheck::marked", "ai::recheck::said"], "Ai at the table, which `mind` shuts"),
-    ("at_table.rs", &["tools::brain::read", "tools::files::read", "tools::learn::table_view"], "the same"),
+    ("at_table.rs", &["tools::brain::read", "tools::files::read", "tools::learn::view"], "the same"),
     ("bar.rs", &["ai::hearing::fetched"], "a number read of what is held, and a friend holds none"),
     ("combos.rs", &["effects::asks::blocked"], "the dialog of combos, which `open` shuts"),
     ("effects.rs", &["effects::entry", "effects::kept"], "files read, and a friend has no folder"),
     ("library.rs", &["ai::marked"], "the dialog of replays, which `open` shuts"),
-    ("matches.rs", &["effects::kit", "tools::learn::table_view"], "a match of Ai's, whose dialog is shut"),
+    ("matches.rs", &["effects::kit", "tools::learn::view"], "a match of Ai's, whose dialog is shut"),
     ("reviews.rs", &["ai::ladder::versions"], "a review, which `review` shuts"),
     (
         "search_seat.rs",

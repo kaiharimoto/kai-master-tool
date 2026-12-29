@@ -255,8 +255,6 @@ pub(super) struct Shared {
     /// How many of them each has made with no answer of its provider's between them, and how many end its run.
     pub waits_in_row: Mutex<BTreeMap<String, u32>>,
     pub waits_most: AtomicU32,
-    /// `stops`: how often every crew was stopped at once.
-    pub stops: AtomicU64,
     /// `cutOff`: the crews stopped as Ai was turned off, until whoever waits for one has asked.
     pub cut_off: Mutex<BTreeSet<String>>,
 }
@@ -535,7 +533,6 @@ impl Crews {
             waits_for: Mutex::new(Duration::from_millis(crew_carry_on::WAIT_MS)),
             waits_in_row: Mutex::default(),
             waits_most: AtomicU32::new(crew_carry_on::WAITS_MOST),
-            stops: AtomicU64::default(),
             cut_off: Mutex::default(),
         }))
     }

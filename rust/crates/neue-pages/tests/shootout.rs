@@ -1526,36 +1526,6 @@ fn lines_taken_back_out_of_the_guide_leave_what_was_written_since() {
     assert_eq!(note(&window), "Those lines are out of the guide again. What was written in it since stays.");
 }
 
-/// So do the lines they took the place of, each with its proof: a number come back without one would be nobody's.
-#[test]
-fn lines_taken_back_bring_the_older_ones_and_their_proofs() {
-    let mut window = results(120);
-    let guide = data(&window, &format!("ai/guides/{}.md", window.ids()[0]));
-    let ledger = data(&window, &format!("ai/evidence/{}.json", window.ids()[0]));
-    window.click("shootout:write-up");
-    window.click("writeup:write");
-    let text = fs::read_to_string(&guide).expect("a guide");
-    let line = text.lines().find_map(|line| line.strip_prefix("- ")).expect("a line of its own").to_string();
-    // As an earlier reading of other hands had it.
-    let older = line.replacen(' ', " once ", 1);
-    for file in [&guide, &ledger] {
-        let had = fs::read_to_string(file).expect("there");
-        assert!(had.contains(&line), "{had}");
-        fs::write(file, had.replace(&line, &older)).expect("kept");
-    }
-    window.click("shootout:write-up");
-    window.click("writeup:write");
-    let mut text = fs::read_to_string(&guide).expect("a guide");
-    assert!(!text.contains(&older) && !fs::read_to_string(&ledger).expect("proofs").contains(&older));
-    text.push_str("- A line written since.\n");
-    fs::write(&guide, text).expect("kept");
-    window.click("shell:note");
-    let text = fs::read_to_string(&guide).expect("a guide");
-    assert!(text.contains(&older) && text.contains("- A line written since.") && !text.contains(&line), "{text}");
-    let proofs = fs::read_to_string(&ledger).expect("proofs");
-    assert!(proofs.contains(&older) && !proofs.contains(&line), "{proofs}");
-}
-
 #[test]
 fn a_called_card_is_tried_in_the_builder_and_sided_out() {
     let window = Window::over(Form::Desk, (1920, 6000), 1.0, PageId::Builder);

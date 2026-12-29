@@ -217,8 +217,6 @@ impl Swarms {
     /// `launchUnit(scope, c, u)`: on the first step of the order that answers, marked running at once, so that the next step does
     /// not start it twice; where none does it stays queued.
     fn launch<'s>(&self, scope: &'s Scope<'s, '_>, c: &Campaign, u: &UnitView, stop: &Stop) -> Result<(), String> {
-        // Counted before anything is looked at: Ai turned off from here on is found (B1407).
-        let since = self.0.crews.stops();
         if !self.may_step(c) {
             return Ok(());
         }
@@ -255,7 +253,7 @@ impl Swarms {
             },
         )?;
         scope.spawn(move || {
-            if let Err(Cut::Failed(why)) = own.run_one(&c, &u, &on, (&step.model, since), &stop) {
+            if let Err(Cut::Failed(why)) = own.run_one(&c, &u, &on, &step.model, &stop) {
                 own.0.home.note(&format!("a unit of {} failed: {why}", c.id));
                 let line = CampaignEntry { why: short(&why), ..own.entry(kinds::FAILED) };
                 own.say_unwritten(own.append(&c.id, line));
@@ -276,14 +274,7 @@ impl Swarms {
     }
 
     /// `runOne(c, u, connection, pin)`: a unit to its end: judged, handed over, queued again, or the campaign paused.
-    fn run_one(
-        &self,
-        c: &Campaign,
-        u: &UnitView,
-        on: &AiConnection,
-        (pin, since): (&str, u64),
-        stop: &Stop,
-    ) -> Result<(), Cut> {
+    fn run_one(&self, c: &Campaign, u: &UnitView, on: &AiConnection, pin: &str, stop: &Stop) -> Result<(), Cut> {
         let id = if kotlin::is_blank(&u.draft) { &u.unit } else { &u.draft };
         let carried = self.draft(&c.id, id);
         if let Some(stored) = carried.as_ref().filter(|d| d.state != OPEN) {
@@ -350,7 +341,6 @@ impl Swarms {
                 against,
                 kind: &u.kind,
                 pin: Some(pin),
-                since,
                 began: &began,
                 cut: &|on, used, unpriced| {
                     self.say_unwritten(self.spent_on(&c.id, on, used, unpriced, "a unit stopped"));

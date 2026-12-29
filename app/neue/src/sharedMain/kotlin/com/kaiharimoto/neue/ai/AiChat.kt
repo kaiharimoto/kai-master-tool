@@ -220,9 +220,8 @@ private fun List<Entry>.joinSteps(): List<Entry> = buildList {
 @Composable
 fun Transcript(ai: AiState, modifier: Modifier = Modifier) {
     val session = ai.session
-    val checks = remember(session, ai.running, ai.prefs.factCheck, ai.prefs.connections) { session?.let(ai::checksShown).orEmpty() }
-    val rows = remember(session?.turns, session?.summarized, session?.summary, checks) {
-        rows(session?.turns.orEmpty(), session?.summarized ?: 0, session?.summary.orEmpty(), session?.carriedFrom != null, checks)
+    val rows = remember(session?.turns, session?.summarized, session?.summary, session?.checks) {
+        rows(session?.turns.orEmpty(), session?.summarized ?: 0, session?.summary.orEmpty(), session?.carriedFrom != null, session?.checks.orEmpty())
     }
     val broke = unansweredHere(ai)
     val list = rememberLazyListState()
@@ -416,8 +415,6 @@ private fun PersonSays(ai: AiState, text: String, images: List<Part.Image>, queu
  */
 @Composable
 internal fun CheckLine(check: FactCheck.Check, against: String = "the card text") {
-    // Nothing to open: no claim was looked at.
-    if (check.notRun) return Label(FactCheck.summary(check), Modifier.padding(top = 4.dp), quiet = true, maxLines = Int.MAX_VALUE)
     var open by remember { mutableStateOf(false) }
     val source = remember { MutableInteractionSource() }
     val wrong = check.wrong.isNotEmpty()

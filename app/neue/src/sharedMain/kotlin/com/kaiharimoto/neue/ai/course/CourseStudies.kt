@@ -1,8 +1,5 @@
 package com.kaiharimoto.neue.ai.course
 
-import com.kaiharimoto.neue.ai.playbookStored
-import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookPaths
-import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookReview
 import kotlinx.coroutines.NonCancellable
 import com.kaiharimoto.mastertool.core.ai.DeckLearning
 import com.kaiharimoto.mastertool.core.ai.crew.StudyClaims
@@ -1649,7 +1646,7 @@ class CourseStudies(private val ai: AiState) {
     }
 
     /**
-     * What the study wrote into the deck's guide and playbook, put before the person: Keep, or Undo all. Offered once. What it wrote is
+     * What the study wrote into the deck's guide, put before the person: Keep, or Undo all. Offered once. What it wrote is
      * its own writes as they were made ([wrote], 1.1.52), less what was taken back since — never the guide against how it
      * was when the study began, which counted every other edit of the days between as the study's. A course begun before
      * keeps that older reading.
@@ -1662,9 +1659,7 @@ class CourseStudies(private val ai: AiState) {
         val now = runCatching { files.readToChange(path) }.getOrElse { return }
         val log = runCatching { files.readToChange(writesPath(course.id)) }.getOrElse { return }
         val changes = if (log != null) {
-            val book = PlaybookPaths.of(course.deckId)
-            val wrote = readWrites(log)
-            listOfNotNull(net(path, wrote, now), PlaybookReview.net(course.deckId, wrote.filter { it.path == book }, ai.playbookStored(course.deckId)))
+            listOfNotNull(net(path, readWrites(log), now))
         } else {
             MemoryReview.diff(before, mapOf(path to now))
         }
@@ -1675,7 +1670,7 @@ class CourseStudies(private val ai: AiState) {
         }
     }
 
-    /** One change the study made to the guide or the playbook of [courseId]'s deck, written down as it was made. */
+    /** One change the study made to [courseId]'s guide, written down as it was made. */
     internal fun wrote(courseId: String, change: MemoryChange) {
         val path = writesPath(courseId)
         val all = readWrites(files.readToChange(path)) + change

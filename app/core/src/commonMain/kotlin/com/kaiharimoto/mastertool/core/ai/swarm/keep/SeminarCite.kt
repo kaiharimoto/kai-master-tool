@@ -65,12 +65,12 @@ object SeminarCite {
             val p = DraftCodec.play(op.after) ?: return@forEach
             val cites = p.sources.mapNotNull { parse(it.ref, it.note) }
             p.sources.filter { it.ref.trim().startsWith(PREFIX) && parse(it.ref, it.note) == null }.forEach {
-                out += KeepGates.Refusal(KeepGates.G11, "${op.id}: “${it.ref.take(60)}” is not a seminar citation (${PREFIX}<id>@mm:ss)", op.id)
+                out += KeepGates.Refusal(KeepGates.G11, "${op.id}: “${it.ref.take(60)}” is not a seminar citation (${PREFIX}<id>@mm:ss)")
             }
-            cites.forEach { c -> refusal(c, seminars(c.seminar))?.let { out += KeepGates.Refusal(KeepGates.G11, "${op.id}: $it", op.id) } }
+            cites.forEach { c -> refusal(c, seminars(c.seminar))?.let { out += KeepGates.Refusal(KeepGates.G11, "${op.id}: $it") } }
             if (draft.unitKind == SEMINAR_READ) {
-                if (cites.isEmpty()) out += KeepGates.Refusal(KeepGates.G11, "${op.id}: a reading of the seminar cites it, with the words it rests on", op.id)
-                if (BrainItems.sourceOf(p) == BrainItems.PERSON) out += KeepGates.Refusal(KeepGates.G11, "${op.id}: Ai's reading of the seminar is Ai's, never the person's own words", op.id)
+                if (cites.isEmpty()) out += KeepGates.Refusal(KeepGates.G11, "${op.id}: a reading of the seminar cites it, with the words it rests on")
+                if (BrainItems.sourceOf(p) == BrainItems.PERSON) out += KeepGates.Refusal(KeepGates.G11, "${op.id}: Ai's reading of the seminar is Ai's, never the person's own words")
             }
         }
         return out

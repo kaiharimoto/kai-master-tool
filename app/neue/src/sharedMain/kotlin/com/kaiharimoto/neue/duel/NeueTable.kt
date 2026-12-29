@@ -1,6 +1,5 @@
 package com.kaiharimoto.neue.duel
 
-import com.kaiharimoto.neue.ai.checksShown
 import com.kaiharimoto.mastertool.core.ai.check.FactCheck
 import com.kaiharimoto.neue.ai.CheckLine
 import androidx.compose.foundation.layout.Box
@@ -61,13 +60,7 @@ internal class NeueTableHost(private val h: NeueHolders) : TableHost {
 internal class NeueTableAi(private val h: NeueHolders) : TableAi {
     override val name: String get() = h.ai.name
     override fun atTable(): Boolean = aiAtTable(h)
-    override fun talk(): AiSession? = h.ai.session?.takeIf { it.mode == AiSession.MODE_DUEL && it.id == h.duel.aiSession }?.let { s ->
-        val now = listOf(s, h.ai.running, h.ai.prefs.factCheck, h.ai.prefs.connections)
-        shown?.takeIf { it.first == now }?.second ?: s.copy(checks = h.ai.checksShown(s)).also { shown = now to it }
-    }
-
-    /** The conversation as it was last told, its checks as they are shown, and what they were worked out from. */
-    private var shown: Pair<List<Any?>, AiSession>? = null
+    override fun talk(): AiSession? = h.ai.session?.takeIf { it.mode == AiSession.MODE_DUEL && it.id == h.duel.aiSession }
     override val running: Boolean get() = h.ai.running
     override val streaming: String get() = h.ai.streaming
     override val reasoning: String get() = h.ai.reasoning
