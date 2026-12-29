@@ -715,4 +715,7 @@ that cannot run is begun at every step (new with it). `campaign-before-cards.pat
 line in each app they pass with. The lead takes both commits as B1414. `neue-runs`
 (183) and six of `neue-pages`' test files (131) pass with them; the lanes, the full suites and Android were not run by me.
 
+B1417 (`dbbd2d5724`, a sync that cannot read what it last agreed ends there): **yes**. `sync-held-at-its-end.patch` beside this note, one commit over
+it, holds each of its files as the sync ends, at two moments: five of the 40 lose an edit or a deletion before the mend, none after it.
+
 Expected: nothing.
