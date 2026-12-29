@@ -7,8 +7,7 @@ use common::ai::{Made, window};
 use common::window::Window;
 use neue_core::ai::evidence::evidence;
 use neue_core::ai::evidence::ledger::{self, Proof, Proven, Status};
-use neue_core::model::card::{Card, CardId};
-use neue_core::search::card_index::CardIndex;
+use neue_core::model::card::CardId;
 use neue_pages::ai::recheck;
 use neue_pages::builder::Form;
 
@@ -112,26 +111,6 @@ fn a_stale_number_is_worked_out_again_on_the_deck_as_it_is() {
     // The guide Ai reads says so, and is not asked again of what is settled.
     let read = recheck::read(&mut w.hands.app, DECK);
     assert!(read[0].starts_with(right) && read[1].contains("the check now says"), "{read:?}");
-}
-
-/// `ChecksBeforeCardsTest.aGuidesNumberIsNotCalledStale`: the deck's first card stands in another printing, which only the cards
-/// can tell.
-#[test]
-fn before_the_cards_are_read_no_number_is_called_stale() {
-    let entry = "A line gets there 50% of the time.";
-    let (mut w, _made) = with(&[proven(entry, Status::Checked, vec![proof("goldfish", "{}", "")])]);
-    let state = &mut w.hands.app.builder;
-    let first = state.cards.by_id(state.deck.main[0]).expect("a card").clone();
-    let other = CardId(900_000_911);
-    let known = CardIndex::build(vec![Card { alternate_ids: vec![other], ..first }]);
-    state.deck.main[0] = other;
-    let print = ledger::fingerprint(&state.deck, Some(&|id: CardId| known.by_id(id)));
-    assert_ne!(print, ledger::fingerprint(&state.deck, Some(&|_: CardId| None)));
-    state.cards = std::sync::Arc::default();
-    let held = [proven(entry, Status::Checked, vec![proof("goldfish", "{}", &print)])];
-    write(&w, &format!("ai/{}", ledger::path(DECK)), &ledger::write(&held).expect("written"));
-    assert_eq!(recheck::read(&mut w.hands.app, DECK), [format!("{entry} [checked by goldfish]")]);
-    assert_eq!(proofs(&w), held);
 }
 
 /// `CodeProofStaleTest.aRecheckNeverRevivesCodeAndTurningItOffStalesIt`.

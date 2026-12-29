@@ -83,18 +83,6 @@ internal fun AiState.checkLastAnswer() {
 }
 
 /**
- * [s]'s checks as they are shown: the ones made, and the word that none was under each answer of a plan's command-line app that
- * would have had one (B1397). The switch says on, so an answer nothing checked is never left to look like one that was.
- */
-internal fun AiState.checksShown(s: AiSession): List<FactCheck.Check> {
-    val table = s.mode == AiSession.MODE_DUEL
-    val on = prefs.connections.firstOrNull { it.id == s.connection }
-    if (!prefs.factCheck || AiState.PHASE < 3 || (s.mode != AiSession.MODE_CHAT && !table) || on == null || !runsAsCli(on)) return s.checks
-    val none = FactCheck.notRun(s.turns, s.checks, running && session?.id == s.id, table)
-    return if (none.isEmpty()) s.checks else s.checks + none
-}
-
-/**
  * The checker run on [reply] (1.0.58; one function since 1.0.99, so Test scores' planted errors test exactly the checker the
  * chat uses): a fresh mind with the look-up tools only, its "ok"s held to what it looked up ([FactCheck.ground]).
  */

@@ -10,7 +10,6 @@ use neue_core::ai::agent_loop::{BackendEvent, ModelBackend, TurnRequest};
 use neue_core::ai::chat::{AiSession, ChatTurn, Part, Role, StopReason, ToolUse, Usage};
 use neue_core::ai::held::{HeldBackend, Standing};
 use neue_core::ai::queued::Queued;
-use neue_core::duel::log::SeatSetup;
 use neue_core::json::{Element, Object};
 use neue_core::stored::generated::AiConnection;
 use neue_pages::pages::duel::duels::Duels;
@@ -98,8 +97,7 @@ impl Connect for Made {
         None
     }
 
-    fn learned(&self, _: &App, dealt: &SeatSetup) -> Learned {
-        let deck = dealt.deck_id.as_deref().unwrap_or_default();
+    fn learned(&self, _: &App, deck: &str, _: &str) -> Learned {
         Learned {
             guide: format!("What is known of {deck}: the lamp goes first."),
             playbook: None,

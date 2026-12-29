@@ -14,7 +14,6 @@ use super::key_tagline::KeyTagline;
 use super::lookups::Stats;
 use super::{book_freshness, book_prose, book_style, guide_pages};
 use crate::ai::report::reader_guide::{self, Line, Role};
-use crate::ai::siding_judge::Sided;
 use crate::ai::style::writing_style::letter_or_digit;
 use crate::ai::{take, tool_spec};
 use crate::json::{Element, Object};
@@ -43,9 +42,6 @@ pub struct Context<'a> {
     pub app_version: &'a str,
     /// All three ordered zones, for the private review queue alone.
     pub review_deck: Option<&'a Deck>,
-    /// What is wrong with a siding plan on the guide's deck, out then in (`siding_judge`, B1391); none where no deck is at hand to
-    /// judge by.
-    pub sided: Option<Sided<'a>>,
 }
 
 /// `BookWriter.Result`: the book as it is now, unchanged when refused, and the words Ai reads back.
@@ -562,7 +558,7 @@ pub(crate) fn write_chapter(book: &GuideBook, chapter: Option<&Element>, ctx: &C
     let at = chapter_at(book, &read.id, &read.title);
     let had = at.and_then(|at| book.chapters.get(at));
     let mut problems = version_guard(&read, ctx);
-    problems.extend(check(&read, ctx, None));
+    problems.extend(check(&read, ctx));
     problems.extend(title_taken(book, &read.title, at));
     // What the chapter it replaces already said twice passes again.
     problems.extend(twice(repeated(&read, had)));
@@ -732,7 +728,7 @@ pub(crate) fn replace_block(
     let (next, words) = guide_pages::replace_block(c, block_id, &block);
     let Some(next) = next else { return refused(book, words) };
     let mut problems = version_guard(&next, ctx);
-    problems.extend(check(&next, ctx, Some(c)));
+    problems.extend(check(&next, ctx));
     if !problems.is_empty() {
         return refused(book, format!("Not kept \u{2014} fix these and replace it again:\n{}", list(&problems)));
     }
@@ -853,9 +849,9 @@ pub(crate) fn add_section(
     fresh.blocks.0 = read.blocks.0.iter().map(|b| b.with_id("")).collect();
     let mut next = c.clone();
     next.sections.insert(at, fresh);
-    let (had_problems, had_dangling) = (check(c, ctx, Some(c)), dangling(book, c)?);
+    let (had_problems, had_dangling) = (check(c, ctx), dangling(book, c)?);
     let mut problems = version_guard(&next, ctx);
-    problems.extend(check(&next, ctx, Some(c)).into_iter().filter(|p| !had_problems.contains(p)));
+    problems.extend(check(&next, ctx).into_iter().filter(|p| !had_problems.contains(p)));
     problems.extend(twice(repeated(&next, Some(c))));
     let lost = dangling(book, &next)?.into_iter().filter(|d| !had_dangling.contains(d)).collect();
     problems.extend(nothing(lost));

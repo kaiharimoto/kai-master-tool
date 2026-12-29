@@ -1,15 +1,14 @@
 //! Webs of decks and siding (`AiWebs`): a web read, built and changed, a deck's plans against it, and its Side Deck across the
 //! field.
 
-use neue_core::ai::card_words;
+use neue_core::ai::card_words::{self, Resolved};
 use neue_core::ai::memory::ai_memory::{self, MemoryDoc, MemoryKind};
-use neue_core::ai::siding_judge;
 use neue_core::ai::tool_spec;
 use neue_core::json::{Element, Object};
 use neue_core::kotlin;
 use neue_core::model::card::CardId;
 use neue_core::search::card_index::CardIndex;
-use neue_core::siding::deck_siding::{DeckSiding, Matchup, SidePlan, Turn};
+use neue_core::siding::deck_siding::{self, DeckSiding, Matchup, SidePlan, Turn};
 use neue_core::siding::side_chooser;
 use neue_core::web::deck_web::{SOURCE_ESTIMATE, SOURCE_HAND, SOURCE_TOPS};
 use neue_core::ydk::deck_exports;
@@ -17,8 +16,7 @@ use neue_core::ydk::deck_qr::Miniz;
 use neue_core::ydk::ydk_codec::YdkDocument;
 
 use super::decks::{follow, open, stored};
-use super::{Answer, Caller, Desk, Group, Reply, files, must};
-use crate::ai::review;
+use super::{Answer, Desk, Group, Reply, files, must};
 use crate::library;
 use crate::pages;
 use crate::prep;
@@ -69,7 +67,7 @@ impl Group for WebTools {
             "set_web_notes" => set_notes(app, i),
             "remove_from_web" => need("web_id").and_then(|web| remove(app, web, need("deck_id")?)),
             "delete_web" => need("web_id").and_then(|id| delete(app, id)),
-            _ => set_plan(app, desk.caller, i),
+            _ => set_plan(app, i),
         };
         Some(said.into())
     }
@@ -430,7 +428,7 @@ fn opponent(app: &mut App, deck: &str, against: &str, siding: &DeckSiding) -> Re
     Ok(Ok(linked.filter(|(m, id)| *id == against || named(&m.name)).map(|(_, id)| id.to_string()).next()))
 }
 
-fn set_plan(app: &mut App, caller: &Caller, i: &Object) -> Said {
+fn set_plan(app: &mut App, i: &Object) -> Said {
     let id = must(i, "deck_id")?;
     let Some(s) = stored(app, id)? else { return Ok(Answer::fail(format!("No deck {id}."))) };
     let against = must(i, "against")?;
@@ -450,23 +448,44 @@ fn set_plan(app: &mut App, caller: &Caller, i: &Object) -> Said {
     let name = name.unwrap_or_else(|| against.to_string());
     let deck = webs::deck_of(app, &s).clone();
     let existing = siding.against(opponent.as_deref(), Some(&name)).cloned();
+    let mut notes = Vec::new();
     let why = tool_spec::string(i, "why").map(String::from);
     let note = why.or_else(|| existing.as_ref().map(|m| m.plan(turn).note.clone())).unwrap_or_default();
+    let mut plan = SidePlan { note, ..SidePlan::default() };
     let cards = &app.builder.cards;
-    // Judged whole before anything is written (B1391): what could be used of a wrong plan was saved over the one that was there.
-    let plan = match siding_judge::judge(&deck, &tool_spec::strings(i, "out"), &tool_spec::strings(i, "in"), cards) {
-        Ok(plan) => SidePlan { note, ..plan },
-        Err(problems) => return Ok(Answer::fail(siding_judge::refusal(&problems))),
-    };
+    for (key, into) in [("out", false), ("in", true)] {
+        for word in tool_spec::strings(i, key) {
+            match card_words::resolve(&word, cards) {
+                Resolved::Unknown { text, .. } => notes.push(format!("No card \u{201c}{text}\u{201d}.")),
+                Resolved::Found { card, count, .. } => {
+                    for _ in 0..count.clamp(1, 3) {
+                        if into && deck_siding::can_in(&deck, &plan, card.id) {
+                            plan = plan.plus_in(card.id, None);
+                        } else if !into && deck_siding::can_out(&deck, &plan, card.id) {
+                            plan = plan.plus_out(card.id, None);
+                        } else if into {
+                            let held = deck_siding::in_of(&deck, card.id);
+                            notes.push(format!("The side deck has {held} {}.", card.name));
+                        } else {
+                            let held = deck_siding::out_of(&deck, card.id);
+                            notes.push(format!("Only {held} {} to take out.", card.name));
+                        }
+                    }
+                }
+            }
+        }
+    }
     let (out, into) = (names(cards, &plan.out), names(cards, &plan.into));
     let counts = (plan.out.len(), plan.into.len());
+    if plan.balance() != 0 {
+        notes.push(format!("In and out differ by {}: the deck's size changes after siding.", plan.balance()));
+    }
     let made = || Matchup { id: webs::new_matchup(), name: name.clone(), deck_id: opponent, ..Matchup::default() };
     let next = siding.with_matchup(existing.unwrap_or_else(made).with_plan(turn, plan));
     webs(app, |w, app| w.save_siding(app, id, &next))?;
-    review::taught(app, caller, |lesson| lesson.sided(format!("{} against {name}", s.entry.name)));
     let going = kotlin::lowercase(turn.title());
     Ok(Answer::ok(
-        format!("{} against {name}, {going}: out {out}; in {into}.", s.entry.name),
+        format!("{} against {name}, {going}: out {out}; in {into}.{}", s.entry.name, noted(&notes)),
         format!("Siding vs {name} ({going}): \u{2212}{} +{}", counts.0, counts.1),
     ))
 }

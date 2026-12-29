@@ -1,6 +1,5 @@
 package com.kaiharimoto.neue.lounge
 
-import com.kaiharimoto.mastertool.core.duel.SeatSetup
 import com.kaiharimoto.mastertool.core.ai.AiSession
 import com.kaiharimoto.mastertool.core.ai.ModelBackend
 import com.kaiharimoto.mastertool.core.ai.Role
@@ -23,7 +22,7 @@ import com.kaiharimoto.neue.ai.closeBackend
 import com.kaiharimoto.neue.ai.guideForPrompt
 import com.kaiharimoto.neue.ai.newBackend
 import com.kaiharimoto.neue.ai.traced
-import com.kaiharimoto.neue.ai.tablePlaybook
+import com.kaiharimoto.neue.ai.playbook
 import com.kaiharimoto.neue.ai.windowOf
 import com.kaiharimoto.neue.duel.DuelMatches
 import com.kaiharimoto.neue.duel.tableGuide
@@ -97,10 +96,10 @@ internal class NeueLoungeAi(private val h: NeueHolders, private val dir: File) :
         return player
     }
 
-    override suspend fun knowledge(library: String, dealt: SeatSetup, tool: String, input: JsonObject): String? =
-        AiLearn(h, h.ai) { dealt }.run(tool, JsonObject(input - "deck_id"), library, { emptyList() })?.content
+    override suspend fun knowledge(library: String, tool: String, input: JsonObject): String? =
+        AiLearn(h, h.ai).run(tool, JsonObject(input - "deck_id"), library, { emptyList() })?.content
 
-    override fun playbook(library: String, dealt: SeatSetup): Playbook? = h.ai.tablePlaybook(library, dealt)
+    override fun playbook(library: String): Playbook? = h.ai.playbook(library)
 
     override fun talker(roomName: String, seatName: String?, strength: String): LoungeTalker {
         val c = h.ai.prefs.connection ?: error("No Ai connection")

@@ -129,7 +129,6 @@ impl Bench {
             stats: &of,
             app_version: &table.version,
             review_deck: None,
-            sided: None,
         })
     }
 }

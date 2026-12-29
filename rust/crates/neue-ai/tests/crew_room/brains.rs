@@ -26,14 +26,10 @@ pub struct Brains {
     pub batches: Mutex<Option<Arc<Made>>>,
     pub measured: Mutex<Vec<String>>,
     pub awake: Mutex<Vec<bool>>,
-    /// Whether the app has yet to read its cards.
-    pub no_cards: Mutex<bool>,
     /// While it is held, a brain is not read.
     pub gate: Mutex<()>,
     /// What another hand does as a playbook is about to be saved, the last of them first.
     pub meanwhile: Mutex<Vec<Box<dyn FnOnce() + Send>>>,
-    /// The same, once a brain was read.
-    pub once_read: Mutex<Option<Box<dyn FnOnce() + Send>>>,
 }
 
 impl Home for Brains {
@@ -47,17 +43,13 @@ impl Home for Brains {
             out.extend(brain_items::guide(&v.guide, &v.ledger));
             out
         };
-        let brain = Brain {
+        Some(Brain {
             book,
             guide: guide.map_or_else(Vec::new, |text| ai_memory::parse(&text).entries),
             ledger: ledger::read(self.files.read(&ledger::path(deck)).as_deref()),
             checks: brain_checks::read(self.files.read(&brain_checks::path(deck)).as_deref()),
             items: Box::new(items),
-        };
-        if let Some(meanwhile) = held(&self.once_read).take() {
-            meanwhile();
-        }
-        Some(brain)
+        })
     }
 
     fn open_print(&self, _: &str) -> String {
@@ -67,10 +59,6 @@ impl Home for Brains {
     fn measure(&self, _: &str, stale: &[Play]) -> Vec<BrainCheck> {
         held(&self.measured).extend(stale.iter().map(|p| p.id.clone()));
         Vec::new()
-    }
-
-    fn has_cards(&self) -> bool {
-        !*held(&self.no_cards)
     }
 
     fn learning(&self, _: &str) -> Option<Learning> {
@@ -108,9 +96,7 @@ impl Brains {
             batches: Mutex::default(),
             measured: Mutex::default(),
             awake: Mutex::default(),
-            no_cards: Mutex::default(),
             gate: Mutex::default(),
-            once_read: Mutex::default(),
             meanwhile: Mutex::default(),
         })
     }

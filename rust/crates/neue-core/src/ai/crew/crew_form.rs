@@ -41,26 +41,6 @@ pub const MAX_EFFECT_CARDS: i32 = 60;
 /// `CrewForm.MAX_DOLLARS`.
 pub const MAX_DOLLARS: f64 = 500.0;
 
-const MINUTES: i32 = 30;
-
-/// `CrewForm.minutesFor(preset, kept)`: the minutes the dialog and the phone begin `preset` on: the ones kept from its last start;
-/// else a night's for Overnight (B1399), half an hour for the others. A half hour kept for Overnight is what the dialog itself had
-/// left there before, not the person's.
-#[must_use]
-pub fn minutes_for(preset: &str, kept: Option<i32>) -> i32 {
-    let night = preset == OVERNIGHT;
-    let own = if night { run_profile::preset(preset, ASK, None, None).budget.minutes } else { MINUTES };
-    kept.filter(|kept| *kept > 0 && !(night && *kept == MINUTES)).unwrap_or(own)
-}
-
-/// `CrewForm.chosen(minutes, from, to, night)`: the minutes in the form once `to` is chosen where `from` was: that preset's own,
-/// unless the person typed others. `night`: the ones kept for Overnight.
-#[must_use]
-pub fn chosen(minutes: &str, from: &str, to: &str, night: Option<i32>) -> String {
-    let own = |preset: &str| minutes_for(preset, night.filter(|_| preset == OVERNIGHT)).to_string();
-    if kotlin::is_blank(minutes) || kotlin::trim(minutes) == own(from) { own(to) } else { minutes.to_string() }
-}
-
 /// `CrewForm.read(f, priced, plan)`: the profile to start.
 ///
 /// # Errors

@@ -207,12 +207,7 @@ impl Swarms {
                 "Not kept: its entries are still in the playbook from before. Undo them there first.".to_string()
             );
         }
-        let cards = self.0.home.cards();
-        if cards.cards().is_empty() {
-            let why = "Not kept: the app is still reading its cards, so the gates cannot run. Try again in a moment.";
-            return Ok(why.to_string());
-        }
-        let Some(gates) = self.gates(&of.draft, &stored, &cards) else {
+        let Some(gates) = self.gates(&of.draft, &stored) else {
             return Ok("Not kept: the deck's brain could not be read whole, so the gates cannot run.".to_string());
         };
         if let Some(first) = gates.first() {

@@ -35,7 +35,6 @@ use neue_core::ai::{operator_words, tool_tiers};
 use neue_core::json::{self, Element, Object};
 
 use neue_core::kotlinx;
-use neue_core::search::card_index::CardIndex;
 use neue_core::stored::generated::AiConnection;
 use neue_host::{Host, builder};
 use neue_kit::fonts::Fonts;
@@ -56,7 +55,6 @@ use quick::quick;
 
 use super::Runs;
 use crate::desk_crews::AtDesk;
-use crate::table_tests::cards;
 use crate::talk;
 
 /// The connection's key, planted: it is in none of what is kept, said or told of the rest.
@@ -383,7 +381,6 @@ fn last_of(body: &str) -> &str {
 }
 
 /// A swarm of two parts, its root answering what is sent last by `says`; one it says nothing to marks both done as it is cued.
-/// It may only look, so it is over once both are marked done (B1399).
 fn parts(says: impl Fn(&str) -> Option<Says> + Send + Sync + 'static) -> (Room, String) {
     let (mut room, _) = Room::new(move |body| {
         let last = last_of(body);
@@ -399,7 +396,7 @@ fn parts(says: impl Fn(&str) -> Option<Says> + Send + Sync + 'static) -> (Room, 
     });
     let profile = RunProfile {
         parts: vec!["Part one".into(), "Part two".into()],
-        ..run_profile::preset(run_profile::LOOK_ONLY, "ask", None, None)
+        ..run_profile::preset(FREE_HAND, "ask", None, None)
     };
     let runs = room.runs.clone();
     let start = begun(move || runs.starts("Write the two parts.", &profile, operator_words::BY));
@@ -1151,9 +1148,6 @@ fn both_windows_have_ai_answer_wherever_there_is_a_folder() {
 fn a_sleep_stopped_before_its_thread_began_asks_nothing() {
     for stopped in [true, false] {
         let (mut room, asked) = Room::new(|_| Says::Words("So."));
-        // No sleep is made while the app has no cards.
-        room.host.app.builder.renew_pool(CardIndex::build(cards()));
-        room.host.dispatch(Input::Tick);
         let entry = |n: i32, title: &str| {
             format!(
                 r#"{{"id":"principle-{n}","kind":"PRINCIPLE","title":"{title}","cards":["Made-up Lantern"],"updatedAt":{n}}}"#

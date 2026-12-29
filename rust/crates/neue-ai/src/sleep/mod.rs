@@ -69,8 +69,6 @@ pub trait Home: Send + Sync {
     /// `AiBrainTools.measure(deck, stale)`: those run again by the app's own checks, their records and nothing written. A
     /// line is never verified by it.
     fn measure(&self, deck: &str, stale: &[Play]) -> Vec<BrainCheck>;
-    /// Whether the app has read its cards: until then its checks find none, and every item reads as stale.
-    fn has_cards(&self) -> bool;
     /// Whether a course study or Fine Tuning works on `deck` now.
     fn learning(&self, deck: &str) -> Option<Learning>;
     /// `AiLearn.save(book)`: the playbook written, and in words beside it, where it still reads as `was`, which `book` was
@@ -127,7 +125,6 @@ impl Sight {
 }
 
 const UNREAD: &str = "This deck's brain could not be read.";
-const NO_CARDS: &str = "The app is still reading its cards, so nothing can be checked by them: try again in a moment.";
 const MOVED: &str = "The deck's brain changed while this was worked out: nothing was written. Try again.";
 const STOPPED: &str = "The sleep was stopped.";
 const NO_CONNECTION: &str = "Set up a connection first.";
@@ -212,9 +209,6 @@ impl Sleep {
     }
 
     fn light_now(&self, deck: &str) -> Result<SleepRecord, String> {
-        if !self.0.home.has_cards() {
-            return Err(NO_CARDS.to_string());
-        }
         let sight = self.sight(deck).ok_or(UNREAD)?;
         let n = self.last(deck).wrapping_add(1);
         // Where the folder could not be listed for a moment, none is seen in it: never written where one stands.
@@ -257,9 +251,6 @@ impl Sleep {
             return Err("Only the latest sleep's changes can be kept or undone: the ones before are folded in.".into());
         }
         let o = record.ops.iter().find(|o| o.n == op).ok_or("That change is not in the sleep.")?;
-        if keep && !self.0.home.has_cards() {
-            return Err(NO_CARDS.to_string());
-        }
         self.written_whole(deck)?;
         let was = self.stores(deck)?;
         let sight = self.sight(deck).ok_or(UNREAD)?;

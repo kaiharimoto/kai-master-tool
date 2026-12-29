@@ -473,7 +473,7 @@ impl Launch for Launches {
     }
 
     fn end(&self) {
-        crate::ends::now(0)
+        std::process::exit(0)
     }
 
     fn keep_running_left(&self) -> bool {

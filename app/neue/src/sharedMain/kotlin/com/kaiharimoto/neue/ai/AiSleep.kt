@@ -82,8 +82,6 @@ private fun AiState.lastSleep(deck: String): Int {
 internal suspend fun AiState.sleepLight(deck: String): Result<SleepRecord> = runCatching { oneJob(deck, awake = false) { lightNow(deck) } }
 
 private suspend fun AiState.lightNow(deck: String): SleepRecord {
-    // Its checks would find no card, and every item read as stale.
-    if (h.builder.index.size == 0) error(AiLearn.NO_CARDS)
     val (view, read) = sleepView(deck) ?: error("This deck's brain could not be read.")
     val n = lastSleep(deck) + 1
     // Where the folder could not be listed for a moment, none is seen in it: never written where one stands.
@@ -120,7 +118,6 @@ internal suspend fun AiState.sleepDecide(deck: String, n: Int, op: Int, keep: Bo
     val record = SleepCodec.record(files.read(SleepPaths.record(deck, n))) ?: error("That sleep is gone.")
     if (n != lastSleep(deck)) error("Only the latest sleep's changes can be kept or undone: the ones before are folded in.")
     val o = record.ops.firstOrNull { it.n == op } ?: error("That change is not in the sleep.")
-    if (keep && h.builder.index.size == 0) error(AiLearn.NO_CARDS)
     val was = brainFiles(deck)
     val (view, read) = sleepView(deck) ?: error("This deck's brain could not be read.")
     val now = System.currentTimeMillis()

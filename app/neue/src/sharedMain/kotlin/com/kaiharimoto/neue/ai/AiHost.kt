@@ -1,6 +1,5 @@
 package com.kaiharimoto.neue.ai
 
-import com.kaiharimoto.mastertool.core.duel.SeatSetup
 import com.kaiharimoto.mastertool.core.ai.operator.OperatorRun
 import com.kaiharimoto.mastertool.core.ai.code.AgentRecipe
 import com.kaiharimoto.mastertool.core.ai.crew.KnowledgeReach
@@ -579,7 +578,7 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
     /** Tournament prep's (1.0.50): the event, the test games, the numbers, the drills. */
     private val prepTools = AiPrep(h)
     private val predictTools = AiPredict(h, ai)
-    private val learn = AiLearn(h, ai) { deck -> aiSeat()?.takeIf { it.deckId == deck } }
+    private val learn = AiLearn(h, ai)
     private val seminarTools = AiSeminarTools(h)
 
     /**
@@ -589,18 +588,13 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
     private fun learningDeck(study: StudyRun?): String? {
         study?.let { return it.deckId }
         if (ai.session?.mode == AiSession.MODE_DUEL) {
-            aiSeat()?.deckId?.let { return it }
+            val g = h.duel.game
+            val seat = if (g?.state?.solo == true) 0 else neue.prefs.duel.aiSeat
+            g?.header?.seats?.getOrNull(seat)?.deckId?.let { return it }
             // Its seat plays no saved deck: the builder's is the person's, whom it plays against (B449).
             if (acrossTheTable) return null
         }
         return state.deckId
-    }
-
-    /** What Ai's seat was dealt at the table its conversation is about; null in any other conversation. */
-    private fun aiSeat(): SeatSetup? {
-        if (ai.session?.mode != AiSession.MODE_DUEL) return null
-        val g = h.duel.game ?: return null
-        return g.header.seats.getOrNull(if (g.state.solo) 0 else neue.prefs.duel.aiSeat)
     }
 
     /** Present's (1.0.71): the outline, the edits, a look at a slide. */

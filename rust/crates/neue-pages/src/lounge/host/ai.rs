@@ -321,13 +321,11 @@ impl LoungeHost {
         if there == Some(false) {
             let across = room.seats.get(1 - at).and_then(|s| s.member.as_deref());
             let library = self.library_of(room, at);
-            let dealt = start.header.seats.get(at).cloned();
-            let named = dealt.as_ref().map(|s| s.name.clone());
+            let named = start.header.seats.get(at).map(|s| s.name.clone());
             let ready = players.player(&SeatOf {
                 seat,
                 name: named.as_deref().unwrap_or_else(|| players.name()),
                 deck: room.seats.get(at).map_or("", |s| s.deck_name.as_str()),
-                dealt: &dealt.unwrap_or_default(),
                 against: across.and_then(|m| self.lounge.member(m)).map(|m| m.nick.as_str()),
                 library: library.as_deref(),
                 strength: &room.ai_strength,

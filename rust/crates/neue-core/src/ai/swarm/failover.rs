@@ -54,55 +54,6 @@ impl Out {
             Self::Refused => "it refused what a unit asks of it",
         }
     }
-
-    /// `lasts`: whether only the person can end it: waiting mends neither a key nor an empty account.
-    #[must_use]
-    pub fn lasts(self) -> bool {
-        matches!(self, Self::Key | Self::Spent)
-    }
-}
-
-/// `Failover.waits(out)`: what a campaign's log says, once a cycle, of units that wait for the connections `out`, by their names.
-#[must_use]
-pub fn waits(out: &[(String, Out)]) -> String {
-    format!("units wait for a connection that is out: {}", each(out))
-}
-
-/// `Failover.nobody(refused, out)`: why a unit is given up: `refused` would not do it, and each other one is `out` until the person
-/// sees to it.
-#[must_use]
-pub fn nobody(refused: &[String], out: &[(String, Out)]) -> String {
-    format!("{NOBODY}. {} refused it; {}", refused.join(" and "), each(out))
-}
-
-/// How a unit's end begins that was given up so.
-const NOBODY: &str = "failed: no connection can do it now";
-
-/// `Failover.gaveUp(why)`: whether a unit that ended with `why` was given up for want of a connection: that says nothing of its
-/// part, though it may have been paid for.
-#[must_use]
-pub fn gave_up(why: &str) -> bool {
-    why.starts_with(NOBODY)
-}
-
-/// `Failover.stands(out)`: whether waiting alone brings none of `out`, every connection a campaign has, back to its work: one of
-/// them needs the person.
-#[must_use]
-pub fn stands(out: &[Out]) -> bool {
-    out.iter().any(|o| o.lasts()) && out.iter().all(|o| o.lasts() || *o == Out::Refused)
-}
-
-/// `Failover.standsNote(campaign, out)`: what the person is told of `campaign` then, once a cycle.
-#[must_use]
-pub fn stands_note(campaign: &str, out: &[(String, Out)]) -> String {
-    let each = each(out);
-    format!(
-        "{campaign} stands still, since no connection can do its work now: {each}. It goes on by itself once one can."
-    )
-}
-
-fn each(out: &[(String, Out)]) -> String {
-    out.iter().map(|(name, why)| format!("{name}, {}", why.words())).collect::<Vec<_>>().join("; ")
 }
 
 /// `Failover.out(waitedMs, spent, keyRefused, person)`.

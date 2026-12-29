@@ -768,8 +768,8 @@ Each is one release on each track (desktop `neue-v*` and APK `v*`, since the wor
 - **Keep or undo each change in the review** (`undoEntry`, `entryWise`).
   - Memory files are undone one entry at a time.
   - A book or a skill is undone whole, as before.
-  - The playbook's `.md` view is never undone, because it is drawn from the playbook's data. Undo all used to revert only
-    that view; since B1396 (1.3.9) it takes the run's own writes back out of the data, an entry at a time.
+  - The playbook's `.md` view is never undone, because it is drawn from the playbook's data. Undo all has always reverted
+    only that view: a gap noted for W.3, where the changeset undoes the data.
 - **The exam baseline** waits for kai after the regional (Dec 7).
 
 **Before W.5 gates anything** (found by wave 1's session, 2026-12-01; not yet fixed):

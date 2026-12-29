@@ -1,13 +1,10 @@
 package com.kaiharimoto.mastertool.core.ai.swarm.keep
 
 import com.kaiharimoto.mastertool.core.ai.playbook.Check
-import com.kaiharimoto.mastertool.core.ai.playbook.MatchupWords
 import com.kaiharimoto.mastertool.core.ai.playbook.Play
 import com.kaiharimoto.mastertool.core.ai.playbook.Source
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNotNull
-import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class KeepGatesTest {
@@ -143,52 +140,5 @@ class KeepGatesTest {
         assertTrue(KeepGates.G9 in gates(Fx.draft(DraftCodec.add(q), outside = listOf("web_fetch https://example.com"))))
         val r = Fx.line(body = "See https://example.com for the line.")
         assertTrue(KeepGates.G9 !in gates(Fx.draft(DraftCodec.add(r), outside = listOf("web_fetch https://example.com"))))
-    }
-
-    private fun matchup(body: String, source: String = "replay 7, game 2", cards: List<String> = listOf("Lantern Fox")) =
-        Play("matchup-9", Play.Kind.MATCHUP, "Against Marsh", body, cards = cards, against = "Marsh", sources = listOf(Source(source)))
-
-    /** B1391, B1393: a matchup that sided out what the deck does not play, or that rested on nothing, passed all eleven gates. */
-    @Test
-    fun aMatchupsSidingAndItsSourceAreJudged() {
-        val c = Fx.context.copy(matchups = MatchupWords.Held({ out, _ -> if ("3 Elsewhere" in out) listOf("Elsewhere is not in the deck") else emptyList() }, listOf("Lantern Fox")) { it == "Lantern Fox" })
-        fun of(p: Play) = gates(Fx.draft(DraftCodec.add(p), runs = false), c)
-        assertEquals(emptySet(), of(matchup("Out: 1 Lantern Fox\nIn: 1 Marsh Bell")))
-        assertEquals(setOf(KeepGates.G12), of(matchup("Out: 3 Elsewhere\nIn: 3 Marsh Bell")))
-        assertEquals(setOf(KeepGates.G12), of(matchup("Side out Lantern Fox.")))
-        assertEquals(setOf(KeepGates.G13), of(matchup("They open slow.", source = "general knowledge")))
-        assertEquals(setOf(KeepGates.G13), of(matchup("They open slow.", cards = listOf("Marsh Nobody"))))
-    }
-
-    /** B1394: five lines that passed were thrown away with the one that failed. */
-    @Test
-    fun anEntryThatFailsIsRefusedAloneAndTheOthersGoOn() {
-        val ops = (1..6).map { DraftCodec.add(Fx.line("line-${it + 8}", title = "Line $it")) }
-        val whole = Fx.draft(*ops.toTypedArray()).let { d -> d.copy(runs = d.runs.map { if (it.key == "line-11") it.copy(ok = false) else it }) }
-        val refusals = KeepGates.judge(whole, Fx.context)
-        assertEquals(listOf("line-11"), refusals.map { it.op })
-        val (refused, rest) = assertNotNull(KeepGates.apart(whole, refusals))
-        assertEquals("d1-refused", refused.id)
-        assertEquals(listOf("line-11"), refused.ops.map { it.id })
-        assertEquals(listOf("line-11"), refused.runs.map { it.key })
-        assertEquals(whole.id, rest.id)
-        assertEquals(ops.filter { it.id != "line-11" }, rest.ops)
-        assertEquals(emptyList(), KeepGates.judge(rest, Fx.context), "judged again, and clean")
-        assertEquals(refusals, KeepGates.judge(refused, Fx.context), "and the refused part is refused still, by the same gate")
-        // One of the whole stays whole, and so does one with nothing left.
-        assertNull(KeepGates.apart(whole, refusals + KeepGates.Refusal(KeepGates.G3, "its task was shown a held-out replay")))
-        assertNull(KeepGates.apart(refused, refusals))
-    }
-
-    /** What the brain as a whole says of an entry is that entry's too. */
-    @Test
-    fun aSetDiffThatNamesAnEntryIsOfThatEntryAlone() {
-        val kept = Fx.line("line-1").copy(check = Check(Check.ENGINE, 5))
-        val c = Fx.context.copy(stored = Fx.book(kept))
-        val edit = DraftCodec.edit(kept, kept.copy(title = "Other", endBoard = "Another board", check = null))
-        val add = DraftCodec.add(Fx.line())
-        val refusals = KeepGates.judge(Fx.draft(edit, add), c)
-        assertEquals(setOf(KeepGates.G5), refusals.map { it.gate }.toSet(), "$refusals")
-        assertEquals(listOf(add), assertNotNull(KeepGates.apart(Fx.draft(edit, add), refusals)).second.ops)
     }
 }

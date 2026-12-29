@@ -315,7 +315,6 @@ object MemoryToolScenes {
             call("reader_guide", "action" to "write_chapter", "chapter" to chapterOf("Lantern Warden is in 50.6% of opening hands, and three eighths is 37.5%.")),
             call("reader_guide", "action" to "write_chapter", "chapter" to chapterOf("Lantern Warden wins 81.2% of games.")),
             call("reader_guide", "action" to "write_chapter", "chapter" to "not a chapter"),
-            sided("Snare of Echoes", "Snare of Echoes"), sided("Snare of Echoes"),
             call("reader_guide", "action" to "set_front", "card_aliases" to input("Warden" to "Lantern Warden")),
             call("reader_guide", "action" to "set_front", "writing_style" to "Plain and short."),
             call("reader_guide", "action" to "set_front", "home" to input("enabled" to true, "artwork" to "none")),
@@ -354,11 +353,6 @@ object MemoryToolScenes {
             call("reader_guide", "action" to "outline", by = by), call("reader_guide", "action" to "read_chapter", "id" to "opens", by = by), call("reader_guide", "action" to "review_queue", by = by),
         ),
     )
-
-    /** A chapter of one matchup, a card out and [into] in (B1391). */
-    private fun sided(vararg into: String) = call("reader_guide", "action" to "write_chapter", "chapter" to input(
-        "title" to "Sided", "sections" to listOf(input("title" to "Embers", "blocks" to listOf(input("type" to "ledger", "side" to input("matchup" to "Embers", "sideOut" to listOf("Ash of Lanterns"), "sideIn" to into.toList(), "plan" to "Slow them."))))),
-    ))
 
     private fun unread(name: String, files: Map<String, String>) = Scene(name, decks, "deck-lanterns", session = chat(), files = files, calls = listOf(call("reader_guide", "action" to "outline"), call("reader_guide", "action" to "suggestions"), call("reader_guide", "action" to "write_chapter", "chapter" to chapter)))
 

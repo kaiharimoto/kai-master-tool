@@ -1,6 +1,5 @@
 package com.kaiharimoto.neue.ai
 
-import com.kaiharimoto.mastertool.core.ai.SidingJudge
 import com.kaiharimoto.mastertool.core.ai.swarm.Campaign
 import com.kaiharimoto.mastertool.core.ai.ChatTurn
 import com.kaiharimoto.neue.ai.crew.BookWrite
@@ -420,7 +419,6 @@ internal class AiMemoryTools(private val h: NeueHolders, private val ai: AiState
             stats = { n -> AiDocs.stats(state.index.byName(n), state.limits) },
             appVersion = com.kaiharimoto.neue.platform.Platform.version,
             reviewDeck = deck,
-            sided = { out, into -> SidingJudge.judge(deck, out, into, state.index).problems },
         )
         // One path for every call (ReaderGuideTool): a chapter's numbers held to the facts, the conversation's checks and the
         // notes on the deck, then the action; a scripted model in the tests takes the same one.

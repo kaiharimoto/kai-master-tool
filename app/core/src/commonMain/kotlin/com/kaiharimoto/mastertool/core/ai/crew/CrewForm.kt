@@ -38,22 +38,6 @@ object CrewForm {
     val OFFERED = listOf(RunProfile.LOOK_ONLY, RunProfile.STUDY, RunProfile.FREE_HAND, RunProfile.OVERNIGHT)
 
     /**
-     * The minutes the dialog and the phone begin [preset] on: the ones [kept] from its last start; else a night's for Overnight
-     * (B1399), half an hour for the others. A half hour kept for Overnight is what the dialog itself had left there before, not
-     * the person's.
-     */
-    fun minutesFor(preset: String, kept: Int? = null): Int {
-        val night = preset == RunProfile.OVERNIGHT
-        return kept?.takeIf { it > 0 && !(night && it == MINUTES) } ?: if (night) RunProfile.preset(preset).budget.minutes else MINUTES
-    }
-
-    /** The minutes in the form once [to] is chosen where [from] was: that preset's own, unless the person typed others. [night]: the ones kept for Overnight. */
-    fun chosen(minutes: String, from: String, to: String, night: Int? = null): String {
-        fun own(preset: String) = minutesFor(preset, night.takeIf { preset == RunProfile.OVERNIGHT }).toString()
-        return if (minutes.isBlank() || minutes.trim() == own(from)) own(to) else minutes
-    }
-
-    /**
      * [priced]: the connection's calls can be priced at list prices. [plan]: the connection is a plan's command-line app.
      */
     fun read(f: Fields, priced: Boolean, plan: Boolean): Read {
@@ -96,7 +80,6 @@ object CrewForm {
         )
     }
 
-    private const val MINUTES = 30
     const val MAX_MINUTES = 24 * 60
     const val MAX_EFFECT_CARDS = 60
     const val MAX_DOLLARS = 500.0

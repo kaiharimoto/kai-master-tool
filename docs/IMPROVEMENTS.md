@@ -1027,7 +1027,7 @@ word on why, never deleted.
   all, and nobody is told. A swarm doesn't keep the computer awake either; a Heavy Swarm campaign can.
 - **Change**: a run on *Overnight* is taken up whole after a restart, whichever conversation is open, and says so. The start dialog gets the switch a
   campaign's card has, *Keep this computer awake*. A night of reading alone, which ends at the fourth answer today, goes on while what is read is new.
-- **Size**: M. **Release**: after the switch, in the Rust app, and kai said yes to the whole of it (29 December).
+- **Size**: M. **Release**: after the switch, in the Rust app, on kai's word.
 
 ## Done
 

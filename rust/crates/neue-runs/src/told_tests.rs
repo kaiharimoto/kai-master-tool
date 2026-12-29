@@ -8,7 +8,6 @@ use neue_core::ai::chat::{AiSession, MODE_TUNE, MODE_WRITE};
 use neue_core::ai::evidence::ledger::{self, Proof, Proven, Status};
 use neue_core::kotlinx;
 use neue_core::model::deck::Deck;
-use neue_core::search::card_index::CardIndex;
 use neue_core::stored::generated::AiConnection;
 use neue_pages::ai::{AiState, hands};
 use neue_pages::desk::Input;
@@ -16,7 +15,6 @@ use neue_pages::tools::Host as Tools;
 use neue_store::decks;
 
 use crate::crews::tests::{Room, Says};
-use crate::table_tests::cards;
 use crate::tools_tests::told;
 
 const LAMPS: &str = "Hang three before anything.";
@@ -198,7 +196,6 @@ fn a_stale_proof_is_marked_and_the_mark_kept() {
         note: String::new(),
     };
     put(&room, "ai/evidence/lamps.json", &ledger::write(&[proven]).expect("written"));
-    room.host.app.builder.renew_pool(CardIndex::build(cards()));
     open(&mut room, "lamps");
     let told = says(&mut room, &asked, "One");
     let kept = room.root.read("ai/evidence/lamps.json").expect("kept");

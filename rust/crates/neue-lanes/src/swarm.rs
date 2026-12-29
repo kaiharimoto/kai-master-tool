@@ -235,9 +235,7 @@ fn recheck(input: &Value) -> Value {
 }
 
 fn campaign_constants() -> Value {
-    let all = [Out::Limit, Out::Spent, Out::Key, Out::Person, Out::Refused];
-    let stands = all.iter().flat_map(|a| all.iter().map(|b| json!(failover::stands(&[*a, *b]).to_string())));
-    let words = json!([
+    json!([
         kinds::MADE,
         kinds::CYCLE_BEGAN,
         kinds::BOARD,
@@ -270,23 +268,7 @@ fn campaign_constants() -> Value {
         Out::Key.words(),
         Out::Person.words(),
         Out::Refused.words(),
-        lasts(Out::Limit),
-        lasts(Out::Spent),
-        lasts(Out::Key),
-        lasts(Out::Person),
-        lasts(Out::Refused),
-        failover::waits(&[("Tin".into(), Out::Limit), ("Zinc".into(), Out::Key)]),
-        failover::nobody(&["Tin".into(), "Lead".into()], &[("Zinc".into(), Out::Spent)]),
-        format!("{} {}", failover::gave_up(&failover::nobody(&[], &[])), failover::gave_up("failed: made up")),
-        failover::stands_note("Lanterns", &[("Tin".into(), Out::Refused), ("Zinc".into(), Out::Key)]),
-    ]);
-    let Value::Array(mut words) = words else { return words };
-    words.extend(stands);
-    Value::Array(words)
-}
-
-fn lasts(out: Out) -> String {
-    out.lasts().to_string()
+    ])
 }
 
 fn swarm_campaign_values() -> Value {

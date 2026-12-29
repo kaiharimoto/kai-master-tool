@@ -279,14 +279,8 @@ impl Tools {
         if !for_review::full(held) {
             return String::new();
         }
-        for_review::words(Self::state_of(files, at), held)
-    }
-
-    /// `stateOf(d)`: whether the campaign in folder `at` runs, is paused or was stopped: its log says (B1399); its file says only
-    /// how it was made.
-    pub(super) fn state_of(files: &Files, at: &str) -> &'static str {
         let log = campaign_log::read(files.text(&format!("{at}/log.jsonl")).as_deref());
-        campaign_log::fold(&log, &|_| String::new()).state
+        for_review::words(campaign_log::fold(&log, &|_| String::new()).state, held)
     }
 
     /// `toldOf(d)`: the same, as a campaign's line ends with it.
@@ -314,7 +308,7 @@ impl Tools {
             let c = campaign::read(files.text(&f.rel).as_deref());
             let named = c.as_ref().map(|c| c.name.as_str()).filter(|n| !kotlin::is_blank(n)).unwrap_or("(unnamed)");
             let deck = c.as_ref().map_or("?", |c| c.deck.as_str());
-            let state = if c.is_some() { Self::state_of(files, &d.rel) } else { "unreadable" };
+            let state = c.as_ref().map_or("unreadable", |c| c.state.as_str());
             let (touched, told) = (self.when(d.changed), Self::told_of(files, &d.rel));
             format!("- {} \u{b7} {named} \u{b7} deck {deck} \u{b7} {state} \u{b7} touched {touched}{told}\n", d.name())
         };
@@ -396,7 +390,7 @@ impl Tools {
             "Campaign {id} ({at}/): {} \u{b7} deck {} \u{b7} {} \u{b7} made {} \u{b7} desk {}{}\n",
             or(c.as_ref().map(|c| &c.name), "(unreadable)"),
             or(c.as_ref().map(|c| &c.deck), "?"),
-            if c.is_some() { Self::state_of(files, &at) } else { "?" },
+            or(c.as_ref().map(|c| &c.state), "?"),
             self.when(c.as_ref().map_or(0, |c| c.made)),
             or(c.as_ref().map(|c| &c.desk), "?"),
             Self::told_of(files, &at)

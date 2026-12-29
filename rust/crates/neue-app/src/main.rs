@@ -11,7 +11,6 @@
 
 mod beside;
 mod crashes;
-mod ends;
 mod icon;
 mod keys;
 mod last_resort;
@@ -1324,14 +1323,7 @@ fn as_it_starts() {
     launch::program();
 }
 
-fn main() {
-    // Nothing of the app is left to let go of here.
-    let ended = run();
-    ends::now(u8::from(ended != std::process::ExitCode::SUCCESS));
-}
-
-/// The app from its start to its close, and how it ended.
-fn run() -> std::process::ExitCode {
+fn main() -> std::process::ExitCode {
     // A file's name may hold what is no letter at all, and `args` would end the program over it.
     let args: Vec<String> = std::env::args_os().skip(1).map(|word| word.to_string_lossy().into_owned()).collect();
     // §3's check on a copy of a data folder (`docs/rust/R2.md`), carried by the installed preview so kai can run it
@@ -1679,7 +1671,7 @@ mod tests {
     /// Before the folder is held, the first start's copy, the log and the window.
     #[test]
     fn the_library_is_asked_before_anything_is_written() {
-        let main = own().split("\nfn run() ").nth(1).expect("it starts");
+        let main = own().split("\nfn main() ").nth(1).expect("it starts");
         let at = |line: &str| main.find(line).unwrap_or_else(|| panic!("{line}"));
         let asked = at("over_no_library(root, &mut early)");
         for later in [

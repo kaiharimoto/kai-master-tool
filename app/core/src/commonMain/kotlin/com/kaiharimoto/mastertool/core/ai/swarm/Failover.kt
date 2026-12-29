@@ -21,33 +21,8 @@ object Failover {
         SPENT("its budget reads spent"),
         KEY("its key was refused"),
         PERSON("you moved the order"),
-        REFUSED("it refused what a unit asks of it");
-
-        /** Whether only the person can end it: waiting mends neither a key nor an empty account. */
-        val lasts: Boolean get() = this == KEY || this == SPENT
+        REFUSED("it refused what a unit asks of it"),
     }
-
-    /** What a campaign's log says, once a cycle, of units that wait for the connections [out], by their names. */
-    fun waits(out: List<Pair<String, Out>>): String = "units wait for a connection that is out: " + each(out)
-
-    /** Why a unit is given up: [refused] would not do it, and each other one is [out] until the person sees to it. */
-    fun nobody(refused: List<String>, out: List<Pair<String, Out>>): String =
-        "$NOBODY. ${refused.joinToString(" and ")} refused it; " + each(out)
-
-    /** How a unit's end begins that was given up so. */
-    private const val NOBODY = "failed: no connection can do it now"
-
-    /** Whether a unit that ended with [why] was given up for want of a connection: that says nothing of its part, though it may have been paid for. */
-    fun gaveUp(why: String): Boolean = why.startsWith(NOBODY)
-
-    /** Whether waiting alone brings none of [out], every connection a campaign has, back to its work: one of them needs the person. */
-    fun stands(out: List<Out>): Boolean = out.any { it.lasts } && out.all { it.lasts || it == Out.REFUSED }
-
-    /** What the person is told of [campaign] then, once a cycle. */
-    fun standsNote(campaign: String, out: List<Pair<String, Out>>): String =
-        "$campaign stands still, since no connection can do its work now: ${each(out)}. It goes on by itself once one can."
-
-    private fun each(out: List<Pair<String, Out>>) = out.joinToString("; ") { (name, why) -> "$name, ${why.words}" }
 
     /** Whether a connection that has waited [waitedMs] on a limit, or whose budget or key failed, is out — and why. */
     fun out(waitedMs: Long, spent: Boolean, keyRefused: Boolean, person: Boolean = false): Out? = when {

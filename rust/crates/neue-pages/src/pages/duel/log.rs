@@ -96,7 +96,7 @@ pub(super) struct Kept {
 
 /// Ai's lines as they were read: of which conversation, on which table, by which seat's eyes, and whether with its thinking.
 struct Talked {
-    of: (u64, u64, i32, bool, usize),
+    of: (u64, u64, i32, bool),
     redactor: Redactor,
     said: Vec<(i64, Said)>,
 }
@@ -349,11 +349,10 @@ fn talked<'a>(v: &View<'_>, ai: &AiState, kept: &'a mut Option<Talked>) -> Optio
     let game = v.duels.game.as_ref()?;
     let prefs = &v.app.settings().duel;
     let seat = if game.state.solo { 0 } else { prefs.ai_seat };
-    let ai_prefs = &v.app.settings().ai;
-    let of = (ai.version(), v.duels.turn(), seat, prefs.ai_thinking, ai.not_checked(ai_prefs).len());
+    let of = (ai.version(), v.duels.turn(), seat, prefs.ai_thinking);
     if kept.as_ref().is_none_or(|kept| kept.of != of) {
         let redactor = secrets::redactor(&game.state, 1 - seat, seat, &v.duels.pool(v.app));
-        let said = ais::lines(ai, ai_prefs, prefs.ai_thinking, &|words| redactor.redact(words));
+        let said = ais::lines(ai, prefs.ai_thinking, &|words| redactor.redact(words));
         *kept = Some(Talked { of, redactor, said });
     }
     kept.as_ref()

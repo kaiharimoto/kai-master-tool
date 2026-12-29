@@ -1045,11 +1045,8 @@ fn stop_is_for_good_and_what_it_wrote_is_reviewed() {
         let c = course(&mut w);
         assert_eq!((c.state, c.note.is_empty()), (CourseState::Blocked, false));
         let review = w.hands.app.with(|host: &mut Host, _| host.talk.review.lock().unwrap().clone());
-        let root = w.hands.app.folder.clone().unwrap();
-        let guide = root.read("ai/guides/lantern-deck.md").is_ok();
-        // Its playbook is written before its guide, and is reviewed as well (B1396).
-        let playbook = root.read("ai/playbooks/lantern-deck.json").is_ok();
-        assert_eq!(review.is_some(), guide || playbook, "stopped at {at}");
+        let guide = w.hands.app.folder.clone().unwrap().read("ai/guides/lantern-deck.md").is_ok();
+        assert_eq!(review.is_some(), guide, "stopped at {at}");
         wrote |= guide;
         let steps = played.0.seen.lock().unwrap().log.len();
         studies(&mut w, Studies::reopen);

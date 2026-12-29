@@ -120,11 +120,6 @@ object WebToolScenes {
                 call("set_siding_plan", "deck_id" to "deck-lanterns", "against" to "deck-field", "turn" to "second", "why" to "Slower.", "out" to listOf("3 Quiet Harbour", "zzzz"), "in" to listOf("3 Snare of Echoes", "yyyy")),
                 call("set_siding_plan", "deck_id" to "deck-lanterns", "against" to "deck-tide", "turn" to "first", "out" to listOf("Lantern Warden"), "in" to listOf("Tidecaller Nix")),
                 call("set_siding_plan", "deck_id" to "deck-lanterns", "against" to "Somebody's Golems", "turn" to "first"),
-                // One that cannot be played is refused whole, and the plan that was there stays (B1391).
-                call("set_siding_plan", "deck_id" to "deck-lanterns", "against" to "deck-field", "turn" to "second", "why" to "Slower.", "out" to listOf("2 Ash of Lanterns"), "in" to listOf("2 Snare of Echoes")),
-                call("set_siding_plan", "deck_id" to "deck-lanterns", "against" to "deck-field", "turn" to "second", "out" to listOf("Ash of Lanterns"), "in" to listOf("2 Snare of Echoes")),
-                call("set_siding_plan", "deck_id" to "deck-lanterns", "against" to "deck-field", "turn" to "second", "out" to listOf("4 Ash of Lanterns"), "in" to listOf("3 Snare of Echoes", "Star Pike")),
-                call("set_siding_plan", "deck_id" to "deck-lanterns", "against" to "deck-field", "turn" to "second", "out" to listOf("Star Pike"), "in" to listOf("Tidecaller Nix")),
                 call("set_siding_plan", "deck_id" to "deck-spare", "against" to "Anything", "turn" to "third", "out" to listOf("Lantern Keeper")),
                 call("get_siding", "deck_id" to "deck-lanterns"),
                 call("get_siding", "deck_id" to "deck-spare"),

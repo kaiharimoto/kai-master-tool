@@ -1,6 +1,5 @@
 //! `core/ai/swarm/keep/KeepGates.kt`: the code gates before the advisor, each a pure function of the draft and the stores. A
-//! refusal is final for that draft: the advisor never sees it, and no model's words lift it. An entry that fails alone is
-//! refused alone, in a draft of its own ([`apart`]).
+//! refusal is final for that draft: the advisor never sees it, and no model's words lift it.
 //!
 //! Parity lane: `swarm-keep`.
 
@@ -11,7 +10,6 @@ use crate::ai::brain::brain_items::{BrainState, PERSON, said_by_person, source_o
 use crate::ai::brain::sleep::sleep::{BrainView, Probes, rev};
 use crate::ai::brain::sleep::sleep_gate::{self, Reads};
 use crate::ai::evidence::evidence::{self, Source, Verdict};
-use crate::ai::playbook::matchup_words::{self, Held};
 use crate::ai::playbook::playbook::{Confidence, Play, Playbook};
 use crate::ai::playbook::playbook_edits;
 use crate::ai::providers::providers::{self, Wire};
@@ -40,12 +38,6 @@ pub const G9: &str = "G9 Shape";
 pub const G10: &str = "G10 Checked";
 /// `KeepGates.G11`: a seminar not found where it is cited.
 pub const G11: &str = "G11 Cited";
-/// `KeepGates.G12`: siding the deck cannot play.
-pub const G12: &str = "G12 Siding";
-/// `KeepGates.G13`: an opponent known from nothing that was read.
-pub const G13: &str = "G13 Grounded";
-/// `KeepGates.REFUSED_PART`: what the refused part of a draft is called after it.
-const REFUSED_PART: &str = "-refused";
 
 /// `KeepGates.Refusal`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -54,20 +46,6 @@ pub struct Refusal {
     pub gate: &'static str,
     /// Why.
     pub words: String,
-    /// The one entry it is about; none where it is of the draft as a whole.
-    pub op: Option<String>,
-}
-
-impl Refusal {
-    /// Of the draft as a whole.
-    fn whole(gate: &'static str, words: impl Into<String>) -> Self {
-        Refusal { gate, words: words.into(), op: None }
-    }
-
-    /// Of the entry called `op`.
-    pub(super) fn of(gate: &'static str, op: &str, words: impl Into<String>) -> Self {
-        Refusal { gate, words: words.into(), op: Some(op.to_string()) }
-    }
 }
 
 impl std::fmt::Display for Refusal {
@@ -104,8 +82,6 @@ pub struct Context<'a> {
     pub seminars: &'a dyn Fn(&str) -> Option<&'a Seminar>,
     /// The deck's brain: the desk always gives it.
     pub brain: Option<Brain<'a>>,
-    /// What a matchup's words are held to: the desk always gives it.
-    pub matchups: Option<Held<'a>>,
 }
 
 /// `KeepGates.judge(draft, c)`: every gate's refusals; none, and it passes to the advisor.
@@ -115,21 +91,21 @@ pub fn judge(draft: &Draft, c: &Context<'_>) -> Vec<Refusal> {
     let read: Option<Vec<(&DraftOp, Play)>> =
         draft.ops.iter().map(|op| play(Some(&op.after)).map(|p| (op, p))).collect();
     let Some(ops) = read.filter(|ops| !ops.is_empty()) else {
-        return vec![Refusal::whole(G4, "the draft holds nothing that can be read as an entry")];
+        return vec![Refusal { gate: G4, words: "the draft holds nothing that can be read as an entry".to_string() }];
     };
     // A draft outside the campaign's scope is read no further.
     if let Some(words) = scope(draft, c) {
-        return vec![Refusal::whole(G8, words)];
+        return vec![Refusal { gate: G8, words }];
     }
     let mut out = Vec::new();
     let mut each = |gate: &'static str, why: &dyn Fn(&DraftOp, &Play) -> Option<String>| {
-        out.extend(ops.iter().filter_map(|(op, p)| Some(Refusal::of(gate, &op.id, why(op, p)?))));
+        out.extend(ops.iter().filter_map(|(op, p)| why(op, p)).map(|words| Refusal { gate, words }));
     };
     each(G1, &|op, p| number(draft, c, op, p));
     each(G2, &state);
     out.extend(held_out(draft, c, &ops));
     let mut each = |gate: &'static str, why: &dyn Fn(&DraftOp, &Play) -> Option<String>| {
-        out.extend(ops.iter().filter_map(|(op, p)| Some(Refusal::of(gate, &op.id, why(op, p)?))));
+        out.extend(ops.iter().filter_map(|(op, p)| why(op, p)).map(|words| Refusal { gate, words }));
     };
     each(G4, &|op, p| playbook_edits::refusal(p, true).map(|why| format!("{}: {why}", op.id)));
     each(G7, &|op, _| moved(c, op));
@@ -137,57 +113,20 @@ pub fn judge(draft: &Draft, c: &Context<'_>) -> Vec<Refusal> {
         // Only what the host recorded as read outside declares an address: a draft's own references are a model's.
         out.extend(ops.iter().flat_map(|(op, p)| {
             let signs = injection_signs::find(&shape_text(p), &draft.outside);
-            signs.into_iter().map(|s| Refusal::of(G9, &op.id, format!("{}: {s}", op.id)))
+            signs.into_iter().map(|s| Refusal { gate: G9, words: format!("{}: {s}", op.id) })
         }));
     }
     let mut each = |gate: &'static str, why: &dyn Fn(&DraftOp, &Play) -> Option<String>| {
-        out.extend(ops.iter().filter_map(|(op, p)| Some(Refusal::of(gate, &op.id, why(op, p)?))));
+        out.extend(ops.iter().filter_map(|(op, p)| why(op, p)).map(|words| Refusal { gate, words }));
     };
     each(G10, &|op, p| unchecked(draft, op, p));
     each(G6, &|op, p| persons(c, op, p));
     out.extend(seminar_cite::judge(draft, c.seminars));
-    if let Some(held) = &c.matchups {
-        out.extend(ops.iter().flat_map(|(op, p)| matchup(held, op, p)));
-    }
     // The store before and after: only where every op could be placed.
     if !out.iter().any(|r| r.gate == G7) {
         out.extend(set_diff(draft, c));
     }
     out
-}
-
-/// A plan the deck can play, and what an opponent plays resting on something read.
-fn matchup(held: &Held<'_>, op: &DraftOp, p: &Play) -> Vec<Refusal> {
-    if !matchup_words::changed(play(op.before.as_deref()).as_ref(), p) {
-        return Vec::new();
-    }
-    let said = [
-        (G12, matchup_words::missided(p, held)),
-        (G13, matchup_words::unnamed(p, held)),
-        (G13, matchup_words::unsourced(p)),
-    ];
-    let of = |(gate, why): (_, Option<String>)| Some(Refusal::of(gate, &op.id, format!("{}: {}", op.id, why?)));
-    said.into_iter().filter_map(of).collect()
-}
-
-/// `KeepGates.apart(draft, refusals)`: the entries the refusals are about in a draft of their own, and the rest under its id
-/// (B1394). None where a refusal is of the whole, or nothing would be left. The refused draft is settled as any refused one is and
-/// no advisor sees it; the rest goes through every gate again.
-#[must_use]
-pub fn apart(draft: &Draft, refusals: &[Refusal]) -> Option<(Draft, Draft)> {
-    let bad: Vec<&str> = refusals.iter().map(|r| r.op.as_deref()).collect::<Option<_>>()?;
-    let (out, stays): (Vec<DraftOp>, Vec<DraftOp>) =
-        draft.ops.iter().cloned().partition(|op| bad.contains(&op.id.as_str()));
-    if out.is_empty() || stays.is_empty() {
-        return None;
-    }
-    let of = |id: String, ops: Vec<DraftOp>| {
-        let kind =
-            ops.iter().find_map(|op| play(Some(&op.after))).map_or_else(String::new, |p| p.kind.word().to_string());
-        let runs = draft.runs.iter().filter(|r| ops.iter().any(|op| op.id == r.key)).cloned().collect();
-        Draft { id, ops, kind, runs, ..draft.clone() }
-    };
-    Some((of(format!("{}{REFUSED_PART}", draft.id), out), of(draft.id.clone(), stays)))
 }
 
 /// `KeepGates.text(p)`: the words a number may hide in.
@@ -253,22 +192,20 @@ fn state(op: &DraftOp, p: &Play) -> Option<String> {
 
 fn held_out(draft: &Draft, c: &Context<'_>, ops: &[(&DraftOp, Play)]) -> Vec<Refusal> {
     let mut out = Vec::new();
-    let mut refuse = |words: String, op: Option<&str>| {
-        out.push(Refusal { gate: G3, words, op: op.map(String::from) });
-    };
+    let mut refuse = |words: String| out.push(Refusal { gate: G3, words });
     let writer = providers::by_id(Some(&draft.writer.provider));
     if draft.blind && writer.is_some_and(|p| p.wire == Wire::CodexCli) {
-        refuse("blind work written on Codex, which can read the held-out answers on this computer".to_string(), None);
+        refuse("blind work written on Codex, which can read the held-out answers on this computer".to_string());
     }
     if let Some(shown) = draft.read.iter().find(|r| (c.held_out)(r)) {
-        refuse(format!("its task was shown {shown}, which is held out"), None);
+        refuse(format!("its task was shown {shown}, which is held out"));
     }
     for (op, p) in ops {
         let notes: Vec<&str> = p.sources.iter().map(|s| s.note.as_str()).collect();
         let named = URL.find_all(&format!("{} {}", text(p), notes.join(" ")));
         let refs = p.sources.iter().map(|s| s.ref_.clone()).chain(named.iter().map(|f| f.value().to_string()));
         if let Some(held) = refs.into_iter().find(|r| (c.held_out)(r)) {
-            refuse(format!("{} names {}, which is held out", op.id, take(&held, 80)), Some(&op.id));
+            refuse(format!("{} names {}, which is held out", op.id, take(&held, 80)));
         }
     }
     out
@@ -315,11 +252,10 @@ pub fn person_ref(reference: &str) -> bool {
 }
 
 fn set_diff(draft: &Draft, c: &Context<'_>) -> Vec<Refusal> {
-    let applied = match keep_apply::apply(c.stored, draft, c.now) {
-        Ok(applied) => applied,
-        Err(words) => return vec![Refusal::whole(G7, words)],
+    let after = match keep_apply::apply(c.stored, draft, c.now) {
+        Ok(applied) => applied.book,
+        Err(words) => return vec![Refusal { gate: G7, words }],
     };
-    let after = applied.book;
     let breaches = if let Some(brain) = c.brain {
         let on = |book: &Playbook| (brain.read)(&BrainView { book: book.clone(), ..brain.view.clone() });
         let (before, _) = on(c.stored);
@@ -336,7 +272,6 @@ fn set_diff(draft: &Draft, c: &Context<'_>) -> Vec<Refusal> {
     let refused = |b: sleep_gate::Breach| Refusal {
         gate: if b.rule == "person" { G6 } else { G5 },
         words: format!("{}: {} — {}", b.rule, b.id, b.words),
-        op: applied.ids.iter().find(|(_, id)| item(id) == b.id).map(|(op, _)| op.clone()),
     };
     breaches.into_iter().map(refused).collect()
 }
