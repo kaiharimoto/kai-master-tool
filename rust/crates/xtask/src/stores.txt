@@ -279,7 +279,6 @@ sync/state.json, seen.json, place.txt, copies.txt, folders.json | What this devi
   neue/sync/SyncMemory.kt : aside.txt copies.txt library.txt lists.txt place.txt state.json taken.jsonl
   neue/sync/SyncStores.kt : **/x.json @folder @root folders.json
 sync/kept/ | The older of two versions of a file that two devices changed | opened | neue-pages/src/sync/items.rs :: sync/kept
-  neue/ai/AiFiles.kt : @"${KeptAside.FOLDER}/ai"
   neue/sync/KeptAside.kt : @FOLDER
 site/site.json | Where the guide is published | opened | neue-pages/src/site.rs :: site_publish::STATE
   core/site/SitePublish.kt : site/site.json
