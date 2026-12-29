@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use common::place::{meets, synced};
+use common::place::{held, meets, synced};
 use common::said::*;
 use common::window::Window;
 use neue_core::ai::agent_loop::{BackendEvent, ModelBackend, ToolRunner, TurnRequest};
@@ -1061,9 +1061,7 @@ fn a_course_that_cannot_be_read_is_told_of_as_all_is_forgotten() {
     assert_eq!(studies(&mut w, |s, _| s.let_go(true)), 0);
     root.create_dir("ai/courses/one").expect("made");
     root.write("ai/courses/one/course.json", b"{}").expect("written");
-    let held = root.file_path("ai/courses/one/course.json").expect("a path");
-    std::fs::hard_link(&held, held.ancestors().nth(4).expect("the data folder").join("elsewhere.json"))
-        .expect("a second name");
+    let _held = held(&root, "ai/courses/one/course.json");
     assert_eq!(studies(&mut w, |s, _| s.let_go(true)), 1);
 }
 
