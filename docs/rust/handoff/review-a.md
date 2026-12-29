@@ -1,6 +1,6 @@
 # Handoff: reviewer A (`review/a`)
 
-Written 2026-12-23, last on 29 December at 01:40 UTC. The brief is `docs/harness/briefs/review-a.md`.
+Written 2026-12-23, last on 29 December at 06:20 UTC. The brief is `docs/harness/briefs/review-a.md`.
 
 **Planted mistakes in what was joined since 1.3.7** (28 and 29 December; `tools/mistakes/pages.py`, whose README says how). The tests are on
 `review/a-tests`, each seen to fail with its mistake; no fault in the app but B1386, found by a test that wavered.
@@ -8,9 +8,13 @@ Written 2026-12-23, last on 29 December at 01:40 UTC. The brief is `docs/harness
 - Asked of the pages' tests and neue-host's: library, brought. Of the pages' nearest 60: builder, webs, prep. Of all the pages' tests: backups.
 - Of the 12 nearest alone: tools, present, ai, most of sync, the end of Shootout. What got past was read, and asked of every test only where it keeps,
   deletes, undoes or spends. The rest of those lists is unproved, and says nothing against the code: mostly sizes on phones and words.
-- Built and not tried: the Lounge, 795 mistakes. Held twice over, so that one planted mistake shows nothing: Ai turned off, a file changed
-  during a sync, a hand's own answer kept from its judge.
-- Next: neue-ai's lines since 1.3.7 (`MISTAKES_CRATE=neue-ai`, `--from 75bf0b3e0`), then the Lounge.
+- neue-ai, 1,039, of its 25 nearest tests; about 220 of what got past asked of neue-runs' too. New tests: a campaign's stop, its advisor's
+  backlog, a sleep's Keep, the two limits on an agent's provider. No test holds the minutes of a Sleep with Ai or Deep: left at the lead's word.
+- The Lounge, 791, of the 60 nearest: of its host all that got past was read; of the browser's page, sizes alone. New tests: whom a full
+  Lounge lets go of, and that a table is sent to its own room alone. The rules in neue-core (`duel/lounge`, `duel/net`, 372) were asked of the
+  Lounge's tests, then of `hidden_net` and Kotlin's answers: 18 got past, read, and none gives a card away.
+- Held twice over, so that one planted mistake shows nothing: Ai turned off, a file changed during a sync, a hand's own answer kept from its judge.
+- Not tried: neue-runs, neue-host, neue-net and what else changed outside these. A mistake said to have "no end" was slow, and says nothing.
 
 **Rust's suites at `5dc23857d`** (28 December), all green: neue-core 606, neue-store 176, neue-profile 73, neue-net 220, neue-app 64, neue-operator
 168, neue-script 91, neue-sound 55, neue-takes 62.
