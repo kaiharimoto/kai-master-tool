@@ -1854,3 +1854,8 @@ decisions are at the top of each section, each with its date (UTC).
   the job took 12 minutes, and 1.3.7's took 35. It is 75 now (Reviewer C's word: by that run's marks a slow machine
   needs about 55); no test's own bound is touched. `PageFixtureTest` alone takes a third of the time and gets a job of its own after the release. All three runs begin on the commit after this entry; the whole lint, the laws, the
   touched tests and Present's test under a slow disk were green on its Rust tree first, and Reviewer C read both test mends.
+- **29 December, 01:05 UTC. Two of the release's checks fell, and neither for the app.** *Windows scripts* (52416618375): after a restart it looked for the app three seconds after the script's end, and on a machine at its limit it came up later; the
+  line it writes stands in the run's own files. It now waits for the starts it expects, a minute at most, and one that never comes fails as before (tried with one 9 seconds late and one that never came). The phone's walk (52416620874): it
+  asked the library in the very moment the app was writing the deck, and took "database is locked" for the answer. The three scripts that ask it so now wait for the lock, ten seconds at most (tried here against a held lock, old way and new).
+  **`build-app.yml` and `android-smoke.yml` begin again on the commit of this entry; `rust.yml` 52416623878 goes on at 1df114053f and counts for it**: between the two there is nothing but these scripts and documents. Of them its tests read the
+  phone's scripts alone (`neue-android`'s `walks`), asked here on this tree: 5 of 5. The release's script asks again, before it sends anything, that nothing else differs.
