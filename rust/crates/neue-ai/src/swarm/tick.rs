@@ -73,7 +73,9 @@ impl Swarms {
 
     /// `tick(scope, c, v)`.
     pub(super) fn tick<'s>(&self, scope: &'s Scope<'s, '_>, c: &Campaign, stop: &Stop) -> Result<(), Cut> {
-        if self.quiet(c) {
+        // Nothing is rated, checked or paid for by cards that are not there: every checked line would read as stale, its part's
+        // rating stay low after, and what was written wait all the same.
+        if self.quiet(c) || self.no_cards() {
             return Ok(());
         }
         self.review_turn(c)?;

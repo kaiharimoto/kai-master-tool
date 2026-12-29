@@ -34,6 +34,7 @@ import com.kaiharimoto.mastertool.core.prep.PrepEvent
 import com.kaiharimoto.mastertool.core.prep.TestStats
 import com.kaiharimoto.mastertool.core.web.DeckWeb
 import com.kaiharimoto.neue.effects.LocalEffectsHolders
+import com.kaiharimoto.neue.whileWanted
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -59,7 +60,7 @@ internal fun rememberLedger(prep: Prep, web: DeckWeb?, mine: StoredDeck?): State
             val games = doc.games.filter { mine == null || it.deckId == mine.entry.id }
             LedgerRead(MatchupLedger.select(games, doc.sources), games, MatchupLedger.bySource(games), null)
         } else {
-            runCatching { h.ledger(mine?.entry?.id, web, doc) }.getOrNull()
+            whileWanted { h.ledger(mine?.entry?.id, web, doc) }.getOrNull()
         }
     }
 }

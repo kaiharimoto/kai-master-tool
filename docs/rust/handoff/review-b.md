@@ -158,3 +158,16 @@
   test's own `settled()` can hear what it means to wait for; the write is begun by `flush` and heard by `follow` alone (50 of 50 runs, where the form
   before fell 1 in 35). No other page test moves the clock for as long as a thread takes and then keeps a redraw. `present_takes.rs`'s
   count of frames, by reading: once a take records, its threads ask for no frame unless the disk has under 150 MB free. Nothing to mend.
+
+**29 December, evening: tests of the pages that hang on the real time, on chance or on made ids**
+
+- **How**: every test of `neue-pages` was run once with what it drew by chance written down, at `960a33878f` on Linux. The 237 that dealt, judged,
+  rolled, looked at the real clock for an answer or used Present ran 300 times each, and the 1,139 that made ids 60 times.
+- **Four faults of tests, mended**: a press lost as Present's check grows (`1bb130bc3b`), and the World's clock turning a minute between two
+  drawings (`be6fbb38c2` in `notch.rs`, `b3328b2a76` in `laid_once.rs`, where the Effects app over the World's desktop fell 1 of 60). In
+  `present_out.rs` a test also ended over a thread that was laying words out. A test that draws a World's page twice stops its clock.
+- **One fault of the app, B1411**, mended (`980d04c19d`, `f3385cc5d8`): it left by the ordinary exit, which took Skia's store of letters down under
+  a thread that was using it. It leaves by `ends::now` now. A test's program still leaves the old way: `exit -11` or `-6` with every test
+  `ok` is that, and waiting for the thread's work ends it.
+- **Known and older**: `lab`'s recording was stale at that commit; the line has it anew.
+- **Not run**: other hours and days than that day's, the tests marked `ignore`, Windows, a Mac and Android.

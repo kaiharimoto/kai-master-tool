@@ -1,6 +1,7 @@
 # Day 6 of the week (docs/release/kais-week.md) on emulators: the new Neue over the old one, on a phone and on a tablet, line by line
 # (tools/rewrite/day_six.py). It releases nothing, and everything in it is made up. Its steps are rust-switch-trial.yml's.
 # It starts by itself where this file or the walk changes, by kai's word of 28 December 2026: what it puts up is public, its APK for a day.
+# Asked once more on 29 December, of the line that becomes 1.3.9.
 name: Walk day 6 on Android
 
 on:

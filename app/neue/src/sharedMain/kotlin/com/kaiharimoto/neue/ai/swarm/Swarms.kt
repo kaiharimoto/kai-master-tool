@@ -521,7 +521,7 @@ class Swarms(private val h: NeueHolders) {
     }
 
     /** Whether the app has not read its cards yet: nothing is judged by them then, or a right siding is refused for good. */
-    private fun noCards(): Boolean = h.builder.index.size == 0
+    internal fun noCards(): Boolean = h.builder.index.size == 0
 
     /** [d] waits until the cards are read, and is judged at the next look after that. */
     private fun waitsForCards(d: Draft, decided: JournalEntry? = d.decided): String = waits(d, DraftState.WAITING, NO_CARDS, waitFor = "", decided)
