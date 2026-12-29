@@ -15,7 +15,7 @@ use neue_pages::brought;
 use neue_pages::builder::Form;
 use neue_pages::desk::Input;
 use neue_pages::menus::Ask;
-use neue_pages::present::holder::Presentations;
+use neue_pages::present::holder::{self, Presentations};
 use neue_pages::present::service::Made;
 use neue_pages::shell::PageId;
 
@@ -502,7 +502,8 @@ fn the_outline_finds_a_slide_by_what_it_says() {
 
 #[test]
 fn saving_here_goes_from_the_check_as_the_save_lands_and_no_save_else_is_drawn() {
-    // Whether the window is asked for a frame as the last edit's save lands, with nothing else going on.
+    // Whether a frame is asked for as the last edit's save lands. The save is begun here and heard here alone, with the clock
+    // standing: a tick hears it too, and as the seconds go by the window asks for frames of its own.
     let lands = |checks: bool| {
         let mut window = profiled(false);
         change(&mut window, |p| p.slides[2].notes = "Mention the lighthouse".into());
@@ -510,13 +511,12 @@ fn saving_here_goes_from_the_check_as_the_save_lands_and_no_save_else_is_drawn()
             window.click(CHECK);
             says(&window, "Saving here\u{2026}");
         }
-        window.settled();
+        window.hands.app.with(|present: &mut Presentations, _| present.flush());
         let end = Instant::now() + Duration::from_mins(1);
         let mut drawn = false;
         while present(&window).saving() {
             assert!(Instant::now() < end, "never saved");
-            window.hands.clock += 500;
-            drawn = window.hands.dispatch(Input::Tick).redraw | window.hands.app.follow_rules();
+            drawn = holder::follow(&mut window.hands.app);
             std::thread::sleep(Duration::from_millis(3));
         }
         window.settled();
