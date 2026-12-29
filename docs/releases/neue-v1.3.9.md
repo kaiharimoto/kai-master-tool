@@ -23,7 +23,7 @@ In short:
 - **A swarm that writes no longer ends at its first answer.** When it has made no list, or ticks its own with nothing written, it is asked to go on. A swarm that only looks ends with its answer, but for *Overnight*.
 - *Stop* on a swarm, from your phone or through Claude, also stops Ai where it is answering for that swarm.
 - Claude is told that a paused Heavy Swarm campaign is paused. Before, it read as running.
-- In Heavy Swarm, a unit that one account couldn't do isn't offered to that account again while another may do it.
+- In Heavy Swarm, a unit that one account couldn't do isn't offered to that account again while another may do it. Where every account needs you first (a refused key, or nothing left on it), Neue tells you, and the night goes on by itself once one can work again.
 - When you turn Ai off just as a unit of Heavy Swarm begins, and on again right after, that unit stops as well and waits in line. Before, it could work on to its end, paid.
 - *Forget everything* also forgets a review that was waiting for you.
 
