@@ -592,8 +592,9 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
         val marks = Steer.marks(log(c.id))
         val (resting, again) = scheduler.restTurn(c, parts)
         val free = (lanes - running).let { if (again > 0) minOf(it, again) else it }
-        // Nothing is queued that nobody can begin, nor beside what waits for its part already: it would pile up a step at a time.
-        for (ch in scheduler.choose(c, parts, ratings, free, writing && begins, cycleLanes = lanes, saidLines = said, resting = resting + waits.map { it.part })) {
+        // Nothing is queued that nobody can begin, nor for a part [MOST_WAIT] of whose units wait already: it would pile up a step at a time.
+        val full = waits.groupingBy { it.part }.eachCount().filterValues { it >= MOST_WAIT }.keys
+        for (ch in scheduler.choose(c, parts, ratings, free, writing && begins, cycleLanes = lanes, saidLines = said, resting = resting + full)) {
             if (running >= lanes) break
             val part = parts.firstOrNull { it.id == ch.part }
             val mark = marks.lastOrNull { it.target == ch.part }?.mark
@@ -659,7 +660,7 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
 
     /**
      * [u], which [no] have refused, ends where every other connection is out until the person sees to it (a key, an empty account):
-     * it would wait for good, and nothing else would be begun for its part. What it wrote so far goes to the advisor (B1404).
+     * it would wait for good. What it wrote so far goes to the advisor (B1404).
      */
     private fun giveUp(c: Campaign, u: UnitView, no: Set<String>) {
         if (no.isEmpty()) return
@@ -670,14 +671,20 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
         append(c.id) { n -> CampaignEntry(n, System.currentTimeMillis(), CampaignKinds.UNIT_ENDED, unit = u.unit, unitKind = u.kind, part = u.part, drafts = listOfNotNull(d?.id), why = why, hours = 0.0, gain = 0.0) }
     }
 
-    /** Which connections [stuck] units wait for, or every new one does where none [begins], and why: said in the log once a cycle. */
+    /**
+     * Which connections [stuck] units wait for, or every new one does where none [begins], and why: said in the log once a cycle,
+     * and to the person where waiting alone brings none of them back ([Failover.stands]).
+     */
     private fun sayWaits(c: Campaign, stuck: List<UnitView>, begins: Boolean) {
         val waits = stuck.flatMap { u -> outBeside(c, refusedBy(c, u.unit)).orEmpty() } + if (begins) emptyList() else outBeside(c, emptySet()).orEmpty()
         val out = workers(c).mapNotNull { s -> waits.firstOrNull { it.first == s.connection } }.distinct()
         if (out.isEmpty()) return
-        val why = Failover.waits(out.map { (id, w) -> named(id) to w })
+        val by = out.map { (id, w) -> named(id) to w }
+        val why = Failover.waits(by)
         val since = log(c.id).lastOrNull { it.kind == CampaignKinds.CYCLE_BEGAN || it.kind == CampaignKinds.RESUMED }?.n ?: 0
-        if (log(c.id).none { it.n > since && it.kind == CampaignKinds.BOARD && it.why == why }) append(c.id) { n -> CampaignEntry(n, System.currentTimeMillis(), CampaignKinds.BOARD, why = why, cycle = view(c.id).cycle) }
+        if (log(c.id).any { it.n > since && it.kind == CampaignKinds.BOARD && it.why == why }) return
+        append(c.id) { n -> CampaignEntry(n, System.currentTimeMillis(), CampaignKinds.BOARD, why = why, cycle = view(c.id).cycle) }
+        if (!begins && Failover.stands(out.map { it.second })) ai.h.neue.note = Note(Failover.standsNote(c.name, by))
     }
 
     /** [body] as a child of the loop's [scope]: its failure caught and logged, never its siblings' or the loop's end. */
@@ -946,6 +953,9 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
         /** The part kinds whose units work against another deck: their drafts carry it. */
         val AGAINST = setOf(Parts.FIELD, Parts.MATCHUP, Parts.SIDING)
         const val TICK_MS = 30_000L
+
+        /** How many units of a part may wait for a connection that is out before no more is queued for it. */
+        private const val MOST_WAIT = 3
 
         /** Why a campaign ended whose deck was deleted. */
         const val DECK_GONE = "its deck was deleted"

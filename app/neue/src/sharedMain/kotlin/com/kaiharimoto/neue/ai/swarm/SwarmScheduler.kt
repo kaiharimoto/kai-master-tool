@@ -21,6 +21,7 @@ import com.kaiharimoto.mastertool.core.ai.swarm.Campaign
 import com.kaiharimoto.mastertool.core.ai.swarm.CampaignEntry
 import com.kaiharimoto.mastertool.core.ai.swarm.CampaignKinds
 import com.kaiharimoto.mastertool.core.ai.swarm.CheckBackoff
+import com.kaiharimoto.mastertool.core.ai.swarm.Failover
 import com.kaiharimoto.mastertool.core.ai.swarm.GapBoard
 import com.kaiharimoto.mastertool.core.ai.swarm.PlanAdmit
 import com.kaiharimoto.mastertool.core.ai.swarm.ProgressChapter
@@ -178,8 +179,8 @@ internal class SwarmScheduler(private val swarms: Swarms, private val ai: AiStat
         return next
     }
 
-    /** What finished units did to their parts, from the log: what the yield reads. */
-    fun results(c: Campaign): List<UnitResult> = swarms.campaigns.log(c.id).filter { it.kind == CampaignKinds.UNIT_ENDED && it.part.isNotBlank() }
+    /** What finished units did to their parts, from the log: what the yield reads. One given up for want of a connection did nothing to it. */
+    fun results(c: Campaign): List<UnitResult> = swarms.campaigns.log(c.id).filter { it.kind == CampaignKinds.UNIT_ENDED && it.part.isNotBlank() && !Failover.gaveUp(it.why) }
         .map { UnitResult(it.part.substringBefore(':'), it.unitKind, it.hours ?: 1.0, it.gain ?: 0.0, it.at) }
 
     /**
@@ -337,16 +338,21 @@ internal class SwarmScheduler(private val swarms: Swarms, private val ai: AiStat
     /**
      * The parts no unit is to be given: each that is queued, being read or read. One whose unit broke off with nothing drafted
      * was not read (B446), and is given again, [SEMINAR_TRIES] times in all: a part that fails for its own sake is not paid for
-     * for ever.
+     * for ever. One given up for want of a connection is no try, and is given again an hour later (B1404).
      */
     private fun seminarPartsTaken(c: Campaign): Set<String> {
         val log = swarms.campaigns.log(c.id)
-        val brokeOff = log.filter { e ->
+        val ends = log.filter { e ->
             e.kind == CampaignKinds.UNIT_ENDED && e.unitKind == SEMINAR_READ && e.why.startsWith(BROKE_OFF) &&
                 e.drafts.all { swarms.draft(c.id, it)?.ops.isNullOrEmpty() }
-        }.map { it.unit }.toSet()
+        }
+        val brokeOff = ends.map { it.unit }.toSet()
+        val gaveUp = ends.filter { Failover.gaveUp(it.why) }.associate { it.unit to it.at }
+        val now = System.currentTimeMillis()
         return log.filter { it.kind == CampaignKinds.UNIT_QUEUED && it.unitKind == SEMINAR_READ }.groupBy { it.target }
-            .filterValues { units -> units.size >= SEMINAR_TRIES || units.any { it.unit !in brokeOff } }.keys
+            .filterValues { units ->
+                units.count { it.unit !in gaveUp } >= SEMINAR_TRIES || units.any { it.unit !in brokeOff || now - (gaveUp[it.unit] ?: 0L) < Rests.FAILED_MS }
+            }.keys
     }
 
     /** A seminar-read unit's brief: the part of the timeline it reads, and how its drafts cite it. */

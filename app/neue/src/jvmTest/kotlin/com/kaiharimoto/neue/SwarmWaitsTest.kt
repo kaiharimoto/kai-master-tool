@@ -72,8 +72,8 @@ class SwarmWaitsTest {
             add(CampaignKinds.MADE)
         }
 
-        fun add(kind: String, unit: String = "", connection: String = "", why: String = "", of: String = SwarmScheduler.STUDY_LINE, target: String = "") = h.swarm.campaigns.append(c.id) { at ->
-            CampaignEntry(at, at.toLong(), kind, unit = unit, unitKind = if (unit.isEmpty()) "" else of, part = if (unit.isEmpty()) "" else "lines", draft = unit, connection = connection, why = why, target = target)
+        fun add(kind: String, unit: String = "", connection: String = "", why: String = "", of: String = SwarmScheduler.STUDY_LINE, target: String = "", on: Long? = null) = h.swarm.campaigns.append(c.id) { at ->
+            CampaignEntry(at, on ?: at.toLong(), kind, unit = unit, unitKind = if (unit.isEmpty()) "" else of, part = if (unit.isEmpty()) "" else "lines", draft = unit, connection = connection, why = why, target = target)
         }
 
         /** [unit] begun, refused by [by] and queued again. */
@@ -179,6 +179,29 @@ class SwarmWaitsTest {
                 b.add(CampaignKinds.UNIT_QUEUED, "s$i", of = SwarmScheduler.SEMINAR_READ, target = "${s.id}#0")
                 b.add(CampaignKinds.UNIT_ENDED, "s$i", of = SwarmScheduler.SEMINAR_READ, why = Failover.nobody(listOf("The m one"), listOf("The n one" to Failover.Out.KEY)))
             }
+            // Lately given up it rests an hour, or it would hold what answers from the rest of the night.
+            for ((minutes, again) in listOf(61 to true, 59 to false)) {
+                b.add(CampaignKinds.UNIT_QUEUED, "t$minutes", of = SwarmScheduler.SEMINAR_READ, target = "${s.id}#0")
+                b.add(CampaignKinds.UNIT_ENDED, "t$minutes", of = SwarmScheduler.SEMINAR_READ, why = Failover.nobody(listOf("The m one"), listOf("The n one" to Failover.Out.KEY)), on = System.currentTimeMillis() - minutes * 60_000L)
+                assertEquals(again, scheduler.nextSeminarPart(b.c) != null, b.lines())
+            }
+            assertEquals(emptyList(), scheduler.results(b.c), "nothing was done to a part")
+        }
+    }
+
+    /** "m" refuses what every unit asks and only the person brings "n" back: they are told, once, and the campaign goes on. A limit lifts by itself. */
+    @Test
+    fun aNightThatStandsStillTellsThePersonOnce() = runBlocking {
+        for (why in Failover.Out.entries) Bed(m = 404, n = 200).use { b ->
+            b.outFor("n", why)
+            b.step()
+            b.step()
+            val told = b.h.neue.note?.message
+            assertEquals(if (why.lasts) "Night stands still, since no connection can do its work now: The m one, ${Failover.Out.REFUSED.words}; The n one, ${why.words}. It goes on by itself once one can." else null, told?.takeIf { "stands still" in it }, b.lines())
+            b.h.neue.note = null
+            repeat(3) { b.step() }
+            assertEquals(null, b.h.neue.note, b.lines())
+            assertEquals(Campaign.RUNNING, b.h.swarm.campaigns.view(b.c.id).state)
         }
     }
 }
