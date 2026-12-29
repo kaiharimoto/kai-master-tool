@@ -42,6 +42,7 @@ object MatchupWords {
     fun missided(p: Play, held: Held): String? {
         if (p.kind != Play.Kind.MATCHUP) return null
         val words = listOf(p.title, p.body, p.situation, p.choice, p.why).joinToString("\n")
+        words.lines().firstOrNull(::nearly)?.let { return "a line of it looks like a plan and cannot be read as one (“${it.trim().take(60)}”). Write it so: $FORM" }
         val plans = plans(words)
         if (plans.isEmpty()) return if (tellsToSide(words, held.names + p.cards)) "it says to side and gives no plan that can be checked. Write it in lines, each card with its count: $FORM. Of another list's plan, say whose it is (“the author sides out …”)" else null
         return plans.firstNotNullOfOrNull { w ->
@@ -49,21 +50,80 @@ object MatchupWords {
         }
     }
 
-    /** The plans [text]'s lines hold, a turn each, in the order they come. */
+    /**
+     * The plans [text]'s lines hold, a turn each, in the order they come. A line's head may say more than the form does ("Game 2 going
+     * second (if they open slow), out:"): what counts is a stretch of it that says out or in and nothing else, and a turn anywhere
+     * before the colon, or on a line of its own above ("Going first:").
+     */
     fun plans(text: String): List<Written> {
         val found = LinkedHashMap<Turn?, Written>()
+        var above: Turn? = null
         text.lines().forEach { raw ->
-            val line = raw.filter { it != '*' && it != '`' }.trim().trimStart('-', '•', ' ')
-            val head = line.substringBefore(':', "").lowercase()
-            val said = words(head).filter { it != "going" }
-            val turn = when (said.firstOrNull()) { "first" -> Turn.FIRST; "second" -> Turn.SECOND; else -> null }
-            val way = (if (turn == null) said else said.drop(1)).singleOrNull()
-            if (way != "out" && way != "in") return@forEach
-            val cards = cards(line.substringAfter(':'))
+            val line = Line.of(raw)
+            if (line.titles) above = line.turn
+            if (!line.plan) return@forEach
+            val turn = line.turn ?: above
+            val cards = cards(line.rest)
             val was = found[turn] ?: Written(turn, emptyList(), emptyList())
-            found[turn] = if (way == "out") was.copy(out = was.out + cards) else was.copy(into = was.into + cards)
+            found[turn] = if (line.way == "out") was.copy(out = was.out + cards) else was.copy(into = was.into + cards)
         }
         return found.values.toList()
+    }
+
+    /**
+     * Whether [raw] sets a turn, a way and cards beside each other and is no line [plans] reads, or is one whose cards are not on it
+     * (in a list below, where nothing reads them). True words of what they do are left.
+     */
+    private fun nearly(raw: String): Boolean {
+        val line = Line.of(raw)
+        if (line.plan) return line.rest.isBlank()
+        if (line.rest.isBlank() || line.turns.isEmpty() || line.head.any { it in THEIRS }) return false
+        val counted = line.rest.trimStart().firstOrNull()?.isDigit() == true
+        val rest = words(line.rest.lowercase())
+        if (rest.firstOrNull() == "out" && rest.getOrNull(1)?.firstOrNull()?.isDigit() == true) return true
+        return line.way != null || counted && "out" in line.head || line.head.lastOrNull() in WAYS && (counted || "going" in line.head)
+    }
+
+    /** A line as [plans] reads it: its [head] in words, what the head says, and the [rest] after the colon. */
+    private class Line(val head: List<String>, val turns: Set<Turn>, val turn: Turn?, val way: String?, val titles: Boolean, val rest: String) {
+        /** Without a turn of its own a plan's head says its way and nothing else. */
+        val plan = way != null && (turn != null || head.all { it in FILL || it in WAYS || it.all(Char::isDigit) })
+
+        companion object {
+            fun of(raw: String): Line {
+                val line = raw.filter { it != '*' && it != '`' }.trim().trimStart('-', '•', ' ')
+                var colon = colon(line, 0)
+                // "Going first: out: 2 Card": the way stands between two colons.
+                val next = if (colon < 0) -1 else line.indexOf(':', colon + 1)
+                if (next > 0 && way(line.substring(colon + 1, next).lowercase()) != null) colon = next
+                val said = (if (colon < 0) line else line.substring(0, colon)).lowercase()
+                val rest = if (colon < 0) "" else line.substring(colon + 1)
+                val head = words(said)
+                val going = head.indices.filter { it > 0 && head[it - 1] == "going" }.mapNotNull { TURNS[head[it]] }.toSet()
+                val turns = head.mapNotNull { TURNS[it] }.toSet()
+                val ways = said.map { if (it.isLetterOrDigit() || it.isWhitespace() || it == '\'' || it == '’') it else '|' }.joinToString("").split('|').mapNotNull(::way).toSet()
+                val titles = rest.isBlank() && turns.size == 1 && head.all { it in FILL || it in TURNS || it.all(Char::isDigit) }
+                return Line(head, turns, going.singleOrNull() ?: turns.singleOrNull(), ways.singleOrNull()?.takeIf { colon >= 0 }, titles, rest)
+            }
+
+            /** Where the head ends: the first colon outside brackets, or the first of all. */
+            private fun colon(line: String, from: Int): Int {
+                var deep = 0
+                for (i in from until line.length) when (line[i]) {
+                    '(' -> deep++
+                    ')' -> deep--
+                    ':' -> if (deep <= 0) return i
+                }
+                return line.indexOf(':', from)
+            }
+
+            /** Out or in, where [part] of a head says that and nothing more; "in game 2" says when. */
+            private fun way(part: String): String? {
+                val w = words(part)
+                if (w.indices.any { w[it] == "in" && w.getOrNull(it + 1) in GAMES }) return null
+                return w.filterIndexed { i, it -> it !in FILL && it !in TURNS && !(it.all(Char::isDigit) && w.getOrNull(i - 1) in GAMES) }.singleOrNull()?.takeIf { it in WAYS }
+            }
+        }
     }
 
     /** "2 Card, 1 Other, the Second": apart at a semicolon, and at a comma a count comes after, since a name may hold a comma. */
@@ -91,17 +151,51 @@ object MatchupWords {
         }
     }
 
-    private fun sides(w: List<String>): Boolean = w.indices.any { i ->
-        val moves = (w[i] == "side" || w[i] == "siding") && w.getOrNull(i + 1) in WAYS ||
-            w[i] == "side" && w.getOrNull(i - 1) in setOf("the", "your") && w.getOrNull(i - 2) == "from"
-        moves && w.subList(maxOf(0, i - BEFORE), i).none { it in OTHERS }
+    private fun sides(w: List<String>): Boolean = w.none { it in THEIRS } && w.indices.any { i ->
+        val moves = w[i] == "side" && w.getOrNull(i + 1) in WAYS ||
+            w[i] == "siding" && w.getOrNull(i + 1) in WAYS && w.getOrNull(i - 1) !in setOf("after", "before")
+        moves && w.subList(maxOf(0, i - BEFORE), i).none { it in NEVER }
     }
 
-    /** Whether [ref] is nothing that was read: "general knowledge" and its like. An address or a citation never is. */
+    /**
+     * Whether [ref] is nothing that was read: "general knowledge" and its like, whatever date or hour is written after it. An address or a
+     * citation never is, nor one with a number of its own ("game 2").
+     */
     fun general(ref: String): Boolean {
-        if (ref.any { it == ':' || it == '/' || it.isDigit() }) return false
-        val w = words(ref.lowercase())
+        val said = ref.split(' ').filterNot(::hour)
+        if (said.any(::cites)) return false
+        val w = undated(words(said.joinToString(" ").lowercase()))
+        if (w.any { it.any(Char::isDigit) }) return false
         return w.isEmpty() || "knowledge" in w || w.all { it in GENERAL }
+    }
+
+    /** "10:20", "(9:05:00)". */
+    private fun hour(token: String): Boolean {
+        val parts = token.trim(*"(),.;".toCharArray()).split(':')
+        return parts.size in 2..3 && parts[0].length in 1..2 && parts.drop(1).all { it.length == 2 } && parts.all { p -> p.all { it in '0'..'9' } }
+    }
+
+    /** "course:marsh", "made.up/list": a colon with something straight after it, or a slash after a dot. */
+    private fun cites(token: String): Boolean {
+        val dot = token.indexOf('.')
+        return token.indexOf(':').let { it >= 0 && it < token.length - 1 } || dot >= 0 && token.indexOf('/', dot) > 0
+    }
+
+    /** [w] without the dates in it: "2026", "2026 12 28", "28 december 2026", "december 28th". */
+    private fun undated(w: List<String>): List<String> {
+        val out = ArrayList<String>()
+        var i = 0
+        fun day(at: Int) = w.getOrNull(at)?.let { d -> listOf("st", "nd", "rd", "th").fold(d) { x, end -> x.removeSuffix(end) }.let { it.length in 1..2 && it.all { c -> c in '0'..'9' } } } == true
+        fun month(at: Int) = w.getOrNull(at) in MONTHS
+        fun year(at: Int) = w.getOrNull(at)?.let { y -> (y.length == 4 || y.length == 8) && y.all { c -> c in '0'..'9' } && (y.startsWith("19") || y.startsWith("20")) } == true
+        while (i < w.size) i += when {
+            year(i) -> if (!day(i + 1) && !month(i + 1)) 1 else if (day(i + 2)) 3 else 2
+            day(i) && (day(i + 1) || month(i + 1)) && year(i + 2) -> 3
+            day(i) && month(i + 1) -> 2
+            month(i) -> if (day(i + 1)) (if (year(i + 2)) 3 else 2) else 1
+            else -> { out += w[i]; 1 }
+        }
+        return out
     }
 
     private fun words(s: String): List<String> = s.map { if (it.isLetterOrDigit()) it else ' ' }.joinToString("").split(' ').filter { it.isNotEmpty() }
@@ -109,10 +203,18 @@ object MatchupWords {
     private const val BEFORE = 4
     private val WAYS = setOf("out", "in")
     private val NOTHING = setOf("nothing", "none", "no cards", "–", "-")
-    private val OTHERS = setOf("they", "them", "their", "opponent", "opponents", "never", "not", "don", "dont")
+    private val THEIRS = setOf("they", "them", "their", "opponent", "opponents")
+    private val NEVER = setOf("never", "not", "don", "dont")
+    private val GAMES = setOf("game", "games")
+    private val FILL = setOf("going", "game", "games", "side", "siding", "you")
+    private val TURNS = mapOf("first" to Turn.FIRST, "1st" to Turn.FIRST, "second" to Turn.SECOND, "2nd" to Turn.SECOND)
+    private val MONTHS = setOf(
+        "january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december",
+        "jan", "feb", "mar", "apr", "jun", "jul", "aug", "sep", "sept", "oct", "nov", "dec",
+    )
     private val GENERAL = setOf(
         "general", "common", "own", "my", "model", "training", "data", "memory", "experience", "understanding", "theory",
-        "reasoning", "inference", "analysis", "assumption", "assumed", "known", "well", "the", "of", "and", "a", "game",
+        "reasoning", "inference", "analysis", "assumption", "assumed", "known", "well", "the", "of", "and", "a", "as", "from", "game",
         "format", "meta", "yugioh", "unknown", "none", "n",
     )
 }

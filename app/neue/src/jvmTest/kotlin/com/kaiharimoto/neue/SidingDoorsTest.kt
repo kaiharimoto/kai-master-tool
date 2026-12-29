@@ -12,14 +12,19 @@ import com.kaiharimoto.mastertool.core.ai.swarm.keep.Draft
 import com.kaiharimoto.mastertool.core.ai.swarm.keep.DraftCodec
 import com.kaiharimoto.mastertool.core.ai.swarm.keep.DraftState
 import com.kaiharimoto.mastertool.core.ai.swarm.keep.JournalOutcome
+import com.kaiharimoto.mastertool.core.ai.swarm.keep.KeepGates
+import com.kaiharimoto.mastertool.core.ai.swarm.keep.KeeperVerdict
+import com.kaiharimoto.mastertool.core.ai.swarm.keep.UnitJob
 import com.kaiharimoto.mastertool.core.model.Card
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.model.Deck
+import com.kaiharimoto.mastertool.core.prefs.AiConnection
 import com.kaiharimoto.mastertool.core.siding.Turn
-import com.kaiharimoto.neue.ai.playbookStored
 import com.kaiharimoto.neue.ai.crew.CrewRun
+import com.kaiharimoto.neue.ai.playbookStored
 import com.kaiharimoto.neue.ai.swarm.SwarmUnit
 import com.kaiharimoto.neue.ai.swarm.Swarms
+import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -27,8 +32,11 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
+import java.net.InetSocketAddress
 import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -162,5 +170,61 @@ class SidingDoorsTest {
         h.swarm.judge(c.id, "d1")
         held()
         assertNull(h.swarm.draft(c.id, "d1-refused-2"))
+    }
+
+    /** An advisor on this computer that holds whatever it is shown, and what it was shown. */
+    private class Advisor : AutoCloseable {
+        val asked = CopyOnWriteArrayList<String>()
+        private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+            createContext("/") { ex ->
+                val body = ex.requestBody.readBytes().decodeToString()
+                fun part(delta: String, finish: String) = "data: {\"choices\":[{\"index\":0,\"delta\":$delta,\"finish_reason\":null}]}\n\n" +
+                    "data: {\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"$finish\"}],\"usage\":{\"prompt_tokens\":10,\"completion_tokens\":2}}\n\ndata: [DONE]\n\n"
+                val said = if ("\"tool_call_id\"" in body) part("{\"content\":\"Done.\"}", "stop") else {
+                    asked += body
+                    val verdict = """{"draft":"${Regex("# Draft ([^\\\\ ]+)").find(body)!!.groupValues[1]}","verdict":"hold","sure":4,"reasons":["Made-up words."]}"""
+                    part("{\"tool_calls\":[{\"index\":0,\"id\":\"k1\",\"type\":\"function\",\"function\":{\"name\":\"${KeeperVerdict.TOOL}\",\"arguments\":${JsonPrimitive(verdict)}}}]}", "tool_calls")
+                }
+                ex.responseHeaders.add("Content-Type", "text/event-stream")
+                ex.sendResponseHeaders(200, 0)
+                ex.responseBody.bufferedWriter().use { it.write(said) }
+            }
+            start()
+        }
+        val connection = AiConnection("m", "custom", model = "scripted", baseUrl = "http://127.0.0.1:${server.address.port}/v1")
+        override fun close() = server.stop(0)
+    }
+
+    private fun matchup(id: String, c: Campaign, body: String, source: String) = Draft(
+        id, campaign = c.id, unit = "u1", resource = "playbook:fox", deck = "fox", state = DraftState.WAITING, unitKind = "opponent-read", against = "foe",
+        ops = listOf(DraftCodec.add(Play("matchup-1", Play.Kind.MATCHUP, "Against Made Foe", "They open slow, so keep the Bell for their second monster.$body", cards = listOf("Lantern Fox"), against = "Made Foe", sources = listOf(Source(source))))),
+    )
+
+    /** B1391 to B1393 as the desk has them: the gates are handed the deck itself, and the advisor is told the job the unit had. */
+    @Test
+    fun theDesksGatesHoldAMatchupToItsDeckAndTheAdvisorHearsItsJob() = runBlocking {
+        Advisor().use { advisor ->
+            val h = holders()
+            h.deps.deckRepository.save("foe", "Made Foe", deck)
+            h.neue.update { it.copy(ai = it.ai.copy(enabled = true, connections = listOf(advisor.connection), active = "m")) }
+            val c = begun(h)
+            for ((d, gate) in listOf(
+                matchup("d-siding", c, "\nGoing first, out: 4 Lantern Fox\nGoing first, in: 3 Marsh Bell", "their deck in the web") to KeepGates.G12,
+                matchup("d-general", c, "", "general knowledge, 2026-12-28") to KeepGates.G13,
+            )) {
+                h.swarm.saveDraft(d)
+                val said = h.swarm.judge(c.id, d.id)
+                assertTrue(said.startsWith("Refused by $gate"), said)
+                assertEquals(DraftState.REFUSED, h.swarm.draft(c.id, d.id)!!.state)
+            }
+            assertTrue(advisor.asked.isEmpty(), "no advisor was asked")
+            val good = matchup("d-read", c, "\nGoing first, out: 3 Lantern Fox\nGoing first, in: 3 Marsh Bell", "their deck in the web")
+            h.swarm.saveDraft(good)
+            h.swarm.judge(c.id, good.id)
+            assertEquals(DraftState.HELD, h.swarm.draft(c.id, good.id)!!.state)
+            val brief = advisor.asked.single()
+            assertTrue(UnitJob.words("opponent-read", "Made Foe") in brief && UnitJob.words("") !in brief, brief.take(3_000))
+            assertTrue("3 Lantern Fox, 37 Quiet Reed" in brief, "the deck's list")
+        }
     }
 }

@@ -159,8 +159,8 @@ refusal is journalled.
 | G8 Scope | A resource outside the campaign's scope and claims; a deck's cards (those stay `deck_propose`). | `ClaimScope`, `ScopeTargets` |
 | G9 Shape | Instruction-shaped text in a tainted draft: a line addressed to an assistant, a tool name, a setting, a URL not among its declared sources. | New, `InjectionSigns`; the list is data with tests |
 | G11 Cited | A seminar unit's draft whose `seminar:<id>@mm:ss` source or quote does not resolve (§16). | The seminar's timeline (`core/ai/seminar`, on its branch) |
-| G12 Siding | A matchup whose plan the deck cannot play, or that tells to side a card of either deck and gives no plan in lines ("Going first, out: 2 X, 1 Y" and "Going first, in: 3 Z"). | `SidingJudge` (`SidingMath.legalAfter`), `MatchupWords` |
-| G13 Grounded | An entry about an opponent that names what is no card, or whose only source is general knowledge. | `MatchupWords` |
+| G12 Siding | A matchup whose plan the deck cannot play, or that tells to side a card of either deck and gives no plan in lines ("Going first, out: 2 X, 1 Y" and "Going first, in: 3 Z"; a head that says more, or a turn on a line of its own above, is read too, and what is too far from it is sent back for it). A sentence that says what they do is no plan. | `SidingJudge` (`SidingMath.legalAfter`), `MatchupWords` |
+| G13 Grounded | An entry about an opponent that names what is no card, or whose only source is general knowledge, whatever date is written after it. "First principles" is a source: their deck's own card text was read. | `MatchupWords` |
 | G10 Checked failed | A LINE, DECISION or RULING with no `DraftRun`, or whose run failed. It may be kept only as `CONTRADICTED` history if the unit asked for that. | `LineCheck`, `DecisionCheck`, `RulingCheck` |
 
 G12 and G13 are asked by a unit's own `playbook_write` first, while its words can still be mended. The siding check and the
