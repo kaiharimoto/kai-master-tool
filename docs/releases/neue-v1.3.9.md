@@ -24,6 +24,7 @@ In short:
 - *Stop* on a swarm, from your phone or through Claude, also stops Ai where it is answering for that swarm.
 - Claude is told that a paused Heavy Swarm campaign is paused. Before, it read as running.
 - In Heavy Swarm, a unit that one account couldn't do isn't offered to that account again while another may do it.
+- When you turn Ai off just as a unit of Heavy Swarm begins, and on again right after, that unit stops as well and waits in line. Before, it could work on to its end, paid.
 - *Forget everything* also forgets a review that was waiting for you.
 
 ## Answers
@@ -32,5 +33,5 @@ In short:
 
 ## Good to know
 
-- The library that reads Anthropic's answers is newer, without the sixteen security faults that are known in the old one. We know of none that could be used against Neue.
+- The library that reads Anthropic's answers is newer, without the security faults that are known in the old one. We know of none that could be used against Neue.
 - Stored settings, the database and deck files keep their format.
