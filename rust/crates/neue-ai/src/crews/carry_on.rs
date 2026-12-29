@@ -109,7 +109,9 @@ impl Crews {
             return Some("its conversation was no longer the one in the panel".to_string());
         }
         let profile = self.profile_of(conversation).map(|profile| profile.sanitised()).unwrap_or_default();
-        let may = (profile.tiers.write != OFF, profile.budget.kind != NONE);
+        let writes = profile.tiers.write != OFF;
+        // One started for a question, that only looks, is over with its answer, as a lesson's own is: only a night's goes on.
+        let may = (writes, profile.budget.kind != NONE && (writes || !profile.asks_near_end()));
         let ended = Ended {
             out_of_steps: how.out_of_steps,
             budget_left: !crew.is_over() && crew.limited().is_none(),
