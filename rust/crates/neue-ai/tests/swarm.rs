@@ -3265,6 +3265,24 @@ fn a_unit_cut_off_as_ai_goes_off_is_queued_again() {
     }
 }
 
+/// Ai turned off and on again while a unit is begun and has no crew yet: nobody found one to stop, and it does not go on either (B1407).
+#[test]
+fn a_unit_that_only_starts_as_ai_goes_off_is_queued_again() {
+    let bed = bed();
+    let c = bed.campaign("deck-off-starting");
+    bed.brains.book(&c.deck, Vec::new());
+    bed.room.mind(|_, request, _| all_minds(request));
+    let crews = bed.room.crews.clone();
+    bed.at(Moment::UnitStarts, move || crews.stop_all());
+    bed.swarms.go_on(&c.id).expect("written");
+    until("a unit's end", || {
+        let log = bed.swarms.log(&c.id);
+        log.iter().any(|e| [kinds::REQUEUED, kinds::UNIT_ENDED].contains(&&*e.kind))
+    });
+    let cut = |e: &CampaignEntry| e.why == "cut off: it goes on from its draft" && e.drafts.len() == 1;
+    until("it is queued again", || bed.swarms.log(&c.id).iter().any(cut));
+}
+
 /// Two Go ons at once, a phone's and the desk's: the cut unit is queued again once and begun once, whoever is first.
 #[test]
 fn two_go_ons_at_once_take_a_cut_unit_up_once() {

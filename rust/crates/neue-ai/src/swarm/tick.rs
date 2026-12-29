@@ -243,6 +243,7 @@ impl Swarms {
         let Some(on) = all.iter().find(|c| c.id == conn.id).map(|on| pinned(on.clone(), &step.model)) else {
             return Ok(());
         };
+        let since = self.0.crews.stops();
         self.append(
             &c.id,
             CampaignEntry {
@@ -253,7 +254,7 @@ impl Swarms {
             },
         )?;
         scope.spawn(move || {
-            if let Err(Cut::Failed(why)) = own.run_one(&c, &u, &on, &step.model, &stop) {
+            if let Err(Cut::Failed(why)) = own.run_one(&c, &u, &on, (&step.model, since), &stop) {
                 own.0.home.note(&format!("a unit of {} failed: {why}", c.id));
                 let line = CampaignEntry { why: short(&why), ..own.entry(kinds::FAILED) };
                 own.say_unwritten(own.append(&c.id, line));
@@ -274,7 +275,14 @@ impl Swarms {
     }
 
     /// `runOne(c, u, connection, pin)`: a unit to its end: judged, handed over, queued again, or the campaign paused.
-    fn run_one(&self, c: &Campaign, u: &UnitView, on: &AiConnection, pin: &str, stop: &Stop) -> Result<(), Cut> {
+    fn run_one(
+        &self,
+        c: &Campaign,
+        u: &UnitView,
+        on: &AiConnection,
+        (pin, since): (&str, u64),
+        stop: &Stop,
+    ) -> Result<(), Cut> {
         let id = if kotlin::is_blank(&u.draft) { &u.unit } else { &u.draft };
         let carried = self.draft(&c.id, id);
         if let Some(stored) = carried.as_ref().filter(|d| d.state != OPEN) {
@@ -341,6 +349,7 @@ impl Swarms {
                 against,
                 kind: &u.kind,
                 pin: Some(pin),
+                since,
                 began: &began,
                 cut: &|on, used, unpriced| {
                     self.say_unwritten(self.spent_on(&c.id, on, used, unpriced, "a unit stopped"));
