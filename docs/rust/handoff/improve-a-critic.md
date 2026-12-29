@@ -699,4 +699,7 @@ B1404's lanes (`fde16441ce`, `66ee5717ae`): not yet. `swarm-waits-tests.patch` b
 faults in both apps: one unit that waits bars its whole part, so a deck with no field stands still though a connection works; and a
 seminar's part given up three times for want of a connection is never read. All its other cases pass.
 
-Expected: B1404's two faults, mended, to read; and improve-a's, by its hash.
+improve-a's `cards-unread.patch` (`7a5a6f0f6f`, three commits over `8d02b6a912`): yes to all three. Should: `playbook_check` before the cards are
+read still takes a line's proof away, in both apps; `checks-before-cards-tests.patch` beside this note, over the three, fails on it.
+
+Expected: B1404's two faults, mended, to read.

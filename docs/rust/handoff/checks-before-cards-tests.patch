@@ -1,0 +1,112 @@
+From 0f5ba6de5d8b2608201301c5d79d44d557fe9fdc Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 29 Dec 2026 13:57:17 +0000
+Subject: [PATCH] Test that a check before the cards are read takes no proof
+ away
+
+No line can be followed without cards: it was called unread, and its engine check let go.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Sk61mTTQeAcP6kqnk8NKru
+---
+ .../kaiharimoto/neue/ChecksBeforeCardsTest.kt | 47 +++++++++++++++++++
+ rust/crates/neue-pages/tests/tools_learn.rs   | 32 +++++++++++++
+ 2 files changed, 79 insertions(+)
+ create mode 100644 app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/ChecksBeforeCardsTest.kt
+
+diff --git a/app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/ChecksBeforeCardsTest.kt b/app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/ChecksBeforeCardsTest.kt
+new file mode 100644
+index 0000000000..8100a76671
+--- /dev/null
++++ b/app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/ChecksBeforeCardsTest.kt
+@@ -0,0 +1,47 @@
++package com.kaiharimoto.neue
++
++import com.kaiharimoto.mastertool.core.ai.evidence.Ledger
++import com.kaiharimoto.mastertool.core.ai.playbook.Check
++import com.kaiharimoto.mastertool.core.ai.playbook.LinePrint
++import com.kaiharimoto.mastertool.core.ai.playbook.Play
++import com.kaiharimoto.mastertool.core.ai.playbook.Playbook
++import com.kaiharimoto.mastertool.core.ai.playbook.Source
++import com.kaiharimoto.mastertool.core.ai.playbook.Step
++import com.kaiharimoto.mastertool.core.model.Card
++import com.kaiharimoto.mastertool.core.model.CardId
++import com.kaiharimoto.mastertool.core.model.Deck
++import com.kaiharimoto.mastertool.core.search.CardIndex
++import com.kaiharimoto.neue.ai.AiLearn
++import com.kaiharimoto.neue.ai.playbookStored
++import java.util.UUID
++import kotlinx.coroutines.CoroutineScope
++import kotlinx.coroutines.Dispatchers
++import kotlinx.coroutines.SupervisorJob
++import kotlinx.coroutines.runBlocking
++import kotlin.test.Test
++import kotlin.test.assertNotNull
++
++/** A line proven on its deck keeps its proof while the app has not read its cards, for no line can be followed without them. */
++class ChecksBeforeCardsTest {
++    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
++    private val cards = listOf("Lantern Fox", "Quiet Reed").mapIndexed { i, name -> Card(CardId(900_000_001 + i), name, "Effect Monster", "effect", alternateIds = listOf(CardId(900_000_011 + i))) }
++
++    private suspend fun proven(): Pair<NeueHolders, String> {
++        val h = TestHolders.make(scope, cards = emptyList())
++        val id = "proven-" + UUID.randomUUID().toString().take(8)
++        val deck = Deck(List(3) { CardId(900_000_011) } + List(37) { cards[1].id }, emptyList(), emptyList())
++        h.deps.deckRepository.save(id, "Fox", deck)
++        val line = Play(id = "line-1", kind = Play.Kind.LINE, title = "A line", body = "It opens.", needs = listOf("Lantern Fox"), steps = listOf(Step("Lantern Fox", "Normal Summon it", "It is on the field")), endBoard = "Lantern Fox", sources = listOf(Source("course 1")), confidence = Play.Confidence.VERIFIED)
++        val check = Check(Check.ENGINE, at = 5, entry = LinePrint.of(line), deck = Ledger.fingerprint(deck, CardIndex.build(cards)::byId))
++        AiLearn(h, h.ai).save(Playbook(id, listOf(line.copy(check = check)), next = 2))
++        h.neue.update { it.copy(ai = it.ai.copy(enabled = true, heavySwarm = true)) }
++        return h to id
++    }
++
++    @Test
++    fun aCheckAskedForTakesNoProofAway() = runBlocking<Unit> {
++        val (h, id) = proven()
++        h.swarm.checkLines(id, "swarm-check/x", listOf("line-1"))
++        assertNotNull(h.ai.playbookStored(id)!!.entry("line-1")!!.check)
++    }
++}
+diff --git a/rust/crates/neue-pages/tests/tools_learn.rs b/rust/crates/neue-pages/tests/tools_learn.rs
+index 1a53d42188..54cee940a4 100644
+--- a/rust/crates/neue-pages/tests/tools_learn.rs
++++ b/rust/crates/neue-pages/tests/tools_learn.rs
+@@ -1099,3 +1099,35 @@ fn a_unit_means_its_own_deck_with_another_open() {
+     assert!(!wrote.is_error, "{}", wrote.content);
+     assert_eq!(*unit.0.lock().expect("held"), ["drafted Hold the lantern"]);
+ }
++
++/// A line proven on its deck keeps its proof while the app has not read its cards, for no line can be followed without them.
++#[test]
++fn before_the_cards_are_read_a_check_takes_no_proof_away() {
++    let mut w = Window::bare(Form::Desk, (1280, 800), 1.0);
++    neue_pages::library::save_builder(&mut w.hands.app).expect("the deck is kept");
++    let app = &w.hands.app;
++    let (deck, list) = (app.builder.deck_id.clone().expect("a deck"), &app.builder.deck);
++    let name = app.builder.cards.by_id(*list.main.first().expect("a card")).expect("it").name.clone();
++    let line = serde_json::json!({
++        "id": "line-1", "kind": "LINE", "title": "A line", "body": "It opens.", "needs": [name], "endBoard": name,
++        "steps": [{ "card": name, "action": "Normal Summon it" }],
++    });
++    let read = |entry: &serde_json::Value| {
++        let text = serde_json::json!({ "deckId": deck, "entries": [entry], "next": 2 }).to_string();
++        playbook::read(Some(&text), &deck).expect("it reads")
++    };
++    let of = |id: CardId| app.builder.cards.by_id(id);
++    let mut proven = line.clone();
++    proven["check"] = serde_json::json!({
++        "tool": "engine", "at": 5, "entry": playbook::line_print(read(&line).entry("line-1").expect("it")),
++        "deck": neue_core::ai::evidence::ledger::fingerprint(list, Some(&of)),
++    });
++    let book = read(&proven);
++    assert!(book.entry("line-1").expect("it").check.is_some());
++    put(&w, &format!("ai/playbooks/{deck}.json"), &playbook::write(&book).expect("written"));
++    w.hands.app.builder.cards = std::sync::Arc::default();
++    let said = asked(&mut w, "playbook_check", r#"{"ids":["line-1"]}"#);
++    let now = w.hands.app.folder.clone().expect("a folder").read(&format!("ai/playbooks/{deck}.json")).expect("it");
++    let now = playbook::read(Some(&String::from_utf8(now).expect("text")), &deck).expect("it reads");
++    assert!(now.entry("line-1").expect("it").check.is_some(), "{}", said.content);
++}
+-- 
+2.43.0
+
