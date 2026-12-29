@@ -182,6 +182,8 @@ pub trait Home: Send + Sync {
 /// The moments a test can hold open ([`Home::moment`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Moment {
+    /// A unit is in its campaign's log as begun, and has no crew yet.
+    UnitStarts,
     /// The last look of the loop over waiting drafts found none, and it has not ended.
     HandLoopEnds,
     /// What an app that ended left under way was read, and is about to be queued again.
