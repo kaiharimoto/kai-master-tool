@@ -52,10 +52,13 @@ class GoneStoresTest {
         val data = mutableMapOf<String, ByteArray>()
         /** Done once, before the next write: what happens to the folder in the midst of a sync. */
         var meanwhile: (() -> Unit)? = null
+        /** Done once, as this device's list is written. */
+        var listed: (() -> Unit)? = null
         override suspend fun list(folder: String) = data.keys.filter { it.startsWith("$folder/") }.map { it.substringAfter('/') }
         override suspend fun read(name: String) = data[name]?.copyOf()
         override suspend fun write(name: String, bytes: ByteArray) {
             meanwhile?.also { meanwhile = null }?.invoke()
+            if (name.startsWith("devices/here")) listed?.also { listed = null }?.invoke()
             data[name] = bytes.copyOf()
         }
         override suspend fun delete(name: String) { data -= name }
@@ -82,7 +85,10 @@ class GoneStoresTest {
         override suspend fun mark(next: String) {
             check(!ends) { "ended here" }
             mark = next
+            then?.also { then = null }?.invoke()
         }
+        /** Done once, as it has its next mark. */
+        var then: (() -> Unit)? = null
     }
 
     private inner class Two(val h: NeueHolders, val library: SyncMemory.Library = Library()) {
@@ -92,14 +98,15 @@ class GoneStoresTest {
         private val seen = SeenTimes(File(dir, "seen.json")) { now++ }
 
         /** As [SyncCenter] runs one, opened anew each time. */
-        suspend fun here(on: NeueHolders = h, library: SyncMemory.Library = this.library) {
+        suspend fun here(on: NeueHolders = h, library: SyncMemory.Library = this.library, memory: Boolean = false) {
+            val whole = memory
             val stores = SyncStores(Platform.dataDir, dir)
             val memory = SyncMemory(dir, library, stores) { emptyList() }
-            val files = NeueSyncLocal(on, seen, stores)
+            val files = NeueSyncLocal(on, seen, stores, memory.takeIf { whole })
             files.ready()
             val state = memory.read("folder:made-up") { "here" }
             val next = SyncEngine(place, files, state.device, "here", { now++ }).run(state).first
-            if (memory.onDisk?.copy(lastSync = 0) != next.copy(lastSync = 0) || !memory.settled("folder:made-up")) memory.write(next, "folder:made-up")
+            if (memory.onDisk?.copy(lastSync = 0) != next.copy(lastSync = 0) || !memory.settled("folder:made-up")) memory.write(next, "folder:made-up") else memory.ended()
         }
 
         suspend fun settle(on: NeueHolders = h, library: SyncMemory.Library = this.library) = repeat(3) { here(on, library); there.sync() }
@@ -225,6 +232,51 @@ class GoneStoresTest {
             pair.settle()
             val kept = read(path) == edited && pair.there.text(path) == edited
             "$name: $said, the edit ${if (kept) "kept" else "lost"}".takeIf { said != SyncStores.HELD || !kept }
+        }
+        assertEquals(emptyList(), lost)
+    }
+
+    /**
+     * Held as a sync ends, what came and what went in it is known all the same: what is edited or deleted here after it is told on, and
+     * nothing that came is met as another's (B1417). Held as this device's list goes out, and in the midst of what is written down, once
+     * the library has its next mark.
+     */
+    @Test
+    fun whatASyncGoesByHeldAsItEndsLosesNothingAfterIt() = runBlocking {
+        val h = opened()
+        val mine = "duel/replays/r1.json"
+        val came = "ai/decks/a.md"
+        val went = "duel/combos/a.json"
+        val sync = listOf("state.json", "place.txt", "library.txt", "taken.jsonl", "lists.txt", "folders.json")
+        val lost = listOf(false, true).flatMap { marked ->
+            (sync + STORES.values.distinct().map { "$it/${Sync.STORE_MARK}" }).mapNotNull { name ->
+                val pair = agreed(h)
+                val file = if (name in sync) File(pair.dir, name) else File(Platform.dataDir, name)
+                var was: String? = null
+                val hold = {
+                    if (file.isFile) {
+                        was = file.readText()
+                        assertTrue(file.delete() && file.mkdir(), name)
+                    }
+                }
+                write(mine, made(mine, "one"))
+                pair.there.put(came, "- one there")
+                pair.there.items.remove(went)
+                pair.there.sync()
+                if (marked) (pair.library as Library).then = hold else pair.place.listed = hold
+                runCatching { pair.here(memory = true) }
+                if (file.isDirectory) assertTrue(file.deleteRecursively(), name)
+                was?.let { file.writeText(it) }
+                // After it: an edit of each, one more deletion, and one put back.
+                write(mine, made(mine, "two"))
+                write(came, "- two here")
+                assertTrue(file(PLAYBOOK).delete())
+                write(went, made(went, "back"))
+                repeat(3) { pair.here(memory = true); pair.there.sync() }
+                val ends = listOf(mine to made(mine, "two"), came to "- two here", PLAYBOOK to null, went to made(went, "back"))
+                    .filter { (path, want) -> path != came && (read(path) != want || pair.there.text(path) != want) || path == came && listOf(read(path), pair.there.text(path)).any { "two here" !in it.orEmpty() } }
+                "$marked $name: ${ends.map { it.first }}".takeIf { ends.isNotEmpty() }
+            }
         }
         assertEquals(emptyList(), lost)
     }
