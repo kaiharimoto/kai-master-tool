@@ -2586,12 +2586,15 @@ fn a_seminar_written_out_part_way_waits_until_it_is_whole() {
 #[test]
 fn a_seminars_part_whose_unit_broke_off_is_given_again() {
     let failed = "failed: it broke off";
-    let ways: [(&[&str], bool, bool); 5] = [
+    let nobody = "failed: no connection can do it now. Tin refused it; Zinc, its key was refused";
+    let ways: [(&[&str], bool, bool); 6] = [
         (&[failed], false, true),
         (&["done"], false, false),
         (&[failed, failed], false, true),
         (&[failed, failed, failed], false, false),
         (&[failed], true, false),
+        // Given up for want of a connection: it was not read, however often.
+        (&[nobody, nobody, nobody], false, true),
     ];
     for (ends, drafted, again) in ways {
         let bed = bed();
@@ -3542,4 +3545,72 @@ fn a_planner_with_nothing_left_is_passed_over_for_the_next() {
         bed.swarms.log(&c.id).into_iter().filter(|e| e.kind == kinds::BOARD).map(|e| e.why).collect();
     assert!(whys.iter().any(|w| w.starts_with("no plan this cycle")), "{whys:?}");
     assert_eq!(bed.said(&c, kinds::PLANNED), 0);
+}
+
+/// One unit that a connection would not do waits for the other, which is out: the first goes on with the next, though both are of one
+/// part, the only one a deck with no field has (B1404).
+#[test]
+fn one_that_waits_does_not_stand_the_night_still() {
+    let bed = bed();
+    let c = bed.campaign("deck-still");
+    bed.brains.book(&c.deck, Vec::new());
+    bed.prefs(|p| p.connections = vec![connection("c-made"), connection("c-two")]);
+    for (n, kind, connection, why) in [
+        (2, kinds::UNIT_QUEUED, "", ""),
+        (3, kinds::UNIT_BEGAN, "", ""),
+        (4, kinds::HANDOVER, "c-made", "it refused what a unit asks of it: HTTP 404"),
+        (5, kinds::REQUEUED, "", ""),
+    ] {
+        let of = CampaignEntry {
+            unit: "u1".into(),
+            unit_kind: STUDY_LINE.into(),
+            part: "lines".into(),
+            draft: "u1".into(),
+            connection: connection.into(),
+            why: why.into(),
+            ..line(n, 1, kind)
+        };
+        bed.log(&c.id, &of);
+    }
+    let (time, second) = (bed.room.time.clone(), AtomicUsize::new(0));
+    bed.room.mind(move |to, request, stop| {
+        if request.tools.iter().any(|t| t.name == plan_admit::TOOL) {
+            return all_minds(request);
+        }
+        if to.id == "c-made" {
+            // At work for as long as this looks.
+            let _ = stop.wait(Duration::from_secs(20));
+            return Vec::new();
+        }
+        // Later than the step that began it, so that the next one finds it queued.
+        thread::sleep(Duration::from_millis(200));
+        if second.fetch_add(1, Ordering::SeqCst) > 0 {
+            on(&time, 25 * MINUTE);
+        }
+        let message = "HTTP 429: too many requests".to_string();
+        vec![BackendEvent::Failed { message, auth: false, retryable: false }]
+    });
+    *held(&bed.room.time.0) = Some(EVENING);
+    *held(&bed.desk.night) = Some(bed.room.time.clone());
+    bed.swarms.restore();
+    let log = || bed.swarms.log(&c.id);
+    let out =
+        |e: &CampaignEntry| e.kind == kinds::BOARD && e.why.starts_with("units wait for a connection that is out: ");
+    until("the other is out", || log().iter().any(out));
+    let from = log().iter().find(|e| out(e)).expect("said").n;
+    let began = Instant::now();
+    while began.elapsed() < Duration::from_secs(4)
+        && !log().iter().any(|e| e.n > from && e.kind == kinds::UNIT_BEGAN && e.unit != "u1" && e.crew.is_empty())
+    {
+        thread::sleep(Duration::from_millis(20));
+    }
+    let after: Vec<String> = log()
+        .iter()
+        .map(|e| {
+            format!("{} {} {} {} {}", e.n, e.kind, e.unit, e.connection, e.why.chars().take(90).collect::<String>())
+        })
+        .collect();
+    let went = log().iter().any(|e| e.n > from && e.kind == kinds::UNIT_BEGAN && e.unit != "u1" && e.crew.is_empty());
+    bed.swarms.stop(&c.id).expect("written");
+    assert!(went, "{after:#?}");
 }
