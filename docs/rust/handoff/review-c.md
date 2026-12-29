@@ -313,3 +313,4 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
   `1f5d20ca9`, with two tests; 333 tests round it pass.
 - **The release, `d225d744c`**: Kotlin whole passes at `7b06017fb`, whose app is the same: `:neue` 1,802 tests, `:core` 5,636, one of each left
   out; and the two classes that differ since, at `d225d744c` itself.
+- `ce4698041` and `5436a424c`, two mends of tests: agreed to. `present_asked` passes three times at `5b2e938ce`; the walk is read alone.
