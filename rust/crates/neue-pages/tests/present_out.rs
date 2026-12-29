@@ -501,6 +501,32 @@ fn the_outline_finds_a_slide_by_what_it_says() {
 }
 
 #[test]
+fn saving_here_goes_from_the_check_as_the_save_lands_and_no_save_else_is_drawn() {
+    // Whether the window is asked for a frame as the last edit's save lands, with nothing else going on.
+    let lands = |checks: bool| {
+        let mut window = profiled(false);
+        change(&mut window, |p| p.slides[2].notes = "Mention the lighthouse".into());
+        if checks {
+            window.click(CHECK);
+            says(&window, "Saving here\u{2026}");
+        }
+        window.settled();
+        let end = Instant::now() + Duration::from_mins(1);
+        let mut drawn = false;
+        while present(&window).saving() {
+            assert!(Instant::now() < end, "never saved");
+            window.hands.clock += 500;
+            drawn = window.hands.dispatch(Input::Tick).redraw | window.hands.app.follow_rules();
+            std::thread::sleep(Duration::from_millis(3));
+        }
+        window.settled();
+        assert!(!window.says("Saving here\u{2026}"));
+        drawn
+    };
+    assert_eq!((lands(true), lands(false)), (true, false));
+}
+
+#[test]
 fn a_slide_gone_to_from_the_outline_has_nothing_of_the_last_one_chosen() {
     let mut window = profiled(false);
     window.hands.app.with(|present: &mut Presentations, _| {

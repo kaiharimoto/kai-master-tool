@@ -280,7 +280,10 @@ impl Tools {
         let running: Vec<String> = Self::holding(&files, "ai/swarm", "campaign.json")
             .iter()
             .filter_map(|(d, f)| {
-                let c = campaign::read(files.text(&f.rel).as_deref()).filter(|c| c.state == campaign::RUNNING)?;
+                let c = campaign::read(files.text(&f.rel).as_deref())?;
+                if Self::state_of(&files, &d.rel) != campaign::RUNNING {
+                    return None;
+                }
                 let named = if kotlin::is_blank(&c.name) { &c.deck } else { &c.name };
                 Some(format!("{} ({named})", d.name()))
             })

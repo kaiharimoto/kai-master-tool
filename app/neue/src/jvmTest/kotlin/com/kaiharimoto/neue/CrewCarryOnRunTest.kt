@@ -12,6 +12,7 @@ import com.kaiharimoto.mastertool.core.ai.crew.CrewCarryOn
 import com.kaiharimoto.mastertool.core.ai.crew.RunBudget
 import com.kaiharimoto.mastertool.core.ai.crew.RunProfile
 import com.kaiharimoto.mastertool.core.prefs.AiConnection
+import com.kaiharimoto.mastertool.core.prefs.TierPrefs
 import com.kaiharimoto.neue.ai.submit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -67,7 +68,9 @@ class CrewCarryOnRunTest {
                 }
                 cued && !answered -> {
                     val plan = Part.ToolUse("p1", "todo_write", JsonObject(mapOf("items" to JsonArray(listOf(JsonPrimitive("[x] Part one"), JsonPrimitive("[x] Part two"))))))
-                    emit(BackendEvent.Finished(StopReason.TOOL_USE, ChatTurn(Role.ASSISTANT, listOf(plan)), Usage(input = 100, output = 10)))
+                    // What it marks done it has written: nothing else is done (B1399).
+                    val wrote = Part.ToolUse("p2", "memory", JsonObject(mapOf("scope" to JsonPrimitive("agent"), "action" to JsonPrimitive("add"), "text" to JsonPrimitive("The two parts ${System.nanoTime()}"))))
+                    emit(BackendEvent.Finished(StopReason.TOOL_USE, ChatTurn(Role.ASSISTANT, listOf(plan, wrote)), Usage(input = 100, output = 10)))
                 }
                 cued -> {
                     last = true
@@ -160,6 +163,25 @@ class CrewCarryOnRunTest {
         assertEquals(CrewCarryOn.NO_CHANGE, h.ai.session!!.turns.count { it.by == CrewCarryOn.BY })
         assertTrue("changed nothing" in h.ai.crews.of(id).snapshot().overWhy.orEmpty())
         assertTrue(!h.ai.carryMemos.containsKey(id))
+    }
+
+    /** One started for a question, that may only look and sets no plan, is over with its answer; the same at night is asked to go on. */
+    @Test
+    fun aSwarmThatOnlyLooksIsOverWithItsAnswer() = runBlocking {
+        for ((preset, cues) in listOf(RunProfile.LOOK_ONLY to 0, RunProfile.OVERNIGHT to CrewCarryOn.NO_CHANGE)) {
+            val h = TestHolders.make(scope)
+            val conn = AiConnection("c-looks", "anthropic", model = "scripted")
+            withContext(Dispatchers.Main) { h.neue.update { it.copy(ai = it.ai.copy(enabled = true, connections = listOf(conn), active = conn.id)) } }
+            h.ai.backend = "${conn.id}:${conn.model}:${conn.baseUrl}:${conn.program}" to object : ModelBackend {
+                override val runsOwnLoop = false
+                override fun turn(request: TurnRequest) = flow { emit(BackendEvent.Finished(StopReason.END, ChatTurn.assistant("Three."), Usage(input = 1, output = 1))) }
+            }
+            val made = RunProfile.preset(preset)
+            val profile = made.copy(budget = RunBudget(RunBudget.CLOCK, minutes = 30), tiers = made.tiers.copy(write = TierPrefs.OFF))
+            val id = withContext(Dispatchers.Main) { h.ai.startCrew("How many lamps?", profile) }!!
+            withTimeout(60_000) { while (h.ai.crews.budgeted(id) != null || h.ai.running) delay(50) }
+            assertEquals(cues, h.ai.session!!.turns.count { it.by == CrewCarryOn.BY }, preset)
+        }
     }
 
     /** The connection in use is another by the time the root is to be cued, or a new conversation is open: the run says why it is over, and nothing is sent. */

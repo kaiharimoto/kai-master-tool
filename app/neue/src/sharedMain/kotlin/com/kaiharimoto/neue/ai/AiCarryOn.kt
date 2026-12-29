@@ -4,9 +4,11 @@ import com.kaiharimoto.mastertool.core.ai.AiSession
 import com.kaiharimoto.mastertool.core.ai.Role
 import com.kaiharimoto.mastertool.core.ai.crew.CrewCarryOn
 import com.kaiharimoto.mastertool.core.ai.crew.CrewEngine
+import com.kaiharimoto.mastertool.core.ai.crew.RunBudget
 import com.kaiharimoto.mastertool.core.ai.crew.Schedules
 import com.kaiharimoto.mastertool.core.ai.crew.CrewWrite
 import com.kaiharimoto.mastertool.core.operator.ChannelThread
+import com.kaiharimoto.mastertool.core.prefs.TierPrefs
 import com.kaiharimoto.mastertool.core.ai.OperatorWords
 import com.kaiharimoto.mastertool.core.operator.OperatorInbox
 import com.kaiharimoto.neue.platform.DiagnosticLog
@@ -36,6 +38,7 @@ internal fun AiState.carryOn(runSession: String): String? {
         waitsOut(runSession, engine, s.connection)
         return null
     }
+    val writes = profile.tiers.write != TierPrefs.OFF
     val next = CrewCarryOn.next(
         parts = profile.parts,
         plan = todos,
@@ -45,6 +48,9 @@ internal fun AiState.carryOn(runSession: String): String? {
         failed = problem != null,
         changes = workDone(s),
         memo = carryMemos[runSession] ?: CrewCarryOn.Memo(),
+        writes = writes,
+        // One started for a question, that only looks, is over with its answer, as a lesson's own is: only a night's goes on.
+        timed = profile.budget.kind != RunBudget.NONE && (writes || !profile.asksNearEnd),
     )
     return when {
         // Done, or given up on: what the person wrote meanwhile is still this run's to answer, and at that answer's end it is asked
@@ -72,7 +78,7 @@ internal fun AiState.carryOn(runSession: String): String? {
 /**
  * [conversation]'s root cued again once its provider had [time] to come back, and its conversation is in the panel, for a wait is long
  * and another may be opened meanwhile. What the person writes there is answered at once, and that answer's end decides anew. Over
- * before that at a Stop, where its budget is spent, and where its connection [on] is gone.
+ * before that at a Stop, where its crew is forgotten, where its budget is spent, and where its connection [on] is gone.
  */
 private fun AiState.waitsOut(conversation: String, engine: CrewEngine, on: String?, time: Long = crews.waitMs) {
     val look = Any()
@@ -88,6 +94,8 @@ private fun AiState.waitsOut(conversation: String, engine: CrewEngine, on: Strin
             waited += step
             if (crews.looks[conversation] !== look) return@launch
             when {
+                // Forgotten with everything else: there is no run to go on with, nor one to end.
+                engine.ended -> return@launch crews.letsLook(conversation)
                 engine.limited != null -> return@launch crews.rootDone(conversation, CrewCarryOn.SPENT)
                 on != null && prefs.connections.none { it.id == on } -> return@launch crews.rootDone(conversation, CrewCarryOn.UNREACHED)
             }

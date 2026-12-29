@@ -5,9 +5,6 @@
 // They tap the field and are given the keyboard, come in, paste a deck, sit down, throw, say something over the keyboard, turn
 // the phone, hold a finger on a card, pinch, and come back to a tab whose connection went. Playwright's phones have a phone's
 // size, touch and name, not its keyboard or its edges: the keyboard is one it is told of, and what a phone adds is not here.
-// The taps are where the page draws things at 393 by 659 and 412 by 839: from the top, and from the side they stand at. Concede and
-// the log stand beside the screens where all of it fits, as with this name on the wider phone and on either lying down, and else in
-// a second row, which puts the table lower.
 'use strict';
 const playwright = require('playwright');
 const [url, shots, engine, device, cards] = process.argv.slice(2);
@@ -15,6 +12,34 @@ const ids = cards.split(' ').map(Number), all = Buffer.alloc(ids.length * 4);
 ids.forEach((id, i) => all.writeUInt32LE(id, i * 4));
 const code = `ydke://${all.toString('base64')}!!!`;
 const who = `${engine}, ${device}`, name = `${engine}-${device.replace(/ /g, '-')}`;
+
+// Where the page draws what they tap, on an iPhone 15 (393 by 659) and a Pixel 7 (412 by 839) and on either lying down: what it is,
+// by the page's own name for it, how wide the page is, and the tap from the side it stands at (from the right below 0) and the top.
+// `the_phones_walk_taps_what_it_means` (rust/crates/neue-pages/tests/lounge_guest.rs) reads these lines and asks the page, so a place
+// that moved fails there, and it is the one way in: nothing here is tapped by numbers anywhere else.
+const PLACES = [
+  // The passcode.
+  ["guest:code", 393, 60, 338], ["guest:code", 412, 60, 428],
+  // The Decks, the box a deck is pasted in and its Add, under three lines of words.
+  ["guest:screen:1", 393, -30, 24], ["guest:screen:1", 412, -30, 24],
+  ["decks:code", 393, 90, 281], ["decks:code", 412, 90, 281],
+  ["decks:add", 393, -48, 281], ["decks:add", 412, -48, 281],
+  // The Lobby, a room, its empty seat, and the deck to use.
+  ["guest:screen:0", 393, -101, 24], ["guest:screen:0", 412, -101, 24],
+  ["lounge:go:0", 393, -50, 190], ["lounge:go:0", 412, -50, 190],
+  ["lounge:sit:1", 393, -48, 360], ["lounge:sit:1", 412, -48, 360],
+  ["lounge:ready:0", 393, -48, 446], ["lounge:ready:0", 412, -48, 446],
+  // The dice, on the row of the Decks.
+  ["duel:dice:1", 393, 168, 503], ["duel:dice:1", 412, 176, 580],
+  // The log. It stands beside the screens where all of it fits, and else in a second row, which puts the table lower.
+  ["guest:log", 393, 137, 68], ["guest:log", 412, 196, 24],
+  // Its box: the log ends with the table or with the window, whichever is higher.
+  ["duel:say", 393, 196, 635], ["duel:say", 412, 206, 600],
+  // Lying down the log is a tab beside the table, and its box stands at the foot.
+  ["duel:tab:1", 659, 76, 88], ["duel:tab:1", 839, 76, 88],
+  ["duel:say", 659, 100, 375], ["duel:say", 839, 100, 394],
+];
+
 const holds = (is, what) => { console.log(`${is ? 'ok' : 'FAILED'}: ${who}: ${what}`); if (!is) process.exitCode = 1; };
 
 (async () => {
@@ -48,12 +73,18 @@ const holds = (is, what) => { console.log(`${is ? 'ok' : 'FAILED'}: ${who}: ${wh
   await page.waitForFunction(() => document.getElementById('loading').hidden, null, { timeout: 60000 });
   await wait(1000);
   const { width, height } = page.viewportSize();
-  const tap = async (x, y) => { await page.touchscreen.tap(x < 0 ? x + width : x, y); await wait(900); };
+  const tap = async what => {
+    const wide = page.viewportSize().width, place = PLACES.find(([is, at]) => is === what && at === wide);
+    if (!place) throw new Error(`PLACES does not say where ${what} is at ${wide}`);
+    const [, , x, y] = place;
+    await page.touchscreen.tap(x < 0 ? x + wide : x, y);
+    await wait(900);
+  };
   const shot = what => page.screenshot({ path: `${shots}/${name}-${what}.png` });
 
   // The passcode's field has the keys as the page opens, and a phone shows no keyboard for that: the tap has to ask again.
   await page.evaluate(() => { window.raised = []; });
-  await tap(60, height / 2 + 9);
+  await tap('guest:code');
   holds((await page.evaluate(() => window.raised)).includes(true), 'a tap on the passcode asks for the keyboard');
   holds(await page.evaluate(() => document.getElementById('typed').type) === 'password', 'and the keyboard is told to learn nothing');
   await page.keyboard.type('made-up-night');
@@ -63,34 +94,30 @@ const holds = (is, what) => { console.log(`${is ? 'ok' : 'FAILED'}: ${who}: ${wh
   await page.keyboard.press('Enter');
   await wait(1500);
   holds(told.some(text => /welcome/i.test(text)), 'they are let in');
-  await tap(-30, 24);
-  // The words over it take three lines on the narrower phone and two on the wider.
-  const pastes = width < 400 ? 281 : 261;
-  await tap(90, pastes);
+  await tap('guest:screen:1');
+  await tap('decks:code');
   await page.keyboard.type(code);
-  await tap(-48, pastes);
+  await tap('decks:add');
   await shot('0-deck');
-  await tap(-101, 24);
-  await tap(-50, 190);
-  await tap(-48, 360);
+  await tap('guest:screen:0');
+  await tap('lounge:go:0');
+  await tap('lounge:sit:1');
   await shot('1-seated');
-  await tap(-48, 446);
+  await tap('lounge:ready:0');
   await wait(4000);
   await shot('2-table');
   const before = said.length;
-  const log = width < 400 ? [137, 68] : [196, 24];
-  // The dice lie on the row of the Decks: a tap throws them. walk-phones.sh asks the host whether it saw them.
-  await tap(width * 0.427, width < 400 ? 503 : 580);
+  // A tap throws the dice. walk-phones.sh asks the host whether it saw them.
+  await tap('duel:dice:1');
   await wait(4000);
   await shot('3-thrown');
   holds(said.length > before, 'a tap throws the dice');
 
   // The log's box over the keyboard, which leaves less than half of the window.
-  await tap(...log);
+  await tap('guest:log');
   await shot('4-log');
   await page.evaluate(() => { window.raised = []; });
-  // The log ends with the table or with the window, whichever is higher.
-  await tap(width / 2, width < 400 ? height - 24 : 600);
+  await tap('duel:say');
   holds((await page.evaluate(() => window.raised)).includes(true), "a tap on the log's box asks for the keyboard");
   await page.evaluate(() => window.keyboard(336));
   await wait(700);
@@ -104,11 +131,9 @@ const holds = (is, what) => { console.log(`${is ? 'ok' : 'FAILED'}: ${who}: ${wh
   await page.setViewportSize({ width: height, height: width });
   await wait(1000);
   await shot('6-on-its-side');
-  // The log is a tab beside the table there, and its box stands at the foot, or over the keyboard while that is up.
-  await page.touchscreen.tap(76, 88);
-  await wait(700);
-  await page.touchscreen.tap(100, width - 18);
-  await wait(700);
+  // The log's box stands over the keyboard while that is up.
+  await tap('duel:tab:1');
+  await tap('duel:say');
   await page.evaluate(() => window.keyboard(200));
   await page.keyboard.type('and on its side');
   await wait(400);
@@ -122,7 +147,7 @@ const holds = (is, what) => { console.log(`${is ? 'ok' : 'FAILED'}: ${who}: ${wh
   holds(w === iw && h === ih && !sx && !sy, `on its side the page fills the window: ${w} by ${h} of ${iw} by ${ih}`);
   await page.setViewportSize({ width, height });
   await wait(700);
-  await tap(...log);
+  await tap('guest:log');
 
   // Fingers as the page hears them: Playwright has one finger and no hold.
   const finger = (is, id, x, y) => page.evaluate(([is, id, x, y]) => {

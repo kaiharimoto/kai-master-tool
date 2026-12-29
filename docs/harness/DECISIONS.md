@@ -1854,3 +1854,50 @@ decisions are at the top of each section, each with its date (UTC).
   the job took 12 minutes, and 1.3.7's took 35. It is 75 now (Reviewer C's word: by that run's marks a slow machine
   needs about 55); no test's own bound is touched. `PageFixtureTest` alone takes a third of the time and gets a job of its own after the release. All three runs begin on the commit after this entry; the whole lint, the laws, the
   touched tests and Present's test under a slow disk were green on its Rust tree first, and Reviewer C read both test mends.
+- **29 December, 01:05 UTC. Two of the release's checks fell, and neither for the app.** *Windows scripts* (52416618375): after a restart it looked for the app three seconds after the script's end, and on a machine at its limit it came up later; the
+  line it writes stands in the run's own files. It now waits for the starts it expects, a minute at most, and one that never comes fails as before (tried with one 9 seconds late and one that never came). The phone's walk (52416620874): it
+  asked the library in the very moment the app was writing the deck, and took "database is locked" for the answer. The three scripts that ask it so now wait for the lock, ten seconds at most (tried here against a held lock, old way and new).
+  **`build-app.yml` and `android-smoke.yml` begin again on the commit of this entry; `rust.yml` 52416623878 goes on at 1df114053f and counts for it**: between the two there is nothing but these scripts and documents. Of them its tests read the
+  phone's scripts alone (`neue-android`'s `walks`), asked here on this tree: 5 of 5. The release's script asks again, before it sends anything, that nothing else differs.
+- **29 December, 01:25 UTC. `PageFixtureTest` stays in the *Neue Master Tool* job.** A job of its own (said above, 00:15) would save a quarter of an hour in the one or two runs Kotlin has left, 1.3.9's, and needs a filter that could leave a
+  test out of both jobs unseen. The limit of 75 minutes covers it.
+- **29 December, 01:35 UTC. The tablet's walk fell on the clock** (52421374524): a take kept 9.3 pictures a second and all else of it was right, but between two of them stood 1,204 ms where 1,000 are allowed, on an emulator whose camera
+  alone made 1.6 a second just before. By the standing rule the bound stays and the measure is taken up to five times, each take of a talk of its own; an app that holds its camera up does so in every one. It compiles; the way through a second
+  take was not tried on a device. The phone's walk was green, and the mended crash check went to its end on both.
+  - **The release is made on its own tree**: c5e67ad622's with this one test, laid on the branch for its runs as the sync release's was, and the branch's own put back after it. `build-app.yml` and `android-smoke.yml` begin again on it;
+    `rust.yml` 52416623878 counts for it as said above, for no test of the Rust app's reads the emulator's walk. In it since: the Lounge's page is green on both phones, in Safari's engine too.
+- **29 December, 02:10 UTC. The release's Rust run cannot be green, and a new whole one is made once its faults are mended** (52416623878 is left to go on, for what else it says).
+  - **Both Macs' lint has been red since 27 December**, and was passed over in 52405972760 because that run was stopped for the Lounge's page: one import only Linux and Windows use. From now on the workspace is also linted here as a Mac
+    reads it, with every Linux-only line off, before a base is pushed; and the lint on GitHub says everything it dislikes at once. **A run that was stopped is read for what it had already said.**
+  - **B1404: a unit two connections refused is offered again to the first** while the second is out for another unit. It costs a refused call, not money. Its test falls in half its runs, alone on a quiet machine: hunt/ai mends the app.
+  - Three tests of made-up nights in the same file go faster than a busy machine's loop: r68a and Reviewer B hold them by the loop and the log's own times, their bounds as they were. Reviewer B asks the crates nobody had asked under load.
+  - The phone's walk fell once more (52424256209): Android's "Pixel Launcher isn't responding" opened between the look for such a box and the press of Back, and took the press, with Neue standing right behind it (its own picture). Where a box
+    stands after a press and nothing of Neue has changed, the press is made again.
+  - **The release goes from the branch's own tree now**, not from one laid for it: a whole run is needed either way, no line the Kotlin app ships differs, and the same run answers for the next Rust base.
+- **29 December, 02:45 UTC. The release's new whole run**, on the branch's own tree.
+  - Joined for it: B1404's mend in the Rust app (4299cbb71a, read by the lead; its test fell in a third of its runs without it and in none of 400 with it), the nights that follow the campaign's loop and not the wall's clock (7a311c5b1d,
+    r68a: 0 of 400), a failing part's hour held by the log (7766892a01, Reviewer B), and a test that asks again where the desk had no place left yet for a stranger (60b21649ba). None of their bounds is wider; five nights wait up to
+    two minutes, not twenty seconds, before they say "never".
+  - Linux's job of the run before, let go on to its end, had two more: two checks of `xtask` that nobody ran here. The walk of day 6 opens the Kotlin app's folder as a trial does, and was not named among the trials; and one line of
+    the list of stores named a use Kotlin now writes another way. Nothing of either app was wrong. **What is asked before a base's run now has xtask's own tests, the stored types, the notices, the licences, the specimen's controls and
+    the list of stores in it**, for a red *Test* on GitHub hides every step after it.
+- **29 December, 03:10 UTC. The release's run is on 2e750fae84** (rust.yml 52438077862, build-app 52438080510, android-smoke 52438082974).
+  - Windows' job of the older run was let come to its end first, and had four tests red that Linux and the Macs pass, each the test's own fault: a temporary folder that goes by its short name there, a path written with the other
+    stroke, and twice a file held by a second name, which the wall can count on Linux and the Mac alone and which on Windows is now a file another program has open. The Intel Mac, stopped after 211 test programs, had the night's
+    test red alone. Nothing of either app was wrong.
+  - Linux' steps after *Test* (the release parity, the ladder, the engine's trace, the exchange, the kit's page and the builder's) are asked here beside the run, with the Kotlin reference of the run before.
+- **29 December, 03:45 UTC. The tablet's walk fell once more, by the walk's own fault, and the release goes on.** All twelve of the app's tests passed; the check of a crash with an unsaved deck found the deck and its three cards back,
+  and no "Main 3" beside them, for every letter on that emulator was twice its size.
+  - `QuestionWalkTest` asks for Android's largest letters, and on a tablet only then finds that it is not for tablets. Android writes its configuration down a moment behind a change, and may put the size before over the new one: in the
+    green run it took the large letters back after 0.17 seconds by itself, in this one it kept them, for every walk after. Now a tablet's letters are never touched, and a phone's are asked for, and put back, until they stand two
+    seconds; the check of the crash sets the usual size itself.
+  - The Rust run of 2e750fae84 goes on and counts for the release's commit: what changed since is documents, that walk and that script, which none of its tests reads but `walks`, asked here. build-app and android-smoke are made on the
+    release's commit itself.
+  - Reviewer A's eleven commits of tests wait for the release on a branch of this machine, as they are on `review/a-tests` (68a7fa344a), for a Rust test more would make the Rust run another tree's.
+- **29 December, 04:25 UTC. The first half of 1.3.9 / 1.5.15 is joined, and none of it can reach 1.3.8.** The release goes out from its own commit (400ad77dd4), which its script holds, whatever the branch has grown since.
+  - Critic A said yes to all of hunt/ai's for this release: B1381, B1395 to B1400 and Kotlin's half of B1404, with its two noes lifted by 03c9096921. Read: 264 Kotlin tests, all lanes, two planted faults caught. Reviewer A's eleven
+    tests are in with them (read by the lead, green here).
+  - B1391 to B1394 wait: critic A found that "general knowledge, 2026-12-28" still passes for a source (B1393), that plans near the form are neither read nor refused, and that true words of an opponent's side deck are refused at night.
+    improve-a mends them on the branch's new tip.
+  - Jackson, which comes with Anthropic's own library, is raised from 2.19.4 to 2.21.7 in Kotlin's build: sixteen advisories, none of which the app is known to be open to. Its files' sums are Maven Central's own. A walk on the emulator now
+    asks a made-up server through that library, which no test on a device had done.

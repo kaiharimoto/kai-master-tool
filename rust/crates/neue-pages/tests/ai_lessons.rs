@@ -6,18 +6,21 @@ use neue_pages_common as common;
 
 use common::ai::{Made, ai, called, notes_read, open};
 use common::window::Window;
+use neue_core::ai::chat::ToolUse;
 use neue_core::ai::chat::{
     AiSession, ChatTurn, MODE_CHAT, MODE_PRINCIPLES, MODE_REFACTOR, MODE_STUDY, MODE_TUNE, MODE_WRITE, Part, Role, Text,
 };
 use neue_core::ai::memory::memory_review::MemoryChange;
+use neue_core::ai::playbook::playbook;
 use neue_core::ai::report::session_report::{self, SessionReport};
+use neue_core::json::{Element, parse};
 use neue_pages::ai::run::{Problem, Told};
 use neue_pages::builder::Form;
 use neue_pages::desk::Input;
 use neue_pages::menus::Ask;
 use neue_pages::reader;
 use neue_pages::study::Review;
-use neue_pages::tools::Host as Tools;
+use neue_pages::tools::{Caller, Host as Tools, Study};
 
 const TALL: (Form, (i32, i32), f32) = (Form::Desk, (1920, 2000), 1.0);
 const GUIDE: &str = "# Guide\n\n- Plan: Light the red lamp first\n- Plan: Hold two back\n- Lines: One lamp makes two\n";
@@ -497,4 +500,139 @@ fn a_lesson_begun_from_the_notes_over_the_reader_leaves_the_reader() {
     press(&mut w, "ai:tune:start");
     assert_eq!(told(&made).0.mode, MODE_TUNE);
     assert!(!w.has(reader::page::CLOSE) && !w.hands.app.dialog_open(), "{:?}", w.said());
+}
+
+/// One of Ai's own calls, as the panel's run makes it.
+fn does(w: &mut Window, by: impl FnOnce() -> Caller + Send + 'static, name: &str, input: &str) -> String {
+    let Element::Object(input) = parse(input).expect("JSON") else { panic!("not an object") };
+    let call = ToolUse { id: "t1".into(), name: name.into(), input, extra: None, extra_from: String::new() };
+    let waiting = w.hands.app.with(|host: &mut Tools, _| host.calls()).ask(call, by);
+    for _ in 0..5_000 {
+        w.settled();
+        if let Some(result) = waiting.now() {
+            assert!(!result.is_error, "{name}: {}", result.content);
+            return result.content;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+    panic!("{name} never came back")
+}
+
+fn writes(op: &str, more: &str) -> String {
+    format!(r#"{{"op":"{op}",{more}}}"#)
+}
+
+fn adds(title: &str) -> String {
+    let of = format!(
+        r#""kind":"principle","title":"{title}","body":"In words enough to be kept.","source":"first principles""#
+    );
+    writes("add", &format!(r#""entry":{{{of}}}"#))
+}
+
+const PLAYED: &str = "playbooks/d.json";
+
+/// Undo all takes back what a lesson wrote in the playbook, as it does Ai's memory (B1396): only the words drawn from it went back,
+/// and Ai went on playing from what the person had refused. What somebody else wrote meanwhile stays, and a siding plan is said.
+#[test]
+fn undo_all_puts_the_playbook_back_too() {
+    let entry = |id: &str, title: &str| {
+        format!(
+            r#"{{"id":"{id}","kind":"PRINCIPLE","title":"{title}","body":"Held to.","sources":[{{"ref":"first principles"}}]}}"#
+        )
+    };
+    let was = format!(
+        r#"{{"deckId":"d","entries":[{},{}],"next":3}}"#,
+        entry("principle-1", "Go first"),
+        entry("principle-2", "Keep one back")
+    );
+    for since in [false, true] {
+        let (mut w, made) = begun(&[(PLAYED, &was)], "study");
+        w.keep("d", "deck", &[1, 2], None);
+        does(&mut w, Caller::default, "playbook_write", &adds("Never play around it"));
+        does(&mut w, Caller::default, "playbook_write", &adds("Always play around it"));
+        does(
+            &mut w,
+            Caller::default,
+            "playbook_write",
+            &writes("update", r#""id":"principle-1","entry":{"body":"The other way about."}"#),
+        );
+        does(&mut w, Caller::default, "playbook_write", &writes("remove", r#""id":"principle-2""#));
+        // A study beside it writes for its own review.
+        let study = Study { course: "made-up".into(), deck: "d".into(), deck_name: "deck".into(), ..Study::default() };
+        let study = move || Caller { study: Some(study), ..Caller::default() };
+        does(&mut w, study, "playbook_write", &adds("A study's"));
+        does(
+            &mut w,
+            Caller::default,
+            "set_siding_plan",
+            r#"{"deck_id":"d","against":"Mirrors","turn":"first","why":"To see"}"#,
+        );
+        answers(&mut w, &made, 1);
+        common::ai::show(&mut w, common::ai::long(1));
+        w.settled();
+        assert!(w.says("deck \u{b7} its playbook") && w.mentions("Never play around it"), "{:?}", w.said());
+        assert!(w.mentions("It also wrote siding plans: deck against Mirrors."), "{:?}", w.said());
+        assert!(!w.mentions("A study's"), "{:?}", w.said());
+        if since {
+            let now = get(&w, PLAYED).expect("a playbook");
+            let theirs = now.replacen("Always play around it", "Always, I say", 1);
+            put(&w, PLAYED, &theirs);
+        }
+        press(&mut w, "ai:review:undo-all");
+        assert!(!w.has("ai:review:keep"));
+        let now = playbook::read(get(&w, PLAYED).as_deref(), "d").expect("a playbook");
+        let mut left: Vec<&str> = now.entries.iter().map(|e| e.title.as_str()).collect();
+        left.sort_unstable();
+        let theirs = if since {
+            &["A study's", "Always, I say", "Go first", "Keep one back"][..]
+        } else {
+            &["A study's", "Go first", "Keep one back"]
+        };
+        assert_eq!(left, theirs);
+        assert_eq!(now.entry("principle-1").expect("it").body, "Held to.");
+        assert_eq!(w.mentions("was changed since, and left as the playbook has it now."), since, "{:?}", w.said());
+        assert!(!get(&w, "playbooks/d.md").expect("its words").contains("Never play around it"));
+    }
+}
+
+/// Everything forgotten, nothing of it waits in a review: Undo all would write it back, and the lesson under way would offer it (B1381).
+#[test]
+fn what_is_forgotten_is_in_no_review() {
+    let (mut w, made) = begun(&[("USER.md", "- words\n")], "study");
+    w.keep("d", "deck", &[1, 2], None);
+    does(&mut w, Caller::default, "playbook_write", &adds("Learned first"));
+    put(&w, "USER.md", "- other words\n");
+    answers(&mut w, &made, 1);
+    common::ai::show(&mut w, common::ai::long(1));
+    w.settled();
+    assert!(w.has("ai:review:undo-all"), "{:?}", w.said());
+    let waits = w.hands.app.with(|host: &mut Tools, _| std::sync::Arc::clone(&host.talk.review));
+    neue_pages::ai::hands::ask_to_forget(&mut w.hands.app);
+    w.settled();
+    press(&mut w, "ai:forget:everything");
+    assert!(waits.lock().expect("held").is_none());
+    for _ in 0..3 {
+        w.settled();
+        assert!(!w.has("ai:review:undo-all"), "{:?}", w.said());
+    }
+    assert!(get(&w, "USER.md").is_none() && get(&w, PLAYED).is_none());
+}
+
+/// A study writes days apart: kept with its course, in no lesson's review.
+#[test]
+fn a_studys_playbook_is_kept_with_its_course() {
+    let (mut w, made) = begun(&[], "study");
+    w.keep("d", "deck", &[1, 2], None);
+    let study = Study { course: "made-up".into(), deck: "d".into(), deck_name: "deck".into(), ..Study::default() };
+    does(
+        &mut w,
+        move || Caller { study: Some(study), ..Caller::default() },
+        "playbook_write",
+        &adds("From the course"),
+    );
+    assert!(get(&w, "courses/made-up/wrote.json").expect("written down").contains("From the course"));
+    answers(&mut w, &made, 1);
+    common::ai::show(&mut w, common::ai::long(1));
+    w.settled();
+    assert!(!w.has("ai:review:keep"), "{:?}", w.said());
 }
