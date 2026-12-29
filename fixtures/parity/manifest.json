@@ -1,6 +1,6 @@
 {"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"57140880b60d1ec6146646b34ea7a7ba9e1c286c","lanes":{
 "ai-advisor":{"file":"ai-advisor.json","kotlin":"com.kaiharimoto.mastertool.core.ai.advisor.Advisor","cases":69,"sha256":"42d8269263b4366240535cb64f4cd86fd4508d7a231dc357ebe902cdef5d4509"},
-"ai-brain":{"file":"ai-brain.json","kotlin":"com.kaiharimoto.mastertool.core.ai.brain: BrainCheck, BrainChecks, BrainState, BrainItem, BrainCounts, BrainItems","cases":105,"sha256":"b1f1b57438d1c7d8a2863bb0521747617d20c8ca695284c95b87e73e91249742"},
+"ai-brain":{"file":"ai-brain.json","kotlin":"com.kaiharimoto.mastertool.core.ai.brain: BrainCheck, BrainChecks, BrainState, BrainItem, BrainCounts, BrainItems","cases":109,"sha256":"07b9f49de12c095573a81fa6a4ccf2d77bea51cf999a2104b8540a5618f8d4d5"},
 "ai-calc":{"file":"ai-calc.json","kotlin":"com.kaiharimoto.mastertool.core.ai.calc.Calc","cases":219,"sha256":"913298377eaf74376702853d0548e5d80fa6c0afe27fd9b5d5f54da42fc8d555"},
 "ai-catalogue":{"file":"ai-catalogue.json","kotlin":"com.kaiharimoto.mastertool.core.ai.AiTools","cases":323,"sha256":"a136cf987157751d0ec62af81f7666afa415184302f38f3dd1a0db6450b50765"},
 "ai-cli":{"file":"ai-cli.json","kotlin":"com.kaiharimoto.mastertool.core.ai.cli: ClaudeCli, ClaudeStream, CodexCli, CodexStream, CliCarry, CliWeb","cases":792,"sha256":"1e0ccdaef13cd61e5a829c718ac2602905bb9d7a7a0be1cf28fc20ba8960e768"},

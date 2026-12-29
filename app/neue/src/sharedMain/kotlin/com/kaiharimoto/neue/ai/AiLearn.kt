@@ -57,6 +57,18 @@ internal fun AiState.playbook(deckId: String): Playbook? {
     return PlaybookEdits.unproveStale(book, prints)
 }
 
+/**
+ * [deckId]'s playbook as Ai plays from it at a table, its own, a match's or the Lounge's: without what the engine disproved on
+ * the deck as it is ([BrainChecks.unrefuted]), which is the deck [dealt] there and the one saved, for a sided deck is neither.
+ */
+internal fun AiState.tablePlaybook(deckId: String, dealt: SeatSetup?): Playbook? {
+    val book = playbook(deckId) ?: return null
+    val checks = BrainChecks.read(files.read(BrainChecks.path(deckId)))
+    if (checks.isEmpty()) return book
+    val at = dealt?.let { d -> Deck(d.main.map(::CardId), d.extra.map(::CardId), emptyList()) }
+    return BrainChecks.unrefuted(book, checks, printsNow(deckId) + setOfNotNull(at?.let { Ledger.fingerprint(it, h.builder.index::byId) }))
+}
+
 /** [deckId]'s playbook as stored, every check as kept: what a write starts from (never the read view above). */
 internal fun AiState.playbookStored(deckId: String): Playbook? =
     try { PlaybookCodec.read(files.readToChange(PlaybookPaths.of(deckId)), deckId) } catch (e: UnreadableFile) { null }
@@ -67,7 +79,12 @@ internal fun AiState.playbookStored(deckId: String): Playbook? =
  * the table. The deck is the one asked for, else the study's, else the one Ai plays at the table, else the builder's.
  * A course's held-out replays are never shown.
  */
-internal class AiLearn(private val h: NeueHolders, private val ai: AiState) {
+internal class AiLearn(
+    private val h: NeueHolders,
+    private val ai: AiState,
+    /** The table a deck is played at as this is asked, null where it is played at none: what is disproved is not read there. */
+    private val table: (deck: String) -> SeatSetup? = { null },
+) {
     private val files get() = ai.files
 
     /**
@@ -123,7 +140,7 @@ internal class AiLearn(private val h: NeueHolders, private val ai: AiState) {
     fun book(deckId: String): Playbook? = ai.playbookStored(deckId)
 
     /** The playbook as read: a check on another version of the deck read as none (`AiState.playbook`). */
-    private fun view(deckId: String): Playbook? = ai.playbook(deckId)
+    private fun view(deckId: String): Playbook? = table(deckId)?.let { ai.tablePlaybook(deckId, it) } ?: ai.playbook(deckId)
 
     /** What a unit reads: the kept playbook with its own drafts on top, never another unit's. */
     private fun view(deckId: String, unit: SwarmUnit?): Playbook? = if (unit == null) view(deckId) else view(deckId)?.let(unit::overlay)
@@ -190,7 +207,10 @@ internal class AiLearn(private val h: NeueHolders, private val ai: AiState) {
         val book = view(deck, unit) ?: return fail(UNREADABLE)
         if (ids.isEmpty()) return fail("Name the entries to read (ids from playbook_search).")
         unit?.saw(ids.take(20), this.book(deck) ?: book)
-        val found = ids.take(20).map { id -> book.entry(id)?.let(PlaybookSearch::render) ?: "No entry $id." }
+        val found = ids.take(20).map { id ->
+            book.entry(id)?.let(PlaybookSearch::render)
+                ?: if (table(deck) != null && ai.playbook(deck)?.entry(id) != null) "$id is not played from: a check on this deck contradicts it." else "No entry $id."
+        }
         return ok(Untrusted.wrap("the playbook for ${deckName(deck)}", found.joinToString("\n\n")), "Read ${ids.size} playbook ${if (ids.size == 1) "entry" else "entries"}")
     }
 
@@ -214,6 +234,9 @@ internal class AiLearn(private val h: NeueHolders, private val ai: AiState) {
         fun prepared(o: JsonObject, was: Play? = null): PlaybookEdits.Draft {
             val (given, said) = PlaybookEdits.fromModel(draft(o))
             said?.let(notes::add)
+            if (was == null && given.confidence == null) notes += PlaybookEdits.UNSAID
+            val (d0, claimed) = PlaybookEdits.fromPerson(given, theirs, was?.sources.orEmpty())
+            claimed?.let(notes::add)
             val (d1, reads) = PlaybookNames.apply(d0, reader)
             PlaybookNames.words(reads).takeIf { it.isNotBlank() }?.let { notes += it.trim() }
             return d1.copy(againstId = d1.againstId ?: againstOf(d1.against, decks))
@@ -236,9 +259,6 @@ internal class AiLearn(private val h: NeueHolders, private val ai: AiState) {
         if (out.changed.isEmpty()) return fail(out.message)
         // A number in an entry carries its proof, as in the guide (1.0.98): one nobody computed or said is refused.
         // Only words that are new are judged: an update that adds a source, and a merge, keep what was already proven.
-            if (was == null && given.confidence == null) notes += PlaybookEdits.UNSAID
-            val (d0, claimed) = PlaybookEdits.fromPerson(given, theirs, was?.sources.orEmpty())
-            claimed?.let(notes::add)
         val refused = out.changed.mapNotNull { out.book.entry(it) }
             .filter { p -> ToolArgs.string(i, "op") != "merge" && book.entry(p.id)?.let(::text) != text(p) }
             .mapNotNull { p -> (Evidence.judge(text(p), pool, "", now) as? Evidence.Verdict.Refused)?.let { p.id to it.message } }
@@ -261,6 +281,10 @@ internal class AiLearn(private val h: NeueHolders, private val ai: AiState) {
             return ok(said, "Drafted ${out.changed.size} playbook ${if (out.changed.size == 1) "entry" else "entries"}")
         }
         save(out.book)
+        PlaybookReview.change(stored, out.book)?.let { change ->
+            val study = currentCoroutineContext()[StudyRun]
+            if (study != null) ai.courses.wrote(study.courseId, change) else if (ai.inLesson()) ai.tuneWrote += change
+        }
         val said = if (notes.isEmpty()) out.message else out.message + "\n" + notes.joinToString("\n")
         return ok(said, out.said.firstOrNull()?.let { if (out.said.size > 1) "Playbook: ${out.changed.size} entries written" else it } ?: "Wrote the playbook")
     }
@@ -281,10 +305,6 @@ internal class AiLearn(private val h: NeueHolders, private val ai: AiState) {
         // Read before the kit is made, or every card would play as one with no written effect.
         if (!fx.loaded) fx.reloadNow()
         val index = h.builder.index
-        PlaybookReview.change(stored, out.book)?.let { change ->
-            val study = currentCoroutineContext()[StudyRun]
-            if (study != null) ai.courses.wrote(study.courseId, change) else if (ai.inLesson()) ai.tuneWrote += change
-        }
         val d = deckOf(deck) ?: return fail("No saved deck $deck: a line is checked on the deck it is about.")
         val print = Ledger.fingerprint(d, index::byId)
         val kit = GoldfishKit(fx.trust()) { code -> index.byId(CardId(code)) }
