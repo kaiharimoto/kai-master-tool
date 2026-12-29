@@ -561,8 +561,10 @@ fn write(desk: &mut Desk<'_>, of: &str, i: &Object, unit: Unit<'_>) -> Said {
     if let Some(unit) = unit {
         return drafted(unit, &stored, &out, &said_by, at, &said);
     }
+    // Before it is saved: what a review could not say is not written.
+    let change = playbook_review::change(&stored, &out.book)?;
     save(desk.app, &out.book)?;
-    if let Some(change) = playbook_review::change(&stored, &out.book) {
+    if let Some(change) = change {
         match &desk.caller.study {
             Some(study) => wrote::add(desk.app, &study.course, vec![change])?,
             None => review::taught(desk.app, desk.caller, |lesson| lesson.wrote.push(change)),

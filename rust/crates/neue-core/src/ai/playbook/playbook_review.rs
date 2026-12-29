@@ -22,8 +22,11 @@ pub fn is_path(path: &str) -> bool {
 }
 
 /// `PlaybookReview.change(before, after)`: what the session made of `before`; none when it is `after` in every entry's words.
-#[must_use]
-pub fn change(before: &Playbook, after: &Playbook) -> Option<MemoryChange> {
+///
+/// # Errors
+///
+/// An entry of it cannot be written down.
+pub fn change(before: &Playbook, after: &Playbook) -> Result<Option<MemoryChange>, String> {
     let ids = distinct(before.entries.iter().chain(&after.entries).map(|p| p.id.clone()));
     let moved: Vec<String> = ids.into_iter().filter(|id| !same(before.entry(id), after.entry(id))).collect();
     let of = |book: &Playbook| moved.iter().filter_map(|id| book.entry(id).cloned()).collect::<Vec<Play>>();
@@ -33,8 +36,11 @@ pub fn change(before: &Playbook, after: &Playbook) -> Option<MemoryChange> {
 /// `PlaybookReview.net(deck, changes, now)`: the changes, one after another, as one, and only what of it still stands in `now`: an
 /// entry somebody else changed since is theirs, one written and taken out again is neither. None where the playbook does not
 /// read just now: then all of it is listed.
-#[must_use]
-pub fn net(deck: &str, changes: &[MemoryChange], now: Option<&Playbook>) -> Option<MemoryChange> {
+///
+/// # Errors
+///
+/// An entry of it cannot be written down.
+pub fn net(deck: &str, changes: &[MemoryChange], now: Option<&Playbook>) -> Result<Option<MemoryChange>, String> {
     // Each entry's id, as it was before the first of them and as the last left it.
     let mut all: Vec<(String, Option<Play>, Option<Play>)> = Vec::new();
     for c in changes {
@@ -95,10 +101,10 @@ pub fn line(entry: &str) -> String {
     read(entry).map_or_else(|| entry.to_string(), |play| playbook_search::line(&play))
 }
 
-fn made(deck: &str, added: &[Play], removed: &[Play]) -> Option<MemoryChange> {
-    let all = |plays: &[Play]| plays.iter().map(write).collect::<Vec<_>>();
-    let change = MemoryChange { path: playbook::path(deck), added: all(added), removed: all(removed) };
-    (!change.is_empty()).then_some(change)
+fn made(deck: &str, added: &[Play], removed: &[Play]) -> Result<Option<MemoryChange>, String> {
+    let all = |plays: &[Play]| plays.iter().map(write).collect::<Result<Vec<_>, _>>();
+    let change = MemoryChange { path: playbook::path(deck), added: all(added)?, removed: all(removed)? };
+    Ok((!change.is_empty()).then_some(change))
 }
 
 /// Whether two entries say the same, their checks and their times aside.
@@ -120,8 +126,8 @@ fn read_all(entries: &[String]) -> Vec<Play> {
     entries.iter().filter_map(|entry| read(entry)).collect()
 }
 
-fn write(p: &Play) -> String {
-    kotlinx::encode(p, &JSON).unwrap_or_default()
+fn write(p: &Play) -> Result<String, String> {
+    kotlinx::encode(p, &JSON).map_err(|why| format!("The playbook's entry {} could not be written down: {why}", p.id))
 }
 
 fn read(entry: &str) -> Option<Play> {

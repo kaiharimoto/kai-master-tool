@@ -783,7 +783,7 @@ impl Engine {
                 // One that does not read is not known to have changed since: what the study wrote in it is listed whole.
                 let book = self.known(&played).ok().and_then(|text| playbook::read(text.as_deref(), deck));
                 let wrote: Vec<MemoryChange> = log.iter().filter(|c| c.path == played).cloned().collect();
-                let played = playbook_review::net(deck, &wrote, book.as_ref());
+                let played = playbook_review::net(deck, &wrote, book.as_ref())?;
                 net(&path, &log, now.as_deref()).into_iter().chain(played).collect()
             }
             None => memory_review::diff(&before, &[(path, now)]),

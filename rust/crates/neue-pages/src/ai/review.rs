@@ -177,7 +177,10 @@ pub(super) fn ends(app: &mut App, report: Option<SessionReport>) -> bool {
         app.note(words);
     }
     let mut changes = if begun { changed(&before, &stands(app)) } else { Vec::new() };
-    changes.extend(played(app, &wrote));
+    match played(app, &wrote) {
+        Ok(played) => changes.extend(played),
+        Err(why) => app.note(why),
+    }
     if changes.is_empty() && report.is_none() {
         if !sided.is_empty() {
             app.note(sided_words(&sided));
@@ -197,15 +200,16 @@ pub(super) fn ends(app: &mut App, report: Option<SessionReport>) -> bool {
 }
 
 /// The playbook's part of a lesson's review: what it wrote in each, and still stands there.
-fn played(app: &App, wrote: &[MemoryChange]) -> Vec<MemoryChange> {
+fn played(app: &App, wrote: &[MemoryChange]) -> Result<Vec<MemoryChange>, String> {
     let paths: BTreeSet<&str> = wrote.iter().map(|change| change.path.as_str()).collect();
     let one = |path: &str| {
         let deck = deck_of(path);
         let its: Vec<MemoryChange> = wrote.iter().filter(|change| change.path == path).cloned().collect();
-        let now = on_disk(app.folder.as_ref()?, path).ok().and_then(|text| playbook::read(text.as_deref(), deck));
+        let read = app.folder.as_ref().and_then(|root| on_disk(root, path).ok());
+        let now = read.and_then(|text| playbook::read(text.as_deref(), deck));
         playbook_review::net(deck, &its, now.as_ref())
     };
-    paths.into_iter().filter_map(one).collect()
+    paths.into_iter().filter_map(|path| one(path).transpose()).collect()
 }
 
 /// The deck whose playbook is at `path`.

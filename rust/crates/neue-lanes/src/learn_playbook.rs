@@ -248,14 +248,14 @@ fn reviewed(input: &Value) -> Value {
     let books: Vec<Playbook> =
         texts(input, "books").iter().map(|b| playbook::read(Some(b), "").expect("it reads")).collect();
     let steps: Vec<MemoryChange> =
-        books.windows(2).filter_map(|two| playbook_review::change(&two[0], &two[1])).collect();
+        books.windows(2).filter_map(|two| playbook_review::change(&two[0], &two[1]).expect("written")).collect();
     let told = |c: &MemoryChange| {
         let lines: Vec<String> = c.added.iter().map(|e| playbook_review::line(e)).collect();
         json!([c.path, c.added, c.removed, lines])
     };
     let nets: Vec<Option<MemoryChange>> = (1..=steps.len())
         .flat_map(|n| {
-            let to = |now: Option<&Playbook>| playbook_review::net("made-up", &steps[..n], now);
+            let to = |now: Option<&Playbook>| playbook_review::net("made-up", &steps[..n], now).expect("written");
             books.iter().map(Some).chain([None]).map(to).collect::<Vec<_>>()
         })
         .collect();
