@@ -1866,3 +1866,11 @@ decisions are at the top of each section, each with its date (UTC).
   take was not tried on a device. The phone's walk was green, and the mended crash check went to its end on both.
   - **The release is made on its own tree**: c5e67ad622's with this one test, laid on the branch for its runs as the sync release's was, and the branch's own put back after it. `build-app.yml` and `android-smoke.yml` begin again on it;
     `rust.yml` 52416623878 counts for it as said above, for no test of the Rust app's reads the emulator's walk. In it since: the Lounge's page is green on both phones, in Safari's engine too.
+- **29 December, 02:10 UTC. The release's Rust run cannot be green, and a new whole one is made once its faults are mended** (52416623878 is left to go on, for what else it says).
+  - **Both Macs' lint has been red since 27 December**, and was passed over in 52405972760 because that run was stopped for the Lounge's page: one import only Linux and Windows use. From now on the workspace is also linted here as a Mac
+    reads it, with every Linux-only line off, before a base is pushed; and the lint on GitHub says everything it dislikes at once. **A run that was stopped is read for what it had already said.**
+  - **B1404: a unit two connections refused is offered again to the first** while the second is out for another unit. It costs a refused call, not money. Its test falls in half its runs, alone on a quiet machine: hunt/ai mends the app.
+  - Three tests of made-up nights in the same file go faster than a busy machine's loop: r68a and Reviewer B hold them by the loop and the log's own times, their bounds as they were. Reviewer B asks the crates nobody had asked under load.
+  - The phone's walk fell once more (52424256209): Android's "Pixel Launcher isn't responding" opened between the look for such a box and the press of Back, and took the press, with Neue standing right behind it (its own picture). Where a box
+    stands after a press and nothing of Neue has changed, the press is made again.
+  - **The release goes from the branch's own tree now**, not from one laid for it: a whole run is needed either way, no line the Kotlin app ships differs, and the same run answers for the next Rust base.
