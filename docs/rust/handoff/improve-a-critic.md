@@ -692,4 +692,7 @@ B1391 to B1394, the new `b1391.patch` (`47e42e2d90`, six commits on `630ba7eda7`
 Rust. Should, small: "Side out 3 …" of a card in neither deck passes in a playbook's words, for `tellsToSide` knows only the two decks'
 names; "side out" or "side in" with a number after it is enough to ask for the form. No stored plan is reached by it.
 
+The two commits after it (`614a051ec2`, on `4552dfffd7`): yes; the should above is closed. 159 cases answer alike in both apps. For LATER: "side out
+x3", "all 3", "up to 3" and "three" of a card in neither deck pass; "Most lists side out 3 ..." is sent back for the form though true.
+
 Expected: nothing.
