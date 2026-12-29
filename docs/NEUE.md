@@ -5748,7 +5748,8 @@ characters in insertion order with no way to look anything up, at low effort). W
   `playbook_write` of a matchup and Heavy Swarm's gates ask it, and a plan that fails leaves the one that was there. A playbook's
   matchup has no fields for siding: its plan stands in lines ("Going first, out: 2 X, 1 Y", "Going first, in: 3 Z",
   `MatchupWords`; near the form is read, too far from it is sent back), and what an opponent plays never rests on general
-  knowledge alone, dated or not (B1393).
+  knowledge alone, dated or not (B1393). Before the app has read its cards nothing of siding is judged: a draft waits for them and is
+  judged by itself once they are there, and whoever writes a plan is asked to try again in a moment (`SidingJudge.UNREAD`).
 - **Close reading** (`core/ai/course/CourseReading.kt`): a chapter is served in numbered sections (`Sections`), each note
   cites its §, and `notes_coverage` / the step's own check send the study back to every section the notes left out, once
   by name (`CourseBrief.uncovered`). `course_cards` lists every card the chapter or replay names (`CardMentions`, whole

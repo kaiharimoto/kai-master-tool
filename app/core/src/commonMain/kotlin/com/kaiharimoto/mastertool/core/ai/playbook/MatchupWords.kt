@@ -1,5 +1,6 @@
 package com.kaiharimoto.mastertool.core.ai.playbook
 
+import com.kaiharimoto.mastertool.core.ai.SidingJudge
 import com.kaiharimoto.mastertool.core.siding.Turn
 
 /**
@@ -46,7 +47,7 @@ object MatchupWords {
         val plans = plans(words)
         if (plans.isEmpty()) return if (tellsToSide(words, held.names + p.cards)) "it says to side and gives no plan that can be checked. Write it in lines, each card with its count: $FORM. Of another list's plan, say whose it is (“the author sides out …”)" else null
         return plans.firstNotNullOfOrNull { w ->
-            held.sided(w.out, w.into).takeIf { it.isNotEmpty() }?.let { "its plan${w.turn?.let { t -> " going ${t.name.lowercase()}" }.orEmpty()} cannot be played: ${it.joinToString("; ")}" }
+            held.sided(w.out, w.into).takeIf { it.isNotEmpty() }?.let { if (SidingJudge.UNREAD in it) SidingJudge.UNREAD else "its plan${w.turn?.let { t -> " going ${t.name.lowercase()}" }.orEmpty()} cannot be played: ${it.joinToString("; ")}" }
         }
     }
 
