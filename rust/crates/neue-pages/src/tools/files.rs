@@ -305,9 +305,13 @@ mod tests {
         };
         let says = |path: &str| root.read(path).ok().map(|bytes| String::from_utf8(bytes).expect("words"));
         let (from, to, bare) = (of("a"), of("b"), of("c"));
-        from.iter().for_each(|path| put(path, "a's"));
+        for path in &from {
+            put(path, "a's");
+        }
         // One of each, but the second board.
-        to[..3].iter().for_each(|path| put(path, "b's own"));
+        for path in &to[..3] {
+            put(path, "b's own");
+        }
         for copy in ["b", "c", "a"] {
             carry_files(root, "a", copy).expect("carried");
         }
