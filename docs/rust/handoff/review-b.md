@@ -130,15 +130,18 @@
 - **Small, still open from R6.7a**: `ai/video` reads three answers with `json::parse`, which takes a key without quotes, where
   Kotlin refuses it (`gemini_video.rs` `read` and `names`, `you_tube.rs` `title_of`).
 
-**Paused on 26 December, 17:55 UTC, on the lead's word.** Go on only when the lead writes, after Monday 28 December, 18:00 UTC. Nothing runs.
+**28 December, evening, for 1.3.8** (all read in both apps, run where it says so)
 
-- **Uneven tests, done**: every test program of core, ai, net, host, sound, takes, script, store, profile, operator, prior, app and runs, and 86 of
-  the pages', 3 to 60 times beside busy loops. Four fell and are mended on this branch: `8bf3afb5e`, `7912818af`, `9481e651e`, `b2435d49e`.
-- **`b2435d49e` is for 1.3.7's tree alone.** The test fell because that tree is without B481's mend (`d4ddab9ab`). The lead's line has
-  the mend and keeps the strict test, which the looser one would undo. The strict test at `288da3f92`: 35 of 35 runs passed beside six
-  busy loops (60 were meant). No row was needed for it: B1351 is free.
-- **Passed**: `dac27903b`, `64646ac8d`, `48d8b8c82` (1.3.7's fifth tree). `the_specks_are_the_list_s_own` is still strict on Windows.
-- **Next, first**: the wrong ports of banlist-plan, duel-notation, duel-layout, goldfish-combos, remote-mail, search-ladder, zen, search-turn,
-  ai-memory, anthropic-stream, key-scrub, take-log. Begun and stopped, so none has an answer. On the lead's line merged with
-  `rust-work/r710a-sync`, at the tips of the day (they were `0357a9490` and `884ac20bf`).
-- **Next, after**: the pages' other test files (some 126), beside busy loops, those first that wait for a thread, a door or a process. About four hours.
+- **Uneven tests** of 26 December: every test program but the pages' last ones. `b2435d49e` is for 1.3.7's tree alone, which is without B481's
+  mend: the line keeps the strict test (35 of 35 runs beside six busy loops).
+- **Passed, run**: Overnight and a campaign's unit that use their whole budget (`172829c41`, `e8b40e712`, `3b889f65f`, `415cc3f69`); r68a's
+  B1366 to B1369 (`07f269caf` to `7d1bf6e19`); B1380 (`9a08ab949`, `8b5af6c83`); the guard against going round and B1378 (`700a8b634`, `321c45c4a`,
+  `4605240dd`, `1beb4a66a`, `9fc74dfc5`) with its two mends (`f63a5d6fd`, `b4919f5f4`): parts marked *Enough* are not the rest of a campaign, and a
+  unit is refused by each connection once at most; the night change's Rust half (`5b6e01bf3`, `59123ac2d`, `6766c63a6`).
+- **Small, open**: with every part marked *Enough* the planner is still asked once a cycle. In Rust a sync asks nothing of a save still on its
+  way for a conversation that is not on screen (`came_elsewhere`); Kotlin asks (`saves.has`).
+- **Planted mistakes, all caught**: banlist-plan 19, duel-notation 6, duel-layout 15, goldfish-combos 20, remote-mail 24, crew-engine 59, swarm-keep 69,
+  swarm-campaign 53. swarm-rate let three past; r68a writes their cases. search-ladder 13, zen 20.
+- **The pages' 79 test files that wait** for a thread, a door or a process, at `af2d1b85d`, 5 to 60 runs each beside six busy loops: one
+  fell, `present_tools`, where a profile was made before the test could do anything meanwhile. The test's own fault: `cae67dcdef`
+  tries again up to five times (60 of 60 runs since), and still falls where the person is left no turn or has an edit taken back.
