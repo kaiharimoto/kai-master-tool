@@ -112,6 +112,12 @@ pub fn missided(p: &Play, held: &Held<'_>) -> Option<String> {
         return None;
     }
     let words = [p.title.as_str(), &p.body, &p.situation, &p.choice, &p.why].join("\n");
+    if let Some(line) = kotlin::lines(&words).into_iter().find(|raw| nearly(raw)) {
+        let shown = take(kotlin::trim(line), 60);
+        return Some(format!(
+            "a line of it looks like a plan and cannot be read as one (\u{201c}{shown}\u{201d}). Write it so: {FORM}"
+        ));
+    }
     let plans = plans(&words);
     if plans.is_empty() {
         let names: Vec<String> = held.names.iter().chain(&p.cards).cloned().collect();
@@ -133,32 +139,163 @@ pub fn missided(p: &Play, held: &Held<'_>) -> Option<String> {
     })
 }
 
-/// `MatchupWords.plans(text)`: the plans its lines hold, a turn each, in the order they come.
+/// `MatchupWords.plans(text)`: the plans its lines hold, a turn each, in the order they come. A line's head may say more than the
+/// form does ("Game 2 going second (if they open slow), out:"): what counts is a stretch of it that says out or in and nothing
+/// else, and a turn anywhere before the colon, or on a line of its own above ("Going first:").
 #[must_use]
 pub fn plans(text: &str) -> Vec<Written> {
     let mut found: Vec<Written> = Vec::new();
+    let mut above = None;
     for raw in kotlin::lines(text) {
-        let line: String = raw.chars().filter(|c| !matches!(c, '*' | '`')).collect();
-        let line = kotlin::trim(&line).trim_start_matches(['-', '\u{2022}', ' ']);
-        let Some((head, cards)) = line.split_once(':') else { continue };
-        let said: Vec<String> = words(&kotlin::lowercase(head)).into_iter().filter(|w| w != "going").collect();
-        let (turn, way) = match said.first().map(String::as_str) {
-            Some("first") => (Some(Turn::First), &said[1..]),
-            Some("second") => (Some(Turn::Second), &said[1..]),
-            _ => (None, &said[..]),
-        };
-        let [way] = way else { continue };
-        if !matches!(way.as_str(), "out" | "in") {
-            continue;
+        let line = Line::of(raw);
+        if line.titles {
+            above = line.turn;
         }
+        let Some(way) = line.way.filter(|_| line.plan) else { continue };
+        let turn = line.turn.or(above);
         let at = found.iter().position(|w| w.turn == turn).unwrap_or_else(|| {
             found.push(Written { turn, out: Vec::new(), into: Vec::new() });
             found.len() - 1
         });
-        let list = if way == "out" { &mut found[at].out } else { &mut found[at].into };
-        list.extend(listed(cards));
+        let list = if way == Way::Out { &mut found[at].out } else { &mut found[at].into };
+        list.extend(listed(&line.rest));
     }
     found
+}
+
+const THEIRS: [&str; 5] = ["they", "them", "their", "opponent", "opponents"];
+
+/// `nearly(raw)`: whether a line sets a turn, a way and cards beside each other and is no line [`plans`] reads, or is one whose cards
+/// are not on it (in a list below, where nothing reads them). True words of what they do are left.
+fn nearly(raw: &str) -> bool {
+    let line = Line::of(raw);
+    if line.plan {
+        return kotlin::is_blank(&line.rest);
+    }
+    let has = |word: &str| line.head.iter().any(|w| w == word);
+    if kotlin::is_blank(&line.rest) || !line.turns || THEIRS.iter().any(|w| has(w)) {
+        return false;
+    }
+    let counted = kotlin::trim_start(&line.rest).encode_utf16().next().is_some_and(kotlin::is_digit);
+    let rest = words(&kotlin::lowercase(&line.rest));
+    if rest.first().is_some_and(|w| w == "out")
+        && rest.get(1).and_then(|w| w.encode_utf16().next()).is_some_and(kotlin::is_digit)
+    {
+        return true;
+    }
+    line.way.is_some()
+        || counted && has("out")
+        || line.head.last().and_then(|w| Way::of(w)).is_some() && (counted || has("going"))
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Way {
+    Out,
+    In,
+}
+
+impl Way {
+    fn of(word: &str) -> Option<Self> {
+        match word {
+            "out" => Some(Self::Out),
+            "in" => Some(Self::In),
+            _ => None,
+        }
+    }
+
+    /// `Line.way(part)`: where a part of a head says it and nothing more; "in game 2" says when.
+    fn said(part: &str) -> Option<Self> {
+        let w = words(part);
+        let game = |i: Option<usize>| i.and_then(|i| w.get(i)).is_some_and(|w| w == "game" || w == "games");
+        if (0..w.len()).any(|i| w[i] == "in" && game(Some(i + 1))) {
+            return None;
+        }
+        let mut left = (0..w.len())
+            .filter(|i| !fills(&w[*i]) && turn_of(&w[*i]).is_none() && !(digits(&w[*i]) && game(i.checked_sub(1))));
+        let only = left.next().filter(|_| left.next().is_none())?;
+        Self::of(&w[only])
+    }
+}
+
+fn fills(word: &str) -> bool {
+    matches!(word, "going" | "game" | "games" | "side" | "siding" | "you")
+}
+
+fn digits(word: &str) -> bool {
+    word.encode_utf16().all(kotlin::is_digit)
+}
+
+fn turn_of(word: &str) -> Option<Turn> {
+    match word {
+        "first" | "1st" => Some(Turn::First),
+        "second" | "2nd" => Some(Turn::Second),
+        _ => None,
+    }
+}
+
+/// The one thing they all are, or none.
+fn one<T: PartialEq>(mut all: impl Iterator<Item = T>) -> Option<T> {
+    let first = all.next()?;
+    all.all(|x| x == first).then_some(first)
+}
+
+/// `MatchupWords.Line`: a line as [`plans`] reads it: its head in words, what the head says, and the rest after the colon.
+struct Line {
+    head: Vec<String>,
+    turns: bool,
+    turn: Option<Turn>,
+    way: Option<Way>,
+    titles: bool,
+    rest: String,
+    plan: bool,
+}
+
+impl Line {
+    fn of(raw: &str) -> Self {
+        let line: String = raw.chars().filter(|c| !matches!(c, '*' | '`')).collect();
+        let line = kotlin::trim(&line).trim_start_matches(['-', '\u{2022}', ' ']);
+        let parted = colon(line).map(|at| {
+            // "Going first: out: 2 Card": the way stands between two colons.
+            let next = line[at + 1..].find(':').map(|n| at + 1 + n);
+            next.filter(|n| Way::said(&kotlin::lowercase(&line[at + 1..*n])).is_some()).unwrap_or(at)
+        });
+        let (said, rest) = parted.map_or((line, ""), |at| (&line[..at], &line[at + 1..]));
+        let said = kotlin::lowercase(said);
+        let head = words(&said);
+        let going = one((1..head.len()).filter(|i| head[i - 1] == "going").filter_map(|i| turn_of(&head[i])));
+        let turns = head.iter().any(|w| turn_of(w).is_some());
+        let turn = going.or_else(|| one(head.iter().filter_map(|w| turn_of(w))));
+        let units: Vec<u16> = said.encode_utf16().collect();
+        let kept = |u: &u16| {
+            kotlin::is_letter_or_digit(*u)
+                || char::from_u32(u32::from(*u))
+                    .is_some_and(|c| kotlin::is_whitespace_char(c) || matches!(c, '\'' | '\u{2019}'))
+        };
+        let ways = units.split(|u| !kept(u)).filter_map(|part| Way::said(&String::from_utf16_lossy(part)));
+        let way = one(ways).filter(|_| parted.is_some());
+        let filled = |w: &String| fills(w) || digits(w);
+        let titles = kotlin::is_blank(rest)
+            && one(head.iter().filter_map(|w| turn_of(w))).is_some()
+            && head.iter().all(|w| filled(w) || turn_of(w).is_some());
+        // Without a turn of its own a plan's head says its way and nothing else.
+        let alone = || head.iter().all(|w| filled(w) || Way::of(w).is_some());
+        let plan = way.is_some() && (turn.is_some() || alone());
+        Self { turns, turn, way, titles, rest: rest.into(), plan, head }
+    }
+}
+
+/// `Line.colon(line)`: where the head ends: the first colon outside brackets, or the first of all.
+fn colon(line: &str) -> Option<usize> {
+    let mut deep = 0_i32;
+    for (at, c) in line.char_indices() {
+        match c {
+            '(' => deep += 1,
+            ')' => deep -= 1,
+            ':' if deep <= 0 => return Some(at),
+            _ => {}
+        }
+    }
+    line.find(':')
 }
 
 /// "2 Card, 1 Other, the Second": apart at a semicolon, and at a comma a count comes after, since a name may hold a comma.
@@ -196,54 +333,113 @@ pub fn tells_to_side(text: &str, names: &[String]) -> bool {
 
 fn sides(w: &[String]) -> bool {
     const BEFORE: usize = 4;
-    const OTHERS: [&str; 8] = ["they", "them", "their", "opponent", "opponents", "never", "not", "don"];
-    let at = |i: Option<usize>| i.and_then(|i| w.get(i)).map_or("", String::as_str);
-    (0..w.len()).any(|i| {
-        let side = w[i] == "side";
-        let moves = (side || w[i] == "siding") && matches!(at(Some(i + 1)), "out" | "in")
-            || side && matches!(at(i.checked_sub(1)), "the" | "your") && at(i.checked_sub(2)) == "from";
-        moves && !w[i.saturating_sub(BEFORE)..i].iter().any(|b| OTHERS.contains(&&**b) || b == "dont")
-    })
+    const NEVER: [&str; 4] = ["never", "not", "don", "dont"];
+    let after = |i: usize| i.checked_sub(1).is_some_and(|i| w[i] == "after" || w[i] == "before");
+    !w.iter().any(|w| THEIRS.contains(&&**w))
+        && (0..w.len()).any(|i| {
+            let moves =
+                (w[i] == "side" || w[i] == "siding" && !after(i)) && w.get(i + 1).is_some_and(|w| Way::of(w).is_some());
+            moves && !w[i.saturating_sub(BEFORE)..i].iter().any(|b| NEVER.contains(&&**b))
+        })
 }
 
-/// `MatchupWords.general(ref)`: whether a source is nothing that was read: "general knowledge" and its like. An address or a
-/// citation never is.
+/// `MatchupWords.general(ref)`: whether a source is nothing that was read: "general knowledge" and its like, whatever date
+/// or hour is written after it. An address or a citation never is, nor one with a number of its own ("game 2").
 #[must_use]
 pub fn general(reference: &str) -> bool {
-    const GENERAL: [&str; 27] = [
-        "general",
-        "common",
-        "own",
-        "my",
-        "model",
-        "training",
-        "data",
-        "memory",
-        "experience",
-        "understanding",
-        "theory",
-        "reasoning",
-        "inference",
-        "analysis",
-        "assumption",
-        "assumed",
-        "known",
-        "well",
-        "the",
-        "of",
-        "and",
-        "a",
-        "game",
-        "format",
-        "meta",
-        "yugioh",
-        "unknown",
-    ];
-    if reference.contains([':', '/']) || reference.encode_utf16().any(kotlin::is_digit) {
+    const GENERAL: &str = " general common own my model training data memory experience understanding theory reasoning inference \
+                           analysis assumption assumed known well the of and a as from game format meta yugioh unknown none n ";
+    let said: Vec<&str> = reference.split(' ').filter(|t| !hour(t)).collect();
+    if said.iter().any(|t| cites(t)) {
         return false;
     }
-    let w = words(&kotlin::lowercase(reference));
-    w.iter().any(|w| w == "knowledge") || w.iter().all(|w| GENERAL.contains(&&**w) || matches!(&**w, "none" | "n"))
+    let w = undated(words(&kotlin::lowercase(&said.join(" "))));
+    if w.iter().any(|w| w.encode_utf16().any(kotlin::is_digit)) {
+        return false;
+    }
+    w.iter().any(|w| w == "knowledge") || w.iter().all(|w| GENERAL.contains(&format!(" {w} ")))
+}
+
+/// `hour(token)`: "10:20", "(9:05:00)".
+fn hour(token: &str) -> bool {
+    let parts: Vec<&str> = token.trim_matches(['(', ')', ',', '.', ';']).split(':').collect();
+    matches!(parts.len(), 2 | 3)
+        && matches!(parts[0].len(), 1 | 2)
+        && parts[1..].iter().all(|p| p.len() == 2)
+        && parts.iter().all(|p| p.bytes().all(|b| b.is_ascii_digit()))
+}
+
+/// `cites(token)`: "course:marsh", "made.up/list": a colon with something straight after it, or a slash after a dot.
+fn cites(token: &str) -> bool {
+    token.find(':').is_some_and(|at| at + 1 < token.len())
+        || token.find('.').is_some_and(|dot| token[dot..].contains('/'))
+}
+
+/// `undated(w)`: the words without the dates in them: "2026", "2026 12 28", "28 december 2026", "december 28th".
+fn undated(w: Vec<String>) -> Vec<String> {
+    const MONTHS: [&str; 24] = [
+        "january",
+        "february",
+        "march",
+        "april",
+        "may",
+        "june",
+        "july",
+        "august",
+        "september",
+        "october",
+        "november",
+        "december",
+        "jan",
+        "feb",
+        "mar",
+        "apr",
+        "jun",
+        "jul",
+        "aug",
+        "sep",
+        "sept",
+        "oct",
+        "nov",
+        "dec",
+    ];
+    let ascii = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    let day = |at: usize| {
+        w.get(at).is_some_and(|d| {
+            let d = ["st", "nd", "rd", "th"].iter().fold(&**d, |d, end| d.strip_suffix(end).unwrap_or(d));
+            d.len() <= 2 && ascii(d)
+        })
+    };
+    let month = |at: usize| w.get(at).is_some_and(|m| MONTHS.contains(&&**m));
+    let year = |at: usize| {
+        w.get(at).is_some_and(|y| matches!(y.len(), 4 | 8) && ascii(y) && (y.starts_with("19") || y.starts_with("20")))
+    };
+    let mut kept = vec![true; w.len()];
+    let mut i = 0;
+    while i < w.len() {
+        let dated = if year(i) {
+            match (day(i + 1) || month(i + 1), day(i + 2)) {
+                (false, _) => 1,
+                (true, false) => 2,
+                (true, true) => 3,
+            }
+        } else if day(i) && (day(i + 1) || month(i + 1)) && year(i + 2) {
+            3
+        } else if day(i) && month(i + 1) {
+            2
+        } else if month(i) {
+            match (day(i + 1), year(i + 2)) {
+                (false, _) => 1,
+                (true, false) => 2,
+                (true, true) => 3,
+            }
+        } else {
+            0
+        };
+        kept.iter_mut().skip(i).take(dated).for_each(|k| *k = false);
+        i += dated.max(1);
+    }
+    w.into_iter().zip(kept).filter_map(|(w, kept)| kept.then_some(w)).collect()
 }
 
 /// The runs of letters and digits, a UTF-16 unit at a time.

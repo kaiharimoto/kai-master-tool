@@ -922,7 +922,7 @@ fn a_matchup_is_held_to_its_deck_and_to_what_was_read() {
     let plan = "\nGoing first, out: 1 Made Starter\nGoing first, in: 1 Made Answer";
     for (d, said) in [
         (matchup("d-siding", plan, "https://example.org/a-list"), "Refused by G12 Siding"),
-        (matchup("d-general", "", "general knowledge"), "Refused by G13 Grounded"),
+        (matchup("d-general", "", "general knowledge, 2026-12-28"), "Refused by G13 Grounded"),
     ] {
         bed.put(&d);
         let came = bed.judge(&d);

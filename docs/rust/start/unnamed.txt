@@ -1115,6 +1115,7 @@ neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiState.kt
   pretendWorking, pretendQueued, pretendAsking, pretendMidway, previewSystem, previewAttached: for the studio's pictures; Rust's tests and scenes set the same up themselves
   confirmQueue: a step inside its own file, folded into what calls it there
   remoteSaid: a holder's own state, under another name or worked out when asked
+  reviewSided, tuneWrote, tuneSided: a holder's own state; Rust keeps what a lesson wrote with the lesson, in neue-pages' ai/review.rs
   unkeptInLog, flushSaves: folded into what calls it, or under a name that says what Rust's does
   sendingQueued: a holder's own state; what waits is kept by neue-pages' ai/unsent.rs and queue.rs (B1273)
 neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiTraces.kt
