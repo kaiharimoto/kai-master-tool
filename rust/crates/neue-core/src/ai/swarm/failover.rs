@@ -54,6 +54,29 @@ impl Out {
             Self::Refused => "it refused what a unit asks of it",
         }
     }
+
+    /// `lasts`: whether only the person can end it: waiting mends neither a key nor an empty account.
+    #[must_use]
+    pub fn lasts(self) -> bool {
+        matches!(self, Self::Key | Self::Spent)
+    }
+}
+
+/// `Failover.waits(out)`: what a campaign's log says, once a cycle, of units that wait for the connections `out`, by their names.
+#[must_use]
+pub fn waits(out: &[(String, Out)]) -> String {
+    format!("units wait for a connection that is out: {}", each(out))
+}
+
+/// `Failover.nobody(refused, out)`: why a unit is given up: `refused` would not do it, and each other one is `out` until the person
+/// sees to it.
+#[must_use]
+pub fn nobody(refused: &[String], out: &[(String, Out)]) -> String {
+    format!("failed: no connection can do it now. {} refused it; {}", refused.join(" and "), each(out))
+}
+
+fn each(out: &[(String, Out)]) -> String {
+    out.iter().map(|(name, why)| format!("{name}, {}", why.words())).collect::<Vec<_>>().join("; ")
 }
 
 /// `Failover.out(waitedMs, spent, keyRefused, person)`.

@@ -1896,6 +1896,75 @@ fn a_unit_every_connection_refused_is_not_tried_round_and_round() {
     assert_eq!(over.len(), all, "none is handed over by one connection twice");
 }
 
+/// Units that one connection refused and that wait for the other, which is out, hold no lane of what the first can do. That they
+/// wait, and why, is in the log once. Where only the person can bring the other back they are given up, in words (B1404).
+#[test]
+fn what_waits_for_one_that_is_out_leaves_room_for_the_rest() {
+    for (deck, says, lasts) in [
+        ("deck-waits-limit", "HTTP 429: too many requests", false),
+        ("deck-waits-key", "HTTP 401: the key was refused", true),
+    ] {
+        let bed = bed();
+        let c = bed.campaign(deck);
+        bed.brains.book(&c.deck, Vec::new());
+        bed.prefs(|p| p.connections = vec![connection("c-made"), connection("c-two")]);
+        let (time, first, second) = (bed.room.time.clone(), AtomicUsize::new(0), AtomicUsize::new(0));
+        bed.room.mind(move |to, request, _| {
+            let fails = |message: &str, auth| {
+                vec![BackendEvent::Failed { message: message.to_string(), auth, retryable: false }]
+            };
+            if request.tools.iter().any(|t| t.name == plan_admit::TOOL) {
+                return all_minds(request);
+            }
+            if to.id == "c-made" {
+                // Four units it will not do; any other it does.
+                let refuses = first.fetch_add(1, Ordering::SeqCst) < 4;
+                return if refuses { fails("HTTP 404: model not found", false) } else { all_minds(request) };
+            }
+            // By the time it is out the first answers again: a limit is asked of twice, and has stood past its patience the second time.
+            if second.fetch_add(1, Ordering::SeqCst) == if lasts { 3 } else { 4 } {
+                on(&time, 25 * MINUTE);
+            }
+            fails(says, lasts)
+        });
+        *held(&bed.room.time.0) = Some(EVENING);
+        *held(&bed.desk.night) = Some(bed.room.time.clone());
+        bed.swarms.go_on(&c.id).expect("written");
+        let log = || bed.swarms.log(&c.id);
+        let refused = || -> Vec<String> {
+            let of = |e: &CampaignEntry| e.kind == kinds::HANDOVER && e.connection == "c-made";
+            log().into_iter().filter(of).map(|e| e.unit).collect()
+        };
+        until("another is done", || {
+            let refused = refused();
+            refused.len() == 4 && log().iter().any(|e| e.why == "done" && !refused.contains(&e.unit))
+        });
+        let gave_up = || -> Vec<String> {
+            let of = |e: &CampaignEntry| e.kind == kinds::UNIT_ENDED && refused().contains(&e.unit);
+            log().into_iter().filter(of).map(|e| e.why).collect()
+        };
+        if lasts {
+            until("they are given up", || gave_up().len() == 4);
+            let words =
+                |why: &String| why.starts_with("failed: no connection can do it now. ") && why.contains("key was");
+            assert!(gave_up().iter().all(words), "{:?}", gave_up());
+        } else {
+            let said = |log: Vec<CampaignEntry>| {
+                log.into_iter().filter(|e| e.why.starts_with("units wait for a connection that is out: ")).count()
+            };
+            until("it is said", || said(log()) > 0);
+            thread::sleep(Duration::from_millis(300));
+            let mut lines: Vec<String> = log().into_iter().filter(|e| e.kind == kinds::BOARD).map(|e| e.why).collect();
+            let all = lines.len();
+            lines.sort();
+            lines.dedup();
+            assert_eq!(lines.len(), all, "none is said twice");
+            assert_eq!(gave_up(), Vec::<String>::new());
+        }
+        bed.swarms.stop(&c.id).expect("written");
+    }
+}
+
 /// In quiet hours no model is asked, and the switch ends every loop with its state kept.
 #[test]
 fn quiet_hours_ask_nobody_and_the_switch_keeps_the_state() {

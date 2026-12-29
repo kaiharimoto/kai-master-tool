@@ -268,7 +268,18 @@ fn campaign_constants() -> Value {
         Out::Key.words(),
         Out::Person.words(),
         Out::Refused.words(),
+        lasts(Out::Limit),
+        lasts(Out::Spent),
+        lasts(Out::Key),
+        lasts(Out::Person),
+        lasts(Out::Refused),
+        failover::waits(&[("Tin".into(), Out::Limit), ("Zinc".into(), Out::Key)]),
+        failover::nobody(&["Tin".into(), "Lead".into()], &[("Zinc".into(), Out::Spent)]),
     ])
+}
+
+fn lasts(out: Out) -> String {
+    out.lasts().to_string()
 }
 
 fn swarm_campaign_values() -> Value {
