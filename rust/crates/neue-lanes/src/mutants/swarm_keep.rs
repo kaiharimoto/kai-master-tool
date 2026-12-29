@@ -324,8 +324,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "swarm-keep",
         file: MATCHUP,
-        from: "!w.iter().any(|w| THEIRS.contains(&&**w))\n        &&",
-        to: "",
+        from: "if w.iter().any(|w| THEIRS.contains(&&**w)) {",
+        to: "if false {",
         what: "what they side told as ours",
     },
     Mutant {
@@ -338,9 +338,30 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "swarm-keep",
         file: MATCHUP,
-        from: "filter(|t| !hour(t))",
-        to: "filter(|_| true)",
+        from: "map(hourless)",
+        to: "map(|t| t)",
         what: "an hour taken for a citation",
+    },
+    Mutant {
+        lane: "swarm-keep",
+        file: MATCHUP,
+        from: "token.rsplit_once('T')",
+        to: "None",
+        what: "an hour joined to its date taken for something read",
+    },
+    Mutant {
+        lane: "swarm-keep",
+        file: MATCHUP,
+        from: "sided.iter().any(counted)\n            ||",
+        to: "",
+        what: "a count of a card of neither deck let by",
+    },
+    Mutant {
+        lane: "swarm-keep",
+        file: MATCHUP,
+        from: "n.strip_suffix('x').unwrap_or(n)",
+        to: "n",
+        what: "a count written 3x taken for a word",
     },
     Mutant {
         lane: "swarm-keep",

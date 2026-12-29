@@ -315,9 +315,10 @@ fn listed(list: &str) -> Vec<String> {
     out.iter().map(|s| kotlin::trim(s)).filter(|s| !s.is_empty() && !nothing(s)).map(String::from).collect()
 }
 
-/// `MatchupWords.tellsToSide(text, names)`: whether a sentence tells its reader to side one of those cards, and not that the
-/// opponent does or that it never should be. A card is there by its name, or by its first two words where it has more; in doubt
-/// it is no such sentence, and is left to whoever judges the entry, who has the deck's list.
+/// `MatchupWords.tellsToSide(text, names)`: whether a sentence tells its reader to side a card, and not that the opponent does
+/// or that it never should be: a count straight after it ("side out 3 Card"), whatever the card, or one of those cards, by its
+/// name or by its first two words where it has more. In doubt it is no such sentence, and is left to whoever judges the entry,
+/// who has the deck's list.
 #[must_use]
 pub fn tells_to_side(text: &str, names: &[String]) -> bool {
     let cards: Vec<Vec<String>> = names
@@ -327,20 +328,30 @@ pub fn tells_to_side(text: &str, names: &[String]) -> bool {
         .collect();
     kotlin::lowercase(text).split(['.', ';', '!', '?', '\n']).any(|sentence| {
         let w = words(sentence);
-        sides(&w) && cards.iter().any(|c| w.windows(c.len()).any(|there| there == c))
+        let sided = sides(&w);
+        let counted = |i: &usize| {
+            w.get(i + 2).is_some_and(|n| kotlin::to_int_or_null(n.strip_suffix('x').unwrap_or(n)).is_some())
+        };
+        sided.iter().any(counted)
+            || !sided.is_empty() && cards.iter().any(|c| w.windows(c.len()).any(|there| there == c))
     })
 }
 
-fn sides(w: &[String]) -> bool {
+/// `sides(w)`: where the words say to side out or in; nowhere where they say anything of them.
+fn sides(w: &[String]) -> Vec<usize> {
     const BEFORE: usize = 4;
     const NEVER: [&str; 4] = ["never", "not", "don", "dont"];
     let after = |i: usize| i.checked_sub(1).is_some_and(|i| w[i] == "after" || w[i] == "before");
-    !w.iter().any(|w| THEIRS.contains(&&**w))
-        && (0..w.len()).any(|i| {
+    if w.iter().any(|w| THEIRS.contains(&&**w)) {
+        return Vec::new();
+    }
+    (0..w.len())
+        .filter(|&i| {
             let moves =
                 (w[i] == "side" || w[i] == "siding" && !after(i)) && w.get(i + 1).is_some_and(|w| Way::of(w).is_some());
             moves && !w[i.saturating_sub(BEFORE)..i].iter().any(|b| NEVER.contains(&&**b))
         })
+        .collect()
 }
 
 /// `MatchupWords.general(ref)`: whether a source is nothing that was read: "general knowledge" and its like, whatever date
@@ -349,7 +360,7 @@ fn sides(w: &[String]) -> bool {
 pub fn general(reference: &str) -> bool {
     const GENERAL: &str = " general common own my model training data memory experience understanding theory reasoning inference \
                            analysis assumption assumed known well the of and a as from game format meta yugioh unknown none n ";
-    let said: Vec<&str> = reference.split(' ').filter(|t| !hour(t)).collect();
+    let said: Vec<&str> = reference.split(' ').map(hourless).collect();
     if said.iter().any(|t| cites(t)) {
         return false;
     }
@@ -360,9 +371,15 @@ pub fn general(reference: &str) -> bool {
     w.iter().any(|w| w == "knowledge") || w.iter().all(|w| GENERAL.contains(&format!(" {w} ")))
 }
 
-/// `hour(token)`: "10:20", "(9:05:00)".
+/// `hourless(token)`: the token without its hour: "10:20" leaves nothing, "2026-12-28T10:20Z" its date.
+fn hourless(token: &str) -> &str {
+    let (date, end) = token.rsplit_once('T').unwrap_or(("", token));
+    if hour(end) { date } else { token }
+}
+
+/// `hour(token)`: "10:20", "(9:05:00)", "10:20Z".
 fn hour(token: &str) -> bool {
-    let parts: Vec<&str> = token.trim_matches(['(', ')', ',', '.', ';']).split(':').collect();
+    let parts: Vec<&str> = token.trim_matches(['(', ')', ',', '.', ';', 'Z']).split(':').collect();
     matches!(parts.len(), 2 | 3)
         && matches!(parts[0].len(), 1 | 2)
         && parts[1..].iter().all(|p| p.len() == 2)
