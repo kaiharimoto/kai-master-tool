@@ -688,4 +688,8 @@ B1407 (`1336492503`, `324b4df195`): yes, with one line to move in both: the coun
 `dc2935652b` over `d642789330`, a test's own mend to take: `a_campaign_stopped_leaves_the_others_at_their_work` fell in two runs of sixteen on
 the line itself.
 
-Expected: B1391 to B1394 as one new patch from improve-a, with its musts mended, to read.
+B1391 to B1394, the new `b1391.patch` (`47e42e2d90`, six commits on `630ba7eda7`): yes to all. 122 cases of my own answer alike in Kotlin and
+Rust. Should, small: "Side out 3 …" of a card in neither deck passes in a playbook's words, for `tellsToSide` knows only the two decks'
+names; "side out" or "side in" with a number after it is enough to ask for the form. No stored plan is reached by it.
+
+Expected: nothing.
