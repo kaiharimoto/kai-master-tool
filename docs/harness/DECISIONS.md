@@ -1955,3 +1955,6 @@ decisions are at the top of each section, each with its date (UTC).
   - Reviewer B gave every test that deals by chance three hundred seeds: none fell by its deal. Two others did (a press on a dialog that still grows; the minute turning in the middle of a test), and a crash as a program ends, B1411.
   - A release still goes only when one whole run is green: rust.yml 52547808461 runs on 2674262c66 since 15:02 UTC. Over what build-app 52438080510 and android-smoke 52441657675 judged (400ad77dd4) that commit holds tests, `rust.yml` and one line of the Rust app
     (B1412), which no installer of this release carries.
+- **29 December, 15:10 UTC. Two of reviewer C's three finds in 1.3.9 are joined, in both apps** (769244ad7d, 43c5215429, 5080d2d0ce, read by critic A): *Stop* from the phone goes through the window's thread, and no siding is judged while the app has not read its cards:
+  a write is told so and to try again, and a swarm's draft waits and is asked again by itself. None of the three was in a release. To come with a reader's yes: no check is taken off a playbook's entry in that time either, and the third find, a swarm's part that costs over and
+  over while another connection is out.
