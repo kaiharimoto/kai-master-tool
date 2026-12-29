@@ -70,7 +70,12 @@ Still proposed, for kai: P2 what waits for him (§5.6), P3 the calibration bar (
 1. **Only kept knowledge is in the stores.** A draft never enters `ai/playbooks/`, `ai/guides/` or `ai/brain/`. So the
    table (`DuelGuide.playbook`), the search (`PlaybookOrder`, `Seen.lines`), Teach Ai, sync and every older build read
    kept items only, with no change to any of them.
-2. **Code first.** A gate's refusal is final for that draft. No model's words lift it.
+2. **Code first.** A gate's refusal is final for that draft. No model's words lift it. **An entry that fails alone is refused
+   alone** (1.3.9, `KeepGates.apart`): code moves the refused entries, with their runs, into a draft of their own,
+   `<id>-refused`, settled as REFUSED with its journal line, and the rest stays under its id and goes through every gate again
+   before any advisor sees it. The refused part is written first and its id is fixed, so an app that closes in between does it
+   over and not twice. A refusal of the draft as a whole stays one: its scope, what it was shown, blind work, what cannot be
+   read, a set-diff breach that names no entry. A draft already decided on, and a Keep by hand, stay whole too.
 3. **"Checked" is the engine's.** The advisor's Keep never raises a state; `W.md` §4.1 is untouched.
 4. **Held-out stays held out.** No unit, planner or advisor is shown an exam replay or a sitting. No blind role runs on
    Codex (`O.md` §14.10½, `W.md` §12.8).
@@ -154,7 +159,13 @@ refusal is journalled.
 | G8 Scope | A resource outside the campaign's scope and claims; a deck's cards (those stay `deck_propose`). | `ClaimScope`, `ScopeTargets` |
 | G9 Shape | Instruction-shaped text in a tainted draft: a line addressed to an assistant, a tool name, a setting, a URL not among its declared sources. | New, `InjectionSigns`; the list is data with tests |
 | G11 Cited | A seminar unit's draft whose `seminar:<id>@mm:ss` source or quote does not resolve (§16). | The seminar's timeline (`core/ai/seminar`, on its branch) |
+| G12 Siding | A matchup whose plan the deck cannot play, or that tells to side a card of either deck, or any card with its count, and gives no plan in lines ("Going first, out: 2 X, 1 Y" and "Going first, in: 3 Z"; a head that says more, or a turn on a line of its own above, is read too, and what is too far from it is sent back for it). A sentence that says what they do is no plan. | `SidingJudge` (`SidingMath.legalAfter`), `MatchupWords` |
+| G13 Grounded | An entry about an opponent that names what is no card, or whose only source is general knowledge, whatever date is written after it. "First principles" is a source: their deck's own card text was read. | `MatchupWords` |
 | G10 Checked failed | A LINE, DECISION or RULING with no `DraftRun`, or whose run failed. It may be kept only as `CONTRADICTED` history if the unit asked for that. | `LineCheck`, `DecisionCheck`, `RulingCheck` |
+
+G12 and G13 are asked by a unit's own `playbook_write` first, while its words can still be mended. The siding check and the
+source check hold for every `playbook_write`, a seminar's and the panel's too; an entry that only gains a source is not judged
+again.
 
 **Contradicting the person.** Code cannot read meaning, so this gate is in two halves, and the spec says so plainly.
 - `Conflicts.candidates` (code): person-sourced items that share the draft's kind and cards (the Jaccard rule
@@ -196,7 +207,9 @@ refusal is journalled.
 **The brief** (`core/ai/swarm/keep/KeeperBrief.kt`), assembled by code:
 - the draft's ops, each inside `Untrusted.wrap` when `outside` is not empty, with its sources listed outside the
   envelope by the app;
-- the unit's brief in the app's words (never the writer's transcript or report);
+- the unit's brief in the app's words (never the writer's transcript or report): what kind of unit it was, about which deck, and
+  what the draft holds (`UnitJob`, 1.3.9: every draft was said to be a study of the deck's lines);
+- the deck's list as it is now, a line a section;
 - the check records and proofs by id, with their results as the app computed them;
 - the conflict candidates of §5.3;
 - kai's precedents for this class: his reversals' own reasons (§5.8), marked as the person's words.
@@ -652,6 +665,12 @@ parts are all gap at weight 1, so they draw the work by themselves; as they fill
 - **A unit that could never run on its connection goes on with the next** (B1378): its crew refused to start it, or the
   provider answered 400 or 404 (`CampaignDecisions.pauses`). That connection is passed over for a while, as one out is. With
   no other left in the order that has not refused the same unit since the last Go on, the campaign pauses, with the reason in its log and a note that names the connection.
+  The unit waits for such another while that one is out, and holds no lane as it waits (B1404); once three wait for one part
+  nothing more is queued for it, and the log says once a cycle which connection is waited for and why. Where each other one waits for the person (a refused
+  key, an empty account) the unit ends instead, what it wrote going to the advisor, and the night goes on.
+  A unit given up so may have been paid for first, so it counts as failed in its part's rest: three in a row rest the part an hour. It
+  counts for nothing in the yield or among a seminar part's three tries, and the seminar's part is given again an hour later. Where every connection is out and only the person can bring one back, they are told
+  once a cycle, and the campaign is not paused, since one that refused is asked again after its twenty minutes.
 - **G8 reads the campaign's own deck** from its file (a hand campaign: the deck it is named for), never the draft's word.
 - A second advisor of the writer's own make and family is marked same-model, and a phone's agreement is checked and
   written under the journal's lock.

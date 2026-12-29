@@ -17,6 +17,7 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use neue_ai::remote::standing::Runs as OnPhone;
 use neue_core::ai::asked::Said;
 use neue_core::ai::chat::{AiSession, ChatTurn, Part};
 use neue_core::ai::crew::crew_fold::{self, CrewSnapshot, TaskState};
@@ -32,9 +33,11 @@ use neue_core::ai::swarm::{plan_admit, swarm_paths};
 use neue_core::ai::tool_tiers::DENIED;
 use neue_core::ai::trace::run_trace;
 use neue_core::kotlinx;
+use neue_core::search::card_index::CardIndex;
 use neue_core::stored::generated::AiConnection;
 use neue_host::{Host, builder};
 use neue_kit::fonts::Fonts;
+use neue_operator::desk::CrewRuns;
 use neue_pages::ai::crews::{self, Engine, Wish};
 use neue_pages::ai::setup::secret_name;
 use neue_pages::ai::{AiState, hands};
@@ -46,6 +49,8 @@ use neue_store::secrets::Secrets;
 use serde_json::{Value, json};
 
 use super::crews::Runs;
+use super::desk_crews::AtDesk;
+use super::table_tests::cards;
 use super::{Place, talk};
 
 /// Set for the process that is ended by force: its folder, and where its models are.
@@ -376,6 +381,8 @@ impl App {
     fn opens(root: &DataRoot, at: &str) -> Self {
         let mut host = Host::new(Fonts::new().expect("the fonts"), builder::own(Ok(root)), None, Box::new(|_| {}));
         host.set_window(1400, 2400, 1.0);
+        // Nothing is judged while the app has no cards.
+        host.app.builder.renew_pool(CardIndex::build(cards()));
         let of = |id: &str, provider: &str, at: &str| -> AiConnection {
             let words = json!({ "id": id, "provider": provider, "label": id, "model": "lamp", "baseUrl": at });
             kotlinx::constant(&words.to_string())
@@ -1004,7 +1011,9 @@ fn a_provider_at_its_limit_is_waited_for_at_night() {
         app.ai(|ai| ai.session().cloned()).expect("it")
     };
     let cues = |talk: &AiSession| -> Vec<String> {
-        talk.turns.iter().filter(|turn| turn.by == crew_carry_on::BY).map(ChatTurn::text).collect()
+        // What it is asked for want of a list (B1399) is no wait's.
+        let waited = |turn: &&ChatTurn| turn.by == crew_carry_on::BY && turn.text() == crew_carry_on::waited();
+        talk.turns.iter().filter(waited).map(ChatTurn::text).collect()
     };
     for (preset, refuses, goes_on) in [
         (OVERNIGHT, &BUSY[..], true),
@@ -1068,6 +1077,49 @@ fn a_provider_at_its_limit_is_waited_for_at_night() {
         });
         assert!(cues(&talk).is_empty());
     }
+    // Forgotten with everything else (B1400), it leaves no wait that looks for ever, and nothing is written of it again.
+    let (_home, _models, mut app, id) = begun(OVERNIGHT, &BUSY, Duration::from_mins(10));
+    app.until("its wait", |app| app.runs.crews().waits(&id));
+    app.runs.crews().forget();
+    app.until("the wait over", |app| app.runs.crews().waits(&id).is_none().then_some(()));
+    assert!(app.runs.crews().budgeted(&id).is_none());
+}
+
+/// Stopped from the phone or by Claude at the desk, an orchestrator that is answering stops too: it went on, free to start others, after
+/// the person had stopped it (B1399). Another swarm's Stop is nothing to it.
+#[test]
+fn a_stop_from_elsewhere_stops_the_orchestrator_too() {
+    for claude in [false, true] {
+        let asked = Arc::new(AtomicI64::new(0));
+        let counts = asked.clone();
+        let models = Models::serve(Arc::new(move |_, _| {
+            counts.fetch_add(1, Ordering::SeqCst);
+            thread::sleep(Duration::from_secs(3));
+            words("There are three.")
+        }));
+        let home = Home::new();
+        let mut app = App::opens(&home.root(), &models.at);
+        let runs = app.runs.clone();
+        spawned(move || runs.start(&swarm_form()).expect("begun"));
+        app.until("it is asked", |app| (app.ai(AiState::running) && asked.load(Ordering::SeqCst) == 1).then_some(()));
+        let id = app.ai(|ai| ai.session().map(|s| s.id.clone())).expect("a conversation");
+        for (at, runs_on) in [("s-another", true), (id.as_str(), false)] {
+            let (runs, at) = (app.runs.clone(), at.to_string());
+            let stops = thread::spawn(move || {
+                if claude { CrewRuns::stop(&AtDesk(runs), &at) } else { OnPhone::stop(&runs.on_desk(), &at) }
+            });
+            app.until("the stop", |_| stops.is_finished().then_some(()));
+            assert_eq!(app.ai(AiState::running), runs_on, "by Claude: {claude}");
+        }
+        let later = Instant::now() + Duration::from_secs(4);
+        while Instant::now() < later {
+            app.host.dispatch(Input::Tick);
+            thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(asked.load(Ordering::SeqCst), 1, "it is not cued again");
+        let why = app.crew_logs(&id).iter().find_map(|crew| crew.over_why.clone());
+        assert_eq!(why.as_deref(), Some(crew_carry_on::STOPPED), "by Claude: {claude}");
+    }
 }
 
 /// A conversation deleted takes what its crew left with it, whether the crew is done or at work under its budget in another
@@ -1108,6 +1160,11 @@ fn a_conversation_deleted_takes_its_crew_with_it() {
             app.press("ai:directory:delete");
             app.press("ai:directory:really");
             app.until("it is gone", |app| app.kept().is_empty().then_some(()));
+            // Its crew's files go on a thread of their own, begun when the machine comes to it.
+            app.until("its crew is gone", |app| {
+                let files = app.root.files(&format!("ai/crews/{id}")).unwrap_or_default();
+                files.is_empty().then_some(())
+            });
             let over = Instant::now() + Duration::from_millis(if at_work { 2500 } else { 200 });
             while Instant::now() < over {
                 app.host.dispatch(Input::Tick);

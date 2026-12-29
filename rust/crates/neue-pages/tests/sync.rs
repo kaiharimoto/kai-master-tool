@@ -286,7 +286,10 @@ struct Device {
 
 impl Device {
     fn new(name: &str, made: &Made) -> Self {
-        let mut window = Window::bare(Form::Desk, (1280, 800), 1.0);
+        Device::over(Window::bare(Form::Desk, (1280, 800), 1.0), name, made)
+    }
+
+    fn over(mut window: Window, name: &str, made: &Made) -> Self {
         window.hands.app.device = name.into();
         window.hands.app.zone = |_| 0;
         window.hands.app.version = "0.4.0".into();
@@ -502,6 +505,37 @@ fn a_sync_the_person_asks_for_sends_again_what_the_place_lost() {
     sync::sync_now(desk.app());
     desk.rest();
     assert_eq!(all(), was);
+}
+
+/// A deck deleted on another device ends the lesson that goes on about it here, as the person's own deletion does (B1303): it would
+/// be paid for to its end.
+#[test]
+fn a_lesson_ends_as_its_deck_is_deleted_on_another_device() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let mut phone = Device::new("Phone", &Made::default());
+    for (id, name) in [("d", "Lamps"), ("e", "Boats")] {
+        phone.window.keep(id, name, &[1, 2], None);
+    }
+    phone.folder(folder.path());
+    let (window, _asked) = common::ai::open((Form::Desk, (1920, 2000), 1.0));
+    let mut desk = Device::over(window, "Desk", &Made::default());
+    desk.folder(folder.path());
+    assert!(library::load(desk.app(), "d"));
+    desk.window.settled();
+    desk.window.click("ai:teach");
+    desk.window.settled();
+    desk.window.click("ai:tune:way:study");
+    desk.window.click("ai:tune:start");
+    for (gone, goes_on) in [("e", true), ("d", false)] {
+        library::delete(phone.app(), gone).expect("deleted");
+        sync::sync_now(phone.app());
+        phone.rest();
+        assert!(common::ai::ai(&desk.window).running(), "before {gone} goes");
+        sync::sync_now(desk.app());
+        desk.rest();
+        assert!(!desk.names().contains(&if gone == "e" { "Boats".to_string() } else { "Lamps".to_string() }));
+        assert_eq!(common::ai::ai(&desk.window).running(), goes_on, "{gone} is gone");
+    }
 }
 
 #[test]

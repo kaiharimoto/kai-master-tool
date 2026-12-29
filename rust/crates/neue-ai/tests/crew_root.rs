@@ -196,7 +196,9 @@ fn a_root_that_stops_early_is_cued_until_its_parts_are_done() {
                 let done = ["[x] Part one", "[x] Part two"].map(neue_core::json::Element::string);
                 plan.input.put("items", neue_core::json::Element::Array(done.to_vec()));
             }
-            round(vec![plan], used(100, 10, None))
+            // What it marks done it has written: nothing else is done (B1399).
+            let wrote = call("p2", "memory", &[("target", "memory"), ("action", "add"), ("text", "Two parts.")]);
+            round(vec![plan, wrote], used(100, 10, None))
         }
     };
     let (session, problem) =
@@ -217,6 +219,52 @@ fn a_root_that_stops_early_is_cued_until_its_parts_are_done() {
     assert_eq!(held(&room.desk.cues).len(), 1, "one cue");
     assert!(session.expect("kept").turns.iter().any(|t| t.text().contains("Both parts are written")));
     assert_eq!(why(&room, "s").as_deref(), Some(crew_carry_on::DONE));
+}
+
+/// B1399: with no list, or with its own ticked and nothing written, a root is not done by its first answer: it is asked, three times
+/// at the most where nothing comes of it, and its end says so. One that only looks has done what it ticks.
+#[test]
+fn a_root_with_no_list_or_a_ticked_one_is_asked_before_it_is_done() {
+    let looks = run_profile::preset(run_profile::LOOK_ONLY, ASK, None, None);
+    let mut night = run_profile::preset(run_profile::OVERNIGHT, ASK, None, None);
+    night.tiers.write = looks.tiers.write.clone();
+    let lesson = RunProfile { budget: RunBudget::default(), ..free(&[]) };
+    for (id, profile, plan, says) in [
+        ("s-none", free(&[]), &[][..], Some("You have no plan")),
+        ("s-ticked", free(&[]), &["[x] The one part"][..], Some("nothing was written")),
+        ("s-looks", looks.clone(), &["[x] The one part"][..], None),
+        // One started for a question is over with its answer; a night's goes on though it only looks.
+        ("s-question", looks, &[][..], None),
+        ("s-night", night, &[][..], Some("You have no plan")),
+        // A lesson's own crew has no budget to use, and is over with its answer.
+        ("s-lesson", lesson, &[][..], None),
+    ] {
+        let room = Room::new();
+        room.crews.begin(id, &profile).expect("begun");
+        *held(&room.desk.plan) = plan.iter().map(ToString::to_string).collect();
+        let mut session = asking(id, "Go");
+        for n in 1..=3 {
+            let _ = to_the_end(&room, run(&room, &session, &Asked::default(), |_| words("Done.")));
+            if says.is_none() {
+                break;
+            }
+            until("cued", || held(&room.desk.cues).len() == n);
+            session.turns.push(ChatTurn::assistant("Done.", 2));
+            session.turns.push(ChatTurn { by: BY.into(), ..ChatTurn::user("Go on.", None, 2, Vec::new()) });
+        }
+        if let Some(says) = says {
+            assert!(
+                held(&room.desk.cues).iter().all(|(_, cue)| cue.contains(says)),
+                "{id}: {:?}",
+                held(&room.desk.cues)
+            );
+            let _ = to_the_end(&room, run(&room, &session, &Asked::default(), |_| words("Done.")));
+        }
+        until("over", || room.crews.budgeted(id).is_none());
+        let over = why(&room, id).expect("why");
+        assert_eq!(over == crew_carry_on::DONE, says.is_none(), "{id}: {over}");
+        assert_eq!(held(&room.desk.cues).len(), if says.is_some() { 3 } else { 0 });
+    }
 }
 
 /// Stopped by the person, broken off by an error, or left for another conversation: nothing is cued, and the log says why.

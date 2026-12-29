@@ -180,10 +180,17 @@ fn a_connection_that_reads_the_queue_late_says_so_and_a_message_waiting_is_chang
     assert!(w.says("Queued \u{b7} sent when it finishes"));
     w.click("ai:remove:1");
     assert_eq!(queued(&w), ["two"]);
+    // Nor is it given back once the app was ended at this moment; the one that waits is.
+    let kept = |w: &Window| {
+        let read = w.hands.app.folder.as_ref().expect("a folder").read("ai/run/unsent.json");
+        read.map(|bytes| String::from_utf8(bytes).expect("words")).unwrap_or_default()
+    };
+    assert!(kept(&w).contains("\"two\"") && !kept(&w).contains("\"one\""), "{}", kept(&w));
     w.click("ai:box");
     w.typed("and");
     w.click("ai:edit:2");
     assert_eq!((queued(&w).len(), draft(&w).as_str()), (0, "and\ntwo"));
+    assert!(kept(&w).contains("and\\ntwo") && !kept(&w).contains("\"two\""), "{}", kept(&w));
 }
 
 fn asks(what: Asked) -> Told {
