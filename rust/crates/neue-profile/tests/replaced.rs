@@ -16,6 +16,7 @@ fn a_file_is_there_while_another_takes_its_place() {
     let path = dir.path().join("preview").join("a.json");
     let done = AtomicBool::new(false);
     let (mut read, mut plain, mut refused) = (0, 0, Vec::new());
+    let (at, mut elsewhere) = (fs::canonicalize(&path).expect("there"), Vec::new());
     let replaced = thread::scope(|threads| {
         let writes = threads.spawn(|| {
             let mut n = 0_u32;
@@ -33,6 +34,11 @@ fn a_file_is_there_while_another_takes_its_place() {
                 refused.push(why.raw_os_error());
             }
             plain += 1;
+            match fs::canonicalize(&path) {
+                Ok(place) if place == at => {}
+                Ok(place) => elsewhere.push(place.parent().expect("a folder").display().to_string()),
+                Err(why) => elsewhere.push(format!("{:?}", why.raw_os_error())),
+            }
             let said = root.read("a.json");
             if !said.as_ref().is_ok_and(|said| said.len() == 4_000 && said.iter().all(|b| *b == said[0])) {
                 done.store(true, Ordering::SeqCst);
@@ -47,5 +53,9 @@ fn a_file_is_there_while_another_takes_its_place() {
     numbers.sort_unstable();
     numbers.dedup();
     println!("replaced {replaced} times, read {read}; asked once {plain}, refused {}: {numbers:?}", refused.len());
+    let many = elsewhere.len();
+    elsewhere.sort_unstable();
+    elsewhere.dedup();
+    println!("said to stand elsewhere {many} times: {elsewhere:?}");
     assert!(replaced > 0 && read > 0);
 }
