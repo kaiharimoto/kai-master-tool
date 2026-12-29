@@ -2,7 +2,7 @@
 //! `ProviderMixTest` by name; a unit to its Keep; whole campaigns, stopped and cut off. No request leaves this device.
 
 use std::collections::VecDeque;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -35,7 +35,7 @@ use neue_core::ai::playbook::playbook_edits;
 use neue_core::ai::playbook::playbook_ids;
 use neue_core::ai::report::book::guide_book;
 use neue_core::ai::swarm::campaign::{self, Campaign, PAUSED, QuietHours, RUNNING, RouteStep, STOPPED};
-use neue_core::ai::swarm::campaign_log::{self, CampaignEntry, UNIT_ENDED, UNIT_QUEUED, kinds};
+use neue_core::ai::swarm::campaign_log::{self, CampaignEntry, UNIT_QUEUED, kinds};
 use neue_core::ai::swarm::keep::draft::{
     self, AWAITING_KEEPER, Draft, HELD, KEPT, OPEN, REFUSED, SITTING, UNDONE, WAITING, Who,
 };
@@ -63,6 +63,9 @@ mod crew_room;
 
 /// What is done in a moment held open.
 type Then = Box<dyn FnOnce() + Send>;
+
+/// How far a night's clock goes on as a campaign's loop rests.
+type Pace = Arc<dyn Fn() -> i64 + Send + Sync>;
 
 /// What the app knows, as a test has it.
 struct Desk {
@@ -100,6 +103,8 @@ struct Desk {
     night: Mutex<Option<Arc<crew_room::Time>>>,
     /// What happens as a campaign's loop next rests, between two of its steps.
     resting: Mutex<Option<Box<dyn FnOnce() + Send>>>,
+    /// How far the night's clock goes on at each rest, where it is not by a tick. The loop looks again only once this has answered.
+    pace: Mutex<Option<Pace>>,
 }
 
 impl Home for Desk {
@@ -233,7 +238,8 @@ impl Home for Desk {
             then();
         }
         let Some(time) = held(&self.night).clone() else { return TICK_MS };
-        on(&time, TICK_MS);
+        let pace = held(&self.pace).clone();
+        on(&time, pace.map_or(TICK_MS, |pace| pace()));
         5
     }
 }
@@ -341,6 +347,7 @@ fn bed() -> Bed {
         changes: AtomicUsize::new(0),
         night: Mutex::default(),
         resting: Mutex::default(),
+        pace: Mutex::default(),
     });
     let swarms = made(&room, &brains, &desk);
     Bed { room, brains, desk, swarms }
@@ -1538,10 +1545,16 @@ fn a_campaign_ends_with_its_deck() {
     let hand = Draft { state: AWAITING_KEEPER.into(), ..adding(&by_hand, &principle("principle-1")) };
     assert_eq!(hand.deck, "deck-gone");
     bed.put(&hand);
+    // What waits of the other deck, and what was kept of this one, are as they were.
+    let waits = Draft { state: AWAITING_KEEPER.into(), ..adding(&other, &principle("principle-2")) };
+    let kept = Draft { id: "kept".into(), unit: "kept".into(), state: KEPT.into(), ..hand.clone() };
+    bed.put(&waits);
+    bed.put(&kept);
     bed.swarms.deck_gone("deck-gone");
     assert_eq!(bed.swarms.view(&its.id).state, STOPPED);
     assert!(bed.swarms.log(&its.id).iter().any(|e| e.kind == kinds::STOPPED && e.why == campaigns::DECK_GONE));
     assert_eq!(bed.state(&hand), UNDONE);
+    assert_eq!((bed.state(&waits), bed.state(&kept)), (AWAITING_KEEPER.into(), KEPT.into()));
     assert_ne!(bed.swarms.view(&other.id).state, STOPPED);
     until("nothing is at work", || bed.swarms.is_over() && bed.room.crews.all_working().is_empty());
     let began = working.load(Ordering::SeqCst);
@@ -1557,6 +1570,44 @@ fn a_campaign_ends_with_its_deck() {
     let back = Draft { id: "back".into(), unit: "back".into(), ..late };
     bed.put(&back);
     assert!(!bed.judge(&back).starts_with("The deck was deleted"));
+}
+
+/// One stopped, or its deck deleted, ends its own unit and no other's: what the other had done would be paid for twice.
+#[test]
+fn a_campaign_stopped_leaves_the_others_at_their_work() {
+    for gone in [false, true] {
+        let bed = bed();
+        bed.inside();
+        bed.room.mind(|_, request, stop| {
+            if request.tools.iter().any(|t| t.name == plan_admit::TOOL) {
+                return vec![answers("Nothing.")];
+            }
+            let _ = stop.wait(Duration::from_secs(20));
+            Vec::new()
+        });
+        let begun = ["deck-one", "deck-two"].map(|deck| {
+            bed.brains.book(deck, Vec::new());
+            bed.swarms.start((deck, "", deck), None, None).expect("started")
+        });
+        // The crews of a campaign's units that are at work.
+        let at_work = |c: &Campaign| -> Vec<String> {
+            let working = bed.room.crews.all_working();
+            let units = bed.swarms.view(&c.id);
+            units.running().map(|u| u.crew.clone()).filter(|crew| working.contains(crew)).collect()
+        };
+        until("both at work", || begun.iter().all(|c| !at_work(c).is_empty()));
+        let [its, others] = begun.each_ref().map(at_work);
+        if gone {
+            bed.swarms.deck_gone("deck-one");
+        } else {
+            bed.swarms.stop(&begun[0].id).expect("written");
+        }
+        until("its unit ends", || !bed.room.crews.all_working().iter().any(|crew| its.contains(crew)));
+        thread::sleep(Duration::from_millis(150));
+        let working = bed.room.crews.all_working();
+        assert!(others.iter().all(|crew| working.contains(crew)), "gone: {gone}: {others:?} of {working:?}");
+        bed.swarms.stop(&begun[1].id).expect("written");
+    }
 }
 
 /// Cut off at every line of its log and opened again: what was at work is queued again once, what it spent is said as lost, and
@@ -1905,10 +1956,67 @@ fn a_campaign_with_nineteen_drafts_held_works_on() {
     assert_eq!(bed.said(&c, kinds::REVIEW_WAITS), 0);
 }
 
+/// As many drafts as the campaign lets wait for its advisor, and no unit that would write another is begun, or each night would pay for
+/// what nobody reads; nor while the deck's exam is sat, which reads what it would write.
+#[test]
+fn a_campaign_writes_nothing_more_past_its_advisors_backlog_or_during_a_sitting() {
+    for (waiting, sat, writes) in [(3, false, false), (2, false, true), (0, true, false), (0, false, true)] {
+        let bed = bed();
+        let c = Campaign { keep_backlog: 3, ..bed.campaign("deck-backlog") };
+        bed.keep(&c);
+        bed.brains.book(&c.deck, Vec::new());
+        for n in 1..=waiting {
+            let id = format!("d{n}");
+            // Its advisor answered nobody a moment ago, and is asked again in a while.
+            let of = adding(&c, &principle(&format!("principle-{n}")));
+            let (state, wait_for, waited_at) = (AWAITING_KEEPER.into(), "connection".into(), 1_000_000);
+            bed.put(&Draft { id, state, wait_for, waited_at, ..of });
+        }
+        bed.log(
+            &c.id,
+            &CampaignEntry {
+                unit: "u-before".into(),
+                unit_kind: STUDY_LINE.into(),
+                part: "lines".into(),
+                draft: "u-before".into(),
+                ..line(2, 2, kinds::UNIT_QUEUED)
+            },
+        );
+        *held(&bed.desk.sitting) = sat.then(|| c.deck.clone());
+        let asked: Arc<AtomicUsize> = Arc::default();
+        let count = asked.clone();
+        bed.room.mind(move |_, request, _| {
+            let read = [keeper_verdict::TOOL, plan_admit::TOOL];
+            if !request.tools.iter().any(|t| read.contains(&t.name.as_str())) {
+                count.fetch_add(1, Ordering::SeqCst);
+            }
+            vec![answers("Nothing.")]
+        });
+        bed.swarms.restore();
+        if writes {
+            until("a unit's model asked", || asked.load(Ordering::SeqCst) > 0);
+        } else {
+            thread::sleep(Duration::from_millis(500));
+            assert_eq!(asked.load(Ordering::SeqCst), 0, "{waiting} wait, sat: {sat}");
+        }
+        bed.swarms.stop(&c.id).expect("written");
+    }
+}
+
 /// When the nights below begin.
 const EVENING: i64 = (20_000 * 24 + 22) * HOUR;
 
-/// A campaign whose units write `p`, told how many units were asked before it and whom it is against, and whose advisor holds.
+/// [`until`], for a night: many of the loop's steps, on a machine that may be slow at every one.
+fn comes(what: &str, is: impl Fn() -> bool) {
+    let began = Instant::now();
+    while !is() {
+        assert!(began.elapsed() < Duration::from_mins(2), "never: {what}");
+        thread::sleep(Duration::from_millis(2));
+    }
+}
+
+/// A campaign whose units write `p`, told how many units were asked before it and whom it is against, and whose advisor holds. Its
+/// night follows its loop ([`Bed::paced`]).
 fn studies(deck: &str, p: impl Fn(i32, &str) -> Play + Send + Sync + 'static) -> Bed {
     let bed = bed();
     bed.inside();
@@ -1937,6 +2045,7 @@ fn studies(deck: &str, p: impl Fn(i32, &str) -> Play + Send + Sync + 'static) ->
     bed.room.mind(|_, request, _| holds(request));
     *held(&bed.room.time.0) = Some(EVENING);
     *held(&bed.desk.night) = Some(bed.room.time.clone());
+    bed.paced(|| TICK_MS);
     bed
 }
 
@@ -1956,6 +2065,19 @@ fn another(n: i32, against: &str) -> Play {
 }
 
 impl Bed {
+    /// Each time the campaign's loop rests, what it began comes to its end first, its drafts judged, and only then the clock goes
+    /// on by `hours`: so what a night comes to is the loop's doing, whatever a machine makes of its threads.
+    fn paced(&self, hours: impl Fn() -> i64 + Send + Sync + 'static) {
+        let swarms = self.swarms.clone();
+        *held(&self.desk.pace) = Some(Arc::new(move || {
+            // One that is stopped is queued again or ended too, so this never outlasts its loop.
+            while swarms.all_campaigns().iter().any(|c| swarms.view(&c.id).running().next().is_some()) {
+                thread::sleep(Duration::from_millis(1));
+            }
+            hours()
+        }));
+    }
+
     /// How many units of `part` its log has queued after line `n`.
     fn queued_after(&self, c: &Campaign, part: &str, n: i32) -> usize {
         self.swarms.log(&c.id).iter().filter(|e| e.kind == kinds::UNIT_QUEUED && e.part == part && e.n > n).count()
@@ -1985,7 +2107,7 @@ fn a_part_that_goes_round_in_circles_rests_and_is_taken_up_by_a_keep() {
     });
     let c = bed.swarms.start(("deck-round", "", "Lanterns"), None, None).expect("started");
     let line = |kind: &str| bed.swarms.log(&c.id).into_iter().find(|e| e.kind == kind && e.part == "lines");
-    until("it rests", || line(kinds::RESTS).is_some());
+    comes("it rests", || line(kinds::RESTS).is_some());
     let rests = line(kinds::RESTS).expect("a line");
     assert_eq!((rests.target.len(), rests.why.as_str()), (16, "the deck's lines: its last units brought nothing new"));
     // As the third ends another may be under way on the desk's other lane, or end in the very moment it is looked at.
@@ -1996,7 +2118,7 @@ fn a_part_that_goes_round_in_circles_rests_and_is_taken_up_by_a_keep() {
         let log = bed.swarms.log(&c.id);
         log.iter().filter(|e| e.kind == kinds::UNIT_QUEUED && e.part != "lines" && e.n > rests.n).count()
     };
-    until("the others go on", || others() > 12);
+    comes("the others go on", || others() > 12);
     assert_eq!(bed.queued_after(&c, "lines", rests.n), 0);
     assert_eq!((bed.said(&c, kinds::RESTS), bed.swarms.view(&c.id).state), (1, RUNNING));
     let told = held(&bed.desk.told).clone();
@@ -2013,7 +2135,7 @@ fn a_part_that_goes_round_in_circles_rests_and_is_taken_up_by_a_keep() {
     let n = n.expect("one held").n;
     let kept = bed.reverse(&c.id, n, JournalOutcome::Kept);
     assert_eq!(kept, "Kept.");
-    until("it is taken up again", || line(kinds::WAKES).is_some() && bed.queued_after(&c, "lines", rests.n) > 0);
+    comes("it is taken up again", || line(kinds::WAKES).is_some() && bed.queued_after(&c, "lines", rests.n) > 0);
     bed.swarms.stop(&c.id).expect("written");
 }
 
@@ -2028,7 +2150,7 @@ fn parts_marked_enough_are_not_the_rest_of_the_campaign() {
         bed.log(&c.id, &mark);
     }
     bed.swarms.restore();
-    until("it rests", || !held(&bed.desk.told).is_empty());
+    comes("it rests", || !held(&bed.desk.told).is_empty());
     let said = "Test. The study of the deck's lines rests: its last units brought nothing new. Every part rests now, and is looked at once a day. A mark, a Keep, another version of the deck or Go on takes it up again.";
     assert_eq!(*held(&bed.desk.told), [said]);
 }
@@ -2045,7 +2167,7 @@ fn a_night_of_new_work_nobody_keeps_never_rests() {
     });
     let c = bed.swarms.start(("deck-new", "", "Lanterns"), None, None).expect("started");
     let since = || held(&bed.room.time.0).unwrap_or(0) - EVENING;
-    until("the morning", || since() > 9 * HOUR);
+    comes("the morning", || since() > 9 * HOUR);
     bed.swarms.stop(&c.id).expect("written");
     let waits = bed.swarms.drafts(&c.id).iter().filter(|d| d.state == HELD).count();
     assert!(waits > 20, "{waits}");
@@ -2069,15 +2191,20 @@ fn a_campaign_whose_every_part_rests_looks_again_once_a_day() {
         count.fetch_add(usize::from(request.tools.iter().any(|t| t.name == plan_admit::TOOL)), Ordering::SeqCst);
         holds(request)
     });
-    let c = bed.swarms.start(("deck-still", "", "Lanterns"), None, None).expect("started");
-    until("a day more", || {
-        // Hours in which nothing is under way pass at once.
-        let still = bed.swarms.view(&c.id).units.iter().all(|u| u.state == UNIT_ENDED);
-        if bed.said(&c, kinds::RESTS) == 1 && still {
-            on(&bed.room.time, 15 * MINUTE);
+    // Once it rests a quarter of an hour passes between two looks, and none any more once the seventh cycle has had its own.
+    let (swarms, over) = (bed.swarms.clone(), Arc::new(AtomicBool::new(false)));
+    let done = over.clone();
+    bed.paced(move || {
+        let logs = swarms.all_campaigns().into_iter().flat_map(|c| swarms.log(&c.id)).collect::<Vec<_>>();
+        let said = |kind: &str| logs.iter().filter(|e| e.kind == kind).count();
+        if said(kinds::CYCLE_BEGAN) == 7 {
+            done.store(true, Ordering::SeqCst);
+            return 0;
         }
-        bed.said(&c, kinds::CYCLE_BEGAN) == 7
+        if said(kinds::RESTS) == 1 { 15 * MINUTE } else { TICK_MS }
     });
+    let c = bed.swarms.start(("deck-still", "", "Lanterns"), None, None).expect("started");
+    comes("a day more", || over.load(Ordering::SeqCst));
     let log = bed.swarms.log(&c.id);
     let lines: Vec<&CampaignEntry> =
         log.iter().filter(|e| [kinds::CYCLE_BEGAN, kinds::UNIT_QUEUED, kinds::RESTS].contains(&&*e.kind)).collect();
@@ -2101,7 +2228,7 @@ fn a_campaign_whose_every_part_rests_looks_again_once_a_day() {
 
     let n = log.last().expect("a line").n;
     *held(&bed.desk.print) = "another-deck".into();
-    until("it is taken up again", || bed.said(&c, kinds::WAKES) == 1 && bed.queued_after(&c, "lines", n) > 1);
+    comes("it is taken up again", || bed.said(&c, kinds::WAKES) == 1 && bed.queued_after(&c, "lines", n) > 1);
     bed.swarms.stop(&c.id).expect("written");
 }
 
@@ -2116,15 +2243,9 @@ fn a_part_whose_units_all_fail_is_tried_again_an_hour_later() {
         }
         vec![BackendEvent::Failed { message: "Made up: it broke off.".into(), auth: false, retryable: false }]
     });
+    bed.paced(|| 5 * MINUTE);
     let c = bed.swarms.start(("deck-fails", "", "Lanterns"), None, None).expect("started");
-    until("five hours", || {
-        // Time stands still under a unit, however slow the computer.
-        let units = bed.swarms.view(&c.id).units;
-        if units.len() >= 3 && units.iter().all(|u| u.state == UNIT_ENDED) {
-            on(&bed.room.time, MINUTE);
-        }
-        held(&bed.room.time.0).unwrap_or(0) > EVENING + 5 * HOUR
-    });
+    comes("five hours", || held(&bed.room.time.0).unwrap_or(0) > EVENING + 5 * HOUR);
     // Two at once until three have failed, then an hour's rest, and two again: never one a step. A look that was made before an end
     // was written may still fill the two lanes after it; the next look has read it.
     let (mut ends, mut goes): (Vec<i64>, Vec<(i64, usize)>) = (Vec::new(), Vec::new());
