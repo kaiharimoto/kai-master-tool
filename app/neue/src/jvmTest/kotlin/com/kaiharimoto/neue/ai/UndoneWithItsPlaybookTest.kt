@@ -1,6 +1,9 @@
 package com.kaiharimoto.neue.ai
 
+import com.kaiharimoto.mastertool.core.ai.AiSession
+import com.kaiharimoto.mastertool.core.ai.ChatTurn
 import com.kaiharimoto.mastertool.core.ai.Part
+import com.kaiharimoto.mastertool.core.ai.Role
 import com.kaiharimoto.mastertool.core.ai.playbook.Play
 import com.kaiharimoto.mastertool.core.ai.playbook.Playbook
 import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookEdits
@@ -128,9 +131,6 @@ class UndoneWithItsPlaybookTest {
         }
     }
 
-    @Test
-    fun aSidingPlanIsSaid() = runBlocking {
-        val h = TestHolders.make(scope, cards = DeckToolScenes.cards)
     /** Everything forgotten, nothing of it waits in a review: Undo all would write it back, and the run under way would offer it (B1381). */
     @Test
     fun whatIsForgottenIsInNoReview() = runBlocking {
@@ -186,6 +186,9 @@ class UndoneWithItsPlaybookTest {
         }
     }
 
+    @Test
+    fun aSidingPlanIsSaid() = runBlocking {
+        val h = TestHolders.make(scope, cards = DeckToolScenes.cards)
         withContext(Dispatchers.Main) {
             val deck = h.seeded()
             h.ai.tuneBefore = h.ai.reviewSnapshot()

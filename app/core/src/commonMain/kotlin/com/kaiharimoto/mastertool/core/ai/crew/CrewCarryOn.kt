@@ -66,8 +66,8 @@ object CrewCarryOn {
     /**
      * What follows a root's answer. [plan] is the root's own checklist as it last sent it ("[ ] …", "[>] …", "[x] …");
      * [parts] the profile's; [changes] the work counted now (writes, agents started and ended). [writes]: whether the crew may
-     * write at all; one that only looks has done what it marks done. [timed]: whether it has a budget to use; a lesson's own crew has none, and is
-     * over with its answer.
+     * write at all; one that only looks has done what it marks done. [timed]: whether it is to use its
+     * budget: not a lesson's own crew, which has none, nor one started for a question that may only look; those are over with their answer.
      */
     fun next(
         parts: List<String>,
