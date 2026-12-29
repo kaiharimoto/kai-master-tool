@@ -308,4 +308,6 @@ ports of `store-rows`. What came after is being checked whole.
 
 **29 December: 1.3.8 and 1.5.14, the published files.** All five have the size and SHA-256 GitHub names, which is what the updater reads; 1.3.8 or 1.5.14 (code 110514) stands inside each; the `.msi` has
 the permanent upgrade code, the two `.dmg`s are arm64 and x86_64, the APK has the one certificate. `/releases/latest` is v1.5.14, and neue-v1.3.8 a pre-release. 1.3.7 to 1.3.8 by its own updater: green on Linux.
-In 1.3.7's update window the notes begin with what to do before updating and scroll to their last line. Windows and the Macs: the lead's run of `update-by-itself.yml`.
+In 1.3.7's update window the notes begin with what to do before updating and scroll to their last line. On GitHub's machines (run 52616805121) 1.3.7 to
+  1.3.8 is green on Windows and the Intel Mac by both roads and on Apple silicon by `desk_update`; Apple silicon by the buttons got no machine (green for 1.3.6 to 1.3.7). On Windows, after an installer
+  run over the open app, Neue opens with no restart, and the installer run again with Neue closed ends with 0. Linux was red by the walk's own aim beside a title bar, mended since.
