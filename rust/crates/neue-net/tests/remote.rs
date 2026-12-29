@@ -527,14 +527,18 @@ fn a_stranger_gets_no_word_while_no_window_is_open() {
     let end = one.server.start_door_end().expect("an end");
     let stranger = Phone::new(&one.print());
     let hears = |port: u16| {
-        let began = Instant::now();
-        let socket = TcpStream::connect((HERE, port)).expect("there");
-        let heard = Raw::over(socket, &stranger.tls).ok().and_then(|mut line| {
-            line.send("{}");
-            line.line()
+        let heard = std::cell::RefCell::new(None);
+        // It is told at once.
+        quick(Duration::from_secs(2), || {
+            let began = Instant::now();
+            let socket = TcpStream::connect((HERE, port)).expect("there");
+            *heard.borrow_mut() = Raw::over(socket, &stranger.tls).ok().and_then(|mut line| {
+                line.send("{}");
+                line.line()
+            });
+            began.elapsed()
         });
-        assert!(began.elapsed() < Duration::from_secs(2), "at once");
-        heard
+        heard.into_inner()
     };
     assert_eq!((hears(one.port()), hears(end)), (None, None));
     one.window();
@@ -934,6 +938,11 @@ fn a_pairings_place_is_free_before_the_phone_is_told() {
 /// `thePhonesOwnLinkPairsAndTalks`.
 #[test]
 fn the_phones_own_link_pairs_and_talks() {
+    quick(Duration::from_secs(2), paired_and_talked);
+}
+
+/// How long after the desk closed the phone said so.
+fn paired_and_talked() -> Duration {
     let one = Open::new();
     let phone = Phone::new(&one.print());
     one.pair(&phone);
@@ -977,7 +986,7 @@ fn the_phones_own_link_pairs_and_talks() {
     one.server.close();
     let began = Instant::now();
     assert_eq!(link.send(&stop(), now(), &mut sign), Err("The desk closed the connection.".into()));
-    assert!(began.elapsed() < Duration::from_secs(2));
+    began.elapsed()
 }
 
 /// `anotherSocketClosingLeavesTheLiveLinesYesGood`.
