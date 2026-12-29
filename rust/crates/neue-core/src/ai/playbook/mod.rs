@@ -1,6 +1,7 @@
 //! `core/ai/playbook`: what Ai knows about how a deck is played, as data beside its guide. Its stored shape, its prints
 //! and what makes an entry checked are in [`playbook`]; how it is written in [`playbook_edits`], what its entries are called in [`playbook_ids`], its card names read in
-//! [`playbook_names`], how it is found in [`playbook_search`], what a lesson wrote in it in [`playbook_review`], and its lines as the search reads them in
+//! [`playbook_names`], how it is found in [`playbook_search`], what a lesson wrote in it in [`playbook_review`], what it says of a
+//! matchup in [`matchup_words`], and its lines as the search reads them in
 //! [`line_hints`].
 //!
 //! A line is checked on the effects engine: its words read as cards ([`line_read`]), what a run found and what it does
@@ -14,6 +15,7 @@ pub mod line_hints;
 pub mod line_reach;
 pub mod line_read;
 pub mod mapper_corroboration;
+pub mod matchup_words;
 #[allow(clippy::module_inception)]
 pub mod playbook;
 pub mod playbook_edits;

@@ -4,6 +4,7 @@
 
 use neue_pages_common as common;
 
+use std::cell::Cell;
 use std::fs;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
@@ -112,10 +113,14 @@ impl Models for Made {
     }
 }
 
+thread_local! {
+    /// Each test's own clock: a session's hands are dealt by the time it begins, which another test must not move.
+    static NOW: Cell<i64> = const { Cell::new(1_797_975_000_000) };
+}
+
 /// A clock that moves a second each time it is read.
 fn ticks() -> i64 {
-    static NOW: AtomicI64 = AtomicI64::new(1_797_975_000_000);
-    NOW.fetch_add(1_000, Ordering::SeqCst)
+    NOW.replace(NOW.get() + 1_000)
 }
 
 fn s(window: &Window) -> &Shootouts {

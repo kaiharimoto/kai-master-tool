@@ -34,7 +34,7 @@ use neue_core::ai::playbook::playbook::{self, Check, Kind, Play, Playbook, Sourc
 use neue_core::ai::playbook::playbook_edits;
 use neue_core::ai::playbook::playbook_ids;
 use neue_core::ai::report::book::guide_book;
-use neue_core::ai::swarm::campaign::{self, Campaign, PAUSED, QuietHours, RUNNING, RouteStep, STOPPED};
+use neue_core::ai::swarm::campaign::{self, Campaign, Lanes, PAUSED, QuietHours, RUNNING, RouteStep, STOPPED};
 use neue_core::ai::swarm::campaign_log::{self, CampaignEntry, UNIT_QUEUED, kinds};
 use neue_core::ai::swarm::keep::draft::{
     self, AWAITING_KEEPER, Draft, HELD, KEPT, OPEN, REFUSED, SITTING, UNDONE, WAITING, Who,
@@ -812,6 +812,62 @@ fn only_one_well_formed_verdict_keeps_a_draft() {
     }
 }
 
+/// B1394: five entries that passed were thrown away with the sixth; and the app closing half way does not do it twice.
+#[test]
+fn one_entry_that_fails_is_refused_alone() {
+    let bed = bed();
+    let c = bed.campaign("deck-apart");
+    bed.brains.book(&c.deck, Vec::new());
+    // No advisor yet: what is left waits for one.
+    bed.room
+        .mind(|_, _, _| vec![BackendEvent::Failed { message: "HTTP 503: no".into(), auth: false, retryable: false }]);
+    let entry_of = |n: usize| Play { title: format!("Hold {n}"), ..principle(&format!("principle-{n}")) };
+    let good: Vec<Play> = (1..=5).map(entry_of).collect();
+    let bad = Play { body: String::new(), ..entry_of(6) };
+    let ops = |plays: &[Play]| plays.iter().flat_map(|p| adding(&c, p).ops).collect::<Vec<_>>();
+    let whole = Draft { ops: ops(&[good.as_slice(), std::slice::from_ref(&bad)].concat()), ..adding(&c, &good[0]) };
+    let refused = format!("{}-refused", whole.id);
+    // The second time as the app closing before the rest was saved leaves it.
+    for _ in 0..2 {
+        bed.put(&whole);
+        bed.judge(&whole);
+        let rest = bed.swarms.draft(&c.id, &whole.id).expect("the rest");
+        assert_eq!((rest.ops, rest.state.as_str()), (ops(&good), AWAITING_KEEPER));
+        let apart = bed.swarms.draft(&c.id, &refused).expect("the refused part");
+        assert_eq!((apart.ops, apart.state.as_str()), (ops(std::slice::from_ref(&bad)), REFUSED));
+        let said: Vec<JournalEntry> = bed.swarms.journal(&c.id).into_iter().filter(|e| e.draft == refused).collect();
+        assert_eq!(said.iter().map(|e| (e.outcome, e.n)).collect::<Vec<_>>(), [(JournalOutcome::Refused, apart.entry)]);
+    }
+    assert!(bed.swarms.draft(&c.id, &format!("{refused}-2")).is_none());
+    // And kept, the five are in the playbook, the sixth is not.
+    advisor(&bed, "keep");
+    bed.judge(&whole);
+    assert_eq!(read(bed.files(), &c.deck).entries.len(), 5);
+}
+
+/// B1392: every draft was "a study-line unit" to its advisor.
+#[test]
+fn the_advisor_is_told_what_the_draft_is() {
+    let bed = bed();
+    let c = bed.campaign("deck-told");
+    bed.brains.book(&c.deck, Vec::new());
+    let heard = Arc::new(Mutex::new(String::new()));
+    let ear = Arc::clone(&heard);
+    bed.room.mind(move |_, request, _| {
+        if let Some(turn) = request.history.first() {
+            *held(&ear) = turn.text();
+        }
+        verdict(request, "undo", 4)
+    });
+    let matchup = Play { against: "Marsh".into(), ..Play { kind: Kind::Matchup, ..principle("matchup-1") } };
+    let d = Draft { unit_kind: "matchup-study".into(), against: "deck-marsh".into(), ..adding(&c, &matchup) };
+    bed.put(&d);
+    bed.judge(&d);
+    let heard = held(&heard).clone();
+    assert!(heard.contains("Study the matchup against Made deck-marsh:"), "{heard}");
+    assert!(heard.contains("What it holds: 1 matchup\n") && !heard.contains("study-line"), "{heard}");
+}
+
 /// A gate's refusal is final: no advisor is asked, and the person's word does not lift it.
 #[test]
 fn the_gates_come_first_and_the_persons_word_lifts_none() {
@@ -842,6 +898,43 @@ fn the_gates_come_first_and_the_persons_word_lifts_none() {
     }
     assert!(held(&bed.room.desk.made).is_empty(), "no advisor was asked");
     assert!(read(bed.files(), &c.deck).entries.is_empty());
+}
+
+/// A matchup's plan is held to the deck it is for, and an opponent to something that was read, before any advisor is asked
+/// (B1391, B1393).
+#[test]
+fn a_matchup_is_held_to_its_deck_and_to_what_was_read() {
+    let bed = bed();
+    let c = bed.campaign("deck-sides");
+    bed.brains.book(&c.deck, Vec::new());
+    advisor(&bed, "keep");
+    let matchup = |id: &str, body: &str, from: &str| {
+        let words = "They open on the lantern and end on two answers; hold the net for the second.";
+        let body = format!("{words}{body}");
+        let p = Play {
+            body,
+            against: "The made-up foe".into(),
+            sources: source(from),
+            ..Play::new("matchup-1", Kind::Matchup, "Against the made-up foe")
+        };
+        Draft { id: id.into(), ..adding(&c, &p) }
+    };
+    let plan = "\nGoing first, out: 1 Made Starter\nGoing first, in: 1 Made Answer";
+    for (d, said) in [
+        (matchup("d-siding", plan, "https://example.org/a-list"), "Refused by G12 Siding"),
+        (matchup("d-general", "", "general knowledge, 2026-12-28"), "Refused by G13 Grounded"),
+    ] {
+        bed.put(&d);
+        let came = bed.judge(&d);
+        assert!(came.starts_with(said), "{came}");
+        assert_eq!(bed.state(&d), REFUSED);
+    }
+    assert!(held(&bed.room.desk.made).is_empty(), "no advisor was asked");
+    assert!(read(bed.files(), &c.deck).entries.is_empty());
+    let read_of = matchup("d-read", "", "https://example.org/a-list");
+    bed.put(&read_of);
+    let came = bed.judge(&read_of);
+    assert!(came.starts_with("Kept by the advisor: matchup-"), "{came}");
 }
 
 /// A line's Keep is proved on the stored entry: not proved it is out again and refused; not run, it waits with its decision, and
@@ -1585,16 +1678,23 @@ fn a_campaign_stopped_leaves_the_others_at_their_work() {
             let _ = stop.wait(Duration::from_secs(20));
             Vec::new()
         });
-        let begun = ["deck-one", "deck-two"].map(|deck| {
+        for deck in ["deck-one", "deck-two"] {
             bed.brains.book(deck, Vec::new());
-            bed.swarms.start((deck, "", deck), None, None).expect("started")
-        });
+        }
+        let first = bed.swarms.start(("deck-one", "", "One"), None, None).expect("started");
         // The crews of a campaign's units that are at work.
         let at_work = |c: &Campaign| -> Vec<String> {
             let working = bed.room.crews.all_working();
             let units = bed.swarms.view(&c.id);
             units.running().map(|u| u.crew.clone()).filter(|crew| working.contains(crew)).collect()
         };
+        until("the first at work", || !at_work(&first).is_empty());
+        // The places are the desk's, shared by its campaigns, and no unit here ends: the first may have both that are usual, so the
+        // second looks for one among eight.
+        let second = Campaign { lanes: Lanes { per_connection: 8, ..first.lanes }, ..bed.campaign("deck-two") };
+        bed.keep(&second);
+        bed.swarms.restore();
+        let begun = [first, second];
         until("both at work", || begun.iter().all(|c| !at_work(c).is_empty()));
         let [its, others] = begun.each_ref().map(at_work);
         if gone {

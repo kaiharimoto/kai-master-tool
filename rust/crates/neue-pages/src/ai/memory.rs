@@ -788,6 +788,7 @@ impl Dialog for Forgetting {
             FORGET => {
                 let left = forget_everything(app);
                 let name = app.assistant();
+                // `forgotWords(name, left)`.
                 let said = match left {
                     0 => format!("{name} forgot everything"),
                     1 => format!("{name} forgot everything but one file, which would not go"),

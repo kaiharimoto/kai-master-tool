@@ -1,7 +1,7 @@
 package com.kaiharimoto.neue.ai
 
 import com.kaiharimoto.mastertool.core.ai.CardWords
-import com.kaiharimoto.mastertool.core.ai.Resolved
+import com.kaiharimoto.mastertool.core.ai.SidingJudge
 import com.kaiharimoto.mastertool.core.ai.ToolArgs
 import com.kaiharimoto.mastertool.core.ai.memory.AiMemory
 import com.kaiharimoto.mastertool.core.ai.memory.MemoryKind
@@ -10,8 +10,6 @@ import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.siding.Matchup
 import com.kaiharimoto.mastertool.core.siding.SideChooser
 import com.kaiharimoto.mastertool.core.siding.SideCoverage
-import com.kaiharimoto.mastertool.core.siding.SidePlan
-import com.kaiharimoto.mastertool.core.siding.SidingMath
 import com.kaiharimoto.mastertool.core.siding.Turn
 import com.kaiharimoto.mastertool.core.ydk.DeckCodes
 import com.kaiharimoto.mastertool.core.ydk.JvmZlib
@@ -224,31 +222,15 @@ internal class AiWebs(private val h: NeueHolders, private val ai: AiState) {
         val deck = webs.deckOf(s, state)
         val siding = webs.sidingOf(s, state)
         val existing = siding.against(opponent, opponentName)
-        val notes = mutableListOf<String>()
-        var plan = SidePlan(note = ToolArgs.string(i, "why") ?: existing?.plan(turn)?.note.orEmpty())
-        ToolArgs.strings(i, "out").forEach { w ->
-            when (val r = CardWords.resolve(w, index)) {
-                is Resolved.Found -> repeat(r.count.coerceIn(1, 3)) {
-                    if (SidingMath.canOut(deck, plan, r.card.id)) plan = plan.plusOut(r.card.id) else { notes += "Only ${SidingMath.outOf(deck, r.card.id)} ${r.card.name} to take out."; return@repeat }
-                }
-                is Resolved.Unknown -> notes += "No card “${r.text}”."
-            }
-        }
-        ToolArgs.strings(i, "in").forEach { w ->
-            when (val r = CardWords.resolve(w, index)) {
-                is Resolved.Found -> repeat(r.count.coerceIn(1, 3)) {
-                    if (SidingMath.canIn(deck, plan, r.card.id)) plan = plan.plusIn(r.card.id) else { notes += "The side deck has ${SidingMath.inOf(deck, r.card.id)} ${r.card.name}."; return@repeat }
-                }
-                is Resolved.Unknown -> notes += "No card “${r.text}”."
-            }
-        }
+        // Judged whole before anything is written (B1391): what could be used of a wrong plan was saved over the one that was there.
+        val judged = SidingJudge.judge(deck, ToolArgs.strings(i, "out"), ToolArgs.strings(i, "in"), index)
+        val plan = judged.plan?.copy(note = ToolArgs.string(i, "why") ?: existing?.plan(turn)?.note.orEmpty())
+            ?: return fail(SidingJudge.refusal(judged.problems))
         val matchup = (existing ?: Matchup("m-" + java.lang.Long.toString(System.nanoTime(), 36), opponentName, opponent)).withPlan(turn, plan)
         webs.saveSiding(deckId, siding.put(matchup), state)
         if (ai.inLesson()) ai.tuneSided += "${s.entry.name} against $opponentName"
-        if (plan.balance != 0) notes += "In and out differ by ${plan.balance}: the deck's size changes after siding."
         return ok(
-            "${s.entry.name} against $opponentName, ${turn.title.lowercase()}: out ${names(plan.out).ifEmpty { "nothing" }}; in ${names(plan.into).ifEmpty { "nothing" }}." +
-                if (notes.isNotEmpty()) "\n" + notes.joinToString("\n") else "",
+            "${s.entry.name} against $opponentName, ${turn.title.lowercase()}: out ${names(plan.out).ifEmpty { "nothing" }}; in ${names(plan.into).ifEmpty { "nothing" }}.",
             "Siding vs $opponentName (${turn.title.lowercase()}): −${plan.out.size} +${plan.into.size}",
         )
     }
