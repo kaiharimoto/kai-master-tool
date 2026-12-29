@@ -709,4 +709,9 @@ beside this note, two commits over `1c8f785eda`, has the test, and steadies `one
 B1404's lanes, third round: **yes** for the whole chain `fde16441ce..309cbe1504`. The part rests again. Run at `309cbe1504`: Rust `--test swarm`
 83, all 407 parity lanes, and the lane red with the old fault put back; Kotlin's three swarm suites 21, and `ParityFixturesTest`.
 
-Expected: improve-a's commit on `playbook_check` while no cards are read.
+improve-a's `cards-unread.patch` at `5a4e40c15b` (nothing proven is let go before the cards are read): what it names is right in both apps. Not
+yet for what a Heavy Swarm campaign does in that time: a part rated then stays low once the cards are there (it was so before), and a check unit
+that cannot run is begun at every step (new with it). `campaign-before-cards.patch` beside this note goes on top of it: the tests, then the one
+line in each app they pass with.
+
+Expected: that line, by its hash.

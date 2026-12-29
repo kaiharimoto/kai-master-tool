@@ -1,0 +1,226 @@
+From 89cf38ec93821702a3f38f03a69850fdf2ec5570 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 29 Dec 2026 18:17:58 +0000
+Subject: [PATCH 1/2] Test that a campaign does nothing by cards the app has
+ not read
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Sk61mTTQeAcP6kqnk8NKru
+---
+ .../kaiharimoto/neue/SwarmBeforeCardsTest.kt  | 107 ++++++++++++++++++
+ rust/crates/neue-ai/tests/swarm.rs            |  23 ++++
+ 2 files changed, 130 insertions(+)
+ create mode 100644 app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/SwarmBeforeCardsTest.kt
+
+diff --git a/app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/SwarmBeforeCardsTest.kt b/app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/SwarmBeforeCardsTest.kt
+new file mode 100644
+index 0000000000..1f4c25c5e2
+--- /dev/null
++++ b/app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/SwarmBeforeCardsTest.kt
+@@ -0,0 +1,107 @@
++package com.kaiharimoto.neue
++
++import com.kaiharimoto.mastertool.core.ai.evidence.Ledger
++import com.kaiharimoto.mastertool.core.ai.playbook.Check
++import com.kaiharimoto.mastertool.core.ai.playbook.LinePrint
++import com.kaiharimoto.mastertool.core.ai.playbook.Play
++import com.kaiharimoto.mastertool.core.ai.playbook.Playbook
++import com.kaiharimoto.mastertool.core.ai.playbook.Source
++import com.kaiharimoto.mastertool.core.ai.playbook.Step
++import com.kaiharimoto.mastertool.core.ai.swarm.Campaign
++import com.kaiharimoto.mastertool.core.ai.swarm.CampaignEntry
++import com.kaiharimoto.mastertool.core.ai.swarm.CampaignKinds
++import com.kaiharimoto.mastertool.core.ai.swarm.Failover
++import com.kaiharimoto.mastertool.core.ai.swarm.RouteStep
++import com.kaiharimoto.mastertool.core.model.Card
++import com.kaiharimoto.mastertool.core.model.CardId
++import com.kaiharimoto.mastertool.core.model.Deck
++import com.kaiharimoto.mastertool.core.prefs.AiConnection
++import com.kaiharimoto.mastertool.core.search.CardIndex
++import com.kaiharimoto.neue.ai.AiLearn
++import com.kaiharimoto.neue.ai.swarm.SwarmScheduler
++import java.util.UUID
++import kotlinx.coroutines.CoroutineScope
++import kotlinx.coroutines.Dispatchers
++import kotlinx.coroutines.SupervisorJob
++import kotlinx.coroutines.cancelAndJoin
++import kotlinx.coroutines.delay
++import kotlinx.coroutines.job
++import kotlinx.coroutines.runBlocking
++import kotlinx.coroutines.withTimeout
++import kotlin.test.Test
++import kotlin.test.assertEquals
++import kotlin.test.assertTrue
++
++/** A campaign taken up at launch looks at its deck before the app has read its cards: nothing it writes then outlives that moment. */
++class SwarmBeforeCardsTest {
++    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
++    private val cards = listOf("Lantern Fox", "Quiet Reed").mapIndexed { i, name -> Card(CardId(900_000_001 + i), name, "Normal Monster", "normal", alternateIds = listOf(CardId(900_000_011 + i))) }
++    private val index = CardIndex.build(cards)
++
++    private fun NeueHolders.cards(now: CardIndex) {
++        builder.javaClass.getDeclaredMethod("setIndex", CardIndex::class.java).apply { isAccessible = true }.invoke(builder, now)
++    }
++
++    private suspend fun night(checked: Boolean): Pair<NeueHolders, Campaign> {
++        val h = TestHolders.make(scope, cards = emptyList())
++        val id = "night-" + UUID.randomUUID().toString().take(8)
++        val deck = Deck(List(3) { CardId(900_000_011) } + List(37) { cards[1].id }, emptyList(), emptyList())
++        h.deps.deckRepository.save(id, "Fox", deck)
++        val lines = List(6) { i ->
++            val line = Play(id = "line-$i", kind = Play.Kind.LINE, title = "Line $i", body = "It opens.", needs = listOf("Lantern Fox"), steps = listOf(Step("Lantern Fox", "Normal Summon it", "It is on the field")), endBoard = "Lantern Fox", sources = listOf(Source("course 1")), confidence = Play.Confidence.VERIFIED)
++            if (checked) line.copy(check = Check(Check.ENGINE, at = 5, entry = LinePrint.of(line), deck = Ledger.fingerprint(deck, index::byId))) else line.copy(confidence = Play.Confidence.STATED)
++        }
++        AiLearn(h, h.ai).save(Playbook(id, lines, next = 7))
++        val conn = AiConnection("m", "custom", label = "The m one", model = "scripted", baseUrl = "http://127.0.0.1:9/v1")
++        h.neue.update { it.copy(ai = it.ai.copy(enabled = true, heavySwarm = true, connections = listOf(conn), active = "m")) }
++        h.builder.load(id)
++        withTimeout(5_000) { while (h.builder.deckId != id) delay(10) }
++        val c = Campaign(id = "c-" + UUID.randomUUID().toString().take(8), name = "Night", deck = id, made = 1, desk = h.swarm.campaigns.deskId, profile = h.swarm.unitProfile(id), failover = listOf("worker", "keeper").associateWith { listOf(RouteStep("m")) }).sanitised()
++        h.swarm.campaigns.save(c)
++        h.swarm.campaigns.append(c.id) { n -> CampaignEntry(n, n.toLong(), CampaignKinds.MADE) }
++        return h to c
++    }
++
++    /** Rated then, every checked line of a deck with another printing in it reads as unchecked, and a rating rises only on a newer reading. */
++    @Test
++    fun aRatingIsNotLoweredForGood() = runBlocking<Unit> {
++        val (h, c) = night(checked = true)
++        val s = SwarmScheduler(h.swarm, h.ai)
++        val parts = s.parts(c)
++        h.cards(index)
++        val before = s.rate(c, parts).getValue("lines")
++        h.cards(CardIndex.EMPTY)
++        h.swarm.campaigns.append(c.id) { n -> CampaignEntry(n, System.currentTimeMillis(), CampaignKinds.CYCLE_BEGAN, cycle = 1) }
++        val work = CoroutineScope(SupervisorJob() + Dispatchers.Default)
++        h.swarm.campaigns.tick(work, c.copy(quiet = null), h.swarm.campaigns.view(c.id))
++        work.coroutineContext.job.cancelAndJoin()
++        delay(5)
++        h.cards(index)
++        val after = s.rate(c, parts).getValue("lines")
++        assertEquals(before.point to before.low, after.point to after.low)
++    }
++
++    /** A check that cannot run is not begun at every look, all night on a computer that never gets its cards. */
++    @Test
++    fun aCheckIsNotBegunOverAndOver() = runBlocking<Unit> {
++        val (h, c) = night(checked = false)
++        @Suppress("UNCHECKED_CAST")
++        val outs = h.swarm.campaigns.let { it.javaClass.getDeclaredField("outUntil").apply { isAccessible = true }.get(it) as MutableMap<String, Any> }
++        val of = Class.forName(h.swarm.campaigns.javaClass.name + "\$OutFor").declaredConstructors.first { it.parameterCount == 2 }.apply { isAccessible = true }
++        outs["m"] = of.newInstance(System.currentTimeMillis() + 3_600_000, Failover.Out.LIMIT)
++        suspend fun looks(n: Int) = repeat(n) {
++            val work = CoroutineScope(SupervisorJob() + Dispatchers.Default)
++            h.swarm.campaigns.tick(work, c, h.swarm.campaigns.view(c.id))
++            withTimeout(60_000) { while (work.coroutineContext.job.children.any { it.isActive }) delay(20) }
++            work.coroutineContext.job.cancelAndJoin()
++        }
++        fun checks() = h.swarm.campaigns.log(c.id).filter { it.kind == CampaignKinds.UNIT_ENDED && it.unitKind == SwarmScheduler.CHECK }
++        looks(20)
++        val none = checks()
++        h.cards(index)
++        looks(20)
++        val then = checks().drop(none.size)
++        assertTrue(then.any { it.why == "checked 5 lines" }, "the lines are checked once the cards are there: ${then.map { it.why }}")
++        assertTrue(none.size <= 3, "${none.size} checks begun in 20 looks")
++    }
++}
+diff --git a/rust/crates/neue-ai/tests/swarm.rs b/rust/crates/neue-ai/tests/swarm.rs
+index 8f0cc31249..c8b3629530 100644
+--- a/rust/crates/neue-ai/tests/swarm.rs
++++ b/rust/crates/neue-ai/tests/swarm.rs
+@@ -1032,6 +1032,29 @@ fn a_draft_is_judged_once_the_cards_are_read() {
+     assert!(said.starts_with("Kept by the advisor: line-"), "{said}");
+ }
+ 
++/// A campaign taken up before the cards are read does nothing by them: no cycle, no rating, and no check begun again at every
++/// step on a computer that never gets them. It goes on by itself once they are there.
++#[test]
++fn a_campaign_waits_for_the_cards() {
++    let bed = studies("deck-dawn", |n, against| another(n, against));
++    let read_them = std::mem::take(&mut *held(&bed.desk.cards));
++    bed.brains.book("deck-dawn", vec![Play { check: None, ..a_line("line-1") }]);
++    *held(&bed.desk.refuses) = Some("The app is still reading its cards".into());
++    let steps = Arc::new(AtomicUsize::new(0));
++    let seen = steps.clone();
++    bed.paced(move || {
++        seen.fetch_add(1, Ordering::SeqCst);
++        TICK_MS
++    });
++    let c = bed.swarms.start(("deck-dawn", "", "Lanterns"), None, None).expect("started");
++    comes("it looked often", || steps.load(Ordering::SeqCst) >= 20);
++    let kinds: Vec<String> = bed.swarms.log(&c.id).into_iter().map(|e| e.kind).collect();
++    assert_eq!(kinds, [kinds::MADE], "after 20 steps");
++    *held(&bed.desk.refuses) = None;
++    *held(&bed.desk.cards) = read_them;
++    comes("it goes on", || bed.said(&c, kinds::UNIT_ENDED) > 0);
++}
++
+ /// A line's Keep is proved on the stored entry: not proved it is out again and refused; not run, it waits with its decision, and
+ /// lands without another word of the advisor's.
+ #[test]
+-- 
+2.43.0
+
+
+From c86ab0c7a12e2810e5d9bc6ff8b007c1f7771146 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 29 Dec 2026 18:17:59 +0000
+Subject: [PATCH 2/2] A campaign waits until the app has read its cards, in
+ both apps
+
+A part was rated by checks that read as stale for want of the cards, and stayed low after. A check that could not run was begun again at every step.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Sk61mTTQeAcP6kqnk8NKru
+---
+ .../kotlin/com/kaiharimoto/neue/ai/swarm/SwarmCampaigns.kt    | 3 +++
+ .../sharedMain/kotlin/com/kaiharimoto/neue/ai/swarm/Swarms.kt | 2 +-
+ rust/crates/neue-ai/src/swarm/tick.rs                         | 4 +++-
+ 3 files changed, 7 insertions(+), 2 deletions(-)
+
+diff --git a/app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/swarm/SwarmCampaigns.kt b/app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/swarm/SwarmCampaigns.kt
+index 6c8eeca938..7448f3d816 100644
+--- a/app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/swarm/SwarmCampaigns.kt
++++ b/app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/swarm/SwarmCampaigns.kt
+@@ -538,6 +538,9 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
+     internal suspend fun tick(scope: CoroutineScope, c: Campaign, v: CampaignView) {
+         // Quiet hours first (the X.4 review): no model is asked in them — not a unit, the advisor or the planner.
+         if (quiet(c)) return
++        // Nothing is rated, checked or paid for by cards that are not there: every checked line would read as stale, its part's
++        // rating stay low after, and what was written wait all the same.
++        if (swarms.noCards()) return
+         reviewTurn(c)
+         val began = log(c.id).lastOrNull { it.kind == CampaignKinds.CYCLE_BEGAN }?.at
+         if (began == null || System.currentTimeMillis() - began >= c.cycleHours * 3_600_000L) cycle(c)
+diff --git a/app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/swarm/Swarms.kt b/app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/swarm/Swarms.kt
+index 85b56f16f6..b70ad744d0 100644
+--- a/app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/swarm/Swarms.kt
++++ b/app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/swarm/Swarms.kt
+@@ -521,7 +521,7 @@ class Swarms(private val h: NeueHolders) {
+     }
+ 
+     /** Whether the app has not read its cards yet: nothing is judged by them then, or a right siding is refused for good. */
+-    private fun noCards(): Boolean = h.builder.index.size == 0
++    internal fun noCards(): Boolean = h.builder.index.size == 0
+ 
+     /** [d] waits until the cards are read, and is judged at the next look after that. */
+     private fun waitsForCards(d: Draft, decided: JournalEntry? = d.decided): String = waits(d, DraftState.WAITING, NO_CARDS, waitFor = "", decided)
+diff --git a/rust/crates/neue-ai/src/swarm/tick.rs b/rust/crates/neue-ai/src/swarm/tick.rs
+index bf420aa5f8..3e6a826ffe 100644
+--- a/rust/crates/neue-ai/src/swarm/tick.rs
++++ b/rust/crates/neue-ai/src/swarm/tick.rs
+@@ -73,7 +73,9 @@ impl Swarms {
+ 
+     /// `tick(scope, c, v)`.
+     pub(super) fn tick<'s>(&self, scope: &'s Scope<'s, '_>, c: &Campaign, stop: &Stop) -> Result<(), Cut> {
+-        if self.quiet(c) {
++        // Nothing is rated, checked or paid for by cards that are not there: every checked line would read as stale, its part's
++        // rating stay low after, and what was written wait all the same.
++        if self.quiet(c) || self.no_cards() {
+             return Ok(());
+         }
+         self.review_turn(c)?;
+-- 
+2.43.0
+
