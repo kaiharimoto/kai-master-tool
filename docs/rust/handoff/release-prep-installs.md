@@ -303,3 +303,9 @@ ports of `store-rows`. What came after is being checked whole.
   markdown and a link's address stand there as typed, and a link cannot be pressed. **The update to 1.3.8 is still run by 1.3.7's updater**, which has B730: the page says so near its top.
 - **The switch's scripts**: the eleven points to r67b (`switch-android-keeps.sh`, `rehearse-update.sh`) and those to r713 (`switched.sh`, `true-words.sh`, `after-the-switch.sh`) are all in, read against the line.
   `try-the-switch.sh` goes through; `neue-android`'s `walks` and `wiring` were green in the tree it leaves.
+- **1.3.6 to 1.3.7 on GitHub's machines** (run 52369716621): green on Windows by both roads and on Apple silicon by the buttons; the other Macs never got a machine. An installer run in silence over the open
+  Kotlin app leaves it open and ends with 3010, a restart asked for; no deck lost. So the page says to close Neue first.
+
+**29 December: 1.3.8 and 1.5.14, the published files.** All five have the size and SHA-256 GitHub names, which is what the updater reads; 1.3.8 or 1.5.14 (code 110514) stands inside each; the `.msi` has
+the permanent upgrade code, the two `.dmg`s are arm64 and x86_64, the APK has the one certificate. `/releases/latest` is v1.5.14, and neue-v1.3.8 a pre-release. 1.3.7 to 1.3.8 by its own updater: green on Linux.
+In 1.3.7's update window the notes begin with what to do before updating and scroll to their last line. Windows and the Macs: the lead's run of `update-by-itself.yml`.
