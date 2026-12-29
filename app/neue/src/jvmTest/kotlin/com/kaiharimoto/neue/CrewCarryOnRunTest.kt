@@ -67,7 +67,9 @@ class CrewCarryOnRunTest {
                 }
                 cued && !answered -> {
                     val plan = Part.ToolUse("p1", "todo_write", JsonObject(mapOf("items" to JsonArray(listOf(JsonPrimitive("[x] Part one"), JsonPrimitive("[x] Part two"))))))
-                    emit(BackendEvent.Finished(StopReason.TOOL_USE, ChatTurn(Role.ASSISTANT, listOf(plan)), Usage(input = 100, output = 10)))
+                    // What it marks done it has written: nothing else is done (B1399).
+                    val wrote = Part.ToolUse("p2", "memory", JsonObject(mapOf("scope" to JsonPrimitive("agent"), "action" to JsonPrimitive("add"), "text" to JsonPrimitive("The two parts ${System.nanoTime()}"))))
+                    emit(BackendEvent.Finished(StopReason.TOOL_USE, ChatTurn(Role.ASSISTANT, listOf(plan, wrote)), Usage(input = 100, output = 10)))
                 }
                 cued -> {
                     last = true

@@ -4,9 +4,11 @@ import com.kaiharimoto.mastertool.core.ai.AiSession
 import com.kaiharimoto.mastertool.core.ai.Role
 import com.kaiharimoto.mastertool.core.ai.crew.CrewCarryOn
 import com.kaiharimoto.mastertool.core.ai.crew.CrewEngine
+import com.kaiharimoto.mastertool.core.ai.crew.RunBudget
 import com.kaiharimoto.mastertool.core.ai.crew.Schedules
 import com.kaiharimoto.mastertool.core.ai.crew.CrewWrite
 import com.kaiharimoto.mastertool.core.operator.ChannelThread
+import com.kaiharimoto.mastertool.core.prefs.TierPrefs
 import com.kaiharimoto.mastertool.core.ai.OperatorWords
 import com.kaiharimoto.mastertool.core.operator.OperatorInbox
 import com.kaiharimoto.neue.platform.DiagnosticLog
@@ -45,6 +47,8 @@ internal fun AiState.carryOn(runSession: String): String? {
         failed = problem != null,
         changes = workDone(s),
         memo = carryMemos[runSession] ?: CrewCarryOn.Memo(),
+        writes = profile.tiers.write != TierPrefs.OFF,
+        timed = profile.budget.kind != RunBudget.NONE,
     )
     return when {
         // Done, or given up on: what the person wrote meanwhile is still this run's to answer, and at that answer's end it is asked
