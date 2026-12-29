@@ -595,6 +595,29 @@ fn undo_all_puts_the_playbook_back_too() {
     }
 }
 
+/// Everything forgotten, nothing of it waits in a review: Undo all would write it back, and the lesson under way would offer it (B1381).
+#[test]
+fn what_is_forgotten_is_in_no_review() {
+    let (mut w, made) = begun(&[("USER.md", "- words\n")], "study");
+    w.keep("d", "deck", &[1, 2], None);
+    does(&mut w, Caller::default, "playbook_write", &adds("Learned first"));
+    put(&w, "USER.md", "- other words\n");
+    answers(&mut w, &made, 1);
+    common::ai::show(&mut w, common::ai::long(1));
+    w.settled();
+    assert!(w.has("ai:review:undo-all"), "{:?}", w.said());
+    let waits = w.hands.app.with(|host: &mut Tools, _| std::sync::Arc::clone(&host.talk.review));
+    neue_pages::ai::hands::ask_to_forget(&mut w.hands.app);
+    w.settled();
+    press(&mut w, "ai:forget:everything");
+    assert!(waits.lock().expect("held").is_none());
+    for _ in 0..3 {
+        w.settled();
+        assert!(!w.has("ai:review:undo-all"), "{:?}", w.said());
+    }
+    assert!(get(&w, "USER.md").is_none() && get(&w, PLAYED).is_none());
+}
+
 /// A study writes days apart: kept with its course, in no lesson's review.
 #[test]
 fn a_studys_playbook_is_kept_with_its_course() {
