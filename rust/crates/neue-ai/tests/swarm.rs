@@ -34,7 +34,7 @@ use neue_core::ai::playbook::playbook::{self, Check, Kind, Play, Playbook, Sourc
 use neue_core::ai::playbook::playbook_edits;
 use neue_core::ai::playbook::playbook_ids;
 use neue_core::ai::report::book::guide_book;
-use neue_core::ai::swarm::campaign::{self, Campaign, PAUSED, QuietHours, RUNNING, RouteStep, STOPPED};
+use neue_core::ai::swarm::campaign::{self, Campaign, Lanes, PAUSED, QuietHours, RUNNING, RouteStep, STOPPED};
 use neue_core::ai::swarm::campaign_log::{self, CampaignEntry, UNIT_QUEUED, kinds};
 use neue_core::ai::swarm::keep::draft::{
     self, AWAITING_KEEPER, Draft, HELD, KEPT, OPEN, REFUSED, SITTING, UNDONE, WAITING, Who,
@@ -1585,17 +1585,22 @@ fn a_campaign_stopped_leaves_the_others_at_their_work() {
             let _ = stop.wait(Duration::from_secs(20));
             Vec::new()
         });
-        let begun = ["deck-one", "deck-two"].map(|deck| {
-            bed.brains.book(deck, Vec::new());
-            bed.swarms.start((deck, "", deck), None, None).expect("started")
-        });
         // The crews of a campaign's units that are at work.
         let at_work = |c: &Campaign| -> Vec<String> {
             let working = bed.room.crews.all_working();
             let units = bed.swarms.view(&c.id);
             units.running().map(|u| u.crew.clone()).filter(|crew| working.contains(crew)).collect()
         };
-        until("both at work", || begun.iter().all(|c| !at_work(c).is_empty()));
+        // One after the other, for the desk's two lanes are shared: begun at once, the first there may take both.
+        let begun = [("deck-one", 1), ("deck-two", 2)].map(|(deck, per_connection)| {
+            bed.brains.book(deck, Vec::new());
+            let made = bed.campaign(deck);
+            let c = Campaign { lanes: Lanes { per_connection, ..made.lanes }, ..made };
+            bed.keep(&c);
+            bed.swarms.go_on(&c.id).expect("written");
+            until("at work", || !at_work(&c).is_empty());
+            c
+        });
         let [its, others] = begun.each_ref().map(at_work);
         if gone {
             bed.swarms.deck_gone("deck-one");
