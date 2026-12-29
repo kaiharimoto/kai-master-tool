@@ -1881,3 +1881,8 @@ decisions are at the top of each section, each with its date (UTC).
   - Linux's job of the run before, let go on to its end, had two more: two checks of `xtask` that nobody ran here. The walk of day 6 opens the Kotlin app's folder as a trial does, and was not named among the trials; and one line of
     the list of stores named a use Kotlin now writes another way. Nothing of either app was wrong. **What is asked before a base's run now has xtask's own tests, the stored types, the notices, the licences, the specimen's controls and
     the list of stores in it**, for a red *Test* on GitHub hides every step after it.
+- **29 December, 03:10 UTC. The release's run is on 2e750fae84** (rust.yml 52438077862, build-app 52438080510, android-smoke 52438082974).
+  - Windows' job of the older run was let come to its end first, and had four tests red that Linux and the Macs pass, each the test's own fault: a temporary folder that goes by its short name there, a path written with the other
+    stroke, and twice a file held by a second name, which the wall can count on Linux and the Mac alone and which on Windows is now a file another program has open. The Intel Mac, stopped after 211 test programs, had the night's
+    test red alone. Nothing of either app was wrong.
+  - Linux' steps after *Test* (the release parity, the ladder, the engine's trace, the exchange, the kit's page and the builder's) are asked here beside the run, with the Kotlin reference of the run before.
