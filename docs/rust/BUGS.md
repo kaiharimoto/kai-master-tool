@@ -17,7 +17,7 @@ Kotlin app and in the Rust one, most serious first. It is brought up to date wit
 
 Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 
-**In the Rust app: 56.** The row of each says the rest, and why some wait on purpose.
+**In the Rust app: 57.** The row of each says the rest, and why some wait on purpose.
 
 *Serious*
 
@@ -79,6 +79,7 @@ Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 - **B1403** On a phone, once a Deck has been looked through, *Shuffle* on it reads "S…", and lying down it is an empty box; "Shuffle and close" over the open Deck reads "S…" there…
 - **B1405** Heavy Swarm: a unit's lane is free a moment before its end is written, so a look in between can begin one or two units more for a part that is about to rest
 - **B1388** A Heavy Swarm campaign whose parts are all marked *Enough* writes nothing, yet its planner is still asked once a cycle, and paid for
+- **B1408** Two Heavy Swarm campaigns at once share the desk's places by nobody's turn
 - **B1406** On a tablet with Android's largest letters, the deck's counts ("Main 40 · Extra 15 · Side 15") are not in the row at all, for no form of them fits; and a screen reader…
 - **B1283** Ai's list of its moves at a person's table (`duel_moves`) leaves out a Field Spell played over its own old one, though the move itself is made since B1192
 - **B1344** (Rust alone) Opening another world lets go of what the disk is still refusing of the first one's apps
@@ -999,6 +1000,7 @@ These need odd input, or are only words.
 | B1403 | On a phone, once a Deck has been looked through, *Shuffle* on it reads "S…", and lying down it is an empty box; "Shuffle and close" over the open Deck reads "S…" there too. The offer is only as wide as a card. The Deck can still be shuffled from its menu. Found by hand in the Rust app, in Kotlin by reading. | `duel/DuelChrome.kt` (`ShuffleOffer`, the open pile's head); Rust `neue-pages/src/pages/duel/chrome.rs` | Open in both, for after the switch |
 | B1405 | Heavy Swarm: a unit's lane is free a moment before its end is written, so a look in between can begin one or two units more for a part that is about to rest | `neue/ai/swarm/Swarms.kt`, Rust `neue-ai/src/swarm/study.rs`: the drop of `at_work`, then `after_unit` | Open in both, for after the switch |
 | B1388 | A Heavy Swarm campaign whose parts are all marked *Enough* writes nothing, yet its planner is still asked once a cycle, and paid for. Found by reading. | `core/ai/swarm/Rests.kt` (`all` of an empty list); Rust `neue-core/src/ai/swarm/rests.rs` | Open in both, for after the switch. |
+| B1408 | Two Heavy Swarm campaigns at once share the desk's places by nobody's turn: whichever looks first takes every free one, so the other may wait long, though not without end; and two that look in the same moment can both fill them, so that more agents work than the setting allows, for the length of a unit. A test of two campaigns met the first half; the second is found by reading. | `neue/ai/swarm/SwarmCampaigns.kt` (`running`, `lanes`), Rust `neue-ai/src/swarm/tick.rs` (`fill`) | Open in both, after the switch |
 | B1406 | On a tablet with Android's largest letters, the deck's counts ("Main 40 · Extra 15 · Side 15") are not in the row at all, for no form of them fits; and a screen reader is not told them either, though it should be whatever is drawn. Seen on the emulator, 29 December. | `neue/builder/DeckColumn.kt` (`CountLine`); Rust `neue-pages/src/builder.rs` | Open in both, for after the switch. |
 | B1283 | Ai's list of its moves at a person's table (`duel_moves`) leaves out a Field Spell played over its own old one, though the move itself is made since B1192. Ai has to think of it unprompted. Found by reading, in review. | `core/duel/ai/DuelMoves.kt` (`menu`, whose `ComboRunner.plan` is not told `over`); `neue-core/src/duel/ai/duel_moves.rs` (`over: false`) | Open in both until after the switch, with the players' part of B1192: a match's, a puzzle's and Ai World's lists come from the same place, and theirs must stay as their tables are |
 | B1296 | In the Rust app, the app closed in the moment in which Ai has ended and the window has not heard of it yet: a queued message that Ai had read stood in the conversation, and in the box as well as the app was opened again. | `neue-runs/src/talk.rs` (`closes`) | Rust only. Mended: the close takes the conversation as Ai last told it, as a Stop does. What Ai had not read is in the box as before. Test: `a_queued_message_is_in_one_place_where_ai_ends_as_the_app_closes` |
