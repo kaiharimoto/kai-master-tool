@@ -1953,4 +1953,5 @@ decisions are at the top of each section, each with its date (UTC).
   - Reviewer A ran the first door 2.5 s late over the pages, the host, the runs and two more crates: eighteen tests mended, read by the lead and joined (951ac619f9 to 28890fcbdc). And every loop of the tests that waits for a thing and then gives up now waits a minute
     or more: they measure nothing, so no bound is wider. **In none of these is the app at fault**, but for B1409, a small one found beside them.
   - Reviewer B gave every test that deals by chance three hundred seeds: none fell by its deal. Two others did (a press on a dialog that still grows; the minute turning in the middle of a test), and a crash as a program ends, B1411.
-  - A release still goes only when one whole run is green.
+  - A release still goes only when one whole run is green: rust.yml 52547808461 runs on 2674262c66 since 15:02 UTC. Over what build-app 52438080510 and android-smoke 52441657675 judged (400ad77dd4) that commit holds tests, `rust.yml` and one line of the Rust app
+    (B1412), which no installer of this release carries.
