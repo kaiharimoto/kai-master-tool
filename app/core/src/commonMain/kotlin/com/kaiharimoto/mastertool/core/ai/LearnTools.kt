@@ -1,6 +1,7 @@
 package com.kaiharimoto.mastertool.core.ai
 
 import com.kaiharimoto.mastertool.core.ai.playbook.LineCheck
+import com.kaiharimoto.mastertool.core.ai.playbook.MatchupWords
 
 /**
  * What Ai knows about a deck, reached wherever it is needed (kai, 2026-10: mastery): the playbook — lines, decisions,
@@ -55,7 +56,8 @@ object LearnTools {
             "opponent says against: the deck's name as the library has it, so the table finds it when that deck sits across.",
         schema {
             enum("op", "What to do", listOf("add", "update", "merge", "remove"), required = true)
-            any("entries", "op add: the entries")
+            any("entries", "op add: the entries. A matchup's siding stands in lines of its own in the body, each card with its count: " +
+                "${MatchupWords.FORM}. One the deck cannot play is refused, and so is an opponent known from general knowledge alone")
             any("entry", "op update: the fields to change")
             string("id", "op update, remove: the entry")
             string("keep", "op merge: the entry to keep")

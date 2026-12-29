@@ -5743,6 +5743,11 @@ characters in insertion order with no way to look anything up, at low effort). W
   notes on both, sections numbered). Offered in chat, every Fine Tuning mode, a course study and — the reading ones — at
   the table and to an Ai vs Ai seat for **its own deck only** (`MatchTable.knowledge`, the deck forced to the seat's).
   The guide's block names the playbook's size and the courses studied (`AiState.reference`).
+- **Siding Ai writes is judged whole** (1.3.9, `SidingJudge`; B1391): every card in the deck it goes out of, every card in in the
+  Side Deck, as many in as out, legal after (`SidingMath.legalAfter`). `set_siding_plan`, a guide's `ledger` block, every
+  `playbook_write` of a matchup and Heavy Swarm's gates ask it, and a plan that fails leaves the one that was there. A playbook's
+  matchup has no fields for siding: its plan stands in lines ("Going first, out: 2 X, 1 Y", "Going first, in: 3 Z",
+  `MatchupWords`), and what an opponent plays never rests on general knowledge alone (B1393).
 - **Close reading** (`core/ai/course/CourseReading.kt`): a chapter is served in numbered sections (`Sections`), each note
   cites its §, and `notes_coverage` / the step's own check send the study back to every section the notes left out, once
   by name (`CourseBrief.uncovered`). `course_cards` lists every card the chapter or replay names (`CardMentions`, whole
