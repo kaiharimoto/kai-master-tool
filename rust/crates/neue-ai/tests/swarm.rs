@@ -1,6 +1,10 @@
 //! Heavy Swarm over a folder of its own, made-up models and a made-up desk: `SwarmOnPathTest`, `SwarmOffTest` and
 //! `ProviderMixTest` by name; a unit to its Keep; whole campaigns, stopped and cut off. No request leaves this device.
 
+#[path = "../../neue-sound/tests/common/quick.rs"]
+mod quick;
+
+use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, mpsc};
@@ -58,6 +62,7 @@ use neue_core::model::deck::Deck;
 use neue_core::search::card_index::CardIndex;
 use neue_core::stored::generated::{AiConnection, AiPrefs, Route, RoutePrefs};
 use neue_net::live::Stop;
+use quick::quick;
 
 use crew_room::brains::Brains;
 use crew_room::{Room, answered, answers, connection, held, plain, round, until, used};
@@ -1623,6 +1628,28 @@ fn the_journal_says_how_many_it_does_not_show_and_hides_no_held_one() {
     assert_eq!((decided.all, decided.counts[0].1, decided.counts[2].1), (6, 5, 1));
 }
 
+/// A campaign with a long unit begun, one more of `all`, and how long after the person's Stop nothing of it was left.
+fn stopped_at_work(bed: &Bed, working: &Mutex<bool>, all: &RefCell<Vec<String>>) -> Duration {
+    *held(working) = false;
+    let deck = format!("deck-long-{}", all.borrow().len());
+    bed.brains.book(&deck, Vec::new());
+    let other = bed.swarms.start((&deck, "", "Long"), None, None).expect("started");
+    all.borrow_mut().push(other.id.clone());
+    until("a unit at work", || bed.swarms.view(&other.id).running().any(|u| !u.crew.is_empty()) && *held(working));
+    let began = Instant::now();
+    bed.swarms.stop(&other.id).expect("written");
+    until("none is left", || bed.swarms.is_over() && bed.room.crews.all_working().is_empty());
+    let took = began.elapsed();
+    let size = || bed.files().read(&swarm_paths::log(&other.id)).map(|t| t.len());
+    let then = size();
+    thread::sleep(Duration::from_millis(150));
+    assert_eq!(size(), then, "nothing is written after");
+    // What was at work is queued again with its draft, for a later Go on.
+    let view = bed.swarms.view(&other.id);
+    assert!(view.queued().count() >= 1, "{:?}", view.units);
+    took
+}
+
 /// A whole campaign: a cycle begun, its lanes filled, its units' drafts kept, its two chapters in the guide, and Stop ending
 /// everything within a second with nothing written after.
 #[test]
@@ -1668,21 +1695,9 @@ fn a_campaign_works_and_stop_ends_it_within_a_second() {
     });
     bed.swarms.stop(&c.id).expect("written");
     until("the first is over", || bed.room.crews.all_working().is_empty());
-    *held(&working) = false;
-    bed.brains.book("deck-long", Vec::new());
-    let other = bed.swarms.start(("deck-long", "", "Long"), None, None).expect("started");
-    until("a unit at work", || bed.swarms.view(&other.id).running().any(|u| !u.crew.is_empty()) && *held(&working));
-    let began = Instant::now();
-    bed.swarms.stop(&other.id).expect("written");
-    until("none is left", || bed.swarms.is_over() && bed.room.crews.all_working().is_empty());
-    assert!(began.elapsed() < Duration::from_secs(1), "{:?}", began.elapsed());
-    let size = || bed.files().read(&swarm_paths::log(&other.id)).map(|t| t.len());
-    let then = size();
-    thread::sleep(Duration::from_millis(150));
-    assert_eq!(size(), then, "nothing is written after");
-    // What was at work is queued again with its draft, for a later Go on.
-    let view = bed.swarms.view(&other.id);
-    assert!(view.queued().count() >= 1, "{:?}", view.units);
+    let all = RefCell::new(vec![c.id.clone()]);
+    quick(Duration::from_secs(1), || stopped_at_work(&bed, &working, &all));
+    let all = all.into_inner();
 
     // Forty days on, the units that really ran are cleared, each with the line kept of it (B814).
     bed.again();
@@ -1706,7 +1721,7 @@ fn a_campaign_works_and_stop_ends_it_within_a_second() {
     // The unit that was at work when its campaign was stopped left its draft open, as one that waits: its crew stays with it.
     let waits = |of: &str| ![draft::KEPT, draft::UNDONE, draft::REFUSED].contains(&of);
     let mut stays: Vec<String> = Vec::new();
-    for id in [&c.id, &other.id] {
+    for id in &all {
         let open: Vec<String> = bed.swarms.drafts(id).into_iter().filter(|d| waits(&d.state)).map(|d| d.unit).collect();
         let crews = bed.swarms.log(id).into_iter().filter(|e| !e.crew.is_empty() && open.contains(&e.unit));
         stays.extend(crews.map(|e| e.crew));
@@ -1721,7 +1736,7 @@ fn a_campaign_works_and_stop_ends_it_within_a_second() {
     );
     assert!(done.crews > 0, "{ran:?}");
     // Refused by the person, it waits no more; and thirty days after that its crew goes too.
-    for id in [&c.id, &other.id] {
+    for id in &all {
         for d in bed.swarms.drafts(id).into_iter().filter(|d| waits(&d.state)) {
             bed.put(&Draft { state: REFUSED.into(), ..d });
         }
