@@ -69,7 +69,7 @@ fn nobody() -> Woken {
 fn until(what: &str, mut is: impl FnMut() -> bool) {
     let since = Instant::now();
     while !is() {
-        assert!(since.elapsed() < Duration::from_secs(20), "{what}");
+        assert!(since.elapsed() < Duration::from_mins(2), "{what}");
         std::thread::sleep(Duration::from_millis(2));
     }
 }

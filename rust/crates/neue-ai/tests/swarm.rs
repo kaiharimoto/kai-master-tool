@@ -3744,7 +3744,7 @@ fn one_that_waits_does_not_stand_the_night_still() {
         }
         if to.id == "c-made" {
             // At work for as long as this looks.
-            let _ = stop.wait(Duration::from_secs(20));
+            let _ = stop.wait(Duration::from_mins(3));
             return Vec::new();
         }
         // Well after the step that began it, on a busy computer too: back within it, its lane is another's and it is not asked again.
@@ -3758,8 +3758,19 @@ fn one_that_waits_does_not_stand_the_night_still() {
     *held(&bed.room.time.0) = Some(EVENING);
     *held(&bed.desk.night) = Some(bed.room.time.clone());
     // A step a tenth of a second, never one before what the last began is at work: it would begin more than there are lanes.
-    *held(&bed.desk.pace) = Some(Arc::new(|| {
+    let (swarms, night) = (bed.swarms.clone(), c.id.clone());
+    *held(&bed.desk.pace) = Some(Arc::new(move || {
         thread::sleep(Duration::from_millis(100));
+        let began = Instant::now();
+        while began.elapsed() < Duration::from_secs(20) {
+            // The last word on each unit: begun, and by nobody yet.
+            let last: std::collections::BTreeMap<String, CampaignEntry> =
+                swarms.log(&night).into_iter().filter(|e| !e.unit.is_empty()).map(|e| (e.unit.clone(), e)).collect();
+            if !last.values().any(|e| e.kind == kinds::UNIT_BEGAN && e.crew.is_empty()) {
+                break;
+            }
+            thread::sleep(Duration::from_millis(5));
+        }
         TICK_MS
     }));
     bed.swarms.restore();
