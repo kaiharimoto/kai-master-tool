@@ -1960,3 +1960,9 @@ decisions are at the top of each section, each with its date (UTC).
 - **29 December, 15:10 UTC. Two of reviewer C's three finds in 1.3.9 are joined, in both apps** (769244ad7d, 43c5215429, 5080d2d0ce, read by critic A): *Stop* from the phone goes through the window's thread, and no siding is judged while the app has not read its cards:
   a write is told so and to try again, and a swarm's draft waits and is asked again by itself. None of the three was in a release. The third find, a swarm's units that held every lane while they waited for a connection, is joined after three rounds with critic A
   (5226286970 to 28f6a826ad). To come with a reader's yes: no check is taken off a playbook's entry before the cards are read either.
+- **29 December, 17:45 UTC. kai says yes to two builds for the Rust app, after the switch** (sent from another chat with kai's Allow; it settles the short "Yes on next for neue" of 17:42):
+  - IMPROVEMENTS 123, whole: an *Overnight* run is taken up again after a restart, the start dialog can keep the computer awake, and a night of reading alone goes on while what it reads is new.
+  - IMPROVEMENTS 133, Neue improving itself, as part 9 of the red team's report has it (`docs/AI-REDTEAM.md` on `claude/busy-planck-oqlrc2`): for kai's copy alone and off until kai turns it on; no weekly limit on changes, and a pause while the Claude plan is nearly
+    used up; the first three changes need no approval; at most 5 % of a night's budget. A release to anyone else needs kai's yes.
+  - The private repository, its key and turning the loop on stay with kai, and none is needed before the switch. **Neither build holds up 1.3.8, 1.3.9 or the switch.** The order: 123 beside the goal record, whose orchestrator it needs; 133 last, for it stands on the
+    question tray and the morning report.
