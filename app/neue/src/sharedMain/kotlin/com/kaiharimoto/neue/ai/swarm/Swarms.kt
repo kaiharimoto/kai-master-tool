@@ -215,6 +215,9 @@ class Swarms(private val h: NeueHolders) {
 
     /** The moments another hand could fall into: a test holds them open ([moment]). */
     internal enum class Moment {
+        /** A unit is in its campaign's log as begun, and has no crew yet. */
+        UNIT_STARTS,
+
         /** The last look of the loop over waiting drafts found none, and it has not ended. */
         HAND_LOOP_ENDS,
 
@@ -354,6 +357,8 @@ class Swarms(private val h: NeueHolders) {
          * started by hand, which routes as any crew's worker.
          */
         campaignPin: String? = null,
+        /** The crews' [com.kaiharimoto.neue.ai.crew.Crews.stops] as the unit was begun. */
+        since: Int = ai.crews.stops.get(),
     ): UnitResult {
         val at = System.currentTimeMillis()
         // A unit whose draft is already settled never runs again over it (the on-path review: a unit queued again after a
@@ -380,9 +385,11 @@ class Swarms(private val h: NeueHolders) {
         var state: TaskState? = null
         var failure = ""
         var task = ""
+        var missed = false
         try {
             // A unit's conversation is made here by code: begun on this desk before anything can spawn (the review of G2, C).
             withContext(Dispatchers.IO) { crews.reviews.begunHere(conversation) }
+            moment(Moment.UNIT_STARTS)
             crews.begin(conversation, unitProfile(deck))
             // No write claim: a unit's writes are its own draft's (a file of its own), so units on one deck never wait on each
             // other; the playbook is claimed only by the Keep, briefly, as it writes.
@@ -392,6 +399,9 @@ class Swarms(private val h: NeueHolders) {
             )
             task = s.task ?: return UnitResult(unit.draft, null, "${CampaignDecisions.COULD_NOT_START}: ${s.refused ?: "no reason given"}.", Usage(), false, conversation, "", on)
             began(conversation, task)
+            // Ai was turned off as it started, and no crew of its was there yet to be stopped: it is now, though Ai is on again (B1407).
+            missed = crews.stops.get() != since
+            if (missed) crews.of(conversation).cancel(listOf(task))
             val v = try {
                 crews.of(conversation).wait(listOf(task), all = true, timeoutMs = UNIT_WAIT, waiter = CrewEntry.ROOT).singleOrNull()
             } catch (c: CancellationException) {
@@ -427,7 +437,7 @@ class Swarms(private val h: NeueHolders) {
             unit.freeze()
             units.remove(conversation)
         }
-        val cutOff = crews.wasCutOff(conversation) || CampaignDecisions.cutOff(failure)
+        val cutOff = crews.wasCutOff(conversation) || missed || CampaignDecisions.cutOff(failure)
         val snap = crews.of(conversation).snapshot()
         val worked = CrewClock.worked(crews.of(conversation).entries.value, System.currentTimeMillis(), live = true)
         crews.forgetCrew(conversation)

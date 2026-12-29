@@ -10,6 +10,7 @@ import com.kaiharimoto.mastertool.core.model.Deck
 import com.kaiharimoto.mastertool.core.prefs.AiConnection
 import com.kaiharimoto.neue.ai.shutDown
 import com.kaiharimoto.neue.ai.swarm.SwarmScheduler
+import com.kaiharimoto.neue.ai.swarm.Swarms
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
 import java.net.InetSocketAddress
@@ -227,6 +228,23 @@ class SwarmNightTest {
                 assertEquals(0, b.count(CampaignKinds.UNIT_ENDED), "$way: ${b.log}")
                 assertTrue(b.log.any { it.kind == CampaignKinds.UNIT_BEGAN } && left.running.isEmpty() && left.queued.isNotEmpty(), way)
             }
+        }
+    }
+
+    /** Ai turned off and on again while a unit is begun and has no crew yet: nobody found one to stop, and it does not go on either (B1407). */
+    @Test
+    fun aUnitThatOnlyStartsAsAiGoesOffIsQueuedAgain() = runBlocking {
+        val once = AtomicInteger()
+        Bed(second = true).use { b ->
+            b.h.swarm.moment = { at ->
+                if (at == Swarms.Moment.UNIT_STARTS && once.getAndIncrement() == 0) runBlocking(Dispatchers.Main) {
+                    b.h.neue.update { it.copy(ai = it.ai.copy(enabled = false)) }
+                    b.h.ai.shutDown()
+                    b.h.neue.update { it.copy(ai = it.ai.copy(enabled = true)) }
+                }
+            }
+            b.step()
+            assertTrue(b.log.any { it.kind == CampaignKinds.REQUEUED && it.why == "cut off: it goes on from its draft" && it.drafts.size == 1 }, b.log.toString())
         }
     }
 
