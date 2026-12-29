@@ -87,8 +87,6 @@ object Rests {
         return when {
             its.any { it.state == DraftState.KEPT || (it.state == DraftState.HELD && new(it)) } -> Came.NEW
             its.any { it.state != DraftState.HELD && it.state !in DraftState.SETTLED } -> Came.OPEN
-            // Given up for want of a connection: it was not tried.
-            its.isEmpty() && Failover.gaveUp(e.why) -> Came.OPEN
             its.isEmpty() && e.why.startsWith("failed") -> Came.FAILED
             else -> Came.NOTHING
         }

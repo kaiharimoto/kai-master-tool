@@ -37,7 +37,7 @@ object Failover {
     /** How a unit's end begins that was given up so. */
     private const val NOBODY = "failed: no connection can do it now"
 
-    /** Whether a unit that ended with [why] was given up for want of a connection: it was not tried, and says nothing of its part. */
+    /** Whether a unit that ended with [why] was given up for want of a connection: that says nothing of its part, though it may have been paid for. */
     fun gaveUp(why: String): Boolean = why.startsWith(NOBODY)
 
     /** Whether waiting alone brings none of [out], every connection a campaign has, back to its work: one of them needs the person. */
