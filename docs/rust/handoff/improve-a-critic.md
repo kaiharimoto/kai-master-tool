@@ -695,4 +695,8 @@ names; "side out" or "side in" with a number after it is enough to ask for the f
 The two commits after it (`614a051ec2`, on `4552dfffd7`): yes; the should above is closed. 159 cases answer alike in both apps. For LATER: "side out
 x3", "all 3", "up to 3" and "three" of a card in neither deck pass; "Most lists side out 3 ..." is sent back for the form though true.
 
-Expected: nothing.
+B1404's lanes (`fde16441ce`, `66ee5717ae`): not yet. `swarm-waits-tests.patch` beside this note, one commit over `66ee5717ae`, fails on two
+faults in both apps: one unit that waits bars its whole part, so a deck with no field stands still though a connection works; and a
+seminar's part given up three times for want of a connection is never read. All its other cases pass.
+
+Expected: B1404's two faults, mended, to read; and improve-a's, by its hash.
