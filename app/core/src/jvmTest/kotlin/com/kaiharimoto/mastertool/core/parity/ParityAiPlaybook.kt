@@ -1,5 +1,7 @@
 package com.kaiharimoto.mastertool.core.parity
 
+import com.kaiharimoto.mastertool.core.ai.memory.MemoryChange
+import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookReview
 import com.kaiharimoto.mastertool.core.ai.playbook.Check
 import com.kaiharimoto.mastertool.core.ai.playbook.LineHints
 import com.kaiharimoto.mastertool.core.ai.playbook.LinePrint
@@ -78,6 +80,24 @@ internal object ParityAiPlaybook {
         is PlaybookNames.Exact -> mapOf("exact" to r.name, "written" to r.written)
         is PlaybookNames.Resolved -> mapOf("resolved" to r.name, "written" to r.written)
         is PlaybookNames.Unknown -> mapOf("unknown" to r.nearest, "written" to r.written)
+    }
+
+    /** What a lesson wrote in a playbook, taken together, and taken back (B1396). */
+    private fun reviews(a: Asking) {
+        fun p(id: String, body: String, at: Long = 1, check: Boolean = false) =
+            Play(id, Play.Kind.PRINCIPLE, "Entry $id", body, updatedAt = at, check = if (check) Check("playbook_check", 3, note = "run", deck = "deck") else null)
+        fun b(vararg of: Play) = Playbook("made-up", of.toList(), 9, forwards = mapOf("two" to "one", "old" to "one"))
+        val books = listOf(
+            b(p("one", "a"), p("two", "b"), p("three", "c")), b(p("one", "a2", 5), p("three", "c", 6, check = true), p("four", "d")), b(p("one", "a2", 5), p("four", "d2"), p("two", "b")), b(p("three", "c", 9)), b(),
+        )
+        val texts = books.map(PlaybookCodec::write)
+        a.ask("a lesson's changes", "review", "books" to texts) {
+            val steps = books.zipWithNext().mapNotNull { (x, y) -> PlaybookReview.change(x, y) }
+            fun told(c: MemoryChange?) = c?.let { listOf(it.path, it.added, it.removed, it.added.map(PlaybookReview::line)) }
+            val nets = (1..steps.size).flatMap { n -> (books + null).map { now -> PlaybookReview.net("made-up", steps.take(n), now) } }
+            val backs = (steps + nets.filterNotNull()).flatMap { c -> books.map { now -> PlaybookReview.revert(now, c, NOW).let { listOf(PlaybookCodec.write(it.book), it.left.map { l -> l.id }) } } }
+            listOf(steps.map(::told), nets.map(::told), backs, listOf("playbooks/a.json", "playbooks/a.md", "guides/a.json", "playbooks/.json").map(PlaybookReview::isPath), PlaybookReview.line("not an entry"))
+        }
     }
 
     fun lane(): ParityLane {
@@ -168,6 +188,17 @@ internal object ParityAiPlaybook {
             val d = Draft(title = "t", confidence = c)
             a.ask("from the model", "fromModel", "draft" to draft(d)) { PlaybookEdits.fromModel(d).let { (made, why) -> listOf(draft(made), why) } }
         }
+        // Whose word it is (B1398): the person's only where their words are found.
+        val heard = listOf("I never go first with it. Keep one Paper Lantern back, whatever they show!", "yes", " ")
+        val claims = listOf(
+            Draft(sources = listOf(Source("the person, 2026-12-28"))), Draft(sources = listOf(Source("The Person", "keep one PAPER lantern back"))), Draft(sources = listOf(Source("the person: chat", "yes")), confidence = Play.Confidence.STATED),
+            Draft(sources = listOf(Source("the person", "one paper lantern backwards"), Source("ch. 4 \u00a73")), confidence = Play.Confidence.SHOWN), Draft(body = "Patient. I never go first with it!\nSo it is.", sources = listOf(Source(" the person "))),
+            Draft(sources = listOf(Source("The Personal Guide"), Source("the person2"))), Draft(title = "No source"), Draft(why = "go first with", sources = listOf(Source("the person", "go first"))),
+        )
+        for (d in claims) for (kept in listOf(emptyList(), listOf(Source("THE PERSON, 2026-12-28 ")), listOf(Source("ch. 1")))) a.ask("from the person", "fromPerson", "draft" to draft(d), "said" to heard, "kept" to kept.map { it.ref }) {
+            PlaybookEdits.fromPerson(d, heard, kept).let { (made, why) -> listOf(draft(made), why) }
+        }
+        reviews(a)
         val updates = listOf(
             "line-1" to Draft(title = "Renamed"), "line-1" to Draft(needs = listOf("Pale Conjurer")), "line-1" to Draft(needs = listOf(" EMBER FOX ")), "line-1" to Draft(steps = steps), "line-1" to Draft(steps = steps.take(1)),
             "line-1" to Draft(endBoard = "less"), "line-1" to Draft(endBoard = ""), "line-1" to Draft(going = Play.Going.EITHER), "line-1" to Draft(body = " b ", cards = listOf("x", "X", "y"), through = listOf("a", "a"), weakTo = listOf(" "), why = "w", situation = "s", choice = "c", against = "g", againstId = " id "),

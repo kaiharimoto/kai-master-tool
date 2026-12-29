@@ -1,5 +1,7 @@
 package com.kaiharimoto.neue.ai
 
+import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookPaths
+import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookReview
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -532,6 +534,7 @@ internal fun label(ai: AiState, path: String): String = when {
     path.startsWith("guides/") && path.endsWith(BOOK) -> deckName(ai, path.removePrefix("guides/").removeSuffix(BOOK)) + " · the player's guide"
     path.startsWith("guides/") -> deckName(ai, path.removePrefix("guides/").removeSuffix(".md"))
     path.startsWith("$BRAIN/") -> deckName(ai, path.removePrefix("$BRAIN/"))
+    PlaybookReview.isPath(path) -> deckName(ai, path.removePrefix("${PlaybookPaths.DIR}/").removeSuffix(".json")) + " · its playbook"
     path.startsWith("skills/") -> path.removePrefix("skills/").substringBefore('/')
     path.endsWith(ShootoutPaths.RUBRIC) -> "Shootout rubric"
     else -> path
@@ -574,22 +577,24 @@ fun ReviewDialog(ai: AiState) {
                     Label(label(ai, change.path))
                     // Keep or undo each change (W.1b): Undo on an entry puts that one back, nothing else in the file touched.
                     val one = entryWise(change.path)
+                    val words: (String) -> String = if (PlaybookReview.isPath(change.path)) PlaybookReview::line else { e -> e }
                     change.added.forEach { e ->
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
                             Words("+")
-                            Words(e, Modifier.weight(1f))
+                            Words(words(e), Modifier.weight(1f))
                             if (one) Action("Undo", { ai.undoEntry(change.path, e, added = true) })
                         }
                     }
                     change.removed.forEach { e ->
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
                             Words("−", quiet = true)
-                            Words(e, Modifier.weight(1f), quiet = true)
+                            Words(words(e), Modifier.weight(1f), quiet = true)
                             if (one) Action("Undo", { ai.undoEntry(change.path, e, added = false) })
                         }
                     }
                 }
             }
+            if (ai.reviewSided.isNotEmpty()) Words(sidedWords(ai.reviewSided), quiet = true)
         }
     }
 }

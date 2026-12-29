@@ -1,5 +1,8 @@
 package com.kaiharimoto.neue.ai
 
+import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookReview
+import com.kaiharimoto.mastertool.core.ai.brain.BrainChecks
+import com.kaiharimoto.mastertool.core.duel.SeatSetup
 import com.kaiharimoto.mastertool.core.ai.LearnTools
 import com.kaiharimoto.mastertool.core.ai.ToolArgs
 import com.kaiharimoto.mastertool.core.ai.course.Chapter
@@ -278,6 +281,10 @@ internal class AiLearn(private val h: NeueHolders, private val ai: AiState) {
         // Read before the kit is made, or every card would play as one with no written effect.
         if (!fx.loaded) fx.reloadNow()
         val index = h.builder.index
+        PlaybookReview.change(stored, out.book)?.let { change ->
+            val study = currentCoroutineContext()[StudyRun]
+            if (study != null) ai.courses.wrote(study.courseId, change) else if (ai.inLesson()) ai.tuneWrote += change
+        }
         val d = deckOf(deck) ?: return fail("No saved deck $deck: a line is checked on the deck it is about.")
         val print = Ledger.fingerprint(d, index::byId)
         val kit = GoldfishKit(fx.trust()) { code -> index.byId(CardId(code)) }

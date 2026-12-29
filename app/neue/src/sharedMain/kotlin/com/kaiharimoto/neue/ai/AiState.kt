@@ -993,6 +993,10 @@ class AiState(internal val h: NeueHolders) {
         internal set
     internal var reviewBefore: Map<String, String?> = emptyMap()
 
+    /** The siding plans written in the run under review, which no Undo of it takes back. */
+    var reviewSided by mutableStateOf<List<String>>(emptyList())
+        internal set
+
     /** The reviews a later one came before the person over (B732), the newest last: each is back once the one over it is answered. */
     internal val reviewsUnder = ArrayDeque<ReviewUnder>()
 
@@ -1040,6 +1044,12 @@ class AiState(internal val h: NeueHolders) {
     var docOpen by mutableStateOf<LivingDoc?>(null)
 
     internal var tuneBefore: Map<String, String?>? = null
+
+    /** What the run wrote in a deck's playbook, write by write (B1396): its review lists it, and Undo all takes it back. */
+    internal val tuneWrote = mutableListOf<MemoryChange>()
+
+    /** The siding plans the run wrote, in words: they are the deck's own, so the review says them and Undo all leaves them. */
+    internal val tuneSided = linkedSetOf<String>()
 
     /** Study a course: a guide someone wrote, studied unattended in the person's browser (made when first asked for). */
     val courses by lazy { com.kaiharimoto.neue.ai.course.CourseStudies(this) }
