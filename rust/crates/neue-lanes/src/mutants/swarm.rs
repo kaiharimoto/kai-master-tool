@@ -906,6 +906,20 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "swarm-rate",
         file: RESTS,
+        from: "its.is_empty() && gave_up(&e.why)",
+        to: "false",
+        what: "a part rests for units no connection could take",
+    },
+    Mutant {
+        lane: "swarm-campaign",
+        file: FAILOVER,
+        from: "out.iter().all(|o| o.lasts() || *o == Out::Refused)",
+        to: "true",
+        what: "a limit that lifts by itself told as one that needs the person",
+    },
+    Mutant {
+        lane: "swarm-rate",
+        file: RESTS,
         from: "state(at) == KEPT || (state(at) == HELD && new(*at))",
         to: "state(at) == KEPT",
         what: "new work held for the person taken for none",
