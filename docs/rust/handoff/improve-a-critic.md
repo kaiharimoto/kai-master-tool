@@ -702,4 +702,8 @@ seminar's part given up three times for want of a connection is never read. All 
 improve-a's `cards-unread.patch` (`7a5a6f0f6f`, three commits over `8d02b6a912`): yes to all three. Should: `playbook_check` before the cards are
 read still takes a line's proof away, in both apps; `checks-before-cards-tests.patch` beside this note, over the three, fails on it.
 
-Expected: B1404's two faults, mended, to read.
+B1404's lanes, second round (`f30dd63cc3`, `3fb4a4598e`): both musts are mended (their tests are on `hunt/ai`, `aa4d3d0b61`). Not yet for one
+line it added: a unit given up counts for nothing in its part's rest, though it may have worked and been paid for. `swarm-waits-tests-2.patch`
+beside this note, two commits over `1c8f785eda`, has the test, and steadies `one_that_waits_does_not_stand_the_night_still`.
+
+Expected: that line, taken out, by its hash.
