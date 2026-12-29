@@ -1874,3 +1874,10 @@ decisions are at the top of each section, each with its date (UTC).
   - The phone's walk fell once more (52424256209): Android's "Pixel Launcher isn't responding" opened between the look for such a box and the press of Back, and took the press, with Neue standing right behind it (its own picture). Where a box
     stands after a press and nothing of Neue has changed, the press is made again.
   - **The release goes from the branch's own tree now**, not from one laid for it: a whole run is needed either way, no line the Kotlin app ships differs, and the same run answers for the next Rust base.
+- **29 December, 02:45 UTC. The release's new whole run**, on the branch's own tree.
+  - Joined for it: B1404's mend in the Rust app (4299cbb71a, read by the lead; its test fell in a third of its runs without it and in none of 400 with it), the nights that follow the campaign's loop and not the wall's clock (7a311c5b1d,
+    r68a: 0 of 400), a failing part's hour held by the log (7766892a01, Reviewer B), and a test that asks again where the desk had no place left yet for a stranger (60b21649ba). None of their bounds is wider; five nights wait up to
+    two minutes, not twenty seconds, before they say "never".
+  - Linux's job of the run before, let go on to its end, had two more: two checks of `xtask` that nobody ran here. The walk of day 6 opens the Kotlin app's folder as a trial does, and was not named among the trials; and one line of
+    the list of stores named a use Kotlin now writes another way. Nothing of either app was wrong. **What is asked before a base's run now has xtask's own tests, the stored types, the notices, the licences, the specimen's controls and
+    the list of stores in it**, for a red *Test* on GitHub hides every step after it.
