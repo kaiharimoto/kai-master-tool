@@ -28,8 +28,9 @@ jobs:
         working-directory: rust
         run: |
           for _ in 1 2 3; do cargo test --locked -p neue-profile --features testing --test replaced -- --nocapture; done
-          cargo test --locked -p neue-profile --lib anothers_just_now
+          cargo test --locked -p neue-profile --lib again
       - name: Java
+        if: ${{ !cancelled() }}
         run: |
           mkdir -p "$RUNNER_TEMP/j" && cd "$RUNNER_TEMP/j"
           cat > R.java <<'J'
