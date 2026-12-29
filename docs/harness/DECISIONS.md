@@ -1845,3 +1845,8 @@ decisions are at the top of each section, each with its date (UTC).
   (41, 60, 80, 108, 126 MB then; 42 to 188 MB now, with two more classes of walks). It is what the tests' own cold start leaves, which the app never does; the count of live screens is 0 or 1 after every walk. So the two newest classes
   are walked in a process of their own, none is left out, and the walk is made whole again on the release's commit.
 - **The release's commit** is the branch's tip at this entry. Its Kotlin app is 7b06017fb5's to the letter. All three runs, the Rust one, build-app and the emulator walks, are begun on it, and it alone may become `main`.
+- **29 December, 00:00 UTC. The release's run falls on the walk of the Lounge's page on two phones** (52405972760), and it was not the page. Since 25 December *Concede* and *Log* stand beside the screens where all of it fits (B1106),
+  and the walk still tapped where their second line had been. No whole run had walked that page since. The places are moved, and the walk is green twice here at both phones' sizes in Chromium. A test of Present's dialogs fell once
+  in the checks here as well: it read *Saving here…* before a slow disk was done, about once in 13 runs under load. It waits for the save now. The app's own part of that is B1402 (Rust alone, for the next base).
+  All three runs are made again on one new commit, once the lint and the tests of what was joined are green here. The Kotlin app in it is still 7b06017fb5's to the letter; Reviewer C's yes (7,438 tests, none fallen) and critic A's
+  two shuffled runs stand for it.

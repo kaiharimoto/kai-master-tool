@@ -17,7 +17,7 @@ Kotlin app and in the Rust one, most serious first. It is brought up to date wit
 
 Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 
-**In the Rust app: 60.** The row of each says the rest, and why some wait on purpose.
+**In the Rust app: 61.** The row of each says the rest, and why some wait on purpose.
 
 *Serious*
 
@@ -83,6 +83,7 @@ Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 - **B1236** A deck changed on two devices that settle it in the same moment
 - **B1386** The disk refuses a change to a presentation, and a backup is put back soon after
 - **B1387** Two questions of a night's run one after the other
+- **B1402** (Rust alone) In the Rust app with sync off, *Saving here…* can stay on Present's check of its sources after the save has landed, until something else on the screen moves
 - **B1388** A Heavy Swarm campaign whose parts are all marked *Enough* writes nothing, yet its planner is still asked once a cycle, and paid for
 - **B1283** Ai's list of its moves at a person's table (`duel_moves`) leaves out a Field Spell played over its own old one, though the move itself is made since B1192
 - **B1344** (Rust alone) Opening another world lets go of what the disk is still refusing of the first one's apps
@@ -1007,6 +1008,7 @@ These need odd input, or are only words.
 | B1238 | In the Rust app on Android, the page that stands over a long first copy of a person's data was drawn and told to no screen reader: whoever listens heard nothing until it was over. | Rust `neue-android/src/shell.rs` (`Copying`), `neue-host/src/waiting.rs` | Mended: its heading and its promise are said aloud as it is shown, and as it ends what the start did, where that took five seconds or more; a way back that could not be made is left to the note that says why; both only where something reads the screen. Heard by nobody yet. |
 | B1386 | The disk refuses a change to a presentation, and a backup is put back soon after. While it is still being put back the person closes that presentation, or changes another: the refused change is tried again then, and can land over the restored one with no word. The backup still holds the restored one, and putting it back again brings it. B1337 holds from the moment the restore has ended. Found by a test that wavered; not seen in the app. | `neue/present/Presentations.kt` (`putBack`, `flush`); Rust `neue-pages/src/present/holder.rs` (`flush`, `came_back`) | Open in both, for after the switch: seconds wide, and only after a disk that refused. |
 | B1387 | Two questions of a night's run one after the other: as the first one's ten minutes are over, the next takes its place on the screen with nobody's press, and a hand on its way to *Yes* meets the other one. Found by reading. | `neue/ai/AiState.kt` (`stands`); Rust `neue-pages/src/tools/mod.rs` (`lapses`) | Open in both, for after the switch: rare, since it needs somebody at the desk in that second. |
+| B1402 | In the Rust app with sync off, *Saving here…* can stay on Present's check of its sources after the save has landed, until something else on the screen moves. The file is saved. Found by a test that read the words before a slow disk was done. | Rust `neue-pages/src/present/holder.rs` (`follow`: a write that went well asks for no frame) | Open in Rust alone, for the next base. |
 | B1388 | A Heavy Swarm campaign whose parts are all marked *Enough* writes nothing, yet its planner is still asked once a cycle, and paid for. Found by reading. | `core/ai/swarm/Rests.kt` (`all` of an empty list); Rust `neue-core/src/ai/swarm/rests.rs` | Open in both, for after the switch. |
 | B1283 | Ai's list of its moves at a person's table (`duel_moves`) leaves out a Field Spell played over its own old one, though the move itself is made since B1192. Ai has to think of it unprompted. Found by reading, in review. | `core/duel/ai/DuelMoves.kt` (`menu`, whose `ComboRunner.plan` is not told `over`); `neue-core/src/duel/ai/duel_moves.rs` (`over: false`) | Open in both until after the switch, with the players' part of B1192: a match's, a puzzle's and Ai World's lists come from the same place, and theirs must stay as their tables are |
 | B1296 | In the Rust app, the app closed in the moment in which Ai has ended and the window has not heard of it yet: a queued message that Ai had read stood in the conversation, and in the box as well as the app was opened again. | `neue-runs/src/talk.rs` (`closes`) | Rust only. Mended: the close takes the conversation as Ai last told it, as a Stop does. What Ai had not read is in the box as before. Test: `a_queued_message_is_in_one_place_where_ai_ends_as_the_app_closes` |
