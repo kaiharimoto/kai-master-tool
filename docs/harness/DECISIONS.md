@@ -1894,3 +1894,34 @@ decisions are at the top of each section, each with its date (UTC).
   - The Rust run of 2e750fae84 goes on and counts for the release's commit: what changed since is documents, that walk and that script, which none of its tests reads but `walks`, asked here. build-app and android-smoke are made on the
     release's commit itself.
   - Reviewer A's eleven commits of tests wait for the release on a branch of this machine, as they are on `review/a-tests` (68a7fa344a), for a Rust test more would make the Rust run another tree's.
+- **29 December, 04:25 UTC. The first half of 1.3.9 / 1.5.15 is joined, and none of it can reach 1.3.8.** The release goes out from its own commit (400ad77dd4), which its script holds, whatever the branch has grown since.
+  - Critic A said yes to all of hunt/ai's for this release: B1381, B1395 to B1400 and Kotlin's half of B1404, with its two noes lifted by 03c9096921. Read: 264 Kotlin tests, all lanes, two planted faults caught. Reviewer A's eleven
+    tests are in with them (read by the lead, green here).
+  - B1391 to B1394 wait: critic A found that "general knowledge, 2026-12-28" still passes for a source (B1393), that plans near the form are neither read nor refused, and that true words of an opponent's side deck are refused at night.
+    improve-a mends them on the branch's new tip.
+  - Jackson, which comes with Anthropic's own library, is raised from 2.19.4 to 2.21.7 in Kotlin's build: sixteen advisories, none of which the app is known to be open to. Its files' sums are Maven Central's own. A walk on the emulator now
+    asks a made-up server through that library, which no test on a device had done.
+- **29 December, 06:40 UTC. The release's Rust run fell on three systems, over two tests that were at fault themselves, and is made again.** Of 52438077862 Linux was green whole, with the twelve shares of wrong ports, the Mapper, the duels, the
+  specimen and the Lounge's page; build-app and android-smoke were green before. Nothing red was the app's, neither one's.
+  - *The first pictures the library takes* (arm Mac): four threads take them in order and ask at once, and the test held the fourth to a place. A second test beside it leaned the same way. The made-up server now lets so many through while it is
+    shut, and what is asked is held as a set where the order within it is nobody's. Both fell with the race made on purpose, and 30 runs of the mended file are green; two planted faults are caught.
+  - *Saving here…* (Windows and the Intel Mac): the test ran the window's clock on until the save had landed, and took the last frame for the save's. The window asks for frames of its own at the eighth and the sixtieth second. With the landing held
+    to a chosen second the old test falls at those two and at none of six others. My first mend had a hole of its own (2 of 20); Reviewer B's form stands, 200 times alone and 40 with its file, and both planted faults are caught.
+  - **The run was let go on to its end on every system before the new one began**, though that cost an hour: the Intel Mac's word came last, and might have been a third fault.
+  - **A red *Test* hides no later step any more** (rust.yml): the parity on random inputs, the exchange, the engine's trace and the pictures are asked though a test fell.
+  - The new run is 52465565062, on the release's own tree (e1cba630c2) laid on the branch, as the sync release's was; the branch has grown 1.3.9 since. The release goes out only from that commit, and only when all 22 jobs are green.
+  - The rule stands that a Kotlin release waits for one whole green run, though these two tests judge the Rust app alone: four hours at night cost less than the habit of deciding which red may be passed over.
+- **29 December, 06:40 UTC. For 1.3.9:** Kotlin's two whole suites were run on the first joined tree: 1,822 tests of `:neue`, three red, and all of `:core` green. One red was a real fault, if a small one (B1407: a swarm's unit that only starts as Ai is
+  turned off and on again works on); two were the join's (a siding plan of a test that its deck cannot make, and a recording to be made anew), and are improve-a's to mend with B1391 to B1394. Jackson goes to 2.21.10 and not 2.21.7, on critic A's
+  word: five faults more. Android's emulator is asked before the release.
+- **29 December, 09:20 UTC. The release's Rust run (52465565062) fell on Linux by one test, again the test's own fault.** A session of Shootout is dealt by the clock, and the 18 tests of `shootout_asks.rs` shared one clock, so what each was dealt hung on
+  which of them read it first. Over 75 starting moments one deal leaves six hands with none that Ai may judge alone, and the test asks for one in six, twice: it falls about once in 38 runs. Each test has a clock of its own now (960a33878f, d20380d1bd on the
+  release's own tree); its deals are the same every time, and a bar not read again and a switch passed over are both still caught.
+  - Every other step on Linux was green, the first time they were asked beside a red *Test*; the arm Mac was green whole, and *Test* on Windows too. The Intel Mac and Windows' later steps are let go on to their end before the next run, as they had not
+    been asked on this tree.
+  - **Repeating a test some tens of times seldom shows such chance.** Reviewer B looks for every other test whose deal hangs on the real time or on something shared, and runs it over hundreds of seeds at once.
+- **29 December, 09:20 UTC. B1391 to B1394 are joined**, with critic A's yes to all six commits: it put 122 cases of its own through both apps, and they answer alike in each. Two decisions of improve-a's stand, critic A agreeing: "first principles" and a
+  date is a source, since that way of working reads the opponent's own cards; and a deck that is not legal gets no siding plan until it is mended, with the reason said. Two small holes are being closed for 1.3.9 (an invented card after "side out" and a number;
+  a date with its hour joined by a T); other wordings that pass are LATER 68: "-3 X +1 Y", "Cut 3 X for 1 Y", "Bring in 5 Y", a table, "On the play, out: 3 X", "Going first, out 3 X" without a colon; as sources "common sense", "inferred", "AI analysis",
+  "widely known", "general knowledge #3"; refused though true, with the form told: "watch out: X", "ways out: 1 X".
+- **29 December. Jackson 2.21.10 stands for 1.3.9**: android-smoke 52477460672 is green on the phone and the tablet, and `AnthropicOnADeviceTest` read a whole answer there through Anthropic's own library (critic A's condition).

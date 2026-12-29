@@ -20,6 +20,7 @@ use neue_core::ai::playbook::playbook::{Kind, Play, Playbook};
 use neue_core::ai::providers::prices;
 use neue_core::ai::queued::Queued;
 use neue_core::duel::action::{self, DuelAction};
+use neue_core::duel::log::SeatSetup;
 use neue_core::duel::matches::ai_match;
 use neue_core::duel::matches::match_referee::MatchRules;
 use neue_core::duel::matches::match_table::MatchSeat;
@@ -253,7 +254,8 @@ impl Connect for Made {
         Some(Box::new(Writes(self.runs.clone())))
     }
 
-    fn learned(&self, _: &App, deck: &str, name: &str) -> Learned {
+    fn learned(&self, _: &App, dealt: &SeatSetup) -> Learned {
+        let (deck, name) = (dealt.deck_id.as_deref().unwrap_or_default(), &dealt.deck_name);
         let its = deck.to_uppercase();
         let play = Play::new("principle-1", Kind::Principle, &format!("BOOK-{its}"));
         let playbook = Playbook { entries: vec![play], ..Playbook::new(deck) };

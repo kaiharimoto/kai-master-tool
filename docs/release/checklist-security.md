@@ -87,7 +87,7 @@ registered name; several keys for one name are.
 | ☑ | A World's scripts | Read | JavaScript has no files or network. Python has the person's rights, and is off |
 | ☐ | Updates | Read | Trust rests on GitHub and HTTPS alone: whoever gets kai's GitHub account reaches everyone. Two-step sign-in there, and for R8 a signature by a key kept off GitHub: **K6** |
 | ☑ | Libraries in Rust | Run: `cargo audit`, again on 24 December over 430 | No known hole. Four are no longer kept up by their makers (`chrono`, `zbus_names`, `zvariant` and its macros), with nothing to raise them to. Add the audit to CI |
-| ☑ | Libraries in Kotlin | Run: what each app is made of against OSV, 28 December: 189 packages on the desktop, 218 on Android | In both only Jackson 2.19.4 is named, which comes with Anthropic's own library: 16 advisories, eight of them of this autumn. It reads the answers of the model's server alone; most of what is named needs a use of it that the app does not make, and the rest is a server making the app slow. **2.21.7 mends all of them**: raise it after 1.3.8, early in a release |
+| ☑ | Libraries in Kotlin | Run: what each app is made of against OSV, 28 December: 189 packages on the desktop, 218 on Android | In both only Jackson 2.19.4 is named, which comes with Anthropic's own library: 16 advisories, eight of them of this autumn. It reads the answers of the model's server alone; most of what is named needs a use of it that the app does not make, and the rest is a server making the app slow. Raised on 29 December to 2.21.10, which mends all of them and five that were named since; it goes out with 1.3.9 / 1.5.15, once Android's emulator has asked a made-up server through it |
 
 ## 5. What is not code
 

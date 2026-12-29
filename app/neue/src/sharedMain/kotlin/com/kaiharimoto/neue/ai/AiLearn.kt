@@ -1,6 +1,10 @@
 package com.kaiharimoto.neue.ai
 
+import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookReview
+import com.kaiharimoto.mastertool.core.ai.brain.BrainChecks
+import com.kaiharimoto.mastertool.core.duel.SeatSetup
 import com.kaiharimoto.mastertool.core.ai.LearnTools
+import com.kaiharimoto.mastertool.core.ai.SidingJudge
 import com.kaiharimoto.mastertool.core.ai.ToolArgs
 import com.kaiharimoto.mastertool.core.ai.course.Chapter
 import com.kaiharimoto.mastertool.core.ai.course.Course
@@ -14,6 +18,7 @@ import com.kaiharimoto.mastertool.core.ai.evidence.Evidence
 import com.kaiharimoto.mastertool.core.ai.evidence.Ledger
 import com.kaiharimoto.mastertool.core.ai.playbook.LineCheck
 import com.kaiharimoto.mastertool.core.ai.playbook.LinePrint
+import com.kaiharimoto.mastertool.core.ai.playbook.MatchupWords
 import com.kaiharimoto.mastertool.core.ai.playbook.Play
 import com.kaiharimoto.mastertool.core.ai.playbook.Check
 import com.kaiharimoto.mastertool.core.ai.playbook.Playbook
@@ -29,6 +34,7 @@ import com.kaiharimoto.mastertool.core.duel.effects.goldfish.GoldfishDeck
 import com.kaiharimoto.mastertool.core.duel.effects.goldfish.GoldfishKit
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.model.Deck
+import com.kaiharimoto.mastertool.core.search.CardIndex
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.ai.course.StudyRun
 import com.kaiharimoto.neue.ai.swarm.SwarmUnit
@@ -54,6 +60,18 @@ internal fun AiState.playbook(deckId: String): Playbook? {
     return PlaybookEdits.unproveStale(book, prints)
 }
 
+/**
+ * [deckId]'s playbook as Ai plays from it at a table, its own, a match's or the Lounge's: without what the engine disproved on
+ * the deck as it is ([BrainChecks.unrefuted]), which is the deck [dealt] there and the one saved, for a sided deck is neither.
+ */
+internal fun AiState.tablePlaybook(deckId: String, dealt: SeatSetup?): Playbook? {
+    val book = playbook(deckId) ?: return null
+    val checks = BrainChecks.read(files.read(BrainChecks.path(deckId)))
+    if (checks.isEmpty()) return book
+    val at = dealt?.let { d -> Deck(d.main.map(::CardId), d.extra.map(::CardId), emptyList()) }
+    return BrainChecks.unrefuted(book, checks, printsNow(deckId) + setOfNotNull(at?.let { Ledger.fingerprint(it, h.builder.index::byId) }))
+}
+
 /** [deckId]'s playbook as stored, every check as kept: what a write starts from (never the read view above). */
 internal fun AiState.playbookStored(deckId: String): Playbook? =
     try { PlaybookCodec.read(files.readToChange(PlaybookPaths.of(deckId)), deckId) } catch (e: UnreadableFile) { null }
@@ -64,7 +82,12 @@ internal fun AiState.playbookStored(deckId: String): Playbook? =
  * the table. The deck is the one asked for, else the study's, else the one Ai plays at the table, else the builder's.
  * A course's held-out replays are never shown.
  */
-internal class AiLearn(private val h: NeueHolders, private val ai: AiState) {
+internal class AiLearn(
+    private val h: NeueHolders,
+    private val ai: AiState,
+    /** The table a deck is played at as this is asked, null where it is played at none: what is disproved is not read there. */
+    private val table: (deck: String) -> SeatSetup? = { null },
+) {
     private val files get() = ai.files
 
     /**
@@ -120,7 +143,7 @@ internal class AiLearn(private val h: NeueHolders, private val ai: AiState) {
     fun book(deckId: String): Playbook? = ai.playbookStored(deckId)
 
     /** The playbook as read: a check on another version of the deck read as none (`AiState.playbook`). */
-    private fun view(deckId: String): Playbook? = ai.playbook(deckId)
+    private fun view(deckId: String): Playbook? = table(deckId)?.let { ai.tablePlaybook(deckId, it) } ?: ai.playbook(deckId)
 
     /** What a unit reads: the kept playbook with its own drafts on top, never another unit's. */
     private fun view(deckId: String, unit: SwarmUnit?): Playbook? = if (unit == null) view(deckId) else view(deckId)?.let(unit::overlay)
@@ -187,13 +210,18 @@ internal class AiLearn(private val h: NeueHolders, private val ai: AiState) {
         val book = view(deck, unit) ?: return fail(UNREADABLE)
         if (ids.isEmpty()) return fail("Name the entries to read (ids from playbook_search).")
         unit?.saw(ids.take(20), this.book(deck) ?: book)
-        val found = ids.take(20).map { id -> book.entry(id)?.let(PlaybookSearch::render) ?: "No entry $id." }
+        val found = ids.take(20).map { id ->
+            book.entry(id)?.let(PlaybookSearch::render)
+                ?: if (table(deck) != null && ai.playbook(deck)?.entry(id) != null) "$id is not played from: a check on this deck contradicts it." else "No entry $id."
+        }
         return ok(Untrusted.wrap("the playbook for ${deckName(deck)}", found.joinToString("\n\n")), "Read ${ids.size} playbook ${if (ids.size == 1) "entry" else "entries"}")
     }
 
     private suspend fun write(deck: String, i: JsonObject, sources: () -> List<Evidence.Source>, sourced: Boolean, unit: SwarmUnit? = null): MetaAnswer {
         // The library is asked first, and the playbook read after it: what was kept meanwhile is never written over (B1346).
-        val decks = libraryDecks()
+        val library = runCatching { h.deps.deckRepository.all() }.getOrDefault(emptyList())
+        val decks = library.map { it.entry.id to it.entry.name }
+        val own = deckOf(deck)
         val reader = names(deck, (book(deck) ?: return fail(UNREADABLE)).let { unit?.overlay(it) ?: it })
         val stored = book(deck) ?: return fail(UNREADABLE)
         val book = unit?.overlay(stored) ?: stored
@@ -205,9 +233,15 @@ internal class AiLearn(private val h: NeueHolders, private val ai: AiState) {
         // Wave 1: each entry as the model may write it — its card names read as the cards they mean, "verified" left to a run,
         // and the deck it is against tied to the library's — with what that changed said in the answer.
         val notes = LinkedHashSet<String>()
-        fun prepared(o: JsonObject): PlaybookEdits.Draft {
-            val (d0, said) = PlaybookEdits.fromModel(draft(o))
+        val pool by lazy { sources() }
+        // What the person said here, in the conversation and in answer to a question: what "the person" is held to as a source.
+        val theirs by lazy { pool.filter { it.tool == Evidence.PERSON || it.tool == "ask_user" }.map { it.content } }
+        fun prepared(o: JsonObject, was: Play? = null): PlaybookEdits.Draft {
+            val (given, said) = PlaybookEdits.fromModel(draft(o))
             said?.let(notes::add)
+            if (was == null && given.confidence == null) notes += PlaybookEdits.UNSAID
+            val (d0, claimed) = PlaybookEdits.fromPerson(given, theirs, was?.sources.orEmpty())
+            claimed?.let(notes::add)
             val (d1, reads) = PlaybookNames.apply(d0, reader)
             PlaybookNames.words(reads).takeIf { it.isNotBlank() }?.let { notes += it.trim() }
             return d1.copy(againstId = d1.againstId ?: againstOf(d1.against, decks))
@@ -216,12 +250,12 @@ internal class AiLearn(private val h: NeueHolders, private val ai: AiState) {
             "add" -> {
                 val entries = (i["entries"] as? JsonArray)?.mapNotNull { it as? JsonObject }
                     ?: (i["entry"] as? JsonObject)?.let(::listOf) ?: return fail("op add needs entries: [{kind, title, …}].")
-                PlaybookEdits.add(book, entries.map(::prepared), now, sourced)
+                PlaybookEdits.add(book, entries.map { prepared(it) }, now, sourced)
             }
             "update" -> {
                 val id = ToolArgs.string(i, "id") ?: return fail("op update needs the id.")
                 val e = i["entry"] as? JsonObject ?: return fail("op update needs entry: the fields to change.")
-                PlaybookEdits.update(book, id, prepared(e), now, sourced)
+                PlaybookEdits.update(book, id, prepared(e, book.entry(id)), now, sourced)
             }
             "merge" -> PlaybookEdits.merge(book, ToolArgs.string(i, "keep") ?: return fail("op merge needs keep."), ToolArgs.strings(i, "fold"), now)
             "remove" -> PlaybookEdits.remove(book, ToolArgs.string(i, "id") ?: return fail("op remove needs the id."))
@@ -229,13 +263,23 @@ internal class AiLearn(private val h: NeueHolders, private val ai: AiState) {
         }
         if (out.changed.isEmpty()) return fail(out.message)
         // A number in an entry carries its proof, as in the guide (1.0.98): one nobody computed or said is refused.
-        val pool by lazy { sources() }
         // Only words that are new are judged: an update that adds a source, and a merge, keep what was already proven.
         val refused = out.changed.mapNotNull { out.book.entry(it) }
             .filter { p -> ToolArgs.string(i, "op") != "merge" && book.entry(p.id)?.let(::text) != text(p) }
             .mapNotNull { p -> (Evidence.judge(text(p), pool, "", now) as? Evidence.Verdict.Refused)?.let { p.id to it.message } }
         if (refused.isNotEmpty()) {
             return fail("Not written — " + refused.joinToString("; ") { (id, why) -> "$id: $why" })
+        }
+        // Siding that cannot be played and an opponent nobody read about are never written, whoever writes them (B1391, B1393); a
+        // unit's draft is refused for a name that is no card's too, as its gate would, while it can still be mended.
+        if (ToolArgs.string(i, "op") != "merge") {
+            val written = out.changed.mapNotNull { out.book.entry(it) }
+            val across = written.map { it.againstId }.filter { it.isNotEmpty() }.toSet()
+            val held = heldTo(own, library.filter { it.entry.id in across }.map { it.entry.deck }, h.builder.index)
+            written.filter { MatchupWords.changed(book.entry(it.id), it) }.firstNotNullOfOrNull { p ->
+                (MatchupWords.missided(p, held) ?: MatchupWords.unsourced(p) ?: if (unit != null) MatchupWords.unnamed(p, held) else null)
+                    ?.let { "Not written, nothing of this call — “${p.title.take(60)}”: $it." }
+            }?.let { return fail(it) }
         }
         if (unit != null) {
             // A decision or a ruling needs a DecisionCheck/RulingCheck run before Keep (G10, `X.md` §5.3), and no unit holds
@@ -253,6 +297,10 @@ internal class AiLearn(private val h: NeueHolders, private val ai: AiState) {
             return ok(said, "Drafted ${out.changed.size} playbook ${if (out.changed.size == 1) "entry" else "entries"}")
         }
         save(out.book)
+        PlaybookReview.change(stored, out.book)?.let { change ->
+            val study = currentCoroutineContext()[StudyRun]
+            if (study != null) ai.courses.wrote(study.courseId, change) else if (ai.inLesson()) ai.tuneWrote += change
+        }
         val said = if (notes.isEmpty()) out.message else out.message + "\n" + notes.joinToString("\n")
         return ok(said, out.said.firstOrNull()?.let { if (out.said.size > 1) "Playbook: ${out.changed.size} entries written" else it } ?: "Wrote the playbook")
     }
@@ -337,9 +385,6 @@ internal class AiLearn(private val h: NeueHolders, private val ai: AiState) {
     }
 
     /** The library's decks, by id and name. */
-    private suspend fun libraryDecks(): List<Pair<String, String>> =
-        runCatching { h.deps.deckRepository.all().map { it.entry.id to it.entry.name } }.getOrDefault(emptyList())
-
     /**
      * The library deck an entry's [against] means: the matchup a Fine Tuning run is about when it names that deck (or says
      * nothing else), else a deck of the library by its name; null when it means none.
@@ -532,3 +577,10 @@ internal class AiLearn(private val h: NeueHolders, private val ai: AiState) {
         const val UNREADABLE = "The playbook file could not be read: it is left as it is, never written over. Tell the person."
     }
 }
+
+/** What a matchup's words are held to on [deck] against [across] (B1391, B1393): one way for a playbook write and the gates. */
+internal fun heldTo(deck: Deck?, across: List<Deck>, index: CardIndex): MatchupWords.Held = MatchupWords.Held(
+    sided = { out, into -> deck?.let { SidingJudge.judge(it, out, into, index).problems } ?: listOf("the deck it is for is not in the library") },
+    names = (listOfNotNull(deck) + across).flatMap { it.main + it.extra + it.side }.distinct().mapNotNull { index.byId(it)?.name }.distinct(),
+    isCard = { n: String -> index.byName(n) != null }.takeIf { index.size > 0 },
+)

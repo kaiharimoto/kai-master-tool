@@ -262,6 +262,40 @@ fn an_agents_provider_is_held_to_the_settings_at_every_round() {
     }
 }
 
+/// The same where the agent works on another connection than the one its conversation is on: the limit of either closes it, and a
+/// third's is nothing to it.
+#[test]
+fn an_agents_provider_is_held_to_its_own_connection_and_to_its_conversations() {
+    for (limited, open) in [("c-made", false), ("c-panel", false), ("c-other", true)] {
+        let room = Room::new();
+        {
+            let mut prefs = held(&room.desk.prefs);
+            prefs.tiers = TierPrefs { outward: ALLOW.into(), ..plain("{}") };
+            let others = ["c-panel", "c-other"].map(connection);
+            prefs.connections.extend(others);
+            prefs.active = Some("c-panel".into());
+            let to = Route { connection: "c-made".into(), ..plain("{}") };
+            prefs.routes = RoutePrefs { preset: "custom".into(), roles: Map(vec![("scout".into(), to)]) };
+        }
+        let asked = Arc::new(Mutex::new(Vec::new()));
+        let (a, desk) = (asked.clone(), room.desk.clone());
+        room.mind(move |on, request, _| {
+            held(&a).push((on.id.clone(), request.server_web));
+            if !answered(request).is_empty() {
+                return vec![answers("Done")];
+            }
+            let mut prefs = held(&desk.prefs);
+            let its = prefs.connections.iter_mut().find(|c| c.id == limited).expect("one of the three");
+            its.ceiling.outward = "off".into();
+            vec![round(vec![call("a", "calculate", &[("expression", "1")])], used(1, 1, None))]
+        });
+        assert_eq!(room.crews.spawn(&Ask::new("s", Some(&agent_role::scout()), "read")).refused, None);
+        ended(&room, "s");
+        let on = |web| ("c-made".to_string(), web);
+        assert_eq!(*held(&asked), [on(true), on(open)], "{limited} is limited");
+    }
+}
+
 /// A task is marked as reading outside from its start only where the provider's own web is in its hands: on a connection that has
 /// one, and offered a web tool; and its request is given just that.
 #[test]
