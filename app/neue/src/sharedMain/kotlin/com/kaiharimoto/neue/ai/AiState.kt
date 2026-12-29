@@ -75,7 +75,9 @@ import com.kaiharimoto.neue.platform.PickedFile
 import com.kaiharimoto.neue.platform.Platform
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -90,6 +92,10 @@ import java.util.UUID
 /** A destructive step waiting on the person: what it will do, and their answer. */
 class Confirm(val title: String, val detail: String, val action: String) {
     internal val answer = CompletableDeferred<Boolean>()
+
+    /** The conversation whose own run's call asks it ([RootCall]), empty for one with none; null for whatever else asks beside a run. */
+    internal var run: String? = null
+
     fun reply(yes: Boolean) = answer.complete(yes)
 }
 
@@ -1218,16 +1224,32 @@ class AiState(internal val h: NeueHolders) {
 
     /** Whether the person said yes to [c]. One whose time ends ([stands]) while another stands before it is gone on without all the same. */
     suspend fun ask(c: Confirm): Boolean {
-        val yes = stands {
-            confirmQueue.withLock {
-                confirm = c
-                h.neue.update { it.copy(ai = it.ai.copy(panelOpen = true)) }
-                try {
-                    c.answer.await()
-                } finally {
-                    if (confirm === c) confirm = null
+        c.run = currentCoroutineContext()[RootCall]?.run { conversation.orEmpty() }
+        synchronized(cards) { cards += c }
+        val yes = try {
+            stands {
+                coroutineScope {
+                    // Shown once it is its turn. Answered before that ([noToCards]), it is over at once, and never shown.
+                    val shows = launch(start = CoroutineStart.UNDISPATCHED) {
+                        confirmQueue.withLock {
+                            confirm = c
+                            h.neue.update { it.copy(ai = it.ai.copy(panelOpen = true)) }
+                            try {
+                                c.answer.join()
+                            } finally {
+                                if (confirm === c) confirm = null
+                            }
+                        }
+                    }
+                    try {
+                        c.answer.await()
+                    } finally {
+                        shows.cancel()
+                    }
                 }
             }
+        } finally {
+            synchronized(cards) { cards -= c }
         }
         if (yes == null) currentCoroutineContext()[RootCall]?.lapsed = c
         return yes == true
@@ -1238,6 +1260,20 @@ class AiState(internal val h: NeueHolders) {
      * own Ask-first card waits would have taken its one place, and the conversation would have waited for ever.
      */
     private val confirmQueue = Mutex()
+
+    /** Every card asked and not answered yet, the one on the screen and those behind it. */
+    private val cards = mutableListOf<Confirm>()
+
+    /**
+     * No to the cards that the run of [conversation] asked, which is over, those waiting their turn included; to every card where that
+     * is null. What another swarm, a schedule or a study asks beside a run stands: it was answered no as any run ended, and that
+     * swarm stopped by itself, as if the person had said so.
+     */
+    internal fun noToCards(conversation: String?) {
+        val over = synchronized(cards) { cards.filter { conversation == null || it.run == conversation } }
+        over.forEach { it.reply(false) }
+        if (confirm in over) confirm = null
+    }
 
     /**
      * A question that ended before its answer was sent — the turn stopped, a connection dropped —

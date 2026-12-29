@@ -461,6 +461,49 @@ fn it_goes_when_a_place_is_chosen_a_little_after_a_save_and_every_few_minutes() 
     assert_eq!(desk.names(), ["Lantern Parade", "Second", "Third"]);
 }
 
+/// A save goes a moment after it, though the clock is set back in that moment.
+#[test]
+fn a_save_does_not_wait_for_a_clock_set_back() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let mut desk = Device::new("Desk", &Made::default());
+    desk.folder(folder.path());
+    later(5_000);
+    sync::follow(desk.app());
+    desk.rest();
+    desk.window.keep("d1", "Lantern Parade", &[0], None);
+    sync::follow(desk.app());
+    // Less than what makes a look at the place due by itself.
+    later(-4_000);
+    assert!(desk.begins());
+    desk.rest();
+}
+
+/// "Sync that device again": asked by the person, it finds what the place lost, though it looked a moment ago.
+#[test]
+fn a_sync_the_person_asks_for_sends_again_what_the_place_lost() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let mut desk = Device::new("Desk", &Made::default());
+    desk.window.keep("d1", "Lantern Parade", &[0], None);
+    desk.folder(folder.path());
+    later(5_000);
+    sync::follow(desk.app());
+    desk.rest();
+    let blobs = folder.path().join("NeueMasterTool/blobs");
+    let all = || {
+        let mut names: Vec<_> = std::fs::read_dir(&blobs).expect("there").flatten().map(|f| f.file_name()).collect();
+        names.sort();
+        names
+    };
+    let was = all();
+    assert!(!was.is_empty());
+    for name in &was {
+        std::fs::remove_file(blobs.join(name)).expect("lost");
+    }
+    sync::sync_now(desk.app());
+    desk.rest();
+    assert_eq!(all(), was);
+}
+
 #[test]
 fn what_is_saved_as_the_app_opens_goes_too() {
     let folder = tempfile::tempdir().expect("a folder");

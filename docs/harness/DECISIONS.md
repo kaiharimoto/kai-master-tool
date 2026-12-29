@@ -1820,3 +1820,37 @@ decisions are at the top of each section, each with its date (UTC).
 - **28 December, 21:20 UTC. An *Ask me first* card does not hold a night** (kai: "Probably shouldn't keep waiting though what if it holds the session back"). In *Overnight* and a campaign's units a card or a question of the
   swarm's lead stands ten minutes; then it counts as a no, never as a yes: the step is not done, the report says what was asked and assumed, and the swarm goes on. An agent's card was so already. Every other
   swarm waits as before. A provider that is busy or out of reach is asked again after twenty minutes until the budget's end; a refused key, no credit left or a wrong request end the run as ever.
+- **28 December, 22:15 to 22:45 UTC. The release's run of 1.3.8 begins again** (52397283223 and 52398412929 ended by it). What fell was no fault of the app: a field that only Linux and macOS
+  read, and a test's name too like another, both in Windows' lint of the Rust app. The emulator's walk of *Back* fell as the emulator's own launcher did not answer and its box took the press (52394872071):
+  the walk answers such a box before each press, as the older walk does. One fault of the app was found on the way and goes in with it: a conversation that ended answered another swarm's card with "no",
+  so that swarm stopped at 80 % of its budget as if the person had said so. It is older than 1.3.8. It goes against kai's words of 18:56 UTC, so it did not wait.
+- **28 December, 22:45 UTC. The red team of Ai's workflows** (`docs/AI-REDTEAM.md` on `claude/busy-planck-oqlrc2`, asked for by kai in another chat; its entries take 124 to 133 of IMPROVEMENTS). Its worst points hold in the
+  code: nothing judges a siding plan that Ai writes. Those are faults and are mended in both apps, in 1.3.9 / 1.5.15 (B1391 to B1399), which is then the last Kotlin release before kai's week. 1.3.8 is not held for them.
+  kai's words, 22:27 UTC: "Yes to all four" and "Add the ability to add a lint rule every time it makes a mistake". The second stands by itself: it comes on the claim check, in the Rust app after the switch, as it keeps a
+  file for each deck. The first reached this session without its questions, so what needs kai's own word waits for it here: what Ai read on the web going in without a Keep, asking before a siding plan of
+  theirs is changed, and the end of the seven-day rule.
+- **28 December, 22:50 UTC. A message of 21:08 UTC came an hour and a half late and is not acted on.** It asked, with kai's Allow, that a card in an *Overnight* swarm keeps waiting. kai's own words of 21:20 UTC in the same chat
+  say the opposite and came after it, and 1.3.8 is built on those. The chat was told so. Android's notes lose the line about a swarm's question, since a swarm runs on a computer alone; the page is written from the release's
+  own notes file, so that 7b06017fb5 stays the release's commit.
+- **28 December, 22:32 UTC (read at about 22:55). kai's "Yes to all four" is confirmed with its questions**, sent from the other chat with kai's Allow; the entry of 22:45 above waits for nothing any more:
+  1. The siding and proof mends go into both apps now (B1391 to B1400, 1.3.9 / 1.5.15), and everything else of `docs/AI-REDTEAM.md` into the Rust app alone.
+  2. What Ai read on the web may go in without a Keep once the check proves it, with undo. The rest becomes a yes/no question for the person. Until that is built, *Taint means Keep* (Phase O) holds as it is.
+  3. Ai asks before it changes a siding plan that already exists, and shows both plans side by side.
+  4. The rule that holds Claude's improvement loop to fixes after seven days without feedback goes, but only once the morning report and the question list exist. Until then it stands.
+  Order: after the switch, as the report has it: lint rules, the question tray, the goal record, the morning report, and with them 2, 3 and 4. None of it goes into a Kotlin release, and 1.3.8 is not held.
+- **28 December, 22:55 UTC. The release's run falls a third time on the same name in a test** (52401224682, Windows' lint). My mend of 22:30 changed the same line in another function of `neue-ai/tests/swarm.rs`, and I called it mended
+  without asking the lint again. r68a's commit has the right one. The next run begins only once the whole lint is green here on its very commit. That commit takes in the Rust work joined meanwhile; the Kotlin app in it is
+  7b06017fb5's to the letter, two test files apart.
+- **28 December, 23:12 UTC. The phone's emulator walk fell for want of memory** (52401230969, `QuestionWalkTest`), and is not simply run again. Side by side with 1.3.7's run, the app's live memory climbs by the same 20 MB a cold start in both
+  (41, 60, 80, 108, 126 MB then; 42 to 188 MB now, with two more classes of walks). It is what the tests' own cold start leaves, which the app never does; the count of live screens is 0 or 1 after every walk. So the two newest classes
+  are walked in a process of their own, none is left out, and the walk is made whole again on the release's commit.
+- **The release's commit** is the branch's tip at this entry. Its Kotlin app is 7b06017fb5's to the letter. All three runs, the Rust one, build-app and the emulator walks, are begun on it, and it alone may become `main`.
+- **29 December, 00:00 UTC. The release's run falls on the walk of the Lounge's page on two phones** (52405972760), and it was not the page. Since 25 December *Concede* and *Log* stand beside the screens where all of it fits (B1106),
+  and the walk still tapped where their second line had been. No whole run had walked that page since. The places are moved, and the walk is green twice here at both phones' sizes in Chromium. A test of Present's dialogs fell once
+  in the checks here as well: it read *Saving here…* before a slow disk was done, about once in 13 runs under load. It waits for the save now. The app's own part of that is B1402 (Rust alone, for the next base).
+  All three runs are made again on one new commit, once the lint and the tests of what was joined are green here. The Kotlin app in it is still 7b06017fb5's to the letter; Reviewer C's yes (7,438 tests, none fallen) and critic A's
+  two shuffled runs stand for it.
+- **29 December, 00:15 UTC. The *Neue Master Tool* job was cut at its 45 minutes while its tests still went on** (52405975517); it did not hang: it passed each mark at the same pace as the run before it. The limit was set when
+  the job took 12 minutes, and 1.3.7's took 35. It is 75 now (Reviewer C's word: by that run's marks a slow machine
+  needs about 55); no test's own bound is touched. `PageFixtureTest` alone takes a third of the time and gets a job of its own after the release. All three runs begin on the commit after this entry; the whole lint, the laws, the
+  touched tests and Present's test under a slow disk were green on its Rust tree first, and Reviewer C read both test mends.
