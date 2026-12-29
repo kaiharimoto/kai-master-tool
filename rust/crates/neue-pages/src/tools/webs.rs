@@ -16,7 +16,8 @@ use neue_core::ydk::deck_qr::Miniz;
 use neue_core::ydk::ydk_codec::YdkDocument;
 
 use super::decks::{follow, open, stored};
-use super::{Answer, Desk, Group, Reply, files, must};
+use super::{Answer, Caller, Desk, Group, Reply, files, must};
+use crate::ai::review;
 use crate::library;
 use crate::pages;
 use crate::prep;
@@ -67,7 +68,7 @@ impl Group for WebTools {
             "set_web_notes" => set_notes(app, i),
             "remove_from_web" => need("web_id").and_then(|web| remove(app, web, need("deck_id")?)),
             "delete_web" => need("web_id").and_then(|id| delete(app, id)),
-            _ => set_plan(app, i),
+            _ => set_plan(app, desk.caller, i),
         };
         Some(said.into())
     }
@@ -428,7 +429,7 @@ fn opponent(app: &mut App, deck: &str, against: &str, siding: &DeckSiding) -> Re
     Ok(Ok(linked.filter(|(m, id)| *id == against || named(&m.name)).map(|(_, id)| id.to_string()).next()))
 }
 
-fn set_plan(app: &mut App, i: &Object) -> Said {
+fn set_plan(app: &mut App, caller: &Caller, i: &Object) -> Said {
     let id = must(i, "deck_id")?;
     let Some(s) = stored(app, id)? else { return Ok(Answer::fail(format!("No deck {id}."))) };
     let against = must(i, "against")?;
@@ -483,6 +484,7 @@ fn set_plan(app: &mut App, i: &Object) -> Said {
     let made = || Matchup { id: webs::new_matchup(), name: name.clone(), deck_id: opponent, ..Matchup::default() };
     let next = siding.with_matchup(existing.unwrap_or_else(made).with_plan(turn, plan));
     webs(app, |w, app| w.save_siding(app, id, &next))?;
+    review::taught(app, caller, |lesson| lesson.sided(format!("{} against {name}", s.entry.name)));
     let going = kotlin::lowercase(turn.title());
     Ok(Answer::ok(
         format!("{} against {name}, {going}: out {out}; in {into}.{}", s.entry.name, noted(&notes)),

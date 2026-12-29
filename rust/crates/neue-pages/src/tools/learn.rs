@@ -5,6 +5,8 @@ use std::sync::Arc;
 use std::task::Poll;
 use std::time::{Duration, Instant};
 
+use neue_core::ai::brain::brain_checks;
+use neue_core::ai::chat::MODE_DUEL;
 use neue_core::ai::course::course::{self, ChapterState, Course};
 use neue_core::ai::course::course_reading::{self, Doc};
 use neue_core::ai::course::replay_library::{self, Entry};
@@ -15,11 +17,13 @@ use neue_core::ai::playbook::line_check::{self, Verdict};
 use neue_core::ai::playbook::playbook::{Check, Confidence, Going, Kind, Play, Playbook, Source, Step, line_print};
 use neue_core::ai::playbook::playbook_edits::{self, Draft};
 use neue_core::ai::playbook::playbook_names::{self, Read};
+use neue_core::ai::playbook::playbook_review;
 use neue_core::ai::playbook::playbook_search::{self, Asked};
 use neue_core::ai::tool_spec;
 use neue_core::ai::web::untrusted;
 use neue_core::duel::effects::goldfish::deck::GoldfishDeck;
 use neue_core::duel::effects::goldfish::kit::GoldfishKit;
+use neue_core::duel::log::SeatSetup;
 use neue_core::json::{Element, Object};
 use neue_core::kotlin;
 use neue_core::model::card::CardId;
@@ -29,7 +33,8 @@ use neue_profile::DataRoot;
 use neue_store::decks;
 
 use super::decks::{DECK_IS_GONE, is_gone, stored};
-use super::{Answer, Desk, Group, Reply, brain, crews, files, units};
+use super::{Answer, Desk, Group, Reply, brain, crews, files, units, wrote};
+use crate::ai::review;
 use crate::effects;
 use crate::library::now;
 use crate::mapper::Mappers;
@@ -78,10 +83,11 @@ impl Group for Learn {
         if name == "playbook_write" && is_gone(desk.app, of) {
             return Some(Answer::fail(DECK_IS_GONE).into());
         }
+        let dealt = if desk.mode() == Some(MODE_DUEL) { ai_seat(desk.app) } else { None };
         let app = &mut *desk.app;
         Some(match name {
-            "playbook_search" => search(app, of, i, None).into(),
-            "playbook_read" => read(app, of, &tool_spec::strings(i, "ids"), None).into(),
+            "playbook_search" => search(app, of, i, None, dealt.as_ref()).into(),
+            "playbook_read" => read(app, of, &tool_spec::strings(i, "ids"), None, dealt.as_ref()).into(),
             "playbook_write" => write(desk, of, i, None).into(),
             "playbook_check" => check(app, of, &tool_spec::strings(i, "ids"), None),
             "playbook_gaps" => gaps(app, of).into(),
@@ -101,8 +107,8 @@ fn of_a_unit(desk: &mut Desk<'_>, name: &str, i: &Object) -> Reply {
         return Answer::fail(format!("This unit studies {} alone.", deck_name(desk.app, of))).into();
     }
     match name {
-        "playbook_search" => search(desk.app, of, i, Some(&unit)).into(),
-        "playbook_read" => read(desk.app, of, &tool_spec::strings(i, "ids"), Some(&unit)).into(),
+        "playbook_search" => search(desk.app, of, i, Some(&unit), None).into(),
+        "playbook_read" => read(desk.app, of, &tool_spec::strings(i, "ids"), Some(&unit), None).into(),
         "playbook_write" => write(desk, of, i, Some(&unit)).into(),
         "playbook_check" => check(desk.app, of, &tool_spec::strings(i, "ids"), Some(&unit)),
         "playbook_gaps" => gaps(desk.app, of).into(),
@@ -112,10 +118,11 @@ fn of_a_unit(desk: &mut Desk<'_>, name: &str, i: &Object) -> Reply {
 }
 
 /// What a seat of a match reads of its own deck: nothing that writes, and no other deck's.
-pub(super) fn of_a_seat(app: &App, deck: &str, tool: &str, i: &Object) -> Option<String> {
+pub(super) fn of_a_seat(app: &App, dealt: &SeatSetup, tool: &str, i: &Object) -> Option<String> {
+    let deck = dealt.deck_id.as_deref()?;
     let said = match tool {
-        "playbook_search" => search(app, deck, i, None),
-        "playbook_read" => read(app, deck, &tool_spec::strings(i, "ids"), None),
+        "playbook_search" => search(app, deck, i, None, Some(dealt)),
+        "playbook_read" => read(app, deck, &tool_spec::strings(i, "ids"), None, Some(dealt)),
         "course_search" => course_search(app, deck, i),
         "course_open" => course_open(app, deck, i),
         _ => return None,
@@ -129,7 +136,7 @@ fn trimmed<'a>(i: &'a Object, key: &str) -> Option<&'a str> {
 
 /// `learningDeck`: the deck Ai plays at the table, else the builder's.
 pub(super) fn in_view(desk: &mut Desk<'_>) -> Option<String> {
-    let at_table = desk.mode() == Some(neue_core::ai::chat::MODE_DUEL);
+    let at_table = desk.mode() == Some(MODE_DUEL);
     deck_in_view(desk.app, at_table)
 }
 
@@ -145,6 +152,15 @@ pub(super) fn deck_in_view(app: &mut App, at_table: bool) -> Option<String> {
         })
     });
     seated.flatten().unwrap_or_else(|| app.builder.deck_id.clone())
+}
+
+/// `aiSeat()`: what Ai's seat was dealt at the window's own table.
+fn ai_seat(app: &mut App) -> Option<SeatSetup> {
+    app.with(|duels: &mut Duels, app| {
+        let g = duels.game.as_ref()?;
+        let seat = if g.state.solo { 0 } else { app.settings().duel.ai_seat };
+        g.header.seats.get(usize::try_from(seat).ok()?).cloned()
+    })
 }
 
 /// `courses.courses()`: every course studied or begun, the last changed first.
@@ -194,9 +210,28 @@ pub(crate) fn view(app: &App, deck: &str) -> Option<Playbook> {
     Some(playbook_edits::unprove_stale(&book, &prints))
 }
 
-/// `view(deck, unit)`: what a unit reads, its own drafts on top and never another unit's.
-fn seen(app: &App, deck: &str, unit: Unit<'_>) -> Option<Playbook> {
+/// `AiState.tablePlaybook(deck, dealt)`: a deck's playbook as Ai plays from it at a table, its own, a match's or the Lounge's:
+/// without what the engine disproved on the deck as it is ([`brain_checks::unrefuted`]), which is the deck dealt there and the one
+/// saved, for a sided deck is neither.
+pub(crate) fn table_view(app: &App, dealt: &SeatSetup) -> Option<Playbook> {
+    let deck = dealt.deck_id.as_deref()?;
     let book = view(app, deck)?;
+    let checks = brain_checks::read(files::read(app, &brain_checks::path(deck)).as_deref());
+    if checks.is_empty() {
+        return Some(book);
+    }
+    let ids = |codes: &[i32]| codes.iter().copied().map(CardId).collect::<Vec<_>>();
+    let played = Deck { main: ids(&dealt.main), extra: ids(&dealt.extra), side: Vec::new() };
+    let mut prints = brain::prints_now(app, deck);
+    prints.push(super::decks::print(&app.builder.cards, &played));
+    Some(brain_checks::unrefuted(&book, &checks, &prints))
+}
+
+/// `view(deck, unit)`: what a unit reads, its own drafts on top and never another unit's. `dealt`: the seat of a table it is asked
+/// at, where what is disproved is not read.
+fn seen(app: &App, deck: &str, unit: Unit<'_>, dealt: Option<&SeatSetup>) -> Option<Playbook> {
+    let at = dealt.filter(|dealt| dealt.deck_id.as_deref() == Some(deck));
+    let book = at.map_or_else(|| view(app, deck), |dealt| table_view(app, dealt))?;
     Some(unit.map_or_else(|| book.clone(), |unit| unit.overlay(&book)))
 }
 
@@ -217,8 +252,8 @@ fn wrapped(app: &App, deck: &str, text: &str) -> String {
     untrusted::wrap(&format!("the playbook for {}", deck_name(app, deck)), text)
 }
 
-fn search(app: &App, deck: &str, i: &Object, unit: Unit<'_>) -> Answer {
-    let Some(book) = seen(app, deck, unit) else { return Answer::fail(UNREADABLE) };
+fn search(app: &App, deck: &str, i: &Object, unit: Unit<'_>, dealt: Option<&SeatSetup>) -> Answer {
+    let Some(book) = seen(app, deck, unit, dealt) else { return Answer::fail(UNREADABLE) };
     let (name, done) = (deck_name(app, deck), "Searched the playbook");
     if book.entries.is_empty() {
         let said = format!("The playbook for {name} is empty: nothing has been learned into it yet.");
@@ -264,14 +299,23 @@ fn search(app: &App, deck: &str, i: &Object, unit: Unit<'_>) -> Answer {
     Answer::ok(said, format!("{done}: {} found", page.total))
 }
 
-fn read(app: &App, deck: &str, ids: &[String], unit: Unit<'_>) -> Answer {
-    let Some(book) = seen(app, deck, unit) else { return Answer::fail(UNREADABLE) };
+fn read(app: &App, deck: &str, ids: &[String], unit: Unit<'_>, dealt: Option<&SeatSetup>) -> Answer {
+    let Some(book) = seen(app, deck, unit, dealt) else { return Answer::fail(UNREADABLE) };
     if ids.is_empty() {
         return Answer::fail("Name the entries to read (ids from playbook_search).");
     }
     shown(app, deck, unit, &ids[..ids.len().min(20)], &book);
     let one = |id: &String| {
-        book.entry(id).map_or_else(|| format!("No entry {id}."), |play| playbook_search::render(play, false))
+        if let Some(play) = book.entry(id) {
+            return playbook_search::render(play, false);
+        }
+        // Only at a table is an entry left out of what is kept.
+        let kept = dealt.is_some() && view(app, deck).is_some_and(|book| book.entry(id).is_some());
+        if kept {
+            format!("{id} is not played from: a check on this deck contradicts it.")
+        } else {
+            format!("No entry {id}.")
+        }
     };
     let found = ids.iter().take(20).map(one).collect::<Vec<_>>().join("\n\n");
     let word = if ids.len() == 1 { "entry" } else { "entries" };
@@ -373,6 +417,8 @@ struct Reader<'a> {
     near: Vec<String>,
     /// The library, by id and name.
     decks: Vec<(String, String)>,
+    /// What the person said here, in the conversation and in answer to a question: what "the person" is held to as a source.
+    theirs: Vec<String>,
     /// The deck a Fine Tuning run is against, when it is about one.
     run: Option<(String, String)>,
 }
@@ -401,7 +447,7 @@ impl Reader<'_> {
 
     /// An entry read: its card names as the cards they mean, "verified" left to a run, and the deck it is against tied to the
     /// library's; what that changed is noted.
-    fn entry(&self, o: &Object, notes: &mut Vec<String>) -> Draft {
+    fn entry(&self, o: &Object, was: Option<&Play>, notes: &mut Vec<String>) -> Draft {
         let mut note = |said: String| {
             if !notes.contains(&said) {
                 notes.push(said);
@@ -409,6 +455,12 @@ impl Reader<'_> {
         };
         let (written, said) = playbook_edits::from_model(&draft(o));
         said.into_iter().for_each(&mut note);
+        if was.is_none() && written.confidence.is_none() {
+            note(playbook_edits::UNSAID.to_string());
+        }
+        let kept = was.map_or(&[][..], |play| &play.sources);
+        let (written, claimed) = playbook_edits::from_person(&written, &self.theirs, kept);
+        claimed.into_iter().for_each(&mut note);
         let (read, names) = playbook_names::apply(&written, &|name: &str| self.card(name));
         let said = playbook_names::words(&names);
         if !kotlin::is_blank(&said) {
@@ -436,7 +488,10 @@ fn reader<'a>(desk: &'a Desk<'_>, of: &str, book: &Playbook) -> Result<Reader<'a
         let name = s.against_name.clone().unwrap_or_else(kept);
         (id, name)
     });
-    Ok(Reader { app, near, decks, run })
+    let theirs = evidence::sources(desk.proof());
+    let theirs = theirs.into_iter().filter(|s| s.tool == evidence::PERSON || s.tool == "ask_user");
+    let theirs = theirs.map(|s| s.content).collect();
+    Ok(Reader { app, near, decks, theirs, run })
 }
 
 fn write(desk: &mut Desk<'_>, of: &str, i: &Object, unit: Unit<'_>) -> Said {
@@ -464,7 +519,7 @@ fn write(desk: &mut Desk<'_>, of: &str, i: &Object, unit: Unit<'_>) -> Said {
                 (_, Some(Element::Object(one))) => vec![one],
                 _ => return no("op add needs entries: [{kind, title, \u{2026}}]."),
             };
-            let drafts: Vec<Draft> = entries.into_iter().map(|o| reader.entry(o, &mut notes)).collect();
+            let drafts: Vec<Draft> = entries.into_iter().map(|o| reader.entry(o, None, &mut notes)).collect();
             playbook_edits::add(&book, &drafts, at, sourced)
         }
         Some("update") => {
@@ -472,7 +527,7 @@ fn write(desk: &mut Desk<'_>, of: &str, i: &Object, unit: Unit<'_>) -> Said {
             let Some(Element::Object(entry)) = i.get("entry") else {
                 return no("op update needs entry: the fields to change.");
             };
-            playbook_edits::update(&book, id, &reader.entry(entry, &mut notes), at, sourced)
+            playbook_edits::update(&book, id, &reader.entry(entry, book.entry(id), &mut notes), at, sourced)
         }
         Some("merge") => {
             let Some(keep) = tool_spec::string(i, "keep") else { return no("op merge needs keep.") };
@@ -507,6 +562,12 @@ fn write(desk: &mut Desk<'_>, of: &str, i: &Object, unit: Unit<'_>) -> Said {
         return drafted(unit, &stored, &out, &said_by, at, &said);
     }
     save(desk.app, &out.book)?;
+    if let Some(change) = playbook_review::change(&stored, &out.book) {
+        match &desk.caller.study {
+            Some(study) => wrote::add(desk.app, &study.course, vec![change])?,
+            None => review::taught(desk.app, desk.caller, |lesson| lesson.wrote.push(change)),
+        }
+    }
     let did = match &out.said[..] {
         [] => "Wrote the playbook".to_string(),
         [one] => one.clone(),

@@ -444,7 +444,8 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "if (report != null && changes != null) Space()",
             "Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {",
             "if (one) Action(\"Undo\", { ai.undoEntry(change.path, e, added = true) })",
-            "Words(e, Modifier.weight(1f), quiet = true)",
+            "Words(words(e), Modifier.weight(1f), quiet = true)",
+            "if (ai.reviewSided.isNotEmpty()) Words(sidedWords(ai.reviewSided), quiet = true)",
             "if (one) Action(\"Undo\", { ai.undoEntry(change.path, e, added = false) })",
         ],
     ),
@@ -1111,7 +1112,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
         "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiTuning.kt",
         &[
             "private fun AiState.snapshot(): Map<String, String?> {",
-            "files.memoryFiles().forEach { add(it.relativeTo(files.root).invariantSeparatorsPath) }",
+            "files.memoryFiles().map { it.relativeTo(files.root).invariantSeparatorsPath }.filterNot { it.startsWith(\"${PlaybookPaths.DIR}/\") }.forEach(::add)",
             "files.file(\"guides\").listFiles { f -> f.name.endsWith(\".book.json\") }?.forEach { add(\"guides/${it.name}\") }",
             "h.builder.deckId?.let { add(GuideBook.path(it)) }",
             "session?.deckId?.let { add(GuideBook.path(it)) }",
