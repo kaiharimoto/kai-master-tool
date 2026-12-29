@@ -1850,3 +1850,5 @@ decisions are at the top of each section, each with its date (UTC).
   in the checks here as well: it read *Saving here…* before a slow disk was done, about once in 13 runs under load. It waits for the save now. The app's own part of that is B1402 (Rust alone, for the next base).
   All three runs are made again on one new commit, once the lint and the tests of what was joined are green here. The Kotlin app in it is still 7b06017fb5's to the letter; Reviewer C's yes (7,438 tests, none fallen) and critic A's
   two shuffled runs stand for it.
+- **29 December, 00:15 UTC. The *Neue Master Tool* job was cut at its 45 minutes while its tests still went on** (52405975517); it did not hang: it passed each mark at the same pace as the run before it. The limit was set when
+  the job took 12 minutes, and 1.3.7's took 35. It is 60 now, still a hang found within the hour; no test's own bound is touched.
