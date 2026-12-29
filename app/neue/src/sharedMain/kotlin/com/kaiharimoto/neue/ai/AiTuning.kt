@@ -779,6 +779,7 @@ suspend fun AiState.losesDeck(deckId: String) {
  */
 fun AiState.forgetEverything(): Int {
     stop()
+    noToCards(null)
     // A study going, or waiting for a login, stops for good: it would write the forgotten guide again (1.1.52).
     var left = courses.letGo(forget = true)
     cancelBackground()

@@ -670,8 +670,8 @@ pub struct Host {
     running: Vec<Running>,
     /// What the person is asked, the oldest first; one at a time.
     asked: VecDeque<(u64, Asked)>,
-    /// The first of them, and what says that it stood as long as it may; none where it stands as long as it takes.
-    stands: Option<(u64, Option<Waits<()>>)>,
+    /// Those of them a tool asks, each with what says that it stood as long as it may; none where it stands as long as it takes.
+    stands: Vec<(u64, Option<Waits<()>>)>,
     asks: u64,
     /// Those of them that no tool asks (`AiState.ask`, called by a crew): who is told, and whether they still wait.
     owed: Vec<(u64, Sender<bool>, Arc<AtomicBool>)>,
@@ -726,7 +726,7 @@ impl Host {
             calls: Calls::default(),
             running: Vec::new(),
             asked: VecDeque::new(),
-            stands: None,
+            stands: Vec::new(),
             asks: 0,
             owed: Vec::new(),
         }
@@ -833,27 +833,30 @@ impl Host {
         any
     }
 
-    /// `stands`: whether what the person is asked now stood as long as it may, and was taken for unanswered: a card for no, and of a
-    /// question that nobody was there. Its time begins as it is shown.
+    /// `stands`: whether any question of the conversation's own run stood as long as it may, and was taken for unanswered: a card for
+    /// no, and of a question that nobody was there. Its time begins as it is asked, also behind another's that stands as long as it
+    /// takes.
     fn lapses(&mut self, app: &mut App) -> bool {
-        let front = self.asked.front().map(|(id, _)| *id);
-        if self.stands.as_ref().map(|(id, _)| *id) != front {
-            // An agent's asks its crew, and one that no tool asks its own caller.
-            let own = |r: &Running| {
-                matches!(&r.stage, Stage::Asks(id, _) if Some(*id) == front)
-                    && r.judged.caller.agent.is_none()
-                    && r.judged.caller.study.is_none()
-            };
-            let session = self.talk.session.as_ref().filter(|_| self.running.iter().any(own)).map(|s| s.id.clone());
-            self.stands = front.map(|id| (id, session.and_then(|session| self.crews.stands(&session))));
+        self.stands.retain(|(id, _)| self.asked.iter().any(|(ask, _)| ask == id));
+        // An agent's asks its crew, a study's and Claude's stand, and one that no tool asks is its own caller's.
+        for run in &self.running {
+            let (Stage::Asks(id, _), of) = (&run.stage, &run.judged.caller) else { continue };
+            if self.stands.iter().any(|(ask, _)| ask == id) {
+                continue;
+            }
+            let own = of.agent.is_none() && of.study.is_none() && of.operator.is_none() && of.read_back.is_none();
+            let session = self.talk.session.as_ref().filter(|_| own);
+            self.stands.push((*id, session.and_then(|session| self.crews.stands(&session.id))));
         }
-        let Some((id, Some(waits))) = &mut self.stands else { return false };
-        if waits(app).is_pending() {
-            return false;
+        let over = |(id, waits): &mut (u64, Option<Waits<()>>)| {
+            waits.as_mut().is_some_and(|waits| waits(app).is_ready()).then_some(*id)
+        };
+        let over: Vec<u64> = self.stands.iter_mut().filter_map(over).collect();
+        self.stands.retain(|(id, _)| !over.contains(id));
+        for id in &over {
+            self.unanswered(app, *id);
         }
-        let id = *id;
-        self.unanswered(app, id);
-        true
+        !over.is_empty()
     }
 
     /// The ask called `id` taken for unanswered.

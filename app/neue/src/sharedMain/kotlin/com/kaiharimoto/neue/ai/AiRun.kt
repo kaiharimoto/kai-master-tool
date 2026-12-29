@@ -331,8 +331,7 @@ internal fun AiState.finish(token: Int, runSession: String) {
     }
     val wasStopped = stopping
     stopping = false
-    confirm?.reply(false)
-    confirm = null
+    noToCards(runSession)
     question?.let { keepUnsent(it) }
     question?.reply("(no answer)")
     question = null

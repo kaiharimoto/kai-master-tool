@@ -403,12 +403,20 @@ fn a_review_keeps_what_is_of_others_when_a_deck_goes() {
         let (mut w, made) = begun(&[("guides/d.md", GUIDE)], "study");
         answers(&mut w, &made, 1);
         put(&w, "USER.md", "- Plays on Fridays\n- Sits by the door\n");
+        // One that is put back whole, from how it was before.
+        let (skill, was) = ("skills/lamps/SKILL.md", "---\nname: lamps\n---\nCount them.\n");
+        put(&w, skill, "---\nname: lamps\n---\nBlow them out.\n");
         let of =
             |path: &str, added: &str| MemoryChange { path: path.into(), added: vec![added.into()], removed: vec![] };
-        let changes = vec![of("guides/d.md", "Plan: Hold two back"), of("USER.md", "Sits by the door")];
+        let changes = vec![
+            of("guides/d.md", "Plan: Hold two back"),
+            of("USER.md", "Sits by the door"),
+            of(skill, "Blow them out."),
+        ];
         let before = vec![
             ("guides/d.md".into(), Some("# Guide\n\n- As it was\n".into())),
             ("USER.md".into(), Some("- Plays on Fridays\n".into())),
+            (skill.into(), Some(was.into())),
         ];
         let waits = |w: &mut Window| {
             talk(w, |talk| *talk.review.lock().expect("held") = Some(Review { before, changes }));
@@ -423,6 +431,7 @@ fn a_review_keeps_what_is_of_others_when_a_deck_goes() {
         assert!(w.says("Sits by the door") && !w.says("Plan: Hold two back"), "{open}: {:?}", w.said());
         press(&mut w, "ai:review:undo-all");
         assert_eq!((get(&w, "guides/d.md"), get(&w, "USER.md").as_deref()), (None, Some("- Plays on Fridays\n")));
+        assert_eq!(get(&w, skill).as_deref(), Some(was), "{open}");
     }
 }
 

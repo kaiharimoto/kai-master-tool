@@ -72,6 +72,10 @@ Everything that is new follows, part by part.
 
 ## The duel table
 
+- When Ai has a seat, you sit at the other one, whichever way the duel comes to the table: a new one, one from a replay, or your own after a Lounge room. Before, you could find yourself at Ai's.
+- When Ai looks at a hidden card, the log says so, a replay open or not.
+- What Ai says of a duel in a note, or while it works, names a card only where the log does.
+- Ai is asked about this screen's own duel alone, and never about a table you share with another device.
 - When you leave a Battle Phase whose last battle wasn't applied, the table says so.
 - After *Undo* or *Redo*, Ai and *Search* wait until you have moved or asked them to go on. Before, they made the same move again at once.
 - An Extra Deck monster you send to the hand or the Deck goes back to the Extra Deck.
@@ -105,6 +109,9 @@ Everything that is new follows, part by part.
 
 ## Ai, guides and Present
 
+- A swarm that asks whether to go on waits for your answer. Before, another conversation that ended counted as your "no", and the swarm stopped.
+- **What you turn off for Ai holds at its next step**, in a run under way too: *Reaching outside*, a trial's budget, Python. Turning Ai off stops everything of it that runs, and what it had done is kept.
+- A conversation that read from outside the app is not read back by itself.
 - A scheduled run's report comes even when Neue was closed under it.
 - ***Overnight* uses the whole time you give it.** Before, it stopped at four fifths and waited for your answer, all night if you were asleep. It still ends when the time is up.
 - **At night an unanswered question no longer holds a run back.** In *Overnight* and in a Heavy Swarm campaign, a question or an *Ask me first* card stands for ten minutes. Then it counts as no: that step isn't done, the swarm goes on with other work, and its report says what it asked. In every other swarm they wait for you, as before.
@@ -132,6 +139,7 @@ Everything that is new follows, part by part.
 - **Heavy Swarm** goes on with the next account when one has nothing left. Before, it asked the empty one until morning. *Pause* begins no new unit, *Go on* takes up a unit that was cut off, and the hours of a unit no longer count the time your computer slept.
 - What you change in an entry while Neue checks it for your *Keep* stays. Before, it could be taken back with the entry, without a word.
 - In Ai World's browser, a run's tab has its script's name.
+- What Claude at your desk is sent and says is kept in its log without your keys, and a program that stalls no longer holds the connection up.
 - A sum for a swarm can be typed with a comma. One that can be read two ways is asked again.
 - A card set face down in a guide shows its back.
 - A guide you put on a site of your own has *Updates* beside *Contents*, once it has a link called *Guide updates* to that site's `/updates/` page.

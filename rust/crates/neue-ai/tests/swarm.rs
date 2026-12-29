@@ -535,13 +535,13 @@ fn advisor(bed: &Bed, says: &'static str) {
 
 /// A unit's writing tool, as the app's host answers it: into the unit's draft and nowhere else.
 fn writes(bed: &Bed, p: impl Fn() -> Play + Send + Sync + 'static) {
-    let (swarms, desk) = (bed.swarms.clone(), bed.desk.clone());
+    let (swarms, place) = (bed.swarms.clone(), bed.desk.clone());
     bed.room.hand(move |call, by| {
         let unit = swarms.unit_of(&by.crew);
         let Some(unit) = unit.filter(|_| call.name == "playbook_write") else {
             return Ok(ToolResult::new(&call.id, &call.name, "Nothing written."));
         };
-        let stored = read(&desk.files, &unit.deck);
+        let stored = read(&place.files, &unit.deck);
         let mut after = unit.overlay(&stored);
         let p = p();
         after.entries.push(p.clone());
@@ -1915,7 +1915,7 @@ fn studies(deck: &str, p: impl Fn(i32, &str) -> Play + Send + Sync + 'static) ->
     bed.brains.book(deck, Vec::new());
     let other = WebDeck { id: "deck-field".into(), name: "Made Field".into(), share: 0.5, mine: false };
     *held(&bed.desk.web) = vec![other];
-    let (swarms, desk) = (bed.swarms.clone(), bed.desk.clone());
+    let (swarms, home) = (bed.swarms.clone(), bed.desk.clone());
     let n = Mutex::new(0);
     bed.room.hand(move |call, by| {
         let Some(unit) = swarms.unit_of(&by.crew).filter(|_| call.name == "playbook_write") else {
@@ -1926,7 +1926,7 @@ fn studies(deck: &str, p: impl Fn(i32, &str) -> Play + Send + Sync + 'static) ->
             *n += 1;
             *n
         };
-        let stored = read(&desk.files, &unit.deck);
+        let stored = read(&home.files, &unit.deck);
         let mut after = unit.overlay(&stored);
         let p = p(n, &unit.draft().against);
         after.entries.push(p.clone());
@@ -2118,12 +2118,26 @@ fn a_part_whose_units_all_fail_is_tried_again_an_hour_later() {
     });
     let c = bed.swarms.start(("deck-fails", "", "Lanterns"), None, None).expect("started");
     until("five hours", || {
-        on(&bed.room.time, MINUTE);
+        // Time stands still under a unit, however slow the computer.
+        let units = bed.swarms.view(&c.id).units;
+        if units.len() >= 3 && units.iter().all(|u| u.state == UNIT_ENDED) {
+            on(&bed.room.time, MINUTE);
+        }
         held(&bed.room.time.0).unwrap_or(0) > EVENING + 5 * HOUR
     });
-    let units = bed.queued_after(&c, "lines", 0);
-    // Three at once and then an hour's rest, however many hours a slow computer lets pass under a unit: never one a step.
-    assert!((4..=14).contains(&units), "{units}");
+    // Two at once until three have failed, then an hour's rest, and two again: never one a step. A look that was made before an end
+    // was written may still fill the two lanes after it; the next look has read it.
+    let (mut ends, mut goes): (Vec<i64>, Vec<(i64, usize)>) = (Vec::new(), Vec::new());
+    for e in bed.swarms.log(&c.id).iter().filter(|e| e.part == "lines") {
+        let rests = ends.len() >= 3 && e.at - ends[ends.len() - 1] < HOUR;
+        match e.kind.as_str() {
+            kinds::UNIT_ENDED => ends.push(e.at),
+            kinds::UNIT_QUEUED if rests => goes.last_mut().expect("one before it").1 += 1,
+            kinds::UNIT_QUEUED if goes.last().is_none_or(|go| e.at - go.0 >= HOUR) => goes.push((e.at, 0)),
+            _ => {}
+        }
+    }
+    assert!(goes.len() >= 4 && goes.iter().all(|go| go.1 <= 2), "{goes:?}");
     assert_eq!((bed.said(&c, kinds::RESTS), held(&bed.desk.told).len()), (0, 0));
     bed.swarms.stop(&c.id).expect("written");
 }

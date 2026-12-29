@@ -5,7 +5,9 @@
 // They tap the field and are given the keyboard, come in, paste a deck, sit down, throw, say something over the keyboard, turn
 // the phone, hold a finger on a card, pinch, and come back to a tab whose connection went. Playwright's phones have a phone's
 // size, touch and name, not its keyboard or its edges: the keyboard is one it is told of, and what a phone adds is not here.
-// The taps are where the page draws things at 393 by 659 and 412 by 839: from the top, and from the side they stand at.
+// The taps are where the page draws things at 393 by 659 and 412 by 839: from the top, and from the side they stand at. Concede and
+// the log stand beside the screens where all of it fits, as with this name on the wider phone and on either lying down, and else in
+// a second row, which puts the table lower.
 'use strict';
 const playwright = require('playwright');
 const [url, shots, engine, device, cards] = process.argv.slice(2);
@@ -76,18 +78,19 @@ const holds = (is, what) => { console.log(`${is ? 'ok' : 'FAILED'}: ${who}: ${wh
   await wait(4000);
   await shot('2-table');
   const before = said.length;
+  const log = width < 400 ? [137, 68] : [196, 24];
   // The dice lie on the row of the Decks: a tap throws them. walk-phones.sh asks the host whether it saw them.
-  await tap(width * 0.427, width < 400 ? 503 : 600);
+  await tap(width * 0.427, width < 400 ? 503 : 580);
   await wait(4000);
   await shot('3-thrown');
   holds(said.length > before, 'a tap throws the dice');
 
   // The log's box over the keyboard, which leaves less than half of the window.
-  await tap(137, 68);
+  await tap(...log);
   await shot('4-log');
   await page.evaluate(() => { window.raised = []; });
   // The log ends with the table or with the window, whichever is higher.
-  await tap(width / 2, width < 400 ? height - 24 : 644);
+  await tap(width / 2, width < 400 ? height - 24 : 600);
   holds((await page.evaluate(() => window.raised)).includes(true), "a tap on the log's box asks for the keyboard");
   await page.evaluate(() => window.keyboard(336));
   await wait(700);
@@ -102,7 +105,7 @@ const holds = (is, what) => { console.log(`${is ? 'ok' : 'FAILED'}: ${who}: ${wh
   await wait(1000);
   await shot('6-on-its-side');
   // The log is a tab beside the table there, and its box stands at the foot, or over the keyboard while that is up.
-  await page.touchscreen.tap(80, 128);
+  await page.touchscreen.tap(76, 88);
   await wait(700);
   await page.touchscreen.tap(100, width - 18);
   await wait(700);
@@ -119,7 +122,7 @@ const holds = (is, what) => { console.log(`${is ? 'ok' : 'FAILED'}: ${who}: ${wh
   holds(w === iw && h === ih && !sx && !sy, `on its side the page fills the window: ${w} by ${h} of ${iw} by ${ih}`);
   await page.setViewportSize({ width, height });
   await wait(700);
-  await tap(137, 68);
+  await tap(...log);
 
   // Fingers as the page hears them: Playwright has one finger and no hold.
   const finger = (is, id, x, y) => page.evaluate(([is, id, x, y]) => {

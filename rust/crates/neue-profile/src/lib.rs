@@ -1130,6 +1130,7 @@ struct Stands {
 /// How a file is written: for its owner's eyes alone, and waited for until the disk has it.
 #[derive(Clone, Copy)]
 struct Kept {
+    #[cfg_attr(not(unix), expect(dead_code, reason = "Windows keeps it by the folder, which is the person's own"))]
     private: bool,
     forced: bool,
 }

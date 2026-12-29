@@ -69,8 +69,9 @@ class BackWalkTest {
         decor.rootWindowInsets?.let { WindowInsetsCompat.toWindowInsetsCompat(it, decor).isVisible(WindowInsetsCompat.Type.ime()) } == true
     }
 
-    /** One press, and long enough after it for a second thing to close, if it closes two. */
+    /** One press, and long enough after it for a second thing to close, if it closes two. A box of the emulator's own would take it. */
     private fun back() {
+        if (answerSystemDialogs()) Thread.sleep(1000)
         shell("input keyevent KEYCODE_BACK")
         Thread.sleep(2500)
     }
@@ -88,8 +89,14 @@ class BackWalkTest {
         on { a -> a.neue!!.let { it.neue.renamingSet = it.builder.groupSets.current.id } }
         assertTrue("no dialog opened", until(10) { on { it.neue!!.overlays.dialogOpen } })
         assertTrue("no soft keyboard came", until(30) { keyboardUp() })
-        // Up, and done moving.
+        // Up, done moving, and no box of the emulator's own over it: its launcher that does not answer (28 December).
         Thread.sleep(2000)
+        repeat(3) {
+            if (answerSystemDialogs()) {
+                assertTrue("the soft keyboard did not come back", until(30) { keyboardUp() })
+                Thread.sleep(2000)
+            }
+        }
         shoot("1-keyboard")
 
         fun stands() = on { a -> a.neue!!.let { "dialog ${it.overlays.dialogOpen}, page ${it.neue.page}" } } + ", keyboard ${keyboardUp()}"

@@ -330,6 +330,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "runCatching { Sync.json.decodeFromString(DeckWeb.serializer(), bytes.decodeToString()) }.getOrNull()?.takeIf { webPath(it.id) == path }",
             "path == PREP -> if (bytes != null) {",
             "val free = bytes == null || withContext(Dispatchers.Main) { mayTake(path, target, talk, bytes) }",
+            "path.startsWith(\"world/\") || path.startsWith(\"${FxPaths.FOLDER}/\") -> !h.worldStarted || h.world.cameElsewhere(target, words())",
             "if (bytes != null && talk != null && h.ai.crews.here && talk !in arrived) runCatching { h.ai.crews.reviews.arrived(talk) }",
             "val id = SyncedDeck.idOf(path) ?: return false",
             "val d = SyncedDeck.read(bytes) ?: return false",
