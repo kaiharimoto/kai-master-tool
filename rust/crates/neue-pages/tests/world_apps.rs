@@ -296,23 +296,32 @@ fn many_are_open_at_once_and_each_has_its_own_state() {
     }
 }
 
-#[test]
-fn one_that_never_answers_is_busy_then_stopped_and_the_others_go_on() {
+/// Whether another was seen to go on while it was at its event. It is stopped after a second of its own, which may be over before
+/// it is looked at on a computer that stands still for a moment.
+fn others_go_on_while_one_never_answers() -> bool {
     let mut w = window();
     let stuck = COUNTER.replace("s.n = s.n + 1;", "while (true) {}");
     made(&mut w, "stuck", &stuck);
     made(&mut w, "counter", COUNTER);
     let began = Instant::now();
+    let before = on(&mut w, |x, _| x.now());
     press(&mut w, "stuck", "add");
-    let now = on(&mut w, |x, _| x.now());
-    assert!(!live(&mut w, "stuck", |h| h.busy(now)) && live(&mut w, "stuck", |h| h.busy(now + 200)));
+    let after = on(&mut w, |x, _| x.now());
+    assert!(!live(&mut w, "stuck", |h| h.busy(before)) && live(&mut w, "stuck", |h| h.busy(after + 200)));
     press(&mut w, "counter", "add");
     answered(&mut w, "counter", 1);
-    assert!(began.elapsed() < Duration::from_secs(5) && !live(&mut w, "stuck", AppHost::idle));
+    let still = !live(&mut w, "stuck", AppHost::idle);
+    assert!(began.elapsed() < Duration::from_secs(5));
     let words = fails(&mut w, "stuck");
     assert!(words.contains("Stopped: past"), "{words}");
     assert!(!live(&mut w, "stuck", |h| h.busy(i64::MAX)));
     assert_eq!(stat(&mut w, "stuck").0, "0");
+    still
+}
+
+#[test]
+fn one_that_never_answers_is_busy_then_stopped_and_the_others_go_on() {
+    assert!((0..10).any(|_| others_go_on_while_one_never_answers()), "the others waited for it");
 }
 
 #[test]

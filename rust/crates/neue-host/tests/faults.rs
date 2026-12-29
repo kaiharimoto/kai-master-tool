@@ -278,23 +278,28 @@ fn a_large_pool_is_searched_once_the_typing_stops_or_something_acts_on_what_was_
     use neue_core::model::card::Card;
     use neue_core::search::card_index::CardIndex;
     use neue_pages::desk::{Button, Input};
-    let (_dir, root) = root();
-    let (mut host, _said) = open(&root);
     let card = |n: i32| Card {
         id: CardId(900_100_000 + n),
         name: format!("{} Lantern {n}", if n % 2 == 0 { "Even" } else { "Odd" }),
         ..Card::default()
     };
-    host.app.builder.renew_pool(CardIndex::build((0..3_000).map(card).collect()));
-    host.app.builder.away = Some(host.app.waker.clone());
-    host.app.builder.search_focused = true;
     let matched = |host: &Host| host.app.builder.results().1;
-    host.lay_out();
-    assert_eq!(matched(&host), 3_000);
-    host.dispatch(Input::Query("eve"));
-    host.dispatch(Input::Query("even"));
-    host.lay_out();
-    assert_eq!(matched(&host), 3_000, "what was found before stands while it is typed");
+    let typed = || {
+        let (dir, root) = root();
+        let (mut host, _said) = open(&root);
+        host.app.builder.renew_pool(CardIndex::build((0..3_000).map(card).collect()));
+        host.app.builder.away = Some(host.app.waker.clone());
+        host.app.builder.search_focused = true;
+        host.lay_out();
+        assert_eq!(matched(&host), 3_000);
+        host.dispatch(Input::Query("eve"));
+        host.dispatch(Input::Query("even"));
+        host.lay_out();
+        (matched(&host) == 3_000).then_some((dir, host))
+    };
+    // On a computer that stands still for a moment the search may be done before it is looked at: it is given more goes.
+    let found = (0..20).find_map(|_| typed());
+    let (_dir, mut host) = found.expect("what was found before stands while it is typed");
     let begun = std::time::Instant::now();
     while matched(&host) == 3_000 {
         assert!(begun.elapsed() < Duration::from_mins(1), "it is never searched");

@@ -1934,3 +1934,11 @@ decisions are at the top of each section, each with its date (UTC).
   - **The rest are looked for at once, not one a run.** Every piece of the pages' work begins in one place (`work.rs`, `Work::begin`), so all of it can be made late, or be over before whoever began it goes on, by one line that is never committed. The lead runs every
     test of the pages and the host with the second, Reviewer A with the first.
 - **29 December, 10:40 UTC. Kotlin's whole run on the line with the siding mends (d680e79903) is green**: the Android compile, `:neue` (1,824 tests, one skipped) and `:core`.
+- **29 December, 12:05 UTC. The lead's half of the hunt for tests that assume speed is through**: every test program of the pages and the host, and the pages' own unit tests, with each piece of work over (or a second and a half gone) before whoever began it goes on.
+  Fifteen tests fell. Six of them already ask again up to a set number of times and only fall where every try is held up, as the plant does. Nine are mended (`chessy_crew`, `duel_solve`, `goldfish`, `seminars`, `tools_crews`, `world_apps`, `faults`, the
+  microphone's turn in `record.rs`, and `duel_match` before): each waits for the thing itself or is given more goes, no bound is wider, and with a stall at every ninth start they pass. **In none of the fifteen is the app at fault.**
+- **29 December, 12:05 UTC. Reviewer C has read 1.3.9's Kotlin whole: not yet.** Three faults, each made by one of 1.3.9's own mends, each with a test that falls, none in a release: *Stop* from the phone ends the answer on the phone's own thread instead of the
+  window's (`RemoteDesk.kt`); a siding plan that is right is refused for good where a draft is judged before the cards are read, as after a restart (`heldTo`, `gateContext`); and units that wait for a connection that is out take a lane each, so four of them
+  hold a night still without a word (B1404's mend, `SwarmCampaigns.tick`). improve-a has the first two, hunt/ai the third, in both apps; somebody else reads each. Two sentences of the notes were not true and are put right. What the person taught is found only
+  by three words as they said them: LATER 69.
+- **29 December. The arm Mac's job of run 52502207651 got no machine** (cancelled by GitHub, no runner). It is asked for again once the run has ended.

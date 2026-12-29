@@ -10,7 +10,7 @@ In short:
 ## What Ai writes about your deck
 
 - **A siding plan is judged whole before it is saved.** Every card has to be in the part of the deck it comes from, as often as the plan says, and as many cards go in as out. When a plan is wrong, nothing is saved: Ai is told what is wrong and writes it again. Before, a plan with cards you don't have could be kept in the guide, and the usable half of a wrong one was saved over yours.
-- An entry about a matchup has to name cards that exist, and to say where it was read. "General knowledge" isn't a source.
+- An entry about a matchup has to say where it was read. "General knowledge" isn't a source. When it names something that isn't a card, Ai is told, and in Heavy Swarm it isn't kept.
 - When one entry of a Heavy Swarm draft is refused, the good ones beside it are kept. Before, the whole draft was lost.
 - Heavy Swarm's advisor is told what a draft is and gets your decklist with it. Before, it was told that every draft was a line tried on the engine.
 - **An entry is only as sure as Ai says it is.** Where Ai doesn't say, it is marked as inferred. It counts as your own word only when you said it in that conversation. Entries from before stay as they are.

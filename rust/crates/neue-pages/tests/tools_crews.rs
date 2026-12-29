@@ -1758,7 +1758,8 @@ fn dealt() -> Under {
 #[test]
 fn a_line_is_played_on_its_own_duel_alone() {
     let mut u = dealt();
-    let line = object(r#"{"ops":["draw","draw","draw"],"pace_ms":60}"#);
+    // Between two steps there is time to begin another, on a computer that stands still for a moment too.
+    let line = object(r#"{"ops":["draw","draw","draw"],"pace_ms":2000}"#);
     let made = ToolUse { id: "a".into(), name: "duel_act".into(), input: line, extra: None, extra_from: String::new() };
     let waiting = u.host(|h| h.calls()).ask(made, Caller::default);
     let hand = |u: &Under| {
