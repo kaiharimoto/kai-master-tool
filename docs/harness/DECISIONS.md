@@ -1914,4 +1914,14 @@ decisions are at the top of each section, each with its date (UTC).
 - **29 December, 06:40 UTC. For 1.3.9:** Kotlin's two whole suites were run on the first joined tree: 1,822 tests of `:neue`, three red, and all of `:core` green. One red was a real fault, if a small one (B1407: a swarm's unit that only starts as Ai is
   turned off and on again works on); two were the join's (a siding plan of a test that its deck cannot make, and a recording to be made anew), and are improve-a's to mend with B1391 to B1394. Jackson goes to 2.21.10 and not 2.21.7, on critic A's
   word: five faults more. Android's emulator is asked before the release.
-
+- **29 December, 09:20 UTC. The release's Rust run (52465565062) fell on Linux by one test, again the test's own fault.** A session of Shootout is dealt by the clock, and the 18 tests of `shootout_asks.rs` shared one clock, so what each was dealt hung on
+  which of them read it first. Over 75 starting moments one deal leaves six hands with none that Ai may judge alone, and the test asks for one in six, twice: it falls about once in 38 runs. Each test has a clock of its own now (960a33878f, d20380d1bd on the
+  release's own tree); its deals are the same every time, and a bar not read again and a switch passed over are both still caught.
+  - Every other step on Linux was green, the first time they were asked beside a red *Test*; the arm Mac was green whole, and *Test* on Windows too. The Intel Mac and Windows' later steps are let go on to their end before the next run, as they had not
+    been asked on this tree.
+  - **Repeating a test some tens of times seldom shows such chance.** Reviewer B looks for every other test whose deal hangs on the real time or on something shared, and runs it over hundreds of seeds at once.
+- **29 December, 09:20 UTC. B1391 to B1394 are joined**, with critic A's yes to all six commits: it put 122 cases of its own through both apps, and they answer alike in each. Two decisions of improve-a's stand, critic A agreeing: "first principles" and a
+  date is a source, since that way of working reads the opponent's own cards; and a deck that is not legal gets no siding plan until it is mended, with the reason said. Two small holes are being closed for 1.3.9 (an invented card after "side out" and a number;
+  a date with its hour joined by a T); other wordings that pass are LATER 68: "-3 X +1 Y", "Cut 3 X for 1 Y", "Bring in 5 Y", a table, "On the play, out: 3 X", "Going first, out 3 X" without a colon; as sources "common sense", "inferred", "AI analysis",
+  "widely known", "general knowledge #3"; refused though true, with the form told: "watch out: X", "ways out: 1 X".
+- **29 December. Jackson 2.21.10 stands for 1.3.9**: android-smoke 52477460672 is green on the phone and the tablet, and `AnthropicOnADeviceTest` read a whole answer there through Anthropic's own library (critic A's condition).
