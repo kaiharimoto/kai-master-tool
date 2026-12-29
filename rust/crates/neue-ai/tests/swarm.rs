@@ -1032,6 +1032,29 @@ fn a_draft_is_judged_once_the_cards_are_read() {
     assert!(said.starts_with("Kept by the advisor: line-"), "{said}");
 }
 
+/// A campaign taken up before the cards are read does nothing by them: no cycle, no rating, and no check begun again at every
+/// step on a computer that never gets them. It goes on by itself once they are there.
+#[test]
+fn a_campaign_waits_for_the_cards() {
+    let bed = studies("deck-dawn", |n, against| another(n, against));
+    let read_them = std::mem::take(&mut *held(&bed.desk.cards));
+    bed.brains.book("deck-dawn", vec![Play { check: None, ..a_line("line-1") }]);
+    *held(&bed.desk.refuses) = Some("The app is still reading its cards".into());
+    let steps = Arc::new(AtomicUsize::new(0));
+    let seen = steps.clone();
+    bed.paced(move || {
+        seen.fetch_add(1, Ordering::SeqCst);
+        TICK_MS
+    });
+    let c = bed.swarms.start(("deck-dawn", "", "Lanterns"), None, None).expect("started");
+    comes("it looked often", || steps.load(Ordering::SeqCst) >= 20);
+    let kinds: Vec<String> = bed.swarms.log(&c.id).into_iter().map(|e| e.kind).collect();
+    assert_eq!(kinds, [kinds::MADE], "after 20 steps");
+    *held(&bed.desk.refuses) = None;
+    *held(&bed.desk.cards) = read_them;
+    comes("it goes on", || bed.said(&c, kinds::UNIT_ENDED) > 0);
+}
+
 /// A line's Keep is proved on the stored entry: not proved it is out again and refused; not run, it waits with its decision, and
 /// lands without another word of the advisor's.
 #[test]
