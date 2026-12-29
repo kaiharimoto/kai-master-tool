@@ -104,9 +104,18 @@ pub struct Ended {
     pub failed: bool,
 }
 
-/// `CrewCarryOn.next(parts, plan, …, changes, memo)`: what follows a root's answer.
+/// `CrewCarryOn.next(parts, plan, …, changes, memo, writes, timed)`: what follows a root's answer. `writes`: whether the crew may write at
+/// all; one that only looks has done what it marks done. `timed`: whether it has a budget to use; a lesson's own crew has none, and
+/// is over with its answer.
 #[must_use]
-pub fn next(parts: &[String], plan: &[String], ended: Ended, changes: i64, memo: Memo) -> Next {
+pub fn next(
+    parts: &[String],
+    plan: &[String],
+    ended: Ended,
+    changes: i64,
+    memo: Memo,
+    (writes, timed): (bool, bool),
+) -> Next {
     let end = |reason: &str| Next::End { why: None, reason: reason.to_string() };
     let short = |why: String| Next::End { why: Some(why.clone()), reason: why };
     if ended.stopped {
@@ -119,7 +128,8 @@ pub fn next(parts: &[String], plan: &[String], ended: Ended, changes: i64, memo:
         return end(SPENT);
     }
     let still = open(parts, plan);
-    if !ended.out_of_steps && still.is_empty() {
+    let planned = plan.iter().any(|item| !body(item).is_empty());
+    if !ended.out_of_steps && still.is_empty() && (!timed || planned && (changes > 0 || !writes)) {
         return end(DONE);
     }
     // A strict rise over the last cue: an undo and a write back again are no change.
@@ -135,6 +145,12 @@ pub fn next(parts: &[String], plan: &[String], ended: Ended, changes: i64, memo:
     let words = if ended.out_of_steps {
         let open = if still.is_empty() { String::new() } else { format!(" Still open: {todo}.") };
         format!("You ran out of rounds mid-work and the swarm's budget is not spent: carry on where you were.{open}")
+    } else if still.is_empty() && !planned {
+        "You have no plan, and the swarm's budget is not spent: set out what there is to do with todo_write, carry on, and mark each item [x] once it is done."
+            .to_string()
+    } else if still.is_empty() {
+        "Your plan is marked done, and nothing was written. Write what was found where it belongs, or set out what is still to do with todo_write, and carry on."
+            .to_string()
     } else {
         format!(
             "Not done yet \u{2014} still open: {todo}. Carry on, and mark each part [x] in your plan (todo_write), in its own words, once it is done."

@@ -570,7 +570,10 @@ fn a_phone_is_shown_the_desk_as_it_is() {
     assert_eq!(sched.schedule, Some(nightly));
     assert_eq!((feed.deck.as_str(), feed.deck_name.as_str(), feed.door.as_str()), ("", "", ""));
     let minutes = |feed: &RemoteFeed| feed.profiles.iter().map(|p| (p.name.clone(), p.minutes)).collect::<Vec<_>>();
-    assert_eq!(minutes(&feed), ["look-only", "study", "free-hand", "overnight"].map(|n| (n.to_string(), 30)));
+    assert_eq!(
+        minutes(&feed),
+        [("look-only", 30), ("study", 30), ("free-hand", 30), ("overnight", 480)].map(|(n, m)| (n.to_string(), m))
+    );
 
     // What the person last gave each preset here, by the clock alone.
     let ran = |name: &str, budget: RunBudget| RunProfile { budget, ..run_profile::preset(name, "ask", None, None) };

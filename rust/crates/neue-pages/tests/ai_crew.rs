@@ -103,6 +103,13 @@ fn each_preset_says_what_it_may_do() {
     w.click("ai:start:preset:3");
     assert!(w.mentions("Runs unattended for hours."));
     assert!(w.mentions("to the end of its minutes without asking you") && !w.mentions("you are asked once"));
+    // It begins on a night's time and not on the others' half hour, unless the person typed another (B1399).
+    assert!(w.says("480"), "{:?}", w.said());
+    w.click("ai:start:preset:0");
+    assert!(w.says("30"), "{:?}", w.said());
+    write(&mut w, "ai:start:minutes", "5");
+    w.click("ai:start:preset:3");
+    assert!(w.says("305"), "{:?}", w.said());
     w.click("ai:start:kind:2");
     assert_eq!(w.why_not(WHY).as_deref(), Some("Overnight runs to a time you set: choose minutes."));
 }

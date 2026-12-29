@@ -11,10 +11,10 @@ use neue_core::ai::ai_tools;
 use neue_core::ai::chat::{AiSession, ChatTurn, Role};
 use neue_core::ai::crew::crew_carry_on::{self as core, Ended, Memo, Next};
 use neue_core::ai::crew::crew_review::{KEPT, UNDONE};
-use neue_core::ai::crew::run_profile::RunProfile;
+use neue_core::ai::crew::run_profile::{NONE, RunProfile};
 use neue_core::ai::crew::schedules;
 use neue_core::ai::operator_words;
-use neue_core::ai::tool_tiers::{self, ToolTier};
+use neue_core::ai::tool_tiers::{self, OFF, ToolTier};
 use neue_core::kotlin;
 
 use super::running::{Crews, Panel, held, kind};
@@ -108,7 +108,8 @@ impl Crews {
         if !how.failed && app.panel_is(conversation) == Panel::Elsewhere {
             return Some("its conversation was no longer the one in the panel".to_string());
         }
-        let parts = self.profile_of(conversation).map(|profile| profile.sanitised().parts).unwrap_or_default();
+        let profile = self.profile_of(conversation).map(|profile| profile.sanitised()).unwrap_or_default();
+        let may = (profile.tiers.write != OFF, profile.budget.kind != NONE);
         let ended = Ended {
             out_of_steps: how.out_of_steps,
             budget_left: !crew.is_over() && crew.limited().is_none(),
@@ -135,7 +136,7 @@ impl Crews {
             return unbegun.then(|| core::FAILED.to_string());
         }
         let memo = held(&self.0.memos).get(conversation).copied().unwrap_or_default();
-        match core::next(&parts, &app.plan(conversation), ended, self.work_done(session), memo) {
+        match core::next(&profile.parts, &app.plan(conversation), ended, self.work_done(session), memo, may) {
             // Done, or given up on: what the person wrote meanwhile is still this run's to answer, and at that answer's end it is asked
             // again, by the same count of cues (B1302).
             Next::End { why, reason } if how.waits && (why.is_some() || reason == core::DONE) => {
