@@ -578,9 +578,9 @@ fn another(id: &str) -> DuelHeader {
 fn another_duel_gets_nothing_of_an_answer_to_the_last() {
     for how in ["new", "what if", "restored"] {
         let (let_go, reached) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(false)));
-        let (held, reaches) = (let_go.clone(), reached.clone());
+        let (held, there) = (let_go.clone(), reached.clone());
         let (mut room, asked) = table(move |body| {
-            reaches.store(true, Ordering::Release);
+            there.store(true, Ordering::Release);
             let since = Instant::now();
             while !held.load(Ordering::Acquire) && since.elapsed() < Duration::from_secs(20) {
                 thread::sleep(Duration::from_millis(5));
