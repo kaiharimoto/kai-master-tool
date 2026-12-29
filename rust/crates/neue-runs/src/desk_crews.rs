@@ -44,7 +44,7 @@ impl CrewRuns for AtDesk {
     }
 
     fn stop(&self, conversation: &str) {
-        self.0.stops(conversation);
+        self.0.crews().stop(conversation);
     }
 
     fn restore(&self, conversation: &str) {

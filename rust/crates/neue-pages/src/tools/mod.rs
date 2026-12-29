@@ -77,7 +77,6 @@ use neue_core::ai::chat::{Activity, AiSession, ChatTurn, Image, ToolResult, Tool
 use neue_core::ai::crew::knowledge_reach::KnowledgeReach;
 use neue_core::ai::crew::{assumptions, crew_log};
 use neue_core::ai::memory::memory_scope::MemoryScope;
-use neue_core::duel::log::SeatSetup;
 use neue_core::json::{Element, Object, to_text};
 use neue_core::stored::generated::{AiConnection, AiPrefs};
 
@@ -583,13 +582,13 @@ impl Calls {
     /// ends the wait.
     pub(crate) fn studied(
         &self,
-        dealt: &SeatSetup,
+        deck: &str,
         tool: &str,
         input: &Object,
         until: impl FnOnce(Ends) -> Box<dyn std::any::Any>,
     ) -> Option<String> {
-        let (dealt, tool, input) = (dealt.clone(), tool.to_string(), input.clone());
-        let said = self.window(move |_, app| learn::of_a_seat(app, &dealt, &tool, &input).unwrap_or_default(), until);
+        let (deck, tool, input) = (deck.to_string(), tool.to_string(), input.clone());
+        let said = self.window(move |_, app| learn::of_a_seat(app, &deck, &tool, &input).unwrap_or_default(), until);
         (!said.is_empty()).then_some(said)
     }
 

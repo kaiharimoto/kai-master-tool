@@ -377,7 +377,6 @@ fn last_of(body: &str) -> &str {
 }
 
 /// A swarm of two parts, its root answering what is sent last by `says`; one it says nothing to marks both done as it is cued.
-/// It may only look, so it is over once both are marked done (B1399).
 fn parts(says: impl Fn(&str) -> Option<Says> + Send + Sync + 'static) -> (Room, String) {
     let (mut room, _) = Room::new(move |body| {
         let last = last_of(body);
@@ -393,7 +392,7 @@ fn parts(says: impl Fn(&str) -> Option<Says> + Send + Sync + 'static) -> (Room, 
     });
     let profile = RunProfile {
         parts: vec!["Part one".into(), "Part two".into()],
-        ..run_profile::preset(run_profile::LOOK_ONLY, "ask", None, None)
+        ..run_profile::preset(FREE_HAND, "ask", None, None)
     };
     let runs = room.runs.clone();
     let start = begun(move || runs.starts("Write the two parts.", &profile, operator_words::BY));

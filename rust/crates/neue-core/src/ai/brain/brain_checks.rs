@@ -6,13 +6,10 @@
 
 use crate::ai::evidence::evidence::{LINE_REACH, Source};
 use crate::ai::memory::ai_memory;
-use crate::ai::playbook::playbook::{Play, Playbook, line_print};
 use crate::ai::{double_to_int, first_max, round_to_int};
 use crate::kotlin;
 use crate::kotlinx::{self, Config};
 use crate::kotlinx_class;
-
-use super::brain_items::BrainState;
 
 kotlinx_class! {
     /// `BrainCheck`.
@@ -93,20 +90,6 @@ pub fn standing<'a>(list: &'a [BrainCheck], item: &str, print: &str, prints: &[S
         c.item == item && c.print == print && here
     };
     first_max(list.iter().filter(stands), |c| c.at)
-}
-
-/// `BrainChecks.unrefuted(book, list, prints)`: the playbook as Ai plays from it: without the entries a check contradicts on the
-/// deck as it is (no prints: on any). A check on another version of the deck, or of other words, says nothing of the entry as
-/// it stands.
-#[must_use]
-pub fn unrefuted(book: &Playbook, list: &[BrainCheck], prints: &[String]) -> Playbook {
-    let refuted = |p: &Play| {
-        let found = standing(list, &format!("p:{}", p.id), &line_print(p), prints);
-        found.is_some_and(|c| c.state == BrainState::Contradicted.word())
-    };
-    let mut left = book.clone();
-    left.entries.retain(|p| !refuted(p));
-    left
 }
 
 /// `BrainChecks.sources(list, deck)`: the lines' measured rates as sources a guide write is judged against, on the deck

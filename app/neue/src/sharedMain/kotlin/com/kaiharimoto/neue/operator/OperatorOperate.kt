@@ -384,7 +384,7 @@ class OperatorOperate(
                 val c = ToolArgs.string(input, "conversation") ?: return Operated("stop needs a conversation.", true)
                 onMain {
                     if (!ai.crews.has(c)) return@onMain Operated("No crew $c is open in the app: nothing to stop.", true)
-                    ai.stopCrew(c)
+                    ai.crews.stop(c)
                     Operated("Stopping crew $c.")
                 }
             }

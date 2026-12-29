@@ -132,7 +132,7 @@ impl FakeDesk {
         let lines: Vec<String> = entries.iter().map(|e| crew_log::line(e).expect("a line") + "\n").collect();
         self.write("ai/crews/c1/log-1000.jsonl", lines.concat());
         self.write("ai/crews/c1/t2/session.json", "{}");
-        self.write("ai/swarm/camp1/campaign.json", r#"{"id":"camp1","name":"Overnight","deck":"d1"}"#);
+        self.write("ai/swarm/camp1/campaign.json", r#"{"id":"camp1","name":"Overnight","deck":"d1","state":"paused"}"#);
         self.write("ai/swarm/camp1/journal.jsonl", "{\"at\":1,\"text\":\"Paused: the connection refused its key\"}\n");
         self.write(
             "ai/courses/study1/course.json",

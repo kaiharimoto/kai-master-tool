@@ -172,53 +172,6 @@ fn book(w: &Window) -> Playbook {
 
 const CARD: &str = r#""kind":"card","title":"Made-up Lantern","body":"It starts the turn, and it is the card to keep safe.","cards":["Made-up Lantern"],"source":"the person""#;
 
-/// How sure an entry is and whose word it is, as far as code can tell (B1398): one given with no confidence was kept as stated, and
-/// "the person" was a source wherever Ai wrote it.
-#[test]
-fn an_entry_is_as_sure_as_was_said_and_the_persons_only_in_their_words() {
-    let mut w = learning("I never go first with it. Keep one Made-up Lantern back!");
-    let entry = |title: &str, more: &str| {
-        format!(
-            r#"{{"op":"add","entry":{{"kind":"principle","title":"{title}","body":"Ai's own words on how it is played."{more}}}}}"#
-        )
-    };
-    let source = |note: &str| {
-        format!(r#","confidence":"stated","sources":[{{"ref":"the person, 2026-12-28","note":"{note}"}}]"#)
-    };
-    let said = asked(&mut w, "playbook_write", &entry("Unsaid", r#","source":"first principles""#));
-    assert!(said.content.contains("no confidence given: kept as inferred"), "{}", said.content);
-    assert!(
-        !asked(&mut w, "playbook_write", &entry("Theirs", &source("keep one made-up lantern back")))
-            .content
-            .contains("account")
-    );
-    let said = asked(&mut w, "playbook_write", &entry("Ours", &source("they like to hold one")));
-    assert!(said.content.contains("is kept as your account of them, inferred"), "{}", said.content);
-    let kept: Vec<_> =
-        book(&w).entries.iter().map(|e| (e.title.clone(), e.confidence.word(), e.sources[0].ref_.clone())).collect();
-    let is = |title: &str, sure: &'static str, from: &str| (title.to_string(), sure, from.to_string());
-    assert_eq!(
-        kept,
-        [
-            is("Unsaid", "inferred", "first principles"),
-            is("Theirs", "stated", "the person, 2026-12-28"),
-            is("Ours", "inferred", "Ai's account of the person, 2026-12-28"),
-        ]
-    );
-    // An entry changed keeps the source it had, and asks for no word on how sure it is.
-    let id = book(&w).entries[1].id.clone();
-    let said = asked(
-        &mut w,
-        "playbook_write",
-        &format!(r#"{{"op":"update","id":"{id}","entry":{{"why":"It pays.","source":"The person, 2026-12-28"}}}}"#),
-    );
-    assert!(
-        !said.is_error && !said.content.contains("account") && !said.content.contains("no confidence"),
-        "{}",
-        said.content
-    );
-}
-
 #[test]
 fn an_entry_is_written_read_changed_and_taken_out() {
     let mut w = learning("The Lantern opens 40% of my hands.");

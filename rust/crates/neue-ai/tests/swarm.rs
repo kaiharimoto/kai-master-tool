@@ -1545,16 +1545,10 @@ fn a_campaign_ends_with_its_deck() {
     let hand = Draft { state: AWAITING_KEEPER.into(), ..adding(&by_hand, &principle("principle-1")) };
     assert_eq!(hand.deck, "deck-gone");
     bed.put(&hand);
-    // What waits of the other deck, and what was kept of this one, are as they were.
-    let waits = Draft { state: AWAITING_KEEPER.into(), ..adding(&other, &principle("principle-2")) };
-    let kept = Draft { id: "kept".into(), unit: "kept".into(), state: KEPT.into(), ..hand.clone() };
-    bed.put(&waits);
-    bed.put(&kept);
     bed.swarms.deck_gone("deck-gone");
     assert_eq!(bed.swarms.view(&its.id).state, STOPPED);
     assert!(bed.swarms.log(&its.id).iter().any(|e| e.kind == kinds::STOPPED && e.why == campaigns::DECK_GONE));
     assert_eq!(bed.state(&hand), UNDONE);
-    assert_eq!((bed.state(&waits), bed.state(&kept)), (AWAITING_KEEPER.into(), KEPT.into()));
     assert_ne!(bed.swarms.view(&other.id).state, STOPPED);
     until("nothing is at work", || bed.swarms.is_over() && bed.room.crews.all_working().is_empty());
     let began = working.load(Ordering::SeqCst);
@@ -1570,44 +1564,6 @@ fn a_campaign_ends_with_its_deck() {
     let back = Draft { id: "back".into(), unit: "back".into(), ..late };
     bed.put(&back);
     assert!(!bed.judge(&back).starts_with("The deck was deleted"));
-}
-
-/// One stopped, or its deck deleted, ends its own unit and no other's: what the other had done would be paid for twice.
-#[test]
-fn a_campaign_stopped_leaves_the_others_at_their_work() {
-    for gone in [false, true] {
-        let bed = bed();
-        bed.inside();
-        bed.room.mind(|_, request, stop| {
-            if request.tools.iter().any(|t| t.name == plan_admit::TOOL) {
-                return vec![answers("Nothing.")];
-            }
-            let _ = stop.wait(Duration::from_secs(20));
-            Vec::new()
-        });
-        let begun = ["deck-one", "deck-two"].map(|deck| {
-            bed.brains.book(deck, Vec::new());
-            bed.swarms.start((deck, "", deck), None, None).expect("started")
-        });
-        // The crews of a campaign's units that are at work.
-        let at_work = |c: &Campaign| -> Vec<String> {
-            let working = bed.room.crews.all_working();
-            let units = bed.swarms.view(&c.id);
-            units.running().map(|u| u.crew.clone()).filter(|crew| working.contains(crew)).collect()
-        };
-        until("both at work", || begun.iter().all(|c| !at_work(c).is_empty()));
-        let [its, others] = begun.each_ref().map(at_work);
-        if gone {
-            bed.swarms.deck_gone("deck-one");
-        } else {
-            bed.swarms.stop(&begun[0].id).expect("written");
-        }
-        until("its unit ends", || !bed.room.crews.all_working().iter().any(|crew| its.contains(crew)));
-        thread::sleep(Duration::from_millis(150));
-        let working = bed.room.crews.all_working();
-        assert!(others.iter().all(|crew| working.contains(crew)), "gone: {gone}: {others:?} of {working:?}");
-        bed.swarms.stop(&begun[1].id).expect("written");
-    }
 }
 
 /// Cut off at every line of its log and opened again: what was at work is queued again once, what it spent is said as lost, and
@@ -1954,53 +1910,6 @@ fn a_campaign_with_nineteen_drafts_held_works_on() {
     thread::sleep(Duration::from_millis(150));
     assert_eq!((asked.load(Ordering::SeqCst), bed.review(&c), held(&bed.desk.told).len()), (0, String::new(), 0));
     assert_eq!(bed.said(&c, kinds::REVIEW_WAITS), 0);
-}
-
-/// As many drafts as the campaign lets wait for its advisor, and no unit that would write another is begun, or each night would pay for
-/// what nobody reads; nor while the deck's exam is sat, which reads what it would write.
-#[test]
-fn a_campaign_writes_nothing_more_past_its_advisors_backlog_or_during_a_sitting() {
-    for (waiting, sat, writes) in [(3, false, false), (2, false, true), (0, true, false), (0, false, true)] {
-        let bed = bed();
-        let c = Campaign { keep_backlog: 3, ..bed.campaign("deck-backlog") };
-        bed.keep(&c);
-        bed.brains.book(&c.deck, Vec::new());
-        for n in 1..=waiting {
-            let id = format!("d{n}");
-            // Its advisor answered nobody a moment ago, and is asked again in a while.
-            let of = adding(&c, &principle(&format!("principle-{n}")));
-            let (state, wait_for, waited_at) = (AWAITING_KEEPER.into(), "connection".into(), 1_000_000);
-            bed.put(&Draft { id, state, wait_for, waited_at, ..of });
-        }
-        bed.log(
-            &c.id,
-            &CampaignEntry {
-                unit: "u-before".into(),
-                unit_kind: STUDY_LINE.into(),
-                part: "lines".into(),
-                draft: "u-before".into(),
-                ..line(2, 2, kinds::UNIT_QUEUED)
-            },
-        );
-        *held(&bed.desk.sitting) = sat.then(|| c.deck.clone());
-        let asked: Arc<AtomicUsize> = Arc::default();
-        let count = asked.clone();
-        bed.room.mind(move |_, request, _| {
-            let read = [keeper_verdict::TOOL, plan_admit::TOOL];
-            if !request.tools.iter().any(|t| read.contains(&t.name.as_str())) {
-                count.fetch_add(1, Ordering::SeqCst);
-            }
-            vec![answers("Nothing.")]
-        });
-        bed.swarms.restore();
-        if writes {
-            until("a unit's model asked", || asked.load(Ordering::SeqCst) > 0);
-        } else {
-            thread::sleep(Duration::from_millis(500));
-            assert_eq!(asked.load(Ordering::SeqCst), 0, "{waiting} wait, sat: {sat}");
-        }
-        bed.swarms.stop(&c.id).expect("written");
-    }
 }
 
 /// When the nights below begin.
@@ -2509,8 +2418,6 @@ impl Begins for Window {
         held(&self.0).push(format!("{brief}|{}", profile.name));
         Err("Ai answers now: start it once the answer is in.".to_string())
     }
-
-    fn stops(&self, _: &str) {}
 }
 
 /// A paired phone reaches the desk's own runs: the crews at work, their questions, a start refused in words, and Heavy Swarm only

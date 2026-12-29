@@ -14,7 +14,6 @@ use neue_core::ai::chat::{
     Activity, AiSession, ChatTurn, DECK_MODES, Image, MODE_CHAT, MODE_DUEL, MODE_EFFECTS, MODE_MATCH, MODE_PRESENT,
     MODE_PROFILE, MODE_REFACTOR, MODE_RESTYLE, MODE_RUBRIC, MODE_WORLD, MODE_WRITE, Role, ToolUse,
 };
-use neue_core::ai::check::fact_check::{self, Check};
 use neue_core::ai::chessy::chessy::SlashCommand;
 use neue_core::ai::crew::knowledge_reach::KnowledgeReach;
 use neue_core::ai::crew::schedules;
@@ -29,7 +28,7 @@ use neue_core::duel::ai::cue;
 use neue_core::duel::effects::fx_asks::FxAsked;
 use neue_core::json::Element;
 use neue_core::kotlin;
-use neue_core::stored::generated::{AiConnection, AiPrefs};
+use neue_core::stored::generated::AiConnection;
 use neue_store::secrets::Secrets;
 
 use super::cards::Names;
@@ -201,9 +200,6 @@ pub(super) type Heights = RefCell<(i32, HashMap<u64, i32>)>;
 /// A conversation, when it changed, whether a sync was under way and when the last one ended.
 pub(super) type LastWritten = (String, i64, bool, Option<i64>);
 
-/// The answers nothing checked, and what they were read from: the turns' own count and whether a run is on.
-type Unchecked = ((u64, bool), Rc<Vec<Check>>);
-
 /// Ai's panel.
 #[derive(Default)]
 #[allow(clippy::struct_excessive_bools)] // What is open and what is under way, each read alone.
@@ -270,8 +266,6 @@ pub struct AiState {
     pub(super) since: HashMap<String, String>,
     /// The tokens the conversation is, counted once for as many turns as it has.
     counted: Cell<Option<(usize, i64)>>,
-    /// The answers nothing checked ([`AiState::not_checked`]), and what they were read from.
-    unchecked: RefCell<Option<Unchecked>>,
     run: Option<Box<dyn Run>>,
     /// Ai's own computer, which asks here and shows what is said.
     pub(super) in_world: InWorld,
@@ -421,26 +415,6 @@ impl AiState {
     /// The model the provider last said answered.
     pub fn answered_by(&self) -> Option<&str> {
         self.served.as_ref().map(|(_, _, served)| served.as_str())
-    }
-
-    /// `checksShown(session)`, less the checks that were made: the word that no check was, under each answer of a plan's command-line
-    /// app that would have had one (B1397). The switch says on, so an answer nothing checked is never left to look like one that
-    /// was.
-    pub(crate) fn not_checked(&self, prefs: &AiPrefs) -> Rc<Vec<Check>> {
-        let Some(session) = self.session.as_ref().filter(|_| prefs.fact_check) else { return Rc::default() };
-        let table = session.mode == MODE_DUEL;
-        let on = prefs.connections.iter().find(|c| Some(&c.id) == session.connection.as_ref());
-        if session.mode != MODE_CHAT && !table || !on.is_some_and(super::context::runs_as_cli) {
-            return Rc::default();
-        }
-        let of = (self.told_at, self.running());
-        let mut kept = self.unchecked.borrow_mut();
-        if let Some((_, all)) = kept.as_ref().filter(|(was, _)| *was == of) {
-            return all.clone();
-        }
-        let all = Rc::new(fact_check::not_run(&session.turns, &session.checks, self.running(), table));
-        *kept = Some((of, all.clone()));
-        all
     }
 
     /// The proposals at these rows as they stand now.

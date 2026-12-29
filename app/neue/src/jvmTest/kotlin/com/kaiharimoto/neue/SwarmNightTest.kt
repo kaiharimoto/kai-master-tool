@@ -141,25 +141,6 @@ class SwarmNightTest {
         }
     }
 
-    /**
-     * A unit goes on where it was not refused yet, though the one that refused it answers for others again (B1404). With no other left,
-     * its connection removed meanwhile, it is offered again and the campaign paused: it never waits for one that will not come.
-     */
-    @Test
-    fun aUnitIsNotOfferedAgainToTheOneThatRefusedIt() = runBlocking {
-        for (left in listOf(true, false)) Bed(second = true, planned = true, status = 404).use { b ->
-            b.line(2, CampaignKinds.UNIT_QUEUED, "u1")
-            b.line(3, CampaignKinds.UNIT_BEGAN, "u1")
-            b.h.swarm.campaigns.append(b.c.id) { CampaignEntry(4, 4, CampaignKinds.HANDOVER, unit = "u1", connection = "m", why = Failover.Out.REFUSED.words + ": HTTP 404") }
-            b.line(5, CampaignKinds.REQUEUED, "u1")
-            if (!left) b.h.neue.update { p -> p.copy(ai = p.ai.copy(connections = p.ai.connections.filter { it.id != "n" })) }
-            b.step()
-            val began = b.log.filter { it.n > 5 && it.kind == CampaignKinds.UNIT_BEGAN && it.unit == "u1" }.map { it.connection }.toSet()
-            assertEquals(setOf(if (left) "n" else "m"), began, b.log.toString())
-            assertEquals(if (left) Campaign.RUNNING else Campaign.PAUSED, b.h.swarm.campaigns.view(b.c.id).state, b.log.toString())
-        }
-    }
-
     @Test
     fun pausedWhileThePlannerIsAskedItBeginsNothing() = runBlocking {
         Bed(asks = { it.h.swarm.campaigns.pause(it.c.id) }).use { b ->

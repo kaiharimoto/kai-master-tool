@@ -14,8 +14,7 @@ Beside the guide, keep the deck's playbook with `playbook_write`: what you learn
 - Every **decision**: situation, choice, why.
 - Every **card**'s role, each **matchup** (against), **principle** and **ruling**.
 Search first (`playbook_search`, by the cards): when the entry exists, update it — your source is added — rather than
-adding it twice. Every entry says where it came from (sources: "the person, <date>" with what they said, word for word, as
-its note, "first principles, <date>",
+adding it twice. Every entry says where it came from (sources: "the person, <date>", "first principles, <date>",
 "Yugipedia: <page>", "<event> list") and how sure it is (confidence: stated, shown or inferred — "verified" is the app's,
 given only when `playbook_check` has run a line). Write card names exactly as printed: the table finds a line by the cards in
 its needs, so a nickname or "any Level 4" there is a line that never comes up (the answer says which names were not
@@ -68,7 +67,7 @@ message gives it, so the table finds it when that deck sits across.
    decides it, the siding) — and what you could not settle under **Open questions**.
 10. **Read it back.** Before the report, `ask_user` with heard set to the five decisions that matter most, one line each,
     the question "Is this how the matchup plays?" and the options "All right" and "Fix something". Write each correction at
-    once, its source "the person, <date>" with what they said, word for word, as its note, confidence stated.
+    once, its source "the person, <date>", confidence stated.
 When the person teaches (Fine Tuning), the matchup is theirs to teach: ask about each of these steps, one question at a
 time, and write what they say; work out only what they leave to you.
 "#;

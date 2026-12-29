@@ -5,7 +5,6 @@ use neue_core::ai::chat::{Part, Role};
 use neue_core::ai::check::fact_check::{self, Check, Claim};
 use neue_core::duel::ai::secrets::Redacted;
 use neue_core::kotlin;
-use neue_core::stored::generated::AiPrefs;
 use neue_kit::kit::Kit;
 use neue_kit::layout::Node;
 
@@ -37,14 +36,8 @@ const PAST: usize = 1 << 24;
 pub(super) const LOG: &str = "log:";
 
 /// `aiLines`: what the conversation says, each with when.
-pub(crate) fn lines(
-    ai: &AiState,
-    prefs: &AiPrefs,
-    thinking: bool,
-    redact: &dyn Fn(&str) -> Redacted,
-) -> Vec<(i64, Said)> {
+pub(crate) fn lines(ai: &AiState, thinking: bool, redact: &dyn Fn(&str) -> Redacted) -> Vec<(i64, Said)> {
     let Some(session) = ai.session() else { return Vec::new() };
-    let unchecked = ai.not_checked(prefs);
     let mut out = Vec::new();
     for (i, turn) in session.turns.iter().enumerate() {
         let mut say = |said: Said| out.push((turn.at, said));
@@ -87,10 +80,8 @@ pub(crate) fn lines(
         if shown.changed() && thinking {
             say(Said::Thought { text: format!("Private \u{2014} as written: {text}"), live: false });
         }
-        say(Said::Reply(Reply::new(shown.text, None, i)));
-        if let Some(check) =
-            session.checks.iter().rev().chain(unchecked.iter()).find(|c| usize::try_from(c.turn) == Ok(i))
-        {
+        say(Said::Reply(Reply::new(shown.text, None)));
+        if let Some(check) = session.checks.iter().rev().find(|c| usize::try_from(c.turn) == Ok(i)) {
             let put = |claim: &Claim| Claim {
                 claim: redact(&claim.claim).text,
                 correction: redact(&claim.correction).text,
@@ -117,7 +108,7 @@ pub(crate) fn arriving(ai: &AiState, thinking: bool, redact: &dyn Fn(&str) -> St
         }));
     }
     if !live.written.is_empty() {
-        out.push(Said::Reply(Reply::new(redact(&live.written), None, usize::MAX)));
+        out.push(Said::Reply(Reply::new(redact(&live.written), None)));
     }
     out
 }

@@ -5,7 +5,7 @@ use std::cell::OnceCell;
 use std::rc::Rc;
 
 use neue_core::ai::chat::{AiSession, Image, Part, Role};
-use neue_core::ai::check::fact_check::{self, Check};
+use neue_core::ai::check::fact_check::{Check, Claim, OPINION, Verdict};
 use neue_core::ai::crew::{crew_carry_on, schedules};
 use neue_core::ai::operator_words;
 use neue_core::ai::proposals::proposals::{self, Proposal};
@@ -32,15 +32,13 @@ pub struct Reply {
     pub text: String,
     /// What the check of it found.
     pub check: Option<Check>,
-    /// Its place among the conversation's turns.
-    pub turn: usize,
     blocks: OnceCell<Rc<Vec<Block>>>,
     named: OnceCell<Rc<Vec<String>>>,
 }
 
 impl Reply {
-    pub(super) fn new(text: String, check: Option<Check>, turn: usize) -> Self {
-        Reply { text, check, turn, blocks: OnceCell::new(), named: OnceCell::new() }
+    pub(super) fn new(text: String, check: Option<Check>) -> Self {
+        Reply { text, check, blocks: OnceCell::new(), named: OnceCell::new() }
     }
 
     /// Its blocks, read the first time it is drawn.
@@ -151,7 +149,7 @@ pub fn rows(session: &AiSession) -> Vec<Entry> {
             }
             if !kotlin::is_blank(&text) {
                 let check = session.checks.iter().rev().find(|c| usize::try_from(c.turn) == Ok(i)).cloned();
-                out.push(Entry::Reply(Reply::new(text, check, i)));
+                out.push(Entry::Reply(Reply::new(text, check)));
             }
             continue;
         }
@@ -201,5 +199,45 @@ fn join_steps(rows: Vec<Entry>) -> Vec<Entry> {
 
 /// `FactCheck.summary(check, against)`: the line under a checked answer.
 pub fn check_line(check: &Check, against: &str) -> String {
-    fact_check::summary(check, against)
+    let line = checked_line(check, against);
+    if check.complete {
+        return line;
+    }
+    let unchecked: Vec<&str> = check.claims.iter().filter(|c| !c.checked).map(|c| c.claim.as_str()).collect();
+    let rest = match unchecked[..] {
+        ["The rest of the answer"] => "the rest unchecked".to_string(),
+        _ => format!("{} unchecked", unchecked.len()),
+    };
+    if check.claims.iter().any(|c| c.checked && c.kind != OPINION) {
+        format!("{line} \u{b7} the check ran out of steps: {rest}")
+    } else {
+        format!("The check ran out of steps before it checked anything \u{b7} {rest}")
+    }
+}
+
+fn checked_line(check: &Check, against: &str) -> String {
+    let count = |of: &dyn Fn(&&Claim) -> bool| check.claims.iter().filter(of).count();
+    let opinions = count(&|c| c.kind == OPINION);
+    // An opinion is one of the claims whether or not the check reached it, and so may outnumber those it did.
+    let n = count(&|c| c.checked).checked_signed_diff(opinions).unwrap_or(0);
+    let wrong = count(&|c| c.verdict == Verdict::Wrong);
+    let unsure = count(&|c| c.verdict == Verdict::Unsure && c.kind != OPINION && c.checked);
+    let opinion = match opinions {
+        0 => String::new(),
+        1 => " \u{b7} 1 is opinion, unchecked".to_string(),
+        many => format!(" \u{b7} {many} are opinion, unchecked"),
+    };
+    let claims = if n == 1 { "claim" } else { "claims" };
+    if n == 0 && opinions == 0 {
+        "Nothing in it to check".to_string()
+    } else if n == 0 {
+        format!("Nothing in it could be checked{opinion}")
+    } else if wrong > 0 {
+        let were = if wrong == 1 { "was" } else { "were" };
+        format!("{wrong} of {n} {claims} {were} wrong \u{2014} corrected below{opinion}")
+    } else if unsure > 0 {
+        format!("Checked {n} {claims} against {against} \u{b7} {unsure} could not be confirmed{opinion}")
+    } else {
+        format!("Checked {n} {claims} against {against}{opinion}")
+    }
 }

@@ -2,8 +2,6 @@ package com.kaiharimoto.mastertool.core.ai.brain
 
 import com.kaiharimoto.mastertool.core.ai.memory.AiMemory
 import com.kaiharimoto.mastertool.core.ai.evidence.Evidence
-import com.kaiharimoto.mastertool.core.ai.playbook.LinePrint
-import com.kaiharimoto.mastertool.core.ai.playbook.Playbook
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
@@ -66,15 +64,6 @@ object BrainChecks {
     /** [item]'s latest record that still stands: its words unchanged ([print]) and, when [prints] are known, on this deck. */
     fun standing(list: List<BrainCheck>, item: String, print: String, prints: Set<String>): BrainCheck? =
         list.filter { it.item == item && it.print == print && (prints.isEmpty() || it.deck.isBlank() || it.deck in prints) }.maxByOrNull { it.at }
-
-    /**
-     * [book] as Ai plays from it: without the entries a check contradicts on the deck as it is ([prints]; none: on any). A
-     * check on another version of the deck, or of other words, says nothing of the entry as it stands.
-     */
-    fun unrefuted(book: Playbook, list: List<BrainCheck>, prints: Set<String>): Playbook {
-        val left = book.entries.filterNot { standing(list, "p:${it.id}", LinePrint.of(it), prints)?.state == BrainState.CONTRADICTED.word }
-        return if (left.size == book.entries.size) book else book.copy(entries = left)
-    }
 
     /**
      * The lines' measured rates as sources a guide write is judged against (the review of 2aeebc15): each line record on
