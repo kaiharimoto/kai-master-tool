@@ -611,6 +611,8 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
     }
 
     private fun launchUnit(scope: CoroutineScope, c: Campaign, u: UnitView) {
+        // Counted before anything is looked at: Ai turned off from here on is found (B1407).
+        val since = ai.crews.stops.get()
         if (!goesOn(c.id)) return
         val now = System.currentTimeMillis()
         if (u.kind == SwarmScheduler.CHECK) {
@@ -620,12 +622,16 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
         }
         val conns = ai.prefs.connections.map { Failover.Conn(it.id, it.provider, it.model) }
         val order = c.failover["worker"].orEmpty().ifEmpty { defaultOrder() }
-        val choice = Failover.choose(order, conns, outNow(), blind = false, allows = { k -> allows(c, k) })
+        // One that refused this very unit is not asked for it again while another of the order may do it, though that one be out for
+        // a while: the unit waits for it (B1404).
+        val no = refusedBy(c, u.unit)
+        val out = if (anotherMay(c, no)) outNow() + no else outNow()
+        val choice = Failover.choose(order, conns, out, blind = false, allows = { k -> allows(c, k) })
         if (choice !is Failover.Choice.On) return
         val connection = ai.prefs.connections.first { it.id == choice.conn.id }.let { if (choice.step.model.isNotBlank()) it.copy(model = choice.step.model) else it }
         // Marked running at once, so the next tick does not start it twice.
         append(c.id) { n -> CampaignEntry(n, System.currentTimeMillis(), CampaignKinds.UNIT_BEGAN, unit = u.unit, unitKind = u.kind, connection = connection.id, provider = connection.provider, model = connection.model) }
-        child(scope, c.id) { runOne(c, u, connection, pin = choice.step.model) }
+        child(scope, c.id) { runOne(c, u, connection, pin = choice.step.model, since) }
     }
 
     /** [body] as a child of the loop's [scope]: its failure caught and logged, never its siblings' or the loop's end. */
@@ -645,7 +651,7 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
         return conn.ceiling.sanitised().write == TierPrefs.ALLOW
     }
 
-    private suspend fun runOne(c: Campaign, u: UnitView, connection: AiConnection, pin: String = "") {
+    private suspend fun runOne(c: Campaign, u: UnitView, connection: AiConnection, pin: String, since: Int) {
         val stored = swarms.draft(c.id, u.draft.ifBlank { u.unit })
         if (stored != null && stored.state != DraftState.OPEN) {
             // Queued again after a restart that fell between its draft's save and its end (the on-path review): the unit ends
@@ -669,6 +675,7 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
             swarms.runUnit(
                 c.id, c.deck, u.draft.ifBlank { u.unit }, brief, connection, carried, against = part?.takeIf { it.kind in AGAINST }?.target.orEmpty(), unitKind = u.kind,
                 campaignPin = pin,
+                since = since,
                 began = { crew, task -> append(c.id) { n -> CampaignEntry(n, System.currentTimeMillis(), CampaignKinds.UNIT_BEGAN, unit = u.unit, unitKind = u.kind, connection = connection.id, crew = crew, task = task) } },
                 cancelled = { used, unpriced, on -> spentOn(c.id, on, used, unpriced, "a unit stopped") },
             )
@@ -732,13 +739,21 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
      * would go round for ever. Where none may, it is left as it is. Whether another may.
      */
     private fun passesOver(c: Campaign, unit: String, refused: String): Boolean {
-        val log = log(c.id)
-        val since = log.lastOrNull { it.kind == CampaignKinds.RESUMED }?.n ?: 0
-        val no = log.filter { it.n > since && it.unit == unit && it.kind == CampaignKinds.HANDOVER && it.why.startsWith(Failover.Out.REFUSED.words) }.map { it.connection } + refused
-        val another = c.failover["worker"].orEmpty().ifEmpty { defaultOrder() }.any { it.connection !in no && allows(c, Failover.Conn(it.connection, "", "")) }
+        val another = anotherMay(c, refusedBy(c, unit) + refused)
         if (another) outUntil[refused] = OutFor(System.currentTimeMillis() + Failover.PATIENCE_MS, Failover.Out.REFUSED)
         return another
     }
+
+    /** The connections that have refused [unit] since [c] last went on. */
+    private fun refusedBy(c: Campaign, unit: String): Set<String> {
+        val log = log(c.id)
+        val since = log.lastOrNull { it.kind == CampaignKinds.RESUMED }?.n ?: 0
+        return log.filter { it.n > since && it.unit == unit && it.kind == CampaignKinds.HANDOVER && it.why.startsWith(Failover.Out.REFUSED.words) }.map { it.connection }.toSet()
+    }
+
+    /** Whether [c]'s order has a connection that is set up here and allowed a unit's writes, beside [no]: now, or once it answers again. */
+    private fun anotherMay(c: Campaign, no: Set<String>): Boolean =
+        c.failover["worker"].orEmpty().ifEmpty { defaultOrder() }.any { it.connection !in no && allows(c, Failover.Conn(it.connection, "", "")) }
 
     /**
      * A unit's end that would come the same on every relaunch ([CampaignDecisions.pauses]): the unit queued again with its

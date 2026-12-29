@@ -39,6 +39,8 @@ pub struct Setting {
     version: String,
     print: String,
     notes: String,
+    /// What its siding is judged by, where it is.
+    side: Option<Vec<String>>,
 }
 
 impl Setting {
@@ -52,6 +54,7 @@ impl Setting {
             version: own("version"),
             print: own("print"),
             notes: own("notes"),
+            side: s.get("side").and_then(|_| list_or_null(s, "side")),
         }
     }
 
@@ -60,6 +63,12 @@ impl Setting {
         let key = guide_book::guide_name_key;
         let known = |name: &str| self.stats.iter().map(|(n, _)| n).find(|n| key(n) == key(name)).cloned();
         let stats = |name: &str| self.stats.iter().find(|(n, _)| n == name).map(|(_, s)| s.clone());
+        // As the exporter judges siding: each card in is one of the setting's, and as many go out.
+        let sided = |out: &[String], into: &[String]| {
+            let side = self.side.as_deref().unwrap_or_default();
+            let wrong = into.iter().filter(|c| !side.contains(c)).map(|c| format!("{c} is not in the Side Deck"));
+            wrong.chain((out.len() != into.len()).then(|| format!("{} go out", out.len()))).collect()
+        };
         with(&Context {
             known: &known,
             deck: self.deck.as_deref(),
@@ -70,6 +79,7 @@ impl Setting {
             stats: &stats,
             app_version: &self.version,
             review_deck,
+            sided: self.side.is_some().then_some(&sided),
         })
     }
 }

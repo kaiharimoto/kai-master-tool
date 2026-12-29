@@ -217,6 +217,8 @@ impl Swarms {
     /// `launchUnit(scope, c, u)`: on the first step of the order that answers, marked running at once, so that the next step does
     /// not start it twice; where none does it stays queued.
     fn launch<'s>(&self, scope: &'s Scope<'s, '_>, c: &Campaign, u: &UnitView, stop: &Stop) -> Result<(), String> {
+        // Counted before anything is looked at: Ai turned off from here on is found (B1407).
+        let since = self.0.crews.stops();
         if !self.may_step(c) {
             return Ok(());
         }
@@ -226,8 +228,14 @@ impl Swarms {
             scope.spawn(move || own.say_unwritten(own.run_check(&c, &u)));
             return Ok(());
         }
-        let (all, out) = (self.connections(), self.out_now());
+        let (all, mut out) = (self.connections(), self.out_now());
         let conns: Vec<Conn> = all.iter().map(conn).collect();
+        // One that refused this very unit is not asked for it again while another of the order may do it, though that one be out for a
+        // while: the unit waits for it (B1404).
+        let no = Self::refused_by(&self.log_known(&c.id)?, &u.unit);
+        if self.another_may(&c, &no) {
+            out.extend(no);
+        }
         // A connection limited below what a unit writes is passed over, never asked.
         let allows = |k: &Conn| all.iter().find(|c| c.id == k.id).is_some_and(|c| c.ceiling.write == ALLOW);
         let Choice::On { step, conn, .. } = failover::choose(&self.order(&c, "worker"), &conns, &out, false, &allows)
@@ -247,7 +255,7 @@ impl Swarms {
             },
         )?;
         scope.spawn(move || {
-            if let Err(Cut::Failed(why)) = own.run_one(&c, &u, &on, &step.model, &stop) {
+            if let Err(Cut::Failed(why)) = own.run_one(&c, &u, &on, (&step.model, since), &stop) {
                 own.0.home.note(&format!("a unit of {} failed: {why}", c.id));
                 let line = CampaignEntry { why: short(&why), ..own.entry(kinds::FAILED) };
                 own.say_unwritten(own.append(&c.id, line));
@@ -268,7 +276,14 @@ impl Swarms {
     }
 
     /// `runOne(c, u, connection, pin)`: a unit to its end: judged, handed over, queued again, or the campaign paused.
-    fn run_one(&self, c: &Campaign, u: &UnitView, on: &AiConnection, pin: &str, stop: &Stop) -> Result<(), Cut> {
+    fn run_one(
+        &self,
+        c: &Campaign,
+        u: &UnitView,
+        on: &AiConnection,
+        (pin, since): (&str, u64),
+        stop: &Stop,
+    ) -> Result<(), Cut> {
         let id = if kotlin::is_blank(&u.draft) { &u.unit } else { &u.draft };
         let carried = self.draft(&c.id, id);
         if let Some(stored) = carried.as_ref().filter(|d| d.state != OPEN) {
@@ -335,6 +350,7 @@ impl Swarms {
                 against,
                 kind: &u.kind,
                 pin: Some(pin),
+                since,
                 began: &began,
                 cut: &|on, used, unpriced| {
                     self.say_unwritten(self.spent_on(&c.id, on, used, unpriced, "a unit stopped"));
@@ -463,26 +479,31 @@ impl Swarms {
     /// that has not refused this unit too since the campaign last went on, however long ago, or a unit nobody can do would go
     /// round for ever. Where none may, it is left as it is.
     fn passes_over(&self, c: &Campaign, unit: &str, refused: &str) -> Result<bool, String> {
-        let (all, log) = (self.connections(), self.log_known(&c.id)?);
-        let since = log.iter().rfind(|e| e.kind == kinds::RESUMED).map_or(0, |e| e.n);
-        let its = |e: &&CampaignEntry| e.n > since && e.unit == unit && e.kind == kinds::HANDOVER;
-        let no: Vec<&str> = log
-            .iter()
-            .filter(its)
-            .filter(|e| e.why.starts_with(Out::Refused.words()))
-            .map(|e| e.connection.as_str())
-            .chain([refused])
-            .collect();
-        let may = |step: &neue_core::ai::swarm::campaign::RouteStep| {
-            let on = all.iter().find(|k| k.id == step.connection);
-            !no.contains(&&*step.connection) && on.is_some_and(|k| k.ceiling.write == ALLOW)
-        };
-        let another = self.order(c, "worker").iter().any(may);
+        let mut no = Self::refused_by(&self.log_known(&c.id)?, unit);
+        no.push(refused.to_string());
+        let another = self.another_may(c, &no);
         if another {
             let until = self.now().wrapping_add(PATIENCE_MS);
             held(&self.0.campaigns.out_until).insert(refused.to_string(), (until, Out::Refused));
         }
         Ok(another)
+    }
+
+    /// The connections that have refused `unit` since its campaign last went on.
+    fn refused_by(log: &[CampaignEntry], unit: &str) -> Vec<String> {
+        let since = log.iter().rfind(|e| e.kind == kinds::RESUMED).map_or(0, |e| e.n);
+        let its = |e: &&CampaignEntry| e.n > since && e.unit == unit && e.kind == kinds::HANDOVER;
+        let its = log.iter().filter(its).filter(|e| e.why.starts_with(Out::Refused.words()));
+        its.map(|e| e.connection.clone()).collect()
+    }
+
+    /// Whether the order has a connection that is set up here and allowed a unit's writes, beside `no`: now, or once it answers again.
+    fn another_may(&self, c: &Campaign, no: &[String]) -> bool {
+        let all = self.connections();
+        self.order(c, "worker").iter().any(|step| {
+            let on = all.iter().find(|k| k.id == step.connection);
+            !no.contains(&step.connection) && on.is_some_and(|k| k.ceiling.write == ALLOW)
+        })
     }
 
     /// A `check` unit: the app's own run of the deck's said lines; no model, no connection.

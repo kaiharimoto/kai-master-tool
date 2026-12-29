@@ -8,6 +8,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::time::{Duration, Instant};
 
+use common::quick::quick;
 use common::window::Window;
 use neue_core::deck::deck_groups_codec;
 use neue_core::duel::action::DuelAction;
@@ -427,10 +428,19 @@ fn a_python_run_s_pages_and_its_output_are_held_as_a_script_s_are() {
 
 #[test]
 fn one_run_at_a_time_off_the_window_s_thread_and_stopped_within_a_second() {
+    quick(Duration::from_secs(1), || {
+        let (waited, stopped) = one_at_a_time();
+        // The window is not kept for half of that by a run's beginning.
+        stopped.max(waited * 2)
+    });
+}
+
+/// How long the window waited for a run to begin, and how long it took to stop.
+fn one_at_a_time() -> (Duration, Duration) {
     let mut w = made("One");
     let began = Instant::now();
     world(&mut w, |x, app| x.run(app, None, Some("while (true) {}"), None, 30, YOU)).expect("begun");
-    assert!(began.elapsed() < Duration::from_millis(500), "the window waited: {:?}", began.elapsed());
+    let waited = began.elapsed();
     let busy = Err("Something is running already: wait for it, or stop it.".to_string());
     assert_eq!(world(&mut w, |x, app| x.run(app, None, Some("1"), None, 30, YOU)), busy);
     assert_eq!(world(&mut w, |x, app| x.tool(app, "ratios", &Object::default(), YOU)), busy);
@@ -438,8 +448,19 @@ fn one_run_at_a_time_off_the_window_s_thread_and_stopped_within_a_second() {
     let stopped = Instant::now();
     world(&mut w, |x, _| x.stop());
     assert_eq!(over(&mut w).expect("it ran").record.err, "Stopped.");
-    assert!(stopped.elapsed() < Duration::from_secs(1), "{:?}", stopped.elapsed());
+    let took = stopped.elapsed();
     assert!(js(&mut w, "1 + 1").expect("it ran").record.ok, "the next begins afresh");
+    (waited, took)
+}
+
+/// Until the script that runs has said so: its thread begins when the machine comes to it.
+fn begun(w: &mut Window) {
+    let given_up = Instant::now() + Duration::from_mins(3);
+    while !says(w, LineKind::Out, "begun") {
+        assert!(Instant::now() < given_up, "it never began");
+        world(w, Worlds::hear);
+        std::thread::sleep(Duration::from_millis(3));
+    }
 }
 
 /// A run holds the library it reads for as long as it lives: nothing holds it once its world, or the app, is gone.
@@ -459,11 +480,13 @@ fn nothing_is_left_running_when_another_world_is_opened_or_the_app_goes() {
         x.run(app, None, Some("print('begun'); while (true) {}"), None, 30, YOU)
     })
     .expect("begun");
+    begun(&mut w);
     assert!(Arc::strong_count(&library) > 2);
     world(&mut w, |x, app| x.create(app, "Second", None, YOU));
     assert_eq!(gone(&library), 2, "the first world's run went on");
     assert!(world(&mut w, |x, _| x.running().is_none() && x.terminal.is_empty()));
-    world(&mut w, |x, app| x.run(app, None, Some("while (true) {}"), None, 30, YOU)).expect("begun");
+    world(&mut w, |x, app| x.run(app, None, Some("print('begun'); while (true) {}"), None, 30, YOU)).expect("begun");
+    begun(&mut w);
     drop(w);
     let until = Instant::now() + Duration::from_secs(2);
     while Arc::strong_count(&library) > 1 && Instant::now() < until {

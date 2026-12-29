@@ -14,6 +14,7 @@ use neue_core::ai::crew::run_profile::RunProfile;
 use neue_core::ai::evidence::evidence::Source;
 use neue_core::ai::playbook::playbook::{self, Check, Kind, Play, Playbook};
 use neue_core::json::{Element, parse};
+use neue_core::model::card::CardId;
 use neue_pages::builder::Form;
 use neue_pages::shell::App;
 use neue_pages::tools::crews::{Agent, Before, BookWrite, Crews, NoCrews, Read, Unit, Waits, Wrote};
@@ -66,7 +67,7 @@ fn asked_by(w: &mut Window, caller: impl FnOnce() -> Caller + Send + 'static, na
     let call = ToolUse { id: "t1".into(), name: name.into(), input, extra: None, extra_from: String::new() };
     let calls = w.hands.app.with(|host: &mut Host, _| host.calls());
     let waiting = calls.ask(call, caller);
-    for _ in 0..5_000 {
+    for _ in 0..60_000 {
         w.settled();
         if let Some(result) = waiting.now() {
             return result;
@@ -171,6 +172,53 @@ fn book(w: &Window) -> Playbook {
 }
 
 const CARD: &str = r#""kind":"card","title":"Made-up Lantern","body":"It starts the turn, and it is the card to keep safe.","cards":["Made-up Lantern"],"source":"the person""#;
+
+/// How sure an entry is and whose word it is, as far as code can tell (B1398): one given with no confidence was kept as stated, and
+/// "the person" was a source wherever Ai wrote it.
+#[test]
+fn an_entry_is_as_sure_as_was_said_and_the_persons_only_in_their_words() {
+    let mut w = learning("I never go first with it. Keep one Made-up Lantern back!");
+    let entry = |title: &str, more: &str| {
+        format!(
+            r#"{{"op":"add","entry":{{"kind":"principle","title":"{title}","body":"Ai's own words on how it is played."{more}}}}}"#
+        )
+    };
+    let source = |note: &str| {
+        format!(r#","confidence":"stated","sources":[{{"ref":"the person, 2026-12-28","note":"{note}"}}]"#)
+    };
+    let said = asked(&mut w, "playbook_write", &entry("Unsaid", r#","source":"first principles""#));
+    assert!(said.content.contains("no confidence given: kept as inferred"), "{}", said.content);
+    assert!(
+        !asked(&mut w, "playbook_write", &entry("Theirs", &source("keep one made-up lantern back")))
+            .content
+            .contains("account")
+    );
+    let said = asked(&mut w, "playbook_write", &entry("Ours", &source("they like to hold one")));
+    assert!(said.content.contains("is kept as your account of them, inferred"), "{}", said.content);
+    let kept: Vec<_> =
+        book(&w).entries.iter().map(|e| (e.title.clone(), e.confidence.word(), e.sources[0].ref_.clone())).collect();
+    let is = |title: &str, sure: &'static str, from: &str| (title.to_string(), sure, from.to_string());
+    assert_eq!(
+        kept,
+        [
+            is("Unsaid", "inferred", "first principles"),
+            is("Theirs", "stated", "the person, 2026-12-28"),
+            is("Ours", "inferred", "Ai's account of the person, 2026-12-28"),
+        ]
+    );
+    // An entry changed keeps the source it had, and asks for no word on how sure it is.
+    let id = book(&w).entries[1].id.clone();
+    let said = asked(
+        &mut w,
+        "playbook_write",
+        &format!(r#"{{"op":"update","id":"{id}","entry":{{"why":"It pays.","source":"The person, 2026-12-28"}}}}"#),
+    );
+    assert!(
+        !said.is_error && !said.content.contains("account") && !said.content.contains("no confidence"),
+        "{}",
+        said.content
+    );
+}
 
 #[test]
 fn an_entry_is_written_read_changed_and_taken_out() {
@@ -946,6 +994,88 @@ fn a_heavy_swarm_unit_writes_drafts_and_never_the_playbook() {
     );
     let now = w.hands.app.folder.clone().expect("a folder").read(&format!("ai/playbooks/{deck}.json")).expect("it");
     assert_eq!(String::from_utf8(now).expect("text"), before, "the playbook is as it was");
+}
+
+/// What a unit's gates would refuse of a matchup it is told as it writes, while it can still mend it, and nothing of the call is
+/// drafted. A name that is no card's is a unit's refusal alone: in a chat it is written, and said (B1391, B1393).
+#[test]
+fn a_unit_is_told_what_is_wrong_with_a_matchup_as_it_writes() {
+    let mut w = Window::bare(Form::Desk, (1280, 800), 1.0);
+    neue_pages::library::save_builder(&mut w.hands.app).expect("the deck is kept");
+    let deck = w.hands.app.builder.deck_id.clone().expect("a deck");
+    let known = w.hands.app.builder.cards.cards().first().expect("a card").name.clone();
+    w.hands.app.update_settings(|s| s.ai.heavy_swarm = true);
+    let unit = Arc::new(Drafts(Mutex::default(), deck.clone()));
+    let entry = |body: &str, card: &str, from: &str| {
+        let mut entry = serde_json::json!({
+            "kind": "matchup", "title": "Against the made-up foe", "against": "The made-up foe", "sources": [from],
+            "body": format!("They open on two answers; hold the net for the second.{body}"),
+        });
+        if !card.is_empty() {
+            entry["cards"] = serde_json::json!([card]);
+        }
+        serde_json::json!({ "op": "add", "entry": entry }).to_string()
+    };
+    let list = "https://example.org/a-list";
+    let plan = "\nGoing first, out: 1 No Such Lantern\nGoing first, in: 1 No Such Net";
+    let nobody = entry("", "No Such Lantern", list);
+    for (input, why) in [
+        (entry(plan, "", list), "its plan going first cannot be played: "),
+        (entry("", "", "general knowledge"), "its only source is \u{201c}general knowledge\u{201d}"),
+        (nobody.clone(), "which no card is called"),
+    ] {
+        let said = asked_by(&mut w, at_work(&unit), "playbook_write", &input);
+        assert!(said.is_error && said.content.contains(why), "{}", said.content);
+        assert!(said.content.starts_with("Not written, nothing of this call"), "{}", said.content);
+    }
+    assert!(unit.0.lock().expect("held").is_empty(), "nothing was drafted");
+    let wrote = asked_by(&mut w, at_work(&unit), "playbook_write", &entry("", &known, list));
+    assert!(!wrote.is_error, "{}", wrote.content);
+    assert_eq!(*unit.0.lock().expect("held"), ["drafted Against the made-up foe"]);
+    let chat = asked_by(&mut w, Caller::default, "playbook_write", &nobody);
+    assert!(!chat.is_error && chat.content.contains("No Such Lantern"), "{}", chat.content);
+}
+
+/// Before the app has read its cards no name can be told from a card's: at each door a right plan is asked for again, and nothing of
+/// it is called wrong.
+#[test]
+fn before_the_cards_are_read_a_plan_is_asked_for_again() {
+    let mut w = Window::bare(Form::Desk, (1280, 800), 1.0);
+    neue_pages::library::save_builder(&mut w.hands.app).expect("the deck is kept");
+    let deck = w.hands.app.builder.deck_id.clone().expect("a deck");
+    let name =
+        |id: Option<&CardId>| id.and_then(|id| w.hands.app.builder.cards.by_id(*id)).expect("a card").name.clone();
+    let (out, into) = (name(w.hands.app.builder.deck.main.first()), name(w.hands.app.builder.deck.side.first()));
+    let body = format!("They open slow.\nGoing first, out: 1 {out}\nGoing first, in: 1 {into}");
+    let entry = serde_json::json!({
+        "kind": "matchup", "title": "Against the made-up foe", "against": "The made-up foe", "body": body,
+        "sources": ["https://example.org/a-list"],
+    });
+    let side =
+        serde_json::json!({ "matchup": "The made-up foe", "sideOut": [out], "sideIn": [into], "plan": "Slow them." });
+    let blocks = serde_json::json!([{ "type": "ledger", "side": side }]);
+    let chapter = serde_json::json!({ "title": "Matchups", "sections": [{ "title": "The foe", "blocks": blocks }] });
+    let asks = [
+        (
+            "set_siding_plan",
+            serde_json::json!({ "deck_id": deck, "against": "The made-up foe", "turn": "first", "out": [out], "in": [into] }),
+        ),
+        ("reader_guide", serde_json::json!({ "action": "write_chapter", "chapter": chapter })),
+        ("playbook_write", serde_json::json!({ "op": "add", "entry": entry })),
+    ];
+    let cards = std::mem::take(&mut w.hands.app.builder.cards);
+    for (tool, input) in &asks {
+        let said = asked(&mut w, tool, &input.to_string());
+        assert!(said.is_error && said.content.contains("try again in a moment"), "{tool}: {}", said.content);
+        for wrong in ["no card is called", "not cards", "cannot be played", "get_deck"] {
+            assert!(!said.content.contains(wrong), "{tool}: {}", said.content);
+        }
+    }
+    w.hands.app.builder.cards = cards;
+    for (tool, input) in &asks {
+        let said = asked(&mut w, tool, &input.to_string());
+        assert!(!said.is_error, "{tool}: {}", said.content);
+    }
 }
 
 /// It studies its own deck whatever deck the person opens meanwhile: a call that names none, or the open one, means its own.

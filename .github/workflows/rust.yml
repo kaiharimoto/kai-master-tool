@@ -296,7 +296,7 @@ jobs:
       # Windows has it from the job above.
       - name: Lint
         if: matrix.name != 'windows'
-        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+        run: cargo clippy --workspace --all-targets --locked --keep-going -- -D warnings
 
       # Every crate's own tests: the ports, the parity lanes on the committed fixtures, the wall round the Kotlin
       # app's data on this system's real folders.
@@ -319,18 +319,20 @@ jobs:
         if: ${{ !cancelled() }}
         run: cargo xtask parity --fresh "$RUNNER_TEMP/reference/parity"
 
+      # Every step from here on is run though a test failed: a red *Test* hid them all, and each cost a run of its own to hear.
       - name: Parity with Kotlin on random inputs
+        if: ${{ !cancelled() }}
         run: cargo xtask parity --stirred "$RUNNER_TEMP/reference/stirred"
 
       # The stored documents' types are what Kotlin's serializers declare: generated from the committed fixture, and
       # the committed file is what it makes (fixtures/parity/stored-schema.json, docs/rust/R2.md).
       - name: The stored documents' types are Kotlin's
-        if: matrix.name == 'linux'
+        if: ${{ !cancelled() && matrix.name == 'linux' }}
         run: cargo xtask stored --check
 
       # What a Kotlin release has already written on somebody's computer is read with the port's own names and defaults.
       - name: The newest Kotlin release of each track stores nothing the port lacks
-        if: matrix.name == 'linux'
+        if: ${{ !cancelled() && matrix.name == 'linux' }}
         run: |
           for track in neue-v v; do
             tag=$(git ls-remote --tags origin "$track[0-9]*" | sed -nE "s#.*refs/tags/($track[0-9]+\.[0-9]+\.[0-9]+)\$#\1#p" | sort -V | tail -1)
@@ -341,30 +343,32 @@ jobs:
 
       # Who wrote what the installers carry, and their licences: written again whenever a crate is taken in.
       - name: The notices are of what the app is built with
-        if: matrix.name == 'linux'
+        if: ${{ !cancelled() && matrix.name == 'linux' }}
         run: cargo xtask notices --check
 
       # The same lanes in the release profile, optimised and with its overflow checks (rust/Cargo.toml): what ships is
       # held, not only the debug build. Once is enough: the optimiser is the same on every system.
       - name: Parity in the release profile
-        if: matrix.name == 'linux'
+        if: ${{ !cancelled() && matrix.name == 'linux' }}
         run: cargo run --quiet --locked --release --package xtask -- parity --fresh "$RUNNER_TEMP/reference/parity"
 
       # RUST-PLAN.md's proof for the search: the ladder's players make Kotlin's moves on Kotlin's seeds, at the app's
       # own Fast strength, which only a release build plays in time. Every call, decision and ending is held, with
       # floors, and a copy with one move changed must be refused. Linux alone, as the release parity is.
       - name: The ladder's players against Kotlin's at Fast and Strong
-        if: matrix.name == 'linux'
+        if: ${{ !cancelled() && matrix.name == 'linux' }}
         run: cargo run --quiet --locked --release --package xtask -- ladder-gate --trace "$RUNNER_TEMP/reference/ladder"
 
       # The database Kotlin wrote, read on this system without a byte of it written, as the fixture says; and one
       # written here for the exchange job's Kotlin to read.
       - name: Read the database Kotlin wrote
+        if: ${{ !cancelled() }}
         run: cargo xtask exchange --read "$RUNNER_TEMP/reference/exchange"
 
       # §3's check on a copy made of what the Kotlin app wrote: its database, and every backup it made that the
       # repository keeps, read, written back and restored with nothing lost.
       - name: The copy check on a copy of Kotlin's files
+        if: ${{ !cancelled() }}
         run: |
           copy="$RUNNER_TEMP/copy"
           mkdir -p "$copy/backups"
@@ -373,9 +377,11 @@ jobs:
           cargo xtask copy-check "$copy"
 
       - name: Write a database for Kotlin to read
+        if: ${{ !cancelled() }}
         run: cargo xtask exchange --write "$RUNNER_TEMP/exchange/${{ matrix.name }}"
 
       - name: Upload the database Rust wrote
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
           name: rust-wrote-${{ matrix.name }}
@@ -384,6 +390,7 @@ jobs:
           retention-days: 7
 
       - name: Licences, one network client, the toolkit only where it draws, names of its own
+        if: ${{ !cancelled() }}
         run: cargo xtask deps
 
       # RUST-PLAN.md's baseline, on this system: the port's duel rules (the prototype's place until R4.1) replay
@@ -391,18 +398,20 @@ jobs:
       # each of Kotlin's moves at the same place in a list as long, with the same actions. The counts are held, and a
       # trace with one hash changed, or one move's actions changed, must be refused.
       - name: The duel's rules and effects engine against Kotlin's engine trace
+        if: ${{ !cancelled() }}
         run: cargo xtask trace-gate --trace "$RUNNER_TEMP/reference/trace"
 
       # The committed pictures read whole on this system, their tokens and fonts are the tree's, and every candidate
       # made wrong on purpose is answered as expected. The pictures themselves are drawn on Linux (the specimen job).
       - name: The specimen's reference and its controls
+        if: ${{ !cancelled() }}
         run: cargo xtask specimen --controls
 
       # The kit draws R0's specimen with its own fonts and text (docs/rust/R3.md). On Linux, whose text the reference
       # is, it must draw the trial's committed pictures byte for byte, which also shows this runner's FreeType is the
       # one the bound was measured on, and be within the bound.
       - name: The kit's specimen, held to the reference
-        if: matrix.name == 'linux'
+        if: ${{ !cancelled() && matrix.name == 'linux' }}
         run: |
           cargo xtask specimen --brief "$RUNNER_TEMP/brief"
           cargo run --quiet --locked --release --package neue-kit --example specimen -- --brief "$RUNNER_TEMP/brief" --out "$RUNNER_TEMP/kit"
@@ -414,7 +423,7 @@ jobs:
       # The kit's own page (docs/rust/R3.md): every element where the studio laid it out is the kit's own test; here
       # its pixels, in Light and Dark, against the studio's pictures (fixtures/ui/kit/), within the bound.
       - name: The kit's page, held to the studio's
-        if: matrix.name == 'linux'
+        if: ${{ !cancelled() && matrix.name == 'linux' }}
         run: |
           cargo run --quiet --locked --release --package neue-kit --example kit_page -- --out "$RUNNER_TEMP/kit-page"
           cargo xtask kit-page --candidate "$RUNNER_TEMP/kit-page"
@@ -422,7 +431,7 @@ jobs:
       # The builder page (docs/rust/R3.md): every named element where the studio's semantics tree puts it is
       # neue-pages' own test; here its pixels against the studio's picture of the made-up scene, within the bound.
       - name: The builder page, held to the studio's
-        if: matrix.name == 'linux'
+        if: ${{ !cancelled() && matrix.name == 'linux' }}
         run: |
           cargo run --quiet --locked --release --package neue-pages --example builder_page -- "$RUNNER_TEMP/builder-page"
           cargo xtask builder-page --candidate "$RUNNER_TEMP/builder-page"
@@ -430,7 +439,7 @@ jobs:
       # One core, two gigabytes and no graphics card (docs/release/SLOW.md), and a frame of kai's own window. Here at every push,
       # beside pages already built in release, for it is a change of a page that makes one slow.
       - name: On a slow computer
-        if: matrix.name == 'linux'
+        if: ${{ !cancelled() && matrix.name == 'linux' }}
         run: |
           cargo build --locked --release --package neue-host --example slow
           ../tools/rewrite/slow.sh
@@ -438,7 +447,7 @@ jobs:
       # Windows and the Mac: Compose draws their text with normal hinting and the system's own font engine, so the
       # reference (Linux's) is not theirs. The kit draws there too, and how near it comes is reported, not yet held.
       - name: The kit's specimen on this system, reported
-        if: matrix.name != 'linux'
+        if: ${{ !cancelled() && matrix.name != 'linux' }}
         continue-on-error: true
         run: |
           cargo xtask specimen --brief "$RUNNER_TEMP/brief"

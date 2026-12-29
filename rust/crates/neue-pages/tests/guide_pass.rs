@@ -316,7 +316,7 @@ fn opened(made: &Arc<Made>) -> Window {
 }
 
 fn until(w: &mut Window, what: &str, done: impl Fn(&Window) -> bool) {
-    for _ in 0..10_000 {
+    for _ in 0..60_000 {
         w.hands.dispatch(Input::Tick);
         w.settled();
         if done(w) {

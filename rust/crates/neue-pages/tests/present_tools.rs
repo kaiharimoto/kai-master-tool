@@ -76,7 +76,7 @@ fn asked(
     let input = input(text);
     let call = ToolUse { id: "call".into(), name: tool.into(), input, extra: None, extra_from: String::new() };
     let waiting = calls.ask(call, Caller::default);
-    for _ in 0..5_000 {
+    for _ in 0..60_000 {
         w.settled();
         if let Some(result) = waiting.now() {
             return result;
@@ -179,7 +179,7 @@ fn nothing_is_edited_while_a_talk_is_shown_or_something_is_being_made() {
     });
     refused(&mut w);
     go.send(()).expect("the job waits");
-    for _ in 0..5_000 {
+    for _ in 0..60_000 {
         w.settled();
         if w.hands.app.with(|present: &mut Presentations, _| present.job.is_none()) {
             break;
@@ -287,8 +287,8 @@ fn stands_while_a_profile_is_made(chapters: &str, shows: bool) -> bool {
     assert_eq!((said.content.contains("Profile unchanged."), all.len()), (refused, if refused { 2 } else { 3 }));
     if shows {
         assert!(said.content.contains("Wait until the running presentation"), "{}", said.content);
-        let shown = w.hands.app.with(|present: &mut Presentations, _| present.playing.is_some());
-        assert!(shown && w.hands.app.with(|p: &mut Presentations, _| p.open().is_some_and(|o| o.id == "talk-a")));
+        let still = w.hands.app.with(|present: &mut Presentations, _| present.playing.is_some());
+        assert!(still && w.hands.app.with(|p: &mut Presentations, _| p.open().is_some_and(|o| o.id == "talk-a")));
     }
     true
 }

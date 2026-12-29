@@ -701,7 +701,7 @@ fn item(i: &GiftItem) -> String {
     format!("{}|{}|{}|{}|{}|{said}", i.id, name(&i.kind), dec(i.weight), i.passcode, i.tier)
 }
 
-fn blank_card() -> Card {
+pub(crate) fn blank_card() -> Card {
     Card {
         id: CardId(0),
         name: String::new(),
