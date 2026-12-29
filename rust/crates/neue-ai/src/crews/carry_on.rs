@@ -94,7 +94,8 @@ impl Crews {
         }
     }
 
-    /// The root of `conversation` begins an answer, before its thread does: a look still to come lets go (B1301).
+    /// The root of `conversation` begins an answer, before its thread does: a look still to come lets go (`letsLook`,
+    /// B1301).
     pub fn root_begins(&self, conversation: &str) {
         held(&self.0.looks).remove(conversation);
         held(&self.0.waits).remove(conversation);

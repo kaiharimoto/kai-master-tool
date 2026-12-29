@@ -611,6 +611,8 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
     }
 
     private fun launchUnit(scope: CoroutineScope, c: Campaign, u: UnitView) {
+        // Counted before anything is looked at: Ai turned off from here on is found (B1407).
+        val since = ai.crews.stops.get()
         if (!goesOn(c.id)) return
         val now = System.currentTimeMillis()
         if (u.kind == SwarmScheduler.CHECK) {
@@ -629,7 +631,7 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
         val connection = ai.prefs.connections.first { it.id == choice.conn.id }.let { if (choice.step.model.isNotBlank()) it.copy(model = choice.step.model) else it }
         // Marked running at once, so the next tick does not start it twice.
         append(c.id) { n -> CampaignEntry(n, System.currentTimeMillis(), CampaignKinds.UNIT_BEGAN, unit = u.unit, unitKind = u.kind, connection = connection.id, provider = connection.provider, model = connection.model) }
-        child(scope, c.id) { runOne(c, u, connection, pin = choice.step.model) }
+        child(scope, c.id) { runOne(c, u, connection, pin = choice.step.model, since) }
     }
 
     /** [body] as a child of the loop's [scope]: its failure caught and logged, never its siblings' or the loop's end. */
@@ -649,7 +651,7 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
         return conn.ceiling.sanitised().write == TierPrefs.ALLOW
     }
 
-    private suspend fun runOne(c: Campaign, u: UnitView, connection: AiConnection, pin: String = "") {
+    private suspend fun runOne(c: Campaign, u: UnitView, connection: AiConnection, pin: String, since: Int) {
         val stored = swarms.draft(c.id, u.draft.ifBlank { u.unit })
         if (stored != null && stored.state != DraftState.OPEN) {
             // Queued again after a restart that fell between its draft's save and its end (the on-path review): the unit ends
@@ -673,6 +675,7 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
             swarms.runUnit(
                 c.id, c.deck, u.draft.ifBlank { u.unit }, brief, connection, carried, against = part?.takeIf { it.kind in AGAINST }?.target.orEmpty(), unitKind = u.kind,
                 campaignPin = pin,
+                since = since,
                 began = { crew, task -> append(c.id) { n -> CampaignEntry(n, System.currentTimeMillis(), CampaignKinds.UNIT_BEGAN, unit = u.unit, unitKind = u.kind, connection = connection.id, crew = crew, task = task) } },
                 cancelled = { used, unpriced, on -> spentOn(c.id, on, used, unpriced, "a unit stopped") },
             )

@@ -995,6 +995,46 @@ fn a_heavy_swarm_unit_writes_drafts_and_never_the_playbook() {
     assert_eq!(String::from_utf8(now).expect("text"), before, "the playbook is as it was");
 }
 
+/// What a unit's gates would refuse of a matchup it is told as it writes, while it can still mend it, and nothing of the call is
+/// drafted. A name that is no card's is a unit's refusal alone: in a chat it is written, and said (B1391, B1393).
+#[test]
+fn a_unit_is_told_what_is_wrong_with_a_matchup_as_it_writes() {
+    let mut w = Window::bare(Form::Desk, (1280, 800), 1.0);
+    neue_pages::library::save_builder(&mut w.hands.app).expect("the deck is kept");
+    let deck = w.hands.app.builder.deck_id.clone().expect("a deck");
+    let known = w.hands.app.builder.cards.cards().first().expect("a card").name.clone();
+    w.hands.app.update_settings(|s| s.ai.heavy_swarm = true);
+    let unit = Arc::new(Drafts(Mutex::default(), deck.clone()));
+    let entry = |body: &str, card: &str, from: &str| {
+        let mut entry = serde_json::json!({
+            "kind": "matchup", "title": "Against the made-up foe", "against": "The made-up foe", "sources": [from],
+            "body": format!("They open on two answers; hold the net for the second.{body}"),
+        });
+        if !card.is_empty() {
+            entry["cards"] = serde_json::json!([card]);
+        }
+        serde_json::json!({ "op": "add", "entry": entry }).to_string()
+    };
+    let list = "https://example.org/a-list";
+    let plan = "\nGoing first, out: 1 No Such Lantern\nGoing first, in: 1 No Such Net";
+    let nobody = entry("", "No Such Lantern", list);
+    for (input, why) in [
+        (entry(plan, "", list), "its plan going first cannot be played: "),
+        (entry("", "", "general knowledge"), "its only source is \u{201c}general knowledge\u{201d}"),
+        (nobody.clone(), "which no card is called"),
+    ] {
+        let said = asked_by(&mut w, at_work(&unit), "playbook_write", &input);
+        assert!(said.is_error && said.content.contains(why), "{}", said.content);
+        assert!(said.content.starts_with("Not written, nothing of this call"), "{}", said.content);
+    }
+    assert!(unit.0.lock().expect("held").is_empty(), "nothing was drafted");
+    let wrote = asked_by(&mut w, at_work(&unit), "playbook_write", &entry("", &known, list));
+    assert!(!wrote.is_error, "{}", wrote.content);
+    assert_eq!(*unit.0.lock().expect("held"), ["drafted Against the made-up foe"]);
+    let chat = asked_by(&mut w, Caller::default, "playbook_write", &nobody);
+    assert!(!chat.is_error && chat.content.contains("No Such Lantern"), "{}", chat.content);
+}
+
 /// It studies its own deck whatever deck the person opens meanwhile: a call that names none, or the open one, means its own.
 #[test]
 fn a_unit_means_its_own_deck_with_another_open() {
