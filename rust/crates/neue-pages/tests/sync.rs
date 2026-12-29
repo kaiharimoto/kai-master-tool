@@ -273,6 +273,9 @@ impl Ways for Test {
     fn random(&self, length: usize) -> Result<String, SyncError> {
         Ok("r".repeat(length))
     }
+    fn log(&self, line: &str) {
+        self.said.lock().expect("a list").push(format!("log: {line}"));
+    }
 }
 
 struct Device {
@@ -359,6 +362,32 @@ impl Device {
 
     fn asked(&self) -> usize {
         self.made.0.lock().expect("kept").asked.len()
+    }
+}
+
+/// A file a sync goes by that never reads again stops it for good, so the log names it, once and not at every look (B1417).
+#[test]
+fn what_stops_a_sync_is_named_in_the_log_once() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let mut desk = Device::new("Desk", &Made::default());
+    desk.folder(folder.path());
+    let root = desk.app().folder.clone().expect("a folder");
+    let said = |desk: &Device| std::mem::take(&mut *desk.said.lock().expect("a list"));
+    said(&desk);
+    let again = |desk: &mut Device| {
+        sync::sync_now(desk.app());
+        desk.rest();
+    };
+    for round in 0..2 {
+        root.refuse("sync/state.json", u32::MAX);
+        for _ in 0..3 {
+            again(&mut desk);
+            assert!(desk.status().contains("could not be read on this device"), "{}", desk.status());
+        }
+        assert_eq!(said(&desk), ["log: sync waits: sync/state.json is there and cannot be read"], "round {round}");
+        root.refuse("sync/state.json", 0);
+        again(&mut desk);
+        assert!(!desk.status().contains("could not be read"), "{}", desk.status());
     }
 }
 
