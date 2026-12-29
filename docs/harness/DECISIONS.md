@@ -1901,3 +1901,17 @@ decisions are at the top of each section, each with its date (UTC).
     improve-a mends them on the branch's new tip.
   - Jackson, which comes with Anthropic's own library, is raised from 2.19.4 to 2.21.7 in Kotlin's build: sixteen advisories, none of which the app is known to be open to. Its files' sums are Maven Central's own. A walk on the emulator now
     asks a made-up server through that library, which no test on a device had done.
+- **29 December, 06:40 UTC. The release's Rust run fell on three systems, over two tests that were at fault themselves, and is made again.** Of 52438077862 Linux was green whole, with the twelve shares of wrong ports, the Mapper, the duels, the
+  specimen and the Lounge's page; build-app and android-smoke were green before. Nothing red was the app's, neither one's.
+  - *The first pictures the library takes* (arm Mac): four threads take them in order and ask at once, and the test held the fourth to a place. A second test beside it leaned the same way. The made-up server now lets so many through while it is
+    shut, and what is asked is held as a set where the order within it is nobody's. Both fell with the race made on purpose, and 30 runs of the mended file are green; two planted faults are caught.
+  - *Saving here…* (Windows and the Intel Mac): the test ran the window's clock on until the save had landed, and took the last frame for the save's. The window asks for frames of its own at the eighth and the sixtieth second. With the landing held
+    to a chosen second the old test falls at those two and at none of six others. My first mend had a hole of its own (2 of 20); Reviewer B's form stands, 200 times alone and 40 with its file, and both planted faults are caught.
+  - **The run was let go on to its end on every system before the new one began**, though that cost an hour: the Intel Mac's word came last, and might have been a third fault.
+  - **A red *Test* hides no later step any more** (rust.yml): the parity on random inputs, the exchange, the engine's trace and the pictures are asked though a test fell.
+  - The new run is 52465565062, on the release's own tree (e1cba630c2) laid on the branch, as the sync release's was; the branch has grown 1.3.9 since. The release goes out only from that commit, and only when all 22 jobs are green.
+  - The rule stands that a Kotlin release waits for one whole green run, though these two tests judge the Rust app alone: four hours at night cost less than the habit of deciding which red may be passed over.
+- **29 December, 06:40 UTC. For 1.3.9:** Kotlin's two whole suites were run on the first joined tree: 1,822 tests of `:neue`, three red, and all of `:core` green. One red was a real fault, if a small one (B1407: a swarm's unit that only starts as Ai is
+  turned off and on again works on); two were the join's (a siding plan of a test that its deck cannot make, and a recording to be made anew), and are improve-a's to mend with B1391 to B1394. Jackson goes to 2.21.10 and not 2.21.7, on critic A's
+  word: five faults more. Android's emulator is asked before the release.
+
