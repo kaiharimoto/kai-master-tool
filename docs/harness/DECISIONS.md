@@ -1952,9 +1952,17 @@ decisions are at the top of each section, each with its date (UTC).
     to their end: the tests inside `neue-pages` itself, for the sync's start thousands of threads one after the other; all that had ended had passed.
   - Reviewer A ran the first door 2.5 s late over the pages, the host, the runs and two more crates: eighteen tests mended, read by the lead and joined (951ac619f9 to 28890fcbdc). And every loop of the tests that waits for a thing and then gives up now waits a minute
     or more: they measure nothing, so no bound is wider. **In none of these is the app at fault**, but for B1409, a small one found beside them.
+  - The other twelve crates after that, on 1.3.9's tree: four fell. One of Heavy Swarm's began more units than there are lanes, for its night's step came before the last unit was at work (1f6c9043d2); three of the microphone's measured a quarter of a second once, and take
+    the measure again now, five times at most and with the bound as it was, as do the network's and the camera's (Reviewer A, d8c4c17395, fc6c1c8585). The app is at fault in none.
   - Reviewer B gave every test that deals by chance three hundred seeds: none fell by its deal. Two others did (a press on a dialog that still grows; the minute turning in the middle of a test), and a crash as a program ends, B1411.
   - A release still goes only when one whole run is green: rust.yml 52547808461 runs on 2674262c66 since 15:02 UTC. Over what build-app 52438080510 and android-smoke 52441657675 judged (400ad77dd4) that commit holds tests, `rust.yml` and one line of the Rust app
     (B1412), which no installer of this release carries.
 - **29 December, 15:10 UTC. Two of reviewer C's three finds in 1.3.9 are joined, in both apps** (769244ad7d, 43c5215429, 5080d2d0ce, read by critic A): *Stop* from the phone goes through the window's thread, and no siding is judged while the app has not read its cards:
-  a write is told so and to try again, and a swarm's draft waits and is asked again by itself. None of the three was in a release. To come with a reader's yes: no check is taken off a playbook's entry in that time either, and the third find, a swarm's part that costs over and
-  over while another connection is out.
+  a write is told so and to try again, and a swarm's draft waits and is asked again by itself. None of the three was in a release. The third find, a swarm's units that held every lane while they waited for a connection, is joined after three rounds with critic A
+  (5226286970 to 28f6a826ad). To come with a reader's yes: no check is taken off a playbook's entry before the cards are read either.
+- **29 December, 17:45 UTC. kai says yes to two builds for the Rust app, after the switch** (sent from another chat with kai's Allow; it settles the short "Yes on next for neue" of 17:42):
+  - IMPROVEMENTS 123, whole: an *Overnight* run is taken up again after a restart, the start dialog can keep the computer awake, and a night of reading alone goes on while what it reads is new.
+  - IMPROVEMENTS 133, Neue improving itself, as part 9 of the red team's report has it (`docs/AI-REDTEAM.md` on `claude/busy-planck-oqlrc2`): for kai's copy alone and off until kai turns it on; no weekly limit on changes, and a pause while the Claude plan is nearly
+    used up; the first three changes need no approval; at most 5 % of a night's budget. A release to anyone else needs kai's yes.
+  - The private repository, its key and turning the loop on stay with kai, and none is needed before the switch. **Neither build holds up 1.3.8, 1.3.9 or the switch.** The order: 123 beside the goal record, whose orchestrator it needs; 133 last, for it stands on the
+    question tray and the morning report.
