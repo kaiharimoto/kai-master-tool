@@ -69,11 +69,23 @@ class BackWalkTest {
         decor.rootWindowInsets?.let { WindowInsetsCompat.toWindowInsetsCompat(it, decor).isVisible(WindowInsetsCompat.Type.ime()) } == true
     }
 
-    /** One press, and long enough after it for a second thing to close, if it closes two. A box of the emulator's own would take it. */
+    private fun stands() = on { a -> a.neue!!.let { "dialog ${it.overlays.dialogOpen}, page ${it.neue.page}" } } + ", keyboard ${keyboardUp()}"
+
+    /**
+     * One press, and long enough after it for a second thing to close, if it closes two. A box of the emulator's own takes it, and
+     * one can open between the look for it and the press ("Pixel Launcher isn't responding", 29 December): where one stands after
+     * the press and nothing of Neue has changed, the press was the box's, and is made again.
+     */
     private fun back() {
-        if (answerSystemDialogs()) Thread.sleep(1000)
-        shell("input keyevent KEYCODE_BACK")
-        Thread.sleep(2500)
+        repeat(5) {
+            if (answerSystemDialogs()) Thread.sleep(2500)
+            val before = stands()
+            shell("input keyevent KEYCODE_BACK")
+            Thread.sleep(2500)
+            if (!answerSystemDialogs()) return
+            Thread.sleep(2500)
+            if (stands() != before) return
+        }
     }
 
     @Test(timeout = 600_000)
@@ -99,7 +111,6 @@ class BackWalkTest {
         }
         shoot("1-keyboard")
 
-        fun stands() = on { a -> a.neue!!.let { "dialog ${it.overlays.dialogOpen}, page ${it.neue.page}" } } + ", keyboard ${keyboardUp()}"
         back()
         shoot("2-dialog")
         assertEquals("the first Back closes the keyboard alone", "dialog true, page SETTINGS, keyboard false", stands())
