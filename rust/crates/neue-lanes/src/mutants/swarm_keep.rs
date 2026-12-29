@@ -14,13 +14,16 @@ const KEEP: &str = "crates/neue-core/src/ai/swarm/keep/keep_gates.rs";
 const PICK: &str = "crates/neue-core/src/ai/swarm/keep/keeper_pick.rs";
 const SIGNS: &str = "crates/neue-core/src/ai/swarm/keep/injection_signs.rs";
 const VERDICT: &str = "crates/neue-core/src/ai/swarm/keep/keeper_verdict.rs";
+const MATCHUP: &str = "crates/neue-core/src/ai/playbook/matchup_words.rs";
+const SIDING: &str = "crates/neue-core/src/ai/siding_judge.rs";
+const UNIT: &str = "crates/neue-core/src/ai/swarm/keep/unit_job.rs";
 
 /// Their wrong ports: each text once in its file.
 pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "swarm-keep",
         file: KEEP,
-        from: "return vec![Refusal { gate: G8, words }];",
+        from: "return vec![Refusal::whole(G8, words)];",
         to: "let _ = words;",
         what: "a draft outside the campaign let through the gates",
     },
@@ -156,6 +159,111 @@ pub const MUTANTS: &[Mutant] = &[
         from: "Some(deck) if deck != draft.deck =>",
         to: "Some(deck) if deck.is_empty() =>",
         what: "another deck's playbook written",
+    },
+    Mutant {
+        lane: "swarm-keep",
+        file: KEEP,
+        from: "if !matchup_words::changed(play(op.before.as_deref()).as_ref(), p) {",
+        to: "if false {",
+        what: "an old entry refused as a source is added to it",
+    },
+    Mutant {
+        lane: "swarm-keep",
+        file: KEEP,
+        from: "(G12, matchup_words::missided(p, held)),",
+        to: "(G12, None),",
+        what: "siding the deck cannot play let through",
+    },
+    Mutant {
+        lane: "swarm-keep",
+        file: KEEP,
+        from: "(G13, matchup_words::unsourced(p)),",
+        to: "",
+        what: "an opponent known from general knowledge let through",
+    },
+    Mutant {
+        lane: "swarm-keep",
+        file: KEEP,
+        from: "if out.is_empty() || stays.is_empty() {",
+        to: "if out.is_empty() {",
+        what: "a draft with nothing left that goes on",
+    },
+    Mutant {
+        lane: "swarm-keep",
+        file: KEEP,
+        from: ".filter(|r| ops.iter().any(|op| op.id == r.key))",
+        to: "",
+        what: "a refused entry's run left with the others",
+    },
+    Mutant {
+        lane: "swarm-keep",
+        file: SIDING,
+        from: "if problems.is_empty() && out.len() != into.len() {",
+        to: "if false {",
+        what: "three in for one out",
+    },
+    Mutant {
+        lane: "swarm-keep",
+        file: SIDING,
+        from: "} else if count > there.len() {",
+        to: "} else if false {",
+        what: "more copies out than the deck holds",
+    },
+    Mutant {
+        lane: "swarm-keep",
+        file: SIDING,
+        from: "same(**id, card.id, |id| index.by_id(id))",
+        to: "**id == card.id",
+        what: "another printing of a card that is not found",
+    },
+    Mutant {
+        lane: "swarm-keep",
+        file: SIDING,
+        from: "if problems.is_empty() { Ok(plan) } else { Err(problems) }",
+        to: "Ok(plan)",
+        what: "what is left of a wrong plan kept",
+    },
+    Mutant {
+        lane: "swarm-keep",
+        file: MATCHUP,
+        from: "moves && !w[",
+        to: "moves || !w[",
+        what: "an opponent's siding taken for a plan",
+    },
+    Mutant {
+        lane: "swarm-keep",
+        file: MATCHUP,
+        from: ".take(2).collect::<Vec<_>>())",
+        to: ".collect::<Vec<_>>())",
+        what: "a long name known only whole",
+    },
+    Mutant {
+        lane: "swarm-keep",
+        file: MATCHUP,
+        from: "c == ';' || c == ',' && counted()",
+        to: "c == ';' || c == ','",
+        what: "a name with a comma cut in two",
+    },
+    Mutant {
+        lane: "swarm-keep",
+        file: MATCHUP,
+        from: "p.kind == Kind::Matchup\n        ||",
+        to: "",
+        what: "a matchup from nowhere let through",
+    },
+    Mutant {
+        lane: "swarm-keep",
+        file: UNIT,
+        from: "Kind::ENTRIES.iter().filter_map(of)",
+        to: "Kind::ENTRIES.iter().rev().filter_map(of)",
+        what: "what a draft holds in another order",
+    },
+    Mutant {
+        lane: "swarm-keep",
+        file: BRIEF,
+        from: "if !shown.deck.is_empty() {",
+        to: "if false {",
+        what: "the advisor without the deck's list",
     },
     Mutant {
         lane: "swarm-keep",

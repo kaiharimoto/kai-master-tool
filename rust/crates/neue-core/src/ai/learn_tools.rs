@@ -7,6 +7,7 @@
 use super::ai_tools::names_of;
 use super::tool_spec::{ToolGroup, ToolSpec, schema};
 use crate::ai::playbook::line_check;
+use crate::ai::playbook::matchup_words::FORM;
 
 /// `LearnTools.reading`: what only reads.
 pub const READING: &[&str] = &["playbook_search", "playbook_read", "playbook_gaps", "course_search", "course_open"];
@@ -50,7 +51,14 @@ fn playbook_write() -> ToolSpec {
         &["Writes the deck's playbook. op add: entries [...], each {kind, title, body, cards, sources, …} — a line needs needs, ", "steps (card, action, result) and end_board, and says through and weak_to; a decision needs situation, choice and why; ", "a matchup needs against. op update: id and entry (fields given replace; sources are added to, never lost). op merge: ", "keep and fold (ids): one entry from several, every source kept. op remove: id. Search first: the same entry twice is ", "refused with the one it repeats — update that one with your source instead. Every entry says where it was learned ", "(sources: [{ref: \"ch. 4 §3\"}, {ref: \"replay 12, game 2, turn 3\"}, {ref: \"the person, 2026-10-07\", note: \"what they said, word for word\"}]) and how ", "sure it is (confidence: stated by the author or the person, shown in a replay, inferred by you; \"verified\" is the app's, ", "given only when a tool has run the entry). Card names are read as the cards they mean and written as printed — ", "\"Ash\" is Ash Blossom & Joyous Spring — and the answer says what was not a card. A matchup or decision about one ", "opponent says against: the deck's name as the library has it, so the table finds it when that deck sits across."].concat(),
         schema(|b| {
             b.enumeration("op", "What to do", &["add", "update", "merge", "remove"], true);
-            b.any("entries", "op add: the entries", false);
+            b.any(
+                "entries",
+                &format!(
+                    "op add: the entries. A matchup's siding stands in lines of its own in the body, each card with its count: \
+                     {FORM}. One the deck cannot play is refused, and so is an opponent known from general knowledge alone"
+                ),
+                false,
+            );
             b.any("entry", "op update: the fields to change", false);
             b.string("id", "op update, remove: the entry", false);
             b.string("keep", "op merge: the entry to keep", false);

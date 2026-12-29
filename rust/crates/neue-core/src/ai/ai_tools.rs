@@ -571,7 +571,7 @@ fn set_siding_plan() -> ToolSpec {
         &[
             "Writes a siding plan: deck_id sided against a matchup (a web deck id, or a name), for one turn, ",
             "the cards out of the main/extra deck and in from the side deck, one entry per copy, and why. ",
-            "Replaces that turn's plan. ",
+            "Replaces that turn's plan. As many in as out, and only what the deck holds: a plan that cannot be played is refused whole. ",
             CARD_WORDS,
         ]
         .concat(),

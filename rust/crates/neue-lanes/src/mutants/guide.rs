@@ -954,6 +954,20 @@ pub const MUTANTS: &[Mutant] = &[
     // ---- guide-writer --------------------------------------------------------------------------------------------------
     Mutant {
         lane: "guide-writer",
+        file: CHECKS,
+        from: "&& !held.is_some_and(",
+        to: "&& held.is_none_or(",
+        what: "an old plan that stands in the way of mending what is beside it",
+    },
+    Mutant {
+        lane: "guide-writer",
+        file: CHECKS,
+        from: "ctx.sided.filter(|_| known)",
+        to: "ctx.sided.filter(|_| false)",
+        what: "a guide's siding judged by nobody",
+    },
+    Mutant {
+        lane: "guide-writer",
         file: WRITER,
         from: "            if same_title(&c.title, title) {\n                Some",
         to: "            if false {\n                Some",
