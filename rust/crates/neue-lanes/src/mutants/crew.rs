@@ -804,9 +804,16 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "crew-words",
         file: "crates/neue-core/src/ai/crew/crew_form.rs",
-        from: "kotlin::is_blank(minutes) || kotlin::trim(minutes) == minutes_for(from).to_string()",
+        from: "kotlin::is_blank(minutes) || kotlin::trim(minutes) == own(from)",
         to: "true",
         what: "minutes the person typed lost to another preset",
+    },
+    Mutant {
+        lane: "crew-words",
+        file: "crates/neue-core/src/ai/crew/crew_form.rs",
+        from: "*kept > 0 && !(night && *kept == MINUTES)",
+        to: "*kept > 0",
+        what: "the dialog's old half hour taken for the person's night",
     },
     Mutant {
         lane: "crew-words",

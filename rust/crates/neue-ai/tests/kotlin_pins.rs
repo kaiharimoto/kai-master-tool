@@ -184,7 +184,7 @@ const PINS: &[(&str, &[&str])] = &[
         "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/remote/RemoteDesk.kt",
         &[
             "ai.stored(conversation)?.title.orEmpty().ifBlank { conversation },",
-            "profiles = profiles.map { RemoteFeed.Profile(it, lastMinutes(ai)[it] ?: CrewForm.minutesFor(it)) },",
+            "profiles = profiles.map { RemoteFeed.Profile(it, CrewForm.minutesFor(it, lastMinutes(ai)[it])) },",
             "crews.reviews.of(conversation).filter { it.pending }.map { w -> change(conversation, w) }",
             "w.entries.isNotEmpty() -> \"${w.entries.size} playbook entries\"",
             "\"+${w.added.size} −${w.removed.size} entries\"",

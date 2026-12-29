@@ -1070,6 +1070,12 @@ fn a_provider_at_its_limit_is_waited_for_at_night() {
         });
         assert!(cues(&talk).is_empty());
     }
+    // Forgotten with everything else (B1400), it leaves no wait that looks for ever, and nothing is written of it again.
+    let (_home, _models, mut app, id) = begun(OVERNIGHT, &BUSY, Duration::from_mins(10));
+    app.until("its wait", |app| app.runs.crews().waits(&id));
+    app.runs.crews().forget();
+    app.until("the wait over", |app| app.runs.crews().waits(&id).is_none().then_some(()));
+    assert!(app.runs.crews().budgeted(&id).is_none());
 }
 
 /// Stopped from the phone or by Claude at the desk, an orchestrator that is answering stops too: it went on, free to start others, after
