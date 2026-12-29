@@ -40,6 +40,19 @@ impl<'d> AppStore<'d> {
         self.root.read(&self.at(path)).ok().map(|bytes| kotlin::decode_to_string(&bytes))
     }
 
+    /// The same for what is about to be written again: none only where there is none.
+    fn looked_at(&self, path: &str) -> Result<Option<String>, String> {
+        let at = self.at(path);
+        if self.root.is_none(&at) {
+            return Ok(None);
+        }
+        let bytes = self
+            .root
+            .read(&at)
+            .map_err(|why| format!("{path} is there and could not be read, so nothing was changed: {why}"))?;
+        Ok(Some(kotlin::decode_to_string(&bytes)))
+    }
+
     fn write(&self, path: &str, text: &str) -> Result<(), String> {
         let path = self.at(path);
         if let Some((folder, _)) = path.rsplit_once('/') {
@@ -86,6 +99,10 @@ impl<'d> AppStore<'d> {
         if self.manifest(slug).is_some() {
             return Err(format!("there is an app \u{201c}{slug}\u{201d} already: change it, or choose another slug"));
         }
+        // One whose code cannot be read now is there all the same (B1419).
+        if self.looked_at(&app_codec::code_path(slug))?.is_some() {
+            return Err(format!("there is an app \u{201c}{slug}\u{201d} already: choose another slug"));
+        }
         if self.list().len() >= APPS {
             return Err(format!("a world holds at most {APPS} apps: delete one first"));
         }
@@ -106,13 +123,14 @@ impl<'d> AppStore<'d> {
         self.write(&app_codec::manifest_path(&m.slug), &manifest)
     }
 
-    /// `change(slug, code, now, by, manifest)`: new code, the code it had kept, the version raised, the state left.
+    /// `change(slug, code, now, by, manifest)`: new code, the code it had kept, the version raised, the state left. Where the code or the
+    /// manifest it has cannot be read, nothing is changed: an empty version would be kept, or the numbers begun again over it (B1419).
     pub fn change(&self, slug: &str, code: &str, now: i64, by: &str, manifest: Option<&AppManifest>) -> Changed {
-        let old = self.known(slug)?;
+        let (old, had) = self.to_change(slug)?;
         if let Some(why) = code_problem(code) {
             return Err(why);
         }
-        self.write(&app_codec::version_path(slug, old.version), &self.code(slug).unwrap_or_default())?;
+        self.write(&app_codec::version_path(slug, old.version), &had)?;
         self.prune(slug);
         let next = sane(&AppManifest {
             slug: slug.to_string(),
@@ -125,6 +143,15 @@ impl<'d> AppStore<'d> {
         let said = format!("Changed \u{201c}{}\u{201d} to v{}", next.title(), next.version);
         let event = event(&next, said, now, by);
         Ok((next, event))
+    }
+
+    /// An app as it stands, and its code.
+    fn to_change(&self, slug: &str) -> Result<(AppManifest, String), String> {
+        let none = || format!("there is no app \u{201c}{slug}\u{201d}");
+        let code = Some(slug).filter(|slug| is_slug(slug)).map(app_codec::code_path).ok_or_else(none)?;
+        let code = self.looked_at(&code)?.ok_or_else(none)?;
+        let manifest = self.looked_at(&app_codec::manifest_path(slug))?;
+        Ok((decode(manifest.as_deref(), slug).ok_or_else(none)?, code))
     }
 
     fn known(&self, slug: &str) -> Result<AppManifest, String> {
@@ -185,7 +212,7 @@ impl<'d> AppStore<'d> {
     /// The bytes of the state kept; none where there is none.
     fn state(&self, slug: &str) -> Result<Option<Vec<u8>>, String> {
         let at = self.at(&app_codec::state_path(slug));
-        if !self.root.file_path(&at).is_ok_and(|path| path.exists()) {
+        if self.root.is_none(&at) {
             return Ok(None);
         }
         self.root.read(&at).map(Some).map_err(|why| why.to_string())
