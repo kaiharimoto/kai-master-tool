@@ -518,10 +518,13 @@ fn the_third_beside_one_that_never_shuts() -> Duration {
     let (_had, _hangs) = t.mic.take(Owner::Ai).expect("free");
     let second = t.listen(Owner::Duel, true);
     second.until_levels(5);
+    let (third, mut turn) = t.mic.take(Owner::Duel).expect("taken");
     let begun = Instant::now();
-    let third = t.listen(Owner::Duel, true);
-    third.until_levels(5);
-    begun.elapsed()
+    turn.wait();
+    let took = begun.elapsed();
+    drop((third, turn));
+    t.listen(Owner::Duel, true).until_levels(5);
+    took
 }
 
 #[test]
