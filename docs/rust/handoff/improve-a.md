@@ -254,3 +254,9 @@ Fixtures written again (`swarm-keep` alone moved); the lane's 103 wrong ports ar
 *For LATER, not numbered*, both apps, after the switch:
 - One turn given twice in a matchup, for two builds of theirs ("Going first against the slow build, out: …", then again against the fast one), is read as one plan. Each build wants a plan of its own, in the playbook and on Siding alike.
 - Other wordings that no rule reads: "-3 X +1 Y", "Cut 3 X", and "common sense" or "inferred" as a source.
+
+**29 December, 13:50.** `b1391.patch` is on the line and gone from here. `cards-unread.patch` is three commits over `8d02b6a912`: take it with `git am`, then take the file away.
+- *Nothing is judged before the cards are read*, in both apps. `SidingJudge` answers `UNREAD` ("the app is still reading its cards … try again in a moment") for an index with nothing in it, so the three doors say that and no longer "no card is called …". A draft waits with "the app is still reading its cards: the draft waits", and a reversal by hand is told to try again in a moment. A Keep already decided waits too when it has lines to check: before, its lines were taken out, since the check at Keep had no cards to follow them with.
+- *It is judged again by itself.* A campaign's drafts are looked at every 30 seconds as before; the drafts of a run by hand every 2 seconds while there are no cards. An app that never gets any cards keeps its drafts waiting.
+- *Stop and cancel from the phone* (Kotlin) run on the window's thread. The Rust app already did so: `on_desk.rs` hands Stop to the window as a `Wish::Does`.
+- The tests that judged drafts in an app with no cards were given some (`evening_tests.rs`); no rule was loosened.
