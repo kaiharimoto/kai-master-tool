@@ -38,6 +38,7 @@ use neue_store::secrets::Secrets;
 use super::art::Art;
 use super::items::{Changed, Window};
 use super::queue::{Checks, FULL_MS, Queue, Request};
+use super::stores::{self, HELD};
 use super::window::{self, Came, DeckCame, Here, Put};
 use super::{Who, memory, run_once};
 use crate::kept_pages;
@@ -162,6 +163,8 @@ struct Synced {
     originals: Vec<String>,
     /// The broken copies of a device's list that sync goes on without from now on.
     passed: Vec<String>,
+    /// The files that stopped it, for they are there and cannot be read.
+    held: Vec<String>,
 }
 
 /// The window, as a sync's thread reaches it.
@@ -393,6 +396,7 @@ impl Job {
             stamps: None,
             originals: Vec::new(),
             passed: Vec::new(),
+            held: Vec::new(),
         };
         self.tell_phones(self.stamps.is_none() || self.phone_took());
         out.done = match self.prefs.service.as_str() {
@@ -411,6 +415,9 @@ impl Job {
             }
             _ => self.drive(window, &mut out).transpose(),
         };
+        if matches!(&out.done, Some(Err(SyncError::Said(why))) if why == HELD) {
+            out.held = stores::unreadable(&self.root);
+        }
         out
     }
 
@@ -644,6 +651,12 @@ impl SyncCenter {
                 remote::synced(app);
             }
             Some(Err(why)) => {
+                // As it begins, not at every look.
+                if let Some(ways) = self.ways.as_ref().filter(|_| self.problem.as_deref() != Some(HELD)) {
+                    for path in &ended.held {
+                        ways.log(&format!("sync waits: {path} is there and cannot be read"));
+                    }
+                }
                 self.failed(app, why, ended.request);
             }
         }

@@ -58,6 +58,17 @@ pub(super) fn held_text(root: &DataRoot, at: &str) -> Result<Option<String>, Str
     Err(HELD.to_string())
 }
 
+/// The files a sync goes by that are there and cannot be read, for the log: what [`HELD`] says stops it names none.
+pub(super) fn unreadable(root: &DataRoot) -> Vec<String> {
+    let own = root.list("sync").unwrap_or_default().into_iter().map(|name| format!("sync/{name}"));
+    let marks = FOLDERS.iter().filter(|(folder, _)| is_there(root, folder)).flat_map(|(folder, _)| {
+        let inside = if SEVERAL.contains(folder) { root.list(folder).unwrap_or_default() } else { Vec::new() };
+        let inside = inside.into_iter().map(move |name| format!("{folder}/{name}/{STORE_MARK}"));
+        inside.chain([format!("{folder}/{STORE_MARK}")])
+    });
+    own.chain(marks).filter(|at| !root.is_none(at) && root.read(at).is_err()).collect()
+}
+
 /// The mark in the folder; none where it has none.
 ///
 /// # Errors
