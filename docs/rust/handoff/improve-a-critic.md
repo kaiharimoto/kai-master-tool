@@ -674,4 +674,10 @@ duel, once; `ClosingTest`'s duel, once.
 29 December. Usability's `561a19b90`, `d127afc10` and `46a151f1a`: yes, tried by hand; `30ff1a315` (B1292) by its test on the line
 (`docs/improve/eleven-redesigns.md`). Their branch as a whole is not to be merged: its tree lacks mends that the line has, B1292's own too.
 
-Expected: what is built from the red team's list (B1391 to B1400), to read.
+**29 December.** The red team's list, both halves, read in both apps.
+- `hunt/ai` at 70e669126b: yes to B1381, B1395 to B1400 and B1404. Two noes on the way, both mended: Rust's `hurt` was red (an entry that cannot be written was taken for an empty one, 03c9096921), and *Forget everything* kept the lesson under way in Kotlin (49fa9673fe). The commits cadf947cb1 to cfa93e992e go together, and so do 49fa9673fe and 4aeb72089f. Could: in Rust no test goes red when the reviews that wait under another are left by *Forget everything*.
+- `improve/a`, `b1391.patch` over 40212855b: yes to B1392 and B1394, and to B1391's judge itself. Two musts are open: a source with a date in it ("general knowledge, 2026-12-28") passes as something read (B1393), and Rust's `ai_shots` is red because the longer tool words lift the panel's count to "≈42k": its pictures are to be taken again. Should: plans near the form ("1. Going first, out:", "Going 1st, out:") are neither read nor refused; true words such as "Watch for X from the side" are refused; Kotlin has no test that the desk hands G12 and G13 to the gates.
+- `b1391-tests.patch` (2c2d97b61a): yes.
+- Not run: Android, the whole of `:neue`, the rest of `neue-pages`.
+
+Expected: B1391's two musts, mended, to read.
