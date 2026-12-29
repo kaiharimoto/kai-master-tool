@@ -41,6 +41,15 @@ class SwarmWaitsTest {
 
     /** "m" and "n" answer a unit with [m] and [n]: 200 is an answer, any other a refusal. */
     private inner class Bed(@Volatile var m: Int, @Volatile var n: Int, order: List<String> = listOf("m", "n"), here: List<String> = listOf("m", "n")) : AutoCloseable {
+        private fun HttpExchange.calls() {
+            responseHeaders.add("Content-Type", "text/event-stream")
+            sendResponseHeaders(200, 0)
+            responseBody.bufferedWriter().use {
+                it.write("data: {\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"c1\",\"type\":\"function\",\"function\":{\"name\":\"playbook_search\",\"arguments\":\"{}\"}}]},\"finish_reason\":null}]}\n\n")
+                it.write("data: {\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"tool_calls\"}],\"usage\":{\"prompt_tokens\":1000,\"completion_tokens\":20}}\n\ndata: [DONE]\n\n")
+            }
+        }
+
         private fun HttpExchange.answers() {
             responseHeaders.add("Content-Type", "text/event-stream")
             sendResponseHeaders(200, 0)
@@ -52,9 +61,10 @@ class SwarmWaitsTest {
 
         private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
             for ((path, says) in listOf<Pair<String, () -> Int>>("/m/" to { m }, "/n/" to { n })) createContext(path) { ex ->
-                val planner = PlanAdmit.TOOL in ex.requestBody.readBytes().decodeToString()
+                val body = ex.requestBody.readBytes().decodeToString()
+                val planner = PlanAdmit.TOOL in body
                 val status = if (planner) 200 else says()
-                if (status == 200) ex.answers() else ex.sendResponseHeaders(status, -1).also { ex.close() }
+                if (status == GROWN && "tool_call_id" !in body) ex.calls() else if (status == GROWN) ex.sendResponseHeaders(400, -1).also { ex.close() } else if (status == 200) ex.answers() else ex.sendResponseHeaders(status, -1).also { ex.close() }
             }
             start()
         }
@@ -203,5 +213,24 @@ class SwarmWaitsTest {
             assertEquals(null, b.h.neue.note, b.lines())
             assertEquals(Campaign.RUNNING, b.h.swarm.campaigns.view(b.c.id).state)
         }
+    }
+
+    /**
+     * "m" works a while and then refuses what each unit has grown to, and "n" waits for the person: every unit is paid for and none is
+     * done. Its part rests an hour after a few, as after any that failed, and is not paid for every twenty minutes all night.
+     */
+    @Test
+    fun aNightNobodyCanFinishIsNotPaidForOverAndOver() = runBlocking {
+        Bed(m = GROWN, n = 401).use { b ->
+            // Eight times twenty minutes, all within the hour by the clock.
+            repeat(8) { b.step(); b.step(); b.step(); b.later() }
+            val paid = b.log.count { it.kind == CampaignKinds.SPENT && it.why == "a unit" }
+            assertTrue(paid in 1..8, "paid for $paid: ${b.lines()}")
+        }
+    }
+
+    private companion object {
+        /** A status of our own: a first round is answered, by a call, and the next refused. */
+        const val GROWN = 1
     }
 }
