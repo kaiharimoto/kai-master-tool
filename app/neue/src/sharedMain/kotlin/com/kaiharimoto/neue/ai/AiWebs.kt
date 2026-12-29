@@ -244,6 +244,7 @@ internal class AiWebs(private val h: NeueHolders, private val ai: AiState) {
         }
         val matchup = (existing ?: Matchup("m-" + java.lang.Long.toString(System.nanoTime(), 36), opponentName, opponent)).withPlan(turn, plan)
         webs.saveSiding(deckId, siding.put(matchup), state)
+        if (ai.inLesson()) ai.tuneSided += "${s.entry.name} against $opponentName"
         if (plan.balance != 0) notes += "In and out differ by ${plan.balance}: the deck's size changes after siding."
         return ok(
             "${s.entry.name} against $opponentName, ${turn.title.lowercase()}: out ${names(plan.out).ifEmpty { "nothing" }}; in ${names(plan.into).ifEmpty { "nothing" }}." +

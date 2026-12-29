@@ -95,6 +95,10 @@ fn answer(input: &Value) -> Value {
             };
             pairs(input, "asked").iter().map(one).collect()
         }
+        "unrefuted" => {
+            let left = brain_checks::unrefuted(&book(input), &checks(input), &texts(input, "prints"));
+            left.entries.iter().map(|e| json!(e.id)).collect()
+        }
         "sources" => {
             let all = checks(input);
             let one = |deck: &String| {

@@ -196,6 +196,9 @@ pub(super) fn called(app: &App, names: &HashMap<String, String>, path: &str) -> 
         Some(("guides", name)) if name.ends_with(BOOK) => {
             format!("{} \u{b7} the player's guide", deck(name.strip_suffix(BOOK).unwrap_or(name)))
         }
+        Some(("playbooks", name)) if name.strip_suffix(".json").is_some() => {
+            format!("{} \u{b7} its playbook", deck(name.strip_suffix(".json").unwrap_or(name)))
+        }
         Some(("decks" | "guides" | "brain", name)) => deck(name),
         Some(("skills", name)) => name.split('/').next().unwrap_or(name).to_string(),
         _ if path.ends_with(shootout_paths::RUBRIC) => "Shootout rubric".to_string(),
@@ -808,6 +811,7 @@ fn forget_everything(app: &mut App) -> usize {
     if let Some(engine) = super::crews::engine(app) {
         engine.forget();
     }
+    super::review::forgotten(app);
     let Some(root) = app.folder.clone() else { return 0 };
     // Before `run/` is emptied, and with it this desk's id.
     let mut left = unsaid + usize::from(forget_schedules(&root).is_err());
