@@ -34,7 +34,7 @@ use neue_core::ai::playbook::playbook::{self, Check, Kind, Play, Playbook, Sourc
 use neue_core::ai::playbook::playbook_edits;
 use neue_core::ai::playbook::playbook_ids;
 use neue_core::ai::report::book::guide_book;
-use neue_core::ai::swarm::campaign::{self, Campaign, PAUSED, QuietHours, RUNNING, RouteStep, STOPPED};
+use neue_core::ai::swarm::campaign::{self, Campaign, Lanes, PAUSED, QuietHours, RUNNING, RouteStep, STOPPED};
 use neue_core::ai::swarm::campaign_log::{self, CampaignEntry, UNIT_QUEUED, kinds};
 use neue_core::ai::swarm::keep::draft::{
     self, AWAITING_KEEPER, Draft, HELD, KEPT, OPEN, REFUSED, SITTING, UNDONE, WAITING, Who,
@@ -1585,16 +1585,23 @@ fn a_campaign_stopped_leaves_the_others_at_their_work() {
             let _ = stop.wait(Duration::from_secs(20));
             Vec::new()
         });
-        let begun = ["deck-one", "deck-two"].map(|deck| {
+        for deck in ["deck-one", "deck-two"] {
             bed.brains.book(deck, Vec::new());
-            bed.swarms.start((deck, "", deck), None, None).expect("started")
-        });
+        }
+        let first = bed.swarms.start(("deck-one", "", "One"), None, None).expect("started");
         // The crews of a campaign's units that are at work.
         let at_work = |c: &Campaign| -> Vec<String> {
             let working = bed.room.crews.all_working();
             let units = bed.swarms.view(&c.id);
             units.running().map(|u| u.crew.clone()).filter(|crew| working.contains(crew)).collect()
         };
+        until("the first at work", || !at_work(&first).is_empty());
+        // The places are the desk's, shared by its campaigns, and no unit here ends: the first may have both that are usual, so the
+        // second looks for one among eight.
+        let second = Campaign { lanes: Lanes { per_connection: 8, ..first.lanes }, ..bed.campaign("deck-two") };
+        bed.keep(&second);
+        bed.swarms.restore();
+        let begun = [first, second];
         until("both at work", || begun.iter().all(|c| !at_work(c).is_empty()));
         let [its, others] = begun.each_ref().map(at_work);
         if gone {
