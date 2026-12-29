@@ -27,7 +27,7 @@ use super::{Files, mail_desk};
 
 /// `RemoteDesk.AI_OFF`: said to a phone while the desk's assistant is off.
 pub const AI_OFF: &str = "Ai is off on the desk: turn it on there, then try again.";
-/// `RemoteDesk.LAST_MINUTES`: the minutes the person last gave each preset here. This desk's alone.
+/// `RemoteDesk.LAST_MINUTES`: each profile's minutes as it was last started, in Ai's folder. The start dialog reads it too.
 pub const LAST_MINUTES: &str = "run/start-minutes.json";
 
 /// Said to a phone whose start comes while Ai answers something.
@@ -340,11 +340,10 @@ impl<'a> RemoteDesk<'a> {
             profiles: profiles()
                 .into_iter()
                 .map(|name| Profile {
-                    minutes: minutes
-                        .0
-                        .iter()
-                        .find(|(k, _)| *k == name)
-                        .map_or_else(|| crew_form::minutes_for(&name), |(_, m)| *m),
+                    minutes: {
+                        let kept = minutes.0.iter().find(|(k, _)| *k == name);
+                        crew_form::minutes_for(&name, kept.map(|(_, m)| *m))
+                    },
                     name,
                 })
                 .collect(),
