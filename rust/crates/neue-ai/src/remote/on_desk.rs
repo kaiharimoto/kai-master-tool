@@ -28,6 +28,10 @@ pub trait Begins: Follows {
     ///
     /// Why nothing was started: Ai answers now, or is off.
     fn begin(&self, brief: &str, profile: &RunProfile) -> Result<(), String>;
+
+    /// `AiState.stopCrew(conversation)`'s first half: its orchestrator stopped where that is answering in the panel, which would else
+    /// go on and start others (B1399). Come back from once it was.
+    fn stops(&self, conversation: &str);
 }
 
 /// This desk's own runs.
@@ -89,6 +93,7 @@ impl Runs for OnDesk {
     }
 
     fn stop(&self, conversation: &str) {
+        self.window.stops(conversation);
         self.crews.stop(conversation);
     }
 

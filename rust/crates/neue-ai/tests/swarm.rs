@@ -2374,6 +2374,8 @@ impl Begins for Window {
         held(&self.0).push(format!("{brief}|{}", profile.name));
         Err("Ai answers now: start it once the answer is in.".to_string())
     }
+
+    fn stops(&self, _: &str) {}
 }
 
 /// A paired phone reaches the desk's own runs: the crews at work, their questions, a start refused in words, and Heavy Swarm only

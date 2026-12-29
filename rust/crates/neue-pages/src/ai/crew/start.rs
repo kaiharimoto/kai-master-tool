@@ -103,14 +103,15 @@ pub fn open(app: &mut App, proposal: Option<Proposal>) {
     route::afresh(app);
     let proposed = proposal.is_some();
     let p = proposal.unwrap_or_default();
+    let preset = OFFERED.iter().copied().find(|id| *id == p.preset).unwrap_or(LOOK_ONLY);
     let seen = app.folder.as_ref().and_then(|root| root.read(&format!("ai/{}", routes::SEEN_PATH)).ok());
     let model = app.settings().ai.connection().map(|c| c.model.clone()).unwrap_or_default();
     app.open_dialog(Start {
         proposed,
         brief: p.brief,
-        preset: OFFERED.iter().copied().find(|id| *id == p.preset).unwrap_or(LOOK_ONLY),
+        preset,
         kind: if p.dollars.is_some() && p.minutes.is_none() { DOLLARS } else { CLOCK },
-        minutes: p.minutes.unwrap_or(30).to_string(),
+        minutes: p.minutes.unwrap_or_else(|| crew_form::minutes_for(preset)).to_string(),
         dollars: p.dollars.map_or_else(|| "2".to_string(), dollars::typed_sum),
         effects: ASK,
         cards: String::new(),
@@ -589,6 +590,7 @@ impl Dialog for Start {
             _ => {
                 let at = |of: &str| name.strip_prefix(of).and_then(|at| at.parse::<usize>().ok());
                 if let Some(preset) = at(PRESET).and_then(|at| OFFERED.get(at)) {
+                    self.minutes = crew_form::chosen(&self.minutes, self.preset, preset);
                     self.preset = preset;
                 } else if let Some(kind) = at(KIND).and_then(|at| KINDS.get(at)) {
                     self.kind = kind;

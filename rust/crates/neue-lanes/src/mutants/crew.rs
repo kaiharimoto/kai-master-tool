@@ -783,9 +783,30 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "crew-words",
         file: CARRY,
-        from: "if !ended.out_of_steps && still.is_empty() {",
-        to: "if still.is_empty() {",
+        from: "if !ended.out_of_steps && still.is_empty() && (!timed || planned",
+        to: "if still.is_empty() && (!timed || planned",
         what: "a root out of rounds let end with nothing open",
+    },
+    Mutant {
+        lane: "crew-words",
+        file: CARRY,
+        from: "(!timed || planned && (changes > 0 || !writes)) {",
+        to: "(!timed || changes > 0 || !writes) {",
+        what: "a root with no plan done by its first answer",
+    },
+    Mutant {
+        lane: "crew-words",
+        file: CARRY,
+        from: "(!timed || planned && (changes > 0 || !writes)) {",
+        to: "(!timed || planned) {",
+        what: "a plan ticked with nothing written read as done",
+    },
+    Mutant {
+        lane: "crew-words",
+        file: "crates/neue-core/src/ai/crew/crew_form.rs",
+        from: "kotlin::is_blank(minutes) || kotlin::trim(minutes) == minutes_for(from).to_string()",
+        to: "true",
+        what: "minutes the person typed lost to another preset",
     },
     Mutant {
         lane: "crew-words",
