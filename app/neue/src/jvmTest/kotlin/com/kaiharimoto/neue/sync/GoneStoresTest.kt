@@ -207,6 +207,28 @@ class GoneStoresTest {
         assertEquals(emptyList(), (STORES.keys - PLAYBOOK).filter { pair.there.text(it) == null })
     }
 
+    /** Whatever a sync goes by is held for a moment: it ends there, and an edit made here before it is told on once that reads again (B1417). */
+    @Test
+    fun whatASyncGoesByHeldStopsItAndAnEditHereIsStillToldOn() = runBlocking {
+        val h = opened()
+        val path = "duel/replays/r1.json"
+        val edited = made(path, "edited")
+        val lost = listOf("state.json", "place.txt", "library.txt", Sync.STORE_MARK).mapNotNull { name ->
+            val pair = agreed(h)
+            val file = File(if (name == Sync.STORE_MARK) folder(path) else pair.dir, name)
+            val was = file.readText()
+            write(path, edited)
+            assertTrue(file.delete() && file.mkdir(), name)
+            val said = runCatching { pair.here() }.exceptionOrNull()?.message
+            assertTrue(file.deleteRecursively(), name)
+            file.writeText(was)
+            pair.settle()
+            val kept = read(path) == edited && pair.there.text(path) == edited
+            "$name: $said, the edit ${if (kept) "kept" else "lost"}".takeIf { said != SyncStores.HELD || !kept }
+        }
+        assertEquals(emptyList(), lost)
+    }
+
     @Test
     fun anOlderCopyOfAStoreUndoesNothingThere() = runBlocking {
         val h = opened()
