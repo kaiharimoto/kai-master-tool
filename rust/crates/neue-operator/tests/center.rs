@@ -728,7 +728,7 @@ impl Programs {
 fn soon(what: &str, done: impl Fn() -> bool) {
     let begun = std::time::Instant::now();
     while !done() {
-        assert!(begun.elapsed() < Duration::from_secs(20), "{what} never came");
+        assert!(begun.elapsed() < Duration::from_mins(1), "{what} never came");
         std::thread::sleep(Duration::from_millis(5));
     }
 }

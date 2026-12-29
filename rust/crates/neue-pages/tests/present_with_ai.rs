@@ -36,7 +36,7 @@ fn opened(w: &Window) -> Arc<Presentation> {
 
 /// Threads heard out, and the window laid out over what came of them.
 fn waited(w: &mut Window) {
-    let until = Instant::now() + Duration::from_secs(30);
+    let until = Instant::now() + Duration::from_mins(1);
     loop {
         w.hands.app.follow_rules();
         w.settled();

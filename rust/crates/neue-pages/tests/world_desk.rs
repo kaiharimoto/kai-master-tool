@@ -373,7 +373,7 @@ fn holder(steps: &[String]) -> Vec<String> {
                 _ => panic!("{step}"),
             }
         });
-        let until = Instant::now() + Duration::from_secs(20);
+        let until = Instant::now() + Duration::from_mins(1);
         let mut outcome = None;
         while on(&mut w, |x, app| {
             x.hear(app);

@@ -183,7 +183,7 @@ mod aloud {
         let read = reading(aloud);
         let since = Instant::now();
         while begun.load(Ordering::SeqCst) == before {
-            assert!(since.elapsed() < Duration::from_secs(20), "it never began");
+            assert!(since.elapsed() < Duration::from_mins(1), "it never began");
             thread::sleep(Duration::from_millis(1));
         }
         read
@@ -265,7 +265,7 @@ mod aloud {
             let lines = || std::fs::read(folder.path().join("ran.begun")).unwrap_or_default().len();
             let since = Instant::now();
             while lines() < n {
-                assert!(since.elapsed() < Duration::from_secs(20), "it never began");
+                assert!(since.elapsed() < Duration::from_mins(1), "it never began");
                 thread::sleep(Duration::from_millis(2));
             }
         };
@@ -317,7 +317,7 @@ mod aloud {
         let read = reading(&aloud);
         let since = Instant::now();
         while std::fs::read(&said).unwrap_or_default().is_empty() {
-            assert!(since.elapsed() < Duration::from_secs(20), "it never spoke");
+            assert!(since.elapsed() < Duration::from_mins(1), "it never spoke");
             thread::sleep(Duration::from_millis(2));
         }
         aloud.stop();

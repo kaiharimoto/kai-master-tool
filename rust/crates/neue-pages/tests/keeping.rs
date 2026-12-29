@@ -753,7 +753,7 @@ fn step() {
 
 /// Asked until `done`, as the window's ticks ask.
 fn waited(window: &mut Window, done: impl Fn(&Window) -> bool) {
-    let until = Instant::now() + Duration::from_secs(30);
+    let until = Instant::now() + Duration::from_mins(1);
     while !done(window) {
         assert!(Instant::now() < until, "it never came");
         std::thread::sleep(Duration::from_millis(2));

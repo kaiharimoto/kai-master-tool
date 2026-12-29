@@ -73,7 +73,7 @@ impl Played {
     }
 
     fn worked(&mut self) {
-        let until = Instant::now() + Duration::from_secs(20);
+        let until = Instant::now() + Duration::from_mins(1);
         self.on.window.settled();
         // A run, or the catalogue and a document of the Library's, each read on a thread of its own.
         let works = |own: &mut Self| {

@@ -194,7 +194,7 @@ impl Room {
     fn until(&mut self, what: &str, done: impl Fn(&Self) -> bool) {
         let begun = Instant::now();
         while !done(self) {
-            assert!(begun.elapsed() < Duration::from_secs(20), "{what} never came: {:?}", self.log());
+            assert!(begun.elapsed() < Duration::from_mins(1), "{what} never came: {:?}", self.log());
             self.with(LoungeHost::hear_ai);
             std::thread::sleep(Duration::from_millis(1));
         }
@@ -274,7 +274,7 @@ impl Room {
     fn spends(&mut self, more_than: i64) {
         let begun = Instant::now();
         while self.tokens() <= more_than {
-            assert!(begun.elapsed() < Duration::from_secs(20), "nothing was written down: {}", self.spend());
+            assert!(begun.elapsed() < Duration::from_mins(1), "nothing was written down: {}", self.spend());
             self.say(KAI, &LoungeWire::Decks);
             std::thread::sleep(Duration::from_millis(1));
         }

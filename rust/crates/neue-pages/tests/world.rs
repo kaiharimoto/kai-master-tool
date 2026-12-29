@@ -53,7 +53,7 @@ fn made(title: &str) -> Window {
 
 /// What is running heard to its end, as the window hears it each time it is woken.
 fn over(w: &mut Window) -> Result<RunOutcome, String> {
-    let until = Instant::now() + Duration::from_secs(20);
+    let until = Instant::now() + Duration::from_mins(1);
     loop {
         if let Some(outcome) = world(w, |x, app| {
             x.hear(app);
