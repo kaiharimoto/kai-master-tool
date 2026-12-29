@@ -131,6 +131,61 @@ class UndoneWithItsPlaybookTest {
     @Test
     fun aSidingPlanIsSaid() = runBlocking {
         val h = TestHolders.make(scope, cards = DeckToolScenes.cards)
+    /** Everything forgotten, nothing of it waits in a review: Undo all would write it back, and the run under way would offer it (B1381). */
+    @Test
+    fun whatIsForgottenIsInNoReview() = runBlocking {
+        val h = TestHolders.make(scope, cards = DeckToolScenes.cards)
+        withContext(Dispatchers.Main) {
+            val deck = h.seeded()
+            // Two runs over, one review under the other, and a third under way.
+            repeat(3) { n ->
+                h.ai.files.write("USER.md", "- made-up words $n\n")
+                h.ai.tuneBefore = h.ai.reviewSnapshot()
+                h.adds(deck, "Learned in run $n")
+                h.ai.files.write("USER.md", "- other words $n\n")
+                if (n < 2) h.ai.settleTuning()
+            }
+            assertEquals(1, h.ai.reviewsUnder.size)
+            assertEquals(0, h.ai.forgetEverything())
+            assertNull(h.ai.review)
+            h.ai.newChat()
+            repeat(4) { h.ai.undoReview() }
+            assertNull(h.ai.review)
+            assertNull(h.ai.files.read("USER.md"))
+            assertNull(h.ai.files.read(PlaybookPaths.of(deck)))
+        }
+    }
+
+    /** What a tool or Ai itself said is not the person's word, though the entry quotes it to the letter (B1398). */
+    @Test
+    fun onlyWhatThePersonSaidIsTheirWord() = runBlocking {
+        val h = TestHolders.make(scope, cards = DeckToolScenes.cards)
+        withContext(Dispatchers.Main) {
+            val deck = h.seeded()
+            val read = Part.ToolUse("read", "memory_read", buildJsonObject { })
+            h.ai.session = AiSession(
+                "s-" + UUID.randomUUID(), "c",
+                turns = listOf(
+                    ChatTurn.user("I always hold two lamps back."),
+                    ChatTurn(Role.ASSISTANT, listOf(Part.Text("You never light the red lamp first."), read)),
+                    ChatTurn(Role.USER, listOf(Part.ToolResult("read", "memory_read", "They light the blue lamp last."))),
+                ),
+            )
+            for ((words, theirs) in listOf("always hold two lamps back" to true, "never light the red lamp first" to false, "light the blue lamp last" to false)) {
+                h.write(deck, "add") {
+                    putJsonArray("entries") {
+                        addJsonObject {
+                            put("kind", "principle"); put("title", words); put("body", "What a teaching run made of it, in words enough to be kept.")
+                            putJsonArray("sources") { addJsonObject { put("ref", "the person"); put("note", words) } }
+                        }
+                    }
+                }
+                val ref = h.ai.playbookStored(deck)!!.entries.single { it.title == words }.sources.single().ref
+                assertEquals(if (theirs) "the person" else "Ai's account of the person", ref, words)
+            }
+        }
+    }
+
         withContext(Dispatchers.Main) {
             val deck = h.seeded()
             h.ai.tuneBefore = h.ai.reviewSnapshot()

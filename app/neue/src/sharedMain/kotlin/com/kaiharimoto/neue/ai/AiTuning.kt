@@ -834,8 +834,25 @@ fun AiState.forgetEverything(): Int {
     if (crews.here) left += crews.forget()
     left += files.forgetEverything()
     unsent.forgetAll()
+    forgetLearned()
     session = null
     return left
+}
+
+/** What teaching runs learned, and what stood before them, let go with everything else: an Undo would write it back (B1381). */
+private fun AiState.forgetLearned() {
+    tuneBefore = null
+    tuneWrote.clear()
+    tuneSided.clear()
+    wrapping = false
+    guideStart = null
+    guideFilled = null
+    lastReport = null
+    reviewsUnder.clear()
+    review = null
+    reviewBefore = emptyMap()
+    reviewSided = emptyList()
+    endReport = null
 }
 
 /** What is said once [name] forgot everything but [left] files. */
