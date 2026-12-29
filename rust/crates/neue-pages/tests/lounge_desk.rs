@@ -313,7 +313,7 @@ fn a_seat_ai_took_during_a_room_is_not_the_seat_come_back_to() {
     assert!(t.duel().in_room() && t.bottom() == 0);
     t.window.hands.app.update_settings(|s| (s.ai.enabled, s.duel.ai_plays, s.duel.ai_seat) = (true, true, 0));
     t.duels(|d, _| d.leave_table());
-    for _ in 0..400 {
+    for _ in 0..12_000 {
         t.window.hands.dispatch(Input::Tick);
         if !t.duel().in_room() {
             assert_eq!(t.bottom(), 1);

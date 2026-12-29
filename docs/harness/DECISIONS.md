@@ -1944,3 +1944,13 @@ decisions are at the top of each section, each with its date (UTC).
   hold a night still without a word (B1404's mend, `SwarmCampaigns.tick`). improve-a has the first two, hunt/ai the third, in both apps; somebody else reads each. Two sentences of the notes were not true and are put right. What the person taught is found only
   by three words as they said them: LATER 69.
 - **29 December. The arm Mac's job of run 52502207651 got no machine** (cancelled by GitHub, no runner). It is asked for again once the run has ended.
+- **29 December, 14:00 UTC. Run 52502207651 fell on Windows by one test, again the test's own fault, and the release is made again.** `faults.rs` read a web's document from the database at once, and the library is written by a thread of its own
+  (`neue-store/src/shelf.rs`): a second door the hunt above did not know, for it slowed `Work::begin` alone. Linux was green whole, and every test on the Intel Mac.
+  - **So all doors are slowed at once now, from outside and with nothing changed in our code**: a small library put before `pthread_create` begins every thread of a test program 0.4 s late. It made Windows' fall here at the first try. Every test program of the pages,
+    the host, the runs, the network and the operator was run so: twenty-two tests fell. Seventeen assumed speed and wait for the thing itself now, or ask again with more time; four were the plant's own (three threads in a row are 1.2 s against a bound of a second;
+    eighty questions in a row are longer than a minute; a provider's bad days are measured in seconds, five goes each). **One was the app's, and small** (B1412: a night's swarm is told that the app closed where it had only waited), mended with its test. Not run so
+    to their end: the tests inside `neue-pages` itself, for the sync's start thousands of threads one after the other; all that had ended had passed.
+  - Reviewer A ran the first door 2.5 s late over the pages, the host, the runs and two more crates: eighteen tests mended, read by the lead and joined (951ac619f9 to 28890fcbdc). And every loop of the tests that waits for a thing and then gives up now waits a minute
+    or more: they measure nothing, so no bound is wider. **In none of these is the app at fault**, but for B1409, a small one found beside them.
+  - Reviewer B gave every test that deals by chance three hundred seeds: none fell by its deal. Two others did (a press on a dialog that still grows; the minute turning in the middle of a test), and a crash as a program ends, B1411.
+  - A release still goes only when one whole run is green.

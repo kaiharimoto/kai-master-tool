@@ -76,7 +76,7 @@ fn asked(
     let input = input(text);
     let call = ToolUse { id: "call".into(), name: tool.into(), input, extra: None, extra_from: String::new() };
     let waiting = calls.ask(call, Caller::default);
-    for _ in 0..5_000 {
+    for _ in 0..60_000 {
         w.settled();
         if let Some(result) = waiting.now() {
             return result;
@@ -179,7 +179,7 @@ fn nothing_is_edited_while_a_talk_is_shown_or_something_is_being_made() {
     });
     refused(&mut w);
     go.send(()).expect("the job waits");
-    for _ in 0..5_000 {
+    for _ in 0..60_000 {
         w.settled();
         if w.hands.app.with(|present: &mut Presentations, _| present.job.is_none()) {
             break;

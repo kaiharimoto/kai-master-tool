@@ -32,7 +32,7 @@ fn door() -> (Arc<AtomicBool>, impl Fn() + Send + Sync + 'static) {
     let open = Arc::new(AtomicBool::new(false));
     let seen = open.clone();
     (open, move || {
-        for _ in 0..4_000 {
+        for _ in 0..12_000 {
             if seen.load(Ordering::SeqCst) {
                 return;
             }
@@ -270,7 +270,7 @@ fn a_queued_message_is_in_one_place_where_ai_ends_as_the_app_closes() {
             room.says("And paper ones?");
         }
         open.store(true, Ordering::SeqCst);
-        for _ in 0..2_000 {
+        for _ in 0..12_000 {
             if kept(&room).contains("There are three.") {
                 break;
             }

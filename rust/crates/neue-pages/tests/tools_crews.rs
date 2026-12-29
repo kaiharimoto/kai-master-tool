@@ -240,7 +240,7 @@ impl Under {
             extra_from: String::new(),
         };
         let waiting = self.host(|h| h.calls()).ask(made, by);
-        for _ in 0..2_000 {
+        for _ in 0..60_000 {
             self.w.settled();
             if let Some(result) = waiting.now() {
                 return result;

@@ -276,6 +276,8 @@ fn what_is_typed_on_prep_is_written_a_moment_after_the_last_key() {
     host.app.with(|prep: &mut Prep, app| prep.new_event(app));
     host.app.go(PageId::Prep, None);
     host.dispatch(Input::Tick);
+    // By the library's own thread.
+    host.app.library.as_ref().expect("one").settle();
     assert_eq!(stored().events.len(), 1, "a click is written at once");
     host.tick();
     host.keep_settings();
@@ -298,6 +300,7 @@ fn what_is_typed_on_prep_is_written_a_moment_after_the_last_key() {
     assert_eq!(host.tick(), Some(later));
     std::thread::sleep(neue_host::KEEP_SETTINGS);
     turn(&mut host);
+    host.app.library.as_ref().expect("one").settle();
     assert_eq!(stored().events[0].name, "New event!!");
     // And as the window closes.
     host.dispatch(Input::Typed("?"));
@@ -323,7 +326,7 @@ fn a_new_name_alone_is_saved_a_moment_later_and_there_next_time() {
     assert!(host.app.builder.dirty);
     let owed = host.tick().expect("a save is owed");
     std::thread::sleep(owed.saturating_duration_since(Instant::now()) + Duration::from_millis(600));
-    for _ in 0..20 {
+    for _ in 0..600 {
         host.tick();
         std::thread::sleep(Duration::from_millis(100));
         if !host.app.builder.dirty {

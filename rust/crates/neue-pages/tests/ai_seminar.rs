@@ -37,7 +37,7 @@ fn of(deck: &str, action: &str, n: usize) -> String {
 
 /// Ticks until `done`, since the seminars are read on a thread of their own.
 fn until(w: &mut Window, done: impl Fn(&Window) -> bool) {
-    for _ in 0..600 {
+    for _ in 0..12_000 {
         w.settled();
         if done(w) {
             return;

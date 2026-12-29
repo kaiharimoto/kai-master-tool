@@ -66,7 +66,7 @@ fn asked_by(w: &mut Window, caller: impl FnOnce() -> Caller + Send + 'static, na
     let call = ToolUse { id: "t1".into(), name: name.into(), input, extra: None, extra_from: String::new() };
     let calls = w.hands.app.with(|host: &mut Host, _| host.calls());
     let waiting = calls.ask(call, caller);
-    for _ in 0..5_000 {
+    for _ in 0..60_000 {
         w.settled();
         if let Some(result) = waiting.now() {
             return result;

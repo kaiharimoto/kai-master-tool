@@ -260,6 +260,8 @@ fn a_webs_typed_notes_are_written_a_moment_after_the_last_key_and_as_the_window_
     let (_dir, root) = root();
     let (mut host, _said) = open(&root);
     let web = host.app.with(|webs: &mut Webs, app| webs.create(app, "Lake"));
+    // The web itself is written by the library's own thread.
+    host.app.library.as_ref().expect("one").settle();
     let library = neue_store::open(&root).expect("opened");
     let kept = || prefs::webs(&library).expect("read").value.webs[0].notes.clone();
     for notes in ["b", "bo", "bog"] {

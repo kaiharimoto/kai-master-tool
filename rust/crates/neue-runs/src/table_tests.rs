@@ -577,9 +577,10 @@ fn another(id: &str) -> DuelHeader {
 #[test]
 fn another_duel_gets_nothing_of_an_answer_to_the_last() {
     for how in ["new", "what if", "restored"] {
-        let let_go = Arc::new(AtomicBool::new(false));
-        let held = let_go.clone();
+        let (let_go, reached) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(false)));
+        let (held, reaches) = (let_go.clone(), reached.clone());
         let (mut room, asked) = table(move |body| {
+            reaches.store(true, Ordering::Release);
             let since = Instant::now();
             while !held.load(Ordering::Acquire) && since.elapsed() < Duration::from_secs(20) {
                 thread::sleep(Duration::from_millis(5));
@@ -591,6 +592,7 @@ fn another_duel_gets_nothing_of_an_answer_to_the_last() {
         room.until("it to answer", |room| running(room).then_some(()));
         tells(&mut room, "Mind the lantern");
         // One request is out, whenever the server writes it down.
+        room.until("the model to be asked", |_| reached.load(Ordering::Acquire).then_some(()));
         let (first, before) = (session(&room), 1);
         room.host.app.with(|d: &mut Duels, app| match how {
             "new" => d.start(app, &another("second")),
@@ -605,6 +607,7 @@ fn another_duel_gets_nothing_of_an_answer_to_the_last() {
         room.host.dispatch(Input::Tick);
         let_go.store(true, Ordering::Release);
         idle(&mut room);
+        room.until("it written down", |_| (asked.lock().expect("held").len() >= before).then_some(()));
         for _ in 0..10 {
             room.host.dispatch(Input::Tick);
             thread::sleep(Duration::from_millis(3));

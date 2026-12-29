@@ -301,7 +301,7 @@ fn a_window_searches_away_from_its_frame_and_shows_the_last_asked() {
             w.typed(letter);
         }
         let stood = pool(&w).len() == 60;
-        for _ in 0..4_000 {
+        for _ in 0..12_000 {
             std::thread::sleep(std::time::Duration::from_millis(5));
             w.settled();
             if pool(&w).len() == 1 {
@@ -652,7 +652,7 @@ fn a_list_with_cards_searched_for_another_has_no_matches() {
     assert_eq!(pool(&w), [9]);
     w.key("slash");
     w.typed("qqqq");
-    for _ in 0..200 {
+    for _ in 0..12_000 {
         std::thread::sleep(std::time::Duration::from_millis(5));
         w.settled();
         if pool(&w).is_empty() {
@@ -673,7 +673,7 @@ fn the_likes_put_away_by_their_own_tag_give_the_list_back() {
     w.key("l");
     w.click("pool:list:list-1");
     w.click("inspect:like");
-    for _ in 0..400 {
+    for _ in 0..12_000 {
         if w.has(lists::LIKE) {
             break;
         }
