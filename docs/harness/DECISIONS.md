@@ -1894,7 +1894,7 @@ decisions are at the top of each section, each with its date (UTC).
   - The Rust run of 2e750fae84 goes on and counts for the release's commit: what changed since is documents, that walk and that script, which none of its tests reads but `walks`, asked here. build-app and android-smoke are made on the
     release's commit itself.
   - Reviewer A's eleven commits of tests wait for the release on a branch of this machine, as they are on `review/a-tests` (68a7fa344a), for a Rust test more would make the Rust run another tree's.
-- **29 December, 04:40 UTC. The first half of 1.3.9 / 1.5.15 is joined, and none of it can reach 1.3.8.** The release goes out from its own commit (400ad77dd4), which its script holds, whatever the branch has grown since.
+- **29 December, 04:25 UTC. The first half of 1.3.9 / 1.5.15 is joined, and none of it can reach 1.3.8.** The release goes out from its own commit (400ad77dd4), which its script holds, whatever the branch has grown since.
   - Critic A said yes to all of hunt/ai's for this release: B1381, B1395 to B1400 and Kotlin's half of B1404, with its two noes lifted by 03c9096921. Read: 264 Kotlin tests, all lanes, two planted faults caught. Reviewer A's eleven
     tests are in with them (read by the lead, green here).
   - B1391 to B1394 wait: critic A found that "general knowledge, 2026-12-28" still passes for a source (B1393), that plans near the form are neither read nor refused, and that true words of an opponent's side deck are refused at night.
