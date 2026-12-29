@@ -1859,3 +1859,5 @@ decisions are at the top of each section, each with its date (UTC).
   asked the library in the very moment the app was writing the deck, and took "database is locked" for the answer. The three scripts that ask it so now wait for the lock, ten seconds at most (tried here against a held lock, old way and new).
   **`build-app.yml` and `android-smoke.yml` begin again on the commit of this entry; `rust.yml` 52416623878 goes on at 1df114053f and counts for it**: between the two there is nothing but these scripts and documents. Of them its tests read the
   phone's scripts alone (`neue-android`'s `walks`), asked here on this tree: 5 of 5. The release's script asks again, before it sends anything, that nothing else differs.
+- **29 December, 01:25 UTC. `PageFixtureTest` stays in the *Neue Master Tool* job.** A job of its own (said above, 00:15) would save a quarter of an hour in the one or two runs Kotlin has left, 1.3.9's, and needs a filter that could leave a
+  test out of both jobs unseen. The limit of 75 minutes covers it.
