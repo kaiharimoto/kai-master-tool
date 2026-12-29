@@ -1881,3 +1881,23 @@ decisions are at the top of each section, each with its date (UTC).
   - Linux's job of the run before, let go on to its end, had two more: two checks of `xtask` that nobody ran here. The walk of day 6 opens the Kotlin app's folder as a trial does, and was not named among the trials; and one line of
     the list of stores named a use Kotlin now writes another way. Nothing of either app was wrong. **What is asked before a base's run now has xtask's own tests, the stored types, the notices, the licences, the specimen's controls and
     the list of stores in it**, for a red *Test* on GitHub hides every step after it.
+- **29 December, 03:10 UTC. The release's run is on 2e750fae84** (rust.yml 52438077862, build-app 52438080510, android-smoke 52438082974).
+  - Windows' job of the older run was let come to its end first, and had four tests red that Linux and the Macs pass, each the test's own fault: a temporary folder that goes by its short name there, a path written with the other
+    stroke, and twice a file held by a second name, which the wall can count on Linux and the Mac alone and which on Windows is now a file another program has open. The Intel Mac, stopped after 211 test programs, had the night's
+    test red alone. Nothing of either app was wrong.
+  - Linux' steps after *Test* (the release parity, the ladder, the engine's trace, the exchange, the kit's page and the builder's) are asked here beside the run, with the Kotlin reference of the run before.
+- **29 December, 03:45 UTC. The tablet's walk fell once more, by the walk's own fault, and the release goes on.** All twelve of the app's tests passed; the check of a crash with an unsaved deck found the deck and its three cards back,
+  and no "Main 3" beside them, for every letter on that emulator was twice its size.
+  - `QuestionWalkTest` asks for Android's largest letters, and on a tablet only then finds that it is not for tablets. Android writes its configuration down a moment behind a change, and may put the size before over the new one: in the
+    green run it took the large letters back after 0.17 seconds by itself, in this one it kept them, for every walk after. Now a tablet's letters are never touched, and a phone's are asked for, and put back, until they stand two
+    seconds; the check of the crash sets the usual size itself.
+  - The Rust run of 2e750fae84 goes on and counts for the release's commit: what changed since is documents, that walk and that script, which none of its tests reads but `walks`, asked here. build-app and android-smoke are made on the
+    release's commit itself.
+  - Reviewer A's eleven commits of tests wait for the release on a branch of this machine, as they are on `review/a-tests` (68a7fa344a), for a Rust test more would make the Rust run another tree's.
+- **29 December, 04:25 UTC. The first half of 1.3.9 / 1.5.15 is joined, and none of it can reach 1.3.8.** The release goes out from its own commit (400ad77dd4), which its script holds, whatever the branch has grown since.
+  - Critic A said yes to all of hunt/ai's for this release: B1381, B1395 to B1400 and Kotlin's half of B1404, with its two noes lifted by 03c9096921. Read: 264 Kotlin tests, all lanes, two planted faults caught. Reviewer A's eleven
+    tests are in with them (read by the lead, green here).
+  - B1391 to B1394 wait: critic A found that "general knowledge, 2026-12-28" still passes for a source (B1393), that plans near the form are neither read nor refused, and that true words of an opponent's side deck are refused at night.
+    improve-a mends them on the branch's new tip.
+  - Jackson, which comes with Anthropic's own library, is raised from 2.19.4 to 2.21.7 in Kotlin's build: sixteen advisories, none of which the app is known to be open to. Its files' sums are Maven Central's own. A walk on the emulator now
+    asks a made-up server through that library, which no test on a device had done.

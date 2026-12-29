@@ -1703,7 +1703,12 @@ mod tests {
         std::fs::create_dir(&folder).expect("made");
         let root = neue_profile::DataRoot::open_taken_at(&folder).expect("the folder");
         let said = super::unkept_copy(Some(&root), &super::Stops::Damaged("made up".into()));
-        assert!(said.contains(&folder.display().to_string()) && said.contains(neue_store::check::DATABASE), "{said}");
+        // By its own path: the way here may go by a short name, or a link.
+        let library = root.file_path(neue_store::check::DATABASE).expect("a path");
+        assert!(
+            library.ends_with("data/kai_master_tool.db") && said.contains(&library.display().to_string()),
+            "{said}"
+        );
         assert!(said.contains("Do not delete it") && said.contains("Backups & restore"), "{said}");
         let open = super::unkept_copy(Some(&root), &super::Stops::Open);
         assert!(open == super::Stops::Open.to_string() && !open.contains("move"), "{open}");

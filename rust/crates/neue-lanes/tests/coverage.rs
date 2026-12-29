@@ -1121,6 +1121,7 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("ai/playbook/playbook_edits.rs", "playbook_edits"),
     ("ai/playbook/playbook_ids.rs", "playbook_ids"),
     ("ai/playbook/playbook_names.rs", "playbook_names"),
+    ("ai/playbook/playbook_review.rs", "playbook_review"),
     ("ai/playbook/playbook_search.rs", "playbook_search"),
     ("ai/playbook/line_hints.rs", "line_hints"),
     ("ai/proposals/proposals.rs", "proposals"),
@@ -1553,6 +1554,9 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("ai/course/human_pace.rs", "spent_on", "spent is it of a course, which course-guard asks"),
     ("prep/drill.rs", "is_due", "due_words says it, which the prep lane asks"),
     ("prep/prep_plan.rs", "counts", "AiSpend.on goes by it, which lounge-gate asks"),
+    ("ai/check/fact_check.rs", "NOT_RUN", "fact_check::summary says it, which fact-check asks"),
+    ("ai/playbook/playbook_edits.rs", "ACCOUNT", "playbook_edits::from_person says it, which ai-playbook asks"),
+    ("ai/playbook/playbook_edits.rs", "UNSAID", "playbook_write says it as it adds an entry, which tools_learn asks"),
     ("ai/check/fact_check.rs", "CORRECTS", "fact_check::correction begins with it, which fact-check asks"),
     ("ai/wire/anthropic_stream.rs", "broken_off", "broken_off_by makes it, which anthropic-stream asks"),
     ("ai/wire/provider_trouble.rs", "BROKE_BEFORE", "OpenAiStream::finish says it, which ai-wire's streams ask"),
@@ -2340,16 +2344,6 @@ const THROUGH: &[(&str, &str, &str)] = &[
     (
         "ai/crew/run_profile.rs",
         "STUDY",
-        "a profile's word or its budget's kind, which crew-profile's presets, forms and measures hold",
-    ),
-    (
-        "ai/crew/run_profile.rs",
-        "FREE_HAND",
-        "a profile's word or its budget's kind, which crew-profile's presets, forms and measures hold",
-    ),
-    (
-        "ai/crew/run_profile.rs",
-        "OVERNIGHT",
         "a profile's word or its budget's kind, which crew-profile's presets, forms and measures hold",
     ),
     (
@@ -4069,6 +4063,7 @@ fn every_public_function_and_constant_of_the_port_is_asked_by_a_lane() {
         ("neue-pages/src", "lounge/guest.rs"),
         ("neue-pages/src", "lounge/host.rs"),
         ("neue-pages/src", "ai/reflect.rs"),
+        ("neue-pages/src", "tools/learn.rs"),
         ("neue-pages/src", "ai/review.rs"),
         ("neue-pages/src", "ai/setup.rs"),
         ("neue-pages/src", "ai/unsent.rs"),
