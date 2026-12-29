@@ -1,5 +1,9 @@
 //! The speaker over a made-up device that asks by its own clock, and a made-up voice that reads aloud: programs every Unix has.
 
+#[cfg(unix)]
+#[path = "common/quick.rs"]
+mod quick;
+
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -125,6 +129,8 @@ mod aloud {
 
     use neue_sound::aloud::{Aloud, Start};
 
+    use super::quick::quick;
+
     const AT_ONCE: Duration = Duration::from_millis(250);
 
     /// `program` with its arguments, given the words.
@@ -161,19 +167,40 @@ mod aloud {
 
     #[test]
     fn a_stop_ends_it_at_once_and_so_does_whoever_reads_next() {
+        quick(Duration::from_millis(100) + AT_ONCE, replaced);
+        quick(AT_ONCE, stopped);
+        quick(Duration::from_millis(60) + AT_ONCE, wanted_no_more);
+    }
+
+    /// How long one is read whose place another takes a tenth of a second later.
+    fn replaced() -> Duration {
         let aloud = by("sleep", &["30"]);
         let first = reading(&aloud);
         thread::sleep(Duration::from_millis(100));
         let second = reading(&aloud);
-        assert!(first.join().expect("read") < Duration::from_millis(100) + AT_ONCE);
+        let took = first.join().expect("read");
+        aloud.stop();
+        second.join().expect("read");
+        took
+    }
+
+    fn stopped() -> Duration {
+        let aloud = by("sleep", &["30"]);
+        let read = reading(&aloud);
         thread::sleep(Duration::from_millis(100));
         let stopped = Instant::now();
         aloud.stop();
-        second.join().expect("read");
-        assert!(stopped.elapsed() < AT_ONCE);
+        read.join().expect("read");
+        stopped.elapsed()
+    }
+
+    /// Of one that was stopped before, which keeps nothing from being read.
+    fn wanted_no_more() -> Duration {
+        let aloud = by("sleep", &["30"]);
+        aloud.stop();
         let begun = Instant::now();
         aloud.speak("x", 1.0, &|| begun.elapsed() < Duration::from_millis(60));
-        assert!(begun.elapsed() < Duration::from_millis(60) + AT_ONCE, "nobody wants it any more");
+        begun.elapsed()
     }
 
     #[test]
@@ -235,11 +262,13 @@ mod aloud {
         aloud.close();
         aloud.speak("x", 1.0, &|| true);
         assert!(!file.exists());
-        let open = by("sleep", &["30"]);
-        let read = reading(&open);
-        thread::sleep(Duration::from_millis(100));
-        open.close();
-        assert!(read.join().expect("read") < Duration::from_millis(100) + AT_ONCE);
+        quick(Duration::from_millis(100) + AT_ONCE, || {
+            let open = by("sleep", &["30"]);
+            let read = reading(&open);
+            thread::sleep(Duration::from_millis(100));
+            open.close();
+            read.join().expect("read")
+        });
     }
 
     #[test]
