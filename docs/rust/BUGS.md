@@ -17,9 +17,6 @@ Kotlin app and in the Rust one, most serious first. It is brought up to date wit
 
 Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 
-**In the Rust app: 60.** The row of each says the rest, and why some wait on purpose.
-**In the Rust app: 62.** The row of each says the rest, and why some wait on purpose.
-**In the Rust app: 63.** The row of each says the rest, and why some wait on purpose.
 **In the Rust app: 56.** The row of each says the rest, and why some wait on purpose.
 
 *Serious*
