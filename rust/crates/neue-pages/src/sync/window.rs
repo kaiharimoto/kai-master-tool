@@ -24,6 +24,8 @@ use crate::world::Worlds;
 pub(super) const WEBS: &str = "webs/";
 /// `NeueSyncLocal.REPLAYS`.
 const REPLAYS: &str = "duel/replays/";
+/// What the World's editor writes in: its own folders, and that of the written effects.
+const EDITED: [&str; 2] = ["world/", "effects/"];
 /// `NeueSyncLocal.PREP`.
 pub(super) const PREP: &str = "prefs/prep.json";
 /// `SyncedPrefs.PATH` and `SyncedPrefs.FORMAT_PATH`.
@@ -287,7 +289,7 @@ fn document<'a>(path: &'a str, folder: &str) -> Option<&'a str> {
 /// `standsOpen(path)`: whether `path` is of a kind that may stand open here: the screen holds what the file does, and writes all of
 /// it back.
 pub(super) fn stands_open(path: &str) -> bool {
-    ["ai/sessions/", "present/", REPLAYS, "world/"].iter().any(|folder| path.starts_with(folder))
+    ["ai/sessions/", "present/", REPLAYS].iter().chain(&EDITED).any(|folder| path.starts_with(folder))
 }
 
 /// `openHere(path, bytes)`: what came for `path` put on screen where that is what is open there, so that the next change is made to it
@@ -303,8 +305,8 @@ pub(super) fn open_here(app: &mut App, path: &str, text: &str) -> bool {
     if let Some(id) = document(path, REPLAYS) {
         return app.held::<Duels>().is_none() || app.with(|duels: &mut Duels, _| duels.replay_came(id, text));
     }
-    let Some(own) = path.strip_prefix("world/") else { return true };
-    app.held::<Worlds>().is_none() || app.with(|worlds: &mut Worlds, _| worlds.came_elsewhere(own, text))
+    let edited = EDITED.iter().any(|folder| path.starts_with(folder)) && app.held::<Worlds>().is_some();
+    !edited || app.with(|worlds: &mut Worlds, _| worlds.came_elsewhere(path, text))
 }
 
 /// `keepCopy`: a deck kept beside another, "Labrynth (from Kai's phone)". Its id is made of what is in it: where two devices

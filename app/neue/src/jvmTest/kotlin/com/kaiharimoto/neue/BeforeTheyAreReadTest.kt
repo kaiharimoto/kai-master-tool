@@ -26,6 +26,7 @@ import com.kaiharimoto.mastertool.ui.deckbuilder.DeckLayoutState
 import com.kaiharimoto.neue.prep.Prep
 import com.kaiharimoto.neue.web.Webs
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Runnable
@@ -36,6 +37,7 @@ import kotlinx.coroutines.newSingleThreadContext
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import java.sql.SQLException
 import java.util.Properties
 import java.util.concurrent.ConcurrentLinkedQueue
 import kotlin.coroutines.CoroutineContext
@@ -67,7 +69,9 @@ class BeforeTheyAreReadTest {
     }
 
     private val window = newSingleThreadContext("a made-up window")
-    private val scope = CoroutineScope(SupervisorJob() + window)
+    /** The holders read their card pool as they open: a table taken from under that is no throw of the thread's, told to another test. */
+    private val taken = CoroutineExceptionHandler { _, e -> if (e !is SQLException) throw e }
+    private val scope = CoroutineScope(SupervisorJob() + window + taken)
     private val database: MasterToolDatabase = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY, Properties(), MasterToolDatabase.Schema)
         .let { driver -> DatabaseFactory.create { driver } }
     private val disk = PreferencesRepository(database, Dispatchers.IO)
@@ -171,7 +175,7 @@ class BeforeTheyAreReadTest {
     @Test
     fun aWebMadeBeforeTheyAreReadIsPutWithThem() = runBlocking {
         slow.held = false
-        val h = TestHolders.make(CoroutineScope(SupervisorJob() + Dispatchers.Default), library = slow, fill = { _, preferences ->
+        val h = TestHolders.make(CoroutineScope(SupervisorJob() + Dispatchers.Default + taken), library = slow, fill = { _, preferences ->
             preferences.saveWebs(WebLibrary(listOf(DeckWeb("one", "Made up"))))
         })
         slow.held = true
@@ -191,7 +195,7 @@ class BeforeTheyAreReadTest {
     private fun kept(): Pair<NeueHolders, JdbcSqliteDriver> {
         KeepTrying.readEveryMs = 30
         lateinit var driver: JdbcSqliteDriver
-        val h = TestHolders.make(CoroutineScope(SupervisorJob() + Dispatchers.Default), opened = { driver = it }, fill = { _, preferences ->
+        val h = TestHolders.make(CoroutineScope(SupervisorJob() + Dispatchers.Default + taken), opened = { driver = it }, fill = { _, preferences ->
             preferences.savePrep(
                 PrepDoc(
                     events = listOf(PrepEvent("e1", "Made up regional", "2027-01-09")), active = "e1",

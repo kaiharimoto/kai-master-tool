@@ -292,10 +292,11 @@ class BackupRoundTripTest {
         val stored = keys.associate { (key, _) -> key to """{"of":"$key","cut" """ }
         val h = TestHolders.make(scope, stored = stored)
         val b = h.backups
-        val before = b.list().size
+        // Another test's of this minute may stand before it.
+        val before = b.list().map { it.file }.toSet()
         b.backUpNow()
-        waitFor("a backup was made") { b.list().size > before && b.working == null }
-        val made = b.list().first()
+        waitFor("a backup was made") { b.list().size > before.size && b.working == null }
+        val made = b.list().single { it.file !in before }
         ZipFile(made.file).use { zip -> keys.forEach { (key, name) -> assertEquals(stored[key], zip.getInputStream(zip.getEntry(name)).readBytes().decodeToString(), name) } }
 
         // Put back over good ones, none of them takes their place, and that is said.

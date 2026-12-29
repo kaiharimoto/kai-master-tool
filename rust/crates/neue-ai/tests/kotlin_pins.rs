@@ -507,7 +507,7 @@ const PINS: &[(&str, &[&str])] = &[
             "val left = !engine.ended && engine.limited == null",
             "memo = carryMemos[runSession] ?: CrewCarryOn.Memo(),",
             "return last.role != Role.ASSISTANT || last.toolUses.isNotEmpty()",
-            "if (rootCutOff(conversation) != true) return",
+            "if (conversation in crews.waits || rootCutOff(conversation) != true) return",
         ],
     ),
     (

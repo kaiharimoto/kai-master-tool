@@ -192,6 +192,7 @@ impl Crews {
     ///
     /// The conversation was stopped while the person was asked.
     pub fn root_spent(&self, conversation: &str, used: &Usage, on: &AiConnection, stop: &Stop) -> Result<(), Stopped> {
+        self.answers(conversation);
         self.budgeted(conversation).map_or(Ok(()), |crew| crew.root_spent(&priced(used, on), stop))
     }
 
@@ -224,6 +225,7 @@ impl Crews {
     pub fn root_done(&self, conversation: &str, why: Option<&str>) {
         held(&self.0.looks).remove(conversation);
         held(&self.0.waits).remove(conversation);
+        held(&self.0.waits_in_row).remove(conversation);
         // What the supervisor remembers of its cues is this run's.
         held(&self.0.memos).remove(conversation);
         if let Some(crew) = self.budgeted(conversation) {

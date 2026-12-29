@@ -17,6 +17,7 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use neue_core::ai::asked::Said;
 use neue_core::ai::chat::{AiSession, ChatTurn, Part};
 use neue_core::ai::crew::crew_fold::{self, CrewSnapshot, TaskState};
 use neue_core::ai::crew::crew_form::Fields;
@@ -34,7 +35,7 @@ use neue_core::kotlinx;
 use neue_core::stored::generated::AiConnection;
 use neue_host::{Host, builder};
 use neue_kit::fonts::Fonts;
-use neue_pages::ai::crews::{self, Engine};
+use neue_pages::ai::crews::{self, Engine, Wish};
 use neue_pages::ai::setup::secret_name;
 use neue_pages::ai::{AiState, hands};
 use neue_pages::desk::{Button, Input};
@@ -931,7 +932,47 @@ fn what_nobody_answers_at_night_is_gone_on_without() {
         assert_eq!(question, assumptions::UNANSWERED);
         assert!(card.starts_with(assumptions::PREFIX) && !card.contains(DENIED), "{card}");
         assert!(said.starts_with("Nobody answered in ten minutes"), "{said}");
+        let notes = |app: &App| {
+            app.root.read("ai/MEMORY.md").is_ok_and(|text| String::from_utf8_lossy(&text).contains("threes"))
+        };
+        assert!(!notes(&app), "what the card asked for is not done");
         models.refused_nothing();
+
+        // Behind another swarm's card, which stands until the person comes, its time goes too, and that card stands on.
+        let home = Home::new();
+        let mut app = App::opens(&home.root(), &models.at);
+        app.runs.crews().stands_for(Duration::from_millis(60));
+        app.host.app.update_settings(|s| s.ai.tiers.write = "ask".into());
+        app.host.dispatch(Input::Tick);
+        let gone = Arc::default();
+        let budget = app.runs.window().wishes.ask(|to| Wish::Confirm {
+            title: "Go on with the swarm?".into(),
+            detail: "It used most of it.".into(),
+            action: "crew_budget".into(),
+            to,
+            gone,
+        });
+        app.until("the other's card", |app| asked(app).then_some(()));
+        let runs = app.runs.clone();
+        spawned(move || runs.start(&swarm_form()).expect("begun"));
+        app.answered();
+        assert!(!notes(&app) && asked(&app) && budget.try_recv().is_err(), "another swarm's card waits for the person");
+
+        // Answered in the time it has, it is done, as ever.
+        let home = Home::new();
+        let mut app = App::opens(&home.root(), &models.at);
+        app.host.app.update_settings(|s| s.ai.tiers.write = "ask".into());
+        app.host.dispatch(Input::Tick);
+        let runs = app.runs.clone();
+        spawned(move || runs.start(&swarm_form()).expect("begun"));
+        for said in [Said::Words("Left".into()), Said::Confirmed(true)] {
+            let asked = app.until("its question", |app| {
+                app.host.app.held::<Tools>().and_then(|host| host.asking().map(|(id, _)| id))
+            });
+            app.host.app.with(|host: &mut Tools, app| host.say(app, asked, said));
+        }
+        app.answered();
+        assert!(notes(&app), "it was answered");
     }
 }
 
@@ -982,6 +1023,32 @@ fn a_provider_at_its_limit_is_waited_for_at_night() {
         );
         assert!(app.runs.crews().waits(&id).is_none());
     }
+    // Another conversation opened meanwhile does not end it: it is cued once its own is in the panel again.
+    let (_home, _models, mut app, id) = begun(OVERNIGHT, &BUSY, Duration::from_millis(40));
+    app.until("its wait", |app| app.runs.crews().waits(&id));
+    hands::new_chat(&mut app.host.app);
+    let later = Instant::now() + Duration::from_millis(2_500);
+    while Instant::now() < later {
+        app.host.dispatch(Input::Tick);
+        thread::sleep(Duration::from_millis(5));
+    }
+    assert!(app.runs.crews().budgeted(&id).is_some() && app.runs.crews().waits(&id).is_some(), "it waits on");
+    hands::open_kept(&mut app.host.app, &id);
+    let talk = over(&mut app, &id);
+    assert_eq!(
+        (cues(&talk), talk.turns.last().map(ChatTurn::text)),
+        (vec![crew_carry_on::waited()], Some("There are three.".into()))
+    );
+
+    // One that never answers ends it after so many waits in a row.
+    let silent: Vec<_> = BUSY.iter().copied().cycle().take(12).collect();
+    let (_home, _models, mut app, id) = begun(OVERNIGHT, &silent, Duration::from_millis(40));
+    app.runs.crews().waits_most(1);
+    let talk = over(&mut app, &id);
+    assert_eq!(cues(&talk).len(), 1);
+    let why = app.crew_logs(&id).iter().find_map(|crew| crew.over_why.clone());
+    assert_eq!(why.as_deref(), Some(crew_carry_on::SILENT));
+
     let ends: [fn(&mut App, &str); 3] = [
         |app, id| app.runs.crews().stop(id),
         |app, _| app.host.app.update_settings(|s| s.ai.enabled = false),
