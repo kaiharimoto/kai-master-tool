@@ -720,7 +720,7 @@ class Versions(day.Day):
         for n in range(3):
             # Android 16 shows a tip over its recent apps once, and the first finger only puts it away and the app in front again
             # (run 52607196368): the fingers after it were the app's own. Asked again where the app is the one in front.
-            if n and re.search(rf"topResumedActivity.*{re.escape(phone.pkg)}/", phone.shell("dumpsys activity activities")):
+            if n and phone.in_front():
                 phone.shell("input keyevent KEYCODE_APP_SWITCH")
                 phone.wait(4)
                 phone.picture(f"12c-recent-apps-{n + 1}")
