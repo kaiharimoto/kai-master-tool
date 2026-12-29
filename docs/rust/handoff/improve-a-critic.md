@@ -684,4 +684,8 @@ duel, once; `ClosingTest`'s duel, once.
 2.21.10 write the same bytes for the same strings, half an emoji too; 50 tests of the wire are green. 2.21.10 mends five more, and is as
 good for us. Not tried: Android 8 to 13.
 
+B1407 (`1336492503`, `324b4df195`): yes, with one line to move in both: the count of stops is to be read before the look at whether Ai is on.
+`dc2935652b` over `d642789330`, a test's own mend to take: `a_campaign_stopped_leaves_the_others_at_their_work` fell in two runs of sixteen on
+the line itself.
+
 Expected: B1391 to B1394 as one new patch from improve-a, with its musts mended, to read.
