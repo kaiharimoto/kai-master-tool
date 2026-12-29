@@ -1925,3 +1925,12 @@ decisions are at the top of each section, each with its date (UTC).
   a date with its hour joined by a T); other wordings that pass are LATER 68: "-3 X +1 Y", "Cut 3 X for 1 Y", "Bring in 5 Y", a table, "On the play, out: 3 X", "Going first, out 3 X" without a colon; as sources "common sense", "inferred", "AI analysis",
   "widely known", "general knowledge #3"; refused though true, with the form told: "watch out: X", "ways out: 1 X".
 - **29 December. Jackson 2.21.10 stands for 1.3.9**: android-smoke 52477460672 is green on the phone and the tablet, and `AnthropicOnADeviceTest` read a whole answer there through Anthropic's own library (critic A's condition).
+- **29 December, 10:40 UTC. The rest of run 52465565062, and the next.** Windows was green whole. The Intel Mac's *Test* fell by three tests, and each step after it was asked and green (*Same pixels* there says how far a Mac's letters stand from Linux', and fails
+  nothing). All three assume how fast a piece of the pages' own work is:
+  - `faces_rest.rs`, twice: Chessy's pictures, some seventy, are read off the window's thread, and the test gave them four seconds. It waits for them now. With the reading begun six seconds late it fell as on the Mac, and passes now.
+  - `duel_match.rs`: a made-up match is over within milliseconds of its start, and on a machine that stood still for a moment there was no *Stop* left to look at. What is watched is a match nobody answers now, so it is under way for as long as it is looked at. A
+    second test of that file had the same assumption, found below. The bar itself is whole at every moment of a match, on each of the five windows (looked at after every word that came).
+  - **The app is not at fault in any**, so nothing in it changes. The release's commit is 2f2e0164ec: over the one build-app and the emulators judged, a workflow and five test files. Its whole run is 52502207651.
+  - **The rest are looked for at once, not one a run.** Every piece of the pages' work begins in one place (`work.rs`, `Work::begin`), so all of it can be made late, or be over before whoever began it goes on, by one line that is never committed. The lead runs every
+    test of the pages and the host with the second, Reviewer A with the first.
+- **29 December, 10:40 UTC. Kotlin's whole run on the line with the siding mends (d680e79903) is green**: the Android compile, `:neue` (1,824 tests, one skipped) and `:core`.
