@@ -1153,6 +1153,11 @@ fn a_conversation_deleted_takes_its_crew_with_it() {
             app.press("ai:directory:delete");
             app.press("ai:directory:really");
             app.until("it is gone", |app| app.kept().is_empty().then_some(()));
+            // Its crew's files go on a thread of their own, begun when the machine comes to it.
+            app.until("its crew is gone", |app| {
+                let files = app.root.files(&format!("ai/crews/{id}")).unwrap_or_default();
+                files.is_empty().then_some(())
+            });
             let over = Instant::now() + Duration::from_millis(if at_work { 2500 } else { 200 });
             while Instant::now() < over {
                 app.host.dispatch(Input::Tick);
