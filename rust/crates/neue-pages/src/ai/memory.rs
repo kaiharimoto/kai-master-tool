@@ -811,6 +811,7 @@ fn forget_everything(app: &mut App) -> usize {
     if let Some(engine) = super::crews::engine(app) {
         engine.forget();
     }
+    super::review::forgotten(app);
     let Some(root) = app.folder.clone() else { return 0 };
     // Before `run/` is emptied, and with it this desk's id.
     let mut left = unsaid + usize::from(forget_schedules(&root).is_err());

@@ -236,6 +236,21 @@ pub(super) fn offered(app: &mut App) -> bool {
     any
 }
 
+/// `forgetLearned()`: what teaching sessions learned, and what stood before them, let go with everything else: an Undo would write it
+/// back (B1381).
+pub(super) fn forgotten(app: &mut App) {
+    lessons::let_go(app);
+    app.with(|ai: &mut AiState, _| {
+        ai.lesson = None;
+        ai.under.clear();
+    });
+    app.shut::<Review>();
+    app.with(|host: &mut Host, _| {
+        host.talk.report = None;
+        *held(&host.talk.review) = None;
+    });
+}
+
 /// The deck called `id` is gone: its files go from every review, one of those alone with them, since its Undo would write them again
 /// (`dropReviewsOf`).
 pub(crate) fn deck_gone(app: &mut App, id: &str) {
