@@ -680,4 +680,8 @@ duel, once; `ClosingTest`'s duel, once.
 - `b1391-tests.patch` (2c2d97b61a): yes.
 - Not run: Android, the whole of `:neue`, the rest of `neue-pages`.
 
-Expected: B1391's two musts, mended, to read.
+`3449d6be17` (Jackson 2.21.7 under Anthropic's library): yes, once `AnthropicOnADeviceTest` is green on the emulator. 2.19.4, 2.21.7 and
+2.21.10 write the same bytes for the same strings, half an emoji too; 50 tests of the wire are green. 2.21.10 mends five more, and is as
+good for us. Not tried: Android 8 to 13.
+
+Expected: B1391 to B1394 as one new patch from improve-a, with its musts mended, to read.
