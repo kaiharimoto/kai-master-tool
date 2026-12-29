@@ -165,10 +165,7 @@ fn the_person_s_own_words_are_never_listed_and_never_undone() {
     let (mut w, _) = interviewed(&[("USER.md", YOU)]);
     put(&w, "USER.md", format!("{YOU}- Plays on Fridays\n").as_bytes());
     hands::open_brain(&mut w.hands.app, "USER.md");
-    for _ in 0..200 {
-        w.settled();
-        std::thread::sleep(std::time::Duration::from_millis(2));
-    }
+    w.until("the file is read", |w| w.mentions("Plays on Fridays"));
     press(&mut w, "ai:memory:edit");
     w.hands.dispatch(Input::Query(&format!("{YOU}- Plays on Fridays\n- Mine alone\n")));
     w.settled();
