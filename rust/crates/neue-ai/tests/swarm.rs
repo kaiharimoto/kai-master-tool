@@ -2002,6 +2002,27 @@ impl Bed {
         }));
     }
 
+    /// The night goes on by a tick at each rest, and never before what the loop last began is at work: on a computer that is slow to
+    /// begin a thread its hours would else go by with nothing done in them. Set again for an app that is opened again.
+    fn in_step(&self) {
+        let swarms = self.swarms.clone();
+        *held(&self.desk.pace) = Some(Arc::new(move || {
+            let began = Instant::now();
+            // The last word on each unit: begun, and by nobody yet.
+            let starts = || {
+                let mut last = std::collections::BTreeMap::new();
+                for e in swarms.all_campaigns().iter().flat_map(|c| swarms.log(&c.id)).filter(|e| !e.unit.is_empty()) {
+                    last.insert(e.unit, e.kind == kinds::UNIT_BEGAN && e.crew.is_empty());
+                }
+                last.into_values().any(|it| it)
+            };
+            while starts() && began.elapsed() < Duration::from_secs(20) {
+                thread::sleep(Duration::from_millis(1));
+            }
+            TICK_MS
+        }));
+    }
+
     /// How many units of `part` its log has queued after line `n`.
     fn queued_after(&self, c: &Campaign, part: &str, n: i32) -> usize {
         self.swarms.log(&c.id).iter().filter(|e| e.kind == kinds::UNIT_QUEUED && e.part == part && e.n > n).count()
@@ -2948,6 +2969,7 @@ fn a_night(says: fn() -> BackendEvent) {
             *next += 1;
             Play { title: format!("Hold lantern {next}"), ..principle(&format!("principle-{next}")) }
         });
+        bed.in_step();
     };
     hands(&bed);
     let (time, slept) = (bed.room.time.clone(), Mutex::new(0));
