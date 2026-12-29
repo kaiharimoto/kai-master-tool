@@ -634,13 +634,3 @@ By reading, and in a test as far as a test goes. No phone was used: what Android
   held for 90 ms: every second time at one player's page, never at the other's, whose key was handed on to the table. Mended: the browser
   says itself whether a key repeats, as the Rust page has always asked it. The page cannot be compiled here (two libraries of its web build
   are not in this machine's store), so `GuestApp.kt` and `Web.kt` wait for CI's `web` job. It has no number yet.
-
-# The phones' walk taps by a table (29 December)
-
-- `tools/lounge/walk-phone.js` has one table of places, `PLACES`: the page's own name for what is tapped, the page's width, x and y. It taps
-  by name alone. `the_phones_walk_taps_what_it_means` (`neue-pages/tests/lounge_guest.rs`) reads the table and goes the same way on a page of
-  393 by 659 and of 412 by 839, then lying down: what stands at each place, and 6 dp to each side of it, must be what is meant.
-- Seen failing with *Log* 44 lower upright, and with the log's tab 44 lower lying down. It takes half a second.
-- It found one place about to go: *Paste* and *Add* on the wider phone were tapped 4 dp inside their upper edge. The words over them take three
-  lines there too. Both are tapped in the middle now.
-- Walked in Chromium as both phones, with the page built from this tree: all of it held. Not walked in WebKit, which is not on this machine.

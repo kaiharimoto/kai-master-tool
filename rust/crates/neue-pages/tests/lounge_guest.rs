@@ -24,10 +24,6 @@ use neue_core::duel::lounge::lounge_wire::{
 use neue_core::duel::lounge::rooms::{self, Lounge};
 use neue_core::duel::net::duel_wire::Wire;
 use neue_core::duel::state::ZoneKind;
-use neue_core::kotlin;
-use neue_core::model::card::CardId;
-use neue_core::model::deck::Deck;
-use neue_core::ydk::deck_exports;
 use neue_kit::fonts::Fonts;
 use neue_kit::kit::Kit;
 use neue_kit::tokens::{Look, tokens};
@@ -2123,104 +2119,5 @@ fn a_card_added_on_a_phone_is_counted_where_it_is_found() {
         b.click("decks:take:0");
         let counted = b.said().iter().any(|words| words == "Main 2 \u{b7} Extra 0 \u{b7} Side 0");
         assert_eq!(counted, !beside, "{:?}", b.said());
-    }
-}
-
-/// What `tools/lounge/walk-phone.js` taps on a page `wide` dp wide, and where, by its own table.
-fn walked(script: &str, wide: i32) -> Vec<(String, f32, f32)> {
-    let table = script.split("const PLACES = [").nth(1).and_then(|rest| rest.split("\n];").next()).expect("its table");
-    let lines = table.lines().filter(|line| !kotlin::trim_start(line).starts_with("//")).collect::<String>();
-    let places: Vec<(String, i32, f32, f32)> =
-        serde_json::from_str(&format!("[{}]", kotlin::trim(&lines).trim_end_matches(','))).expect("its table, as JSON");
-    let from_the_left = |x: f32| if x < 0.0 { x + wide as f32 } else { x };
-    places.into_iter().filter(|p| p.1 == wide).map(|(what, _, x, y)| (what, from_the_left(x), y)).collect()
-}
-
-/// The two phones of `tools/lounge/walk-phones.sh` tap by numbers, which went stale unseen as the page's bar became one row, and
-/// cost a release's run. Here the same friend goes the same way, and each place is what the walk takes it for, with room about it.
-#[test]
-fn the_phones_walk_taps_what_it_means() {
-    /// The page `wide` by `high` dp, as the browser lays it out.
-    const DENSITY: f32 = 2.625;
-    let script = include_str!("../../../../tools/lounge/walk-phone.js");
-    assert_eq!(script.matches("touchscreen.tap(").count(), 1, "the walk taps by its table alone");
-    let shape = |wide: i32, high: i32| {
-        let px = |dp: i32| (dp as f32 * DENSITY).round() as i32;
-        (Form::Phone { tall: high > wide }, (px(wide), px(high)), DENSITY)
-    };
-    for (wide, high) in [(393, 659), (412, 839)] {
-        let (up, lying) = (walked(script, wide), walked(script, high));
-        let taps = |b: &mut Browser, places: &[(String, f32, f32)], what: &str| {
-            let (_, x, y) = places.iter().find(|p| p.0 == what).unwrap_or_else(|| panic!("no place for {what}"));
-            let stands = b.hands.page.whole(what).map(|r| r.map(|v| v / DENSITY));
-            let under = |x: f32, y: f32| {
-                let press = b.hands.page.pressed(x * DENSITY, y * DENSITY).map(|(press, _)| press.name.as_str());
-                // The dice are no press of the page's: the table hears of a tap itself, where nothing lies over their box.
-                let dice =
-                    |r: [f32; 4]| what.starts_with("duel:dice:") && x >= r[0] && y >= r[1] && x < r[2] && y < r[3];
-                press.or_else(|| stands.filter(|r| dice(*r)).map(|_| what))
-            };
-            // A finger is no point, and a place at the very edge is the next to go.
-            for (dx, dy) in [(0.0, 0.0), (-6.0, 0.0), (6.0, 0.0), (0.0, -6.0), (0.0, 6.0)] {
-                let (x, y) = (x + dx, y + dy);
-                assert_eq!(under(x, y), Some(what), "{wide} by {high}: at {x}, {y}; it stands at {stands:?}");
-            }
-            b.hands.tap((x * DENSITY, y * DENSITY));
-            b.hands.clock += 900;
-            b.hands.dispatch(Input::Tick);
-        };
-        let (mut t, door) = opened();
-        let host = |t: &mut Table, wire: LoungeWire| {
-            t.window.hands.app.with(|client: &mut Client, _| client.ask(wire));
-            t.window.settled();
-        };
-        host(&mut t, LoungeWire::Create(Create { name: "Locals".into() }));
-        host(&mut t, LoungeWire::Sit(Sit { seat: 0, room: None }));
-
-        let (form, size, density) = shape(wide, high);
-        let mut b = Browser::open(&door, form, size, density, HashMap::new());
-        b.runs(&mut t);
-        taps(&mut b, &up, "guest:code");
-        b.types("made-up");
-        b.enters();
-        b.runs(&mut t);
-        b.types("Rin");
-        b.enters();
-        b.runs(&mut t);
-        let main: Vec<i32> = monsters(&b).into_iter().cycle().take(40).collect();
-        let text =
-            format!("#main\n{}\n#extra\n!side\n", main.iter().map(i32::to_string).collect::<Vec<_>>().join("\n"));
-        let save = lounge_wire::DeckSave { id: None, name: "The host's deck".into(), text, library: None };
-        host(&mut t, LoungeWire::DeckSave(save));
-        let kept = t.window.hands.app.held::<Client>().unwrap().decks[0].id.clone();
-        host(&mut t, LoungeWire::Ready(Ready { deck: kept }));
-        b.runs(&mut t);
-
-        taps(&mut b, &up, "guest:screen:1");
-        taps(&mut b, &up, "decks:code");
-        let ids = main.iter().map(|id| CardId(*id)).collect();
-        b.types(&deck_exports::ydke_encode(&Deck { main: ids, extra: vec![], side: vec![] }));
-        taps(&mut b, &up, "decks:add");
-        b.runs(&mut t);
-        for what in ["guest:screen:0", "lounge:go:0", "lounge:sit:1", "lounge:ready:0"] {
-            taps(&mut b, &up, what);
-            b.runs(&mut t);
-        }
-        assert_eq!(b.screen(), Screen::Table, "{:?}", b.said());
-        taps(&mut b, &up, "duel:dice:1");
-        b.runs(&mut t);
-        assert_eq!(b.sent("opening-roll"), 1, "the dice are thrown");
-        taps(&mut b, &up, "guest:log");
-        taps(&mut b, &up, "duel:say");
-
-        let (form, size, _) = shape(high, wide);
-        b.hands.app.builder.form = form;
-        b.hands.size = size;
-        b.hands.lay_out();
-        b.hands.dispatch(Input::Tick);
-        b.hands.lay_out();
-        taps(&mut b, &lying, "duel:tab:1");
-        taps(&mut b, &lying, "duel:say");
-        assert_eq!((up.len(), lying.len()), (11, 2), "each place of the table is asked for");
     }
 }

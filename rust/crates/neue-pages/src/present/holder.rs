@@ -799,7 +799,7 @@ impl Presentations {
             while let Some(came) = work.next() {
                 match came {
                     Came::Found(done) => {
-                        // A write that went well changes nothing of what is seen, but in the check ([`follow`]).
+                        // A write that went well changes nothing of what is seen.
                         let problem = self.save_problem.is_some();
                         let quiet = matches!(done, Done::Wrote(_, Ok(())));
                         said.extend(self.did(done));
@@ -964,17 +964,13 @@ pub fn follow(app: &mut App) -> bool {
     if app.held::<Presentations>().is_none_or(|present| present.busy.is_empty()) {
         return false;
     }
-    let ((said, changed), saved) = app.with(|present: &mut Presentations, _| {
-        let saving = present.saving();
-        (present.follow(), saving && !present.saving())
-    });
+    let (said, changed) = app.with(|present: &mut Presentations, _| present.follow());
     let spoke = !said.is_empty();
     for words in said {
         app.note(words);
     }
     told_sync(app);
-    // The check of its sources says "Saving here\u{2026}" until then, and no other place does.
-    changed || spoke || (saved && app.dialog_open())
+    changed || spoke
 }
 
 /// `onSaved`: what was written or taken away is to travel.
