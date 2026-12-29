@@ -463,16 +463,6 @@ fn begun(w: &mut Window) {
     }
 }
 
-/// Until the script that runs has said so: its thread begins when the machine comes to it.
-fn begun(w: &mut Window) {
-    let given_up = Instant::now() + Duration::from_mins(3);
-    while !says(w, LineKind::Out, "begun") {
-        assert!(Instant::now() < given_up, "it never began");
-        world(w, Worlds::hear);
-        std::thread::sleep(Duration::from_millis(3));
-    }
-}
-
 /// A run holds the library it reads for as long as it lives: nothing holds it once its world, or the app, is gone.
 #[test]
 fn nothing_is_left_running_when_another_world_is_opened_or_the_app_goes() {
