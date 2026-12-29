@@ -6538,7 +6538,8 @@ this app be a fully fledged harness". O.1 is the mechanism, with agents that onl
       provider is busy, limited or out of reach, it is cued again after twenty minutes, until its budget's end. A
       refused key, no credit or a wrong request end it as they end any other;
     - its orchestrator's first answer does not end it (B1399): with no list, or with its own ticked and nothing written, it
-      is asked to go on, three times at the most where nothing comes of it. One that may only look is done with what it ticks;
+      is asked to go on, three times at the most where nothing comes of it. One that may only look is done with
+      what it ticks, and, but for a night's, with its answer;
     - *Stop* from the phone or by Claude at the desk stops the orchestrator too where it is answering (`AiState.stopCrew`);
     - asked once at four fifths, with the crew parked between calls, but never on Overnight or in a campaign's unit, which use the whole of it;
     - at the end, every agent is told at its next tool and cut off after one more call or three minutes, with its words
