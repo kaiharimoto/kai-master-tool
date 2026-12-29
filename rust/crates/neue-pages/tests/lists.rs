@@ -280,13 +280,7 @@ fn the_cards_like_one_stand_in_the_pool_until_they_are_put_away() {
     w.hands.app.builder.selection = Some(Selection::InPool(CardId(900_000_001), 0));
     w.settled();
     w.click("inspect:like");
-    for _ in 0..200 {
-        if w.has(lists::LIKE) {
-            break;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(5));
-        w.settled();
-    }
+    w.until("cards like it", |w| w.has(lists::LIKE));
     let like = w.hands.app.builder.likeness.clone().expect("cards like it");
     assert_eq!(like.label, "Like Made-up Lantern");
     assert_eq!(pool(&w), like.ids.iter().map(|id| id - 900_000_000).collect::<Vec<_>>(), "the likest first");
@@ -430,18 +424,10 @@ fn a_list_shown_puts_the_likes_away_and_nothing_like_one_says_so() {
         w.settled();
         w.click("inspect:like");
     };
-    let wait = |w: &mut Window| {
-        for _ in 0..200 {
-            if w.hands.app.builder.likeness.is_some() {
-                return true;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(5));
-            w.settled();
-        }
-        false
-    };
+    let wait = |w: &mut Window| w.until("what is like it", |w| w.hands.app.builder.likeness.is_some());
     like(&mut w);
-    assert!(wait(&mut w) && w.has(lists::LIKE));
+    wait(&mut w);
+    assert!(w.has(lists::LIKE));
     assert!(w.has(lists::ADD), "the list stays chosen under them");
     w.click("pool:list:list-1");
     assert!(w.hands.app.builder.likeness.is_none() && w.hands.app.builder.filter.ranked.is_none());
@@ -457,7 +443,7 @@ fn a_list_shown_puts_the_likes_away_and_nothing_like_one_says_so() {
     let one = w.hands.app.builder.cards.by_id(CardId(900_000_001)).expect("it").clone();
     w.hands.app.builder.renew_pool(neue_core::search::card_index::CardIndex::build(vec![one]));
     like(&mut w);
-    assert!(wait(&mut w));
+    wait(&mut w);
     assert!(w.says("Nothing like it that the rules in force let in"), "{:?}", w.said());
     assert!(w.says("No matches.") && !w.says("Nothing on it yet."));
 }
