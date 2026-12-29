@@ -21,8 +21,20 @@ object Failover {
         SPENT("its budget reads spent"),
         KEY("its key was refused"),
         PERSON("you moved the order"),
-        REFUSED("it refused what a unit asks of it"),
+        REFUSED("it refused what a unit asks of it");
+
+        /** Whether only the person can end it: waiting mends neither a key nor an empty account. */
+        val lasts: Boolean get() = this == KEY || this == SPENT
     }
+
+    /** What a campaign's log says, once a cycle, of units that wait for the connections [out], by their names. */
+    fun waits(out: List<Pair<String, Out>>): String = "units wait for a connection that is out: " + each(out)
+
+    /** Why a unit is given up: [refused] would not do it, and each other one is [out] until the person sees to it. */
+    fun nobody(refused: List<String>, out: List<Pair<String, Out>>): String =
+        "failed: no connection can do it now. ${refused.joinToString(" and ")} refused it; " + each(out)
+
+    private fun each(out: List<Pair<String, Out>>) = out.joinToString("; ") { (name, why) -> "$name, ${why.words}" }
 
     /** Whether a connection that has waited [waitedMs] on a limit, or whose budget or key failed, is out — and why. */
     fun out(waitedMs: Long, spent: Boolean, keyRefused: Boolean, person: Boolean = false): Out? = when {

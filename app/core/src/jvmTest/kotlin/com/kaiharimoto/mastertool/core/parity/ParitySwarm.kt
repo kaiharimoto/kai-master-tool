@@ -287,7 +287,7 @@ internal object ParitySwarm {
         for (pinned in listOf(emptySet(), setOf("p:card-5", "p:line-6"))) c.ask("recheck", { put("book", ParityAiPlaybook.text(stale)); put("checked", strs(listOf("p:card-4"))); put("pinned", strs(pinned)) }, SwarmRecheck.plan(BrainView(stale, marks = BrainMarks(pinned = pinned), states = states)).let { (ids, later) -> list(ids, later) })
         for ((w, t) in listOf(" It loses to the bell.\n" to "lines", "x" to "t".repeat(90))) c.ask("correction", { put("words", w); put("target", t) }, Steer.correction(w, t, 7, "2026-12-05").let { d -> list(d.kind?.word, d.title, d.body, d.sources?.map { listOf(it.ref, it.note) }, d.confidence?.word, d.cards == null && d.steps == null && d.why == null) })
         for (m in steers) c.ask("gain", { put("mark", m) }, double(Steer.gain(m)))
-        c.ask("constants", {}, element(everyKind + Campaign.START_WORDS + StartOrders.ONE_MAKER + CampaignDecisions.COULD_NOT_START + Failover.Out.entries.map { it.words }))
+        c.ask("constants", {}, element(everyKind + Campaign.START_WORDS + StartOrders.ONE_MAKER + CampaignDecisions.COULD_NOT_START + Failover.Out.entries.map { it.words } + Failover.Out.entries.map { "${it.lasts}" } + Failover.waits(listOf("Tin" to Failover.Out.LIMIT, "Zinc" to Failover.Out.KEY)) + Failover.nobody(listOf("Tin", "Lead"), listOf("Zinc" to Failover.Out.SPENT))))
         // What each is begun with, every field of it.
         val full = Json { encodeDefaults = true }
         c.ask("fresh", {}, strs(listOf(
