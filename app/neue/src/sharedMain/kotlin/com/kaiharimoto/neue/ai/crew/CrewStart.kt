@@ -1,7 +1,6 @@
 package com.kaiharimoto.neue.ai.crew
 
 import androidx.compose.foundation.layout.width
-import com.kaiharimoto.neue.remote.RemoteDesk
 import com.kaiharimoto.neue.ai.ModelPicker
 import com.kaiharimoto.mastertool.core.ai.providers.Providers
 import com.kaiharimoto.mastertool.core.ai.providers.ModelNames
@@ -53,9 +52,7 @@ fun CrewStartDialog(ai: AiState) {
     var brief by remember(p) { mutableStateOf(p?.brief.orEmpty()) }
     var preset by remember(p) { mutableStateOf(p?.preset?.takeIf { it in CrewForm.OFFERED } ?: RunProfile.LOOK_ONLY) }
     var kind by remember(p) { mutableStateOf(if (p?.dollars != null && p.minutes == null) RunBudget.DOLLARS else RunBudget.CLOCK) }
-    // The time the person gave their last night, which Overnight begins on again.
-    val night = remember(p) { RemoteDesk.lastMinutes(ai)[RunProfile.OVERNIGHT] }
-    var minutes by remember(p) { mutableStateOf(p?.minutes?.toString() ?: CrewForm.chosen("", from = preset, to = preset, night)) }
+    var minutes by remember(p) { mutableStateOf((p?.minutes ?: 30).toString()) }
     var dollars by remember(p) { mutableStateOf(p?.dollars?.let { Dollars.typed(it) } ?: "2") }
     var effects by remember(p) { mutableStateOf(TierPrefs.ASK) }
     var effectCards by remember(p) { mutableStateOf("") }
@@ -114,10 +111,7 @@ fun CrewStartDialog(ai: AiState) {
         Form(Modifier.fillMaxWidth()) {
             Field(brief, { brief = it }, Modifier.fillMaxWidth(), label = "What to do", placeholder = "Find the three lists that beat Labrynth most at regionals this month")
             Labelled("Start from") {
-                Choice.row(preset, CrewForm.OFFERED, ::presetName, {
-                    minutes = CrewForm.chosen(minutes, from = preset, to = it, night)
-                    preset = it
-                }, Modifier.flushStart())
+                Choice.row(preset, CrewForm.OFFERED, ::presetName, { preset = it }, Modifier.flushStart())
                 Words(presetWords(preset), quiet = true)
             }
             Labelled("Budget") {

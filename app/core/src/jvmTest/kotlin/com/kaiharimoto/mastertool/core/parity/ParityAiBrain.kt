@@ -1,6 +1,5 @@
 package com.kaiharimoto.mastertool.core.parity
 
-import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookCodec
 import com.kaiharimoto.mastertool.core.ai.brain.BrainCheck
 import com.kaiharimoto.mastertool.core.ai.brain.BrainChecks
 import com.kaiharimoto.mastertool.core.ai.brain.BrainItem
@@ -53,16 +52,6 @@ internal object ParityAiBrain {
         val asked = listOf("p:line-1" to print, "p:line-1" to "changed", "p:line-8" to print, "p:none" to "x", "p:card-3" to "x")
         for (prints in listOf(emptySet(), setOf("deck-print"), setOf("other"), setOf("neither"), setOf("neither", "deck-print"))) a.ask("standing on $prints", "standing", "checks" to BrainChecks.write(tied), "asked" to asked, "prints" to prints) {
             asked.map { (item, p) -> BrainChecks.standing(tied, item, p, prints)?.let { listOf(it.state, it.why, it.at) } }
-        }
-        val refuted = listOf("line-1", "line-2", "card-3", "card-4").map { Play(it, if (it[0] == 'l') Play.Kind.LINE else Play.Kind.CARD, "Entry $it", needs = listOf("Paper Lantern")) }
-        fun found(id: String, state: String, deck: String, at: Long, print: String = LinePrint.of(refuted.first { "p:${it.id}" == id })) = BrainCheck(id, if ("line" in id) "line" else "card", print, deck, state, "made up", at)
-        val against = listOf(
-            found("p:line-1", "contradicted", "deck-print", 5), found("p:line-2", "contradicted", "deck-print", 5), found("p:line-2", "measured", "deck-print", 9), found("p:card-3", "contradicted", "", 5),
-            found("p:card-4", "contradicted", "deck-print", 5, print = "other words"),
-        )
-        val unrefuted = PlaybookCodec.write(Playbook("d", refuted, 5))
-        for (prints in listOf(emptySet(), setOf("deck-print"), setOf("other"), setOf("other", "deck-print"))) a.ask("unrefuted on $prints", "unrefuted", "checks" to BrainChecks.write(against), "book" to unrefuted, "prints" to prints) {
-            BrainChecks.unrefuted(Playbook("d", refuted, 5), against, prints).entries.map { it.id }
         }
         val decks = listOf("deck-print", "", "other", "none")
         a.ask("sources", "sources", "checks" to text, "decks" to decks) { decks.map { d -> BrainChecks.sources(records, d).map { listOf(it.tool, it.input, it.content) } } }

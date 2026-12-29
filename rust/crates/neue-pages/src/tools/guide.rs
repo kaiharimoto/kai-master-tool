@@ -13,7 +13,6 @@ use neue_core::ai::report::book::reader_guide_tool::{self, Proofs, WRITES};
 use neue_core::ai::report::book::said_again;
 use neue_core::ai::report::book::suggestions_tool;
 use neue_core::ai::report::reader_guide;
-use neue_core::ai::siding_judge;
 use neue_core::ai::tool_spec;
 use neue_core::json::Object;
 use neue_core::kotlin;
@@ -97,8 +96,6 @@ fn write(desk: &mut Desk<'_>, i: &Object) -> Told {
     let rules = builder.rules();
     let stats = |name: &str| cards.by_name(name).map(|card| stats(card, rules.status_of(card).max_copies()));
     let known = |name: &str| cards.by_name(name).map(|card| card.name.clone());
-    let sided =
-        |out: &[String], into: &[String]| siding_judge::judge(&list, out, into, cards).err().unwrap_or_default();
     let ctx = Context {
         known: &known,
         deck: Some(&main),
@@ -109,7 +106,6 @@ fn write(desk: &mut Desk<'_>, i: &Object) -> Told {
         stats: &stats,
         app_version: &app.version,
         review_deck: Some(&list),
-        sided: Some(&sided),
     };
     let of_reader = |app: &crate::shell::App| files::read(app, &book_notes::path(&id));
     let review = if action == REVIEW_QUEUE {

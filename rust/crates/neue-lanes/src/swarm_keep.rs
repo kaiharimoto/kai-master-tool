@@ -5,35 +5,28 @@ use neue_core::ai::brain::brain_items::BrainState;
 use neue_core::ai::brain::sleep::sleep::BrainView;
 use neue_core::ai::crew::crew_review::EntryChange;
 use neue_core::ai::evidence::evidence::Source;
-use neue_core::ai::playbook::matchup_words;
 use neue_core::ai::playbook::playbook::{self, Play, Playbook};
 use neue_core::ai::report::book::guide_book::{self, Chapter, GuideBook};
 use neue_core::ai::seminar::seminar::Seminar;
-use neue_core::ai::siding_judge;
 use neue_core::ai::swarm::campaign::Campaign;
 use neue_core::ai::swarm::campaign_log;
 use neue_core::ai::swarm::failover;
 use neue_core::ai::swarm::keep::draft::{self, Draft, DraftKind, Held, Who};
-use neue_core::ai::swarm::keep::keep_gates::{self, Brain, Context, Refusal};
+use neue_core::ai::swarm::keep::keep_gates::{self, Brain, Context};
 use neue_core::ai::swarm::keep::keep_journal::{self, JournalEntry, JournalOutcome, Reversal};
 use neue_core::ai::swarm::keep::keeper_brief::{self, Shown};
 use neue_core::ai::swarm::keep::keeper_calibration::{self, Cls, Review};
 use neue_core::ai::swarm::keep::keeper_verdict::{self, Facts, Verdict};
-use neue_core::ai::swarm::keep::{conflicts, injection_signs, keep_apply, keeper_pick, seminar_cite, unit_job};
+use neue_core::ai::swarm::keep::{conflicts, injection_signs, keep_apply, keeper_pick, seminar_cite};
 use neue_core::ai::swarm::progress_chapter;
 use neue_core::ai::swarm::rate::competency::Readiness;
 use neue_core::ai::swarm::regional_view::{self, Matchup, Sourced};
 use neue_core::ai::swarm::swarm_book::{self, Step};
 use neue_core::ai::swarm::swarm_feed;
-use neue_core::model::card::{Card, CardId};
-use neue_core::model::deck::Deck;
-use neue_core::search::card_index::CardIndex;
-use neue_core::siding::deck_siding::Turn;
 use serde_json::{Value, json};
 
 use crate::course::{flag, int, list, long, maybe, text, word, words};
 use crate::learn_sleep;
-use crate::petting::blank_card;
 use crate::swarm::{day, each, from_text, held, number, objects, pairs, part_of, plain, ratings, unasked};
 use neue_parity::double_bits as double;
 
@@ -73,7 +66,6 @@ fn judge(input: &Value) -> Value {
         now: 60,
         seminars: &|id| seminars.iter().find(|s| s.id == id),
         brain: marks.map(|_| Brain { view: &view, read: &learn_sleep::read }),
-        matchups: None,
     };
     let refused: Vec<String> = keep_gates::judge(&d, &c).iter().map(ToString::to_string).collect();
     let may: Vec<&str> = conflicts::candidates(&d, &stored).iter().map(|p| p.id.as_str()).collect();
@@ -148,108 +140,9 @@ fn brief(input: &Value) -> Value {
             precedents: &words(input, "precedents"),
             proofs: &pairs(input, "proofs", word),
             omitted: conflicts::omitted(&d, &stored),
-            deck: &words(input, "deck"),
         },
     );
     json!([text, facts.draft, facts.refs, facts.candidates, facts.settled])
-}
-
-/// The deck and the cards the exporter's siding is judged on.
-fn sided_cards() -> (Deck, CardIndex) {
-    let made = |(id, name, fused, alternate): (i32, &str, bool, Option<i32>)| Card {
-        type_name: if fused { "Fusion Monster" } else { "Effect Monster" }.to_string(),
-        frame_type: if fused { "fusion" } else { "effect" }.to_string(),
-        alternate_ids: alternate.into_iter().map(CardId).collect(),
-        id: CardId(id),
-        name: name.to_string(),
-        ..blank_card()
-    };
-    let cards = [
-        (1, "Paper Lantern", false, Some(11)),
-        (2, "Ember Fox", false, None),
-        (3, "Tide Bell", false, None),
-        (4, "Marsh Warden, the Second", false, None),
-        (5, "Reed Wyrm", true, None),
-        (6, "Elsewhere Heron", false, None),
-    ];
-    let copies =
-        |of: &[(i32, usize)]| of.iter().flat_map(|(id, n)| std::iter::repeat_n(CardId(*id), *n)).collect::<Vec<_>>();
-    let deck = Deck {
-        main: copies(&[(11, 2), (1, 1), (2, 37)]),
-        extra: copies(&[(5, 1), (99, 1)]),
-        side: copies(&[(3, 3), (4, 2), (5, 1)]),
-    };
-    (deck, CardIndex::build(cards.map(made).to_vec()))
-}
-
-/// Asks `does` with what a matchup is held to on that deck.
-fn held_to<T>(does: impl FnOnce(&matchup_words::Held<'_>) -> T) -> T {
-    let (deck, index) = sided_cards();
-    let sided =
-        |out: &[String], into: &[String]| siding_judge::judge(&deck, out, into, &index).err().unwrap_or_default();
-    let names =
-        ["Paper Lantern", "Ember Fox", "Tide Bell", "Marsh Warden, the Second", "Reed"].map(ToString::to_string);
-    let is_card = |name: &str| index.by_name(name).is_some();
-    does(&matchup_words::Held { sided: &sided, names: &names, is_card: Some(&is_card) })
-}
-
-fn sided(input: &Value) -> Value {
-    let (deck, index) = sided_cards();
-    let got = siding_judge::judge(&deck, &words(input, "out"), &words(input, "in"), &index);
-    let ids = |cards: &[CardId]| cards.iter().map(|c| c.0).collect::<Vec<_>>();
-    let plan = got.as_ref().ok();
-    let problems = got.as_ref().err().cloned().unwrap_or_default();
-    json!([plan.map(|p| ids(&p.out)), plan.map(|p| ids(&p.into)), problems, siding_judge::refusal(&problems)])
-}
-
-/// The refusals of a draft of the exporter's deck, held to its siding.
-fn matchups_judged(d: &Draft, stored: &Playbook) -> Vec<Refusal> {
-    let scope = ["playbook:d1".to_string()];
-    held_to(|held| {
-        let c = Context {
-            stored,
-            sources: &[],
-            held_out: &|_| false,
-            scope: &scope,
-            states: &[],
-            now: 60,
-            seminars: &|_| None,
-            brain: None,
-            matchups: Some(*held),
-        };
-        keep_gates::judge(d, &c)
-    })
-}
-
-fn matchup(input: &Value) -> Value {
-    let p: Play = from_text(text(input, "play"));
-    let was: Option<Play> = maybe(input, "was").map(from_text);
-    let (d, stored): (Draft, Playbook) = (draft_of(input), from_text(text(input, "stored")));
-    let plans = matchup_words::plans(&p.body);
-    let turn = |t: Turn| if t == Turn::First { "FIRST" } else { "SECOND" };
-    let plans: Vec<Value> = plans.iter().map(|w| json!([w.turn.map(turn), w.out, w.into])).collect();
-    let general: Vec<bool> = p.sources.iter().map(|s| matchup_words::general(&s.ref_)).collect();
-    let gates: Vec<String> = matchups_judged(&d, &stored).iter().map(ToString::to_string).collect();
-    held_to(|held| {
-        json!([
-            matchup_words::unnamed(&p, held),
-            matchup_words::missided(&p, held),
-            matchup_words::unsourced(&p),
-            matchup_words::tells_to_side(&p.body, held.names),
-            plans,
-            general,
-            gates,
-            matchup_words::changed(was.as_ref(), &p)
-        ])
-    })
-}
-
-fn apart(input: &Value) -> Value {
-    let (d, stored): (Draft, Playbook) = (draft_of(input), from_text(text(input, "stored")));
-    let refusals = matchups_judged(&d, &stored);
-    let parts = keep_gates::apart(&d, &refusals);
-    let parts = parts.map(|(a, b)| [a, b].map(|d| draft::write(&d).expect("written")));
-    json!([refusals.iter().map(|r| r.op.clone()).collect::<Vec<_>>(), parts])
 }
 
 fn made(input: &Value) -> Value {
@@ -311,9 +204,7 @@ fn swarm_keep_values() -> Value {
             keep_gates::G8,
             keep_gates::G9,
             keep_gates::G10,
-            keep_gates::G11,
-            keep_gates::G12,
-            keep_gates::G13
+            keep_gates::G11
         ],
         [keeper_brief::MOST_CARDS, keeper_brief::MOST_RELATED, keeper_brief::MOST_PRECEDENTS],
         [keeper_verdict::TOOL, keeper_verdict::UNREAD],
@@ -351,15 +242,6 @@ pub fn swarm_keep(input: &Value) -> Value {
         "brief" => brief(input),
         "host" => json!(keeper_brief::host(text(input, "source"))),
         "words" => keep_words(),
-        "sided" => sided(input),
-        "matchup" => matchup(input),
-        "apart" => apart(input),
-        "job" => json!(unit_job::words(text(input, "kind"), text(input, "against"))),
-        "holds" => json!(unit_job::holds(&draft_of(input))),
-        "list" => {
-            let (deck, index) = sided_cards();
-            json!(unit_job::list(&deck, &|id| index.by_id(id).map(|c| c.name.clone())))
-        }
         "cite" => cite(input),
         "stale" => {
             let book: Playbook = from_text(text(input, "book"));

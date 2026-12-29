@@ -48,8 +48,6 @@ pub(super) struct Runs<'a> {
     /// The campaign step's own pinned model, empty for none, where the connection is a campaign order's step: the order decides
     /// the connection and the pin wins over the worker's route. None for a unit started by hand, which is routed as any worker.
     pub pin: Option<&'a str>,
-    /// [`crate::crews::Crews::stops`] as the unit was begun.
-    pub since: u64,
     /// Told the crew and the task once it has begun.
     pub began: &'a dyn Fn(&str, &str) -> Result<(), String>,
     /// Told what the crew spent, when the unit is stopped or could not go on.
@@ -197,7 +195,6 @@ impl Swarms {
                 against: "",
                 kind: "",
                 pin: None,
-                since: self.0.crews.stops(),
                 began: &|_, _| Ok(()),
                 cut: &|on, used, unpriced| {
                     self.say_unwritten(self.spent_on(&campaign, on, used, unpriced, "a unit stopped"));
@@ -302,6 +299,17 @@ impl Swarms {
 
     /// `runUnit(…)`: waited for to its end; the draft is left open for the caller to judge.
     pub(super) fn run_unit(&self, of: &Runs<'_>, stop: &Stop) -> Result<UnitRan, Cut> {
+        let nothing = |failure: String, connection: &AiConnection| UnitRan {
+            draft: None,
+            state: None,
+            failure,
+            spent: Usage::default(),
+            unpriced: false,
+            connection: connection.clone(),
+            budget_spent: false,
+            worked: 0,
+            cut_off: false,
+        };
         // A unit whose draft is settled never runs again over it: queued again after a restart between its draft's save and its
         // end, it ends with none of its own, and the settled one stands.
         if of.carried.is_none() && self.settled(of.campaign, of.unit) {
@@ -339,7 +347,6 @@ impl Swarms {
         if let Err(why) = crews.reviews().outside().begun_here(&conversation) {
             self.0.home.note(&format!("{conversation} is marked as this desk's for now alone: {why}"));
         }
-        self.0.home.moment(Moment::UnitStarts);
         if let Err(why) = crews.begin(&conversation, &Self::unit_profile(of.deck)) {
             cut();
             return Err(Cut::Failed(why));
@@ -366,11 +373,6 @@ impl Swarms {
             cut();
             return Err(Cut::Failed(why));
         }
-        // Ai was turned off as it started, and no crew of its was there yet to be stopped: it is now, though Ai is on again (B1407).
-        let missed = crews.stops() != of.since;
-        if missed {
-            crews.cancel(&conversation, &ids[0]);
-        }
         let Ok(views) = crews.of(&conversation).wait(&ids, true, UNIT_WAIT, Some(crew_log::ROOT), stop) else {
             // What it read outside is on its draft before the draft is carried on.
             outside();
@@ -393,7 +395,7 @@ impl Swarms {
         let at_it = crew_clock::worked(&crews.of(&conversation).entries(), self.now(), true);
         crews.forget_crew(&conversation);
         let failure = view.map_or_else(String::new, |v| v.why);
-        let cut_off = crews.was_cut_off(&conversation) || missed || held::cut_off(&failure);
+        let cut_off = crews.was_cut_off(&conversation) || held::cut_off(&failure);
         Ok(UnitRan {
             draft: Some(unit.draft()),
             cut_off: cut_off && state != Some(TaskState::Done),
@@ -405,21 +407,6 @@ impl Swarms {
             budget_spent: crew.limit.is_some(),
             worked: at_it,
         })
-    }
-}
-
-/// A unit that asked no model.
-fn nothing(failure: String, connection: &AiConnection) -> UnitRan {
-    UnitRan {
-        draft: None,
-        state: None,
-        failure,
-        spent: Usage::default(),
-        unpriced: false,
-        connection: connection.clone(),
-        budget_spent: false,
-        worked: 0,
-        cut_off: false,
     }
 }
 

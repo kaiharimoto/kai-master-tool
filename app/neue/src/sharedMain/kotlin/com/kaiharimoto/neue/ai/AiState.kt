@@ -916,14 +916,6 @@ class AiState(internal val h: NeueHolders) {
     }
 
     /**
-     * [conversation]'s crew stopped from elsewhere than the panel, the phone or Claude at the desk: its agents, and its orchestrator
-     * where that is answering in the panel, which would else go on and start others (B1399).
-     */
-    internal fun stopCrew(conversation: String) {
-        if (session?.id == conversation && running) stop() else crews.stop(conversation)
-    }
-
-    /**
      * Every model round's tokens since the app started, all conversations together (Phase D step 2): an effects session
      * reads what a card cost as the difference between two of these (`FxMeter`). Never stored.
      */
@@ -993,10 +985,6 @@ class AiState(internal val h: NeueHolders) {
         internal set
     internal var reviewBefore: Map<String, String?> = emptyMap()
 
-    /** The siding plans written in the run under review, which no Undo of it takes back. */
-    var reviewSided by mutableStateOf<List<String>>(emptyList())
-        internal set
-
     /** The reviews a later one came before the person over (B732), the newest last: each is back once the one over it is answered. */
     internal val reviewsUnder = ArrayDeque<ReviewUnder>()
 
@@ -1044,12 +1032,6 @@ class AiState(internal val h: NeueHolders) {
     var docOpen by mutableStateOf<LivingDoc?>(null)
 
     internal var tuneBefore: Map<String, String?>? = null
-
-    /** What the run wrote in a deck's playbook, write by write (B1396): its review lists it, and Undo all takes it back. */
-    internal val tuneWrote = mutableListOf<MemoryChange>()
-
-    /** The siding plans the run wrote, in words: they are the deck's own, so the review says them and Undo all leaves them. */
-    internal val tuneSided = linkedSetOf<String>()
 
     /** Study a course: a guide someone wrote, studied unattended in the person's browser (made when first asked for). */
     val courses by lazy { com.kaiharimoto.neue.ai.course.CourseStudies(this) }

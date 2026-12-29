@@ -489,9 +489,7 @@ impl Talk<'_> {
             parts.push(Node::flow(gap, Along::Start, gap, cards));
         }
         let answer = Node::column(self.unit(2), Bias::START, parts);
-        let turn = i32::try_from(reply.turn).ok();
-        let unchecked = self.ai.not_checked(&self.app.settings().ai);
-        match reply.check.as_ref().or_else(|| unchecked.iter().find(|c| Some(c.turn) == turn)) {
+        match &reply.check {
             Some(check) => Node::column(0, Bias::START, vec![answer, self.check(i, check, "the card text")]),
             None => answer,
         }
@@ -500,10 +498,6 @@ impl Talk<'_> {
     /// `CheckLine`: how an answer's claims stood up, and each of them once it is opened.
     pub(super) fn check(&self, i: usize, check: &Check, against: &str) -> Node {
         let kit = self.kit();
-        // Nothing to open: no claim was looked at.
-        if check.not_run() {
-            return kit.label(&check_line(check, against), true).with(Modifier::Padding(0, kit.px(4.0), 0, 0));
-        }
         let open = self.ai.opened.contains(&i);
         let wrong = check.claims.iter().any(|c| c.verdict == Verdict::Wrong);
         let words = check_line(check, against) + if open { "" } else { "\u{2026}" };

@@ -786,8 +786,8 @@ class LoungeHost(
         val library = libraryOf(room, seat)
         val table = MatchTable(
             start.game, catalog(), rules, cardText = players::cardText, now = now,
-            knowledge = { s, tool, input -> if (s == seat && library != null) players.knowledge(library, start.game.header.seats[s], tool, input) else null },
-            playbook = { s -> if (s == seat && library != null) players.playbook(library, start.game.header.seats[s]) else null },
+            knowledge = { s, tool, input -> if (s == seat && library != null) players.knowledge(library, tool, input) else null },
+            playbook = { s -> if (s == seat && library != null) players.playbook(library) else null },
             seatWindows = { tables[roomId]?.windows?.get(it) ?: Windows.ACTIVATIONS },
         )
         table.onMove = { g ->

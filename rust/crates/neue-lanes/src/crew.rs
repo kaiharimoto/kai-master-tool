@@ -145,24 +145,6 @@ fn sorted(names: &[&str]) -> String {
 
 fn constants() -> Value {
     let b = CrewBounds::default();
-    let offered = crew_form::OFFERED;
-    let begins_on =
-        offered.iter().map(|of| crew_form::minutes_for(of, None).to_string()).collect::<Vec<_>>().join(", ");
-    let of = |m: &str| {
-        let to = |from: &&str| offered.iter().map(|to| crew_form::chosen(m, from, to, None)).collect::<Vec<_>>();
-        offered.iter().flat_map(to).collect::<Vec<_>>().join("/")
-    };
-    let chosen = ["30", " 480 ", "", " ", "90", "480"].map(of).join(", ");
-    let slashed = |all: Vec<String>| all.join("/");
-    let kept = |k: Option<i32>| {
-        let on = slashed(offered.iter().map(|of| crew_form::minutes_for(of, k).to_string()).collect());
-        let of = |m: &str| {
-            let to = slashed(offered.iter().map(|to| crew_form::chosen(m, run_profile::OVERNIGHT, to, k)).collect());
-            format!("{to}/{}", crew_form::chosen(m, run_profile::FREE_HAND, run_profile::OVERNIGHT, k))
-        };
-        format!("{on} {}", slashed(["30", "200", "480"].map(of).to_vec()))
-    };
-    let kept = [None, Some(-5), Some(0), Some(30), Some(200), Some(480)].map(kept).join(", ");
     json!([
         assumptions::HEADING,
         consult_brief::OPINION,
@@ -189,9 +171,6 @@ fn constants() -> Value {
         format!("{} {} {}", run_profile::ROOT_STEPS_MAX, run_profile::PARTS_MAX, run_profile::PART_MAX),
         crew_form::OFFERED.join(", "),
         format!("{} {} {}", crew_ends::WHY_MAX, crew_form::MAX_MINUTES, crew_form::MAX_EFFECT_CARDS),
-        begins_on,
-        chosen,
-        kept,
         format!(
             "{} {} {} {} {} {} {}",
             b.depth, b.tasks, b.lifetime, b.at_once_api, b.at_once_cli, b.stall_ms, b.progress_ms
@@ -255,7 +234,6 @@ pub fn crew_words(input: &Value) -> Value {
         }
         "next" => {
             let e: Vec<bool> = list(input, "ended").iter().map(|b| *b == json!(true)).collect();
-            let may = (flag(input, "writes"), flag(input, "timed"));
             let ended = Ended { out_of_steps: e[0], budget_left: e[1], stopped: e[2], failed: e[3] };
             let m: Vec<i64> = list(input, "memo").iter().map(|n| n.as_i64().expect("a number")).collect();
             let small = |n: i64| i32::try_from(n).expect("an Int");
@@ -264,14 +242,7 @@ pub fn crew_words(input: &Value) -> Value {
             } else {
                 Memo { cues: small(m[0]), unchanged: small(m[1]), changes: m[2] }
             };
-            match crew_carry_on::next(
-                &all(input, "parts"),
-                &all(input, "plan"),
-                ended,
-                long(input, "changes"),
-                memo,
-                may,
-            ) {
+            match crew_carry_on::next(&all(input, "parts"), &all(input, "plan"), ended, long(input, "changes"), memo) {
                 Next::End { why, reason } => json!([why, reason]),
                 Next::Cue { words, memo } => json!([words, memo.cues, memo.unchanged, memo.changes]),
             }

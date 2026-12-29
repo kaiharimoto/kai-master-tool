@@ -37,8 +37,6 @@ object BookWriter {
         val appVersion: String = "",
         /** All three ordered zones, for versioning the private review queue only. */
         val reviewDeck: com.kaiharimoto.mastertool.core.model.Deck? = null,
-        /** What is wrong with a siding plan on the guide's deck, out then in (`SidingJudge`, B1391); null where no deck is at hand to judge by. */
-        val sided: ((List<String>, List<String>) -> List<String>)? = null,
     )
 
     /** The book's plan for Ai; with [ctx], each chapter written on an older deck says so, to be written again. */
@@ -351,7 +349,7 @@ object BookWriter {
         val (next, words) = GuidePages.replaceBlock(c, blockId, block)
         next ?: return Result(book, words, false)
         // A block of the textbook's kinds is refused on a build that would drop it, as a whole chapter is (versionGuard).
-        val problems = versionGuard(next, ctx) + check(next, ctx, held = c)
+        val problems = versionGuard(next, ctx) + check(next, ctx)
         if (problems.isNotEmpty()) return Result(book, "Not kept — fix these and replace it again:\n" + problems.joinToString("\n") { "- $it" }, false)
         val kept = canonical(next, ctx).copy(id = c.id, deckPrint = ctx.deckPrint, notesHash = ctx.notesHash)
         return Result(book.copy(chapters = book.chapters.map { if (it === c) kept else it }, updatedAt = ctx.now).withIds(), words + mismatch(book, ctx))
@@ -404,9 +402,9 @@ object BookWriter {
             .first { id -> id !in ids && ids.none { it.startsWith("$id/") } }
         val fresh = read.copy(id = sid, blocks = read.blocks.map { it.withId("") })
         val next = c.copy(sections = c.sections.toMutableList().also { it.add(at, fresh) })
-        val hadProblems = check(c, ctx, held = c).toSet()
+        val hadProblems = check(c, ctx).toSet()
         val hadDangling = dangling(book, c).toSet()
-        val problems = versionGuard(next, ctx) + check(next, ctx, held = c).filter { it !in hadProblems } +
+        val problems = versionGuard(next, ctx) + check(next, ctx).filter { it !in hadProblems } +
             repeated(next, c).map { "said twice in the chapter: \"${it.take(80)}\". Say it once." } +
             dangling(book, next).filter { it !in hadDangling }.map { "$it names nothing. Use a chapter or section ID, or the ref of a caption, formula or note." }
         if (problems.isNotEmpty()) return Result(book, "Not kept — fix these and add it again:\n" + problems.joinToString("\n") { "- $it" }, false)
@@ -494,12 +492,8 @@ object BookWriter {
         is Block.Unknown -> b.kind
     }
 
-    /**
-     * What is wrong with a chapter: names that are not cards, steps without a card, empty sections, siding that cannot be
-     * played. [held] is the chapter one block or section is put into: siding it has already is not judged again, or an old plan
-     * would stand in the way of mending anything beside it.
-     */
-    fun check(c: GuideBook.Chapter, ctx: Context, held: GuideBook.Chapter? = null): List<String> = buildList {
+    /** What is wrong with a chapter: names that are not cards, steps without a card, empty sections. */
+    fun check(c: GuideBook.Chapter, ctx: Context): List<String> = buildList {
         if (c.sections.isEmpty()) add("A chapter needs sections.")
         c.sections.forEach { s ->
             if (s.blocks.isEmpty()) add("Section \"${s.title}\" has no blocks.")
@@ -522,7 +516,6 @@ object BookWriter {
                     is Block.Term -> if (b.term.isBlank() || b.definition.isBlank()) add("Section \"${s.title}\": a term needs the term and its definition.")
                     is Block.Caption -> if (b.text.isBlank()) add("Section \"${s.title}\": a caption needs its words.")
                     is Block.Note -> if (b.text.isBlank()) add("Section \"${s.title}\": a note needs its words.")
-                    is Block.Ledger -> if (held == null || held.sections.none { h -> b in h.blocks }) siding(b, ctx).forEach { add("Section \"${s.title}\": the siding against ${b.side.matchup.ifBlank { "nobody" }}: $it.") }
                     is Block.Visual -> visual(b, c).forEach { add("Section \"${s.title}\": $it") }
                     // Kept when read from a later version's file; never written new (2026-12).
                     is Block.Unknown -> add("Section \"${s.title}\": a block's \"type\" is one of ${TYPES.joinToString()}, with its fields — \"${b.kind}\" is not, or its fields are not that type's.")
@@ -605,13 +598,6 @@ object BookWriter {
             add("a visual's \"for\" names the block it explains, in this chapter: \"${b.explains}\" is not one.")
         val off = b.targets.filter { it !in 1..13 }
         if (off.isNotEmpty()) add("a visual's targets are Levels or Ranks from 1 to 13, not ${off.joinToString()}.")
-    }
-
-    /** What is wrong with a matchup's siding, judged whole on the guide's deck (B1391); a name that is no card is said by [check]. */
-    fun siding(b: Block.Ledger, ctx: Context): List<String> {
-        val names = b.side.sideOut + b.side.sideIn
-        val sided = ctx.sided?.takeIf { names.all { it.isBlank() || ctx.known(it) != null } } ?: return emptyList()
-        return sided(b.side.sideOut, b.side.sideIn)
     }
 
     fun lookup(b: Block.Lookup, ctx: Context): String? {
