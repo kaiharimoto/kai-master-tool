@@ -900,6 +900,43 @@ fn the_gates_come_first_and_the_persons_word_lifts_none() {
     assert!(read(bed.files(), &c.deck).entries.is_empty());
 }
 
+/// A matchup's plan is held to the deck it is for, and an opponent to something that was read, before any advisor is asked
+/// (B1391, B1393).
+#[test]
+fn a_matchup_is_held_to_its_deck_and_to_what_was_read() {
+    let bed = bed();
+    let c = bed.campaign("deck-sides");
+    bed.brains.book(&c.deck, Vec::new());
+    advisor(&bed, "keep");
+    let matchup = |id: &str, body: &str, from: &str| {
+        let words = "They open on the lantern and end on two answers; hold the net for the second.";
+        let body = format!("{words}{body}");
+        let p = Play {
+            body,
+            against: "The made-up foe".into(),
+            sources: source(from),
+            ..Play::new("matchup-1", Kind::Matchup, "Against the made-up foe")
+        };
+        Draft { id: id.into(), ..adding(&c, &p) }
+    };
+    let plan = "\nGoing first, out: 1 Made Starter\nGoing first, in: 1 Made Answer";
+    for (d, said) in [
+        (matchup("d-siding", plan, "https://example.org/a-list"), "Refused by G12 Siding"),
+        (matchup("d-general", "", "general knowledge"), "Refused by G13 Grounded"),
+    ] {
+        bed.put(&d);
+        let came = bed.judge(&d);
+        assert!(came.starts_with(said), "{came}");
+        assert_eq!(bed.state(&d), REFUSED);
+    }
+    assert!(held(&bed.room.desk.made).is_empty(), "no advisor was asked");
+    assert!(read(bed.files(), &c.deck).entries.is_empty());
+    let read_of = matchup("d-read", "", "https://example.org/a-list");
+    bed.put(&read_of);
+    let came = bed.judge(&read_of);
+    assert!(came.starts_with("Kept by the advisor: matchup-"), "{came}");
+}
+
 /// A line's Keep is proved on the stored entry: not proved it is out again and refused; not run, it waits with its decision, and
 /// lands without another word of the advisor's.
 #[test]
