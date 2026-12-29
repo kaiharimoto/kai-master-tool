@@ -879,3 +879,34 @@ fn a_comparison_stopped_keeps_the_hands_it_has_whole() {
     assert!(note(&window).contains("could not be read") && s(&window).compared().is_none());
     assert_eq!(fs::read_to_string(file).expect("there"), "{torn");
 }
+
+/// The deck deleted while its hands are compared: a hand answered after would write its runs again, and sync would carry them.
+#[test]
+fn a_deck_deleted_during_its_comparison_stays_gone() {
+    let go = Arc::new(AtomicBool::new(false));
+    let goes = go.clone();
+    let made = Made::new(move |_, at| {
+        while at == 5 && !goes.load(Ordering::SeqCst) {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        Ok(vec![SAYS.into()])
+    });
+    let mut window = taught(&made, "anthropic", &Ask::of(60, View::Setup));
+    let ids = window.ids();
+    window.hands.app.with(|s: &mut Shootouts, app| s.compare_judging(app));
+    until(&mut window, "a question of the second hand", |_| made.count() == 6);
+    let file = data(&window, &shootout_paths::ablation(&ids[0], Some(&ids[1])));
+    assert!(file.exists(), "the first hand's are kept");
+    // Another deck gone is nothing to it.
+    window.hands.app.with(|s: &mut Shootouts, app| s.forget_deck(app, &ids[2]));
+    assert!(s(&window).compared().is_some());
+    fs::remove_file(&file).expect("deleted");
+    window.hands.app.with(|s: &mut Shootouts, app| s.forget_deck(app, &ids[0]));
+    assert!(s(&window).compared().is_none());
+    go.store(true, Ordering::SeqCst);
+    for _ in 0..100 {
+        settle(&mut window);
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    assert!(!file.exists() && made.count() == 6, "{} asked", made.count());
+}

@@ -40,12 +40,12 @@ internal object ParityGuideWriter {
     fun lanes(): List<ParityLane> = listOf(writer())
 
     /** What a case is judged by: the deck's cards, its Extra Deck, the app's version, the prints. */
-    class Setting(val deck: List<String>?, val extra: List<String>?, val version: String = "", val print: String = "print-2", val notes: String = "notes-2") {
+    class Setting(val deck: List<String>?, val extra: List<String>?, val version: String = "", val print: String = "print-2", val notes: String = "notes-2", val side: List<String>? = null) {
         fun json(): JsonObject = buildJsonObject {
-            put("deck", deck?.let { strs(it) } ?: JsonNull); put("extra", extra?.let { strs(it) } ?: JsonNull); put("version", version); put("print", print); put("notes", notes)
+            put("deck", deck?.let { strs(it) } ?: JsonNull); put("extra", extra?.let { strs(it) } ?: JsonNull); put("version", version); put("print", print); put("notes", notes); if (side != null) put("side", strs(side))
         }
 
-        fun context() = BookWriter.Context(known = ::known, deck = deck, now = NOW, deckPrint = print, notesHash = notes, extra = extra, stats = { STATS[it] }, appVersion = version)
+        fun context() = BookWriter.Context(known = ::known, deck = deck, now = NOW, deckPrint = print, notesHash = notes, extra = extra, stats = { STATS[it] }, appVersion = version, sided = side?.let { s -> { out, into -> into.filter { it !in s }.map { "$it is not in the Side Deck" } + if (out.size == into.size) emptyList() else listOf("${out.size} go out") } })
     }
 
     private const val NOW = 1_760_000_000_000L
@@ -200,6 +200,16 @@ internal object ParityGuideWriter {
             section(ok, "Third", """{"type":"text","text":"Again: the board holds because they have no answer to it on the first turn."}"""), section(ok, "Third", """{"type":"text","text":"[[#gone]] [[#nowhere]]"}"""), section(ok, "Third", """{"type":"cards","cards":[{"card":"Nobody"}]}"""), section(ok, "Third", """{"type":"text","text":"It wins 61%."}"""), section(ok, "Third", """{"type":"text","text":"It wins 63%."}"""),
             action("add_section", "\"id\":\"lines\",\"section\":{\"title\":\"x\"}"), action("add_section", "\"id\":\"gone\",\"section\":{\"title\":\"x\"}"), action("add_section", "\"id\":\"lessons\",\"base\":\"$stamp\""), action("add_section", "\"id\":\"lessons\",\"base\":\"$stamp\",\"section\":{\"blocks\":[]}"),
         ))
+        // Siding judged on the guide's deck (B1391), all of a chapter written and only what is new of one that stands.
+        fun ledger(into: String, out: String = "\"Alpha Wisp\"", matchup: String = "Herons") = """{"type":"ledger","side":{"matchup":"$matchup","sideIn":[$into],"sideOut":[$out],"plan":"p"}}"""
+        val old = """{"type":"ledger","id":"sides/a/1","side":{"matchup":"Herons","sideIn":["Bravo Wisp"],"sideOut":[],"plan":"p"}}"""
+        val sides = """{"title":"T","chapters":[{"id":"sides","title":"Sides","sections":[{"id":"sides/a","title":"A","blocks":[$old,{"type":"text","text":"x","id":"sides/a/2"}]}]}]}"""
+        val sidesRead = GuidePages.stamp(GuideBook.read(sides)!!.chapters[0])
+        val besides = listOf("\"Delta Ox\"", "\"Bravo Wisp\"", "", "\"Delta Ox\",\"Bravo Wisp\"", "\"Nobody\"", "\" \"").map { ledger(it) } + ledger("\"Bravo Wisp\"", matchup = " ")
+        for (side in listOf(listOf("Delta Ox"), null)) runs(cases, "siding${if (side == null) " unjudged" else ""}", sides, besides.map { action("write_chapter", chapter(it, "New")) } + listOf(
+            block("sides", "sides/a/2", """{"type":"text","text":"y"}"""), block("sides", "sides/a/1", old), block("sides", "sides/a/1", ledger("\"Bravo Wisp\"")), block("sides", "sides/a/1", ledger("\"Delta Ox\"")), block("sides", "sides/a/2", ledger("")),
+            action("add_section", """"id":"sides","base":"$sidesRead","section":{"title":"B","blocks":[{"type":"text","text":"y"}]}"""), action("add_section", """"id":"sides","base":"$sidesRead","section":{"title":"B","blocks":[${ledger("\"Bravo Wisp\"")}]}"""), action("write_chapter", chapter(old, "Sides") + ",\"base\":\"$sidesRead\""),
+        ), Setting(MAIN, full.extra, side = side))
         // Ids already taken: a new section's id steps past them.
         val crowded = """{"title":"T","chapters":[{"id":"a","title":"A","sections":[{"id":"a/new","title":"One","blocks":[{"type":"text","text":"x","id":"a/new-2/1"}]}]}]}"""
         val at = GuidePages.stamp(GuideBook.read(crowded)!!.chapters[0])

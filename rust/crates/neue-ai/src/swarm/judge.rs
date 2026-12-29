@@ -5,6 +5,7 @@
 use std::collections::BTreeMap;
 
 use neue_core::ai::crew::crew_review::EntryChange;
+use neue_core::ai::playbook::matchup_words;
 use neue_core::ai::playbook::playbook::{Play, Playbook};
 use neue_core::ai::playbook::playbook_ids;
 use neue_core::ai::seminar::seminar::{self, Seminar};
@@ -22,8 +23,10 @@ use neue_core::ai::swarm::keep::keeper_brief::{self, MOST_CARDS, MOST_RELATED, S
 use neue_core::ai::swarm::keep::keeper_calibration;
 use neue_core::ai::swarm::keep::keeper_pick;
 use neue_core::ai::swarm::keep::keeper_verdict::{self, Outcome};
-use neue_core::ai::swarm::keep::seminar_cite;
+use neue_core::ai::swarm::keep::{seminar_cite, unit_job};
+use neue_core::ai::web::one_line;
 use neue_core::kotlin;
+use neue_core::model::deck::Deck;
 use neue_core::stored::generated::AiConnection;
 use neue_net::live::Stop;
 
@@ -40,8 +43,8 @@ use crate::sleep::Sight;
 pub const CAMPAIGN_UNREADABLE: &str =
     "its campaign's file could not be read, so its scope cannot be checked: its drafts are held for you";
 const OFF_WAITS: &str = "Heavy Swarm is off: the draft waits.";
-/// `unitBriefOf(d)`.
-const UNIT_BRIEF: &str = "Study the deck's lines for its playbook (a study-line unit).";
+
+const NO_BRAIN: &str = "the deck's brain could not be read whole, so the gates cannot run: the draft waits";
 
 /// `KeepJournal`'s words for a draft: its kind, its title, what it holds; the outcome is whoever's that decides.
 pub(super) fn entry_of(d: &Draft, outcome: JournalOutcome) -> JournalEntry {
@@ -177,6 +180,24 @@ impl Swarms {
         wait_ready(&d.wait_for, d.waited_at, self.now(), now)
     }
 
+    /// `refuseApart(refused, gates)`: the refused part of a draft written and journalled before the rest goes on without it: the app
+    /// closing in between finds the draft whole again, and what it then sets apart under the same name is this one, never a second.
+    fn refuse_apart(&self, part: Draft, gates: &[Refusal]) -> Result<(), String> {
+        let first = part.id.clone();
+        let mut d = Draft { state: REFUSED.to_string(), ..part };
+        let mut n = 1;
+        while self.draft(&d.campaign, &d.id).is_some_and(|there| there.ops != d.ops) {
+            n += 1;
+            d.id = format!("{first}-{n}");
+        }
+        self.save_draft(&d)?;
+        let journal = self.journal_known(&d.campaign)?;
+        match settled_by(&journal, &d) {
+            Some(said) => self.save_draft(&Draft { entry: said.n, ..d }),
+            None => self.settle(&d, REFUSED, refused(gates, entry_of(&d, JournalOutcome::Refused))),
+        }
+    }
+
     fn settled_already(&self, d: &Draft, by: &JournalEntry) -> Result<String, String> {
         let (state, entry) = (by.outcome.word().to_string(), by.n);
         let said = format!("Draft {} is already {state}.", d.id);
@@ -248,10 +269,21 @@ impl Swarms {
             self.settle(d, HELD, line)?;
             return Ok("Held for you: its campaign's file could not be read.".to_string());
         }
-        let Some(gates) = self.gates(d, &stored) else {
-            let why = "the deck's brain could not be read whole, so the gates cannot run: the draft waits";
-            return Ok(waits(why)?);
-        };
+        let Some(mut gates) = self.gates(d, &stored) else { return Ok(waits(NO_BRAIN)?) };
+        // The entries that fail alone are refused alone (B1394), and the rest judged again; a draft already decided on stays whole.
+        let mut rest = d.clone();
+        while decided.is_none()
+            && let Some((bad, stays)) = keep_gates::apart(&rest, &gates)
+        {
+            self.refuse_apart(bad, &gates)?;
+            self.save_draft(&stays)?;
+            rest = stays;
+            let Some(again) = self.gates(&rest, &stored) else {
+                return Ok(self.waits(&rest, WAITING, NO_BRAIN, READ, None)?);
+            };
+            gates = again;
+        }
+        let d = &rest;
         let base = entry_of(d, JournalOutcome::Refused);
         if let Some(first) = gates.first() {
             self.settle(d, REFUSED, refused(&gates, base))?;
@@ -280,8 +312,17 @@ impl Swarms {
         let texts: Vec<(String, String)> = named.iter().take(MOST_CARDS).filter_map(|n| self.0.home.card(n)).collect();
         // The person's reasons when they reversed the advisor on drafts of the same kind: precedents, their words.
         let cls = keeper_calibration::of(&entry_of(d, JournalOutcome::Waiting));
+        // `unitBriefOf(d)`: the job its unit had, its opponent by its deck's name, and the deck's list.
+        let them = Some(&d.against).filter(|id| !kotlin::is_blank(id)).and_then(|id| self.0.home.deck_name(id));
+        let index = self.0.home.cards();
+        let name = |id| index.by_id(id).map(|c| c.name.clone());
+        let list = self.0.home.deck(&d.deck).map(|deck| unit_job::list(&deck, &name)).unwrap_or_default();
         let shown = Shown {
-            unit_brief: UNIT_BRIEF,
+            unit_brief: &unit_job::words(
+                &d.unit_kind,
+                &take(&one_line::of(&them.unwrap_or_default(), one_line::MAX, false), 80),
+            ),
+            deck: &list,
             candidates: &conflicts::candidates(d, stored),
             related: &related,
             cards: &texts,
@@ -425,17 +466,23 @@ impl Swarms {
             }
         }
         let exam = |r: &str| r.starts_with("exam:") || r.starts_with("sitting:") || self.0.home.held_out(&d.deck, r);
-        let context = Context {
-            stored,
-            sources: &[],
-            held_out: &exam,
-            scope: &scope,
-            states: &states,
-            now: self.now(),
-            seminars: &|id| cited.get(id),
-            brain: Some(Brain { view: &sight.view, read: &read }),
-        };
-        Some(keep_gates::judge(d, &context))
+        let home = &self.0.home;
+        let across: Vec<Deck> =
+            Some(&d.against).filter(|id| !kotlin::is_blank(id)).and_then(|id| home.deck(id)).into_iter().collect();
+        Some(matchup_words::on(home.deck(&d.deck).as_ref(), &across, &home.cards(), |held| {
+            let context = Context {
+                stored,
+                sources: &[],
+                held_out: &exam,
+                scope: &scope,
+                states: &states,
+                now: self.now(),
+                seminars: &|id| cited.get(id),
+                brain: Some(Brain { view: &sight.view, read: &read }),
+                matchups: Some(*held),
+            };
+            keep_gates::judge(d, &context)
+        }))
     }
 
     /// `keeperCandidates(campaign)`: this desk's connections as the pick weighs them: in the campaign's keeper order when it has

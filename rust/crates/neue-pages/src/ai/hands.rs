@@ -185,6 +185,14 @@ pub fn stops(app: &mut App) {
     }
 }
 
+/// [`stops`], where `conversation` is the one that is answered: a Stop from the phone or of Claude's is no other's.
+pub fn stops_on(app: &mut App, conversation: &str) {
+    let on = |ai: &AiState| ai.running() && ai.session().is_some_and(|s| s.id == conversation);
+    if app.held::<AiState>().is_some_and(on) {
+        stops(app);
+    }
+}
+
 /// `losesDeck(deckId)`: the deck called `id` was deleted, whoever did (B1303): an answer in a conversation that is about that deck
 /// to its end, a lesson or its guide being written, is paid for no further, nor is a crew that the person started on that deck
 /// alone, and a schedule of one is paused (B1304).

@@ -145,3 +145,16 @@
 - **The pages' 79 test files that wait** for a thread, a door or a process, at `af2d1b85d`, 5 to 60 runs each beside six busy loops: one
   fell, `present_tools`, where a profile was made before the test could do anything meanwhile. The test's own fault: `cae67dcdef`
   tries again up to five times (60 of 60 runs since), and still falls where the person is left no turn or has an edit taken back.
+
+**29 December, for 1.3.8: uneven tests of the other crates**
+
+- **neue-ai**, all 37 test programs, 10 runs alone and 10 beside six busy loops, at `1df114053f`: `swarm.rs` and `remote_attacked.rs` fell. Mine:
+  `7766892a01` (a part whose units all fail) and `60b21649ba` (a code seen over a shoulder), each seen failing with the real fault planted. The
+  other two of `swarm.rs` are B1404's and r68a's.
+- **neue-runs, -host, -operator, -net, -store, -takes, -sound, -script, -app and -lanes**, the same, at `55abca09b6` on Linux: 142 programs,
+  2,838 runs, none fell (the lanes' `parity` 8 times beside the loops, for its length). Not run: the 23 tests marked `ignore`, and what only
+  Windows, a Mac or Android builds.
+- **Read for the lead**: the first four pictures of `art_library.rs`, yes. The save of `present_out.rs`: every tick ends in `follow_rules`, so a
+  test's own `settled()` can hear what it means to wait for; the write is begun by `flush` and heard by `follow` alone (50 of 50 runs, where the form
+  before fell 1 in 35). No other page test moves the clock for as long as a thread takes and then keeps a redraw. `present_takes.rs`'s
+  count of frames, by reading: once a take records, its threads ask for no frame unless the disk has under 150 MB free. Nothing to mend.

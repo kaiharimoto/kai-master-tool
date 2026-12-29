@@ -1894,3 +1894,63 @@ decisions are at the top of each section, each with its date (UTC).
   - The Rust run of 2e750fae84 goes on and counts for the release's commit: what changed since is documents, that walk and that script, which none of its tests reads but `walks`, asked here. build-app and android-smoke are made on the
     release's commit itself.
   - Reviewer A's eleven commits of tests wait for the release on a branch of this machine, as they are on `review/a-tests` (68a7fa344a), for a Rust test more would make the Rust run another tree's.
+- **29 December, 04:25 UTC. The first half of 1.3.9 / 1.5.15 is joined, and none of it can reach 1.3.8.** The release goes out from its own commit (400ad77dd4), which its script holds, whatever the branch has grown since.
+  - Critic A said yes to all of hunt/ai's for this release: B1381, B1395 to B1400 and Kotlin's half of B1404, with its two noes lifted by 03c9096921. Read: 264 Kotlin tests, all lanes, two planted faults caught. Reviewer A's eleven
+    tests are in with them (read by the lead, green here).
+  - B1391 to B1394 wait: critic A found that "general knowledge, 2026-12-28" still passes for a source (B1393), that plans near the form are neither read nor refused, and that true words of an opponent's side deck are refused at night.
+    improve-a mends them on the branch's new tip.
+  - Jackson, which comes with Anthropic's own library, is raised from 2.19.4 to 2.21.7 in Kotlin's build: sixteen advisories, none of which the app is known to be open to. Its files' sums are Maven Central's own. A walk on the emulator now
+    asks a made-up server through that library, which no test on a device had done.
+- **29 December, 06:40 UTC. The release's Rust run fell on three systems, over two tests that were at fault themselves, and is made again.** Of 52438077862 Linux was green whole, with the twelve shares of wrong ports, the Mapper, the duels, the
+  specimen and the Lounge's page; build-app and android-smoke were green before. Nothing red was the app's, neither one's.
+  - *The first pictures the library takes* (arm Mac): four threads take them in order and ask at once, and the test held the fourth to a place. A second test beside it leaned the same way. The made-up server now lets so many through while it is
+    shut, and what is asked is held as a set where the order within it is nobody's. Both fell with the race made on purpose, and 30 runs of the mended file are green; two planted faults are caught.
+  - *Saving here…* (Windows and the Intel Mac): the test ran the window's clock on until the save had landed, and took the last frame for the save's. The window asks for frames of its own at the eighth and the sixtieth second. With the landing held
+    to a chosen second the old test falls at those two and at none of six others. My first mend had a hole of its own (2 of 20); Reviewer B's form stands, 200 times alone and 40 with its file, and both planted faults are caught.
+  - **The run was let go on to its end on every system before the new one began**, though that cost an hour: the Intel Mac's word came last, and might have been a third fault.
+  - **A red *Test* hides no later step any more** (rust.yml): the parity on random inputs, the exchange, the engine's trace and the pictures are asked though a test fell.
+  - The new run is 52465565062, on the release's own tree (e1cba630c2) laid on the branch, as the sync release's was; the branch has grown 1.3.9 since. The release goes out only from that commit, and only when all 22 jobs are green.
+  - The rule stands that a Kotlin release waits for one whole green run, though these two tests judge the Rust app alone: four hours at night cost less than the habit of deciding which red may be passed over.
+- **29 December, 06:40 UTC. For 1.3.9:** Kotlin's two whole suites were run on the first joined tree: 1,822 tests of `:neue`, three red, and all of `:core` green. One red was a real fault, if a small one (B1407: a swarm's unit that only starts as Ai is
+  turned off and on again works on); two were the join's (a siding plan of a test that its deck cannot make, and a recording to be made anew), and are improve-a's to mend with B1391 to B1394. Jackson goes to 2.21.10 and not 2.21.7, on critic A's
+  word: five faults more. Android's emulator is asked before the release.
+- **29 December, 09:20 UTC. The release's Rust run (52465565062) fell on Linux by one test, again the test's own fault.** A session of Shootout is dealt by the clock, and the 18 tests of `shootout_asks.rs` shared one clock, so what each was dealt hung on
+  which of them read it first. Over 75 starting moments one deal leaves six hands with none that Ai may judge alone, and the test asks for one in six, twice: it falls about once in 38 runs. Each test has a clock of its own now (960a33878f, d20380d1bd on the
+  release's own tree); its deals are the same every time, and a bar not read again and a switch passed over are both still caught.
+  - Every other step on Linux was green, the first time they were asked beside a red *Test*; the arm Mac was green whole, and *Test* on Windows too. The Intel Mac and Windows' later steps are let go on to their end before the next run, as they had not
+    been asked on this tree.
+  - **Repeating a test some tens of times seldom shows such chance.** Reviewer B looks for every other test whose deal hangs on the real time or on something shared, and runs it over hundreds of seeds at once.
+- **29 December, 09:20 UTC. B1391 to B1394 are joined**, with critic A's yes to all six commits: it put 122 cases of its own through both apps, and they answer alike in each. Two decisions of improve-a's stand, critic A agreeing: "first principles" and a
+  date is a source, since that way of working reads the opponent's own cards; and a deck that is not legal gets no siding plan until it is mended, with the reason said. Two small holes are being closed for 1.3.9 (an invented card after "side out" and a number;
+  a date with its hour joined by a T); other wordings that pass are LATER 68: "-3 X +1 Y", "Cut 3 X for 1 Y", "Bring in 5 Y", a table, "On the play, out: 3 X", "Going first, out 3 X" without a colon; as sources "common sense", "inferred", "AI analysis",
+  "widely known", "general knowledge #3"; refused though true, with the form told: "watch out: X", "ways out: 1 X".
+- **29 December. Jackson 2.21.10 stands for 1.3.9**: android-smoke 52477460672 is green on the phone and the tablet, and `AnthropicOnADeviceTest` read a whole answer there through Anthropic's own library (critic A's condition).
+- **29 December, 10:40 UTC. The rest of run 52465565062, and the next.** Windows was green whole. The Intel Mac's *Test* fell by three tests, and each step after it was asked and green (*Same pixels* there says how far a Mac's letters stand from Linux', and fails
+  nothing). All three assume how fast a piece of the pages' own work is:
+  - `faces_rest.rs`, twice: Chessy's pictures, some seventy, are read off the window's thread, and the test gave them four seconds. It waits for them now. With the reading begun six seconds late it fell as on the Mac, and passes now.
+  - `duel_match.rs`: a made-up match is over within milliseconds of its start, and on a machine that stood still for a moment there was no *Stop* left to look at. What is watched is a match nobody answers now, so it is under way for as long as it is looked at. A
+    second test of that file had the same assumption, found below. The bar itself is whole at every moment of a match, on each of the five windows (looked at after every word that came).
+  - **The app is not at fault in any**, so nothing in it changes. The release's commit is 2f2e0164ec: over the one build-app and the emulators judged, a workflow and five test files. Its whole run is 52502207651.
+  - **The rest are looked for at once, not one a run.** Every piece of the pages' work begins in one place (`work.rs`, `Work::begin`), so all of it can be made late, or be over before whoever began it goes on, by one line that is never committed. The lead runs every
+    test of the pages and the host with the second, Reviewer A with the first.
+- **29 December, 10:40 UTC. Kotlin's whole run on the line with the siding mends (d680e79903) is green**: the Android compile, `:neue` (1,824 tests, one skipped) and `:core`.
+- **29 December, 12:05 UTC. The lead's half of the hunt for tests that assume speed is through**: every test program of the pages and the host, and the pages' own unit tests, with each piece of work over (or a second and a half gone) before whoever began it goes on.
+  Fourteen tests fell. Five of them already ask again up to a set number of times, and only fall where every try is held up, as the plant does. Eight are mended (`chessy_crew`, `duel_solve`, `goldfish`, `seminars`, `tools_crews`, `world_apps`, `faults`, the
+  microphone's turn in `record.rs`): each waits for the thing itself or is given more goes, and with a stall at every ninth start those of them that need the timing pass. The fourteenth, in `world.rs`, measures that the window is not held up by a run's beginning,
+  which the plant itself does. That one, and seven more that hold ONE measure of a second or two against the clock (`goldfish`, `world_page`, `mapper_tabs` three times, `world_studies`, the host's `window`), are measured again up to five times now
+  (`common/quick.rs`), as our rule says; no bound is wider, and a bound of a nanosecond still falls. **In none of them is the app at fault.**
+- **29 December, 12:05 UTC. Reviewer C has read 1.3.9's Kotlin whole: not yet.** Three faults, each made by one of 1.3.9's own mends, each with a test that falls, none in a release: *Stop* from the phone ends the answer on the phone's own thread instead of the
+  window's (`RemoteDesk.kt`); a siding plan that is right is refused for good where a draft is judged before the cards are read, as after a restart (`heldTo`, `gateContext`); and units that wait for a connection that is out take a lane each, so four of them
+  hold a night still without a word (B1404's mend, `SwarmCampaigns.tick`). improve-a has the first two, hunt/ai the third, in both apps; somebody else reads each. Two sentences of the notes were not true and are put right. What the person taught is found only
+  by three words as they said them: LATER 69.
+- **29 December. The arm Mac's job of run 52502207651 got no machine** (cancelled by GitHub, no runner). It is asked for again once the run has ended.
+- **29 December, 14:00 UTC. Run 52502207651 fell on Windows by one test, again the test's own fault, and the release is made again.** `faults.rs` read a web's document from the database at once, and the library is written by a thread of its own
+  (`neue-store/src/shelf.rs`): a second door the hunt above did not know, for it slowed `Work::begin` alone. Linux was green whole, and every test on the Intel Mac.
+  - **So all doors are slowed at once now, from outside and with nothing changed in our code**: a small library put before `pthread_create` begins every thread of a test program 0.4 s late. It made Windows' fall here at the first try. Every test program of the pages,
+    the host, the runs, the network and the operator was run so: twenty-two tests fell. Seventeen assumed speed and wait for the thing itself now, or ask again with more time; four were the plant's own (three threads in a row are 1.2 s against a bound of a second;
+    eighty questions in a row are longer than a minute; a provider's bad days are measured in seconds, five goes each). **One was the app's, and small** (B1412: a night's swarm is told that the app closed where it had only waited), mended with its test. Not run so
+    to their end: the tests inside `neue-pages` itself, for the sync's start thousands of threads one after the other; all that had ended had passed.
+  - Reviewer A ran the first door 2.5 s late over the pages, the host, the runs and two more crates: eighteen tests mended, read by the lead and joined (951ac619f9 to 28890fcbdc). And every loop of the tests that waits for a thing and then gives up now waits a minute
+    or more: they measure nothing, so no bound is wider. **In none of these is the app at fault**, but for B1409, a small one found beside them.
+  - Reviewer B gave every test that deals by chance three hundred seeds: none fell by its deal. Two others did (a press on a dialog that still grows; the minute turning in the middle of a test), and a crash as a program ends, B1411.
+  - A release still goes only when one whole run is green.
