@@ -468,9 +468,15 @@ What is left of Rust's own half-written files in `sync/` (`state.json.writing-*.
 - **B1285 and B1328 played** on r710a's 33c78c59d, whose app code is 884ac20bf's (one test file apart). All well: `back` 700 in Rust, 400 in Kotlin
   (seed 8); `again` 600 on seed 21 and 600 on 34 in each app; `first` 500 in each; `restore` 500 in Rust (seed 21).
   Before the mend, on 574c534ec, `back` lost 73 of 300 in Rust and 24 of 120 in Kotlin.
-- **Not done**: Kotlin's `restore` (500, seed 21), stopped in the middle; and B1328 taken out by hand, which must make `back` fall in each app:
-  `append_line` back to `append` in `carry_over` (`sync/memory.rs`), `append` back to `takenFile.appendText` in `carryOver` (`SyncMemory.kt`), build
-  anew, then `--scenes back --steps 565-600` in Rust and `--steps 670-731` in Kotlin. In Rust it was seen on 3226f70fd: 3 of 700.
+- **On 5dc23857d (28 December), all four scenes, nothing lost.** They change deck versions and conversations too now. Rust, seed 57: `restore`,
+  `back`, `again` and `first` 300 each. Kotlin: `restore` 500 (seed 21); `back`, `again` and `first` 240 each (seed 63).
+- **B1328 taken out by hand** (`append_line` back to `append` in `carry_over`, `sync/memory.rs`; `append` back to `takenFile.appendText` in
+  `carryOver`, `SyncMemory.kt`), built anew, `--scenes back --seed 8`: Rust `--steps 828-862` loses 17 of 241, Kotlin `--steps 950-985` 15 of
+  300. With the mend: Rust 121 of 121 well on the same steps, Kotlin 64 of 64 on `--steps 974-981`, where every one of the 15 fell.
+  The steps are those from the library's new mark to the state's new name, and move whenever a scene changes: `states.tsv` of a whole run
+  shows them. The classpath of `fortnight.sh --build` names `app/neue/build` itself, so a build kept aside runs whatever Kotlin was built last:
+  build again before the control.
+- **No scene plays Undo or *Forget everything*.**
 - **Not covered, by reading**: a file copied back by hand with its old time before the app is opened again after the cut looks like one not
   deleted yet, and goes.
-- **Next**: those two, when the lead writes after Monday 28 December, 18:00 UTC. Nothing is under way and nothing is uncommitted.
+- **Next**: nothing is under way and nothing is uncommitted.

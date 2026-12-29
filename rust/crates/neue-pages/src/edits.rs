@@ -688,6 +688,143 @@ mod tests {
         assert_eq!(s.history.undo.len(), 2);
     }
 
+    fn a_deck(card: i32) -> Deck {
+        Deck { main: vec![CardId(card)], ..Deck::default() }
+    }
+
+    /// An empty deck on the builder, and before it two of the library's, `one` and `two`, each left for a new one with an edit behind
+    /// it. Both came of a code whose covers are still owed.
+    fn left_two() -> BuilderState {
+        let mut s = state();
+        for (id, card) in [("one", 1), ("two", 2)] {
+            s.deck = a_deck(card);
+            s.stand_on(Some(id.into()));
+            (s.name, s.owes) = (id.to_string(), vec![card]);
+            s.set_cards(a_deck(card + 10), "Edited.");
+            s.new_deck();
+        }
+        s
+    }
+
+    /// Who each step that brings a whole deck back would bring, the oldest first: its id, its first card and the covers it is owed.
+    fn behind(steps: &[Entry]) -> Vec<(Option<&str>, i32, &[i32])> {
+        let whole = steps.iter().filter_map(|entry| Some((entry.identity.as_ref()?, &entry.deck)));
+        whole.map(|(who, deck)| (who.id.as_deref(), deck.main.first().map_or(0, |id| id.0), &who.covers[..])).collect()
+    }
+
+    #[test]
+    fn a_new_deck_a_saved_one_and_an_import_owe_none_of_the_covers_of_the_one_before() {
+        let owed = || {
+            let mut s = state();
+            s.owes = vec![1];
+            s
+        };
+        let mut s = owed();
+        s.new_deck();
+        assert!(s.owes.is_empty());
+        s.undo();
+        assert_eq!(s.owes, [1], "its own again");
+        s.adopt(a_deck(3), "other", None);
+        assert!(s.owes.is_empty());
+        let mut s = owed();
+        s.load(stored("three", 3));
+        assert!(s.owes.is_empty());
+    }
+
+    fn stored(id: &str, card: i32) -> StoredDeck {
+        let entry = neue_core::model::deck::DeckEntry {
+            id: id.into(),
+            name: format!("{id} as saved"),
+            deck: a_deck(card),
+            created_at: 0,
+            updated_at: 0,
+            notes: String::new(),
+        };
+        StoredDeck { entry, extended: None }
+    }
+
+    /// What befalls one deck behind the builder's is no other's: deleted, paid, changed beside its cards, or come from elsewhere.
+    #[test]
+    fn what_befalls_a_deck_behind_this_one_leaves_the_others_as_they_are() {
+        const TWO: (Option<&str>, i32, &[i32]) = (Some("two"), 12, &[2]);
+        assert_eq!(behind(&left_two().history.undo), [(Some("one"), 11, &[1][..]), TWO]);
+
+        let mut s = left_two();
+        s.gone_behind("one");
+        assert_eq!(behind(&s.history.undo), [(None, 11, &[1][..]), TWO]);
+
+        let mut s = left_two();
+        s.paid("one");
+        assert_eq!(behind(&s.history.undo), [(Some("one"), 11, &[][..]), TWO]);
+
+        let mut s = left_two();
+        s.change_behind("one", |_| Some(Object::default()));
+        let held = s.history.undo.iter().filter_map(|entry| Some(entry.identity.as_ref()?.extended.is_some()));
+        assert_eq!(held.collect::<Vec<_>>(), [true, false]);
+
+        let mut s = left_two();
+        let before = s.history.undo.clone();
+        s.came_elsewhere(&stored("two", 22));
+        // The first's own steps are as they were, and in their order; the edit of the second is of a deck that is no more.
+        assert_eq!((s.history.undo.len(), &s.history.undo[..2]), (3, &before[..2]));
+        s.undo();
+        assert_eq!((s.deck_id.as_deref(), s.name.as_str(), &s.deck), (Some("two"), "two as saved", &a_deck(22)));
+        assert!(s.owes.is_empty());
+    }
+
+    #[test]
+    fn covers_paid_for_another_deck_are_still_owed_for_this_one() {
+        let mut s = state();
+        s.owes = vec![1];
+        s.stand_on(Some("one".into()));
+        s.paid("two");
+        assert_eq!(s.owes, [1]);
+        s.paid("one");
+        assert!(s.owes.is_empty());
+    }
+
+    /// A restore's deck takes the place of edits made here meanwhile, and of nothing else.
+    #[test]
+    fn a_deck_restored_takes_the_place_of_its_own_edits_alone() {
+        let on = |id: &str, dirty: bool| {
+            let mut s = state();
+            s.update_groups(grouped(&[(1, "a")]));
+            s.stand_on(Some(id.into()));
+            s.dirty = dirty;
+            s
+        };
+        for (id, dirty) in [("two", true), ("one", false)] {
+            let mut s = on(id, dirty);
+            assert!(!s.restored_over(stored("one", 5)), "{id}, edited: {dirty}");
+            assert_eq!((s.deck.main.len(), s.deck_id.as_deref()), (2, Some(id)));
+        }
+        let mut s = on("one", true);
+        assert!(s.restored_over(stored("one", 5)));
+        assert_eq!((&s.deck, s.dirty, s.groups.groups.assignments.len()), (&a_deck(5), false, 0));
+        s.undo();
+        assert_eq!((s.deck.main.len(), s.groups.groups.assignments.len()), (2, 1), "the edits, with their groups");
+    }
+
+    /// "Put back" takes one edit back and none made since.
+    #[test]
+    fn an_edit_is_put_back_only_where_it_is_the_last_thing_done_to_that_deck() {
+        let mut s = state();
+        s.stand_on(Some("one".into()));
+        let before = s.deck.clone();
+        s.set_cards(a_deck(7), "Changed.");
+        for (id, after) in [(Some("two"), a_deck(7)), (Some("one"), a_deck(8))] {
+            s.put_back(id, &before, &after);
+            assert_eq!(s.deck, a_deck(7), "{id:?}");
+        }
+        s.put_back(Some("one"), &before, &a_deck(7));
+        assert_eq!((&s.deck, s.history.undo.len(), s.history.redo.len()), (&before, 0, 1), "by undo");
+        // The same cards after another edit's step: that one stays, and this is a step of its own.
+        s.set_cards(a_deck(9), "Changed.");
+        s.set_cards(a_deck(7), "Changed.");
+        s.put_back(Some("one"), &before, &a_deck(7));
+        assert_eq!((&s.deck, s.history.undo.len()), (&before, 3));
+    }
+
     #[test]
     fn the_history_keeps_fifty_steps() {
         let mut s = state();

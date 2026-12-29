@@ -1841,3 +1841,16 @@ decisions are at the top of each section, each with its date (UTC).
 - **28 December, 22:55 UTC. The release's run falls a third time on the same name in a test** (52401224682, Windows' lint). My mend of 22:30 changed the same line in another function of `neue-ai/tests/swarm.rs`, and I called it mended
   without asking the lint again. r68a's commit has the right one. The next run begins only once the whole lint is green here on its very commit. That commit takes in the Rust work joined meanwhile; the Kotlin app in it is
   7b06017fb5's to the letter, two test files apart.
+- **28 December, 23:12 UTC. The phone's emulator walk fell for want of memory** (52401230969, `QuestionWalkTest`), and is not simply run again. Side by side with 1.3.7's run, the app's live memory climbs by the same 20 MB a cold start in both
+  (41, 60, 80, 108, 126 MB then; 42 to 188 MB now, with two more classes of walks). It is what the tests' own cold start leaves, which the app never does; the count of live screens is 0 or 1 after every walk. So the two newest classes
+  are walked in a process of their own, none is left out, and the walk is made whole again on the release's commit.
+- **The release's commit** is the branch's tip at this entry. Its Kotlin app is 7b06017fb5's to the letter. All three runs, the Rust one, build-app and the emulator walks, are begun on it, and it alone may become `main`.
+- **29 December, 00:00 UTC. The release's run falls on the walk of the Lounge's page on two phones** (52405972760), and it was not the page. Since 25 December *Concede* and *Log* stand beside the screens where all of it fits (B1106),
+  and the walk still tapped where their second line had been. No whole run had walked that page since. The places are moved, and the walk is green twice here at both phones' sizes in Chromium. A test of Present's dialogs fell once
+  in the checks here as well: it read *Saving here…* before a slow disk was done, about once in 13 runs under load. It waits for the save now. The app's own part of that is B1402 (Rust alone, for the next base).
+  All three runs are made again on one new commit, once the lint and the tests of what was joined are green here. The Kotlin app in it is still 7b06017fb5's to the letter; Reviewer C's yes (7,438 tests, none fallen) and critic A's
+  two shuffled runs stand for it.
+- **29 December, 00:15 UTC. The *Neue Master Tool* job was cut at its 45 minutes while its tests still went on** (52405975517); it did not hang: it passed each mark at the same pace as the run before it. The limit was set when
+  the job took 12 minutes, and 1.3.7's took 35. It is 75 now (Reviewer C's word: by that run's marks a slow machine
+  needs about 55); no test's own bound is touched. `PageFixtureTest` alone takes a third of the time and gets a job of its own after the release. All three runs begin on the commit after this entry; the whole lint, the laws, the
+  touched tests and Present's test under a slow disk were green on its Rust tree first, and Reviewer C read both test mends.
