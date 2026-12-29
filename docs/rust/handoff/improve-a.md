@@ -244,4 +244,13 @@ Then: stop and wait.
 
 The judge refuses a plan whenever the deck is not legal after it, so also where the deck was not legal before. A deck of 38 cards is given no plan until it is mended.
 
-*For LATER, not numbered:* one turn given twice in a matchup, for two builds of theirs ("Going first against the slow build, out: …" and again against the fast one), is read as one plan and refused as too many cards. Each build wants a plan of its own, in the playbook and on Siding alike. Both apps, after the switch.
+**29 December, 10:47.** The six are on the line. `b1391.patch` is now commits 7 and 8 alone, over `4552dfffd7`:
+- "Side out 3 Card" (or in, or siding) with a count straight after it asks for the form, whatever the card is, so one of neither deck no longer passes. What was left alone still is: they, their and opponent, never and not, "after siding in", "from the side". Where the entry has a plan in lines that can be played, its other sentences are not asked.
+- An hour joined to its date by a T ("general knowledge, 2026-12-28T10:20", with a Z or without) is taken off with it. An hour with an offset ("+01:00") is not, and passes as before.
+- `AiLearn.kt`: the comment left over from `libraryDecks` is gone.
+
+Fixtures written again (`swarm-keep` alone moved); the lane's 103 wrong ports are all caught.
+
+*For LATER, not numbered*, both apps, after the switch:
+- One turn given twice in a matchup, for two builds of theirs ("Going first against the slow build, out: …", then again against the fast one), is read as one plan. Each build wants a plan of its own, in the playbook and on Siding alike.
+- Other wordings that no rule reads: "-3 X +1 Y", "Cut 3 X", and "common sense" or "inferred" as a source.
