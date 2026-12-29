@@ -48,7 +48,7 @@ class RemoteDesk(private val ai: AiState) {
             schedules = crews.schedules.list.map { s ->
                 RemoteFeed.Sched(s.id, s.brief, Schedules.rhythmWords(s.everyMinutes), s.paused, crews.schedules.runsHere(s), Schedules.print(s), schedule = s)
             },
-            profiles = profiles.map { RemoteFeed.Profile(it, lastMinutes(ai)[it] ?: CrewForm.minutesFor(it)) },
+            profiles = profiles.map { RemoteFeed.Profile(it, CrewForm.minutesFor(it, lastMinutes(ai)[it])) },
             door = if (RemoteDoor.doorEnd != null) DoorThrottle.url(ai.h.neue.prefs.lounge.address).orEmpty() else "",
             deck = ai.h.builder.deckId.orEmpty(),
             deckName = if (ai.h.builder.deckId == null) "" else ai.h.builder.deckName,
