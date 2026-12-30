@@ -1064,7 +1064,7 @@ fn own(id: CardId) -> CardId {
 
 fn wanted(tray: &Tray, (was, next): (&SidePlan, &SidePlan), run: &str, now: i64) -> (Tray, String) {
     let write = |plan| siding::encode(&Planned::of(plan, false)).expect("written");
-    let key = siding::key(tray, OF, (was, next), &own);
+    let key = siding::key(tray, OF, (was, next, "p1"), &own);
     let does =
         Deed { kind: siding::KIND.into(), of: OF.into(), data: write(next), key, was: write(was), deck: "p1".into() };
     held(tray, &Ask { does: Some(does), by: by(run), ..ask("Change the plan?") }, now)
@@ -1108,12 +1108,22 @@ fn a_change_of_a_plan_is_known_by_its_moves() {
 #[test]
 fn a_yes_to_a_plan_is_spent_once_it_is_done() {
     let (first, next, theirs) = (sided(&[1], &[5], ""), sided(&[2], &[5], ""), sided(&[3], &[5], ""));
-    let key = |tray: &Tray, was: &SidePlan| siding::key(tray, OF, (was, &next), &own);
+    let key = |tray: &Tray, was: &SidePlan| siding::key(tray, OF, (was, &next, "p1"), &own);
     let none = Tray::of("deck-1");
     let (tray, id) = wanted(&none, (&first, &next), "a", 1);
     let yes = says(&tray, &id, true, "", 2);
     assert_eq!(key(&yes, &first), key(&none, &first), "it is still to be done");
+    assert!(telling::line(&yes, yes.get(&id).expect("it")).contains("not done yet"));
+    let answered = |tray: &Tray| telling::held(tray, &Held::Answered(State::Yes, id.clone()));
+    assert!(answered(&yes).ends_with("Go by the plan that stands until it is done."));
+    assert!(answered(&done(&tray, &id, 2)).ends_with("Go by it."));
+    let failed = asking::became(&yes, &id, &Became::Failed("It moved.".into()), &Here { now: 3, ..DESK });
+    assert_ne!(key(&failed, &first), key(&none, &first), "what could not be done answers nothing");
+    let told = telling::known(&failed).expect("told");
+    assert!(told.contains("could not be done, so the plan was not changed: \u{201c}It moved.\u{201d}"), "{told}");
+    assert_ne!(key(&none, &first), siding::key(&none, OF, (&first, &next, "p2"), &own), "of another list");
     let spent = done(&tray, &id, 2);
+    assert!(telling::known(&spent).expect("told").contains("and the plan was changed"));
     assert_ne!(key(&spent, &first), key(&none, &first));
     assert_ne!(key(&none, &theirs), key(&none, &first));
     let (twice, again) = wanted(&spent, (&first, &next), "a", 9);
@@ -1144,12 +1154,14 @@ fn questions_over_a_plan_that_is_gone_are_dropped() {
     let (tray, a) = wanted(&Tray::of("deck-1"), (&first, &second), "a", 1);
     let (tray, b) = wanted(&tray, (&first, &third), "b", 2);
     let state = |tray: &Tray, id: &str| tray.state(tray.get(id).expect("there"));
-    let stays = siding::moved(&tray, OF, &first, None, 5);
+    let stays = siding::moved(&tray, OF, (&first, "p1"), None, 5);
     assert_eq!(stays, tray);
-    let gone = siding::moved(&tray, OF, &second, Some(&b), 5);
+    let edited = siding::moved(&tray, OF, (&first, "p2"), None, 5);
+    assert!(edited.open().is_empty(), "the deck is another");
+    let gone = siding::moved(&tray, OF, (&second, "p1"), Some(&b), 5);
     assert_eq!((state(&gone, &a), state(&gone, &b)), (State::Dropped, State::Open));
     let no = says(&tray, &a, false, "", 3);
-    let gone = siding::moved(&no, OF, &second, None, 5);
+    let gone = siding::moved(&no, OF, (&second, "p1"), None, 5);
     assert_eq!((state(&gone, &a), state(&gone, &b)), (State::No, State::Dropped));
     assert_eq!(siding::thought_again(&tray, OF, (&b, &by("b")), 5), tray, "another run's stands beside it");
     let (tray, c) = wanted(&tray, (&first, &sided(&[4], &[5], "")), "a", 3);
