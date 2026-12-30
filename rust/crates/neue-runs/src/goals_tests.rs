@@ -11,7 +11,7 @@ use neue_ai::crews::carry_on::Answered;
 use neue_core::ai::chat::ChatTurn;
 use neue_core::ai::crew::crew_carry_on::{self, SPENT};
 use neue_core::ai::crew::crew_log;
-use neue_core::ai::crew::run_profile::{self, OVERNIGHT, RunProfile, STUDY};
+use neue_core::ai::crew::run_profile::{self, FREE_HAND, OVERNIGHT, RunProfile, STUDY};
 use neue_core::ai::goal::judge;
 use neue_core::ai::goal::manager;
 use neue_core::ai::goal::record::{self, AI, APP, CLAUDE, DROPPED, GoalBook, MET, OPEN};
@@ -292,10 +292,15 @@ impl Gate {
     }
 }
 
-/// The person opens another deck while a night works beside the panel: what the night and its agents write and read without naming a deck is
-/// its own deck's, and nothing of the other's is told to it.
+/// The person opens another deck while a swarm works beside the panel: what it and its agents write and read without naming a deck is its own
+/// deck's, and nothing of the other's is told to it. A night's, and one that is over with its answer.
 #[test]
-fn a_night_keeps_to_its_deck_whatever_the_person_opens() {
+fn a_swarm_keeps_to_its_deck_whatever_the_person_opens() {
+    keeps_to_its_deck(OVERNIGHT);
+    keeps_to_its_deck(FREE_HAND);
+}
+
+fn keeps_to_its_deck(preset: &str) {
     let (gate, heard) = (Gate::default(), Arc::<Mutex<Vec<String>>>::default());
     let (opens, told) = (gate.clone(), heard.clone());
     let mut room = Room::new(move |body| {
@@ -323,7 +328,7 @@ fn a_night_keeps_to_its_deck_whatever_the_person_opens() {
     .0;
     room.host.app.update_settings(|s| s.ai.connections[0].window = Some(200_000));
     let mine = deck(&mut room);
-    let talk = begins(&mut room, run_profile::preset(OVERNIGHT, "ask", None, None));
+    let talk = begins(&mut room, run_profile::preset(preset, "ask", None, None));
     room.until("it works", |room| room.host.app.held::<AiState>()?.running().then_some(()));
     hands::new_chat(&mut room.host.app);
     room.host.app.builder.deck_id = None;
@@ -336,9 +341,10 @@ fn a_night_keeps_to_its_deck_whatever_the_person_opens() {
     let read = |room: &Room, path: &str| {
         room.root.read(path).map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default()
     };
-    room.until("it is cued on", |room| {
-        let _ = room;
-        heard.lock().expect("held")[before..].iter().any(|body| body.contains("This swarm's deck")).then_some(())
+    room.until("it is cued on, or over", |room| {
+        let told = heard.lock().expect("held")[before..].iter().any(|body| body.contains("This swarm's deck"));
+        let over = room.runs.crews().budgeted(&talk).is_none();
+        (told || preset == FREE_HAND && over).then_some(())
     });
     hands::stops_on(&mut room.host.app, &talk);
     room.runs.crews().stop(&talk);
@@ -348,7 +354,8 @@ fn a_night_keeps_to_its_deck_whatever_the_person_opens() {
     assert_eq!(read(&room, &format!("ai/playbooks/{other}.json")), "");
     assert_eq!(read(&room, &format!("ai/decks/{other}.md")), "");
     let bodies = heard.lock().expect("held")[before..].join("\n");
-    assert!(bodies.contains("Your role: scout") && bodies.contains("This swarm's deck"), "both were asked");
+    assert!(bodies.contains("Your role: scout"), "its agent was asked");
+    assert!(preset == FREE_HAND || bodies.contains("This swarm's deck"));
     assert!(!bodies.contains("Glass Bells"), "nothing of the other deck is told to them");
     assert!(book(&room, &other).is_none());
 }

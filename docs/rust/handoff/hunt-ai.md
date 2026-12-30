@@ -282,7 +282,8 @@ conversation stands in the panel's place (`within`, `Host::stands_in`), so the s
 (`Caller::of`). It holds for every swarm the person started with a budget (`Engine::outlives`); a chat, a lesson and Ai's own scouts stop when they
 are left, as before. Beside the panel its tools do not move the screen, a deck it does not name is its swarm's own, and what it asks stands in
 its own conversation, with a note that says where. *A restart*: a night's swarm (Overnight) is taken up whichever conversation is open, with no agent at work
-too, and also where the app closed between an answer and its cue; the person is told. Another swarm waits for its conversation, as before.
+too, and also where the app closed between an answer and its cue; the person is told. A scheduled run has no orchestrator, so nothing
+of it is cued after a restart: its agent's report is all that comes. Another swarm waits for its conversation, as before.
 Its Stop, Ai's switch, its connection or conversation gone, Forget everything and closing the app all reach it. Held by `neue-runs/src/beside_tests.rs`.
 
 *Its own deck.* A swarm keeps to the deck it was begun on: the one its scope names, or the one open as it began (`manager::is_about`, kept in the crew's

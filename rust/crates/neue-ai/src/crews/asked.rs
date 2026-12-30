@@ -394,9 +394,12 @@ impl Crews {
         refused
     }
 
-    /// Whether the run of `conversation` is not over and is to go on by itself, after a restart too, until its budget is used.
+    /// Whether the run of `conversation` is not over and is to go on by itself, after a restart too, until its budget is used. A scheduled
+    /// run has no orchestrator to go on: its agent's report is all that comes.
     pub(super) fn goes_on_by_itself(&self, conversation: &str) -> bool {
-        self.budgeted(conversation).is_some() && self.profile_of(conversation).as_ref().is_some_and(by_itself)
+        self.budgeted(conversation).is_some()
+            && self.profile_of(conversation).as_ref().is_some_and(by_itself)
+            && !self.is_scheduled(conversation)
     }
 
     /// `restore(conversation)`: its crew as the app left it, read again: the tasks it closed under stopped, a Go on beside

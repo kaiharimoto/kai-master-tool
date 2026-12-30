@@ -573,14 +573,14 @@ fn kept_work_is_what_was_kept() {
     assert_eq!((room.crews.kept_work("s"), room.crews.work_done(&asked("s"))), (1, 2));
 }
 
-/// A root cut off in the middle of its answer is cued when its crew is taken up; one whose answer was whole is not, nor one
-/// whose profile does not go on by itself.
+/// A root cut off in the middle of its answer is cued when its crew is taken up, and so is a night's whose answer was whole, as it would
+/// have been had the app not closed; one whose profile does not go on by itself is not.
 #[test]
 fn a_root_cut_off_in_its_answer_is_cued_when_taken_up() {
     let calls = ChatTurn::new(Role::Assistant, vec![call("a", "calculate", &[])], 2);
     let whole = ChatTurn::new(Role::Assistant, vec![Part::of_text("Whole.")], 2);
     let waits = (whole.clone(), false, 0);
-    for (last, resume, cues) in [(calls.clone(), true, 1), (whole, true, 0), (calls, false, 0), waits] {
+    for (last, resume, cues) in [(calls.clone(), true, 1), (whole, true, 1), (calls, false, 0), waits] {
         let mut room = Room::new();
         let hold = holding(&room);
         let profile = RunProfile { resume, ..preset(run_profile::OVERNIGHT) };
