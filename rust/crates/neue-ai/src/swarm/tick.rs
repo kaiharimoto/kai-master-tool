@@ -32,6 +32,8 @@ use crate::crews::uuid;
 
 /// `Rests.NO_PLAN`: why a cycle in which every part rests asks for no plan.
 const NO_PLAN: &str = "no plan this cycle: every part rests";
+/// Why one in which every part is marked Enough asks for none either.
+const ENOUGH_ALL: &str = "no plan this cycle: every part is marked Enough";
 /// Why a cycle has no plan.
 const NO_PLANNER: &str = "no plan this cycle: no connection that decides can be asked now";
 
@@ -679,10 +681,11 @@ impl Swarms {
         // restart does not ask it again.
         let planned = self.log_known(&c.id)?.iter().any(|e| e.kind == kinds::PLANNED && e.cycle == cycle);
         let mut tried: Vec<String> = Vec::new();
-        let (_, every) = self.resting(c, &parts)?;
+        let enough = self.all_enough(c, &parts)?;
+        let every = enough || self.resting(c, &parts)?.1;
         if !planned && every {
             // Nobody is paid to plan what no unit would write.
-            let why = NO_PLAN.to_string();
+            let why = if enough { ENOUGH_ALL } else { NO_PLAN }.to_string();
             self.append(&c.id, CampaignEntry { why, cycle, ..self.entry(kinds::BOARD) })?;
         }
         let mut asks = !planned && !every;

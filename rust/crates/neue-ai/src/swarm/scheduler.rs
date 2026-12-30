@@ -323,6 +323,14 @@ impl Swarms {
         Ok((resting, every))
     }
 
+    /// Whether the person marked Enough every part of `c` that a unit could write for: nothing is left to plan (B1388).
+    pub(super) fn all_enough(&self, c: &Campaign, parts: &[Part]) -> Result<bool, String> {
+        let marks = steer::marks(&self.log_known(&c.id)?);
+        let writes = |p: &&Part| allocation::writing(&p.kind).is_some_and(|k| RUNNABLE.contains(&k));
+        let mut of = parts.iter().filter(writes).peekable();
+        Ok(of.peek().is_some() && of.all(|p| steer::multiplier(&marks, &p.id, 0) <= 0.0))
+    }
+
     /// `restTurn(c, parts)`: each part that begins to rest or is taken up again: a line of its log, and one quiet note as any
     /// begins. Those that rest now; where that is every one, each is looked at again now and then ([`rests::again`]), by one unit: how many now.
     pub(super) fn rest_turn(&self, c: &Campaign, parts: &[Part]) -> Result<(Vec<String>, usize), String> {

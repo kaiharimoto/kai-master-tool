@@ -2478,6 +2478,35 @@ fn parts_marked_enough_are_not_the_rest_of_the_campaign() {
     assert_eq!(*held(&bed.desk.told), [said]);
 }
 
+/// With every part marked Enough no unit writes, and the planner was asked once a cycle all the same, and paid for (B1388). One mark
+/// lifted, it is asked again.
+#[test]
+fn nobody_plans_a_campaign_whose_every_part_is_enough() {
+    let bed = studies("deck-enough", another);
+    let plans: Arc<AtomicUsize> = Arc::default();
+    let count = plans.clone();
+    bed.room.mind(move |_, request, _| {
+        count.fetch_add(usize::from(request.tools.iter().any(|t| t.name == plan_admit::TOOL)), Ordering::SeqCst);
+        holds(request)
+    });
+    bed.paced(|| HOUR);
+    let c = bed.campaign("deck-enough");
+    let all = ["lines", "plan", "decisions", "field:deck-field", "matchup:deck-field", "siding:deck-field"];
+    for (n, part) in (2..).zip(all) {
+        let mark = CampaignEntry { target: part.into(), part: ENOUGH.into(), ..line(n, 1, kinds::STEER) };
+        bed.log(&c.id, &mark);
+    }
+    bed.swarms.restore();
+    comes("three cycles", || bed.said(&c, kinds::CYCLE_BEGAN) >= 3);
+    let said = |why: &str| bed.swarms.log(&c.id).iter().filter(|e| e.why == why).count();
+    assert_eq!(plans.load(Ordering::SeqCst), 0);
+    assert!(said("no plan this cycle: every part is marked Enough") >= 3);
+    assert_eq!(bed.said(&c, kinds::UNIT_QUEUED), 0);
+    assert!(bed.swarms.steer(&c.id, &c.deck, "lines", "PRIORITY", "").starts_with("Marked"));
+    comes("it is planned again", || plans.load(Ordering::SeqCst) > 0);
+    bed.swarms.stop(&c.id).expect("written");
+}
+
 /// A night in which every unit brings something new and nobody keeps any of it: it goes on past twenty drafts that wait, told
 /// once, and no part of it rests.
 #[test]
