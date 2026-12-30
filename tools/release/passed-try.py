@@ -8,13 +8,16 @@
 What --write takes off the list is no longer asked for by a release, so its diff is read as a loosening. A step that only fetches is put
 there by hand. It asks nothing of GitHub. It needs PyYAML, which GitHub's Ubuntu machines have.
 """
-import copy, itertools, json, pathlib, re, sys, types
+import copy, itertools, json, pathlib, re, subprocess, sys, types
 
 HERE = pathlib.Path(__file__).resolve().parent
 FLOWS = HERE.parents[1] / '.github' / 'workflows'
-REPO, C, OTHER = 'made/up', 'c' * 40, 'd' * 40
+REPO, C, BEFORE, OTHER = 'made/up', 'c' * 40, 'b' * 40, 'd' * 40
 SOURCE = (HERE / 'passed.py').read_text()
-RULES = json.loads((HERE / 'must-pass.json').read_text())
+LIST = json.loads((HERE / 'must-pass.json').read_text())
+RULES = LIST['workflows']
+FLOWN = {}  # each workflow, read once
+KEYS = ('only_fetches', 'only_reports', 'only_publishes')
 
 
 def load(source):
@@ -31,19 +34,23 @@ def expanded(flow):
         legs = matrix.get('include') or [dict(zip(matrix, leg)) for leg in itertools.product(*matrix.values())]
         for leg in legs or [{}]:
             name = re.sub(r'\$\{\{\s*matrix\.(\w+)\s*\}\}', lambda m: str(leg[m[1]]), job.get('name') or key)
-            yield name, leg, [(s.get('name') or 'Run ' + s['uses'].split(' ')[0], str(s.get('if') or '')) for s in job['steps']]
+            yield name, leg, [(s.get('name') or 'Run ' + (s.get('uses') or s['run']).split('\n')[0], str(s.get('if') or '')) for s in job['steps']]
 
 
 class GitHub:
     """A made-up one: every workflow of the list has run whole on the commit, and [spoil] puts one thing wrong."""
 
     def __init__(self, yaml):
-        self.main, self.pages, self.runs, self.jobs, self.notes, self.text = 'identical', 100, {}, {}, {}, {}
+        self.main, self.pages, self.runs, self.jobs, self.notes, self.text = C, 100, {}, {}, {}, {}
+        # The commit before, and what changed since.
+        self.since = {BEFORE: ['docs/releases/9.9.9.md', 'docs/rust/R8.md']}
         self.ids, self.short, self.good = itertools.count(1000), False, {}
         for n, file in enumerate(RULES):
             self.text[file] = (FLOWS / file).read_text()
             self.runs[file] = []
-            self.run(file, yaml.safe_load(self.text[file]))
+            if file not in FLOWN:
+                FLOWN[file] = yaml.safe_load(self.text[file])
+            self.run(file, FLOWN[file])
 
     def run(self, file, flow=None, **other):
         """Another run of [file], whole and green."""
@@ -53,7 +60,10 @@ class GitHub:
         if flow:
             self.good[file] = [self.job(name, [{'name': 'Set up job', 'conclusion': 'success'}] + [
                 {'name': step, 'conclusion': 'skipped' if self.skips(when, leg) else 'success'} for step, when in steps]) for name, leg, steps in expanded(flow)]
-        self.jobs[id] = [self.job(j['name'], copy.deepcopy(j['steps'])) for j in self.good[file]]
+            for job in self.good[file]:
+                if job['name'] in RULES[file]['only_publishes']:
+                    job.update(conclusion='skipped', steps=[])
+        self.jobs[id] = [self.job(j['name'], copy.deepcopy(j['steps']), conclusion=j['conclusion']) for j in self.good[file]]
         return id
 
     def job(self, name, steps, **other):
@@ -63,7 +73,7 @@ class GitHub:
     @staticmethod
     def skips(when, leg):
         is_, not_ = re.search(r"matrix\.name == '(\w[\w-]*)'", when), re.search(r"matrix\.name != '(\w[\w-]*)'", when)
-        return bool(is_ and is_[1] != leg.get('name') or not_ and not_[1] == leg.get('name') or 'cache-hit' in when)
+        return bool(is_ and is_[1] != leg.get('name') or not_ and not_[1] == leg.get('name') or 'cache-hit' in when or 'inputs.' in when or when == 'matrix.cpu' and 'cpu' not in leg)
 
     def again(self, file, *names, ends='success'):
         """The run's jobs [names] started again: the others are listed in the new attempt with the hour they first ran at."""
@@ -75,6 +85,9 @@ class GitHub:
                 new = self.job(job['name'], copy.deepcopy(next(j['steps'] for j in self.good[file] if j['name'] == job['name'])), run_attempt=run['run_attempt'], conclusion=ends)
             self.jobs[run['id']].append(new)
         run['conclusion'] = ends
+
+    def moved(self, file, commit):
+        self.runs[file][0]['head_sha'] = commit
 
     def of(self, file, name):
         """The newest [name] of the first run of [file]."""
@@ -105,24 +118,32 @@ class GitHub:
             assert raw and query == f'ref={C}', 'the workflow is read as it stands at the commit'
             return self.text[found[1]]
         if found := re.fullmatch(rf'repos/{REPO}/actions/workflows/(.+)/runs', path):
-            return paged('workflow_runs', self.runs[found[1]])
+            of = re.search(r'head_sha=(\w+)', query)
+            # What GitHub gives for one commit, and one it gives though it is another's (`stray`).
+            return paged('workflow_runs', [r for r in self.runs[found[1]] if not of or r['head_sha'] == of[1] or r.get('stray')])
         if found := re.fullmatch(rf'repos/{REPO}/actions/runs/(\d+)/jobs', path):
             assert 'filter=all' in query, 'every attempt is asked for'
             return paged('jobs', self.jobs[int(found[1])])
         if found := re.fullmatch(rf'repos/{REPO}/check-runs/(\d+)/annotations', path):
             return self.notes.get(int(found[1]), [])
-        if path == f'repos/{REPO}/compare/{C}...main':
-            return {'status': self.main}
+        if path == f'repos/{REPO}/git/ref/heads/main':
+            return {'object': {'sha': self.main}}
+        if path == f'repos/{REPO}/commits':
+            assert f'sha={C}' in query
+            return [{'sha': C}, {'sha': BEFORE}] if page == 1 else []
+        if found := re.fullmatch(rf'repos/{REPO}/compare/(\w+)\.\.\.{C}', path):
+            files = [one if isinstance(one, dict) else {'filename': one} for one in self.since.get(found[1], [])]
+            return {'files': files[:300]}
         raise AssertionError(f'asked for {path}')
 
 
-R, A = 'rust.yml', 'rust-android.yml'
+R, A, S, T = 'rust.yml', 'rust-android.yml', 'rust-switch-trial.yml', 'rust-release.yml'
 WIN, MAC, LOUNGE, PORT = 'Rust (windows)', 'Rust (macos-arm64)', "The Lounge's page", 'Wrong ports are caught (7 of 12)'
 CASES = []
 
 
 def case(says, name):
-    """[says]: what the answer has to say; None where it has to be a yes, and an exception's name where nobody can know."""
+    """[says]: what the answer has to say; None or a pair where it has to be a yes, and an exception's name where nobody can know."""
     return lambda spoil: CASES.append((name, says, spoil))
 
 
@@ -132,22 +153,79 @@ def _(g): pass
 @case(None, 'everything passed, told in many pages')
 def _(g): g.pages = 5
 
-@case(None, 'main has gone on since')
-def _(g): g.main = 'ahead'
+@case(f'main is {OTHER}', 'main is another commit')
+def _(g): g.main = OTHER
 
-@case('it is not on main', 'a commit beside main')
-def _(g): g.main = 'diverged'
+@case(None, 'the commit before was tested, and only documents changed since')
+def _(g): g.moved(R, BEFORE)
 
-@case('it is not on main', 'a commit main has not reached')
-def _(g): g.main = 'behind'
+@case('has not run on this commit', 'the same, and a line of the app')
+def _(g):
+    g.moved(R, BEFORE)
+    g.since[BEFORE].append('rust/crates/neue-app/src/main.rs')
+
+@case('has not run on this commit', 'the same, and a document a test reads')
+def _(g):
+    g.moved(R, BEFORE)
+    g.since[BEFORE].append('docs/release/STORES.md')
+
+@case('has not run on this commit', 'the same, and a file in a folder of documents that is none')
+def _(g):
+    g.moved(R, BEFORE)
+    g.since[BEFORE].append('docs/release/rust-release-gate.patch')
+
+@case('has not run on this commit', 'the same, and a document of a deeper folder, which is not on the list')
+def _(g):
+    g.moved(R, BEFORE)
+    g.since[BEFORE].append('docs/rust/start/areas/ai.md')
+
+@case('has not run on this commit', 'the same, and a test made into a document')
+def _(g):
+    g.moved(R, BEFORE)
+    g.since[BEFORE].append({'filename': 'docs/rust/a.md', 'previous_filename': 'rust/crates/neue-app/tests/a.rs'})
+
+@case('has not run on this commit', 'more files than GitHub names')
+def _(g):
+    g.moved(R, BEFORE)
+    g.since[BEFORE] = [f'docs/rust/{n}.md' for n in range(300)] + ['rust/Cargo.toml']
+
+@case('has not run on this commit', 'a commit with the same files that is not before this one')
+def _(g):
+    g.moved(R, OTHER)
+    g.since[OTHER] = []
+
+@case('failed at “Test”. The mend is a new commit', 'a test that failed, and a commit of words on top that is green')
+def _(g):
+    id = g.run(R)
+    g.runs[R].reverse()
+    g.runs[R][0]['head_sha'] = BEFORE
+    g.jobs[id], g.jobs[g.runs[R][0]['id']] = g.jobs[id], g.jobs[g.runs[R][0]['id']]
+    g.fails(R, WIN, 'Test')
+
+@case(None, 'a release that was refused, or fell as it was published, beside a whole trial')
+def _(g):
+    g.fails(T, 'The version, its notes and the app itself', 'Published from main, with notes, and as the app')
+    g.of(T, 'Both releases').update(conclusion='failure', steps=[{'name': 'Published', 'conclusion': 'failure'}])
+    g.run(T)
+
+@case('did not pass (failure)', 'a trial of the release whose package did not start')
+def _(g): g.fails(T, 'Start (windows)', 'Install it, open it, and read what it says of itself')
+
+@case('of its jobs did not run: Android', 'a trial of the switch without Android')
+def _(g):
+    id = g.runs[S][0]['id']
+    g.jobs[id] = [j for j in g.jobs[id] if j['name'] != 'Android (emulator)']
 
 @case('has not run on this commit', 'a workflow that never ran: the last push changed only words')
 def _(g): g.runs[A] = []
 
-@case('is of another commit', 'a green run of another commit, though GitHub gave it')
-def _(g): g.runs[R][0]['head_sha'] = OTHER
+@case('has not run on this commit', 'a green run of another commit')
+def _(g): g.moved(R, OTHER)
 
-@case('is of another commit', "main's newest green run, which is of the commit before")
+@case('is of another commit', 'the same, given by GitHub as this one\'s')
+def _(g): g.runs[R][0].update(head_sha=OTHER, stray=True)
+
+@case('has not run on this commit', "main's newest green run, which is of another commit")
 def _(g): g.runs[R][0].update(head_sha=OTHER, head_branch='main')
 
 @case('is of another workflow', 'a green run of another workflow')
@@ -263,13 +341,13 @@ def _(g):
     g.runs[R][0]['conclusion'] = 'failure'
     g.run(R)
 
-@case(None, 'a job that never got a machine, started again')
+@case(('never began', 'YES'), 'a job that never got a machine, started again')
 def _(g):
     g.stops(R, MAC, began=False, note='The job was not acquired by Runner of type hosted even after multiple attempts')
     g.of(R, LOUNGE).update(conclusion='skipped', steps=[])
     g.again(R, MAC, LOUNGE)
 
-@case(None, 'a job that fell while it fetched, started again')
+@case(('fell at “Install the pinned toolchain”, which tests nothing', 'YES'), 'a job that fell while it fetched, started again')
 def _(g):
     g.fails(R, WIN, 'Install the pinned toolchain')
     g.fails(R, WIN, 'Test')
@@ -309,15 +387,16 @@ def tries(passed, yaml):
         world = GitHub(yaml)
         spoil(world)
         try:
-            good, lines = passed.judge(world.ask, REPO, C, RULES, on_main=True)
+            good, lines = passed.judge(world.ask, REPO, C, LIST, main=True)
             said = '\n'.join(lines)
         except (passed.CannotAsk, KeyError) as why:
             good, said = False, type(why).__name__
         except Exception as why:
             good, said = None, f'fell over: {type(why).__name__}: {why}'
-        if good is not (says is None) or says and says not in said:
-            wrong.append(f'{name}\n    has to {"be a yes" if says is None else f"say “{says}”"}, and said {good}:\n      ' + said.replace('\n', '\n      '))
-    if passed.judge(GitHub(yaml).ask, REPO, C, {})[0]:
+        wants, says = (True, says and says[0]) if says is None or isinstance(says, tuple) else (False, says)
+        if good is not wants or says and says not in said:
+            wrong.append(f'{name}\n    has to be {wants}{f" and say “{says}”" if says else ""}, and said {good}:\n      ' + said.replace('\n', '\n      '))
+    if passed.judge(GitHub(yaml).ask, REPO, C, {**LIST, 'workflows': {}})[0]:
         wrong.append('an empty list is a yes')
     return wrong
 
@@ -329,16 +408,42 @@ def fits(yaml):
         flow = yaml.safe_load((FLOWS / file).read_text())
         jobs = list(expanded(flow))
         names, steps = [name for name, _, _ in jobs], {step for _, _, has in jobs for step, _ in has}
-        if sorted(names) != sorted(rule['jobs']):
-            wrong.append(f'{file}: its jobs and the list differ: {sorted(set(names) ^ set(rule["jobs"]))}')
-        for key in ('only_fetches', 'only_reports'):
-            wrong += [f'{file}: no step is called “{name}” ({key})' for name in rule[key] if name not in steps]
+        if sorted(names) != sorted(rule['jobs'] + [name for name in rule['only_publishes'] if name in names]):
+            wrong.append(f'{file}: its jobs and the list differ: {sorted(set(names) - set(rule["only_publishes"]) ^ set(rule["jobs"]))}')
+        for key in KEYS:
+            wrong += [f'{file}: nothing is called “{name}” ({key})' for name in rule[key] if name not in steps | set(names)]
+    # No code opens one of the documents, as far as a line that names it says so.
+    def git(*words):
+        done = subprocess.run(['git', *words], cwd=HERE, capture_output=True, text=True)
+        # One is grep's word for nothing found.
+        if done.returncode > 1:
+            raise OSError(done.stderr)
+        return done.stdout.splitlines()
+    named = re.compile(r'docs/[\w./-]+\.md')
+    opens = re.compile(r'include_str|include_bytes|read(_|\(|Text|Bytes|Lines)|open\(|File\(|Path|join|const |test -|cat |cp |fs\.')
+    for line in git('grep', '-nIE', r'docs/[A-Za-z0-9_./-]+\.md', '--', ':/rust', ':/app', ':/tools/lounge', ':/tools/android', *(f':/.github/workflows/{file}' for file in RULES)):
+        where, number, words = line.split(':', 2)
+        if where.endswith('.md') or re.match(r'\s*(//|#|\*|/\*|<!--)', words) or not opens.search(words):
+            continue
+        for name in named.findall(words):
+            if name not in LIST['but_read'] and any(re.fullmatch('[^/]*'.join(map(re.escape, one.split('*'))), name) for one in LIST['documents']):
+                wrong.append(f'{where}:{number} may read {name}, which is among the documents: {words.strip()[:120]}')
     return wrong
 
 
 # Each a mistake somebody could make in passed.py: what stands there, and what would stand instead.
 PLANTED = [
-    ("if run['head_sha'] != commit:", 'if False:'),
+    ("if not stands(run['head_sha']):", 'if False:'),
+    ('if sha in before:', 'if True:'),
+    ('len(files) < 300 and', ''),
+    ("name not in rules['but_read'] and", ''),
+    ("file.get('previous_filename')", 'None'),
+    ("'[^/]*'.join(", "'.*'.join("),
+    ("if there != commit:", 'if False:'),
+    ("            if job['name'] in rule['only_publishes']:\n                continue\n", ''),
+    ("if step is not None and step in rule['only_fetches'] + rule['only_publishes']:", "if step is not None and step in rule['only_fetches']:"),
+    (" and job['name'] not in rule['only_publishes']]", ']'),
+    (" or step['name'] in rule['only_publishes']:", ':'),
     ("elif run['path'].split('@')[0] != path:", 'elif False:'),
     ("elif (run.get('head_repository') or {}).get('full_name') != repo:", 'elif False:'),
     ("elif run['event'] not in EVENTS:", 'elif False:'),
@@ -348,28 +453,29 @@ PLANTED = [
     ('    if missing:\n', '    if False:\n'),
     ("if step.get('conclusion') in ('failure', 'timed_out'):", 'if False:'),
     ("return '' if job.get('conclusion') in ('failure',", "return '' if job.get('conclusion') in ('nothing',"),
-    ("if step is not None and step in rule['only_fetches']:", 'if step is not None:'),
-    ("if step is not None and step in rule['only_fetches']:", 'if False:'),
+    ("if step is not None and step in rule['only_fetches'] + rule['only_publishes']:", 'if step is not None:'),
+    ("if step is not None and step in rule['only_fetches'] + rule['only_publishes']:", 'if False:'),
     ("elif job['conclusion'] == 'cancelled' and job.get('steps'):", 'elif False:'),
     ('if any(OUT_OF_TIME in', 'if not any(OUT_OF_TIME in'),
     ("if name not in rule['only_reports']:", 'if name and False:'),
-    ("            silent.append(name)", "            name and silent.append(name)"),
+    ("                silent.append(None)", "                pass"),
+    ("                step['silent'] = True", "                pass"),
+    ('indent == at + 2 and', ''),
+    ("'Run ' + step['uses'] if 'uses' in step else None", 'None'),
     (r"not re.fullmatch(r'continue-on-error:\s*false', words)", 'True'),
     ("if not job.get('steps'):", 'if False:'),
     ("if step.get('conclusion') == 'skipped' and (elsewhere or 'cache-hit' in said):", "if step.get('conclusion') == 'skipped':"),
     ("if step.get('conclusion') == 'skipped' and (elsewhere or 'cache-hit' in said):", 'if elsewhere:'),
     ("elsewhere = 'matrix.' in said and any(", 'elsewhere = any('),
     ('other.startswith(kin)', 'True'),
-    ("if stands not in ('identical', 'ahead'):", 'if False:'),
-    ("if stands not in ('identical', 'ahead'):", "if stands != 'identical':"),
     ("if len(found) >= answer['total_count']:", 'if True:'),
     ("if not answer[key] or page == 50:", 'if False and page == 50:'),
     ('jobs?filter=all', 'jobs?filter=latest'),
-    ("last = [job for job in jobs if job['run_attempt'] == run['run_attempt']]", 'last = jobs'),
+    ("if job['run_attempt'] == run['run_attempt'] and", 'if'),
     ('if passed is None:\n        for said', 'if False:\n        for said'),
     ("if not runs:\n", "if False:\n"),
     ('good = good and not no', 'good = not no'),
-    ('[], bool(rules)', '[], True'),
+    ("[], bool(rules['workflows'])", '[], True'),
     ('contents/{path}?ref={commit}', 'contents/{path}?ref=main'),
     ('sorted(jobs, key=lambda j: j[\'run_attempt\']):', 'last_of(jobs):'),
 ]
@@ -380,12 +486,13 @@ def write(yaml):
     for file, rule in RULES.items():
         jobs = list(expanded(yaml.safe_load((FLOWS / file).read_text())))
         steps = {step for _, _, has in jobs for step, _ in has}
-        rules[file] = {'jobs': [name for name, _, _ in jobs], **{key: [name for name in rule[key] if name in steps] for key in ('only_fetches', 'only_reports')}}
+        names = [name for name, _, _ in jobs]
+        rules[file] = {'jobs': [name for name in names if name not in rule['only_publishes']], **{key: [name for name in rule[key] if name in steps | set(names)] for key in KEYS}}
         for key, was in rule.items():
             for sign, names in (('-', set(was) - set(rules[file][key])), ('+', set(rules[file][key]) - set(was))):
                 for name in sorted(names):
                     print(f'{sign} {file} {key}: {name}')
-    (HERE / 'must-pass.json').write_text(json.dumps(rules, indent=2, ensure_ascii=False) + '\n')
+    (HERE / 'must-pass.json').write_text(json.dumps({**LIST, 'workflows': rules}, indent=2, ensure_ascii=False) + '\n')
 
 
 def main():

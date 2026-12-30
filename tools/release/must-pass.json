@@ -1,65 +1,140 @@
 {
-  "rust.yml": {
-    "jobs": [
-      "Kotlin reference",
-      "Lint (windows)",
-      "Rust (linux)",
-      "Rust (windows)",
-      "Rust (macos-arm64)",
-      "Rust (macos-x64)",
-      "The Mapper at its own budgets",
-      "Whole duels, by the game's rules",
-      "Kotlin reads what Rust wrote",
-      "Wrong ports are caught (1 of 12)",
-      "Wrong ports are caught (2 of 12)",
-      "Wrong ports are caught (3 of 12)",
-      "Wrong ports are caught (4 of 12)",
-      "Wrong ports are caught (5 of 12)",
-      "Wrong ports are caught (6 of 12)",
-      "Wrong ports are caught (7 of 12)",
-      "Wrong ports are caught (8 of 12)",
-      "Wrong ports are caught (9 of 12)",
-      "Wrong ports are caught (10 of 12)",
-      "Wrong ports are caught (11 of 12)",
-      "Wrong ports are caught (12 of 12)",
-      "Studio specimen",
-      "The Lounge's page"
-    ],
-    "only_fetches": [
-      "Run actions/checkout@v4",
-      "Run actions/setup-java@v4",
-      "Run actions/setup-node@v4",
-      "Run android-actions/setup-android@v3",
-      "Run gradle/actions/setup-gradle@v4",
-      "Install the pinned toolchain",
-      "Install the pinned toolchain and the browser's target",
-      "FreeType and fontconfig for Skia, and what sound is built with",
-      "The families the reference pictures were drawn with",
-      "Download what Kotlin answered",
-      "Download what each Rust job wrote",
-      "Keep Emscripten between runs",
-      "Fetch Emscripten",
-      "Playwright's Chromium, Firefox and WebKit"
-    ],
-    "only_reports": [
-      "The kit's specimen on this system, reported"
-    ]
-  },
-  "rust-android.yml": {
-    "jobs": [
-      "Lint and build the APK",
-      "Walk on the emulator (pixel_tablet)",
-      "Walk on the emulator (pixel_7)"
-    ],
-    "only_fetches": [
-      "Run actions/checkout@v4",
-      "Run actions/download-artifact@v4",
-      "Run actions/setup-java@v4",
-      "Run android-actions/setup-android@v3",
-      "Run gradle/actions/setup-gradle@v4",
-      "Kotlin's packages, from the mirror and checked",
-      "Install the pinned toolchain and cargo-ndk"
-    ],
-    "only_reports": []
+  "documents": [
+    "docs/IMPROVEMENTS.md",
+    "docs/harness/*.md",
+    "docs/release/*.md",
+    "docs/releases/*.md",
+    "docs/rust/*.md",
+    "docs/rust/bugs/*.md",
+    "docs/rust/handoff/*.md"
+  ],
+  "but_read": [
+    "docs/release/STORES.md",
+    "docs/release/kais-week.md"
+  ],
+  "workflows": {
+    "rust.yml": {
+      "jobs": [
+        "Kotlin reference",
+        "Lint (windows)",
+        "Rust (linux)",
+        "Rust (windows)",
+        "Rust (macos-arm64)",
+        "Rust (macos-x64)",
+        "The Mapper at its own budgets",
+        "Whole duels, by the game's rules",
+        "Kotlin reads what Rust wrote",
+        "Wrong ports are caught (1 of 12)",
+        "Wrong ports are caught (2 of 12)",
+        "Wrong ports are caught (3 of 12)",
+        "Wrong ports are caught (4 of 12)",
+        "Wrong ports are caught (5 of 12)",
+        "Wrong ports are caught (6 of 12)",
+        "Wrong ports are caught (7 of 12)",
+        "Wrong ports are caught (8 of 12)",
+        "Wrong ports are caught (9 of 12)",
+        "Wrong ports are caught (10 of 12)",
+        "Wrong ports are caught (11 of 12)",
+        "Wrong ports are caught (12 of 12)",
+        "Studio specimen",
+        "The Lounge's page"
+      ],
+      "only_fetches": [
+        "Run actions/checkout@v4",
+        "Run actions/setup-java@v4",
+        "Run actions/setup-node@v4",
+        "Run android-actions/setup-android@v3",
+        "Run gradle/actions/setup-gradle@v4",
+        "Install the pinned toolchain",
+        "Install the pinned toolchain and the browser's target",
+        "FreeType and fontconfig for Skia, and what sound is built with",
+        "The families the reference pictures were drawn with",
+        "Download what Kotlin answered",
+        "Download what each Rust job wrote",
+        "Keep Emscripten between runs",
+        "Fetch Emscripten",
+        "Playwright's Chromium, Firefox and WebKit"
+      ],
+      "only_reports": [
+        "The kit's specimen on this system, reported"
+      ],
+      "only_publishes": []
+    },
+    "rust-android.yml": {
+      "jobs": [
+        "Lint and build the APK",
+        "Walk on the emulator (pixel_tablet)",
+        "Walk on the emulator (pixel_7)"
+      ],
+      "only_fetches": [
+        "Run actions/checkout@v4",
+        "Run actions/download-artifact@v4",
+        "Run actions/setup-java@v4",
+        "Run android-actions/setup-android@v3",
+        "Run gradle/actions/setup-gradle@v4",
+        "Kotlin's packages, from the mirror and checked",
+        "Install the pinned toolchain and cargo-ndk"
+      ],
+      "only_reports": [],
+      "only_publishes": []
+    },
+    "rust-switch-trial.yml": {
+      "jobs": [
+        "The Kotlin app's newest installers and its scripts",
+        "Desk (linux)",
+        "Desk (windows)",
+        "Desk (macos-arm64)",
+        "Desk (macos-x64)",
+        "Android (emulator)"
+      ],
+      "only_fetches": [
+        "Run actions/checkout@v4",
+        "Run actions/download-artifact@v4",
+        "Run actions/setup-java@v4",
+        "Run android-actions/setup-android@v3",
+        "Run gradle/actions/setup-gradle@v4",
+        "Kotlin's packages, from the mirror and checked",
+        "Install the pinned toolchain",
+        "Install the pinned toolchain and cargo-ndk",
+        "Skia's Linux link libraries, and what sound is built with"
+      ],
+      "only_reports": [],
+      "only_publishes": []
+    },
+    "rust-release.yml": {
+      "jobs": [
+        "The version, its notes and the app itself",
+        "The Lounge's page",
+        "Desk (linux)",
+        "Desk (windows)",
+        "Desk (macos-arm64)",
+        "Desk (macos-x64)",
+        "The APK",
+        "Start (linux)",
+        "Start (windows)",
+        "Start (macos-arm64)",
+        "Start (macos-x64)",
+        "Start (Android)",
+        "The five files and their sums"
+      ],
+      "only_fetches": [
+        "Run actions/checkout@v4",
+        "Run actions/download-artifact@v4",
+        "Run actions/setup-java@v4",
+        "Run android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407",
+        "Run gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a",
+        "It fits all four systems, and rises on both tracks",
+        "Install the pinned toolchain",
+        "Install the pinned toolchain and Emscripten",
+        "Install the pinned toolchain and cargo-ndk",
+        "What it is built with on Linux",
+        "FFmpeg, as Kotlin ships it"
+      ],
+      "only_reports": [],
+      "only_publishes": [
+        "Published from main, with notes, and as the app",
+        "Both releases"
+      ]
+    }
   }
 }

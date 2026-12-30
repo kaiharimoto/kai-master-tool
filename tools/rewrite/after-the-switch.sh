@@ -421,5 +421,7 @@ if left:
 P
 (cd rust && cargo fmt --all)
 echo "The Kotlin app is out of the tree, whole (after-the-switch.sh)." >> fixtures/SWITCHED
+# A release asks for the jobs that are left (tools/release/must-pass.json).
+python3 -I tools/release/passed-try.py --write
 git add -A
 echo 'after-the-switch: the Kotlin app is out of the tree. Look at `git status`, then check it as the head of this script says.'

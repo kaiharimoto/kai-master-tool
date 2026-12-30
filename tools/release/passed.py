@@ -1,23 +1,30 @@
 #!/usr/bin/env python3
 """Whether every test passed on one commit, by what GitHub says of it: yes or no, and why.
 
-    python3 -I tools/release/passed.py <the commit's whole id> [--on-main] [--repo owner/name]
+    python3 -I tools/release/passed.py <the commit's whole id> [--main] [--repo owner/name]
 
 It ends with 0 for yes, 1 for no, and 2 where GitHub could not be asked, which is no yes either. It only reads. `gh` has to be signed in,
-or GH_TOKEN set, with leave to read the repository's contents, its actions and its checks.
+or GH_TOKEN set, with leave to read the repository's contents, its actions and its checks. With --main the commit has to be what `main` is
+at this moment too.
 
-What has to have passed is in must-pass.json beside this: for each workflow its jobs by name, the steps that only fetch something, and the
-steps that only report. passed-try.py holds that list to the workflows themselves, and this to made-up answers.
+What has to have passed is in must-pass.json beside this: for each workflow its jobs by name, the steps that only fetch or ask something,
+the steps that only report, and what a release does and a trial of one does not. passed-try.py holds that list to the workflows
+themselves, and this to made-up answers.
 
 A yes needs, of every workflow in the list:
 - one run of this very commit, in this repository, by a push or by hand, that is over and in which every job on the list and every other it
-  has passed. A run's name, its colour and its branch are not gone by. A pull request's run tests another tree than its commit's;
-- no job of it that failed on this commit, ever, in any run or attempt. Started again until it is green, a test that fails now and then
-  passes: the mend is a new commit. Only a job that fell at a step that fetches something may be started again;
+  has passed, each by its steps. A run's name, its colour and its branch are not gone by. A pull request's run tests another tree than
+  its commit's. A run of a commit before this one stands for it where nothing but documents changed between them: must-pass.json
+  says which files are documents, and no test reads one of those and no package holds one;
+- no job of it that failed, ever, in any run or attempt of any of those commits. Started again until it is green, a test that fails now
+  and then passes: the mend is a new commit. Only a job that fell at a step that fetches something may be started again;
 - no job stopped by its time limit, which is how a test that hangs looks. One that was stopped by hand, or never given a machine, counts
   for nothing, and may be started again;
 - no step skipped but one that another job of the same run made, or whose work was in the cache;
 - no step or job that may fail without a word (`continue-on-error`) but those on the list.
+
+What it cannot see: a test loosened or taken out inside a job that stays, a shell line that swallows a failure, and a run stopped by hand
+while a test was failing.
 """
 import argparse, json, os, pathlib, re, subprocess, sys, time
 
@@ -57,26 +64,59 @@ def whole(ask, path, key):
         page += 1
 
 
+def documents_alone(ask, repo, commit, rules):
+    """The commits before [commit] whose tests stand for it too: from each of them to it only documents changed. Of the 300 newest."""
+    like = [re.compile('[^/]*'.join(map(re.escape, one.split('*')))) for one in rules['documents']]
+
+    def document(name):
+        return name not in rules['but_read'] and any(one.fullmatch(name) for one in like)
+    before = []
+    for page in (1, 2, 3):
+        before += [one['sha'] for one in ask(f'repos/{repo}/commits?sha={commit}&per_page=100&page={page}')]
+    seen = {commit: True}
+
+    def stands(sha):
+        if sha not in seen:
+            seen[sha] = False
+            if sha in before:
+                files = ask(f'repos/{repo}/compare/{sha}...{commit}')['files']
+                # GitHub names 300 files and no more. A file that was moved is two.
+                seen[sha] = len(files) < 300 and all(
+                    document(name) for file in files for name in (file['filename'], file.get('previous_filename')) if name)
+        return seen[sha]
+    return stands
+
+
 def steps_of(text):
-    """Of a workflow's text: each step's `if` by the step's name, and where something may fail without a word."""
-    conditions, silent, name, at = {}, [], None, None
-    for line in text.splitlines():
-        code = re.sub(r'(^|\s)#.*$', '', line)
-        words = code.strip()
-        indent = len(code) - len(code.lstrip(' '))
-        # A step begins with a dash, and is over at the next one or at anything further out.
-        if words.startswith('- '):
-            if at is None or indent <= at:
-                name, at = None, indent
-            words = words[2:].strip()
-        elif words and at is not None and indent <= at:
-            name, at = None, None
-        if at is not None and (found := re.match(r'name:\s*(.+)', words)) and name is None:
-            name = found[1].strip().strip('\'"')
-        if (found := re.match(r'if:\s*(.+)', words)) and name:
-            conditions.setdefault(name, []).append(found[1])
-        if 'continue-on-error' in words and not re.fullmatch(r'continue-on-error:\s*false', words):
+    """Of a workflow's text: each step's `if` by the name GitHub gives the step, and where something may fail without a word."""
+    conditions, silent, step, at = {}, [], {}, None
+
+    def over():
+        name = step.get('name') or ('Run ' + step['uses'] if 'uses' in step else None)
+        if 'if' in step:
+            conditions.setdefault(name, []).append(step['if'])
+        if step.pop('silent', None):
             silent.append(name)
+        step.clear()
+    for line in text.splitlines() + ['end:']:
+        code = re.sub(r'(^|\s)#.*$', '', line).rstrip()
+        words = code.strip()
+        if not words:
+            continue
+        indent = len(code) - len(code.lstrip(' '))
+        # A step begins with a dash, and is over at the next one or at anything as far out. Its own words stand two further in.
+        if at is None or indent <= at:
+            over()
+            at = indent if words.startswith('- ') else None
+        if at == indent:
+            indent, words = indent + 2, words[2:].strip()
+        if at is not None and indent == at + 2 and (found := re.match(r'(name|uses|if):\s*(.+)', words)):
+            step[found[1]] = found[2].strip('\'"')
+        if 'continue-on-error' in words and not re.fullmatch(r'continue-on-error:\s*false', words):
+            if at is None:
+                silent.append(None)
+            else:
+                step['silent'] = True
     return conditions, silent
 
 
@@ -88,7 +128,7 @@ def fell_at(job):
     return '' if job.get('conclusion') in ('failure', 'timed_out', 'startup_failure', 'action_required') else None
 
 
-def judge_workflow(ask, repo, commit, file, rule):
+def judge_workflow(ask, repo, commit, file, rule, stands):
     """(why not, what is worth telling) of one workflow. No reason is a yes."""
     no, told = [], []
     path = f'.github/workflows/{file}'
@@ -97,11 +137,15 @@ def judge_workflow(ask, repo, commit, file, rule):
         if name not in rule['only_reports']:
             no.append(f'{f"the step “{name}”" if name else "a job, or a step with no name,"} may fail there without a word')
 
-    runs = []
-    for run in whole(ask, f'repos/{repo}/actions/workflows/{file}/runs?head_sha={commit}', 'workflow_runs'):
+    runs, asked = [], f'repos/{repo}/actions/workflows/{file}/runs'
+    own = whole(ask, f'{asked}?head_sha={commit}', 'workflow_runs')
+    # And the hundred newest of any commit, for those that stand for this one.
+    given = {run['id'] for run in own}
+    for run in own + [run for run in ask(f'{asked}?per_page=100&page=1')['workflow_runs'] if run['id'] not in given]:
         said = f'run {run["id"]}'
-        if run['head_sha'] != commit:
-            told.append(f'{said} is of another commit')
+        if not stands(run['head_sha']):
+            if run['id'] in given:
+                told.append(f'{said} is of another commit')
         elif run['path'].split('@')[0] != path:
             told.append(f'{said} is of another workflow')
         elif (run.get('head_repository') or {}).get('full_name') != repo:
@@ -110,6 +154,8 @@ def judge_workflow(ask, repo, commit, file, rule):
             told.append(f'{said} was started by {run["event"]}, which may test another tree')
         else:
             runs.append(run)
+    for sha in sorted({run['head_sha'] for run in runs} - {commit}):
+        told.append(f'{sha[:10]} stands for it: only documents changed since')
     if not runs:
         return no + [f'it has not run on this commit: gh workflow run {file} --ref <a branch whose head it is>'], told
 
@@ -127,8 +173,10 @@ def judge_workflow(ask, repo, commit, file, rule):
             seen.add(once)
             step = fell_at(job)
             which = f'{said}, attempt {job["run_attempt"]}: “{job["name"]}”'
-            if step is not None and step in rule['only_fetches']:
-                told.append(f'{which} fell at “{step}”, which only fetches, and may be started again')
+            if job['name'] in rule['only_publishes']:
+                continue
+            if step is not None and step in rule['only_fetches'] + rule['only_publishes']:
+                told.append(f'{which} fell at “{step}”, which tests nothing, and may be started again')
             elif step is not None:
                 no.append(f'{which} failed{f" at “{step}”" if step else ""}. The mend is a new commit, not another try')
             elif job['conclusion'] == 'cancelled' and job.get('steps'):
@@ -137,6 +185,8 @@ def judge_workflow(ask, repo, commit, file, rule):
                     no.append(f'{which} ran out of its time, as a test that hangs does. The mend is a new commit, not another try')
                 else:
                     told.append(f'{which} was stopped')
+            elif job['conclusion'] == 'cancelled':
+                told.append(f'{which} never began')
 
         why = lacks(run, jobs, rule, conditions)
         if why:
@@ -156,7 +206,7 @@ def lacks(run, jobs, rule, conditions):
     """Why [run] as it stands does not prove that everything passed."""
     if run['status'] != 'completed':
         return [f'it is not over ({run["status"]})']
-    last = [job for job in jobs if job['run_attempt'] == run['run_attempt']]
+    last = [job for job in jobs if job['run_attempt'] == run['run_attempt'] and job['name'] not in rule['only_publishes']]
     why = []
     there = {job['name'] for job in last}
     missing = [name for name in rule['jobs'] if name not in there]
@@ -174,7 +224,7 @@ def lacks(run, jobs, rule, conditions):
         if not job.get('steps'):
             why.append(f'“{job["name"]}” says none of its steps')
         for step in job.get('steps') or []:
-            if step.get('conclusion') == 'success' or step['name'].startswith('Post '):
+            if step.get('conclusion') == 'success' or step['name'].startswith('Post ') or step['name'] in rule['only_publishes']:
                 continue
             said = ' '.join(conditions.get(step['name'], []))
             # The same job on another system: “Rust (linux)” for “Rust (windows)”.
@@ -186,17 +236,17 @@ def lacks(run, jobs, rule, conditions):
     return why
 
 
-def judge(ask, repo, commit, rules, on_main=False):
+def judge(ask, repo, commit, rules, main=False):
     """(whether every test passed on [commit], the lines that say why)."""
-    lines, good = [], bool(rules)
-    if on_main:
-        # `main` from there: the same commit, or only more after it.
-        stands = ask(f'repos/{repo}/compare/{commit}...main')['status']
-        if stands not in ('identical', 'ahead'):
+    lines, good = [], bool(rules['workflows'])
+    if main:
+        there = ask(f'repos/{repo}/git/ref/heads/main')['object']['sha']
+        if there != commit:
             good = False
-            lines.append('NO   it is not on main')
-    for file, rule in rules.items():
-        no, told = judge_workflow(ask, repo, commit, file, rule)
+            lines.append(f'NO   main is {there}')
+    stands = documents_alone(ask, repo, commit, rules)
+    for file, rule in rules['workflows'].items():
+        no, told = judge_workflow(ask, repo, commit, file, rule, stands)
         good = good and not no
         lines += [f'{"NO  " if no else "yes "} {file}'] + [f'       {one}' for one in no] + [f'       ({one})' for one in told]
     return good, lines
@@ -205,14 +255,14 @@ def judge(ask, repo, commit, rules, on_main=False):
 def main():
     asked = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     asked.add_argument('commit')
-    asked.add_argument('--on-main', action='store_true', help='it has to be on main as well')
+    asked.add_argument('--main', action='store_true', help='it has to be what main is now, as well')
     asked.add_argument('--repo', default=os.environ.get('GITHUB_REPOSITORY') or 'kaiharimoto/kai-master-tool')
     asked = asked.parse_args()
     if not re.fullmatch(r'[0-9a-f]{40}', asked.commit):
         print('NO   a commit is named by its whole id, forty characters: git rev-parse <it>')
         return 1
     try:
-        good, lines = judge(github, asked.repo, asked.commit, json.loads(RULES.read_text()), asked.on_main)
+        good, lines = judge(github, asked.repo, asked.commit, json.loads(RULES.read_text()), asked.main)
     except (CannotAsk, KeyError, TypeError) as why:
         print(f'NOT KNOWN: GitHub did not say it whole. {type(why).__name__}: {why}')
         return 2
