@@ -1,10 +1,10 @@
 # The referee's and the players' mends, for the day after the switch
 
-Twenty-two patches, Rust alone, in order, each with the test that failed first. Until the switch nothing of them goes into a crate.
+Twenty-two patches, Rust alone, in order, each with the test that failed first. Until the switch nothing of them goes into a crate of the lead's line.
 
-**The base they need**: `rust-work/r62-book` at `15657aa4e`, which is the lead's base of 26 December, 05:15 UTC (`c93e80b3c`), with B1076 and B1077 joined. There all
-twenty-two apply clean. **Patch 1 not applying is the sign of a wrong base**: `git am --abort`, and find what is missing. If a later one does not, the line has
-moved since, and the file it names says where.
+**The base they need**: the lead's line at `f3272875cc` (30 December, 08:47 UTC). There all twenty-two apply clean, and `rust-work/r62-book` holds
+them as commits, the first twenty-two after its last *Begin again from the lead's line*. **Patch 1 not applying is the sign of a wrong base**: `git am
+--abort`, and find what is missing. If a later one does not, the line has moved since, and the file it names says where.
 
 ```bash
 git am docs/rust/handoff/referee/*.patch
@@ -43,10 +43,10 @@ The tests are in `neue-core/tests/match_mends.rs`, one a bug by its number, but 
 ## What was kept and must be written anew, in this order
 
 1. **The patches.** `cargo test -p neue-core --test match_mends --test ai_vs_ai --test field_over`.
-2. **The games of the old pairing in three lanes' inputs**, or their cases would only say that nothing counts. In the repository's root:
+2. **The games of the old pairing in three lanes' inputs and in two files of Ai's tools**, or their cases would only say that nothing counts. In the repository's root:
 
    ```python
-import re, hashlib
+   import re, hashlib
    F = 'fixtures/parity/'
    m = open(F + 'manifest.json').read()
    for l in ['ladder-book', 'match-series', 'search-ratings']:
@@ -62,6 +62,11 @@ import re, hashlib
        m = m.replace(a, b)
        open(F + l + '.json', 'wb').write(new)
    open(F + 'manifest.json', 'w').write(m)
+   for l, many in [('ladder', 144), ('matches', 1)]:  # Ai's tools: what is kept there answers as before once its games count.
+       p = f'fixtures/tools/{l}.json'
+       new, n = re.subn(rb'(pairing\\*": ?)2', rb'\g<1>3', open(p, 'rb').read())
+       assert n == many, l
+       open(p, 'wb').write(new)
    ```
 
    The script also marks one kept verdict as won by today's rules: without it the planted mistake "a candidate judged again" is no longer caught.
