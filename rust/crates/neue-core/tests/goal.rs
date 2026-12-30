@@ -787,6 +787,8 @@ fn a_siding_plan_counts_where_it_can_be_played() {
     assert_eq!(against(SidePlan::default(), SidePlan::default()), None, "nothing moves");
     let uneven = plan(ids(1, 2), ids(101, 1));
     assert_eq!(against(fine(), uneven), None, "one turn's cannot be played");
+    let more = plan(ids(1, 1), ids(101, 2));
+    assert_eq!(against(more, SidePlan::default()), None, "a legal deck, and not card for card");
     let words = SidePlan { note: "Bring the bells in".into(), ..SidePlan::default() };
     assert_eq!(against(words, SidePlan::default()), None, "words alone are no plan");
     let not_there = plan(ids(1, 1), ids(500, 1));
