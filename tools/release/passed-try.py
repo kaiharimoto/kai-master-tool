@@ -44,6 +44,7 @@ class GitHub:
         self.main, self.pages, self.runs, self.jobs, self.notes, self.text = C, 100, {}, {}, {}, {}
         # The commit before, and what changed since.
         self.since = {BEFORE: ['docs/releases/9.9.9.md', 'docs/rust/R8.md']}
+        self.logs = {}
         self.ids, self.short, self.good = itertools.count(1000), False, {}
         for n, file in enumerate(RULES):
             self.text[file] = (FLOWS / file).read_text()
@@ -98,6 +99,14 @@ class GitHub:
         job['conclusion'] = run['conclusion'] = ends
         next(s for s in job['steps'] if s['name'] == step)['conclusion'] = 'failure'
 
+    def refused(self, file, name, step, log, ends=1):
+        """[name] falls at [step], and says [log]."""
+        self.fails(file, name, step)
+        job = self.of(file, name)
+        self.logs[job['id']] = log
+        for other in [s for s in job['steps'] if s['conclusion'] == 'success'][-ends + 1:] if ends > 1 else []:
+            other['conclusion'] = 'failure'
+
     def stops(self, file, name, began=True, note='The operation was canceled.'):
         job, run = self.of(file, name), self.runs[file][0]
         job['conclusion'] = run['conclusion'] = 'cancelled'
@@ -126,6 +135,11 @@ class GitHub:
             return paged('jobs', self.jobs[int(found[1])])
         if found := re.fullmatch(rf'repos/{REPO}/check-runs/(\d+)/annotations', path):
             return self.notes.get(int(found[1]), [])
+        if found := re.fullmatch(rf'repos/{REPO}/actions/jobs/(\d+)/logs', path):
+            assert raw, 'a log is text'
+            if (log := self.logs.get(int(found[1]), logged('test a_rule_holds ... FAILED', 'test result: FAILED. 3 passed; 1 failed'))) is None:
+                raise self.gone('HTTP 410')
+            return log
         if path == f'repos/{REPO}/git/ref/heads/main':
             return {'object': {'sha': self.main}}
         if path == f'repos/{REPO}/commits':
@@ -137,7 +151,26 @@ class GitHub:
         raise AssertionError(f'asked for {path}')
 
 
+
+def logged(*said, script='./gradlew build', more=''):
+    """A job's log as GitHub writes it: a step that passed, and one that says [said] and fails."""
+    lines = ['##[group]Run actions/checkout@v4', '##[endgroup]', 'HEAD is now at c0ffee', f'##[group]Run {script}', f'\x1b[36;1m{script}\x1b[0m', '##[endgroup]',
+             *said, '##[error]Process completed with exit code 1.', *more.splitlines(), 'Post job cleanup.', 'Cleaning up orphan processes']
+    return '\ufeff' + '\n'.join(f'2030-01-02T03:04:05.6789012Z {line}' for line in lines) + '\n'
+
+
+def gradle(*why, status='429 from server: Too Many Requests', host='repo.maven.apache.org'):
+    """A build of Gradle's that failed, by [why] or for a file it was refused."""
+    why = why or [f"> Could not resolve a.made:up:1.\n   > Could not GET 'https://{host}/maven2/a/made/up-1.pom'. Received status code {status}", '> There is 1 more failure with an identical cause.']
+    return ['> Task :core:compileTestKotlinJvm FAILED', '', 'FAILURE: Build failed with an exception.', '', '* What went wrong:', "Execution failed for task ':core:compileTestKotlinJvm'.",
+            *'\n'.join(why).splitlines(), '', '* Try:', '> Run with --stacktrace option to get the stack trace.', '> Get more help at https://help.gradle.org.', '', 'BUILD FAILED in 16s', '7 actionable tasks: 7 executed']
+
+
+WRAPPER = ['Downloading https://services.gradle.org/distributions/gradle-1.zip', '##[error]Exception in thread "main" java.net.UnknownHostException: services.gradle.org', '',
+           '\tat java.base/java.net.Socket.connect(Socket.java:751)', '\tat org.gradle.wrapper.Install$1.call(SourceFile:8)', '\t... 7 more']
+
 R, A, S, T = 'rust.yml', 'rust-android.yml', 'rust-switch-trial.yml', 'rust-release.yml'
+KOTLIN = 'Kotlin reference'
 WIN, MAC, LOUNGE, PORT = 'Rust (windows)', 'Rust (macos-arm64)', "The Lounge's page", 'Wrong ports are caught (7 of 12)'
 CASES = []
 
@@ -356,6 +389,38 @@ def _(g):
 @case('did not pass (failure)', 'a job that fell while it fetched, and was left so')
 def _(g): g.fails(R, WIN, 'Install the pinned toolchain')
 
+def refusal(says, name, *said, ends=1, log=False, **more):
+    """A build step that fell and said [said], and was green when its job was started again."""
+    @case(says, name)
+    def _(g):
+        g.refused(R, KOTLIN, 'Export fresh fixtures and the engine trace', logged(*said, **more) if log is False else log, ends)
+        g.again(R, KOTLIN)
+
+LET = 'refused a download, and its log says of nothing else that fell'
+refusal((f'fell at “Export fresh fixtures and the engine trace”: repo.maven.apache.org {LET}', 'YES'), 'a download refused in the middle of a build', *gradle())
+refusal((f'repo.maven.apache.org {LET}', 'YES'), 'the same, asked for three times', *gradle(), 'A library could not be fetched: asked again in 30 seconds', *gradle(), 'asked again', *gradle())
+refusal((f'plugins.gradle.org {LET}', 'YES'), 'a host with a fault of its own', *gradle(status='503 from server: Service Unavailable', host='plugins.gradle.org'))
+refusal((f'services.gradle.org {LET}', 'YES'), 'a host whose name was not found', *WRAPPER)
+refusal('no host on the list', 'a file that is not there, which is a fault of ours', *gradle(status='404 from server: Not Found'))
+refusal('no host on the list', 'a host that is not on the list', *gradle(host='repo.example.org'))
+refusal('no host on the list', 'one whose name only begins like it', *gradle(host='repo.maven.apache.org.example'))
+refusal('no host on the list', 'one whose name only ends like it', *gradle(host='not-repo.maven.apache.org'))
+refusal('no host on the list', 'a step that only names it in its script', 'Nothing was made', script='curl https://dl.google.com/a || echo timed out')
+refusal('says “test a_rule_holds ... FAILED”', 'a refused download, and a test that fell', 'test a_rule_holds ... FAILED', *gradle())
+refusal('says “error: this function has too many lines', 'a refused download, and a lint', 'error: this function has too many lines (104/100)', *gradle())
+refusal('says “e: file:///a.kt', 'a refused download, and a line that does not build', 'e: file:///a.kt:1:1 Unresolved reference', *gradle())
+refusal('says “thread', 'a refused download, and a comparison', "thread 'main' panicked at src/main.rs:1:1", *gradle())
+refusal('says “##[error]the page is not the one', 'a refused download, and a fault the step said itself', '##[error]the page is not the one that is kept', *gradle())
+refusal('another failure stands beside', 'a refused download, and another failure of the same build', *gradle('> The committed fixtures are not what Kotlin answers.'), *gradle())
+refusal('after the refused download its log says “BUILD SUCCESSFUL', 'a download that was refused and came when it was asked for again, and a failure after it', *gradle(), 'BUILD SUCCESSFUL in 9s', 'The committed fixtures are not what Kotlin answers')
+refusal('ends 1 steps in a failure, and GitHub says 2', 'two steps that fell, of which the log tells one', *gradle(), ends=2)
+refusal('no host on the list', 'two steps that fell, one by a refused download', *gradle(), ends=2, more='##[group]Run cargo xtask parity\n1 answer moved\n##[error]Process completed with exit code 1.')
+refusal('its log is not whole', 'a log cut short', log=logged(*gradle()).replace('Cleaning up orphan processes', ''))
+refusal('its log is not to be had', 'a log GitHub keeps no longer', log=None)
+
+@case('did not pass (failure)', 'a download refused, and nobody asked again')
+def _(g): g.refused(R, KOTLIN, 'Export fresh fixtures and the engine trace', logged(*gradle()))
+
 @case(None, 'a run stopped by hand, and a whole one after it')
 def _(g):
     g.stops(R, WIN)
@@ -385,6 +450,7 @@ def tries(passed, yaml):
     wrong = []
     for name, says, spoil in CASES:
         world = GitHub(yaml)
+        world.gone = passed.CannotAsk
         spoil(world)
         try:
             good, lines = passed.judge(world.ask, REPO, C, LIST, main=True)
@@ -433,6 +499,20 @@ def fits(yaml):
 
 # Each a mistake somebody could make in passed.py: what stands there, and what would stand instead.
 PLANTED = [
+    ("if 'Cleaning up orphan processes' not in lines:", 'if False:'),
+    ("if found and REFUSED.search(line) else None", 'if found else None'),
+    (r"r'(?<![\w.-])('", "r'('"),
+    (r"r')(?![\w-]|\.\w)'", "r')'"),
+    ("if not line.startswith('\\x1b[36;1m'):", 'if True:'),
+    ("if (FELL.search(line) or line.startswith('##[error]')", "if (line.startswith('##[error]')"),
+    ("if (FELL.search(line) or line.startswith('##[error]') and not line.startswith(ended))", 'if FELL.search(line)'),
+    ("and not line.startswith(ended)) and not refusal(line):", 'and not line.startswith(ended)):'),
+    ('if len(failed) != fell:', 'if False:'),
+    ('        if not at:\n', '        if not at and len(failed) == 1:\n'),
+    ('            if not AFTER.match(line):', '            if False:'),
+    ("            if not any(refusal(line) for line in part.split('* Try:')[0].splitlines()):", '            if False:'),
+    ("host, why = None, 'its log is not to be had'", "host, why = 'somebody', None"),
+    ('                if host:\n', '                if True:\n'),
     ("if not stands(run['head_sha']):", 'if False:'),
     ('if sha in before:', 'if True:'),
     ('len(files) < 300 and', ''),
