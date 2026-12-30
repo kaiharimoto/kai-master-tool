@@ -197,3 +197,42 @@ Go on only when the lead writes, after Monday 28 December, 18:00 UTC. Everything
   raised for the pad, and on a phone lying down the top 24 of the question's 126 pixels are cut. `raised_for` (`pages/duel/mod.rs`) is to
   name the pad's field or the typed line only while `typing_over` names none; a test that falls first, and its row. 3. B1344 is open.
 
+
+## Made ready for after the switch (30 December, Rust alone, from `78dc1dadc1`)
+
+Each is a commit with a test that fell without it. What a person sees now, and the kept answers it moves (none, where none is named).
+
+- **B1409** A conversation deleted in the last second before the app closes takes its swarm's work with it, and does not come back half.
+- **B1425** What a sync deleted while another program held its record is still said, a moment later, once the record is free.
+- **B1386** An edit of a presentation that the disk refused waits until a restore is over, and never lands on what was put back.
+- **B1387** A question that takes another's place by itself takes no press for a second and a half; its presses say why.
+- **B1388** A campaign whose every part is marked *Enough* asks (and pays) for no plan, and says so.
+- **B1403** *Shuffle* stands whole on a phone, a little smaller where the row is short.
+- **B1405** A campaign begins no second unit for a part whose first is just ending.
+- **B1406** The deck's counts stay in their row whatever the letters, and a screen reader is always told them. On a narrow window they stand where
+  *Side* did, which is a swipe away in its row. Moves `fixtures/ui/ways/narrower-column`.
+- **B1408** A place that comes free in Heavy Swarm goes to the campaign that has fewer.
+- **49** A dialog in the middle of a phone with no action of its own has *Done*. Moves five pictures: `duel/records-phone`, `duel/library-phone`,
+  `mapper/stress-line-phone`, `shootout/hands-phone`, `shootout/trust-phone`.
+- **50** A swarm cut off, once its agents are done: "The agents are done, but the answer broke off before their reports were read. Say “go on” and
+  Ai reads them."
+- **51** A match of Ai against Ai is in the replays from its first turn, *(not finished)* in its name, written as each turn begins; it is no
+  result. At its end it is the same file under its last name, unless the person had changed that file: then there are two.
+- **53** The start after a restore that was cut off says which backup it was, with *Restore* and *Dismiss*, until one is pressed.
+- **41** A swarm's agent asks a busy provider again for a quarter of an hour, and its line says when. In the panel: "Nothing heard from the model for
+  2 minutes", with *Stop* there. Heavy Swarm's units are told at once as before: it waits an outage out itself.
+- **42** A *Start* from the phone is good for a day; later the phone reads why it was refused.
+- **43** The same *Start* within ten minutes begins nothing, and the phone reads which swarm was begun and when. It is kept in `ai/remote/started.json`.
+- **54** A second start asks the open window first, and only then waits for the library; closed while it waits, it writes no quit over an app that runs.
+- **57** A Deep sleep cut off while it is asked one at a time is gone on with at the next press: no tidying again, and only the answers that are
+  missing. Its cost line says how many are kept. They are in `sleep/deep.json` beside the deck's sleeps until the reading is written.
+- **62** Ai's `undo` names each step as *History* does, and whose it was, and stops before one of the person's unless they asked. `run_action`'s too.
+  Claude's steps by `desk_ai_tool` are Claude's; by `desk_action` they are the person's, as all it does is. Moves the lane `ai-catalogue`
+  and the `undo` lines of `fixtures/tools/`.
+
+**Left out: 39**, a call that is cut off is counted. It is four things and not one small one. Stop lets go of the run at once, so what the
+provider said comes to nobody: it has to be counted as the answer begins and the rest added at its end, which is another event through the
+wire, the loop, the traces, the conversation and a crew's budget, and moves the lanes of all of them. Counting a lost call at the size of the one
+before it is the crew engine's, for an agent called off and for a swarm taken up again. Proposed: two pieces, the budget's first.
+
+Not tried on a real phone, tablet or Windows. No row of `BUGS.md` or `LATER.md` is touched: they are the lead's to close as the pieces are taken.
