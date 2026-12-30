@@ -347,3 +347,7 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
 - The walk since (`6b7e177be`): agreed to, by reading.
 - `tests/android_check.sh` has the compiler and clippy read the Rust that only Android compiles, with no SDK: `ebbf18004` passes, with the
   patch and, by the compiler, without it and with the switch's feature too. It links and runs nothing. The Java is still by reading.
+- **B1435** (`555980b26`, Android kept waiting until all is kept): agreed to, by reading and with `tests/stops.patch`, tests alone. Of seven
+  mistakes made in it four fell; the three that did not (nobody woken, no wait at all, a second wait before the stop is handed on) fall with the
+  patch. Nothing the app's thread does on a stop waits for Android's own thread. Where one stop takes longer than Android's thread waits,
+  and the app is back and away again before it ends, its end is taken for the next one's: rare, and left.
