@@ -197,7 +197,7 @@ impl Backups {
     }
 
     /// `does`, on a thread of its own, once whatever is being done is done.
-    fn start(&mut self, app: &App, does: impl FnOnce(&Work) + Send + 'static) {
+    fn start(&mut self, app: &mut App, does: impl FnOnce(&Work) + Send + 'static) {
         let Some(root) = app.folder.clone() else { return };
         let work = Work {
             newer: newer(app),
@@ -220,6 +220,7 @@ impl Backups {
             run();
         } else if let Err(why) = thread::Builder::new().name("backups".into()).spawn(run) {
             (self.working, self.restoring) = (None, false);
+            present::holder::holds(app, false);
             let _ = self.told.0.send(Told::Note(format!("{NOT_MADE}: {why}")));
         }
     }
@@ -854,6 +855,7 @@ fn edits_kept(app: &mut App) -> bool {
     let open = app.builder.deck_id.clone();
     let stood = app.library.as_deref().zip(open).and_then(|(library, id)| decks::by_id(library, &id).ok().flatten());
     app.with(|backups: &mut Backups, _| (backups.restoring, backups.stood) = (true, stood));
+    present::holder::holds(app, true);
     true
 }
 
@@ -878,6 +880,7 @@ fn over_edits(app: &mut App) -> String {
         backups.restoring = false;
         backups.stood.take()
     });
+    present::holder::holds(app, false);
     let now = stood.and_then(|was| {
         let now = decks::by_id(app.library.as_deref()?, &was.entry.id).ok()??;
         let other =
@@ -925,7 +928,10 @@ pub fn follow(app: &mut App) -> bool {
         any = true;
         match one {
             Told::Working(doing) => app.with(|backups: &mut Backups, _| backups.working = doing),
-            Told::NotRestored => app.with(|backups: &mut Backups, _| backups.restoring = false),
+            Told::NotRestored => {
+                app.with(|backups: &mut Backups, _| backups.restoring = false);
+                present::holder::holds(app, false);
+            }
             Told::Changed => reread(app),
             Told::Note(words) => app.note(words),
             Told::Lasting(words) => app.notes.beside(Note::new(words).lasting(READ_IN)),
@@ -1317,6 +1323,50 @@ mod tests {
         assert!((app.settings().scale - 1.25).abs() < f32::EPSILON);
         let said = app.notes.said().map(|note| note.words().to_string()).unwrap_or_default();
         assert!(said.starts_with(&full(1)), "{said}");
+    }
+
+    /// While a backup is put back, a refused edit waits: closing the presentation, or changing another, tried it again and it landed on
+    /// the one just put in its place (B1386).
+    #[test]
+    fn a_refused_edit_waits_until_a_restore_is_over() {
+        use neue_core::present::present_model::{Presentation, Slide};
+        use present::holder::Presentations;
+        let dir = tempfile::tempdir().expect("a scratch folder");
+        let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
+        let mut app = crate::sync::app_in(&root);
+        at_once(&mut app, || 1_000);
+        let talk = |id: &str| Presentation { slides: vec![Slide::new("s")], ..Presentation::new(id, "As it was") };
+        let on_disk = |id: &str| {
+            let read = present::files::Files::new(Some(root.clone())).read_all().library;
+            read.iter().find(|p| p.id == id).map(|p| p.name.clone())
+        };
+        app.with(|present: &mut Presentations, _| {
+            present.create(talk("p"));
+            present.flush_now();
+        });
+        let as_it_was = root.read("present/p.json").expect("there");
+        app.with(|present: &mut Presentations, _| present.rename("Changed since"));
+        root.remove_file("present/p.json").expect("taken away");
+        root.create_dir("present/p.json/in the way").expect("made");
+        assert!(edits_kept(&mut app));
+        settle(&mut app);
+        std::fs::remove_dir_all(root.file_path("present/p.json").expect("inside")).expect("out of the way");
+        root.write("present/p.json", &as_it_was).expect("put back");
+        app.with(|present: &mut Presentations, _| {
+            present.close();
+            present.create(talk("q"));
+            present.flush();
+            present.tick(0);
+            present.tick(60_000);
+            assert_eq!(present.wakes(), None, "it asks for no look meanwhile");
+        });
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        assert_eq!((on_disk("p").as_deref(), on_disk("q")), (Some("As it was"), None));
+        // Over, whatever came of it, both are written.
+        app.with(|backups: &mut Backups, _| backups.told.0.send(Told::NotRestored)).expect("told");
+        follow(&mut app);
+        app.with(|present: &mut Presentations, _| present.flush_now());
+        assert_eq!((on_disk("p").as_deref(), on_disk("q").as_deref()), (Some("Changed since"), Some("As it was")));
     }
 
     /// An edit the disk refused as a restore began was written over the presentation it put back, at the next write of any (B1337). It is
