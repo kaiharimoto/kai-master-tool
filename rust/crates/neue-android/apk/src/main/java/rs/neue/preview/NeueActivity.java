@@ -238,6 +238,10 @@ public final class NeueActivity extends GameActivity {
     /** Whether the screen stays on past the system's timeout, as Rust last said. */
     private boolean staysOn;
 
+    /** Whether the app can be seen, and what waits until it can: Android lets nobody open a page over another app, and says nothing. */
+    private boolean inSight;
+    private Runnable onceSeen;
+
     /** Whether a press of Back began here ({@link #dispatchKeyEvent}). */
     private boolean backDown;
 
@@ -452,6 +456,7 @@ public final class NeueActivity extends GameActivity {
     @Override
     protected void onStart() {
         super.onStart();
+        inSight = true;
         if (hearing != null) {
             hearing.sight(true);
         }
@@ -484,6 +489,11 @@ public final class NeueActivity extends GameActivity {
             // Read again each time the app is looked at: it is changed in the system's settings, over the app.
             Rust.still(Settings.Global.getFloat(getContentResolver(), Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f);
         }
+        Runnable waited = onceSeen;
+        onceSeen = null;
+        if (waited != null) {
+            waited.run();
+        }
     }
 
     @Override
@@ -497,6 +507,7 @@ public final class NeueActivity extends GameActivity {
     @Override
     protected void onStop() {
         super.onStop();
+        inSight = false;
         ConnectivityManager networks = getSystemService(ConnectivityManager.class);
         if (networks != null && online != null) {
             networks.unregisterNetworkCallback(online);
@@ -1182,12 +1193,13 @@ public final class NeueActivity extends GameActivity {
     /**
      * A newer version to the system's installer ({@code handOffInstaller}), from the cache, which is what the app's FileProvider may
      * hand out. Android asks once whether this app may install others; until it may, its page for that is opened instead, and the
-     * person comes back and presses Download again.
+     * person comes back and presses Download again. A download takes minutes, and whoever did something else meanwhile finds either
+     * page as they come back.
      */
     private void install(String name, File from) {
         try {
             if (!getPackageManager().canRequestPackageInstalls()) {
-                runOnUiThread(() -> {
+                whenSeen(() -> {
                     try {
                         startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName())));
                         Rust.answered(INSTALL, CANCELLED, name, "");
@@ -1220,7 +1232,7 @@ public final class NeueActivity extends GameActivity {
             Intent install = new Intent(Intent.ACTION_INSTALL_PACKAGE);
             install.setDataAndType(uri, "application/vnd.android.package-archive");
             install.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            runOnUiThread(() -> {
+            whenSeen(() -> {
                 try {
                     startActivity(install);
                     Rust.answered(INSTALL, DONE, name, "");
@@ -1231,6 +1243,17 @@ public final class NeueActivity extends GameActivity {
         } catch (Exception e) {
             Rust.answered(INSTALL, FAILED, name, e.toString());
         }
+    }
+
+    /** {@code opens} once the app can be seen, at once where it can. The last to wait is the one that is opened. */
+    private void whenSeen(Runnable opens) {
+        runOnUiThread(() -> {
+            if (inSight) {
+                opens.run();
+            } else {
+                onceSeen = opens;
+            }
+        });
     }
 
     /** A take's video to the share sheet ({@code deliverCopy}): a copy of it, made off the main thread, for it is large. */
