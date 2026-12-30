@@ -480,6 +480,48 @@ fn inline_each_side_answers_from_its_own_brain_and_the_reading_is_kept() {
     assert_eq!(crew.tasks.len(), 2, "the tidying and the probes, each seen");
 }
 
+/// A Deep sleep cut off while it is asked one at a time has paid for its answers: the next one tidies nothing again and asks only what
+/// is missing, and one whose brain changed since begins anew (LATER 57).
+#[test]
+fn a_deep_sleep_cut_off_asks_only_what_is_missing() {
+    for changed in [false, true] {
+        let bed = deep_bed();
+        let (asked, stop) = (Arc::new(Mutex::new(Vec::new())), Stop::new());
+        let (seen, ends) = (asked.clone(), stop.clone());
+        bed.room.mind(move |_, request, stop| {
+            let message = request.history[0].text();
+            let said = told(&message);
+            if said.is_some() {
+                let mut seen = held(&seen);
+                seen.push(message);
+                if seen.len() == 40 && !ends.stopped() {
+                    ends.stop();
+                    assert!(stop.wait(std::time::Duration::from_secs(20)), "told to stop");
+                    return Vec::new();
+                }
+            }
+            vec![round(vec![Part::of_text(&said.unwrap_or_default())], used(100, 10, None))]
+        });
+        assert!(bed.sleep.deep(DECK, 5, &profile(), &stop).is_err());
+        assert_eq!(bed.sleep.sleeps(DECK).iter().map(|r| (r.n, r.level.as_str())).collect::<Vec<_>>(), [(1, STANDARD)]);
+        assert!(
+            bed.sleep
+                .deep_estimate(DECK)
+                .ends_with("The last one was cut off: 39 of its answers are kept, and only the rest are asked.")
+        );
+        if changed {
+            let more = Play { choice: "wait".into(), ..decisions().remove(0) };
+            bed.book(DECK, decisions().into_iter().skip(1).chain([more]).collect());
+        }
+        held(&asked).clear();
+        let done = bed.sleep.deep(DECK, 5, &profile(), &Stop::new()).expect("a sleep");
+        assert_eq!(done.n, if changed { 2 } else { 1 });
+        assert!(done.asked.iter().all(|a| a.answered));
+        assert_eq!(held(&asked).len(), if changed { done.asked.len() } else { 96 - 39 });
+        assert!(!bed.sleep.deep_estimate(DECK).contains("cut off"), "read, nothing is owed");
+    }
+}
+
 /// `aBatchWaitsInTheRecordAndIsResumedByItsIdAndKeys`.
 #[test]
 fn a_batch_waits_in_the_record_and_is_resumed_by_its_id_and_keys() {
