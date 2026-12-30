@@ -86,7 +86,7 @@ fn read(book: &GoalBook, run: &GoalRun) -> String {
     let line = |g: &Goal| {
         let (has, of) = judge::progress(g);
         let why = g.ended.as_ref().map(|e| format!(" {}", one_line::flat(&e.why, SHOWN))).unwrap_or_default();
-        format!("- {} ({}, {has} of {of} proven).{why}", one_line::flat(&g.words, SHOWN), g.state)
+        format!("- {} ({}, {has} of {of} proven).{why}", one_line::flat(&g.words, SHOWN), judge::stands(g))
     };
     let others: Vec<String> = book.goals.iter().filter(|(id, _)| **id != run.goal).map(|(_, g)| line(g)).collect();
     if others.is_empty() { now } else { format!("{now}\n\nThe deck's other goals:\n{}", others.join("\n")) }
