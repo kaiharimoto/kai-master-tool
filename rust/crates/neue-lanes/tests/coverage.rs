@@ -4124,6 +4124,8 @@ fn every_public_function_and_constant_of_the_port_is_asked_by_a_lane() {
         // A night's run that goes on by itself, which `evening_tests` plays and `NobodyAnswersTest` in `:neue`.
         ("neue-ai/src", "crews/carry_on.rs"),
         ("neue-ai/src", "crews/running.rs"),
+        // What a unit of Heavy Swarm is run as, which `neue-ai`'s swarm plays whole.
+        ("neue-ai/src", "swarm/study.rs"),
         ("neue-pages/src", "tools/mod.rs"),
         ("neue-pages/src", "backups.rs"),
         ("neue-pages/src", "lounge/guest.rs"),

@@ -284,7 +284,7 @@ mod counted_tests {
 }
 
 mod brief_tests {
-    use neue_core::ai::swarm::brief::{self, For};
+    use neue_core::ai::swarm::brief::For;
 
     #[test]
     fn a_worker_is_told_the_target_the_reason_and_the_persons_words() {
