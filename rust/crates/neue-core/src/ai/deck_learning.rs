@@ -15,7 +15,9 @@ use crate::ai::goal::record;
 use crate::ai::memory::ai_memory::{self, MemoryKind, safe_id};
 use crate::ai::playbook::playbook;
 use crate::ai::proposals::proposals;
+use crate::ai::questions::tray;
 use crate::ai::report::book::{book_notes, book_suggestions, guide_book};
+use crate::ai::report::night::report as night;
 use crate::ai::seminar::seminar;
 use crate::kotlin;
 
@@ -59,6 +61,7 @@ pub fn paths(deck_id: &str, exam_files: &[String]) -> Vec<String> {
         playbook_words(deck_id),
         author_exam::path(deck_id),
         brain_checks::path(deck_id),
+        tray::path(deck_id),
         record::path(deck_id),
     ];
     out.extend(
@@ -71,10 +74,10 @@ pub fn paths(deck_id: &str, exam_files: &[String]) -> Vec<String> {
 }
 
 /// `DeckLearning.folders(deckId)`: the deck's folders under `<data>/ai/`, deleted whole with it: Sleep's, its code
-/// library's and its seminars'.
+/// library's, its seminars' and its nights'.
 #[must_use]
 pub fn folders(deck_id: &str) -> Vec<String> {
-    vec![sleep::dir(deck_id), code_package::dir(deck_id), seminar::dir(deck_id)]
+    vec![sleep::dir(deck_id), code_package::dir(deck_id), seminar::dir(deck_id), night::dir(deck_id)]
 }
 
 /// `DeckLearning.sitting(deckId, path)`: whether `path` is one of the deck's unfinished exam sittings
@@ -108,7 +111,7 @@ pub fn carried(from: &str, to: &str) -> Vec<(String, String)> {
 }
 
 /// `DeckLearning.FORGOTTEN`: the folders under `<data>/ai/` that Forget everything empties.
-pub const FORGOTTEN: [&str; 18] = [
+pub const FORGOTTEN: [&str; 20] = [
     "decks",
     "guides",
     "reports",
@@ -126,6 +129,8 @@ pub const FORGOTTEN: [&str; 18] = [
     proposals::FOLDER,
     brain_checks::FOLDER,
     code_package::FOLDER,
+    tray::FOLDER,
+    night::FOLDER,
     record::FOLDER,
 ];
 

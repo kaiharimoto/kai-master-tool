@@ -1,0 +1,356 @@
+//! What a yes does, and where: by a kind of change of the tests' own, over the app's own files and with no window.
+
+use std::cell::{Cell, RefCell};
+
+use neue_core::ai::questions::asking::{Ask, Held};
+use neue_core::ai::questions::tray::{Asker, Deed};
+use neue_core::ai::remote::remote_feed;
+use neue_profile::DataRoot;
+
+use super::deeds::Kind;
+use super::*;
+
+thread_local! {
+    /// What was made, undone and refused, in turn.
+    static DID: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+    static FAILS: Cell<bool> = const { Cell::new(false) };
+}
+
+fn does(_: &mut App, deck: &str, q: &Question) -> Result<Vec<String>, String> {
+    if FAILS.get() {
+        return Err("The plan was changed since.".into());
+    }
+    DID.with_borrow_mut(|did| did.push(format!("did {deck} {}", q.does.as_ref().map_or("", |d| &d.key))));
+    Ok(vec!["plan-1".into()])
+}
+
+fn undoes(_: &mut App, deck: &str, _: &Question, made: &[String]) -> Result<(), String> {
+    if FAILS.get() {
+        return Err("The plan was changed since.".into());
+    }
+    DID.with_borrow_mut(|did| did.push(format!("undid {deck} {}", made.join(","))));
+    Ok(())
+}
+
+fn says(_: &App, q: &Question) -> String {
+    format!("Read by the app: {}", q.does.as_ref().map_or("", |d| &d.data))
+}
+
+/// The tests' own kind of change.
+pub(super) const KINDS: &[Kind] = &[Kind { name: "test", says, does, undoes }];
+
+fn did() -> Vec<String> {
+    DID.take()
+}
+
+struct Here {
+    app: App,
+    root: DataRoot,
+    _dir: tempfile::TempDir,
+}
+
+const DECK: &str = "deck-1";
+
+/// Another device, or this one.
+fn here() -> Here {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
+    let mut app = crate::sync::app_in(&root);
+    app.builder.deck_id = Some(DECK.into());
+    app.update_settings(|s| s.ai.enabled = true);
+    Here { app, root, _dir: dir }
+}
+
+fn ask(claim: &str, kind: &str) -> Ask {
+    let (key, data) = ("in: 3".to_string(), "in: 3".to_string());
+    let does = Deed { kind: kind.into(), of: "deck-1/deck-2".into(), data, key, was: String::new(), deck: "p1".into() };
+    Ask {
+        claim: claim.into(),
+        why: "It lost twice.".into(),
+        pro: Vec::new(),
+        con: Vec::new(),
+        changes: "Three come in.".into(),
+        does: Some(does),
+        by: Asker { who: "ai".into(), run: String::new(), task: String::new() },
+        outside: Vec::new(),
+        unlike: String::new(),
+    }
+}
+
+impl Here {
+    fn asks(&mut self, claim: &str, kind: &str) -> String {
+        match hold(&mut self.app, DECK, &ask(claim, kind)).expect("read").1 {
+            Held::New(_, id) => id,
+            other => panic!("{other:?}"),
+        }
+    }
+
+    fn says(&mut self, id: &str, yes: bool) -> Result<(), String> {
+        let print = self.tray().get(id).expect("there").print();
+        let hand = Hand::here(&self.app);
+        answer(&mut self.app, (DECK, id, &print), yes, "", &hand)
+    }
+
+    fn back(&mut self, id: &str) -> Result<(), String> {
+        let hand = Hand::here(&self.app);
+        take_back(&mut self.app, DECK, id, &hand)
+    }
+
+    fn tray(&self) -> Tray {
+        of(&self.app, DECK).expect("read")
+    }
+
+    /// Its file, as a sync carries it from `other`.
+    fn meets(&mut self, other: &Here) {
+        let path = format!("ai/{}", tray::path(DECK));
+        let theirs = other.root.read(&path).expect("there");
+        let theirs = std::str::from_utf8(&theirs).expect("text").to_string();
+        let text = match self.root.read(&path) {
+            Ok(mine) => neue_core::sync::sync_merges::questions(std::str::from_utf8(&mine).expect("text"), &theirs),
+            Err(_) => Some(theirs),
+        };
+        write_file(&self.app, &tray::path(DECK), &text.expect("joined")).expect("written");
+        read_again(&mut self.app);
+    }
+
+    fn left(&self, id: &str) -> Option<Left> {
+        let tray = self.tray();
+        left(&doings(&self.app).expect("read"), &tray, DECK, tray.get(id).expect("there"))
+    }
+
+    fn last(&self, id: &str) -> (String, String) {
+        let tray = self.tray();
+        let e = tray.get(id).and_then(Question::became).expect("written");
+        (e.kind.clone(), e.on.clone())
+    }
+}
+
+#[test]
+fn a_yes_is_carried_out_where_it_was_pressed_once_and_undone_there() {
+    let mut desk = here();
+    let id = desk.asks("Three Harbours come in", "test");
+    desk.says(&id, true).expect("done");
+    assert_eq!(did(), ["did deck-1 in: 3"]);
+    let on = crate::sync::device_name(&desk.app);
+    assert_eq!((desk.last(&id), desk.left(&id)), ((tray::DONE.to_string(), on.clone()), None));
+    // Pressed again by whatever way, nothing more is made.
+    carry(&mut desk.app, DECK, &id).expect("nothing to do");
+    assert!(did().is_empty());
+    desk.back(&id).expect("undone");
+    assert_eq!((did(), desk.last(&id)), (vec!["undid deck-1 plan-1".to_string()], (tray::UNDONE.to_string(), on)));
+    desk.says(&id, false).expect("taken");
+    assert!(did().is_empty(), "a no makes and undoes nothing");
+}
+
+/// **The file shows, and sets nothing going**: whatever a sync brings, this device makes nothing of it, undoes nothing and has nothing to press.
+#[test]
+fn an_answer_that_came_by_a_sync_does_nothing_here() {
+    let (mut desk, mut other) = (here(), here());
+    let id = other.asks("Three Harbours come in", "test");
+    other.says(&id, true).expect("done");
+    did();
+    desk.meets(&other);
+    assert_eq!(desk.tray().get(&id).map(Question::state), Some(State::Yes));
+    carry(&mut desk.app, DECK, &id).expect("nothing to do");
+    assert_eq!((did(), desk.left(&id)), (Vec::new(), None));
+    // Taken back here, it is not this device's to undo.
+    desk.back(&id).expect("taken back");
+    assert_eq!((did(), desk.left(&id), desk.tray().open().len()), (Vec::new(), None, 1));
+    assert_eq!(desk.last(&id).0, tray::DONE);
+    // And there it stands until the person says so at that device: a no by a sync undoes nothing by itself.
+    desk.says(&id, false).expect("taken");
+    other.meets(&desk);
+    assert_eq!((did(), other.left(&id)), (Vec::new(), Some(Left::ToUndo)));
+    carry(&mut other.app, DECK, &id).expect("undone");
+    assert_eq!((did(), other.left(&id)), (vec!["undid deck-1 plan-1".to_string()], None));
+}
+
+/// Two devices each say yes: each does it for itself, and neither twice.
+#[test]
+fn a_yes_that_lapsed_is_not_done_a_second_time_and_a_no_undoes_it() {
+    let (mut desk, mut other) = (here(), here());
+    let id = desk.asks("Three Harbours come in", "test");
+    other.meets(&desk);
+    desk.says(&id, true).expect("done");
+    did();
+    let more = Ask {
+        con: vec![tray::Point { text: "It lost since".into(), from: String::new(), outside: false, at: 0 }],
+        ..ask("Three Harbours come in", "test")
+    };
+    hold(&mut other.app, DECK, &more).expect("held");
+    desk.meets(&other);
+    assert_eq!((desk.tray().open().len(), desk.left(&id)), (1, None));
+    desk.says(&id, true).expect("taken");
+    assert!(did().is_empty(), "it stands already");
+    desk.back(&id).expect("undone");
+    assert_eq!(did(), ["undid deck-1 plan-1"]);
+}
+
+#[test]
+fn what_could_not_be_done_is_said_and_waits_for_the_person() {
+    let mut desk = here();
+    let id = desk.asks("Three Harbours come in", "test");
+    FAILS.set(true);
+    let said = desk.says(&id, true);
+    assert_eq!(said, Err("The plan was changed since.".to_string()));
+    assert_eq!(desk.tray().get(&id).map(Question::state), Some(State::Yes), "the answer stands");
+    assert_eq!((desk.last(&id).0, desk.left(&id)), (tray::FAILED.to_string(), Some(Left::ToDo)));
+    FAILS.set(false);
+    carry(&mut desk.app, DECK, &id).expect("done");
+    assert_eq!((did(), desk.left(&id)), (vec!["did deck-1 in: 3".to_string()], None));
+    // Nor undone: it is said, stands, and can be pressed.
+    FAILS.set(true);
+    assert!(desk.back(&id).is_err());
+    assert_eq!((desk.last(&id).0, desk.left(&id)), (tray::FAILED.to_string(), Some(Left::ToUndo)));
+    FAILS.set(false);
+    carry(&mut desk.app, DECK, &id).expect("undone");
+    assert_eq!((did(), desk.left(&id)), (vec!["undid deck-1 plan-1".to_string()], None));
+}
+
+/// The app was closed between the answer and what it does: nothing is done by itself as it opens, and the person finds it to press.
+#[test]
+fn what_was_not_reached_waits_for_the_person_after_a_launch() {
+    let mut desk = here();
+    let id = desk.asks("Three Harbours come in", "test");
+    let was = desk.tray();
+    let q = was.get(&id).expect("there");
+    let hand = Hand::here(&desk.app);
+    let next = asking::answer(&was, &id, &q.print(), true, "", &hand.now()).expect("taken");
+    keep_doings(&desk.app, &Doing::default().took(DECK, next.get(&id).expect("there"))).expect("written");
+    keep(&mut desk.app, DECK, &was, &next).expect("written");
+    desk.app = crate::sync::app_in(&desk.root);
+    ready(&mut desk.app);
+    read_again(&mut desk.app);
+    assert_eq!((did(), desk.left(&id)), (Vec::new(), Some(Left::ToDo)));
+    carry(&mut desk.app, DECK, &id).expect("done");
+    assert_eq!(did().len(), 1);
+}
+
+#[test]
+fn a_change_this_version_does_not_know_is_said_and_a_deck_takes_its_record_along() {
+    let mut desk = here();
+    let id = desk.asks("Three Harbours come in", "of a later version");
+    let said = desk.says(&id, true);
+    assert!(said.as_ref().is_err_and(|why| why.contains("does not know how")), "{said:?}");
+    assert_eq!(desk.left(&id), Some(Left::ToDo));
+    deck_gone(&mut desk.app, "deck-2");
+    assert_eq!(doings(&desk.app).expect("read").taken.len(), 1);
+    deck_gone(&mut desk.app, DECK);
+    assert_eq!(doings(&desk.app).expect("read"), Doing::default());
+    // A record that does not read is not taken for an empty one: nothing is answered over it.
+    write_file(&desk.app, doing::PATH, "{").expect("written");
+    let id = desk.asks("Two Moths go out", "test");
+    assert!(desk.says(&id, true).is_err());
+    assert_eq!(desk.tray().get(&id).map(Question::state), Some(State::Open));
+}
+
+/// The person says yes to the change as the app reads it, and one it cannot read says so before they do.
+#[test]
+fn a_change_is_shown_as_the_app_reads_it() {
+    let mut desk = here();
+    let (one, two) = (desk.asks("Three Harbours come in", "test"), desk.asks("Two Moths go out", "of a later version"));
+    let tray = desk.tray();
+    let says = |id: &str| deeds::says(&desk.app, tray.get(id).expect("there"));
+    assert_eq!((says(&one).as_deref(), says(&two).as_deref()), (Some("Read by the app: in: 3"), Some(deeds::UNKNOWN)));
+    let mut other = here();
+    let words = Ask { does: None, ..ask("The Loom stays", "test") };
+    let (was, held) = hold(&mut other.app, DECK, &words).expect("read");
+    let Held::New(tray, id) = held else { panic!("{was:?}") };
+    assert_eq!(deeds::says(&other.app, tray.get(&id).expect("there")), None);
+}
+
+/// A file that says it is another deck's is answered in nobody's name.
+#[test]
+fn a_tray_that_names_another_deck_is_not_shown() {
+    let mut desk = here();
+    desk.asks("Three Harbours come in", "test");
+    let text = tray::encode(&desk.tray()).expect("written").replace("\"deckId\":\"deck-1\"", "\"deckId\":\"deck-9\"");
+    write_file(&desk.app, &tray::path(DECK), &text).expect("written");
+    assert!(read(&desk.app, DECK).is_err());
+}
+
+impl Here {
+    /// What a paired phone has of the question `id`, as it came to it, and its letter.
+    fn letter(&mut self, id: &str, yes: bool) -> Decide {
+        read_again(&mut self.app);
+        let feed = remote_feed::RemoteFeed { asks: asks(&self.app).to_vec(), ..remote_feed::RemoteFeed::default() };
+        let there = remote_feed::decode(&remote_feed::encode(&feed).expect("written")).expect("read").asks;
+        let a = there.iter().find(|a| a.question.as_ref().is_some_and(|q| q.id == id)).expect("shown");
+        let print = telling::print_ask(a).expect("whole");
+        Decide { deck: a.deck.clone(), id: id.into(), yes, why: "Said on the train".into(), print, approval: None }
+    }
+}
+
+/// A phone's signed yes is taken by its desk, over what it showed, and done there, once: a letter that comes twice does nothing the second time,
+/// a taking back between them included.
+#[test]
+fn a_phones_yes_is_done_by_its_desk_once() {
+    let mut desk = here();
+    ready(&mut desk.app);
+    let id = desk.asks("Three Harbours come in", "test");
+    let letter = desk.letter(&id, true);
+    assert_eq!(decided(&mut desk.app, &letter, "phone-1"), Ok("You said yes.".to_string()));
+    assert_eq!(did(), ["did deck-1 in: 3"]);
+    let said = desk.tray().get(&id).and_then(Question::answer).cloned().expect("answered");
+    assert_eq!((said.on.as_str(), said.via.as_str(), said.words.as_str()), ("phone-1", "phone", "Said on the train"));
+    assert_eq!(desk.last(&id), (tray::DONE.to_string(), crate::sync::device_name(&desk.app)), "the desk did it");
+    assert!(asks(&desk.app).is_empty());
+    let twice = decided(&mut desk.app, &letter, "phone-1");
+    assert_eq!(twice, Err("You said yes to that already.".to_string()));
+    desk.back(&id).expect("undone");
+    did();
+    let twice = decided(&mut desk.app, &letter, "phone-1");
+    assert!(twice.as_ref().is_err_and(|why| why.contains("not as your phone showed it")), "{twice:?}");
+    assert_eq!((did(), desk.tray().get(&id).map(Question::state)), (Vec::new(), Some(State::Open)));
+    // A no is signed and taken the same way.
+    let letter = desk.letter(&id, false);
+    assert!(decided(&mut desk.app, &letter, "phone-1").is_ok_and(|said| said.contains("not asked again")));
+    assert!(did().is_empty());
+}
+
+#[test]
+fn a_phones_yes_is_to_what_it_was_shown_alone() {
+    let mut desk = here();
+    ready(&mut desk.app);
+    let id = desk.asks("Three Harbours come in", "test");
+    let letter = desk.letter(&id, true);
+    let point = tray::Point { text: "It lost since".into(), from: String::new(), outside: false, at: 0 };
+    hold(&mut desk.app, DECK, &Ask { con: vec![point], ..ask("Three Harbours come in", "test") }).expect("held");
+    assert!(decided(&mut desk.app, &letter, "phone-1").is_err());
+    let now = desk.letter(&id, true);
+    for wrong in [
+        Decide { print: String::new(), ..now.clone() },
+        Decide { deck: "deck-2".into(), ..now.clone() },
+        Decide { id: "q-1".into(), ..now.clone() },
+    ] {
+        assert!(decided(&mut desk.app, &wrong, "phone-1").is_err(), "{wrong:?}");
+    }
+    assert_eq!((did(), desk.tray().get(&id).map(Question::state)), (Vec::new(), Some(State::Open)));
+    // One that is taken and cannot be done says both.
+    FAILS.set(true);
+    let said = decided(&mut desk.app, &now, "phone-1");
+    FAILS.set(false);
+    assert!(said.as_ref().is_ok_and(|w| w.contains("is taken") && w.contains("changed since")), "{said:?}");
+    assert_eq!(desk.left(&id), Some(Left::ToDo));
+}
+
+/// A phone's no that cannot undo what an earlier yes did says that the no is taken and what stands.
+#[test]
+fn a_phones_no_that_cannot_undo_says_so() {
+    let mut desk = here();
+    ready(&mut desk.app);
+    let id = desk.asks("Three Harbours come in", "test");
+    let mut other = here();
+    other.meets(&desk);
+    desk.says(&id, true).expect("done");
+    let point = tray::Point { text: "It lost since".into(), from: String::new(), outside: false, at: 0 };
+    hold(&mut other.app, DECK, &Ask { con: vec![point], ..ask("Three Harbours come in", "test") }).expect("held");
+    desk.meets(&other);
+    did();
+    let letter = desk.letter(&id, false);
+    FAILS.set(true);
+    let said = decided(&mut desk.app, &letter, "phone-1").expect("taken");
+    FAILS.set(false);
+    assert!(said.contains("Your no is taken") && said.contains("still stands"), "{said}");
+    assert_eq!((desk.tray().get(&id).map(Question::state), desk.left(&id)), (Some(State::No), Some(Left::ToUndo)));
+}

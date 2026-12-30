@@ -22,6 +22,7 @@ use neue_core::ai::lab::lab_tools;
 use neue_core::ai::learn_tools;
 use neue_core::ai::memory::ai_memory::MemoryKind;
 use neue_core::ai::memory::memory_scope::{self, MemoryScope};
+use neue_core::ai::question_tools;
 use neue_core::ai::tool_spec::{self, ToolSpec};
 use neue_core::ai::tool_tiers::{self, ALLOW, ASK, OFF, ToolTier};
 use neue_core::ai::wire::open_ai_chat::BROKEN_ARGS;
@@ -111,7 +112,7 @@ const REPORTS: [&str; 4] = ["agent_wait", "agent_inbox", "consult", "delegate"];
 
 impl Judged {
     pub fn new(call: ToolUse, caller: Caller) -> Self {
-        let caller = Caller { within: Within::default(), ..caller };
+        let caller = Caller { within: Within::default(), outside: Vec::new(), ..caller };
         let input = call.input.clone();
         Judged {
             call,
@@ -226,6 +227,9 @@ impl Host {
                 }
                 if let Some(why) = self.in_a_world(app, j) {
                     return Next::Step(Step::Over(Answer::fail(why)));
+                }
+                if name == question_tools::HOLD {
+                    self.question_of(app, j);
                 }
                 if name == GOAL {
                     j.caller.within.read_outside = self.outside_here(app, j).is_some_and(|read| !read.is_empty());
@@ -556,6 +560,28 @@ impl Host {
         }
         j.caller.within.kept_lists = kept;
         Next::Step(Step::Judge(At::Allowed))
+    }
+
+    /// Which deck a held question is about and what whoever asks read outside: the run's to say, whatever the model did.
+    fn question_of(&self, app: &App, j: &mut Judged) {
+        let filled = |deck: &str| Some(deck.to_string()).filter(|deck| !kotlin::is_blank(deck));
+        let crew = j
+            .caller
+            .agent
+            .as_ref()
+            .map(|a| a.crew.clone())
+            .or_else(|| self.talk.session.as_ref().map(|s| s.id.clone()));
+        let unit = j.caller.agent.as_ref().and_then(|a| a.unit.as_ref()).and_then(|unit| filled(unit.deck()));
+        let study = j.caller.study.as_ref();
+        let deck = unit
+            .or_else(|| study.and_then(|study| filled(&study.deck)))
+            // A crew started for one deck is about that one, whichever is opened meanwhile.
+            .or_else(|| self.crews.profile_of(&crew?).and_then(|profile| profile.one_deck()))
+            .or_else(|| self.claim_deck(app, question_tools::HOLD, j));
+        j.input.put("deck_id", Element::string(deck.unwrap_or_default()));
+        // A study reads a course and nothing else.
+        let course = study.map(|study| vec![format!("the course {}", study.course)]);
+        j.caller.outside = course.or_else(|| self.outside_here(app, j)).unwrap_or_default();
     }
 
     /// `ReadOutside`: what a task that read outside changes in a world marks it, and what every world shares is not its to write.

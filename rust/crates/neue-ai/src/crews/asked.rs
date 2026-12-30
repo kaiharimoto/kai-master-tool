@@ -860,6 +860,33 @@ impl Crews {
         self.opened(conversation).is_some_and(|open| open.crew.snapshot().active().next().is_some())
     }
 
+    /// Whether its latest run goes on in this app: an agent works, its root answers, is to be cued in a moment or waits for its provider. One that
+    /// was read again after the app closed under it, and waits for the person's Go on, does not.
+    #[must_use]
+    pub fn goes_on(&self, conversation: &str) -> bool {
+        let Some(open) = self.opened(conversation).filter(|open| !open.shut) else { return false };
+        if open.crew.is_over() || open.crew.limited().is_some() {
+            return false;
+        }
+        let of_root = |kind: &str| [crew_log::ROOT_BUSY, crew_log::ROOT_IDLE].contains(&kind);
+        let answers = || {
+            let entries = open.crew.entries();
+            entries.iter().rfind(|e| of_root(&e.kind)).is_some_and(|e| e.kind == crew_log::ROOT_BUSY)
+        };
+        open.crew.snapshot().active().next().is_some()
+            || answers()
+            || held(&self.0.looks).contains_key(conversation)
+            || held(&self.0.waits).contains_key(conversation)
+    }
+
+    /// Each run under a profile that is here and does not go on ([`Self::goes_on`]), by its conversation and how far its log has come.
+    #[must_use]
+    pub fn at_rest(&self) -> Vec<String> {
+        let ids: Vec<String> = held(&self.0.open).keys().cloned().collect();
+        let last = |id: &String| self.opened(id)?.crew.entries().last().map(|e| format!("{id}/{}/{}", e.at, e.seq));
+        ids.iter().filter(|id| self.profile_of(id).is_some() && !self.goes_on(id)).filter_map(last).collect()
+    }
+
     /// `shown[conversation]`: its crew as the panel shows it.
     #[must_use]
     pub fn shown(&self, conversation: &str) -> Option<CrewSnapshot> {

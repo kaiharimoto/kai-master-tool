@@ -21,10 +21,12 @@ const SLEEP: &str = "ai/memory/sleep.rs";
 const SWARM: &str = "pages/settings/swarm.rs";
 
 /// What asks, and where it may: a press's own file. Sleep's are the brain's pane's.
-const LAW: [(&str, &[&str]); 25] = [
+const LAW: [(&str, &[&str]); 26] = [
     ("engine.start(", &["ai/crew/start.rs"]),
     ("engine.keep(", &[BLOCK]),
     ("engine.undo(", &[BLOCK]),
+    // A night's page has the block's own Undo.
+    ("block::undoes(", &["nights/dialog.rs"]),
     ("engine.reply(", &[BLOCK]),
     ("engine.resume(", &[BLOCK]),
     ("engine.confirm(", &[RUNS]),

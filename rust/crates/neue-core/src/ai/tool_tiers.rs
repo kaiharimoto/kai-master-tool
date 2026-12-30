@@ -18,7 +18,7 @@ use crate::stored::generated::{AiConnection, AiPrefs, TierCeiling};
 use crate::world::world_codec::safe;
 
 use super::tool_spec::{self, ToolSpec};
-use super::{ai_tools, claude_tools, crew_tools, goal_tools};
+use super::{ai_tools, claude_tools, crew_tools, goal_tools, question_tools};
 
 /// `ToolTier`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -86,8 +86,18 @@ pub const OUTWARD: &[&str] = &[
 ];
 
 /// The tools that only talk with the person or think aloud, before the crew's and Claude's.
-const TALKING: &[&str] =
-    &["ask_user", "express", "todo_write", "compact", "delegate", "consult", "navigate", "show_in_pool", "predict"];
+const TALKING: &[&str] = &[
+    "ask_user",
+    "express",
+    "todo_write",
+    "compact",
+    "delegate",
+    "consult",
+    "navigate",
+    "show_in_pool",
+    "predict",
+    question_tools::HOLD,
+];
 
 /// `ToolTiers.CONVERSATION`: tools that only talk with the person or think aloud, the crew's (`CrewTools.names`) and
 /// Claude's (`ClaudeTools.names`) included.

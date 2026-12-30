@@ -20,6 +20,7 @@ use crate::ai::memory::ai_memory::{self, MemoryDoc};
 use crate::ai::playbook::playbook::{self, Play, Playbook, Source};
 use crate::ai::playbook::playbook_ids;
 use crate::ai::predict::predictions::{self, Prediction};
+use crate::ai::questions::tray;
 use crate::ai::report::book::book_suggestions;
 use crate::ai::report::session_report;
 use crate::json::{self, Element};
@@ -127,6 +128,12 @@ pub fn feedback(mine: &str, theirs: &str) -> String {
     out
 }
 
+/// A deck's questions: every one of either side, and all that became of each. None where one side does not read.
+#[must_use]
+pub fn questions(mine: &str, theirs: &str) -> Option<String> {
+    tray::encode(&tray::join(&tray::read(mine)?, &tray::read(theirs)?)).ok()
+}
+
 /// A deck's goals, each once: [`merge::books`]. None when either side does not read.
 ///
 /// # Errors
@@ -158,6 +165,7 @@ pub fn reads(path: &str, rule: ConflictRule, bytes: &[u8]) -> bool {
         ConflictRule::BrainArchive => sleep::read_archive(Some(text)).is_some(),
         ConflictRule::Suggestions => suggestions(None, bytes, bytes).is_ok_and(|out| out.is_some()),
         ConflictRule::GuideBook | ConflictRule::GuideNotes => guide_merge::read(rule, bytes).is_some(),
+        ConflictRule::Questions => tray::read(text).is_some(),
         ConflictRule::Merge => matches!(json::parse_strict(text), Ok(Element::Object(_))),
         ConflictRule::Shootout => shootout_log::decode(Some(text)).is_some(),
         ConflictRule::Goals => record::read(text).is_some(),

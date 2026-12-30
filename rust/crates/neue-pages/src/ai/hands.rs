@@ -48,6 +48,7 @@ use crate::prep::Prep;
 use crate::reader::page;
 use crate::shell::{App, Drawn, Field, Held};
 use crate::study::Studies as Study;
+use crate::{nights, tray};
 
 /// What everything of the panel's to press begins with.
 pub const OWN: &str = "ai:";
@@ -513,7 +514,7 @@ pub fn settle(app: &mut App) -> bool {
     if open(app) && app.held::<Studies>().is_none() {
         app.with(|_: &mut Studies, _| ());
     }
-    let stand = proposed::settle(app);
+    let stand = proposed::settle(app) | tray::ready(app) | nights::settle(app);
     pictures::settle(app) || stand || learned
 }
 
@@ -954,6 +955,8 @@ fn press(app: &mut App, _: &Drawn<'_>, name: &str) {
         panel::SPEAK => hearing::toggle(app),
         panel::TALK => hearing::toggle_talk(app),
         panel::MORE => open_more(app),
+        tray::dialog::OPEN => tray::dialog::open(app),
+        nights::dialog::OPEN => nights::dialog::open(app),
         directory::BACK => app.with(|ai: &mut AiState, _| ai.back()),
         directory::CLEAR => {
             app.with(|ai: &mut AiState, _| {
@@ -1085,6 +1088,35 @@ pub fn open_kept(app: &mut App, id: &str) {
         }
     });
     set_open(app, true);
+}
+
+/// [`open_kept`], where the conversation came on screen.
+///
+/// # Errors
+///
+/// It did not, and why, in words: it is there no more, or an answer goes on in the one on screen.
+pub(crate) fn opens_kept(app: &mut App, id: &str) -> Result<(), String> {
+    let on = |ai: &AiState| ai.session().is_some_and(|s| s.id == id);
+    let why = app.with(|ai: &mut AiState, app| {
+        if on(ai) {
+            None
+        } else if ai.newest(app, id).is_none() {
+            Some("That conversation is not here any more.".to_string())
+        } else {
+            let busy =
+                || format!("{} is answering in another conversation. See this one once that is done.", app.assistant());
+            (!ai.may_leave(app)).then(busy)
+        }
+    });
+    if let Some(why) = why {
+        return Err(why);
+    }
+    open_kept(app, id);
+    if app.held::<AiState>().is_some_and(on) {
+        Ok(())
+    } else {
+        Err("That conversation could not be opened.".to_string())
+    }
 }
 
 impl AiState {

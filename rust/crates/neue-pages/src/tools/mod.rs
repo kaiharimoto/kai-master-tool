@@ -40,6 +40,7 @@ mod policy;
 mod predict;
 mod prep;
 mod present;
+mod questions;
 mod roles;
 mod rulings;
 mod seminars;
@@ -230,6 +231,8 @@ pub struct Caller {
     /// `ClaudeLine`: the conversation Claude opened whose own run this is, and which alone may send Claude a word. Given by the
     /// code that starts that run and by nothing else.
     pub claude_line: Option<String>,
+    /// What whoever asks read outside the app, for a call that keeps it: the policy's to say.
+    pub outside: Vec<String>,
     /// The conversation whose own run asks, in the panel or beside it ([`crate::ai::apart`]): its tools read that one, whichever is on
     /// screen. None for whoever is no conversation's own run.
     pub of: Option<String>,
@@ -720,6 +723,7 @@ impl Held for Host {
             Box::new(roles::Roles),
             Box::new(code::Code),
             Box::new(claude::Claude),
+            Box::new(questions::Questions),
         ]);
         host.calls.waker = app.waker.clone();
         host.talk.desk = !app.android;

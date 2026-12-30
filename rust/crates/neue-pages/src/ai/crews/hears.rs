@@ -42,6 +42,7 @@ pub(super) fn sees(app: &App) -> Seen {
         aside: apart::seen(app),
         deck,
         web,
+        asks: crate::tray::asks(app),
     }
 }
 
