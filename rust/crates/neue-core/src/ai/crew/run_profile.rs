@@ -259,9 +259,18 @@ impl RunProfile {
     /// `studies(deckId)`: whether this is a profile for that deck and for no other: of decks, its scope names that one alone.
     #[must_use]
     pub fn studies(&self, deck: &str) -> bool {
+        self.one_deck().as_deref() == Some(deck)
+    }
+
+    /// The one deck its scope names; none where it names more, or everything.
+    #[must_use]
+    pub fn one_deck(&self) -> Option<String> {
         let decks: Vec<&String> =
             self.scope.iter().filter(|s| s.starts_with("deck:") || s.starts_with("decks:")).collect();
-        !self.scope.iter().any(|s| s == "*") && matches!(decks[..], [one] if one.strip_prefix("deck:") == Some(deck))
+        match decks[..] {
+            [one] if !self.scope.iter().any(|s| s == "*") => one.strip_prefix("deck:").map(str::to_string),
+            _ => None,
+        }
     }
 
     /// `scopeRefusal(targets)`: why a change may not be made under this scope. No declaration touches what no scope names,
