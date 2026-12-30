@@ -442,13 +442,13 @@ impl Work {
         // Without one of how things are, nothing is put over them.
         *self.came_from.lock().unwrap_or_else(PoisonError::into_inner) = Some(name.to_string());
         let _ = self.root.create_dir(DIR).and_then(|()| self.root.write(LAST, name.as_bytes()));
-        // What the backup writes over is kept beside it, as everything else that changes a skill keeps it.
-        crate::ai::skill_files::settle(&self.root, (self.clock)());
         let kept = self.write_and("Before restoring", false);
         kept.map_err(|unmade| failed(if unmade.full { NO_ROOM } else { NOT_KEPT }))?;
         self.say(Told::Working(Some(RESTORING)));
         let connection = neue_store::open(&self.root).map_err(|_| failed(WENT_WRONG))?;
         let now = (self.clock)();
+        // What the backup writes over is kept beside it, as everything else that changes a skill keeps it.
+        crate::ai::skill_files::settle(&self.root, now);
         // A disk that takes no line of it takes none of the backup either, and that is said.
         let _ = self.root.write(HALF, name.as_bytes());
         self.say(Told::PutsBack);
