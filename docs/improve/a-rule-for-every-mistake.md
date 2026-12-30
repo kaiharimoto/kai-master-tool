@@ -113,8 +113,22 @@ kai, 28 December 2026: "Add the ability to add a lint rule every time it makes a
   a Keep. It waits for the person's press now, as an agent's does.
 - **Not here:** which rules are new and which stopped, for a morning report. The app has none yet; the list says both.
 
+## A line run before it is written
+
+A rule may want a run of the engine behind what is said of a card, and `playbook_check` runs only what is written. So `playbook_write` takes `run: true`, with `op` add and update and for lines
+alone: each is laid as it will stand, run as `playbook_check` runs a written one, and written with the check on it only where its run passes.
+
+- **It is on `playbook_write` and not on `playbook_check`.** A crew's profile never blocks `playbook_check`, and its review never shows it, for all it can write is a proof. The claims, the
+  tiers, the profile and *Taint means Keep* hold for a line written so with nothing new.
+- **What no run could mend is asked before one**: a number, siding that cannot be played, a repeat, and any rule that would refuse it with a run behind it too. All of it is asked again after.
+- **The check is of the very line that is written**: the playbook and the deck are read again after the run, and where the line, laid on them anew, is not the one that was run, nothing is written.
+- **Of several, those that pass are written**, and each of the others is said with how far it got. Stopped or out of time is no pass. The bounds are `playbook_check`'s: how many lines, how long, and not while the Mapper runs.
+- **The refusal says so** where a run is all that a line lacks, and only there. Words beside the moves are never proved by a run.
+- **Put back from the list** after a rule is turned off, a call that was to be run first is not written: nobody is there to run it, and the person is told.
+- **A Heavy Swarm unit** drafts first and checks by the id, as before.
+
+Held by `neue-pages/tests/mapper_runs.rs` (three tests) and `tests/lint.rs`.
+
 ## Known, and not mended
 
-- **A rule that asks for a run refuses a new line of its cards**, for `playbook_check` runs only what is written already, and Ai cannot write it first. Heavy Swarm's drafts are run
-  before their Keep and do not have it. It is critic A's and the lead's to say whether such a line may be written to be run, marked as not checked.
 - **"Paper Kite, unlike Lantern Fox, can be used twice"** is refused by a rule on Lantern Fox: the card named last is taken. The refusal says which rule, and it can be put another way.

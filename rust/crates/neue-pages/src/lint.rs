@@ -140,6 +140,12 @@ impl Deck {
         words
     }
 
+    /// Whether nothing refuses `claim`: asked of what is not written, so it counts for no rule.
+    pub(crate) fn lets(&self, app: &App, claim: &Claim) -> bool {
+        let refuses = |rules| !standing::judge(rules, &self.held, &app.builder.cards, claim).refused.is_empty();
+        ![&self.own, &self.every].into_iter().any(refuses)
+    }
+
     /// What was asked since written with the rules: what they refused and would have, at `place` and as `came`, to be put through the
     /// other checks again one day; and a rule something proved outweighs is stopped by it.
     ///
