@@ -9,7 +9,7 @@ pub(crate) mod at_table;
 pub mod cards;
 pub mod chart;
 pub mod claude;
-mod context;
+pub(crate) mod context;
 pub mod course;
 pub mod crew;
 pub mod crews;

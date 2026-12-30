@@ -19,6 +19,7 @@ use neue_core::ai::chat::{self, AiSession, ChatTurn, Part, Role, StopReason, Too
 use neue_core::ai::playbook::playbook::{Kind, Play, Playbook};
 use neue_core::ai::providers::prices;
 use neue_core::ai::queued::Queued;
+use neue_core::ai::tool_spec::ToolSpec;
 use neue_core::duel::action::{self, DuelAction};
 use neue_core::duel::log::SeatSetup;
 use neue_core::duel::matches::ai_match;
@@ -247,7 +248,7 @@ struct Made {
 }
 
 impl Connect for Made {
-    fn model(&self, _: &App, connection: &AiConnection) -> Result<Box<dyn Model>, String> {
+    fn model(&self, _: &App, connection: &AiConnection, _: &[ToolSpec]) -> Result<Box<dyn Model>, String> {
         let at = match connection.id.as_str() {
             "c0" => 0,
             "c1" => 1,
@@ -738,9 +739,13 @@ fn what_cannot_play_a_seat_says_why() {
     assert!(says(app, &good).is_empty());
     let mut plan = good.clone();
     plan.connections[1] = connection("c1", "claude-code", "", "");
-    assert!(says(app, &plan)[0].contains("cannot be held to one seat"), "{:?}", says(app, &plan));
+    assert!(says(app, &plan).is_empty(), "it has a server of its seat's own: {:?}", says(app, &plan));
+    app.android = true;
+    assert!(says(app, &plan)[0].contains("runs on the desktop app only"), "{:?}", says(app, &plan));
+    app.android = false;
+    // One with a shell could read the other hand off this computer.
     plan.connections[1] = connection("c1", "codex", "", "");
-    assert!(says(app, &plan)[0].contains("cannot be held to one seat"), "{:?}", says(app, &plan));
+    assert!(says(app, &plan)[0].contains("can read this computer's files"), "{:?}", says(app, &plan));
     for side in [Side::Host, Side::Guest] {
         app.with(|d: &mut Duels, _| d.net.role = Some(side));
         assert_eq!(says(app, &good), ["This is a networked table: Ai vs Ai is never played on one."]);
