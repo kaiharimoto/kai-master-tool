@@ -94,6 +94,10 @@ pub trait Crews {
     fn stands(&mut self, _conversation: &str) -> Option<Waits<()>> {
         None
     }
+    /// What a tool's answer to `conversation`'s root is to say of a note of Claude's that waits for it, or nothing.
+    fn claudes_note(&self, _conversation: &str) -> String {
+        String::new()
+    }
     /// `claimsOf`: what an agent and the one that started it claimed.
     fn claims_of(&self, agent: &Agent) -> Vec<Claim>;
     /// `ask`: an agent's question, answered as its crew's profile says: none for yes, else what the agent is told.

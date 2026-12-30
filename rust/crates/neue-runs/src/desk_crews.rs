@@ -57,6 +57,14 @@ impl CrewRuns for AtDesk {
         self.0.crews().resume(conversation, task).map_or(Ok(()), Err)
     }
 
+    fn say(&self, conversation: &str, task: &str, words: &str) -> Result<(), String> {
+        self.0.crews().claude_says(conversation, task, words)
+    }
+
+    fn moves(&self, conversation: &str) -> (Vec<i64>, Vec<i64>) {
+        self.0.crews().claude_and_moves(conversation)
+    }
+
     fn answer(&self, row: &str, yes: bool) -> Option<Asks> {
         let asked = self.0.crews().tray().rows().into_iter().find(|asked| asked.id == row)?;
         // The first answer stands: one the person gave meanwhile is not said to be Claude's.

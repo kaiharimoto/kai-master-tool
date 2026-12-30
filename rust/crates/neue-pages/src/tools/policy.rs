@@ -601,11 +601,16 @@ impl Host {
 
     /// What is written down once a tool has answered, and what is said in its answer's place when that could not be.
     pub(super) fn finish(&mut self, app: &mut App, j: &Judged, answer: Answer) -> Answer {
-        match self.written_down(app, j, &answer) {
+        let mut answer = match self.written_down(app, j, &answer) {
             Ok(waits) if waits.is_empty() => answer,
             Ok(waits) => Answer { content: waits + &answer.content, ..answer },
             Err(why) => Answer::fail(why),
+        };
+        // A crew's root is told that Claude wrote to it, as an agent is of any note.
+        if let Some(root) = j.root.as_ref().filter(|_| j.caller.operator.is_none()) {
+            answer.content.push_str(&self.crews.claudes_note(root));
         }
+        answer
     }
 
     /// What the answer is to say of a write it gave that waits for the person, or nothing; the failure is said in its place.

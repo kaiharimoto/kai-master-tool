@@ -100,6 +100,9 @@ struct Crew {
     /// What the person does while a draft's decision waits its turn.
     meanwhile: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     campaigns: Arc<Campaigns>,
+    /// When Claude spoke to a crew, and when something moved in it.
+    said: Mutex<Vec<i64>>,
+    moved: Mutex<Vec<i64>>,
 }
 
 impl Crew {
@@ -154,6 +157,14 @@ impl CrewRuns for Crew {
             self.did(format!("{conversation} {task}"));
             Ok(())
         }
+    }
+    fn say(&self, conversation: &str, task: &str, words: &str) -> Result<(), String> {
+        self.did(format!("{conversation} {task} {words}"));
+        self.said.lock().expect("held").push(now());
+        Ok(())
+    }
+    fn moves(&self, _: &str) -> (Vec<i64>, Vec<i64>) {
+        (self.said.lock().expect("held").clone(), self.moved.lock().expect("held").clone())
     }
     fn answer(&self, row: &str, yes: bool) -> Option<Asks> {
         (row == "row").then(|| Asks { who: "The scout".to_string(), title: format!("Read it? {yes}") })
@@ -1438,6 +1449,26 @@ fn row(n: i32, draft: &str, outcome: &str) -> String {
         now() - DAY
     );
     keep_journal::line(&kotlinx::decode(&text, &Config::DEFAULT).expect("a row")).expect("a line") + "\n"
+}
+
+/// Claude speaks to a crew at work, and to no other; and goes no further than three notes that nothing followed.
+#[test]
+fn claude_speaks_to_a_crew_that_works_until_nothing_moves() {
+    let mut h = Seat::new();
+    let say = |c: &str, task: &str| {
+        format!(r#"{{"op":"say","conversation":"{c}","task":"{task}","words":"The bell first."}}"#)
+    };
+    assert!(h.no(names::CREW, &say("gone", "t1")).contains("nobody would read it"));
+    assert!(h.no(names::CREW, r#"{"op":"say","conversation":"open","words":"x"}"#).contains("does not answer now"));
+    for _ in 0..3 {
+        assert!(h.ok(names::CREW, &say("open", "t1")).contains("Said to t1 in open"));
+    }
+    assert!(h.no(names::CREW, &say("open", "t1")).starts_with("[refused_governor]"));
+    h.crew.moved.lock().expect("held").push(now() + 1);
+    h.ok(names::CREW, &say("open", "t1"));
+    assert_eq!(h.crew.told(), vec!["open t1 The bell first."; 4]);
+    h.ai_says(1, "Tell the scouts to stop.");
+    assert!(h.no(names::CREW, &say("open", "t1")).starts_with("[refused_lock]"));
 }
 
 /// Claude starts, pauses, goes on with, marks and ends a campaign for the person (improvement 130), every line of it led as its own.
