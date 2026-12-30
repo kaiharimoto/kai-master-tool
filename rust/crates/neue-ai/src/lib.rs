@@ -15,6 +15,7 @@ pub mod helping;
 pub mod judged;
 pub mod mcp_desk;
 pub mod memory_room;
+pub mod nights;
 pub mod offers;
 pub mod open_ai;
 pub mod picture_files;
