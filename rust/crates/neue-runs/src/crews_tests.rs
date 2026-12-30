@@ -55,6 +55,7 @@ use super::Runs;
 use crate::desk_crews::AtDesk;
 use crate::table_tests::cards;
 use crate::talk;
+use crate::whole_tests::door;
 
 /// The connection's key, planted: it is in none of what is kept, said or told of the rest.
 pub const KEY: &str = "sk-planted-7f3a91c2";
@@ -380,8 +381,10 @@ fn last_of(body: &str) -> &str {
 }
 
 /// A swarm of two parts, its root answering what is sent last by `says`; one it says nothing to marks both done as it is cued.
-/// It may only look, so it is over once both are marked done (B1399).
-fn parts(says: impl Fn(&str) -> Option<Says> + Send + Sync + 'static) -> (Room, String) {
+/// It may only look, so it is over once both are marked done (B1399). The answer that writes the first part comes once the last of what
+/// is handed back is set.
+fn parts(says: impl Fn(&str) -> Option<Says> + Send + Sync + 'static) -> (Room, String, Arc<AtomicBool>) {
+    let (first, waits) = door();
     let (mut room, _) = Room::new(move |body| {
         let last = last_of(body);
         let done = last.contains("\"role\":\"tool\"");
@@ -389,7 +392,7 @@ fn parts(says: impl Fn(&str) -> Option<Says> + Send + Sync + 'static) -> (Room, 
             (true, _) => Says::Words("Both are written."),
             (_, true) => Says::Calls("todo_write", r#"{"items":["[x] Part one","[x] Part two"]}"#),
             _ => {
-                thread::sleep(Duration::from_millis(400));
+                waits();
                 Says::Words("I wrote part one.")
             }
         })
@@ -404,7 +407,7 @@ fn parts(says: impl Fn(&str) -> Option<Says> + Send + Sync + 'static) -> (Room, 
     let id = room.talk().expect("it").id;
     room.until("it is begun", |_| start.is_finished().then_some(()));
     assert_eq!(start.join().expect("ended").as_ref(), Ok(&id));
-    (room, id)
+    (room, id, first)
 }
 
 fn said(room: &Room, words: &str) -> bool {
@@ -424,13 +427,14 @@ fn cues(room: &Room) -> usize {
 #[test]
 fn a_swarm_whose_root_is_written_to_as_it_stops_goes_on_after_the_answer() {
     for long in [200, 2_500] {
-        let (mut room, id) = parts(move |last| {
+        let (mut room, id, first) = parts(move |last| {
             last.contains("How are the sails?").then(|| {
                 thread::sleep(Duration::from_millis(long));
                 Says::Words("They are up.")
             })
         });
         room.says("How are the sails?");
+        first.store(true, Ordering::SeqCst);
         room.until("they are answered", |room| {
             assert!(!over(room, &id), "its run is over while its root answers");
             said(room, "They are up.").then_some(())
@@ -447,7 +451,8 @@ fn a_swarm_that_is_done_answers_what_was_written_to_it_before_it_is_over() {
     let asked = last_asked.clone();
     let answered = Arc::new(AtomicBool::new(false));
     let up = answered.clone();
-    let (mut room, id) = parts(move |last| {
+    let (written, waits) = door();
+    let (mut room, id, first) = parts(move |last| {
         if last.contains("How are the sails?") {
             thread::sleep(Duration::from_millis(2_500));
             up.store(true, Ordering::SeqCst);
@@ -455,12 +460,14 @@ fn a_swarm_that_is_done_answers_what_was_written_to_it_before_it_is_over() {
         }
         last.contains("\"role\":\"tool\"").then(|| {
             asked.store(true, Ordering::SeqCst);
-            thread::sleep(Duration::from_millis(600));
+            waits();
             Says::Words("Both are written.")
         })
     });
+    first.store(true, Ordering::SeqCst);
     room.until("its last answer is asked for", |_| last_asked.load(Ordering::SeqCst).then_some(()));
     room.says("How are the sails?");
+    written.store(true, Ordering::SeqCst);
     room.until("they are answered", |room| {
         // Looked at first: it is over before the window hears the answer.
         let run_over = over(room, &id);
@@ -475,9 +482,10 @@ fn a_swarm_that_is_done_answers_what_was_written_to_it_before_it_is_over() {
 /// A swarm is not begun over an answer under way, and its brief is not lost: why is said.
 #[test]
 fn a_swarm_waits_for_no_answer_under_way() {
-    let (mut room, _) = Room::new(|body| {
+    let (refused, waits) = door();
+    let (mut room, _) = Room::new(move |body| {
         if body.contains("slowly") {
-            thread::sleep(Duration::from_millis(1500));
+            waits();
         }
         Says::Words("So.")
     });
@@ -488,6 +496,7 @@ fn a_swarm_waits_for_no_answer_under_way() {
     let start = begun(move || runs.start(&form("Learn the lanterns")));
     room.until("a refusal", |_| start.is_finished().then_some(()));
     assert_eq!(start.join().expect("ended"), Err("Wait for the answer under way.".to_string()));
+    refused.store(true, Ordering::SeqCst);
     assert_eq!(room.answered().id, first, "and the panel stays where it was");
 }
 
@@ -614,9 +623,10 @@ fn a_scheduled_report_lands_under_an_answer() {
 /// Stop ends the answer and the agent it waited for, though its model has not answered.
 #[test]
 fn stop_reaches_an_agent_at_work() {
-    let (mut room, _) = Room::new(|body| {
+    let (_never, waits) = door();
+    let (mut room, _) = Room::new(move |body| {
         if body.contains("You are a helper") {
-            thread::sleep(Duration::from_secs(8));
+            waits();
             return Says::Words("Too late.");
         }
         match body.matches("\"role\":\"tool\"").count() {

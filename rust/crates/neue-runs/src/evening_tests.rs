@@ -51,6 +51,7 @@ use serde_json::{Value, json};
 use super::crews::Runs;
 use super::desk_crews::AtDesk;
 use super::table_tests::cards;
+use super::whole_tests::door;
 use super::{Place, talk};
 
 /// Set for the process that is ended by force: its folder, and where its models are.
@@ -823,8 +824,9 @@ fn a_save_that_fails_as_the_app_closes_is_in_the_log() {
 #[test]
 fn the_app_closed_in_an_answer_keeps_what_waited() {
     let by_day = evening();
+    let (closed, waits) = door();
     let models = Models::serve(Arc::new(move |body, tools| {
-        thread::sleep(Duration::from_millis(300));
+        waits();
         by_day(body, tools)
     }));
     let folder = DataRoot::scratch().expect("a folder");
@@ -833,6 +835,7 @@ fn the_app_closed_in_an_answer_keeps_what_waited() {
     app.says("And paper ones?");
     assert_eq!(app.ai(|ai| ai.waiting().len()), 1);
     app.closes();
+    closed.store(true, Ordering::SeqCst);
     let mut app = App::opens(folder.root(), &models.at);
     let kept = app.kept();
     assert_eq!(kept.iter().map(|s| s.turns.len()).collect::<Vec<_>>(), [1], "{kept:?}");
@@ -1092,9 +1095,10 @@ fn a_stop_from_elsewhere_stops_the_orchestrator_too() {
     for claude in [false, true] {
         let asked = Arc::new(AtomicI64::new(0));
         let counts = asked.clone();
+        let (stopped, waits) = door();
         let models = Models::serve(Arc::new(move |_, _| {
             counts.fetch_add(1, Ordering::SeqCst);
-            thread::sleep(Duration::from_secs(3));
+            waits();
             words("There are three.")
         }));
         let home = Home::new();
@@ -1111,7 +1115,9 @@ fn a_stop_from_elsewhere_stops_the_orchestrator_too() {
             app.until("the stop", |_| stops.is_finished().then_some(()));
             assert_eq!(app.ai(AiState::running), runs_on, "by Claude: {claude}");
         }
-        let later = Instant::now() + Duration::from_secs(4);
+        // Its model answers after all, and nobody listens.
+        stopped.store(true, Ordering::SeqCst);
+        let later = Instant::now() + Duration::from_secs(2);
         while Instant::now() < later {
             app.host.dispatch(Input::Tick);
             thread::sleep(Duration::from_millis(5));
@@ -1128,10 +1134,11 @@ fn a_stop_from_elsewhere_stops_the_orchestrator_too() {
 fn a_conversation_deleted_takes_its_crew_with_it() {
     for at_work in [false, true] {
         let by_day = evening();
-        // An agent that takes long to answer is still at work as its conversation is deleted.
+        // An agent whose model answers only once its conversation is gone is still at work as that is deleted.
+        let (gone, waits) = door();
         let models = Models::serve(Arc::new(move |body, tools| {
             if at_work && body.contains("You are a helper") {
-                thread::sleep(Duration::from_millis(1500));
+                waits();
             }
             by_day(body, tools)
         }));
@@ -1165,6 +1172,7 @@ fn a_conversation_deleted_takes_its_crew_with_it() {
                 let files = app.root.files(&format!("ai/crews/{id}")).unwrap_or_default();
                 files.is_empty().then_some(())
             });
+            gone.store(true, Ordering::SeqCst);
             let over = Instant::now() + Duration::from_millis(if at_work { 2500 } else { 200 });
             while Instant::now() < over {
                 app.host.dispatch(Input::Tick);
@@ -1751,6 +1759,8 @@ fn a_week(models: &Models, home: &Home) {
 fn an_answer_under_way_as_its_window_goes_keeps_what_it_said() {
     let door = TcpListener::bind("127.0.0.1:0").expect("a port");
     let at = format!("http://{}/v1", door.local_addr().expect("its address"));
+    // It says no more for as long as the test lasts.
+    let (_lasts, over) = std::sync::mpsc::channel::<()>();
     thread::spawn(move || {
         for came in door.incoming() {
             let mut came = came.expect("a caller");
@@ -1759,7 +1769,7 @@ fn an_answer_under_way_as_its_window_goes_keeps_what_it_said() {
             let said = json!({ "choices": [{ "delta": { "content": "Three " } }] });
             let head = "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\nconnection: close\r\n\r\n";
             let _ = std::io::Write::write_all(&mut came, format!("{head}data: {said}\n\n").as_bytes());
-            thread::sleep(Duration::from_secs(20));
+            let _ = over.recv();
         }
     });
     let folder = DataRoot::scratch().expect("a folder");

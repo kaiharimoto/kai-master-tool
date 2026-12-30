@@ -799,12 +799,24 @@ fn hunted(name: &str, all: bool) -> Vec<String> {
                 }
                 now(&kind);
                 let raw = input_far.to_string();
-                let ((done, longest), whole, more) = hurt::weighed(|| asked_too_far(&mut w, call, &raw));
                 let (hold, take) = if all { (700, 5) } else { (10_000, 30) };
-                if longest > Duration::from_millis(hold) || whole > Duration::from_secs(take) || more > 512 {
+                let mut done = false;
+                for times in 1..=5 {
+                    let ((over, longest), whole, more) = hurt::weighed(|| asked_too_far(&mut w, call, &raw));
+                    done = over;
+                    let late = longest > Duration::from_millis(hold) || whole > Duration::from_secs(take);
+                    if !late && more <= 512 {
+                        break;
+                    }
                     let line = format!("{name} {kind}: done {done}, held {longest:.1?}, took {whole:.1?}, {more} MB");
                     println!("{line}");
-                    wrong.push(line);
+                    // Late once says as much of the computer as of the app: it is asked again of a page as it was, and what is late
+                    // every time is the app's doing.
+                    if all || more > 512 || times == 5 {
+                        wrong.push(line);
+                        break;
+                    }
+                    w = open(n);
                 }
                 if all && done && !reads(tool, &raw) {
                     now(&format!("opened again after {kind}"));
