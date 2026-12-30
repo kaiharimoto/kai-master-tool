@@ -28,6 +28,8 @@ impl Group for Goals {
 
 fn answered(desk: &mut Desk<'_>, i: &Object) -> Result<Answer, String> {
     const NONE: &str = "This conversation works on no deck's goals.";
+    const UNREAD: &str =
+        "What is proven of the deck cannot be read just now, so nothing was read or kept. Try again in a moment.";
     // An agent's work is judged with its swarm's: its orchestrator alone speaks of the goal.
     let session = desk.talk.session.as_ref().filter(|_| desk.caller.agent.is_none()).ok_or(NONE)?;
     let path = manager::path(&session.id);
@@ -36,11 +38,14 @@ fn answered(desk: &mut Desk<'_>, i: &Object) -> Result<Answer, String> {
     if tool_spec::string(i, "deck_id") != Some(&run.deck) {
         return Err(format!("This run works on the goals of the deck {} alone.", one_line::quoted(&run.deck, SHOWN)));
     }
-    let mut book = goals::book(desk.app, &run.deck)?;
+    // As this device has them: what a sync brought is told to no run.
+    let look = goals::look_here(desk.app, &run.deck).ok_or(UNREAD)?;
+    let mut book = manager::here(&goals::book(desk.app, &run.deck)?, &look, now());
+    let ours = manager::told_of(&book, &run, &look);
     if tool_spec::string(i, "action") != Some(SUGGEST) {
-        return Ok(Answer::ok(read(&book, &run), "Read the deck's goals"));
+        return Ok(Answer::ok(read(&ours, &run), "Read the deck's goals"));
     }
-    let goal = book.goals.get(&run.goal).ok_or("No goal is worked on just now: the app gives you the next one.")?;
+    let goal = ours.goals.get(&run.goal).ok_or("No goal is worked on just now: the app gives you the next one.")?;
     let said = |key: &str| tool_spec::string(i, key).map(str::to_string);
     let proves = tool_spec::objects(i, "proves");
     let says = Suggested {
@@ -53,14 +58,9 @@ fn answered(desk: &mut Desk<'_>, i: &Object) -> Result<Answer, String> {
         return Err("Say why it matters, what would prove it done, or what comes next.".to_string());
     }
     // What proves it is said of parts the app knows, and of nothing that is proven by then.
-    let look = goals::look_here(desk.app, &run.deck).filter(|_| says.proves.is_some());
-    if says.proves.is_some() && look.is_none() {
-        return Err("What is proven of the deck cannot be read just now, so nothing was kept. Try again in a moment."
-            .to_string());
-    }
-    let parts = look.as_ref().map(|look| needs::parts_of(&look.offers)).unwrap_or_default();
+    let parts = needs::parts_of(&look.offers);
     let next = record::suggest(goal, &says, &parts, now())?;
-    if let Some(look) = look.filter(|_| next.measured != goal.measured) {
+    if next.measured != goal.measured {
         // First: a measure that is not kept leaves a run that counts less, and never one that counts what was there.
         files::write(desk.app, &path, &manager::write(&run.from_here(&look.facts)))?;
     }
