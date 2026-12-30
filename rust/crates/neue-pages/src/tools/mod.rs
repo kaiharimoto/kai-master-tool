@@ -81,6 +81,7 @@ use neue_core::duel::log::SeatSetup;
 use neue_core::json::{Element, Object, to_text};
 use neue_core::stored::generated::{AiConnection, AiPrefs};
 
+use crate::edits::Hand;
 use crate::shell::{App, Held, Waker};
 use crate::work::{Came, Work};
 use crews::{Agent, BookWrite, Crews, NoCrews, Waits};
@@ -794,7 +795,8 @@ impl Host {
         self.asked.retain(|(ask, _)| *ask != id);
         let mut run = self.running.remove(at);
         let Stage::Asks(_, then) = run.stage else { return };
-        let step = guarded(app, |app| then(self, app, &mut run.judged, said));
+        let hand = hand(&run.judged.caller);
+        let step = handed(app, hand, |app| guarded(app, |app| then(self, app, &mut run.judged, said)));
         self.on(app, run.judged, step, run.to, run.gone);
     }
 
@@ -810,11 +812,12 @@ impl Host {
         }
         let mut at = 0;
         while at < self.running.len() {
-            let Stage::Waits(waits) = &mut self.running[at].stage else {
+            let run = &mut self.running[at];
+            let Stage::Waits(waits) = &mut run.stage else {
                 at += 1;
                 continue;
             };
-            let Some(ready) = polled(app, waits) else {
+            let Some(ready) = handed(app, hand(&run.judged.caller), |app| polled(app, waits)) else {
                 at += 1;
                 continue;
             };
@@ -922,8 +925,12 @@ impl Host {
         self.on(app, judged, Step::Judge(policy::At::Start), to, gone);
     }
 
-    /// A call carried on until it waits or is answered.
-    fn on(&mut self, app: &mut App, mut judged: policy::Judged, mut step: Step, to: To, gone: Gone) {
+    /// A call carried on until it waits or is answered, its edits of the deck its caller's.
+    fn on(&mut self, app: &mut App, judged: policy::Judged, step: Step, to: To, gone: Gone) {
+        handed(app, hand(&judged.caller), |app| self.goes_on(app, judged, step, to, gone));
+    }
+
+    fn goes_on(&mut self, app: &mut App, mut judged: policy::Judged, mut step: Step, to: To, gone: Gone) {
         loop {
             step = match step {
                 Step::Judge(at) => match self.judge(app, &mut judged, at) {
@@ -1047,6 +1054,19 @@ fn polled(app: &mut App, waits: &mut Waits<Step>) -> Option<Step> {
         }
     });
     ready.then_some(step)
+}
+
+/// Whose hand a call of `caller`'s is at the deck.
+fn hand(caller: &Caller) -> Hand {
+    if caller.operator.is_some() { Hand::Claude } else { Hand::Ai }
+}
+
+/// `does`, with the edits it makes of the deck `hand`'s.
+fn handed<R>(app: &mut App, hand: Hand, does: impl FnOnce(&mut App) -> R) -> R {
+    let was = std::mem::replace(&mut app.builder.hand, hand);
+    let did = does(app);
+    app.builder.hand = was;
+    did
 }
 
 /// `does`, and what it said if it broke down instead: a tool that fails is an answer, never the end of the app.

@@ -27,6 +27,7 @@ use super::{Answer, Desk, Group, Reply, files, units};
 use crate::ai::AiState;
 use crate::builder::BuilderState;
 use crate::deck_files::{self, Format, Which};
+use crate::edits::Hand;
 use crate::library::{self, base36, now};
 use crate::mapper::Mappers;
 use crate::prep::Prep;
@@ -70,7 +71,8 @@ impl Group for Edits {
             }),
             "undo" => {
                 let steps = tool_spec::int(i, "steps").unwrap_or(1);
-                Ok(undo(desk, steps, tool_spec::bool(i, "redo") == Some(true)))
+                let of = |name| tool_spec::bool(i, name) == Some(true);
+                Ok(undo(desk, steps, of("redo"), of("persons_too")))
             }
             "import_deck" => must("text").and_then(|text| import_deck(desk.app, text, string("name"))),
             "export_deck" => must("format").map(|format| export_deck(desk.app, format)),
@@ -811,24 +813,66 @@ pub(super) fn held_back(desk: &Desk<'_>, redo: bool, steps: usize) -> Option<Str
     steps_refused(desk.app, &*desk.law()?, redo, steps)
 }
 
-fn undo(desk: &mut Desk<'_>, steps: i32, redo: bool) -> Answer {
-    let steps = steps.clamp(1, 50);
-    if let Some(why) = held_back(desk, redo, usize::try_from(steps).unwrap_or(1)) {
+/// How many of the steps are said one by one.
+const SAID: usize = 10;
+
+/// Whose a step is, as whoever asks through a tool is told, and whether it is not theirs to take back unasked: Claude at the desk
+/// acts for the person, and tidies what Ai did.
+fn whose(desk: &Desk<'_>, by: Hand) -> (&'static str, bool) {
+    match (by, desk.caller.operator.is_some()) {
+        (Hand::Person, _) => ("the person's", true),
+        (Hand::Ai, false) | (Hand::Claude, true) => ("yours", false),
+        (Hand::Ai, true) => ("Ai's", false),
+        (Hand::Claude, false) => ("Claude's, for the person", true),
+    }
+}
+
+/// The steps undo or redo would take next, the first first: each in the words of History, and whose it was.
+fn steps_ahead(state: &BuilderState, redo: bool) -> Vec<(String, Hand)> {
+    let (done, undone) = state.told();
+    let (words, entries) = if redo { (undone, &state.history.redo) } else { (done, &state.history.undo) };
+    words.into_iter().zip(entries.iter().rev().map(|entry| entry.by)).collect()
+}
+
+/// Why the next step is not taken back or put back by a tool: somebody else's, and nobody asked for that (B1333).
+pub(super) fn not_yours(desk: &Desk<'_>, redo: bool) -> Option<String> {
+    let (what, by) = steps_ahead(&desk.app.builder, redo).into_iter().next()?;
+    let (whose, theirs) = whose(desk, by);
+    let does = if redo { "Put it back" } else { "Take it back" };
+    theirs.then(|| {
+        format!(
+            "The next step is {whose}: \u{201c}{what}\u{201d}. {does} only if the person asked for that, with undo and persons_too: true."
+        )
+    })
+}
+
+/// `steps` taken back or put back, up to the first that is somebody else's unless `all` were asked for, and each said (LATER 62).
+fn undo(desk: &mut Desk<'_>, steps: i32, redo: bool, all: bool) -> Answer {
+    let steps = usize::try_from(steps.clamp(1, 50)).unwrap_or(1);
+    let mut ahead = steps_ahead(&desk.app.builder, redo);
+    ahead.truncate(steps);
+    let own = ahead.iter().take_while(|(_, by)| all || !whose(desk, *by).1).count();
+    let stopped = own < ahead.len();
+    ahead.truncate(own);
+    if let Some(why) = held_back(desk, redo, own) {
         return Answer::fail(why);
     }
-    let state = &mut desk.app.builder;
-    let mut n = 0;
-    for _ in 0..steps {
-        if redo && state.history.can_redo() {
-            state.redo();
-            n += 1;
-        } else if !redo && state.history.can_undo() {
-            state.undo();
-            n += 1;
-        }
+    for _ in 0..own {
+        if redo { desk.app.builder.redo() } else { desk.app.builder.undo() }
+    }
+    let left = if stopped { not_yours(desk, redo) } else { None };
+    if let Some(why) = left.as_ref().filter(|_| own == 0) {
+        return Answer::fail(why.clone());
     }
     let did = if redo { "Redid" } else { "Undid" };
-    Answer::ok(format!("{did} {n} step{}.", if n == 1 { "" } else { "s" }), format!("{did} {n}"))
+    let one = |(what, by): &(String, Hand)| format!("\u{201c}{what}\u{201d} ({})", whose(desk, *by).0);
+    let mut said = ahead.iter().take(SAID).map(one).collect::<Vec<_>>().join(", ");
+    if own > SAID {
+        said.push_str(&format!(" and {} more", own - SAID));
+    }
+    let said = if own == 0 { ".".to_string() } else { format!(": {said}.") };
+    let left = left.map(|why| format!(" {why}")).unwrap_or_default();
+    Answer::ok(format!("{did} {own} step{}{said}{left}", if own == 1 { "" } else { "s" }), format!("{did} {own}"))
 }
 
 fn import_deck(app: &mut App, text: &str, name: Option<&str>) -> Said {

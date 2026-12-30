@@ -17,10 +17,11 @@ use neue_core::ai::crew::run_profile::{PARTS_MAX, RunProfile};
 use neue_core::json::{self, Element, Object, parse};
 use neue_core::kotlinx::{self, Config, Typed};
 use neue_core::model::card::{Card, CardId, Format};
-use neue_core::model::deck::Deck;
+use neue_core::model::deck::{Deck, DeckSection};
 use neue_core::search::card_index::CardIndex;
 use neue_core::stored::generated::AiConnection;
 use neue_pages::ai::face::worn;
+use neue_pages::edits::History;
 use neue_pages::pages::duel::duels::Duels;
 use neue_pages::shell::{App, PageId};
 use neue_pages::tools::crews::{Agent, Before, BookWrite, Crews, Read, Waits, Wrote};
@@ -843,6 +844,48 @@ fn a_call_let_go_of_is_never_run() {
     u.w.settled();
     assert!(waits.now().is_some());
     assert_eq!(u.ran().len(), 1);
+}
+
+/// Ai's undo takes back its own steps, says what each was in the words of History, and stops before one of the person's unless they
+/// asked for that; and so does the undo of its `run_action` (B1333).
+#[test]
+fn ais_undo_stops_before_a_step_of_the_persons() {
+    let mut u = real(Double::default()).free();
+    let app = &mut u.w.hands.app;
+    app.builder.cards = Arc::new(cards());
+    app.builder.deck = Deck { main: vec![CardId(1), CardId(1), CardId(2)], ..Deck::default() };
+    app.builder.history = History::default();
+    let left = |u: &Under| u.w.hands.app.builder.deck.main.len();
+    let keeper = |n: i32| format!(r#"{{"ops":[{{"op":"set","card":"Lantern Keeper","count":{n}}}]}}"#);
+    // Ai's step, the person's, and two of Ai's.
+    let _ = u.panel("edit_deck", &keeper(2));
+    let card = u.w.hands.app.builder.cards.by_id(CardId(1)).cloned().expect("a card");
+    assert!(u.w.hands.app.builder.add_card(&card, DeckSection::Main));
+    let (_, _) = (u.panel("edit_deck", &keeper(3)), u.panel("edit_deck", &keeper(1)));
+    assert_eq!(left(&u), 4, "{:?}", u.w.hands.app.builder.told());
+
+    let said = u.panel("undo", r#"{"steps":9}"#);
+    let (first, rest) = said.content.split_once(": ").expect("each step");
+    assert_eq!((first, said.is_error, left(&u)), ("Undid 2 steps", false, 5), "{rest}");
+    assert_eq!(rest.matches("(yours)").count(), 2, "{rest}");
+    let theirs = "The next step is the person's: \u{201c}";
+    let asks = "Take it back only if the person asked for that, with undo and persons_too: true.";
+    assert!(rest.contains(theirs) && rest.ends_with(asks), "{rest}");
+    for (tool, input) in [("undo", "{}"), ("run_action", r#"{"action":"UNDO"}"#)] {
+        let said = u.panel(tool, input);
+        assert!(said.is_error && said.content.starts_with(theirs), "{tool}: {}", said.content);
+    }
+    assert_eq!(left(&u), 5);
+    // Put back, its steps are its own still; asked for, the person's goes too, and is said to be theirs.
+    let said = u.panel("undo", r#"{"redo":true,"steps":2}"#);
+    assert_eq!((said.content.matches("(yours)").count(), left(&u)), (2, 4), "{}", said.content);
+    let said = u.panel("undo", r#"{"steps":9,"persons_too":true}"#);
+    assert_eq!((said.content.matches("(yours)").count(), said.content.matches("(the person's)").count()), (3, 1));
+    assert_eq!(left(&u), 3);
+    // The person's own undo asks nobody.
+    let _ = u.panel("undo", r#"{"redo":true,"steps":9,"persons_too":true}"#);
+    u.w.hands.app.builder.undo();
+    assert!(u.w.hands.app.builder.history.can_redo());
 }
 
 /// `OperatorDeckLaw`: a deck Claude changes, steps back through or deletes is judged first, as it was and as it would be, and what
