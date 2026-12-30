@@ -175,6 +175,9 @@ fn a_skill_taken_away_can_be_had_back() {
     assert!(w.says("Skills it wrote") && !w.says("Skills taken away"), "{:?}", w.said());
 }
 
+/// What is said over a skill whose place's own words are others now.
+const MOVED: &str = "The app's own skill of this name has other words than the one this took the place of.";
+
 /// Ai's stands in place of the app's: once a release has changed the app's, the skill says so over itself, until the person keeps it or takes
 /// the app's.
 #[test]
@@ -200,7 +203,6 @@ fn a_skill_in_place_of_the_apps_says_when_a_release_changed_it() {
         put(&w, &skill_versions::path(&own.name, &id), &skill_versions::write(&version).expect("writes"));
     }
     put(&w, &path, "Ai's way.\n");
-    const MOVED: &str = "A release has changed the app's own skill of this name";
     opens(&mut w, &path);
     assert!(w.mentions(MOVED), "{:?}", w.said());
     // Ai writing it again does not quiet it.

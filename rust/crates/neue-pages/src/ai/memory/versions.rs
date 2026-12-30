@@ -160,7 +160,7 @@ impl Versions {
     pub fn moved(&self, kit: &Kit) -> Option<Node> {
         let kept = self.kept()?;
         let Standing::Moved { .. } = &kept.standing else { return None };
-        let words = "A release has changed the app's own skill of this name since this one took its place.";
+        let words = "The app's own skill of this name has other words than the one this took the place of. A release may have changed it.";
         let ways = vec![action(kit, "See both", BOTH), action(kit, "Keep this one", STAYS)];
         let ways = Node::flow_across(0, Bias::CENTER, 0, ways).outside(vec![kit.flush_start()]);
         Some(Node::column(0, Bias::START, vec![kit.words(words, false, false), ways]))

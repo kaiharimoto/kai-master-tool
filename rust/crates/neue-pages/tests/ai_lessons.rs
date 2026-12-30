@@ -196,9 +196,9 @@ fn a_skill_put_back_with_a_lesson_keeps_what_the_lesson_made_of_it() {
     press(&mut w, "ai:review:undo-all");
     assert_eq!(get(&w, SKILL).as_deref(), Some("Fold once.\n"));
     let root = w.hands.app.folder.clone().expect("a folder");
-    let files = root.files("ai/better/skills/pond-folding").expect("listed");
+    let kept = root.files("ai/better/skills/pond-folding").expect("listed");
     let texts: Vec<String> =
-        files.iter().map(|at| String::from_utf8(root.read(at).expect("read")).expect("words")).collect();
+        kept.iter().map(|at| String::from_utf8(root.read(at).expect("read")).expect("words")).collect();
     assert!(texts.iter().any(|t| t.contains("Fold twice.") && t.contains("found")), "{texts:?}");
     assert!(texts.iter().any(|t| t.contains("Fold once.") && t.contains("back") && t.contains("person")), "{texts:?}");
 }

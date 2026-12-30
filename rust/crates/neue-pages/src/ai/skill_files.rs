@@ -80,7 +80,8 @@ fn put(root: &DataRoot, name: &str, was: Option<&str>, text: Option<&str>) -> Re
 pub(crate) fn change(root: &DataRoot, name: &str, change: &Change<'_>) -> Result<(), String> {
     let was = on_disk(root, &path_of(name))?;
     let (before, _) = kept(root, name).map_err(|why| unkept(&why))?;
-    keep(root, name, &before, &before.changed(was.as_deref(), of_the_app(name).as_deref(), change)).map_err(|why| unkept(&why))?;
+    keep(root, name, &before, &before.changed(was.as_deref(), of_the_app(name).as_deref(), change))
+        .map_err(|why| unkept(&why))?;
     put(root, name, was.as_deref(), change.text)
 }
 
