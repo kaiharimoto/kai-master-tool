@@ -56,6 +56,7 @@ mod unsent;
 pub(crate) mod usage;
 pub mod video_key;
 pub(crate) mod voice;
+pub(crate) mod weak;
 
 pub use state::{AiState, Standing};
 pub(crate) use state::{Cued, Guide};

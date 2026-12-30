@@ -25,7 +25,7 @@ use neue_profile::DataRoot;
 use skia_safe::textlayout::TextAlign;
 
 use super::forms::Forms;
-use super::{ROW, lab, lounge, operator, remote, running, seminar, site, swarm, sync};
+use super::{ROW, lab, lounge, operator, remote, running, seminar, site, swarm, sync, weak};
 use crate::desk::Outcome;
 use crate::phone_preview::Viewport;
 use crate::shell::{App, Drawn, Menu, Row, keys};
@@ -116,7 +116,7 @@ const ART: Switch = Switch {
     write: |app, on| app.update_settings(|s| s.hd_art = on),
 };
 
-const SWITCHES: [Switch; 17] = [
+const SWITCHES: [Switch; 18] = [
     ART,
     TILT,
     MARKS,
@@ -134,6 +134,7 @@ const SWITCHES: [Switch; 17] = [
     swarm::LOGIN,
     lab::ALLOW,
     seminar::SOUND,
+    weak::ON,
 ];
 
 /// Whether this device has `topic` at all (`SettingsNavigator`'s `available`).
@@ -180,6 +181,7 @@ const WHEN: &[When] = &[
     (SettingsTopic::Runs, &["Agents' models", "Schedules", "Python in Ai World"], |app| ai_on(app) && desk(app)),
     (SettingsTopic::Runs, &["Python to run"], |app| ai_on(app) && desk(app) && app.settings().world.python),
     (SettingsTopic::Runs, &["Sleep"], connected),
+    (SettingsTopic::Runs, &["Its list"], |app| ai_on(app) && crate::ai::weak::on(app)),
     (SettingsTopic::Runs, &[], ai_on),
     (SettingsTopic::Sync, &["Folder"], |app| app.settings().sync.service == "folder"),
     (SettingsTopic::Sync, &["WebDAV"], |app| app.settings().sync.service == "webdav"),
@@ -791,7 +793,8 @@ pub(super) fn chose(app: &mut App, forms: &mut Forms, drawn: &Drawn<'_>, name: &
             DATA => app.asked.push(crate::menus::Ask::DataFolder),
             name => {
                 let chosen = swarm::chose(app, name).or_else(|| lab::chose(app, name));
-                return chosen.or_else(|| seminar::chose(app, name)).unwrap_or_default();
+                let chosen = chosen.or_else(|| seminar::chose(app, name));
+                return chosen.or_else(|| weak::chose(app, name)).unwrap_or_default();
             }
         }
     }
@@ -830,6 +833,7 @@ pub(super) fn opened(app: &mut App) {
     lounge::opened(app);
     crate::ai::swarm::campaigns::reread(app);
     lab::opened(app);
+    crate::ai::weak::opened(app);
     crate::site::refresh(app);
     lounge::opened(app);
     turned(app);
