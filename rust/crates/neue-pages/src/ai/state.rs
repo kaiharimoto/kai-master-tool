@@ -209,6 +209,30 @@ pub(super) type LastWritten = (String, i64, bool, Option<i64>);
 /// The answers nothing checked, and what they were read from: the turns' own count and whether a run is on.
 type Unchecked = ((u64, bool), Rc<Vec<Check>>);
 
+/// A minute, in milliseconds.
+const MINUTE: i64 = 60_000;
+
+/// How long nothing has been heard of the model while it is what is waited for, on the window's clock (LATER 41).
+#[derive(Default)]
+struct Silence {
+    /// Since when; none while nothing of its is waited for.
+    since: Option<i64>,
+    /// How many whole minutes of it are said.
+    minutes: i64,
+}
+
+impl Silence {
+    /// `waits` for its provider's words at `time`, some of them just `heard`. Whether what is said of it is another.
+    fn passes(&mut self, waits: bool, heard: bool, time: i64) -> bool {
+        if heard || !waits {
+            self.since = None;
+        }
+        let was = self.minutes;
+        self.minutes = if waits { (time - *self.since.get_or_insert(time)) / MINUTE } else { 0 };
+        self.minutes != was
+    }
+}
+
 /// Ai's panel.
 #[derive(Default)]
 #[allow(clippy::struct_excessive_bools)] // What is open and what is under way, each read alone.
@@ -217,6 +241,7 @@ pub struct AiState {
     pub(super) opened_at: i64,
     /// How many runs are over, for talk mode to follow ([`super::hearing`]).
     pub(super) ends: Ends,
+    silence: Silence,
     session: Option<AiSession>,
     /// Whether another device wrote the conversation last, and what that was asked for ([`super::talk`]).
     pub(super) elsewhere: RefCell<Option<(LastWritten, bool)>>,
@@ -637,6 +662,16 @@ impl AiState {
         self.answering.is_some()
     }
 
+    /// For how many whole minutes nothing has come of the model that is waited for; none under one.
+    pub(super) fn silent_for(&self) -> Option<i64> {
+        Some(self.silence.minutes).filter(|minutes| *minutes > 0)
+    }
+
+    /// When the next whole minute of it is over.
+    pub(super) fn silent_until(&self) -> Option<i64> {
+        self.silence.since.map(|since| since + (self.silence.minutes + 1) * MINUTE)
+    }
+
     /// What it is doing while it answers, where it says.
     pub(super) fn doing(&self) -> Option<&str> {
         self.live.working.as_deref().or(self.live.status.as_deref())
@@ -1015,7 +1050,7 @@ impl AiState {
         match begun {
             Ok(()) => {
                 self.queue.reads(true);
-                self.answering = Some(id);
+                (self.answering, self.silence.since) = (Some(id), Some(app.time));
                 (self.runs, self.handed) = (self.runs + 1, false);
                 self.calls = Some(its_calls);
             }
@@ -1151,6 +1186,8 @@ impl AiState {
                 heard = true;
                 ai.take(app, told);
             }
+            let waits = ai.running() && ai.live.working.is_none() && ai.asks.is_none();
+            let silent = ai.silence.passes(waits, heard, app.time);
             if let Some((title, why)) = ai.run.as_mut().and_then(|run| run.unkept()) {
                 heard = true;
                 let which = if kotlin::is_blank(&title) {
@@ -1163,7 +1200,12 @@ impl AiState {
             if ai.history_open && ai.directory.is_behind(app) {
                 super::hands::look(ai, app);
             }
-            heard | ai.hears_the_check(app) | ai.directory.hear() | setup::hear(ai, app) | reflect::hear(ai, app)
+            heard
+                | silent
+                | ai.hears_the_check(app)
+                | ai.directory.hear()
+                | setup::hear(ai, app)
+                | reflect::hear(ai, app)
         })
     }
 

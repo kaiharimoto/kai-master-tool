@@ -50,6 +50,17 @@ pub const INTERRUPTED: &str =
     "This call was interrupted when the app closed; whether it took effect is unknown. Check before repeating it.";
 /// `TRANSCRIPT`: a task's transcript in its folder.
 pub const TRANSCRIPT: &str = "session.json";
+/// The waits, in milliseconds, before an agent asks its provider again that is busy or out of reach, each about twice the last: the
+/// first two as everybody's, and a quarter of an hour in all (LATER 41).
+pub(super) const TRIES: [i64; 9] = [1_000, 4_000, 8_000, 16_000, 32_000, 64_000, 128_000, 256_000, 391_000];
+
+/// What is said of an agent whose provider is asked again in so many milliseconds.
+fn busy(ms: i64) -> String {
+    let seconds = ms / 1_000;
+    let time = if seconds < 90 { format!("{seconds} seconds") } else { format!("{} minutes", (seconds + 30) / 60) };
+    format!("The provider is busy or out of reach: asked again in {time}")
+}
+
 const NO_REPORT: &str = "It ended without a report.";
 /// `TRANSCRIPT_CAP`: past this many characters a transcript is no longer kept, and its task no longer resumable.
 pub const TRANSCRIPT_CAP: usize = 2_000_000;
@@ -493,7 +504,13 @@ impl Crews {
     ) -> Came {
         let trace = self.0.traces.begin(&format!("agent:{}", task.work.role.name), conversation, on);
         let (clock, waits) = (self.0.traces.clock(), task.stop.clone());
+        let plain = AgentLoop::default();
+        // Heavy Swarm waits an outage out itself, over all its units, and is told of it at once.
+        let goes_on = !conversation.starts_with(crate::swarm::PREFIX);
+        let tries = if goes_on { held(&self.0.tries).clone() } else { plain.retry_delays.clone() };
+        let first = plain.retry_delays.len();
         let mut agent = AgentLoop {
+            retry_delays: tries.clone(),
             max_steps: usize::try_from(task.work.steps).unwrap_or(0),
             now: Box::new(move || clock.now()),
             sleep: Box::new(move |ms| {
@@ -501,9 +518,11 @@ impl Crews {
             }),
             budget: window(on),
             together: Box::new(only_reads),
-            ..AgentLoop::default()
+            ..plain
         };
         let mut came = Came::default();
+        // How often its provider was asked again since it last answered.
+        let mut asked = 0;
         let mut heard = |event: AgentEvent| -> Result<(), Stopped> {
             match event {
                 AgentEvent::Appended(turn) => {
@@ -524,7 +543,17 @@ impl Crews {
                         return Err(Stopped);
                     }
                 }
+                // The person reads why nothing comes, and the stall watch hears of it before it takes the wait for a stall.
+                AgentEvent::Retrying => {
+                    if let Some(ms) = tries.get(asked).filter(|_| asked >= first) {
+                        task.progress(&busy(*ms))?;
+                    }
+                    asked += 1;
+                }
                 AgentEvent::Round { usage, served, .. } => {
+                    if std::mem::take(&mut asked) > first {
+                        task.progress("The provider answers again")?;
+                    }
                     if !kotlin::is_blank(&served) {
                         came.served.clone_from(&served);
                     }

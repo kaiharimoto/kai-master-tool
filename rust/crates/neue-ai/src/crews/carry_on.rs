@@ -250,6 +250,11 @@ impl Crews {
         *held(&self.0.waits_for) = time;
     }
 
+    /// Other waits for the agents ([`super::agent::TRIES`]): a test's.
+    pub fn tries_after(&self, waits: &[i64]) {
+        *held(&self.0.tries) = waits.to_vec();
+    }
+
     /// Whether `look` is still the one to come: nobody stopped the crew, and no answer began.
     fn still_looks(&self, conversation: &str, look: u64) -> bool {
         held(&self.0.looks).get(conversation) == Some(&look)

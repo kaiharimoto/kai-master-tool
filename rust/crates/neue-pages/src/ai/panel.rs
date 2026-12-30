@@ -459,6 +459,11 @@ impl Panel<'_> {
             let ended = || if ai.problem.is_some() { Some("Could not finish") } else { worn() };
             return answers.or_else(|| ended().map(str::to_string));
         }
+        // A slow model, a busy provider and a line gone dead are told apart by nobody here: Stop is under it.
+        if let Some(minutes) = ai.silent_for() {
+            let s = if minutes == 1 { "" } else { "s" };
+            return Some(format!("Nothing heard from the model for {minutes} minute{s}"));
+        }
         let doing = || match self.mode() {
             _ if !live.written.is_empty() => "Writing",
             _ if studying(ai) => "Studying the deck",
