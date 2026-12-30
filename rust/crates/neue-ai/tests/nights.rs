@@ -14,19 +14,25 @@ use neue_core::ai::crew::run_profile::{self, RunProfile};
 use neue_core::ai::report::night::own::{self, KEPT_MS, Own};
 use neue_core::ai::report::night::report::{self as night, Report};
 use neue_core::ai::report::night::telling;
+use neue_core::ai::swarm::campaign_log::kinds;
+use neue_core::ai::swarm::{campaign, swarm_paths};
 
 const NOW: i64 = 10_000_000_000;
 
 /// The library, with one deck.
 struct Library {
-    decks: Mutex<Option<Vec<(String, String)>>>,
+    decks: Mutex<Option<Vec<String>>>,
     morning: Mutex<i64>,
     made: Mutex<usize>,
 }
 
 impl About for Library {
-    fn decks(&self) -> Option<Vec<(String, String)>> {
+    fn decks(&self) -> Option<Vec<String>> {
         held(&self.decks).clone()
+    }
+
+    fn print(&self, deck: &str) -> String {
+        format!("print-of-{deck}")
     }
 
     fn device(&self) -> String {
@@ -53,7 +59,7 @@ impl Desk {
     fn new() -> Self {
         let room = Room::new();
         *held(&room.time.0) = Some(NOW);
-        let decks = Mutex::new(Some(vec![("d-1".to_string(), "print-1".to_string())]));
+        let decks = Mutex::new(Some(vec!["d-1".to_string()]));
         let library = Arc::new(Library { decks, morning: Mutex::new(0), made: Mutex::default() });
         let nights = Nights::new((*room.crews).clone(), library.clone());
         Self { files: AiFiles::new(room.root.clone()), library, nights, room }
@@ -118,6 +124,11 @@ fn a_run_that_ended_has_one_report_and_what_ended_before_is_history() {
     assert_eq!(desk.look(), 1);
     let last = desk.there().pop().expect("there").2;
     assert_eq!((last.runs[0].how.as_str(), last.runs.len(), last.from), (night::CUT_OFF, 1, NOW + 1_000));
+    // All that a page asks comes together.
+    let read = desk.nights.read().expect("read");
+    assert_eq!((read.reports.len(), read.unread, read.here.as_str()), (2, 0, last.on.as_str()));
+    assert_eq!((read.own.as_ref(), read.seen), (Some(&desk.own()), Some(own::Seen::default())));
+    assert_eq!(read.records.prints, [("d-1".to_string(), "print-of-d-1".to_string())]);
     // What a page asks is answered by what is on the disk.
     let records = desk.nights.records();
     let desk_id = last.on.clone();
@@ -227,12 +238,28 @@ fn the_reports_are_made_as_the_app_opens_and_as_a_run_ends() {
         }
         *held(&desk.library.made)
     };
-    desk.nights.start();
-    desk.nights.start();
+    // The library cannot be asked as the app opens: it is asked again a while later, though nothing ended.
+    let decks = held(&desk.library.decks).take();
+    desk.nights.start(Duration::from_millis(20));
+    desk.nights.start(Duration::from_millis(20));
+    std::thread::sleep(Duration::from_millis(200));
+    *held(&desk.library.decks) = decks;
+    std::thread::sleep(Duration::from_millis(200));
+    assert_eq!(*held(&desk.library.made), 0, "not at once");
+    desk.at(NOW + 1_000 + 5 * 60_000);
     assert_eq!(until(1), 1);
-    desk.crew("c2", "d-1", NOW + 2_000, true);
-    desk.at(NOW + 3_000);
-    desk.nights.ended();
+    // A campaign is paused: nobody says so, and it is seen.
+    let later = NOW + 10 * 60_000;
+    let line = |n: i32, kind: &str| format!("{{\"n\":{n},\"at\":{later},\"kind\":\"{kind}\"}}\n");
+    let begun = line(1, kinds::MADE);
+    let campaign = format!(r#"{{"id":"s1","deck":"d-1","desk":"","createdAt":{later}}}"#);
+    assert!(campaign::read(Some(&campaign)).is_some());
+    desk.put(&swarm_paths::campaign("s1"), &campaign);
+    desk.at(later + 1_000);
+    desk.put(&swarm_paths::log("s1"), &begun);
+    std::thread::sleep(Duration::from_millis(200));
+    assert_eq!(*held(&desk.library.made), 1, "it goes on");
+    desk.put(&swarm_paths::log("s1"), &(begun + &line(2, kinds::PAUSED)));
     assert_eq!(until(2), 2);
     assert_eq!(desk.there().len(), 2);
 }

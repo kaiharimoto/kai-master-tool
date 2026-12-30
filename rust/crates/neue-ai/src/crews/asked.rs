@@ -856,6 +856,14 @@ impl Crews {
             || held(&self.0.waits).contains_key(conversation)
     }
 
+    /// Each run under a profile that is here and does not go on ([`Self::goes_on`]), by its conversation and how far its log has come.
+    #[must_use]
+    pub fn at_rest(&self) -> Vec<String> {
+        let ids: Vec<String> = held(&self.0.open).keys().cloned().collect();
+        let last = |id: &String| self.opened(id)?.crew.entries().last().map(|e| format!("{id}/{}/{}", e.at, e.seq));
+        ids.iter().filter(|id| self.profile_of(id).is_some() && !self.goes_on(id)).filter_map(last).collect()
+    }
+
     /// `shown[conversation]`: its crew as the panel shows it.
     #[must_use]
     pub fn shown(&self, conversation: &str) -> Option<CrewSnapshot> {

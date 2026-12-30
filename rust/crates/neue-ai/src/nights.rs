@@ -8,9 +8,10 @@
 //!   be told twice.
 //! - What the person was shown is the page's to write, in a file of its own.
 
+use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::Duration;
 
@@ -20,9 +21,9 @@ use neue_core::ai::goal::record as goal;
 use neue_core::ai::memory::ai_memory::safe_id;
 use neue_core::ai::proposals::proposals;
 use neue_core::ai::questions::tray;
-use neue_core::ai::report::night::own::{self, Own, Reach};
+use neue_core::ai::report::night::own::{self, Own, Reach, Seen};
 use neue_core::ai::report::night::report::{self as night, Report};
-use neue_core::ai::report::night::taking::{self, Campaign, Crew, Here, Records};
+use neue_core::ai::report::night::taking::{self, Campaign, Crew, Here, Read, Records};
 use neue_core::ai::swarm::keep::keep_journal;
 use neue_core::ai::swarm::{campaign, campaign_log, swarm_paths};
 use neue_core::json::Element;
@@ -30,10 +31,12 @@ use neue_core::json::Element;
 use crate::crews::running::Crews;
 use crate::remote::{Files, kept, unknown};
 
-/// How long between two looks for a morning that came, where no run's end asks for one sooner.
-const AGAIN: Duration = Duration::from_mins(10);
-/// How long after an end the look is: what it wrote last is on the disk by then, and ends that come together are one.
+/// How often it is asked whether a run ended, was paused or a morning came. It costs a few locks and the sizes of a campaign's files.
+pub const EVERY: Duration = Duration::from_secs(15);
+/// How long at most after an end the look is: what it wrote last is on the disk by then, and ends that come together are one.
 const SETTLES: Duration = Duration::from_secs(5);
+/// How long after a look that came to nothing the next is.
+const AGAIN_MS: i64 = 5 * 60_000;
 /// The most days of traces that are read. No more are kept.
 const DAYS: usize = 15;
 const DAY_MS: i64 = 24 * 3_600_000;
@@ -42,8 +45,10 @@ const UNITS: &str = "swarm-";
 
 /// What the reports ask of the app, from a thread of their own.
 pub trait About: Send + Sync {
-    /// Each deck of the library's, by its id, with its print; none while that cannot be said, and nothing is made then.
-    fn decks(&self) -> Option<Vec<(String, String)>>;
+    /// Each deck of the library's, by its id; none while that cannot be said, and nothing is made then.
+    fn decks(&self) -> Option<Vec<String>>;
+    /// A deck's print as it is now; empty where that is not known.
+    fn print(&self, deck: &str) -> String;
     /// This device's name.
     fn device(&self) -> String;
     /// The latest morning there was at `now`: when a campaign that goes on has its day told.
@@ -57,9 +62,6 @@ struct Shared {
     about: Arc<dyn About>,
     /// One look at a time.
     turn: Mutex<()>,
-    /// A run ended since the last look.
-    ended: Mutex<bool>,
-    bell: Condvar,
     begun: AtomicBool,
     /// What was last said to be wrong, so that it is said once.
     said: Mutex<String>,
@@ -110,38 +112,41 @@ impl Nights {
             crews,
             about,
             turn: Mutex::default(),
-            ended: Mutex::default(),
-            bell: Condvar::new(),
             begun: AtomicBool::new(false),
             said: Mutex::default(),
         }))
     }
 
-    /// From now on a report is made at every end, and once a morning, while Ai is on. Once a run of the app.
-    pub fn start(&self) {
+    /// From now on a report is made at every end, and once a morning, while Ai is on, looked for `every` so long. Once a run of the app.
+    ///
+    /// **What ended is seen, and nobody has to say it**: a run ends in a dozen ways, and one that forgot to say so would have no report.
+    pub fn start(&self, every: Duration) {
         if self.0.begun.swap(true, Ordering::SeqCst) {
             return;
         }
         let shared = Arc::downgrade(&self.0);
         let looks = thread::Builder::new().name("neue-nights".into()).spawn(move || {
-            let mut last = i64::MIN;
+            let (mut last, mut failed) = (None, None);
+            let (mut rested, mut logs) = (HashSet::new(), HashMap::new());
             while let Some(shared) = shared.upgrade() {
                 let nights = Self(shared);
-                let now = nights.now();
-                // As the app opens, once something ended, and at a morning: nothing is read for the minutes between.
-                let ended = std::mem::take(&mut *held(&nights.0.ended));
-                let due = ended || last == i64::MIN || last < nights.0.about.morning(now);
-                if due && nights.0.crews.desk().0.prefs().enabled {
-                    nights.looks();
-                    last = now;
+                if nights.0.crews.desk().0.prefs().enabled {
+                    let now = nights.now();
+                    let rests = nights.at_rest(&mut logs);
+                    let ended = !rests.is_subset(&rested);
+                    let again = failed.is_some_and(|at: i64| now.saturating_sub(at) >= AGAIN_MS);
+                    // As the app opens, once something ended, and at a morning: nothing is read for the time between.
+                    if ended || again || last.is_none_or(|last| last < nights.0.about.morning(now)) {
+                        if ended {
+                            thread::sleep(every.min(SETTLES));
+                        }
+                        failed = (!nights.looks()).then_some(now);
+                        last = Some(now);
+                        rested = rests;
+                    }
                 }
-                let bell = held(&nights.0.ended);
-                let waits = nights.0.bell.wait_timeout_while(bell, AGAIN, |ended| !*ended);
-                let rang = *waits.unwrap_or_else(PoisonError::into_inner).0;
                 drop(nights);
-                if rang {
-                    thread::sleep(SETTLES);
-                }
+                thread::sleep(every);
             }
         });
         if let Err(why) = looks {
@@ -149,10 +154,24 @@ impl Nights {
         }
     }
 
-    /// A run ended, was paused or was taken up: there may be a report to make.
-    pub fn ended(&self) {
-        *held(&self.0.ended) = true;
-        self.0.bell.notify_all();
+    /// What rests now of what this device started: each run under a profile that does not go on, and each campaign that is paused or stopped, by
+    /// how far it had come. `logs` has the campaigns' as they were last read, by the size of the file.
+    fn at_rest(&self, logs: &mut HashMap<String, (u64, Option<String>)>) -> HashSet<String> {
+        let crews = &self.0.crews;
+        let files = &**crews.desk().1;
+        let mut rests: HashSet<String> = crews.at_rest().into_iter().collect();
+        for id in files.list(swarm_paths::ROOT) {
+            let path = swarm_paths::log(&id);
+            let Some(size) = files.size(&path) else { continue };
+            if logs.get(&id).is_none_or(|(was, _)| *was != size) {
+                let log = campaign_log::read(files.read(&path).as_deref());
+                let runs = campaign_log::fold(&log, &|_| String::new()).state == campaign::RUNNING;
+                let last = log.last().filter(|_| !runs).map(|e| format!("{id}/{}", e.n));
+                logs.insert(id.clone(), (size, last));
+            }
+            rests.extend(logs.get(&id).and_then(|(_, last)| last.clone()));
+        }
+        rests
     }
 
     fn now(&self) -> i64 {
@@ -163,8 +182,8 @@ impl Nights {
         self.0.crews.desk().0.event(words);
     }
 
-    /// [`Self::look`], and what was wrong with it said once in the log.
-    fn looks(&self) {
+    /// [`Self::look`], and what was wrong with it said once in the log. Whether nothing was.
+    fn looks(&self) -> bool {
         let wrong = match self.look() {
             Ok(made) => {
                 if !made.is_empty() {
@@ -180,6 +199,7 @@ impl Nights {
             self.event(&format!("nights: no report was made: {wrong}"));
         }
         *said = wrong;
+        said.is_empty()
     }
 
     /// Every report that is due made, and those that had their time taken away: what was made.
@@ -205,14 +225,14 @@ impl Nights {
             own = own.paid();
             keep(files, &own)?;
         }
-        let there = |deck: &str| deck.is_empty() || decks.iter().any(|(id, _)| id == deck);
+        let there = |deck: &str| deck.is_empty() || decks.iter().any(|id| id == deck);
         let gone: Vec<String> = own.decks.0.iter().map(|(deck, _)| deck.clone()).filter(|deck| !there(deck)).collect();
         if !gone.is_empty() {
             own = gone.iter().fold(own, |own, deck| own.without(deck));
             keep(files, &own)?;
         }
         own = forget_old(files, own, now)?;
-        let mut all = self.gathered(decks.clone());
+        let mut all = self.gathered(&decks);
         let morning = self.0.about.morning(now);
         let due: Vec<(String, i64)> =
             taking::due(&all, &own, morning).into_iter().filter(|(deck, _)| there(deck)).collect();
@@ -239,10 +259,10 @@ impl Nights {
     /// Every record as it stands now, but for the traces: what a page asks what a report says of ([`taking::now`]). It reads many files.
     #[must_use]
     pub fn records(&self) -> Records {
-        self.gathered(self.0.about.decks().unwrap_or_default())
+        self.gathered(&self.0.about.decks().unwrap_or_default())
     }
 
-    fn gathered(&self, prints: Vec<(String, String)>) -> Records {
+    fn gathered(&self, decks: &[String]) -> Records {
         let files = &**self.0.crews.desk().1;
         let mut folders = files.list(crew_log::FOLDER);
         folders.retain(|name| !name.starts_with(UNITS));
@@ -251,7 +271,7 @@ impl Nights {
             let names = files.list(folder);
             let there = |deck: &str| names.iter().any(|name| path(deck) == format!("{folder}/{name}"));
             // What belongs to no deck, and each deck of the library's; a file of a deck that is gone is nobody's.
-            std::iter::once(String::new()).chain(prints.iter().map(|(id, _)| id.clone())).filter(|d| there(d)).collect()
+            std::iter::once(String::new()).chain(decks.iter().cloned()).filter(|d| there(d)).collect()
         };
         let trays = of_deck(tray::FOLDER, &tray::path).into_iter().map(|deck| {
             let read = as_it_is(files, &tray::path(&deck), tray::Tray::of(&deck), tray::read);
@@ -265,15 +285,39 @@ impl Nights {
             let read = as_it_is(files, &goal::path(&deck), goal::GoalBook::new(&deck), goal::read);
             (deck, read)
         });
-        Records {
+        let mut all = Records {
             trays: trays.collect(),
             proposals: books.collect(),
             goals: goals.collect(),
             crews: folders.iter().filter_map(|folder| self.crew(files, folder)).collect(),
             campaigns: files.list(swarm_paths::ROOT).iter().filter_map(|id| campaign_of(files, id)).collect(),
             traces: None,
-            prints,
-        }
+            prints: Vec::new(),
+        };
+        // Of those alone that something is told of: each is a deck read whole.
+        let about = all.decks().into_iter().filter(|deck| decks.contains(deck));
+        all.prints = about.map(|deck| (deck.clone(), self.0.about.print(&deck))).collect();
+        all
+    }
+
+    /// The reports there are and all that a page of them asks. It reads many files, and never on the window's thread. `decks` has every deck of the library's;
+    /// none where that cannot be said.
+    #[must_use]
+    pub fn read(&self) -> Option<Read> {
+        let _turn = held(&self.0.turn);
+        let files = &**self.0.crews.desk().1;
+        let decks = self.0.about.decks()?;
+        let (reports, unread) = reports(files, &decks);
+        // Where nothing was ever told there is nothing to ask what stands of.
+        let records = if reports.is_empty() { Records::default() } else { self.gathered(&decks) };
+        Some(Read {
+            reports,
+            unread,
+            own: as_it_is(files, own::PATH, Own::default(), own::read),
+            seen: as_it_is(files, own::SEEN, Seen::default(), Seen::read),
+            records,
+            here: self.0.crews.schedules().this_desk().unwrap_or_default(),
+        })
     }
 
     /// The crews of the conversation whose folder is `folder`; none where it holds none.
