@@ -449,3 +449,46 @@ of `swarm.rs` and `sleep.rs`. Every place in `crews/`, `sleep/` and `swarm/` tha
     its clock moves it a second at a time (`pass`), and `sleeps` is the lid.
   - A budget by the day asks `IsoDate.counts` (`prep_plan::counts`), never whether two days are the same.
   - Whatever waits until a moment of the wall clock asks too whether that moment is further off than it was ever put.
+
+# 129, the morning report (from 30 December; `docs/harness/EARLY.md`)
+
+**Its form alone stands**; nothing makes, writes or shows a report yet. On the question tray's tree (`bf28306bb3`). `neue-core/src/ai/report/night/`:
+
+- `report`: what is kept, `ai/nights/<deck>/<id>.json`. One file an end, written once by the device whose night it was and never changed; the id is
+  made of the moment, the device and the deck. `read` refuses one that is not where its own words put it.
+- `taking`: made out of `Records`: the crews' logs and `wrote.json`, the campaigns' logs and journals, the deck's tray, the traces. No model is asked.
+- `own`: what this device alone remembers, `ai/run/nights.json` (no sync, no backup): how far each record was told, what it wrote (path and
+  print), what the person was shown.
+- `telling`: any number of reports as one page (kai sees one in the morning, however many ends the night had, on however many devices), its counts, its words,
+  and what opens each line.
+
+**Decided**
+- **Not in `ai/reports/`.** Fine Tuning's reports are there, and both apps take every `.json` under it for one: a night there would be held back from every sync as a
+  file that does not read, and would stand in the Library as a deck's report. `ai/nights/` syncs as any file (the newer), is backed up, and goes with its deck.
+- **A record is told by its number and not by the clock**, so what is written in the same moment as a report, or after the clock went back, is told once. Questions
+  and traces have no number and go by the time.
+- **Whose words**: the only words of others are names (an entry's or chapter's title, a part of the person's, a question), kept apart from the app's
+  and shown quoted. What was written after reading outside has none. A crew's own account of itself, its tasks' reasons and a provider's error are not taken; the log
+  they stand in is what the line opens.
+- **"Proven"** is said of an entry whose run stands on it as it reads now, on this version of the deck, and of nothing else. A part Ai ticked is not left, and is not said to be done.
+- **Not known is never nothing**: a record that does not read names the parts it hides, and there a count is "at least" or "not known".
+- **What no record keeps**: a siding plan, groups, webs, settings that a crew changed leave nothing to undo (`ReviewTargets::NONE_YET`). They are counted out of the traces and
+  said to be so, by the tool. They get lines of their own once asking before a siding plan is changed (kai's third answer) keeps one.
+- **Undo** stands beside a line only where this device wrote that very file; the store then undoes by its own rule and shows its own words. From a phone it goes as the signed letter
+  there is already.
+- A crew that worked for several decks is told once, with its cost, under the empty deck; what it wrote is under each. A campaign's unit crews are told by the campaign alone.
+
+**What it wants of 127** (`taking::Records::aims`, `report::Aim`; none until then, and the page says that no goal is kept)
+- for a deck at a moment: each goal's id and the person's words; how much proves it done, of how much, counted by code; what of that was there at the last report;
+- why one was dropped, in words that say whose they are, with the record behind it; which one is next;
+- a number on each change to it, so that it too is told by number and not by the clock.
+
+**Not there yet, and where it goes**: whether Ai plays better (131), new and stopped rules (132), *you were wrong about* (no store keeps evidence against the person's word yet; the
+tray's `against` is the nearest), what works differently now (133). Each is a new `part` of a line: a version that does not know one counts it and says so.
+
+**Next, once critic A has read this**: making it at every end (the crew's, a campaign's pause and stop, the app opened after one cut off), then the page on desk and phone, then Claude's
+reading of it, then kai's fourth answer.
+
+**Tried**: `neue-core --test nights` (16), 30 planted mistakes, all noticed; `neue-core --test ai_tools --test questions`, `neue-pages --lib sync::` with two devices' nights
+(`sync/tests/nights.rs`), `neue-store --test homes`, `neue-lanes --test coverage --test stale --test rest_law`, `cargo xtask stores`, clippy over neue-core, neue-lanes and neue-pages.
+**Not run**: the whole of parity. The lane `ai-words` differs, by a deck's folders and what is forgotten, as it does already by the tray's; it is written with the last commit.
