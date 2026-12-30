@@ -525,7 +525,7 @@ question). *Taint means Keep* stands as it is until this is joined.
 - **Each entry alone**; the proven of a write go in and the rest of it is the one question. **What takes anything out or another's place** is a question whole.
 - **Judged again as it goes in** (its content, and that its place has not changed); at most 20 a deck in a run; **a no holds for the content**, by the check too.
 - **A line** (`ai/playbook/own_line.rs`): the app's own title, steps and board, read back to be the same, every other field empty (sources, against and its id too), and
-  followed here again. An effect no test has looked at is trusted as everywhere, and the check's note names it; one that spends a card or uses an effect the line does not
+  followed here again. An effect no test has looked at, one that spends a card or uses an effect the line does not
   name is a question. Only first or second, never *either*, as one of them alone is run.
 - **The way in** (`neue-pages/src/tray/writes.rs`, on the window's tick as the reviews change): a guide's proven entries become a write of their own, kept with "The app
   proved it: …", their ledger records made on the deck as it is; the rest is one question (`crew-write`), whose yes is the person's Keep and whose no takes it
@@ -539,7 +539,7 @@ question). *Taint means Keep* stands as it is until this is joined.
 - To come: the app's own form told to Ai as it writes, and a taking back in the review remembered after that review is cleared.
 - **Never by itself**: a conversation or task this desk does not know (`Unwatched`), a source that was not written down, a later write to the same place that waits, the
   profile's own Hold, Heavy Swarm's drafts (its two advisors stay).
-- **Undo** is missing for what is kept: `Reviews::undo` takes a waiting write only. It takes one kept by the check too, as long as what it wrote stands.
+- **Undo** (`Reviews::undo`) takes back what the check kept too, as long as what it wrote stands.
 - **It is said**: "the app proved it: …" with its proofs under the write, apart from the person's own Keep; the report counts them.
 - **The rest**: one question a write (kind `crew-write`, `of` its conversation and number, `key` its content), the words whole, where they are from, and before and
   after. Yes keeps it. **No undoes it**, for which `Kind` gets a row of its own; a write is one question and not one for each entry. More than thirty wait in the review as today.
