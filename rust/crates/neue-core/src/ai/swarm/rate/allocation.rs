@@ -9,6 +9,7 @@ use std::collections::HashMap;
 use super::competency::Rating;
 use super::parts::{DECISIONS, FIELD, GUIDE, LINES, MATCHUP, PLAN, Part, RULINGS, SIDING};
 use crate::ai::first_max;
+use crate::ai::swarm::keep::unit_job;
 use crate::kotlin;
 use crate::kotlinx_class;
 
@@ -81,10 +82,10 @@ pub fn measuring(part_kind: &str) -> Option<&'static str> {
 #[must_use]
 pub fn writing(part_kind: &str) -> Option<&'static str> {
     match part_kind {
-        PLAN => Some("study-plan"),
-        GUIDE => Some("chapter"),
+        PLAN => Some(unit_job::STUDY_PLAN),
+        GUIDE => Some(unit_job::CHAPTER),
         LINES | RULINGS => Some("study-line"),
-        DECISIONS => Some("study-decision"),
+        DECISIONS => Some(unit_job::STUDY_DECISION),
         FIELD => Some("opponent-read"),
         MATCHUP | SIDING => Some("matchup-study"),
         _ => None,

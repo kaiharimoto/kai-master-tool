@@ -11,6 +11,13 @@ use crate::kotlin;
 use crate::model::card::CardId;
 use crate::model::deck::Deck;
 
+/// The kind of a unit that studies the game plan.
+pub const STUDY_PLAN: &str = "study-plan";
+/// The kind of a unit that studies a decision.
+pub const STUDY_DECISION: &str = "study-decision";
+/// The kind of a unit that writes a chapter of the guide.
+pub const CHAPTER: &str = "chapter";
+
 /// `UnitJob.words(kind, against)`: the job of a unit of `kind`, "" for one begun by hand, about the deck called `against`.
 #[must_use]
 pub fn words(kind: &str, against: &str) -> String {
@@ -21,6 +28,11 @@ pub fn words(kind: &str, against: &str) -> String {
         "matchup-study" => format!(
             "Study the matchup against {them}: how to win it going first and second, and what to side (a matchup-study unit)."
         ),
+        STUDY_PLAN => "Study the deck's game plan: how it wins, each principle resting on entries that are proven (a study-plan \
+                       unit)."
+            .to_string(),
+        STUDY_DECISION => "Study a decision the deck comes to in its own games, and what to choose there (a study-decision unit)."
+            .to_string(),
         SEMINAR_READ => {
             "Read a part of the owner's seminar and write down what it teaches, each entry quoting it (a seminar-read unit)."
                 .to_string()
