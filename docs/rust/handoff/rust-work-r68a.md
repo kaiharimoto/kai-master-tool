@@ -588,6 +588,9 @@ Begun again from 78dc1dadc1. Nothing new is stored; Rust alone.
   lapsed, dropped) to `AtDesk::questions`. The claim is quoted; that whoever asks had read outside is said. What Claude asked itself (the
   tray's asker `claude`, `tools/questions.rs`) is told only when it is answered. What came by a sync is told nobody, and is in
   `desk_decisions` (kind `question`), which reads the trays. Claude reads kai's own words with `held_questions`, and answers nothing.
+  Critic A's yes at 089e8d7948, and its shoulds after it: the lines come in the order of the presses (one queue in `Center`), a yes that could
+  not be carried out or undone is told, and `desk_decisions` and a no's line say that nothing checks Claude's calls against an answer.
+  Later: an answer a sync brings to a question open here, told in one line (most of kai's may come from the phone).
   Not held by the 30-day law: a deed Claude makes with another tool after kai's no to it. No kind of deed exists yet; the first one's owner
   can ask the tray by its key. `ai-words` differs by 126's own commits, and is r67c's to write.
 - **The rules** (`operator/campaign_seat.rs`): whose a line of a campaign's log is, by its words; what the 30-day law holds of it. Claude's
