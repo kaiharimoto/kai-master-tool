@@ -2,6 +2,9 @@
 //! the person's Python, so every end it can come to is made to happen.
 #![cfg(unix)]
 
+#[path = "../../neue-sound/tests/common/quick.rs"]
+mod quick;
+
 use std::cell::RefCell;
 use std::fs;
 use std::io::ErrorKind;
@@ -18,6 +21,7 @@ use neue_core::duel::mapper::train::trainer::{Found, Trainer};
 use neue_core::duel::mapper::train::trainer_link::{TrainConfig, TrainEvent};
 use neue_core::kotlinx;
 use neue_prior::{Desk, files};
+use quick::quick;
 use tempfile::TempDir;
 
 /// A Python that is a script: what it does for each thing it is asked.
@@ -180,6 +184,11 @@ echo '{"event":"done","checkpoint":"c.pt","finished":false,"stopped":true}'"#;
 
 #[test]
 fn a_round_asked_to_stop_is_paused_by_its_file_within_a_second() {
+    quick(Duration::from_secs(1), paused);
+}
+
+/// How long the whole round took.
+fn paused() -> Duration {
     let desk = Desk::default();
     let made = Made::new(PAUSES);
     let begun = Instant::now();
@@ -188,8 +197,9 @@ fn a_round_asked_to_stop_is_paused_by_its_file_within_a_second() {
     let (last, _) = made.train(&desk, false, &stop);
     let Some(TrainEvent::Done(done)) = &last else { panic!("{last:?}") };
     assert!(done.stopped && !done.finished);
-    assert!(begun.elapsed() < Duration::from_secs(1), "{:?}", begun.elapsed());
+    let took = begun.elapsed();
     assert!(!lives(&made.read("id")));
+    took
 }
 
 #[test]

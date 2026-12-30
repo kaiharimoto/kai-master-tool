@@ -22,6 +22,7 @@ use neue_core::ai::agent_loop::{
 };
 use neue_core::ai::chat::{self, Activity, AiSession, ChatTurn, Part, Reasoning, Role, ToolResult, Usage};
 use neue_core::ai::cli::{self, CliWeb};
+use neue_core::ai::course::study_chunks::{self, RetryKind};
 use neue_core::ai::crew::crew_log::ROOT;
 use neue_core::ai::crew::{study_claims, taint};
 use neue_core::ai::providers::providers::{self, ConnectKind};
@@ -176,6 +177,7 @@ struct Shared {
 }
 
 /// What was heard of a run so far: enough to settle it at any moment.
+#[allow(clippy::struct_excessive_bools)] // Each is asked alone.
 struct Heard {
     session: AiSession,
     told: VecDeque<Told>,
@@ -187,6 +189,8 @@ struct Heard {
     ran: Vec<ToolResult>,
     running: Option<String>,
     problem: Option<Problem>,
+    /// What went wrong passes by itself, as a study judges it.
+    passes: bool,
     out_of_steps: bool,
     over: bool,
     trace: Option<Tracing>,
@@ -342,6 +346,7 @@ impl Heard {
             out_of_steps: self.out_of_steps,
             stopped,
             failed: self.problem.is_some(),
+            passes: self.passes,
             waits: false,
         })
     }
@@ -356,6 +361,7 @@ impl Heard {
             ran: Vec::new(),
             running: None,
             problem: None,
+            passes: false,
             out_of_steps: false,
             over: false,
             trace: None,
@@ -492,7 +498,8 @@ impl Shared {
                     heard.out_of_steps = *out_of_steps;
                     this.commit(heard);
                 }
-                AgentEvent::Failed { message, auth, .. } => {
+                AgentEvent::Failed { message, auth, retryable } => {
+                    heard.passes = study_chunks::kind(message, *auth, *retryable) == RetryKind::Wait;
                     // A model that cannot see, sent a picture, says so in its own words: said plainly.
                     let shown = heard.session.turns.iter().any(|t| !t.images().is_empty()) && sight::refused(message);
                     let message = if shown { sight::REFUSED.to_string() } else { message.clone() };

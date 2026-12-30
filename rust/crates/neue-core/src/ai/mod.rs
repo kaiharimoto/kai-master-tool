@@ -78,6 +78,7 @@ pub mod schedule_tools;
 pub mod seminar;
 pub mod seminar_tools;
 pub mod shootout_tools;
+pub mod siding_judge;
 pub mod skills;
 pub mod style;
 pub mod swarm;

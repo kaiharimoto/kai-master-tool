@@ -165,7 +165,7 @@ impl Outside {
 
     /// Whether it is there to be opened. One that was deleted is again, when it comes from another device or a backup.
     pub(super) fn is_kept(&self, conversation: &str) -> bool {
-        self.files.size(&format!("{SESSIONS}/{}.json", ai_memory::safe_id(conversation))).is_some()
+        !self.files.is_none(&format!("{SESSIONS}/{}.json", ai_memory::safe_id(conversation)))
     }
 
     /// Whether it was deleted in this run of the app, and has not come back.
@@ -200,7 +200,9 @@ impl Outside {
         all.extend(self.files.list(SESSIONS).iter().filter_map(|name| name.strip_suffix(".json")).map(str::to_string));
         all.extend(held(&self.here).iter().cloned());
         all.extend(held(&self.unwritten).keys().cloned());
-        all.iter().for_each(|conversation| self.is_over(conversation));
+        for conversation in &all {
+            self.is_over(conversation);
+        }
         self.files.remove_folder(SESSIONS);
     }
 

@@ -26,6 +26,8 @@ import day
 HERE = day.HERE
 # The monsters of the scene's deck, by passcode.
 MONSTERS = range(900000001, 900000014)
+# Those with ATK: the first has 0, and an attack by it comes to nothing that could be applied.
+ATTACKERS = MONSTERS[1:]
 SIZES = {"upright": ((1080, 2201), "2.625"), "lying": ((1080, 2201), "2.625"), "tablet": ((2560, 1600), "2.0")}
 FORMS = {"upright": "phone upright", "lying": "phone lying down", "tablet": "tablet"}
 PHASES = ("DRAW", "STANDBY", "MAIN1", "BATTLE", "MAIN2", "END")
@@ -263,6 +265,14 @@ class Duel:
         phone.wait(1)
 
     def deals(self):
+        """Dealt again where the hand has nothing to attack with, which one in a hundred has."""
+        for _ in range(5):
+            said = self.deals_once()
+            if any(code in ATTACKERS for code, _ in self.hand().values()):
+                return said
+        raise day.Gone("no hand of five had a monster to attack with")
+
+    def deals_once(self):
         self.tap("duel:bar:new")
         self.tap("duel:setup:deal", 4)
         for _ in range(8):
@@ -285,12 +295,20 @@ class Duel:
             now = [a["phase"] for a in actions[turns[-1] if turns else 0:] if a["t"] == "phase"]
             if now and now[-1] == phase:
                 return
-            self.tap("duel:phase:next" if "duel:phase:next" in self.boxes() else f"duel:phase:{PHASES.index(phase)}")
+            boxes, named = self.boxes(), f"duel:phase:{PHASES.index(phase)}"
+            if "duel:phase:next" in boxes:
+                self.tap("duel:phase:next")
+            elif named in boxes:
+                self.tap(named)
+            else:
+                # A phone lying down with no room for the phase next: every phase is in the menu of the one it is.
+                self.tap("duel:phase:now")
+                self.tap(f"menu:duelphase:phase:{PHASES.index(phase)}")
         raise day.Gone(f"{phase} is not come to")
 
     def summons(self):
         self.to_phase("MAIN1")
-        uid, (_, at) = next((uid, card) for uid, card in self.hand().items() if card[0] in MONSTERS)
+        uid, (_, at) = next((uid, card) for uid, card in self.hand().items() if card[0] in ATTACKERS)
         to = middle(self.phone.named("duel:zone:0:m3"))
         self.pressed("a card dropped", lambda: self.phone.drags(*at, *to, then=lambda: self.phone.picture("02-carried")), 1.5)
         self.monster = uid

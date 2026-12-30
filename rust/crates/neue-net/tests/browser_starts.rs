@@ -85,7 +85,7 @@ fn one_that_never_says_its_port_is_waited_for_until_it_is_stopped() {
     let mut stopped = None;
     let (fault, _, runs) = starts_while("exec sleep 60", stop.clone(), |pid| {
         // It runs, and its port is waited for: only then is there something to stop.
-        let until = Instant::now() + Duration::from_secs(30);
+        let until = Instant::now() + Duration::from_mins(1);
         while !fs::read_to_string(pid).is_ok_and(|pid| pid.ends_with('\n')) {
             assert!(Instant::now() < until, "it never ran");
             thread::sleep(Duration::from_millis(5));

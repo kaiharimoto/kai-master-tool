@@ -474,14 +474,7 @@ fn what_the_runs_used_is_read_by_connection_each_time_it_is_opened() {
     let used = |w: &mut Window, words: &str| {
         turn(w, SettingsTopic::Connections);
         turn(w, SettingsTopic::Runs);
-        for _ in 0..400 {
-            w.settled();
-            if w.mentions(words) {
-                return;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(5));
-        }
-        panic!("never {words}: {:?}", w.said());
+        w.until(words, |w| w.mentions(words));
     };
     used(&mut w, "Paper Lamp: \u{2248} $1.25 this week");
     assert!(w.says("Today: Nothing in the last 24 hours.") && w.mentions("1 run, 2 rounds"), "{:?}", w.said());

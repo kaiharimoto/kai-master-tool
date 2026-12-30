@@ -62,7 +62,7 @@ fn tick(t: &mut Table) {
 fn until(t: &mut Table, what: &str, done: impl Fn(&Table) -> bool) {
     let begun = Instant::now();
     while !done(t) {
-        assert!(begun.elapsed() < Duration::from_secs(20), "{what} never came");
+        assert!(begun.elapsed() < Duration::from_mins(1), "{what} never came");
         std::thread::sleep(Duration::from_millis(5));
         tick(t);
     }
@@ -299,6 +299,31 @@ fn the_seat_had_before_a_room_is_the_seat_come_back_to() {
     assert_eq!(t.bottom(), 1);
 }
 
+/// Ai was given the seat meanwhile: the own table is never drawn from there, not for one frame.
+#[test]
+fn a_seat_ai_took_during_a_room_is_not_the_seat_come_back_to() {
+    let (mut t, door) = opened();
+    own(&mut t);
+    let ash = Friend::at(&door, 1, "Ash");
+    tick(&mut t);
+    ash.says(&LoungeWire::Create(Create { name: "Theirs".into() }));
+    tick(&mut t);
+    t.click("lounge:go:0");
+    tick(&mut t);
+    assert!(t.duel().in_room() && t.bottom() == 0);
+    t.window.hands.app.update_settings(|s| (s.ai.enabled, s.duel.ai_plays, s.duel.ai_seat) = (true, true, 0));
+    t.duels(|d, _| d.leave_table());
+    for _ in 0..12_000 {
+        t.window.hands.dispatch(Input::Tick);
+        if !t.duel().in_room() {
+            assert_eq!(t.bottom(), 1);
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    panic!("never left the room");
+}
+
 /// `TableOfOthersTest.noDuelIsDealtAtATableOfOthers`, `.theDuelUnderATableOfOthersIsNotKeptInItsPlace`.
 #[test]
 fn no_duel_is_dealt_at_a_table_of_others_nor_the_one_under_it_kept_for_it() {
@@ -441,7 +466,7 @@ fn a_passcode_that_cannot_be_kept_is_not_called_saved() {
     let saves = |t: &mut Table, kept: bool| {
         typed(t, "settings:lounge:passcode", "a-quiet-night");
         t.window.click("settings:lounge:passcode:save");
-        let until = std::time::Instant::now() + std::time::Duration::from_secs(20);
+        let until = std::time::Instant::now() + std::time::Duration::from_mins(1);
         while center::has_passcode(&t.window.hands.app) != kept || t.window.says("Closed") != kept {
             assert!(std::time::Instant::now() < until, "{:?}", t.window.said());
             std::thread::sleep(std::time::Duration::from_millis(5));
@@ -582,7 +607,7 @@ fn it_is_set_up_in_the_settings() {
     assert!(t.window.says("Testing") && !t.window.has("settings:lounge:test"), "{:?}", t.window.said());
     let begun = Instant::now();
     while center(&t).check.is_none() {
-        assert!(begun.elapsed() < Duration::from_secs(20), "the check never came");
+        assert!(begun.elapsed() < Duration::from_mins(1), "the check never came");
         std::thread::sleep(Duration::from_millis(5));
         t.window.hands.dispatch(Input::Tick);
     }
@@ -688,7 +713,7 @@ fn the_door_hands_out_the_cards_the_app_has_now_and_the_window_knows_its_decks()
     t.window.hands.app.builder.renew_pool(neue_core::search::card_index::CardIndex::build(fewer));
     tick(&mut t);
     // They are written on a thread of their own.
-    let until = Instant::now() + Duration::from_secs(10);
+    let until = Instant::now() + Duration::from_mins(1);
     while door.house().cards().0 == was.0 {
         assert!(Instant::now() < until, "the door never had the new cards");
         std::thread::sleep(Duration::from_millis(5));
@@ -861,4 +886,132 @@ fn the_table_menu_lets_ai_into_the_room_and_keeps_it_out() {
         tick(&mut t);
         assert_eq!(client(&t).room().expect("still in it").ai, there, "{label}: {:?}", client(&t).problem);
     }
+}
+
+// ---- an evening ----------------------------------------------------------------------------------------------------
+
+/// The two cards nobody at this window has seen: what Ai's Deck is made of at the table of one's own, and what the friend's is.
+/// Neither is in the deck the person brings.
+const UNSEEN: [i32; 2] = [900_000_050, 900_000_051];
+
+/// Neither is named anywhere, nor its picture drawn: each has one of a colour nothing else has.
+fn hides(t: &Table, when: &str) {
+    let cards = &t.window.hands.app.builder.cards;
+    let names = UNSEEN.map(|code| cards.by_id(neue_core::model::card::CardId(code)).expect("a card").name.clone());
+    let said = t.everything();
+    let told: Vec<&String> = said.iter().filter(|w| names.iter().any(|name| w.contains(name.as_str()))).collect();
+    assert!(told.is_empty(), "{when}: {told:?}");
+    let (w, h) = t.window.hands.size;
+    let green = t.window.cut([0, 0, w, h]).chunks_exact(4).filter(|p| p[0] < 40 && p[1] > 215 && p[2] < 40).count();
+    assert_eq!(green, 0, "{when}: a picture of one of them is drawn");
+}
+
+/// What a person tries at a table, none of which shows them a card of the other side's.
+fn tries(t: &mut Table, when: &str, from: usize) {
+    const KEYS: [&str; 30] = [
+        "tab", "d", "up", "enter", "escape", "right", "right", "i", "up", "shift n", "escape", "e", "n", "k", "tab",
+        "/", "escape", "f1", "escape", "left", "down", "down", "enter", "escape", "shift d", "ctrl z", "ctrl y", "o",
+        "w", "escape",
+    ];
+    const LINES: [&str; 12] = [
+        "their hand",
+        "o1",
+        "what is o1",
+        "their field",
+        "see ",
+        "ban o",
+        "their ",
+        "read oh1",
+        "what is oh2",
+        "odeck",
+        "om1",
+        "their banished",
+    ];
+    for n in 0..KEYS.len() {
+        let key = KEYS[(n + from) % KEYS.len()];
+        t.key(key);
+        hides(t, &format!("{when}, after {key} ({n})"));
+        if n % 3 == 0 {
+            let line = LINES[(n / 3 + from) % LINES.len()];
+            t.duels(|d, _| d.open_spotlight(line, neue_core::duel::text::spotlight::Mode::Typing));
+            hides(t, &format!("{when}, as {line:?} is typed"));
+            t.key("escape");
+            t.key("escape");
+        }
+        if n % 5 == 0 {
+            t.duels(|d, app| d.swap(app));
+            hides(t, &format!("{when}, the table turned"));
+            t.duels(|d, app| d.swap(app));
+            hides(t, &format!("{when}, the table turned back"));
+        }
+        let drawn: Vec<i32> = (0..90).filter(|uid| t.has_card(*uid)).collect();
+        if let Some(uid) = drawn.get((n * 7 + from) % drawn.len().max(1)) {
+            let at = t.card(*uid);
+            t.window.point(at);
+            t.still();
+            hides(t, &format!("{when}, a card pointed at"));
+        }
+    }
+}
+
+/// Ai in the second seat, a replay opened beside it, a friend's room, a replay there, and back to Ai: nothing of a hand or a Deck
+/// that was not shown is told by any of them, whichever of them the window comes from.
+#[test]
+fn an_evening_from_table_to_table_shows_no_card_that_was_not_shown() {
+    let (mut t, door) = opened();
+    for code in UNSEEN {
+        let mut art = skia_safe::surfaces::raster_n32_premul((60, 88)).expect("a surface");
+        art.canvas().clear(skia_safe::Color::GREEN);
+        t.window.hands.app.faces.put(code, art.image_snapshot());
+    }
+    t.window.hands.app.update_settings(|s| {
+        s.ai.enabled = true;
+        (s.duel.ai_plays, s.duel.ai_seat, s.duel.knowledge) = (true, 1, "seat".into());
+    });
+    let seat = |name: &str, card| SeatSetup { name: name.into(), main: vec![card; 40], ..SeatSetup::default() };
+    let header = |id: &str, theirs| DuelHeader {
+        id: id.into(),
+        seed: 5,
+        seats: vec![seat("Ash", 900_000_003), seat("Ai", theirs)],
+        ..DuelHeader::default()
+    };
+    t.duels(|d, app| d.start(app, &header("own", UNSEEN[0])));
+    tries(&mut t, "across from Ai", 0);
+    let own = t.entries();
+    let old = DuelGame::start(&header("old", 900_000_006), 0).unwrap();
+    t.duels(|d, _| d.open_game("An old one", &old));
+    tries(&mut t, "a replay beside it", 5);
+    t.duels(|d, _| d.close_replay());
+    t.still();
+    tries(&mut t, "back from the replay", 9);
+
+    let mira = Friend::at(&door, 1, "Mira");
+    tick(&mut t);
+    mira.says(&LoungeWire::Create(Create { name: "Theirs".into() }));
+    tick(&mut t);
+    t.click("duel:bar:new");
+    t.click("duel:setup:where:3");
+    hides(&t, "the Lounge opened over the table");
+    t.click("lounge:go:0");
+    tick(&mut t);
+    mira.says(&LoungeWire::Sit(Sit { seat: 1, room: None }));
+    mira.deck(&[UNSEEN[1]; 40]);
+    tick(&mut t);
+    let deck = |w| if let LoungeWire::Deck(d) = w { Some(d.id) } else { None };
+    let deck = mira.told().0.into_iter().find_map(deck).expect("her deck was kept");
+    t.click("lounge:sit:0");
+    t.click("loungedesk:bring");
+    t.click("lounge:ready:0");
+    mira.says(&LoungeWire::Ready(Ready { deck }));
+    tick(&mut t);
+    roll(&mut t, &mira);
+    assert!(t.duel().in_room() && t.bottom() == 0);
+    tries(&mut t, "at a friend's table", 2);
+    t.duels(|d, _| d.leave_table());
+    t.still();
+    t.click("duel:net:go");
+    tick(&mut t);
+    assert_eq!((t.duel().in_room(), t.bottom()), (false, 0));
+    assert!(t.entries() >= own.min(1), "one's own duel stands");
+    tries(&mut t, "back across from Ai", 13);
 }

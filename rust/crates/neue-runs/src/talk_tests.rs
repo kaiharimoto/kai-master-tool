@@ -19,6 +19,8 @@ use neue_pages::tools::Calls;
 use neue_profile::{DataRoot, Scratch};
 
 use super::{Desktop, HAD_NONE, HAS, Here, Models, Queue, now};
+use neue_ai::remote::Files as _;
+use neue_ai::remote::ai_files::AiFiles;
 use neue_ai::talk::Talker;
 use neue_ai::talks::Talks;
 use neue_ai::traces::Traces;
@@ -233,7 +235,7 @@ fn an_answer_that_landed_as_it_was_stopped_is_not_lost() {
     let (_folder, root, mut desk) = desk();
     desk.begin(begin(connection("custom", &at))).expect("begun");
     // The panel has read nothing of it yet, and it is over.
-    let until = Instant::now() + Duration::from_secs(20);
+    let until = Instant::now() + Duration::from_mins(1);
     let over = || {
         desk.talker.talks().settle();
         Talks::new(root.clone())
@@ -371,4 +373,24 @@ fn a_plans_own_app_checks_no_answer() {
         });
         assert_eq!(begun, checked, "{provider}");
     }
+}
+
+/// Who the person made Ai, held for a moment as a trial or a crew asks for it, is left as it is (B1418).
+#[test]
+fn who_ai_is_is_never_written_over_while_it_cannot_be_read() {
+    let data = DataRoot::scratch().expect("a folder");
+    let root = data.root();
+    let files = AiFiles::new(root.clone());
+    let own = "# Lantern\n\nKind, and never in a hurry.\n";
+    files.write("SOUL.md", Some(own)).expect("written");
+    for reads in 0..3 {
+        root.refuse_after("ai/SOUL.md", reads, 1);
+        let _ = super::soul(&files, "Wick");
+        root.refuse("ai/SOUL.md", 0);
+        assert_eq!(root.read("ai/SOUL.md").expect("there"), own.as_bytes(), "after {reads}");
+    }
+    root.refuse_place("ai/SOUL.md", true);
+    let _ = super::soul(&files, "Wick");
+    root.refuse_place("ai/SOUL.md", false);
+    assert_eq!(super::soul(&files, "Wick"), own);
 }

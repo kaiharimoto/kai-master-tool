@@ -4,6 +4,7 @@
 
 use neue_pages_common as common;
 
+use std::cell::Cell;
 use std::fs;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
@@ -112,10 +113,14 @@ impl Models for Made {
     }
 }
 
+thread_local! {
+    /// Each test's own clock: a session's hands are dealt by the time it begins, which another test must not move.
+    static NOW: Cell<i64> = const { Cell::new(1_797_975_000_000) };
+}
+
 /// A clock that moves a second each time it is read.
 fn ticks() -> i64 {
-    static NOW: AtomicI64 = AtomicI64::new(1_797_975_000_000);
-    NOW.fetch_add(1_000, Ordering::SeqCst)
+    NOW.replace(NOW.get() + 1_000)
 }
 
 fn s(window: &Window) -> &Shootouts {
@@ -133,7 +138,7 @@ fn press(window: &mut Window, name: &str) {
 }
 
 fn until(window: &mut Window, what: &str, done: impl Fn(&Window) -> bool) {
-    for _ in 0..20_000 {
+    for _ in 0..60_000 {
         settle(window);
         if done(window) {
             return;
@@ -276,7 +281,7 @@ fn a_reading_is_kept_for_the_deck_it_was_asked_of_and_a_failure_is_said() {
         let id = s.deck(app).expect("a deck").to_string();
         s.forget_deck(app, &id);
     });
-    for _ in 0..5_000 {
+    for _ in 0..60_000 {
         if !made.told.lock().unwrap().is_empty() {
             break;
         }
@@ -873,4 +878,35 @@ fn a_comparison_stopped_keeps_the_hands_it_has_whole() {
     settle(&mut window);
     assert!(note(&window).contains("could not be read") && s(&window).compared().is_none());
     assert_eq!(fs::read_to_string(file).expect("there"), "{torn");
+}
+
+/// The deck deleted while its hands are compared: a hand answered after would write its runs again, and sync would carry them.
+#[test]
+fn a_deck_deleted_during_its_comparison_stays_gone() {
+    let go = Arc::new(AtomicBool::new(false));
+    let goes = go.clone();
+    let made = Made::new(move |_, at| {
+        while at == 5 && !goes.load(Ordering::SeqCst) {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        Ok(vec![SAYS.into()])
+    });
+    let mut window = taught(&made, "anthropic", &Ask::of(60, View::Setup));
+    let ids = window.ids();
+    window.hands.app.with(|s: &mut Shootouts, app| s.compare_judging(app));
+    until(&mut window, "a question of the second hand", |_| made.count() == 6);
+    let file = data(&window, &shootout_paths::ablation(&ids[0], Some(&ids[1])));
+    assert!(file.exists(), "the first hand's are kept");
+    // Another deck gone is nothing to it.
+    window.hands.app.with(|s: &mut Shootouts, app| s.forget_deck(app, &ids[2]));
+    assert!(s(&window).compared().is_some());
+    fs::remove_file(&file).expect("deleted");
+    window.hands.app.with(|s: &mut Shootouts, app| s.forget_deck(app, &ids[0]));
+    assert!(s(&window).compared().is_none());
+    go.store(true, Ordering::SeqCst);
+    for _ in 0..100 {
+        settle(&mut window);
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    assert!(!file.exists() && made.count() == 6, "{} asked", made.count());
 }

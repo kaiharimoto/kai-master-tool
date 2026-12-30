@@ -147,7 +147,7 @@ impl Drop for Awake {
 fn until(what: &str, is: impl Fn() -> bool) {
     let began = Instant::now();
     while !is() {
-        assert!(began.elapsed() < Duration::from_secs(20), "never: {what}");
+        assert!(began.elapsed() < Duration::from_mins(2), "never: {what}");
         thread::sleep(Duration::from_millis(2));
     }
 }

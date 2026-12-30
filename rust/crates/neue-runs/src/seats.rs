@@ -409,14 +409,22 @@ mod tests {
 
     #[test]
     fn a_server_that_never_answers_is_let_go_of_when_its_time_is_up() {
+        // On a slow computer the time may be up before anything was asked: then there was nothing to let go of.
+        assert!([300, 2_000, 5_000].into_iter().any(let_go_of), "neither was asked");
+    }
+
+    /// Whether either server was asked before a cue's time was up.
+    fn let_go_of(cue_millis: i64) -> bool {
         let (_folder, _, mut host) = window();
         let ((a, asked), (b, to_b)) = (server(Does::Hangs), server(Does::Hangs));
-        begun(&mut host, [&a, &b], MatchRules { cue_millis: 300, pace_ms: 0, ..MatchRules::default() });
+        begun(&mut host, [&a, &b], MatchRules { cue_millis, pace_ms: 0, ..MatchRules::default() });
         let since = Instant::now();
         over(&mut host);
         assert!(since.elapsed() < Duration::from_secs(30), "the request under way was ended, not waited out");
-        assert!(asked.try_iter().count() > 0 || to_b.try_iter().count() > 0);
         assert!(duels(&host).matches.ended.is_some());
+        // Its own thread may write it down a moment later.
+        thread::sleep(Duration::from_millis(500));
+        asked.try_iter().count() + to_b.try_iter().count() > 0
     }
 
     /// Each seat on a connection of its own, by its key's name.

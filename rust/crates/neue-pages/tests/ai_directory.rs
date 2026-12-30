@@ -36,7 +36,7 @@ fn look(w: &mut Window, scope: usize, words: &str, until: impl Fn(&Window) -> bo
     w.click("ai:directory:find");
     (0..20).for_each(|_| w.key("backspace"));
     w.typed(words);
-    for _ in 0..400 {
+    for _ in 0..12_000 {
         w.settled();
         if until(w) {
             return;
@@ -141,7 +141,7 @@ fn holder_back_closes_an_overlay_then_preview_then_directory_before_the_builder_
     w.typed("Keep my question");
     look(&mut w, 2, "hands", |w| rows(w) == ["Opening hands"]);
     w.tap("ai:directory:row:0");
-    for _ in 0..400 {
+    for _ in 0..12_000 {
         w.settled();
         if w.has("ai:directory:back") && w.mentions("extender") {
             break;

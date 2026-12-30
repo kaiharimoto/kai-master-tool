@@ -163,6 +163,14 @@ class DuelNetTest {
         assertTrue(Windows.opens(listOf(DuelAction.Answer(1, true), DuelAction.Draw(1)), Windows.ALWAYS))
     }
 
+    /** The dice and who goes first are no moves of the duel: whoever has every move wait is asked nothing before it begins. */
+    @Test
+    fun theOpeningWaitsForNobody() {
+        assertFalse(Windows.opens(listOf(DuelAction.OpeningRoll(0)), Windows.ALWAYS))
+        assertFalse(Windows.opens(listOf(DuelAction.GoFirst(0, first = true)), Windows.ALWAYS))
+        assertTrue(Windows.opens(listOf(DuelAction.GoFirst(0, first = true), DuelAction.Draw(0)), Windows.ALWAYS))
+    }
+
     /** Over a slow line a Pass answers only a window its player saw, and a link goes once when both resolve it. */
     @Test
     fun aMoveMadeForATableThatMovedOnIsNotMadeAtThisOne() {

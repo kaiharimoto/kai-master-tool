@@ -33,6 +33,7 @@ import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.flushStart
 import com.kaiharimoto.neue.kit.muClickable
 import com.kaiharimoto.neue.theme.NuGrid
+import com.kaiharimoto.neue.whileWanted
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -47,7 +48,7 @@ internal fun CompanionDeck(h: NeueHolders, match: MatchState, reader: CompanionC
     var attempt by remember { mutableStateOf(0) }
     val hidden = h.webs.library.deckIds
     val result by produceState<Result<List<DeckEntry>>?>(null, h.decksReload, hidden, attempt) {
-        value = runCatching {
+        value = whileWanted {
             h.deps.deckRepository.all().map { it.entry }.filterNot { it.id in hidden }.sortedByDescending { it.updatedAtEpochMs }
         }
     }

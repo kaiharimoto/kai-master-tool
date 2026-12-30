@@ -513,18 +513,3 @@ A batch is worth no more than a moment's work: its lines wait for its last flush
   Rust, 0 wrong. The two fleet plays (rkr and krk) were stopped at the pause, with 0 wrong in the rounds they had played.
   Not run: the whole suites, Android.
 - **Next**: reviewer A's word on B909; a long fleet play on this head; the line that came back once in `ai/MEMORY.md`; B908.
-
-## Mixed devices (28 December)
-
-- `two_years.py` has `--stays` (a device stays on the release before), `--clock 3:-1500` (a wrong clock, in minutes), `--stops n` (killed in
-  the middle of some syncs) and `--trace` (what each agreed and listed around every sync, for a round that went wrong).
-- **The line that came back in `ai/MEMORY.md`** is found: B901's row. It was taken out again so that the file was byte for byte as before the
-  line, and another device had seen the line and written in the file meanwhile. In 8,192 orders of that round it came back in no other case.
-- **A deck deleted on one device is back whole**, seen once with 1.3.7 beside: a second device edited it unseen of a first deletion; its edit
-  stands and is sent anew; a third, which had taken the first sending, deletes it, and does not know the second. Nothing is lost.
-- **B901 and Ai's notes**, for after the switch (the lead, 28 December): the ignored tests `a_line_put_back_is_there` (a loss, always) and
-  `a_line_taken_out_again_stays_out` in `sync_apart.rs`. The mend that was tried is `tests/b901-notes-nearest.patch` beside this note, Rust
-  alone: with it the first passes, and lines taken out come back in 57 of 1,200 busy plays instead of 16.
-- **Counts**, on 5dc23857d, 1.3.7 never updated, one clock 5 hours ahead or 25 behind, one device killed in some of its syncs (seeds 101 to
-  104): 1.3.7, 1.3.8 and Rust, 143 and 160 rounds; one 1.3.8 among two 1.3.7, 128 and 124. 555 rounds, 354 syncs killed, nothing lost; one
-  deck deleted twice while it was edited came back whole.

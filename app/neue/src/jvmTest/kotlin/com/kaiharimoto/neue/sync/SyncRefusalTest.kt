@@ -15,7 +15,6 @@ import com.kaiharimoto.mastertool.core.siding.DeckSiding
 import com.kaiharimoto.mastertool.core.siding.Matchup
 import com.kaiharimoto.mastertool.core.siding.SidingCodec
 import com.kaiharimoto.mastertool.core.sync.LocalItem
-import com.kaiharimoto.mastertool.core.sync.Sha256
 import com.kaiharimoto.mastertool.core.sync.Sync
 import com.kaiharimoto.mastertool.core.sync.SyncEngine
 import com.kaiharimoto.mastertool.core.sync.SyncException
@@ -160,38 +159,78 @@ class SyncRefusalTest {
     }
 
     /**
-     * B1281: decks go in the library some together, ahead of their turn. The sync ends before it, at a file that is missing from the place:
-     * what is here came from the other device all the same, and is no edit made here.
+     * Decks changed, made and deleted by one device at a time, over syncs of this one that end anywhere, in a folder of this computer: what
+     * was done last is what both have, and there is no copy, since nothing was edited twice unseen (B1239, B1281 and B1285 together).
      */
     @Test
-    fun aDeckThatIsHereAheadOfItsTurnAsASyncEndsCameFromElsewhere() = runBlocking {
-        for (deleted in listOf(false, true)) {
-            val store = object : SyncStore by Store() { override val near = true }
-            val here = Kept(holders(), store)
-            val path = SyncedDeck.path("ahead-$deleted")
-            val newer = Newer(store)
-            fun deck(name: String) = SyncedDeck(name, listOf(900000001)).bytes().decodeToString()
-            suspend fun decks() = here.h.deps.deckRepository.all().map { it.entry.name }
-            newer.put(path, deck("Moss"))
+    fun aSyncThatEndsAnywhereInAFolderHereKeepsTheLastWordAndMakesNoCopies() = runBlocking {
+        var early = 0
+        var ahead = 0
+        var undone = 0
+        for (seed in 0 until (System.getenv("NEUE_PLAYS")?.toInt() ?: 4)) {
+            val dice = kotlin.random.Random(seed)
+            var left = -1
+            val base = Store()
+            val cut = object : SyncStore by base {
+                override val near = true
+                fun there() { if (left == 0) throw SyncException("gone") else if (left > 0) left-- }
+                override suspend fun list(folder: String) = there().let { base.list(folder) }
+                override suspend fun read(name: String) = there().let { base.read(name) }
+                override suspend fun write(name: String, bytes: ByteArray) = there().let { base.write(name, bytes) }
+            }
+            val here = Kept(holders(), cut)
+            val newer = Newer(base)
+            val library = here.h.deps.deckRepository
+            val ids = listOf("a", "b", "c", "d", "e")
+            val last = ids.associateWith { "$it first" }.toMutableMap<String, String?>()
+            fun words(name: String) = SyncedDeck(name, listOf(900000001)).bytes().decodeToString()
+            suspend fun ours() = library.all().associate { it.entry.id to it.entry.name }
+            fun theirs() = newer.items.filterKeys { it.startsWith(SyncedDeck.FOLDER) }
+                .entries.associate { (path, held) -> SyncedDeck.idOf(path)!! to SyncedDeck.read(held.first)!!.name }
+            ids.forEach { newer.put(SyncedDeck.path(it), words("$it first")) }
             newer.sync()
             repeat(2) { here.sync(); newer.sync() }
-            val note = "- A note that is on its way, $deleted."
-            newer.put(path, deck("Fern"))
-            newer.put("ai/decks/ahead-$deleted.md", note)
-            newer.sync()
-            val missing = "${Sync.BLOBS}/${Sha256.hex(note.encodeToByteArray())}"
-            val bytes = assertNotNull(store.read(missing))
-            store.delete(missing)
-            assertTrue(runCatching { here.sync() }.isFailure)
-            assertEquals(listOf("Fern"), decks(), "in the library ahead of its turn")
-            store.write(missing, bytes)
-            if (deleted) newer.items -= path else newer.put(path, deck("Reed"))
-            newer.sync()
-            repeat(3) { here.sync(); newer.sync() }
-            assertEquals(if (deleted) emptyList() else listOf("Reed"), decks())
-            assertEquals(!deleted, newer.text(path) != null)
-            assertEquals(if (deleted) 0 else 1, newer.items.keys.count { it.startsWith(SyncedDeck.FOLDER) })
+            for (step in 0 until 12) {
+                val mine = dice.nextBoolean()
+                for (id in ids) {
+                    val held = (if (mine) ours() else theirs())[id]
+                    if (held != last[id] || dice.nextInt(3) == 0) continue
+                    val name = "$id $seed $step".takeIf { held == null || dice.nextInt(3) > 0 }
+                    last[id] = name
+                    when {
+                        mine && name == null -> library.delete(id)
+                        mine -> library.save(id, name!!, Deck(main = listOf(CardId(900000002 + step))), null)
+                        name == null -> newer.items -= SyncedDeck.path(id)
+                        else -> newer.put(SyncedDeck.path(id), words(name))
+                    }
+                }
+                repeat(2) { if (mine) here.sync() else newer.sync() }
+                if (!mine) repeat(dice.nextInt(3)) {
+                    val before = ours()
+                    val going = ids.firstOrNull { last[it] == null && it in before }?.takeIf { dice.nextInt(3) > 0 }
+                    left = if (going != null) -1 else dice.nextInt(14)
+                    val ended = runCatching { here.sync(ends = going?.let(SyncedDeck::path), done = dice.nextBoolean()) }.isFailure
+                    left = -1
+                    if (ended) early++
+                    if (ended && going != null) undone++
+                    val now = ours()
+                    if (ended && now != before) {
+                        ahead++
+                        // One that came, and was deleted here before the sync had come to an end.
+                        for (id in ids) if (last[id] != null && now[id] == last[id] && before[id] != last[id] && dice.nextBoolean()) {
+                            library.delete(id)
+                            last[id] = null
+                        }
+                    }
+                    if (dice.nextBoolean()) here.opens()
+                }
+                repeat(2) { here.sync(); newer.sync() }
+                val whole = last.filterValues { it != null }
+                assertEquals<Map<String, String?>>(whole, ours(), "seed $seed step $step: here")
+                assertEquals<Map<String, String?>>(whole, theirs(), "seed $seed step $step: there")
+            }
         }
+        assertTrue(early > 0 && ahead > 0 && undone > 0)
     }
 
     /**

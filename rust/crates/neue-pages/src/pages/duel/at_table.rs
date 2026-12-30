@@ -152,7 +152,8 @@ impl Duels {
         (self.ai_at_table(app) && prefs.ai_plays && two).then_some(prefs.ai_seat)
     }
 
-    /// `aiEngaged`: the seat Ai sits at, which is not the person's to look out of: it takes its turns, or is spoken to here.
+    /// `aiEngaged`, `aiSitsAt`: the seat Ai sits at, which is not the person's to look out of: it takes its turns, or is
+    /// spoken to here.
     pub(crate) fn ai_engaged(&self, app: &App) -> Option<i32> {
         let two = self.game.as_ref().is_some_and(|g| !g.state.solo);
         let sits = self.ai_at_table(app) && two && self.ai.session.is_some();
@@ -418,8 +419,10 @@ impl Duels {
         let tally = self.tally(app, viewer);
         let with = Told { seat: Some(seat), tally: tally.as_deref(), rulings: Some(&self.rulings), history: &[] };
         out.push(brief::describe(s, viewer, &pool, g.header.seed, &with)?);
-        let mine = usize::try_from(seat).ok().and_then(|i| g.header.seats.get(i)?.deck_id.clone());
-        if let Some(book) = mine.and_then(|id| learn::view(app, &id)).filter(|book| !book.entries.is_empty()) {
+        let mine = usize::try_from(seat).ok().and_then(|i| g.header.seats.get(i));
+        // What is disproved on this deck is never among them, whatever the setting says.
+        if let Some(book) = mine.and_then(|dealt| learn::table_view(app, dealt)).filter(|book| !book.entries.is_empty())
+        {
             let at = duel_position::of(s, seat, viewer, &pool, self.known_opponent(app, seat).as_deref());
             let of = |by: Option<&ByState<'_>>| duel_guide::playbook(&book, &at, duel_guide::PLAYBOOK_BUDGET, by);
             let learned =

@@ -138,7 +138,8 @@ object Windows {
     fun opens(actions: List<DuelAction>, setting: String): Boolean {
         if (setting == OFF) return false
         // An answer is no move at the table: with two players on [ALWAYS] each Pass asked the other one again, without end (B1258).
-        val table = actions.filterNot { it.social || it is DuelAction.Answer }
+        // Nor are the dice and who goes first: there is no duel yet to respond in, and whoever won the roll waited for the other.
+        val table = actions.filterNot { it.social || it is DuelAction.Answer || it is DuelAction.OpeningRoll || it is DuelAction.GoFirst }
         if (table.isEmpty()) return false
         if (setting == ALWAYS) return true
         val activation = table.any { it is DuelAction.ChainAdd }

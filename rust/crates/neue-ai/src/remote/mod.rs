@@ -49,6 +49,11 @@ pub trait Files: Send + Sync {
     /// How long a file is, asked before it is read.
     fn size(&self, path: &str) -> Option<u64>;
 
+    /// Whether there is surely no such file: one that is there and cannot be looked at now is not none (B1422).
+    fn is_none(&self, path: &str) -> bool {
+        self.size(path).is_none()
+    }
+
     /// When a file was last written; none where that is not known.
     fn changed(&self, _path: &str) -> Option<i64> {
         None
@@ -76,7 +81,7 @@ pub trait Files: Send + Sync {
 /// It is there, and was not read.
 pub fn kept(files: &dyn Files, path: &str) -> Result<Option<String>, String> {
     match files.read(path) {
-        None if files.size(path).is_some() => Err("What this app kept could not be read. Try again.".to_string()),
+        None if !files.is_none(path) => Err("What this app kept could not be read. Try again.".to_string()),
         read => Ok(read),
     }
 }

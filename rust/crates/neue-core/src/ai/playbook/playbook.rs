@@ -175,7 +175,8 @@ impl Confidence {
         }
     }
 
-    /// `Confidence.of(word)`: stated, for a word that is none.
+    /// `Confidence.of(word)`: the confidence it says; a word that is none of them claims nothing, so it is Ai's own inference
+    /// (B1398).
     #[must_use]
     pub fn of(word: Option<&str>) -> Self {
         let wanted = word.map(kotlin::trim);
@@ -183,7 +184,7 @@ impl Confidence {
         found
             .into_iter()
             .find(|c| wanted.is_some_and(|w| kotlin::equals_ignore_case(c.word(), w)))
-            .unwrap_or(Self::Stated)
+            .unwrap_or(Self::Inferred)
     }
 }
 

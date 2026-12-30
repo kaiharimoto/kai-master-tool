@@ -30,7 +30,7 @@ pub(super) struct Ended {
 }
 
 impl Ended {
-    /// At its own table it says no more there than the log writes of its words.
+    /// At its own table it says no more there than the log writes of its words (`firstLineOf`).
     pub(super) fn of(app: &mut App, session: Option<&AiSession>, problem: Option<&str>) -> Self {
         let said = session.and_then(|s| {
             let words = answer(s)?;

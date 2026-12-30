@@ -76,6 +76,11 @@ impl Schedules {
         core::read_confirmed(self.files.read(CONFIRMED_PATH).as_deref())
     }
 
+    /// The yeses, to be written again: what was read, and not what a second look would find (B1423).
+    fn yeses(&self) -> Result<Confirmed, String> {
+        Ok(core::read_confirmed(kept(&*self.files, CONFIRMED_PATH)?.as_deref()))
+    }
+
     /// This desk's own id, where it has one: looking makes none.
     #[must_use]
     pub fn this_desk(&self) -> Option<String> {
@@ -119,8 +124,7 @@ impl Schedules {
 
     /// `keepYes(s)`: this desk's yes to `s` as it is now.
     fn keep_yes(&self, s: &Schedule) -> Result<(), String> {
-        kept(&*self.files, CONFIRMED_PATH)?;
-        let (mut next, print) = (self.confirmed(), core::print(s));
+        let (mut next, print) = (self.yeses()?, core::print(s));
         match next.0.iter_mut().find(|(of, _)| *of == s.id) {
             Some((_, kept)) => *kept = print,
             None => next.0.push((s.id.clone(), print)),
@@ -160,8 +164,7 @@ impl Schedules {
 
     /// The yes to `id` taken back, where there is one.
     fn drop_yes(&self, id: &str) -> Result<(), String> {
-        kept(&*self.files, CONFIRMED_PATH)?;
-        let mut next = self.confirmed();
+        let mut next = self.yeses()?;
         let had = next.0.len();
         next.0.retain(|(of, _)| of != id);
         if next.0.len() == had {

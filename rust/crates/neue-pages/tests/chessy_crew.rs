@@ -183,15 +183,20 @@ fn what_came_of_it_is_said_and_a_fourth_sends_the_oldest_away() {
         |window, on| window.hands.app.update_settings(|s| s.ai.enabled = on),
         |window, on| window.hands.app.update_settings(|s| s.ai.persona = if on { "chessy" } else { "ai" }.into()),
     ];
+    // Her whole pictures, where they came already, ask to be let go of a minute on: that is no frame of anybody's.
+    let soon = |window: &Window| {
+        let now = window.hands.clock;
+        stage::wakes(&window.hands.app, now).filter(|at| *at < now + 10_000)
+    };
     for set in sets {
         set(&mut window, false);
         window.hands.lay_out();
         assert!(!window.mentions("Fourth"));
-        assert_eq!(stage::wakes(&window.hands.app, window.hands.clock), None);
+        assert_eq!(soon(&window), None);
         set(&mut window, true);
         window.hands.lay_out();
         assert!(window.mentions("Fourth"));
-        assert!(stage::wakes(&window.hands.app, window.hands.clock).is_some());
+        assert!(soon(&window).is_some());
     }
 }
 

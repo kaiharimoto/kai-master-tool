@@ -1,10 +1,12 @@
 //! `ai-playbook`, in the shapes `ParityAiPlaybook.kt` wrote Kotlin's answers.
 
+use neue_core::ai::memory::memory_review::MemoryChange;
 use neue_core::ai::playbook::line_hints;
 use neue_core::ai::playbook::playbook::{self, Confidence, Going, Kind, Play, Playbook, Source, Step};
 use neue_core::ai::playbook::playbook_edits::{self, Draft, Outcome};
 use neue_core::ai::playbook::playbook_ids;
 use neue_core::ai::playbook::playbook_names::{self, Read};
+use neue_core::ai::playbook::playbook_review;
 use neue_core::ai::playbook::playbook_search::{self, Asked, ByState, Position};
 use neue_core::ai::vision::name_match;
 use neue_core::kotlin;
@@ -241,6 +243,40 @@ fn hints(input: &Value) -> Value {
         .collect()
 }
 
+/// What a lesson wrote in a playbook, taken together, and taken back.
+fn reviewed(input: &Value) -> Value {
+    let books: Vec<Playbook> =
+        texts(input, "books").iter().map(|b| playbook::read(Some(b), "").expect("it reads")).collect();
+    let steps: Vec<MemoryChange> =
+        books.windows(2).filter_map(|two| playbook_review::change(&two[0], &two[1]).expect("written")).collect();
+    let told = |c: &MemoryChange| {
+        let lines: Vec<String> = c.added.iter().map(|e| playbook_review::line(e)).collect();
+        json!([c.path, c.added, c.removed, lines])
+    };
+    let nets: Vec<Option<MemoryChange>> = (1..=steps.len())
+        .flat_map(|n| {
+            let to = |now: Option<&Playbook>| playbook_review::net("made-up", &steps[..n], now).expect("written");
+            books.iter().map(Some).chain([None]).map(to).collect::<Vec<_>>()
+        })
+        .collect();
+    let backs = steps.iter().chain(nets.iter().flatten()).flat_map(|c| {
+        let one = |now: &Playbook| {
+            let back = playbook_review::revert(now, c, NOW);
+            json!([written(&back.book), back.left.iter().map(|p| p.id.clone()).collect::<Vec<_>>()])
+        };
+        books.iter().map(one).collect::<Vec<_>>()
+    });
+    let paths =
+        ["playbooks/a.json", "playbooks/a.md", "guides/a.json", "playbooks/.json"].map(playbook_review::is_path);
+    json!([
+        steps.iter().map(told).collect::<Vec<_>>(),
+        nets.iter().map(|c| c.as_ref().map(told)).collect::<Vec<_>>(),
+        backs.collect::<Vec<_>>(),
+        paths,
+        playbook_review::line("not an entry")
+    ])
+}
+
 /// `ai-playbook`.
 pub fn ai_playbook(input: &Value) -> Value {
     asked(input, answer)
@@ -296,6 +332,14 @@ fn answer(input: &Value) -> Value {
             let (made, why) = playbook_edits::from_model(&draft_of(field(input, "draft")));
             json!([draft_json(&made), why])
         }
+        "fromPerson" => {
+            let kept: Vec<Source> =
+                texts(input, "kept").into_iter().map(|ref_| Source { ref_, note: String::new() }).collect();
+            let (made, why) =
+                playbook_edits::from_person(&draft_of(field(input, "draft")), &texts(input, "said"), &kept);
+            json!([draft_json(&made), why])
+        }
+        "review" => reviewed(input),
         "update" => {
             let (b, sourced) = (book(input), flag(input, "sourced"));
             let one = |u: &Value| {
