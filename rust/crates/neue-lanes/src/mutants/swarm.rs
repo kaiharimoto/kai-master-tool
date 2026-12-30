@@ -899,7 +899,7 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "swarm-rate",
         file: RESTS,
-        from: "            || e.kind == kinds::RESUMED\n",
+        from: "            || (e.kind == kinds::RESUMED && !claudes(e))\n",
         to: "",
         what: "Go on wakes nothing",
     },
