@@ -3903,6 +3903,7 @@ const OWN: &[(&str, &str, &str)] = &[
     ("ai/goal/record.rs", "GoalBook", "../neue-core/tests/goal.rs"),
     ("ai/goal/merge.rs", "merge", "../neue-core/tests/goal.rs"),
     ("ai/goal/manager.rs", "manager", "../neue-core/tests/goal.rs"),
+    ("ai/goal/manager.rs", "GoalRun", "../neue-core/tests/goal.rs"),
     ("ai/goal/needs.rs", "needs", "../neue-core/tests/goal.rs"),
     ("ai/goal_tools.rs", "goal_tools", "../neue-core/tests/goal.rs"),
     // A swarm's night, as the Rust app alone has it.
