@@ -517,6 +517,6 @@ tray's `against` is the nearest), what works differently now (133). Each is a ne
 **Next**: critic A's reading of the page, then the kept answers in one last commit.
 
 **Tried**: `neue-core --test nights` (36), `neue-ai --test nights` (7), `neue-pages --test nights` (9), over the real engine `neue-runs --lib a_swarm_that_ends`, all of neue-operator, the laws in
-neue-lanes and neue-pages that read these files, clippy over the crates touched, 29 planted mistakes in what was built after the form, all noticed. The pictures were looked at, desk and phone.
+neue-lanes and neue-pages that read these files, clippy over the crates touched, 26 planted mistakes in what was built after the form: 22 noticed at first, the other 4 once tests were added. The pictures were looked at, desk and phone.
 **Not run**: the whole of parity. `ai-words` differs by a deck's folders, `ai-catalogue` and `ai-tiers` by the tray's and the goals' tools, the operator's by `desk_report`: all are written with the last commit.
 `docs/release/STORES.md` is made again there too.
