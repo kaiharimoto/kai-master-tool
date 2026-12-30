@@ -506,8 +506,11 @@ guide's book among them. The red team's points it answers are B4, B6 and B8.
 - **The tool** (`neue-pages/src/tools/guide.rs`): under a campaign `reader_guide` reads as before and writes one chapter, into the draft. A worker on chapters
   has it and no playbook writes (`agent_role::chapter_writer`).
 
-**The goal** (127): `brief::For::goal` is empty until `hunt/ai`'s form has its reader's yes. Then it is `judge::brief` of the open goal whose part is
-the unit's (they name parts as `rate/parts.rs` does), and `Home` gets one more read.
+**The goal** (127, on its stored form of 3331fb28a0): `brief::aim` tells a unit the deck's goal it serves, by its words, why it matters and what proves it, each
+said to be whose. **It is told, and nothing else**: it starts no unit, chooses no part and weighs nothing. Only a goal in the person's words, or Claude's for them, that was
+asked for on this device in the words it has now (`Look.asked`'s rule: what came by a sync sets nothing going); the app's own are the parts, which a unit is told already.
+How far it is, is `judge::has` alone, so by a measure of a model's own nothing counts that was proven before that was said. A campaign writes nothing into the goal
+record: what its units prove is found there by the next night's look.
 
 **Checked.** `swarm_studies.rs` (27), `neue-ai`'s swarm, crews and law tests, `neue-pages`' `ai_swarm`, `tools_learn`, `tools_crews` and laws, the backup's, coverage, clippy.
 The lanes `swarm-rate`, `swarm-campaign` and `ai-words` answer otherwise on purpose and were written by the Rust app. No test that reads Kotlin's source
@@ -546,4 +549,4 @@ mended here (e0f6d06643) and on `hunt/ai` (fbcb3bd25e): take theirs and drop min
 | `neue-core/src/duel/matches/ai_match.rs`, `neue-core/tests/ai_vs_ai.rs` | hunt/duel | the referee's mends come first |
 | `neue-lanes/tests/coverage.rs` | everybody | rows alone |
 
-**After**: the owner's goal into `brief::For::goal`, once `hunt/ai`'s form is in; reviewer A wants to see that commit.
+**The owner's goal**, 3a80bebb70, after 127 is in. The commit before it, "Take the goal record of another branch", is `hunt/ai`'s work laid here to build on: **leave it out**.
