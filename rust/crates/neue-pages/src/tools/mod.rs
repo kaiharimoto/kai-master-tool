@@ -1117,3 +1117,24 @@ pub(crate) fn units(text: &str, n: usize) -> String {
     let units: Vec<u16> = text.encode_utf16().take(n).collect();
     String::from_utf16_lossy(&units)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::builder::BuilderState;
+    use crate::faces::Faces;
+    use neue_core::deck::deck_groups_codec::StoredGroups;
+    use neue_core::model::deck::Deck;
+
+    /// A call of Ai's that broke down where nothing of its own caught it left the person's next edits Ai's, which Ai's undo takes back
+    /// unasked (LATER 62).
+    #[test]
+    fn what_the_person_does_after_a_call_broke_down_is_theirs() {
+        let builder = BuilderState::new(Vec::new(), Deck::default(), "", StoredGroups::default(), "2026-12-15");
+        let mut app = App::new(builder, Faces::new());
+        let broke = held::held(|| handed(&mut app, Hand::Ai, |_| panic!("a made-up fault")));
+        assert!(broke.is_err() && app.builder.hand == Hand::Ai);
+        app.mend();
+        assert_eq!(app.builder.hand, Hand::Person);
+    }
+}
