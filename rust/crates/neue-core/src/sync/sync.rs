@@ -15,6 +15,7 @@ use super::guide_history::GuideHistory;
 use super::hash_order::HashOrdered;
 use super::sha256;
 use super::taken::Was;
+use crate::ai::better::skill_versions;
 use crate::ai::crew::schedules;
 use crate::ai::feedback;
 use crate::ai::predict::predictions;
@@ -462,6 +463,8 @@ pub enum ConflictRule {
     Questions,
     /// A deck's goals, which no Kotlin app knows: there the newer file stands.
     Goals,
+    /// The versions of a skill of Ai's: both sides'. Rust's own.
+    SkillVersions,
 }
 
 impl ConflictRule {
@@ -516,6 +519,8 @@ pub fn rule(path: &str) -> ConflictRule {
         ConflictRule::BrainArchive
     } else if within("ai/goals/", ".json") {
         ConflictRule::Goals
+    } else if ai.is_some_and(|ai| skill_versions::of(ai).is_some()) {
+        ConflictRule::SkillVersions
     } else {
         // The remote's letters too: each is one device's alone, so the newer is the one.
         ConflictRule::Newer

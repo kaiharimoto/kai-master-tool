@@ -10,6 +10,7 @@ use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 
 use super::playbook_twins;
+use crate::ai::better::skill_versions;
 use crate::ai::brain::sleep::sleep::{self, Archived, BrainMarks};
 use crate::ai::crew::schedules::{self, Schedule};
 use crate::ai::distinct_by;
@@ -171,6 +172,7 @@ pub fn reads(path: &str, rule: ConflictRule, bytes: &[u8]) -> bool {
         ConflictRule::Merge => matches!(json::parse_strict(text), Ok(Element::Object(_))),
         ConflictRule::Shootout => shootout_log::decode(Some(text)).is_some(),
         ConflictRule::Goals => record::read(text).is_some(),
+        ConflictRule::SkillVersions => skill_versions::read(Some(text)).is_some(),
         ConflictRule::Newer => json::parse_strict(text).is_ok(),
         _ => true,
     }

@@ -21,6 +21,7 @@ use super::sync::{
 use super::sync_merges;
 use super::sync_plan::{self, LocalMeta, Step};
 use super::taken::Was;
+use crate::ai::better::skill_versions;
 use crate::ai::lint;
 use crate::ai::memory::ai_memory;
 use crate::backup::paths::guide_deck;
@@ -1073,6 +1074,7 @@ pub fn joined(
         ConflictRule::Questions => sync_merges::questions(&m, &t),
         ConflictRule::Feedback => Some(sync_merges::feedback(&m, &t)),
         ConflictRule::Goals => sync_merges::goals(&m, &t)?,
+        ConflictRule::SkillVersions => skill_versions::merge(&m, &t),
         _ => settings(b, &m, &t, mine_newer)?,
     };
     Ok(out.map(String::into_bytes))
