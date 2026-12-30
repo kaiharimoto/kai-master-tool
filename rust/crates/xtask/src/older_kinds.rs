@@ -22,6 +22,7 @@ use neue_core::ai::eval::{self, EvalRun};
 use neue_core::ai::evidence::ledger::Proven;
 use neue_core::ai::exam::author_exam::ExamRun;
 use neue_core::ai::feedback::Tap;
+use neue_core::ai::goal::manager::GoalRun;
 use neue_core::ai::goal::record::GoalBook;
 use neue_core::ai::lab::harness_variant::{self, HarnessVariant};
 use neue_core::ai::meta::field_store::{self, FieldSnapshot};
@@ -152,6 +153,7 @@ pub const FILES: &[(&str, Make)] = &[
     ("ai/replays/library.json", of::<Vec<Added>>),
     ("ai/seminars/*/*.json", of::<Seminar>),
     ("ai/crews/*/log-*.jsonl", of::<CrewEntry>),
+    ("ai/crews/*/goal.json", of::<GoalRun>),
     ("ai/crews/*/wrote.json", of::<Vec<CrewWrite>>),
     ("ai/crewhistory/ended-*.jsonl", of::<EndedCrew>),
     ("ai/crews/clearing.json", of::<Looks>),

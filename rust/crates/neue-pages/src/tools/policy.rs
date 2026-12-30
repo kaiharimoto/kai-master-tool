@@ -16,6 +16,7 @@ use neue_core::ai::crew::review_targets;
 use neue_core::ai::crew::run_profile::{self, RunProfile};
 use neue_core::ai::crew::scope_targets;
 use neue_core::ai::crew::taint;
+use neue_core::ai::goal_tools::GOAL;
 use neue_core::ai::held::{held_now, limited};
 use neue_core::ai::lab::lab_tools;
 use neue_core::ai::learn_tools;
@@ -179,7 +180,9 @@ impl Host {
     /// `run(call)` up to its tool, from `at`.
     pub(super) fn judge(&mut self, app: &mut App, j: &mut Judged, at: At) -> Next {
         let name = j.call.name.clone();
-        let Some(spec) = self.tools(app).into_iter().find(|t| t.name == name) else {
+        // What a run says of its deck's goals no conversation is offered: its own run is given it, and the tool looks at whose it is.
+        let its_own = || Some(name.as_str()).filter(|n| *n == GOAL && j.caller.of.is_some()).and_then(ai_tools::named);
+        let Some(spec) = self.tools(app).into_iter().find(|t| t.name == name).or_else(its_own) else {
             return no(format!("There is no tool {name} in this version of the app."));
         };
         match at {

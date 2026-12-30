@@ -33,6 +33,8 @@ use neue_core::ai::crew::crew_history::CrewHistory;
 use neue_core::ai::crew::crew_review::{BOOK, CrewWrite};
 use neue_core::ai::crew::run_profile::{NONE, RunProfile};
 use neue_core::ai::crew::schedules::{self, Schedule};
+use neue_core::ai::goal::manager::{self, GoalRun, Turn};
+use neue_core::ai::goal::record::{CLAUDE, PERSON, Piece};
 use neue_core::ai::playbook::playbook::Playbook;
 use neue_core::ai::remote::remote_feed::Ask;
 use neue_core::ai::remote::remote_messages::Decide;
@@ -45,6 +47,7 @@ use neue_pages::ai::AiState;
 use neue_pages::ai::apart;
 use neue_pages::ai::crews::{self as page, Beat, Campaigns, Routed, Row, Wish, Wishes};
 use neue_pages::ai::hands;
+use neue_pages::goals;
 use neue_pages::playbooks;
 use neue_pages::reader::shelf;
 use neue_pages::remote;
@@ -170,6 +173,14 @@ impl App for Window {
         }
     }
 
+    fn begins_goal(&self, on: (&str, &str), by: (&str, &str), now: i64) -> Option<GoalRun> {
+        goals::begins(&self.wishes, on, by, now)
+    }
+
+    fn judges(&self, run: &GoalRun, piece: &Piece, turns: (i32, bool)) -> Option<(GoalRun, Turn)> {
+        goals::judges(&self.wishes, run, piece, turns)
+    }
+
     fn plan(&self, conversation: &str) -> Vec<String> {
         let seen = self.wishes.seen();
         let there = seen.panel.is_some_and(|panel| panel.conversation == conversation);
@@ -290,7 +301,12 @@ impl Window {
         desk::remember(&*self.files, profile);
         let open = self.wishes.seen().deck;
         let deck = |id: &str| open.as_ref().filter(|(of, _)| of == id).map(|(_, name)| name.clone());
-        let words = carry_on::opening(brief, profile, by, &deck);
+        let mut words = carry_on::opening(brief, profile, by, &deck);
+        // A run that goes on by itself on one deck works on its goals, and what was asked for is the first of them.
+        if let Some(on) = manager::works_on(profile, open.as_ref().map(|(id, _)| id.as_str())) {
+            let who = if by.is_some() { CLAUDE } else { PERSON };
+            words.extend(crews.works_for(&id, &on, (who, brief)).map(|goal| format!("\n\n({goal})")));
+        }
         let parts = profile.sanitised().parts;
         let plan = (!parts.is_empty()).then(|| crew_carry_on::seed(&parts));
         let (conversation, by) = (id.clone(), by.unwrap_or_default().to_string());
