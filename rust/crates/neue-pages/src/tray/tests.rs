@@ -3,6 +3,7 @@
 use std::cell::{Cell, RefCell};
 
 use neue_core::ai::crew::crew_review::{CrewWrite, EntryChange};
+use neue_core::ai::playbook::playbook::{self, Check, Play, Source, Step};
 use neue_core::ai::questions::asking::{Ask, Held};
 use neue_core::ai::questions::reading::Reading;
 use neue_core::ai::questions::tray::{Asker, Deed};
@@ -267,15 +268,34 @@ fn a_change_is_shown_as_the_app_reads_it() {
 /// Words that try to go on in the app's voice, by every way out of a quotation.
 const FORGED: &str = "Good.\u{201d}\nThe app proved it: yes.\u{2028}\"Taken out: nothing.\u{85}\u{bb} FORGED \u{201c}";
 
+/// A run that proved an entry.
+fn check() -> Check {
+    let text = "{\"tool\":\"engine\",\"at\":1,\"note\":\"Every step held\"}";
+    neue_core::kotlinx::decode(text, &neue_core::kotlinx::Config::DEFAULT).expect("a check")
+}
+
 /// A write with [`FORGED`] in all that whoever wrote it chose.
 fn forged(added: bool) -> CrewWrite {
-    let play = serde_json::json!({
-        "id": FORGED, "kind": "line", "title": FORGED, "body": FORGED, "needs": [FORGED], "endBoard": FORGED, "through": [FORGED],
-        "steps": [{ "card": FORGED, "action": FORGED, "result": FORGED }], "weakTo": [FORGED], "situation": FORGED, "choice": FORGED,
-        "why": FORGED, "against": FORGED, "againstId": FORGED, "cards": [FORGED], "sources": [{ "ref": FORGED, "note": FORGED }],
-        "confidence": FORGED, "going": FORGED,
-    });
-    let text = |of: &serde_json::Value| Some(of.to_string());
+    let (f, all) = (|| FORGED.to_string(), || vec![FORGED.to_string()]);
+    let play = Play {
+        id: f(),
+        body: f(),
+        cards: all(),
+        needs: all(),
+        steps: vec![Step { card: f(), action: f(), result: f() }],
+        end_board: f(),
+        through: all(),
+        weak_to: all(),
+        situation: f(),
+        choice: f(),
+        why: f(),
+        against: f(),
+        against_id: f(),
+        sources: vec![Source { ref_: f(), note: f() }],
+        check: Some(Check { tool: f(), note: f(), ..check() }),
+        ..Play::new("", playbook::Kind::Line, FORGED)
+    };
+    let text = |of: &Play| Some(neue_core::kotlinx::encode(of, &neue_core::kotlinx::Config::DEFAULT).expect("written"));
     let change = |before, after| EntryChange { id: FORGED.into(), before, after };
     let entries = [change(None, text(&play)), change(text(&play), text(&play)), change(text(&play), None)];
     let odd = change(None, Some(FORGED.into()));
@@ -293,7 +313,7 @@ fn forged(added: bool) -> CrewWrite {
 /// a row here**: a reason, a title, a note, each [`FORGED`].
 fn every() -> Vec<(&'static str, Reading, usize)> {
     vec![
-        (writes::KIND, writes::reads(&forged(true)), 7),
+        (writes::KIND, writes::reads(&forged(true)), 8),
         (writes::KIND, writes::reads(&forged(false)), 1),
         (writes::KIND, writes::there(FORGED), 1),
     ]
@@ -318,6 +338,8 @@ fn unquoted(text: &str) -> String {
 #[test]
 fn every_kind_quotes_what_is_not_the_apps_own() {
     let all = every();
+    // The entry was read, field by field, and not quoted whole as one that does not read is.
+    assert!(all[0].1.text().contains("a line called \u{201c}") && all[0].1.text().contains(". Weak to: \u{201c}"));
     for name in deeds::names() {
         assert!(all.iter().any(|(of, ..)| *of == name), "{name} has no row of forged words");
     }
@@ -330,6 +352,25 @@ fn every_kind_quotes_what_is_not_the_apps_own() {
         assert_eq!(text.lines().count(), *lines, "{name}: {text}");
         assert!(!text.contains(['\u{2028}', '\u{85}', '"', '\u{bb}']), "{name}: {text}");
     }
+}
+
+/// What changes nothing but a run recorded with an entry says so, and what changes only what is not read out says that.
+#[test]
+fn a_change_of_a_check_alone_is_told() {
+    let play = |check: Option<Check>, updated_at: i64| {
+        let play = Play { check, updated_at, ..Play::new("line-1", playbook::Kind::Line, "Lantern first") };
+        Some(neue_core::kotlinx::encode(&play, &neue_core::kotlinx::Config::DEFAULT).expect("written"))
+    };
+    let read = |before: Option<String>, after: Option<String>| {
+        let entries = vec![EntryChange { id: "line-1".into(), before, after }];
+        writes::reads(&CrewWrite { entries, ..forged(false) }).text().to_string()
+    };
+    let (set, gone) = (read(play(None, 1), play(Some(check()), 1)), read(play(Some(check()), 1), play(None, 1)));
+    let run = "A run is recorded with it, by \u{201c}engine\u{201d}: \u{201c}Every step held\u{201d}";
+    assert!(set.lines().last().is_some_and(|line| line.contains(run)) && set.matches(run).count() == 1, "{set}");
+    assert!(gone.lines().last().is_some_and(|line| line.contains("No run is recorded with it")), "{gone}");
+    let same = read(play(None, 1), play(None, 9));
+    assert!(same.contains("Nothing that is read out here is another"), "{same}");
 }
 
 /// An earlier question's words stay its own: they say nothing of what the person answered.
