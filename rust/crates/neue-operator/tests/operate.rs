@@ -1488,7 +1488,8 @@ fn desk_campaign_works_a_campaign_in_claudes_own_name() {
     assert!(h.no(names::CAMPAIGN, &on("pause")).contains("paused already"));
     h.ok(names::CAMPAIGN, &on("go_on"));
     let mark = r#"{"op":"mark","campaign":"c-new","part":"lines","mark":"DEEPER","why":"Thin."}"#;
-    assert_eq!(h.ok(names::CAMPAIGN, mark), format!("c-new lines DEEPER {}", operator_words::led("Thin.")));
+    let marked = h.ok(names::CAMPAIGN, mark);
+    assert!(marked.starts_with(&format!("c-new lines DEEPER {}", operator_words::led("Thin."))), "{marked}");
     assert!(h.no(names::CAMPAIGN, &mark.replace("DEEPER", "WRONG")).contains("kai's own word"));
     h.ok(names::CAMPAIGN, &on("end"));
     assert!(h.no(names::CAMPAIGN, &on("go_on")).contains("ended for good"));

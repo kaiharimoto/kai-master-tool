@@ -15,7 +15,7 @@ use neue_core::operator::operator_lock::Refusal;
 use neue_core::operator::{decision_log, operator_reach};
 use neue_pages::shell::Note;
 
-use super::{Operated, SHOWN_MS, late, trimmed};
+use super::{Operated, late, trimmed};
 use crate::center::Center;
 use crate::desk::CampaignRuns;
 use crate::files::Files;
@@ -118,7 +118,10 @@ impl Center {
                 let part = trimmed(input, "part").ok_or("mark needs a part (op parts lists them).")?;
                 let mark = trimmed(input, "mark").ok_or("mark needs a mark.")?;
                 allowed(campaign_seat::marking(&it.stands(), part, mark, now))?;
-                Ok(runs.mark(c, part, mark, &led))
+                let said = runs.mark(c, part, mark, &led);
+                Ok(format!(
+                    "{said} A part at rest is not woken by it: that is kai's mark, their Keep or another version of the deck."
+                ))
             }
             _ => Err(format!("No op {op}.")),
         }
@@ -158,12 +161,12 @@ impl Center {
         ))
     }
 
-    /// The person sees at once what was done for them.
+    /// The person sees what was done for them, and still does in the morning: the note stays until it is dismissed.
     fn shows(&self, words: String) {
         self.says(&format!("Claude at your desk: a campaign: {}", words.split_whitespace().nth(1).unwrap_or_default()));
         // A window that does not answer shows no note: it is in the campaign's log and in this server's all the same.
         let _ = self.window().does(move |host| {
-            host.app.notes.say(Note::new(words).lasting(SHOWN_MS));
+            host.app.notes.beside(Note::new(words).staying());
             host.invalidate();
         });
     }

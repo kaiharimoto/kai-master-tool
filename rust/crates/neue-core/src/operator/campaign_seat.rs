@@ -23,6 +23,9 @@ const ENDED: &str = "ended";
 /// How the app's own code says that nobody could do a campaign's work: the one pause of its own that Claude may go on from.
 const NOBODY: &str = "paused: ";
 
+/// How long Claude leaves a campaign that nobody could work just after it went on with it.
+const AGAIN_MS: i64 = 6 * 3_600_000;
+
 /// The marks Claude may put on a part. A WRONG is the person's word against the playbook, and never Claude's.
 pub const MARKS: &[&str] = &[PRIORITY, DEEPER, QUESTION, ENOUGH, LIFT];
 
@@ -95,11 +98,17 @@ fn no(words: String) -> Refusal {
     Refusal { code: operator_codes::LAW, words }
 }
 
-/// Why Claude may not begin a campaign on `deck`: the person ended one there within the thirty days.
+/// The person's last word on the campaign itself within the thirty days, whatever was done to it since.
+fn theirs(of: &Stands<'_>, now: i64) -> Option<Decision> {
+    states(of).into_iter().rfind(|d| recent(d, now))
+}
+
+/// Why Claude may not begin a campaign on `deck`: the person's last word on one there was that it ended, or that it paused, within
+/// the thirty days, whoever ended it after.
 #[must_use]
 pub fn starting(deck: &str, all: &[Stands<'_>], now: i64) -> Option<Refusal> {
-    let ended = |of: &Stands<'_>| states(of).pop().filter(|d| d.outcome == ENDED && recent(d, now));
-    let last = all.iter().filter(|of| of.campaign.deck == deck).filter_map(ended).max_by_key(|d| d.at)?;
+    let holds = |of: &Stands<'_>| theirs(of, now).filter(|d| [ENDED, PAUSED].contains(&d.outcome.as_str()));
+    let last = all.iter().filter(|of| of.campaign.deck == deck).filter_map(holds).max_by_key(|d| d.at)?;
     Some(refused(&last, now, "Starting a campaign on this deck"))
 }
 
@@ -115,6 +124,10 @@ pub fn going_on(of: &Stands<'_>, desk: &str, now: i64) -> Option<Refusal> {
         return Some(refused(theirs, now, "Going on with this campaign"));
     }
     let nobody = of.log.iter().rfind(|e| e.kind == kinds::PAUSED).is_some_and(|e| e.why.starts_with(NOBODY));
+    let mine = states.iter().rfind(|d| d.outcome == GOES_ON && d.who == DecidedWho::Claude);
+    if nobody && mine.is_some_and(|d| now.wrapping_sub(d.at) < AGAIN_MS) {
+        return Some(no("You went on with it less than six hours ago, and it came to the same: nobody could do its work. Look at why it paused (desk_runs), and tell kai (desk_note).".to_string()));
+    }
     let waits = last.who == DecidedWho::Code && !nobody;
     (waits || of.campaign.desk != desk).then(|| {
         no("This campaign waits for kai's own Go on: it was made on another desk, or came back with a backup. Ask kai (desk_note)."
@@ -122,12 +135,10 @@ pub fn going_on(of: &Stands<'_>, desk: &str, now: i64) -> Option<Refusal> {
     })
 }
 
-/// Why Claude may not end a campaign for good: the person started it, or went on with it, within the thirty days.
+/// Why Claude may not end a campaign for good: the person started it, went on with it or paused it within the thirty days.
 #[must_use]
 pub fn ending(of: &Stands<'_>, now: i64) -> Option<Refusal> {
-    let states = states(of);
-    let theirs = states.iter().rev().find(|d| [STARTED, GOES_ON].contains(&d.outcome.as_str()) && recent(d, now))?;
-    let mut why = refused(theirs, now, "Ending this campaign for good");
+    let mut why = refused(&theirs(of, now)?, now, "Ending this campaign for good");
     why.words.push_str(" A pause holds it as it is, and is yours to make.");
     Some(why)
 }

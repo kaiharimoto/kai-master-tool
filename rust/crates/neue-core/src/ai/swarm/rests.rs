@@ -16,6 +16,7 @@ use super::keep::keep_journal::JournalEntry;
 use super::rate::allocation;
 use super::rate::parts::{GUIDE, KINDS, Part};
 use crate::ai::distinct;
+use crate::ai::operator_words;
 use crate::ai::playbook::playbook::{Kind, Play};
 use crate::ai::web::{one_line, untrusted};
 use crate::kotlin;
@@ -148,10 +149,12 @@ fn came(e: &CampaignEntry, l: &Look<'_>) -> Came {
 
 /// `last(part, l, but)`: what its last units came to since something of it last changed, the newest first; those `but` left out.
 fn last<'a>(part: &'a str, l: &Look<'a>, but: &[Came]) -> Vec<(&'a CampaignEntry, Came)> {
+    // A mark or a Go on of Claude's at the desk is not the person's: a part it could wake would go round for as long as it likes.
+    let claudes = |e: &CampaignEntry| operator_words::is_led(&e.why);
     let marks = |e: &&CampaignEntry| {
-        (e.kind == kinds::STEER && e.target == part)
+        (e.kind == kinds::STEER && e.target == part && !claudes(e))
             || (e.kind == kinds::WAKES && e.part == part)
-            || e.kind == kinds::RESUMED
+            || (e.kind == kinds::RESUMED && !claudes(e))
     };
     let since = l.log.iter().rev().find(marks).map_or(0, |e| e.n);
     let its: Vec<&str> =
