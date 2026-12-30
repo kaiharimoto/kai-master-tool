@@ -294,6 +294,25 @@ fn only_what_ai_played_itself_is_its_loss() {
     assert_eq!(said[line + 1], "12 of 13 in 56 days", "{said:?}");
 }
 
+/// A game of the Lounge's is the deck's, told by its own record; who it was against was typed, and is not named.
+#[test]
+fn a_game_in_the_lounge_names_its_record() {
+    let mut w = window();
+    let at = library::now() - DAY;
+    for n in 0..12 {
+        let mine = r#"{"name":"a","deckId":"d1","player":"person"}"#;
+        let theirs = format!(r#"{{"name":"{TYPED}","deckName":"{TYPED}","player":"guest"}}"#);
+        let text = format!(r#"{{"id":"l{n}","ended":{at},"kind":"lounge","seats":[{mine},{theirs}],"winner":1}}"#);
+        put(&w, &format!("duel/records/l{n}.json"), &text);
+    }
+    opened(&mut w);
+    let said = w.said();
+    let line = said.iter().position(|s| s == "Games lost: Lantern Parade").unwrap_or_else(|| panic!("{said:?}"));
+    let files = "From duel/records/l0.json, duel/records/l1.json and 10 more files";
+    assert_eq!((said[line + 1].as_str(), said[line + 2].as_str()), ("12 of 12 in 56 days", files));
+    assert!(!w.mentions(TYPED));
+}
+
 /// A crew at work has not come to nothing.
 #[test]
 fn a_crew_at_work_is_not_lost() {
