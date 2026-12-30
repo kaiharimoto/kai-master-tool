@@ -595,6 +595,9 @@ impl Room {
     fn left(&self) -> Value {
         let mut names = said::Same::new(day(library::now()), Vec::new());
         let mut out = serde_json::Map::new();
+        // A desk that asked a question has made its own name up, new each time.
+        let desk = self.root.read("ai/run/desk-id").ok().and_then(|raw| String::from_utf8(raw).ok());
+        let desk = desk.map(|id| neue_core::kotlin::trim(&id).to_string()).filter(|id| !id.is_empty());
         for file in walked(&self.root, "ai") {
             let name = file.rsplit('/').next().unwrap_or_default();
             if file.starts_with("ai/traces/")
@@ -608,10 +611,25 @@ impl Room {
                 continue;
             }
             let text = String::from_utf8(self.root.read(&file).expect("a file")).expect("text");
+            let text = desk.iter().fold(text, |text, id| text.replace(id, "<desk>"));
+            let text = if file.starts_with("ai/questions/") { asked_the_same(text) } else { text };
             out.insert(names.text(&self.scene.named(&file)), self.scene.text(&text));
         }
         Value::Object(out)
     }
+}
+
+/// A file of questions with its ids and its keys said the same whenever this runs: they are made of the
+/// desk's name and the crew's, which are new each time.
+fn asked_the_same(text: String) -> String {
+    let file: Value = serde_json::from_str(&text).expect("JSON");
+    let questions = file["questions"].as_object().expect("questions");
+    let mut in_order: Vec<_> = questions.iter().collect();
+    in_order.sort_by_key(|(id, _)| text.find(id.as_str()));
+    in_order.iter().zip(1..).fold(text, |text, ((id, q), n)| {
+        let text = text.replace(id.as_str(), &format!("<question {n}>"));
+        q["does"]["key"].as_str().map_or(text.clone(), |key| text.replace(key, &format!("<key {n}>")))
+    })
 }
 
 /// Every file under `folder` of `root`, by its path there, in their order.

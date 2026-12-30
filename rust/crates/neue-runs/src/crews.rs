@@ -594,6 +594,10 @@ impl page::Engine for Runs {
     }
 
     fn desk(&self) -> Option<String> {
+        self.crews.schedules().id()
+    }
+
+    fn names_desk(&self) -> Option<String> {
         self.crews.schedules().desk().ok()
     }
 

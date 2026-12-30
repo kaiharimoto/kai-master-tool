@@ -303,11 +303,11 @@ fn says(w: &CrewWrite) -> String {
 fn asks(app: &mut App, of: &str, w: &CrewWrite, found: &[String]) {
     app.with(|writes: &mut Writes, _| writes.judged.insert(key(w)));
     let deck = deck_of(&w.resource).to_string();
-    let Some(here) = crews::engine(app).and_then(|engine| engine.desk()) else { return };
     // A deck that is gone has no tray: what was written of it waits in the review.
     if !deck.is_empty() && crate::tools::is_gone(app, &deck) {
         return;
     }
+    let Some(here) = crews::engine(app).and_then(|engine| engine.names_desk()) else { return };
     let proofs = w.added.iter().flat_map(|e| asked_for(app, &deck, e));
     let mut asked: Vec<String> = proofs.filter(|p| p.tool == "hand_odds").map(|p| p.input).collect();
     asked.sort_unstable();
