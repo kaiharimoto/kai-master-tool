@@ -208,11 +208,10 @@ impl Host {
                 if let Some(why) = self.after_outside(app, j) {
                     return no(why);
                 }
+                if let Err(why) = self.pictured(app, j) {
+                    return Next::Step(Step::Replied(super::Reply::Threw(why)));
+                }
                 if let Some(needs) = &j.needs {
-                    j.before = match self.crews.snapshot(app, &spec.name, needs) {
-                        Ok(before) => before,
-                        Err(why) => return Next::Step(Step::Replied(super::Reply::Threw(why))),
-                    };
                     let deck = match &needs[..] {
                         [only] if name == "reader_guide" => only.strip_prefix("deck:"),
                         _ => None,
@@ -233,6 +232,14 @@ impl Host {
                 Next::Step(self.dispatched(app, j))
             }
         }
+    }
+
+    /// What a reviewed call may change, as it stands now.
+    pub(super) fn pictured(&self, app: &App, j: &mut Judged) -> Result<(), String> {
+        if let Some(needs) = &j.needs {
+            j.before = self.crews.snapshot(app, &j.call.name, needs)?;
+        }
+        Ok(())
     }
 
     fn start(&mut self, app: &mut App, j: &mut Judged, spec: &ToolSpec) -> Next {

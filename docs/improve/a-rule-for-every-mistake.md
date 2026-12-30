@@ -123,6 +123,8 @@ alone: each is laid as it will stand, run as `playbook_check` runs a written one
 - **What no run could mend is asked before one**: a number, siding that cannot be played, a repeat, and any rule that would refuse it with a run behind it too. All of it is asked again after.
 - **The check is of the very line that is written**: the playbook and the deck are read again after the run, and where the line, laid on them anew, is not the one that was run, nothing is written.
 - **Of several, those that pass are written**, and each of the others is said with how far it got. Stopped or out of time is no pass. The bounds are `playbook_check`'s: how many lines, how long, and not while the Mapper runs.
+- **What the person writes during a run is theirs** in a crew's review: the picture of what stood is taken as the line is written, not as the call began (`Reply::Writes`). The same mends
+  `playbook_check` of an agent's, which had it wrong before.
 - **The refusal says so** where a run is all that a line lacks, and only there. Words beside the moves are never proved by a run.
 - **Put back from the list** after a rule is turned off, a call that was to be run first is not written: nobody is there to run it, and the person is told.
 - **A Heavy Swarm unit** drafts first and checks by the id, as before.

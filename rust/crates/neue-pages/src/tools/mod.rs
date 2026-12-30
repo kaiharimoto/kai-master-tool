@@ -137,6 +137,9 @@ pub enum Reply {
     Asks(Asked, Then),
     /// It is not done yet: asked again each time the window is woken.
     Waits(Waits<Reply>),
+    /// What took its time is over, and this writes what it found. The review takes its picture of what stands now, not as the call began:
+    /// what the person or a sync wrote meanwhile is not the call's.
+    Writes(Box<dyn FnOnce(&mut App) -> Reply>),
     /// Effects offered by an agent of a crew, whose profile says what comes of it.
     Offers(Box<effects::Offering>),
 }
@@ -987,6 +990,10 @@ impl Host {
                         }
                     }
                 }
+                Step::Replied(Reply::Writes(writes)) => match self.pictured(app, &mut judged) {
+                    Ok(()) => guarded(app, |app| Step::Replied(writes(app))),
+                    Err(why) => Step::Replied(Reply::Threw(why)),
+                },
                 Step::Over(answer) => {
                     let Answer { content, summary, is_error, pictures, .. } = self.finish(app, &judged, answer);
                     let mut result = ToolResult::new(&judged.call.id, &judged.call.name, &content);
