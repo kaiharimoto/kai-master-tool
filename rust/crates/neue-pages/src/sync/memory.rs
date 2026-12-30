@@ -220,13 +220,11 @@ fn line(
 /// and that is written down. What is found there after this was made or put back since, whatever its sum and its time (B1285).
 /// Another program may hold the journal: then what is not here as the app opens comes back, to be looked at again ([`Unread::again`]).
 pub(super) fn began(root: &DataRoot, library: &Database, here: impl Fn(&str) -> bool) -> Option<Unread> {
-    match lines(root) {
-        Ok(lines) => looks(root, library, lines, here).and(None),
-        Err(_) => {
-            let known = on_disk(root)?.items.0.into_iter().map(|(path, _)| path);
-            Some(Unread { gone: known.filter(|path| !here(path)).collect() })
-        }
+    if let Ok(lines) = lines(root) {
+        return looks(root, library, lines, here).and(None);
     }
+    let known = on_disk(root)?.items.0.into_iter().map(|(path, _)| path);
+    Some(Unread { gone: known.filter(|path| !here(path)).collect() })
 }
 
 /// What was not here as the app opened, while the journal could not be read (B1425).

@@ -20,7 +20,7 @@ const WANTS_MS: i64 = 4 * TICK_MS;
 const IDLE_MS: i64 = 20 * TICK_MS;
 
 #[derive(Default)]
-pub(super) struct Places {
+pub(crate) struct Places {
     /// Held by whichever campaign fills them.
     pub looks: Mutex<()>,
     /// The units begun whose crews are not at work yet.
