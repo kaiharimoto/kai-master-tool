@@ -272,6 +272,11 @@ Brief: `docs/harness/briefs/hunt-duel.md`. Numbers B200 to B299; the next free o
 - **Decided here, the smaller choice each time.** On until the person says no. Kept on this device alone and in no backup, as
   `playbook-series.json` beside it. Not in the memory guard's list, which is Kotlin's: a restart costs a deal. Android and a friend's
   browser play none. Where it is shown is Test scores, after the playbook's series.
+- **On a second device.** Each plays its own nights of a synced deck, held against what it last knew itself, and shows its own answer:
+  the file does not travel. One that has played none says that nothing is weighed on this computer yet. The two answers are of
+  other hands, so they may differ, and neither is wrong.
+- **What a night leaves alone.** Nobody's games: the test compares the whole data folder before and after a night, and Prep's games. It draws
+  nothing while its section is not on show, not even as a deal ends.
 - **Left out.** A laptop on its battery is not told from one on the mains, and a game that asks the graphics chip for more than
   the processor is not seen.
 - **Still to do.** Laying it on the referee's patches, which change how both play and so nothing here: a run is

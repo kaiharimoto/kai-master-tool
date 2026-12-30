@@ -621,6 +621,10 @@ fn cost_words(app: &App, set: &EvalSet, run: &EvalRun, provider: &str) -> String
 }
 
 impl Dialog for Trust {
+    fn put_away(&mut self, app: &mut App) {
+        nights::leaves(app);
+    }
+
     fn title(&self, app: &App) -> String {
         format!("How {} scores on questions with known answers", app.assistant())
     }
