@@ -138,9 +138,10 @@ fn one_menu(app: &App, at: (f32, f32)) -> Option<Menu> {
     Some(Menu::new("shootoutone", at, r.strata.iter().map(row).collect()))
 }
 
-/// What the numbers say while no card is called, in a sentence that says what that is worth: the card with the highest of them all, where
-/// it was seen twice and even its 80 % range is over nothing; else that none stands out. None before ten hands. Two whose numbers read
-/// the same are both said: neither is the best of them.
+/// What the numbers say while no card is called, in a sentence that says what that is worth: the card with the highest of
+/// them all, where it stands over zero with every card and situation counted, as a call does but at a softer level
+/// ([`SOFT`]); else that none stands out. By its own range alone the highest of a dozen is over zero by luck, and oftener
+/// with more hands. None before ten hands. Two whose numbers read the same are both said: neither is the best of them.
 fn best_so_far(r: &ShootoutResults, name: &dyn Fn(i32) -> String) -> Option<String> {
     if r.kept < FEWEST {
         return None;
@@ -153,9 +154,11 @@ fn best_so_far(r: &ShootoutResults, name: &dyn Fn(i32) -> String) -> Option<Stri
         a.2.estimate.value.total_cmp(&b.2.estimate.value)
     };
     let Some(&(_, stratum, top)) = rated.iter().max_by(highest) else { return none() };
+    let clear = r.calls(SOFT);
+    let stands = |card: i32, s: Stratum| clear.iter().any(|c| c.gains() && c.card == card && c.stratum == s);
     let worth = words::points(top.estimate.value);
     let level: Vec<_> = rated.iter().filter(|(.., cell)| words::points(cell.estimate.value) == worth).collect();
-    if level.iter().any(|(_, s, cell)| *s != stratum || cell.trials < SEEN || cell.estimate.range80().0 <= 0.0) {
+    if level.iter().any(|(card, s, _)| *s != stratum || !stands(*card, *s)) {
         return none();
     }
     let who = match level[..] {
@@ -169,8 +172,8 @@ fn best_so_far(r: &ShootoutResults, name: &dyn Fn(i32) -> String) -> Option<Stri
 
 /// How many hands it takes before anything is said of the cards.
 const FEWEST: usize = 10;
-/// In how many hands a card was held before it is named.
-const SEEN: usize = 2;
+/// How often a page of cards all alike may have one that seems to stand over zero or under it: one page in five.
+const SOFT: f64 = 0.2;
 
 impl Sheet<'_> {
     pub fn results(&self, room: Room) -> Node {
