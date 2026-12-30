@@ -354,3 +354,6 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
 - **B1431, the third mend** (`ec0905b30`, a keyboard's keys go past the input method): agreed to, by reading, against Android 14's and 16's own
   source. No key is done twice: what an input method sends back comes in after `onKeyPreIme`. Left: an input method that calls its language
   "zz" (no language) keeps the keys as before, and a first letter of the soft keyboard's own in the moment of a telling can be dropped too.
+- **B1438** (`fe0cc6c74`, a script that filled its memory is told so): agreed to. Without the mend its test falls, with it it passes. Tried with
+  seventeen scripts more, 300 points of memory each, some that go on after they let a little go: none is told of its memory for a fault of
+  its own where there was room, and no error came without words. `19c7bb613` (my points on B1431): agreed to, by reading.
