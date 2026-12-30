@@ -183,7 +183,7 @@ impl Swarms {
     }
 
     /// The deck's brain with each item's state.
-    fn brain(&self, deck: &str) -> Option<BrainView> {
+    pub(super) fn brain(&self, deck: &str) -> Option<BrainView> {
         let sight = self.0.sleep.sight(deck)?;
         Some(sight.read(&sight.view).0)
     }

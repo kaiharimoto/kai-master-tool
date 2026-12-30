@@ -131,6 +131,8 @@ pub struct Checked {
 pub trait Home: Send + Sync {
     /// `AiLearn.check(deck, lines)`: those lines run on the engine, each one's check written into the playbook.
     fn check(&self, deck: &str, lines: &[String]) -> Checked;
+    /// Those decisions and rulings measured by the app's own search and engine, each one's record kept: what a Keep of one is held to.
+    fn prove(&self, deck: &str, ids: &[String]) -> Checked;
     /// `h.mapper.running != null`.
     fn engine_busy(&self) -> bool;
     /// `exams.sitsOn(deck)`: whether a sitting of the deck's exam runs now.

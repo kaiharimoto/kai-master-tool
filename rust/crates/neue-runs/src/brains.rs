@@ -15,6 +15,7 @@ use neue_core::ai::playbook::playbook::{Check, Play, Playbook};
 use neue_core::ai::playbook::playbook_edits;
 use neue_core::ai::swarm::campaign::RouteStep;
 use neue_core::ai::swarm::keep::keep_journal::{DESK, JournalOutcome, OPERATOR};
+use neue_core::ai::swarm::rate::counted::Counted;
 use neue_core::ai::swarm::rate::parts::WebDeck;
 use neue_core::ai::swarm::swarm_paths;
 use neue_core::duel::matches::series::player_series::Verdict;
@@ -163,6 +164,14 @@ impl swarm::Series for Paired {
 impl swarm::Home for Brains {
     fn check(&self, deck: &str, lines: &[String]) -> Checked {
         Checked { refused: brain_work::check(&self.wishes, deck, lines) }
+    }
+
+    fn prove(&self, deck: &str, ids: &[String]) -> Checked {
+        Checked { refused: brain_work::prove(&self.wishes, deck, ids) }
+    }
+
+    fn counted(&self, deck: &str) -> Counted {
+        brain_work::counted(&self.wishes, deck)
     }
 
     fn engine_busy(&self) -> bool {
@@ -436,5 +445,9 @@ impl Unit for AtWork {
 
     fn ran(&self, play: &Play, verdict: &str, words: &str, check: Option<Check>, at: i64) -> Result<(), String> {
         self.0.ran(play, RanCheck { ok: check.is_some(), verdict, words, check, at })
+    }
+
+    fn measured(&self, play: &Play, held: bool, verdict: &str, words: &str, at: i64) -> Result<(), String> {
+        self.0.ran(play, RanCheck { ok: held, verdict, words, check: None, at })
     }
 }

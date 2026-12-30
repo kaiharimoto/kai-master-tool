@@ -921,7 +921,8 @@ impl Unit for Drafts {
     }
     fn overlay(&self, stored: &Playbook) -> Playbook {
         let own = Play::new("principle-90", Kind::Principle, "Its own draft");
-        Playbook { entries: stored.entries.iter().cloned().chain([own]).collect(), ..stored.clone() }
+        let choice = Play::new("decision-91", Kind::Decision, "Its own choice");
+        Playbook { entries: stored.entries.iter().cloned().chain([own, choice]).collect(), ..stored.clone() }
     }
     fn drafted(&self, _: &Playbook, after: &Playbook, changed: &[String], _: &[Source]) -> Result<(), String> {
         let titles = changed.iter().filter_map(|id| after.entry(id)).map(|p| format!("drafted {}", p.title));
@@ -930,6 +931,10 @@ impl Unit for Drafts {
     }
     fn ran(&self, p: &Play, verdict: &str, _: &str, _: Option<Check>, _: i64) -> Result<(), String> {
         self.0.lock().expect("held").push(format!("ran {} {verdict}", p.id));
+        Ok(())
+    }
+    fn measured(&self, p: &Play, held: bool, verdict: &str, _: &str, _: i64) -> Result<(), String> {
+        self.0.lock().expect("held").push(format!("measured {} {verdict} {held}", p.id));
         Ok(())
     }
     fn saw(&self, ids: &[String], stored: &Playbook) {
@@ -979,7 +984,6 @@ fn a_heavy_swarm_unit_writes_drafts_and_never_the_playbook() {
     let wrote = ask("playbook_write", &one("principle", "Hold the lantern"));
     assert!(!wrote.is_error && wrote.content.contains("A draft for the advisor's Keep"), "{}", wrote.content);
     for (tool, input, why) in [
-        ("playbook_write", one("decision", "Hold or play"), "cannot run its check yet"),
         ("playbook_write", r#"{"op":"remove","id":"principle-1"}"#.to_string(), "left to the person and Sleep"),
         ("playbook_read", r#"{"deck_id":"another","ids":["principle-1"]}"#.to_string(), " alone."),
     ] {
@@ -988,9 +992,22 @@ fn a_heavy_swarm_unit_writes_drafts_and_never_the_playbook() {
     }
     let ran = ask("playbook_check", r#"{"ids":["principle-90","line-7"]}"#);
     assert!(!ran.is_error && ran.content.contains("No entry line-7."), "{}", ran.content);
+    // A decision is drafted, and measured where a line is followed: with no moment of the person's to judge it at, it does not hold.
+    let wrote = ask("playbook_write", &one("decision", "Hold or play"));
+    assert!(!wrote.is_error && wrote.content.contains("one no run stands behind is refused"), "{}", wrote.content);
+    let both = ask("playbook_check", r#"{"ids":["principle-90","decision-91"]}"#);
+    assert!(both.is_error && both.content.contains("a call takes one or the other"), "{}", both.content);
+    let measured = ask("playbook_check", r#"{"ids":["Decision-91"]}"#);
+    assert_eq!(measured.summary, "Measured 1 drafted entry: 0 held", "{}", measured.content);
     assert_eq!(
         *unit.0.lock().expect("held"),
-        ["saw principle-1", "drafted Hold the lantern", "ran principle-90 unread"]
+        [
+            "saw principle-1",
+            "drafted Hold the lantern",
+            "ran principle-90 unread",
+            "drafted Hold or play",
+            "measured decision-91 uncheckable false"
+        ]
     );
     let now = w.hands.app.folder.clone().expect("a folder").read(&format!("ai/playbooks/{deck}.json")).expect("it");
     assert_eq!(String::from_utf8(now).expect("text"), before, "the playbook is as it was");
