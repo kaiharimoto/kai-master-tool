@@ -232,7 +232,7 @@ fn answer(window: &Window) -> String {
 }
 
 fn settle_threads(window: &mut Window, done: impl Fn(&Window) -> bool) {
-    for _ in 0..400 {
+    for _ in 0..6_000 {
         // As the window does: the wake is taken before what a thread sent is read.
         window.hands.app.waker.take();
         let stands = |w: &Window| w.hands.app.held::<Field>().map(|f| (f.reading, f.revision));

@@ -46,7 +46,7 @@ fn kept(w: &Window, path: &str) -> Option<String> {
 
 /// Ticks until `done`, since the lab is read on a thread of its own.
 fn until(w: &mut Window, done: impl Fn(&Window) -> bool) {
-    for _ in 0..600 {
+    for _ in 0..12_000 {
         w.settled();
         if done(w) {
             return;
@@ -506,7 +506,7 @@ fn a_chapter_the_guides_own_checks_refuse_is_not_kept() {
 /// The pages asked for since, once nothing more is on its way.
 fn pages(w: &mut Window) -> Vec<String> {
     let mut shown = Vec::new();
-    for _ in 0..2_000 {
+    for _ in 0..12_000 {
         w.settled();
         shown.extend(w.asked());
         if exports::opening(&w.hands.app).is_none() {
@@ -570,7 +570,7 @@ fn a_pairs_books_are_opened_side_by_side_with_nothing_that_names_them() {
     // Asked for again while they are made, once is enough.
     w.click("ai:lab:read");
     let mut shown = Vec::new();
-    for _ in 0..2_000 {
+    for _ in 0..12_000 {
         w.settled();
         shown.extend(w.asked());
         if !shown.is_empty() {

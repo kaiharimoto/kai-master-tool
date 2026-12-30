@@ -16,6 +16,7 @@ use neue_kit::fonts::Fonts;
 use neue_pages::ai::face::worn;
 use neue_pages::ai::hands;
 use neue_pages::builder::Form;
+use neue_pages::chessy::pictures::Pictures;
 use neue_pages::desk::Input;
 use neue_pages::tools;
 use neue_profile::DataRoot;
@@ -88,6 +89,20 @@ impl Left {
         (drawn, same)
     }
 
+    /// Her pictures here, however long this machine takes to read them: until then nothing of her can be drawn, nor seen to move.
+    fn pictured(&mut self) {
+        let until = Instant::now() + Duration::from_mins(3);
+        while matches!(self.host.app.held::<Pictures>(), None | Some(Pictures::Asleep | Pictures::Coming(_))) {
+            assert!(Instant::now() < until, "{}: her pictures never came", self.what);
+            self.frames(Duration::from_millis(100));
+        }
+        assert!(
+            self.host.app.held::<Pictures>().is_some_and(|p| p.here().is_some()),
+            "{}: they did not read",
+            self.what
+        );
+    }
+
     /// Nobody there any more: until nothing has been drawn for a second.
     fn rests(&mut self, wears: &str) {
         self.host.app.ambient.input(self.host.now() - 60_000);
@@ -113,6 +128,9 @@ fn draws_nothing_at_rest(persona: &str, window: (&str, u32, u32, f32, bool)) {
     let minutes = std::env::var("NEUE_REST_MINUTES").ok().and_then(|m| m.parse::<u64>().ok());
     let alone = minutes.map_or(Duration::from_secs(3), Duration::from_mins);
     let moods = if minutes.is_some() { Expression::ENTRIES.to_vec() } else { FEW.to_vec() };
+    if persona == "chessy" {
+        left.pictured();
+    }
     left.frames(Duration::from_secs(4));
     for face in moods {
         let mood = face.title();

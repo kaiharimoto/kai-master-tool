@@ -4,7 +4,8 @@ package com.kaiharimoto.mastertool.core.ai.crew
  * A crew that keeps going until its work is done, not until its root says so (`docs/operator/REDTEAM.md` G1;
  * IMPROVEMENTS #1, #12, #14). When a profiled crew's root ends an answer with budget left, the supervisor — the app's code —
  * decides whether to cue it again: when it ran out of rounds mid-work (#12), or when its own plan (`todo_write`) or the
- * profile's parts still have something open (#1). The cue is the app's words, marked as the app's ([BY]), never the person's.
+ * profile's parts still have something open (#1), when it has no plan, or when a crew that may write marked all of it done with
+ * nothing written (B1399). The cue is the app's words, marked as the app's ([BY]), never the person's.
  *
  * Bounded (AUTONOMY A6): never after the person's Stop or an error; never past the budget; a stop after [NO_CHANGE] cues in
  * a row that changed nothing (no write, no agent started or ended); and at most [CUES_MAX] cues a run. A part is done only
@@ -64,7 +65,9 @@ object CrewCarryOn {
 
     /**
      * What follows a root's answer. [plan] is the root's own checklist as it last sent it ("[ ] …", "[>] …", "[x] …");
-     * [parts] the profile's; [changes] the work counted now (writes, agents started and ended).
+     * [parts] the profile's; [changes] the work counted now (writes, agents started and ended). [writes]: whether the crew may
+     * write at all; one that only looks has done what it marks done. [timed]: whether it is to use its
+     * budget: not a lesson's own crew, which has none, nor one started for a question that may only look; those are over with their answer.
      */
     fun next(
         parts: List<String>,
@@ -75,12 +78,15 @@ object CrewCarryOn {
         failed: Boolean,
         changes: Long,
         memo: Memo,
+        writes: Boolean = true,
+        timed: Boolean = true,
     ): Next {
         if (stopped) return Next.End(reason = STOPPED)
         if (failed) return Next.End(reason = FAILED)
         if (!budgetLeft) return Next.End(reason = SPENT)
         val open = open(parts, plan)
-        if (!outOfSteps && open.isEmpty()) return Next.End()
+        val planned = plan.any { body(it).isNotEmpty() }
+        if (!outOfSteps && open.isEmpty() && (!timed || planned && (changes > 0 || !writes))) return Next.End()
         // A strict rise over the last cue (the second review, L9): an undo and a write back again are no change.
         val unchanged = if (changes <= memo.changes) memo.unchanged + 1 else 0
         if (unchanged >= NO_CHANGE) {
@@ -94,6 +100,8 @@ object CrewCarryOn {
         val words = when {
             outOfSteps -> "You ran out of rounds mid-work and the swarm's budget is not spent: carry on where you were." +
                 if (open.isNotEmpty()) " Still open: $todo." else ""
+            !planned && open.isEmpty() -> "You have no plan, and the swarm's budget is not spent: set out what there is to do with todo_write, carry on, and mark each item [x] once it is done."
+            open.isEmpty() -> "Your plan is marked done, and nothing was written. Write what was found where it belongs, or set out what is still to do with todo_write, and carry on."
             else -> "Not done yet — still open: $todo. Carry on, and mark each part [x] in your plan (todo_write), in its own words, once it is done."
         }
         return Next.Cue(lead(words), next)

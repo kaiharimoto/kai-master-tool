@@ -3,6 +3,9 @@
 //! end, or stops in the middle of a letter; and that nothing it began is left.
 
 mod common;
+#[cfg(unix)]
+#[path = "../../neue-sound/tests/common/quick.rs"]
+mod quick;
 
 use std::fs;
 use std::path::Path;
@@ -12,6 +15,8 @@ use common::{SOON, StandIn, alive, eventually, launch};
 use neue_ai::programs::find::{self, Places};
 use neue_ai::programs::{self, Launch, Lines, Next};
 use neue_net::live::Stop;
+#[cfg(unix)]
+use quick::quick;
 
 fn all(lines: &mut Lines) -> (Vec<String>, i32, String) {
     let mut said = Vec::new();
@@ -314,6 +319,10 @@ fn what_left_the_group_does_not_hold_its_end() {
     assert!(ran.ok() && ran.out.contains("done"), "{ran:?}");
 }
 
+/// Before how long both stops took to be answered, in milliseconds.
+#[cfg(unix)]
+const TOOK: &str = "both stopped after ";
+
 /// The app of the test below, whose login shell never answers.
 #[cfg(unix)]
 #[test]
@@ -332,7 +341,8 @@ fn an_app_whose_login_shell_is_silent() {
     let ask = launch(&one.program, &[]);
     assert_eq!(programs::lines(&ask, false, &stop).next(None), Next::Stopped);
     assert_eq!(programs::run(&ask, SOON, &stop).err, "Stopped");
-    assert!(began.elapsed() < Duration::from_secs(1), "{:?}", began.elapsed());
+    // Judged by the test below: the shell is asked once a process, so it is measured again in another.
+    println!("\n{TOOK}{}", began.elapsed().as_millis());
     stopping.join().expect("stopped");
     // Nobody's stop is the answer for the next: it waits for the shell's time to be over, and runs with the app's own PATH.
     assert_eq!(all(&mut programs::lines(&ask, false, &Stop::new())).0, ["here"]);
@@ -352,12 +362,17 @@ fn a_stop_while_the_login_shell_is_asked_is_answered_at_once() {
         std::process::Command::new("sh").args(["-c", "printf '#!/bin/sh\nsleep 100\n' > \"$0\""]).arg(&shell).status();
     assert!(written.expect("a shell").success());
     fs::set_permissions(&shell, fs::Permissions::from_mode(0o755)).expect("set");
-    let ran = std::process::Command::new(std::env::current_exe().expect("this test"))
-        .args(["--exact", "an_app_whose_login_shell_is_silent", "--ignored"])
-        .env("SHELL", &shell)
-        .output()
-        .expect("the app");
-    assert!(ran.status.success(), "{}", String::from_utf8_lossy(&ran.stdout));
+    quick(Duration::from_secs(1), || {
+        let ran = std::process::Command::new(std::env::current_exe().expect("this test"))
+            .args(["--exact", "an_app_whose_login_shell_is_silent", "--ignored", "--nocapture"])
+            .env("SHELL", &shell)
+            .output()
+            .expect("the app");
+        let said = String::from_utf8_lossy(&ran.stdout);
+        assert!(ran.status.success(), "{said}{}", String::from_utf8_lossy(&ran.stderr));
+        let took = said.lines().find_map(|line| line.strip_prefix(TOOK)?.parse().ok());
+        Duration::from_millis(took.unwrap_or_else(|| panic!("nothing was measured: {said}")))
+    });
 }
 
 #[test]

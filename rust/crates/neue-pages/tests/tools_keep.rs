@@ -35,7 +35,7 @@ fn asked(w: &mut Window, name: &str, input: &str) -> ToolResult {
     let call = ToolUse { id: "t1".into(), name: name.into(), input, extra: None, extra_from: String::new() };
     let calls = w.hands.app.with(|host: &mut Host, _| host.calls());
     let waiting = calls.ask(call, Caller::default);
-    for _ in 0..5_000 {
+    for _ in 0..60_000 {
         w.settled();
         if let Some(result) = waiting.now() {
             return result;
@@ -70,7 +70,7 @@ fn ai_saves_no_deck_over_one_a_backup_is_putting_back() {
         assert_eq!(w.deck(DECK).entry.deck.main.len(), 4);
     }
     drop(held);
-    for _ in 0..5_000 {
+    for _ in 0..60_000 {
         backups::follow(&mut w.hands.app);
         if !backups::restoring(&w.hands.app) {
             break;

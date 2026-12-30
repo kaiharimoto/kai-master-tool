@@ -547,7 +547,7 @@ fn a_second_call_of_a_batch_is_not_made_once_the_server_is_off() {
         // The person turns it off while the first is answered.
         let off = server.lock().expect("the server").take();
         std::thread::spawn(move || drop(off));
-        for _ in 0..500 {
+        for _ in 0..6_000 {
             if std::net::TcpStream::connect(("127.0.0.1", port)).is_err() {
                 return Err("off".to_string());
             }

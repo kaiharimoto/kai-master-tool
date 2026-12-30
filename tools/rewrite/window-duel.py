@@ -26,6 +26,8 @@ window = importlib.util.module_from_spec(of_the_window)
 of_the_window.loader.exec_module(window)
 
 MONSTERS = range(900000001, 900000014)
+# Those with ATK: the first has 0, and an attack by it comes to nothing that could be applied.
+ATTACKERS = MONSTERS[1:]
 PHASES = ["Draw", "Standby", "Main 1", "Battle", "Main 2", "End"]
 SLOW = {0, 1}
 
@@ -152,7 +154,15 @@ def opens(w):
 
 
 def deals(w):
-    """New duel, both decks the open one, the dice, and the first seat first."""
+    """New duel, both decks the open one, the dice, and the first seat first. Again where the hand lacks what the walk plays."""
+    for _ in range(6):
+        deals_once(w)
+        if held(w, "monster") and held(w, "spell"):
+            return
+    raise AssertionError("no hand of five had both a monster to attack with and a card to Set")
+
+
+def deals_once(w):
     w.on("New", "push button")
     for whose in ["Your deck", "Across the table"]:
         w.press(w.shown(f"{whose},.*", "push button"))
@@ -177,15 +187,21 @@ def zone(w, column, row):
     return x + (u - x) * column // 6, up if row else y
 
 
-def in_hand(w, kind):
-    """The first card in the near hand of a kind, and its number at the table: the cards are read left to right."""
+def held(w, kind):
+    """The first card in the near hand of a kind, and where a mouse meets it: the cards are read left to right."""
     names = {c["id"]: c["name"] for c in json.loads((window.REPO / "fixtures/ui/builder/pool.json").read_text())["data"]}
-    monsters = {names[code] for code in MONSTERS}
+    monsters, attackers = ({names[code] for code in codes} for codes in (MONSTERS, ATTACKERS))
     for thing in w.find(r".*, in hand, \d+ of \d+", "list item"):
         name = thing.name.split(", in hand")[0]
-        if (name in monsters) == (kind == "monster"):
+        if name in attackers if kind == "monster" else name not in monsters:
             x, y, width, height = thing.box
             return name, (x + width // 5, y + height // 2)
+    return None
+
+
+def in_hand(w, kind):
+    if found := held(w, kind):
+        return found
     raise AssertionError(f"no {kind} in the hand")
 
 

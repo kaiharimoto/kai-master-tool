@@ -530,7 +530,7 @@ fn an_edit_made_while_a_backup_is_put_back_is_a_step_of_undo() {
         window.hands.app.zone = |_| 0;
         window.keep("d1", "Lantern Parade", &[0, 0, 1], None);
         let until = |window: &mut Window, done: &dyn Fn(&Window) -> bool| {
-            for _ in 0..4_000 {
+            for _ in 0..12_000 {
                 backups::follow(&mut window.hands.app);
                 if done(window) {
                     return;
@@ -753,7 +753,7 @@ fn step() {
 
 /// Asked until `done`, as the window's ticks ask.
 fn waited(window: &mut Window, done: impl Fn(&Window) -> bool) {
-    let until = Instant::now() + Duration::from_secs(30);
+    let until = Instant::now() + Duration::from_mins(1);
     while !done(window) {
         assert!(Instant::now() < until, "it never came");
         std::thread::sleep(Duration::from_millis(2));

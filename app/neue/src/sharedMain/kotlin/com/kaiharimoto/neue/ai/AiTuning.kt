@@ -1,5 +1,10 @@
 package com.kaiharimoto.neue.ai
 
+import kotlinx.coroutines.currentCoroutineContext
+import com.kaiharimoto.neue.ai.crew.CrewRun
+import com.kaiharimoto.neue.ai.course.StudyRun
+import com.kaiharimoto.mastertool.core.ai.operator.OperatorRun
+import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookReview
 import com.kaiharimoto.mastertool.core.ai.seminar.Seminar
 import com.kaiharimoto.neue.Note
 import com.kaiharimoto.neue.seminar.Seminars
@@ -62,11 +67,17 @@ import java.io.File
  */
 internal fun AiState.reviewSnapshot(): Map<String, String?> = snapshot()
 
+/** Whether a tool is asked by the panel's own teaching run, and not by a study, an agent of a swarm or Claude at the desk beside it. */
+internal suspend fun AiState.inLesson(): Boolean = currentCoroutineContext().let { by ->
+    tuneBefore != null && by[StudyRun] == null && by[CrewRun] == null && by[OperatorRun] == null
+}
+
 private fun AiState.snapshot(): Map<String, String?> {
     val paths = buildSet {
         add(MemoryKind.USER.file)
         add(MemoryKind.AGENT.file)
-        files.memoryFiles().forEach { add(it.relativeTo(files.root).invariantSeparatorsPath) }
+        // A playbook in words is drawn from its data, and what a run writes in that is kept as it is written ([AiState.tuneWrote]).
+        files.memoryFiles().map { it.relativeTo(files.root).invariantSeparatorsPath }.filterNot { it.startsWith("${PlaybookPaths.DIR}/") }.forEach(::add)
         addAll(files.skillPaths())
         host.scope()?.path?.let(::add)
         // Every deck's book, not only the open one's: a review compares the same paths before and after, or Undo
@@ -173,7 +184,9 @@ private fun AiState.guideEntries(deckId: String): List<String> {
     val entries = files.read(AiMemory.path(MemoryKind.GUIDE, deckId))?.let { AiMemory.parse(it).entries }.orEmpty()
     if (entries.isEmpty()) return emptyList()
     var ledger = Ledger.read(files.read(Ledger.path(deckId)))
-    if (deckId == h.builder.deckId && ledger.isNotEmpty()) {
+    // Before the cards are read an alternate printing is not known for its card, so the deck reads as another: marked then, a
+    // number that holds would be stale in its file.
+    if (deckId == h.builder.deckId && ledger.isNotEmpty() && h.builder.index.size > 0) {
         val marked = Ledger.staleAgainst(
             ledger, Ledger.fingerprint(h.builder.deck, h.builder.index::byId), library = h.effects.trust().library(deckCodes()),
             also = setOf(Ledger.fingerprintV1(h.builder.deck)),
@@ -192,7 +205,7 @@ private fun AiState.guideEntries(deckId: String): List<String> {
  * hand_odds, an instrument — asked the same question; the number found again is checked, a different one contradicted.
  */
 fun AiState.recheckGuide(deckId: String) {
-    if (rechecking) return
+    if (rechecking || h.builder.index.size == 0) return
     rechecking = true
     scope.launch {
         try {
@@ -495,17 +508,32 @@ private fun AiState.offerReview(was: Map<String, String?>, report: SessionReport
         val (added, removed) = BookReview.diff(before[path], after[path])
         MemoryChange(path, added, removed).takeUnless { it.isEmpty }
     }
-    val changes = MemoryReview.diff(before.filterKeys { !isBook(it) }, after.filterKeys { !isBook(it) }) + books
-    if (changes.isEmpty() && report == null) return
+    val played = tuneWrote.groupBy { it.path }.mapNotNull { (path, wrote) ->
+        val deck = path.removePrefix("${PlaybookPaths.DIR}/").removeSuffix(".json")
+        PlaybookReview.net(deck, wrote, playbookStored(deck))
+    }
+    val sided = tuneSided.toList()
+    tuneWrote.clear()
+    tuneSided.clear()
+    val changes = MemoryReview.diff(before.filterKeys { !isBook(it) }, after.filterKeys { !isBook(it) }) + books + played
+    if (changes.isEmpty() && report == null) {
+        if (sided.isNotEmpty()) notice = sidedWords(sided)
+        return
+    }
     // One still before the person waits under this one: a study's is marked read by then, and its Undo is nowhere else (B732).
-    if (review != null || endReport != null) reviewsUnder.addLast(ReviewUnder(reviewBefore, review, endReport))
+    if (review != null || endReport != null) reviewsUnder.addLast(ReviewUnder(reviewBefore, review, endReport, reviewSided))
     reviewBefore = before
     review = changes.ifEmpty { null }
     endReport = report
+    reviewSided = sided
 }
 
+/** What a run did to siding, for its review: a plan is kept with its deck, not in Ai's memory. */
+internal fun sidedWords(sided: List<String>): String =
+    "It also wrote siding plans: ${sided.joinToString("; ")}. They are kept with the deck, on Siding: undoing its memory leaves them."
+
 /** A review not yet answered: what was there, what changed, and the report over it. */
-internal class ReviewUnder(val before: Map<String, String?>, val changes: List<MemoryChange>?, val report: SessionReport?)
+internal class ReviewUnder(val before: Map<String, String?>, val changes: List<MemoryChange>?, val report: SessionReport?, val sided: List<String>)
 
 /** The review before the person is answered: the one under it, if any, is before them again. */
 private fun AiState.nextReview() {
@@ -513,19 +541,21 @@ private fun AiState.nextReview() {
     review = under?.changes
     reviewBefore = under?.before ?: emptyMap()
     endReport = under?.report
+    reviewSided = under?.sided.orEmpty()
 }
 
 /** The deck whose files are [its] is gone: they go from every review, one of those alone with them, since its Undo would write them again. */
 internal fun AiState.dropReviewsOf(its: Set<String>) {
     fun List<MemoryChange>?.only() = this != null && all { it.path in its }
     reviewsUnder.removeAll { it.changes.only() }
-    reviewsUnder.replaceAll { u -> ReviewUnder(u.before - its, u.changes?.filterNot { it.path in its }, u.report) }
+    reviewsUnder.replaceAll { u -> ReviewUnder(u.before - its, u.changes?.filterNot { it.path in its }, u.report, u.sided) }
     if (review.only()) nextReview() else {
         reviewBefore = reviewBefore - its
         review = review?.filterNot { it.path in its }
     }
     // A lesson not left yet would list them all as taken out by it.
     tuneBefore = tuneBefore?.minus(its)
+    tuneWrote.removeAll { it.path in its }
 }
 
 /**
@@ -536,6 +566,7 @@ internal fun AiState.offerCourseReview(before: Map<String, String?>, changes: Li
     if (review != null || endReport != null) return false
     reviewBefore = before
     review = changes
+    reviewSided = emptyList()
     return true
 }
 
@@ -575,7 +606,8 @@ private fun isBook(path: String) = path.endsWith(".book.json")
 /**
  * Everything the review lists put back as it was: a memory file entry by entry ([MemoryReview.revert]), so what anyone
  * else wrote to it meanwhile stays (1.1.52: the whole file was put back, and a study's review undid days of other edits);
- * the reader's guide a chapter at a time ([BookReview.revert]), for the same reason; a skill whole, as it is not entries.
+ * the reader's guide a chapter at a time ([BookReview.revert]) and the playbook an entry at a time ([PlaybookReview.revert]), for
+ * the same reason; a skill whole, as it is not entries. A siding plan is the deck's, not Ai's memory: it is said and left.
  * A file that cannot be read just now is left as it is and stays in the review, to be undone again.
  */
 fun AiState.undoReview() {
@@ -592,6 +624,7 @@ fun AiState.undoReview() {
 
 /** What the review lists of one file taken back. */
 private fun AiState.putBack(path: String, listed: List<MemoryChange>) {
+    if (PlaybookReview.isPath(path)) return playbookBack(path, listed)
     val now = files.readToChange(path)
     val text = if (isBook(path)) {
         // A chapter at a time, as Undo on each would: a chapter someone else wrote meanwhile stays.
@@ -603,6 +636,21 @@ private fun AiState.putBack(path: String, listed: List<MemoryChange>) {
         listed.filter { it.path == path }.fold(now) { text, change -> MemoryReview.revert(text, change) }
     }
     files.putBack(path, text)
+}
+
+/** The playbook at [path] without what the run under review wrote in it; an entry changed since is somebody's own, left and said. */
+private fun AiState.playbookBack(path: String, listed: List<MemoryChange>) {
+    val deck = path.removePrefix("${PlaybookPaths.DIR}/").removeSuffix(".json")
+    val stored = PlaybookCodec.read(files.readToChange(path), deck) ?: throw UnreadableFile(path)
+    var book = stored
+    val left = ArrayList<String>()
+    listed.filter { it.path == path }.forEach { change ->
+        val back = PlaybookReview.revert(book, change, now())
+        book = back.book
+        left += back.left.map { "“${it.title}”" }
+    }
+    if (book != stored) AiLearn(h, this).save(book)
+    if (left.isNotEmpty()) h.neue.note = Note("${left.joinToString()} ${if (left.size == 1) "was" else "were"} changed since, and left as the playbook has ${if (left.size == 1) "it" else "them"} now.")
 }
 
 /**
@@ -788,8 +836,25 @@ fun AiState.forgetEverything(): Int {
     if (crews.here) left += crews.forget()
     left += files.forgetEverything()
     unsent.forgetAll()
+    forgetLearned()
     session = null
     return left
+}
+
+/** What teaching runs learned, and what stood before them, let go with everything else: an Undo would write it back (B1381). */
+private fun AiState.forgetLearned() {
+    tuneBefore = null
+    tuneWrote.clear()
+    tuneSided.clear()
+    wrapping = false
+    guideStart = null
+    guideFilled = null
+    lastReport = null
+    reviewsUnder.clear()
+    review = null
+    reviewBefore = emptyMap()
+    reviewSided = emptyList()
+    endReport = null
 }
 
 /** What is said once [name] forgot everything but [left] files. */

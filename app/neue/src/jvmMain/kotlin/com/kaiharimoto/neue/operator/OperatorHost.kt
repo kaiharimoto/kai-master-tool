@@ -12,6 +12,7 @@ import com.kaiharimoto.mastertool.core.ai.crew.CrewFold
 import com.kaiharimoto.mastertool.core.ai.crew.CrewLog
 import com.kaiharimoto.mastertool.core.ai.crew.CrewSnapshot
 import com.kaiharimoto.mastertool.core.ai.crew.TaskState
+import com.kaiharimoto.mastertool.core.ai.swarm.Campaign
 import com.kaiharimoto.mastertool.core.ai.swarm.CampaignCodec
 import com.kaiharimoto.mastertool.core.ai.swarm.CampaignFold
 import com.kaiharimoto.mastertool.core.ai.swarm.CampaignLog
@@ -547,7 +548,7 @@ class OperatorHost(private val desk: OperatorDesk) {
             if (camps.isEmpty()) out.append("  none\n")
             camps.forEach { d ->
                 val c = CampaignCodec.read(runCatching { File(d, "campaign.json").readText() }.getOrNull())
-                out.append("- ${d.name} · ${c?.name?.ifBlank { null } ?: "(unnamed)"} · deck ${c?.deck ?: "?"} · ${c?.state ?: "unreadable"} · touched ${when0(d.lastModified())}${toldOf(d)}\n")
+                out.append("- ${d.name} · ${c?.name?.ifBlank { null } ?: "(unnamed)"} · deck ${c?.deck ?: "?"} · ${if (c == null) "unreadable" else stateOf(d)} · touched ${when0(d.lastModified())}${toldOf(d)}\n")
             }
         }
         if (kind == null || kind == "study") {
@@ -624,9 +625,12 @@ class OperatorHost(private val desk: OperatorDesk) {
     private fun forReview(d: File): String {
         val held = ForReview.held(File(d, "drafts").listFiles().orEmpty().filter { inside(it) }.mapNotNull { f -> DraftCodec.read(runCatching { f.readText() }.getOrNull()) })
         if (!ForReview.full(held)) return ""
-        val log = CampaignLog.read(runCatching { File(d, "log.jsonl").readText() }.getOrNull())
-        return ForReview.words(CampaignFold.fold(log) { "" }.state, held)
+        return ForReview.words(stateOf(d), held)
     }
+
+    /** Whether the campaign in [d] runs, is paused or was stopped: its log says (B1399); its file says only how it was made. */
+    private fun stateOf(d: File): String =
+        CampaignFold.fold(CampaignLog.read(runCatching { File(d, "log.jsonl").readText() }.getOrNull())) { "" }.state
 
     private fun toldOf(d: File): String = forReview(d).let { if (it.isEmpty()) "" else " · tells kai “$it”" }
 
@@ -634,7 +638,7 @@ class OperatorHost(private val desk: OperatorDesk) {
         val d = runCatching { resolve("ai/swarm/$id/campaign.json") }.getOrNull()?.parent?.toFile() ?: return null
         val c = CampaignCodec.read(runCatching { File(d, "campaign.json").readText() }.getOrNull())
         return buildString {
-            append("Campaign $id (ai/swarm/$id/): ${c?.name ?: "(unreadable)"} · deck ${c?.deck ?: "?"} · ${c?.state ?: "?"} · made ${when0(c?.made ?: 0)} · desk ${c?.desk ?: "?"}${toldOf(d)}\n")
+            append("Campaign $id (ai/swarm/$id/): ${c?.name ?: "(unreadable)"} · deck ${c?.deck ?: "?"} · ${if (c == null) "?" else stateOf(d)} · made ${when0(c?.made ?: 0)} · desk ${c?.desk ?: "?"}${toldOf(d)}\n")
             listOf("log.jsonl" to 40, "journal.jsonl" to 40, "gates.jsonl" to 20).forEach { (name, n) ->
                 val f = File(d, name)
                 if (f.isFile) {
@@ -711,7 +715,7 @@ class OperatorHost(private val desk: OperatorDesk) {
         append(desk.live())
         append("\nThe last ten ends:\n").append(lastEnds(10))
         val running = File(ai(), "swarm").listFiles().orEmpty().filter { inside(it) }
-            .mapNotNull { d -> CampaignCodec.read(runCatching { File(d, "campaign.json").readText() }.getOrNull())?.takeIf { it.state == "running" }?.let { d.name to it } }
+            .mapNotNull { d -> CampaignCodec.read(runCatching { File(d, "campaign.json").readText() }.getOrNull())?.takeIf { stateOf(d) == Campaign.RUNNING }?.let { d.name to it } }
         append("\nCampaigns marked running: ${if (running.isEmpty()) "none" else running.joinToString { "${it.first} (${it.second.name.ifBlank { it.second.deck }})" }}\n")
         append("Operator: ${desk.version}, this server since the app's own start; data ${desk.data.absolutePath}\n")
         // REDTEAM R10: the launch's stamp and the server's, apart.

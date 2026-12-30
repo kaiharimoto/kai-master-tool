@@ -180,10 +180,17 @@ fn a_connection_that_reads_the_queue_late_says_so_and_a_message_waiting_is_chang
     assert!(w.says("Queued \u{b7} sent when it finishes"));
     w.click("ai:remove:1");
     assert_eq!(queued(&w), ["two"]);
+    // Nor is it given back once the app was ended at this moment; the one that waits is.
+    let kept = |w: &Window| {
+        let read = w.hands.app.folder.as_ref().expect("a folder").read("ai/run/unsent.json");
+        read.map(|bytes| String::from_utf8(bytes).expect("words")).unwrap_or_default()
+    };
+    assert!(kept(&w).contains("\"two\"") && !kept(&w).contains("\"one\""), "{}", kept(&w));
     w.click("ai:box");
     w.typed("and");
     w.click("ai:edit:2");
     assert_eq!((queued(&w).len(), draft(&w).as_str()), (0, "and\ntwo"));
+    assert!(kept(&w).contains("and\\ntwo") && !kept(&w).contains("\"two\""), "{}", kept(&w));
 }
 
 fn asks(what: Asked) -> Told {
@@ -595,10 +602,7 @@ fn past_conversations_are_found_read_opened_and_deleted() {
     let row = called(&w, "ai:directory:row:").len();
     assert_eq!(row, 2);
     w.typed("lanterns");
-    for _ in 0..50 {
-        w.settled();
-        std::thread::sleep(std::time::Duration::from_millis(5));
-    }
+    w.until("one alone is listed", |w| w.has("ai:directory:row:0") && !w.has("ai:directory:row:1"));
     w.key("enter");
     found(&mut w, "Open conversation");
     w.click("ai:directory:delete");
@@ -622,10 +626,7 @@ fn a_conversation_read_behind_more_is_opened_as_it_is_by_then() {
         w.click("ai:more");
         found(w, title);
         w.typed(title);
-        for _ in 0..50 {
-            w.settled();
-            std::thread::sleep(std::time::Duration::from_millis(5));
-        }
+        w.until("it alone is listed", |w| w.has("ai:directory:row:0") && !w.has("ai:directory:row:1"));
         w.key("down");
         w.key("enter");
         found(w, "Open conversation");

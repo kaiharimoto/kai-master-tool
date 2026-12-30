@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.duel
 
+import com.kaiharimoto.mastertool.core.duel.SeatSetup
 import com.kaiharimoto.neue.ai.crew.CrewSeat
 import com.kaiharimoto.mastertool.core.duel.DuelPrefs
 import com.kaiharimoto.neue.effects.goldfishKit
@@ -8,7 +9,7 @@ import com.kaiharimoto.mastertool.core.duel.search.Prior
 import com.kaiharimoto.mastertool.core.duel.effects.goldfish.GoldfishKit
 import com.kaiharimoto.mastertool.core.ai.playbook.Playbook
 import kotlinx.serialization.json.JsonObject
-import com.kaiharimoto.neue.ai.playbook
+import com.kaiharimoto.neue.ai.tablePlaybook
 import com.kaiharimoto.neue.ai.AiLearn
 
 import androidx.compose.runtime.getValue
@@ -249,6 +250,16 @@ internal fun matchProblems(h: NeueHolders, choice: MatchChoice): List<String> = 
     choice.seats.forEach { s -> if (s.main.isEmpty()) add("${s.deckName.ifBlank { "A seat's deck" }} has no Main Deck to draw from.") }
 }
 
+/** The library deck [seat] plays with its brain, and what it was dealt; null for none. */
+internal fun MatchChoice.played(seat: Int): Pair<String, SeatSetup>? =
+    seats.getOrNull(seat)?.takeIf { !it.noBrain }?.let { s -> s.deckId?.let { it to SeatSetup(s.name, s.main, s.extra, it, s.deckName) } }
+
+/** A learning tool answered for [seat]'s own deck at a match's table; null where it has none. */
+internal suspend fun studied(h: NeueHolders, choice: MatchChoice, seat: Int, tool: String, input: JsonObject): String? {
+    val (id, dealt) = choice.played(seat) ?: return null
+    return AiLearn(h, h.ai) { dealt }.run(tool, JsonObject(input - "deck_id"), id, { emptyList() })?.content
+}
+
 /**
  * Starts an Ai vs Ai match from the dialog: each seat a session of its own — its own backend, its own conversation (kept
  * with Ai's, mode "ai-vs-ai"), its own deck's guide and combos and never the other's — on the match's table. Null when
@@ -308,15 +319,12 @@ internal fun startAiVsAi(h: NeueHolders, choice: MatchChoice, then: (MatchEnd) -
     val crew = CrewSeat.crewOf(UUID.randomUUID().toString())
     val players: List<MatchPlayer> = agents.mapIndexed { seat, p -> if (p is AgentPlayer) CrewSeat(p, h.ai.crews, crew, seat) else p }
     val index = h.builder.index
-    val learn = AiLearn(h, h.ai)
     duels.matches.start(
         choice, players, duels.catalog, agents.map { (it as? AgentPlayer)?.session?.id.orEmpty() },
         cardText = { name -> index.byName(name)?.let { c -> "${c.type}\n${c.description}" } },
         // What each seat studied about its own deck, and only its own (mastery, 1.1.43): the deck is the seat's, whatever it asks.
-        knowledge = { seat, tool, input ->
-            choice.seats.getOrNull(seat)?.takeIf { !it.noBrain }?.deckId?.let { id -> learn.run(tool, JsonObject(input - "deck_id"), id, { emptyList() })?.content }
-        },
-        playbook = { seat -> choice.seats.getOrNull(seat)?.takeIf { !it.noBrain }?.deckId?.let { id -> h.ai.playbook(id) } },
+        knowledge = { seat, tool, input -> studied(h, choice, seat, tool, input) },
+        playbook = { seat -> choice.played(seat)?.let { (id, dealt) -> h.ai.tablePlaybook(id, dealt) } },
         backends = backends.filterNotNull(),
         done = { end ->
             h.neue.note = Note("Ai vs Ai: ${end.words}")

@@ -80,7 +80,7 @@ const BESIDE: f32 = 600.0;
 /// It is there and does not read.
 pub(super) fn on_disk(root: &DataRoot, path: &str) -> Result<Option<String>, String> {
     let name = place(path);
-    if !root.file_path(&name).is_ok_and(|at| at.exists()) {
+    if root.is_none(&name) {
         return Ok(None);
     }
     let bytes = root.read(&name).map_err(|why| why.to_string())?;
@@ -195,6 +195,9 @@ pub(super) fn called(app: &App, names: &HashMap<String, String>, path: &str) -> 
         // The guide a person reads, beside what Ai has noted of the same deck.
         Some(("guides", name)) if name.ends_with(BOOK) => {
             format!("{} \u{b7} the player's guide", deck(name.strip_suffix(BOOK).unwrap_or(name)))
+        }
+        Some(("playbooks", name)) if name.strip_suffix(".json").is_some() => {
+            format!("{} \u{b7} its playbook", deck(name.strip_suffix(".json").unwrap_or(name)))
         }
         Some(("decks" | "guides" | "brain", name)) => deck(name),
         Some(("skills", name)) => name.split('/').next().unwrap_or(name).to_string(),
@@ -785,6 +788,7 @@ impl Dialog for Forgetting {
             FORGET => {
                 let left = forget_everything(app);
                 let name = app.assistant();
+                // `forgotWords(name, left)`.
                 let said = match left {
                     0 => format!("{name} forgot everything"),
                     1 => format!("{name} forgot everything but one file, which would not go"),
@@ -808,6 +812,7 @@ fn forget_everything(app: &mut App) -> usize {
     if let Some(engine) = super::crews::engine(app) {
         engine.forget();
     }
+    super::review::forgotten(app);
     let Some(root) = app.folder.clone() else { return 0 };
     // Before `run/` is emptied, and with it this desk's id.
     let mut left = unsaid + usize::from(forget_schedules(&root).is_err());
@@ -821,7 +826,7 @@ fn forget_everything(app: &mut App) -> usize {
     // The other versions sync put aside of Ai's own files hold what they held.
     left += below(&root, &format!("{}/{FOLDER}", crate::sync::ASIDE), &mut files);
     // One that is not there is no longer kept: it went with the file it was to be, or never was.
-    let gone = |file: &String| root.file_path(file).is_ok_and(|at| !at.exists());
+    let gone = |file: &String| root.is_none(file);
     left + files.iter().filter(|file| root.remove_file(file).is_err() && !gone(file)).count()
 }
 

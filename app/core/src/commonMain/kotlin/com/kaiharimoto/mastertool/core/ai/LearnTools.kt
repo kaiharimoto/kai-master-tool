@@ -48,14 +48,14 @@ object LearnTools {
             "a matchup needs against. op update: id and entry (fields given replace; sources are added to, never lost). op merge: " +
             "keep and fold (ids): one entry from several, every source kept. op remove: id. Search first: the same entry twice is " +
             "refused with the one it repeats — update that one with your source instead. Every entry says where it was learned " +
-            "(sources: [{ref: \"ch. 4 §3\"}, {ref: \"replay 12, game 2, turn 3\"}, {ref: \"the person, 2026-10-07\"}]) and how " +
+            "(sources: [{ref: \"ch. 4 §3\"}, {ref: \"replay 12, game 2, turn 3\"}, {ref: \"the person, 2026-10-07\", note: \"what they said, word for word\"}]) and how " +
             "sure it is (confidence: stated by the author or the person, shown in a replay, inferred by you; \"verified\" is the app's, " +
             "given only when a tool has run the entry). Card names are read as the cards they mean and written as printed — " +
             "\"Ash\" is Ash Blossom & Joyous Spring — and the answer says what was not a card. A matchup or decision about one " +
             "opponent says against: the deck's name as the library has it, so the table finds it when that deck sits across.",
         schema {
             enum("op", "What to do", listOf("add", "update", "merge", "remove"), required = true)
-            any("entries", "op add: the entries")
+            any("entries", "op add: the entries. A matchup's siding, in its body: “Going first, out: 2 Card”, and “in:” alike")
             any("entry", "op update: the fields to change")
             string("id", "op update, remove: the entry")
             string("keep", "op merge: the entry to keep")

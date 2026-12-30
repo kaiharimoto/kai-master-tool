@@ -1016,6 +1016,47 @@ fn what_took_hours_is_tried_again_where_it_is_held_and_not_for_another_fault() {
     assert_eq!(insisted(full, || panic!("it is given at once")), full());
 }
 
+/// A file that is another's just now is asked for again; one that is held all the while, or is not there, is refused as it was.
+#[test]
+fn a_file_that_is_anothers_just_now_is_read_again() {
+    let refused = |number| io(Path::new("ai/a.md"), &io::Error::from_raw_os_error(number));
+    for taken in [5, 32, 33] {
+        let (mut tries, mut waits) = (0, 0);
+        let mut once = || {
+            tries += 1;
+            if tries < 4 { Err(refused(taken)) } else { Ok("whole") }
+        };
+        assert_eq!((read_again(&mut once, || waits += 1), waits), (Ok("whole"), 3));
+        let mut waits = 0;
+        assert_eq!((read_again(|| Err::<(), _>(refused(taken)), || waits += 1), waits), (Err(refused(taken)), 10));
+    }
+    assert_eq!(read_again(|| Err::<(), _>(refused(2)), || panic!("it is given at once")), Err(refused(2)));
+}
+
+/// Where a file stands is asked for again while Windows names the folder of files that were let go of, or refuses to say. One that
+/// stays there stands outside, as it did.
+#[test]
+fn a_file_replaced_as_it_is_looked_up_is_looked_up_again() {
+    let (gone, here) =
+        (PathBuf::from(r"\\?\C:\$Extend\$Deleted\00120000000A4B5C"), PathBuf::from(r"\\?\C:\data\a.json"));
+    let (mut tries, mut waits) = (0, 0);
+    let mut once = || {
+        tries += 1;
+        match tries {
+            1 => Ok(gone.clone()),
+            2 => Err(io::Error::from_raw_os_error(5)),
+            _ => Ok(here.clone()),
+        }
+    };
+    assert_eq!((stood(&mut once, || waits += 1).expect("found"), waits), (here.clone(), 2));
+    let mut waits = 0;
+    assert_eq!((stood(|| Ok(gone.clone()), || waits += 1).expect("said"), waits), (gone, 10));
+    let once = || panic!("it is given at once");
+    assert_eq!(stood(|| Ok(here.clone()), once).expect("found"), here);
+    let none = stood(|| Err(io::ErrorKind::NotFound.into()), once).expect_err("none");
+    assert_eq!(none.kind(), io::ErrorKind::NotFound);
+}
+
 /// Windows refuses to replace a file another program has open and shares for reading alone, as a virus scanner or a backup does.
 #[cfg(windows)]
 #[test]

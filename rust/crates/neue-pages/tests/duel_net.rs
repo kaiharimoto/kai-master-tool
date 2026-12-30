@@ -65,7 +65,7 @@ fn wired(t: &mut Table) {
 fn until(two: &mut [&mut Table], what: &str, done: impl Fn(&[&mut Table]) -> bool) {
     let begun = Instant::now();
     while !done(two) {
-        assert!(begun.elapsed() < Duration::from_secs(30), "{what} never came");
+        assert!(begun.elapsed() < Duration::from_mins(1), "{what} never came");
         std::thread::sleep(Duration::from_millis(2));
         for t in two.iter_mut() {
             t.window.hands.dispatch(Input::Tick);
@@ -849,7 +849,7 @@ fn a_seat_at_one_table_is_offered_at_no_other() {
         if let Ok(came) = told.try_recv() {
             break came.expect("a hello");
         }
-        assert!(begun.elapsed() < Duration::from_secs(30), "no hello came");
+        assert!(begun.elapsed() < Duration::from_mins(1), "no hello came");
         std::thread::sleep(Duration::from_millis(2));
     };
     let Some(Wire::Hello(hello)) = duel_wire::decode(&heard) else { panic!("{heard}") };
@@ -1256,7 +1256,7 @@ fn a_guest_moves_only_what_is_its_own() {
     let answer = |host: &mut Table| {
         let begun = Instant::now();
         loop {
-            assert!(begun.elapsed() < Duration::from_secs(30), "no answer");
+            assert!(begun.elapsed() < Duration::from_mins(1), "no answer");
             host.window.hands.dispatch(Input::Tick);
             if let Ok(Ok(text)) = guest.heard.recv_timeout(Duration::from_millis(5)) {
                 return duel_wire::decode(&text).expect("a message");

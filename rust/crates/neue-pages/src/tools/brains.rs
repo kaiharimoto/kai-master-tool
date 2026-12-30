@@ -159,6 +159,9 @@ fn check(app: &mut App, deck: &str, ids: &[String]) -> Reply {
     if asked.len() > usize::try_from(line_check::MOST).unwrap_or(0) {
         return no(format!("At most {} entries a call.", line_check::MOST));
     }
+    if app.builder.cards.cards().is_empty() {
+        return no(learn::NO_CARDS.into());
+    }
     let ies = if asked.len() == 1 { "y" } else { "ies" };
     let did = format!("Checked {} entr{ies} by running them", asked.len());
     let Some(book) = files::playbook(app, deck) else {
