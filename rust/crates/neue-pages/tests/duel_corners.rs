@@ -950,7 +950,7 @@ fn a_phone_reads_shuffle_whole() {
             t.still();
             let whole = |t: &Table, name: &str, words: &[&str]| {
                 let at = t.window.hands.page.press_at(name).unwrap_or_else(|| panic!("no {name}"));
-                                let read = t.window.hands.page.readings().into_iter().find(|r| {
+                let read = t.window.hands.page.readings().into_iter().find(|r| {
                     words.contains(&&*r.value)
                         && r.exact[0] >= at[0] - 1.0
                         && r.exact[2] <= at[2] + 1.0
