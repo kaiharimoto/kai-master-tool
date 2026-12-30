@@ -28,7 +28,7 @@ use neue_core::stored::generated::AiConnection;
 use neue_net::live::Stop;
 
 use super::judge::{pinned, short};
-use super::scheduler::{CHECK, Filling, SEMINAR_READ};
+use super::scheduler::{CHAPTER, CHECK, Filling, SEMINAR_READ};
 use super::study::{Cut, Runs, SETTLED, UnitRan, waits};
 use super::{Local, Swarms, held};
 use crate::crews::uuid;
@@ -432,30 +432,23 @@ impl Swarms {
         }
         let cycle = held(&self.0.campaigns.cycle).get(&c.id).cloned();
         let part = cycle.as_ref().and_then(|(parts, _)| parts.iter().find(|p| p.id == u.part));
-        let base =
-            if u.kind == SEMINAR_READ { self.seminar_part(c, &u.target) } else { Some(Self::brief(&u.kind, part)) };
+        let parts = cycle.as_ref().map(|(parts, _)| parts.as_slice()).unwrap_or_default();
+        let teaches = part.filter(|_| u.kind == CHAPTER).and_then(|p| self.teaches(c, p, parts));
+        let base = match u.kind.as_str() {
+            SEMINAR_READ => self.seminar_part(c, &u.target),
+            CHAPTER => teaches.as_ref().map(|(_, brief)| brief.clone()),
+            kind => Some(Self::brief(kind, part)),
+        };
+        let teaches = teaches.map(|(teaches, _)| teaches);
         let Some(base) = base else {
-            self.unit_ended(c, u, (0, 0.0), Vec::new(), "its seminar part is gone")?;
+            let why = if u.kind == CHAPTER { "nothing is left for it to teach" } else { "its seminar part is gone" };
+            self.unit_ended(c, u, (0, 0.0), Vec::new(), why)?;
             return Ok(());
         };
         let low = self.part_low(c, &u.part);
-        // Beside the playbook it reads: what this campaign wrote for the part, and is not in it.
-        let base = if u.kind == SEMINAR_READ {
-            base
-        } else {
-            let known = |name: &str| self.0.home.card(name).map(|(name, _)| name);
-            base + &self.what_for(c, u, part).words()
-                + &rests::shown(&u.part, &self.log(&c.id), &self.drafts_of(&c.id), &known)
-        };
-        let brief = if u.handovers > 0 || carried.is_some() {
-            let drafts: Vec<Draft> = carried.iter().cloned().collect();
-            let required = "Check each line you write with playbook_check.";
-            let why = "the connection it was on was out";
-            failover::handover_brief(&base, &drafts, required, "another connection", why)
-        } else {
-            base
-        };
+        let brief = self.whole_brief(c, u, part, base, carried.as_ref());
         let against = part.filter(|p| [FIELD, MATCHUP, SIDING].contains(&p.kind.as_str())).map_or("", |p| &p.target);
+        let against = teaches.as_ref().map_or(against, |t| &t.against);
         let began = |crew: &str, task: &str| {
             let line = CampaignEntry {
                 connection: on.id.clone(),
@@ -475,6 +468,7 @@ impl Swarms {
                 carried,
                 against,
                 kind: &u.kind,
+                teaches: teaches.as_ref(),
                 pin: Some(pin),
                 since,
                 began: &began,
@@ -502,6 +496,38 @@ impl Swarms {
         };
         self.spent_on(&c.id, &ran.connection, &ran.spent, ran.unpriced, "a unit")?;
         self.after_unit(c, u, ran, low, stop)
+    }
+
+    /// A unit's job with all that stands beside it: what it is for, what this campaign wrote for its part already, and what a unit it takes
+    /// over from had written.
+    fn whole_brief(
+        &self,
+        c: &Campaign,
+        u: &UnitView,
+        part: Option<&Part>,
+        base: String,
+        carried: Option<&Draft>,
+    ) -> String {
+        // Beside the playbook it reads: what this campaign wrote for the part, and is not in it.
+        let base = if u.kind == SEMINAR_READ {
+            base
+        } else {
+            let known = |name: &str| self.0.home.card(name).map(|(name, _)| name);
+            base + &self.what_for(c, u, part).words()
+                + &rests::shown(&u.part, &self.log(&c.id), &self.drafts_of(&c.id), &known)
+        };
+        if u.handovers > 0 || carried.is_some() {
+            let drafts: Vec<Draft> = carried.into_iter().cloned().collect();
+            let required = if u.kind == CHAPTER {
+                "Write the chapter with reader_guide."
+            } else {
+                "Check each line you write with playbook_check."
+            };
+            let why = "the connection it was on was out";
+            failover::handover_brief(&base, &drafts, required, "another connection", why)
+        } else {
+            base
+        }
     }
 
     /// What a unit is for, beside its job: the planner's target and reason, the person's words on its part, what the app counted of it,

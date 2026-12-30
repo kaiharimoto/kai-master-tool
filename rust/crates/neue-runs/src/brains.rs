@@ -13,6 +13,7 @@ use neue_core::ai::brain::sleep::sleep::SleepRecord;
 use neue_core::ai::evidence::evidence::Source;
 use neue_core::ai::playbook::playbook::{Check, Play, Playbook};
 use neue_core::ai::playbook::playbook_edits;
+use neue_core::ai::report::book::guide_book::GuideBook;
 use neue_core::ai::swarm::campaign::RouteStep;
 use neue_core::ai::swarm::keep::keep_journal::{DESK, JournalOutcome, OPERATOR};
 use neue_core::ai::swarm::rate::counted::Counted;
@@ -445,6 +446,18 @@ impl Unit for AtWork {
 
     fn ran(&self, play: &Play, verdict: &str, words: &str, check: Option<Check>, at: i64) -> Result<(), String> {
         self.0.ran(play, RanCheck { ok: check.is_some(), verdict, words, check, at })
+    }
+
+    fn chapter(&self) -> Option<(String, Vec<String>)> {
+        self.0.chapter().map(|id| (id.to_string(), self.0.teaches()))
+    }
+
+    fn guide(&self, stored: &GuideBook) -> GuideBook {
+        self.0.guide(stored)
+    }
+
+    fn chaptered(&self, stored: &GuideBook, after: &GuideBook, evidence: &[Source]) -> Result<(), String> {
+        self.0.chaptered(stored, after, evidence)
     }
 
     fn measured(&self, play: &Play, held: bool, verdict: &str, words: &str, at: i64) -> Result<(), String> {

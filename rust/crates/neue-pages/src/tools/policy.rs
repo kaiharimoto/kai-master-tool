@@ -41,7 +41,7 @@ use crate::world::Worlds;
 
 /// `Swarms.PREFIX` and `Swarms.DRAFTED`: a Heavy Swarm unit's conversation, and what it writes, as drafts alone.
 pub(crate) const SWARM: &str = "swarm-";
-const DRAFTED: [&str; 2] = ["playbook_write", "playbook_check"];
+const DRAFTED: [&str; 3] = ["playbook_write", "playbook_check", "reader_guide"];
 
 /// `MoodTracker.finding`: tools whose answer is something found.
 const FINDING: [&str; 5] = ["search_cards", "web_search", "ygopro_tournament_decks", "ygopro_player", "list_decks"];
@@ -363,6 +363,15 @@ impl Host {
             return no(format!(
                 "{name} is not drafted in a Heavy Swarm unit: write to the playbook with playbook_write."
             ));
+        }
+        // One store a unit: a chapter is written on what is proven already, and a study of the deck writes no guide.
+        let writes_a_chapter = agent.unit.as_ref().is_some_and(|unit| unit.chapter().is_some());
+        if writes && swarm && (name == "reader_guide") != writes_a_chapter && name != "playbook_check" {
+            return no(if writes_a_chapter {
+                "This unit writes its chapter with reader_guide, and the playbook stays as it is. Say in your report what it lacks."
+            } else {
+                "This unit studies for the playbook: the guide's chapters are other units' work."
+            });
         }
         // A draft claims nothing, and is the advisor's to judge: only another write is claimed and reviewed here.
         let needs = if writes && !swarm { self.claim_needs(app, name, input) } else { None };

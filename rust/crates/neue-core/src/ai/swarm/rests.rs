@@ -10,6 +10,7 @@
 use super::campaign::RUNNING;
 use super::campaign_log::{self, CampaignEntry, kinds};
 use super::failover::for_review;
+use super::keep::chapter;
 use super::keep::conflicts::jaccard;
 use super::keep::draft::{AWAITING_KEEPER, Draft, HELD, KEPT, OPEN, SETTLED, WAITING};
 use super::keep::keep_journal::JournalEntry;
@@ -131,6 +132,13 @@ fn came(e: &CampaignEntry, l: &Look<'_>) -> Came {
         let Some((d, after)) = l.drafts.get(at).zip(l.after.get(at)) else { return false };
         // Of two begun in one moment one is the first all the same.
         let earlier = |b: &Draft| b.at < d.at || (b.at == d.at && kotlin::compare(&b.id, &d.id).is_lt());
+        // A chapter written again while the last of it still waits is nothing new.
+        if chapter::is(d) {
+            let same = |b: &&Draft| {
+                b.state == HELD && chapter::is(b) && b.ops.first().map(|o| &o.id) == d.ops.first().map(|o| &o.id)
+            };
+            return !l.drafts.iter().filter(|b| earlier(b)).any(|b| same(&b));
+        }
         let before = || l.drafts.iter().zip(&l.after).filter(|(b, _)| earlier(b)).flat_map(|(_, plays)| plays);
         after.iter().any(|p| !before().any(|b| repeats(p, b)))
     };
