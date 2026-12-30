@@ -1,21 +1,20 @@
-//! Every text a skill of Ai's has had: when it came, from whom and why, `ai/better/skills/<name>.json`, a file a skill. The skill's
-//! own file stays what Ai reads and stays the truth of what is in force; this is what it can go back to.
+//! Every text a skill of Ai's has had: when it came, from whom and why, `ai/better/skills/<name>/<id>.json`, a file a version. The
+//! skill's own file stays what Ai reads and stays the truth of what is in force; this is what it can go back to.
 //!
-//! - **A version never changes once it is there.** Going back, and keeping one's own over a newer one of the app's, are versions too, so
-//!   nothing done here takes anything away, and two devices' files are joined by having both ([`merge`]).
+//! - **A version's file is written once and never again.** Going back, and keeping one's own over a newer one of the app's, are versions
+//!   too, so nothing done here takes anything away. Two devices have both sides' by having the files, a sync carries only what is new, and
+//!   one that is torn or that a newer app wrote loses no other: it is passed over and left as it is.
 //! - **What was there before is kept first** ([`History::changed`]): a text nobody wrote down, an older app's or another device's, goes
 //!   in as [`FOUND`] before it is written over, and the app's own text goes in when Ai's first stands in its place.
 //! - **Each knows which text of the app's it stands in place of** ([`Version::over`]), so that when a release changes the app's own, the
-//!   skill can say so ([`History::standing`]).
-//! - A version a newer app wrote that does not read here is passed over, and stays in the file as it is.
+//!   skill can say so ([`History::standing`]). Only the person makes it stop saying so: nothing Ai writes, or deletes and writes again, does.
 //!
 //! No file is touched and no clock is read here. Tested by `tests/skill_versions.rs`.
 
 use crate::ai::skills::skills;
 use crate::ai::web::one_line;
-use crate::json::{self, Element, Object};
 use crate::kotlin;
-use crate::kotlinx::{self, Config};
+use crate::kotlinx::{self, Config, Failure};
 use crate::kotlinx_class;
 use crate::sync::sha256;
 
@@ -51,7 +50,6 @@ pub const SHIPPED: &str = "shipped";
 /// The longest reason kept, in UTF-16 units.
 pub const WHY_MAX: usize = 300;
 
-const VERSIONS: &str = "versions";
 const JSON: Config = Config { ignore_unknown_keys: true, ..Config::DEFAULT };
 
 kotlinx_class! {
@@ -121,23 +119,26 @@ pub enum Back {
     Remove,
 }
 
-/// What a skill's file has been.
-#[derive(Debug, Clone, PartialEq, Default)]
-pub struct History {
-    root: Object,
+/// What a skill's file has been: the versions that read, each under its id.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct History(Vec<(String, Version)>);
+
+/// Where the versions of `name` are kept, under Ai's folder: a file each, `<id>.json`.
+#[must_use]
+pub fn folder(name: &str) -> String {
+    format!("{FOLDER}/{}", skills::slug(name))
 }
 
-/// Where the versions of `name` are kept, under Ai's folder.
+/// The file of one version of `name`, under Ai's folder.
 #[must_use]
-pub fn path(name: &str) -> String {
-    format!("{FOLDER}/{}.json", skills::slug(name))
+pub fn path(name: &str, id: &str) -> String {
+    format!("{}/{id}.json", folder(name))
 }
 
-/// Whose versions are kept at `path`, under Ai's folder; none for any other file.
+/// The id of the version kept in the file `name` of a skill's folder; none for a file that is none.
 #[must_use]
-pub fn of(path: &str) -> Option<&str> {
-    let name = path.strip_prefix(FOLDER)?.strip_prefix('/')?.strip_suffix(".json")?;
-    (!name.is_empty() && !name.contains(['/', '.'])).then_some(name)
+pub fn id_of(name: &str) -> Option<&str> {
+    name.strip_suffix(".json").filter(|id| !id.is_empty() && !id.contains(['/', '.']))
 }
 
 /// The print of a skill's text: what tells one from another.
@@ -146,76 +147,55 @@ pub fn print(text: &str) -> String {
     sha256::hex_text(text)
 }
 
-/// The versions `text` holds, none of them where there is no file. None when the file does not read: it is left as it is, and nothing is
-/// written over it.
+/// The version a file holds; none when it does not read, which is passed over and never written over.
 #[must_use]
-pub fn read(text: Option<&str>) -> Option<History> {
-    let Some(text) = text else { return Some(History::default()) };
-    let Ok(Element::Object(root)) = json::parse_strict(text) else { return None };
-    matches!(root.get(VERSIONS), Some(Element::Object(_))).then_some(History { root })
+pub fn read(text: &str) -> Option<Version> {
+    kotlinx::decode(text, &JSON).ok()
 }
 
-/// Two devices' versions of one skill: both sides'. One that both have under the same name and not alike, a text each found or the app
-/// shipped to each, stands as the earlier says. None when either side does not read.
-#[must_use]
-pub fn merge(mine: &str, theirs: &str) -> Option<String> {
-    let (mine, theirs) = (read(Some(mine))?, read(Some(theirs))?);
-    let versions = joined(mine.held(), theirs.held());
-    let mut root = joined(&mine.root, &theirs.root);
-    root.put(VERSIONS, Element::Object(versions));
-    History { root }.write()
+/// A version's file.
+///
+/// # Errors
+///
+/// Never, for what this class holds.
+pub fn write(version: &Version) -> Result<String, Failure> {
+    kotlinx::encode(version, &JSON)
 }
 
-/// Both objects' entries, by key, sorted, so that whichever device joins them writes the same.
-fn joined(a: &Object, b: &Object) -> Object {
-    // By time first where it has one, then by what is written: the same choice on either side.
-    let rank = |e: &Element| (at(e).unwrap_or(i64::MAX), json::to_text(e));
-    let mut all: Vec<(&str, &Element)> = a.entries().collect();
-    for (key, theirs) in b.entries() {
-        match all.iter_mut().find(|(k, _)| *k == key) {
-            Some(held) if rank(theirs) < rank(held.1) => held.1 = theirs,
-            Some(_) => {}
-            None => all.push((key, theirs)),
-        }
-    }
-    all.sort_by(|a, b| kotlin::compare(a.0, b.0));
-    let mut out = Object::default();
-    for (key, value) in all {
-        out.put(key, value.clone());
-    }
-    out
+/// What a version is called: when it was, and what it says, so that no two devices ever give one name to two.
+fn id(version: &Version) -> String {
+    format!("{}-{}", version.at, crate::ai::take(&print(&write(version).unwrap_or_default()), 12))
 }
-
-fn at(e: &Element) -> Option<i64> {
-    e.as_object()?.get("at")?.long_or_null()
-}
-
-static NOTHING: std::sync::LazyLock<Object> = std::sync::LazyLock::new(Object::default);
 
 impl History {
-    fn held(&self) -> &Object {
-        self.root.get(VERSIONS).and_then(Element::as_object).unwrap_or(&NOTHING)
-    }
-
-    /// The file; none where it cannot be written, which nothing read or made here comes to.
+    /// Of the versions that are kept, each with its id.
     #[must_use]
-    pub fn write(&self) -> Option<String> {
-        let mut root = self.root.clone();
-        if root.get(VERSIONS).is_none() {
-            root.put(VERSIONS, Element::Object(Object::default()));
-        }
-        json::write(&Element::Object(root)).ok()
+    pub fn of(versions: Vec<(String, Version)>) -> Self {
+        Self(versions)
     }
 
-    /// Every version that reads, the newest first, each with its id. A text found that another device had written down before it was
-    /// found is that one, not a second.
+    /// The versions that are here and were not in `before`: what is to be written.
+    #[must_use]
+    pub fn since(&self, before: &History) -> Vec<(String, Version)> {
+        self.0.iter().filter(|(id, _)| before.0.iter().all(|(held, _)| held != id)).cloned().collect()
+    }
+
+    /// Every version, the newest first. A text that was found, or that the app shipped, is one however many devices wrote it down: the
+    /// earliest; and one found that somebody had written before then is that one.
     #[must_use]
     pub fn versions(&self) -> Vec<(String, Version)> {
-        let read = |(id, e): (&str, &Element)| Some((id.to_string(), kotlinx::from_tree::<Version>(e, &JSON).ok()?));
-        let all: Vec<(String, Version)> = self.held().entries().filter_map(read).collect();
-        let known = |v: &Version| all.iter().any(|(_, o)| o.how != FOUND && o.text == v.text && o.at <= v.at);
-        let mut out: Vec<(String, Version)> =
-            all.iter().filter(|(_, v)| v.how != FOUND || !known(v)).cloned().collect();
+        let place = |(id, v): &(String, Version)| (v.at, id.clone());
+        let twice = |of: &(String, Version)| {
+            let v = &of.1;
+            self.0.iter().any(|o| match v.how.as_str() {
+                FOUND if o.1.text != v.text => false,
+                FOUND if o.1.how != FOUND => o.1.at <= v.at,
+                FOUND => place(o) < place(of),
+                SHIPPED => o.1.how == SHIPPED && o.1.text == v.text && place(o) < place(of),
+                _ => false,
+            })
+        };
+        let mut out: Vec<(String, Version)> = self.0.iter().filter(|of| !twice(of)).cloned().collect();
         out.sort_by(|a, b| b.1.at.cmp(&a.1.at).then_with(|| kotlin::compare(&b.0, &a.0)));
         out
     }
@@ -235,18 +215,17 @@ impl History {
         }
         let (how, over) = (FOUND.to_string(), app.map(print).unwrap_or_default());
         let version = Version { at, how, text: Some(text.to_string()), over, ..Version::default() };
-        self.with(format!("found-{}", print(text)), &version).shipped(app, at)
+        self.with(version).shipped(app, at)
     }
 
     /// The app's own text, kept once.
     fn shipped(&self, app: Option<&str>, at: i64) -> History {
         let Some(app) = app else { return self.clone() };
-        let id = format!("app-{}", print(app));
-        if self.held().get(&id).is_some() {
+        if self.0.iter().any(|(_, v)| v.by == APP && v.text.as_deref() == Some(app)) {
             return self.clone();
         }
         let (by, how) = (APP.to_string(), SHIPPED.to_string());
-        self.with(id, &Version { at, by, how, text: Some(app.to_string()), over: print(app), ..Version::default() })
+        self.with(Version { at, by, how, text: Some(app.to_string()), over: print(app), ..Version::default() })
     }
 
     /// The versions once `change` is made to the file that says `was`, the app's own of that name being `app`: what was there kept first,
@@ -261,7 +240,12 @@ impl History {
             return before;
         }
         // Written over Ai's own text it still stands in place of what that stood in place of: nobody has looked at a newer one of the app's.
-        let held = was.and_then(|was| before.in_force(was));
+        // So it does once Ai's was taken away and is written again, but where the person took it away and so took the app's.
+        let held = match was {
+            Some(was) => before.in_force(was),
+            None => before.versions().into_iter().find(|(_, v)| v.by != APP),
+        };
+        let held = held.filter(|(_, v)| v.text.is_some() || v.by != PERSON);
         let over = held.map_or_else(|| app.map(print).unwrap_or_default(), |(_, v)| v.over);
         before.then(change, over)
     }
@@ -295,9 +279,9 @@ impl History {
 
     /// One more, after every other: a clock that went back never puts what was done last below what it was done to.
     fn then(&self, change: &Change<'_>, over: String) -> History {
-        let last = self.held().entries().filter_map(|(_, e)| at(e)).max();
+        let last = self.0.iter().map(|(_, v)| v.at).max();
         let at = last.map_or(change.at, |last| change.at.max(last.saturating_add(1)));
-        let version = Version {
+        self.with(Version {
             at,
             by: change.by.to_string(),
             how: change.how.to_string(),
@@ -306,21 +290,13 @@ impl History {
             session: change.session.to_string(),
             text: change.text.map(ToString::to_string),
             over,
-        };
-        let told = kotlinx::encode(&version, &JSON).unwrap_or_default();
-        self.with(format!("{at}-{}", crate::ai::take(&print(&told), 8)), &version)
+        })
     }
 
-    fn with(&self, id: String, version: &Version) -> History {
-        let mut versions = self.held().clone();
-        if let Ok(told) = kotlinx::encode(version, &JSON)
-            && let Ok(told) = json::parse(&told)
-        {
-            versions.put(id, told);
-        }
-        let mut root = self.root.clone();
-        root.put(VERSIONS, Element::Object(versions));
-        History { root }
+    fn with(&self, version: Version) -> History {
+        let mut all = self.0.clone();
+        all.push((id(&version), version));
+        History(all)
     }
 
     /// How Ai's skill, whose file says `text`, stands to the app's own of its name, `app`.
@@ -334,7 +310,13 @@ impl History {
         if held.over == print(app) {
             return Standing::Same;
         }
-        let own = |(_, v): &(String, Version)| v.by == APP && v.over == held.over;
-        Standing::Moved { was: self.versions().into_iter().find(own).and_then(|(_, v)| v.text) }
+        let versions = self.versions();
+        let shipped = |over: &str| versions.iter().map(|(_, v)| v).find(|v| v.by == APP && v.over == over);
+        let was = shipped(&held.over);
+        // The app here says what it said before the one this stands in place of: this device is behind, and nothing has changed.
+        if was.zip(shipped(&print(app))).is_some_and(|(was, here)| here.at < was.at) {
+            return Standing::Same;
+        }
+        Standing::Moved { was: was.and_then(|v| v.text.clone()) }
     }
 }

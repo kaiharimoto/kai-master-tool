@@ -5,9 +5,6 @@ use neue_core::ai::better::skill_versions::{
     self, AI, APP, BACK, Back, CREW, Change, DELETED, FOUND, History, KEPT, PERSON, SHIPPED, SYNC, Standing, WHY_MAX,
     WROTE,
 };
-use neue_core::sync::sync::{ConflictRule, rule};
-use neue_core::sync::sync_engine::joined;
-use neue_core::sync::sync_merges::reads;
 
 const OLD_APP: &str = "---\nname: made-up\ndescription: Do it\n---\n\nThe app's way.\n";
 const NEW_APP: &str = "---\nname: made-up\ndescription: Do it\n---\n\nThe app's better way.\n";
@@ -30,10 +27,26 @@ fn row(by: &str, how: &str, text: Option<&str>) -> (String, String, Option<Strin
     (by.to_string(), how.to_string(), text.map(String::from))
 }
 
+/// As it is once each version is written to a file of its own and all are read again, in any order.
 fn again(of: &History) -> History {
-    let back = skill_versions::read(of.write().as_deref()).expect("reads");
-    assert_eq!(&back, of, "what is written reads as it was");
+    let mut files: Vec<(String, String)> = of
+        .since(&History::default())
+        .into_iter()
+        .map(|(id, v)| (format!("{id}.json"), skill_versions::write(&v).expect("writes")))
+        .collect();
+    files.sort_by(|a, b| b.cmp(a));
+    let one =
+        |(name, text): &(String, String)| Some((skill_versions::id_of(name)?.to_string(), skill_versions::read(text)?));
+    let back = History::of(files.iter().map(|file| one(file).expect("reads")).collect());
+    assert_eq!(back.versions(), of.versions(), "what is written reads as it was");
     back
+}
+
+/// Two devices' versions, once a sync has brought each the other's files.
+fn both(a: &History, b: &History) -> History {
+    let mut all = a.since(&History::default());
+    all.extend(b.since(a));
+    History::of(all)
 }
 
 fn id(of: &History, text: Option<&str>) -> String {
@@ -41,22 +54,19 @@ fn id(of: &History, text: Option<&str>) -> String {
 }
 
 #[test]
-fn each_file_is_one_skills_and_syncs_by_having_both() {
-    assert_eq!(skill_versions::path("Made Up!"), "better/skills/made-up.json");
+fn each_version_is_a_file_of_its_own() {
     assert_eq!(skill_versions::FOLDER, "better/skills");
-    assert_eq!(skill_versions::of("better/skills/made-up.json"), Some("made-up"));
-    for other in [
-        "better/skills/.json",
-        "better/skills/a/b.json",
-        "better/skills/a.b.json",
-        "skills/a/SKILL.md",
-        "better/a.json",
-    ] {
-        assert_eq!(skill_versions::of(other), None, "{other}");
+    assert_eq!(skill_versions::folder("Made Up!"), "better/skills/made-up");
+    assert_eq!(skill_versions::path("Made Up!", "5-ab"), "better/skills/made-up/5-ab.json");
+    assert_eq!(skill_versions::id_of("5-ab.json"), Some("5-ab"));
+    for other in [".json", "a/b.json", "a.writing-1.json", "a.txt"] {
+        assert_eq!(skill_versions::id_of(other), None, "{other}");
     }
-    assert_eq!(rule("ai/better/skills/made-up.json"), ConflictRule::SkillVersions);
-    assert_eq!(rule("ai/better/other.json"), ConflictRule::Newer);
-    assert_eq!(rule("ai/skills/made-up/SKILL.md"), ConflictRule::Newer, "the skill itself stays whole");
+    // What a change adds is all that is written, so what is there is never written again.
+    let one = History::default().changed(None, Some(OLD_APP), &wrote(10, "one"));
+    let two = one.changed(Some("one"), Some(OLD_APP), &wrote(20, "two"));
+    assert_eq!(two.since(&one).into_iter().map(|(_, v)| v.text).collect::<Vec<_>>(), [Some("two".to_string())]);
+    assert_eq!(one.since(&two), []);
 }
 
 /// The report's fault: Ai writes over its skill, and the old text is gone.
@@ -165,19 +175,12 @@ fn nothing_is_said_of_a_skill_that_stands_in_place_of_none() {
 
 /// Two devices that changed one skill: the file of the skill is the newer's, and both texts are here, on both.
 #[test]
-fn two_devices_have_both_and_write_the_same() {
+fn two_devices_have_both() {
     let start = History::default().changed(Some("start"), Some(OLD_APP), &wrote(10, "one"));
     let mine = start.changed(Some("one"), Some(OLD_APP), &wrote(20, "mine"));
     let theirs = start.changed(Some("one"), Some(OLD_APP), &Change { by: SYNC, ..wrote(25, "theirs") });
-    let (m, t) = (mine.write().expect("writes"), theirs.write().expect("writes"));
-    let both = |a: &str, b: &str| {
-        let out = joined(ConflictRule::SkillVersions, None, a.as_bytes(), b.as_bytes(), true).expect("joins");
-        String::from_utf8(out.expect("both read")).expect("text")
-    };
-    let out = both(&m, &t);
-    assert_eq!(out, both(&t, &m));
-    assert_eq!((both(&out, &m), both(&out, &out)), (out.clone(), out.clone()));
-    let of = skill_versions::read(Some(&out)).expect("reads");
+    let of = again(&both(&mine, &theirs));
+    assert_eq!(of.versions(), both(&theirs, &mine).versions());
     let texts: Vec<_> = of.versions().into_iter().filter_map(|(_, v)| v.text).collect();
     assert_eq!(texts.len(), 5, "{texts:?}");
     assert_eq!(&texts[..3], ["theirs", "mine", "one"]);
@@ -187,42 +190,51 @@ fn two_devices_have_both_and_write_the_same() {
 #[test]
 fn a_text_found_twice_is_one() {
     let (a, b) = (History::default().found("x", Some(OLD_APP), 20), History::default().found("x", Some(OLD_APP), 10));
-    let write = |h: &History| h.write().expect("writes");
-    let out = skill_versions::read(skill_versions::merge(&write(&a), &write(&b)).as_deref()).expect("reads");
-    assert_eq!(out.versions().iter().map(|(_, v)| v.at).collect::<Vec<_>>(), [10, 10]);
+    for out in [both(&a, &b), both(&b, &a)] {
+        assert_eq!(out.versions().iter().map(|(_, v)| v.at).collect::<Vec<_>>(), [10, 10]);
+    }
     let known = History::default().changed(None, Some(OLD_APP), &wrote(5, "x"));
-    let out = skill_versions::read(skill_versions::merge(&write(&a), &write(&known)).as_deref()).expect("reads");
-    assert_eq!(said(&out), [row(AI, WROTE, Some("x")), row(APP, SHIPPED, Some(OLD_APP))]);
+    assert_eq!(said(&both(&a, &known)), [row(AI, WROTE, Some("x")), row(APP, SHIPPED, Some(OLD_APP))]);
 }
 
+/// A torn file, and one of a newer app's that says something else, are passed over; one with a field more reads.
 #[test]
-fn a_file_that_does_not_read_is_told_from_an_empty_one() {
-    assert_eq!(skill_versions::read(None), Some(History::default()));
-    let empty = History::default().write().expect("writes");
-    assert!(skill_versions::read(Some(&empty)).expect("reads").versions().is_empty());
-    let good = History::default().changed(None, None, &wrote(1, "x")).write().expect("writes");
-    for bad in ["", "[]", "{}", "{\"versions\":[]}", &good[..good.len() - 1]] {
-        assert_eq!(skill_versions::read(Some(bad)), None, "{bad}");
-        assert_eq!((skill_versions::merge(bad, &good), skill_versions::merge(&good, bad)), (None, None));
-        assert!(!reads("ai/better/skills/x.json", ConflictRule::SkillVersions, bad.as_bytes()));
+fn a_file_that_does_not_read_is_no_version() {
+    let of = History::default().changed(None, None, &wrote(1, "x"));
+    let good = skill_versions::write(&of.versions()[0].1).expect("writes");
+    assert_eq!(skill_versions::read(&good).as_ref(), Some(&of.versions()[0].1));
+    for bad in ["", "[]", "{}", "{\"when\":6}", &good[..good.len() - 1]] {
+        assert_eq!(skill_versions::read(bad), None, "{bad}");
     }
-    assert!(reads("ai/better/skills/x.json", ConflictRule::SkillVersions, good.as_bytes()));
+    let more = good.replacen('{', "{\"tried\":true,", 1);
+    assert_eq!(skill_versions::read(&more).as_ref(), Some(&of.versions()[0].1));
 }
 
-/// What a newer app wrote stays: a field and a version this one does not read, through a change and through a sync.
+/// Nothing Ai does makes its skill stop saying that the app's own has changed: not taking it away and writing the same again. What the person
+/// takes away is the app's from then on, and what is written after stands in place of the app's of that day.
 #[test]
-fn what_a_newer_app_wrote_stays() {
-    let newer =
-        r#"{"since":2,"versions":{"5-a":{"at":5,"by":"ai","how":"wrote","text":"x","tried":true},"6-b":{"when":6}}}"#;
-    let of = skill_versions::read(Some(newer)).expect("reads");
-    assert_eq!(said(&of), [row(AI, WROTE, Some("x"))]);
-    let next = of.changed(Some("x"), None, &wrote(9, "y")).write().expect("writes");
-    let both = skill_versions::merge(&next, newer).expect("both read");
-    for text in [&next, &both] {
-        for kept in [r#""since":2"#, r#""tried":true"#, r#""6-b":{"when":6}"#] {
-            assert!(text.contains(kept), "{kept} in {text}");
-        }
+fn only_the_person_makes_it_stop_saying_so() {
+    let mine = History::default().changed(None, Some(OLD_APP), &wrote(10, "mine"));
+    for by in [AI, CREW, skill_versions::CLAUDE, ""] {
+        let gone = mine.changed(Some("mine"), Some(NEW_APP), &Change { by, how: DELETED, text: None, ..wrote(20, "") });
+        let again = gone.changed(None, Some(NEW_APP), &wrote(30, "mine"));
+        assert_eq!(again.standing(Some("mine"), Some(NEW_APP)), Standing::Moved { was: Some(OLD_APP.into()) }, "{by}");
     }
+    // Taken away where nobody wrote it down, by a Kotlin app: not known to be the person's.
+    let again = mine.changed(None, Some(NEW_APP), &wrote(30, "mine"));
+    assert_ne!(again.standing(Some("mine"), Some(NEW_APP)), Standing::Same);
+    let gone = mine.changed(Some("mine"), Some(NEW_APP), &Change { how: DELETED, ..person(20) });
+    let again = gone.changed(None, Some(NEW_APP), &wrote(30, "mine"));
+    assert_eq!(again.standing(Some("mine"), Some(NEW_APP)), Standing::Same);
+}
+
+/// Left as it is on a device with the new app, and read on one that still has the old: that one is behind, and no release changed anything.
+#[test]
+fn a_device_that_is_behind_says_nothing() {
+    let of =
+        History::default().changed(None, Some(OLD_APP), &wrote(10, "mine")).kept("mine", Some(NEW_APP), &person(20));
+    assert_eq!(of.standing(Some("mine"), Some(OLD_APP)), Standing::Same);
+    assert_eq!(of.standing(Some("mine"), Some("newest")), Standing::Moved { was: Some(NEW_APP.into()) });
 }
 
 /// What stands in the file for good: a word changed here would make what was kept say something else.
