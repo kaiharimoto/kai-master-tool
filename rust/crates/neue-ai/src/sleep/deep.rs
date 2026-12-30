@@ -234,8 +234,8 @@ impl Sleep {
                 };
                 let came = model.ask(of, &mut NoTools).map_err(|Stopped| STOPPED)?;
                 if let Some(said) = &came.said {
-                    let (of, used) = (sha256::hex(user.as_bytes()), came.used.clone());
-                    half.told.push(Told { ask: id.clone(), of, said: said.clone(), used });
+                    let of = sha256::hex(user.as_bytes());
+                    half.told.push(Told { ask: id.clone(), of, said: said.clone(), used: came.used.clone() });
                     // Not kept, it is asked again if this is cut off, as it always was.
                     if let Ok(text) = kotlinx::encode(&half, &JSON) {
                         let _ = self.0.files.write(&half_path(&r.deck), Some(&text));
