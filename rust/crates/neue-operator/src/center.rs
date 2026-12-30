@@ -964,6 +964,10 @@ impl Desk for Center {
         self.outside.window.live(Runs { crews, swarms: runs.is_some_and(|runs| runs.swarms()) })
     }
 
+    fn report(&self, back: usize) -> Result<String, String> {
+        self.runs().ok_or("This desk makes no reports.")?.report(back)
+    }
+
     fn live_crews(&self) -> Vec<String> {
         self.runs().map(|runs| runs.working()).unwrap_or_default()
     }

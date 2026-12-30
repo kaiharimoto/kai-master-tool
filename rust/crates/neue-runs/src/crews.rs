@@ -9,17 +9,19 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::channel;
 use std::sync::{Arc, OnceLock};
 use std::thread;
+use std::time::Duration;
 
 use neue_ai::crews::agent::CrewRun;
 use neue_ai::crews::carry_on;
 use neue_ai::crews::reviews::Follows;
 use neue_ai::crews::running::{App, Crews, Panel};
 use neue_ai::mcp_desk::McpHandle;
+use neue_ai::nights::{self, About, Nights};
 use neue_ai::remote::ai_files::AiFiles;
 use neue_ai::remote::desk;
 use neue_ai::remote::on_desk::{Begins, OnDesk};
 use neue_ai::sleep::Sleep;
-use neue_ai::swarm::Swarms;
+use neue_ai::swarm::{Local, Swarms};
 use neue_ai::talks::Talks;
 use neue_ai::traces::Traces;
 use neue_core::ai::agent_loop::{ModelBackend, Thrown};
@@ -38,6 +40,8 @@ use neue_core::ai::goal::record::{CLAUDE, PERSON, Piece};
 use neue_core::ai::playbook::playbook::Playbook;
 use neue_core::ai::remote::remote_feed::Ask;
 use neue_core::ai::remote::remote_messages::Decide;
+use neue_core::ai::report::night::report::Report;
+use neue_core::ai::report::night::taking::Read;
 use neue_core::ai::swarm::keep::keep_journal::JournalOutcome;
 use neue_core::ai::tool_spec::ToolSpec;
 use neue_core::kotlinx;
@@ -47,11 +51,13 @@ use neue_pages::ai::AiState;
 use neue_pages::ai::apart;
 use neue_pages::ai::crews::{self as page, Beat, Campaigns, Routed, Row, Wish, Wishes};
 use neue_pages::ai::hands;
+use neue_pages::brain_work;
 use neue_pages::goals;
 use neue_pages::playbooks;
 use neue_pages::reader::shelf;
 use neue_pages::remote;
 use neue_pages::shell::{self, BookLock};
+use neue_pages::sync;
 use neue_pages::tools::crews::Agent;
 use neue_pages::tools::helpers;
 use neue_pages::tools::helpers::Helpers;
@@ -89,6 +95,39 @@ pub struct Window {
     crews: OnceLock<Crews>,
     /// Heavy Swarm, once anything of it was wanted.
     swarms: Arc<OnceLock<Swarms>>,
+    /// How far this device's clocks stand ahead of UTC at a moment.
+    zone: fn(i64) -> i64,
+}
+
+/// When a morning begins here: a campaign that goes on has its day told from then on.
+const MORNING_MS: i64 = 6 * 3_600_000;
+const DAY_MS: i64 = 24 * 3_600_000;
+
+/// The latest morning there was at `now`, where the clocks stand `ahead` of UTC.
+fn morning(now: i64, ahead: i64) -> i64 {
+    now.saturating_sub(now.saturating_add(ahead.saturating_sub(MORNING_MS)).rem_euclid(DAY_MS))
+}
+
+impl About for Window {
+    fn decks(&self) -> Option<Vec<String>> {
+        brain_work::deck_ids(&self.wishes)
+    }
+
+    fn print(&self, deck: &str) -> String {
+        brain_work::deck_print(&self.wishes, deck)
+    }
+
+    fn device(&self) -> String {
+        self.wishes.does(|app| sync::device_name(app)).unwrap_or_default()
+    }
+
+    fn morning(&self, now: i64) -> i64 {
+        morning(now, (self.zone)(now))
+    }
+
+    fn made(&self, _: &[Report]) {
+        self.wishes.make(Wish::Does(Box::new(neue_pages::nights::made)));
+    }
 }
 
 impl Window {
@@ -372,6 +411,10 @@ pub struct Runs {
     /// Heavy Swarm, once the person's switch is on and it was started.
     swarms: Arc<OnceLock<Swarms>>,
     standing: Arc<Standing>,
+    /// The reports of the nights: made on a desk, read anywhere.
+    nights: Nights,
+    /// Whether agents run here.
+    desk: bool,
 }
 
 /// Made for `app`'s window, whose folder is `root`: nothing of a crew runs until the person or Ai starts one, but what the app
@@ -403,6 +446,7 @@ pub fn runs(
             awake: Arc::new(Awake::new(root.clone())),
             crews: OnceLock::new(),
             swarms: swarms.clone(),
+            zone,
         });
         let crews = Crews::new(window.clone(), files, kept.1.clone(), &version);
         let _ = window.crews.set(crews.clone());
@@ -416,7 +460,8 @@ pub fn runs(
         let makes = Box::new(move || Swarms::new(of.clone(), on.clone(), brains.clone(), root.clone(), desk));
         let standing = Arc::new(Standing { root: window.root.clone(), made: swarms.clone(), makes });
         let asleep = Asleep { sleep, wishes: window.wishes.clone() };
-        let runs = Arc::new(Runs { crews, window, swarms, standing: standing.clone() });
+        let nights = Nights::new(crews.clone(), window.clone());
+        let runs = Arc::new(Runs { crews, window, swarms, standing: standing.clone(), nights, desk });
         made = Some(runs.clone());
         page::Made {
             engine: runs,
@@ -469,6 +514,19 @@ impl Runs {
         self.standing.decides(row, to, why, law)
     }
 
+    /// The morning report as the person reads it, `back` pages before the first, for Claude at the desk. It waits for the window.
+    pub(crate) fn report(&self, back: usize) -> Result<String, String> {
+        let read =
+            self.nights.read().ok_or("The library cannot be read now, so what the reports are of is not known.")?;
+        let window = &self.window;
+        let says = neue_pages::nights::Says {
+            deck: &|id| brain_work::deck_name(&window.wishes, id),
+            when: &|at| Local::of(at, (window.zone)(at)).words,
+            assistant: &window.name(),
+        };
+        neue_pages::nights::told(&read, back, &says)
+    }
+
     /// Whether Heavy Swarm runs.
     pub fn swarms(&self) -> bool {
         self.swarms.get().is_some()
@@ -488,6 +546,7 @@ impl Runs {
     ///
     /// `heavy`: Heavy Swarm's switch is on, and the campaigns that ran are taken up too.
     pub fn launch(&self, heavy: bool) {
+        let (nights, desk) = (self.nights.clone(), self.desk);
         let (crews, standing, root) = (self.crews.clone(), self.standing.clone(), self.window.root.clone());
         away("ai-crews-launch", move || {
             crews.reopen();
@@ -501,6 +560,10 @@ impl Runs {
             }
             if heavy {
                 Campaigns::switched(&*standing, true);
+            }
+            // After what the app closed under was taken up again: that goes on, and its night is not over. A phone's runs are none.
+            if desk {
+                nights.start(if cfg!(test) { Duration::from_millis(50) } else { nights::EVERY });
             }
         });
     }
@@ -730,6 +793,10 @@ impl page::Engine for Runs {
 
     fn confirm(&self, schedule: &str) -> Result<bool, String> {
         self.crews.confirm_schedule(schedule, &Stop::new())
+    }
+
+    fn nights(&self) -> Option<Read> {
+        self.nights.read()
     }
 
     fn forget(&self) {

@@ -65,6 +65,10 @@ impl CrewRuns for AtDesk {
         self.0.decides(row, to, why, law)
     }
 
+    fn report(&self, back: usize) -> Result<String, String> {
+        self.0.report(back)
+    }
+
     fn measured(&self, conversation: &str) -> Measured {
         let crews = self.0.crews();
         let traces = crews.traces();

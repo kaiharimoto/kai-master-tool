@@ -1,0 +1,222 @@
+//! *Morning report*: what Ai's work came to while the person was away, on one page: the goal and how far, what changed, what waits, what is left, and what
+//! is not known. The app's sentences stand first, and under each what it counts, in the words of whoever named it.
+
+use neue_core::ai::report::night::report::{CREW, SWARM, TRAY};
+use neue_core::ai::report::night::telling::{self, Opens};
+use neue_kit::kit::{ActionStyle, Kit};
+use neue_kit::layout::{Along, Bias, Modifier, Node};
+use neue_kit::press::Press;
+use neue_kit::tokens::tokens;
+
+use super::{Laid, Line, Nights, Shown};
+use crate::ai::{crews, hands, swarm};
+use crate::library::written_day;
+use crate::shell::{After, App, Dialog};
+use crate::tray;
+
+/// What opens it.
+pub(crate) const OPEN: &str = "ai:nights";
+/// Its title, and what the palette and a phone's More call it.
+pub(crate) const TITLE: &str = "Morning report";
+/// What the palette finds it by too.
+pub(crate) const WORDS: &[&str] = &["night", "overnight", "what changed", "while I was away", "last night"];
+/// The line in Ai's panel, while one was not read.
+pub(crate) const LINE: &str = "Morning report";
+/// Said once as one is made.
+pub(crate) const MADE: &str = "A run of Ai\u{2019}s ended. What it came to is on one page.";
+const CLOSE: &str = "nights:close";
+const EARLIER: &str = "nights:earlier";
+const LATER: &str = "nights:later";
+const SEE: &str = "nights:see:";
+const UNDO: &str = "nights:undo:";
+/// The most things listed under one sentence.
+pub(super) const MOST: usize = 40;
+
+/// Said where there is none.
+pub(super) const NONE: &str =
+    "There is none yet. One is made whenever a swarm of yours ends, and each morning for Heavy Swarm.";
+
+/// What of the reports does not read, in sentences.
+pub(super) fn cannot_be_read(laid: &Laid) -> Vec<String> {
+    let stuck = "What this device last told of cannot be read (ai/run/nights.json), so no new report is made here until it can. \
+                 The file is left as it is.";
+    let unread = match laid.unread {
+        0 => None,
+        1 => Some("1 report cannot be read by this version, and is left as it is.".to_string()),
+        n => Some(format!("{n} reports cannot be read by this version, and are left as they are.")),
+    };
+    laid.stuck.then(|| stuck.to_string()).into_iter().chain(unread).collect()
+}
+
+/// The dialog.
+#[derive(Default)]
+struct Report {
+    /// Which page: 0 for the newest.
+    at: usize,
+    /// The first page was drawn, and is seen.
+    seen: bool,
+}
+
+/// Opened on the newest.
+pub fn open(app: &mut App) {
+    super::read_again(app);
+    app.notes.over(MADE);
+    app.open_dialog(Report::default());
+}
+
+/// The words of the line that opens it; none where every night was read.
+pub(crate) fn line(app: &App) -> Option<String> {
+    super::waits(app).then(|| LINE.to_string())
+}
+
+fn does(kit: &Kit, words: &str, press: String) -> Node {
+    kit.action(words, ActionStyle::default()).pressing(Press::new(press))
+}
+
+/// A thing under its sentence: its name, what became of it, and what the person may do with it here.
+fn thing(kit: &Kit, app: &App, page: usize, at: usize, line: &Line) -> Node {
+    let row = &line.row;
+    let (name, mut quiet) = row.words(app.assistant());
+    quiet.extend(super::name_of(app, &row.deck));
+    quiet.extend(Some(line.on.as_str()).filter(|on| !on.is_empty()).map(|on| format!("on {on}")));
+    let mut parts = vec![kit.words(&name, false, false)];
+    if !quiet.is_empty() {
+        parts.push(kit.words(&quiet.join(" \u{b7} "), false, true));
+    }
+    let mut ways = Vec::new();
+    if line.opens == Opens::Here && [CREW, SWARM, TRAY].contains(&row.line.from.kind.as_str()) {
+        ways.push(does(kit, "See", format!("{SEE}{page}:{at}")));
+    }
+    if line.undo.is_some() {
+        ways.push(does(kit, "Undo", format!("{UNDO}{page}:{at}")));
+    }
+    parts.extend(row.elsewhere(line.opens).map(|words| kit.words(&words, false, true)));
+    if !ways.is_empty() {
+        parts.push(Node::flow(0, Along::Start, 0, ways).outside(vec![kit.flush_start()]));
+    }
+    Node::column(0, Bias::START, parts).with(Modifier::FillMaxWidth)
+}
+
+/// A page: each sentence, and under it what it counts.
+fn page(kit: &Kit, app: &App, n: usize, shown: &Shown) -> Vec<Node> {
+    let gap = kit.px(tokens().grid.unit as f32);
+    let mut out = Vec::new();
+    for said in &shown.said {
+        let mut parts = vec![kit.words(&said.words, true, false)];
+        // A thing is under the sentence that counts it, and of no other.
+        let listed = telling::lists(said.part);
+        let its: Vec<(usize, &Line)> =
+            shown.rows.iter().enumerate().filter(|(_, l)| listed && l.row.line.part == said.part).collect();
+        parts.extend(its.iter().take(MOST).map(|(at, line)| thing(kit, app, n, *at, line)));
+        let more = its.len().saturating_sub(MOST);
+        if more > 0 {
+            parts.push(kit.words(&format!("{more} more."), false, true));
+        }
+        out.push(Node::column(gap, Bias::START, parts).with(Modifier::FillMaxWidth));
+    }
+    if shown.page.tells_runs() {
+        let mut parts = vec![kit.label("Runs", true)];
+        for (run, on) in &shown.page.runs {
+            let words = telling::ran(run, &format!("{}, {}", written_day(app, run.begun), app.clock(run.begun)));
+            parts.push(kit.words(&words, false, false));
+            parts.push(kit.words(&format!("On {}", neue_core::ai::web::one_line::quoted(on, 60)), false, true));
+        }
+        out.push(Node::column(gap, Bias::START, parts).with(Modifier::FillMaxWidth));
+    }
+    out
+}
+
+impl Report {
+    fn on<'a>(&self, app: &'a App) -> Option<&'a Shown> {
+        app.held::<Nights>()?.laid.pages.get(self.at)
+    }
+
+    /// The thing a press names, where the page is still the one it was drawn on.
+    fn named<'a>(&self, app: &'a App, name: &str, of: &str) -> Option<&'a Line> {
+        let (page, at) = name.strip_prefix(of)?.split_once(':')?;
+        (page.parse() == Ok(self.at)).then_some(())?;
+        self.on(app)?.rows.get(at.parse::<usize>().ok()?)
+    }
+}
+
+impl Dialog for Report {
+    fn title(&self, _: &App) -> String {
+        TITLE.into()
+    }
+
+    fn describes(&self, app: &App) -> Option<String> {
+        let shown = self.on(app)?;
+        let (from, to) = (shown.page.from, shown.page.to);
+        let (day, until) = (written_day(app, from), written_day(app, to));
+        let until = if until == day { String::new() } else { format!("{until}, ") };
+        let time = format!("From {day}, {} to {until}{}.", app.clock(from), app.clock(to));
+        // Of nothing there is nobody to say who wrote it.
+        if shown.page.is_quiet() {
+            return Some(time);
+        }
+        Some(format!("{time} The app made it from its own records; {} wrote none of it.", app.assistant()))
+    }
+
+    fn body(&self, kit: &Kit, app: &App, _: i32) -> Option<Node> {
+        let nights = app.held::<Nights>();
+        let mut parts = Vec::new();
+        let wrong = nights.map(|n| cannot_be_read(&n.laid)).unwrap_or_default();
+        parts.extend(wrong.iter().map(|words| kit.words(words, false, false)));
+        match self.on(app) {
+            Some(shown) => parts.extend(page(kit, app, self.at, shown)),
+            None if nights.is_some_and(|n| n.read) => {
+                parts.push(kit.words(NONE, false, false));
+            }
+            None => parts.push(kit.words("Reading\u{2026}", false, true)),
+        }
+        Some(Node::column(kit.px(tokens().grid.line as f32), Bias::START, parts).with(Modifier::FillMaxWidth))
+    }
+
+    fn footer(&self, kit: &Kit, app: &App) -> Vec<Node> {
+        let pages = app.held::<Nights>().map_or(0, |n| n.laid.pages.len());
+        let mut row = vec![does(kit, "Close", CLOSE.into())];
+        if self.at + 1 < pages {
+            row.push(does(kit, "Earlier", EARLIER.into()));
+        }
+        if self.at > 0 {
+            row.push(does(kit, "Later", LATER.into()));
+        }
+        row
+    }
+
+    fn lives(&mut self, app: &mut App, _: bool, _: i64) -> bool {
+        super::stands(app);
+        if !self.seen && self.on(app).is_some() {
+            self.seen = true;
+            super::saw(app);
+        }
+        false
+    }
+
+    fn chose(&mut self, app: &mut App, name: &str) -> After {
+        match name {
+            CLOSE => return After::Closes,
+            EARLIER => self.at += 1,
+            LATER => self.at = self.at.saturating_sub(1),
+            _ => {}
+        }
+        if let Some(line) = self.named(app, name, SEE) {
+            let from = line.row.line.from.clone();
+            match from.kind.as_str() {
+                TRAY => tray::dialog::open(app),
+                SWARM => swarm::journal::open(app),
+                _ => {
+                    hands::set_open(app, true);
+                    hands::open_kept(app, &from.of);
+                    return After::Closes;
+                }
+            }
+        } else if let Some((of, n)) =
+            self.named(app, name, UNDO).and_then(|l| Some((l.row.line.from.of.clone(), l.undo?)))
+        {
+            // The crew's own review takes it back, by its own rule, and says why where it cannot.
+            crews::block::undoes(app, &of, n);
+        }
+        After::Stays
+    }
+}

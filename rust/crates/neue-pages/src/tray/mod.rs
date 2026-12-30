@@ -64,7 +64,7 @@ impl shell::Held for Trays {
 }
 
 /// The name of the deck `id`; none where the library has no such deck.
-fn name_of(app: &App, id: &str) -> Option<String> {
+pub(crate) fn name_of(app: &App, id: &str) -> Option<String> {
     if app.builder.deck_id.as_deref() == Some(id) {
         return Some(app.builder.name.clone());
     }

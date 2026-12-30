@@ -48,7 +48,7 @@ use crate::prep::Prep;
 use crate::reader::page;
 use crate::shell::{App, Drawn, Field, Held};
 use crate::study::Studies as Study;
-use crate::tray;
+use crate::{nights, tray};
 
 /// What everything of the panel's to press begins with.
 pub const OWN: &str = "ai:";
@@ -514,7 +514,7 @@ pub fn settle(app: &mut App) -> bool {
     if open(app) && app.held::<Studies>().is_none() {
         app.with(|_: &mut Studies, _| ());
     }
-    let stand = proposed::settle(app) | tray::ready(app) | tray::writes::settle(app);
+    let stand = proposed::settle(app) | tray::ready(app) | tray::writes::settle(app) | nights::settle(app);
     pictures::settle(app) || stand || learned
 }
 
@@ -956,6 +956,7 @@ fn press(app: &mut App, _: &Drawn<'_>, name: &str) {
         panel::TALK => hearing::toggle_talk(app),
         panel::MORE => open_more(app),
         tray::dialog::OPEN => tray::dialog::open(app),
+        nights::dialog::OPEN => nights::dialog::open(app),
         directory::BACK => app.with(|ai: &mut AiState, _| ai.back()),
         directory::CLEAR => {
             app.with(|ai: &mut AiState, _| {

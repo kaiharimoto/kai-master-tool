@@ -3786,6 +3786,11 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "sync_engine::joined joins two trays with it, which neue-core's questions asks",
     ),
     ("sync/sync_merges.rs", "goals", "sync_engine::joined, by its rule; neue-core's tests/goal.rs asks it"),
+    (
+        "operator/operator_tools.rs",
+        "REPORT",
+        "the Rust app's own tool: all lists it by its name, which the operator-door lane asks",
+    ),
 ];
 
 /// A source text's code as tokens: words and single marks. Comments and what is inside a string or a character

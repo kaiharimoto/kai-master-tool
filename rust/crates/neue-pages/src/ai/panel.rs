@@ -16,7 +16,7 @@ use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::kotlin;
 use neue_kit::grounds::Ground;
 use neue_kit::kit::{ActionStyle, Kit, Role};
-use neue_kit::layout::{Bias, Constraints, INFINITY, Modifier, Node, measure};
+use neue_kit::layout::{Along, Bias, Constraints, INFINITY, Modifier, Node, measure};
 use neue_kit::press::Press;
 use neue_kit::tokens::tokens;
 use skia_safe::textlayout::TextAlign;
@@ -33,7 +33,7 @@ use crate::builder::Form;
 use crate::chessy;
 use crate::parts;
 use crate::shell::{App, keys};
-use crate::tray;
+use crate::{nights, tray};
 
 pub(super) const NAME: &str = "ai:name";
 pub(super) const MODEL: &str = "ai:model";
@@ -232,11 +232,20 @@ impl Panel<'_> {
         let strip = super::course::strip::draw(self.kit, self.app);
         // The demo has no box to write in.
         let compose = if self.ai.demo.is_some() { Node::space() } else { self.composer(typing) };
-        let compose = match tray::dialog::line(self.app).filter(|_| !typing && self.ai.demo.is_none()) {
-            Some(line) => {
-                let opens =
-                    self.action(&line, tray::dialog::OPEN, ActionStyle { opens: true, ..ActionStyle::default() });
-                let line = Node::row(0, Bias::CENTER, vec![opens.outside(vec![self.kit.flush_start()])]);
+        // The night's report first, then what waits for the person: one line for both.
+        let lines = [
+            (nights::dialog::line(self.app), nights::dialog::OPEN),
+            (tray::dialog::line(self.app), tray::dialog::OPEN),
+        ];
+        let shows = !typing && self.ai.demo.is_none();
+        let opens: Vec<Node> = lines
+            .into_iter()
+            .filter_map(|(line, opens)| Some((line.filter(|_| shows)?, opens)))
+            .map(|(line, opens)| self.action(&line, opens, ActionStyle { opens: true, ..ActionStyle::default() }))
+            .collect();
+        let compose = match (!opens.is_empty()).then_some(opens) {
+            Some(opens) => {
+                let line = Node::flow(0, Along::Start, 0, opens).outside(vec![self.kit.flush_start()]);
                 let line =
                     line.outside(vec![Modifier::FillMaxWidth, Modifier::Padding(self.gutter(), 0, self.gutter(), 0)]);
                 Node::column(0, Bias::START, vec![line, compose]).with(Modifier::FillMaxWidth)

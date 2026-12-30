@@ -113,6 +113,7 @@ pub mod mapper;
 pub mod markers;
 pub mod menus;
 pub mod motion;
+pub mod nights;
 pub mod offline;
 pub mod operator;
 pub mod own_art;

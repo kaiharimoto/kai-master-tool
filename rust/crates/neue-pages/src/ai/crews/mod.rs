@@ -24,6 +24,7 @@ use neue_core::ai::crew::crew_history::CrewHistory;
 use neue_core::ai::crew::crew_review::CrewWrite;
 use neue_core::ai::crew::routes::Resolved;
 use neue_core::ai::crew::schedules::Schedule;
+use neue_core::ai::report::night::taking::Read as NightsRead;
 use neue_core::ai::swarm::campaign::RouteStep;
 use neue_core::stored::generated::AiConnection;
 
@@ -241,6 +242,10 @@ pub trait Engine: Send + Sync {
     ///
     /// It could not be written down.
     fn confirm(&self, schedule: &str) -> Result<bool, String>;
+    /// The reports of the nights and what stands now of what they say; none where that cannot be read now. It reads many files.
+    fn nights(&self) -> Option<NightsRead> {
+        None
+    }
     /// Every crew stopped and let go of, and what they wrote of themselves gone (`forget()`).
     fn forget(&self);
 }
@@ -508,6 +513,12 @@ pub fn here(app: &App) -> bool {
 pub(in crate::ai) fn left_behind(app: &App) -> Option<impl FnOnce() -> Vec<(String, Vec<CrewWrite>)> + Send + 'static> {
     let engine = engine(app)?;
     Some(move || engine.left_behind())
+}
+
+/// What reads, away from the window, the reports of the nights ([`Engine::nights`]), and can do nothing else.
+pub(crate) fn nights(app: &App) -> Option<impl FnOnce() -> Option<NightsRead> + Send + 'static> {
+    let engine = engine(app)?;
+    Some(move || engine.nights())
 }
 
 /// Whoever runs them, for a screen that asks it something away from the window.

@@ -42,6 +42,8 @@ pub const DIGEST: &str = "desk_digest";
 pub const MEASURES: &str = "desk_measures";
 /// `FEEDBACK`.
 pub const FEEDBACK: &str = "desk_feedback";
+/// The morning report as the person reads it (IMPROVEMENTS 129).
+pub const REPORT: &str = "desk_report";
 /// `ACTION`.
 pub const ACTION: &str = "desk_action";
 /// `AI_TOOL`.
@@ -255,6 +257,17 @@ fn feedback() -> ToolSpec {
     )
 }
 
+fn report() -> ToolSpec {
+    reading(
+        REPORT,
+        "The morning report, as the person reads it: how far each goal is, what Ai's runs changed, took back and dropped, what waits for the person, what is left, what it cost, and what is not known, over the time since the last one. Made by the app's code out of its own records at every end of a run and each morning, never by a model; each thing names the record it is out of. The first page is what the person has not read yet, else what they read last. Reading it here marks nothing as read and decides nothing. Pages at 15,000 characters: the end of a page says what is left and the offset that continues it.",
+        schema(|b| {
+            b.integer("back", "How many reports back from the first (default 0).", false, Some(0), Some(100));
+            b.integer("offset", "Where to continue, from the last page's footer.", false, Some(0), None);
+        }),
+    )
+}
+
 fn decisions() -> ToolSpec {
     reading(
         DECISIONS,
@@ -463,6 +476,7 @@ pub fn all() -> Vec<ToolSpec> {
         screenshot(),
         tree(),
         prefs(),
+        report(),
     ]
 }
 
