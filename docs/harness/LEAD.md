@@ -64,12 +64,20 @@ echo laws-ended
 #!/bin/bash
 # jgradle.sh: Gradle builds the Java half of the Android app, without the Rust library, which would fill the disk.
 . "$(dirname "$0")/env.sh"
+D=$(cd "$(dirname "$0")" && pwd)
 cd "$T/rust/crates/neue-android/apk" || exit 1
 export ANDROID_HOME=/root/android-sdk ANDROID_SDK_ROOT=/root/android-sdk
-flock /home/user/gradle.lock "$T/app/gradlew" --console=plain mergeExtDexDebug compileDebugJavaWithJavac -x cargoNdk -x keepOwnNames "$@" > "$OUT/jgradle.txt" 2>&1
+flock /home/user/gradle.lock "$T/app/gradlew" --console=plain mergeExtDexDebug compileDebugJavaWithJavac -I "$D/no-verifier.gradle" -x cargoNdk -x keepOwnNames "$@" > "$OUT/jgradle.txt" 2>&1
 grep "BUILD SUCCESSFUL\|BUILD FAILED\|^e: \|error:\|What went wrong" -A2 "$OUT/jgradle.txt" | cut -c1-200 | head -20
 "$T/app/gradlew" --stop > /dev/null 2>&1
 echo jgradle-ended
+```
+
+## no-verifier.gradle: a library this session cannot fetch is left out of the build that is only looked at here
+
+```groovy
+// This session's GitHub reaches kai's repositories alone, so the verifier's Java half is left out of the build that is only looked at here.
+allprojects { configurations.all { exclude group: 'org.rustls', module: 'rustls-platform-verifier' } }
 ```
 
 ## tip.sh: all of it for one commit, before its whole runs begin
@@ -177,6 +185,6 @@ open(p, 'w').write('\n'.join(L))
 
 ```python
 import re, sys
-for name, text in re.findall(r"^## (\S+\.(?:sh|py)): .*?\n\n```\w+\n(.*?)\n```$", open(sys.argv[1]).read(), re.S | re.M):
+for name, text in re.findall(r"^## (\S+\.(?:sh|py|gradle)): .*?\n\n```\w+\n(.*?)\n```$", open(sys.argv[1]).read(), re.S | re.M):
     open(f"{sys.argv[2]}/{name}", "w").write(text + "\n")
 ```
