@@ -34,6 +34,11 @@ handed over.
 - **The place for 126, 127 and 132** is `Records::{questions, goals, rules}`, handed in as `Tally`. Until each is there `Found::absent` says so, and what is recorded in
   its place is read: the person's No to a tool and to a proposal, the agents' tasks that came to nothing, Heavy Swarm's gates.
 
+## Mistakes planted
+
+Fifteen in the versions and twenty-six in the list, each alone, the form's own tests run on it. Two were not seen. That an app's own text is passed over when the version in force
+is looked for changed nothing, so it is gone. Ranking by how many were lost, and not by how many surely were, is seen now.
+
 ## Asked of the reader
 
 1. Is a piece of work surely lost the right one unit, or should a kind the report calls an outcome (a game, a No) stand above one that is effort (a run)?
