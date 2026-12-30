@@ -5,7 +5,7 @@
   those crates, `neue-store` and `neue-pages`' own. The rest of `neue-pages`' tests were not run with it. Then every place that reads was refused once a file,
   and what was written over after it was read: B1417 to B1423, mended in Rust. A test refuses a read with `DataRoot::refuse` and `refuse_after`; whether there
   is a file is asked of `DataRoot::is_none` alone (`none_law.rs`). Kotlin has B1420 and B1421 still.
-- **Next**: B1381's mend in Rust alone, after 1.3.8.
+- **Joined** by the lead on 30 December with Reviewer A's yes. B1381 is mended in Rust too (`ai/review.rs`, `forgotten`), so nothing is left here.
 - **28 December, evening**: B1374 is joined in both apps. **B1381 is next**, in Rust alone and after 1.3.8: `AiState::forgets` lets go of the
   waiting review, those under it and the notes a run began from. Kotlin and Rust put a backup back on a real small disk with nothing torn.
 - **An hour at rest and an hour of use** (Linux, release build, private memory): Kotlin 1.3.7 327 and 758 MB, Rust of 24 December 34 and 69, `5dc23857d`
