@@ -136,8 +136,11 @@ class Device:
         for here, _, files in os.walk(self.data):
             for name in files:
                 at = f"{here}/{name}"
-                if os.stat(at).st_mtime_ns < REAL * 1_000_000:
-                    self.stamp(at, now)
+                try:
+                    if os.stat(at).st_mtime_ns < REAL * 1_000_000:
+                        self.stamp(at, now)
+                except FileNotFoundError:
+                    pass  # The library's own journal, gone as it ended a step.
 
     def holds(self, now):
         """Everything that travels, by path, as it is."""
@@ -695,6 +698,8 @@ class Play:
                     # list is one thing, and the newer's.
                     if any(mine[-1].rstrip().split(b"\n")[-1].removeprefix(b"- ") not in now[path] for mine in by.values()):
                         self.fault(f"{path} lacks what one of {' and '.join(by)} wrote last")
+                elif is_note(path) and len(by) > 1 and all(mine[-1].rstrip().split(b"\n")[-1].removeprefix(b"- ") in now[path] for mine in by.values()):
+                    pass  # Made one of all of them, though one wrote its last words under no dash.
                 elif not any(holds(path, now[path], held) for held in want):
                     self.fault(f"{path} is not as {' or '.join(by)} wrote it last")
         self.ever = set(now)

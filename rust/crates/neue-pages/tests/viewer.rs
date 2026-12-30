@@ -8,6 +8,7 @@ use neue_core::hand::hand_goal::{Ask as Asks, HandGoal};
 use neue_core::model::card::{CardCategory, CardId};
 use neue_core::model::deck::DeckSection;
 use neue_core::update::release_track::{Release, Update};
+use neue_kit::kit::Role;
 use neue_kit::tokens::{Look, tokens};
 use neue_pages::builder::{Form, Selection};
 use neue_pages::desk::{Button, Input, Wheel, WheelSystem};
@@ -279,6 +280,24 @@ fn an_edit_says_how_far_it_moved_a_question_and_a_card_what_a_copy_more_would() 
     down_the_column(&mut w, |w| w.says("+1") && w.mentions("in a Main Deck of 38"));
 }
 
+/// The groups alone in the side column, where the window has no width for the card under them: they went the way of the card (B1379).
+#[test]
+fn the_groups_alone_in_the_column_are_scrolled_to_what_the_window_has_no_room_for() {
+    let mut met = 0;
+    for width in (900..1_700).step_by(100) {
+        let mut w = over((Form::Desk, (width, 300), 1.0));
+        w.click("deck:groups");
+        w.settled();
+        let there = |w: &Window, name: &str| w.hands.page.targets(name).first().map(|(_, r)| *r);
+        let (Some(b), None) = (there(&w, "scroll:column-groups"), there(&w, "scroll:column-card")) else { continue };
+        met += 1;
+        w.point((b[0] + 4.0, b[1] + 100.0));
+        w.hands.dispatch(Input::Wheel(Wheel { notches: 1.0, shift: false, system: WheelSystem::Linux, lines: 3.0 }));
+        assert!(w.hands.app.scrolls.get("scroll:column-groups").is_some_and(|by| *by > 0.0), "{width}");
+    }
+    assert!(met > 0, "no window has the groups alone");
+}
+
 #[test]
 fn the_side_columns_card_is_scrolled_to_what_the_window_has_no_room_for() {
     let mut w = over((Form::Desk, (1920, 700), 1.0));
@@ -380,6 +399,25 @@ fn a_group_gone_takes_what_a_question_asks_of_it_and_undo_brings_both_back() {
     assert_eq!(w.hands.app.builder.groups.goals, [goal]);
     undone(&mut w);
     assert_eq!(w.hands.app.builder.groups.groups.group_of(id).map(str::to_string), of);
+}
+
+#[test]
+fn a_new_question_names_every_group_with_the_largest_letters() {
+    for letters in [1.0, 2.0] {
+        let mut w = over(PHONE);
+        w.hands.app.font_scale = letters;
+        questions::write(&mut w.hands.app, None);
+        w.settled();
+        let groups = w.hands.app.builder.groups.groups.groups.clone();
+        assert!(!groups.is_empty());
+        let kit = w.hands.kit.clone().with_text(w.hands.app.text_scale());
+        for group in groups {
+            let read = w.hands.page.readings().into_iter().filter(|r| r.value == group.name);
+            let widest = read.map(|r| r.exact[2] - r.exact[0]).fold(0.0, f32::max);
+            let asked = kit.width_of(&group.name, Role::Text) as f32;
+            assert!(widest + 1.0 >= asked, "x{letters}: {} has {widest} of {asked}", group.name);
+        }
+    }
 }
 
 #[test]

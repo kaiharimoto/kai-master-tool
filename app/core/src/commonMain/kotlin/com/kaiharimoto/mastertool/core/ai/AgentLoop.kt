@@ -415,16 +415,23 @@ class AgentLoop(
         const val CUT_ANSWER = "The answer was cut off, at the model's length limit or by the connection: it is not complete. Say “go on” for the rest."
         const val CUT_CALLS = "The answer was cut off at the model's length limit while asking for tools: they were not run. Say “go on” to try again."
 
+        private const val NOT_RUN = "Not run: the answer ended before it ran."
+        private const val STOPPED = "Stopped by the person before it ran."
+        private const val BY_STOP = "Interrupted while it ran, by the person's Stop"
+
+        /** Whether [r] is what a call was told whose answer the model or the person ended: nothing broke off, and there is no rest. */
+        fun endedThere(r: Part.ToolResult): Boolean = r.isError && (r.content == NOT_RUN || r.content == STOPPED || r.content.startsWith(BY_STOP))
+
         /** What a tool call that never got its result is told (1.0.98): why, and whether its effects may have happened. */
         fun unanswered(call: Part.ToolUse, ran: Part.ToolResult?, running: Boolean, stopped: Boolean): Part.ToolResult = when {
             ran != null -> ran
             running -> Part.ToolResult(
                 call.id, call.name,
-                "Interrupted while it ran${if (stopped) ", by the person's Stop" else ""}: some of its effect may have happened. Check the app's state before doing it again.",
+                "${if (stopped) BY_STOP else "Interrupted while it ran"}: some of its effect may have happened. Check the app's state before doing it again.",
                 isError = true,
             )
-            stopped -> Part.ToolResult(call.id, call.name, "Stopped by the person before it ran.", isError = true)
-            else -> Part.ToolResult(call.id, call.name, "Not run: the answer ended before it ran.", isError = true)
+            stopped -> Part.ToolResult(call.id, call.name, STOPPED, isError = true)
+            else -> Part.ToolResult(call.id, call.name, NOT_RUN, isError = true)
         }
     }
 }

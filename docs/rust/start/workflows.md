@@ -53,8 +53,10 @@ of today show card art. **The six there now are still Kotlin's**, of real cards:
 | `rust-release.yml` | Its check of what is stored |
 | **`rust-switch-trial.yml`** | **It stays as long as anybody may still have the Kotlin app.** Nothing else puts the newest app over an installed one. It takes the last `1.x` release from GitHub, and the scripts from the core. One Rust release put over the one before is `rust-update-walk.yml`'s |
 | `guide-walk.yml`, `rust-soak.yml`, `rust-android-day.yml`, `rust-lounge-evening.yml`, `rust-window-walk.yml`, `rust-operator-walk.yml`, `rust-update-walk.yml` | Only `guide-walk.yml`, which loses Kotlin's pages; the walks' tools move to `tools/walk/` |
+| `rust-day-six.yml` | It goes with the week: it walks the page of day 6, which nobody has after it. What it proves of the switch is `rust-switch-trial.yml`'s |
+| `update-by-itself.yml` | Not. A released app updates itself to the newest by its own updater, on each system. By hand after every release, with the one before it |
 | `windows-letters.yml` | It takes the Kotlin app's last installer from GitHub, and the update's scripts from the core |
-| `rust-power-cut.yml` | Without the folder Kotlin wrote, and Kotlin's reading of the disks |
+| `rust-power-cut.yml` | On the folder Kotlin wrote last, which is kept (`fixtures/whole/home.tar.gz`), and without Kotlin's reading of the disks. The cut inside a batch is the Rust app's alone |
 | `release-rust-preview.yml`, `rust-android-trial.yml` | Not. They go at the switch if kai wants no preview beside the app |
 
 ## `rust.yml`
@@ -135,4 +137,4 @@ The start page says how to work here, not what each feature is. So these go out 
 4. **The measures for speed** ("Keeping it fast"): Compose's and the JVM's, but for two that the laws hold: at rest nothing is drawn, and motion
 rests.
 
-Keep today's file as `docs/CLAUDE-kotlin.md` all the same: it costs nothing, and is the only place where all of it stands together.
+`switched.sh` keeps today's file as `docs/classic/CLAUDE-kotlin.md` all the same: it is the only place where all of it stands together.

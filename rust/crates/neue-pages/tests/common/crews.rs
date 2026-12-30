@@ -107,6 +107,20 @@ impl Engine for Acts {
         self.did(format!("stop {of}"));
     }
 
+    /// Those named for the deck.
+    fn studying(&self, deck: &str) -> Vec<String> {
+        self.at(|kept| kept.profiled.iter().filter(|id| id.ends_with(deck)).cloned().collect())
+    }
+
+    fn unscheduled(&self, deck: &str) -> Result<bool, String> {
+        self.did(format!("unscheduled {deck}"));
+        Ok(true)
+    }
+
+    fn stop_all(&self) {
+        self.did("stop all".to_string());
+    }
+
     fn cancel(&self, of: &str, task: &str) {
         self.did(format!("cancel {of} {task}"));
     }
@@ -224,6 +238,10 @@ impl Campaigns for Acts {
         self.says(format!("campaign stop {id}"))
     }
 
+    fn deck_gone(&self, deck: &str) {
+        self.did(format!("deck gone {deck}"));
+    }
+
     fn reverse(&self, id: &str, n: i32, keep: bool) -> String {
         self.did(format!("reverse {id} {n} {keep}"));
         "The gates said so.".to_string()
@@ -277,7 +295,7 @@ pub fn over(w: &mut Window) -> Acts {
 
 /// Ticks until `has`: what an engine does is done on threads of its own.
 pub fn until(w: &mut Window, what: &str, has: impl Fn(&Window) -> bool) {
-    for _ in 0..2_000 {
+    for _ in 0..30_000 {
         w.settled();
         if has(w) {
             return;

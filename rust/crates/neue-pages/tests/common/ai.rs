@@ -5,6 +5,7 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use neue_core::ai::chat::{
     Activity, AiSession, ChatTurn, MODE_COURSE, MODE_PRINCIPLES, MODE_REFACTOR, MODE_SEMINAR, MODE_STUDY, MODE_TUNE,
@@ -170,7 +171,13 @@ pub fn put(talk: &Value, app: &mut App) {
         app.update_settings(|s| s.ai = ai);
     }
     let standing = standing(talk, on);
-    let session = talk.get("session").map(|s| kotlinx::decode(&s.to_string(), &SESSION_JSON).expect("a conversation"));
+    let mut session: Option<AiSession> =
+        talk.get("session").map(|s| kotlinx::decode(&s.to_string(), &SESSION_JSON).expect("a conversation"));
+    // Held since the app was opened, which its panel counts from a moment after this, or one that ends on a tool's card would be said to
+    // have broken off.
+    if let Some(last) = session.as_mut().and_then(|s| s.turns.last_mut()) {
+        last.at = neue_pages::library::now() + 60_000;
+    }
     app.with(|ai: &mut AiState, _| {
         ai.runs_on(Box::new(Made::default()));
         ai.show(session);
@@ -299,6 +306,15 @@ fn read_away() {
     std::thread::sleep(std::time::Duration::from_millis(150));
 }
 
+/// Until something was heard of what is read on a thread of its own, however long the machine takes to come to it.
+fn hears(app: &mut App, hear: impl Fn(&mut App) -> bool) {
+    let given_up = Instant::now() + Duration::from_mins(3);
+    while !hear(app) {
+        assert!(Instant::now() < given_up, "nothing was heard of it");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
 /// What is open over it all.
 fn opens(talk: &Value, app: &mut App) {
     let open = word(talk, "open");
@@ -322,12 +338,7 @@ fn opens(talk: &Value, app: &mut App) {
             "seminars" => seminars::read(app, of),
             "lab" => {
                 lab::reread(app);
-                for _ in 0..400 {
-                    if lab::hear(app) {
-                        break;
-                    }
-                    std::thread::sleep(std::time::Duration::from_millis(5));
-                }
+                hears(app, lab::hear);
                 lab::pick::open(app, of);
             }
             _ => demo::show(app, Some(of.parse().expect("a scene"))),
@@ -375,12 +386,7 @@ fn opens(talk: &Value, app: &mut App) {
     if word(talk, "open").as_deref() == Some("history") {
         hands::open_more(app);
         // They are read on a thread of their own.
-        for _ in 0..400 {
-            if hands::hear(app) {
-                break;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(5));
-        }
+        hears(app, hands::hear);
     }
 }
 
@@ -466,7 +472,7 @@ pub fn called(w: &Window, lead: &str) -> Vec<String> {
 
 /// The open notes read: a thread of their own reads them, and what stands under them moves down as they come.
 pub fn notes_read(w: &mut Window) {
-    for _ in 0..600 {
+    for _ in 0..12_000 {
         w.settled();
         if !w.mentions("Reading the guide\u{2026}") {
             return;
@@ -510,14 +516,7 @@ pub fn put_on(w: &mut Window, name: &str) {
 
 /// The conversations looked through on their own thread, waited for.
 pub fn found(w: &mut Window, words: &str) {
-    for _ in 0..400 {
-        w.settled();
-        if w.mentions(words) {
-            return;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(5));
-    }
-    panic!("never found {words}: {:?}", w.said());
+    w.until(words, |w| w.mentions(words));
 }
 
 pub fn kept(w: &Window, id: &str, title: &str, words: &str) {

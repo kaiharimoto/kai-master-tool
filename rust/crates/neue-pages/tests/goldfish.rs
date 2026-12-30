@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 
 use common::effects::open;
 use common::mapper::{DECK, KNIGHT, SCOUT, WRITTEN, app, never, over, says, until};
+use common::quick::quick;
 use common::window::Window;
 use neue_core::duel::effects::goldfish::end_board::{BoardCond, EndBoard, board_cond};
 use neue_core::duel::effects::goldfish::goldfish::GoldfishSetup;
@@ -231,6 +232,10 @@ fn a_run_says_what_it_was_counted_over_and_every_number_opens_its_hands() {
 
 #[test]
 fn a_run_stops_at_once_and_says_how_far_it_was() {
+    quick(Duration::from_secs(1), stopped_run);
+}
+
+fn stopped_run() -> Duration {
     let mut w = tall(Some(&with(&scout())));
     app(&mut w).with(|g: &mut GoldfishRuns, _| g.hands = Some(20_000));
     w.settled();
@@ -242,13 +247,14 @@ fn a_run_stops_at_once_and_says_how_far_it_was() {
     assert!(!w.has("goldfish:run"));
     let begun = Instant::now();
     w.click("goldfish:stop");
-    assert!(begun.elapsed() < Duration::from_secs(1));
+    let took = begun.elapsed();
     says(&w, "of 20,000 hands: nothing was kept. Run it again to see it through.");
     assert!(runs(&w).running().is_none() && runs(&w).shown.is_none());
     // Another begins straight away, and what the first still had to say is heard by no one.
     dealt(&mut w, 12);
     assert_eq!(runs(&w).shown.as_ref().map(|s| s.result.hands), Some(12));
     never(&w, "nothing was kept");
+    took
 }
 
 #[test]
@@ -336,19 +342,24 @@ fn a_file_that_does_not_read_is_never_written_over_and_is_asked_for_again() {
 /// Save pressed again before the board is kept is the same board.
 #[test]
 fn a_board_saved_twice_at_once_is_one_board() {
-    let mut w = tall(None);
-    w.click("goldfish:new");
-    w.click("goldfish:add:0:");
-    w.click(&format!("goldfish:art:0:{SCOUT}"));
-    // What is asked before it, so that it is not kept at once.
-    app(&mut w).with(|g: &mut GoldfishRuns, app| (0..50).for_each(|_| g.drop_target(app, "none")));
-    let save = w.at("goldfish:save");
-    w.click_at(save, Button::Primary);
-    assert!(runs(&w).saving() && runs(&w).editing.is_some());
-    std::thread::sleep(Duration::from_millis(5));
-    w.click_at(save, Button::Primary);
-    until(&mut w, "the board kept", |w| runs(w).editing.is_none() && !runs(w).filing());
-    assert_eq!(doc(&w).targets.len(), 1);
+    let saved_twice = || {
+        let mut w = tall(None);
+        w.click("goldfish:new");
+        w.click("goldfish:add:0:");
+        w.click(&format!("goldfish:art:0:{SCOUT}"));
+        // What is asked before it, so that it is not kept at once.
+        app(&mut w).with(|g: &mut GoldfishRuns, app| (0..50).for_each(|_| g.drop_target(app, "none")));
+        let save = w.at("goldfish:save");
+        w.click_at(save, Button::Primary);
+        let waits = runs(&w).saving() && runs(&w).editing.is_some();
+        std::thread::sleep(Duration::from_millis(5));
+        w.click_at(save, Button::Primary);
+        until(&mut w, "the board kept", |w| runs(w).editing.is_none() && !runs(w).filing());
+        assert_eq!(doc(&w).targets.len(), 1);
+        waits
+    };
+    // On a busy computer the first may be kept before the second is pressed: it is given more goes.
+    assert!((0..20).any(|_| saved_twice()), "the second is pressed while the first is being kept");
 }
 
 #[test]

@@ -247,7 +247,7 @@ impl Studio {
             let chosen = self.asked.only == (i == 1);
             kit.chosen_word(words, chosen, chosen).pressing(Press::new(format!("{ONLY}{i}")))
         });
-        Node::row(0, Bias::CENTER, choice.collect())
+        kit.across(0, choice.collect())
     }
 
     /// What stands over the results: its search, how many were found, and what they are of.

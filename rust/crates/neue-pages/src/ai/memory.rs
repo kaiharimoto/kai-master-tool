@@ -24,7 +24,7 @@ use neue_kit::layout::{Bias, Constraints, INFINITY, Modifier, Node, measure};
 use neue_kit::press::Press;
 use neue_kit::reader::{Is, What};
 use neue_kit::tokens::tokens;
-use neue_profile::DataRoot;
+use neue_profile::{DataRoot, halves};
 
 use self::brain::Brain;
 use self::read::File;
@@ -65,6 +65,8 @@ const WRITING: &str = "scroll:dialog:memory:writing";
 
 /// How wide the files are beside the one read, and how tall that is at most, in dp.
 const LIST_WIDE: f32 = 260.0;
+/// The same on a phone lying down.
+const LIST_LYING: f32 = 200.0;
 const LIST_TALL: f32 = 520.0;
 const LIST_OVER: f32 = 180.0;
 const PANE: f32 = 460.0;
@@ -78,7 +80,7 @@ const BESIDE: f32 = 600.0;
 /// It is there and does not read.
 pub(super) fn on_disk(root: &DataRoot, path: &str) -> Result<Option<String>, String> {
     let name = place(path);
-    if !root.file_path(&name).is_ok_and(|at| at.exists()) {
+    if root.is_none(&name) {
         return Ok(None);
     }
     let bytes = root.read(&name).map_err(|why| why.to_string())?;
@@ -113,26 +115,50 @@ pub(super) fn is_entries(path: &str) -> bool {
     path.strip_suffix(".md").is_some() && !skills::is_path(path)
 }
 
-/// `saveByHand(path, loaded, text)`: the person's change, `loaded` to `text`, made on what is in the file now.
+/// `saveByHand(path, loaded, text)`: the person's change, `loaded` to `text`, made on what is in the file now;
+/// refused (`ChangedMeanwhile`) where that cannot be.
 ///
 /// # Errors
 ///
 /// It could not be read or written, and why. Nothing has been written then.
-pub(super) fn save_by_hand(root: &DataRoot, path: &str, loaded: Option<&str>, text: &str) -> Result<(), String> {
+pub(crate) fn save_by_hand(root: &DataRoot, path: &str, loaded: Option<&str>, text: &str) -> Result<(), String> {
     let now = on_disk(root, path)?;
+    // A skill is one piece of writing: two changes to it are not laid together, so the later one is stopped and said (B1314).
+    if !is_entries(path) && now.is_some() && now.as_deref() != loaded {
+        return Err(CHANGED.into());
+    }
+    // What stands above the entries, as most of the voice does, is one piece of writing too.
+    let alone = |now: &str| {
+        let (was, now, mine) = (above(loaded.unwrap_or_default()), above(now), above(text));
+        was != now && now != mine && mine != was
+    };
+    if is_entries(path) && now.as_deref().is_some_and(alone) {
+        return Err(CHANGED.into());
+    }
     let next = if is_entries(path) { merged(loaded, now.as_deref(), text) } else { text.to_string() };
-    to_disk(root, path, &next)
+    // One the person cleared is a line break and not nothing: sync takes a file with nothing in it for one a power cut left (B1265).
+    to_disk(root, path, if next.is_empty() { "\n" } else { &next })
 }
 
-/// `MemoryReview.merge`, and what the person changed above the first entry with it: a change there alone is no entry's, and
-/// Kotlin's lets it go when the file was written meanwhile.
+/// What is said where the file was changed meanwhile and the two cannot be laid together.
+const CHANGED: &str = "it was changed since you opened it. Copy your words, open it again and put them in";
+
+/// What a memory file says above its first entry.
+fn above(text: &str) -> Vec<String> {
+    ai_memory::parse(text).preamble
+}
+
+/// `laid(loaded, now, text)`: `MemoryReview.merge`, and what stands above the first entry as the person left it where they changed
+/// that, and else as it is now.
 pub(super) fn merged(loaded: Option<&str>, now: Option<&str>, text: &str) -> String {
     let next = memory_review::merge(loaded, now, text);
-    let above = |text: &str| ai_memory::parse(text).preamble;
-    if now == loaded || above(loaded.unwrap_or_default()) == above(text) {
+    if now == loaded {
         return next;
     }
-    MemoryDoc { preamble: above(text), entries: ai_memory::parse(&next).entries }.render()
+    let same = above(loaded.unwrap_or_default()) == above(text);
+    let preamble = above(now.filter(|_| same).unwrap_or(text));
+    let doc = ai_memory::parse(&next);
+    if doc.preamble == preamble { next } else { MemoryDoc { preamble, ..doc }.render() }
 }
 
 /// A deck's name, from the builder and the library's `names`.
@@ -169,6 +195,9 @@ pub(super) fn called(app: &App, names: &HashMap<String, String>, path: &str) -> 
         // The guide a person reads, beside what Ai has noted of the same deck.
         Some(("guides", name)) if name.ends_with(BOOK) => {
             format!("{} \u{b7} the player's guide", deck(name.strip_suffix(BOOK).unwrap_or(name)))
+        }
+        Some(("playbooks", name)) if name.strip_suffix(".json").is_some() => {
+            format!("{} \u{b7} its playbook", deck(name.strip_suffix(".json").unwrap_or(name)))
         }
         Some(("decks" | "guides" | "brain", name)) => deck(name),
         Some(("skills", name)) => name.split('/').next().unwrap_or(name).to_string(),
@@ -555,12 +584,19 @@ impl Dialog for Memory {
         true
     }
 
+    /// The files, the head of the one read, and some lines of it; the files stand over it on a narrow window.
+    fn least(&self, kit: &Kit, app: &App, room: i32) -> f32 {
+        kit.text_scale * if parts::under(kit, room, BESIDE) && !parts::lying(app) { 300.0 } else { 180.0 }
+    }
+
     fn fitted(&self) -> bool {
         true
     }
 
     fn body_in(&self, kit: &Kit, app: &App, (width, height): (i32, i32)) -> Node {
-        if app.builder.form.phone() || (width as f32 / kit.density) < BESIDE {
+        // On a phone lying down the files stand beside the one read: under them one line of it was left (B1262).
+        let lying = parts::lying(app);
+        if !lying && parts::under(kit, width, BESIDE) {
             let gap = kit.px(12.0);
             let most = (height * 3 / 10).min(kit.px(LIST_OVER));
             let list = self.files(kit, app, (width, most));
@@ -569,7 +605,7 @@ impl Dialog for Memory {
             let pane = self.pane(kit, app, (width, height - taken));
             return Node::column(gap, Bias::START, vec![list, pane]);
         }
-        let (gap, wide) = (kit.px(20.0), kit.px(LIST_WIDE));
+        let (gap, wide) = (kit.px(20.0), kit.px(if lying { LIST_LYING } else { LIST_WIDE }));
         let list = self.files(kit, app, (wide, height.min(kit.px(LIST_TALL))));
         let pane = self.pane(kit, app, (width - wide - gap, height));
         Node::row(gap, Bias::START, vec![list, pane])
@@ -752,6 +788,7 @@ impl Dialog for Forgetting {
             FORGET => {
                 let left = forget_everything(app);
                 let name = app.assistant();
+                // `forgotWords(name, left)`.
                 let said = match left {
                     0 => format!("{name} forgot everything"),
                     1 => format!("{name} forgot everything but one file, which would not go"),
@@ -770,23 +807,47 @@ impl Dialog for Forgetting {
 fn forget_everything(app: &mut App) -> usize {
     app.with(|ai: &mut AiState, _| ai.forgets());
     // A study going, or waiting for a login, stops for good: it would write the forgotten guide again.
-    app.with(|studies: &mut study::Studies, _| studies.let_go(true));
+    let unsaid = app.with(|studies: &mut study::Studies, _| studies.let_go(true));
     // Every crew stopped and let go of before the folders are emptied: none writes itself down again.
     if let Some(engine) = super::crews::engine(app) {
         engine.forget();
     }
+    super::review::forgotten(app);
     let Some(root) = app.folder.clone() else { return 0 };
     // Before `run/` is emptied, and with it this desk's id.
-    let unkept = usize::from(forget_schedules(&root).is_err());
+    let mut left = unsaid + usize::from(forget_schedules(&root).is_err());
     let own = [persona::FILE, MemoryKind::User.file(), MemoryKind::Agent.file()];
     let own = own.iter().map(|file| format!("{FOLDER}/{file}"));
-    let mut files: Vec<String> = own.filter(|file| root.file_path(file).is_ok_and(|at| at.exists())).collect();
+    // Asked of each, there or not: one that is not may lie half written beside its place (B1375).
+    let mut files: Vec<String> = own.collect();
     for folder in deck_learning::FORGOTTEN {
-        files.extend(root.files(&format!("{FOLDER}/{folder}")).unwrap_or_default());
+        left += below(&root, &format!("{FOLDER}/{folder}"), &mut files);
     }
     // The other versions sync put aside of Ai's own files hold what they held.
-    files.extend(root.files(&format!("{}/{FOLDER}", crate::sync::ASIDE)).unwrap_or_default());
-    unkept + files.iter().filter(|file| root.remove_file(file).is_err()).count()
+    left += below(&root, &format!("{}/{FOLDER}", crate::sync::ASIDE), &mut files);
+    // One that is not there is no longer kept: it went with the file it was to be, or never was.
+    let gone = |file: &String| root.is_none(file);
+    left + files.iter().filter(|file| root.remove_file(file).is_err() && !gone(file)).count()
+}
+
+/// The files below `at`, the half-written ones too (B1375), put to `files`, and how many places there would not be looked into. One of
+/// them keeps no other from being found: a folder that does not list whole is gone through name by name.
+fn below(root: &DataRoot, at: &str, files: &mut Vec<String>) -> usize {
+    if let Ok(all) = root.files_and_halves(at) {
+        files.extend(all);
+        return 0;
+    }
+    let Ok(names) = root.list(at) else { return 1 };
+    let mut left = 0;
+    for name in names.iter().filter(|name| !name.starts_with('.') || halves::own(name) != **name) {
+        let one = format!("{at}/{name}");
+        match root.file_path(&one) {
+            Ok(path) if path.is_dir() => left += below(root, &one, files),
+            Ok(_) => files.push(one),
+            Err(_) => left += 1,
+        }
+    }
+    left
 }
 
 /// `CrewSchedules.forgetHere()`: the schedules made on this desk gone from the list every device keeps, and every other desk's

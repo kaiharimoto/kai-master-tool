@@ -145,6 +145,10 @@ mod tests {
         ("motion/", "how cards move"),
         ("present/", "a slide as it is drawn"),
         ("world/desk/", "how Ai's sign breathes"),
+        (
+            "world/graph_layout.rs",
+            "a graph as it is drawn, which is the Kotlin app's to the pixel by the same circle to begin on",
+        ),
     ];
 
     /// The same in `neue-pages`: what draws, and what a hand did on the one screen it did it on.

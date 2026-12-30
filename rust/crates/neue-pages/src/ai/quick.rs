@@ -307,7 +307,7 @@ fn row(kit: &Kit, asks: Asks, ai: &AiPrefs, provider: Option<&Provider>) -> Node
         let chosen = now == Some(i);
         kit.chosen_word(&words, chosen, chosen).pressing(Press::new(format!("{CHOICE}{of}:{i}")))
     });
-    Node::row(0, Bias::CENTER, words.collect()).outside(vec![kit.flush_start()])
+    kit.across(0, words.collect()).outside(vec![kit.flush_start()])
 }
 
 fn voice(kit: &Kit, app: &App) -> Vec<Node> {

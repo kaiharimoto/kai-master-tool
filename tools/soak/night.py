@@ -52,9 +52,10 @@ RISE, IDLE = 30, 10
 # And while it is used: through the last minute of each round's rest alone, before the crew and again after it, this many MB an hour
 # where that has come to more than USED_LEAST in all. The still last hour would flatten what only use lets go.
 USED, USED_LEAST = 12, 10
-# The bounds above were set from nights of one deck. What a year's library asks for is read off its first night, and written here
-# before its second: until then those lines are said, and nothing is held to them.
-YEARS_ARE_KNOWN = False
+# A year's library is held to the same, since its first nights of five hours asked for no more (26 December 2026, Linux and Windows):
+# at most 6.2 MB an hour while used, 4.2 over the second half and none behind. Its crews left 28 MB on Linux and 11 on Windows.
+# MB from one minute to the next that a Mac's night tells the kinds of. Nothing is held to it.
+STEP = 5
 # The most MB the crews' part may leave behind, from the last rest before it to the first after.
 CREWS = 36
 # The fewest frames in the busiest minute of a round, and the most seconds the model may be left unasked, by the average, while a
@@ -151,17 +152,21 @@ class Run:
         self.app = subprocess.Popen([app], env=self.env, stdout=open(self.out / "stdout.txt", "wb"), stderr=subprocess.STDOUT)
         self.hands = system.hands()(self.app.pid)
         if hasattr(self.hands, "footprint"):
-            self.did["footprint"] = []
+            self.did["footprint"], self.did["kinds"] = [], []
             threading.Thread(target=self.weighs, daemon=True).start()
         self.cover = None
         self.touched = self.spoke = 0.0
 
     def weighs(self):
-        """What the system counts as the app's, every minute until it ends."""
+        """What the system counts as the app's, every minute until it ends, and of which kinds. All its words are kept beside."""
         while self.up():
-            began, held = time.time(), self.hands.footprint(self.app.pid)
+            began, at, told = time.time(), self.now(), self.hands.regions(self.app.pid)
+            held = system.footprint_of(told)
             if held is not None:
-                self.did["footprint"].append([self.now(), held])
+                self.did["footprint"].append([at, held])
+                self.did["kinds"].append([at, system.kinds_of(told)])
+            with open(self.out / "memory.txt", "a", encoding="utf-8") as to:
+                to.write(f"==== {at:.0f} s\n{told}\n{self.hands.beside(self.app.pid)}\n")
             time.sleep(max(0, began + 60 - time.time()))
 
     def now(self):
@@ -481,6 +486,16 @@ def of_memory(used, second, behind):
         yield f"private memory climbs with nobody there: {said(behind)}, past {IDLE} MB"
 
 
+def steps(did):
+    """Where the system's count of a Mac's app went up or down by STEP between two minutes, and which kinds of memory did."""
+    counts, kinds = did.get("footprint", []), did.get("kinds", [])
+    for (_, was), (at, now), (_, of), (_, by) in zip(counts, counts[1:], kinds, kinds[1:]):
+        if abs(now - was) < STEP:
+            continue
+        moved = sorted(((by.get(kind, 0) - of.get(kind, 0), kind) for kind in {*of, *by}), key=lambda one: -abs(one[0]))
+        yield f"at {at / 60:.1f} min {now - was:+.1f} MB: " + ", ".join(f"{kind} {mb:+.1f}" for mb, kind in moved[:6] if abs(mb) >= 0.5)
+
+
 def read(out):
     """What a night kept in `out` came to: its lines in Markdown, and why it fails."""
     did = json.loads((out / "night.json").read_text())
@@ -515,19 +530,14 @@ def read(out):
         wrong.append(f"frames were drawn at rest: {'; '.join(drew[:12])}")
     if len(quiet) < 3 or not behind:
         wrong.append(f"only {len(quiet)} minutes were at rest: too few to say")
-    judged = YEARS_ARE_KNOWN or not did.get("library")
-    memory = list(of_memory(used, second, behind))
-    wrong += memory if judged else []
+    wrong += of_memory(used, second, behind)
     left = ends(after)[0][1] - ends(before)[-1][1] if ends(before) and ends(after) else None
     if left is not None and left > CREWS:
-        (wrong if judged else memory).append(f"the crews left {left} MB behind, past {CREWS}")
+        wrong.append(f"the crews left {left} MB behind, past {CREWS}")
 
     on = " with a year's library" if did.get("library") else ""
     text = [f"### A night of the Rust app: {did['minutes']} minutes on {sys.platform}{on}", "",
             "**Passed.**" if not wrong else "**Failed.** " + "; ".join(wrong) + ".", ""]
-    if not judged:
-        text += ["Its memory is held to nothing yet: what a year's library may ask for is read off this night. By the bounds of a night of "
-                 f"one deck {'; '.join(memory) if memory else 'it would pass'}.", ""]
     if did["minutes"] < 300:
         text += ["This was not a whole night: it shows that the night runs, and not that nothing leaks. A leak of 12 MB an hour is "
                  f"{did['minutes'] / 5:.0f} MB in it.", ""]
@@ -547,6 +557,8 @@ def read(out):
              f"| Frames in the busiest minute | {max((row[2] or 0 for row in rows), default=0)} |",
              f"| Rounds, crews begun, their tasks done, the model's answers | {len(did['rounds'])}, {len(did['crews'])}, "
              f"{sum(state == 'done' for _, state, _ in tasks)}, {did['answers']} |", "",
+             *([f"Where the system's count moved by {STEP} MB from one minute to the next, and what did:", "",
+                *(f"- {step}" for step in steps(did)), ""] if "kinds" in did else []),
              "<details><summary>Every minute: private MB, frames</summary>", "", "```",
              *(f"{int(at) // 60:4}  {held:5}  {'?' if frames is None else frames:>5}" for at, held, frames in rows), "```", "</details>"]
     kept = "".join(f"{int(at)},{held},{'' if frames is None else frames}\n" for at, held, frames in rows)

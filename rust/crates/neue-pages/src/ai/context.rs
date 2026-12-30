@@ -14,7 +14,6 @@ use neue_kit::tokens::tokens;
 use skia_safe::textlayout::TextAlign;
 
 use super::panel;
-use super::setup;
 use super::state::AiState;
 use super::usage;
 use crate::desk::Input;
@@ -22,8 +21,6 @@ use crate::parts::{self, Writing, Wrote};
 use crate::shell::{After, App, Dialog, Field};
 
 const DONE: &str = "ai:context:done";
-/// How much it reads, under what it has cost.
-const WHOLE: &str = "ai:context:whole";
 const FOCUS: &str = "ai:context:focus";
 const COMPACT: &str = "ai:context:compact";
 const CLEAR: &str = "ai:context:clear";
@@ -49,13 +46,16 @@ pub(super) struct Context {
     runs: Vec<RunTrace>,
     focus: String,
     writing: Option<Writing>,
-    /// How much it reads is shown too: asked for, or nearly more than it can.
-    whole: bool,
 }
 
 /// Whether the connection in use is a command-line app's, which keeps its own history and compacts it itself.
 pub(super) fn owns(app: &App) -> bool {
-    let provider = app.settings().ai.connection().and_then(|c| providers::by_id(Some(&c.provider)));
+    app.settings().ai.connection().is_some_and(runs_as_cli)
+}
+
+/// `runsAsCli(connection)`: whether it is one of those.
+pub(super) fn runs_as_cli(connection: &neue_core::stored::generated::AiConnection) -> bool {
+    let provider = providers::by_id(Some(&connection.provider));
     provider.is_some_and(|p| matches!(p.wire, Wire::ClaudeCli | Wire::CodexCli))
 }
 
@@ -71,8 +71,8 @@ pub(super) fn form(kit: &Kit, parts: Vec<Node>) -> Node {
 }
 
 impl Context {
-    /// It as it opens: `whole`, or what it has cost first.
-    pub fn new(app: &App, whole: bool) -> Self {
+    /// It as it opens.
+    pub fn new(app: &App) -> Self {
         let long = |path: &str| {
             let text = app.folder.as_ref().and_then(|root| root.read(path).ok());
             text.map_or(0, |text| String::from_utf8_lossy(&text).encode_utf16().count() as i64)
@@ -81,12 +81,7 @@ impl Context {
         let of = app.held::<AiState>().and_then(|ai| Some((&ai.session()?.id, ai.opened_at)));
         let runs =
             of.zip(app.folder.as_ref()).map(|((id, since), root)| usage::of(root, id, since)).unwrap_or_default();
-        let whole = whole
-            || app.held::<AiState>().is_some_and(|ai| {
-                let window = i64::from(panel::window(app).max(1));
-                ai.session().is_some_and(|s| ai.used(app, s) * 10 >= window * 6)
-            });
-        Context { memories, runs, focus: String::new(), writing: None, whole }
+        Context { memories, runs, focus: String::new(), writing: None }
     }
 
     fn takes(&mut self, input: &Input<'_>) -> bool {
@@ -98,16 +93,6 @@ impl Context {
             Wrote::Changed => self.focus = writing.field.text().to_string(),
         }
         true
-    }
-
-    /// What the conversation has cost, in money.
-    fn cost(app: &App, s: &AiSession) -> String {
-        if s.turns.is_empty() {
-            return "Nothing yet: you have not asked it anything.".to_string();
-        }
-        let of = app.settings().ai.connection().and_then(|c| Some((c, providers::by_id(Some(&c.provider))?)));
-        let Some((c, p)) = of else { return "No connection is set up.".to_string() };
-        setup::so_far(p, &setup::who(p, &c.label), &c.model, c.base_url.as_deref(), &s.usage)
     }
 
     fn used(kit: &Kit, app: &App, ai: &AiState, s: &AiSession) -> Node {
@@ -220,18 +205,23 @@ fn memories(app: &App) -> Vec<(&'static str, MemoryKind, String)> {
         ("Its own notes", MemoryKind::Agent, path(MemoryKind::Agent, None)),
     ];
     if let Some(deck) = &app.builder.deck_id {
-        out.push(("Its notes on this deck", MemoryKind::Guide, path(MemoryKind::Guide, Some(deck))));
+        out.push(("This deck's guide", MemoryKind::Guide, path(MemoryKind::Guide, Some(deck))));
     }
     out
 }
 
 impl Dialog for Context {
     fn title(&self, app: &App) -> String {
-        format!("What {} has cost", app.assistant())
+        format!("{}'s context", app.assistant())
     }
 
     fn describes(&self, app: &App) -> Option<String> {
-        Some(format!("Neue takes nothing for {}, and cannot see your bill.", app.assistant()))
+        Some(format!(
+            "What {} reads each time it answers: its instructions, the rules, what it remembers, its tools and this \
+             conversation. The model reads only so much at once; past most of it, the start of the conversation is \
+             summarised.",
+            app.assistant()
+        ))
     }
 
     fn width(&self) -> f32 {
@@ -241,19 +231,7 @@ impl Dialog for Context {
     fn body(&self, kit: &Kit, app: &App, _: i32) -> Option<Node> {
         let ai = app.held::<AiState>()?;
         let Some(s) = ai.session() else { return Some(kit.words("No conversation yet.", false, false)) };
-        let about = "Each time it answers it reads its instructions, the rules, what it remembers, its tools and this \
-                     conversation. The model reads only so much at once; past most of it, the start of the conversation is \
-                     summarised.";
-        let reads =
-            labelled(kit, "How much it reads", vec![Self::used(kit, app, ai, s), kit.words(about, false, true)]);
-        let mut parts = vec![labelled(kit, "This conversation", vec![kit.words(&Self::cost(app, s), false, false)])];
-        if !self.whole {
-            let opens = ActionStyle { opens: true, ..ActionStyle::default() };
-            let more = kit.action("How much it reads", opens).pressing(Press::new(WHOLE));
-            parts.push(more.outside(vec![kit.flush_start()]));
-            return Some(form(kit, parts));
-        }
-        parts.extend([reads, Self::fills(kit, app, s)]);
+        let mut parts = vec![Self::used(kit, app, ai, s), Self::fills(kit, app, s)];
         let mut done = Vec::new();
         if s.summarized > 0 {
             let name = app.assistant();
@@ -283,11 +261,7 @@ impl Dialog for Context {
         if let Some(cost) = s.usage.cost_usd {
             spent.push_str(&format!(" \u{b7} about ${}", decimal(cost, 2)));
         }
-        parts.push(labelled(
-            kit,
-            "Read and written in this conversation, in tokens",
-            vec![kit.words(&spent, false, false)],
-        ));
+        parts.push(labelled(kit, "Spent in this conversation", vec![kit.words(&spent, false, false)]));
         parts.extend(self.ran(kit));
         Some(form(kit, parts))
     }
@@ -301,7 +275,6 @@ impl Dialog for Context {
         self.writing = None;
         match name {
             DONE => return After::Closes,
-            WHOLE => self.whole = true,
             FOCUS => self.writing = Some(Writing::new(FOCUS, &self.focus, false)),
             COMPACT => {
                 let focus = Some(neue_core::kotlin::trim(&self.focus).to_string()).filter(|focus| !focus.is_empty());

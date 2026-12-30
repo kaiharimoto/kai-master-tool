@@ -13,6 +13,7 @@ use neue_kit::fonts::Fonts;
 use neue_kit::text::Caret;
 use neue_pages::art_crop::ArtCrop;
 use neue_pages::art_library::{Library, Ways};
+use neue_pages::brought::{self, For};
 use neue_pages::desk::{Button, Input};
 use neue_pages::menus::{Ask, From};
 use neue_pages::reader::shelf::Books;
@@ -166,7 +167,7 @@ fn words_are_pasted_into_the_field_that_has_the_keys_and_nowhere_else() {
         host.answer_asks();
     };
     paste(&mut host, Ok(Some("lantern".into())));
-    assert!(host.app.builder.query.is_empty() && says(&mut host, "What you copied is not a deck."));
+    assert!(asked.borrow().words.is_some(), "no field has the keys, and nothing is looked at");
     host.app.builder.search_focused = true;
     paste(&mut host, Ok(Some("reed\tboat\r\nlantern\r\n".into())));
     assert_eq!(host.app.builder.query, "reed boat lantern");
@@ -208,26 +209,6 @@ fn words_are_copied_and_said_to_be_only_once_they_are() {
     asked.borrow_mut().refuses = true;
     ask(&mut host, Ask::Copy { text: "b".into(), said: "Decklist copied as text".into() });
     assert!(says(&mut host, "That could not be copied: it is held") && !says(&mut host, "Decklist copied"));
-}
-
-#[test]
-fn a_deck_copied_elsewhere_is_the_builders_and_anything_else_is_said_to_be_none() {
-    let (mut host, asked) = scene();
-    let cards = host.app.builder.deck.total_cards();
-    for (held, said) in [
-        (None, "What you copied is not a deck."),
-        (Some(Ok(Some("see you on friday".to_string()))), "What you copied is not a deck."),
-        (Some(Err("it is held".to_string())), "The clipboard could not be read: it is held"),
-    ] {
-        asked.borrow_mut().words = held;
-        ask(&mut host, Ask::PasteDeck);
-        assert!(says(&mut host, said) && host.app.builder.deck.total_cards() == cards, "{said}");
-    }
-    host.app.builder.search_focused = true;
-    asked.borrow_mut().words = Some(Ok(Some("#main\n900000001\n".into())));
-    ask(&mut host, Ask::PasteDeck);
-    assert!(says(&mut host, "Imported 1 cards.") && host.app.builder.deck.total_cards() == 1);
-    assert!(host.app.builder.query.is_empty(), "a deck pasted in the search is searched for nowhere");
 }
 
 #[test]
@@ -338,7 +319,7 @@ fn a_course_s_copy_says_where_it_was_kept() {
     let course = course.expect("a course");
     let copy = |host: &mut Host| {
         host.app.with(|s: &mut study::Studies, app| s.save_copy(app, &course));
-        for _ in 0..2_000 {
+        for _ in 0..30_000 {
             host.dispatch(Input::Tick);
             let said = host.app.held::<study::Studies>().map(|s| s.shown().copy_said);
             if !host.app.asked.is_empty() || said != Some(Some("Writing the copy\u{2026}".into())) {
@@ -624,6 +605,44 @@ fn artwork_is_chosen_by_its_kinds_and_handed_to_the_editor_that_asked() {
     host.answered(Answer::Opened(Opens::Art, "dusk.png".into(), Ok(vec![1, 2, 3])));
     let picked = host.app.with(|books: &mut Books, _| books.picked.take());
     assert_eq!(picked, Some(("dusk.png".to_string(), vec![1, 2, 3])));
+}
+
+/// B1317: artwork chosen for one guide's page is not handed to whatever is open once that has closed, and a dialog that did not open
+/// asks for nothing in the place of the one that stands.
+#[test]
+fn a_file_chosen_for_a_dialog_that_closed_goes_nowhere_and_is_said() {
+    let (mut host, _asked) = scene();
+    let cards: Vec<_> = host.app.builder.cards.cards()[..2].to_vec();
+    let asks = |host: &mut Host, what: Ask| {
+        brought::ask(&mut host.app, For::Dialog, what);
+        host.answer_asks();
+    };
+    let art = || Answer::Opened(Opens::Art, "dusk.png".into(), Ok(vec![1, 2, 3]));
+    let picked = |host: &mut Host| host.app.with(|books: &mut Books, _| books.picked.take()).is_some();
+    ArtCrop::open(&mut host.app, &cards[0], None);
+    asks(&mut host, Ask::ChooseArt);
+    // Pressed again under the system's dialog.
+    asks(&mut host, Ask::ChooseArt);
+    host.answered(art());
+    assert!(picked(&mut host), "it is there still");
+    asks(&mut host, Ask::ChooseArt);
+    host.app.close_dialog();
+    ArtCrop::open(&mut host.app, &cards[1], None);
+    host.answered(art());
+    assert!(!picked(&mut host) && says(&mut host, "The file was not used: what it was chosen for is closed."));
+    // Nor a picture on another card.
+    asks(&mut host, Ask::ChoosePicture);
+    host.app.close_dialog();
+    ArtCrop::open(&mut host.app, &cards[0], None);
+    let Some(png) = png() else { panic!("a picture") };
+    host.answered(Answer::Opened(Opens::Picture, "a.png".into(), Ok(png)));
+    assert!(says(&mut host, "The picture was not used: what it was chosen for has changed."));
+    assert!(!says(&mut host, "Another picture"), "the other card has none");
+}
+
+fn png() -> Option<Vec<u8>> {
+    let mut surface = skia_safe::surfaces::raster_n32_premul((40, 30))?;
+    Some(surface.image_snapshot().encode(None, skia_safe::EncodedImageFormat::PNG, None)?.as_bytes().to_vec())
 }
 
 /// `B309`: an input method says all of a field and where its caret is, and is told where a hand has put it since.

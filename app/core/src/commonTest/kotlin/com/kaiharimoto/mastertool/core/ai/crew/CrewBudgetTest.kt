@@ -84,6 +84,30 @@ class CrewBudgetTest {
         assertNotNull(e.spawn(CrewEntry.ROOT, null, Roles.SCOUT, "more", null, "api") { CrewEngine.Outcome("x") }.refused)
     }
 
+    /**
+     * Overnight and a campaign's unit use their whole budget without asking, and stop at the budget itself. It goes by the preset's
+     * name: Overnight saved under a name of the person's own is asked as the others are.
+     */
+    @Test
+    fun overnightAndACampaignGoOnToTheirBudgetsEndWithoutAsking() = runTest {
+        for (id in RunProfile.PRESETS + RunProfile.CAMPAIGN + "My nights") {
+            val began = testScheduler.currentTime
+            var asked = 0
+            val e = engine(RunBudget(RunBudget.CLOCK, minutes = 10), ask = { asked++; delay(60_000); true }, profile = RunProfile.preset(if (id in RunProfile.PRESETS) id else RunProfile.OVERNIGHT).copy(name = id))
+            val task = e.spawn(CrewEntry.ROOT, null, Roles.SCOUT, "dig", null, "api") { polite(it, null) }.task!!
+            val v = e.wait(listOf(task), all = true, timeoutMs = 60 * 60_000).single()
+            val alone = id == RunProfile.OVERNIGHT || id == RunProfile.CAMPAIGN
+            assertEquals(if (alone) 0 else 1, asked, id)
+            assertEquals(!alone, e.entries.value.any { it.state == CrewEntry.ASKED }, id)
+            assertEquals("Its budget of 10 minutes is spent.", e.snapshot().limit, id)
+            assertEquals("my report, written after the stop", v.report, id)
+            // The minute the person took is none of the crew's, and one left alone never waited it.
+            val took = testScheduler.currentTime - began - if (alone) 0 else 60_000
+            assertTrue(took in 600_000..620_000, "$id: $took")
+            e.close()
+        }
+    }
+
     @Test
     fun aTaskThatListensEndsWithItsOwnReport() = runTest {
         val e = engine(RunBudget(RunBudget.DOLLARS, dollars = 1.0))
@@ -267,6 +291,24 @@ class CrewBudgetTest {
         assertEquals(1, e.entries.value.count(CrewClock::leapt))
     }
 
+    /** Stop ends the root's wait and its run at once, and either may be written first: the time worked is the same (`CrewFixtureTest`). */
+    @Test
+    fun aStopWritesTheRootsEndAndItsWaitsEndInEitherOrder() {
+        fun log(vararg ends: Pair<String, Long>): List<CrewEntry> {
+            val before = listOf(CrewEntry.ROOT to CrewEntry.ROOT_BUSY to 0L, "t1" to CrewEntry.STARTED to 2_000L, CrewEntry.ROOT to CrewEntry.ROOT_WAITING to 5_000L, "t1" to CrewEntry.WAITING to 9_000L)
+            val after = listOf(CrewEntry.ROOT to CrewEntry.ROOT_BUSY to 40_000L, CrewEntry.ROOT to CrewEntry.ROOT_WAITING to 45_000L)
+            return (before + ends.map { (kind, at) -> CrewEntry.ROOT to kind to at } + after).mapIndexed { i, (of, at) -> CrewEntry(i + 1, at, of.first, kind = of.second) }
+        }
+        fun worked(vararg ends: Pair<String, Long>) = CrewClock.worked(log(*ends), 60_000L, live = true)
+        val idle = CrewEntry.ROOT_IDLE
+        val woke = CrewEntry.ROOT_WOKE
+        assertEquals(14_000L, worked(idle to 20_000L, woke to 20_000L))
+        assertEquals(14_000L, worked(woke to 20_000L, idle to 20_000L))
+        // Some milliseconds between them are the whole of what they can differ by.
+        assertEquals(14_000L, worked(idle to 20_000L, woke to 20_003L))
+        assertEquals(14_003L, worked(woke to 20_000L, idle to 20_003L))
+    }
+
     /** O.2a's review, 3: a crew done early ends its run; its clock asks nothing and stops nothing later, and the root goes on. */
     @Test
     fun aCrewDoneEarlyEndsItsRunAndItsClockWithIt() = runTest {
@@ -427,5 +469,18 @@ class CrewBudgetTest {
             reads.join()
             assertEquals(listOf(CrewEntry.ASKED), e.entries.value.filter { it.kind == CrewEntry.BUDGET }.map { it.state })
         }
+    }
+
+    /** The last agent of a run stopped before it ever began: the run is over with it, and its budget is read no more. */
+    @Test
+    fun aRunEndsWithAnAgentThatNeverBegan() = runTest {
+        val e = engine(RunBudget(RunBudget.DOLLARS, dollars = 1.0), ask = { true })
+        e.rootBusy()
+        e.spawn(CrewEntry.ROOT, null, Roles.SCOUT, "look", null, "api") { CrewEngine.Outcome("never") }
+        e.rootDone()
+        assertEquals(1, e.cancelAll())
+        delay(1)
+        assertEquals("Cancelled before it began.", e.snapshot().task("t1")!!.why)
+        assertTrue(e.ended)
     }
 }

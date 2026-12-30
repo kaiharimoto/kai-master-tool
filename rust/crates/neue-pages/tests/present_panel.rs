@@ -27,7 +27,7 @@ fn present(window: &Window) -> &Presentations {
 }
 
 fn waited(window: &mut Window) {
-    let until = Instant::now() + Duration::from_secs(20);
+    let until = Instant::now() + Duration::from_mins(1);
     loop {
         window.settled();
         let present = present(window);

@@ -20,6 +20,7 @@ use neue_core::ai::playbook::playbook::{Kind, Play, Playbook};
 use neue_core::ai::providers::prices;
 use neue_core::ai::queued::Queued;
 use neue_core::duel::action::{self, DuelAction};
+use neue_core::duel::log::SeatSetup;
 use neue_core::duel::matches::ai_match;
 use neue_core::duel::matches::match_referee::MatchRules;
 use neue_core::duel::matches::match_table::MatchSeat;
@@ -253,7 +254,8 @@ impl Connect for Made {
         Some(Box::new(Writes(self.runs.clone())))
     }
 
-    fn learned(&self, _: &App, deck: &str, name: &str) -> Learned {
+    fn learned(&self, _: &App, dealt: &SeatSetup) -> Learned {
+        let (deck, name) = (dealt.deck_id.as_deref().unwrap_or_default(), &dealt.deck_name);
         let its = deck.to_uppercase();
         let play = Play::new("principle-1", Kind::Principle, &format!("BOOK-{its}"));
         let playbook = Playbook { entries: vec![play], ..Playbook::new(deck) };
@@ -355,6 +357,24 @@ fn files(t: &Table, folder: &str) -> Vec<String> {
     found.map(|f| fs::read_to_string(f.path()).expect("read")).collect()
 }
 
+/// `TableOfOthersTest.aMatchUnderWayHoldsNoMoveOfAPlayerElsewhere`: it is not on the table its watcher sits at with others.
+#[test]
+fn a_match_under_way_holds_no_move_of_a_player_elsewhere() {
+    let Played { mut t, .. } = begun([Plays::Hangs; 2], rules());
+    t.duels(|d, app| {
+        let draw = [DuelAction::Draw(action::Draw { seat: 1, n: 1 })];
+        assert!(d.spectating() && !d.act(app, &draw, Some(1)));
+        assert_eq!(d.problem.take().as_deref(), Some(ON_THE_TABLE));
+        d.net.role = Some(Side::Guest);
+        assert!(!d.spectating() && !d.act(app, &draw, Some(1)));
+        assert_eq!(d.problem.take().as_deref(), Some("Not connected to the table"), "it was asked of the host");
+        d.net.role = None;
+        assert!(d.spectating());
+    });
+    t.click("duel:match:stop");
+    over(&mut t);
+}
+
 /// `MatchReads`: once it is over, each player's conversation is there to be read in the panel.
 #[test]
 fn a_players_conversation_is_read_when_the_match_is_over() {
@@ -383,12 +403,17 @@ fn a_players_conversation_is_read_when_the_match_is_over() {
 
 #[test]
 fn two_sessions_play_a_short_match_to_the_end_each_seeing_only_its_own_seat() {
-    let Played { mut t, sent, kept, runs, .. } = begun([Plays::Script; 2], rules());
+    // Nobody answers, so it is under way for as long as the person tries.
+    let Played { mut t, .. } = begun([Plays::Hangs; 2], rules());
     assert!(t.duel().spectating(), "the match is on the table");
     let refused = neue_pages::mapper::puzzles::save_refusal(&t.window.hands.app);
     assert_eq!(refused.as_deref(), Some("An Ai vs Ai match is on the table."), "no puzzle is made of it");
     let draw = DuelAction::Draw(action::Draw { seat: 0, n: 1 });
     assert!(!t.duels(|d, app| d.act(app, &[draw], Some(0))), "the person never plays into it");
+    t.click("duel:match:stop");
+    over(&mut t);
+
+    let Played { mut t, sent, kept, runs, .. } = begun([Plays::Script; 2], rules());
     over(&mut t);
     {
         let duels = t.duel();
@@ -721,17 +746,25 @@ fn a_match_watched_keeps_each_of_its_controls() {
     let (desk, tablet) = (Form::Desk, Form::Tablet);
     let windows = [(desk, 1_000), (desk, 1_300), (desk, 1_600), (tablet, 800), (tablet, 1_280)];
     for ((form, wide), letters) in windows.into_iter().flat_map(|w| [(w, 1.0), (w, 1.3)]) {
-        let mut p = within_reach(form, (wide, 900), [Plays::Script; 2]);
-        p.t.window.hands.app.font_scale = letters;
-        assert_eq!(matches::start(&mut p.t.window.hands.app, &choice(rules())), None);
-        p.t.window.settled();
+        let begins = |plays| {
+            let mut p = within_reach(form, (wide, 900), [plays; 2]);
+            p.t.window.hands.app.font_scale = letters;
+            assert_eq!(matches::start(&mut p.t.window.hands.app, &choice(rules())), None);
+            p
+        };
         let bar = ["Log", "Full screen"];
         let now = |t: &Table, own: &[&str]| {
             for words in own.iter().chain(&bar) {
                 assert!(t.whole(words, Set::TextMedium) || t.whole(words, Set::Text), "{wide}, {letters}: {words}");
             }
         };
+        // Nobody answers, so it is watched for as long as it is looked at: a match by the script is over within milliseconds.
+        let mut p = begins(Plays::Hangs);
+        p.t.window.settled();
         now(&p.t, &["Stop"]);
+        p.t.click("duel:match:stop");
+        over(&mut p.t);
+        let mut p = begins(Plays::Script);
         over(&mut p.t);
         p.t.window.settled();
         let said = p.t.window.said();

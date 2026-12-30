@@ -42,12 +42,12 @@ impl Left {
 pub struct Limit(Arc<AtomicBool>);
 
 impl Limit {
-    /// `limit` from now. With no thread to be had it never ends.
+    /// `limit` from now. With no thread to be had it is over at once, for one that never ended would be no limit.
     #[must_use]
     pub fn begin(limit: Duration) -> Self {
         let over = Arc::new(AtomicBool::new(false));
         let (told, mut left) = (Arc::downgrade(&over), Left::of(limit));
-        let _ = thread::Builder::new().name("neue-ai-limit".into()).spawn(move || {
+        let begun = thread::Builder::new().name("neue-ai-limit".into()).spawn(move || {
             while let Some(beat) = left.next() {
                 let since = Instant::now();
                 // A second at a time, so that it is gone soon after whoever asked is.
@@ -61,6 +61,9 @@ impl Limit {
                 over.store(true, Ordering::SeqCst);
             }
         });
+        if begun.is_err() {
+            over.store(true, Ordering::SeqCst);
+        }
         Self(over)
     }
 

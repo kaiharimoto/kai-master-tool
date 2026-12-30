@@ -7,6 +7,7 @@ import com.kaiharimoto.mastertool.core.data.Changes
 import com.kaiharimoto.mastertool.core.duel.HouseRuling
 import com.kaiharimoto.mastertool.core.duel.HouseRulingBook
 import com.kaiharimoto.mastertool.core.duel.HouseRulingCodec
+import com.kaiharimoto.mastertool.core.files.FreeId
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -37,7 +38,8 @@ class DuelRulings(private val d: Duels) {
     }
 
     fun keepRuling(code: Int?, card: String?, text: String): HouseRuling {
-        val r = HouseRuling("r${Duels.now()}", text, code, card, Duels.now())
+        val now = Duels.now()
+        val r = HouseRuling(FreeId.at(now, { id -> rulings.rulings.any { it.id == id } }) { "r$it" }, text, code, card, now)
         change { it.add(r) }
         return r
     }

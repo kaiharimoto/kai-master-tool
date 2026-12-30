@@ -70,7 +70,7 @@ fn the_event_says_where_it_is_won_and_what_each_deck_costs() {
         ("t", "Top 8: 9% at this rate. 6-1 or better makes Top 8; some 5-2s make it on tie-breakers."),
     ]);
     says(&window, "Top 8: 9% at this rate. 6-1 or better makes Top 8; some 5-2s make it on tie-breakers.");
-    says(&window, "Practise to know your chances: 5 Game 1s going first against Lantern Parade.");
+    says(&window, "Practise next: 5 Game 1s going first against Lantern Parade (\u{2212}3 points of width).");
     let line = "Your match win against each deck is best of three from your logged games (Prep), with its 95% range. What it \
                 costs you is its share times the matches you lose to it, in points of your event's match win: the deck to \
                 work on first. Shares are of the room as you set them; a share taken from top cuts over-counts strong decks.";
@@ -232,7 +232,7 @@ fn answer(window: &Window) -> String {
 }
 
 fn settle_threads(window: &mut Window, done: impl Fn(&Window) -> bool) {
-    for _ in 0..400 {
+    for _ in 0..6_000 {
         // As the window does: the wake is taken before what a thread sent is read.
         window.hands.app.waker.take();
         let stands = |w: &Window| w.hands.app.held::<Field>().map(|f| (f.reading, f.revision));

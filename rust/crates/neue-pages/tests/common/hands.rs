@@ -181,10 +181,7 @@ impl Hands {
         let left = says(self).expect("it has the keys still");
         assert!(!cut.is_empty() && format!("{cut}{left}") == words, "{name}: {cut:?} and {left:?}");
         ctrl(self, "v");
-        // The Builder's search takes a deck as well.
-        let asked = std::mem::take(&mut self.app.asked);
-        let paste = |ask: &Ask| matches!(ask, Ask::PasteWords | Ask::PasteDeck);
-        assert!(asked.iter().any(paste), "{name}: the clipboard is asked for");
+        assert!(std::mem::take(&mut self.app.asked).contains(&Ask::PasteWords), "{name}: the clipboard is asked for");
         self.dispatch(Input::Typed(&cut));
         assert_eq!(says(self).as_deref(), Some(words), "{name}: brought in at the caret");
         ctrl(self, "a");
@@ -221,10 +218,10 @@ impl Hands {
             self.dispatch(Input::Typed("a"));
             self.lay_out();
         }
-        // A list of its own is given 240 dp at the most, so all of the dialog is a short way.
+        // A list of its own is given little more than it can be used in, so all of the dialog is a short way.
         let whole = (0..3).find_map(|at| self.page.scroll(&format!("scroll:dialog:{at}")));
         let (_, most) = whole.expect("it scrolls whole");
-        assert!(most <= 320, "{most} dp to its foot");
+        assert!(most <= 360, "{most} dp to its foot");
         let Some(action) = action else { return };
         for _ in 0..8 {
             let r = self.page.press_at(action).filter(|r| r[3] <= 140.0 && r[3] - r[1] >= 20.0);

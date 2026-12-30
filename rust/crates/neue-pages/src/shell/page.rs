@@ -1,6 +1,8 @@
 //! What a page is to the window (`NeueApp.kt`'s `when (page)`, `BarSlot.kt`): one value the shell knows, and nothing the
 //! shell knows about it but what is here. The list of them is [`crate::pages::all`].
 
+use std::borrow::Cow;
+
 use neue_core::input::back_chain::{BackFlags, Unwind};
 use neue_core::input::desk_shortcuts::{DeskAction, DeskContext};
 use neue_core::input::key_chord::KeyChord;
@@ -87,24 +89,6 @@ impl PageId {
             PageId::Shootout => "Shootout",
             PageId::Mapper => "Mapper",
             PageId::Settings => "Settings",
-        }
-    }
-
-    /// What a person does there, in a few words: beside its name in the index and in a phone's More, and nowhere else
-    /// (`docs/usability/first-deck.md`: strangers wavered between Prep and Duel for a practice hand). Not Kotlin's.
-    pub fn does(self) -> &'static str {
-        match self {
-            PageId::Builder => "Build and change a deck",
-            PageId::Decks => "Every deck you keep",
-            PageId::Siding => "What to swap between games",
-            PageId::Format => "The decks you expect to face",
-            PageId::Prep => "Get ready for a tournament",
-            PageId::Present => "Show a deck as slides",
-            PageId::Duel => "Play, or draw a practice hand",
-            PageId::World => "Charts and small programs of your own",
-            PageId::Shootout => "Which cards make good opening hands",
-            PageId::Mapper => "The boards a deck can make",
-            PageId::Settings => "",
         }
     }
 }
@@ -403,14 +387,20 @@ pub trait Page {
         None
     }
 
+    /// The field that has the keys and stands above what the page scrolls, on a phone lying down raised over the soft
+    /// keyboard with its page: the one typed in, for most.
+    fn raised_for(&self, _app: &App) -> Option<&str> {
+        self.typing()
+    }
+
     /// Whether a phone's bar gives its room to the page for now.
     fn takes_the_bar(&self, _app: &App) -> bool {
         false
     }
 
     /// The field of its own that is typed in, in a part of the page that makes room for the soft keyboard by itself: it is
-    /// brought into sight as [`Page::typing`]'s is, and the page keeps its size.
-    fn typing_over(&self) -> Option<&str> {
+    /// brought into sight as [`Page::typing`]'s is, and the page keeps its size. By the name of its press.
+    fn typing_over<'a>(&'a self, _app: &'a App) -> Option<Cow<'a, str>> {
         None
     }
 

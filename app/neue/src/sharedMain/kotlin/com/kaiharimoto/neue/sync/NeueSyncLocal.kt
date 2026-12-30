@@ -5,8 +5,10 @@ import com.kaiharimoto.mastertool.core.ai.AiSession
 import com.kaiharimoto.mastertool.core.ai.course.CoursePaths
 import com.kaiharimoto.mastertool.core.duel.effects.FxPaths
 import com.kaiharimoto.mastertool.core.files.NotReplaced
+import com.kaiharimoto.mastertool.core.files.WholeBatch
 import com.kaiharimoto.mastertool.core.files.writeWhole
 import com.kaiharimoto.mastertool.core.prep.PrepCodec
+import com.kaiharimoto.mastertool.core.data.DeckRepository
 import com.kaiharimoto.mastertool.core.deck.DeckVersions
 import com.kaiharimoto.mastertool.core.shootout.store.ShootoutPaths
 import com.kaiharimoto.mastertool.core.sync.InboundPath
@@ -16,19 +18,25 @@ import com.kaiharimoto.mastertool.core.sync.Sync
 import com.kaiharimoto.mastertool.core.sync.SyncException
 import com.kaiharimoto.mastertool.core.sync.SyncLocal
 import com.kaiharimoto.mastertool.core.sync.SyncStore
+import com.kaiharimoto.mastertool.core.sync.SyncTaken
 import com.kaiharimoto.mastertool.core.sync.SyncedDeck
 import com.kaiharimoto.mastertool.core.sync.SyncedPrefs
 import com.kaiharimoto.mastertool.core.sync.Version
+import com.kaiharimoto.mastertool.core.sync.Was
 import com.kaiharimoto.mastertool.core.web.DeckWeb
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.Note
+import com.kaiharimoto.neue.swarmLoses
 import com.kaiharimoto.neue.ai.GuideArtwork
+import com.kaiharimoto.neue.ai.losesDeck
 import com.kaiharimoto.neue.duel.Duels
 import com.kaiharimoto.neue.platform.FolderNames
 import com.kaiharimoto.neue.platform.Platform
 import com.kaiharimoto.neue.platform.UnreadDocuments
 import com.kaiharimoto.mastertool.core.present.record.TakePaths
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.builtins.serializer
 import java.io.File
@@ -174,6 +182,13 @@ class NeueSyncLocal internal constructor(
         else -> file(path)?.takeIf { it.isFile }?.let { Sha256.hex(it.readBytes()) }
     }
 
+    /** Whether there is anything at [path] on this device, as its own disk says. */
+    suspend fun isHere(path: String): Boolean = when {
+        path.startsWith(SyncedDeck.FOLDER) -> SyncedDeck.idOf(path)?.let { h.deps.deckRepository.byId(it) } != null
+        path.startsWith(WEBS) -> h.deps.preferencesRepository.loadWebs().webs.any { webPath(it.id) == path }
+        else -> withContext(Dispatchers.IO) { file(path)?.exists() != false }
+    }
+
     private fun encoded(web: DeckWeb) = Sync.json.encodeToString(DeckWeb.serializer(), web).encodeToByteArray()
 
     /** The file of the item at [path]; null for what lies in the library. */
@@ -220,10 +235,13 @@ class NeueSyncLocal internal constructor(
         if (d == null) {
             h.deps.deckRepository.delete(id)
             // What another device deletes ends its study here too (B342).
+            h.ai.losesDeck(id)
             h.ai.courses.deckGone(id)
             if (h.playbookSeriesStarted) h.playbookSeries.deckGone(id)
+            h.swarmLoses(id)
             // A guide of it on this device's site is not taken down by a sync: the person is told that it is up (B678).
             h.site.deletedElsewhere(id)
+            h.builder.goneBehind(id)
             // Open here, it stays: what the person sees is not taken from under them, and a change to it keeps it (B1038).
             // Said last: what is up on the site is said in Settings as well.
             if (h.builder.deckId == id) h.neue.note = Note("“${h.builder.deckName}” was deleted on another device. It is still open here: change it, and the deck is kept, though not its guide or its playbook.")
@@ -233,6 +251,7 @@ class NeueSyncLocal internal constructor(
         val stored = h.deps.deckRepository.save(id, d.name, d.deck, d.extended, d.notes)
         stands(path, Sha256.hex(SyncedDeck.of(stored).bytes()))
         h.webs.came(stored)
+        h.builder.cameElsewhere(stored)
         if (h.builder.arrived(stored, before)) return true
         // Edited while it was written: the person's stays here, and what came is kept beside it.
         copy(d, "another device")
@@ -275,7 +294,8 @@ class NeueSyncLocal internal constructor(
             path.startsWith(SyncedDeck.FOLDER) -> {
                 val id = SyncedDeck.idOf(path) ?: return false
                 val d = bytes?.let { SyncedDeck.read(it) ?: return false }
-                if (!withContext(Dispatchers.Main) { put(id, path, d) }) return false
+                val placed = placed.remove(path)
+                if ((placed == null || !placed.contentEquals(bytes)) && !withContext(Dispatchers.Main) { put(id, path, d) }) return false
                 changed += "decks"
             }
             path == SyncedPrefs.PATH -> if (bytes != null) {
@@ -310,7 +330,14 @@ class NeueSyncLocal internal constructor(
             else -> {
                 val target = file(path) ?: return false
                 var written = false
-                if (!withContext(Dispatchers.IO) { replaced(path) { written = write(target, bytes) } } || !written) return false
+                val talk = conversation(path)
+                val put = withContext(Dispatchers.IO) {
+                    replaced(path) {
+                        val free = bytes == null || withContext(Dispatchers.Main) { mayTake(path, target, talk, bytes) }
+                        written = free && write(target, bytes)
+                    }
+                }
+                if (!put || !written) return false
                 seen.forget(path)
                 changed += when (val folder = path.substringBefore('/')) {
                     DeckVersions.FOLDER -> "versions"
@@ -320,10 +347,7 @@ class NeueSyncLocal internal constructor(
                     else -> folder
                 }
                 // A conversation that arrived from another device: what it read there is not known here (the review of G2, C).
-                val rel = path.removePrefix("ai/")
-                if (bytes != null && rel != path && rel.startsWith("sessions/") && rel.endsWith(".json") && '/' !in rel.removePrefix("sessions/") && h.ai.crews.here) {
-                    runCatching { h.ai.crews.reviews.arrived(rel.removePrefix("sessions/").removeSuffix(".json")) }
-                }
+                if (bytes != null && talk != null && h.ai.crews.here && talk !in arrived) runCatching { h.ai.crews.reviews.arrived(talk) }
             }
         }
         // Taken once it is on the disk, as a file is.
@@ -331,6 +355,27 @@ class NeueSyncLocal internal constructor(
         if (isFile(path)) place(path).let { (root, rel) -> if (bytes == null) names.gone(root, rel) else names.made(root, rel) }
         return true
     }
+
+    /**
+     * Whether what came may take the place of [target]: what is open on a page is put on the screen as it came, now and not once the
+     * sync has ended, or the next edit there would be made on the old one and written over it. False where words here have not
+     * been saved yet: it is offered again.
+     */
+    private fun mayTake(path: String, target: File, talk: String?, bytes: ByteArray): Boolean {
+        fun words() = bytes.decodeToString()
+        fun of(folder: String) = path.removePrefix(folder).takeIf { it != path && it.endsWith(".json") && '/' !in it }?.removeSuffix(".json")
+        return when {
+            talk != null -> h.ai.cameElsewhere(talk, bytes)
+            path.startsWith("present/") -> !h.presentStarted || of("present/")?.let { h.present.cameElsewhere(it, words()) } ?: true
+            path.startsWith("duel/replays/") -> !h.duelStarted || of("duel/replays/")?.let { h.duel.replayer.cameElsewhere(it, words()) } ?: true
+            path.startsWith("world/") || path.startsWith("${FxPaths.FOLDER}/") -> !h.worldStarted || h.world.cameElsewhere(target, words())
+            else -> true
+        }
+    }
+
+    /** The name of the conversation [path] keeps, as its file has it; null for anything else. */
+    private fun conversation(path: String): String? =
+        path.removePrefix("ai/sessions/").takeIf { it != path && it.endsWith(".json") && '/' !in it }?.removeSuffix(".json")
 
     private fun isFile(path: String) = !path.startsWith(SyncedDeck.FOLDER) && !path.startsWith(WEBS) && !path.startsWith("prefs/")
 
@@ -378,7 +423,26 @@ class NeueSyncLocal internal constructor(
         return true
     }
 
-    override fun took(path: String, version: Version) { memory?.took(path, version) }
+    /** What came since [settle] last was, and is not written down yet. */
+    private val told = LinkedHashMap<String, Version>()
+
+    override fun took(path: String, version: Version) { told[path] = version }
+
+    override suspend fun settle() = withContext(Dispatchers.IO) {
+        // The library's folder too: its journal is gone from it once the decks are there, and is played again where the disk still has it.
+        if (changed.isNotEmpty() || told.isNotEmpty()) beside.named(File(Platform.dataDir, "kai_master_tool.db"))
+        beside.settle()
+        memory?.took(told.toMap())
+        told.clear()
+    }
+
+    override suspend fun deletes(path: String, version: Version, was: Was?) {
+        // What this sync took of it before is written down first: of two lines on a thing the last one stands (B907).
+        if (path in told) settle()
+        withContext(Dispatchers.IO) { memory?.deletes(path, version, was) }
+    }
+
+    override fun undone(items: Map<String, Version>, snapshot: Map<String, LocalItem>) = memory?.let { SyncTaken.stands(items, it.undone, snapshot) } ?: items
 
     override fun publishes(at: Long) { memory?.publishes(at) }
 
@@ -392,6 +456,68 @@ class NeueSyncLocal internal constructor(
         return true
     }
 
+    private val beside = WholeBatch()
+
+    override suspend fun coming(files: Map<String, ByteArray>): Set<String> {
+        val here = placeDecks(files)
+        beside.ahead(
+            files.mapNotNull { (path, bytes) ->
+                val target = file(path)?.takeIf { InboundPath.safe(path) != null && takes(path, bytes) } ?: return@mapNotNull null
+                // What stands in its way, a folder of its name or a file of its folder's, is [write]'s to look at.
+                (target to bytes).takeIf { !target.isDirectory && generateSequence(target.parentFile) { it.parentFile }.first { it.exists() }.isDirectory && target.canonicalPath.startsWith(Platform.dataDir.canonicalPath + File.separator) }
+            }.toMap(),
+        )
+        // Conversations are marked as come from elsewhere before they are here, so that an end in between leaves none that is not.
+        val talks = files.keys.filter { it.startsWith("ai/sessions/") && it.endsWith(".json") && it.count { c -> c == '/' } == 2 }.map { it.substringAfterLast('/').removeSuffix(".json") }
+        if (talks.isNotEmpty() && h.ai.crews.here) arrived += h.ai.crews.reviews.arrived(talks)
+        return here
+    }
+
+    /** Decks put in the library as they were [coming], each with what it was made of. */
+    private val placed = HashMap<String, ByteArray>()
+
+    /**
+     * The decks of [files] put in the library in one step. The one on the builder, and one that is not what the sync found, are [put]'s to
+     * look at, and so is each where the step fails. Answers the paths of those that are there.
+     */
+    private suspend fun placeDecks(files: Map<String, ByteArray>): Set<String> {
+        val found = stood ?: return emptySet()
+        val decks = files.mapNotNull { (path, bytes) ->
+            val id = SyncedDeck.idOf(path)?.takeIf { it != h.builder.deckId && takes(path, bytes) } ?: return@mapNotNull null
+            SyncedDeck.read(bytes)?.let { DeckRepository.ToSave(id, it.name, it.deck, it.extended, it.notes) }
+        }
+        if (decks.isEmpty()) return emptySet()
+        val was = found.toMap()
+        val saved = runCatching {
+            h.deps.deckRepository.saveAll(decks) { d, here ->
+                h.builder.deckId != d.id && was[SyncedDeck.path(d.id)] == here?.let { Sha256.hex(SyncedDeck.of(it).bytes()) }
+            }
+        }.onFailure { if (it is CancellationException) throw it }.getOrNull() ?: return emptySet()
+        withContext(Dispatchers.Main) {
+            for (deck in saved.filterNotNull()) {
+                val path = SyncedDeck.path(deck.entry.id)
+                stands(path, Sha256.hex(SyncedDeck.of(deck).bytes()))
+                h.webs.came(deck)
+                h.builder.cameElsewhere(deck)
+                placed[path] = files.getValue(path)
+                // Opened as it was written: the builder has what came, or, edited already, the two are kept beside each other.
+                if (!h.builder.arrived(deck, h.builder.stands())) SyncedDeck.read(files.getValue(path))?.let { copy(it, "another device") }
+            }
+        }
+        if (saved.any { it != null }) changed += "decks"
+        return saved.filterNotNull().mapTo(HashSet()) { SyncedDeck.path(it.entry.id) }
+    }
+
+    /** Conversations of this sync that are marked as come from elsewhere already. */
+    private val arrived = HashSet<String>()
+
+    /** The sync is over, well or not: what was written ahead and never put in its place is taken away. */
+    suspend fun close() {
+        // One that ended early has put files here all the same.
+        withContext(NonCancellable) { settle() }
+        beside.close()
+    }
+
     /**
      * [target] written with [bytes], or deleted. False where it could not be: another program holds it, a folder with files in it has
      * its name, or a file that of its folder (B1081). It is as it was then, and offered again; taken for written, what is here would
@@ -400,9 +526,12 @@ class NeueSyncLocal internal constructor(
     private suspend fun write(target: File, bytes: ByteArray?): Boolean = withContext(Dispatchers.IO) {
         // Belt and braces: whatever the path said, the file stays inside the data folder.
         require(target.canonicalPath.startsWith(Platform.dataDir.canonicalPath + File.separator)) { "A path that leaves the data folder: $target" }
-        if (bytes == null) return@withContext target.delete() || !target.isFile
+        if (bytes == null) {
+            beside.named(target)
+            return@withContext target.delete() || !target.isFile
+        }
         val folder = target.parentFile
-        folder.mkdirs()
+        beside.make(folder)
         if (!folder.isDirectory) return@withContext false
         // A folder whose files are gone is in nobody's way: from the deepest up, none but an empty one is deleted. One that holds a
         // file, or a link that may lead out of the data folder, is not touched at all.
@@ -412,7 +541,7 @@ class NeueSyncLocal internal constructor(
             if (target.exists()) return@withContext false
         }
         try {
-            target.writeWhole(bytes)
+            beside.put(target, bytes)
             true
         } catch (e: NotReplaced) {
             false
@@ -447,6 +576,8 @@ class NeueSyncLocal internal constructor(
             .onEnter { it == root || !it.name.startsWith(".") }
             // A folder that cannot be looked into is not an empty one: its files would read as deleted here.
             .onFail { f, _ -> throw SyncException("A folder on this device could not be read: ${f.name}. Sync again.") }
+            // What a sync or a restore that was ended left beside its places is nobody's.
+            .onEach { if (it.name.endsWith(WholeBatch.LEFT)) it.delete() }
             .filter { it.isFile && !it.name.startsWith(".") && !it.name.endsWith(".tmp") }
             .map { it.relativeTo(root).invariantSeparatorsPath }
             .filter { known(prefix + it) && keep(it) }

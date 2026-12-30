@@ -49,6 +49,7 @@ import com.kaiharimoto.mastertool.core.duel.record.DuelResult
 import com.kaiharimoto.mastertool.core.duel.replay.ReplayUnit
 import com.kaiharimoto.mastertool.core.duel.text.DuelCommand
 import com.kaiharimoto.mastertool.core.duel.nameOf
+import com.kaiharimoto.mastertool.core.duel.text.DuelWords
 import com.kaiharimoto.mastertool.core.layout.DuelFocus
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.search.CardIndex
@@ -156,6 +157,8 @@ class Duels(val store: DuelStore) {
     var attaching by mutableStateOf<Int?>(null)
     /** A monster waiting for what it attacks (1.0.86): the next click on their monster, or their life points. */
     var attacking by mutableStateOf<Int?>(null)
+    /** The log as it stood when its last attack's battle was let go with the chip's cross. */
+    var battleLetGo by mutableStateOf<DuelGame?>(null)
     var placed by mutableStateOf<Placed?>(null)
     /** What the table refused, said once. */
     var problem by mutableStateOf<String?>(null)
@@ -423,8 +426,8 @@ class Duels(val store: DuelStore) {
     /** A span of the log kept as one of a deck's combos. */
     fun saveSpan(deckId: String, name: String, needs: List<String>, steps: List<String>, refused: (String) -> Unit = {}, done: (String) -> Unit) {
         scope.launch {
-            val combo = Combo("c${now()}", name, deckId, needs, steps, created = now())
-            if (changeCombos(deckId) { it.copy(combos = it.combos + combo) } == null) refused(DuelCombos.HELD) else done(name)
+            val combo = Combo("", name, deckId, needs, steps, created = now())
+            if (changeCombos(deckId) { it.copy(combos = it.combos + it.fresh(combo)) } == null) refused(DuelCombos.HELD) else done(name)
         }
     }
     var catalog: DuelCatalog = DuelCatalog.NONE
@@ -450,8 +453,8 @@ class Duels(val store: DuelStore) {
 
     // ---- Ai vs Ai (`docs/phases/C.md` §6): DuelMatches ---------------------------------------------------------------
 
-    /** An Ai vs Ai match is on the table: watched, never played into. */
-    val spectating: Boolean get() = match.live != null
+    /** An Ai vs Ai match is on the table: watched, never played into. One under way while this player sits at others' table is not. */
+    val spectating: Boolean get() = match.live != null && network.role != NetRole.GUEST
 
     /** What is on the table is others' duel, a match of Ai's or a Lounge room's: read, and never played into. */
     val looksOn: Boolean get() = spectating || network.watching
@@ -517,6 +520,7 @@ class Duels(val store: DuelStore) {
                 aiWatch.readBack()
                 if (game != null) replayer.origin = record.parent?.let { it to (record.parentAt ?: 0) }
                 network.readBack()
+                sitsAcross()
             }
         }
     }
@@ -533,8 +537,10 @@ class Duels(val store: DuelStore) {
         load()
     }
 
-    /** A new duel. [byAi]: dealt by Ai's own answer, which goes on. */
+    /** A new duel, but not at a table of others. [byAi]: dealt by Ai's own answer, which goes on. */
     fun start(header: DuelHeader, byAi: Boolean = false) {
+        // It would lie unseen under the table of others, and turn that one round.
+        if (network.role == NetRole.GUEST) { problem = TableNet.OTHERS; return }
         replayer.keepLeft()
         aiWatch.otherDuel(byAi)
         // A finished Ai vs Ai match being read is put away for the new duel (a running one stays on the table).
@@ -547,6 +553,8 @@ class Duels(val store: DuelStore) {
         spot.closeSpotlight()
         replayer.closeReplay()
         bottom = 0
+        // Across from Ai, where it deals for its own seat or plays there.
+        sitsAcross(byAi)
         picking.clearSelection()
         chainMenu = null
         linkTarget = null
@@ -588,8 +596,34 @@ class Duels(val store: DuelStore) {
      * written with it ([provenance]); [peek] marks one of Ai's peeks.
      */
     fun act(actions: List<DuelAction>, seat: Int? = bottom, peek: Boolean = false, fx: List<FxTag?> = emptyList()): Boolean {
+        val left = leaves(actions)
+        val was = game
+        val done = commit(actions, seat, peek, fx)
+        // A change held for Ai has not been made: it is said as it is.
+        if (done && left != null && game !== was) problem = left
+        return done
+    }
+
+    /**
+     * What is said as the person's [actions] leave the Battle Phase with its last attack's battle not applied (B1248): nothing
+     * once it is applied, or let go with its cross.
+     */
+    private fun leaves(actions: List<DuelAction>): String? {
+        if (aiWatch.aiActing || opener.autoActing || replayer.replay != null || spectating || insertAfter != null) return null
+        if (actions.none { it == DuelAction.EndTurn || it is DuelAction.Phase && it.phase != DuelPhase.BATTLE }) return null
+        val g = game?.takeIf { it !== battleLetGo } ?: return null
+        val outcome = DuelBattle.pending(g, catalog) ?: return null
+        // What it comes to, not the chip's words: those say to do it, and its time is past.
+        val what = buildList {
+            outcome.damaged?.takeIf { outcome.damage > 0 }?.let { add("${outcome.damage} damage to ${DuelWords.seatName(g.state, it)}") }
+            outcome.destroyed.forEach { uid -> g.state.cards[uid]?.let { add("${catalog.nameOf(it)} destroyed") } }
+        }
+        return "The last attack’s battle was not applied: ${what.joinToString()}. Undo goes back to it."
+    }
+
+    private fun commit(actions: List<DuelAction>, seat: Int?, peek: Boolean, fx: List<FxTag?>): Boolean {
         // An Ai vs Ai match on the table is watched, never played into (`docs/phases/C.md` §6).
-        if (match.live != null) { problem = LiveMatch.ON_THE_TABLE; return false }
+        if (spectating) { problem = LiveMatch.ON_THE_TABLE; return false }
         // A Shortcut's moves (Phase D §5½) are made on the live table on this device only, tagged: never into a replay or the
         // past, never over the network (refused there in words).
         if (fx.any { it != null }) {
@@ -825,7 +859,7 @@ class Duels(val store: DuelStore) {
      */
     fun replace(kind: ZoneKind, index: Int): Boolean {
         // The live table on this device only: never a networked one or a replay, nor under Ai's answer (1.0.85).
-        if (network.role != null || replayer.replay != null || aiWatch.waitingOnAi || match.live != null) return false
+        if (network.role != null || replayer.replay != null || aiWatch.waitingOnAi || spectating) return false
         val p = placed?.takeIf { now() < it.until } ?: return false
         val g = game ?: return false
         val last = g.entries.getOrNull(g.cursor - 1) ?: return false
@@ -860,7 +894,7 @@ class Duels(val store: DuelStore) {
     fun undo() {
         // The Shortcut window open (§5¾.10): Ctrl Z is Esc there, one choice back; nothing was committed to undo.
         if (shortcutPart.open) { shortcutPart.back(); return }
-        if (match.live != null) { problem = LiveMatch.ON_THE_TABLE; return }
+        if (spectating) { problem = LiveMatch.ON_THE_TABLE; return }
         if (replayer.replay != null) { replayer.step(ReplayUnit.GROUP, -1); return }
         if (network.role != null) { network.askTakeBack(); return }
         // A phase change held for Ai is not on the table yet: undo takes it back first.
@@ -892,7 +926,7 @@ class Duels(val store: DuelStore) {
     }
 
     fun redo() {
-        if (match.live != null) return
+        if (spectating) return
         if (replayer.replay != null) { replayer.step(ReplayUnit.GROUP, 1); return }
         if (network.role != null) return
         if (aiWatch.waitingOnAi) { problem = "Ai is answering your move — Don't wait first."; return }
@@ -910,11 +944,26 @@ class Duels(val store: DuelStore) {
     /** Ai is playing the other seat (set by the page): the person cannot sit there and see its hand (1.0.85). */
     var aiEngaged = false
 
+    /** The seat Ai plays at this screen's own table, set by the app, or null; asked whether Ai deals a duel for its own seat now. */
+    var aiSits: (deals: Boolean) -> Int? = { null }
+
+    /**
+     * The person never sits at the seat Ai plays, whichever way the duel came to the table, a new one or one played on, and
+     * whenever Ai sat down to it: from there they would look into its hand.
+     */
+    fun sitsAcross(deals: Boolean = false) {
+        if (network.role != null || spectating || aiSits(deals) != bottom) return
+        spot.closeSpotlight()
+        bottom = 1 - bottom
+        strip = null
+        attacking = null
+    }
+
     fun swap() {
-        if (networked || match.live != null) return
+        if (networked || spectating) return
         val g = game ?: return
         if (g.state.solo) return
-        if (aiEngaged) { problem = "Ai plays the other seat: sitting there would show you its hand."; return }
+        if (aiSits(false)?.let { it != bottom } ?: aiEngaged) { problem = "Ai plays the other seat: sitting there would show you its hand."; return }
         attacking = null
         // What the box shows — an answer about a hand, a line typed — was the other seat's (the red team).
         spot.closeSpotlight()
@@ -970,6 +1019,43 @@ class Duels(val store: DuelStore) {
 
     /** [g] written now, waited for. Whether it is in its file. */
     suspend fun saveNow(g: DuelGame): Boolean = write(g)
+
+    /** What is on its way to a file of its own and not there yet, by its path: a finished duel's result, a replay kept. */
+    @Volatile
+    private var sending: Map<String, String> = emptyMap()
+
+    /** [text] written to [path] in its turn, or by the app closing where that has not come ([saveSending]); [then], once it is there. */
+    internal fun send(path: String, text: String, then: () -> Unit = {}) {
+        sending = sending + (path to text)
+        scope.launch {
+            io.withLock { store.write(path, text) }
+            sent(path, text)
+            then()
+        }
+    }
+
+    private fun sent(path: String, text: String) {
+        if (sending[path] == text) sending = sending - path
+    }
+
+    /**
+     * What is still on its way, written now and waited for: the app is closing, and holds the thread it would have gone by. One
+     * that fails holds none of the others back. Whether all of it is there.
+     */
+    suspend fun saveSending(): Boolean {
+        var all = true
+        for ((path, text) in sending) {
+            try {
+                io.withLock { store.write(path, text) }
+                sent(path, text)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                all = false
+            }
+        }
+        return all
+    }
 
     /** The duel written now: the window closing. */
     fun flush() {
@@ -1172,7 +1258,7 @@ class Duels(val store: DuelStore) {
     /** What the knowledge setting lets the table show: both seats' eyes, or the bottom seat's alone. */
     fun viewers(prefs: DuelPrefs): Set<Int> = when {
         // The person watching Ai vs Ai is a spectator: both hands face-up, their view alone, never either session's.
-        match.live != null -> setOf(0, 1)
+        spectating -> setOf(0, 1)
         // A Lounge room watched (docs/LOUNGE.md): what the watcher chose to see of a table they were sent whole.
         network.watching -> network.watchSight
         // At a networked table each player sees through their own seat's eyes, whatever the hot-seat setting.

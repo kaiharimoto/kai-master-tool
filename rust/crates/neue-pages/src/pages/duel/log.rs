@@ -33,7 +33,6 @@ use super::table::{View, line_of};
 use crate::ai::AiState;
 use crate::ai::at_table::{self as ais, Said};
 use crate::ai::{face, hands};
-use crate::builder::Form;
 use crate::parts::{Writing, written};
 use crate::shell::{App, Drawn};
 
@@ -97,7 +96,7 @@ pub(super) struct Kept {
 
 /// Ai's lines as they were read: of which conversation, on which table, by which seat's eyes, and whether with its thinking.
 struct Talked {
-    of: (u64, u64, i32, bool),
+    of: (u64, u64, i32, bool, usize),
     redactor: Redactor,
     said: Vec<(i64, Said)>,
 }
@@ -350,10 +349,11 @@ fn talked<'a>(v: &View<'_>, ai: &AiState, kept: &'a mut Option<Talked>) -> Optio
     let game = v.duels.game.as_ref()?;
     let prefs = &v.app.settings().duel;
     let seat = if game.state.solo { 0 } else { prefs.ai_seat };
-    let of = (ai.version(), v.duels.turn(), seat, prefs.ai_thinking);
+    let ai_prefs = &v.app.settings().ai;
+    let of = (ai.version(), v.duels.turn(), seat, prefs.ai_thinking, ai.not_checked(ai_prefs).len());
     if kept.as_ref().is_none_or(|kept| kept.of != of) {
         let redactor = secrets::redactor(&game.state, 1 - seat, seat, &v.duels.pool(v.app));
-        let said = ais::lines(ai, prefs.ai_thinking, &|words| redactor.redact(words));
+        let said = ais::lines(ai, ai_prefs, prefs.ai_thinking, &|words| redactor.redact(words));
         *kept = Some(Talked { of, redactor, said });
     }
     kept.as_ref()
@@ -410,15 +410,6 @@ const LEAST: f32 = 40.0;
 /// The least with room for its head as well.
 pub(super) const HEADED: f32 = 144.0;
 
-/// A log in a tab lower than this on a phone lying down, dp, has its lines before its head and Ai's buttons, which left it none.
-const LOW: f32 = 230.0;
-
-/// Whether Ai has no part in this duel yet: nobody of its sits here, and it is not talking.
-fn alone(v: &View<'_>) -> bool {
-    let duels = v.duels;
-    duels.cue_now(v.app) == AiCue::YourMove && !duels.talking(v.app) && !duels.search_on(v.app, false)
-}
-
 /// `DuelLogRail`: the log `size` pixels big, a soft keyboard over the last `covered` of them (`imePadding`), which the box to
 /// type into stands clear of.
 pub(super) fn rail(v: &View<'_>, viewer: Option<i32>, (width, height): (i32, i32), covered: i32) -> Node {
@@ -446,11 +437,7 @@ pub(super) fn rail(v: &View<'_>, viewer: Option<i32>, (width, height): (i32, i32
     )
     .outside(vec![Modifier::FillMaxWidth, Modifier::Padding(x, y, x, y)]);
     let mut inside = Vec::new();
-    // The tab over it says what it is, and Combos are under Table. Not Kotlin's.
-    let low_tab = v.app.builder.form == (Form::Phone { tall: false })
-        && v.layout().log_in_inspector
-        && height - covered < kit.px(LOW);
-    if (covered == 0 || height - covered >= kit.px(HEADED)) && !low_tab {
+    if covered == 0 || height - covered >= kit.px(HEADED) {
         inside.push(head);
         inside.extend(turn_tally(v, viewer));
     }
@@ -483,7 +470,7 @@ pub(super) fn rail(v: &View<'_>, viewer: Option<i32>, (width, height): (i32, i32
     }
     // Where a soft keyboard leaves little, the box alone stands over it.
     let roomy = covered == 0 || height - covered >= kit.px(HEADED);
-    if !guests && !watching && v.duels.replay.is_none() && roomy && !(low_tab && alone(v)) {
+    if !guests && !watching && v.duels.replay.is_none() && roomy {
         inside.extend(foot(v, width));
     }
     let (said, caret) = written(v.writing, SAY, &v.duels.chat);
@@ -601,9 +588,8 @@ fn foot(v: &View<'_>, width: i32) -> Option<Node> {
     let row = match duels.cue_now(app) {
         // A table put back by Undo or Redo: the search does nothing on it by itself, and says that it waits.
         _ if duels.search_waits(app) => {
-            let (who, _) = duels.the_apps_seat(app).unwrap_or_default();
-            let tip = format!("{who} goes on from the table as it stands");
-            vec![says(&format!("{who} waits for you"), false), button(CUE, "Go on", true, &tip, answer)]
+            let tip = "Search goes on from the table as it stands";
+            vec![says("Search waits for you", false), button(CUE, "Go on", true, tip, answer)]
         }
         // Woken by a watch: the person's moves wait on its answer, unless they go on.
         AiCue::DontWait => {
@@ -633,19 +619,6 @@ fn foot(v: &View<'_>, width: i32) -> Option<Node> {
         AiCue::Pass => {
             let tip = format!("Pass priority to {ai}");
             vec![button(CUE, "Over to you", true, &tip, answer), says("or keep acting: you hold priority", true)]
-        }
-        // The app takes its turns by itself: whose it is, and nothing to hand over.
-        AiCue::YourMove if duels.the_apps_seat(app).is_some() => {
-            let (who, its) = duels.the_apps_seat(app).unwrap_or_default();
-            let rolls = duels.state().and_then(|s| s.opening.as_ref()).is_some_and(|o| !o.decided());
-            let whose = if rolls {
-                String::new()
-            } else if its {
-                format!("{who}'s turn")
-            } else {
-                "Your turn".to_string()
-            };
-            vec![says(&whose, false)]
         }
         AiCue::YourMove => {
             let tip = format!("{ai} responds, or plays its turn");

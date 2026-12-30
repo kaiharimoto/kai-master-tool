@@ -10,7 +10,7 @@
 # is then: `git reset --hard && git clean -fd fixtures rust docs tools .github` puts everything back. Run it on a branch of its own, and after it:
 #
 #   cd rust && cargo fmt --all --check && cargo clippy --workspace --all-targets --locked -- -D warnings
-#   cargo test --workspace && cargo xtask parity && cargo xtask notices --check && cargo xtask deps
+#   ../tools/release/every-test.py && cargo xtask parity && cargo xtask notices --check && cargo xtask deps
 #   gradle -p crates/neue-android/apk lint          (needs an SDK, whose licence is kai's)
 set -euo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -127,6 +127,25 @@ edit(wiring,
     ];
 """),
      ('    assert!(kotlin.len() > 10, "{kotlin:?}");\n    assert_eq!(ours, kotlin);\n', "    assert_eq!(ours, never);\n"))
+# Kotlin's walk of its APK goes with it, and the test that every walk refuses a person's phone asks the others.
+edit(f"{crates}/neue-android/tests/walks.rs",
+     ('    let (walk, kotlins) = (at("rust/crates/neue-android/walk.sh"), at("tools/android/walk.sh"));\n', '    let walk = at("rust/crates/neue-android/walk.sh");\n'),
+     ('        ("kotlins", vec!["bash", &kotlins]),\n', ""), ("[(&str, Vec<&str>); 17]", "[(&str, Vec<&str>); 15]"),
+     # Day 6 of the week is over, and is walked no more. Its tools stay beside switch-folder.py, which presses and reads by them.
+     ('    let (six, made_up) = (at("tools/rewrite/day_six.py"), at("tools/android"));\n', ""),
+     ('        ("six", vec!["python3", "-B", &six, "out", "--kotlin", "a.apk", "--rust", "b.apk", "--home", &made_up]),\n', ""),
+     ('        ("tools/rewrite/day_six.py", "phone.front()\\n        phone.wait(25)"),\n', ""))
+# What is said of a deck that could not be read was Kotlin's sentence: it stays one.
+edit(wiring,
+     ('    let kotlin = include_str!("../../../../app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/platform/HandedFile.kt");\n    let words =\n', "    let words =\n"),
+     ('    assert!(kotlin.contains(&format!("const val UNREAD = \\"{words}\\"")), "{words}");\n',
+      '    assert!(words.len() > 20 && words.ends_with(\'.\'), "a sentence: {words}");\n'))
+# A take's words were held to Kotlin's own beside the test's: they stay as the test has them.
+edit(wiring,
+     ('    // Kotlin\'s own sentences, and nowhere the name of an error\'s class.\n    let kotlin = include_str!(\n        "../../../../app/core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/present/record/TakePaths.kt"\n    );\n',
+      "    // Sentences, and nowhere the name of an error's class.\n"),
+     ('assert!(java.contains(said) && kotlin.contains(said), "{said}");', 'assert!(java.contains(said), "{said}");'),
+     ('assert!(takes.contains("\\"it gave no reason\\"") && kotlin.contains("\\"it gave no reason\\""));', 'assert!(takes.contains("\\"it gave no reason\\""));'))
 # A deck's file is offered to the app by the lines Kotlin's manifest had, written out while it is there.
 def plain(text):
     return " ".join(re.sub(r"<!--.*?-->", "", text, flags=re.S).split())
@@ -196,7 +215,7 @@ edit(f"{APK}/build.gradle.kts",
 
 gone(*[f"{flows}/{name}.yml" for name in (
     "release-neue", "release", "build-app", "android-smoke", "class-archive", "memory-soak", "shots",
-    "android-release-rehearsal", "android-key-rehearsal", "switch-scripts", "rust-week-boxes")])
+    "android-release-rehearsal", "android-key-rehearsal", "switch-scripts", "rust-week-boxes", "rust-day-six")])
 gone("tools/rust", "tools/shoot.sh", "tools/budgets.json", "tools/budgets.py", "tools/configs", "tools/lounge/smoke.sh", "tools/lounge/walk.js",
      "tools/perf/class_archive_proof.ps1", "tools/perf/memory-linux.sh", "tools/perf/soak-linux.sh", "tools/perf/soak_summary.py",
      "tools/perf/starts-linux.sh", "tools/perf/proposals", "tools/neue-ui", "tools/sync-clocks", "tools/android/walk.sh",
@@ -217,17 +236,31 @@ if "EXPECTED_SHA256" in Path(key).read_text():  # gone once the new key is in (t
 # Of what was made for the rewrite, what tries the app's packages stays, with the rest of the release's, and so does what walks the
 # app as it really runs; what needs both apps goes, and these scripts with it.
 WALKS = {"window-walk.py", "window-walk.ps1", "window-duel.py", "operator-walk.py", "operator-walk.sh", "operator-night.py", "walk_app.py", "walk_clock.c",
-         "walk_pretends.py", "walk_systems.py", "update-walk.py", "update-walk-android.py", "pack-preview.sh", "power-cut.sh",
+         "walk_pretends.py", "walk_systems.py", "update-walk.py", "update-walk-android.py", "pack-preview.sh", "power-cut.sh", "power-cut-batch.sh", "power_cut_batch.py",
          "power_cut.py", "ten-minutes.py", "long-use.py", "made-up-model.py", "hands.py", "first-start.sh", "forget.ps1", "as-somebody.ps1", "letters-walk.ps1", "webdav-servers.sh"}
+# What makes a year's library of the one folder that is kept, for a night of the app on it.
+LIBRARY = {"year.py", "two_years.py", "fortnight.py"}
 for file in git("ls-files", "tools/rewrite").splitlines():
     name = Path(file).name
-    to = "release" if name.startswith("switch-") or name in ("ffmpeg-linux.sh", "gradle-again.sh", "slow.sh") else "walk" if name in WALKS else None
+    to = "release" if name.startswith("switch-") or name in ("day_six.py", "ffmpeg-linux.sh", "gradle-again.sh", "maven.sh", "maven-files.tsv", "slow.sh") else "walk" if name in WALKS else "soak" if name in LIBRARY else None
     if to:
         move(file, f"tools/{to}/{name}")
         PATHS.append((file, f"tools/{to}/{name}"))
     else:
         gone(file)
 gone(f"{crates}/neue-net/tests/remote_kotlin.rs")
+for name, runs in (("fortnight", "fortnight.sh"), ("two_years", "two-years.sh")):
+    edit(f"tools/soak/{name}.py", (f"tools/rewrite/{runs} builds what this needs and runs it.", "It played the two apps against each other. What is asked of it now is what a year leaves (library.py)."))
+edit("tools/soak/library.py",
+     ("    tools/rewrite/stores.sh --home <folder>             the Kotlin app writes one of everything, at <folder>/home\n",
+      "    tar -xzf fixtures/whole/home.tar.gz -C <folder>     one of everything, as the Kotlin app last wrote it, at <folder>/home\n"),
+     ('sys.path.insert(0, str(HERE.parent / "rewrite"))', "sys.path.insert(0, str(HERE))"))
+edit(f"{flows}/rust-soak.yml",
+     ("  # A folder the Kotlin app writes, with one of everything, made a year's. The runner has an Android SDK, and nothing here may use it.\n",
+      "  # The folder with one of everything that the Kotlin app last wrote, made a year's.\n"),
+     ("      - uses: actions/setup-java@v4\n        with:\n          distribution: temurin\n          java-version: '21'\n\n      - name: The folder\n", "      - name: The folder\n"),
+     ('env -u ANDROID_HOME -u ANDROID_SDK_ROOT -u ANDROID_NDK_HOME -u ANDROID_NDK_ROOT tools/rewrite/stores.sh --home "$RUNNER_TEMP/kotlin"',
+      'mkdir "$RUNNER_TEMP/kotlin" && tar -xzf fixtures/whole/home.tar.gz -C "$RUNNER_TEMP/kotlin"'))
 PATHS.append(("tools/rewrite/window-walk.*", "tools/walk/window-walk.*"))
 PATHS.append(("tools/rewrite/update-walk*", "tools/walk/update-walk*"))
 PATHS.append(("tools/rewrite/switch-*", "tools/release/switch-*"))
@@ -273,12 +306,38 @@ edit(guide, ("process.env.GUIDE_PAGES || path.join(root, 'app/neue/build/guide-b
      ("// Run :neue:jvmTest --tests '*GuideBrowserTest' --rerun from app/ first, or name a folder of the same pages with GUIDE_PAGES,\n// as tools/guide/walk.sh does with the Rust app's.\n",
       "// GUIDE_PAGES names the folder of the pages, as tools/guide/walk.sh does.\n"))
 
-# What a power cut leaves was tried on a folder Kotlin wrote too, and Kotlin read the disks after.
+# What a power cut leaves is tried on a folder Kotlin wrote still, the one that is kept; Kotlin no longer reads the disks after, and is
+# itself cut no more inside a batch. The Rust half of that stands alone: it asks for that folder and the test program.
 cuts = f"{flows}/rust-power-cut.yml"
-step("The folder Kotlin writes, with one of every store in it", cuts)
 step("Kotlin reads the same disks", cuts)
-edit(cuts, ("      - uses: actions/setup-java@v4\n        with:\n          distribution: temurin\n          java-version: '21'\n      - uses: gradle/actions/setup-gradle@v4\n\n", ""),
-     ("for home in plain hot wal kotlin; do\n            from=$home; [ $home = kotlin ] && from=\"$WORK/kotlin/home\"\n", "for home in plain hot wal; do\n            from=$home\n"))
+text = Path(cuts).read_text()
+java = "      - uses: actions/setup-java@v4\n        with:\n          distribution: temurin\n          java-version: '21'\n      - uses: gradle/actions/setup-gradle@v4\n\n"
+if text.count(java) != 2:
+    stop(f"{cuts} has {text.count(java)} jobs with Java, where two were")
+Path(cuts).write_text(text.replace(java, ""))
+edit(cuts,
+     ("# made and started on, and Kotlin reads the same ones. One lost item fails it.", "# made and started on. One lost item fails it."),
+     ("      # The runner has an Android SDK, and nothing here may use or accept it.\n      - name: The folder Kotlin writes, with one of every store in it\n", "      - name: The folder Kotlin wrote last, with one of every store in it\n"),
+     ('          mkdir -p "$WORK"\n          env -u ANDROID_HOME -u ANDROID_SDK_ROOT -u ANDROID_NDK_HOME -u ANDROID_NDK_ROOT tools/rewrite/stores.sh --home "$WORK/kotlin"\n',
+      '          mkdir -p "$WORK/kotlin"\n          tar -xzf fixtures/whole/home.tar.gz -C "$WORK/kotlin"\n'),
+     ("B1264 to B1267, B1285, B1328), in both apps.\n", "B1264 to B1267, B1285, B1328).\n"),
+     ("      # The runner has an Android SDK, and nothing here may use or accept it.\n      - name: What is cut, built as the runner's own user\n        run: |\n"
+      "          env -u ANDROID_HOME -u ANDROID_SDK_ROOT -u ANDROID_NDK_HOME -u ANDROID_NDK_ROOT \\\n            tools/rewrite/fortnight.sh \"$PWD/../batch-built\" --build\n",
+      "      - name: What is cut, built as the runner's own user\n        run: cd rust && cargo test -p neue-pages --lib --no-run --locked\n"),
+     ('sudo -E env -u ANDROID_HOME -u ANDROID_SDK_ROOT -u ANDROID_NDK_HOME -u ANDROID_NDK_ROOT "PATH=$PATH" "HOME=$HOME" \\\n', 'sudo -E env "PATH=$PATH" "HOME=$HOME" \\\n'),
+     (' --built "$PWD/../batch-built" --scenes', " --scenes"))
+batch = "tools/walk/power-cut-batch.sh"
+cut(batch, "for name in ANDROID_HOME", 'python3 "$root/tools/rewrite/power_cut_batch.py"',
+    """mkdir "$at/kotlin"; tar -xzf "$root/fixtures/whole/home.tar.gz" -C "$at/kotlin"
+rust="$(cd "$root/rust" && cargo test -p neue-pages --lib --no-run --message-format=json 2>/dev/null |
+    python3 -c 'import json,sys; print([e for l in sys.stdin for e in [json.loads(l).get("executable")] if e][-1])')"
+""")
+edit(batch,
+     ("a later one and a restore, of the\n# Rust app and of Kotlin's, taken down by strace,", "a later one and a restore, taken\n# down by strace,"),
+     ("Linux, as root, with strace and a JDK.", "Linux, as root, with strace."),
+     ("[--apps rust,kotlin] [--scenes", "[--scenes"),
+     ("# With --built <folder> first, what `fortnight.sh <folder> --build` made is taken and nothing is built. In memory (/dev/shm) it is\n# much sooner done:", "# In memory (/dev/shm) it is much sooner done:"),
+     ('--home "$built/kotlin/home-plain" --classpath "$built/classpath" --rust "$rust"', '--home "$at/kotlin/home-plain" --apps rust --rust "$rust"'))
 
 # The release, which was the Rust app's from the first: what it held to a tree with Kotlin in it.
 release = f"{flows}/rust-release.yml"
@@ -293,7 +352,7 @@ edit(release,
 # The trial of the switch stays for as long as somebody may still have the Kotlin app: this is the only thing that puts the newest
 # app over it. The app's last release is asked of GitHub, and its scripts of the core, whose words are the same.
 trial = f"{flows}/rust-switch-trial.yml"
-cut(trial, "      - uses: actions/setup-java@v4\n        with:\n          distribution: temurin\n          java-version: '21'\n      - uses: gradle/actions/setup-gradle@v4\n      - name: The update scripts", "  desk:\n")
+cut(trial, "      - uses: actions/setup-java@v4\n        with:\n          distribution: temurin\n          java-version: '21'\n      - uses: gradle/actions/setup-gradle@v4\n      # Maven Central", "  desk:\n")
 edit(trial,
      ("    name: The Kotlin app's newest installers and its scripts\n", "    name: The Kotlin app's last installers\n"),
      ("      - uses: actions/checkout@v4\n      - id: newest\n", "      - id: last\n"),

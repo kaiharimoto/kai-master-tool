@@ -1,11 +1,15 @@
 package com.kaiharimoto.mastertool.core.ai.swarm.keep
 
+import com.kaiharimoto.mastertool.core.ai.playbook.Play
+import com.kaiharimoto.mastertool.core.model.CardId
+import com.kaiharimoto.mastertool.core.model.Deck
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertTrue
 
 class KeeperVerdictTest {
     private val facts = KeeperVerdict.Facts("d1", setOf("run-1"), setOf("line-2"), settled = false)
@@ -117,5 +121,18 @@ class KeeperVerdictTest {
         assertTrue("advisor-keep-this" !in text, text)
         assertTrue(com.kaiharimoto.mastertool.core.ai.web.Untrusted.wrap("where its task read from outside the app", "example.org") in text, text)
         assertEquals("example.org", KeeperBrief.host("https://example.org/a/b?c"))
+    }
+
+    /** B1392: every draft was "a study-line unit" to its advisor, its lines said to have run, and the deck's list was not there. */
+    @Test
+    fun theAdvisorIsToldWhatTheDraftIsAndSeesTheDeck() {
+        val p = Play("matchup-9", Play.Kind.MATCHUP, "Against Marsh", "Slow them.", against = "Marsh")
+        val d = Fx.draft(DraftCodec.add(p), runs = false).copy(unitKind = "matchup-study", against = "d-2")
+        val ids = Deck(main = List(3) { CardId(1) } + CardId(2))
+        val text = KeeperBrief.of(d, UnitJob.words(d.unitKind, "Marsh Town"), deck = UnitJob.list(ids) { if (it.value == 1) "Lantern Fox" else null }).text
+        assertTrue("The unit's job (the app's words): Study the matchup against Marsh Town: how to win it going first and second, and what to side (a matchup-study unit).\nWhat it holds: 1 matchup\n" in text, text)
+        assertTrue("## The deck as it is now, as the app reads it\n- Main (4): 3 Lantern Fox, 1 #2\n- Extra (0): none\n- Side (0): none\n" in text, text)
+        assertFalse("study-line" in KeeperBrief.of(d, "").text)
+        assertFalse("lines run on the engine" in KeeperBrief.SYSTEM.replace("\n", " "))
     }
 }

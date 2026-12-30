@@ -188,6 +188,29 @@ impl Webs {
         self.decks.iter().find(|d| d.entry.id == id)
     }
 
+    /// The saved deck called `id` as the library has it, once all is done that it was asked before: what an edit is made on, or a
+    /// copy. Those shown may be the ones read before, where the disk is slow (B1251).
+    ///
+    /// # Errors
+    ///
+    /// The deck is gone, or the library cannot be read.
+    pub fn as_kept(&mut self, app: &App, id: &str) -> Kept<StoredDeck> {
+        let library = app.library.as_deref().ok_or(NO_LIBRARY)?;
+        let stored = decks::by_id(library, id).map_err(|why| why.to_string())?.ok_or("the deck is gone")?;
+        match self.decks.iter_mut().find(|d| d.entry.id == id) {
+            Some(shown) if *shown == stored => {}
+            Some(shown) => {
+                *shown = stored.clone();
+                self.revision += 1;
+            }
+            None => {
+                self.decks.insert(0, stored.clone());
+                self.revision += 1;
+            }
+        }
+        Ok(stored)
+    }
+
     /// A web's decks in its order; one that is gone from the library is left out.
     pub fn decks_of(&self, web: &DeckWeb) -> Vec<&StoredDeck> {
         web.entries.iter().filter_map(|e| self.deck(&e.deck_id)).collect()
@@ -341,7 +364,7 @@ impl Webs {
     ///
     /// The deck is gone, or the library cannot be written.
     pub fn add_from_library(&mut self, app: &mut App, web: &str, deck: &str) -> Kept<String> {
-        let stored = self.deck(deck).ok_or("the deck is gone")?.clone();
+        let stored = self.as_kept(app, deck)?;
         let document = YdkDocument { deck: stored.entry.deck, extended: stored.extended, ..YdkDocument::default() };
         let id = self.add(app, web, &stored.entry.name, &document)?;
         // Ai's notes on it follow: in a web they are read from the web's own (`onJoined`).
@@ -361,7 +384,7 @@ impl Webs {
     ///
     /// The deck is gone, or the library cannot be written.
     pub fn copy_to_library(&mut self, app: &mut App, deck: &str) -> Kept<String> {
-        let stored = self.deck(deck).ok_or("the deck is gone")?.clone();
+        let stored = self.as_kept(app, deck)?;
         let entry = &stored.entry;
         let id = keep(app, &entry.name, &entry.deck, stored.extended.as_ref(), &entry.notes)?;
         library::carry(app, deck, &id);
@@ -457,6 +480,7 @@ impl Webs {
             let value = written.and_then(|of| of.get(deck_siding::KEY).cloned());
             put_extended(&mut app.builder, deck_siding::KEY, value);
         }
+        app.builder.change_behind(deck, |extended| deck_siding::write(extended, siding));
         let library = app.library.as_deref().ok_or(NO_LIBRARY)?;
         let stored = decks::by_id(library, deck).map_err(|why| why.to_string())?.ok_or("the deck is gone")?;
         let entry = &stored.entry;
@@ -464,22 +488,15 @@ impl Webs {
         decks::save(library, deck, &entry.name, &entry.deck, extended.as_ref(), &entry.notes, now())
             .map_err(|why| why.to_string())?;
         self.reread(app);
+        // It is kept, whatever comes of showing it.
+        let _ = self.as_kept(app, deck);
         Ok(())
-    }
-
-    /// The field a deck is sided against: the web it is in, else that of the event it is taken to.
-    pub fn field_of(&self, app: &App, deck: &str) -> Option<&DeckWeb> {
-        self.library.web_of(Some(deck)).or_else(|| {
-            let event = app.held::<crate::prep::Prep>()?.active()?;
-            let taken = event.deck_id.as_deref() == Some(deck);
-            self.library.by_id(event.web_id.as_deref()).filter(|_| taken)
-        })
     }
 
     /// `coverage`: a deck's Side Deck across its field: its web's other decks at their shares, then the opponents made by
     /// name, with no share, each with its saved plans.
     pub fn coverage(&self, app: &App, me: &StoredDeck) -> SideCoverage {
-        let web = self.field_of(app, &me.entry.id);
+        let web = self.library.web_of(Some(&me.entry.id));
         let siding = siding_of(app, me);
         let mut found: Vec<&str> = Vec::new();
         let mut field = Vec::new();
@@ -509,7 +526,11 @@ impl Webs {
     /// # Errors
     ///
     /// A deck's payload holds a number that is not finite.
-    pub fn file_text(&self, web: &DeckWeb) -> Kept<String> {
+    pub fn file_text(&mut self, app: &App, web: &DeckWeb) -> Kept<String> {
+        // As they are kept: a deck saved a moment ago is in the file as it was saved.
+        for entry in &web.entries {
+            let _ = self.as_kept(app, &entry.deck_id);
+        }
         let decks = self.decks_of(web).into_iter().map(|stored| {
             let entry = web.entry(&stored.entry.id);
             WebFileDeck {

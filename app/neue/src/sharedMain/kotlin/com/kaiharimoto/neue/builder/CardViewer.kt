@@ -22,6 +22,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -29,6 +30,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
 import com.kaiharimoto.mastertool.core.duel.effects.FxFrom
@@ -74,6 +79,12 @@ fun CardViewer(state: DeckBuilderState, neue: NeueState) {
     val shown = remember(viewing) { Animatable(0f) }
     // The veil fades in, as a dialog's does (NEUE-UI §5); nothing else moves.
     LaunchedEffect(viewing) { shown.animateTo(1f, tween(NuMotion.FAST)) }
+    // The soft keyboard is put away while the card covers the search, which keeps the keys, and comes back with it (B1275).
+    val keyboard = LocalSoftwareKeyboardController.current
+    if (neue.touchFirst) DisposableEffect(keyboard) {
+        keyboard?.hide()
+        onDispose { if (neue.searchFocused) keyboard?.show() }
+    }
 
     BoxWithConstraints(
         Modifier
@@ -148,8 +159,7 @@ fun CardViewer(state: DeckBuilderState, neue: NeueState) {
                         headFirst = true,
                         artMax = artWidth / CARD_RATIO,
                         head = {
-                            Row(verticalAlignment = Alignment.Top) {
-                                Box(Modifier.weight(1f).padding(end = 12.dp)) { CardHeading(card, standing = state.standingOf(card)) }
+                            ViewerHead(12.dp, { CardHeading(card, standing = state.standingOf(card)) }) {
                                 // Full screen, turning with the phone (v1.3.6).
                                 Action("Full screen", { neue.showcase = card })
                                 Glyph("×", close, label = "Close")
@@ -196,8 +206,7 @@ fun CardViewer(state: DeckBuilderState, neue: NeueState) {
             Box(Modifier.width(details).height(artHeight)) {
                 val scroll = rememberScrollState()
                 Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(end = 12.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-                    Row(verticalAlignment = Alignment.Top) {
-                        Box(Modifier.weight(1f).padding(end = 16.dp)) { CardHeading(card, large = true, standing = state.standingOf(card)) }
+                    ViewerHead(16.dp, { CardHeading(card, large = true, standing = state.standingOf(card)) }) {
                         Tip("Full screen: the card as large as it goes, turning with the pointer or the tablet") {
                             Action("Full screen", { neue.showcase = card })
                         }
@@ -219,6 +228,26 @@ fun CardViewer(state: DeckBuilderState, neue: NeueState) {
                 }
                 ScrollbarFor(scroll)
             }
+        }
+    }
+}
+
+/**
+ * The card's heading, and [actions] at the end of its line. Where they leave it a width that breaks its name inside a word, or
+ * cuts a figure, they have a line of their own over it (B1276).
+ */
+@Composable
+private fun ViewerHead(apart: Dp, heading: @Composable () -> Unit, actions: @Composable () -> Unit) {
+    Layout(content = { Box { heading() }; Row { actions() } }) { (named, does), constraints ->
+        val end = does.measure(constraints.copy(minWidth = 0, minHeight = 0))
+        val wide = constraints.maxWidth
+        val left = wide - end.width - apart.roundToPx()
+        val over = named.minIntrinsicWidth(Constraints.Infinity) > left
+        val start = named.measure(Constraints(maxWidth = if (over) wide else left))
+        val top = if (over) end.height else 0
+        layout(wide, maxOf(end.height, top + start.height)) {
+            start.place(0, top)
+            end.place(wide - end.width, 0)
         }
     }
 }

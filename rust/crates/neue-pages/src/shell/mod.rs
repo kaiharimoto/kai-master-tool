@@ -17,7 +17,7 @@ mod field;
 mod focus;
 mod help;
 mod keys;
-mod menu;
+pub(crate) mod menu;
 mod meter;
 mod notes;
 mod page;
@@ -27,12 +27,14 @@ mod rail;
 mod resting;
 mod waker;
 
+use std::borrow::Cow;
 use std::cell::Cell;
 use std::collections::HashMap;
 
 use neue_core::input::back_chain::Unwind;
 use neue_core::input::desk_menu_bar::ActionEcho;
 use neue_core::input::desk_shortcuts::DeskAction;
+use neue_core::input::desk_words;
 use neue_core::layout::edge_reveal::Revealed;
 use std::rc::Rc;
 
@@ -84,9 +86,6 @@ pub(crate) const CLEAR: f32 = 96.0;
 const HELP: &str = "shell:help";
 const PIN: &str = "shell:pin";
 const SEARCH: &str = "shell:search";
-/// How wide the index is out over the page, in dp, where each page also says what is done there. Pinned beside the page it is
-/// the grid's own width and says the names alone: what it takes there is the deck's.
-pub const INDEX_OUT: i32 = 400;
 const THEME: &str = "shell:theme";
 /// A phone's More, which is the window's there and a narrow builder's own on a tablet.
 const MORE: &str = crate::menus::MORE;
@@ -126,6 +125,12 @@ pub struct Shell {
     pressing: Option<editing::Pressing>,
     /// The field last brought into sight.
     followed: Option<Followed>,
+    /// How far down the boxes round it were as it was brought into sight, and whether the page was read away from it since.
+    brought: Vec<i32>,
+    away: bool,
+    /// How far a phone lying down has its page raised over the soft keyboard, in pixels, while the field typed in is in no part
+    /// of it that scrolls.
+    raised: Option<i32>,
     /// How tall each box that scrolls was when it was last laid out.
     rooms: HashMap<String, i32>,
 }
@@ -179,6 +184,9 @@ impl Shell {
             caret: Vec::new(),
             pressing: None,
             followed: None,
+            brought: Vec::new(),
+            away: false,
+            raised: None,
             rooms: HashMap::new(),
         }
     }
@@ -230,6 +238,10 @@ impl Shell {
         }
         self.on = page;
         app.on = page;
+        // What a finger does to a card is said of the builder's cards, and is not so of another page's (B1280).
+        if page != PageId::Builder {
+            app.notes.over(desk_words::TOUCH_INTRO);
+        }
         if from != to || about.is_some() {
             self.pages[to].open(app, about);
         }
@@ -246,6 +258,12 @@ impl Shell {
             return None;
         }
         self.own_field(app)
+    }
+
+    /// The same, for the soft keyboard: it is put away while a card opened large covers the field, which keeps the keys, and
+    /// comes back with it (B1275).
+    pub fn field_in_sight<'a>(&'a self, app: &'a App) -> Option<&'a str> {
+        self.field(app).filter(|_| app.desk.viewing.is_none())
     }
 
     /// The same under whatever Chessy covers it with.
@@ -389,16 +407,21 @@ impl Shell {
         };
         // A page being typed in stands clear of the soft keyboard; one that has no field of its own to show, as the builder,
         // keeps its height, or every card of the deck would jump.
-        let ime = if page.typing().is_some() { self::over(kit, app, height - top) } else { 0 };
+        let ime = if page.typing().is_some() && self.raised.is_none() { self::over(kit, app, height - top) } else { 0 };
         let tabs = below;
         let below = below.max(ime);
         // Ai's panel takes its width off every page but the builder, whose side column it stands in.
         let ai = crate::ai::hands::open(app);
-        let panel = if ai && !form.phone() && page.id() != PageId::Builder { ai_width(kit, app) } else { 0 };
-        let room = Room { left: beside, top, width: width - beside - panel, height: height - top - below };
+        let beside_ai = width - beside;
+        let docks = ai && !form.phone() && page.id() != PageId::Builder;
+        let panel = if docks { ai_width(kit, app, beside_ai) } else { 0 };
+        app.all_ai.set(docks && panel >= beside_ai);
+        // Where it takes all there is, the page is as wide as without it, under it.
+        let left = if panel < beside_ai { beside_ai - panel } else { beside_ai };
+        let room = Room { left: beside, top, width: left, height: height - top - below };
         let index = |tall: i32| match form {
             _ if crate::GUESTS_ALONE => Node::space(),
-            Form::Phone { .. } if !immersive => rail::side_tabs(kit, app, self.on, tall),
+            Form::Phone { .. } if !immersive => rail::side_tabs(kit, app, self.on),
             // Out over the page, a phone's index is a finger's strip.
             Form::Phone { .. } | Form::Tablet => rail::strip(kit, app, &self.pages, self.on, tall),
             Form::Desk => rail::rail(kit, app, &self.pages, self.on),
@@ -416,7 +439,7 @@ impl Shell {
             let index = (beside > 0).then(|| index(tall).outside(vec![Modifier::Height(tall)]));
             let ai =
                 (panel > 0).then(|| panel::draw(kit, app, (panel, room.height), panel::Place::Beside { under: below }));
-            side_by_side(room, index, body, (panel, ai))
+            side_by_side((width, room), index, body, (panel, ai))
         } else {
             body
         };
@@ -432,7 +455,14 @@ impl Shell {
         } else if below > 0 && !crate::GUESTS_ALONE {
             column.push(rail::tabs(kit, self.on, width));
         }
-        let mut layers = vec![Node::column(0, Bias::START, column).with(Modifier::FillMaxSize)];
+        let column = Node::column(0, Bias::START, column).with(Modifier::FillMaxSize);
+        let mut layers = vec![match self.raised {
+            Some(by) if by > 0 => {
+                let column = column.outside(vec![Modifier::Width(width), Modifier::Height(height)]);
+                Node::place(vec![(0, -by)], vec![column]).with(Modifier::FillMaxSize)
+            }
+            _ => column,
+        }];
         // These are the page's own: the bar and the index stand clear of their veil.
         let own = standing(app, |stands| stands == Stands::Right).chain(standing(app, |stands| stands == Stands::Page));
         for (at, dialog) in own {
@@ -624,6 +654,8 @@ impl Shell {
                 outcome.redraw |= self.zen_ticks(app, drawn, time);
                 outcome.redraw |=
                     app.with_dialog(|dialog, app| (dialog::After::Stays, dialog.tick(app, time))).unwrap_or_default();
+                // Before anything that ends with them looks for itself: what was at work is said.
+                outcome.redraw |= crate::ai::hands::follows_the_switches(app);
                 // The other player moves whatever page is on show.
                 outcome.redraw |= crate::pages::duel::net::hear(app);
                 outcome.redraw |= crate::lounge::center::hear(app);
@@ -636,9 +668,9 @@ impl Shell {
                 outcome.redraw |= crate::ai::joined::hear(app);
                 outcome.edited |= before.is_some_and(|before| before != deck(app));
                 outcome.redraw |= stage::tick(app, drawn, time);
-                outcome.redraw |= crate::reader::exports::hear(app);
-                // Pictures come whatever page is on show.
+                // Pictures come whatever page is on show, and what waited for them is made then.
                 outcome.redraw |= crate::art_library::hear(app, time);
+                outcome.redraw |= crate::reader::exports::hear(app);
                 outcome.redraw |= crate::study::hear(app);
                 outcome.redraw |= crate::lab::hear(app);
                 outcome.redraw |= crate::ai::recheck::hear(app);
@@ -693,11 +725,15 @@ impl Shell {
     /// After the window is laid out again: what is under a pointer that did not move. Whether that changes what is drawn.
     pub fn settle(&mut self, app: &mut App, drawn: &Drawn<'_>) -> bool {
         self.within_reach(app, drawn);
+        // However the card opened large was closed, the next one opens at its top (B1274).
+        if app.desk.viewing.is_none() {
+            app.scrolls.remove(crate::viewer::SCROLL);
+        }
         // The words by the pointer are drawn over the page as it is painted, and move nothing of it.
         self.rest(app, drawn);
         let dressed = crate::own_art::dress(app);
         // The whole field first, then the line its caret is on where it is taller than what the page shows.
-        let moved = self.follow_field(app, drawn) | self.follow_caret(app, drawn);
+        let moved = self.follow_field(app, drawn) | self.raise_page(app, drawn) | self.follow_caret(app, drawn);
         let over = app.settle_dialogs(drawn);
         let panel = crate::ai::hands::settle(app) | face::settle(app, drawn);
         let at = self.pointer().filter(|_| !app.covered() && !app.builder.form.touch());
@@ -741,25 +777,38 @@ impl Shell {
     }
 
     /// A finger's field scrolled into what the soft keyboard leaves of the page, when it takes the keys, when the keyboard
-    /// comes and when the box it scrolls in is given another size; never after, so the page may be read away from it. Whether
-    /// that moved anything.
+    /// comes and when the box it scrolls in is given another size; never after, so the page may be read away from it, and is
+    /// not drawn back by a keyboard that is up and only changes its height (B1343). Whether that moved anything.
     fn follow_field(&mut self, app: &mut App, drawn: &Drawn<'_>) -> bool {
         let page = self.shown();
         let typing = page
             .typing()
-            .or_else(|| page.typing_over())
+            .map(Cow::from)
+            .or_else(|| page.typing_over(app))
             .filter(|_| app.builder.form.touch() && !app.covered())
-            .map(str::to_string);
+            .map(Cow::into_owned);
         // Every box round it that scrolls down, whole: one inside another is cut as the other is scrolled, and has not changed.
         let round = typing.as_ref().and_then(|name| drawn.placed.standing("scroll:", name)).unwrap_or_default();
         let lists: Vec<_> = round.into_iter().filter(|(list, ..)| !pointer::flat(list)).collect();
         let size = |r: &[f32; 4]| ((r[2] - r[0]).round() as i32, (r[3] - r[1]).round() as i32);
         let sizes = lists.iter().map(|(_, r, _)| size(r)).collect();
         let now = typing.map(|name| Followed { name, ime: app.ime, sizes });
+        // Read away from: drawn on since it was brought there, and out of sight while nothing round it changed.
+        let stood = |app: &App| lists.iter().map(|(list, ..)| app.scrolled(list)).collect::<Vec<_>>();
+        let inside = |(_, seen, at): &(String, [f32; 4], [f32; 4])| {
+            at[3].min(seen[3]) - at[1].max(seen[1]) >= (at[3] - at[1]) / 2.0
+        };
         if now == self.followed {
+            self.away = stood(app) != self.brought && !lists.iter().all(inside);
             return false;
         }
+        let up = |of: &Option<Followed>| of.as_ref().filter(|at| at.ime > 0).map(|at| at.name.clone());
+        let same = up(&now).is_some() && up(&now) == up(&self.followed);
         self.followed = now;
+        // A keyboard that is up and only changes its height does not draw the page back.
+        if same && self.away {
+            return false;
+        }
         // From the inside out: what a box moves the field by, the ones round it need not.
         let (mut up, mut moved) = (0.0, false);
         for (list, seen, field) in lists.iter().rev() {
@@ -774,7 +823,34 @@ impl Shell {
             let by = app.scrolled(list) - was;
             (up, moved) = (up + by as f32, moved || by != 0);
         }
+        (self.brought, self.away) = (stood(app), false);
         moved
+    }
+
+    /// A phone lying down has some 160 dp over its keyboard, and a field its page does not scroll was squeezed to nothing there, or
+    /// lay under the keyboard: the page keeps its height, and is raised until the field is clear (Android does it for Kotlin's
+    /// window). It stands still under a finger or a button that is down, or the tap that puts the keyboard away was a drag of what it
+    /// is on. Whether it moved.
+    fn raise_page(&mut self, app: &App, drawn: &Drawn<'_>) -> bool {
+        if self.raised.is_some() && (!self.hands.on.is_empty() || self.hands.button.is_some()) {
+            return false;
+        }
+        let form = app.builder.form;
+        // On another, only what its page makes no room for: the rest is as high as the keyboard leaves it (B1298).
+        let raises = form == (Form::Phone { tall: false }) || form.touch() && self.shown().typing().is_none();
+        let name = self.shown().raised_for(app).filter(|_| raises && app.ime > 0 && !app.covered());
+        let scrolls = |name: &&str| {
+            let round = drawn.placed.standing("scroll:", name).unwrap_or_default();
+            round.iter().any(|(list, ..)| !pointer::flat(list))
+        };
+        let field = name.filter(|name| !scrolls(name)).and_then(|name| drawn.placed.whole(name));
+        let clear = drawn.placed.bounds.height - app.ime;
+        let to = field.and_then(|[_, top, _, foot]| match self.raised {
+            Some(by) => Some((foot.ceil() as i32 + by - clear).clamp(0, app.ime)),
+            // Its page is as high as what the keyboard leaves: once it has its own height, the field stands where it does.
+            None => (foot - top < CLEAR / 2.0 * drawn.density || foot > clear as f32).then_some(0),
+        });
+        std::mem::replace(&mut self.raised, to) != to
     }
 
     /// When a tick is next wanted, at `time` on the clock the inputs are on: a note that is to go, what the page on show was
@@ -814,8 +890,9 @@ fn held_over(kit: &Kit, bar: Node, width: i32) -> Node {
     over_all((0, 0), bar.outside(vec![Modifier::Width(width), Modifier::Press(Press::hold()), paper]))
 }
 
-/// A page in its `room` between the index and Ai's panel, `wide` pixels of it, where either stands beside it.
-fn side_by_side(room: Room, index: Option<Node>, body: Node, (wide, ai): (i32, Option<Node>)) -> Node {
+/// A page in its `room` between the index and Ai's panel, the last `wide` pixels of the window's `within`, where either stands
+/// beside it.
+fn side_by_side((within, room): (i32, Room), index: Option<Node>, body: Node, (wide, ai): (i32, Option<Node>)) -> Node {
     let (mut places, mut row) = (Vec::new(), Vec::new());
     if let Some(index) = index {
         places.push((0, 0));
@@ -824,16 +901,21 @@ fn side_by_side(room: Room, index: Option<Node>, body: Node, (wide, ai): (i32, O
     places.push((room.left, 0));
     row.push(body.outside(vec![Modifier::Width(room.width), Modifier::Height(room.height)]));
     if let Some(ai) = ai {
-        places.push((room.left + room.width, 0));
+        places.push((within - wide, 0));
         row.push(ai.outside(vec![Modifier::Width(wide), Modifier::Height(room.height)]));
     }
     Node::place(places, row).with(Modifier::FillMaxWidth)
 }
 
-/// How wide Ai's panel is beside a page, in pixels: as it was dragged, whatever size the window is drawn at.
-fn ai_width(kit: &Kit, app: &App) -> i32 {
+/// The least a page beside Ai's panel is given, and the least the panel is, in dp.
+const BESIDE_AI: f32 = 320.0;
+
+/// How wide Ai's panel is beside a page, of the `room` pixels they share: as it was dragged, whatever size the window is drawn
+/// at, while that leaves the page a phone's width. Where there is no room for both it has it all, as on a phone.
+fn ai_width(kit: &Kit, app: &App, room: i32) -> i32 {
     let settings = app.settings();
-    kit.px(settings.ai.panel_width / settings.scale)
+    let left = room - kit.px(BESIDE_AI);
+    if left < kit.px(BESIDE_AI) { room } else { kit.px(settings.ai.panel_width / settings.scale).min(left) }
 }
 
 /// How much of the last `tall` pixels of the window the soft keyboard takes: all it stands over, but for a field's room left at

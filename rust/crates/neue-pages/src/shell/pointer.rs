@@ -27,7 +27,7 @@ use crate::cursor::{self, Caption};
 use crate::desk::{Button, Input, Outcome, Wheel};
 use crate::fingers::{Finger, FingerPhase, LONG_PRESS_MS, SLOP_DP};
 use crate::{operator, updates, viewer, zen};
-use neue_core::input::desk_shortcuts::DeskAction;
+use neue_core::input::desk_shortcuts::{DeskAction, DeskContext};
 
 /// What a finger touches of a small thing at the least (Compose's `minimumTouchTargetSize`), dp.
 const TOUCHED_DP: f32 = 48.0;
@@ -122,6 +122,8 @@ struct Tap {
     downs: Vec<(i32, i64, (f32, f32))>,
     ups: Vec<(i32, i64)>,
     travel: f32,
+    /// What was on screen as the first of them came down: a menu they close was still in the way.
+    over: Option<DeskContext>,
 }
 
 /// The first finger on the glass, watched for a tap on the paper the window's bars come out of.
@@ -667,7 +669,11 @@ impl Shell {
         if let Some(outcome) = self.gripping(app, drawn, finger).or_else(|| self.holding_on(app, drawn, finger)) {
             return outcome;
         }
+        let first = finger.phase == FingerPhase::Down && self.hands.on.is_empty();
         self.hands.counts(finger);
+        if first {
+            self.hands.tap.over = Some(self.context(app));
+        }
         match finger.phase {
             FingerPhase::Down => {
                 if self.hands.on.len() == 1 {
@@ -995,9 +1001,6 @@ impl Shell {
                     outcome.with(self.choose(app, drawn, &down.name));
                 }
             }
-        } else if self.hands.tap.downs.len() == 1 && self.hands.tap.travel <= slop && self.field_put_away(app) {
-            // A tap where nothing is to press lets the field go, and a phone's keyboard with it.
-            outcome = Outcome::done();
         }
         if !self.hands.on.is_empty() {
             return outcome;
@@ -1007,12 +1010,13 @@ impl Shell {
         outcome
     }
 
-    /// The last finger up: two tapped together undo and three redo, whatever each was on (`MultiTap`).
+    /// The last finger up: two tapped together undo and three redo, whatever of the page each was on (`MultiTap`).
     pub(super) fn tapped_together(&mut self, app: &mut App, drawn: &Drawn<'_>, slop: f32) -> Outcome {
         if !self.hands.on.is_empty() {
             return Outcome::default();
         }
         let tap = std::mem::take(&mut self.hands.tap);
+        let now = self.context(app);
         let downs: Vec<i64> = tap.downs.iter().map(|(_, at, _)| *at).collect();
         let ups: Vec<i64> = tap
             .downs
@@ -1022,9 +1026,10 @@ impl Shell {
         if !downs.is_empty()
             && ups.len() == downs.len()
             && let Some(gesture) = two_finger::classify_taps(&downs, &ups, tap.travel, slop)
-            && let Some(row) = desk_touch::WINDOW.iter().find(|row| row.gesture == gesture)
+            && let Some(action) = desk_touch::window_action(gesture, &now)
+            && tap.over.is_none_or(|over| desk_touch::window_action(gesture, &over).is_some())
         {
-            return self.run(app, drawn, row.action);
+            return self.run(app, drawn, action);
         }
         Outcome::default()
     }
@@ -1036,20 +1041,8 @@ impl Shell {
         self.shown().unwinds(app, &mut flags);
         // A field that Esc shuts together with its window ([`Page::typing_over`]) says no focus of its own, and is let go of too.
         let page = self.shown();
-        let typing = page.typing().or(page.typing_over()).is_some();
+        let typing = page.typing().is_some() || page.typing_over(app).is_some();
         let away = (flags.focus || typing) && !app.covered();
-        if away {
-            self.shown_mut().unwind(app, Unwind::Focus);
-        }
-        away
-    }
-
-    /// The page's field let go, where one has the keys and nothing stands over the page. Whether one was. The
-    /// Builder's search is its own hands', on the field and off it.
-    fn field_put_away(&mut self, app: &mut App) -> bool {
-        let mut flags = BackFlags::default();
-        self.shown().unwinds(app, &mut flags);
-        let away = flags.focus && !app.covered() && self.on != PageId::Builder;
         if away {
             self.shown_mut().unwind(app, Unwind::Focus);
         }
@@ -1111,6 +1104,11 @@ impl Shell {
                     does(app);
                 }
             }
+            notes::AWAY => {
+                if let Some(does) = app.notes.dismiss() {
+                    does(app);
+                }
+            }
             notes::UNDO => {
                 app.builder.take_back();
                 return Outcome { edited: true, ..Outcome::done() };
@@ -1154,7 +1152,8 @@ fn clear_of_veil(drawn: &Drawn<'_>, name: &str) -> bool {
 
 /// How wide the index is where it comes out over the page, in pixels: a finger's is its strip.
 fn index_width(app: &App, drawn: &Drawn<'_>) -> f32 {
-    (if app.builder.form.touch() { tokens().grid.strip } else { super::rail::width(app) }) as f32 * drawn.density
+    let grid = tokens().grid;
+    (if app.builder.form.touch() { grid.strip } else { grid.rail }) as f32 * drawn.density
 }
 
 /// What at `at` opens a menu of its own: the topmost that has one, through what stands on it; none past what is in the way,

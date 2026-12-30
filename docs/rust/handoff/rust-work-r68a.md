@@ -503,3 +503,73 @@ Read on Linux, in the same unhurried night of 12 hours, with counters that were 
   as they did; the system ends such an app by itself. Neither a Mac nor Windows was tried.
 - **Not measured anew**: how long the window is held on a stick and on a laptop's disk with this in. What it waits for by itself is 40 ms at most (`PATIENCE`), as
   Decks opens and as a cut is weighed.
+
+## Who reads the store while the window has newer (B1251 to B1256)
+
+The lead's hunt after B1244, in both apps. Begins after `c5d547556`.
+
+- **Found and mended**, each with a test that failed first: B1251 and B1256 in Rust, B1252 to B1255 in Kotlin. The rows say what each lost.
+- **The rule in Rust**: `Webs::deck` and `Library::deck` are what the page shows, and may be a read behind on a slow drive. Whoever writes a deck back whole, or
+  hands it out, takes `Webs::as_kept` or `decks::by_id`, which wait for the library's thread. B1251 was the one place that did not.
+- **The rule in Kotlin**: Prep, the webs and the settings are the window's (`h.prep.doc`, `h.webs.library`, `h.neue.prefs`); the store is read only before they
+  are loaded.
+- **Looked at and left**, since nobody can lose anything by it, or it is meant so:
+  - Decks' Export (file, YDKe, text), a web's `.ydkw`, the site and Present's "Refresh from the saved deck" take the deck as saved, in both apps, while the QR
+    code and a share take the one on the builder.
+  - Ai's `duel_setup`, `compare_versions` and Present's `create` with the id of the deck on the builder take it as saved. With Auto save off that can be an
+    older list than the one on the screen, and the answer does not say so.
+  - Kotlin's sync reads files as they are on the disk: an edit still in its debounce goes with the next sync.
+  - Kotlin's copy of a deck out of a web in the milliseconds after its plan was changed can miss that change; the deck itself has it.
+  - Shootout's log, written by a worker in Rust, can lack the last answer in a backup made in that same moment.
+- **The copy before an update** (`keepAll`, `before_the_installer`), a deck's versions, Ai's siding and guide tools and sync's own reading were read and are sound.
+- **Reviewer C's two, mended**: Rust's board names a copy by its place, and the deck is read anew at the press, so the copy pressed is looked for by its card
+  (`board::again`); and `BackupCenter.write` writes what waits on the window's thread.
+- **Kotlin's Siding was asked the same**: it has no such fault. A click hands over the card and which copy of it (`SidingBoard.kt`, `Copy`), never a place, and
+  the deck is not read between. Only a deck that comes in another order between the button's down and its up sides what stands there as it is let go, which is
+  what the screen then shows. By reading, not by a test.
+- **Not run**: anything of this on a Mac or on Windows, and Kotlin's APK build.
+
+## Two hands on one thing: the person's, Ai's and Claude's (B1311 to B1315)
+
+The lead's seam, over `0357a9490`, by reading first. B1314 and B1315 were taken beyond the three numbers given; no other branch's row was seen under them.
+
+- **Found and mended**, each with a test that failed first: B1311, B1312 and B1314 in both, B1313 in Kotlin, B1315 in Rust. The one half with no test is an undo of
+  Claude's (`OperatorDeckLaw.steps`).
+- **Read in Kotlin, and beside it in Rust where named**: Ai's tools for the deck, the groups, webs, siding, Prep, Present, the World's files, the settings, memory
+  and skills; a proposal's Apply (Rust too); Claude's deck law; the dialogs of Siding, Present (Rust's picture and reasons too), the brain (Rust too) and the guide's
+  home, tagline and text; a card carried as the deck changes; the phone's answers, starts, schedules and swarm.
+- **Sound, and why**: a World file being typed is refused to Ai, and one changed since it read it; memory is merged by entry; the guide's editors compare what they
+  began from under the book's lock; a setting is set on the settings as they are (B427, B636); a drop looks whether the deck is the one it was lifted from; the
+  phone signs what it showed, and the desk compares it; a presentation's edits go onto the one open, and Ai's batch is a step of its own.
+- **Smaller, and left**, a line each:
+  - A proposal's card does not say that the deck changed since it was made. Apply works on the deck as it is, and says what no longer fits.
+  - `skill_manage` with `create` writes over a skill of Ai's own that the person edited. A Fine Tuning run's review shows it; a chat does not.
+  - In Kotlin a picture being framed goes back to its first crop when Ai changes that same picture.
+  - Ai's `set_siding_plan` replaces a turn's plan whole, as it is meant to, and has no Undo.
+- **The second half** (the playbook, the rubric, a crew's review, seminars): B1345 in both and B1346 in Kotlin, each with a test that failed first. They were
+  B1334 and B1335 until 8edaa6fb7. B1333 is the undo above, open.
+  - Sound: a crew's Undo takes back one write, reads the file or the playbook as it is then, and leaves what changed since; a write is decided once, under one lock.
+    A change that Sleep proposes looks whether the brain is as it was when it was worked out. A seminar has one writer, and one deleted is not written again.
+  - Left: a crew's Undo and Sleep's Keep read and write the playbook on threads of their own in Kotlin, with no lock shared with Ai's tool. The gap is the
+    length of a file's write, and I could not make it happen by a test.
+- **B1333, how small** (62 in LATER): the words of each step taken back are in the history already (`history()`), so saying them is a few lines in each app and one fixture.
+  Whose step it was is written down nowhere: an author on each entry of the history, set where Ai's tools and Claude's change the deck. To stop before a step of
+  the person's, the tool needs a word for "the person asked for that", which moves the catalogue's fixtures and the prompt.
+- **Not read**: Heavy Swarm's drafts under two hands. The duel's table and the Lounge are r712's and hunt/duel's.
+
+## 28 December, evening: Heavy Swarm under two hands, and a night that goes on by itself
+
+- **Read whole, both apps**: Heavy Swarm's drafts where the person, Claude, the phone, the advisor and a unit act on one draft or one
+  playbook at once. Found and mended: B1366 (an edit made while a Keep is checked), B1367 (Rust), B1368 (the 30-day law asked again at a
+  decision's turn), B1369 (a deleted deck's playbook begun again).
+- **The pause at twenty drafts is gone, and `Rests` came with it** (X.md §5.4, §7.5; DECISIONS). What decides is pure
+  (`core/ai/swarm/Rests.kt`, `ai/swarm/rests.rs`, lane `swarm-rate`); what acts on it is `SwarmScheduler.restTurn` and `tick.rs`.
+- **B1378**: a connection that refuses a unit is passed over; one that refused the same unit since the last *Go on* is no other to go to.
+- **Left as it is, on purpose**: two lines with the same cards count as one though they begin from other hands (`needs`), and an entry
+  without cards is compared by its title alone. By title and body together, a unit that words its body anew each time would never rest,
+  and that costs money; what rests wrongly is told and wakes on a mark. Looking at `needs` for a line is right, and moves the fixture.
+- **The operator's side of what was joined since the 24th**: no new tool, action or setting goes past the target lock, the 30-day law or
+  `Reach`. `PRESENT_RECORD` is the person's alone, `lounge.address` is refused, a crew's undo by Claude takes only writes that wait.
+  B1368 was the one gap.
+- **`Sleep::write`** saves the playbook first. No change of a sleep's writes it together with the guide or the ledger today, so its
+  "nothing was written" was never false; it is a matter of order.

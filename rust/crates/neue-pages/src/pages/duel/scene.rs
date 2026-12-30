@@ -12,7 +12,7 @@ use neue_core::duel::state::{DuelState, PileKind, ZoneKind};
 use neue_core::duel::verbs::{self, DuelVerb};
 use neue_core::layout::duel_focus::{self, FocusSlot};
 use neue_core::layout::duel_frames::{self, CardFrame, STRIP_HEAD, Seen, StripGrid};
-use neue_core::layout::duel_layout::{Asked, DuelLayout, DuelSpot, HAND_CUT, INSPECTOR_MIN, solve};
+use neue_core::layout::duel_layout::{Asked, DuelLayout, DuelSpot, solve};
 use neue_core::layout::form_factor::FormFactor;
 use neue_core::layout::slot::Slot;
 
@@ -85,26 +85,6 @@ fn strip_ground(l: &DuelLayout, n: usize) -> Slot {
     Slot { top: area.top - STRIP_HEAD, height: area.height + STRIP_HEAD, ..area }
 }
 
-/// A little more than a coin's width against a card's.
-const COIN_WIDE: f32 = 0.6;
-
-/// `layout` with `room` dp right of the score column, for the far seat's die and coin (`dice::stage`'s `home_for`), which lie over
-/// its Extra Deck without it: the table goes over for it, and the card's column is so much narrower where it can be.
-fn with_room_beside(mut layout: DuelLayout, room: f32) -> DuelLayout {
-    let right = layout.score.iter().flatten().map(Slot::right).fold(layout.phases.right(), f32::max);
-    let by = room - (layout.log.map_or(layout.width, |log| log.left) - right);
-    let Some(card) = layout.inspector.as_mut().filter(|card| by > 0.0 && card.width - by >= INSPECTOR_MIN) else {
-        return layout;
-    };
-    card.width -= by;
-    let table = layout.spots.iter_mut().map(|(_, slot)| slot);
-    let column = layout.score.iter_mut().flatten().chain([&mut layout.turn, &mut layout.phases, &mut layout.field]);
-    for slot in table.chain(column) {
-        slot.left -= by;
-    }
-    layout
-}
-
 /// The box a card is seen in: its frame, turned as it lies.
 pub(super) fn seen_box(f: &CardFrame) -> Slot {
     let (w, h) = if f.rotation % 180.0 == 0.0 { (f.w, f.h) } else { (f.h, f.w) };
@@ -124,7 +104,7 @@ impl Scene {
         let state = duels.state()?.clone();
         let prefs = &app.settings().duel;
         let asked = shortcut_window::beside_the_table(app, duels);
-        let layout = solve(&Asked {
+        let layout = Rc::new(solve(&Asked {
             width: size.0,
             height: size.1,
             two_sided: prefs.two_sided && !state.solo,
@@ -134,17 +114,7 @@ impl Scene {
             // no such column one is made.
             want_rails: prefs.log_shown || asked,
             column: asked,
-            // Over a phone's foot there is no window's edge to run past: the hand was cut there, and is read whole.
-            cut: if app.builder.form.phone() { 0.0 } else { HAND_CUT },
-        });
-        let lying = app.builder.form == (Form::Phone { tall: false });
-        let layout = if lying && layout.two_sided {
-            let coin = layout.card * COIN_WIDE + 2.0 * layout.gap.max(6.0);
-            with_room_beside(layout, coin)
-        } else {
-            layout
-        };
-        let layout = Rc::new(layout);
+        }));
         let viewers = duels.viewers(app);
         let seen = Seen {
             viewers: &viewers,

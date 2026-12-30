@@ -298,4 +298,19 @@ class RecordTest {
         val bgra = SyntheticCamera.bgra(intArrayOf(0x11223344))
         assertEquals(listOf(0x44, 0x33, 0x22, 0x11), bgra.map { it.toInt() and 0xFF })
     }
+
+    /** An error with no words never puts its name in what a person reads (B1245). */
+    @Test
+    fun an_error_is_told_in_its_own_words_or_in_none() {
+        val bare = listOf(
+            NullPointerException(), IllegalStateException(""), RuntimeException("  "), RuntimeException(IllegalStateException()),
+            Error(RuntimeException(IllegalArgumentException())),
+        )
+        for (e in bare) {
+            assertEquals(null, TakeNames.words(e), "$e")
+            assertEquals("it gave no reason", TakeNames.why(e))
+        }
+        assertEquals("No space left on device", TakeNames.words(RuntimeException(IllegalStateException(" No space left on device "))))
+        assertEquals("the disk is full", TakeNames.why(IllegalStateException("the disk is full", RuntimeException("not this"))))
+    }
 }

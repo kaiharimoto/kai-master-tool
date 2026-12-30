@@ -13,8 +13,8 @@ cd "$copy"
 kept() { git add -A && git -c user.name=try -c user.email=try@localhost commit --quiet --allow-empty --no-verify -m "$1"; }
 if [ ! -e fixtures/SWITCHED ]; then
     # Kotlin's last whole games, by their names alone: neither script reads them.
-    for file in trace/trace.jsonl trace/kotlin.txt ladder/games.jsonl ladder/cues.jsonl ladder/kotlin.txt mapper/cases.jsonl mapper/kotlin.txt; do
-        mkdir -p "fixtures/whole/${file%/*}"
+    for file in trace/trace.jsonl trace/kotlin.txt ladder/games.jsonl ladder/cues.jsonl ladder/kotlin.txt mapper/cases.jsonl mapper/kotlin.txt home.tar; do
+        mkdir -p "$(dirname "fixtures/whole/$file")"
         [ -e "fixtures/whole/$file.gz" ] || : > "fixtures/whole/$file.gz"
     done
     kept whole

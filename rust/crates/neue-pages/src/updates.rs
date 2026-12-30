@@ -270,6 +270,11 @@ pub fn open(app: &mut App) {
     }
 }
 
+/// Whether the newer version's notes are open.
+pub fn asking(app: &App) -> bool {
+    app.dialog_is::<Newer>()
+}
+
 /// `offer(update)`: the dialog opened on `update` with nobody asked, for a picture and a test.
 pub fn offer(app: &mut App, update: Update) {
     answered(app, false, Ok(Some(update)));
@@ -400,6 +405,11 @@ impl Dialog for Newer {
     /// The notes scroll themselves, so the footer is never scrolled away.
     fn scrolls(&self) -> bool {
         false
+    }
+
+    /// Three lines of the notes, or *Download* stood under a phone's edge lying down (B1371).
+    fn least(&self, _: &Kit, _: &App, _: i32) -> f32 {
+        88.0
     }
 
     fn body(&self, kit: &Kit, app: &App, _room: i32) -> Option<Node> {

@@ -149,7 +149,6 @@ fn hosted() -> Table {
 
 fn hosts(t: &mut Table) {
     t.click("duel:bar:new");
-    t.click("duel:setup:who:3");
     t.click("duel:setup:where:1");
     t.click("duel:setup:open");
 }
@@ -613,7 +612,6 @@ fn code() -> String {
 fn joins(t: &mut Table) {
     let links = links();
     t.click("duel:bar:new");
-    t.click("duel:setup:who:3");
     t.click("duel:setup:where:2");
     t.click("duel:setup:code");
     t.window.hands.typed(&code());
@@ -621,7 +619,7 @@ fn joins(t: &mut Table) {
     t.click("duel:setup:join");
     let begun = Instant::now();
     while self::links() == links {
-        assert!(begun.elapsed() < Duration::from_secs(30), "no link");
+        assert!(begun.elapsed() < Duration::from_mins(1), "no link");
         std::thread::sleep(Duration::from_millis(2));
         t.window.hands.dispatch(Input::Tick);
     }
@@ -1037,10 +1035,8 @@ fn the_row_says_what_there_is_to_say() {
     // What is said of joining is not said of hosting.
     let mut t = app();
     joins(&mut t);
-    t.click("duel:setup:who:3");
     t.click("duel:setup:where:1");
     assert!(!t.window.says("Joining\u{2026}") && t.window.has("duel:setup:open"));
-    t.click("duel:setup:who:3");
     t.click("duel:setup:where:2");
     assert!(t.window.says("Joining\u{2026}"));
 }

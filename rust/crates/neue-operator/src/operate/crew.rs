@@ -1,13 +1,14 @@
 //! `desk_crew`: a crew started, stopped, taken up again or answered in the person's name, a crew's write kept or undone, and
 //! Heavy Swarm's drafts decided, through the person's own functions ([`CrewRuns`], [`CrewWrites`]) and past every gate they pass.
 
+use std::cell::Cell;
 use std::sync::Arc;
 
 use neue_core::ai::crew::crew_form::{self, Fields};
 use neue_core::ai::crew::run_profile::{self, RunProfile};
 use neue_core::ai::evidence::ledger;
-use neue_core::ai::swarm::keep::draft;
-use neue_core::ai::swarm::keep::keep_journal::{self, JournalOutcome};
+use neue_core::ai::swarm::keep::draft::{self, Draft};
+use neue_core::ai::swarm::keep::keep_journal::{self, JournalEntry, JournalOutcome};
 use neue_core::ai::swarm::{campaign, swarm_paths};
 use neue_core::ai::{operator_words, tool_spec, tool_tiers};
 use neue_core::json::Object;
@@ -249,15 +250,44 @@ impl Center {
             let both = [why.as_str(), &journal].into_iter().filter(|w| !kotlin::is_blank(w));
             why = both.collect::<Vec<_>>().join(" \u{2014} ");
         }
-        let decided = decision_log::swarm(&all, &at);
-        if let Some(law) = decision_log::swarm_refusal(&entry.draft, to.word(), &decided, self.at()) {
-            return Err(law.said());
+        if let Some(law) = self.draft_law(&all, entry, draft.as_ref(), to) {
+            return Err(law);
         }
         // Where it read from is not known: never kept as one that read nothing from outside.
         if op == "keep" && draft.is_none() {
             return Err(format!("Not kept: the draft of entry {n} is gone, or could not be read just now."));
         }
-        Ok(self.runs().ok_or(NO_SWARM)?.reverse(campaign, n, to, &why))
+        // Judged again once it is its turn: another decision may take minutes, and the person may decide meanwhile.
+        let refused = Cell::new(false);
+        let law = || {
+            let why = match files.deciding(&at, "deciding this draft", known) {
+                Ok(all) => {
+                    let draft = files.text(&format!("ai/{}", swarm_paths::draft(campaign, &entry.draft)));
+                    self.draft_law(&all.unwrap_or_default(), entry, draft::read(draft.as_deref()).as_ref(), to)
+                }
+                Err(why) => Some(why),
+            };
+            refused.set(why.is_some());
+            why
+        };
+        let said = self.runs().ok_or(NO_SWARM)?.reverse((campaign, n), to, &why, &law);
+        if refused.get() { Err(said) } else { Ok(said) }
+    }
+
+    /// `swarmLaw(all, e, d, to)`: the 30-day law on deciding the draft of `e`, by the campaign's journal and by a Keep of the
+    /// person's that still waits to land, which is on the draft and in no journal yet. Why not, in words.
+    fn draft_law(
+        &self,
+        all: &[JournalEntry],
+        e: &JournalEntry,
+        draft: Option<&Draft>,
+        to: JournalOutcome,
+    ) -> Option<String> {
+        let waits = draft.and_then(|d| d.decided.as_ref()).filter(|decided| decided.reverses.is_some());
+        let mut all = all.to_vec();
+        all.extend(waits.map(|decided| JournalEntry { n: e.n, ..decided.clone() }));
+        let decided = decision_log::swarm(&all, &format!("ai/{}", swarm_paths::journal(&e.campaign)));
+        decision_log::swarm_refusal(&e.draft, to.word(), &decided, self.at()).map(|law| law.said())
     }
 
     /// `targetsOf(op, input)`: what a crew's or a campaign's call touches: its crew, its campaign and the campaign's deck.

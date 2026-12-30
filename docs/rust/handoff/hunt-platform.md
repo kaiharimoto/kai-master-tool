@@ -1,5 +1,18 @@
 # Hunt: Android, storage and performance (`hunt/platform`)
 
+- **29 December**: the wait of B1413 was tried by a plant on Linux, never committed: a path a file was put at in the last 20 ms refused up to twice.
+  Without the wait 447 tests fell in the part that was run (`neue-ai`, `neue-app`, `neue-host`, `neue-operator`, half of `neue-pages`); with it none in
+  those crates, `neue-store` and `neue-pages`' own. The rest of `neue-pages`' tests were not run with it. Then every place that reads was refused once a file,
+  and what was written over after it was read: B1417 to B1423, mended in Rust. A test refuses a read with `DataRoot::refuse` and `refuse_after`; whether there
+  is a file is asked of `DataRoot::is_none` alone (`none_law.rs`). Kotlin has B1420 and B1421 still.
+- **Next**: B1381's mend in Rust alone, after 1.3.8.
+- **28 December, evening**: B1374 is joined in both apps. **B1381 is next**, in Rust alone and after 1.3.8: `AiState::forgets` lets go of the
+  waiting review, those under it and the notes a run began from. Kotlin and Rust put a backup back on a real small disk with nothing torn.
+- **An hour at rest and an hour of use** (Linux, release build, private memory): Kotlin 1.3.7 327 and 758 MB, Rust of 24 December 34 and 69, `5dc23857d`
+  47 and 88. No frame is drawn at rest. The first window takes 4.2, 0.23 and 0.26 s. `slow.sh` is within every bound. The program grew from 90 to
+  119 MB, at least 16 of them the library that runs the Mapper's network.
+- **Not settled**: in use the app's own data went between 50 and 60 MB over the hour and stood at 60 at its end. A run of several hours would say
+  whether it grows. To be read when they run: `windows-letters`, and Kotlin's window on a Mac, which had no machine.
 - **Done**: read `neue-store`, `neue-profile`, `neue-host`, `neue-net`, `neue-app`, `neue-android` and its Java. Rows B500 to
   B572 in [the bug list](../BUGS.md). Those mended have a test beside them (`neue-host/tests/faults.rs`, `neue-profile`,
   `neue-store/src/backup.rs`, `neue-pages/src/faces.rs`, `neue-net`), but for what is Android's alone.
@@ -161,7 +174,15 @@
   fifth answer (132 MB native, 72 again after it).
 - **B578, round three, and B581** (critic A's must): the caret after an emoji of several signs or an accent typed apart stood at the line's start, in English too.
   It asks back sign by sign now, as Compose does, in a field, the guide's editors (the same field) and on a slide. The keys go by whole letters (`letters.rs`).
-- **Next**: B1225 (r64b's `9362e7b15`), read from the store's side.
+- **B1225** (r64b's, read at `79f8d10c0`, its six tests run here): yes. A deck cannot be without its version longer than Kotlin's, whose sweep runs beside the window too.
+- **B1125** (hunt/pages `8a8a2f1d5` with `a4d58bf0a`, a second start brings the window up): yes. Its close took a file away before the deck was asked to be
+  kept, which on a frozen disk hid that the drive was slow and that the deck was not kept; mended there and run again on the same disk.
+- **Kotlin's window on the Mac runner** (51930312097) was red by the walk: between the menu bar and the Dock there are 684 points, the least window takes
+  680 and the whole width, so macOS moves it up from 40 to 29 and calls it zoomed. The walk places it in the room there is, and says there that whether it
+  is kept as maximised cannot be judged. With the Dock hidden (`rust-window-walk.yml`, the lead's) it would be judged in full. Whole on Linux; not run on a Mac.
+- **Paused** (26 December, 17:55 UTC, the lead's word): nothing is half done and nothing runs. Go on only when the lead writes, after 28 December, 18:00 UTC.
+- **Next**: Kotlin's window on a Mac, once the lead runs it with the Dock's step (`5a8c58a83`, never run); the second start's step on Windows (B1125);
+  what the readers send back. The next free number here is B582.
 
 ## For `docs/IMPROVEMENTS.md`, for kai to choose
 

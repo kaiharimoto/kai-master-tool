@@ -1,5 +1,7 @@
 package com.kaiharimoto.mastertool.core.ai.check
 
+import com.kaiharimoto.mastertool.core.ai.ChatTurn
+import com.kaiharimoto.mastertool.core.ai.Role
 import com.kaiharimoto.mastertool.core.ai.evidence.Numbers
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -57,6 +59,38 @@ object FactCheck {
         val unsure: List<Claim> get() = claims.filter { it.verdict == Verdict.UNSURE && !it.opinion && it.checked }
         val opinions: List<Claim> get() = claims.filter { it.opinion }
         val unchecked: List<Claim> get() = claims.filter { !it.checked }
+
+        /** Whether it is the word that no check was made ([notRun]). A check that was kept has claims. */
+        val notRun: Boolean get() = claims.isEmpty() && !complete
+    }
+
+    /** What stands in the place of a check's line under an answer nothing checked (B1397), said for a plan's command-line app. */
+    const val NOT_RUN = "Not fact-checked: a check is made on an API connection, and this answer came through a plan's app."
+
+    /**
+     * The answers of [turns] that a check would have been made of, had their connection one, each as a [Check.notRun]: drawn, never
+     * kept. The last words before the person speaks again are an answer; one still being written ([running]) is none yet. At the
+     * duel [table] only an answer to the person's own words is coaching.
+     */
+    fun notRun(turns: List<ChatTurn>, kept: List<Check>, running: Boolean, table: Boolean): List<Check> {
+        val checked = kept.map { it.turn }.toSet()
+        val out = ArrayList<Check>()
+        var asked = false
+        var last = -1
+        fun ends() {
+            val at = last.takeIf { it >= 0 && it !in checked } ?: return
+            val worth = if (table) asked && worthCheckingCoach(turns[at].text) else worthChecking(turns[at].text)
+            if (worth) out += Check(at, emptyList(), complete = false)
+        }
+        turns.forEachIndexed { i, t ->
+            if (t.role == Role.USER && !t.isToolResults) {
+                ends()
+                last = -1
+                asked = t.personWords.any { it.isNotBlank() }
+            } else if (t.role == Role.ASSISTANT && t.text.isNotBlank()) last = i
+        }
+        if (!running) ends()
+        return out
     }
 
     /** What an unchecked claim says it is (H14). */
@@ -219,6 +253,7 @@ Answer with JSON alone, no other words: {"claims": [{"claim": "...", "verdict": 
 
     /** The line under a checked answer, in words; [against] what it was checked against. */
     fun summary(check: Check, against: String = "the card text"): String {
+        if (check.notRun) return NOT_RUN
         val line = checkedSummary(check, against)
         if (check.complete) return line
         val u = check.unchecked.size

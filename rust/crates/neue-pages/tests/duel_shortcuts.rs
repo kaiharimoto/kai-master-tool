@@ -1107,6 +1107,29 @@ fn a_name_is_declared_over_the_soft_keyboard() {
     }
 }
 
+/// The pad of a seat's life points left open under a question lifted the page for itself, and the question's top off the screen with
+/// it (B1349).
+#[test]
+fn a_pad_left_open_does_not_lift_the_question_that_is_typed_in() {
+    let stands = |pad: Option<i32>| {
+        let mut t = Table::bare(Form::Phone { tall: false }, (2400, 985), 2.625);
+        t.duels(|d, app| {
+            d.lp_pad = pad;
+            shortcut::stand_at(app, d, "declare");
+        });
+        t.window.hands.lay_out();
+        t.still();
+        t.tap("duel:shortcut:name");
+        t.window.hands.app.ime = 591;
+        t.still();
+        t.window.hands.lay_out();
+        assert_eq!(t.duel().lp_pad, pad, "the pad is as it was");
+        t.window.hands.rect("duel:shortcut").map(f32::to_bits)
+    };
+    assert_eq!(stands(Some(0)), stands(None));
+    assert_eq!(stands(Some(1)), stands(None));
+}
+
 /// The soft keyboard put away while a card's name is typed lets go of the field, so a press on it brings the keyboard again.
 /// What was typed stays, and the question with it. (Seen on the emulator: the field kept the keys, and the press asked for nothing.)
 #[test]
@@ -1142,8 +1165,6 @@ fn a_log_put_away_stays_away_while_a_question_stands_beside_the_table() {
     for shown in [true, false] {
         let mut t = Table::bare(Form::Phone { tall: false }, (2400, 1080), 2.625);
         t.window.hands.app.update_settings(|s| s.duel.log_shown = shown);
-        // Smaller letters leave the cards more height, and them no log beside them.
-        t.window.hands.app.font_scale = 1.1;
         t.window.hands.lay_out();
         t.duels(|d, app| shortcut::stand_at(app, d, "pick2"));
         t.window.hands.lay_out();

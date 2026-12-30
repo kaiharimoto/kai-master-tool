@@ -19,11 +19,5 @@ pub(crate) fn to_change<T>(root: &DataRoot, path: &str, read: impl FnOnce(&str) 
 
 /// Whether there is a file at `path`, one nothing can be said of included.
 pub(crate) fn there(root: &DataRoot, path: &str) -> bool {
-    root.size(path).is_ok() || listed(root, path)
-}
-
-/// Whether its folder names it, though nothing can be said of it.
-fn listed(root: &DataRoot, path: &str) -> bool {
-    let (folder, name) = path.rsplit_once('/').unwrap_or(("", path));
-    root.list(folder).is_ok_and(|names| names.iter().any(|of| of == name))
+    !root.is_none(path)
 }

@@ -7,8 +7,7 @@ use common::table::{NAMES, Table, header, onto, zone};
 use neue_core::board::board_card::DuelPhase;
 use neue_core::duel::action::{Concede, DuelAction, Lp, OpeningRoll, Ping, Propose};
 use neue_core::duel::state::{PileKind, ZoneKind};
-use neue_core::layout::duel_layout::{Asked, DuelLayout, DuelSpot, HAND_CUT, solve};
-use neue_core::layout::form_factor::FormFactor;
+use neue_core::layout::duel_layout::DuelSpot;
 use neue_kit::kit::Role;
 use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Input};
@@ -51,8 +50,6 @@ fn a_duel_is_set_up_with_two_decks_and_two_names() {
     assert!(t.window.says("New duel") && t.window.says("Shuffle and draw"));
     // Each seat's deck is chosen from the library's; the second dialog is the first.
     t.key("ctrl shift n");
-    assert!(!t.window.says("Across the table"), "a test hand first, and no one across from it");
-    t.click("duel:setup:who:1");
     t.click("duel:setup:mine");
     assert!(t.window.menu().iter().any(|row| row == "Made-up One"), "{:?}", t.window.menu());
     t.choose("Made-up One");
@@ -77,7 +74,6 @@ fn the_old_you_and_opponent_are_never_a_seat_s_names() {
         t.window.keep("a", "Made-up One", &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9], None);
         t.window.hands.app.update_settings(|s| s.duel.names = kept.map(String::from).into());
         t.click("duel:bar:new");
-        t.click("duel:setup:who:1");
         for seat in ["duel:setup:mine", "duel:setup:theirs"] {
             t.click(seat);
             t.choose("Made-up One");
@@ -97,7 +93,6 @@ fn a_duel_dealt_over_another_is_drawn_where_it_lies() {
     let mut hands = Vec::new();
     for deal in 0..4 {
         t.click("duel:bar:new");
-        t.click("duel:setup:who:1");
         for seat in ["duel:setup:mine", "duel:setup:theirs"] {
             t.click(seat);
             t.choose("Made-up One");
@@ -116,123 +111,6 @@ fn a_duel_dealt_over_another_is_drawn_where_it_lies() {
         t.window.hands.lay_out();
         assert_eq!(drawn, places(&t), "deal {deal}: it was not where it lies");
     }
-}
-
-/// Another hand, and another: `docs/usability/test-hand.md`.
-#[test]
-fn a_new_hand_is_one_press_and_the_ones_before_it_are_kept_as_they_were_left() {
-    let mut t = Table::bare(Form::Desk, (1920, 1080), 1.0);
-    t.click("duel:test");
-    assert!(!t.window.says("Previous hand"), "nothing to go back to yet");
-    let mut left = Vec::new();
-    for i in 0..4 {
-        if i > 0 {
-            t.pass(50);
-            t.click("duel:bar:hand");
-        }
-        t.played("draw");
-        left.push((t.hand(0), t.log()));
-        assert_eq!((left[i].0.len(), t.state().solo), (6, true));
-    }
-    let why = |t: &Table, name: &str| t.window.why_not(name);
-    assert_eq!(why(&t, "duel:bar:hand:after").as_deref(), Some("This is the last hand drawn"));
-    let place = t.window.at("duel:bar:hand:before");
-    for i in [2, 1, 0] {
-        t.click("duel:bar:hand:before");
-        assert!(t.window.says(&format!("Hand {} of 4", i + 1)));
-        assert_eq!(t.window.at("duel:bar:hand:before"), place, "pressed twice in one place, it does one thing");
-        assert_eq!((t.hand(0), t.log()), left[i]);
-    }
-    assert_eq!(why(&t, "duel:bar:hand:before").as_deref(), Some("This is the first hand"));
-    t.click("duel:bar:hand:after");
-    assert_eq!((t.hand(0), t.log()), left[1]);
-    // A new one from the middle loses none of the others.
-    t.click("duel:bar:hand");
-    for i in [3, 2, 1, 0] {
-        t.click("duel:bar:hand:before");
-        assert_eq!((t.hand(0), t.log()), left[i]);
-    }
-    // Another duel is another matter.
-    t.click("duel:bar:new");
-    t.click("duel:setup:deal");
-    assert!(!t.window.says("Previous hand") && !t.window.says("Next hand"));
-}
-
-#[test]
-fn a_new_hand_is_dealt_from_the_deck_as_the_builder_has_it_now() {
-    let mut t = Table::bare(Form::Desk, (1920, 1080), 1.0);
-    t.click("duel:test");
-    t.window.hands.app.builder.deck.main.truncate(12);
-    t.click("duel:bar:hand");
-    assert_eq!(t.pile(0, PileKind::Deck).len(), 7);
-}
-
-#[test]
-fn two_at_the_table_have_no_new_hand() {
-    let mut t = Table::desk();
-    assert!(!t.window.says("New hand"));
-    t.duels(|d, _| assert!(!d.state().expect("a duel").solo));
-}
-
-#[test]
-fn a_phone_has_the_other_hands_on_the_page_and_new_duel_under_table() {
-    for (tall, size) in [(true, (1080, 2400)), (false, (2400, 1080))] {
-        let mut t = Table::bare(Form::Phone { tall }, size, 2.625);
-        t.click("duel:test");
-        let first = t.hand(0);
-        t.pass(50);
-        t.click("duel:bar:hand");
-        assert!(!t.window.has("duel:bar:new"));
-        t.click("duel:bar:table");
-        assert!(t.window.menu().iter().any(|row| row.starts_with("New duel")), "{:?}", t.window.menu());
-        t.key("escape");
-        let line = |name: &str| t.window.hands.page.press_at(name).unwrap_or_else(|| panic!("no {name}"));
-        assert!((line("duel:bar:hand")[1] - line("duel:bar:log")[1]).abs() < 40.0, "the bar is one line");
-        assert!(t.window.why_not("duel:bar:hand:after").is_some());
-        if tall {
-            assert!(t.window.says("Hand 2 of 2"));
-        } else {
-            let (new, before, after) =
-                (line("duel:bar:hand"), line("duel:bar:hand:before"), line("duel:bar:hand:after"));
-            assert!((new[1] - before[1]).abs() < 2.0 && new[2] <= before[0] && after[2] <= size.0 as f32);
-        }
-        t.tap("duel:bar:hand:before");
-        assert_eq!(t.hand(0), first, "upright: {tall}");
-    }
-}
-
-#[test]
-fn a_new_duel_is_a_test_hand_of_the_builders_deck_until_something_else_is_asked() {
-    let mut t = Table::bare(Form::Desk, (1920, 1080), 1.0);
-    t.window.keep("a", "Made-up One", &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9], None);
-    // The deck last played is not the one being worked on.
-    t.window.hands.app.update_settings(|s| s.duel.deck_id = Some("a".into()));
-    t.click("duel:bar:new");
-    assert!(t.window.says("Your deck, shuffled, and five cards drawn. No one is across the table."));
-    t.click("duel:setup:deal");
-    assert!(t.state().solo);
-    let main = t.window.hands.app.builder.deck.main.len();
-    assert_eq!((t.hand(0).len(), t.pile(0, PileKind::Deck).len()), (5, main - 5));
-}
-
-#[test]
-fn both_sides_are_remembered_and_a_friend_is_on_another_device() {
-    let mut t = Table::bare(Form::Desk, (1920, 1080), 1.0);
-    t.window.keep("b", "Made-up Two", &[10, 11, 12, 13, 14, 15, 16, 17, 18, 19], None);
-    t.click("duel:bar:new");
-    t.click("duel:setup:who:1");
-    t.click("duel:setup:theirs");
-    t.choose("Made-up Two");
-    // Looked at a test hand and came back: the deck across the table is the one chosen.
-    t.click("duel:setup:who:0");
-    t.click("duel:setup:who:1");
-    assert!(t.window.says("Made-up Two\u{2026}"));
-    t.click("duel:setup:deal");
-    t.click("duel:bar:new");
-    assert!(t.window.says("Across the table") && t.window.says("Made-up Two\u{2026}"));
-    t.click("duel:setup:who:3");
-    assert!(t.window.says("Open a table here") && t.window.says("Join their table"));
-    assert!(!t.window.says("Shuffle and draw"));
 }
 
 #[test]
@@ -852,74 +730,7 @@ fn a_narrow_tables_next_steps_through_the_turn_and_out_of_it() {
     assert_eq!((t.state().turn, t.state().active), (2, 1));
 }
 
-/// A hand's cards are small on a phone, and which one it is was three presses to learn. A card face down across the table is
-/// nobody's to name.
-#[test]
-fn what_a_card_can_do_is_headed_by_its_name_on_a_phone() {
-    let mut t = Table::phone();
-    let uid = t.held(0, true, 0);
-    let name = t.name(uid);
-    let headed = |t: &Table| t.window.hands.page.whole("duel:verb:name");
-    let times = |t: &Table| t.window.said().iter().filter(|said| **said == name).count();
-    let before = times(&t);
-    assert!(headed(&t).is_none());
-    t.tap_at(t.card(uid));
-    let head = headed(&t).expect("a name over what it can do");
-    assert_eq!(times(&t), before + 1, "{:?}", t.window.said());
-    // It is no way to do anything, and lets nothing under it be pressed.
-    let logged = t.log();
-    t.tap_at((f32::midpoint(head[0], head[2]), f32::midpoint(head[1], head[3])));
-    assert!(t.log() == logged && t.duel().verbs_shown());
-    let far = t.state().seat(1).expect("a seat").pile(PileKind::Hand)[0];
-    let set = neue_core::duel::action::Move {
-        uid: far,
-        to: zone(1, ZoneKind::Monster, 2),
-        pos: Some(neue_core::board::board_card::CardPosition::FaceDownDef),
-        how: None,
-        over: false,
-    };
-    t.duels(|d, app| {
-        d.clear_selection();
-        d.act(app, &[DuelAction::Move(set)], Some(1));
-        d.clear_selection();
-    });
-    t.pass(10_000);
-    t.tap_at(t.card(far));
-    assert!(t.duel().inspected == Some(far) && t.window.says("Target"), "{:?}", t.window.said());
-    // Both hands lie open at this table until it is set to show each player their own.
-    assert!(headed(&t).is_some());
-    t.duels(|d, _| d.clear_selection());
-    t.window.hands.app.update_settings(|s| s.duel.knowledge = "seat".into());
-    t.pass(1_000);
-    t.tap_at(t.card(far));
-    assert!(t.duel().inspected == Some(far) && t.window.says("Target"), "{:?}", t.window.said());
-    assert!(headed(&t).is_none(), "{:?}", t.window.said());
-}
-
-/// Lying down the card is read beside the table, and its name was under the picture and out of sight.
-#[test]
-fn a_card_read_on_a_phone_lying_down_begins_with_its_name() {
-    let mut t = Table::new(Form::Phone { tall: false }, (1600, 720), 2.0);
-    let uid = t.held(0, true, 0);
-    let name = t.name(uid);
-    t.tap_at(t.card(uid));
-    let rail = t.window.hands.rect("scroll:duel:card");
-    let page = t.window.hands.page.said();
-    let said = page.all().into_iter().filter(|said| said.name == name).map(|said| said.at).collect::<Vec<_>>();
-    let within = |at: &[f32; 4]| at[0] >= rail[0] && at[2] <= rail[2] && at[1] >= rail[1] && at[3] <= rail[3];
-    assert!(said.iter().any(within), "{said:?} in {rail:?}");
-    // Scrolled to its end, the next one begins with its name again; the same one stays where it was.
-    t.window.hands.app.scrolls.insert("scroll:duel:card".into(), 90.0);
-    t.window.settled();
-    assert!(t.window.hands.page.scroll("scroll:duel:card").expect("it scrolls").0 > 0);
-    let other = t.held(0, true, 1);
-    t.tap_at(t.card(other));
-    t.window.settled();
-    assert_eq!(t.window.hands.page.scroll("scroll:duel:card").expect("it scrolls").0, 0);
-}
-
-/// A card's text on a phone runs past the drawer's foot, and is read to its end (B1033). Its figures, which the table has no
-/// room for there, stand over it.
+/// A card's text on a phone runs past the drawer's foot, and is read to its end (B1033).
 #[test]
 fn a_long_card_is_read_to_its_end_in_a_phones_drawer() {
     let mut t = Table::phone();
@@ -928,12 +739,9 @@ fn a_long_card_is_read_to_its_end_in_a_phones_drawer() {
     let mut cards = t.window.hands.app.builder.cards.cards().to_vec();
     let card = cards.iter_mut().find(|c| c.id.0 == code).expect("in the pool");
     card.description = "One more sentence of a long card. ".repeat(40) + "The end.";
-    (card.atk, card.def, card.level, card.link_value) = (Some(1_000), Some(1_900), Some(4), None);
-    card.frame_type = "effect".into();
     t.window.hands.app.builder.cards = std::sync::Arc::new(neue_core::search::card_index::CardIndex::build(cards));
     t.tap_at(t.card(uid));
     t.tap("duel:verb:read");
-    assert!(t.window.says("Level 4 \u{b7} ATK 1000 / DEF 1900"), "{:?}", t.window.said());
     let (at, most) = t.window.hands.page.scroll("scroll:duel:card").expect("it scrolls");
     assert!(at == 0 && most > 0);
     let r = t.window.hands.rect("scroll:duel:card");
@@ -985,47 +793,6 @@ fn a_phones_log_and_card_are_drawers_that_shut() {
     assert_eq!(t.log(), had);
 }
 
-/// The page's two rows took a third of the height, and a card on the table was 22 dp wide. They stand over the card read now.
-#[test]
-fn a_table_for_two_on_a_phone_lying_down_has_the_height_of_the_page() {
-    for (size, density) in [((1600, 720), 2.0), ((2400, 1080), 2.625)] {
-        let mut t = Table::new(Form::Phone { tall: false }, size, density);
-        let page = |t: &Table, name: &str| t.window.hands.page.whole(name).unwrap_or_else(|| panic!("no {name}"));
-        let (table, first) = (page(&t, "duel:table"), page(&t, &format!("duel:card:{}", t.held(0, true, 0))));
-        assert!((first[2] - first[0]) / density >= 38.0, "{size:?}: a card in the hand is {first:?}");
-        assert!(first[3] <= size.1 as f32 + 1.0, "{size:?}: and it is whole: {first:?}");
-        let field = t.duel().layout.borrow().as_ref().expect("a table").field.left * density + table[0];
-        let foot = page(&t, "duel:bar:command")[3];
-        for name in
-            ["duel:bar:new", "duel:bar:table", "duel:bar:undo", "duel:bar:redo", "duel:bar:log", "hold:duel:speak"]
-        {
-            let r = t.window.hands.page.press_at(name).unwrap_or_else(|| panic!("no {name}"));
-            assert!(r[0] >= table[0] && r[2] <= field && r[1] >= table[1], "{size:?}, {name}: {r:?} by {field}");
-            assert!((r[3] - r[1]) / density >= 36.0, "{size:?}, {name}: {r:?} for a finger");
-        }
-        // The other player's die and coin lie beside the table, and not over a pile of theirs.
-        let l = t.duel().layout.borrow().clone().expect("a table");
-        let home = neue_core::duel::dice::stage::DiceStage::new(&l).home(1).expect("a home");
-        let extra = l.pile(1, PileKind::Extra).expect("their Extra Deck");
-        for (x, _) in [home.die, home.coin] {
-            assert!(x - home.size / 2.0 > extra.right() && x + home.size <= l.width, "{size:?}: {home:?} {extra:?}");
-        }
-        // What is read begins under them, and they work where they stand.
-        t.tap_at(t.card(t.held(0, true, 0)));
-        assert!(t.window.hands.rect("scroll:duel:card")[1] >= foot, "{size:?}");
-        t.duels(|d, _| d.clear_selection());
-        t.tap("duel:bar:log");
-        assert!(t.duel().log_tab && t.window.has("duel:say"), "{:?}", t.window.said());
-        // Its lines are what it is for: a stranger met its head and Ai's buttons there, and no line between them.
-        let r = t.window.hands.rect("scroll:duel:log");
-        assert!((r[3] - r[1]) / density >= 80.0, "{size:?}: {r:?} of the log");
-        t.tap("duel:bar:table");
-        assert!(!t.window.menu().is_empty());
-        // One player's table has them in a row of its own, as it was.
-        t.key("escape");
-    }
-}
-
 /// Lying down there is no drawer: the log is a tab of the card's rail, which the bar's word turns to and back, or it
 /// stands beside the table and there is no word for it.
 #[test]
@@ -1047,12 +814,7 @@ fn a_phone_lying_down_turns_to_its_log_where_it_is() {
         t.choose(row);
         assert_eq!((t.duel().log_tab, t.duel().drawer), (log, None), "{row}");
     }
-    // Where larger letters keep the page's rows across, the cards are smaller and a wide phone has the log beside them.
-    let mut t = Table::new(Form::Phone { tall: false }, (2400, 1080), 2.625);
-    assert!(!t.window.has("duel:say") && t.window.has("duel:bar:log"), "{:?}", t.window.said());
-    t.window.hands.app.font_scale = 1.1;
-    t.window.hands.lay_out();
-    t.window.settled();
+    let t = Table::new(Form::Phone { tall: false }, (2400, 1080), 2.625);
     assert!(t.window.has("duel:say") && !t.window.has("duel:bar:log"), "{:?}", t.window.said());
 }
 
@@ -1180,7 +942,7 @@ fn the_box_under_the_log_stands_over_a_soft_keyboard() {
     ];
     for (form, size, density, keyboard) in forms {
         let mut t = Table::new(form, size, density);
-        t.duels(|d, _| (d.drawer, d.log_tab) = (Some(Drawer::Log), true));
+        t.duels(|d, _| d.drawer = Some(Drawer::Log));
         t.window.settled();
         t.window.tap("duel:say");
         assert!(t.window.hands.shell.field(&t.window.hands.app).is_some(), "{form:?}");
@@ -1351,51 +1113,97 @@ fn a_crowded_bars_seat_and_replays_are_in_its_menu() {
     }
 }
 
-/// On a phone the near hand is read whole, unless the other's is drawn across from it (`docs/usability/phone.md`).
+/// B1250: a phone has no right-click to be told of.
 #[test]
-fn a_phones_hand_stands_whole_over_the_windows_edge() {
-    for (width, height, two_sided) in
-        [(390.0, 600.0, false), (390.0, 640.0, true), (700.0, 280.0, false), (700.0, 280.0, true)]
-    {
-        let ask = |cut| {
-            let form = FormFactor::Phone;
-            solve(&Asked { width, height, two_sided, form, bottom: 0, want_rails: true, column: false, cut })
-        };
-        let (was, now) = (ask(HAND_CUT), ask(0.0));
-        let hand = |l: &DuelLayout| l.get(DuelSpot::Hand(0)).expect("a hand");
-        assert!(hand(&was).bottom() > height, "Kotlin's fifth");
-        if now.get(DuelSpot::Hand(1)).is_none() {
-            assert!(hand(&now).bottom() <= height + 0.01, "{} of {height}", hand(&now).bottom());
-            assert!(now.card >= was.card * 0.88, "{} for {}", now.card, was.card);
-            // One player's is the larger for it, by the height to spare upright and by its own size lying down.
-            assert!(two_sided || now.hand_card > was.hand_card * 1.08, "{} for {}", now.hand_card, was.hand_card);
-        } else {
-            // Across from another it costs no card its size, and nothing is past the edge while there is height over.
-            let (past, over) = (hand(&now).bottom() - height, now.field.top);
-            assert!((now.card - was.card).abs() < 0.01 && past < hand(&was).bottom() - height + 0.01);
-            assert!(past < 0.01 || over < hand(&now).height, "{past} past the edge with {over} over the field");
-        }
-        assert!(now.field.top >= 0.0 && now.field.bottom() <= hand(&now).top);
+fn a_table_with_no_duel_says_the_gestures_its_screen_has() {
+    for (form, size, density, touch) in [
+        (Form::Desk, (1920, 1080), 1.0, false),
+        (Form::Phone { tall: true }, (1080, 2400), 2.625, true),
+        (Form::Phone { tall: false }, (2400, 1080), 2.625, true),
+    ] {
+        let t = Table::bare(form, size, density);
+        let said = |words: &str| t.window.mentions(words);
+        assert!(said("No duel yet."));
+        assert_eq!((said("tap it for what it can do"), said("right-click it")), (touch, !touch), "{form:?}");
     }
-    let mut t = Table::bare(Form::Phone { tall: true }, (1080, 2400), 2.625);
-    t.click("duel:test");
-    let layout = t.duel().layout.borrow();
-    let l = layout.as_ref().expect("a table");
-    assert!(l.get(DuelSpot::Hand(0)).expect("a hand").bottom() <= l.height + 0.01);
 }
 
-/// A phone lying down has its two rows in one, and one player's cards are large enough to tell apart.
+/// The line typed and a seat's life points stand over the table, where nothing scrolls: the page is raised until they are clear
+/// of a soft keyboard, and is back where it stood once it goes (B1298).
 #[test]
-fn a_phone_lying_down_gives_its_height_to_the_cards() {
-    let mut t = Table::bare(Form::Phone { tall: false }, (2100, 945), 2.625);
-    t.click("duel:test");
-    let row = |name: &str| t.window.hands.page.press_at(name).unwrap_or_else(|| panic!("no {name}"));
-    let first = row("duel:bar:table");
-    for name in ["duel:bar:command", "hold:duel:speak"] {
-        assert!((row(name)[1] - first[1]).abs() < 40.0 && row(name)[2] <= 2_100.0, "{name}: {:?}", row(name));
+fn what_is_typed_over_the_table_stands_over_a_soft_keyboard() {
+    let forms = [
+        (Form::Phone { tall: true }, (1080, 2400), 790),
+        (Form::Phone { tall: false }, (2100, 945), 525),
+        (Form::Tablet, (3360, 2100), 920),
+    ];
+    for (form, size, keyboard) in forms {
+        for (seat, field) in [(None, "duel:spot:field"), (Some(0), "duel:lp:field"), (Some(1), "duel:lp:field")] {
+            let mut t = Table::new(form, size, 2.625);
+            t.duels(|d, _| match seat {
+                None => d.open_spotlight("", neue_core::duel::text::spotlight::Mode::Typing),
+                seat => d.lp_pad = seat,
+            });
+            t.window.settled();
+            t.window.settled();
+            let cards = t.window.hands.page.targets("duel:card:");
+            for (ime, what) in [(keyboard, "up"), (0, "gone")] {
+                t.window.hands.app.ime = ime;
+                (0..3).for_each(|_| t.window.settled());
+                let [_, top, _, foot] = t.window.hands.page.press_at(field).expect("the field");
+                assert!(
+                    foot - top > 60.0 && foot <= (size.1 - ime) as f32,
+                    "{form:?} {seat:?} {what}: {top} to {foot}"
+                );
+            }
+            assert_eq!(t.window.hands.page.targets("duel:card:"), cards, "{form:?} {seat:?}");
+        }
     }
-    let layout = t.duel().layout.borrow();
-    let l = layout.as_ref().expect("a table");
-    let hand = l.get(DuelSpot::Hand(0)).expect("a hand");
-    assert!(l.hand_card >= 48.0 && hand.bottom() <= l.height + 0.01, "{} wide, to {}", l.hand_card, hand.bottom());
+}
+
+/// A tap on a card while life points are typed puts the pad away and does nothing else: the page, raised over the keyboard, does
+/// not fall under the finger, which was read as a drag of the card (B1298).
+#[test]
+fn a_tap_beside_the_life_points_moves_no_card_as_the_page_comes_down() {
+    use neue_pages::fingers::FingerPhase as Phase;
+    for (form, size, keyboard) in [(Form::Tablet, (3360, 2100), 920), (Form::Phone { tall: false }, (2100, 945), 525)] {
+        let mut t = Table::new(form, size, 2.625);
+        let settle = |t: &mut Table| (0..3).for_each(|_| t.window.settled());
+        settle(&mut t);
+        let (log, stood) =
+            (t.duel().game.as_ref().expect("a duel").played().len(), t.window.hands.page.targets("duel:card:"));
+        t.duels(|d, _| d.lp_pad = Some(0));
+        settle(&mut t);
+        t.window.hands.app.ime = keyboard;
+        settle(&mut t);
+        let raised = t.window.hands.page.targets("duel:card:");
+        assert_ne!(raised, stood, "{form:?}: the page is raised");
+        // The top of a card that the eye sees and nothing of the pad stands over: its paper holds what is pressed on it.
+        let clear = (size.1 - keyboard) as f32;
+        let over = t.window.hands.page.presses();
+        let over: Vec<_> =
+            over.into_iter().filter(|(p, _)| p.holds() || p.name.starts_with("duel:lp:")).map(|(_, r)| r).collect();
+        let free = |(x, y): &(f32, f32)| {
+            *y > 150.0 && *y < clear && !over.iter().any(|r| *x > r[0] && *x < r[2] && *y > r[1] && *y < r[3])
+        };
+        let tops = raised.iter().filter(|(_, r)| r[3] > 200.0);
+        let tops = tops.map(|(_, r)| (f32::midpoint(r[0], r[2]), r[1].max(150.0) + 8.0));
+        let at = tops
+            .clone()
+            .find(free)
+            .unwrap_or_else(|| panic!("{form:?}: no card in sight of {raised:?} under {over:?}"));
+        t.window.hands.finger(0, Phase::Down, at);
+        settle(&mut t);
+        t.window.hands.finger(0, Phase::Moved, (at.0 + 2.0, at.1));
+        settle(&mut t);
+        t.window.hands.finger(0, Phase::Up, (at.0 + 2.0, at.1));
+        t.window.hands.app.ime = 0;
+        settle(&mut t);
+        assert!(t.duel().lp_pad.is_none(), "{form:?}: the pad is shut");
+        assert_eq!(t.duel().game.as_ref().expect("a duel").played().len(), log, "{form:?}: nothing was played");
+        // The tap may have opened the pile it was on: what stood there still does.
+        let now = t.window.hands.page.targets("duel:card:");
+        let gone: Vec<_> = stood.iter().filter(|card| !now.contains(card)).collect();
+        assert!(gone.is_empty(), "{form:?}: the felt is back where it stood, but for {gone:?}");
+    }
 }

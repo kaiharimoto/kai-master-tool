@@ -102,11 +102,20 @@ function Gone {
   Close-Neue
   $gone
 }
-# Closed as a person closes it, by the cross in its bar.
+# Closed as a person closes it, by the cross in its bar: once there is a window to close, which the Kotlin app has some seconds after it began.
 function Closed-By-Its-Window {
   $asked = 0
-  foreach ($one in Running) { $asked += [Seen]::Close($one.Id) }
+  for ($i = 0; $i -lt 60 -and $asked -eq 0; $i++) {
+    if ($i) { Start-Sleep 1 }
+    foreach ($one in Running) { $asked += [Seen]::Close($one.Id) }
+  }
+  if ($asked -eq 0) { Say 'It had no window to close in a minute' }
   (Gone) -and $asked -gt 0
+}
+# Whether the system's old code page has every letter of the program's path. Where it has not, the Kotlin app does not open (B1426).
+function In-Old-Letters {
+  $page = [Text.Encoding]::GetEncoding([int](Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Nls\CodePage').ACP)
+  $page.GetString($page.GetBytes($exe)) -eq $exe
 }
 # Whether the app's log ends as one that was closed and not ended does: the day, the time, "closed", and the memory it had.
 function Said-Closed { @(Get-Content "$data\logs\neue.log" -Tail 3 | Where-Object { $_ -match '^\S+ \S+\s+closed(\s|$)' }).Count -gt 0 }
@@ -258,14 +267,23 @@ if ($LASTEXITCODE -ne 0) { Fail 'the folder could not be made ready for the Kotl
 $env:SKIKO_RENDER_API = 'SOFTWARE'
 # By the icon its installer made, as a person opens it: what the shortcut says is one thing, and whether it opens the app another.
 $icon = @(Get-ChildItem ([Environment]::GetFolderPath('Desktop')) -Filter 'Neue*.lnk')
+$kotlinOpens = In-Old-Letters
+$logged = (Get-FileHash $log).Hash
 Start-Process $icon[0].FullName
-$read = Asked 'read' $old
-if (-not $read.Well) { Close-Neue; Write-Host $read.Said; Fail 'the Kotlin app did not read what the Rust app left' }
-Say $read.Said
+if ($kotlinOpens) {
+  $read = Asked 'read' $old
+  if (-not $read.Well) { Close-Neue; Write-Host $read.Said; Fail 'the Kotlin app did not read what the Rust app left' }
+  Say $read.Said
+} else {
+  Start-Sleep 40
+  if ((Get-FileHash $log).Hash -ne $logged) { Close-Neue; Fail 'the Kotlin app opens here after all: this walk is to ask it all it asks elsewhere' }
+  Say "The Kotlin app did not open in 40 s, in letters the old code page has not (B1426): $((Running).Count) of it run, the windows called '$(@(Running | ForEach-Object { $_.MainWindowTitle }) -join "', '")'"
+  Close-Neue
+}
 
 # Forward again by hand, as kai's week has it (docs/rust/R8.md, days 1 and 2): the app closed by its own window, the installer alone, which
 # opens nothing, the program opened from its icon on the desktop, and closed by its window.
-if (-not (Closed-By-Its-Window)) { Say 'The Kotlin app did not close by its window in a minute, and was ended' }
+if ($kotlinOpens -and -not (Closed-By-Its-Window)) { Fail 'the Kotlin app did not close by its window' }
 $ended = Install $Rust '/passive' 'by-hand'
 if ($ended -ne 0) { Fail "the Rust app's installer ended with $ended, run by hand" }
 Check $new $false 'The Rust app over it, by its installer alone'
@@ -303,7 +321,8 @@ Check $old $true 'The Kotlin app back once more'
 # Keep Neue running, switched on in the Kotlin app: its task and its file at sign-in are found by the Rust app and written anew, never a
 # second beside them, are the Kotlin app's again after the way back, and go when it is switched off.
 $task = 'Neue Master Tool keep running'
-$startup = [Environment]::GetFolderPath('Startup')
+# Asked for whether it is there or not: an account that never signed in to a desktop has none yet, and the app makes it.
+$startup = [Environment]::GetFolderPath('Startup', 'DoNotVerify')
 $atSignIn = "$startup\$task.vbs"
 function Tasks { @(Get-ScheduledTask -ErrorAction SilentlyContinue | Where-Object { $_.TaskName -like '*Neue*' }) }
 # Closed as a person closes it, so that the task starts nothing meanwhile.
@@ -311,20 +330,22 @@ function Quit-Neue { 'closed' | Set-Content "$data\operator\quit"; Close-Neue; '
 function Kept-By($who, $since) {
   function Fresh { (Test-Path $atSignIn) -and (Get-Item $atSignIn).LastWriteTime -gt $since }
   for ($i = 0; $i -lt 90 -and -not ((Fresh) -and @(Tasks).Count -gt 0); $i++) { Start-Sleep 1 }
-  $names = @(Tasks | ForEach-Object { $_.TaskName }) + @(Get-ChildItem $startup -Filter '*Neue*' | ForEach-Object { $_.Name })
+  $names = @(Tasks | ForEach-Object { $_.TaskName }) + @(Get-ChildItem $startup -Filter '*Neue*' -ErrorAction SilentlyContinue | ForEach-Object { $_.Name })
   if (-not (Fresh) -or ($names -join '|') -ne "$task|$task.vbs") {
     Get-Content "$data\logs\neue.log" -Tail 20 | ForEach-Object { Write-Host "  $_" }
-    Fail "Keep Neue running, registered by $who, is: $($names -join ', ')"
+    Fail "Keep Neue running, registered by $who, is: $($names -join ', '), looked for in '$startup'"
   }
   if (-not (Get-Content -Raw $atSignIn).Contains($exe)) { Fail 'the file at sign-in starts another program' }
   Say "Keep Neue running, registered by $who`: one task and one file at sign-in, the Kotlin app's own"
 }
 Operator 'keep'
-$since = Get-Date; Start-Process $exe; Kept-By 'the Kotlin app' $since; Quit-Neue
+if ($kotlinOpens) { $since = Get-Date; Start-Process $exe; Kept-By 'the Kotlin app' $since; Quit-Neue }
 $since = Get-Date; Run-Script 'manual.cmd' $Rust $Kotlin $new $old; Kept-By 'the Rust app' $since; Quit-Neue
-$ended = Install $Kotlin '/passive' 'kept'
-if ($ended -ne 0) { Fail "the Kotlin installer ended with $ended, Keep Neue running on" }
-$since = Get-Date; Start-Process $exe; Kept-By 'the Kotlin app again' $since; Quit-Neue
+if ($kotlinOpens) {
+  $ended = Install $Kotlin '/passive' 'kept'
+  if ($ended -ne 0) { Fail "the Kotlin installer ended with $ended, Keep Neue running on" }
+  $since = Get-Date; Start-Process $exe; Kept-By 'the Kotlin app again' $since; Quit-Neue
+}
 Operator 'loose'
 Start-Process $exe
 for ($i = 0; $i -lt 60 -and ((Test-Path $atSignIn) -or @(Tasks).Count -gt 0); $i++) { Start-Sleep 1 }

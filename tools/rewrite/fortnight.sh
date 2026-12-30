@@ -37,6 +37,9 @@ K
 sed -n 's/^CLASSPATH //p' "$at/gradle.txt" >"$at/classpath"
 [ -s "$at/classpath" ] || { echo "fortnight: Gradle did not say the class path" >&2; exit 1; }
 gcc -shared -fPIC -O1 -o "$at/cut.so" "$root/tools/rewrite/rename_cut.c" -ldl
-rust="$(cd "$root/rust" && cargo test -p neue-pages --lib --no-run --message-format=json 2>/dev/null |
-    python3 -c 'import json,sys; print([e for l in sys.stdin for e in [json.loads(l).get("executable")] if e][-1])')"
+rust="$(cd "$root/rust" && cargo test -p neue-pages --lib --no-run --message-format=json 2>"$at/cargo.txt" |
+    python3 -c 'import json,sys; print([e for l in sys.stdin for e in [json.loads(l).get("executable")] if e][-1])')" ||
+    { tail -n 60 "$at/cargo.txt" >&2; echo "fortnight: the Rust app's tests were not built" >&2; exit 1; }
+# What it takes and no more, for power-cut-batch.sh.
+if [ "${1:-}" = "--build" ]; then echo "$rust" >"$at/rust"; exit 0; fi
 python3 "$root/tools/rewrite/${WALK:-fortnight.py}" "$at" --home "$at/kotlin/home-plain" --classpath "$at/classpath" --rust "$rust" --cut "$at/cut.so" "$@"

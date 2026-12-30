@@ -9,7 +9,6 @@ use neue_core::duel::verbs::DuelVerb;
 use neue_core::input::desk_shortcuts::{self, DeskAction, DeskScope};
 use neue_core::kotlin;
 use neue_core::layout::duel_layout::CARD_RATIO;
-use neue_core::model::card::Card;
 use neue_kit::kit::{ActionStyle, Kit, Role};
 use neue_kit::layout::{Along, Bias, Constraints, INFINITY, Modifier, Node, kotlin_round, measure};
 use neue_kit::reader::{Is, What};
@@ -74,12 +73,8 @@ pub(super) fn inspector(v: &View<'_>, width: i32, tall: Option<i32>) -> Node {
 fn card(v: &View<'_>, inst: &CardInst, width: i32, room: Option<i32>) -> Vec<Node> {
     let kit = v.kit;
     let gap = kit.px(8.0);
-    let mut said = words_of(v, inst);
-    // On a phone lying down the art fills the rail's height, and a name under it is out of sight. Not Kotlin's.
-    let name = (room.is_some() && v.app.builder.form.phone()).then(|| said.remove(0));
-    let words = Node::column(gap, Bias::START, said).outside(vec![Modifier::Width(width)]);
-    let high = |node: &Node| measure(node, Constraints::up_to(width, INFINITY)).bounds.height;
-    let words_high = high(&words) + name.as_ref().map_or(0, |name| high(name) + gap);
+    let words = Node::column(gap, Bias::START, words_of(v, inst)).outside(vec![Modifier::Width(width)]);
+    let words_high = measure(&words, Constraints::up_to(width, INFINITY)).bounds.height;
     let least = kit.px(LEAST_ART).min(width);
     #[allow(clippy::cast_possible_truncation)] // Kotlin cuts the pixels off.
     let art_w = room.map_or(least, |room| {
@@ -99,18 +94,7 @@ fn card(v: &View<'_>, inst: &CardInst, width: i32, room: Option<i32>) -> Vec<Nod
     };
     let art = Node::place(vec![((width - art_w) / 2, 0)], vec![art])
         .outside(vec![Modifier::Width(width), Modifier::Height(art_h)]);
-    name.into_iter().chain([art, words]).collect()
-}
-
-/// A monster's level and figures, on a line.
-fn figures(card: &Card) -> Option<String> {
-    let atk = card.atk?;
-    let rank = if card.frame_type.contains("xyz") { "Rank" } else { "Level" };
-    let level = card.level.map(|level| format!("{rank} {level}"));
-    let link = card.link_value.map(|link| format!("Link {link}"));
-    let def = card.def.filter(|_| card.link_value.is_none()).map_or(String::new(), |def| format!(" / DEF {def}"));
-    let said = level.filter(|_| card.link_value.is_none()).or(link).into_iter().chain([format!("ATK {atk}{def}")]);
-    Some(said.collect::<Vec<String>>().join(" \u{b7} "))
+    vec![art, words]
 }
 
 /// `InspectedWords`: its name, its text, the rulings agreed about it and what is under it.
@@ -125,10 +109,6 @@ fn words_of(v: &View<'_>, inst: &CardInst) -> Vec<Node> {
         out.push(kit.words(&format!("ATK {} / DEF {}", number(inst.atk), number(inst.def)), true, false));
     }
     if let Some(card) = v.card(inst).filter(|_| sees) {
-        // A phone's table is too small for the figures on its cards, and beside it nothing else says them.
-        if v.layout().drawers {
-            out.extend(figures(card).map(|words| kit.words(&words, true, false)));
-        }
         out.push(kit.words(&card.description, false, false));
         let b = &v.app.builder;
         out.extend(b.effect.as_ref().map(|written| {

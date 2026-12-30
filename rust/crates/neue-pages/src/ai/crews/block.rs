@@ -2,8 +2,9 @@
 //! stands and its latest line, the questions that wait, and what the agents wrote, each with Keep and Undo. Words, never colour.
 
 use neue_core::ai::crew::crew_budget::ASK_AT;
+use neue_core::ai::crew::crew_carry_on;
 use neue_core::ai::crew::crew_clearing;
-use neue_core::ai::crew::crew_fold::{TaskState, TaskView};
+use neue_core::ai::crew::crew_fold::{CrewSnapshot, TaskState, TaskView};
 use neue_core::ai::crew::crew_history::CrewHistory;
 use neue_core::ai::crew::crew_review::{self, BOOK, CrewWrite, MEMORY, PLAYBOOK};
 use neue_core::ai::crew::run_profile::{NONE, RunBudget};
@@ -128,6 +129,14 @@ impl<'a> Block<'a> {
         self.crews.shown.is_some()
     }
 
+    /// Whether the crew's root is carried on by itself, as its profile has it.
+    pub(in crate::ai) fn carries_on(&self) -> bool {
+        let resumes = |crew: &CrewSnapshot| crew.profile.as_ref().is_some_and(|profile| profile.sanitised().resume);
+        // Asked of the crews themselves: what is shown of them comes a moment later.
+        let crew = self.crews.engine.as_ref().and_then(|engine| engine.shown(self.conversation));
+        crew.is_some_and(|crew| !crew.over && resumes(&crew))
+    }
+
     fn space(&self, units: i32) -> i32 {
         self.kit.px((tokens().grid.unit * units) as f32)
     }
@@ -155,10 +164,13 @@ impl<'a> Block<'a> {
         let working = crew.active().count();
         let head = kit.label(&format!("Agents \u{b7} {working} working of {}", crew.tasks.len()), false);
         let mut head = vec![head.weighted(1.0, true)];
-        if working > 0 {
+        if working > 0 || self.crews.waits.is_some() {
             head.push(self.does("Stop all", STOP_ALL.to_string()));
         }
         let mut parts = vec![Node::row(0, Bias::CENTER, head).with(Modifier::FillMaxWidth)];
+        if let Some(at) = self.crews.waits {
+            parts.push(kit.words(&crew_carry_on::waits(&self.app.clock(at)), false, true));
+        }
         parts.extend(crew.tasks.iter().map(|t| self.task(t)));
         let used = crew.spent.read() + crew.spent.output;
         if used > 0 {

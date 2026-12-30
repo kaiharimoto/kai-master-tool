@@ -422,8 +422,8 @@ of `swarm.rs` and `sleep.rs`. Every place in `crews/`, `sleep/` and `swarm/` tha
 - **A night on a Mac** (7fa265c2d, `rust-soak.yml`, `macos`): not proved. Its first half hour never got a machine. Open: whether GitHub's Mac
   lets `hands.py` press keys. Ask the lead before starting any workflow.
 - **A night on Android and on a year's library** (28b60fcf7, 79fbea9d7): `neue-android/night.py` with `rust-android-day.yml`'s `night`, and
-  `tools/soak/library.py` with `rust-soak.yml`'s `library: large`. Tried here for ten and twelve minutes. The year's bounds are written
-  into `night.py` (`YEARS_ARE_KNOWN`) from its first whole night.
+  `tools/soak/library.py` with `rust-soak.yml`'s `library: large`. Tried here for ten and twelve minutes. A year's library is held to
+  the desk's bounds: its first nights of five hours asked for no more.
 - **Every deck's first version** (B1225): `library::sweep_versions` goes through the shelf, one job at a time and only while it is idle.
   A job looks at decks for 8 ms at most, or until one had a version made. The deck that is open goes first: were it saved before the sweep
   came to it, the cards it was left with would have no version. Its files are not forced to the disk (`DataRoot::write_again`), since a
@@ -435,3 +435,17 @@ of `swarm.rs` and `sleep.rs`. Every place in `crews/`, `sleep/` and `swarm/` tha
     screen off. Her whole pictures go a minute after she does; of the native heap's 102 MB at the end 30 were free, kept by the allocator. The line begins after it, and fewer than four looks are not judged in a night cut short.
   - The year's library on Linux: passed, 199 MB to 152. Only the upload failed: the app's log folder was root's alone.
   - The Mac: its window was not in front, and what was is not known. `hands.py` now asks it forward in two more ways and says what stands there.
+    The second half hour (51900554362) passed: 104 MB, 158 at most, 156 last; the app's own word 247 and `ps` 245 at the end.
+- **The step of the Mac's night** (51910700994, +18 MB, a bound passed by 0.7). Not solved.
+  - It comes as the third round opens, in both nights: at 10.1 minutes in the half hour's (+9.4), at 30.1 in the five hours' (+14.5). So it goes
+    by the round and not by the clock, and nothing in the app was found that is done at the half hour.
+  - What that round alone does first is to shut Ai's panel, for the first time since the start: the builder is laid out as wide as the window.
+    Linux and Windows rise by 5 MB and 1 MB in the same round, over its minutes of use, and not at once.
+  - The app's own count fell by 22 and 32 MB in the last minute of the rest before it, with no frame drawn.
+  - A Mac's night now keeps every minute's `vmmap`, `footprint` and `vm_stat` (`memory.txt`), and its summary says of each step of 5 MB which
+    kinds of memory moved.
+- **The clock, through both apps** (B1305, B1306, B1307, B1329; seven smaller ones in B1330). What to know:
+  - Whatever records reads `AwakeClock` at least every few seconds, paused or not. Thirty seconds without a look is sleep, so a test that moves
+    its clock moves it a second at a time (`pass`), and `sleeps` is the lid.
+  - A budget by the day asks `IsoDate.counts` (`prep_plan::counts`), never whether two days are the same.
+  - Whatever waits until a moment of the wall clock asks too whether that moment is further off than it was ever put.

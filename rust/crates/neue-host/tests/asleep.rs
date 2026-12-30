@@ -164,6 +164,26 @@ fn an_edit_made_meanwhile_is_still_owed() {
     assert_eq!(desk.stored(&id), desk.host.app.builder.deck);
 }
 
+/// Nor is another name, or a group put on the deck: no card changed, and they would have gone with the window.
+#[test]
+fn a_name_and_a_group_given_meanwhile_are_still_owed() {
+    let renamed: fn(&mut neue_pages::builder::BuilderState) = |deck| deck.name = "Given meanwhile".into();
+    let grouped: fn(&mut neue_pages::builder::BuilderState) = |deck| deck.groups_on = !deck.groups_on;
+    for (what, change) in [("a name", renamed), ("a group", grouped)] {
+        let mut desk = Desk::new();
+        let asleep = desk.falls_asleep();
+        desk.adds(900_000_001);
+        desk.asks_to_save();
+        desk.turns(Duration::from_millis(100));
+        assert!(library::being_saved(&desk.host.app), "{what}");
+        change(&mut desk.host.app.builder);
+        assert!(!library::being_saved(&desk.host.app), "{what}");
+        drop(asleep);
+        desk.until("the first is heard of", |host| host.app.saving.is_none());
+        assert!(desk.host.app.builder.dirty, "{what} is not in it");
+    }
+}
+
 /// Sync, a backup, Export: whoever reads the library straight after a save finds it, however long the disk takes.
 #[test]
 fn whoever_reads_after_a_save_finds_it() {
@@ -403,6 +423,11 @@ fn a_held_library_holds_up_nothing_else_at_the_close() {
             let worlds = root.files("world").expect("listed");
             (worlds.iter().any(|at| text(at) == "print(2);"), root.files("recovered").unwrap_or_default().len())
         });
+        let earlier = under_way.then(|| b"Your unsaved deck was kept as Lake 1.ydkx in the recovered folder.".to_vec());
+        if let Some(words) = &earlier {
+            desk.root.create_dir("operator").expect("a folder");
+            desk.root.write("operator/guard-restart.txt", words).expect("written");
+        }
         let began = Instant::now();
         desk.host.keeps_slowly(Duration::from_millis(50));
         desk.host.keeps_first();
@@ -416,7 +441,8 @@ fn a_held_library_holds_up_nothing_else_at_the_close() {
         drop(held);
         desk.host.closing();
         assert_eq!((desk.host.last.words().as_str(), copies(&desk)), ("", 0));
-        assert!(!desk.root.file_path("operator/guard-restart.txt").expect("its path").exists());
+        // What nobody has answered of an earlier copy waits as before.
+        assert_eq!(desk.root.read("operator/guard-restart.txt").ok(), earlier);
     }
 }
 
@@ -443,38 +469,53 @@ fn a_deck_nobody_saved_is_copied_once_behind_a_held_library() {
 #[test]
 fn a_first_save_that_landed_is_not_made_twice() {
     for away in [true, false] {
-        let mut desk = Desk::new();
-        desk.host.app.builder.prefs.auto_save = false;
-        desk.host.app.builder.new_deck();
-        let library = neue_store::open(&desk.root).expect("opened");
-        let decks = || decks::all(&library).expect("read").len();
-        let before = decks();
-        library
-            .execute_batch(
-                "CREATE TRIGGER refuses BEFORE INSERT ON deckEntity WHEN EXISTS (SELECT 1 FROM deckEntity WHERE id = NEW.id) \
-                 BEGIN SELECT RAISE(ABORT, 'made up'); END",
-            )
-            .expect("made");
-        let asleep = desk.falls_asleep();
-        desk.adds(900_000_001);
-        desk.asks_to_save();
-        desk.turns(Duration::from_millis(200));
-        desk.adds(900_000_002);
-        if away {
-            desk.asks_to_save();
-            drop(asleep);
-            desk.until("it is refused", |host| host.app.saving.is_none());
-        } else {
-            let wakes = asleep.wakes_in(Duration::from_millis(100));
-            library::save_builder(&mut desk.host.app).expect_err("refused");
-            wakes.join().expect("over");
-        }
-        assert!(desk.host.app.builder.deck_id.is_some() && desk.host.app.builder.dirty);
-        library.execute_batch("DROP TRIGGER refuses").expect("gone");
-        desk.asks_to_save();
-        desk.until("it is saved", |host| !host.app.builder.dirty);
-        assert_eq!(decks(), before + 1, "away: {away}");
+        // The first is to be under way before the second is asked for, which takes its place else: a slow computer is given longer.
+        let landed =
+            [200, 1_000, 5_000].map(Duration::from_millis).into_iter().any(|patience| lands_once(away, patience));
+        assert!(landed, "the first was never begun: away {away}");
     }
+}
+
+/// Whether the second was refused, `patience` after the first was asked for; and what comes of the deck then.
+fn lands_once(away: bool, patience: Duration) -> bool {
+    let mut desk = Desk::new();
+    desk.host.app.builder.prefs.auto_save = false;
+    desk.host.app.builder.new_deck();
+    let library = neue_store::open(&desk.root).expect("opened");
+    let decks = || decks::all(&library).expect("read").len();
+    let before = decks();
+    library
+        .execute_batch(
+            "CREATE TRIGGER refuses BEFORE INSERT ON deckEntity WHEN EXISTS (SELECT 1 FROM deckEntity WHERE id = NEW.id) \
+             BEGIN SELECT RAISE(ABORT, 'made up'); END",
+        )
+        .expect("made");
+    let asleep = desk.falls_asleep();
+    desk.adds(900_000_001);
+    desk.asks_to_save();
+    desk.turns(patience);
+    desk.adds(900_000_002);
+    if away {
+        desk.asks_to_save();
+        drop(asleep);
+        desk.until("it is refused", |host| host.app.saving.is_none());
+    } else {
+        let wakes = asleep.wakes_in(Duration::from_millis(100));
+        let refused = library::save_builder(&mut desk.host.app).is_err();
+        wakes.join().expect("over");
+        if !refused {
+            return false;
+        }
+    }
+    if !desk.host.app.builder.dirty {
+        return false;
+    }
+    assert!(desk.host.app.builder.deck_id.is_some());
+    library.execute_batch("DROP TRIGGER refuses").expect("gone");
+    desk.asks_to_save();
+    desk.until("it is saved", |host| !host.app.builder.dirty);
+    assert_eq!(decks(), before + 1, "away: {away}");
+    true
 }
 
 /// One that waited when the save before an update came, and was refused with it, is nowhere: it has no id to be opened by.
@@ -699,4 +740,63 @@ fn a_world_s_text_that_was_refused_is_named() {
     std::fs::create_dir(&at).expect("in the way");
     desk.host.closing();
     assert_eq!(desk.host.last.words(), " \u{b7} not kept: the World's editor");
+}
+
+/// So are its desktop and what one of its apps holds, however often the close asks after them, and both are written once the
+/// disk takes them.
+#[test]
+fn a_world_s_desktop_and_an_app_s_state_that_were_refused_are_owed_still() {
+    use neue_core::json::Element;
+    use neue_core::world::apps::app_manifest::AppManifest;
+    use neue_core::world::apps::ui_node::PRESS;
+    use neue_core::world::desk::app_ref::AppRef;
+    use neue_pages::world::Worlds;
+    const COUNTER: &str = "function init() { return { n: 0 }; }
+function view(s) { return ui.button({ id: 'add', label: String(s.n) }); }
+function on(s, e) { s.n = s.n + 1; return s; }";
+    let mut desk = Desk::new();
+    let world = desk.host.app.with(|w: &mut Worlds, app| {
+        w.create(app, "Lamps", None, "user");
+        let own = AppManifest { name: "Counter".into(), kind: "tracker".into(), ..AppManifest::new("counter") };
+        w.make_app(app, &own, COUNTER).expect("begun");
+        w.open.as_ref().expect("a world").id.clone()
+    });
+    let until = |desk: &mut Desk, ok: fn(&Worlds) -> bool| {
+        let end = Instant::now() + Duration::from_mins(1);
+        while !desk.host.app.with(|w: &mut Worlds, app| {
+            w.hear(app);
+            ok(w)
+        }) {
+            assert!(Instant::now() < end, "the app answers");
+            std::thread::sleep(Duration::from_millis(3));
+        }
+    };
+    until(&mut desk, |w| w.apps.made.is_some());
+    desk.host.app.with(|w: &mut Worlds, app| {
+        w.desk.open(&AppRef::Made("counter".into()));
+        w.app_host(app, "counter");
+    });
+    until(&mut desk, |w| w.apps.live("counter").is_some_and(|host| host.tree.is_some()));
+    let files = ["desk.json", "apps/counter/state.json"].map(|at| format!("world/{world}/{at}"));
+    let files = files.map(|at| desk.root.file_path(&at).expect("its path"));
+    for at in &files {
+        let _ = std::fs::remove_file(at);
+        std::fs::create_dir_all(at).expect("in the way");
+    }
+    desk.host.app.with(|w: &mut Worlds, app| {
+        w.desk.open(&AppRef::parse("terminal").expect("an app"));
+        w.send_app(app, "counter", ("add", PRESS, Element::literal("true")), "user");
+    });
+    until(&mut desk, |w| w.apps.live("counter").is_some_and(|host| host.answered == 1 && host.idle()));
+    for _ in 0..2 {
+        desk.host.closing();
+        assert_eq!(desk.host.last.words(), " \u{b7} not kept: the World's editor");
+    }
+    for at in &files {
+        std::fs::remove_dir(at).expect("out of the way");
+    }
+    desk.host.closing();
+    assert_eq!(desk.host.last.words(), "");
+    let text = files.map(|at| std::fs::read_to_string(at).expect("written"));
+    assert!(text[0].contains("counter") && text[1].contains("\"n\":1"), "{text:?}");
 }

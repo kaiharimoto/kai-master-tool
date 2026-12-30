@@ -7,18 +7,21 @@
 #
 #   from  today  the app released today, unchanged
 #         mended this branch's own build, which must not let Android ask which app is to open the update
-#         always the same, on a device where today's app was once chosen "Always" for opening one
+#         always the same, on a device where 1.5.7, the last that had Android ask, was once chosen "Always" for opening one
 #         today-unsaved, mended-unsaved
 #               those two, with Auto save off and three things half done as the update is pressed: a deck renamed, a web's
 #               note and a message to Ai written on (B1092, B790). The first is 1.5.12 and must lose the deck's name,
 #               or the walk proves nothing; this branch's must keep all three
+#         released-unsaved
+#               the same from the app released today: up to 1.5.13 it has not the mend, and must lose the deck's new name and
+#               nothing older; from 1.5.14 it must keep all three
 set -uo pipefail
 ANDROID_SERIAL=$("$(dirname "$0")/emulator-only.sh") || exit 2
 export ANDROID_SERIAL
 DIR="$1"; VERSION="$2"; FROM="${3%-unsaved}"; [ "$FROM" = "$3" ] && UNSAVED= || UNSAVED=yes; [ "$FROM" = mended ] && FIRST=1-old.apk || FIRST=today.apk; HERE="$(cd "$(dirname "$0")" && pwd)"; APP=com.kaiharimoto.mastertool
 DB=/data/data/$APP/databases/kai_master_tool.db; SAID="$DIR/said-update.txt"; SHOTS="$DIR/update"; mkdir -p "$SHOTS"
 say() { echo "$*" | tee -a "$SAID"; }
-sql() { adb shell "sqlite3 $DB \"$1\"" 2>&1 | tr -d '\r'; }
+sql() { adb shell "sqlite3 -cmd '.timeout 10000' $DB \"$1\"" 2>&1 | tr -d '\r'; } # The app may be writing as it asks.
 code() { adb shell dumpsys package $APP | tr -d '\r' | grep -m1 -oE 'versionCode=[0-9]+'; }
 shot() { adb exec-out screencap -p > "$SHOTS/$1.png"; }
 fail() { say "FAILED: $1"; shot failed; adb shell cat /sdcard/ui.xml > "$SHOTS/failed.xml"; adb logcat -d | tail -400 > "$SHOTS/logcat.txt"; exit 1; }
@@ -70,8 +73,10 @@ cat "$W/leaf.pem" "$W/leaf.key" > "$W/both.pem"
 python3 "$HERE/update-server.py" "$DIR/2-rotated.apk" "$VERSION" "$W/both.pem" > "$DIR/server.txt" 2>&1 &
 sleep 2; adb reverse tcp:443 tcp:8443 > /dev/null && kill -0 $! || fail "GitHub's stand-in did not start: $(tail -1 "$DIR/server.txt")"
 HASH="$(openssl x509 -subject_hash_old -noout -in "$W/ca.pem")"
+# Its pictures are kept in public, so the app is to have no real card on them: where the cards come from nobody answers.
+SHUT="$(printf '127.0.0.2 %s\\n' db.ygoprodeck.com images.ygoprodeck.com ygoprodeck.com yugipedia.com ms.yugipedia.com)"
 adb push "$W/ca.pem" /data/local/tmp/$HASH.0 > /dev/null
-adb shell "printf '127.0.0.1 localhost\n127.0.0.1 github.com\n127.0.0.1 api.github.com\n' > /data/local/tmp/hosts
+adb shell "printf '127.0.0.1 localhost\n127.0.0.1 github.com\n127.0.0.1 api.github.com\n$SHUT' > /data/local/tmp/hosts
   mkdir -p /data/local/tmp/certs && cp /system/etc/security/cacerts/* /data/local/tmp/certs/ && cp /data/local/tmp/$HASH.0 /data/local/tmp/certs/
   mount -t tmpfs tmpfs /system/etc/security/cacerts && cp /data/local/tmp/certs/* /system/etc/security/cacerts/
   chown root:root /system/etc/security/cacerts/* && chmod 644 /system/etc/security/cacerts/* /data/local/tmp/hosts
@@ -97,7 +102,8 @@ if [ -n "$UNSAVED" ]; then
   sql "insert or replace into preferenceEntity(prefKey, prefValue) values ('neue.webs', '{\\\"webs\\\":[{\\\"id\\\":\\\"lamps\\\",\\\"name\\\":\\\"Lamps\\\",\\\"notes\\\":\\\"Room of lamps\\\"}]}')"
 fi
 OWNER="$(adb shell stat -c %u:%g /data/data/$APP | tr -d '\r')"; adb shell "chown -R $OWNER /data/data/$APP/databases; restorecon -R /data/data/$APP/databases"
-say "The app it begins with: $(code)"
+BEGAN="$(code)"; BEGAN="${BEGAN#versionCode=}"
+say "The app it begins with: versionCode=$BEGAN"
 adb shell monkey -p $APP -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1
 asks() { look; adb shell cat /sdcard/ui.xml | grep -q 'android:id/resolver_list\|android:id/button_once'; }
 handed() { # the file has come and something of Android's is on the screen over the app
@@ -113,6 +119,10 @@ if [ "$FROM" = always ]; then
   tap 'Neue Master Tool' "0-neue-chosen"; tap 'android:id/button_always' "0-always"; sleep 5
   adb shell am force-stop $APP; adb install -r "$DIR/1-old.apk" | grep -q Success || fail "this branch's build would not install"
   say "This branch's build over it: $(code)"
+  # The old app had handed its file on before "Always" was pressed, and on Android 13 the installer's question stood over the new one as
+  # it opened, whose Update was then pressed for the app's (run 52367008552): it is put away, as a person who had said no would find it.
+  for installer in com.google.android.packageinstaller com.android.packageinstaller; do adb shell am force-stop $installer; done
+  adb shell input keyevent KEYCODE_HOME; sleep 2
   adb shell monkey -p $APP -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1
 fi
 keys() { adb shell input keycombination KEYCODE_CTRL_LEFT "$1"; sleep 3; }
@@ -182,13 +192,14 @@ if [ -n "$UNSAVED" ]; then
   is "the half message on the disk" "$(half | grep -o 'Half a question' | head -1)" "Half a question"
   is "the half message in Ai's box" "$BOX" "Half a question"
   say "   what the screen says then: $(adb shell cat /sdcard/ui.xml | grep -oE 'text="[^"]+"' | sed 's/^text="//; s/"$//' | paste -sd'|' | cut -c1-400)"
-  if [ "$FROM" = today ]; then
-    # The version it begins with is one known to lose the deck's name. Where it does not, this walk does not show what it is for,
+  if [ "$FROM" != mended ] && [ "$BEGAN" -lt 110514 ]; then
+    # The version it begins with is one known to lose the deck's name: the mend came with 1.5.14. Where it does not, this walk does not show what it is for,
     # and the other one's yes is worth nothing.
     [ -n "$DECK" ] || fail "the version before the mend kept the deck's name too, so the two prove nothing"
     [ "$(deck)" = "Rehearsal deck $CARDS" ] || fail "more than the new name is gone: $(deck)"
+    say "   as is known of this version: the deck stands as it was last saved"
   else
-    [ -z "$lost" ] || fail "this branch's app lost what was half done: ${lost%, }"
+    [ -z "$lost" ] || fail "an app that has the mend lost what was half done: ${lost%, }"
   fi
   exit 0
 fi

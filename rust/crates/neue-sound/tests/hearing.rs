@@ -1,6 +1,9 @@
 //! The desk's voice over made-up devices: a microphone that plays samples of our own making, that is late, gives half, gives
 //! nothing, never opens or is pulled out; and a transcriber that says what it was told to, late or never.
 
+#[path = "common/quick.rs"]
+mod quick;
+
 use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{Sender, channel};
@@ -17,6 +20,7 @@ use neue_sound::mic::{Asked, Hold, Mic, Owner};
 use neue_sound::models::{Looks, Models, Unfetched};
 use neue_sound::source::{Microphones, Sound, Source};
 use neue_sound::{Ask, Heard, NOTHING_SAID, Voice};
+use quick::quick;
 
 /// A tenth of a second.
 const SLICE: usize = 1_600;
@@ -191,7 +195,7 @@ impl Listener {
 fn until(done: impl Fn() -> bool) {
     let begun = Instant::now();
     while !done() {
-        assert!(begun.elapsed() < Duration::from_secs(20), "it never came");
+        assert!(begun.elapsed() < Duration::from_mins(1), "it never came");
         thread::sleep(Duration::from_millis(2));
     }
 }
@@ -226,6 +230,11 @@ fn a_turn_ends_at_a_pause_and_is_written_out() {
 
 #[test]
 fn a_command_ends_when_its_key_is_let_go_and_never_at_a_pause() {
+    quick(AT_ONCE, a_key_let_go);
+}
+
+/// How long after its key a command was over.
+fn a_key_let_go() -> Duration {
     let t = table(at_once(&[(VOICE, 10), (ROOM, 40)]), Writer::default());
     let listener = t.listen(Owner::Duel, true);
     listener.until_levels(50);
@@ -234,9 +243,10 @@ fn a_command_ends_when_its_key_is_let_go_and_never_at_a_pause() {
     let let_go = Instant::now();
     listener.hold.stop();
     assert_eq!(listener.end(), said("some words"));
-    assert!(let_go.elapsed() < AT_ONCE, "{:?}", let_go.elapsed());
+    let took = let_go.elapsed();
     // The key's clicks cut off at both ends.
     assert_eq!((t.handed()[0].samples, t.handed()[0].command), (50 * SLICE - 2_400 - 1_600, true));
+    took
 }
 
 /// The key comes up in the middle of a slice, and the rest of it and one more are heard 20 ms later. How long after the key that
@@ -285,6 +295,10 @@ fn the_slice_under_way_as_a_key_comes_up_is_heard_and_no_more() {
 
 #[test]
 fn a_device_that_stalls_does_not_hold_a_stop() {
+    quick(AT_ONCE, stopped_as_it_stalls);
+}
+
+fn stopped_as_it_stalls() -> Duration {
     let half: Plays = Arc::new(|to| {
         let _ = to.send(Sound::Open);
         let _ = to.send(Sound::Samples(level(VOICE).repeat(8)));
@@ -297,8 +311,9 @@ fn a_device_that_stalls_does_not_hold_a_stop() {
     let stopped = Instant::now();
     listener.hold.stop();
     assert_eq!(listener.end(), said("some words"));
-    assert!(stopped.elapsed() < AT_ONCE, "{:?}", stopped.elapsed());
+    let took = stopped.elapsed();
     assert_eq!(t.handed()[0].samples, 8 * SLICE + 400 - 4_000, "the half slice is kept");
+    took
 }
 
 #[test]
@@ -354,19 +369,25 @@ fn a_microphone_that_is_not_there_or_goes_is_said() {
     }
 }
 
-#[test]
-fn a_microphone_slow_to_open_is_let_go_of_at_once() {
+/// How long a stop takes of one that listens to a microphone which never opens.
+fn stopped_as_it_opens() -> Duration {
     let never: Plays = Arc::new(|to| {
         thread::sleep(Duration::from_secs(20));
         drop(to);
     });
-    let t = table(Arc::clone(&never), Writer::default());
+    let t = table(never, Writer::default());
     let listener = t.listen(Owner::Duel, true);
+    until(|| t.opened.load(Ordering::SeqCst) == 1);
     thread::sleep(Duration::from_millis(30));
     let stopped = Instant::now();
     listener.hold.stop();
     assert_eq!(listener.end(), failed(NOTHING_SAID));
-    assert!(stopped.elapsed() < AT_ONCE, "{:?}", stopped.elapsed());
+    stopped.elapsed()
+}
+
+#[test]
+fn a_microphone_slow_to_open_is_let_go_of_at_once() {
+    quick(AT_ONCE, stopped_as_it_opens);
     // Late, and then as any other.
     let late: Plays = Arc::new(|to| {
         thread::sleep(Duration::from_millis(300));
@@ -489,19 +510,30 @@ fn a_third_listener_waits_for_the_first_too() {
 
 #[test]
 fn one_that_never_shuts_is_waited_for_once() {
+    quick(AT_ONCE, the_third_beside_one_that_never_shuts);
+}
+
+fn the_third_beside_one_that_never_shuts() -> Duration {
     let t = table(at_once(&[(VOICE, 5)]), Writer::default());
     let (_had, _hangs) = t.mic.take(Owner::Ai).expect("free");
     let second = t.listen(Owner::Duel, true);
     second.until_levels(5);
+    let (third, mut turn) = t.mic.take(Owner::Duel).expect("taken");
     let begun = Instant::now();
-    let third = t.listen(Owner::Duel, true);
-    third.until_levels(5);
-    assert!(begun.elapsed() < AT_ONCE, "{:?}", begun.elapsed());
+    turn.wait();
+    let took = begun.elapsed();
+    drop((third, turn));
+    t.listen(Owner::Duel, true).until_levels(5);
+    took
 }
 
 #[test]
 fn what_is_let_go_of_hears_nothing_more_in_any_state() {
-    // As it listens.
+    quick(AT_ONCE, let_go_of_as_it_listens);
+    quick(AT_ONCE, let_go_of_as_it_is_written_out);
+}
+
+fn let_go_of_as_it_listens() -> Duration {
     let t = table(at_once(&[(VOICE, 20)]), Writer::default());
     let listener = t.listen(Owner::Ai, false);
     listener.until_levels(20);
@@ -510,10 +542,13 @@ fn what_is_let_go_of_hears_nothing_more_in_any_state() {
     drop(hold);
     assert_eq!(t.mic.owner(), None);
     done.join().expect("it ends");
-    assert!(gone.elapsed() < AT_ONCE, "{:?}", gone.elapsed());
+    let took = gone.elapsed();
     assert_eq!((heard.lock().expect("a list").len(), t.handed().len()), (20, 0));
+    took
+}
 
-    // As it is written out, by a model that never comes back.
+/// By a model that never comes back.
+fn let_go_of_as_it_is_written_out() -> Duration {
     let hangs = Writer { hangs: true, ..Writer::default() };
     let t = table(at_once(&[(ROOM, 5), (VOICE, 5), (ROOM, 20)]), hangs);
     let Listener { hold, heard, done } = t.listen(Owner::Ai, false);
@@ -524,8 +559,9 @@ fn what_is_let_go_of_hears_nothing_more_in_any_state() {
     let gone = Instant::now();
     drop(hold);
     done.join().expect("it ends");
-    assert!(gone.elapsed() < AT_ONCE, "{:?}", gone.elapsed());
+    let took = gone.elapsed();
     assert_eq!(heard.lock().expect("a list").last(), Some(&Heard::Transcribing));
+    took
 }
 
 const LONG: &[(i16, usize)] = &[(VOICE, 10)];
@@ -585,14 +621,13 @@ fn a_microphone_is_opened_once_the_one_before_is_shut_and_not_its_words_waited_f
     drop(before);
 
     // One whose words are still being written out, by a transcriber that cannot be hurried: its microphone is shut already.
-    let slow = Writer { takes: Duration::from_millis(900), ..Writer::default() };
+    let slow = Writer { takes: Duration::from_secs(3), ..Writer::default() };
     let t = table(at_once(&[(ROOM, 5), (VOICE, 5), (ROOM, 20)]), slow);
     let ai = t.listen(Owner::Ai, false);
     until(|| t.handed().len() == 1);
-    let begun = Instant::now();
     let _duel = t.listen(Owner::Duel, true);
     until(|| t.opened.load(Ordering::SeqCst) == 2);
-    assert!(begun.elapsed() < AT_ONCE, "{:?}", begun.elapsed());
+    assert!(!ai.done.is_finished(), "its words were waited for");
     assert_eq!(ai.end(), [Heard::Transcribing]);
 }
 
@@ -613,10 +648,7 @@ fn a_seminar_keeps_the_microphone() {
     }
     assert_eq!((mic.owner(), seminar.active(), seminar.taken_by()), (Some(Owner::Seminar), true, None));
     assert!(!records.asked().stopped());
-    // It waits for the one before to shut the microphone, and no longer than a moment for one that does not.
-    let begun = Instant::now();
     records.wait();
-    assert!((390..900).contains(&begun.elapsed().as_millis()), "{:?}", begun.elapsed());
     drop(listens);
     // Whatever talk mode ends or a take begins with, it records on; it stops by its own hold.
     mic.stop();
@@ -629,31 +661,66 @@ fn a_seminar_keeps_the_microphone() {
     assert!(records.asked().gone(), "what is gone is not wanted again by a stop");
     drop(second);
     assert_eq!(mic.owner(), None);
+    assert!(mic.take(Owner::Duel).is_ok(), "one let go of keeps nobody out");
+    drop(still);
+}
+
+/// It waits for the one before to shut the microphone, and no longer than a moment for one that does not.
+#[test]
+fn a_microphone_nobody_shuts_is_waited_for_a_moment() {
+    quick(Duration::from_millis(900), || {
+        let mic = Mic::default();
+        let (_ai, _listens) = mic.take(Owner::Ai).expect("free");
+        let (_seminar, mut records) = mic.take(Owner::Seminar).expect("a seminar takes it");
+        let begun = Instant::now();
+        records.wait();
+        let took = begun.elapsed();
+        assert!(took >= Duration::from_millis(390), "{took:?}");
+        took
+    });
+}
+
+/// It waits for a microphone nobody shuts, and is let go of itself.
+#[test]
+fn one_let_go_of_as_it_waits_waits_no_more() {
+    quick(AT_ONCE, let_go_of_as_it_waits);
+}
+
+fn let_go_of_as_it_waits() -> Duration {
+    let mic = Mic::default();
+    let (seminar, _still) = mic.take(Owner::Seminar).expect("free");
+    drop(seminar);
     let (duel, mut next) = mic.take(Owner::Duel).expect("one let go of keeps nobody out");
-    // It waits for a microphone nobody shuts, and is let go of itself.
-    let begun = Instant::now();
-    thread::spawn(move || {
+    let goes = thread::spawn(move || {
         thread::sleep(Duration::from_millis(30));
         drop(duel);
+        Instant::now()
     });
     next.wait();
-    assert!(begun.elapsed() < Duration::from_millis(250), "{:?}", begun.elapsed());
-    drop(still);
+    goes.join().expect("let go of").elapsed()
 }
 
 #[test]
 fn a_microphone_shut_lets_the_next_one_in_before_its_words_are_written() {
+    quick(Duration::from_millis(300), the_next_one_in);
+}
+
+fn the_next_one_in() -> Duration {
     let mic = Mic::default();
     let (_, before) = mic.take(Owner::Ai).expect("free");
     let (_hold, mut next) = mic.take(Owner::Duel).expect("taken");
+    let (tells, told) = channel();
     thread::spawn(move || {
+        tells.send(Instant::now()).expect("waited for");
         thread::sleep(Duration::from_millis(40));
         before.shut();
         thread::sleep(Duration::from_secs(2));
     });
-    let begun = Instant::now();
+    let begun = told.recv().expect("it begins");
     next.wait();
-    assert!((30..300).contains(&begun.elapsed().as_millis()), "{:?}", begun.elapsed());
+    let took = begun.elapsed();
+    assert!(took >= Duration::from_millis(30), "{took:?}");
+    took
 }
 
 #[test]

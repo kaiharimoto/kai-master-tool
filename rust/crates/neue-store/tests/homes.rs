@@ -8,7 +8,7 @@ mod old_data;
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use neue_core::json;
 use neue_core::model::deck::Deck;
@@ -653,6 +653,38 @@ fn every_store() -> Vec<(String, String)> {
     out
 }
 
+/// B1375: a folder taken over is rid of what Kotlin left half written in it, but not of words that lie nowhere else, nor in the copy
+/// that was kept of it.
+#[test]
+fn what_kotlin_left_half_written_long_ago_goes_once_the_folder_is_kept() {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    let folder = dir.path();
+    home(folder, schema::VERSION);
+    let halves = ["ai/decks/.here.md.tmp", "ai/decks/.sent.md.0a1b2c3d.ahead.tmp", "ai/guides/.guide-12.tmp"];
+    put(folder, "ai/decks/here.md", b"here");
+    for path in halves.iter().chain(&["ai/decks/.gone.md.tmp"]) {
+        put(folder, path, b"words");
+        let half = fs::File::options().write(true).open(folder.join(path)).expect("open");
+        half.set_modified(SystemTime::now() - Duration::from_hours(48)).expect("its time");
+    }
+    let root = DataRoot::open_taken_at(folder).expect("a folder taken over");
+    let Began::Kept(kept) = start::begin(&root, "2.0.0").expect("begun") else { panic!("the first start") };
+    assert_eq!(kept.recovered, 1);
+    assert_eq!(start::clear_halves(&root), 3);
+    assert!(halves.iter().all(|half| !folder.join(half).exists()));
+    assert_eq!(fs::read(folder.join("ai/decks/here.md")).expect("there"), b"here");
+    assert_eq!(fs::read(folder.join("ai/decks/.gone.md.tmp")).expect("there"), b"words", "the only words there are");
+    let copy = walked(&folder.join("backups"));
+    assert!(copy.iter().any(|path| path.ends_with(".here.md.tmp")), "{copy:?}");
+    assert_eq!(start::clear_halves(&root), 0);
+}
+
+/// Every file below `folder`.
+fn walked(folder: &Path) -> Vec<PathBuf> {
+    let entries = fs::read_dir(folder).expect("listed").map(|entry| entry.expect("listed").path());
+    entries.flat_map(|path| if path.is_dir() { walked(&path) } else { vec![path] }).collect()
+}
+
 /// B1082: on Windows the Kotlin app deleted a file before it gave the new one its name, so what a person wrote last can lie beside
 /// where it should be, under a name nothing reads.
 #[test]
@@ -660,7 +692,7 @@ fn what_was_cut_off_in_its_saving_is_copied_to_where_the_person_can_look() {
     let dir = tempfile::tempdir().expect("a scratch folder");
     let folder = dir.path();
     home(folder, schema::VERSION);
-    let all: [(&str, &[u8]); 13] = [
+    let all: [(&str, &[u8]); 14] = [
         ("ai/decks/.gone.md.tmp", b"the newest"),
         ("duel/current.json.tmp", b"the newest"),
         ("lab/trials/t/.trial.json.tmp", b"the newest"),
@@ -669,6 +701,7 @@ fn what_was_cut_off_in_its_saving_is_copied_to_where_the_person_can_look() {
         ("ai/decks/.here.md.tmp", b"ha"),
         // Of nothing, of no file's name, the machine's own, and what is never copied.
         ("ai/decks/.empty.md.tmp", b""),
+        ("ai/decks/.sent.md.ahead.tmp", b"what a sync was about to put there"),
         ("present/pending-123.tmp", b"made up"),
         ("banlists/tcg.json.tmp", b"made up"),
         ("secrets/.credentials.json.tmp", b"planted"),
@@ -762,6 +795,7 @@ fn every_store_is_kept_and_put_back_or_left_out_on_purpose() {
         "logs/neue.log",
         "lounge/members.json",
         "neue.lock",
+        "neue.open",
         "operator/alive.json",
         "operator/quit",
         "operator/update.log",

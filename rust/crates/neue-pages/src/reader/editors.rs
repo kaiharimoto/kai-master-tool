@@ -20,12 +20,13 @@ use skia_safe::textlayout::TextAlign;
 use super::editing::{self, Draft, Edit, free};
 use super::exports::{self, Doing, Exports};
 use super::shelf::{self, Books};
+use crate::brought::{self, For};
 use crate::desk::Input;
 use crate::menus::Ask;
 use crate::parts::{self, Writing, Wrote};
 use crate::shell::{After, App, Dialog, Field};
 
-pub(super) const DESK_UPDATES: &str = "Your desk is updating this guide. Pause the campaign or edit on the desk.";
+const DESK_UPDATES: &str = "Your desk is updating this guide. Pause the campaign or edit on the desk.";
 const CANCEL: &str = "editor:cancel";
 const SAVE: &str = "editor:save";
 const FIELD: &str = "editor:field:";
@@ -945,7 +946,7 @@ impl Dialog for HomeEditor {
                 self.design.enabled = name == "home:custom";
                 self.feedback = None;
             }
-            "home:import" => app.asked.push(Ask::ChooseArt),
+            "home:import" => brought::ask(app, For::Dialog, Ask::ChooseArt),
             "home:detach" => (self.design.asset_id, self.pack) = (String::new(), None),
             "home:defaults" => (self.picks, self.writing) = (String::new(), None),
             "home:copy-pack" => {

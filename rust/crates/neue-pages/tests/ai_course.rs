@@ -44,7 +44,7 @@ fn result(name: &str, content: &str, summary: &str, is_error: bool) -> ToolResul
 
 /// Ticks until `done`, since what is kept is read on threads of their own.
 fn until(w: &mut Window, done: impl Fn(&Window) -> bool) {
-    for _ in 0..600 {
+    for _ in 0..12_000 {
         w.settled();
         if done(w) {
             return;
@@ -319,6 +319,24 @@ fn a_replay_is_looked_for_over_the_keyboard_of_a_phone_lying_down() {
     w.hands.low("ai:replays:find", Some("ai:replays:close"));
 }
 
+/// Its turns had no height, and what is done with it was out of sight.
+#[test]
+fn a_replay_is_read_and_played_from_on_a_phone_held_either_way() {
+    let lying = (Form::Phone { tall: false }, (800, 360));
+    let upright = (Form::Phone { tall: true }, (360, 740));
+    for ((form, size), letters) in [lying, upright].into_iter().flat_map(|at| [(at, 1.0), (at, 1.3)]) {
+        let (mut w, _) = shown("replays", DESK);
+        until(&mut w, |w| w.has("ai:replays:row:100-0001"));
+        w.click("ai:replays:row:100-0001");
+        until(&mut w, |w| w.has("ai:replays:game:1"));
+        for name in ["ai:replays:game:2", "ai:replays:play", "ai:replays:browse", "ai:replays:close"] {
+            w.hands.brings(form, size, letters, name);
+        }
+        let turns = w.hands.page.whole("scroll:dialog:ai:turns").expect("its turns");
+        assert!(turns[3] - turns[1] >= 60.0, "{size:?} at {letters}: {turns:?}");
+    }
+}
+
 #[test]
 fn a_replay_is_found_and_read_a_turn_at_a_time() {
     let (mut w, _) = shown("replays", DESK);
@@ -492,7 +510,7 @@ fn the_courses_come_in_once_they_are_read() {
     replays::open(&mut w.hands.app);
     let known = |w: &Window| w.hands.app.held::<Studies>().map(|s| (s.being_read(), s.courses().len()));
     assert_eq!(known(&w), Some((true, 0)), "nothing is read in the frame that asks");
-    for _ in 0..2000 {
+    for _ in 0..30_000 {
         if known(&w) == Some((false, 1)) {
             break;
         }

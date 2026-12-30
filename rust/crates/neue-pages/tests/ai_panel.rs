@@ -117,9 +117,6 @@ fn stop_during_a_summary_gives_the_queue_back_and_starts_nothing() {
     let (mut w, made) = open(DESK);
     show(&mut w, long(6));
     w.click("ai:context");
-    if w.has("ai:context:whole") {
-        w.click("ai:context:whole");
-    }
     w.click("ai:context:compact");
     assert_eq!(made.0.borrow().begun.last().map(|b| b.work.clone()), Some(Work::Summary(None)));
     assert!(ai(&w).running(), "summarising");
@@ -183,10 +180,17 @@ fn a_connection_that_reads_the_queue_late_says_so_and_a_message_waiting_is_chang
     assert!(w.says("Queued \u{b7} sent when it finishes"));
     w.click("ai:remove:1");
     assert_eq!(queued(&w), ["two"]);
+    // Nor is it given back once the app was ended at this moment; the one that waits is.
+    let kept = |w: &Window| {
+        let read = w.hands.app.folder.as_ref().expect("a folder").read("ai/run/unsent.json");
+        read.map(|bytes| String::from_utf8(bytes).expect("words")).unwrap_or_default()
+    };
+    assert!(kept(&w).contains("\"two\"") && !kept(&w).contains("\"one\""), "{}", kept(&w));
     w.click("ai:box");
     w.typed("and");
     w.click("ai:edit:2");
     assert_eq!((queued(&w).len(), draft(&w).as_str()), (0, "and\ntwo"));
+    assert!(kept(&w).contains("and\\ntwo") && !kept(&w).contains("\"two\""), "{}", kept(&w));
 }
 
 fn asks(what: Asked) -> Told {
@@ -598,10 +602,7 @@ fn past_conversations_are_found_read_opened_and_deleted() {
     let row = called(&w, "ai:directory:row:").len();
     assert_eq!(row, 2);
     w.typed("lanterns");
-    for _ in 0..50 {
-        w.settled();
-        std::thread::sleep(std::time::Duration::from_millis(5));
-    }
+    w.until("one alone is listed", |w| w.has("ai:directory:row:0") && !w.has("ai:directory:row:1"));
     w.key("enter");
     found(&mut w, "Open conversation");
     w.click("ai:directory:delete");
@@ -614,6 +615,49 @@ fn past_conversations_are_found_read_opened_and_deleted() {
     assert!(ai(&w).session().is_none(), "the one on screen was it");
     w.key("escape");
     assert!(w.has("ai:box"), "Esc goes back to the conversation");
+}
+
+/// B1295: what is opened is the conversation as it is by then: carried on as it was when the reading began, its next save wrote over
+/// the answer that came meanwhile.
+#[test]
+fn a_conversation_read_behind_more_is_opened_as_it_is_by_then() {
+    let (mut w, made) = open((Form::Desk, (1920, 1600), 1.0));
+    let read = |w: &mut Window, title: &str| {
+        w.click("ai:more");
+        found(w, title);
+        w.typed(title);
+        w.until("it alone is listed", |w| w.has("ai:directory:row:0") && !w.has("ai:directory:row:1"));
+        w.key("down");
+        w.key("enter");
+        found(w, "Open conversation");
+    };
+    // The one on screen, whose answer comes while it is read.
+    send(&mut w, "How many heron lanterns?");
+    read(&mut w, "How many heron lanterns?");
+    let ended = grown(&made, vec![ChatTurn::assistant("Three of them.", 0)]);
+    tell(&mut w, &made, [session(ended), OVER]);
+    assert!(w.says("Three of them."), "it is read as it goes on: {:?}", w.said());
+    w.click("ai:directory:open");
+    send(&mut w, "And kettles?");
+    let turns = |made: &Made| {
+        let begun = &made.0.borrow().begun;
+        begun.last().expect("begun").session.turns.iter().map(ChatTurn::text).collect::<Vec<_>>()
+    };
+    assert_eq!(turns(&made), ["How many heron lanterns?", "Three of them.", "And kettles?"]);
+    tell(&mut w, &made, [OVER]);
+    // Another's, whose file says more by then: a scheduled run's report, or what another device wrote.
+    kept(&w, "b", "Paper boats", "How many boats?");
+    read(&mut w, "Paper boats");
+    kept(&w, "b", "Paper boats", "How many boats, all told?");
+    w.click("ai:directory:open");
+    assert!(w.says("How many boats, all told?"), "{:?}", w.said());
+    // Gone meanwhile, it is said so, and the one on screen stays behind the rows.
+    kept(&w, "c", "Paper kites", "How many kites?");
+    read(&mut w, "Paper kites");
+    w.hands.app.folder.as_ref().expect("a folder").remove_file("ai/sessions/c.json").expect("gone");
+    w.click("ai:directory:open");
+    assert!(w.says("This conversation is no longer available.") && w.has("ai:directory:find"), "{:?}", w.said());
+    assert_eq!(ai(&w).session().map(|s| s.id.as_str()), Some("b"));
 }
 
 #[test]
@@ -680,9 +724,6 @@ fn old_tool_results_are_cleared_and_the_conversation_kept() {
     s.context = 9_000;
     show(&mut w, s);
     w.click("ai:context");
-    if w.has("ai:context:whole") {
-        w.click("ai:context:whole");
-    }
     assert!(w.says("9.0k") && w.says("Compact now"));
     w.click("ai:context:clear");
     assert_eq!(w.why_not("ai:context:clear").as_deref(), Some("No tool results to clear"));
@@ -803,21 +844,6 @@ fn it_is_writing_once_there_are_words_and_the_last_problem_is_over_once_it_is_as
     assert!(w.mentions("  writing") && !w.mentions("thinking"), "{:?}", w.said());
 }
 
-/// A line that dropped leaves the question in the conversation: it is asked again from there, not typed again and not said twice.
-#[test]
-fn what_a_dropped_line_left_unanswered_is_asked_again_in_one_press() {
-    let (mut w, made) = open(DESK);
-    send(&mut w, "Is my deck legal?");
-    let over = |auth| Told::Over { problem: Some(Problem { message: "Dropped.".into(), auth }), out_of_steps: false };
-    tell(&mut w, &made, [over(false)]);
-    w.click("ai:again");
-    assert!(!w.says("Dropped.") && w.mentions("thinking"), "{:?}", w.said());
-    assert_eq!(w.said().iter().filter(|words| words.contains("Is my deck legal?")).count(), 1);
-    // A key that was refused is mended first.
-    tell(&mut w, &made, [over(true)]);
-    assert!(w.says("Dropped.") && !w.has("ai:again"));
-}
-
 #[test]
 fn turned_back_a_long_conversation_has_no_gap_at_its_top() {
     let (mut w, _) = open(DESK);
@@ -917,9 +943,6 @@ fn results_cleared_while_it_answers_are_the_run_s_to_clear() {
     show(&mut w, s);
     send(&mut w, "Go");
     w.click("ai:context");
-    if w.has("ai:context:whole") {
-        w.click("ai:context:whole");
-    }
     w.click("ai:context:clear");
     assert_eq!(made.0.borrow().cleared, [8]);
     let root = w.hands.app.folder.as_ref().expect("a folder");

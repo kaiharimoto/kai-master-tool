@@ -14,10 +14,8 @@ const SPACE: f32 = 54.0;
 pub struct GuideBar {
     /// No title, and neither Suggest nor Publish.
     pub compact: bool,
-    /// No Update either.
+    /// No Edit either.
     pub short: bool,
-    /// Edit, or Done while it is written in.
-    pub edit: bool,
     /// Which chapter of how many.
     pub count: bool,
     /// The way back from a reference.
@@ -52,9 +50,7 @@ pub fn guide_bar(width: f32, letters: f32, told: Told) -> GuideBar {
         short,
         count: !told.followed && width >= 350.0 && holds(106.0, 194.0 + mark),
         back: !short || holds(110.0, if told.authoring { 108.0 } else { 135.0 } + mark),
-        // On the narrowest there is room for one of the two: changing a line comes before having it all brought up to date.
-        edit: !short || told.authoring || holds(106.0 + round, 150.0 + mark + back),
-        update: !short,
+        update: !short || !told.authoring && holds(106.0 + round, 150.0 + mark + back),
         contents: !short || !told.authoring || holds(110.0 + round, 133.0 + mark + back),
     }
 }

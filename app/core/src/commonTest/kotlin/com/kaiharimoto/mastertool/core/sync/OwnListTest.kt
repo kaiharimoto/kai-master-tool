@@ -183,4 +183,13 @@ class OwnListTest {
         p.settle()
         assertEquals(mapOf<String, String?>("decks/a.json" to "a"), p.desk.decks())
     }
+
+    /** B1284: a list cut off after a very long name is told of like any other, and does not end the sync in its own pattern. */
+    @Test
+    fun aListCutOffAfterAVeryLongNameIsStillSaidToBeUnread() = runTest {
+        val p = pair("a")
+        p.store.files[p.phone.list] = """{"device":"d2phone","name":"${"a".repeat(300_000)}","items":{""".encodeToByteArray()
+        assertTrue("Could not read ${p.phone.list}" in assertFailsWith<SyncException> { p.desk.sync() }.message.orEmpty())
+        assertEquals(mapOf<String, String?>("decks/a.json" to "a"), p.desk.decks())
+    }
 }

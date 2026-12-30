@@ -335,7 +335,7 @@ impl Sheet<'_> {
             let chosen = (i == 0) == on;
             self.kit.chosen_word(word, chosen, chosen).pressing(Press::new(format!("{name}{i}")))
         };
-        let ways = Node::row(0, Bias::CENTER, ["On", "Off"].into_iter().enumerate().map(one).collect());
+        let ways = self.kit.across(0, ["On", "Off"].into_iter().enumerate().map(one).collect());
         ways.outside(vec![Modifier::Describes(called.into())])
     }
 

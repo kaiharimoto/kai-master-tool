@@ -237,7 +237,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "val standing: @Composable () -> Unit = {",
             "Label(\"box ${stat?.box ?: 0} of ${Drill.TOP_BOX}\", Modifier.width(80.dp), quiet = true)",
             "Label(stat?.let { \"${it.correct}/${it.seen}\" } ?: \"new\", Modifier.width(48.dp), quiet = true)",
-            "Words(Drill.dueWords(stat, now), Modifier.width(110.dp), quiet = Drill.dueAt(stat) > now, maxLines = 1)",
+            "Words(Drill.dueWords(stat, now), Modifier.width(110.dp), quiet = !Drill.isDue(stat, now), maxLines = 1)",
             "Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {",
             "FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp), itemVerticalAlignment = Alignment.CenterVertically) { standing() }",
             "Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {",
@@ -338,7 +338,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
         &[
             "private val flushScope = Background.scope(\"Prep\")",
             "fun commit(next: PrepDoc, typing: Boolean = false) {",
-            "val last = pending ?: return",
+            "pending?.let { write(it) }",
             "val active: PrepEvent? get() = doc.activeEvent ?: doc.events.firstOrNull()",
             "commit(doc.put(event).let { if (activate) it.copy(active = event.id) else it }, typing)",
             "fun select(id: String) = commit(doc.copy(active = id))",

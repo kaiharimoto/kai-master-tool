@@ -14,10 +14,11 @@ use neue_core::ai::tool_tiers::{ALLOW, ASK, OFF};
 use neue_core::ai::usage::dollars;
 use neue_core::duel::effects::fx_asks;
 use neue_core::kotlin;
+use neue_core::kotlinx::{self, Config, Map};
 use neue_core::settings::settings_catalog::SettingsTopic;
 use neue_core::stored::generated::{AiConnection, RoutePrefs};
 use neue_kit::kit::{ActionStyle, Kit};
-use neue_kit::layout::{Bias, INFINITY, Modifier, Node};
+use neue_kit::layout::{INFINITY, Modifier, Node};
 use neue_kit::press::Press;
 
 use super::route;
@@ -69,6 +70,8 @@ struct Start {
     preset: &'static str,
     kind: &'static str,
     minutes: String,
+    /// The minutes kept for Overnight from its last start.
+    night: Option<i32>,
     dollars: String,
     effects: &'static str,
     cards: String,
@@ -98,20 +101,31 @@ fn under(app: &App) -> Under {
     (ai.connection().cloned(), ai.routes.clone(), ai.route_connections.0.clone())
 }
 
+/// `RemoteDesk.lastMinutes(ai)`'s, for Overnight: its minutes as it was last started, from the desk or the phone.
+fn kept_night(app: &App) -> Option<i32> {
+    let bytes = app.folder.as_ref()?.read("ai/run/start-minutes.json").ok()?;
+    let all: Map<String, i32> = kotlinx::decode(&String::from_utf8(bytes).ok()?, &Config::DEFAULT).ok()?;
+    all.0.into_iter().find(|(name, _)| name == OVERNIGHT).map(|(_, minutes)| minutes)
+}
+
 /// The dialog opened, on what Ai proposed where it did.
 pub fn open(app: &mut App, proposal: Option<Proposal>) {
     route::afresh(app);
     let proposed = proposal.is_some();
     let p = proposal.unwrap_or_default();
+    let preset = OFFERED.iter().copied().find(|id| *id == p.preset).unwrap_or(LOOK_ONLY);
     let seen = app.folder.as_ref().and_then(|root| root.read(&format!("ai/{}", routes::SEEN_PATH)).ok());
     let model = app.settings().ai.connection().map(|c| c.model.clone()).unwrap_or_default();
+    // The time the person gave their last night, which Overnight begins on again.
+    let night = kept_night(app);
     app.open_dialog(Start {
         proposed,
         brief: p.brief,
-        preset: OFFERED.iter().copied().find(|id| *id == p.preset).unwrap_or(LOOK_ONLY),
+        preset,
         kind: if p.dollars.is_some() && p.minutes.is_none() { DOLLARS } else { CLOCK },
-        minutes: p.minutes.unwrap_or(30).to_string(),
+        minutes: p.minutes.map_or_else(|| crew_form::chosen("", preset, preset, night), |m| m.to_string()),
         dollars: p.dollars.map_or_else(|| "2".to_string(), dollars::typed_sum),
+        night,
         effects: ASK,
         cards: String::new(),
         inside: false,
@@ -308,7 +322,7 @@ impl Start {
             let chosen = now == Some(i);
             kit.chosen_word(words, chosen, chosen).pressing(Press::new(format!("{of}{i}")))
         });
-        Node::row(0, Bias::CENTER, words.collect()).outside(vec![kit.flush_start()])
+        kit.across(0, words.collect()).outside(vec![kit.flush_start()])
     }
 
     /// A short field: what is typed, or what it is for.
@@ -339,9 +353,14 @@ impl Start {
         let why = read.why.as_ref().filter(|_| read.running).or(self.refused.as_ref()).or(read.profile.as_ref().err());
         let why = why.filter(|_| !kotlin::is_blank(&self.brief));
         holds.extend(why.map(|why| kit.words(why, false, false)));
-        let about = "At four fifths of it you are asked once whether to go on; at the end every agent writes its report and stops. \
-                     What a run used is never refunded: Undo takes back what it wrote, not what it spent.";
-        holds.push(kit.words(about, false, true));
+        let ends = if self.preset == OVERNIGHT {
+            "It goes on to the end of its minutes without asking you; then every agent writes its report and stops."
+        } else {
+            "At four fifths of it you are asked once whether to go on; at the end every agent writes its report and stops."
+        };
+        let about =
+            format!("{ends} What a run used is never refunded: Undo takes back what it wrote, not what it spent.");
+        holds.push(kit.words(&about, false, true));
         labelled(kit, "Budget", holds)
     }
 
@@ -584,6 +603,7 @@ impl Dialog for Start {
             _ => {
                 let at = |of: &str| name.strip_prefix(of).and_then(|at| at.parse::<usize>().ok());
                 if let Some(preset) = at(PRESET).and_then(|at| OFFERED.get(at)) {
+                    self.minutes = crew_form::chosen(&self.minutes, self.preset, preset, self.night);
                     self.preset = preset;
                 } else if let Some(kind) = at(KIND).and_then(|at| KINDS.get(at)) {
                     self.kind = kind;

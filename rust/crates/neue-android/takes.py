@@ -142,6 +142,10 @@ def looks(video, take, held):
     still = [v for n, v in enumerate(loud) if any(a + 0.4 <= n / 10 <= b - 0.5 for a, b in zip(off, on))]
     rest = sorted(v for n, v in enumerate(loud) if not any(a - 0.4 <= n / 10 <= b + 0.5 for a, b in zip(off, on)))
     middle = rest[len(rest) // 2] if rest else 0
+    if not any(loud):
+        # Android 16's emulator hears nothing at all, where 13 and 14 hear a hum of 9: the clicks of the last take say whether sound gets through.
+        held(True, "every sample of its sound is still, which is not judged here: this emulator's microphone may give nothing")
+        return
     held(middle > 0, f"there is something to hear: {middle} of 32767 in the middle of its tenths of a second")
     if off:
         held(bool(still) and max(still) * 4 <= middle, f"and where the microphone was off, {max(still, default='nothing was looked at')} at most")
@@ -204,11 +208,21 @@ class Takes(day.Day):
     def renders(self, name, take, looked=None):
         """The take made into a video by the phone, brought here and looked at."""
         phone = self.phone
-        since = phone.mark()
-        phone.tap("present:asked:0", 2)
-        phone.picture(f"{name}-renders")
-        if not phone.says("NeueTakes", r"video \d+ ended: [1-9]\d* pictures", since, 900):
-            raise Gone("the video did not end in a quarter of an hour")
+        for again in (False, True):
+            since = phone.mark()
+            phone.tap("present:asked:0", 2)
+            phone.picture(f"{name}-renders")
+            if not phone.says("NeueTakes", r"video \d+ ended: ", since, 900):
+                raise Gone("the video did not end in a quarter of an hour")
+            if phone.says("NeueTakes", r"video \d+ ended: [1-9]\d* pictures *$", since, 1):
+                break
+            with phone.lock:
+                why = next(words for tag, words in phone.said[since:] if tag == "NeueTakes" and " ended: " in words)
+            # Android's encoder gives up where a call to it takes seconds, as on an emulator busy after its start (run 51906512339).
+            if again:
+                raise Gone(f"no video, twice: {why}")
+            self.note(f"- {name}: no video at the first try, and it is asked for again: {why}")
+            phone.wait(20)
         phone.wait(3)
         phone.picture(f"{name}-rendered")
         letters = phone.shell(f"run-as {phone.pkg} sh -c 'base64 {STORE}/{name}/takes/*/*.mp4'", seconds=300)
@@ -346,6 +360,9 @@ class Takes(day.Day):
         phone.shell(f"am start -n {phone.activity} --ez neue.beats true")
         if not phone.stands("card:main:0", 60):
             raise Gone("the app did not open again")
+        phone.wait(3)
+        phone.shell("input keycombination KEYCODE_CTRL_LEFT KEYCODE_6")
+        phone.wait(5)
         self.presents("beats")
         self.records()
         phone.wait(66)

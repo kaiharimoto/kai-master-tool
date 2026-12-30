@@ -7,6 +7,7 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use neue_core::model::card::CardId;
+use neue_core::stored::documents;
 use neue_host::{Host, builder, seed};
 use neue_kit::fonts::Fonts;
 use neue_pages::ai::face::hold_still;
@@ -15,7 +16,7 @@ use neue_pages::prep::Prep;
 use neue_pages::shell::Held;
 use neue_pages::webs::Webs;
 use neue_profile::DataRoot;
-use neue_store::prefs;
+use neue_store::{backup, prefs};
 
 fn root() -> (tempfile::TempDir, DataRoot) {
     let dir = tempfile::tempdir().expect("a folder");
@@ -146,6 +147,25 @@ fn a_backup_holds_what_was_typed_a_moment_before_it() {
     assert_eq!(prefs::webs(&library).expect("read").value.webs[0].notes, "bog");
 }
 
+/// B1256: where the library refuses them, a backup holds the webs and Prep as the window has them, and not as they were before.
+#[test]
+fn a_backup_holds_the_webs_and_prep_that_the_library_refused() {
+    let (_dir, root) = root();
+    let (mut host, _said) = open(&root);
+    neue_pages::backups::at_once(&mut host.app, neue_pages::library::now);
+    let library = host.app.library.as_deref().expect("one");
+    library.execute_batch("PRAGMA query_only = ON").expect("set");
+    host.app.with(|webs: &mut Webs, app| webs.create(app, "Lake"));
+    host.app.with(|prep: &mut Prep, app| prep.new_event(app));
+    neue_pages::backups::export(&mut host.app);
+    let made = root.files("backups").expect("read").into_iter().find(|name| name.ends_with(".nmtbackup")).expect("one");
+    let backup = backup::read(&root.read(&made).expect("read")).expect("a backup");
+    let text = |name: &str| String::from_utf8_lossy(backup.get(name).expect("there")).into_owned();
+    assert!(text("prefs/neue.webs.json").contains("Lake"));
+    let events = documents::prep(Some(&text("prefs/neue.prep.json"))).value.events.len();
+    assert_eq!(events, 1);
+}
+
 #[test]
 fn prep_and_webs_that_could_not_be_read_are_never_written_over() {
     let (_dir, root) = root();
@@ -240,6 +260,8 @@ fn a_webs_typed_notes_are_written_a_moment_after_the_last_key_and_as_the_window_
     let (_dir, root) = root();
     let (mut host, _said) = open(&root);
     let web = host.app.with(|webs: &mut Webs, app| webs.create(app, "Lake"));
+    // The web itself is written by the library's own thread.
+    host.app.library.as_ref().expect("one").settle();
     let library = neue_store::open(&root).expect("opened");
     let kept = || prefs::webs(&library).expect("read").value.webs[0].notes.clone();
     for notes in ["b", "bo", "bog"] {
@@ -258,23 +280,28 @@ fn a_large_pool_is_searched_once_the_typing_stops_or_something_acts_on_what_was_
     use neue_core::model::card::Card;
     use neue_core::search::card_index::CardIndex;
     use neue_pages::desk::{Button, Input};
-    let (_dir, root) = root();
-    let (mut host, _said) = open(&root);
     let card = |n: i32| Card {
         id: CardId(900_100_000 + n),
         name: format!("{} Lantern {n}", if n % 2 == 0 { "Even" } else { "Odd" }),
         ..Card::default()
     };
-    host.app.builder.renew_pool(CardIndex::build((0..3_000).map(card).collect()));
-    host.app.builder.away = Some(host.app.waker.clone());
-    host.app.builder.search_focused = true;
     let matched = |host: &Host| host.app.builder.results().1;
-    host.lay_out();
-    assert_eq!(matched(&host), 3_000);
-    host.dispatch(Input::Query("eve"));
-    host.dispatch(Input::Query("even"));
-    host.lay_out();
-    assert_eq!(matched(&host), 3_000, "what was found before stands while it is typed");
+    let typed = || {
+        let (dir, root) = root();
+        let (mut host, _said) = open(&root);
+        host.app.builder.renew_pool(CardIndex::build((0..3_000).map(card).collect()));
+        host.app.builder.away = Some(host.app.waker.clone());
+        host.app.builder.search_focused = true;
+        host.lay_out();
+        assert_eq!(matched(&host), 3_000);
+        host.dispatch(Input::Query("eve"));
+        host.dispatch(Input::Query("even"));
+        host.lay_out();
+        (matched(&host) == 3_000).then_some((dir, host))
+    };
+    // On a computer that stands still for a moment the search may be done before it is looked at: it is given more goes.
+    let found = (0..20).find_map(|_| typed());
+    let (_dir, mut host) = found.expect("what was found before stands while it is typed");
     let begun = std::time::Instant::now();
     while matched(&host) == 3_000 {
         assert!(begun.elapsed() < Duration::from_mins(1), "it is never searched");

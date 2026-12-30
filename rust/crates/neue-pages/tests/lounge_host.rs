@@ -319,6 +319,35 @@ fn something(seat: i32, view: &Update, n: u64) -> DuelAction {
     }
 }
 
+/// A table is its own room's: whoever is in the lobby, in another room or has left is sent nothing of its cards, not even as a watcher
+/// would be; and whoever comes in is.
+#[test]
+fn a_table_is_sent_to_its_own_room_alone() {
+    let mut l = Lounge::new();
+    let decks = l.table();
+    let (lobby, elsewhere) = (30, 31);
+    l.joins(lobby, "Passer");
+    l.joins(elsewhere, "Other");
+    l.say(elsewhere, &LoungeWire::Create(Create { name: "Another".into() }));
+    l.deals(&decks);
+    l.opens();
+    l.say(LEE, &LoungeWire::Enter(Enter { room: None }));
+    let others = [lobby, elsewhere, LEE];
+    // What was sent before Lee left, their own as a watcher.
+    l.took(LEE);
+    l.does(ASH, vec![life(0, 7000)]);
+    l.does(MIRA, vec![DuelAction::Chat(Chats { seat: 1, text: "well played".into() })]);
+    assert!(l.took(KIM).into_iter().any(|wire| update(wire).is_some()), "a watcher is");
+    for who in others {
+        let heard = l.took(who);
+        assert!(!heard.iter().any(|wire| matches!(wire, LoungeWire::Table(_))), "{who}: {heard:?}");
+        assert!(heard.iter().all(|wire| numbers(wire).is_empty()), "{who}");
+    }
+    let room = l.host.lounge.rooms.iter().find(|r| r.name == "Locals").expect("the room").id.clone();
+    l.say(lobby, &LoungeWire::Enter(Enter { room: Some(room) }));
+    assert_eq!(l.last(lobby, update).view.seats[0].lp, 7000);
+}
+
 #[test]
 fn nobody_is_sent_a_card_they_have_not_seen() {
     let rounds = [(1, false), (2, true), (3, true), (4, true)];
@@ -766,6 +795,58 @@ fn a_full_lounge_makes_room_and_takes_so_many_new_names_an_hour() {
     // Closed and opened again, by another passcode perhaps, it counts from nothing.
     l.with(LoungeHost::close);
     l.joins(24, "Eve");
+}
+
+/// Nobody is let go of where there is room, nor for one who is in it already; and never one whose seat in a duel is held for them. Of
+/// the others the longest away goes first.
+#[test]
+fn a_lounge_lets_go_of_nobody_without_need_nor_of_a_seat_that_is_held() {
+    let mut l = Lounge::new();
+    let gone = |l: &mut Lounge, who| l.with(|host, around| host.gone(who, around));
+    let here = |l: &Lounge, nick: &str| l.host.lounge.members.iter().any(|m| m.nick == nick);
+    let decks = l.table();
+    l.deals(&decks);
+    let there = l.host.lounge.members.len() as u64;
+    let seated =
+        l.host.lounge.members.iter().find(|m| l.host.lounge.seat_of(&m.id).is_some()).expect("one").nick.clone();
+    l.joins(30, "First");
+    l.joins(31, "Second");
+    gone(&mut l, 30);
+    l.wait(1);
+    gone(&mut l, 31);
+    l.wait(70);
+    // Two away, and room for many.
+    let (_, comes_again) = l.joins(32, "Comes again");
+    assert!(here(&l, "First") && here(&l, "Second"));
+    (0..13 - there).for_each(|n| drop(l.joins(40 + n, &format!("G{n}"))));
+    assert_eq!(l.host.lounge.members.len(), 16);
+    // Full, and one who is in it comes on another line.
+    l.back(33, "", Some(&comes_again));
+    assert!(here(&l, "First") && here(&l, "Second"));
+    let player = if seated == "Ash" { ASH } else { MIRA };
+    gone(&mut l, player);
+    l.wait(70);
+    for (n, nick, goes) in [(50, "New", "First"), (51, "Newer", "Second")] {
+        l.joins(n, nick);
+        assert!(!here(&l, goes) && here(&l, &seated), "{nick}");
+    }
+    assert!(here(&l, "Comes again"));
+    assert_eq!(l.refusal(52, &hi("Newest", None)), "The Lounge is full");
+    assert!(here(&l, &seated));
+}
+
+/// The computer asleep, nobody could come back: a full Lounge gives no friend's place away for the night that went by.
+#[test]
+fn a_full_lounge_lets_nobody_go_for_the_time_it_slept() {
+    let mut l = Lounge::new();
+    (1..17).for_each(|n| drop(l.joins(n, &format!("G{n}"))));
+    l.with(|host, around| host.gone(1, around));
+    l.wait(10);
+    l.now.set(l.now.get() + 8 * 3_600_000);
+    assert_eq!(l.refusal(20, &hi("Ash", None)), "The Lounge is full");
+    l.wait(60);
+    l.joins(20, "Ash");
+    assert!(l.host.lounge.members.iter().all(|m| m.nick != "G1"));
 }
 
 /// What is said is one plain line, and nobody speaks as the table; whoever was kept under its name has a number after it.
@@ -1551,4 +1632,67 @@ fn what_a_player_sets_for_their_own_screen_is_sent_to_nobody_else() {
     assert!([ASH, MIRA, KIM].into_iter().all(|who| l.took(who).is_empty()));
     l.does(ASH, vec![life(0, 7000)]);
     assert_eq!(l.last(ASH, update).waiting_for, Some(1), "and it holds");
+}
+
+/// B1289: a player's page says how much waits for them as they sit down, before there is a duel. It was refused, and the duel dealt
+/// asked them as it asks everybody; and whoever took a seat was asked as the one before them chose.
+#[test]
+fn how_much_waits_is_whoevers_who_sits_there() {
+    let chooses = |l: &mut Lounge, who: u64, windows: &str| {
+        l.took(who);
+        l.say(who, &LoungeWire::Table(Table { wire: Wire::SetWindows(SetWindows { windows: windows.into() }) }));
+        assert!(l.took(who).is_empty(), "nothing is said to it");
+    };
+    let mut l = Lounge::new();
+    let decks = l.table();
+    chooses(&mut l, MIRA, ALWAYS);
+    chooses(&mut l, MIRA, "a word of nobody's");
+    l.deals(&decks);
+    l.opens();
+    let asked = |l: &mut Lounge, to: i32| {
+        l.does(ASH, vec![life(0, to)]);
+        l.last(ASH, update).waiting_for
+    };
+    assert_eq!(asked(&mut l, 7000), Some(1), "every move waits for her");
+    l.does(MIRA, vec![DuelAction::Answer(Answer { seat: 1, respond: false })]);
+    // The seat is another's, who chose nothing.
+    l.say(MIRA, &LoungeWire::Enter(Enter { room: None }));
+    let (noa, _) = l.joins(KIM + 10, "Noa");
+    let room = l.room();
+    l.say(KIM + 10, &LoungeWire::Sit(Sit { seat: 1, room: Some(room) }));
+    assert_eq!(l.host.lounge.rooms[0].seats[1].member.as_ref(), Some(&noa));
+    assert_eq!(asked(&mut l, 6000), None);
+    // Back at it, her page says what she chose by now; one of an older app says nothing where that is the usual.
+    let room = l.room();
+    l.say(KIM + 10, &LoungeWire::Enter(Enter { room: None }));
+    l.say(MIRA, &LoungeWire::Sit(Sit { seat: 1, room: Some(room.clone()) }));
+    assert_eq!(asked(&mut l, 5000), None);
+    // Where she sits already, she sits down at nothing.
+    chooses(&mut l, MIRA, ALWAYS);
+    l.say(MIRA, &LoungeWire::Sit(Sit { seat: 1, room: Some(room) }));
+    assert_eq!(asked(&mut l, 4000), Some(1));
+}
+
+/// B1271: a duel's record is a file of its id's name, and two rooms may be dealt in one millisecond.
+#[test]
+fn rooms_dealt_at_once_have_a_duel_of_their_own_each() {
+    let mut l = Lounge::new();
+    let mut dealt = Vec::new();
+    for (name, two) in [("Den", [ASH, MIRA]), ("Loft", [KIM, LEE])] {
+        for who in two {
+            l.joins(who, &format!("{name} {who}"));
+        }
+        l.say(two[0], &LoungeWire::Create(Create { name: name.into() }));
+        let room = l.host.lounge.rooms.iter().find(|r| r.name == name).expect("made").id.clone();
+        l.say(two[1], &LoungeWire::Enter(Enter { room: Some(room.clone()) }));
+        for (who, seat) in two.into_iter().zip([0, 1]) {
+            l.say(who, &LoungeWire::Sit(Sit { seat, room: None }));
+        }
+        let decks = [l.deck(two[0], &deck(1)), l.deck(two[1], &deck(2))];
+        l.say(two[0], &LoungeWire::Ready(Ready { deck: decks[0].clone() }));
+        l.now.set(1_800_000_000_000);
+        l.say(two[1], &LoungeWire::Ready(Ready { deck: decks[1].clone() }));
+        dealt.push(l.host.duel(&room).expect("dealt").header.id.clone());
+    }
+    assert_eq!(dealt, ["lounge-1800000000001", "lounge-1800000000002"]);
 }

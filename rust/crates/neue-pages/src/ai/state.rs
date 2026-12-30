@@ -12,8 +12,9 @@ use neue_core::ai::ai_modes;
 use neue_core::ai::avatar::ai_mood::is_thanks;
 use neue_core::ai::chat::{
     Activity, AiSession, ChatTurn, DECK_MODES, Image, MODE_CHAT, MODE_DUEL, MODE_EFFECTS, MODE_MATCH, MODE_PRESENT,
-    MODE_PROFILE, MODE_REFACTOR, MODE_RESTYLE, MODE_RUBRIC, MODE_WORLD, MODE_WRITE, Part, Role, ToolUse,
+    MODE_PROFILE, MODE_REFACTOR, MODE_RESTYLE, MODE_RUBRIC, MODE_WORLD, MODE_WRITE, Role, ToolUse,
 };
+use neue_core::ai::check::fact_check::{self, Check};
 use neue_core::ai::chessy::chessy::SlashCommand;
 use neue_core::ai::crew::knowledge_reach::KnowledgeReach;
 use neue_core::ai::crew::schedules;
@@ -28,7 +29,7 @@ use neue_core::duel::ai::cue;
 use neue_core::duel::effects::fx_asks::FxAsked;
 use neue_core::json::Element;
 use neue_core::kotlin;
-use neue_core::stored::generated::AiConnection;
+use neue_core::stored::generated::{AiConnection, AiPrefs};
 use neue_store::secrets::Secrets;
 
 use super::cards::Names;
@@ -197,6 +198,12 @@ pub(super) enum Passed {
 /// The rows' heights at a width, by what each says: so a row that has been measured is not measured again.
 pub(super) type Heights = RefCell<(i32, HashMap<u64, i32>)>;
 
+/// A conversation, when it changed, whether a sync was under way and when the last one ended.
+pub(super) type LastWritten = (String, i64, bool, Option<i64>);
+
+/// The answers nothing checked, and what they were read from: the turns' own count and whether a run is on.
+type Unchecked = ((u64, bool), Rc<Vec<Check>>);
+
 /// Ai's panel.
 #[derive(Default)]
 #[allow(clippy::struct_excessive_bools)] // What is open and what is under way, each read alone.
@@ -206,6 +213,8 @@ pub struct AiState {
     /// How many runs are over, for talk mode to follow ([`super::hearing`]).
     pub(super) ends: Ends,
     session: Option<AiSession>,
+    /// Whether another device wrote the conversation last, and what that was asked for ([`super::talk`]).
+    pub(super) elsewhere: RefCell<Option<(LastWritten, bool)>>,
     /// Counted on each time another conversation, or more of it, is on screen.
     pub(super) told_at: u64,
     rows: Rc<Vec<Entry>>,
@@ -261,6 +270,8 @@ pub struct AiState {
     pub(super) since: HashMap<String, String>,
     /// The tokens the conversation is, counted once for as many turns as it has.
     counted: Cell<Option<(usize, i64)>>,
+    /// The answers nothing checked ([`AiState::not_checked`]), and what they were read from.
+    unchecked: RefCell<Option<Unchecked>>,
     run: Option<Box<dyn Run>>,
     /// Ai's own computer, which asks here and shows what is said.
     pub(super) in_world: InWorld,
@@ -340,7 +351,7 @@ impl Held for AiState {
         let kept = app.folder.as_ref().and_then(|root| String::from_utf8(root.read(ASKED).ok()?).ok());
         let mut unsent = Unsent::read(app.folder.as_ref());
         // It opens on no conversation, and what was written to none is back at once.
-        let draft = Field::new(unsent.take(None).unwrap_or_default());
+        let draft = Field::new(unsent.take(None, &[]).unwrap_or_default());
         let opened_at = crate::library::now();
         AiState { asked: FxAsked::decode(kept.as_deref()), draft, unsent, opened_at, ..AiState::default() }
     }
@@ -412,6 +423,26 @@ impl AiState {
         self.served.as_ref().map(|(_, _, served)| served.as_str())
     }
 
+    /// `checksShown(session)`, less the checks that were made: the word that no check was, under each answer of a plan's command-line
+    /// app that would have had one (B1397). The switch says on, so an answer nothing checked is never left to look like one that
+    /// was.
+    pub(crate) fn not_checked(&self, prefs: &AiPrefs) -> Rc<Vec<Check>> {
+        let Some(session) = self.session.as_ref().filter(|_| prefs.fact_check) else { return Rc::default() };
+        let table = session.mode == MODE_DUEL;
+        let on = prefs.connections.iter().find(|c| Some(&c.id) == session.connection.as_ref());
+        if session.mode != MODE_CHAT && !table || !on.is_some_and(super::context::runs_as_cli) {
+            return Rc::default();
+        }
+        let of = (self.told_at, self.running());
+        let mut kept = self.unchecked.borrow_mut();
+        if let Some((_, all)) = kept.as_ref().filter(|(was, _)| *was == of) {
+            return all.clone();
+        }
+        let all = Rc::new(fact_check::not_run(&session.turns, &session.checks, self.running(), table));
+        *kept = Some((of, all.clone()));
+        all
+    }
+
     /// The proposals at these rows as they stand now.
     pub(super) fn became_of(&mut self, now: Vec<(usize, Proposal)>) {
         if now.is_empty() {
@@ -452,7 +483,7 @@ impl AiState {
         self.answering = working.as_ref().map(|_| String::new());
         self.live = Live { written: streaming, reasoning, activity, working, ..Live::default() };
         for (words, pictures) in queued {
-            self.queue.push(&words, pictures);
+            self.queue.push(&words, pictures, now());
         }
         self.served = served;
         self.asks = asked.map(|what| Ask { id: 0, what, of_tool: false, picked: Vec::new(), own: Field::default() });
@@ -476,21 +507,48 @@ impl AiState {
             self.opened = HashSet::new();
             self.follow = Follow::default();
             self.place.set(None);
-            self.gives_back(session.as_ref().map(|s| s.id.as_str()));
+            self.gives_back(session.as_ref());
         }
         self.told_at += 1;
         self.counted.set(None);
         self.queued_turns = session.as_ref().map_or(0, queued_turns);
         self.rows = Rc::new(session.as_ref().map_or_else(Vec::new, rows::rows));
         self.unsettled = self.rows.iter().any(|row| matches!(row, Entry::Proposed(_)));
+        if let Some(session) = &session {
+            self.directory.follows(session);
+        }
         self.session = session;
     }
 
-    /// What was half written to the conversation `id` when the app was last left, back in the box. Where that holds other words
+    /// `stored(id)`: the newest there is of a conversation: the one on screen, one still on its way to the disk, or its file.
+    pub(super) fn newest(&self, app: &App, id: &str) -> Option<AiSession> {
+        let on = self.session().filter(|on| on.id == id).cloned();
+        on.or_else(|| self.run.as_ref()?.stored(id)).or_else(|| directory::load(app.folder.as_ref()?, id))
+    }
+
+    /// The conversation kept as `file` was gone on with on another device, and has come as `text`: put on screen where it is the one
+    /// there, so that the next message is said after it and not over it. False where it may not take the file's place yet: Ai
+    /// works in it, or it holds what its file does not.
+    pub(crate) fn came_elsewhere(&mut self, app: &App, file: &str, text: &str) -> bool {
+        let safe = neue_core::ai::memory::ai_memory::safe_id;
+        if self.answering.as_ref().is_some_and(|id| safe(id) == file) {
+            return false;
+        }
+        let Some(on) = self.session().filter(|on| safe(&on.id) == file) else { return true };
+        if self.running() {
+            return false;
+        }
+        let kept = app.folder.as_ref().is_some_and(|root| directory::is_as_kept(root, on));
+        let Some(came) = directory::read(text).filter(|_| kept) else { return false };
+        self.show(Some(came));
+        true
+    }
+
+    /// What was half written to `session` when the app was last left, back in the box. Where that holds other words
     /// now, it goes on waiting.
-    fn gives_back(&mut self, id: Option<&str>) {
+    fn gives_back(&mut self, session: Option<&AiSession>) {
         if kotlin::is_blank(self.draft.text())
-            && let Some(words) = self.unsent.take(id)
+            && let Some(words) = self.unsent.take(session.map(|s| s.id.as_str()), session.map_or(&[], |s| &s.turns))
         {
             self.draft = Field::new(words);
         }
@@ -639,11 +697,12 @@ impl AiState {
                 return;
             }
             let pictures = std::mem::take(&mut ai.attached);
-            ai.queue.push(&words, pictures);
+            ai.queue.push(&words, pictures, now());
             ai.draft = Field::default();
             ai.writing = Some(Writing::Box);
         });
-        // Sent, they are not to come back as half written should the app be ended before it is next out of sight.
+        // Sent, they are not to come back as half written should the app be ended before it is next out of sight; and queued, they
+        // are on the disk at once, for it may be ended before Ai reads them (B1273).
         super::hands::keep_unsent(app);
     }
 
@@ -900,29 +959,6 @@ impl AiState {
         }
     }
 
-    /// The conversation whose last words are the person's own and were never answered, as a line that dropped leaves it, and
-    /// the connection it is on: what [`AiState::asks_again`] begins.
-    fn unanswered(&self, app: &App) -> Option<(AiSession, AiConnection)> {
-        let connection = app.settings().ai.connection()?;
-        let session = self.session.as_ref().filter(|_| !self.running())?;
-        let own = session.connection.as_deref() == Some(&connection.id) && session.mode != MODE_MATCH;
-        let last = session.turns.last().filter(|turn| own && turn.role == Role::User && turn.by.is_empty())?;
-        let answers = last.parts.iter().any(|part| matches!(part, Part::ToolResult(_)));
-        (!answers).then(|| (session.clone(), connection.clone()))
-    }
-
-    /// Whether the last words can be asked again as they stand.
-    pub(super) fn can_ask_again(&self, app: &App) -> bool {
-        self.problem.as_ref().is_some_and(|problem| !problem.auth) && self.unanswered(app).is_some()
-    }
-
-    /// The last words asked again, not written a second time.
-    pub(super) fn asks_again(&mut self, app: &mut App) {
-        let Some((session, connection)) = self.unanswered(app).filter(|_| self.can_ask_again(app)) else { return };
-        self.problem = None;
-        self.begin(app, session, connection, Work::Answer);
-    }
-
     fn begin(&mut self, app: &mut App, session: AiSession, connection: AiConnection, work: Work) {
         self.live = Live::default();
         self.follow.0.sent();
@@ -1152,7 +1188,7 @@ impl AiState {
                 }
                 self.problem = problem;
                 self.ended = (self.does.0 == Work::Answer)
-                    .then(|| Ended::of(self.session.as_ref(), self.problem.as_ref().map(|p| p.message.as_str())));
+                    .then(|| Ended::of(app, self.session.as_ref(), self.problem.as_ref().map(|p| p.message.as_str())));
                 if !failed && matches!(self.does.0, Work::Answer) {
                     let chat = self.session.as_ref().is_some_and(|s| s.mode == MODE_CHAT);
                     self.passed.push(Passed::Answered { chat });

@@ -119,7 +119,7 @@ fn intensities(kit: &Kit, now: TuneIntensity) -> Node {
         let chosen = *of == now;
         kit.chosen_word(of.label(), chosen, chosen).pressing(Press::new(format!("{INTENSITY}{i}")))
     });
-    Node::row(0, Bias::CENTER, words.collect()).outside(vec![kit.flush_start()])
+    kit.across(0, words.collect()).outside(vec![kit.flush_start()])
 }
 
 fn chosen_intensity(name: &str) -> Option<TuneIntensity> {

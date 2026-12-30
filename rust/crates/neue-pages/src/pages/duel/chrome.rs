@@ -14,14 +14,14 @@ use neue_core::input::desk_shortcuts::{self, DeskAction};
 use neue_core::kotlin;
 use neue_core::layout::duel_focus::FocusSlot;
 use neue_core::layout::duel_frames::{STRIP_HEAD, Z_CHAIN, Z_STRIP};
-use neue_core::layout::duel_layout::{DuelLayout, DuelSpot, PhaseKind};
+use neue_core::layout::duel_layout::{DuelLayout, DuelSpot, PHASE_MIN, PHASE_SPACING, PhaseBox, PhaseKind};
 use neue_core::layout::slot::Slot;
+use neue_core::stored::generated::NeuePreferences;
 use neue_kit::grounds::Ground;
 use neue_kit::kit::Role;
 use neue_kit::kit::{ActionStyle, Kit};
 use neue_kit::layout::{Along, Bias, Constraints, INFINITY, Modifier, Node, measure};
 use neue_kit::press::Press;
-use neue_kit::reader::{Is, What};
 use skia_safe::textlayout::TextAlign;
 
 use super::duels::Duels;
@@ -152,10 +152,41 @@ pub(super) fn aimed(duels: &Duels, s: &DuelState, seat: i32) -> bool {
     })
 }
 
+/// Whether the letters are larger than this form sets them at itself.
+fn enlarged(v: &View<'_>) -> bool {
+    let form = v.app.builder.form;
+    v.kit.text_scale > NeuePreferences::own_text_scale(form.touch(), form.phone())
+}
+
+/// The kit the score column's words are set with: larger letters no larger than keeps `words` whole beside the table and each stack
+/// of them within its box, since the column cannot grow and End turn has to be read (B1241;
+/// `phaseLetters`).
+fn beside(v: &View<'_>, words: &[(&str, Role)], stacks: &[(&[Role], f32)]) -> Kit {
+    let (kit, l, larger) = (v.kit, v.layout(), enlarged(v));
+    let room = l.log.map_or(l.width, |log| log.left) - l.turn.left;
+    let whole = |kit: &Kit| {
+        let high = |stack: &[Role]| stack.iter().map(|role| kit.tall(*role)).sum::<f32>();
+        // At its own size "End turn" stands a little into the log's margin.
+        let edge = if larger { -DECK_EDGE / 2.0 } else { l.log.map_or(0.0, |_| DECK_EDGE / 2.0) };
+        let room = kit.px(room + edge);
+        words.iter().all(|(word, role)| kit.width_of(word, *role) <= room)
+            && !(larger && stacks.iter().any(|(stack, tall)| high(stack) > tall * kit.density))
+    };
+    if kit.text_scale <= 1.0 || whole(kit) {
+        return kit.clone();
+    }
+    let (mut from, mut to) = (1.0, kit.text_scale);
+    for _ in 0..5 {
+        let half = f32::midpoint(from, to);
+        if whole(&kit.clone().with_text(half)) { from = half } else { to = half }
+    }
+    kit.clone().with_text(from)
+}
+
 /// `ScoreColumn`: each seat's name and life points at its own end of the column, the seat whose turn it is in ink, and the
 /// turn between.
 pub(super) fn score_column(v: &View<'_>, out: &mut Layers<'_>) {
-    let (kit, s, l) = (v.kit, v.state(), v.layout());
+    let (s, l) = (v.state(), v.layout());
     for seat in 0..2 {
         let (Some(slot), Ok(st)) = (l.score_of(seat), s.seat(seat)) else { continue };
         let top = seat != l.bottom;
@@ -179,6 +210,11 @@ pub(super) fn score_column(v: &View<'_>, out: &mut Layers<'_>) {
             (None, true) => slot.top - grow,
             (None, false) => slot.top,
         };
+        let points = st.lp.to_string();
+        let said = [(points.as_str(), Role::Title), (mark.as_deref().unwrap_or_default(), Role::Label)];
+        let stack: &[Role] =
+            if mark.is_some() { &[Role::Label, Role::Title, Role::Label] } else { &[Role::Label, Role::Title] };
+        let kit = &beside(v, &said, &[(stack, slot.height + grow)]);
         let lines = if mark.is_none() && grow == 0.0 { 2 } else { 1 };
         let tone = if s.active == seat { kit.colors.ink } else { kit.colors.quiet };
         let words = |name: &str, lines| kit.nu_text(name, Role::Label, tone, Some(lines), TextAlign::Left);
@@ -189,7 +225,7 @@ pub(super) fn score_column(v: &View<'_>, out: &mut Layers<'_>) {
             }
             None => unbounded(words(&words::seat_name(s, seat), lines)),
         };
-        let points = unbounded(kit.title(&st.lp.to_string(), false));
+        let points = unbounded(kit.title(&points, false));
         let foot = mark.map(|m| unbounded(kit.label(&m, true)));
         let said: Vec<Node> = if top {
             [Some(head), Some(points), foot].into_iter().flatten().collect()
@@ -212,7 +248,9 @@ pub(super) fn score_column(v: &View<'_>, out: &mut Layers<'_>) {
     // A short column folds the turn into the phase now.
     if !l.phases_compact() {
         let t = l.turn;
-        out.put(30.0, (t.left, t.top), in_slot(kit, t, vec![unbounded(kit.label(&format!("Turn {}", s.turn), false))]));
+        let turn = format!("Turn {}", s.turn);
+        let kit = &beside(v, &[(&turn, Role::Label)], &[(&[Role::Label], t.height)]);
+        out.put(30.0, (t.left, t.top), in_slot(kit, t, vec![unbounded(kit.label(&turn, false))]));
     }
 }
 
@@ -222,10 +260,58 @@ fn in_slot(kit: &Kit, slot: Slot, said: Vec<Node>) -> Node {
         .outside(vec![Modifier::Width(kit.px(slot.width)), Modifier::Height(kit.px(slot.height))])
 }
 
+/// The boxes of a short column for larger letters, or for one whose three are lower than a press may be (a phone lying down, B1257),
+/// and how many lines the phase now has: each as tall as its words ask at their own
+/// size and the rest shared; where that is more than there is, the phase next is left out, which the phase now's menu has, and then
+/// the turn over the phase (B1241).
+fn boxes_by_words(l: &DuelLayout) -> (Vec<PhaseBox>, usize) {
+    const TWO: f32 = 36.0;
+    const ONE: f32 = 20.0;
+    let room = l.phases.bottom() - l.turn.top;
+    let (now, next, end) = (PhaseKind::Now, PhaseKind::Next, PhaseKind::End);
+    let all: [&[(PhaseKind, f32)]; 3] =
+        [&[(now, TWO), (next, TWO), (end, ONE)], &[(now, TWO), (end, ONE)], &[(now, ONE), (end, ONE)]];
+    let spare = |boxes: &[(PhaseKind, f32)]| {
+        room - boxes.iter().map(|(_, tall)| tall).sum::<f32>() - PHASE_SPACING * (boxes.len() - 1) as f32
+    };
+    let boxes = all.into_iter().find(|boxes| spare(boxes) >= 0.0).unwrap_or(all[2]);
+    let more = spare(boxes) / boxes.len() as f32;
+    let mut top = l.turn.top;
+    let laid = boxes.iter().map(|(kind, tall)| {
+        let slot = Slot { left: l.phases.left, top, width: l.phases.width, height: tall + more };
+        top += slot.height + PHASE_SPACING;
+        PhaseBox { kind: *kind, slot, phase: None }
+    });
+    (laid.collect(), if boxes[0].1 < TWO { 1 } else { 2 })
+}
+
 /// `PhaseStrip`: the phases in the score column, in words: the phase now in Medium, the ones behind it quiet; or, on a short
 /// column, the phase now with the turn, the phase next, and End turn.
 pub(super) fn phase_strip(v: &View<'_>, out: &mut Layers<'_>) {
-    let (kit, s) = (v.kit, v.state());
+    let s = v.state();
+    let short = v.layout().phases_compact();
+    let own = v.layout().phase_boxes();
+    let low = own.iter().any(|b| b.slot.height < PHASE_MIN);
+    let (boxes, lines) = if short && (enlarged(v) || low) { boxes_by_words(v.layout()) } else { (own, 2) };
+    let ends = if s.solo { "Next turn" } else { "End turn" };
+    // One size for the whole column, the longest of its words the one that decides.
+    let turn = format!("Turn {}", s.turn);
+    let now_words = format!("{}{}", s.phase.label(), if v.duels.looks_on() { "" } else { "\u{2026}" });
+    let said: Vec<(&str, Role)> = DuelPhase::ENTRIES
+        .iter()
+        .map(|p| (p.label(), Role::TextMedium))
+        .chain([(ends, Role::Text), (turn.as_str(), Role::Label)])
+        .chain(short.then_some((now_words.as_str(), Role::TextMedium)))
+        .collect();
+    let stacks: Vec<(&[Role], f32)> = boxes
+        .iter()
+        .map(|b| match b.kind {
+            PhaseKind::Now if lines == 1 => (&[Role::TextMedium][..], b.slot.height),
+            PhaseKind::Now | PhaseKind::Next => (&[Role::Label, Role::Text][..], b.slot.height),
+            PhaseKind::Phase | PhaseKind::End => (&[Role::Text][..], b.slot.height),
+        })
+        .collect();
+    let kit = &beside(v, &said, &stacks);
     // The phases of others' duel are its players': quiet, and nothing to press.
     let watching = v.duels.looks_on();
     let line = |words: &str, medium: bool, quiet: bool| {
@@ -233,7 +319,7 @@ pub(super) fn phase_strip(v: &View<'_>, out: &mut Layers<'_>) {
         let tone = if quiet { kit.colors.quiet } else { kit.colors.ink };
         unbounded(kit.nu_text(words, role, tone, Some(1), TextAlign::Left))
     };
-    for b in v.layout().phase_boxes() {
+    for b in boxes {
         let (name, caption, said) = match b.kind {
             PhaseKind::Phase => {
                 let p = b.phase.unwrap_or(DuelPhase::Draw);
@@ -242,10 +328,10 @@ pub(super) fn phase_strip(v: &View<'_>, out: &mut Layers<'_>) {
                 (format!("{PHASE}{}", ordinal(p)), p.label().to_string(), vec![line(p.label(), on, watching || behind)])
             }
             PhaseKind::Now => {
-                let turn = unbounded(kit.label(&format!("Turn {}", s.turn), true));
-                let more = if watching { "" } else { "\u{2026}" };
-                let now = line(&format!("{}{more}", s.phase.label()), true, watching);
-                (PHASE_NOW.into(), format!("{} Phase \u{b7} every phase", s.phase.label()), vec![turn, now])
+                let turn = unbounded(kit.label(&turn, true));
+                let now = line(&now_words, true, watching);
+                let said = if lines == 1 { vec![now] } else { vec![turn, now] };
+                (PHASE_NOW.into(), format!("{} Phase \u{b7} every phase", s.phase.label()), said)
             }
             PhaseKind::Next => {
                 // In the End Phase the next thing is the other player's turn.
@@ -255,10 +341,7 @@ pub(super) fn phase_strip(v: &View<'_>, out: &mut Layers<'_>) {
                 let caption = if ends { "End turn".to_string() } else { format!("Next phase: {}", next.label()) };
                 (format!("{PHASE}next"), caption, vec![unbounded(kit.label(head, true)), line(foot, false, watching)])
             }
-            PhaseKind::End => {
-                let ends = if s.solo { "Next turn" } else { "End turn" };
-                (format!("{PHASE}end"), "End turn".to_string(), vec![line(ends, false, watching)])
-            }
+            PhaseKind::End => (format!("{PHASE}end"), "End turn".to_string(), vec![line(ends, false, watching)]),
         };
         let slot = in_slot(kit, b.slot, said);
         let press = Modifier::Press(Press::new(name).caption(caption));
@@ -328,15 +411,13 @@ pub(super) fn attack_band(v: &View<'_>, out: &mut Layers<'_>, attacker: i32) {
 #[allow(clippy::many_single_char_names)] // Places and sizes, each its own letter.
 pub(super) fn battle_chip(v: &View<'_>, out: &mut Layers<'_>) {
     let (kit, s, l) = (v.kit, v.state(), v.layout());
-    let Some(game) = v.duels.in_play().filter(|_| v.duels.replay.is_none() && v.battle_let_go != Some(v.duels.turn()))
+    let Some(game) =
+        v.duels.in_play().filter(|_| v.duels.replay.is_none() && v.duels.battle_let_go != Some(v.duels.turn()))
     else {
         return;
     };
     let pool = v.pool();
     let Some(outcome) = DuelBattle::pending(game, &pool) else { return };
-    if v.duels.applies_its_own(v.app, outcome.attack.seat) {
-        return;
-    }
     // Beside the life points it changes, in the column's middle when it changes none.
     let anchor = outcome.damaged.and_then(|seat| l.score_of(seat)).unwrap_or(l.turn);
     let words = DuelBattle::words(s, &outcome, &pool)
@@ -545,18 +626,6 @@ pub(super) fn verb_strip(v: &View<'_>, out: &mut Layers<'_>) {
     let mut rows = Vec::new();
     // Upright on a phone the inspector is a drawer, and a finger has no other way to it from the card.
     if kit.touch && l.drawers && (menu.is_some() || v.duels.watching()) {
-        // Which card it is, for whoever may know it: its picture alone is small in a hand, and *Read it* was three presses.
-        if let Some(card) = s.card(uid).filter(|_| v.reads(uid)) {
-            let name = kit.nu_text(&v.name_of(card), Role::Label, kit.colors.ink, Some(2), TextAlign::Left);
-            let (side, up, down) = (kit.px(8.0), kit.px(12.0), kit.px(4.0));
-            let name = name.is(Is::a(What::Heading)).outside(vec![
-                Modifier::FillMaxWidth,
-                Modifier::Named(format!("{VERB}name")),
-                Modifier::Press(Press::hold()),
-                Modifier::Padding(side, up, side, down),
-            ]);
-            rows.push(name);
-        }
         rows.push(chip(kit, format!("{VERB}read"), "Read it", None, false, true));
     }
     if let Some(menu) = &menu {

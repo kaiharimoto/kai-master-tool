@@ -46,6 +46,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import com.kaiharimoto.mastertool.core.present.pictureNames
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.kaiharimoto.neue.ai.recheckMatchups
@@ -77,6 +78,14 @@ class SyncCenter(private val h: NeueHolders) {
         private set
     private val scope = Background.scope("sync", Dispatchers.Default)
     private val http by lazy { HttpClientFactory.create() }
+
+    /** What the app was about to delete for another device as it ended is looked at: before any sync, and before a backup is put back. */
+    val began: Job = scope.launch {
+        runCatching {
+            val files = NeueSyncLocal(h, seen, stores, memory)
+            memory.began { files.isHere(it) }
+        }.onFailure { if (it is CancellationException) throw it else DiagnosticLog.event("sync: what was being deleted could not be looked at: ${it::class.simpleName}") }
+    }
 
     var running by mutableStateOf(false)
         private set
@@ -188,6 +197,7 @@ class SyncCenter(private val h: NeueHolders) {
         scope.launch {
             // A sync before the web and Prep loads could publish deletions of those files.
             snapshotFlow { h.neue.ready && h.webs.loaded && h.prep.loaded }.first { it }
+            began.join()
             while (true) {
                 val next = queue.next() ?: break
                 run(next)
@@ -235,6 +245,7 @@ class SyncCenter(private val h: NeueHolders) {
         val quiet = request != SyncQueue.Request.MANUAL
         var local: NeueSyncLocal? = null
         var copies: SyncCopies? = null
+        var folder: SyncStore? = null
         var reloaded = false
         try {
             val p = prefs
@@ -249,7 +260,7 @@ class SyncCenter(private val h: NeueHolders) {
                 guideArt = GuideArtTransfers()
             }
             val now = h.deps.now()
-            val store = store(p) ?: return
+            val store = store(p)?.also { folder = it } ?: return
             if (request == SyncQueue.Request.CHECK && !checks.ready(now)) return
             if (request == SyncQueue.Request.CHECK && store is GoogleDriveStore && checks.canProbe(now) && guideArt.failed == 0) {
                 tellPhones(whole = phoneTook())
@@ -312,6 +323,8 @@ class SyncCenter(private val h: NeueHolders) {
             if (stopped) toldNotEncrypted = true
             if (!quiet || stopped) h.neue.note = Note(problem ?: "Sync could not finish", lastsMs = if (stopped) 30_000 else 6_000)
         } finally {
+            local?.close()
+            (folder as? FileFolderStore)?.close()
             running = false
             // Said even where the sync then ended for something else: it is said this once.
             copies?.firstPassed?.firstOrNull()?.let { h.neue.note = Note(passedBy(it), lastsMs = 30_000) }

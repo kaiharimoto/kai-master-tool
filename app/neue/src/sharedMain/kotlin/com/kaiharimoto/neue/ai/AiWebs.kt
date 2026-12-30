@@ -1,7 +1,7 @@
 package com.kaiharimoto.neue.ai
 
 import com.kaiharimoto.mastertool.core.ai.CardWords
-import com.kaiharimoto.mastertool.core.ai.Resolved
+import com.kaiharimoto.mastertool.core.ai.SidingJudge
 import com.kaiharimoto.mastertool.core.ai.ToolArgs
 import com.kaiharimoto.mastertool.core.ai.memory.AiMemory
 import com.kaiharimoto.mastertool.core.ai.memory.MemoryKind
@@ -10,8 +10,6 @@ import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.siding.Matchup
 import com.kaiharimoto.mastertool.core.siding.SideChooser
 import com.kaiharimoto.mastertool.core.siding.SideCoverage
-import com.kaiharimoto.mastertool.core.siding.SidePlan
-import com.kaiharimoto.mastertool.core.siding.SidingMath
 import com.kaiharimoto.mastertool.core.siding.Turn
 import com.kaiharimoto.mastertool.core.ydk.DeckCodes
 import com.kaiharimoto.mastertool.core.ydk.JvmZlib
@@ -185,8 +183,8 @@ internal class AiWebs(private val h: NeueHolders, private val ai: AiState) {
         val webId = ToolArgs.string(i, "web_id")!!
         val web = webs.library.byId(webId) ?: return fail("No web $webId.")
         ToolArgs.string(i, "name")?.let { webs.rename(webId, it) }
-        ToolArgs.string(i, "notes")?.let { webs.setNotes(webId, it) }
-        return ok("Updated “${web.name}”.", "Updated the web “${ToolArgs.string(i, "name") ?: web.name}”")
+        val notes = ToolArgs.string(i, "notes")?.also { webs.setNotes(webId, it) }
+        return ok("Updated “${web.name}”." + replaced(web.notes, notes), "Updated the web “${ToolArgs.string(i, "name") ?: web.name}”")
     }
 
     private suspend fun removeFromWeb(webId: String, deckId: String): MetaAnswer {
@@ -208,44 +206,31 @@ internal class AiWebs(private val h: NeueHolders, private val ai: AiState) {
     private suspend fun setSidingPlan(i: JsonObject): MetaAnswer {
         val deckId = ToolArgs.string(i, "deck_id")!!
         val s = stored(deckId) ?: return fail("No deck $deckId.")
-        val deck = webs.deckOf(s, state)
         val against = ToolArgs.string(i, "against")!!
         val turn = if (ToolArgs.string(i, "turn") == "second") Turn.SECOND else Turn.FIRST
         val web = webs.webOf(deckId)
-        val siding = webs.sidingOf(s, state)
+        val planned = webs.sidingOf(s, state)
         // A deck by its id, or by its name in the web, or as a plan is linked to it: a second plan would stand unused beside the first (B23).
         val named = { name: String? -> name?.trim().equals(against.trim(), ignoreCase = true) }
         val called = web?.takeUnless { it.has(against) }?.entries.orEmpty().map { it.deckId }.filter { it != deckId && named(stored(it)?.entry?.name) }
         if (called.size > 1) return fail("${called.size} decks of “${web?.name}” are called “${against.trim()}”: ${called.joinToString(", ")}. Give the id of the one that is meant.")
         val opponent = web?.takeIf { it.has(against) }?.let { against }
             ?: called.firstOrNull()
-            ?: siding.matchups.lastOrNull { it.deckId == against || it.deckId != null && named(it.name) }?.deckId
-        val opponentName = opponent?.let { id -> stored(id)?.entry?.name ?: siding.matchups.firstOrNull { it.deckId == id }?.name } ?: against
+            ?: planned.matchups.lastOrNull { it.deckId == against || it.deckId != null && named(it.name) }?.deckId
+        val opponentName = opponent?.let { id -> stored(id)?.entry?.name ?: planned.matchups.firstOrNull { it.deckId == id }?.name } ?: against
+        // As they are now, and nothing waited for from here on: what was sided while the names were read stays (B1313).
+        val deck = webs.deckOf(s, state)
+        val siding = webs.sidingOf(s, state)
         val existing = siding.against(opponent, opponentName)
-        val notes = mutableListOf<String>()
-        var plan = SidePlan(note = ToolArgs.string(i, "why") ?: existing?.plan(turn)?.note.orEmpty())
-        ToolArgs.strings(i, "out").forEach { w ->
-            when (val r = CardWords.resolve(w, index)) {
-                is Resolved.Found -> repeat(r.count.coerceIn(1, 3)) {
-                    if (SidingMath.canOut(deck, plan, r.card.id)) plan = plan.plusOut(r.card.id) else { notes += "Only ${SidingMath.outOf(deck, r.card.id)} ${r.card.name} to take out."; return@repeat }
-                }
-                is Resolved.Unknown -> notes += "No card “${r.text}”."
-            }
-        }
-        ToolArgs.strings(i, "in").forEach { w ->
-            when (val r = CardWords.resolve(w, index)) {
-                is Resolved.Found -> repeat(r.count.coerceIn(1, 3)) {
-                    if (SidingMath.canIn(deck, plan, r.card.id)) plan = plan.plusIn(r.card.id) else { notes += "The side deck has ${SidingMath.inOf(deck, r.card.id)} ${r.card.name}."; return@repeat }
-                }
-                is Resolved.Unknown -> notes += "No card “${r.text}”."
-            }
-        }
+        // Judged whole before anything is written (B1391): what could be used of a wrong plan was saved over the one that was there.
+        val judged = SidingJudge.judge(deck, ToolArgs.strings(i, "out"), ToolArgs.strings(i, "in"), index)
+        val plan = judged.plan?.copy(note = ToolArgs.string(i, "why") ?: existing?.plan(turn)?.note.orEmpty())
+            ?: return fail(SidingJudge.refusal(judged.problems))
         val matchup = (existing ?: Matchup("m-" + java.lang.Long.toString(System.nanoTime(), 36), opponentName, opponent)).withPlan(turn, plan)
         webs.saveSiding(deckId, siding.put(matchup), state)
-        if (plan.balance != 0) notes += "In and out differ by ${plan.balance}: the deck's size changes after siding."
+        if (ai.inLesson()) ai.tuneSided += "${s.entry.name} against $opponentName"
         return ok(
-            "${s.entry.name} against $opponentName, ${turn.title.lowercase()}: out ${names(plan.out).ifEmpty { "nothing" }}; in ${names(plan.into).ifEmpty { "nothing" }}." +
-                if (notes.isNotEmpty()) "\n" + notes.joinToString("\n") else "",
+            "${s.entry.name} against $opponentName, ${turn.title.lowercase()}: out ${names(plan.out).ifEmpty { "nothing" }}; in ${names(plan.into).ifEmpty { "nothing" }}.",
             "Siding vs $opponentName (${turn.title.lowercase()}): −${plan.out.size} +${plan.into.size}",
         )
     }

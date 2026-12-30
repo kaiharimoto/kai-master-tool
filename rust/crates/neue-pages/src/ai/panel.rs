@@ -29,6 +29,7 @@ use super::seminar::bar;
 use super::state::{AiState, Writing};
 use super::talk::{self, Talk};
 use crate::ai_face::{BAR, COMPOSER, COMPOSER_PHONE};
+use crate::builder::Form;
 use crate::chessy;
 use crate::parts;
 use crate::shell::{App, keys};
@@ -72,6 +73,12 @@ const PHASE: i32 = 3;
 
 /// The panel and the face at its box, by the names the assistant's copies stand clear of them by (`ChessyPoint`).
 const SPOT: &str = "spot:chessy.panel";
+/// What is said of a course, where it scrolls, and the least of it and of what is said under it, dp.
+const COURSE: &str = "scroll:ai:course";
+const LEAST_TALK: i32 = 72;
+/// What waits to be sent, where it scrolls: on a phone lying down, past so many dp.
+const QUEUED: &str = "scroll:ai:queued";
+const QUEUE_LYING: i32 = 96;
 const FACE_SPOT: &str = "spot:chessy.chat";
 
 /// Where the panel stands.
@@ -215,14 +222,29 @@ impl Panel<'_> {
         // A phone's keyboard takes half the screen: the box and Send keep it, and what teaches steps aside. It goes down
         // for a dialog.
         let typing = self.phone() && self.ai.writing.is_some() && !self.app.dialog_open();
+        // So it does where a phone lying down has large letters and something waits to be sent.
+        let lying = self.app.builder.form == (Form::Phone { tall: false }) && self.kit.large();
+        let typing = typing || lying && !self.ai.queue.waiting().is_empty();
         if configured && !typing {
             parts.push(self.tools());
         }
-        parts.extend(super::course::strip::draw(self.kit, self.app));
+        let strip = super::course::strip::draw(self.kit, self.app);
         // The demo has no box to write in.
         let compose = if self.ai.demo.is_some() { Node::space() } else { self.composer(typing) };
         let most = Constraints { min_height: 0, max_height: INFINITY, ..Constraints::fixed(self.width, 0) };
-        let taken: i32 = parts.iter().chain([&compose]).map(|part| measure(part, most).bounds.height).sum();
+        let high = |part: &Node| measure(part, most).bounds.height;
+        if let Some(strip) = strip {
+            // With large letters it took all of a phone, and there was no box to write in.
+            let left = height - parts.iter().chain([&compose]).map(high).sum::<i32>() - self.px(LEAST_TALK);
+            let left = left.max(self.px(LEAST_TALK));
+            parts.push(if high(&strip) <= left {
+                strip
+            } else {
+                let scrolled = Modifier::VerticalScrolled(self.px(30), self.app.scrolled(COURSE));
+                strip.outside(vec![Modifier::FillMaxWidth, Modifier::Height(left), scrolled]).named(COURSE)
+            });
+        }
+        let taken: i32 = parts.iter().chain([&compose]).map(high).sum();
         let sheet = Sheet {
             kit: self.kit,
             pool: &self.app.builder.cards,
@@ -299,9 +321,6 @@ impl Panel<'_> {
             _ if self.app.dropping && pictures::takes(self.app) => {
                 who.push(kit.label("Drop it: the picture goes with your next message", false));
             }
-            // Beside the groups there is room for one of the two, and what it costs is asked for sooner than which model it is, which
-            // Settings and More say as well.
-            Some(_) if self.groups() && wide < ROOMY && self.gauge().is_some() => who.extend(self.gauge()),
             Some(line) => {
                 let press =
                     Press::new(MODEL).caption("Settings").tip("Model, effort and the rest: change them here", None);
@@ -356,7 +375,7 @@ impl Panel<'_> {
         let share = (used as f64 / window as f64).clamp(0.0, 1.0);
         let words = context_windows::words;
         let tip = format!(
-            "{}{} of {} tokens \u{2014} {}% of what the model can read at once. {}Click to see what it has cost, and what fills it.",
+            "{}{} of {} tokens \u{2014} {}% of what the model can read at once. {}Click to see what fills it.",
             if measured { "" } else { "About " },
             words(used),
             words(window),
@@ -365,10 +384,8 @@ impl Panel<'_> {
         );
         let loud = share >= 0.6 || self.ai.over.as_deref() == Some(CONTEXT);
         let figure = format!("{}{}", if measured { "" } else { "\u{2248}" }, words(used));
-        let press = Press::new(CONTEXT).caption("Cost").tip(&tip, None);
-        // In money, until how much it reads is what there is to look at.
-        let said = if share >= 0.6 { &figure } else { "Cost\u{2026}" };
-        Some(self.kit.label(said, !loud).pressing(press))
+        let press = Press::new(CONTEXT).caption("Context").tip(&tip, None);
+        Some(self.kit.label(&figure, !loud).pressing(press))
     }
 
     /// What teaches it, or while a lesson runs what ends it.
@@ -547,7 +564,19 @@ impl Panel<'_> {
         let kit = self.kit;
         let ai = self.ai;
         let mut parts = vec![self.face(compact)];
-        parts.extend(self.queued());
+        parts.extend(self.queued().map(|queued| {
+            // On a phone lying down two of them pushed the box under them out of the window.
+            let most = self.px(QUEUE_LYING);
+            let within = Constraints { min_height: 0, max_height: INFINITY, ..Constraints::up_to(self.width, 0) };
+            if !kit.large()
+                || self.app.builder.form != (Form::Phone { tall: false })
+                || measure(&queued, within).bounds.height <= most
+            {
+                return queued;
+            }
+            let scrolled = Modifier::VerticalScrolled(self.px(30), self.app.scrolled(QUEUED));
+            queued.outside(vec![Modifier::FillMaxWidth, Modifier::Height(most), scrolled]).named(QUEUED)
+        }));
         parts.extend(pictures::waiting(kit, self.app, ai));
         parts.push(self.field());
         let picture = Press::new(PICTURE)

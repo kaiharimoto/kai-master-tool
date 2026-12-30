@@ -6,9 +6,11 @@ import com.kaiharimoto.neue.remote.PhoneRemote
 import com.kaiharimoto.neue.remote.remoteKeys
 import com.kaiharimoto.neue.remote.RemoteDesk
 import com.kaiharimoto.neue.ai.crew.CrewProposal
+import com.kaiharimoto.neue.ai.crew.RootCall
 import com.kaiharimoto.mastertool.core.ai.crew.RunProfile
 import com.kaiharimoto.mastertool.core.ai.CrewTools
 import com.kaiharimoto.mastertool.core.ai.ClaudeTools
+import com.kaiharimoto.mastertool.core.ai.crew.Assumptions
 import com.kaiharimoto.mastertool.core.ai.crew.CrewCarryOn
 import com.kaiharimoto.mastertool.core.ai.crew.CrewEntry
 import com.kaiharimoto.mastertool.core.ai.crew.KnowledgeReach
@@ -40,10 +42,12 @@ import com.kaiharimoto.mastertool.core.ai.Part
 import com.kaiharimoto.mastertool.core.ai.ToolSpec
 import com.kaiharimoto.mastertool.core.async.Background
 import com.kaiharimoto.mastertool.core.ai.WorkNotice
+import com.kaiharimoto.mastertool.core.ai.Unsent
 import com.kaiharimoto.mastertool.core.ai.avatar.AiSignals
 import com.kaiharimoto.mastertool.core.ai.avatar.AvatarPlay
 import com.kaiharimoto.mastertool.core.ai.avatar.Expression
 import com.kaiharimoto.mastertool.core.ai.avatar.MoodTracker
+import com.kaiharimoto.mastertool.core.ai.memory.AiMemory
 import com.kaiharimoto.mastertool.core.ai.memory.MemoryChange
 import com.kaiharimoto.mastertool.core.ai.memory.MemoryKind
 import com.kaiharimoto.mastertool.core.ai.proposals.Proposal
@@ -71,8 +75,12 @@ import com.kaiharimoto.neue.platform.PickedFile
 import com.kaiharimoto.neue.platform.Platform
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
@@ -84,6 +92,10 @@ import java.util.UUID
 /** A destructive step waiting on the person: what it will do, and their answer. */
 class Confirm(val title: String, val detail: String, val action: String) {
     internal val answer = CompletableDeferred<Boolean>()
+
+    /** The conversation whose own run's call asks it ([RootCall]), empty for one with none; null for whatever else asks beside a run. */
+    internal var run: String? = null
+
     fun reply(yes: Boolean) = answer.complete(yes)
 }
 
@@ -199,6 +211,9 @@ class AiState(internal val h: NeueHolders) {
     var activity by mutableStateOf<List<Part.Activity>>(emptyList())
         internal set
 
+    /** When this app was opened: a question from before it that has no answer will get none ([unanswered]). */
+    internal var openedAt = System.currentTimeMillis()
+
     var running by mutableStateOf(false)
         internal set
 
@@ -303,9 +318,9 @@ class AiState(internal val h: NeueHolders) {
     /** What was half written when the app was last left, until its conversation is opened (B790). */
     internal val unsent = files.unsent()
 
-    /** The words that waited for the conversation [id] back in the box. Where that holds others now, they go on waiting. */
-    internal fun givesBack(id: String?) {
-        if (draft.isBlank()) unsent.take(id)?.let { draft = it }
+    /** The words that waited for the conversation [id], which says [turns], back in the box. Where that holds others now, they go on waiting. */
+    internal fun givesBack(id: String?, turns: List<ChatTurn> = emptyList()) {
+        if (draft.isBlank()) unsent.take(id, turns)?.let { draft = it }
     }
 
     /** The app is out of sight on a phone, or closing: what is half written is kept until it is back (B790). False where it could not be. */
@@ -314,7 +329,9 @@ class AiState(internal val h: NeueHolders) {
         if (h.desktop != null) return true
         // One with nothing said in it is kept nowhere, and is not there to be opened again.
         val id = session?.takeIf { it.turns.isNotEmpty() }?.id
-        val all = unsent.toKeep(id, draft) ?: return true
+        // What waits while Ai works too, and what its run took and has not told yet (B1273).
+        val waiting = (inFlight.flatten() + queued).map { Unsent.Waiting(it.at, it.text) }
+        val all = unsent.toKeep(id, draft, waiting) ?: return true
         return runCatching { files.keepUnsent(all) }.onSuccess { unsent.kept(all) }
             .onFailure { DiagnosticLog.event("what was half written to Ai was not kept (${it::class.simpleName})") }.isSuccess
     }
@@ -329,6 +346,12 @@ class AiState(internal val h: NeueHolders) {
      * before it does — a Stop mid-tool, a closed stdin — these go back, never lost.
      */
     internal val inFlight = ArrayDeque<List<QueuedMessage>>()
+
+    /**
+     * The queue's own message is being sent, for which the box is lent (`sendQueuedNext`): nothing is written of what waits. The file
+     * still says what is being typed and what waited, and the conversation's own says what was told (B1273).
+     */
+    internal var sendingQueued = false
 
     /**
      * Whether the run under way reads queued messages before it ends (an API, Claude Code) or sends them when it finishes
@@ -421,6 +444,9 @@ class AiState(internal val h: NeueHolders) {
 
     /** Whether the empty conversation has winked hello yet, this run. */
     internal var greeted = false
+
+    /** What the last answer ended in passes by itself: the provider busy, limited or out of reach ([StudyRetry], as a study judges it). */
+    internal var passes = false
 
     /** Stop was pressed: the turn's end is a sad face, not a done one. */
     internal var stopping = false
@@ -683,7 +709,7 @@ class AiState(internal val h: NeueHolders) {
             draft = ""
             attached = emptyList()
             // Sent, it is not to come back as half written should the app be ended before it is next out of sight.
-            keepUnsent()
+            if (!sendingQueued) keepUnsent()
             if (MoodTracker.isThanks(words)) mood.thanked(clock())
         }
         // A seat's conversation of an Ai vs Ai match is read, never carried on: a message starts a new one.
@@ -852,6 +878,9 @@ class AiState(internal val h: NeueHolders) {
     internal val proposalsMade = java.util.concurrent.ConcurrentHashMap<String, Proposal>()
     internal var evalJob: Job? = null
 
+    /** Every connection that was the person's when a model was made for a run ([heldToSettings]), whether it is still kept. */
+    internal val everKept: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
     /** The guide's stale numbers are being computed again (1.0.98). */
     internal var rechecking = false
 
@@ -884,6 +913,14 @@ class AiState(internal val h: NeueHolders) {
         stopping = true
         j.cancel()
         finish(runToken, session?.id.orEmpty())
+    }
+
+    /**
+     * [conversation]'s crew stopped from elsewhere than the panel, the phone or Claude at the desk: its agents, and its orchestrator
+     * where that is answering in the panel, which would else go on and start others (B1399).
+     */
+    internal fun stopCrew(conversation: String) {
+        if (session?.id == conversation && running) stop() else crews.stop(conversation)
     }
 
     /**
@@ -956,6 +993,10 @@ class AiState(internal val h: NeueHolders) {
         internal set
     internal var reviewBefore: Map<String, String?> = emptyMap()
 
+    /** The siding plans written in the run under review, which no Undo of it takes back. */
+    var reviewSided by mutableStateOf<List<String>>(emptyList())
+        internal set
+
     /** The reviews a later one came before the person over (B732), the newest last: each is back once the one over it is answered. */
     internal val reviewsUnder = ArrayDeque<ReviewUnder>()
 
@@ -1004,6 +1045,12 @@ class AiState(internal val h: NeueHolders) {
 
     internal var tuneBefore: Map<String, String?>? = null
 
+    /** What the run wrote in a deck's playbook, write by write (B1396): its review lists it, and Undo all takes it back. */
+    internal val tuneWrote = mutableListOf<MemoryChange>()
+
+    /** The siding plans the run wrote, in words: they are the deck's own, so the review says them and Undo all leaves them. */
+    internal val tuneSided = linkedSetOf<String>()
+
     /** Study a course: a guide someone wrote, studied unattended in the person's browser (made when first asked for). */
     val courses by lazy { com.kaiharimoto.neue.ai.course.CourseStudies(this) }
 
@@ -1034,7 +1081,7 @@ class AiState(internal val h: NeueHolders) {
         session?.takeIf { it.id != id }?.let(::reflect)
         stored(id)?.let {
             session = it
-            givesBack(it.id)
+            givesBack(it.id, it.turns)
             problem = null
             // Its crew as the app left it (O.2b): agents the app closed under, stopped, each with Go on.
             crews.restore(it.id)
@@ -1176,19 +1223,54 @@ class AiState(internal val h: NeueHolders) {
     /** A saved conversation, the newest copy: one still on its way to the disk before the file. */
     internal fun stored(id: String): AiSession? = if (saves.has(id)) saves.pending(id) else files.loadSession(id)
 
+    /**
+     * The conversation kept as [file] was gone on with on another device, and has come as [bytes]: put on screen where it is the one
+     * there, so that the next message is said after it and not over it. False where it may not take the file's place yet: Ai works in
+     * it, or it holds what its file does not.
+     */
+    internal fun cameElsewhere(file: String, bytes: ByteArray): Boolean {
+        val on = session?.takeIf { AiMemory.safeId(it.id) == file } ?: return !saves.has(file)
+        if (running || saves.has(on.id) || !files.isAsKept(on)) return false
+        session = files.sessionOf(bytes.decodeToString()) ?: return false
+        return true
+    }
+
     /** Nothing waiting to be saved is saved after all (everything is being forgotten). */
     internal fun forgetSaves() = saves.dropAll()
 
     // ---- waiting on the person -------------------------------------------------
 
-    suspend fun ask(c: Confirm): Boolean = confirmQueue.withLock {
-        confirm = c
-        h.neue.update { it.copy(ai = it.ai.copy(panelOpen = true)) }
-        try {
-            c.answer.await()
+    /** Whether the person said yes to [c]. One whose time ends ([stands]) while another stands before it is gone on without all the same. */
+    suspend fun ask(c: Confirm): Boolean {
+        c.run = currentCoroutineContext()[RootCall]?.run { conversation.orEmpty() }
+        synchronized(cards) { cards += c }
+        val yes = try {
+            stands {
+                coroutineScope {
+                    // Shown once it is its turn. Answered before that ([noToCards]), it is over at once, and never shown.
+                    val shows = launch(start = CoroutineStart.UNDISPATCHED) {
+                        confirmQueue.withLock {
+                            confirm = c
+                            h.neue.update { it.copy(ai = it.ai.copy(panelOpen = true)) }
+                            try {
+                                c.answer.join()
+                            } finally {
+                                if (confirm === c) confirm = null
+                            }
+                        }
+                    }
+                    try {
+                        c.answer.await()
+                    } finally {
+                        shows.cancel()
+                    }
+                }
+            }
         } finally {
-            if (confirm === c) confirm = null
+            synchronized(cards) { cards -= c }
         }
+        if (yes == null) currentCoroutineContext()[RootCall]?.lapsed = c
+        return yes == true
     }
 
     /**
@@ -1196,6 +1278,20 @@ class AiState(internal val h: NeueHolders) {
      * own Ask-first card waits would have taken its one place, and the conversation would have waited for ever.
      */
     private val confirmQueue = Mutex()
+
+    /** Every card asked and not answered yet, the one on the screen and those behind it. */
+    private val cards = mutableListOf<Confirm>()
+
+    /**
+     * No to the cards that the run of [conversation] asked, which is over, those waiting their turn included; to every card where that
+     * is null. What another swarm, a schedule or a study asks beside a run stands: it was answered no as any run ended, and that
+     * swarm stopped by itself, as if the person had said so.
+     */
+    internal fun noToCards(conversation: String?) {
+        val over = synchronized(cards) { cards.filter { conversation == null || it.run == conversation } }
+        over.forEach { it.reply(false) }
+        if (confirm in over) confirm = null
+    }
 
     /**
      * A question that ended before its answer was sent — the turn stopped, a connection dropped —
@@ -1210,12 +1306,25 @@ class AiState(internal val h: NeueHolders) {
         focusTick++
     }
 
-    suspend fun ask(q: Question): String {
+    /** How long a question of an unattended run stands; a test's is shorter. */
+    internal var standsMs = Assumptions.STANDS_MS
+
+    /**
+     * [answer], waited for: as long as it takes, and for a call of an unattended run's own ([RootCall]) no longer than [standsMs], or one question
+     * would hold the whole night. Null where nobody came.
+     */
+    private suspend fun <T : Any> stands(answer: suspend () -> T): T? {
+        val run = currentCoroutineContext()[RootCall]?.conversation?.takeIf { crews.budgeted(it) != null }
+        return if (run == null || crews.profileOf(run)?.asksNearEnd != false) answer() else withTimeoutOrNull(standsMs) { answer() }
+    }
+
+    /** The person's words; null where nobody answered in the time it had ([stands]). */
+    suspend fun ask(q: Question): String? {
         question = q
         // At the duel table the question stands in the log's foot, not the side panel (1.0.80).
         if (session?.mode != AiSession.MODE_DUEL || h.neue.page != com.kaiharimoto.neue.Page.DUEL) h.neue.update { it.copy(ai = it.ai.copy(panelOpen = true)) }
         return try {
-            q.answer.await()
+            stands { q.answer.await() }
         } finally {
             keepUnsent(q)
             if (question === q) question = null
@@ -1254,6 +1363,9 @@ class AiState(internal val h: NeueHolders) {
     }
 
     companion object {
+        /** What a write for a deck that is not in the library is answered (B1303). */
+        internal const val DECK_IS_GONE = "That deck is not in the library any more, so nothing is kept for it: nothing was written."
+
         /** A reply's first line in plain words, for the bar: no markdown, no card brackets. */
         fun firstLine(text: String): String = text.lineSequence()
             .map { it.trim().trimStart('#', '-', '*', '>', ' ').replace("[[", "").replace("]]", "").replace("**", "").replace("`", "").trim() }

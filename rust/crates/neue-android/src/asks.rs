@@ -19,7 +19,7 @@ use neue_host::system::Opens;
 use neue_pages::feel::Haptic;
 use neue_pages::imports::{self, Reading};
 use neue_pages::menus::{Ask, From};
-use neue_pages::{installers, study, sync, webs};
+use neue_pages::{brought, installers, study, sync, webs};
 
 use neue_profile::DataRoot;
 
@@ -201,8 +201,6 @@ pub struct Asks {
     given: String,
     /// Whether the clipboard's words are to be pasted where it holds no picture: into Ai's message.
     or_words: bool,
-    /// Whether the clipboard's words were asked for as a deck.
-    for_deck: bool,
     /// The name of the file an export was asked for by, to be said of how it ended; none in an app made again meanwhile.
     exporting: String,
 }
@@ -223,7 +221,6 @@ impl Asks {
             whose: Whose::kept(root),
             given: String::new(),
             or_words: false,
-            for_deck: false,
             exporting: String::new(),
         }
     }
@@ -232,12 +229,6 @@ impl Asks {
     fn asked_by(&mut self, host: &Host, whose: Whose) {
         whose.keep(host.app.folder.as_ref());
         self.whose = whose;
-    }
-
-    /// The clipboard's words asked for, as a deck or for the field that has the keys.
-    fn asks_for_words(&mut self, app: &AndroidApp, deck: bool) {
-        self.for_deck = deck;
-        ask(app, what::WORDS, "", "");
     }
 
     /// After each batch of events: what a finger asked of the platform, asked; what Java answered, made the builder's.
@@ -282,17 +273,19 @@ impl Asks {
                     Some(from) => ask(app, what::SHARE_VIDEO, &name, from),
                     None => host.app.note(format!("{name} could not be shared")),
                 },
-                pasting @ (Ask::PasteWords | Ask::PasteDeck) => self.asks_for_words(app, pasting == Ask::PasteDeck),
-                Ask::ChoosePicture => ask(app, what::PICTURE, "", ""),
+                Ask::PasteWords => ask(app, what::WORDS, "", ""),
+                Ask::ChoosePicture => chooses(app, host, what::PICTURE),
                 Ask::PastePicture => {
                     self.or_words = false;
+                    brought::opened(&mut host.app, true);
                     ask(app, what::PASTE, "", "");
                 }
                 Ask::PasteForAi => {
                     self.or_words = true;
+                    brought::opened(&mut host.app, true);
                     ask(app, what::PASTE, "", "");
                 }
-                Ask::TakePhoto => ask(app, what::PHOTO, "", ""),
+                Ask::TakePhoto => chooses(app, host, what::PHOTO),
                 Ask::ChooseBackup => ask(app, what::BACKUP, "", ""),
                 Ask::KeepPicture { name, png, missing } => {
                     self.given = ready("picture", missing);
@@ -307,9 +300,9 @@ impl Asks {
                         study::copied(&mut host.app, None);
                     }
                 }
-                Ask::ChooseTalk => ask(app, what::TALK, "", ""),
-                Ask::ChooseArt => ask(app, what::ART, "", ""),
-                Ask::ChooseFindings => ask(app, what::FINDINGS, "", ""),
+                Ask::ChooseTalk => chooses(app, host, what::TALK),
+                Ask::ChooseArt => chooses(app, host, what::ART),
+                Ask::ChooseFindings => chooses(app, host, what::FINDINGS),
                 Ask::OpenGuide { html, finish, tuner } => guide(app, host, &html, finish.as_deref(), tuner),
                 Ask::PickDay { opens_on, ink } => ask(app, what::DAY, &opens_on, if ink { "ink" } else { "paper" }),
                 Ask::ChooseFolder => ask(app, what::CHOOSE_FOLDER, "", ""),
@@ -353,6 +346,10 @@ impl Asks {
     fn picked(&mut self, host: &mut Host, from: i32, name: String, bytes: Vec<u8>) {
         say(ASK, &format!("{}: {}, {} bytes", source(from), given(&name, "a file"), bytes.len()));
         self.or_words = false;
+        if from == what::PASTE {
+            brought::picture(&mut host.app, true, &name, &bytes);
+            return;
+        }
         host.answered(neue_host::system::Answer::Opened(opens(from), name, Ok(bytes)));
     }
 
@@ -384,6 +381,9 @@ impl Asks {
         // A picture, a talk or a guide's file was asked for by no deck's import, so what one waits for stays.
         if matches!(from, what::OPEN_DOCUMENT | what::SCAN_PICTURE) {
             self.whose.taken(host.app.folder.as_ref());
+        }
+        if from == what::HANDED {
+            host.uncovers();
         }
         say(ASK, &format!("{}: too large", source(from)));
         host.app.note(limits::refused(&opens(from), why));
@@ -445,7 +445,7 @@ impl Asks {
                 host.answered(neue_host::system::Answer::Saved(neue_host::system::Saves::Deck, name, wrote));
             }
             Answer::Ended { ask: from @ (what::COPY | what::WORDS), outcome: ended, name, text } => {
-                clipboard(host, (from, std::mem::take(&mut self.for_deck)), ended, (name, text));
+                clipboard(host, from, ended, (name, text));
             }
             Answer::Ended { ask: what::OPEN_DOCUMENT, outcome: outcome::DONE, name, text }
                 if !matches!(self.whose, Whose::Builder) =>
@@ -459,19 +459,7 @@ impl Asks {
                 webs::file(&mut host.app, into.as_deref(), &name, &text);
             }
             Answer::Ended { ask: from @ (what::OPEN_DOCUMENT | what::HANDED), outcome: outcome::DONE, name, text } => {
-                let said = imports::document(&mut host.app, &name, &text);
-                say(
-                    ASK,
-                    &format!(
-                        "{}: {} read, {} characters: {} {}",
-                        source(from),
-                        given(&name, "a file"),
-                        text.chars().count(),
-                        given(&said, "done"),
-                        counts(host)
-                    ),
-                );
-                host.edited(neue_pages::desk::Outcome { edited: true, ..Default::default() });
+                document(host, from, &name, &text);
             }
             Answer::Codes { ask: from, texts } if matches!(self.whose, Whose::Remote) => {
                 self.whose.taken(host.app.folder.as_ref());
@@ -518,8 +506,7 @@ impl Asks {
                 say(ASK, "folder: chosen");
                 sync::folder_chosen(&mut host.app, &name);
             }
-            // A file another app handed over that does not read is passed by without a word, as Kotlin passes it.
-            Answer::Ended { ask: what::HANDED, text, .. } => say(ASK, &format!("handed over: not read: {text}")),
+            Answer::Ended { ask: what::HANDED, outcome: ended, text, .. } => unread(host, ended, &text),
             Answer::Ended { ask: from, outcome: ended, name, text } => self.other(host, from, ended, (&name, &text)),
         }
         host.invalidate();
@@ -550,6 +537,42 @@ impl Asks {
         }
         say(ASK, &format!("{}: {said}", source(from)));
     }
+}
+
+/// What is said of a file another app opened with this one that could not be read (`HandedFile.UNREAD`).
+const UNREAD: &str = "That file could not be read. Open it again, or keep a copy on this device first.";
+
+/// A deck's file, or a web's, chosen for the builder or opened with this app from another.
+fn document(host: &mut Host, from: i32, name: &str, text: &str) {
+    host.uncovers();
+    let said = imports::document(&mut host.app, name, text);
+    say(
+        ASK,
+        &format!(
+            "{}: {} read, {} characters: {} {}",
+            source(from),
+            given(name, "a file"),
+            text.chars().count(),
+            given(&said, "done"),
+            counts(host)
+        ),
+    );
+    host.edited(neue_pages::desk::Outcome { edited: true, ..Default::default() });
+}
+
+/// Whoever opened a file with this app that cannot be read is told, wherever they are in it (B1319).
+fn unread(host: &mut Host, ended: i32, text: &str) {
+    say(ASK, &format!("handed over: not read: {text}"));
+    if ended == outcome::FAILED {
+        host.uncovers();
+        host.app.note(UNREAD);
+    }
+}
+
+/// A file or a photo asked of Android for whoever asked for it here.
+fn chooses(app: &AndroidApp, host: &mut Host, what: i32) {
+    brought::opened(&mut host.app, false);
+    ask(app, what, "", "");
 }
 
 /// A guide's page kept in the preview's folder, and shown in a window of the app's own (`GuidePreviewActivity`).
@@ -620,13 +643,11 @@ fn pinned(host: &mut Host, asked: bool, text: &str) {
     host.pinned(asked);
 }
 
-/// Words put on the clipboard, with the note to say of them, or read from it for the field that has the keys, or as a `deck`.
-fn clipboard(host: &mut Host, (from, deck): (i32, bool), ended: i32, (name, text): (String, String)) {
+/// Words put on the clipboard, with the note to say of them, or read from it for the field that has the keys.
+fn clipboard(host: &mut Host, from: i32, ended: i32, (name, text): (String, String)) {
     if from == what::WORDS {
         say(ASK, &format!("the clipboard's words: {} characters", text.chars().count()));
         match ended {
-            outcome::DONE if deck => host.pasted_deck(&text),
-            outcome::CANCELLED if deck => host.pasted_deck(""),
             outcome::DONE => host.pasted(&text),
             outcome::FAILED => host.app.note(format!("The clipboard could not be read: {text}")),
             _ => {}

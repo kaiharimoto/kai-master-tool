@@ -9,7 +9,7 @@ mod ledger;
 mod plan;
 mod practice;
 
-pub(super) use plan::{call_words, cut_words, games_words, practise};
+pub(super) use plan::{call_words, cut_words, games_words, next_words};
 
 use neue_core::input::back_chain::{BackFlags, Unwind};
 use neue_core::kotlin;
@@ -58,10 +58,6 @@ pub(super) struct Prep {
     drill: drills::Drills,
     /// Who the next round is against, as it is typed.
     against: String,
-    /// The round being mended, by its game's id: what is chosen below is of that round while there is one.
-    mending: Option<String>,
-    /// The deck expected in the field, as it is typed.
-    expected: String,
 }
 
 impl Page for Prep {
@@ -74,7 +70,7 @@ impl Page for Prep {
             let new = kit.action("New event", PRIMARY).pressing(Press::new(NEW)).outside(vec![kit.flush_start()]);
             let line = "Add the event you are preparing for: its date, its size and the field you expect. Then practise \
                         against the field, drill your siding plans and print your decklist here.";
-            return parts::empty(kit, "No event yet.", line, Some(new));
+            return parts::empty_scrolls(kit, app, parts::empty(kit, "No event yet.", line, Some(new)));
         };
         sheet.draw(room)
     }
@@ -150,15 +146,7 @@ impl Page for Prep {
         match writing.takes(&input) {
             Wrote::Nothing => return Outcome::default(),
             Wrote::Moved => {}
-            Wrote::Done => {
-                let name = self.writing.take().map(|w| w.name.clone()).unwrap_or_default();
-                if name == plan::FOE {
-                    self.expect(app);
-                } else if plan::is_share(&name) {
-                    // On to the next deck: a name, its share, a name, its share.
-                    self.writing = Some(Writing::new(plan::FOE, &self.expected, false));
-                }
-            }
+            Wrote::Done => self.writing = None,
             Wrote::Changed => {
                 let (name, said) = (writing.name.clone(), writing.field.text().to_string());
                 self.wrote(app, &name, &said);
@@ -181,11 +169,7 @@ impl Page for Prep {
         let of = |prefix: &str| name.strip_prefix(prefix);
         if name.starts_with(FIELD) {
             let kept = self.kept(app, name).unwrap_or_default();
-            // The name an event is given for want of one is written over, never written after.
-            let kept = if name == plan::NAME && kept == prep::NEW_EVENT { String::new() } else { kept };
             self.writing = Some(Writing::new(name, &kept, name == plan::NOTES));
-        } else if plan::adds(name) {
-            self.expect(app);
         } else if name == NEW {
             app.with(|prep: &mut Kept, app| prep.new_event(app));
         } else if let Some(id) = of(EVENT) {
@@ -197,7 +181,7 @@ impl Page for Prep {
                 || self.log.chose(app, name)
                 || self.drill.chose(app, name)
                 || decklist::chose(app, name)
-                || day::chose(self, app, name);
+                || day::chose(&mut self.against, app, name);
             if !done {
                 return Outcome::default();
             }
@@ -230,14 +214,6 @@ fn game() -> TestGame {
 }
 
 impl Prep {
-    /// The deck named put in the event's field, and its share asked for.
-    fn expect(&mut self, app: &mut App) {
-        let Some(deck) = plan::expect(app, &self.expected) else { return };
-        self.expected = String::new();
-        let share = plan::share_field(&deck);
-        self.writing = Some(Writing::new(&share, &plan::share_kept(app, &share).unwrap_or_default(), false));
-    }
-
     /// What was chosen for another tab, event or deck let go; and what the tab on show needs asked for. Whether that changes
     /// what is drawn.
     fn follow(&mut self, app: &mut App) -> bool {
@@ -255,15 +231,6 @@ impl Prep {
             self.drill = drills::Drills::default();
             self.against = String::new();
         }
-        if tab || event {
-            self.expected = String::new();
-            self.mended();
-        }
-        // One taken out of the log is no longer there to mend.
-        let gone = |id: &String| app.held::<Kept>().is_none_or(|prep| !prep.doc().games.iter().any(|g| g.id == *id));
-        if self.mending.as_ref().is_some_and(gone) {
-            self.mended();
-        }
         self.log.moved(event, deck);
         let drills = on.0 == Tab::Drills && self.drill.follow(app, deck);
         if matches!(on.0, Tab::Plan | Tab::Decklist) {
@@ -272,22 +239,9 @@ impl Prep {
         changed || drills
     }
 
-    /// No round is being mended, and what was written of it goes.
-    fn mended(&mut self) {
-        if self.mending.take().is_some() {
-            self.against = String::new();
-        }
-    }
-
     /// What the field called `name` says when nothing is being typed in it.
     fn kept(&self, app: &App, name: &str) -> Option<String> {
         let prep = app.held::<Kept>()?;
-        if name == plan::FOE {
-            return Some(self.expected.clone());
-        }
-        if plan::is_share(name) {
-            return plan::share_kept(app, name);
-        }
         let log = self.log.kept(name).or_else(|| (name == day::AGAINST).then(|| self.against.clone()));
         log.or_else(|| decklist::kept(prep.doc(), name)).or_else(|| plan::kept(prep.active()?, name))
     }
@@ -295,8 +249,6 @@ impl Prep {
     fn wrote(&mut self, app: &mut App, name: &str, said: &str) {
         if name == day::AGAINST {
             self.against = said.to_string();
-        } else if name == plan::FOE {
-            self.expected = said.to_string();
         } else if !self.log.wrote(name, said) && !decklist::wrote(app, name, said) {
             plan::wrote(app, name, said);
         }
@@ -381,7 +333,7 @@ impl<'a> Sheet<'a> {
             let on = chosen == Some(i);
             self.kit.chosen_word(words, on, on).pressing(Press::new(format!("{prefix}{i}")))
         };
-        Node::row(0, Bias::CENTER, options.iter().enumerate().map(one).collect())
+        self.kit.across(0, options.iter().enumerate().map(one).collect())
     }
 
     /// `Pick`: a word that is chosen or not, and its count.
@@ -564,15 +516,10 @@ impl<'a> Sheet<'a> {
             .named(EVENTS)
     }
 
-    /// Whether two columns stand side by side in `width` pixels.
-    fn beside(&self, width: i32) -> bool {
-        width as f32 / self.kit.density >= WIDE
-    }
-
     /// Two parts side by side on a wide page, one under the other on another.
     fn two(&self, width: i32, first: Node, second: Node) -> Node {
         let gap = self.px(24.0);
-        if self.beside(width) {
+        if width as f32 / self.kit.density >= WIDE {
             Node::row(gap, Bias::START, vec![first.weighted(1.0, true), second.weighted(1.0, true)])
                 .with(Modifier::FillMaxWidth)
         } else {

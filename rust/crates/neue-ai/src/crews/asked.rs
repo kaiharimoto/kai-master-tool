@@ -3,10 +3,12 @@
 
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use neue_core::ai::chat::{self, Usage};
 use neue_core::ai::crew::agent_role::{self, AgentRole};
 use neue_core::ai::crew::claim_board::Claim;
+use neue_core::ai::crew::crew_carry_on::STOPPED;
 use neue_core::ai::crew::crew_engine::{Outcome, Spawn, Spawned};
 use neue_core::ai::crew::crew_fold::{self, CrewSnapshot, TaskState};
 use neue_core::ai::crew::crew_history::{self, CrewHistory};
@@ -53,6 +55,8 @@ pub struct Ask<'a> {
     pub wait_claims: bool,
     /// A Heavy Swarm campaign's step: its connection stands, and this model wins over the route's (empty for none).
     pub campaign_pin: Option<&'a str>,
+    /// Ends the run that asks, where there is one: stopped, it starts nothing more.
+    pub stop: Option<&'a Stop>,
 }
 
 impl<'a> Ask<'a> {
@@ -70,6 +74,7 @@ impl<'a> Ask<'a> {
             claims: Vec::new(),
             wait_claims: true,
             campaign_pin: None,
+            stop: None,
         }
     }
 }
@@ -128,6 +133,19 @@ impl Crews {
         self.opened(conversation)?.profile
     }
 
+    /// `studying(deck)`: the conversations whose crews the person started on that deck and no other, and that have not ended.
+    #[must_use]
+    pub fn studying(&self, deck: &str) -> Vec<String> {
+        let ids: Vec<String> = held(&self.0.open).keys().cloned().collect();
+        ids.into_iter()
+            .filter(|id| {
+                self.opened(id).is_some_and(|open| {
+                    open.profile.as_ref().is_some_and(|p| p.studies(deck)) && !open.crew.snapshot().over
+                })
+            })
+            .collect()
+    }
+
     /// `heldToKeep(conversation)`: whether what it writes waits for the person's Keep, now or by what is kept of it: its root read
     /// from outside, or a crew of it ran under a profile. A record or a log that cannot be read says so too.
     #[must_use]
@@ -153,6 +171,20 @@ impl Crews {
         (!open.crew.is_over()).then_some(open.crew)
     }
 
+    /// `stands`: how long what `conversation` asks the person may stand: none where it is no run of a crew that uses its whole
+    /// budget unattended, and a question waits as long as it takes.
+    #[must_use]
+    pub fn stands(&self, conversation: &str) -> Option<Duration> {
+        self.budgeted(conversation)?;
+        let unattended = self.profile_of(conversation).is_some_and(|profile| !profile.asks_near_end());
+        unattended.then(|| *held(&self.0.stands))
+    }
+
+    /// Another time for it: a test's.
+    pub fn stands_for(&self, time: Duration) {
+        *held(&self.0.stands) = time;
+    }
+
     /// `rootSpent(conversation, u, connection)`: the root's model call, counted against its crew's budget when it has one,
     /// before the root's next tool.
     ///
@@ -160,6 +192,7 @@ impl Crews {
     ///
     /// The conversation was stopped while the person was asked.
     pub fn root_spent(&self, conversation: &str, used: &Usage, on: &AiConnection, stop: &Stop) -> Result<(), Stopped> {
+        self.answers(conversation);
         self.budgeted(conversation).map_or(Ok(()), |crew| crew.root_spent(&priced(used, on), stop))
     }
 
@@ -190,6 +223,11 @@ impl Crews {
 
     /// `rootDone(conversation, why)`: the root answered and nothing cues it again; why its run ended is kept in the log.
     pub fn root_done(&self, conversation: &str, why: Option<&str>) {
+        held(&self.0.looks).remove(conversation);
+        held(&self.0.waits).remove(conversation);
+        held(&self.0.waits_in_row).remove(conversation);
+        // What the supervisor remembers of its cues is this run's.
+        held(&self.0.memos).remove(conversation);
         if let Some(crew) = self.budgeted(conversation) {
             // The root's last words are on the disk before the log says that it is done: an app ended between the two would take
             // the run for over and never ask for them again.
@@ -278,18 +316,18 @@ impl Crews {
             claims: ask.claims.clone(),
             wait_claims: ask.wait_claims,
         };
-        self.start(ask.conversation, spawn, Job::Agent(Box::new(agent))).1
+        self.start(ask.conversation, spawn, Job::Agent(Box::new(agent)), ask.stop).1
     }
 
     /// Asked of its engine, and what it is to do handed to it: whether by a crew that is still open or no more is the same.
-    fn start(&self, conversation: &str, ask: Spawn<'_>, job: Job) -> (Crew, Spawned) {
+    fn start(&self, conversation: &str, ask: Spawn<'_>, job: Job, stop: Option<&Stop>) -> (Crew, Spawned) {
         let Open { crew, hosting, shut, .. } = self.open_or_begun(conversation);
         if shut {
             let why =
                 "This conversation's swarm could not be read from the disk, so nothing is started in it: try again.";
             return (crew, Spawned { task: None, refused: Some(why.to_string()) });
         }
-        let spawned = crew.spawn(ask);
+        let spawned = crew.spawn(ask, stop);
         if let Some(task) = &spawned.task {
             hosting.hand(task, job);
         }
@@ -442,7 +480,7 @@ impl Crews {
             wait_claims: true,
         };
         let job = Job::Code(Box::new(|task| work(task).map(|report| Outcome { report, ..Outcome::default() })));
-        let (crew, spawned) = self.start(conversation, ask, job);
+        let (crew, spawned) = self.start(conversation, ask, job, None);
         let id = spawned.task.ok_or_else(|| spawned.refused.unwrap_or_else(|| "It could not start.".to_string()))?;
         let ids = [id];
         // Stopped from outside (a seat's cue past its time): the task stops with it, never left running unwatched.
@@ -510,7 +548,7 @@ impl Crews {
                 }
             })
         }));
-        let (crew, spawned) = self.start(&conversation, ask, job);
+        let (crew, spawned) = self.start(&conversation, ask, job, None);
         let Some(id) = spawned.task else {
             return Studied::Refused(spawned.refused.unwrap_or_else(|| "it could not start".to_string()));
         };
@@ -675,6 +713,7 @@ impl Crews {
             open.crew.cancel_all();
         }
         held(&self.0.full).clear();
+        self.0.reviews.forget(all.into_keys().collect());
         // This desk's out of the synced list; the other desks' stay, or a sync would delete them everywhere.
         if let Err(why) = self.0.schedules.forget_here() {
             self.0.app.event(&format!("schedules: {why}"));
@@ -725,6 +764,36 @@ impl Crews {
         if let Some(open) = self.opened(conversation) {
             open.crew.cancel_all();
         }
+        // Its root was to be cued in a moment, and nothing is past a stop.
+        let looked = held(&self.0.looks).contains_key(conversation);
+        if looked {
+            self.root_done(conversation, Some(STOPPED));
+        }
+    }
+
+    /// `stopAll()`: every crew stopped, whichever conversation began it, waiting tasks and all: Ai turned off.
+    pub fn stop_all(&self) {
+        // Counted before they are looked for: a crew that begins now is either among them or finds that it was (B1407).
+        self.0.stops.fetch_add(1, Ordering::SeqCst);
+        let open: Vec<(String, bool)> = held(&self.0.open)
+            .iter()
+            .map(|(of, open)| (of.clone(), open.crew.snapshot().active().next().is_some()))
+            .collect();
+        held(&self.0.cut_off).extend(open.iter().filter(|(_, works)| *works).map(|(of, _)| of.clone()));
+        for (of, _) in &open {
+            self.stop(of);
+        }
+    }
+
+    /// `stops`: how often [`Self::stop_all`] was asked: a unit begun before the last of them, whose crew came after it, does not go on.
+    pub fn stops(&self) -> u64 {
+        self.0.stops.load(Ordering::SeqCst)
+    }
+
+    /// `wasCutOff(conversation)`: whether [`Self::stop_all`] cut its crew off, said once: its work is not done, nor stopped by
+    /// the person.
+    pub fn was_cut_off(&self, conversation: &str) -> bool {
+        held(&self.0.cut_off).remove(conversation)
     }
 
     /// `cancel(conversation, task)`: one agent, and those it started, stopped.

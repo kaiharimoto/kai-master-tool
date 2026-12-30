@@ -11,6 +11,7 @@ use neue_core::ai::agent_loop::{BackendEvent, ModelBackend, TurnRequest};
 use neue_core::ai::chat::{AiSession, ChatTurn, Part, Role, StopReason, ToolUse, Usage};
 use neue_core::ai::providers::model_names;
 use neue_core::ai::queued::Queued;
+use neue_core::duel::log::SeatSetup;
 use neue_core::duel::matches::match_referee::MatchRules;
 use neue_core::duel::matches::match_table::MatchSeat;
 use neue_core::json::{Element, Object};
@@ -146,7 +147,7 @@ impl Connect for Scripts {
         None
     }
 
-    fn learned(&self, _: &App, _: &str, _: &str) -> Learned {
+    fn learned(&self, _: &App, _: &SeatSetup) -> Learned {
         Learned::default()
     }
 }
@@ -178,8 +179,6 @@ pub fn stand_at(framed: &mut Framed, how: &str) {
         settle(framed);
         framed.press("duel:bar:new");
         settle(framed);
-        framed.press("duel:setup:who:1");
-        settle(framed);
         framed.press("duel:setup:watch");
         settle(framed);
         return;
@@ -204,14 +203,24 @@ pub fn stand_at(framed: &mut Framed, how: &str) {
         series: None,
     };
     assert_eq!(matches::start(&mut framed.app, &choice), None);
-    let begun = Instant::now();
+    // The studio's pictures are drawn with Ai off, all but the dialog's. So it is before the window's first look: turned off under
+    // its eyes, it would stop the match (B1335).
+    framed.app.update_settings(|s| s.ai.enabled = false);
+    // Given up where it stands still, and not where a slow machine plays it slowly.
+    let far = |framed: &Framed| {
+        let matches = framed.app.held::<Duels>().map(|d| &d.matches);
+        matches.map(|m| (m.live().map(|game| game.cursor), m.spent, m.status.clone()))
+    };
+    let (mut was, mut since) = (far(framed), Instant::now());
     while !held.load(Ordering::Relaxed) && framed.app.held::<Duels>().is_some_and(|d| d.matches.running()) {
-        assert!(begun.elapsed() < Duration::from_mins(2), "the match has no end");
+        let now = far(framed);
+        if now != was {
+            (was, since) = (now, Instant::now());
+        }
+        assert!(since.elapsed() < Duration::from_mins(2), "the match stands still at {was:?}");
         framed.dispatch(Input::Tick);
         std::thread::sleep(Duration::from_millis(5));
     }
-    // The studio's pictures are drawn with Ai off, all but the dialog's.
-    framed.app.update_settings(|s| s.ai.enabled = false);
     framed.app.go(PageId::Duel, None);
     settle(framed);
     // The cards come to rest, and what was said of its end goes.

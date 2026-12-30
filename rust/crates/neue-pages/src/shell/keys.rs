@@ -18,7 +18,6 @@ use super::rail::turned_by;
 use crate::ai::hands;
 use crate::chessy::stage;
 use crate::desk::{Input, Outcome};
-use crate::menus::Ask;
 use crate::seminars::Seminars;
 
 /// A seminar is being recorded.
@@ -153,15 +152,6 @@ impl Shell {
         if app.covered() || ai_is_written_in(app) {
             return Outcome::default();
         }
-        self.page_key(app, drawn, input, (time, paste))
-    }
-
-    /// A key the page on show is to have, but Ctrl V where decks are and no field has the keys: a deck copied elsewhere.
-    fn page_key(&mut self, app: &mut App, drawn: &Drawn<'_>, input: Input<'_>, (time, paste): (i64, bool)) -> Outcome {
-        if paste && matches!(self.on, PageId::Builder | PageId::Decks) {
-            app.asked.push(Ask::PasteDeck);
-            return Outcome::done();
-        }
         self.shown_mut().input(app, drawn, input, time)
     }
 
@@ -205,7 +195,7 @@ impl Shell {
     }
 
     /// What is on screen, as the shortcut table reads it (`deskContext`).
-    fn context(&self, app: &App) -> DeskContext {
+    pub(super) fn context(&self, app: &App) -> DeskContext {
         let mut context = DeskContext {
             text_input_focused: self.field(app).is_some(),
             on_builder: self.on == PageId::Builder,

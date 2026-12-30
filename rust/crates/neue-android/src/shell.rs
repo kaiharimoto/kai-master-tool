@@ -759,6 +759,14 @@ impl Shell {
         neue_pages::sound::closing(&mut self.host.app);
     }
 
+    /// What works beside the window ends with it, as a desk's does as it closes: a study stops where it is, and an answer of Ai's keeps
+    /// what it has said, with what waited behind it put back in the box. Before the host keeps what is half written there.
+    fn shuts(&mut self) {
+        neue_pages::study::shut(&mut self.host.app);
+        neue_pages::lab::shut(&mut self.host.app);
+        neue_pages::ai::hands::shut(&mut self.host.app);
+    }
+
     /// How long the loop may sleep: until a hold or a save is owed, else a while.
     fn next_look(&mut self) -> Duration {
         let wake = self.host.tick();
@@ -819,6 +827,7 @@ impl Shell {
             }
             MainEvent::Destroy => {
                 self.save("the activity is destroyed");
+                self.shuts();
                 self.host.closing();
                 say(LIFE, "destroyed");
                 self.gone = true;
@@ -1198,7 +1207,7 @@ impl Shell {
         }
         let hides = self.host.shell.hides(&mut self.host.app);
         let app = &self.host.app;
-        let text = self.host.shell.field(app)?;
+        let text = self.host.shell.field_in_sight(app)?;
         let keys = match () {
             () if hides => Keys::Secret,
             () if app.palette.is_some() => Keys::Palette,
@@ -1354,8 +1363,8 @@ impl Shell {
         let keyboard = platform::KEYBOARD.load(Ordering::SeqCst);
         if keyboard != self.keyboard {
             say(IME, &format!("the soft keyboard is {}", if keyboard == 1 { "shown" } else { "hidden" }));
-            // The keyboard put away lets go of the field (`releasesTypingOnFinger`).
-            if self.keyboard == 1 && keyboard == 0 {
+            // The keyboard put away lets go of the field (`releasesTypingOnFinger`), unless a card opened large put it away.
+            if self.keyboard == 1 && keyboard == 0 && self.host.app.desk.viewing.is_none() {
                 self.let_go_of_keys();
             }
             self.keyboard = keyboard;
@@ -1522,12 +1531,17 @@ impl Shell {
         self.frames += 1;
         crashes::drew();
         // Read back twice a surface: the paper of its first frame, and the first card's picture in the first frame
-        // that has it, since pictures come from the preview's folder or the network after the page is up.
-        let mut read =
-            if self.frames == 1 { format!("; {}", self.read_paper(paper, (left, top))) } else { String::new() };
+        // that has it, since pictures come from the preview's folder or the network after the page is up. For the walk alone: whoever reads
+        // waits until all of the frame is drawn, which took an emulator up to 0.86 seconds, and a person would wait for nothing.
+        let reads = log::is_watched();
+        let mut read = if reads && self.frames == 1 {
+            format!("; {}", self.read_paper(paper, (left, top)))
+        } else {
+            String::new()
+        };
         let first = self.host.app.builder.deck.main.first().copied();
         let builder = self.host.companion.is_none();
-        if builder && !self.pictured && first.is_some_and(|card| self.host.app.faces.has(card.0)) {
+        if reads && builder && !self.pictured && first.is_some_and(|card| self.host.app.faces.has(card.0)) {
             self.pictured = true;
             read.push_str(&format!("; {}", self.read_picture((left, top))));
         }
@@ -1540,7 +1554,7 @@ impl Shell {
         spent.on("shown");
         spent.said(self.frames);
         // The walk's alone: it says what is searched for, and counting the results is work for every frame.
-        if !log::is_watched() {
+        if !reads {
             return;
         }
         let s = &self.host.app.builder;

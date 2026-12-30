@@ -1,6 +1,7 @@
 package com.kaiharimoto.neue.ai
 
 import com.kaiharimoto.mastertool.core.files.WholeFiles
+import com.kaiharimoto.mastertool.core.files.WholeBatch
 import com.kaiharimoto.mastertool.core.files.writeWhole
 import com.kaiharimoto.neue.sync.KeptAside
 import com.kaiharimoto.mastertool.core.ai.seminar.SeminarPaths
@@ -26,6 +27,7 @@ import com.kaiharimoto.mastertool.core.ai.report.SessionReport
 import com.kaiharimoto.mastertool.core.ai.skills.Skill
 import com.kaiharimoto.mastertool.core.ai.skills.Skills
 import com.kaiharimoto.neue.sync.SyncStores
+import com.kaiharimoto.mastertool.core.sync.Sync
 import kotlinx.serialization.json.Json
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
@@ -105,10 +107,11 @@ class AiFiles(val root: File) {
     /**
      * [text] put in [path]'s place, whole. A file that is there and did not read when it was last asked for is never written
      * over (B428): whoever writes took it for empty, and what it held would be gone. It throws [UnreadableFile] and leaves
-     * the file as it is, until it has been read. [whole] is for a writer that holds all of the file itself.
+     * the file as it is, until it has been read. [whole] is for a writer that holds all of the file itself, and [batch] for
+     * one that wrote it ahead with others.
      */
     @Synchronized
-    fun write(path: String, text: String, whole: Boolean = false) {
+    fun write(path: String, text: String, whole: Boolean = false, batch: WholeBatch? = null) {
         if (!whole && path in unread) {
             // Within reach again, the next try reads it first; this one is refused all the same.
             read(path)
@@ -116,7 +119,7 @@ class AiFiles(val root: File) {
         }
         // In one step, the old file replaced (1.1.52: on Windows a rename onto a file fails, and the delete before the second try
         // left no file at all for a moment — a course read then was gone).
-        file(path).writeWhole(text)
+        if (batch != null) batch.put(file(path), text.encodeToByteArray()) else file(path).writeWhole(text)
         unread.remove(path)
     }
 
@@ -205,15 +208,35 @@ class AiFiles(val root: File) {
         root.parentFile?.let { data -> runCatching { File(data, SeminarPaths.audioDir(deckId)).deleteRecursively() } }
     }
 
-    /** Everything Ai remembers gone: memory, skills it wrote, conversations. The folder stays. */
-    fun forgetEverything() {
-        listOf(Persona.FILE, MemoryKind.USER.file, MemoryKind.AGENT.file).forEach(::delete)
+    /** Everything Ai remembers gone: memory, skills it wrote, conversations. The folder stays. How many files would not go. */
+    fun forgetEverything(): Int {
+        val own = listOf(Persona.FILE, MemoryKind.USER.file, MemoryKind.AGENT.file)
+        val aside = root.absoluteFile.parentFile?.let { File(it, "${KeptAside.FOLDER}/ai") }
+        // As they stand now: what a crew's writer still puts there meanwhile it takes away itself. A folder that cannot be read is one.
+        val there = (own.map(::file) + DeckLearning.FORGOTTEN.map(::file) + listOfNotNull(aside)).flatMap(::standing)
+        own.forEach(::delete)
         // The playbooks and the guides' proofs are what Ai learned too (1.1.52: they stayed); exams and crews too (W.1a).
         // A folder another thread is emptying too (the crews' writer, O.3's forget) can trip one walk: a second goes on.
         DeckLearning.FORGOTTEN.forEach { f -> repeat(2) { runCatching { SyncStores.empty(file(f)) } } }
         // The other versions sync put aside of Ai's own files (B900) hold what they held.
-        root.absoluteFile.parentFile?.let { data -> runCatching { File(data, "${KeptAside.FOLDER}/ai").deleteRecursively() } }
+        runCatching { aside?.deleteRecursively() }
         listed.clear()
+        // On Windows a virus scanner or the search index holds a file for a blink.
+        var left = there.flatMap(::standing)
+        repeat(3) {
+            if (left.isEmpty()) return 0
+            Thread.sleep(50)
+            left.forEach { f -> if (f.isDirectory) runCatching { SyncStores.empty(f) } else f.delete() }
+            left = left.flatMap(::standing)
+        }
+        return left.size
+    }
+
+    /** What stands at [at] and below, a folder at a time: one that does not list, as while its writer empties it, keeps no other from being seen. */
+    private fun standing(at: File): List<File> = when {
+        at.isDirectory -> at.listFiles()?.flatMap(::standing) ?: listOf(at)
+        at.exists() && at.name != Sync.STORE_MARK -> listOf(at)
+        else -> emptyList()
     }
 
     // ---- skills -------------------------------------------------------------
@@ -248,6 +271,15 @@ class AiFiles(val root: File) {
     fun loadSession(id: String): AiSession? =
         read("sessions/${AiMemory.safeId(id)}.json")?.let { runCatching { json.decodeFromString(AiSession.serializer(), it) }.getOrNull() }
 
+    /** A conversation's file, read; null where it does not read. */
+    fun sessionOf(text: String): AiSession? = runCatching { json.decodeFromString(AiSession.serializer(), text) }.getOrNull()
+
+    /** Whether [session] is what its file says, and nothing more. */
+    fun isAsKept(session: AiSession): Boolean {
+        fun said(s: AiSession) = json.encodeToString(AiSession.serializer(), s)
+        return loadSession(session.id)?.let { said(it) == said(session) } == true
+    }
+
     /** What was half written to Ai when the app was last left (B790). */
     fun unsent(): Unsent {
         val text = read(Unsent.PATH)
@@ -257,9 +289,9 @@ class AiFiles(val root: File) {
 
     /** [all] of it written, its owner's alone to read; no file where there is none. */
     @Synchronized
-    fun keepUnsent(all: Map<String, String>) {
+    fun keepUnsent(all: Unsent.Kept) {
         val target = file(Unsent.PATH)
-        if (all.isEmpty()) return delete(Unsent.PATH)
+        if (all.isEmpty) return delete(Unsent.PATH)
         val temp = File(target.parentFile, "." + target.name + ".tmp")
         OwnerOnly.writeText(temp, Unsent.write(all))
         WholeFiles.place(temp, target)

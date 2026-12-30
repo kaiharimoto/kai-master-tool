@@ -10,14 +10,16 @@ use std::time::Duration;
 use neue_core::ai::swarm::campaign::{Campaign, PAUSED, RUNNING};
 use neue_core::ai::swarm::campaign_decisions as decisions;
 use neue_core::ai::swarm::campaign_log::{CampaignEntry, UNIT_QUEUED, UnitView, kinds};
-use neue_core::ai::swarm::failover::{self, Choice, Conn, PATIENCE_MS, for_review};
+use neue_core::ai::swarm::failover::{self, Choice, Conn, Out, PATIENCE_MS, for_review};
 use neue_core::ai::swarm::gap_board::{self, GapBoard};
 use neue_core::ai::swarm::keep::draft::{Draft, OPEN, UNDONE, WAITING};
 use neue_core::ai::swarm::progress_chapter;
 use neue_core::ai::swarm::rate::allocation;
 use neue_core::ai::swarm::rate::competency::Rating;
 use neue_core::ai::swarm::rate::parts::{self, FIELD, MATCHUP, PLAN, SIDING};
+use neue_core::ai::swarm::rests;
 use neue_core::ai::tool_tiers::ALLOW;
+use neue_core::ai::web::one_line;
 use neue_core::kotlin;
 use neue_core::stored::generated::AiConnection;
 use neue_net::live::Stop;
@@ -25,9 +27,16 @@ use neue_net::live::Stop;
 use super::judge::{pinned, short};
 use super::scheduler::{CHECK, Filling, SEMINAR_READ};
 use super::study::{Cut, Runs, SETTLED, UnitRan, waits};
-use super::{Swarms, held};
+use super::{Local, Swarms, held};
 use crate::crews::uuid;
 
+/// `Rests.NO_PLAN`: why a cycle in which every part rests asks for no plan.
+const NO_PLAN: &str = "no plan this cycle: every part rests";
+/// Why a cycle has no plan.
+const NO_PLANNER: &str = "no plan this cycle: no connection that decides can be asked now";
+
+/// How many units of a part may wait for a connection that is out before no more is queued for it.
+const MOST_WAIT: usize = 3;
 /// Told apart where the system gave no random number.
 static UNITS: AtomicU64 = AtomicU64::new(0);
 
@@ -45,26 +54,28 @@ impl Swarms {
         c.quiet.is_some_and(|q| q.quiet(self.0.home.local(self.now()).hour))
     }
 
-    /// `reviewTurn(c)`: it begins to wait for the person's review, or goes on ([`for_review`]): a line of its log, and one quiet
-    /// note as it begins. The line is written first: with none of it kept the note would come again at every step.
+    /// `reviewTurn(c)`: enough drafts wait for the person to say so, or no longer ([`for_review`]): a line of its log, and one quiet
+    /// note as it begins; it goes on all the same. The line is written first: with none of it kept the note would come again at every step.
     fn review_turn(&self, c: &Campaign) -> Result<(), String> {
         let waiting = for_review::held(&self.drafts_of(&c.id));
         let Some(turn) = for_review::turn(&self.log_known(&c.id)?, waiting) else { return Ok(()) };
         let (words, most) = (for_review::words(RUNNING, waiting), for_review::MOST);
         self.append(&c.id, CampaignEntry { why: words.clone(), ..self.entry(turn) })?;
         if words.is_empty() {
-            self.0.home.note(&format!("campaign {} goes on: fewer than {most} drafts wait for review", c.id));
+            self.0.home.note(&format!("campaign {}: fewer than {most} drafts wait for review", c.id));
         } else {
-            self.0.home.note(&format!("campaign {} waits: {waiting} drafts to review", c.id));
+            self.0.home.note(&format!("campaign {}: {waiting} drafts to review", c.id));
             let name = &c.name;
-            self.0.home.tells(&format!("{name}. {words}. It starts nothing new until fewer than {most} wait."));
+            self.0.home.tells(&format!("{name}. {words}. It goes on meanwhile."));
         }
         Ok(())
     }
 
     /// `tick(scope, c, v)`.
     pub(super) fn tick<'s>(&self, scope: &'s Scope<'s, '_>, c: &Campaign, stop: &Stop) -> Result<(), Cut> {
-        if self.quiet(c) {
+        // Nothing is rated, checked or paid for by cards that are not there: every checked line would read as stale, its part's
+        // rating stay low after, and what was written wait all the same.
+        if self.quiet(c) || self.no_cards() {
             return Ok(());
         }
         self.review_turn(c)?;
@@ -89,6 +100,10 @@ impl Swarms {
             }
             self.judge(&c.id, &d.id, stop)?;
         }
+        // Paused while the planner or the advisor was asked, which takes minutes: nothing new starts (B484).
+        if !self.may_step(c) {
+            return Ok(());
+        }
         Ok(self.fill(scope, c, stop)?)
     }
 
@@ -106,10 +121,9 @@ impl Swarms {
         if running >= lanes {
             return Ok(());
         }
-        // Past the advisor's backlog, or while too much waits for the person, only units that need no model start; and none
-        // writes while a sitting of the deck's exam reads what it would write.
+        // Past the advisor's backlog only units that need no model start; and none writes while a sitting of the deck's exam reads what it would write.
         let backlog = failover::waiting(&self.drafts_of(&c.id));
-        let writing = failover::writing_allowed(backlog, c) && !self.reviewing(&c.id) && !self.0.home.sitting(&c.deck);
+        let writing = failover::writing_allowed(backlog, c) && !self.0.home.sitting(&c.deck);
         let read = held(&self.0.campaigns.cycle).get(&c.id).cloned();
         let Some((parts, ratings)) = read else { return Ok(()) };
         // The seminar first: while any part of it is unread, a unit that reads it goes ahead of the allocation.
@@ -131,11 +145,12 @@ impl Swarms {
                 },
             )?;
             if let Some(u) = self.view(&c.id).queued().find(|u| u.unit == unit) {
-                self.launch(scope, c, u, stop)?;
-                running += 1;
+                running += usize::from(self.launch(scope, c, u, stop)?);
             }
         }
-        // Units queued before, by a restart or a handover, go first, as the lanes allow.
+        // Units queued before, by a restart or a handover, go first, as the lanes allow. One that waits for a connection that is out
+        // takes none, or four of them would hold every lane from what another connection can do (B1404).
+        let mut stuck: Vec<UnitView> = Vec::new();
         for u in self.view(&c.id).queued() {
             if running >= lanes {
                 return Ok(());
@@ -143,21 +158,42 @@ impl Swarms {
             if !writing && u.kind != CHECK {
                 continue;
             }
-            self.launch(scope, c, u, stop)?;
-            running += 1;
+            if self.launch(scope, c, u, stop)? {
+                running += 1;
+            } else {
+                stuck.push(u.clone());
+            }
         }
+        if !self.may_step(c) {
+            return Ok(());
+        }
+        let begins = matches!(self.place(c, &self.connections(), &self.out_now()), Choice::On { .. });
+        let view = self.view(&c.id);
+        stuck.retain(|u| view.queued().any(|q| q.unit == u.unit));
+        self.say_waits(c, &stuck, begins)?;
         if running >= lanes {
             return Ok(());
         }
+        let (mut resting, again) = self.rest_turn(c, &parts)?;
+        let free = lanes - running;
+        // Nothing is queued that nobody can begin, nor for a part `MOST_WAIT` of whose units wait already: it would pile up a step
+        // at a time.
+        let full = |u: &&UnitView| stuck.iter().filter(|o| o.part == u.part).count() >= MOST_WAIT;
+        resting.extend(stuck.iter().filter(full).map(|u| u.part.clone()));
         // Every free lane chosen at once, its shares counted across the cycle; read again as each unit ends.
-        let filling = Filling { lanes: lanes - running, cycle_lanes: lanes, writing, said_lines: self.said_lines(c) };
+        let filling = Filling {
+            lanes: if again > 0 { free.min(again) } else { free },
+            cycle_lanes: lanes,
+            writing: writing && begins,
+            said_lines: self.said_lines(c),
+            resting,
+        };
         for choice in self.choose(c, &parts, &ratings, &filling)? {
             if running >= lanes || stop.stopped() {
                 break;
             }
             let u = self.queue(c, &choice)?;
-            self.launch(scope, c, &u, stop)?;
-            running += 1;
+            running += usize::from(self.launch(scope, c, &u, stop)?);
         }
         Ok(())
     }
@@ -190,31 +226,40 @@ impl Swarms {
         CampaignEntry { unit: u.unit.clone(), unit_kind: u.kind.clone(), ..self.entry(kind) }
     }
 
+    /// `outNow()`: those out now: one whose time is over may be asked again, by a unit or the planner (B486).
+    fn out_now(&self) -> Vec<String> {
+        let (now, mut out) = (self.now(), held(&self.0.campaigns.out_until));
+        out.retain(|_, (until, _)| *until > now);
+        out.keys().cloned().collect()
+    }
+
     /// `launchUnit(scope, c, u)`: on the first step of the order that answers, marked running at once, so that the next step does
-    /// not start it twice; where none does it stays queued.
-    fn launch<'s>(&self, scope: &'s Scope<'s, '_>, c: &Campaign, u: &UnitView, stop: &Stop) -> Result<(), String> {
+    /// not start it twice; where none does it stays queued, or is given up. Whether it was begun.
+    fn launch<'s>(&self, scope: &'s Scope<'s, '_>, c: &Campaign, u: &UnitView, stop: &Stop) -> Result<bool, String> {
+        // Counted before anything is looked at: Ai turned off from here on is found (B1407).
+        let since = self.0.crews.stops();
+        if !self.may_step(c) {
+            return Ok(false);
+        }
         let (own, c, u, stop) = (self.clone(), c.clone(), u.clone(), stop.clone());
         if u.kind == CHECK {
             self.append(&c.id, self.unit_line(kinds::UNIT_BEGAN, &u))?;
             scope.spawn(move || own.say_unwritten(own.run_check(&c, &u)));
-            return Ok(());
+            return Ok(true);
         }
-        let now = self.now();
-        let out: Vec<String> = {
-            let mut out = held(&self.0.campaigns.out_until);
-            out.retain(|_, until| *until > now);
-            out.keys().cloned().collect()
-        };
-        let all = self.connections();
-        let conns: Vec<Conn> = all.iter().map(conn).collect();
-        // A connection limited below what a unit writes is passed over, never asked.
-        let allows = |k: &Conn| all.iter().find(|c| c.id == k.id).is_some_and(|c| c.ceiling.write == ALLOW);
-        let Choice::On { step, conn, .. } = failover::choose(&self.order(&c, "worker"), &conns, &out, false, &allows)
-        else {
-            return Ok(());
+        let (all, mut out) = (self.connections(), self.out_now());
+        // One that refused this very unit is not asked for it again while another of the order may do it, though that one be out for a
+        // while: the unit waits for it (B1404).
+        let no = Self::refused_by(&self.log_known(&c.id)?, &u.unit);
+        if self.another_may(&c, &no) {
+            out.extend(no.iter().cloned());
+        }
+        let Choice::On { step, conn, .. } = self.place(&c, &all, &out) else {
+            self.give_up(&c, &u, &no)?;
+            return Ok(false);
         };
         let Some(on) = all.iter().find(|c| c.id == conn.id).map(|on| pinned(on.clone(), &step.model)) else {
-            return Ok(());
+            return Ok(false);
         };
         self.append(
             &c.id,
@@ -226,13 +271,117 @@ impl Swarms {
             },
         )?;
         scope.spawn(move || {
-            if let Err(Cut::Failed(why)) = own.run_one(&c, &u, &on, &step.model, &stop) {
+            if let Err(Cut::Failed(why)) = own.run_one(&c, &u, &on, (&step.model, since), &stop) {
                 own.0.home.note(&format!("a unit of {} failed: {why}", c.id));
                 let line = CampaignEntry { why: short(&why), ..own.entry(kinds::FAILED) };
                 own.say_unwritten(own.append(&c.id, line));
             }
         });
+        Ok(true)
+    }
+
+    /// Where a unit of `c` begins, with those `out` left aside. A connection limited below what a unit writes is passed over, never
+    /// asked.
+    fn place(&self, c: &Campaign, all: &[AiConnection], out: &[String]) -> Choice {
+        let conns: Vec<Conn> = all.iter().map(conn).collect();
+        let allows = |k: &Conn| all.iter().find(|c| c.id == k.id).is_some_and(|c| c.ceiling.write == ALLOW);
+        failover::choose(&self.order(c, "worker"), &conns, out, false, &allows)
+    }
+
+    /// `outBeside(c, no)`: those of the order beside `no` that may do a unit's work and are out now, by id, and why; none where one of
+    /// them is not out.
+    fn out_beside(&self, c: &Campaign, no: &[String]) -> Option<Vec<(String, Out)>> {
+        let (all, now) = (self.connections(), self.now());
+        let out = held(&self.0.campaigns.out_until).clone();
+        let mut of: Vec<(String, Out)> = Vec::new();
+        for step in self.order(c, "worker") {
+            let may = all.iter().any(|k| k.id == step.connection && k.ceiling.write == ALLOW);
+            if !may || no.contains(&step.connection) || of.iter().any(|(id, _)| *id == step.connection) {
+                continue;
+            }
+            let (_, why) = out.get(&step.connection).filter(|(until, _)| *until > now)?;
+            of.push((step.connection, *why));
+        }
+        Some(of)
+    }
+
+    /// `giveUp(c, u, no)`: a unit that `no` have refused ends where every other connection is out until the person sees to it (a key,
+    /// an empty account): it would wait for good. What it wrote so far goes to the advisor (B1404).
+    fn give_up(&self, c: &Campaign, u: &UnitView, no: &[String]) -> Result<(), String> {
+        let out = if no.is_empty() { None } else { self.out_beside(c, no) };
+        let Some(out) = out.filter(|out| !out.is_empty() && out.iter().all(|(_, why)| why.lasts())) else {
+            return Ok(());
+        };
+        let id = if kotlin::is_blank(&u.draft) { &u.unit } else { &u.draft };
+        let mut drafts = Vec::new();
+        if let Some(d) = self.draft(&c.id, id).filter(|d| d.state == OPEN) {
+            drafts.push(d.id.clone());
+            let state = if d.ops.is_empty() { UNDONE } else { WAITING }.to_string();
+            self.save_draft(&Draft { state, ..d })?;
+        }
+        let mut refused: Vec<String> = Vec::new();
+        for id in no {
+            let name = self.named(id);
+            if !refused.contains(&name) {
+                refused.push(name);
+            }
+        }
+        let line = CampaignEntry {
+            part: u.part.clone(),
+            drafts,
+            why: failover::nobody(&refused, &self.by_name(out)),
+            hours: Some(0.0),
+            gain: Some(0.0),
+            ..self.unit_line(kinds::UNIT_ENDED, u)
+        };
+        self.append(&c.id, line).map(|_| ())
+    }
+
+    /// `sayWaits(c, stuck, begins)`: which connections units wait for, or every new one does where none begins, and why: said in the
+    /// log once a cycle, and to the person where waiting alone brings none of them back.
+    fn say_waits(&self, c: &Campaign, stuck: &[UnitView], begins: bool) -> Result<(), String> {
+        let mut of: Vec<(String, Out)> = Vec::new();
+        for u in stuck {
+            of.extend(self.out_beside(c, &Self::refused_by(&self.log_known(&c.id)?, &u.unit)).unwrap_or_default());
+        }
+        if !begins {
+            of.extend(self.out_beside(c, &[]).unwrap_or_default());
+        }
+        let mut out: Vec<(String, Out)> = Vec::new();
+        for step in self.order(c, "worker") {
+            if let Some(one) = of.iter().find(|(id, _)| *id == step.connection)
+                && !out.contains(one)
+            {
+                out.push(one.clone());
+            }
+        }
+        if out.is_empty() {
+            return Ok(());
+        }
+        let stands = !begins && failover::stands(&out.iter().map(|(_, why)| *why).collect::<Vec<_>>());
+        let by = self.by_name(out);
+        let why = failover::waits(&by);
+        let log = self.log_known(&c.id)?;
+        let since = log.iter().rfind(|e| [kinds::CYCLE_BEGAN, kinds::RESUMED].contains(&&*e.kind)).map_or(0, |e| e.n);
+        if log.iter().any(|e| e.n > since && e.kind == kinds::BOARD && e.why == why) {
+            return Ok(());
+        }
+        let cycle = self.view(&c.id).cycle;
+        self.append(&c.id, CampaignEntry { why, cycle, ..self.entry(kinds::BOARD) })?;
+        if stands {
+            self.0.home.tells(&failover::stands_note(&c.name, &by));
+        }
         Ok(())
+    }
+
+    /// A connection as the person knows it.
+    fn named(&self, id: &str) -> String {
+        let on = self.connections().into_iter().find(|k| k.id == id);
+        on.map_or_else(|| id.to_string(), |k| or_other(&k.label, &k.model).to_string())
+    }
+
+    fn by_name(&self, of: Vec<(String, Out)>) -> Vec<(String, Out)> {
+        of.into_iter().map(|(id, why)| (self.named(&id), why)).collect()
     }
 
     /// A role's order in a campaign, else this desk's own.
@@ -247,7 +396,14 @@ impl Swarms {
     }
 
     /// `runOne(c, u, connection, pin)`: a unit to its end: judged, handed over, queued again, or the campaign paused.
-    fn run_one(&self, c: &Campaign, u: &UnitView, on: &AiConnection, pin: &str, stop: &Stop) -> Result<(), Cut> {
+    fn run_one(
+        &self,
+        c: &Campaign,
+        u: &UnitView,
+        on: &AiConnection,
+        (pin, since): (&str, u64),
+        stop: &Stop,
+    ) -> Result<(), Cut> {
         let id = if kotlin::is_blank(&u.draft) { &u.unit } else { &u.draft };
         let carried = self.draft(&c.id, id);
         if let Some(stored) = carried.as_ref().filter(|d| d.state != OPEN) {
@@ -274,10 +430,17 @@ impl Swarms {
         let base =
             if u.kind == SEMINAR_READ { self.seminar_part(c, &u.target) } else { Some(Self::brief(&u.kind, part)) };
         let Some(base) = base else {
-            self.unit_ended(c, u, (self.now(), 0.0), Vec::new(), "its seminar part is gone")?;
+            self.unit_ended(c, u, (0, 0.0), Vec::new(), "its seminar part is gone")?;
             return Ok(());
         };
-        let (low, at) = (self.part_low(c, &u.part), self.now());
+        let low = self.part_low(c, &u.part);
+        // Beside the playbook it reads: what this campaign wrote for the part, and is not in it.
+        let base = if u.kind == SEMINAR_READ {
+            base
+        } else {
+            let known = |name: &str| self.0.home.card(name).map(|(name, _)| name);
+            base + &rests::shown(&u.part, &self.log(&c.id), &self.drafts_of(&c.id), &known)
+        };
         let brief = if u.handovers > 0 || carried.is_some() {
             let drafts: Vec<Draft> = carried.iter().cloned().collect();
             let required = "Check each line you write with playbook_check.";
@@ -307,6 +470,7 @@ impl Swarms {
                 against,
                 kind: &u.kind,
                 pin: Some(pin),
+                since,
                 began: &began,
                 cut: &|on, used, unpriced| {
                     self.say_unwritten(self.spent_on(&c.id, on, used, unpriced, "a unit stopped"));
@@ -331,7 +495,7 @@ impl Swarms {
             }
         };
         self.spent_on(&c.id, &ran.connection, &ran.spent, ran.unpriced, "a unit")?;
-        self.after_unit(c, u, ran, (at, low), stop)
+        self.after_unit(c, u, ran, low, stop)
     }
 
     fn requeued(
@@ -348,22 +512,36 @@ impl Swarms {
 
     /// What a unit's end asks for, from what is typed: the status a provider's refusal carried, and whether the unit's own clock
     /// ended it, never a model's words about limits.
-    fn after_unit(
-        &self,
-        c: &Campaign,
-        u: &UnitView,
-        ran: UnitRan,
-        (at, low): (i64, f64),
-        stop: &Stop,
-    ) -> Result<(), Cut> {
-        let UnitRan { draft, connection, failure, .. } = ran;
+    fn after_unit(&self, c: &Campaign, u: &UnitView, ran: UnitRan, low: f64, stop: &Stop) -> Result<(), Cut> {
+        let UnitRan { draft, connection, failure, worked, .. } = ran;
         let drafts: Vec<String> = draft.iter().map(|d| d.id.clone()).collect();
-        // One that would come the same on every relaunch: the unit queued again, and the campaign paused for the person.
-        if decisions::pauses(&failure) {
+        if ran.cut_off {
+            self.requeued(c, u, drafts, "", "cut off: it goes on from its draft".to_string())?;
+            return Ok(());
+        }
+        // One that would come the same on every relaunch there: that connection is passed over for a while, and the unit goes on
+        // with the next (B1378).
+        let refused = decisions::pauses(&failure);
+        if refused && self.passes_over(c, &u.unit, &connection.id)? {
+            let why = format!("{}: {}", Out::Refused.words(), short(&failure));
+            let line =
+                CampaignEntry { unit: u.unit.clone(), connection: connection.id, why, ..self.entry(kinds::HANDOVER) };
+            self.append(&c.id, line)?;
+            self.requeued(c, u, drafts, "", Out::Refused.words().to_string())?;
+            return Ok(());
+        }
+        // With no other: the unit queued again, and the campaign paused for the person.
+        if refused {
             self.requeued(c, u, drafts, &connection.id, "its campaign paused".to_string())?;
             let why = format!("paused: {}", short(&failure));
-            self.append(&c.id, CampaignEntry { why, ..self.entry(kinds::PAUSED) })?;
+            let said = self.append(&c.id, CampaignEntry { why, ..self.entry(kinds::PAUSED) })?;
             debug_assert_eq!(self.view(&c.id).state, PAUSED);
+            // Told once, by the first of the units that ends so.
+            let turns = |e: &CampaignEntry| e.n < said.n && [kinds::PAUSED, kinds::RESUMED].contains(&&*e.kind);
+            if self.log(&c.id).into_iter().rfind(turns).is_none_or(|e| e.kind != kinds::PAUSED) {
+                let name = or_other(&connection.label, &connection.model);
+                self.0.home.tells(&paused_note(&c.name, name, &failure));
+            }
             self.awake();
             return Ok(());
         }
@@ -389,7 +567,7 @@ impl Swarms {
         if let Some(out) = decisions::outage(&end) {
             // The unit moves, not the task: its crew is cancelled already, and its draft goes on under a handover brief.
             held(&self.0.campaigns.busy_since).remove(&connection.id);
-            held(&self.0.campaigns.out_until).insert(connection.id.clone(), now.wrapping_add(PATIENCE_MS));
+            held(&self.0.campaigns.out_until).insert(connection.id.clone(), (now.wrapping_add(PATIENCE_MS), out));
             let line = CampaignEntry {
                 unit: u.unit.clone(),
                 connection: connection.id,
@@ -414,27 +592,57 @@ impl Swarms {
         if !kotlin::is_blank(&failure) {
             how = format!("{how}: {}", short(&failure));
         }
-        Ok(self.unit_ended(c, u, (at, low), drafts, &how)?)
+        Ok(self.unit_ended(c, u, (worked, low), drafts, &how)?)
+    }
+
+    /// The connection that refused `unit` is out for a while, where another of the order may do it, now or once it answers again: one
+    /// that has not refused this unit too since the campaign last went on, however long ago, or a unit nobody can do would go
+    /// round for ever. Where none may, it is left as it is.
+    fn passes_over(&self, c: &Campaign, unit: &str, refused: &str) -> Result<bool, String> {
+        let mut no = Self::refused_by(&self.log_known(&c.id)?, unit);
+        no.push(refused.to_string());
+        let another = self.another_may(c, &no);
+        if another {
+            let until = self.now().wrapping_add(PATIENCE_MS);
+            held(&self.0.campaigns.out_until).insert(refused.to_string(), (until, Out::Refused));
+        }
+        Ok(another)
+    }
+
+    /// The connections that have refused `unit` since its campaign last went on.
+    fn refused_by(log: &[CampaignEntry], unit: &str) -> Vec<String> {
+        let since = log.iter().rfind(|e| e.kind == kinds::RESUMED).map_or(0, |e| e.n);
+        let its = |e: &&CampaignEntry| e.n > since && e.unit == unit && e.kind == kinds::HANDOVER;
+        let its = log.iter().filter(its).filter(|e| e.why.starts_with(Out::Refused.words()));
+        its.map(|e| e.connection.clone()).collect()
+    }
+
+    /// Whether the order has a connection that is set up here and allowed a unit's writes, beside `no`: now, or once it answers again.
+    fn another_may(&self, c: &Campaign, no: &[String]) -> bool {
+        let all = self.connections();
+        self.order(c, "worker").iter().any(|step| {
+            let on = all.iter().find(|k| k.id == step.connection);
+            !no.contains(&step.connection) && on.is_some_and(|k| k.ceiling.write == ALLOW)
+        })
     }
 
     /// A `check` unit: the app's own run of the deck's said lines; no model, no connection.
     fn run_check(&self, c: &Campaign, u: &UnitView) -> Result<(), String> {
         let (low, at) = (self.part_low(c, &u.part), self.now());
         let n = self.check_said(c);
-        self.unit_ended(c, u, (at, low), Vec::new(), &format!("checked {n} lines"))
+        self.unit_ended(c, u, (self.now().wrapping_sub(at), low), Vec::new(), &format!("checked {n} lines"))
     }
 
-    /// `ended(c, u, startedAt, lowBefore, drafts, why)`: with what it did to its part: hours, and the rise of its low end.
+    /// `ended(c, u, workedMs, lowBefore, drafts, why)`: with what it did to its part: hours, and the rise of its low end.
     fn unit_ended(
         &self,
         c: &Campaign,
         u: &UnitView,
-        (at, low): (i64, f64),
+        (worked, low): (i64, f64),
         drafts: Vec<String>,
         why: &str,
     ) -> Result<(), String> {
-        let hours =
-            Duration::from_millis(u64::try_from(self.now().wrapping_sub(at)).unwrap_or(0)).as_secs_f64() / 3_600.0;
+        let hours = Duration::from_millis(u64::try_from(worked).unwrap_or(0)).as_secs_f64() / 3_600.0;
         let parts = held(&self.0.campaigns.cycle).get(&c.id).map(|(parts, _)| parts.clone()).unwrap_or_default();
         let ratings = self.rate(c, &parts, &[]);
         let after = rated(&ratings, &u.part).map_or(low, |r| r.low);
@@ -470,15 +678,44 @@ impl Swarms {
         // The planner on the first step of the keeper's order that answers, once a cycle: remembered in the log, so that a
         // restart does not ask it again.
         let planned = self.log_known(&c.id)?.iter().any(|e| e.kind == kinds::PLANNED && e.cycle == cycle);
-        if let Some(on) = self.decider(c).filter(|_| !planned && !self.reviewing(&c.id)) {
+        let mut tried: Vec<String> = Vec::new();
+        let (_, every) = self.resting(c, &parts)?;
+        if !planned && every {
+            // Nobody is paid to plan what no unit would write.
+            let why = NO_PLAN.to_string();
+            self.append(&c.id, CampaignEntry { why, cycle, ..self.entry(kinds::BOARD) })?;
+        }
+        let mut asks = !planned && !every;
+        while asks {
+            let Some(on) = self.decider(c, &tried) else {
+                let why = NO_PLANNER.to_string();
+                self.append(&c.id, CampaignEntry { why, cycle, ..self.entry(kinds::BOARD) })?;
+                break;
+            };
             // In the log before it is asked: on a disk that takes nothing no model is paid for an answer nobody could keep.
             let why = "the planner is asked".to_string();
             self.append(&c.id, CampaignEntry { why, cycle, ..self.entry(kinds::BOARD) })?;
             let board = GapBoard { parts: gap_board::rows(&parts, &ratings), ..GapBoard::default() };
-            let estimates = self.plan(c, (&parts, &ratings), &board, &on, stop)?;
-            if !estimates.is_empty() {
-                ratings = self.rate(c, &parts, &estimates);
+            let why = match self.plan(c, (&parts, &ratings), &board, &on, stop)? {
+                Ok(estimates) => {
+                    if !estimates.is_empty() {
+                        ratings = self.rate(c, &parts, &estimates);
+                    }
+                    break;
+                }
+                Err(why) => why,
+            };
+            // It could not be asked there: said, out for everybody where its account or its key is why, and the next is asked (B486).
+            let now = self.now();
+            if let Some(out) = decisions::outage(&decisions::ended(&why, false, None, now)) {
+                held(&self.0.campaigns.out_until).insert(on.id.clone(), (now.wrapping_add(PATIENCE_MS), out));
             }
+            let why = if kotlin::is_blank(&why) { "no reason was given" } else { &why };
+            let why = short(&format!("the planner could not be asked: {why}"));
+            let line = CampaignEntry { connection: on.id.clone(), why, cycle, ..self.entry(kinds::BOARD) };
+            self.append(&c.id, line)?;
+            tried.push(on.id);
+            asks = self.may_step(c);
         }
         for p in &parts {
             if let Some(r) = rated(&ratings, &p.id) {
@@ -494,11 +731,12 @@ impl Swarms {
         Ok(self.write_progress(c, true)?)
     }
 
-    /// The first connection of the keeper's order that answers now, on the step's own model when it pins one.
-    fn decider(&self, c: &Campaign) -> Option<AiConnection> {
+    /// The first connection of the keeper's order that answers now and was not `tried`, on the step's own model when it pins one.
+    fn decider(&self, c: &Campaign, tried: &[String]) -> Option<AiConnection> {
         let all = self.connections();
         let conns: Vec<Conn> = all.iter().map(conn).collect();
-        let out: Vec<String> = held(&self.0.campaigns.out_until).keys().cloned().collect();
+        let mut out = self.out_now();
+        out.extend_from_slice(tried);
         match failover::choose(&self.order(c, "keeper"), &conns, &out, false, &|_| true) {
             Choice::On { step, conn, .. } => {
                 all.into_iter().find(|c| c.id == conn.id).map(|on| pinned(on, &step.model))
@@ -519,14 +757,19 @@ impl Swarms {
         let last = log.iter().rev().find(|e| e.kind == kinds::CYCLE_BEGAN).and_then(|e| e.drafts.first());
         let since = last.and_then(|n| kotlin::to_int_or_null(n)).unwrap_or(0);
         let out = held(&self.0.campaigns.out_until).clone();
+        let busy = held(&self.0.campaigns.busy_since).clone();
         let or = |words: &'_ str, other: &'_ str| if kotlin::is_blank(words) { other } else { words }.to_string();
         let state = |k: &AiConnection| {
-            let is_out = out.get(&k.id).is_some_and(|until| *until > now);
-            let how = if is_out { "out for now" } else { "answering" };
+            let is_out = out.get(&k.id).filter(|(until, _)| *until > now);
+            let how = match is_out {
+                Some((_, why)) => format!("out for now: {}", why.words()),
+                None if busy.contains_key(&k.id) => "busy: asked again in turn".to_string(),
+                None => "answering".to_string(),
+            };
             format!("{} on {}: {how}", or(&k.model, &k.provider), or(&k.label, &k.id))
         };
         let providers: Vec<String> = self.connections().iter().map(state).collect();
-        let day = self.0.home.local(now).day;
+        let Local { day, words: written, .. } = self.0.home.local(now);
         let chapter = progress_chapter::build(&progress_chapter::Input {
             campaign: c,
             view: &view,
@@ -536,6 +779,8 @@ impl Swarms {
             spend: &failover::warn_read(&view, &day, c.warn_at),
             providers: &providers,
             sleep_suggestion: "",
+            log: &log,
+            written: &written,
         });
         let put = |book| progress_chapter::into(&book, &chapter);
         self.write_book(&c.deck, &c.name, "the progress chapter", &put);
@@ -546,6 +791,18 @@ impl Swarms {
         let (cycle, drafts) = (view.cycle.wrapping_add(1), vec![top.to_string()]);
         self.append(&c.id, CampaignEntry { cycle, drafts, ..self.entry(kinds::CYCLE_BEGAN) }).map(|_| ())
     }
+}
+
+/// `CampaignDecisions.pausedNote(campaign, connection, failure)`: what the person is told as the last connection that could do its
+/// units' work refused them.
+fn paused_note(campaign: &str, connection: &str, failure: &str) -> String {
+    let why = one_line::of(failure, 160, true);
+    format!("{campaign} is paused, since no connection is left for its work: {connection} refused it ({why}).")
+}
+
+/// `words`, or `other` where they say nothing.
+fn or_other<'a>(words: &'a str, other: &'a str) -> &'a str {
+    if kotlin::is_blank(words) { other } else { words }
 }
 
 /// `newUnit()`: a unit's id, unique however many are queued in one millisecond.

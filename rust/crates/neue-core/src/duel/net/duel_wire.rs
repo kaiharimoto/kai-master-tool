@@ -251,7 +251,11 @@ pub fn opens(actions: &[DuelAction], setting: &str) -> bool {
     if setting == OFF {
         return false;
     }
-    let table: Vec<&DuelAction> = actions.iter().filter(|a| !a.social()).collect();
+    // An answer is no move at the table: with two players on [`ALWAYS`] each Pass asked the other one again, without end (B1258).
+    // Nor are the dice and who goes first: there is no duel yet to respond in, and whoever won the roll waited for the other.
+    let before = |a: &DuelAction| matches!(a, DuelAction::OpeningRoll(_) | DuelAction::GoFirst(_));
+    let table: Vec<&DuelAction> =
+        actions.iter().filter(|a| !a.social() && !matches!(a, DuelAction::Answer(_)) && !before(a)).collect();
     if table.is_empty() {
         return false;
     }

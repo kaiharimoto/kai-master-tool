@@ -44,12 +44,14 @@ import com.kaiharimoto.mastertool.core.duel.mapper.compare.VersionCompare
 import com.kaiharimoto.mastertool.core.duel.mapper.stress.StressRun
 import com.kaiharimoto.mastertool.core.duel.mapper.stress.StressSet
 import com.kaiharimoto.mastertool.core.duel.mapper.stress.StressSuite
+import com.kaiharimoto.mastertool.core.files.FreeId
 import com.kaiharimoto.mastertool.core.files.writeWhole
 import com.kaiharimoto.neue.platform.FileToChange
 import com.kaiharimoto.neue.platform.UnreadableFile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -629,9 +631,10 @@ class Mappers(private val effectsDir: File) {
     /** A deck deleted: its mapper folder goes with it, `train/` too. */
     fun forgetDeck(id: String) {
         scope.launch {
+            // Ended first, and never by [stop], which keeps what it mapped: the folder would be back (B1352).
+            if (running?.deckId == id) job?.run { stopping = true; cancelAndJoin() }
             work.withLock { withContext(Dispatchers.IO) { File(effectsDir, MapperPaths.deck(id)).deleteRecursively() } }
             if (deckId == id) {
-                if (running?.deckId == id) stop()
                 deckId = null
                 sides = emptyMap()
                 presets = MapperPresets()
@@ -856,7 +859,7 @@ class Mappers(private val effectsDir: File) {
     /** A preset Ai suggests, kept as Ai's with its reason, and put on screen. */
     fun putAiPreset(p: BoardPreset): Job? {
         val id = deckId ?: return null
-        val kept = p.copy(by = BoardPreset.AI, id = p.id.ifEmpty { "ai${System.currentTimeMillis()}" })
+        val kept = p.copy(by = BoardPreset.AI, id = p.id.ifEmpty { FreeId.at(System.currentTimeMillis(), { own -> presets.byId(own) != null }) { "ai$it" } })
         query = kept
         return setPresets(id) { it.put(kept).copy(chosen = kept.id) }
     }

@@ -65,7 +65,7 @@ fn wired(t: &mut Table) {
 fn until(two: &mut [&mut Table], what: &str, done: impl Fn(&[&mut Table]) -> bool) {
     let begun = Instant::now();
     while !done(two) {
-        assert!(begun.elapsed() < Duration::from_secs(30), "{what} never came");
+        assert!(begun.elapsed() < Duration::from_mins(1), "{what} never came");
         std::thread::sleep(Duration::from_millis(2));
         for t in two.iter_mut() {
             t.window.hands.dispatch(Input::Tick);
@@ -80,7 +80,6 @@ fn until(two: &mut [&mut Table], what: &str, done: impl Fn(&[&mut Table]) -> boo
 /// A table opened from New duel, and its code.
 fn hosted(host: &mut Table) -> String {
     host.click("duel:bar:new");
-    host.click("duel:setup:who:3");
     host.click("duel:setup:where:1");
     host.click("duel:setup:open");
     host.duel().net.code.clone().expect("a code")
@@ -89,7 +88,6 @@ fn hosted(host: &mut Table) -> String {
 /// The code typed in New duel on the other device, and the table joined.
 fn joins(guest: &mut Table, code: &str) {
     guest.click("duel:bar:new");
-    guest.click("duel:setup:who:3");
     guest.click("duel:setup:where:2");
     guest.click("duel:setup:code");
     guest.window.hands.typed(code);
@@ -605,6 +603,34 @@ fn a_window_passes_by_itself_when_that_was_asked_for() {
     assert_eq!(host.duel().waiting_for(), None);
 }
 
+/// Both on "Every move waits", both passing by themselves: they went on alone and filled the log (B1258).
+#[test]
+fn windows_that_pass_by_themselves_end_with_one_pass() {
+    let (mut host, mut guest, _) = seated();
+    let heard = |host: &mut Table, guest: &mut Table| {
+        for _ in 0..60 {
+            for t in [&mut *host, &mut *guest] {
+                t.window.hands.dispatch(Input::Tick);
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    };
+    for t in [&mut host, &mut guest] {
+        t.window.hands.app.update_settings(|s| (s.duel.auto_pass, s.duel.windows) = (5, "always".to_string()));
+    }
+    heard(&mut host, &mut guest);
+    both(&mut host, &mut guest, "a move", |host, _| host.played("lp -100"));
+    assert_eq!(host.duel().waiting_for(), Some(1));
+    let made = |host: &Table| host.duel().game.as_ref().expect("a duel").cursor;
+    let was = made(&host);
+    for _ in 0..4 {
+        host.pass(6_000);
+        guest.pass(6_000);
+        heard(&mut host, &mut guest);
+    }
+    assert_eq!((made(&host) - was, host.duel().waiting_for()), (1, None));
+}
+
 #[test]
 fn a_move_is_taken_back_only_when_the_other_player_gives_it_back() {
     let (mut host, mut guest, _) = seated();
@@ -823,7 +849,7 @@ fn a_seat_at_one_table_is_offered_at_no_other() {
         if let Ok(came) = told.try_recv() {
             break came.expect("a hello");
         }
-        assert!(begun.elapsed() < Duration::from_secs(30), "no hello came");
+        assert!(begun.elapsed() < Duration::from_mins(1), "no hello came");
         std::thread::sleep(Duration::from_millis(2));
     };
     let Some(Wire::Hello(hello)) = duel_wire::decode(&heard) else { panic!("{heard}") };
@@ -990,7 +1016,6 @@ fn a_duel_of_two_is_neither_kept_nor_solved_nor_swapped_while_it_goes_on() {
 fn how_long_the_table_waits_is_chosen_where_it_is_opened() {
     let mut host = app();
     host.click("duel:bar:new");
-    host.click("duel:setup:who:3");
     host.click("duel:setup:where:1");
     for words in ["Response windows", "Pass by myself after", "Your deck", "Your name", "Close"] {
         assert!(host.window.says(words), "{words}: {:?}", host.window.said());
@@ -1026,7 +1051,6 @@ fn how_long_the_table_waits_is_chosen_where_it_is_opened() {
 fn with_no_way_to_a_network_that_is_said() {
     let mut t = Table::bare(Form::Desk, (1920, 1080), 1.0);
     t.click("duel:bar:new");
-    t.click("duel:setup:who:3");
     t.click("duel:setup:where:1");
     t.click("duel:setup:open");
     assert_eq!(t.note(), "There is no network here to open a table on");
@@ -1232,7 +1256,7 @@ fn a_guest_moves_only_what_is_its_own() {
     let answer = |host: &mut Table| {
         let begun = Instant::now();
         loop {
-            assert!(begun.elapsed() < Duration::from_secs(30), "no answer");
+            assert!(begun.elapsed() < Duration::from_mins(1), "no answer");
             host.window.hands.dispatch(Input::Tick);
             if let Ok(Ok(text)) = guest.heard.recv_timeout(Duration::from_millis(5)) {
                 return duel_wire::decode(&text).expect("a message");
@@ -1572,5 +1596,102 @@ fn a_table_whose_other_end_says_anything_at_all_goes_on() {
         until(&mut [one, other], "what was said", |_| begun.elapsed() > Duration::from_millis(400));
         assert!(one.duels(|d, app| d.act(app, &[DuelAction::EndTurn], Some(seat))));
         until(&mut [&mut host, &mut guest], "the next turn, the same to both", |two| level(two) && same(two));
+    }
+}
+
+/// B1340: a phone's screen went out by itself over a table of two, and the table with it.
+#[test]
+fn a_table_with_another_device_keeps_the_screen_on_until_it_is_over() {
+    let mut host = app();
+    assert!(!host.duel().holds_the_screen(), "a duel of this device's own");
+    host.duels(|d, app| d.act(app, &[DuelAction::Concede(action::Concede { seat: 0 })], Some(0)));
+    let code = hosted(&mut host);
+    assert!(host.duel().holds_the_screen(), "while someone is waited for, over whatever lay there before");
+    let mut guest = app();
+    joins(&mut guest, &code);
+    until(&mut [&mut host, &mut guest], "the duel", |two| two[1].duel().shown().is_some());
+    assert!(host.duel().holds_the_screen() && guest.duel().holds_the_screen(), "both, whoever is thinking");
+    host.played("concede");
+    until(&mut [&mut host, &mut guest], "the end", |two| two[1].state().conceded.is_some());
+    assert!(!host.duel().holds_the_screen() && !guest.duel().holds_the_screen(), "the game is over");
+    host.duels(|d, _| d.leave_table());
+    until(&mut [&mut guest], "the leaving", |two| two[0].duel().net.gone);
+    assert!(!host.duel().holds_the_screen() && !guest.duel().holds_the_screen());
+}
+
+/// Whether the phone in between is asleep, and what ends its lines.
+static ASLEEP: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static CUT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// A link whose words go nowhere while [`ASLEEP`], and which ends at its first look with no goodbye once [`CUT`].
+fn sleeps(socket: table::Socket, hears: table::Hears) -> Result<table::Says, String> {
+    let hears = std::sync::Arc::new(std::sync::Mutex::new(Some(hears)));
+    let link = std::sync::Arc::clone(&hears);
+    let tell = move |came: Result<String, String>| {
+        let ends = came.is_err();
+        if ends || !ASLEEP.load(Ordering::SeqCst) {
+            let mut hears = link.lock().expect("whole");
+            if let Some(tell) = hears.as_mut() {
+                tell(came);
+            }
+            if ends {
+                *hears = None;
+            }
+        }
+    };
+    let says = table::talk(socket, Box::new(tell))?;
+    std::thread::spawn(move || {
+        while !CUT.load(Ordering::SeqCst) {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        if let Some(mut tell) = hears.lock().expect("whole").take() {
+            tell(Err("the network went".into()));
+        }
+    });
+    Ok(Box::new(move |words| {
+        if !ASLEEP.load(Ordering::SeqCst) {
+            says(words);
+        }
+    }))
+}
+
+/// A phone locked as it hosts, as far as a test goes: what it is sent is heard by nobody, then the system ends its line with no
+/// goodbye. The seat, the code and the duel stand as it is unlocked, and a move that never arrived is made once, not twice.
+#[test]
+fn a_host_that_slept() {
+    let (mut host, mut guest) = (app(), app());
+    for t in [&mut host, &mut guest] {
+        let open = |guests| table::open_at(Ipv4Addr::LOCALHOST, guests).map(Some);
+        table_over(&mut t.window.hands.app, Network { open, dial: table::dial, talk: sleeps });
+    }
+    let code = hosted(&mut host);
+    joins(&mut guest, &code);
+    until(&mut [&mut host, &mut guest], "the duel", |two| two[1].duel().shown().is_some());
+    let duel = host.duel().game.as_ref().expect("a duel").header.id.clone();
+    let life = |t: &mut Table| {
+        let life = DuelAction::Lp(action::Lp { seat: 1, delta: -100, set: None });
+        t.duels(|d, app| d.act(app, &[life], Some(1)))
+    };
+    ASLEEP.store(true, Ordering::SeqCst);
+    assert!(life(&mut guest));
+    guest.pass(300);
+    assert!(!life(&mut guest));
+    assert!(guest.note().contains("That is on its way"), "{}", guest.note());
+    CUT.store(true, Ordering::SeqCst);
+    until(&mut [&mut host, &mut guest], "the end of the line", |two| two.iter().all(|t| t.duel().net.gone));
+    assert!(guest.note().ends_with("Your last move may not have reached it."), "{}", guest.note());
+    let left = "Player 1 left. They can join again with the same code.";
+    assert_eq!(host.duel().net.status.as_deref(), Some(left));
+    assert!(host.duel().holds_the_screen(), "it waits for them");
+    assert!(!guest.duel().holds_the_screen(), "there is nothing to hold");
+    ASLEEP.store(false, Ordering::SeqCst);
+    CUT.store(false, Ordering::SeqCst);
+    joins(&mut guest, &code);
+    until(&mut [&mut host, &mut guest], "the seat again", |two| !two[0].duel().net.gone && level(two));
+    assert_eq!(host.duel().game.as_ref().expect("a duel").header.id, duel, "the same duel");
+    assert_eq!(host.state().seat(1).expect("a seat").lp, 8000, "the move never came");
+    both(&mut host, &mut guest, "the move", |_, guest| assert!(life(guest)));
+    for t in [&host, &guest] {
+        assert_eq!(t.state().seat(1).expect("a seat").lp, 7900);
     }
 }

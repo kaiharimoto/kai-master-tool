@@ -46,6 +46,8 @@ pub(super) const REALLY: &str = "ai:directory:really";
 pub(super) const LIST: &str = "scroll:ai:directory";
 pub(super) const READING: &str = "scroll:ai:reading";
 
+pub(super) const GONE: &str = "This conversation is no longer available.";
+
 /// Where the conversations are kept, under the data folder (`AiFiles`).
 const SESSIONS: &str = "ai/sessions";
 
@@ -59,13 +61,23 @@ pub(super) fn file(id: &str) -> String {
 
 /// A conversation as it is kept; none for one that cannot be read.
 pub(super) fn load(root: &DataRoot, id: &str) -> Option<AiSession> {
-    let text = String::from_utf8(root.read(&file(id)).ok()?).ok()?;
-    kotlinx::decode(&text, &SESSION_JSON).ok()
+    read(&String::from_utf8(root.read(&file(id)).ok()?).ok()?)
 }
 
-/// Whether a conversation is kept.
+/// `sessionOf(text)`: a conversation's file, read; none where it does not read.
+pub(super) fn read(text: &str) -> Option<AiSession> {
+    kotlinx::decode(text, &SESSION_JSON).ok()
+}
+
+/// `isAsKept(session)`: whether `session` is what its file says, and nothing more.
+pub(super) fn is_as_kept(root: &DataRoot, session: &AiSession) -> bool {
+    let said = |session: &AiSession| kotlinx::encode(session, &SESSION_JSON).ok();
+    load(root, &session.id).and_then(|kept| said(&kept)) == said(session)
+}
+
+/// Whether a conversation is kept, one that cannot be read now too.
 pub(super) fn is_kept(root: &DataRoot, id: &str) -> bool {
-    root.file_path(&file(id)).is_ok_and(|at| at.exists())
+    !root.is_none(&file(id))
 }
 
 /// A conversation kept as Kotlin keeps it.
@@ -476,6 +488,15 @@ impl Directory {
         };
         self.preview = Some((id.to_string(), read));
     }
+
+    /// `session` is on screen now: where it is the one being read, that says so too, and stands where it did.
+    pub fn follows(&mut self, session: &AiSession) {
+        if let Some((id, Read::Here(here))) = &mut self.preview
+            && *id == session.id
+        {
+            **here = Reading::of(session.clone(), &Query::of(self.find.text()));
+        }
+    }
 }
 
 /// The pause before words are looked for. Whether it was asked to stop meanwhile, as more were typed.
@@ -497,7 +518,8 @@ fn hit(line: &Summary, query: &Query, whole: impl FnOnce() -> Option<AiSession>)
 /// The conversation called `id` deleted, with the pictures it was sent and what other devices told of its crews; what its crew
 /// left here is the crews' own to let go of, but for the writes that wait. Whether it could be.
 pub(super) fn delete(root: &DataRoot, id: &str) -> bool {
-    let of = |folder: &str| root.files(&format!("ai/{folder}/{}", ai_memory::safe_id(id))).unwrap_or_default();
+    let of =
+        |folder: &str| root.files_and_halves(&format!("ai/{folder}/{}", ai_memory::safe_id(id))).unwrap_or_default();
     let gone = root.remove_file(&file(id)).is_ok();
     if gone {
         for left in ["images", "crewhistory"].into_iter().flat_map(of) {
@@ -539,7 +561,7 @@ pub(super) fn draw(kit: &Kit, app: &App, ai: &AiState, (width, height): (i32, i3
     let on = Drawing { kit, app, ai, size: (width - 2 * gutter, height) };
     match &directory.preview {
         Some((_, Read::Here(reading))) => on.conversation(reading, &mut parts),
-        Some((_, Read::Gone)) => parts.push(kit.words("This conversation is no longer available.", false, true)),
+        Some((_, Read::Gone)) => parts.push(kit.words(GONE, false, true)),
         Some((_, Read::Opening(_))) => parts.push(kit.words("Opening conversation\u{2026}", false, true)),
         None => on.list(&mut parts),
     }
@@ -571,7 +593,7 @@ impl Drawing<'_> {
             action(kit, words, &format!("{SCOPE}{i}"), style)
         });
         if !ai.wizard_open {
-            parts.push(Node::row(0, Bias::CENTER, scopes.collect()));
+            parts.push(kit.across(0, scopes.collect()));
         }
         // A person who used a newer Neue and came back would think a conversation lost.
         let unread =

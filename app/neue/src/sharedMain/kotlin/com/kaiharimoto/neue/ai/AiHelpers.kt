@@ -83,6 +83,18 @@ internal fun AiState.checkLastAnswer() {
 }
 
 /**
+ * [s]'s checks as they are shown: the ones made, and the word that none was under each answer of a plan's command-line app that
+ * would have had one (B1397). The switch says on, so an answer nothing checked is never left to look like one that was.
+ */
+internal fun AiState.checksShown(s: AiSession): List<FactCheck.Check> {
+    val table = s.mode == AiSession.MODE_DUEL
+    val on = prefs.connections.firstOrNull { it.id == s.connection }
+    if (!prefs.factCheck || AiState.PHASE < 3 || (s.mode != AiSession.MODE_CHAT && !table) || on == null || !runsAsCli(on)) return s.checks
+    val none = FactCheck.notRun(s.turns, s.checks, running && session?.id == s.id, table)
+    return if (none.isEmpty()) s.checks else s.checks + none
+}
+
+/**
  * The checker run on [reply] (1.0.58; one function since 1.0.99, so Test scores' planted errors test exactly the checker the
  * chat uses): a fresh mind with the look-up tools only, its "ok"s held to what it looked up ([FactCheck.ground]).
  */
@@ -114,6 +126,7 @@ internal suspend fun AiState.runChecker(
     var said = ""
     var spent = Usage()
     var outOfSteps = false
+    var failed: String? = null
     AgentLoop(model, runner, maxSteps = CHECKER_STEPS, now = System::currentTimeMillis, budget = budgetFor(connection))
         .run(
             TurnRequest(
@@ -131,17 +144,18 @@ internal suspend fun AiState.runChecker(
                     spent = e.usage
                     outOfSteps = e.outOfSteps
                 }
+                is AgentEvent.Failed -> failed = e.message
                 else -> Unit
             }
         }
     val grounded = FactCheck.ground(FactCheck.parse(said), looked, cards.map { it.second }, calculated)
     // Out of steps (H14): what it finished stands, what it did not reach is listed as unchecked, never as ok, never dropped.
     if (outOfSteps) return CheckerResult(FactCheck.unfinished(reply, grounded), spent, complete = false)
-    return CheckerResult(grounded.ifEmpty { FactCheck.unreadable(said) }, spent, complete = true)
+    return CheckerResult(grounded.ifEmpty { FactCheck.unreadable(said) }, spent, complete = true, failed)
 }
 
-/** The checker's claims, what it spent, and whether it finished within its steps (H14). */
-internal data class CheckerResult(val claims: List<FactCheck.Claim>, val spent: Usage, val complete: Boolean)
+/** The checker's claims, what it spent, whether it finished within its steps (H14), and why its model failed if it did. */
+internal data class CheckerResult(val claims: List<FactCheck.Claim>, val spent: Usage, val complete: Boolean, val failed: String? = null)
 
 /** The checker's rounds: unchanged by H14 (a larger cap is a lab question, the orchestrator, 2026-12-08). */
 internal const val CHECKER_STEPS = 8

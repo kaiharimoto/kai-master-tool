@@ -12,6 +12,7 @@
 
 kai_master_tool.db | Decks, the card pool and the settings documents | opened | neue-store/src/schema.rs :: user_version
   core/data/DatabaseFactory.kt : kai_master_tool.db
+  neue/sync/NeueSyncLocal.kt : @"kai_master_tool.db" kai_master_tool.db
   neue/Main.kt : @DatabaseFactory.DATABASE_NAME
 neue.lock | Held while the app is open | none
   neue/platform/InstanceLock.kt : @FILE neue.lock
@@ -64,6 +65,7 @@ ai/guides/*.suggestions.json | The person's suggestions to a guide's writer | op
 ai/sessions/*.json | Conversations with Ai | opened | neue-ai/src/talks.rs :: sessions
   neue/ai/AiFiles.kt : *.json sessions/*.json
   neue/ai/AiClaudeTurns.kt : ai/sessions/*.json
+  neue/ai/AiChat.kt : ai/sessions/*.json
   neue/ai/crew/CrewReviews.kt : sessions/*.json
 ai/images/ | Pictures shown to Ai in a conversation | opened | neue-ai/src/talks.rs :: images/
 ai/skills/*/SKILL.md | Skills written for Ai | opened | neue-pages/src/tools/memory.rs :: fn skill_manage
@@ -237,7 +239,7 @@ custom-art/ | The person's own card pictures | opened | neue-pages/src/own_art.r
 guide-art/*.zip | A guide's own covers | opened | neue-store/src/guide_art.rs :: guide-art
   neue/ai/GuideArtwork.kt : *.zip @"guide-art" art.zip
 present/*.json, media/ | Presentations and their pictures | opened | neue-pages/src/present/files.rs :: root.write(&file
-  neue/present/Presentations.kt : *.json
+  neue/present/Presentations.kt : *.json present/*.json
   neue/NeueHolders.kt : @"present"
   neue/backup/BackupCenter.kt : @"present"
   neue/sync/NeueSyncLocal.kt : @"present"
@@ -272,11 +274,11 @@ backups/*.nmtbackup | Backups, the version last seen, and the one a backup is ow
 backups/unread/ | Stored documents that did not read, kept whole | opened | neue-pages/src/library.rs :: backups/unread
   neue/platform/UnreadDocuments.kt : *-*.json duel-*.txt @"backups/unread" told.txt
 sync/state.json, seen.json, place.txt, copies.txt, folders.json | What this device last sent and took | opened | neue-pages/src/sync/memory.rs :: state.json
+  neue/ai/AiChat.kt : @"sync"
   neue/sync/SyncCenter.kt : *.json @"ai" @"sync" seen.json
   neue/sync/SyncMemory.kt : aside.txt copies.txt library.txt lists.txt place.txt state.json taken.jsonl
   neue/sync/SyncStores.kt : **/x.json @folder @root folders.json
 sync/kept/ | The older of two versions of a file that two devices changed | opened | neue-pages/src/sync/items.rs :: sync/kept
-  neue/ai/AiFiles.kt : @"${KeptAside.FOLDER}/ai"
   neue/sync/KeptAside.kt : @FOLDER
 site/site.json | Where the guide is published | opened | neue-pages/src/site.rs :: site_publish::STATE
   core/site/SitePublish.kt : site/site.json

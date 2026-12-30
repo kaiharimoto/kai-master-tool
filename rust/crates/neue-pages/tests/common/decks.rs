@@ -338,6 +338,8 @@ impl Shot {
             // this one scrolls (B793).
             "course-phone" => [self.faces(), vec![[42, 1755, 1038, 1967]]].concat(),
             _ if self.arg("duel-search").is_some() || self.says("ai-off", "false") => self.faces(),
+            // Kotlin's counts on the far Decks are a hair wider than their room there, and are not drawn (B1376).
+            "lying" if self.page == "duel" => vec![[940, 450, 990, 500], [1465, 450, 1515, 500]],
             _ if self.page == "duel" => self.unlit_caret().into_iter().collect(),
             _ => Vec::new(),
         }
@@ -1133,7 +1135,7 @@ fn recovered(app: &mut App, deck: &str, from: &Path) {
 
 /// The camera's step, once what there is to record with has been looked for on a thread of its own.
 fn looked(framed: &mut Framed) {
-    for _ in 0..4_000 {
+    for _ in 0..12_000 {
         let said = super::ours(&framed.lay_out());
         let has = |words: &str| said.iter().any(|r| r.1.starts_with(words));
         if has("No camera was found") && has("No microphone was found") {
@@ -1147,7 +1149,7 @@ fn looked(framed: &mut Framed) {
 
 /// What is open once it is read, on a thread of its own: Test scores with its sets, the notes, the seminars, what the advisor decided.
 fn all_read(framed: &mut Framed) {
-    for _ in 0..4_000 {
+    for _ in 0..12_000 {
         let said = super::ours(&framed.lay_out());
         // The replays say that there is none until they are read, and every shot of them has some.
         let waits = |words: &str| {

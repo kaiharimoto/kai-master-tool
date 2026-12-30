@@ -22,6 +22,7 @@ use neue_core::ai::agent_loop::{
 };
 use neue_core::ai::chat::{self, Activity, AiSession, ChatTurn, Part, Reasoning, Role, ToolResult, Usage};
 use neue_core::ai::cli::{self, CliWeb};
+use neue_core::ai::course::study_chunks::{self, RetryKind};
 use neue_core::ai::crew::crew_log::ROOT;
 use neue_core::ai::crew::{study_claims, taint};
 use neue_core::ai::providers::providers::{self, ConnectKind};
@@ -50,6 +51,11 @@ pub trait Inbox: Send + Sync {
     /// stand in the conversation (Kotlin's `inFlight`): a command-line app may take seconds to say so, and a stop meanwhile
     /// gives them back to the person's box.
     fn take(&self) -> Vec<Queued>;
+
+    /// Whether anything is on it that no step has told yet.
+    fn waits(&self) -> bool {
+        false
+    }
 }
 
 /// What a conversation needs of the app beside its model and its tools.
@@ -171,6 +177,7 @@ struct Shared {
 }
 
 /// What was heard of a run so far: enough to settle it at any moment.
+#[allow(clippy::struct_excessive_bools)] // Each is asked alone.
 struct Heard {
     session: AiSession,
     told: VecDeque<Told>,
@@ -182,6 +189,8 @@ struct Heard {
     ran: Vec<ToolResult>,
     running: Option<String>,
     problem: Option<Problem>,
+    /// What went wrong passes by itself, as a study judges it.
+    passes: bool,
     out_of_steps: bool,
     over: bool,
     trace: Option<Tracing>,
@@ -224,17 +233,19 @@ impl Talker {
     /// No thread could be begun.
     pub fn begin(&self, begin: Begin) -> Result<Talk, String> {
         self.talks.wakes(begin.wake.clone());
+        // Before its thread begins: one stopped at once ends its crew's run as well.
+        let root = matches!(begin.work, Work::Answer | Work::Correction);
+        let root = self.crews.as_ref().filter(|_| root);
+        if let Some(crews) = root {
+            crews.root_begins(&begin.session.id);
+        }
         let shared = Arc::new(Shared {
             talks: self.talks.clone(),
             traces: self.traces.clone(),
             crews: self.crews.clone(),
             wake: begin.wake.clone(),
             inbox: begin.inbox.clone(),
-            heard: Mutex::new(Heard {
-                // Before its thread begins: one stopped at once ends its crew's run as well.
-                root: self.crews.is_some() && matches!(begin.work, Work::Answer | Work::Correction),
-                ..Heard::new(begin.session.clone())
-            }),
+            heard: Mutex::new(Heard { root: root.is_some(), ..Heard::new(begin.session.clone()) }),
         });
         // As it was begun it is kept, so that the person's words are on the disk before anybody is asked.
         self.talks.save(&begin.session);
@@ -331,7 +342,13 @@ impl Drop for Talk {
 impl Heard {
     /// How a crew's root ended its answer; none when it is no crew's.
     fn ended(&self, stopped: bool) -> Option<Answered> {
-        self.root.then_some(Answered { out_of_steps: self.out_of_steps, stopped, failed: self.problem.is_some() })
+        self.root.then_some(Answered {
+            out_of_steps: self.out_of_steps,
+            stopped,
+            failed: self.problem.is_some(),
+            passes: self.passes,
+            waits: false,
+        })
     }
 
     fn new(session: AiSession) -> Self {
@@ -344,6 +361,7 @@ impl Heard {
             ran: Vec::new(),
             running: None,
             problem: None,
+            passes: false,
             out_of_steps: false,
             over: false,
             trace: None,
@@ -480,7 +498,8 @@ impl Shared {
                     heard.out_of_steps = *out_of_steps;
                     this.commit(heard);
                 }
-                AgentEvent::Failed { message, auth, .. } => {
+                AgentEvent::Failed { message, auth, retryable } => {
+                    heard.passes = study_chunks::kind(message, *auth, *retryable) == RetryKind::Wait;
                     // A model that cannot see, sent a picture, says so in its own words: said plainly.
                     let shown = heard.session.turns.iter().any(|t| !t.images().is_empty()) && sight::refused(message);
                     let message = if shown { sight::REFUSED.to_string() } else { message.clone() };
@@ -569,9 +588,11 @@ impl Drop for Running {
         self.shared.settled(&mut heard, false);
         let (session, root) = (heard.session.clone(), heard.ended(false));
         let over = Told::Over { problem: heard.problem.take(), out_of_steps: heard.out_of_steps };
-        heard.told.push_back(over);
         drop(heard);
-        self.shared.answered(&session, root);
+        // Before the window hears of it, which sends on at once what waits: an answer begun then is in the run, or after it (B1302).
+        let waits = self.shared.inbox.waits();
+        self.shared.answered(&session, root.map(|how| Answered { waits, ..how }));
+        self.shared.heard().told.push_back(over);
         (self.shared.wake)();
     }
 }
@@ -691,7 +712,10 @@ impl Running {
             // Working time on its crew's clock.
             crews.root_busy(&session.id);
         }
-        let rounds = profile.as_ref().map(|p| usize::try_from(p.sanitised().root_rounds()).unwrap_or(0)).or(rounds);
+        // Its profile's rounds are for a run that counts them.
+        let counted = |crews: &Crews| crews.budgeted(&session.id).is_some_and(|crew| crew.limited().is_none());
+        let counted = profile.as_ref().filter(|_| crews.as_ref().is_some_and(counted));
+        let rounds = counted.map(|p| usize::try_from(p.sanitised().root_rounds()).unwrap_or(0)).or(rounds);
         let (effort, steps) = pace(&session, &prefs, &connection, &strength, rounds);
         if budget > 0 {
             self.summarised(&connection, &mut *model, &*desk, &tools, budget, None)?;

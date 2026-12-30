@@ -14,6 +14,7 @@ on:
       - 'tools/budgets.json'
       - 'tools/budgets.py'
       - 'tools/compare.py'
+      - 'tools/test_compare.py'
       - 'tools/configs/**'
       - 'tools/harness/**'
       - 'tools/mapper-train/**'
@@ -204,8 +205,9 @@ jobs:
     if: ${{ !inputs.soak }}
     name: Neue Master Tool
     runs-on: ubuntu-latest
-    # About 12 minutes as a rule (bb95fc9e: 08:05 to 08:17); a hang is a failure within the hour, never six (48014938598).
-    timeout-minutes: 45
+    # 12 minutes at first, 35 by 1.3.7 and about 46 with 1.3.8's 1,802 tests (52405975517, cut while they went on), and 55 on
+    # a slow machine by that run's marks; a hang is a failure soon after the hour, never six (48014938598).
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
 
@@ -444,6 +446,7 @@ jobs:
       - name: The same shot twice
         run: |
           tools/shoot.sh --out="$RUNNER_TEMP/again" --measure=true --page=builder --name=builder --groups=true
+          python3 -m unittest discover -s tools -p 'test_compare.py'
           python3 tools/compare.py "$RUNNER_TEMP/studio" "$RUNNER_TEMP/again" "$RUNNER_TEMP/again-compare" --fail-over 0.05
 
       # As shots.yml refuses one: a page with too few colours is a pool that did not sync, or a page that never drew.

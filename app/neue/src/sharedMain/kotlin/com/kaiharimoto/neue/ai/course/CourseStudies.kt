@@ -1,5 +1,8 @@
 package com.kaiharimoto.neue.ai.course
 
+import com.kaiharimoto.neue.ai.playbookStored
+import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookPaths
+import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookReview
 import kotlinx.coroutines.NonCancellable
 import com.kaiharimoto.mastertool.core.ai.DeckLearning
 import com.kaiharimoto.mastertool.core.ai.crew.StudyClaims
@@ -254,17 +257,23 @@ class CourseStudies(private val ai: AiState) {
     /**
      * Ai turned off or told to forget (1.1.52): the study's browser closed and nothing waits for a login. The study is
      * cancelled with the other background work; [forget] also leaves every course stopped, its review dropped — the guide
-     * it would have offered to put back is forgotten too.
+     * it would have offered to put back is forgotten too. How many courses could not be read, or written so.
      */
-    fun letGo(forget: Boolean = false) {
+    fun letGo(forget: Boolean = false): Int {
         job?.cancel()
         awaitingLogin = false
         closeBrowser()
+        var unkept = 0
         if (forget) {
-            courses().forEach { c -> save(c.copy(state = if (c.state == Course.State.DONE) c.state else Course.State.BLOCKED, note = if (c.state == Course.State.DONE) c.note else STOPPED, reviewed = true, guideBefore = "", retryAt = 0, tries = 0)) }
+            unkept = written().count { it.isFailure }
+            courses().forEach { c ->
+                val gone = runCatching { save(c.copy(state = if (c.state == Course.State.DONE) c.state else Course.State.BLOCKED, note = if (c.state == Course.State.DONE) c.note else STOPPED, reviewed = true, guideBefore = "", retryAt = 0, tries = 0)) }
+                if (gone.isFailure) unkept++
+            }
             current = null
             line = ""
         }
+        return unkept
     }
 
     /**
@@ -423,10 +432,12 @@ class CourseStudies(private val ai: AiState) {
         if (going.state == Course.State.STUDYING && ai.configured && missing(ai.prefs.courseBrowser) == null) run(going)
     }
 
-    /** Every course studied or begun, newest first. */
-    fun courses(): List<Course> = files.file(CoursePaths.ROOT).listFiles()?.mapNotNull { dir ->
-        CourseCodec.read(File(dir, "course.json").takeIf { it.isFile }?.readText())
-    }.orEmpty().sortedByDescending { it.updatedAt }
+    /** Every course studied or begun, newest first. One whose file cannot be read now is passed by, and keeps no other from being seen. */
+    fun courses(): List<Course> = written().mapNotNull { CourseCodec.read(it.getOrNull()) }.sortedByDescending { it.updatedAt }
+
+    /** What each course's file holds, or why it could not be read. */
+    private fun written(): List<Result<String>> = files.file(CoursePaths.ROOT).listFiles().orEmpty()
+        .map { File(it, "course.json") }.filter { it.isFile }.map { runCatching { it.readText() } }
 
     // ---- the study --------------------------------------------------------------
 
@@ -1586,7 +1597,7 @@ class CourseStudies(private val ai: AiState) {
         // The day's pages are the account's, whichever course reads them (1.1.52: each course counted its own, so a second
         // course on the same day began from nothing).
         val (day, count) = profileLoads()
-        if (id?.let(::load)?.let { HumanPace.spent(it, now) } == true || (day == now / DAY_MS && count >= HumanPace.DAILY)) {
+        if (id?.let(::load)?.let { HumanPace.spent(it, now) } == true || HumanPace.spent(day, count, now)) {
             line = "Resting: it has read as many pages today as a person would. It goes on tomorrow."
             rest(HumanPace.untilTomorrow(now))
         }
@@ -1595,7 +1606,8 @@ class CourseStudies(private val ai: AiState) {
         lastLoad = System.currentTimeMillis()
         id?.let(::load)?.let { save(HumanPace.loaded(it, lastLoad)) }
         val today = lastLoad / DAY_MS
-        files.write(PACE, "$today ${if (profileLoads().first == today) profileLoads().second + 1 else 1}", whole = true)
+        val (kept, loads) = profileLoads()
+        files.write(PACE, if (HumanPace.counts(kept, today)) "$kept ${loads + 1}" else "$today 1", whole = true)
         return result
     }
 
@@ -1637,7 +1649,7 @@ class CourseStudies(private val ai: AiState) {
     }
 
     /**
-     * What the study wrote into the deck's guide, put before the person: Keep, or Undo all. Offered once. What it wrote is
+     * What the study wrote into the deck's guide and playbook, put before the person: Keep, or Undo all. Offered once. What it wrote is
      * its own writes as they were made ([wrote], 1.1.52), less what was taken back since — never the guide against how it
      * was when the study began, which counted every other edit of the days between as the study's. A course begun before
      * keeps that older reading.
@@ -1650,7 +1662,9 @@ class CourseStudies(private val ai: AiState) {
         val now = runCatching { files.readToChange(path) }.getOrElse { return }
         val log = runCatching { files.readToChange(writesPath(course.id)) }.getOrElse { return }
         val changes = if (log != null) {
-            listOfNotNull(net(path, readWrites(log), now))
+            val book = PlaybookPaths.of(course.deckId)
+            val wrote = readWrites(log)
+            listOfNotNull(net(path, wrote, now), PlaybookReview.net(course.deckId, wrote.filter { it.path == book }, ai.playbookStored(course.deckId)))
         } else {
             MemoryReview.diff(before, mapOf(path to now))
         }
@@ -1661,7 +1675,7 @@ class CourseStudies(private val ai: AiState) {
         }
     }
 
-    /** One change the study made to [courseId]'s guide, written down as it was made. */
+    /** One change the study made to the guide or the playbook of [courseId]'s deck, written down as it was made. */
     internal fun wrote(courseId: String, change: MemoryChange) {
         val path = writesPath(courseId)
         val all = readWrites(files.readToChange(path)) + change

@@ -12,6 +12,8 @@
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use neue_core::sync::sha256;
+
 use super::super::memory;
 use super::*;
 
@@ -103,9 +105,14 @@ fn a_desk_the_kotlin_app_synced_goes_on_syncing() {
     assert!(state.device.starts_with('d') && state.items.0.len() > 40, "{} {}", state.device, state.items.0.len());
     // The switch's first start finds it marked as this library's, and has nothing to take.
     assert!(desk.read("sync/library.txt").is_some() && !takes_over(&desk));
+    // The desk's letter to the phone paired with it. Kotlin writes it when it comes to it: before that desk's last sync, which took it
+    // along then, or after.
+    let letter = "ai/mail/desk/feed.json";
+    let words = desk.read(letter).expect("Kotlin wrote the letter");
+    let waits = !state.items.0.iter().any(|(path, was)| path == letter && was.hash == sha256::hex(words.as_bytes()));
     let first = past(&desk, &place, &where_);
-    assert_eq!(counted(&first), [true, true, false, false, false], "{first:?}");
-    // All it sends is the desk's letter to the phone paired with it (`ai/mail/desk/feed.json`).
+    assert_eq!(counted(&first), [waits, true, false, false, false], "{first:?}");
+    // It is all that this app sends, and only where it had not gone.
     let sent = memory::on_disk(&desk.root).expect("what was agreed").items.0;
     let sent: Vec<&str> = sent
         .iter()
@@ -114,7 +121,8 @@ fn a_desk_the_kotlin_app_synced_goes_on_syncing() {
         })
         .map(|(path, _)| path.as_str())
         .collect();
-    assert_eq!((first.sent, sent), (1, vec!["ai/mail/desk/feed.json"]));
+    assert_eq!((first.sent, sent.len()), (i32::from(waits), usize::from(waits)), "{sent:?}");
+    assert!(sent.iter().all(|path| *path == letter), "{sent:?}");
     assert_eq!(first.devices, ["Tablet"]);
     copy(&folder, &at.join("place-first"), ("", ""));
     assert!(desk.read("ai/decks/another.md").is_some_and(|words| words.contains("Written on the tablet.")));

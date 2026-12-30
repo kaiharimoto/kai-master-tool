@@ -246,7 +246,7 @@ class Night(day.Day):
         self.kept("the night's end")
         self.judged(n)
         crashes = phone.ends()
-        self.held(not crashes, "nothing crashed" if not crashes else f"the crash buffer: {crashes[:600]}")
+        self.crashed(crashes)
 
     # What it came to.
 

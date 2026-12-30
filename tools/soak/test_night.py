@@ -173,20 +173,12 @@ class Reading(unittest.TestCase):
         self.assertIn("in 3 minutes, the first at 100 min", self.wrong(resident=lambda at: 300, footprint=whole))
         self.assertIn("drawn at rest", self.wrong(resident=lambda at: 300, frames=lambda at, rest: 1 if rest else 900))
 
-    def test_a_years_library_is_said_and_not_held_until_its_bounds_are_known(self):
-        text, wrong = self.read(library=True, mb=lambda at: 500 + 20 * at / 3600)
+    def test_a_years_library_is_named_and_held_as_one_deck_is(self):
+        text, wrong = self.read(library=True)
         self.assertEqual(wrong, "")
         self.assertIn("with a year's library", text)
-        self.assertIn("held to nothing yet", text)
-        self.assertIn("climbs over the second half", text)
-        self.assertIn("it would pass", self.read(library=True)[0])
-        # All else is held as ever.
+        self.assertIn("climbs over the second half", self.wrong(library=True, mb=lambda at: 500 + 20 * at / 3600))
         self.assertIn("drawn at rest", self.wrong(library=True, frames=lambda at, rest: 1 if rest else 900))
-        night.YEARS_ARE_KNOWN = True
-        try:
-            self.assertIn("climbs over", self.wrong(library=True, mb=lambda at: 500 + 20 * at / 3600))
-        finally:
-            night.YEARS_ARE_KNOWN = False
 
     def test_a_linux_line_is_read_by_what_is_the_apps_alone(self):
         for said, held in (("resident 201 MB, anonymous 100 MB", "100"), ("private 7 MB, working set 9 MB", "7"), ("resident 8 MB", "8")):
@@ -197,6 +189,30 @@ class Reading(unittest.TestCase):
         told = "Process: x\nPhysical footprint:         %s\nPhysical footprint (peak):  900.0M\n"
         self.assertEqual([hands.footprint_of(told % said) for said in ("85.3M", "1.5G", "512K")], [85.3, 1536, 0.5])
         self.assertIsNone(hands.footprint_of("vmmap: no such process"))
+
+    TABLE = (
+        "Physical footprint:         %s\n\n"
+        "                                VIRTUAL RESIDENT    DIRTY  SWAPPED VOLATILE   NONVOL    EMPTY   REGION\n"
+        "REGION TYPE                        SIZE     SIZE     SIZE     SIZE     SIZE     SIZE     SIZE    COUNT (non-coalesced)\n"
+        "===========                     ======= ========    =====  ======= ========   ======    =====  =======\n"
+        "CG image                           8.0M     8.0M     %s       0K       0K       0K       0K        2\n"
+        "MALLOC_LARGE (reusable)           30.0M    30.0M       0K       0K       0K       0K       0K        3\n"
+        "MALLOC metadata                    1.0M     512K     512K     512K       0K       0K       0K        9         see MALLOC ZONE table below\n"
+        "TOTAL                             39.0M    38.5M     8.5M     512K       0K       0K       0K       14\n\n"
+        "                                 VIRTUAL   RESIDENT      DIRTY    SWAPPED ALLOCATION      BYTES DIRTY+SWAP          REGION\n"
+        "MALLOC ZONE                         SIZE       SIZE       SIZE       SIZE      COUNT  ALLOCATED  FRAG SIZE  %% FRAG   COUNT\n"
+        "DefaultMallocZone_0x1              30.0M      30.0M      20.0M         0K      90000      20.0M         0K      0%%       3\n")
+
+    def test_a_macs_kinds_of_memory_are_what_was_written_to_or_packed_away(self):
+        self.assertEqual(hands.kinds_of(self.TABLE % ("9.0M", "8.0M")), {"CG image": 8.0, "MALLOC metadata": 1.0})
+        self.assertEqual(hands.kinds_of("vmmap: no such process"), {})
+
+    def test_a_step_of_a_macs_count_is_told_by_its_kinds(self):
+        tables = [self.TABLE % (whole, image) for whole, image in (("9.0M", "8.0M"), ("10.0M", "9.0M"), ("25.0M", "24.0M"))]
+        did = {"footprint": [[60 * i, hands.footprint_of(t)] for i, t in enumerate(tables)],
+               "kinds": [[60 * i, hands.kinds_of(t)] for i, t in enumerate(tables)]}
+        self.assertEqual(list(night.steps(did)), ["at 2.0 min +15.0 MB: CG image +15.0"])
+        self.assertEqual(list(night.steps({})), [])
 
     def test_a_macs_words_on_who_has_the_keys(self):
         self.assertEqual(hands.pid_of('"pid"=1655\n'), 1655)

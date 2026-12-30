@@ -5,8 +5,10 @@ use crate::effects;
 use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 
+use neue_core::ai::chat::AiSession;
 use neue_core::ai::check::fact_check::{Check, Claim, OPINION, Verdict};
 use neue_core::ai::proposals::proposals::{self, APPLIED, DECLINED, OPEN, Proposal, ProposalOp};
+use neue_core::ai::unanswered;
 use neue_core::duel::effects::fx_asks::{self, FxAsk, FxOffer};
 use neue_core::kotlin;
 use neue_kit::kit::{ActionStyle, Kit, Role};
@@ -17,12 +19,13 @@ use skia_safe::textlayout::TextAlign;
 
 use super::answer::{Sheet, opens};
 use super::crews::block::Block;
+use super::directory::file;
 use super::face;
 use super::rows::{Entry, Reply, Who, check_line};
 use super::run::Asked;
 use super::state::{AiState, Ask, Place, Writing};
 use crate::shell::{App, choosing};
-use crate::{ai_face, assistant, chessy};
+use crate::{ai_face, assistant, chessy, sync};
 
 /// The box the conversation scrolls in.
 pub const SCROLL: &str = "scroll:ai";
@@ -39,8 +42,6 @@ pub(super) const OPTION: &str = "ai:option:";
 pub(super) const OWN: &str = "ai:own";
 pub(super) const ANSWER: &str = "ai:answer";
 pub(super) const FIX: &str = "ai:fix";
-/// Asks again what a dropped line left unanswered.
-pub(super) const AGAIN: &str = "ai:again";
 /// What something to ask first begins with, then its place.
 pub(super) const IDEA: &str = "ai:idea:";
 pub(super) const DEMO: &str = "ai:demo";
@@ -53,10 +54,6 @@ pub(super) const DECLINE: &str = "ai:decline:";
 pub(super) const WRITE: &str = "ai:write:";
 pub(super) const NOT_NOW: &str = "ai:notnow:";
 
-/// The most characters of a refusal that is shown as it was said, and of one that is read at rest.
-const PLAIN: usize = 160;
-const TOLD: usize = 400;
-const TRIED: &str = "ai:tried";
 /// Between two rows, and over the first, beside them all and under the last, in dp.
 const BETWEEN: f32 = 12.0;
 const EDGE: f32 = 16.0;
@@ -74,6 +71,8 @@ const FOLDED: usize = 2;
 #[derive(Clone, Copy)]
 enum Item<'a> {
     Row(usize, &'a Entry),
+    /// What is said under a question the app ended before it was answered.
+    Unanswered(&'static str),
     Thinking,
     Plan,
     /// The agents it started.
@@ -268,9 +267,38 @@ impl Talk<'_> {
         Block::of(self.kit(), self.app, &self.ai.session()?.id)
     }
 
+    /// `unanswered(ai)`: what is said under a question the app ended before it was answered (LATER 36): never while Ai works, with a card
+    /// of its own waiting or what went wrong on show, nor where the conversation's swarm carries its root on by itself.
+    fn unanswered(&self) -> Option<&'static str> {
+        let ai = self.ai;
+        let session = ai.session()?;
+        if ai.running() || ai.asks.is_some() || ai.problem.is_some() || !ai.queue.is_empty() {
+            return None;
+        }
+        let words = unanswered::words(&session.turns, &session.mode, ai.opened_at)?;
+        let carried = self.crew().is_some_and(|crew| crew.carries_on());
+        (!carried && !self.elsewhere(session)).then_some(words)
+    }
+
+    /// Whether another device wrote `session` last, and may still be at work on the answer. The disk is asked once, and again as a sync
+    /// begins or ends.
+    fn elsewhere(&self, session: &AiSession) -> bool {
+        let asked = (session.id.clone(), session.updated_at, sync::running(self.app), sync::last_at(self.app));
+        let mut kept = self.ai.elsewhere.borrow_mut();
+        if let Some((of, was)) = &*kept
+            && *of == asked
+        {
+            return *was;
+        }
+        let now = sync::elsewhere(self.app, &file(&session.id), session.updated_at);
+        *kept = Some((asked, now));
+        now
+    }
+
     fn items(&self) -> Vec<Item<'_>> {
         let (ai, live) = (self.ai, &self.ai.live);
         let mut out: Vec<Item<'_>> = ai.rows().iter().enumerate().map(|(i, row)| Item::Row(i, row)).collect();
+        out.extend(self.unanswered().map(Item::Unanswered));
         if !kotlin::is_blank(&live.reasoning) {
             out.push(Item::Thinking);
         }
@@ -350,6 +378,7 @@ impl Talk<'_> {
         let (kit, ai) = (self.kit(), self.ai);
         match *item {
             Item::Row(i, row) => self.row(i, row),
+            Item::Unanswered(words) => kit.words(words, true, false),
             Item::Thinking => self.thought(&ai.live.reasoning, "live", true),
             Item::Plan => self.plan(),
             Item::Crew => self.crew().map_or_else(Node::space, |crew| crew.draw()),
@@ -369,10 +398,6 @@ impl Talk<'_> {
                 if problem.auth {
                     let style = ActionStyle { goes: true, ..ActionStyle::default() };
                     parts.push(self.action("Fix the connection", FIX.into(), style).outside(vec![kit.flush_start()]));
-                } else if ai.can_ask_again(self.app) {
-                    // Its words are in the conversation: once the line is back, they are not typed twice.
-                    let again = self.action("Ask again", AGAIN.into(), ActionStyle::default());
-                    parts.push(again.outside(vec![kit.flush_start()]));
                 }
                 self.apart(self.unit(2), parts)
             }),
@@ -430,13 +455,6 @@ impl Talk<'_> {
 
     /// `ActivityLine`: what it did, quiet; what failed, in ink and said so.
     pub(super) fn did(&self, summary: &str, is_error: bool) -> Node {
-        // Told to the model so that it mends its call: long, and with the names of its tools. A person is told that it did not work,
-        // and has the rest at rest on it.
-        if is_error && (summary.contains('_') || summary.chars().count() > PLAIN) {
-            let tip: String = summary.chars().take(TOLD).collect();
-            let said = label(self.kit(), "One try did not work, and it was told why.", true);
-            return said.pressing(Press::new(TRIED).tip(&tip, None));
-        }
         let words = if is_error { format!("Could not: {summary}") } else { summary.to_string() };
         label(self.kit(), &words, !is_error)
     }
@@ -471,7 +489,9 @@ impl Talk<'_> {
             parts.push(Node::flow(gap, Along::Start, gap, cards));
         }
         let answer = Node::column(self.unit(2), Bias::START, parts);
-        match &reply.check {
+        let turn = i32::try_from(reply.turn).ok();
+        let unchecked = self.ai.not_checked(&self.app.settings().ai);
+        match reply.check.as_ref().or_else(|| unchecked.iter().find(|c| Some(c.turn) == turn)) {
             Some(check) => Node::column(0, Bias::START, vec![answer, self.check(i, check, "the card text")]),
             None => answer,
         }
@@ -480,6 +500,10 @@ impl Talk<'_> {
     /// `CheckLine`: how an answer's claims stood up, and each of them once it is opened.
     pub(super) fn check(&self, i: usize, check: &Check, against: &str) -> Node {
         let kit = self.kit();
+        // Nothing to open: no claim was looked at.
+        if check.not_run() {
+            return kit.label(&check_line(check, against), true).with(Modifier::Padding(0, kit.px(4.0), 0, 0));
+        }
         let open = self.ai.opened.contains(&i);
         let wrong = check.claims.iter().any(|c| c.verdict == Verdict::Wrong);
         let words = check_line(check, against) + if open { "" } else { "\u{2026}" };

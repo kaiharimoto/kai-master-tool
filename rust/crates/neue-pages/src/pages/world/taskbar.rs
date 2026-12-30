@@ -32,6 +32,8 @@ pub fn clock_words(time: &str, turn: Option<i64>) -> String {
 const CELLS: &str = "scroll:across:world:cells";
 /// The taskbar's width, in dp, from which Ai's cell is as wide while it says little as while it says much.
 const WHOLE: f32 = 1000.0;
+/// How wide, dp, it is for Ai's line to have room in it at all.
+const CROWDED: f32 = 480.0;
 
 /// How long a run has been going, in tenths of a second.
 pub fn run_words(ms: i64) -> String {
@@ -168,7 +170,11 @@ impl View<'_> {
             Modifier::Named(HOME.into()),
         ]);
         let words = self.kit.words_line(&line, true, TextAlign::Left);
-        let mut said = vec![home, words.outside(vec![Modifier::WidthIn(0, self.px(240.0))])];
+        let mut said = vec![home];
+        // Its plate and Thoughts say it too, where the line would push Skip off the end.
+        if !parts::under(self.kit, width, CROWDED) {
+            said.push(words.outside(vec![Modifier::WidthIn(0, self.px(240.0))]));
+        }
         if desk.desk.working {
             let tip = if prefs.follow {
                 "Ai's window comes forward as it arrives"

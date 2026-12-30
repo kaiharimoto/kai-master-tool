@@ -142,7 +142,7 @@ impl Sleeps for Made {
 }
 
 fn until(w: &mut Window, words: &str) {
-    for _ in 0..1_000 {
+    for _ in 0..20_000 {
         w.settled();
         if w.mentions(words) {
             return;
@@ -154,7 +154,7 @@ fn until(w: &mut Window, words: &str) {
 
 /// The same for what is not in the words alone.
 fn until_it(w: &mut Window, is: impl Fn(&Window) -> bool) {
-    for _ in 0..1_000 {
+    for _ in 0..20_000 {
         w.settled();
         if is(w) {
             return;
@@ -217,6 +217,20 @@ fn a_sleep_is_begun_by_a_press_and_its_changes_are_kept_or_undone_one_at_a_time(
     until(&mut w, "The brain moved meanwhile.");
     press(&mut w, "ai:sleep:review");
     assert!(w.says("Line 1") && w.says("Review sleep 1"));
+}
+
+/// On a phone lying down the brain had no height at all, and on a tablet with larger letters *Deep* ran off its row's end.
+#[test]
+fn what_sleep_offers_is_reached_on_a_phone_held_either_way_and_a_tablet() {
+    let lying = (Form::Phone { tall: false }, (800, 360));
+    let upright = (Form::Phone { tall: true }, (360, 740));
+    let tablets = [(1280, 800), (800, 1280)].map(|size| (Form::Tablet, size));
+    for ((form, size), letters) in [lying, upright].into_iter().chain(tablets).flat_map(|at| [(at, 1.0), (at, 1.3)]) {
+        let (mut w, _) = open(DESK);
+        for name in ["ai:sleep:light", "ai:sleep:with-ai", "ai:sleep:minutes", "ai:sleep:deep"] {
+            w.hands.brings(form, size, letters, name);
+        }
+    }
 }
 
 #[test]

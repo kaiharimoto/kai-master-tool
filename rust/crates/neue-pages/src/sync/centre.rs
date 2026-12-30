@@ -37,8 +37,9 @@ use neue_store::secrets::Secrets;
 
 use super::art::Art;
 use super::items::{Changed, Window};
-use super::queue::{Checks, Queue, Request};
-use super::window::{self, Came, Here, Put};
+use super::queue::{Checks, FULL_MS, Queue, Request};
+use super::stores::{self, HELD};
+use super::window::{self, Came, DeckCame, Here, Put};
 use super::{Who, memory, run_once};
 use crate::kept_pages;
 use crate::library;
@@ -128,7 +129,9 @@ type Found = Box<dyn FnOnce(&mut SyncPrefs) + Send>;
 enum Told {
     Here(Sender<Result<Here, SyncError>>),
     Put(Came, Option<String>, Sender<Result<Put, SyncError>>),
+    PutDecks(Vec<DeckCame>, Sender<Result<Vec<Option<Put>>, SyncError>>),
     Copy(Box<SyncedDeck>, String, Sender<Result<(), SyncError>>),
+    Open(String, String, Sender<Result<bool, SyncError>>),
     Mark(Sender<Result<String, SyncError>>),
     MarkAgain(String, String, Sender<Result<bool, SyncError>>),
     Synced(Box<Synced>),
@@ -160,6 +163,8 @@ struct Synced {
     originals: Vec<String>,
     /// The broken copies of a device's list that sync goes on without from now on.
     passed: Vec<String>,
+    /// The files that stopped it, for they are there and cannot be read.
+    held: Vec<String>,
 }
 
 /// The window, as a sync's thread reaches it.
@@ -191,8 +196,14 @@ impl Window for Remote {
     fn put(&self, came: Came, was: Option<&str>) -> Result<Put, SyncError> {
         self.ask(|done| Told::Put(came, was.map(str::to_string), done))
     }
+    fn put_decks(&self, decks: Vec<DeckCame>) -> Result<Vec<Option<Put>>, SyncError> {
+        self.ask(|done| Told::PutDecks(decks, done))
+    }
     fn copy(&self, deck: SyncedDeck, from: &str) -> Result<(), SyncError> {
         self.ask(|done| Told::Copy(Box::new(deck), from.to_string(), done))
+    }
+    fn open_here(&self, path: &str, text: &str) -> Result<bool, SyncError> {
+        self.ask(|done| Told::Open(path.to_string(), text.to_string(), done))
     }
     fn mark(&self) -> Result<String, SyncError> {
         self.ask(Told::Mark)
@@ -253,6 +264,8 @@ pub struct SyncCenter {
     presents: i32,
     checked_presents: Option<i32>,
     originals: Vec<String>,
+    /// What the app before this one agreed could not be read as this one opened, and is asked for again before anything syncs.
+    untaken: bool,
 }
 
 impl Held for SyncCenter {
@@ -287,6 +300,7 @@ impl Held for SyncCenter {
             presents: 0,
             checked_presents: None,
             originals: Vec::new(),
+            untaken: false,
         }
     }
 }
@@ -382,6 +396,7 @@ impl Job {
             stamps: None,
             originals: Vec::new(),
             passed: Vec::new(),
+            held: Vec::new(),
         };
         self.tell_phones(self.stamps.is_none() || self.phone_took());
         out.done = match self.prefs.service.as_str() {
@@ -400,6 +415,9 @@ impl Job {
             }
             _ => self.drive(window, &mut out).transpose(),
         };
+        if matches!(&out.done, Some(Err(SyncError::Said(why))) if why == HELD) {
+            out.held = stores::unreadable(&self.root);
+        }
         out
     }
 
@@ -633,6 +651,12 @@ impl SyncCenter {
                 remote::synced(app);
             }
             Some(Err(why)) => {
+                // As it begins, not at every look.
+                if let Some(ways) = self.ways.as_ref().filter(|_| self.problem.as_deref() != Some(HELD)) {
+                    for path in &ended.held {
+                        ways.log(&format!("sync waits: {path} is there and cannot be read"));
+                    }
+                }
                 self.failed(app, why, ended.request);
             }
         }
@@ -753,8 +777,9 @@ fn reload(app: &mut App, changed: &Changed) {
 /// syncs before this, so what the Kotlin app agreed is taken over first ([`super::take_over`]): a word of it for the app's log, where it
 /// was taken or could not be.
 pub fn reached_by(app: &mut App, ways: Arc<dyn Ways>, secrets: Secrets) -> Option<String> {
-    let took = app.folder.as_ref().zip(app.library.as_deref()).map(|(root, library)| super::take_over(root, library));
+    let took = taken_over(app);
     app.with(|centre: &mut SyncCenter, app| {
+        centre.untaken = took.as_ref().is_some_and(Result::is_err);
         (centre.ways, centre.secrets) = (Some(ways), Some(secrets));
         centre.look_for_the_key(&SyncCenter::prefs(app).clone());
         centre.watch(app);
@@ -767,10 +792,13 @@ pub fn reached_by(app: &mut App, ways: Arc<dyn Ways>, secrets: Secrets) -> Optio
     match took? {
         Ok(false) => None,
         Ok(true) => Some("sync goes on where the app before this one left off".to_string()),
-        Err(why) => {
-            Some(format!("sync meets its place afresh, as what was agreed before could not be taken over: {why}"))
-        }
+        Err(why) => Some(format!("sync waits, as what was agreed before could not be taken over yet: {why}")),
     }
+}
+
+/// [`super::take_over`] of the app's own data; none where a window keeps nothing.
+fn taken_over(app: &App) -> Option<Result<bool, String>> {
+    app.folder.as_ref().zip(app.library.as_deref()).map(|(root, library)| super::take_over(root, library))
 }
 
 /// What the threads asked, answered; what they ended with, done and said; and a sync begun that is due. Whether anything the
@@ -790,7 +818,7 @@ pub fn follow(app: &mut App) -> bool {
             any = true;
         }
         centre.auto = auto;
-        if centre.send_at.is_some_and(|at| now >= at) {
+        if centre.send_at.is_some_and(|at| now >= at || at - now > SETTLES_MS) {
             centre.send_at = None;
             if auto {
                 centre.request(app, Request::Save);
@@ -806,7 +834,8 @@ pub fn follow(app: &mut App) -> bool {
             // Opened a moment ago, its page does not wait for what was due before it.
             centre.look_at = centre.look_at.map(|at| at.min(now + READING_MS));
         }
-        if !centre.rests && centre.look_at.is_none_or(|at| now >= at) {
+        if !centre.rests && centre.look_at.is_none_or(|at| now >= at || at - now > FULL_MS) {
+            // Further off than a look is ever put, the clock was set back since (B1329).
             centre.look_at = Some(now + centre.looks_every(app));
             if auto {
                 centre.request(app, Request::Check);
@@ -848,8 +877,20 @@ impl SyncCenter {
                 drop(to.send(window::put(app, came, was.as_deref(), now)));
                 return shown;
             }
+            Told::PutDecks(decks, to) => {
+                drop(to.send(Ok(window::put_decks(app, &decks, now))));
+                return true;
+            }
             Told::Copy(deck, from, to) => drop(to.send(window::copy(app, &deck, &from, now))),
-            Told::Mark(to) => drop(to.send(window::mark(app))),
+            Told::Open(path, text, to) => {
+                drop(to.send(Ok(window::open_here(app, &path, &text))));
+                return true;
+            }
+            Told::Mark(to) => {
+                let took = if self.untaken { taken_over(app).unwrap_or(Ok(false)) } else { Ok(false) };
+                self.untaken &= took.is_err();
+                drop(to.send(took.map_err(SyncError::Said).and_then(|_| window::mark(app))));
+            }
             Told::MarkAgain(was, next, to) => drop(to.send(window::mark_again(app, &was, &next))),
             Told::Synced(ended) => {
                 self.synced(app, *ended);
@@ -921,7 +962,7 @@ pub fn wait(app: &App) -> Option<Duration> {
     let centre = app.held::<SyncCenter>().filter(|centre| centre.on(app))?;
     let looks = centre.look_at.filter(|_| !centre.rests);
     let due = centre.send_at.into_iter().chain(looks).min()?;
-    Some(Duration::from_millis(u64::try_from(due - (centre.clock)()).unwrap_or(0)))
+    Some(Duration::from_millis(u64::try_from((due - (centre.clock)()).min(FULL_MS)).unwrap_or(0)))
 }
 
 /// A phone's window has the keys, or no longer (`NeueEffects`' `active`): nothing is asked of the place out of sight, over a network

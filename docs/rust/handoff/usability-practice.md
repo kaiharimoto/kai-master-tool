@@ -1,54 +1,8 @@
 # usability/practice
 
-**The redesigns to choose from are `docs/usability/ready.md`** (26 December): thirteen commits, each but the last on the lead's base c5d547556 by itself, Rust alone. hand 56959d8e7, paste 04666387b, setup 07311d85d, event 20f10fa4d, duel b048ae6cb, ai 475c4f743, guide ed3a56804, index 5a66fbce0, empty 4567ba75b, whole 655559218, siding 561a19b90, name d127afc10, and two 46a151f1a on top of whole.
-They are joined at this branch's tip, which also says how the pasted deck and the shorter setup go together (`start.rs`, `imports.rs`).
-What stood here before (`51d58dfd9`, `usability/first-deck`, the event, Ai and the guide on this tip) is in them; take these and not those.
-
-- **Checks:** each alone: fmt, clippy with every target of neue-core, neue-host, neue-lanes and neue-pages, and the tests of what it touches. All together the same, with
-  neue-pages' own tests and sixty of its suites, neue-host's system and window, and neue-lanes' coverage. Not run: the workspace whole, the parity lanes themselves, an APK, Kotlin. neue-android's clippy (x86_64) is clean on the pasted deck and on all together.
-- **Kept pictures:** at c93e80b3c the base passes `duel`, `settings`, `webs`, `ai`, `ai_setup`, `reader`, `building` and `decks` shots, `frame`, and the scripts of Prep, Siding and Format. The
-  page names how many each redesign moves.
-- **hand, event, index, empty, whole and siding are the mended ones** (26 December, after critic A's record, `docs/improve/eleven-redesigns.md` on `improve/a-critic`). What was offered before them stands at
-  `5b883885f`; take these. The other five are as they were.
-- **Four strangers on a phone** (upright 27 presses, lying down 44, siding 47, a duel for two lying down 57): the page's last section. What they found in the app as it stands is mended apart, each on the lead's base: B1280 (Kotlin 1093cd388, Rust 0dc9a4853) and B1292 (30ff1a315).
-- **B1202** (a phone told that the app waits) and the greeting of the first start (4e6ffdce1) are joined by the lead.
-
-**Below is what was written before that day.**
-
 **The redesigns are at `51d58dfd9`, in this branch's history and no longer at its tip.** From the commit after it the branch is the lead's base
 (`ef8d825da`) with these documents, and R7.8f on top, since this session may push to this branch alone. To take the redesigns, join
 `51d58dfd9` itself: joining the tip does not bring them.
-
-**The event redesign is on this branch's tip again** (c7dce62bb and after), on the lead's base 56fc9b34a: `docs/usability/event-week.md` has its
-four strangers, before and after. It is Rust alone and a proposal, so `prep`'s and Format's recorded windows (`webs_shots`) differ there from
-Kotlin's on purpose. To take the faults without it: 28579993f, 983f88705, 042fb1b20 (B980 to B982), and B983 and B984 as the lead is told.
-Two worktrees that share one target folder take each other's builds for their own: touch every crate's `lib.rs` when going from one to the other.
-
-**Ai and a guide** (25 December): `docs/usability/ai-and-guide.md`, three strangers, 106 presses to 40 at a desk and 78 on a phone. Built in Rust on this branch alone, from the
-designs on `usability/guide-ai`: Ai's setup by who a person is (`ai/setup/way.rs`), cost in money (`ai/context.rs`, `ai/usage.rs`), a guide begun and added to by hand and Share
-(`reader/adding.rs`). So `ai_setup_shots`, `ai_shots` and the reader's recorded bars differ from Kotlin's on purpose. Mended in both apps apart from it: B987 to B989, B1030 and B1031 (B1032 was the same as B957 and is taken out). My numbers
-go on at B1033, up to B1039. The pretend Google the strangers used is not in the repository: a TLS server for `generativelanguage.googleapis.com` in the app's own network namespace
-(`unshare -n -m`, a bound `/etc/hosts`, `SSL_CERT_FILE`), answering by rule in the shape of `tools/perf/fake_deepseek.py`.
-**No network** (25 December): a fourth stranger, in the same document. The network's own namespace is started with nothing in `/etc/hosts`, and the pretend Google comes up later.
-**Three devices and an update** (25 December): `docs/usability/three-devices.md`. **B1086** (the update window's notes in plain words, `ReleaseNotesText` and `update/notes_text.rs`) is on
-this branch, both apps, for the first base after 1.3.7.
-**One duel against the app** (25 December): `docs/usability/duel-against-the-app.md`, a stranger on the desk before and one on a phone after. In Rust on this branch, a proposal for kai
-(277ad705f, 5bdb17eb6): *The app* in New duel (`pages/duel/setup.rs`), with a deck of plain monsters made from the pool (`plain`), so `duel_shots`' New duel and bar differ from Kotlin's on
-purpose. Apart from it, in both apps: B1033 and B1034 (e431a0721, 92f604e8a). B1035 (the search leaves face-down monsters alone) is a row, open in both. My numbers are used up (B1039).
-**The user guides for the app as it is** (25 December): `docs/help/README.md` lists them. The first launch, importing and an event are from the lead's base ead288a3a, walked on the desk and followed by one
-reader, whose stumbles are mended; the phone's parts of importing are looked at only as far as its menu. `event-redesign.md` is the event as it is in the redesign.
-The four after them, `duel.md`, `lounge.md`, `sync.md` and `backup.md`, were each followed by a stranger with that page alone, who reached their goal; what they stumbled on is mended in the words, which
-nobody has read since. The Lounge was walked with the desk's app and Chromium in one namespace with a made-up network (a `tap` device at 192.168.1.20): the way with an own address was not walked, no phone was.
-Found on the way and mended in both apps: B1036 to B1038 (22ec04b3d); in Rust alone B1039 and the drawer that opened where the last card was left.
-**Open:** the friend's page says "kai" whoever hosts (told to r712), and at a shared table no box applies an attack, in both apps.
-**The app's turns at *Slow*** have been watched by a stranger, who could follow them (`duel-against-the-app.md`, last section).
-**Undo before the app** (26 December): **B1160** is mended in both apps, on the lead's fcde6ddaa: 88fa2aa40 (Kotlin), b64307759 (Rust), 9592ebb2e (pins), 53b123eeb (rows). A table
-reached by Undo or Redo cues nobody until the person has moved or asked. Critic A said yes to these. After that reading, 428db3b63 (Kotlin) and 68eaa8bd2 (Rust): an answer to the person's
-own words goes on through Undo and moves nothing, and no turn Ai has played is asked for again. B1035's row holds the positions the search's mend is held to.
-**The words of sync's deletions, refined** (B1036, B1038): 29e9f5957, 0c9becebc and 5c676875f, on top of 0ff8961f6 to 850d540c5, to be lifted together with them. B1151 is a row alone.
-**The guides walked again on the Rust app** (28 December, 5dc23857d) and a new reader on Shootout: `docs/usability/before-the-switch.md`, with ten lines for after it. `install.md` has had its
-new reader and is mended. When `siding` 561a19b90 is joined, `docs/help/siding.md` loses its line on the deck that moves, and the name beside Siding as opens the list again.
-**Next:** nothing until the switch.
 
 Usability of practising (test hand, duel, replay, Shootout) and preparing (event, field, siding, drills, decklist, the day).
 
@@ -58,7 +12,7 @@ Usability of practising (test hand, duel, replay, Shootout) and preparing (event
   pointer; two players told apart by name; the deck stays still while siding; Shootout's answers whole on a phone; an event's
   field typed on Plan; Siding lists that field; the Decklist page says when a deck is not legal; rounds logged or removed can
   be undone. To take the pages without the code, take `docs/usability/` by its path.
-- **User guides** for the two that held up, as they are in Rust on this branch: `docs/help/test-hand.md`, `docs/help/event-redesign.md`. A
+- **User guides** for the two that held up, as they are in Rust on this branch: `docs/help/test-hand.md`, `docs/help/event.md`. A
   newcomer has followed both and could do both; what they stumbled on is mended. They go out with the rewrite, not before: 1.3.0 does not work this way.
 - **The phone** is counted on the desktop's preview: `docs/usability/phone.md`.
 - **The phone has held up:** an eighth stranger did seven of seven goals on the Rust build with no help. The seventh could not type,
@@ -154,27 +108,7 @@ the others do.
 
 - **B756** (a passcode typed and lost by Next): mended in both, a commit each. Next and Done keep it as "Keep this passcode" does, and stay with the reason.
   Kotlin `start/StartScreen.kt` `PasscodeStep`, `StartPasscodeTest` (two of its three fail without the mend); Rust `start.rs`, `tests/start.rs`.
-- **B872** (Rust): a card the pool does not know says its number where it stands. **B871** (Rust): several decks dropped together are asked about once, and all come;
-  the question outlives the page the first of them turns to. **B870 and B873** (both): core's `ydk/DeckFile` reads UTF-16 by its mark or its zeros and refuses a file
-  with no deck in it; lane `deck-file`, 108 cases. On Android Rust's layer asks `Rust.words` for a file's words. **B874** stays open until the switch.
 - **The walk of somebody from another tool:** `docs/usability/other-tools.md` on the branch `usability/practice`, with B870 to B874.
-
-- **The walk of somebody with nothing:** `docs/usability/from-nothing.md`. Two strangers, 94 actions at a desk and 82 at 360 dp, both there without help; nothing mended.
-  To walk a phone's window: apply `4967c571d`'s change to `neue-app/src/main.rs` and set `NEUE_PREVIEW_PHONE=360x800`.
-
-## The 2 GB of card pictures are asked about first (kai, 24 December)
-
-- **The rule** (`start/ArtAsked.kt`; Rust `start.rs` `art_unanswered`, `art_put_off`, `art_library.rs` `enables`): the originals are fetched only while `hdArt` is on and
-  the setup's step about them is not still to be offered on this device. No new setting; `hdArt` stays on by default, as documents that leave it out are read.
-- **No** is Skip, Next, *Not on this device*, Later on any step before it is answered, Esc and Back. Only *Download them* is a yes. An app closed in the middle asks again,
-  and nothing was fetched meanwhile. Settings has the switch, and says "off"; "paused" is a phone off its Wi-Fi.
-- **Somebody updating goes on.** The step came long before what they have seen, so it is not to be offered. The same person looking at the steps again is not stopped by Skip
-  or Later there. A Kotlin older than 1.0.69 kept no record of what it had seen: there the step is offered as before, and the download waits for its answer.
-- **A backup restored on another device** brought its `hdArt` with it: on a new one that had said no, two gigabytes began. A restore now keeps this device's word, both ways.
-- **Rust over Kotlin's folder**: it reads Kotlin's settings as they stand. Kotlin 1.3.5 seen, Rust 2.0.0: nothing is asked, and what was on goes on. Left in the middle of
-  Kotlin's setup: Rust asks, and has fetched nothing. Back to Kotlin after 2.0.0: nothing is asked either. This rests on the number being above Kotlin's (R8, D1).
-- **Not waited for**: the small pictures as cards are looked at, and the originals of the cards in a picture, a crop or a guide's export that somebody asks for.
-- **A thing that changed**: "Show the setup again" offers the pictures' step no more after a no, since the switch counts as the answer.
 
 ## For kai: a card dropped in the Spell & Trap row
 

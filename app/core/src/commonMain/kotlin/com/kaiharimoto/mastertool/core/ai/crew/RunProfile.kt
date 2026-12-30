@@ -106,6 +106,9 @@ data class RunProfile(
         }
     }
 
+    /** Whether this is a profile for the deck [deckId] and for no other: of decks, its scope names that one alone. */
+    fun studies(deckId: String): Boolean = "*" !in scope && scope.filter { it.startsWith("deck:") || it.startsWith("decks:") } == listOf("deck:$deckId")
+
     /**
      * Why a change may not be made under this profile's scope, or null when it may (O.2a's review): its [targets] are what
      * the tool declares it touches (`ScopeTargets.of`); null — a tool with no declaration — touches what no scope names.
@@ -168,6 +171,12 @@ data class RunProfile(
             a.rootRounds <= b.rootRounds && (a.insideOnly || !b.insideOnly)
     }
 
+    /**
+     * Whether the person is asked near the end of the budget: not on Overnight nor in a campaign's unit, which use the whole of it
+     * unattended (kai, 2026-12).
+     */
+    val asksNearEnd: Boolean get() = name != OVERNIGHT && name != CAMPAIGN
+
     companion object {
         const val VERSION = 1
 
@@ -191,6 +200,9 @@ data class RunProfile(
         const val STUDY = "study"
         const val FREE_HAND = "free-hand"
         const val OVERNIGHT = "overnight"
+
+        /** The profile of a Heavy Swarm campaign's unit, which is no preset. */
+        const val CAMPAIGN = "heavy-swarm"
 
         const val WAIT = "wait"
         const val ASSUME = "assume"

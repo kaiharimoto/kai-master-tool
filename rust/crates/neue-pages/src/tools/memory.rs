@@ -25,7 +25,7 @@ use neue_core::kotlin;
 use neue_core::kotlinx;
 use neue_core::stored::generated::AiConnection;
 
-use super::decks::{print, stored};
+use super::decks::{DECK_IS_GONE, is_gone, print, stored};
 use super::{Answer, Desk, Group, PHASE, ReadBack, Reply, files, policy, units, wrote};
 use crate::library::{day, fixed, now};
 use crate::prep;
@@ -276,6 +276,10 @@ fn memory(desk: &mut Desk<'_>, action: &str, scope: &str, i: &Object) -> Told {
         }
     };
     let kind = on.0;
+    // A deck deleted meanwhile has no file of its own any more, and gets none (B1303).
+    if matches!(kind, MemoryKind::Guide | MemoryKind::Deck) && on.1.as_ref().is_some_and(|id| is_gone(desk.app, id)) {
+        return no(DECK_IS_GONE);
+    }
     // One that is there and cannot be read is not an empty one: nothing is written over it.
     let doc = match kept(desk.app, &on) {
         Ok(doc) => doc,
@@ -344,10 +348,7 @@ fn memory(desk: &mut Desk<'_>, action: &str, scope: &str, i: &Object) -> Told {
     // A study's own change to the guide, written down: its review lists what it wrote, and undoing it takes back nothing else.
     if let Some(study) = &desk.caller.study {
         let of = |doc: &MemoryDoc| [(path.clone(), Some(doc.render()))];
-        let list = wrote::path(&study.course);
-        let mut all = wrote::read(files::known(app, &list)?.as_deref());
-        all.extend(memory_review::diff(&of(&doc), &of(&next)));
-        files::write(app, &list, &wrote::write(&all).map_err(|why| why.what)?)?;
+        wrote::add(app, &study.course, memory_review::diff(&of(&doc), &of(&next)))?;
     }
     let summary = match action {
         "add" => format!("Remembered: {}", units(entry.as_deref().unwrap_or_default(), 100)),
@@ -611,6 +612,9 @@ fn session_report(desk: &mut Desk<'_>, i: &Object) -> Told {
     let (Some(about), name) = self::about(desk) else {
         return Ok(Answer::fail("There is no saved deck open to report on."));
     };
+    if is_gone(desk.app, &about) {
+        return Ok(Answer::fail(DECK_IS_GONE));
+    }
     let app = &*desk.app;
     let Some(s) = &desk.talk.session else { return Ok(Answer::fail("There is no session to report on.")) };
     let text = |key: &str| tool_spec::string(i, key).unwrap_or_default().to_string();

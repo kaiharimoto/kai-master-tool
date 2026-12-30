@@ -49,6 +49,21 @@ class DuelFieldOverTest {
         made(g, DuelDrop.intent(g.state, new, DropSpot.Chain, catalog).actions, new, true, "on the chain")
     }
 
+    /** What a drop will do says that the old one goes, by its name while it lies face-up. */
+    @Test
+    fun aDropSaysThatTheOldOneGoes() {
+        val g = table()
+        val new = g.state.seats[0].hand[0]
+        fun said(s: DuelState, spot: DropSpot, alt: Boolean = false) = DuelDrop.intent(s, new, spot, catalog, alt = alt).label
+        assertEquals("Activate in the Field Zone, Made-up 1 to the GY", said(g.state, DropSpot.Zone(fz(0))))
+        assertEquals("Set in the Field Zone, Made-up 1 to the GY", said(g.state, DropSpot.Zone(fz(0)), alt = true))
+        assertEquals("Activate, Made-up 1 to the GY", said(g.state, DropSpot.Chain))
+        val down = g.act(listOf(DuelAction.Position(g.state.seats[0].field!!, CardPosition.FACE_DOWN_ATK)), 0).game.state
+        assertEquals("Set in the Field Zone, the Set card to the GY", said(down, DropSpot.Zone(fz(0)), alt = true))
+        val empty = g.act(listOf(DuelVerbs.replaced(g.state, 0, fz(0))!!), 0).game.state
+        assertEquals(listOf("Activate in the Field Zone", "Activate"), listOf(DropSpot.Zone(fz(0)), DropSpot.Chain).map { said(empty, it) })
+    }
+
     @Test
     fun nothingElseGoesOverAFieldSpell() {
         val g = table()

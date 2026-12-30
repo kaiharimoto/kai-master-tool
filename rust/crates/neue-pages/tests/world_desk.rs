@@ -373,7 +373,7 @@ fn holder(steps: &[String]) -> Vec<String> {
                 _ => panic!("{step}"),
             }
         });
-        let until = Instant::now() + Duration::from_secs(20);
+        let until = Instant::now() + Duration::from_mins(1);
         let mut outcome = None;
         while on(&mut w, |x, app| {
             x.hear(app);
@@ -403,9 +403,13 @@ fn untimed(line: &str) -> String {
         let ends = |unit: &str| {
             rest[number..].strip_prefix(unit).is_some_and(|r| !r.starts_with(|c: char| c.is_alphanumeric()))
         };
-        if number > 0 && (ends(" ms") || ends(" s")) {
-            out.push('N');
-            rest = &rest[number..];
+        // Past a second it is said in seconds, which is how long it took again.
+        let unit = [" ms", " s"].into_iter().find(|unit| ends(unit));
+        if number > 0
+            && let Some(unit) = unit
+        {
+            out.push_str("N ms");
+            rest = &rest[number + unit.len()..];
         } else if let Some(name) = rest.strip_prefix("out/").and_then(|r| r.split([' ', '/']).next())
             && let Some(end) = name.find(".log")
         {

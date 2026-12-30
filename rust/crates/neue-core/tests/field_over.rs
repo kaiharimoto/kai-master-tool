@@ -87,6 +87,32 @@ fn a_person_puts_a_field_spell_over_their_own_by_every_way() {
     made(&g, &chain.actions, new, true, "on the chain");
 }
 
+/// What a drop will do says that the old one goes, by its name while it lies face-up.
+#[test]
+fn a_drop_says_that_the_old_one_goes() {
+    let g = table(GROUNDS);
+    let catalog = bench::kit().catalog;
+    let new = g.state.seats[0].hand[0];
+    let old = g.state.seats[0].field.expect("a Field Spell");
+    let name = verbs::name_of(&catalog, g.state.card(old).expect("the old one"));
+    let said = |g: &DuelGame, spot, alt| {
+        let held = Held { alt, ..Held::default() };
+        drop::intent(&g.state, new, Some(spot), &catalog, held).expect("a drop").label
+    };
+    let does = |a: DuelAction| g.act(&[a], Some(0), 0, false, None, &[]).expect("a table that holds").game;
+    let here = DropSpot::Zone(fz(0));
+    assert_eq!(said(&g, here, false), format!("Activate in the Field Zone, {name} to the GY"));
+    assert_eq!(said(&g, here, true), format!("Set in the Field Zone, {name} to the GY"));
+    assert_eq!(said(&g, DropSpot::Chain, false), format!("Activate, {name} to the GY"));
+    let down = does(DuelAction::Position(action::Position { uid: old, pos: CardPosition::FaceDownAtk }));
+    assert_eq!(said(&down, here, true), "Set in the Field Zone, the Set card to the GY");
+    let empty = does(verbs::replaced(&g.state, 0, &fz(0)).expect("a table that holds").expect("its way out"));
+    assert_eq!(
+        [said(&empty, here, false), said(&empty, DropSpot::Chain, false)],
+        ["Activate in the Field Zone", "Activate"]
+    );
+}
+
 /// The other seat's Field Zone, a card nobody was shown, and a card that is no Field Spell are as they were.
 #[test]
 fn nothing_else_goes_over_a_field_spell() {

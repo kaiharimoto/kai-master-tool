@@ -56,11 +56,13 @@ import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kaiharimoto.mastertool.core.ai.memory.AiMemory
 import com.kaiharimoto.mastertool.core.ai.AiSession
 import com.kaiharimoto.mastertool.core.ai.ChatTurn
 import com.kaiharimoto.mastertool.core.ai.OperatorWords
 import com.kaiharimoto.mastertool.core.ai.Part
 import com.kaiharimoto.mastertool.core.ai.Role
+import com.kaiharimoto.mastertool.core.ai.Unanswered
 import com.kaiharimoto.mastertool.core.ai.avatar.AvatarPlay
 import com.kaiharimoto.mastertool.core.ai.avatar.Expression
 import com.kaiharimoto.mastertool.core.ai.check.FactCheck
@@ -119,6 +121,8 @@ import com.kaiharimoto.neue.kit.muClickable
 import com.kaiharimoto.neue.kit.reportsTextFocus
 import com.kaiharimoto.neue.pages.EndsOrLines
 import com.kaiharimoto.neue.platform.Platform
+import com.kaiharimoto.neue.sync.lastSynced
+import java.io.File
 import com.kaiharimoto.neue.theme.GroundRest
 import com.kaiharimoto.neue.theme.HoldGroundWhile
 import com.kaiharimoto.neue.theme.LocalNuFonts
@@ -128,6 +132,9 @@ import com.kaiharimoto.neue.theme.NuType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
 /** One thing drawn in the transcript. */
 private sealed interface Entry {
@@ -213,9 +220,11 @@ private fun List<Entry>.joinSteps(): List<Entry> = buildList {
 @Composable
 fun Transcript(ai: AiState, modifier: Modifier = Modifier) {
     val session = ai.session
-    val rows = remember(session?.turns, session?.summarized, session?.summary, session?.checks) {
-        rows(session?.turns.orEmpty(), session?.summarized ?: 0, session?.summary.orEmpty(), session?.carriedFrom != null, session?.checks.orEmpty())
+    val checks = remember(session, ai.running, ai.prefs.factCheck, ai.prefs.connections) { session?.let(ai::checksShown).orEmpty() }
+    val rows = remember(session?.turns, session?.summarized, session?.summary, checks) {
+        rows(session?.turns.orEmpty(), session?.summarized ?: 0, session?.summary.orEmpty(), session?.carriedFrom != null, checks)
     }
+    val broke = unansweredHere(ai)
     val list = rememberLazyListState()
     // Material's ground holds still while the conversation scrolls (MATERIAL.md §6).
     HoldGroundWhile(GroundRest.Why.SCROLL) { list.isScrollInProgress }
@@ -287,6 +296,7 @@ fun Transcript(ai: AiState, modifier: Modifier = Modifier) {
                     is Entry.Summarized -> SummaryMark(row.summary, row.carried)
                 }
             }
+            broke?.let { words -> item { Words(words, quiet = true) } }
             if (ai.reasoning.isNotBlank()) item { ReasoningView(ai, ai.reasoning, live = true, opened) }
             if (ai.todos.isNotEmpty()) item { TodoView(ai.todos) }
             crewShown(ai)?.let { crew -> item { CrewBlock(ai, crew) } }
@@ -406,6 +416,8 @@ private fun PersonSays(ai: AiState, text: String, images: List<Part.Image>, queu
  */
 @Composable
 internal fun CheckLine(check: FactCheck.Check, against: String = "the card text") {
+    // Nothing to open: no claim was looked at.
+    if (check.notRun) return Label(FactCheck.summary(check), Modifier.padding(top = 4.dp), quiet = true, maxLines = Int.MAX_VALUE)
     var open by remember { mutableStateOf(false) }
     val source = remember { MutableInteractionSource() }
     val wrong = check.wrong.isNotEmpty()
@@ -987,10 +999,46 @@ internal fun ReasoningView(ai: AiState, text: String, live: Boolean, opened: Mut
     }
 }
 
-/** Ai's plan for the job in hand, as it works through it (`todo_write`, 1.0.47). */
-/** The conversation's crew, when it has started agents (Phase O, O.1). */
+/**
+ * What is said under a question the app ended before it was answered (LATER 36), or null: never while Ai works, with a card of its
+ * own waiting or what went wrong on show, nor where the conversation's swarm carries its root on by itself.
+ */
+internal fun unanswered(ai: AiState): String? {
+    val s = ai.session ?: return null
+    if (ai.running || ai.confirm != null || ai.question != null || ai.problem != null || ai.queued.isNotEmpty()) return null
+    if (ai.crews.here) {
+        // The crew's own word is there before what is shown of it.
+        val resumes = ai.crews.budgeted(s.id)?.let { ai.crews.profileOf(s.id) } ?: ai.crews.shown[s.id]?.takeIf { !it.over }?.profile
+        if (resumes?.sanitised()?.resume == true) return null
+    }
+    return Unanswered.words(s.turns, s.mode, ai.openedAt)
+}
+
+/** [unanswered], where no other device may still be at work on the answer: the disk is asked, off the frame, only where there is something to say. */
+@Composable
+private fun unansweredHere(ai: AiState): String? {
+    val words = unanswered(ai)
+    val s = ai.session
+    val syncing = words != null && ai.h.sync.running
+    var here by remember(words, s?.id, s?.updatedAt, syncing) { mutableStateOf(false) }
+    LaunchedEffect(words, s?.id, s?.updatedAt, syncing) {
+        if (words != null && s != null) here = withContext(Dispatchers.IO) { !elsewhere(s, syncing) }
+    }
+    return words?.takeIf { here }
+}
+
+/** Whether another device wrote [s] last, or while a sync is on its way may have. */
+internal fun elsewhere(s: AiSession, syncing: Boolean): Boolean {
+    val path = "ai/sessions/${AiMemory.safeId(s.id)}.json"
+    val agreed = lastSynced(File(Platform.dataDir, "sync"))
+    return if (agreed?.items?.get(path) == null) syncing else Unanswered.elsewhere(agreed, path, s.updatedAt)
+}
+
+private val AT: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
+
+/** The conversation's crew, when it has started agents (Phase O, O.1), or waits for its provider. */
 private fun crewShown(ai: AiState): CrewSnapshot? =
-    ai.session?.id?.let { id -> if (ai.crews.here) ai.crews.shown[id] else null }?.takeIf { it.tasks.isNotEmpty() }
+    ai.session?.id?.let { id -> if (ai.crews.here) ai.crews.shown[id] else null }?.takeIf { it.tasks.isNotEmpty() || ai.session?.id in ai.crews.waits }
 
 /** "on Claude Code · Fable 5.2": a task's connection (from its lane) and the model that answered, or null for a lane of the app's own. */
 private fun taskOn(ai: AiState, t: TaskView): String? {
@@ -1011,8 +1059,9 @@ private fun CrewBlock(ai: AiState, crew: CrewSnapshot) {
     Column(Modifier.fillMaxWidth().padding(vertical = NuGrid.unit * 2), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Label("Agents · ${crew.active.size} working of ${crew.tasks.size}", Modifier.weight(1f))
-            if (crew.active.isNotEmpty()) Action("Stop all", { ai.crews.stop(conversation) })
+            if (crew.active.isNotEmpty() || conversation in ai.crews.waits) Action("Stop all", { ai.crews.stop(conversation) })
         }
+        ai.crews.waits[conversation]?.let { Words(CrewCarryOn.waits(AT.format(Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()))), quiet = true) }
         crew.tasks.forEach { t ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Label(t.id, quiet = true)
@@ -1129,6 +1178,7 @@ private fun CrewElsewhere(ai: AiState, conversation: String) {
     }
 }
 
+/** Ai's plan for the job in hand, as it works through it (`todo_write`, 1.0.47). */
 @Composable
 private fun TodoView(items: List<String>) {
     val steps = items.map { raw ->

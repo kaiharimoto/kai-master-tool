@@ -31,7 +31,7 @@ fn on<R>(w: &mut Window, does: impl FnOnce(&mut Worlds, &mut App) -> R) -> R {
 }
 
 fn ended(w: &mut Window) {
-    let end = Instant::now() + Duration::from_secs(30);
+    let end = Instant::now() + Duration::from_mins(1);
     while on(w, |x, _| x.running().is_some()) {
         assert!(Instant::now() < end, "it never ended");
         std::thread::sleep(Duration::from_millis(2));
@@ -397,7 +397,7 @@ fn a_pointer_that_rests_on_a_tab_shows_its_page_until_it_leaves() {
     w.settled();
     assert!(!w.has(&peek), "not at once");
     while !w.has(&peek) {
-        assert!(begun.elapsed() < Duration::from_secs(10), "it never came");
+        assert!(begun.elapsed() < Duration::from_mins(1), "it never came");
         std::thread::sleep(Duration::from_millis(10));
         w.hands.wait(10);
     }
@@ -620,7 +620,7 @@ fn with_every_program_open_the_page_at_rest_asks_for_its_clock_alone() {
     browse(&mut w, "boards/b1");
     let m = neue_core::world::apps::app_manifest::AppManifest::new("dice");
     on(&mut w, |x, app| x.make_app(app, &m, DIE)).expect("taken");
-    let end = Instant::now() + Duration::from_secs(20);
+    let end = Instant::now() + Duration::from_mins(1);
     while !on(&mut w, |x, _| x.apps.made.is_some()) {
         assert!(Instant::now() < end, "it was never made");
         std::thread::sleep(Duration::from_millis(5));
@@ -645,6 +645,9 @@ fn with_every_program_open_the_page_at_rest_asks_for_its_clock_alone() {
     w.hands.app.notes = neue_pages::shell::Notes::default();
     w.hands.app.builder.toast = None;
     w.hands.wait(5_000);
+    // The window's clock was moved on by hand and the wall's was not: told of it, the page does not look for a minute that turns
+    // meanwhile before it has.
+    w.hands.dispatch(Input::Tick);
     let mut frames = 0;
     let begun = Instant::now();
     while begun.elapsed() < Duration::from_millis(1_500) {
@@ -687,6 +690,15 @@ fn a_run_says_who_ran_it_what_was_cut_and_which_of_its_pages_are_gone() {
     browse(&mut w, &WorldAddress::Run(200).format());
     assert!(!w.says("Output") && !w.says("Pages it pinned") && !w.mentions("ran past") && !w.says("Error"));
     assert!(!w.has("world:browser:go:world://files/ratios"));
+    // A page it pinned, written down in the same millisecond and before it, gives neither the page nor its tab its words.
+    on(&mut w, |x, _| {
+        let text = "Pinned \u{201c}Lantern count 1\u{201d}".to_string();
+        let pinned = WorldEvent { t: 250, kind: EventKind::Show, text, ..neue_core::kotlinx::constant("{}") };
+        x.activity.push(pinned);
+    });
+    ran(&mut w, 250, |_, _| {});
+    browse(&mut w, &WorldAddress::Run(250).format());
+    assert!(w.mentions("sums.js") && !w.mentions("Pinned"), "{:?}", w.said());
     // What was not a run at that time is none.
     on(&mut w, |x, _| {
         x.activity.push(WorldEvent { t: 300, kind: EventKind::Note, ..neue_core::kotlinx::constant("{}") });

@@ -391,6 +391,8 @@ fn hearing_talks(w: &mut Window, mouth: &Mouth) {
 fn the_table_asks_for_the_model_in_its_own_words_and_does_not_listen_once_it_is_here() {
     let (mut t, mouth) = table();
     let w = &mut t.window;
+    // The model there was is read in as the page opened, on a thread of its own: after this it is gone.
+    until(w, "made ready", |_| !mouth.kept().warmed.is_empty());
     mouth.kept().lacks = true;
     mouth.kept().warmed.clear();
     w.hands.dispatch(M);
@@ -499,7 +501,7 @@ fn an_answer_being_read_stops_as_m_goes_down() {
 /// An answer of the duel's own conversation is read aloud as the log writes it, its hidden cards "a card"; in any other
 /// conversation it is read as it was written.
 #[test]
-fn at_the_table_no_more_is_read_aloud_than_the_log_writes() {
+fn at_the_table_no_more_is_said_aloud_or_in_a_notification_than_the_log_writes() {
     for (mode, told) in [(MODE_DUEL, "I set a card."), (MODE_CHAT, "I set ")] {
         let (mut t, mouth) = table();
         mouth.kept().reads = 1;
@@ -516,6 +518,9 @@ fn at_the_table_no_more_is_read_aloud_than_the_log_writes() {
         until(w, "read aloud", |_| mouth.kept().read.len() == 1);
         let read = mouth.kept().read[0].0.clone();
         assert!(read.starts_with(told) && read.contains(&held) == (mode == MODE_CHAT), "{mode}: {read}");
+        // Nor on the phone's notification, which stands outside the app.
+        let (_, line) = neue_pages::ai::notice::answered(&mut w.hands.app).expect("told of");
+        assert!(line.starts_with(told) && line.contains(&held) == (mode == MODE_CHAT), "{mode}: {line}");
     }
 }
 

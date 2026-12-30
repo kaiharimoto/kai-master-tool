@@ -275,6 +275,8 @@ const PINS: &[(&str, &str, &[&str])] = &[
         &[
             "if (event.type == PointerEventType.Press && neue.railHeld && at != null &&",
             "at.x > (if (neue.touchFirst) NuGrid.strip else NuGrid.rail).toPx() && at.y > measured.topOr(NuGrid.bar.toPx())",
+            "tapOver = h.deskContext()",
+            "gesture?.takeIf { g -> tapOver?.let { DeskTouch.windowAction(g, it) } != null }",
         ],
     ),
     (
@@ -295,7 +297,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
         &[
             "title = \"Delete deck\",",
             "width = 384.dp,",
-            "description = \"\u{201c}$name\u{201d} will be removed from this computer. This cannot be undone.\" + SyncPrefs.deletesToo(h.sync.on),",
+            "description = \"\u{201c}$name\u{201d} will be removed from this ${if (neue.touchFirst) \"device\" else \"computer\"}. This cannot be undone.\" + SyncPrefs.deletesToo(h.sync.on),",
             "Action(\"Cancel\", { neue.confirmDelete = null })",
             "Action(\"Delete the deck\", {",
         ],
