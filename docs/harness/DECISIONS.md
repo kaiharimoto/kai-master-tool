@@ -2026,9 +2026,17 @@ decisions are at the top of each section, each with its date (UTC).
   Linux, seven ways (52680763138), the switch and back for accounts called "日本 太郎" and "Zoë Müller" (52680765442), and the switch trial from 1.3.9 and 1.5.15 on all but the Intel Mac, which still builds (52680765520).
 - The full run (52680765508) lost its Apple Mac: no machine in 57 minutes, and GitHub ended the job. It is asked for again once the run has ended.
 - Begun beside it, on 66be837a50, whose code is the same but for one test: the release trial 1.90.0, publishing nothing (52692013604), five hours on Windows (52692063666), the Lounge's evening for the first time at GitHub (52692066212) and the power cut (52692068530).
-- **30 December, 06:50 UTC. The builds for after the switch begin now, on the sessions' own branches** ([who has what](EARLY.md)). kai: "Our usage is only at 16%. I feel like we should be more proactive", sent from another chat with kai's Allow. How it is split and
+- **30 December, 06:40 UTC. The builds for after the switch begin now, on the sessions' own branches** ([who has what](EARLY.md)). kai: "Our usage is only at 16%. I feel like we should be more proactive", sent from another chat with kai's Allow. How it is split and
   ordered was left to me. Eleven sessions that rested have a piece (123, 126 to 133 in part, the referee's patches, the approved redesigns, the small faults left in Rust), three read, and no new session is opened. When a thing joins or ships does not change:
   nothing of it before kai's week has ended well.
   - **Left out, with the reason**: the part of 133 that proposes, tries and changes by itself, for it stands on the tray, the report and measures that do not exist yet; the end of *Taint means Keep* and of the seven-day rule, which wait for what replaces them;
     the sync mends B901 and B1005 to B1009, which change how both apps merge while a Kotlin app still syncs; everything in `app/`, which stays as it was released.
   - The morning report (129) waits for the forms of the tray and the goal record, and begins when those are read.
+- **30 December, 06:45 UTC. The Rust Lounge's evening went well on GitHub** (52692066212, on 66be837a50: three hours with its waits twenty times shorter, friends in the three browser engines, 25 games kept). The app ended with 32 MB and 25 open files; it never
+  held more than 53. Two things it notes and does not count as faults: a move made while the friend's line is down is lost, and a room's duel is lost where the app is ended by force (LATER 60).
+  The part of the power cut's run that had no build libraries runs anew (52694168177); its two other parts are green (52692068530).
+- **30 December, 06:55 UTC. The switch trial fell on the Intel Mac alone, by the trial's own fault** (52680765520; Windows, Linux, the arm64 Mac and Android are green). The script told the Kotlin app to end and waited three seconds; the app may take eight and
+  took a little over three, so `open` brought the closing one to the front and started none. It waits until the app is gone now, and a minute is a failure. The whole trial is made anew on that commit. The rest of the Mac's part had held: there and back, the decks,
+  the update put back where the app says nothing, and the one kept.
+- **30 December, 06:45 UTC. Nothing in `rust-release.yml` asks whether the tests passed** (release-prep/security, by reading). With `publish` it takes whatever `main` is. Until it is mended nothing is published without that session's script saying yes for the commit;
+  the workflow asks the script itself, for `publish` alone, before the last 1.90 of kai's week. This does not wait for the switch, unlike the rest of [the early builds](EARLY.md).

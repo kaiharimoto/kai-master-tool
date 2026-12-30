@@ -24,7 +24,14 @@ as_before() {
   diff "$1/before.txt" "$1/after.txt" | grep '^[<>]' | while read -r line; do say "$line"; done
   return 1
 }
-close() { pkill -f "$app/Contents/MacOS/" || true; sleep 3; }
+# Told to end, and waited for until it is gone: the Kotlin app may take 8 seconds over it, and `open` starts no second one meanwhile,
+# it brings the one that is closing to the front.
+close() {
+  pkill -f "$app/Contents/MacOS/" || true
+  for _ in $(seq 120); do pgrep -f "$app/Contents/MacOS/" > /dev/null || { sleep 1; return; }; sleep 0.5; done
+  pgrep -fl "$app/Contents/MacOS/" || true; tail -5 "$data/logs/neue.log"
+  fail "the app was told to end and is still there a minute later"
+}
 untried=""
 # Asked to quit as the Mac asks at a logout, a shutdown and ⌘Q: with an Apple event, which waits for the answer. "Called off" (-128)
 # would stop the logout. Kotlin up to 1.3.7 answers so (B1115). It has to go by itself then, and say in its log that it closed.
