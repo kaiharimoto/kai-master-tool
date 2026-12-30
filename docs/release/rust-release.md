@@ -1,7 +1,8 @@
 # The Rust app's release
 
 What the workflow that publishes the Rust app has to do, and [the workflow itself](../../.github/workflows/rust-release.yml). It is
-started by hand alone, and without `publish` it ends before anything is released. It has never run ([the switch](../rust/R8.md)).
+started by hand alone, and without `publish` it ends before anything is released. It has run once so, on 30 December, and published nothing
+([what it showed](#what-was-tried-and-what-was-not)).
 
 **One run makes both releases**: `neue-v<version>` with the four desktop packages, always a pre-release, and `v<version>` with the APK, which
 is what `/releases/latest` names. Kotlin has a workflow for each. Here one version number stands on both tracks, and a desk and a tablet that
@@ -33,7 +34,7 @@ to the repository, and it does not begin. A version tried so is not spent. Only 
 
     gh workflow run rust-release.yml --ref <branch> -f version=1.90.0
 
-Once it is in `.github/workflows/` on `main`, which GitHub asks of a workflow started by hand. The version has to be above both tracks' newest. The
+The version has to be above both tracks' newest. The
 five files are the run's artifacts for thirty days, the APK among them signed as the app is: it goes over an installed Neue, so nobody should install it from
 there but kai, on the days [the switch's week](kais-week.md) names.
 
@@ -55,16 +56,18 @@ licences, which `rust.yml` holds. With `publish` the first job refuses where one
 ## What was tried, and what was not
 
 - `ffmpeg.sh`, here, for Linux: fetched, held to its sum, run. A jar with another sum is refused and leaves nothing. The Linux, Windows and Apple silicon sums
-  were taken from Maven Central on 24 December and agree with the ones R7.7d wrote down. **The Intel Mac's is not checked**: Maven Central gives out only a few
-  such files in a quarter of an hour, and the workflow's own check will say. That limit may also meet a run whose four systems ask at once from one
-  address; the script waits and asks again five times.
-- `start.sh linux`, here, with a real package: it passes, and refuses the same package under another version. Its Windows, Mac and Android halves have not run.
-- `network-watch.py`, here: it passes on the Rust app and on Kotlin 1.3.7, and refuses Kotlin 1.3.6. **Not run on GitHub yet**.
+  were taken from Maven Central on 24 December and agree with the ones R7.7d wrote down. Maven Central gives out only a few such files in a quarter of an
+  hour. A run whose four systems ask at once may meet that limit; the script waits and asks again five times.
+- **The whole of it without `publish`**, on 30 December (run 52692013604, `66be837a5`, as 1.90.0). All five packages were made, and each opened on a machine that did not make it: Linux with
+  the network watched, Windows, both Macs, and Android. FFmpeg's sum for the Intel Mac was right. It ended red all the same: on both Macs a test asked GitHub's slow machine to keep the pace of a camera. The test takes
+  its measure again since (`7ac7f2580`), and the run is asked for once more on the commit of the next 1.90. Until then nobody has seen step 9.
+- **Steps 10 to 12 have never run.** Before 2.0.0 it is started once with `publish` on, for a commit that has to be refused.
+- `start.sh linux`, here, with a real package: it passes, and refuses the same package under another version.
+- `network-watch.py`, here: it passes on the Rust app and on Kotlin 1.3.7, and refuses Kotlin 1.3.6.
   `network-watch-try.py` puts one fault at a time into a made-up app, thirty-five of them, and each has to be refused for its own reason. Run it after a change of the watch.
   One thing can make it red by chance: a line opened and then dropped by a reset before anything was asked ("ConnectionResetError") is refused, since a program
   that distrusts the made-up certificate looks the same. The log names the host: if it is one of the four, run the step again.
 - Steps 4 to 7 are the switch trial's own, FFmpeg in every desktop package with them. Run 51663019711 passed on all five systems on 24 December, at `b44d8b3ed`.
-- Nothing else of the draft has run. **Try it first**, as above.
 
 ## Going back
 
