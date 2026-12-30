@@ -38,8 +38,7 @@ pub struct Stands<'a> {
 }
 
 /// Whose a line of a campaign's log is.
-#[must_use]
-pub fn who(e: &CampaignEntry) -> DecidedWho {
+fn who(e: &CampaignEntry) -> DecidedWho {
     if operator_words::is_led(&e.why) {
         DecidedWho::Claude
     } else if e.kind == kinds::STEER || kotlin::is_blank(&e.why) || e.why == START_WORDS {
