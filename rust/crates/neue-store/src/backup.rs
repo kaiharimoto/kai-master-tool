@@ -1137,6 +1137,8 @@ mod tests {
             ("ai/swarm/c2/campaign.json", "{\"id\":\"c2\"}"),
             // No campaign: what its gates said of a deck, and what the person kept by hand.
             ("ai/swarm/gates-d1/gates.jsonl", "{\"n\":3}\n"),
+            // Which chapters of its guide the study wrote: without it each would pass for the person's own.
+            ("ai/swarm/gates-d1/taught.json", "[]"),
             ("ai/swarm/hand-d1/journal.jsonl", "{\"n\":4}\n"),
         ];
         for (name, text) in kept.iter().chain(&[("ai/swarm/c1/drafts/d.json", "{}"), ("ai/swarm/desk-id", "desk-1")]) {
