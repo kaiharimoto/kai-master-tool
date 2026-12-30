@@ -119,6 +119,11 @@ pub trait App: Send + Sync {
     fn saved(&self);
     /// Whether `conversation` is the panel's, and whether it answers now.
     fn panel_is(&self, conversation: &str) -> Panel;
+    /// `conversation`, whose swarm goes on by itself after a restart, taken up wherever the panel is by then: beside it, where that shows
+    /// another. Whether it is there now, and nothing answers in it. Waits for the window.
+    fn takes_up(&self, _conversation: &str) -> bool {
+        false
+    }
     /// `ai.todos`: the plan `conversation` keeps, each item with its mark.
     fn plan(&self, conversation: &str) -> Vec<String>;
     /// `ai.sendTurn(words, CrewCarryOn.BY)`: the supervisor's turn sent to `conversation`, by
