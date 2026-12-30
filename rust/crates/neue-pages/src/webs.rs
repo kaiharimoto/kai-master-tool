@@ -6,6 +6,10 @@
 //! A deck's siding is in its own payload. An edit to the plan of the deck on the builder is written into the builder's copy
 //! as well, or its next save would write the old plan back.
 
+use std::cell::RefCell;
+
+use neue_core::ai::lint::claim::Move;
+use neue_core::ai::lint::rule::{self, Rules};
 use neue_core::ai::memory::ai_memory::{self, MemoryKind};
 use neue_core::deck::deck_groups_codec;
 use neue_core::json::{Element, Object};
@@ -28,6 +32,7 @@ use crate::builder::BuilderState;
 use crate::library::{self, Stamp, new_id, now};
 use crate::prep;
 use crate::shell::{App, Held, PageId};
+use crate::tools::files;
 
 /// What a web's page shows under its notes (`WebView`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -108,6 +113,8 @@ pub struct Webs {
     pub revision: u64,
     /// The webs kept could not be read: nothing is written over them.
     unread: bool,
+    /// The siding plans Ai saved for a deck, as they were last asked for, at which [`Webs::revision`].
+    ais: RefCell<Option<(String, u64, Rules)>>,
     /// The last write failed, and the person was told.
     failed: bool,
     /// The last write, until it is heard of.
@@ -162,6 +169,16 @@ impl Webs {
             self.reread(app);
         }
         stale
+    }
+
+    /// Whether `deck`'s plan at `place` stands as Ai saved it.
+    pub(crate) fn is_ais(&self, app: &App, deck: &str, place: &str, plan: &Move) -> bool {
+        let mut held = self.ais.borrow_mut();
+        if held.as_ref().is_none_or(|(of, at, _)| of != deck || *at != self.revision) {
+            let read = files::read(app, &rule::path(deck));
+            *held = Some((deck.to_string(), self.revision, rule::read(read.as_deref()).unwrap_or_default()));
+        }
+        held.as_ref().is_some_and(|(_, _, rules)| rules.is_ais(place, plan))
     }
 
     /// The saved decks read again.

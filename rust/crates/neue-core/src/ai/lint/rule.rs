@@ -11,7 +11,7 @@ use crate::kotlinx::{self, Config, Failure, Map, Typed};
 use crate::kotlinx_class;
 use crate::sha1;
 
-use super::claim::Claim;
+use super::claim::{Claim, Move};
 
 /// The folder under `ai/`.
 pub const FOLDER: &str = "rules";
@@ -178,6 +178,17 @@ kotlinx_class! {
     }
 }
 
+kotlinx_class! {
+    /// A siding plan Ai saved, by which the app knows it for Ai's while it stands unchanged.
+    #[derive(Debug, Clone, PartialEq, Eq, Default)]
+    pub struct Wrote {
+        /// The plan's print ([`plan_print`]).
+        "print" => pub print: String = String::new(),
+        /// When.
+        "when" => pub when: i64 = 0,
+    }
+}
+
 /// A deck's rules.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Rules {
@@ -185,6 +196,8 @@ pub struct Rules {
     pub rules: Vec<(String, Rule)>,
     /// The mistakes that fit no form, each by its print.
     pub reminders: Vec<(String, Reminder)>,
+    /// The siding plans Ai saved, each by its matchup and turn.
+    pub wrote: Vec<(String, Wrote)>,
     /// The file as it was read, with whatever of it this version does not know.
     whole: Object,
 }
@@ -200,6 +213,17 @@ pub fn path(deck: &str) -> String {
 /// The print of anything kept by its words.
 fn print(words: &str) -> String {
     take(&sha1::of(words.as_bytes().to_vec()), 16)
+}
+
+/// The print of a siding plan's moves, whatever order they are in.
+#[must_use]
+pub fn plan_print(plan: &Move) -> String {
+    let of = |cards: &[String]| {
+        let mut names: Vec<String> = cards.iter().map(|c| super::forms::plain(c).join(" ")).collect();
+        names.sort();
+        names.join("+")
+    };
+    print(&format!("{}|{}|{}", plan.going, of(&plan.out), of(&plan.into)))
 }
 
 /// A rule's id: a print of what it says, so that the same rule is the same everywhere, whoever made it.
@@ -249,6 +273,22 @@ impl Rules {
         let held = self.whole.get("rules").and_then(Element::as_object);
         let unread = held.map_or(0, |of| of.keys().filter(|k| self.rule(k).is_none()).count());
         unread + self.rules.iter().filter(|(_, r)| !FORMS.contains(&r.says.form.as_str())).count()
+    }
+
+    /// That Ai saved `plan` at `place`, a matchup and its turn.
+    pub fn wrote(&mut self, place: &str, plan: &Move, now: i64) {
+        let one = Wrote { print: plan_print(plan), when: now };
+        match self.wrote.iter_mut().find(|(held, _)| held == place) {
+            Some((_, held)) => *held = one,
+            None => self.wrote.push((place.to_string(), one)),
+        }
+    }
+
+    /// Whether the plan that stands at `place` is as Ai saved it.
+    #[must_use]
+    pub fn is_ais(&self, place: &str, plan: &Move) -> bool {
+        let print = plan_print(plan);
+        self.wrote.iter().any(|(held, w)| held == place && w.print == print)
     }
 
     /// A reminder kept, once.
@@ -340,12 +380,12 @@ pub fn read(text: Option<&str>) -> Option<Rules> {
         Some(Element::Object(of)) => Some(of.clone()),
         Some(_) => None,
     };
-    let (rules, reminders) = (held("rules")?, held("reminders")?);
+    let (rules, reminders, wrote) = (held("rules")?, held("reminders")?, held("wrote")?);
     let mut rules = each::<Rule>(&rules);
     rules.sort_by(|a, b| a.1.made.cmp(&b.1.made).then_with(|| kotlin::compare(&a.0, &b.0)));
     let mut reminders = each::<Reminder>(&reminders);
     reminders.sort_by(|a, b| a.1.when.cmp(&b.1.when).then_with(|| kotlin::compare(&a.0, &b.0)));
-    Some(Rules { rules, reminders, whole })
+    Some(Rules { rules, reminders, wrote: each::<Wrote>(&wrote), whole })
 }
 
 fn each<T: Typed>(of: &Object) -> Vec<(String, T)> {
@@ -362,6 +402,9 @@ pub fn write(rules: &Rules) -> Result<String, Failure> {
     let mut whole = rules.whole.clone();
     over(&mut whole, "rules", &rules.rules)?;
     over(&mut whole, "reminders", &rules.reminders)?;
+    if !rules.wrote.is_empty() {
+        over(&mut whole, "wrote", &rules.wrote)?;
+    }
     json::write(&in_order(&Element::Object(whole))).map_err(|why| Failure::new(why.to_string()))
 }
 
@@ -429,6 +472,14 @@ pub fn merge(base: Option<&str>, mine: &str, theirs: &str) -> Option<String> {
             (a, b) if stands_whole(&mut out.whole, "reminders", &k, (&m, a.is_some()), (&t, b.is_some())) => {}
             (Some(a), Some(b)) => out.reminders.push((k, one_reminder(&a, &b))),
             (a, b) => out.reminders.extend(a.or(b).map(|r| (k, r))),
+        }
+    }
+    for k in ids("wrote") {
+        let of = |r: &Rules| r.wrote.iter().find(|(held, _)| *held == k).map(|(_, w)| w.clone());
+        match (of(&m), of(&t)) {
+            (a, b) if stands_whole(&mut out.whole, "wrote", &k, (&m, a.is_some()), (&t, b.is_some())) => {}
+            (Some(a), Some(b)) => out.wrote.push((k, later(&a, &b, |w| w.when).clone())),
+            (a, b) => out.wrote.extend(a.or(b).map(|w| (k, w))),
         }
     }
     write(&out).ok()

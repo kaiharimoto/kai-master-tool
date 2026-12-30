@@ -3,7 +3,7 @@
 
 use neue_core::ai::card_words;
 use neue_core::ai::compaction;
-use neue_core::ai::lint::claim::{self, Move};
+use neue_core::ai::lint::claim;
 use neue_core::ai::memory::ai_memory::{self, MemoryDoc, MemoryKind};
 use neue_core::ai::siding_judge;
 use neue_core::ai::tool_spec;
@@ -502,10 +502,9 @@ fn set_plan(at: &mut Desk<'_>, i: &Object) -> Said {
         Err(problems) => return Ok(Answer::fail(siding_judge::refusal(&problems))),
     };
     // Then by the rules made of Ai's mistakes, which speak last.
-    let each = |ids: &[CardId]| ids.iter().filter_map(|id| cards.by_id(*id)).map(|c| c.name.clone()).collect();
-    let made = Move { going: claim::turn(Some(turn)).into(), out: each(&plan.out), into: each(&plan.into) };
+    let moves = lint::moves_of(cards, turn, &plan);
     let across = (opponent.as_deref().unwrap_or_default(), name.as_str());
-    let refused = rules.asks(app, &claim::of_plan(across, made, &plan.note));
+    let refused = rules.asks(app, &claim::of_plan(across, moves.clone(), &plan.note));
     rules.keep(app, "siding", &lint::call(caller, id, "set_siding_plan", i))?;
     if !refused.is_empty() {
         return Ok(Answer::fail(format!("Not saved, and the plan that was there stays: {}", refused.join(" "))));
@@ -514,7 +513,10 @@ fn set_plan(at: &mut Desk<'_>, i: &Object) -> Said {
     let (out, into) = (names(cards, &plan.out), names(cards, &plan.into));
     let counts = (plan.out.len(), plan.into.len());
     let made = || Matchup { id: webs::new_matchup(), name: name.clone(), deck_id: opponent, ..Matchup::default() };
-    let next = siding.with_matchup(existing.unwrap_or_else(made).with_plan(turn, plan));
+    let matchup = existing.unwrap_or_else(made).with_plan(turn, plan);
+    // Known for Ai's by it while it stands unchanged. Not written, it is only not offered to be marked wrong.
+    rules.saved(app, &lint::plan_at(&matchup.id, turn), &moves);
+    let next = siding.with_matchup(matchup);
     webs(app, |w, app| w.save_siding(app, id, &next))?;
     review::taught(app, caller, |lesson| lesson.sided(format!("{} against {name}", s.entry.name)));
     let going = kotlin::lowercase(turn.title());

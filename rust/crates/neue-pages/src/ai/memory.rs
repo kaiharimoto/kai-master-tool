@@ -657,6 +657,10 @@ impl Dialog for Memory {
             brain.adds(app, id);
             return After::Stays;
         }
+        if let Some((id, brain)) = name.strip_prefix(brain::AGAIN).zip(self.brain.as_mut()) {
+            brain.never_again(app, id);
+            return After::Stays;
+        }
         if name.starts_with(ruled::OWN) {
             if let Some(brain) = self.brain.as_mut() {
                 brain.ruled.chose(app, name);

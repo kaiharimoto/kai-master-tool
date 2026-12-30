@@ -7,6 +7,7 @@ use neue_core::ai::brain::brain_checks;
 use neue_core::ai::brain::brain_items::{self, BrainItem, BrainState, Known};
 use neue_core::ai::brain::insight::hypotheses::Hypothesis;
 use neue_core::ai::evidence::ledger;
+use neue_core::ai::lint::claim::{self, Claim};
 use neue_core::ai::memory::ai_memory::{self, MemoryKind};
 use neue_core::ai::playbook::playbook;
 use neue_core::duel::effects::fx_asks::{self, FxAsked};
@@ -14,11 +15,13 @@ use neue_core::kotlin;
 use neue_core::model::card::CardId;
 use neue_core::model::deck::Deck;
 use neue_core::search::card_index::CardIndex;
-use neue_kit::kit::{Kit, Role};
+use neue_kit::kit::{ActionStyle, Kit, Role};
 use neue_kit::layout::{Bias, Constraints, INFINITY, Modifier, Node, measure};
+use neue_kit::press::Press;
 use neue_profile::DataRoot;
 use skia_safe::textlayout::TextAlign;
 
+use super::super::again::Again;
 use super::super::lazy::Lazy;
 use super::on_disk;
 use super::ruled::Rulebook;
@@ -27,6 +30,7 @@ use super::supported;
 use crate::effects;
 use crate::parts::{self, Writing};
 use crate::shell::App;
+use crate::tools::files;
 use crate::work::{Came, Work};
 
 /// Under this many dp the pane is a phone's.
@@ -36,6 +40,8 @@ const NARROW: f32 = 640.0;
 const LEAST_LIST: f32 = 60.0;
 /// The box the entries scroll in.
 pub(super) const ITEMS: &str = "scroll:dialog:memory:items";
+/// An entry marked wrong, by its id.
+pub(super) const AGAIN: &str = "ai:again:";
 /// What the person has asked an effect for (`FxAsks`).
 const ASKED: &str = "effects/asked.json";
 
@@ -50,6 +56,8 @@ pub(super) struct Brain {
     supported: Vec<Hypothesis>,
     added: Option<String>,
     items: Option<Result<Vec<BrainItem>, String>>,
+    /// An entry is being marked wrong, over this.
+    marking: bool,
     work: Option<Work<Result<Vec<BrainItem>, String>>>,
     list: Lazy,
 }
@@ -92,8 +100,17 @@ impl Brain {
     pub fn of(app: &App, deck: &str) -> Self {
         let (own, sleep) = (deck.to_string(), Sleeping::of(app, deck));
         let (supported, ruled) = (supported::of(app, deck), Rulebook::of(app, deck));
-        let mut brain =
-            Brain { deck: own, sleep, ruled, supported, added: None, items: None, work: None, list: Lazy::default() };
+        let mut brain = Brain {
+            deck: own,
+            sleep,
+            ruled,
+            supported,
+            added: None,
+            items: None,
+            marking: false,
+            work: None,
+            list: Lazy::default(),
+        };
         brain.look(app);
         brain
     }
@@ -124,11 +141,16 @@ impl Brain {
 
     /// What was read taken. Whether anything was.
     pub fn hears(&mut self, app: &App) -> bool {
+        // Heard again once what was open over this has closed: a rule may have been made there.
+        let marked = std::mem::take(&mut self.marking);
+        if marked {
+            self.ruled.look(app);
+        }
         let (slept, moved) = self.sleep.as_mut().map_or((false, false), Sleeping::hears);
         if moved {
             self.look(app);
         }
-        let Some(came) = self.work.as_ref().and_then(Work::next) else { return slept };
+        let Some(came) = self.work.as_ref().and_then(Work::next) else { return slept || marked };
         self.items = Some(match came {
             Came::Found(items) => items,
             Came::Died(why) => Err(why),
@@ -142,11 +164,39 @@ impl Brain {
         self.list.scrolled(pixels)
     }
 
+    /// What Ai wrote under `id`, to be marked wrong: what it says, and where it stands.
+    fn wrote(&self, app: &App, id: &str) -> Option<(Claim, String)> {
+        if let Some(entry) = id.strip_prefix("p:") {
+            let book = files::playbook(app, &self.deck)?;
+            return Some((claim::of_play(book.entry(entry)?, false), format!("playbook:{entry}")));
+        }
+        let guide = files::read(app, &ai_memory::path(MemoryKind::Guide, Some(&self.deck)))?;
+        let entry = ai_memory::parse(&guide).entries.into_iter().find(|e| brain_items::guide_id(e) == id)?;
+        Some((claim::of_words(vec![entry], Vec::new()), "guide-notes".into()))
+    }
+
+    /// The person marks the entry `id` wrong.
+    pub fn never_again(&mut self, app: &mut App, id: &str) {
+        match self.wrote(app, id) {
+            Some((claim, place)) => {
+                let dialog = Again::new(app, &self.deck, claim, &place);
+                app.open_dialog(dialog);
+                self.marking = true;
+            }
+            None => app.note("It has changed since: open the deck\u{2019}s knowledge again."),
+        }
+    }
+
     /// An entry: how it is known, what it is, and why it stands so.
     fn row(kit: &Kit, of: &BrainItem) -> Node {
         let checked = of.state == BrainState::Checked;
         let title = kit.nu_text(&of.title, Role::Text, kit.colors.ink, Some(2), TextAlign::Left);
-        let head = vec![kit.label(of.state.word(), !checked), title.weighted(1.0, true)];
+        let mut head = vec![kit.label(of.state.word(), !checked), title.weighted(1.0, true)];
+        // What the person said themselves is no mistake of Ai's.
+        if of.source != brain_items::PERSON {
+            let press = Press::new(format!("{AGAIN}{}", of.id));
+            head.push(kit.action("Never again", ActionStyle::default()).pressing(press));
+        }
         let mut why = format!("{} \u{b7} {}", of.layer, of.kind);
         if !kotlin::is_blank(&of.why) {
             why.push_str(&format!(" \u{b7} {}", of.why));
