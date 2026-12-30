@@ -399,7 +399,7 @@ if [ -n "$narrowed" ] && [ "$narrowed" -lt "${shown_before:-0}" ] && [ "$narrowe
 else
   fail "the pool did not narrow: $shown_before before, ${narrowed:-none} after"
 fi
-states=$(after "$m" NeueIme | grep -c 'state: ')
+states=$(after "$m" NeueIme | grep -c 'said after')
 keys=$(after "$m" NeueKey | grep -c '')
 note "- typing arrived as $states input method states and $keys key events"
 shot 5-searched
