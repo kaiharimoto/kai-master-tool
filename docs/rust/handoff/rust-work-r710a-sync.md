@@ -85,6 +85,13 @@ after the lab's), and `ai-words` (*Forget everything* takes one folder more). Wh
 `tools` and `ai_shots`, and in `crews_law`: the list held what runs the crews only to ask which are at work. It asks `crews::busy` now, which can do
 nothing else, and the law is as it was.
 
+Written, in two commits of nothing else. A version's name holds a hash of its text, and the text its moment, so the first of them could never pass twice: the test now holds
+each name to the text beneath it, then names it alike on every run. In the panel's five pictures no word moved: only 41k reads 42k, and the rest stand where Kotlin had them.
+With them in, the whole of `neue-pages` passed but two, both the tests' own reading, mended and passed since: that name, and `answers`, which took the Rust
+app's first line in a picture's words for a word. The whole of `neue-lanes`, parity among it, passed; it was run in two parts. `a_number_a_model_tells_is_not_believed` holds the
+Mapper to 30 seconds: beside another long run on four threads it took 32 and failed twice, and by itself it passes. Its bound is as it was.
+Not timed: a first sync of the versions to Drive, and the settling of the panel. Not run: Android, a Mac, Windows.
+
 # `rust-work/r710a-sync`: slice R7.8d (Ai's setup, settings, memory and documents), after R7.11
 
 ## R7.8j, the lab from its window
