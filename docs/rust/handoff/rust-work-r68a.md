@@ -594,6 +594,9 @@ Begun again from 78dc1dadc1. Nothing new is stored; Rust alone.
 - **Known and left**: a root that waits for its agents reads a note as that wait ends (thirty minutes at most), since waking it is the
   orchestrator's own (127). A note to a task that ends unread is not told; to a root it is.
 - **After critic A's reading**: kai's pause stands against an end and a new start too; a mark or a Go on led as Claude's wakes no part that
-  rests (`rests.rs`, `last`); one Go on in six hours after a pause since nobody could do the work.
-- **To weigh**: Codex is looked for as a campaign starts or goes on; a Codex connection added later is asked all the same.
+  rests (`rests.rs`, `last`); one Go on in six hours after a pause since nobody could do the work. With its yes at 89c5c90b43, three more:
+  no start on a deck for six hours after Claude's own end; kai's last word is read over all of a deck's campaigns; kai's pause over one of
+  the app's is told in the inbox.
+- **Weighed with critic A, and left**: Codex is looked for as a campaign starts or goes on, and one added later is kai's own click; a note
+  or a brief into a crew kept from outside words may carry what Claude read, as it may into any crew kai starts.
 - **Left**: the goal (`op goal`, once 127's record is read).
