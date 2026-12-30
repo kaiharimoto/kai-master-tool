@@ -84,6 +84,8 @@ pub mod kind {
     pub const QUESTION: &str = "question";
     /// `NOTICE`.
     pub const NOTICE: &str = "notice";
+    /// A Heavy Swarm campaign's own word.
+    pub const CAMPAIGN: &str = "campaign";
 }
 
 /// What a crew asks of the app. Any of it is called from any thread, and none of it may wait for a crew's files

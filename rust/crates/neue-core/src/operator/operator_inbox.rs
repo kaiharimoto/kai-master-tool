@@ -29,8 +29,10 @@ pub const CRASH: &str = "crash";
 pub const UPDATE: &str = "update";
 /// `NOTICE`.
 pub const NOTICE: &str = "notice";
+/// A Heavy Swarm campaign was paused, ended, rests, stands or waits for the person; its `about` names it.
+pub const CAMPAIGN: &str = "campaign";
 /// `APP_KINDS`: what the app's own code says.
-pub const APP_KINDS: &[&str] = &[CREW_ENDED, TASK_ENDED, QUESTION, CRASH, UPDATE, NOTICE];
+pub const APP_KINDS: &[&str] = &[CREW_ENDED, TASK_ENDED, QUESTION, CRASH, UPDATE, NOTICE, CAMPAIGN];
 
 /// `AI_DONE`.
 pub const AI_DONE: &str = "ai_done";
