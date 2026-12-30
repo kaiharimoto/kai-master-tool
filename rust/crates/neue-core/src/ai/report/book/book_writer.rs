@@ -6,7 +6,7 @@
 //!
 //! Parity lane: `guide-writer`.
 
-use super::book_checks::{TYPES, check, dangling, repeated, ruled, version_guard};
+use super::book_checks::{TYPES, check, dangling, repeated, ruled, ruled_front, version_guard};
 use super::guide_book::{self, Block, Chapter, GuideBook, Section, from_tree, guide_name_key, is_iso_control};
 use super::guide_facts;
 use super::guide_home::{self, GuideHome};
@@ -236,7 +236,7 @@ const MOST_CHAPTERS: usize = 500;
 /// # Errors
 ///
 /// A title, an id, a summary or a part that is a list or an object.
-pub(crate) fn set_outline(book: &GuideBook, chapters: &[&Object]) -> Answer {
+pub(crate) fn set_outline(book: &GuideBook, chapters: &[&Object], ctx: &Context) -> Answer {
     if chapters.is_empty() {
         return Ok(refused(book, "set_outline needs chapters: each a title, and a summary of what it will hold."));
     }
@@ -280,6 +280,10 @@ pub(crate) fn set_outline(book: &GuideBook, chapters: &[&Object]) -> Answer {
     next.chapters = placed;
     next.chapters.extend(kept);
     let next = next.with_ids();
+    let broken = ruled_front(book, &next, ctx)?;
+    if !broken.is_empty() {
+        return Ok(refused(book, format!("Not set: {}", broken.join(" "))));
+    }
     let message = format!(
         "Outline set: {} chapters, {} written.{note}\n\n{}",
         next.chapters.len(),
@@ -424,6 +428,10 @@ pub(crate) fn set_front(book: &GuideBook, input: &Object, ctx: &Context) -> Answ
     }
     if input.get("writing_style").is_some() && next.same(book) {
         return Ok(done(book.clone(), "Writing style unchanged.".to_string()));
+    }
+    let broken = ruled_front(book, &next, ctx)?;
+    if !broken.is_empty() {
+        return Ok(refused(book, format!("Not set: {}", broken.join(" "))));
     }
     next.updated_at = ctx.now;
     let message = format!("Front set.{}", mismatch(&next, ctx));

@@ -223,17 +223,21 @@ pub fn right(
     out
 }
 
-/// The person said something at `when`, in a conversation: whichever rules it goes against stop, where they have not said yes since.
-/// How they talk is no word against a rule about words.
-pub fn heard(rules: &mut Rules, text: &str, index: &CardIndex, when: i64) {
+/// The person said something at `when`, in a conversation: where it plainly tells to make the very move a rule refuses, and they have not
+/// said yes since, the rule stops. Their ids. Nothing else they say stops one: what sounds like it is most often said of Ai's repeating the
+/// mistake, and Off is one press away.
+pub fn heard(rules: &mut Rules, text: &str, index: &CardIndex, when: i64) -> Vec<String> {
     let claim = claim::of_speech(text);
-    for (_, rule) in &mut rules.rules {
+    let mut out = Vec::new();
+    for (id, rule) in &mut rules.rules {
         let newer = when > rule.yes.max(rule.made) && rule.stopped.as_ref().is_none_or(|s| s.proved || when > s.when);
-        if newer && rule.hand.is_empty() && rule.says.form != WORDS && refuses(&rule.says, &claim, index) {
+        if newer && rule.hand.is_empty() && forms::instructs(&rule.says, &claim, index) {
             let why = format!("you said: \u{201c}{}\u{201d}", take(kotlin::trim(text), 200));
             rule.stopped = Some(Stopped { why, claim: claim.clone(), proved: false, when });
+            out.push(id.clone());
         }
     }
+    out
 }
 
 /// The person's yes: a rule that watches counts from now, and one that stopped or waited on their own words goes on.

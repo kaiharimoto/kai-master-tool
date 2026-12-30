@@ -23,10 +23,10 @@ use crate::ai::lint::claim::{self, Move};
 use crate::ai::report::reader_guide;
 use crate::ai::siding_judge;
 use crate::ai::style::writing_style::letter_or_digit;
-use crate::ai::take;
+use crate::ai::{distinct, take};
 use crate::json::Element;
 use crate::kotlin::{self, regex::Regex};
-use crate::kotlinx::Failure;
+use crate::kotlinx::{Config, Failure, Typed};
 use crate::update::app_version::AppVersion;
 
 /// `BookWriter.TYPES`: every kind of block a writer may write.
@@ -165,6 +165,48 @@ pub(super) fn ruled(c: &Chapter, ctx: &Context, had: Option<&Chapter>) -> Vec<St
         }
     }
     out
+}
+
+/// What the deck's rules refuse of the guide's front, or of the chapters it plans: what `next` says there and `was` did not. How the
+/// guide is to be written is told to Ai alone, and no part of it.
+pub(super) fn ruled_front(was: &GuideBook, next: &GuideBook, ctx: &Context) -> Result<Vec<String>, Failure> {
+    fn words(e: &Element, out: &mut Vec<String>) {
+        match e {
+            Element::Object(of) => of.entries().for_each(|(k, e)| {
+                out.push(k.to_string());
+                words(e, out);
+            }),
+            Element::Array(all) => all.iter().for_each(|e| words(e, out)),
+            Element::Primitive { content, is_string: true } if !blank(content) => out.push(content.clone()),
+            _ => {}
+        }
+    }
+    let Some(ruled) = ctx.ruled else { return Ok(Vec::new()) };
+    let front = |book: &GuideBook| -> Result<Vec<String>, Failure> {
+        let front = GuideBook {
+            chapters: Vec::new(),
+            writing_style: String::new(),
+            deck_print: String::new(),
+            notes_hash: String::new(),
+            ..book.clone()
+        };
+        let mut out = Vec::new();
+        words(&front.write(&Config { encode_defaults: true, ..Config::DEFAULT })?, &mut out);
+        out.extend(book.chapters.iter().flat_map(|c| [c.title.clone(), c.summary.clone(), c.part.clone()]));
+        Ok(out)
+    };
+    let stood = front(was)?;
+    let fresh: Vec<String> = front(next)?.into_iter().filter(|t| !blank(t) && !stood.contains(t)).collect();
+    let mut out = if fresh.is_empty() { Vec::new() } else { ruled(&claim::of_words(fresh, Vec::new())) };
+    // What is noted beside a card is said of that card.
+    let noted = |book: &GuideBook| -> Vec<(String, String)> {
+        book.roles.iter().flat_map(|r| &r.cards).map(|c| (c.card.clone(), c.note.clone())).collect()
+    };
+    let had = noted(was);
+    for (card, note) in noted(next).into_iter().filter(|one| !blank(&one.1) && !had.contains(one)) {
+        out.extend(ruled(&claim::of_words(vec![note], vec![card])));
+    }
+    Ok(distinct(out))
 }
 
 /// A block as the deck's rules are asked of it.

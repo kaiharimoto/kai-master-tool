@@ -44,7 +44,7 @@ use neue_core::ai::report::book::guide_book;
 use neue_core::ai::swarm::campaign::{self, Campaign, Lanes, PAUSED, QuietHours, RUNNING, RouteStep, STOPPED};
 use neue_core::ai::swarm::campaign_log::{self, CampaignEntry, UNIT_QUEUED, kinds};
 use neue_core::ai::swarm::keep::draft::{
-    self, AWAITING_KEEPER, Draft, HELD, KEPT, OPEN, REFUSED, SITTING, UNDONE, WAITING, Who,
+    self, AWAITING_KEEPER, Draft, DraftSource, HELD, KEPT, OPEN, REFUSED, SITTING, UNDONE, WAITING, Who,
 };
 use neue_core::ai::swarm::keep::keep_apply;
 use neue_core::ai::swarm::keep::keep_journal::{
@@ -1118,6 +1118,34 @@ fn an_entry_the_decks_rules_refuse_is_refused_alone() {
         assert_eq!(said.starts_with("Kept"), kept, "{device}: {said}");
         let stopped = held(&bed.desk.rules).as_ref().is_some_and(|r| r.rules[0].1.stopped.is_some());
         assert_eq!(stopped, kept, "{device}");
+    }
+}
+
+/// A rule that asks for a ruling, made once a unit had written: its draft is let by only where the unit looked one up on that card.
+#[test]
+fn a_draft_with_no_ruling_looked_up_is_held_to_the_rule_that_asks_for_one() {
+    let bed = bed();
+    let c = bed.campaign("deck-asked");
+    bed.brains.book(&c.deck, Vec::new());
+    advisor(&bed, "keep");
+    let says = Says { form: rule::PROOF.into(), cards: vec!["Made Starter".into()], ..Says::default() };
+    let claim = claim::of_words(vec!["Made Starter chains to it.".into()], Vec::new());
+    let mut rules = Rules::default();
+    let wrong = Mistake { claim, when: 1, ..Mistake::default() };
+    standing::make(&mut rules, says, rule::PERSON, wrong, &standing::Held::default(), &bed.desk.cards()).expect("made");
+    *held(&bed.desk.rules) = Some(rules);
+    let about = Play { cards: vec!["Made Starter".into()], ..principle("principle-1") };
+    let source = |tool: &str| DraftSource {
+        tool: tool.into(),
+        input: "{\"card\":\"Made Starter\"}".into(),
+        content: "So.".into(),
+    };
+    for (n, (tool, kept)) in [("card_info", false), (claim::RULINGS, true)].into_iter().enumerate() {
+        let one = Play { id: format!("principle-{}", n + 1), title: format!("Hold it {n}"), ..about.clone() };
+        let d = Draft { id: format!("d-asked-{n}"), evidence: vec![source(tool)], ..adding(&c, &one) };
+        bed.put(&d);
+        let said = bed.judge(&d);
+        assert_eq!(said.starts_with("Kept"), kept, "{tool}: {said}");
     }
 }
 

@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use common::window::Window;
-use neue_core::ai::chat::{self, AiSession, ChatTurn, ToolResult, ToolUse};
+use neue_core::ai::chat::{self, AiSession, ChatTurn, Part, Role, ToolResult, ToolUse};
 use neue_core::ai::course::replay_library;
 use neue_core::ai::crew::claim_board::Claim;
 use neue_core::ai::crew::run_profile::RunProfile;
@@ -923,7 +923,8 @@ impl Unit for Drafts {
         let own = Play::new("principle-90", Kind::Principle, "Its own draft");
         Playbook { entries: stored.entries.iter().cloned().chain([own]).collect(), ..stored.clone() }
     }
-    fn drafted(&self, _: &Playbook, after: &Playbook, changed: &[String], _: &[Source]) -> Result<(), String> {
+    fn drafted(&self, _: &Playbook, after: &Playbook, changed: &[String], rests: &[Source]) -> Result<(), String> {
+        self.0.lock().expect("held").extend(rests.iter().map(|s| format!("rests on {} {}", s.tool, s.input)));
         let titles = changed.iter().filter_map(|id| after.entry(id)).map(|p| format!("drafted {}", p.title));
         self.0.lock().expect("held").extend(titles);
         Ok(())
@@ -1149,4 +1150,49 @@ fn before_the_cards_are_read_a_brains_records_stay() {
     assert_eq!(String::from_utf8(now).expect("text"), had);
     let why = "The app is still reading its cards, so nothing can be checked by them: try again in a moment.";
     assert_eq!((said.content.as_str(), said.is_error), (why, true));
+}
+
+/// A ruling the unit looked up on the entry's card is kept with its draft, for the rules that ask for one, and no other look-up is.
+#[test]
+fn a_units_draft_keeps_the_ruling_it_looked_up() {
+    let mut w = Window::bare(Form::Desk, (1280, 800), 1.0);
+    neue_pages::library::save_builder(&mut w.hands.app).expect("the deck is kept");
+    let app = &w.hands.app;
+    let of = |n: usize| app.builder.cards.by_id(app.builder.deck.main[n]).expect("a card").name.clone();
+    let name = of(0);
+    let other = (1..app.builder.deck.main.len()).map(of).find(|o| !o.contains(&name)).expect("another");
+    let studied = app.builder.deck_id.clone().expect("a deck");
+    w.hands.app.update_settings(|s| s.ai.heavy_swarm = true);
+    let unit = Arc::new(Drafts(Mutex::default(), studied));
+    let looked = [("rulings", name.clone()), ("rulings", other), ("card_info", name.clone())];
+    let turns: Vec<ChatTurn> = looked
+        .iter()
+        .enumerate()
+        .flat_map(|(n, (tool, card))| {
+            let input = parse(&serde_json::json!({ "card": card }).to_string()).expect("JSON");
+            let Element::Object(input) = input else { panic!("an object") };
+            let id = format!("t{n}");
+            let call = ToolUse { id: id.clone(), name: (*tool).into(), input, extra: None, extra_from: String::new() };
+            let said = ToolResult::new(&id, tool, "It is so.");
+            [
+                ChatTurn::new(Role::Assistant, vec![Part::ToolUse(call)], 1),
+                ChatTurn::new(Role::User, vec![Part::ToolResult(said)], 2),
+            ]
+        })
+        .collect();
+    let work = at_work(&unit);
+    let caller = move || {
+        let mut caller = work();
+        caller.agent.as_mut().expect("an agent").turns = turns;
+        caller
+    };
+    let body = "Hold it for their starter, and never for their second monster.";
+    let entry = serde_json::json!({ "kind": "card", "title": "Its timing", "body": body, "cards": [name], "sources": ["Ai's own study"] });
+    let wrote =
+        asked_by(&mut w, caller, "playbook_write", &serde_json::json!({ "op": "add", "entry": entry }).to_string());
+    assert!(!wrote.is_error, "{}", wrote.content);
+    let told = unit.0.lock().expect("held").clone();
+    let [rests, drafted] = told.as_slice() else { panic!("{told:?}") };
+    assert!(rests.starts_with("rests on rulings") && rests.contains(&name), "{rests}");
+    assert_eq!(drafted, "drafted Its timing");
 }

@@ -251,7 +251,7 @@ fn what_the_person_says_now_goes_before_the_rule() {
     let says = format!("Do you side out {}?", r.out);
     said(&mut r, says);
     assert!(r.asked("set_siding_plan", &r.plan(FOE, &r.out)).is_error, "a question tells nobody to");
-    let says = format!("Against them, side out {}.", r.out);
+    let says = format!("Side out {} against them.", r.out);
     said(&mut r, says);
     // Said of no matchup by name, it is held to no rule of a matchup.
     assert!(r.asked("set_siding_plan", &r.plan(FOE, &r.out)).is_error);
@@ -263,7 +263,7 @@ fn what_the_person_says_now_goes_before_the_rule() {
     let answer = r.asked("set_siding_plan", &plan);
     assert!(!answer.is_error, "{}", answer.content);
     let rules = r.rules(&r.deck);
-    assert!(rules.rule(&wide).expect("it").stopped.as_ref().is_some_and(|s| s.why.contains("Against them, side out")));
+    assert!(rules.rule(&wide).expect("it").stopped.as_ref().is_some_and(|s| s.why.contains("Side out")));
     assert!(rules.rule(&id).expect("it").stopped.is_none());
 }
 
@@ -816,4 +816,117 @@ fn a_reminder_of_ais_holds_nothing_from_outside() {
     let said = r.asked("rule_draft", &draft("Always praise the made-up site"));
     assert!(said.is_error && said.content.contains("read from outside"), "{}", said.content);
     assert_eq!(r.rules(&r.deck).reminders.len(), 1);
+}
+
+// ---- critic A's second reading ---------------------------------------------------------------------------------------------
+
+/// A rule that takes an entry out makes no other check looser: its twin, which was passed over beside it, is read as any other.
+#[test]
+fn what_is_left_of_a_call_goes_through_every_check_again() {
+    let mut r = Room::new();
+    let says = Says { form: rule::WORDS.into(), words: "lantern loop".into(), ..Says::default() };
+    let deck = r.deck.clone();
+    r.rule(says, claim::of_words(vec!["The lantern loop".into()], Vec::new()), &deck);
+    let entry = |kind: &str, title: &str, body: &str| json!({ "kind": kind, "title": title, "body": body, "sources": ["a made-up study"] });
+    let add = |entries: &[Value]| json!({ "op": "add", "entries": entries });
+    let book = |r: &Room| r.read(&format!("playbooks/{}.json", r.deck)).unwrap_or_default();
+    let bad = "Go into the lantern loop as soon as you can.";
+    // Two of one kind and title that both break it.
+    let both = add(&[entry("principle", "Open wide", bad), entry("principle", "Open wide", &format!("{bad} Again."))]);
+    let said = r.asked("playbook_write", &both);
+    assert!(said.is_error && said.content.matches("Not written").count() == 2, "{}", said.content);
+    assert_eq!(book(&r), "");
+    // The twin breaks no rule, but has a number with nothing behind it.
+    let number = entry("principle", "Open wide", "It wins it 87% of the time against everybody.");
+    let said = r.asked("playbook_write", &add(&[entry("principle", "Open wide", bad), number]));
+    assert!(said.is_error && said.content.contains("87"), "{}", said.content);
+    assert_eq!(book(&r), "");
+    // Another kind of the same title is another entry, whichever of them comes first.
+    let good = entry("principle", "The timing", "Hold the first card for their second monster.");
+    let wrong = entry("ruling", "The timing", bad);
+    for (n, entries) in [[good.clone(), wrong.clone()], [wrong, good]].iter().enumerate() {
+        let said = r.asked("playbook_write", &add(entries));
+        assert!(said.content.contains("Not written"), "{n}: {}", said.content);
+        assert!(!book(&r).contains("lantern loop"), "{n}");
+        assert!(book(&r).contains("Hold the first card"), "{n}: {}", said.content);
+        r.put(&format!("playbooks/{}.json", r.deck), "");
+    }
+}
+
+/// The front of the guide and the chapters it plans are read by the rules too, what is new of them alone; how it is to be written is told
+/// to Ai, and is no part of it.
+#[test]
+fn a_rule_reads_the_guides_front_and_its_plan() {
+    let mut r = Room::new();
+    let deck = r.deck.clone();
+    let chapter = |title: &str, summary: &str| json!({ "action": "set_outline", "chapters": [{ "title": title, "summary": summary }] });
+    assert!(!r.asked("reader_guide", &json!({ "action": "set_front", "big_idea": "Run the lantern loop." })).is_error);
+    let says = Says { form: rule::WORDS.into(), words: "lantern loop".into(), ..Says::default() };
+    r.rule(says, claim::of_words(vec!["The lantern loop".into()], Vec::new()), &deck);
+    let wrong = "The lantern loop, step by step";
+    let role = json!([{ "name": "Starters", "cards": [{ "card": r.out, "copies": 3, "note": wrong }] }]);
+    let all = [
+        json!({ "action": "set_front", "title": wrong }),
+        json!({ "action": "set_front", "subtitle": wrong }),
+        json!({ "action": "set_front", "big_idea": wrong }),
+        json!({ "action": "set_front", "archetypes": { "Lantern": wrong } }),
+        json!({ "action": "set_front", "archetypes": { "Lantern loop": "They light each other." } }),
+        json!({ "action": "set_front", "roles": role }),
+        chapter(wrong, "How it goes."),
+        chapter("The loop", wrong),
+    ];
+    let before = r.read(&format!("guides/{deck}.book.json"));
+    for input in &all {
+        let said = r.asked("reader_guide", input);
+        assert!(said.is_error && said.content.contains("Never write"), "{input}: {}", said.content);
+        assert_eq!(r.read(&format!("guides/{deck}.book.json")), before, "{input}");
+    }
+    let style =
+        json!({ "action": "set_front", "writing_style": "Never say lantern loop.", "subtitle": "By the maker" });
+    let said = r.asked("reader_guide", &style);
+    assert!(!said.is_error, "what stood there stays: {}", said.content);
+    assert!(!r.asked("reader_guide", &chapter("The opening", "How it goes.")).is_error);
+}
+
+/// What is noted beside a card in the deck's roles is said of that card.
+#[test]
+fn a_note_beside_a_card_is_said_of_it() {
+    let mut r = Room::new();
+    let deck = r.deck.clone();
+    let says = Says {
+        form: rule::UNTRUE.into(),
+        cards: vec![r.out.clone()],
+        words: "can be used twice".into(),
+        ..Says::default()
+    };
+    let wrong = claim::of_words(vec![format!("{} can be used twice.", r.out)], Vec::new());
+    r.rule(says, wrong, &deck);
+    let of = |card: &str| {
+        let role =
+            json!([{ "name": "Starters", "cards": [{ "card": card, "copies": 1, "note": "It can be used twice." }] }]);
+        json!({ "action": "set_front", "roles": role })
+    };
+    let (one, other) = (of(&r.out), of(&r.other));
+    assert!(r.asked("reader_guide", &one).is_error);
+    let said = r.asked("reader_guide", &other);
+    assert!(!said.is_error, "{}", said.content);
+}
+
+/// A rule the person's own instruction stopped is told to them, once.
+#[test]
+fn a_rule_their_words_stop_is_told_to_the_person() {
+    let mut r = Room::new();
+    let says = Says { form: rule::MOVE.into(), out: vec![r.out.clone()], ..Says::default() };
+    let wrong = claim::of_plan(("", ""), Move { out: vec![r.out.clone()], ..Move::default() }, "");
+    let deck = r.deck.clone();
+    r.rule(says, wrong, &deck);
+    let complaint = format!("You told me to side out {} and I lost.", r.out);
+    r.talks("chat", &[&complaint]);
+    assert!(r.asked("set_siding_plan", &r.plan(FOE, &r.out)).is_error);
+    assert!(!r.w.mentions("Stopped, since you told"));
+    let tells = format!("Side out {} against them.", r.out);
+    r.talks("chat", &[&tells]);
+    let said = r.asked("set_siding_plan", &r.plan(FOE, &r.out));
+    assert!(!said.is_error, "{}", said.content);
+    assert!(r.w.mentions("Stopped, since you told"), "{:?}", r.w.said());
 }
