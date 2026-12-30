@@ -1266,17 +1266,23 @@ fn refused(
 }
 
 /// How a start on `root` ends whose library does not open: told why, or in silence where the person closed the window that waited for
-/// it. They know, and what keeps Neue running does not begin it again.
+/// it. They know, and what keeps Neue running does not begin it again; where the app runs all the same, it is that one's to keep running,
+/// and no quit of its is written.
 fn over_no_library(
     root: &neue_profile::DataRoot,
     early: &mut Option<EventLoop<AppEvent>>,
 ) -> Option<std::process::ExitCode> {
     let refused = refused(neue_core::edition::SWITCHED, root, |why| waiting::library(root, why, early));
-    Some(if let Some(why) = refused.err()? {
-        stopped_over(Some(root), &why)
-    } else {
-        crashes::quit(root);
-        std::process::ExitCode::SUCCESS
+    let (why, runs) = (refused.err()?, second::is_open(root));
+    Some(match why {
+        Some(why) if runs => stopped(&why),
+        Some(why) => stopped_over(Some(root), &why),
+        None => {
+            if !runs {
+                crashes::quit(root);
+            }
+            std::process::ExitCode::SUCCESS
+        }
     })
 }
 
@@ -1368,6 +1374,10 @@ fn run() -> std::process::ExitCode {
     if let Some(Err(why)) = before.as_ref().map(neue_store::start::is_there) {
         return stopped(&why.to_string());
     }
+    // Before the library is waited for: the app that is open may have it in one long write, and its window is what is wanted.
+    if before.as_ref().is_some_and(|root| second::open_already(root, VERSION, OTHER_WAIT)) {
+        return already_open(true, handed.as_deref());
+    }
     let mut early = None;
     if let Some(ended) = before.as_ref().and_then(|root| over_no_library(root, &mut early)) {
         return ended;
@@ -1376,12 +1386,7 @@ fn run() -> std::process::ExitCode {
     // starts, as Kotlin's does (`InstanceLock.take`).
     let held = before.as_ref().map(|root| second::take(root, OTHER_WAIT, || second::ask(root, VERSION)));
     if let Some(Ok(Taken::Open { shown })) = held {
-        eprintln!("{TITLE}: already open{}", if shown { ", and its window shown" } else { "" });
-        // What it was to open is not opened by that.
-        if !shown || handed.is_some() {
-            system::say(TITLE, &still_open(handed.as_deref()));
-        }
-        return std::process::ExitCode::SUCCESS;
+        return already_open(shown, handed.as_deref());
     }
     // The Kotlin app's data kept before a byte of it is written, or put back where that was asked for. What cannot be kept is not
     // opened: the program ends, so an update that waits to hear from it puts the old one back.
@@ -1472,6 +1477,16 @@ fn asked(words: impl Iterator<Item = std::ffi::OsString>) -> Option<(builder::So
         }
         _ => None,
     }
+}
+
+/// The end of a start that found the app open, its window `shown` by it or not.
+fn already_open(shown: bool, handed: Option<&std::path::Path>) -> std::process::ExitCode {
+    eprintln!("{TITLE}: already open{}", if shown { ", and its window shown" } else { "" });
+    // What it was to open is not opened by that.
+    if !shown || handed.is_some() {
+        system::say(TITLE, &still_open(handed));
+    }
+    std::process::ExitCode::SUCCESS
 }
 
 /// What a start says that finds the app open: where its window is, and what to do with the file it was handed.
@@ -1682,6 +1697,7 @@ mod tests {
         let main = own().split("\nfn run() ").nth(1).expect("it starts");
         let at = |line: &str| main.find(line).unwrap_or_else(|| panic!("{line}"));
         let asked = at("over_no_library(root, &mut early)");
+        assert!(at("second::open_already(root, VERSION") < asked, "whose window is open is asked first");
         for later in [
             "second::take(root, OTHER_WAIT",
             "waiting::begin(root, VERSION, &mut early)",
