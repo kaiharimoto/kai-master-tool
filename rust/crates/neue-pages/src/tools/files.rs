@@ -206,7 +206,7 @@ pub(crate) fn carry_files(root: &DataRoot, from: &str, to: &str) -> Result<(), S
     let mut all_kept = Ok(());
     for (file, copy) in files {
         let Ok(bytes) = root.read(&file) else { continue };
-        if root.read(&copy).is_ok() {
+        if !root.is_none(&copy) {
             continue;
         }
         let folder = copy.rsplit_once('/').map_or("", |(folder, _)| folder);

@@ -164,7 +164,7 @@ impl Crews {
         for crew in every(files) {
             let (folder, run) = (core::folder_of(&crew.conversation), safe_id(&crew.run));
             let log = format!("{}/{folder}/{run}.jsonl", crew_log::FOLDER);
-            if files.size(&log).is_none() && !stop.stopped() && self.0.era.load(Ordering::SeqCst) == era {
+            if files.is_none(&log) && !stop.stopped() && self.0.era.load(Ordering::SeqCst) == era {
                 let _ = forget_history(files, &crew);
             }
         }
@@ -238,7 +238,7 @@ fn judged(files: &dyn Files, folder: &str, open: bool, units: &Units, now: i64) 
     let there = names.iter().any(|name| record.ends_with(&format!("/{name}")));
     let writes = match files.read(&record) {
         Some(text) => Writes::Read(text, files.changed(&record)),
-        None if there || files.size(&record).is_some() => Writes::Unread,
+        None if there || !files.is_none(&record) => Writes::Unread,
         None => Writes::None,
     };
     let unit = if folder.starts_with(PREFIX) { unit(files, units.get(folder), now) } else { Unit::None };
@@ -298,7 +298,7 @@ fn goes(
 /// A crew's file of history gone, and its conversation's folder with it when it was the last.
 fn forget_history(files: &dyn Files, crew: &EndedCrew) -> Result<(), String> {
     let path = crew_history::path(&crew.conversation, &crew.run);
-    if files.size(&path).is_none() {
+    if files.is_none(&path) {
         return Ok(());
     }
     files.write(&path, None)?;

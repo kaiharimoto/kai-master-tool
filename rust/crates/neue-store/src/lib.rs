@@ -275,7 +275,7 @@ pub fn set_aside(root: &DataRoot, stamp: &str) -> Result<String, Refusal> {
         !there(&name) && !JOURNALS.iter().any(|journal| there(&format!("{name}{journal}")))
     };
     // Of so many names one is free, but where the folder will not say so of any.
-    let Some(n) = (1..1_000).find(free) else {
+    let Some(n) = (1..100).find(free) else {
         return Err(Refusal::Io { path: named(1), error: "no name beside it is free".to_string() });
     };
     let to = named(n);

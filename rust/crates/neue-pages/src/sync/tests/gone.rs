@@ -160,7 +160,9 @@ fn marks_that_are_held_stop_the_sync_and_an_emptied_folder_is_still_told_on() {
 fn what_a_sync_goes_by_held_stops_it_and_an_edit_here_is_still_told_on() {
     let at = "duel/replays/r1.json";
     let mark = format!("{}/{}", store_of(at), neue_profile::STORE_MARK);
-    for held in ["sync/state.json", "sync/place.txt", "sync/library.txt", "sync/aside.txt", "sync/lists.txt", &mark] {
+    let own = ["state.json", "place.txt", "library.txt", "aside.txt", "lists.txt", "seen.json"]
+        .map(|name| format!("sync/{name}"));
+    for held in own.iter().chain([&mark]) {
         let pair = agreed();
         if pair.desk.read(held).is_none() {
             pair.desk.write(held, "");
@@ -218,6 +220,39 @@ fn what_a_sync_goes_by_held_as_it_ends_loses_nothing_after_it() {
         }
         assert!(ended > 0 || held.ends_with("lists.txt") || held.ends_with("taken.jsonl"), "{held}: never held");
     }
+}
+
+/// A place of which nothing can be said for a moment, as Windows refuses a path, is not one with nothing in it: what a sync goes by there
+/// stops it, and is never let go of (B1417).
+#[test]
+fn a_place_nothing_can_be_said_of_is_not_an_empty_one() {
+    use super::super::{items, memory, shelf::Shelf, stores::Stores};
+    let pair = agreed();
+    let root = &pair.desk.root;
+    pair.desk.write("sync/shelf.json", "{}");
+    let agreed = memory::on_disk(root).expect("a state").items;
+    let app = pair.desk.app.borrow();
+    let library = app.library.as_deref().expect("a library");
+    let mut empty = Vec::new();
+    let mut holds = |place: &str, asks: &dyn Fn() -> bool| {
+        assert!(asks(), "{place}: as it is");
+        root.refuse_place(place, true);
+        let went = asks();
+        root.refuse_place(place, false);
+        if went {
+            empty.push(place.to_string());
+        }
+    };
+    holds("sync/shelf.json", &|| Shelf::read(root).is_ok());
+    holds("backups/unread", &|| memory::aside(root).is_ok());
+    for folder in ["ai", "duel", "duel/replays", "present"] {
+        holds(folder, &|| Stores::begin(root, &agreed).is_ok());
+    }
+    root.refuse_place("duel/replays/r1.json", true);
+    if !items::is_here(root, library, "duel/replays/r1.json") {
+        empty.push("duel/replays/r1.json".to_string());
+    }
+    assert!(empty.is_empty(), "taken for places with nothing in them: {empty:?}");
 }
 
 #[test]

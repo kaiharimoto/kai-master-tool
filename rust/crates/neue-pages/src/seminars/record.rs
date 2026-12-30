@@ -245,6 +245,18 @@ mod tests {
         waits
     }
 
+    /// A seminar of which nothing can be said for a moment is there: it is not known, and not none (B1422).
+    #[test]
+    fn a_seminar_nothing_can_be_said_of_is_not_taken_for_none() {
+        let folder = DataRoot::scratch().expect("a folder");
+        let root = folder.root();
+        let files = Files::new(root.clone(), Arc::new(Here));
+        files.write("ai/seminars/a/s1.json", "{}").expect("written");
+        assert_eq!(files.known("ai/seminars/a/s2.json"), Ok(None));
+        root.refuse_place("ai/seminars/a/s1.json", true);
+        assert!(files.known("ai/seminars/a/s1.json").is_err());
+    }
+
     #[test]
     fn whoever_listened_shuts_the_microphone_before_it_is_opened() {
         assert!((0..20).any(|_| waits_for_whoever_listened()), "it waits");

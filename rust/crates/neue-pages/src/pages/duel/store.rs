@@ -88,6 +88,11 @@ impl Store {
         format!("{}/{name}", self.folder)
     }
 
+    /// Whether there is surely no such file. It opens none, and so waits for nobody who holds one.
+    pub fn is_none(&self, name: &str) -> bool {
+        self.root.as_ref().is_none_or(|root| root.is_none(&self.path(name)))
+    }
+
     /// `read(name)`, made what it holds by `parse`.
     pub fn read<T>(&self, name: &str, parse: impl FnOnce(&str) -> Option<T>) -> Kept<T> {
         let Some(root) = &self.root else { return Kept::None };

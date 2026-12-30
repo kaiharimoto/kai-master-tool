@@ -1,0 +1,86 @@
+# Built before the switch, joined after it
+
+kai, 30 December 2026: "I feel like we should be more proactive". So the builds kai has said yes to for the Rust app begin now, on the
+sessions' own branches, while the switch is being tried. **Nothing here joins the lead's line, `main` or a release before kai's week has
+ended well.** The switch comes first: whoever finds a fault that could hurt it tells the lead at once and leaves their own work.
+
+What each piece is stands in the red team's report and its entries, on another branch:
+
+```bash
+git fetch origin claude/busy-planck-oqlrc2
+git show FETCH_HEAD:docs/AI-REDTEAM.md      # the findings, the blueprint's nine parts, what kai decided (at the end)
+git show FETCH_HEAD:docs/IMPROVEMENTS.md    # entries 124 to 133; 123 is in the lead's own copy
+```
+
+Entries 124 and 125 are in both apps since 1.3.8 and 1.3.9 (B1391 to B1400): read what is there before building on it.
+
+## Who has what
+
+| Piece | Session | What | Its own files | Reader |
+| --- | --- | --- | --- | --- |
+| 132 | improve-a | A lint rule for every mistake, on the siding and source checks that are there. Then kai's third answer: Ai asks before it changes a siding plan that exists, both plans side by side | `neue-core/src/ai/rules/`, `ai/rules/<deck>.json` | Critic A |
+| 126 | r67c | The question tray, desk and phone. Then kai's second answer: what was read on the web goes in without a Keep once the check proves it, with undo; the rest becomes a question | `neue-core/src/ai/questions/`, `ai/questions/<deck>.json` | Reviewer B |
+| 127, 123 | hunt/ai | The goal record, and an orchestrator that outlives the panel and a restart. Then the switch *Keep this computer awake*, and a night of reading alone that goes on while what it reads is new | `neue-core/src/ai/goal/`, `ai/goals/<deck>.json` | Reviewer B |
+| 128 | r62-book | First the twenty-two patches of `docs/rust/handoff/referee/`, laid anew on today's line. Then Heavy Swarm on the plan, the decisions and the guide | `neue-core/src/ai/swarm/` | Reviewer A |
+| 129 | r64b | The morning report. **It begins when the forms of 126 and 127 are pushed and read**; the lead says when. Then kai's fourth answer | `neue-core/src/ai/report/night/`, `ai/reports/` | Critic A |
+| 130 | r68a | Claude's seat: start, pause, steer and set the goal of a run; turns that go on while something moves; campaign events in the inbox | `neue-operator/`, `neue-core/src/operator/` | Critic A |
+| 131 | hunt/duel | Whether a night made Ai better: both versions of the playbook on the same hands, by the app's own search; a seat on a plan's app | `neue-core/src/duel/match/series/` | Reviewer A |
+| 133, two parts | r710a-sync | What of it needs nothing from kai: the old text of every skill Ai changes, kept and undoable; and the list of what is weak, made by code from what is recorded already. **Nothing that proposes, tries or changes by itself yet** | `neue-core/src/ai/better/`, `ai/better/` | Critic A |
+| 133, the release | release-prep/security | A release that refuses itself unless every test passed on that very commit. See first what `rust-release.yml` asks already. `.github/` is the lead's: hand over a patch beside your note | `tools/release/` | Critic A |
+| Redesigns | usability/practice | The redesigns critic A said yes to (10, 11, 13, 14, the phone's tabs) and entries 113 and 118, laid anew on today's line, one run of commits each. Nothing new | theirs | Reviewer A |
+| Small faults | hunt/pages | B1386, B1387, B1388, B1403, B1405, B1406, B1408, B1409, B1425, and rows 39, 41, 42, 43, 49, 50, 51, 53, 54, 57 and 62 of `docs/rust/LATER.md`: what is small and in Rust alone | theirs | Reviewer A |
+
+A piece's **form comes first**: its types, how it is stored and read, its rules as pure functions, and their tests, in commits of their own. Its
+reader reads that before the rest is built, and whoever needs it takes it by its commits. Do not build your own copy of another's form.
+Where two pieces meet, the one named first in the table decides.
+
+## How to begin
+
+Your branch holds older work. Take the lead's tree whole and keep your history, so that your push needs no force:
+
+```bash
+git fetch origin && git checkout <your branch> && git pull --ff-only
+git reset --hard "$(git commit-tree 'origin/claude/lucid-franklin-yc4auk^{tree}' -p HEAD -p origin/claude/lucid-franklin-yc4auk \
+  -m "Begin again from the lead's line")"
+```
+
+Then read `docs/rust/start/CLAUDE.md` and your area's page beside it: they are how work goes on after the switch, and this is that work.
+
+## What holds for every piece
+
+- **Rust alone.** Nobody touches `app/`, `.github/`, `main` or another's branch. The lead's documents stay the lead's (`docs/harness/FLEET.md`).
+- **What is stored** ([the rules](../rust/start/areas/storage.md#while-the-way-back-is-open)): no new field in the settings, webs, Prep or decks, and
+  none in what refuses one. What a piece keeps goes in a file of its own, deleted with the deck (`DeckLearning`), in backups, and in a
+  sync only as a kind of its own; the last Kotlin app leaves such a file alone since B198, and a test says so again for yours. A switch the
+  person sets is kept in such a file too, for this device.
+- **Nothing gets looser on the way.** *Taint means Keep* holds until 126's second half is joined; budgets, tiers and the person's own controls stay
+  where they are. What Ai proposes never decides, measures or undoes itself.
+- **No model is asked and nothing is paid for.** Tests use scripted answers. A piece is done when its simulation in the report fails on today's
+  line and passes on yours, and when each check was seen failing on a planted mistake.
+- **Kept answers** (`fixtures/`): a lane or picture your work moves on purpose is written by the Rust app itself, as `docs/rust/start/CLAUDE.md` says. For
+  `NEUE_ANSWERS_WRITE` put an empty `fixtures/SWITCHED` there and take it out before you commit. **What was written goes in one last commit alone**, for it is
+  made anew when your work is joined. New rows go at the end of their list. A test that compares with Kotlin's own source is named in your note, never
+  loosened.
+- **It has to join.** Commits are taken one by one onto the lead's line: small, each building, no merge commits after the first. Every few days, and when
+  the lead says so, lay them on the newest line again.
+- **The repository is public**: made-up cards, decks and names alone. The report's own examples name printed cards; yours do not.
+- **A file that came by sync shows, and never sets anything going.** A yes is carried out once: on the device where kai pressed it, by the function their click
+  would call, or at the desk by the phone's signed letter, checked there again. What a device did is written with its id, and the others only show it. This holds for
+  questions (126), goals (127), rules (132) and what a night found (129) alike.
+- A number for a bug or an improvement is asked of the lead first. **What is ready to be read goes to its reader straight away**, by a message of your
+  own (the sessions' ids are in the list below). The lead hears of a piece with its reader's yes, and of what blocks you. Everything else is in your handoff note.
+
+## The order it joins in
+
+After kai's week, and after 2.0.0: the referee's mends and the small faults; the redesigns; 132; 126; asking before a siding plan is changed; 127 with 123;
+129; the web without a Keep; 130; 128; 131; the parts of 133. The rest of 133 comes last, and its private repository, its key and turning it on are kai's.
+Before a real night is trusted, one whole night is played with scripted answers from a model that lies, repeats itself, wanders and ticks boxes.
+
+## Where to write
+
+| | Session |
+| --- | --- |
+| Reviewer A | session_01Sk61mU48SuacqhpoEo5PtC |
+| Reviewer B | session_01Sk61mRKqRdxxGtfv68C11u |
+| Critic A | session_01Sk61mTTQeAcP6kqnk8NKru |
+| The lead | the session that began yours |

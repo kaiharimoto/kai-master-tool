@@ -4,7 +4,7 @@
 #
 # It only checks: nothing is released, committed or kept but what the walks said and their pictures, of made-up cards alone. The accounts
 # are made and removed on a machine that is thrown away. A push to a `claude/**` branch that touches the walk starts it, or a hand.
-# Asked once more on 29 December, of the line that becomes 1.3.9.
+# Asked again on 30 December, once the walks no longer leaned on luck, on speed or on a folder a new account has not.
 name: Walk the apps from an account in other letters
 
 on:
