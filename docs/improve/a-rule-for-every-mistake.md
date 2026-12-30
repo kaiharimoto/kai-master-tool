@@ -7,7 +7,8 @@ kai, 28 December 2026: "Add the ability to add a lint rule every time it makes a
 | --- | --- | --- |
 | **The form**: a rule as data, its five kinds, when one counts, how two devices' copies join | `neue-core/src/ai/lint/`, `ai/rules/<deck>.json` | Built |
 | **The refusal**: every door Ai writes through asks it | `KeepGates` (G14), `playbook_write`, `set_siding_plan`, the guide's writer, the deck's notes | Built |
-| **The list** the person sees, with Off and Undo, and *Never again* on what Ai wrote | desk and phone | Next |
+| **The list** the person sees, with Off and Undo | Ai's brain, what it knows of a deck, *Rules*; `neue-pages/src/lint/by_hand.rs` | Built |
+| ***Never again*** on what Ai wrote, and mistakes noticed by code | Siding, the playbook | Next |
 | **Asking first**: Ai asks before it changes a siding plan that exists, both side by side | 126's question tray holds the question | After 126's form is read |
 
 ## The form
@@ -55,3 +56,15 @@ kai, 28 December 2026: "Add the ability to add a lint rule every time it makes a
 - **Who says what of a claim**: whether a ruling was looked up is read off what the app's own tool answered, and whether a run stands behind it off the entry's check
   or the draft's own runs. Nothing in a tool's input sets either.
 - **Whoever writes for a deck is told its rules** before it begins, thirty at most, the ones that refused most first.
+
+## The list
+
+- **It stands in Ai's brain**, over what is known of a deck, on the desk and the phone alike: what wants the person first, then what refuses, then what does nothing.
+  A deck that has rules and nothing else known of it is in the list of decks too.
+- **Each rule says** its sentence, where it is from, how often it refused, the person's words about it, and why it waits or stopped. A yes is offered only where it would
+  set the rule going.
+- **Off and Undo give back what the rule alone refused**, through every other check of its door. Nothing that comes back takes the place of anything: an entry is added,
+  a plan goes in where none stands, a chapter where there is none. The rest is listed with why.
+- **What an agent or a study wrote waits for the person's press on it**, since it may rest on words from outside the app. That press is their Keep.
+- **A number that was proved in the conversation it came from** needs its proof anew, so such an entry may be refused as it comes back, and that is said.
+- **The person alone sets a rule's hand.** A test reads the sources: no tool, no action and nothing of the operator's names it.

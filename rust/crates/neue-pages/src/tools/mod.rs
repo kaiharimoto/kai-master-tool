@@ -62,7 +62,8 @@ pub(crate) use guide::stats;
 pub(crate) use memory::{all_skills, window_of};
 pub use outside::read_by;
 pub(crate) use policy::{SWARM, scope};
-pub(crate) use webs::fold_into_web;
+pub(crate) use webs::{WebTools, fold_into_web, plan_stands};
+pub(crate) use {guide::Guide, learn::Learn, memory::Memory};
 
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};

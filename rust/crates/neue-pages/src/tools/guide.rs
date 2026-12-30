@@ -28,7 +28,7 @@ use crate::lint;
 use crate::remote;
 
 /// The reader's guide.
-pub(super) struct Guide;
+pub(crate) struct Guide;
 
 /// `ReaderGuideTool.REVIEW_QUEUE`.
 const REVIEW_QUEUE: &str = "review_queue";
@@ -144,7 +144,7 @@ fn write(desk: &mut Desk<'_>, i: &Object) -> Told {
         review_notes: review.as_ref(),
     };
     let result = reader_guide_tool::run(&book, i, &ctx, &proofs).map_err(|why| why.what)?;
-    broken.keep(app, &format!("guide:{action}"), &lint::call("reader_guide", i))?;
+    broken.keep(app, &format!("guide:{action}"), &lint::call(desk.caller, &id, "reader_guide", i))?;
     if !result.ok {
         return no(result.message);
     }
