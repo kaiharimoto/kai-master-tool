@@ -64,6 +64,9 @@ Then read `docs/rust/start/CLAUDE.md` and your area's page beside it: they are h
 - **It has to join.** Commits are taken one by one onto the lead's line: small, each building, no merge commits after the first. Every few days, and when
   the lead says so, lay them on the newest line again.
 - **The repository is public**: made-up cards, decks and names alone. The report's own examples name printed cards; yours do not.
+- **A file that came by sync shows, and never sets anything going.** A yes is carried out once: on the device where kai pressed it, by the function their click
+  would call, or at the desk by the phone's signed letter, checked there again. What a device did is written with its id, and the others only show it. This holds for
+  questions (126), goals (127), rules (132) and what a night found (129) alike.
 - A number for a bug or an improvement is asked of the lead first. **What is ready to be read goes to its reader straight away**, by a message of your
   own (the sessions' ids are in the list below). The lead hears of a piece with its reader's yes, and of what blocks you. Everything else is in your handoff note.
 
