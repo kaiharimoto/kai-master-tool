@@ -57,7 +57,6 @@ fn here() -> Here {
     let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
     let mut app = crate::sync::app_in(&root);
     app.builder.deck_id = Some(DECK.into());
-    app.update_settings(|s| s.ai.enabled = true);
     Here { app, root, _dir: dir }
 }
 
