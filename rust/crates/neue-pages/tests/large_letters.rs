@@ -545,7 +545,9 @@ fn the_deck_s_counts_are_there_whatever_the_letters() {
                 let told: Vec<Reading> = window.hands.page.readings().into_iter().filter(told).collect();
                 let on = format!("x{letters}, {:?}, groups {groups}", place.1);
                 assert!(told.len() == 1 && told[0].exact[2] > told[0].exact[0], "{on}: {told:?}");
-                assert!(n >= places.len() || told[0].exact[2] - told[0].exact[0] > 40.0, "{on}: none is drawn");
+                // One narrow window at a desk keeps its switches whole at the letters' own size, as it always did.
+                let whole = n >= places.len() || letters <= 1.0;
+                assert!(whole || told[0].exact[2] - told[0].exact[0] > 40.0, "{on}: none is drawn");
             }
         }
     }

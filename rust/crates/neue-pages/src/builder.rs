@@ -2471,7 +2471,9 @@ fn switches_run(
     let runs =
         vec![Modifier::Clip, Modifier::Named(ACROSS.into()), Modifier::HorizontalScrolled(state.scrolled.get().row)];
     let mut parts = vec![Node::row(gap, Bias::CENTER, switches).outside(runs).weighted(1.0, true)];
-    let stands = left >= kit.px(LEAST_RUN);
+    // At the letters' own size a window this narrow keeps its switches whole while they fit: somebody may make it wider.
+    let runs_on = room < 0 || kit.text_scale > 1.0;
+    let stands = runs_on && left >= kit.px(LEAST_RUN);
     if stands {
         parts.push(counts.line(kit, least));
     }

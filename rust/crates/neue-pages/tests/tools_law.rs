@@ -144,6 +144,8 @@ fn every_action_ai_may_run_runs() {
     assert!(may.len() > 80, "{}", may.len());
     for action in may {
         let mut w = Window::bare(neue_pages::builder::Form::Desk, (1280, 800), 1.0);
+        // The deck put there is a step of the person's, which Ai leaves alone (B1333).
+        w.hands.app.builder.history = neue_pages::edits::History::default();
         let result = answered(&mut w, "run_action", &format!("{{\"action\":\"{}\"}}", action.name()));
         assert_eq!((result.is_error, result.content), (false, format!("Done: {}.", action.name())));
     }
