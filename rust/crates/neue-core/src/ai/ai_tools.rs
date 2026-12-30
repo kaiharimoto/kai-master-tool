@@ -431,11 +431,11 @@ fn save_deck() -> ToolSpec {
 fn undo() -> ToolSpec {
     ToolSpec::new(
         "undo",
-        "Undoes your last changes to the open deck (or redoes them with redo: true), and says what each was. It stops before a step of the person's.",
+        "Undoes the last changes to the open deck (or redoes them with redo: true).",
         schema(|b| {
             b.integer("steps", "How many steps (default 1)", false, Some(1), Some(50));
             b.boolean("redo", "Redo instead", false);
-            b.boolean("persons_too", "The person's own steps too: only when they asked for that", false);
+            b.boolean("persons_too", "Theirs too, if they asked", false);
         }),
         ToolGroup::Build,
     )

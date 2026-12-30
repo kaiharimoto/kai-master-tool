@@ -20,6 +20,10 @@ const WAKES: &[(&str, &str)] = &[
          until each has settled; and a hand on the face at the box, until it is answered",
     ),
     ("neue-pages/src/ai/hands.rs", "the demo the person started, to its last scene, while the panel is open"),
+    (
+        "neue-pages/src/ai/joined.rs",
+        "once, as a question that took another's place may be answered; and a minute at a time while a model that is waited for says nothing",
+    ),
     ("neue-pages/src/ai/seminar/bar.rs", "the seconds of a seminar the person records, until it is stopped or paused"),
     ("neue-pages/src/chessy/crew.rs", "a copy that comes, blinks and goes, and her face only while somebody is there"),
     (
@@ -184,6 +188,11 @@ const SLEEPS: &[(&str, usize, &str)] = &[
         "neue-operator/src/window.rs",
         3,
         "for the window's answer, a minute and a half at most, or as long as a look is worth",
+    ),
+    (
+        "neue-pages/src/ai/crews/hears.rs",
+        1,
+        "as the app closes, for what was pressed of a crew, two seconds at the most",
     ),
     ("neue-pages/src/ai/directory.rs", 1, "for the typing to pause, once"),
     (
