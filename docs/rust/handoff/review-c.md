@@ -336,9 +336,8 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
 - Still to do in the workflow's lines: mistake 6 beside the five.
 - `e05069e54` after it, words that go with the version they were said of: agreed to; its test passes at `58b73b1a4`, and the patch applies there.
 - Not run: anything on an emulator, so number 5, the certificates, Android's two pages and the Java.
-- **B1431** (letters typed right after a tap): agreed to at `81bad69b9`, which has my mends of a late echo written over letters of the same
-  frame and of a shortcut's accent left behind, but for one line: a real keyboard's Enter ends the companion's notes, where it was a new
-  line. `tests/notes_enter.patch` mends it.
+- **B1431** (letters typed right after a tap): agreed to at `9fda5cb5f`, which has my mends: a late echo written over letters of the same
+  frame, a shortcut's accent left behind, and a real keyboard's Enter in the companion.
 - The walk since (`6b7e177be`): agreed to, by reading.
 - `tests/android_check.sh` has the compiler and clippy read the Rust that only Android compiles, with no SDK: `ebbf18004` passes, with the
   patch and, by the compiler, without it and with the switch's feature too. It links and runs nothing. The Java is still by reading.
