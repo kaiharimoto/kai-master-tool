@@ -1,0 +1,20 @@
+Not in yet: the lead puts it in before 2.0.0 is published, by `git apply docs/release/release-by-hand.patch`. `release.yml` begins at any pushed tag `v*`,
+asks nothing, and lays its APK over the one a release has under that name. rust-release.yml publishes as GitHub's own bot, whose tags start nothing.
+A release that is finished by hand after it fell would start it, as a desk's once did (run 51414903250, neue-v1.3.1). release-neue.yml refuses a number that is taken.
+**This file stays in the tree**: the new Android key's patch ends the start by a tag itself, and tools/android/take-new-key.sh takes this back out first.
+
+diff --git a/.github/workflows/release.yml b/.github/workflows/release.yml
+index 6d7e926320..789ad84fd1 100644
+--- a/.github/workflows/release.yml
++++ b/.github/workflows/release.yml
+@@ -51,7 +51,9 @@ jobs:
+           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+             RAW="${{ inputs.version }}"
+           else
+-            RAW="${GITHUB_REF_NAME}"
++            # The Rust app's releases have the same tags: one published by hand would start this, and lay Kotlin's app over it.
++            echo "::error::started by a tag. A release is started by hand, from main"
++            exit 1
+           fi
+           NAME="${RAW#v}"
+ 
