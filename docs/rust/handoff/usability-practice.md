@@ -1,5 +1,48 @@
 # usability/practice
 
+## Built before the switch, to be joined after it (30 December)
+
+On the lead's 78dc1dadc1, from the commit "Begin again from the lead's line". Rust alone; no lane's answer moves, and nothing stored gets a field. In the order they need one another:
+
+| Run | Commits | What a person sees |
+| --- | --- | --- |
+| Tabs and index (8) | a341423b0d, 3c97ce9d70 | A phone's tabs have Duel where Shootout was, and Shootout is under *More…*; lying down they are names. The index out over the page says what each page is for |
+| The hand (10, 14) | 09801ecfd1, 784861b3c1, e55947b905, 51124ab604 | The near hand whole on a phone; a table for two lying down has the height of the page |
+| Siding (11) | a59749286c | The deck stands still however many cards are sided; the name after "Siding as" opens a list |
+| A card's name (13) | a3fc927a82 | It heads what the card can do |
+| 113 | 3fa25c4efc, c49c20a066 | A damaged backup says what of it still reads, and gives that back once the person says so |
+| 118 | 97487af2b1, a397289198 | After ten hands Shootout says in a sentence which card looks best, or that none does |
+| The guides' words | b0241757ad | For all of these |
+| Pictures | the last commit alone | 147 of them, to be made anew at the join |
+
+**Not as it was read before, so read this first:**
+
+- **3fa25c4efc is fitted to B1370 and what came with it**, which its author had not. As it was written, the app would have gone on believing that a restore was under way after the question
+  about a damaged backup, so Auto save stayed off; and *Put back the rest* did not ask first whether what stands open is saved, as every other restore does. Both are mended in that commit
+  (`backups.rs`, `restore` and `Hurt::chose`), and the next one has the test: `an_edit_beside_the_question_of_a_damaged_backup_is_neither_held_up_nor_lost`.
+- **e55947b905: 10 and 14 met B1241, B1257 and B1376** (`duel_rail.rs`), which are newer. At larger letters, and on the smallest phone, the whole hand took its room from *End turn*, the phase now
+  and the names of the piles. The hand for two lying down is whole only where 14's rows give it the room; elsewhere the table is 1.3.9's. The phase now's box has both its lines.
+- **51124ab604:** with 14's rows over the column, the cards a question asks for were out of sight at 740 by 360. While a question stands there the rows go across, as in 1.3.9.
+- `duel_page.rs`, `a_tap_beside_the_life_points…`: it looks for a card in sight from 170 pixels down, no longer 200, since the table begins at the top of the page. What it holds is as it was.
+- `world_page.rs`: a window laid at the left edge calls the index out, which is wider now, so the test's hand leaves it before it takes the window's bar.
+- The commits of 113 and 118 come without `docs/IMPROVEMENTS.md` and `improve-a.md`, which are others' to write. `docs/improve/` has their records.
+
+**Redesign 12 is left out:** it waits for kai. Nothing else was left out.
+
+**The pictures moved:** 88 show another tab and nothing else. By folder: building 1, decks 5, duel 29, format 5, frame 6, mapper 6, prep 9, present 1, rules 3, settings 7, setup 3, shootout 14, siding 7,
+ways 10, world 41. Five are a desk's: `rail`, `rail-dark`, `siding-none`, `siding-extra`, `siding-alone`. In `prep` and `world` a date or a clock moved with the day they were written. All were looked at beside the old ones.
+The scripts of the pages (`_asked`) move no answer: only the names of the tabs, which their reader leaves out (`tests/common/steps.rs`).
+
+**Walked** in the built app: the first nine commits, a phone of 360 by 800 upright and lying down and a desk of 1440 by 900, with made-up decks: a test hand, a duel for two begun, eight cards sided, a backup damaged on purpose
+and put back, sixteen judged hands. After e55947b905 the duel for two was begun again lying down at 800 by 360 and 640 by 360; a question's window (51124ab604) is seen in its test and pictures alone. The pictures of `docs/help` still show the old tabs on a phone (`nothing-phone-*`, `phone-siding`): they are taken anew at the join.
+
+**Checks**, on b0241757ad with the pictures: fmt, clippy of the workspace, parity whole, and every test of neue-core, neue-host, neue-lanes, neue-parity and neue-store. Of neue-pages every test was run in the course of
+the work, and those that were red again after their mend; it was not run whole a second time on the last commit. **Not run:** neue-android's clippy, an APK, the guest's page in a browser, the other crates' tests.
+
+---
+
+**What was written before that day:**
+
 **The redesigns are at `51d58dfd9`, in this branch's history and no longer at its tip.** From the commit after it the branch is the lead's base
 (`ef8d825da`) with these documents, and R7.8f on top, since this session may push to this branch alone. To take the redesigns, join
 `51d58dfd9` itself: joining the tip does not bring them.
