@@ -623,7 +623,7 @@ pub fn wakes(app: &App) -> Option<i64> {
         return None;
     }
     let demo = demo::due(app).filter(|_| open(app));
-    demo.into_iter().chain(seminar::bar::wakes(app)).min()
+    demo.into_iter().chain(seminar::bar::wakes(app)).chain(joined::wakes(app)).min()
 }
 
 /// The keys let go of the panel's field, the name kept if it was being written.

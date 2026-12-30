@@ -4,7 +4,7 @@
 use neue_core::ai::asked::Said;
 
 use super::run::{Answer, Asked};
-use super::state::{AiState, Ask, Compact};
+use super::state::{AiState, Ask, Compact, SETTLES};
 use crate::shell::{App, Field};
 use crate::tools::Host;
 use crate::world::Worlds;
@@ -79,6 +79,7 @@ fn takes(app: &mut App, turned: bool) -> bool {
         (told, host.asking().map(|(id, asked)| (id, asked.clone())))
     });
     let (working, activity, todos, compact, renamed, filled) = told;
+    let time = app.time;
     app.with(|ai: &mut AiState, _| {
         if turned {
             // A tool that turns to a page is not talking to somebody in the setup.
@@ -101,8 +102,10 @@ fn takes(app: &mut App, turned: bool) -> bool {
         let on = ai.asks.as_ref().filter(|ask| ask.of_tool).map(|ask| ask.id);
         match asking {
             Some((id, what)) if on != Some(id) => {
+                // Answered, the one before it is gone by now: this one stood there still.
+                let settles = on.map(|_| time + SETTLES);
                 ai.close_question();
-                ai.asks = Some(Ask { id, what, of_tool: true, picked: Vec::new(), own: Field::default() });
+                ai.asks = Some(Ask { id, what, of_tool: true, picked: Vec::new(), own: Field::default(), settles });
                 true
             }
             // Nobody waits for it any more: what was typed for it goes to the box.
@@ -110,9 +113,14 @@ fn takes(app: &mut App, turned: bool) -> bool {
                 ai.close_question();
                 true
             }
-            _ => false,
+            _ => ai.asks.as_mut().is_some_and(|ask| ask.settles.take_if(|until| *until <= time).is_some()),
         }
     })
+}
+
+/// When what is asked takes an answer, where it does not yet.
+pub(super) fn wakes(app: &App) -> Option<i64> {
+    app.held::<AiState>()?.asks.as_ref()?.settles
 }
 
 /// The person's answer to what a tool or the run waits on.
