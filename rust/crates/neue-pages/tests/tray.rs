@@ -179,11 +179,20 @@ fn a_double_click_answers_one_question() {
         w.click("ai:tray");
         let mut answered = 0;
         for what in ["tray:no:", "tray:yes:", "tray:later:"] {
-            let name = w.hands.page.presses().iter().map(|(p, _)| p.name.clone()).find(|name| name.starts_with(what));
-            let at = w.at(&name.expect("there"));
-            for _ in 0..3 {
+            let stands = |w: &Window| {
+                let all = w.hands.page.presses();
+                all.iter().find(|(p, _)| p.name.starts_with(what)).map(|(_, at)| *at).expect("there")
+            };
+            let before = stands(&w);
+            let at = (f32::midpoint(before[0], before[2]), f32::midpoint(before[1], before[3]));
+            for click in 0..3 {
                 w.click_at(at, neue_pages::desk::Button::Primary);
+                let moved = stands(&w).iter().zip(&before).any(|(now, was)| (now - was).abs() > 0.5);
+                assert!(!moved, "{size:?} {what} moved at click {click}");
+                assert!(!w.mentions("already"), "{size:?} {what} pressed something at click {click}");
             }
+            // What was answered can still be read.
+            assert!(w.mentions("It lost every game the other way round."), "{size:?} {what}");
             answered += usize::from(what != "tray:later:");
             assert_eq!(states(&w).iter().filter(|s| **s != State::Open).count(), answered, "{size:?} {what}");
             let put_off = kept(&w).all().filter(|q| q.put_off().is_some()).count();

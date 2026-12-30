@@ -86,6 +86,8 @@ pub(crate) struct YourDesk {
     why: String,
     /// The tray's question on show, by its deck and id, once one was drawn: it stays until the person asks for the next, whatever comes meanwhile.
     asked: RefCell<Option<(String, String)>>,
+    /// It as it was last drawn while it waited: it stands so after the answer too.
+    drawn: RefCell<Option<(String, Ask)>>,
     /// What they said to it, once it was sent.
     told: Option<bool>,
     /// What they have sent an answer to, each by its print: their desk may show it for a while yet.
@@ -118,6 +120,7 @@ pub fn open(app: &mut App) {
         inside_only: false,
         why: String::new(),
         asked: RefCell::default(),
+        drawn: RefCell::default(),
         told: None,
         sent: Vec::new(),
         writing: None,
@@ -564,10 +567,12 @@ impl YourDesk {
             Some(pen.labelled(dialog::TITLE, vec![pen.item(parts)]))
         };
         let next = |words: &str| (!all.is_empty()).then(|| pen.does(NEXT, words));
-        if let Some(yes) = self.told {
-            let said = if yes { "You said yes." } else { "You said no." };
-            let then = pen.quiet("What came of it is said at the top.");
-            return shown(vec![pen.words(said), then], next("Next").into_iter().collect());
+        if self.told.is_some() {
+            let drawn = self.drawn.borrow();
+            let (place, a) = drawn.as_ref()?;
+            let does = next("Another").into_iter().collect();
+            let (parts, does) = self.one(pen, name, (place, a), does)?;
+            return shown(parts, does);
         }
         let at = on.as_ref().map_or(Some(0), |on| all.iter().position(|a| key(a) == *on));
         let Some(at) = at else {
@@ -577,21 +582,43 @@ impl YourDesk {
         *self.asked.borrow_mut() = Some(key(a));
         let mut does: Vec<Node> = (all.len() > 1).then(|| pen.does(NEXT, "Another")).into_iter().collect();
         let place = if all.len() == 1 { String::new() } else { format!(" \u{b7} {} of {}", at + 1, all.len()) };
-        let mut parts = vec![pen.quiet(&format!("{}{place}", a.deck_name))];
-        // Worked out here from what is shown: never the desk's word for it.
-        if let Some(print) = telling::print_ask(a).filter(|_| !a.too_long) {
-            let gap = pen.kit.px((tokens().grid.unit * 2) as f32);
-            let all = Node::column(gap, Bias::START, dialog::question(pen.kit, name, a));
-            parts.push(all.outside(vec![Modifier::FillMaxWidth, Modifier::Padding(0, 0, 0, gap)]));
-            parts.push(pen.field(WHY, dialog::REASON, &self.why, "In your own words"));
-            // Neither is the one to press: the app leans neither way.
-            does.push(pen.does(&format!("desk:ask-no:{print}"), "No"));
-            does.push(pen.does(&format!("desk:ask-yes:{print}"), "Yes"));
-        } else {
-            parts.push(pen.medium(&a.title));
-            parts.push(pen.quiet(TOO_LONG));
+        let place = format!("{}{place}", a.deck_name);
+        *self.drawn.borrow_mut() = Some((place.clone(), a.clone()));
+        if let Some((parts, does)) = self.one(pen, name, (&place, a), std::mem::take(&mut does)) {
+            return shown(parts, does);
         }
-        shown(parts, does)
+        shown(vec![pen.quiet(&place), pen.medium(&a.title), pen.quiet(TOO_LONG)], does)
+    }
+
+    /// A question whole, with what stands beneath it before its answer and after it, and what there is to press; none for one too long to show.
+    fn one(
+        &self,
+        pen: &Pen<'_>,
+        name: &str,
+        (place, a): (&str, &Ask),
+        mut does: Vec<Node>,
+    ) -> Option<(Vec<Node>, Vec<Node>)> {
+        // Worked out here from what is shown: never the desk's word for it.
+        let print = telling::print_ask(a).filter(|_| !a.too_long)?;
+        let gap = pen.kit.px((tokens().grid.unit * 2) as f32);
+        let all = Node::column(gap, Bias::START, dialog::question(pen.kit, name, a));
+        let waits = self.told.is_none();
+        let said = if self.told == Some(true) { "You said yes." } else { "You said no." };
+        let over =
+            Node::column(0, Bias::START, vec![pen.words(said), pen.quiet("What came of it is said at the top.")]);
+        let field = pen.field(WHY, dialog::REASON, &self.why, "In your own words");
+        let field =
+            if waits { field } else { pen.kit.field_typed("", Some(dialog::REASON), "In your own words", None, None) };
+        let parts = vec![
+            pen.quiet(place),
+            all.outside(vec![Modifier::FillMaxWidth, Modifier::Padding(0, 0, 0, gap)]),
+            dialog::beneath(waits, field, over),
+        ];
+        // Neither is the one to press: the app leans neither way. Answered, they stand where they stood and answer nothing.
+        let why = (!waits).then_some("You have read no other yet.");
+        does.push(pen.action(&format!("desk:ask-no:{print}"), "No", ActionStyle::default(), why));
+        does.push(pen.action(&format!("desk:ask-yes:{print}"), "Yes", ActionStyle::default(), why));
+        Some((parts, does))
     }
 
     /// The question after the one on show, or the first where that is not there any more.
