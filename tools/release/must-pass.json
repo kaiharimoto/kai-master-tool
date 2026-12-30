@@ -133,6 +133,9 @@
       "only_reports": [],
       "only_publishes": [
         "Published from main, with notes, and as the app",
+        "main is the commit to be released, and every test passed on it",
+        "Sign it with both keys",
+        "A trial from another branch, as it was built",
         "Both releases"
       ]
     }
