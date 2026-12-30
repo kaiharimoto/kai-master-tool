@@ -223,13 +223,7 @@ impl Host {
                     return Next::Step(Step::Over(Answer::fail(why)));
                 }
                 if name == question_tools::HOLD {
-                    // A study reads a course and nothing else.
-                    let course = j
-                        .caller
-                        .study
-                        .as_ref()
-                        .map(|study| vec![taint::source("course_read", &j.input) + " " + &study.course]);
-                    j.caller.outside = course.or_else(|| self.outside_of(app, j)).unwrap_or_default();
+                    self.question_of(app, j);
                 }
                 j.runs = true;
                 Next::Step(self.dispatched(app, j))
@@ -513,6 +507,28 @@ impl Host {
             (None, Some(session)) => Some(self.crews.outside_of(app, &session.id, crew_log::ROOT)),
             (None, None) => None,
         }
+    }
+
+    /// Which deck a held question is about and what whoever asks read outside: the run's to say, whatever the model did.
+    fn question_of(&self, app: &App, j: &mut Judged) {
+        let filled = |deck: &str| Some(deck.to_string()).filter(|deck| !kotlin::is_blank(deck));
+        let crew = j
+            .caller
+            .agent
+            .as_ref()
+            .map(|a| a.crew.clone())
+            .or_else(|| self.talk.session.as_ref().map(|s| s.id.clone()));
+        let unit = j.caller.agent.as_ref().and_then(|a| a.unit.as_ref()).and_then(|unit| filled(unit.deck()));
+        let study = j.caller.study.as_ref();
+        let deck = unit
+            .or_else(|| study.and_then(|study| filled(&study.deck)))
+            // A crew started for one deck is about that one, whichever is opened meanwhile.
+            .or_else(|| self.crews.profile_of(&crew?).and_then(|profile| profile.one_deck()))
+            .or_else(|| self.claim_deck(app, question_tools::HOLD));
+        j.input.put("deck_id", Element::string(deck.unwrap_or_default()));
+        // A study reads a course and nothing else.
+        let course = study.map(|study| vec![format!("the course {}", study.course)]);
+        j.caller.outside = course.or_else(|| self.outside_of(app, j)).unwrap_or_default();
     }
 
     /// `ReadOutside`: what a task that read outside changes in a world marks it, and what every world shares is not its to write.

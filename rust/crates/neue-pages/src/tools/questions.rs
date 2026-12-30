@@ -12,6 +12,10 @@ use super::decks::DECK_IS_GONE;
 use super::{Answer, Caller, Desk, Group, Reply, SWARM, is_gone, units};
 use crate::tray;
 
+/// Said where the run is about no saved deck: nothing of a deck is ever held as if it were about none.
+const NO_DECK: &str =
+    "Nothing was held: you are at work on no saved deck, so there is none to hold it for. Ask in your answer instead.";
+
 /// The two tools of the tray.
 pub(super) struct Questions;
 
@@ -26,15 +30,12 @@ impl Group for Questions {
     }
 }
 
-/// The deck a call is about: the one it names, a study's, the one the conversation is about, or the open one. Empty where there is none.
-fn about(desk: &Desk<'_>, i: &Object) -> Result<String, String> {
+/// The deck a reading is of: the one it names, a study's, the one the conversation is about, or the open one.
+fn about(desk: &Desk<'_>, i: &Object) -> Option<String> {
     let named = tool_spec::string(i, "deck_id").map(kotlin::trim).filter(|d| !d.is_empty() && *d != "open");
-    if let Some(named) = named {
-        return if is_gone(desk.app, named) { Err(DECK_IS_GONE.into()) } else { Ok(named.to_string()) };
-    }
-    let study = desk.caller.study.as_ref().map(|s| s.deck.clone()).filter(|d| !d.is_empty());
+    let study = || desk.caller.study.as_ref().map(|s| s.deck.clone()).filter(|d| !d.is_empty());
     let pinned = || desk.talk.session.as_ref().filter(|s| s.pins_guide()).and_then(|s| s.deck_id.clone());
-    Ok(study.or_else(pinned).or_else(|| desk.app.builder.deck_id.clone()).unwrap_or_default())
+    named.map(str::to_string).or_else(study).or_else(pinned).or_else(|| desk.app.builder.deck_id.clone())
 }
 
 /// Who asks, as the app knows it and never as a model says it.
@@ -51,7 +52,14 @@ fn asker(desk: &Desk<'_>) -> Asker {
 }
 
 fn hold(desk: &mut Desk<'_>, i: &Object) -> Result<Answer, String> {
-    let of = about(desk, i)?;
+    // Put there by the policy, from the run and never from the model.
+    let of = tool_spec::string(i, "deck_id").map(kotlin::trim).unwrap_or_default().to_string();
+    if of.is_empty() {
+        return Err(NO_DECK.into());
+    }
+    if is_gone(desk.app, &of) {
+        return Err(DECK_IS_GONE.into());
+    }
     let said = |key: &str| tool_spec::string(i, key).unwrap_or_default().to_string();
     // Whoever read outside the app may be repeating what stood there: its evidence says so.
     let outside = !desk.caller.outside.is_empty();
@@ -83,7 +91,8 @@ fn hold(desk: &mut Desk<'_>, i: &Object) -> Result<Answer, String> {
 }
 
 fn held(desk: &mut Desk<'_>, i: &Object) -> Result<Answer, String> {
-    let tray = tray::of(desk.app, &about(desk, i)?)?;
+    let Some(of) = about(desk, i) else { return Err("No saved deck is open: name one by its deck_id.".into()) };
+    let tray = tray::of(desk.app, &of)?;
     let waits = tray.open().len();
     let words = telling::known(&tray).unwrap_or_else(|| "Nothing was asked about this deck yet.".into());
     Ok(Answer::ok(words, format!("Read the questions: {} waiting", telling::count(waits))))

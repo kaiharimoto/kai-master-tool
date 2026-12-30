@@ -18,17 +18,22 @@ pub fn held(tray: &Tray, held: &Held) -> String {
                 "Held as {id}. The person answers when they are there. Go on with other work, and write nothing that rests on it until then."
             )
         }
-        Held::Waits(_, id) => format!(
-            "That question waits already, as {id}. What was new of your evidence is with it. Go on with other work."
-        ),
-        Held::Answered(state, answer) => {
-            let word = if *state == State::Yes { "yes" } else { "no" };
+        Held::Waits(_, id, whole) => {
+            let new = if *whole {
+                "What was new of your evidence is with it."
+            } else {
+                "It has as much evidence as is shown, so not all of yours is with it."
+            };
+            format!("That question waits already, as {id}. {new} Go on with other work.")
+        }
+        Held::Answered(state, id) => {
+            let said = tray.get(id).map(|q| line(tray, q)).unwrap_or_default();
             let rest = if *state == State::Yes { "Go by it." } else { "It is not asked again. Go by it." };
-            format!("The person has answered that: {word}{}. {rest}", because(answer))
+            format!("The person has answered that. {said}. {rest}")
         }
         Held::Alike(ids) => {
             let like: Vec<String> =
-                ids.iter().filter_map(|id| tray.get(id)).map(|q| format!("- {}", line(q))).collect();
+                ids.iter().filter_map(|id| tray.get(id)).map(|q| format!("- {}", line(tray, q))).collect();
             format!(
                 "Nothing was held. It reads like what was asked before:\n{}\nIf it is the same, go by that. If it is another question, ask again and say in `unlike` how it differs: the person sees that.",
                 like.join("\n")
@@ -43,17 +48,17 @@ fn because(answer: &Event) -> String {
     if kotlin::is_blank(&answer.words) { String::new() } else { format!(", {}", one_line::quoted(&answer.words, 600)) }
 }
 
-/// A question in a line, with where it stands. The claim of one that was asked after reading outside the app is not read out before
+/// A question of `tray` in a line, with where it stands. The claim of one that was asked after reading outside the app is not read out before
 /// the person has answered it: its words may be somebody else's.
 #[must_use]
-pub fn line(q: &Question) -> String {
-    let stands = match (q.state(), q.answer()) {
+pub fn line(tray: &Tray, q: &Question) -> String {
+    let stands = match (tray.state(q), tray.answer(q)) {
         (State::Yes, Some(a)) => format!("the person said yes{}", because(a)),
         (State::No, Some(a)) => format!("the person said no{}", because(a)),
         (State::Dropped, _) => "it needs no answer any more".to_string(),
         _ => "it waits for the person".to_string(),
     };
-    if q.answer().is_none() && !q.outside.is_empty() {
+    if tray.answer(q).is_none() && !q.outside.is_empty() {
         return format!("one that came from outside the app [{}]: {stands}", q.id);
     }
     format!("{} [{}]: {stands}", one_line::quoted(&q.claim, 400), q.id)
@@ -62,13 +67,13 @@ pub fn line(q: &Question) -> String {
 /// A deck's tray as Ai reads it: what was answered, the newest first, then what waits. None where there is nothing.
 #[must_use]
 pub fn known(tray: &Tray) -> Option<String> {
-    let mut answered: Vec<&Question> = tray.all().filter(|q| q.answer().is_some()).collect();
-    answered.sort_by_key(|q| std::cmp::Reverse(q.answer().map(|a| a.at)));
+    let mut answered: Vec<&Question> = tray.all().filter(|q| tray.answer(q).is_some()).collect();
+    answered.sort_by_key(|q| std::cmp::Reverse(tray.answer(q).map(|a| a.at)));
     let open = tray.open();
     if answered.is_empty() && open.is_empty() {
         return None;
     }
-    let lines = |of: &[&Question]| of.iter().map(|q| format!("- {}", line(q))).collect::<Vec<_>>().join("\n");
+    let lines = |of: &[&Question]| of.iter().map(|q| format!("- {}", line(tray, q))).collect::<Vec<_>>().join("\n");
     let mut parts = Vec::new();
     if !answered.is_empty() {
         let shown = &answered[..answered.len().min(MOST_TOLD)];
@@ -106,7 +111,7 @@ pub fn brought(tray: &Tray, from: i64, to: i64) -> Brought {
     };
     Brought {
         asked: ids(&|q| within(q.at)),
-        answered: ids(&|q| q.answer().is_some_and(|a| within(a.at))),
+        answered: ids(&|q| tray.answer(q).is_some_and(|a| within(a.at))),
         dropped: ids(&dropped),
         waiting: tray.open().into_iter().map(|q| q.id.clone()).collect(),
     }
