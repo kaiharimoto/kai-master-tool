@@ -2,12 +2,12 @@
 //!
 //! A run proves a line's needs, its steps' cards and what is done with them, and its board. The rest of an entry is somebody's words: its title, its
 //! body, whom it is against, where it is from. So a line that read outside the app goes in with nobody's Keep only where it is this one, field for
-//! field; and [`proven`] follows it here again, whatever check came with it.
+//! field; and [`judge`] follows it here again, whatever check came with it.
 
 use crate::ai::distinct;
-use crate::ai::playbook::line_check::{self, Reading, Verdict};
+use crate::ai::playbook::line_check::{self, Reading, Verdict, Verified};
 use crate::ai::playbook::line_read::{BoardCard, Verb};
-use crate::ai::playbook::playbook::{Check, Confidence, Going, Kind, Play, Step};
+use crate::ai::playbook::playbook::{Confidence, Going, Kind, Play, Step, line_print};
 use crate::ai::playbook::playbook_edits;
 use crate::duel::effects::goldfish::deck::GoldfishDeck;
 use crate::duel::effects::goldfish::kit::GoldfishKit;
@@ -75,22 +75,99 @@ pub fn is_own(play: &Play, own: &Play) -> bool {
     bare(play) == bare(own) && play.cards.iter().all(|c| own.cards.contains(c))
 }
 
-/// `play` as it goes in with nobody's Keep: the app's own line, followed here and now on the deck as it is (`print`), with the check of that run. None
-/// for anything else, whatever check `play` came with, and for a run that used what the line does not say. The effects are those the app trusts anywhere
-/// (a warned or broken one is no run), and its check names the ones no test has looked at.
+/// What is to be done with a line that read outside the app.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Judged {
+    /// It goes in with nobody's Keep, as the app wrote and followed it, with the check of that run.
+    Proven(Box<Play>),
+    /// It is the person's to say, with what the app knows of it, in words.
+    Asks(String),
+    /// The same line stands there already: there is nothing to do.
+    Stands,
+}
+
+/// Whether two lines are one: the same needs, steps, board and turn, whatever they are called and under whatever id.
 #[must_use]
-pub fn proven(
-    play: &Play,
-    (deck, print, at): (&GoldfishDeck, &str, i64),
-    (kit, by_name): (&GoldfishKit, ByName<'_>),
-    cancelled: &dyn Fn() -> bool,
-) -> Option<Play> {
-    let own = own(play, deck, kit, by_name).filter(|own| is_own(play, own))?;
-    let run = line_check::run(&own, deck, kit, by_name, 1, line_check::BUDGET, cancelled);
-    let Verdict::Verified(v) = run else { return None };
-    if v.spare > 0 || !v.extra.is_empty() {
-        return None;
+pub(crate) fn same_line(a: &Play, b: &Play) -> bool {
+    line_print(a) == line_print(b)
+}
+
+/// Where a line is judged: its deck as it is now with its print, what the app trusts, and what is known of the place.
+pub struct Here<'a> {
+    /// The deck the entry is for.
+    pub deck: &'a GoldfishDeck,
+    /// Its print now.
+    pub print: &'a str,
+    /// The effects.
+    pub kit: &'a GoldfishKit,
+    /// A card's passcode by its printed name.
+    pub by_name: &'a dyn Fn(&str) -> Option<i32>,
+    /// The lines the person has said no to, as they were written.
+    pub refused: &'a [Play],
+    /// The entries that stood there before the write.
+    pub stood: &'a [Play],
+    /// When.
+    pub at: i64,
+}
+
+impl std::fmt::Debug for Here<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Here")
     }
-    let check: Check = line_check::check(&own, &v, print, at, &|c| kit.name(c));
-    Some(Play { check: Some(check), confidence: Confidence::Verified, updated_at: at, ..own })
+}
+
+/// `play` judged by the app alone: it goes in with nobody's Keep only as the app writes it, followed here and now, whatever check it came with. **An
+/// effect no test has looked at makes it a question**: Ai wrote that reading of the card, and the run proves no more than that the line follows from it.
+#[must_use]
+pub fn judge(play: &Play, here: &Here<'_>, cancelled: &dyn Fn() -> bool) -> Judged {
+    let written = |p: &Play| own(p, here.deck, here.kit, here.by_name);
+    let own = written(play);
+    // As the app writes both, where it can: a no to somebody's words for a line is a no to the line.
+    let refused =
+        |no: &Play| same_line(no, play) || own.as_ref().zip(written(no)).is_some_and(|(own, no)| same_line(&no, own));
+    if here.refused.iter().any(refused) {
+        return Judged::Asks("You have said no to this line before.".to_string());
+    }
+    if here.stood.iter().any(|p| own.as_ref().is_some_and(|own| is_own(p, own) && is_own(play, own))) {
+        return Judged::Stands;
+    }
+    if here.stood.iter().any(|p| p.id == play.id) {
+        return Judged::Asks("It would change an entry that stands.".to_string());
+    }
+    let Some(own) = own.filter(|own| is_own(play, own)) else {
+        return Judged::Asks("It says more than the engine can follow.".to_string());
+    };
+    match line_check::run(&own, here.deck, here.kit, here.by_name, 1, line_check::BUDGET, cancelled) {
+        Verdict::Verified(run) => by_run(own, &run, here),
+        // Cut short, it is proven neither way.
+        Verdict::Undecided { .. } => Judged::Asks("The engine did not come to the end of it.".to_string()),
+        Verdict::Warned { cards } => Judged::Asks(format!(
+            "The engine follows it only by effects that are written with a warning: {}.",
+            names(&cards, here.kit)
+        )),
+        _ => Judged::Asks("The engine does not follow it to its board.".to_string()),
+    }
+}
+
+/// `own` by the run that followed it.
+#[must_use]
+pub fn by_run(own: Play, run: &Verified, here: &Here<'_>) -> Judged {
+    let follows = "The engine follows it to its board";
+    if !run.untested.is_empty() {
+        let of = names(&run.untested, here.kit);
+        return Judged::Asks(format!("{follows}. It goes by the effects of {of}, which no test has looked at."));
+    }
+    if !run.extra.is_empty() {
+        return Judged::Asks(format!("{follows}, by {} too, which it does not name.", names(&run.extra, here.kit)));
+    }
+    if run.spare > 0 {
+        return Judged::Asks(format!("{follows}, and spends a card of the hand that it does not name."));
+    }
+    let check = line_check::check(&own, run, here.print, here.at, &|c| here.kit.name(c));
+    let own = Play { check: Some(check), confidence: Confidence::Verified, updated_at: here.at, ..own };
+    Judged::Proven(Box::new(own))
+}
+
+fn names(cards: &[i32], kit: &GoldfishKit) -> String {
+    cards.iter().map(|c| kit.name(*c)).collect::<Vec<_>>().join(", ")
 }
