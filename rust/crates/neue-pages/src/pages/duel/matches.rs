@@ -923,7 +923,9 @@ impl Duels {
         let record = game.record(&self.matches.named(" (not finished)"), None, None, self.now());
         let Some(text) = self.match_s_own(&record) else { return };
         // A disk that refuses is said once, as it ends.
-        let id = self.matches.written.kept.take().map_or_else(|| self.free_id(record.saved), |(id, _)| id);
+        let id = self.matches.written.kept.as_ref().map(|(id, _)| id.clone());
+        let id = id.unwrap_or_else(|| self.free_id(record.saved));
+        // Refused, what is there is still the match's, and the next turn goes in its place.
         if self.writes_the_replay(&id, &text).is_ok() {
             self.matches.written.kept = Some((id, text));
         }
@@ -932,7 +934,12 @@ impl Duels {
     /// `record` as it is written; none once the person has had the match's replay in hand, which is left as they left it.
     fn match_s_own(&self, record: &DuelRecord) -> Option<String> {
         let text = DuelCodec::encode(record).ok()?;
-        let theirs = |(id, was): &(String, String)| self.replay_s_text(id).as_ref() != Some(was);
+        // One another program holds just now is not one the person changed.
+        let theirs = |(id, was): &(String, String)| match self.replay_s_text(id) {
+            Kept::Read(text) => text != *was,
+            Kept::None => true,
+            Kept::Unread => false,
+        };
         (!self.matches.written.kept.as_ref().is_some_and(theirs)).then_some(text)
     }
 
@@ -941,10 +948,8 @@ impl Duels {
         let record = game.record(name, None, None, self.now());
         let own = self.match_s_own(&record);
         match (own, self.matches.written.kept.take()) {
-            (Some(_), Some((id, _))) => {
-                self.write_replay(&id, &record);
-                self.load_replays();
-            }
+            // Refused there, it is kept beside.
+            (Some(text), Some((id, _))) if self.writes_the_replay(&id, &text).is_ok() => self.load_replays(),
             _ => self.keep_game(name, game),
         }
     }

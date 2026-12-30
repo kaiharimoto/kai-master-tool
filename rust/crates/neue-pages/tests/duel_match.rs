@@ -8,7 +8,7 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::ops::ControlFlow;
 use std::rc::Rc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -86,6 +86,9 @@ enum Plays {
     Stumbles,
 }
 
+/// The last turn the scripts may play yet: a test that looks at a match in its middle holds it there.
+type May = Arc<AtomicI32>;
+
 /// When a model that stumbles was asked.
 type AskedAt = Arc<Mutex<Vec<Instant>>>;
 
@@ -97,6 +100,7 @@ struct Scripted {
     mine: Vec<String>,
     sent: Sent,
     asked: AskedAt,
+    may: May,
     stopped: Arc<AtomicBool>,
     calls: usize,
 }
@@ -151,6 +155,12 @@ impl ModelBackend for Scripted {
         let head = said.lines().next().unwrap_or_default();
         let turn = head.split_once("turn ").map_or("", |(_, rest)| rest);
         let turn: i32 = turn.chars().take_while(char::is_ascii_digit).collect::<String>().parse().unwrap_or(0);
+        while head.contains("\u{b7} play]") && turn > self.may.load(Ordering::SeqCst) {
+            if self.stopped.load(Ordering::Relaxed) {
+                return ControlFlow::Break(());
+            }
+            std::thread::sleep(Duration::from_millis(1));
+        }
         let loud = format!("say I hold {}", self.mine.join(" and "));
         let ops: Vec<&str> = match () {
             () if head.contains("\u{b7} choose]") => vec!["go first"],
@@ -189,6 +199,7 @@ struct Opens {
     mine: Vec<String>,
     sent: Sent,
     asked: AskedAt,
+    may: May,
 }
 
 impl Model for Opens {
@@ -201,7 +212,7 @@ impl Model for Opens {
         let ends = stopped.clone();
         let calls = self.sent.lock().expect("whole").len() * 10;
         let (mine, sent, asked) = (self.mine.clone(), self.sent.clone(), self.asked.clone());
-        let backend = Scripted { plays: self.plays, mine, sent, asked, stopped, calls };
+        let backend = Scripted { plays: self.plays, mine, sent, asked, may: self.may.clone(), stopped, calls };
         (Box::new(backend), Arc::new(move || ends.store(true, Ordering::Relaxed)))
     }
 }
@@ -230,6 +241,7 @@ struct Made {
     plays: [Plays; 2],
     sent: [Sent; 2],
     asked: AskedAt,
+    may: May,
     kept: Arc<Mutex<Vec<AiSession>>>,
     runs: Runs,
 }
@@ -242,7 +254,8 @@ impl Connect for Made {
             _ => return Err("it is not there".into()),
         };
         let mine = names(if at == 0 { ALPHA } else { BETA });
-        Ok(Box::new(Opens { plays: self.plays[at], mine, sent: self.sent[at].clone(), asked: self.asked.clone() }))
+        let (sent, asked, may) = (self.sent[at].clone(), self.asked.clone(), self.may.clone());
+        Ok(Box::new(Opens { plays: self.plays[at], mine, sent, asked, may }))
     }
 
     fn keeps(&self) -> Arc<dyn Fn(&AiSession) + Send + Sync> {
@@ -302,6 +315,7 @@ struct Played {
     t: Table,
     sent: [Sent; 2],
     asked: AskedAt,
+    may: May,
     kept: Arc<Mutex<Vec<AiSession>>>,
     runs: Runs,
 }
@@ -311,15 +325,22 @@ fn within_reach(form: Form, size: (i32, i32), plays: [Plays; 2]) -> Played {
     let mut t = Table::bare(form, size, 1.0);
     t.window.hands.app.builder.renew_pool(CardIndex::build(cards()));
     let (kept, runs, asked) = (Arc::default(), Runs::default(), AskedAt::default());
-    let made = Made { plays, sent: Default::default(), asked, kept, runs };
+    let may = Arc::new(AtomicI32::new(i32::MAX));
+    let made = Made { plays, sent: Default::default(), asked, may: may.clone(), kept, runs };
     let (sent, asked, kept, runs) = (made.sent.clone(), made.asked.clone(), made.kept.clone(), made.runs.clone());
     t.window.hands.app.update_settings(|s| s.ai.enabled = true);
     t.window.hands.app.with(|c: &mut Connections, _| c.0 = Some(Rc::new(made)));
-    Played { t, sent, asked, kept, runs }
+    Played { t, sent, asked, may, kept, runs }
 }
 
 fn begun(plays: [Plays; 2], rules: MatchRules) -> Played {
+    begun_until(plays, rules, i32::MAX)
+}
+
+/// The same, played no further than turn `last` until the test says so.
+fn begun_until(plays: [Plays; 2], rules: MatchRules, last: i32) -> Played {
     let mut p = within_reach(Form::Desk, (1920, 1080), plays);
+    p.may.store(last, Ordering::SeqCst);
     assert_eq!(matches::start(&mut p.t.window.hands.app, &choice(rules)), None);
     p.t.window.settled();
     p
@@ -509,7 +530,7 @@ fn a_match_is_kept_as_it_goes() {
     let named = |t: &Table, how: &str| files(t, "replays").iter().filter(|r| r.contains(how)).count();
     let folder = |t: &Table| t.window.dir.path().join("data/duel/replays");
     for theirs in [false, true] {
-        let Played { mut t, .. } = begun([Plays::Script; 2], rules());
+        let Played { mut t, may, .. } = begun_until([Plays::Script; 2], rules(), 1);
         until(&mut t, "it is written", |t| named(t, "(not finished)") == 1);
         assert!(t.duel().matches.running() && files(&t, "records").is_empty(), "it counts for nobody");
         if theirs {
@@ -517,10 +538,38 @@ fn a_match_is_kept_as_it_goes() {
             let text = fs::read_to_string(&file).expect("read").replace("(not finished)", "my own words");
             fs::write(&file, text).expect("written");
         }
+        may.store(i32::MAX, Ordering::SeqCst);
         over(&mut t);
         assert_eq!((named(&t, "(not finished)"), named(&t, "my own words")), (0, usize::from(theirs)));
         assert_eq!(files(&t, "replays").len(), 1 + usize::from(theirs));
         assert_eq!(files(&t, "records").len(), 1);
+    }
+}
+
+/// A turn whose write another program refused goes in at the next, in the same place; one refused to the end leaves the match whole
+/// beside what was written of it.
+#[test]
+fn a_match_whose_file_is_held_for_a_turn_is_one_replay() {
+    for to_the_end in [false, true] {
+        let Played { mut t, may, .. } = begun_until([Plays::Script; 2], rules(), 0);
+        until(&mut t, "it is written", |t| files(t, "replays").len() == 1);
+        let there = fs::read_dir(t.window.dir.path().join("data/duel/replays")).expect("the replays");
+        let name = there.flatten().next().expect("one").file_name();
+        let file = format!("duel/replays/{}", name.to_string_lossy());
+        let turn = |t: &Table| t.duel().matches.live().expect("the match's table").state.turn;
+        let (root, was) = (t.window.hands.app.folder.clone().expect("a folder"), turn(&t));
+        root.refuse_place(&file, true);
+        may.store(1, Ordering::SeqCst);
+        until(&mut t, "a turn is refused", |t| turn(t) > was);
+        if !to_the_end {
+            root.refuse_place(&file, false);
+        }
+        may.store(i32::MAX, Ordering::SeqCst);
+        over(&mut t);
+        root.refuse_place(&file, false);
+        let kept = files(&t, "replays");
+        assert_eq!(kept.len(), 1 + usize::from(to_the_end), "{kept:?}");
+        assert_eq!(kept.iter().filter(|r| r.contains("(not finished)")).count(), usize::from(to_the_end));
     }
 }
 
