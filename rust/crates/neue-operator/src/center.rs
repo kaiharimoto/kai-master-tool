@@ -22,6 +22,7 @@ use neue_core::json::Object;
 use neue_core::kotlin;
 use neue_core::operator::decision_log::{self, Decision, SettingChange};
 use neue_core::operator::desk_sight::{ShotBox, SightNode};
+use neue_core::operator::held_questions;
 use neue_core::operator::operator_codes;
 use neue_core::operator::operator_digest::{self, HOUR_MS, Marks};
 use neue_core::operator::operator_door::{self, Way};
@@ -926,6 +927,10 @@ impl AtDesk for Center {
 
     fn person_spoke(&self, conversation: &str) {
         Center::person_spoke(self, conversation);
+    }
+
+    fn questions(&self, told: Vec<held_questions::Told>) {
+        Center::questions(self, told);
     }
 }
 

@@ -13,6 +13,7 @@ use std::time::{Duration, Instant};
 use desk::{Came, SECRET, ask, failed, http, now, on, rpc, text};
 use neue_core::duel::lounge::lounge_probe::Verdict;
 use neue_core::json;
+use neue_core::operator::held_questions::Told;
 use neue_core::operator::operator_digest::HOUR_MS;
 use neue_core::operator::operator_inbox::{self, CRASH, InboxMessage};
 use neue_core::operator::operator_log::{self, OperatorAlive, OperatorCall};
@@ -27,6 +28,7 @@ use neue_operator::desk::Desk;
 use neue_operator::tools::Tools;
 use neue_operator::window::{About, Window};
 use neue_pages::lounge::center::TUNNEL;
+use neue_pages::operator::AtDesk;
 use neue_pages::shell::{App, Menu, Row};
 use neue_profile::DataRoot;
 use neue_store::secrets::Secrets;
@@ -202,6 +204,8 @@ fn off_it_opens_nothing_and_writes_nothing() {
     let center = place.center();
     center.apply(&OperatorPrefs { door: true, keep_running: true, only_claude: false, ..center::off() });
     center.tell(CRASH, "words nobody would read", &[]);
+    center.questions(vec![Told { words: "nor these".into(), about: Vec::new() }]);
+    std::thread::sleep(Duration::from_millis(100));
     assert_eq!((center.port(), center.view().running), (None, false));
     assert_eq!(place.files(), [], "no token, no stamp, no inbox");
     assert!(place.says.lock().expect("the log").is_empty());
@@ -375,6 +379,27 @@ fn a_log_that_cannot_be_put_aside_is_not_let_go_of() {
 }
 
 // ---- The inbox and its waits -------------------------------------------------------------------------------------------
+
+/// What became of a question held for kai, as the window tells it.
+#[test]
+fn a_held_question_and_its_answer_are_in_the_inbox_in_turn() {
+    let place = Place::new();
+    let (center, _) = place.open();
+    let one = |words: &str| Told { words: words.into(), about: vec!["question:q-1".into(), "deck:d1".into()] };
+    AtDesk::questions(&*center, vec![one("Ai holds a question for kai."), one("kai said no.")]);
+    let desk: Arc<dyn Desk> = center.clone();
+    let tools = Tools::new(desk, Arc::default());
+    let read = || ask(&tools, names::INBOX, r#"{"after":0}"#).content;
+    let late = Instant::now() + Duration::from_secs(10);
+    while !read().contains("kai said no.") && Instant::now() < late {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let all = read();
+    let at = |words: &str| {
+        all.find(&format!("question [question:q-1, deck:d1]: {words}")).unwrap_or_else(|| panic!("{all}"))
+    };
+    assert!(at("Ai holds a question for kai.") < at("kai said no."), "{all}");
+}
 
 #[test]
 fn a_wait_ends_with_a_message_and_with_the_server_and_three_are_held_at_once() {

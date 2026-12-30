@@ -25,11 +25,16 @@ use neue_core::ai::questions::tray::{self, Question, State, Tray};
 use neue_core::ai::remote::remote_feed::Ask as Shown;
 use neue_core::ai::remote::remote_messages::Decide;
 use neue_core::kotlin;
+use neue_core::operator::held_questions;
 use neue_store::decks;
 
 use crate::library::now;
+use crate::operator;
 use crate::shell::{self, App};
 use crate::tools::{known_file, unknown, write_file};
+
+/// What the tray of what belongs to no deck is called.
+const NO_DECK: &str = "No saved deck";
 
 /// A deck's tray as it was last read.
 #[derive(Debug, Clone, PartialEq)]
@@ -83,7 +88,7 @@ fn read(app: &App, deck: &str) -> Result<Option<Of>, String> {
     if tray::path(&tray.deck_id) != tray::path(deck) {
         return Err(unknown(&tray::path(deck)));
     }
-    let name = if tray.deck_id.is_empty() { Some("No saved deck".to_string()) } else { name_of(app, &tray.deck_id) };
+    let name = if tray.deck_id.is_empty() { Some(NO_DECK.to_string()) } else { name_of(app, &tray.deck_id) };
     Ok(name.map(|name| Of { deck: tray.deck_id.clone(), name, tray }))
 }
 
@@ -227,6 +232,13 @@ fn keep(app: &mut App, deck: &str, was: &Tray, next: &Tray) -> Result<(), String
         return Ok(());
     }
     write_file(app, &tray::path(deck), &tray::encode(next).map_err(|why| why.to_string())?)?;
+    if let Some(claude) = operator::desk(app) {
+        let name = if deck.is_empty() { None } else { name_of(app, deck) };
+        let told = held_questions::told(name.as_deref().unwrap_or(NO_DECK), was, next);
+        if !told.is_empty() {
+            claude.questions(told);
+        }
+    }
     read_again(app);
     Ok(())
 }

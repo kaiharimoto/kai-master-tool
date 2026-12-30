@@ -97,8 +97,10 @@ pub const CREW: &str = "crew write";
 pub const SETTING: &str = "setting";
 /// What was decided of a Heavy Swarm campaign itself ([`super::campaign_seat::decisions`]).
 pub const CAMPAIGN: &str = "campaign";
+/// What the person answered to a question held for them ([`super::held_questions::decisions`]).
+pub const QUESTION: &str = "question";
 /// `KINDS`.
-pub const KINDS: &[&str] = &[PROPOSAL, SWARM, CREW, SETTING, CAMPAIGN];
+pub const KINDS: &[&str] = &[PROPOSAL, SWARM, CREW, SETTING, CAMPAIGN, QUESTION];
 
 fn or_else<'a>(text: &'a str, other: &'a str) -> String {
     if kotlin::is_blank(text) { other } else { text }.to_string()

@@ -858,7 +858,8 @@ pub fn operator_decisions(input: &Value) -> Value {
             decision_log::SETTING,
             decision_log::WINDOW_MS,
             decision_log::FILE,
-            decision_log::CAMPAIGN
+            decision_log::CAMPAIGN,
+            decision_log::QUESTION
         ]),
         "view" => {
             let all = decided(input);

@@ -4039,6 +4039,8 @@ const OWN: &[(&str, &str, &str)] = &[
     // Claude's seat at a campaign (improvement 130), made after Kotlin.
     ("operator/campaign_seat.rs", "campaign_seat", "../neue-core/tests/campaign_seat.rs"),
     ("operator/campaign_seat.rs", "Stands", "../neue-core/tests/campaign_seat.rs"),
+    ("operator/held_questions.rs", "held_questions", "../neue-core/tests/held_questions.rs"),
+    ("operator/held_questions.rs", "Told", "../neue-core/tests/held_questions.rs"),
 ];
 
 /// A public function or constant, and whether it is called on a value (`.name(`) and not by a path.
