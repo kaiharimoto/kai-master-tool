@@ -929,6 +929,13 @@ fn what_the_person_wrote_stands_against_all_that_had_not_seen_it() {
     // Until they take it up again themselves.
     let again = record::again(&aside, PERSON, 25).expect("theirs");
     assert_eq!((both(&again, &aside).state.as_str(), both(&again, &night).state.as_str()), (OPEN, OPEN));
+    let later = dropped_by(&base, PERSON, "Enough", "p", 40);
+    assert_eq!(both(&again, &later).again_at, base.again_at, "it stands as the later of the two left it, whole");
+    // Each part goes by its own stamp: a why of the desk's beside words of the phone's.
+    let reasoned = says(&base, 30);
+    let worded = Goal { words: "Win it".into(), said: record::Stamp { theirs: 10, at: 60 }, ..base.clone() };
+    let goal = both(&reasoned, &worded);
+    assert_eq!((goal.words.as_str(), goal.why.as_str()), ("Win it", "It is Ai's"));
     // Their words and their why stand against a why of Ai's that came later; one that has seen them may follow where they gave none.
     let new = reworded(&base, PERSON, "Win the mirror", "It is half the room", &[], 20).expect("allowed");
     let goal = both(&new, &says(&base, 30));
@@ -966,7 +973,7 @@ fn what_ai_measures_itself_by_is_the_persons_to_call_done() {
     // A ruling written first and then a measure to fit it.
     let says = Suggested { proves: Some(vec![want(ENTRY, "", 1)]), ..Suggested::default() };
     let measured = suggest(&book.goals["g"], &says, 11).expect("said");
-    assert_eq!(measured.measure_by, AI);
+    assert_eq!(measured.measure_by, record::AI);
     let mut book = book;
     book.goals.insert("g".into(), measured);
     let run = run.from_here(&look.facts);
@@ -1057,9 +1064,16 @@ fn the_same_words_two_nights_running_are_one_goal() {
     let met = judge::worked(&met, "b/1", &piece(40), (&[], &[fact("line:1", LINE, "lines", "One")]));
     let met = judge::settled(&met, &judge::step(&met), "p", 41);
     assert_eq!(met.state, MET);
+    // It fell since: it is open again, and has its measure still.
+    let fell = judge::looked_at(&self::book(&[("night:a", met.clone())]), &[], "p", 45);
+    assert_eq!((fell.goals["night:a"].state.as_str(), fell.goals["night:a"].proves.len()), (OPEN, 1));
     let look = Look { facts: vec![fact("line:1", LINE, "lines", "One")], ..look };
     let asked = manager::begun(&self::book(&[("night:a", met)]), "x", (PERSON, "Study the deck"), &look, 50).0;
-    assert_eq!((asked.goals["night:a"].state.as_str(), asked.goals["night:a"].proves.len()), (OPEN, 0));
+    let goal = &asked.goals["night:a"];
+    assert_eq!((goal.state.as_str(), goal.proves.len()), (OPEN, 0));
+    let says = Suggested { proves: Some(vec![want(LINE, "", 1)]), ..Suggested::default() };
+    let anew = suggest(goal, &says, 51).expect("said");
+    assert_eq!(judge::progress(&anew), (0, 1), "what an earlier measure found is none of this one's");
 }
 
 #[test]
