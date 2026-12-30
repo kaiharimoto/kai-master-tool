@@ -726,4 +726,6 @@ is gone. A sync by an app that only carries the rules' file loses none: 1,499 pl
 The two forms of 133 on `rust-work/r710a-sync`: **yes** at `689daf0d33` and `55b57cd34c`, which mend the three musts of the first reading. Ai cannot quiet the notice
 that the app's own skill changed, games Ai logged do not count, and what a proven thing cost is shown and not ranked.
 
+Held questions for Claude (`089e8d7948`, `rust-work/r68a`): **yes**. The tray itself, which it stands on, was read by Reviewer B and not by me.
+
 Expected: nothing.
