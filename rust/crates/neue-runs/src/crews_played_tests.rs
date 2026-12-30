@@ -63,8 +63,16 @@ const PRICED: &str = "o3";
 // What this app has that Kotlin never had, and so never wrote down: the question tray. It is left out of what is compared,
 // each thing by its name, and nothing else is. What the tray does with a crew is `proving_tests`'.
 
-/// The files the tray leaves, by the scene that leaves them: none until what a crew wrote after it read outside is asked about too.
-const LEFT_HERE: [(&str, &str); 0] = [];
+/// The files the tray leaves, by the scene that leaves them.
+const LEFT_HERE: [(&str, &str); 7] = [
+    ("a write after reading outside waits for the person", "ai/questions/_general.json"),
+    ("a write after reading outside waits for the person", "ai/questions/lantern-deck.json"),
+    ("a write after reading outside waits for the person", "ai/run/desk-id"),
+    ("a self-study as a crew waits beside a worker of the same deck", "ai/questions/lantern-deck.json"),
+    ("a self-study as a crew waits beside a worker of the same deck", "ai/run/desk-id"),
+    ("a self-study goes on beside a worker of the same deck", "ai/questions/lantern-deck.json"),
+    ("a self-study goes on beside a worker of the same deck", "ai/run/desk-id"),
+];
 
 /// A request without what only this app says in it.
 fn without_the_tray(told: &mut serde_json::Map<String, Value>, left_out: &mut BTreeSet<String>) {
@@ -595,9 +603,6 @@ impl Room {
     fn left(&self) -> Value {
         let mut names = said::Same::new(day(library::now()), Vec::new());
         let mut out = serde_json::Map::new();
-        // A desk that asked a question has made its own name up, new each time.
-        let desk = self.root.read("ai/run/desk-id").ok().and_then(|raw| String::from_utf8(raw).ok());
-        let desk = desk.map(|id| neue_core::kotlin::trim(&id).to_string()).filter(|id| !id.is_empty());
         for file in walked(&self.root, "ai") {
             let name = file.rsplit('/').next().unwrap_or_default();
             if file.starts_with("ai/traces/")
@@ -611,25 +616,10 @@ impl Room {
                 continue;
             }
             let text = String::from_utf8(self.root.read(&file).expect("a file")).expect("text");
-            let text = desk.iter().fold(text, |text, id| text.replace(id, "<desk>"));
-            let text = if file.starts_with("ai/questions/") { asked_the_same(text) } else { text };
             out.insert(names.text(&self.scene.named(&file)), self.scene.text(&text));
         }
         Value::Object(out)
     }
-}
-
-/// A file of questions with its ids and its keys said the same whenever this runs: they are made of the
-/// desk's name and the crew's, which are new each time.
-fn asked_the_same(text: String) -> String {
-    let file: Value = serde_json::from_str(&text).expect("JSON");
-    let questions = file["questions"].as_object().expect("questions");
-    let mut in_order: Vec<_> = questions.iter().collect();
-    in_order.sort_by_key(|(id, _)| text.find(id.as_str()));
-    in_order.iter().zip(1..).fold(text, |text, ((id, q), n)| {
-        let text = text.replace(id.as_str(), &format!("<question {n}>"));
-        q["does"]["key"].as_str().map_or(text.clone(), |key| text.replace(key, &format!("<key {n}>")))
-    })
 }
 
 /// Every file under `folder` of `root`, by its path there, in their order.

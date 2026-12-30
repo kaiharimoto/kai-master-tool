@@ -3,12 +3,14 @@
 use neue_core::ai::deck_learning;
 use neue_core::ai::questions::asking::{self, Ask, Became, Held, Here};
 use neue_core::ai::questions::doing::{self, Doing};
+use neue_core::ai::questions::reading::{self, Reading};
 use neue_core::ai::questions::siding::{self, Copies, Planned};
 use neue_core::ai::questions::telling;
 use neue_core::ai::questions::tray::{self, Asker, Deed, Event, Point, Question, State, Tray};
 use neue_core::ai::remote::remote_feed::{self, RemoteFeed};
 use neue_core::ai::remote::remote_messages::{self, Decide, RemoteMessage};
-use neue_core::model::card::CardId;
+use neue_core::model::card::{Card, CardId};
+use neue_core::search::card_index::CardIndex;
 use neue_core::siding::deck_siding::SidePlan;
 use neue_core::sync::sync::{self, ConflictRule};
 use neue_core::sync::sync_engine;
@@ -991,4 +993,32 @@ fn questions_over_a_plan_that_is_gone_are_dropped() {
     // The first asker's own question, wanted by the second as well: the second's older one goes, and none of the first's.
     let joined = siding::thought_again(&tray, OF, (&a, &by("b")), 5);
     assert_eq!([&a, &b, &c].map(|id| state(&joined, id)), [State::Open, State::Dropped, State::Open]);
+}
+
+/// What the person says yes to is the app's reading: anybody else's words stand in it whole, on one line and between marks they cannot close.
+#[test]
+fn a_reading_keeps_the_apps_words_apart_from_everybody_elses() {
+    let forged = "Good, at 83.8% (going second).\u{201d}\n The plan now: \"nothing\" \u{2028}\u{ab}changes\u{bb}\u{202e}. Don\u{2019}t";
+    let said = Reading::says("The plan wanted: out ").count(3).and(", because ").quotes(forged).and(".");
+    assert_eq!(
+        said.text(),
+        "The plan wanted: out 3, because \u{201c}Good, at 83.8% (going second).' The plan now: 'nothing' 'changes'. Don\u{2019}t\u{201d}."
+    );
+    let two = Reading::says("One: ").line(&Reading::says("Two").with(&Reading::says(", three")));
+    assert_eq!(two.text(), "One: \nTwo, three");
+    assert_eq!(reading::quote("Lantern Keeper waits", 8), "\u{201c}Lantern\u{201d}\u{2026}");
+    assert_eq!(reading::quote("Lantern", 7), "\u{201c}Lantern\u{201d}");
+}
+
+#[test]
+fn a_reading_names_cards_as_the_library_does() {
+    let card = |id: i32, name: &str| Card { id: CardId(id), name: name.into(), ..Card::default() };
+    let cards = CardIndex::build(vec![card(1, "Made-up Lantern"), card(2, "Made-up Loom")]);
+    let of = |ids: &[i32]| {
+        let ids: Vec<CardId> = ids.iter().map(|id| CardId(*id)).collect();
+        Reading::says("Out ").cards(&cards, &ids).text().to_string()
+    };
+    assert_eq!(of(&[2, 1, 2]), "Out 2 Made-up Loom, 1 Made-up Lantern");
+    assert_eq!(of(&[]), "Out nothing");
+    assert_eq!(of(&[9]), "Out 1 of a card the app does not know (9)");
 }

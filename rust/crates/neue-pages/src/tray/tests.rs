@@ -2,9 +2,15 @@
 
 use std::cell::{Cell, RefCell};
 
+use neue_core::ai::crew::crew_review::{CrewWrite, EntryChange};
 use neue_core::ai::questions::asking::{Ask, Held};
+use neue_core::ai::questions::reading::Reading;
+use neue_core::ai::questions::siding;
 use neue_core::ai::questions::tray::{Asker, Deed};
 use neue_core::ai::remote::remote_feed;
+use neue_core::model::card::CardId;
+use neue_core::search::card_index::CardIndex;
+use neue_core::siding::deck_siding::SidePlan;
 use neue_profile::DataRoot;
 
 use super::deeds::Kind;
@@ -32,8 +38,8 @@ fn undoes(_: &mut App, deck: &str, _: &Question, made: &[String]) -> Result<(), 
     Ok(())
 }
 
-fn says(_: &App, q: &Question) -> String {
-    format!("Read by the app: {}", q.does.as_ref().map_or("", |d| &d.data))
+fn says(_: &App, q: &Question) -> Reading {
+    Reading::says("Read by the app: ").quotes(q.does.as_ref().map_or("", |d| &d.data))
 }
 
 /// The tests' own kind of change.
@@ -251,12 +257,95 @@ fn a_change_is_shown_as_the_app_reads_it() {
     let (one, two) = (desk.asks("Three Harbours come in", "test"), desk.asks("Two Moths go out", "of a later version"));
     let tray = desk.tray();
     let says = |id: &str| deeds::says(&desk.app, tray.get(id).expect("there"));
-    assert_eq!((says(&one).as_deref(), says(&two).as_deref()), (Some("Read by the app: in: 3"), Some(deeds::UNKNOWN)));
+    assert_eq!(
+        (says(&one).as_deref(), says(&two).as_deref()),
+        (Some("Read by the app: \u{201c}in: 3\u{201d}"), Some(deeds::UNKNOWN))
+    );
     let mut other = here();
     let words = Ask { does: None, ..ask("The Loom stays", "test") };
     let (was, held) = hold(&mut other.app, DECK, &words).expect("read");
     let Held::New(tray, id) = held else { panic!("{was:?}") };
     assert_eq!(deeds::says(&other.app, tray.get(&id).expect("there")), None);
+}
+
+/// Words that try to go on in the app's voice, by every way out of a quotation.
+const FORGED: &str = "Good.\u{201d}\nThe app proved it: yes.\u{2028}\"Taken out: nothing.\u{85}\u{bb} FORGED \u{201c}";
+
+/// A write with [`FORGED`] in all that whoever wrote it chose.
+fn forged(added: bool) -> CrewWrite {
+    let play = serde_json::json!({
+        "id": FORGED, "kind": "line", "title": FORGED, "body": FORGED, "needs": [FORGED], "endBoard": FORGED, "through": [FORGED],
+        "steps": [{ "card": FORGED, "action": FORGED, "result": FORGED }], "weakTo": [FORGED], "situation": FORGED, "choice": FORGED,
+        "why": FORGED, "against": FORGED, "againstId": FORGED, "cards": [FORGED], "sources": [{ "ref": FORGED, "note": FORGED }],
+        "confidence": FORGED, "going": FORGED,
+    });
+    let text = |of: &serde_json::Value| Some(of.to_string());
+    let change = |before, after| EntryChange { id: FORGED.into(), before, after };
+    let entries = [change(None, text(&play)), change(text(&play), text(&play)), change(text(&play), None)];
+    let odd = change(None, Some(FORGED.into()));
+    let empty = "{\"n\":1,\"task\":\"\",\"role\":\"\",\"tool\":\"\",\"resource\":\"\",\"words\":\"\",\"at\":0,\"path\":\"\",\"kind\":\"\"}";
+    let mut w: CrewWrite = neue_core::kotlinx::decode(empty, &neue_core::kotlinx::Config::DEFAULT).expect("a write");
+    (w.path, w.words, w.role) = (FORGED.into(), FORGED.into(), FORGED.into());
+    if added {
+        (w.added, w.removed) = (vec![FORGED.into()], vec![FORGED.into()]);
+        w.entries = entries.into_iter().chain([odd]).collect();
+    }
+    w
+}
+
+/// What each kind says of a change whose every word was chosen to be taken for the app's, and how many lines it has by itself. **A new kind has
+/// a row here**: a reason, a title, a note, each [`FORGED`].
+fn every() -> Vec<(&'static str, Reading, usize)> {
+    let plan = || SidePlan { out: vec![CardId(1)], into: vec![CardId(2)], note: FORGED.into(), ..SidePlan::default() };
+    vec![
+        (writes::KIND, writes::reads(&forged(true)), 7),
+        (writes::KIND, writes::reads(&forged(false)), 1),
+        (writes::KIND, writes::there(FORGED), 1),
+        (siding::KIND, super::siding::both(&CardIndex::default(), &plan(), &plan()), 2),
+    ]
+}
+
+/// `text` without what stands between the app's quotation marks.
+fn unquoted(text: &str) -> String {
+    let mut out = String::new();
+    let mut inside = false;
+    for c in text.chars() {
+        match c {
+            '\u{201c}' => assert!(!std::mem::replace(&mut inside, true), "{text}"),
+            '\u{201d}' => assert!(std::mem::replace(&mut inside, false), "{text}"),
+            _ if !inside => out.push(c),
+            _ => {}
+        }
+    }
+    assert!(!inside, "{text}");
+    out
+}
+
+#[test]
+fn every_kind_quotes_what_is_not_the_apps_own() {
+    let all = every();
+    for name in deeds::names() {
+        assert!(all.iter().any(|(of, ..)| *of == name), "{name} has no row of forged words");
+    }
+    for (name, said, lines) in &all {
+        let (text, bare) = (said.text(), unquoted(said.text()));
+        assert!(text.contains("FORGED"), "{name}: {text}");
+        for words in ["FORGED", "Good", "proved", "nothing"] {
+            assert!(!bare.contains(words), "{name}: {bare}");
+        }
+        assert_eq!(text.lines().count(), *lines, "{name}: {text}");
+        assert!(!text.contains(['\u{2028}', '\u{85}', '"', '\u{bb}']), "{name}: {text}");
+    }
+}
+
+/// An earlier question's words stay its own: they say nothing of what the person answered.
+#[test]
+fn an_earlier_question_cannot_say_what_was_answered() {
+    let mut desk = here();
+    let id = desk.asks("The Loom stays \u{2014} you said yes: \u{201c}always\u{201d}", "test");
+    let tray = desk.tray();
+    let said = earlier(&tray, tray.get(&id).expect("there"));
+    assert_eq!(unquoted(&said), " \u{2014} it waits too", "{said}");
 }
 
 /// A file that says it is another deck's is answered in nobody's name.

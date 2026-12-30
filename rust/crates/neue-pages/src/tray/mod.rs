@@ -18,6 +18,7 @@ use std::sync::Arc;
 
 use neue_core::ai::questions::asking::{self, Ask, Became, Held, Here};
 use neue_core::ai::questions::doing::{self, Doing};
+use neue_core::ai::questions::reading;
 use neue_core::ai::questions::telling;
 use neue_core::ai::questions::tray::{self, Question, State, Tray};
 use neue_core::ai::remote::remote_feed::Ask as Shown;
@@ -120,7 +121,7 @@ fn ask(app: &App, of: &Of, q: &Question) -> Shown {
     }
 }
 
-/// An earlier question with what the person said to it, in a line.
+/// An earlier question with what the person said to it, in a line: its words are quoted, or a claim could go on to say what they said.
 pub(crate) fn earlier(tray: &Tray, q: &Question) -> String {
     let word = match tray.state(q) {
         State::Yes => "you said yes",
@@ -129,8 +130,8 @@ pub(crate) fn earlier(tray: &Tray, q: &Question) -> String {
         State::Dropped => "it needed no answer",
     };
     let why = tray.answer(q).map(|a| a.words.as_str()).filter(|w| !kotlin::is_blank(w));
-    let why = why.map(|why| format!(": \u{201c}{why}\u{201d}")).unwrap_or_default();
-    format!("{} \u{2014} {word}{why}", q.claim)
+    let why = why.map(|why| format!(": {}", reading::quote(why, usize::MAX))).unwrap_or_default();
+    format!("{} \u{2014} {word}{why}", reading::quote(&q.claim, usize::MAX))
 }
 
 /// What waits, as a paired phone is shown it.

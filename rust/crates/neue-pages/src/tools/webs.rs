@@ -115,7 +115,7 @@ fn named(cards: &CardIndex, counts: &[(CardId, usize)]) -> String {
 }
 
 /// `names(ids).ifEmpty { "nothing" }`.
-pub(crate) fn names(cards: &CardIndex, ids: &[CardId]) -> String {
+fn names(cards: &CardIndex, ids: &[CardId]) -> String {
     if ids.is_empty() { "nothing".into() } else { named(cards, &counted(ids)) }
 }
 
