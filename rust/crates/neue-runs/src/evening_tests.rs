@@ -40,7 +40,7 @@ use neue_kit::fonts::Fonts;
 use neue_operator::desk::CrewRuns;
 use neue_pages::ai::crews::{self, Engine, Wish};
 use neue_pages::ai::setup::secret_name;
-use neue_pages::ai::{AiState, hands};
+use neue_pages::ai::{AiState, apart, hands};
 use neue_pages::desk::{Button, Input};
 use neue_pages::library;
 use neue_pages::tools::Host as Tools;
@@ -1032,21 +1032,18 @@ fn a_provider_at_its_limit_is_waited_for_at_night() {
         );
         assert!(app.runs.crews().waits(&id).is_none());
     }
-    // Another conversation opened meanwhile does not end it: it is cued once its own is in the panel again.
+    // Another conversation opened meanwhile neither ends it nor holds it up: it is cued beside that one.
     let (_home, _models, mut app, id) = begun(OVERNIGHT, &BUSY, Duration::from_millis(40));
     app.until("its wait", |app| app.runs.crews().waits(&id));
     hands::new_chat(&mut app.host.app);
-    let later = Instant::now() + Duration::from_millis(2_500);
-    while Instant::now() < later {
-        app.host.dispatch(Input::Tick);
-        thread::sleep(Duration::from_millis(5));
-    }
-    assert!(app.runs.crews().budgeted(&id).is_some() && app.runs.crews().waits(&id).is_some(), "it waits on");
-    hands::open_kept(&mut app.host.app, &id);
-    app.until("its wait is over", |app| app.runs.crews().waits(&id).is_none().then_some(()));
-    // Read again before its cue is written, it is not told that the app closed (B1412).
+    app.until("the run over", |app| {
+        let logs = app.crew_logs(&id);
+        (!apart::is(&app.host.app, &id) && logs.iter().any(|crew| crew.over)).then_some(())
+    });
+    assert!(app.ai(|ai| ai.session().is_none()), "the person's own panel is as they left it");
+    // Read again where it is over, it is not told that the app closed (B1412).
     app.runs.crews().restore(&id);
-    let talk = over(&mut app, &id);
+    let talk = app.kept().into_iter().find(|talk| talk.id == id).expect("kept");
     assert_eq!(
         (cues(&talk), talk.turns.last().map(ChatTurn::text)),
         (vec![crew_carry_on::waited()], Some("There are three.".into()))

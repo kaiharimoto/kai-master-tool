@@ -31,7 +31,7 @@ use neue_core::ai::crew::crew_fold::CrewSnapshot;
 use neue_core::ai::crew::crew_form::Fields;
 use neue_core::ai::crew::crew_history::CrewHistory;
 use neue_core::ai::crew::crew_review::{BOOK, CrewWrite};
-use neue_core::ai::crew::run_profile::RunProfile;
+use neue_core::ai::crew::run_profile::{NONE, RunProfile};
 use neue_core::ai::crew::schedules::{self, Schedule};
 use neue_core::ai::playbook::playbook::Playbook;
 use neue_core::ai::swarm::keep::keep_journal::JournalOutcome;
@@ -40,6 +40,7 @@ use neue_core::kotlinx;
 use neue_core::stored::generated::{AiConnection, AiPrefs};
 use neue_net::live::Stop;
 use neue_pages::ai::AiState;
+use neue_pages::ai::apart;
 use neue_pages::ai::crews::{self as page, Beat, Campaigns, Routed, Row, Wish, Wishes};
 use neue_pages::ai::hands;
 use neue_pages::playbooks;
@@ -94,6 +95,11 @@ impl Window {
     /// The way to the window's tools.
     pub fn calls(&self) -> Calls {
         self.calls.clone()
+    }
+
+    /// `conversation` as it goes on beside the panel, with its plan; none where it does not.
+    fn beside(&self, conversation: &str) -> Option<(page::Panel, Vec<String>)> {
+        self.wishes.seen().aside.into_iter().find(|(panel, _)| panel.conversation == conversation)
     }
 
     /// What a wish comes to; none when the window closed.
@@ -153,14 +159,23 @@ impl App for Window {
         match self.wishes.seen().panel.filter(|panel| panel.conversation == conversation) {
             Some(panel) if panel.working => Panel::Working,
             Some(_) => Panel::Idle,
-            None => Panel::Elsewhere,
+            None => match self.beside(conversation) {
+                Some((panel, _)) if panel.working => Panel::Working,
+                Some(_) => Panel::Idle,
+                None => Panel::Elsewhere,
+            },
         }
     }
 
     fn plan(&self, conversation: &str) -> Vec<String> {
         let seen = self.wishes.seen();
         let there = seen.panel.is_some_and(|panel| panel.conversation == conversation);
-        if there { seen.plan } else { Vec::new() }
+        if there { seen.plan } else { self.beside(conversation).map(|(_, plan)| plan).unwrap_or_default() }
+    }
+
+    fn takes_up(&self, conversation: &str) -> bool {
+        let id = conversation.to_string();
+        self.wishes.does(move |app| apart::takes_up(app, &id)).unwrap_or(false)
     }
 
     fn cue(&self, conversation: &str, words: &str) -> bool {
@@ -500,6 +515,12 @@ impl page::Engine for Runs {
 
     fn profiled(&self, conversation: &str) -> bool {
         self.crews.profile_of(conversation).is_some()
+    }
+
+    fn outlives(&self, conversation: &str) -> bool {
+        // A lesson's own crew has no budget, and its answer is the lesson.
+        let budget = |profile: RunProfile| profile.budget.kind != NONE;
+        self.crews.budgeted(conversation).is_some() && self.crews.profile_of(conversation).is_some_and(budget)
     }
 
     fn working(&self) -> Vec<(String, usize)> {

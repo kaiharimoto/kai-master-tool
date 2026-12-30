@@ -29,6 +29,7 @@ use neue_profile::{DataRoot, halves};
 use self::brain::Brain;
 use self::read::File;
 use super::answer::{CARD, Sheet};
+use super::apart;
 use super::cards::Names;
 use super::lazy::Lazy;
 use super::review;
@@ -806,6 +807,7 @@ impl Dialog for Forgetting {
 /// synced list, and every file of its memory, its skills and its conversations is deleted. How many would not go.
 fn forget_everything(app: &mut App) -> usize {
     app.with(|ai: &mut AiState, _| ai.forgets());
+    apart::forgets(app);
     // A study going, or waiting for a login, stops for good: it would write the forgotten guide again.
     let unsaid = app.with(|studies: &mut study::Studies, _| studies.let_go(true));
     // Every crew stopped and let go of before the folders are emptied: none writes itself down again.
