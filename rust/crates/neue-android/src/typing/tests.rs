@@ -390,3 +390,18 @@ fn what_the_input_method_cannot_hold_is_not_taken_from_the_field() {
     let old = Said { telling: 7, ..said(held("x", 1)) };
     assert_eq!(typing.hears(&old, &0, &stands), Became::Gone, "an activity's before this one");
 }
+
+/// The window has nothing to draw on for a moment, as the app is left and come back to: what the input method says then is written nowhere.
+/// The letter after it is.
+#[test]
+fn what_is_said_while_nobody_can_write_it_costs_no_letter_after_it() {
+    let nothing = held("", 0);
+    let mut typing = Typing::after(0);
+    let telling = typing.tells(&0, &nothing);
+    let said = |held: Held| Said { telling, held, composing: None, after: 0 };
+    typing.passes(&said(nothing.clone()));
+    assert_eq!(typing.hears(&said(held("h", 1)), &0, &nothing), Became::Written(held("h", 1), None));
+    // One of the person's that was written nowhere is not left on one side alone: the input method is told anew.
+    typing.passes(&said(held("ht", 2)));
+    assert!(typing.owes(&0, &held("h", 1)));
+}

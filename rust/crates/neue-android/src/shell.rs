@@ -1309,10 +1309,10 @@ impl Shell {
     /// What the input method said, written in the field it is of. The log has what became of it, and how long it is; of a key's or a
     /// password's field, or of a word that may be one's, nothing.
     fn wrote(&mut self, said: &Said) {
-        if self.measure().is_none() {
+        let Some((field, stands)) = self.measure().and_then(|_| self.stands()) else {
+            self.tellings.passes(said);
             return;
-        }
-        let Some((field, stands)) = self.stands() else { return };
+        };
         let open = |of: &Named| of.0 != Keys::Secret;
         let tells = open(&field) && self.tellings.field_of(said.telling).is_some_and(open);
         let became = self.tellings.hears(said, &field, &stands);
