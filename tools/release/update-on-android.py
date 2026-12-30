@@ -15,7 +15,7 @@ script for the run, and its certificate is trusted by that one emulator. What it
   5  an update signed with another key is refused by Android, and the app opens as it was
   6  a download that ends while the person is in another app is handed over as they come back
 
-`--plant N`, of 1 to 5, makes the mistake number N is there to find, and ends well only where N fell and no other did.
+`--plant N`, of 1 to 6, makes the mistake number N is there to find, and ends well only where N fell once it was made, and nothing else did.
 """
 import argparse
 import atexit
@@ -431,7 +431,7 @@ class Emulated(day_six.Emulator):
         pressed = False
         for _ in range(40):
             words = [one for one, *_ in self.words()] if "packageinstaller" in self.on_top() else []
-            said = next((one for one in words if re.search(r"(?i)not installed|conflict|can.t be installed", one)), None)
+            said = next((one for one in words if re.search(r"(?i)conflict", one)), None)
             if said:
                 self.picture("refused-by-android")
                 return said
@@ -459,7 +459,7 @@ class Emulated(day_six.Emulator):
 class Walk:
     def __init__(self, phone, github, model, args):
         self.phone, self.github, self.model, self.args, self.plant = phone, github, model, args, args.plant
-        self.fell, self.untried, self.name = {}, 0, NAMED
+        self.fell, self.untried, self.name, self.made = {}, 0, NAMED, False
         self.new = os.urandom(3_000_000) if phone.here else self.apk(args.new)
         self.other = os.urandom(3_000_000) if phone.here else self.apk(args.other)
         self.old_version, self.new_version = "1.90.0", "1.90.1"
@@ -479,6 +479,10 @@ class Walk:
             self.fell.setdefault(number, []).append(words)
         self.note(f"- {number}: {words}" if right else f"- **{number} FELL: {words}**")
         return bool(right)
+
+    def mistake(self):
+        """The mistake is made now. What fell before it is not its doing, and a walk that fell already has found nothing."""
+        self.made = not self.fell
 
     def skip(self, number, words):
         self.untried += 1
@@ -662,6 +666,8 @@ class Walk:
         phone.picture("4-cut-off")
         self.held(4, said, f"cut off, it says \"{said[0]}\"" if said else "cut off, it says nothing")
         self.held(4, not phone.handed(5) and self.apks() == [], "nothing of it is handed over, and it has not its name yet")
+        if self.plant == 4:
+            self.mistake()
         github.stops = None
         phone.press("Download", 20, then=0.5)
         said = phone.sees("Download failed: .*thrown away.*", 60)
@@ -696,6 +702,7 @@ class Walk:
                 return
             phone.gives_leave(True)
         if self.plant == 3:
+            self.mistake()
             phone.takes_away(f"files/updates/kai-master-tool-{self.new_version}.apk")
         phone.press("Download", then=1)
         self.held(3, phone.handed(60), "given, the update goes on to Android's installer")
@@ -713,19 +720,24 @@ class Walk:
             self.asks_for_it(6)
         phone.press("Download", then=3)
         phone.home()
-        phone.wait(3)
+        # Android lets an app open a page for some seconds after it was left: it comes once they are over.
+        phone.wait(3 if phone.here else 15)
         github.holds.set()
         came = self.fetched()
-        # Android lets an app open a page for some seconds after it was left.
-        phone.wait(1 if phone.here else 12)
+        phone.wait(1 if phone.here else 4)
+        if self.plant == 6:
+            self.mistake()
+            phone.ended()
         phone.front()
         self.held(6, came and phone.handed(30), "it came while the app was out of sight, and is handed over as the person comes back")
         phone.picture("6-back")
         if phone.here:
             return self.skip(5, "whose key it is signed with is Android's to look at")
+        if five:
+            self.mistake()
         said = phone.refuses()
         self.held(5, said and phone.version() == self.old_version, f"Android will not have it: \"{said}\"; the app is {phone.version()} as before")
-        if five:
+        if five or self.plant == 6:
             return
         phone.put_away()
         self.opens()
@@ -756,6 +768,7 @@ class Walk:
             raise Gone(f"the deck was saved before the update was pressed: {self.deck()}")
         since = self.since()
         if self.plant == 2:
+            self.mistake()
             phone.put_over(self.args.new, self.new_version)
         else:
             self.asks_for_it(1)
@@ -764,9 +777,10 @@ class Walk:
                 return
             phone.takes_it(self.new_version)
         if self.plant == 1:
+            self.mistake()
             phone.takes_away(f"files/{GUIDE}")
         self.name = f"{NAMED} red"
-        self.held(1, phone.version() == self.new_version and self.since() == since, f"{self.old_version} is now {phone.version()}, put over it and not in its place")
+        self.held(1, phone.version() == self.new_version and self.since() == since and (phone.here or since), f"{self.old_version} is now {phone.version()}, put over it and not in its place")
         self.opens()
         phone.picture("1-opened")
         phone.wait(2)
@@ -806,7 +820,7 @@ class Walk:
 
     def goes(self):
         parts = {None: (self.four, self.three_six_five, self.one_two), 1: (self.one_two,), 2: (self.one_two,), 3: (self.three_six_five,), 4: (self.four,),
-                 5: (self.three_six_five,)}[self.plant]
+                 5: (self.three_six_five,), 6: (self.three_six_five,)}[self.plant]
         try:
             self.begins()
             for does in parts:
@@ -818,8 +832,8 @@ class Walk:
             self.phone.picture("stopped")
             self.note(self.phone.stands())
         if self.plant:
-            right = set(self.fell) == {self.plant}
-            self.note(f"\nMistake {self.plant} was made, and {'number ' + str(self.plant) + ' fell, and no other' if right else 'what fell is ' + str(sorted(map(str, self.fell)))}.")
+            right = self.made and set(self.fell) == {self.plant}
+            self.note(f"\nMistake {self.plant} was {'made' if self.made else 'to be made'}, and {'number ' + str(self.plant) + ' fell, and no other' if right else ('' if self.made else 'only after something else fell, or not at all: ') + 'what fell is ' + str(sorted(map(str, self.fell)))}.")
             return right
         self.note(f"\n{sum(map(len, self.fell.values()))} fell, {self.untried} not tried.")
         return not self.fell
@@ -831,7 +845,7 @@ def main():
     for name in ("--old", "--new", "--other", "--here"):
         p.add_argument(name)
     p.add_argument("--tablet", action="store_true", help="with --here: a tablet lying down, and not a phone")
-    p.add_argument("--plant", type=int, choices=range(1, 6))
+    p.add_argument("--plant", type=int, choices=range(1, 7))
     args = p.parse_args()
     if bool(args.here) == bool(args.old and args.new and args.other):
         p.error("--here, or --old, --new and --other")

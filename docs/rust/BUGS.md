@@ -17,7 +17,7 @@ Kotlin app and in the Rust one, most serious first. It is brought up to date wit
 
 Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 
-**In the Rust app: 55.** The row of each says the rest, and why some wait on purpose.
+**In the Rust app: 56.** The row of each says the rest, and why some wait on purpose.
 
 *Serious*
 
@@ -82,8 +82,9 @@ Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 - **B1344** (Rust alone) Opening another world lets go of what the disk is still refusing of the first one's apps
 - **B1371** (Rust alone) On a phone lying down, the window about an update has its buttons below the edge of the screen
 - **B1425** Where the journal of a sync that did not end (`sync/taken.jsonl`) is held for more than a tenth of a second as the app opens, B1285's look is not made
+- **B1430** A guide in the reader is drawn, and a screen reader is told its buttons and the titles of its chapters alone
 
-**In the Kotlin app alone, or in its tests: 80.** They go when it does: B1374, B514, B352, B963, B964, B965, B967, B969, B1104, B1105, B1106, B1111, B1118, B1120, B1121, B1122, B204, B550, B558, B574, B26, B27, B28, B610, B814, B1420, B1127, B86, B56, B77, B80, B98, B101, B155, B991, B175, B188, B191, B192, B605, B615, B642, B650, B652, B653, B662, B675, B676, B677, B690, B691, B692, B694, B716, B874, B755, B940, B861, B862, B882, B1241, B1376, B1272, B1362, B1413, B1416, B1412, B1410, B1355, B1365, B1421, B1424, B1426, B63, B64, B65, B66, B67, B90, B619.
+**In the Kotlin app alone, or in its tests: 83.** They go when it does: B1374, B514, B352, B963, B964, B965, B967, B969, B1104, B1105, B1106, B1111, B1118, B1120, B1121, B1122, B204, B550, B558, B574, B26, B27, B28, B610, B814, B1420, B1127, B86, B56, B77, B80, B98, B101, B155, B991, B175, B188, B191, B192, B605, B615, B642, B650, B652, B653, B662, B675, B676, B677, B690, B691, B692, B694, B716, B874, B755, B940, B861, B862, B882, B1241, B1376, B1272, B1362, B1413, B1416, B1412, B1410, B1355, B1365, B1421, B1424, B1426, B1427, B1428, B1429, B63, B64, B65, B66, B67, B90, B619.
 
 ## Serious
 
@@ -1016,6 +1017,10 @@ These need odd input, or are only words.
 | B1424 | A setting, a guide or what Prep holds counts as changed just now where the file of when each was first seen (`sync/seen.json`) is held in the moment it is read. Changed on two devices since they last met, the older one can then win over the newer. By reading (reviewer A). | `neue/sync/NeueSyncLocal.kt` (`SeenTimes`); Rust `neue-pages/src/sync/seen.rs` (`read`) | Open in Kotlin alone, left there. Mended in Rust: it is asked for three times, and then the sync ends and says so. Test: `what_a_sync_goes_by_held_stops_it_and_an_edit_here_is_still_told_on` |
 | B1425 | Where the journal of a sync that did not end (`sync/taken.jsonl`) is held for more than a tenth of a second as the app opens, B1285's look is not made: a deck put back before the next sync is then told from one that was to go by its sum and its time alone. By reading (reviewer A). | `neue/sync/SyncMemory.kt`; Rust `neue-pages/src/sync/memory.rs` (`began`) | Open in both. It needs three things at once: a sync cut off as something went, the file held at the next start, and the same thing put back before the next sync |
 | B1426 | On a Windows whose old code page has not every letter of the account's name (a Japanese name on an English Windows) the Kotlin app does not open: installed whole, its icon there, not a line in its log, and 40 seconds later nothing of it runs, with no message on the screen. The Rust app opens there and is used through its window. Seen on GitHub's Windows (runs 52673363700 and 52680765442); why is not proved. | the Kotlin app's launcher and Java runtime, as `jpackage` makes them | Open in Kotlin alone, left there. On a Windows set to the person's own language the letters are in its code page |
+| B1427 | On Android, the first time the app is to update itself, Android opens its own page where that has to be allowed. What to do then ("…then press Download again") was a note of six seconds under that page: whoever came back later found nothing said. Seen on the stand-in, in Kotlin by reading (release-prep/installs). | `neue/platform/Download.android.kt`; Rust `neue-pages/src/updates.rs` (`asks_leave`), `neue-android/src/asks.rs` | Open in Kotlin alone, left there. Mended in Rust: the update's dialog says it for as long as it stands. Test: `what_to_do_once_updates_are_allowed_waits_for_the_person` |
+| B1428 | An update on Android that has come while the person is in another app is never offered to be installed: Android opens no page over another app, and says nothing of it. The person has to press *Download* again. By reading (release-prep/installs). | `neue/platform/Download.android.kt`; Rust `NeueActivity.java` (`install`) | Open in Kotlin alone, left there. Mended in Rust: it is handed over as the person comes back. Test: `an_update_that_came_out_of_sight_is_handed_over_as_the_person_comes_back`, and `tools/release/update-on-android.py` (6) |
+| B1429 | A download of an update that is cut off says that GitHub closed the connection before it had answered. It had, and half of the file was here. Seen on the stand-in (release-prep/installs). | `neue/platform/` (`downloadSaid`); Rust `neue-pages/src/installers.rs` (`take`) | Open in Kotlin alone, left there, where the file is fetched from its beginning again. Mended in Rust: "the download was cut off. It goes on from there next time" |
+| B1430 | A guide in the reader is drawn, and a screen reader is told its buttons and the titles of its chapters alone: whoever listens cannot read a guide in the app. The same guide saved as a page (HTML) is ordinary text. By reading (release-prep/installs). | `neue/ai/reader/`; Rust `neue-pages/src/reader/` | Open in both. After the switch, in the Rust app |
 
 ## In tests, CI and tools
 

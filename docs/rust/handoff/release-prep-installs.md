@@ -312,7 +312,7 @@ In 1.3.7's update window the notes begin with what to do before updating and scr
   1.3.8 is green on Windows and the Intel Mac by both roads and on Apple silicon by `desk_update`; Apple silicon by the buttons got no machine (green for 1.3.6 to 1.3.7). On Windows, after an installer
   run over the open app, Neue opens with no restart, and the installer run again with Neue closed ends with 0. Linux was red by the walk's own aim beside a title bar, mended since.
 
-**30 December: the Rust app updating itself on Android** (`tools/release/update-on-android.py`; the job's lines are `release-prep-installs-walk.patch` beside this note, for `rust-update-walk.yml`).
+**30 December: the Rust app updating itself on Android** (`tools/release/update-on-android.py`; its two jobs are in `rust-update-walk.yml` since the same day, with reviewer C's four points and a sixth mistake).
 
 - Three things of the road did not hold in the app itself. Mended, each with its test:
   - a02227a5cc: what to do once Android's page for the leave was opened stood in a note for six seconds, under that page. It stands in the update's dialog now, for as long as the dialog does.
