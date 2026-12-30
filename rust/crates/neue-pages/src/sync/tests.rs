@@ -5,6 +5,7 @@
 mod fortnight;
 mod gone;
 mod lost_file;
+mod nights;
 mod open;
 mod over_the_switch;
 mod own_list;
