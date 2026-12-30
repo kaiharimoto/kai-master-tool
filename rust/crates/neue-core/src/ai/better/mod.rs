@@ -2,3 +2,4 @@
 //! Kotlin app has none of it. Nothing here asks a model, and nothing here changes anything by itself.
 
 pub mod skill_versions;
+pub mod weak;
