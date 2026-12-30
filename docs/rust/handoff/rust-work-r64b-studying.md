@@ -482,7 +482,16 @@ of `swarm.rs` and `sleep.rs`. Every place in `crews/`, `sleep/` and `swarm/` tha
 deck, the opponent, the turn, the conversation and the moment. Today `set_siding_plan` keeps nothing, so nobody can undo it and the report can only say that it ran. With that record it is
 a line like any other, with its Undo. The same holds for groups, webs and settings a crew changes.
 
-**What it wants of 127** (`taking::Records::aims`, `report::Aim`; none until then, and the page says that no goal is kept). Its stored form
+**Critic A's first reading** (30 December: four musts, four shoulds; all are mended, and each is a test named for it)
+- What a crew wrote and does not read is "not known" in every deck it may be of: those its scope names, one it was told for before, or all where neither says.
+- A crew's write taken back after it was told has no new number: `Mark::told` keeps those that could still be, and the next report tells it. On a page `taking::now` says how
+  a change, a Keep, a draft, a question and a proposal stand by this device's own records, so the page is right at once after Undo or Keep is pressed on it.
+- What was taken back is taken out before anything is laid together, and a row keeps every record that had a part in it (`Row::also`).
+- Ai's open proposals wait for the person, and so do an agent that asks and a budget to decide on; with none it says what it looked at: "No question, proposal, draft or change waits for you."
+- A run's reason is held to the app's own when a file is read. An answer that comes by a sync later than it was given is told, once (`Reach::settled`). While nothing in the app
+  keeps a goal the page says nothing of one. What no record keeps is said by what it is: "siding plans, 2 times".
+
+**What it wants of 127** (`taking::Records::aims`, `report::Aim`; none until then, and the page says nothing of goals). Its stored form
 has reviewer B's yes at `3331fb28a0` on hunt/ai's branch, and is read for this once critic A has said yes to the form here.
 - for a deck at a moment: each goal's id and the person's words; how much proves it done, of how much, counted by code; what of that was there at the last report;
 - why one was dropped, in words that say whose they are, with the record behind it; which one is next;
