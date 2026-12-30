@@ -552,7 +552,9 @@ impl YourDesk {
         }
         // Worked out here from what is shown: never the desk's word for it.
         if let Some(print) = telling::print_ask(a).filter(|_| !a.too_long) {
-            parts.extend(dialog::question(pen.kit, name, a));
+            let gap = pen.kit.px((tokens().grid.unit * 2) as f32);
+            let all = Node::column(gap, Bias::START, dialog::question(pen.kit, name, a));
+            parts.push(all.outside(vec![Modifier::FillMaxWidth, Modifier::Padding(0, 0, 0, gap)]));
             parts.push(pen.field(WHY, dialog::REASON, &self.why, "In your own words"));
             // Neither is the one to press: the app leans neither way.
             does.push(pen.does(&format!("desk:ask-no:{print}"), "No"));
