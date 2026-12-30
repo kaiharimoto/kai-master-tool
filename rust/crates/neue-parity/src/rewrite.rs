@@ -210,7 +210,7 @@ pub fn rewrite(
         let mut lines: Vec<String> = words.split('\n').map(str::to_string).collect();
         for case in lane.cases.iter().filter(|case| changed.contains(&case.name)) {
             let head = format!("{{\"name\":{},", text(&Value::String(case.name.clone()))?);
-            let at = lines.iter().position(|line| line.starts_with(&head));
+            let at = lines.iter().position(|line| begins(line, &case.name));
             let place = at.map(|at| &mut lines[at]).ok_or_else(|| FixtureError::LaneHeader {
                 lane: name.to_string(),
                 what: format!("the case {:?} does not begin a line of its own with its name", case.name),
@@ -231,6 +231,12 @@ pub fn rewrite(
         fs::write(&at, new).map_err(io)?;
     }
     Ok(Written { cases: changed, kinds: commonest(counts) })
+}
+
+/// Whether a line is the case called `name`: by what its name says and not by its bytes, for Kotlin wrote "\u{b7}" as `\u00b7`.
+fn begins(line: &str, name: &str) -> bool {
+    let first = |rest: &str| serde_json::Deserializer::from_str(rest).into_iter::<String>().next()?.ok();
+    line.strip_prefix("{\"name\":").and_then(first).is_some_and(|it| it == name)
 }
 
 #[cfg(test)]
@@ -286,6 +292,25 @@ mod tests {
         let differ = words.keep(dir, "base45", &after).expect("kept");
         assert_eq!((differ.sums, differ.differ), (0, told.cases.len()), "what differs is not the kept words");
         assert_eq!(rewrite(dir, "base45", &after, &words).expect("written").kinds, told.kinds);
+    }
+
+    /// Seventeen lanes have names Kotlin wrote with an escape, and none of those cases could be written again.
+    #[test]
+    fn a_case_whose_name_was_written_with_an_escape_is_written_again() {
+        assert!(begins(r#"{"name":"decks \u00b7 1","input":1}"#, "decks \u{b7} 1"));
+        assert!(begins("{\"name\":\"decks \u{b7} 1\",\"input\":1}", "decks \u{b7} 1"));
+        assert!(!begins(r#"{"name":"decks \u00b7 10","input":1}"#, "decks \u{b7} 1"));
+        assert!(!begins(r#"{"lane":"decks"}"#, "decks"));
+        let scratch = tempfile::tempdir().expect("a folder");
+        let dir = scratch.path();
+        for file in ["ai-words.json", MANIFEST] {
+            fs::copy(committed_dir().join(file), dir.join(file)).expect("copied");
+        }
+        let lane = load_lane(dir, &read_manifest(dir).expect("a manifest"), "ai-words").expect("a lane");
+        let of = lane.cases.iter().position(|c| c.name.contains('\u{b7}')).expect("one written so");
+        let (name, answers) = otherwise(dir, "ai-words", of);
+        assert_eq!(rewrite(dir, "ai-words", &answers, &none()).expect("written").cases, [name]);
+        assert!(rewrite(dir, "ai-words", &answers, &none()).expect("read again").cases.is_empty());
     }
 
     /// A panic is told beside the rest: one that got out took the lane's whole report with it, and a planted mistake looked missed.
