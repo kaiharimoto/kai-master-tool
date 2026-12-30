@@ -850,7 +850,24 @@ rotate() {
   more rotate
   cexpect "$n" NeueScreen "asked for: $1 " 10 "More's Rotate asks for $1"
 }
-turned() { if wait_form "$1" 15; then pass "$2: laid out as $1"; else fail "$2: laid out as $(form_now), not $1"; fi; }
+turned() {
+  if wait_form "$1" 15; then pass "$2: laid out as $1"; else fail "$2: laid out as $(form_now), not $1"; fi
+  turned_whole
+}
+# Android lays its picture of the old screen over the page as it turns, and drops a tap that meets it ("Dropping untrusted touch
+# event"); the page is laid out anew before that is gone.
+turned_whole() {
+  local end=$((SECONDS + 15))
+  while [ "$SECONDS" -lt "$end" ]; do
+    if [ "$(adb shell dumpsys SurfaceFlinger --list 2>/dev/null | grep -c RotationLayer)" = 0 ]; then
+      # What takes the taps hears of it a moment later.
+      sleep 0.5
+      return
+    fi
+    sleep 0.3
+  done
+  note "- after 15 s Android's picture of the turned screen is still there"
+}
 deck_now=$(total)
 if [ "$form" = tablet ]; then
   cexpect 0 NeueScreen 'the screen may turn: landscape' 5 "a tablet lies down by itself"
