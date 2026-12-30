@@ -6,11 +6,13 @@ use neue_core::ai::compaction;
 use neue_core::ai::lint::claim::{self, Claim};
 use neue_core::ai::lint::rule;
 use neue_core::ai::memory::ai_memory::{self, MemoryDoc, MemoryKind};
+use neue_core::ai::questions::siding;
 use neue_core::ai::siding_judge;
 use neue_core::ai::tool_spec;
 use neue_core::json::{Element, Object};
 use neue_core::kotlin;
 use neue_core::model::card::CardId;
+use neue_core::model::card_identity;
 use neue_core::search::card_index::CardIndex;
 use neue_core::siding::deck_siding::{DeckSiding, Matchup, SidePlan, Turn};
 use neue_core::siding::side_chooser;
@@ -27,6 +29,7 @@ use crate::lint;
 use crate::pages;
 use crate::prep;
 use crate::shell::{App, PageId};
+use crate::tray::{self, siding::Wanted};
 use crate::webs::{self, Webs};
 
 /// The tools for webs and siding.
@@ -113,7 +116,7 @@ fn named(cards: &CardIndex, counts: &[(CardId, usize)]) -> String {
 }
 
 /// `names(ids).ifEmpty { "nothing" }`.
-fn names(cards: &CardIndex, ids: &[CardId]) -> String {
+pub(crate) fn names(cards: &CardIndex, ids: &[CardId]) -> String {
     if ids.is_empty() { "nothing".into() } else { named(cards, &counted(ids)) }
 }
 
@@ -550,6 +553,22 @@ fn set_plan(at: &mut Desk<'_>, i: &Object) -> Said {
     rules.keep(app, "siding", &lint::call(caller, id, "set_siding_plan", i))?;
     if !refused.is_empty() {
         return Ok(Answer::fail(format!("Not saved, and the plan that was there stays: {}", refused.join(" "))));
+    }
+    // One that stands is the person's to change, whoever made it: they are shown both, and nothing is written meanwhile.
+    if let Some(there) = existing.as_ref().filter(|m| !m.plan(turn).is_empty()) {
+        let print = super::print(&app.builder.cards, &deck);
+        let canonical = |id: CardId| card_identity::canonical(id, |id| app.builder.cards.by_id(id));
+        let going = turn.words();
+        if siding::same(there.plan(turn), &plan, &canonical) {
+            let said = format!("That plan stands already against {name}, {going}: nothing is changed.");
+            return Ok(Answer::ok(said, format!("The siding vs {name} stands already")));
+        }
+        let (by, outside) = (super::questions::asker(at), caller.outside.clone());
+        let wanted = Wanted { deck: id, print, matchup: there, turn, next: &plan, by, outside };
+        return Ok(match tray::siding::asks(at.app, &wanted) {
+            Ok(said) => Answer::ok(said, format!("Asks you before it changes the siding vs {name}, {going}")),
+            Err(why) => Answer::fail(why),
+        });
     }
     let cards = &app.builder.cards;
     let (out, into) = (names(cards, &plan.out), names(cards, &plan.into));

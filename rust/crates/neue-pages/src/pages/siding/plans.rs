@@ -9,7 +9,7 @@ use neue_kit::layout::{Bias, Constraints, INFINITY, Modifier, Node, kotlin_round
 use neue_kit::press::Press;
 use skia_safe::textlayout::TextAlign;
 
-use super::{AGAIN, IN, OUT, Sheet, TURN, WHY, holds};
+use super::{AGAIN, ASKED, IN, OUT, Sheet, TURN, WHY, holds};
 use crate::builder::CARD_RATIO;
 use crate::cursor;
 use crate::faces::{self, Shown, Slot};
@@ -52,6 +52,11 @@ pub(super) fn turn(sheet: &Sheet<'_>, turn: Turn, width: i32) -> Node {
     if sheet.model.is_ais(turn) {
         let again = kit.action("Never again", ActionStyle::default()).pressing(Press::new(format!("{AGAIN}{at}")));
         let row = vec![kit.label(&format!("{} chose this", sheet.app.assistant()), true), again];
+        parts.push(Node::row(kit.px(8.0), Bias::CENTER, row));
+    }
+    if sheet.model.asked(turn).is_some() {
+        let show = kit.action("See both", ActionStyle::default()).pressing(Press::new(format!("{ASKED}{at}")));
+        let row = vec![kit.label(&format!("{} asks to change this", sheet.app.assistant()), true), show];
         parts.push(Node::row(kit.px(8.0), Bias::CENTER, row));
     }
     parts.extend(sheet.effect(turn, &plan).map(|words| {

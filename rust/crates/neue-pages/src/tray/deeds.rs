@@ -34,15 +34,18 @@ pub(crate) struct Kind {
 }
 
 /// Every kind this version knows.
-const KINDS: &[Kind] = &[Kind {
-    name: writes::KIND,
-    says: writes::shows,
-    does: writes::does,
-    undoes: writes::undoes,
-    refuses: Some(writes::refuses),
-    elsewhere: writes::elsewhere,
-    lasting: true,
-}];
+const KINDS: &[Kind] = &[
+    Kind {
+        name: writes::KIND,
+        says: writes::shows,
+        does: writes::does,
+        undoes: writes::undoes,
+        refuses: Some(writes::refuses),
+        elsewhere: writes::elsewhere,
+        lasting: true,
+    },
+    super::siding::ROW,
+];
 
 /// Their names, for the test that holds every row.
 #[cfg(test)]

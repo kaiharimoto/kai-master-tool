@@ -9,6 +9,7 @@
 
 pub(crate) mod deeds;
 pub(crate) mod dialog;
+pub(crate) mod siding;
 #[cfg(test)]
 mod tests;
 pub(crate) mod writes;

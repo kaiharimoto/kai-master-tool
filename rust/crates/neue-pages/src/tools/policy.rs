@@ -224,6 +224,10 @@ impl Host {
                 if name == question_tools::HOLD {
                     self.question_of(app, j);
                 }
+                // What it would change is asked of the person first, where a plan stands.
+                if name == question_tools::HOLD || name == "set_siding_plan" {
+                    j.caller.outside = self.told_by(app, j);
+                }
                 j.runs = true;
                 Next::Step(self.dispatched(app, j))
             }
@@ -516,7 +520,7 @@ impl Host {
         }
     }
 
-    /// Which deck a held question is about and what whoever asks read outside: the run's to say, whatever the model did.
+    /// Which deck a held question is about: the run's to say, whatever the model did.
     fn question_of(&self, app: &App, j: &mut Judged) {
         let filled = |deck: &str| Some(deck.to_string()).filter(|deck| !kotlin::is_blank(deck));
         let crew = j
@@ -533,9 +537,12 @@ impl Host {
             .or_else(|| self.crews.profile_of(&crew?).and_then(|profile| profile.one_deck()))
             .or_else(|| self.claim_deck(app, question_tools::HOLD));
         j.input.put("deck_id", Element::string(deck.unwrap_or_default()));
-        // A study reads a course and nothing else.
-        let course = study.map(|study| vec![format!("the course {}", study.course)]);
-        j.caller.outside = course.or_else(|| self.outside_of(app, j)).unwrap_or_default();
+    }
+
+    /// What whoever asks a question read outside the app, for the person to be told beside it. A study reads a course and nothing else.
+    fn told_by(&self, app: &App, j: &Judged) -> Vec<String> {
+        let course = j.caller.study.as_ref().map(|study| vec![format!("the course {}", study.course)]);
+        course.or_else(|| self.outside_of(app, j)).unwrap_or_default()
     }
 
     /// `ReadOutside`: what a task that read outside changes in a world marks it, and what every world shares is not its to write. Any

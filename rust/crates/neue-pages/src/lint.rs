@@ -177,6 +177,11 @@ impl Deck {
         let _ = self.keep(app, "", "");
     }
 
+    /// Whether the plan that stands at `place` is as Ai saved it.
+    pub(crate) fn is_ais(&self, place: &str, plan: &Move) -> bool {
+        self.own.is_ais(place, plan)
+    }
+
     /// The rules as whoever writes for the deck is told them.
     pub(crate) fn brief(&self, app: &App) -> String {
         let of = |rules: &Rules| standing::brief(rules, &self.held, &app.builder.cards, TOLD);
