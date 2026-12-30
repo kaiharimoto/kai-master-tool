@@ -222,10 +222,12 @@ impl Duel {
 
     /// Whether the page's own rows stand over the card read beside the table: at a table for two on a phone lying down, where the
     /// height is all the cards have and those rows took a third of it. Not Kotlin's (`docs/usability/phone.md`). Larger letters
-    /// have no room there, and a phone with no room for the card's column keeps its rows across.
+    /// have no room there, and a phone with no room for the card's column keeps its rows across; so does a table with a question in
+    /// that column, whose cards to choose from they pushed out of sight.
     fn beside(&self, kit: &Kit, app: &App, duels: &Duels, room: Room) -> bool {
         let two = duels.replay.is_none() && !duels.spectating() && duels.state().is_some_and(|s| !s.solo);
-        if app.builder.form != (Form::Phone { tall: false }) || !two || kit.text_scale > 1.0 {
+        let asked = shortcut_window::beside_the_table(app, duels);
+        if app.builder.form != (Form::Phone { tall: false }) || !two || kit.text_scale > 1.0 || asked {
             return false;
         }
         let d = kit.density;
