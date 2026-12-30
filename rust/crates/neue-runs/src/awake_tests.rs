@@ -54,6 +54,7 @@ fn it_is_held_while_a_swarm_works_and_let_go_of_after() {
         awake.watches(move || works.load(Ordering::SeqCst), |why| panic!("{why}"));
     };
     watches();
+    until("nobody watches", || !awake.watched.load(Ordering::SeqCst));
     assert_eq!(asked.held.load(Ordering::SeqCst), 0, "it was not chosen");
     awake.choose(true).expect("kept");
     // However often it is asked, one watches.
