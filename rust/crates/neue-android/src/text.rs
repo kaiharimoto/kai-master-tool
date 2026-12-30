@@ -124,6 +124,11 @@ mod tests {
             (Some(held("neue", 0, 0)), Some(held("neue", 4, 4)))
         );
         assert_eq!(key(&held("neue", 2, 2), "enter"), None);
+        assert_eq!(
+            after_key(&held("neue", 2, 2), Some("enter"), Some('\n')),
+            Some(held("ne\nue", 3, 3)),
+            "the notes' new line"
+        );
     }
 
     /// Four letters typed at once; the input method says the second, begun anew after it, when the fourth stands.

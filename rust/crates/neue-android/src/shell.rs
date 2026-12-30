@@ -1197,12 +1197,7 @@ impl Shell {
         let (ctrl, shift, alt) = keys::modifiers(meta);
         let types = types.filter(|_| !ctrl);
         if self.host.companion.as_ref().is_some_and(|open| open.field.is_some()) && !ctrl && name != Some("escape") {
-            // Enter ends the field, as the soft keyboard's own does.
-            if name == Some("enter") {
-                self.let_go_of_keys();
-            } else {
-                self.companion_key(name, types);
-            }
+            self.companion_key(name, types);
             return;
         }
         // Never what a key or a password is, which each of its letters would tell.
@@ -1258,8 +1253,14 @@ impl Shell {
 
     /// The companion's field takes its words whole, as the input method says them.
     fn companion_key(&mut self, name: Option<&str>, types: Option<char>) {
-        let Some((_, text, caret)) = self.keys() else { return };
+        let Some((keys, text, caret)) = self.keys() else { return };
         let held = (text.to_string(), caret);
+        // Enter is a new line in the notes, and ends any other field, as the soft keyboard's own does.
+        let types = match name {
+            Some("enter") if keys == Keys::Companion(Field::Notes) => Some('\n'),
+            Some("enter") => return self.let_go_of_keys(),
+            _ => types,
+        };
         if let Some((text, (_, caret))) = text::after_key(&held, name, types) {
             self.host.companion_typed(&text, caret, None);
         }
