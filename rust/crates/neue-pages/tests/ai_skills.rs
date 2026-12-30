@@ -274,18 +274,22 @@ fn whoever_changed_it_is_written_down() {
     assert_eq!(by, if said.is_error { vec!["claude", "ai"] } else { vec!["crew", "claude", "ai"] }, "{}", said.content);
 }
 
-/// Where what it said cannot be kept, it is not written over.
+/// Where what it said cannot be kept, it is not written over: neither where what is kept of it cannot be read, nor where one more cannot be
+/// written.
 #[test]
 fn a_skill_whose_text_cannot_be_kept_is_not_changed() {
-    let mut w = window();
-    put(&w, FOLDING, "Fold once.\n");
-    // A file where the folder is to be.
-    put(&w, "better/skills", "in the way");
-    let said = asked(&mut w, r#"{"action":"patch","name":"pond-folding","old_text":"once","new_text":"twice"}"#);
-    assert!(said.is_error && said.content.contains("could not be kept, so it was not changed"), "{}", said.content);
-    let gone = asked(&mut w, r#"{"action":"delete","name":"pond-folding"}"#);
-    assert!(gone.is_error, "{}", gone.content);
-    assert_eq!(get(&w, FOLDING).as_deref(), Some("Fold once.\n"));
+    // A file where a folder is to be: of every skill's texts, which then do not list, and of this one's alone, which lists as none.
+    for in_the_way in ["better/skills", "better/skills/pond-folding"] {
+        let mut w = window();
+        put(&w, FOLDING, "Fold once.\n");
+        put(&w, in_the_way, "in the way");
+        let said = asked(&mut w, r#"{"action":"patch","name":"pond-folding","old_text":"once","new_text":"twice"}"#);
+        let told = said.content.contains("could not be kept, so it was not changed");
+        assert!(said.is_error && told, "{in_the_way}: {}", said.content);
+        let gone = asked(&mut w, r#"{"action":"delete","name":"pond-folding"}"#);
+        assert!(gone.is_error, "{in_the_way}: {}", gone.content);
+        assert_eq!(get(&w, FOLDING).as_deref(), Some("Fold once.\n"), "{in_the_way}");
+    }
 }
 
 /// A torn file is passed over and said, and stops nothing.
