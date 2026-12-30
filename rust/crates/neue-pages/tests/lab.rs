@@ -2,6 +2,10 @@
 //! trials and the same made-up model, and the same words sent to it, the same answers from the lab, and the same files left in
 //! the lab's folder and in Ai's.
 
+#[allow(dead_code)] // The played crews read more of it.
+#[path = "../../neue-ai/tests/common/only_here.rs"]
+mod only_here;
+
 use neue_pages_common as common;
 
 use std::collections::BTreeMap;
@@ -175,7 +179,8 @@ impl ModelBackend for Scripted {
             format!("{role}\n{}", t.parts.iter().map(part).collect::<Vec<_>>().join("\n"))
         };
         let history: Vec<String> = request.history.iter().map(turn).collect();
-        let tools: Vec<String> = request.tools.iter().map(|t| format!("{}: {}", t.name, t.description)).collect();
+        let kotlins = request.tools.iter().filter(|t| !only_here::TOOLS.contains(&t.name.as_str()));
+        let tools: Vec<String> = kotlins.map(|t| format!("{}: {}", t.name, t.description)).collect();
         let by = format!("{} {} {} {}", self.by.0, request.model, request.effort, self.by.1);
         scene.note(
             "asked",
@@ -444,7 +449,11 @@ fn left(app: &App) -> BTreeMap<String, Value> {
     let root = app.folder.clone().expect("a folder");
     let all = ["ai", "lab"].into_iter().flat_map(|at| root.files(at).expect("listed"));
     let said = |file: &String| {
-        let read = String::from_utf8(root.read(file).expect("read")).expect("text");
+        let mut read = String::from_utf8(root.read(file).expect("read")).expect("text");
+        // A trial keeps the names of the tools it began with, one a line.
+        for name in only_here::TOOLS.iter().filter(|_| file.ends_with("/snapshot.json")) {
+            read = read.replacen(&format!(",\n        \"{name}\""), "", 1);
+        }
         plain(&mut new_same(), &Value::String(plainly(&read)))
     };
     all.filter(|f| !f.starts_with("ai/traces/")).map(|f| (f.clone(), said(&f))).collect()
