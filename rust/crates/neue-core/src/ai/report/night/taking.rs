@@ -1,0 +1,530 @@
+//! A report made out of the app's own records: the crews' logs and what their agents wrote, Heavy Swarm's logs and journals, the question tray
+//! and the traces of Ai's runs. Nothing here is asked of a model, and of what a model wrote only the names of things are taken.
+
+use super::own::{Mark, Reach};
+use super::report::{
+    self, AI, ANSWERED, APP, Aim, BUDGET, CHANGED, CHECKED, CREW, CUT_OFF, Cost, DROPPED, FAILED, GONE, Item, LEFT,
+    Line, NEW, OTHER, OVER, PAUSED, PERSON, Place, Report, Run, SPENT, STOPPED, SWARM, TRACES, TRAY, UNDONE, UNSEEN,
+    Unread, WAITS, WORKING,
+};
+use crate::ai::crew::claim_scope;
+use crate::ai::crew::crew_carry_on as carry_on;
+use crate::ai::crew::crew_fold::{self, TaskState};
+use crate::ai::crew::crew_log::{self, CrewEntry};
+use crate::ai::crew::crew_review::{self, CrewWrite, EntryChange};
+use crate::ai::crew::review_targets::{NONE_YET, UNREVIEWED};
+use crate::ai::distinct;
+use crate::ai::playbook::playbook::Play;
+use crate::ai::questions::telling;
+use crate::ai::questions::tray::{State, Tray};
+use crate::ai::report::book::guide_book::Chapter;
+use crate::ai::swarm::campaign;
+use crate::ai::swarm::campaign_log::{self, CampaignEntry, kinds};
+use crate::ai::swarm::keep::draft;
+use crate::ai::swarm::keep::keep_apply;
+use crate::ai::swarm::keep::keep_journal::{self, JournalEntry, JournalOutcome};
+use crate::ai::swarm::rests;
+use crate::ai::trace::run_trace::RunTrace;
+use crate::ai::web::one_line;
+use crate::kotlinx::{self, Config, Map};
+use crate::sync::sha256;
+
+/// The longest name of a thing, in characters.
+pub const NAME: usize = 100;
+/// What the conversations of a campaign's units begin with: their work is told by the campaign's own records, and not twice.
+const UNITS: &str = "swarm-";
+
+/// A crew's records. What is none was there and did not read.
+#[derive(Debug, Clone, Default)]
+pub struct Crew {
+    /// Its conversation.
+    pub conversation: String,
+    /// Each file of its log by its name, the oldest first.
+    pub logs: Vec<(String, Option<Vec<CrewEntry>>)>,
+    /// It works in this app now.
+    pub live: bool,
+    /// What its agents wrote.
+    pub writes: Option<Vec<CrewWrite>>,
+    /// The plan of the conversation that leads it, where there is one.
+    pub plan: Option<Vec<String>>,
+}
+
+/// A campaign's records. What is none was there and did not read.
+#[derive(Debug, Clone, Default)]
+pub struct Campaign {
+    /// Its id.
+    pub id: String,
+    /// Its deck.
+    pub deck: String,
+    /// Its log.
+    pub log: Option<Vec<CampaignEntry>>,
+    /// Its journal.
+    pub journal: Option<Vec<JournalEntry>>,
+}
+
+/// Every record there is, as they stand together at one moment.
+#[derive(Debug, Clone, Default)]
+pub struct Records {
+    /// Every crew.
+    pub crews: Vec<Crew>,
+    /// Every campaign.
+    pub campaigns: Vec<Campaign>,
+    /// Each deck's tray; one that did not read is none.
+    pub trays: Vec<(String, Option<Tray>)>,
+    /// The runs of the days since the last report; none where a day of them did not read.
+    pub traces: Option<Vec<RunTrace>>,
+    /// **Where the goals come in** (IMPROVEMENTS 127): each deck's, or none while nothing keeps any.
+    pub aims: Option<Vec<(String, Aim)>>,
+    /// Each deck's print as it is now: a run on another version of it proves nothing here. Where it is not known nothing is said to be proven.
+    pub prints: Vec<(String, String)>,
+}
+
+/// Which device makes it, and when.
+#[derive(Debug, Clone, Copy)]
+pub struct Here<'a> {
+    /// The device's id.
+    pub on: &'a str,
+    /// Its name.
+    pub name: &'a str,
+    /// Now.
+    pub now: i64,
+    /// When the run that ends began.
+    pub begun: i64,
+}
+
+fn deck_of(resource: &str) -> String {
+    claim_scope::target(resource).and_then(|t| t.strip_prefix("deck:").map(str::to_string)).unwrap_or_default()
+}
+
+impl Crew {
+    fn entries(&self) -> Vec<CrewEntry> {
+        self.logs.iter().filter_map(|(_, log)| log.as_ref()).flatten().cloned().collect()
+    }
+
+    /// The deck its own story is told under, once: the one it may work on, or the only one it wrote for. None (empty) where it is several.
+    fn home(&self) -> String {
+        let profile = crew_fold::fold(&self.entries(), true).profile;
+        if let Some(deck) = profile.and_then(|p| p.one_deck()) {
+            return deck;
+        }
+        let decks = distinct(self.writes.iter().flatten().map(|w| deck_of(&w.resource)));
+        if let [one] = decks.as_slice() { one.clone() } else { String::new() }
+    }
+}
+
+impl Records {
+    fn told(&self) -> impl Iterator<Item = &Crew> {
+        self.crews.iter().filter(|c| !c.conversation.starts_with(UNITS))
+    }
+
+    fn print(&self, deck: &str) -> &str {
+        self.prints.iter().find(|(d, _)| d == deck).map_or("", |(_, print)| print)
+    }
+
+    /// Every deck something here is about; the empty one where something is about none.
+    #[must_use]
+    pub fn decks(&self) -> Vec<String> {
+        let wrote = |c: &Crew| c.writes.iter().flatten().map(|w| deck_of(&w.resource)).collect::<Vec<_>>();
+        let crews = self.told().flat_map(|c| wrote(c).into_iter().chain([c.home()]));
+        let trays = self.trays.iter().map(|(deck, _)| deck.clone());
+        distinct(crews.chain(self.campaigns.iter().map(|c| c.deck.clone())).chain(trays))
+    }
+}
+
+/// A record as it is gone through: from where the last report stopped.
+struct Going<'a> {
+    was: Option<&'a Reach>,
+    from: i64,
+    marks: Map<String, Mark>,
+    unread: Vec<Unread>,
+}
+
+impl Going<'_> {
+    /// Those of `all` that no report told, `at` giving each its number and its moment. None of a record that did not read, and it is said
+    /// which parts of the report `hides` that.
+    fn fresh<T>(
+        &mut self,
+        key: &str,
+        from: &Place,
+        hides: &[&str],
+        all: Option<&Vec<T>>,
+        at: fn(&T) -> (i32, i64),
+    ) -> Vec<bool> {
+        let held = self.was.and_then(|r| r.marks.0.iter().find(|(k, _)| k == key)).map(|(_, m)| m.clone());
+        let mark = held.unwrap_or(Mark { n: i32::MIN, from: self.from });
+        let Some(all) = all else {
+            self.unread(from, hides);
+            self.marks.0.push((key.to_string(), mark));
+            return Vec::new();
+        };
+        let end = all.iter().map(|e| at(e).0).max().unwrap_or(i32::MIN);
+        // It ends before what was told of it: it is another file by the same name, and goes by the clock.
+        let mark = if !all.is_empty() && end < mark.n { Mark { n: i32::MIN, from: self.from } } else { mark };
+        let fresh: Vec<bool> = all.iter().map(at).map(|(n, when)| n > mark.n && when >= mark.from).collect();
+        // One that has long said nothing needs no mark: whatever it says next is after this report by the clock too.
+        if fresh.contains(&true) || all.iter().any(|e| at(e).1 >= self.from) {
+            self.marks.0.push((key.to_string(), Mark { n: end.max(mark.n), from: i64::MIN }));
+        }
+        fresh
+    }
+
+    fn unread(&mut self, from: &Place, hides: &[&str]) {
+        self.unread.push(Unread { from: from.clone(), hides: hides.iter().map(|h| (*h).to_string()).collect() });
+    }
+}
+
+/// `deck`'s report, and how far it tells: `was` is how far the last one did.
+#[must_use]
+pub fn take(all: &Records, deck: &str, was: Option<&Reach>, here: &Here<'_>) -> (Report, Reach) {
+    // A last one from a moment that has not come yet was made under another clock.
+    let from = was.map(|r| r.to).filter(|to| *to <= here.now).unwrap_or(here.begun).min(here.now);
+    let mut going = Going { was, from, marks: Map(Vec::new()), unread: Vec::new() };
+    let mut report = Report {
+        id: report::id(deck, here.on, here.now),
+        deck: deck.to_string(),
+        on: here.on.to_string(),
+        on_name: here.name.to_string(),
+        from,
+        to: here.now,
+        runs: Vec::new(),
+        lines: Vec::new(),
+        cost: Cost::default(),
+        unread: Vec::new(),
+        aims: all.aims.as_ref().map(|aims| aims.iter().filter(|(d, _)| d == deck).map(|(_, a)| a.clone()).collect()),
+    };
+    for crew in all.told() {
+        crew_told(crew, deck, all, &mut going, &mut report);
+    }
+    for campaign in all.campaigns.iter().filter(|c| c.deck == deck) {
+        campaign_told(campaign, all.print(deck), &mut going, &mut report);
+    }
+    for (_, tray) in all.trays.iter().filter(|(d, _)| d == deck) {
+        let place = Place::new(TRAY, deck, 0);
+        match tray {
+            Some(tray) => report.lines.extend(tray_told(tray, &place, from, here.now)),
+            None => going.unread(&place, &[WAITS, ANSWERED, DROPPED]),
+        }
+    }
+    // As they came; what is of no moment, which waits or is left, stands where it is.
+    report.lines.sort_by_key(|l| l.at);
+    report.unread = going.unread;
+    (report, Reach { to: here.now, marks: going.marks })
+}
+
+fn line(part: &str, what: &str, from: Place, at: i64) -> Line {
+    Line {
+        part: part.to_string(),
+        what: what.to_string(),
+        n: 0,
+        items: Vec::new(),
+        whose: APP.to_string(),
+        outside: false,
+        at,
+        from,
+        undoes: 0,
+    }
+}
+
+fn item(id: &str) -> Item {
+    Item { id: id.to_string(), how: String::new(), name: String::new(), proven: false }
+}
+
+fn crew_told(crew: &Crew, deck: &str, all: &Records, going: &mut Going<'_>, report: &mut Report) {
+    let place = |n: i32| Place::new(CREW, &crew.conversation, n);
+    let at_home = crew.home() == deck;
+    // What its agents wrote is told under each deck it is about.
+    let key = format!("{}/wrote", crew.conversation);
+    let hides: &[&str] = if at_home { &[CHANGED, DROPPED, WAITS] } else { &[] };
+    let new = going.fresh(&key, &place(0), hides, crew.writes.as_ref(), |w| (w.n, w.at));
+    let mine = |w: &CrewWrite| deck_of(&w.resource) == deck;
+    let writes = || crew.writes.iter().flatten();
+    for w in writes().zip(&new).filter(|(w, new)| **new && mine(w)).map(|(w, _)| w) {
+        let part = if w.state == crew_review::UNDONE { DROPPED } else { CHANGED };
+        report.lines.extend(wrote(w, part, all.print(deck), &place(w.n)));
+    }
+    let keeps: Vec<Item> =
+        writes().filter(|w| mine(w) && w.pending() && w.tainted()).map(|w| item(&w.n.to_string())).collect();
+    if !keeps.is_empty() {
+        report.lines.push(Line { items: keeps, outside: true, ..line(WAITS, "write", place(0), report.to) });
+    }
+
+    let mut fresh: Vec<CrewEntry> = Vec::new();
+    for (file, log) in &crew.logs {
+        let key = format!("{}/{file}", crew.conversation);
+        let hides: &[&str] = if at_home { &[FAILED, LEFT, SPENT] } else { &[] };
+        let new = going.fresh(&key, &place(0), hides, log.as_ref(), |e| (e.seq, e.at));
+        fresh.extend(log.iter().flatten().zip(new).filter(|(_, new)| *new).map(|(e, _)| e.clone()));
+    }
+    // A file of it that did not read is said where its story is told, and nowhere else.
+    going.unread.retain(|u| !u.hides.is_empty());
+    if !at_home || fresh.is_empty() && !new.contains(&true) && !crew.live {
+        return;
+    }
+    let entries = crew.entries();
+    let s = crew_fold::fold(&entries, crew.live);
+    let count = |n: usize| i32::try_from(n).unwrap_or(i32::MAX);
+    let (how, why) = ended(&s, crew.live);
+    report.runs.push(Run {
+        from: place(0),
+        begun: entries.first().map_or(0, |e| e.at),
+        how: how.to_string(),
+        why,
+        tasks: count(s.tasks.len()),
+        done: count(s.tasks.iter().filter(|t| t.state == TaskState::Done).count()),
+    });
+    for state in [TaskState::Failed, TaskState::Cancelled, TaskState::Stopped] {
+        let its = s.tasks.iter().filter(|t| t.state == state && fresh.iter().any(|e| e.from == t.id));
+        let items: Vec<Item> = its.map(|t| item(&t.id)).collect();
+        if !items.is_empty() {
+            let at = fresh.last().map_or(report.to, |e| e.at);
+            report.lines.push(Line { items, ..line(FAILED, state.word(), place(0), at) });
+        }
+    }
+    // The person's own parts of the work, and no item Ai put to its plan. A part it ticked is not said to be done.
+    let parts = s.profile.as_ref().map(|p| p.parts.clone()).unwrap_or_default();
+    if !parts.is_empty() && !crew.live {
+        if let Some(plan) = &crew.plan {
+            let open = carry_on::open(&parts, plan);
+            let left = parts.iter().filter(|p| open.iter().any(|o| o == crate::kotlin::trim(p)));
+            let items: Vec<Item> = left.map(|p| Item { name: name(p), ..item(p) }).collect();
+            if !items.is_empty() {
+                let whose = PERSON.to_string();
+                report.lines.push(Line { items, whose, ..line(LEFT, "part", place(0), report.to) });
+            }
+        } else {
+            going.unread(&place(0), &[LEFT]);
+        }
+    }
+    for e in fresh.iter().filter(|e| e.kind == crew_log::SPENT) {
+        let tokens = [e.input, e.output, e.cache_read, e.cache_write].iter().any(|n| *n > 0);
+        cost(&mut report.cost, e.cost_usd, false, tokens);
+    }
+    unseen(crew, all, going, report);
+}
+
+/// How a crew's run stands, and why where the app's own words say so. Any other words are its provider's or a model's, and stay in its log.
+fn ended(s: &crew_fold::CrewSnapshot, live: bool) -> (&'static str, String) {
+    let known = [carry_on::STOPPED, carry_on::FAILED, carry_on::SPENT, carry_on::SILENT, carry_on::UNREACHED];
+    let why = s.over_why.as_deref().unwrap_or_default();
+    let own = known.contains(&why) || why.starts_with("the supervisor stopped cueing");
+    let why = if own { why.to_string() } else { String::new() };
+    if s.over && why == carry_on::STOPPED {
+        (STOPPED, String::new())
+    } else if s.limit.is_some() || why == carry_on::SPENT {
+        (BUDGET, String::new())
+    } else if s.over {
+        (OVER, why)
+    } else if live {
+        (WORKING, String::new())
+    } else {
+        (CUT_OFF, String::new())
+    }
+}
+
+fn cost(of: &mut Cost, dollars: Option<f64>, plan: bool, spent: bool) {
+    match dollars.filter(|d| d.is_finite() && *d >= 0.0) {
+        Some(d) => of.dollars += d,
+        None if plan => of.plan = of.plan.saturating_add(1),
+        None if spent => of.unpriced = of.unpriced.saturating_add(1),
+        None => {}
+    }
+}
+
+/// What the conversation's runs changed where nothing keeps what it was: said by the tool and how often, which is all that is on record.
+fn unseen(crew: &Crew, all: &Records, going: &mut Going<'_>, report: &mut Report) {
+    let place = Place::new(TRACES, &crew.conversation, 0);
+    let Some(traces) = &all.traces else { return going.unread(&place, &[UNSEEN]) };
+    let window = report.from..report.to;
+    let its = traces.iter().filter(|t| t.session == crew.conversation && window.contains(&t.ended));
+    let calls: Vec<(&str, i64)> = its
+        .flat_map(|t| t.tools.iter().map(move |call| (call, t.ended)))
+        .filter(|(call, _)| !call.failed && !call.refused)
+        .map(|(call, at)| (call.name.as_str(), at))
+        .collect();
+    let kept_by_none = UNREVIEWED.iter().filter(|(why, _)| *why == NONE_YET).flat_map(|(_, tools)| *tools);
+    for tool in kept_by_none {
+        let of: Vec<i64> = calls.iter().filter(|(name, _)| name == tool).map(|(_, at)| *at).collect();
+        if let Some(at) = of.last() {
+            let n = i32::try_from(of.len()).unwrap_or(i32::MAX);
+            report.lines.push(Line { n, ..line(UNSEEN, tool, place.clone(), *at) });
+        }
+    }
+}
+
+const JSON: Config = Config { ignore_unknown_keys: true, ..Config::DEFAULT };
+
+fn name(words: &str) -> String {
+    one_line::flat(words, NAME)
+}
+
+fn how(change: &EntryChange) -> &'static str {
+    match (&change.before, &change.after) {
+        (None, _) => NEW,
+        (_, None) => GONE,
+        _ => OTHER,
+    }
+}
+
+/// Entries of a playbook, a line for each kind of them. An entry's name is left out where its words may be somebody else's.
+fn plays(changes: &[EntryChange], outside: bool, print: &str, of: &Line) -> Vec<Line> {
+    let mut out: Vec<Line> = Vec::new();
+    for c in changes {
+        let (before, after) = (draft::play(c.before.as_deref()), draft::play(c.after.as_deref()));
+        let what = after.as_ref().or(before.as_ref()).map_or("entry", |p| p.kind.word());
+        let same = before.as_ref().zip(after.as_ref()).is_some_and(|(b, a)| keep_apply::same(b, a));
+        let one = Item {
+            id: c.id.clone(),
+            how: if same { CHECKED } else { how(c) }.to_string(),
+            name: after.as_ref().or(before.as_ref()).filter(|_| !outside).map_or_else(String::new, |p| name(&p.title)),
+            proven: after.as_ref().is_some_and(|p| proven(p, print)),
+        };
+        match out.iter_mut().find(|l| l.what == what) {
+            Some(line) => line.items.push(one),
+            None => out.push(Line { what: what.to_string(), items: vec![one], ..of.clone() }),
+        }
+    }
+    out
+}
+
+/// A run of the app's stands on it as it reads now, on the deck as it is (`print`).
+fn proven(p: &Play, print: &str) -> bool {
+    !print.is_empty() && p.checked() && p.check.as_ref().is_some_and(|c| c.deck == print)
+}
+
+/// What a write of an agent's changed, as lines of `part`.
+fn wrote(w: &CrewWrite, part: &str, print: &str, place: &Place) -> Vec<Line> {
+    let base = Line { whose: AI.to_string(), outside: w.tainted(), ..line(part, "", place.clone(), w.at) };
+    let of = |what: &str, items: Vec<Item>| vec![Line { what: what.to_string(), items, ..base.clone() }];
+    match w.kind.as_str() {
+        crew_review::PLAYBOOK => plays(&w.entries, w.tainted(), print, &base),
+        crew_review::BOOK => {
+            let (front, chapters): (Vec<_>, Vec<_>) = w.entries.iter().partition(|c| c.id.starts_with('@'));
+            let title = |c: &EntryChange| {
+                let words = c.after.as_deref().or(c.before.as_deref()).filter(|_| !w.tainted());
+                let read = words.and_then(|t| kotlinx::decode::<Chapter>(t, &JSON).ok());
+                read.map_or_else(String::new, |c| name(&c.title))
+            };
+            let one = |c: &&EntryChange| Item { how: how(c).to_string(), name: title(c), ..item(&c.id) };
+            let mut out = Vec::new();
+            if !chapters.is_empty() {
+                out.extend(of("chapter", chapters.iter().map(one).collect()));
+            }
+            // Its title, its order, its names: one thing to the person, whatever its parts.
+            if !front.is_empty() {
+                out.extend(of("front", vec![Item { how: OTHER.to_string(), ..item("@front") }]));
+            }
+            out
+        }
+        crew_review::MEMORY => {
+            // A note is its own words, so its id is their print, and its name would be the whole of it.
+            let one = |how: &str, words: &String| Item { how: how.to_string(), ..item(&sha256::hex_text(words)[..16]) };
+            let gone = w.removed.iter().map(|t| one(GONE, t));
+            of("note", gone.chain(w.added.iter().map(|t| one(NEW, t))).collect())
+        }
+        _ => {
+            let change = EntryChange { id: w.path.clone(), before: w.before.clone(), after: w.after.clone() };
+            of("file", vec![Item { how: how(&change).to_string(), ..item(&w.path) }])
+        }
+    }
+}
+
+fn campaign_told(c: &Campaign, print: &str, going: &mut Going<'_>, report: &mut Report) {
+    let place = |n: i32| Place::new(SWARM, &c.id, n);
+    let logged =
+        going.fresh(&format!("{}/log", c.id), &place(0), &[DROPPED, LEFT, SPENT], c.log.as_ref(), |e| (e.n, e.at));
+    let hides = [CHANGED, UNDONE, DROPPED, WAITS];
+    let decided = going.fresh(&format!("{}/journal", c.id), &place(0), &hides, c.journal.as_ref(), |e| (e.n, e.at));
+    let journal: &[JournalEntry] = c.journal.as_deref().unwrap_or_default();
+    let new = |n: i32| journal.iter().zip(&decided).any(|(e, new)| e.n == n && *new);
+
+    let mut held: Vec<Item> = Vec::new();
+    for e in keep_journal::standing(journal) {
+        let base = |part: &str| Line {
+            whose: AI.to_string(),
+            outside: e.outside_sourced(),
+            ..line(part, "draft", place(e.n), e.at)
+        };
+        let title = if e.outside_sourced() { String::new() } else { name(&e.title) };
+        let draft = || vec![Item { name: title.clone(), ..item(&e.draft) }];
+        // The Keep it takes back, where there was one.
+        let kept = journal.iter().rfind(|k| k.draft == e.draft && k.n < e.n && k.outcome == JournalOutcome::Kept);
+        match e.outcome {
+            JournalOutcome::Held => held.extend(draft()),
+            JournalOutcome::Kept if new(e.n) => {
+                report.lines.extend(plays(&e.undo, e.outside_sourced(), print, &base(CHANGED)));
+            }
+            JournalOutcome::Undone if new(e.n) => match kept.filter(|k| !new(k.n)) {
+                Some(k) => {
+                    let lines = plays(&k.undo, e.outside_sourced(), print, &base(UNDONE));
+                    report.lines.extend(lines.into_iter().map(|l| Line { undoes: k.n, ..l }));
+                }
+                None => report.lines.push(Line { items: draft(), ..base(DROPPED) }),
+            },
+            JournalOutcome::Refused if new(e.n) => report.lines.push(Line { items: draft(), ..base(DROPPED) }),
+            _ => {}
+        }
+    }
+    if !held.is_empty() {
+        let whose = AI.to_string();
+        report.lines.push(Line { items: held, whose, ..line(WAITS, "draft", place(0), report.to) });
+    }
+
+    let Some(log) = &c.log else { return };
+    let view = campaign_log::fold(log, &|_| String::new());
+    let count = |n: usize| i32::try_from(n).unwrap_or(i32::MAX);
+    if view.state == campaign::RUNNING || logged.contains(&true) || decided.contains(&true) {
+        report.runs.push(Run {
+            from: place(0),
+            begun: log.first().map_or(0, |e| e.at),
+            how: match view.state {
+                campaign::RUNNING => WORKING,
+                campaign::PAUSED => PAUSED,
+                _ => STOPPED,
+            }
+            .to_string(),
+            why: String::new(),
+            tasks: count(view.units.len()),
+            done: count(view.units.iter().filter(|u| u.state == campaign_log::UNIT_ENDED).count()),
+        });
+    }
+    let turned = |e: &CampaignEntry| {
+        let turns = |x: &&CampaignEntry| x.part == e.part && [kinds::RESTS, kinds::WAKES].contains(&x.kind.as_str());
+        log.iter().filter(turns).any(|x| x.n > e.n)
+    };
+    for (e, _) in log.iter().zip(&logged).filter(|(e, new)| **new && e.kind == kinds::RESTS && !turned(e)) {
+        let words = name(e.why.strip_suffix(rests::SO).unwrap_or(&e.part));
+        let items = vec![Item { name: words, ..item(&e.part) }];
+        report.lines.push(Line { items, ..line(DROPPED, "part", place(e.n), e.at) });
+    }
+    let queued: Vec<Item> = view.queued().map(|u| item(&u.unit)).collect();
+    if !queued.is_empty() {
+        report.lines.push(Line { items: queued, ..line(LEFT, "unit", place(0), report.to) });
+    }
+    for (e, _) in log.iter().zip(&logged).filter(|(e, new)| **new && e.kind == kinds::SPENT) {
+        cost(&mut report.cost, e.dollars, e.plan, true);
+    }
+}
+
+fn tray_told(tray: &Tray, place: &Place, from: i64, to: i64) -> Vec<Line> {
+    let brought = telling::brought(tray, from, to);
+    let items = |ids: &[String]| -> Vec<Item> {
+        let of = ids.iter().filter_map(|id| tray.get(id));
+        // One asked after reading outside is not read out until the person has answered it.
+        of.map(|q| Item { name: if q.outside.is_empty() { name(&q.claim) } else { String::new() }, ..item(&q.id) })
+            .collect()
+    };
+    let said = |state: State| {
+        let of = |id: &&String| tray.get(id).is_some_and(|q| tray.state(q) == state);
+        items(&brought.answered.iter().filter(of).cloned().collect::<Vec<_>>())
+    };
+    [
+        (WAITS, "question", items(&brought.waiting)),
+        (ANSWERED, "yes", said(State::Yes)),
+        (ANSWERED, "no", said(State::No)),
+        (DROPPED, "question", items(&brought.dropped)),
+    ]
+    .into_iter()
+    .filter(|(_, _, items)| !items.is_empty())
+    .map(|(part, what, items)| Line { items, whose: AI.to_string(), ..line(part, what, place.clone(), to) })
+    .collect()
+}

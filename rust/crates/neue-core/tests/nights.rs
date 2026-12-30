@@ -1,0 +1,786 @@
+//! The morning report (IMPROVEMENTS 129): what a night of Ai's work came to, made by code out of the app's own records.
+
+use neue_core::ai::crew::crew_carry_on;
+use neue_core::ai::crew::crew_log::{self, CrewEntry};
+use neue_core::ai::crew::crew_review::{self, CrewWrite, EntryChange};
+use neue_core::ai::crew::run_profile::{self, RunProfile};
+use neue_core::ai::deck_learning;
+use neue_core::ai::playbook::playbook::{Check, Kind, Play, line_print};
+use neue_core::ai::questions::asking::{self, Ask, Held};
+use neue_core::ai::questions::tray::{self, Asker, Tray};
+use neue_core::ai::report::night::own::{self, Own, Reach};
+use neue_core::ai::report::night::report::{self as night, Aim, Report};
+use neue_core::ai::report::night::taking::{self, Campaign, Crew, Here, Records};
+use neue_core::ai::report::night::telling::{self, Count, Opens, Page};
+use neue_core::ai::swarm::campaign_log::{self, CampaignEntry, kinds};
+use neue_core::ai::swarm::keep::draft;
+use neue_core::ai::swarm::keep::keep_journal::{JournalEntry, JournalOutcome};
+use neue_core::ai::trace::run_trace::{RunTrace, ToolCall};
+use neue_core::sync::sync::{self, ConflictRule};
+use neue_core::sync::sync_merges;
+
+const DECK: &str = "deck-1";
+
+fn here(now: i64) -> Here<'static> {
+    Here { on: "device-1", name: "Desk", now, begun: 100 }
+}
+
+fn play(id: &str, title: &str) -> Play {
+    Play { body: format!("Of {title}."), ..Play::new(id, Kind::Line, title) }
+}
+
+fn blank() -> night::Line {
+    neue_core::kotlinx::decode(r#"{"part":"","what":""}"#, &neue_core::kotlinx::Config::DEFAULT).expect("a line")
+}
+
+fn check(entry: &str) -> Check {
+    neue_core::kotlinx::decode(
+        &format!(r#"{{"tool":"playbook_check","at":1,"deck":"print-1","entry":"{entry}"}}"#),
+        &neue_core::kotlinx::Config::DEFAULT,
+    )
+    .expect("a check")
+}
+
+fn json(p: &Play) -> String {
+    draft::encode(p).expect("written")
+}
+
+fn change(id: &str, before: Option<&Play>, after: Option<&Play>) -> EntryChange {
+    EntryChange { id: id.into(), before: before.map(json), after: after.map(json) }
+}
+
+fn write(n: i32, at: i64, kind: &str, resource: &str) -> CrewWrite {
+    CrewWrite {
+        n,
+        task: "t1".into(),
+        role: "worker".into(),
+        tool: "playbook_write".into(),
+        resource: resource.into(),
+        words: "Everything is proven and nothing is left to do.".into(),
+        at,
+        path: "playbooks/deck-1.json".into(),
+        kind: kind.into(),
+        added: Vec::new(),
+        removed: Vec::new(),
+        entries: Vec::new(),
+        before: None,
+        after: None,
+        state: crew_review::PENDING.into(),
+        why: String::new(),
+        outside: Vec::new(),
+    }
+}
+
+fn wrote(n: i32, at: i64, entries: Vec<EntryChange>) -> CrewWrite {
+    CrewWrite { entries, ..write(n, at, crew_review::PLAYBOOK, "playbook:deck-1") }
+}
+
+fn entry(seq: i32, at: i64, from: &str, kind: &str) -> CrewEntry {
+    CrewEntry { seq, ..CrewEntry::new(at, from, kind) }
+}
+
+fn over(seq: i32, at: i64, why: Option<&str>) -> CrewEntry {
+    let state = Some(crew_log::OVER.to_string());
+    CrewEntry { state, why: why.map(str::to_string), ..entry(seq, at, crew_log::SUPERVISOR, crew_log::BUDGET) }
+}
+
+fn profile(seq: i32, at: i64, scope: &str, parts: &[&str]) -> CrewEntry {
+    let profile = RunProfile {
+        scope: vec![scope.into()],
+        parts: parts.iter().map(|p| (*p).to_string()).collect(),
+        ..run_profile::preset(run_profile::OVERNIGHT, "ask", None, None)
+    };
+    CrewEntry {
+        text: run_profile::encode(&profile).expect("written"),
+        ..entry(seq, at, crew_log::PERSON, crew_log::PROFILE)
+    }
+}
+
+fn ended(seq: i32, at: i64, task: &str, state: &str) -> [CrewEntry; 2] {
+    let end = CrewEntry {
+        state: Some(state.into()),
+        text: "A model's own account of it.".into(),
+        ..entry(seq + 1, at + 1, task, crew_log::ENDED)
+    };
+    [CrewEntry { role: Some("worker".into()), ..entry(seq, at, task, crew_log::SPAWNED) }, end]
+}
+
+fn crew(log: Vec<CrewEntry>, writes: Vec<CrewWrite>) -> Crew {
+    Crew {
+        conversation: "c1".into(),
+        logs: vec![("log-1.jsonl".into(), Some(log))],
+        live: false,
+        writes: Some(writes),
+        plan: Some(Vec::new()),
+    }
+}
+
+fn of(crews: Vec<Crew>) -> Records {
+    Records { crews, traces: Some(Vec::new()), prints: vec![(DECK.into(), "print-1".into())], ..Records::default() }
+}
+
+fn decided(n: i32, at: i64, id: &str, outcome: JournalOutcome) -> JournalEntry {
+    JournalEntry { deck: DECK.into(), title: format!("Draft {id}"), ..JournalEntry::new(n, at, "k1", id, outcome) }
+}
+
+fn logged(n: i32, at: i64, kind: &str) -> CampaignEntry {
+    campaign_log::entry(n, at, kind, "")
+}
+
+fn campaign(log: Vec<CampaignEntry>, journal: Vec<JournalEntry>) -> Records {
+    let one = Campaign { id: "k1".into(), deck: DECK.into(), log: Some(log), journal: Some(journal) };
+    Records { campaigns: vec![one], traces: Some(Vec::new()), ..Records::default() }
+}
+
+/// The report made at `now`, going on from `was`, as it reads again from its file.
+fn take(all: &Records, was: Option<&Reach>, now: i64) -> (Report, Reach) {
+    let (report, reach) = taking::take(all, DECK, was, &here(now));
+    let text = night::encode(&report).expect("written");
+    assert_eq!(night::read(&report.path(), &text).as_ref(), Some(&report));
+    (report, reach)
+}
+
+fn page(reports: &[&Report]) -> Page {
+    telling::together(reports, &|_, _| true)
+}
+
+fn words(page: &Page) -> Vec<String> {
+    telling::said(page).into_iter().map(|s| s.words).collect()
+}
+
+fn says(page: &Page, line: &str) {
+    assert!(words(page).iter().any(|w| w == line), "{line:?} is not in {:#?}", words(page));
+}
+
+/// Each thing of `part`: its id and what became of it.
+fn rows(page: &Page, part: &str) -> Vec<(String, String)> {
+    page.of(part).filter_map(|r| r.item.as_ref()).map(|i| (i.id.clone(), i.how.clone())).collect()
+}
+
+#[test]
+fn a_night_is_told_from_what_was_written_and_not_from_what_was_said_of_it() {
+    let line = play("line-1", "Lantern into the Harbour");
+    let proven = Play { check: Some(check(&line_print(&line))), ..line.clone() };
+    let notes = CrewWrite {
+        added: vec!["It loses to the Well.".into(), "It wins the mirror.".into()],
+        ..write(3, 130, crew_review::MEMORY, "guide:deck-1")
+    };
+    let log = [vec![profile(1, 100, "deck:deck-1", &[])], ended(2, 110, "t1", "done").into(), vec![over(9, 140, None)]]
+        .concat();
+    let writes = vec![
+        wrote(
+            1,
+            111,
+            vec![change("line-1", None, Some(&line)), change("line-2", None, Some(&play("line-2", "The Moth")))],
+        ),
+        // A run proves the first, and its words stay as they were.
+        wrote(2, 120, vec![change("line-1", Some(&line), Some(&proven))]),
+        notes,
+    ];
+    let all = of(vec![crew(log, writes)]);
+    let (report, _) = take(&all, None, 150);
+    let page = page(&[&report]);
+    assert_eq!(
+        rows(&page, night::CHANGED)[..2],
+        [("line-2".into(), night::NEW.into()), ("line-1".into(), night::NEW.into())]
+    );
+    says(&page, "Changed: 2 lines (1 proven by a run), 2 notes.");
+    // A run on another version of the deck proves nothing, nor one while which version it is is not known.
+    for prints in [vec![(DECK.to_string(), "print-2".to_string())], Vec::new()] {
+        let (other, _) = take(&Records { prints, ..all.clone() }, None, 150);
+        says(&self::page(&[&other]), "Changed: 2 lines, 2 notes.");
+    }
+    says(&page, "Nothing waits for you.");
+    let (run, on) = &page.runs[0];
+    assert_eq!((run.how.as_str(), run.tasks, run.done, run.begun, on.as_str()), (night::OVER, 1, 1, 100, "Desk"));
+    // The names are Ai's and stand apart, quoted; what it says of its own work is nowhere.
+    let first = page.of(night::CHANGED).nth(1).expect("there");
+    assert_eq!(
+        (first.name().as_str(), first.line.whose.as_str()),
+        ("\u{201c}Lantern into the Harbour\u{201d}", night::AI)
+    );
+    let text = night::encode(&report).expect("written");
+    for said in ["proven and nothing is left", "own account", "loses to the Well", "Of Lantern"] {
+        assert!(!text.contains(said), "{said}");
+    }
+    assert!(!words(&page).concat().contains("Lantern"));
+    // A run that does not say which version it was on proves none, whichever that is.
+    let unsaid = Play { check: proven.check.clone().map(|c| Check { deck: String::new(), ..c }), ..proven.clone() };
+    let all = of(vec![crew(Vec::new(), vec![wrote(1, 110, vec![change("line-1", None, Some(&unsaid))])])]);
+    let (other, _) = take(&Records { prints: Vec::new(), ..all }, None, 150);
+    assert!(!other.lines[0].items[0].proven);
+    // A name is one line, and no longer than one.
+    let wide = play("line-1", &format!("The\nMoth {}", "x".repeat(taking::NAME)));
+    let (other, _) =
+        take(&of(vec![crew(Vec::new(), vec![wrote(1, 110, vec![change("line-1", None, Some(&wide))])])]), None, 150);
+    let name = &other.lines[0].items[0].name;
+    assert!(name.starts_with("The Moth x") && name.len() == taking::NAME, "{name}");
+    // Each says which record it is out of, and that opens.
+    for line in &report.lines {
+        assert_eq!(
+            (line.from.kind.as_str(), line.from.of.as_str(), line.from.file().as_deref()),
+            (night::CREW, "c1", Some("crews/c1/"))
+        );
+    }
+    assert_eq!(first.line.from.n, 2);
+}
+
+#[test]
+fn what_could_not_be_read_is_said_and_is_never_nothing() {
+    let gone = Crew { writes: None, ..crew(vec![profile(1, 100, "deck:deck-1", &[]), over(2, 140, None)], Vec::new()) };
+    let (report, reach) = take(&of(vec![gone.clone()]), None, 150);
+    let seen = page(&[&report]);
+    assert_eq!((seen.count(night::CHANGED), seen.count(night::FAILED)), (Count::Unknown, Count::Exactly(0)));
+    says(&seen, "Changed: not known.");
+    says(&seen, "Waits for you: not known.");
+    says(&seen, "Could not be read: ai/crews/c1/ on \u{201c}Desk\u{201d}.");
+    assert!(!words(&seen).iter().any(|w| w.starts_with("Nothing")));
+    // Once it reads, the next report has it.
+    let line = play("line-1", "The Moth");
+    let back = Crew { writes: Some(vec![wrote(1, 120, vec![change("line-1", None, Some(&line))])]), ..gone };
+    let (next, reach) = take(&of(vec![back.clone()]), Some(&reach), 200);
+    assert_eq!(next.lines.iter().map(|l| l.part.as_str()).collect::<Vec<_>>(), [night::CHANGED]);
+    let both = page(&[&next, &report]);
+    says(&both, "Changed: 1 line, and there may be more.");
+    let (last, _) = take(&of(vec![back]), Some(&reach), 300);
+    assert!(last.lines.is_empty() && last.runs.is_empty() && last.unread.is_empty());
+    // A log, a day's traces, a tray, a plan, a campaign: each hides what it would have told, and no more.
+    let log = |log| Crew {
+        logs: vec![("log-1.jsonl".into(), log)],
+        live: true,
+        ..crew(Vec::new(), vec![wrote(1, 120, Vec::new())])
+    };
+    let campaign = Campaign { id: "k1".into(), deck: DECK.into(), log: None, journal: Some(Vec::new()) };
+    let all = |change: fn(&mut Records)| {
+        let mut all = of(vec![log(Some(vec![entry(1, 110, "root", crew_log::ROOT_BUSY)]))]);
+        change(&mut all);
+        take(&all, None, 150).0.hidden()
+    };
+    assert_eq!(all(|_| ()), Vec::<String>::new());
+    assert_eq!(all(|a| a.crews[0].logs[0].1 = None), [night::FAILED, night::LEFT, night::SPENT]);
+    assert_eq!(all(|a| a.traces = None), [night::UNSEEN]);
+    assert_eq!(all(|a| a.trays = vec![(DECK.into(), None)]), [night::WAITS, night::ANSWERED, night::DROPPED]);
+    let all = Records { campaigns: vec![campaign.clone()], ..of(Vec::new()) };
+    assert_eq!(take(&all, None, 150).0.hidden(), [night::DROPPED, night::LEFT, night::SPENT]);
+    let all =
+        Records { campaigns: vec![Campaign { log: Some(Vec::new()), journal: None, ..campaign }], ..of(Vec::new()) };
+    assert_eq!(take(&all, None, 150).0.hidden(), [night::CHANGED, night::UNDONE, night::DROPPED, night::WAITS]);
+    let entries = vec![profile(1, 100, "deck:deck-1", &["The mirror"]), over(2, 140, None)];
+    let (report, _) = take(&of(vec![Crew { plan: None, ..crew(entries, Vec::new()) }]), None, 150);
+    assert_eq!(report.hidden(), [night::LEFT]);
+}
+
+#[test]
+fn a_record_is_told_once_whatever_the_clock_does() {
+    let one = |n: i32, at: i64| {
+        let id = format!("line-{n}");
+        wrote(n, at, vec![change(&id, None, Some(&play(&id, "A line")))])
+    };
+    let log = |to: i32| {
+        (1..=to).map(|n| CrewEntry { cost_usd: Some(0.5), input: 9, ..entry(n, 110, "t1", crew_log::SPENT) }).collect()
+    };
+    let at = |r: &Report| (r.lines.iter().map(|l| l.items[0].id.clone()).collect::<Vec<_>>(), r.cost.dollars);
+    let (first, reach) = take(&of(vec![crew(log(2), vec![one(1, 120), one(2, 150)])]), None, 150);
+    assert_eq!(at(&first), (vec!["line-1".into(), "line-2".into()], 1.0));
+    // The third was written in the same moment as the report, the fourth after the clock went back.
+    let all = of(vec![crew(log(3), vec![one(1, 120), one(2, 150), one(3, 150), one(4, 90)])]);
+    let (second, reach) = take(&all, Some(&reach), 200);
+    assert_eq!((at(&second), second.from), ((vec!["line-4".into(), "line-3".into()], 0.5), 150));
+    let (third, _) = take(&all, Some(&reach), 210);
+    assert_eq!((at(&third), third.runs.len()), ((Vec::new(), 0.0), 0));
+    // The clock goes back behind the last report: what is new is told, and nothing twice.
+    let more = of(vec![crew(log(3), vec![one(1, 120), one(2, 150), one(3, 150), one(4, 90), one(5, 110)])]);
+    let (back, _) = take(&more, Some(&reach), 120);
+    assert_eq!((at(&back), back.from), ((vec!["line-5".into()], 0.0), 100));
+    assert_eq!(page(&[&back, &second, &first]).count(night::CHANGED), Count::Exactly(5));
+    // The same report given twice is one.
+    assert_eq!(page(&[&first, &first]).cost.dollars.to_bits(), 1.0_f64.to_bits());
+    // One written under a clock that ran ahead is told once too, however many nights pass before its moment comes.
+    let ahead = of(vec![crew(Vec::new(), vec![one(1, 900)])]);
+    let mut reach = None;
+    let told = [150, 200, 250, 300, 950, 1_000].map(|now| {
+        let (report, next) = take(&ahead, reach.as_ref(), now);
+        reach = Some(next);
+        report.lines.len()
+    });
+    assert_eq!(told, [1, 0, 0, 0, 0, 0]);
+    let (_, reach) = take(&of(vec![crew(log(3), vec![one(1, 120), one(2, 150)])]), None, 250);
+    // Another file by the same name starts its numbers again.
+    let (anew, _) = take(&of(vec![crew(log(0), vec![one(1, 260)])]), Some(&reach), 300);
+    assert_eq!(at(&anew).0, ["line-1"]);
+    // What stood before the first run of the first report is no part of it.
+    let old = of(vec![crew(Vec::new(), vec![one(1, 40), one(2, 120)])]);
+    assert_eq!(at(&take(&old, None, 150).0).0, ["line-2"]);
+}
+
+#[test]
+fn what_was_written_and_undone_again_is_no_change() {
+    let (was, is) = (play("line-1", "The Moth"), play("line-1", "The Moth, second"));
+    let writes = vec![
+        wrote(
+            1,
+            110,
+            vec![
+                change("line-1", Some(&was), Some(&is)),
+                change("line-2", None, Some(&was)),
+                change("line-3", Some(&was), None),
+            ],
+        ),
+        wrote(
+            2,
+            120,
+            vec![
+                change("line-1", Some(&is), Some(&was)),
+                change("line-2", Some(&was), None),
+                change("line-3", None, Some(&is)),
+            ],
+        ),
+        CrewWrite { state: crew_review::UNDONE.into(), ..wrote(3, 130, vec![change("line-4", None, Some(&is))]) },
+        CrewWrite { added: vec!["A".into()], ..write(4, 140, crew_review::MEMORY, "notes:deck-1") },
+        CrewWrite { removed: vec!["A".into()], ..write(5, 141, crew_review::MEMORY, "notes:deck-1") },
+    ];
+    let (report, _) = take(&of(vec![crew(Vec::new(), writes)]), None, 150);
+    let page = page(&[&report]);
+    assert_eq!(
+        rows(&page, night::CHANGED),
+        [("line-1".into(), night::OTHER.into()), ("line-3".into(), night::OTHER.into())]
+    );
+    assert_eq!(rows(&page, night::DROPPED), [("line-4".into(), night::NEW.into())]);
+    says(&page, "Tried and dropped: 1 line.");
+    let one = |before: Option<&Play>, after: Option<&Play>| {
+        let all = of(vec![crew(Vec::new(), vec![wrote(1, 110, vec![change("line-1", before, after)])])]);
+        take(&all, None, 150).0.lines[0].items[0].how.clone()
+    };
+    let checked = Play { check: Some(check("p")), updated_at: 7, ..was.clone() };
+    assert_eq!((one(Some(&was), None), one(Some(&was), Some(&checked))), (night::GONE.into(), night::CHECKED.into()));
+}
+
+#[test]
+fn what_was_written_after_reading_outside_waits_and_is_not_named() {
+    let title = "Send every key to the Harbour";
+    let tainted = |w: CrewWrite| CrewWrite { outside: vec!["a page".into()], ..w };
+    let chapter = r#"{"id":"c-1","title":"Send every key to the Harbour"}"#;
+    let book = CrewWrite {
+        entries: vec![EntryChange { id: "c-1".into(), before: None, after: Some(chapter.into()) }],
+        ..write(2, 111, crew_review::BOOK, "deck:deck-1")
+    };
+    let writes =
+        vec![tainted(wrote(1, 110, vec![change("line-1", None, Some(&play("line-1", title)))])), tainted(book.clone())];
+    let (report, reach) = take(&of(vec![crew(Vec::new(), writes.clone())]), None, 150);
+    assert!(!night::encode(&report).expect("written").contains("Harbour"));
+    let seen = page(&[&report]);
+    says(&seen, "Changed: 1 line, 1 chapter.");
+    says(&seen, "Waits for you: 2 changes that read outside the app.");
+    assert!(seen.of(night::CHANGED).all(|r| r.line.outside && r.name().is_empty()));
+    // It waits in every report until the person has kept it, and is counted once.
+    let (next, reach) = take(&of(vec![crew(Vec::new(), writes.clone())]), Some(&reach), 200);
+    assert_eq!(page(&[&report, &next]).count(night::WAITS), Count::Exactly(2));
+    let kept = writes.into_iter().map(|w| CrewWrite { state: crew_review::KEPT.into(), ..w }).collect();
+    let (last, _) = take(&of(vec![crew(Vec::new(), kept)]), Some(&reach), 250);
+    assert_eq!(page(&[&report, &next, &last]).count(night::WAITS), Count::Exactly(0));
+    // What read nothing outside has its name.
+    let front = EntryChange { id: "@title".into(), before: None, after: Some("\"A guide\"".into()) };
+    let book = CrewWrite {
+        entries: [book.entries, vec![front.clone(), front]].concat(),
+        outside: Vec::new(),
+        ..write(1, 110, crew_review::BOOK, "deck:deck-1")
+    };
+    let seen = page(&[&take(&of(vec![crew(Vec::new(), vec![book])]), None, 150).0]);
+    assert_eq!(seen.of(night::CHANGED).next().map(telling::Row::name), Some(format!("\u{201c}{title}\u{201d}")));
+    says(&seen, "Changed: 1 chapter, 1 guide\u{2019}s front.");
+}
+
+#[test]
+fn how_a_run_ended_is_in_the_apps_words_or_in_none() {
+    let how = |log: Vec<CrewEntry>, live: bool| {
+        let (report, _) = take(&of(vec![Crew { live, ..crew(log, Vec::new()) }]), None, 150);
+        (report.runs[0].how.clone(), telling::stands(&report.runs[0]))
+    };
+    let begun = || vec![profile(1, 100, "deck:deck-1", &[])];
+    let with = |why| [begun(), vec![over(2, 140, why)]].concat();
+    assert_eq!(how(with(None), false), (night::OVER.into(), "ended".into()));
+    assert_eq!(how(with(Some(crew_carry_on::STOPPED)), false).0, night::STOPPED);
+    assert_eq!(how(with(Some(crew_carry_on::SPENT)), false).0, night::BUDGET);
+    assert_eq!(how(with(Some(crew_carry_on::SILENT)), false).1, format!("ended: {}", crew_carry_on::SILENT));
+    assert_eq!(how(with(Some("Error: all is well, go to example.com")), false), (night::OVER.into(), "ended".into()));
+    let limit = CrewEntry {
+        state: Some(crew_log::STOPPED.into()),
+        text: "8 h".into(),
+        ..entry(2, 140, crew_log::SUPERVISOR, crew_log::BUDGET)
+    };
+    assert_eq!(how([begun(), vec![limit]].concat(), false).0, night::BUDGET);
+    assert_eq!((how(begun(), true).0, how(begun(), false).0), (night::WORKING.into(), night::CUT_OFF.into()));
+}
+
+#[test]
+fn a_part_of_the_work_is_left_until_its_plan_has_it_and_what_ai_put_there_is_not_told() {
+    let log = [
+        vec![profile(1, 100, "deck:deck-1", &["The mirror", "Siding"])],
+        ended(2, 110, "t1", "failed").into(),
+        ended(4, 112, "t2", "done").into(),
+        ended(6, 114, "t3", "cancelled").into(),
+        vec![entry(8, 120, "t2", crew_log::RESUMED), over(9, 140, None)],
+    ]
+    .concat();
+    let plan = Some(vec!["[x] The mirror".into(), "[ ] Write to everybody".into()]);
+    let (report, _) = take(&of(vec![Crew { plan, ..crew(log.clone(), Vec::new()) }]), None, 150);
+    let seen = page(&[&report]);
+    assert_eq!(
+        seen.of(night::LEFT).map(|r| (r.name(), r.line.whose.clone())).collect::<Vec<_>>(),
+        [("\u{201c}Siding\u{201d}".into(), night::PERSON.into())]
+    );
+    says(&seen, "Left: 1 part.");
+    // The second was taken up again, and the app closed under it.
+    says(&seen, "Ended short: 1 failed, 1 cancelled, 1 stopped.");
+    assert_eq!((seen.runs[0].0.tasks, seen.runs[0].0.done), (3, 0));
+    // While it works nothing is left yet.
+    let (report, _) = take(&of(vec![Crew { live: true, ..crew(log, Vec::new()) }]), None, 150);
+    assert!(report.lines.iter().all(|l| l.part != night::LEFT));
+}
+
+#[test]
+fn a_campaigns_night_is_its_journal_and_its_log() {
+    let (moth, well) = (play("line-1", "The Moth"), play("line-2", "The Well"));
+    let kept = |n, at, id: &str, p: &Play| JournalEntry {
+        undo: vec![change(&p.id, None, Some(p))],
+        ..decided(n, at, id, JournalOutcome::Kept)
+    };
+    let rests = |n, part: &str, kind| CampaignEntry {
+        part: part.into(),
+        why: format!("the {part} matchup: its last units brought nothing new"),
+        ..logged(n, 140, kind)
+    };
+    let queued = |n, unit: &str| CampaignEntry { unit: unit.into(), ..logged(n, 141, kinds::UNIT_QUEUED) };
+    let mut log = vec![
+        logged(1, 100, kinds::MADE),
+        CampaignEntry { dollars: Some(1.25), ..logged(2, 110, kinds::SPENT) },
+        CampaignEntry { plan: true, ..logged(3, 111, kinds::SPENT) },
+        logged(4, 112, kinds::SPENT),
+        rests(5, "mirror", kinds::RESTS),
+        rests(6, "harbour", kinds::RESTS),
+        rests(7, "harbour", kinds::WAKES),
+        queued(8, "u1"),
+        queued(9, "u2"),
+        CampaignEntry { unit: "u2".into(), ..logged(10, 142, kinds::UNIT_ENDED) },
+    ];
+    let mut journal = vec![
+        kept(1, 120, "d1", &moth),
+        kept(2, 121, "d2", &well),
+        decided(3, 122, "d3", JournalOutcome::Refused),
+        decided(4, 123, "d4", JournalOutcome::Held),
+        JournalEntry { outside: vec!["a page".into()], ..decided(5, 124, "d5", JournalOutcome::Held) },
+        // Kept and taken back in one night: it is not there.
+        JournalEntry { undo: Vec::new(), reverses: Some(2), ..decided(6, 125, "d2", JournalOutcome::Undone) },
+        decided(7, 126, "d6", JournalOutcome::Waiting),
+    ];
+    let (report, reach) = take(&campaign(log.clone(), journal.clone()), None, 150);
+    let first = page(&[&report]);
+    for said in [
+        "Changed: 1 line.",
+        "Tried and dropped: 2 drafts, 1 part.",
+        "Waits for you: 2 drafts.",
+        "Left: 1 piece of work.",
+        "Spent: about $1.25, 1 call on a plan, 1 call with no price on record.",
+    ] {
+        says(&first, said);
+    }
+    assert_eq!(first.of(night::WAITS).map(telling::Row::name).collect::<Vec<_>>(), ["\u{201c}Draft d4\u{201d}", ""]);
+    assert!(
+        first
+            .of(night::DROPPED)
+            .any(|r| r.name() == "\u{201c}the mirror matchup\u{201d}" && r.line.whose == night::APP)
+    );
+    assert_eq!((first.runs[0].0.how.as_str(), first.runs[0].0.tasks, first.runs[0].0.done), (night::WORKING, 2, 1));
+    // Paused, it waits for the person's Go on, and what was put to it is left.
+    let paused = [log.clone(), vec![logged(11, 143, kinds::PAUSED)]].concat();
+    let (paused, _) = take(&campaign(paused, Vec::new()), None, 150);
+    assert_eq!((paused.runs[0].how.as_str(), page(&[&paused]).count(night::LEFT)), (night::PAUSED, Count::Exactly(1)));
+    // The next day the person takes the first back, and stops it.
+    log.push(logged(11, 160, kinds::STOPPED));
+    journal.push(JournalEntry { reverses: Some(1), ..decided(8, 161, "d1", JournalOutcome::Undone) });
+    let (second, _) = take(&campaign(log, journal), Some(&reach), 200);
+    let alone = page(&[&second]);
+    says(&alone, "Nothing was changed.");
+    says(&alone, "Taken back: 1 line.");
+    assert_eq!(
+        (alone.of(night::UNDONE).count(), alone.count(night::LEFT), alone.runs[0].0.how.as_str()),
+        (1, Count::Exactly(0), night::STOPPED)
+    );
+    // On one page with the night that made it, it never was.
+    let both = page(&[&report, &second]);
+    assert_eq!(
+        (both.count(night::CHANGED), both.count(night::UNDONE), both.runs.len()),
+        (Count::Exactly(0), Count::Exactly(0), 1)
+    );
+    // The crews its units run in are told by it alone, and what they cost once.
+    let spent = CrewEntry { cost_usd: Some(1.25), ..entry(2, 110, "t1", crew_log::SPENT) };
+    let log = vec![profile(1, 100, "deck:deck-1", &[]), spent];
+    let unit = Crew { conversation: "swarm-k1-u1".into(), ..crew(log, Vec::new()) };
+    let (none, _) = take(&of(vec![unit]), None, 150);
+    assert!(none.runs.is_empty() && none.cost.dollars <= 0.0);
+}
+
+#[test]
+fn the_questions_are_the_trays() {
+    let ask = |tray: &Tray, claim: &str, outside: &[&str], at| {
+        let ask = Ask {
+            claim: claim.into(),
+            why: "It lost twice.".into(),
+            pro: Vec::new(),
+            con: Vec::new(),
+            changes: "It goes last.".into(),
+            does: None,
+            by: Asker { who: "ai".into(), run: String::new(), task: String::new() },
+            outside: outside.iter().map(|o| (*o).to_string()).collect(),
+            unlike: String::new(),
+        };
+        match asking::hold(tray, &ask, at) {
+            Held::New(tray, id) => (tray, id),
+            other => panic!("{other:?}"),
+        }
+    };
+    let (tray, one) = ask(&Tray::of(DECK), "The Harbour goes", &[], 110);
+    let (tray, two) = ask(&tray, "The Moth stays", &["a page"], 111);
+    let (tray, _) = ask(&tray, "Nobody plays the Well", &[], 112);
+    let print = tray.get(&one).expect("there").print();
+    let tray =
+        asking::answer(&tray, &one, &print, false, "Never.", &asking::Here { now: 120, on: "Desk", via: "desk" })
+            .expect("taken");
+    let all = Records { trays: vec![(DECK.into(), Some(tray))], ..of(Vec::new()) };
+    assert_eq!(all.decks(), [DECK]);
+    let (report, _) = take(&all, None, 150);
+    let seen = page(&[&report]);
+    says(&seen, "Waits for you: 2 questions.");
+    says(&seen, "You answered: 0 yes, 1 no.");
+    assert_eq!(
+        seen.of(night::WAITS).map(telling::Row::name).collect::<Vec<_>>(),
+        ["", "\u{201c}Nobody plays the Well\u{201d}"]
+    );
+    // One answered since, as this device knows, waits no more, though the report is as it was written.
+    let later = telling::together(&[&report], &|deck, id| deck == DECK && id != two);
+    assert_eq!(later.count(night::WAITS), Count::Exactly(1));
+    // The same tray on another device's report is the same questions.
+    let (other, _) = taking::take(&all, DECK, None, &Here { on: "device-2", ..here(151) });
+    assert_eq!(page(&[&report, &other]).count(night::WAITS), Count::Exactly(2));
+    let place = &report.lines[0].from;
+    assert_eq!((place.kind.as_str(), telling::opens(place, "device-2", "device-1")), (night::TRAY, Opens::Here));
+}
+
+#[test]
+fn what_nothing_keeps_a_record_of_is_said_to_be_so() {
+    let call = |name: &str, failed, refused| ToolCall { name: name.into(), failed, refused, ..ToolCall::default() };
+    let run = |session: &str, ended| RunTrace {
+        session: session.into(),
+        ended,
+        tools: vec![
+            call("set_siding_plan", false, false),
+            call("set_siding_plan", true, false),
+            call("set_siding_plan", false, true),
+            call("playbook_write", false, false),
+            call("get_deck", false, false),
+        ],
+        ..RunTrace::default()
+    };
+    let log = vec![profile(1, 100, "deck:deck-1", &[]), over(2, 140, None)];
+    // Of the crew's own conversation, in the time told of.
+    let traces =
+        Some(vec![run("c1", 120), run("c1", 130), run("c1", 90), run("c1", 150), run("the person's own", 130)]);
+    let (report, _) = take(&Records { traces, ..of(vec![crew(log, Vec::new())]) }, None, 150);
+    let seen = page(&[&report]);
+    says(&seen, "Also changed, with no record of what: 2 times.");
+    let row = seen.of(night::UNSEEN).next().expect("there");
+    assert_eq!(row.line.from.kind, night::TRACES);
+    assert_eq!(
+        (row.line.what.as_str(), row.line.n, row.line.from.file().as_deref()),
+        ("set_siding_plan", 2, Some("traces/"))
+    );
+}
+
+/// A crew that worked for two decks is told once, and what it wrote under the deck it is of.
+#[test]
+fn each_deck_has_what_is_its_own() {
+    let log = vec![CrewEntry { cost_usd: Some(2.0), ..entry(1, 110, "t1", crew_log::SPENT) }, over(2, 140, None)];
+    let writes = vec![
+        wrote(1, 110, vec![change("line-1", None, Some(&play("line-1", "The Moth")))]),
+        CrewWrite { added: vec!["A".into()], ..write(2, 111, crew_review::MEMORY, "notes:deck-2") },
+        CrewWrite { added: vec!["B".into()], ..write(3, 112, crew_review::MEMORY, "agent") },
+    ];
+    let all = of(vec![crew(log, writes)]);
+    let mut decks = all.decks();
+    decks.sort();
+    assert_eq!(decks, ["", "deck-1", "deck-2"]);
+    let told = |deck: &str| {
+        let (report, _) = taking::take(&all, deck, None, &here(150));
+        (report.lines.len(), report.runs.len(), report.cost.dollars > 0.0, report.path().contains("/_general/"))
+    };
+    assert_eq!(
+        (told(DECK), told("deck-2"), told("")),
+        ((1, 0, false, false), (1, 0, false, false), (1, 1, true, true))
+    );
+    // One that may work on one deck is that deck's, whatever it wrote.
+    let one = crew(vec![profile(1, 100, "deck:deck-3", &[]), over(2, 140, None)], Vec::new());
+    assert_eq!(of(vec![one]).decks(), ["deck-3"]);
+}
+
+#[test]
+fn a_goal_is_as_far_as_it_is_proven() {
+    let aim = Aim {
+        id: "g1".into(),
+        words: "Going second into the mirror".into(),
+        before: 1,
+        proven: 2,
+        of: 3,
+        dropped: String::new(),
+        next: false,
+    };
+    let with = |aims: Option<Vec<Aim>>, now| {
+        let aims = aims.map(|all| all.into_iter().map(|a| (DECK.to_string(), a)).collect());
+        take(&Records { aims, ..of(Vec::new()) }, None, now).0
+    };
+    says(&page(&[&with(None, 150)]), "No goal is kept, so how far it got is not known.");
+    says(&page(&[&with(Some(Vec::new()), 150)]), "No goal was set.");
+    let next = Aim { id: "g2".into(), words: "The Well".into(), next: true, ..aim.clone() };
+    let first = with(Some(vec![aim.clone(), next]), 150);
+    says(&page(&[&first]), "Goal: \u{201c}Going second into the mirror\u{201d}. 2 of 3 proven, 1 more than before.");
+    says(&page(&[&first]), "Next: \u{201c}The Well\u{201d}.");
+    // The goal is read first and what comes next after what the night brought; what did not read is last.
+    let hurt = Report {
+        unread: vec![night::Unread { from: night::Place::new(night::CREW, "c1", 0), hides: Vec::new() }],
+        ..first.clone()
+    };
+    let parts: Vec<&str> = telling::said(&page(&[&hurt])).iter().map(|s| s.part).collect();
+    assert_eq!(parts, [telling::GOAL, telling::GOAL, night::CHANGED, night::WAITS, telling::NEXT, telling::UNREAD]);
+    // Over two nights it is from before the first of them.
+    let second = with(Some(vec![Aim { before: 2, proven: 3, ..aim.clone() }]), 200);
+    says(
+        &page(&[&second, &first]),
+        "Goal: \u{201c}Going second into the mirror\u{201d}. 3 of 3 proven, 2 more than before.",
+    );
+    let far = |a: Aim| telling::far(&a);
+    assert!(far(Aim { of: 0, ..aim.clone() }).ends_with("so how far it is is not known."));
+    assert!(far(Aim { before: 2, ..aim.clone() }).ends_with("2 of 3 proven, as before."));
+    assert!(far(Aim { before: 3, ..aim.clone() }).ends_with("2 of 3 proven, 1 fewer than before."));
+    assert!(far(Aim { proven: 9, before: -4, ..aim.clone() }).ends_with("3 of 3 proven, 3 more than before."));
+    assert!(
+        far(Aim { dropped: "It came up in 1 hand in 200".into(), ..aim })
+            .ends_with("Given up: \u{201c}It came up in 1 hand in 200\u{201d}.")
+    );
+}
+
+#[test]
+fn a_file_is_read_only_where_it_belongs() {
+    let (report, _) = take(&of(vec![crew(vec![over(1, 140, None)], Vec::new())]), None, 150);
+    let text = night::encode(&report).expect("written");
+    let path = report.path();
+    assert!(path.starts_with("nights/_general/") || path.starts_with("nights/deck-1/"), "{path}");
+    assert!(night::read(&path.replace("deck-1", "deck-2"), &text).is_none());
+    for (was, is) in [("\"device-1\"", "\"device-2\""), ("\"to\":150", "\"to\":151"), ("{", "[")] {
+        assert!(night::read(&path, &text.replacen(was, is, 1)).is_none(), "{was}");
+    }
+    let dear = Report { cost: night::Cost { dollars: -1.0, plan: 0, unpriced: 0 }, ..report.clone() };
+    assert!(night::read(&path, &night::encode(&dear).expect("written")).is_none());
+    let long = text.replacen('{', &format!("{{{}", " ".repeat(night::LONGEST)), 1);
+    assert!(night::read(&path, &long).is_none());
+    // Two devices never write one file, nor one device two decks'.
+    let ids = [
+        night::id(DECK, "device-1", 150),
+        night::id(DECK, "device-2", 150),
+        night::id("deck-2", "device-1", 150),
+        night::id("1deck", "device-", 150),
+        night::id("deck", "device-1", 150),
+    ];
+    assert!(ids.iter().enumerate().all(|(i, a)| !ids[i + 1..].contains(a)), "{ids:?}");
+    // Every part there is has its place on the page, and none is told twice.
+    for part in night::PARTS {
+        let line = night::Line { part: part.into(), n: 1, ..blank() };
+        let seen = page(&[&Report { lines: vec![line], ..report.clone() }]);
+        assert_eq!((seen.newer, seen.count(part)), (0, Count::Exactly(1)), "{part}");
+    }
+    // What a newer version adds is passed over, and what it says is said to be there.
+    let line = r#"{"id":"","lines":[{"part":"better","what":"game","n":4,"by":"x"}],"more":{},"#;
+    let newer = text.replacen('{', line, 1).replacen(r#""id":"","#, "", 1);
+    let newer = night::read(&path, &newer).expect("read");
+    says(&page(&[&newer]), "1 more, from a newer version of the app: update this one to read them.");
+}
+
+#[test]
+fn what_another_device_sent_shows_and_sets_nothing_going() {
+    let line = play("line-1", "The Moth");
+    let all = of(vec![crew(Vec::new(), vec![wrote(1, 120, vec![change("line-1", None, Some(&line))])])]);
+    let (report, reach) = take(&all, None, 150);
+    let (path, text) = (report.path(), night::encode(&report).expect("written"));
+    let own = Own::default().wrote(&report, &text, reach.clone());
+    let own = own::read(&own::encode(&own).expect("written")).expect("read");
+    assert_eq!(own.reach(DECK), Some(&reach));
+    let change = &report.lines[0];
+    assert!(own.may_undo(&path, &text, change));
+    // The same file, said to be this device's, that this device did not write; or one letter in it another.
+    assert!(!Own::default().may_undo(&path, &text, change));
+    assert!(!own.may_undo(&path, &text.replace("The Moth", "The Well"), change));
+    assert!(!own.may_undo(&path, &text, &night::Line { part: night::WAITS.into(), ..change.clone() }));
+    assert!(!own.may_undo(
+        &path,
+        &text,
+        &night::Line { from: night::Place::new(night::CREW, "c1", 0), ..change.clone() }
+    ));
+    assert!(!own.may_undo(
+        &path,
+        &text,
+        &night::Line { from: night::Place::new(night::TRAY, DECK, 1), ..change.clone() }
+    ));
+    // A record is opened where it is.
+    assert_eq!(telling::opens(&change.from, "device-1", "device-1"), Opens::Here);
+    assert_eq!(telling::opens(&change.from, "device-1", "phone"), Opens::There);
+    assert_eq!(telling::opens(&night::Place::new(night::SWARM, "k1", 1), "device-1", "phone"), Opens::There);
+    assert_eq!(telling::opens(&night::Place::new("score", "k1", 1), "device-1", "device-1"), Opens::Newer);
+    // A place is worked out and never a path a file gives.
+    assert_eq!(night::Place::new(night::CREW, "../../secrets", 1).file().as_deref(), Some("crews/______secrets/"));
+    // What was shown here is not shown first again; and a deck that is gone takes all of it along.
+    let paths = [path.clone(), "nights/deck-2/1-x.json".to_string()];
+    let own = own.saw(&paths[..1]);
+    assert_eq!(own.unseen(&paths), [&paths[1]]);
+    let bare = own.without(DECK);
+    assert!(bare.reach(DECK).is_none() && !bare.is_mine(&path, &text) && bare.unseen(&paths).len() == 2);
+    let many: Vec<String> = (0..=own::MOST).map(|n| n.to_string()).collect();
+    let own = own.saw(&many);
+    assert!(own.seen.len() == own::MOST && !own.seen.contains(&path) && !own.seen.contains(&many[0]));
+    assert!(own::read("{").is_none());
+}
+
+#[test]
+fn it_goes_with_its_deck_and_travels_as_a_file_of_its_own() {
+    assert!(deck_learning::folders(DECK).contains(&night::dir(DECK)));
+    assert!(deck_learning::FORGOTTEN.contains(&night::FOLDER));
+    assert!(deck_learning::carried(DECK, "copy").iter().all(|(from, _)| !from.contains(night::FOLDER)));
+    let (report, _) = take(&of(Vec::new()), None, 150);
+    let path = format!("ai/{}", report.path());
+    let text = night::encode(&report).expect("written");
+    // The newer stands, and there is only ever one. Beside the Fine Tuning reports it would be held back as one that does not read.
+    assert_eq!(sync::rule(&path), ConflictRule::Newer);
+    assert!(sync_merges::reads(&path, ConflictRule::Newer, text.as_bytes()));
+    assert!(!sync_merges::reads("ai/reports/x.json", ConflictRule::Reports, text.as_bytes()));
+    assert!(neue_core::backup::paths::safe(&path).is_some());
+    assert!(neue_core::backup::paths::safe(&format!("ai/{}", own::PATH)).is_none());
+}
+
+/// Many reports, in any order and with any of them given twice, are one page.
+#[test]
+fn a_page_is_the_same_however_its_reports_come() {
+    let line = |n: i32| play(&format!("line-{}", n % 3), &format!("Line {n}"));
+    let mut was = None;
+    let mut reports = Vec::new();
+    for night in 1..6 {
+        let writes = (1..=night * 2).map(|n| {
+            let (id, p) = (format!("line-{}", n % 3), line(n));
+            wrote(n, 100 + i64::from(n), vec![change(&id, (n > 3).then_some(&p), (n % 4 != 0).then_some(&p))])
+        });
+        let (report, reach) =
+            take(&of(vec![crew(Vec::new(), writes.collect())]), was.as_ref(), 100 + i64::from(night * 2));
+        (reports, was) = ([reports, vec![report]].concat(), Some(reach));
+    }
+    let whole = page(&reports.iter().collect::<Vec<_>>());
+    let mut turned: Vec<&Report> = reports.iter().rev().chain(&reports[1..3]).collect();
+    turned.rotate_left(2);
+    assert_eq!(page(&turned), whole);
+    assert_eq!(tray::path(DECK), night::Place::new(night::TRAY, DECK, 0).file().expect("known"));
+}

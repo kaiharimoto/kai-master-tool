@@ -1,0 +1,410 @@
+//! What the person reads: several reports laid into one page, and the app's words for it. The words of others stand beside them, quoted.
+
+use super::report::{
+    ANSWERED, Aim, BUDGET, CHANGED, CHECKED, CUT_OFF, Cost, DROPPED, FAILED, GONE, Item, LEFT, Line, NEW, OTHER, OVER,
+    PARTS, PAUSED, Place, Report, Run, SPENT, STOPPED, TRAY, UNDONE, UNSEEN, WAITS, WORKING,
+};
+use crate::ai::web::one_line;
+use crate::ai::{distinct, double_to_long};
+
+/// How many of a thing the night brought.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Count {
+    /// So many.
+    Exactly(usize),
+    /// So many, and there may be more: a record that would have said did not read.
+    AtLeast(usize),
+    /// None that can be seen, and a record that would have said did not read. Never none.
+    Unknown,
+}
+
+/// One thing on the page.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Row {
+    /// The deck.
+    pub deck: String,
+    /// The id of the device whose record it is.
+    pub on: String,
+    /// The report it is out of.
+    pub report: String,
+    /// The line it is out of, without its items.
+    pub line: Line,
+    /// It; none where only their number is known.
+    pub item: Option<Item>,
+}
+
+impl Row {
+    /// Its name, quoted, or nothing.
+    #[must_use]
+    pub fn name(&self) -> String {
+        let name = self.item.as_ref().map(|i| i.name.as_str()).filter(|n| !n.is_empty());
+        name.map(|n| one_line::quoted(n, one_line::MAX)).unwrap_or_default()
+    }
+}
+
+/// What opens a line's record.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Opens {
+    /// This device.
+    Here,
+    /// The device it was made on, and no other.
+    There,
+    /// A newer version of the app.
+    Newer,
+}
+
+/// Whether the device `here` can open `place` of a report made on `on`. A question is on every device; a log is where the run was.
+#[must_use]
+pub fn opens(place: &Place, on: &str, here: &str) -> Opens {
+    match place.file() {
+        None => Opens::Newer,
+        Some(_) if place.kind == TRAY || on == here => Opens::Here,
+        Some(_) => Opens::There,
+    }
+}
+
+/// Several reports as one page.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Page {
+    /// When the time it tells of began.
+    pub from: i64,
+    /// And ended.
+    pub to: i64,
+    /// The runs, each once and as it last stood, with the name of its device.
+    pub runs: Vec<(Run, String)>,
+    /// What they brought.
+    pub rows: Vec<Row>,
+    /// What they cost.
+    pub cost: Cost,
+    /// The parts something that did not read would have spoken in.
+    pub hidden: Vec<String>,
+    /// What did not read, each with the name of its device.
+    pub unread: Vec<(Place, String)>,
+    /// The goals, by their deck, as they last stood; none where nothing keeps any.
+    pub aims: Option<Vec<(String, Aim)>>,
+    /// Lines of a newer version, which this one cannot say.
+    pub newer: usize,
+}
+
+/// What became of one thing that was changed twice: none where it is as it was before both.
+fn then(first: &str, second: &str) -> Option<&'static str> {
+    match (first, second) {
+        (NEW, GONE) => None,
+        (NEW, _) => Some(NEW),
+        (_, GONE) => Some(GONE),
+        (CHECKED, CHECKED) => Some(CHECKED),
+        _ => Some(OTHER),
+    }
+}
+
+/// `reports` as one page, in whatever order they are given. `waits` says whether a question (its deck, its id) still waits, as far as this
+/// device knows.
+#[must_use]
+pub fn together(reports: &[&Report], waits: &dyn Fn(&str, &str) -> bool) -> Page {
+    let mut all: Vec<&Report> = Vec::new();
+    for r in reports {
+        if !all.iter().any(|a| a.id == r.id && a.deck == r.deck) {
+            all.push(r);
+        }
+    }
+    all.sort_by(|a, b| a.to.cmp(&b.to).then_with(|| crate::kotlin::compare(&a.id, &b.id)));
+    let mut page = Page {
+        from: all.iter().map(|r| r.from).min().unwrap_or(0),
+        to: all.iter().map(|r| r.to).max().unwrap_or(0),
+        hidden: distinct(all.iter().flat_map(|r| r.hidden())),
+        unread: distinct(all.iter().flat_map(|r| r.unread.iter().map(|u| (u.from.clone(), r.on_name.clone())))),
+        ..Page::default()
+    };
+    for (at, r) in all.iter().enumerate() {
+        for run in &r.runs {
+            page.runs.retain(|(held, on)| held.from != run.from || *on != r.on_name);
+            page.runs.push((run.clone(), r.on_name.clone()));
+        }
+        page.cost.dollars += r.cost.dollars;
+        page.cost.plan = page.cost.plan.saturating_add(r.cost.plan);
+        page.cost.unpriced = page.cost.unpriced.saturating_add(r.cost.unpriced);
+        if let Some(aims) = &r.aims {
+            let held = page.aims.get_or_insert_with(Vec::new);
+            for aim in aims {
+                // How far it was before the page's first report of it, and how far it is since the last.
+                let first = held.iter().find(|(d, a)| *d == r.deck && a.id == aim.id).map(|(_, a)| a.before);
+                held.retain(|(d, a)| *d != r.deck || a.id != aim.id);
+                held.push((r.deck.clone(), Aim { before: first.unwrap_or(aim.before), ..aim.clone() }));
+            }
+        }
+        // What waits and what is left is as its device last said it.
+        let last = !all[at + 1..].iter().any(|later| later.deck == r.deck && later.on == r.on);
+        for line in &r.lines {
+            match line.part.as_str() {
+                WAITS | LEFT if !last => {}
+                part if !PARTS.contains(&part) => page.newer += 1,
+                _ => page.lay(r, line, waits),
+            }
+        }
+    }
+    page
+}
+
+impl Page {
+    fn lay(&mut self, r: &Report, line: &Line, waits: &dyn Fn(&str, &str) -> bool) {
+        let bare = Line { items: Vec::new(), ..line.clone() };
+        let row = |item: Option<Item>| Row {
+            deck: r.deck.clone(),
+            on: r.on.clone(),
+            report: r.id.clone(),
+            line: bare.clone(),
+            item,
+        };
+        if line.part == UNDONE {
+            // Taken back within the page: it never was, to whoever reads it.
+            let was = |held: &Row| {
+                held.line.part == CHANGED
+                    && held.on == r.on
+                    && (&held.line.from.kind, &held.line.from.of) == (&line.from.kind, &line.from.of)
+                    && held.line.from.n == line.undoes
+            };
+            if self.rows.iter().any(was) {
+                self.rows.retain(|held| !was(held));
+                return;
+            }
+        }
+        if line.items.is_empty() {
+            self.rows.push(row(None));
+            return;
+        }
+        for item in &line.items {
+            if line.from.kind == TRAY && line.part == WAITS && !waits(&r.deck, &item.id) {
+                continue;
+            }
+            // A thing of a deck's is one on every device; a draft, a write and a task are of the record they stand in.
+            let own = [CHANGED, UNDONE].contains(&line.part.as_str()) || line.from.kind == TRAY;
+            let same = |held: &Row| {
+                let place = own || held.on == r.on && held.line.from.of == line.from.of;
+                let of = (&held.deck, &held.line.part, &held.line.what) == (&r.deck, &line.part, &line.what);
+                place && of && held.item.as_ref().is_some_and(|i| i.id == item.id)
+            };
+            let Some(at) = self.rows.iter().position(same) else {
+                self.rows.push(row(Some(item.clone())));
+                continue;
+            };
+            let before = self.rows.remove(at).item.map(|i| i.how).unwrap_or_default();
+            let how = if line.part == CHANGED {
+                then(&before, &item.how).map(str::to_string)
+            } else {
+                Some(item.how.clone())
+            };
+            if let Some(how) = how {
+                self.rows.push(row(Some(Item { how, ..item.clone() })));
+            }
+        }
+    }
+
+    /// The things of `part`.
+    pub fn of<'a>(&'a self, part: &'a str) -> impl Iterator<Item = &'a Row> {
+        self.rows.iter().filter(move |r| r.line.part == part)
+    }
+
+    /// How many of `part` there are.
+    #[must_use]
+    pub fn count(&self, part: &str) -> Count {
+        let n = self.of(part).map(|r| r.item.as_ref().map_or_else(|| r.line.count(), |_| 1)).sum();
+        match (n, self.hidden.iter().any(|h| h == part)) {
+            (n, false) => Count::Exactly(n),
+            (0, true) => Count::Unknown,
+            (n, true) => Count::AtLeast(n),
+        }
+    }
+}
+
+/// One and many of a thing, as it is said.
+fn noun(what: &str) -> (&'static str, &'static str) {
+    match what {
+        "line" => ("line", "lines"),
+        "decision" => ("decision", "decisions"),
+        "card" => ("card note", "card notes"),
+        "matchup" => ("matchup", "matchups"),
+        "principle" => ("principle", "principles"),
+        "ruling" => ("ruling", "rulings"),
+        "chapter" => ("chapter", "chapters"),
+        "front" => ("guide\u{2019}s front", "guides\u{2019} fronts"),
+        "note" => ("note", "notes"),
+        "file" => ("file", "files"),
+        "draft" => ("draft", "drafts"),
+        "write" => ("change that read outside the app", "changes that read outside the app"),
+        "question" => ("question", "questions"),
+        "part" => ("part", "parts"),
+        "unit" => ("piece of work", "pieces of work"),
+        _ => ("other thing", "other things"),
+    }
+}
+
+fn some(n: usize, what: &str) -> String {
+    let (one, many) = noun(what);
+    format!("{n} {}", if n == 1 { one } else { many })
+}
+
+fn counted<'a>(rows: impl Iterator<Item = &'a Row>) -> String {
+    let mut of: Vec<(&str, usize, usize)> = Vec::new();
+    for r in rows {
+        let n = r.item.as_ref().map_or_else(|| r.line.count(), |_| 1);
+        let proven = usize::from(r.item.as_ref().is_some_and(|i| i.proven && i.how != GONE));
+        match of.iter_mut().find(|(what, ..)| *what == r.line.what) {
+            Some(held) => (held.1, held.2) = (held.1 + n, held.2 + proven),
+            None => of.push((&r.line.what, n, proven)),
+        }
+    }
+    let one = |(what, n, proven): &(&str, usize, usize)| {
+        let proven = if *proven == 0 { String::new() } else { format!(" ({proven} proven by a run)") };
+        format!("{}{proven}", some(*n, what))
+    };
+    of.iter().map(one).collect::<Vec<_>>().join(", ")
+}
+
+/// A sentence of the page's.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Said {
+    /// Its part of the page: one of [`PARTS`], [`GOAL`], [`NEXT`] or [`UNREAD`].
+    pub part: &'static str,
+    /// It, in the app's words.
+    pub words: String,
+}
+
+/// The goal, and how far.
+pub const GOAL: &str = "goal";
+/// What comes next.
+pub const NEXT: &str = "next";
+/// What could not be read.
+pub const UNREAD: &str = "unread";
+
+/// The page in the app's words, in the order it is read. What stands under each is [`Page::of`] its part.
+#[must_use]
+pub fn said(page: &Page) -> Vec<Said> {
+    let mut out: Vec<Said> = Vec::new();
+    let mut say = |part: &'static str, words: String| out.push(Said { part, words });
+    match page.aims.as_deref() {
+        None => say(GOAL, "No goal is kept, so how far it got is not known.".to_string()),
+        Some([]) => say(GOAL, "No goal was set.".to_string()),
+        Some(aims) => aims.iter().for_each(|(_, a)| say(GOAL, far(a))),
+    }
+    let part = |part: &'static str, head: &str, none: Option<&str>| {
+        let words = match page.count(part) {
+            Count::Exactly(0) => return none.map(|words| Said { part, words: words.to_string() }),
+            Count::Exactly(_) => format!("{head}: {}.", counted(page.of(part))),
+            Count::AtLeast(_) => format!("{head}: {}, and there may be more.", counted(page.of(part))),
+            Count::Unknown => format!("{head}: not known."),
+        };
+        Some(Said { part, words })
+    };
+    let answers = |what: &str| page.of(ANSWERED).filter(|r| r.line.what == what).count();
+    let answered = match page.count(ANSWERED) {
+        Count::Exactly(0) => None,
+        Count::Unknown => Some("Your answers: not known.".to_string()),
+        _ => Some(format!("You answered: {} yes, {} no.", answers("yes"), answers("no"))),
+    };
+    let short = |state: &str| page.of(FAILED).filter(|r| r.line.what == state).count();
+    let failed = match page.count(FAILED) {
+        Count::Exactly(0) => None,
+        Count::Unknown => Some("Ended short: not known.".to_string()),
+        _ => {
+            let each = ["failed", "cancelled", "stopped"].map(|s| (s, short(s))).into_iter().filter(|(_, n)| *n > 0);
+            let each: Vec<String> = each.map(|(s, n)| format!("{n} {s}")).collect();
+            Some(format!("Ended short: {}.", each.join(", ")))
+        }
+    };
+    let unseen: usize = page.of(UNSEEN).map(|r| r.line.count()).sum();
+    let unseen = match page.count(UNSEEN) {
+        Count::Exactly(0) => None,
+        Count::Unknown => Some("What else was changed: not known.".to_string()),
+        _ => {
+            let s = if unseen == 1 { "" } else { "s" };
+            Some(format!("Also changed, with no record of what: {unseen} time{s}."))
+        }
+    };
+    let after = |part: &'static str, words: Option<String>| words.map(|words| Said { part, words });
+    out.extend(
+        [
+            part(CHANGED, "Changed", Some("Nothing was changed.")),
+            part(UNDONE, "Taken back", None),
+            after(UNSEEN, unseen),
+            part(DROPPED, "Tried and dropped", None),
+            part(WAITS, "Waits for you", Some("Nothing waits for you.")),
+            after(ANSWERED, answered),
+            after(FAILED, failed),
+            part(LEFT, "Left", None),
+        ]
+        .into_iter()
+        .flatten(),
+    );
+    let next = page.aims.iter().flatten().filter(|(_, a)| a.next && a.dropped.is_empty());
+    out.extend(
+        next.map(|(_, a)| Said { part: NEXT, words: format!("Next: {}.", one_line::quoted(&a.words, one_line::MAX)) }),
+    );
+    out.extend(after(SPENT, spent(page)));
+    if !page.unread.is_empty() {
+        let of = page.unread.iter().map(|(p, on)| {
+            let file = p.file().map_or_else(|| "a record of a newer version".to_string(), |f| format!("ai/{f}"));
+            format!("{} on {}", one_line::flat(&file, one_line::MAX), one_line::quoted(on, 60))
+        });
+        out.push(Said { part: UNREAD, words: format!("Could not be read: {}.", of.collect::<Vec<_>>().join(", ")) });
+    }
+    if page.newer > 0 {
+        let words = format!("{} more, from a newer version of the app: update this one to read them.", page.newer);
+        out.push(Said { part: UNREAD, words });
+    }
+    out
+}
+
+/// How far a goal is, in words.
+#[must_use]
+pub fn far(a: &Aim) -> String {
+    let goal = format!("Goal: {}.", one_line::quoted(&a.words, one_line::MAX));
+    if !a.dropped.is_empty() {
+        return format!("{goal} Given up: {}.", one_line::quoted(&a.dropped, one_line::MAX));
+    }
+    let (of, proven) = (a.of.max(0), a.proven.max(0));
+    if of == 0 {
+        return format!("{goal} What would prove it is not set, so how far it is is not known.");
+    }
+    let moved = match proven.min(of) - a.before.clamp(0, of) {
+        0 => ", as before".to_string(),
+        n if n > 0 => format!(", {n} more than before"),
+        n => format!(", {} fewer than before", -n),
+    };
+    format!("{goal} {} of {of} proven{moved}.", proven.min(of))
+}
+
+fn spent(page: &Page) -> Option<String> {
+    let c = &page.cost;
+    let calls = |n: i32| format!("{n} call{}", if n == 1 { "" } else { "s" });
+    let cents = double_to_long((c.dollars * 100.0).round_ties_even());
+    let dollars = match (c.dollars > 0.0, cents) {
+        (false, _) => None,
+        (true, 0) => Some("less than a cent".to_string()),
+        (true, cents) => Some(format!("about ${}.{:02}", cents / 100, cents % 100)),
+    };
+    let plan = (c.plan > 0).then(|| format!("{} on a plan", calls(c.plan)));
+    let unpriced = (c.unpriced > 0).then(|| format!("{} with no price on record", calls(c.unpriced)));
+    let all: Vec<String> = [dollars, plan, unpriced].into_iter().flatten().collect();
+    let hidden = page.hidden.iter().any(|h| h == SPENT);
+    match (all.is_empty(), hidden) {
+        (true, false) => None,
+        (true, true) => Some("Spent: not known.".to_string()),
+        (false, false) => Some(format!("Spent: {}.", all.join(", "))),
+        (false, true) => Some(format!("Spent: at least {}.", all.join(", "))),
+    }
+}
+
+/// How a run stands, in words.
+#[must_use]
+pub fn stands(run: &Run) -> String {
+    let how = match run.how.as_str() {
+        WORKING => "still at work",
+        OVER => "ended",
+        BUDGET => "its budget ran out",
+        PAUSED => "paused, until you press Go on",
+        STOPPED => "you stopped it",
+        CUT_OFF => "the app closed under it",
+        _ => "how it stands is not known",
+    };
+    if run.why.is_empty() { how.to_string() } else { format!("{how}: {}", one_line::flat(&run.why, one_line::MAX)) }
+}
