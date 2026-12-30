@@ -6,6 +6,9 @@ mod desk;
 use desk::{FakeDesk, SECRET, ask, now, tools};
 use neue_core::ai::crew::crew_clearing::{self, Around, Logged, Looks, Unit};
 use neue_core::ai::crew::crew_log::{self, CrewEntry};
+use neue_core::ai::swarm::campaign::{self, Campaign};
+use neue_core::ai::swarm::campaign_log::{self, kinds};
+use neue_core::operator::campaign_seat;
 use neue_core::operator::desk_sight::SightNode;
 use neue_core::operator::operator_log::{self, OperatorCall};
 use neue_core::operator::operator_tools as names;
@@ -325,6 +328,17 @@ fn decisions_are_told_by_their_days_their_kind_and_their_deck() {
     let settings = of(r#"{"kind":"setting"}"#);
     assert!(settings.contains("scale") && !settings.contains("Change near"), "{settings}");
     assert!(of(r#"{"deck":"d1"}"#).contains("Change near") && !of(r#"{"deck":"d2"}"#).contains("Change near"));
+    // A campaign's own: who started it and who paused it, read off its log.
+    let c = Campaign { name: "Lanterns".into(), ..Campaign::new("c-1", "d1") };
+    desk.write("ai/swarm/c-1/campaign.json", campaign::write(&c).expect("written"));
+    let log = [(kinds::MADE, String::new()), (kinds::PAUSED, campaign_seat::led("nothing new"))];
+    let line = |(n, (kind, why)): (i32, &(&str, String))| {
+        campaign_log::line(&campaign_log::entry(n, at(1), kind, why)).expect("a line")
+    };
+    desk.write("ai/swarm/c-1/log.jsonl", (1..).zip(&log).map(line).collect::<String>());
+    let campaigns = of(r#"{"kind":"campaign"}"#);
+    assert!(campaigns.contains("started") && campaigns.contains("by kai"), "{campaigns}");
+    assert!(campaigns.contains("paused") && campaigns.contains("by Claude, for kai at the desk"), "{campaigns}");
 }
 
 #[test]

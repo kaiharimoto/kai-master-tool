@@ -95,8 +95,10 @@ pub const SWARM: &str = "swarm";
 pub const CREW: &str = "crew write";
 /// `SETTING`.
 pub const SETTING: &str = "setting";
+/// What was decided of a Heavy Swarm campaign itself ([`super::campaign_seat::decisions`]).
+pub const CAMPAIGN: &str = "campaign";
 /// `KINDS`.
-pub const KINDS: &[&str] = &[PROPOSAL, SWARM, CREW, SETTING];
+pub const KINDS: &[&str] = &[PROPOSAL, SWARM, CREW, SETTING, CAMPAIGN];
 
 fn or_else<'a>(text: &'a str, other: &'a str) -> String {
     if kotlin::is_blank(text) { other } else { text }.to_string()
@@ -292,7 +294,7 @@ const DAY_MS: i64 = 24 * 3_600_000;
 pub const WINDOW_MS: i64 = 30 * DAY_MS;
 
 /// kai's and within the window. A stamp in the future is recent, never past.
-fn recent(d: &Decision, now: i64) -> bool {
+pub(super) fn recent(d: &Decision, now: i64) -> bool {
     d.who.kais() && now.wrapping_sub(d.at) < WINDOW_MS
 }
 
@@ -300,7 +302,7 @@ fn days_since(at: i64, now: i64) -> i64 {
     (now.wrapping_sub(at) / DAY_MS).max(0)
 }
 
-fn refused(d: &Decision, now: i64, doing: &str) -> Refusal {
+pub(super) fn refused(d: &Decision, now: i64, doing: &str) -> Refusal {
     let whose =
         if d.who == DecidedWho::Unknown { "its record names no one, so it is read as kai's" } else { "kai decided it" };
     let words = format!(

@@ -8,6 +8,7 @@
 //!
 //! The server, the desk's window and the processes are R6.8's. Clocks and files are handed in.
 
+pub mod campaign_seat;
 pub mod claude_channel;
 pub mod decision_log;
 pub mod desk_sight;
