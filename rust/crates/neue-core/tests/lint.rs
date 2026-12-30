@@ -1447,3 +1447,26 @@ fn what_was_said_in_passing_makes_no_rule_wait() {
     assert!(waits(how(&moves, sided(), "Going second I side out Lantern Fox.", false)));
     assert_eq!(how(&proof, wrong(), "Lantern Fox can be used twice.", false), Standing::Counts);
 }
+
+/// The last Kotlin app knows no rules, and carries the file all the same: it is in Ai's folder, none of what stays on a device is
+/// called so, and nothing there names it, so none is taken for a deletion. Read from the app itself: what decides it is no lane's.
+#[test]
+fn the_last_kotlin_app_carries_the_rules_and_leaves_them_alone() {
+    let app = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../app");
+    let read = |path: &str| std::fs::read_to_string(app.join(path)).expect("the Kotlin app's");
+    let local = read("neue/src/sharedMain/kotlin/com/kaiharimoto/neue/sync/NeueSyncLocal.kt");
+    let known = r#""ai/" -> rel.isNotEmpty() && !privateToDevice(rel) && !rel.startsWith(CoursePaths.ROOT + "/")"#;
+    assert!(
+        local.contains(known)
+            && local.contains("fun privateToDevice(rel: String): Boolean = InboundPath.aiPrivate(rel)")
+    );
+    let paths = read("core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/sync/InboundPath.kt");
+    let private =
+        paths.split_once("fun aiPrivate(rel: String): Boolean =").expect("it").1.split_once("/**").expect("it").0;
+    assert!(
+        private.contains(r#"rel.startsWith("run/")"#) && !private.contains(&format!("{}/", rule::FOLDER)),
+        "{private}"
+    );
+    let learning = read("core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/DeckLearning.kt");
+    assert!(!learning.contains(&format!("\"{}/", rule::FOLDER)), "it deletes none with a deck either");
+}
