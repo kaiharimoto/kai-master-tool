@@ -267,6 +267,29 @@ fn what_the_agents_wrote_is_kept_or_taken_back_one_at_a_time() {
     assert!(kept.contains(r#""target":"crew:long/2","kind":"good""#), "{kept}");
 }
 
+/// What the app kept with nobody's Keep is there to be read, with why, and to be taken back; and is none of what the person has kept.
+#[test]
+fn what_the_app_kept_by_itself_is_shown_with_an_undo() {
+    let (mut w, _, acts) = desk(TALL);
+    show(&mut w, long(1));
+    let why = format!("{}worked out again", neue_core::ai::crew::proven_alone::PROVED);
+    let by_app =
+        CrewWrite { why, added: vec!["Three in forty.".into()], ..write(4, "t1", &["web_fetch a page"], KEPT) };
+    acts.changes(|kept| {
+        kept.shown = vec![("long".into(), crew(vec![task("t1", TaskState::Done, "", "")], None))];
+        kept.writes = vec![by_app];
+        kept.reviewed = 1;
+    });
+    until(&mut w, "the review", |w| w.says("Kept by the app itself"));
+    assert!(w.mentions("Three in forty.") && w.mentions("The app proved it: worked out again"), "{:?}", w.said());
+    assert!(!w.mentions("Kept: worker") && !w.has("ai:crew:keep:4"));
+    until(&mut w, "it is taken up", |_| acts.at(|kept| kept.did.contains(&"restore long".to_string())));
+    acts.done();
+    w.click("ai:crew:undo:4");
+    until(&mut w, "the Undo", |_| acts.at(|kept| kept.did.len()) == 1);
+    assert_eq!(acts.done(), ["undo long 4"]);
+}
+
 #[test]
 fn crews_of_another_device_are_history_and_nothing_to_press() {
     let (mut w, _, acts) = desk(TALL);

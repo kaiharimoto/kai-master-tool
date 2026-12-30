@@ -7,6 +7,7 @@ use neue_core::ai::crew::crew_clearing;
 use neue_core::ai::crew::crew_fold::{CrewSnapshot, TaskState, TaskView};
 use neue_core::ai::crew::crew_history::CrewHistory;
 use neue_core::ai::crew::crew_review::{self, BOOK, CrewWrite, MEMORY, PLAYBOOK};
+use neue_core::ai::crew::proven_alone;
 use neue_core::ai::crew::run_profile::{NONE, RunBudget};
 use neue_core::ai::crew::{crew_rules, routes, taint};
 use neue_core::ai::feedback::{self as taps, GOOD, NOT_GOOD};
@@ -243,7 +244,8 @@ impl<'a> Block<'a> {
     fn review_of(&self, all: &[CrewWrite], of: &str) -> Option<Node> {
         let waiting: Vec<CrewWrite> = all.iter().filter(|w| w.pending()).cloned().collect();
         let rates = crew_review::keep_rate(all);
-        if waiting.is_empty() && rates.is_empty() {
+        let proved: Vec<&CrewWrite> = all.iter().filter(|w| proven_alone::proved(w)).collect();
+        if waiting.is_empty() && rates.is_empty() && proved.is_empty() {
             return None;
         }
         let kit = self.kit;
@@ -252,6 +254,16 @@ impl<'a> Block<'a> {
             let role = writes.first().map_or("", |w| w.role.as_str());
             parts.push(kit.label(&format!("{task} \u{b7} {role}"), true));
             parts.extend(writes.into_iter().map(|w| self.write(w, of)));
+        }
+        // Nobody was asked about these: each is here to be read, and taken back.
+        if !proved.is_empty() {
+            parts.push(kit.label("Kept by the app itself", true));
+            parts.extend(proved.into_iter().map(|w| {
+                let words = format!("{} \u{2014} {} {}", w.resource, w.added.join(" "), w.why);
+                let undo = Node::row(0, Bias::CENTER, vec![self.does("Undo", format!("{UNDO}{}{of}", w.n))]);
+                let undo = undo.outside(vec![kit.flush_start()]);
+                Node::column(0, Bias::START, vec![kit.words(&words, false, false), undo]).with(Modifier::FillMaxWidth)
+            }));
         }
         if !rates.is_empty() {
             let of = |(role, (kept, all)): &(String, (usize, usize))| format!("{role}s {kept} of {all}");

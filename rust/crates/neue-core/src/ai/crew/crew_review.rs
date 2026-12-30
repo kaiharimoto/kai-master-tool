@@ -485,7 +485,8 @@ fn grouped<'a>(
 /// `CrewReview.keepRate(all)`: per role, how many were kept of those decided.
 #[must_use]
 pub fn keep_rate(all: &[CrewWrite]) -> Vec<(String, (usize, usize))> {
-    grouped(all.iter().filter(|w| !w.pending()), |w| &w.role)
+    // What the app kept by itself nobody has weighed.
+    grouped(all.iter().filter(|w| !w.pending() && !super::proven_alone::proved(w)), |w| &w.role)
         .into_iter()
         .map(|(role, ws)| (role, (ws.iter().filter(|w| w.state == KEPT).count(), ws.len())))
         .collect()

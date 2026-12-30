@@ -14,7 +14,7 @@ use neue_kit::layout::{Along, Bias, Modifier, Node};
 use neue_kit::press::Press;
 use neue_kit::tokens::tokens;
 
-use super::{Hand, Left, Of, Trays};
+use super::{Hand, Left, Of, Trays, deeds};
 use crate::desk::Input;
 use crate::parts::{self, Writing, Wrote};
 use crate::shell::{After, App, Dialog, Field};
@@ -89,8 +89,9 @@ fn waiting(app: &App) -> Vec<(&Of, &Question)> {
     let open = app.builder.deck_id.as_deref();
     let (here, others): (Vec<&Of>, Vec<&Of>) = trays(app).iter().partition(|of| Some(of.deck.as_str()) == open);
     let all = here.into_iter().chain(others);
-    let (mut put_off, mut waits): (Vec<_>, Vec<_>) =
-        all.flat_map(|of| of.tray.open().into_iter().map(move |q| (of, q))).partition(|(_, q)| q.put_off().is_some());
+    let (mut put_off, mut waits): (Vec<_>, Vec<_>) = all
+        .flat_map(|of| super::mine(app, of).into_iter().map(move |q| (of, q)))
+        .partition(|(_, q)| q.put_off().is_some());
     put_off.sort_by_key(|(_, q)| q.put_off());
     waits.append(&mut put_off);
     waits
@@ -214,7 +215,7 @@ fn over(kit: &Kit, app: &App, of: &Of, q: &Question, (waits, why): (bool, Option
         if waits { kit.action(words, ActionStyle::default()) } else { does(kit, words, name) }
     };
     let mut row = Vec::new();
-    if waits || q.answer().is_some() {
+    if waits || q.answer().is_some() && !deeds::lasts(q) {
         row.push(press("Take it back", format!("{BACK}{}", at(of, q))));
     }
     if !waits {
@@ -305,6 +306,18 @@ impl Ask {
     }
 }
 
+/// What waits on another device, which alone can carry its answer out: how many, by where.
+fn others(kit: &Kit, app: &App) -> Vec<Node> {
+    let mut all: Vec<(String, usize)> = Vec::new();
+    for there in trays(app).iter().flat_map(|of| of.tray.open()).filter_map(|q| deeds::elsewhere(app, q)) {
+        match all.iter_mut().find(|(of, _)| *of == there) {
+            Some((_, n)) => *n += 1,
+            None => all.push((there, 1)),
+        }
+    }
+    all.into_iter().map(|(there, n)| kit.words(&format!("{} more. {there}", telling::count(n)), false, true)).collect()
+}
+
 /// Every answer the person gave, the newest first.
 fn answers(kit: &Kit, app: &App) -> Vec<Node> {
     let mut all: Vec<(&Of, &Question)> =
@@ -341,7 +354,13 @@ fn answered(kit: &Kit, app: &App, of: &Of, q: &Question) -> Node {
         }
     }
     lines.push(kit.words(&quiet.join(" \u{b7} "), false, true));
-    let mut row = vec![does(kit, "Take it back", format!("{BACK}{}", at(of, q)))];
+    // Neither where what it did is for good, nor where another device did it.
+    let mut row = Vec::new();
+    match deeds::elsewhere(app, q) {
+        Some(there) => row.push(kit.words(&there, false, true)),
+        None if deeds::lasts(q) => {}
+        None => row.push(does(kit, "Take it back", format!("{BACK}{}", at(of, q)))),
+    }
     row.extend(left(kit, app, of, q));
     lines.push(Node::flow(0, Along::Start, 0, row).outside(vec![kit.flush_start()]));
     Node::column(0, Bias::START, lines).with(Modifier::FillMaxWidth)
@@ -375,6 +394,9 @@ impl Dialog for Ask {
             parts.push(kit.words(&said, false, false));
         }
         parts.extend(if self.answered { answers(kit, app) } else { self.waits(kit, app) });
+        if !self.answered {
+            parts.extend(others(kit, app));
+        }
         Some(Node::column(kit.px(tokens().grid.line as f32), Bias::START, parts).with(Modifier::FillMaxWidth))
     }
 
