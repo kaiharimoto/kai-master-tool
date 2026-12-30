@@ -155,6 +155,12 @@ impl Engine for Acts {
         self.at(|kept| kept.refuses.clone()).map_or(Ok(()), Err)
     }
 
+    fn gone(&self, conversation: &str) -> Result<(), String> {
+        std::thread::sleep(Duration::from_millis(self.at(|kept| kept.slow)));
+        self.did(format!("gone {conversation}"));
+        Ok(())
+    }
+
     fn elsewhere(&self, _: &str) -> Vec<CrewHistory> {
         self.at(|kept| kept.elsewhere.clone())
     }

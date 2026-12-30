@@ -984,7 +984,7 @@ fn delete(ai: &mut AiState, app: &mut App) {
     if ai.session().is_some_and(|s| s.id == id) {
         ai.show(None);
     }
-    crews::does(app, "ai-crew-review", move |engine| engine.gone(&id).err());
+    crews::does(app, crews::REVIEW, move |engine| engine.gone(&id).err());
     look(ai, app);
 }
 
@@ -1032,11 +1032,12 @@ fn choose_row(app: &mut App, at: usize) {
 }
 
 /// The app closes: an answer under way is let go of, with what it had said and what waited behind it kept, and a swarm's left to be
-/// taken up as the app opens. Never as a phone puts the app out of sight, where the answer goes on.
+/// taken up as the app opens; and what was deleted is gone. Never as a phone puts the app out of sight, where the answer goes on.
 pub fn shut(app: &mut App) {
     if app.held::<AiState>().is_some() {
         app.with(|ai: &mut AiState, _| ai.closes());
     }
+    crews::settles(app);
 }
 
 /// The app is out of sight on a phone, or closing: what is half written to Ai is kept until it is back (B790).

@@ -19,7 +19,7 @@ use neue_kit::press::Press;
 use neue_kit::tokens::tokens;
 use skia_safe::textlayout::TextAlign;
 
-use super::{Crews, does};
+use super::{Crews, REVIEW, does};
 use crate::ai::{AiState, feedback};
 use crate::library::written_day;
 use crate::shell::App;
@@ -318,9 +318,9 @@ pub(in crate::ai) fn chose(app: &mut App, name: &str) -> bool {
     } else if let Some(question) = name.strip_prefix(NO) {
         engine.reply(question, false);
     } else if let Some(n) = number(KEEP) {
-        does(app, "ai-crew-review", move |engine| engine.keep(&conversation, n).err());
+        does(app, REVIEW, move |engine| engine.keep(&conversation, n).err());
     } else if let Some(n) = number(UNDO) {
-        does(app, "ai-crew-review", move |engine| engine.undo(&conversation, n).err());
+        does(app, REVIEW, move |engine| engine.undo(&conversation, n).err());
     } else if let Some((n, kind, says)) = [(TAP, GOOD, "good"), (NOT, NOT_GOOD, "not good")]
         .into_iter()
         .find_map(|(of, kind, says)| Some((number(of)?, kind, says)))

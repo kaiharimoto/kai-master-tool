@@ -457,3 +457,22 @@ fn what_runs_goes_on_as_ai_is_turned_on_and_not_only_at_launch() {
         assert_eq!(told(&acts), ["with Ai false true"]);
     }
 }
+
+/// A conversation deleted as the app closes takes its crew's folder with it: it was still to go as the app ended, and no row was left
+/// to delete it by (B1409).
+#[test]
+fn a_conversation_deleted_as_the_app_closes_is_gone_with_its_crew() {
+    let (mut w, _, acts) = desk(DESK);
+    common::ai::kept(&w, "a", "Lanterns", "How many lanterns?");
+    w.click("ai:more");
+    common::ai::found(&mut w, "Lanterns");
+    w.typed("lanterns");
+    w.until("it alone is listed", |w| w.has("ai:directory:row:0") && !w.has("ai:directory:row:1"));
+    w.key("enter");
+    common::ai::found(&mut w, "Open conversation");
+    w.click("ai:directory:delete");
+    acts.at(|kept| kept.slow = 300);
+    w.click("ai:directory:really");
+    hands::shut(&mut w.hands.app);
+    assert!(acts.done().contains(&"gone a".to_string()), "its crew's files stay");
+}

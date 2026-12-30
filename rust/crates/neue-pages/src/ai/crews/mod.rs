@@ -31,6 +31,7 @@ use crate::shell::{App, Held, Waker};
 use crate::tools::Until;
 use crate::work::Work;
 
+pub(super) use hears::settles;
 pub use hears::{hear, runs};
 use learns::Learns;
 pub use wishes::{Panel, Seen, Wish, Wishes};
@@ -479,6 +480,9 @@ pub fn swarms(app: &mut App, what: impl FnOnce(&dyn Campaigns) -> Said + Send + 
     let Some(swarm) = swarm(app) else { return };
     does(app, "ai-swarm", move |_| what(&*swarm));
 }
+
+/// The lane of what the person does to a conversation's own: Keep and Undo in its review, and deleting it.
+pub(super) const REVIEW: &str = "ai-crew-review";
 
 /// Something the person pressed done by the engine away from the window, after what was pressed before it in the same `lane`:
 /// Pause, then Go on, are never done the other way round. What it says of it is noted when it is done.
