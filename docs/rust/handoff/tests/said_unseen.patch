@@ -40,10 +40,10 @@ index a20b76b847..c7331d3971 100644
      pub fn hears(&mut self, said: &Said, field: &F, stands: &Held) -> Became {
          // They come in the order of the tellings: of one before this, nothing more is heard.
 diff --git a/rust/crates/neue-android/src/typing/tests.rs b/rust/crates/neue-android/src/typing/tests.rs
-index c8ae060749..7da841d725 100644
+index c8ae060749..467a1c8f9c 100644
 --- a/rust/crates/neue-android/src/typing/tests.rs
 +++ b/rust/crates/neue-android/src/typing/tests.rs
-@@ -390,3 +390,18 @@ fn what_the_input_method_cannot_hold_is_not_taken_from_the_field() {
+@@ -390,3 +390,30 @@ fn what_the_input_method_cannot_hold_is_not_taken_from_the_field() {
      let old = Said { telling: 7, ..said(held("x", 1)) };
      assert_eq!(typing.hears(&old, &0, &stands), Became::Gone, "an activity's before this one");
  }
@@ -61,4 +61,16 @@ index c8ae060749..7da841d725 100644
 +    // One of the person's that was written nowhere is not left on one side alone: the input method is told anew.
 +    typing.passes(&said(held("ht", 2)));
 +    assert!(typing.owes(&0, &held("h", 1)));
++}
++
++/// A word put right as the person went to another field was the first one's: nothing of it stands in the second.
++#[test]
++fn a_word_put_right_goes_into_no_other_field() {
++    let mut typing = Typing::after(0);
++    let (first, second) = (held("teh lamp", 3), held("red", 3));
++    let telling = typing.tells(&0, &first);
++    let said = |held: Held| Said { telling, held, composing: None, after: 0 };
++    assert_eq!(typing.hears(&said(first), &0, &held("teh lamp", 3)), Became::Heard);
++    assert_eq!(typing.hears(&said(held("the lamp", 3)), &1, &second), Became::Gone);
++    assert!(typing.owes(&1, &second));
 +}
