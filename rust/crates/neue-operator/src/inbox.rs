@@ -185,9 +185,16 @@ impl Inbox {
         held
     }
 
-    /// `endTurn(conversation, turnAt, words)`; none where the inbox does not read.
-    pub fn end_turn(&self, conversation: &str, turn_at: i64, words: &str, now: i64) -> Option<InboxMessage> {
-        let ended = self.of(|kept| Some(kept.end_turn(conversation, turn_at, words, now)));
+    /// `endTurn(conversation, turnAt, words)`, with what was kept there by then; none where the inbox does not read.
+    pub fn end_turn(
+        &self,
+        conversation: &str,
+        turn_at: i64,
+        words: &str,
+        changes: i64,
+        now: i64,
+    ) -> Option<InboxMessage> {
+        let ended = self.of(|kept| Some(kept.end_turn(conversation, turn_at, words, changes, now)));
         self.posted.notify_all();
         ended
     }

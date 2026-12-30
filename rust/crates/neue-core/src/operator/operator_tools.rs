@@ -425,7 +425,7 @@ fn update() -> ToolSpec {
 fn ai_say() -> ToolSpec {
     operating(
         AI_SAY,
-        "Says something to Ai in the panel, as Claude (REDTEAM S6): your turn is marked as yours and led \"Claude (working for the person from outside the app):\", never the person's words, never evidence. Ai answers under the person's own tiers and asks, as it does for them. Its answer comes to the inbox as ai_reply, with its thread: desk_wait for it. One speaker at a time: refused while Ai is answering. A thread closes at six hops (yours and Ai's), after three with nothing written, started or ended, and whenever the person speaks there.",
+        "Says something to Ai in the panel, as Claude (REDTEAM S6): your turn is marked as yours and led \"Claude (working for the person from outside the app):\", never the person's words, never evidence. Ai answers under the person's own tiers and asks, as it does for them. Its answer comes to the inbox as ai_reply, with its thread: desk_wait for it. One speaker at a time: refused while Ai is answering. A thread goes on while more of its work is kept, however many turns that takes; after three exchanges that moved nothing it waits until more is, and it closes whenever the person speaks there.",
         schema(|b| {
             b.string("words", "What you say to Ai.", true);
             b.string(

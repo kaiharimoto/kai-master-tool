@@ -121,7 +121,8 @@ impl Center {
         self.answered(conversation, turn_at);
         let words = format!("Your turn in conversation {conversation} brought no answer: {why}");
         let words = Keys::new(&self.keys()).withhold(&words);
-        if self.letters().end_turn(conversation, turn_at, &words, self.at()).is_none() {
+        let changes = self.runs().map_or(0, |runs| runs.measured(conversation).changes);
+        if self.letters().end_turn(conversation, turn_at, &words, changes, self.at()).is_none() {
             // What holds until the inbox reads again is held then, and the next launch ends the turn.
             self.says(&format!("Claude at your desk: the end of a turn in {conversation} could not be kept"));
         }
