@@ -12,7 +12,7 @@ use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::Duration;
 
-use neue_core::ai::agent_loop::{ModelBackend, Thrown};
+use neue_core::ai::agent_loop::{ModelBackend, Spent, Thrown};
 use neue_core::ai::chat::{AiSession, ToolResult, ToolUse, Usage};
 use neue_core::ai::crew::assumptions;
 use neue_core::ai::crew::claim_board::ClaimBoard;
@@ -263,6 +263,8 @@ pub(super) struct Shared {
     pub full: Mutex<BTreeSet<String>>,
     /// `carryMemos`: what the supervisor remembers of each run's cues.
     pub memos: Mutex<BTreeMap<String, Memo>>,
+    /// The budget each root answers under now, for as long as its answer lasts.
+    pub spent: Mutex<BTreeMap<String, Spent>>,
     /// The look at each conversation's root that is still to come, by its number.
     pub looks: Mutex<BTreeMap<String, u64>>,
     /// The conversations whose root waits for its provider, and until when; and how long that is.
@@ -546,6 +548,7 @@ impl Crews {
             reopened: AtomicBool::new(false),
             full: Mutex::default(),
             memos: Mutex::default(),
+            spent: Mutex::default(),
             looks: Mutex::default(),
             waits: Mutex::default(),
             waits_for: Mutex::new(Duration::from_millis(crew_carry_on::WAIT_MS)),

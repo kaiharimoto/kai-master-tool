@@ -6,12 +6,16 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
-use neue_core::ai::chat::{AiSession, ChatTurn};
+use neue_core::ai::chat::{AiSession, ChatTurn, Usage};
+use neue_core::ai::crew::crew_carry_on::{self, BY, SPENT};
 use neue_core::ai::crew::crew_fold::TaskState;
+use neue_core::ai::crew::run_profile::{self, RunBudget, RunProfile};
+use neue_core::ai::operator_words;
 use neue_core::board::board_card::DuelPhase;
 use neue_core::duel::action::DuelAction;
 use neue_core::kotlinx;
 use neue_core::search::card_index::CardIndex;
+use neue_net::live::Stop;
 use neue_pages::ai::crews::Engine as _;
 use neue_pages::ai::{AiState, hands};
 use neue_pages::desk::Input;
@@ -338,4 +342,116 @@ fn each_conversation_has_its_own_queued_message_back() {
     after.answered();
     hands::open_kept(&mut after.host.app, &first);
     assert_eq!(box_of(&after), "And paper ones?");
+}
+
+/// A swarm with a dollar to spend and its one part open, its model held at its third answer until the dollar is spent, and at its fourth,
+/// which it gives once it was told so, until `last` opens. It answers `fourth` then, and asks for tools for ever otherwise.
+fn on_a_dollar(fourth: fn() -> Says) -> (Room, String, Arc<Mutex<Vec<String>>>, Arc<AtomicBool>) {
+    let ((third, waits), (last, stands)) = (door(), door());
+    let asks = || Says::Both([("get_deck", "{}"), ("app_state", "{}")]);
+    let asked: Arc<Mutex<Vec<String>>> = Arc::default();
+    let begun = asked.clone();
+    let (mut room, _) = Room::new(move |body| {
+        begun.lock().expect("held").push(body.to_string());
+        match heard(body) {
+            4 => {
+                waits();
+                asks()
+            }
+            6 => {
+                stands();
+                fourth()
+            }
+            _ => asks(),
+        }
+    });
+    // A model with a price the app knows, for a budget in dollars.
+    room.host.app.update_settings(|s| {
+        let on = &mut s.ai.connections[0];
+        (on.provider, on.model) = ("openai".into(), "o3".into());
+    });
+    let profile = RunProfile {
+        budget: RunBudget::of_dollars(1.0),
+        parts: vec!["Count the lanterns".into()],
+        ..run_profile::preset(run_profile::OVERNIGHT, "ask", None, None)
+    };
+    let runs = room.runs.clone();
+    let start = thread::Builder::new().name("a test's".into());
+    let start =
+        start.spawn(move || runs.starts("Count the lanterns.", &profile, operator_words::BY)).expect("a thread");
+    room.until("it is begun", |_| start.is_finished().then_some(()));
+    let id = start.join().expect("ended").expect("begun");
+    room.until("its third round", |_| (count(&asked) == 3).then_some(()));
+    let on = room.host.app.settings().ai.connections[0].clone();
+    let used = Usage { cost_usd: Some(5.0), ..Usage::default() };
+    room.runs.crews().root_spent(&id, &used, &on, &Stop::new()).expect("counted");
+    third.store(true, Ordering::SeqCst);
+    room.until("its fourth round", |_| (count(&asked) == 4).then_some(()));
+    (room, id, asked, last)
+}
+
+/// An orchestrator told that its budget is spent has one round to write in. One that asks for tools again is asked no more: what it did stays,
+/// the conversation says so, and it is not cued again, here or after a restart. The person may go on with it.
+#[test]
+fn a_swarm_told_that_its_budget_is_spent_is_asked_once_more() {
+    let ended = crew_carry_on::ended_there();
+    let by_the_app = |room: &Room| -> Vec<String> {
+        room.talk().map_or_else(Vec::new, |t| t.turns.iter().filter(|t| t.by == BY).map(ChatTurn::text).collect())
+    };
+    let why = |room: &Room, id: &str| room.runs.crews().of(id).entries().iter().rev().find_map(|e| e.why.clone());
+    for (fourth, said) in [
+        ((|| Says::Both([("get_deck", "{}"), ("app_state", "{}")])) as fn() -> Says, vec![ended]),
+        (|| Says::Words("What I have."), Vec::new()),
+    ] {
+        let (mut room, id, asked, last) = on_a_dollar(fourth);
+        assert!(asked.lock().expect("held")[3].contains("budget of $1 is spent"), "it was told so");
+        last.store(true, Ordering::SeqCst);
+        room.until("its run over", |room| room.runs.crews().budgeted(&id).is_none().then_some(()));
+        ticks(&mut room, 2_500);
+        assert!(!room.host.app.held::<AiState>().expect("the panel").running());
+        assert_eq!((count(&asked), by_the_app(&room)), (4, said.clone()));
+        assert_eq!(why(&room, &id).as_deref(), Some(SPENT));
+
+        let mut after = ends(&mut room);
+        opens_the_one(&mut after);
+        ticks(&mut after, 2_500);
+        assert_eq!((count(&asked), by_the_app(&after)), (4, said), "nor after a restart");
+        // No budget holds it any more: what the person asks is answered.
+        after.says("Go on by yourself.");
+        after.until("it is asked", |_| (count(&asked) > 4).then_some(()));
+        after.runs.crews().stop(&id);
+        hands::stops(&mut after.host.app);
+    }
+}
+
+/// The app ended by force while that one round is being given: its swarm is over, and nothing more is asked for it.
+#[test]
+fn a_swarm_cut_off_with_its_budget_spent_is_not_carried_on() {
+    let (mut room, id, asked, _last) = on_a_dollar(|| Says::Words("What I have."));
+    let mut after = ends(&mut room);
+    opens_the_one(&mut after);
+    after.until("its run over", |room| {
+        let crew = room.runs.crews().shown(&id)?;
+        crew.over.then_some(())
+    });
+    ticks(&mut after, 2_500);
+    assert_eq!(count(&asked), 4);
+}
+
+/// A share of a plan's limit that cannot be read is no budget to go on by: its first tools are refused, and the round after them is its last.
+#[test]
+fn a_swarm_whose_budget_cannot_be_read_is_asked_once_more() {
+    let (mut room, asked) = Room::new(|_| Says::Both([("get_deck", "{}"), ("app_state", "{}")]));
+    let budget = RunBudget { kind: run_profile::PLAN.into(), plan_percent: 10, ..RunBudget::default() };
+    let profile = RunProfile { budget, ..run_profile::preset(run_profile::OVERNIGHT, "ask", None, None) };
+    let runs = room.runs.clone();
+    let start = thread::Builder::new().name("a test's".into());
+    let start =
+        start.spawn(move || runs.starts("Count the lanterns.", &profile, operator_words::BY)).expect("a thread");
+    room.until("it is begun", |_| start.is_finished().then_some(()));
+    let id = start.join().expect("ended").expect("begun");
+    room.until("its run over", |room| room.runs.crews().budgeted(&id).is_none().then_some(()));
+    ticks(&mut room, 2_500);
+    assert_eq!(count(&asked), 2);
+    assert_eq!(room.talk().and_then(|t| t.turns.last().map(ChatTurn::text)), Some(crew_carry_on::ended_there()));
 }

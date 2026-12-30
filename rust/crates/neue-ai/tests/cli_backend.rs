@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 use common::{StandIn, alive, eventually};
 use neue_ai::cli_backend::{CliApp, CliBackend, Reaches};
 use neue_ai::private_folders;
-use neue_core::ai::agent_loop::{BackendEvent, ModelBackend, TurnRequest};
+use neue_core::ai::agent_loop::{BackendEvent, ModelBackend, Spent, TurnRequest};
 use neue_core::ai::chat::{ChatTurn, Context, Image, Part, Role, Text, ToolResult};
 use neue_core::ai::queued::Queued;
 use neue_net::live::Stop;
@@ -535,5 +535,108 @@ fn it_ends_where_whoever_listens_says() {
         if words { ControlFlow::Break(()) } else { ControlFlow::Continue(()) }
     });
     assert_eq!((end, told.len()), (ControlFlow::Break(()), 3));
+    eventually("gone", || !alive(&one.app.read("pid")) && left(&one.app).is_empty());
+}
+
+/// Under a budget that is spent, an app with a loop of its own has one round after the first in which a call was refused: each `Look` here is a
+/// call that is. Several of one round leave it that round; one in a later round ends it, and what it said stays. What it is told of the
+/// rounds is its messages, and from Codex what it says between its calls; one that says nothing at all is ended by the number of them.
+#[test]
+fn a_budget_that_is_spent_ends_an_apps_own_loop_after_one_round_more() {
+    let claude = r#"out {"type":"assistant","message":{"model":"made-up-2","content":[{"type":"tool_use","name":"Look","input":{}}]}}"#;
+    let says = |words: &str| {
+        format!(
+            r#"out {{"type":"stream_event","event":{{"type":"content_block_delta","delta":{{"type":"text_delta","text":"{words}"}}}}}}"#
+        )
+    };
+    let codex = r#"out {"type":"item.started","item":{"type":"web_search","query":"Look"}}"#;
+    let said =
+        |words: &str| format!(r#"out {{"type":"item.completed","item":{{"type":"agent_message","text":"{words}"}}}}"#);
+    let thought = r#"out {"type":"item.completed","item":{"type":"reasoning","text":"Hm."}}"#;
+    let (one, two) = (says("One."), says("Two."));
+    let (first, second) = (said("One."), said("Two."));
+    let over = r#"out {"type":"turn.completed","usage":{"input_tokens":5,"output_tokens":3}}"#;
+    // What it would say were it not ended.
+    let more = said("Went on.");
+    let went = [&*more, over];
+    let silent = [vec![codex; 13], went.to_vec()].concat();
+    let ended: [(CliApp, &[&str], &str); 4] = [
+        // Three calls of one round, then a round with one more.
+        (
+            CliApp::Claude,
+            &[INIT, ANSWERS, &one, claude, claude, claude, ANSWERS, &two, claude, NOTED, DONE],
+            "One.\n\nTwo.",
+        ),
+        (CliApp::Codex, &[&first, codex, codex, codex, &second, codex, went[0], over], "One.\n\nTwo."),
+        (CliApp::Codex, &[&first, codex, codex, thought, codex, went[0], over], "One."),
+        (CliApp::Codex, &silent, ""),
+    ];
+    let whole: [(CliApp, &[&str], &str); 3] = [
+        (CliApp::Claude, &[INIT, ANSWERS, claude, claude, claude, ANSWERS, NOTED, DONE], "Noted."),
+        (CliApp::Codex, &[&first, codex, codex, codex, &second, over], "One.\n\nTwo."),
+        (CliApp::Codex, &[codex, codex, codex, codex, codex, &second, over], "Two."),
+    ];
+    for (all, ends) in [(&ended[..], true), (&whole[..], false)] {
+        for (which, plan, words) in all {
+            for held in [true, false] {
+                // One that is held to nothing would go on to its own end.
+                if ends && !held {
+                    continue;
+                }
+                let name = if *which == CliApp::Claude { "claude" } else { "codex" };
+                let plan = [&["pid pid"], *plan].concat().join("\n");
+                let mut one = One::at(*which, StandIn::named(name, &plan), "http://127.0.0.1:1/mcp");
+                let (spent, mut told) = (Spent::default(), Vec::new());
+                if held {
+                    one.backend.held_to(&spent);
+                }
+                let end = one.backend.turn(&request("x"), None, &mut |event| {
+                    if matches!(event, BackendEvent::ToolSeen { .. }) {
+                        spent.refuse();
+                    }
+                    told.push(event);
+                    ControlFlow::Continue(())
+                });
+                assert_eq!(
+                    (end, finished(&told).0, spent.ended()),
+                    (ControlFlow::Continue(()), *words, ends),
+                    "{plan}"
+                );
+                eventually("gone", || !alive(&one.app.read("pid")) && left(&one.app).is_empty());
+            }
+        }
+    }
+}
+
+/// The app hears of a refused call when the program says nothing of it: it is ended there too, and not at its next line.
+#[test]
+fn a_budget_that_is_spent_is_looked_at_between_an_apps_lines() {
+    let words =
+        |of: &str| format!(r#"out {{"type":"item.completed","item":{{"type":"agent_message","text":"{of}"}}}}"#);
+    let mut one = One::codex(&["pid pid", &words("One."), &words("Two."), "rest"]);
+    let (spent, stop) = (Spent::default(), one.stop.clone());
+    one.backend.held_to(&spent);
+    let (refused, slowly) = (spent.clone(), Duration::from_millis(100));
+    let over = Instant::now();
+    let mut told = Vec::new();
+    let _ = one.backend.turn(&request("x"), None, &mut |event| {
+        if event == BackendEvent::TextDelta("One.".into()) {
+            refused.refuse();
+        }
+        if event == BackendEvent::TextDelta("Two.".into()) {
+            let (refused, stop) = (refused.clone(), stop.clone());
+            std::thread::spawn(move || {
+                std::thread::sleep(slowly);
+                refused.refuse();
+                // Were it not ended by itself, the test would be.
+                std::thread::sleep(Duration::from_secs(5));
+                stop.stop();
+            });
+        }
+        told.push(event);
+        ControlFlow::Continue(())
+    });
+    assert!(spent.ended() && over.elapsed() < Duration::from_secs(4), "{told:?}");
+    assert_eq!(finished(&told).0, "One.\n\nTwo.");
     eventually("gone", || !alive(&one.app.read("pid")) && left(&one.app).is_empty());
 }

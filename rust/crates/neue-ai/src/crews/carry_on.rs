@@ -143,6 +143,7 @@ impl Crews {
     /// None when the supervisor cued the root to carry on; else why the crew's run ends, which its log keeps.
     fn carry_on(&self, session: &AiSession, how: Answered) -> Option<String> {
         let (app, conversation) = (&self.0.app, session.id.as_str());
+        let refused = held(&self.0.spent).remove(conversation).is_some_and(|spent| spent.refused() > 0);
         let Some(crew) = self.budgeted(conversation) else { return Some(core::DONE.to_string()) };
         // One refused as it began is over before the window has said that its conversation is the panel's: it ended in its error.
         if !how.failed && app.panel_is(conversation) == Panel::Elsewhere {
@@ -154,7 +155,8 @@ impl Crews {
         let may = (writes, profile.budget.kind != NONE && (writes || !profile.asks_near_end()));
         let ended = Ended {
             out_of_steps: how.out_of_steps,
-            budget_left: !crew.is_over() && crew.limited().is_none(),
+            // One that was refused a tool for it is not cued again, though the budget could only not be read.
+            budget_left: !crew.is_over() && crew.limited().is_none() && !refused,
             stopped: how.stopped,
             failed: how.failed,
         };
@@ -480,6 +482,10 @@ impl Crews {
         let night = cut_off == Some(false) && self.goes_on_by_itself(conversation);
         if cued || !(cut_off == Some(true) || night) {
             return;
+        }
+        // Cut off with its budget spent, there is nothing it may still do.
+        if !night && self.budgeted(conversation).is_some_and(|crew| crew.limited().is_some()) {
+            return self.root_done(conversation, Some(core::SPENT));
         }
         match self.0.app.panel_is(conversation) {
             Panel::Idle => {}
