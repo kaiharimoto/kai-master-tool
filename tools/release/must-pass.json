@@ -12,6 +12,20 @@
     "docs/release/STORES.md",
     "docs/release/kais-week.md"
   ],
+  "hosts": [
+    "repo.maven.apache.org",
+    "repo1.maven.org",
+    "maven-central.storage-download.googleapis.com",
+    "dl.google.com",
+    "maven.google.com",
+    "plugins.gradle.org",
+    "services.gradle.org",
+    "downloads.gradle.org",
+    "static.crates.io",
+    "index.crates.io",
+    "static.rust-lang.org",
+    "raw.githubusercontent.com"
+  ],
   "workflows": {
     "rust.yml": {
       "jobs": [

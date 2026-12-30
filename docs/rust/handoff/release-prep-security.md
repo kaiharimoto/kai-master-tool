@@ -85,7 +85,7 @@ The release's security and privacy (`docs/harness/briefs/rel-security.md`).
 
 - `tools/release/passed.py <commit> [--main]`: yes, no or not known, with its reasons. It only reads, and runs by hand today.
 - `tools/release/must-pass.json`: what has to have passed (`rust.yml`, `rust-android.yml`, `rust-switch-trial.yml`, and `rust-release.yml` without `publish`), and which files are documents.
-- `tools/release/passed-try.py`: 56 made-up answers of GitHub's, each to be answered for its own reason, and the list held to the workflows. `--planted` puts 45 mistakes into the script one at
+- `tools/release/passed-try.py`: 77 made-up answers of GitHub's, each to be answered for its own reason, and the list held to the workflows. `--planted` puts 59 mistakes into the script one at
   a time: all were seen. `--write` writes the jobs again after a change of the workflows; the switch's two scripts and `take-new-key.sh` do so themselves.
 - [`rust-release-gate.patch`](../../release/rust-release-gate.patch), for `publish` alone: `commit` is named, `main` is it, and the script says yes, first and again before anything is written
   (`tools/release/may-publish.sh`). A trial is as it was.
@@ -104,12 +104,16 @@ steps on GitHub.** That the job's token may read actions and checks is by GitHub
 | A step that failed under a green job | GitHub calls such a step passed (seen on at least five green jobs here), so the workflow is read as it stood at the commit: `continue-on-error` is a no, but for the one step that only reports |
 | One red job started again, or everything, or a commit of words laid on top | No for good: a test failed on this code. The mend is a new commit |
 | A job that never got a machine, or fell at a step that only fetches | May be started again, and is named |
+| A job that fell in the middle of a build because a package host refused a download | May be started again, and is named, where its own log says that and of nothing else that fell (`only_refused`) |
 
-**To be decided by the reader or the lead**
+**Decided by the lead, 30 December.** A test that failed is a no for good on that code, under a commit of words too. A refused download is not. `rust-window-walk.yml` stays off the
+list, and the lead asks for it by hand.
 
-1. *A red test is a no for good.* A test that fails now and then so costs a new commit and whole runs. I would keep it: whoever builds unwatched learns to ask again until it is green.
-2. *A download refused inside a step that also builds or tests* (Gradle's, cargo's) looks like any failure of that step, and is a no. `gradle-again.sh` asks three times before it gives up.
-3. `rust-window-walk.yml` is not on the list, though the report's part 9 names it: one of its nine runs so far was green.
+**A refused download** is let pass only where the job's log is whole, each step GitHub calls failed ends in the log, the last thing each said is that a host on the list (`hosts`) answered 429
+or 5xx, had no name or did not answer in time, every failure Gradle tells has such a cause, and nothing in the whole log is the word of a test, a lint, a compiler or a step that found fault.
+Tried on every failed job GitHub still tells of, 304 of seven workflows: it lets five pass, all read by hand, all refused downloads (`163087096860`, `157110873017`, `160151569785`,
+`160235782684`, and `159846987849` at a step that only fetches), and the first attempt of `release-neue.yml` 52675138304 as well. The other 299 stay a no.
+It does not matter whether the green run came before or after the refused one: that one says nothing of the code either way.
 
 **What it cannot see**: a test taken out or loosened inside a job that stays, a shell line that swallows a failure, and a run stopped by hand while a test was failing. That no test
 reads a listed document is held by looking for lines that name one and open it, not by running without them. It takes the script and the list from

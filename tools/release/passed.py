@@ -17,7 +17,8 @@ A yes needs, of every workflow in the list:
   its commit's. A run of a commit before this one stands for it where nothing but documents changed between them: must-pass.json
   says which files are documents, and no test reads one of those and no package holds one;
 - no job of it that failed, ever, in any run or attempt of any of those commits. Started again until it is green, a test that fails now
-  and then passes: the mend is a new commit. Only a job that fell at a step that fetches something may be started again;
+  and then passes: the mend is a new commit. Only a job that fell at a step that fetches something may be started again, and one whose own
+  log says that a named host refused a download and says of nothing else that fell (`only_refused`);
 - no job stopped by its time limit, which is how a test that hangs looks. One that was stopped by hand, or never given a machine, counts
   for nothing, and may be started again;
 - no step skipped but one that another job of the same run made, or whose work was in the cache;
@@ -128,7 +129,7 @@ def fell_at(job):
     return '' if job.get('conclusion') in ('failure', 'timed_out', 'startup_failure', 'action_required') else None
 
 
-def judge_workflow(ask, repo, commit, file, rule, stands):
+def judge_workflow(ask, repo, commit, file, rule, stands, hosts):
     """(why not, what is worth telling) of one workflow. No reason is a yes."""
     no, told = [], []
     path = f'.github/workflows/{file}'
@@ -178,7 +179,15 @@ def judge_workflow(ask, repo, commit, file, rule, stands):
             if step is not None and step in rule['only_fetches'] + rule['only_publishes']:
                 told.append(f'{which} fell at “{step}”, which tests nothing, and may be started again')
             elif step is not None:
-                no.append(f'{which} failed{f" at “{step}”" if step else ""}. The mend is a new commit, not another try')
+                try:
+                    log = ask(f'repos/{repo}/actions/jobs/{job["id"]}/logs', raw=True)
+                    host, why = only_refused(log, hosts, sum(one.get('conclusion') == 'failure' for one in job.get('steps') or []))
+                except CannotAsk:
+                    host, why = None, 'its log is not to be had'
+                if host:
+                    told.append(f'{which} fell at “{step}”: {host} refused a download, and its log says of nothing else that fell')
+                else:
+                    no.append(f'{which} failed{f" at “{step}”" if step else ""}. The mend is a new commit, not another try ({why})')
             elif job['conclusion'] == 'cancelled' and job.get('steps'):
                 notes = ask(f'repos/{repo}/check-runs/{job["id"]}/annotations?per_page=100')
                 if any(OUT_OF_TIME in (note.get('message') or '') for note in notes):
@@ -200,6 +209,65 @@ def judge_workflow(ask, repo, commit, file, rule, stands):
         told.append(f'passed whole in run {passed["id"]}, attempt {passed["run_attempt"]}')
         told += [f'{said}, which is not gone by: {why[0]}' for said, why in short]
     return list(dict.fromkeys(no)), list(dict.fromkeys(told))
+
+
+# A host that would not or could not give what was asked: too many callers, a fault of its own, no such name, no answer in time.
+REFUSED = re.compile(r'(?:status(?: code)?|error|HTTP(?:/[\d.]+)?|got|response)[ :=]*(?:429|5\d\d)\b|UnknownHostException|Could not resolve host|'
+                     r'Temporary failure in name resolution|Name or service not known|nodename nor servname|No such host is known|'
+                     r'timed out|Timeout was reached|ETIMEDOUT')
+# A test, a lint, a compiler or a comparison that found fault, in the words of cargo, Gradle, Kotlin and Python.
+FELL = re.compile(r'^test .*\bFAILED|test result: FAILED|panicked at|^error(?:\[E\d+\])?:|^e: |^\S+\.\w+:\d+(?::\d+)?: error|There were failing tests|\b[1-9]\d* (?:tests? )?failed\b|'
+                  r'^> Task \S*(?:Test|[Ll]int\w*|[Cc]heck|[Vv]erify\w*) FAILED|Assertion|Traceback \(most recent|Compilation error|could not compile')
+# What Gradle and Java say after the last cause of a failure.
+AFTER = re.compile(r'\s*$|\s*at \S+\(.*\)$|\s*\.\.\. \d+ more$|\s*(?:Caused by|Cause \d+): .*|\s*> (?:Could not|There (?:is|are) \d+ more failures?|Run with|Get more help).*|'
+                   r'\* (?:Try|Exception is):$|BUILD FAILED in .*|\d+ actionable tasks?: .*|\[Incubating\] Problems report .*|=+$')
+
+
+def only_refused(log, hosts, fell):
+    """Of the log of a job that failed at [fell] steps: (which host refused a download, None) where that and nothing else ended each
+    of them; (None, why not) otherwise. Whatever is not plain is a no."""
+    lines = []
+    for line in log.lstrip('\ufeff').splitlines():
+        line = re.sub(r'^\d{4}-\d\d-\d\dT[\d:.]+Z ?', '', line)
+        # The step's own script, which GitHub shows in this colour before it runs; its first line names the step as well.
+        line = re.sub(r'^(##\[group\]Run ).*', r'\1', line)
+        if not line.startswith('\x1b[36;1m'):
+            lines.append(re.sub(r'\x1b\[[\d;]*m', '', line))
+    if 'Cleaning up orphan processes' not in lines:
+        return None, 'its log is not whole'
+    names = re.compile(r'(?<![\w.-])(' + '|'.join(map(re.escape, hosts)) + r')(?![\w-]|\.\w)')
+
+    def refusal(line):
+        found = names.search(line)
+        return found[1] if found and REFUSED.search(line) else None
+    ended = '##[error]Process completed with exit code '
+    for line in lines:
+        if (FELL.search(line) or line.startswith('##[error]') and not line.startswith(ended)) and not refusal(line):
+            return None, f'its log says “{line.strip()[:120]}”'
+    # Each step begins so in the log.
+    steps, step = [], []
+    for line in lines + ['##[group]Run ']:
+        if line.startswith('##[group]Run '):
+            steps.append(step)
+            step = []
+        step.append(line)
+    failed = [step[:n] for step in steps for n, line in enumerate(step) if line.startswith(ended)]
+    if len(failed) != fell:
+        return None, f'its log ends {len(failed)} steps in a failure, and GitHub says {fell}'
+    found = []
+    for step in failed:
+        at = [n for n, line in enumerate(step) if refusal(line)]
+        if not at:
+            return None, 'no host on the list refused a download at the step that failed'
+        for line in step[at[-1] + 1:]:
+            if not AFTER.match(line):
+                return None, f'after the refused download its log says “{line.strip()[:120]}”'
+        # Gradle tells each failure, of each try, by itself.
+        for part in '\n'.join(step).split('* What went wrong:')[1:]:
+            if not any(refusal(line) for line in part.split('* Try:')[0].splitlines()):
+                return None, 'another failure stands beside the refused download'
+        found.append(refusal(step[at[-1]]))
+    return ', '.join(dict.fromkeys(found)), None
 
 
 def lacks(run, jobs, rule, conditions):
@@ -246,7 +314,7 @@ def judge(ask, repo, commit, rules, main=False):
             lines.append(f'NO   main is {there}')
     stands = documents_alone(ask, repo, commit, rules)
     for file, rule in rules['workflows'].items():
-        no, told = judge_workflow(ask, repo, commit, file, rule, stands)
+        no, told = judge_workflow(ask, repo, commit, file, rule, stands, rules['hosts'])
         good = good and not no
         lines += [f'{"NO  " if no else "yes "} {file}'] + [f'       {one}' for one in no] + [f'       ({one})' for one in told]
     return good, lines
