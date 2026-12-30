@@ -501,8 +501,9 @@ A claim in quite other words with no change to compare is another question to th
 Decided: thirty wait at most, a deck. A copy of a deck takes no questions with it. A backup put back is joined with what is there, so a no since then holds.
 A run about no saved deck holds nothing and is told so. A crew over several decks asks about the open one. An entry whose id is not made of what it asks is
 left in the file and shown to nobody. **Kotlin** never writes the file, syncs it as any other, and leaves it when a deck is deleted or everything forgotten.
-Lanes that move by it, written with the last commit: `ai-words`, `ai-catalogue`, `ai-tiers` and `crew-claims`, no other in the whole of parity; and
-`--test tools` (three) and `ai_shots` (33 or so windows, whose *≈41k* of context is *≈42k* with two tools more). `crews_played` is held to Kotlin's own recordings: what only this app has is left out there by name (`LEFT_HERE`, and
+**Reviewer B's yes to 126 whole at 237099ff5a (30 December).** The kept answers are the branch's last commit alone; to write `ai-words` anew the lead's
+15a0ba21da is needed too, for a case's name with a sign in it. Lanes that move by it, written with the last commit: `ai-words`, `ai-catalogue`, `ai-tiers` and `crew-claims`, no other in the whole of parity; and
+`--test tools` (three) and `ai_shots` (33 windows, whose *≈41k* of context is *≈42k* with two tools more). `crews_played` is held to Kotlin's own recordings: what only this app has is left out there by name (`LEFT_HERE`, and
 `neue-ai/tests/common/only_here.rs`, which `scores` and `lab` read too), and a name nothing needs any more falls too. It fell for a brief's word, a third tool and a
 file, each planted.
 Seen once, in the whole run of `neue-ai`, and not in 25 runs by itself: `swarm`'s `a_night_with_an_empty_account_that_says_it_is_busy`, whose page said *busy*
