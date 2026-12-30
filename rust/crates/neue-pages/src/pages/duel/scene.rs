@@ -112,7 +112,8 @@ pub(super) fn seen_box(f: &CardFrame) -> Slot {
 }
 
 impl Scene {
-    /// The table `size` dp big, its corner at `at`: `riffle` the card a hand parts round.
+    /// The table `size` dp big, its corner at `at`: `riffle` the card a hand parts round, and `beside` whether it has the height of
+    /// the page, its rows over the card's column.
     pub fn of(
         app: &App,
         duels: &Duels,
@@ -120,25 +121,29 @@ impl Scene {
         at: (i32, i32),
         density: f32,
         riffle: Option<i32>,
+        beside: bool,
     ) -> Option<Self> {
         let state = duels.state()?.clone();
         let prefs = &app.settings().duel;
         let asked = shortcut_window::beside_the_table(app, duels);
+        let two_sided = prefs.two_sided && !state.solo;
+        let lying = app.builder.form == (Form::Phone { tall: false });
+        // Over a phone's foot there is no window's edge to run past: the hand was cut there, and is read whole. Not at a table for
+        // two on a phone lying down that has not the height of the page: a whole hand took its room from the cards and the phases.
+        let whole = app.builder.form.phone() && (beside || !(lying && two_sided));
         let layout = solve(&Asked {
             width: size.0,
             height: size.1,
-            two_sided: prefs.two_sided && !state.solo,
+            two_sided,
             form: form_of(app.builder.form),
             bottom: duels.bottom,
             // A question on a phone lying down stands in the card's column, and the table is seen whole (B998). Where there is
             // no such column one is made.
             want_rails: prefs.log_shown || asked,
             column: asked,
-            // Over a phone's foot there is no window's edge to run past: the hand was cut there, and is read whole.
-            cut: if app.builder.form.phone() { 0.0 } else { HAND_CUT },
+            cut: if whole { 0.0 } else { HAND_CUT },
         });
-        let lying = app.builder.form == (Form::Phone { tall: false });
-        let layout = if lying && layout.two_sided {
+        let layout = if beside && layout.two_sided {
             let coin = layout.card * COIN_WIDE + 2.0 * layout.gap.max(6.0);
             with_room_beside(layout, coin)
         } else {

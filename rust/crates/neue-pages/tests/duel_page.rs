@@ -1299,7 +1299,7 @@ fn a_tap_beside_the_life_points_moves_no_card_as_the_page_comes_down() {
         let free = |(x, y): &(f32, f32)| {
             *y > 150.0 && *y < clear && !over.iter().any(|r| *x > r[0] && *x < r[2] && *y > r[1] && *y < r[3])
         };
-        let tops = raised.iter().filter(|(_, r)| r[3] > 200.0);
+        let tops = raised.iter().filter(|(_, r)| r[3] > 170.0);
         let tops = tops.map(|(_, r)| (f32::midpoint(r[0], r[2]), r[1].max(150.0) + 8.0));
         let at = tops
             .clone()
