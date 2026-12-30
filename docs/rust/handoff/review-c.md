@@ -360,3 +360,6 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
 - **B1440** (`065c8a295`, a camera's take held to the pictures that came): agreed to. Its `places` and the app's own rule agree on 400,000
   made-up rows of moments. One in ten lost before the take is asked still passed, with 81 kept, as in the old test;
   `tests/takes_shown.patch` has it fall, a check in the test alone.
+- `d2a7dd5e8` (B1442, Siding's slow drive), `93f3b4b62` (B1443, the walk waits for the turn) and `16d0a8d4b` (Maven's files): agreed to.
+  Android names its picture of the old screen "RotationLayer" on 14 and on 16, makes it before the page is laid out anew and takes it away at the
+  turn's end, by its own source; `dumpsys SurfaceFlinger --list` has the layers of both. An `adb` that answers nothing counts as gone.
