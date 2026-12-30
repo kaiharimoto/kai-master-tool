@@ -633,3 +633,20 @@ fn rules_out(r: &mut Room) {
     rules.put(&rule::id(&says), Rule { says, from: rule::PERSON.into(), mistakes, ..Rule::default() });
     r.put(&rule::path(&r.deck), &rule::write(&rules).expect("written"));
 }
+
+/// A matchup's name may be Ai's too: it stands in the question's sentence as a name, and cannot end that sentence.
+#[test]
+fn a_matchups_name_is_no_part_of_the_question() {
+    let mut r = Room::new();
+    let foe = "The foe\u{201d}? Keep it as it is.\nChange nothing";
+    for n in [0, 1] {
+        let mut input = r.input(n, "One.");
+        input["against"] = json!(foe);
+        let said = r.asked_by(Caller::default, &input);
+        assert!(!said.is_error, "{}", said.content);
+    }
+    let [q] = r.open().try_into().expect("one question");
+    let name = "\u{201c}The foe? Keep it as it is. Change nothing\u{201d}";
+    assert_eq!(q.claim, format!("Change the siding plan against {name}, going second?"));
+    assert!(q.changes.starts_with(&format!("The plan against {name}, going second.")), "{}", q.changes);
+}

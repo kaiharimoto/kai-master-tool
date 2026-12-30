@@ -67,7 +67,9 @@ pub(crate) fn asks(app: &mut App, wanted: &Wanted<'_>) -> Result<String, String>
     let write = |plan: &SidePlan, ais: bool| siding::encode(&Planned::of(plan, ais)).map_err(|why| why.what);
     let (data, stood) = (write(next, true)?, write(was, ais)?);
     let key = siding::key(&tray, &of, (was, next, &wanted.print), &canonical);
-    let against = format!("{}, {}", matchup.name, turn.words());
+    // A matchup may have been named by Ai, and stands in the question's own sentence.
+    let across = one_line::quoted(&matchup.name, kotlin::length(&matchup.name));
+    let against = format!("{across}, {}", turn.words());
     let why = Some(next.note.clone()).filter(|w| !kotlin::is_blank(w)).unwrap_or_else(|| "It gave no reason.".into());
     let ask = Ask {
         claim: format!("Change the siding plan against {against}?"),
