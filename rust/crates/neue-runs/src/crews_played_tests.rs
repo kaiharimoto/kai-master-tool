@@ -52,6 +52,9 @@ use crate::{Place, talk};
 #[path = "../../neue-pages/tests/common/said.rs"]
 mod said;
 
+#[path = "../../neue-ai/tests/common/only_here.rs"]
+mod only_here;
+
 use neue_ai::remote::on_desk::Begins;
 
 const FIXTURES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../fixtures/crews");
@@ -61,13 +64,6 @@ const PRICED: &str = "o3";
 // What this app has that Kotlin never had, and so never wrote down: the question tray. It is left out of what is compared,
 // each thing by its name, and nothing else is. What the tray does with a crew is `proving_tests`'.
 
-/// The tray's tools, offered to a crew's own conversation and to its agents. Each is left out once.
-const ONLY_HERE: [&str; 2] = ["hold_question", "held_questions"];
-/// What an agent's brief says of the tray, and what Kotlin's says there.
-const SAID_HERE: [(&str, &str); 2] = [
-    (" What only the person can settle goes in hold_question first.\n", "\n"),
-    ("- Never guess: what only the person can settle goes in hold_question, and you go on without it.\n", ""),
-];
 /// The files the tray leaves, by the scene that leaves them.
 const LEFT_HERE: [(&str, &str); 7] = [
     ("a write after reading outside waits for the person", "ai/questions/_general.json"),
@@ -83,15 +79,12 @@ const LEFT_HERE: [(&str, &str); 7] = [
 fn as_kotlin_asks(told: &mut serde_json::Map<String, Value>, left_out: &mut BTreeSet<String>) {
     for message in told["messages"].as_array_mut().into_iter().flatten().filter(|m| m["role"] == "system") {
         let Some(said) = message["content"].as_str() else { continue };
-        let mut said = said.to_string();
-        for (here, kotlins) in SAID_HERE.iter().filter(|(here, _)| said.contains(here)).collect::<Vec<_>>() {
-            said = said.replacen(here, kotlins, 1);
-            left_out.insert((*here).to_string());
-        }
+        let (said, here) = only_here::as_kotlin_says(said);
+        left_out.extend(here.into_iter().map(str::to_string));
         message["content"] = json!(said);
     }
     if let Some(tools) = told.get_mut("tools").and_then(Value::as_array_mut) {
-        for name in ONLY_HERE {
+        for name in only_here::TOOLS {
             if let Some(at) = tools.iter().position(|tool| *tool == name) {
                 tools.remove(at);
                 left_out.insert(name.to_string());
@@ -841,7 +834,7 @@ fn whole_crews_run_as_kotlin_ran_them() {
     assert!(seen > 0, "nothing was played");
     // What is left out by name is there to be: an allowance nothing needs is taken out.
     if only.is_empty() {
-        for name in ONLY_HERE.iter().chain(SAID_HERE.iter().map(|(ours, _)| ours)) {
+        for name in only_here::TOOLS.iter().chain(only_here::SAID.iter().map(|(ours, _)| ours)) {
             assert!(here.contains(*name), "nothing says {name:?} any more");
         }
     }
