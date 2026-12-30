@@ -220,6 +220,33 @@ fn what_a_sync_goes_by_held_as_it_ends_loses_nothing_after_it() {
     }
 }
 
+/// A place of which nothing can be said for a moment, as Windows refuses a path, is not one with nothing in it: what a sync goes by there
+/// stops it, and is never let go of (B1417).
+#[test]
+fn a_place_nothing_can_be_said_of_is_not_an_empty_one() {
+    use super::super::{items, memory, shelf::Shelf, stores::Stores};
+    let pair = agreed();
+    let root = &pair.desk.root;
+    pair.desk.write("sync/shelf.json", "{}");
+    let agreed = memory::on_disk(root).expect("a state").items;
+    let app = pair.desk.app.borrow();
+    let library = app.library.as_deref().expect("a library");
+    let holds = |place: &str, asks: &dyn Fn() -> bool| {
+        assert!(asks(), "{place}: as it is");
+        root.refuse_place(place, true);
+        let went = asks();
+        root.refuse_place(place, false);
+        assert!(!went, "{place} was taken for one with nothing in it");
+    };
+    holds("sync/shelf.json", &|| Shelf::read(root).is_ok());
+    holds("backups/unread", &|| memory::aside(root).is_ok());
+    for folder in ["ai", "duel", "duel/replays", "present"] {
+        holds(folder, &|| Stores::begin(root, &agreed).is_ok());
+    }
+    root.refuse_place("duel/replays/r1.json", true);
+    assert!(items::is_here(root, library, "duel/replays/r1.json"), "it was told as gone");
+}
+
 #[test]
 fn an_older_copy_of_a_store_undoes_nothing_there() {
     let mut undone = Vec::new();

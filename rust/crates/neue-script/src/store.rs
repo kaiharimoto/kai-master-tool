@@ -146,7 +146,7 @@ impl<'d> AppStore<'d> {
     }
 
     /// An app as it stands, and its code.
-    fn to_change(&self, slug: &str) -> Result<(AppManifest, String), String> {
+    fn to_change(self, slug: &str) -> Result<(AppManifest, String), String> {
         let none = || format!("there is no app \u{201c}{slug}\u{201d}");
         let code = Some(slug).filter(|slug| is_slug(slug)).map(app_codec::code_path).ok_or_else(none)?;
         let code = self.looked_at(&code)?.ok_or_else(none)?;

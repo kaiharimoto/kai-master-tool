@@ -934,7 +934,7 @@ impl Worlds {
             format!("\u{201c}{to}\u{201d} is not a path inside the world: relative, plain letters, no ..")
         })?;
         Self::nameable(&dest)?;
-        if self.files.contains(&dest) || self.disk.size(&WorldFiles::file(&w.id, &dest)).is_some() {
+        if self.files.contains(&dest) || !self.disk.is_none(&WorldFiles::file(&w.id, &dest)) {
             return Err(format!("There is a {dest} already."));
         }
         if self.mount_of(&from).is_some() || self.mount_of(&dest).is_some() {

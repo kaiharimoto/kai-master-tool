@@ -1139,7 +1139,11 @@ pub struct DataRoot {
 /// Of each file, how often it is still to be read, and then to be refused ([`DataRoot::refuse_after`]).
 #[cfg(feature = "testing")]
 #[derive(Debug, Clone, Default)]
-struct Refused(std::sync::Arc<std::sync::Mutex<std::collections::HashMap<String, (u32, u32)>>>);
+struct Refused(
+    std::sync::Arc<std::sync::Mutex<std::collections::HashMap<String, (u32, u32)>>>,
+    /// The places of which nothing is said for now ([`DataRoot::refuse_place`]).
+    std::sync::Arc<std::sync::Mutex<std::collections::HashSet<String>>>,
+);
 
 /// A data folder of its own in the temporary folder ([`DataRoot::scratch`]), removed when dropped.
 #[derive(Debug)]
@@ -1509,6 +1513,10 @@ impl DataRoot {
         if let Some(library) = self.library.as_deref().filter(|_| is_the_librarys(relative)) {
             return library.stands(relative);
         }
+        #[cfg(feature = "testing")]
+        if self.refused.1.lock().unwrap_or_else(std::sync::PoisonError::into_inner).contains(relative) {
+            return Err(Refusal::Io { path: relative.to_string(), error: "a test holds its place".to_string() });
+        }
         let outside = || Refusal::Outside { path: relative.to_string() };
         if relative.is_empty() || relative.contains('\\') || relative.contains('\0') {
             return Err(outside());
@@ -1573,8 +1581,12 @@ impl DataRoot {
     /// `file_path(..)` and `exists()`, which answer no for all of these.
     #[must_use]
     pub fn is_none(&self, relative: &str) -> bool {
-        let none = |error: io::Error| error.kind() == io::ErrorKind::NotFound;
-        self.inside(relative).is_ok_and(|path| fs::symlink_metadata(path).is_err_and(none))
+        // Where a file stands in the place of its folder there is nothing below it, however often it is asked.
+        let none = |of: io::ErrorKind| matches!(of, io::ErrorKind::NotFound | io::ErrorKind::NotADirectory);
+        match self.inside(relative) {
+            Ok(path) => fs::symlink_metadata(path).is_err_and(|error| none(error.kind())),
+            Err(refused) => refused.number().is_some_and(|n| none(io::Error::from_raw_os_error(n).kind())),
+        }
     }
 
     /// The next `times` a file is read here, it is refused, as one is that another program holds; every clone of this root holds to it.
@@ -1589,6 +1601,18 @@ impl DataRoot {
     pub fn refuse_after(&self, relative: &str, reads: u32, times: u32) {
         let mut refused = self.refused.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         refused.insert(relative.to_string(), (reads, times));
+    }
+
+    /// From now on, or no more, nothing at all is said of what is at `relative`, not even whether it is there: as Windows refuses the very
+    /// path of a file while another takes its place. **Only in a test** (the `testing` feature).
+    #[cfg(feature = "testing")]
+    pub fn refuse_place(&self, relative: &str, held: bool) {
+        let mut places = self.refused.1.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if held {
+            places.insert(relative.to_string())
+        } else {
+            places.remove(relative)
+        };
     }
 
     #[cfg(feature = "testing")]

@@ -73,7 +73,7 @@ impl Swarms {
         let mut step = Step::Same;
         home.with_book(deck, &mut || {
             // One that is not there and one that could not be read are told apart: reading says nothing of both.
-            let there = files.size(&path).is_some();
+            let there = !files.is_none(&path);
             step = match swarm_book::place(files.read(&path).as_deref(), title, there, put) {
                 Ok(step) => step,
                 Err(why) => {

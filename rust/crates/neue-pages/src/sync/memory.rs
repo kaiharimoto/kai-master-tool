@@ -109,7 +109,7 @@ pub(crate) fn aside(root: &DataRoot) -> Result<Vec<String>, String> {
     };
     out.retain(library);
     // None were ever kept where there is no such folder.
-    let unread = if root.stamp(UNREAD).is_ok() { root.list(UNREAD).map_err(fault)? } else { Vec::new() };
+    let unread = if root.is_none(UNREAD) { Vec::new() } else { root.list(UNREAD).map_err(fault)? };
     out.extend(unread.into_iter().filter(|name| ends(name, &[".json"])));
     Ok(out)
 }

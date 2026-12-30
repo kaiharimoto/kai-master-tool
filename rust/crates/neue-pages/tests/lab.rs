@@ -648,10 +648,12 @@ fn a_trial_that_cannot_be_read_now_is_not_made_again() {
     let played = scene(given);
     let mut w = opens(&cards, &played);
     let steps = given["steps"].as_array().expect("steps");
-    let mut made =
+    let does_it =
         |w: &mut Window, step: &Value| does(w, &cards, &played, step).filter(|said| !said.starts_with("refused"));
-    let make =
-        steps.iter().find(|step| made(&mut w, step).is_some() && asked(step) == "make").expect("a trial that is made");
+    let make = steps
+        .iter()
+        .find(|step| does_it(&mut w, step).is_some() && asked(step) == "make")
+        .expect("a trial that is made");
     let root = w.hands.app.folder.clone().expect("a folder");
     let at = format!("{}/{}", LabPaths::FOLDER, LabPaths::plan(make["make"]["id"].as_str().expect("its name")));
     let was = root.read(&at).expect("its plan");
@@ -661,7 +663,7 @@ fn a_trial_that_cannot_be_read_now_is_not_made_again() {
     let said = does(&mut w, &cards, &played, &again).expect("why not");
     assert!(said.starts_with("refused") && said.contains("could not be read"), "{said}");
     root.refuse(&at, 0);
-    assert!(root.read(&at).expect("its plan") == was);
+    assert_eq!(root.read(&at).expect("its plan"), was);
 }
 
 /// Never two of Ai's at once: no trial begins while Test scores run.
