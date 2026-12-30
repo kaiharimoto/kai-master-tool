@@ -8,6 +8,7 @@
 
 use std::collections::HashSet;
 
+use neue_core::ai::crew::agent_role;
 use neue_core::ai::crew::crew_log;
 use neue_core::ai::crew::crew_review::{self, CrewWrite};
 use neue_core::ai::crew::proven_alone::{self, Here};
@@ -17,8 +18,8 @@ use neue_core::ai::playbook::line_check;
 use neue_core::ai::playbook::own_line::{self, Judged};
 use neue_core::ai::playbook::playbook::{Kind as PlayKind, Play};
 use neue_core::ai::questions::asking::{self, Ask};
+use neue_core::ai::questions::reading::{self, Reading};
 use neue_core::ai::questions::tray::{Asker, Deed, Question, State};
-use neue_core::ai::web::one_line;
 use neue_core::json::{self, Element};
 use neue_core::kotlin;
 use neue_core::kotlinx::{self, Config};
@@ -31,7 +32,7 @@ use crate::ai::crews;
 use crate::library::now;
 use crate::shell::{App, Held};
 use crate::tools::learn::{self, Lines};
-use crate::tools::{odds, read_file, units};
+use crate::tools::{odds, read_file};
 use crate::work::{Asked as Stop, Came, Work};
 
 /// The kind of change a question of these makes.
@@ -51,8 +52,6 @@ kotlinx_class! {
         "n" => n: i32,
         /// What it wrote to.
         "resource" => resource: String,
-        /// The change in words, made by code from the write itself.
-        "says" => says: String,
         /// The entries it added, whole.
         "added" => added: Vec<String> = Vec::new(),
         /// What `hand_odds` was asked for them: a no holds for the same question in the app's own words.
@@ -251,53 +250,64 @@ fn records(app: &App, deck: &str, print: &str, again: &dyn Fn(&str, &Proof) -> b
 }
 
 /// A playbook's entry with every field that says anything: nothing of it is left for the person to find out later.
-fn whole(p: &Play) -> String {
+fn whole(p: &Play) -> Reading {
     let steps = p.steps.iter().map(|s| format!("{}: {} {}", s.card, s.action, s.result)).collect::<Vec<_>>().join("; ");
     let sources = p.sources.iter().map(|s| format!("{} {}", s.ref_, s.note)).collect::<Vec<_>>().join("; ");
     let fields = [
-        ("", format!("{} ({})", p.title, p.kind.word())),
-        ("", p.body.clone()),
-        ("Needs", p.needs.join(", ")),
-        ("Steps", steps),
-        ("Ends on", p.end_board.clone()),
-        ("Through", p.through.join("; ")),
-        ("Weak to", p.weak_to.join("; ")),
-        ("When", p.situation.clone()),
-        ("Do", p.choice.clone()),
-        ("Why", p.why.clone()),
-        ("Against", [p.against.as_str(), &p.against_id].join(" ")),
-        ("Cards", p.cards.join(", ")),
-        ("How sure", p.confidence.word().to_string()),
-        ("Going", if p.kind == PlayKind::Line { p.going.word().to_string() } else { String::new() }),
-        ("From", sources),
+        (". It says: ", p.body.clone()),
+        (". Needs: ", p.needs.join(", ")),
+        (". Steps: ", steps),
+        (". Ends on: ", p.end_board.clone()),
+        (". Through: ", p.through.join("; ")),
+        (". Weak to: ", p.weak_to.join("; ")),
+        (". When: ", p.situation.clone()),
+        (". Do: ", p.choice.clone()),
+        (". Why: ", p.why.clone()),
+        (". Against: ", [p.against.as_str(), &p.against_id].join(" ")),
+        (". Cards: ", p.cards.join(", ")),
+        (". From: ", sources),
     ];
-    let said = fields.into_iter().filter(|(_, words)| !kotlin::is_blank(words));
-    let said = said.map(|(label, words)| (label, kotlin::trim(&words).trim_end_matches('.').to_string()));
-    said.map(|(label, words)| if label.is_empty() { words } else { format!("{label}: {words}") })
-        .collect::<Vec<_>>()
-        .join(". ")
+    let mut out = Reading::says("a ").and(p.kind.word()).and(" called ").quotes(&p.title);
+    for (label, words) in fields.iter().filter(|(_, words)| !kotlin::is_blank(words)) {
+        out = out.and(label).quotes(words);
+    }
+    out = out.and(". How sure: ").and(p.confidence.word());
+    if p.kind == PlayKind::Line { out.and(". Going: ").and(p.going.word()) } else { out }
 }
 
 /// The write in words, whole, from the write itself.
-fn says(w: &CrewWrite) -> String {
-    let line = |text: &str| one_line::flat(text, asking::DATA);
-    let mut out: Vec<String> = Vec::new();
-    out.extend(w.added.iter().map(|e| format!("Added: {}", line(e))));
-    out.extend(w.removed.iter().map(|e| format!("Taken out: {}", line(e))));
+pub(super) fn reads(w: &CrewWrite) -> Reading {
+    let entry = |text: &str| {
+        kotlinx::decode::<Play>(text, &JSON).map_or_else(|_| Reading::says("").quotes(text), |play| whole(&play))
+    };
+    let mut lines: Vec<Reading> = Vec::new();
+    lines.extend(w.added.iter().map(|e| Reading::says("Added: ").quotes(e)));
+    lines.extend(w.removed.iter().map(|e| Reading::says("Taken out: ").quotes(e)));
     for e in &w.entries {
-        let words = |text: &str| kotlinx::decode::<Play>(text, &JSON).map_or_else(|_| text.to_string(), |p| whole(&p));
-        out.push(match (&e.before, &e.after) {
-            (None, Some(after)) => format!("Added {}: {}", e.id, line(&words(after))),
+        lines.push(match (&e.before, &e.after) {
+            (None, Some(after)) => Reading::says("Added ").quotes(&e.id).and(", ").with(&entry(after)),
             (Some(before), Some(after)) => {
-                format!("Changed {}, from: {} To: {}", e.id, line(&words(before)), line(&words(after)))
+                let changed = Reading::says("Changed ").quotes(&e.id).and(", which was ").with(&entry(before));
+                changed.line(&Reading::says("It is now ").with(&entry(after)))
             }
-            (_, None) => format!("Taken out: {}", e.id),
+            (_, None) => Reading::says("Taken out: ").quotes(&e.id),
         });
     }
-    if out.is_empty() {
-        out.push(format!("{} is written whole. Read it in the swarm's review before you say yes.", w.path));
-    }
-    out.join("\n")
+    let mut lines = lines.into_iter();
+    let Some(first) = lines.next() else {
+        return Reading::says("")
+            .quotes(&w.path)
+            .and(" is written whole. Read it in the swarm's review before you say yes.");
+    };
+    lines.fold(first, |all, next| all.line(&next))
+}
+
+/// What the question is called by: the first of what was written, or its title.
+fn first(w: &CrewWrite) -> String {
+    let title = |text: &String| kotlinx::decode::<Play>(text, &JSON).ok().map(|play| play.title);
+    let entry = || w.entries.first().map(|e| e.after.as_ref().and_then(title).unwrap_or_else(|| e.id.clone()));
+    let said = w.added.first().or(w.removed.first()).cloned().or_else(entry).unwrap_or_else(|| w.path.clone());
+    reading::quote(&said, 160)
 }
 
 /// What is left of `w` asked of the person, once, with what the app `found` of it.
@@ -313,14 +323,12 @@ fn asks(app: &mut App, of: &str, w: &CrewWrite, found: &[String]) {
     let mut asked: Vec<String> = proofs.filter(|p| p.tool == "hand_odds").map(|p| p.input).collect();
     asked.sort_unstable();
     asked.dedup();
-    let says = says(w);
     let change = Data {
         desk: here,
         at: crate::sync::device_name(app),
         of: of.to_string(),
         n: w.n,
         resource: w.resource.clone(),
-        says: says.clone(),
         added: w.added.clone(),
         asked,
     };
@@ -330,10 +338,13 @@ fn asks(app: &mut App, of: &str, w: &CrewWrite, found: &[String]) {
         Some(("playbook", _)) => "the playbook",
         _ => "what it knows",
     };
-    let first = units(kotlin::trim(says.lines().next().unwrap_or_default()), 160);
-    let who = if w.task == crew_log::ROOT { "the orchestrator".to_string() } else { format!("a {}", w.role) };
+    let who = match agent_role::named(Some(&w.role)) {
+        _ if w.task == crew_log::ROOT => "the orchestrator".to_string(),
+        Some(role) => format!("a {}", role.name),
+        None => "an agent".to_string(),
+    };
     let ask = Ask {
-        claim: format!("What {who} wrote in {place} after reading outside the app is right: {first}"),
+        claim: format!("What {who} wrote in {place} after reading outside the app is right: {}", first(w)),
         why: if kotlin::is_blank(&w.words) { "It did not say.".into() } else { w.words.clone() },
         pro: Vec::new(),
         con: found
@@ -418,7 +429,7 @@ fn followed(app: &mut App) -> bool {
 
 /// A yes: the write kept as the person's own Keep keeps it, as long as it is the one they were shown.
 pub(super) fn does(app: &mut App, _: &str, q: &Question) -> Result<Vec<String>, String> {
-    let (engine, d) = of(app, q)?;
+    let (engine, d, _) = of(app, q)?;
     engine.keep(&d.of, d.n)?;
     Ok(vec![format!("{}/{}", d.of, d.n)])
 }
@@ -430,37 +441,43 @@ pub(super) fn undoes(_: &mut App, _: &str, _: &Question, _: &[String]) -> Result
 
 /// A no: the write taken back.
 pub(super) fn refuses(app: &mut App, _: &str, q: &Question) -> Result<(), String> {
-    let (engine, d) = of(app, q)?;
+    let (engine, d, _) = of(app, q)?;
     engine.undo(&d.of, d.n)
 }
 
-/// The change as the app reads it.
-pub(super) fn shows(_: &App, q: &Question) -> String {
-    data(q).map(|d| d.says).unwrap_or_default()
+/// The change as the app reads it: from the write as it waits in the review of this desk, which is what a yes keeps, and never from the
+/// question's own file.
+pub(super) fn shows(app: &App, q: &Question) -> Reading {
+    of(app, q).map_or_else(Reading::says, |(_, _, w)| reads(&w))
 }
 
 const UNREAD: &str = "This question cannot be read by this version.";
 
 /// Where its answer is given, where that is not here. One that does not read is answered nowhere here.
-pub(super) fn elsewhere(app: &App, q: &Question) -> Option<String> {
-    let Some(d) = data(q) else { return Some(UNREAD.into()) };
+pub(super) fn elsewhere(app: &App, q: &Question) -> Option<Reading> {
+    let Some(d) = data(q) else { return Some(Reading::says(UNREAD)) };
     let here = crews::engine(app).filter(|_| !app.android).and_then(|engine| engine.desk());
-    (here.as_ref() != Some(&d.desk)).then(|| format!("Answer it on {}, where it was written.", d.at))
+    (here.as_ref() != Some(&d.desk)).then(|| there(&d.at))
+}
+
+pub(super) fn there(desk: &str) -> Reading {
+    Reading::says("Answer it on ").quotes(desk).and(", where it was written.")
 }
 
 type Engine = std::sync::Arc<dyn crews::Engine>;
 
-fn of(app: &App, q: &Question) -> Result<(Engine, Data), String> {
+/// The review it waits in, what the question says of it, and the write as it stands there; or why it cannot be answered.
+fn of(app: &App, q: &Question) -> Result<(Engine, Data, CrewWrite), &'static str> {
     let engine = crews::engine(app).ok_or("The swarm's review is on your desk: answer it there.")?;
     let d = data(q).ok_or(UNREAD)?;
     let asked = q.does.as_ref().map(|deed| deed.key.as_str()).unwrap_or_default();
     let w = engine.writes(&d.of).into_iter().find(|w| w.n == d.n);
     let w = w.ok_or("What it is about is not in the swarm's review any more.")?;
     if !w.pending() {
-        return Err("It was decided in the swarm's review already.".into());
+        return Err("It was decided in the swarm's review already.");
     }
-    if key(&w) != asked || says(&w) != d.says {
-        return Err("What was written is not as you were shown it any more.".into());
+    if key(&w) != asked {
+        return Err("What was written is not as you were shown it any more.");
     }
-    Ok((engine, d))
+    Ok((engine, d, w))
 }
