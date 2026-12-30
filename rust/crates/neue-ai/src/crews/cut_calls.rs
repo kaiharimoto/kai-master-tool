@@ -41,6 +41,19 @@ struct Before {
     usage: Usage,
     at: i64,
     asked: i64,
+    /// How many turns it had, where that is known.
+    turns: Option<usize>,
+}
+
+impl Before {
+    /// Whether `request` begins with other words than this call's did, as one whose old results were cut short does: the provider
+    /// kept nothing of that.
+    fn is_not_the_start_of(&self, request: &TurnRequest) -> bool {
+        self.turns.is_some_and(|n| {
+            let start = &request.history[..n.min(request.history.len())];
+            i64::from(compaction::estimate(&request.system, start, &request.tools)) != self.asked
+        })
+    }
 }
 
 /// What a call that was cut off is reckoned from.
@@ -55,6 +68,8 @@ struct Cut<'a> {
     /// What was heard of its answer, in tokens.
     heard: i64,
     before: Option<&'a Before>,
+    /// It does not begin as the call before it did.
+    anew: bool,
 }
 
 /// All that a call read.
@@ -71,7 +86,8 @@ impl Cut<'_> {
             return Usage { output, cost_usd: None, ..told.clone() };
         }
         let grown = self.before.map_or(0, |b| self.asked.saturating_sub(b.asked).max(0));
-        let warm = |b: &&Before| self.began.is_some_and(|at| (0..=WARM_MS).contains(&at.saturating_sub(b.at)));
+        let warm =
+            |b: &&Before| !self.anew && self.began.is_some_and(|at| (0..=WARM_MS).contains(&at.saturating_sub(b.at)));
         if let Some(before) = self.before.filter(warm) {
             let input = before.usage.input.saturating_add(grown);
             return Usage { input, output, cost_usd: None, ..before.usage.clone() };
@@ -159,7 +175,7 @@ impl<'a> Counted<'a> {
         &mut self,
         (ended, letters): (Ended, usize),
         used: Option<&Usage>,
-        (asked, began): (i64, i64),
+        (request, asked, began): (&TurnRequest, i64, i64),
         stopped: bool,
     ) {
         match ended {
@@ -177,7 +193,8 @@ impl<'a> Counted<'a> {
         let told = self.model.told_so_far().filter(|_| stopped);
         let plan = self.model.runs_own_loop();
         let before = self.before.as_ref().filter(|_| !plan);
-        let of = Cut { asked, began: Some(began), told: told.as_ref(), heard: tokens(letters), before };
+        let anew = before.is_some_and(|before| before.is_not_the_start_of(request));
+        let of = Cut { asked, began: Some(began), told: told.as_ref(), heard: tokens(letters), before, anew };
         let (used, words) = priced(&of, self.on, plan);
         (self.writes)(&used, words);
     }
@@ -214,9 +231,9 @@ impl ModelBackend for Counted<'_> {
             }
             emit(event)
         });
-        self.settles((ended, letters), used.as_ref(), (asked, began), over.is_break());
+        self.settles((ended, letters), used.as_ref(), (request, asked, began), over.is_break());
         if let Some(usage) = used {
-            self.before = Some(Before { usage, at: (self.now)(), asked });
+            self.before = Some(Before { usage, at: (self.now)(), asked, turns: Some(request.history.len()) });
         }
         over
     }
@@ -242,7 +259,7 @@ pub fn is_cut(e: &CrewEntry) -> bool {
 fn last(log: &[CrewEntry], from: &str) -> Option<Before> {
     let e = log.iter().rev().find(|e| e.kind == crew_log::SPENT && e.from == from && !is_cut(e))?;
     let usage = usage_of(e);
-    Some(Before { asked: read(&usage), usage, at: e.at })
+    Some(Before { asked: read(&usage), usage, at: e.at, turns: None })
 }
 
 /// Where a task or the root stood as the app ended.
@@ -279,17 +296,15 @@ pub(super) fn owed(
                 return None;
             }
             // The log has a call before the transcript has its answer: one ended between the two is counted.
-            let counted = spent.is_some_and(|at| {
-                if last.at > 0 {
-                    return last.at < log[at].at;
-                }
-                // A brief, and what a call that was interrupted is told, have no time: by the log's own order.
-                since(at)
-            });
+            // One before it last began says nothing: taken up again, it was asked the same once more. A brief, and what a call that was
+            // interrupted is told, have no time, and go by the log's order alone.
+            let counted = spent.is_some_and(|at| since(at) && (last.at <= 0 || last.at < log[at].at));
             if counted {
                 return None;
             }
-            (turns.as_slice(), Some(last.at).filter(|at| *at > 0))
+            // Taken up again since that was said, it began no sooner than then.
+            let began = start.map_or(last.at, |start| last.at.max(log[start].at));
+            (turns.as_slice(), Some(began).filter(|_| last.at > 0))
         }
     };
     let plan = runs_as_cli(on);
@@ -348,5 +363,58 @@ impl Crews {
             out.extend(of.map(|of| call(crew_log::ROOT, of)));
         }
         out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::RefCell;
+
+    use super::*;
+
+    /// Answers the first call, and is cut off in every one after it.
+    struct Once(Option<Usage>);
+
+    impl ModelBackend for Once {
+        fn runs_own_loop(&self) -> bool {
+            false
+        }
+
+        fn turn(
+            &mut self,
+            _: &TurnRequest,
+            _: Option<&mut dyn FnMut() -> Vec<Queued>>,
+            emit: &mut dyn FnMut(BackendEvent) -> ControlFlow<()>,
+        ) -> ControlFlow<()> {
+            self.0.take().map_or(ControlFlow::Break(()), |usage| {
+                let (stop, text) = (neue_core::ai::chat::StopReason::End, "Yes".to_string());
+                emit(BackendEvent::Finished { stop, turn: None, usage: Some(usage), text, served: String::new() })
+            })
+        }
+    }
+
+    /// Its old results were cut short before the call that was cut off: another start than the call before it had, so nothing of it was
+    /// kept, however little time went by and however much came since.
+    #[test]
+    fn a_call_that_begins_otherwise_than_the_one_before_it_is_not_taken_for_warm() {
+        let on: AiConnection = neue_core::kotlinx::constant(r#"{"id":"c","provider":"anthropic","model":"made-up"}"#);
+        let request = |first: &str, more: usize| {
+            let user = |words: &str| ChatTurn::user(words, None, 1, Vec::new());
+            let turns = std::iter::once(user(first)).chain((0..more).map(|_| user(&"lantern ".repeat(400)))).collect();
+            TurnRequest::new("Made up.", turns, Vec::new())
+        };
+        let long = "newt ".repeat(400);
+        for (then, warm) in [(request(&long, 2), true), (request("newt", 1), false), (request("newt", 9), false)] {
+            let written = RefCell::new(Vec::new());
+            let mut model = Once(Some(Usage { input: 1_000, cache_read: 100_000, ..Usage::default() }));
+            let writes = |used: &Usage, _: &str| written.borrow_mut().push(used.clone());
+            let mut counted = Counted::new(&mut model, &on, Box::new(|| 5), Box::new(writes));
+            assert!(counted.turn(&request(&long, 1), None, &mut |_| ControlFlow::Continue(())).is_continue());
+            assert!(counted.turn(&then, None, &mut |_| ControlFlow::Continue(())).is_break());
+            drop(counted);
+            let [cut] = &written.borrow()[..] else { panic!("one is counted") };
+            assert_eq!(cut.cache_read, if warm { 100_000 } else { 0 }, "{cut:?}");
+            assert!(cut.input >= if warm { 1_001 } else { 101_000 }, "{cut:?}");
+        }
     }
 }

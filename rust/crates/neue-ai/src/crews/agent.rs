@@ -557,13 +557,14 @@ impl Crews {
                     asked += 1;
                 }
                 AgentEvent::Round { usage, served, .. } => {
-                    if std::mem::take(&mut asked) > first {
-                        task.progress("The provider answers again")?;
-                    }
+                    let back = std::mem::take(&mut asked) > first;
+                    let told = if back { task.progress("The provider answers again") } else { Ok(()) };
                     if !kotlin::is_blank(&served) {
                         came.served.clone_from(&served);
                     }
+                    // Called off by then, it is paid for all the same.
                     task.spent(&priced(&usage, on), &served)?;
+                    told?;
                 }
                 // The backend's typed reason kept in front of its words: a campaign's failover reads it.
                 AgentEvent::Failed { message, auth, retryable } => {

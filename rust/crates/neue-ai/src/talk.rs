@@ -979,8 +979,12 @@ impl Running {
             request.effort = "low".to_string();
             // A run of its own in the traces: a summary costs time and tokens too.
             self.traced("compact", &session.id, connection)?;
-            let (mut said, mut spent) = (String::new(), None);
-            model.turn(&request, None, &mut |event| {
+            let (mut said, mut spent) = (String::new(), None::<Usage>);
+            let mut over = model.turn(&request, None, &mut |event| {
+                // Told of before its answer, it is this one's to count, stopped in the same moment or not.
+                if let BackendEvent::Spent(usage) | BackendEvent::Lost { usage: Some(usage), .. } = &event {
+                    spent = Some(spent.take().unwrap_or_default().plus(usage));
+                }
                 self.shared.on(|shared, heard| {
                     if let Some(trace) = &heard.trace {
                         trace.turn_event(&event);
@@ -989,6 +993,9 @@ impl Running {
                     let usage = match event {
                         BackendEvent::Finished { turn, usage, text, .. } => {
                             said = turn.map(|t| t.text()).filter(|t| !kotlin::is_blank(t)).unwrap_or(text);
+                            if let Some(usage) = &usage {
+                                spent = Some(spent.take().unwrap_or_default().plus(usage));
+                            }
                             usage
                         }
                         BackendEvent::Spent(usage) => Some(usage),
@@ -996,18 +1003,25 @@ impl Running {
                         _ => None,
                     };
                     if let Some(usage) = usage {
-                        spent = Some(usage.clone());
                         heard.session.usage = heard.session.usage.plus(&priced(usage, &heard.session, connection));
                         shared.commit(heard);
                     }
                 })
-            })?;
-            self.shared.on(|_, heard| {
-                if let Some(trace) = heard.trace.take() {
-                    trace.end(false);
-                }
-            })?;
+            });
+            if over.is_continue() {
+                over = self.shared.on(|_, heard| {
+                    if let Some(trace) = heard.trace.take() {
+                        trace.end(false);
+                    }
+                });
+            }
             let spent = spent.filter(|_| root).zip(self.shared.crews.as_ref());
+            if over.is_break() {
+                if let Some((spent, crews)) = spent {
+                    crews.root_cut(&session.id, &crate::crews::running::priced(&spent, connection), "");
+                }
+                return over.map_continue(|()| None);
+            }
             if let Some(Err(_)) =
                 spent.map(|(spent, crews)| crews.root_spent(&session.id, &spent, connection, &self.stop))
             {
