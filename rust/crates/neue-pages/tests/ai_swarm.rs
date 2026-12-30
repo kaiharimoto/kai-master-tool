@@ -499,3 +499,71 @@ fn a_lesson_taught_as_a_keep_is_saved_is_never_written_over() {
     assert!(came(&mut w, saving));
     assert_eq!(playbook::read(Some(&kept(&w, &path)), "deck-two-hands"), Some(holds("both")));
 }
+
+/// What Heavy Swarm is told that the app has counted: the openings mapped on this very list, and the person's own judged decisions with
+/// the deck across. A duel Ai still plays is left out whole: its review could name what the person holds.
+#[test]
+fn a_study_is_told_what_the_app_has_counted_and_nothing_of_a_duel_in_play() {
+    use neue_core::duel::log::{DuelCodec, DuelGame};
+    use neue_pages::brain_work;
+    use neue_pages::pages::duel::Duels;
+    let (mut w, _) = window();
+    let acts = over(&mut w);
+    let wishes = acts.at(|kept| kept.wishes.clone()).expect("its wishes");
+    let deck = w.hands.app.builder.deck_id.clone().expect("a deck");
+    let card = w.hands.app.builder.deck.main[0];
+    let name = w.hands.app.builder.cards.by_id(card).expect("a card").name.clone();
+    let told = |w: &mut Window| {
+        let (wishes, of) = (wishes.clone(), deck.clone());
+        let asks =
+            std::thread::spawn(move || (brain_work::deck_print(&wishes, &of), brain_work::counted(&wishes, &of)));
+        until(w, |_| asks.is_finished());
+        asks.join().expect("it ran")
+    };
+
+    let table = |print: &str| {
+        format!(
+            r#"{{"deck":"{print}","rows":[{{"cards":[{0}],"ends":["a board"],"odds":0.4}},{{"cards":[{0},{0}],"odds":0.1}}]}}"#,
+            card.0
+        )
+    };
+    let starters = format!("effects/{}", neue_core::duel::mapper::mapper_files::starters(&deck, true));
+    write(&w, &starters, &table("another list"));
+    let replay = format!(
+        r#"{{"name":"One","header":{{"id":"duel-1","seed":1,"seats":[{{"name":"A","deckName":"Mine","deckId":"{deck}"}},{{"name":"B","deckName":"Theirs","deckId":"deck-b"}}]}},"entries":[]}}"#
+    );
+    let record = DuelCodec::decode(&replay).expect("a replay");
+    write(&w, "duel/replays/r1.json", &replay);
+    let one = |at: i32, by: &str, mark: &str| {
+        format!(
+            r#"{{"at":{at},"seat":0,"by":"{by}","played":"Set it","best":"Attack","drop":18.0,{mark}"turn":3,"phase":"Main 1"}}"#
+        )
+    };
+    let blunder = r#""mark":"BLUNDER","#;
+    let decisions = [one(1, "person", blunder), one(2, "person", ""), one(3, "ai", blunder)].join(",");
+    write(
+        &w,
+        "duel/coach/r1.json",
+        &format!(r#"{{"replay":"r1","duel":"duel-1","played":7,"decisions":[{decisions}]}}"#),
+    );
+
+    let (print, counted) = told(&mut w);
+    assert!(counted.openings.is_empty(), "a table of another list says nothing of this one");
+    assert_eq!(counted.decisions.len(), 2, "the person's alone: {counted:?}");
+    let first = &counted.decisions[0];
+    assert_eq!((first.against.as_str(), first.gave_up, first.at), ("deck-b", Some(18.0), 7));
+    assert_eq!(first.words, "turn 3, Main 1: played Set it; better was Attack");
+    assert_eq!(counted.decisions[1].gave_up, None);
+
+    write(&w, &starters, &table(&print));
+    let openings = told(&mut w).1.openings;
+    assert_eq!(openings.len(), 1, "one that reaches no board is no opening");
+    assert_eq!((openings[0].cards.clone(), openings[0].share), (vec![name], 0.4));
+
+    // The same duel on the table, Ai at its other seat.
+    set(&mut w, |ai| ai.enabled = true);
+    w.hands.app.update_settings(|s| s.duel.ai_plays = true);
+    let game = DuelGame::of(&record).expect("a duel");
+    w.hands.app.with(|d: &mut Duels, _| d.game = Some(game));
+    assert!(told(&mut w).1.decisions.is_empty(), "what the person did there is theirs until it ends");
+}
