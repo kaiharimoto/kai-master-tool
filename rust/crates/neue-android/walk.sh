@@ -125,6 +125,15 @@ frame() { lines | grep -E '^[A-Z]/NeueFrame *: ' | tail -1; }
 total() { frame | sed -n 's/.*deck main \([0-9]*\) extra \([0-9]*\) side \([0-9]*\);.*/\1 \2 \3/p' | awk '{ print $1 + $2 + $3 }'; }
 # The open deck's name, which tells two decks of as many cards apart.
 named() { frame | sed -n 's/.*; named "\([^"]*\)";.*/\1/p'; }
+# Waits up to <seconds> for the deck <named> to be the open one.
+wait_deck() {
+  local end=$((SECONDS + $2))
+  while [ "$SECONDS" -lt "$end" ]; do
+    [ "$(named)" = "$1" ] && return 0
+    sleep 1
+  done
+  return 1
+}
 pool() { frame | sed -n 's/.*; pool \([0-9]*\) of \([0-9]*\) query.*/\1/p'; }
 # Waits up to <seconds> for the deck's total to be <want>.
 wait_total() {
@@ -1175,7 +1184,7 @@ shot "43-the-copy-offered"
 library=$(named)
 if [ "$library" = deck ]; then pass "the library's own deck is open before it: $library"; else fail "the deck open before the copy is ${library:-nothing}, and not the library's"; fi
 if tap_name shell:note; then
-  if [ -n "$had" ] && [ "$had" -gt 0 ] && wait_named shell:toast 15 && wait_total "$had" 15 && [ "$(named)" = "Lantern Parade" ]; then
+  if [ -n "$had" ] && [ "$had" -gt 0 ] && wait_named shell:toast 15 && wait_deck "Lantern Parade" 15 && wait_total "$had" 15; then
     pass "Open brings the copy in whole: $(named), $had cards"
   else
     fail "Open did not bring the copy in: $(named), $(total) cards, and $had before the crash"
