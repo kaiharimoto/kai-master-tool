@@ -3,7 +3,8 @@
 Begun again from the lead's `78dc1dadc1` on 30 December. What is under the next heading of this size is older work of this branch, joined long ago or
 handed over.
 
-**Where it stands: both forms have critic A's yes, and both are built** and wait for critic A's reading of the builds.
+**Where it stands: both forms and the build of the first have critic A's yes**, the last once the kept answers are written and the whole parity has run. The build of the
+second waits for critic A's reading.
 
 | Form | File | Its tests |
 | --- | --- | --- |
@@ -25,6 +26,8 @@ handed over.
 - **One way in**: `neue-pages/src/ai/skill_files.rs`. It writes the version before the skill, and where the version cannot be written the skill stays as it was and it is
   said why. Through it go `skill_manage` (Ai, a crew's agent, Claude at the desk), the brain's own editor, a lesson's undo and a crew's review. A sync, a restore and the
   app's opening first write down every skill as it stands (`settle`), since what they write over comes past it.
+- **A sync settles at each look**, so `settle` remembers how it left each skill, by the print of its words and its versions' names, and reads the versions only where one of
+  them is another.
 - **The person's side** is `ai/memory/versions.rs`, *Versions* over a skill in the brain: every text with when, by whom and why, *Go back to this*, and the app's own where
   Ai's stands in its place. A skill taken away stands under *Skills taken away*. No tool, action or preference reaches any of it.
 - **The notice says no more than is known**: the app's own has other words than the one Ai's took the place of, and a release may have changed it. A device whose app is

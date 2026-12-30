@@ -188,8 +188,7 @@ impl Versions {
     }
 
     fn about(kit: &Kit, kept: &Kept) -> Node {
-        let mut words =
-            "Every text this skill has had, the newest first. Going back is one more: none is taken out.".to_string();
+        let mut words = "Every text this skill has had, newest first. Going back keeps them all.".to_string();
         if kept.unread > 0 {
             let many = if kept.unread == 1 { "One more is".to_string() } else { format!("{} more are", kept.unread) };
             words.push_str(&format!(" {many} here and cannot be read by this version of the app."));
