@@ -1765,15 +1765,17 @@ fn an_answer_under_way_as_its_window_goes_keeps_what_it_said() {
     let folder = DataRoot::scratch().expect("a folder");
     let mut app = App::opens(folder.root(), &at);
     app.says("How many lanterns?");
-    let begun = Instant::now();
-    app.until("it began", |app| {
-        let on = app.ai(AiState::running);
-        (on && begun.elapsed() > Duration::from_secs(2)).then_some(())
+    // Once they stand on the page, however long they were on their way: what had not come yet cannot be kept.
+    app.until("the first words, on the page", |app| {
+        app.host.invalidate();
+        app.host.lay_out()?;
+        app.host.tell().nodes.iter().any(|(_, said)| said.value() == Some("Three")).then_some(())
     });
+    assert!(app.ai(AiState::running), "it answers still");
     let talks = app.runs.window().talks.clone();
     drop(app);
     assert!(talks.settle_within(Duration::from_secs(20)), "on its way to the disk still");
     let file = folder.root().files("ai/sessions").expect("kept");
     let kept = String::from_utf8(folder.root().read(&file[0]).expect("read")).expect("text");
-    assert!(kept.contains("\"Three \u{2026}\""), "the words so far, and that they stop there");
+    assert!(kept.contains("\"Three \u{2026}\""), "the words so far, and that they stop there: {kept}");
 }
