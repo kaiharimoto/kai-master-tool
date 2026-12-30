@@ -234,3 +234,32 @@ One rule holds the first four: what is about to be put in a file is shown first 
 *What the person sees where the voice was changed on both* (B1385): the skill's own words, as a note ("… was changed since you opened it, so yours was not written over that. Copy your words, open it again and put them in."), and what they typed stays in the editor.
 
 *The red team's points on Ai* (29 December; B1395 to B1399, both apps, for 1.3.9 and 1.5.15). What the table never tells is worked out in one place (`AiState.tablePlaybook`, `learn::table_view`), from the deck as it was dealt. What a learning run writes in a playbook is kept write by write as it writes (`tuneWrote`, `Lesson.wrote`), never read off the file, so an agent's or a study's write beside it is not in its review; `PlaybookReview` nets, says and undoes it. "The person" is held to their words by `PlaybookEdits.fromPerson`. `CrewCarryOn.next` takes whether the crew may write and whether it has a budget: a lesson's own crew has none, and ends with its answer as before. Overnight begins on the time the person last gave it, on the desk and the phone; thirty kept for it counts as what the dialog itself had left there, so 480 stands. Each Kotlin test was seen to fail with its mend taken out. *Left as it is:* *Stop all* over the agents stops the agents alone, and the panel's own Stop the orchestrator; no check is run on a plan's app, which would cost a request of its own for each answer. After critic A's reading: `CrewCarryOn.next`'s `timed` is false as well for a swarm that may not write and asks near its end, so one started for a question ends with its answer; and *Forget everything* lets go of every review and of the lesson under way (B1381). Two Gradle runs at once in one tree make tests fail that are sound: `pkill java` and look before a second is begun.
+
+## 127 and 123, built before the switch (30 December)
+
+On this branch, in the Rust app alone, over `78dc1dadc1`. **The form is ready to read; nothing in the app opens it yet.**
+
+*What it is.* `neue-core/src/ai/goal/`: `record.rs` (the shape, `ai/goals/<deck>.json`), `judge.rs` (whether work moved a goal, and what
+comes next), `merge.rs` (two devices). `neue-core/tests/goal.rs` asks all of it.
+
+*For who builds on it.*
+
+- **129, the report**: `Goal::found` (what is proven, `before` for what stood already, `gone` for what fell), `tried`, `ended.why`, `progress(goal)`
+  ("two of three proven"), `book.nothing_left`. What came from outside the app is marked (`Goal::outside`, `Piece::outside`): show it to
+  the person, tell it to nobody at work.
+- **130, Claude's seat**: `record::goal(CLAUDE, …)`, `reworded`, `dropped_by`, `again`. Ai's own words go through `suggest`, which changes
+  neither the person's words nor a measure that is set.
+- **128, Heavy Swarm**: a goal the app takes is named by its part as `swarm/rate/parts.rs` names it, so a campaign's units and a night's work
+  meet in one goal; `brief(goal)` is what a worker is told of it.
+- **126, the tray**: a question the person answered is a `Fact` of kind `question`, keyed by the question's id.
+- Read a file with `record::read`; none means that it does not read or a later app wrote it, and then nothing is written over it.
+
+*What it holds to.* A goal is never done by a list, a report or a count of entries: only by facts read from the stores before the work and after it.
+What repeats something proven, in other words too (`Rests::repeats`), is nothing, and so is more of what there is enough of. Two pieces of
+work in a row that move nothing drop it, with the reason; another version of the deck takes it up again, and what the person put aside stays
+aside. What comes up in 1 game in 200 or less is looked at once. The whole of a night's choosing is `next`: an empty list asks, it never ends.
+
+*Left open, for the reader.* A goal the app drops may be the person's own: the report has to say so. Two devices on different decks' versions
+may take a goal up and drop it in turn; each does so once a version. A Kotlin app that syncs keeps the newer file whole, so of two edits made
+while it stands between two Rust devices the older may be lost. The first shape is kept in `goal.rs` (`FIRST`) until
+`fixtures/old/documents.json` is this app's own: `old_shapes.rs` holds that file to Kotlin's today.
