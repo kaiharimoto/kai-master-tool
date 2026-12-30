@@ -1207,6 +1207,16 @@ if alive; then pass "running after the crashes"; else fail "the app is gone afte
 note "- renderer: $(cat "$out"/neue*.txt | grep -o 'GL made: .*' | head -1)"
 note "- memory: $(grep -E 'TOTAL PSS|TOTAL:' "$out/meminfo.txt" | head -1 | tr -s ' ')"
 
+# The text input's own classes wrote every field's words here, a key's and a password's too; its calls are taken out as the APK is packed
+# (apk/build.gradle.kts). Their tags all begin with "gti.".
+told=$(cat "$out"/logcat*.txt | grep -c ' gti\.')
+looked=$(cat "$out"/logcat*.txt | wc -l)
+if [ "$looked" -gt 1000 ] && [ "$told" -eq 0 ]; then
+  pass "no word of a field's by the text input's own classes, in $looked lines of the device's log"
+else
+  fail "the text input's own classes wrote $told of $looked lines of the device's log (logcat*.txt)"
+fi
+
 [ -n "${GITHUB_STEP_SUMMARY:-}" ] && cat "$summary" >> "$GITHUB_STEP_SUMMARY"
 if [ "$failed" -ne 0 ]; then echo "The walk failed."; exit 1; fi
 echo "The walk passed."
