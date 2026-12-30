@@ -73,7 +73,7 @@ impl FolderPlace {
             return Err(SyncError::said(GONE));
         }
         let mut at = self.folder.clone();
-        let root = Some(ROOT).filter(|_| !self.is_ours());
+        let root = (!self.is_ours()).then_some(ROOT);
         for part in root.into_iter().chain(name.split('/')) {
             if at != self.folder && is_link(&at)? {
                 return Err(SyncError::said(
