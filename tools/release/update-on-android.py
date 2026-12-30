@@ -297,6 +297,10 @@ class Here(day_six.StandIn):
         """What it said is beside its pictures already, and there is no log of a system's."""
         return None
 
+    def keyboard(self, up, seconds=10):
+        """A stand-in has none to look for."""
+        return True
+
     def ends_typing(self):
         self.does("typed")
 
@@ -482,10 +486,24 @@ class Emulated(day_six.Emulator):
             self.wait(1.5)
         return None
 
+    def keyboard(self, up, seconds=10):
+        """Whether the soft keyboard has come up, or gone, within so many seconds, as Android itself says."""
+        end = time.time() + seconds
+        while True:
+            said = re.search(r"mInputShown=(true|false)", self.shell("dumpsys input_method"))
+            if said and (said[1] == "true") == up:
+                return True
+            if time.time() > end:
+                return False
+            self.wait(0.7)
+
     def ends_typing(self):
-        # Where no keyboard stands, Back would close what is typed in.
-        if "mInputShown=true" in self.shell("dumpsys input_method"):
+        """The keyboard put away by Back, as a person does, once: where none stands Back would close what is typed in, and one that stays up
+        lies over what is looked for next, where a finger drawn over the page falls on it."""
+        if self.keyboard(True, 3):
             self.back()
+            if not self.keyboard(False):
+                raise Gone("Back did not put the keyboard away")
             self.wait(1)
 
     def to_the_end(self):
@@ -599,6 +617,9 @@ class Walk:
         if not one:
             raise Gone(f"no field \"{name}\" on the screen")
         phone.types_at_once(one, words)
+        # What is typed here comes as a keyboard's own keys, which a field takes with none on the screen: a person has only that one (B1447).
+        if not phone.keyboard(True):
+            raise Gone(f"a finger on \"{name}\" brought no keyboard")
         phone.wait(2)
         phone.ends_typing()
         if not phone.sees(stands or re.escape(words), 5):
@@ -648,6 +669,11 @@ class Walk:
         phone.ends_typing()
         phone.press("Ai, .*")
         self.field("Ask Ai|Ask .*", "Half a question")
+        # And once more in the same box, its keyboard put away.
+        phone.press("Half a question")
+        if not phone.keyboard(True):
+            raise Gone("a finger on the message half written brought no keyboard back")
+        phone.ends_typing()
         phone.picture("half-done")
         if phone.sees("Send", 1):
             phone.clear()

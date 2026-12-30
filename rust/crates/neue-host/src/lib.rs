@@ -861,6 +861,12 @@ impl Host {
         self.laid.as_ref()?.placed.caret_name()
     }
 
+    /// Whether what was just pressed, by its name, is the field that has the keys: its soft keyboard is asked for again where it is not up.
+    /// Ai's message, the setup of Ai and a dialog keep the keys as their keyboard is put away, and nothing changes as they are pressed (B1447).
+    pub fn pressed_its_field(&mut self, pressed: &str) -> bool {
+        self.field_name().is_some_and(|name| name == pressed)
+    }
+
     /// The page for a screen reader, when one listens and it was not told of this one yet.
     pub fn telling(&mut self) -> Option<accesskit::TreeUpdate> {
         if !self.read || self.heard_whole {

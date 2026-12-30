@@ -887,8 +887,8 @@ impl Shell {
         }
     }
 
-    /// Whatever field has the keys lets go of them; what it holds stays. The palette's and a dialog's stay open, and are
-    /// asked about again by a finger on the field.
+    /// Whatever field has the keys lets go of them; what it holds stays. The palette's, a dialog's and Ai's own keep the keys, and
+    /// are asked about again by a finger on the field ([`Shell::pressed`]).
     fn let_go_of_keys(&mut self) {
         // A key's field is a dialog's or a page's: of the page's the keys are let go of below, as any other's.
         let over = self.typing == Some(Keys::Secret) && self.host.app.dialog_open();
@@ -1165,7 +1165,8 @@ impl Shell {
     fn pressed(&mut self) {
         if let Some(name) = self.host.shell.take_chosen() {
             say_walk(TOUCH, || format!("pressed {name}"));
-            if self.keyboard == 0 && matches!(self.typing, Some(Keys::Palette | Keys::Dialog | Keys::Secret)) {
+            let over = matches!(self.typing, Some(Keys::Palette | Keys::Dialog | Keys::Secret));
+            if self.keyboard == 0 && (over || self.typing.is_some() && self.host.pressed_its_field(&name)) {
                 self.typing = None;
             }
         }
