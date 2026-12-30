@@ -729,7 +729,7 @@ that the app's own skill changed, games Ai logged do not count, and what a prove
 Held questions for Claude (`089e8d7948` and `874f889278`, `rust-work/r68a`): **yes**. The tray itself, which it stands on, was read by Reviewer B and not by me.
 
 The build of a skill's versions (`a7fe1402a1`, `edb124e0d8`, `9d6a44ae36`, `11a85a7f6b`): **yes**, once its kept answers are written and the whole parity has run.
-Each sync reads every kept text again: 0.97 s for 2,000 of them in a debug build, which the builder has as a should.
+Each sync read every kept text again, 0.97 s for 2,000 of them in a debug build; `5065bc16c2` reads them only where something changed, and has my yes too.
 
 The build of what is weak (`6b8aa33da5`, `8f3750b488`): **yes**, once its kept answers are written and all of `neue-pages`' tests have run. With the builder: the
 person's own lost games stand under "How Ai's work fell short", and losses of next to nothing crowd the list.
