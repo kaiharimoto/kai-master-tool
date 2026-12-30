@@ -112,6 +112,10 @@ impl Crews for Policy {
         self.0.crews().profile_of(conversation)
     }
 
+    fn deck_of(&self, conversation: &str) -> Option<(String, bool)> {
+        self.0.crews().deck_of(conversation)
+    }
+
     fn before_root_tool(&mut self, conversation: &str) -> Waits<Option<String>> {
         let crews = self.0.crews().clone();
         if crews.budgeted(conversation).is_none() {

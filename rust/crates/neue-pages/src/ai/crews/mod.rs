@@ -88,6 +88,11 @@ pub trait Engine: Send + Sync {
     fn used(&self, conversation: &str) -> Option<f64>;
     /// At once: `profileOf(conversation) != null`: the person started it, and it works on when the panel turns elsewhere.
     fn profiled(&self, conversation: &str) -> bool;
+    /// At once: the person started its swarm, that has a budget and is not over: its orchestrator goes on when the panel turns elsewhere.
+    fn outlives(&self, conversation: &str) -> bool {
+        let _ = conversation;
+        false
+    }
     /// At once: the conversations whose crews have a task at work now, and how many.
     fn working(&self) -> Vec<(String, usize)>;
     /// At once: the questions that wait.
@@ -161,6 +166,18 @@ pub trait Engine: Send + Sync {
     ///
     /// Why nothing began, in words: the dialog stays, with its brief.
     fn start(&self, form: &Fields) -> Result<(), String>;
+    /// At once: whether this computer is kept awake while a swarm of the person's works, as they chose it here.
+    fn keeps_awake(&self) -> bool {
+        false
+    }
+    /// Another choice of theirs, kept on this computer alone. It writes a file, so it is never asked on the window's thread.
+    ///
+    /// # Errors
+    ///
+    /// It could not be kept, in words for the person.
+    fn keep_awake(&self, _on: bool) -> Result<(), String> {
+        Ok(())
+    }
     /// The schedules, as this desk has them.
     fn schedules(&self) -> Vec<Standing>;
     /// One paused, or on again.
@@ -402,6 +419,11 @@ pub(crate) fn budget_lines(app: &App, conversation: &str) -> Vec<String> {
     let more = if after > 0 { format!(" Its reports took {after} tokens more.") } else { String::new() };
     out.extend(crew.limit.map(|limit| format!("{limit}{more}")));
     out
+}
+
+/// Whether the swarm of `conversation` goes on when that leaves the panel ([`Engine::outlives`]).
+pub(super) fn outlives(app: &App, conversation: &str) -> bool {
+    engine(app).is_some_and(|engine| engine.outlives(conversation))
 }
 
 /// The crews with tasks at work, each in words: what starting the app again would cut short (`AppWork.kt`).

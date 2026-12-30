@@ -27,6 +27,8 @@ use neue_core::ai::crew::crew_log::{self, CrewEntry};
 use neue_core::ai::crew::crew_rules::CrewBounds;
 use neue_core::ai::crew::run_profile::{self, RunProfile};
 use neue_core::ai::crew::schedules;
+use neue_core::ai::goal::manager::{GoalRun, Turn};
+use neue_core::ai::goal::record::Piece;
 use neue_core::ai::memory::ai_memory;
 use neue_core::ai::providers::prices;
 use neue_core::ai::providers::providers::{self, Wire};
@@ -119,6 +121,20 @@ pub trait App: Send + Sync {
     fn saved(&self);
     /// Whether `conversation` is the panel's, and whether it answers now.
     fn panel_is(&self, conversation: &str) -> Panel;
+    /// `conversation`, whose swarm goes on by itself after a restart, taken up wherever the panel is by then: beside it, where that shows
+    /// another. Whether it is there now, and nothing answers in it. Waits for the window.
+    fn takes_up(&self, _conversation: &str) -> bool {
+        false
+    }
+    /// A run on `deck` begun with the words of `by` as its goal `id`; none where the deck's goals cannot be read. Waits for the window.
+    fn begins_goal(&self, _on: (&str, &str), _by: (&str, &str), _now: i64) -> Option<GoalRun> {
+        None
+    }
+    /// What came of a run's piece of work, judged by what is proven of its deck and written into its goals, and what comes next. None as
+    /// [`App::begins_goal`]. Waits for the window.
+    fn judges(&self, _run: &GoalRun, _piece: &Piece, _turns: (i32, bool)) -> Option<(GoalRun, Turn)> {
+        None
+    }
     /// `ai.todos`: the plan `conversation` keeps, each item with its mark.
     fn plan(&self, conversation: &str) -> Vec<String>;
     /// `ai.sendTurn(words, CrewCarryOn.BY)`: the supervisor's turn sent to `conversation`, by

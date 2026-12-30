@@ -31,8 +31,10 @@ use neue_core::ai::crew::crew_fold::CrewSnapshot;
 use neue_core::ai::crew::crew_form::Fields;
 use neue_core::ai::crew::crew_history::CrewHistory;
 use neue_core::ai::crew::crew_review::{BOOK, CrewWrite};
-use neue_core::ai::crew::run_profile::RunProfile;
+use neue_core::ai::crew::run_profile::{NONE, RunProfile};
 use neue_core::ai::crew::schedules::{self, Schedule};
+use neue_core::ai::goal::manager::{self, GoalRun, Turn};
+use neue_core::ai::goal::record::{CLAUDE, PERSON, Piece};
 use neue_core::ai::playbook::playbook::Playbook;
 use neue_core::ai::swarm::keep::keep_journal::JournalOutcome;
 use neue_core::ai::tool_spec::ToolSpec;
@@ -40,8 +42,10 @@ use neue_core::kotlinx;
 use neue_core::stored::generated::{AiConnection, AiPrefs};
 use neue_net::live::Stop;
 use neue_pages::ai::AiState;
+use neue_pages::ai::apart;
 use neue_pages::ai::crews::{self as page, Beat, Campaigns, Routed, Row, Wish, Wishes};
 use neue_pages::ai::hands;
+use neue_pages::goals;
 use neue_pages::playbooks;
 use neue_pages::reader::shelf;
 use neue_pages::shell::{self, BookLock};
@@ -51,6 +55,7 @@ use neue_pages::tools::helpers::Helpers;
 use neue_pages::tools::{Caller, Calls, Host};
 use neue_profile::DataRoot;
 
+use super::awake::Awake;
 use super::brains::{Asleep, AtWork, Brains, Standing};
 use super::crew_tools::{Policy, Tools};
 use super::learning::Learning;
@@ -75,6 +80,8 @@ pub struct Window {
     calls: Calls,
     books: BookLock,
     tells: OnceLock<Tells>,
+    /// This computer kept awake meanwhile, where that was chosen on it.
+    awake: Arc<Awake>,
     /// The crews themselves, once they are made with this.
     crews: OnceLock<Crews>,
     /// Heavy Swarm, once anything of it was wanted.
@@ -94,6 +101,19 @@ impl Window {
     /// The way to the window's tools.
     pub fn calls(&self) -> Calls {
         self.calls.clone()
+    }
+
+    /// This computer is kept awake from now where the person chose so, while a swarm works.
+    fn stays_awake(&self) {
+        let Some(crews) = self.crews.get().filter(|_| self.awake.is_on()).cloned() else { return };
+        let wishes = self.wishes.clone();
+        let says = move |why: &str| wishes.make(Wish::Note(format!("This computer could not be kept awake. {why}")));
+        self.awake.watches(move || crews.any_at_work(), says);
+    }
+
+    /// `conversation` as it goes on beside the panel, with its plan; none where it does not.
+    fn beside(&self, conversation: &str) -> Option<(page::Panel, Vec<String>)> {
+        self.wishes.seen().aside.into_iter().find(|(panel, _)| panel.conversation == conversation)
     }
 
     /// What a wish comes to; none when the window closed.
@@ -153,14 +173,31 @@ impl App for Window {
         match self.wishes.seen().panel.filter(|panel| panel.conversation == conversation) {
             Some(panel) if panel.working => Panel::Working,
             Some(_) => Panel::Idle,
-            None => Panel::Elsewhere,
+            None => match self.beside(conversation) {
+                Some((panel, _)) if panel.working => Panel::Working,
+                Some(_) => Panel::Idle,
+                None => Panel::Elsewhere,
+            },
         }
+    }
+
+    fn begins_goal(&self, on: (&str, &str), by: (&str, &str), now: i64) -> Option<GoalRun> {
+        goals::begins(&self.wishes, on, by, now)
+    }
+
+    fn judges(&self, run: &GoalRun, piece: &Piece, turns: (i32, bool)) -> Option<(GoalRun, Turn)> {
+        goals::judges(&self.wishes, run, piece, turns)
     }
 
     fn plan(&self, conversation: &str) -> Vec<String> {
         let seen = self.wishes.seen();
         let there = seen.panel.is_some_and(|panel| panel.conversation == conversation);
-        if there { seen.plan } else { Vec::new() }
+        if there { seen.plan } else { self.beside(conversation).map(|(_, plan)| plan).unwrap_or_default() }
+    }
+
+    fn takes_up(&self, conversation: &str) -> bool {
+        let id = conversation.to_string();
+        self.wishes.does(move |app| apart::takes_up(app, &id)).unwrap_or(false)
     }
 
     fn cue(&self, conversation: &str, words: &str) -> bool {
@@ -233,6 +270,7 @@ impl App for Window {
 
     fn changed(&self) {
         self.beat.changed();
+        self.stays_awake();
     }
 }
 
@@ -272,7 +310,16 @@ impl Window {
         desk::remember(&*self.files, profile);
         let open = self.wishes.seen().deck;
         let deck = |id: &str| open.as_ref().filter(|(of, _)| of == id).map(|(_, name)| name.clone());
-        let words = carry_on::opening(brief, profile, by, &deck);
+        let mut words = carry_on::opening(brief, profile, by, &deck);
+        let about = manager::is_about(profile, open.as_ref().map(|(id, _)| id.as_str()));
+        if let Some(on) = &about {
+            crews.is_about(&id, on);
+        }
+        // A run that goes on by itself on one deck works on its goals, and what was asked for is the first of them.
+        if let Some(on) = about.filter(|_| manager::works(profile)) {
+            let who = if by.is_some() { CLAUDE } else { PERSON };
+            words.extend(crews.works_for(&id, &on, (who, brief)).map(|goal| format!("\n\n({goal})")));
+        }
         let parts = profile.sanitised().parts;
         let plan = (!parts.is_empty()).then(|| crew_carry_on::seed(&parts));
         let (conversation, by) = (id.clone(), by.unwrap_or_default().to_string());
@@ -340,6 +387,7 @@ pub fn runs(
             calls,
             books,
             tells: OnceLock::new(),
+            awake: Arc::new(Awake::new(root.clone())),
             crews: OnceLock::new(),
             swarms: swarms.clone(),
         });
@@ -497,6 +545,12 @@ impl page::Engine for Runs {
         self.crews.profile_of(conversation).is_some()
     }
 
+    fn outlives(&self, conversation: &str) -> bool {
+        // A lesson's own crew has no budget, and its answer is the lesson.
+        let budget = |profile: RunProfile| profile.budget.kind != NONE;
+        self.crews.budgeted(conversation).is_some() && self.crews.profile_of(conversation).is_some_and(budget)
+    }
+
     fn working(&self) -> Vec<(String, usize)> {
         let count = |(id, crew): (String, CrewSnapshot)| Some((id, crew.active().count())).filter(|(_, n)| *n > 0);
         self.crews.all_shown().into_iter().filter_map(count).collect()
@@ -587,6 +641,16 @@ impl page::Engine for Runs {
 
     fn start(&self, form: &Fields) -> Result<(), String> {
         self.crews.start_swarm(form, &*self.window).map(|_| ())
+    }
+
+    fn keeps_awake(&self) -> bool {
+        self.window.awake.is_on()
+    }
+
+    fn keep_awake(&self, on: bool) -> Result<(), String> {
+        let kept = self.window.awake.choose(on);
+        self.window.stays_awake();
+        kept
     }
 
     fn schedules(&self) -> Vec<page::Standing> {

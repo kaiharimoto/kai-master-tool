@@ -3750,6 +3750,7 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("sync/synced_prefs.rs", "applied", "apply is it, with this device's own where nothing reads"),
     ("sync/synced_prefs.rs", "applied_format", "apply_format is it, with this device's own where nothing reads"),
     ("sync/synced_deck.rs", "FOLDER", "path and id_of name a deck by it"),
+    ("sync/sync_merges.rs", "goals", "sync_engine::joined, by its rule; neue-core's tests/goal.rs asks it"),
 ];
 
 /// A source text's code as tokens: words and single marks. Comments and what is inside a string or a character
@@ -3950,6 +3951,19 @@ const OWN: &[(&str, &str, &str)] = &[
     ("ai/swarm/brief.rs", "For", "../neue-core/tests/swarm_studies.rs"),
     ("ai/swarm/keep/chapter.rs", "chapter", "../neue-core/tests/swarm_studies.rs"),
     ("ai/swarm/keep/chapter.rs", "Rests", "../neue-core/tests/swarm_studies.rs"),
+    // The goal record, which Kotlin never had.
+    ("ai/goal/judge.rs", "judge", "../neue-core/tests/goal.rs"),
+    ("ai/goal/judge.rs", "Fact", "../neue-core/tests/goal.rs"),
+    ("ai/goal/record.rs", "record", "../neue-core/tests/goal.rs"),
+    ("ai/goal/record.rs", "GoalBook", "../neue-core/tests/goal.rs"),
+    ("ai/goal/merge.rs", "merge", "../neue-core/tests/goal.rs"),
+    ("ai/goal/manager.rs", "manager", "../neue-core/tests/goal.rs"),
+    ("ai/goal/manager.rs", "GoalRun", "../neue-core/tests/goal.rs"),
+    ("ai/goal/needs.rs", "needs", "../neue-core/tests/goal.rs"),
+    ("ai/goal_tools.rs", "goal_tools", "../neue-core/tests/goal.rs"),
+    // A swarm's night, as the Rust app alone has it.
+    ("ai/crew/crew_reading.rs", "crew_reading", "../neue-core/tests/crew_nights.rs"),
+    ("ai/crew/crew_awake.rs", "crew_awake", "../neue-core/tests/crew_nights.rs"),
 ];
 
 /// A public function or constant, and whether it is called on a value (`.name(`) and not by a path.
