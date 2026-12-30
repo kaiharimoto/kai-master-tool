@@ -1,6 +1,7 @@
 package com.kaiharimoto.neue.ai
 
 import com.kaiharimoto.neue.deckGone
+import com.kaiharimoto.mastertool.core.ai.crew.Assumptions
 import com.kaiharimoto.neue.ai.crew.CrewRun
 import com.kaiharimoto.mastertool.core.ai.ToolTier
 import com.kaiharimoto.mastertool.core.ai.ToolTiers
@@ -137,7 +138,7 @@ internal class AiDeckTools(private val h: NeueHolders, private val ai: AiState, 
         "edit_deck" -> editDeck(ToolArgs.objects(i, "ops"))
         "set_groups" -> setGroups(ToolArgs.objects(i, "groups"), ToolArgs.bool(i, "replace") ?: false, ToolArgs.bool(i, "show") ?: true)
         "rename_deck" -> ToolArgs.string(i, "name")!!.let { state.rename(it); ok("Renamed to “$it”.", "Renamed the deck “$it”") }
-        "save_deck" -> save().let { ok("Saved as $it.", "Saved “${state.deckName}”") }
+        "save_deck" -> state.heldForABackup()?.let { fail("$it. Nothing was saved: try save_deck again then.") } ?: save().let { ok("Saved as $it.", "Saved “${state.deckName}”") }
         "undo" -> undo(ToolArgs.int(i, "steps") ?: 1, ToolArgs.bool(i, "redo") == true)
         "import_deck" -> importDeck(ToolArgs.string(i, "text")!!, ToolArgs.string(i, "name"))
         "export_deck" -> exportDeck(ToolArgs.string(i, "format")!!)
@@ -498,6 +499,8 @@ internal class AiDeckTools(private val h: NeueHolders, private val ai: AiState, 
         return (withTimeoutOrNull(20_000) { state.keepStanding() } ?: false).also { kept -> if (kept && owed) h.decksReload++ }
     }
 
+    private fun notKept() = state.heldForABackup()?.let { "$it. Nothing was put in its place: try again then." } ?: NOT_KEPT
+
     private suspend fun openDeck(id: String): MetaAnswer {
         val s = stored(id) ?: return fail("No deck $id. list_decks shows the ids.")
         h.openDeck(id)
@@ -554,7 +557,7 @@ internal class AiDeckTools(private val h: NeueHolders, private val ai: AiState, 
         deck = fill(deck, main, null, notes)
         deck = fill(deck, extra, null, notes)
         deck = fill(deck, side, DeckSection.SIDE, notes)
-        if (!keepOpenDeck()) return fail(NOT_KEPT)
+        if (!keepOpenDeck()) return fail(notKept())
         state.adoptDeck(deck, name)
         neue.go(Page.BUILDER)
         val id = save()
@@ -839,7 +842,7 @@ internal class AiDeckTools(private val h: NeueHolders, private val ai: AiState, 
         }
         if (deck.totalCards == 0) return fail("No deck in that text." + if (notes.isNotEmpty()) " " + notes.take(5).joinToString(" ") else "")
         deck.tooMany()?.let { return fail(it) }
-        if (!keepOpenDeck()) return fail(NOT_KEPT)
+        if (!keepOpenDeck()) return fail(notKept())
         val deckName = title ?: "Imported deck"
         state.adoptDeck(deck, deckName, extended)
         neue.go(Page.BUILDER)
@@ -984,6 +987,9 @@ internal class AiDeckTools(private val h: NeueHolders, private val ai: AiState, 
     /** The deck a Fine Tuning run is about to its end, whatever the builder shows meanwhile ([AiMemoryTools.pinned]). */
     private val pinned: AiSession? get() = ai.session?.takeIf { it.mode in AiSession.DECK_MODES && it.deckId != null }
 
+    /** Nobody was there to answer an unattended run: it goes on, and says so. */
+    private fun nobody(question: String) = ok(Assumptions.UNANSWERED, Assumptions.unanswered(question.take(90)))
+
     private suspend fun askUser(question: String, options: List<String>, multiple: Boolean, cards: List<String> = emptyList(), heard: List<String> = emptyList()): MetaAnswer {
         // The cards a question is about, shown as their art (1.0.48): "what does this one do for you?"
         val shown = cards.take(6).mapNotNull { (CardWords.resolve(it, index) as? Resolved.Found)?.card }
@@ -1004,11 +1010,11 @@ internal class AiDeckTools(private val h: NeueHolders, private val ai: AiState, 
             val secret = { t: String -> Secrets.redact(t, g.state, 1 - aiSeat, aiSeat, h.duel.catalog) }
             val o = Secrets.options(offered, g.state, 1 - aiSeat, aiSeat, h.duel.catalog)
             val art = shown.filterNot { secret(it.name).changed }
-            val picked = ai.ask(Question(secret(question).text, o.shown, multiple, art, said.map { secret(it).text }))
+            val picked = ai.ask(Question(secret(question).text, o.shown, multiple, art, said.map { secret(it).text })) ?: return nobody(question)
             val answer = Secrets.answer(picked, o)
             return ok("The person answered: $answer", "${question.take(70)} → ${answer.take(90)}")
         }
-        val answer = ai.ask(Question(question, offered, multiple, shown, said))
+        val answer = ai.ask(Question(question, offered, multiple, shown, said)) ?: return nobody(question)
         // What was said stays in the conversation, not only the question (1.0.65).
         return ok("The person answered: $answer", "${question.take(70)} → ${answer.take(90)}")
     }

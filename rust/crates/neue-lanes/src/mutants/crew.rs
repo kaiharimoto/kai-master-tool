@@ -384,6 +384,13 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "crew-engine",
         file: ENGINE,
+        from: "&& !self.asked && self.asks_near_end",
+        to: "&& !self.asked",
+        what: "a night's swarm asked at four fifths of its budget",
+    },
+    Mutant {
+        lane: "crew-engine",
+        file: ENGINE,
         from: "self.asked = true;\n                    self.parked = true;",
         to: "self.asked = true;",
         what: "the crew at work while the person is asked",
@@ -776,9 +783,37 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "crew-words",
         file: CARRY,
-        from: "if !ended.out_of_steps && still.is_empty() {",
-        to: "if still.is_empty() {",
+        from: "if !ended.out_of_steps && still.is_empty() && (!timed || planned",
+        to: "if still.is_empty() && (!timed || planned",
         what: "a root out of rounds let end with nothing open",
+    },
+    Mutant {
+        lane: "crew-words",
+        file: CARRY,
+        from: "(!timed || planned && (changes > 0 || !writes)) {",
+        to: "(!timed || changes > 0 || !writes) {",
+        what: "a root with no plan done by its first answer",
+    },
+    Mutant {
+        lane: "crew-words",
+        file: CARRY,
+        from: "(!timed || planned && (changes > 0 || !writes)) {",
+        to: "(!timed || planned) {",
+        what: "a plan ticked with nothing written read as done",
+    },
+    Mutant {
+        lane: "crew-words",
+        file: "crates/neue-core/src/ai/crew/crew_form.rs",
+        from: "kotlin::is_blank(minutes) || kotlin::trim(minutes) == own(from)",
+        to: "true",
+        what: "minutes the person typed lost to another preset",
+    },
+    Mutant {
+        lane: "crew-words",
+        file: "crates/neue-core/src/ai/crew/crew_form.rs",
+        from: "*kept > 0 && !(night && *kept == MINUTES)",
+        to: "*kept > 0",
+        what: "the dialog's old half hour taken for the person's night",
     },
     Mutant {
         lane: "crew-words",

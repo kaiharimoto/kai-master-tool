@@ -61,13 +61,23 @@ pub(super) fn file(id: &str) -> String {
 
 /// A conversation as it is kept; none for one that cannot be read.
 pub(super) fn load(root: &DataRoot, id: &str) -> Option<AiSession> {
-    let text = String::from_utf8(root.read(&file(id)).ok()?).ok()?;
-    kotlinx::decode(&text, &SESSION_JSON).ok()
+    read(&String::from_utf8(root.read(&file(id)).ok()?).ok()?)
 }
 
-/// Whether a conversation is kept.
+/// `sessionOf(text)`: a conversation's file, read; none where it does not read.
+pub(super) fn read(text: &str) -> Option<AiSession> {
+    kotlinx::decode(text, &SESSION_JSON).ok()
+}
+
+/// `isAsKept(session)`: whether `session` is what its file says, and nothing more.
+pub(super) fn is_as_kept(root: &DataRoot, session: &AiSession) -> bool {
+    let said = |session: &AiSession| kotlinx::encode(session, &SESSION_JSON).ok();
+    load(root, &session.id).and_then(|kept| said(&kept)) == said(session)
+}
+
+/// Whether a conversation is kept, one that cannot be read now too.
 pub(super) fn is_kept(root: &DataRoot, id: &str) -> bool {
-    root.file_path(&file(id)).is_ok_and(|at| at.exists())
+    !root.is_none(&file(id))
 }
 
 /// A conversation kept as Kotlin keeps it.
@@ -508,7 +518,8 @@ fn hit(line: &Summary, query: &Query, whole: impl FnOnce() -> Option<AiSession>)
 /// The conversation called `id` deleted, with the pictures it was sent and what other devices told of its crews; what its crew
 /// left here is the crews' own to let go of, but for the writes that wait. Whether it could be.
 pub(super) fn delete(root: &DataRoot, id: &str) -> bool {
-    let of = |folder: &str| root.files(&format!("ai/{folder}/{}", ai_memory::safe_id(id))).unwrap_or_default();
+    let of =
+        |folder: &str| root.files_and_halves(&format!("ai/{folder}/{}", ai_memory::safe_id(id))).unwrap_or_default();
     let gone = root.remove_file(&file(id)).is_ok();
     if gone {
         for left in ["images", "crewhistory"].into_iter().flat_map(of) {

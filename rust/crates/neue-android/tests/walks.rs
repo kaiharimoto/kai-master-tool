@@ -76,13 +76,15 @@ fn walks() -> Vec<(&'static str, Vec<String>)> {
     let (walk, kotlins) = (at("rust/crates/neue-android/walk.sh"), at("tools/android/walk.sh"));
     let (update, rotation) = (at("tools/android/rehearse-update.sh"), at("tools/android/rehearse-rotation.sh"));
     let (switch, keeps) = (at("tools/rewrite/switch-android.sh"), at("tools/rewrite/switch-android-keeps.sh"));
+    let folder = at("tools/rewrite/switch-folder.py");
     let (start, over) = (at("tools/release/start.sh"), at("tools/rewrite/update-walk-android.py"));
     let crash = at("tools/android/crash-keeps.sh");
     let talks = at("rust/crates/neue-android/talks.py");
     let takes = at("rust/crates/neue-android/takes.py");
     let night = at("rust/crates/neue-android/night.py");
     let trial = at("rust/trials/android/walk.sh");
-    let walks: [(&str, Vec<&str>); 15] = [
+    let (six, made_up) = (at("tools/rewrite/day_six.py"), at("tools/android"));
+    let walks: [(&str, Vec<&str>); 17] = [
         ("day", vec!["python3", "-B", &day, "--apk", "made-up.apk", "out"]),
         ("versions", vec!["python3", "-B", &versions, "--apk", "made-up.apk", "out", "--kotlin", "made-up.apk"]),
         ("walk", vec!["bash", &walk, "made-up.apk", "out"]),
@@ -91,12 +93,14 @@ fn walks() -> Vec<(&'static str, Vec<String>)> {
         ("rotation", vec!["bash", &rotation, "."]),
         ("switch", vec!["bash", &switch, "a.apk", "b.apk", "said"]),
         ("keeps", vec!["bash", &keeps, "a.apk", "b.apk", "said", "pictures"]),
+        ("folder", vec!["python3", "-B", &folder, "after", "out"]),
         ("start", vec!["bash", &start, "android", "1.0.0", "a.apk"]),
         ("crash", vec!["bash", &crash, "a.apk", "out"]),
         ("talks", vec!["python3", "-B", &talks, "--apk", "made-up.apk", "out"]),
         ("takes", vec!["python3", "-B", &takes, "--apk", "made-up.apk", "out"]),
         ("night", vec!["python3", "-B", &night, "--apk", "made-up.apk", "out"]),
         ("trial", vec!["bash", &trial, "a.apk", "out"]),
+        ("six", vec!["python3", "-B", &six, "out", "--kotlin", "a.apk", "--rust", "b.apk", "--home", &made_up]),
         ("over", vec!["python3", "-B", &over, "--old", "a.apk", "--new", "b.apk"]),
     ];
     walks.into_iter().map(|(case, words)| (case, words.into_iter().map(str::to_owned).collect())).collect()
@@ -182,7 +186,11 @@ fn a_walk_whose_emulator_ends_goes_on_with_no_other_device() {
 #[test]
 fn a_walk_that_keeps_pictures_of_the_app_itself_takes_the_network_away_first() {
     let read = |path: &str| std::fs::read_to_string(repository().join(path)).expect("the walk");
-    let walks = [("tools/rewrite/switch-android-keeps.sh", "am start"), ("tools/android/crash-keeps.sh", "\nopened;")];
+    let walks = [
+        ("tools/rewrite/switch-android-keeps.sh", "am start"),
+        ("tools/android/crash-keeps.sh", "\nopened;"),
+        ("tools/rewrite/day_six.py", "phone.front()\n        phone.wait(25)"),
+    ];
     for (path, opens) in walks {
         let text = read(path);
         let (shut, opened) = (text.find("no-network.sh"), text.find(opens));

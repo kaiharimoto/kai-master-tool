@@ -449,6 +449,8 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("ai/swarm/swarm_feed.rs", "swarm_feed"),
     ("ai/swarm/swarm_paths.rs", "swarm_paths"),
     ("ai/swarm/swarm_recheck.rs", "swarm_recheck"),
+    ("ai/swarm/rests.rs", "rests"),
+    ("ai/swarm/rests.rs", "Look"),
     ("ai/swarm/keep/conflicts.rs", "conflicts"),
     ("ai/swarm/keep/draft.rs", "draft"),
     ("ai/swarm/keep/draft.rs", "Draft"),
@@ -465,6 +467,8 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("ai/swarm/keep/keeper_pick.rs", "keeper_pick"),
     ("ai/swarm/keep/keeper_verdict.rs", "keeper_verdict"),
     ("ai/swarm/keep/seminar_cite.rs", "seminar_cite"),
+    ("ai/swarm/keep/unit_job.rs", "unit_job"),
+    ("ai/siding_judge.rs", "siding_judge"),
     ("ai/swarm/measure/gate_ledger.rs", "gate_ledger"),
     ("ai/swarm/measure/sealed_exam.rs", "sealed_exam"),
     ("ai/swarm/measure/three_way.rs", "three_way"),
@@ -1119,6 +1123,8 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("ai/playbook/playbook_edits.rs", "playbook_edits"),
     ("ai/playbook/playbook_ids.rs", "playbook_ids"),
     ("ai/playbook/playbook_names.rs", "playbook_names"),
+    ("ai/playbook/playbook_review.rs", "playbook_review"),
+    ("ai/playbook/matchup_words.rs", "matchup_words"),
     ("ai/playbook/playbook_search.rs", "playbook_search"),
     ("ai/playbook/line_hints.rs", "line_hints"),
     ("ai/proposals/proposals.rs", "proposals"),
@@ -1532,6 +1538,11 @@ const NAMED_AS: &[(&str, &str)] = &[
 /// An entry is a claim, and the test holds the part of it that text can hold: the port's own code uses the name
 /// somewhere besides where it is declared, and no runner names it (an entry a runner has made needless fails).
 const THROUGH: &[(&str, &str, &str)] = &[
+    (
+        "ai/report/book/book_review.rs",
+        "gone_on",
+        "taking a lesson's change back asks it, by changes, which book-review asks",
+    ),
     ("duel/matches/series/player_series.rs", "chance", "judge says it in its words, which match-series asks"),
     ("everywhere.rs", "cos", "a graph is laid out by it, which world-layout asks"),
     ("everywhere.rs", "exp", "Calc raises e by it and the fit weighs by it, which ai-calc and shootout-fit ask"),
@@ -1546,6 +1557,9 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("ai/course/human_pace.rs", "spent_on", "spent is it of a course, which course-guard asks"),
     ("prep/drill.rs", "is_due", "due_words says it, which the prep lane asks"),
     ("prep/prep_plan.rs", "counts", "AiSpend.on goes by it, which lounge-gate asks"),
+    ("ai/check/fact_check.rs", "NOT_RUN", "fact_check::summary says it, which fact-check asks"),
+    ("ai/playbook/playbook_edits.rs", "ACCOUNT", "playbook_edits::from_person says it, which ai-playbook asks"),
+    ("ai/playbook/playbook_edits.rs", "UNSAID", "playbook_write says it as it adds an entry, which tools_learn asks"),
     ("ai/check/fact_check.rs", "CORRECTS", "fact_check::correction begins with it, which fact-check asks"),
     ("ai/wire/anthropic_stream.rs", "broken_off", "broken_off_by makes it, which anthropic-stream asks"),
     ("ai/wire/provider_trouble.rs", "BROKE_BEFORE", "OpenAiStream::finish says it, which ai-wire's streams ask"),
@@ -2112,6 +2126,14 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "the desk's note says it; settings_pins and neue-ai's remote hold its words",
     ),
     ("ai/remote/remote_approval.rs", "refusal", "remote_messages::refusal checks every signed message through it"),
+    ("ai/siding_judge.rs", "UNREAD", "judge says it while there are no cards, and playbook_write's own words do"),
+    ("ai/siding_judge.rs", "unread", "missided and a chapter's check ask it, which swarm-keep and guide-writer ask"),
+    ("ai/playbook/matchup_words.rs", "FORM", "missided says it, and playbook_write's own words do"),
+    (
+        "ai/playbook/matchup_words.rs",
+        "on",
+        "what the apps hand judge and missided: neue-pages' tools and neue-ai's swarm tests ask it on decks",
+    ),
     ("ai/swarm/keep/draft.rs", "of_play", "keep_gates::judge asks a run of a line, a decision and a ruling through it"),
     ("ai/swarm/keep/draft.rs", "play", "after, passing and every gate read an entry through it"),
     ("ai/swarm/keep/draft.rs", "encode", "add, edit and keep_apply::apply write an entry through it"),
@@ -2199,6 +2221,16 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("ai/crew/crew_carry_on.rs", "STOPPED", "next answers with it, which crew-words asks"),
     ("ai/crew/crew_carry_on.rs", "FAILED", "next answers with it, which crew-words asks"),
     ("ai/crew/crew_carry_on.rs", "SPENT", "next answers with it, which crew-words asks"),
+    ("ai/crew/crew_carry_on.rs", "WAIT_MS", "a night waits for its provider by it, which neue-runs plays"),
+    ("ai/crew/crew_carry_on.rs", "UNREACHED", "a night waits for its provider by it, which neue-runs plays"),
+    ("ai/crew/crew_carry_on.rs", "WAITS_MOST", "a night waits for its provider by it, which neue-runs plays"),
+    ("ai/crew/crew_carry_on.rs", "SILENT", "a night waits for its provider by it, which neue-runs plays"),
+    ("ai/crew/crew_carry_on.rs", "waited", "a night waits for its provider by it, which neue-runs plays"),
+    ("ai/crew/crew_carry_on.rs", "waits", "a night waits for its provider by it, which neue-runs plays"),
+    ("ai/crew/crew_carry_on.rs", "waits_out", "a night waits for its provider by it, which neue-runs plays"),
+    ("ai/crew/assumptions.rs", "STANDS_MS", "a night's unanswered question goes by it, which neue-runs plays"),
+    ("ai/crew/assumptions.rs", "UNANSWERED", "a night's unanswered question goes by it, which neue-runs plays"),
+    ("ai/crew/assumptions.rs", "unanswered", "a night's unanswered question goes by it, which neue-runs plays"),
     ("ai/crew/crew_failure.rs", "KEY", "word, key_refused and busy read it"),
     ("ai/crew/crew_failure.rs", "BUSY", "word, key_refused and busy read it"),
     ("ai/crew/crew_fold.rs", "task", "depth and the engine find a task through it"),
@@ -2317,18 +2349,18 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ),
     (
         "ai/crew/run_profile.rs",
+        "asks_near_end",
+        "the engine asks it at four fifths of a budget, which crew-engine plays",
+    ),
+    (
+        "ai/crew/run_profile.rs",
         "STUDY",
         "a profile's word or its budget's kind, which crew-profile's presets, forms and measures hold",
     ),
     (
         "ai/crew/run_profile.rs",
-        "FREE_HAND",
-        "a profile's word or its budget's kind, which crew-profile's presets, forms and measures hold",
-    ),
-    (
-        "ai/crew/run_profile.rs",
-        "OVERNIGHT",
-        "a profile's word or its budget's kind, which crew-profile's presets, forms and measures hold",
+        "CAMPAIGN",
+        "a unit's profile is asked nothing near its budget's end, which neue-ai's tests of the swarm hold",
     ),
     (
         "ai/crew/run_profile.rs",
@@ -2716,6 +2748,17 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("ai/swarm/campaign_log.rs", "paused", "neue-store's backup and way back put a campaign's log back through it"),
     ("ai/swarm/campaign_log.rs", "REVIEW_WAITS", "for_review::turn answers with it"),
     ("ai/swarm/campaign_log.rs", "REVIEW_OVER", "for_review::turn answers with it"),
+    ("ai/swarm/campaign_log.rs", "RESTS", "rests::now and rests::page read it"),
+    ("ai/swarm/campaign_log.rs", "WAKES", "rests::now writes it and rests::page reads it"),
+    ("ai/swarm/rests.rs", "MOST", "turns tells a part that rests by it"),
+    ("ai/swarm/rests.rs", "ROUND", "turns tells a part that rests by it"),
+    ("ai/swarm/rests.rs", "ALIKE", "repeats tells two entries alike by it"),
+    ("ai/swarm/rests.rs", "WORDS", "repeats tells two entries alike by it"),
+    ("ai/swarm/rests.rs", "FAILED_MS", "now and waiting tell units that failed lately by it"),
+    ("ai/swarm/rests.rs", "SHOWN", "shown lists so many of a part's drafts"),
+    ("ai/swarm/rests.rs", "DECK", "turns says why a part is taken up with it"),
+    ("ai/swarm/rests.rs", "TOUCHED", "turns says why a part is taken up with it"),
+    ("ai/swarm/rests.rs", "SO", "now writes it, and page and note take it off"),
     ("ai/swarm/failover.rs", "MOST", "for_review::full counts to it"),
     ("ai/crew/claim_board.rs", "file", "valid, parse and needed all go through it"),
     ("ai/crew/claim_board.rs", "covers", "blocker and write_refusal both ask it"),
@@ -4013,8 +4056,8 @@ fn every_public_function_and_constant_of_the_port_is_asked_by_a_lane() {
         runner_files.iter().map(|file| fs::read_to_string(file).expect("the runners")).collect::<Vec<_>>().join("\n");
     // What is built on the port and held to Kotlin outside a lane: the database files the two hand each other, the
     // releases the preview asks after, the backups its window makes and restores, the library it opens on, the keys Ai's setup
-    // keeps, a guide's artwork, what Ai is told at the duel's table, what the table says of a card nobody was shown, and the scripts
-    // an update runs.
+    // keeps, a guide's artwork, what Ai is told at the duel's table, what the table says of a card nobody was shown, what of a guide
+    // stays when a lesson's change is taken back, and the scripts an update runs.
     let users: Vec<(String, String)> = [
         ("xtask/src", "exchange.rs"),
         ("xtask/src", "copy_check.rs"),
@@ -4023,10 +4066,16 @@ fn every_public_function_and_constant_of_the_port_is_asked_by_a_lane() {
         ("neue-net/src", "lounge_door.rs"),
         ("neue-net/src", "phone_link.rs"),
         ("neue-ai/src", "remote/phone_remote.rs"),
+        // A night's run that goes on by itself, which `evening_tests` plays and `NobodyAnswersTest` in `:neue`.
+        ("neue-ai/src", "crews/carry_on.rs"),
+        ("neue-ai/src", "crews/running.rs"),
+        ("neue-pages/src", "tools/mod.rs"),
         ("neue-pages/src", "backups.rs"),
         ("neue-pages/src", "lounge/guest.rs"),
         ("neue-pages/src", "lounge/host.rs"),
         ("neue-pages/src", "ai/reflect.rs"),
+        ("neue-pages/src", "tools/learn.rs"),
+        ("neue-pages/src", "ai/review.rs"),
         ("neue-pages/src", "ai/setup.rs"),
         ("neue-pages/src", "ai/unsent.rs"),
         ("neue-host/src", "builder.rs"),

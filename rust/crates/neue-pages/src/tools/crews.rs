@@ -89,6 +89,11 @@ pub trait Crews {
     }
     /// `budgeted(conversation)?.beforeRootTool()`: why the crew's root may use no more tools, once its budget is known.
     fn before_root_tool(&mut self, conversation: &str) -> Waits<Option<String>>;
+    /// What says that a question of `conversation`'s stood as long as it may, begun now: none where it stands as long as it takes,
+    /// as in all but a run that uses its whole budget unattended.
+    fn stands(&mut self, _conversation: &str) -> Option<Waits<()>> {
+        None
+    }
     /// `claimsOf`: what an agent and the one that started it claimed.
     fn claims_of(&self, agent: &Agent) -> Vec<Claim>;
     /// `ask`: an agent's question, answered as its crew's profile says: none for yes, else what the agent is told.

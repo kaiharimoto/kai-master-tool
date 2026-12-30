@@ -26,6 +26,7 @@ use neue_core::ai::providers::providers;
 use neue_core::ai::queued::Queued;
 use neue_core::duel::Thrown as TableThrown;
 use neue_core::duel::ai::strength;
+use neue_core::duel::log::SeatSetup;
 use neue_core::duel::lounge::lounge_talk;
 use neue_core::duel::matches::ai_match::{Asking, CueResult, Cut, MatchPlayer};
 use neue_core::duel::matches::match_prompt::{self, Playing};
@@ -214,6 +215,8 @@ pub(crate) struct SeatOf<'a> {
     pub seat: i32,
     pub name: &'a str,
     pub deck: &'a str,
+    /// What the seat was dealt.
+    pub dealt: &'a SeatSetup,
     /// The person across; none for another seat of Ai's.
     pub against: Option<&'a str>,
     /// The person's own library deck it plays; none for a friend's, which nothing of theirs applies to.
@@ -289,7 +292,10 @@ impl<'a> Players<'a> {
     /// `player(seat, …)`: a session for one seat of a room's table.
     pub(crate) fn player(&self, of: &SeatOf<'_>) -> Result<Ready, String> {
         let learned = match (of.library, self.reach()) {
-            (Some(deck), Ok(reach)) => reach.learned(self.app, deck, of.deck),
+            (Some(library), Ok(reach)) => {
+                let (deck_id, deck_name) = (Some(library.to_string()), of.deck.to_string());
+                reach.learned(self.app, &SeatSetup { deck_id, deck_name, ..of.dealt.clone() })
+            }
             _ => Learned::default(),
         };
         let who = Playing {
@@ -523,7 +529,7 @@ impl Desk {
                         () if message.starts_with(held::REMOVED) => REMOVED,
                         () if *auth => REFUSED,
                         () if silent => SILENT,
-                        _ => FAILED,
+                        () => FAILED,
                     });
                 }
                 // The last thing it says to this cue, never an earlier one's.

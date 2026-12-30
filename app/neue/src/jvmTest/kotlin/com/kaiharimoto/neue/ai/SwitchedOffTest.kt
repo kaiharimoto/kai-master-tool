@@ -32,6 +32,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -169,5 +170,53 @@ class SwitchedOffTest {
             withTimeout(60_000) { while (!labs.atRest) delay(20) }
             assertEquals(4, labs.runs(plan.id).count { it.first.counts }, "$switch: it goes on when it can")
         }
+    }
+
+    /** The judge's connection taken away in its first reading of a pair: neither of its two is kept, as a verdict or as none. */
+    @Test
+    fun aJudgeCutOffHasReadNothing() = runBlocking {
+        for (way in listOf(false, true)) {
+            speaks = way
+            asked.set(0)
+            val (h, c) = connected()
+            val judge = c.copy(id = c.id + "-reads", model = "reader")
+            withContext(Dispatchers.Main) { h.neue.update { it.copy(ai = it.ai.copy(connections = listOf(c, judge))) } }
+            val deckId = "deck-" + UUID.randomUUID().toString().take(8)
+            h.deps.deckRepository.save(deckId, "Lanterns", Deck(List(40) { h.builder.index.cards.first().id }, emptyList(), emptyList()))
+            val read = AtomicInteger()
+            // Its connection goes as it is first asked. An answer that comes whole all the same is a reading, so its next is the one refused.
+            val reads = h.ai.heldToSettings(judge, object : ModelBackend {
+                override val runsOwnLoop = false
+                override fun turn(request: TurnRequest): Flow<BackendEvent> = flow {
+                    read.incrementAndGet()
+                    withContext(Dispatchers.Main) { h.neue.update { it.copy(ai = it.ai.copy(connections = listOf(c))) } }
+                    if (speaks) emit(BackendEvent.TextDelta("{"))
+                    emit(BackendEvent.Finished(StopReason.END, ChatTurn.assistant("""{"teaches":"first","reads":"first","why":"It walks a line."}"""), Usage(input = 10, output = 1)))
+                }
+            })
+            val labs = Labs(h, Files.createTempDirectory("lab").toFile(), make = { on, _ -> if (on.id == judge.id) reads else h.slow(on) }, close = {})
+            labs.saveVariant("""{"id":"same","note":"The baseline again."}""")
+            val plan = withContext(Dispatchers.Main) {
+                labs.make(TrialPlan("cut", deckId = deckId, connection = c.id, arms = listOf("baseline", "same"), repeats = 1, why = "A/A", judge = judge.id))
+            }.getOrThrow()
+            assertNull(withContext(Dispatchers.Main) { labs.start(plan.id) })
+            withTimeout(60_000) { while (!labs.atRest) delay(20) }
+            assertEquals(1, read.get(), "the other order is not asked")
+            assertEquals(2, labs.runs(plan.id).count { it.first.counts }, "what was written is kept")
+            assertEquals(emptyList(), labs.judged(plan.id), "and the pair waits for a judge")
+        }
+    }
+
+    /** A run makes its models one after another: one made after its connection was removed is held as the first was. */
+    @Test
+    fun aModelMadeAfterItsConnectionWasRemovedIsAskedNothing() = runBlocking {
+        val (h, c) = connected()
+        suspend fun told(of: AiConnection) = h.slow(of).turn(TurnRequest("", emptyList(), emptyList(), "")).toList()
+        assertTrue(told(c).last() is BackendEvent.Finished)
+        h.throws(Switch.REMOVED)
+        assertEquals(listOf<BackendEvent>(BackendEvent.Failed(HeldBackend.REMOVED)), told(c))
+        assertEquals(1, asked.get())
+        // One that never was the person's is asked: a connection is tried before it is kept.
+        assertTrue(told(c.copy(id = c.id + "-new")).last() is BackendEvent.Finished)
     }
 }

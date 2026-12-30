@@ -25,5 +25,9 @@ tempfile = { workspace = true }
 name = "lock"
 required-features = ["testing"]
 
+[[test]]
+name = "replaced"
+required-features = ["testing"]
+
 [lints]
 workspace = true

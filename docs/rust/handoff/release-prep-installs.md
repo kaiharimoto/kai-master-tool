@@ -292,3 +292,22 @@ ports of `store-rows`. What came after is being checked whole.
   Decided: *Dismiss* stands before *Open*, on Android alone; the offer is left out where a deck of the library has its name, its cards and what lies beside them; it goes for the
   setup and the update's dialog, and comes back after. A copy the later crash's takes the place of stays in the recovered folder. The builder's *Undo* still moves as an offer comes
   or goes over a few seconds: not mended, since either order moves one of the two. A phone put away for longer than the minute sees the offer at the next start, not on its return.
+
+**28 December.**
+
+- **1.3.6 to 1.3.7 by the app's own updater, Linux**: the released programs, GitHub's real release, made-up data. Offered at the start, downloaded, its sum GitHub's; installed over 1.3.6, the two decks,
+  the settings' keys and 101 files as before, *Before 1.3.7 from 1.3.6* in the backups.
+- **The same on Windows and both Macs** is `.github/workflows/update-by-itself.yml` with `tools/release/update-by-itself.py`: by the window's own buttons and by `desk_update`. **Never run there yet**; the lead starts it,
+  and again after every release. Run here on Linux, at 1440 and 1024 wide.
+- **1.3.8's page in 1.3.7's update window**: the draft through `notes.sh` (15.7 KB), served to the released 1.3.7 by a stand-in GitHub here. It is offered, all of it scrolls, no comment shows. The marks of
+  markdown and a link's address stand there as typed, and a link cannot be pressed. **The update to 1.3.8 is still run by 1.3.7's updater**, which has B730: the page says so near its top.
+- **The switch's scripts**: the eleven points to r67b (`switch-android-keeps.sh`, `rehearse-update.sh`) and those to r713 (`switched.sh`, `true-words.sh`, `after-the-switch.sh`) are all in, read against the line.
+  `try-the-switch.sh` goes through; `neue-android`'s `walks` and `wiring` were green in the tree it leaves.
+- **1.3.6 to 1.3.7 on GitHub's machines** (run 52369716621): green on Windows by both roads and on Apple silicon by the buttons; the other Macs never got a machine. An installer run in silence over the open
+  Kotlin app leaves it open and ends with 3010, a restart asked for; no deck lost. So the page says to close Neue first.
+
+**29 December: 1.3.8 and 1.5.14, the published files.** All five have the size and SHA-256 GitHub names, which is what the updater reads; 1.3.8 or 1.5.14 (code 110514) stands inside each; the `.msi` has
+the permanent upgrade code, the two `.dmg`s are arm64 and x86_64, the APK has the one certificate. `/releases/latest` is v1.5.14, and neue-v1.3.8 a pre-release. 1.3.7 to 1.3.8 by its own updater: green on Linux.
+In 1.3.7's update window the notes begin with what to do before updating and scroll to their last line. On GitHub's machines (run 52616805121) 1.3.7 to
+  1.3.8 is green on Windows and the Intel Mac by both roads and on Apple silicon by `desk_update`; Apple silicon by the buttons got no machine (green for 1.3.6 to 1.3.7). On Windows, after an installer
+  run over the open app, Neue opens with no restart, and the installer run again with Neue closed ends with 0. Linux was red by the walk's own aim beside a title bar, mended since.

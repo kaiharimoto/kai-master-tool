@@ -48,7 +48,8 @@ pub(crate) fn meet_afresh(library: &neue_store::Database) -> Result<(), String> 
 /// Whether there was anything to take. What the app was about to delete as it ended is looked at too ([`memory::began`]).
 ///
 /// Called once the data is kept and before anything syncs; again, it does nothing. Where the agreement does not hold, or could
-/// not be taken, the place is met afresh, as by a new device that deletes nothing.
+/// not be taken, the place is met afresh, as by a new device that deletes nothing; where it cannot be read, no sync begins until it is
+/// taken.
 ///
 /// # Errors
 ///
@@ -133,9 +134,11 @@ fn met(
 ) -> Result<SyncReport, SyncError> {
     let mark = window.mark()?;
     let set_aside = memory::aside(who.root).map_err(SyncError::Said)?;
-    let mut state = memory::read(who.root, at, &mark, who.switched);
+    // What cannot be read ends it here, with nothing of it written: it is not known what was agreed (B1417).
+    let mut state = memory::read(who.root, at, &mark, who.switched).map_err(SyncError::Said)?;
+    items.lists.replace(memory::lists(who.root).map_err(SyncError::Said)?);
     let agreed = state.items.clone();
-    if let Some(undone) = memory::resume(who.root, &mut state, at, &mark) {
+    if let Some(undone) = memory::resume(who.root, &mut state, at, &mark).map_err(SyncError::Said)? {
         items.undone.replace(undone);
         items.agrees.replace(Some((mark.clone(), state.last_sync)));
     }
@@ -144,11 +147,12 @@ fn met(
     items.stores.replace(Some(stores));
     let clock = || (who.clock)();
     let engine = SyncEngine { store: place, local: items, device: &state.device, device_name: who.name, clock: &clock };
-    let (next, report) = engine.run(&state, known)?;
+    let (next, mut report) = engine.run(&state, known)?;
+    report.aside.extend(items.aside.take());
     items.shelf.borrow_mut().save()?;
     items.seen.borrow_mut().save();
     // The time alone is no reason to write it all again; one that ended before all of it was written is.
-    let finished = memory::finished(who.root);
+    let finished = memory::finished(who.root).map_err(SyncError::Said)?;
     if next.items != agreed || state.last_sync == 0 || afresh || !Stores::settled(who.root, &agreed) || !finished {
         let again = crate::library::new_id();
         let marks = (mark.as_str(), again.as_str());

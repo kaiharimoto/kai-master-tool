@@ -25,8 +25,13 @@ fn file(deck: &str) -> String {
 /// `AiLearn.book(deck)`: an empty one where there is none yet; none where it cannot be read.
 fn book(app: &App, deck: &str) -> Option<Playbook> {
     let Some(root) = &app.folder else { return playbook::read(None, deck) };
+    book_in(root, deck)
+}
+
+/// [`book`] in the data folder `root`.
+fn book_in(root: &DataRoot, deck: &str) -> Option<Playbook> {
     let name = file(deck);
-    if !root.file_path(&name).is_ok_and(|path| path.exists()) {
+    if root.is_none(&name) {
         return playbook::read(None, deck);
     }
     let text = String::from_utf8(root.read(&name).ok()?).ok()?;
@@ -88,6 +93,14 @@ pub(crate) fn keep(app: &App, deck: &str, drafts: &[Draft], prove: Option<&dyn F
 pub(crate) fn save(app: &App, book: &Playbook) -> Result<(), String> {
     let Some(root) = &app.folder else { return Ok(()) };
     save_in(root, book, &deck_name(app, &book.deck_id))
+}
+
+/// [`save_in`], where the playbook still reads as `was`; false where another hand wrote it since, and it is left as it is.
+pub(crate) fn save_over(root: &DataRoot, was: &Playbook, book: &Playbook, name: &str) -> Result<bool, String> {
+    if book_in(root, &book.deck_id).as_ref() != Some(was) {
+        return Ok(false);
+    }
+    save_in(root, book, name).map(|()| true)
 }
 
 /// [`save`], for whoever has no window: into the data folder `root`, the deck called `name` in the words beside it.

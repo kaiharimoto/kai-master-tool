@@ -509,9 +509,9 @@ impl Studies {
     }
 
     /// `letGo(forget)`: Ai turned off, or told to forget: the browser closed, nothing waiting for a login, and with `forget`
-    /// every course left stopped, its review dropped.
-    pub fn let_go(&mut self, forget: bool) {
-        let Some(engine) = self.engine.clone() else { return };
+    /// every course left stopped, its review dropped. How many of them could not be read, or written so.
+    pub fn let_go(&mut self, forget: bool) -> usize {
+        let Some(engine) = self.engine.clone() else { return 0 };
         self.halts();
         self.exams.stop();
         engine.halt().stop();
@@ -519,11 +519,12 @@ impl Studies {
         engine.show(|s| s.awaiting_login = false);
         closes(&engine);
         if !forget {
-            return;
+            return 0;
         }
+        let mut unkept = engine.unread();
         for c in engine.courses() {
             let done = c.state == CourseState::Done;
-            let _ = engine.save(&Course {
+            let saved = engine.save(&Course {
                 state: if done { c.state } else { CourseState::Blocked },
                 note: if done { c.note.clone() } else { STOPPED.into() },
                 reviewed: true,
@@ -532,8 +533,10 @@ impl Studies {
                 tries: 0,
                 ..c
             });
+            unkept += usize::from(saved.is_err());
         }
         engine.show(|s| (s.current, s.line) = (None, String::new()));
+        unkept
     }
 
     /// `dismiss()`: a finished course with more to study, put aside until the app opens again.
@@ -733,7 +736,11 @@ impl Studies {
         let on = app.settings().ai.enabled;
         if self.with_ai.is_some_and(|was| was != on) {
             self.with_ai = Some(on);
-            if on { self.reopen(app) } else { self.let_go(false) }
+            if on {
+                self.reopen(app);
+            } else {
+                self.let_go(false);
+            }
         }
         if self.runs() || self.exams.runs() || engine.receiving.load(Ordering::SeqCst) {
             give(app, &engine);

@@ -11,6 +11,7 @@ use neue_core::ai::agent_loop::{BackendEvent, ModelBackend, TurnRequest};
 use neue_core::ai::chat::{AiSession, ChatTurn, Part, Role, StopReason, ToolUse, Usage};
 use neue_core::ai::providers::model_names;
 use neue_core::ai::queued::Queued;
+use neue_core::duel::log::SeatSetup;
 use neue_core::duel::matches::match_referee::MatchRules;
 use neue_core::duel::matches::match_table::MatchSeat;
 use neue_core::json::{Element, Object};
@@ -146,7 +147,7 @@ impl Connect for Scripts {
         None
     }
 
-    fn learned(&self, _: &App, _: &str, _: &str) -> Learned {
+    fn learned(&self, _: &App, _: &SeatSetup) -> Learned {
         Learned::default()
     }
 }
@@ -202,6 +203,9 @@ pub fn stand_at(framed: &mut Framed, how: &str) {
         series: None,
     };
     assert_eq!(matches::start(&mut framed.app, &choice), None);
+    // The studio's pictures are drawn with Ai off, all but the dialog's. So it is before the window's first look: turned off under
+    // its eyes, it would stop the match (B1335).
+    framed.app.update_settings(|s| s.ai.enabled = false);
     // Given up where it stands still, and not where a slow machine plays it slowly.
     let far = |framed: &Framed| {
         let matches = framed.app.held::<Duels>().map(|d| &d.matches);
@@ -217,8 +221,6 @@ pub fn stand_at(framed: &mut Framed, how: &str) {
         framed.dispatch(Input::Tick);
         std::thread::sleep(Duration::from_millis(5));
     }
-    // The studio's pictures are drawn with Ai off, all but the dialog's.
-    framed.app.update_settings(|s| s.ai.enabled = false);
     framed.app.go(PageId::Duel, None);
     settle(framed);
     // The cards come to rest, and what was said of its end goes.

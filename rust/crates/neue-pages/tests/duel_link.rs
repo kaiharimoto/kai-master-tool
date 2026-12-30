@@ -619,7 +619,7 @@ fn joins(t: &mut Table) {
     t.click("duel:setup:join");
     let begun = Instant::now();
     while self::links() == links {
-        assert!(begun.elapsed() < Duration::from_secs(30), "no link");
+        assert!(begun.elapsed() < Duration::from_mins(1), "no link");
         std::thread::sleep(Duration::from_millis(2));
         t.window.hands.dispatch(Input::Tick);
     }

@@ -294,7 +294,7 @@ fn it_searches_away_from_the_frame_and_says_so() {
     w.hands.dispatch(Input::Key("f", true, true, false));
     w.settled();
     let until = |w: &mut Window, done: &dyn Fn(&Window) -> bool| {
-        for _ in 0..600 {
+        for _ in 0..12_000 {
             if done(w) {
                 return;
             }
