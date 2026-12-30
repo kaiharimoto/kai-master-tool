@@ -458,12 +458,16 @@ impl Crews {
         self.0.app.tell(kind::NOTICE, &words, &[format!("crew:{conversation}")]);
     }
 
+    /// Whether a schedule began it: its brief is answered by nobody there, and its agent's report is all that comes.
+    pub(super) fn is_scheduled(&self, conversation: &str) -> bool {
+        self.0.app.session(conversation).is_some_and(|s| s.turns.first().is_some_and(|t| t.by == schedules::BY))
+    }
+
     /// Whether a conversation stands in the middle of an answer: its last turn is words or results nobody answered yet, or calls
     /// nobody ran. None for one that is not kept.
     pub(super) fn root_cut_off(&self, conversation: &str) -> Option<bool> {
         let session = self.0.app.session(conversation)?;
         let last = session.turns.last()?;
-        // A scheduled run's brief is answered by nobody there: its agent's report is all that comes.
         if last.by == schedules::BY {
             return Some(false);
         }
