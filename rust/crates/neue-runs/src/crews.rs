@@ -413,6 +413,11 @@ impl Runs {
         self.swarms.get().is_some()
     }
 
+    /// Its campaigns, where it does.
+    pub fn campaigns(&self) -> Option<Swarms> {
+        self.swarms.get().cloned()
+    }
+
     /// What a paired phone reaches of what runs.
     pub fn on_desk(&self) -> OnDesk {
         OnDesk::new(self.crews.clone(), self.swarms.clone(), self.window.clone())

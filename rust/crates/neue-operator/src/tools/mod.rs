@@ -94,7 +94,7 @@ impl std::fmt::Debug for Tools {
 }
 
 /// `safeId(id)`: an id as the app writes them, with nothing in it that leaves its folder.
-fn safe_id(id: &str) -> bool {
+pub(crate) fn safe_id(id: &str) -> bool {
     (1..=128).contains(&kotlin::length(id))
         && id != "."
         && id != ".."

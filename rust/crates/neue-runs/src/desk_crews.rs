@@ -3,12 +3,14 @@
 
 use std::sync::Arc;
 
+use neue_ai::swarm::Swarms;
 use neue_core::ai::crew::crew_fold::CrewSnapshot;
 use neue_core::ai::crew::run_profile::RunProfile;
+use neue_core::ai::swarm::campaign::Campaign;
 use neue_core::ai::swarm::keep::keep_journal::JournalOutcome;
 use neue_core::ai::trace::run_trace::RunTrace;
 use neue_core::ai::usage::spend;
-use neue_operator::desk::{Asks, CrewRuns, Measured};
+use neue_operator::desk::{Asks, CampaignPart, CampaignRuns, CrewRuns, Measured};
 
 use super::crews::Runs;
 use super::event;
@@ -86,5 +88,47 @@ impl CrewRuns for AtDesk {
 
     fn begun_here(&self, conversation: &str) {
         self.0.begun_here(conversation);
+    }
+
+    fn campaigns(&self) -> Option<Arc<dyn CampaignRuns>> {
+        self.0.campaigns().map(|swarms| Arc::new(CampaignsAtDesk(swarms)) as Arc<dyn CampaignRuns>)
+    }
+}
+
+/// The campaigns of this window, for the operator alone.
+struct CampaignsAtDesk(Swarms);
+
+impl CampaignRuns for CampaignsAtDesk {
+    fn desk(&self) -> String {
+        self.0.desk_id()
+    }
+
+    fn parts(&self, campaign: &Campaign) -> Vec<CampaignPart> {
+        let all = self.0.targets(campaign).into_iter();
+        all.map(|t| CampaignPart { id: t.id, words: t.words }).collect()
+    }
+
+    fn providers(&self, campaign: Option<&Campaign>) -> Vec<String> {
+        self.0.may_ask(campaign).into_iter().map(|c| c.provider).collect()
+    }
+
+    fn start(&self, deck: &str, name: &str, why: &str) -> Result<Campaign, String> {
+        self.0.start_as((deck, "", name), None, None, why)
+    }
+
+    fn pause(&self, campaign: &str, why: &str) -> Result<(), String> {
+        self.0.pause_as(campaign, why)
+    }
+
+    fn go_on(&self, campaign: &str, why: &str) -> Result<(), String> {
+        self.0.go_on_as(campaign, why)
+    }
+
+    fn end(&self, campaign: &str, why: &str) -> Result<(), String> {
+        self.0.stop_as(campaign, why)
+    }
+
+    fn mark(&self, campaign: &Campaign, part: &str, mark: &str, why: &str) -> String {
+        self.0.steer(&campaign.id, &campaign.deck, part, mark, why)
     }
 }

@@ -34,6 +34,7 @@ use crate::keys::Keys;
 use crate::window::Late;
 use crate::words::take;
 
+mod campaign;
 mod crew;
 mod lab;
 pub mod law;
@@ -70,6 +71,7 @@ pub fn served() -> Vec<ToolSpec> {
         names::UPDATE,
         names::RESTART,
         names::LAB,
+        names::CAMPAIGN,
     ];
     names::operate().into_iter().filter(|t| here.contains(&t.name.as_str())).collect()
 }
@@ -217,6 +219,7 @@ impl Center {
             names::UPDATE => self.update(input),
             names::RESTART => self.restart(input),
             names::LAB => self.lab(input),
+            names::CAMPAIGN => self.campaign(input),
             _ => Err(format!("No operate tool named {name}")),
         }
     }

@@ -59,6 +59,8 @@ use neue_core::json::{self, Element, Object};
 use neue_core::kotlinx::Map;
 use neue_core::model::card::{Card, CardId};
 use neue_core::model::deck::Deck;
+use neue_core::operator::campaign_seat;
+use neue_core::operator::decision_log::DecidedWho;
 use neue_core::search::card_index::CardIndex;
 use neue_core::stored::generated::{AiConnection, AiPrefs, Route, RoutePrefs};
 use neue_net::live::Stop;
@@ -2460,6 +2462,42 @@ fn a_part_that_goes_round_in_circles_rests_and_is_taken_up_by_a_keep() {
     assert_eq!(kept, "Kept.");
     comes("it is taken up again", || line(kinds::WAKES).is_some() && bed.queued_after(&c, "lines", rests.n) > 0);
     bed.swarms.stop(&c.id).expect("written");
+}
+
+/// What Claude does with a campaign for the person is a line of Claude's in its log, its words never kept as the person's, and the
+/// planner is told whose they are.
+#[test]
+fn a_campaign_worked_by_claude_says_so_and_its_words_are_nobody_elses() {
+    let bed = bed();
+    bed.brains.book("deck-seat", Vec::new());
+    let briefs: Arc<Mutex<Vec<String>>> = Arc::default();
+    let seen = briefs.clone();
+    bed.room.mind(move |_, request, _| {
+        if request.tools.iter().any(|t| t.name == plan_admit::TOOL) {
+            held(&seen).push(request.history[0].text());
+        }
+        vec![answers("Nothing.")]
+    });
+    let why = campaign_seat::led;
+    let c = bed.campaign("deck-seat");
+    for mark in ["WRONG", "DEEPER"] {
+        assert_eq!(
+            bed.swarms.steer(&c.id, &c.deck, "lines", mark, &why("The bell is thin.")),
+            format!("Marked {}.", mark.to_lowercase())
+        );
+    }
+    assert!(held(&bed.desk.corrected).is_empty(), "never the person's own correction");
+    bed.swarms.pause_as(&c.id, &why("Enough for now.")).expect("written");
+    bed.swarms.go_on_as(&c.id, &why("The field moved.")).expect("written");
+    until("the planner is asked", || !held(&briefs).is_empty());
+    let brief = held(&briefs)[0].clone();
+    let told = format!("- lines: deeper — {}The bell is thin.", neue_core::ai::operator_words::LEAD);
+    assert!(brief.contains(&told) && !brief.contains("the person's words: Claude"), "{brief}");
+    bed.swarms.stop_as(&c.id, &why("Done.")).expect("written");
+    let log = bed.swarms.log(&c.id);
+    let of = campaign_seat::decisions(&campaign_seat::Stands { campaign: &c, log: &log, source: "log.jsonl" });
+    let claude: Vec<&str> = of.iter().filter(|d| d.who == DecidedWho::Claude).map(|d| d.outcome.as_str()).collect();
+    assert_eq!(claude, ["wrong", "deeper", "paused", "goes on", "ended"], "{of:?}");
 }
 
 /// Claude at the desk hears of what a campaign came to, by the campaign's own name for it (improvement 130): it was paused, and by
