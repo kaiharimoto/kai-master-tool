@@ -2,6 +2,8 @@
 //! promises without end are ended, and what a run says stopped it is what did.
 
 mod common;
+#[path = "../../neue-sound/tests/common/quick.rs"]
+mod quick;
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -14,6 +16,7 @@ use neue_core::world::apps::ui_node::{PRESS, UiEvent};
 use neue_core::world::apps::ui_tree::UiTree;
 use neue_script::app::JsApp;
 use neue_script::{Ears, Host, Limits, Ran, Script, run};
+use quick::quick;
 
 fn bound(code: &str, limits: Limits) -> Ran {
     run(limits, Script { code, name: "test.js", data: false }, &host(library()), &Ears::default())
@@ -192,37 +195,47 @@ fn an_app_reaches_nothing_but_its_door() {
 
 #[test]
 fn an_app_s_call_that_never_looks_up_is_given_up_on_when_it_is_stopped() {
-    let runner = Arc::new(JsApp::default());
-    let (other, host) = (Arc::clone(&runner), slow(1_500));
-    let stopper = std::thread::spawn(move || {
-        std::thread::sleep(Duration::from_millis(200));
-        other.stop("probe");
+    quick(Duration::from_millis(1_300), || {
+        let runner = Arc::new(JsApp::default());
+        let (other, host) = (Arc::clone(&runner), slow(1_500));
+        let stopper = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(200));
+            other.stop("probe");
+        });
+        let c = failed(runner.on(&app("probe", "ygo.read('slow.md'); while (true) {}"), "{}", &press(), &host));
+        stopper.join().expect("it pressed Stop");
+        assert_eq!((c.error.as_str(), c.stopped, c.line), ("Stopped.", true, None));
+        assert!(c.ms >= 600, "{} ms", c.ms);
+        std::thread::sleep(Duration::from_millis(600));
+        assert!(over(&host), "it went on by itself");
+        Duration::from_millis(u64::try_from(c.ms).expect("a time"))
     });
-    let c = failed(runner.on(&app("probe", "ygo.read('slow.md'); while (true) {}"), "{}", &press(), &host));
-    stopper.join().expect("it pressed Stop");
-    assert_eq!((c.error.as_str(), c.stopped, c.line), ("Stopped.", true, None));
-    assert!((600..1_300).contains(&c.ms), "{} ms", c.ms);
-    std::thread::sleep(Duration::from_millis(600));
-    assert!(over(&host), "it went on by itself");
 }
 
 /// One call of an app ends while the next has begun: Stop is still the next one's.
 #[test]
 fn a_call_that_ends_leaves_the_next_one_its_stop() {
-    let runner = Arc::new(JsApp::default());
-    let (first, second) = (Arc::clone(&runner), Arc::clone(&runner));
-    let short = std::thread::spawn(move || {
-        first.on(&app("probe", "ygo.read('slow.md'); return s;"), "{}", &press(), &slow(400))
+    quick(Duration::from_millis(1_500), || {
+        let runner = Arc::new(JsApp::default());
+        let (first, second) = (Arc::clone(&runner), Arc::clone(&runner));
+        let short = std::thread::spawn(move || {
+            first.on(&app("probe", "ygo.read('slow.md'); return s;"), "{}", &press(), &slow(400))
+        });
+        std::thread::sleep(Duration::from_millis(150));
+        let began = Instant::now();
+        let long =
+            std::thread::spawn(move || failed(second.on(&app("probe", "while (true) {}"), "{}", &press(), &slow(0))));
+        assert!(matches!(short.join().expect("it ended"), AppCall::Ok { .. }));
+        std::thread::sleep(Duration::from_millis(100));
+        runner.stop("probe");
+        let error = long.join().expect("it ended").error;
+        // One whose Stop came so late that its steps ran out first was not stopped in time.
+        if error.starts_with("Stopped: past ") {
+            return Duration::MAX;
+        }
+        assert_eq!(error, "Stopped.");
+        began.elapsed()
     });
-    std::thread::sleep(Duration::from_millis(150));
-    let began = Instant::now();
-    let long =
-        std::thread::spawn(move || failed(second.on(&app("probe", "while (true) {}"), "{}", &press(), &slow(0))));
-    assert!(matches!(short.join().expect("it ended"), AppCall::Ok { .. }));
-    std::thread::sleep(Duration::from_millis(100));
-    runner.stop("probe");
-    assert_eq!(long.join().expect("it ended").error, "Stopped.");
-    assert!(began.elapsed() < Duration::from_millis(1_500), "{:?}", began.elapsed());
 }
 
 #[test]
