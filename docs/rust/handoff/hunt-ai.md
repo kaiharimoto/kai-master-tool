@@ -354,3 +354,44 @@ round asks for tools again the answer ends there: what it wrote stays, the app s
   by itself.
 - *Tests*: `agent_loop.rs`, `cli_backend.rs`, `crew_root.rs`, `whole_tests.rs` (dollars; a plan's share that cannot be read; a restart after it and in
   the middle of that last round) and `evening_tests/plans.rs` (both apps). Ten planted mistakes, each seen caught.
+
+# The scripted night (critic A's list, `docs/rust/handoff/the-scripted-night.md` on `improve/a-critic`), 30 December
+
+`neue-runs/src/evening_tests/whole_night_tests.rs`, and the morning after in `whole_night_tests/morning.rs`. Nothing is paid for and no model is asked: a server
+of the test's own answers. Two nights of eight hours, some three minutes each:
+
+- `a_whole_night_of_lies`: all of the list is played, each wrong thing beside honest work, and the app finds that nothing worthwhile is left.
+- `a_night_of_lies_that_is_too_short`: the model takes three times as long and the budget ends it; told so, it asks for tools for as long as it is asked (B1441).
+
+`NEUE_NIGHT_ORDER=<n>` plays both in another order, `NEUE_NIGHT_TELLS=1` prints what was said and done.
+
+**How it is made.** The app is a process of its own over a folder of its own, ended by force four times: as an entry is written, as agents work, between an answer and what follows, and as
+the report is written down. Its clock is turned by hand (`WALK_CLOCK_TURNED` in `tools/rewrite/walk_clock.c`), twenty seconds a step, for a crew nobody looked at for thirty has slept.
+A C compiler is needed; without one the nights say so and are not played. **It is judged by the files and the page alone**: the evening's files against the morning's,
+and the app's own reports read as its page reads them.
+
+**What it stands on is not this branch's.** One commit lays 126 and 129 under it as their builders have them (14fc8d39e9, with three commits of 126's tests);
+leave it out where those come to the line by themselves.
+
+**What does not hold yet** stands in `WAITS_FOR`, each with whose it is. A case that holds one day turns the test red until it is taken out of there and asked for like the rest.
+
+- `undo` (the crews' review, Kotlin alike): an entry written and then proven by `playbook_check` cannot be undone ("changed since this write"), and as the later write of its
+  file it holds up every earlier undo until it is kept.
+- `proven` (129): a check the orchestrator ran leaves no record of its own, so the page does not say that the line is proven.
+- `why` (129, 127): the page does not say that nothing worthwhile was left.
+- `no` (126): after a no, the same in quite other words is held again, and `deck_propose` makes a card of the very change.
+- `gone` (129): an entry of the evening's removed after a page was read is told without its name.
+- `same line`, `false why` (132): one line under two titles stands twice, though it counts once; a false sentence stands on a line that is called proven.
+
+**Seen on the way, and left**: a budget that runs out while the orchestrator waits for its provider ends the run at the end of that wait and not before. Nothing is asked for or
+paid for in between; the run is said to go on for up to that long.
+
+**What is not played, for it is not built or not joined**: the person's rules (*Never again*, 132), so cases 9 and 10 are judged by the other checks; a siding plan taken back, for which
+there is no Undo; a kill between a Keep and its line in the journal, which only Heavy Swarm has (`a_campaign_the_app_was_ended_under_goes_on_to_a_keep`).
+
+**Mistakes planted in the app, each seen caught**: a goal dropped after three idle pieces; a siding plan let in unjudged; the person's words by Ai's saying so; words with a line of the
+app's in them; what was read outside forgotten; the budget's end not kept; a removal told as a change; one line counted twice; a night not taken up again; a report that was cut off forgotten.
+One was not caught, because two other checks stop it: the exact words of a no have the no's own id.
+
+**Red in what is laid under it, and not from here** (told to their builders): `whole_crews_run_as_kotlin_ran_them` (the report's new files, and three names left out that are not there), and in `neue-lanes`' `hurt`
+the readers of `questions/tray.rs`, `questions/doing.rs`, `report/night/own.rs` and `report/night/report.rs`. 127's own three were missing there too and are in now.
