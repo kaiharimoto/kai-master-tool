@@ -6,7 +6,11 @@
 and so is the list with Off and Undo (`neue-pages/src/lint/by_hand.rs`, `ai/memory/ruled.rs`). One lane moves on purpose,
 `ai-words` (the files deleted with a deck), and so do nine calls of `set_siding_plan` in `fixtures/tools/` (`neue-pages/tests/tools.rs`,
 `the_webs_and_siding_answer_as_kotlins_do`), by `ai/rules/<deck>.json` alone, where a plan Ai saved is noted. Both are written in the last commit alone: until then they differ. *Never again* makes one (`ai/again.rs`), Ai drafts one with `rule_draft` (`tools/ruled.rs`), and the app notices some by itself (`ai/lint/notice.rs`): those only watch.
-The new tool moves every lane that lists the tools. Next: asking before a siding plan is changed, once 126's form has its yes.
+The new tool moves every lane that lists the tools.
+
+**What waits for whom** (30 December). Critic A's three musts on the form are mended in `18dfedb466`, and the form waits for critic A's yes. `62e425db86` (drafted by Ai, noticed
+by the app) waits for that yes first and then for its own: nobody has read it. Clippy and its own tests passed on it; its full check was still running as this was written, and
+its outcome is to be put here. Asking before a siding plan is changed has [its form](../../improve/asking-before-a-siding-plan.md) alone, for critic A, on 126's tray.
 
 **Branch.** This session may push to `improve/a` alone, so each improvement is its own run of commits here, named by its
 page in `docs/improve/`, and not a branch of its own. The lead can cut a branch from any of them.
