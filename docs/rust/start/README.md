@@ -29,8 +29,9 @@ since a release cannot be taken back.
 3. **The newest Kotlin release's stores**: `tools/release/kotlin-stores.sh <the newest neue-v1.* tag> <an empty folder>`. It has to end green.
 4. **The words of 2.0.0**: `docs/releases/drafts/2.0.0.md` becomes `docs/releases/2.0.0.md`. The comment at its foot says what to put in and take out.
    On a `claude/**` branch, pushed.
-5. ☁ **Green**: `rust.yml` and `rust-android.yml` on that commit, and `rust-switch-trial.yml` started on it by hand. Then `git push origin <commit>:main`.
-6. ☁ **Released**, with kai's yes: `gh workflow run rust-release.yml --ref main -f version=2.0.0 -f publish=true` ([step by step](../../release/rust-release.md)). Where the new Android
+5. ☁ **Green, all four on that one commit**: `rust.yml`, `rust-android.yml`, `rust-switch-trial.yml`, and `rust-release.yml` without `publish`; what did not start by itself is started by hand. A test that falls is a no for that commit for good:
+   mend it and ask the four again on the new one. `python3 -I tools/release/passed.py <the whole commit id>` says whether they are enough, and the release asks it again itself. Then `git push origin <commit>:main`.
+6. ☁ **Released**, with kai's yes: `gh workflow run rust-release.yml --ref main -f version=2.0.0 -f commit=<the whole commit id> -f publish=true` ([step by step](../../release/rust-release.md)). Where the new Android
    key is in, it waits for kai's Approve.
 7. ☁ **Read back**: `neue-v2.0.0`, a pre-release with four files, and `v2.0.0`, the latest, with the APK. Tell kai: every device may update, and which day the
    30 begin to count from. **A bad 2.0.0 stops here**: the tree still builds and tests both apps, and [the way back](../R8.md#the-way-back) is a Kotlin 2.0.1.

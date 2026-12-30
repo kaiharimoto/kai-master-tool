@@ -3798,6 +3798,9 @@ fn one_that_waits_does_not_stand_the_night_still() {
         bed.log(&c.id, &of);
     }
     let (time, second) = (bed.room.time.clone(), AtomicUsize::new(0));
+    // The second connection has its answer, and gives it once the loop rests.
+    let answers = Arc::new(AtomicBool::new(false));
+    let has = answers.clone();
     bed.room.mind(move |to, request, stop| {
         if request.tools.iter().any(|t| t.name == plan_admit::TOOL) {
             return all_minds(request);
@@ -3807,8 +3810,8 @@ fn one_that_waits_does_not_stand_the_night_still() {
             let _ = stop.wait(Duration::from_mins(3));
             return Vec::new();
         }
-        // Well after the step that began it, on a busy computer too: back within it, its lane is another's and it is not asked again.
-        thread::sleep(Duration::from_secs(1));
+        has.store(true, Ordering::SeqCst);
+        while has.load(Ordering::SeqCst) && !stop.wait(Duration::from_millis(5)) {}
         if second.fetch_add(1, Ordering::SeqCst) > 0 {
             on(&time, 25 * MINUTE);
         }
@@ -3830,6 +3833,14 @@ fn one_that_waits_does_not_stand_the_night_still() {
                 break;
             }
             thread::sleep(Duration::from_millis(5));
+        }
+        // What was refused is queued again before the next step looks, which would find its lane empty and nothing that waits.
+        let queued = || swarms.log(&night).iter().filter(|e| e.kind == kinds::REQUEUED).count();
+        let before = queued();
+        if answers.swap(false, Ordering::SeqCst) {
+            while queued() == before && began.elapsed() < Duration::from_secs(20) {
+                thread::sleep(Duration::from_millis(5));
+            }
         }
         TICK_MS
     }));
