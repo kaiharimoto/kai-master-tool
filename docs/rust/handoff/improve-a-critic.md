@@ -734,4 +734,7 @@ Each sync read every kept text again, 0.97 s for 2,000 of them in a debug build;
 The build of what is weak (`6b8aa33da5`, `8f3750b488`): **yes**, once its kept answers are written and all of `neue-pages`' tests have run. With the builder: the
 person's own lost games stand under "How Ai's work fell short", and losses of next to nothing crowd the list.
 
+The morning report's form (`162a32f618`, `rust-work/r64b-studying`): not yet, with four musts. It says "Nothing was changed" where a crew's record did not read, goes
+on telling a change that was undone since, loses one that stands when a later one to the same line is undone, and says that nothing waits while a proposal is open.
+
 Expected: nothing.
