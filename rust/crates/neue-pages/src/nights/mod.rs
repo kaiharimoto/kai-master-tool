@@ -118,6 +118,17 @@ pub(crate) struct Nights {
     kept: Vec<Vec<String>>,
     /// What the crews had last said to be another, as they were read.
     told: u64,
+    /// New ones were made, and the person is told as soon as they are laid out.
+    tells: bool,
+    /// How often the newest was asked for: the dialog turns to it once this is another.
+    asked: u64,
+}
+
+impl Nights {
+    /// Whether what is laid out is on its way to being another.
+    pub(super) fn reads(&self) -> bool {
+        self.reading.is_some() || self.again
+    }
 }
 
 impl Held for Nights {
@@ -168,7 +179,9 @@ pub(crate) fn settle(app: &mut App) -> bool {
     let came = app.with(|nights: &mut Nights, _| {
         let came = nights.reading.as_ref()?.next()?;
         nights.reading = None;
+        let mut found = false;
         if let Came::Found(Some(mut laid)) = came {
+            found = true;
             // Read off the disk as the person was being shown them: they are new no more.
             laid.new &= laid
                 .pages
@@ -177,10 +190,15 @@ pub(crate) fn settle(app: &mut App) -> bool {
             nights.laid = laid;
             nights.read = true;
         }
-        Some(std::mem::take(&mut nights.again))
+        let again = std::mem::take(&mut nights.again);
+        // Told once, and of what is there to be read.
+        let tells = found && !again && std::mem::take(&mut nights.tells);
+        Some((again, tells))
     });
-    if came == Some(true) {
-        read_again(app);
+    match came {
+        Some((true, _)) => read_again(app),
+        Some((_, true)) => app.notes.say(Note::new(dialog::MADE).with("Read it", dialog::open)),
+        _ => {}
     }
     came.is_some()
 }
@@ -193,10 +211,12 @@ pub(crate) fn stands(app: &mut App) {
     }
 }
 
-/// New reports were made here: they are read, and the person is told once.
+/// New reports were made here: they are read, and the person is told once they are.
 pub fn made(app: &mut App) {
-    read_again(app);
-    app.notes.say(Note::new(dialog::MADE).with("Read it", dialog::open));
+    if here(app) {
+        app.with(|nights: &mut Nights, _| nights.tells = true);
+        read_again(app);
+    }
 }
 
 /// Whether there is a night the person has not read about.

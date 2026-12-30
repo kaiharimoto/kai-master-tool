@@ -270,7 +270,7 @@ impl Page {
 /// One and many of a thing, as it is said.
 fn noun(what: &str) -> (&'static str, &'static str) {
     match what {
-        "line" => ("line", "lines"),
+        "line" => ("line of play", "lines of play"),
         "decision" => ("decision", "decisions"),
         "card" => ("card note", "card notes"),
         "matchup" => ("matchup", "matchups"),
