@@ -263,3 +263,12 @@ aside. What comes up in 1 game in 200 or less is looked at once. The whole of a 
 may take a goal up and drop it in turn; each does so once a version. A Kotlin app that syncs keeps the newer file whole, so of two edits made
 while it stands between two Rust devices the older may be lost. The first shape is kept in `goal.rs` (`FIRST`) until
 `fixtures/old/documents.json` is this app's own: `old_shapes.rs` holds that file to Kotlin's today.
+
+*The orchestrator outside the panel.* `neue-pages/src/ai/apart.rs`. It is the panel's own run, taken out whole (`AiState::parts`) when another
+conversation opens and put back when its own is opened again (`rejoins`); for the moment one of its calls or answers is dealt with, its
+conversation stands in the panel's place (`within`, `Host::stands_in`), so the same code judges, proves and reviews it. A call says whose run it is
+(`Caller::of`). It holds for every swarm the person started with a budget (`Engine::outlives`); a chat, a lesson and Ai's own scouts stop when they
+are left, as before. Beside the panel its tools do not move the screen, a deck it does not name is its swarm's own, and what it asks stands in
+its own conversation, with a note that says where. *A restart*: a night's swarm (Overnight) is taken up whichever conversation is open, with no agent at work
+too, and also where the app closed between an answer and its cue; the person is told. Another swarm waits for its conversation, as before.
+Its Stop, Ai's switch, its connection or conversation gone, Forget everything and closing the app all reach it. Held by `neue-runs/src/beside_tests.rs`.

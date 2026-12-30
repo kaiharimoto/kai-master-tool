@@ -250,6 +250,11 @@ impl Host {
         if let Some(agent) = j.agent().cloned() {
             return self.agents(app, j, spec, &agent);
         }
+        if self.is_aside()
+            && let Some(why) = self.beside(j, spec)
+        {
+            return no(why);
+        }
         let mode = self.talk.session.as_ref().map(|s| s.mode.clone());
         // At the duel table only the table's tools answer, whatever list a command-line app was given. A study's calls are its own,
         // whatever conversation the panel is on.
@@ -293,6 +298,23 @@ impl Host {
         }
         self.show(app, j, spec);
         self.permit(app, j, spec)
+    }
+
+    /// A call of a swarm's orchestrator that goes on outside the panel: why it is refused, or none. The screen is the person's, and the deck it
+    /// means where it names none is its swarm's own, whatever they have open.
+    fn beside(&self, j: &mut Judged, spec: &ToolSpec) -> Option<String> {
+        if claim_scope::HEADLESS.contains(&spec.name.as_str()) {
+            return Some(format!(
+                "{} moves the screen, and the person has another conversation there: work without it, and name the deck by its deck_id.",
+                spec.name
+            ));
+        }
+        let profile = self.crews.profile_of(&self.talk.session.as_ref()?.id)?;
+        let mut decks = profile.scope.iter().filter_map(|s| s.strip_prefix("deck:"));
+        if let (Some(deck), None) = (decks.next(), decks.next()) {
+            given_deck(spec, &mut j.input, deck);
+        }
+        None
     }
 
     /// Whether what it asks of a tool and what it found are its own to know: at its own table either may name a card of its hand,

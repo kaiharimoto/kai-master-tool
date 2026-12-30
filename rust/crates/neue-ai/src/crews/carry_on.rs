@@ -56,7 +56,7 @@ enum Then {
 }
 
 /// How a root's answer ended.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[allow(clippy::struct_excessive_bools)] // Each is asked alone.
 pub struct Answered {
     /// It ran out of rounds.
@@ -343,14 +343,28 @@ impl Crews {
         }
         // One that waits for its provider is cued by its wait, whose own look may be under way already (B1412).
         let cued = self.waits(conversation).is_some() || held(&self.0.looks).contains_key(conversation);
-        if cued || self.root_cut_off(conversation) != Some(true) {
+        let cut_off = self.root_cut_off(conversation);
+        let night = cut_off == Some(false) && self.goes_on_by_itself(conversation);
+        if cued || !(cut_off == Some(true) || night) {
             return;
         }
-        // An answer or a summary under way there is somebody at work: no look waits through it.
-        if self.0.app.panel_is(conversation) != Panel::Idle {
-            return self.root_waits(conversation);
+        match self.0.app.panel_is(conversation) {
+            Panel::Idle => {}
+            // Another conversation is in the panel, or none: it goes on beside that, as the person's Start said it would.
+            Panel::Elsewhere if self.0.app.takes_up(conversation) => {}
+            // An answer or a summary under way there is somebody at work: no look waits through it.
+            _ => return self.root_waits(conversation),
         }
-        self.looks(conversation, Then::Resume);
+        if night {
+            // Its answer had landed: what comes after it is asked now, as it would have been then.
+            if let Some(session) = self.0.app.session(conversation) {
+                self.root_answered(&session, Answered::default());
+            }
+            return;
+        }
+        if self.looks(conversation, Then::Resume) {
+            self.root_waits(conversation);
+        }
     }
 }
 

@@ -36,6 +36,8 @@ pub struct Seen {
     pub run_connection: Option<AiConnection>,
     /// The plan it keeps, each item with its mark.
     pub plan: Vec<String>,
+    /// The conversations that go on outside the panel, each with its plan.
+    pub aside: Vec<(Panel, Vec<String>)>,
     /// The saved deck open in the builder, by its id and its name.
     pub deck: Option<(String, String)>,
     /// The web that deck belongs to.
