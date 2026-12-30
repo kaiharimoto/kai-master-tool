@@ -83,8 +83,9 @@ fn walks() -> Vec<(&'static str, Vec<String>)> {
     let takes = at("rust/crates/neue-android/takes.py");
     let night = at("rust/crates/neue-android/night.py");
     let trial = at("rust/trials/android/walk.sh");
+    let own = at("tools/release/update-on-android.py");
     let (six, made_up) = (at("tools/rewrite/day_six.py"), at("tools/android"));
-    let walks: [(&str, Vec<&str>); 17] = [
+    let walks: [(&str, Vec<&str>); 18] = [
         ("day", vec!["python3", "-B", &day, "--apk", "made-up.apk", "out"]),
         ("versions", vec!["python3", "-B", &versions, "--apk", "made-up.apk", "out", "--kotlin", "made-up.apk"]),
         ("walk", vec!["bash", &walk, "made-up.apk", "out"]),
@@ -102,6 +103,7 @@ fn walks() -> Vec<(&'static str, Vec<String>)> {
         ("trial", vec!["bash", &trial, "a.apk", "out"]),
         ("six", vec!["python3", "-B", &six, "out", "--kotlin", "a.apk", "--rust", "b.apk", "--home", &made_up]),
         ("over", vec!["python3", "-B", &over, "--old", "a.apk", "--new", "b.apk"]),
+        ("own", vec!["python3", "-B", &own, "out", "--old", "a.apk", "--new", "b.apk", "--other", "c.apk"]),
     ];
     walks.into_iter().map(|(case, words)| (case, words.into_iter().map(str::to_owned).collect())).collect()
 }
@@ -203,13 +205,16 @@ fn a_walk_that_keeps_pictures_of_the_app_itself_takes_the_network_away_first() {
         let (all, shut) = (text.matches("self.beside").count(), text.matches("without_a_network(self.beside)").count());
         assert!(shut == 1 && all == shut, "{path} opens the Kotlin app {all} times, {shut} of them without a network");
     }
-    // This one fetches an update from a made-up GitHub on the emulator itself, and has the cards' own places shut instead.
-    let text = read("tools/android/rehearse-update.sh");
-    for host in neue_net::HOSTS {
-        assert!(
-            text.lines().any(|line| line.starts_with("SHUT=") && line.contains(&format!(" {host} "))),
-            "{host} is not shut"
-        );
+    // These fetch an update from a made-up GitHub on the emulator itself, and have the cards' own places shut instead.
+    let fetches = ["tools/android/rehearse-update.sh", "tools/release/update-on-android.py"];
+    for (path, host) in fetches.iter().flat_map(|path| neue_net::HOSTS.map(|host| (path, host))) {
+        let text = read(path);
+        let shut = |line: &str| {
+            line.split_once('=').is_some_and(|(name, of)| {
+                name.trim_end() == "SHUT" && [format!(" {host} "), format!("\"{host}\"")].iter().any(|h| of.contains(h))
+            })
+        };
+        assert!(text.lines().any(shut), "{path}: {host} is not shut");
     }
 }
 
