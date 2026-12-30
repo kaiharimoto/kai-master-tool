@@ -323,3 +323,15 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
 - Two sentences of the notes are not true as they stand, and what a person taught in other words than Ai wrote is Ai's own now.
 - Stored shapes: nothing found that 1.3.8 or 1.3.7 could not read. Android: no pattern with a bare brace, and the APK is not shrunk.
 - Not run: the whole suites on this tree, and nothing on Android. Not read: the tests' sources, but for those of the places above.
+
+## 30 December: the Rust app updating itself on Android (`9f97581a8` to `6851e3cc8`)
+
+- **The mends in the app**: agreed to, the Java by reading alone.
+- **The walk: yes with `tests/update_walk.patch`, not without.** Run here on the stand-in, whole on a phone and a tablet and with mistakes
+  1 to 4, it does as its note says. But a mistake counted as found wherever its number fell, before it was made too: with an installer
+  that never comes, or a page for the leave that never opens, mistakes 1 and 3 still said "found". Number 6 had no mistake at all, and
+  number 5 took any "not installed" for a refusal of the key.
+- The patch holds a mistake to what falls after it is made, makes one for number 6, asks for Android's words on a conflict, and lets no
+  unread date of installing pass. With it the two broken walks fail, and the whole walk and mistakes 1, 2, 3, 4 and 6 hold on a phone's shape.
+- Still to do in the workflow's lines: mistake 6 beside the five.
+- Not run: anything on an emulator, so number 5, the certificates, Android's two pages and the Java.
