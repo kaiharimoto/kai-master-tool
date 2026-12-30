@@ -124,7 +124,7 @@ fn what_the_person_ended_stays_ended_and_what_they_run_is_theirs_to_end() {
     let start = |all: &[CampaignEntry], deck: &str| campaign_seat::starting(deck, &[on(&c, all)], NOW);
     assert!(start(&ended(Person, 5), "deck-1").is_some());
     assert_eq!(start(&ended(Person, 5), "deck-2"), None);
-    assert_eq!(start(&ended(Claude, 5), "deck-1"), None);
+    assert_eq!(start(&ended(Claude, 6), "deck-1"), None);
     assert_eq!(start(&ended(Person, WINDOW_MS / HOUR), "deck-1"), None);
 
     let end = |of: &[(&str, By, i64)]| campaign_seat::ending(&on(&c, &log(of)), NOW);
@@ -146,8 +146,39 @@ fn the_persons_pause_is_not_got_past_by_an_end_and_a_new_start() {
         assert!(why.words.contains("paused"), "{why:?}");
     }
     // Once they went on themselves, it is Claude's end that stands.
-    let since = [(kinds::PAUSED, Person, 50), (kinds::RESUMED, Person, 40), (kinds::STOPPED, Claude, 2)];
+    let since = [(kinds::PAUSED, Person, 50), (kinds::RESUMED, Person, 40), (kinds::STOPPED, Claude, 7)];
     assert_eq!(campaign_seat::starting("deck-1", &[on(&c, &log(&since))], NOW), None);
+}
+
+/// What rests in one campaign is not taken up by Claude's ending it and beginning another at once: a new one's log is empty.
+#[test]
+fn claude_does_not_begin_again_just_after_its_own_end() {
+    let c = made();
+    let ended = |by, hours| log(&[(kinds::MADE, Claude, 90), (kinds::STOPPED, by, hours)]);
+    let start = |all: &[CampaignEntry]| campaign_seat::starting("deck-1", &[on(&c, all)], NOW);
+    let why = start(&ended(Claude, 5)).expect("its own end");
+    assert!(why.code == LAW && why.words.contains("less than six hours ago"), "{why:?}");
+    assert_eq!(start(&ended(Claude, 6)), None);
+    assert_eq!(start(&ended(Code("its deck was deleted"), 1)), None);
+    assert_eq!(campaign_seat::starting("deck-2", &[on(&c, &ended(Claude, 5))], NOW), None);
+    // Another begun since by the person, that ended by itself: the last end is not Claude's.
+    let since = log(&[(kinds::MADE, Person, 3), (kinds::STOPPED, Code("its deck was deleted"), 1)]);
+    let first = ended(Claude, 5);
+    for all in [[on(&c, &first), on(&c, &since)], [on(&c, &since), on(&c, &first)]] {
+        assert_eq!(campaign_seat::starting("deck-1", &all, NOW), None);
+    }
+}
+
+/// The person's last word on a deck is read over all of its campaigns: a start of theirs is later than an older pause.
+#[test]
+fn the_persons_last_word_on_a_deck_is_the_one_that_counts() {
+    let c = made();
+    let paused = log(&[(kinds::MADE, Person, 90), (kinds::PAUSED, Person, 80), (kinds::STOPPED, Claude, 70)]);
+    let begun = |hours| log(&[(kinds::MADE, Person, hours), (kinds::STOPPED, Code("its deck was deleted"), 9)]);
+    let (later, earlier) = (begun(60), begun(85));
+    let start = |other: &[CampaignEntry]| campaign_seat::starting("deck-1", &[on(&c, &paused), on(&c, other)], NOW);
+    assert_eq!(start(&later), None);
+    assert!(start(&earlier).is_some_and(|why| why.words.contains("paused")));
 }
 
 /// A campaign that nobody could work again just after Claude went on with it is not gone on with over and over.

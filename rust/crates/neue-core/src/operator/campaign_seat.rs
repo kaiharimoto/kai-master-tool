@@ -23,7 +23,7 @@ const ENDED: &str = "ended";
 /// How the app's own code says that nobody could do a campaign's work: the one pause of its own that Claude may go on from.
 const NOBODY: &str = "paused: ";
 
-/// How long Claude leaves a campaign that nobody could work just after it went on with it.
+/// How long Claude leaves a campaign that nobody could work just after it went on with it, and a deck whose campaign it ended.
 const AGAIN_MS: i64 = 6 * 3_600_000;
 
 /// The marks Claude may put on a part. A WRONG is the person's word against the playbook, and never Claude's.
@@ -103,13 +103,21 @@ fn theirs(of: &Stands<'_>, now: i64) -> Option<Decision> {
     states(of).into_iter().rfind(|d| recent(d, now))
 }
 
-/// Why Claude may not begin a campaign on `deck`: the person's last word on one there was that it ended, or that it paused, within
-/// the thirty days, whoever ended it after.
+/// Why Claude may not begin a campaign on `deck`: the person's last word on any there, within the thirty days, was that it ended
+/// or paused, whoever ended it after; or Claude ended the last one itself just now, and a new one's empty log would take up
+/// everything that rested in it.
 #[must_use]
 pub fn starting(deck: &str, all: &[Stands<'_>], now: i64) -> Option<Refusal> {
-    let holds = |of: &Stands<'_>| theirs(of, now).filter(|d| [ENDED, PAUSED].contains(&d.outcome.as_str()));
-    let last = all.iter().filter(|of| of.campaign.deck == deck).filter_map(holds).max_by_key(|d| d.at)?;
-    Some(refused(&last, now, "Starting a campaign on this deck"))
+    let its = || all.iter().filter(|of| of.campaign.deck == deck);
+    let last = its().filter_map(|of| theirs(of, now)).max_by_key(|d| d.at);
+    if let Some(last) = last.filter(|d| [ENDED, PAUSED].contains(&d.outcome.as_str())) {
+        return Some(refused(&last, now, "Starting a campaign on this deck"));
+    }
+    let last = its().filter_map(|of| states(of).pop()).max_by_key(|d| d.at)?;
+    let mine = last.outcome == ENDED && last.who == DecidedWho::Claude;
+    (mine && now.wrapping_sub(last.at) < AGAIN_MS).then(|| {
+        no("You ended this deck's campaign less than six hours ago. A new one would only take up again what rested in it: wait, or ask kai (desk_note).".to_string())
+    })
 }
 
 /// Why Claude may not go on with a paused campaign on this `desk`: the person paused it within the thirty days, whoever paused it
