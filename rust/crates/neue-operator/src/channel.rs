@@ -9,7 +9,10 @@
 use std::thread;
 
 use neue_core::operator::claude_channel::{self, ChannelAsk};
-use neue_core::operator::operator_inbox::{self, AI_REPLY, AI_TURN, AI_TURN_END, InboxMessage, Judged, NOTICE};
+use neue_core::operator::held_questions::Told;
+use neue_core::operator::operator_inbox::{
+    self, AI_REPLY, AI_TURN, AI_TURN_END, InboxMessage, Judged, NOTICE, QUESTION,
+};
 use neue_pages::operator::{Ended, Said, Word};
 use neue_pages::shell::Note;
 
@@ -189,6 +192,19 @@ impl Center {
         let tells = move || {
             if let Some(center) = center {
                 center.tell(NOTICE, &words, &about);
+            }
+        };
+        let _ = thread::Builder::new().name("Claude's inbox".to_string()).spawn(tells);
+    }
+
+    /// What became of the questions held for the person, told in turn. By the window, so on a thread of its own.
+    pub fn questions(&self, told: Vec<Told>) {
+        let center = self.shared();
+        let tells = move || {
+            for one in told {
+                if let Some(center) = &center {
+                    center.tell(QUESTION, &one.words, &one.about);
+                }
             }
         };
         let _ = thread::Builder::new().name("Claude's inbox".to_string()).spawn(tells);

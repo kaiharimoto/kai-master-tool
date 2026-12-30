@@ -12,6 +12,7 @@ pub mod campaign_seat;
 pub mod claude_channel;
 pub mod decision_log;
 pub mod desk_sight;
+pub mod held_questions;
 pub mod operator_codes;
 pub mod operator_digest;
 pub mod operator_door;
