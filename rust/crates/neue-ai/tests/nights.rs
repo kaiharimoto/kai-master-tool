@@ -24,10 +24,13 @@ struct Library {
     decks: Mutex<Option<Vec<String>>>,
     morning: Mutex<i64>,
     made: Mutex<usize>,
+    /// How often it was asked for its decks: once a look.
+    asked: Mutex<usize>,
 }
 
 impl About for Library {
     fn decks(&self) -> Option<Vec<String>> {
+        *held(&self.asked) += 1;
         held(&self.decks).clone()
     }
 
@@ -60,7 +63,8 @@ impl Desk {
         let room = Room::new();
         *held(&room.time.0) = Some(NOW);
         let decks = Mutex::new(Some(vec!["d-1".to_string()]));
-        let library = Arc::new(Library { decks, morning: Mutex::new(0), made: Mutex::default() });
+        let library =
+            Arc::new(Library { decks, morning: Mutex::new(0), made: Mutex::default(), asked: Mutex::default() });
         let nights = Nights::new((*room.crews).clone(), library.clone());
         Self { files: AiFiles::new(room.root.clone()), library, nights, room }
     }
@@ -166,6 +170,23 @@ fn a_look_that_is_cut_off_is_made_good_and_nothing_is_told_twice() {
     assert_eq!((desk.look(), desk.there().len()), (1, 2));
 }
 
+/// How far it was told is on the disk before the report is: one that could not be written is owed, and is the same one once it can be.
+#[test]
+fn a_report_the_disk_did_not_take_is_owed() {
+    let desk = Desk::new();
+    desk.look();
+    desk.crew("c1", "d-1", NOW + 10, true);
+    desk.at(NOW + 1_000);
+    desk.put(&night::dir("d-1"), "a file where the folder would be");
+    assert!(desk.nights.look().is_err());
+    let owed = desk.own().owed.expect("written down");
+    desk.files.write(&night::dir("d-1"), None).expect("gone");
+    desk.at(NOW + 2_000);
+    assert_eq!(desk.look(), 0);
+    let there = desk.there();
+    assert_eq!((there.len(), &there[0].0, &there[0].1), (1, &owed.path, &owed.text));
+}
+
 #[test]
 fn nothing_is_made_for_a_deck_that_is_gone_or_while_the_library_does_not_answer() {
     let desk = Desk::new();
@@ -257,8 +278,13 @@ fn the_reports_are_made_as_the_app_opens_and_as_a_run_ends() {
     desk.put(&swarm_paths::campaign("s1"), &campaign);
     desk.at(later + 1_000);
     desk.put(&swarm_paths::log("s1"), &begun);
-    std::thread::sleep(Duration::from_millis(200));
-    assert_eq!(*held(&desk.library.made), 1, "it goes on");
+    let looked = *held(&desk.library.asked);
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(
+        (*held(&desk.library.made), *held(&desk.library.asked)),
+        (1, looked),
+        "it goes on, and nothing is read for it"
+    );
     desk.put(&swarm_paths::log("s1"), &(begun + &line(2, kinds::PAUSED)));
     assert_eq!(until(2), 2);
     assert_eq!(desk.there().len(), 2);

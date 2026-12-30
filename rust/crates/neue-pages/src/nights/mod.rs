@@ -61,20 +61,22 @@ pub(crate) struct Laid {
     pub stuck: bool,
 }
 
-/// `read` as the pages of it: first what the person has not seen, all of it together, or what they last saw so (`kept`); then each that is not among
+/// `read` as the pages of it: first what the person has not seen, all of it together, then what they saw as new since the app opened, as they saw it (`kept`); then each that is not among
 /// those by itself.
-fn laid(read: &Read, kept: &[String]) -> Laid {
+fn laid(read: &Read, kept: &[Vec<String>]) -> Laid {
     let paths: Vec<String> = read.reports.iter().map(|(path, ..)| path.clone()).collect();
     let unseen: Vec<String> =
         read.seen.as_ref().map_or_else(Vec::new, |s| s.unseen(&paths).into_iter().cloned().collect());
     let new = !unseen.is_empty();
-    let mut first = if new { unseen } else { kept.to_vec() };
-    first.retain(|path| paths.contains(path));
-    let others = paths.iter().rev().filter(|path| !first.contains(path)).take(MOST);
-    let mut sets: Vec<Vec<String>> = others.map(|path| vec![path.clone()]).collect();
-    if !first.is_empty() {
-        sets.insert(0, first);
-    }
+    // What was read together stays one page, under what came since.
+    let still = |set: &Vec<String>| -> Vec<String> {
+        set.iter().filter(|path| paths.contains(path) && !unseen.contains(path)).cloned().collect()
+    };
+    let kept: Vec<Vec<String>> = kept.iter().map(still).collect();
+    let mut sets: Vec<Vec<String>> = [vec![unseen], kept].concat().into_iter().filter(|set| !set.is_empty()).collect();
+    let others = paths.iter().rev().filter(|path| !sets.iter().any(|set| set.contains(path))).take(MOST);
+    let others: Vec<Vec<String>> = others.map(|path| vec![path.clone()]).collect();
+    sets.extend(others);
     let pages = sets.into_iter().map(|paths| shown(read, paths)).collect();
     Laid { pages, new, unread: read.unread, stuck: read.own.is_none() }
 }
@@ -112,8 +114,8 @@ pub(crate) struct Nights {
     reading: Option<Work<Option<Laid>>>,
     /// Something was put in their place while they were being read.
     again: bool,
-    /// The files of the page the person was last shown first.
-    kept: Vec<String>,
+    /// The files of each page the person was shown as new since the app opened, the newest first.
+    kept: Vec<Vec<String>>,
     /// What the crews had last said to be another, as they were read.
     told: u64,
 }
@@ -168,8 +170,10 @@ pub(crate) fn settle(app: &mut App) -> bool {
         nights.reading = None;
         if let Came::Found(Some(mut laid)) = came {
             // Read off the disk as the person was being shown them: they are new no more.
-            laid.new &=
-                laid.pages.first().is_some_and(|page| page.paths.iter().any(|path| !nights.kept.contains(path)));
+            laid.new &= laid
+                .pages
+                .first()
+                .is_some_and(|page| page.paths.iter().any(|path| !nights.kept.iter().any(|set| set.contains(path))));
             nights.laid = laid;
             nights.read = true;
         }
@@ -214,7 +218,7 @@ fn saw(app: &mut App) {
     }
     app.with(|nights: &mut Nights, _| {
         nights.laid.new = false;
-        nights.kept = paths;
+        nights.kept.insert(0, paths);
     });
 }
 
