@@ -325,9 +325,22 @@ fn the_change_on_show_is_the_write_itself() {
     press(&mut room, "ai:tray");
     room.ticks(3);
     let shown = |room: &mut Room| -> Vec<String> {
+        room.ticks(2);
+        // Made a little higher, so that it is laid out anew.
+        let was = room.host.window().expect("a window");
+        room.host.set_window(was.width, was.height + 1, was.density);
         let drawn = room.host.lay_out().expect("drawn");
         drawn.placed.readings().into_iter().map(|r| r.value).collect()
     };
     let said = shown(&mut room);
-    assert!(said.iter().any(|words| *words == format!("Added: {quoted}")), "{said:?}");
+    let line = format!("Added: {quoted}");
+    assert!(said.contains(&line), "{said:?}");
+    // Read once for as long as the reviews are the same, and again when they are not.
+    let path = format!("ai/{}", neue_core::ai::crew::crew_review::path("s"));
+    let there = read(&room, &path);
+    put(&room, &path, "[]");
+    assert!(shown(&mut room).contains(&line), "the file is not read each time the window is laid out");
+    put(&room, &path, &there);
+    Engine::undo(&*room.runs, "s", 1).expect("undone");
+    assert!(!shown(&mut room).contains(&line), "nor held once the review has changed");
 }
