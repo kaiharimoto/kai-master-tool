@@ -1,8 +1,9 @@
 //! What a crew is told here that Kotlin's was not, for the tests held to Kotlin's own recordings: the question tray's tools and
 //! sentences are left out of what is compared, each by its name, so that anything else that differs still falls.
 
-/// The tray's tools, offered to a crew's own conversation and to its agents. Each is left out once.
-pub const TOOLS: [&str; 2] = ["hold_question", "held_questions"];
+/// The tools only this app has, the tray's offered to a crew's own conversation and to its agents, and a draft of a rule to the first
+/// alone. Each is left out once.
+pub const TOOLS: [&str; 3] = ["hold_question", "held_questions", "rule_draft"];
 /// What an agent's brief says of the tray, and what Kotlin's says there.
 pub const SAID: [(&str, &str); 2] = [
     (" What only the person can settle goes in hold_question first.\n", "\n"),
