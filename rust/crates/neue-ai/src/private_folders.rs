@@ -28,10 +28,16 @@ pub const CLI_RUN: &str = "cli-run";
 /// `CliRun.OLD_FOLDER`: where they ran until 1.0.98, inside Ai's folder.
 pub const OLD_CLI_RUN: &str = "ai/run";
 /// What the app keeps there since, by its path in Ai's folder: which desk this is, what the person said yes to on it, and what
-/// they last chose and saw, what is half written to Ai, and what their answers to its questions did here. Kotlin deletes these with the rest, and a schedule never runs again.
-pub const KEPT_IN_RUN: [&str; 6] = [DESK_FILE, CONFIRMED_PATH, LAST_MINUTES, SEEN_PATH, UNSENT_PATH, DOING_PATH];
-/// they last chose and saw, whether it is kept awake, and what is half written to Ai. Kotlin deletes these with the rest, and a schedule never runs again.
-pub const KEPT_IN_RUN: [&str; 6] = [DESK_FILE, CONFIRMED_PATH, LAST_MINUTES, SEEN_PATH, UNSENT_PATH, crew_awake::PATH];
+/// they last chose and saw, whether it is kept awake, what is half written to Ai, what their answers to its questions did here. Kotlin deletes these with the rest, and a schedule never runs again.
+pub const KEPT_IN_RUN: [&str; 7] = [
+    DESK_FILE,
+    CONFIRMED_PATH,
+    LAST_MINUTES,
+    SEEN_PATH,
+    UNSENT_PATH,
+    DOING_PATH,
+    crew_awake::PATH,
+];
 
 /// `OwnerOnly.apply(f)`: `path` is its owner's alone to read and write, as far as the file system can say so. Never an
 /// error: whether it is now.

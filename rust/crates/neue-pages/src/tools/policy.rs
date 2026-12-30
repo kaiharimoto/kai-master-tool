@@ -230,6 +230,7 @@ impl Host {
                 }
                 if name == question_tools::HOLD {
                     self.question_of(app, j);
+                }
                 if name == GOAL {
                     j.caller.within.read_outside = self.outside_here(app, j).is_some_and(|read| !read.is_empty());
                 }
@@ -561,15 +562,6 @@ impl Host {
         Next::Step(Step::Judge(At::Allowed))
     }
 
-    /// What whoever asks has read outside the app, as its crew wrote it down; none where nobody asks.
-    fn outside_of(&self, app: &App, j: &Judged) -> Option<Vec<String>> {
-        match (&j.caller.agent, &self.talk.session) {
-            (Some(agent), _) => Some(self.crews.outside_of(app, &agent.crew, &agent.task)),
-            (None, Some(session)) => Some(self.crews.outside_of(app, &session.id, crew_log::ROOT)),
-            (None, None) => None,
-        }
-    }
-
     /// Which deck a held question is about and what whoever asks read outside: the run's to say, whatever the model did.
     fn question_of(&self, app: &App, j: &mut Judged) {
         let filled = |deck: &str| Some(deck.to_string()).filter(|deck| !kotlin::is_blank(deck));
@@ -585,11 +577,11 @@ impl Host {
             .or_else(|| study.and_then(|study| filled(&study.deck)))
             // A crew started for one deck is about that one, whichever is opened meanwhile.
             .or_else(|| self.crews.profile_of(&crew?).and_then(|profile| profile.one_deck()))
-            .or_else(|| self.claim_deck(app, question_tools::HOLD));
+            .or_else(|| self.claim_deck(app, question_tools::HOLD, j));
         j.input.put("deck_id", Element::string(deck.unwrap_or_default()));
         // A study reads a course and nothing else.
         let course = study.map(|study| vec![format!("the course {}", study.course)]);
-        j.caller.outside = course.or_else(|| self.outside_of(app, j)).unwrap_or_default();
+        j.caller.outside = course.or_else(|| self.outside_here(app, j)).unwrap_or_default();
     }
 
     /// `ReadOutside`: what a task that read outside changes in a world marks it, and what every world shares is not its to write.
@@ -598,7 +590,6 @@ impl Host {
         if j.caller.study.is_some() || !(world::CHANGES.contains(&name) || name == "world_new") {
             return None;
         }
-        let outside = self.outside_of(app, j)?;
         let outside = self.outside_here(app, j)?;
         j.caller.within.read_outside = !outside.is_empty();
         j.caller.within.in_crew = j.caller.agent.is_some() || j.profiled;
@@ -665,7 +656,6 @@ impl Host {
         if !j.profiled || !review_targets::NOT_AFTER_OUTSIDE.contains(&name) {
             return None;
         }
-        let outside = self.outside_of(app, j)?;
         let outside = self.outside_here(app, j)?;
         review_targets::outside_refusal(name, &outside)
     }

@@ -18,8 +18,7 @@ use crate::stored::generated::{AiConnection, AiPrefs, TierCeiling};
 use crate::world::world_codec::safe;
 
 use super::tool_spec::{self, ToolSpec};
-use super::{ai_tools, claude_tools, crew_tools, question_tools};
-use super::{ai_tools, claude_tools, crew_tools, goal_tools};
+use super::{ai_tools, claude_tools, crew_tools, goal_tools, question_tools};
 
 /// `ToolTier`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
