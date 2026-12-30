@@ -524,3 +524,26 @@ draft like any other, and the person's own chapters are theirs; the planner's re
 
 **Two mends of one fault.** `cargo xtask parity --write` could not find a case whose name Kotlin wrote with an escaped letter (seventeen lanes). It is
 mended here (e0f6d06643) and on `hunt/ai` (fbcb3bd25e): take theirs and drop mine.
+
+# rust-work/r62-book: how the two pieces join after the week (30 December)
+
+**In this order**, on the lead's line; laid here on f3272875cc:
+
+1. 93dc3f81c8 to ba33966a33, the referee's twenty-two, in a row. Then steps 2 to 7 of [referee/](referee/README.md).
+2. 896beb4180, 302a2a27dd, f6e7485b9d, 6b2606a9ed, 3ad9879b3d, 4a9e053a77, b27c0adbfc, f7c38e5f14, then abe443e7e5: entry 128.
+3. Not e0f6d06643 (take `hunt/ai`'s fbcb3bd25e) and not 99dd4e83ea: the answers of `swarm-rate`, `swarm-campaign` and `ai-words` are made anew at the join, as step 3 of referee/ does its own.
+   `ai-words` is moved by the goals' branch too: once, after both are in.
+
+**What others touch too**, by their pushed branches that day:
+
+| File | Who else | What to look at |
+| --- | --- | --- |
+| `neue-ai/src/swarm/{campaigns,scheduler,tick}.rs`, `neue-ai/tests/swarm.rs` | r68a, hunt/pages (r67c in the test) | r68a's steering, the parts' weights and the briefs lie side by side in these |
+| `neue-ai/src/swarm/{mod,study}.rs`; `review.rs` | hunt/pages; r68a | `Home` has two more methods here: `prove` and `counted` |
+| `neue-core/src/ai/{deck_learning.rs, crew/agent_role.rs}`, `neue-store/src/backup.rs` | hunt/ai, r67c, r68a | rows at the end of lists |
+| `neue-core/src/ai/swarm/rests.rs`, `neue-lanes/src/mutants/swarm.rs` | r68a | |
+| `neue-pages/src/tools/{policy,crews}.rs`, `brain_work.rs` | hunt/ai, r67c, r68a | `DRAFTED` and the one-store rule of a unit in `policy.rs` |
+| `neue-core/src/duel/matches/ai_match.rs`, `neue-core/tests/ai_vs_ai.rs` | hunt/duel | the referee's mends come first |
+| `neue-lanes/tests/coverage.rs` | everybody | rows alone |
+
+**After**: the owner's goal into `brief::For::goal`, once `hunt/ai`'s form is in; reviewer A wants to see that commit.
