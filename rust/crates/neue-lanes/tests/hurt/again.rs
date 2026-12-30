@@ -129,6 +129,18 @@ const READERS: &[Reader] = &[
         },
     },
     Reader {
+        name: "ai/brain/sleep/sleep_half.rs read",
+        lanes: &[],
+        samples: &[
+            r#"{"n":3,"on":"c1 a-model","told":[{"ask":"p1","of":"ab12","said":"a lantern","used":{"input":12,"output":3,"costUsd":0.25}},{"ask":"p2","of":"cd34","said":"two\nlines"}]}"#,
+        ],
+        keeps: &[],
+        again: |t| {
+            let v = ai::brain::sleep::sleep_half::read(t)?;
+            Some(ai::brain::sleep::sleep_half::write(&v).map_err(|e| e.to_string()))
+        },
+    },
+    Reader {
         name: "ai/chat.rs AiSession",
         lanes: &["ai-session"],
         samples: &[],
