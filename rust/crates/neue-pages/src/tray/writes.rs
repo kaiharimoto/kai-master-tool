@@ -6,6 +6,7 @@
 //!
 //! Heavy Swarm's drafts are none of this: two advisors stand there.
 
+use std::cell::RefCell;
 use std::collections::HashSet;
 
 use neue_core::ai::crew::agent_role;
@@ -87,6 +88,9 @@ pub(crate) struct Writes {
     judged: HashSet<String>,
     /// The lines the engine follows now, for the write whose question waits for it.
     follows: Option<(String, CrewWrite, Work<Vec<String>>)>,
+    /// The change last read out, by the reviews' number and its question: it is asked for each time the window is laid out, and a review may
+    /// hold a guide's chapters.
+    read: RefCell<Option<(u64, String, Reading)>>,
 }
 
 impl Held for Writes {
@@ -272,7 +276,13 @@ fn whole(p: &Play) -> Reading {
         out = out.and(label).quotes(words);
     }
     out = out.and(". How sure: ").and(p.confidence.word());
-    if p.kind == PlayKind::Line { out.and(". Going: ").and(p.going.word()) } else { out }
+    if p.kind == PlayKind::Line {
+        out = out.and(". Going: ").and(p.going.word());
+    }
+    match &p.check {
+        Some(run) => out.and(". A run is recorded with it, by ").quotes(&run.tool).and(": ").quotes(&run.note),
+        None => out.and(". No run is recorded with it"),
+    }
 }
 
 /// The write in words, whole, from the write itself.
@@ -287,8 +297,12 @@ pub(super) fn reads(w: &CrewWrite) -> Reading {
         lines.push(match (&e.before, &e.after) {
             (None, Some(after)) => Reading::says("Added ").quotes(&e.id).and(", ").with(&entry(after)),
             (Some(before), Some(after)) => {
-                let changed = Reading::says("Changed ").quotes(&e.id).and(", which was ").with(&entry(before));
-                changed.line(&Reading::says("It is now ").with(&entry(after)))
+                let (was, is) = (entry(before), entry(after));
+                let changed = Reading::says("Changed ").quotes(&e.id).and(", which was ").with(&was);
+                let changed = changed.line(&Reading::says("It is now ").with(&is));
+                let hidden =
+                    "Nothing that is read out here is another. Read it in the swarm's review before you say yes.";
+                if was == is { changed.line(&Reading::says(hidden)) } else { changed }
             }
             (_, None) => Reading::says("Taken out: ").quotes(&e.id),
         });
@@ -403,12 +417,14 @@ fn judged(lines: &Lines, stood: &[Play], stop: &Stop) -> Vec<String> {
         stood,
         at: now(),
     };
+    // An id stands in the playbook's file, and that comes by a sync too.
+    let called = |id: &str| reading::quote(id, usize::MAX);
     let one = |(id, play): &(String, Option<Play>)| {
         let play = play.as_ref().filter(|p| p.kind == PlayKind::Line)?;
         Some(match own_line::judge(play, &here, &cancelled) {
-            Judged::Asks(why) => format!("{id}: {why}"),
-            Judged::Stands => format!("{id}: The same line stands in the playbook already."),
-            Judged::Proven(_) => format!("{id}: The engine follows it to its board."),
+            Judged::Asks(why) => format!("{}: {why}", called(id)),
+            Judged::Stands => format!("{}: The same line stands in the playbook already.", called(id)),
+            Judged::Proven(_) => format!("{}: The engine follows it to its board.", called(id)),
         })
     };
     lines.plays.iter().filter_map(one).collect()
@@ -448,7 +464,16 @@ pub(super) fn refuses(app: &mut App, _: &str, q: &Question) -> Result<(), String
 /// The change as the app reads it: from the write as it waits in the review of this desk, which is what a yes keeps, and never from the
 /// question's own file.
 pub(super) fn shows(app: &App, q: &Question) -> Reading {
-    of(app, q).map_or_else(Reading::says, |(_, _, w)| reads(&w))
+    let read = || of(app, q).map_or_else(Reading::says, |(_, _, w)| reads(&w));
+    let (Some(engine), Some(held)) = (crews::engine(app), app.held::<Writes>()) else { return read() };
+    let now = engine.reviewed();
+    let kept =
+        held.read.borrow().as_ref().filter(|(at, id, _)| (*at, id) == (now, &q.id)).map(|(.., said)| said.clone());
+    kept.unwrap_or_else(|| {
+        let said = read();
+        *held.read.borrow_mut() = Some((now, q.id.clone(), said.clone()));
+        said
+    })
 }
 
 const UNREAD: &str = "This question cannot be read by this version.";
