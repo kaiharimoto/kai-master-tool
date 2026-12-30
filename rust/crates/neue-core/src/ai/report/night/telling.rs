@@ -2,7 +2,7 @@
 
 use super::report::{
     ANSWERED, Aim, BUDGET, CHANGED, CHECKED, CUT_OFF, Cost, DROPPED, FAILED, GONE, Item, LEFT, Line, NEW, OTHER, OVER,
-    PARTS, PAUSED, PROPOSALS, Place, Report, Run, SPENT, STOPPED, TRAY, UNDONE, UNSEEN, WAITS, WORKING,
+    PARTS, PAUSED, PROPOSALS, Place, RUN, Report, Run, SPENT, STOPPED, TRAY, UNDONE, UNSEEN, WAITS, WORKING,
 };
 use crate::ai::web::one_line;
 use crate::ai::{distinct, double_to_long};
@@ -155,7 +155,7 @@ pub fn together(reports: &[&Report], now: &dyn Fn(&Asked<'_>) -> Now) -> Page {
     };
     for (at, r) in all.iter().enumerate() {
         for run in &r.runs {
-            page.runs.retain(|(held, on)| held.from != run.from || *on != r.on_name);
+            page.runs.retain(|(held, on)| (&held.from, &held.log, on) != (&run.from, &run.log, &r.on_name));
             page.runs.push((run.clone(), r.on_name.clone()));
         }
         page.cost.dollars += r.cost.dollars;
@@ -271,6 +271,7 @@ fn noun(what: &str) -> (&'static str, &'static str) {
         "part" => ("part", "parts"),
         "proposal" => ("proposal", "proposals"),
         "agent" => ("agent that needs your answer", "agents that need your answer"),
+        RUN => ("run to take up again", "runs to take up again"),
         BUDGET => ("budget to decide on", "budgets to decide on"),
         "unit" => ("piece of work", "pieces of work"),
         _ => ("other thing", "other things"),
@@ -410,7 +411,7 @@ pub fn said(page: &Page) -> Vec<Said> {
             part(UNDONE, "Taken back", None),
             after(UNSEEN, unseen),
             part(DROPPED, "Tried and dropped", None),
-            part(WAITS, "Waits for you", Some("No question, proposal, draft or change waits for you.")),
+            part(WAITS, "Waits for you", Some("No question, proposal, draft, change or paused run waits for you.")),
             after(ANSWERED, answered),
             after(FAILED, failed),
             part(LEFT, "Left", None),

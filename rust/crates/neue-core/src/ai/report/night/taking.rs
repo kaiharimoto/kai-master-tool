@@ -1,19 +1,20 @@
 //! A report made out of the app's own records: the crews' logs and what their agents wrote, Heavy Swarm's logs and journals, the question tray
 //! and the traces of Ai's runs. Nothing here is asked of a model, and of what a model wrote only the names of things are taken.
 
-use super::own::{Mark, Reach};
+use super::own::{Mark, Own, Reach};
 use super::report::{
     self, AI, ANSWERED, APP, Aim, BUDGET, CHANGED, CHECKED, CREW, CUT_OFF, Cost, DROPPED, FAILED, GONE, Item, LEFT,
-    Line, NEW, OTHER, OVER, PAUSED, PERSON, PROPOSALS, Place, Report, Run, SPENT, STOPPED, SWARM, TRACES, TRAY, UNDONE,
-    UNSEEN, Unread, WAITS, WORKING,
+    Line, NEW, OTHER, OVER, PAUSED, PERSON, PROPOSALS, Place, RUN, Report, Run, SPENT, STOPPED, SWARM, TRACES, TRAY,
+    UNDONE, UNSEEN, Unread, WAITS, WORKING,
 };
 use super::telling::{Asked, Now};
 use crate::ai::crew::claim_scope;
 use crate::ai::crew::crew_carry_on as carry_on;
-use crate::ai::crew::crew_fold::{self, TaskState};
+use crate::ai::crew::crew_fold::{self, CrewSnapshot, TaskState};
 use crate::ai::crew::crew_log::{self, CrewEntry};
 use crate::ai::crew::crew_review::{self, CrewWrite, EntryChange};
 use crate::ai::crew::review_targets::{NONE_YET, UNREVIEWED};
+use crate::ai::crew::run_profile::RunProfile;
 use crate::ai::distinct;
 use crate::ai::playbook::playbook::Play;
 use crate::ai::proposals::proposals::{OPEN, ProposalBook};
@@ -99,29 +100,60 @@ fn deck_of(resource: &str) -> String {
     claim_scope::target(resource).and_then(|t| t.strip_prefix("deck:").map(str::to_string)).unwrap_or_default()
 }
 
+/// The deck a run under `profile` may work on, where that is one.
+fn held_to(profile: Option<&RunProfile>) -> Option<String> {
+    profile.and_then(RunProfile::one_deck)
+}
+
+/// Whether a run under `profile` may write for `deck`: one held to decks by name for those, and any other for whichever.
+fn may_write(profile: Option<&RunProfile>, deck: &str) -> bool {
+    let Some(profile) = profile else { return true };
+    let scope = profile.sanitised().scope;
+    let named = scope.iter().any(|s| s.starts_with("deck:"));
+    let any = scope.iter().any(|s| s == "*" || s.starts_with("decks:"));
+    !named || any || deck.is_empty() || scope.iter().any(|s| s.strip_prefix("deck:") == Some(deck))
+}
+
+/// One run of a conversation's: each file of its log is a crew of its own, and never a part of the next.
+struct Whole<'a> {
+    file: &'a str,
+    entries: &'a [CrewEntry],
+    /// It is the latest, which alone may work, wait and have a plan.
+    last: bool,
+    live: bool,
+    s: CrewSnapshot,
+}
+
 impl Crew {
-    /// Whether it may have written for `deck`, as far as can be known where what it wrote does not read: one held to decks by name wrote for
-    /// those, and any other for whichever.
+    fn runs(&self) -> impl Iterator<Item = Whole<'_>> {
+        let last = self.logs.len().saturating_sub(1);
+        self.logs.iter().enumerate().filter_map(move |(at, (file, log))| {
+            let live = self.live && at == last;
+            let entries = log.as_deref()?;
+            Some(Whole { file, entries, last: at == last, live, s: crew_fold::fold(entries, live) })
+        })
+    }
+
+    /// Whether it may have written for `deck`, as far as can be known where what it wrote does not read.
     fn may_be(&self, deck: &str) -> bool {
-        let Some(profile) = crew_fold::fold(&self.entries(), true).profile else { return true };
-        let scope = profile.sanitised().scope;
-        let named = scope.iter().any(|s| s.starts_with("deck:"));
-        let any = scope.iter().any(|s| s == "*" || s.starts_with("decks:"));
-        !named || any || deck.is_empty() || scope.iter().any(|s| s.strip_prefix("deck:") == Some(deck))
+        self.logs.iter().any(|(_, log)| log.is_none())
+            || self.logs.is_empty()
+            || self.runs().any(|r| may_write(r.s.profile.as_ref(), deck))
     }
 
-    fn entries(&self) -> Vec<CrewEntry> {
-        self.logs.iter().filter_map(|(_, log)| log.as_ref()).flatten().cloned().collect()
+    /// The deck a run's story is told under, once: the one it may work on, or the only one the conversation wrote for. None (empty) where it
+    /// is several.
+    fn home(&self, profile: Option<&RunProfile>) -> String {
+        held_to(profile).unwrap_or_else(|| {
+            let decks = distinct(self.writes.iter().flatten().map(|w| deck_of(&w.resource)));
+            if let [one] = decks.as_slice() { one.clone() } else { String::new() }
+        })
     }
 
-    /// The deck its own story is told under, once: the one it may work on, or the only one it wrote for. None (empty) where it is several.
-    fn home(&self) -> String {
-        let profile = crew_fold::fold(&self.entries(), true).profile;
-        if let Some(deck) = profile.and_then(|p| p.one_deck()) {
-            return deck;
-        }
-        let decks = distinct(self.writes.iter().flatten().map(|w| deck_of(&w.resource)));
-        if let [one] = decks.as_slice() { one.clone() } else { String::new() }
+    /// The home of its latest run, which is that of what does not read too.
+    fn latest_home(&self) -> String {
+        let last = self.runs().filter(|r| r.last).last();
+        self.home(last.as_ref().and_then(|r| r.s.profile.as_ref()))
     }
 }
 
@@ -138,7 +170,9 @@ impl Records {
     #[must_use]
     pub fn decks(&self) -> Vec<String> {
         let wrote = |c: &Crew| c.writes.iter().flatten().map(|w| deck_of(&w.resource)).collect::<Vec<_>>();
-        let crews = self.told().flat_map(|c| wrote(c).into_iter().chain([c.home()]));
+        let homes =
+            |c: &Crew| c.runs().map(|r| c.home(r.s.profile.as_ref())).chain([c.latest_home()]).collect::<Vec<_>>();
+        let crews = self.told().flat_map(|c| wrote(c).into_iter().chain(homes(c)));
         let trays = self.trays.iter().map(|(deck, _)| deck.clone());
         let trays = trays.chain(self.proposals.iter().map(|(deck, _)| deck.clone()));
         distinct(crews.chain(self.campaigns.iter().map(|c| c.deck.clone())).chain(trays))
@@ -276,7 +310,6 @@ fn item(id: &str) -> Item {
 
 fn crew_told(crew: &Crew, deck: &str, all: &Records, going: &mut Going<'_>, report: &mut Report) {
     let place = |n: i32| Place::new(CREW, &crew.conversation, n);
-    let at_home = crew.home() == deck;
     // What its agents wrote is told under each deck it is about.
     let key = format!("{}/wrote", crew.conversation);
     // Where they do not read, whose they are cannot be known, and no deck they may be of is told that there is nothing.
@@ -307,25 +340,35 @@ fn crew_told(crew: &Crew, deck: &str, all: &Records, going: &mut Going<'_>, repo
         report.lines.push(Line { items: keeps, outside: true, ..line(WAITS, "write", place(0), report.to) });
     }
 
-    let mut fresh: Vec<CrewEntry> = Vec::new();
+    let at_home = crew.latest_home() == deck;
     for (file, log) in &crew.logs {
         let key = format!("{}/{file}", crew.conversation);
-        let hides: &[&str] = if at_home { &[FAILED, LEFT, SPENT] } else { &[] };
-        let new = going.fresh(&key, &place(0), hides, log.as_ref(), |e| (e.seq, e.at));
-        fresh.extend(log.iter().flatten().zip(new).filter(|(_, new)| *new).map(|(e, _)| e.clone()));
+        // One that does not read is said where its story would be told, and nowhere else.
+        let hides: &[&str] = if at_home { &[FAILED, LEFT, WAITS, SPENT] } else { &[] };
+        let told = going.fresh(&key, &place(0), hides, log.as_ref(), |e| (e.seq, e.at));
+        let Some(run) = crew.runs().find(|r| r.file == file) else { continue };
+        let worked = told.contains(&true) || run.live || run.last && new.contains(&true);
+        if worked && crew.home(run.s.profile.as_ref()) == deck {
+            run_told(crew, &run, &told, going, report);
+        }
     }
-    // A file of it that did not read is said where its story is told, and nowhere else.
     going.unread.retain(|u| !u.hides.is_empty());
-    if !at_home || fresh.is_empty() && !new.contains(&true) && !crew.live {
-        return;
+    if at_home {
+        unseen(crew, all, going, report);
     }
-    let entries = crew.entries();
-    let s = crew_fold::fold(&entries, crew.live);
+}
+
+fn run_told(crew: &Crew, run: &Whole<'_>, told: &[bool], going: &mut Going<'_>, report: &mut Report) {
+    let place = || Place::new(CREW, &crew.conversation, 0);
+    let s = &run.s;
+    let name_of = run.file.strip_suffix(".jsonl").unwrap_or(run.file);
+    let fresh: Vec<&CrewEntry> = run.entries.iter().zip(told).filter(|(_, new)| **new).map(|(e, _)| e).collect();
     let count = |n: usize| i32::try_from(n).unwrap_or(i32::MAX);
-    let (how, why) = ended(&s, crew.live);
+    let (how, why) = ended(s, run.live);
     report.runs.push(Run {
-        from: place(0),
-        begun: entries.first().map_or(0, |e| e.at),
+        from: place(),
+        log: name_of.to_string(),
+        begun: run.entries.first().map_or(0, |e| e.at),
         how: how.to_string(),
         why,
         tasks: count(s.tasks.len()),
@@ -333,44 +376,55 @@ fn crew_told(crew: &Crew, deck: &str, all: &Records, going: &mut Going<'_>, repo
     });
     for state in [TaskState::Failed, TaskState::Cancelled, TaskState::Stopped] {
         let its = s.tasks.iter().filter(|t| t.state == state && fresh.iter().any(|e| e.from == t.id));
-        let items: Vec<Item> = its.map(|t| item(&t.id)).collect();
+        // Its name in this run: the next begins them again.
+        let items: Vec<Item> = its.map(|t| item(&format!("{name_of}/{}", t.id))).collect();
         if !items.is_empty() {
             let at = fresh.last().map_or(report.to, |e| e.at);
-            report.lines.push(Line { items, ..line(FAILED, state.word(), place(0), at) });
+            report.lines.push(Line { items, ..line(FAILED, state.word(), place(), at) });
         }
     }
-    // What cannot go on without the person.
-    let asks: Vec<Item> = s.active().filter(|t| t.waiting_on.is_some()).map(|t| item(&t.id)).collect();
-    let budget: Vec<Item> = s.asking.iter().map(|_| item(BUDGET)).collect();
-    for (what, items) in [("agent", asks), (BUDGET, budget)] {
-        if !items.is_empty() {
-            report.lines.push(Line { items, ..line(WAITS, what, place(0), report.to) });
+    if run.last {
+        // What cannot go on without the person.
+        for (what, items) in asks(s, run.live, &crew.conversation) {
+            if !items.is_empty() {
+                report.lines.push(Line { items, ..line(WAITS, what, place(), report.to) });
+            }
         }
     }
     // The person's own parts of the work, and no item Ai put to its plan. A part it ticked is not said to be done.
     let parts = s.profile.as_ref().map(|p| p.parts.clone()).unwrap_or_default();
-    if !parts.is_empty() && !crew.live {
-        if let Some(plan) = &crew.plan {
+    if !parts.is_empty() && !run.live {
+        // The plan is the conversation's, and its latest run's.
+        if let Some(plan) = crew.plan.as_ref().filter(|_| run.last) {
             let open = carry_on::open(&parts, plan);
             let left = parts.iter().filter(|p| open.iter().any(|o| o == crate::kotlin::trim(p)));
             let items: Vec<Item> = left.map(|p| Item { name: name(p), ..item(p) }).collect();
             if !items.is_empty() {
                 let whose = PERSON.to_string();
-                report.lines.push(Line { items, whose, ..line(LEFT, "part", place(0), report.to) });
+                report.lines.push(Line { items, whose, ..line(LEFT, "part", place(), report.to) });
             }
         } else {
-            going.unread(&place(0), &[LEFT]);
+            going.unread(&place(), &[LEFT]);
         }
     }
     for e in fresh.iter().filter(|e| e.kind == crew_log::SPENT) {
         let tokens = [e.input, e.output, e.cache_read, e.cache_write].iter().any(|n| *n > 0);
         cost(&mut report.cost, e.cost_usd, false, tokens);
     }
-    unseen(crew, all, going, report);
+}
+
+/// What of a crew waits for the person: each agent that asks, its budget's question, and the whole of it where the app closed under it and
+/// it is theirs to take up again.
+fn asks(s: &CrewSnapshot, live: bool, conversation: &str) -> [(&'static str, Vec<Item>); 3] {
+    let agents = s.active().filter(|t| t.waiting_on.is_some()).map(|t| item(&t.id)).collect();
+    let budget = s.asking.iter().map(|_| item(BUDGET)).collect();
+    let cut_off = !live && !s.over && s.limit.is_none();
+    let goes_on = cut_off && s.tasks.iter().any(|t| t.state == TaskState::Stopped && t.resumable);
+    [("agent", agents), (BUDGET, budget), (RUN, goes_on.then(|| item(conversation)).into_iter().collect())]
 }
 
 /// How a crew's run stands, and why where the app's own words say so. Any other words are its provider's or a model's, and stay in its log.
-fn ended(s: &crew_fold::CrewSnapshot, live: bool) -> (&'static str, String) {
+fn ended(s: &CrewSnapshot, live: bool) -> (&'static str, String) {
     let why = s.over_why.as_deref().filter(|why| report::is_reason(why)).unwrap_or_default().to_string();
     if s.over && why == carry_on::STOPPED {
         (STOPPED, String::new())
@@ -495,7 +549,9 @@ fn wrote(w: &CrewWrite, part: &str, print: &str, place: &Place) -> Vec<Line> {
 fn campaign_told(c: &Campaign, print: &str, going: &mut Going<'_>, report: &mut Report) {
     let place = |n: i32| Place::new(SWARM, &c.id, n);
     let logged =
-        going.fresh(&format!("{}/log", c.id), &place(0), &[DROPPED, LEFT, SPENT], c.log.as_ref(), |e| (e.n, e.at));
+        going.fresh(&format!("{}/log", c.id), &place(0), &[DROPPED, LEFT, WAITS, SPENT], c.log.as_ref(), |e| {
+            (e.n, e.at)
+        });
     let hides = [CHANGED, UNDONE, DROPPED, WAITS];
     let decided = going.fresh(&format!("{}/journal", c.id), &place(0), &hides, c.journal.as_ref(), |e| (e.n, e.at));
     let journal: &[JournalEntry] = c.journal.as_deref().unwrap_or_default();
@@ -539,6 +595,7 @@ fn campaign_told(c: &Campaign, print: &str, going: &mut Going<'_>, report: &mut 
     if view.state == campaign::RUNNING || logged.contains(&true) || decided.contains(&true) {
         report.runs.push(Run {
             from: place(0),
+            log: String::new(),
             begun: log.first().map_or(0, |e| e.at),
             how: match view.state {
                 campaign::RUNNING => WORKING,
@@ -550,6 +607,9 @@ fn campaign_told(c: &Campaign, print: &str, going: &mut Going<'_>, report: &mut 
             tasks: count(view.units.len()),
             done: count(view.units.iter().filter(|u| u.state == campaign_log::UNIT_ENDED).count()),
         });
+    }
+    if view.state == campaign::PAUSED {
+        report.lines.push(Line { items: vec![item(&c.id)], ..line(WAITS, RUN, place(0), report.to) });
     }
     let turned = |e: &CampaignEntry| {
         let turns = |x: &&CampaignEntry| x.part == e.part && [kinds::RESTS, kinds::WAKES].contains(&x.kind.as_str());
@@ -623,6 +683,11 @@ pub fn now(all: &Records, here: &str, asked: &Asked<'_>) -> Now {
     }
     if place.kind == SWARM {
         let campaign = all.campaigns.iter().find(|c| c.id == place.of);
+        if line.what == RUN {
+            let log = campaign.and_then(|c| c.log.as_ref());
+            return log
+                .map_or(Now::Unknown, |log| of(campaign_log::fold(log, &|_| String::new()).state == campaign::PAUSED));
+        }
         let Some(journal) = campaign.and_then(|c| c.journal.as_ref()) else { return Now::Unknown };
         let draft =
             if place.n > 0 { journal.iter().find(|e| e.n == place.n).map(|e| e.draft.as_str()) } else { Some(id) };
@@ -636,10 +701,10 @@ pub fn now(all: &Records, here: &str, asked: &Asked<'_>) -> Now {
     let Some(crew) = all.crews.iter().find(|c| place.kind == CREW && c.conversation == place.of) else {
         return Now::Unknown;
     };
-    if ["agent", BUDGET].contains(&line.what.as_str()) {
-        let s = crew_fold::fold(&crew.entries(), crew.live);
-        let waits = s.task(id).is_some_and(|t| !t.state.ended() && t.waiting_on.is_some());
-        return of(waits || line.what == BUDGET && s.asking.is_some());
+    if ["agent", BUDGET, RUN].contains(&line.what.as_str()) {
+        let Some(run) = crew.runs().find(|r| r.last) else { return Now::Unknown };
+        let asks = asks(&run.s, run.live, &crew.conversation);
+        return of(asks.iter().any(|(what, items)| *what == line.what && items.iter().any(|i| i.id == id)));
     }
     let n = if place.n > 0 { Some(place.n) } else { id.parse().ok() };
     match crew.writes.as_ref().and_then(|all| all.iter().find(|w| Some(w.n) == n)) {
@@ -647,4 +712,62 @@ pub fn now(all: &Records, here: &str, asked: &Asked<'_>) -> Now {
         Some(w) if w.state == crew_review::UNDONE => Now::Undone,
         Some(w) => of(w.pending() && w.tainted()),
     }
+}
+
+/// The decks a report is due for, each with when what it tells of began: one whose run ended, was paused, or was left as the app closed, and
+/// that no report of this device's has told of; and one whose campaign goes on, once a morning (`morning`, the latest there was), where it
+/// brought anything since. A conversation the person has with a few helpers of Ai's is no night, and is told with the next one that is.
+///
+/// What had ended before this device first looked ([`Own::since`]) is history, and is due nothing.
+#[must_use]
+pub fn due(all: &Records, own: &Own, morning: i64) -> Vec<(String, i64)> {
+    let mut out: Vec<(String, i64)> = Vec::new();
+    let mut is_due = |deck: String, begun: i64| match out.iter_mut().find(|(d, _)| *d == deck) {
+        Some(held) => held.1 = held.1.min(begun),
+        None => out.push((deck, begun)),
+    };
+    // Its last word, by its number and its moment, is told where the mark has it, or where that was let go of as it had long said nothing.
+    let told = |deck: &str, key: &str, (n, at): (i32, i64)| {
+        let Some(reach) = own.reach(deck) else { return false };
+        reach.marks.0.iter().find(|(k, _)| k == key).map_or(at < reach.to, |(_, m)| n <= m.n)
+    };
+    for crew in all.told() {
+        for run in crew.runs().filter(|r| r.s.profile.is_some() && !r.live) {
+            let (Some(first), Some(last)) = (run.entries.first(), run.entries.last()) else { continue };
+            if last.at < own.since {
+                continue;
+            }
+            let wrote = crew.writes.iter().flatten().filter(|w| w.at >= first.at).map(|w| deck_of(&w.resource));
+            let key = format!("{}/{}", crew.conversation, run.file);
+            for deck in distinct(wrote.chain([crew.home(run.s.profile.as_ref())])) {
+                if !told(&deck, &key, (last.seq, last.at)) {
+                    is_due(deck, first.at);
+                }
+            }
+        }
+    }
+    for c in &all.campaigns {
+        let Some(log) = &c.log else { continue };
+        // What was decided is not known: that too is something to be told of a morning.
+        let unread = c.journal.is_none();
+        let journal = c.journal.as_deref().unwrap_or_default();
+        let Some(first) = log.first() else { continue };
+        let (in_log, in_journal) = (format!("{}/log", c.id), format!("{}/journal", c.id));
+        let from = own.reach(&c.deck).map_or(first.at.max(own.since), |r| r.to);
+        let due = if campaign_log::fold(log, &|_| String::new()).state == campaign::RUNNING {
+            // From one morning to the next, where a unit ended or a draft was decided.
+            let ended = log.iter().filter(|e| e.kind == kinds::UNIT_ENDED).map(|e| (&in_log, (e.n, e.at)));
+            let decided = keep_journal::decisions(journal).map(|e| (&in_journal, (e.n, e.at)));
+            let mut new = ended.chain(decided).filter(|(key, e)| e.1 >= own.since && !told(&c.deck, key, *e));
+            from < morning && (unread || new.next().is_some())
+        } else {
+            let turns = [kinds::PAUSED, kinds::STOPPED];
+            let last = log.iter().rfind(|e| turns.contains(&e.kind.as_str()));
+            last.is_some_and(|e| e.at >= own.since && !told(&c.deck, &in_log, (e.n, e.at)))
+        };
+        if due {
+            is_due(c.deck.clone(), from);
+        }
+    }
+    out
 }

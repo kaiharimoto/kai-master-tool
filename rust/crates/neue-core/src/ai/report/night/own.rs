@@ -9,7 +9,11 @@ use crate::sync::sha256;
 /// The file under `<data>/ai/`.
 pub const PATH: &str = "run/nights.json";
 /// The most reports it remembers having written, and the most it remembers having shown.
-pub const MOST: usize = 500;
+pub const MOST: usize = 1_000;
+
+/// How long a report is kept: each goes through every sync there is. The knowledge it tells of stays, and a crew's own log is cleared after
+/// thirty days.
+pub const KEPT_MS: i64 = 90 * 24 * 3_600_000;
 
 kotlinx_class! {
     /// How far one record was told.
@@ -46,6 +50,19 @@ kotlinx_class! {
         "path" => pub path: String,
         /// The print of what was written.
         "print" => pub print: String,
+        /// When it was made.
+        "at" => pub at: i64 = 0,
+    }
+}
+
+kotlinx_class! {
+    /// A report on its way to its file.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Owed {
+        /// Its file.
+        "path" => pub path: String,
+        /// It.
+        "text" => pub text: String,
     }
 }
 
@@ -53,6 +70,10 @@ kotlinx_class! {
     /// All it remembers.
     #[derive(Debug, Clone, PartialEq, Eq, Default)]
     pub struct Own {
+        /// When this device first looked for a night to tell of.
+        "since" => pub since: i64 = 0,
+        /// The report that is being written: it is put in its place whatever closes the app now.
+        "owed" => pub owed: Option<Owed> = None,
         /// Each deck's, by its id; under an empty one what belongs to none.
         "decks" => pub decks: Map<String, Reach> = Map(Vec::new()),
         /// What it wrote, the oldest first.
@@ -90,15 +111,36 @@ impl Own {
         self.decks.0.iter().find(|(d, _)| d == deck).map(|(_, reach)| reach)
     }
 
-    /// With `report`, written as `text`, which told its deck as far as `reach`. It is kept **before** the file is written: a night cut off
-    /// between the two is one report too few and is seen to be, where the other way round it would be told twice.
+    /// With `report`, written as `text`, which told its deck as far as `reach`. It is kept **before** the file is written, and holds what the
+    /// file will: one cut off between the two is written as the app opens, and none is told twice.
     #[must_use]
     pub fn wrote(&self, report: &Report, text: &str, reach: Reach) -> Self {
         let mut next = self.clone();
         next.decks.0.retain(|(d, _)| *d != report.deck);
         next.decks.0.push((report.deck.clone(), reach));
-        next.written.push(Wrote { path: report.path(), print: sha256::hex_text(text) });
+        next.written.push(Wrote { path: report.path(), print: sha256::hex_text(text), at: report.to });
         next.written = last(next.written);
+        next.owed = Some(Owed { path: report.path(), text: text.to_string() });
+        next
+    }
+
+    /// With what it owed in its place.
+    #[must_use]
+    pub fn paid(&self) -> Self {
+        Self { owed: None, ..self.clone() }
+    }
+
+    /// Those it wrote that have had their time by `now`: [`KEPT_MS`]. Only the device that wrote one takes it away.
+    pub fn old(&self, now: i64) -> impl Iterator<Item = &Wrote> {
+        self.written.iter().filter(move |w| w.at < now.saturating_sub(KEPT_MS))
+    }
+
+    /// Without the one at `path`, which was taken away.
+    #[must_use]
+    pub fn let_go(&self, path: &str) -> Self {
+        let mut next = self.clone();
+        next.written.retain(|w| w.path != path);
+        next.seen.retain(|p| p != path);
         next
     }
 
@@ -118,6 +160,7 @@ impl Own {
         let of = format!("{}/", report::dir(deck));
         let mut next = self.clone();
         next.decks.0.retain(|(d, _)| d != deck);
+        next.owed = next.owed.filter(|o| !o.path.starts_with(&of));
         next.written.retain(|w| !w.path.starts_with(&of));
         next.seen.retain(|p| !p.starts_with(&of));
         next

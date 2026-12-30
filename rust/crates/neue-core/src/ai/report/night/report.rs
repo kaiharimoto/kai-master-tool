@@ -149,6 +149,9 @@ impl Line {
     }
 }
 
+/// A run that is the person's to take up again: the app closed under it, or it was paused.
+pub const RUN: &str = "run";
+
 /// It works still.
 pub const WORKING: &str = "working";
 /// It ended by itself.
@@ -168,6 +171,8 @@ kotlinx_class! {
     pub struct Run {
         /// Where it is.
         "from" => pub from: Place,
+        /// Which of its conversation's it is, by its log's name; empty for a campaign, which is one.
+        "log" => pub log: String = String::new(),
         /// When it began.
         "begun" => pub begun: i64 = 0,
         /// [`WORKING`] and the others, as the report was made.
