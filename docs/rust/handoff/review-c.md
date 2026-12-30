@@ -357,3 +357,6 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
 - **B1438** (`fe0cc6c74`, a script that filled its memory is told so): agreed to. Without the mend its test falls, with it it passes. Tried with
   seventeen scripts more, 300 points of memory each, some that go on after they let a little go: none is told of its memory for a fault of
   its own where there was room, and no error came without words. `19c7bb613` (my points on B1431): agreed to, by reading.
+- **B1440** (`065c8a295`, a camera's take held to the pictures that came): agreed to. Its `places` and the app's own rule agree on 400,000
+  made-up rows of moments. One in ten lost before the take is asked still passed, with 81 kept, as in the old test;
+  `tests/takes_shown.patch` has it fall, a check in the test alone.

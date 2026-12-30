@@ -1,0 +1,29 @@
+diff --git a/rust/crates/neue-takes/tests/by_hand.rs b/rust/crates/neue-takes/tests/by_hand.rs
+index 8059cf60b1..56eedfcf90 100644
+--- a/rust/crates/neue-takes/tests/by_hand.rs
++++ b/rust/crates/neue-takes/tests/by_hand.rs
+@@ -55,6 +55,8 @@ fn three_seconds_of(eye: &str) -> Took {
+         std::thread::sleep(Duration::from_millis(5));
+     }
+     let file = dir.path().join("camera.frames");
++    let shown = || camera.picture().map_or(0, |picture| picture.number);
++    let before = shown();
+     let came = Arc::new(Mutex::new(Vec::new()));
+     let (began, noted) = (Instant::now(), Arc::clone(&came));
+     let moment = move || {
+@@ -69,12 +71,15 @@ fn three_seconds_of(eye: &str) -> Took {
+         std::thread::sleep(Duration::from_millis(33));
+         slept = slept.max(lay.elapsed().as_millis());
+     }
++    // One is shown once the take had its turn at it, and the first may have come before the take was there.
++    let gave = shown() - before;
+     camera.stop_recording();
+     assert_eq!(camera.error(), None);
+     let mut reader = Reader::open(&file).expect("whole");
+     let first = reader.read(0).expect("one");
+     assert!(first.starts_with(&[0xFF, 0xD8]) && first.ends_with(&[0xFF, 0xD9]), "a whole JPEG");
+     let came = came.lock().expect("whole").clone();
++    assert!(came.len() as u64 + 1 >= gave, "{gave} were shown, and the take was asked about {} alone", came.len());
+     Took { kept: reader.entries().len(), came, slept }
+ }
+ 
