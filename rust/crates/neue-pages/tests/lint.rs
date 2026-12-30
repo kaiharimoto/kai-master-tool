@@ -924,9 +924,31 @@ fn a_rule_their_words_stop_is_told_to_the_person() {
     r.talks("chat", &[&complaint]);
     assert!(r.asked("set_siding_plan", &r.plan(FOE, &r.out)).is_error);
     assert!(!r.w.mentions("Stopped, since you told"));
+    // Said beside a call that another check refuses, the stop is kept all the same, and told once.
+    let tells = format!("Side out {} against them.", r.out);
+    r.talks("chat", &[&tells]);
+    let number = json!({ "op": "add", "entry": { "kind": "principle", "title": "Open", "sources": ["a made-up study"],
+        "body": "It wins it 87% of the time against everybody." } });
+    assert!(r.asked("playbook_write", &number).is_error);
+    let rules = r.rules(&r.deck);
+    let stopped = rules.rules[0].1.stopped.clone().expect("it stopped");
+    assert!(stopped.why.contains("Side out") && r.w.mentions("Stopped, since you told"), "{:?}", r.w.said());
     let tells = format!("Side out {} against them.", r.out);
     r.talks("chat", &[&tells]);
     let said = r.asked("set_siding_plan", &r.plan(FOE, &r.out));
     assert!(!said.is_error, "{}", said.content);
     assert!(r.w.mentions("Stopped, since you told"), "{:?}", r.w.said());
+}
+
+/// A piece cut out of what the person said may say the opposite: the whole sentence is kept as their word.
+#[test]
+fn their_words_are_kept_by_the_sentence() {
+    let mut r = Room::new();
+    let answer = format!("{} can be used twice in one turn.", r.out);
+    r.talks("chat", &["Hm. That it can be used twice is what they say; it is not so! Look.", &answer]);
+    let draft = json!({ "form": "not_true", "cards": [r.out], "words": "can be used twice", "mistake": "can be used twice",
+        "said": "it can be used twice" });
+    let said = r.asked("rule_draft", &draft);
+    assert!(!said.is_error, "{}", said.content);
+    assert_eq!(r.one_rule().mistakes[0].why, "That it can be used twice is what they say; it is not so!");
 }

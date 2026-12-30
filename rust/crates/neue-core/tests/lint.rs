@@ -57,7 +57,7 @@ fn mistake(claim: Claim, why: &str, when: i64) -> Mistake {
 }
 
 fn kept(name: &str, claim: Claim, when: i64) -> Kept {
-    Kept { name: name.into(), claim, when }
+    Kept { name: name.into(), claim, when, spoken: false }
 }
 
 /// A rule made of a mistake at 100, and how it stands.
@@ -156,7 +156,7 @@ fn a_rule_against_something_proved_never_counts() {
     assert!(claim::of_play(&line, false).ran.is_empty());
     line.check = Some(run(&line));
     let claim = claim::of_play(&line, false);
-    assert_eq!(claim.ran, ["Lantern Fox: Normal Summon"], "what its run read, in the app's own words");
+    assert_eq!(claim.ran, ["Lantern Fox: Normal Summon it"], "what its run read");
     let held = Held { proved: vec![kept("line-1, The lantern loop", claim, 5)], said: Vec::new() };
     let mut rules = Rules::default();
     let wrong = || words("Take Lantern Fox and normal summon it.", &[]);
@@ -457,8 +457,7 @@ fn a_claim_that_needs_a_proof_is_refused_without_it() {
         ..Says::default()
     };
     let said = words("Activate Lantern Fox and target Quiet Reed with it.", &[]);
-    let (ruled, ran) =
-        (Claim { ruled: true, ..said.clone() }, Claim { ran: names(&["Lantern Fox: activation"]), ..said.clone() });
+    let (ruled, ran) = (Claim { ruled: true, ..said.clone() }, Claim { ran: said.texts.clone(), ..said.clone() });
     let refused = |proof: &str| [&said, &ruled, &ran].map(|c| forms::refuses(&says(proof), c, &cards()));
     assert_eq!(refused(forms::RULING), [true, false, true]);
     assert_eq!(refused(forms::ENGINE), [true, true, false]);
@@ -896,7 +895,11 @@ fn a_run_proves_what_it_ran_and_no_word_beside_it() {
         let judged = standing::judge(&rules, &held, &index, &claim);
         assert_eq!((judged.refused.len(), judged.outdone.len()), (1, 0), "{i}");
         assert_eq!(standing::stands(rules.rule(&id).expect("it"), &held, &index), Standing::Counts, "kept, {i}");
-        assert!(claim.ran.iter().all(|t| t == "Lantern Fox: Normal Summon"), "{i}: {:?}", claim.ran);
+        assert!(
+            claim.ran.iter().all(|t| t.starts_with("Lantern Fox: Normal Summon") && !t.contains("twice")),
+            "{i}: {:?}",
+            claim.ran
+        );
     }
     // What it did run outdoes a rule against it, whatever stands beside it.
     let says = summoned(FOX);
@@ -906,7 +909,7 @@ fn a_run_proves_what_it_ran_and_no_word_beside_it() {
         assert_eq!((judged.refused.len(), judged.outdone), (0, vec![id.clone()]));
     }
     let shown = Claim { plans: vec![Move::default()], ..claim::of_run(&run_line("Set it", ""), false, true) }.proved();
-    assert_eq!((shown.texts, shown.plans.len(), shown.sources.len()), (names(&["Lantern Fox: Set"]), 0, 0));
+    assert_eq!((shown.texts, shown.plans.len(), shown.sources.len()), (names(&["Lantern Fox: Set it"]), 0, 0));
 }
 
 /// A claim that wants a proof or a better source is not excused by a run of other moves.
@@ -1308,6 +1311,11 @@ fn a_complaint_stops_no_rule_of_the_persons() {
         "Side Lantern Fox out was your idea",
         "Never side out Lantern Fox.",
         "I side out Lantern Fox",
+        "Siding out Lantern Fox again!",
+        "Side out Lantern Fox and I lost.",
+        "Side out Lantern Fox again and I delete you.",
+        "Side out Lantern Fox against Marsh.\nThis is wrong, I told you before.",
+        "Side out Lantern Fox. Why did you write that?",
     ]
     .into_iter()
     .enumerate()
@@ -1360,4 +1368,79 @@ fn a_ruling_is_looked_up_by_the_tool_that_does() {
     };
     assert!(of(claim::RULINGS, "{\"card\":\"Quiet Reed\"}", "") && of(claim::RULINGS, "", "On Lantern Fox: no."));
     assert!(!of("card_info", "Lantern Fox", "Lantern Fox") && !of(claim::RULINGS, "Paper Kite", "Paper Kite"));
+}
+
+// ---- critic A's third reading ------------------------------------------------------------------------------------------------
+
+/// Where a run stands behind an entry, only what it proves needs no other proof: a step that says its one move, and the board as cards and
+/// places. A second move beside it, a title, a body or a reason is told, however plain its words.
+#[test]
+fn a_run_excuses_the_one_move_it_read_and_the_board() {
+    let index = cards();
+    let needs = Says { form: rule::PROOF.into(), cards: names(&[FOX]), ..Says::default() };
+    let refused = |change: &dyn Fn(&mut Play)| {
+        let mut p = Play { title: "Open".into(), ..run_line("Normal Summon it", "") };
+        change(&mut p);
+        forms::refuses(&needs, &claim::of_run(&p, false, true), &index)
+    };
+    let told: [&dyn Fn(&mut Play); 10] = [
+        &|p| p.steps[0].action = "Normal Summon it and Special Summon two Lantern Fox from the deck".into(),
+        &|p| p.steps[0].action = "Normal Summon it and draw".into(),
+        &|p| p.body = "Special Summon Lantern Fox from the GY. Banish two cards from your deck.".into(),
+        &|p| p.title = "Lantern Fox: draw three cards".into(),
+        &|p| p.title = "Lantern Fox opens".into(),
+        &|p| p.body = "It opens".into(),
+        &|p| p.why = "Lantern Fox on the field".into(),
+        &|p| p.steps[0].result = "Set Lantern Fox".into(),
+        &|p| p.steps[0].action = "Special Summon it".into(),
+        &|p| p.end_board = "Lantern Fox on the field with 2 negates".into(),
+    ];
+    for (i, change) in told.iter().enumerate() {
+        assert!(refused(*change), "{i}");
+    }
+    let shown: [&dyn Fn(&mut Play); 6] = [
+        &|_| {},
+        &|p| p.steps[0].action = "Normal Summon Lantern Fox".into(),
+        &|p| p.steps[0].action = "Normal Summon it from your hand".into(),
+        &|p| p.steps[0].action = "Activate its effect".into(),
+        &|p| p.steps[0].action = "Set it face-down".into(),
+        &|p| p.end_board = "2 Lantern Fox on the field; Lantern Fox in the GY".into(),
+    ];
+    for (i, change) in shown.iter().enumerate() {
+        assert!(!refused(*change), "{i}");
+    }
+    // A board with a card the entry has nowhere else is not known for the board that was read.
+    let both = Says { cards: names(&[FOX, REED]), ..needs.clone() };
+    let line = Play { end_board: "Lantern Fox, Quiet Reed on the field".into(), ..run_line("Normal Summon it", "") };
+    assert!(forms::refuses(&both, &claim::of_run(&line, false, true), &index));
+    let line = Play { needs: names(&[REED]), ..line };
+    assert!(!forms::refuses(&both, &claim::of_run(&line, false, true), &index));
+    // Each verb is said with its own words alone.
+    for action in ["Link Summon it", "Synchro Summon it", "Xyz Summon it", "Ritual Summon it", "Fusion Summon it"] {
+        assert!(!refused(&|p| p.steps[0].action = action.into()), "{action}");
+        assert!(refused(&|p| p.steps[0].action = format!("{action} from the GY")), "{action}");
+    }
+}
+
+/// What was said aloud in a seminar is a word against a rule only where it is a plain instruction, as in a conversation. What the person
+/// wrote in the playbook still is one; and nothing they say is the proof a rule asks for.
+#[test]
+fn what_was_said_in_passing_makes_no_rule_wait() {
+    const PEOPLE: &str = "People think Lantern Fox can be used twice.";
+    let how = |says: &Says, wrong: Claim, text: &str, spoken: bool| {
+        let said = Kept { spoken, ..kept("s", claim::of_speech(text), 200) };
+        let held = Held { proved: Vec::new(), said: vec![said] };
+        made(&mut Rules::default(), says, rule::PERSON, wrong, &held).1
+    };
+    let proof = Says { form: rule::PROOF.into(), cards: names(&[FOX]), ..Says::default() };
+    let wrong = || words("Lantern Fox can be used twice.", &[]);
+    let (moves, sided) = (never_out(FOX, "", ""), || plan("", "", &[FOX], &[]));
+    let waits = |how: Standing| matches!(how, Standing::Waits { yes: true, .. });
+    assert_eq!(how(&twice(FOX), wrong(), PEOPLE, true), Standing::Counts);
+    assert_eq!(how(&proof, wrong(), PEOPLE, true), Standing::Counts);
+    assert_eq!(how(&moves, sided(), "Ai told me to side out Lantern Fox and I lost.", true), Standing::Counts);
+    assert!(waits(how(&moves, sided(), "Side out Lantern Fox against them.", true)));
+    assert!(waits(how(&twice(FOX), wrong(), "Lantern Fox can be used twice.", false)));
+    assert!(waits(how(&moves, sided(), "Going second I side out Lantern Fox.", false)));
+    assert_eq!(how(&proof, wrong(), "Lantern Fox can be used twice.", false), Standing::Counts);
 }
