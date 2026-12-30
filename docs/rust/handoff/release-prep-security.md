@@ -86,7 +86,7 @@ The release's security and privacy (`docs/harness/briefs/rel-security.md`).
 - `tools/release/passed.py <commit> [--main]`: yes, no or not known, with its reasons. It only reads, and runs by hand today.
 - `tools/release/must-pass.json`: what has to have passed (`rust.yml`, `rust-android.yml`, `rust-switch-trial.yml`, and `rust-release.yml` without `publish`), which files are documents, and why each other workflow is not
   asked. A new workflow in neither list fails a test of `xtask`'s.
-- `tools/release/passed-try.py`: 86 made-up answers of GitHub's, each to be answered for its own reason, and the list held to the workflows. `--planted` puts 67 mistakes into the script one at
+- `tools/release/passed-try.py`: 95 made-up answers of GitHub's, each to be answered for its own reason, and the list held to the workflows. `--planted` puts 71 mistakes into the script one at
   a time: all were seen. `--write` writes the jobs again after a change of the workflows; the switch's two scripts and `take-new-key.sh` do so themselves.
 - [`rust-release-gate.patch`](../../release/rust-release-gate.patch), for `publish` alone: `commit` is named, `main` is it, and the script says yes, first and again before anything is written
   (`tools/release/may-publish.sh`). A trial is as it was. It changes the written steps of a release too (`docs/rust/start/CLAUDE.md`).
@@ -112,7 +112,7 @@ steps on GitHub.** That the job's token may read actions and checks is by GitHub
 list, and the lead asks for it by hand.
 
 **A refused download** is let pass only where the job's log is whole, each step GitHub calls failed ends in the log, the last thing each said is that a host on the list (`hosts`) answered 429
-or 5xx, had no name or did not answer in time, every failure Gradle tells has such a cause, and nothing in the whole log is the word of a test, a lint, a compiler or a step that found fault.
+or 5xx, had no name or did not answer in time, every failure Gradle tells has such a cause, and nothing in the whole log is the word of a test, a lint, a compiler, one of our own walks or a step that found fault: whatever says that it failed.
 Tried on every failed job GitHub still tells of, 304 of seven workflows: it lets five pass, all read by hand, all refused downloads (`163087096860`, `157110873017`, `160151569785`,
 `160235782684`, and `159846987849` at a step that only fetches), and the first attempt of `release-neue.yml` 52675138304 as well. The other 299 stay a no.
 It does not matter whether the green run came before or after the refused one: that one says nothing of the code either way.

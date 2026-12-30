@@ -236,9 +236,13 @@ def judge_workflow(ask, repo, commit, file, rule, stands, hosts):
 REFUSED = re.compile(r'(?:status(?: code)?|error|HTTP(?:/[\d.]+)?|got|response)[ :=]*(?:429|5\d\d)\b|UnknownHostException|Could not resolve host|'
                      r'Temporary failure in name resolution|Name or service not known|nodename nor servname|No such host is known|'
                      r'timed out|Timeout was reached|ETIMEDOUT')
-# A test, a lint, a compiler or a comparison that found fault, in the words of cargo, Gradle, Kotlin and Python.
+# A test, a lint, a compiler or a comparison that found fault, in the words of cargo, Gradle, Kotlin and Python, and of the app's own walks:
+# whatever is said to have failed but no task or build of Gradle's, which says why below, and none of cargo's "0 failed".
 FELL = re.compile(r'^test .*\bFAILED|test result: FAILED|panicked at|^error(?:\[E\d+\])?:|^e: |^\S+\.\w+:\d+(?::\d+)?: error|There were failing tests|\b[1-9]\d* (?:tests? )?failed\b|'
-                  r'^> Task \S*(?:Test|[Ll]int\w*|[Cc]heck|[Vv]erify\w*) FAILED|Assertion|Traceback \(most recent|Compilation error|could not compile')
+                  r'^> Task \S*(?:Test|[Ll]int\w*|[Cc]heck|[Vv]erify\w*) FAILED|Assertion|Traceback \(most recent|Compilation error|could not compile|'
+                  r'^(?!> Task |BUILD FAILED in |FAILURE: Build failed with |'
+                  r'Execution failed for task |##\[warning\]|[Ww]arning: |Failed to save cache entry ).*(?<!\b0 )\b(?:FAILED|[Ff]ailed)\b|'
+                  r'^\W*(?:FAIL|MISSED|LOST|WRONG|STOPPED|LEFT|BAD|not ok)\b|[✘✗✖]')
 # What Gradle and Java say after the last cause of a failure.
 AFTER = re.compile(r'\s*$|\s*at \S+\(.*\)$|\s*\.\.\. \d+ more$|\s*(?:Caused by|Cause \d+): .*|\s*> (?:Could not|There (?:is|are) \d+ more failures?|Run with|Get more help).*|'
                    r'\* (?:Try|Exception is):$|BUILD FAILED in .*|\d+ actionable tasks?: .*|\[Incubating\] Problems report .*|=+$')
