@@ -1119,6 +1119,13 @@ fn what_to_do_once_updates_are_allowed_waits_for_the_person() {
         assert!(window.hands.app.notes.said().is_none(), "nothing over the button");
     }
     assert_eq!(*fetched.lock().expect("a count"), 1);
+    // Told of again it is still here; another version is not, and has to be fetched first.
+    updates::offer(&mut window.hands.app, with_installer(true).0);
+    window.settled();
+    assert!(window.mentions("The new version is downloaded."));
+    updates::offer(&mut window.hands.app, newer("0.5.1", "One line more."));
+    window.settled();
+    assert!(!window.mentions("The new version is downloaded.") && !window.mentions("Allow installing"));
     // Put away meanwhile, it is said where the person is.
     window.tap("update:later");
     updates::asks_leave(&mut window.hands.app);

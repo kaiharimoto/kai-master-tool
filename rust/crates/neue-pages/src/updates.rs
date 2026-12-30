@@ -255,11 +255,16 @@ fn answered(app: &mut App, asked: bool, answer: Result<Option<Update>, String>) 
             Ok(Some(update)) => {
                 let status = format!("{} is available", update.version_name);
                 app.update = Some(update.version_name.clone());
+                // What was said of the one before is not so of another, which is not here yet.
+                let same =
+                    updates.available.as_ref().is_some_and(|had| had.release.tag_name == update.release.tag_name);
+                updates.leave &= same;
                 updates.available = Some(update);
                 (status, None)
             }
             Ok(None) => {
                 (updates.available, app.update) = (None, None);
+                updates.leave = false;
                 ("Up to date".to_string(), Some("Up to date".to_string()))
             }
             // What was known to be newer stays so.
