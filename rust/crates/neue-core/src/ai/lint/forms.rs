@@ -21,7 +21,7 @@ pub const ENGINE: &str = "engine";
 /// The most words of a phrase.
 const PHRASE: usize = 12;
 /// The most cards a rule names.
-const CARDS: usize = 6;
+pub(super) const CARDS: usize = 6;
 /// How near before "side out" an opponent stands who does it: "they often side out".
 const SUBJECT: usize = 2;
 /// How near before a phrase a "never" takes it back, and after it an "is wrong"; a card's name between them counts for nothing.
@@ -196,6 +196,12 @@ fn phrase(text: &str, least: usize) -> Result<(), String> {
     } else {
         Ok(())
     }
+}
+
+/// The same, for what is no draft of anyone's.
+#[must_use]
+pub fn is_phrase(text: &str) -> bool {
+    phrase(text, 2).is_ok()
 }
 
 /// Whether a card's text has these words, letter for letter; how the lines are broken is no part of it.

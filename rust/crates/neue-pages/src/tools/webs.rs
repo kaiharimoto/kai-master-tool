@@ -3,7 +3,8 @@
 
 use neue_core::ai::card_words;
 use neue_core::ai::compaction;
-use neue_core::ai::lint::claim;
+use neue_core::ai::lint::claim::{self, Claim};
+use neue_core::ai::lint::rule;
 use neue_core::ai::memory::ai_memory::{self, MemoryDoc, MemoryKind};
 use neue_core::ai::siding_judge;
 use neue_core::ai::tool_spec;
@@ -19,7 +20,7 @@ use neue_core::ydk::deck_qr::Miniz;
 use neue_core::ydk::ydk_codec::YdkDocument;
 
 use super::decks::{follow, open, stored};
-use super::{Answer, Desk, Group, Reply, files, must};
+use super::{Answer, Desk, Group, Reply, files, must, units};
 use crate::ai::review;
 use crate::library;
 use crate::lint;
@@ -465,6 +466,46 @@ pub(crate) fn plan_stands(app: &mut App, deck: &str, i: &Object) -> Result<bool,
     let opponent = opponent(app, deck, against, &siding)??;
     let there = siding.against(opponent.as_deref(), Some(against));
     Ok(there.is_some_and(|m| !m.plan(turn).is_empty() || !m.plan(turn).note.is_empty()))
+}
+
+/// The deck `against` means for a rule on `deck`, as a siding plan would take it: its id, where the library has it, and its name.
+///
+/// # Errors
+///
+/// None is called so, or two are.
+pub(super) fn across(app: &mut App, deck: &str, against: &str) -> Result<(String, String), String> {
+    let Some(s) = stored(app, deck)? else { return Err(format!("no deck {deck}")) };
+    let siding = webs::siding_of(app, &s);
+    let id = opponent(app, deck, against, &siding)??;
+    let there = siding.against(id.as_deref(), Some(against)).map(|m| m.name.clone());
+    let name = match &id {
+        Some(id) => stored(app, id)?.map(|o| o.entry.name).or(there),
+        None => there,
+    };
+    let name = name.ok_or_else(|| {
+        format!("no deck is called \u{201c}{}\u{201d} in this deck\u{2019}s web or on Siding", units(against, 60))
+    })?;
+    Ok((id.unwrap_or_default(), name))
+}
+
+/// `deck`'s plan against `across` on `turn` as the rules read it, where it stands as Ai saved it.
+///
+/// # Errors
+///
+/// There is none, or it is the person's.
+pub(super) fn plan_of_ais(app: &mut App, deck: &str, across: &(String, String), turn: Turn) -> Result<Claim, String> {
+    let Some(s) = stored(app, deck)? else { return Err(format!("no deck {deck}")) };
+    let siding = webs::siding_of(app, &s);
+    let id = Some(across.0.as_str()).filter(|id| !id.is_empty());
+    let there = siding.against(id, Some(&across.1)).filter(|m| m.plan(turn).sided());
+    let there = there.ok_or_else(|| format!("no plan stands against {} for that turn", across.1))?;
+    let (plan, place) = (there.plan(turn), lint::plan_at(&there.id, turn));
+    let moves = lint::moves_of(&app.builder.cards, turn, plan);
+    let rules = files::known_as(app, &rule::path(deck), rule::read)?;
+    if !rules.is_ais(&place, &moves) {
+        return Err(format!("the plan against {} is the person's own, or they changed it: ask them", across.1));
+    }
+    Ok(claim::of_plan((&across.0, &across.1), moves, &plan.note))
 }
 
 fn set_plan(at: &mut Desk<'_>, i: &Object) -> Said {

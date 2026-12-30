@@ -503,10 +503,11 @@ impl Host {
         Next::Step(Step::Judge(At::Allowed))
     }
 
-    /// `ReadOutside`: what a task that read outside changes in a world marks it, and what every world shares is not its to write.
+    /// `ReadOutside`: what a task that read outside changes in a world marks it, and what every world shares is not its to write. Any
+    /// other change is told the same of its caller, for what is kept of one that a rule refuses.
     fn in_a_world(&self, app: &mut App, j: &mut Judged) -> Option<String> {
         let name = j.call.name.as_str();
-        if j.caller.study.is_some() || !(world::CHANGES.contains(&name) || name == "world_new") {
+        if j.caller.study.is_some() || ai_tools::read_only().iter().any(|read| read == name) {
             return None;
         }
         let outside = match (&j.caller.agent, &self.talk.session) {
@@ -516,6 +517,9 @@ impl Host {
         };
         j.caller.within.read_outside = !outside.is_empty();
         j.caller.within.in_crew = j.caller.agent.is_some() || j.profiled;
+        if !(world::CHANGES.contains(&name) || name == "world_new") {
+            return None;
+        }
         world::before(app, name, &j.input, j.caller.within)
     }
 

@@ -14,6 +14,7 @@ use common::mapper::{
 use common::place::{meets, synced};
 use common::quick::quick;
 use common::window::Window;
+use neue_core::ai::lint::rule;
 use neue_core::duel::effects::fx_ref;
 use neue_core::duel::effects::goldfish::kit;
 use neue_core::duel::mapper::board_library::{self, BoardEntry, BoardLibrary};
@@ -827,4 +828,41 @@ fn a_check_of_a_deck_that_changed_meanwhile_is_not_kept() {
 fn nothing_runs_the_engine_until_the_mapper_does() {
     let mut w = over(Form::Desk, (1920, 1080), 1.0, PageId::Builder, &WRITTEN);
     assert!(!neue_pages::mapper::runs_now(app(&mut w)));
+}
+
+/// A line of Ai's that had stood and cannot be played leaves a rule that watches, made by the app, and once; what the person said
+/// themselves leaves none.
+#[test]
+fn a_line_the_engine_disproves_becomes_a_rule_that_waits() {
+    let mut w = desk();
+    let root = w.dir.path().join("data/ai");
+    let name = |id: i32| fx_ref::cards().iter().find(|c| c.id.0 == id).expect("a card").name.clone();
+    let (scout, ward) = (name(SCOUT), name(WARD));
+    let put = |source: &str| {
+        let line = format!(
+            r#"{{"id":"line-1","kind":"LINE","title":"Both at once","needs":["{scout}","{ward}"],"steps":[{{"card":"{scout}","action":"Normal Summon"}},{{"card":"{ward}","action":"Normal Summon"}}],"endBoard":"{scout} on the field","sources":[{{"ref":"{source}"}}]}}"#
+        );
+        std::fs::create_dir_all(root.join("playbooks")).expect("made");
+        let book = format!(r#"{{"deckId":"{DECK}","entries":[{line}]}}"#);
+        std::fs::write(root.join(format!("playbooks/{DECK}.json")), book).expect("written");
+    };
+    let rules = || {
+        let text = std::fs::read_to_string(root.join(format!("rules/{DECK}.json"))).ok();
+        rule::read(text.as_deref()).expect("they read")
+    };
+    put("the person, 2026-12-30");
+    let (_, said) = asked(&mut w, "playbook_check", r#"{"ids":["line-1"]}"#);
+    assert!(said.contains("it stops at step 2"), "{said}");
+    assert!(rules().rules.is_empty(), "what the person said is no mistake of Ai's");
+    put("a made-up study");
+    let (_, said) = asked(&mut w, "playbook_check", r#"{"ids":["line-1"]}"#);
+    assert!(said.contains("A mistake was noticed. A rule waits for your yes"), "{said}");
+    let made = rules();
+    let [(_, one)] = made.rules.as_slice() else { panic!("{made:?}") };
+    assert_eq!((one.from.as_str(), one.yes, one.hand.as_str()), (rule::NOTICED, 0, ""));
+    assert_eq!((one.says.form.as_str(), &one.says.cards), (rule::PROOF, &vec![scout.clone(), ward.clone()]));
+    assert!(one.mistakes[0].why.contains("Every way was searched"), "{:?}", one.mistakes);
+    let (_, said) = asked(&mut w, "playbook_check", r#"{"ids":["line-1"]}"#);
+    assert!(!said.contains("noticed"), "{said}");
+    assert_eq!(rules().rules[0].1.mistakes.len(), 1, "checked again as it was, it is no second mistake");
 }

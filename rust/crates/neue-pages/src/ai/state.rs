@@ -1315,6 +1315,14 @@ impl AiState {
         }
         self.checking = false;
         let Checked::Done(session, corrected) = checked else { return true };
+        // Of a talk about the deck, a wrong claim of a card becomes a rule that waits for the person's yes.
+        if session.mode == MODE_CHAT
+            && let Some((deck, check)) = crate::tools::learn::deck_in_view(app, false).zip(session.checks.last())
+        {
+            for said in crate::lint::drafted::answer_checked(app, &deck, check) {
+                app.note(said);
+            }
+        }
         self.show(Some(*session));
         let connection = app.settings().ai.connection().cloned();
         if let Some((corrected, connection)) = corrected.zip(connection).filter(|_| !self.running()) {

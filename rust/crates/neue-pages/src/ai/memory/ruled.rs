@@ -1,7 +1,7 @@
 //! The rules made of Ai's mistakes on a deck (IMPROVEMENTS 132), as the person sees them: each as one sentence, where it is from, how
 //! often it refused, how it stands and why, with what they may do with it. Theirs alone: nothing of Ai's reaches this.
 
-use neue_core::ai::lint::rule::{AI, OFF, PROVED, Refused, Reminder, UNDONE};
+use neue_core::ai::lint::rule::{AI, NOTICED, OFF, PERSON, PROVED, Refused, Reminder, UNDONE};
 use neue_core::ai::lint::standing::Standing;
 use neue_core::kotlin;
 use neue_kit::kit::{ActionStyle, Kit, Role};
@@ -151,6 +151,7 @@ fn word(how: &Standing) -> &'static str {
 fn about(name: &str, of: &Ruled) -> String {
     let from = match of.rule.from.as_str() {
         AI => format!("{name} thinks so"),
+        NOTICED => "The app noticed the mistake".into(),
         PROVED => "The app proved the mistake".into(),
         _ => "Your correction".into(),
     };
@@ -176,7 +177,10 @@ fn rule(kit: &Kit, name: &str, of: &Ruled, at: usize) -> Node {
         kit.words(&about(name, of), false, true),
     ];
     let why = of.rule.mistakes.first().map(|m| kotlin::trim(&m.why)).filter(|w| !w.is_empty());
-    parts.extend(why.map(|why| kit.words(&format!("\u{201c}{why}\u{201d}"), false, true)));
+    // The app's own words are no quotation: a person's are, whoever's the rule is.
+    let quoted = [PERSON, AI].contains(&of.rule.from.as_str());
+    let why = why.map(|why| if quoted { format!("\u{201c}{why}\u{201d}") } else { why.to_string() });
+    parts.extend(why.map(|why| kit.words(&why, false, true)));
     let yes = match of.rule.hand.as_str() {
         OFF => "Turn on",
         UNDONE => "Make it again",

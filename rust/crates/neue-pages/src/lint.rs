@@ -4,6 +4,7 @@
 //! A door asks them last, of what every other check lets through: so what a rule refuses, it alone refused.
 
 pub(crate) mod by_hand;
+pub(crate) mod drafted;
 
 use std::cell::RefCell;
 
@@ -178,14 +179,21 @@ pub(crate) fn plan_at(matchup: &str, turn: Turn) -> String {
     format!("{matchup}:{}", claim::turn(Some(turn)))
 }
 
+/// Whether it is the conversation on the panel that asks, and nobody in its name.
+pub(crate) fn in_conversation(caller: &Caller) -> bool {
+    caller.agent.is_none() && caller.study.is_none() && caller.read_back.is_none()
+}
+
 /// A call of a tool on `deck` as it is kept with the rule that refused it, with whether it may come back with no press of the
-/// person's on it: only where `caller` is the conversation on the panel, and had read nothing from outside for a crew.
+/// person's on it: only where `caller` is the conversation on the panel, had read nothing from outside, and runs no crew whose writes
+/// wait for a Keep.
 pub(crate) fn call(caller: &Caller, deck: &str, tool: &str, input: &Object) -> String {
-    let own = caller.agent.is_none() && caller.study.is_none() && caller.read_back.is_none();
+    let within = caller.within;
+    let own = in_conversation(caller) && !within.read_outside && !within.in_crew;
     let mut out = Object::default();
     out.put("tool", Element::string(tool));
     out.put("deck", Element::string(deck));
-    out.put("byItself", Element::literal((own && !caller.within.read_outside).to_string()));
+    out.put("byItself", Element::literal(own.to_string()));
     out.put("input", Element::Object(input.clone()));
     to_text(&Element::Object(out))
 }
