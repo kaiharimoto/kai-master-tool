@@ -2035,3 +2035,8 @@ decisions are at the top of each section, each with its date (UTC).
 - **30 December, 06:45 UTC. The Rust Lounge's evening went well on GitHub** (52692066212, on 66be837a50: three hours with its waits twenty times shorter, friends in the three browser engines, 25 games kept). The app ended with 32 MB and 25 open files; it never
   held more than 53. Two things it notes and does not count as faults: a move made while the friend's line is down is lost, and a room's duel is lost where the app is ended by force (LATER 60).
   The part of the power cut's run that had no build libraries runs anew (52694168177); its two other parts are green (52692068530).
+- **30 December, 06:55 UTC. The switch trial fell on the Intel Mac alone, by the trial's own fault** (52680765520; Windows, Linux, the arm64 Mac and Android are green). The script told the Kotlin app to end and waited three seconds; the app may take eight and
+  took a little over three, so `open` brought the closing one to the front and started none. It waits until the app is gone now, and a minute is a failure. The whole trial is made anew on that commit. The rest of the Mac's part had held: there and back, the decks,
+  the update put back where the app says nothing, and the one kept.
+- **30 December, 06:45 UTC. Nothing in `rust-release.yml` asks whether the tests passed** (release-prep/security, by reading). With `publish` it takes whatever `main` is. Until it is mended nothing is published without that session's script saying yes for the commit;
+  the workflow asks the script itself, for `publish` alone, before the last 1.90 of kai's week. This does not wait for the switch, unlike the rest of [the early builds](EARLY.md).
