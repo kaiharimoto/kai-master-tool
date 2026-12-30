@@ -20,6 +20,7 @@ use crate::ai::distinct;
 use crate::ai::playbook::playbook::Play;
 use crate::ai::swarm::rate::parts;
 use crate::ai::swarm::rests;
+use crate::ai::web::one_line;
 use crate::kotlin;
 use crate::kotlinx_class;
 
@@ -495,22 +496,25 @@ pub fn proves(part: &str) -> Vec<Wanted> {
 }
 
 /// What whoever works on `goal` is told: the goal, why, what proves it and how far it is, what was tried, and what was refused, so that
-/// it is not written again. Words from outside the app are left out ([`Goal::outside`]).
+/// it is not written again. Words from outside the app are left out ([`Goal::outside`]). Each thing a goal says is one line here and no longer
+/// than it may be: a file that came by a sync was checked by nobody, and none of it may begin a line that reads as the app's.
 #[must_use]
 pub fn brief(goal: &Goal) -> String {
     let theirs = |what: &str| goal.outside.iter().any(|w| w == what);
-    let mut out = vec![format!("The goal: {}", goal.words)];
+    let line = |words: &str| one_line::flat(words, record::WORDS_MAX);
+    let mut out = vec![format!("The goal: {}", line(&goal.words))];
     if !goal.why.is_empty() && !theirs("why") {
-        out.push(format!("Why it matters: {}", goal.why));
+        out.push(format!("Why it matters: {}", line(&goal.why)));
     }
     if goal.proves.is_empty() {
         out.push("What would prove it done is not set yet.".to_string());
     } else {
         let one = |w: &Wanted| {
-            let about = if w.of.is_empty() { String::new() } else { format!(" on {}", w.of) };
+            let about =
+                if w.of.is_empty() { String::new() } else { format!(" on {}", one_line::of(&w.of, OF_MAX, false)) };
             format!("{} of {} {}{about}", has(goal, w), w.count, word(&w.kind))
         };
-        let all: Vec<String> = goal.proves.iter().map(one).collect();
+        let all: Vec<String> = goal.proves.iter().take(record::PROOFS_MAX).map(one).collect();
         out.push(format!("What proves it done, as the app counts it: {}.", all.join("; ")));
     }
     if unmoved(goal) > 0 {
@@ -518,16 +522,16 @@ pub fn brief(goal: &Goal) -> String {
     }
     // Of the app's own goals nobody can say on which device it was left so.
     if goal.by != APP && !goal.next.is_empty() && !theirs("next") {
-        out.push(format!("Next, as it was left: {}", goal.next));
+        out.push(format!("Next, as it was left: {}", line(&goal.next)));
     }
     let ours: Vec<&Piece> = since(goal).into_iter().filter(|p| !p.outside).collect();
     let last =
         |of: Vec<String>, most: usize| of.iter().skip(of.len().saturating_sub(most)).cloned().collect::<Vec<_>>();
     let tried = ours.iter().filter(|p| !p.did.is_empty()).map(|p| {
         let came = if p.found.is_empty() { "nothing new" } else { "it moved the goal" };
-        format!("- {}: {came}", p.did)
+        format!("- {}: {came}", line(&p.did))
     });
-    let refused = ours.iter().flat_map(|p| &p.refused).map(|r| format!("- {r}"));
+    let refused = ours.iter().flat_map(|p| &p.refused).map(|r| format!("- {}", line(r)));
     for (head, lines) in [("Tried already:", tried.collect()), ("Refused already, and why:", refused.collect())] {
         let lines = last(lines, TOLD);
         if !lines.is_empty() {
@@ -537,8 +541,22 @@ pub fn brief(goal: &Goal) -> String {
     out.join("\n")
 }
 
+/// How much of a part's name is told.
+const OF_MAX: usize = 120;
 /// How many of the last pieces and refusals a worker is told.
 const TOLD: usize = 12;
+
+/// How a goal stands, as it is told: a file's own word for it is not.
+#[must_use]
+pub fn stands(goal: &Goal) -> &'static str {
+    match goal.state.as_str() {
+        OPEN => "open",
+        DONE => "done",
+        MET => "met",
+        DROPPED => "dropped",
+        _ => "in a state this version does not know",
+    }
+}
 
 /// A proof's kind, as a sentence names several.
 #[must_use]
