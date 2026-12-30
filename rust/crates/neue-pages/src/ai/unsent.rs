@@ -78,7 +78,7 @@ impl Unsent {
     pub fn read(root: Option<&DataRoot>) -> Self {
         let Some(root) = root else { return Self::default() };
         let path = format!("ai/{UNSENT_PATH}");
-        if !root.file_path(&path).is_ok_and(|at| at.exists()) {
+        if root.is_none(&path) {
             return Self { on_disk: Some(Kept::default()), ..Self::default() };
         }
         let text = root.read(&path).ok().and_then(|bytes| String::from_utf8(bytes).ok());
@@ -92,7 +92,7 @@ impl Unsent {
         let queued = all.get(QUEUED).and_then(Element::as_object).map(|q| q.entries().filter_map(of).collect());
         let on_disk = Kept { words: words.collect(), queued: queued.unwrap_or_default() };
         // A conversation deleted meanwhile, on another device say, is opened no more.
-        let stands = |id: &str| id.is_empty() || root.file_path(&directory::file(id)).is_ok_and(|at| at.exists());
+        let stands = |id: &str| id.is_empty() || directory::is_kept(root, id);
         let mut waits = on_disk.clone();
         waits.words.retain(|id, _| stands(id));
         waits.queued.retain(|id, _| stands(id));

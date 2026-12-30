@@ -38,6 +38,7 @@ use neue_store::secrets::Secrets;
 use super::art::Art;
 use super::items::{Changed, Window};
 use super::queue::{Checks, FULL_MS, Queue, Request};
+use super::stores::{self, HELD};
 use super::window::{self, Came, DeckCame, Here, Put};
 use super::{Who, memory, run_once};
 use crate::kept_pages;
@@ -162,6 +163,8 @@ struct Synced {
     originals: Vec<String>,
     /// The broken copies of a device's list that sync goes on without from now on.
     passed: Vec<String>,
+    /// The files that stopped it, for they are there and cannot be read.
+    held: Vec<String>,
 }
 
 /// The window, as a sync's thread reaches it.
@@ -261,6 +264,8 @@ pub struct SyncCenter {
     presents: i32,
     checked_presents: Option<i32>,
     originals: Vec<String>,
+    /// What the app before this one agreed could not be read as this one opened, and is asked for again before anything syncs.
+    untaken: bool,
 }
 
 impl Held for SyncCenter {
@@ -295,6 +300,7 @@ impl Held for SyncCenter {
             presents: 0,
             checked_presents: None,
             originals: Vec::new(),
+            untaken: false,
         }
     }
 }
@@ -390,6 +396,7 @@ impl Job {
             stamps: None,
             originals: Vec::new(),
             passed: Vec::new(),
+            held: Vec::new(),
         };
         self.tell_phones(self.stamps.is_none() || self.phone_took());
         out.done = match self.prefs.service.as_str() {
@@ -408,6 +415,9 @@ impl Job {
             }
             _ => self.drive(window, &mut out).transpose(),
         };
+        if matches!(&out.done, Some(Err(SyncError::Said(why))) if why == HELD) {
+            out.held = stores::unreadable(&self.root);
+        }
         out
     }
 
@@ -641,6 +651,12 @@ impl SyncCenter {
                 remote::synced(app);
             }
             Some(Err(why)) => {
+                // As it begins, not at every look.
+                if let Some(ways) = self.ways.as_ref().filter(|_| self.problem.as_deref() != Some(HELD)) {
+                    for path in &ended.held {
+                        ways.log(&format!("sync waits: {path} is there and cannot be read"));
+                    }
+                }
                 self.failed(app, why, ended.request);
             }
         }
@@ -761,8 +777,9 @@ fn reload(app: &mut App, changed: &Changed) {
 /// syncs before this, so what the Kotlin app agreed is taken over first ([`super::take_over`]): a word of it for the app's log, where it
 /// was taken or could not be.
 pub fn reached_by(app: &mut App, ways: Arc<dyn Ways>, secrets: Secrets) -> Option<String> {
-    let took = app.folder.as_ref().zip(app.library.as_deref()).map(|(root, library)| super::take_over(root, library));
+    let took = taken_over(app);
     app.with(|centre: &mut SyncCenter, app| {
+        centre.untaken = took.as_ref().is_some_and(Result::is_err);
         (centre.ways, centre.secrets) = (Some(ways), Some(secrets));
         centre.look_for_the_key(&SyncCenter::prefs(app).clone());
         centre.watch(app);
@@ -775,10 +792,13 @@ pub fn reached_by(app: &mut App, ways: Arc<dyn Ways>, secrets: Secrets) -> Optio
     match took? {
         Ok(false) => None,
         Ok(true) => Some("sync goes on where the app before this one left off".to_string()),
-        Err(why) => {
-            Some(format!("sync meets its place afresh, as what was agreed before could not be taken over: {why}"))
-        }
+        Err(why) => Some(format!("sync waits, as what was agreed before could not be taken over yet: {why}")),
     }
+}
+
+/// [`super::take_over`] of the app's own data; none where a window keeps nothing.
+fn taken_over(app: &App) -> Option<Result<bool, String>> {
+    app.folder.as_ref().zip(app.library.as_deref()).map(|(root, library)| super::take_over(root, library))
 }
 
 /// What the threads asked, answered; what they ended with, done and said; and a sync begun that is due. Whether anything the
@@ -866,7 +886,11 @@ impl SyncCenter {
                 drop(to.send(Ok(window::open_here(app, &path, &text))));
                 return true;
             }
-            Told::Mark(to) => drop(to.send(window::mark(app))),
+            Told::Mark(to) => {
+                let took = if self.untaken { taken_over(app).unwrap_or(Ok(false)) } else { Ok(false) };
+                self.untaken &= took.is_err();
+                drop(to.send(took.map_err(SyncError::Said).and_then(|_| window::mark(app))));
+            }
             Told::MarkAgain(was, next, to) => drop(to.send(window::mark_again(app, &was, &next))),
             Told::Synced(ended) => {
                 self.synced(app, *ended);

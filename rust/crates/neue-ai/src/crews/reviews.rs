@@ -114,7 +114,7 @@ impl Reviews {
         self.held.lock().unwrap_or_else(PoisonError::into_inner).remove(&safe_id(of));
         let mark = mark(of);
         // A deleted conversation's stays for as long as one write of it waits ([`Reviews::gone`]), and goes with the last.
-        if self.outside.is_ended(of) || (self.files.size(&mark).is_some() && !self.outside.is_kept(of)) {
+        if self.outside.is_ended(of) || (!self.files.is_none(&mark) && !self.outside.is_kept(of)) {
             match core::left(Some(text)).map_err(|why| why.what)? {
                 None => self.files.remove_folder(&folder(of)),
                 Some(left) => {

@@ -1076,6 +1076,21 @@ fn a_course_that_cannot_be_read_is_told_of_as_all_is_forgotten() {
     assert_eq!(studies(&mut w, |s, _| s.let_go(true)), 1);
 }
 
+/// Who the person made Ai, held for a moment as a study asks for it, is left as it is, and the study goes on (B1418).
+#[test]
+fn a_study_never_writes_over_who_ai_is() {
+    let (cards, given, _) = short(&[]);
+    let (played, mut w) = begun(&cards, &given, None);
+    let root = root_of(&w);
+    root.create_dir("ai").expect("made");
+    root.write("ai/SOUL.md", b"# Lantern\n\nKind, and never in a hurry.\n").expect("written");
+    root.refuse("ai/SOUL.md", 1);
+    begins(&mut w, &played, text(&given, "start"));
+    settle(&mut w, &played, "the end", |w| !runs(w));
+    assert_eq!(course(&mut w).state, CourseState::Done);
+    assert_eq!(root.read("ai/SOUL.md").expect("there"), b"# Lantern\n\nKind, and never in a hurry.\n");
+}
+
 /// A limit is waited out where it stands, and Try now goes on from the same part.
 #[test]
 fn a_limit_is_waited_out_and_try_now_goes_on() {

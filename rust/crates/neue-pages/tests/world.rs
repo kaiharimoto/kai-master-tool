@@ -495,6 +495,22 @@ fn nothing_is_left_running_when_another_world_is_opened_or_the_app_goes() {
     assert_eq!(Arc::strong_count(&library), 1, "the app's run went on");
 }
 
+/// Where the folder will not say of any name whether it is free, one is looked for no longer than it takes to see that (B1422).
+#[cfg(unix)]
+#[test]
+fn a_world_where_nothing_can_be_looked_at_is_refused_and_not_looked_for_without_end() {
+    let mut w = window();
+    let elsewhere = tempfile::tempdir().expect("another folder");
+    let folder = w.dir.path().join("data/world");
+    std::os::unix::fs::symlink(elsewhere.path(), folder).expect("linked");
+    let said = world(&mut w, |x, app| {
+        x.create(app, "Lamps", None, YOU);
+        x.unsaid.clone()
+    });
+    assert!(said.iter().any(|said| said.starts_with("The world was not kept: ")), "{said:?}");
+    assert_eq!(std::fs::read_dir(elsewhere.path()).expect("listed").count(), 0);
+}
+
 #[test]
 fn a_long_output_is_kept_whole_in_a_file_of_its_own() {
     let mut w = made("Long");

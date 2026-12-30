@@ -252,8 +252,8 @@ const SLEEPS: &[(&str, usize, &str)] = &[
     ("neue-pages/src/sync/centre.rs", 1, "for a running sync's next question, eight thousandths of a second at most"),
     (
         "neue-pages/src/sync/stores.rs",
-        1,
-        "for another program to let go of the marks of the last sync, a few tries at most",
+        2,
+        "for another program to let go of a file or a folder the sync goes by, a few tries at most",
     ),
     ("neue-pages/src/tools/duel.rs", 1, "once a move of a line Ai plays out, so that it is watched"),
     ("neue-pages/src/tools/present.rs", 1, "for the pictures of a slide Ai looks at, twenty seconds at most"),
@@ -278,6 +278,11 @@ const SLEEPS: &[(&str, usize, &str)] = &[
         "neue-store/src/shelf.rs",
         3,
         "for the library's thread or whoever holds its file, no longer than whoever waits said",
+    ),
+    (
+        "neue-store/src/start.rs",
+        1,
+        "for whoever holds the app's own word of who was here last to let it go, five times at most, a twenty-fifth of a second apart",
     ),
     ("neue-takes/src/microphone.rs", 1, "silence at the clock's pace, while a take has no microphone"),
     ("neue-takes/src/phone.rs", 3, "for Java, and for its encoder, while a take or its video wants them"),

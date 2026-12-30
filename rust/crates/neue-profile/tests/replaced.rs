@@ -59,3 +59,31 @@ fn a_file_is_there_while_another_takes_its_place() {
     println!("said to stand elsewhere {many} times: {elsewhere:?}");
     assert!(replaced > 0 && read > 0);
 }
+
+/// Only what is surely not there is none: not what cannot be read or looked at, nor a path the wall refuses (B1422).
+#[test]
+fn only_what_is_surely_not_there_is_none() {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    let root = DataRoot::open_at(&dir.path().join("preview")).expect("a folder of the preview's own");
+    root.create_dir("ai/decks").expect("made");
+    root.write("ai/a.md", b"a").expect("written");
+    for none in ["b.md", "ai/b.md", "nowhere/b.md", "ai/a.md/b.md", "ai/a.md/b/c.md"] {
+        assert!(root.is_none(none), "{none}");
+    }
+    root.refuse("ai/a.md", 1);
+    for there in ["ai/a.md", "ai/decks", "../b.md", "ai//b.md", ""] {
+        assert!(!root.is_none(there), "{there:?}");
+    }
+    assert!(
+        root.read("ai/a.md").is_err() && root.read("ai/a.md").is_ok(),
+        "refused as often as was asked, by every clone"
+    );
+    #[cfg(unix)]
+    {
+        // The wall refuses the very path of a file of two names, so no more is known of it than that.
+        fs::hard_link(dir.path().join("preview/ai/a.md"), dir.path().join("second.md")).expect("a second name");
+        assert!(root.file_path("ai/a.md").is_err() && !root.is_none("ai/a.md"));
+        std::os::unix::fs::symlink(dir.path().join("gone"), dir.path().join("preview/link.md")).expect("a link");
+        assert!(!root.is_none("link.md"));
+    }
+}

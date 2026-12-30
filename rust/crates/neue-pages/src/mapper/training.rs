@@ -73,7 +73,7 @@ impl Files {
     /// A file's words, none where there is no file; why it could not be read.
     fn looked_at(&self, rel: &str) -> Result<Option<String>, String> {
         let file = self.of(rel);
-        if !self.root.file_path(&file).is_ok_and(|path| path.exists()) {
+        if self.root.is_none(&file) {
             return Ok(None);
         }
         let bytes = self.root.read(&file).map_err(|why| format!("{rel} could not be read: {why}"))?;

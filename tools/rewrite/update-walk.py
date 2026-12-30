@@ -133,9 +133,15 @@ $installer = New-Object -ComObject WindowsInstaller.Installer
 $held = @(foreach ($code in @($installer.RelatedProducts('{8E048CB1-6437-4F7F-86E2-2FEEE39438D1}'))) { [string]$installer.ProductInfo($code, 'VersionString') })
 $lists = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall', 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall', 'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall'
 $listed = @(Get-ChildItem $lists -ErrorAction SilentlyContinue | ForEach-Object { Get-ItemProperty $_.PSPath -ErrorAction SilentlyContinue } | Where-Object { $_.DisplayName -eq 'Neue (Rust preview)' } | ForEach-Object { [string]$_.DisplayVersion })
-$shell = New-Object -ComObject WScript.Shell
+$shell, $itself = (New-Object -ComObject WScript.Shell), (New-Object -ComObject Shell.Application)
+# WScript.Shell reads no name in letters the system's old code page has not, and says nothing; the shell itself does.
+function Opens($link) {
+  $says = $shell.CreateShortcut($link.FullName).TargetPath
+  if (-not $says) { $says = $itself.Namespace($link.DirectoryName).ParseName($link.Name).GetLink.Path }
+  [string]$says
+}
 $places = [Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('Programs')
-$opens = @(Get-ChildItem $places -Recurse -Filter 'Neue*.lnk' -ErrorAction SilentlyContinue | ForEach-Object { $shell.CreateShortcut($_.FullName).TargetPath })
+$opens = @(Get-ChildItem $places -Recurse -Filter 'Neue*.lnk' -ErrorAction SilentlyContinue | ForEach-Object { Opens $_ })
 $said = @{ held = $held; listed = $listed; opens = $opens } | ConvertTo-Json -Compress
 # In letters every code page has: a person's folder may be called otherwise, and this shell says it in the computer's old one.
 [regex]::Replace($said, '[^\x00-\x7F]', { param($one) '\u{0:x4}' -f [int][char]$one.Value })

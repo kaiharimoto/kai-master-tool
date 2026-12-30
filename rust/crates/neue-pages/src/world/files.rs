@@ -66,7 +66,7 @@ impl WorldFiles {
 
     /// Whether there is a folder of that name.
     pub fn there(&self, id: &str) -> bool {
-        self.path(&Self::folder(id)).is_some_and(|p| p.exists())
+        !self.is_none(&Self::folder(id))
     }
 
     fn path(&self, at: &str) -> Option<std::path::PathBuf> {
@@ -76,7 +76,7 @@ impl WorldFiles {
     /// A world, as `world.json` has it.
     pub fn world(&self, id: &str) -> Kept<World> {
         let at = format!("{}/world.json", Self::folder(id));
-        if !self.path(&at).is_some_and(|p| p.is_file()) {
+        if self.is_none(&at) {
             return Kept::None;
         }
         // Its folder is its name: a file that says another would be kept in that one's place.
@@ -87,7 +87,7 @@ impl WorldFiles {
     /// `save(w)`. A file this version read only a part of is kept beside it before it is written over.
     pub fn save(&self, w: &World) -> Result<(), String> {
         let at = format!("{}/world.json", Self::folder(&w.id));
-        if let Some(there) = self.whole_text(&at) {
+        if let Some(there) = self.to_change(&at)? {
             self.keep_aside(&there, &at, |root| {
                 let boards = match root.get("boards") {
                     Some(Element::Array(items)) => items.len(),
@@ -111,14 +111,14 @@ impl WorldFiles {
         }
         let aside = at.strip_suffix(".json").map_or_else(|| format!("{at}.{ASIDE}"), |a| format!("{a}.{ASIDE}.json"));
         // Each that differs is kept, the later ones by their hash: a newer version may write one again after every sync.
-        match self.whole_text(&aside) {
+        match self.to_change(&aside)? {
             Some(first) if first == there => return Ok(()),
             None => return self.write(&aside, there),
             Some(_) => {}
         }
         let hash = &sha256::hex_text(there)[..16];
         let own = aside.replacen(ASIDE, &format!("{ASIDE}-{hash}"), 1);
-        if self.size(&own).is_some() { Ok(()) } else { self.write(&own, there) }
+        if self.is_none(&own) { self.write(&own, there) } else { Ok(()) }
     }
 
     /// The world's own files, in order: none whose name begins with a dot, and none half written.
@@ -126,6 +126,19 @@ impl WorldFiles {
         let folder = Self::files_folder(id);
         let all = self.root.as_ref().and_then(|root| root.files(&folder).ok()).unwrap_or_default();
         all.iter().filter_map(|f| f.strip_prefix(&folder)?.strip_prefix('/')).map(str::to_string).collect()
+    }
+
+    /// Whether there is surely nothing at `at`: a file that is there and cannot be looked at now is not none.
+    pub fn is_none(&self, at: &str) -> bool {
+        self.root.as_ref().is_none_or(|root| root.is_none(at))
+    }
+
+    /// The text of the file at `at`, which is about to be written: none only where there is none.
+    fn to_change(&self, at: &str) -> Result<Option<String>, String> {
+        match self.whole_text(at) {
+            None if !self.is_none(at) => Err(crate::tools::unread(at)),
+            text => Ok(text),
+        }
     }
 
     /// The text of the file at `at`, all of it: a world's own, its log and its desktop's.
@@ -219,5 +232,36 @@ impl WorldFiles {
         let Some(root) = &self.root else { return Ok(()) };
         root.create_dir(&Self::folder(id)).map_err(|e| e.to_string())?;
         root.append(&Self::log_file(id), format!("{}\n", world_codec::line(e)).as_bytes()).map_err(|e| e.to_string())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A world whose file is held for a moment is not saved over, nor is the copy kept beside it of what a newer app wrote (B1422).
+    #[test]
+    fn a_world_that_cannot_be_read_now_is_not_written_over() {
+        let data = DataRoot::scratch().expect("a folder");
+        let root = data.root();
+        let files = WorldFiles::new(Some(root.clone()));
+        let world = World::new("w1", "Lamps");
+        files.save(&world).expect("kept");
+        let (at, aside) = ("world/w1/world.json", format!("world/w1/world.{ASIDE}.json"));
+        let newer = r#"{"id":"w1","boards":[7]}"#;
+        root.write(at, newer.as_bytes()).expect("a newer app's");
+        root.write(&aside, b"kept before").expect("another");
+        for held in [at, &aside] {
+            root.refuse(held, u32::MAX);
+            assert!(files.save(&world).is_err(), "{held}");
+            root.refuse(held, 0);
+            assert_eq!(root.read(at).expect("there"), newer.as_bytes(), "{held}");
+            assert_eq!(root.read(&aside).expect("there"), b"kept before", "{held}");
+        }
+        root.refuse_place("world/w1", true);
+        assert!(files.there("w1"), "another would be made in its place");
+        root.refuse_place("world/w1", false);
+        files.save(&world).expect("kept");
+        assert_eq!(root.files("world/w1").expect("listed").len(), 3, "each is kept");
     }
 }

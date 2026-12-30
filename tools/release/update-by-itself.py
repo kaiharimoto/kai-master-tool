@@ -11,7 +11,7 @@ On Linux the app hands over the package it downloaded and the walk installs it, 
 
 It installs, runs and removes Neue for this user, so it runs only on a machine made to be thrown away (NEUE_THROWAWAY=1), and only where
 there is no Neue yet. It releases nothing and writes nothing but to --out. It takes pictures only where the machine's hosts file shuts
-off those who have cards (CARDS): a real card's picture is kept nowhere. On Linux: Xvfb with a window manager, xdotool and root.
+off those who have cards (CARDS): a real card's picture is kept nowhere. On Linux: Xvfb with a window manager, xdotool, xwininfo, xprop and root.
 On a Mac: pyobjc-framework-Quartz.
 """
 
@@ -231,9 +231,12 @@ class Linux:
         found = run("xdotool", "search", "--onlyvisible", "--name", f"^{TITLE}$", fails=True).stdout.split()
         if not found:
             return None
-        said = run("xdotool", "getwindowgeometry", "--shell", found[-1]).stdout
-        at = dict(line.split("=") for line in said.split() if "=" in line)
-        corner = (int(at["X"]), int(at["Y"]))
+        # The corner of its frame, as the window's tree counts: xdotool takes the height of a title bar twice.
+        said = run("xwininfo", "-id", found[-1]).stdout
+        inside = [int(re.search(rf"Absolute upper-left {axis}:\s*(-?\d+)", said)[1]) for axis in "XY"]
+        # Left, right, top and bottom; none where no window manager says any.
+        frame = re.search(r"= (\d+), \d+, (\d+)", run("xprop", "-id", found[-1], "_NET_FRAME_EXTENTS", fails=True).stdout)
+        corner = (inside[0] - int(frame[1]), inside[1] - int(frame[2])) if frame else tuple(inside)
         return corner, corner, found[-1]
 
     def clicks(self, x, y):

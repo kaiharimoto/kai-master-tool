@@ -31,7 +31,7 @@ fn book(app: &App, deck: &str) -> Option<Playbook> {
 /// [`book`] in the data folder `root`.
 fn book_in(root: &DataRoot, deck: &str) -> Option<Playbook> {
     let name = file(deck);
-    if !root.file_path(&name).is_ok_and(|path| path.exists()) {
+    if root.is_none(&name) {
         return playbook::read(None, deck);
     }
     let text = String::from_utf8(root.read(&name).ok()?).ok()?;
