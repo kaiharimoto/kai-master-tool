@@ -1,0 +1,223 @@
+//! The question tray as the window keeps it: `ai/questions/<deck>.json`, read once and again when anything put another in its place, and
+//! written whole (IMPROVEMENTS 126).
+//!
+//! **Only the person answers.** [`answer`], [`take_back`] and [`later`] are called by the controls of their own window, and for a paired phone
+//! by what it signed; `neue-pages --test tray_law` names the files that may.
+
+pub(crate) mod deeds;
+pub(crate) mod dialog;
+
+use neue_core::ai::questions::asking::{self, Ask, Held, Here};
+use neue_core::ai::questions::tray::{self, Owed, Question, State, Tray};
+use neue_store::decks;
+
+use crate::library::now;
+use crate::shell::{self, App};
+use crate::tools::{known_file, unknown, write_file};
+
+/// A deck's tray as it was last read.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Of {
+    /// The deck; empty for what belongs to none.
+    pub deck: String,
+    /// What it is called.
+    pub name: String,
+    /// Its questions.
+    pub tray: Tray,
+}
+
+/// Every deck's tray, as the window shows them.
+#[derive(Debug, Default)]
+pub(crate) struct Trays {
+    /// Each that has questions.
+    pub all: Vec<Of>,
+    /// How many files are there that do not read: they are left as they are, and it is said.
+    pub unread: usize,
+}
+
+impl shell::Held for Trays {
+    fn make(app: &App) -> Self {
+        read_all(app)
+    }
+}
+
+/// The name of the deck `id`; none where the library has no such deck.
+fn name_of(app: &App, id: &str) -> Option<String> {
+    if app.builder.deck_id.as_deref() == Some(id) {
+        return Some(app.builder.name.clone());
+    }
+    let library = app.library.as_deref()?;
+    decks::by_id(library, id).ok().flatten().map(|deck| deck.entry.name)
+}
+
+/// The tray in the file of `deck`, with its deck's name; none for a deck that is gone.
+///
+/// # Errors
+///
+/// It does not read.
+fn read(app: &App, deck: &str) -> Result<Option<Of>, String> {
+    let tray = of(app, deck)?;
+    let name = if tray.deck_id.is_empty() { Some("No saved deck".to_string()) } else { name_of(app, &tray.deck_id) };
+    Ok(name.map(|name| Of { deck: tray.deck_id.clone(), name, tray }))
+}
+
+fn read_all(app: &App) -> Trays {
+    let folder = format!("ai/{}", tray::FOLDER);
+    let names = app.folder.as_ref().and_then(|root| root.list(&folder).ok()).unwrap_or_default();
+    let mut trays = Trays::default();
+    for name in names.iter().filter_map(|name| name.strip_suffix(".json")) {
+        match read(app, name) {
+            Ok(of) => trays.all.extend(of),
+            Err(_) => trays.unread += 1,
+        }
+    }
+    trays.all.sort_by(|a, b| neue_core::kotlin::compare(&a.deck, &b.deck));
+    trays
+}
+
+/// The trays read, where Ai is on and nothing has read them yet. Whether they were.
+pub(crate) fn ready(app: &mut App) -> bool {
+    let reads = app.folder.is_some() && app.settings().ai.enabled && app.held::<Trays>().is_none();
+    if reads {
+        app.with(|_: &mut Trays, _| ());
+    }
+    reads
+}
+
+/// Read again: a sync or a backup put others there, or a deck went or has another name.
+pub(crate) fn read_again(app: &mut App) {
+    if app.held::<Trays>().is_some() {
+        app.with(|trays: &mut Trays, app| *trays = read_all(app));
+    }
+}
+
+/// What waits for the person: how many, over every deck.
+pub(crate) fn waiting(app: &App) -> usize {
+    app.held::<Trays>().map_or(0, |trays| trays.all.iter().map(|of| of.tray.open().len()).sum())
+}
+
+/// The tray of `deck`, an empty one where it has none; of what belongs to no deck, for an empty id.
+///
+/// # Errors
+///
+/// It is there and does not read: it is never taken for an empty one.
+pub(crate) fn of(app: &App, deck: &str) -> Result<Tray, String> {
+    let path = tray::path(deck);
+    known_file(app, &path)?.map_or_else(|| Ok(Tray::of(deck)), |text| tray::read(&text).ok_or_else(|| unknown(&path)))
+}
+
+/// `next` in place of `was`, where it says anything else, and on show.
+fn keep(app: &mut App, deck: &str, was: &Tray, next: &Tray) -> Result<(), String> {
+    if was == next {
+        return Ok(());
+    }
+    write_file(app, &tray::path(deck), &tray::encode(next).map_err(|why| why.to_string())?)?;
+    read_again(app);
+    Ok(())
+}
+
+/// `ask` held in the tray of `deck`, and what became of it, with the tray it was asked in.
+///
+/// # Errors
+///
+/// The tray does not read, or was not written: nothing is held then.
+pub(crate) fn hold(app: &mut App, deck: &str, ask: &Ask) -> Result<(Tray, Held), String> {
+    let was = of(app, deck)?;
+    let held = asking::hold(&was, ask, now());
+    if let Held::New(next, _) | Held::Waits(next, _) = &held {
+        keep(app, deck, &was, next)?;
+    }
+    Ok((was, held))
+}
+
+/// Whose hand it was: this device's own window, or a phone that signed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Hand {
+    /// The device.
+    pub on: String,
+    /// "desk" or "phone".
+    pub via: &'static str,
+}
+
+impl Hand {
+    /// The person at this window.
+    pub fn here(app: &App) -> Self {
+        Hand { on: crate::sync::device_name(app), via: if app.android { "phone" } else { "desk" } }
+    }
+
+    fn now(&self) -> Here<'_> {
+        Here { now: now(), on: &self.on, via: self.via }
+    }
+}
+
+/// **The person's answer** to the question `id` of `deck`, as they were shown it. What a yes does is done at once, here: a yes that came
+/// by a sync does nothing by itself ([`owes`]).
+///
+/// # Errors
+///
+/// Why it was not taken.
+pub(crate) fn answer(
+    app: &mut App,
+    (deck, id, print): (&str, &str, &str),
+    yes: bool,
+    why: &str,
+    hand: &Hand,
+) -> Result<(), String> {
+    let was = of(app, deck)?;
+    keep(app, deck, &was, &asking::answer(&was, id, print, yes, why, &hand.now())?)?;
+    settle(app, deck, id)
+}
+
+/// **The person takes their answer back**, and what it did with it.
+///
+/// # Errors
+///
+/// It has none, or was not written.
+pub(crate) fn take_back(app: &mut App, deck: &str, id: &str, hand: &Hand) -> Result<(), String> {
+    let was = of(app, deck)?;
+    keep(app, deck, &was, &asking::take_back(&was, id, &hand.now())?)?;
+    settle(app, deck, id)
+}
+
+/// **The person puts it off** until after the others.
+///
+/// # Errors
+///
+/// It does not wait, or was not written.
+pub(crate) fn later(app: &mut App, deck: &str, id: &str, hand: &Hand) -> Result<(), String> {
+    let was = of(app, deck)?;
+    keep(app, deck, &was, &asking::later(&was, id, &hand.now())?)
+}
+
+/// What is still to be done for the answer to `q`, where this version knows how: the person presses it, for an answer given on another
+/// device, or as the app closed.
+pub(crate) fn owes(q: &Question) -> Option<Owed> {
+    q.owed().filter(|_| deeds::of(q).is_some())
+}
+
+/// What the answer to `id` owes, done here, and what came of it written under it. What this version does not know how to do is left owed.
+///
+/// # Errors
+///
+/// What came of it could not be written.
+pub(crate) fn settle(app: &mut App, deck: &str, id: &str) -> Result<(), String> {
+    let was = of(app, deck)?;
+    let Some(q) = was.get(id) else { return Ok(()) };
+    let (Some(owed), Some(deed)) = (q.owed(), deeds::of(q)) else { return Ok(()) };
+    let became = match owed {
+        Owed::Do => (deed.does)(app, deck, q).map_or_else(asking::Became::Failed, asking::Became::Done),
+        Owed::Undo => match (deed.undoes)(app, deck, q) {
+            Ok(()) => asking::Became::Undone,
+            Err(why) => return Err(why),
+        },
+    };
+    keep(app, deck, &was, &asking::became(&was, id, &became, now()))?;
+    if let asking::Became::Failed(why) = became { Err(why) } else { Ok(()) }
+}
+
+/// The answered ones of `tray`, the newest answer first.
+pub(crate) fn answered(tray: &Tray) -> Vec<&Question> {
+    let mut all: Vec<&Question> = tray.all().filter(|q| matches!(q.state(), State::Yes | State::No)).collect();
+    all.sort_by_key(|q| std::cmp::Reverse(q.answer().map(|a| a.at)));
+    all
+}
