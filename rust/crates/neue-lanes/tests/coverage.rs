@@ -4060,6 +4060,16 @@ const OWN: &[(&str, &str, &str)] = &[
     ("ai/swarm/brief.rs", "For", "../neue-core/tests/swarm_studies.rs"),
     ("ai/swarm/keep/chapter.rs", "chapter", "../neue-core/tests/swarm_studies.rs"),
     ("ai/swarm/keep/chapter.rs", "Rests", "../neue-core/tests/swarm_studies.rs"),
+    ("duel/matches/series/nights.rs", "nights", "../neue-core/tests/night_series.rs"),
+    ("duel/matches/series/nights.rs", "Nights", "../neue-core/tests/night_series.rs"),
+    ("duel/matches/series/nights.rs", "Night", "../neue-core/tests/night_series.rs"),
+    ("duel/matches/series/nights.rs", "NightDeal", "../neue-core/tests/night_series.rs"),
+    ("duel/matches/series/nights.rs", "UnderWay", "../neue-core/tests/night_series.rs"),
+    ("duel/matches/series/nights.rs", "Answer", "../neue-core/tests/night_series.rs"),
+    ("duel/matches/series/nights.rs", "Switch", "../neue-core/tests/night_series.rs"),
+    ("duel/matches/series/night_rest.rs", "night_rest", "../neue-core/tests/night_rest.rs"),
+    ("duel/matches/series/night_rest.rs", "Load", "../neue-core/tests/night_rest.rs"),
+    ("duel/matches/series/night_rest.rs", "Rest", "../neue-core/tests/night_rest.rs"),
 ];
 
 /// A public function or constant, and whether it is called on a value (`.name(`) and not by a path.

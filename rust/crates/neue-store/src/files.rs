@@ -44,7 +44,7 @@ use neue_core::duel::effects::goldfish::goldfish_result::GoldfishDoc;
 use neue_core::duel::house_rulings::HouseRulingBook;
 use neue_core::duel::log::DuelCodec;
 use neue_core::duel::mapper::mapper_files;
-use neue_core::duel::matches::series::{playbook_series_record, series_compare};
+use neue_core::duel::matches::series::{nights, playbook_series_record, series_compare};
 use neue_core::duel::record::duel_results;
 use neue_core::duel::search::search_version;
 use neue_core::json::{self, Element};
@@ -114,6 +114,8 @@ const KINDS: &[(&str, Shape, Again)] = &[
     ("ai/brain/*/playbook-series.json", Whole, |t| {
         Some(playbook_series_record::write(&playbook_series_record::read(Some(t))?))
     }),
+    ("ai/brain/*/nights.json", Whole, |t| Some(nights::write(&nights::read(t)?))),
+    ("ai/brain/nights.json", Whole, |t| Some(nights::Switch::read(Some(t))?.write())),
     ("ai/code/*/manifest.json", Whole, |t| Some(code_package::write_manifest(&code_package::read_manifest(Some(t))?))),
     ("ai/code/*/readings/*.json", Whole, |t| Some(code_reading::write(&code_reading::read(Some(t))?))),
     ("ai/code/*/*.json", Whole, |t| code_package::write(&code_package::read(Some(t))?).ok()),

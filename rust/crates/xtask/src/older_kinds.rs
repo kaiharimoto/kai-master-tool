@@ -67,6 +67,7 @@ use neue_core::duel::mapper::mapper_files::MapperPresets;
 use neue_core::duel::mapper::puzzle::map_puzzle::{self, MapPuzzle};
 use neue_core::duel::mapper::stress::stress_suite::{self, StressSuite};
 use neue_core::duel::mapper::train::{gate_set, train_ladder, train_loop};
+use neue_core::duel::matches::series::nights::{Nights, Switch};
 use neue_core::duel::matches::series::playbook_series_record::PlaybookSeriesRecord;
 use neue_core::duel::matches::series::series_compare::SeriesRun;
 use neue_core::duel::record::duel_results::DuelResult;
@@ -148,6 +149,8 @@ pub const FILES: &[(&str, Make)] = &[
     ("ai/brain/*/hypotheses.json", of::<Vec<Hypothesis>>),
     ("ai/brain/*/admitted.json", of::<Map<String, Admission>>),
     ("ai/brain/*/playbook-series.json", of::<PlaybookSeriesRecord>),
+    ("ai/brain/*/nights.json", of::<Nights>),
+    ("ai/brain/nights.json", of::<Switch>),
     ("ai/code/*/manifest.json", of::<CodeManifest>),
     ("ai/code/*/readings/*.json", of::<CodeReading>),
     ("ai/code/*/*.json", of::<CodePackage>),
