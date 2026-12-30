@@ -13,8 +13,11 @@ use neue_core::ai::chat::{ChatTurn, StopReason};
 use neue_core::ai::wire::open_ai_chat::OpenAiEndpoint;
 use neue_core::ai::wire::unreachable;
 use neue_net::live::Stop;
+use quick::quick;
 use server::answer;
 
+#[path = "../../neue-sound/tests/common/quick.rs"]
+mod quick;
 mod server;
 
 const KEY: &str = "made-up-key";
@@ -127,23 +130,26 @@ fn an_answer_that_fails_says_whether_another_try_is_worth_it() {
 
 #[test]
 fn a_stop_ends_the_turn_at_once_with_nothing_said() {
-    let (at, asked) = server(Vec::new());
-    let stop = Stop::new();
-    let by = stop.clone();
-    let stopped = thread::spawn(move || {
-        asked.recv().expect("asked");
-        by.stop();
-        Instant::now()
+    quick(Duration::from_millis(500), || {
+        let (at, asked) = server(Vec::new());
+        let stop = Stop::new();
+        let by = stop.clone();
+        let stopped = thread::spawn(move || {
+            asked.recv().expect("asked");
+            by.stop();
+            Instant::now()
+        });
+        let mut backend = backend(&at, &stop);
+        assert_eq!(events(&mut backend), (Vec::new(), ControlFlow::Break(())));
+        let took = stopped.join().expect("stopped").elapsed();
+        // It is stopped until it is given another run's.
+        assert_eq!(events(&mut backend), (Vec::new(), ControlFlow::Break(())));
+        let (at, _asked) = server(vec![answer("200 OK", HELLO)]);
+        let mut again = self::backend(&at, &stop);
+        again.under(Stop::new());
+        assert_eq!(events(&mut again).0.len(), 2);
+        took
     });
-    let mut backend = backend(&at, &stop);
-    assert_eq!(events(&mut backend), (Vec::new(), ControlFlow::Break(())));
-    assert!(stopped.join().expect("stopped").elapsed() < Duration::from_millis(500));
-    // It is stopped until it is given another run's.
-    assert_eq!(events(&mut backend), (Vec::new(), ControlFlow::Break(())));
-    let (at, _asked) = server(vec![answer("200 OK", HELLO)]);
-    let mut again = self::backend(&at, &stop);
-    again.under(Stop::new());
-    assert_eq!(events(&mut again).0.len(), 2);
 }
 
 #[test]
