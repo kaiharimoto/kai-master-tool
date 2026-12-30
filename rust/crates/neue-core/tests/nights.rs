@@ -6,6 +6,7 @@ use neue_core::ai::crew::crew_review::{self, CrewWrite, EntryChange};
 use neue_core::ai::crew::review_targets::{NONE_YET, UNREVIEWED};
 use neue_core::ai::crew::run_profile::{self, RunProfile};
 use neue_core::ai::deck_learning;
+use neue_core::ai::feedback;
 use neue_core::ai::goal::record::{self, Goal, GoalBook};
 use neue_core::ai::playbook::playbook::{Check, Kind, Play, line_print};
 use neue_core::ai::proposals::proposals;
@@ -19,6 +20,7 @@ use neue_core::ai::swarm::campaign_log::{self, CampaignEntry, kinds};
 use neue_core::ai::swarm::keep::draft;
 use neue_core::ai::swarm::keep::keep_journal::{JournalEntry, JournalOutcome};
 use neue_core::ai::trace::run_trace::{RunTrace, ToolCall};
+use neue_core::operator::operator_tools;
 use neue_core::sync::sync::{self, ConflictRule};
 use neue_core::sync::sync_merges;
 
@@ -1409,4 +1411,21 @@ fn every_tool_nothing_keeps_a_record_of_is_said_by_what_it_changes() {
     let (report, _) = take(&of(Vec::new()), None, 150);
     let seen = page(&[&Report { lines: vec![line("set_groups", 1), line("press Keep on everything", 2)], ..report }]);
     says(&seen, "Also changed, with no record of what it was: groups, once; something else, 2 times.");
+}
+
+/// Kai's fourth answer (28 December 2026): a week without a tap is said, and holds nobody to anything.
+#[test]
+fn a_week_without_a_tap_is_said_and_holds_nothing_back() {
+    let day = 24 * 3_600_000;
+    let tap: feedback::Tap =
+        neue_core::kotlinx::constant(r#"{"id":"t1","at":0,"target":"crew:c1:1","kind":"good"}"#);
+    let quiet = |days: i64| feedback::digest(std::slice::from_ref(&tap), days * day - day, days * day);
+    assert_eq!(quiet(6), "Feedback: no tap in the window. [ai/feedback.jsonl]");
+    assert_eq!(quiet(7), "Feedback: no tap in the window. The last tap was 7 days ago. [ai/feedback.jsonl]");
+    let never = feedback::digest(&[], 0, day);
+    assert_eq!(never, "Feedback: no tap in the window. kai has never tapped feedback. [ai/feedback.jsonl]");
+    let tool = operator_tools::all().into_iter().find(|t| t.name == operator_tools::FEEDBACK).expect("the tool");
+    for said in [quiet(30), never, tool.description] {
+        assert!(!said.contains("A14") && !said.contains("hold the loop") && !said.contains("is held to"), "{said}");
+    }
 }
