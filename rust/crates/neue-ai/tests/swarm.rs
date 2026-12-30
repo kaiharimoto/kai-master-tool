@@ -21,7 +21,7 @@ use neue_ai::sleep::Sleep;
 use neue_ai::swarm::campaigns::{self, TICK_MS, entry as line};
 use neue_ai::swarm::measures::{QUESTION, Series, Told, Verdict};
 use neue_ai::swarm::review::{STALE, Said};
-use neue_ai::swarm::scheduler::{CHECK, OPPONENT_READ, SEMINAR_READ, STUDY_LINE};
+use neue_ai::swarm::scheduler::{CHECK, OPPONENT_READ, SEMINAR_READ, STUDY_DECISION, STUDY_LINE, STUDY_PLAN};
 use neue_ai::swarm::study::{Cut, SETTLED};
 use neue_ai::swarm::unit::{RanCheck, Unit};
 use neue_ai::swarm::{Checked, Home, Local, Moment, Swarms, files};
@@ -53,6 +53,7 @@ use neue_core::ai::swarm::keep::keep_journal::{
 use neue_core::ai::swarm::keep::keeper_verdict;
 use neue_core::ai::swarm::measure::{sealed_exam, three_way};
 use neue_core::ai::swarm::plan_admit;
+use neue_core::ai::swarm::rate::counted::{Counted, Decided, Game, Opening};
 use neue_core::ai::swarm::rate::parts::WebDeck;
 use neue_core::ai::swarm::steer::ENOUGH;
 use neue_core::ai::swarm::{progress_chapter, regional_view, swarm_paths};
@@ -94,6 +95,8 @@ struct Desk {
     /// The deck that is in the library no more.
     lost: Mutex<Option<String>>,
     web: Mutex<Vec<WebDeck>>,
+    /// What was counted of how the deck is played.
+    counted: Mutex<Counted>,
     /// Every deck there is, whichever is asked for.
     deck: Mutex<Option<Deck>>,
     /// The cards the app has read; none as it opens.
@@ -167,6 +170,10 @@ impl Home for Desk {
 
     fn web(&self, _: &str) -> Vec<WebDeck> {
         held(&self.web).clone()
+    }
+
+    fn counted(&self, _: &str) -> Counted {
+        held(&self.counted).clone()
     }
 
     fn deck(&self, _: &str) -> Option<Deck> {
@@ -396,6 +403,7 @@ fn bed() -> Bed {
         rules: Mutex::new(Some(Rules::default())),
         broken: Mutex::default(),
         web: Mutex::default(),
+        counted: Mutex::default(),
         deck: Mutex::default(),
         cards: Mutex::new(made_cards()),
         print: Mutex::new("as-it-is".into()),
@@ -3001,6 +3009,84 @@ fn a_campaign_whose_every_part_rests_looks_again_once_a_day() {
     *held(&bed.desk.print) = "another-deck".into();
     comes("it is taken up again", || bed.said(&c, kinds::WAKES) == 1 && bed.queued_after(&c, "lines", n) > 1);
     bed.swarms.stop(&c.id).expect("written");
+}
+
+/// What the app has counted of a deck the person played three reviewed games with, a mistake in each of two.
+fn played() -> Counted {
+    let decided = |game: &str, gave_up: Option<f64>| Decided {
+        game: game.into(),
+        against: "deck-field".into(),
+        gave_up,
+        words: format!("{game}, turn 2: held Made Answer; better was Made Extender"),
+        at: 3,
+    };
+    Counted {
+        openings: vec![Opening { cards: vec!["Made Starter".into()], share: 0.41, together: false }],
+        decisions: vec![decided("g1", Some(18.0)), decided("g2", None), decided("g3", Some(9.0))],
+        games: vec![Game { against: "deck-field".into(), won: false, sided: false, at: 3 }],
+    }
+}
+
+/// The red team's simulation (B4, B6): over forty cycles the game plan and the decisions got no unit at all, and what the planner said
+/// of one was dropped on the way. Both are worked on, and the worker hears the target, the reason and the person's own words.
+#[test]
+fn over_forty_cycles_the_plan_and_the_decisions_are_worked_on() {
+    let bed = studies("deck-forty", another);
+    let proven = a_line("line-1");
+    bed.brains.book("deck-forty", vec![Play { check: Some(proof(&proven)), ..proven }]);
+    *held(&bed.desk.counted) = played();
+    let briefs: Arc<Mutex<Vec<String>>> = Arc::default();
+    let seen = briefs.clone();
+    bed.room.mind(move |_, request, _| {
+        let offers = |name: &str| request.tools.iter().any(|t| t.name == name);
+        if offers(plan_admit::TOOL) && answered(request).is_empty() {
+            let item = r#"{"items":[{"kind":"study-decision","part":"decisions","target":"line-1","why":"it is lost there"}]}"#;
+            return vec![call(plan_admit::TOOL, item)];
+        }
+        if !offers(keeper_verdict::TOOL) && !offers(plan_admit::TOOL) {
+            held(&seen).push(request.history[0].text());
+        }
+        holds(request)
+    });
+    let c = bed.campaign("deck-forty");
+    bed.log(
+        &c.id,
+        &CampaignEntry {
+            target: "plan".into(),
+            part: "DEEPER".into(),
+            why: "how do I win going second?".into(),
+            ..line(2, 1, kinds::STEER)
+        },
+    );
+    bed.paced(|| 6 * HOUR);
+    bed.swarms.restore();
+    comes("forty cycles", || bed.said(&c, kinds::CYCLE_BEGAN) >= 40);
+    bed.swarms.stop(&c.id).expect("written");
+    let log = bed.swarms.log(&c.id);
+    let units = |part: &str, kind: &str| {
+        log.iter().filter(|e| e.kind == kinds::UNIT_QUEUED && e.part == part && e.unit_kind == kind).count()
+    };
+    assert!(units("plan", STUDY_PLAN) >= 3, "{}", units("plan", STUDY_PLAN));
+    assert!(units("decisions", STUDY_DECISION) >= 3, "{}", units("decisions", STUDY_DECISION));
+    assert!(units("lines:made starter", STUDY_LINE) >= 1);
+    // One item of the planner's is one unit, whatever the cycle has room for.
+    let given = |cycle: usize| {
+        let began: Vec<i32> = log.iter().filter(|e| e.kind == kinds::CYCLE_BEGAN).map(|e| e.n).collect();
+        let (from, to) = (began[cycle], began[cycle + 1]);
+        log.iter().filter(|e| e.kind == kinds::UNIT_QUEUED && e.target == "line-1" && e.n > from && e.n < to).count()
+    };
+    assert!((0..39).all(|cycle| given(cycle) <= 1));
+    let briefs = held(&briefs).clone();
+    let told = |words: &[&str]| briefs.iter().any(|b| words.iter().all(|w| b.contains(w)));
+    assert!(told(&["Work on: line-1 (Made Starter alone)", "Why now: it is lost there", "kind decision"]));
+    assert!(told(&[
+        "The owner marked it \u{201c}deeper\u{201d}, and said: how do I win going second?",
+        "kind principle"
+    ]));
+    assert!(told(&["A hand holds Made Starter in 41 % of opening hands."]));
+    assert!(told(&[
+        "A mistake to learn from: g1, turn 2: held Made Answer; better was Made Extender (about 18 points"
+    ]));
 }
 
 /// Units that fail for no reason of their work do not make a part rest: they are tried again an hour later, not at every step.

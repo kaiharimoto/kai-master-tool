@@ -10,8 +10,10 @@ use super::competency::{COVERAGE, GAMES, MISPLAYS, Reading};
 use crate::ai::brain::brain_items::{AUTHOR, BrainState, PERSON, source_of};
 use crate::ai::playbook::matchup_words;
 use crate::ai::playbook::playbook::{Kind, Play};
+use crate::ai::swarm::keep::keep_gates;
 use crate::ai::{distinct, long_to_double};
 use crate::kotlin;
+use crate::siding::deck_siding::Turn;
 use crate::world::world_stats::wilson_of;
 
 /// What a named source is worth beside a run's proof.
@@ -44,6 +46,13 @@ fn dated(ps: &[&Play]) -> i64 {
 /// Whether the person marked a part wrong with it: theirs, and no part of what the study found.
 fn correction(p: &Play) -> bool {
     p.sources.iter().any(|s| s.note.starts_with("steer:"))
+}
+
+/// Whether a source is something that was read: neither general knowledge nor Ai's own study of the deck.
+fn read_somewhere(reference: &str) -> bool {
+    let first = kotlin::lowercase(kotlin::trim(reference));
+    let first = first.split(|c: char| !c.is_alphanumeric()).next().unwrap_or_default();
+    first != "ai" && !matchup_words::general(reference)
 }
 
 impl<'a> Known<'a> {
@@ -86,7 +95,7 @@ impl<'a> Known<'a> {
         match source_of(p) {
             PERSON => 1.0,
             _ if !self.rests_on(p).is_empty() => 1.0,
-            AUTHOR if p.sources.iter().any(|s| !matchup_words::general(&s.ref_)) => HALF,
+            AUTHOR if p.sources.iter().any(|s| read_somewhere(&s.ref_)) => HALF,
             _ => 0.0,
         }
     }
@@ -122,21 +131,48 @@ impl<'a> Known<'a> {
         coverage(whole(behind) + said, target, source, &all)
     }
 
+    /// The best that is known of each of `targets` against the deck called `id`, `what` saying what they are.
+    fn best(&self, id: &str, what: &str, targets: &[&dyn Fn(&Play) -> bool]) -> Reading {
+        let all = self.of(|p| p.against_id == id);
+        let best =
+            |of: &&dyn Fn(&Play) -> bool| all.iter().filter(|p| of(p)).fold(0.0_f64, |best, p| best.max(self.worth(p)));
+        let worths: Vec<f64> = targets.iter().map(best).collect();
+        let whole = worths.iter().filter(|w| **w >= 1.0).count();
+        let read = worths.iter().filter(|w| **w > 0.0 && **w < 1.0).count();
+        let source = format!("{what}: {whole} of {} proven, {read} only read somewhere", worths.len());
+        coverage(worths.iter().sum(), worths.len(), source, &all)
+    }
+
+    /// How the deck called `id` plays: its plan and its choke points.
+    #[must_use]
+    pub fn field(&self, id: &str) -> Reading {
+        let of = |kinds: &'static [Kind]| move |p: &Play| kinds.contains(&p.kind);
+        self.best(
+            id,
+            "their plan and their choke points",
+            &[&of(&[Kind::Matchup]), &of(&[Kind::Card, Kind::Principle])],
+        )
+    }
+
     /// Against the deck called `id`: its plan, its choke points and this deck's own line, each by the best of what is known.
     #[must_use]
     pub fn against(&self, id: &str) -> Reading {
-        let all = self.of(|p| p.against_id == id);
-        let best = |kinds: &[Kind]| {
-            let of = all.iter().filter(|p| kinds.contains(&p.kind));
-            of.fold(0.0_f64, |best, p| best.max(self.worth(p)))
+        let of = |kinds: &'static [Kind]| move |p: &Play| kinds.contains(&p.kind);
+        let targets: [&dyn Fn(&Play) -> bool; 3] =
+            [&of(&[Kind::Matchup]), &of(&[Kind::Card, Kind::Principle]), &of(&[Kind::Line, Kind::Decision])];
+        self.best(id, "their plan, their choke points and your line", &targets)
+    }
+
+    /// Siding against the deck called `id`: a plan that can be read as one, going first and going second.
+    #[must_use]
+    pub fn siding(&self, id: &str) -> Reading {
+        let on = |turn: Turn| {
+            move |p: &Play| {
+                let plans = matchup_words::plans(&keep_gates::text(p));
+                p.kind == Kind::Matchup && plans.iter().any(|w| w.turn.is_none_or(|t| t == turn))
+            }
         };
-        let targets =
-            [&[Kind::Matchup][..], &[Kind::Card, Kind::Principle][..], &[Kind::Line, Kind::Decision][..]].map(best);
-        let whole = targets.iter().filter(|t| **t >= 1.0).count();
-        let half = targets.iter().filter(|t| **t > 0.0 && **t < 1.0).count();
-        let source =
-            format!("their plan, their choke points and your line: {whole} of 3 proven, {half} only read somewhere");
-        coverage(targets.iter().sum(), 3, source, &all)
+        self.best(id, "what to side going first and second", &[&on(Turn::First), &on(Turn::Second)])
     }
 }
 
@@ -189,7 +225,7 @@ mod tests {
     #[test]
     fn principles_of_any_content_are_no_understanding() {
         let known =
-            [entry("p-1", Kind::Principle, &["general knowledge"]), entry("p-2", Kind::Principle, &["my training"])];
+            [entry("p-1", Kind::Principle, &["general knowledge"]), entry("p-2", Kind::Principle, &["Ai's own study"])];
         assert!(rated(Known { entries: &known, states: &[] }.plan(4)).abs() < 1e-9);
         for n in [4, 40] {
             let all: Vec<Play> = (0..n)
@@ -250,6 +286,24 @@ mod tests {
         let states = states(&[("line-1", BrainState::Checked), ("matchup-1", BrainState::Contradicted)]);
         let known = Known { entries: &all, states: &states };
         assert!((known.against("d2").value - 0.5).abs() < 1e-9, "what a run contradicted is worth nothing");
+    }
+
+    #[test]
+    fn a_plan_for_one_turn_is_half_of_the_siding() {
+        let of = |body: &str| Play {
+            against_id: "d2".into(),
+            body: body.into(),
+            ..entry("matchup-1", Kind::Matchup, &["the person, 2099-01-02"])
+        };
+        let value = |body: &str| Known { entries: &[of(body)], states: &[] }.siding("d2").value;
+        assert!(value("They search twice.").abs() < 1e-9, "no plan is written");
+        let first = "Going first, out: 2 Made Starter\nGoing first, in: 2 Made Answer";
+        assert!((value(first) - 0.5).abs() < 1e-9);
+        assert!(
+            (value(&format!("{first}\nGoing second, out: 1 Made Starter\nGoing second, in: 1 Made Answer")) - 1.0)
+                .abs()
+                < 1e-9
+        );
     }
 
     #[test]
