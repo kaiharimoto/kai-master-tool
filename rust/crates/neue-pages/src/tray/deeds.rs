@@ -13,7 +13,8 @@ pub(crate) struct Kind {
     /// The change in words, read out of `data` and `was` by code: the person sees it beside what was said of it, and says yes to this.
     pub says: fn(&App, &Question) -> String,
     /// Makes the change of this deck's question, by the function the person's own click would call: what was made or changed, each as its store names
-    /// it, or why it could not be.
+    /// it, or why it could not be. **What stands already is named too**: the app may have closed between the change and its record, and what is not
+    /// named can never be undone.
     pub does: fn(&mut App, &str, &Question) -> Result<Vec<String>, String>,
     /// Takes back what it made, or says why it cannot be, and then it stands.
     pub undoes: fn(&mut App, &str, &Question, &[String]) -> Result<(), String>,

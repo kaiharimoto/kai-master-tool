@@ -3,6 +3,8 @@
 //! What is answered is what is drawn: a press carries the print of the question as it was laid out, and one that has more to it by now is
 //! shown again.
 
+use std::cell::RefCell;
+
 use neue_core::ai::questions::telling;
 use neue_core::ai::questions::tray::{self, Point, Question, State};
 use neue_core::ai::remote::remote_feed::Ask as Shown;
@@ -25,6 +27,8 @@ pub(crate) const TITLE: &str = "Your yes or no";
 pub(crate) const WORDS: &[&str] = &["questions", "answer", "unsure", "tray", "waiting for me"];
 /// Over the field of the person's own words.
 pub(crate) const REASON: &str = "Your reason, if you want to give one";
+/// Said of a question on show that somebody or something else has settled.
+pub(crate) const GONE: &str = "This one needs no answer from you any more.";
 const CLOSE: &str = "tray:close";
 const WHY: &str = "tray:why";
 const YES: &str = "tray:yes:";
@@ -34,20 +38,27 @@ const BACK: &str = "tray:back:";
 const DO: &str = "tray:do:";
 const ANSWERED: &str = "tray:answered";
 const WAITING: &str = "tray:waiting";
+const NEXT: &str = "tray:next";
 
 /// The most answers listed.
 const MOST: usize = 60;
 
+/// A question, by its deck and its id.
+type Key = (String, String);
+
 /// The dialog.
 #[derive(Default)]
 struct Ask {
-    /// The person's words with the answer, while they are written.
+    /// The question on show, by its deck and id, once one was drawn. It stays until the person asks for the next: nothing that comes meanwhile takes its
+    /// place under their hand, and a second press in the same place answers none they have not read.
+    on: RefCell<Option<Key>>,
+    /// The person's words with their answer to that one, while they are written.
     why: String,
     writing: Option<Writing>,
     /// What came of the last press.
     said: Option<String>,
-    /// The last one answered, by its deck and id, to take back.
-    last: Option<(String, String)>,
+    /// They put it off.
+    put_off: bool,
     /// Whether the answers are on show and not the question.
     answered: bool,
 }
@@ -176,13 +187,62 @@ fn left(kit: &Kit, app: &App, of: &Of, q: &Question) -> Option<Node> {
     Some(does(kit, words, format!("{DO}{}", at(of, q))))
 }
 
+/// The question on show after its answer: what was said to it, the way back, and the next.
+fn over(kit: &Kit, app: &App, of: &Of, q: &Question) -> Vec<Node> {
+    let said = match of.tray.state(q) {
+        State::Yes => "You said yes.",
+        State::No => "You said no. It is not asked again.",
+        State::Open => "It comes after all the others now.",
+        State::Dropped => GONE,
+    };
+    let mut row = Vec::new();
+    if q.answer().is_some() {
+        row.push(does(kit, "Take it back", format!("{BACK}{}", at(of, q))));
+    }
+    row.extend(left(kit, app, of, q));
+    if super::waiting(app) > 0 {
+        row.push(does(kit, "Next", NEXT.into()));
+    }
+    let mut parts = vec![
+        kit.words(&of.name, false, true),
+        kit.words(&q.claim, true, false),
+        kit.words(said, false, false),
+        Node::flow(0, Along::Start, 0, row).outside(vec![kit.flush_start()]),
+    ];
+    if super::waiting(app) == 0 {
+        parts.push(kit.words("Nothing else waits for you.", false, true));
+    }
+    parts
+}
+
 impl Ask {
+    /// The question on show, and whether it waits for the person's answer: the one that was, else the first that waits.
+    fn on_show<'a>(&self, app: &'a App) -> Option<(&'a Of, &'a Question, bool)> {
+        let on = self.on.borrow().clone();
+        let find = |(deck, id): &Key| {
+            trays(app).iter().find(|of| of.deck == *deck).and_then(|of| Some((of, of.tray.get(id)?)))
+        };
+        let (of, q) = match &on {
+            Some(key) => find(key)?,
+            None => waiting(app).first().copied()?,
+        };
+        *self.on.borrow_mut() = Some((of.deck.clone(), q.id.clone()));
+        Some((of, q, of.tray.state(q) == State::Open && !self.put_off))
+    }
+
     fn waits(&self, kit: &Kit, app: &App) -> Vec<Node> {
         let all = waiting(app);
-        let Some((of, q)) = all.first() else {
-            return vec![kit.words("Nothing waits for you.", false, false)];
+        let Some((of, q, waits)) = self.on_show(app) else {
+            let gone = self.on.borrow().is_some();
+            let mut parts = vec![kit.words(if gone { GONE } else { "Nothing waits for you." }, false, false)];
+            parts.extend((gone && !all.is_empty()).then(|| does(kit, "Next", NEXT.into())));
+            return parts;
         };
-        let place = if all.len() == 1 { String::new() } else { format!(" \u{b7} 1 of {}", all.len()) };
+        if !waits {
+            return over(kit, app, of, q);
+        }
+        let at = all.iter().position(|(_, o)| o.id == q.id).unwrap_or_default() + 1;
+        let place = if all.len() == 1 { String::new() } else { format!(" \u{b7} {at} of {}", all.len()) };
         let mut parts = vec![kit.words(&format!("{}{place}", of.name), false, true)];
         parts.extend(question(kit, app.assistant(), &super::ask(app, of, q)));
         parts.extend(left(kit, app, of, q));
@@ -202,20 +262,14 @@ impl Ask {
             BACK => super::take_back(app, &deck, &id, &hand),
             _ => super::carry(app, &deck, &id),
         };
-        // A yes that was taken and could not be carried out is an answer all the same: only one that was not keeps its words.
-        let stands = || super::of(app, &deck).ok().and_then(|tray| tray.get(&id).map(|q| tray.state(q)));
-        let taken = matches!(did, YES | NO) && matches!(stands(), Some(State::Yes | State::No));
-        self.said = match (&done, taken) {
-            (Err(why), _) => Some(why.clone()),
-            (Ok(()), true) => {
-                Some(if did == YES { "You said yes." } else { "You said no. It is not asked again." }.into())
-            }
-            _ => None,
-        };
-        self.last = taken.then_some((deck, id));
-        if taken || did == LATER {
+        let stands = super::of(app, &deck).ok().and_then(|tray| tray.get(&id).map(|q| tray.state(q)));
+        let taken = matches!(did, YES | NO) && matches!(stands, Some(State::Yes | State::No));
+        self.put_off = did == LATER && done.is_ok();
+        // Its words go with it. A yes that was taken and could not be carried out is an answer all the same: only one that was not keeps them.
+        if taken || self.put_off {
             self.why = String::new();
         }
+        self.said = done.err();
         Some(())
     }
 
@@ -290,12 +344,7 @@ impl Dialog for Ask {
     fn body(&self, kit: &Kit, app: &App, _: i32) -> Option<Node> {
         let mut parts = Vec::new();
         if let Some(said) = &self.said {
-            let mut row = vec![kit.words(said, false, false)];
-            // The way back stands where the answer was given, for the slip of a finger.
-            if let Some((deck, id)) = self.last.as_ref().filter(|_| !self.answered) {
-                row.push(does(kit, "Take it back", format!("{BACK}{id}//{deck}")));
-            }
-            parts.push(Node::flow(0, Along::Start, 0, row));
+            parts.push(kit.words(said, false, false));
         }
         let unread = app.held::<Trays>().map_or(0, |trays| trays.unread);
         if unread > 0 {
@@ -318,12 +367,14 @@ impl Dialog for Ask {
         if trays(app).iter().any(|of| !super::answered(&of.tray).is_empty()) {
             row.push(does(kit, "Your answers", ANSWERED.into()));
         }
-        // Neither is the one to press: the app leans neither way.
-        if let Some((of, q)) = waiting(app).first() {
+        // Neither is the one to press: the app leans neither way. They stand where they stood once it is answered, and answer nothing then.
+        if let Some((of, q, waits)) = self.on_show(app) {
             let at = at(of, q);
-            row.push(does(kit, "Later", format!("{LATER}{at}")));
-            row.push(does(kit, "No", format!("{NO}{at}")));
-            row.push(does(kit, "Yes", format!("{YES}{at}")));
+            let why = (!waits).then_some("You have read no other yet.");
+            row.extend([("Later", LATER), ("No", NO), ("Yes", YES)].map(|(words, does)| {
+                let press = Press::new(format!("{does}{at}")).unless(!waits, why);
+                kit.action(words, ActionStyle { disabled: !waits, ..ActionStyle::default() }).pressing(press)
+            }));
         }
         row
     }
@@ -335,7 +386,9 @@ impl Dialog for Ask {
         match name {
             CLOSE => return After::Closes,
             WHY => self.writing = Some(Writing::new(WHY, &self.why, false)),
-            ANSWERED | WAITING => (self.answered, self.said, self.last) = (name == ANSWERED, None, None),
+            ANSWERED | WAITING | NEXT => {
+                *self = Ask { answered: name == ANSWERED, ..Ask::default() };
+            }
             _ => {
                 let _ = self.does(app, name);
             }

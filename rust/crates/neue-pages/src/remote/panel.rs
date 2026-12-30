@@ -16,7 +16,7 @@ use neue_core::ai::crew::schedules;
 use neue_core::ai::feedback;
 use neue_core::ai::questions::asking::ANSWER;
 use neue_core::ai::questions::telling;
-use neue_core::ai::remote::remote_feed::{Crew, Profile, Question, RemoteFeed, Sched};
+use neue_core::ai::remote::remote_feed::{Ask, Crew, Profile, Question, RemoteFeed, Sched};
 use neue_core::ai::remote::remote_messages::{
     self as messages, Answer, Decide, Feedback, RemoteMessage, Review, Schedule, Start, Stop,
 };
@@ -84,8 +84,12 @@ pub(crate) struct YourDesk {
     inside_only: bool,
     /// The person's words with their next yes or no.
     why: String,
-    /// How many of the tray's questions they passed by for now.
-    passed: usize,
+    /// The tray's question on show, by its deck and id, once one was drawn: it stays until the person asks for the next, whatever comes meanwhile.
+    asked: RefCell<Option<(String, String)>>,
+    /// What they said to it, once it was sent.
+    told: Option<bool>,
+    /// What they have sent an answer to, each by its print: their desk may show it for a while yet.
+    sent: Vec<String>,
     writing: Option<Writing>,
     swarm: Swarm,
 }
@@ -113,7 +117,9 @@ pub fn open(app: &mut App) {
         brief: String::new(),
         inside_only: false,
         why: String::new(),
-        passed: 0,
+        asked: RefCell::default(),
+        told: None,
+        sent: Vec::new(),
         writing: None,
         swarm: Swarm::default(),
     };
@@ -409,6 +415,11 @@ impl Pen<'_> {
     }
 }
 
+/// Which question it is, whatever has come to it.
+fn key(a: &Ask) -> (String, String) {
+    (a.deck.clone(), a.question.as_ref().map_or(&a.title, |q| &q.id).clone())
+}
+
 fn questions(pen: &Pen<'_>, feed: &RemoteFeed) -> Option<Node> {
     let item = |q: &Question| {
         let at = messages::print_question(q);
@@ -539,17 +550,34 @@ fn schedules_part(pen: &Pen<'_>, feed: &RemoteFeed) -> Option<Node> {
 }
 
 impl YourDesk {
+    /// The tray's questions that wait for the person: not those that a letter of theirs is on its way to.
+    fn asked<'a>(&self, feed: &'a RemoteFeed) -> Vec<&'a Ask> {
+        let sent = |a: &Ask| telling::print_ask(a).is_some_and(|print| self.sent.contains(&print));
+        feed.asks.iter().filter(|a| !sent(a)).collect()
+    }
+
     /// The tray, one question at a time: the run goes on meanwhile, so nothing here is in a hurry.
     fn asks_part(&self, pen: &Pen<'_>, name: &str, feed: &RemoteFeed) -> Option<Node> {
-        let all = &feed.asks;
-        let at = self.passed.checked_rem(all.len())?;
-        let a = all.get(at)?;
-        let of = if all.len() == 1 { String::new() } else { format!(" \u{b7} {} of {}", at + 1, all.len()) };
-        let mut parts = vec![pen.quiet(&format!("{}{of}", a.deck_name))];
-        let mut does = Vec::new();
-        if all.len() > 1 {
-            does.push(pen.does(NEXT, "Another"));
+        let (all, on) = (self.asked(feed), self.asked.borrow().clone());
+        let shown = |mut parts: Vec<Node>, does: Vec<Node>| {
+            parts.push(pen.line(does));
+            Some(pen.labelled(dialog::TITLE, vec![pen.item(parts)]))
+        };
+        let next = |words: &str| (!all.is_empty()).then(|| pen.does(NEXT, words));
+        if let Some(yes) = self.told {
+            let said = if yes { "You said yes." } else { "You said no." };
+            let then = pen.quiet("What came of it is said at the top.");
+            return shown(vec![pen.words(said), then], next("Next").into_iter().collect());
         }
+        let at = on.as_ref().map_or(Some(0), |on| all.iter().position(|a| key(a) == *on));
+        let Some(at) = at else {
+            return shown(vec![pen.words(dialog::GONE)], next("Next").into_iter().collect());
+        };
+        let a = *all.get(at)?;
+        *self.asked.borrow_mut() = Some(key(a));
+        let mut does: Vec<Node> = (all.len() > 1).then(|| pen.does(NEXT, "Another")).into_iter().collect();
+        let place = if all.len() == 1 { String::new() } else { format!(" \u{b7} {} of {}", at + 1, all.len()) };
+        let mut parts = vec![pen.quiet(&format!("{}{place}", a.deck_name))];
         // Worked out here from what is shown: never the desk's word for it.
         if let Some(print) = telling::print_ask(a).filter(|_| !a.too_long) {
             let gap = pen.kit.px((tokens().grid.unit * 2) as f32);
@@ -563,8 +591,22 @@ impl YourDesk {
             parts.push(pen.medium(&a.title));
             parts.push(pen.quiet(TOO_LONG));
         }
-        parts.push(pen.line(does));
-        Some(pen.labelled(dialog::TITLE, vec![pen.item(parts)]))
+        shown(parts, does)
+    }
+
+    /// The question after the one on show, or the first where that is not there any more.
+    fn next_asked(&mut self) {
+        // With a line to the desk what it shows is so now: one that was not taken after all, its owner's prompt closed for one, waits again.
+        if self.live.connected && !self.busy() {
+            self.sent.clear();
+        }
+        let next = self.shown().and_then(|feed| {
+            let all = self.asked(feed);
+            let on = self.asked.borrow().clone()?;
+            let at = all.iter().position(|a| key(a) == on).map_or(0, |at| at + 1);
+            all.get(at.checked_rem(all.len())?).map(|a| key(a))
+        });
+        (self.asked, self.told, self.why) = (RefCell::new(next), None, String::new());
     }
 
     fn start_part(&self, pen: &Pen<'_>, feed: &RemoteFeed) -> Option<Node> {
@@ -698,7 +740,7 @@ impl Dialog for YourDesk {
             BRIEF => self.writing = Some(Writing::new(BRIEF, &self.brief, false)),
             MINUTES => self.writing = Some(Writing::new(MINUTES, &self.minutes(), false)),
             WHY => self.writing = Some(Writing::new(WHY, &self.why, false)),
-            NEXT => (self.passed, self.why) = (self.passed + 1, String::new()),
+            NEXT => self.next_asked(),
             INSIDE => self.inside_only = !self.inside_only,
             START => self.start(),
             _ => {
@@ -711,12 +753,14 @@ impl Dialog for YourDesk {
                         self.send(asks);
                     }
                 } else if let Some(asks) = self.asks(name) {
-                    let answers = matches!(asks.0, RemoteMessage::Decide(_)) && !self.busy();
-                    self.send(asks);
-                    // Its words went with it, and are none of the next one's.
-                    if answers {
-                        self.why = String::new();
+                    if let RemoteMessage::Decide(m) = &asks.0
+                        && !self.busy()
+                    {
+                        // Its words go with it, and are none of the next one's.
+                        (self.told, self.why) = (Some(m.yes), String::new());
+                        self.sent.push(m.print.clone());
                     }
+                    self.send(asks);
                 }
             }
         }
