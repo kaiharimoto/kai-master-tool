@@ -224,7 +224,8 @@ fn points(there: &[Point], more: &[Point], now: i64) -> (Vec<Point>, bool) {
 const TURNS: [&str; 10] = ["not", "no", "never", "nobody", "nothing", "none", "without", "t", "cannot", "neither"];
 
 /// One is the other with words put to it, and says no opposite by them.
-fn within(a: &str, b: &str) -> bool {
+#[must_use]
+pub fn within(a: &str, b: &str) -> bool {
     let (words_a, words_b) = (tray::words(a), tray::words(b));
     let more =
         |of: &[String], than: &[String]| of.iter().filter(|w| !than.contains(w)).cloned().collect::<Vec<String>>();

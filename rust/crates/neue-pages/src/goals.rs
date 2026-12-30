@@ -125,6 +125,28 @@ pub fn changed_at_the_desk(
     let here = set_here(app)?;
     let own = next.goals.iter().filter(|(id, g)| g.by == CLAUDE && g.state == OPEN && was.goals.get(*id) != Some(g));
     let set = own.fold(here.clone(), |here, (id, g)| here.with(deck, id, &g.words));
+    let measured = |id: &String| next.goals.get(id).map(|g| g.measured) != was.goals.get(id).map(|g| g.measured);
+    let mut runs = runs_on(app, deck);
+    let facts = if runs.iter().any(|(_, run)| measured(&run.goal)) {
+        let look = look_here(app, deck);
+        look.ok_or("What is proven of the deck cannot be read just now, so nothing was kept. Try again in a moment.")?
+            .facts
+    } else {
+        Vec::new()
+    };
+    // Before the book: a run then counts less than it might, and never what was there.
+    for (path, run) in &mut runs {
+        let before = run.clone();
+        if let Some(g) = next.goals.get(&run.first).filter(|g| g.by == CLAUDE && was.goals.get(&run.first) != Some(g)) {
+            run.asked.clone_from(&g.words);
+        }
+        if measured(&run.goal) {
+            *run = run.from_here(&facts);
+        }
+        if *run != before {
+            files::write(app, path, &manager::write(run))?;
+        }
+    }
     if set != here {
         // First: one said to be set here that is in no book sets nothing going.
         files::write(app, asked::PATH, &asked::write(&set))?;
@@ -147,10 +169,20 @@ pub(crate) fn deck_gone(app: &App, deck: &str) {
 /// begun; no sync brings either.
 fn asked(app: &App, deck: &str) -> BTreeMap<String, String> {
     let set = set_here(app).unwrap_or_default().of(deck);
-    let Some(root) = &app.folder else { return set };
+    let runs = runs_on(app, deck).into_iter().filter(|(_, run)| !run.first.is_empty());
+    runs.map(|(_, run)| (run.first, run.asked)).chain(set).collect()
+}
+
+/// The swarms of this device that are about `deck`, each with where it keeps so.
+fn runs_on(app: &App, deck: &str) -> Vec<(String, GoalRun)> {
+    let Some(root) = &app.folder else { return Vec::new() };
     let runs = root.list(&format!("{}/{}", files::FOLDER, crew_log::FOLDER)).unwrap_or_default();
-    let runs = runs.iter().filter_map(|run| manager::read(&files::read(app, &manager::path(run))?));
-    runs.filter(|run| run.deck == deck && !run.first.is_empty()).map(|run| (run.first, run.asked)).chain(set).collect()
+    let runs = runs.iter().filter_map(|run| {
+        let path = manager::path(run);
+        let run = manager::read(&files::read(app, &path)?)?;
+        Some((path, run))
+    });
+    runs.filter(|(_, run)| run.deck == deck).collect()
 }
 
 /// A run on `deck` begun with what `by` asked for as its goal `id`; none where its goals or what is proven of it cannot be read, and the run

@@ -712,3 +712,11 @@ fn a_night_that_asks_the_same_a_hundred_times_asks_once() {
     let events: Vec<&Event> = tray.all().flat_map(|q| &q.events).collect();
     assert_eq!(events.len(), 1);
 }
+
+/// Claude's seat at the goals goes by the same: a word put to what the person refused is no other matter, and one that turns it round is.
+#[test]
+fn a_word_more_is_the_same_matter_and_a_not_is_another() {
+    let within = |more: &str| asking::within(CLAIM, more);
+    assert!(within(&format!("Today {CLAIM}")) && within(CLAIM));
+    assert!(!within("The Lantern line is worth playing into Made-up Dragon.") && !within("Another matter altogether"));
+}
