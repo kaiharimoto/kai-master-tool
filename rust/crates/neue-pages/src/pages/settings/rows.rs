@@ -497,10 +497,11 @@ impl Sheet<'_> {
             let pinned = usize::from(self.app.settings().rail_pinned);
             let ways = self.choice(INDEX, &["Auto-hide", "Pinned"], Some(pinned));
             let help = format!(
-                "Folded away until the pointer reaches the window's left edge, or always out. {} to {} reach the pages \
-                 either way.",
+                "Folded away until the pointer reaches the window's left edge, or always out. {} to {}, and {} \
+                 for the Mapper, reach the pages either way.",
                 chord(DeskAction::GoBuilder),
-                chord(DeskAction::GoDuel)
+                chord(DeskAction::GoShootout),
+                chord(DeskAction::GoMapper)
             );
             self.row("Index", &help, None, ways);
         }

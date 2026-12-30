@@ -1174,3 +1174,19 @@ fn material_s_motion_is_a_switch_of_its_own_and_no_other_look_s() {
         assert_eq!(chosen(&mut window, name), expected);
     }
 }
+
+/// Every key that reaches a page is told of, and a full stop is the sign on the key: it said seven of the ten pages, and
+/// "Ctrl Shift PERIOD" (LATER 66). A Mac's signs are the other way of saying the same.
+#[cfg(not(target_os = "macos"))]
+#[test]
+fn the_keys_named_are_all_there_are_and_as_the_keyboard_has_them() {
+    let mut window = desk();
+    turn(&mut window, SettingsTopic::Navigation);
+    assert!(
+        window.mentions("Ctrl 1 to Ctrl 9, and Ctrl Shift M for the Mapper, reach the pages either way."),
+        "{:?}",
+        window.said()
+    );
+    turn(&mut window, SettingsTopic::Teaching);
+    assert!(window.mentions("Ctrl Shift .") && !window.mentions("PERIOD"), "{:?}", window.said());
+}

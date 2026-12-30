@@ -1534,8 +1534,8 @@ fn mac_key_name(key: &str) -> String {
     }
 }
 
-/// `keyName`: a key as the help writes it. A key with no name of its own is written in capitals, `period` (Kotlin
-/// names it nowhere) as `PERIOD`.
+/// `keyName`: a key as the help writes it. A key with no name of its own is written in capitals. Kotlin names
+/// `period` nowhere and wrote `PERIOD`; it is written as the other signs are (LATER 66).
 ///
 /// Kotlin's capitals are `uppercase()`, the full mapping with no locale, as Rust's [`str::to_uppercase`] is: the two
 /// can differ only on characters whose case Unicode set after the JDK's version 15.0. A key's name is ASCII, and
@@ -1545,6 +1545,7 @@ fn key_name(key: &str) -> String {
         "escape" => "Esc",
         "slash" => "/",
         "comma" => ",",
+        "period" => ".",
         "equals" => "=",
         "minus" => "-",
         "up" => "\u{2191}",

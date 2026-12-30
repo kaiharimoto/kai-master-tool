@@ -265,5 +265,11 @@ Each is a commit with a test that fell without it. What a person sees now, and t
   judged a line lower there.
 - **66**, the first: the app's own `NeueMasterTool`, chosen for sync in place of the folder it lies in, is met as the set it is, on the desk and by Android's picker, and no second one is made in it. A
   device that has such a second set by now goes on with it. **Left out**: a WebDAV address that ends in it.
+- **66**, the small ones of the nine that need no redesign. An answer changed in Shootout from a loss to anything else lets *Bricked* go, and from a win *They bricked*, with their counts; the other reasons
+  may be so of either and stay, and so does one marked against the answer from the first. A situation with no hands shows no number, and "No hands dealt here yet." The end of a duel says whose
+  it was: "Logged to Prep: a loss for Tin Harbour against Paper Comet". And the words: "Imported 1 card.", "Ctrl Shift .", and all ten pages' keys. The studio's pictures `navigation` and `ai-teaching`
+  are Kotlin's, with the old words: all round those words is judged. The kept answers of the lane `desk-shortcuts` name the full stop.
+  **Left out, and why**: the other seat's dice and the winner's buttons that wait for Tab, changing a wrong Shootout answer from where it is seen, the estimates that move early and by leaving, and
+  the rest of the nine need a design. "kai" as the host's name is a stored setting's default and row 65's own.
 
 Not tried on a real phone, tablet or Windows. No row of `BUGS.md` or `LATER.md` is touched: they are the lead's to close as the pieces are taken.

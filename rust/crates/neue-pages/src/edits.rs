@@ -200,7 +200,7 @@ impl BuilderState {
         self.extended = extended;
         self.owes = Vec::new();
         self.apply_groups(groups);
-        self.say_undo(format!("Imported {} cards.", self.deck.total_cards()));
+        self.say_undo(crate::imports::imported(self.deck.total_cards(), ""));
     }
 
     /// The deck there is the one called `id` from now on.
