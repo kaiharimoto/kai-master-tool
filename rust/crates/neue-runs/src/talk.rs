@@ -27,6 +27,7 @@ use neue_core::ai::chat::{AiSession, ChatTurn, MODE_DUEL, Part, Role};
 use neue_core::ai::chessy::chessy_voice;
 use neue_core::ai::claude_tools;
 use neue_core::ai::crew::schedules;
+use neue_core::ai::goal_tools;
 use neue_core::ai::memory::ai_memory::{self, MemoryKind};
 use neue_core::ai::memory::memory_budget::{self, Focus};
 use neue_core::ai::memory::persona;
@@ -225,7 +226,12 @@ impl Run for Desktop {
     }
 
     fn begin(&mut self, begin: Begin) -> Result<(), String> {
-        let Begin { mut session, connection, prefs, device, strength, names, work, tools, calls, inbox, waker } = begin;
+        let Begin { mut session, connection, prefs, device, strength, names, work, mut tools, calls, inbox, waker } =
+            begin;
+        // A deck's goals are spoken of by the run that works on them alone.
+        if self.runs.as_ref().is_some_and(|runs| runs.crews().works_on_goals(&session.id)) {
+            tools.extend(goal_tools::all());
+        }
         let stop = Stop::new();
         let cli = runs_as_cli(&connection);
         let line = claude_line(&session, &work, &tools);
