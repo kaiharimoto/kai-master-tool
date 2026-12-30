@@ -134,7 +134,7 @@ fn notes_too_long_to_be_told_whole_are_not_written_over() {
             }
             app.held::<Webs>().expect("the webs").library().by_id(Some(&web)).expect("it").notes.clone()
         };
-        let mut ask = |w: &mut Window, notes: &str| {
+        let ask = |w: &mut Window, notes: &str| {
             let (tool, input) = written(tool, id, notes);
             asked(w, &tool, &input)
         };
