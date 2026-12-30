@@ -14,6 +14,10 @@ use neue_pages::library::{self, Library};
 use neue_pages::shell::PageId;
 use neue_profile::DataRoot;
 use neue_store::{Database, decks, prefs};
+use quick::quick;
+
+#[path = "../../neue-sound/tests/common/quick.rs"]
+mod quick;
 
 const LONG: Duration = Duration::from_secs(20);
 /// No frame of a window takes this long, on whatever machine: a disk is what does.
@@ -557,12 +561,13 @@ impl Desk {
         all.into_iter().map(|d| d.entry.name).collect()
     }
 
-    fn duplicates(&mut self) {
+    /// A deck copied, and one turn of the window's loop: how long that held the window.
+    fn duplicates(&mut self) -> Duration {
         let began = Instant::now();
         library::duplicates(&mut self.host.app, "other");
         self.host.invalidate();
         self.turn();
-        assert!(began.elapsed() < FRAME, "{:?}", began.elapsed());
+        began.elapsed()
     }
 
     fn kept(&self) -> Vec<String> {
@@ -575,25 +580,28 @@ impl Desk {
 #[test]
 fn a_duplicate_stands_at_once_and_is_said_when_it_is_kept() {
     for closes in [false, true] {
-        let mut desk = Desk::new();
-        desk.on_decks();
-        let asleep = desk.falls_asleep();
-        desk.duplicates();
-        desk.turns(Duration::from_millis(200));
-        assert_eq!(desk.listed().iter().filter(|name| *name == "Other copy").count(), 1);
-        assert!(!desk.says("Duplicated"), "not yet");
-        if closes {
-            let wakes = asleep.wakes_in(Duration::from_millis(200));
-            desk.host.closing();
-            wakes.join().expect("over");
-        } else {
-            drop(asleep);
-            desk.until("it is made", |host| !library::copies_wait(&host.app));
-            assert!(desk.says("Duplicated \u{201c}Other\u{201d}"));
-            assert_eq!(desk.listed().len(), 3, "{:?}", desk.listed());
-        }
-        assert_eq!(desk.host.last.words(), "");
-        assert_eq!(desk.kept().iter().filter(|name| *name == "Other copy").count(), 1);
+        quick(FRAME, || {
+            let mut desk = Desk::new();
+            desk.on_decks();
+            let asleep = desk.falls_asleep();
+            let took = desk.duplicates();
+            desk.turns(Duration::from_millis(200));
+            assert_eq!(desk.listed().iter().filter(|name| *name == "Other copy").count(), 1);
+            assert!(!desk.says("Duplicated"), "not yet");
+            if closes {
+                let wakes = asleep.wakes_in(Duration::from_millis(200));
+                desk.host.closing();
+                wakes.join().expect("over");
+            } else {
+                drop(asleep);
+                desk.until("it is made", |host| !library::copies_wait(&host.app));
+                assert!(desk.says("Duplicated \u{201c}Other\u{201d}"));
+                assert_eq!(desk.listed().len(), 3, "{:?}", desk.listed());
+            }
+            assert_eq!(desk.host.last.words(), "");
+            assert_eq!(desk.kept().iter().filter(|name| *name == "Other copy").count(), 1);
+            took
+        });
     }
 }
 
@@ -601,43 +609,49 @@ fn a_duplicate_stands_at_once_and_is_said_when_it_is_kept() {
 #[test]
 fn a_duplicate_that_was_refused_goes_again_and_says_why() {
     for file in [true, false] {
-        let mut desk = Desk::new();
-        desk.on_decks();
-        desk.host.app.library.as_deref().expect("one").busy_timeout(Duration::from_millis(300)).expect("set");
-        let asleep = if file {
-            let versions = desk.root.file_path("deckversions").expect("its path");
-            let _ = std::fs::remove_dir_all(&versions);
-            std::fs::write(&versions, "in the way").expect("written");
-            None
-        } else {
-            Some(desk.falls_asleep())
-        };
-        desk.duplicates();
-        desk.until("it is heard of", |host| !library::copies_wait(&host.app));
-        assert!(desk.says("The deck was not duplicated: "), "file: {file}");
-        drop(asleep);
-        desk.settles();
-        assert_eq!((desk.listed().len(), desk.kept().len()), (2, 2), "file: {file}");
+        quick(FRAME, || {
+            let mut desk = Desk::new();
+            desk.on_decks();
+            desk.host.app.library.as_deref().expect("one").busy_timeout(Duration::from_millis(300)).expect("set");
+            let asleep = if file {
+                let versions = desk.root.file_path("deckversions").expect("its path");
+                let _ = std::fs::remove_dir_all(&versions);
+                std::fs::write(&versions, "in the way").expect("written");
+                None
+            } else {
+                Some(desk.falls_asleep())
+            };
+            let took = desk.duplicates();
+            desk.until("it is heard of", |host| !library::copies_wait(&host.app));
+            assert!(desk.says("The deck was not duplicated: "), "file: {file}");
+            drop(asleep);
+            desk.settles();
+            assert_eq!((desk.listed().len(), desk.kept().len()), (2, 2), "file: {file}");
+            took
+        });
     }
 }
 
 /// Deleted before it is heard of: it stays gone, and nobody is told that it was made.
 #[test]
 fn a_duplicate_deleted_at_once_is_gone() {
-    let mut desk = Desk::new();
-    desk.on_decks();
-    let asleep = desk.falls_asleep();
-    desk.duplicates();
-    let decks = desk.host.app.held::<Library>().and_then(|l| l.decks()).expect("the decks");
-    let copy = decks.iter().find(|d| d.entry.name == "Other copy").expect("the copy").entry.id.clone();
-    let wakes = asleep.wakes_in(Duration::from_millis(100));
-    library::delete(&mut desk.host.app, &copy).expect("deleted");
-    library::reread(&mut desk.host.app);
-    wakes.join().expect("over");
-    desk.settles();
-    assert_eq!((desk.listed().len(), desk.kept().len()), (2, 2));
-    assert!(!desk.says("Duplicated"));
-    assert!(library::versions(&desk.root, &copy).is_empty());
+    quick(FRAME, || {
+        let mut desk = Desk::new();
+        desk.on_decks();
+        let asleep = desk.falls_asleep();
+        let took = desk.duplicates();
+        let decks = desk.host.app.held::<Library>().and_then(|l| l.decks()).expect("the decks");
+        let copy = decks.iter().find(|d| d.entry.name == "Other copy").expect("the copy").entry.id.clone();
+        let wakes = asleep.wakes_in(Duration::from_millis(100));
+        library::delete(&mut desk.host.app, &copy).expect("deleted");
+        library::reread(&mut desk.host.app);
+        wakes.join().expect("over");
+        desk.settles();
+        assert_eq!((desk.listed().len(), desk.kept().len()), (2, 2));
+        assert!(!desk.says("Duplicated"));
+        assert!(library::versions(&desk.root, &copy).is_empty());
+        took
+    });
 }
 
 /// A deck of many versions on a slow drive: the next is made of them all, and neither the deck nor the settings wait for that.
