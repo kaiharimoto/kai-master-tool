@@ -4,14 +4,14 @@
 //! shown again.
 
 use neue_core::ai::questions::telling;
-use neue_core::ai::questions::tray::{Owed, Point, Question, State};
+use neue_core::ai::questions::tray::{self, Point, Question, State, Tray};
 use neue_core::kotlin;
 use neue_kit::kit::{ActionStyle, Kit};
 use neue_kit::layout::{Along, Bias, Modifier, Node};
 use neue_kit::press::Press;
 use neue_kit::tokens::tokens;
 
-use super::{Hand, Of, Trays};
+use super::{Hand, Left, Of, Trays};
 use crate::desk::Input;
 use crate::parts::{self, Writing, Wrote};
 use crate::shell::{After, App, Dialog, Field};
@@ -121,22 +121,66 @@ fn points(kit: &Kit, all: &[Point], none: &str) -> Vec<Node> {
 }
 
 /// Everything the person decides by.
-fn question(kit: &Kit, app: &App, q: &Question) -> Vec<Node> {
-    let name = app.assistant();
+fn question(kit: &Kit, app: &App, of: &Of, q: &Question) -> Vec<Node> {
+    let (name, tray) = (app.assistant(), &of.tray);
     let mut parts = vec![kit.words(&q.claim, true, false)];
+    if let Some(yes) = q.lapsed() {
+        let new: Vec<Node> = q.since(yes).iter().map(|p| kit.words(&p.text, false, false)).collect();
+        let said = "You said yes to it before it stood like this, so it is asked once more.";
+        let said = kit.words(said, false, false);
+        parts.push(said);
+        if !new.is_empty() {
+            parts.push(part(kit, "New since then", new));
+        }
+    }
+    // It waits, and what an earlier yes did stands somewhere all the same.
+    if let Some(e) = q.became().filter(|e| e.kind != tray::UNDONE) {
+        let said = if e.kind == tray::DONE {
+            format!("It was done on {} for an earlier yes, and stands there.", e.on)
+        } else {
+            format!("On {} it could not be done or undone: {}", e.on, e.words)
+        };
+        parts.push(kit.words(&said, false, false));
+        parts.extend(left(kit, app, of, q));
+    }
     parts.push(part(kit, &format!("Why {name} thinks so"), vec![kit.words(&q.why, false, false)]));
     parts.push(part(kit, "For", points(kit, &q.pro, "Nothing was given for it.")));
     parts.push(part(kit, "Against", points(kit, &q.con, "Nothing was given against it.")));
     parts.push(part(kit, "A yes changes", vec![kit.words(&q.changes, false, false)]));
+    // What the person said to the like of it, before Ai's word on how this is another.
+    let earlier: Vec<Node> =
+        q.like.iter().filter_map(|id| tray.get(id)).map(|o| kit.words(&earlier(tray, o), false, false)).collect();
+    if !earlier.is_empty() {
+        parts.push(part(kit, "Like it, asked before", earlier));
+    }
     if !kotlin::is_blank(&q.unlike) {
-        let label = "Like one that was asked before, and another because";
-        parts.push(part(kit, label, vec![kit.words(&q.unlike, false, false)]));
+        parts.push(part(kit, &format!("How this is another, says {name}"), vec![kit.words(&q.unlike, false, false)]));
     }
     if !q.outside.is_empty() {
         let from = format!("Asked after reading outside the app: {}.", q.outside.join("; "));
         parts.push(kit.words(&from, false, true));
     }
     parts
+}
+
+/// What this device still has to do or undo about `q`, to press.
+fn left(kit: &Kit, app: &App, of: &Of, q: &Question) -> Option<Node> {
+    let left = super::left(&app.held::<Trays>()?.doing, &of.tray, &of.deck, q)?;
+    let words = if left == Left::ToDo { "Do it now" } else { "Undo it now" };
+    Some(does(kit, words, format!("{DO}{}", at(of, q))))
+}
+
+/// An earlier question with what the person said to it.
+fn earlier(tray: &Tray, q: &Question) -> String {
+    let word = match tray.state(q) {
+        State::Yes => "you said yes",
+        State::No => "you said no",
+        State::Open => "it waits too",
+        State::Dropped => "it needed no answer",
+    };
+    let why = tray.answer(q).map(|a| a.words.as_str()).filter(|w| !kotlin::is_blank(w));
+    let why = why.map(|why| format!(": \u{201c}{why}\u{201d}")).unwrap_or_default();
+    format!("{} \u{2014} {word}{why}", q.claim)
 }
 
 impl Ask {
@@ -147,7 +191,7 @@ impl Ask {
         };
         let place = if all.len() == 1 { String::new() } else { format!(" \u{b7} 1 of {}", all.len()) };
         let mut parts = vec![kit.words(&format!("{}{place}", of.name), false, true)];
-        parts.extend(question(kit, app, q));
+        parts.extend(question(kit, app, of, q));
         let (said, caret) = parts::written(self.writing.as_ref(), WHY, &self.why);
         let field =
             kit.field_typed(said, Some("Your reason, if you want to give one"), "In your own words", caret, None);
@@ -163,10 +207,10 @@ impl Ask {
             YES | NO => super::answer(app, (&deck, &id, &print), did == YES, &self.why, &hand),
             LATER => super::later(app, &deck, &id, &hand),
             BACK => super::take_back(app, &deck, &id, &hand),
-            _ => super::settle(app, &deck, &id),
+            _ => super::carry(app, &deck, &id),
         };
         // A yes that was taken and could not be carried out is an answer all the same: only one that was not keeps its words.
-        let stands = || super::of(app, &deck).ok().and_then(|tray| tray.get(&id).map(Question::state));
+        let stands = || super::of(app, &deck).ok().and_then(|tray| tray.get(&id).map(|q| tray.state(q)));
         let taken = matches!(did, YES | NO) && matches!(stands(), Some(State::Yes | State::No));
         self.said = match (&done, taken) {
             (Err(why), _) => Some(why.clone()),
@@ -203,28 +247,35 @@ fn answers(kit: &Kit, app: &App) -> Vec<Node> {
         return vec![kit.words("You have answered none yet.", false, false)];
     }
     let more = all.len().saturating_sub(MOST);
-    let mut items: Vec<Node> = all.iter().take(MOST).map(|(of, q)| answered(kit, of, q)).collect();
+    let mut items: Vec<Node> = all.iter().take(MOST).map(|(of, q)| answered(kit, app, of, q)).collect();
     if more > 0 {
         items.push(kit.words(&format!("{more} older."), false, true));
     }
     items
 }
 
-/// An answered one: the claim, the person's word on it, and the way back.
-fn answered(kit: &Kit, of: &Of, q: &Question) -> Node {
+/// An answered one: the claim, the person's word on it, what came of it on whatever device, and the way back.
+fn answered(kit: &Kit, app: &App, of: &Of, q: &Question) -> Node {
     let word = if q.state() == State::Yes { "Yes" } else { "No" };
     let why = q.answer().map(|a| a.words.as_str()).filter(|w| !kotlin::is_blank(w));
     let mut lines = vec![
         kit.words(&q.claim, true, false),
         kit.words(&why.map_or_else(|| word.to_string(), |why| format!("{word}: {why}")), false, false),
     ];
-    let failed = q.events.last().filter(|e| e.kind == neue_core::ai::questions::tray::FAILED);
-    lines.extend(failed.map(|e| kit.words(&format!("Not done: {}", e.words), false, false)));
-    lines.push(kit.words(&of.name, false, true));
-    let mut row = vec![does(kit, "Take it back", format!("{BACK}{}", at(of, q)))];
-    if super::owes(q) == Some(Owed::Do) {
-        row.push(does(kit, "Do it now", format!("{DO}{}", at(of, q))));
+    let mut quiet = vec![of.name.clone()];
+    if of.tray.state(q) != q.state() {
+        lines.push(kit.words("You said no to the same change in other words, and the no stands.", false, false));
     }
+    if let Some(e) = q.became() {
+        match e.kind.as_str() {
+            tray::DONE => quiet.push(format!("Done on {}", e.on)),
+            tray::UNDONE => quiet.push(format!("Undone on {}", e.on)),
+            _ => lines.push(kit.words(&format!("Not done on {}: {}", e.on, e.words), false, false)),
+        }
+    }
+    lines.push(kit.words(&quiet.join(" \u{b7} "), false, true));
+    let mut row = vec![does(kit, "Take it back", format!("{BACK}{}", at(of, q)))];
+    row.extend(left(kit, app, of, q));
     lines.push(Node::flow(0, Along::Start, 0, row).outside(vec![kit.flush_start()]));
     Node::column(0, Bias::START, lines).with(Modifier::FillMaxWidth)
 }
