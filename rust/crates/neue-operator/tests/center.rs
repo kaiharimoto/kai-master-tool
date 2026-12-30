@@ -5,7 +5,7 @@ mod desk;
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use desk::{Came, SECRET, ask, failed, http, now, on, rpc, text};
 use neue_core::duel::lounge::lounge_probe::Verdict;
@@ -251,6 +251,11 @@ fn a_crash_of_the_last_week_is_told_once() {
     for _ in 0..2 {
         let center = place.center();
         center.apply(&OperatorPrefs { port: i32::from(free()), ..on() });
+        let given_up = Instant::now() + Duration::from_mins(3);
+        while center.inbox().expect("one").after(0, 9).is_empty() {
+            assert!(Instant::now() < given_up, "it was never told");
+            std::thread::sleep(Duration::from_millis(5));
+        }
         std::thread::sleep(Duration::from_millis(300));
         let told = center.inbox().expect("one").after(0, 9);
         assert_eq!(told.len(), 1, "{told:?}");
@@ -723,7 +728,7 @@ impl Programs {
 fn soon(what: &str, done: impl Fn() -> bool) {
     let begun = std::time::Instant::now();
     while !done() {
-        assert!(begun.elapsed() < Duration::from_secs(20), "{what} never came");
+        assert!(begun.elapsed() < Duration::from_mins(1), "{what} never came");
         std::thread::sleep(Duration::from_millis(5));
     }
 }

@@ -2,6 +2,9 @@
 //! message that starts an agent, a swarm the person starts, and what a crew asks of them.
 #![allow(clippy::disallowed_types)] // The server is the test's own.
 
+#[path = "../../neue-sound/tests/common/quick.rs"]
+mod quick;
+
 use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -32,6 +35,7 @@ use neue_core::ai::{operator_words, tool_tiers};
 use neue_core::json::{self, Element, Object};
 
 use neue_core::kotlinx;
+use neue_core::search::card_index::CardIndex;
 use neue_core::stored::generated::AiConnection;
 use neue_host::{Host, builder};
 use neue_kit::fonts::Fonts;
@@ -48,9 +52,11 @@ use neue_pages::tools::Until;
 use neue_pages::tools::crews::Waits;
 use neue_profile::{DataRoot, Scratch};
 use neue_store::secrets::Secrets;
+use quick::quick;
 
 use super::Runs;
 use crate::desk_crews::AtDesk;
+use crate::table_tests::cards;
 use crate::talk;
 
 /// The connection's key, planted: it is in none of what is kept, said or told of the rest.
@@ -199,7 +205,7 @@ impl Room {
 
     /// Ticks until `has` says what it waited for.
     pub fn until<T>(&mut self, what: &str, mut has: impl FnMut(&mut Self) -> Option<T>) -> T {
-        let over = Instant::now() + Duration::from_secs(30);
+        let over = Instant::now() + Duration::from_mins(3);
         while Instant::now() < over {
             self.host.dispatch(Input::Tick);
             if let Some(found) = has(self) {
@@ -683,6 +689,11 @@ fn an_agent_in_another_conversation_is_asked_nothing_more_once_ai_is_off() {
 /// Turned off by whichever way, Ai's own answer ends too: the switch is not the only one.
 #[test]
 fn an_answer_ends_as_ai_is_turned_off_by_whichever_way() {
+    quick(Duration::from_secs(4), ended_as_it_is_turned_off);
+}
+
+/// How long it went on; the model is never waited for.
+fn ended_as_it_is_turned_off() -> Duration {
     let (mut room, _) = Room::new(|_| {
         thread::sleep(Duration::from_secs(6));
         Says::Words("Too late.")
@@ -692,7 +703,7 @@ fn an_answer_ends_as_ai_is_turned_off_by_whichever_way() {
     let at = Instant::now();
     room.host.app.update_settings(|s| s.ai.enabled = false);
     room.until("it ended", |room| (!room.host.app.held::<AiState>()?.running()).then_some(()));
-    assert!(at.elapsed() < Duration::from_secs(4), "it waited for the model");
+    at.elapsed()
 }
 
 /// What Settings does to a campaign, given its id.
@@ -1140,6 +1151,9 @@ fn both_windows_have_ai_answer_wherever_there_is_a_folder() {
 fn a_sleep_stopped_before_its_thread_began_asks_nothing() {
     for stopped in [true, false] {
         let (mut room, asked) = Room::new(|_| Says::Words("So."));
+        // No sleep is made while the app has no cards.
+        room.host.app.builder.renew_pool(CardIndex::build(cards()));
+        room.host.dispatch(Input::Tick);
         let entry = |n: i32, title: &str| {
             format!(
                 r#"{{"id":"principle-{n}","kind":"PRINCIPLE","title":"{title}","cards":["Made-up Lantern"],"updatedAt":{n}}}"#

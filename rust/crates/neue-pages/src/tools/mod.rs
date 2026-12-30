@@ -834,9 +834,9 @@ impl Host {
         any
     }
 
-    /// `stands`: whether any question of the conversation's own run stood as long as it may, and was taken for unanswered: a card for
-    /// no, and of a question that nobody was there. Its time begins as it is asked, also behind another's that stands as long as it
-    /// takes.
+    /// `stands`, `RootCall`, `lapsed`: whether any question of the conversation's own run stood as long as it may, and was
+    /// taken for unanswered: a card for no, and of a question that nobody was there. Its time begins as it is asked, also
+    /// behind another's that stands as long as it takes.
     fn lapses(&mut self, app: &mut App) -> bool {
         self.stands.retain(|(id, _)| self.asked.iter().any(|(ask, _)| ask == id));
         // An agent's asks its crew, a study's and Claude's stand, and one that no tool asks is its own caller's.
@@ -890,7 +890,8 @@ impl Host {
         self.on(app, run.judged, step, run.to, run.gone);
     }
 
-    /// The calls nobody waits for any more, let go of with what they asked.
+    /// The calls nobody waits for any more, let go of with what they asked (`noToCards`): a run that ends says no to its own
+    /// alone.
     fn withdraw(&mut self) -> bool {
         let gone = |r: &Running| r.gone.is();
         let (away, here): (Vec<_>, Vec<_>) = std::mem::take(&mut self.running).into_iter().partition(gone);

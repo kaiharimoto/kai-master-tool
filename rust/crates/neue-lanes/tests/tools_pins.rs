@@ -21,7 +21,7 @@ const PINS: &[(&str, &str, &str)] = &[
         "AiDeckTools.kt",
         "ff782da578afc4cab457ed9072948326a38dcf7f2cbc57a272afcf5c6fa68821",
     ),
-    ("tools::webs", "AiWebs.kt", "94e33426275b20402cf2ccc2ec71a128f338e85033f7c82d52afd7a00665a650"),
+    ("tools::webs", "AiWebs.kt", "43f67cf6280c6815f0cd258a9208545174a9b90c516609adb4c60731fe445363"),
     ("study::shelf", "course/ReplayShelf.kt", "87afa5d9270232eca9411e0c2dbc95661a611e3e29110ae5b58bc053602f3a89"),
     (
         "study (engine, run, watch, tools, mod), tools::courses",
@@ -68,7 +68,7 @@ const PINS: &[(&str, &str, &str)] = &[
     (
         "tools::memory, tools::guide",
         "AiMemoryTools.kt",
-        "07be712c87b474fcaaa0fa8ba227660acb4cb156c45e534af2fc6d337bf5f39f",
+        "0f42fa3d231e8e96a8030c5344bc8f1b6dda919632240f1d474f8ca98370e4ce",
     ),
     ("tools::files", "AiFiles.kt", "1ed9db523c349ec20c4aa0f7a749bc779e316eaba9aa50f64b724e9053705ffd"),
     (
@@ -135,12 +135,12 @@ const PINS: &[(&str, &str, &str)] = &[
     (
         "tools::brain, tools::brains, tools::measure",
         "AiBrainTools.kt",
-        "c5c75214a035920e114b066c6a02c4e303d14d67b1cb9d37414fffa51d9e6c8b",
+        "46b7953a0c7b84e912e0d03c0d599fa9ea928549f0547c8564bea94c39b2b9f1",
     ),
     (
         "tools::learn, playbooks (save)",
         "AiLearn.kt",
-        "72382b6bf5e708c4dc407d3460721e8acf44ea54ae83aa122415ae311c29d2e2",
+        "1d177838cce26e584094adf2f2fd49315589e9c8e37dfb640b90cd7d2a107b80",
     ),
     (
         "tools::learn (replays)",

@@ -717,10 +717,16 @@ class Versions(day.Day):
         phone.wait(4)
         phone.picture("12c-recent-apps")
         wide, tall = phone.screen()
-        for n in range(3):
+        for n in range(6):
+            # Android 16 shows a tip over its recent apps, and a finger may only put it away, or the app in front again (runs 52607196368
+            # and 52617051331, where the third of three put away the tip): asked again where the app is the one in front, six times in all.
+            if n and phone.in_front():
+                phone.shell("input keyevent KEYCODE_APP_SWITCH")
+                phone.wait(4)
+                phone.picture(f"12c-recent-apps-{n + 1}")
             if phone.api < 28:
                 phone.swipe(wide // 4, tall // 2, wide - 5, tall // 2, 200)
-            elif n == 2:
+            elif n % 3 == 2:
                 # A finger that carries the card up and lets go of it past the middle: the distance decides, whatever the speed.
                 x, low, steps = wide * 3 // 4, tall * 2 // 3, 8
                 moves = [f"input motionevent MOVE {x} {low + (tall // 20 - low) * step // steps}" for step in range(1, steps + 1)]

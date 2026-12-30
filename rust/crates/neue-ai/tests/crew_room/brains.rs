@@ -26,6 +26,8 @@ pub struct Brains {
     pub batches: Mutex<Option<Arc<Made>>>,
     pub measured: Mutex<Vec<String>>,
     pub awake: Mutex<Vec<bool>>,
+    /// Whether the app has yet to read its cards.
+    pub no_cards: Mutex<bool>,
     /// While it is held, a brain is not read.
     pub gate: Mutex<()>,
     /// What another hand does as a playbook is about to be saved, the last of them first.
@@ -67,6 +69,10 @@ impl Home for Brains {
         Vec::new()
     }
 
+    fn has_cards(&self) -> bool {
+        !*held(&self.no_cards)
+    }
+
     fn learning(&self, _: &str) -> Option<Learning> {
         *held(&self.learning)
     }
@@ -102,6 +108,7 @@ impl Brains {
             batches: Mutex::default(),
             measured: Mutex::default(),
             awake: Mutex::default(),
+            no_cards: Mutex::default(),
             gate: Mutex::default(),
             once_read: Mutex::default(),
             meanwhile: Mutex::default(),

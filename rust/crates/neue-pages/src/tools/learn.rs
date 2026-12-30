@@ -1,6 +1,7 @@
 //! What Ai learned of a deck, as data (`AiLearn`): its playbook searched, read, written and checked on the written effects, the
 //! courses studied for it as a reference, and the replays kept. A course's replays held out for its exam are never shown.
 
+use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::task::Poll;
 use std::time::{Duration, Instant};
@@ -14,6 +15,7 @@ use neue_core::ai::course::{chapters, db_replay};
 use neue_core::ai::evidence::evidence::{self, Verdict as Judged};
 use neue_core::ai::learn_tools;
 use neue_core::ai::playbook::line_check::{self, Verdict};
+use neue_core::ai::playbook::matchup_words;
 use neue_core::ai::playbook::playbook::{Check, Confidence, Going, Kind, Play, Playbook, Source, Step, line_print};
 use neue_core::ai::playbook::playbook_edits::{self, Draft};
 use neue_core::ai::playbook::playbook_names::{self, Read};
@@ -57,6 +59,10 @@ type Said = Result<Answer, String>;
 
 /// `Swarms.ORPHAN`: a Heavy Swarm crew with no unit at work here.
 const ORPHAN: &str = "This Heavy Swarm unit's campaign is not running here: nothing is written.";
+
+/// What a check hears while the app has not read its cards: nothing was run, and nothing is changed.
+pub(crate) const NO_CARDS: &str =
+    "The app is still reading its cards, so nothing can be checked by them: try again in a moment.";
 
 pub(crate) const DECK_MOVED: &str = "The deck changed while they ran: nothing was kept \u{2014} check them again.";
 
@@ -325,7 +331,7 @@ fn read(app: &App, deck: &str, ids: &[String], unit: Unit<'_>, dealt: Option<&Se
 // ---- writing ---------------------------------------------------------------------------------------------------------
 
 /// `deckOf(deck)`: the builder's while it is open there, its unsaved changes too, else the library's.
-pub(super) fn deck_of(app: &App, deck: &str) -> Result<Option<Deck>, String> {
+pub(crate) fn deck_of(app: &App, deck: &str) -> Result<Option<Deck>, String> {
     if app.builder.deck_id.as_deref() == Some(deck) {
         return Ok(Some(app.builder.deck.clone()));
     }
@@ -554,6 +560,31 @@ fn write(desk: &mut Desk<'_>, of: &str, i: &Object, unit: Unit<'_>) -> Said {
     if !refused.is_empty() {
         return no(&format!("Not written \u{2014} {}", refused.join("; ")));
     }
+    // Siding that cannot be played and an opponent nobody read about are never written, whoever writes them (B1391, B1393); a
+    // unit's draft is refused for a name that is no card's too, as its gate would, while it can still be mended.
+    if op != Some("merge") {
+        let changed = || out.changed.iter().filter_map(|id| out.book.entry(id));
+        let app = &*desk.app;
+        let own = deck_of(app, of)?;
+        let mut across = Vec::new();
+        let decks: BTreeSet<&str> = changed().map(|p| p.against_id.as_str()).filter(|id| !id.is_empty()).collect();
+        for id in decks {
+            across.extend(deck_of(app, id)?);
+        }
+        let why = matchup_words::on(own.as_ref(), &across, &app.builder.cards, |held| {
+            changed().filter(|p| matchup_words::changed(book.entry(&p.id), p)).find_map(|p| {
+                let unnamed = || unit.and_then(|_| matchup_words::unnamed(p, held));
+                let why = matchup_words::missided(p, held).or_else(|| matchup_words::unsourced(p)).or_else(unnamed)?;
+                Some(format!(
+                    "Not written, nothing of this call \u{2014} \u{201c}{}\u{201d}: {why}.",
+                    String::from_utf16_lossy(&p.title.encode_utf16().take(60).collect::<Vec<_>>())
+                ))
+            })
+        });
+        if let Some(why) = why {
+            return no(&why);
+        }
+    }
     let mut said = out.message();
     for note in notes {
         said += &format!("\n{note}");
@@ -652,6 +683,10 @@ pub(crate) fn lines(
     asked: Vec<String>,
     unit: Unit<'_>,
 ) -> Result<Result<Lines, String>, String> {
+    // No line can be followed without them, and one that was proven would lose its check for it.
+    if app.builder.cards.cards().is_empty() {
+        return Ok(Err(NO_CARDS.into()));
+    }
     let Some(book) = kept(app, deck) else { return Ok(Err(UNREADABLE.into())) };
     let book = unit.map_or_else(|| book.clone(), |unit| unit.overlay(&book));
     if let Some(does) = app.held::<Mappers>().and_then(Mappers::at_work) {

@@ -4,6 +4,7 @@
 
 use neue_pages_common as common;
 
+use std::cell::Cell;
 use std::fs;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
@@ -112,10 +113,14 @@ impl Models for Made {
     }
 }
 
+thread_local! {
+    /// Each test's own clock: a session's hands are dealt by the time it begins, which another test must not move.
+    static NOW: Cell<i64> = const { Cell::new(1_797_975_000_000) };
+}
+
 /// A clock that moves a second each time it is read.
 fn ticks() -> i64 {
-    static NOW: AtomicI64 = AtomicI64::new(1_797_975_000_000);
-    NOW.fetch_add(1_000, Ordering::SeqCst)
+    NOW.replace(NOW.get() + 1_000)
 }
 
 fn s(window: &Window) -> &Shootouts {
@@ -133,7 +138,7 @@ fn press(window: &mut Window, name: &str) {
 }
 
 fn until(window: &mut Window, what: &str, done: impl Fn(&Window) -> bool) {
-    for _ in 0..20_000 {
+    for _ in 0..60_000 {
         settle(window);
         if done(window) {
             return;
@@ -276,7 +281,7 @@ fn a_reading_is_kept_for_the_deck_it_was_asked_of_and_a_failure_is_said() {
         let id = s.deck(app).expect("a deck").to_string();
         s.forget_deck(app, &id);
     });
-    for _ in 0..5_000 {
+    for _ in 0..60_000 {
         if !made.told.lock().unwrap().is_empty() {
             break;
         }

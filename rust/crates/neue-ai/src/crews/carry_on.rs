@@ -94,7 +94,8 @@ impl Crews {
         }
     }
 
-    /// The root of `conversation` begins an answer, before its thread does: a look still to come lets go (B1301).
+    /// The root of `conversation` begins an answer, before its thread does: a look still to come lets go (`letsLook`,
+    /// B1301).
     pub fn root_begins(&self, conversation: &str) {
         held(&self.0.looks).remove(conversation);
         held(&self.0.waits).remove(conversation);
@@ -340,8 +341,9 @@ impl Crews {
         if !self.profile_of(conversation).is_some_and(|profile| profile.sanitised().resume) {
             return;
         }
-        // One that waits for its provider is cued by its wait.
-        if self.waits(conversation).is_some() || self.root_cut_off(conversation) != Some(true) {
+        // One that waits for its provider is cued by its wait, whose own look may be under way already (B1412).
+        let cued = self.waits(conversation).is_some() || held(&self.0.looks).contains_key(conversation);
+        if cued || self.root_cut_off(conversation) != Some(true) {
             return;
         }
         // An answer or a summary under way there is somebody at work: no look waits through it.

@@ -341,6 +341,11 @@ mod tests {
 
     #[test]
     fn a_line_that_breaks_ends_at_once_and_one_interrupted_goes_on() {
+        crate::quick::quick(Duration::from_secs(1), broken);
+    }
+
+    /// How long it was until a line that broke was over.
+    fn broken() -> Duration {
         let (phone, desk, trouble) = both();
         let mut heard = Heard::default();
         let soon = || Instant::now() + Duration::from_secs(5);
@@ -350,8 +355,9 @@ mod tests {
         *trouble.lock().expect("mine") = Some(io::ErrorKind::ConnectionReset);
         let began = Instant::now();
         assert_eq!(phone.next(&mut heard, 8, soon()), Next::Broken);
-        assert!(began.elapsed() < Duration::from_secs(1));
+        let took = began.elapsed();
         assert_eq!(phone.next(&mut heard, 8, soon()), Next::Broken, "and stays so");
+        took
     }
 
     #[test]

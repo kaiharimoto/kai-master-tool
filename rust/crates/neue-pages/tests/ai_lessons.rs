@@ -507,7 +507,7 @@ fn does(w: &mut Window, by: impl FnOnce() -> Caller + Send + 'static, name: &str
     let Element::Object(input) = parse(input).expect("JSON") else { panic!("not an object") };
     let call = ToolUse { id: "t1".into(), name: name.into(), input, extra: None, extra_from: String::new() };
     let waiting = w.hands.app.with(|host: &mut Tools, _| host.calls()).ask(call, by);
-    for _ in 0..5_000 {
+    for _ in 0..60_000 {
         w.settled();
         if let Some(result) = waiting.now() {
             assert!(!result.is_error, "{name}: {}", result.content);

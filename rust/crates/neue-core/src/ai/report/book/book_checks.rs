@@ -15,11 +15,12 @@ use super::book_visuals::KNOWN;
 use super::book_writer::{Context, chapter_at};
 use super::guide_book::{
     self, Block, CHART_COMPUTED, CHART_WRITTEN, CLAIM_KINDS, Chapter, Chart, Choice, Claim, GuideBook, Lookup, Matrix,
-    Stepper, Visual, WORKED_COMPUTED, Worked,
+    SideLedger, Stepper, Visual, WORKED_COMPUTED, Worked,
 };
 use super::lookups::{self, Cannons};
 use super::{book_glossary, book_math, pen};
 use crate::ai::report::reader_guide;
+use crate::ai::siding_judge;
 use crate::ai::style::writing_style::letter_or_digit;
 use crate::ai::take;
 use crate::json::Element;
@@ -101,12 +102,24 @@ fn has_digit(text: &str) -> bool {
     text.encode_utf16().any(kotlin::is_digit)
 }
 
-/// `BookWriter.check(c, ctx)`: what is wrong with a chapter, a sentence each.
+/// `BookWriter.check(c, ctx, held)`: what is wrong with a chapter, a sentence each. `held` is the chapter one block or section is
+/// put into: siding it has already is not judged again, or an old plan would stand in the way of mending anything beside it.
 #[must_use]
-pub(crate) fn check(c: &Chapter, ctx: &Context) -> Vec<String> {
+pub(crate) fn check(c: &Chapter, ctx: &Context, held: Option<&Chapter>) -> Vec<String> {
     let mut out = Vec::new();
     if c.sections.is_empty() {
         out.push("A chapter needs sections.".to_string());
+    }
+    // Before the app has read its cards no name can be told from a card's: a chapter that sides is asked for again, and told only
+    // that.
+    let stood = |b: &Block| held.is_some_and(|h| h.sections.iter().any(|s| s.blocks.0.contains(b)));
+    let unread = |b: &Block| match b {
+        Block::Ledger(ledger) => !stood(b) && siding_judge::unread(&siding(ledger, ctx)),
+        _ => false,
+    };
+    if c.sections.iter().flat_map(|s| &s.blocks.0).any(unread) {
+        out.push(format!("{}.", siding_judge::UNREAD.replacen('t', "T", 1)));
+        return out;
     }
     for s in &c.sections {
         let place = format!("Section \"{}\"", s.title);
@@ -115,6 +128,12 @@ pub(crate) fn check(c: &Chapter, ctx: &Context) -> Vec<String> {
         }
         for b in &s.blocks.0 {
             out.extend(block(b, c, ctx).into_iter().map(|why| format!("{place}: {why}")));
+            if let Block::Ledger(ledger) = b
+                && !stood(b)
+            {
+                let who = if blank(&ledger.side.matchup) { "nobody" } else { &ledger.side.matchup };
+                out.extend(siding(ledger, ctx).iter().map(|why| format!("{place}: the siding against {who}: {why}.")));
+            }
         }
         let named = reader_guide::named_once(s.blocks.0.iter().flat_map(Block::cards).collect());
         let unknown: Vec<String> = named.into_iter().filter(|n| (ctx.known)(n).is_none()).collect();
@@ -167,6 +186,15 @@ fn block(b: &Block, c: &Chapter, ctx: &Context) -> Vec<String> {
         )],
         _ => Vec::new(),
     }
+}
+
+/// `BookWriter.siding(b, ctx)`: a matchup's siding, judged whole on the guide's deck (B1391); a name that is no card is said by
+/// [`check`].
+fn siding(b: &SideLedger, ctx: &Context) -> Vec<String> {
+    let (out, into) = (&b.side.side_out, &b.side.side_in);
+    let wrong = ctx.sided.map(|sided| sided(out, into)).unwrap_or_default();
+    let known = || out.iter().chain(into).all(|n| blank(n) || (ctx.known)(n).is_some());
+    if siding_judge::unread(&wrong) || known() { wrong } else { Vec::new() }
 }
 
 /// `BookWriter.chart(b, ctx, book)`.

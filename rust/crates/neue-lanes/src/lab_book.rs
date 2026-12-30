@@ -77,6 +77,7 @@ fn run(input: &Value) -> Value {
         stats: &|_| None,
         app_version: "",
         review_deck: None,
+        sided: None,
     };
     let turns: Vec<ChatTurn> = given(text(input, "transcript"));
     let (notes, facts) = (all(input, "notes"), all(input, "facts"));

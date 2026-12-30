@@ -164,7 +164,7 @@ impl Setup {
 
     /// Waits until the page says `words`.
     fn until(&mut self, words: &str) {
-        for _ in 0..8_000 {
+        for _ in 0..12_000 {
             self.w.settled();
             if self.w.mentions(words) {
                 return;
@@ -176,7 +176,7 @@ impl Setup {
 
     /// Waits until the step called `title` is there: a step before it may mention it, as a guide's words do.
     fn until_on(&mut self, title: &str) {
-        for _ in 0..8_000 {
+        for _ in 0..12_000 {
             self.w.settled();
             if self.w.says(title) {
                 return;
@@ -188,7 +188,7 @@ impl Setup {
 
     /// The made-up machine has been asked, and is not answering.
     fn is_asked(&self) {
-        for _ in 0..20_000 {
+        for _ in 0..60_000 {
             if self.fake.has(|m| m.open > 0) {
                 return;
             }

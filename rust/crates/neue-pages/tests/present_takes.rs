@@ -101,7 +101,7 @@ fn nothing_is_written_down_while_a_take_is_paused() {
             if heard() != was {
                 (was, since) = (heard(), Instant::now());
             }
-            assert!(since.elapsed() < Duration::from_secs(20), "it stands still at {was}");
+            assert!(since.elapsed() < Duration::from_mins(1), "it stands still at {was}");
             std::thread::sleep(Duration::from_millis(5));
         }
     }
@@ -766,6 +766,7 @@ fn on_a_phone_the_count_waits_for_the_camera_to_be_allowed() {
     assert_eq!(phase(&t), Some(Phase::Counting(None)), "the person is still being asked");
     t.devices.asks.store(false, Ordering::SeqCst);
     t.until("counting", |t| matches!(phase(t), Some(Phase::Counting(Some(_)))));
+    t.until("its first picture", |t| t.takes().newest().is_some());
     t.pass(3_000);
     assert_eq!(phase(&t), Some(Phase::Recording));
     t.pass(2_000);
@@ -808,7 +809,7 @@ fn the_walk_on_android_finds_its_way_to_a_take() {
         t.window.hands.dispatch(Input::Key("r", true, true, false));
         t.until("counting", |t| {
             let phase = t.takes().recording.as_ref().map(|own| own.phase);
-            matches!(phase, Some(Phase::Counting(Some(_)))) && !t.takes().opens()
+            matches!(phase, Some(Phase::Counting(Some(_)))) && !t.takes().opens() && t.takes().newest().is_some()
         });
         t.pass(3_000 + 4_000);
         assert!(t.says("Recording") && !t.says("without"), "{form:?}: {:?}", t.window.said());

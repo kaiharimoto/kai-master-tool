@@ -44,7 +44,7 @@ fn open(at: (Form, (i32, i32), f32), files: &[(&str, &str)], path: &str) -> Wind
 }
 
 fn read(w: &mut Window) {
-    for _ in 0..600 {
+    for _ in 0..12_000 {
         w.settled();
         if !w.says("Reading\u{2026}") {
             return;

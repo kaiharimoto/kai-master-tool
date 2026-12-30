@@ -50,8 +50,8 @@ class UndoneWithItsPlaybookTest {
 
     private suspend fun NeueHolders.seeded(): String {
         val deck = "undone-" + UUID.randomUUID().toString().take(6)
-        val cards = DeckToolScenes.cards
-        deps.deckRepository.save(deck, "Lamps", Deck(cards.take(20).flatMap { c -> List(2) { c.id } }, emptyList(), listOf(cards.last().id)))
+        // A deck that can be sided: forty, and none of them the Extra Deck's (`SidingJudge`).
+        deps.deckRepository.save(deck, "Lamps", Deck(DeckToolScenes.codes(1, 2, 3, 6, 7, 12, 13, 14).flatMap { c -> List(5) { c } }, emptyList(), DeckToolScenes.codes(14)))
         AiLearn(this, ai).save(Playbook(deck, listOf(principle("principle-1", "Go first"), principle("principle-2", "Keep one back")), next = 3))
         return deck
     }
