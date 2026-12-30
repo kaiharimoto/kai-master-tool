@@ -254,17 +254,23 @@ Brief: `docs/harness/briefs/hunt-duel.md`. Numbers B200 to B299; the next free o
   may be played), with `neue-core/tests/nights.rs` and `night_rest.rs`. What it keeps is `ai/brain/<deck>/nights.json`, one
   file a deck, and the switch `ai/brain/nights.json`.
 - **For the morning report and the goals.** `nights::read` gives a deck's `Nights`. `last()` is the last answer: `says()` is
-  better, worse or not shown, `words()` says it with its count and its range, `came` and `went` are the lines that changed, and
+  better, worse or not shown, `words(day)` says it with its count, its range and since when it is measured (`day` says a moment as
+  the page does), `came` and `went` are the lines that changed, and
   `losses` are the games lost by opponent and turn, each with its seed, its opener and its place in the match, so it can be dealt again.
   Those hands may be studied: no later run ever plays them.
 - **What is compared.** The app's own search reads the lines a run proved (`Play.check`) and nothing else of a playbook. So a
   night that brought principles alone has nothing to play, and that is no answer about it. This is the search with the lines
   against the search with the lines before; it is not Ai itself, and no model is asked.
-- **What it is held against** is what was known when the last night was judged, or at the first look at the deck. A deck
-  changed since is begun with anew: its lines were proved on the other version, so a night of it would weigh the edit.
+- **What it is held against** is what was known when a night last was better or worse, or at the first look at the deck. After a "not
+  shown" it stays, and the next night is weighed with all that came since: Reviewer A played 960 deals on the bench and found that a
+  change right four times in five shows in about one night in eleven, so ten small gains would else be ten times nothing. What
+  was weighed is not weighed again by itself.
+- **An edited deck** is begun with anew: a night of it would weigh the edit. Its lines lose their proof with the edit and are proved again one
+  by one; those are no news, and are counted as known before (`former`).
 - **The answer** is of 48 deals (24 seeds, both openers), each a best of three played by both. Better or worse only where the whole
   exact 95 % range of the deals that differed lies on one side of even: six to nothing is the least. Declared before the
-  first, judged once.
+  first, judged once. The two deals of a seed lean the same way more often than not, so the range is a little narrower than it says
+  (2 to 6 % false answers by resampling, against 5 %).
 - **When.** Ten minutes without a hand on the app, a round of the decks an hour, one deck at a time, one thread. Not beside
   what `restartBlockers` names, but for the few of `guard.rs`'s `BESIDE` (an open Lounge would else keep it from ever playing).
   A deal is stopped after three looks, a quarter of a minute, at other programs taking two processors or 35 % of a small computer,
@@ -280,7 +286,9 @@ Brief: `docs/harness/briefs/hunt-duel.md`. Numbers B200 to B299; the next free o
 - **Left out.** A laptop on its battery is not told from one on the mains, and a game that asks the graphics chip for more than
   the processor is not seen.
 - **Still to do.** Laying it on the referee's patches, which change how both play and so nothing here: a run is
-  declared under the search's name and the app's version, and another version of either begins it anew.
+  declared under the search's name, the app's version and a print of the effects of every card in it, and another of any begins it anew.
+  Tried on `rust-work/r62-book` at 99dd4e83ea: `nights`, `ai_vs_ai`, `match_mends`, `ai_nights`, `duel_match`, `lounge_ai` and the seats all pass; one
+  conflict, in `coverage.rs`, where both add rows at the end.
 
 ### The second half: a plan's command-line app at a seat of Ai against Ai
 

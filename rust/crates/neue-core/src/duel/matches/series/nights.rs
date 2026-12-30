@@ -6,6 +6,8 @@
 //! - **The deals are declared before the first** and judged once, when all are played ([`judged`]). A run put aside
 //!   goes on where it was, unless anything it is made of has changed.
 //! - **No night plays the hands of another**: what it lost is what Ai may study next, and an exam sat again is no exam.
+//! - **What did not show is not thrown away.** Most changes are too small for one night's deals. Only better or worse moves what the
+//!   next night is held against; after a "not shown" it stays, and the next is weighed with all that came since.
 //! - **Three answers** ([`Answer`]): better or worse only where the whole 95 % range is on that side of even, else not shown.
 //!
 //! A game of it is a [`SeriesGame`] in this file alone, `ai/brain/<deck>/nights.json`, which stays on this device and goes with the
@@ -189,6 +191,8 @@ kotlinx_class! {
         "low" => pub low: f64,
         /// And the greatest.
         "high" => pub high: f64,
+        /// When what it was held against was known: a night of some while ago, where none since has shown anything.
+        "since" => pub since: i64 = 0,
         /// Matches won with what was known before.
         "wonBefore" => pub won_before: i32,
         /// And with what is known now.
@@ -210,8 +214,12 @@ kotlinx_class! {
     pub struct Nights {
         /// `deck`.
         "deck" => pub deck: String,
-        /// What the next night is held against: what was known as the last one was judged, or as the deck last changed.
+        /// What the next night is held against: what was known as one last was better or worse, or as the deck last changed.
         "base" => pub base: Option<Knowledge> = None,
+        /// What was weighed since and did not show: not weighed again by itself.
+        "weighed" => pub weighed: Option<Knowledge> = None,
+        /// Lines proved on an earlier version of the deck. Proved again on this one they are no news.
+        "former" => pub former: Vec<NightLine> = Vec::new(),
         /// How many runs were ever declared, by which no two play the same hands.
         "declared" => pub declared: i32 = 0,
         /// The run put aside or playing.
@@ -309,15 +317,26 @@ fn hints(known: &Knowledge) -> Vec<LineHint> {
     known.lines.iter().map(|l| LineHint { needs: l.needs.clone(), cards: l.cards.clone(), sure: true }).collect()
 }
 
+/// What of a line the search reads.
+fn read_as(line: &NightLine) -> (&[i32], &[i32]) {
+    (&line.needs, &line.cards)
+}
+
+fn holds(lines: &[NightLine], line: &NightLine) -> bool {
+    lines.iter().any(|l| read_as(l) == read_as(line))
+}
+
+/// What the search reads of all of it, in an order of its own.
+fn all_read(of: &Knowledge) -> Vec<(&[i32], &[i32])> {
+    let mut all: Vec<_> = of.lines.iter().map(read_as).collect();
+    all.sort_unstable();
+    all.dedup();
+    all
+}
+
 /// Whether the search reads the same of both: in whatever order they stand, and whatever they are called.
 fn alike(a: &Knowledge, b: &Knowledge) -> bool {
-    let of = |k: &Knowledge| {
-        let mut all: Vec<(Vec<i32>, Vec<i32>)> = k.lines.iter().map(|l| (l.needs.clone(), l.cards.clone())).collect();
-        all.sort();
-        all.dedup();
-        all
-    };
-    of(a) == of(b)
+    all_read(a) == all_read(b)
 }
 
 /// What there is to play.
@@ -345,17 +364,34 @@ pub fn asks(was: Option<&Knowledge>, now: &Knowledge) -> Asks {
 }
 
 impl Nights {
-    /// What is known now taken in: where there is nothing to play it becomes what the next night is held against, and a run put
-    /// aside that it no longer belongs to is let go of. Whether there is a night to play.
+    /// What is known now taken in: at the first look, and of another version of the deck, it becomes what the next night is held
+    /// against, and a run put aside that it no longer belongs to is let go of. Whether there is a night to play.
     pub fn takes(&mut self, now: &Knowledge) -> Asks {
-        let asks = asks(self.base.as_ref(), now);
-        if matches!(asks, Asks::First | Asks::Changed) {
-            self.base = Some(now.clone());
+        let mut asked = asks(self.base.as_ref(), now);
+        if matches!(asked, Asks::First | Asks::Changed) {
+            let was = self.base.replace(now.clone()).map(|base| base.lines).unwrap_or_default();
+            for line in was {
+                if !holds(&self.former, &line) {
+                    self.former.push(line);
+                }
+            }
+            self.weighed = None;
         }
-        if asks != Asks::Night {
+        if let Some(base) = &mut self.base {
+            // An edit takes every line's proof with it, and they come back one by one: known all along.
+            for line in &now.lines {
+                if holds(&self.former, line) && !holds(&base.lines, line) {
+                    base.lines.push(line.clone());
+                }
+            }
+            if asked == Asks::Night && (alike(base, now) || self.weighed.as_ref().is_some_and(|k| alike(k, now))) {
+                asked = Asks::Same;
+            }
+        }
+        if asked != Asks::Night {
             self.running = None;
         }
-        asks
+        asked
     }
 
     /// The run to play: the one put aside where it still holds, or one declared now. None where there is nothing to play it
@@ -394,11 +430,16 @@ impl Nights {
         self.running.as_mut()
     }
 
-    /// The run judged and put with the others, once its last deal is played: what it was held for is what the next one is held
-    /// against. None while a deal is left.
+    /// The run judged and put with the others, once its last deal is played. Better or worse, what it was held for is what the next one
+    /// is held against; not shown, the next is held against the same. None while a deal is left.
     pub fn judges(&mut self, now: i64) -> Option<Night> {
         let night = judged(self.running.as_ref()?, now)?;
-        self.base = self.running.take().map(|r| r.after);
+        let held = self.running.take().map(|r| r.after);
+        if night.says() == Answer::NotShown {
+            self.weighed = held;
+        } else {
+            (self.base, self.weighed) = (held, None);
+        }
         self.nights.0.push((night.at.to_string(), night.clone()));
         let old = self.nights.0.len().saturating_sub(KEPT);
         self.nights.0.drain(..old);
@@ -492,8 +533,9 @@ fn at_least(k: i32, n: i32, p: f64) -> f64 {
     sum.clamp(0.0, 1.0)
 }
 
-/// The exact 95 % range of a share of which `k` of `n` were seen (Clopper and Pearson's): never narrower than it says, however
-/// few there are. All of it where there are none.
+/// The exact 95 % range of a share of which `k` of `n` were seen (Clopper and Pearson's), for any `n`, were they each on their own. The
+/// two deals of a seed are not quite: they lean the same way more often than not, so a night's is a little narrower than it
+/// says. All of it where there are none.
 #[must_use]
 pub fn range(k: i32, n: i32) -> (f64, f64) {
     // Where the chance rises through what is asked, by halves.
@@ -516,8 +558,7 @@ fn count(n: usize) -> i32 {
 
 /// The titles of the lines in `a` that the search does not read in `b`.
 fn only(a: &Knowledge, b: &Knowledge) -> Vec<String> {
-    let there = |l: &&NightLine| !b.lines.iter().any(|m| (&m.needs, &m.cards) == (&l.needs, &l.cards));
-    a.lines.iter().filter(there).map(|l| l.title.clone()).collect()
+    a.lines.iter().filter(|l| !holds(&b.lines, l)).map(|l| l.title.clone()).collect()
 }
 
 fn losses(run: &UnderWay) -> Vec<NightLoss> {
@@ -582,6 +623,7 @@ pub fn judged(run: &UnderWay, now: i64) -> Option<Night> {
         even: of(std::cmp::Ordering::Equal),
         low,
         high,
+        since: run.before.at,
         won_before: won(|d| &d.before),
         won_after: won(|d| &d.after),
         came: only(&run.after, &run.before),
@@ -603,9 +645,9 @@ impl Night {
         Answer::of(&self.answer)
     }
 
-    /// The answer in a sentence or two, its count and its range with it.
+    /// The answer in a sentence or two, its count and its range with it, and since when it is measured, as `day` says a moment.
     #[must_use]
-    pub fn words(&self) -> String {
+    pub fn words(&self, day: &dyn Fn(i64) -> String) -> String {
         let deals = self.ahead + self.behind + self.even;
         let decided = self.ahead + self.behind;
         let lead = match self.says() {
@@ -614,8 +656,12 @@ impl Night {
             Answer::NotShown => "Not shown",
         };
         let counted = format!(
-            "{lead}: over the same {deals} deals, with what Ai knows now the deck did better on {}, worse on {} and alike on {}.",
-            self.ahead, self.behind, self.even
+            "{lead}: over the same {deals} deals, with what Ai knows now the deck did better on {}, worse on {} and alike on {} than \
+             with what it knew on {}.",
+            self.ahead,
+            self.behind,
+            self.even,
+            day(self.since)
         );
         let (low, high) = (hundredths(self.low), hundredths(self.high));
         let ranged = if decided == 0 {
@@ -624,7 +670,11 @@ impl Night {
             let share = hundredths(f64::from(self.ahead) / f64::from(decided));
             format!(" Where they differed it was ahead in {share} % (95 % range {low} to {high} %).")
         };
-        let none = if self.says() == Answer::NotShown { " That is no gain and no loss." } else { "" };
+        let none = if self.says() == Answer::NotShown {
+            " That is no gain and no loss: a small one does not show in so few deals, so the next night is held against the same day."
+        } else {
+            ""
+        };
         format!("{counted}{ranged}{none}")
     }
 }

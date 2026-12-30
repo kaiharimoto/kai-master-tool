@@ -283,7 +283,7 @@ fn a_run_is_never_half_of_one_version_and_half_of_another() {
     w.hands.app.version = "9.9.9".into();
     minute(&mut w, HOUR + 60_000);
     until(&mut w, "begun anew", |w| kept(w).is_some_and(|n| n.declared == 2));
-    assert!(kept(&w).and_then(|n| n.running).is_some_and(|r| r.search.ends_with("9.9.9") && r.done().0 < 47));
+    assert!(kept(&w).and_then(|n| n.running).is_some_and(|r| r.search.contains(" 9.9.9 ") && r.done().0 < 47));
 }
 
 /// A deck deleted takes its nights with it, and the one being played writes nothing after.
