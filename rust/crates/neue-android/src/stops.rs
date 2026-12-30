@@ -74,7 +74,9 @@ mod tests {
                 stops.one_more();
             })
         };
+        let since = std::time::Instant::now();
         assert!(stops.follows(before, Duration::from_mins(3)));
+        assert!(since.elapsed() < Duration::from_secs(150), "nobody woke it: Android would wait to the end each time");
         assert!(kept.load(Ordering::SeqCst), "Android was let go on before it was kept");
         app.join().expect("the app's thread");
     }

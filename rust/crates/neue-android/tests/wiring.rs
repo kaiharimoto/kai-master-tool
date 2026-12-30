@@ -542,4 +542,11 @@ fn android_waits_until_all_is_kept() {
     let at = |line: &str| stop.find(line).unwrap_or_else(|| panic!("{line}"));
     assert!(at("long before = Rust.stops();") < at("super.onStop();"));
     assert!(stop.ends_with(" Rust.kept(before);"), "nothing is left to do after it");
+    assert_eq!(
+        stop.matches("Rust.kept(").count(),
+        1,
+        "before the stop is handed on it would wait for nothing, to the end"
+    );
+    let platform = include_str!("../src/platform.rs");
+    assert!(platform.contains("STOPS.follows(u64::try_from(before).unwrap_or(0), LONGEST)"), "and it does wait");
 }

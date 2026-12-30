@@ -507,7 +507,9 @@ class StandIn(Phone):
         """Nothing more to keep: what it said is in neue.txt already."""
 
     def wait(self, seconds):
-        self.does(f"wait {int(seconds * 1000)}")
+        # Ended, it has nothing that time goes by for.
+        if self.app.poll() is None:
+            self.does(f"wait {int(seconds * 1000)}")
 
     def press(self, x, y):
         self.does(f"at down {x} {y}")
