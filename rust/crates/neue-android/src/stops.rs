@@ -21,6 +21,7 @@ pub struct Stops {
 }
 
 impl Stops {
+    /// None so far.
     #[must_use]
     pub const fn new() -> Self {
         Self { done: Mutex::new(0), waits: Condvar::new() }
