@@ -60,8 +60,8 @@ pub fn paths(deck_id: &str, exam_files: &[String]) -> Vec<String> {
         playbook_words(deck_id),
         author_exam::path(deck_id),
         brain_checks::path(deck_id),
-        rule::path(deck_id),
         tray::path(deck_id),
+        rule::path(deck_id),
     ];
     out.extend(
         exam_files
@@ -129,8 +129,8 @@ pub const FORGOTTEN: [&str; 19] = [
     proposals::FOLDER,
     brain_checks::FOLDER,
     code_package::FOLDER,
-    rule::FOLDER,
     tray::FOLDER,
+    rule::FOLDER,
 ];
 
 /// `DeckLearning.outside(deckId)`: the deck's files outside `<data>/ai/` that Ai's learning reads: its combos.

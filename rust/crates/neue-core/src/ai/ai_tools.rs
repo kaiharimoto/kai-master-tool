@@ -2222,8 +2222,8 @@ static ALL: LazyLock<Vec<ToolSpec>> = LazyLock::new(|| {
     out.extend(crate::ai::code::code_tools::all());
     out.extend(seminar_tools::all());
     out.extend(claude_tools::all());
-    out.push(crate::ai::lint::notice::tool());
     out.extend(question_tools::all());
+    out.push(crate::ai::lint::notice::tool());
     out
 });
 
