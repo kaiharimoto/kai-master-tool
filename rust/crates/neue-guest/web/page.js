@@ -48,8 +48,9 @@
   const next = () => {
     while (fetching < 6 && pictures.length) {
       const id = pictures.shift(); fetching++;
-      fetch(`/art/s/${id}.jpg`).then(r => r.ok ? r.arrayBuffer() : new ArrayBuffer(0)).catch(() => new ArrayBuffer(0))
-        .then(bytes => { fetching--; gives(id, new Uint8Array(bytes)); next(); });
+      // What is had, nothing where there is none, and null where it may be had in a while: the door is busy, or did not answer.
+      fetch(`/art/s/${id}.jpg`).then(r => r.ok ? r.arrayBuffer() : r.status >= 500 ? null : new ArrayBuffer(0)).catch(() => null)
+        .then(bytes => { fetching--; if (bytes) gives(id, new Uint8Array(bytes)); else tell({ is: 'later', id }); next(); });
     }
   };
   // How long ago the page last ran before it was put to sleep, for half a minute after it woke, else nothing. A tab that is only
