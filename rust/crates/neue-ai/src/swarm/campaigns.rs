@@ -162,7 +162,13 @@ impl Swarms {
             let how = if entry.kind == kinds::PAUSED { "paused" } else { "stopped" };
             let why = if kotlin::is_blank(&entry.why) { "by the person" } else { &entry.why };
             self.0.app.event(&format!("heavy-swarm campaign {id} {how}: {why}"));
-            self.tells_claude(id, &format!("Campaign {id} {how}: {}", why.strip_prefix("paused: ").unwrap_or(why)));
+            // Units that fail together each write that it paused: told once, as the person is.
+            let turns = |e: &CampaignEntry| e.n < entry.n && [kinds::PAUSED, kinds::RESUMED].contains(&e.kind.as_str());
+            let again = entry.kind == kinds::PAUSED
+                && self.log(id).into_iter().rfind(turns).is_some_and(|e| e.kind == kinds::PAUSED);
+            if !again {
+                self.tells_claude(id, &format!("Campaign {id} {how}: {}", why.strip_prefix("paused: ").unwrap_or(why)));
+            }
         }
         self.0.home.changed();
         Ok(entry)

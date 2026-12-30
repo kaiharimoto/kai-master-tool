@@ -2713,6 +2713,30 @@ fn claude_is_told_that_a_campaign_paused_rests_and_ended() {
     );
 }
 
+/// Claude is told that a part rests, and nothing of Claude's takes it up again: a mark of its own, or a pause and a Go on, would let
+/// a night go round in circles for as long as Claude likes (critic A). The person's own mark does.
+#[test]
+fn a_part_at_rest_is_woken_by_the_persons_word_and_never_by_claudes() {
+    let bed = studies("deck-asleep", |n, against| {
+        if against.is_empty() { principle(&format!("principle-{}", 40 + n)) } else { another(n, against) }
+    });
+    let c = bed.swarms.start(("deck-asleep", "", "Lanterns"), None, None).expect("started");
+    let rests = || bed.swarms.log(&c.id).into_iter().find(|e| e.kind == kinds::RESTS && e.part == "lines");
+    comes("it rests", || rests().is_some());
+    let n = rests().expect("a line").n;
+    let others = || bed.swarms.log(&c.id).iter().filter(|e| e.kind == kinds::UNIT_ENDED && e.part != "lines").count();
+    let led = campaign_seat::led;
+    bed.swarms.pause_as(&c.id, &led("A look at it.")).expect("written");
+    bed.swarms.go_on_as(&c.id, &led("On again.")).expect("written");
+    assert_eq!(bed.swarms.steer(&c.id, &c.deck, "lines", "DEEPER", &led("Thin.")), "Marked deeper.");
+    let was = others();
+    comes("the others go on", || others() > was + 5);
+    assert_eq!((bed.said(&c, kinds::WAKES), bed.queued_after(&c, "lines", n)), (0, 0));
+    assert_eq!(bed.swarms.steer(&c.id, &c.deck, "lines", "DEEPER", ""), "Marked deeper.");
+    comes("the person's own takes it up", || bed.said(&c, kinds::WAKES) == 1 && bed.queued_after(&c, "lines", n) > 0);
+    bed.swarms.stop(&c.id).expect("written");
+}
+
 /// What the person marked Enough is written for by nobody, so it does not stand for work that goes on.
 #[test]
 fn parts_marked_enough_are_not_the_rest_of_the_campaign() {

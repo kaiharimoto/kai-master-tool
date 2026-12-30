@@ -131,7 +131,36 @@ fn what_the_person_ended_stays_ended_and_what_they_run_is_theirs_to_end() {
     let theirs = end(&[(kinds::MADE, Person, 90), (kinds::PAUSED, Claude, 5)]).expect("started by them");
     assert!(theirs.words.contains("A pause holds it as it is"), "{theirs:?}");
     assert!(end(&[(kinds::MADE, Claude, 90), (kinds::RESUMED, Person, 5)]).is_some(), "they went on with it");
-    assert_eq!(end(&[(kinds::MADE, Claude, 90), (kinds::PAUSED, Person, 5)]), None);
+    assert_eq!(end(&[(kinds::MADE, Claude, 90), (kinds::PAUSED, Claude, 5)]), None);
+}
+
+/// The person's pause is not got past by an end and a new start: while it stands there is neither, whoever began the campaign.
+#[test]
+fn the_persons_pause_is_not_got_past_by_an_end_and_a_new_start() {
+    let c = made();
+    for by in [Person, Claude] {
+        let paused = [(kinds::MADE, by, 40 * 24), (kinds::PAUSED, Person, 5 * 24), (kinds::PAUSED, Claude, 24)];
+        assert!(campaign_seat::ending(&on(&c, &log(&paused)), NOW).is_some());
+        let ended = log(&[paused.as_slice(), &[(kinds::STOPPED, Claude, 2)]].concat());
+        let why = campaign_seat::starting("deck-1", &[on(&c, &ended)], NOW).expect("where they paused it");
+        assert!(why.words.contains("paused"), "{why:?}");
+    }
+    // Once they went on themselves, it is Claude's end that stands.
+    let since = [(kinds::PAUSED, Person, 50), (kinds::RESUMED, Person, 40), (kinds::STOPPED, Claude, 2)];
+    assert_eq!(campaign_seat::starting("deck-1", &[on(&c, &log(&since))], NOW), None);
+}
+
+/// A campaign that nobody could work again just after Claude went on with it is not gone on with over and over.
+#[test]
+fn claude_does_not_go_on_again_at_once_from_what_nobody_can_do() {
+    let c = made();
+    let nobody = Code("paused: HTTP 404");
+    let may = |hours: i64| {
+        let of = [(kinds::PAUSED, nobody, hours + 1), (kinds::RESUMED, Claude, hours), (kinds::PAUSED, nobody, 0)];
+        campaign_seat::going_on(&on(&c, &log(&of)), HERE, NOW)
+    };
+    assert!(may(1).is_some_and(|why| why.words.contains("came to the same")));
+    assert_eq!(may(6), None);
 }
 
 #[test]
