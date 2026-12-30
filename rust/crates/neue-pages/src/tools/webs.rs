@@ -2,6 +2,7 @@
 //! field.
 
 use neue_core::ai::card_words;
+use neue_core::ai::compaction;
 use neue_core::ai::memory::ai_memory::{self, MemoryDoc, MemoryKind};
 use neue_core::ai::siding_judge;
 use neue_core::ai::tool_spec;
@@ -111,6 +112,22 @@ fn named(cards: &CardIndex, counts: &[(CardId, usize)]) -> String {
 /// `names(ids).ifEmpty { "nothing" }`.
 fn names(cards: &CardIndex, ids: &[CardId]) -> String {
     if ids.is_empty() { "nothing".into() } else { named(cards, &counted(ids)) }
+}
+
+/// How long notes may be and still stand whole in an answer beside what else it says: longer, it is cut in its middle
+/// ([`compaction::RESULT_CAP`]).
+const TOLD_WHOLE: usize = compaction::RESULT_CAP - 1_000;
+
+/// Why `now` is not written over what notes say: they are too long for [`replaced`] to tell whole, and Ai has read them with their middle
+/// cut out too, so what it leaves out it may never have seen (LATER 61). None where they may be, or all of them stand in it.
+pub(super) fn too_long(was: &str, now: Option<&str>) -> Option<String> {
+    let long = kotlin::length(was);
+    now.filter(|now| long > TOLD_WHOLE && !now.contains(was)).map(|_| {
+        format!(
+            "Nothing was changed. The notes there are {long} characters, more than an answer can hold whole, and there is no Undo for them: \
+             what they say would be lost. Tell the person, who can shorten them or clear them first."
+        )
+    })
 }
 
 /// What notes said that `now` took the place of, for the answer: they may be the person's, and there is no Undo for them (B1312).
@@ -358,6 +375,9 @@ fn set_entry(app: &mut App, i: &Object) -> Said {
 fn set_notes(app: &mut App, i: &Object) -> Said {
     let web_id = must(i, "web_id")?;
     let Some(of) = web(app, web_id) else { return Ok(Answer::fail(format!("No web {web_id}."))) };
+    if let Some(why) = too_long(&of.notes, tool_spec::string(i, "notes")) {
+        return Ok(Answer::fail(why));
+    }
     let name = tool_spec::string(i, "name");
     webs(app, |w, app| {
         if let Some(name) = name {
