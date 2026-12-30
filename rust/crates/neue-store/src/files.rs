@@ -14,7 +14,7 @@ use neue_core::ai::brain::{brain_checks, insight::hypotheses, sleep::sleep};
 use neue_core::ai::chat::{AiSession, SESSION_JSON};
 use neue_core::ai::code::{code_package, code_reading, code_tools};
 use neue_core::ai::course::{course, page_snapshot, replay_library};
-use neue_core::ai::crew::{crew_clearing, crew_history, crew_log, crew_review, routes, schedules};
+use neue_core::ai::crew::{crew_awake, crew_clearing, crew_history, crew_log, crew_review, routes, schedules};
 use neue_core::ai::evidence::ledger;
 use neue_core::ai::exam::author_exam;
 use neue_core::ai::feedback;
@@ -126,6 +126,7 @@ const KINDS: &[(&str, Shape, Again)] = &[
     ("ai/crewhistory/*/*.json", Whole, |t| crew_history::write(&crew_history::read(Some(t))?).ok()),
     ("ai/schedules.json", Whole, |t| schedules::write(&schedules::read(Some(t))).ok()),
     ("ai/run/confirmed.json", Whole, |t| schedules::write_confirmed(&schedules::read_confirmed(Some(t))).ok()),
+    ("ai/run/awake.json", Whole, |t| Some(crew_awake::write(crew_awake::read(Some(t))))),
     ("ai/run/routes-seen.json", Whole, |t| routes::write_seen(&routes::read_seen(Some(t))).ok()),
     ("ai/swarm/*/campaign.json", Whole, |t| campaign::write(&campaign::read(Some(t))?).ok()),
     ("ai/swarm/*/log.jsonl", Lines, |t| {

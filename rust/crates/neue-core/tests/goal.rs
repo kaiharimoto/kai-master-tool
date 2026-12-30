@@ -720,6 +720,10 @@ fn an_answer_to_the_person_is_no_piece_of_work_that_came_to_nothing() {
     let answer = || ChatTurn::new(Role::Assistant, vec![Part::of_text("Yes.")], 2);
     let turns = |who: &str| vec![by(""), answer(), by(who), answer()];
     assert!(manager::answers(&turns(""), 2) && manager::answers(&turns("operator:claude"), 2));
+    // What its tools answered is nobody's word.
+    let mut worked = turns(crew_carry_on::BY);
+    worked.push(ChatTurn::new(Role::User, vec![Part::ToolResult(ToolResult::new("1", "card_info", "A card"))], 3));
+    assert!(!manager::answers(&worked, 2));
     assert!(!manager::answers(&turns(crew_carry_on::BY), 2) && !manager::answers(&turns(""), 0));
 }
 
@@ -764,7 +768,7 @@ fn only_what_the_app_ran_or_compared_is_proven() {
 #[test]
 fn a_siding_plan_counts_where_it_can_be_played() {
     let ids = |from: i32, n: i32| (from..from + n).map(CardId).collect::<Vec<_>>();
-    let deck = Deck { main: ids(1, 40), extra: Vec::new(), side: ids(101, 15) };
+    let deck = Deck { main: ids(1, 45), extra: Vec::new(), side: ids(101, 15) };
     let plan = |out: Vec<CardId>, into: Vec<CardId>| SidePlan { out, into, ..SidePlan::default() };
     let against = |first: SidePlan, second: SidePlan| {
         let matchup = Matchup {
@@ -830,6 +834,8 @@ fn a_night_works_on_the_goals_of_one_deck_and_no_other_run_does() {
     for name in [STUDY, FREE_HAND, LOOK_ONLY] {
         assert_eq!(manager::works_on(&of(name), Some("deck-1")), None, "{name}");
     }
+    let study = RunProfile { resume: true, ..of(STUDY) };
+    assert_eq!(manager::works_on(&study, Some("deck-1")), None, "it asks near its end, and is over with its answer");
     let mut looks = of(OVERNIGHT);
     looks.tiers.write = "off".into();
     assert_eq!(manager::works_on(&looks, Some("deck-1")), None, "it may write nothing");

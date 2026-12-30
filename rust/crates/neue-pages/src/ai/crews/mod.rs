@@ -166,6 +166,18 @@ pub trait Engine: Send + Sync {
     ///
     /// Why nothing began, in words: the dialog stays, with its brief.
     fn start(&self, form: &Fields) -> Result<(), String>;
+    /// At once: whether this computer is kept awake while a swarm of the person's works, as they chose it here.
+    fn keeps_awake(&self) -> bool {
+        false
+    }
+    /// Another choice of theirs, kept on this computer alone. It writes a file, so it is never asked on the window's thread.
+    ///
+    /// # Errors
+    ///
+    /// It could not be kept, in words for the person.
+    fn keep_awake(&self, _on: bool) -> Result<(), String> {
+        Ok(())
+    }
     /// The schedules, as this desk has them.
     fn schedules(&self) -> Vec<Standing>;
     /// One paused, or on again.
