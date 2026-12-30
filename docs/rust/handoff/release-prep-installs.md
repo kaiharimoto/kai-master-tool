@@ -338,6 +338,7 @@ In 1.3.7's update window the notes begin with what to do before updating and scr
   - `typing/tests.rs` plays both sides by seeds: 20,000 evenings with one field and as many with two, letters and Backspace on both keyboards, tellings and words as late as chance has it. The rule by the clock is
     kept there and leaves "P Lamp" and "Pper Lamp"; this one lost none, in 400,000 either.
   - Not held whole, on purpose: letters of the two keyboards in one moment may stand in either order; a word the soft keyboard corrects as the person goes to another field stays as it was. Not in the model: an
-    input method that sends an old word after it was begun anew. Android drops those by the number of the session, from 13 on.
+    input method that sends an old word after it was begun anew. Newer Androids are said to drop those by
+    the number of the session; that was not looked up.
   - The walk on Android 16 was green before the first mend because the letters then went through the library's input alone, where one side holds the text, and the walk waited 1.5 s after each tap. Where that was
     too short the first letter was lost, and none in the middle.
