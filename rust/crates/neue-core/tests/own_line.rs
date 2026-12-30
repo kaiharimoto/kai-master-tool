@@ -1,7 +1,8 @@
 //! A line that read outside the app goes in with nobody's Keep only as the app itself would write it, followed here again (IMPROVEMENTS 126).
 
-use neue_core::ai::playbook::own_line;
-use neue_core::ai::playbook::playbook::{Confidence, Going, Kind, Play, Source, Step};
+use neue_core::ai::playbook::line_check::{self, Verdict, Verified};
+use neue_core::ai::playbook::own_line::{self, Here, Judged};
+use neue_core::ai::playbook::playbook::{Check, Confidence, Going, Kind, Play, Source, Step};
 use neue_core::duel::effects::fx_ref;
 use neue_core::duel::effects::goldfish::deck::GoldfishDeck;
 use neue_core::duel::effects::goldfish::kit::GoldfishKit;
@@ -44,8 +45,18 @@ fn own(play: &Play, kit: &GoldfishKit) -> Option<Play> {
     own_line::own(play, &deck(), kit, &code)
 }
 
-fn proven(play: &Play, kit: &GoldfishKit) -> Option<Play> {
-    own_line::proven(play, (&deck(), "p1", 7), (kit, &code), &|| false)
+fn judged(play: &Play, kit: &GoldfishKit, refused: &[Play], stood: &[Play]) -> Judged {
+    let deck = deck();
+    let here = Here { deck: &deck, print: "p1", kit, by_name: &code, refused, stood, at: 7 };
+    own_line::judge(play, &here, &|| false)
+}
+
+/// What the engine says of the app's own line here: it follows, by an effect that no test has looked at.
+const FOLLOWS: &str =
+    "The engine follows it to its board. It goes by the effects of Example Scout, which no test has looked at.";
+
+fn asks(judged: &Judged) -> &str {
+    if let Judged::Asks(why) = judged { why } else { panic!("{judged:?}") }
 }
 
 #[test]
@@ -55,13 +66,27 @@ fn the_apps_own_line_goes_in_with_the_run_made_here() {
     assert_eq!(mine.title, "Example Scout, going first: Example Scout on the field; Example Pawn in hand");
     assert_eq!(mine.steps.iter().map(|s| s.action.as_str()).collect::<Vec<_>>(), ["Normal Summon", "Activate"]);
     assert_eq!((mine.body.as_str(), mine.end_board.as_str()), ("", "Example Scout on the field; Example Pawn in hand"));
-    let kept = proven(&mine, &kit).expect("followed");
+    // Ai wrote how the Scout's effect works, and nobody has looked at that: the person is asked, and told so.
+    assert_eq!(asks(&judged(&mine, &kit, &[], &[])), FOLLOWS);
+    // The same run by effects that were tested goes in, with a check of its own.
+    let Verdict::Verified(run) = line_check::run(&mine, &deck(), &kit, &code, 1, line_check::BUDGET, &|| false) else {
+        panic!("it follows")
+    };
+    let deck = deck();
+    let here = Here { deck: &deck, print: "p1", kit: &kit, by_name: &code, refused: &[], stood: &[], at: 7 };
+    let tested = Verified { untested: Vec::new(), ..run };
+    let Judged::Proven(kept) = own_line::by_run(mine.clone(), &tested, &here) else { panic!("proven") };
     let check = kept.check.as_ref().expect("its check");
     assert_eq!((check.at, check.deck.as_str(), kept.trust()), (7, "p1", Confidence::Verified));
-    assert!(check.note.contains("Untested scripts: Example Scout"), "{}", check.note);
     assert!(own_line::is_own(&kept, &mine));
-    // The same line in somebody's own words, verified as it is, is the person's to say.
-    assert_eq!(proven(&told(), &kit), None);
+    // What it used and does not name is told.
+    let pawn = code("Example Pawn").expect("a card");
+    let more = own_line::by_run(mine.clone(), &Verified { extra: vec![pawn], ..tested.clone() }, &here);
+    assert!(asks(&more).contains("Example Pawn too"));
+    let spent = own_line::by_run(mine, &Verified { spare: 1, ..tested }, &here);
+    assert!(asks(&spent).contains("spends a card"));
+    // The line in somebody's own words is the person's to say, whatever the engine makes of it.
+    assert!(asks(&judged(&told(), &kit, &[], &[])).contains("more than the engine"));
 }
 
 /// Every field that no run reads is the app's: whatever stands in one of them, no engine has said it.
@@ -73,7 +98,8 @@ fn a_word_in_any_field_makes_it_the_persons_to_say() {
     let with = |change: &dyn Fn(&mut Play)| {
         let mut p = mine.clone();
         change(&mut p);
-        assert_eq!(proven(&p, &kit), None, "{p:?}");
+        let judged = judged(&p, &kit, &[], &[]);
+        assert!(asks(&judged).contains("more than the engine"), "{judged:?}: {p:?}");
     };
     with(&|p| p.title = word());
     with(&|p| p.body = word());
@@ -98,14 +124,37 @@ fn a_word_in_any_field_makes_it_the_persons_to_say() {
 #[test]
 fn a_check_that_came_with_it_is_not_believed() {
     let kit = bench::kit();
-    let kept = proven(&own(&told(), &kit).expect("the app's"), &kit).expect("followed");
-    // A board that no step makes, under the check of a line that was followed.
-    let board = Play { end_board: "Example Scout on the field; Example Beacon in the GY".into(), ..told() };
-    let false_one = Play { check: kept.check.clone(), ..own(&board, &kit).expect("the app's") };
-    assert_eq!(proven(&false_one, &kit), None);
-    // Nor is one followed that was cut short.
     let mine = own(&told(), &kit).expect("the app's");
-    assert_eq!(own_line::proven(&mine, (&deck(), "p1", 7), (&kit, &code), &|| true), None);
+    let check: Check = neue_core::kotlinx::constant(&format!(
+        r#"{{"tool":"playbook_check","at":1,"entry":"{}","deck":"p1"}}"#,
+        neue_core::ai::playbook::playbook::line_print(&mine)
+    ));
+    let with = |p: Play| Play { check: Some(check.clone()), confidence: Confidence::Verified, ..p };
+    assert_eq!(asks(&judged(&with(mine.clone()), &kit, &[], &[])), FOLLOWS);
+    let board = Play { end_board: "Example Scout on the field; Example Beacon in the GY".into(), ..told() };
+    let false_one = own(&board, &kit).expect("the app's");
+    assert!(asks(&judged(&with(false_one), &kit, &[], &[])).contains("does not follow"));
+    // One that was cut short is proven neither way, and is not said to fail.
+    let deck = deck();
+    let here = Here { deck: &deck, print: "p1", kit: &kit, by_name: &code, refused: &[], stood: &[], at: 7 };
+    let cut = own_line::judge(&mine, &here, &|| true);
+    assert!(asks(&cut).contains("did not come to the end"), "{cut:?}");
+}
+
+/// A no is to the line, whatever it is called now; what stands there already is nothing to do; and an id that stands is that entry's.
+#[test]
+fn a_line_refused_before_or_that_stands_does_not_go_in() {
+    let kit = bench::kit();
+    let mine = own(&told(), &kit).expect("the app's");
+    let before = Play { id: "line-9".into(), title: "Its name then".into(), body: "b".into(), ..mine.clone() };
+    assert!(asks(&judged(&mine, &kit, std::slice::from_ref(&before), &[])).contains("said no"));
+    // Refused in somebody's words, it is refused in the app's.
+    assert!(asks(&judged(&mine, &kit, &[told()], &[])).contains("said no"));
+    let going = own(&Play { going: Going::Second, ..told() }, &kit).expect("the app's");
+    assert_eq!(asks(&judged(&mine, &kit, &[going], &[])), FOLLOWS, "going second it is another line");
+    assert_eq!(judged(&mine, &kit, &[], &[Play { id: "line-9".into(), ..mine.clone() }]), Judged::Stands);
+    let other = Play { title: "What the person kept".into(), ..mine.clone() };
+    assert!(asks(&judged(&mine, &kit, &[], &[other])).contains("change an entry"));
 }
 
 #[test]
