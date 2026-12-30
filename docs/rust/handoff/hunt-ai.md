@@ -341,15 +341,16 @@ and siding plans against that deck. The start dialog does not show the goals; th
 *B1441, a budget that is spent, 30 December.* An orchestrator told that its budget is spent (or could not be read) has one round more to write in. If that
 round asks for tools again the answer ends there: what it wrote stays, the app says why in the conversation, and nobody cues it again, nor after a restart.
 
-- For the line: `tests/a_spent_budget_ends_the_answer.patch`, made and tested on `c6d710093b`. Here it is a commit of its own.
+- For the line: `tests/a_spent_budget_ends_the_answer.patch`, made and tested on `c6d710093b`. Here it is two commits, `f53c667bc7` and the one after its patch.
 - *An API connection*: the loop counts its own rounds (`Spent` in `agent_loop.rs`; none without a budget, and the loop is then as it was). The tools
   stay offered in that round.
 - *A plan's command-line app* has a loop of its own, so it is ended by what can be seen of it: a call refused in a later message than the first refused one
   ends it. For Claude Code that is a message begun; for Codex, which does not say where one begins, it is something said or thought between two calls.
-  Several refused calls of one message are one. One that says nothing between its calls is ended after twelve refused ones. An app ended so says
-  nothing of what that run used, as with a Stop.
+  Several refused calls of one message are one. Codex saying nothing between its calls is ended after twelve refused ones. An app ended so says
+  nothing of what that run used, as with a Stop. *A round of Codex's is guessed*: more than twelve calls in one message, or a thought between two calls
+  of one message, end it without its round to write in. Nothing it says tells better, and the other way is to pay on.
 - *Where it meets 127*: one place, `resume_root` in `crews/carry_on.rs`. The budget is asked before the panel, and only for one cut off in its answer
   (`!night`); a night whose answer had landed goes to `carry_on`, whose `budget_left` says no, so its goals are not asked after either. All the rest goes on
   by itself.
 - *Tests*: `agent_loop.rs`, `cli_backend.rs`, `crew_root.rs`, `whole_tests.rs` (dollars; a plan's share that cannot be read; a restart after it and in
-  the middle of that last round) and `evening_tests/plans.rs` (both apps). Nine planted mistakes, each seen caught.
+  the middle of that last round) and `evening_tests/plans.rs` (both apps). Ten planted mistakes, each seen caught.

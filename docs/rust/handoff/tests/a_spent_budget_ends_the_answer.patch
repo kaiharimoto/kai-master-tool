@@ -1,4 +1,4 @@
-From 0b393c41371b28a4482ab9a17729767a5cf47b39 Mon Sep 17 00:00:00 2001
+From bf16f21d0327254929e77ee5a958d243751d3435 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 18:42:32 +0000
 Subject: [PATCH] An orchestrator told that its budget is spent has one round
@@ -9,18 +9,18 @@ not be read, one more round is asked for. If that asks for tools again, the
 answer ends there: what it wrote stays, a sentence of the app's says why, and
 the supervisor cues it no more, nor after a restart. The tools are still
 offered in that round. A plan's command-line app is counted by its messages,
-several refused calls of one being one; one that says nothing between its
+several refused calls of one being one; one of Codex's that says nothing between its
 calls is ended after twelve. Without a budget the loop is as it was.
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Sk61mRxU5fRjrGU6aaTYAA
 ---
- rust/crates/neue-ai/src/cli_backend.rs        |  68 ++++++++-
+ rust/crates/neue-ai/src/cli_backend.rs        |  70 +++++++++-
  rust/crates/neue-ai/src/crews/asked.rs        |  23 +++
  rust/crates/neue-ai/src/crews/carry_on.rs     |   8 +-
  rust/crates/neue-ai/src/crews/running.rs      |   5 +-
  rust/crates/neue-ai/src/talk.rs               |  17 ++-
- rust/crates/neue-ai/tests/cli_backend.rs      | 105 +++++++++++++-
+ rust/crates/neue-ai/tests/cli_backend.rs      | 108 ++++++++++++++-
  rust/crates/neue-ai/tests/crew_root.rs        |  21 +++
  rust/crates/neue-core/src/ai/agent_loop.rs    | 131 ++++++++++++++++++
  rust/crates/neue-core/src/ai/cli/codex.rs     |   9 ++
@@ -31,10 +31,10 @@ Claude-Session: https://claude.ai/code/session_01Sk61mRxU5fRjrGU6aaTYAA
  rust/crates/neue-runs/src/crew_tools.rs       |  11 +-
  .../neue-runs/src/evening_tests/plans.rs      |  55 ++++++++
  rust/crates/neue-runs/src/whole_tests.rs      | 118 +++++++++++++++-
- 16 files changed, 582 insertions(+), 12 deletions(-)
+ 16 files changed, 587 insertions(+), 12 deletions(-)
 
 diff --git a/rust/crates/neue-ai/src/cli_backend.rs b/rust/crates/neue-ai/src/cli_backend.rs
-index 9607acb7d6..a3c59e1846 100644
+index 9607acb7d6..b82ff48684 100644
 --- a/rust/crates/neue-ai/src/cli_backend.rs
 +++ b/rust/crates/neue-ai/src/cli_backend.rs
 @@ -11,8 +11,8 @@ use std::ops::ControlFlow;
@@ -48,7 +48,7 @@ index 9607acb7d6..a3c59e1846 100644
  use neue_core::ai::cli::claude::{self, ClaudeRun, ClaudeStream};
  use neue_core::ai::cli::codex::{CodexRun, CodexStream};
  use neue_core::ai::cli::unread::CliUnread;
-@@ -64,6 +64,33 @@ pub struct CliBackend {
+@@ -64,6 +64,34 @@ pub struct CliBackend {
      reaches: Reaches,
      stop: Stop,
      now: Box<dyn Fn() -> i64 + Send>,
@@ -56,11 +56,12 @@ index 9607acb7d6..a3c59e1846 100644
 +    spent: Option<Spent>,
 +}
 +
-+/// So many calls refused for a budget that is spent end an answer whose rounds cannot be told apart.
++/// So many calls refused for a budget that is spent end an answer of Codex's, whose rounds it may not tell apart. Claude Code always says where
++/// a message of its begins.
 +const REFUSALS: usize = 12;
 +
 +/// When an app with a loop of its own has had its one round after it was told that its budget is spent. Its rounds are not the app's to
-+/// count: a call refused in a later round than the first refused one ends it, and several of one round never do.
++/// count: a call refused in a later round than the first refused one ends it, and several of one message of Claude Code's never do.
 +#[derive(Default)]
 +struct Told {
 +    /// The round of the first refused call, and how many had been refused as it ended.
@@ -68,8 +69,8 @@ index 9607acb7d6..a3c59e1846 100644
 +}
 +
 +impl Told {
-+    /// Whether it is over, with `refused` calls by now, in round `round`.
-+    fn ends(&mut self, refused: usize, round: usize) -> bool {
++    /// Whether it is over, with `refused` calls by now, in round `round`, and by their number alone past `most`.
++    fn ends(&mut self, refused: usize, round: usize, most: Option<usize>) -> bool {
 +        if refused == 0 {
 +            return false;
 +        }
@@ -77,12 +78,12 @@ index 9607acb7d6..a3c59e1846 100644
 +        if round == *first {
 +            *by = refused;
 +        }
-+        refused > *by || refused > REFUSALS
++        refused > *by || most.is_some_and(|most| refused > most)
 +    }
  }
  
  impl std::fmt::Debug for CliBackend {
-@@ -119,6 +146,14 @@ impl Stream {
+@@ -119,6 +147,14 @@ impl Stream {
          }
      }
  
@@ -97,7 +98,7 @@ index 9607acb7d6..a3c59e1846 100644
      fn finished(&self) -> Option<BackendEvent> {
          match self {
              Self::Claude(stream) => stream.finished().cloned(),
-@@ -181,6 +216,7 @@ impl CliBackend {
+@@ -181,6 +217,7 @@ impl CliBackend {
              reaches,
              stop,
              now,
@@ -105,14 +106,15 @@ index 9607acb7d6..a3c59e1846 100644
          }
      }
  
-@@ -268,7 +304,24 @@ impl CliBackend {
+@@ -268,7 +305,25 @@ impl CliBackend {
          // that very moment is a turn of its own, whose result is read too. What is taken and cannot be written is not said
          // to be delivered, and the panel gives it back.
          let mut look = None;
 +        let (mut past, mut words) = (Told::default(), String::new());
++        let most = (self.app == CliApp::Codex).then_some(REFUSALS);
          loop {
 +            // Told that its budget is spent it had a round to write in, and asks for more: it is ended, and what it said stays.
-+            if let Some(spent) = self.spent.as_ref().filter(|spent| past.ends(spent.refused(), stream.rounds())) {
++            if let Some(spent) = self.spent.as_ref().filter(|spent| past.ends(spent.refused(), stream.rounds(), most)) {
 +                spent.end();
 +                let whole = kotlin::trim(&words).to_string();
 +                let served = String::new();
@@ -130,7 +132,7 @@ index 9607acb7d6..a3c59e1846 100644
              if look.is_some_and(|at| at <= Instant::now()) {
                  look = Some(Instant::now() + QUEUE_LOOK);
                  let taken = inbox.as_mut().map(|inbox| inbox()).unwrap_or_default();
-@@ -281,7 +334,9 @@ impl CliBackend {
+@@ -281,7 +336,9 @@ impl CliBackend {
                      unread.written(at);
                  }
              }
@@ -141,7 +143,7 @@ index 9607acb7d6..a3c59e1846 100644
                  Next::Quiet => {}
                  Next::Stopped => return None,
                  Next::Line(line) => {
-@@ -295,6 +350,9 @@ impl CliBackend {
+@@ -295,6 +352,9 @@ impl CliBackend {
                      }
                      for event in events {
                          named |= matches!(event, BackendEvent::Session(_));
@@ -151,7 +153,7 @@ index 9607acb7d6..a3c59e1846 100644
                          spoke |= matches!(
                              event,
                              BackendEvent::TextDelta(_)
-@@ -424,6 +482,10 @@ impl ModelBackend for CliBackend {
+@@ -424,6 +484,10 @@ impl ModelBackend for CliBackend {
          self.app == CliApp::Claude
      }
  
@@ -322,7 +324,7 @@ index f222741e17..efe145c600 100644
          &mut self,
          request: &TurnRequest,
 diff --git a/rust/crates/neue-ai/tests/cli_backend.rs b/rust/crates/neue-ai/tests/cli_backend.rs
-index e993527e26..df3cf3f7d5 100644
+index e993527e26..4ea1795e9e 100644
 --- a/rust/crates/neue-ai/tests/cli_backend.rs
 +++ b/rust/crates/neue-ai/tests/cli_backend.rs
 @@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
@@ -334,7 +336,7 @@ index e993527e26..df3cf3f7d5 100644
  use neue_core::ai::chat::{ChatTurn, Context, Image, Part, Role, Text, ToolResult};
  use neue_core::ai::queued::Queued;
  use neue_net::live::Stop;
-@@ -542,3 +542,106 @@ fn it_ends_where_whoever_listens_says() {
+@@ -542,3 +542,109 @@ fn it_ends_where_whoever_listens_says() {
      assert_eq!((end, told.len()), (ControlFlow::Break(()), 3));
      eventually("gone", || !alive(&one.app.read("pid")) && left(&one.app).is_empty());
  }
@@ -372,7 +374,10 @@ index e993527e26..df3cf3f7d5 100644
 +        (CliApp::Codex, &[&first, codex, codex, thought, codex, went[0], over], "One."),
 +        (CliApp::Codex, &silent, ""),
 +    ];
-+    let whole: [(CliApp, &[&str], &str); 3] = [
++    // More of one message than would end an app that says nothing between its calls.
++    let many = [&[INIT, ANSWERS][..], &[claude; 13], &[ANSWERS, NOTED, DONE]].concat();
++    let whole: [(CliApp, &[&str], &str); 4] = [
++        (CliApp::Claude, &many, "Noted."),
 +        (CliApp::Claude, &[INIT, ANSWERS, claude, claude, claude, ANSWERS, NOTED, DONE], "Noted."),
 +        (CliApp::Codex, &[&first, codex, codex, codex, &second, over], "One.\n\nTwo."),
 +        (CliApp::Codex, &[codex, codex, codex, codex, codex, &second, over], "Two."),
@@ -718,7 +723,7 @@ index c5c28df30b..49c7da0f93 100644
                  }
              }
 diff --git a/rust/crates/neue-core/src/ai/crew/crew_carry_on.rs b/rust/crates/neue-core/src/ai/crew/crew_carry_on.rs
-index 1e8e47d381..1b1d52a427 100644
+index 1e8e47d381..b2d9c7187a 100644
 --- a/rust/crates/neue-core/src/ai/crew/crew_carry_on.rs
 +++ b/rust/crates/neue-core/src/ai/crew/crew_carry_on.rs
 @@ -211,6 +211,14 @@ fn body(item: &str) -> &str {
@@ -729,7 +734,7 @@ index 1e8e47d381..1b1d52a427 100644
 +#[must_use]
 +pub fn ended_there() -> String {
 +    lead(
-+        "The budget of this run was spent, and the answer went on asking for tools, so it was ended there. What was done and written stays.",
++        "This run may spend no more, and the answer went on asking for tools, so it was ended there. What was done and written stays.",
 +    )
 +}
 +
