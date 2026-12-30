@@ -434,11 +434,14 @@ impl Nights {
     /// is held against; not shown, the next is held against the same. None while a deal is left.
     pub fn judges(&mut self, now: i64) -> Option<Night> {
         let night = judged(self.running.as_ref()?, now)?;
-        let held = self.running.take().map(|r| r.after);
+        let run = self.running.take()?;
+        let held = Some(run.after);
         if night.says() == Answer::NotShown {
             self.weighed = held;
         } else {
             (self.base, self.weighed) = (held, None);
+            // What it weighed is settled: a line it was judged without is news if it comes back.
+            self.former.retain(|line| !holds(&run.before.lines, line));
         }
         self.nights.0.push((night.at.to_string(), night.clone()));
         let old = self.nights.0.len().saturating_sub(KEPT);

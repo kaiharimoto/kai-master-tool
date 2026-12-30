@@ -259,6 +259,16 @@ fn lines_proved_again_after_an_edit_are_no_news() {
     let run = n.declares(&more, "s", &field, &prints).expect("another");
     assert_eq!((run.before.lines.len(), run.after.lines.len()), (2, 3));
     assert_eq!(n.declared, 2);
+
+    // A night that was better without one settles it: should it come back, it is weighed.
+    let mut n = Nights { base: Some(known(1, "d", &[("a", 1), ("b", 2), ("z", 9)])), ..Nights::default() };
+    n.takes(&at(2, &[("a", 1), ("b", 2)]));
+    let without = at(3, &[("a", 1)]);
+    assert_eq!(n.takes(&without), Asks::Night);
+    n.declares(&without, "s", &field, &prints).expect("a run").deals = self::run(8, 0, 0).deals;
+    assert_eq!(n.judges(4).map(|night| night.says()), Some(Answer::Better));
+    assert_eq!(n.takes(&at(5, &[("a", 1), ("b", 2)])), Asks::Night);
+    assert_eq!(n.takes(&at(6, &[("a", 1), ("z", 9)])), Asks::Same, "one no night has weighed is still no news");
 }
 
 /// Kept and read again as it was; what a later build adds is passed by, and what does not read is nothing to write over.
