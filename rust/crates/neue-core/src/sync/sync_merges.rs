@@ -15,6 +15,7 @@ use crate::ai::crew::schedules::{self, Schedule};
 use crate::ai::distinct_by;
 use crate::ai::evidence::ledger::{self, Proven};
 use crate::ai::feedback;
+use crate::ai::lint;
 use crate::ai::memory::ai_memory::{self, MemoryDoc};
 use crate::ai::playbook::playbook::{self, Play, Playbook, Source};
 use crate::ai::playbook::playbook_ids;
@@ -142,6 +143,7 @@ pub fn reads(path: &str, rule: ConflictRule, bytes: &[u8]) -> bool {
         ConflictRule::Predictions => predictions::read_or_none(Some(text)).is_some(),
         ConflictRule::Playbook => playbook::read(Some(text), "").is_some(),
         ConflictRule::Ledger => proven(text).is_some(),
+        ConflictRule::Rules => lint::rule::read(Some(text)).is_some(),
         ConflictRule::Schedules => schedules(None, text, text).is_ok_and(|out| out.is_some()),
         ConflictRule::BrainMarks => sleep::read_marks(Some(text)).is_some(),
         ConflictRule::BrainArchive => sleep::read_archive(Some(text)).is_some(),
