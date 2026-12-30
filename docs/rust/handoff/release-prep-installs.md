@@ -329,3 +329,15 @@ In 1.3.7's update window the notes begin with what to do before updating and scr
   that chose its field; and what the input method was told comes back late. A keyboard's keys go past it now, are heard in their turn by their time, and are written as the desk writes them; `AltGr` and
   accents too. What the soft keyboard sends as a key is its own as before. The Rust that only Android compiles, and the Java, were not compiled here.
 - The walk types the moment it has tapped, reads each field back and stops where a letter is missing. It never types again.
+- **B1431 again, 30 December, after run 52732730145** ("P Lamp" and "Pper Lamp" for "Paper Lamp"). 9df47c0c6c told an old state from the person's by half a second, and a slow phone takes longer.
+  - What the library does, read in its C++ and in the `.aar`: a state that comes back has no word of which telling it was made from; both ways share one place that keeps the last state alone, so tellings and
+    states are run together, and its text is copied out with no lock while the other side may write it; a telling by itself gives no state back; each telling begins the input method anew, which mostly says the
+    state again, later. So neither order nor count can be had from it.
+  - So `NeueActivity.tells` and `stateChanged` are a road of the app's own (`src/typing.rs`): a number for each telling, everything on the activity's thread, nothing run together, and one word at once after each
+    telling of what the input then holds. No time in it. The person's change is what differs from the word before of the same telling, and is put into what stands here now.
+  - `typing/tests.rs` plays both sides by seeds: 20,000 evenings with one field and as many with two, letters and Backspace on both keyboards, tellings and words as late as chance has it. The rule by the clock is
+    kept there and leaves "P Lamp" and "Pper Lamp"; this one lost none, in 400,000 either.
+  - Not held whole, on purpose: letters of the two keyboards in one moment may stand in either order; a word the soft keyboard corrects as the person goes to another field stays as it was. Not in the model: an
+    input method that sends an old word after it was begun anew. Android drops those by the number of the session, from 13 on.
+  - The walk on Android 16 was green before the first mend because the letters then went through the library's input alone, where one side holds the text, and the walk waited 1.5 s after each tap. Where that was
+    too short the first letter was lost, and none in the middle.
