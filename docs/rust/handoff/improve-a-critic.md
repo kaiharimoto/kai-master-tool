@@ -753,4 +753,7 @@ checking it again; `set_front` and `set_outline` ask no rule; a person's complai
 **132, round 3 (`b932a3c1b6`): yes**, with two mends to be in before it joins: `needs_proof` excuses only the move a run read, and a
 seminar's speech stops a rule only by a plain instruction. That commit is read alone.
 
-Expected: 132's two mends and the build of asking first, 133's kept answers rewritten, 129's build, the scripted night.
+**132, whole as built (`3ff86bde70`): yes**, all its commits together, on the builder's full check ending green. The form of asking first
+(`d8dd59e1c7`): yes. Known: a rule that wants a run refuses a new line too; to be closed by running it before it is written, never by letting it in unchecked.
+
+Expected: the build of asking first, 133's kept answers rewritten, 129's build, the scripted night.
