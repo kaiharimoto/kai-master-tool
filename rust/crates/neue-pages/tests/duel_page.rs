@@ -1325,7 +1325,7 @@ fn a_tap_beside_the_life_points_moves_no_card_as_the_page_comes_down() {
 #[test]
 fn a_phones_hand_stands_whole_over_the_windows_edge() {
     for (width, height, two_sided) in
-        [(390.0, 600.0, false), (390.0, 640.0, true), (700.0, 280.0, false), (700.0, 280.0, true)]
+        [(390.0, 600.0, false), (390.0, 640.0, true), (390.0, 760.0, true), (700.0, 280.0, false), (700.0, 280.0, true)]
     {
         let ask = |cut| {
             let form = FormFactor::Phone;
@@ -1344,6 +1344,10 @@ fn a_phones_hand_stands_whole_over_the_windows_edge() {
             let (past, over) = (hand(&now).bottom() - height, now.field.top);
             assert!((now.card - was.card).abs() < 0.01 && past < hand(&was).bottom() - height + 0.01);
             assert!(past < 0.01 || over < hand(&now).height, "{past} past the edge with {over} over the field");
+            // What the near hand took is not given a second time: the field is as far from their hand as from yours.
+            let theirs = now.get(DuelSpot::Hand(1)).expect("their hand").bottom();
+            let (above, below) = (now.field.top - theirs, hand(&now).top - now.field.bottom());
+            assert!((above - below).abs() < 0.5, "{height}: {above} over the field, {below} under it");
         }
         assert!(now.field.top >= 0.0 && now.field.bottom() <= hand(&now).top);
     }
