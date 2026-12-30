@@ -37,7 +37,7 @@ The most it can fairly have been, by the first of these there is:
 
 1. **`message_start` was heard**: what it read, as told.
 2. **This agent had an answer before**, five minutes before this call began or less: that call's usage again, and what came since read anew. What the
-   cache had is taken for cached.
+   cache had is taken for cached. Not where this request begins otherwise than that one did, its old results cut short: that is 3.
 3. **Its cache is cold**, or nobody knows when the call began: all of that again, and what came since, at the price of putting it into the cache; for a
    provider that takes no more for that, at its full price.
 4. **Its first call**: the request's own estimate, its tools too, at that same price.
@@ -57,10 +57,12 @@ Nothing ran to write it. As a crew is read again (`Crews::engine`), before anyth
 
 - Its transcript ends in an answer: it was in its tools, or done, and nothing is owed.
 - Else it waited for its model. The loop says `Round` before `Appended`, so the log may have the call though the transcript has no answer: it is owed
-  only where the transcript's last turn is newer than the task's last `spent`.
+  unless the log has a `spent` of its own since it last began (`started`, `resumed`, `root_busy`) and later than the transcript's last turn.
+  Taken up again and ended once more before any answer, it is another call, and it began no sooner than it was taken up.
 - Its transcript was past its cap: the log alone is gone by, and it is counted as cold.
 
-The entries go in **before** the marks that say "The app closed while it worked." An end between the two finds the cut-off call the last thing in the log
+They are stamped with the log's last sign of life and not with the hour the app opens, or the night it was closed would count as worked
+(`crew_clock::last_alive`). The entries go in **before** the marks that say "The app closed while it worked." An end between the two finds the cut-off call the last thing in the log
 and writes no second one; an end after them finds nothing at work. A crash before what a tool said reached the disk leaves an answer last, and
 that call is not counted: none had begun by the files.
 
@@ -101,3 +103,8 @@ tools left out of a first call; the letters not heard; what was told kept from o
 
 1. A warm cache is taken for warm for five minutes from that agent's last `spent`; past it, or where the time is not known, the whole at the price of a cache write.
 2. A stop on a crew that is then over is written down; not once the crew is gone.
+3. On the code: the stamp and the second end above; a call whose answer came as its task or root was stopped, in the moment before it was written,
+   is written all the same; a request that begins otherwise than the one before it is not warm. Nine more mistakes were planted, and all fall.
+
+**What is still not seen**: where the app ended under an agent, nobody can tell from its transcript, which is kept whole, that the request had
+its old results cut short for the first time. That one call may be counted as warm.

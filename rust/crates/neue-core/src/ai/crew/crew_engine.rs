@@ -506,8 +506,10 @@ impl CrewEngine {
             text: text.to_string(),
             ..CrewEntry::new(now, &t.id, crew_log::ENDED)
         };
+        // Told as of when the app was last heard of: at `now` the night it was closed would count as worked.
+        let alive = crew_clock::last_alive(&self.log).unwrap_or(now);
         for call in cut {
-            self.cut_call(call, now);
+            self.cut_call(call, alive);
         }
         for t in was.tasks.iter().filter(|t| t.state == TaskState::Running) {
             self.append(ended(t, crew_log::STOPPED, "The app closed while it worked."));

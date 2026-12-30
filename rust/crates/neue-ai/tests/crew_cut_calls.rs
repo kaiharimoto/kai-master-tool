@@ -4,11 +4,11 @@
 mod crew_room;
 mod scripted;
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::Duration;
 
-use crew_room::{Room, answered, answers, call, connection, held, round, until, used};
+use crew_room::{Room, answered, answers, at_the_next_look, call, connection, held, round, until, used};
 use neue_ai::crews::cut_calls::{AT_LEAST, RECKONED, is_cut};
 use neue_ai::talk::{Begin, Desk, Inbox, Talk, Talker, Told, Work};
 use neue_ai::talks::Talks;
@@ -16,6 +16,7 @@ use neue_ai::traces::{Clock, Traces};
 use neue_core::ai::agent_loop::{BackendEvent, TurnRequest};
 use neue_core::ai::ai_tools;
 use neue_core::ai::chat::{AiSession, ChatTurn, Role, ToolResult, Usage};
+use neue_core::ai::crew::crew_clock;
 use neue_core::ai::crew::crew_fold::TaskState;
 use neue_core::ai::crew::crew_log::{self, CrewEntry, ROOT};
 use neue_core::ai::crew::run_profile::{self, RunBudget, RunProfile};
@@ -288,6 +289,88 @@ fn the_app_may_end_at_any_line_and_no_call_is_counted_twice_or_missed() {
     }
 }
 
+/// Closed for the night: what is counted as the app opens is of the evening before, and no minute of the night was worked. Nor is an hour
+/// where the computer's clock was set back.
+#[test]
+fn the_night_the_app_was_closed_is_not_worked() {
+    let (log, turns) = whole_run();
+    let read = crew_log::read(&log);
+    let call = read.iter().position(|e| e.kind == crew_log::SPENT).expect("a call");
+    let lines: Vec<&str> = log.lines().take(call + 1).collect();
+    let set_back = CrewEntry {
+        seq: 90,
+        text: crew_clock::LEAPT.into(),
+        ..CrewEntry::new(read[call].at - 3_600_000, crew_log::SUPERVISOR, crew_log::ALIVE)
+    };
+    for more in [None, Some(set_back)] {
+        let mut left = read[..=call].to_vec();
+        left.extend(more.clone());
+        let before = crew_clock::worked(&left, left.last().expect("some").at, false);
+        assert!(before > 0);
+        let more = more.map(|e| "\n".to_string() + &crew_log::line(&e).expect("a line")).unwrap_or_default();
+        let mut room = room();
+        put(&room, &(lines.join("\n") + &more), &turns[..3]);
+        *held(&room.time.0) = Some(1_000_000 + 8 * 3_600_000);
+        room.again();
+        assert_eq!(spent(&room, "t1").len(), 2);
+        let after = room.crews.of("s").entries();
+        assert_eq!(crew_clock::worked(&after, room.time.now(), false), before);
+        assert_eq!(crew_clock::worked(&after, room.time.now(), true), before);
+    }
+}
+
+/// Taken up again, and the app ended once more before any answer: that call is another, though the transcript stands as it did.
+#[test]
+fn each_time_it_is_taken_up_again_has_a_call_of_its_own() {
+    let (log, turns) = whole_run();
+    let call = crew_log::read(&log).iter().position(|e| e.kind == crew_log::SPENT).expect("a call");
+    let mut room = room();
+    // The crew was heard of later than its agent was, so what is counted for it is of after its last turn.
+    let later = CrewEntry { seq: 90, ..CrewEntry::new(1_060_000, crew_log::SUPERVISOR, crew_log::ALIVE) };
+    let later = crew_log::line(&later).expect("a line");
+    put(&room, &(log.lines().take(call + 1).collect::<Vec<_>>().join("\n") + "\n" + &later), &turns[..3]);
+    for again in 1..4 {
+        let at = 1_000_000 + i64::from(again) * 3_600_000;
+        *held(&room.time.0) = Some(at);
+        room.again();
+        for _ in 0..2 {
+            let now = spent(&room, "t1");
+            assert_eq!(now.len(), 1 + usize::try_from(again).expect("few"), "{now:?}");
+            room.again();
+        }
+        // The first was asked a second after its cards were found; each after it, an hour later: nothing was kept for it.
+        let last = spent(&room, "t1").pop().expect("one");
+        assert_eq!((last.input > 0, last.cache_write > 0), (again == 1, again > 1), "{last:?}");
+        room.crews.settle();
+        let log = room.read("s/log-1000000.jsonl").expect("a log");
+        let resumed = CrewEntry { seq: 100 * again, ..CrewEntry::new(at + 1, "t1", crew_log::RESUMED) };
+        room.put("s/log-1000000.jsonl", &(log + &crew_log::line(&resumed).expect("a line") + "\n"));
+    }
+}
+
+/// Called off as its provider answers again after a wait, between the answer and the word that says so.
+#[test]
+fn an_answer_that_came_after_a_wait_is_counted_though_it_was_called_off_then() {
+    let room = room();
+    room.crews.tries_after(&[1, 2, 3, 4, 5, 6]);
+    let (crews, asked) = (room.crews.clone(), AtomicUsize::new(0));
+    let crews = Arc::downgrade(&crews);
+    room.mind(move |_, _, _| {
+        if asked.fetch_add(1, Ordering::SeqCst) < 5 {
+            return vec![BackendEvent::Failed { message: "Busy".into(), auth: false, retryable: true }];
+        }
+        let crews = crews.upgrade().expect("open");
+        at_the_next_look(move || crews.cancel("s", "t1"));
+        vec![answers("Report")]
+    });
+    spawn(&room);
+    until("ended", || !room.crews.working("s") && !spent(&room, "t1").is_empty());
+    room.crews.settle();
+    let log = spent(&room, "t1");
+    assert_eq!((log.len(), log[0].input, log[0].text.as_str()), (1, 200, ""), "{log:?}");
+    assert_eq!(room.crews.of("s").snapshot().tasks[0].state, TaskState::Cancelled);
+}
+
 /// An agent's whole run of three calls, each a minute of its own: its log and its transcript.
 fn whole_run() -> (String, Vec<ChatTurn>) {
     let room = room();
@@ -359,6 +442,11 @@ impl Inbox for Nothing {
 
 /// The conversation's own run, the root of its crew.
 fn root(room: &Room, answers: Round) -> (Talk, mpsc::Receiver<()>) {
+    let session = AiSession { turns: vec![ChatTurn::user("Go", None, 1, Vec::new())], ..AiSession::new("s") };
+    root_of(room, session, answers)
+}
+
+fn root_of(room: &Room, session: AiSession, answers: Round) -> (Talk, mpsc::Receiver<()>) {
     let stop = Stop::new();
     let model = Model { rounds: vec![answers].into(), asked: Arc::default(), stop: stop.clone(), own_loop: false };
     let (woken, wakes) = mpsc::channel();
@@ -368,7 +456,6 @@ fn root(room: &Room, answers: Round) -> (Talk, mpsc::Receiver<()>) {
     let traces = Traces::new(room.root.clone(), room.time.clone());
     let talker = Talker::new(Talks::new(room.root.clone()), traces).with_crews((*room.crews).clone());
     *held(&room.desk.panel_shows) = Some(("s".into(), true));
-    let session = AiSession { turns: vec![ChatTurn::user("Go", None, 1, Vec::new())], ..AiSession::new("s") };
     let begun = talker.begin(Begin {
         session,
         connection: prefs.connections[0].clone(),
@@ -415,6 +502,37 @@ fn a_stop_in_the_middle_of_the_roots_call_has_it_counted() {
     while let Some(told) = talk.next() {
         drop::<Told>(told);
     }
+}
+
+/// The person's Stop as the summary of its start is answered, before the root's own words are asked for: it is paid for.
+#[test]
+fn a_summary_that_was_answered_as_the_root_was_stopped_is_counted() {
+    let room = room();
+    room.crews.begin("s", &dollars(5.0)).expect("begun");
+    held(&room.desk.prefs).connections[0].window = Some(6_000);
+    let talk = Arc::new(Mutex::new(None::<Arc<Talk>>));
+    let (theirs, (ready, go)) = (talk.clone(), mpsc::channel::<()>());
+    let mind: Round = Box::new(move |_, _, emit| {
+        go.recv().expect("begun");
+        let talk = held(&theirs).take().expect("begun");
+        emit(BackendEvent::Spent(used(70, 1, None)))?;
+        emit(answers("Made-up summary."))?;
+        at_the_next_look(move || drop(talk.stop()));
+        std::ops::ControlFlow::Continue(())
+    });
+    let mut session = AiSession::new("s");
+    for n in 0..12 {
+        let words = "lantern ".repeat(400);
+        session.turns.push(ChatTurn::user(&words, None, n, Vec::new()));
+        session.turns.push(ChatTurn::assistant(&words, n));
+    }
+    session.turns.push(ChatTurn::user("Go", None, 13, Vec::new()));
+    let (began, _wakes) = root_of(&room, session, mind);
+    *held(&talk) = Some(Arc::new(began));
+    ready.send(()).expect("sent");
+    until("counted", || !spent(&room, ROOT).is_empty());
+    let log = spent(&room, ROOT);
+    assert_eq!((log.len(), log[0].input, log[0].text.as_str()), (1, 270, ""), "{log:?}");
 }
 
 /// The app ended under the root of a crew the person started: owed as an agent's is, and once.
