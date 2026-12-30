@@ -3,7 +3,7 @@
 Begun again from the lead's `78dc1dadc1` on 30 December. What is under the next heading of this size is older work of this branch, joined long ago or
 handed over.
 
-**Where it stands: both forms are written, and mended after critic A's first reading.** Nothing in the app writes, reads or shows them yet.
+**Where it stands: both forms have critic A's yes. The first is built** and waits for critic A's reading; the second is being built and nothing in the app uses it yet.
 
 | Form | File | Its tests |
 | --- | --- | --- |
@@ -22,6 +22,16 @@ handed over.
   Ai writing over its own does not, nor Ai taking it away and writing it again. A device whose app is older than the text kept over says nothing.
 - **A skill Ai wrote before this** is held to the app's own of the day it is found, since which one it was made from cannot be known any more. A change the app's
   own had before that day is not told.
+- **One way in**: `neue-pages/src/ai/skill_files.rs`. It writes the version before the skill, and where the version cannot be written the skill stays as it was and it is
+  said why. Through it go `skill_manage` (Ai, a crew's agent, Claude at the desk), the brain's own editor, a lesson's undo and a crew's review. A sync, a restore and the
+  app's opening first write down every skill as it stands (`settle`), since what they write over comes past it.
+- **The person's side** is `ai/memory/versions.rs`, *Versions* over a skill in the brain: every text with when, by whom and why, *Go back to this*, and the app's own where
+  Ai's stands in its place. A skill taken away stands under *Skills taken away*. No tool, action or preference reaches any of it.
+- **The notice says no more than is known**: the app's own has other words than the one Ai's took the place of, and a release may have changed it. A device whose app is
+  behind another's may still show it.
+- **Blind work and the exam** see no old text: nothing that makes a prompt or answers a tool reads `ai/better/`. *Forget everything* takes the folder with it here; the Kotlin
+  app's leaves it.
+- **What it costs a sync**: a file a version, asked for one at a time by a new device's first sync. Ai rewriting one skill thirty times in a night is thirty small files.
 - **Synced and backed up** as any file under `ai/`. A Kotlin app carries them and never writes one; a test of that against its own source comes with the build.
 
 ## What is weak
@@ -46,12 +56,17 @@ handed over.
 
 ## Mistakes planted
 
-Forty-one in the first forms, each alone. Two were not seen: one stood on a line that did nothing, now gone, the other has a test. Seventeen more in what was mended: all seen.
+Forty-one in the first forms, each alone. Two were not seen: one stood on a line that did nothing, now gone, the other has a test. Seventeen more in what was mended: all seen. In the build of the first, fifteen: one
+was not seen (a version that cannot be written let the skill be changed), and has its test now.
+
+## Kept answers that move
+
+All for the first part, and written in one last commit alone: `ai-catalogue` (`skill_manage` has `why`), `memory_and_the_guide` in `neue-pages/tests/tools.rs` (the versions
+beside each skill that is written, and the size of the tools' words), and the count of tokens in the panel's pictures (`ai_shots`, 41k to 42k).
 
 ## What comes next
 
-The build of the first: every way a skill is changed (`skill_manage`, a crew's review, a lesson's undo, the brain's own editor, a sync, a restore), going back in
-the brain, *Forget everything*, the stores' list. Then the second: its reader, its page, and its switch, off, in a file of this device's own.
+The build of the second: its reader, away from the window; its window; and its switch, off, in a file of this device's own.
 
 # `rust-work/r710a-sync`: slice R7.8d (Ai's setup, settings, memory and documents), after R7.11
 
