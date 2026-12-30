@@ -72,6 +72,9 @@ Claude is reached sooner.
 
 No new field, no new kind, no new file. `ai-trace`'s answers stand.
 
+Of Kotlin's `bad-days-told.json`, eight days say "0 0" for an answer that was cut off with nothing told of its cost. `bad_days_tests.rs` names the eight and
+passes their count by, and nothing else of them. "What it cost is not known." stands after such a failure as before: what is counted is reckoned.
+
 ## Tests
 
 In `neue-ai/tests/talk.rs`, `crew_cut_calls.rs`, `helper.rs`, `helping.rs`, `sleep.rs`, `anthropic.rs` and `traced_law.rs`, `neue-core/tests/held.rs` and `neue-runs/src/seats.rs`: a Stop
