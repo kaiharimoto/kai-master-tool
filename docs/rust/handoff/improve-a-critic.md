@@ -760,4 +760,6 @@ seminar's speech stops a rule only by a plain instruction. That commit is read a
 
 **133, the kept answers: yes** (`d182d4e739` with `6f7eb412c0`, `d9c5cf2fe5`, `f9385fa107`). All of 133 that was sent is read.
 
-Expected: 129's mend, the build of asking first, the scripted night.
+**129, whole as built (`dd96c63a96`): yes.** Its kept answers come in one last commit.
+
+Expected: 129's kept answers, the build of asking first, the scripted night.
