@@ -14,9 +14,11 @@ use neue_core::ai::crew::crew_fold::TaskState;
 use neue_core::ai::crew::crew_form::MAX_MINUTES;
 use neue_core::ai::crew::schedules;
 use neue_core::ai::feedback;
+use neue_core::ai::questions::asking::ANSWER;
+use neue_core::ai::questions::telling;
 use neue_core::ai::remote::remote_feed::{Crew, Profile, Question, RemoteFeed, Sched};
 use neue_core::ai::remote::remote_messages::{
-    self as messages, Answer, Feedback, RemoteMessage, Review, Schedule, Start, Stop,
+    self as messages, Answer, Decide, Feedback, RemoteMessage, Review, Schedule, Start, Stop,
 };
 use neue_core::kotlin;
 use neue_kit::kit::{ActionStyle, Kit, Role};
@@ -32,6 +34,7 @@ use crate::library::now;
 use crate::pages::duel::ai_name;
 use crate::parts::{self, Writing, Wrote, figures};
 use crate::shell::{After, App, Dialog, Drawn, Field, Menu, Row, Waker};
+use crate::tray::dialog;
 use crate::work::{Came, Work};
 
 const TITLE: &str = "Your desk";
@@ -42,6 +45,9 @@ const BRIEF: &str = "desk:brief";
 const MINUTES: &str = "desk:minutes";
 const INSIDE: &str = "desk:inside";
 const START: &str = "desk:start";
+/// The person's own words with an answer to a question of the tray, and the next one of them.
+const WHY: &str = "desk:why";
+const NEXT: &str = "desk:ask-next";
 /// Said on an item too long to show whole on the phone: it is never signed from here.
 const TOO_LONG: &str = "Too long for the phone: open it on the desk.";
 
@@ -76,6 +82,10 @@ pub(crate) struct YourDesk {
     minutes: Rc<RefCell<Option<String>>>,
     brief: String,
     inside_only: bool,
+    /// The person's words with their next yes or no.
+    why: String,
+    /// How many of the tray's questions they passed by for now.
+    passed: usize,
     writing: Option<Writing>,
     swarm: Swarm,
 }
@@ -102,6 +112,8 @@ pub fn open(app: &mut App) {
         minutes: Rc::default(),
         brief: String::new(),
         inside_only: false,
+        why: String::new(),
+        passed: 0,
         writing: None,
         swarm: Swarm::default(),
     };
@@ -248,7 +260,18 @@ impl YourDesk {
             let (id, op, print) = (s.id.clone(), op.to_string(), schedules::print(whole));
             Some((RemoteMessage::Schedule(Schedule { id, op, print, approval: None }), asked))
         };
+        let decide = |yes: bool| {
+            let a = feed.asks.iter().find(|a| telling::print_ask(a).as_deref() == Some(at))?;
+            let q = a.question.as_ref()?;
+            let (deck, id, why) = (a.deck.clone(), q.id.clone(), kotlin::trim(&self.why).to_string());
+            // The owner reads what they sign once more, the change as their desk reads it with it.
+            let asked = [q.claim.as_str(), &q.changes, &a.change].map(kotlin::trim).into_iter();
+            let asked = asked.filter(|words| !words.is_empty()).collect::<Vec<_>>().join("\n");
+            Some((RemoteMessage::Decide(Decide { deck, id, yes, why, print: at.into(), approval: None }), asked))
+        };
         match what {
+            "ask-yes" => decide(true),
+            "ask-no" => decide(false),
             "no" => answer(messages::NO),
             "assume" => answer(messages::ASSUME),
             "yes" => answer(messages::YES),
@@ -307,6 +330,10 @@ impl YourDesk {
                         let kept = figures(&said, 4);
                         writing.kept(kept.clone());
                         *self.minutes.borrow_mut() = Some(kept);
+                    }
+                    WHY => {
+                        self.why = first(&said, ANSWER);
+                        writing.kept(self.why.clone());
                     }
                     name => self.swarm.wrote(name, &said),
                 }
@@ -512,6 +539,32 @@ fn schedules_part(pen: &Pen<'_>, feed: &RemoteFeed) -> Option<Node> {
 }
 
 impl YourDesk {
+    /// The tray, one question at a time: the run goes on meanwhile, so nothing here is in a hurry.
+    fn asks_part(&self, pen: &Pen<'_>, name: &str, feed: &RemoteFeed) -> Option<Node> {
+        let all = &feed.asks;
+        let at = self.passed.checked_rem(all.len())?;
+        let a = all.get(at)?;
+        let of = if all.len() == 1 { String::new() } else { format!(" \u{b7} {} of {}", at + 1, all.len()) };
+        let mut parts = vec![pen.quiet(&format!("{}{of}", a.deck_name))];
+        let mut does = Vec::new();
+        if all.len() > 1 {
+            does.push(pen.does(NEXT, "Another"));
+        }
+        // Worked out here from what is shown: never the desk's word for it.
+        if let Some(print) = telling::print_ask(a).filter(|_| !a.too_long) {
+            parts.extend(dialog::question(pen.kit, name, a));
+            parts.push(pen.field(WHY, dialog::REASON, &self.why, "In your own words"));
+            // Neither is the one to press: the app leans neither way.
+            does.push(pen.does(&format!("desk:ask-no:{print}"), "No"));
+            does.push(pen.does(&format!("desk:ask-yes:{print}"), "Yes"));
+        } else {
+            parts.push(pen.medium(&a.title));
+            parts.push(pen.quiet(TOO_LONG));
+        }
+        parts.push(pen.line(does));
+        Some(pen.labelled(dialog::TITLE, vec![pen.item(parts)]))
+    }
+
     fn start_part(&self, pen: &Pen<'_>, feed: &RemoteFeed) -> Option<Node> {
         let profile = self.profile().filter(|_| !feed.profiles.is_empty())?;
         let (kit, why) = (pen.kit, self.start_minutes().err());
@@ -574,7 +627,7 @@ impl Dialog for YourDesk {
         560.0
     }
 
-    fn body(&self, kit: &Kit, _: &App, _room: i32) -> Option<Node> {
+    fn body(&self, kit: &Kit, app: &App, _room: i32) -> Option<Node> {
         let pen = Pen { kit, busy: self.busy(), writing: self.writing.as_ref() };
         let mut form = Vec::new();
         form.extend(self.live.note.as_ref().map(|note| pen.medium(note)));
@@ -595,6 +648,7 @@ impl Dialog for YourDesk {
         }
         if let Some(feed) = feed {
             form.extend(questions(&pen, feed));
+            form.extend(self.asks_part(&pen, app.assistant(), feed));
             form.extend(reviews(&pen, feed));
             let mut crews: Vec<Node> = feed.crews.iter().map(|c| crew(&pen, c)).collect();
             if crews.is_empty() {
@@ -641,6 +695,8 @@ impl Dialog for YourDesk {
             AGAIN => self.call(),
             BRIEF => self.writing = Some(Writing::new(BRIEF, &self.brief, false)),
             MINUTES => self.writing = Some(Writing::new(MINUTES, &self.minutes(), false)),
+            WHY => self.writing = Some(Writing::new(WHY, &self.why, false)),
+            NEXT => (self.passed, self.why) = (self.passed + 1, String::new()),
             INSIDE => self.inside_only = !self.inside_only,
             START => self.start(),
             _ => {
@@ -653,7 +709,12 @@ impl Dialog for YourDesk {
                         self.send(asks);
                     }
                 } else if let Some(asks) = self.asks(name) {
+                    let answers = matches!(asks.0, RemoteMessage::Decide(_)) && !self.busy();
                     self.send(asks);
+                    // Its words went with it, and are none of the next one's.
+                    if answers {
+                        self.why = String::new();
+                    }
                 }
             }
         }

@@ -34,6 +34,8 @@ use neue_core::ai::crew::crew_review::{BOOK, CrewWrite};
 use neue_core::ai::crew::run_profile::RunProfile;
 use neue_core::ai::crew::schedules::{self, Schedule};
 use neue_core::ai::playbook::playbook::Playbook;
+use neue_core::ai::remote::remote_feed::Ask;
+use neue_core::ai::remote::remote_messages::Decide;
 use neue_core::ai::swarm::keep::keep_journal::JournalOutcome;
 use neue_core::ai::tool_spec::ToolSpec;
 use neue_core::kotlinx;
@@ -44,6 +46,7 @@ use neue_pages::ai::crews::{self as page, Beat, Campaigns, Routed, Row, Wish, Wi
 use neue_pages::ai::hands;
 use neue_pages::playbooks;
 use neue_pages::reader::shelf;
+use neue_pages::remote;
 use neue_pages::shell::{self, BookLock};
 use neue_pages::tools::crews::Agent;
 use neue_pages::tools::helpers;
@@ -302,6 +305,16 @@ impl Begins for Window {
         });
         // None: the window closed, and its answer with it.
         done.unwrap_or_default();
+    }
+
+    fn asks(&self) -> Vec<Ask> {
+        self.wishes.seen().asks.to_vec()
+    }
+
+    fn decide(&self, answer: &Decide, device: &str) -> Result<String, String> {
+        let (answer, device) = (answer.clone(), device.to_string());
+        let done = self.wishes.does(move |app| remote::decided(app, &answer, &device));
+        done.unwrap_or_else(|| Err("The window closed.".to_string()))
     }
 }
 

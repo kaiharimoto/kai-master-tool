@@ -5,6 +5,8 @@ use neue_core::ai::questions::asking::{self, Ask, Became, Held, Here};
 use neue_core::ai::questions::doing::{self, Doing};
 use neue_core::ai::questions::telling;
 use neue_core::ai::questions::tray::{self, Asker, Deed, Event, Point, Question, State, Tray};
+use neue_core::ai::remote::remote_feed::{self, RemoteFeed};
+use neue_core::ai::remote::remote_messages::{self, Decide, RemoteMessage};
 use neue_core::sync::sync::{self, ConflictRule};
 use neue_core::sync::sync_engine;
 use neue_core::sync::sync_merges;
@@ -711,4 +713,70 @@ fn a_night_that_asks_the_same_a_hundred_times_asks_once() {
     assert_eq!(tray, before);
     let events: Vec<&Event> = tray.all().flat_map(|q| &q.events).collect();
     assert_eq!(events.len(), 1);
+}
+
+/// A question as a phone is shown it.
+fn shown(q: &Question) -> remote_feed::Ask {
+    remote_feed::Ask {
+        deck: "deck-1".into(),
+        deck_name: "Lanterns".into(),
+        question: Some(q.clone()),
+        change: "Three come in.".into(),
+        earlier: vec!["Two come in \u{2014} you said no".into()],
+        title: String::new(),
+        too_long: false,
+    }
+}
+
+/// What a phone signs is all that stood on its screen, worked out there from what it was sent.
+#[test]
+fn a_phone_signs_all_that_it_was_shown() {
+    let (tray, id) = held(&Tray::of("deck-1"), &plan(CLAIM, "in: 3"), 5);
+    let ask = shown(tray.get(&id).expect("there"));
+    let print = |a: &remote_feed::Ask| telling::print_ask(a);
+    let feed = RemoteFeed { asks: vec![ask.clone()], ..RemoteFeed::default() };
+    let there = remote_feed::decode(&remote_feed::encode(&feed).expect("written")).expect("read");
+    assert_eq!((print(&there.asks[0]), print(&ask).is_some()), (print(&ask), true));
+    let with = |change: &dyn Fn(&mut remote_feed::Ask)| {
+        let mut other = ask.clone();
+        change(&mut other);
+        assert_ne!(print(&other), print(&ask), "{other:?}");
+    };
+    with(&|a| a.deck = "deck-2".into());
+    with(&|a| a.deck_name = "Harbours".into());
+    with(&|a| a.change = "Two come in.".into());
+    with(&|a| a.earlier.clear());
+    with(&|a| a.question.as_mut().expect("whole").con[0].text = "It never won".into());
+    with(&|a| a.question.as_mut().expect("whole").does.as_mut().expect("a change").data = "in: 2".into());
+    // One too long to show whole goes as a name, and has nothing to sign.
+    let long = Ask { why: "x".repeat(asking::LINE), ..plan(CLAIM, "in: 3") };
+    let many = (0..8).map(|n| point(&format!("{n}{}", "y".repeat(asking::LINE - 1)))).collect();
+    let (tray, id) = held(&Tray::of("deck-1"), &Ask { pro: many, ..long }, 5);
+    let feed = RemoteFeed { asks: vec![shown(tray.get(&id).expect("there"))], ..RemoteFeed::default() };
+    let there = remote_feed::decode(&remote_feed::encode(&feed).expect("written")).expect("read");
+    let a = &there.asks[0];
+    assert_eq!((a.too_long, a.title.as_str(), &a.question, print(a)), (true, CLAIM, &None, None));
+}
+
+/// A no is signed as a yes is, and neither goes by the shape of another.
+#[test]
+fn a_phones_no_is_signed_too() {
+    let decide = |yes, id: &str, print: &str, why: String| {
+        let (deck, id, print) = ("deck-1".to_string(), id.to_string(), print.to_string());
+        RemoteMessage::Decide(Decide { deck, id, yes, why, print, approval: None })
+    };
+    let signed = |yes| remote_messages::approves(&decide(yes, "q-1", "p", String::new()));
+    assert!(signed(true).is_some() && signed(false).is_some() && signed(true) != signed(false));
+    let shape = |m: &RemoteMessage| remote_messages::shape(m, &[]);
+    assert_eq!(shape(&decide(false, "q-1", "p", "x".repeat(asking::ANSWER))), None);
+    for bad in [
+        decide(true, "q-1", " ", String::new()),
+        decide(true, "", "p", String::new()),
+        decide(false, "q/1", "p", String::new()),
+        decide(false, "q-1", "p", "x".repeat(asking::ANSWER + 1)),
+    ] {
+        assert!(shape(&bad).is_some(), "{bad:?}");
+    }
+    let words = remote_messages::words(&decide(false, "q-1", "p", String::new()), "Ai", "Three come in");
+    assert_eq!(words.as_deref(), Some("Say no to this?\nThree come in"));
 }

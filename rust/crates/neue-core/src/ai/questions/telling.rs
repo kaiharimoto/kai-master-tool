@@ -2,9 +2,11 @@
 
 use crate::ai::questions::asking::Held;
 use crate::ai::questions::tray::{self, Event, Question, State, Tray};
+use crate::ai::remote::remote_feed::Ask;
 use crate::ai::take;
 use crate::ai::web::one_line;
 use crate::kotlin;
+use crate::sync::sha256;
 
 /// The most of the answered questions Ai is told of at once; the rest are counted.
 pub const MOST_TOLD: usize = 40;
@@ -127,4 +129,14 @@ pub fn count(n: usize) -> String {
 #[must_use]
 pub fn title(q: &Question, most: usize) -> String {
     take(&q.claim, most)
+}
+
+/// A question of the tray as the phone is shown it: everything that is on its screen, and the change as data beneath it. None for one that is not
+/// shown whole.
+#[must_use]
+pub fn print_ask(a: &Ask) -> Option<String> {
+    let print = a.question.as_ref()?.print();
+    let parts = [&a.deck, &a.deck_name, &print, &a.change].into_iter().chain(&a.earlier);
+    let parts: Vec<String> = parts.map(|part| format!("{}:{part}", part.len())).collect();
+    Some(sha256::hex_text(&parts.concat()))
 }
