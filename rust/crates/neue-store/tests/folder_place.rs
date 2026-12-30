@@ -155,6 +155,11 @@ fn a_folder_that_is_a_set_itself_is_used_as_it_is() {
     fs::create_dir_all(own.path().join("devices")).expect("made");
     FolderPlace::new(own.path()).write("devices/rs-1.json", b"one").expect("written");
     assert_eq!(names(own.path()), ["NeueMasterTool", "devices"]);
+    // Nor is one that has no more than the app's name.
+    let empty = own.path().join("another/NeueMasterTool");
+    fs::create_dir_all(&empty).expect("made");
+    FolderPlace::new(&empty).write("devices/rs-1.json", b"one").expect("written");
+    assert_eq!(names(&empty), ["NeueMasterTool"]);
 }
 
 #[test]
