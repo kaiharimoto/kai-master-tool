@@ -17,7 +17,7 @@ Kotlin app and in the Rust one, most serious first. It is brought up to date wit
 
 Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 
-**In the Rust app: 60.** The row of each says the rest, and why some wait on purpose.
+**In the Rust app: 59.** The row of each says the rest, and why some wait on purpose.
 
 *Serious*
 
@@ -88,7 +88,6 @@ Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 
 *In tests, CI and tools*
 
-- **B1436** (Rust alone) The test of an answer cut off as its window goes gave the answer's first words two seconds to come
 - **B1432** (Rust alone) A test that holds Ai's answers to Kotlin's drawing (`studios`) reads what a picture says to a screen reader in Kotlin's own form alone, so it breaks at the first of Ai's…
 
 **In the Kotlin app alone, or in its tests: 84.** They go when it does: B1374, B514, B352, B963, B964, B965, B967, B969, B1104, B1105, B1106, B1111, B1118, B1120, B1121, B1122, B204, B550, B558, B574, B26, B27, B28, B610, B814, B1420, B1127, B86, B56, B77, B80, B98, B101, B155, B991, B175, B188, B191, B192, B605, B615, B642, B650, B652, B653, B662, B675, B676, B677, B690, B691, B692, B694, B716, B874, B755, B940, B861, B862, B882, B1241, B1376, B1272, B1362, B1413, B1416, B1412, B1410, B1355, B1365, B1421, B1424, B1426, B1427, B1428, B1429, B792, B63, B64, B65, B66, B67, B90, B619.
@@ -1043,7 +1042,6 @@ These need odd input, or are only words.
 | B67 | Two wrong ports were once reported as missed and caught on the next run. The cause is not known. | `cargo xtask mutants` ([R6](R6.md), R6.2) | Open |
 | B90 | Kotlin's studio keeps the field it last read outside the folder a picture is given, so one picture's lists can stand in the next. | `neue/NeueHolders.kt:372`, `studio` (`--data`) | Open. The lead's drawing script clears it |
 | B619 | With the random inputs on, two of Kotlin's parity tests fail: `ai-evidence` gives two cases one name, and reading everything back runs out of memory. Neither says anything of the app. | `app/core/src/jvmTest/…/parity/` | Open |
-| B1436 | The test of an answer cut off as its window goes gave the answer's first words two seconds to come. On a full Windows machine they had not come by then (run 52732730142), so there were none to keep, and the test fell. | `neue-runs/src/evening_tests.rs` | Open in Rust alone, a test's own. Its mend waits until the words stand on the page; it is written and tried, and joins once the runs that are going have ended |
 | B1432 | A test that holds Ai's answers to Kotlin's drawing (`studios`) reads what a picture says to a screen reader in Kotlin's own form alone, so it breaks at the first of Ai's pictures that the Rust app writes anew. Until the switch none is. | `neue-pages/tests/answers.rs` | Open in Rust alone, a test's own. hunt/pages mends it for after the switch |
 
 
@@ -1051,6 +1049,7 @@ These need odd input, or are only words.
 
 | What happened | Where | Fixed in |
 | --- | --- | --- |
+| The test of an answer cut off as its window goes gave the answer's first words two seconds to come. On a full Windows machine they had not come by then (run 52732730142), so there were none to keep, and the test fell. (B1436) | `neue-runs/src/evening_tests.rs` | 30 December, Rust, a test's own. It waits until the words stand on the page |
 | A script or an app of a World that filled its memory said "InternalError (main.js, line 1)" now and then, and not that it was past its 128 MB (B1438). The engine makes an error to say so, and where the last few bytes held the error and not its words it threw one that says nothing. It was stopped all the same. Found by a test that fell once on an Intel Mac. | `neue-script/src/engine.rs` (`read`) | 30 December, Rust, where alone a script's memory is bounded this way. `memory_is_blamed_where_there_was_no_room_to_say_so` fills the memory to 300 different points |
 | On Android whatever was typed in a field, a key's and a password's too, stood in plain letters in the phone's own log, which a bug report made on the phone carries (B1434). The text input's library (games-activity) writes it there, in a release too. Rust alone, in every APK of the preview until now; Kotlin's app does not have that library. | `neue-android/apk/build.gradle.kts` | Fixed in Rust (7bea368121): the library's 32 calls are taken out as the APK is packed. `walk.sh` and `update-on-android.py` fall if one of its lines, or the key they type, is in the device's log |
 | On Android whoever swiped the app away from the recent apps the moment they had left it could lose what it keeps as it goes out of sight: the last change to a deck, what was half written to Ai, a setting, the slide last touched, a duel's last move (B1435). Android may end an app once its `onStop` has returned, and `GameActivity` returned from it when the app's thread had only heard of the stop; on a slow emulator the keeping took most of a second more. Read off the log of a day on a phone (run 52732753587), never met. Rust alone: Kotlin's activity keeps all of it inside. | `neue-android/src/stops.rs`, `NeueActivity.onStop` | Fixed in Rust (555980b26e): Android's thread waits until the app's has kept it, five seconds at the most. The day's walk ends the app the first moment Android may, and looks for every word of it |
