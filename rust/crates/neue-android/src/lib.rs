@@ -50,6 +50,7 @@ pub mod spoken;
 pub mod takes;
 pub mod text;
 pub mod turns;
+pub mod typing;
 pub mod voice;
 pub mod whose;
 pub mod work;

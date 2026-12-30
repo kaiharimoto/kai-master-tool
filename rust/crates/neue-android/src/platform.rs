@@ -427,6 +427,27 @@ pub extern "system" fn Java_rs_neue_preview_Rust_answered<'local>(
     wake();
 }
 
+/// `Rust.wrote(telling, text, from, to, making, made, after)`: what the input method holds ([`crate::typing`]).
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_rs_neue_preview_Rust_wrote<'local>(
+    mut env: EnvUnowned<'local>,
+    _class: JClass<'local>,
+    telling: i64,
+    text: JString<'local>,
+    from: i32,
+    to: i32,
+    making: i32,
+    made: i32,
+    after: i64,
+) {
+    env.with_env(|env| -> jni::errors::Result<()> {
+        crate::typing::wrote(telling, text.try_to_string(env)?, (from, to), (making, made), after);
+        Ok(())
+    })
+    .resolve::<LogErrorAndDefault>();
+    wake();
+}
+
 /// `Rust.most(ask)`: the most the file an ask brings may hold ([`crate::limits`]).
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_rs_neue_preview_Rust_most<'local>(

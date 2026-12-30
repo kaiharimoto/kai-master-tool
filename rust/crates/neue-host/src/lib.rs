@@ -855,6 +855,12 @@ impl Host {
         self.invalidate();
     }
 
+    /// The name of the field the caret is in, on the page as it stands: two of one dialog are told apart by it.
+    pub fn field_name(&mut self) -> Option<String> {
+        self.lay_out()?;
+        self.laid.as_ref()?.placed.caret_name()
+    }
+
     /// The page for a screen reader, when one listens and it was not told of this one yet.
     pub fn telling(&mut self) -> Option<accesskit::TreeUpdate> {
         if !self.read || self.heard_whole {
