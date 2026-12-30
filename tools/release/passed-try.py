@@ -450,6 +450,10 @@ refusal('says “error: this function has too many lines', 'a refused download, 
 refusal('says “e: file:///a.kt', 'a refused download, and a line that does not build', 'e: file:///a.kt:1:1 Unresolved reference', *gradle())
 refusal('says “thread', 'a refused download, and a comparison', "thread 'main' panicked at src/main.rs:1:1", *gradle())
 refusal('says “##[error]the page is not the one', 'a refused download, and a fault the step said itself', '##[error]the page is not the one that is kept', *gradle())
+for word in ('- **failed: the deck opened with 70 cards**', '**FAILED: the seal is broken**', '3 of 40 steps failed: 2, 5, 9', 'FAIL   7 a deck is saved: it was not', 'MISSED: a wrong port', 'LOST decks/a.json',
+             '  ✘ [webkit] a duel', '  WRONG: no window came'):
+    refusal(f'its log says “{word.strip()}”', f'a refused download, and a walk that says “{word.strip()}”', word, *gradle())
+refusal((LET, 'YES'), "a refused download after tests that say none failed", 'test a_failed_run_is_said ... ok', 'test result: ok. 3 passed; 0 failed; 0 ignored', *gradle())
 refusal('another failure stands beside', 'a refused download, and another failure of the same build', *gradle('> The committed fixtures are not what Kotlin answers.'), *gradle())
 refusal('after the refused download its log says “BUILD SUCCESSFUL', 'a download that was refused and came when it was asked for again, and a failure after it', *gradle(), 'BUILD SUCCESSFUL in 9s', 'The committed fixtures are not what Kotlin answers')
 refusal('ends 1 steps in a failure, and GitHub says 2', 'two steps that fell, of which the log tells one', *gradle(), ends=2)
@@ -562,6 +566,10 @@ PLANTED = [
     ("if (FELL.search(line) or line.startswith('##[error]') and not line.startswith(ended))", 'if FELL.search(line)'),
     ("and not line.startswith(ended)) and not refusal(line):", 'and not line.startswith(ended)):'),
     ('if len(failed) != fell:', 'if False:'),
+    (r'.*(?<!\b0 )\b(?:FAILED|[Ff]ailed)\b|', 'NEVER|'),
+    (r'(?<!\b0 )', ''),
+    (r'^\W*(?:FAIL|MISSED|LOST|WRONG|STOPPED|LEFT|BAD|not ok)\b', 'NEVER'),
+    ('|[✘✗✖]', ''),
     ('        if not at:\n', '        if not at and len(failed) == 1:\n'),
     ('            if not AFTER.match(line):', '            if False:'),
     ("            if not any(refusal(line) for line in part.split('* Try:')[0].splitlines()):", '            if False:'),
