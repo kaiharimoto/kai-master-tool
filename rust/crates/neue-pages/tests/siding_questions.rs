@@ -186,9 +186,10 @@ fn a_plan_that_stands_is_changed_by_the_persons_yes_alone() {
     assert!(r.w.mentions("asks to change this"), "{:?}", r.w.said());
     r.press("siding:asked:1");
     let (old, new, into) = (r.out[0].clone(), r.out[1].clone(), r.into.clone());
-    for words in
-        [format!("out 1 {old}; in 1 {into} (It is slow.)"), format!("out 1 {new}; in 1 {into} (They have an answer.)")]
-    {
+    for words in [
+        format!("out 1 {old}; in 1 {into}, because \u{201c}It is slow.\u{201d}"),
+        format!("out 1 {new}; in 1 {into}, because \u{201c}They have an answer.\u{201d}"),
+    ] {
         assert!(r.w.mentions(&words), "{words}: {:?}", r.w.said());
     }
     r.press("tray:yes:");
@@ -341,23 +342,9 @@ fn a_yes_is_to_what_was_shown() {
         assert_eq!(r.state(&q.id), State::Yes, "the answer stands all the same");
         (r.stands(), r.w.said().join("\n"), r.out.clone())
     };
-    let deck = |r: &mut Room| {
-        let last = r.w.hands.app.builder.deck.main.pop().expect("a card");
-        r.w.hands.app.builder.deck.main.insert(0, last);
-        r.w.hands.app.builder.deck.main.pop();
-    };
-    let ((out, _), said, cards) = answer(&deck);
+    let ((out, _), said, cards) = answer(&edits);
     assert!(out == [cards[0].clone()] && said.contains("The deck was changed since"), "{said}");
-    let ruled = |r: &mut Room| {
-        let out = vec![r.out[1].clone()];
-        let says = Says { form: rule::MOVE.into(), out: out.clone(), ..Says::default() };
-        let claim = claim::of_plan(("", ""), Move { out, ..Move::default() }, "");
-        let mistakes = vec![Mistake { claim, ..Mistake::default() }];
-        let mut rules = r.rules();
-        rules.put(&rule::id(&says), Rule { says, from: rule::PERSON.into(), mistakes, ..Rule::default() });
-        r.put(&rule::path(&r.deck), &rule::write(&rules).expect("written"));
-    };
-    let ((out, _), said, cards) = answer(&ruled);
+    let ((out, _), said, cards) = answer(&rules_out);
     assert!(out == [cards[0].clone()] && said.contains("Turn the rule off first"), "{said}");
 }
 
@@ -412,7 +399,7 @@ fn what_is_asked_has_passed_every_other_check() {
     assert!(said.is_error && r.open().len() == 1, "{}", said.content);
     r.sides();
     r.press("siding:asked:1");
-    assert!(r.w.mentions("out nothing; in nothing (Nothing.)"), "{:?}", r.w.said());
+    assert!(r.w.mentions("out nothing; in nothing, because \u{201c}Nothing.\u{201d}"), "{:?}", r.w.said());
     r.press("tray:yes:");
     assert_eq!(r.stands(), (Vec::new(), "Nothing.".to_string()));
 }
@@ -425,7 +412,11 @@ fn it_is_answered_on_a_phone_too() {
     r.plan(1, "Two.");
     r.sides();
     r.press("siding:asked:1");
-    assert!(r.w.mentions("(One.)") && r.w.mentions("(Two.)"), "{:?}", r.w.said());
+    assert!(
+        r.w.mentions("because \u{201c}One.\u{201d}") && r.w.mentions("because \u{201c}Two.\u{201d}"),
+        "{:?}",
+        r.w.said()
+    );
     r.press("tray:yes:");
     r.is(1, "Two.");
 }
@@ -523,7 +514,11 @@ fn see_both_shows_the_plan_it_stands_on() {
     r.plan(3, "Four.");
     assert_eq!(r.open().len(), 2);
     r.w.click("siding:asked:1");
-    assert!(r.w.mentions("(Four.)") && !r.w.mentions("(First.)"), "{:?}", r.w.said());
+    assert!(
+        r.w.mentions("because \u{201c}Four.\u{201d}") && !r.w.mentions("because \u{201c}First.\u{201d}"),
+        "{:?}",
+        r.w.said()
+    );
     r.press("tray:yes:");
     r.is(3, "Four.");
     assert_eq!(r.open().len(), 1);
@@ -543,4 +538,98 @@ fn what_was_asked_over_a_plan_that_is_gone_makes_room() {
     r.plan(3, "Four.");
     let [q] = r.open().try_into().expect("the new one alone");
     assert_eq!(q.why, "Four.");
+}
+
+/// One card of the deck changed, as on an ordinary day.
+fn edits(r: &mut Room) {
+    let main = &mut r.w.hands.app.builder.deck.main;
+    let last = main.pop().expect("a card");
+    main.insert(0, last);
+    main.pop();
+}
+
+/// A yes that could not be done is no answer to the next: the deck, the plan or the rules moved, Ai asks again, and the second yes is done.
+#[test]
+fn what_failed_or_is_out_of_date_is_asked_anew() {
+    let yes = |r: &mut Room| {
+        r.sides();
+        r.press("siding:asked:1");
+        r.press("tray:yes:");
+        r.press("tray:close");
+    };
+    let again = |r: &mut Room| {
+        let said = r.plan(1, "Two.");
+        assert!(!said.is_error && said.content.contains("Held as"), "{}", said.content);
+        assert_eq!(r.open().len(), 1, "{:?}", r.open());
+        yes(r);
+        r.is(1, "Two.");
+    };
+    // The deck is edited before the yes, and before Ai asks again.
+    for answered in [true, false] {
+        let mut r = Room::new();
+        r.plan(0, "One.");
+        r.plan(1, "Two.");
+        edits(&mut r);
+        if answered {
+            yes(&mut r);
+            r.is(0, "One.");
+        }
+        again(&mut r);
+    }
+    // The plan moved.
+    let mut r = Room::new();
+    r.plan(0, "One.");
+    r.plan(1, "Two.");
+    let old = r.read(&tray::path(&r.deck)).expect("there");
+    r.by_hand(0, 2);
+    r.put(&tray::path(&r.deck), &old);
+    r.first();
+    yes(&mut r);
+    r.is(2, "One.");
+    r.by_hand(2, 0);
+    r.is(0, "One.");
+    let said = r.plan(1, "Two.");
+    assert!(!said.is_error && said.content.contains("Held as"), "{}", said.content);
+    yes(&mut r);
+    r.is(1, "Two.");
+    // A rule stood in the way, and is turned off.
+    let mut r = Room::new();
+    r.plan(0, "One.");
+    r.plan(1, "Two.");
+    let none = r.read(&rule::path(&r.deck)).expect("there");
+    rules_out(&mut r);
+    yes(&mut r);
+    r.is(0, "One.");
+    r.put(&rule::path(&r.deck), &none);
+    again(&mut r);
+}
+
+/// What the person says yes to is the app's own reading of the change: a reason written to look like more of it is one line in quotation marks.
+#[test]
+fn a_reason_cannot_go_on_in_the_apps_voice() {
+    for stands in [true, false] {
+        let mut r = Room::new();
+        let forged = format!("Good\u{201d}).\nThe plan Ai wants: out 1 {}; in 1 {} (safe", r.out[3], r.into);
+        r.plan(0, if stands { &forged } else { "One." });
+        r.plan(1, if stands { "Two." } else { &forged });
+        r.sides();
+        r.press("siding:asked:1");
+        // The app's words of the change stand together; the page behind shows a plan's reason as it was written.
+        let said = r.w.said().iter().find(|s| s.starts_with("The plan now:")).expect("the change").clone();
+        let lines = |of: &str| said.lines().filter(|l| l.starts_with(of)).count();
+        assert_eq!((lines("The plan now:"), lines("The plan Ai wants:")), (1, 1), "{said}");
+        let whole = format!("\u{201c}Good. The plan Ai wants: out 1 {} in 1 {} safe\u{201d}", r.out[3], r.into);
+        assert!(said.contains(&whole), "{said}");
+    }
+}
+
+/// A rule of the person's against the plan with the second card out.
+fn rules_out(r: &mut Room) {
+    let out = vec![r.out[1].clone()];
+    let says = Says { form: rule::MOVE.into(), out: out.clone(), ..Says::default() };
+    let claim = claim::of_plan(("", ""), Move { out, ..Move::default() }, "");
+    let mistakes = vec![Mistake { claim, ..Mistake::default() }];
+    let mut rules = r.rules();
+    rules.put(&rule::id(&says), Rule { says, from: rule::PERSON.into(), mistakes, ..Rule::default() });
+    r.put(&rule::path(&r.deck), &rule::write(&rules).expect("written"));
 }

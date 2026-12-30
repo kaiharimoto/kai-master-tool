@@ -1,6 +1,7 @@
 //! What the tray says: to Ai as it asks and as it goes on, and to a report of what a time brought.
 
 use crate::ai::questions::asking::Held;
+use crate::ai::questions::siding;
 use crate::ai::questions::tray::{self, Event, Question, State, Tray};
 use crate::ai::remote::remote_feed::Ask;
 use crate::ai::take;
@@ -30,7 +31,12 @@ pub fn held(tray: &Tray, held: &Held) -> String {
         }
         Held::Answered(state, id) => {
             let said = tray.get(id).map(|q| line(tray, q)).unwrap_or_default();
-            let rest = if *state == State::Yes { "Go by it." } else { "It is not asked again. Go by it." };
+            let not_yet = tray.get(id).is_some_and(|q| is_plan(q) && !is_done(tray, q));
+            let rest = match state {
+                State::Yes if not_yet => "Go by the plan that stands until it is done.",
+                State::Yes => "Go by it.",
+                _ => "It is not asked again. Go by it.",
+            };
             format!("The person has answered that. {said}. {rest}")
         }
         Held::Alike(ids) => {
@@ -50,12 +56,32 @@ fn because(answer: &Event) -> String {
     if kotlin::is_blank(&answer.words) { String::new() } else { format!(", {}", one_line::quoted(&answer.words, 600)) }
 }
 
+fn is_plan(q: &Question) -> bool {
+    q.does.as_ref().is_some_and(|d| d.kind == siding::KIND)
+}
+
+fn is_done(tray: &Tray, q: &Question) -> bool {
+    siding::tried(tray, q).is_some_and(|e| e.kind == tray::DONE)
+}
+
+/// What came of a yes to a siding plan: until it is done the old one stands, and Ai goes by what stands.
+fn done(tray: &Tray, q: &Question) -> String {
+    match siding::tried(tray, q) {
+        _ if !is_plan(q) => String::new(),
+        Some(e) if e.kind == tray::DONE => ", and the plan was changed".into(),
+        Some(e) => {
+            format!(", and it could not be done, so the plan was not changed: {}", one_line::quoted(&e.words, 400))
+        }
+        None => ", and it is not done yet, so the plan is not changed".into(),
+    }
+}
+
 /// A question of `tray` in a line, with where it stands. The claim of one that was asked after reading outside the app is not read out before
 /// the person has answered it: its words may be somebody else's.
 #[must_use]
 pub fn line(tray: &Tray, q: &Question) -> String {
     let stands = match (tray.state(q), tray.answer(q)) {
-        (State::Yes, Some(a)) => format!("the person said yes{}", because(a)),
+        (State::Yes, Some(a)) => format!("the person said yes{}{}", because(a), done(tray, q)),
         (State::No, Some(a)) => format!("the person said no{}", because(a)),
         (State::Dropped, _) => "it needs no answer any more".to_string(),
         _ => "it waits for the person".to_string(),

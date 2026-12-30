@@ -1,14 +1,15 @@
 //! A siding plan that Ai wants in place of the one that stands, as a question's change ([`super::tray::Deed`]): both plans whole, and the
 //! key by which two such changes are one (`docs/improve/asking-before-a-siding-plan.md`).
 //!
-//! **The key has three parts**: the moves, the plan they would replace, and how many yeses to those two are done already. The tray takes two
-//! changes for one where the whole key is one, so a yes is spent once it is done, and the same moves over another plan are asked anew. A no is
+//! **The key has three parts**: the moves; the plan they would replace, in the deck it was asked of; and how many yeses to those two were
+//! tried already, done or failed. The tray takes two changes for one where the whole key is one, so a yes is spent once it is tried, and the
+//! same moves over another plan or in a deck changed since are asked anew. A no is
 //! to the moves alone, whatever they replace: [`no_to`] looks for it by the first part, wherever it came from.
 //!
 //! Held by `tests/questions.rs`: no Kotlin came before it.
 
 use crate::ai::questions::asking;
-use crate::ai::questions::tray::{self, Asker, DONE, Deed, Question, State, Tray};
+use crate::ai::questions::tray::{self, Asker, DONE, Deed, Event, FAILED, Question, State, Tray};
 use crate::ai::{distinct, take};
 use crate::kotlinx::{self, Config, Failure};
 use crate::kotlinx_class;
@@ -135,15 +136,21 @@ fn of_this<'a>(tray: &'a Tray, of: &'a str) -> impl Iterator<Item = (&'a Questio
     tray.all().filter_map(move |q| Some((q, q.does.as_ref().filter(|d| d.kind == KIND && d.of == of)?)))
 }
 
-/// The key of the change of `of`, a matchup's turn, from `was` to `next`.
+/// What came of the yes to `q`, on whatever device it was tried: done, or why not. None before it is.
 #[must_use]
-pub fn key(tray: &Tray, of: &str, (was, next): (&SidePlan, &SidePlan), canonical: Canonical<'_>) -> String {
-    let stood = print(&format!("{:?} {:?}", moves(was, canonical), reason(was)));
+pub fn tried<'a>(tray: &'a Tray, q: &'a Question) -> Option<&'a Event> {
+    let all: Vec<&Event> = std::iter::once(q).chain(tray.twins(q)).filter_map(Question::became).collect();
+    let of = |kind: &str| all.iter().find(|e| e.kind == kind).copied();
+    of(DONE).or_else(|| of(FAILED))
+}
+
+/// The key of the change of `of`, a matchup's turn, from `was` to `next`, in the deck of the print `deck`.
+#[must_use]
+pub fn key(tray: &Tray, of: &str, (was, next, deck): (&SidePlan, &SidePlan, &str), canonical: Canonical<'_>) -> String {
+    let stood = print(&format!("{:?} {:?} {deck}", moves(was, canonical), reason(was)));
     let both = format!("{}/{stood}/", wants(next, was, canonical));
     let spent = |(q, d): &(&Question, &Deed)| {
-        d.key.starts_with(&both)
-            && tray.state(q) == State::Yes
-            && std::iter::once(*q).chain(tray.twins(q)).any(|q| q.became().is_some_and(|e| e.kind == DONE))
+        d.key.starts_with(&both) && tray.state(q) == State::Yes && tried(tray, q).is_some()
     };
     let done = distinct(of_this(tray, of).filter(spent).map(|(_, d)| d.key.clone())).len();
     format!("{both}{done}")
@@ -157,14 +164,14 @@ pub fn no_to<'a>(tray: &'a Tray, of: &'a str, wants: &str) -> Option<&'a Questio
         .map(|(q, _)| q)
 }
 
-/// `tray` once `stands` is the plan of `of`: every question over another plan is dropped, for its yes could only fail. `but`: one that is
-/// left alone.
+/// `tray` once `stands` is the plan of `of` in the deck of the print `deck`: every question over another plan or another list is dropped, for
+/// its yes could only fail. `but`: one that is left alone.
 #[must_use]
-pub fn moved(tray: &Tray, of: &str, stands: &SidePlan, but: Option<&str>, now: i64) -> Tray {
-    let stale = |d: &Deed| read(&d.was).is_none_or(|was| was.plan() != *stands);
+pub fn moved(tray: &Tray, of: &str, (stands, deck): (&SidePlan, &str), but: Option<&str>, now: i64) -> Tray {
+    let stale = |d: &Deed| d.deck != deck || read(&d.was).is_none_or(|was| was.plan() != *stands);
     let gone: Vec<String> =
         of_this(tray, of).filter(|(q, d)| Some(q.id.as_str()) != but && stale(d)).map(|(q, _)| q.id.clone()).collect();
-    let why = "The plan it would have changed is another now.";
+    let why = "The plan it would have changed, or the deck, is another now.";
     gone.iter().fold(tray.clone(), |tray, id| asking::drop(&tray, id, why, now))
 }
 

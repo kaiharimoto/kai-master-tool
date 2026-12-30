@@ -7,6 +7,7 @@ use neue_core::ai::questions::siding::{self, KIND, Planned};
 use neue_core::ai::questions::telling;
 use neue_core::ai::questions::tray::{Asker, Deed, Question};
 use neue_core::ai::siding_judge;
+use neue_core::ai::web::one_line;
 use neue_core::kotlin;
 use neue_core::model::card::CardId;
 use neue_core::model::card_identity;
@@ -65,7 +66,7 @@ pub(crate) fn asks(app: &mut App, wanted: &Wanted<'_>) -> Result<String, String>
     let ais = lint::of(app, deck)?.is_ais(&of, &lint::moves_of(&cards, *turn, was));
     let write = |plan: &SidePlan, ais: bool| siding::encode(&Planned::of(plan, ais)).map_err(|why| why.what);
     let (data, stood) = (write(next, true)?, write(was, ais)?);
-    let key = siding::key(&tray, &of, (was, next), &canonical);
+    let key = siding::key(&tray, &of, (was, next, &wanted.print), &canonical);
     let against = format!("{}, {}", matchup.name, turn.words());
     let why = Some(next.note.clone()).filter(|w| !kotlin::is_blank(w)).unwrap_or_else(|| "It gave no reason.".into());
     let ask = Ask {
@@ -98,7 +99,9 @@ pub(crate) fn asks(app: &mut App, wanted: &Wanted<'_>) -> Result<String, String>
 /// The plan of `of` is `stands` now: what was asked over another is dropped.
 fn settle(app: &mut App, deck: &str, of: &str, stands: &SidePlan, but: Option<&str>) -> Result<(), String> {
     let tray = super::of(app, deck)?;
-    super::keep(app, deck, &tray, &siding::moved(&tray, of, stands, but, now()))
+    let stored = tools::stored(app, deck)?.ok_or("That deck is not in the library any more.")?;
+    let print = tools::print(&app.builder.cards, webs::deck_of(app, &stored));
+    super::keep(app, deck, &tray, &siding::moved(&tray, of, (stands, &print), but, now()))
 }
 
 /// The person sided `matchup` on `turn` themselves, and `stands` is what they made of it.
@@ -144,9 +147,13 @@ impl Read {
     }
 }
 
-/// A plan in words: each card with its copies, and why.
+/// A plan in words: each card with its copies, and why. This is the app's own reading of the change, so a reason is one line inside
+/// quotation marks: whoever wrote it cannot go on in the app's voice.
 fn words(cards: &CardIndex, plan: &SidePlan) -> String {
-    let why = Some(kotlin::trim(&plan.note)).filter(|w| !w.is_empty()).map(|w| format!(" ({w})")).unwrap_or_default();
+    let why = Some(kotlin::trim(&plan.note))
+        .filter(|w| !w.is_empty())
+        .map(|w| format!(", because {}", one_line::quoted(w, kotlin::length(w))))
+        .unwrap_or_default();
     format!("out {}; in {}{why}", tools::card_names(cards, &plan.out), tools::card_names(cards, &plan.into))
 }
 

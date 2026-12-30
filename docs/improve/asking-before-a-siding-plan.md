@@ -1,7 +1,8 @@
 # Asking before a siding plan is changed (132, kai's third answer)
 
 Ai asks before it changes a siding plan that already exists, and shows both plans side by side. **Built on
-30 December, by the form critic A passed with what they asked for written in; critic A has not read the build.** It stands on 126's question tray as reviewer B passed it (`bf28306bb3` on `rust-work/r67c`), as one more kind of change in `tray/deeds.rs`, and adds no field to it, to the
+30 December, by the form critic A passed with what they asked for written in; critic A's first reading of the build is
+mended (a deck changed between the question and the yes, and a reason in the app's voice).** It stands on 126's question tray as reviewer B passed it (`bf28306bb3` on `rust-work/r67c`), as one more kind of change in `tray/deeds.rs`, and adds no field to it, to the
 webs or to a deck.
 
 ## When it asks
@@ -21,11 +22,11 @@ webs or to a deck.
 | `of` | the matchup's own id and the turn |
 | `data` | the plan Ai wants, whole: each card that goes out and comes in, a copy each, and the reason |
 | `was` | the plan that stands, whole, in the same form |
-| `key` | three parts: the print of the moves, whatever order they are in (where only the reason differs, of its words); the print of the plan that stands; and how many yeses to those two were done already |
+| `key` | three parts: the print of the moves, whatever order they are in (where only the reason differs, of its words); the print of the plan that stands in the deck as it was asked of; and how many yeses to those two were tried already, done or failed |
 | `deck` | the deck's print as it was asked |
 
 - **What the person reads is made by code from `data` and `was`**: the deck across, the turn, the plan now and the plan Ai wants, each with its counts and its reason.
-  Ai's own words stand apart from it, as Ai's.
+  A reason is one line inside quotation marks there, for whoever wrote it could else go on in the app's voice. Ai's own words stand apart from it, as Ai's.
 - **Siding says so too**: over a plan that a question waits on stands *Ai asks to change this · See both*, which opens that question and no other.
 
 ## What an answer does
@@ -38,9 +39,10 @@ webs or to a deck.
 - **A no is to the moves, whatever stands**: the first part of the key alone. The same moves in another order, with another reason or over another plan are not asked
   again, and Ai is told that it is refused, with the person's no and their words, never that it is held. A no makes no rule by itself. *Never again* is
   offered beside it, so that a rule is the person's own press.
-- **A yes is spent once it is done.** The same moves wanted over another plan, or over the same one when the person has gone back to it by hand, are a new question: the
+- **A yes is spent once it is tried**, whether it was done or could not be. A yes that failed, for a card of the deck was changed or the plan or a rule moved, answers nothing: Ai asks
+  anew, over what stands then. Until it is tried Ai is told that the plan is not changed yet, and why where it failed. The same moves wanted over another plan, or over the same one when the person has gone back to it by hand, are a new question: the
   tray takes two changes for one by their key, and the second and third parts of it are others then. Until it is answered the person's own plan stands.
-- **Several plans for one matchup and turn are a question each.** Once the plan moves, by a yes or by the person's hand, the others can only fail: they are dropped by
+- **Several plans for one matchup and turn are a question each.** Once the plan or the deck moves, by a yes or by the person's hand, the others can only fail: they are dropped by
   code, which says why. A newer one of the same conversation takes the older one's place in the same way.
 - **Taken back, the old plan is known for whose it was**: where it was Ai's, *Never again* stands on it again.
 - **The app closing between the change and its record**: a plan that already stands as Ai wanted it is named as made, and can be taken back.
