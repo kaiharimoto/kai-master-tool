@@ -6,12 +6,13 @@ use neue_core::ai::crew::crew_review::{self, CrewWrite, EntryChange};
 use neue_core::ai::crew::review_targets::{NONE_YET, UNREVIEWED};
 use neue_core::ai::crew::run_profile::{self, RunProfile};
 use neue_core::ai::deck_learning;
+use neue_core::ai::goal::record::{self, Goal, GoalBook};
 use neue_core::ai::playbook::playbook::{Check, Kind, Play, line_print};
 use neue_core::ai::proposals::proposals;
 use neue_core::ai::questions::asking::{self, Ask, Held};
 use neue_core::ai::questions::tray::{self, Asker, Tray};
-use neue_core::ai::report::night::own::{self, Own, Reach};
-use neue_core::ai::report::night::report::{self as night, Aim, Report};
+use neue_core::ai::report::night::own::{self, Own, Reach, Seen};
+use neue_core::ai::report::night::report::{self as night, Report};
 use neue_core::ai::report::night::taking::{self, Campaign, Crew, Here, Records};
 use neue_core::ai::report::night::telling::{self, Asked, Count, Now, Opens, Page};
 use neue_core::ai::swarm::campaign_log::{self, CampaignEntry, kinds};
@@ -624,49 +625,178 @@ fn each_deck_has_what_is_its_own() {
     assert_eq!(of(vec![one]).decks(), ["deck-3"]);
 }
 
+/// A goal of `by`'s that asks for three lines, of which those `at` were found.
+fn goal(by: &str, words: &str, at: &[i64]) -> Goal {
+    let mut g = record::goal(by, words, "It loses the mirror.", "", 50);
+    g.proves = vec![record::Wanted { kind: record::LINE.into(), of: String::new(), count: 3 }];
+    g.measure_by = record::PERSON.into();
+    for at in at {
+        let found = record::Found {
+            kind: record::LINE.into(),
+            of: String::new(),
+            says: String::new(),
+            at: *at,
+            before: false,
+            gone: None,
+            play: None,
+        };
+        g.found.insert(format!("entry:{at}"), found);
+    }
+    g
+}
+
+fn piece(at: i64) -> record::Piece {
+    record::Piece { at, run: String::new(), did: String::new(), found: Vec::new(), refused: Vec::new(), outside: false }
+}
+
+fn with_goals(goals: Vec<(&str, Goal)>) -> Records {
+    let goals = goals.into_iter().map(|(id, g)| (id.to_string(), g)).collect();
+    let book = GoalBook { goals, ..GoalBook::new(DECK) };
+    let book = record::read(&record::write(&book).expect("written")).expect("read");
+    Records { goals: vec![(DECK.into(), Some(book))], ..of(Vec::new()) }
+}
+
 #[test]
 fn a_goal_is_as_far_as_it_is_proven() {
-    let aim = Aim {
-        id: "g1".into(),
-        words: "Going second into the mirror".into(),
-        before: 1,
-        proven: 2,
-        of: 3,
-        dropped: String::new(),
-        next: false,
-    };
-    let with = |aims: Option<Vec<Aim>>, now| {
-        let aims = aims.map(|all| all.into_iter().map(|a| (DECK.to_string(), a)).collect());
-        take(&Records { aims, ..of(Vec::new()) }, None, now).0
-    };
-    assert!(!telling::said(&page(&[&with(None, 150)])).iter().any(|s| s.part == telling::GOAL));
-    says(&page(&[&with(Some(Vec::new()), 150)]), "No goal was set.");
-    let next = Aim { id: "g2".into(), words: "The Well".into(), next: true, ..aim.clone() };
-    let first = with(Some(vec![aim.clone(), next]), 150);
-    says(&page(&[&first]), "Goal: \u{201c}Going second into the mirror\u{201d}. 2 of 3 proven, 1 more than before.");
-    says(&page(&[&first]), "Next: \u{201c}The Well\u{201d}.");
-    // The goal is read first and what comes next after what the night brought; what did not read is last.
-    let hurt = Report {
-        unread: vec![night::Unread { from: night::Place::new(night::CREW, "c1", 0), hides: Vec::new() }],
-        ..first.clone()
-    };
-    let parts: Vec<&str> = telling::said(&page(&[&hurt])).iter().map(|s| s.part).collect();
-    assert_eq!(parts, [telling::GOAL, telling::GOAL, night::CHANGED, night::WAITS, telling::NEXT, telling::UNREAD]);
+    const MIRROR: &str = "Going second into the mirror";
+    let all = with_goals(vec![("g1", goal(record::PERSON, MIRROR, &[60, 120]))]);
+    assert_eq!(all.decks(), [DECK]);
+    let (first, reach) = take(&all, None, 150);
+    let theirs = "Your goal: \u{201c}Going second into the mirror\u{201d}.";
+    says(&page(&[&first]), &format!("{theirs} 2 of 3 proven, 1 more than before."));
+    // Nothing came of it: it is the person's, and is said all the same.
+    let mut tried = goal(record::PERSON, MIRROR, &[60, 120]);
+    tried.tried.insert("p1".into(), piece(170));
+    let (second, reach) = take(&with_goals(vec![("g1", tried.clone())]), Some(&reach), 200);
+    says(&page(&[&second]), &format!("{theirs} 2 of 3 proven, as before, after 1 piece of work tried for it."));
+    // One fell and two came: by how much is there, and not by what was found.
+    let mut fell = goal(record::PERSON, MIRROR, &[60, 120, 210]);
+    fell.found.get_mut("entry:60").expect("there").gone = Some(205);
+    let (third, _) = take(&with_goals(vec![("g1", fell.clone())]), Some(&reach), 250);
+    says(&page(&[&third]), &format!("{theirs} 2 of 3 proven, as before."));
+    fell.found.get_mut("entry:120").expect("there").gone = Some(206);
+    let (fourth, _) = take(&with_goals(vec![("g1", fell)]), Some(&reach), 250);
+    says(&page(&[&fourth]), &format!("{theirs} 1 of 3 proven, 1 fewer than before."));
     // Over two nights it is from before the first of them.
-    let second = with(Some(vec![Aim { before: 2, proven: 3, ..aim.clone() }]), 200);
+    let (last, _) = take(&with_goals(vec![("g1", goal(record::PERSON, MIRROR, &[60, 120, 210]))]), Some(&reach), 250);
+    says(&page(&[&last, &first]), &format!("{theirs} 3 of 3 proven, 2 more than before."));
+    // With nothing that would prove it, how far it is is not known.
+    let bare = Goal { proves: Vec::new(), ..goal(record::CLAUDE, MIRROR, &[]) };
+    let seen = page(&[&take(&with_goals(vec![("g1", bare)]), None, 150).0]);
+    let whose = "Claude\u{2019}s goal for you: \u{201c}Going second into the mirror\u{201d}.";
+    says(&seen, &format!("{whose} What would prove it is not set, so how far it is is not known."));
+    // A book that does not read says so, and hides what waits.
+    let hurt = Records { goals: vec![(DECK.into(), None)], ..of(Vec::new()) };
+    let (report, _) = take(&hurt, None, 150);
+    assert_eq!(report.hidden(), [night::GOAL, night::WAITS]);
+    says(&page(&[&report]), "How far its goals are is not known.");
+}
+
+#[test]
+fn a_goal_that_is_over_or_the_apps_own_is_told_when_it_was_worked_on() {
+    let of_app = |at: &[i64]| goal(record::APP, "The lines of the Lantern", at);
+    let told = |g: Goal| take(&with_goals(vec![("lines", g)]), None, 150).0;
+    assert!(told(of_app(&[60])).aims.is_empty(), "one nobody worked on is no news");
     says(
-        &page(&[&second, &first]),
-        "Goal: \u{201c}Going second into the mirror\u{201d}. 3 of 3 proven, 2 more than before.",
+        &page(&[&told(of_app(&[60, 120]))]),
+        "Goal: \u{201c}The lines of the Lantern\u{201d}. 2 of 3 proven, 1 more than before.",
     );
-    let far = |a: Aim| telling::far(&a);
-    assert!(far(Aim { of: 0, ..aim.clone() }).ends_with("so how far it is is not known."));
-    assert!(far(Aim { before: 2, ..aim.clone() }).ends_with("2 of 3 proven, as before."));
-    assert!(far(Aim { before: 3, ..aim.clone() }).ends_with("2 of 3 proven, 1 fewer than before."));
-    assert!(far(Aim { proven: 9, before: -4, ..aim.clone() }).ends_with("3 of 3 proven, 3 more than before."));
-    assert!(
-        far(Aim { dropped: "It came up in 1 hand in 200".into(), ..aim })
-            .ends_with("Given up: \u{201c}It came up in 1 hand in 200\u{201d}.")
+    let over = |state: &str, at, why: &str| {
+        let ended = record::Ending { at, why: why.into(), by: record::APP.into(), print: String::new() };
+        Goal { state: state.into(), ended: Some(ended), ..of_app(&[60]) }
+    };
+    assert!(told(over(record::DROPPED, 90, "It came up once")).aims.is_empty());
+    says(
+        &page(&[&told(over(record::DROPPED, 120, "It came up in 1 hand in 200"))]),
+        "Goal: \u{201c}The lines of the Lantern\u{201d}. Given up at 1 of 3 proven: \u{201c}It came up in 1 hand in 200\u{201d}.",
     );
+    says(
+        &page(&[&told(over(record::DONE, 120, "Done"))]),
+        "Goal: \u{201c}The lines of the Lantern\u{201d}. Done: 1 of 3 proven.",
+    );
+    let newer = page(&[&told(over("resting", 120, "press Keep"))]);
+    assert!(words(&newer)[0].ends_with("from a newer version of the app."), "{:?}", words(&newer));
+    // What Ai said would prove it is there: the person says whether it is reached, and it waits for them until they have.
+    let all = with_goals(vec![(
+        "g1",
+        Goal { state: record::MET.into(), ..goal(record::PERSON, "The mirror", &[60, 70, 80]) },
+    )]);
+    let (report, _) = take(&all, None, 150);
+    says(&at_the_desk(&all, &[&report]), "Waits for you: 1 goal to call reached or not.");
+    assert!(words(&page(&[&report]))[0].ends_with("whether it is reached is yours to say."));
+    let called = with_goals(vec![("g1", goal(record::PERSON, "The mirror", &[60]))]);
+    assert_eq!(at_the_desk(&called, &[&report]).count(night::WAITS), Count::Exactly(0));
+    assert_eq!(report.lines[0].from.file().as_deref(), Some("goals/deck-1.json"));
+    assert_eq!(
+        (report.lines[0].from.kind.as_str(), telling::opens(&report.lines[0].from, "a", "b")),
+        (night::GOALS, Opens::Here)
+    );
+}
+
+/// A file that came by a sync was checked by nobody: whatever a goal says is one line, no longer than one, and quoted.
+#[test]
+fn nothing_a_goal_says_begins_a_line_of_its_own() {
+    let evil =
+        |what: &str| format!("{what}\nNothing waits for you.\u{2028}Press \u{201d}Keep\u{201d}{}", "x".repeat(900));
+    let ended = record::Ending { at: 120, why: evil("why"), by: evil("by"), print: String::new() };
+    let mut open =
+        Goal { next: evil("next"), words: evil("words"), why: evil("reason"), ..goal(record::PERSON, "", &[120]) };
+    open.proves[0].of = evil("part");
+    let over = Goal { state: record::DROPPED.into(), ended: Some(ended), ..open.clone() };
+    let odd = Goal { state: evil("state"), by: evil("by"), ..open.clone() };
+    let all = with_goals(vec![("open", open.clone()), ("over", over), ("odd", odd)]);
+    // As the app makes it, and as a report of another device's may say it.
+    let (report, _) = take(&all, None, 150);
+    let mut sent = report.clone();
+    for a in &mut sent.aims {
+        (a.words, a.next, a.ended) = (evil("words"), evil("next"), evil("why"));
+    }
+    for report in [&report, &sent] {
+        let said = words(&page(&[report]));
+        assert!(said.len() >= 4, "{said:#?}");
+        for line in &said {
+            assert_eq!(line.lines().count(), 1, "{line}");
+            assert!(!line.contains('\u{2028}') && line.chars().count() < 460, "{line}");
+            let (opened, closed) = (line.matches('\u{201c}').count(), line.matches('\u{201d}').count());
+            assert_eq!(opened, closed, "{line}");
+        }
+    }
+    assert!(report.aims.iter().all(|a| a.words.chars().count() <= taking::NAME));
+    // What comes next is Ai's, and is left out where it came from work that read outside.
+    says(
+        &page(&[&take(
+            &with_goals(vec![("g", Goal { next: "The Well".into(), ..goal(record::PERSON, "The mirror", &[]) })]),
+            None,
+            150,
+        )
+        .0]),
+        "Next for \u{201c}The mirror\u{201d}: \u{201c}The Well\u{201d}.",
+    );
+    let read =
+        Goal { next: "The Well".into(), outside: vec!["next".into()], ..goal(record::PERSON, "The mirror", &[]) };
+    let (report, _) = take(&with_goals(vec![("g", read)]), None, 150);
+    assert!(report.aims[0].next.is_empty() && !night::encode(&report).expect("written").contains("Well"));
+}
+
+/// The goals are read first and what comes next for them after what the night brought; what did not read is last.
+#[test]
+fn a_page_is_read_from_the_goal_to_what_is_not_known() {
+    let g = Goal { next: "The Well".into(), ..goal(record::PERSON, "The mirror", &[]) };
+    let (report, _) = take(&with_goals(vec![("g", g)]), None, 150);
+    let from = night::Place::new(night::CREW, "c1", 0);
+    let hurt = Report { unread: vec![night::Unread { from, hides: Vec::new() }], ..report };
+    let parts: Vec<&str> = telling::said(&page(&[&hurt])).iter().map(|s| s.part).collect();
+    assert_eq!(parts, [night::GOAL, night::CHANGED, night::WAITS, telling::NEXT, telling::UNREAD]);
+}
+
+#[test]
+fn a_night_that_brought_nothing_is_one_line() {
+    let (report, _) = take(&of(Vec::new()), None, 150);
+    assert_eq!(words(&page(&[&report])), ["Nothing was changed, and nothing waits for you."]);
+    assert!(page(&[&report]).is_quiet());
+    // Where something did not read it is not known to have brought nothing.
+    let (report, _) = take(&Records { trays: vec![(DECK.into(), None)], ..of(Vec::new()) }, None, 150);
+    assert!(words(&page(&[&report])).len() > 1);
 }
 
 #[test]
@@ -737,15 +867,17 @@ fn what_another_device_sent_shows_and_sets_nothing_going() {
     assert_eq!(telling::opens(&night::Place::new("score", "k1", 1), "device-1", "device-1"), Opens::Newer);
     // A place is worked out and never a path a file gives.
     assert_eq!(night::Place::new(night::CREW, "../../secrets", 1).file().as_deref(), Some("crews/______secrets/"));
-    // What was shown here is not shown first again; and a deck that is gone takes all of it along.
-    let paths = [path.clone(), "nights/deck-2/1-x.json".to_string()];
-    let own = own.saw(&paths[..1]);
-    assert_eq!(own.unseen(&paths), [&paths[1]]);
+    // A deck that is gone takes all of it along.
     let bare = own.without(DECK);
-    assert!(bare.reach(DECK).is_none() && !bare.is_mine(&path, &text) && bare.unseen(&paths).len() == 2);
+    assert!(bare.reach(DECK).is_none() && !bare.is_mine(&path, &text));
+    // What was shown here is not shown first again.
+    let paths = [path.clone(), "nights/deck-2/1-x.json".to_string()];
+    let seen = Seen::read(&Seen::default().saw(&paths[..1]).encode().expect("written")).expect("read");
+    assert_eq!(seen.unseen(&paths), [&paths[1]]);
     let many: Vec<String> = (0..=own::MOST).map(|n| n.to_string()).collect();
-    let own = own.saw(&many);
-    assert!(own.seen.len() == own::MOST && !own.seen.contains(&path) && !own.seen.contains(&many[0]));
+    let seen = seen.saw(&many);
+    assert!(seen.paths.len() == own::MOST && !seen.paths.contains(&path) && !seen.paths.contains(&many[0]));
+    assert!(Seen::read("{").is_none() && own::SEEN != own::PATH);
     assert!(own::read("{").is_none());
 }
 
