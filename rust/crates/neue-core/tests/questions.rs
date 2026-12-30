@@ -320,6 +320,12 @@ fn an_entry_that_is_not_its_own_never_stands_over_one_that_is() {
     for both in [tray::join(&no, &odd), tray::join(&odd, &no)] {
         assert_eq!(asking::hold(&both, &ask(CLAIM), 20), Held::Answered(State::No, id.clone()));
     }
+    // Nor one that is sound, and another's, laid under its key.
+    let (mut other, _) = held(&Tray::of("d"), &ask("The Harbour goes"), 1);
+    other.questions.0[0].0.clone_from(&id);
+    for both in [tray::join(&no, &other), tray::join(&other, &no)] {
+        assert_eq!(asking::hold(&both, &ask(CLAIM), 20), Held::Answered(State::No, id.clone()));
+    }
 }
 
 /// What this device does is by its own record, and never by what a file that came from elsewhere says.
@@ -791,6 +797,20 @@ fn a_phone_signs_all_that_it_was_shown() {
     with(&|a| a.earlier.clear());
     with(&|a| a.question.as_mut().expect("whole").con[0].text = "It never won".into());
     with(&|a| a.question.as_mut().expect("whole").does.as_mut().expect("a change").data = "in: 2".into());
+    // What became of it before is left at the desk, but for what is shown, and the print is the same.
+    let mut said = says(&tray, &id, true, "Yes", 9);
+    for now in 10..40 {
+        said = asking::take_back(&said, &id, &Here { now, ..DESK }).expect("back");
+        said = says(&said, &id, false, "No", now);
+    }
+    let q = said.get(&id).expect("there");
+    assert_eq!((q.told().events.len(), q.told().print()), (1, q.print()));
+    // A change too long as data is as long as words are: what waits beside it is not crowded out.
+    let heavy = plan(CLAIM, &"d".repeat(39_000));
+    let (tray, id) = held(&Tray::of("deck-1"), &heavy, 5);
+    let feed = RemoteFeed { asks: vec![shown(tray.get(&id).expect("there")); 30], ..RemoteFeed::default() };
+    let there = remote_feed::decode(&remote_feed::encode(&feed).expect("written")).expect("read");
+    assert_eq!((there.asks.len(), there.asks[0].too_long), (30, true));
     // One too long to show whole goes as a name, and has nothing to sign.
     let long = Ask { why: "x".repeat(asking::LINE), ..plan(CLAIM, "in: 3") };
     let many = (0..8).map(|n| point(&format!("{n}{}", "y".repeat(asking::LINE - 1)))).collect();
