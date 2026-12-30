@@ -1,0 +1,131 @@
+//! What of a write that read from outside the app goes in with nobody's Keep: kai's word of 28 December 2026, *when the claim check proves it, with
+//! undo; the rest is a question*. Rust's own (IMPROVEMENTS 126). **Nothing calls it yet**: until it is joined, taint means Keep.
+//!
+//! `operator_keep` finds an entry verified when its number is, and Claude has read the rest of it. Here nobody has. So **the app writes the entry
+//! itself**, from what was asked and what it works out now, and Ai's goes in where it is that one letter for letter. There is no list of words that
+//! are allowed: words that are each allowed can still say something false together.
+//!
+//! Nothing is taken from a file on its word. The evidence ledger comes by sync, so it only says what was asked; the answer is worked out here again.
+
+use crate::ai::crew::crew_review::{self, CrewWrite};
+use crate::ai::distinct;
+use crate::ai::evidence::ledger::Proof;
+use crate::ai::questions::tray;
+use crate::ai::tool_spec;
+use crate::json::{self, Element, Object};
+use crate::sync::sha256;
+
+/// How many entries go in by themselves for one deck in one run: true lines without end crowd out what matters.
+pub const MOST: usize = 20;
+/// The most cards one sentence counts.
+const CARDS: usize = 12;
+/// The tool whose sentences the app can write.
+const ODDS: &str = "hand_odds";
+/// What of its questions the app has a sentence for; one that asks anything else has none.
+const ASKED: [&str; 4] = ["cards", "at_least", "turn", "deck_id"];
+
+/// The chances going first and second of at least so many of some cards.
+pub type Odds = dyn Fn(&[String], i32) -> Option<(f64, f64)>;
+
+/// What is worked out where the write goes in, on the deck as it is.
+pub struct Here<'a> {
+    /// The chances going first and second of at least so many of these cards, by their printed names, in the opening hand.
+    pub odds: &'a Odds,
+    /// A card's text by its exact printed name.
+    pub text: &'a dyn Fn(&str) -> Option<String>,
+    /// What the person has said no to, by [`content`].
+    pub refused: &'a [String],
+}
+
+impl std::fmt::Debug for Here<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Here")
+    }
+}
+
+/// What an entry of `resource` says, whatever its capitals and signs: a no holds for it whoever writes it again.
+#[must_use]
+pub fn content(resource: &str, entry: &str) -> String {
+    sha256::hex_text(&format!("{resource}\n{}", tray::words(entry).join(" ")))
+}
+
+/// The sentences the app would write from a question to `hand_odds`, its numbers worked out now: one for each turn it asked about. None where it
+/// asked for more than the sentence would say.
+#[must_use]
+pub fn odds_sentences(input: &Object, here: &Here<'_>) -> Vec<String> {
+    let known = input.keys().all(|key| ASKED.contains(&key));
+    let cards = tool_spec::strings(input, "cards");
+    let at_least = tool_spec::int(input, "at_least").unwrap_or(1);
+    let whole = !cards.is_empty()
+        && cards.len() <= CARDS
+        && distinct(cards.iter().cloned()).len() == cards.len()
+        && (1..=5).contains(&at_least)
+        && cards.iter().all(|name| (here.text)(name).is_some());
+    if !known || !whole {
+        return Vec::new();
+    }
+    let Some((first, second)) = (here.odds)(&cards, at_least) else { return Vec::new() };
+    let of = cards.iter().map(|name| format!("\u{201c}{name}\u{201d}")).collect::<Vec<_>>().join(", ");
+    let says = |turn: &str, odds: f64| {
+        format!("Opening hand, going {turn}: at least {at_least} of {of}, {:.1}% of the time.", odds * 100.0)
+    };
+    let turn = tool_spec::string(input, "turn").unwrap_or("both");
+    let first = (turn != "second").then(|| says("first", first));
+    first.into_iter().chain((turn != "first").then(|| says("second", second))).collect()
+}
+
+/// Whether `entry` is a card's exact printed name and whole sentences of its text, as they are printed.
+fn quotes(entry: &str, here: &Here<'_>) -> bool {
+    let Some((name, quoted)) = entry.split_once(": \u{201c}") else { return false };
+    let Some(quoted) = quoted.strip_suffix('\u{201d}').filter(|q| !q.is_empty()) else { return false };
+    let Some(text) = (here.text)(name) else { return false };
+    let begins = |at: usize| at == 0 || text[..at].ends_with(['\n', '\r']) || text[..at].ends_with(". ");
+    let ends = |at: usize| {
+        let after = &text[at..];
+        after.is_empty() || after.starts_with(['\n', '\r']) || text[..at].ends_with('.') && after.starts_with(' ')
+    };
+    text.match_indices(quoted).any(|(at, _)| begins(at) && ends(at + quoted.len()))
+}
+
+/// Whether `entry` is one the app would have written, by what was asked for it (`proofs`).
+fn guide_entry(entry: &str, proofs: &[Proof], here: &Here<'_>) -> bool {
+    let asked = proofs.iter().filter(|p| p.tool == ODDS && p.code.is_empty()).filter_map(|p| {
+        let Ok(Element::Object(input)) = json::parse_strict(&p.input) else { return None };
+        Some(input)
+    });
+    quotes(entry, here) || asked.flat_map(|input| odds_sentences(&input, here)).any(|own| own == entry)
+}
+
+/// What of a write goes in by itself, and what is the person's to say.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Parted {
+    /// Proven whole.
+    pub proven: Vec<String>,
+    /// The rest of it: one question.
+    pub rest: Vec<String>,
+}
+
+/// `w`'s entries judged one by one, so that none waits for another. `proofs` says what was asked for an entry; `room` is how many more may go in by
+/// themselves in this run; `unknown` whether this desk does not know all that the write's conversation read.
+///
+/// A write that takes anything out, or that is to anything but a guide, is the person's whole.
+#[must_use]
+pub fn guide(
+    w: &CrewWrite,
+    proofs: &dyn Fn(&str) -> Vec<Proof>,
+    (room, unknown): (usize, bool),
+    here: &Here<'_>,
+) -> Parted {
+    let guide = w.kind == crew_review::MEMORY && w.resource.starts_with("guide:");
+    let whole = !guide || unknown || !w.removed.is_empty() || !w.pending();
+    let mut out = Parted::default();
+    for entry in &w.added {
+        let refused = here.refused.contains(&content(&w.resource, entry));
+        if !whole && !refused && out.proven.len() < room.min(MOST) && guide_entry(entry, &proofs(entry), here) {
+            out.proven.push(entry.clone());
+        } else {
+            out.rest.push(entry.clone());
+        }
+    }
+    out
+}
