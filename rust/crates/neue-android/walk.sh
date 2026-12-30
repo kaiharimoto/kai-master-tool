@@ -857,9 +857,10 @@ turned() {
 # Android lays its picture of the old screen over the page as it turns, and drops a tap that meets it ("Dropping untrusted touch
 # event"); the page is laid out anew before that is gone.
 turned_whole() {
-  local end=$((SECONDS + 15))
+  local layers end=$((SECONDS + 15))
   while [ "$SECONDS" -lt "$end" ]; do
-    if [ "$(adb shell dumpsys SurfaceFlinger --list 2>/dev/null | grep -c RotationLayer)" = 0 ]; then
+    layers=$(adb shell dumpsys SurfaceFlinger --list 2>/dev/null)
+    if [ -n "$layers" ] && ! grep -q RotationLayer <<< "$layers"; then
       # What takes the taps hears of it a moment later.
       sleep 0.5
       return

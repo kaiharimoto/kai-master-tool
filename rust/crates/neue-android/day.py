@@ -152,6 +152,8 @@ class Emulator(Phone):
     tags = ("NeueStart NeueLife NeueSurface NeueFrame NeueLayout NeueTouch NeueKey NeueBack NeueSave NeuePanic NeueCrash "
             "NeueAsk NeueNet NeueScan NeueScreen NeueAi").split()
 
+    # The form the page had when a finger last met it.
+    pressed_as = ""
     # What the walks change of the system's, put back as it was at the end.
     changed = (("secure", "show_ime_with_hard_keyboard"), ("global", "hide_error_dialogs"), ("system", "accelerometer_rotation"),
                ("system", "user_rotation"), ("system", "screen_off_timeout"))
@@ -283,14 +285,31 @@ class Emulator(Phone):
     def wait(self, seconds):
         time.sleep(seconds)
 
+    def turned_whole(self):
+        """Android lays its picture of the old screen over the page as it turns, and drops a finger that meets it: the first one after a
+        turn waits until that is gone, as walk.sh's does."""
+        form, end = self.page()["form"], time.time() + 15
+        if form == self.pressed_as:
+            return
+        while time.time() < end:
+            layers = self.shell("dumpsys SurfaceFlinger --list 2> /dev/null")
+            if layers.strip() and "RotationLayer" not in layers:
+                break
+            time.sleep(0.3)
+        time.sleep(0.5)
+        self.pressed_as = form
+
     def press(self, x, y):
+        self.turned_whole()
         self.shell(f"input tap {x} {y}")
 
     def double(self, x, y):
+        self.turned_whole()
         # The second begun before the first is done: on Android 11 and before, each takes a third of a second to begin at all.
         self.shell(f"input tap {x} {y} & sleep 0.12; input tap {x} {y}; wait")
 
     def swipe(self, x, y, to_x, to_y, ms=350):
+        self.turned_whole()
         self.shell(f"input swipe {x} {y} {to_x} {to_y} {ms}")
 
     def types(self, words):
