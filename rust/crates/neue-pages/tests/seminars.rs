@@ -645,6 +645,10 @@ fn a_failed_write_keeps_the_working_copy_to_recover() {
     // The same of one that is stopped: the person is told, and the copy stays.
     let mut w = window(&desk);
     with(&mut w, Seminars::start);
+    // Its one note at a time: that there is no microphone here has been said before the next is looked for.
+    until(&mut w, "the microphone's word", |w| {
+        w.said().iter().any(|said| said.starts_with("No microphone could be opened"))
+    });
     puts(&self::root(&w), &format!("ai/seminars/{DECK}/s{BEGAN}.json/in-the-way"), b"x");
     with(&mut w, Seminars::pause);
     assert!(note(&mut w).contains("The seminar could not be written now"));
@@ -653,6 +657,25 @@ fn a_failed_write_keeps_the_working_copy_to_recover() {
         w.said().iter().any(|said| said.starts_with("The seminar could not be written: it is"))
     });
     assert!(working(&w).is_some());
+}
+
+/// Where the folder will not say of any name whether it is free, one is looked for no longer than it takes to see that, and the working
+/// copy stays (B1422).
+#[cfg(unix)]
+#[test]
+fn a_seminar_where_nothing_can_be_looked_at_begins_and_is_not_looked_for_without_end() {
+    let mut w = window(&Desk::new(None));
+    let elsewhere = tempfile::tempdir().expect("another folder");
+    root(&w).create_dir("ai").expect("made");
+    std::os::unix::fs::symlink(elsewhere.path(), w.dir.path().join("data/ai/seminars")).expect("linked");
+    with(&mut w, Seminars::start);
+    assert!(its(&w).recording());
+    with(&mut w, Seminars::stop);
+    until(&mut w, "the word", |w| {
+        w.said().iter().any(|said| said.starts_with("The seminar could not be written: it is"))
+    });
+    assert!(working(&w).is_some());
+    assert_eq!(std::fs::read_dir(elsewhere.path()).expect("listed").count(), 0);
 }
 
 #[test]

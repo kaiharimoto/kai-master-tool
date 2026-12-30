@@ -24,7 +24,7 @@ use neue_core::model::deck::{Deck, DeckEntry};
 use neue_core::search::card_index::CardIndex;
 use neue_core::sync::sha256;
 use neue_core::ydk::{file_names, ydk_codec};
-use neue_profile::DataRoot;
+use neue_profile::{DataRoot, halves};
 use neue_store::decks::{self, StoredDeck};
 use neue_store::shelf::{Answer, Asked, Shelf, waited};
 use neue_store::{Database, Seen};
@@ -563,8 +563,8 @@ fn lies_beside(stored: &StoredDeck, extended: Option<&Object>) -> bool {
     extended == had || extended == deck_groups_codec::write(had, &deck_groups_codec::read(had)).as_ref()
 }
 
-/// Whether a deck of the library's is what `text`, a `.ydkx`, holds: called `name` as a file's name has it, with its cards and
-/// what lies beside them. One the library does not answer for within a moment is not.
+/// Whether a deck of the library's is what `text`, a `.ydkx`, holds (`libraryHolds`): called `name` as a file's name has it,
+/// with its cards and what lies beside them. One the library does not answer for within a moment is not.
 pub fn holds_copy(app: &App, name: &str, text: &str) -> bool {
     let Some(library) = &app.library else { return false };
     let copy = ydk_codec::parse(text).document;
@@ -968,9 +968,9 @@ fn forget(app: &mut App, id: &str) {
     let its = |part: &str| {
         part == id || part.strip_prefix(&safe).is_some_and(|rest| rest.is_empty() || rest.starts_with(['.', ' ']))
     };
-    let mut files = root.files(crate::sync::ASIDE).unwrap_or_default();
-    files.retain(|file| file.split('/').skip(2).any(its));
-    for file in files.into_iter().chain(root.files(&deck_versions::dir(id)).unwrap_or_default()) {
+    let mut files = root.files_and_halves(crate::sync::ASIDE).unwrap_or_default();
+    files.retain(|file| halves::own(file).split('/').skip(2).any(its));
+    for file in files.into_iter().chain(root.files_and_halves(&deck_versions::dir(id)).unwrap_or_default()) {
         // One that cannot be removed is a version of a deck nobody can open; the rest still go.
         let _ = root.remove_file(&file);
     }
@@ -1069,7 +1069,14 @@ fn versioned(
         return None;
     }
     let made = deck_versions::next(&versions_unless(hurries, root, saved.deck_id)?, saved, cards)?;
-    Some((deck_versions::path(&made.deck_id, &made.print), deck_versions::encode(&made).ok()?))
+    let path = deck_versions::path(&made.deck_id, &made.print);
+    // The one it would be written over, if there is one: held now, it is there, and its label, its date and what it came from are not made
+    // again (B1420). One that a power cut left short says nothing, and is.
+    let free = match root.read(&path) {
+        Ok(bytes) => String::from_utf8(bytes).ok().and_then(|text| deck_versions::decode(&text)).is_none(),
+        Err(_) => root.is_none(&path),
+    };
+    free.then(|| deck_versions::encode(&made).ok())?.map(|text| (path, text))
 }
 
 /// Every deck given a version for the cards it holds now (`sweepVersions`), the deck as the person left it: the decks still to be

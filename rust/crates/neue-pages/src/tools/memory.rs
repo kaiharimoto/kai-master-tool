@@ -348,10 +348,7 @@ fn memory(desk: &mut Desk<'_>, action: &str, scope: &str, i: &Object) -> Told {
     // A study's own change to the guide, written down: its review lists what it wrote, and undoing it takes back nothing else.
     if let Some(study) = &desk.caller.study {
         let of = |doc: &MemoryDoc| [(path.clone(), Some(doc.render()))];
-        let list = wrote::path(&study.course);
-        let mut all = wrote::read(files::known(app, &list)?.as_deref());
-        all.extend(memory_review::diff(&of(&doc), &of(&next)));
-        files::write(app, &list, &wrote::write(&all).map_err(|why| why.what)?)?;
+        wrote::add(app, &study.course, memory_review::diff(&of(&doc), &of(&next)))?;
     }
     let summary = match action {
         "add" => format!("Remembered: {}", units(entry.as_deref().unwrap_or_default(), 100)),

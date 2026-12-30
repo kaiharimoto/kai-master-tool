@@ -1,5 +1,8 @@
 package com.kaiharimoto.mastertool.core.ai.playbook
 
+import com.kaiharimoto.mastertool.core.ai.brain.BrainItems
+import com.kaiharimoto.mastertool.core.ai.evidence.Evidence
+
 /**
  * How the playbook is written: one entry at a time or many at once, each checked before it is kept. A line is steps with
  * the hand it needs and the board it ends on; a decision is a situation, a choice and why; a matchup names its deck —
@@ -38,6 +41,34 @@ object PlaybookEdits {
             d.copy(confidence = Play.Confidence.INFERRED) to
                 "confidence “verified” is the app's to give, once a tool has run the entry: kept as inferred (stated, shown or inferred are yours)."
         } else d to null
+
+    /** Said of an entry added with no word on how sure it is. */
+    const val UNSAID = "no confidence given: kept as inferred. Say stated where the author or the person says it, shown where a replay shows it."
+
+    /** What a source Ai calls the person's reads as where nothing they said holds it: Ai's own claim of what was said. */
+    const val ACCOUNT = "Ai's account of the person"
+
+    /**
+     * [d] with "the person" as a source only where [said], what they said, holds the words (B1398): the source's note, or a whole
+     * sentence of the entry, as they said it. Any other is Ai's account of them, and an entry that rests on nothing else is
+     * inferred. A source of [kept], the entry's own before, stands as it was.
+     */
+    fun fromPerson(d: Draft, said: List<String>, kept: List<Source> = emptyList()): Pair<Draft, String?> {
+        val given = d.sources.orEmpty()
+        val held = kept.map { it.ref.trim().lowercase() }.toSet()
+        val heard by lazy { said.map(::key).filter { it.isNotEmpty() } }
+        fun spoken(words: String): Boolean = key(words).let { w -> w.count { it == ' ' } >= 2 && heard.any { " $it ".contains(" $w ") } }
+        val whole by lazy { listOfNotNull(d.title, d.body, d.situation, d.choice, d.why, d.endBoard).flatMap { it.split('.', '!', '?', '\n') }.any(::spoken) }
+        val sources = given.map { s ->
+            if (!BrainItems.saidByPerson(s.ref) || s.ref.trim().lowercase() in held || spoken(s.note) || whole) s
+            else s.copy(ref = ACCOUNT + s.ref.trim().drop(Evidence.PERSON.length))
+        }
+        if (sources == given) return d to null
+        val alone = sources.all { it.ref.startsWith(ACCOUNT) } && kept.isEmpty()
+        return d.copy(sources = sources, confidence = if (alone) Play.Confidence.INFERRED else d.confidence) to
+            "“the person” is a source only where their words are found: this is kept as your account of them" + (if (alone) ", inferred" else "") +
+            ". Put what they said, word for word, in the source's note."
+    }
 
     data class Outcome(val book: Playbook, val said: List<String>, val changed: List<String>) {
         val message: String get() = said.joinToString("\n")
@@ -229,7 +260,7 @@ object PlaybookEdits {
         againstId = d.againstId.orEmpty().trim(),
         going = d.going ?: Play.Going.EITHER,
         sources = sources(d.sources.orEmpty()),
-        confidence = d.confidence ?: Play.Confidence.STATED,
+        confidence = d.confidence ?: Play.Confidence.INFERRED,
         updatedAt = now,
     )
 

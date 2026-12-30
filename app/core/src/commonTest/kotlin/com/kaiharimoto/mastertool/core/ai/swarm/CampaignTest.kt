@@ -110,7 +110,7 @@ class HandoverTest {
 
 class ForReviewTest {
     @Test
-    fun aCampaignWaitsAtTwentyAndIsSaidOnceASpell() {
+    fun twentyThatWaitAreSaidOnceASpell() {
         fun drafts(held: Int) = List(held) { Draft("h$it", resource = "playbook:d", state = DraftState.HELD) } +
             listOf(DraftState.WAITING, DraftState.AWAITING_KEEPER, DraftState.KEPT, DraftState.UNDONE, DraftState.REFUSED).map { Draft(it, resource = "playbook:d", state = it) }
         assertFalse(ForReview.full(ForReview.held(drafts(19))))
@@ -122,6 +122,22 @@ class ForReviewTest {
         val told = listOf(19, 20, 23, 20, 19, 18, 20).map { n -> ForReview.turn(log, n)?.also { log += CampaignEntry(log.size + 1, 1, it) } }
         assertEquals(listOf(null, CampaignKinds.REVIEW_WAITS, null, null, CampaignKinds.REVIEW_OVER, null, CampaignKinds.REVIEW_WAITS), told)
         assertEquals(Campaign.RUNNING, CampaignFold.fold(log) { "" }.state, "its state is another matter")
+    }
+}
+
+class RestLinesTest {
+    /** A build that knows neither line reads the rest of the log as it was, and one that knows them gives them no state (1.3.8). */
+    @Test
+    fun aRestAndAWakeChangeNothingElseOfTheLog() {
+        val log = listOf(
+            CampaignEntry(1, 1, CampaignKinds.MADE), CampaignEntry(2, 2, CampaignKinds.UNIT_QUEUED, unit = "u1", unitKind = "study-line", part = "lines", draft = "u1"),
+            CampaignEntry(3, 3, CampaignKinds.RESTS, part = "lines", target = "print", why = "the deck's lines" + Rests.SO), CampaignEntry(4, 4, CampaignKinds.UNIT_ENDED, unit = "u1", part = "lines"),
+            CampaignEntry(5, 5, CampaignKinds.WAKES, part = "lines", why = Rests.DECK), CampaignEntry(6, 6, CampaignKinds.PAUSED),
+        )
+        val text = log.joinToString("") { CampaignLog.line(it) }
+        assertEquals(log, CampaignLog.read(text), "no field but those the log had")
+        val without = log.filter { it.kind != CampaignKinds.RESTS && it.kind != CampaignKinds.WAKES }
+        assertEquals(CampaignFold.fold(without) { "" }, CampaignFold.fold(CampaignLog.read(text)) { "" })
     }
 }
 

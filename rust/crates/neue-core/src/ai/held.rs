@@ -48,7 +48,7 @@ pub struct Standing(Arc<Mutex<Told>>);
 #[derive(Debug, Default)]
 struct Told {
     now: Option<Arc<AiPrefs>>,
-    /// Every connection that was ever among the person's.
+    /// Every connection that was ever among the person's (`everKept`).
     ever: BTreeSet<String>,
 }
 

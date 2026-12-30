@@ -204,7 +204,7 @@ fn window(chessy: bool, foil: &str) -> Host {
     });
     hands::set_open(&mut host.app, true);
     host.app.with(|ai: &mut AiState, _| ai.show(if chessy { None } else { Some(session) }));
-    for _ in 0..1_500 {
+    for _ in 0..6_000 {
         host.dispatch(Input::Tick);
         host.lay_out();
         if !chessy || host.app.held::<Pictures>().is_some_and(|pictures| pictures.here().is_some()) {

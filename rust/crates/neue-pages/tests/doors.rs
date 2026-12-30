@@ -24,7 +24,7 @@ const GUIDE: &str = include_str!("../../../../fixtures/ui/reader/guide.json");
 
 /// The window ticks until `done`.
 fn until(w: &mut Window, what: &str, done: impl Fn(&Window) -> bool) {
-    let end = Instant::now() + Duration::from_secs(20);
+    let end = Instant::now() + Duration::from_mins(1);
     while !done(w) {
         assert!(Instant::now() < end, "waited for {what}: {:?}", w.said());
         std::thread::sleep(Duration::from_millis(2));

@@ -7,7 +7,7 @@ new folder in it, such as "Neue decks".
 
 ## On the first device
 
-1. Open **Settings**: click the page's name at the top left, such as **01 Builder**, and then **Settings**.
+1. Open **Settings**: click the page's name at the top left, such as **01 Builder**, and then **Settings**. On a phone, tap **Settings** at the bottom, and then **Topics…**.
 2. Click **Data & offline**, then **Device sync**.
 3. Beside **Sync**, press **Folder**. Then press **Choose folder…** and choose the folder you made.
 4. Beside **This device**, click the name, type one you will know, such as "Desk", and press Enter.
@@ -17,6 +17,7 @@ new folder in it, such as "Neue decks".
 
 1. **Wait until the other program says that it is up to date**, on both devices.
 2. Do the same five steps, with the same folder and another name.
+   There is a folder **NeueMasterTool** in it now, which Neue made. Do not open that one: choose the folder around it, as on the first device.
    If Neue is new there, it opens on a page that says Welcome. Press **Later**, at the top right, first.
 3. **Status** now says "With" and the name of the first device. Your decks are on the page **Decks**.
 
@@ -30,7 +31,7 @@ If you do not want to wait, press **Sync now** on the device you changed, and th
 - **You changed the same deck on both?** Both stay. One has the other device's name.
 - **You delete a deck?** It goes from **all** your devices. [A backup](backup.md) brings it back. If the deck is open in the Builder on another device, open a different deck there: a change to it
   brings it back everywhere.
-- **No other device appears?** Look whether you chose the same folder on both, and whether the other program is finished.
+- **No other device appears?** Look whether you chose the same folder on both, and not **NeueMasterTool** inside it on one of them. Look too whether the other program is finished.
 - **To stop**, press **Off** beside Sync. Your decks stay on both devices.
 
 What does not travel: your sign-ins and keys, the card pictures the app downloads, and how the windows are laid out.

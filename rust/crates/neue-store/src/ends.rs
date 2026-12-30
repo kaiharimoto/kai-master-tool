@@ -386,6 +386,29 @@ fn unsettled(folder: &Path) {
     cut_off(folder, &["ai/decks/d1.md", "present/p1/show.json", "guide-art/g1/1.png"]);
 }
 
+/// Who was here last cannot be read for a moment: it is asked again, and where it is held still the start says so. It is never taken for the
+/// Kotlin app, over whose work the way back that was asked for would not go (B1423).
+#[test]
+fn who_was_here_last_held_is_asked_again_and_never_taken_for_another() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let folder = &dir.path().join("data");
+    home(folder);
+    let root = taken(folder);
+    assert!(matches!(start::begin(&root, "2.0.0"), Ok(Began::Kept(_))));
+    root.write("backups/last-version.txt", b"2.0.0").expect("used here");
+    let kept = start::kept(&root);
+    start::ask_back(&root, &kept[0]).expect("asked");
+    root.refuse("backups/last-version.txt", u32::MAX);
+    assert!(matches!(start::begin(&root, "2.0.0"), Err(Stops::Io(_))));
+    root.refuse("backups/last-version.txt", 0);
+    assert_eq!((start::kept(&root), start::asked(&root).as_ref()), (kept.clone(), kept.first()));
+    assert!(matches!(start::begin(&root, "2.0.0"), Ok(Began::PutBack(_))));
+    root.write("backups/last-version.txt", b"2.0.0").expect("used here");
+    root.refuse("backups/last-version.txt", 2);
+    assert!(matches!(start::begin(&root, "2.0.0"), Ok(Began::AsEver)));
+    assert_eq!(start::kept(&root), kept);
+}
+
 /// The kept copy of `folder` is what its sums say, and goes back over a library and a file that were spoilt since.
 fn goes_back(folder: &Path, at: &str) {
     let root = taken(folder);

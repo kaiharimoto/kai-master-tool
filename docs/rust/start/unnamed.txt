@@ -249,7 +249,7 @@ core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/duel/lounge/Lounge.kt
 core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/duel/lounge/LoungePrefs.kt
   DEFAULT_AI_TOKENS: a number or a word that stands in Rust where it is used
 core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/duel/lounge/SeatAway.kt
-  SeatAway, ASLEEP_MS: the guest's own in neue-pages' lounge/guest.rs, in the same words
+  SeatAway: the guest's own in neue-pages' lounge/guest.rs, in the same words
 core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/duel/mapper/Mapper.kt
   MapperProgress: a type of the way Kotlin does it; Rust has another shape for the same
 core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/duel/mapper/TrainingExport.kt
@@ -549,7 +549,7 @@ builder/src/commonMain/kotlin/com/kaiharimoto/mastertool/ui/ImageLoading.kt
   configureImageLoader: folded into what calls it, or under a name that says what Rust's does
 builder/src/commonMain/kotlin/com/kaiharimoto/mastertool/ui/deckbuilder/DeckBuilderState.kt
   UndoToken, KeepFirst, Inspection, RevealRequest, HistoryView: a type of the way Kotlin does it; Rust has another shape for the same
-  indexState, syncMessage, inspection, groupsState, groupManagerVisible, editingGoal, heldCard, filtersVisible, statsVisible, issuesVisible, helpVisible, eggVisible, focusedTextFields, statsSection, revealRequest, searchJob, toastCounter, rulesState, savesByItself, afterEverySave, onWebFile, afterFirstSave: a holder's own state, under another name or worked out when asked
+  indexState, syncMessage, inspection, groupsState, groupManagerVisible, editingGoal, heldCard, filtersVisible, statsVisible, issuesVisible, helpVisible, eggVisible, focusedTextFields, statsSection, revealRequest, searchJob, toastCounter, rulesState, savesByItself, afterEverySave, onWebFile: a holder's own state, under another name or worked out when asked
   canonicalOf, KeyingMemo, undoStack, redoStack, currentIdentity, applyIdentity, applyStoredGroups, mintGroupId, extendedForWrite: a step inside its own file, folded into what calls it there
   useLens, nextLens, previousLens, clearTextFieldFocus, onTextFieldFocusChanged, adoptIndex, onQueryChange, clearFilters, removeOne, sortSection, sectionsHolding, peekHistory, moveGroupSet, setGoalName, setGoalHandSize, setGoalAsk, clearGoalAsks, setGoalCondition, saveGoal, deleteGoal, cancelGoal, setDraftName, setDraftColor, cancelGroupDraft, extendedNow, onFormatChange, adoptDeck, exportToFile, pageInspection, onInspectionPageChanged, consumeToast: folded into what calls it, or under a name that says what Rust's does
   mainStatistics: a value worked out in Rust where it is used
@@ -656,6 +656,7 @@ table/src/commonMain/kotlin/com/kaiharimoto/neue/duel/DuelCards.kt
   GLINT_SIZE, OVER_DECK_SCALE, OVER_DECK_ALPHA, SET_BACK_ALPHA: a number or a word that stands in Rust where it is used
   cardSize: a behaviour worn by a Compose node; Rust's pointer, page or kit has it
 table/src/commonMain/kotlin/com/kaiharimoto/neue/duel/DuelChrome.kt
+  TWO_LINES: a number or a word that stands in Rust where it is used
   PHASE_SHORT: a step inside its own file, folded into what calls it there
 table/src/commonMain/kotlin/com/kaiharimoto/neue/duel/DuelCombos.kt
   combosOpen, aiAskedTurn: a holder's own state, under another name or worked out when asked
@@ -702,6 +703,7 @@ table/src/commonMain/kotlin/com/kaiharimoto/neue/duel/DuelTable.kt
 table/src/commonMain/kotlin/com/kaiharimoto/neue/duel/DuelWiring.kt
   answerAi, chatKey: a step inside its own file, folded into what calls it there
 table/src/commonMain/kotlin/com/kaiharimoto/neue/duel/Duels.kt
+  saveSending: a replay, a record and a combo are written before Rust goes on, so none is still on its way as the app closes
   replayer, aiWatch, focusPart, resultId, combosPart: a value worked out in Rust where it is used
   tableMenuAt, chatFocus, setupOpen, verbsOpen, verbStripShown, aiRead, aiFresh, aiResponding, writtenEffects, autoPlays, aiAnswering, queuedCue, watchSeat, aiTookBack, spotlightTyping, spotlightFocus, spotlightMarks, spotlightLevels, spotlightSeed, aiOpeningSeat, libraryOpen, saveJob, netStatus, netCode, remoteLines, takeBackAsked, myWindows, combosOpen, aiAskedTurn, tallyOf: a holder's own state, under another name or worked out when asked
   nextWatchId, typeIntoSpotlight, keepOpenReplay, combosNow, loadRulings, rulingsSettled: folded into what calls it, or under a name that says what Rust's does
@@ -721,7 +723,6 @@ table/src/commonMain/kotlin/com/kaiharimoto/neue/duel/TableHost.kt
   RoomLine, TableAi, TableVoice: a type of the way Kotlin does it; Rust has another shape for the same
   onListen, onHeard: a holder's own state, under another name or worked out when asked
 table/src/commonMain/kotlin/com/kaiharimoto/neue/duel/TableNet.kt
-  TableNet: a type of the way Kotlin does it; Rust has another shape for the same
   netStatus, netCode, remoteLines, takeBackAsked, myWindows: a holder's own state, under another name or worked out when asked
   OfflineNet: a step inside its own file, folded into what calls it there
   deckTold: the guest's own Deck is asked of the host in neue-pages' pages/duel/open_deck.rs
@@ -751,7 +752,6 @@ table/src/commonMain/kotlin/com/kaiharimoto/neue/kit/Overlays.kt
   LocalOverlays: Compose's way of handing a value down; Rust hands it to who asks
   OverlayLayer: drawn by Compose; the page lays the same part out where it stands
   blockClicks: a behaviour worn by a Compose node; Rust's pointer, page or kit has it
-  onDismiss: what its class is made with; Rust hands it where it is used, under another name
 table/src/commonMain/kotlin/com/kaiharimoto/neue/kit/Parts.kt
   SectionTitle: drawn by Compose; the page lays the same part out where it stands
   ScrollbarFor: one platform's half of a seam; Rust's are in neue-app, neue-host and neue-android
@@ -770,7 +770,7 @@ table/src/commonMain/kotlin/com/kaiharimoto/neue/kit/PressEcho.kt
 table/src/commonMain/kotlin/com/kaiharimoto/neue/kit/Tilt.kt
   LocalTilt, LocalDeviceTilt: Compose's way of handing a value down; Rust hands it to who asks
 table/src/commonMain/kotlin/com/kaiharimoto/neue/lounge/LoungeClient.kt
-  tableAi, tableNet, roomLines, aiHint: the Lounge's page in a browser, which stays Kotlin's
+  tableAi, roomLines, aiHint: the Lounge's page in a browser, which stays Kotlin's
 table/src/commonMain/kotlin/com/kaiharimoto/neue/lounge/LoungeLobby.kt
   RoomPanel, ChatStrip, watchersLine: the Lounge's page in a browser, which stays Kotlin's
 table/src/commonMain/kotlin/com/kaiharimoto/neue/lounge/LoungeTableNet.kt
@@ -897,7 +897,6 @@ neue/src/androidMain/kotlin/com/kaiharimoto/neue/zen/ZenShadows.android.kt
 neue/src/jvmMain/kotlin/com/kaiharimoto/neue/CrashReport.kt
   PlainButton: drawn by Compose; the page lays the same part out where it stands
   LibraryUnopened, LibraryWords, wayOn: the library that cannot be opened is a window of neue-host's crash_screen.rs and neue-app's main.rs (B1087)
-  FromTheLeft: Compose mirrors itself for a language written from the right; Rust's layout never does (B578)
 neue/src/jvmMain/kotlin/com/kaiharimoto/neue/MacChrome.kt
   handleAppMenu: folded into what calls it, or under a name that says what Rust's does
   MacMenuBar, MacTitleBar: drawn by Compose; the page lays the same part out where it stands
@@ -1014,7 +1013,7 @@ neue/src/sharedMain/kotlin/com/kaiharimoto/neue/NeueHolders.kt
   phoneView, bornAt, presentStarted, seminarRecording, duelStarted, worldStarted, shootoutStarted, mapperStarted, trainingStarted, effectsStarted, siteStarted, labStarted, ladderStarted, reviewsStarted, puzzlesStarted, seriesStarted, playbookSeriesStarted, brainPairsStarted, textFocus: a value worked out in Rust where it is used
   bookChanges, swarmBuilt, decksKnown, zenRequest, zenWaitsForLayout, zenHandled, zenAuto, deckChanges, decksReload: a holder's own state, under another name or worked out when asked
   windowGone, flushSeminar, flushWorld, flushDuel, setFormat, setSearchEffects, canGoBack, makeHolders: folded into what calls it, or under a name that says what Rust's does
-  presentHolder, duelHolder, worldHolder, shootoutHolder, mapperHolder, swarmHolder, trainingHolder, effectsHolder, siteHolder, labHolder, closingScope, ladderHolder, reviewsHolder, puzzlesHolder, seriesHolder, playbookSeriesHolder, brainPairsHolder, amieOpen, takeoverBack, closesDialog, aiDirectoryBack, dismissAiDirectoryLayer: a step inside its own file, folded into what calls it there
+  presentHolder, duelHolder, loungeHolder, worldHolder, shootoutHolder, mapperHolder, swarmHolder, trainingHolder, effectsHolder, siteHolder, labHolder, closingScope, ladderHolder, reviewsHolder, puzzlesHolder, seriesHolder, playbookSeriesHolder, brainPairsHolder, amieOpen, takeoverBack, closesDialog, aiDirectoryBack, dismissAiDirectoryLayer: a step inside its own file, folded into what calls it there
   rememberHolders: drawn by Compose; the page lays the same part out where it stands
   keepAll: neue-host's lib.rs keeps all of it (`closing`, `out_of_sight` and what is kept before an installer)
   recoveryRoot, recoveryAt: neue-host's guard.rs, with the same file and folder
@@ -1087,7 +1086,7 @@ neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiHost.kt
   rootRead, memoryTools, banTools, predictTools: a step inside its own file, folded into what calls it there
   playsAcross: a value worked out in Rust where it is used
 neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiLearn.kt
-  libraryDecks, str2, coursesFor: a step inside its own file, folded into what calls it there
+  str2, coursesFor: a step inside its own file, folded into what calls it there
 neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiMemoryTools.kt
   aboutId, aboutName, memoryTarget, proveGuide, memoryOnce, BOOK_WRITES: a step inside its own file, folded into what calls it there
 neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiMeta.kt
@@ -1116,6 +1115,7 @@ neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiState.kt
   pretendWorking, pretendQueued, pretendAsking, pretendMidway, previewSystem, previewAttached: for the studio's pictures; Rust's tests and scenes set the same up themselves
   confirmQueue: a step inside its own file, folded into what calls it there
   remoteSaid: a holder's own state, under another name or worked out when asked
+  reviewSided, tuneWrote, tuneSided: a holder's own state; Rust keeps what a lesson wrote with the lesson, in neue-pages' ai/review.rs
   unkeptInLog, flushSaves: folded into what calls it, or under a name that says what Rust's does
   sendingQueued: a holder's own state; what waits is kept by neue-pages' ai/unsent.rs and queue.rs (B1273)
 neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiTraces.kt
@@ -1555,8 +1555,6 @@ neue/src/sharedMain/kotlin/com/kaiharimoto/neue/platform/Download.kt
   httpDownload, downloadDir: one platform's half of a seam; Rust's are in neue-app, neue-host and neue-android
 neue/src/sharedMain/kotlin/com/kaiharimoto/neue/platform/EnglishFormats.kt
   EnglishFormats: the JVM writes numbers as the system's language does unless told; Rust writes them its own way (B579)
-neue/src/sharedMain/kotlin/com/kaiharimoto/neue/platform/HandedFile.kt
-  HandedFile: a type of the way Kotlin does it; Rust has another shape for the same
 neue/src/sharedMain/kotlin/com/kaiharimoto/neue/platform/KeptExport.kt
   KeptExport: a step inside its own file, folded into what calls it there
 neue/src/sharedMain/kotlin/com/kaiharimoto/neue/platform/LastClose.kt
@@ -1739,7 +1737,7 @@ neue/src/sharedMain/kotlin/com/kaiharimoto/neue/shootout/ShootoutVersusView.kt
 neue/src/sharedMain/kotlin/com/kaiharimoto/neue/shootout/Shootouts.kt
   deckReading, handsJudged: a value worked out in Rust where it is used
   rubricText, sessionAnswers, sinceAsked, fatigueSeen, sessionStart, shownId, rubricElsewhere: a holder's own state, under another name or worked out when asked
-  readRubric, myRest, readFatigue, writeRubric, heldAs: a step inside its own file, folded into what calls it there
+  readRubric, myRest, readFatigue, heldAs: a step inside its own file, folded into what calls it there
   OpponentChoice: a type of the way Kotlin does it; Rust has another shape for the same
   myHand, myPair, myShown, sessionFor, addNote, removeRubricEntry, addRubricEntry, ratesKey: folded into what calls it, or under a name that says what Rust's does
   studioScroll: for the studio's pictures; Rust's tests and scenes set the same up themselves
@@ -1812,7 +1810,7 @@ neue/src/sharedMain/kotlin/com/kaiharimoto/neue/world/Worlds.kt
   comeForward, skipTyping, stopAsked: a holder's own state, under another name or worked out when asked
   aiPane, openRoot: a value worked out in Rust where it is used
   filesDir, refreshFiles, readRaw, runPython: a step inside its own file, folded into what calls it there
-  refreshListing, openHere: folded into what calls it, or under a name that says what Rust's does
+  refreshListing: folded into what calls it, or under a name that says what Rust's does
   MAX_OUTPUT: a number or a word that stands in Rust where it is used
   STOP_LOOK_MS: a number or a word that stands in Rust where it is used
 neue/src/sharedMain/kotlin/com/kaiharimoto/neue/world/apps/AppTools.kt

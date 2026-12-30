@@ -19,6 +19,8 @@ use neue_core::ai::swarm::rate::parts::WebDeck;
 use neue_core::ai::swarm::swarm_paths;
 use neue_core::duel::matches::series::player_series::Verdict;
 use neue_core::kotlin;
+use neue_core::model::deck::Deck;
+use neue_core::search::card_index::CardIndex;
 use neue_core::stored::generated::AiConnection;
 use neue_host::awake::KeepAwake;
 use neue_net::live::Stop;
@@ -89,6 +91,10 @@ impl sleep::Home for Brains {
         brain_work::measure(&self.wishes, deck, stale)
     }
 
+    fn has_cards(&self) -> bool {
+        !brain_work::cards(&self.wishes).cards().is_empty()
+    }
+
     fn learning(&self, deck: &str) -> Option<Learning> {
         if self.learns.studies_on(deck) {
             return Some(Learning::Course);
@@ -96,8 +102,8 @@ impl sleep::Home for Brains {
         brain_work::tuning(&self.wishes, deck).then_some(Learning::Tuning)
     }
 
-    fn save(&self, book: &Playbook) -> Result<(), String> {
-        brain_work::save(&self.wishes, &self.root, book)
+    fn save(&self, was: &Playbook, book: &Playbook) -> Result<bool, String> {
+        brain_work::save(&self.wishes, &self.root, was, book)
     }
 
     fn batches(&self, connection: &AiConnection, stop: &Stop) -> Option<Box<dyn Batches>> {
@@ -184,8 +190,20 @@ impl swarm::Home for Brains {
         brain_work::deck_is_gone(&self.wishes, deck)
     }
 
+    fn deck_print(&self, deck: &str) -> String {
+        brain_work::deck_print(&self.wishes, deck)
+    }
+
     fn card(&self, name: &str) -> Option<(String, String)> {
         brain_work::card(&self.wishes, name)
+    }
+
+    fn deck(&self, id: &str) -> Option<Deck> {
+        brain_work::deck(&self.wishes, id)
+    }
+
+    fn cards(&self) -> Arc<CardIndex> {
+        brain_work::cards(&self.wishes)
     }
 
     fn correct(&self, deck: &str, draft: &playbook_edits::Draft) -> String {
@@ -310,10 +328,10 @@ impl Standing {
     }
 
     /// `reverse(campaign, n, to, DecidedBy.OPERATOR, why)`: decided by Claude at the desk for the person, and written down so: its
-    /// gates run as they do for them.
-    pub fn decides(&self, row: (&str, i32), to: JournalOutcome, why: &str) -> String {
+    /// gates run as they do for them, and `law` is asked once it is its turn.
+    pub fn decides(&self, row: (&str, i32), to: JournalOutcome, why: &str, law: &dyn Fn() -> Option<String>) -> String {
         let by = Said { device: OPERATOR, why, sampled: false };
-        let said = self.swarms().reverse(row, to, by, None, &Stop::new());
+        let said = self.swarms().reverse_if(row, to, by, law, &Stop::new());
         said.unwrap_or_else(|_| "Stopped.".to_string())
     }
 }

@@ -52,7 +52,7 @@ impl Shelf {
     pub fn read(&self, path: &str) -> Option<String> {
         let text = self.root.read(&Self::at(path)).ok().map(|bytes| kotlin::decode_to_string(&bytes));
         let mut unread = self.unread.borrow_mut();
-        if text.is_none() && self.root.size(&Self::at(path)).is_ok() {
+        if text.is_none() && !self.root.is_none(&Self::at(path)) {
             unread.insert(path.to_string());
         } else {
             unread.remove(path);

@@ -2,6 +2,7 @@
 //! `web-search`, `web-text` and `web-hops`; of how hard Ai plays at the table, `ai-strength`; and of an answer checked,
 //! `fact-check`.
 
+use neue_core::ai::chat::{ChatTurn, Part, Role};
 use neue_core::ai::check::fact_check::{self, Check, Claim};
 use neue_core::ai::web::{html_text, redirect, search_results, url_guard};
 use neue_core::duel::ai::strength;
@@ -88,6 +89,7 @@ pub fn fact_check(input: &Value) -> Value {
     let cards: Vec<(String, String)> = cards.chunks_exact(2).map(|c| (c[0].clone(), c[1].clone())).collect();
     let texts: Vec<String> = cards.iter().map(|(_, t)| t.clone()).collect();
     let claims = fact_check::parse(said);
+    let first = claims.clone();
     let stand = fact_check::ground(claims.clone(), &given("looked"), &texts, &given("calculated"));
     let mut some = stand.clone();
     some.iter_mut().skip(2).step_by(3).for_each(|c| c.checked = false);
@@ -107,6 +109,20 @@ pub fn fact_check(input: &Value) -> Value {
         out.push(fact_check::summary(&check, fact_check::AGAINST_TEXT));
         out.push(fact_check::summary(&check, fact_check::AGAINST_TABLE));
         out.extend([false, true].map(|table| fact_check::correction(&check, table)));
+    }
+    let person = |words: &str| ChatTurn::new(Role::User, vec![Part::of_text(words)], 0);
+    let ai = |words: &str| ChatTurn::assistant(words, 0);
+    let cue = ChatTurn { by: "app:cue".into(), ..person("Go on.") };
+    let turns = [person("Why?"), ai(reply), cue, ai("Yes."), ai(reply), person("And?"), ai(reply)];
+    let kept = [Check { turn: 1, claims: first, complete: true }];
+    let told = |all: Vec<Check>| {
+        let one =
+            |c: &Check| format!("{} {} {}", c.turn, c.not_run(), fact_check::summary(c, fact_check::AGAINST_TEXT));
+        all.iter().map(one).collect::<Vec<_>>().join(" ")
+    };
+    for table in [false, true] {
+        out.extend([false, true].map(|running| told(fact_check::not_run(&turns, &kept, running, table))));
+        out.push(told(fact_check::not_run(&turns, &[], false, table)));
     }
     json!(out)
 }

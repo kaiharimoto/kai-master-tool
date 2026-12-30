@@ -145,6 +145,12 @@ object LearnToolScenes {
             add(good), add(good), add(entry("kind" to "card", "title" to "Tidecaller Nix", "body" to "Hold it for the search; it is best kept back.", "cards" to listOf("Tidecaller Nix"), "source" to "duel:2")),
             call("playbook_write", "op" to "add", "entry" to entry("kind" to "principle", "title" to "Count first", "body" to "Count their hand before the last snare is spent.", "source" to "person")),
             add(entry("kind" to "matchup", "title" to "Embers", "body" to "Side in the snares and go second.", "against" to "embers of the field", "source" to "duel:4"), entry("kind" to "matchup", "title" to "Twins", "body" to "Two decks are called this one name.", "against" to "Twin", "source" to "duel:5")),
+            // A matchup's siding, and what an opponent is known by (B1391, B1393).
+            add(entry("kind" to "matchup", "title" to "Sided", "body" to "Slow them.\nGoing first, out: 1 Ash of Lanterns\nGoing first, in: 1 Snare of Echoes", "against" to "embers of the field", "source" to "duel:4")),
+            add(entry("kind" to "matchup", "title" to "Sided wrongly", "body" to "Going second, out: 4 Ash of Lanterns\nGoing second, in: 1 Star Pike", "against" to "embers of the field", "source" to "duel:4")),
+            add(entry("kind" to "matchup", "title" to "Sided in words", "body" to "Side out Ash of Lanterns, it is slow here.", "against" to "embers of the field", "source" to "duel:4")),
+            add(entry("kind" to "matchup", "title" to "Known by nobody", "body" to "They open slow.", "against" to "embers of the field", "source" to "general knowledge"), entry("kind" to "principle", "title" to "Not alone", "body" to "Nothing of a call refused is kept.", "source" to "duel:4")),
+            update("matchup-6", "body" to "Side out Ash of Lanterns."), update("matchup-6", "sources" to listOf("duel:9")),
             add(entry("kind" to "decision", "title" to "Snare early", "situation" to "They hold two cards.", "choice" to "Use the snare.", "why" to "It wins 73% of games.", "source" to "duel:6")),
             add(entry("kind" to "decision", "title" to "Keeper line", "situation" to "Keeper is in hand.", "choice" to "Play it.", "why" to "It works about 40% of the time.", "source" to "person")),
             add(entry("kind" to "card", "title" to "The Lamp Nobody Printed", "body" to "Nobody has this card at all.", "cards" to listOf("The Lamp Nobody Printed", "Lantern"), "source" to "duel:7"), entry("kind" to "line", "title" to "Too thin")),

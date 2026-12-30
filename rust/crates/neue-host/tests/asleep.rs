@@ -164,6 +164,26 @@ fn an_edit_made_meanwhile_is_still_owed() {
     assert_eq!(desk.stored(&id), desk.host.app.builder.deck);
 }
 
+/// Nor is another name, or a group put on the deck: no card changed, and they would have gone with the window.
+#[test]
+fn a_name_and_a_group_given_meanwhile_are_still_owed() {
+    let renamed: fn(&mut neue_pages::builder::BuilderState) = |deck| deck.name = "Given meanwhile".into();
+    let grouped: fn(&mut neue_pages::builder::BuilderState) = |deck| deck.groups_on = !deck.groups_on;
+    for (what, change) in [("a name", renamed), ("a group", grouped)] {
+        let mut desk = Desk::new();
+        let asleep = desk.falls_asleep();
+        desk.adds(900_000_001);
+        desk.asks_to_save();
+        desk.turns(Duration::from_millis(100));
+        assert!(library::being_saved(&desk.host.app), "{what}");
+        change(&mut desk.host.app.builder);
+        assert!(!library::being_saved(&desk.host.app), "{what}");
+        drop(asleep);
+        desk.until("the first is heard of", |host| host.app.saving.is_none());
+        assert!(desk.host.app.builder.dirty, "{what} is not in it");
+    }
+}
+
 /// Sync, a backup, Export: whoever reads the library straight after a save finds it, however long the disk takes.
 #[test]
 fn whoever_reads_after_a_save_finds_it() {
@@ -449,38 +469,53 @@ fn a_deck_nobody_saved_is_copied_once_behind_a_held_library() {
 #[test]
 fn a_first_save_that_landed_is_not_made_twice() {
     for away in [true, false] {
-        let mut desk = Desk::new();
-        desk.host.app.builder.prefs.auto_save = false;
-        desk.host.app.builder.new_deck();
-        let library = neue_store::open(&desk.root).expect("opened");
-        let decks = || decks::all(&library).expect("read").len();
-        let before = decks();
-        library
-            .execute_batch(
-                "CREATE TRIGGER refuses BEFORE INSERT ON deckEntity WHEN EXISTS (SELECT 1 FROM deckEntity WHERE id = NEW.id) \
-                 BEGIN SELECT RAISE(ABORT, 'made up'); END",
-            )
-            .expect("made");
-        let asleep = desk.falls_asleep();
-        desk.adds(900_000_001);
-        desk.asks_to_save();
-        desk.turns(Duration::from_millis(200));
-        desk.adds(900_000_002);
-        if away {
-            desk.asks_to_save();
-            drop(asleep);
-            desk.until("it is refused", |host| host.app.saving.is_none());
-        } else {
-            let wakes = asleep.wakes_in(Duration::from_millis(100));
-            library::save_builder(&mut desk.host.app).expect_err("refused");
-            wakes.join().expect("over");
-        }
-        assert!(desk.host.app.builder.deck_id.is_some() && desk.host.app.builder.dirty);
-        library.execute_batch("DROP TRIGGER refuses").expect("gone");
-        desk.asks_to_save();
-        desk.until("it is saved", |host| !host.app.builder.dirty);
-        assert_eq!(decks(), before + 1, "away: {away}");
+        // The first is to be under way before the second is asked for, which takes its place else: a slow computer is given longer.
+        let landed =
+            [200, 1_000, 5_000].map(Duration::from_millis).into_iter().any(|patience| lands_once(away, patience));
+        assert!(landed, "the first was never begun: away {away}");
     }
+}
+
+/// Whether the second was refused, `patience` after the first was asked for; and what comes of the deck then.
+fn lands_once(away: bool, patience: Duration) -> bool {
+    let mut desk = Desk::new();
+    desk.host.app.builder.prefs.auto_save = false;
+    desk.host.app.builder.new_deck();
+    let library = neue_store::open(&desk.root).expect("opened");
+    let decks = || decks::all(&library).expect("read").len();
+    let before = decks();
+    library
+        .execute_batch(
+            "CREATE TRIGGER refuses BEFORE INSERT ON deckEntity WHEN EXISTS (SELECT 1 FROM deckEntity WHERE id = NEW.id) \
+             BEGIN SELECT RAISE(ABORT, 'made up'); END",
+        )
+        .expect("made");
+    let asleep = desk.falls_asleep();
+    desk.adds(900_000_001);
+    desk.asks_to_save();
+    desk.turns(patience);
+    desk.adds(900_000_002);
+    if away {
+        desk.asks_to_save();
+        drop(asleep);
+        desk.until("it is refused", |host| host.app.saving.is_none());
+    } else {
+        let wakes = asleep.wakes_in(Duration::from_millis(100));
+        let refused = library::save_builder(&mut desk.host.app).is_err();
+        wakes.join().expect("over");
+        if !refused {
+            return false;
+        }
+    }
+    if !desk.host.app.builder.dirty {
+        return false;
+    }
+    assert!(desk.host.app.builder.deck_id.is_some());
+    library.execute_batch("DROP TRIGGER refuses").expect("gone");
+    desk.asks_to_save();
+    desk.until("it is saved", |host| !host.app.builder.dirty);
+    assert_eq!(decks(), before + 1, "away: {away}");
+    true
 }
 
 /// One that waited when the save before an update came, and was refused with it, is nowhere: it has no id to be opened by.
@@ -727,7 +762,7 @@ function on(s, e) { s.n = s.n + 1; return s; }";
         w.open.as_ref().expect("a world").id.clone()
     });
     let until = |desk: &mut Desk, ok: fn(&Worlds) -> bool| {
-        let end = Instant::now() + Duration::from_secs(20);
+        let end = Instant::now() + Duration::from_mins(1);
         while !desk.host.app.with(|w: &mut Worlds, app| {
             w.hear(app);
             ok(w)

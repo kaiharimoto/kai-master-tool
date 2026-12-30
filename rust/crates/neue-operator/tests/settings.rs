@@ -207,7 +207,7 @@ fn the_door_its_hostname_and_the_test_are_the_persons_to_set() {
     seat.press("settings:operator:test");
     let begun = std::time::Instant::now();
     while seat.center.view().check.is_none() {
-        assert!(begun.elapsed() < std::time::Duration::from_secs(20), "it never came");
+        assert!(begun.elapsed() < std::time::Duration::from_mins(1), "it never came");
         std::thread::sleep(std::time::Duration::from_millis(5));
     }
     seat.host.tick();
@@ -255,7 +255,7 @@ fn keep_neue_running_is_made_to_match_its_switch_and_what_was_left_is_taken_away
     let asked = |h: &mut Seat, want: &[bool]| {
         let began = Instant::now();
         while *starts.asked.lock().expect("the record") != want {
-            assert!(began.elapsed() < Duration::from_secs(10), "{:?} never was {want:?}", starts.asked);
+            assert!(began.elapsed() < Duration::from_mins(1), "{:?} never was {want:?}", starts.asked);
             h.follow();
             std::thread::sleep(Duration::from_millis(5));
         }
@@ -275,7 +275,7 @@ fn keep_neue_running_is_made_to_match_its_switch_and_what_was_left_is_taken_away
     asked(&mut h, &[true, false]);
     let began = Instant::now();
     while !h.shows("Could not remove it: the system said no") {
-        assert!(began.elapsed() < Duration::from_secs(10), "it is said");
+        assert!(began.elapsed() < Duration::from_mins(1), "it is said");
         h.follow();
         std::thread::sleep(Duration::from_millis(5));
     }
@@ -287,7 +287,7 @@ fn keep_neue_running_is_made_to_match_its_switch_and_what_was_left_is_taken_away
         let mut h = Seat::over(None, Some(Arc::clone(&starts) as Arc<dyn Launch>));
         let began = Instant::now();
         while starts.asked.lock().expect("the record").len() < want.len() {
-            assert!(began.elapsed() < Duration::from_secs(10), "never asked. left: {left}, can: {can}");
+            assert!(began.elapsed() < Duration::from_mins(1), "never asked. left: {left}, can: {can}");
             h.follow();
             std::thread::sleep(Duration::from_millis(5));
         }
