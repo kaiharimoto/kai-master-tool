@@ -83,6 +83,7 @@ ai/playbooks/*.json | What Ai knows of a deck, play by play, with the same in wo
 ai/exams/ | Ai's exams on a course's author | opened | neue-pages/src/ai/course/studies.rs :: author_exam::path
   core/ai/exam/AuthorExam.kt : */**.control.sitting.json */*.*.sitting.json */*.json */*.sitting.json
   core/ai/DeckLearning.kt : .sitting.json
+ai/goals/*.json | What is being worked towards for a deck: each goal, what proves it, what was tried and why it was dropped | format | neue-core/src/ai/goal/record.rs :: pub fn read
 ai/proposals/*.json | Changes to a deck that Ai proposed | opened | neue-pages/src/tools/edits.rs :: proposals::encode
   core/ai/proposals/Proposals.kt : */*.json
 ai/rules/*.json | What Ai is not to write again, made of its mistakes | opened | neue-pages/src/lint.rs :: rule::path

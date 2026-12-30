@@ -1,0 +1,13 @@
+//! The goal record (`docs/IMPROVEMENTS.md` 127): what is being worked towards for a deck, kept on disk and read by everybody who
+//! works for it: a crew, a campaign, a schedule, Claude at the desk and the phone.
+//!
+//! - [`record`]: the shape, `ai/goals/<deck>.json`, how it is read and written, and who may write what of it.
+//! - [`judge`]: whether a piece of work moved a goal, and what comes next. Code alone, from what was proven; never from what
+//!   a model says of its own work.
+//! - [`merge`]: two devices' records made one.
+//!
+//! The Kotlin app has none of it, and leaves the file as it is.
+
+pub mod judge;
+pub mod merge;
+pub mod record;
