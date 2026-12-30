@@ -52,7 +52,7 @@ use crate::carry::Carry;
 use crate::chessy::crew;
 use crate::dock::{self, Sliding};
 use crate::drafting::Swatches;
-use crate::edits::History;
+use crate::edits::{Hand, History};
 use crate::faces::{self, Faces, Shown, Slot};
 use crate::filters::{Filling, Panel};
 use crate::finder::{Answer, Facets, Finder, Question};
@@ -389,6 +389,8 @@ pub struct BuilderState {
     pub extended: Option<Object>,
     /// What undo and redo take back and put back (`DeckBuilderState`'s two stacks).
     pub history: History,
+    /// Whose the edits made now are.
+    pub(crate) hand: Hand,
     /// The card picked out, which the side column reads while no other is pointed at.
     pub selection: Option<Selection>,
     /// The card under the pointer (`NeueState.hovered`), which the side column reads first.
@@ -604,6 +606,7 @@ impl BuilderState {
             owes: Vec::new(),
             extended: None,
             history: History::default(),
+            hand: Hand::Person,
             selection: None,
             hovered: None,
             pointed: None,
