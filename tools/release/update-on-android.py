@@ -772,6 +772,9 @@ class Walk:
         phone.front()
         self.held(6, came and phone.handed(30), "it came while the app was out of sight, and is handed over as the person comes back")
         phone.picture("6-back")
+        if self.plant == 6:
+            # Nothing was handed over, so there is nothing for Android to refuse.
+            return
         if phone.here:
             return self.skip(5, "whose key it is signed with is Android's to look at")
         if five:
@@ -779,7 +782,7 @@ class Walk:
         said = phone.refuses()
         self.held(5, said and phone.version() == self.old_version, f"Android will not have it: \"{said}\"; the app is {phone.version()} as before" if said
                   else f"Android said nothing against it; the app is {phone.version()}")
-        if five or self.plant == 6:
+        if five:
             return
         phone.put_away()
         self.opens()
