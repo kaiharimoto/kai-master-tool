@@ -237,7 +237,10 @@ Each is a commit with a test that fell without it. What a person sees now, and t
   campaign's. What the provider did not say is reckoned, and the swarm's block says so: "2 calls were cut off: counted at the most they can have cost."
   The form, as reviewer A settled it, is `form-cut-calls.md`. A budget in dollars ends a little sooner where calls are cut off.
 
-**Left of 39**, its second piece: a trace and the conversation's own count still say nothing of a call that was cut off. A second opinion or a
-helper that is cut off inside a tool is counted nowhere yet.
+- **39**, its second piece: the same call is in the run's trace, and so in *Usage*, the digest and the measures, and in its conversation's own count. The
+  form is `form-cut-calls-2.md`. **For the release's notes**: Ai's spend a run rises though nothing costs more, `desk_measures` sets each release against
+  the one before, and the day's ceiling between Ai and Claude is reached sooner.
+
+**Left of 39**: a second opinion or a helper cut off inside a tool is in its trace, and not in the swarm's budget.
 
 Not tried on a real phone, tablet or Windows. No row of `BUGS.md` or `LATER.md` is touched: they are the lead's to close as the pieces are taken.

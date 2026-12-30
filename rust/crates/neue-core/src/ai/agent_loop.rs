@@ -81,6 +81,9 @@ pub enum BackendEvent {
     Session(String),
     /// The provider, about to be said to have failed, asks for this many seconds before it is asked again.
     AsksToWait(i64),
+    /// The provider has begun, and says what it has cost so far: only so that one cut off is counted by it (LATER 39). The last one
+    /// told stands, and what ends the call says it all again.
+    Begun(Usage),
     /// The answer is complete.
     Finished {
         /// Why it stopped.
@@ -138,12 +141,6 @@ pub trait ModelBackend {
         !self.runs_own_loop()
     }
 
-    /// What the provider had told of the cost of the last turn, where that was stopped in the middle (LATER 39): nobody takes its
-    /// events any more. None where it had told nothing, or the turn came to its end.
-    fn told_so_far(&self) -> Option<Usage> {
-        None
-    }
-
     /// `turn(request)`: the answer's events, each pushed to `emit` as it comes; when `emit` answers
     /// [`ControlFlow::Break`] the run was stopped there, and the backend stops too and answers it. `inbox` is the
     /// request's queue (`TurnRequest.inbox`), handed only to a backend that runs its own loop and takes words mid-run.
@@ -155,7 +152,7 @@ pub trait ModelBackend {
     ) -> ControlFlow<()>;
 }
 
-impl<B: ModelBackend + ?Sized> ModelBackend for Box<B> {
+impl<B: ModelBackend + ?Sized> ModelBackend for &mut B {
     fn runs_own_loop(&self) -> bool {
         (**self).runs_own_loop()
     }
@@ -164,8 +161,23 @@ impl<B: ModelBackend + ?Sized> ModelBackend for Box<B> {
         (**self).takes_queue_mid_run()
     }
 
-    fn told_so_far(&self) -> Option<Usage> {
-        (**self).told_so_far()
+    fn turn(
+        &mut self,
+        request: &TurnRequest,
+        inbox: Option<&mut dyn FnMut() -> Vec<Queued>>,
+        emit: &mut dyn FnMut(BackendEvent) -> ControlFlow<()>,
+    ) -> ControlFlow<()> {
+        (**self).turn(request, inbox, emit)
+    }
+}
+
+impl<B: ModelBackend + ?Sized> ModelBackend for Box<B> {
+    fn runs_own_loop(&self) -> bool {
+        (**self).runs_own_loop()
+    }
+
+    fn takes_queue_mid_run(&self) -> bool {
+        (**self).takes_queue_mid_run()
     }
 
     fn turn(
@@ -396,6 +408,7 @@ impl AgentLoop {
                         failed = Some((message, auth, retryable));
                         ControlFlow::Continue(())
                     }
+                    BackendEvent::Begun(_) => ControlFlow::Continue(()),
                     BackendEvent::Taken(left) => emit(AgentEvent::Taken(left)),
                     BackendEvent::Lost { usage: None, .. } => {
                         (lost, uncounted) = (true, Some(provider_trouble::UNCOUNTED));

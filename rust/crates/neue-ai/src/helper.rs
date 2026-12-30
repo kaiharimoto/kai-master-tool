@@ -153,7 +153,8 @@ impl Helper<'_> {
         };
         let open = request.tools.iter().map(|t| t.name.clone()).collect();
         let mut runner = Looking { runner: &mut *self.runner, open, refusal, heard };
-        let mut model = Unstopped(&mut *self.model, self.stop);
+        let mut counted = trace.counted(&mut *self.model, self.connection);
+        let mut model = Unstopped(&mut counted, self.stop);
         let mut ran = Ran::default();
         let stop = self.stop;
         let mut had = false;

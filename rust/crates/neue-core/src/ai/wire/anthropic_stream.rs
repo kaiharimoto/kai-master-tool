@@ -344,8 +344,12 @@ impl AnthropicStream {
             self.message.begun()?.put("model", model);
         }
         self.counts(&value);
-        if anthropic_blocks::kind(&value) != "content_block_delta" {
-            return Ok(Vec::new());
+        match anthropic_blocks::kind(&value) {
+            "content_block_delta" => {}
+            "message_start" | "message_delta" => {
+                return Ok(self.so_far.usage.clone().map(BackendEvent::Begun).into_iter().collect());
+            }
+            _ => return Ok(Vec::new()),
         }
         let event = value.as_object();
         let delta = required(event, ("delta", Some))?;
@@ -396,12 +400,6 @@ impl AnthropicStream {
         let line = self.so_far.begun && matches!(why, Wrong::Thrown(t) if unreachable::is_network(t));
         let failure = if line { self.so_far.broke_off() } else { failure };
         self.so_far.lost().into_iter().chain([failure]).collect()
-    }
-
-    /// What it has cost so far, as the provider told.
-    #[must_use]
-    pub fn told_so_far(&self) -> Option<Usage> {
-        self.so_far.usage.clone()
     }
 
     /// `goingBack(block)`: one of its blocks as the next request sends it back. The library has no name for a `fallback`

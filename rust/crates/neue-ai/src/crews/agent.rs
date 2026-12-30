@@ -33,7 +33,7 @@ use neue_core::kotlinx::{self, Config};
 use neue_core::stored::generated::AiConnection;
 use neue_net::live::Stop;
 
-use super::cut_calls::Counted;
+use super::cut_calls;
 use super::hosted::{Stopped, Task};
 use super::running::{Agent, Crews, folder, held, priced, runs_as_cli};
 use crate::helper::Unstopped;
@@ -580,15 +580,10 @@ impl Crews {
             }
             task.goes_on()
         };
-        let clock = self.0.traces.clock();
-        let mut model = Counted::new(
-            model,
-            on,
-            Box::new(move || clock.now()),
-            Box::new(|used, words| task.crew().cut_call(&task.work.task, used, words)),
-        );
+        let mut model =
+            trace.counted(model, on).for_a_crew(|used, words| task.crew().cut_call(&task.work.task, used, words));
         // Taken up again, it goes on from the last answer it had.
-        model.goes_on_from(&task.crew().entries(), &task.work.task);
+        model.goes_on_from(cut_calls::last(&task.crew().entries(), &task.work.task));
         let (mut model, mut runner) = (Unstopped(&mut model, &task.stop), Answering(answers.clone()));
         let end = agent.run(&mut model, &mut runner, request, &mut |event| {
             trace.event(&event);

@@ -36,8 +36,8 @@ use neue_core::kotlin;
 use neue_core::stored::generated::{AiConnection, AiPrefs};
 use neue_net::live::Stop;
 
+use crate::counted::{Calls, Counted};
 use crate::crews::carry_on::Answered;
-use crate::crews::cut_calls::Counted;
 use crate::crews::running::Crews;
 use crate::helper::Looking;
 use crate::talks::Talks;
@@ -175,6 +175,8 @@ struct Shared {
     wake: Arc<dyn Fn() + Send + Sync>,
     inbox: Arc<dyn Inbox>,
     heard: Mutex<Heard>,
+    /// Its calls to the model. Locked after what was heard, never before it.
+    calls: Calls,
 }
 
 /// What was heard of a run so far: enough to settle it at any moment.
@@ -247,6 +249,7 @@ impl Talker {
             wake: begin.wake.clone(),
             inbox: begin.inbox.clone(),
             heard: Mutex::new(Heard { root: root.is_some(), ..Heard::new(begin.session.clone()) }),
+            calls: Calls::default(),
         });
         // As it was begun it is kept, so that the person's words are on the disk before anybody is asked.
         self.talks.save(&begin.session);
@@ -308,6 +311,9 @@ impl Talk {
             cut.then(|| {
                 heard.over = true;
                 heard.told.clear();
+                if self.shared.counts_left(&mut heard) {
+                    self.shared.talks.save(&heard.session);
+                }
                 if let Some(trace) = heard.trace.take() {
                     trace.end(true);
                 }
@@ -372,6 +378,18 @@ impl Heard {
 }
 
 impl Shared {
+    /// What the call under way used, or one whose use nobody took yet, put into the trace and into the conversation's own count; whether
+    /// there was any. Never twice: [`Calls`] hands it out once.
+    fn counts_left(&self, heard: &mut Heard) -> bool {
+        let Some(left) = self.calls.left() else { return false };
+        if let Some(trace) = &heard.trace {
+            trace.cut(left.clone());
+        }
+        let costed = heard.session.usage.cost_usd.is_some();
+        heard.session.usage = heard.session.usage.plus(&left.beside(costed));
+        true
+    }
+
     fn heard(&self) -> MutexGuard<'_, Heard> {
         self.heard.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -431,7 +449,9 @@ impl Shared {
             let answered = ChatTurn::new(Role::User, answered.collect(), 0);
             turns.push(answered);
         }
-        if !turns.is_empty() || !partial.is_empty() {
+        // One stopped before its first word is counted, and has nothing else to keep.
+        let counted = self.counts_left(heard);
+        if counted || !turns.is_empty() || !partial.is_empty() {
             heard.session.turns.extend(turns);
             self.commit(heard);
         }
@@ -799,18 +819,18 @@ impl Running {
         &'a self,
         model: &'a mut dyn ModelBackend,
         (crews, session, connection): (Option<&'a Crews>, &'a str, &'a AiConnection),
-    ) -> Counted<'a> {
-        let clock = self.shared.traces.clock();
-        Counted::new(
-            model,
-            connection,
-            Box::new(move || clock.now()),
-            Box::new(move |used, words| {
-                if let Some(crews) = crews {
-                    crews.root_cut(session, used, words);
+    ) -> Counted<'a, &'a mut dyn ModelBackend> {
+        let counted = Counted::new(model, connection, self.shared.traces.clock(), self.shared.calls.clone());
+        let counted = counted.telling(|| {
+            // Stopped, it is counted already.
+            let _ = self.shared.on(|shared, heard| {
+                if shared.counts_left(heard) {
+                    shared.commit(heard);
                 }
-            }),
-        )
+            });
+        });
+        let Some(crews) = crews else { return counted };
+        counted.for_a_crew(move |used, words| crews.root_cut(session, used, words))
     }
 
     /// An event of a conversation's own run, with what its crew hears of it.
@@ -854,7 +874,7 @@ impl Running {
     }
 
     fn traced(&self, mode: &str, session: &str, connection: &AiConnection) -> ControlFlow<()> {
-        let trace = self.shared.traces.begin(mode, session, connection);
+        let trace = self.shared.traces.begin(mode, session, connection).of(&self.shared.calls);
         self.shared.on(|_, heard| heard.trace = Some(trace))
     }
 
@@ -865,7 +885,10 @@ impl Running {
             None
         } else {
             let from = usize::try_from(session.summarized).unwrap_or(0);
-            self.summary(&session, &connection, &mut *model, (from, session.turns.len()), None, false)?
+            {
+                let mut model = self.counted(&mut *model, (None, &session.id, &connection));
+                self.summary(&session, &connection, &mut model, (from, session.turns.len()), None, false)?
+            }
         };
         self.shared.on(|_, heard| heard.told.push_back(Told::Summed(summary)))
     }
@@ -879,14 +902,8 @@ impl Running {
                 .shared
                 .tell(AgentEvent::Notice(format!("{provider} keeps its own history and compacts it itself.")));
         }
-        self.summarised(
-            &connection,
-            &mut *model,
-            &*desk,
-            &tools,
-            window(&connection),
-            Some(focus.unwrap_or_default()),
-        )?;
+        let mut model = self.counted(&mut *model, (None, &session.id, &connection));
+        self.summarised(&connection, &mut model, &*desk, &tools, window(&connection), Some(focus.unwrap_or_default()))?;
         let summarised = self.shared.heard().session.summarized;
         self.shared.tell(AgentEvent::Notice(if summarised > session.summarized {
             format!("The start of the conversation was summarised: {summarised} messages in a few paragraphs.")

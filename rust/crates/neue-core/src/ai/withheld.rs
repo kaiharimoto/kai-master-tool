@@ -10,7 +10,6 @@
 //!
 //! Parity lane: `ai-wire`.
 
-use crate::ai::chat::Usage;
 use std::collections::HashSet;
 use std::ops::ControlFlow;
 use std::sync::LazyLock;
@@ -182,10 +181,6 @@ impl<B: ModelBackend> ModelBackend for WithheldBackend<B> {
 
     fn takes_queue_mid_run(&self) -> bool {
         self.inner.takes_queue_mid_run()
-    }
-
-    fn told_so_far(&self) -> Option<Usage> {
-        self.inner.told_so_far()
     }
 
     fn turn(

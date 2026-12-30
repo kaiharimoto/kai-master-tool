@@ -141,6 +141,10 @@ pub trait Traces: Send {
     fn hears(&mut self, event: &AgentEvent);
     /// It is over, or was cut short.
     fn ends(&mut self, cut: bool);
+    /// `model`, asked in the cue under way: what a call of its cost is written down though it is cut off (LATER 39).
+    fn counts(&mut self, model: Box<dyn ModelBackend>) -> Box<dyn ModelBackend> {
+        model
+    }
 }
 
 /// Answers a seat what it studied about its own deck.
@@ -465,6 +469,7 @@ impl Clock {
 struct Timed {
     model: Box<dyn Model>,
     clock: Arc<Clock>,
+    traces: Tracing,
 }
 
 impl ModelBackend for Timed {
@@ -484,6 +489,9 @@ impl ModelBackend for Timed {
         }
         let (mut backend, ender) = self.model.open();
         self.clock.ender(Some(ender));
+        if let Some(traces) = &self.traces {
+            backend = traces.borrow_mut().counts(backend);
+        }
         let over = backend.turn(request, inbox, emit);
         self.clock.ender(None);
         over
@@ -555,10 +563,10 @@ fn played(sits: Sits, clock: &Arc<Clock>, field: &[(i32, f64)], now: fn() -> i64
 /// A model's session at its seat, on the thread that asks it.
 pub(crate) fn seated(seat: Seat, clock: &Arc<Clock>, now: fn() -> i64) -> (Seated, Learned) {
     let Seat { model, ask, session, keeps, traces, learned } = seat;
-    let model = Box::new(Timed { model, clock: clock.clone() });
+    let traces: Tracing = traces.map(|t| Rc::new(RefCell::new(t)));
+    let model = Box::new(Timed { model, clock: clock.clone(), traces: traces.clone() });
     let mut player = AgentPlayer::new(model, ask, Rc::new(now), session);
     player.keep = Box::new(move |session| keeps(session));
-    let traces: Tracing = traces.map(|t| Rc::new(RefCell::new(t)));
     if let Some(traces) = traces.clone() {
         player.trace = Box::new(move |event| traces.borrow_mut().hears(event));
     }
