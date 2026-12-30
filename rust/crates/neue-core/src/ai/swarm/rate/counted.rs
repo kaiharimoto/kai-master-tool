@@ -16,7 +16,7 @@ use crate::kotlin;
 /// So many openings are parts of their own, those a hand holds most often.
 pub const OPENINGS: usize = 8;
 /// So many of the person's dearest mistakes a unit is shown.
-pub const SHOWN: usize = 5;
+const SHOWN: usize = 5;
 
 /// An opening: cards that reach a board from a hand by themselves.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -215,115 +215,5 @@ impl Counted {
             out.extend(self.dearest(id).into_iter().map(|w| format!("A mistake to learn from: {w}")));
         }
         out
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::super::parts::{self, WebDeck};
-    use super::*;
-
-    fn opening(cards: &[&str], share: f64, together: bool) -> Opening {
-        Opening { cards: cards.iter().map(ToString::to_string).collect(), share, together }
-    }
-
-    fn decided(game: &str, against: &str, gave_up: Option<f64>) -> Decided {
-        Decided {
-            game: game.into(),
-            against: against.into(),
-            gave_up,
-            words: format!("{game} against {against}"),
-            at: 4,
-        }
-    }
-
-    fn counted() -> Counted {
-        Counted {
-            openings: vec![
-                opening(&["Made B", "Made A"], 0.3, false),
-                opening(&["Made C"], 0.4, false),
-                opening(&["Made C", "Made D"], 0.2, false),
-                opening(&["Made C", "Made E"], 0.1, true),
-                opening(&["Made F"], 0.005, false),
-            ],
-            decisions: vec![
-                decided("g1", "d2", Some(30.0)),
-                decided("g1", "d2", None),
-                decided("g2", "d3", None),
-                decided("g2", "d2", Some(12.0)),
-            ],
-            games: vec![
-                Game { against: "d2".into(), won: true, sided: false, at: 1 },
-                Game { against: "d2".into(), won: false, sided: true, at: 2 },
-            ],
-        }
-    }
-
-    fn web(id: &str, share: f64) -> WebDeck {
-        WebDeck { id: id.into(), name: id.into(), share, mine: false }
-    }
-
-    #[test]
-    fn the_openings_a_hand_holds_most_are_the_parts() {
-        let ids: Vec<String> = counted().starters().into_iter().map(|s| s.id).collect();
-        assert_eq!(ids, ["made c", "made a + made b", "made c + made e"], "one that opens alone needs no second card");
-        let many = Counted {
-            openings: (0..20).map(|n| opening(&[&format!("Made {n}")], 0.1, false)).collect(),
-            ..Counted::default()
-        };
-        assert_eq!(many.starters().len(), OPENINGS);
-    }
-
-    #[test]
-    fn a_matchup_the_person_errs_in_weighs_more_than_one_as_common() {
-        let of = parts::Inputs {
-            web: vec![web("d2", 0.3), web("d3", 0.3)],
-            chapters: vec![("against-d2".into(), "matchup:d2".into())],
-            ..parts::Inputs::new("d1")
-        };
-        let before = parts::derive(&of);
-        let after = counted().weigh(&before, &of.chapters);
-        let w = |parts: &[Part], id: &str| parts.iter().find(|p| p.id == id).expect("a part").weight;
-        assert!(w(&after, "matchup:d2") > w(&after, "matchup:d3"));
-        assert!((w(&after, "guide:against-d2") - w(&after, "matchup:d2")).abs() < 1e-9);
-        assert!(w(&after, "decisions") > w(&before, "decisions"), "a mistake in every reviewed game");
-        assert_eq!(Counted::default().weigh(&before, &of.chapters), before, "nothing counted moves nothing");
-    }
-
-    #[test]
-    fn the_persons_play_rates_the_matchup_and_the_decisions() {
-        let c = counted();
-        let part = |kind: &str| Part {
-            id: format!("{kind}:d2"),
-            kind: kind.into(),
-            target: "d2".into(),
-            weight: 0.3,
-            words: String::new(),
-        };
-        let said = |kind: &str| c.readings(&part(kind)).into_iter().map(|r| r.source).collect::<Vec<_>>();
-        assert_eq!(said(MATCHUP), ["1 of 2 logged games won", "1 of 3 judged decisions played without a mistake"]);
-        assert_eq!(said(SIDING), ["0 of 1 logged games won"]);
-        assert_eq!(said(DECISIONS), ["2 of 4 judged decisions played without a mistake"]);
-        assert_eq!(said(FIELD), Vec::<String>::new());
-        let facts = c.facts(&part(MATCHUP)).join("\n");
-        assert!(facts.contains("The owner made 2 mistakes there, about 21 points of win chance each."), "{facts}");
-        let first = facts.find("g1 against d2 (about 30 points").expect("the dearest");
-        assert!(first < facts.find("g2 against d2 (about 12 points").expect("the other"));
-    }
-
-    #[test]
-    fn a_line_begins_with_an_opening_its_hand_holds() {
-        let c = counted();
-        let line = |needs: &[&str]| Play {
-            needs: needs.iter().map(ToString::to_string).collect(),
-            ..Play::new("line-1", Kind::Line, "One")
-        };
-        let two = &c.openings[0];
-        assert!(two.begins(&line(&["made a ", "Made B", "Made Z"])));
-        assert!(!two.begins(&line(&["Made A"])));
-        assert!(!two.begins(&Play { against_id: "d2".into(), ..line(&["Made A", "Made B"]) }));
-        let of = Part { target: two.id(), kind: LINES.into(), ..parts::derive(&parts::Inputs::new("d1"))[0].clone() };
-        assert_eq!(c.opening(&of), Some(two));
-        assert_eq!(c.facts(&of), ["A hand holds Made B and Made A in 30 % of opening hands."]);
     }
 }

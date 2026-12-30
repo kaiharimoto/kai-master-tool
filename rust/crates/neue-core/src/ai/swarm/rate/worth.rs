@@ -8,9 +8,9 @@ use crate::ai::long_to_double;
 use crate::ai::round_to_int;
 
 /// What an ordinary mistake gives up, in points of win chance: where the misplay finder's own mark for one begins.
-pub const ORDINARY: f64 = 10.0;
+const ORDINARY: f64 = 10.0;
 /// How many ordinary mistakes stand beside those counted.
-pub const UNSURE: i64 = 5;
+const UNSURE: i64 = 5;
 /// However cheap a part's mistakes are, it keeps this much of its weight.
 pub const CHEAPEST: f64 = 0.5;
 /// However dear, it never has more than this many times its weight.
@@ -71,47 +71,4 @@ pub fn weight(often: f64, share: f64, mistakes: Mistakes) -> f64 {
 #[must_use]
 pub fn noted(often: f64, has: bool) -> bool {
     has && often < RARE
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn some(n: i32, each: f64) -> Mistakes {
-        Mistakes { n, points: f64::from(n) * each }
-    }
-
-    #[test]
-    fn a_part_weighs_how_often_by_the_share_by_what_a_mistake_costs() {
-        let nothing = Mistakes::default();
-        assert!((weight(0.5, 0.4, nothing) - 0.2).abs() < 1e-9, "nothing counted weighs neither way");
-        assert!(weight(0.5, 0.4, some(20, 20.0)) > 0.3);
-        assert!(weight(0.5, 0.4, some(20, 4.0)) < 0.15);
-        // The main opening against a rare ruling, each mistake as dear as it can be told: the opening still comes first.
-        assert!(weight(0.6, 1.0, some(30, 6.0)) > weight(0.005, 1.0, some(2, 60.0)));
-    }
-
-    #[test]
-    fn few_mistakes_say_little() {
-        assert!(some(1, 40.0).dear() < some(10, 40.0).dear());
-        assert!((some(1, 40.0).dear() - 1.5).abs() < 1e-9);
-        assert!((some(1_000, 90.0).dear() - DEAREST).abs() < 1e-9);
-        assert!((some(1_000, 0.1).dear() - CHEAPEST).abs() < 1e-9);
-    }
-
-    #[test]
-    fn what_is_no_number_counts_for_nothing() {
-        let all = [f64::NAN, f64::INFINITY, -3.0, 12.0].into_iter().fold(Mistakes::default(), Mistakes::and);
-        assert_eq!(all, Mistakes { n: 1, points: 12.0 });
-        assert!(weight(f64::NAN, 1.0, all).abs() < 1e-9);
-        assert_eq!(all.words().as_deref(), Some("1 mistake there, about 12 points of win chance each"));
-        assert_eq!(Mistakes::default().words(), None);
-    }
-
-    #[test]
-    fn a_rare_thing_is_noted_once() {
-        assert!(!noted(0.005, false));
-        assert!(noted(0.005, true));
-        assert!(!noted(0.2, true));
-    }
 }

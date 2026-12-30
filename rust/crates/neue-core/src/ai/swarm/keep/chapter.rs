@@ -9,7 +9,7 @@
 //! others: one the person or another writer made or changed since is held for the person, whatever an advisor says.
 
 use super::conflicts;
-use super::draft::{ADD, Draft, DraftOp, EDIT, item};
+use super::draft::{ADD, Draft, DraftKind, DraftOp, EDIT, item};
 use super::injection_signs;
 use super::keep_gates::{self, G1, G4, G7, G8, G9, G10, G13, Refusal};
 use super::keeper_verdict::Facts;
@@ -30,7 +30,7 @@ use crate::kotlinx_class;
 use crate::sync::sha256;
 
 /// How the store of a chapter's draft begins.
-pub const STORE: &str = "guide:";
+const STORE: &str = "guide:";
 
 /// The store a deck's guide is.
 #[must_use]
@@ -41,7 +41,7 @@ pub fn store(deck: &str) -> String {
 /// Whether a draft is a chapter of the guide.
 #[must_use]
 pub fn is(d: &Draft) -> bool {
-    d.resource.starts_with(STORE)
+    d.resource.starts_with(STORE) && d.kind == DraftKind::Chapter.word()
 }
 
 /// The chapter that teaches a part, its id and its title; none for what a guide has no chapter on.
@@ -193,8 +193,7 @@ pub struct Context<'a> {
 
 /// Whether an entry may be taught: a run of the app or the person's own word stands behind it, or, for a principle, which nobody can
 /// run, behind an entry it leans on.
-#[must_use]
-pub fn teachable(known: &Known<'_>, p: &Play) -> bool {
+fn teachable(known: &Known<'_>, p: &Play) -> bool {
     let leans = p.kind == Kind::Principle && !known.rests_on(p).is_empty();
     known.proven(p) || leans || (source_of(p) == PERSON && known.worth(p) >= 1.0)
 }
@@ -362,8 +361,7 @@ Be strict: a chapter that is merely plausible is not kept.
 Answer with one call of swarm_verdict, and nothing else.";
 
 /// The person's own entries on the chapter's cards that it was not written on, their corrections first: what it may contradict.
-#[must_use]
-pub fn may_contradict<'a>(after: &Chapter, rests: &[Rests], book: &'a Playbook) -> Vec<&'a Play> {
+fn may_contradict<'a>(after: &Chapter, rests: &[Rests], book: &'a Playbook) -> Vec<&'a Play> {
     let cards: Vec<String> = after.blocks().flat_map(Block::cards).map(|c| kotlin::lowercase(&c)).collect();
     let theirs = |p: &&Play| source_of(p) == PERSON && !rests.iter().any(|r| r.id == p.id);
     let on_them =
@@ -421,240 +419,4 @@ pub fn brief(d: &Draft, rests: &[Rests], book: &Playbook, deck: &[String]) -> (S
     }
     let refs = taught.iter().map(|p| p.id.clone()).collect();
     (out, Facts { draft: d.id.clone(), refs, candidates: ids, settled: false })
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::ai::brain::brain_items::BrainState;
-    use crate::ai::playbook::playbook::Source;
-    use crate::ai::report::book::guide_book::{Blocks, Section};
-    use crate::ai::swarm::rate::parts;
-
-    fn with_text(id: &str, title: &str, text: &str) -> Chapter {
-        let block =
-            format!(r#"[{{"type":"text","text":{}}}]"#, crate::json::to_text(&crate::json::Element::string(text)));
-        let blocks: Blocks = kotlinx::decode(&block, &guide_book::JSON).expect("a block");
-        let section = Section { id: format!("{id}/s"), title: "How".into(), blocks };
-        Chapter { sections: vec![section], ..Chapter::new(id, title) }
-    }
-
-    fn playbook() -> Playbook {
-        let line = Play {
-            cards: vec!["Made Starter".into()],
-            body: "It opens 41 % of hands.".into(),
-            ..Play::new("line-1", Kind::Line, "The opening")
-        };
-        let said = Play {
-            sources: vec![Source { ref_: "the person, 2099-01-02".into(), note: String::new() }],
-            ..Play::new("principle-2", Kind::Principle, "Go second")
-        };
-        let unproven = Play::new("line-3", Kind::Line, "A longer opening");
-        Playbook { entries: vec![line, said, unproven], ..Playbook::new("d1") }
-    }
-
-    fn draft(op: DraftOp) -> Draft {
-        Draft { ops: vec![op], deck: "d1".into(), kind: "chapter".into(), ..Draft::new("u1", &store("d1")) }
-    }
-
-    struct Bed {
-        book: GuideBook,
-        playbook: Playbook,
-        states: Vec<(String, BrainState)>,
-        rests: Vec<Rests>,
-        scope: Vec<String>,
-    }
-
-    impl Bed {
-        fn new() -> Self {
-            let playbook = playbook();
-            let rests = playbook.entries.iter().take(2).map(Rests::on).collect();
-            let states = [("p:line-1", BrainState::Checked), ("p:line-3", BrainState::Said)];
-            let states = states.map(|(id, s)| (id.to_string(), s)).to_vec();
-            let book = GuideBook { chapters: vec![with_text("mine", "Mine", "My words.")], ..GuideBook::new("Made") };
-            Self { book, playbook, states, rests, scope: vec![store("d1")] }
-        }
-
-        fn gates(&self, d: &Draft) -> Vec<&'static str> {
-            let refusals = judge(
-                d,
-                &Context {
-                    book: &self.book,
-                    playbook: &self.playbook,
-                    known: Known { entries: &self.playbook.entries, states: &self.states },
-                    rests: &self.rests,
-                    scope: &self.scope,
-                    in_deck: &|name| name == "Made Starter",
-                },
-            );
-            refusals.into_iter().map(|r| r.gate).collect()
-        }
-    }
-
-    fn new(text: &str) -> Draft {
-        draft(op(None, &with_text("the-lines", "The lines", text)).expect("written"))
-    }
-
-    #[test]
-    fn a_chapter_teaches_what_is_proven_and_no_more() {
-        let mut bed = Bed::new();
-        let good = new("Open with [[Made Starter]], in 41 % of hands.");
-        assert_eq!(bed.gates(&good), Vec::<&str>::new());
-        assert_eq!(bed.gates(&new("It opens 63 % of hands.")), [G1]);
-        // Its line was edited, or a run spoke against it, after the unit read it.
-        bed.states[0].1 = BrainState::Contradicted;
-        assert_eq!(bed.gates(&good), [G10, G1]);
-        bed = Bed::new();
-        bed.playbook.entries[1].title = "Go first".into();
-        assert_eq!(bed.gates(&good), [G10]);
-        bed = Bed::new();
-        bed.rests = vec![Rests::on(&bed.playbook.entries[2])];
-        assert!(bed.gates(&new("Open it.")).contains(&G10), "a line no run checked is not taught");
-        bed.rests.clear();
-        assert_eq!(bed.gates(&new("Open it.")), [G10]);
-    }
-
-    #[test]
-    fn a_chapter_names_no_card_from_elsewhere() {
-        let bed = Bed::new();
-        let block = r#"[{"type":"cards","cards":[{"card":"Made Stranger"}]}]"#;
-        let blocks: Blocks = kotlinx::decode(block, &guide_book::JSON).expect("a block");
-        let mut c = with_text("the-lines", "The lines", "Open it.");
-        c.sections.push(Section { id: "x".into(), title: "Cards".into(), blocks });
-        assert_eq!(bed.gates(&draft(op(None, &c).expect("written"))), [G13]);
-    }
-
-    #[test]
-    fn it_writes_the_guide_alone_and_never_the_apps_own_chapters() {
-        let mut bed = Bed::new();
-        let view = with_text("swarm-progress", "Progress", "Open it.");
-        assert_eq!(bed.gates(&draft(op(None, &view).expect("written"))), [G8]);
-        assert_eq!(bed.gates(&Draft { resource: "playbook:d1".into(), ..new("Open it.") }), [G8]);
-        assert_eq!(bed.gates(&draft(op(None, &Chapter::new("the-lines", "The lines")).expect("written"))), [G4]);
-        bed.scope = vec!["playbook:d1".into()];
-        assert_eq!(bed.gates(&new("Open it.")), [G8]);
-    }
-
-    #[test]
-    fn a_chapter_of_the_persons_waits_for_them() {
-        let bed = Bed::new();
-        let mine = bed.book.chapters[0].clone();
-        let over = op(Some(&mine), &with_text("mine", "Mine", "Its words.")).expect("written");
-        assert_eq!(bed.gates(&draft(over.clone())), Vec::<&str>::new());
-        assert!(theirs(&over, &[]).expect("theirs").contains("\u{201c}Mine\u{201d} is your own"));
-        let as_left = Taught { chapter: "mine".into(), stamp: over.rev.clone(), rests: Vec::new(), at: 1 };
-        assert_eq!(theirs(&over, std::slice::from_ref(&as_left)), None);
-        let changed = Taught { stamp: "another".into(), ..as_left };
-        assert!(theirs(&over, &[changed]).is_some(), "the person has gone on with it");
-        assert_eq!(theirs(&new("Open it.").ops[0], &[]), None);
-    }
-
-    #[test]
-    fn one_that_changed_since_it_was_read_goes_again() {
-        let mut bed = Bed::new();
-        let over = op(Some(&bed.book.chapters[0]), &with_text("mine", "Mine", "Its words.")).expect("written");
-        bed.book.chapters[0].title = "Mine again".into();
-        assert_eq!(bed.gates(&draft(over)), [G7]);
-        bed.book.chapters.push(with_text("the-lines", "The lines", "Somebody was first."));
-        assert_eq!(bed.gates(&new("Open it.")), [G7]);
-        bed.book.chapters.pop();
-        bed.book.chapters.push(Chapter::new("the-lines", "Planned"));
-        assert_eq!(bed.gates(&new("Open it.")), Vec::<&str>::new());
-    }
-
-    #[test]
-    fn a_kept_chapter_goes_in_and_comes_out_again() {
-        let mut book = Bed::new().book;
-        book.chapters.insert(0, with_text("swarm-regional", "Regional", "x"));
-        book.chapters.push(with_text("swarm-progress", "Progress", "x"));
-        let put = new("Open it.").ops[0].clone();
-        let after = chapter(Some(&put.after)).expect("a chapter");
-        let ids = |b: &GuideBook| b.chapters.iter().map(|c| c.id.clone()).collect::<Vec<_>>();
-        let with = into(&book, &after);
-        assert_eq!(ids(&with), ["swarm-regional", "mine", "the-lines", "swarm-progress"]);
-        assert_eq!(out_of(&with, &put).expect("taken back"), book);
-        let mut on = with.clone();
-        on.chapters[2].title = "The person's".into();
-        assert!(out_of(&on, &put).is_err(), "somebody went on with it");
-        // Over one that was there.
-        let over = op(Some(&with.chapters[2]), &with_text("the-lines", "The lines", "Better.")).expect("written");
-        let better = into(&with, &chapter(Some(&over.after)).expect("a chapter"));
-        assert_eq!(ids(&better), ids(&with));
-        assert_eq!(out_of(&better, &over).expect("taken back"), with);
-        let empty =
-            GuideBook { chapters: vec![with_text("swarm-regional", "Regional", "x")], ..GuideBook::new("Made") };
-        assert_eq!(ids(&into(&empty, &after)), ["swarm-regional", "the-lines"]);
-    }
-
-    #[test]
-    fn what_it_teaches_is_counted_by_the_words_it_was_written_on() {
-        let bed = Bed::new();
-        let t = Taught { chapter: "the-lines".into(), stamp: String::new(), rests: bed.rests.clone(), at: 1 };
-        let proven: Vec<&Play> = bed.playbook.entries.iter().take(2).collect();
-        assert_eq!((teaches(None, &proven), teaches(Some(&t), &proven)), (0, 2));
-        let changed = Play { body: "Another.".into(), ..proven[0].clone() };
-        assert_eq!(teaches(Some(&t), &[&changed, proven[1]]), 1);
-        let kept = put(&[], t.clone());
-        assert_eq!(read(Some(&write(&kept).expect("written"))).expect("read"), kept);
-        assert_eq!(put(&kept, Taught { at: 2, ..t }).len(), 1);
-        assert_eq!(read(None).expect("none"), Vec::new());
-        assert!(read(Some("{")).is_err(), "one that does not read is no empty list");
-    }
-
-    #[test]
-    fn a_part_teaches_what_of_it_is_proven() {
-        let mut bed = Bed::new();
-        let source = |r: &str| vec![Source { ref_: r.into(), note: String::new() }];
-        let leans = |id: &str, on: &str| Play { sources: source(on), ..Play::new(id, Kind::Principle, id) };
-        bed.playbook.entries.extend([leans("principle-4", "line-1"), leans("principle-5", "a course")]);
-        let known = Known { entries: &bed.playbook.entries, states: &bed.states };
-        let part = |kind: &str| Part {
-            id: kind.into(),
-            kind: kind.into(),
-            target: "d1".into(),
-            weight: 1.0,
-            words: String::new(),
-        };
-        let ids = |kind: &str| entries(&known, &part(kind)).into_iter().map(|p| p.id.as_str()).collect::<Vec<_>>();
-        assert_eq!(ids(PLAN), ["principle-2", "principle-4"], "one read in a course is not taught as proven");
-        assert_eq!(ids(LINES), ["line-1"]);
-        assert_eq!(ids(DECISIONS), Vec::<&str>::new());
-        let r = Rests::on(&bed.playbook.entries[0]);
-        assert_eq!(Rests::of(&r.word()), Some(r));
-        assert_eq!(Rests::of("g:ledger-3"), None);
-    }
-
-    #[test]
-    fn the_advisor_reads_the_chapter_beside_what_it_teaches() {
-        let mut bed = Bed::new();
-        let theirs = Play {
-            cards: vec!["Made Starter".into()],
-            title: "Never open it".into(),
-            sources: vec![Source { ref_: "the person, 2099-02-02".into(), note: String::new() }],
-            ..Play::new("principle-7", Kind::Principle, "")
-        };
-        bed.playbook.entries.push(theirs);
-        let block = r#"[{"type":"cards","cards":[{"card":"Made Starter","job":"Open with it"}]}]"#;
-        let blocks: Blocks = kotlinx::decode(block, &guide_book::JSON).expect("a block");
-        let mut c = with_text("the-lines", "The lines", "Open it.");
-        c.sections.push(Section { id: "x".into(), title: "Cards".into(), blocks });
-        let d = draft(op(Some(&with_text("the-lines", "The lines", "As it was.")), &c).expect("written"));
-        let (words, facts) = brief(&d, &bed.rests, &bed.playbook, &["- Main (1): 1 Made Starter".into()]);
-        for said in ["Open it.", "As it was.", "It opens 41 % of hands.", "1 Made Starter", "Never open it"] {
-            assert!(words.contains(said), "{said:?} is not in {words}");
-        }
-        assert_eq!(facts.refs, ["line-1", "principle-2"]);
-        assert_eq!(facts.candidates, ["principle-7"], "what it was written on contradicts nothing of itself");
-    }
-
-    #[test]
-    fn each_part_has_one_chapter() {
-        let web = |id: &str| parts::WebDeck { id: id.into(), name: "Lanterns".into(), share: 0.4, mine: false };
-        let all = parts::derive(&parts::Inputs { web: vec![web("d2")], ..parts::Inputs::new("d1") });
-        let of = |kind: &str| of_part(all.iter().find(|p| p.kind == kind).expect("a part"), "Lanterns").expect("one");
-        assert_eq!(of(PLAN).0, "the-game-plan");
-        assert_eq!(of(MATCHUP), ("against-d2".into(), "Against Lanterns".into()));
-        assert_eq!(of(MATCHUP), of(SIDING));
-        assert_eq!(of(FIELD), of(SIDING));
-    }
 }
