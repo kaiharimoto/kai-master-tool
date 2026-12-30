@@ -317,7 +317,7 @@ fn what_the_app_proved_is_parted_from_what_waits() {
     writes(&room, WORKER, "guide:d-1", "- One.\n- Two.\n- Three.\n");
     assert_eq!(reviews.undo("s", 2, &Saves(&room), 9), Ok(()));
     assert_eq!(reviews.undo("s", 1, &Saves(&room), 9), Ok(()));
-    assert_eq!(reviews.taken_back("guide:d-1"), ["Two.", "One."]);
+    assert_eq!(reviews.taken_back("guide:d-1"), Some(vec!["Two.".to_string(), "One.".to_string()]));
     reviews.keep("s", 3, "").expect("kept");
     assert!(reviews.undo("s", 3, &Saves(&room), 9).is_err());
     assert!(

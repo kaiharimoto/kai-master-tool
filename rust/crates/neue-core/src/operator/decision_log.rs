@@ -8,6 +8,7 @@ use super::operator_lock::{Refusal, prefs_change};
 use super::operator_log::{LENIENT, OperatorCall};
 use super::{operator_codes, operator_tools};
 use crate::ai::crew::crew_review::CrewWrite;
+use crate::ai::crew::proven_alone;
 use crate::ai::proposals::proposals::{APPLIED, DECLINED, OPEN, Proposal, ProposalOp};
 use crate::ai::swarm::keep::keep_journal::{self, DecidedBy, JournalEntry, OPERATOR};
 use crate::ai::web::one_line;
@@ -169,7 +170,13 @@ pub fn crew(conversation: &str, writes: &[CrewWrite], source: &str) -> Vec<Decis
             subject: format!("crew:{conversation}#{}", w.n),
             what: format!("{} ({})", w.words, w.resource),
             outcome: w.state.clone(),
-            who: if w.why.starts_with("Claude") { DecidedWho::Claude } else { DecidedWho::Unknown },
+            who: if proven_alone::proved(w) {
+                DecidedWho::Code
+            } else if w.why.starts_with("Claude") {
+                DecidedWho::Claude
+            } else {
+                DecidedWho::Unknown
+            },
             source: source.to_string(),
             id: format!("#{}", w.n),
             ops: Vec::new(),

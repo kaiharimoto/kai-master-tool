@@ -85,6 +85,11 @@ fn read(app: &App, deck: &str) -> Result<Option<Of>, String> {
     Ok(name.map(|name| Of { deck: tray.deck_id.clone(), name, tray }))
 }
 
+/// What of `of` waits for an answer on this device: not what only another can carry out.
+pub(crate) fn mine<'a>(app: &App, of: &'a Of) -> Vec<&'a Question> {
+    of.tray.open().into_iter().filter(|q| deeds::elsewhere(app, q).is_none()).collect()
+}
+
 fn read_all(app: &App) -> Trays {
     let folder = format!("ai/{}", tray::FOLDER);
     let names = app.folder.as_ref().and_then(|root| root.list(&folder).ok()).unwrap_or_default();
@@ -96,10 +101,9 @@ fn read_all(app: &App) -> Trays {
         }
     }
     trays.all.sort_by(|a, b| kotlin::compare(&a.deck, &b.deck));
-    trays.waiting = trays.all.iter().map(|of| of.tray.open().len()).sum();
+    trays.waiting = trays.all.iter().map(|of| mine(app, of).len()).sum();
     trays.doing = doings(app).unwrap_or_default();
-    trays.asks =
-        Arc::new(trays.all.iter().flat_map(|of| of.tray.open().into_iter().map(|q| ask(app, of, q))).collect());
+    trays.asks = Arc::new(trays.all.iter().flat_map(|of| mine(app, of).into_iter().map(|q| ask(app, of, q))).collect());
     trays
 }
 
@@ -156,7 +160,7 @@ pub fn decided(app: &mut App, said: &Decide, device: &str) -> Result<String, Str
         Err(why) if waits && stands => Ok(if said.yes {
             format!("Your yes is taken. It could not be carried out: {why}")
         } else {
-            format!("Your no is taken. What an earlier yes did still stands, as it could not be undone: {why}")
+            format!("Your no is taken. What it was about still stands, as it could not be undone: {why}")
         }),
         Err(why) => Err(why),
         Ok(()) if said.yes => Ok("You said yes.".to_string()),
@@ -272,6 +276,9 @@ pub(crate) fn answer(
     hand: &Hand,
 ) -> Result<(), String> {
     let was = of(app, deck)?;
+    if let Some(there) = was.get(id).and_then(|q| deeds::elsewhere(app, q)) {
+        return Err(there);
+    }
     let next = asking::answer(&was, id, print, yes, why, &hand.now())?;
     // Known here before it is said anywhere: an app that closes between the two still knows what it was told to do.
     let before = doings(app)?;
@@ -306,6 +313,12 @@ fn refuse(app: &mut App, deck: &str, id: &str) -> Result<(), String> {
 /// It has none, was not written, or what it did could not be undone.
 pub(crate) fn take_back(app: &mut App, deck: &str, id: &str, hand: &Hand) -> Result<(), String> {
     let was = of(app, deck)?;
+    if let Some(there) = was.get(id).and_then(|q| deeds::elsewhere(app, q)) {
+        return Err(there);
+    }
+    if was.get(id).is_some_and(deeds::lasts) {
+        return Err("That was done for good: change it where it stands now.".into());
+    }
     let next = asking::take_back(&was, id, &hand.now())?;
     let q = was.get(id).ok_or("That question is not here any more.")?;
     let all: Vec<String> = std::iter::once(q).chain(was.twins(q)).map(|q| q.id.clone()).collect();

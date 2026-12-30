@@ -24,7 +24,7 @@ use crate::tools;
 use crate::webs::{self, Webs};
 
 /// What a yes to it does.
-pub(super) const ROW: Kind = Kind { name: KIND, says, does, undoes, refuses: None };
+pub(super) const ROW: Kind = Kind { name: KIND, says, does, undoes, refuses: None, elsewhere: |_, _| None, lasting: false };
 
 /// A change Ai wants of a plan that stands.
 pub(crate) struct Wanted<'a> {

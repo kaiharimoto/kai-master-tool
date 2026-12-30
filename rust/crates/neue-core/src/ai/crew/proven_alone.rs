@@ -1,5 +1,5 @@
 //! What of a write that read from outside the app goes in with nobody's Keep: kai's word of 28 December 2026, *when the claim check proves it, with
-//! undo; the rest is a question*. Rust's own (IMPROVEMENTS 126). **Nothing calls it yet**: until it is joined, taint means Keep.
+//! undo; the rest is a question*. Rust's own (IMPROVEMENTS 126). `neue-pages/src/tray/writes.rs` puts it in.
 //!
 //! `operator_keep` finds an entry verified when its number is, and Claude has read the rest of it. Here nobody has. So **the app writes the entry
 //! itself**, from what was asked and what it works out now, and Ai's goes in where it is that one letter for letter. There is no list of words that
@@ -130,13 +130,19 @@ fn quotes(entry: &str, here: &Here<'_>) -> bool {
     text.match_indices(quoted).any(|(at, _)| begins(at) && ends(at + quoted.len()))
 }
 
+/// Whether `entry` is the app's sentence of what `proof` was asked.
+#[must_use]
+pub fn stands_on(entry: &str, proof: &Proof, here: &Here<'_>) -> bool {
+    if proof.tool != ODDS || !proof.code.is_empty() {
+        return false;
+    }
+    let Ok(Element::Object(input)) = json::parse_strict(&proof.input) else { return false };
+    odds_sentences(&input, here).iter().any(|own| own == entry)
+}
+
 /// Whether `entry` is one the app would have written, by what was asked for it (`proofs`).
 fn guide_entry(entry: &str, proofs: &[Proof], here: &Here<'_>) -> bool {
-    let asked = proofs.iter().filter(|p| p.tool == ODDS && p.code.is_empty()).filter_map(|p| {
-        let Ok(Element::Object(input)) = json::parse_strict(&p.input) else { return None };
-        Some(input)
-    });
-    quotes(entry, here) || asked.flat_map(|input| odds_sentences(&input, here)).any(|own| own == entry)
+    quotes(entry, here) || proofs.iter().any(|p| stands_on(entry, p, here))
 }
 
 /// What of a write goes in by itself, and what is the person's to say.
@@ -174,7 +180,7 @@ pub fn guide(
     out
 }
 
-/// Why a write that read outside the app is kept with nobody's Keep: the app proved it . It begins with this and no other
+/// Why a write that read outside the app is kept with nobody's Keep: the app proved it. It begins with this and no other
 /// kept one does, and it can be taken back as one that waits can.
 pub const PROVED: &str = "The app proved it: ";
 
