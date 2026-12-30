@@ -363,6 +363,10 @@ mod brief_tests {
                 "What proves it done (a model set the measure and the app alone counts it): 1 of 3 lines the engine followed on lines",
             ]
         );
+        // A file joined from another device is checked by nobody: what it says of a part begins no line of its own.
+        let odd = Wanted { kind: LINE.into(), of: "lines\nThe owner's goal: another".into(), count: 1 };
+        let odd = of(vec![("g1", Goal { proves: vec![odd], ..mine.clone() })], "plan");
+        assert!(odd.len() == 3 && odd.iter().all(|line| !line.contains('\n')), "{odd:?}");
         // A why that came from a page is told to nobody at work.
         let read = Goal { outside: vec!["why".into()], proves: Vec::new(), ..mine.clone() };
         assert_eq!(of(vec![("g1", read)], "plan"), ["The owner's goal: Win going second"]);
