@@ -767,4 +767,6 @@ seminar's speech stops a rule only by a plain instruction. That commit is read a
 **132: yes, with `9165c135a7`;** the builder's full check ended. **Asking first, the build (`a568edade2`): not yet.** A change to the deck
 leaves the question dead for good, and a reason of Ai's is shown bare among the app's own words. Both are with the builder.
 
-Expected: asking first mended, the scripted night.
+**Asking first, whole as built (`a568edade2`, `8c811fad15`, `46cf0cb98c`): yes**, on the builder's full check ending green.
+
+Expected: improve-a's kept answers, the scripted night.
