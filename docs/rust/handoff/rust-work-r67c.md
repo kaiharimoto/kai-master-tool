@@ -511,15 +511,18 @@ read that kind of message; an older phone shows nothing of it. What no reader ha
 
 Ai reads what was answered by `held_questions`, and is told as it asks; it is put in no prompt, which every run would pay for.
 
-**Kai's second answer: the plan, nothing of it built** (what Ai read on the web goes in without a Keep once the check proves it, with undo; the rest is a
+**Kai's second answer: the plan, only its judge of guide entries built, and nothing calls it** (what Ai read on the web goes in without a Keep once the check proves it, with undo; the rest is a
 question). *Taint means Keep* stands as it is until this is joined.
 
 - **Who judges**: code alone, as the write is put down, from the write itself, the deck's ledger and its prints. `operator_keep::verified` is the
   start and is not enough: there Claude has read the words, and here nobody has. A proven number may have a sentence beside it that no check knows.
-- **So all of it is proven or it is a question.** A line: a current passed check of the app's own, and each field that the check does not run (title,
-  body, why, what stops it, when, against) empty, as it stood before, or of proven sentences. A guide entry: each sentence proven. **A proven sentence**
-  is a number of a checked proof on this deck among a fixed list of counting words and names of the deck's cards, or a card's own text, letter for letter.
-  A removal, a decision, a matchup, a chapter, a file, a package and memory other than a guide are always questions.
+- **The app writes it itself, and takes Ai's only where it is that, letter for letter** (reviewer B's A to G; `ai/crew/proven_alone.rs`). For a guide: a sentence of
+  opening odds, from what `hand_odds` was asked and worked out again now, or whole sentences of a card's text under its printed name. No list of allowed words:
+  those can still say something false together.
+- **No file decides**: ledger and playbook come by sync, so they say what was asked and never what was found. A line's check is run again here.
+- **Each entry alone**; the proven of a write go in and the rest of it is the one question. **What takes anything out or another's place** is a question whole.
+- **Judged again as it goes in** (its content, and that its place has not changed); at most 20 a deck in a run; **a no holds for the content**, by the check too.
+- To come: a line (the app's own words for its steps, title and board, all else empty: sources, confidence and whom it is against too), the way in and back, and the question.
 - **Never by itself**: a conversation or task this desk does not know (`Unwatched`), a source that was not written down, a later write to the same place that waits, the
   profile's own Hold, Heavy Swarm's drafts (its two advisors stay).
 - **Undo** is missing for what is kept: `Reviews::undo` takes a waiting write only. It takes one kept by the check too, as long as what it wrote stands.
