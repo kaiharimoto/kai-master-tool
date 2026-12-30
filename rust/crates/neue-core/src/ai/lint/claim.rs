@@ -37,6 +37,8 @@ kotlinx_class! {
     pub struct Claim {
         /// Its words, a field or a paragraph each.
         "texts" => pub texts: Vec<String> = Vec::new(),
+        /// What it is called, one of its words: a name, and no claim of a card it does not name.
+        "title" => pub title: String = String::new(),
         /// The cards it says it is about.
         "cards" => pub cards: Vec<String> = Vec::new(),
         /// The deck across, by name.
@@ -51,8 +53,8 @@ kotlinx_class! {
         "sources" => pub sources: Vec<String> = Vec::new(),
         /// Whether a ruling that was looked up stands behind it: said by the app, never by the one who wrote it.
         "ruled" => pub ruled: bool = false,
-        /// What a run of the engine proved of it, in the app's own words and never in the writer's: each step's card and what was done with
-        /// it. All else it says is only told.
+        /// What a run of the engine proved of it: each step's card and the one thing done with it, in the app's own words where the step
+        /// says more, and the board where it is cards and places alone. All else it says is only told.
         "ran" => pub ran: Vec<String> = Vec::new(),
         /// Whether it says what an opponent plays.
         "theirs" => pub theirs: bool = false,
@@ -99,16 +101,24 @@ pub fn of_play(p: &Play, ruled: bool) -> Claim {
 #[must_use]
 pub fn of_run(p: &Play, ruled: bool, ran: bool) -> Claim {
     let some = |all: Vec<String>| all.into_iter().filter(|t| !kotlin::is_blank(t)).collect::<Vec<_>>();
-    // What a run proves is what it read of a line and played: each step's card with the one verb its words name. Whatever else stands in an
-    // action, on the board or in a decision is the writer's telling, and `line_print` holding to it proves none of it.
+    // What a run proves is what it read of a line and played: each step's card with the one verb its words name, and the board where it is
+    // cards and places alone. A step that says more is put in the app's words; the rest of it is the writer's telling, as a decision is.
+    let named: Vec<Vec<String>> = p.all_cards().iter().map(|c| forms::plain(c)).collect();
     let moves: Vec<String> = p.steps.iter().map(|s| format!("{}: {}", s.card, s.action)).collect();
-    let played = |s: &Step| line_read::verb(&s.action).map(|v| format!("{}: {}", s.card, v.words()));
+    let played = |(s, whole): (&Step, &String)| {
+        let verb = line_read::verb(&s.action)?;
+        let bare = forms::says_only(&forms::plain(&s.action), &[forms::plain(&s.card)], forms::words_of(verb));
+        Some(if bare { whole.clone() } else { format!("{}: {}", s.card, verb.words()) })
+    };
+    let mut proved: Vec<String> = p.steps.iter().zip(&moves).filter_map(played).collect();
+    if p.kind == Kind::Line && forms::says_only(&forms::plain(&p.end_board), &named, forms::BOARD) {
+        proved.extend(some(vec![p.end_board.clone()]));
+    }
     let told = p.steps.iter().map(|s| &s.result).chain([&p.body, &p.why, &p.situation, &p.choice]);
     let told = some(told.chain(&p.through).chain(&p.weak_to).cloned().collect());
     let shown = some([moves, vec![p.end_board.clone()]].concat());
-    // A run is source enough for its moves, with nothing but its name beside them.
-    let named: Vec<Vec<String>> = p.all_cards().iter().map(|c| forms::plain(c)).collect();
-    let sourced = !ran || !told.is_empty() || !shown.iter().all(|t| forms::only_moves(&forms::plain(t), &named));
+    // A run is source enough for what it proves, with nothing but its name beside it.
+    let sourced = !ran || !told.is_empty() || !shown.iter().all(|t| proved.contains(t));
     let texts: Vec<String> = some([vec![p.title.clone()], told, shown].concat());
     let plans = if p.kind == Kind::Matchup { matchup_words::plans(&texts.join("\n")) } else { Vec::new() };
     let going = match p.going {
@@ -124,13 +134,14 @@ pub fn of_run(p: &Play, ruled: bool, ran: bool) -> Claim {
     Claim {
         plans: plans.iter().map(plan).collect(),
         texts,
+        title: p.title.clone(),
         cards: p.all_cards(),
         against: p.against.clone(),
         against_id: p.against_id.clone(),
         going: going.to_string(),
         sources: p.sources.iter().filter(|_| sourced).map(|s| s.ref_.clone()).collect(),
         ruled,
-        ran: if ran { p.steps.iter().filter_map(played).collect() } else { Vec::new() },
+        ran: if ran { proved } else { Vec::new() },
         theirs: matchup_words::about_them(p),
     }
 }

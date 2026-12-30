@@ -69,6 +69,7 @@ fn held(app: &App, deck: &str) -> Held {
         name: format!("{}, {}", p.id, p.title),
         claim: claim::of_play(p, p.kind == Kind::Ruling),
         when: p.updated_at,
+        spoken: false,
     };
     let mut said: Vec<Kept> =
         entries.iter().filter(|p| brain_items::source_of(p) == brain_items::PERSON).map(kept).collect();
@@ -80,6 +81,7 @@ fn held(app: &App, deck: &str) -> Held {
             name: format!("your seminar {}: \u{201c}{}\u{201d}", s.deck_name, crate::tools::units(&part.text, 80)),
             claim: claim::of_speech(&part.text),
             when: s.started_at.saturating_add(part.from),
+            spoken: true,
         }));
     }
     Held { proved: entries.iter().filter(|p| p.checked()).map(kept).collect(), said }
@@ -109,12 +111,18 @@ impl Deck {
         if !self.some() {
             return;
         }
+        let mut stopped = Vec::new();
         for (at, words) in said {
             for rules in [&mut self.own, &mut self.every] {
                 for id in standing::heard(rules, words, &app.builder.cards, *at) {
-                    let rule = rules.rule(&id).map(|r| forms::sentence(&r.says)).unwrap_or_default();
-                    app.note(format!("Stopped, since you told {} to do it: {rule}", app.assistant()));
+                    stopped.extend(rules.rule(&id).map(|r| forms::sentence(&r.says)));
                 }
+            }
+        }
+        // Written at once, whatever becomes of the call: a stop that is not kept is not told either.
+        if self.keep(app, "", "").is_ok() {
+            for rule in stopped {
+                app.note(format!("Stopped, since you told {} to do it: {rule}", app.assistant()));
             }
         }
     }

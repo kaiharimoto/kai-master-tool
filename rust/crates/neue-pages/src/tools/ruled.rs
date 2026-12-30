@@ -45,12 +45,10 @@ fn drafts(at: &mut Desk<'_>, i: &Object) -> Result<Answer, String> {
     }
     let field = |key: &str| tool_spec::string(i, key).map(kotlin::trim).unwrap_or_default();
     let said = field("said");
-    if !said.is_empty() && !person_said(at, said) {
-        return Err(
-            "those are not the person's words in this conversation: copy them letter for letter, or leave said out"
-                .into(),
-        );
-    }
+    let whole = if said.is_empty() { Some(String::new()) } else { persons_words(at, said) };
+    let whole = whole.ok_or(
+        "those are not the person's words in this conversation: copy them letter for letter, or leave said out",
+    )?;
     if field("form") == REMINDER {
         return reminds(at, &deck, field("mistake"), field("sort"));
     }
@@ -59,7 +57,7 @@ fn drafts(at: &mut Desk<'_>, i: &Object) -> Result<Answer, String> {
     let across = if against.is_empty() { None } else { Some(webs::across(at.app, &deck, against)?) };
     let says = forms::fill(i, &at.app.builder.cards, &|_| across.clone())?;
     let (claim, place) = mistaken(at, &deck, (field("mistake"), field("going")), across.as_ref())?;
-    let mistake = Mistake { claim, place, why: said.to_string(), when: now() };
+    let mistake = Mistake { claim, place, why: whole, when: now() };
     let new = drafted::by_ai(at.app, &deck, says, mistake)?;
     let words = match (&new.made, &new.stands) {
         (Made::Refused(_), _) => "The person took this rule away before, and it stays so. Do not draft it again.".to_string(),
@@ -75,10 +73,19 @@ fn drafts(at: &mut Desk<'_>, i: &Object) -> Result<Answer, String> {
     Ok(Answer::ok(format!("{}\n{words}", new.says), format!("Drafted a rule: {}", new.says)))
 }
 
-/// Whether the person wrote `words` in this conversation.
-fn person_said(at: &Desk<'_>, words: &str) -> bool {
+/// What the person said in this conversation where `words` are: the whole of each sentence they are in, for a piece of one may say the
+/// opposite.
+fn persons_words(at: &Desk<'_>, words: &str) -> Option<String> {
     let turns = at.talk.session.as_ref().map_or(&[][..], |s| &s.turns);
-    turns.iter().flat_map(ChatTurn::person_words).any(|said| said.contains(words))
+    turns.iter().rev().flat_map(ChatTurn::person_words).find_map(|said| {
+        let from = said.find(words)?;
+        let ends = ['.', '!', '?', '\n'];
+        let start = said[..from].rfind(ends).map_or(0, |i| i + 1);
+        let to = from + words.len();
+        let over = words.ends_with(ends);
+        let end = if over { to } else { said[to..].find(ends).map_or(said.len(), |i| to + i + 1) };
+        Some(kotlin::trim(&said[start..end]).to_string())
+    })
 }
 
 /// The mistake as it stands, and where: an entry of the playbook, a plan Ai saved, or its own words in this conversation. What the

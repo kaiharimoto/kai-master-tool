@@ -24,9 +24,11 @@ kai, 28 December 2026: "Add the ability to add a lint rule every time it makes a
 - **Who it is from decides how it begins.** The person's correction and a proof count at once. What Ai only thinks watches: it marks what it would refuse.
 - **It stops by itself** when what it refused is proved, or the person keeps or says it. A yes of theirs sets it going again, but not against a proof. A proof stops
   it for as long as the proof stands, asked anew each time: what is kept of one only tells why.
-- **A run proves what it read and played** (`Claim::ran`): each step's card and the one verb its words name, written by the app. Everything else in an entry is the
-  writer's telling, the free words of an action, the end board and a decision's halves too, and is held to the rules as any words are. No run proves a phrase, so none
-  stops `never_words`. A line that was run needs no other proof (`needs_proof`) for a sentence that names only moves, places and cards.
+- **A run proves what it read and played** (`Claim::ran`): each step's card and the one verb its words name, and the board where it is cards and places alone. A step that says
+  more is put in the app's words, and the rest of it is told, as a title, a body, a reason and a decision are, however plain its words. No run proves a phrase, so none
+  stops `never_words`. A `needs_proof` rule excuses what the run proved and nothing beside it, but an entry's title that names no card.
+- **What the person wrote in the playbook is a word against a rule, and what they said aloud is one only as a plain instruction** (`Kept::spoken`): a seminar tells what people
+  think too. Neither is a ruling or a run, so `needs_proof` waits for none of it.
 - **Undone is remembered**: the same rule is not made again but by the person.
 - **What it refused is kept with it**, thirty at the most and all counted, whole where it is no longer than 12,000 characters, so that what it alone refused can go
   through the other checks when it is turned off.
@@ -57,8 +59,8 @@ kai, 28 December 2026: "Add the ability to add a lint rule every time it makes a
 - **The guide's front and the chapters it plans** are asked too, what is new of them alone. How the guide is to be written is told to Ai, and is no part of it.
 - **A unit's draft keeps the ruling it looked up**, so a rule made since that asks for one is held to that.
 - **Rules that cannot be read let nothing of Ai's be written.** The file is left as it is, and a draft of Heavy Swarm's waits.
-- **What the person says in the conversation that writes stops a rule** only where it is a plain instruction to make that very siding move: a sentence that begins with it.
-  They are told of it. Nothing they say stops `not_true` or `needs_proof`, for it is most often said of Ai's repeating the mistake, and Off is one press away. Their own Keep of a draft that only a rule refused stops it
+- **What the person says in the conversation that writes stops a rule** only where it is a plain instruction to make that very siding move: a sentence that begins with it,
+  in a message that says nothing of wrong, never, why or told. The stop is written at once, and they are told of it. Nothing they say stops `not_true` or `needs_proof`, for it is most often said of Ai's repeating the mistake, and Off is one press away. Their own Keep of a draft that only a rule refused stops it
   too; the operator's Keep does not.
 - **Who says what of a claim**: whether a ruling was looked up is read off what the app's own tool answered, and whether a run stands behind it off the entry's check
   or the draft's own runs. Nothing in a tool's input sets either.
@@ -91,7 +93,7 @@ kai, 28 December 2026: "Add the ability to add a lint rule every time it makes a
 - **Neither decides.** A rule Ai drafts (`rule_draft`) and one the app makes of what it noticed (`noticed`) both only watch until the person's yes. So does one whose
   maker this version does not know. What Ai gives sets no yes, no hand and not whose the rule is: the tool takes no such field, and a test reads its source.
 - **The mistake has to be there and Ai's**: an entry of the playbook that is not the person's word, a siding plan as Ai saved it, or Ai's own words in this
-  conversation, letter for letter. The person's words beside it are kept only where they wrote them in this conversation.
+  conversation, letter for letter. The person's words beside it are kept only where they wrote them in this conversation, by the whole sentence.
 - **Only the conversation on the panel drafts.** An agent, a study, a crew's root and Claude at the desk say the mistake in their report. Nor does a session whose
   answers are held out from what Ai learns.
 - **What the app notices, and the one rule it makes of it:**
@@ -110,3 +112,9 @@ kai, 28 December 2026: "Add the ability to add a lint rule every time it makes a
 - **Mended with it:** what a rule refused of a crew's root came back by itself when the rule was turned off, though the root had read from outside or its writes wait for
   a Keep. It waits for the person's press now, as an agent's does.
 - **Not here:** which rules are new and which stopped, for a morning report. The app has none yet; the list says both.
+
+## Known, and not mended
+
+- **A rule that asks for a run refuses a new line of its cards**, for `playbook_check` runs only what is written already, and Ai cannot write it first. Heavy Swarm's drafts are run
+  before their Keep and do not have it. It is critic A's and the lead's to say whether such a line may be written to be run, marked as not checked.
+- **"Paper Kite, unlike Lantern Fox, can be used twice"** is refused by a rule on Lantern Fox: the card named last is taken. The refusal says which rule, and it can be put another way.

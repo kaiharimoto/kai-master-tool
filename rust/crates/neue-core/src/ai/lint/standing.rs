@@ -8,7 +8,7 @@ use crate::search::card_index::CardIndex;
 use super::claim::{self, Claim};
 use super::forms::{self, refuses};
 use super::rule::{
-    self, FORMS, Mistake, OFF, PERSON, Rule, Rules, Says, Stopped, UNDONE, UNTRUE, WORDS, first_and_last,
+    self, FORMS, Mistake, OFF, PERSON, PROOF, Rule, Rules, Says, Stopped, UNDONE, UNTRUE, WORDS, first_and_last,
 };
 
 /// Something kept, which a rule must not refuse.
@@ -20,6 +20,8 @@ pub struct Kept {
     pub claim: Claim,
     /// When it was last written.
     pub when: i64,
+    /// Whether it was said aloud or in passing, and not written down as what is so: then only a plain instruction is a word against a rule.
+    pub spoken: bool,
 }
 
 /// What every rule is held to.
@@ -88,7 +90,13 @@ pub fn stands(rule: &Rule, held: &Held, index: &CardIndex) -> Standing {
     }
     // How the person talks is not how a guide is to be written, so their own words are no word against a rule about words. And a
     // yes given since they said it is their newer word.
-    let against = held.said.iter().find(|k| s.form != WORDS && k.when >= rule.yes && refuses(s, &k.claim, index));
+    // Their saying a thing is no ruling and no run either, so nothing they say outweighs a rule that asks for one.
+    let contrary = |k: &&Kept| match s.form.as_str() {
+        WORDS | PROOF => false,
+        _ if k.spoken => forms::instructs(s, &k.claim, index),
+        _ => refuses(s, &k.claim, index),
+    };
+    let against = held.said.iter().filter(|k| k.when >= rule.yes).find(contrary);
     if let Some(said) = against {
         return waits(format!("it would refuse what you said yourself: {}", said.name), true);
     }
@@ -229,6 +237,9 @@ pub fn right(
 pub fn heard(rules: &mut Rules, text: &str, index: &CardIndex, when: i64) -> Vec<String> {
     let claim = claim::of_speech(text);
     let mut out = Vec::new();
+    if forms::complains(text) {
+        return out;
+    }
     for (id, rule) in &mut rules.rules {
         let newer = when > rule.yes.max(rule.made) && rule.stopped.as_ref().is_none_or(|s| s.proved || when > s.when);
         if newer && rule.hand.is_empty() && forms::instructs(&rule.says, &claim, index) {
