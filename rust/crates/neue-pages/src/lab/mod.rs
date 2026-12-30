@@ -417,6 +417,10 @@ impl Labs {
         if files.trial(&plan.id).is_some() {
             return Err(format!("A trial {} exists: name another.", plan.id));
         }
+        // One that is there and does not read is not written over (B1421).
+        if !files.is_none(&LabPaths::plan(&plan.id)) {
+            return Err(format!("A trial {} is there and could not be read: name another, or try again.", plan.id));
+        }
         let mut arms = Vec::new();
         for arm in &plan.arms {
             arms.push(files.variant(arm).ok_or_else(|| format!("No variant {arm}: write it first."))?);

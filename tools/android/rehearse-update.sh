@@ -21,7 +21,7 @@ export ANDROID_SERIAL
 DIR="$1"; VERSION="$2"; FROM="${3%-unsaved}"; [ "$FROM" = "$3" ] && UNSAVED= || UNSAVED=yes; [ "$FROM" = mended ] && FIRST=1-old.apk || FIRST=today.apk; HERE="$(cd "$(dirname "$0")" && pwd)"; APP=com.kaiharimoto.mastertool
 DB=/data/data/$APP/databases/kai_master_tool.db; SAID="$DIR/said-update.txt"; SHOTS="$DIR/update"; mkdir -p "$SHOTS"
 say() { echo "$*" | tee -a "$SAID"; }
-sql() { adb shell "sqlite3 $DB \"$1\"" 2>&1 | tr -d '\r'; }
+sql() { adb shell "sqlite3 -cmd '.timeout 10000' $DB \"$1\"" 2>&1 | tr -d '\r'; } # The app may be writing as it asks.
 code() { adb shell dumpsys package $APP | tr -d '\r' | grep -m1 -oE 'versionCode=[0-9]+'; }
 shot() { adb exec-out screencap -p > "$SHOTS/$1.png"; }
 fail() { say "FAILED: $1"; shot failed; adb shell cat /sdcard/ui.xml > "$SHOTS/failed.xml"; adb logcat -d | tail -400 > "$SHOTS/logcat.txt"; exit 1; }

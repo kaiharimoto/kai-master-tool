@@ -88,7 +88,7 @@ pub(crate) fn playbook(app: &App, deck: &str) -> Option<Playbook> {
 
 /// Whether a file of Ai's is there, read or not.
 pub(super) fn there(app: &App, path: &str) -> bool {
-    app.folder.as_ref().is_some_and(|root| root.size(&format!("{FOLDER}/{path}")).is_ok())
+    app.folder.as_ref().is_some_and(|root| !root.is_none(&format!("{FOLDER}/{path}")))
 }
 
 /// The files below a folder of Ai's, by their paths from it, in order.
@@ -206,7 +206,7 @@ pub(crate) fn carry_files(root: &DataRoot, from: &str, to: &str) -> Result<(), S
     let mut all_kept = Ok(());
     for (file, copy) in files {
         let Ok(bytes) = root.read(&file) else { continue };
-        if root.read(&copy).is_ok() {
+        if !root.is_none(&copy) {
             continue;
         }
         let folder = copy.rsplit_once('/').map_or("", |(folder, _)| folder);
@@ -286,6 +286,40 @@ mod tests {
         let says = |path: &str| read(&app, path).unwrap_or_default();
         assert_eq!((says("guides/b.md"), says("guides/b.book.json")), ("- of a".into(), "b's own".into()));
         assert_eq!((says("guides/a.md"), says("guides/a.book.json")), ("- of a".into(), "a's book".into()));
+    }
+
+    /// Nor what lies outside Ai's folder: a combo, the goldfish's runs and the boards the copy has made since are its own, and what
+    /// it has not is carried. Of the Mapper's folder a copy with a library of its own takes nothing.
+    #[test]
+    fn a_copys_own_combos_runs_and_boards_are_never_written_over() {
+        let (folder, _app) = app();
+        let root = folder.root();
+        let of = |deck: &str| {
+            let board = |name: &str| format!("{EFFECTS}/{}/library/{name}.json", mapper_files::deck(deck));
+            let combos = deck_learning::outside(deck).remove(0);
+            [combos, format!("{EFFECTS}/{}", goldfish_result::path(deck)), board("one"), board("two")]
+        };
+        let put = |path: &str, text: &str| {
+            root.create_dir(path.rsplit_once('/').expect("a folder").0).expect("made");
+            root.write(path, text.as_bytes()).expect("written");
+        };
+        let says = |path: &str| root.read(path).ok().map(|bytes| String::from_utf8(bytes).expect("words"));
+        let (from, to, bare) = (of("a"), of("b"), of("c"));
+        for path in &from {
+            put(path, "a's");
+        }
+        // One of each, but the second board.
+        for path in &to[..3] {
+            put(path, "b's own");
+        }
+        for copy in ["b", "c", "a"] {
+            carry_files(root, "a", copy).expect("carried");
+        }
+        let own = Some("b's own".to_string());
+        assert_eq!(to.each_ref().map(|path| says(path)), [own.clone(), own.clone(), own, None]);
+        for path in from.iter().chain(&bare) {
+            assert_eq!(says(path).as_deref(), Some("a's"), "{path}");
+        }
     }
 
     /// Everything kept of a deck goes with it, wherever it stands, and nothing of another's.

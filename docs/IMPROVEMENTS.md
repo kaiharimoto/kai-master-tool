@@ -873,8 +873,10 @@ word on why, never deleted.
   it in from the room's page", whoever owns the computer; the harness lab's window, Claude's own tools and the refusals they give
   say "kai's pick", "ask kai". For kai they are right. For anybody else, once the app is free to the public, they name somebody
   they have never heard of, and a friend in the Lounge is sent to the wrong person. Four of Ai's skills also quote kai's own words
-  (`DeckSkills.kt`), and anybody who unpacks an installer can read them.
-- **Change**: in the Lounge, the host's own name as the room has it. In what Claude is told, "the owner of this app", with the
+  (`DeckSkills.kt`), and anybody who unpacks an installer can read them. The examples in Settings are kai's own addresses too:
+  "Type the whole name here: desk.labrynth.info", and the Lounge and the site the same way. Whoever does as they are told
+  sends their Claude, and the token it carries, to kai's address.
+- **Change**: `desk.example.com` and `duel.example.com` in every example. In the Lounge, the host's own name as the room has it. In what Claude is told, "the owner of this app", with the
   name they gave in their profile where there is one. In the lab's window, "you". The files' own words (`by: "kai"`) stay
   readable. Held by a law that refuses the name in what the app says.
 - **Size**: S. **Release**: after the switch, before the public one, in the Rust app alone.
@@ -1027,7 +1029,7 @@ word on why, never deleted.
   all, and nobody is told. A swarm doesn't keep the computer awake either; a Heavy Swarm campaign can.
 - **Change**: a run on *Overnight* is taken up whole after a restart, whichever conversation is open, and says so. The start dialog gets the switch a
   campaign's card has, *Keep this computer awake*. A night of reading alone, which ends at the fourth answer today, goes on while what is read is new.
-- **Size**: M. **Release**: after the switch, in the Rust app, on kai's word.
+- **Size**: M. **Release**: after the switch, in the Rust app, and kai said yes to the whole of it (29 December).
 
 ## Done
 

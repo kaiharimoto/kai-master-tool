@@ -1069,7 +1069,14 @@ fn versioned(
         return None;
     }
     let made = deck_versions::next(&versions_unless(hurries, root, saved.deck_id)?, saved, cards)?;
-    Some((deck_versions::path(&made.deck_id, &made.print), deck_versions::encode(&made).ok()?))
+    let path = deck_versions::path(&made.deck_id, &made.print);
+    // The one it would be written over, if there is one: held now, it is there, and its label, its date and what it came from are not made
+    // again (B1420). One that a power cut left short says nothing, and is.
+    let free = match root.read(&path) {
+        Ok(bytes) => String::from_utf8(bytes).ok().and_then(|text| deck_versions::decode(&text)).is_none(),
+        Err(_) => root.is_none(&path),
+    };
+    free.then(|| deck_versions::encode(&made).ok())?.map(|text| (path, text))
 }
 
 /// Every deck given a version for the cards it holds now (`sweepVersions`), the deck as the person left it: the decks still to be

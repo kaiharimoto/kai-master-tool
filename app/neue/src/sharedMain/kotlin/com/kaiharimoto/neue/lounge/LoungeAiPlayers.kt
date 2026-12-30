@@ -2,6 +2,7 @@ package com.kaiharimoto.neue.lounge
 
 import com.kaiharimoto.mastertool.core.ai.ToolRunner
 import com.kaiharimoto.mastertool.core.ai.playbook.Playbook
+import com.kaiharimoto.mastertool.core.duel.SeatSetup
 import com.kaiharimoto.mastertool.core.duel.match.CueResult
 import com.kaiharimoto.mastertool.core.duel.match.MatchPlayer
 import com.kaiharimoto.mastertool.core.duel.match.MatchRules
@@ -35,11 +36,11 @@ interface LoungeAiPlayers {
      */
     fun player(seat: Int, seatName: String, deckName: String, against: String?, library: String?, strength: String): MatchPlayer
 
-    /** What Ai studied about kai's [library] deck — `playbook_*`, `course_*` answered for it alone — or null. */
-    suspend fun knowledge(library: String, tool: String, input: JsonObject): String? = null
+    /** What Ai studied about kai's [library] deck — `playbook_*`, `course_*` answered for it alone, as it was [dealt] here — or null. */
+    suspend fun knowledge(library: String, dealt: SeatSetup, tool: String, input: JsonObject): String? = null
 
     /** kai's [library] deck's playbook, for the entries a cue shows for its position; null when it has none. */
-    fun playbook(library: String): Playbook? = null
+    fun playbook(library: String, dealt: SeatSetup): Playbook? = null
 
     /** A player let go: its duel ended, Ai stood up, or the Lounge closed. */
     fun release(player: MatchPlayer)

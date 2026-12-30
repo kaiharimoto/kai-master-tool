@@ -74,7 +74,7 @@ impl Files {
     }
 
     fn there(&self, path: &str) -> bool {
-        self.root.size(path).is_ok()
+        !self.root.is_none(path)
     }
 
     fn text(&self, path: &str) -> Option<String> {
@@ -86,7 +86,7 @@ impl Files {
     /// # Errors
     ///
     /// It is there and cannot be read now: what it holds is not known, and nothing may be made of that.
-    fn known(&self, path: &str) -> Result<Option<String>, String> {
+    pub(super) fn known(&self, path: &str) -> Result<Option<String>, String> {
         match self.root.read(path) {
             Ok(bytes) => Ok(Some(String::from_utf8_lossy(&bytes).into_owned())),
             Err(why) if self.there(path) => Err(why.to_string()),

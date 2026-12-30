@@ -6,6 +6,7 @@
 
 use super::draft::{ADD, Draft, EDIT, play};
 use super::keeper_verdict::Facts;
+use super::unit_job;
 use crate::ai::playbook::playbook::Play;
 use crate::ai::playbook::playbook_search::render;
 use crate::ai::web::untrusted::wrap;
@@ -22,8 +23,9 @@ pub const MOST_PRECEDENTS: usize = 8;
 /// `KeeperBrief.SYSTEM`.
 pub const SYSTEM: &str =
     "You are the advisor of a Yu-Gi-Oh! deck study that runs while its owner is away. Another assistant wrote the draft
-below for the deck's playbook; the app's own gates already checked its numbers, its sources, its shape and that its
-lines run on the engine. You decide whether it becomes knowledge the owner will read and play from:
+below for the deck's playbook. The app's own gates already checked its numbers, its sources and its shape; that a siding
+plan written as out and in lines can be played with the deck listed below; and, for a line alone, that the engine
+ran it, which is under \"Runs the app made on it\". Nothing ran for any other kind. You decide whether it becomes knowledge the owner will read and play from:
 - keep: it is right, useful, and says no more than its sources and runs support;
 - undo: it is wrong, misleading, redundant with what is kept, or not worth the owner's reading;
 - hold: you cannot tell, or it disagrees with the owner's own words and nothing run settles it.
@@ -59,6 +61,8 @@ pub struct Shown<'a> {
     pub proofs: &'a [(String, String)],
     /// The person's alike items left out.
     pub omitted: usize,
+    /// The deck's list as it is now, its sections each a line: what a claim about the deck is held to.
+    pub deck: &'a [String],
 }
 
 fn rendered<'a>(plays: impl IntoIterator<Item = &'a Play>) -> String {
@@ -78,8 +82,12 @@ pub fn of(draft: &Draft, shown: &Shown<'_>) -> (String, Facts) {
     if !kotlin::is_blank(&draft.against) {
         out.push_str(&format!(", against {}", draft.against));
     }
-    let job = if kotlin::is_blank(shown.unit_brief) { "study the deck's lines" } else { shown.unit_brief };
-    out.push_str(&format!("\nThe unit's job (the app's words): {job}\n\n## What it would write\n"));
+    let own = unit_job::words(&draft.unit_kind, "");
+    let job = if kotlin::is_blank(shown.unit_brief) { own.as_str() } else { shown.unit_brief };
+    let holds = unit_job::holds(draft);
+    out.push_str(&format!(
+        "\nThe unit's job (the app's words): {job}\nWhat it holds: {holds}\n\n## What it would write\n"
+    ));
     let ops: Vec<String> = draft
         .ops
         .iter()
@@ -132,6 +140,12 @@ pub fn of(draft: &Draft, shown: &Shown<'_>) -> (String, Facts) {
         out.push_str("\n## Proofs of its numbers\n");
         for (id, what) in shown.proofs {
             out.push_str(&format!("- {id}: {}\n", take(what, 200)));
+        }
+    }
+    if !shown.deck.is_empty() {
+        out.push_str("\n## The deck as it is now, as the app reads it\n");
+        for line in shown.deck {
+            out.push_str(&format!("{line}\n"));
         }
     }
     if !shown.cards.is_empty() {

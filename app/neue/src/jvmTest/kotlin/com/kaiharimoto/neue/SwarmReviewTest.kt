@@ -12,6 +12,7 @@ import com.kaiharimoto.mastertool.core.ai.swarm.keep.DecidedBy
 import com.kaiharimoto.mastertool.core.ai.swarm.keep.Draft
 import com.kaiharimoto.mastertool.core.ai.swarm.keep.DraftCodec
 import com.kaiharimoto.mastertool.core.ai.swarm.keep.DraftState
+import com.kaiharimoto.mastertool.core.ai.swarm.keep.WaitFor
 import com.kaiharimoto.mastertool.core.ai.swarm.keep.JournalEntry
 import com.kaiharimoto.mastertool.core.ai.swarm.keep.JournalOutcome
 import com.kaiharimoto.mastertool.core.ai.swarm.keep.KeepJournal
@@ -39,7 +40,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** A campaign waits once too many of its drafts wait for the person, and asks no model until fewer do (kai, 25 December 2026). */
+/** Many drafts that wait for the person are told of, and hold nothing back (kai, 28 December 2026). */
 class SwarmReviewTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -95,27 +96,24 @@ class SwarmReviewTest {
     }
 
     @Test
-    fun atTwentyItAsksNoModelAndSaysWhatItWaitsFor() = runBlocking {
+    fun atTwentyItSaysSoOnceAndGoesOn() = runBlocking {
         Bed(ForReview.MOST).use { b ->
+            // One an older build let wait until fewer did.
+            b.h.swarm.draft(b.c.id, "waits")!!.let { b.h.swarm.saveDraft(it.copy(state = DraftState.AWAITING_KEEPER, waitFor = WaitFor.REVIEW)) }
             b.h.neue.note = null
             b.step()
-            assertEquals(0, b.asked.get(), "no planner, advisor or unit")
-            assertEquals(listOf("u-before"), b.h.swarm.campaigns.view(b.c.id).queued.filter { it.kind != SwarmScheduler.CHECK }.map { it.unit })
-            assertEquals(DraftState.AWAITING_KEEPER, b.h.swarm.draft(b.c.id, "waits")!!.state, b.h.swarm.journal(b.c.id).last().toString())
-            assertEquals(Campaign.RUNNING, b.h.swarm.campaigns.view(b.c.id).state, "no pause of the person's")
-            assertTrue("Waiting for you: 20 drafts to review" in assertNotNull(b.h.neue.note).message, b.h.neue.note?.message)
+            assertTrue(b.asked.get() > 0, "it goes on")
+            assertTrue(b.log(CampaignKinds.PLANNED) + b.log(CampaignKinds.BOARD) > 0, "the planner was asked")
+            assertEquals("Lanterns. Waiting for you: 20 drafts to review. It goes on meanwhile.", assertNotNull(b.h.neue.note).message)
             assertEquals("Waiting for you: 20 drafts to review", b.h.swarm.feed().campaigns.single { it.id == b.c.id }.review)
+            assertTrue(b.h.swarm.draft(b.c.id, "waits")!!.waitFor != WaitFor.REVIEW, "its advisor was asked")
             // Told once, by the next steps and after a restart too.
             b.h.neue.note = null
-            b.step()
             b.step(SwarmCampaigns(b.h.swarm, b.h.ai))
             assertNull(b.h.neue.note)
             assertEquals(1, b.log(CampaignKinds.REVIEW_WAITS))
-            assertEquals(0, b.asked.get())
-            // One undone, and it goes on by itself.
             assertEquals("Undone.", b.h.swarm.reverse(b.c.id, 1, JournalOutcome.UNDONE, DecidedBy.DESK, "not this one"))
             b.step()
-            assertTrue(b.asked.get() > 0, "it goes on")
             assertEquals(1, b.log(CampaignKinds.REVIEW_OVER))
             assertEquals("", b.h.swarm.feed().campaigns.single { it.id == b.c.id }.review)
         }
@@ -142,9 +140,8 @@ class SwarmReviewTest {
     }
 
     @Test
-    fun oneThePersonKeepsLandsWhileItWaits() = runBlocking {
+    fun oneThePersonKeepsLandsAndAsksNobody() = runBlocking {
         Bed(ForReview.MOST).use { b ->
-            b.step()
             val said = b.h.swarm.reverse(b.c.id, 2, JournalOutcome.KEPT, DecidedBy.DESK, "this one")
             assertEquals(ForReview.MOST - 1, ForReview.held(b.h.swarm.draftsOf(b.c.id)), said)
             assertEquals(0, b.asked.get(), "a Keep of the person's asks nobody")

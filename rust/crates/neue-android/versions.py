@@ -717,21 +717,34 @@ class Versions(day.Day):
         phone.wait(4)
         phone.picture("12c-recent-apps")
         wide, tall = phone.screen()
-        for _ in range(3):
+        for n in range(6):
+            # Android 16 shows a tip over its recent apps, and a finger may only put it away, or the app in front again (runs 52607196368
+            # and 52617051331, where the third of three put away the tip): asked again where the app is the one in front, six times in all.
+            if n and phone.in_front():
+                phone.shell("input keyevent KEYCODE_APP_SWITCH")
+                phone.wait(4)
+                phone.picture(f"12c-recent-apps-{n + 1}")
             if phone.api < 28:
                 phone.swipe(wide // 4, tall // 2, wide - 5, tall // 2, 200)
+            elif n % 3 == 2:
+                # A finger that carries the card up and lets go of it past the middle: the distance decides, whatever the speed.
+                x, low, steps = wide * 3 // 4, tall * 2 // 3, 8
+                moves = [f"input motionevent MOVE {x} {low + (tall // 20 - low) * step // steps}" for step in range(1, steps + 1)]
+                phone.shell("; ".join([f"input motionevent DOWN {x} {low}", *moves, f"input motionevent UP {x} {tall // 20}"]))
             else:
                 # Right of the middle: the launcher may come to rest beside *Clear all*, with the app's card half out at the right.
-                phone.swipe(wide * 3 // 4, tall // 2, wide * 3 // 4, tall // 20, 200)
+                # A quick flick over half the card sprang back three times on a slow emulator (run 52379543805), so it is long and unhurried.
+                phone.swipe(wide * 3 // 4, tall * 2 // 3, wide * 3 // 4, tall // 20, 600)
             if phone.says("NeueLife", "android_main ends", since, 6):
                 break
+            phone.picture(f"12c-after-finger-{n + 1}")
         else:
             phone.home()
             # Its answer goes on for minutes and holds the process, which the steps after this one have Android end.
             phone.shell(f"am force-stop {phone.pkg}")
             phone.front()
             phone.wait(4)
-            raise Gone("the finger did not take the app out of the recent apps (12c-recent-apps.png)")
+            raise Gone("the finger did not take the app out of the recent apps (12c-recent-apps.png, 12c-after-finger-1.png and on)")
         self.note(f"- its process, {was}, " + ("goes on without a window" if phone.pid() == was else "ended with it"))
         phone.wait(2)
         talk = next((talk for talk in self.sessions() if words in talk), "")

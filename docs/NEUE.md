@@ -2094,7 +2094,9 @@ answer written to `USER.md`, the web's or the deck's notes, or its own, as it go
 deck or setting is touched. **Finish** shows what it learned (`MemoryReview`: each file
 before and after, entry by entry — a replaced entry is one gone and one added) in
 `ReviewDialog`, to **Keep** or **Undo all**, which puts every file back as it was when the
-interview began. Nothing is learned behind the person's back.
+interview began. Nothing is learned behind the person's back. What the run wrote in the deck's playbook is there too, an
+entry at a time (`PlaybookReview`, B1396), as is a course study's; one that somebody changed since is left, and said. A
+siding plan it wrote is the deck's own: the review names it, and Undo all leaves it.
 
 **It learns as it is used** (Hermes's nudge). A conversation of four messages or more,
 left for a new one or another from the history, is read back once by the same model with
@@ -2415,7 +2417,8 @@ computer itself (kai's choice over a cloud service), and — from the frontier l
   older builds read past it. The checker's tokens count in the conversation's spend.
 - **When it is off:**
   - it is on by default for API connections, and switched in quick settings (`ai.factCheck`);
-  - a plan's command-line app runs its own loop and is not checked;
+  - a plan's command-line app runs its own loop and is not checked, and each answer that would have been says so in the
+    line's place (B1397, `FactCheck.notRun`, worked out as it is drawn);
   - talk mode is not checked, as the answer is already being spoken.
 
 **1.0.59, a player's lists.** kai: "when I tell it to look for a player's list on ygoprodeck, it
@@ -5726,7 +5729,11 @@ characters in insertion order with no way to look anything up, at low effort). W
 - **The playbook** (`core/ai/playbook`): the deck's knowledge as data beside the guide — `LINE` (needs, steps card by
   card with results, end board, what it plays through, what stops it), `DECISION` (situation, choice, why), `CARD`,
   `MATCHUP`, `PRINCIPLE`, `RULING` — each with its **sources** (a chapter's section, a replay's game and turn, the person,
-  first principles) and a **confidence** (stated, shown, inferred, verified; only ever raised). `PlaybookEdits` refuses
+  first principles) and a **confidence** (stated, shown, inferred, verified; only ever raised). With none given it is
+  inferred, and "the person" is a source only where code finds their words, in the source's note or a whole sentence of
+  the entry; else it is kept as "Ai's account of the person" (`PlaybookEdits.fromPerson`, B1398). At a table, Ai's own, a
+  match's or the Lounge's, an entry that a check contradicts on the deck as it is played is never told
+  (`AiState.tablePlaybook`, B1395). `PlaybookEdits` refuses
   an entry that says too little to play from, and the same entry twice (update it; its source is added). Ids are never
   reused. Kept as `ai/playbooks/<deck>.json` and, for the Library and `recall`, `<deck>.md`; synced, backed up, copied
   with the deck's learning, deleted with the deck. A number in an entry goes through `Evidence.judge`, as in the guide.
@@ -5736,6 +5743,15 @@ characters in insertion order with no way to look anything up, at low effort). W
   notes on both, sections numbered). Offered in chat, every Fine Tuning mode, a course study and — the reading ones — at
   the table and to an Ai vs Ai seat for **its own deck only** (`MatchTable.knowledge`, the deck forced to the seat's).
   The guide's block names the playbook's size and the courses studied (`AiState.reference`).
+- **Siding Ai writes is judged whole** (1.3.9, `SidingJudge`; B1391): every card in the deck it goes out of, every card in in the
+  Side Deck, as many in as out, legal after (`SidingMath.legalAfter`). `set_siding_plan`, a guide's `ledger` block, every
+  `playbook_write` of a matchup and Heavy Swarm's gates ask it, and a plan that fails leaves the one that was there. A playbook's
+  matchup has no fields for siding: its plan stands in lines ("Going first, out: 2 X, 1 Y", "Going first, in: 3 Z",
+  `MatchupWords`; near the form is read, too far from it is sent back), and what an opponent plays never rests on general
+  knowledge alone, dated or not (B1393). Before the app has read its cards nothing of siding is judged: a draft waits for them and is
+  judged by itself once they are there, and whoever writes a plan is asked to try again in a moment (`SidingJudge.UNREAD`). Nor
+  is anything proven let go by cards that are not there: `playbook_check`, `brain_check`, a sleep and its Keep answer
+  `AiLearn.NO_CARDS`, and the evidence ledger marks no number stale (`ChecksBeforeCardsTest`).
 - **Close reading** (`core/ai/course/CourseReading.kt`): a chapter is served in numbered sections (`Sections`), each note
   cites its §, and `notes_coverage` / the step's own check send the study back to every section the notes left out, once
   by name (`CourseBrief.uncovered`). `course_cards` lists every card the chapter or replay names (`CardMentions`, whole
@@ -6521,10 +6537,19 @@ this app be a fully fledged harness". O.1 is the mechanism, with agents that onl
   Stop for one or all. The person's Stop and a new conversation stop the conversation's agents.
 - **O.2a, the person's budget** (`O.md` §14.2):
   - **Crew** in the panel's head opens `CrewStartDialog`: what to do, a preset (Look only, Study this deck, Free hand;
-    Overnight comes with O.2b), and minutes or dollars, read by `CrewForm`. `profile_propose` fills it in for Ai, but only
+    Overnight, which begins on the last night's time, else 480 minutes), and minutes or dollars, read by `CrewForm`. `profile_propose` fills it in for Ai, but only
     the person's Start begins a crew. A crew never writes card effects. Study's scope is enforced.
   - The crew runs under its `RunProfile`, never looser than Settings › Ai (`AiHost.dispatch` clamps each call). Its
     budget is held by `CrewEngine`:
+    - a run that uses its whole budget unattended (Overnight, a campaign's unit) also goes on by itself (kai, 28 December
+      2026; `CrewCarryOn.waitsOut`, `AiState.stands`): what its orchestrator asks the person, a question or an *Ask me
+      first* card, stands ten minutes and is then gone on without, and its report says what it assumed; and where its
+      provider is busy, limited or out of reach, it is cued again after twenty minutes, until its budget's end. A
+      refused key, no credit or a wrong request end it as they end any other;
+    - its orchestrator's first answer does not end it (B1399): with no list, or with its own ticked and nothing written, it
+      is asked to go on, three times at the most where nothing comes of it. One that may only look is done with
+      what it ticks, and, but for a night's, with its answer;
+    - *Stop* from the phone or by Claude at the desk stops the orchestrator too where it is answering (`AiState.stopCrew`);
     - asked once at four fifths, with the crew parked between calls, but never on Overnight or in a campaign's unit, which use the whole of it;
     - at the end, every agent is told at its next tool and cut off after one more call or three minutes, with its words
       as its report; what the reports took is said beside the stop.

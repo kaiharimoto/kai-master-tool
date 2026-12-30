@@ -1,6 +1,7 @@
 package com.kaiharimoto.mastertool.core.ai.check
 
 import com.kaiharimoto.mastertool.core.ai.AiSession
+import com.kaiharimoto.mastertool.core.ai.ChatTurn
 import com.kaiharimoto.mastertool.core.ai.check.FactCheck.Verdict
 import kotlinx.serialization.json.Json
 import kotlin.test.Test
@@ -16,6 +17,28 @@ class FactCheckTest {
         assertTrue(FactCheck.worthChecking("Side in [[Infinite Impermanence]] going second: it negates their first effect monster, and it can be activated from the hand if you control no cards."))
         assertTrue(FactCheck.worthChecking("You can chain it in response to their Special Summon, but it misses the timing if it is an 'if' effect that resolves earlier in the chain."))
         assertFalse(FactCheck.worthChecking("I think the deck looks fun and you should enjoy playing it at your locals this weekend, whatever happens there."))
+    }
+
+    /** B1397: under a plan's app the answers a check would have been made of say that none was. */
+    @Test
+    fun anAnswerNothingCheckedSaysSo() {
+        val claims = "Side in [[Paper Lantern]] going second: it answers their first monster, and it can be used from the hand if you control no cards of your own."
+        val turns = listOf(
+            ChatTurn.user("What do I side?"), ChatTurn.assistant("I will look at [[Paper Lantern]]. $claims"), ChatTurn.assistant(claims),
+            ChatTurn.user("Thanks."), ChatTurn.assistant("Any time."),
+            ChatTurn.user("And going first?"), ChatTurn.assistant(claims),
+        )
+        assertEquals(listOf(2, 6), FactCheck.notRun(turns, emptyList(), running = false, table = false).map { it.turn })
+        assertEquals(listOf(2), FactCheck.notRun(turns, emptyList(), running = true, table = false).map { it.turn }, "one still written is no answer yet")
+        val kept = FactCheck.Check(2, listOf(FactCheck.Claim("It answers it", Verdict.OK)))
+        assertEquals(listOf(6), FactCheck.notRun(turns, listOf(kept), running = false, table = false).map { it.turn })
+        val none = FactCheck.notRun(turns, emptyList(), running = false, table = false).first()
+        assertTrue(none.notRun && !kept.notRun)
+        assertEquals(FactCheck.NOT_RUN, FactCheck.summary(none))
+        // At the table a button's cue is no question of the person's, so its answer is Ai's play.
+        val coach = "You should attack first here: it is the better play, since they cannot respond to it, and the other way loses the chance of lethal this turn."
+        val table = listOf(ChatTurn.user("Your move.").copy(by = "app:cue"), ChatTurn.assistant(coach), ChatTurn.user("What would you do?"), ChatTurn.assistant(coach))
+        assertEquals(listOf(3), FactCheck.notRun(table, emptyList(), running = false, table = true).map { it.turn })
     }
 
     @Test

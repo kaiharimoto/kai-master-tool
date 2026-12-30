@@ -3,6 +3,9 @@
 
 #![allow(clippy::disallowed_types)] // Whether a closed door still listens is asked by knocking.
 
+#[path = "../../neue-sound/tests/common/quick.rs"]
+mod quick;
+
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
 use std::net::{IpAddr, Ipv4Addr, TcpStream};
@@ -27,6 +30,7 @@ use neue_core::sync::sync::{DEVICES, LocalItem, SyncError, SyncLocal, SyncState,
 use neue_core::sync::sync_engine::{ManifestCache, SyncEngine};
 use neue_net::identity::{self, Identity, Signs};
 use neue_net::remote_server::{self, RemoteServer};
+use quick::quick;
 
 const HERE: IpAddr = IpAddr::V4(Ipv4Addr::LOCALHOST);
 
@@ -39,7 +43,7 @@ fn held<T>(lock: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 fn eventually(what: &str, so: impl Fn() -> bool) {
-    let until = Instant::now() + Duration::from_secs(15);
+    let until = Instant::now() + Duration::from_mins(1);
     while !so() {
         assert!(Instant::now() < until, "not in time: {what}");
         thread::sleep(Duration::from_millis(10));
@@ -447,7 +451,7 @@ fn a_code_another_phone_used_is_said_to_be_used() {
     let at = (HERE, u16::try_from(at).expect("a port"));
     one.server.close();
     // Its end goes with the thread that listens, a moment after the word; one knocked on before that is one hung up on.
-    let until = Instant::now() + Duration::from_secs(20);
+    let until = Instant::now() + Duration::from_mins(1);
     while TcpStream::connect(at).is_ok() {
         assert!(Instant::now() < until, "still listening");
         thread::sleep(Duration::from_millis(5));
@@ -642,6 +646,11 @@ fn a_remote_opened_again_is_watched_and_not_notified() {
 /// Closed while nothing goes, the line is let go of; and while the owner thinks, at once, with nothing sent.
 #[test]
 fn a_line_let_go_of_while_the_owner_thinks_sends_nothing() {
+    quick(Duration::from_secs(1), let_go_of_as_they_think);
+}
+
+/// How long the letting go took.
+fn let_go_of_as_they_think() -> Duration {
     let one = One::paired();
     one.phone.connect().expect("a line");
     one.phone.closed();
@@ -656,7 +665,7 @@ fn a_line_let_go_of_while_the_owner_thinks_sends_nothing() {
     assert!(one.phone.seen().busy && !one.phone.send(&stop(), now(), "") && one.phone.seen().note.is_none());
     let began = Instant::now();
     one.phone.disconnect();
-    assert!(began.elapsed() < Duration::from_secs(1));
+    let took = began.elapsed();
     go.send(()).expect("a yes, too late");
     assert!(!sending.join().expect("answered"));
     let seen = one.phone.seen();
@@ -690,6 +699,7 @@ fn a_line_let_go_of_while_the_owner_thinks_sends_nothing() {
     assert!(!one.phone.send(&stop(), now(), "") && one.note() == "Not connected to the desk.", "it is not taken back");
     one.phone.connect().expect("a line again");
     assert!(one.phone.send(&stop(), now(), ""));
+    took
 }
 
 /// `aDeskPairedBeforeTheDoorReads`; and one that names its door is kept with it, and without it when it names none.

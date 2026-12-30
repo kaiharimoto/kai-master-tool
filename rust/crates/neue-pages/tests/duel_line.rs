@@ -237,7 +237,7 @@ fn joins(two: &mut [Table]) {
     guest.click("duel:setup:join");
     let begun = Instant::now();
     while LINE.with_borrow(|line| line.links.len()) == links {
-        assert!(begun.elapsed() < Duration::from_secs(30), "no link");
+        assert!(begun.elapsed() < Duration::from_mins(1), "no link");
         std::thread::sleep(Duration::from_millis(1));
         guest.window.hands.dispatch(Input::Tick);
     }

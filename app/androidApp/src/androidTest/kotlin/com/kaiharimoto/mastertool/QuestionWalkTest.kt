@@ -39,26 +39,46 @@ import org.junit.runner.RunWith
 class QuestionWalkTest {
     private val app get() = ApplicationProvider.getApplicationContext<MasterToolApplication>()
     private val instrumentation get() = InstrumentationRegistry.getInstrumentation()
-    private var letters = ""
+    private var letters: Float? = null
 
     /** What a shell command says, read to its end: so it is done when this returns. */
     private fun shell(command: String): String =
         ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(command)).bufferedReader().use { it.readText().trim() }
 
+    /**
+     * Android's letters at [scale] of their size, and still so two seconds later. It writes its whole configuration down a moment
+     * behind each change of it, and so may put the size before back over the one just asked for: on 29 December 2026 a tablet's stayed
+     * at twice their size for every walk after this one.
+     */
+    private fun lettersAt(scale: Float) {
+        val so = { app.resources.configuration.fontScale == scale && shell("settings get system font_scale").toFloatOrNull() == scale }
+        repeat(10) {
+            shell("settings put system font_scale $scale")
+            if (until(5, so)) {
+                Thread.sleep(2000)
+                if (so()) return
+            }
+        }
+        throw AssertionError("Android's letters do not come to $scale: ${app.resources.configuration.fontScale}, ${shell("settings get system font_scale")}")
+    }
+
     @Before
     fun largestLetters() {
-        letters = shell("settings get system font_scale")
-        shell("settings put system font_scale 2.0")
+        // Asked first: a tablet's letters are never touched.
+        assumeTrue("a tablet has room for both", isPhone(app))
+        letters = shell("settings get system font_scale").toFloatOrNull() ?: 1f
+        lettersAt(2f)
         shell("settings put global hide_error_dialogs 1")
         coldStart(app)
     }
 
     @After
     fun lettersAsTheyWere() {
-        shell(if (letters.toFloatOrNull() == null) "settings delete system font_scale" else "settings put system font_scale $letters")
+        val were = letters ?: return
         finishAll()
         val until = SystemClock.uptimeMillis() + 10_000
         while (SystemClock.uptimeMillis() < until && alive() > 0) Thread.sleep(200)
+        lettersAt(were)
         Thread.sleep(1000)
     }
 
@@ -155,7 +175,6 @@ class QuestionWalkTest {
 
     @Test(timeout = 600_000)
     fun aNameIsDeclaredOverTheKeyboard() {
-        assumeTrue("a tablet has room for both", isPhone(app))
         skipStart(app)
         runBlocking {
             val prefs = app.preferencesRepository.loadNeue()

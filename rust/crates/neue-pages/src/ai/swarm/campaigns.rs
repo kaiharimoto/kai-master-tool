@@ -4,6 +4,7 @@
 use neue_core::ai::swarm::campaign::{self, STOPPED};
 use neue_core::ai::swarm::failover::{for_review, warn_read, warn_words};
 use neue_core::ai::swarm::keep::draft::{self, Draft};
+use neue_core::ai::swarm::rests;
 use neue_core::ai::swarm::{campaign_log, swarm_paths};
 use neue_core::prep::prep_plan;
 use neue_profile::DataRoot;
@@ -60,12 +61,13 @@ fn standing(root: &DataRoot, zone: fn(i64) -> i64, now: i64) -> Vec<Standing> {
     ids.sort_unstable();
     let one = |id: &String| {
         let campaign = campaign::read(words(root, &swarm_paths::campaign(id)).as_deref())?;
-        let view = campaign_log::fold(&campaign_log::read(words(root, &swarm_paths::log(id)).as_deref()), &day);
+        let log = campaign_log::read(words(root, &swarm_paths::log(id)).as_deref());
+        let view = campaign_log::fold(&log, &day);
         let spent = warn_words(&warn_read(&view, &day(now), campaign.warn_at));
         let (running, ended) = (view.running().count(), view.ended().count());
         (view.state != STOPPED).then(|| Standing {
             id: id.clone(),
-            review: for_review::words(view.state, for_review::held(&drafts(root, id))),
+            review: rests::page(view.state, for_review::held(&drafts(root, id)), &log),
             line: format!(
                 "{}: {} \u{b7} {running} running \u{b7} {ended} ended \u{b7} {spent}",
                 campaign.name, view.state
