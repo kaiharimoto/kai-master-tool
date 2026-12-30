@@ -20,6 +20,7 @@ use crate::ai::questions::tray;
 use crate::ai::report::book::{book_notes, book_suggestions, guide_book};
 use crate::ai::report::night::report as night;
 use crate::ai::seminar::seminar;
+use crate::ai::swarm::swarm_paths;
 use crate::kotlin;
 
 /// `ReportLog.path(deckId)`.
@@ -65,6 +66,7 @@ pub fn paths(deck_id: &str, exam_files: &[String]) -> Vec<String> {
         tray::path(deck_id),
         rule::path(deck_id),
         record::path(deck_id),
+        swarm_paths::taught(deck_id),
     ];
     out.extend(
         exam_files
