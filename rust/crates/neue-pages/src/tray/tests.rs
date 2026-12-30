@@ -37,7 +37,7 @@ fn says(_: &App, q: &Question) -> String {
 }
 
 /// The tests' own kind of change.
-pub(super) const KINDS: &[Kind] = &[Kind { name: "test", says, does, undoes }];
+pub(super) const KINDS: &[Kind] = &[Kind { name: "test", says, does, undoes, refuses: None }];
 
 fn did() -> Vec<String> {
     DID.take()

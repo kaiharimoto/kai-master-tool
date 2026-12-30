@@ -32,7 +32,7 @@ pub(crate) mod measure;
 mod memory;
 mod meta;
 pub(crate) mod numbers;
-mod odds;
+pub(crate) mod odds;
 mod outside;
 mod past;
 mod policy;

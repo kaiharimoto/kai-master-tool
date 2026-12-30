@@ -516,7 +516,7 @@ read that kind of message; an older phone shows nothing of it. What no reader ha
 
 Ai reads what was answered by `held_questions`, and is told as it asks; it is put in no prompt, which every run would pay for.
 
-**Kai's second answer: the plan; its two judges are built, and nothing calls them** (what Ai read on the web goes in without a Keep once the check proves it, with undo; the rest is a
+**Kai's second answer: built on this branch; *Taint means Keep* is the rule everywhere until it is joined** (what Ai read on the web goes in without a Keep once the check proves it, with undo; the rest is a
 question). *Taint means Keep* stands as it is until this is joined.
 
 - **Who judges**: code alone, as the write is put down, from the write itself, the deck's ledger and its prints. `operator_keep::verified` is the
@@ -530,8 +530,12 @@ question). *Taint means Keep* stands as it is until this is joined.
 - **A line** (`ai/playbook/own_line.rs`): the app's own title, steps and board, read back to be the same, every other field empty (sources, against and its id too), and
   followed here again. An effect no test has looked at is trusted as everywhere, and the check's note names it; one that spends a card or uses an effect the line does not
   name is a question. Only first or second, never *either*, as one of them alone is run.
-- To come: the way in (off the window's thread; the write, the place and the deck's print looked at once more; a new id only; a ledger record or the run's check with it),
-  the way back, the app's own form told to Ai as it writes, and the question for the rest.
+- **The way in** (`neue-pages/src/tray/writes.rs`, on the window's tick as the reviews change): a guide's proven entries become a write of their own, kept with "The app
+  proved it: …", their ledger records made on the deck as it is; the rest is one question (`crew-write`), whose yes is the person's Keep and whose no takes it
+  out. What the app kept the person can take back in the review. A no holds for the words, and for what `hand_odds` was asked behind them. Decided in the review, it is not
+  asked any more. The twenty are counted a conversation and a deck, guide and lines together; a line has none today.
+- **A line is always a question**: an effect no test has looked at proves nothing (reviewer B), and Rust runs no script's tests yet. The question says what the engine found.
+- To come: the app's own form told to Ai as it writes, and a taking back in the review remembered after that review is cleared.
 - **Never by itself**: a conversation or task this desk does not know (`Unwatched`), a source that was not written down, a later write to the same place that waits, the
   profile's own Hold, Heavy Swarm's drafts (its two advisors stay).
 - **Undo** is missing for what is kept: `Reviews::undo` takes a waiting write only. It takes one kept by the check too, as long as what it wrote stands.

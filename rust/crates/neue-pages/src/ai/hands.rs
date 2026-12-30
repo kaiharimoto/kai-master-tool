@@ -509,7 +509,7 @@ pub fn settle(app: &mut App) -> bool {
     if open(app) && app.held::<Studies>().is_none() {
         app.with(|_: &mut Studies, _| ());
     }
-    let stand = proposed::settle(app) | tray::ready(app);
+    let stand = proposed::settle(app) | tray::ready(app) | tray::writes::settle(app);
     pictures::settle(app) || stand || learned
 }
 

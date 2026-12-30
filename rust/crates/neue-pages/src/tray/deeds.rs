@@ -3,7 +3,11 @@
 
 use neue_core::ai::questions::tray::Question;
 
+use super::writes;
 use crate::shell::App;
+
+/// What a no does.
+pub(crate) type Refuses = fn(&mut App, &str, &Question) -> Result<(), String>;
 
 /// A kind of change a question may make. **What stands is compared first**: a change is made only where its deck and what it changes are as `deck` and
 /// `was` of the question say, or its key is what stands already, and then nothing more is; anything else is an error in words.
@@ -18,10 +22,21 @@ pub(crate) struct Kind {
     pub does: fn(&mut App, &str, &Question) -> Result<Vec<String>, String>,
     /// Takes back what it made, or says why it cannot be, and then it stands.
     pub undoes: fn(&mut App, &str, &Question, &[String]) -> Result<(), String>,
+    /// What a no does, for a change that stands until the person has spoken; none for one that a no leaves unmade.
+    pub refuses: Option<Refuses>,
 }
 
 /// Every kind this version knows.
-const KINDS: &[Kind] = &[super::siding::ROW];
+const KINDS: &[Kind] = &[
+    Kind {
+        name: writes::KIND,
+        says: writes::shows,
+        does: writes::does,
+        undoes: writes::undoes,
+        refuses: Some(writes::refuses),
+    },
+    super::siding::ROW,
+];
 
 /// How `q`'s change is made; none where it makes none, or one this version does not know.
 pub(crate) fn of(q: &Question) -> Option<&'static Kind> {
