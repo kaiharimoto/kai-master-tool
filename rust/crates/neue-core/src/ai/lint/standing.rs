@@ -1,10 +1,11 @@
 //! Whether a rule counts now, worked out from what is kept each time it is asked: by the mistakes it came of, the cards as they are,
 //! what the app has proved and what the person said.
 
+use crate::ai::take;
 use crate::kotlin;
 use crate::search::card_index::CardIndex;
 
-use super::claim::Claim;
+use super::claim::{self, Claim};
 use super::forms::{self, refuses};
 use super::rule::{
     self, AI, FORMS, Mistake, OFF, PERSON, Rule, Rules, Says, Stopped, UNDONE, UNTRUE, WORDS, first_and_last,
@@ -24,7 +25,7 @@ pub struct Kept {
 /// What every rule is held to.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Held {
-    /// What a run of the app proves as it stands.
+    /// What a run of the app proves: of each, only what the run ran ([`Claim::proved`]) is asked.
     pub proved: Vec<Kept>,
     /// What the person said or wrote, in their words.
     pub said: Vec<Kept>,
@@ -74,19 +75,24 @@ pub fn stands(rule: &Rule, held: &Held, index: &CardIndex) -> Standing {
     if s.form == UNTRUE && !s.quote.is_empty() && !s.cards.iter().all(|c| forms::quoted(c, &s.quote, index)) {
         return waits(format!("the text of {} has changed since", s.cards.join(" and ")), false);
     }
-    if !rule.mistakes.iter().any(|m| refuses(s, &m.claim)) {
+    if !rule.mistakes.iter().any(|m| refuses(s, &m.claim, index)) {
         return waits("it does not refuse the mistake it came from".into(), false);
     }
-    if let Some(right) = held.proved.iter().find(|k| refuses(s, &k.claim)) {
-        return waits(format!("it would refuse what the app has proved: {}", right.name), false);
+    // What a run proves is what the cards did, and never how it is told: a rule about words has nothing to fear of it.
+    // Asked each time, so a proof that is gone holds nothing back; what is kept of it only tells why.
+    if let Some(right) = held.proved.iter().find(|k| s.form != WORDS && refuses(s, &k.claim.proved(), index)) {
+        return match rule.stopped.as_ref().filter(|x| x.proved) {
+            Some(by) => Standing::Stopped(format!("{}: {}", by.why, right.name)),
+            None => waits(format!("it would refuse what the app has proved: {}", right.name), false),
+        };
     }
     // How the person talks is not how a guide is to be written, so their own words are no word against a rule about words. And a
     // yes given since they said it is their newer word.
-    let against = held.said.iter().find(|k| s.form != WORDS && k.when >= rule.yes && refuses(s, &k.claim));
+    let against = held.said.iter().find(|k| s.form != WORDS && k.when >= rule.yes && refuses(s, &k.claim, index));
     if let Some(said) = against {
         return waits(format!("it would refuse what you said yourself: {}", said.name), true);
     }
-    if let Some(stopped) = rule.stopped.as_ref().filter(|x| x.proved || x.when >= rule.yes) {
+    if let Some(stopped) = rule.stopped.as_ref().filter(|x| !x.proved && x.when >= rule.yes) {
         return Standing::Stopped(stopped.why.clone());
     }
     if rule.from == AI && rule.yes == 0 { Standing::Watches } else { Standing::Counts }
@@ -99,14 +105,20 @@ pub struct Judged {
     pub refused: Vec<(String, String)>,
     /// Those that only watch and would refuse it.
     pub watched: Vec<String>,
+    /// Those that would refuse the very part a run of the engine proves: they refuse nothing, and are to be stopped ([`right`]).
+    pub outdone: Vec<String>,
 }
 
 /// `claim` held to every rule that counts, and to those that watch.
 #[must_use]
 pub fn judge(rules: &Rules, held: &Held, index: &CardIndex, claim: &Claim) -> Judged {
-    let mut out = Judged::default();
-    for (id, rule) in rules.rules.iter().filter(|(_, r)| refuses(&r.says, claim)) {
+    let (mut out, proved) = (Judged::default(), claim.proved());
+    for (id, rule) in rules.rules.iter().filter(|(_, r)| refuses(&r.says, claim, index)) {
         match stands(rule, held, index) {
+            // Proved as it stands, and a rule says otherwise: the evidence wins, and the rule is to stop.
+            Standing::Counts if rule.says.form != WORDS && refuses(&rule.says, &proved, index) => {
+                out.outdone.push(id.clone());
+            }
             Standing::Counts => {
                 let why = rule.mistakes.first().map(|m| m.why.as_str()).unwrap_or_default();
                 out.refused.push((id.clone(), forms::refusal(&rule.says, why)));
@@ -142,7 +154,7 @@ pub fn make(
     held: &Held,
     index: &CardIndex,
 ) -> Result<Made, String> {
-    if !refuses(&says, &mistake.claim) {
+    if !refuses(&says, &mistake.claim, index) {
         let said = forms::sentence(&says);
         return Err(format!("this rule would not have stopped the mistake it is for: \u{201c}{said}\u{201d}"));
     }
@@ -151,6 +163,10 @@ pub fn make(
         let mut rule = was.clone();
         rule.mistakes.push(mistake);
         rule.mistakes = first_and_last(rule.mistakes);
+        // The card's text as it is now, where it is quoted anew: the quote is no part of what makes it this rule.
+        if !says.quote.is_empty() {
+            rule.says.quote = says.quote;
+        }
         let person = from == PERSON;
         let set = !rule.hand.is_empty();
         if person {
@@ -169,7 +185,7 @@ pub fn make(
     let grounds = |s: &Says| Claim { texts: vec![s.quote.clone()], cards: s.cards.clone(), ..Claim::default() };
     let clashes = |(_, r): &&(String, Rule)| {
         stands(r, held, index) == Standing::Counts
-            && (refuses(&r.says, &grounds(&says)) || refuses(&says, &grounds(&r.says)))
+            && (refuses(&r.says, &grounds(&says), index) || refuses(&says, &grounds(&r.says), index))
     };
     if let Some((_, other)) = rules.rules.iter().find(clashes) {
         let other = forms::sentence(&other.says);
@@ -180,12 +196,20 @@ pub fn make(
 }
 
 /// Something proved right, or that the person kept or said: whichever rules refuse it stop at once. Their ids, for the person to be
-/// told. The person's yes since sets one going again, where nothing is proved against it.
-pub fn right(rules: &mut Rules, claim: &Claim, why: &str, proved: bool, now: i64) -> Vec<String> {
+/// told. The person's yes since sets one going again. A proof (`proved`) stops one for as long as it stands, which [`stands`] works
+/// out from what is held: here it is only written down, and never over a word of the person's that stops the rule by itself.
+pub fn right(
+    rules: &mut Rules,
+    claim: &Claim,
+    (why, proved): (&str, bool),
+    index: &CardIndex,
+    now: i64,
+) -> Vec<String> {
     let mut out = Vec::new();
-    for (id, rule) in rules.rules.iter_mut().filter(|(_, r)| r.hand.is_empty() && refuses(&r.says, claim)) {
-        // What is proved already is not made less of by a word.
-        if rule.stopped.as_ref().is_some_and(|s| s.proved && !proved) {
+    let claim = if proved { &claim.proved() } else { claim };
+    for (id, rule) in rules.rules.iter_mut().filter(|(_, r)| r.hand.is_empty() && refuses(&r.says, claim, index)) {
+        let said = rule.stopped.as_ref().is_some_and(|s| !s.proved && s.when >= rule.yes);
+        if proved && (said || rule.says.form == WORDS) {
             continue;
         }
         let why = kotlin::trim(why).to_string();
@@ -193,6 +217,19 @@ pub fn right(rules: &mut Rules, claim: &Claim, why: &str, proved: bool, now: i64
         out.push(id.clone());
     }
     out
+}
+
+/// The person said something at `when`, in a conversation: whichever rules it goes against stop, where they have not said yes since.
+/// How they talk is no word against a rule about words.
+pub fn heard(rules: &mut Rules, text: &str, index: &CardIndex, when: i64) {
+    let claim = claim::of_speech(text);
+    for (_, rule) in &mut rules.rules {
+        let newer = when > rule.yes.max(rule.made) && rule.stopped.as_ref().is_none_or(|s| s.proved || when > s.when);
+        if newer && rule.hand.is_empty() && rule.says.form != WORDS && refuses(&rule.says, &claim, index) {
+            let why = format!("you said: \u{201c}{}\u{201d}", take(kotlin::trim(text), 200));
+            rule.stopped = Some(Stopped { why, claim: claim.clone(), proved: false, when });
+        }
+    }
 }
 
 /// The person's yes: a rule that watches counts from now, and one that stopped or waited on their own words goes on.

@@ -72,7 +72,7 @@ kotlinx_class! {
         "in" => pub into: Vec<String> = Vec::new(),
         /// The words that are not true, no source, or never to be written; for [`PROOF`], one word of which the claim has.
         "words" => pub words: String = String::new(),
-        /// [`UNTRUE`]: what the card's text says of it, letter for letter.
+        /// [`UNTRUE`]: what the card's text says of it, letter for letter. No part of its id: a card's text changes.
         "quote" => pub quote: String = String::new(),
         /// [`PROOF`]: `ruling`, `engine`, or either.
         "proof" => pub proof: String = String::new(),
@@ -125,7 +125,7 @@ kotlinx_class! {
         "why" => pub why: String = String::new(),
         /// What it refused that proved right.
         "claim" => pub claim: Claim = Claim::default(),
-        /// Whether the app proved it, which no yes outweighs; else the person said or kept it.
+        /// Whether the app proved it: then this only tells why, and what is proved now decides. Else the person said or kept it.
         "proved" => pub proved: bool = false,
         /// When.
         "when" => pub when: i64 = 0,
@@ -406,11 +406,15 @@ fn laid(mut was: Object, new: &Object) -> Object {
 }
 
 /// Two devices' copies of a deck's rules as one: every rule of both, and of one rule every mistake and refusal and the person's
-/// newest word. None where one does not read. The same whichever is `mine`, so that both devices write the same.
+/// newest word. What this version does not know is the side's that changed it since `base`. None where one does not read. The same
+/// whichever is `mine`, so that both devices write the same.
 #[must_use]
-pub fn merge(mine: &str, theirs: &str) -> Option<String> {
+pub fn merge(base: Option<&str>, mine: &str, theirs: &str) -> Option<String> {
     let (m, t) = (read(Some(mine))?, read(Some(theirs))?);
-    let mut out = Rules { whole: joined(&m.whole, &t.whole), ..Rules::default() };
+    let mut out = Rules {
+        whole: joined(&base.and_then(|b| read(Some(b))).unwrap_or_default().whole, &m.whole, &t.whole),
+        ..Rules::default()
+    };
     let ids = |key: &str| distinct(entries(&m, key).keys().chain(entries(&t, key).keys()).map(String::from));
     for k in ids("rules") {
         match (m.rule(&k), t.rule(&k)) {
@@ -451,14 +455,19 @@ fn stands_whole(whole: &mut Object, key: &str, k: &str, mine: (&Rules, bool), th
     true
 }
 
-/// Two objects key by key; where they differ, the greater text.
-fn joined(a: &Object, b: &Object) -> Object {
+/// Two objects key by key; where they differ, the one that is not as it was, and of two that are not the greater text.
+fn joined(was: &Object, a: &Object, b: &Object) -> Object {
     let keys = distinct(a.keys().chain(b.keys()).map(String::from));
     let text = |e: &Element| json::to_text(&in_order(e));
     let mut out = Object::default();
     for k in keys {
         let v = match (a.get(&k), b.get(&k)) {
-            (Some(Element::Object(a)), Some(Element::Object(b))) => Element::Object(joined(a, b)),
+            (Some(Element::Object(a)), Some(Element::Object(b))) => {
+                let was = was.get(&k).and_then(Element::as_object).cloned().unwrap_or_default();
+                Element::Object(joined(&was, a, b))
+            }
+            (Some(a), Some(b)) if was.get(&k) == Some(a) => b.clone(),
+            (Some(a), Some(b)) if was.get(&k) == Some(b) => a.clone(),
             (Some(a), Some(b)) => greater(&text(a), &text(b), a, b).clone(),
             (a, b) => a.or(b).cloned().unwrap_or(Element::Null),
         };
@@ -487,13 +496,21 @@ fn one_rule(a: &Rule, b: &Rule) -> Rule {
     let rank = |r: &Rule| [AI, PROVED, PERSON].iter().position(|w| *w == r.from).unwrap_or(0);
     let hand = later(a, b, |r| r.hand_at);
     let stopped = match (&a.stopped, &b.stopped) {
+        // The person's word decides something, and a proof kept here only tells why.
+        (Some(x), Some(y)) if x.proved != y.proved => Some(if x.proved { y.clone() } else { x.clone() }),
         (Some(x), Some(y)) => Some(later(x, y, |s| s.when).clone()),
         (x, y) => x.clone().or_else(|| y.clone()),
     };
     let mut mistakes: Vec<Mistake> = a.mistakes.iter().chain(&b.mistakes).cloned().collect();
     mistakes.sort_by_key(|m| (m.when, m.place.clone(), kotlinx::encode(m, &JSON).unwrap_or_default()));
+    // What stands before the oldest either keeps, where it let some go, is counted there already: counted again, each join of the
+    // same two would add to it.
+    let line = |r: &Rule| r.refused.0.iter().map(|(k, x)| (x.when, k.clone())).min().filter(|_| r.more > 0);
+    let from = line(a).max(line(b));
+    let mut refused = both(&a.refused, &b.refused).0;
+    refused.retain(|(k, r)| from.as_ref().is_none_or(|from| (r.when, k) >= (from.0, &from.1)));
     let mut out = Rule {
-        says: greater(&say(a), &say(b), &a.says, &b.says).clone(),
+        says: newest_says(a, b).clone(),
         from: if rank(a) < rank(b) { b.from.clone() } else { a.from.clone() },
         made: a.made.min(b.made),
         mistakes: first_and_last(distinct(mistakes)),
@@ -501,7 +518,7 @@ fn one_rule(a: &Rule, b: &Rule) -> Rule {
         hand: hand.hand.clone(),
         hand_at: hand.hand_at,
         stopped,
-        refused: both(&a.refused, &b.refused),
+        refused: Map(refused),
         watched: both(&a.watched, &b.watched),
         more: a.more.max(b.more),
     };
@@ -509,8 +526,15 @@ fn one_rule(a: &Rule, b: &Rule) -> Rule {
     out
 }
 
-fn say(r: &Rule) -> String {
-    kotlinx::encode(&r.says, &JSON).unwrap_or_default()
+/// The words of the one that was made or said again last, whose quote is the newer; of two at one time the greater.
+fn newest_says<'a>(a: &'a Rule, b: &'a Rule) -> &'a Says {
+    let of = |r: &Rule| (r.mistakes.iter().map(|m| m.when).max(), kotlinx::encode(&r.says, &JSON).unwrap_or_default());
+    let ((at_a, a_says), (at_b, b_says)) = (of(a), of(b));
+    match at_a.cmp(&at_b) {
+        std::cmp::Ordering::Less => &b.says,
+        std::cmp::Ordering::Greater => &a.says,
+        std::cmp::Ordering::Equal => greater(&a_says, &b_says, &a.says, &b.says),
+    }
 }
 
 /// The first mistake, which the rule is tested on, and the last ones.

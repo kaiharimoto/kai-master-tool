@@ -45,12 +45,23 @@ kotlinx_class! {
         "sources" => pub sources: Vec<String> = Vec::new(),
         /// Whether a ruling that was looked up stands behind it: said by the app, never by the one who wrote it.
         "ruled" => pub ruled: bool = false,
-        /// Whether a run of the engine proves it as it stands: the app's word too.
-        "ran" => pub ran: bool = false,
+        /// Those of its words that a run of the engine proves, as they stand: the app's word too. The rest is only told beside them.
+        "ran" => pub ran: Vec<String> = Vec::new(),
         /// Whether it says what an opponent plays.
         "theirs" => pub theirs: bool = false,
     }
 }
+
+impl Claim {
+    /// What of it a run proves, by itself: no plan, for a run sides nothing, and no source, for it needs none.
+    #[must_use]
+    pub fn proved(&self) -> Self {
+        Self { texts: self.ran.clone(), plans: Vec::new(), sources: Vec::new(), ..self.clone() }
+    }
+}
+
+/// What the deck's rules say of something written: a sentence a rule that refuses it.
+pub type Ruled<'a> = &'a dyn Fn(&Claim) -> Vec<String>;
 
 /// How a turn is written here.
 #[must_use]
@@ -62,12 +73,33 @@ pub fn turn(turn: Option<Turn>) -> &'static str {
     }
 }
 
-/// An entry of the playbook, or one about to be. `ruled`: whether the app saw a ruling looked up for it.
+/// An entry of the playbook, or one about to be. `ruled`: whether the app saw a ruling on its cards looked up for it.
 #[must_use]
 pub fn of_play(p: &Play, ruled: bool) -> Claim {
-    let steps = p.steps.iter().map(|s| format!("{}: {}. {}", s.card, s.action, s.result));
-    let own = [&p.title, &p.body, &p.situation, &p.choice, &p.why, &p.end_board].into_iter().cloned();
-    let texts: Vec<String> = own.chain(steps).chain(p.through.iter().chain(&p.weak_to).cloned()).collect();
+    of_run(p, ruled, p.checked())
+}
+
+/// The same where the caller says whether a run stands behind it: a draft's own run is no check on the entry yet.
+#[must_use]
+pub fn of_run(p: &Play, ruled: bool, ran: bool) -> Claim {
+    let some = |all: Vec<String>| all.into_iter().filter(|t| !kotlin::is_blank(t)).collect::<Vec<_>>();
+    // What a run is held to (`playbook::line_print`) is what it proves: the moves, the board they end on, and a decision's own two
+    // halves. How it is told, why, and what a step is said to do are the writer's words.
+    let mut shown: Vec<String> = p.steps.iter().map(|s| format!("{}: {}", s.card, s.action)).collect();
+    shown.push(p.end_board.clone());
+    let decided = [&p.situation, &p.choice].map(Clone::clone);
+    let of_a_decision = p.kind == Kind::Decision;
+    let told = p.steps.iter().map(|s| &s.result).chain([&p.body, &p.why]).chain(&p.through).chain(&p.weak_to);
+    let mut told: Vec<String> = told.cloned().collect();
+    if of_a_decision {
+        shown.extend(decided);
+    } else {
+        told.extend(decided);
+    }
+    let (shown, told) = (some(shown), some(told));
+    // A run is source enough for what it shows, with nothing but its name beside it.
+    let sourced = !ran || !told.is_empty();
+    let texts: Vec<String> = some([vec![p.title.clone()], told, shown.clone()].concat());
     let plans = if p.kind == Kind::Matchup { matchup_words::plans(&texts.join("\n")) } else { Vec::new() };
     let going = match p.going {
         Going::First => FIRST,
@@ -81,14 +113,14 @@ pub fn of_play(p: &Play, ruled: bool) -> Claim {
     };
     Claim {
         plans: plans.iter().map(plan).collect(),
-        texts: texts.into_iter().filter(|t| !kotlin::is_blank(t)).collect(),
+        texts,
         cards: p.all_cards(),
         against: p.against.clone(),
         against_id: p.against_id.clone(),
         going: going.to_string(),
-        sources: p.sources.iter().map(|s| s.ref_.clone()).collect(),
+        sources: p.sources.iter().filter(|_| sourced).map(|s| s.ref_.clone()).collect(),
         ruled,
-        ran: p.checked(),
+        ran: if ran { shown } else { Vec::new() },
         theirs: matchup_words::about_them(p),
     }
 }
@@ -107,7 +139,19 @@ pub fn of_plan((against_id, against): (&str, &str), plan: Move, why: &str) -> Cl
     }
 }
 
-/// Words alone: a paragraph of a guide, or what the person said.
+/// What the person said, without what they asked: "do we side out this card?" tells nobody to.
+#[must_use]
+pub fn of_speech(text: &str) -> Claim {
+    let mut told = String::new();
+    for part in text.split_inclusive(['.', ';', '!', '?', '\n']) {
+        if !part.ends_with('?') {
+            told.push_str(part);
+        }
+    }
+    of_words(Some(told).filter(|t| !kotlin::is_blank(t)).into_iter().collect(), Vec::new())
+}
+
+/// Words alone: a paragraph of a guide.
 #[must_use]
 pub fn of_words(texts: Vec<String>, cards: Vec<String>) -> Claim {
     Claim { texts, cards, ..Claim::default() }

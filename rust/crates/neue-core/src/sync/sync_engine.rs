@@ -1065,7 +1065,7 @@ pub fn joined(
         ConflictRule::Predictions => Some(sync_merges::predictions(b, &m, &t)?),
         ConflictRule::Playbook => sync_merges::playbook(b, &m, &t),
         ConflictRule::Ledger => sync_merges::ledger(b, &m, &t),
-        ConflictRule::Rules => lint::rule::merge(&m, &t),
+        ConflictRule::Rules => lint::rule::merge(b, &m, &t),
         ConflictRule::Schedules => sync_merges::schedules(b, &m, &t)?,
         ConflictRule::BrainMarks => sync_merges::brain_marks(b, &m, &t),
         ConflictRule::BrainArchive => sync_merges::brain_archive(b, &m, &t),
