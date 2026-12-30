@@ -2,9 +2,6 @@
 //! message that starts an agent, a swarm the person starts, and what a crew asks of them.
 #![allow(clippy::disallowed_types)] // The server is the test's own.
 
-#[path = "../../neue-sound/tests/common/quick.rs"]
-mod quick;
-
 use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -34,6 +31,7 @@ use neue_core::ai::wire::unreachable::NoList;
 use neue_core::ai::{operator_words, tool_tiers};
 use neue_core::json::{self, Element, Object};
 
+use crate::quick::quick;
 use neue_core::kotlinx;
 use neue_core::search::card_index::CardIndex;
 use neue_core::stored::generated::AiConnection;
@@ -52,7 +50,6 @@ use neue_pages::tools::Until;
 use neue_pages::tools::crews::Waits;
 use neue_profile::{DataRoot, Scratch};
 use neue_store::secrets::Secrets;
-use quick::quick;
 
 use super::Runs;
 use crate::desk_crews::AtDesk;
