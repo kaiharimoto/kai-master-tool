@@ -582,7 +582,7 @@ Begun again from 78dc1dadc1. Nothing new is stored; Rust alone.
   them stop a thread; a turn that brought no answer is a step (its `ai_turn_end` carries `changes` now). What counts as moving is the
   crew's writes kept (`kept_work`): entry 127's own count takes its place in `Center::stamped`, when its form is read. 40 a day, 6 an
   hour from one conversation, the pauses on spend and the lock are as they were.
-- **The inbox**: kind `campaign`, told by `Swarms::tells` and by a pause's or an end's line. Dropped goals wait for 127: one `App::tell` more.
+- **The inbox**: kind `campaign`, told by `Swarms::tells` and by a pause's or an end's line.
 - **Held questions** (`operator/held_questions.rs`, over 126's form at a3a8e9ff5e, whose five commits lie before these): kind `question`, as
   the crews' own. `tray::keep` in neue-pages says what changed in a tray written on this device (held, answered, taken back, a yes that
   lapsed, dropped) to `AtDesk::questions`. The claim is quoted; that whoever asks had read outside is said. What Claude asked itself (the
@@ -608,4 +608,15 @@ Begun again from 78dc1dadc1. Nothing new is stored; Rust alone.
   the app's is told in the inbox.
 - **Weighed with critic A, and left**: Codex is looked for as a campaign starts or goes on, and one added later is kai's own click; a note
   or a brief into a crew kept from outside words may carry what Claude read, as it may into any crew kai starts.
-- **Left**: the goal (`op goal`, once 127's record is read).
+- **Goals** (`operator/goal_seat.rs`, over 127's record), after hunt/ai's fourteen commits 84eea15e81 to 3331fb28a0, laid here by cherry-pick
+  behind r67c's five. `desk_goal`: read, set, say, drop, again (`operate/goal.rs`, `goals::changed_at_the_desk` on the window's thread). Refused:
+  whatever kai set or ended, in other letters too; the app's own said otherwise; every goal that is reached or met, for only kai calls one
+  done. Eight of Claude's open a deck; one that did not move is taken up again once in six hours. A measure of Ai's stays Ai's. What came from
+  outside the app is not told to Claude, only that it is there. `goal` through `desk_ai_tool` is refused.
+- **Set here** (`ai/goal/asked.rs`, `ai/run/goals.json`: no sync, no backup): the local proof 127 asks of whoever sets a goal with no run begun.
+  129 can write the person's there too.
+- **Told**: kind `goal`, from `goals::judges`, as a goal is dropped, reached or met, and when a run found nothing left. `desk_decisions` lists
+  what somebody set and what is over. **What moves** (`Crews::moved`): writes kept, and what the conversation proved of its deck's goals.
+- **For whoever joins the three**: 126 and 127 both wrote `outside_of`/`outside_here` in `tools/policy.rs` (one is kept here), and
+  `question_of` hands `claim_deck` the call since 127. The commits between build only from 519402f454 on.
+- **Red by 126, not by this**: `crews_played_tests::whole_crews_run_as_kotlin_ran_them` (every crew has two tools more), and `ai-words`.
