@@ -64,11 +64,20 @@ Then read `docs/rust/start/CLAUDE.md` and your area's page beside it: they are h
 - **It has to join.** Commits are taken one by one onto the lead's line: small, each building, no merge commits after the first. Every few days, and when
   the lead says so, lay them on the newest line again.
 - **The repository is public**: made-up cards, decks and names alone. The report's own examples name printed cards; yours do not.
-- A number for a bug or an improvement is asked of the lead first. Messages: when a form is ready to be read, when a piece is done with its reader's
-  yes, when you are blocked. Everything else is in your handoff note.
+- A number for a bug or an improvement is asked of the lead first. **What is ready to be read goes to its reader straight away**, by a message of your
+  own (the sessions' ids are in the list below). The lead hears of a piece with its reader's yes, and of what blocks you. Everything else is in your handoff note.
 
 ## The order it joins in
 
 After kai's week, and after 2.0.0: the referee's mends and the small faults; the redesigns; 132; 126; asking before a siding plan is changed; 127 with 123;
 129; the web without a Keep; 130; 128; 131; the parts of 133. The rest of 133 comes last, and its private repository, its key and turning it on are kai's.
 Before a real night is trusted, one whole night is played with scripted answers from a model that lies, repeats itself, wanders and ticks boxes.
+
+## Where to write
+
+| | Session |
+| --- | --- |
+| Reviewer A | session_01Sk61mU48SuacqhpoEo5PtC |
+| Reviewer B | session_01Sk61mRKqRdxxGtfv68C11u |
+| Critic A | session_01Sk61mTTQeAcP6kqnk8NKru |
+| The lead | the session that began yours |
