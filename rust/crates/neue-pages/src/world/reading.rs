@@ -2,6 +2,7 @@
 //! as a slow disk takes. Whoever asks for them before that (a tool of Ai's) reads them where it stands, as ever.
 
 use std::cell::RefCell;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use neue_core::world::world::World;
@@ -27,11 +28,19 @@ struct Reading {
     work: Option<Work<Read>>,
     came: RefCell<Option<Read>>,
     at_once: Duration,
+    slow: Option<Arc<Mutex<()>>>,
+}
+
+impl Reading {
+    /// Nothing read, nor being read.
+    fn afresh(&mut self) {
+        (self.work, self.came) = (None, RefCell::default());
+    }
 }
 
 impl Held for Reading {
     fn make(_: &App) -> Self {
-        Reading { work: None, came: RefCell::default(), at_once: AT_ONCE }
+        Reading { work: None, came: RefCell::default(), at_once: AT_ONCE, slow: None }
     }
 }
 
@@ -40,12 +49,19 @@ pub fn held_for(app: &mut App, at_once: Duration) {
     app.with(|reading: &mut Reading, _| reading.at_once = at_once);
 }
 
+/// A disk that reads nothing while `slow` is held, and a window that is not held for it: a test's.
+pub fn slow(app: &mut App, slow: &Arc<Mutex<()>>) {
+    app.with(|reading: &mut Reading, _| {
+        (reading.at_once, reading.slow) = (Duration::ZERO, Some(slow.clone()));
+    });
+}
+
 /// Whether the worlds are there to be shown: read by now, or begun to be, and waited for a moment.
 pub(crate) fn ready(app: &mut App) -> bool {
     let there = app.held::<Worlds>().is_some();
     app.with(|reading: &mut Reading, app| {
         if there || app.folder.is_none() {
-            *reading = Reading { at_once: reading.at_once, ..Reading::make(app) };
+            reading.afresh();
             return true;
         }
         if reading.came.get_mut().is_some() {
@@ -55,7 +71,11 @@ pub(crate) fn ready(app: &mut App) -> bool {
             work.next()
         } else {
             let disk = WorldFiles::new(app.folder.clone());
-            let begun = Work::begin("worlds", app.waker.clone(), move |_, tell| tell.say(read(&disk)));
+            let slow = reading.slow.clone();
+            let begun = Work::begin("worlds", app.waker.clone(), move |_, tell| {
+                let _held = slow.as_ref().map(|slow| slow.lock().unwrap_or_else(PoisonError::into_inner));
+                tell.say(read(&disk));
+            });
             // With no thread to be had they are read here.
             let Ok(work) = begun else { return true };
             let came = work.within(reading.at_once);
@@ -82,7 +102,7 @@ pub(super) fn taken(app: &App) -> Option<Read> {
 /// Other files were put in their place: what was read of those before is nothing now.
 pub(crate) fn again(app: &mut App) {
     if app.held::<Reading>().is_some() {
-        app.with(|reading: &mut Reading, app| *reading = Reading { at_once: reading.at_once, ..Reading::make(app) });
+        app.with(|reading: &mut Reading, _| reading.afresh());
     }
 }
 
