@@ -770,7 +770,9 @@ fn a_question_of_the_tray_is_answered_from_the_phone() {
         print(0)
     );
     assert_eq!((said, asked.as_str()), (wanted, "The Harbour comes in\nThree come in.\nRead by the desk: in 3"));
-    // The next has none of its words; and one that is not shown whole has nothing to press.
+    // Its words went with it: what comes in its place has none of them.
+    assert!(!says(&window, "Only going second"));
+    // And one that is not shown whole has nothing to press.
     window.click("desk:ask-next");
     assert!(says(&window, "The Moth goes out") && !there(&window, &format!("desk:ask-yes:{}", print(0))));
     let (said, _) = sent(&mut window, &pocket, &format!("desk:ask-yes:{}", print(1)));
