@@ -264,3 +264,29 @@ fn a_study_and_a_chat_have_no_goals_of_a_nights() {
     // Later ones hold its own call.
     assert_eq!(asked.lock().expect("held").first(), Some(&false), "and never offered");
 }
+
+/// A night that may only read is over once what it reads is nothing new, though it ticks its plan at every answer.
+#[test]
+fn a_night_of_reading_goes_on_while_what_it_reads_is_new() {
+    let looks = AtomicUsize::new(0);
+    let mut room = room(move |_, last| {
+        if last.contains("\"role\":\"tool\"") {
+            return Says::Words("Read, and all of it is new.");
+        }
+        // Four cards, one at each piece of work, and then the first of them for ever.
+        let n = looks.fetch_add(1, Ordering::SeqCst);
+        let name = &cards()[if n < 4 { n } else { 0 }].name;
+        let card = leaked(format!(r#"{{"cards":["{name}"]}}"#));
+        Says::Both([("card_info", card), ("todo_write", r#"{"items":["[x] Read"]}"#)])
+    });
+    let id = deck(&mut room);
+    let mut reads = overnight(&id);
+    reads.tiers.write = "off".into();
+    let talk = begins(&mut room, reads);
+    assert_eq!(why_over(&mut room, &talk), crew_carry_on::DONE);
+    let turns = room.runs.window().talks.stored(&talk).expect("it").turns;
+    let cues = turns.iter().filter(|t| t.by == crew_carry_on::BY).collect::<Vec<_>>();
+    assert_eq!(cues.len(), 4, "one after each new card: {cues:#?}");
+    assert!(cues.iter().all(|t| t.text().contains("what you read last was new")));
+    assert_eq!(book(&room, &id), None, "it may write nothing, and works on no goals");
+}

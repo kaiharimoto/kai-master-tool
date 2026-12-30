@@ -55,6 +55,7 @@ use neue_pages::tools::helpers::Helpers;
 use neue_pages::tools::{Caller, Calls, Host};
 use neue_profile::DataRoot;
 
+use super::awake::Awake;
 use super::brains::{Asleep, AtWork, Brains, Standing};
 use super::crew_tools::{Policy, Tools};
 use super::learning::Learning;
@@ -79,6 +80,8 @@ pub struct Window {
     calls: Calls,
     books: BookLock,
     tells: OnceLock<Tells>,
+    /// This computer kept awake meanwhile, where that was chosen on it.
+    awake: Arc<Awake>,
     /// The crews themselves, once they are made with this.
     crews: OnceLock<Crews>,
     /// Heavy Swarm, once anything of it was wanted.
@@ -98,6 +101,14 @@ impl Window {
     /// The way to the window's tools.
     pub fn calls(&self) -> Calls {
         self.calls.clone()
+    }
+
+    /// This computer is kept awake from now where the person chose so, while a swarm works.
+    fn stays_awake(&self) {
+        let Some(crews) = self.crews.get().filter(|_| self.awake.is_on()).cloned() else { return };
+        let wishes = self.wishes.clone();
+        let says = move |why: &str| wishes.make(Wish::Note(format!("This computer could not be kept awake. {why}")));
+        self.awake.watches(move || crews.any_at_work(), says);
     }
 
     /// `conversation` as it goes on beside the panel, with its plan; none where it does not.
@@ -259,6 +270,7 @@ impl App for Window {
 
     fn changed(&self) {
         self.beat.changed();
+        self.stays_awake();
     }
 }
 
@@ -371,6 +383,7 @@ pub fn runs(
             calls,
             books,
             tells: OnceLock::new(),
+            awake: Arc::new(Awake::new(root.clone())),
             crews: OnceLock::new(),
             swarms: swarms.clone(),
         });
@@ -624,6 +637,16 @@ impl page::Engine for Runs {
 
     fn start(&self, form: &Fields) -> Result<(), String> {
         self.crews.start_swarm(form, &*self.window).map(|_| ())
+    }
+
+    fn keeps_awake(&self) -> bool {
+        self.window.awake.is_on()
+    }
+
+    fn keep_awake(&self, on: bool) -> Result<(), String> {
+        let kept = self.window.awake.choose(on);
+        self.window.stays_awake();
+        kept
     }
 
     fn schedules(&self) -> Vec<page::Standing> {

@@ -10,10 +10,10 @@ use std::time::{Duration, Instant};
 use neue_core::ai::ai_tools;
 use neue_core::ai::chat::{AiSession, ChatTurn, Role};
 use neue_core::ai::crew::crew_carry_on::{self as core, Ended, Memo, Next};
-use neue_core::ai::crew::crew_log;
 use neue_core::ai::crew::crew_review::{KEPT, UNDONE};
 use neue_core::ai::crew::run_profile::{NONE, RunProfile};
 use neue_core::ai::crew::schedules;
+use neue_core::ai::crew::{crew_log, crew_reading};
 use neue_core::ai::goal::manager::{self, GoalRun, Turn};
 use neue_core::ai::goal::record::Piece;
 use neue_core::ai::operator_words;
@@ -85,6 +85,27 @@ impl Crews {
         writes(&session.turns).saturating_add(i64::try_from(crew).unwrap_or(i64::MAX))
     }
 
+    /// How much a conversation and its agents read so far, each thing once.
+    fn has_read(&self, session: &AiSession) -> i64 {
+        let agents = self.of(&session.id).snapshot().tasks;
+        let agents: Vec<_> = agents.iter().filter_map(|task| self.transcript(&session.id, &task.id)).collect();
+        let all: Vec<&[ChatTurn]> = agents.iter().map(Vec::as_slice).chain([session.turns.as_slice()]).collect();
+        crew_reading::read(&all)
+    }
+
+    /// Whether a swarm of the person's works now, or is about to: its root answers or is to be cued, or an agent of it is at work.
+    #[must_use]
+    pub fn any_at_work(&self) -> bool {
+        let ids: Vec<String> = held(&self.0.open).keys().cloned().collect();
+        let works = |id: &String| {
+            self.budgeted(id).is_some_and(|crew| {
+                let due = held(&self.0.looks).contains_key(id) || held(&self.0.waits).contains_key(id);
+                due || crew.snapshot().active().next().is_some() || self.0.app.panel_is(id) == Panel::Working
+            })
+        };
+        ids.iter().any(works)
+    }
+
     /// `keptWork(s)`: its crew's writes kept, and nothing else.
     #[must_use]
     pub fn kept_work(&self, conversation: &str) -> i64 {
@@ -144,7 +165,13 @@ impl Crews {
             return unbegun.then(|| core::FAILED.to_string());
         }
         let memo = held(&self.0.memos).get(conversation).copied().unwrap_or_default();
-        let next = core::next(&profile.parts, &app.plan(conversation), ended, self.work_done(session), memo, may);
+        let plan = app.plan(conversation);
+        // A night that may write nothing is counted by what it reads, its agents' reading too.
+        let next = if !writes && self.goes_on_by_itself(conversation) {
+            crew_reading::next(&profile.parts, &plan, ended, self.has_read(session), memo)
+        } else {
+            core::next(&profile.parts, &plan, ended, self.work_done(session), memo, may)
+        };
         // A stop, an error and a spent budget are over whatever its goals say.
         let goes = !ended.stopped && !ended.failed && ended.budget_left;
         if let Some(run) = self.works_on(conversation).filter(|_| goes) {
