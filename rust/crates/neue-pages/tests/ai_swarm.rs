@@ -175,6 +175,32 @@ fn a_campaign_says_what_its_log_says() {
     assert!(!w.has("settings:swarm:start"));
 }
 
+/// A campaign that runs does nothing without the cards, and an app that never got any says what brings them (LATER 70).
+#[test]
+fn a_campaign_that_waits_for_the_cards_says_so() {
+    let waits = "It waits until the app has its cards. If they do not come, connect to the internet and press Update now by Card pool, in Data & offline.";
+    let (mut w, _) = window();
+    let now = library::now();
+    campaign(&w, "a", "elsewhere", "Lantern", &[]);
+    set(&mut w, |ai| ai.heavy_swarm = true);
+    memory(&mut w);
+    until(&mut w, |w| w.mentions("Lantern:"));
+    assert!(!w.says(waits));
+    let cards = std::mem::take(&mut w.hands.app.builder.cards);
+    w.settled();
+    assert!(w.says(waits), "{:?}", w.said());
+    w.hands.app.builder.cards = cards;
+    w.settled();
+    assert!(!w.says(waits));
+    // One that is paused waits for the person.
+    campaign(&w, "a", "elsewhere", "Lantern", &[&format!(r#"{{"n":1,"at":{now},"kind":"paused"}}"#)]);
+    w.hands.app.builder.cards = std::sync::Arc::default();
+    w.go(PageId::Builder);
+    memory(&mut w);
+    until(&mut w, |w| w.mentions("Lantern: paused"));
+    assert!(!w.says(waits));
+}
+
 fn on(id: &str, provider: &str) -> AiConnection {
     AiConnection { id: id.into(), label: id.to_uppercase(), provider: provider.into(), ..connection(id) }
 }

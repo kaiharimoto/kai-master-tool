@@ -247,5 +247,8 @@ Each is a commit with a test that fell without it. What a person sees now, and t
 
 - **71** A cost in a campaign's log says whose unit it was. A part of a seminar that is given up for want of a connection counts as one of its three tries where it was
   paid for, so it is no longer given again every hour for good. A cost an older app wrote has no name, and counts for nobody.
+- **70** The campaign's own steps wait for the cards since `f2625a8982`, so the worst of this row was mended. What was left: a unit started by hand was begun and paid for
+  without them, and is refused in words now; and Settings says of a campaign that runs without cards that it waits, and what brings them. `SidingJudge`'s own words
+  ("still reading its cards") are Kotlin's and stand: with nothing begun, no unit hears them for want of a network.
 
 Not tried on a real phone, tablet or Windows. No row of `BUGS.md` or `LATER.md` is touched: they are the lead's to close as the pieces are taken.

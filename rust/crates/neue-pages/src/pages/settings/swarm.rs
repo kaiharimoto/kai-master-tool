@@ -14,6 +14,9 @@ use crate::ai::swarm::{journal, start};
 use crate::desk::Outcome;
 use crate::shell::App;
 
+/// What a campaign that runs does while the app has no cards to check anything by (LATER 70).
+const NO_CARDS: &str = "It waits until the app has its cards. If they do not come, connect to the internet and press Update now by Card pool, in Data & offline.";
+
 const LINE: &str = "settings:swarm:line";
 const START: &str = "settings:swarm:start";
 const JOURNAL: &str = "settings:swarm:journal";
@@ -120,6 +123,9 @@ impl Sheet<'_> {
         let standing = self.app.held::<Campaigns>().map_or(&[][..], |campaigns| &campaigns.standing);
         let mut parts = Vec::new();
         let plain = ActionStyle::default();
+        if standing.iter().any(|one| one.running) && self.app.builder.cards.size() == 0 {
+            parts.push(kit.words(NO_CARDS, false, false));
+        }
         for one in standing {
             let (says, does) = if one.running { ("Pause", PAUSE) } else { ("Go on", GO_ON) };
             let ways = [(says, does), ("Stop", STOP)]
