@@ -585,8 +585,16 @@ impl page::Engine for Runs {
         Ok(())
     }
 
-    fn taken_back(&self, resource: &str) -> Vec<String> {
+    fn taken_back(&self, resource: &str) -> Option<Vec<String>> {
         self.crews.reviews().taken_back(resource)
+    }
+
+    fn review(&self, conversation: &str) -> Option<Vec<CrewWrite>> {
+        self.crews.reviews().read(conversation)
+    }
+
+    fn desk(&self) -> Option<String> {
+        self.crews.schedules().desk().ok()
     }
 
     fn gone(&self, conversation: &str) -> Result<(), String> {

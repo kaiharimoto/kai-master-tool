@@ -148,9 +148,17 @@ pub trait Engine: Send + Sync {
     ) -> Result<(), String> {
         Err("Nothing is kept by itself here.".to_string())
     }
-    /// The entries of `resource` that were written after reading outside the app and taken back by the person.
-    fn taken_back(&self, _resource: &str) -> Vec<String> {
-        Vec::new()
+    /// The entries of `resource` that were written after reading outside the app and taken back by the person; none where a review does not read.
+    fn taken_back(&self, _resource: &str) -> Option<Vec<String>> {
+        None
+    }
+    /// What its agents wrote; none where the record is there and does not read.
+    fn review(&self, _conversation: &str) -> Option<Vec<CrewWrite>> {
+        None
+    }
+    /// This desk's own id, which no other device has.
+    fn desk(&self) -> Option<String> {
+        None
     }
     /// The person deleted `conversation`: its crew stops, and its files go with it, but for the writes that wait.
     ///

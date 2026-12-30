@@ -442,10 +442,17 @@ impl Reviews {
             .collect()
     }
 
-    /// What was written to `resource` after reading outside the app and taken back by the person, in any conversation whose review is still here.
-    pub fn taken_back(&self, resource: &str) -> Vec<String> {
-        let all = self.files.list(FOLDER).into_iter().flat_map(|of| self.of(&of));
-        all.filter(|w| w.state == UNDONE && w.tainted() && w.resource == resource).flat_map(|w| w.added).collect()
+    /// Its writes; none where the record is there and does not read, which is not the same as none written.
+    pub fn read(&self, conversation: &str) -> Option<Vec<CrewWrite>> {
+        self.known(conversation).ok()
+    }
+
+    /// What was written to `resource` after reading outside the app and taken back by the person, in any conversation whose review is still here; none
+    /// where a review does not read.
+    pub fn taken_back(&self, resource: &str) -> Option<Vec<String>> {
+        let all: Option<Vec<Vec<CrewWrite>>> = self.files.list(FOLDER).into_iter().map(|of| self.read(&of)).collect();
+        let its = |w: &CrewWrite| w.state == UNDONE && w.tainted() && w.resource == resource;
+        Some(all?.into_iter().flatten().filter(its).flat_map(|w| w.added).collect())
     }
 
     /// Why nothing goes in by itself in `conversation`: this desk does not know all that it read.

@@ -1,7 +1,7 @@
 //! What a yes does by itself, a row for each kind of [`Deed`](neue_core::ai::questions::tray::Deed): whoever has a question of theirs
 //! change something adds a row. The tray calls it as the person answers, and its undoing as they take the answer back.
 
-use neue_core::ai::questions::tray::Question;
+use neue_core::ai::questions::tray::{self, Question};
 
 use super::writes;
 use crate::shell::App;
@@ -24,6 +24,10 @@ pub(crate) struct Kind {
     pub undoes: fn(&mut App, &str, &Question, &[String]) -> Result<(), String>,
     /// What a no does, for a change that stands until the person has spoken; none for one that a no leaves unmade.
     pub refuses: Option<Refuses>,
+    /// Where else it has to be answered, in words, for a change that only one device can make; none where it can be here.
+    pub elsewhere: fn(&App, &Question) -> Option<String>,
+    /// Whether what a yes or a no did stands for good, so that the answer cannot be taken back.
+    pub lasting: bool,
 }
 
 /// Every kind this version knows.
@@ -33,6 +37,8 @@ const KINDS: &[Kind] = &[Kind {
     does: writes::does,
     undoes: writes::undoes,
     refuses: Some(writes::refuses),
+    elsewhere: writes::elsewhere,
+    lasting: true,
 }];
 
 /// How `q`'s change is made; none where it makes none, or one this version does not know.
@@ -51,4 +57,15 @@ pub(crate) const UNKNOWN: &str = "This version of the app does not know how to d
 pub(crate) fn says(app: &App, q: &Question) -> Option<String> {
     q.does.as_ref()?;
     Some(of(q).map_or_else(|| UNKNOWN.to_string(), |kind| (kind.says)(app, q)))
+}
+
+/// Where else `q` is answered; none where it can be here.
+pub(crate) fn elsewhere(app: &App, q: &Question) -> Option<String> {
+    of(q).and_then(|kind| (kind.elsewhere)(app, q))
+}
+
+/// Whether the person's answer to `q` stands for good: what it did was done, and cannot be undone from here.
+pub(crate) fn lasts(q: &Question) -> bool {
+    let done = q.became().is_some_and(|e| e.kind != tray::FAILED);
+    done && of(q).is_some_and(|kind| kind.lasting)
 }

@@ -41,6 +41,10 @@ kotlinx_class! {
     /// The change as the question keeps it.
     #[derive(Debug, Clone, PartialEq, Eq)]
     struct Data {
+        /// The id of the desk whose review it waits in: that one alone keeps it or takes it back.
+        "desk" => desk: String,
+        /// What that desk is called.
+        "at" => at: String,
         /// The crew's conversation.
         "of" => of: String,
         /// The write's number in it.
@@ -103,8 +107,8 @@ pub(crate) fn settle(app: &mut App) -> bool {
     if busy || !changed && !followed {
         return followed;
     }
+    drops(app);
     let waits = engine.outside_waits();
-    drops(app, &waits);
     for (of, w) in waits.iter().flat_map(|(of, all)| all.iter().map(move |w| (of, w))) {
         let known = app.held::<Writes>().is_some_and(|had| had.judged.contains(&key(w)));
         if known || of.starts_with(crate::tools::SWARM) {
@@ -116,42 +120,53 @@ pub(crate) fn settle(app: &mut App) -> bool {
         let rest = goes_in(app, of, w);
         asks(app, of, &rest.unwrap_or_else(|| w.clone()), &[]);
     }
+    // A write that was judged again and went in by half has a question of its own now, and the one before it is none.
+    drops(app);
     // Read after what it did itself, which is no news to it.
     let now = engine.reviewed();
     app.with(|writes: &mut Writes, _| writes.seen = Some(now));
     true
 }
 
-/// A question whose write was decided in the crew's own review needs no answer any more.
-fn drops(app: &mut App, waits: &[(String, Vec<CrewWrite>)]) {
-    let waiting = |d: &Data| waits.iter().any(|(of, all)| *of == d.of && all.iter().any(|w| w.n == d.n));
-    let gone = |q: &&Question| q.does.as_ref().is_some_and(|d| d.kind == KIND) && data(q).is_some_and(|d| !waiting(&d));
+/// A question of this desk's whose write is decided in the crew's own review, or is another by now, needs no answer any more. One of another desk's is
+/// that desk's to say, and where the review does not read nothing is known of it.
+fn drops(app: &mut App) {
+    let Some(engine) = crews::engine(app) else { return };
+    let mine = engine.desk();
+    let gone = |q: &Question| {
+        let deed = q.does.as_ref().filter(|d| d.kind == KIND);
+        deed.zip(data(q)).filter(|(_, d)| Some(&d.desk) == mine.as_ref()).is_some_and(|(deed, d)| {
+            let all = engine.review(&d.of);
+            all.is_some_and(|all| !all.iter().any(|w| w.n == d.n && w.pending() && key(w) == deed.key))
+        })
+    };
     let all: Vec<(String, Vec<String>)> = app.held::<Trays>().map_or_else(Vec::new, |trays| {
-        let of =
-            |of: &super::Of| (of.deck.clone(), of.tray.open().into_iter().filter(gone).map(|q| q.id.clone()).collect());
+        let of = |of: &super::Of| {
+            (of.deck.clone(), of.tray.open().into_iter().filter(|q| gone(q)).map(|q| q.id.clone()).collect())
+        };
         trays.all.iter().map(of).collect()
     });
     for (deck, ids) in all.into_iter().filter(|(_, ids)| !ids.is_empty()) {
         let Ok(was) = super::of(app, &deck) else { continue };
-        let next = ids
-            .iter()
-            .fold(was.clone(), |tray, id| asking::drop(&tray, id, "It was decided in the swarm's review.", now()));
+        let next = ids.iter().fold(was.clone(), |tray, id| {
+            asking::drop(&tray, id, "It was decided in the swarm's review, or asked again as it is now.", now())
+        });
         let _ = super::keep(app, &deck, &was, &next);
     }
 }
 
-/// What the person has said no to in this place: the entries, and what was asked for their numbers.
-fn refused(app: &App, resource: &str) -> (Vec<String>, Vec<String>) {
-    let noes = app.held::<Trays>().into_iter().flat_map(|trays| &trays.all).flat_map(|of| {
-        of.tray.all().filter(|q| of.tray.state(q) == State::No).filter_map(data).filter(|d| d.resource == resource)
-    });
-    let (mut entries, mut asked) = (Vec::new(), Vec::new());
-    for d in noes {
+/// What the person has said no to in this place: the entries, and what was asked for their numbers. None where the tray or a review does not read: a no
+/// may stand in it, so nothing goes in by itself.
+fn refused(app: &App, deck: &str, resource: &str) -> Option<(Vec<String>, Vec<String>)> {
+    let tray = super::of(app, deck).ok()?;
+    let mut entries = crews::engine(app)?.taken_back(resource)?;
+    let mut asked = Vec::new();
+    let noes = tray.all().filter(|q| tray.state(q) == State::No).filter_map(data);
+    for d in noes.filter(|d| d.resource == resource) {
         entries.extend(d.added);
         asked.extend(d.asked);
     }
-    entries.extend(crews::engine(app).map(|engine| engine.taken_back(resource)).unwrap_or_default());
-    (entries, asked)
+    Some((entries, asked))
 }
 
 /// What `hand_odds` was asked for `entry`, by the deck's ledger: the question alone, never what it is said to have come to.
@@ -179,7 +194,7 @@ fn goes_in(app: &mut App, of: &str, w: &CrewWrite) -> Option<CrewWrite> {
     let held = |name: &str| card(name).is_some_and(|c| list.main.iter().any(|id| c.passcodes().contains(id)));
     let before = ai_memory::parse(&read_file(app, w.path.as_str()).unwrap_or_default()).entries;
     let stood: Vec<String> = before.iter().filter(|e| !w.added.contains(e)).cloned().collect();
-    let (mut no, asked) = refused(app, &w.resource);
+    let Some((mut no, asked)) = refused(app, &deck, &w.resource) else { return all };
     let bare = Here { odds: &counted, text: &text, held: &held, refused: &[], stood: &[] };
     no.extend(asked.iter().filter_map(|i| json::parse_strict(i).ok()).flat_map(|input| match input {
         Element::Object(input) => proven_alone::odds_sentences(&input, &bare),
@@ -209,23 +224,26 @@ fn goes_in(app: &mut App, of: &str, w: &CrewWrite) -> Option<CrewWrite> {
     if engine.proves(of, w, (&parted.proven, words), &stands).is_err() {
         return all;
     }
-    records(app, &deck, &print, &parted.proven);
+    records(app, &deck, &print, &|entry, proof| {
+        parted.proven.iter().any(|e| e == entry) && proven_alone::stands_on(entry, proof, &here)
+    });
     // The app is asked for the rest as the review has it now.
     let rest = engine.writes(of).into_iter().find(|k| k.n == w.n && k.pending());
     rest.filter(|k| !k.added.is_empty() || !k.removed.is_empty() || !k.entries.is_empty())
 }
 
-/// The proven entries' records in the deck's ledger, of the app's own making: a deck that changes afterwards marks them stale like any other.
-fn records(app: &App, deck: &str, print: &str, entries: &[String]) {
+/// The proven entries' records in the deck's ledger, each resting on the one proof that was worked out again (`again`) and on no other: a deck that
+/// changes afterwards marks them stale like any other. A card's text rests on none, and its record is left as it is.
+fn records(app: &App, deck: &str, print: &str, again: &dyn Fn(&str, &Proof) -> bool) {
     let path = ledger::path(deck);
     let Some(mut all) = ledger::read_or_none(read_file(app, &path).as_deref()) else { return };
-    for p in all.iter_mut().filter(|p| entries.contains(&p.entry)) {
-        for proof in &mut p.proofs {
-            (proof.deck, proof.at) = (print.to_string(), now());
-        }
-        (p.status, p.checked_at) = (ledger::Status::Checked, now());
+    let mut any = false;
+    for p in &mut all {
+        let Some(proof) = p.proofs.iter().find(|proof| again(&p.entry, proof)).cloned() else { continue };
+        p.proofs = vec![Proof { deck: print.to_string(), at: now(), excerpt: p.entry.clone(), ..proof }];
+        (p.status, p.checked_at, any) = (ledger::Status::Checked, now(), true);
     }
-    if let Ok(text) = ledger::write(&all) {
+    if any && let Ok(text) = ledger::write(&all) {
         // One that is not kept leaves the record that was there, which goes stale with the deck too.
         let _ = crate::tools::write_file(app, &path, &text);
     }
@@ -246,7 +264,9 @@ fn whole(p: &Play) -> String {
         ("When", p.situation.clone()),
         ("Do", p.choice.clone()),
         ("Why", p.why.clone()),
-        ("Against", p.against.clone()),
+        ("Against", [p.against.as_str(), &p.against_id].join(" ")),
+        ("Cards", p.cards.join(", ")),
+        ("How sure", p.confidence.word().to_string()),
         ("Going", if p.kind == PlayKind::Line { p.going.word().to_string() } else { String::new() }),
         ("From", sources),
     ];
@@ -283,12 +303,19 @@ fn says(w: &CrewWrite) -> String {
 fn asks(app: &mut App, of: &str, w: &CrewWrite, found: &[String]) {
     app.with(|writes: &mut Writes, _| writes.judged.insert(key(w)));
     let deck = deck_of(&w.resource).to_string();
+    let Some(here) = crews::engine(app).and_then(|engine| engine.desk()) else { return };
+    // A deck that is gone has no tray: what was written of it waits in the review.
+    if !deck.is_empty() && crate::tools::is_gone(app, &deck) {
+        return;
+    }
     let proofs = w.added.iter().flat_map(|e| asked_for(app, &deck, e));
     let mut asked: Vec<String> = proofs.filter(|p| p.tool == "hand_odds").map(|p| p.input).collect();
     asked.sort_unstable();
     asked.dedup();
     let says = says(w);
     let change = Data {
+        desk: here,
+        at: crate::sync::device_name(app),
         of: of.to_string(),
         n: w.n,
         resource: w.resource.clone(),
@@ -409,6 +436,13 @@ pub(super) fn refuses(app: &mut App, _: &str, q: &Question) -> Result<(), String
 /// The change as the app reads it.
 pub(super) fn shows(_: &App, q: &Question) -> String {
     data(q).map(|d| d.says).unwrap_or_default()
+}
+
+/// Where its answer is given, where that is not here.
+pub(super) fn elsewhere(app: &App, q: &Question) -> Option<String> {
+    let d = data(q)?;
+    let here = crews::engine(app).filter(|_| !app.android).and_then(|engine| engine.desk());
+    (here.as_ref() != Some(&d.desk)).then(|| format!("Answer it on {}, where it was written.", d.at))
 }
 
 type Engine = std::sync::Arc<dyn crews::Engine>;

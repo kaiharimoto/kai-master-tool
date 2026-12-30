@@ -81,6 +81,16 @@ fn the_apps_own_sentence_goes_in_and_no_other_does() {
     }
 }
 
+/// The one proof whose sentence it is, and none that stands beside it.
+#[test]
+fn an_entry_stands_on_the_proof_that_was_worked_out() {
+    let of = |tool: &str, code: &str| Proof { tool: tool.into(), code: code.into(), ..asked(HARBOUR) };
+    assert!(proven_alone::stands_on(OWN, &asked(HARBOUR), &here(&[])));
+    let not =
+        [of("goldfish", ""), of("hand_odds", "odds@1#aa"), asked(&HARBOUR.replace("first", "second")), asked("{")];
+    assert!(!not.iter().any(|p| proven_alone::stands_on(OWN, p, &here(&[]))));
+}
+
 /// A number is worked out here, now: what a file says that a check once found decides nothing.
 #[test]
 fn a_ledger_that_came_from_elsewhere_proves_nothing() {
