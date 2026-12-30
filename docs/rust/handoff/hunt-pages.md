@@ -260,5 +260,6 @@ Each is a commit with a test that fell without it. What a person sees now, and t
   150 ms late), and the few of the one world that was open last, which are read as before.
 - **47** A friend's page asks by itself for a card's picture that could not be had just then: after 3, 5, 10, 20 and 40 seconds, and no more. The door says 503 for *later* and 404 for *none*.
   While the pictures' maker does not answer it is left alone for 20 seconds and everybody is told *later* at once, and nobody waits more than 3 seconds behind another's picture.
+- **58** The Mapper's training, turned off as it runs, pauses as its own *Pause* pauses it, and can be gone on with.
 
 Not tried on a real phone, tablet or Windows. No row of `BUGS.md` or `LATER.md` is touched: they are the lead's to close as the pieces are taken.
