@@ -569,6 +569,30 @@ impl page::Engine for Runs {
         self.crews.reviews().left_behind()
     }
 
+    fn outside_waits(&self) -> Vec<(String, Vec<CrewWrite>)> {
+        self.crews.reviews().outside_waits()
+    }
+
+    fn knows(&self, conversation: &str) -> bool {
+        self.crews.reviews().is_known(conversation)
+    }
+
+    fn proves(
+        &self,
+        conversation: &str,
+        was: &CrewWrite,
+        proven: (&[String], &str),
+        stands: &dyn Fn(&str) -> bool,
+    ) -> Result<(), String> {
+        self.crews.reviews().proves(conversation, was, proven, stands)?;
+        self.window.beat.changed();
+        Ok(())
+    }
+
+    fn taken_back(&self, resource: &str) -> Vec<String> {
+        self.crews.reviews().taken_back(resource)
+    }
+
     fn gone(&self, conversation: &str) -> Result<(), String> {
         // A save already on its way would bring the file back: the deletion goes in after it.
         self.window.talks.delete(conversation);

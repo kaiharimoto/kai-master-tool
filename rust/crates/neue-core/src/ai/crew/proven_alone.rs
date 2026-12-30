@@ -7,7 +7,7 @@
 //!
 //! Nothing is taken from a file on its word. The evidence ledger comes by sync, so it only says what was asked; the answer is worked out here again.
 
-use crate::ai::crew::crew_review::{self, CrewWrite};
+use crate::ai::crew::crew_review::{self, CrewWrite, EntryChange, KEPT};
 use crate::ai::distinct;
 use crate::ai::evidence::ledger::Proof;
 use crate::ai::questions::tray;
@@ -24,13 +24,13 @@ const ODDS: &str = "hand_odds";
 const ASKED: [&str; 4] = ["cards", "at_least", "turn", "deck_id"];
 
 /// The chances going first and second of at least so many of some cards.
-pub type Odds = dyn Fn(&[String], i32) -> Option<(f64, f64)>;
+pub type Odds<'a> = dyn Fn(&[String], i32) -> Option<(f64, f64)> + 'a;
 
 /// What is worked out where the write goes in, on the deck **the write is for**, as it is now: whoever makes it passes over the deck that a proof was
 /// asked of, which may be another.
 pub struct Here<'a> {
     /// The chances going first and second of at least so many of these cards, by their printed names, in the opening hand.
-    pub odds: &'a Odds,
+    pub odds: &'a Odds<'a>,
     /// A card's text by its exact printed name.
     pub text: &'a dyn Fn(&str) -> Option<String>,
     /// Whether the Main Deck holds a card, by its printed name. The odds of one it does not hold are true, and worth nothing.
@@ -170,6 +170,48 @@ pub fn guide(
         } else {
             out.rest.push(entry.clone());
         }
+    }
+    out
+}
+
+/// Why a write that read outside the app is kept with nobody's Keep: the app proved it . It begins with this and no other
+/// kept one does, and it can be taken back as one that waits can.
+pub const PROVED: &str = "The app proved it: ";
+
+/// Whether the app kept `w` by itself.
+#[must_use]
+pub fn proved(w: &CrewWrite) -> bool {
+    w.state == KEPT && w.why.starts_with(PROVED)
+}
+
+/// Of the write `n`, what is `proven` (its entries, or a playbook's by their ids) kept by the app as a write of its own, with `why`; the rest waits on
+/// under its number, and with nothing left of it the whole is kept. The same list where nothing of it is, or it does not wait.
+#[must_use]
+pub fn part(all: &[CrewWrite], n: i32, proven: &[String], why: &str) -> Vec<CrewWrite> {
+    let mut out = all.to_vec();
+    let next = all.iter().map(|w| w.n).max().unwrap_or(0).saturating_add(1);
+    let Some(w) = out.iter_mut().find(|w| w.n == n && w.pending()) else { return out };
+    let (added, left): (Vec<String>, Vec<String>) = w.added.iter().cloned().partition(|e| proven.contains(e));
+    let (entries, rest): (Vec<EntryChange>, Vec<EntryChange>) =
+        w.entries.iter().cloned().partition(|e| proven.contains(&e.id));
+    if added.is_empty() && entries.is_empty() {
+        return out;
+    }
+    let whole = left.is_empty() && rest.is_empty() && w.removed.is_empty();
+    let kept = CrewWrite {
+        n: if whole { n } else { next },
+        added,
+        entries,
+        removed: Vec::new(),
+        state: KEPT.to_string(),
+        why: format!("{PROVED}{why}"),
+        ..w.clone()
+    };
+    if whole {
+        *w = kept;
+    } else {
+        (w.added, w.entries) = (left, rest);
+        out.push(kept);
     }
     out
 }

@@ -222,6 +222,13 @@ impl Room {
         panic!("never: {what}; it said {:?}", self.talk().map(|s| s.turns));
     }
 
+    /// So many ticks of the window.
+    pub fn ticks(&mut self, n: usize) {
+        for _ in 0..n {
+            self.host.dispatch(Input::Tick);
+        }
+    }
+
     pub fn talk(&self) -> Option<AiSession> {
         self.host.app.held::<AiState>()?.session().cloned()
     }
@@ -229,6 +236,11 @@ impl Room {
     /// What is called `name` pressed, as the pointer presses it.
     fn press(&mut self, name: &str) {
         let r = self.until(name, |room| room.host.lay_out()?.placed.press_at(name));
+        self.click(r);
+    }
+
+    /// A press in the middle of `r`.
+    pub fn click(&mut self, r: [f32; 4]) {
         let (x, y) = (f32::midpoint(r[0], r[2]), f32::midpoint(r[1], r[3]));
         self.host.dispatch(Input::Moved(x, y));
         self.host.dispatch(Input::Pressed(x, y, Button::Primary, false));

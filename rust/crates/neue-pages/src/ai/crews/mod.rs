@@ -131,6 +131,32 @@ pub trait Engine: Send + Sync {
     fn left_behind(&self) -> Vec<(String, Vec<CrewWrite>)> {
         Vec::new()
     }
+    /// Every conversation's writes that wait for the person because they read outside the app.
+    fn outside_waits(&self) -> Vec<(String, Vec<CrewWrite>)> {
+        Vec::new()
+    }
+    /// Whether this desk knows all that `conversation` read: where it does not, nothing of it goes in by itself.
+    fn knows(&self, _conversation: &str) -> bool {
+        false
+    }
+    /// What the app proved of `was` kept with nobody's Keep, and why, as long as it waits as it was judged and its place `stands`.
+    ///
+    /// # Errors
+    ///
+    /// It waits for the person as before.
+    fn proves(
+        &self,
+        _conversation: &str,
+        _was: &CrewWrite,
+        _proven: (&[String], &str),
+        _stands: &dyn Fn(&str) -> bool,
+    ) -> Result<(), String> {
+        Err("Nothing is kept by itself here.".to_string())
+    }
+    /// The entries of `resource` that were written after reading outside the app and taken back by the person.
+    fn taken_back(&self, _resource: &str) -> Vec<String> {
+        Vec::new()
+    }
     /// The person deleted `conversation`: its crew stops, and its files go with it, but for the writes that wait.
     ///
     /// # Errors
