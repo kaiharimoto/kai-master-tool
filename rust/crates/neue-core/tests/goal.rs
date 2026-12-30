@@ -1220,6 +1220,16 @@ fn a_deeper_round_asks_for_more_than_the_one_before_it_whatever_a_file_says() {
     };
     assert_eq!(file(1).goals["lines/3"].proves, [want(LINE, "lines", 7)], "one, and three more at each round");
     assert_eq!(file(12).goals["lines/3"].proves, [want(LINE, "lines", 12)]);
+    // A siding plan is one plan at any round, and a worth is this app's under the same words too.
+    let both = Offered {
+        proves: vec![want(LINE, "lines", 1), want(PLAN, "siding", 1)],
+        ..offer("lines", weight(0.4, 1.0, 1.0))
+    };
+    let light = |id: &str| Goal { weight: weight(1e-9, 1.0, 1.0), ..record::goal(APP, "Learn lines", "", id, 5) };
+    let two = book(&[("lines", light("lines")), ("lines/2", light("lines/2"))]);
+    let two = manager::here(&two, &Look { offers: vec![both], ..Look::default() }, 9);
+    assert_eq!(two.goals["lines/2"].proves, [want(LINE, "lines", 4)]);
+    assert_eq!(two.goals["lines"].weight, weight(0.4, 1.0, 1.0));
     let here = file(12);
     assert_eq!(manager::here(&here, &look, 99), here, "said once, it moves no stamp");
 }
