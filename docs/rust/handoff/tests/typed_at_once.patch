@@ -1,0 +1,62 @@
+diff --git a/rust/crates/neue-android/src/shell.rs b/rust/crates/neue-android/src/shell.rs
+index fe95be7d89..e9861f61fa 100644
+--- a/rust/crates/neue-android/src/shell.rs
++++ b/rust/crates/neue-android/src/shell.rs
+@@ -1237,8 +1237,10 @@ impl Shell {
+                 let made = accent.and_then(|accent| map.get_dead_char(accent, letter).ok().flatten());
+                 Some(made.unwrap_or(letter)).filter(|letter| !letter.is_control())
+             }
++            // With Alt or Control it is a shortcut's key, and waits for no letter.
+             Ok(KeyMapChar::CombiningAccent(accent)) => {
+-                self.accent = Some(accent);
++                let (ctrl, _, alt) = keys::modifiers(key.meta_state().0);
++                self.accent = (!ctrl && (!alt || keys::writes(key.meta_state().0))).then_some(accent);
+                 None
+             }
+             _ => None,
+@@ -1280,7 +1282,8 @@ impl Shell {
+         let caret = text::byte(&state.text, state.selection.end);
+         let from = text::byte(&state.text, state.selection.start);
+         let held = (state.text.clone(), (from.min(caret), from.max(caret)));
+-        if self.told.is_late(&held, self.host.now()) {
++        let stands = self.keys().map(|(_, text, caret)| (text.to_string(), caret));
++        if self.told.undoes(&held, &self.held, stands.as_ref(), self.host.now()) {
+             say(IME, "what it was told before came back: nothing is written of it");
+             return InputStatus::Handled;
+         }
+diff --git a/rust/crates/neue-android/src/text.rs b/rust/crates/neue-android/src/text.rs
+index 90f8f47728..230bd26509 100644
+--- a/rust/crates/neue-android/src/text.rs
++++ b/rust/crates/neue-android/src/text.rs
+@@ -81,6 +81,12 @@ impl Told {
+         self.all.push((held, None));
+     }
+ 
++    /// Whether `held`, heard at `now`, undoes what was typed since: an older telling come back, or what was `known` already while the
++    /// field `stands` otherwise. A moment's keys are heard before what the input method says, and it was told of none of them yet.
++    pub fn undoes(&self, held: &Held, known: &Held, stands: Option<&Held>, now: i64) -> bool {
++        self.is_late(held, now) || (held == known && stands.is_some_and(|stands| stands != held))
++    }
++
+     /// Whether `held`, heard at `now`, is an older telling come back.
+     pub fn is_late(&self, held: &Held, now: i64) -> bool {
+         let last = self.all.last().is_some_and(|(told, _)| told == held);
+@@ -136,6 +142,18 @@ mod tests {
+         assert!(!told.is_late(&held("htt", 3, 3), 121) && told.is_late(&held("http", 4, 4), 121));
+     }
+ 
++    /// The field is tapped and told of, empty; the next frame hears two letters, and then the input method begun anew with nothing in it.
++    #[test]
++    fn what_was_known_already_undoes_no_letter_of_the_same_moment() {
++        let (nothing, typed) = (held("", 0, 0), held("ht", 2, 2));
++        let mut told = Told::default();
++        told.told(nothing.clone(), 100);
++        assert!(!told.is_late(&nothing, 110), "it is the last telling, and so not an older one");
++        assert!(told.undoes(&nothing, &nothing, Some(&typed), 110));
++        assert!(!told.undoes(&nothing, &nothing, Some(&nothing), 110), "nothing was typed");
++        assert!(!told.undoes(&held("a", 1, 1), &nothing, Some(&nothing), 110), "the person's");
++    }
++
+     #[test]
+     fn a_span_in_utf_16_units_is_found_in_bytes() {
+         assert_eq!(byte_span("neue", (1, 4)), Some((1, 4)));
