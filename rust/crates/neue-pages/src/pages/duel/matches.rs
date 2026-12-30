@@ -6,7 +6,8 @@
 //!   seat is made of its own view alone, in the core ([`neue_core::duel::matches`]).
 //! - **A cue is bounded.** One that runs past its time is ended from beside it, whatever its model waits for, and what it had
 //!   made by then stands.
-//! - **What is kept.** A match that ends is a record of its own kind and a replay; a stopped one is a replay and no result.
+//! - **What is kept.** A match that ends is a record of its own kind and a replay; a stopped one is a replay and no result. The
+//!   replay is written as each turn begins, *not finished* in its name, so one the app ended under is there to be read.
 //!
 //! The app's own search plays a seat with no key and no model. A model's seat is opened by whoever knows how to reach one
 //! ([`Connect`]); where nobody is, the dialog says so and it cannot start.
@@ -301,6 +302,16 @@ pub struct Matches {
     /// Each seat's conversation by its id, empty for a search's.
     pub sessions: Vec<String>,
     series: Option<String>,
+    written: Written,
+}
+
+/// What of a match is in the library while it is played (LATER 51).
+#[derive(Default)]
+struct Written {
+    /// The turn it was last written in.
+    turn: i32,
+    /// Its replay's id, and what was written there.
+    kept: Option<(String, String)>,
 }
 
 impl Matches {
@@ -317,6 +328,11 @@ impl Matches {
     /// `dollars`: what it has spent so far at list prices; none when a seat's model has no price.
     pub fn dollars(&self) -> Option<f64> {
         ai_match::dollars_spent(&self.usage, &self.prices)
+    }
+
+    /// What its replay is called.
+    fn named(&self, how: &str) -> String {
+        format!("Ai vs Ai: {}{how}", self.engines.join(" v "))
     }
 
     /// `stop()`: both runs end where they stand; the table stays to be read.
@@ -837,6 +853,7 @@ impl Duels {
             models: choice.seats.iter().map(short).collect(),
             sessions,
             series: choice.series.clone(),
+            written: Written::default(),
         };
         self.close_replay();
         // What was half done at the duel in play waits for it to come back, but nothing of it stands over the match.
@@ -891,7 +908,45 @@ impl Duels {
         game.entries.extend(moves.entries);
         game.cursor = game.entries.len();
         game.state = state;
+        self.writes_as_it_goes();
         self.turned();
+    }
+
+    /// The match so far in the library as another turn of it begins (LATER 51): what is lost with the app is a turn, and not the game
+    /// that was paid for. It counts for nobody, and its name says that it is not finished.
+    fn writes_as_it_goes(&mut self) {
+        let Some(game) = &self.matches.live else { return };
+        if self.matches.written.turn == game.state.turn {
+            return;
+        }
+        self.matches.written.turn = game.state.turn;
+        let record = game.record(&self.matches.named(" (not finished)"), None, None, self.now());
+        let Some(text) = self.match_s_own(&record) else { return };
+        // A disk that refuses is said once, as it ends.
+        let id = self.matches.written.kept.take().map_or_else(|| self.free_id(record.saved), |(id, _)| id);
+        if self.writes_the_replay(&id, &text).is_ok() {
+            self.matches.written.kept = Some((id, text));
+        }
+    }
+
+    /// `record` as it is written; none once the person has had the match's replay in hand, which is left as they left it.
+    fn match_s_own(&self, record: &DuelRecord) -> Option<String> {
+        let text = DuelCodec::encode(record).ok()?;
+        let theirs = |(id, was): &(String, String)| self.replay_s_text(id).as_ref() != Some(was);
+        (!self.matches.written.kept.as_ref().is_some_and(theirs)).then_some(text)
+    }
+
+    /// The match that is over kept, in the place of what was written of it as it went.
+    fn keeps_the_match(&mut self, name: &str, game: &DuelGame) {
+        let record = game.record(name, None, None, self.now());
+        let own = self.match_s_own(&record);
+        match (own, self.matches.written.kept.take()) {
+            (Some(_), Some((id, _))) => {
+                self.write_replay(&id, &record);
+                self.load_replays();
+            }
+            _ => self.keep_game(name, game),
+        }
     }
 
     /// It is over: its record and its replay kept, and the person told, whatever page they are on.
@@ -905,9 +960,8 @@ impl Duels {
             self.write_result(DuelResult { series: self.matches.series.clone(), ..result });
         }
         if let Some(game) = self.matches.live.clone() {
-            let names = self.matches.engines.join(" v ");
-            let short = if end.stopped { " (stopped)" } else { "" };
-            self.keep_game(&format!("Ai vs Ai: {names}{short}"), &game);
+            let name = self.matches.named(if end.stopped { " (stopped)" } else { "" });
+            self.keeps_the_match(&name, &game);
         }
         // A reach for its table refused in the same moment is answered by this: it is over.
         self.problem = None;
