@@ -776,6 +776,8 @@ fn a_campaigns_unit_drafts_through_the_tools() {
             _ => Says::Words("Written."),
         }
     });
+    // No unit is begun while the app has no cards.
+    room.host.app.builder.renew_pool(CardIndex::build(cards()));
     room.host.app.update_settings(|s| s.ai.heavy_swarm = true);
     room.host.dispatch(Input::Tick);
     let swarm = crews::swarm(&room.host.app).expect("it runs here");

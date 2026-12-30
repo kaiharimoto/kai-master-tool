@@ -751,6 +751,23 @@ fn taint_is_on_the_draft_as_the_crew_records_it_and_asks_two_advisors() {
     assert!(kept.outside.contains(&web));
 }
 
+/// A unit by hand writes too: none is begun, and no model paid, before the app has read its cards (LATER 70).
+#[test]
+fn a_unit_by_hand_waits_for_the_cards() {
+    let bed = bed();
+    let deck = "deck-cards";
+    bed.brains.book(deck, Vec::new());
+    bed.room.mind(|_, request, _| all_minds(request));
+    held(&bed.room.desk.made).clear();
+    let cards = std::mem::take(&mut *held(&bed.desk.cards));
+    let said = bed.swarms.run_study_line(deck, "", &Stop::new());
+    assert_eq!(said, Ok("The app has not read its cards yet: a unit starts once it has.".to_string()));
+    assert!(held(&bed.room.desk.made).is_empty());
+    *held(&bed.desk.cards) = cards;
+    bed.swarms.run_study_line(deck, "", &Stop::new()).expect("a unit");
+    assert!(!held(&bed.room.desk.made).is_empty());
+}
+
 /// Two advisors that split hold it for the person, and one that fails is no advisor's Keep.
 #[test]
 fn an_outside_draft_needs_both_its_advisors() {

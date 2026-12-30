@@ -189,6 +189,10 @@ impl Swarms {
         if self.0.home.sitting(deck) {
             return Ok("The deck's exam is sitting: a unit starts once it ends.".to_string());
         }
+        // As a campaign's step waits for them: nothing it wrote could be checked, and it would be paid for (LATER 70).
+        if self.no_cards() {
+            return Ok("The app has not read its cards yet: a unit starts once it has.".to_string());
+        }
         let Some(connection) = self.0.app.chosen() else { return Ok("No connection is set up.".to_string()) };
         let unit = format!("u{}", self.now());
         let ran = self.run_unit(
