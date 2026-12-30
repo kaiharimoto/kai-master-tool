@@ -176,7 +176,7 @@ fn what_is_decided_in_the_review_is_not_asked() {
     let mut room = room();
     writes(&room, "s", &[WORDS]);
     asked(&mut room);
-    room.runs.crews().reviews().keep("s", 1, "").expect("kept");
+    Engine::keep(&*room.runs, "s", 1).expect("kept");
     room.until("not asked", |room| trays(room).open().is_empty().then_some(()));
     assert!(trays(&room).all().all(|q| q.state() == State::Dropped));
 }
