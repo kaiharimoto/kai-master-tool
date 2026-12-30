@@ -76,7 +76,7 @@ const LEFT_HERE: [(&str, &str); 7] = [
 ];
 
 /// A request without what only this app says in it.
-fn as_kotlin_asks(told: &mut serde_json::Map<String, Value>, left_out: &mut BTreeSet<String>) {
+fn without_the_tray(told: &mut serde_json::Map<String, Value>, left_out: &mut BTreeSet<String>) {
     for message in told["messages"].as_array_mut().into_iter().flatten().filter(|m| m["role"] == "system") {
         let Some(said) = message["content"].as_str() else { continue };
         let (said, here) = only_here::as_kotlin_says(said);
@@ -196,7 +196,7 @@ impl Scene {
             let last = messages.iter().rposition(|m| m["role"] == "assistant").expect("a round");
             told.insert("messages".into(), json!(&messages[last..]));
         }
-        as_kotlin_asks(&mut told, &mut self.left_out.lock().unwrap());
+        without_the_tray(&mut told, &mut self.left_out.lock().unwrap());
         let told = self.plain(&Value::Object(told));
         let mine = {
             let mut asked = self.asked.lock().unwrap();

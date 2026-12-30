@@ -278,3 +278,36 @@ fn a_record_rests_on_what_was_worked_out_and_on_nothing_beside_it() {
     let ledger = read(&room, &path);
     assert!(ledger.contains("hand_odds") && !ledger.contains("goldfish") && !ledger.contains("99%"), "{ledger}");
 }
+
+/// Nothing is left to ask of what went in whole: no question is held of it, not even one that is dropped at once.
+#[test]
+fn what_went_in_whole_leaves_no_question_at_all() {
+    let mut room = room();
+    writes(&room, "s", &[OWN, QUOTE]);
+    room.until("in", |room| review(room).iter().any(proven_alone::proved).then_some(()));
+    room.ticks(20);
+    assert!(review(&room).iter().all(|w| w.state == KEPT), "{:?}", review(&room));
+    assert_eq!(read(&room, &tray_file()), "");
+}
+
+/// A write's question as a later version may put it down offers no yes and no here, where neither could be carried out.
+#[test]
+fn a_question_this_version_cannot_read_offers_no_answer() {
+    let mut room = room();
+    writes(&room, "s", &[WORDS]);
+    let q = asked(&mut room);
+    let data = &q.does.as_ref().expect("a change").data;
+    let said = |text: &str| neue_core::json::to_text(&neue_core::json::Element::string(text.to_string()));
+    let file = read(&room, &tray_file());
+    let later = file.replace(&said(data), &said("[2]"));
+    assert_ne!(file, later);
+    let mut again = room.cut();
+    put(&again, &tray_file(), &later);
+    opens(&mut again, 3);
+    again.runs.crews().reviews().outside().mark_here("s");
+    again.ticks(20);
+    let drawn = again.host.lay_out().expect("drawn");
+    let names: Vec<String> = drawn.placed.presses().iter().map(|(p, _)| p.name.clone()).collect();
+    assert!(names.iter().any(|n| n == "ai:box") && !names.iter().any(|n| n == "ai:tray"), "{names:?}");
+    assert_eq!(read(&again, &tray_file()), later);
+}
