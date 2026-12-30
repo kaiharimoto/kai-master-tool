@@ -7,7 +7,7 @@ index 1564f01868..c2ca9851a2 100644
  # third whose program ends at once, which has to be put back. A download is cut off, half a package is handed over, and on Windows a file
  # is held open. The app updates itself by its own road; the GitHub it asks is the walk's own, on the same machine.
 +# On Android the app itself, as the switch builds it, does that on phones and tablets (tools/release/update-on-android.py), and each of the
-+# five mistakes the walk is there to find is made once and has to be found.
++# six mistakes the walk is there to find is made once and has to be found.
  #
  # A push to a `claude/**` branch that touches the walk starts it; any other time it is started by hand. It releases nothing: the installers are made, tried and thrown away with the machine.
  name: Walk an update of the Rust preview
@@ -29,7 +29,7 @@ index 1564f01868..c2ca9851a2 100644
  
  jobs:
    desk:
-@@ -180,3 +186,114 @@ jobs:
+@@ -180,3 +186,115 @@ jobs:
            disable-animations: true
            emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
            script: bash -o pipefail -c 'python3 -u tools/rewrite/update-walk-android.py --old "$RUNNER_TEMP/out/neue-rs-preview-$OLD.apk" --new "$RUNNER_TEMP/out/neue-rs-preview-$NEW.apk" 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"'
@@ -113,6 +113,7 @@ index 1564f01868..c2ca9851a2 100644
 +          - { api: 34, profile: pixel_7, plant: 3 }
 +          - { api: 34, profile: pixel_7, plant: 4 }
 +          - { api: 34, profile: pixel_7, plant: 5 }
++          - { api: 34, profile: pixel_7, plant: 6 }
 +    steps:
 +      - uses: actions/checkout@v4
 +      - uses: actions/download-artifact@v4
