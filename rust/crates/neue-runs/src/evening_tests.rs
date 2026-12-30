@@ -4,7 +4,7 @@
 #![allow(clippy::disallowed_types, clippy::disallowed_methods)] // The server is the test's own, and so is the program it ends.
 
 #[cfg(target_os = "linux")]
-mod plans;
+pub(crate) mod plans;
 mod talking;
 
 use std::collections::{BTreeSet, VecDeque};

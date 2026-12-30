@@ -650,7 +650,7 @@ fn given(host: &mut Host, root: Option<&Arc<DataRoot>>) {
         // Nothing goes to the person's site but by their own click.
         neue_pages::site::reached_by(&mut host.app, Arc::new(ways::ToSite((**root).clone())), secrets.clone());
         // The models of two seats that play each other, their conversations kept in the preview's folder.
-        neue_runs::seats::sit(&mut host.app, (**root).clone(), secrets.clone());
+        neue_runs::seats::sit(&mut host.app, (**root).clone(), secrets.clone(), false);
         // Ai, in the panel and wherever else a page asks it, over the connections that need no program; its keys are shut away
         // as the others are.
         let awake: neue_runs::HoldsAwake = |name, words| ways::AWAKE.hold(name, words);

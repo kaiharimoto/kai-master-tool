@@ -69,6 +69,7 @@ pub(crate) mod room;
 mod saves;
 mod scene;
 pub mod search_seat;
+pub mod seat_calls;
 mod seat_dialog;
 pub(crate) mod setup;
 mod shortcut_window;

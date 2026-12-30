@@ -280,4 +280,19 @@ Brief: `docs/harness/briefs/hunt-duel.md`. Numbers B200 to B299; the next free o
 - **Left out.** A laptop on its battery is not told from one on the mains, and a game that asks the graphics chip for more than
   the processor is not seen.
 - **Still to do.** Laying it on the referee's patches, which change how both play and so nothing here: a run is
-  declared under the search's name and the app's version, and another version of either begins it anew. And the second half: a seat of Ai against Ai on a plan's command-line app.
+  declared under the search's name and the app's version, and another version of either begins it anew.
+
+### The second half: a plan's command-line app at a seat of Ai against Ai
+
+- **How.** Each such seat has a tool server of its own for as long as the match lasts, as a course's step has one, with the seat's tools and no
+  other. A call comes in on the server's thread and is answered on the match's, which alone holds the table
+  (`neue-pages/src/pages/duel/seat_calls.rs`, `neue-runs/src/seats.rs`). So what a seat reads is what the table shows that seat, whoever
+  asks. Outside its own cue nothing it asks is run.
+- **Bounded** as any seat is: the cue's time, after which the program is ended; the match's rounds as `--max-turns`; and four calls a round
+  at most. Its conversation is its own (`--resume`), and a new page begins another.
+- **Who may.** Claude Code, whose own tools are turned off (`--tools=`). Not Codex, which has a shell (`BlindWork`), in words of its own: the duel
+  is kept on this computer, the other hand in it. Not on a phone, and not in the Lounge, where what a guest types would reach a program here.
+- **Core's part** is small: `ModelBackend::turn_with` hands a run's tools to a backend whose loop is its own, and is `turn` for every other;
+  `AgentPlayer` keeps the program's conversation. No lane moved. Kotlin plays no such seat, and its words for why are gone here.
+- **Left out.** What a program had spent when its cue was cut is not known, so it is not counted. Neither real app was ever run: the tests' program
+  is made up and speaks Claude Code's lines.

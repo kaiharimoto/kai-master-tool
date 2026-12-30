@@ -40,6 +40,7 @@ use neue_core::prep::prep_plan;
 use neue_core::search::card_index::CardIndex;
 use neue_core::stored::generated::AiConnection;
 
+use crate::ai::context::runs_as_cli;
 use crate::pages::duel::ai_name;
 use crate::pages::duel::duels::Duels;
 use crate::pages::duel::matches::{
@@ -267,7 +268,8 @@ impl<'a> Players<'a> {
     /// `unavailable()`, but for what the day has spent: why Ai cannot play now.
     pub(crate) fn why_not(&self) -> Option<String> {
         let Some(c) = self.connection() else { return Some("kai has no Ai connection set up".into()) };
-        if unusable(c).is_some() {
+        // One that goes round by itself plays no seat of a room's: what a guest types would reach a program on this computer.
+        if unusable(c).is_some() || runs_as_cli(c) {
             let why = "kai's Ai runs on a plan's command-line app; the Lounge's tables need an API connection";
             return Some(why.into());
         }
@@ -361,7 +363,7 @@ impl<'a> Players<'a> {
     ) -> Result<Ready, String> {
         let c = self.connection().ok_or("No Ai connection")?;
         let reach = self.reach()?;
-        let model = reach.model(self.app, c)?;
+        let model = reach.model(self.app, c, &ask.specs)?;
         let provider = providers::by_id(Some(&c.provider));
         let usual = &self.app.settings().ai.effort;
         let usual = match provider {
