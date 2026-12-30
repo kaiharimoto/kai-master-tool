@@ -2,11 +2,15 @@
 //! goal book, changed on the window's thread alone. What cannot be read is never taken for nothing: no goal is judged by it, and no book
 //! is written over it.
 
+use std::collections::BTreeMap;
+
+use neue_core::ai::brain::brain_items::BrainItem;
 use neue_core::ai::brain::sleep::sleep::BrainView;
-use neue_core::ai::goal::manager::{self, GoalRun, Look, Turn};
+use neue_core::ai::crew::crew_log;
+use neue_core::ai::goal::manager::{self, Fact, GoalRun, Look, Turn};
 use neue_core::ai::goal::needs;
 use neue_core::ai::goal::record::{self, GoalBook, Piece};
-use neue_core::ai::playbook::playbook::Play;
+use neue_core::ai::playbook::playbook::{Play, Playbook};
 use neue_core::ai::report::book::guide_book;
 use neue_core::ai::swarm::rate::parts;
 use neue_core::ai::swarm::{progress_chapter, regional_view};
@@ -15,7 +19,7 @@ use neue_core::model::card::Card;
 use crate::ai::crews::Wishes;
 use crate::brain_work;
 use crate::shell::App;
-use crate::tools::{files, is_gone, learn, stored};
+use crate::tools::{brain, files, is_gone, learn, stored};
 use crate::webs;
 
 /// A deck's goal book; an empty one where none was kept yet.
@@ -42,27 +46,37 @@ pub(crate) fn keep(app: &App, book: &GoalBook) -> Result<(), String> {
     files::write(app, &record::path(&book.deck_id), &text)
 }
 
-/// What `deck` stands at: all that is proven of it, what it needs, and its version. None where a store of it cannot be read, or the window
-/// closed.
+/// What `deck` stands at: all that is proven of it, what it needs, its version, and the goals asked for here. None where a store of it cannot
+/// be read, or the window closed.
 #[must_use]
 pub fn look(window: &Wishes, deck: &str) -> Option<Look> {
     let brain = brain_work::read(window, deck)?;
-    let web = brain_work::web(window, deck);
     let of = deck.to_string();
-    let (mut facts, print) = window.does(move |app| written(app, &of))??;
-    let view = BrainView::new(brain.book);
-    let states = (brain.items)(&view);
-    let entry = |p: &Play| {
-        let id = format!("p:{}", p.id);
-        needs::entry(p, states.iter().find(|item| item.id == id)?.state)
-    };
-    facts.extend(view.book.entries.iter().filter_map(entry));
-    let offers = needs::offers(&parts::derive(&parts::Inputs { web, ..parts::Inputs::new(deck) }));
-    Some(Look { facts, offers, print })
+    let rest = window.does(move |app| written(app, &of))??;
+    let book = brain.book.clone();
+    let items = (brain.items)(&BrainView::new(brain.book));
+    Some(whole(rest, &book, &items))
 }
 
-/// The guide's chapters and the siding plans of `deck`, and its print.
-fn written(app: &App, deck: &str) -> Option<(Vec<manager::Fact>, String)> {
+/// [`look`] on the window's own thread, for a tool's answer.
+pub(crate) fn look_here(app: &mut App, deck: &str) -> Option<Look> {
+    let brain = brain::read(app, deck)?;
+    let items = brain.items(app);
+    Some(whole(written(app, deck)?, &brain.book, &items))
+}
+
+/// All but the playbook's, and with it what its `items` say stands.
+fn whole(rest: Look, book: &Playbook, items: &[BrainItem]) -> Look {
+    let entry = |p: &Play| {
+        let id = format!("p:{}", p.id);
+        needs::entry(p, items.iter().find(|item| item.id == id)?.state)
+    };
+    let facts = rest.facts.into_iter().chain(book.entries.iter().filter_map(entry)).collect();
+    Look { facts, ..rest }
+}
+
+/// The guide's chapters and the siding plans of `deck`, what it needs, its print, and the goals asked for on this device.
+fn written(app: &mut App, deck: &str) -> Option<Look> {
     let kept = stored(app, deck).ok()??;
     let text = files::known(app, &guide_book::path(deck)).ok()?;
     let guide = match &text {
@@ -71,11 +85,21 @@ fn written(app: &App, deck: &str) -> Option<(Vec<manager::Fact>, String)> {
     };
     let own = [regional_view::ID, progress_chapter::ID];
     let chapters = guide.iter().filter(|ch| !own.contains(&ch.id.as_str()) && !ch.sections.is_empty());
-    let mut facts: Vec<manager::Fact> = chapters.map(|ch| needs::chapter(&ch.id, &ch.title)).collect();
+    let mut facts: Vec<Fact> = chapters.map(|ch| needs::chapter(&ch.id, &ch.title)).collect();
+    let web = brain_work::web_of(app, deck);
     let (cards, list) = (&app.builder.cards, webs::deck_of(app, &kept));
     let is_extra = |id| cards.by_id(id).map(Card::is_extra_deck);
     facts.extend(webs::siding_of(app, &kept).matchups.iter().filter_map(|m| needs::siding(list, m, is_extra)));
-    Some((facts, learn::deck_print(app, deck)))
+    let offers = needs::offers(&parts::derive(&parts::Inputs { web, ..parts::Inputs::new(deck) }));
+    Some(Look { facts, offers, print: learn::deck_print(app, deck), asked: asked(app, deck) })
+}
+
+/// The goals of `deck` that were asked for on this device, each in the words of then: a swarm's own folder says so, which no sync brings.
+fn asked(app: &App, deck: &str) -> BTreeMap<String, String> {
+    let Some(root) = &app.folder else { return BTreeMap::new() };
+    let runs = root.list(&format!("{}/{}", files::FOLDER, crew_log::FOLDER)).unwrap_or_default();
+    let runs = runs.iter().filter_map(|run| manager::read(&files::read(app, &manager::path(run))?));
+    runs.filter(|run| run.deck == deck && !run.first.is_empty()).map(|run| (run.first, run.asked)).collect()
 }
 
 /// A run on `deck` begun with what `by` asked for as its goal `id`; none where its goals or what is proven of it cannot be read, and the run

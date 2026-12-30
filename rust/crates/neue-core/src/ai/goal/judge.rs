@@ -10,14 +10,17 @@
 //! An empty list is never "done": a run ends when its time is up, or once [`next`] says that nothing is left and that is
 //! written down.
 
+use std::collections::BTreeMap;
+
 use super::record::{
-    self, APP, CHAPTER, DONE, DROPPED, ENTRY, Found, Goal, GoalBook, LINE, NothingLeft, OPEN, PLAN, Piece, Wanted,
-    Weight,
+    self, AI, APP, CHAPTER, DONE, DROPPED, ENTRY, Found, Goal, GoalBook, LINE, MET, NothingLeft, OPEN, PLAN, Piece,
+    Wanted, Weight,
 };
 use crate::ai::playbook::playbook::Play;
 use crate::ai::swarm::rate::parts;
 use crate::ai::swarm::rests;
 use crate::kotlin;
+use crate::kotlinx_class;
 
 /// So many pieces of work in a row that moved nothing drop a goal.
 pub const UNMOVED: usize = 2;
@@ -36,22 +39,30 @@ pub const ORDER: &[&[&str]] = &[
     &[BUILDING],
 ];
 
-/// Something proven of a deck, as the app's stores say it now.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Fact {
-    /// Its own name, the same for as long as it stands: `line:<entry>`, `chapter:<id>`.
-    pub key: String,
-    /// One of [`record::PROOFS`].
-    pub kind: String,
-    /// The part it is about.
-    pub of: String,
-    /// What it says, for a person to read.
-    pub says: String,
-    /// The playbook's entry, where it is one: what tells a repetition in other words.
-    pub play: Option<Play>,
+kotlinx_class! {
+    /// Something proven of a deck, as the app's stores say it now.
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct Fact {
+        /// What names it in the app: an entry's id, a chapter's, a plan's.
+        "key" => pub key: String,
+        /// One of [`record::PROOFS`].
+        "kind" => pub kind: String,
+        /// The part it is about.
+        "of" => pub of: String = String::new(),
+        /// What it says, for a person to read.
+        "says" => pub says: String = String::new(),
+        /// What of the playbook's entry, where it is one, tells a repetition in other words ([`Fact::entry`]).
+        "play" => pub play: Option<Play> = None,
+    }
 }
 
 impl Fact {
+    /// What [`rests::repeats`] goes by of `play`, and nothing else of it: it is kept with the goals.
+    #[must_use]
+    pub(super) fn entry(play: &Play) -> Play {
+        Play { against_id: play.against_id.clone(), cards: play.all_cards(), ..Play::new("", play.kind, &play.title) }
+    }
+
     /// Whether it says what `other` says.
     #[must_use]
     pub fn repeats(&self, other: &Self) -> bool {
@@ -69,6 +80,11 @@ impl Fact {
     }
 }
 
+/// What was found, as the fact it was.
+fn was(key: &str, f: &Found) -> Fact {
+    Fact { key: key.to_string(), kind: f.kind.clone(), of: f.of.clone(), says: f.says.clone(), play: f.play.clone() }
+}
+
 /// Whether what is proven is what is wanted. A kind of part asked for alone, "lines", takes any of its own, "lines:a"; and a line the
 /// engine followed is a proven entry too.
 fn fits(want: &Wanted, kind: &str, of: &str) -> bool {
@@ -76,10 +92,11 @@ fn fits(want: &Wanted, kind: &str, of: &str) -> bool {
     (want.kind == kind || (want.kind == ENTRY && kind == LINE)) && (want.of.is_empty() || its())
 }
 
-/// How many of what `want` asks for `goal` has, and no more than it asks for.
+/// How many of what `want` asks for `goal` has, and no more than it asks for. By a measure of Ai's own only what was found after it was said.
 #[must_use]
 pub fn has(goal: &Goal, want: &Wanted) -> i32 {
-    let its = goal.found.values().filter(|f| f.gone.is_none() && fits(want, &f.kind, &f.of)).count();
+    let since = |f: &Found| !by_its_own_measure(goal) || f.at > goal.measured.at;
+    let its = goal.found.values().filter(|f| f.gone.is_none() && since(f) && fits(want, &f.kind, &f.of)).count();
     i32::try_from(its).unwrap_or(i32::MAX).min(want.count)
 }
 
@@ -96,51 +113,62 @@ pub fn proven(goal: &Goal) -> bool {
     !goal.proves.is_empty() && goal.proves.iter().all(|w| has(goal, w) >= w.count)
 }
 
-/// What stands no more marked so, and what stands again unmarked. What had fallen before the goal was taken up again is let go: proven
-/// anew it is new work.
+/// What stands no more marked so, and what stands again unmarked: under another name too, where it was taken out and written again. What had
+/// fallen before the goal was taken up again is let go: proven anew it is new work.
 fn standing(goal: &mut Goal, facts: &[Fact], now: i64) {
     let again = goal.again_at;
     goal.found.retain(|_, f| f.gone.is_none_or(|at| at > again));
-    for (key, f) in &mut goal.found {
-        let there = facts.iter().any(|fact| fact.key == *key);
-        f.gone = if there { None } else { f.gone.or(Some(now)) };
+    for (key, mut f) in std::mem::take(&mut goal.found) {
+        let there = facts.iter().find(|fact| fact.key == key);
+        let there = there.or_else(|| facts.iter().find(|fact| fact.repeats(&was(&key, &f))));
+        f.gone = if there.is_some() { None } else { f.gone.or(Some(now)) };
+        goal.found.entry(there.map_or(key, |fact| fact.key.clone())).or_insert(f);
     }
 }
 
 fn found(fact: &Fact, now: i64, before: bool) -> Found {
-    Found { kind: fact.kind.clone(), of: fact.of.clone(), says: fact.says.clone(), at: now, before, gone: None }
+    let (kind, of, says) = (fact.kind.clone(), fact.of.clone(), fact.says.clone());
+    Found { kind, of, says, at: now, before, gone: None, play: fact.play.clone() }
 }
 
-/// `goal` as its work begins, over all that is proven by then: what stands already counts towards it, and is nobody's work.
+/// Whether the goal is somebody's own and Ai alone said what would prove it.
+fn by_its_own_measure(goal: &Goal) -> bool {
+    goal.by != APP && goal.measure_by == AI
+}
+
+/// `goal` as its work begins, over all that is proven by then: what stands already counts towards it, and is nobody's work. Not where Ai
+/// said what proves it: that would be a measure written to what was there.
 #[must_use]
 pub fn begun(goal: &Goal, facts: &[Fact], now: i64) -> Goal {
     let mut out = goal.clone();
     standing(&mut out, facts, now);
-    for fact in facts.iter().filter(|f| goal.proves.iter().any(|w| fits(w, &f.kind, &f.of))) {
-        out.found.entry(fact.key.clone()).or_insert_with(|| found(fact, now, true));
+    if !by_its_own_measure(goal) {
+        for fact in facts.iter().filter(|f| goal.proves.iter().any(|w| fits(w, &f.kind, &f.of))) {
+            out.found.entry(fact.key.clone()).or_insert_with(|| found(fact, now, true));
+        }
     }
     out
 }
 
-/// `goal` after the piece of work `id`: `before` and `after` are what was proven as it began and as it ended. The piece's own `found` is
-/// written here, whatever it says; what is in no way new, or more than the goal asks for, is none of it.
+/// `goal` after the piece of work `id`: `before` is all that was ever proven until it began, what is gone since too, and `after` what is as it
+/// ended. The piece's own `found` is written here, whatever it says; what is in no way new, or more than the goal asks for, is none of it.
 #[must_use]
 pub fn worked(goal: &Goal, id: &str, piece: &Piece, (before, after): (&[Fact], &[Fact])) -> Goal {
     let mut out = goal.clone();
-    standing(&mut out, after, piece.at);
+    let at = goal.clock(piece.at);
+    standing(&mut out, after, at);
+    let had: Vec<Fact> = out.found.iter().map(|(key, f)| was(key, f)).collect();
     let mut new: Vec<&Fact> = Vec::new();
     for fact in after {
-        let known = out.found.contains_key(&fact.key)
-            || before.iter().any(|f| f.repeats(fact))
-            || new.iter().any(|f| f.repeats(fact));
+        let known = before.iter().chain(&had).chain(new.iter().copied()).any(|f| f.repeats(fact));
         let short = |w: &Wanted| fits(w, &fact.kind, &fact.of) && has(&out, w) < w.count;
         if !known && out.proves.iter().any(short) {
-            out.found.insert(fact.key.clone(), found(fact, piece.at, false));
+            out.found.insert(fact.key.clone(), found(fact, at, false));
             new.push(fact);
         }
     }
     let found = new.iter().map(|f| f.key.clone()).collect();
-    out.tried.insert(id.to_string(), Piece { found, ..piece.clone() });
+    out.tried.insert(id.to_string(), Piece { at, found, ..piece.clone() });
     out
 }
 
@@ -183,6 +211,8 @@ pub fn worth(weight: Option<&Weight>) -> f64 {
 pub enum Step {
     /// All that proves it is there.
     Done,
+    /// All that Ai said would prove it is there: whether it is reached is for whoever set the goal to say.
+    Met,
     /// Nothing says what would prove it: that is asked first, for else it could never be done.
     Ask,
     /// It moves, or was not worked on yet.
@@ -197,7 +227,7 @@ pub enum Step {
 #[must_use]
 pub fn step(goal: &Goal) -> Step {
     if proven(goal) {
-        return Step::Done;
+        return if by_its_own_measure(goal) { Step::Met } else { Step::Done };
     }
     let (tried, unmoved) = (since(goal).len(), unmoved(goal));
     if rare(goal) && tried > 0 {
@@ -234,6 +264,13 @@ pub fn settled(goal: &Goal, step: &Step, print: &str, now: i64) -> Goal {
             let why = format!("All that proves it is there: {of} of {of}.");
             record::ended(goal, DONE, APP, why, print, now)
         }
+        Step::Met => {
+            let (_, of) = progress(goal);
+            let why = format!(
+                "What Ai said would prove it is there: {of} of {of}. Whether it is reached is the person's to say."
+            );
+            record::ended(goal, MET, APP, why, print, now)
+        }
         Step::Drop(why) => record::ended(goal, DROPPED, APP, why.clone(), print, now),
         Step::Ask | Step::GoOn | Step::Deeper => goal.clone(),
     }
@@ -246,11 +283,12 @@ pub fn looked_at(book: &GoalBook, facts: &[Fact], print: &str, now: i64) -> Goal
     let mut out = book.clone();
     for goal in out.goals.values_mut() {
         standing(goal, facts, now);
-        let Some(end) = goal.ended.clone().filter(|_| goal.state != OPEN) else { continue };
+        // What somebody ended by hand stands until they take it up.
+        let Some(end) = goal.ended.clone().filter(|end| goal.state != OPEN && end.by == APP) else { continue };
         let another = !print.is_empty() && !end.print.is_empty() && end.print != print;
-        let fell = goal.state == DONE && !proven(goal);
-        if fell || (goal.state == DROPPED && end.by == APP && another) {
-            *goal = record::again(goal, now);
+        let fell = (goal.state == DONE || goal.state == MET) && !proven(goal);
+        if fell || (goal.state == DROPPED && another) {
+            *goal = record::reopened(goal, APP, now);
         }
     }
     out
@@ -295,11 +333,22 @@ pub enum Next {
     Over(String),
 }
 
+/// A part without the round it is in.
+fn first_round(part: &str) -> &str {
+    part.rsplit_once('/').filter(|(_, n)| n.parse::<usize>().is_ok()).map_or(part, |(part, _)| part)
+}
+
 /// The next goal: the person's own first, the oldest of them; then what is open; then what the deck needs and nobody has worked on,
 /// in the order of [`ORDER`].
+///
+/// **A goal that only came from another device sets nothing going here.** One in somebody's words is worked on where it was asked for on
+/// this one, in the words of then (`asked`, by the goals' ids); one of the app's where this app finds that the deck needs it.
 #[must_use]
-pub fn next(book: &GoalBook, offered: &[Offered]) -> Next {
-    let mut open: Vec<(&String, &Goal)> = book.goals.iter().filter(|(_, g)| g.state == OPEN).collect();
+pub fn next(book: &GoalBook, offered: &[Offered], asked: &BTreeMap<String, String>) -> Next {
+    let ours = |id: &String, g: &Goal| {
+        if g.by == APP { offered.iter().any(|o| o.part == first_round(id)) } else { asked.get(id) == Some(&g.words) }
+    };
+    let mut open: Vec<(&String, &Goal)> = book.goals.iter().filter(|(id, g)| g.state == OPEN && ours(id, g)).collect();
     open.sort_by(|(_, a), (_, b)| {
         let own = |g: &Goal| g.by == APP;
         let by_worth = || worth(b.weight.as_ref()).total_cmp(&worth(a.weight.as_ref()));
@@ -320,8 +369,10 @@ pub fn next(book: &GoalBook, offered: &[Offered]) -> Next {
         (None, None) if offered.is_empty() => Next::Ask,
         (None, None) => {
             let of = |state: &str| book.goals.values().filter(|g| g.state == state).count();
+            let met = Some(of(MET)).filter(|n| *n > 0);
+            let met = met.map(|n| format!("{n} for the person to call done, ")).unwrap_or_default();
             Next::Over(format!(
-                "Nothing worthwhile is left on this version of the deck: {} done, {} dropped.",
+                "Nothing worthwhile is left on this version of the deck: {} done, {met}{} dropped.",
                 of(DONE),
                 of(DROPPED)
             ))
@@ -332,16 +383,28 @@ pub fn next(book: &GoalBook, offered: &[Offered]) -> Next {
 /// `offered` written into the book as a goal of the app's, over what is proven already.
 #[must_use]
 pub fn taken(book: &GoalBook, offered: &Offered, facts: &[Fact], now: i64) -> GoalBook {
+    let goal = record::goal(APP, &offered.words, &offered.why, &offered.part, now);
     let goal = Goal {
         proves: offered.proves.clone(),
+        measure_by: APP.to_string(),
+        measured: goal.said,
         weight: offered.weight.clone(),
-        ..record::goal(APP, &offered.words, &offered.why, &offered.part, now)
+        ..goal
     };
     let mut out = book.clone();
     out.goals.insert(offered.part.clone(), begun(&goal, facts, now));
     out
 }
 
+/// The words of the app's goal `id`, as `offered` says them now.
+#[must_use]
+pub(super) fn said_of(id: &str, offered: &[Offered]) -> Option<String> {
+    let of = offered.iter().find(|o| o.part == first_round(id))?;
+    Some(if of.part == id { of.words.clone() } else { format!("{}{DEEPER}", of.words) })
+}
+
+/// What is said of a part that is gone into again.
+const DEEPER: &str = " Go deeper than what stands.";
 /// The most times a part is gone into.
 const ROUNDS: usize = 99;
 /// So many more are asked for of a part each time it is gone into again.
@@ -365,7 +428,7 @@ pub fn deeper(book: &GoalBook, offered: &[Offered], facts: &[Fact]) -> Option<Of
         };
         let proves: Vec<Wanted> = o.proves.iter().filter_map(more).collect();
         let fine = !proves.is_empty() && proves.iter().all(|w| w.count <= record::COUNT_MAX);
-        let words = format!("{} Go deeper than what stands.", o.words);
+        let words = format!("{}{DEEPER}", o.words);
         fine.then(|| (round, Offered { part: name(round), words, proves, ..o.clone() }))
     };
     let mut all: Vec<(usize, Offered)> = offered.iter().filter_map(one).collect();
@@ -391,7 +454,7 @@ pub fn proves(part: &str) -> Vec<Wanted> {
     match kind {
         parts::LINES => vec![want(LINE, 1)],
         parts::SIDING => vec![want(PLAN, 1)],
-        parts::GUIDE => vec![want(CHAPTER, 1)],
+        parts::GUIDE => vec![Wanted { of: parts::GUIDE.to_string(), ..want(CHAPTER, 1) }],
         parts::PLAN | parts::DECISIONS | parts::MATCHUP => vec![want(ENTRY, 3)],
         _ => vec![want(ENTRY, 1)],
     }

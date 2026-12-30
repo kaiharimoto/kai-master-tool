@@ -848,8 +848,10 @@ impl AiState {
         self.passed.push(Passed::Asked { thanks: own_words && is_thanks(&words) });
         let renamed = self.renamed.take();
         let mut given = Vec::new();
-        self.stood = Some((session.id.clone(), told::stood(app, &session)));
-        let context = told::message(app, &mut session, &connection, &words, renamed.as_deref(), &mut given);
+        let on = app.with(|host: &mut Host, app| host.deck_kept_to(app, &session.id, false));
+        self.stood = Some((session.id.clone(), told::stood(app, &session, on.as_ref())));
+        let of = (renamed.as_deref(), on.as_ref());
+        let context = told::message(app, &mut session, &connection, &words, of, &mut given);
         self.given.extend(given.into_iter().map(|reach| (session.id.clone(), reach)));
         // Claude's are led by Claude's lead, so that the model sees who spoke; any other's come led by whoever says them.
         let words = if by == operator_words::BY { operator_words::led(&words) } else { words };

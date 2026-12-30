@@ -3,6 +3,7 @@
 
 use neue_core::ai::goal::judge;
 use neue_core::ai::goal::manager::{self, GoalRun};
+use neue_core::ai::goal::needs;
 use neue_core::ai::goal::record::{self, Goal, GoalBook, Suggested, Wanted};
 use neue_core::ai::goal_tools::{GOAL, PROOFS, SUGGEST};
 use neue_core::ai::tool_spec;
@@ -25,11 +26,13 @@ impl Group for Goals {
     }
 }
 
-fn answered(desk: &Desk<'_>, i: &Object) -> Result<Answer, String> {
+fn answered(desk: &mut Desk<'_>, i: &Object) -> Result<Answer, String> {
     const NONE: &str = "This conversation works on no deck's goals.";
     // An agent's work is judged with its swarm's: its orchestrator alone speaks of the goal.
     let session = desk.talk.session.as_ref().filter(|_| desk.caller.agent.is_none()).ok_or(NONE)?;
-    let run = files::known(desk.app, &manager::path(&session.id))?.and_then(|text| manager::read(&text)).ok_or(NONE)?;
+    let path = manager::path(&session.id);
+    let run =
+        files::known(desk.app, &path)?.and_then(|text| manager::read(&text)).filter(|run| run.works).ok_or(NONE)?;
     if tool_spec::string(i, "deck_id") != Some(&run.deck) {
         return Err(format!("This run works on the goals of the deck {} alone.", one_line::quoted(&run.deck, SHOWN)));
     }
@@ -49,9 +52,20 @@ fn answered(desk: &Desk<'_>, i: &Object) -> Result<Answer, String> {
     if says == (Suggested { outside: says.outside, ..Suggested::default() }) {
         return Err("Say why it matters, what would prove it done, or what comes next.".to_string());
     }
-    let goal = record::suggest(goal, &says, now())?;
-    let told = judge::brief(&goal);
-    book.goals.insert(run.goal.clone(), goal);
+    // What proves it is said of parts the app knows, and of nothing that is proven by then.
+    let look = goals::look_here(desk.app, &run.deck).filter(|_| says.proves.is_some());
+    if says.proves.is_some() && look.is_none() {
+        return Err("What is proven of the deck cannot be read just now, so nothing was kept. Try again in a moment."
+            .to_string());
+    }
+    let parts = look.as_ref().map(|look| needs::parts_of(&look.offers)).unwrap_or_default();
+    let next = record::suggest(goal, &says, &parts, now())?;
+    if let Some(look) = look.filter(|_| next.measured != goal.measured) {
+        // First: a measure that is not kept leaves a run that counts less, and never one that counts what was there.
+        files::write(desk.app, &path, &manager::write(&run.from_here(&look.facts)))?;
+    }
+    let told = judge::brief(&next);
+    book.goals.insert(run.goal.clone(), next);
     goals::keep(desk.app, &book)?;
     Ok(Answer::ok(format!("Kept.\n{told}"), "Said more of the goal"))
 }

@@ -238,6 +238,9 @@ pub struct Caller {
     pub of: Option<String>,
     /// A run of the harness lab, whose study says which deck it is about: a handful of reads, and nothing else.
     pub lab: bool,
+    /// The deck its swarm is about, by its id and its name, where that is not simply the one open: the policy's to say, whatever it was made
+    /// with ([`Host::judge`]).
+    pub about: Option<(String, String)>,
     /// How the policy let the call through: its alone to say, whatever it was made with.
     pub within: Within,
 }
@@ -561,7 +564,8 @@ impl Calls {
         let (session, connection) = (session.clone(), connection.clone());
         let does = move |host: &mut Host, app: &mut App| {
             let mut given = Vec::new();
-            let said = told::standing(app, &session, Some(&connection), &mut given);
+            let about = host.deck_kept_to(app, &session.id, false);
+            let said = told::standing(app, &session, (Some(&connection), about.as_ref()), &mut given);
             // What cannot be weighed is not given: what is written after it would pass for untainted.
             host.weigh(&session.id, given).map_or_else(|_| String::new(), |()| said)
         };
