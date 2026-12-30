@@ -1,5 +1,10 @@
 # improve/a: the builder of improvement pair A
 
+**30 December: 132, a rule for every mistake.** The branch began again from the lead's line at `78dc1dadc1`. What is built and decided is in
+[its page](../../improve/a-rule-for-every-mistake.md). The form is ready to read: `neue-core/src/ai/lint/`, held by `tests/lint.rs` (29 tests; 35 mistakes were planted, and
+every one is caught). One lane moves on purpose, `ai-words` (the files deleted with a deck), and is written in the last commit alone: until then it differs.
+Next: the refusal at every door.
+
 **Branch.** This session may push to `improve/a` alone, so each improvement is its own run of commits here, named by its
 page in `docs/improve/`, and not a branch of its own. The lead can cut a branch from any of them.
 

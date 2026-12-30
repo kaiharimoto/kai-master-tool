@@ -442,6 +442,8 @@ pub enum ConflictRule {
     Ledger,
     /// `SCHEDULES`.
     Schedules,
+    /// A deck's rules for what Ai writes, rule by rule. No Kotlin app knows it: there the newer file stands.
+    Rules,
     /// `BRAIN_MARKS`.
     BrainMarks,
     /// `BRAIN_ARCHIVE`.
@@ -486,6 +488,8 @@ pub fn rule(path: &str) -> ConflictRule {
         ConflictRule::Playbook
     } else if within("ai/evidence/", ".json") {
         ConflictRule::Ledger
+    } else if within("ai/rules/", ".json") {
+        ConflictRule::Rules
     } else if ai == Some(schedules::PATH) {
         ConflictRule::Schedules
     } else if ai == Some(feedback::FILE) {

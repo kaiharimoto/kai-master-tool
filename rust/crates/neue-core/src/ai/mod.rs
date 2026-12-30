@@ -59,6 +59,7 @@ pub mod lab;
 pub mod latest_writes;
 pub mod learn_tools;
 pub mod library;
+pub mod lint;
 pub mod mapper_tools;
 pub mod mcp;
 pub mod memory;
