@@ -4,9 +4,8 @@
 //! plan's app through a tool server of its own that serves nothing. The paired reading decides what is said of it.
 
 use std::collections::BTreeMap;
-use std::time::Duration;
 
-use crate::awake::{Limit, of_minutes};
+use crate::awake::Limit;
 use crate::crews::hosted::Stopped;
 use neue_core::ai::agent_loop::{Thrown, ToolRunner};
 use neue_core::ai::blind_work;
@@ -25,8 +24,8 @@ use crate::asking::{Asking, answer};
 /// Each ask's answer by its key, none when it errored, expired or was not reached; and what it used.
 pub type Answers = BTreeMap<String, (Option<String>, Usage)>;
 
-/// How long asks that came to nothing are asked again.
-const AGAIN: Duration = Duration::from_mins(10);
+/// For how many minutes asks that came to nothing are asked again.
+const AGAIN: i32 = 10;
 
 /// No tools: whatever is called.
 #[derive(Clone)]
@@ -76,7 +75,7 @@ impl Sleep {
         let brief = format!("Sleep {}, Deep: the answer probes asked, before and after", record.n);
         let (of, own) = (record.clone(), terms.clone());
         let work = move |sleep: &Self, stop: &Stop| {
-            let limit = Limit::begin(of_minutes(own.minutes.max(1)));
+            let limit = sleep.limit(own.minutes.max(1));
             let answered = sleep.ask_inline(&own, &asks, &limit, of.spent, stop)?;
             sleep.finish(&of, &answered, false, &own, stop)
         };
@@ -189,7 +188,7 @@ impl Sleep {
         let again = if missing.is_empty() {
             Answers::new()
         } else {
-            self.ask_inline(terms, &missing, &Limit::begin(AGAIN), r.spent + first, stop)?
+            self.ask_inline(terms, &missing, &self.limit(AGAIN), r.spent + first, stop)?
         };
         let said = |key: &str| {
             let of = |answers: &Answers| answers.get(key).and_then(|(said, _)| said.clone());
