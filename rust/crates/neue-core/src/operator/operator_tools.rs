@@ -3,7 +3,7 @@
 //!
 //! Parity lane: `operator-tools`.
 
-use super::{decision_log, operator_digest};
+use super::{campaign_seat, decision_log, operator_digest};
 use crate::ai::lab::lab_desk;
 use crate::ai::tool_spec::{ToolGroup, ToolSpec, schema};
 use crate::json::{Element, Object};
@@ -60,6 +60,8 @@ pub const UPDATE: &str = "desk_update";
 pub const RESTART: &str = "desk_restart";
 /// `AI_SAY`.
 pub const AI_SAY: &str = "desk_ai_say";
+/// `desk_campaign`: Heavy Swarm's campaigns, worked for the person.
+pub const CAMPAIGN: &str = "desk_campaign";
 /// `LAB`: the harness lab.
 pub const LAB: &str = lab_desk::NAME;
 /// `CONTRACT`: rises when a tool's shape changes. Tools are added, never renamed.
@@ -394,6 +396,22 @@ fn crew() -> ToolSpec {
     )
 }
 
+fn campaign() -> ToolSpec {
+    operating(
+        CAMPAIGN,
+        "Heavy Swarm's campaigns, worked for kai: the standing studies of a deck that go on day and night. op start: one on `deck` (a saved deck's id; omit for the one open in the builder), under an optional `name`; a deck has one. pause: one held as it is, what is under way ending first. go_on: one you paused, or that paused since no connection could do its work. end: one for good. parts: what it studies, by the ids a mark names. mark: a `part` marked PRIORITY, DEEPER, QUESTION, ENOUGH or LIFT (which takes a mark off), which moves where work goes and never a rating. `why` is kept in its log as your words. Refused: anything but pause, end and parts while Heavy Swarm is off, since turning it on is kai's; a start where a connection it would ask is Codex; and for 30 days what would take back kai's own word: going on where kai paused, starting where kai ended, ending what kai started or went on with, marking a part kai marked. Your inbox (kind campaign) says when one pauses, rests or ends. Its drafts are decided with desk_crew.",
+        schema(|b| {
+            b.enumeration("op", "What to do.", &["start", "pause", "go_on", "end", "parts", "mark"], true);
+            b.string("campaign", "The campaign's id (desk_runs lists them); every op but start.", false);
+            b.string("deck", "start: a saved deck's id.", false);
+            b.string("name", "start: what kai sees it called; the deck's name otherwise.", false);
+            b.string("part", "mark: the part's id (op parts).", false);
+            b.enumeration("mark", "mark: which.", campaign_seat::MARKS, false);
+            b.string("why", "Why, in a sentence (at most 400 characters).", false);
+        }),
+    )
+}
+
 fn note() -> ToolSpec {
     operating(
         NOTE,
@@ -483,7 +501,8 @@ pub fn all() -> Vec<ToolSpec> {
 /// `operate`: the tools that act as kai, each taking a [`REQUEST_ID`].
 #[must_use]
 pub fn operate() -> Vec<ToolSpec> {
-    let all = [action(), ai_tool(), set_prefs(), crew(), note(), update(), ai_say(), restart(), lab_desk::spec()];
+    let all =
+        [action(), ai_tool(), set_prefs(), crew(), note(), update(), ai_say(), restart(), lab_desk::spec(), campaign()];
     all.into_iter().map(with_request_id).collect()
 }
 

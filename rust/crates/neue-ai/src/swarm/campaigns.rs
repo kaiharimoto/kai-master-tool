@@ -197,7 +197,7 @@ impl Swarms {
     // ---- the person's controls ----
 
     /// `deskId`: what a campaign's desk is checked against at launch.
-    pub(super) fn desk_id(&self) -> String {
+    pub fn desk_id(&self) -> String {
         let desk = &self.0.campaigns.desk;
         if let Some(id) = desk.get() {
             return id.clone();
@@ -219,9 +219,24 @@ impl Swarms {
     /// An order they set has nobody in it. Kotlin starts on the panel's own instead, which they had not chosen.
     pub fn start(
         &self,
+        what: (&str, &str, &str),
+        decides: Option<Vec<RouteStep>>,
+        writes: Option<Vec<RouteStep>>,
+    ) -> Result<Campaign, String> {
+        self.start_as(what, decides, writes, campaign::START_WORDS)
+    }
+
+    /// [`Self::start`], its first line saying `why`: Claude at the person's desk starts one in its own name.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::start`].
+    pub fn start_as(
+        &self,
         (deck, web, name): (&str, &str, &str),
         decides: Option<Vec<RouteStep>>,
         writes: Option<Vec<RouteStep>>,
+        why: &str,
     ) -> Result<Campaign, String> {
         self.found(deck);
         // One at a time: a phone and the desk that start the same one at once make one.
@@ -253,7 +268,7 @@ impl Swarms {
         }
         .sanitised();
         self.save_campaign(&c)?;
-        let said = CampaignEntry { why: campaign::START_WORDS.to_string(), ..self.entry(kinds::MADE) };
+        let said = CampaignEntry { why: why.to_string(), ..self.entry(kinds::MADE) };
         self.append(&c.id, said)?;
         self.run(&c.id)?;
         Ok(c)
@@ -265,7 +280,16 @@ impl Swarms {
     ///
     /// It was not written down, so it goes on: the person is told.
     pub fn pause(&self, id: &str) -> Result<(), String> {
-        self.append(id, self.entry(kinds::PAUSED))?;
+        self.pause_as(id, "")
+    }
+
+    /// [`Self::pause`], saying `why`: nothing is the person's own word.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::pause`].
+    pub fn pause_as(&self, id: &str, why: &str) -> Result<(), String> {
+        self.append(id, CampaignEntry { why: why.to_string(), ..self.entry(kinds::PAUSED) })?;
         self.awake();
         self.judge_hand_waiting();
         Ok(())
@@ -277,6 +301,15 @@ impl Swarms {
     ///
     /// It was not written down: it is as it was.
     pub fn go_on(&self, id: &str) -> Result<(), String> {
+        self.go_on_as(id, "")
+    }
+
+    /// [`Self::go_on`], saying `why`: nothing is the person's own word.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::go_on`].
+    pub fn go_on_as(&self, id: &str, why: &str) -> Result<(), String> {
         let desk = self.desk_id();
         if let Some(c) = self.campaign(id) {
             // Its deck may have been deleted and put back since the app opened: what is studied there is judged again.
@@ -285,7 +318,7 @@ impl Swarms {
                 self.save_campaign(&Campaign { desk, ..c })?;
             }
         }
-        self.append(id, self.entry(kinds::RESUMED))?;
+        self.append(id, CampaignEntry { why: why.to_string(), ..self.entry(kinds::RESUMED) })?;
         self.run(id)?;
         self.awake();
         Ok(())
@@ -298,6 +331,15 @@ impl Swarms {
     /// All of it ended, and that could not be written down: it would be taken up again when the app is next opened.
     pub fn stop(&self, id: &str) -> Result<(), String> {
         self.stops(id, "")
+    }
+
+    /// [`Self::stop`], saying `why`: nothing is the person's own word.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::stop`].
+    pub fn stop_as(&self, id: &str, why: &str) -> Result<(), String> {
+        self.stops(id, why)
     }
 
     fn stops(&self, id: &str, why: &str) -> Result<(), String> {
@@ -440,6 +482,18 @@ impl Swarms {
         let first = self.0.app.chosen();
         let rest = self.connections().into_iter().filter(|c| first.as_ref().is_none_or(|f| f.id != c.id));
         first.iter().cloned().chain(rest).map(|c| RouteStep::new(&c.id, "")).collect()
+    }
+
+    /// The connections `c`'s units and advisors may be asked on: those of its orders, and every one while the person set none,
+    /// for an advisor is taken from any. With no campaign, those of one started now.
+    #[must_use]
+    pub fn may_ask(&self, c: Option<&Campaign>) -> Vec<AiConnection> {
+        let mut all = self.connections();
+        if let Some(c) = c.filter(|c| c.orders_set) {
+            let steps: Vec<RouteStep> = ["worker", "keeper"].iter().flat_map(|role| self.order(c, role)).collect();
+            all.retain(|on| steps.iter().any(|step| step.connection == on.id));
+        }
+        all
     }
 
     // ---- at launch ----

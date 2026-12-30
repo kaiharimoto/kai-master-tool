@@ -17,7 +17,10 @@ use neue_core::ai::crew::crew_log;
 use neue_core::ai::crew::crew_review::{self, CrewWrite};
 use neue_core::ai::crew::run_profile::RunProfile;
 use neue_core::ai::crew::unwatched::Unwatched;
+use neue_core::ai::operator_words;
 use neue_core::ai::proposals::proposals::{self, Proposal, ProposalBook};
+use neue_core::ai::swarm::campaign::{self, Campaign};
+use neue_core::ai::swarm::campaign_log::{self, kinds};
 use neue_core::ai::swarm::keep::keep_journal::{self, DecidedBy, JournalEntry, JournalOutcome};
 use neue_core::ai::tool_tiers;
 use neue_core::ai::withheld;
@@ -41,7 +44,9 @@ use neue_host::{Host, Leaves, builder, seed};
 use neue_kit::fonts::Fonts;
 use neue_kit::layout::Placed;
 use neue_operator::center::{Center, Outside};
-use neue_operator::desk::{Asks, CrewRuns, CrewWrites, Desk, Install, Launch, Measured, Newer, Releases};
+use neue_operator::desk::{
+    Asks, CampaignPart, CampaignRuns, CrewRuns, CrewWrites, Desk, Install, Launch, Measured, Newer, Releases,
+};
 use neue_operator::operate::{self, Operated};
 use neue_operator::server;
 use neue_operator::sight::Shot;
@@ -94,6 +99,7 @@ struct Crew {
     asked: Mutex<Vec<String>>,
     /// What the person does while a draft's decision waits its turn.
     meanwhile: Mutex<Option<Box<dyn FnOnce() + Send>>>,
+    campaigns: Arc<Campaigns>,
 }
 
 impl Crew {
@@ -174,6 +180,61 @@ impl CrewRuns for Crew {
     }
     fn begun_here(&self, conversation: &str) {
         self.did(format!("begun {conversation}"));
+    }
+    fn campaigns(&self) -> Option<Arc<dyn CampaignRuns>> {
+        Some(self.campaigns.clone())
+    }
+}
+
+/// Heavy Swarm's campaigns as the app keeps them: each in its own files, its log a line longer for what is done.
+#[derive(Default)]
+struct Campaigns {
+    root: Mutex<PathBuf>,
+    providers: Mutex<Vec<String>>,
+}
+
+impl Campaigns {
+    fn adds(&self, id: &str, kind: &str, why: &str) -> Result<(), String> {
+        let at = self.root.lock().expect("held").join(format!("ai/swarm/{id}/log.jsonl"));
+        let was = std::fs::read_to_string(&at).unwrap_or_default();
+        let n = campaign_log::next(&campaign_log::read(Some(&was)));
+        let line = campaign_log::line(&campaign_log::entry(n, now(), kind, why)).expect("a line");
+        std::fs::write(at, was + &line).map_err(|why| why.to_string())
+    }
+    fn puts(&self, c: &Campaign, why: &str) {
+        let at = self.root.lock().expect("held").join(format!("ai/swarm/{}", c.id));
+        std::fs::create_dir_all(&at).expect("a folder");
+        std::fs::write(at.join("campaign.json"), campaign::write(c).expect("written")).expect("written");
+        self.adds(&c.id, kinds::MADE, why).expect("written");
+    }
+}
+
+impl CampaignRuns for Campaigns {
+    fn desk(&self) -> String {
+        "desk-a".to_string()
+    }
+    fn parts(&self, _: &Campaign) -> Vec<CampaignPart> {
+        vec![CampaignPart { id: "lines".into(), words: "the deck's lines".into() }]
+    }
+    fn providers(&self, _: Option<&Campaign>) -> Vec<String> {
+        self.providers.lock().expect("held").clone()
+    }
+    fn start(&self, deck: &str, name: &str, why: &str) -> Result<Campaign, String> {
+        let c = Campaign { name: name.into(), desk: self.desk(), ..Campaign::new("c-new", deck) };
+        self.puts(&c, why);
+        Ok(c)
+    }
+    fn pause(&self, campaign: &str, why: &str) -> Result<(), String> {
+        self.adds(campaign, kinds::PAUSED, why)
+    }
+    fn go_on(&self, campaign: &str, why: &str) -> Result<(), String> {
+        self.adds(campaign, kinds::RESUMED, why)
+    }
+    fn end(&self, campaign: &str, why: &str) -> Result<(), String> {
+        self.adds(campaign, kinds::STOPPED, why)
+    }
+    fn mark(&self, campaign: &Campaign, part: &str, mark: &str, why: &str) -> String {
+        format!("{} {part} {mark} {why}", campaign.id)
     }
 }
 
@@ -320,6 +381,15 @@ impl Seat {
             s.ai.active = connections.last().map(|c| c.id.clone());
             s.ai.connections = connections;
         });
+    }
+
+    /// Heavy Swarm turned on or off by the person, and the providers its campaigns would ask.
+    fn campaigns(&mut self, providers: &[&str], on: bool) {
+        self.ai(&["anthropic"]);
+        self.host.app.update_settings(|s| s.ai.heavy_swarm = on);
+        let of = &self.crew.campaigns;
+        *of.root.lock().expect("held") = self.dir.path().join("data");
+        *of.providers.lock().expect("held") = providers.iter().map(ToString::to_string).collect();
     }
 
     /// A word of Ai's to Claude that nobody read.
@@ -1368,6 +1438,81 @@ fn row(n: i32, draft: &str, outcome: &str) -> String {
         now() - DAY
     );
     keep_journal::line(&kotlinx::decode(&text, &Config::DEFAULT).expect("a row")).expect("a line") + "\n"
+}
+
+/// Claude starts, pauses, goes on with, marks and ends a campaign for the person (improvement 130), every line of it led as its own.
+#[test]
+fn desk_campaign_works_a_campaign_in_claudes_own_name() {
+    let mut h = Seat::new();
+    h.campaigns(&["anthropic"], true);
+    let started = h.ok(names::CAMPAIGN, r#"{"op":"start","why":"The field moved."}"#);
+    assert!(started.contains("Started campaign c-new"), "{started}");
+    assert!(h.note().starts_with("Claude started a Heavy Swarm campaign on "), "{}", h.note());
+    let again = h.no(names::CAMPAIGN, r#"{"op":"start"}"#);
+    assert!(again.contains("has a campaign already: c-new, which is running"), "{again}");
+    let on = |op: &str| format!(r#"{{"op":"{op}","campaign":"c-new"}}"#);
+    assert!(h.no(names::CAMPAIGN, &on("go_on")).contains("not paused"));
+    assert!(h.ok(names::CAMPAIGN, &on("parts")).contains("- lines: the deck's lines"));
+    h.ok(names::CAMPAIGN, &on("pause"));
+    assert!(h.no(names::CAMPAIGN, &on("pause")).contains("paused already"));
+    h.ok(names::CAMPAIGN, &on("go_on"));
+    let mark = r#"{"op":"mark","campaign":"c-new","part":"lines","mark":"DEEPER","why":"Thin."}"#;
+    assert_eq!(h.ok(names::CAMPAIGN, mark), format!("c-new lines DEEPER {}", operator_words::led("Thin.")));
+    assert!(h.no(names::CAMPAIGN, &mark.replace("DEEPER", "WRONG")).contains("kai's own word"));
+    h.ok(names::CAMPAIGN, &on("end"));
+    assert!(h.no(names::CAMPAIGN, &on("go_on")).contains("ended for good"));
+    let log = h.read("ai/swarm/c-new/log.jsonl").expect("a log");
+    let whose = campaign_log::read(Some(&log));
+    assert_eq!(whose.len(), 4);
+    assert!(whose.iter().all(|e| operator_words::is_led(&e.why)), "{log}");
+}
+
+/// Turning Heavy Swarm on is the person's; so is what they decided of a campaign, for thirty days, and a connection with a shell is
+/// nobody's to use for them.
+#[test]
+fn desk_campaign_never_turns_it_on_nor_takes_the_persons_word_back() {
+    let mut h = Seat::new();
+    h.campaigns(&["anthropic"], false);
+    let c = Campaign { name: "Lanterns".into(), desk: "desk-a".into(), ..Campaign::new("c-1", DECK) };
+    h.crew.campaigns.puts(&c, campaign::START_WORDS);
+    for op in ["start", "go_on", "mark"] {
+        assert!(h.no(names::CAMPAIGN, &format!(r#"{{"op":"{op}","campaign":"c-1"}}"#)).contains("is kai's"), "{op}");
+    }
+    // What only narrows is open while it is off too.
+    h.ok(names::CAMPAIGN, r#"{"op":"pause","campaign":"c-1"}"#);
+    h.campaigns(&["anthropic"], true);
+    let log = "ai/swarm/c-1/log.jsonl #1";
+    h.law(names::CAMPAIGN, r#"{"op":"end","campaign":"c-1"}"#, log);
+    h.crew.campaigns.adds("c-1", kinds::PAUSED, "").expect("written");
+    h.law(names::CAMPAIGN, r#"{"op":"go_on","campaign":"c-1"}"#, "log.jsonl #3");
+    h.crew.campaigns.adds("c-1", kinds::STOPPED, "").expect("written");
+    h.law(names::CAMPAIGN, &format!(r#"{{"op":"start","deck":"{DECK}"}}"#), "log.jsonl #4");
+    // Its log gone or torn: what they decided is not known.
+    for torn in ["", "not a line"] {
+        h.write("ai/swarm/c-1/log.jsonl", torn);
+        assert!(h.no(names::CAMPAIGN, r#"{"op":"end","campaign":"c-1"}"#).contains("could not be read"));
+    }
+    std::fs::remove_dir_all(h.dir.path().join("data/ai/swarm/c-1")).expect("gone");
+    h.campaigns(&["anthropic", "codex"], true);
+    assert!(h.no(names::CAMPAIGN, r#"{"op":"start"}"#).contains("is Codex"));
+    assert!(h.no(names::CAMPAIGN, r#"{"op":"pause","campaign":"../../secrets"}"#).contains("no campaign's id"));
+}
+
+/// An unread message of Ai's holds what begins, goes on with, marks or ends a campaign; a pause only narrows.
+#[test]
+fn an_unread_message_holds_a_campaigns_start_and_never_its_pause() {
+    let mut h = Seat::new();
+    h.campaigns(&["anthropic"], true);
+    let c = Campaign { desk: "desk-a".into(), ..Campaign::new("c-1", DECK) };
+    h.crew.campaigns.puts(&c, &operator_words::led(""));
+    for (id, op) in (1..).zip(["start", "go_on", "mark", "end"]) {
+        h.ai_says(id, "It is done.");
+        let why = h.no(names::CAMPAIGN, &format!(r#"{{"op":"{op}","campaign":"c-1"}}"#));
+        assert!(why.starts_with("[refused_lock]"), "{op}: {why}");
+    }
+    h.ai_says(9, "It is done.");
+    h.ok(names::CAMPAIGN, r#"{"op":"parts","campaign":"c-1"}"#);
+    h.ok(names::CAMPAIGN, r#"{"op":"pause","campaign":"c-1"}"#);
 }
 
 #[test]

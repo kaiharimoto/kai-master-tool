@@ -1,6 +1,7 @@
 //! The person's review of what the advisor decided: a decision reversed, agreed with or withdrawn, at the desk or by a phone's
 //! signature over what it showed; their marks, the order its units start on, and a class of drafts paused or resumed.
 
+use neue_core::ai::operator_words;
 use neue_core::ai::remote::remote_messages::STEER_MARKS;
 use neue_core::ai::swarm::campaign_log::{CampaignEntry, kinds};
 use neue_core::ai::swarm::keep::draft::{Draft, HELD, KEPT, REFUSED, UNDONE};
@@ -316,7 +317,8 @@ impl Swarms {
             Ok(e) => e,
             Err(why) => return format!("Not marked: it could not be written down. {why}"),
         };
-        if mark == WRONG && !kotlin::is_blank(words) {
+        // Claude's words at the desk are Claude's, and never kept as the person's.
+        if mark == WRONG && !kotlin::is_blank(words) && !operator_words::is_led(words) {
             let draft = steer::correction(words, target, e.n, &self.0.home.local(e.at).day);
             let said = self.0.home.correct(deck, &draft);
             // Said as kept only when the playbook holds them, never from the call alone.
