@@ -31,6 +31,7 @@ another thing's own id.
 
 | Path | What it holds | In Rust |
 | --- | --- | --- |
+| `ai/questions/*.json` | What Ai asked and waits for the person's yes or no on, and their answers | `neue-core/src/ai/questions/tray.rs` |
 | `ai/remote/devices.json, desk.json, mail-*` | Phones paired with this computer | `neue-core/src/ai/remote/remote_devices.rs` |
 | `updates/notes.json` | The notes of the releases read | `neue-core/src/crash/crash_status.rs` |
 

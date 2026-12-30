@@ -71,6 +71,7 @@ pub mod predict;
 pub mod prompt;
 pub mod proposals;
 pub mod providers;
+pub mod questions;
 pub mod queued;
 pub mod remote;
 pub mod report;

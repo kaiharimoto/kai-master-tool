@@ -3774,6 +3774,11 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("sync/synced_prefs.rs", "applied", "apply is it, with this device's own where nothing reads"),
     ("sync/synced_prefs.rs", "applied_format", "apply_format is it, with this device's own where nothing reads"),
     ("sync/synced_deck.rs", "FOLDER", "path and id_of name a deck by it"),
+    (
+        "sync/sync_merges.rs",
+        "questions",
+        "sync_engine::joined joins two trays with it, which neue-core's questions asks",
+    ),
 ];
 
 /// A source text's code as tokens: words and single marks. Comments and what is inside a string or a character
@@ -3985,6 +3990,11 @@ const OWN: &[(&str, &str, &str)] = &[
     ("sha1.rs", "of", "../neue-core/tests/sha1.rs"),
     ("sync/own_place.rs", "own_place", "../neue-core/tests/own_place.rs"),
     ("sync/own_place.rs", "OwnPlace", "../neue-core/tests/own_place.rs"),
+    ("ai/questions/tray.rs", "tray", "../neue-core/tests/questions.rs"),
+    ("ai/questions/tray.rs", "Question", "../neue-core/tests/questions.rs"),
+    ("ai/questions/tray.rs", "Tray", "../neue-core/tests/questions.rs"),
+    ("ai/questions/asking.rs", "asking", "../neue-core/tests/questions.rs"),
+    ("ai/questions/telling.rs", "telling", "../neue-core/tests/questions.rs"),
 ];
 
 /// A public function or constant, and whether it is called on a value (`.name(`) and not by a path.

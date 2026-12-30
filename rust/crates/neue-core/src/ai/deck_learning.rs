@@ -15,6 +15,7 @@ use crate::ai::lint::rule;
 use crate::ai::memory::ai_memory::{self, MemoryKind, safe_id};
 use crate::ai::playbook::playbook;
 use crate::ai::proposals::proposals;
+use crate::ai::questions::tray;
 use crate::ai::report::book::{book_notes, book_suggestions, guide_book};
 use crate::ai::seminar::seminar;
 use crate::kotlin;
@@ -59,6 +60,7 @@ pub fn paths(deck_id: &str, exam_files: &[String]) -> Vec<String> {
         playbook_words(deck_id),
         author_exam::path(deck_id),
         brain_checks::path(deck_id),
+        tray::path(deck_id),
         rule::path(deck_id),
     ];
     out.extend(
@@ -109,7 +111,7 @@ pub fn carried(from: &str, to: &str) -> Vec<(String, String)> {
 }
 
 /// `DeckLearning.FORGOTTEN`: the folders under `<data>/ai/` that Forget everything empties.
-pub const FORGOTTEN: [&str; 18] = [
+pub const FORGOTTEN: [&str; 19] = [
     "decks",
     "guides",
     "reports",
@@ -127,6 +129,7 @@ pub const FORGOTTEN: [&str; 18] = [
     proposals::FOLDER,
     brain_checks::FOLDER,
     code_package::FOLDER,
+    tray::FOLDER,
     rule::FOLDER,
 ];
 

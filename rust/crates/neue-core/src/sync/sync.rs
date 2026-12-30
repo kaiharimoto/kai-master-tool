@@ -458,6 +458,8 @@ pub enum ConflictRule {
     GuideBook,
     /// `GUIDE_NOTES`: the reader's marks in a guide.
     GuideNotes,
+    /// A deck's questions, and what became of each.
+    Questions,
 }
 
 impl ConflictRule {
@@ -488,6 +490,8 @@ pub fn rule(path: &str) -> ConflictRule {
         ConflictRule::Playbook
     } else if within("ai/evidence/", ".json") {
         ConflictRule::Ledger
+    } else if within("ai/questions/", ".json") {
+        ConflictRule::Questions
     } else if within("ai/rules/", ".json") {
         ConflictRule::Rules
     } else if ai == Some(schedules::PATH) {
