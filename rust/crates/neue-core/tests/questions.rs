@@ -155,6 +155,31 @@ fn the_change_the_person_refused_does_not_come_back_under_another_name() {
     );
 }
 
+/// What wins over what, how many of which, and a sign put to a number are what a claim says: a no to one is none to the other.
+#[test]
+fn the_same_words_in_another_order_are_another_claim() {
+    let pairs = [
+        ("The Moth beats the Harbour", "The Harbour beats the Moth"),
+        ("3 > 2", "2 > 3"),
+        ("Cut one Harbour for two Moth", "Cut two Harbour for one Moth"),
+        ("Side in 1 Harbour", "Side in -1 Harbour"),
+        ("40 of the time it opens the Lantern", "40 % of the time it opens the Lantern"),
+        ("The Lantern is worth a card going first", "The Lantern is worth no card going first"),
+    ];
+    for (one, other) in pairs {
+        for (one, other) in [(one, other), (other, one)] {
+            let (tray, id) = held(&Tray::of("d"), &ask(one), 1);
+            let tray = says(&tray, &id, false, "", 2);
+            assert_eq!(asking::hold(&tray, &ask(other), 3), Held::Alike(vec![id]), "{one} / {other}");
+        }
+    }
+    // Words put to it anywhere, in its own order, are the same.
+    let (tray, id) = held(&Tray::of("d"), &ask("The Moth beats the Harbour going first"), 1);
+    let tray = says(&tray, &id, false, "", 2);
+    let more = ask("Surely the Moth beats the Harbour when going first");
+    assert_eq!(asking::hold(&tray, &more, 3), Held::Answered(State::No, id));
+}
+
 /// Two forms of the same change are one by what they come to, whatever their owner's writing of it.
 #[test]
 fn a_change_is_known_by_what_it_comes_to_and_not_by_its_writing() {
@@ -283,6 +308,20 @@ fn an_entry_whose_id_is_not_its_own_is_none() {
     }
 }
 
+/// One that says it was asked earlier, under an id that is another's, does not take that one's place and its no with it.
+#[test]
+fn an_entry_that_is_not_its_own_never_stands_over_one_that_is() {
+    let (tray, id) = held(&Tray::of("d"), &ask(CLAIM), 9);
+    let no = says(&tray, &id, false, "Never.", 10);
+    let text =
+        tray::encode(&tray).expect("written").replace("worth playing", "worth losing").replace("\"at\":9", "\"at\":1");
+    let odd = tray::read(&text).expect("read");
+    assert_eq!((odd.all().count(), odd.questions.0[0].1.at), (0, 1));
+    for both in [tray::join(&no, &odd), tray::join(&odd, &no)] {
+        assert_eq!(asking::hold(&both, &ask(CLAIM), 20), Held::Answered(State::No, id.clone()));
+    }
+}
+
 /// What this device does is by its own record, and never by what a file that came from elsewhere says.
 #[test]
 fn only_the_device_that_took_a_yes_does_it() {
@@ -324,6 +363,10 @@ fn only_the_device_that_took_a_yes_does_it() {
     // One that could not be undone and is wanted after all is looked at again, with what it had made.
     let wanted = undo.failed("d", &id, "").took("d", q);
     assert!(wanted.does("d", q) && wanted.of("d", &id).is_some_and(|t| t.made.len() == 1));
+    // Found standing already, and nothing made for it: what was made before is still known, and can be undone.
+    let again = wanted.done("d", &id, &[]);
+    assert_eq!(again.of("d", &id).map(|t| t.made.clone()), Some(vec!["plan-1".to_string()]));
+    assert_eq!(wanted.done("d", &id, &["plan-1".into(), "b".into()]).of("d", &id).map(|t| t.made.len()), Some(2));
     assert_eq!((done.without("d"), done.without("another")), (none.clone(), done.clone()));
     // Nothing is due for a no, for words, or for a yes that lapsed.
     let no = says(&tray, &id, false, "", 5);
@@ -779,4 +822,20 @@ fn a_phones_no_is_signed_too() {
     }
     let words = remote_messages::words(&decide(false, "q-1", "p", String::new()), "Ai", "Three come in");
     assert_eq!(words.as_deref(), Some("Say no to this?\nThree come in"));
+}
+
+/// Where the person's own words about the deck are held out, so are their answers, which either tool tells.
+#[test]
+fn the_persons_answers_are_held_out_where_their_seminars_are() {
+    use neue_core::ai::{ai_modes, ai_tools, question_tools, seminar_tools};
+    let mut held_out = 0;
+    for mode in ai_modes::ALL {
+        let barred = ai_tools::barred_in(mode.id);
+        let all = |names: &[String]| names.iter().all(|name| barred.contains(name));
+        let none = |names: &[String]| !names.iter().any(|name| barred.contains(name));
+        let (seminars, answers) = (seminar_tools::names(), question_tools::names());
+        assert!(all(&seminars) == all(&answers) && none(&seminars) == none(&answers), "{}", mode.id);
+        held_out += usize::from(all(&answers));
+    }
+    assert!(held_out >= 3, "{held_out}");
 }

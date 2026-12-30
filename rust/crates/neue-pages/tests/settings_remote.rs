@@ -770,16 +770,66 @@ fn a_question_of_the_tray_is_answered_from_the_phone() {
         print(0)
     );
     assert_eq!((said, asked.as_str()), (wanted, "The Harbour comes in\nThree come in.\nRead by the desk: in 3"));
-    // Its words went with it: what comes in its place has none of them.
-    assert!(!says(&window, "Only going second"));
-    // And one that is not shown whole has nothing to press.
+    // Its words went with it, and the next one comes when it is asked for: a second press in its place answers nothing.
+    assert!(
+        says(&window, "You said no.") && !says(&window, "Only going second") && !says(&window, "The Moth goes out")
+    );
+    assert!(!window.hands.page.presses().iter().any(|(p, _)| p.name.starts_with("desk:ask-yes")));
+    // The desk took it, and an older one came meanwhile.
+    let mut after = feed.clone();
+    after.asks.remove(0);
+    held(&pocket.live).feed = Some(after);
+    settled(&mut window);
     window.click("desk:ask-next");
     assert!(says(&window, "The Moth goes out") && !there(&window, &format!("desk:ask-yes:{}", print(0))));
     let (said, _) = sent(&mut window, &pocket, &format!("desk:ask-yes:{}", print(1)));
     assert!(said.contains(r#""yes":true"#) && !said.contains("why"), "{said}");
+    let mut after = feed.clone();
+    after.asks.drain(..2);
+    held(&pocket.live).feed = Some(after);
+    settled(&mut window);
+    // One that is not shown whole has nothing to press.
     window.click("desk:ask-next");
     assert!(says(&window, "A long one") && says(&window, "Too long for the phone"));
     assert!(!window.hands.page.presses().iter().any(|(p, _)| p.name.starts_with("desk:ask-yes")));
+}
+
+/// What comes to the desk while a question is read on the phone does not take its place; one that is gone says so, and its words go with it.
+#[test]
+fn a_question_on_the_phone_stays_until_the_next_is_asked_for() {
+    let ask = |id: &str, claim: &str| {
+        format!(
+            r#"{{"deck":"d1","deckName":"Lanterns","question":{{"id":"{id}","at":1,"claim":"{claim}","why":"w"}}}}"#
+        )
+    };
+    let of = |asks: &[String]| remote_feed::decode(&format!(r#"{{"asks":[{}]}}"#, asks.join(","))).expect("a feed");
+    let (one, two) = (ask("q-1", "The Harbour comes in"), ask("q-2", "The Moth goes out"));
+    let (mut window, pocket) = with_feed(&format!(r#"{{"asks":[{one}]}}"#));
+    opened(&mut window, &pocket);
+    window.click("desk:why");
+    window.typed("Only the Harbour");
+    held(&pocket.live).feed = Some(of(&[two.clone(), one]));
+    settled(&mut window);
+    assert!(says(&window, "The Harbour comes in") && says(&window, "2 of 2") && !says(&window, "The Moth"));
+    held(&pocket.live).feed = Some(of(&[two]));
+    settled(&mut window);
+    assert!(says(&window, "needs no answer from you any more") && !says(&window, "The Moth"));
+    window.click("desk:ask-next");
+    assert!(says(&window, "The Moth goes out") && !says(&window, "Only the Harbour"));
+    // Answered, and its owner's prompt closed: their desk still asks it, so it is asked again.
+    let print = |window: &Window| {
+        let all: Vec<_> = window.hands.page.presses().iter().map(|(p, _)| p.name.clone()).collect();
+        all.into_iter().find(|name| name.starts_with("desk:ask-yes")).expect("to press")
+    };
+    let press = print(&window);
+    sent(&mut window, &pocket, &press);
+    held(&pocket.live).note = Some("Not unlocked.".into());
+    settled(&mut window);
+    assert!(says(&window, "Not unlocked.") && !says(&window, "The Moth goes out"));
+    window.click("desk:close");
+    held(&pocket.live).connected = false;
+    opened(&mut window, &pocket);
+    assert_eq!(print(&window), press);
 }
 
 #[test]

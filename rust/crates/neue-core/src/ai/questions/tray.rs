@@ -372,6 +372,13 @@ pub fn read(text: &str) -> Option<Tray> {
 /// The signs that say something between or beside words.
 const SIGNS: &str = "<>=+%\u{d7}\u{2264}\u{2265}\u{2260}\u{2192}\u{2190}";
 
+/// Whether a word of [`words`] is a sign.
+pub(super) fn is_sign(word: &str) -> bool {
+    word == "-" || word == "/" || word.chars().all(|c| SIGNS.contains(c))
+}
+
+/// **Never changed**: every question's id is made of these, and with other words each that is kept would be nobody's, its no forgotten with it.
+///
 /// The words of a claim, by which two are the same: without capitals, articles, spaces and the marks of a sentence. A number keeps its point
 /// and its minus, and a sign that says something is a word: "3 > 2" is not "3 < 2". So is "not".
 #[must_use]
@@ -436,7 +443,10 @@ fn one(a: &Question, b: &Question) -> Question {
         )
         .unwrap_or_default()
     };
-    let first = if a.at.cmp(&b.at).then_with(|| kotlin::compare(&asked(a), &asked(b))).is_le() { a } else { b };
+    // One whose words are not those its id is made of is none, whenever it says it was asked: it never stands over one that is.
+    let own = |q: &Question| q.id == id(&q.claim, q.does.as_ref());
+    let by = own(b).cmp(&own(a)).then(a.at.cmp(&b.at)).then_with(|| kotlin::compare(&asked(a), &asked(b)));
+    let first = if by.is_le() { a } else { b };
     let points = |of: fn(&Question) -> &Vec<Point>| laid(of(a).iter().chain(of(b)).cloned().collect());
     let mut events: Vec<Event> = Vec::new();
     for e in a.events.iter().chain(&b.events) {

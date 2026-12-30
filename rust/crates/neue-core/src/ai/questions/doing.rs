@@ -133,11 +133,14 @@ impl Doing {
         self.of(deck, id).is_some_and(|t| t.stands == DONE)
     }
 
-    /// It was done: what was made.
+    /// It was done: what was made, with what an earlier yes had made and nobody could undo.
     #[must_use]
     pub fn done(&self, deck: &str, id: &str, made: &[String]) -> Self {
         let mut next = self.clone();
-        next.stand(deck, id, |t| (t.stands, t.made, t.why) = (DONE.to_string(), made.to_vec(), String::new()));
+        next.stand(deck, id, |t| {
+            let all = crate::ai::distinct(t.made.iter().chain(made).cloned());
+            (t.stands, t.made, t.why) = (DONE.to_string(), all, String::new());
+        });
         next
     }
 
