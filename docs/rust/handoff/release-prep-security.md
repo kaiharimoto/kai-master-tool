@@ -84,11 +84,12 @@ The release's security and privacy (`docs/harness/briefs/rel-security.md`).
 **The lead takes this before the last 1.90**, once critic A has read it and the trial of the release that runs has ended. `.github/` is as it was on this branch.
 
 - `tools/release/passed.py <commit> [--main]`: yes, no or not known, with its reasons. It only reads, and runs by hand today.
-- `tools/release/must-pass.json`: what has to have passed (`rust.yml`, `rust-android.yml`, `rust-switch-trial.yml`, and `rust-release.yml` without `publish`), and which files are documents.
-- `tools/release/passed-try.py`: 77 made-up answers of GitHub's, each to be answered for its own reason, and the list held to the workflows. `--planted` puts 59 mistakes into the script one at
+- `tools/release/must-pass.json`: what has to have passed (`rust.yml`, `rust-android.yml`, `rust-switch-trial.yml`, and `rust-release.yml` without `publish`), which files are documents, and why each other workflow is not
+  asked. A new workflow in neither list fails a test of `xtask`'s.
+- `tools/release/passed-try.py`: 86 made-up answers of GitHub's, each to be answered for its own reason, and the list held to the workflows. `--planted` puts 67 mistakes into the script one at
   a time: all were seen. `--write` writes the jobs again after a change of the workflows; the switch's two scripts and `take-new-key.sh` do so themselves.
 - [`rust-release-gate.patch`](../../release/rust-release-gate.patch), for `publish` alone: `commit` is named, `main` is it, and the script says yes, first and again before anything is written
-  (`tools/release/may-publish.sh`). A trial is as it was.
+  (`tools/release/may-publish.sh`). A trial is as it was. It changes the written steps of a release too (`docs/rust/start/CLAUDE.md`).
 - [`release-by-hand.patch`](../../release/release-by-hand.patch), for `release.yml`: below.
 
 Tried with both patches in: `cargo test -p xtask` and `try-the-switch.sh`; the Android key's patches before and after them, with the same workflows at the end; actionlint. **Not tried: the
@@ -103,7 +104,8 @@ steps on GitHub.** That the job's token may read actions and checks is by GitHub
 | A step skipped under a green job | No, unless the same job made it on another system, or the cache had it |
 | A step that failed under a green job | GitHub calls such a step passed (seen on at least five green jobs here), so the workflow is read as it stood at the commit: `continue-on-error` is a no, but for the one step that only reports |
 | One red job started again, or everything, or a commit of words laid on top | No for good: a test failed on this code. The mend is a new commit |
-| A job that never got a machine, or fell at a step that only fetches | May be started again, and is named |
+| A job that never got a machine, or fell at steps that only fetch and at no other | May be started again, and is named. A test that fell beside a download is a no |
+| A job that fell at sending a file, and at nothing else | May be started again where its log says that GitHub did not take it. A file that was never made is a no |
 | A job that fell in the middle of a build because a package host refused a download | May be started again, and is named, where its own log says that and of nothing else that fell (`only_refused`) |
 
 **Decided by the lead, 30 December.** A test that failed is a no for good on that code, under a commit of words too. A refused download is not. `rust-window-walk.yml` stays off the
@@ -115,7 +117,7 @@ Tried on every failed job GitHub still tells of, 304 of seven workflows: it lets
 `160235782684`, and `159846987849` at a step that only fetches), and the first attempt of `release-neue.yml` 52675138304 as well. The other 299 stay a no.
 It does not matter whether the green run came before or after the refused one: that one says nothing of the code either way.
 
-**What it cannot see**: a test taken out or loosened inside a job that stays, a shell line that swallows a failure, and a run stopped by hand while a test was failing. That no test
+**What it cannot see**: a test taken out or loosened inside a job that stays, a shell line that swallows a failure, a run stopped by hand while a test was failing, and a red run that somebody deleted. That no test
 reads a listed document is held by looking for lines that name one and open it, not by running without them. It takes the script and the list from
 the commit it judges, so for changes nobody reads they have to come from `main`, not from the change.
 

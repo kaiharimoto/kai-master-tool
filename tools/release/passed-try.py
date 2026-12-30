@@ -17,7 +17,7 @@ SOURCE = (HERE / 'passed.py').read_text()
 LIST = json.loads((HERE / 'must-pass.json').read_text())
 RULES = LIST['workflows']
 FLOWN = {}  # each workflow, read once
-KEYS = ('only_fetches', 'only_reports', 'only_publishes')
+KEYS = ('only_fetches', 'only_sends', 'only_reports', 'only_publishes')
 
 
 def load(source):
@@ -37,6 +37,11 @@ def expanded(flow):
             yield name, leg, [(s.get('name') or 'Run ' + (s.get('uses') or s['run']).split('\n')[0], str(s.get('if') or '')) for s in job['steps']]
 
 
+def sends(flow):
+    """The steps that hand GitHub a file, by the name GitHub gives them."""
+    return sorted({s.get('name') or 'Run ' + s['uses'] for job in flow['jobs'].values() for s in job['steps'] if (s.get('uses') or '').startswith('actions/upload-artifact@')})
+
+
 class GitHub:
     """A made-up one: every workflow of the list has run whole on the commit, and [spoil] puts one thing wrong."""
 
@@ -45,7 +50,7 @@ class GitHub:
         # The commit before, and what changed since.
         self.since = {BEFORE: ['docs/releases/9.9.9.md', 'docs/rust/R8.md']}
         self.logs = {}
-        self.ids, self.short, self.good = itertools.count(1000), False, {}
+        self.ids, self.short, self.moves, self.good = itertools.count(1000), False, False, {}
         for n, file in enumerate(RULES):
             self.text[file] = (FLOWS / file).read_text()
             self.runs[file] = []
@@ -121,7 +126,8 @@ class GitHub:
         page = int((re.search(r'(?:^|&)page=(\d+)', query) or [0, 1])[1])
 
         def paged(key, found):
-            part = found[(page - 1) * self.pages:page * self.pages]
+            first = (page - 1) * self.pages - (self.moves and page > 1)
+            part = found[first:first + self.pages]
             return {'total_count': len(found) + self.short, key: part}
         if found := re.fullmatch(rf'repos/{REPO}/contents/\.github/workflows/(.+)', path):
             assert raw and query == f'ref={C}', 'the workflow is read as it stands at the commit'
@@ -152,7 +158,7 @@ class GitHub:
 
 
 
-def logged(*said, script='./gradlew build', more=''):
+def logged(*said, script='tools/a-build.sh', more=''):
     """A job's log as GitHub writes it: a step that passed, and one that says [said] and fails."""
     lines = ['##[group]Run actions/checkout@v4', '##[endgroup]', 'HEAD is now at c0ffee', f'##[group]Run {script}', f'\x1b[36;1m{script}\x1b[0m', '##[endgroup]',
              *said, '##[error]Process completed with exit code 1.', *more.splitlines(), 'Post job cleanup.', 'Cleaning up orphan processes']
@@ -170,7 +176,6 @@ WRAPPER = ['Downloading https://services.gradle.org/distributions/gradle-1.zip',
            '\tat java.base/java.net.Socket.connect(Socket.java:751)', '\tat org.gradle.wrapper.Install$1.call(SourceFile:8)', '\t... 7 more']
 
 R, A, S, T = 'rust.yml', 'rust-android.yml', 'rust-switch-trial.yml', 'rust-release.yml'
-KOTLIN = 'Kotlin reference'
 WIN, MAC, LOUNGE, PORT = 'Rust (windows)', 'Rust (macos-arm64)', "The Lounge's page", 'Wrong ports are caught (7 of 12)'
 CASES = []
 
@@ -383,8 +388,41 @@ def _(g):
 @case(('fell at “Install the pinned toolchain”, which tests nothing', 'YES'), 'a job that fell while it fetched, started again')
 def _(g):
     g.fails(R, WIN, 'Install the pinned toolchain')
+    g.again(R, WIN)
+
+@case('failed at “Install the pinned toolchain” and “Test”. The mend is a new commit', 'a download that fell, and a test beside it, started again')
+def _(g):
+    g.fails(R, WIN, 'Install the pinned toolchain')
     g.fails(R, WIN, 'Test')
     g.again(R, WIN)
+
+@case(('fell at “Set up job”, which tests nothing', 'YES'), 'a machine that could not be made ready')
+def _(g):
+    g.fails(R, WIN, 'Set up job')
+    g.again(R, WIN)
+
+@case('failed at “Set up job” and “Test”', 'the same, and a test')
+def _(g):
+    g.fails(R, WIN, 'Set up job')
+    g.fails(R, WIN, 'Test')
+    g.again(R, WIN)
+
+def unsent(says, name, *said, beside=None):
+    """A file for GitHub that did not arrive, and the job was green when it was started again."""
+    @case(says, name)
+    def _(g):
+        g.refused(R, LOUNGE, SENDS, '\n'.join(f'2030-01-02T03:04:05.6789012Z {line}' for line in said))
+        if beside:
+            g.fails(R, LOUNGE, beside)
+        g.again(R, LOUNGE)
+
+SENDS = "Upload the Lounge's screenshots"
+LOST = '##[error]Failed to CreateArtifact: Failed to make request after 5 attempts: Request timeout: /twirp/github.actions.results.api.v1.ArtifactService/CreateArtifact'
+unsent((f'fell at “{SENDS}”, where GitHub did not take a file', 'YES'), 'a file GitHub did not take', LOST)
+unsent('does not say that GitHub did not take the file', 'a file that was never made', '##[error]No files were found with the provided path: a.db. No artifacts will be uploaded.')
+unsent('does not say that GitHub did not take the file', 'a file GitHub did not take, and another that was never made', LOST, '##[error]No files were found with the provided path: a.db. No artifacts will be uploaded.')
+unsent('does not say that GitHub did not take the file', 'a file that did not arrive, and nobody says why', 'Uploading')
+unsent('and “' + SENDS + '”. The mend', 'a file GitHub did not take, and a test beside it', LOST, beside='The Lounge end to end')
 
 @case('did not pass (failure)', 'a job that fell while it fetched, and was left so')
 def _(g): g.fails(R, WIN, 'Install the pinned toolchain')
@@ -393,11 +431,12 @@ def refusal(says, name, *said, ends=1, log=False, **more):
     """A build step that fell and said [said], and was green when its job was started again."""
     @case(says, name)
     def _(g):
-        g.refused(R, KOTLIN, 'Export fresh fixtures and the engine trace', logged(*said, **more) if log is False else log, ends)
-        g.again(R, KOTLIN)
+        g.refused(R, WIN, 'Test', logged(*said, **more) if log is False else log, ends)
+        g.again(R, WIN)
 
 LET = 'refused a download, and its log says of nothing else that fell'
-refusal((f'fell at “Export fresh fixtures and the engine trace”: repo.maven.apache.org {LET}', 'YES'), 'a download refused in the middle of a build', *gradle())
+AT = 'fell at “Test”, where'
+refusal((f'{AT} repo.maven.apache.org {LET}', 'YES'), 'a download refused in the middle of a build', *gradle())
 refusal((f'repo.maven.apache.org {LET}', 'YES'), 'the same, asked for three times', *gradle(), 'A library could not be fetched: asked again in 30 seconds', *gradle(), 'asked again', *gradle())
 refusal((f'plugins.gradle.org {LET}', 'YES'), 'a host with a fault of its own', *gradle(status='503 from server: Service Unavailable', host='plugins.gradle.org'))
 refusal((f'services.gradle.org {LET}', 'YES'), 'a host whose name was not found', *WRAPPER)
@@ -419,7 +458,7 @@ refusal('its log is not whole', 'a log cut short', log=logged(*gradle()).replace
 refusal('its log is not to be had', 'a log GitHub keeps no longer', log=None)
 
 @case('did not pass (failure)', 'a download refused, and nobody asked again')
-def _(g): g.refused(R, KOTLIN, 'Export fresh fixtures and the engine trace', logged(*gradle()))
+def _(g): g.refused(R, WIN, 'Test', logged(*gradle()))
 
 @case(None, 'a run stopped by hand, and a whole one after it')
 def _(g):
@@ -440,6 +479,15 @@ def _(g):
 
 @case('CannotAsk', 'fewer jobs came than GitHub says there are')
 def _(g): g.short = True
+
+@case('CannotAsk', 'a list that moved while it was read: a job told twice, and the red one left out')
+def _(g):
+    g.pages = 1
+    g.fails(R, LOUNGE, 'Set up job')
+    g.of(R, LOUNGE)['steps'][-1]['conclusion'] = 'failure'
+    g.run(R)
+    g.runs[R].reverse()
+    g.moves = True
 
 @case('KeyError', 'an answer of another shape')
 def _(g): del g.runs[R][0]['event']
@@ -478,6 +526,12 @@ def fits(yaml):
             wrong.append(f'{file}: its jobs and the list differ: {sorted(set(names) - set(rule["only_publishes"]) ^ set(rule["jobs"]))}')
         for key in KEYS:
             wrong += [f'{file}: nothing is called “{name}” ({key})' for name in rule[key] if key != 'only_publishes' and name not in steps]
+        if sends(flow) != rule['only_sends']:
+            wrong.append(f'{file}: the steps that send a file and the list differ: {sorted(set(sends(flow)) ^ set(rule["only_sends"]))}')
+    # A workflow nobody asks says why.
+    there, not_asked = {one.name for one in FLOWS.glob('*.y*ml')}, LIST['not_asked']
+    wrong += [f'{file} is neither among the workflows a release asks nor among those it does not (not_asked), with why' for file in sorted(there - set(RULES) - set(not_asked))]
+    wrong += [f'{file}: not_asked says why, and it is {"asked" if file in there else "not there"}' for file in sorted(not_asked) if file in RULES or file not in there]
     # No code opens one of the documents, as far as a line that names it says so.
     def git(*words):
         done = subprocess.run(['git', *words], cwd=HERE, capture_output=True, text=True)
@@ -511,8 +565,17 @@ PLANTED = [
     ('        if not at:\n', '        if not at and len(failed) == 1:\n'),
     ('            if not AFTER.match(line):', '            if False:'),
     ("            if not any(refusal(line) for line in part.split('* Try:')[0].splitlines()):", '            if False:'),
-    ("host, why = None, 'its log is not to be had'", "host, why = 'somebody', None"),
-    ('                if host:\n', '                if True:\n'),
+    ("return None, 'its log is not to be had'", "return 'somebody', None"),
+    ('                if let:\n', '                if True:\n'),
+    ("if all(step in BEFORE + rule['only_fetches'] + rule['only_publishes'] for", "if any(step in BEFORE + rule['only_fetches'] + rule['only_publishes'] for"),
+    ("if all(step in BEFORE + rule['only_fetches'] + rule['only_publishes'] for", "if all(step in BEFORE + rule['only_fetches'] for"),
+    ("if all(step in BEFORE + rule['only_fetches'] + rule['only_publishes'] for", "if all(step in rule['only_fetches'] + rule['only_publishes'] for"),
+    ("if all(step in BEFORE + rule['only_fetches'] + rule['only_publishes'] for", 'if False and all(step for'),
+    ("if all(step in BEFORE + rule['only_fetches'] + rule['only_sends'] for", "if any(step in BEFORE + rule['only_fetches'] + rule['only_sends'] for"),
+    ("if all(step in BEFORE + rule['only_fetches'] + rule['only_sends'] for", 'if False and all(step for'),
+    ('if errors and all(UNSENT', 'if all(UNSENT'),
+    ('if errors and all(UNSENT', 'if errors and any(UNSENT'),
+    ("if len({one['id'] for one in found}) != len(found):", 'if False:'),
     ("if not stands(run['head_sha']):", 'if False:'),
     ('if sha in before:', 'if True:'),
     ('len(files) < 300 and', ''),
@@ -521,7 +584,6 @@ PLANTED = [
     ("'[^/]*'.join(", "'.*'.join("),
     ("if there != commit:", 'if False:'),
     ("            if job['name'] in rule['only_publishes']:\n                continue\n", ''),
-    ("if step is not None and step in rule['only_fetches'] + rule['only_publishes']:", "if step is not None and step in rule['only_fetches']:"),
     (" and job['name'] not in rule['only_publishes']]", ']'),
     (" or step['name'] in rule['only_publishes']:", ':'),
     ("elif run['path'].split('@')[0] != path:", 'elif False:'),
@@ -531,10 +593,10 @@ PLANTED = [
     ("if run['conclusion'] != 'success':", 'if False:'),
     ("if job['status'] != 'completed' or job['conclusion'] != 'success':", 'if False:'),
     ('    if missing:\n', '    if False:\n'),
-    ("if step.get('conclusion') in ('failure', 'timed_out'):", 'if False:'),
-    ("return '' if job.get('conclusion') in ('failure',", "return '' if job.get('conclusion') in ('nothing',"),
-    ("if step is not None and step in rule['only_fetches'] + rule['only_publishes']:", 'if step is not None:'),
-    ("if step is not None and step in rule['only_fetches'] + rule['only_publishes']:", 'if False:'),
+    ("if step.get('conclusion') in ('failure', 'timed_out')]", 'if False]'),
+    ("if steps or job.get('conclusion') in ('failure',", "if steps or job.get('conclusion') in ('nothing',"),
+    ("if steps or job.get('conclusion') in", "if job.get('conclusion') in"),
+    ('    if not steps:\n', '    if False:\n'),
     ("elif job['conclusion'] == 'cancelled' and job.get('steps'):", 'elif False:'),
     ('if any(OUT_OF_TIME in', 'if not any(OUT_OF_TIME in'),
     ("if name not in rule['only_reports']:", 'if name and False:'),
@@ -564,15 +626,17 @@ PLANTED = [
 def write(yaml):
     rules = {}
     for file, rule in RULES.items():
-        jobs = list(expanded(yaml.safe_load((FLOWS / file).read_text())))
+        flow = yaml.safe_load((FLOWS / file).read_text())
+        jobs = list(expanded(flow))
         steps = {step for _, _, has in jobs for step, _ in has}
         names = [name for name, _, _ in jobs]
         rules[file] = {'jobs': [name for name in names if name not in rule['only_publishes']], **{key: [name for name in rule[key] if key == 'only_publishes' or name in steps] for key in KEYS}}
+        rules[file]['only_sends'] = sends(flow)
         for key, was in rule.items():
             for sign, names in (('-', set(was) - set(rules[file][key])), ('+', set(rules[file][key]) - set(was))):
                 for name in sorted(names):
                     print(f'{sign} {file} {key}: {name}')
-    (HERE / 'must-pass.json').write_text(json.dumps({**LIST, 'workflows': rules}, indent=2, ensure_ascii=False) + '\n')
+    (HERE / 'must-pass.json').write_text(json.dumps({**LIST, 'workflows': rules, 'not_asked': {file: why for file, why in LIST['not_asked'].items() if (FLOWS / file).exists()}}, indent=2, ensure_ascii=False) + '\n')
 
 
 def main():

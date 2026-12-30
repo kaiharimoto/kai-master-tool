@@ -69,6 +69,12 @@
         "Fetch Emscripten",
         "Playwright's Chromium, Firefox and WebKit"
       ],
+      "only_sends": [
+        "Upload the Lounge's screenshots",
+        "Upload the database Rust wrote",
+        "Upload the reference",
+        "Upload what the studio drew"
+      ],
       "only_reports": [
         "The kit's specimen on this system, reported"
       ],
@@ -88,6 +94,10 @@
         "Run gradle/actions/setup-gradle@v4",
         "Kotlin's packages, from the mirror and checked",
         "Install the pinned toolchain and cargo-ndk"
+      ],
+      "only_sends": [
+        "Keep the pictures and the logs",
+        "Run actions/upload-artifact@v4"
       ],
       "only_reports": [],
       "only_publishes": []
@@ -111,6 +121,9 @@
         "Install the pinned toolchain",
         "Install the pinned toolchain and cargo-ndk",
         "Skia's Linux link libraries, and what sound is built with"
+      ],
+      "only_sends": [
+        "Run actions/upload-artifact@v4"
       ],
       "only_reports": [],
       "only_publishes": []
@@ -144,6 +157,9 @@
         "What it is built with on Linux",
         "FFmpeg, as Kotlin ships it"
       ],
+      "only_sends": [
+        "Run actions/upload-artifact@v4"
+      ],
       "only_reports": [],
       "only_publishes": [
         "Published from main, with notes, and as the app",
@@ -153,5 +169,35 @@
         "Both releases"
       ]
     }
+  },
+  "not_asked": {
+    "android-key-check.yml": "opens kai's key, by hand",
+    "android-key-rehearsal.yml": "a rehearsal of the key's handing over",
+    "android-release-rehearsal.yml": "a rehearsal of release.yml",
+    "android-smoke.yml": "of the Kotlin app, which this release takes the place of",
+    "build-app.yml": "of the Kotlin app, which this release takes the place of",
+    "class-archive.yml": "of the Kotlin app, which this release takes the place of",
+    "memory-soak.yml": "of the Kotlin app, which this release takes the place of",
+    "release-neue.yml": "of the Kotlin app, which this release takes the place of",
+    "release.yml": "of the Kotlin app, which this release takes the place of",
+    "shots.yml": "of the Kotlin app, which this release takes the place of",
+    "update-by-itself.yml": "of the Kotlin app, which this release takes the place of",
+    "guide-walk.yml": "started by hand, or by a change of the walk itself: a guide's page in three browsers",
+    "pages.yml": "puts the website up, and tests nothing",
+    "release-rust-preview.yml": "the preview's own packages, which nobody's app is",
+    "rust-android-day.yml": "started by hand, or by a change of the walk itself: an hour of use on a phone",
+    "rust-android-sign-rehearsal.yml": "a rehearsal of the release's signing",
+    "rust-android-trial.yml": "the toolkit's trial, which is no part of the app",
+    "rust-day-six.yml": "started by hand, or by a change of the walk itself: a day of kai's week on emulators",
+    "rust-lounge-evening.yml": "started by hand: an evening at the Lounge",
+    "rust-operator-walk.yml": "started by hand, or by a change of the walk itself: Claude at your desk",
+    "rust-phone-duel.yml": "started by hand, or by a change of the walk itself: a whole duel by finger and by mouse",
+    "rust-power-cut.yml": "started by hand, or by a change of the walk itself: the move of the data in a power cut",
+    "rust-soak.yml": "started by hand, or by a change of the walk itself: a night of the app",
+    "rust-update-walk.yml": "started by hand, or by a change of the walk itself: an update of the preview",
+    "rust-week-boxes.yml": "started by hand, or by a change of the walk itself: the boxes of kai's week",
+    "rust-window-walk.yml": "it does not hold yet: one of its nine runs was green. The lead asks for it by hand",
+    "switch-scripts.yml": "tries the scripts of the switch, which are not in the app",
+    "windows-letters.yml": "started by hand, or by a change of the walk itself: accounts in other letters"
   }
 }

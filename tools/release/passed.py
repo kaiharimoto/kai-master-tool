@@ -8,7 +8,7 @@ or GH_TOKEN set, with leave to read the repository's contents, its actions and i
 at this moment too.
 
 What has to have passed is in must-pass.json beside this: for each workflow its jobs by name, the steps that only fetch or ask something,
-the steps that only report, and what a release does and a trial of one does not. passed-try.py holds that list to the workflows
+the steps that only send a file, the steps that only report, and what a release does and a trial of one does not. passed-try.py holds that list to the workflows
 themselves, and this to made-up answers.
 
 A yes needs, of every workflow in the list:
@@ -17,21 +17,26 @@ A yes needs, of every workflow in the list:
   its commit's. A run of a commit before this one stands for it where nothing but documents changed between them: must-pass.json
   says which files are documents, and no test reads one of those and no package holds one;
 - no job of it that failed, ever, in any run or attempt of any of those commits. Started again until it is green, a test that fails now
-  and then passes: the mend is a new commit. Only a job that fell at a step that fetches something may be started again, and one whose own
-  log says that a named host refused a download and says of nothing else that fell (`only_refused`);
+  and then passes: the mend is a new commit. A job may be started again only where every step it fell at fetches something, or sends
+  a file its log says GitHub did not take, or where its log says that a named host refused a download and says of nothing else that fell
+  (`only_refused`);
 - no job stopped by its time limit, which is how a test that hangs looks. One that was stopped by hand, or never given a machine, counts
   for nothing, and may be started again;
 - no step skipped but one that another job of the same run made, or whose work was in the cache;
 - no step or job that may fail without a word (`continue-on-error`) but those on the list.
 
-What it cannot see: a test loosened or taken out inside a job that stays, a shell line that swallows a failure, and a run stopped by hand
-while a test was failing.
+What it cannot see: a test loosened or taken out inside a job that stays, a shell line that swallows a failure, a run stopped by hand
+while a test was failing, and a red run that somebody deleted.
 """
 import argparse, json, os, pathlib, re, subprocess, sys, time
 
 RULES = pathlib.Path(__file__).resolve().parent / 'must-pass.json'
 EVENTS = ('push', 'workflow_dispatch')
 OUT_OF_TIME = 'exceeded the maximum execution time'
+# GitHub's own first step: a machine made ready, and the actions fetched.
+BEFORE = ['Set up job']
+# A file handed to GitHub that GitHub did not take. One that was never made says so in other words, and is a fault of ours.
+UNSENT = re.compile(r'##\[error\]Failed to (?:Create|Finalize)Artifact: .*(?:Request timeout|Unable to make request|\b(?:429|5\d\d)\b)')
 
 
 class CannotAsk(Exception):
@@ -58,6 +63,9 @@ def whole(ask, path, key):
     while True:
         answer = ask(f'{path}{"&" if "?" in path else "?"}per_page=100&page={page}')
         found += answer[key]
+        # A list that moved between two pages tells one thing twice and leaves another out.
+        if len({one['id'] for one in found}) != len(found):
+            raise CannotAsk(f'{path}: it changed while it was read')
         if len(found) >= answer['total_count']:
             return found
         if not answer[key] or page == 50:
@@ -122,11 +130,29 @@ def steps_of(text):
 
 
 def fell_at(job):
-    """The first step a job failed at; '' where it failed and none says so; None where it did not fail."""
-    for step in job.get('steps') or []:
-        if step.get('conclusion') in ('failure', 'timed_out'):
-            return step['name']
-    return '' if job.get('conclusion') in ('failure', 'timed_out', 'startup_failure', 'action_required') else None
+    """Every step a job failed at; none where it failed and no step says so; None where it did not fail."""
+    steps = [step['name'] for step in job.get('steps') or [] if step.get('conclusion') in ('failure', 'timed_out')]
+    return steps if steps or job.get('conclusion') in ('failure', 'timed_out', 'startup_failure', 'action_required') else None
+
+
+def excused(steps, log, rule, hosts):
+    """Of a job that failed at [steps]: (why each of them tests nothing and may be started again, None), or (None, why not). One that a
+    failed one stands beside is not excused by it."""
+    if not steps:
+        return None, 'no step of it says that it fell'
+    if all(step in BEFORE + rule['only_fetches'] + rule['only_publishes'] for step in steps):
+        return 'which tests nothing, and may be started again', None
+    try:
+        log = log()
+    except CannotAsk:
+        return None, 'its log is not to be had'
+    if all(step in BEFORE + rule['only_fetches'] + rule['only_sends'] for step in steps):
+        errors = [line for line in log.splitlines() if '##[error]' in line]
+        if errors and all(UNSENT.search(line) for line in errors):
+            return 'where GitHub did not take a file it was sent, and may be started again', None
+        return None, 'its log does not say that GitHub did not take the file'
+    host, why = only_refused(log, hosts, len(steps))
+    return host and f'where {host} refused a download, and its log says of nothing else that fell', why
 
 
 def judge_workflow(ask, repo, commit, file, rule, stands, hosts):
@@ -172,22 +198,17 @@ def judge_workflow(ask, repo, commit, file, rule, stands, hosts):
             if once in seen:
                 continue
             seen.add(once)
-            step = fell_at(job)
+            steps = fell_at(job)
             which = f'{said}, attempt {job["run_attempt"]}: “{job["name"]}”'
             if job['name'] in rule['only_publishes']:
                 continue
-            if step is not None and step in rule['only_fetches'] + rule['only_publishes']:
-                told.append(f'{which} fell at “{step}”, which tests nothing, and may be started again')
-            elif step is not None:
-                try:
-                    log = ask(f'repos/{repo}/actions/jobs/{job["id"]}/logs', raw=True)
-                    host, why = only_refused(log, hosts, sum(one.get('conclusion') == 'failure' for one in job.get('steps') or []))
-                except CannotAsk:
-                    host, why = None, 'its log is not to be had'
-                if host:
-                    told.append(f'{which} fell at “{step}”: {host} refused a download, and its log says of nothing else that fell')
+            if steps is not None:
+                at = f' at {" and ".join(f"“{step}”" for step in steps)}' if steps else ''
+                let, why = excused(steps, lambda: ask(f'repos/{repo}/actions/jobs/{job["id"]}/logs', raw=True), rule, hosts)
+                if let:
+                    told.append(f'{which} fell{at}, {let}')
                 else:
-                    no.append(f'{which} failed{f" at “{step}”" if step else ""}. The mend is a new commit, not another try ({why})')
+                    no.append(f'{which} failed{at}. The mend is a new commit, not another try ({why})')
             elif job['conclusion'] == 'cancelled' and job.get('steps'):
                 notes = ask(f'repos/{repo}/check-runs/{job["id"]}/annotations?per_page=100')
                 if any(OUT_OF_TIME in (note.get('message') or '') for note in notes):
