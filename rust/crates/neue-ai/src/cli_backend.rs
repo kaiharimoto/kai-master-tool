@@ -68,11 +68,12 @@ pub struct CliBackend {
     spent: Option<Spent>,
 }
 
-/// So many calls refused for a budget that is spent end an answer whose rounds cannot be told apart.
+/// So many calls refused for a budget that is spent end an answer of Codex's, whose rounds it may not tell apart. Claude Code always says where
+/// a message of its begins.
 const REFUSALS: usize = 12;
 
 /// When an app with a loop of its own has had its one round after it was told that its budget is spent. Its rounds are not the app's to
-/// count: a call refused in a later round than the first refused one ends it, and several of one round never do.
+/// count: a call refused in a later round than the first refused one ends it, and several of one message of Claude Code's never do.
 #[derive(Default)]
 struct Told {
     /// The round of the first refused call, and how many had been refused as it ended.
@@ -80,8 +81,8 @@ struct Told {
 }
 
 impl Told {
-    /// Whether it is over, with `refused` calls by now, in round `round`.
-    fn ends(&mut self, refused: usize, round: usize) -> bool {
+    /// Whether it is over, with `refused` calls by now, in round `round`, and by their number alone past `most`.
+    fn ends(&mut self, refused: usize, round: usize, most: Option<usize>) -> bool {
         if refused == 0 {
             return false;
         }
@@ -89,7 +90,7 @@ impl Told {
         if round == *first {
             *by = refused;
         }
-        refused > *by || refused > REFUSALS
+        refused > *by || most.is_some_and(|most| refused > most)
     }
 }
 
@@ -305,9 +306,10 @@ impl CliBackend {
         // to be delivered, and the panel gives it back.
         let mut look = None;
         let (mut past, mut words) = (Told::default(), String::new());
+        let most = (self.app == CliApp::Codex).then_some(REFUSALS);
         loop {
             // Told that its budget is spent it had a round to write in, and asks for more: it is ended, and what it said stays.
-            if let Some(spent) = self.spent.as_ref().filter(|spent| past.ends(spent.refused(), stream.rounds())) {
+            if let Some(spent) = self.spent.as_ref().filter(|spent| past.ends(spent.refused(), stream.rounds(), most)) {
                 spent.end();
                 let whole = kotlin::trim(&words).to_string();
                 let served = String::new();

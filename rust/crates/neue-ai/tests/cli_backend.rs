@@ -571,7 +571,10 @@ fn a_budget_that_is_spent_ends_an_apps_own_loop_after_one_round_more() {
         (CliApp::Codex, &[&first, codex, codex, thought, codex, went[0], over], "One."),
         (CliApp::Codex, &silent, ""),
     ];
-    let whole: [(CliApp, &[&str], &str); 3] = [
+    // More of one message than would end an app that says nothing between its calls.
+    let many = [&[INIT, ANSWERS][..], &[claude; 13], &[ANSWERS, NOTED, DONE]].concat();
+    let whole: [(CliApp, &[&str], &str); 4] = [
+        (CliApp::Claude, &many, "Noted."),
         (CliApp::Claude, &[INIT, ANSWERS, claude, claude, claude, ANSWERS, NOTED, DONE], "Noted."),
         (CliApp::Codex, &[&first, codex, codex, codex, &second, over], "One.\n\nTwo."),
         (CliApp::Codex, &[codex, codex, codex, codex, codex, &second, over], "Two."),

@@ -215,7 +215,7 @@ fn body(item: &str) -> &str {
 #[must_use]
 pub fn ended_there() -> String {
     lead(
-        "The budget of this run was spent, and the answer went on asking for tools, so it was ended there. What was done and written stays.",
+        "This run may spend no more, and the answer went on asking for tools, so it was ended there. What was done and written stays.",
     )
 }
 
