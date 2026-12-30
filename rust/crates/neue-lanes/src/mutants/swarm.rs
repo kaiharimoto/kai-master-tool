@@ -171,8 +171,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "swarm-campaign",
         file: DECISIONS,
-        from: "spent: status == Some(NO_CREDIT),",
-        to: "spent: false,",
+        from: "spent: status == Some(NO_CREDIT) ||",
+        to: "spent:",
         what: "an account with nothing left asked again all night",
     },
     Mutant {
