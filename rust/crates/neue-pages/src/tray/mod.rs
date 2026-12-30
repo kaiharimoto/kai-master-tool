@@ -106,7 +106,7 @@ fn ask(app: &App, of: &Of, q: &Question) -> Shown {
     Shown {
         deck: of.deck.clone(),
         deck_name: of.name.clone(),
-        question: Some(q.clone()),
+        question: Some(q.told()),
         change: deeds::says(app, q).unwrap_or_default(),
         earlier: q.like.iter().filter_map(|id| of.tray.get(id)).map(|o| earlier(&of.tray, o)).collect(),
         title: String::new(),
@@ -151,7 +151,11 @@ pub fn decided(app: &mut App, said: &Decide, device: &str) -> Result<String, Str
     let did = answer(app, (&said.deck, &said.id, &q.print()), said.yes, &said.why, &hand);
     let stands = self::of(app, &said.deck)?.get(&said.id).and_then(Question::answer).is_some();
     match did {
-        Err(why) if waits && stands => Ok(format!("Your yes is taken. It could not be carried out: {why}")),
+        Err(why) if waits && stands => Ok(if said.yes {
+            format!("Your yes is taken. It could not be carried out: {why}")
+        } else {
+            format!("Your no is taken. What an earlier yes did still stands, as it could not be undone: {why}")
+        }),
         Err(why) => Err(why),
         Ok(()) if said.yes => Ok("You said yes.".to_string()),
         Ok(()) => Ok("You said no. It is not asked again.".to_string()),

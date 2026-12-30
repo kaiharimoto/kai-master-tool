@@ -223,6 +223,14 @@ impl Question {
         self.events.last().filter(|e| e.kind == LATER).map(|e| e.at)
     }
 
+    /// It with no more of what became of it than a phone shows and signs: the person's last word, and the last thing that was done for it.
+    #[must_use]
+    pub fn told(&self) -> Self {
+        let last = self.events.iter().rev().find(|e| is_answer(e));
+        let events = self.events.iter().filter(|e| Some(*e) == last || Some(*e) == self.became()).cloned().collect();
+        Self { events, ..self.clone() }
+    }
+
     /// The print of what the person is shown of it now. An answer names it, and a phone signs it. The person's last word is in it, so that a
     /// letter that comes twice is no answer the second time, though they took the first back between.
     #[must_use]
@@ -426,7 +434,7 @@ pub fn join(mine: &Tray, theirs: &Tray) -> Tray {
     let mut out = mine.clone();
     for (id, q) in &theirs.questions.0 {
         match out.questions.0.iter_mut().find(|(key, _)| key == id) {
-            Some(held) => held.1 = one(&held.1, q),
+            Some(held) => held.1 = one(id, &held.1, q),
             None => out.questions.0.push((id.clone(), q.clone())),
         }
     }
@@ -435,7 +443,7 @@ pub fn join(mine: &Tray, theirs: &Tray) -> Tray {
 }
 
 /// The same question asked on two devices: as it was asked first, with what either found and all that became of it.
-fn one(a: &Question, b: &Question) -> Question {
+fn one(key: &str, a: &Question, b: &Question) -> Question {
     let asked = |q: &Question| {
         kotlinx::encode(
             &Question { pro: Vec::new(), con: Vec::new(), events: Vec::new(), outside: Vec::new(), ..q.clone() },
@@ -443,8 +451,9 @@ fn one(a: &Question, b: &Question) -> Question {
         )
         .unwrap_or_default()
     };
-    // One whose words are not those its id is made of is none, whenever it says it was asked: it never stands over one that is.
-    let own = |q: &Question| q.id == id(&q.claim, q.does.as_ref());
+    // One whose words are not those its key is made of, or that stands under another's, is none, whenever it says it was asked: it never stands
+    // over one that is.
+    let own = |q: &Question| q.id == key && key == id(&q.claim, q.does.as_ref());
     let by = own(b).cmp(&own(a)).then(a.at.cmp(&b.at)).then_with(|| kotlin::compare(&asked(a), &asked(b)));
     let first = if by.is_le() { a } else { b };
     let points = |of: fn(&Question) -> &Vec<Point>| laid(of(a).iter().chain(of(b)).cloned().collect());

@@ -333,3 +333,24 @@ fn a_phones_yes_is_to_what_it_was_shown_alone() {
     assert!(said.as_ref().is_ok_and(|w| w.contains("is taken") && w.contains("changed since")), "{said:?}");
     assert_eq!(desk.left(&id), Some(Left::ToDo));
 }
+
+/// A phone's no that cannot undo what an earlier yes did says that the no is taken and what stands.
+#[test]
+fn a_phones_no_that_cannot_undo_says_so() {
+    let mut desk = here();
+    ready(&mut desk.app);
+    let id = desk.asks("Three Harbours come in", "test");
+    let mut other = here();
+    other.meets(&desk);
+    desk.says(&id, true).expect("done");
+    let point = tray::Point { text: "It lost since".into(), from: String::new(), outside: false, at: 0 };
+    hold(&mut other.app, DECK, &Ask { con: vec![point], ..ask("Three Harbours come in", "test") }).expect("held");
+    desk.meets(&other);
+    did();
+    let letter = desk.letter(&id, false);
+    FAILS.set(true);
+    let said = decided(&mut desk.app, &letter, "phone-1").expect("taken");
+    FAILS.set(false);
+    assert!(said.contains("Your no is taken") && said.contains("still stands"), "{said}");
+    assert_eq!((desk.tray().get(&id).map(Question::state), desk.left(&id)), (Some(State::No), Some(Left::ToUndo)));
+}
