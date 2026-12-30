@@ -209,10 +209,12 @@ Each is a commit with a test that fell without it. What a person sees now, and t
 - **B1388** A campaign whose every part is marked *Enough* asks (and pays) for no plan, and says so.
 - **B1403** *Shuffle* stands whole on a phone, a little smaller where the row is short.
 - **B1405** A campaign begins no second unit for a part whose first is just ending.
-- **B1406** The deck's counts stay in their row whatever the letters, and a screen reader is always told them. On a narrow window they stand where
-  *Side* did, which is a swipe away in its row. Moves `fixtures/ui/ways/narrower-column`.
+- **B1406** The deck's counts stay in their row whatever the letters, and a screen reader is always told them. Where the
+  letters are large, or the row runs on already, they stand where *Side* did, which is a swipe away in its row. Moves
+  `fixtures/ui/ways/narrower-column`, and the words of `fixtures/ui/frame/narrow`.
 - **B1408** A place that comes free in Heavy Swarm goes to the campaign that has fewer.
-- **49** A dialog in the middle of a phone with no action of its own has *Done*. Moves five pictures: `duel/records-phone`, `duel/library-phone`,
+- **49** A dialog in the middle of a phone with no action of its own has *Done*. Moves two scripts of `fixtures/pages/shootout.json` and
+  five pictures: `duel/records-phone`, `duel/library-phone`,
   `mapper/stress-line-phone`, `shootout/hands-phone`, `shootout/trust-phone`.
 - **50** A swarm cut off, once its agents are done: "The agents are done, but the answer broke off before their reports were read. Say “go on” and
   Ai reads them."
@@ -227,8 +229,8 @@ Each is a commit with a test that fell without it. What a person sees now, and t
 - **57** A Deep sleep cut off while it is asked one at a time is gone on with at the next press: no tidying again, and only the answers that are
   missing. Its cost line says how many are kept. They are in `sleep/deep.json` beside the deck's sleeps until the reading is written.
 - **62** Ai's `undo` names each step as *History* does, and whose it was, and stops before one of the person's unless they asked. `run_action`'s too.
-  Claude's steps by `desk_ai_tool` are Claude's; by `desk_action` they are the person's, as all it does is. Moves the lane `ai-catalogue`
-  and the `undo` lines of `fixtures/tools/`.
+  Claude's steps by `desk_ai_tool` are Claude's; by `desk_action` they are the person's, as all it does is. Moves the lane `ai-catalogue`,
+  the `undo` lines of `fixtures/tools/` and two that count the tools' tokens, and five pictures of `fixtures/ui/ai/`, whose *≈41k* is *≈42k*.
 
 **Left out: 39**, a call that is cut off is counted. It is four things and not one small one. Stop lets go of the run at once, so what the
 provider said comes to nobody: it has to be counted as the answer begins and the rest added at its end, which is another event through the
