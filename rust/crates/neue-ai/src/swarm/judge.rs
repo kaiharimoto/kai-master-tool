@@ -5,6 +5,7 @@
 use std::collections::BTreeMap;
 
 use neue_core::ai::crew::crew_review::EntryChange;
+use neue_core::ai::lint::claim::{self, Claim};
 use neue_core::ai::playbook::matchup_words;
 use neue_core::ai::playbook::playbook::{Play, Playbook};
 use neue_core::ai::playbook::playbook_ids;
@@ -14,7 +15,7 @@ use neue_core::ai::swarm::campaign_decisions;
 use neue_core::ai::swarm::campaign_log::{CampaignEntry, kinds};
 use neue_core::ai::swarm::keep::conflicts;
 use neue_core::ai::swarm::keep::draft::{
-    self, AWAITING_KEEPER, Draft, HELD, Held, READ, REFUSED, SETTLED, WAITING, Who, wait_ready,
+    self, AWAITING_KEEPER, Draft, DraftOp, HELD, Held, READ, REFUSED, SETTLED, WAITING, Who, wait_ready,
 };
 use neue_core::ai::swarm::keep::keep_apply;
 use neue_core::ai::swarm::keep::keep_gates::{self, Brain, Context, Refusal};
@@ -209,10 +210,23 @@ impl Swarms {
             d.id = format!("{first}-{n}");
         }
         self.save_draft(&d)?;
+        self.kept_with_the_rules(&d, gates);
         let journal = self.journal_known(&d.campaign)?;
         match settled_by(&journal, &d) {
             Some(said) => self.save_draft(&Draft { entry: said.n, ..d }),
             None => self.settle(&d, REFUSED, refused(gates, entry_of(&d, JournalOutcome::Refused))),
+        }
+    }
+
+    /// What the deck's rules refused of a draft, kept with them where nothing else refused it.
+    fn kept_with_the_rules(&self, d: &Draft, gates: &[Refusal]) {
+        let mut all = claims(d);
+        all.retain(|(id, _)| {
+            let mut of = gates.iter().filter(|r| r.op.as_ref() == Some(id)).peekable();
+            of.peek().is_some() && of.all(|r| r.gate == keep_gates::G14)
+        });
+        if !all.is_empty() {
+            self.0.home.rules_refused(&d.deck, &all, &format!("draft:{}/{}", d.campaign, d.id));
         }
     }
 
@@ -308,6 +322,7 @@ impl Swarms {
         let d = &rest;
         let base = entry_of(d, JournalOutcome::Refused);
         if let Some(first) = gates.first() {
+            self.kept_with_the_rules(d, &gates);
             self.settle(d, REFUSED, refused(&gates, base))?;
             return Ok(format!("Refused by {first}"));
         }
@@ -489,6 +504,8 @@ impl Swarms {
         }
         let exam = |r: &str| r.starts_with("exam:") || r.starts_with("sitting:") || self.0.home.held_out(&d.deck, r);
         let home = &self.0.home;
+        let broken = home.ruled(&d.deck, &claims(d))?;
+        let rules = |id: &str| broken.iter().find(|(of, _)| of == id).map(|(_, said)| said.clone()).unwrap_or_default();
         let across: Vec<Deck> =
             Some(&d.against).filter(|id| !kotlin::is_blank(id)).and_then(|id| home.deck(id)).into_iter().collect();
         Some(matchup_words::on(home.deck(&d.deck).as_ref(), &across, cards, |held| {
@@ -502,6 +519,7 @@ impl Swarms {
                 seminars: &|id| cited.get(id),
                 brain: Some(Brain { view: &sight.view, read: &read }),
                 matchups: Some(*held),
+                rules: Some(&rules),
             };
             keep_gates::judge(d, &context)
         }))
@@ -545,4 +563,15 @@ pub(super) fn pinned(connection: AiConnection, model: &str) -> AiConnection {
 /// `CampaignDecisions.why(words)`.
 pub(super) fn short(words: &str) -> String {
     campaign_decisions::why(Some(words))
+}
+
+/// A draft's entries as the deck's rules are asked of them, by their ids. A run of the draft's own that passed proves its entry; and
+/// whether a ruling was looked up was asked as the unit wrote it, by what its tools had answered.
+pub(super) fn claims(d: &Draft) -> Vec<(String, Claim)> {
+    let one = |op: &DraftOp| {
+        let play = draft::play(Some(&op.after))?;
+        let ran = play.checked() || !d.passing(op).is_empty();
+        Some((op.id.clone(), claim::of_run(&play, true, ran)))
+    };
+    d.ops.iter().filter_map(one).collect()
 }

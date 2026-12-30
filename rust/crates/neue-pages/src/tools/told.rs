@@ -20,6 +20,7 @@ use super::{Stood, files, learn, memory, policy};
 use crate::ai::recheck;
 use crate::builder::{Form, Selection};
 use crate::library::now;
+use crate::lint;
 use crate::pages::duel::at_table;
 use crate::pages::duel::duels::Duels;
 use crate::prep::Prep;
@@ -252,7 +253,8 @@ fn reference(app: &App, deck: &str) -> String {
     let book = learn::view(app, deck).map_or(0, |book| book.entries.len());
     let studied: Vec<String> =
         courses(app).into_iter().filter(|c| c.deck_id == deck && c.listed).map(|c| c.id).collect();
-    if book == 0 && studied.is_empty() {
+    let rules = lint::told(app, deck);
+    if book == 0 && studied.is_empty() && rules.is_empty() {
         return String::new();
     }
     let mut out = "\n".to_string();
@@ -270,6 +272,9 @@ fn reference(app: &App, deck: &str) -> String {
             if studied.len() == 1 { "" } else { "s" },
             studied.join(", ")
         ));
+    }
+    if !rules.is_empty() {
+        out.push_str(&format!("\n{rules}"));
     }
     out
 }

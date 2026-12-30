@@ -10,6 +10,7 @@ use neue_core::ai::crew::claim_scope;
 use neue_core::ai::evidence::evidence::{self, Source, Verdict};
 use neue_core::ai::evidence::ledger::{self, Proven};
 use neue_core::ai::exam::author_exam;
+use neue_core::ai::lint::claim;
 use neue_core::ai::memory::ai_memory::{self, MemoryDoc, MemoryKind, MemoryWrite};
 use neue_core::ai::memory::{guide_work, memory_budget, memory_query, memory_review};
 use neue_core::ai::providers::providers::{self, ConnectKind, Wire};
@@ -28,6 +29,7 @@ use neue_core::stored::generated::AiConnection;
 use super::decks::{DECK_IS_GONE, is_gone, print, stored};
 use super::{Answer, Desk, Group, PHASE, ReadBack, Reply, files, policy, units, wrote};
 use crate::library::{day, fixed, now};
+use crate::lint;
 use crate::prep;
 use crate::shell::App;
 use crate::webs::Webs;
@@ -255,6 +257,22 @@ fn prove(
     Ok(if code { next } else { evidence::code_off(&next) })
 }
 
+/// The rules made of Ai's mistakes, asked of what is new of a deck's guide or of its notes.
+fn by_the_rules(
+    desk: &Desk<'_>,
+    of: &str,
+    (before, after): (&MemoryDoc, &MemoryDoc),
+    i: &Object,
+) -> Result<(), String> {
+    let mut rules = lint::of(desk.app, of)?;
+    rules.hears(desk.app, desk.proof());
+    let fresh: Vec<String> = after.entries.iter().filter(|e| !before.entries.contains(e)).cloned().collect();
+    let broken = rules.asks(desk.app, &claim::of_words(fresh, Vec::new()));
+    let scope = tool_spec::string(i, "scope").unwrap_or("guide");
+    rules.keep(desk.app, &format!("memory:{scope}"), &lint::call("memory", i))?;
+    if broken.is_empty() { Ok(()) } else { Err(format!("Not saved: {}", broken.join(" "))) }
+}
+
 fn memory(desk: &mut Desk<'_>, action: &str, scope: &str, i: &Object) -> Told {
     let no = |why: &str| Ok(Answer::fail(why));
     let (text, old) = (tool_spec::string(i, "text"), tool_spec::string(i, "old_text"));
@@ -338,6 +356,11 @@ fn memory(desk: &mut Desk<'_>, action: &str, scope: &str, i: &Object) -> Told {
             }
             return no(&why);
         }
+    }
+    if let (MemoryKind::Guide | MemoryKind::Deck, Some(id)) = (kind, on.1.as_deref())
+        && let Err(why) = by_the_rules(desk, id, (&doc, &next), i)
+    {
+        return no(&why);
     }
     let app = &*desk.app;
     let path = ai_memory::path(kind, on.1.as_deref());

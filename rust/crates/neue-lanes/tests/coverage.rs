@@ -2138,6 +2138,11 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("ai/swarm/keep/draft.rs", "play", "after, passing and every gate read an entry through it"),
     ("ai/swarm/keep/draft.rs", "encode", "add, edit and keep_apply::apply write an entry through it"),
     ("ai/swarm/keep/keep_apply.rs", "same", "undo, landed and left_in compare entries through it"),
+    (
+        "ai/swarm/keep/keep_gates.rs",
+        "G14",
+        "judge names the gate of a deck's rules with it; neue-ai's swarm test reads it",
+    ),
     ("ai/swarm/keep/keep_gates.rs", "person_ref", "judge refuses a draft that names the person through it"),
     ("ai/swarm/keep/keep_journal.rs", "person", "reversal and agreement name the person's device through it"),
     ("ai/swarm/keep/seminar_cite.rs", "said_in", "refusal finds a quote in what was said through it"),

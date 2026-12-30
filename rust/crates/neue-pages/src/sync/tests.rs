@@ -1298,6 +1298,37 @@ fn pair_sync(device: &Device, place: &FolderPlace) -> SyncReport {
     device.sync(place).expect("synced")
 }
 
+/// A deck's rules made of Ai's mistakes, changed on two devices at once: each comes to hold what the other did, to the byte, and
+/// nothing more goes between them.
+#[test]
+fn two_devices_changed_a_decks_rules() {
+    use neue_core::ai::lint::rule::{self, OFF};
+    const AT: &str = "ai/rules/d.json";
+    let pair = Pair::new();
+    let one =
+        |id: &str| format!(r#""{id}":{{"says":{{"form":"never_words","words":"the loop"}},"from":"person","made":1}}"#);
+    pair.desk.write(AT, &format!(r#"{{"rules":{{{}}}}}"#, one("rule-1")));
+    pair.settle();
+    let change = |device: &Device, id: &str, does: &dyn Fn(&mut rule::Rule)| {
+        let mut rules = rule::read(device.read(AT).as_deref()).expect("they read");
+        let mut r = rules.rule("rule-1").expect("it").clone();
+        does(&mut r);
+        rules.put(id, r);
+        device.write(AT, &rule::write(&rules).expect("written"));
+    };
+    change(&pair.desk, "rule-1", &|r| r.refuse(false, "siding", "a plan", true, 20));
+    change(&pair.phone, "rule-1", &|r| (r.hand, r.hand_at) = (OFF.into(), 30));
+    change(&pair.phone, "rule-2", &|r| r.made = 25);
+    pair.settle();
+    let held = pair.desk.read(AT).expect("there");
+    assert_eq!(pair.phone.read(AT).as_deref(), Some(held.as_str()));
+    let rules = rule::read(Some(&held)).expect("they read");
+    let first = rules.rule("rule-1").expect("it");
+    assert_eq!((rules.rules.len(), first.times(), first.hand.as_str()), (2, 1, OFF));
+    let report = pair.sync(&pair.desk);
+    assert!(report.nothing(), "{report:?}");
+}
+
 #[test]
 fn what_an_older_app_does_not_know_or_cannot_read_is_left_alone_and_never_deleted() {
     let pair = Pair::new();

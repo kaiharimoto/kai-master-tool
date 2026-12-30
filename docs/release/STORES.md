@@ -12,7 +12,7 @@ another thing's own id.
 | --- | ---: |
 | The Rust app cannot read these yet | 6 |
 | The format is ported, and nothing in the app opens the file yet | 2 |
-| The Rust app opens these | 77 |
+| The Rust app opens these | 78 |
 | Made again when missing | 4 |
 | This device's own workings, nothing to move | 4 |
 
@@ -53,6 +53,7 @@ another thing's own id.
 | `ai/playbooks/*.json` | What Ai knows of a deck, play by play, with the same in words beside it | `neue-pages/src/playbooks.rs` |
 | `ai/exams/` | Ai's exams on a course's author | `neue-pages/src/ai/course/studies.rs` |
 | `ai/proposals/*.json` | Changes to a deck that Ai proposed | `neue-pages/src/tools/edits.rs` |
+| `ai/rules/*.json` | What Ai is not to write again, made of its mistakes | `neue-pages/src/lint.rs` |
 | `ai/predictions.json` | Chances Ai gave, and how they came out | `neue-pages/src/tools/predict.rs` |
 | `ai/feedback.jsonl` | Good, not good and not now | `neue-pages/src/ai/feedback.rs` |
 | `ai/traces/*.jsonl` | What each run of Ai did and cost | `neue-ai/src/traces.rs` |

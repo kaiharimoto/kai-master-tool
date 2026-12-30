@@ -2,6 +2,7 @@
 //! the writer's side of what its editor suggested. A book this version cannot read is never written over.
 
 use neue_core::ai::evidence::evidence::{self, Source};
+use neue_core::ai::lint::claim::Claim;
 use neue_core::ai::memory::ai_memory::{self, MemoryKind};
 use neue_core::ai::providers::model_names;
 use neue_core::ai::report::book::book_notes::{self, BookNotes};
@@ -23,6 +24,7 @@ use super::decks::{print, stored};
 use super::memory::{about, admitted_source};
 use super::{Answer, Desk, Group, Reply, files};
 use crate::library::now;
+use crate::lint;
 use crate::remote;
 
 /// The reader's guide.
@@ -99,6 +101,13 @@ fn write(desk: &mut Desk<'_>, i: &Object) -> Told {
     let known = |name: &str| cards.by_name(name).map(|card| card.name.clone());
     let sided =
         |out: &[String], into: &[String]| siding_judge::judge(&list, out, into, cards).err().unwrap_or_default();
+    let mut broken = match lint::of(app, &id) {
+        Ok(broken) => broken,
+        Err(why) if WRITES.contains(&action) => return no(why),
+        Err(_) => lint::Deck::none(),
+    };
+    broken.hears(app, desk.ran());
+    let asked = |claim: &Claim| broken.asks(app, claim);
     let ctx = Context {
         known: &known,
         deck: Some(&main),
@@ -110,6 +119,7 @@ fn write(desk: &mut Desk<'_>, i: &Object) -> Told {
         app_version: &app.version,
         review_deck: Some(&list),
         sided: Some(&sided),
+        ruled: Some(&asked),
     };
     let of_reader = |app: &crate::shell::App| files::read(app, &book_notes::path(&id));
     let review = if action == REVIEW_QUEUE {
@@ -134,6 +144,7 @@ fn write(desk: &mut Desk<'_>, i: &Object) -> Told {
         review_notes: review.as_ref(),
     };
     let result = reader_guide_tool::run(&book, i, &ctx, &proofs).map_err(|why| why.what)?;
+    broken.keep(app, &format!("guide:{action}"), &lint::call("reader_guide", i))?;
     if !result.ok {
         return no(result.message);
     }

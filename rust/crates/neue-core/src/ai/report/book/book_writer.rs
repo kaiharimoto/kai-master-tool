@@ -6,13 +6,14 @@
 //!
 //! Parity lane: `guide-writer`.
 
-use super::book_checks::{TYPES, check, dangling, repeated, version_guard};
+use super::book_checks::{TYPES, check, dangling, repeated, ruled, version_guard};
 use super::guide_book::{self, Block, Chapter, GuideBook, Section, from_tree, guide_name_key, is_iso_control};
 use super::guide_facts;
 use super::guide_home::{self, GuideHome};
 use super::key_tagline::KeyTagline;
 use super::lookups::Stats;
 use super::{book_freshness, book_prose, book_style, guide_pages};
+use crate::ai::lint::claim::Ruled;
 use crate::ai::report::reader_guide::{self, Line, Role};
 use crate::ai::siding_judge::Sided;
 use crate::ai::style::writing_style::letter_or_digit;
@@ -46,6 +47,9 @@ pub struct Context<'a> {
     /// What is wrong with a siding plan on the guide's deck, out then in (`siding_judge`, B1391); none where no deck is at hand to
     /// judge by.
     pub sided: Option<Sided<'a>>,
+    /// What the deck's rules say of something written, a sentence a rule (`ai/lint`); none where nothing holds them. Asked last, of
+    /// what everything else lets through.
+    pub ruled: Option<Ruled<'a>>,
 }
 
 /// `BookWriter.Result`: the book as it is now, unchanged when refused, and the words Ai reads back.
@@ -545,6 +549,13 @@ fn stamped(c: &Chapter, ctx: &Context) -> Chapter {
     next
 }
 
+/// The deck's rules, asked of what every other check lets through: what one refuses, it alone refused.
+fn last(problems: &mut Vec<String>, rules: impl FnOnce() -> Vec<String>) {
+    if problems.is_empty() {
+        problems.extend(rules());
+    }
+}
+
 /// `BookWriter.writeChapter(book, chapter, ctx)`: replaces the chapter of the same id or title, or fills the planned one.
 ///
 /// # Errors
@@ -567,6 +578,7 @@ pub(crate) fn write_chapter(book: &GuideBook, chapter: Option<&Element>, ctx: &C
     // What the chapter it replaces already said twice passes again.
     problems.extend(twice(repeated(&read, had)));
     problems.extend(nothing(dangling(book, &read)?));
+    last(&mut problems, || ruled(&read, ctx, had));
     if !problems.is_empty() {
         return Ok(refused(book, format!("Not kept \u{2014} fix these and write it again:\n{}", list(&problems))));
     }
@@ -619,6 +631,7 @@ pub(crate) fn revise_prose(book: &GuideBook, chapter: Option<&Element>, ctx: &Co
     let mut problems = book_prose::check(was, &read)?;
     problems.extend(title_taken(book, &read.title, Some(at)));
     problems.extend(twice(repeated(&read, Some(was))));
+    last(&mut problems, || ruled(&read, ctx, Some(was)));
     if !problems.is_empty() {
         return Ok(refused(book, format!("Not kept \u{2014} the pass may change words only:\n{}", list(&problems))));
     }
@@ -733,6 +746,7 @@ pub(crate) fn replace_block(
     let Some(next) = next else { return refused(book, words) };
     let mut problems = version_guard(&next, ctx);
     problems.extend(check(&next, ctx, Some(c)));
+    last(&mut problems, || ruled(&next, ctx, Some(c)));
     if !problems.is_empty() {
         return refused(book, format!("Not kept \u{2014} fix these and replace it again:\n{}", list(&problems)));
     }
@@ -859,6 +873,7 @@ pub(crate) fn add_section(
     problems.extend(twice(repeated(&next, Some(c))));
     let lost = dangling(book, &next)?.into_iter().filter(|d| !had_dangling.contains(d)).collect();
     problems.extend(nothing(lost));
+    last(&mut problems, || ruled(&next, ctx, Some(c)));
     if !problems.is_empty() {
         return Ok(refused(book, format!("Not kept \u{2014} fix these and add it again:\n{}", list(&problems))));
     }

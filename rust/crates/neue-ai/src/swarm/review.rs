@@ -5,7 +5,8 @@ use neue_core::ai::remote::remote_messages::STEER_MARKS;
 use neue_core::ai::swarm::campaign_log::{CampaignEntry, kinds};
 use neue_core::ai::swarm::keep::draft::{Draft, HELD, KEPT, REFUSED, UNDONE};
 use neue_core::ai::swarm::keep::keep_apply;
-use neue_core::ai::swarm::keep::keep_journal::{self, DESK, JournalEntry, JournalOutcome, Reversal};
+use neue_core::ai::swarm::keep::keep_gates;
+use neue_core::ai::swarm::keep::keep_journal::{self, DESK, JournalEntry, JournalOutcome, OPERATOR, Reversal};
 use neue_core::ai::swarm::keep::keeper_calibration;
 use neue_core::ai::swarm::steer::{self, WRONG};
 use neue_core::ai::swarm::swarm_feed;
@@ -13,6 +14,7 @@ use neue_core::kotlin;
 use neue_net::live::Stop;
 
 use super::Swarms;
+use super::judge::claims;
 use super::study::waits;
 use crate::crews::hosted::Stopped;
 use crate::crews::take;
@@ -215,7 +217,11 @@ impl Swarms {
         let Some(gates) = self.gates(&of.draft, &stored, &cards) else {
             return Ok("Not kept: the deck's brain could not be read whole, so the gates cannot run.".to_string());
         };
-        if let Some(first) = gates.first() {
+        // A rule made of a mistake is the person's own word, and their Keep is a newer one: it stops the rule. It is theirs alone to
+        // give, and lifts no other gate.
+        if !gates.is_empty() && gates.iter().all(|r| r.gate == keep_gates::G14) && of.by.device != OPERATOR {
+            self.0.home.rules_outvoted(&of.draft.deck, &claims(&of.draft));
+        } else if let Some(first) = gates.first() {
             return Ok(format!("Not kept: {first} still refuses it, and your word does not lift a gate."));
         }
         // Their decision, carried as theirs through any wait: it lands as their reversal, never as one the advisor makes.

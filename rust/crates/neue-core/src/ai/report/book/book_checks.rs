@@ -18,7 +18,8 @@ use super::guide_book::{
     SideLedger, Stepper, Visual, WORKED_COMPUTED, Worked,
 };
 use super::lookups::{self, Cannons};
-use super::{book_glossary, book_math, pen};
+use super::{book_glossary, book_math, book_prose, pen};
+use crate::ai::lint::claim::{self, Move};
 use crate::ai::report::reader_guide;
 use crate::ai::siding_judge;
 use crate::ai::style::writing_style::letter_or_digit;
@@ -145,6 +146,34 @@ pub(crate) fn check(c: &Chapter, ctx: &Context, held: Option<&Chapter>) -> Vec<S
         }
     }
     out
+}
+
+/// What the deck's rules refuse of a chapter that everything else lets through: its new words and blocks alone. `had` is the chapter
+/// as it stood.
+pub(super) fn ruled(c: &Chapter, ctx: &Context, had: Option<&Chapter>) -> Vec<String> {
+    let Some(ruled) = ctx.ruled else { return Vec::new() };
+    let titles = |c: &Chapter| -> Vec<String> {
+        [&c.title, &c.summary].into_iter().chain(c.sections.iter().map(|s| &s.title)).cloned().collect()
+    };
+    let stood = had.map(titles).unwrap_or_default();
+    let fresh: Vec<String> = titles(c).into_iter().filter(|t| !blank(t) && !stood.contains(t)).collect();
+    let mut out = if fresh.is_empty() { Vec::new() } else { ruled(&claim::of_words(fresh, Vec::new())) };
+    for s in &c.sections {
+        let new = |b: &&Block| !had.is_some_and(|h| h.blocks().any(|x| x.with_id("") == b.with_id("")));
+        for b in s.blocks.0.iter().filter(new) {
+            out.extend(ruled(&claimed(b)).into_iter().map(|why| format!("Section \"{}\": {why}", s.title)));
+        }
+    }
+    out
+}
+
+/// A block as the deck's rules are asked of it.
+fn claimed(b: &Block) -> claim::Claim {
+    let words = claim::Claim { cards: b.cards(), ..claim::of_words(book_prose::words_of(b), Vec::new()) };
+    let Block::Ledger(ledger) = b else { return words };
+    let side = &ledger.side;
+    let plan = Move { out: side.side_out.clone(), into: side.side_in.clone(), ..Move::default() };
+    claim::Claim { texts: words.texts, ..claim::of_plan(("", &side.matchup), plan, "") }
 }
 
 fn block(b: &Block, c: &Chapter, ctx: &Context) -> Vec<String> {

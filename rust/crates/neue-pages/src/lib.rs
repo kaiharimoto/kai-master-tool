@@ -105,6 +105,7 @@ pub mod legality;
 mod letters;
 pub mod library;
 pub mod light;
+pub mod lint;
 pub mod lists;
 pub mod lounge;
 pub mod mapper;

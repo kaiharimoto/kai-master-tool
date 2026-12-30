@@ -14,6 +14,7 @@ use neue_core::ai::course::replay_library::{self, Entry};
 use neue_core::ai::course::{chapters, db_replay};
 use neue_core::ai::evidence::evidence::{self, Verdict as Judged};
 use neue_core::ai::learn_tools;
+use neue_core::ai::lint::claim;
 use neue_core::ai::playbook::line_check::{self, Verdict};
 use neue_core::ai::playbook::matchup_words;
 use neue_core::ai::playbook::playbook::{Check, Confidence, Going, Kind, Play, Playbook, Source, Step, line_print};
@@ -39,6 +40,7 @@ use super::{Answer, Desk, Group, Reply, brain, crews, files, units, wrote};
 use crate::ai::review;
 use crate::effects;
 use crate::library::now;
+use crate::lint;
 use crate::mapper::Mappers;
 use crate::pages::duel::Duels;
 use crate::playbooks::{UNREADABLE, save};
@@ -516,7 +518,8 @@ fn write(desk: &mut Desk<'_>, of: &str, i: &Object, unit: Unit<'_>) -> Said {
     let reader = reader(desk, of, &book)?;
     // Every entry says where it was learned.
     let sourced = true;
-    let out = match op {
+    let mut adds: Vec<(Draft, &Object)> = Vec::new();
+    let mut out = match op {
         Some("add") => {
             let entries: Vec<&Object> = match (i.get("entries"), i.get("entry")) {
                 (Some(Element::Array(all)), _) => {
@@ -525,7 +528,8 @@ fn write(desk: &mut Desk<'_>, of: &str, i: &Object, unit: Unit<'_>) -> Said {
                 (_, Some(Element::Object(one))) => vec![one],
                 _ => return no("op add needs entries: [{kind, title, \u{2026}}]."),
             };
-            let drafts: Vec<Draft> = entries.into_iter().map(|o| reader.entry(o, None, &mut notes)).collect();
+            adds = entries.into_iter().map(|o| (reader.entry(o, None, &mut notes), o)).collect();
+            let drafts: Vec<Draft> = adds.iter().map(|(draft, _)| draft.clone()).collect();
             playbook_edits::add(&book, &drafts, at, sourced)
         }
         Some("update") => {
@@ -562,31 +566,29 @@ fn write(desk: &mut Desk<'_>, of: &str, i: &Object, unit: Unit<'_>) -> Said {
     }
     // Siding that cannot be played and an opponent nobody read about are never written, whoever writes them (B1391, B1393); a
     // unit's draft is refused for a name that is no card's too, as its gate would, while it can still be mended.
-    if op != Some("merge") {
-        let changed = || out.changed.iter().filter_map(|id| out.book.entry(id));
-        let app = &*desk.app;
-        let own = deck_of(app, of)?;
-        let mut across = Vec::new();
-        let decks: BTreeSet<&str> = changed().map(|p| p.against_id.as_str()).filter(|id| !id.is_empty()).collect();
-        for id in decks {
-            across.extend(deck_of(app, id)?);
+    if op != Some("merge")
+        && let Some(why) = unfounded(desk.app, of, (&book, &out), unit.is_some())?
+    {
+        return no(&why);
+    }
+    // The deck's rules speak last, of an entry alone: what one refuses is left out, and the others are written.
+    let broken = if op == Some("merge") {
+        Vec::new()
+    } else {
+        match broken(desk, of, i, (&book, &out), &mut adds, &said_by) {
+            Ok(broken) => broken,
+            Err(why) => return no(&why),
         }
-        let why = matchup_words::on(own.as_ref(), &across, &app.builder.cards, |held| {
-            changed().filter(|p| matchup_words::changed(book.entry(&p.id), p)).find_map(|p| {
-                let unnamed = || unit.and_then(|_| matchup_words::unnamed(p, held));
-                let why = matchup_words::missided(p, held).or_else(|| matchup_words::unsourced(p)).or_else(unnamed)?;
-                Some(format!(
-                    "Not written, nothing of this call \u{2014} \u{201c}{}\u{201d}: {why}.",
-                    String::from_utf16_lossy(&p.title.encode_utf16().take(60).collect::<Vec<_>>())
-                ))
-            })
-        });
-        if let Some(why) = why {
-            return no(&why);
+    };
+    if !broken.is_empty() {
+        if adds.is_empty() {
+            return no(&broken.join("\n"));
         }
+        let drafts: Vec<Draft> = adds.into_iter().map(|(draft, _)| draft).collect();
+        out = playbook_edits::add(&book, &drafts, at, sourced);
     }
     let mut said = out.message();
-    for note in notes {
+    for note in notes.into_iter().chain(broken) {
         said += &format!("\n{note}");
     }
     if let Some(unit) = unit {
@@ -607,6 +609,64 @@ fn write(desk: &mut Desk<'_>, of: &str, i: &Object, unit: Unit<'_>) -> Said {
         _ => format!("Playbook: {} entries written", out.changed.len()),
     };
     Ok(Answer::ok(said, did))
+}
+
+/// Why a call that sides what cannot be played, or tells of an opponent nobody read about, is written in no part.
+fn unfounded(
+    app: &App,
+    of: &str,
+    (book, out): (&Playbook, &playbook_edits::Outcome),
+    drafts: bool,
+) -> Result<Option<String>, String> {
+    let changed = || out.changed.iter().filter_map(|id| out.book.entry(id));
+    let own = deck_of(app, of)?;
+    let mut across = Vec::new();
+    let decks: BTreeSet<&str> = changed().map(|p| p.against_id.as_str()).filter(|id| !id.is_empty()).collect();
+    for id in decks {
+        across.extend(deck_of(app, id)?);
+    }
+    Ok(matchup_words::on(own.as_ref(), &across, &app.builder.cards, |held| {
+        changed().filter(|p| matchup_words::changed(book.entry(&p.id), p)).find_map(|p| {
+            let unnamed = || if drafts { matchup_words::unnamed(p, held) } else { None };
+            let why = matchup_words::missided(p, held).or_else(|| matchup_words::unsourced(p)).or_else(unnamed)?;
+            let title = String::from_utf16_lossy(&p.title.encode_utf16().take(60).collect::<Vec<_>>());
+            Some(format!("Not written, nothing of this call \u{2014} \u{201c}{title}\u{201d}: {why}."))
+        })
+    }))
+}
+
+/// The new or changed entries the deck's rules refuse, each in words for Ai, and taken out of what is to be added; the call that
+/// would write each alone is kept with its rule.
+fn broken(
+    desk: &Desk<'_>,
+    of: &str,
+    i: &Object,
+    (book, out): (&Playbook, &playbook_edits::Outcome),
+    adds: &mut Vec<(Draft, &Object)>,
+    said_by: &[evidence::Source],
+) -> Result<Vec<String>, String> {
+    let mut rules = lint::of(desk.app, of)?;
+    rules.hears(desk.app, desk.proof());
+    let mut broken: Vec<String> = Vec::new();
+    let new = |p: &&Play| matchup_words::changed(book.entry(&p.id), p);
+    for p in out.changed.iter().filter_map(|id| out.book.entry(id)).filter(new) {
+        let claim = claim::of_play(p, lint::looked_up(said_by, &p.all_cards()));
+        let whys = rules.asks(desk.app, &claim);
+        let here = adds.iter().position(|(d, _)| d.title.as_deref().map(kotlin::trim) == Some(p.title.as_str()));
+        let mut came = i.clone();
+        if let Some(here) = here {
+            came.put("entries", Element::Array(vec![Element::Object(adds[here].1.clone())]));
+        }
+        rules.keep(desk.app, &format!("playbook:{}", p.id), &lint::call("playbook_write", &came))?;
+        if !whys.is_empty() {
+            if let Some(here) = here {
+                adds.remove(here);
+            }
+            let title = units(&p.title, 60);
+            broken.push(format!("Not written \u{2014} \u{201c}{title}\u{201d}: {}", whys.join(" ")));
+        }
+    }
+    Ok(broken)
 }
 
 /// A unit's write: drafted, never saved, and what its numbers rest on kept with the draft.

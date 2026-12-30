@@ -34,6 +34,9 @@ use neue_core::ai::crew::routes::{CUSTOM, Resolved};
 use neue_core::ai::crew::run_profile::RunProfile;
 use neue_core::ai::evidence::evidence::Source as Evidence;
 use neue_core::ai::held;
+use neue_core::ai::lint::claim::{self, Claim as Written};
+use neue_core::ai::lint::rule::{self, Mistake, Rules, Says};
+use neue_core::ai::lint::standing;
 use neue_core::ai::playbook::playbook::{self, Check, Kind, Play, Playbook, Source, Step, line_print};
 use neue_core::ai::playbook::playbook_edits;
 use neue_core::ai::playbook::playbook_ids;
@@ -45,7 +48,7 @@ use neue_core::ai::swarm::keep::draft::{
 };
 use neue_core::ai::swarm::keep::keep_apply;
 use neue_core::ai::swarm::keep::keep_journal::{
-    self, DESK, DecidedBy, JournalEntry, JournalOutcome, KEEPING, Reversal,
+    self, DESK, DecidedBy, JournalEntry, JournalOutcome, KEEPING, OPERATOR, Reversal,
 };
 use neue_core::ai::swarm::keep::keeper_verdict;
 use neue_core::ai::swarm::measure::{sealed_exam, three_way};
@@ -95,6 +98,10 @@ struct Desk {
     cards: Mutex<Arc<CardIndex>>,
     /// The deck's print.
     print: Mutex<String>,
+    /// The deck's rules made of Ai's mistakes; none where they do not read.
+    rules: Mutex<Option<Rules>>,
+    /// What was told of a draft they refused.
+    broken: Mutex<Vec<String>>,
     corrected: Mutex<Vec<playbook_edits::Draft>>,
     notes: Mutex<Vec<String>>,
     /// The quiet notes the person was given.
@@ -174,6 +181,25 @@ impl Home for Desk {
 
     fn deck_is_gone(&self, deck: &str) -> bool {
         held(&self.lost).as_deref() == Some(deck)
+    }
+
+    fn ruled(&self, _: &str, entries: &[(String, Written)]) -> Option<Vec<(String, Vec<String>)>> {
+        let (rules, cards) = (held(&self.rules).clone()?, self.cards());
+        let said = |c: &Written| standing::judge(&rules, &standing::Held::default(), &cards, c).refused;
+        Some(entries.iter().map(|(id, c)| (id.clone(), said(c).into_iter().map(|(_, why)| why).collect())).collect())
+    }
+
+    fn rules_refused(&self, _: &str, entries: &[(String, Written)], came: &str) {
+        held(&self.broken).extend(entries.iter().map(|(id, _)| format!("{id} of {came}")));
+    }
+
+    fn rules_outvoted(&self, _: &str, entries: &[(String, Written)]) {
+        let cards = self.cards();
+        if let Some(rules) = held(&self.rules).as_mut() {
+            for (_, claim) in entries {
+                standing::right(rules, claim, ("kept", false), &cards, 9_000);
+            }
+        }
     }
 
     fn deck_print(&self, _: &str) -> String {
@@ -365,6 +391,8 @@ fn bed() -> Bed {
         engine: Mutex::default(),
         sitting: Mutex::default(),
         lost: Mutex::default(),
+        rules: Mutex::new(Some(Rules::default())),
+        broken: Mutex::default(),
         web: Mutex::default(),
         deck: Mutex::default(),
         cards: Mutex::new(made_cards()),
@@ -1035,6 +1063,62 @@ fn a_draft_is_judged_once_the_cards_are_read() {
     until("it is kept by itself", || bed.state(&old) == KEPT);
     let said = bed.judge(&line);
     assert!(said.starts_with("Kept by the advisor: line-"), "{said}");
+}
+
+/// A rule the person made of a mistake (IMPROVEMENTS 132): the one entry that makes it again is refused before any advisor sees it and is
+/// kept with the rule, and the rest of the draft goes on.
+#[test]
+fn an_entry_the_decks_rules_refuse_is_refused_alone() {
+    let bed = bed();
+    let c = bed.campaign("deck-ruled");
+    bed.brains.book(&c.deck, Vec::new());
+    advisor(&bed, "keep");
+    let rule = |bed: &Bed| {
+        let says = Says { form: rule::WORDS.into(), words: "lantern loop".into(), ..Says::default() };
+        let claim = claim::of_words(vec!["The lantern loop.".into()], Vec::new());
+        let wrong = Mistake { claim, when: 1, ..Mistake::default() };
+        let (mut rules, none) = (Rules::default(), standing::Held::default());
+        standing::make(&mut rules, says, rule::PERSON, wrong, &none, &bed.desk.cards()).expect("a rule");
+        *held(&bed.desk.rules) = Some(rules);
+    };
+    rule(&bed);
+    let looped = Play { title: "Hold the lantern loop".into(), ..principle("principle-2") };
+    let both = Draft {
+        ops: [adding(&c, &principle("principle-1")).ops, adding(&c, &looped).ops].concat(),
+        ..adding(&c, &looped)
+    };
+    bed.put(&both);
+    let said = bed.judge(&both);
+    assert!(said.starts_with("Kept by the advisor"), "{said}");
+    let refused = format!("{}-refused", both.id);
+    assert_eq!(*held(&bed.desk.broken), [format!("principle-2 of draft:{}/{refused}", c.id)]);
+    let gone = bed.swarms.draft(&c.id, &refused).expect("the entry apart");
+    assert_eq!(gone.state, REFUSED);
+    let said = bed.swarms.journal(&c.id).into_iter().find(|e| e.outcome == JournalOutcome::Refused).expect("a line");
+    assert!(said.reasons[0].contains("G14 Rule: principle-2: a rule of this deck refuses it: Never write"), "{said:?}");
+    assert_eq!(bed.brains.read(&c.deck).entries.len(), 1);
+
+    // Rules that do not read let nothing by: the draft waits, and nobody is asked.
+    *held(&bed.desk.rules) = None;
+    let later =
+        Draft { id: "d-later".into(), ..adding(&c, &Play { title: "Count".into(), ..principle("principle-3") }) };
+    bed.put(&later);
+    bed.judge(&later);
+    assert_eq!(bed.state(&later), WAITING);
+
+    // Held for the person, whose Keep is a newer word than their rule; by the operator's hand it is not.
+    for (n, device, kept) in [(20, OPERATOR, false), (21, DESK, true)] {
+        rule(&bed);
+        let one = Play { title: format!("The lantern loop {n}"), ..principle("principle-9") };
+        let d = Draft { id: format!("d-{n}"), state: HELD.into(), ..adding(&c, &one) };
+        bed.put(&d);
+        bed.line(&JournalEntry { draft: d.id.clone(), ..entry(&c, n, JournalOutcome::Held) });
+        let by = Said { device, why: "my word", sampled: false };
+        let said = bed.swarms.reverse((&c.id, n), JournalOutcome::Kept, by, None, &Stop::new()).expect("reversed");
+        assert_eq!(said.starts_with("Kept"), kept, "{device}: {said}");
+        let stopped = held(&bed.desk.rules).as_ref().is_some_and(|r| r.rules[0].1.stopped.is_some());
+        assert_eq!(stopped, kept, "{device}");
+    }
 }
 
 /// A campaign taken up before the cards are read does nothing by them: no cycle, no rating, and no check begun again at every
