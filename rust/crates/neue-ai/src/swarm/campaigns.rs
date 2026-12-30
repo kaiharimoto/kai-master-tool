@@ -5,9 +5,9 @@
 
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock, Weak};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use neue_core::ai::chat::Usage;
 use neue_core::ai::providers::prices;
@@ -29,13 +29,18 @@ use super::files::{desk_id, lock_desk};
 use super::judge::short;
 use super::scheduler::CHECK;
 use super::study::Cut;
+use super::unit::Unit;
 use super::{HAND, Moment, Swarms, held};
 use crate::remote::kept;
 
 /// `TICK_MS`.
 pub const TICK_MS: i64 = 30_000;
+/// How long what a campaign began is waited for, once its deck is gone.
+const LOOPS_END: Duration = Duration::from_secs(5);
 /// `SECOND`: said on a second copy of the app: the first holds the desk's campaigns.
 pub const SECOND: &str = "Another copy of Neue on this computer runs the campaigns: this one runs none.";
+/// `DECK_GONE`: why a campaign ended whose deck was deleted.
+pub const DECK_GONE: &str = "its deck was deleted";
 /// `LEGACY_DESK`: a campaign's desk as an older build wrote it, before desks had ids: read as this one.
 const LEGACY_DESK: &str = "desk";
 
@@ -201,6 +206,7 @@ impl Swarms {
         decides: Option<Vec<RouteStep>>,
         writes: Option<Vec<RouteStep>>,
     ) -> Result<Campaign, String> {
+        self.found(deck);
         // One at a time: a phone and the desk that start the same one at once make one.
         let _starting = held(&self.0.campaigns.starting);
         let is_its = |c: &Campaign| c.deck == deck && self.view(&c.id).state != STOPPED;
@@ -255,8 +261,12 @@ impl Swarms {
     /// It was not written down: it is as it was.
     pub fn go_on(&self, id: &str) -> Result<(), String> {
         let desk = self.desk_id();
-        if let Some(c) = self.campaign(id).filter(|c| c.desk != desk) {
-            self.save_campaign(&Campaign { desk, ..c })?;
+        if let Some(c) = self.campaign(id) {
+            // Its deck may have been deleted and put back since the app opened: what is studied there is judged again.
+            self.found(&c.deck);
+            if c.desk != desk {
+                self.save_campaign(&Campaign { desk, ..c })?;
+            }
         }
         self.append(id, self.entry(kinds::RESUMED))?;
         self.run(id)?;
@@ -270,20 +280,47 @@ impl Swarms {
     ///
     /// All of it ended, and that could not be written down: it would be taken up again when the app is next opened.
     pub fn stop(&self, id: &str) -> Result<(), String> {
-        let done = self.append(id, self.entry(kinds::STOPPED));
+        self.stops(id, "")
+    }
+
+    fn stops(&self, id: &str, why: &str) -> Result<(), String> {
+        let done = self.append(id, CampaignEntry { why: why.to_string(), ..self.entry(kinds::STOPPED) });
         if let Some((stop, _)) = held(&self.0.campaigns.loops).remove(id) {
             stop.stop();
         }
-        self.stop_units(Some(id));
+        self.stop_units(|u| u.campaign == id);
         self.awake();
         // What it had decided and not written down whole is nobody's to look at after this.
         self.judge_hand_waiting();
         done.map(|_| ())
     }
 
-    fn stop_units(&self, of: Option<&str>) {
+    /// `deckGone(deck)`: the deck is out of the library, whoever deleted it (B1320): its campaign is stopped for good, and so is a
+    /// unit started by hand there; what waited for an advisor asks none. Returns once their loops have ended, for what is kept
+    /// for the deck to go next, or after a moment where one will not: never on the window's thread, which they ask.
+    pub fn deck_gone(&self, deck: &str) {
+        held(&self.0.gone).insert(deck.to_string());
+        let is_its = |c: &Campaign| c.deck == deck && self.view(&c.id).state != STOPPED;
+        let its: Vec<String> = self.all_campaigns().into_iter().filter(is_its).map(|c| c.id).collect();
+        // A loop's own mark is let go of as its thread ends.
+        let ending: Vec<Weak<()>> = {
+            let loops = held(&self.0.campaigns.loops);
+            its.iter().filter_map(|id| loops.get(id)).map(|(_, its)| Arc::downgrade(its)).collect()
+        };
+        for id in &its {
+            self.say_unwritten(self.stops(id, DECK_GONE));
+        }
+        self.stop_units(|u| u.deck == deck);
+        let late = Instant::now() + LOOPS_END;
+        while ending.iter().any(|its| its.strong_count() > 0) && Instant::now() < late {
+            thread::sleep(Duration::from_millis(10));
+        }
+        self.drop_waiting(deck);
+    }
+
+    fn stop_units(&self, which: impl Fn(&Unit) -> bool) {
         let units = held(&self.0.units);
-        let theirs = units.values().filter(|u| of.is_none_or(|id| u.campaign == id));
+        let theirs = units.values().filter(|u| which(u));
         let conversations: Vec<String> = theirs.map(|u| u.conversation.clone()).collect();
         drop(units);
         for conversation in conversations {
@@ -305,7 +342,7 @@ impl Swarms {
         for (stop, _) in loops.values() {
             stop.stop();
         }
-        self.stop_units(None);
+        self.stop_units(|_| true);
         // Switched on again, the campaigns left running are taken up as at launch.
         self.0.campaigns.restored.store(false, Ordering::SeqCst);
         let own = self.clone();

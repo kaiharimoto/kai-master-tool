@@ -239,7 +239,7 @@ custom-art/ | The person's own card pictures | opened | neue-pages/src/own_art.r
 guide-art/*.zip | A guide's own covers | opened | neue-store/src/guide_art.rs :: guide-art
   neue/ai/GuideArtwork.kt : *.zip @"guide-art" art.zip
 present/*.json, media/ | Presentations and their pictures | opened | neue-pages/src/present/files.rs :: root.write(&file
-  neue/present/Presentations.kt : *.json
+  neue/present/Presentations.kt : *.json present/*.json
   neue/NeueHolders.kt : @"present"
   neue/backup/BackupCenter.kt : @"present"
   neue/sync/NeueSyncLocal.kt : @"present"
@@ -279,7 +279,6 @@ sync/state.json, seen.json, place.txt, copies.txt, folders.json | What this devi
   neue/sync/SyncMemory.kt : aside.txt copies.txt library.txt lists.txt place.txt state.json taken.jsonl
   neue/sync/SyncStores.kt : **/x.json @folder @root folders.json
 sync/kept/ | The older of two versions of a file that two devices changed | opened | neue-pages/src/sync/items.rs :: sync/kept
-  neue/ai/AiFiles.kt : @"${KeptAside.FOLDER}/ai"
   neue/sync/KeptAside.kt : @FOLDER
 site/site.json | Where the guide is published | opened | neue-pages/src/site.rs :: site_publish::STATE
   core/site/SitePublish.kt : site/site.json

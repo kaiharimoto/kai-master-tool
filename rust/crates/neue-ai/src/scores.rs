@@ -5,15 +5,18 @@
 //! own, never the duel or the decks of the person's; a planted mistake is given to the very checker the chat uses.
 
 use std::ops::ControlFlow;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use neue_core::ai::agent_loop::{AgentEvent, AgentLoop, ModelBackend, Thrown, ToolRunner, TurnRequest};
+use neue_core::ai::agent_loop::{AgentEvent, AgentLoop, BackendEvent, ModelBackend, Thrown, ToolRunner, TurnRequest};
 use neue_core::ai::chat::{ChatTurn, Image, Role, ToolResult, ToolUse, Usage};
 use neue_core::ai::check::fact_check::Verdict;
 use neue_core::ai::eval::decklist_pictures::DecklistPicture;
 use neue_core::ai::eval::optimizations::{self, OptimizeTable};
 use neue_core::ai::eval::puzzle_table::{self, PuzzleTable};
 use neue_core::ai::eval::{self, EvalItem, Graded, Grader, eval_sets, puzzles};
+use neue_core::ai::held;
+use neue_core::ai::queued::Queued;
 use neue_core::ai::rules::rules_primer;
 use neue_core::ai::tool_spec::ToolSpec;
 use neue_core::kotlin;
@@ -87,6 +90,48 @@ pub(crate) struct Went {
     pub said: String,
     pub spent: Usage,
     pub rounds: Usage,
+}
+
+/// A model that ends the whole of what it is asked for once it may be asked no more (`AskedNoMore`, `askedNoMore`): the rest
+/// are not wrong answers of its.
+pub(crate) struct Ending(pub Box<dyn ModelBackend + Send>, pub Stop, pub Why);
+
+/// Why it was asked no more, once it was.
+#[derive(Clone, Default)]
+pub(crate) struct Why(Arc<Mutex<Option<String>>>);
+
+impl Why {
+    pub fn take(&self) -> Option<String> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner).take()
+    }
+}
+
+impl ModelBackend for Ending {
+    fn runs_own_loop(&self) -> bool {
+        self.0.runs_own_loop()
+    }
+
+    fn takes_queue_mid_run(&self) -> bool {
+        self.0.takes_queue_mid_run()
+    }
+
+    fn turn(
+        &mut self,
+        request: &TurnRequest,
+        inbox: Option<&mut dyn FnMut() -> Vec<Queued>>,
+        emit: &mut dyn FnMut(BackendEvent) -> ControlFlow<()>,
+    ) -> ControlFlow<()> {
+        let (stop, why) = (&self.1, &self.2);
+        self.0.turn(request, inbox, &mut |event| {
+            if let BackendEvent::Failed { message, .. } = &event
+                && held::ends(message)
+            {
+                *why.0.lock().unwrap_or_else(PoisonError::into_inner) = Some(message.clone());
+                stop.stop();
+            }
+            emit(event)
+        })
+    }
 }
 
 struct By<'a>(&'a mut dyn FnMut(&ToolUse) -> Result<ToolResult, Thrown>);

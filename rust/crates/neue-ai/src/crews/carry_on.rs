@@ -3,16 +3,18 @@
 //! work: bounded by the budget, a stop after cues that change nothing, and a cap on cues. The cue is the app's turn, never the
 //! person's words. And what a crew's root is told as the person starts it (`AiState.startCrew`).
 
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use neue_core::ai::ai_tools;
 use neue_core::ai::chat::{AiSession, ChatTurn, Role};
-use neue_core::ai::crew::crew_carry_on::{self as core, Ended, Next};
+use neue_core::ai::crew::crew_carry_on::{self as core, Ended, Memo, Next};
 use neue_core::ai::crew::crew_review::{KEPT, UNDONE};
-use neue_core::ai::crew::run_profile::RunProfile;
+use neue_core::ai::crew::run_profile::{NONE, RunProfile};
 use neue_core::ai::crew::schedules;
-use neue_core::ai::tool_tiers::{self, ToolTier};
+use neue_core::ai::operator_words;
+use neue_core::ai::tool_tiers::{self, OFF, ToolTier};
 use neue_core::kotlin;
 
 use super::running::{Crews, Panel, held, kind};
@@ -33,8 +35,29 @@ fn writes(turns: &[ChatTurn]) -> i64 {
     i64::try_from(calls.count()).unwrap_or(i64::MAX)
 }
 
+const UNSENT: &str = "the supervisor's cue could not be sent";
+
+/// How often a turn of Claude's that nobody answers is waited for.
+const CLAUDES_TURN: i32 = 10;
+
+/// Each look's own number.
+static LOOKS: AtomicU64 = AtomicU64::new(1);
+
+/// What is done once a root is idle.
+enum Then {
+    /// It is cued with these words, and the cue counted so.
+    Cue(String, Memo),
+    /// What it was cut off in is gone on with.
+    Resume,
+    /// Its provider, on this connection, had time to come back: cued, and the cue not counted.
+    Waited(Option<String>),
+    /// Its run is over, given up on (why) or not, for this reason: words that waited for its answer's end were not sent after all.
+    Over(Option<String>, String),
+}
+
 /// How a root's answer ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[allow(clippy::struct_excessive_bools)] // Each is asked alone.
 pub struct Answered {
     /// It ran out of rounds.
     pub out_of_steps: bool,
@@ -42,6 +65,10 @@ pub struct Answered {
     pub stopped: bool,
     /// It ended in an error.
     pub failed: bool,
+    /// The error is one that passes by itself: the provider busy, limited or out of reach.
+    pub passes: bool,
+    /// Words of the person's wait for its end, and are answered next.
+    pub waits: bool,
 }
 
 impl Crews {
@@ -67,6 +94,13 @@ impl Crews {
         }
     }
 
+    /// The root of `conversation` begins an answer, before its thread does: a look still to come lets go (`letsLook`,
+    /// B1301).
+    pub fn root_begins(&self, conversation: &str) {
+        held(&self.0.looks).remove(conversation);
+        held(&self.0.waits).remove(conversation);
+    }
+
     /// None when the supervisor cued the root to carry on; else why the crew's run ends, which its log keeps.
     fn carry_on(&self, session: &AiSession, how: Answered) -> Option<String> {
         let (app, conversation) = (&self.0.app, session.id.as_str());
@@ -75,49 +109,217 @@ impl Crews {
         if !how.failed && app.panel_is(conversation) == Panel::Elsewhere {
             return Some("its conversation was no longer the one in the panel".to_string());
         }
-        let parts = self.profile_of(conversation).map(|profile| profile.sanitised().parts).unwrap_or_default();
+        let profile = self.profile_of(conversation).map(|profile| profile.sanitised()).unwrap_or_default();
+        let writes = profile.tiers.write != OFF;
+        // One started for a question, that only looks, is over with its answer, as a lesson's own is: only a night's goes on.
+        let may = (writes, profile.budget.kind != NONE && (writes || !profile.asks_near_end()));
         let ended = Ended {
             out_of_steps: how.out_of_steps,
             budget_left: !crew.is_over() && crew.limited().is_none(),
             stopped: how.stopped,
             failed: how.failed,
         };
-        let memo = held(&self.0.memos).get(conversation).copied().unwrap_or_default();
-        let about = [format!("crew:{conversation}")];
-        match core::next(&parts, &app.plan(conversation), ended, self.work_done(session), memo) {
-            Next::End { why, reason } => {
-                held(&self.0.memos).remove(conversation);
-                if let Some(why) = why {
-                    let line = format!("crew {conversation}: {why}");
-                    app.event(&line);
-                    app.tell(kind::NOTICE, &line, &about);
-                }
-                Some(reason)
+        let unattended = |profile: &RunProfile| core::waits_out(profile, how.passes, how.stopped, ended.budget_left);
+        if how.failed && self.profile_of(conversation).as_ref().is_some_and(unattended) {
+            let in_row = {
+                let mut waits = held(&self.0.waits_in_row);
+                let own = waits.entry(conversation.to_string()).or_default();
+                *own += 1;
+                *own
+            };
+            if in_row > self.0.waits_most.load(Ordering::Relaxed) {
+                return Some(self.ends(conversation, Some(core::SILENT.to_string()), core::SILENT.to_string()));
             }
-            Next::Cue { words, memo } => {
-                held(&self.0.memos).insert(conversation.to_string(), memo);
-                app.event(&format!(
-                    "crew {conversation}: the supervisor cued its root to carry on (cue {})",
-                    memo.cues
-                ));
-                let (crews, to) = (self.clone(), conversation.to_string());
-                let cue = move || {
-                    thread::sleep(CUE_DELAY);
-                    // Nothing is cued past a stop meanwhile.
-                    let still = crews.0.app.panel_is(&to) == Panel::Idle && crews.budgeted(&to).is_some();
-                    if !still {
-                        let why = "the supervisor's cue found the crew stopped or another conversation open";
-                        crews.root_done(&to, Some(why));
-                    } else if !crews.0.app.cue(&to, &words) {
-                        crews.root_done(&to, Some("the supervisor's cue could not be sent"));
-                    }
+            let time = *held(&self.0.waits_for);
+            app.event(&format!(
+                "crew {conversation}: its provider is busy or out of reach; the root is cued again in {} minutes (wait {in_row})",
+                time.as_secs() / 60
+            ));
+            let unbegun = self.waits_for_it(conversation, session.connection.clone(), time);
+            return unbegun.then(|| core::FAILED.to_string());
+        }
+        let memo = held(&self.0.memos).get(conversation).copied().unwrap_or_default();
+        match core::next(&profile.parts, &app.plan(conversation), ended, self.work_done(session), memo, may) {
+            // Done, or given up on: what the person wrote meanwhile is still this run's to answer, and at that answer's end it is asked
+            // again, by the same count of cues (B1302).
+            Next::End { why, reason } if how.waits && (why.is_some() || reason == core::DONE) => {
+                let begun = !self.looks(conversation, Then::Over(why.clone(), reason.clone()));
+                (!begun).then(|| self.ends(conversation, why, reason))
+            }
+            Next::End { why, reason } => Some(self.ends(conversation, why, reason)),
+            Next::Cue { words, memo } => self.looks(conversation, Then::Cue(words, memo)).then_some(UNSENT.to_string()),
+        }
+    }
+
+    /// The reason a run ends for, said to Claude where the supervisor gave it up.
+    fn ends(&self, conversation: &str, why: Option<String>, reason: String) -> String {
+        if let Some(why) = why {
+            let line = format!("crew {conversation}: {why}");
+            self.0.app.event(&line);
+            self.0.app.tell(kind::NOTICE, &line, &[format!("crew:{conversation}")]);
+        }
+        reason
+    }
+
+    /// Looks a moment later whether `conversation`'s root is idle, and does `then` once it is. An answer begun meanwhile is looked
+    /// at as it ends, and this look lets go (B1301). A summary under way is waited for, and so is the answer to a turn of Claude's
+    /// just written. Whether it could not be begun.
+    fn looks(&self, conversation: &str, then: Then) -> bool {
+        let look = LOOKS.fetch_add(1, Ordering::Relaxed);
+        held(&self.0.looks).insert(conversation.to_string(), look);
+        let (crews, to) = (self.clone(), conversation.to_string());
+        let looks = move || {
+            let mut waited = 0;
+            let on = loop {
+                thread::sleep(CUE_DELAY);
+                if !crews.still_looks(&to, look) {
+                    return;
+                }
+                match crews.0.app.panel_is(&to) {
+                    Panel::Working => {}
+                    Panel::Idle if waited < CLAUDES_TURN && crews.claude_waits(&to) => waited += 1,
+                    on => break on,
+                }
+            };
+            crews.looked(&to, look, on == Panel::Idle, then);
+            held(&crews.0.looks).retain(|of, own| *of != to || *own != look);
+        };
+        thread::Builder::new().name("neue-crew-cue".into()).spawn(looks).is_err()
+    }
+
+    /// `waitsOut(conversation, …)`: its root cued again once its provider had `time` to come back, and its conversation is in the
+    /// panel, for a wait is long and another may be opened meanwhile. What the person writes there is answered at once, and that
+    /// answer's end decides anew. Over before that at a stop, where its budget is spent, and where its connection `on` is gone.
+    /// Whether the wait could not be begun.
+    fn waits_for_it(&self, conversation: &str, on: Option<String>, time: Duration) -> bool {
+        let until = self.now().saturating_add(i64::try_from(time.as_millis()).unwrap_or(i64::MAX));
+        let look = LOOKS.fetch_add(1, Ordering::Relaxed);
+        held(&self.0.looks).insert(conversation.to_string(), look);
+        held(&self.0.waits).insert(conversation.to_string(), until);
+        self.0.app.changed();
+        let (crews, to) = (self.clone(), conversation.to_string());
+        let waits = move || {
+            let (begun, step) = (Instant::now(), CUE_DELAY.min(*held(&crews.0.waits_for)));
+            loop {
+                thread::sleep(step);
+                if !crews.still_looks(&to, look) {
+                    return;
+                }
+                let gone = on.as_ref().is_some_and(|on| crews.0.app.prefs().connections.iter().all(|c| c.id != *on));
+                if gone {
+                    return crews.root_done(&to, Some(core::UNREACHED));
+                }
+                if crews.budgeted(&to).is_none_or(|crew| crew.limited().is_some()) {
+                    return crews.root_done(&to, Some(core::SPENT));
+                }
+                let due = begun.elapsed() >= time || crews.now() >= until;
+                if due && crews.0.app.panel_is(&to) == Panel::Idle {
+                    break;
+                }
+            }
+            held(&crews.0.waits).remove(&to);
+            if crews.looks(&to, Then::Waited(on)) {
+                crews.root_done(&to, Some(UNSENT));
+            }
+        };
+        let unbegun = thread::Builder::new().name("neue-crew-waits".into()).spawn(waits).is_err();
+        if unbegun {
+            held(&self.0.waits).remove(conversation);
+        }
+        unbegun
+    }
+
+    /// Its provider answers: a wait for it from here on is the first again.
+    pub(crate) fn answers(&self, conversation: &str) {
+        held(&self.0.waits_in_row).remove(conversation);
+    }
+
+    /// Another number of waits in a row that ends a run: a test's.
+    pub fn waits_most(&self, most: u32) {
+        self.0.waits_most.store(most, Ordering::Relaxed);
+    }
+
+    /// Until when `conversation`'s root waits for its provider; none where it does not.
+    #[must_use]
+    pub fn waits(&self, conversation: &str) -> Option<i64> {
+        held(&self.0.waits).get(conversation).copied()
+    }
+
+    /// Another time for it: a test's.
+    pub fn waits_for(&self, time: Duration) {
+        *held(&self.0.waits_for) = time;
+    }
+
+    /// Whether `look` is still the one to come: nobody stopped the crew, and no answer began.
+    fn still_looks(&self, conversation: &str, look: u64) -> bool {
+        held(&self.0.looks).get(conversation) == Some(&look)
+    }
+
+    /// `then` done for a root that is idle in the panel, or not `there` any more.
+    fn looked(&self, conversation: &str, look: u64, there: bool, then: Then) {
+        let app = &self.0.app;
+        if self.budgeted(conversation).is_none() {
+            return;
+        }
+        // Where one could not be sent since an answer had just begun, that answer's end decides.
+        let sent = |words: &str| app.cue(conversation, words);
+        match then {
+            Then::Over(why, reason) => self.root_done(conversation, Some(&self.ends(conversation, why, reason))),
+            // Another conversation was opened in that moment: it waits on.
+            Then::Waited(on) if !there => {
+                if self.waits_for_it(conversation, on, Duration::ZERO) {
+                    self.root_done(conversation, Some(UNSENT));
+                }
+            }
+            Then::Cue(..) if !there => {
+                let why = "the supervisor's cue found the crew stopped or another conversation open";
+                self.root_done(conversation, Some(why));
+            }
+            Then::Cue(words, memo) => {
+                // Remembered before it is sent, for its answer may be over at once; one that was not sent counts for nothing.
+                let was = held(&self.0.memos).insert(conversation.to_string(), memo);
+                if sent(&words) {
+                    let line = format!("the supervisor cued its root to carry on (cue {})", memo.cues);
+                    return app.event(&format!("crew {conversation}: {line}"));
+                }
+                match was {
+                    Some(was) => held(&self.0.memos).insert(conversation.to_string(), was),
+                    None => held(&self.0.memos).remove(conversation),
                 };
-                match thread::Builder::new().name("neue-crew-cue".into()).spawn(cue) {
-                    Ok(_) => None,
-                    Err(_) => Some("the supervisor's cue could not be sent".to_string()),
+                if self.still_looks(conversation, look) {
+                    self.root_done(conversation, Some(UNSENT));
+                }
+            }
+            Then::Waited(_) => {
+                if sent(&core::waited()) {
+                    app.event(&format!("crew {conversation}: the supervisor cued its root after the wait"));
+                } else if self.still_looks(conversation, look) {
+                    self.root_done(conversation, Some(UNSENT));
+                }
+            }
+            Then::Resume if !there => self.root_waits(conversation),
+            Then::Resume => {
+                let words = "The app closed while you were answering, and your swarm was taken up again: carry on where you were.";
+                let owed = self.root_cut_off(conversation) == Some(true);
+                if owed && !sent(&core::lead(words)) && self.still_looks(conversation, look) {
+                    self.root_waits(conversation);
                 }
             }
         }
+    }
+
+    /// Whether the conversation ends in a turn of Claude's whose answer has not begun.
+    fn claude_waits(&self, conversation: &str) -> bool {
+        let session = self.0.app.session(conversation);
+        session.is_some_and(|s| s.turns.last().is_some_and(|t| t.role == Role::User && t.by == operator_words::BY))
+    }
+
+    /// Claude is told that a root the app closed under waits for its conversation.
+    fn root_waits(&self, conversation: &str) {
+        let words = format!(
+            "swarm {conversation}'s root was cut off when the app closed: open its conversation in the panel to carry it on"
+        );
+        self.0.app.tell(kind::NOTICE, &words, &[format!("crew:{conversation}")]);
     }
 
     /// Whether a conversation stands in the middle of an answer: its last turn is words or results nobody answered yet, or calls
@@ -136,28 +338,19 @@ impl Crews {
     /// Cued to carry on when its profile goes on by itself and its conversation is the panel's and idle; else Claude is told,
     /// and it waits for the conversation to be opened.
     pub(super) fn resume_root(&self, conversation: &str) {
-        let app = &self.0.app;
         if !self.profile_of(conversation).is_some_and(|profile| profile.sanitised().resume) {
             return;
         }
-        if self.root_cut_off(conversation) != Some(true) {
+        // One that waits for its provider is cued by its wait, whose own look may be under way already (B1412).
+        let cued = self.waits(conversation).is_some() || held(&self.0.looks).contains_key(conversation);
+        if cued || self.root_cut_off(conversation) != Some(true) {
             return;
         }
-        if app.panel_is(conversation) != Panel::Idle {
-            let words = format!(
-                "swarm {conversation}'s root was cut off when the app closed: open its conversation in the panel to carry it on"
-            );
-            app.tell(kind::NOTICE, &words, &[format!("crew:{conversation}")]);
-            return;
+        // An answer or a summary under way there is somebody at work: no look waits through it.
+        if self.0.app.panel_is(conversation) != Panel::Idle {
+            return self.root_waits(conversation);
         }
-        let (crews, to) = (self.clone(), conversation.to_string());
-        let _ = thread::Builder::new().name("neue-crew-cue".into()).spawn(move || {
-            thread::sleep(CUE_DELAY);
-            if crews.0.app.panel_is(&to) == Panel::Idle {
-                let words = "The app closed while you were answering, and your swarm was taken up again: carry on where you were.";
-                crews.0.app.cue(&to, &core::lead(words));
-            }
-        });
+        self.looks(conversation, Then::Resume);
     }
 }
 

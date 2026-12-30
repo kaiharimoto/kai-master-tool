@@ -23,11 +23,13 @@ use neue_core::model::card::CardId;
 use neue_core::model::deck::{Deck, DeckEntry};
 use neue_core::search::card_index::CardIndex;
 use neue_core::sync::sha256;
-use neue_profile::DataRoot;
+use neue_core::ydk::{file_names, ydk_codec};
+use neue_profile::{DataRoot, halves};
 use neue_store::decks::{self, StoredDeck};
 use neue_store::shelf::{Answer, Asked, Shelf, waited};
 use neue_store::{Database, Seen};
 
+use crate::backups;
 use crate::builder::BuilderState;
 use crate::reader::shelf::{self, Books};
 use crate::shell::{App, Field, Held};
@@ -366,6 +368,8 @@ struct Standing {
     name: String,
     deck: Deck,
     extended: Option<Object>,
+    /// The covers it is given once it is there.
+    owes: Vec<i32>,
     cards: Arc<CardIndex>,
 }
 
@@ -377,6 +381,7 @@ impl Standing {
             name: named(&state.name).to_string(),
             deck: state.deck.clone(),
             extended: deck_groups_codec::write(state.extended.as_ref(), &state.stored_groups()),
+            owes: state.owes.clone(),
             cards: Arc::clone(&state.cards),
         }
     }
@@ -519,10 +524,19 @@ pub fn heard(app: &mut App) -> Option<Heard> {
             state.extended.clone_from(&standing.extended);
             state.dirty = false;
         }
+        pay(app, &standing);
     } else if standing.unborn() && state.deck_id.as_deref() == Some(&standing.id) {
         state.stand_on(None);
     }
     Some(Heard { came, by_hand })
+}
+
+/// The covers `of` came with chosen for it, now that it is in the library.
+fn pay(app: &mut App, of: &Standing) {
+    if !of.owes.is_empty() {
+        set_covers(app, &of.id, Some(of.owes.clone()));
+        app.builder.paid(&of.id);
+    }
 }
 
 /// How long the library is waited for as the app closes, to be asked whether it has the deck.
@@ -539,12 +553,34 @@ pub fn is_kept(app: &App) -> bool {
     let stored = decks::by_id(library, id);
     let _ = library.busy_timeout(had);
     let Ok(Some(stored)) = stored else { return false };
-    let extended = stored.extended.as_ref();
     let now = deck_groups_codec::write(state.extended.as_ref(), &state.stored_groups());
-    // As it is, or as this build would write it again.
-    let same =
-        || now == stored.extended || now == deck_groups_codec::write(extended, &deck_groups_codec::read(extended));
-    stored.entry.name == named(&state.name) && stored.entry.deck == state.deck && same()
+    stored.entry.name == named(&state.name) && stored.entry.deck == state.deck && lies_beside(&stored, now.as_ref())
+}
+
+/// Whether `extended` is what `stored` holds beside its cards, as it is or as this build would write it again.
+fn lies_beside(stored: &StoredDeck, extended: Option<&Object>) -> bool {
+    let had = stored.extended.as_ref();
+    extended == had || extended == deck_groups_codec::write(had, &deck_groups_codec::read(had)).as_ref()
+}
+
+/// Whether a deck of the library's is what `text`, a `.ydkx`, holds (`libraryHolds`): called `name` as a file's name has it,
+/// with its cards and what lies beside them. One the library does not answer for within a moment is not.
+pub fn holds_copy(app: &App, name: &str, text: &str) -> bool {
+    let Some(library) = &app.library else { return false };
+    let copy = ydk_codec::parse(text).document;
+    // No deck of the library's is so large, and Open says why.
+    if copy.deck.too_many().is_some() {
+        return false;
+    }
+    let had = waited(library);
+    let _ = library.busy_timeout(had.min(ASKED).min(library.left()));
+    let all = decks::all(library);
+    let _ = library.busy_timeout(had);
+    let called = |stored: &StoredDeck| file_names::safe(&format!("{}.ydkx", stored.entry.name));
+    let name = format!("{name}.ydkx");
+    all.unwrap_or_default().iter().any(|stored| {
+        called(stored) == name && stored.entry.deck == copy.deck && lies_beside(stored, copy.extended.as_ref())
+    })
 }
 
 /// Where what does not read is kept (`UnreadDocuments`).
@@ -612,10 +648,11 @@ pub fn save_builder(app: &mut App) -> Result<(), String> {
         }
         return Err(why);
     }
+    let standing = Standing { id: app.builder.deck_id.clone().unwrap_or_default(), ..standing };
     if let Some(root) = &app.folder {
-        Standing { id: app.builder.deck_id.clone().unwrap_or_default(), ..standing }
-            .keep_version(root, &app.every.hurries);
+        standing.keep_version(root, &app.every.hurries);
     }
+    pay(app, &standing);
     Ok(())
 }
 
@@ -633,6 +670,7 @@ pub fn named(name: &str) -> &str {
 pub fn load(app: &mut App, id: &str) -> bool {
     let stored = app.library.as_deref().and_then(|library| decks::by_id(library, id).ok().flatten());
     let Some(stored) = stored else { return false };
+    backups::opened_meanwhile(app, &stored);
     app.builder.load(stored);
     true
 }
@@ -659,13 +697,32 @@ pub fn step_to(app: &mut App, id: &str) -> bool {
     there
 }
 
+/// Why the deck here is not to be saved yet: a backup is being put back, and it would lie over the one just restored (B1370). One
+/// never saved lies over none.
+pub(crate) fn held_for_a_backup(app: &App) -> Option<String> {
+    let name = named(&app.builder.name);
+    (app.builder.deck_id.is_some() && backups::restoring(app))
+        .then(|| format!("A backup is being put back. \u{201c}{name}\u{201d} can be saved once that is done"))
+}
+
+/// Whether it is so, which is said to the person.
+pub fn waits_for_a_backup(app: &mut App) -> bool {
+    let Some(why) = held_for_a_backup(app) else { return false };
+    app.note(why);
+    true
+}
+
 /// What stands on the builder saved, whatever Auto save says, a deck never saved included. Whether another may take its place:
-/// not where it could not be saved, which is said, or the changes would be gone with it (B162, B320).
+/// not where it could not be saved, which is said, or the changes would be gone with it (B162, B320). Nor while a backup is put
+/// back ([`waits_for_a_backup`]).
 #[must_use]
 pub fn keep_standing(app: &mut App) -> bool {
     let state = &app.builder;
     if app.library.is_none() || !state.unkept() {
         return true;
+    }
+    if waits_for_a_backup(app) {
+        return false;
     }
     match save_builder(app) {
         Ok(()) => true,
@@ -803,8 +860,8 @@ fn copied(app: &mut App, copying: &Copying, came: Answer<Result<(), String>>) ->
 }
 
 /// What goes with a copy (`carryMeasurements`, `carryLearning`): it begins as its source's version, and takes its
-/// Shootout's hands and what Ai learned of it. The goldfish's runs, the Mapper's library and the combos go too in
-/// Kotlin; each joins here with its page. What the folder will not take is only not carried.
+/// Shootout's hands, what Ai learned of it, the goldfish's runs, the Mapper's library and the combos. What the folder will
+/// not take is only not carried.
 pub(crate) fn carry(app: &App, from: &str, to: &str) {
     let (Some(library), Some(root)) = (&app.library, &app.folder) else { return };
     let _ = carry_in(library, root, &app.builder.cards, from, to);
@@ -825,7 +882,10 @@ fn carry_in(library: &Database, root: &DataRoot, cards: &CardIndex, from: &str, 
     let saved = Saved { at: now(), parent_deck: Some(from), parent_print: print.as_deref(), ..of_entry(&copy.entry) };
     let versioned = record(root, &saved, cards) || copy.entry.deck.main.is_empty() || !versions(root, to).is_empty();
     let versioned = if versioned { Ok(()) } else { Err("its first version could not be written".to_string()) };
-    versioned.and(shelf::carry(root, from, to)).and(crate::shootout::carry(root, from, to))
+    versioned
+        .and(shelf::carry(root, from, to))
+        .and(crate::shootout::carry(root, from, to))
+        .and(crate::tools::carry_files(root, from, to))
 }
 
 /// The cards chosen for a deck's cover (`prefs.covers`).
@@ -884,14 +944,17 @@ pub(crate) fn gone(app: &mut App, id: &str) {
             app.builder.new_deck();
         }
     }
+    app.builder.gone_behind(id);
 }
 
 /// Everything kept for a deck deleted with it: its Shootout's hands, the Mapper's boards, the goldfish's, its versions, and all
 /// that Ai learned of it, from the one list ([`crate::tools::forget_deck`]), its guide with it, and that guide on the person's
 /// site.
 fn forget(app: &mut App, id: &str) {
+    crate::ai::hands::loses_deck(app, id);
     crate::study::deck_gone(app, id);
     crate::ai::playbook_series::deck_gone(app, id);
+    crate::ai::swarm::deck_gone(app, id, app.folder.clone());
     crate::shootout::forget(app, id);
     crate::seminars::forget_deck(app, id);
     crate::mapper::forget(app, id);
@@ -905,9 +968,9 @@ fn forget(app: &mut App, id: &str) {
     let its = |part: &str| {
         part == id || part.strip_prefix(&safe).is_some_and(|rest| rest.is_empty() || rest.starts_with(['.', ' ']))
     };
-    let mut files = root.files(crate::sync::ASIDE).unwrap_or_default();
-    files.retain(|file| file.split('/').skip(2).any(its));
-    for file in files.into_iter().chain(root.files(&deck_versions::dir(id)).unwrap_or_default()) {
+    let mut files = root.files_and_halves(crate::sync::ASIDE).unwrap_or_default();
+    files.retain(|file| halves::own(file).split('/').skip(2).any(its));
+    for file in files.into_iter().chain(root.files_and_halves(&deck_versions::dir(id)).unwrap_or_default()) {
         // One that cannot be removed is a version of a deck nobody can open; the rest still go.
         let _ = root.remove_file(&file);
     }
@@ -1006,7 +1069,14 @@ fn versioned(
         return None;
     }
     let made = deck_versions::next(&versions_unless(hurries, root, saved.deck_id)?, saved, cards)?;
-    Some((deck_versions::path(&made.deck_id, &made.print), deck_versions::encode(&made).ok()?))
+    let path = deck_versions::path(&made.deck_id, &made.print);
+    // The one it would be written over, if there is one: held now, it is there, and its label, its date and what it came from are not made
+    // again (B1420). One that a power cut left short says nothing, and is.
+    let free = match root.read(&path) {
+        Ok(bytes) => String::from_utf8(bytes).ok().and_then(|text| deck_versions::decode(&text)).is_none(),
+        Err(_) => root.is_none(&path),
+    };
+    free.then(|| deck_versions::encode(&made).ok())?.map(|text| (path, text))
 }
 
 /// Every deck given a version for the cards it holds now (`sweepVersions`), the deck as the person left it: the decks still to be

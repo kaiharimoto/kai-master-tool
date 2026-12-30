@@ -2,6 +2,7 @@ package com.kaiharimoto.neue.builder
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
@@ -18,6 +19,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.runSkikoComposeUiTest
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import com.kaiharimoto.mastertool.core.layout.FormFactor
 import com.kaiharimoto.mastertool.core.layout.Posture
 import com.kaiharimoto.mastertool.core.model.Card
@@ -32,8 +34,11 @@ import com.kaiharimoto.neue.kit.LocalTouchFirst
 import com.kaiharimoto.neue.kit.Menu
 import com.kaiharimoto.neue.kit.MenuEntry
 import com.kaiharimoto.neue.shell.PhoneBar
+import com.kaiharimoto.neue.theme.LocalNuFonts
 import com.kaiharimoto.neue.theme.NuLook
 import com.kaiharimoto.neue.theme.NuTheme
+import com.kaiharimoto.neue.theme.NuType
+import com.kaiharimoto.neue.theme.widthOf
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -132,15 +137,24 @@ class LargeCardTest {
         }
     }
 
-    /** A tap where the deck's name had stood opened its guide: the name kept no room beside it. */
+    /**
+     * A tap where the deck's name had stood opened its guide: the name kept no room beside it. Three letters of it and the dots are
+     * read beside the guide, however large the letters are, or the guide is not there.
+     */
     @Test
     fun theDecksNameKeepsItsRoomInTheBarBeforeItsGuide() {
-        for (letters in listOf(1f, 2f)) phone(Size(360f, 800f), letters, content = { h ->
-            PhoneBar(h.neue, h.builder, "9.9.9", {}, {}, { emptyList() }, ai = { Box(Modifier) })
-        }) { h ->
-            assertEquals(letters == 1f, "Guide" in said())
+        val seen = mutableSetOf<Boolean>()
+        for (wide in listOf(320f, 360f, 412f)) for (letters in listOf(1f, 1.3f, 1.6f, 2f)) for (update in listOf(null, "9.9.9")) phone(Size(wide, 800f), letters, content = { h ->
+            PhoneBar(h.neue, h.builder, update, {}, {}, { emptyList() }, ai = { Box(Modifier.size(36.dp)) })
+            least = NuType.widthOf("Unt…", NuType.textMedium(LocalNuFonts.current)).value
+        }) {
+            val guide = "Guide" in said()
             val name = onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.EditableText), useUnmergedTree = true).fetchSemanticsNodes().single()
-            assertTrue(name.size.width >= 36, "letters $letters: ${name.size.width}")
+            seen += guide
+            assertTrue(if (guide) name.size.width >= least - 1f else letters > 1f, "$wide dp, letters $letters, $update: ${name.size.width} of $least, the guide $guide")
         }
+        assertEquals(setOf(true, false), seen)
     }
+
+    private var least = 0f
 }

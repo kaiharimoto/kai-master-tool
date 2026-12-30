@@ -1,6 +1,8 @@
 package com.kaiharimoto.mastertool.core.ai.swarm
 
+import com.kaiharimoto.mastertool.core.ai.HeldBackend
 import com.kaiharimoto.mastertool.core.ai.crew.CrewFailure
+import com.kaiharimoto.mastertool.core.ai.web.OneLine
 
 /**
  * What a campaign's loop decides on the desk, taken out of the loop so it is tested (Phase X, `X.md` §9, §11; the X.2 review):
@@ -94,7 +96,8 @@ object CampaignDecisions {
     /**
      * Whether a unit's end pauses its campaign for the person (the on-path review): a unit that could not start (its crew
      * refused it) or a provider's 400 or 404 (a request it will never accept, a model it does not have) would fail the same
-     * way on every relaunch — the campaign pauses, the reason said, never relaunched into the same refusal every tick.
+     * way on every relaunch there. That connection is passed over for a while and the unit goes on with the next; with no other
+     * left the campaign pauses, the reason said, never relaunched into the same refusal every tick (B1378).
      */
     fun pauses(failure: String): Boolean {
         if (failure.startsWith(COULD_NOT_START)) return true
@@ -102,8 +105,18 @@ object CampaignDecisions {
         return s == 400 || s == 404
     }
 
+    /**
+     * Whether a unit's end is no end of its work: Ai was turned off or its connection removed under it (B1335). It is queued again
+     * with its draft, as one stopped with its campaign is. [failure] begins with the app's own words, never a model's.
+     */
+    fun cutOff(failure: String): Boolean = HeldBackend.ends(failure)
+
     /** How a unit that could not start says so: what [pauses] reads, typed by the desk, never a model's words. */
     const val COULD_NOT_START = "The unit could not start"
+
+    /** What the person is told as the last connection that could do [campaign]'s units' work refused them. */
+    fun pausedNote(campaign: String, connection: String, failure: String): String =
+        "$campaign is paused, since no connection is left for its work: $connection refused it (${OneLine.flat(failure)})."
 
     /** How long a campaign's loop waits after [failures] failed steps in a row: doubling from a tick, capped at an hour. */
     fun backoffMs(failures: Int, tickMs: Long): Long {

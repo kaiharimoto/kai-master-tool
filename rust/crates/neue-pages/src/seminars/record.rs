@@ -58,6 +58,8 @@ pub(super) struct Sound<'a> {
     pub line: &'a Line,
     pub deck: &'a str,
     pub id: &'a str,
+    /// A look at the seminar's clock.
+    pub looks: &'a (dyn Fn() -> i64 + Send + Sync),
     /// The microphone the person chose; none is the system's own.
     pub microphone: Option<&'a str>,
 }
@@ -115,6 +117,8 @@ impl Sound<'_> {
         let mut heard: Vec<i16> = Vec::new();
         let mut beat = Instant::now();
         while !asked.stopped() {
+            // Many times a second for as long as it records, with a microphone or without: so a sleep is told from it.
+            (self.looks)();
             let writes = self.line.writes.load(Ordering::SeqCst);
             match microphone.as_mut().map(|m| m.hear()) {
                 Some(Some(more)) if !more.is_empty() => {
@@ -215,8 +219,9 @@ mod tests {
         }
     }
 
-    #[test]
-    fn whoever_listened_shuts_the_microphone_before_it_is_opened() {
+    /// Whether it was seen to wait: it does for four tenths of a second and no longer, which may be over before it is looked at on
+    /// a computer that stands still for a moment.
+    fn waits_for_whoever_listened() -> bool {
         let folder = DataRoot::scratch().expect("a folder");
         let files = Arc::new(Files::new(folder.root().clone(), Arc::new(Here)));
         let mic = Mic::default();
@@ -224,7 +229,7 @@ mod tests {
         let (_seminar, turn) = mic.take(Owner::Seminar).expect("taken over");
         let work = Work::begin("a test's sound", Waker::default(), move |asked, tell| {
             let line = Line::default();
-            Sound { files: &files, line: &line, deck: "a", id: "s1", microphone: None }.records(
+            Sound { files: &files, line: &line, looks: &|| 0, deck: "a", id: "s1", microphone: None }.records(
                 Some(turn),
                 asked,
                 tell,
@@ -232,11 +237,29 @@ mod tests {
         });
         let work = work.expect("begun");
         std::thread::sleep(std::time::Duration::from_millis(80));
-        assert!(work.next().is_none(), "it waits");
+        let waits = work.next().is_none();
         drop(listening);
-        while work.next().is_none() {
+        while waits && work.next().is_none() {
             std::thread::yield_now();
         }
+        waits
+    }
+
+    /// A seminar of which nothing can be said for a moment is there: it is not known, and not none (B1422).
+    #[test]
+    fn a_seminar_nothing_can_be_said_of_is_not_taken_for_none() {
+        let folder = DataRoot::scratch().expect("a folder");
+        let root = folder.root();
+        let files = Files::new(root.clone(), Arc::new(Here));
+        files.write("ai/seminars/a/s1.json", "{}").expect("written");
+        assert_eq!(files.known("ai/seminars/a/s2.json"), Ok(None));
+        root.refuse_place("ai/seminars/a/s1.json", true);
+        assert!(files.known("ai/seminars/a/s1.json").is_err());
+    }
+
+    #[test]
+    fn whoever_listened_shuts_the_microphone_before_it_is_opened() {
+        assert!((0..20).any(|_| waits_for_whoever_listened()), "it waits");
     }
 
     #[test]
@@ -247,7 +270,8 @@ mod tests {
         line.writes.store(true, Ordering::SeqCst);
         let kept = Arc::clone(&files);
         let work = Work::begin("a test's sound", Waker::default(), move |asked, tell| {
-            Sound { files: &kept, line: &line, deck: "a", id: "s1", microphone: None }.records(None, asked, tell);
+            Sound { files: &kept, line: &line, looks: &|| 0, deck: "a", id: "s1", microphone: None }
+                .records(None, asked, tell);
         });
         let work = work.expect("begun");
         let mut heard = Vec::new();

@@ -43,6 +43,11 @@ impl Files {
         self.read(path).is_some()
     }
 
+    /// Whether there is surely no such file: one that is there and could not be read is not none.
+    pub fn is_none(&self, path: &str) -> bool {
+        self.root.is_none(&Self::at(path))
+    }
+
     /// Written whole: a run cut short never leaves half a record.
     pub fn write(&self, path: &str, text: &str) -> Result<(), String> {
         let path = self.made(path)?;

@@ -149,7 +149,7 @@ fn grouped(snapshot: FieldSnapshot, cards: &CardIndex) -> Read {
 /// `YgoProDeckDecks.fetched`: an address's words, paced, and not asked for twice within the hour.
 fn text(fetch: &Fetch, texts: &Mutex<Texts>, url: &str, clock: fn() -> i64, pause: Duration) -> Result<String, String> {
     let mut texts = texts.lock().unwrap_or_else(PoisonError::into_inner);
-    if let Some((at, body)) = texts.get(url).filter(|(at, _)| clock() - at < CACHE_MS) {
+    if let Some((at, body)) = texts.get(url).filter(|(at, _)| (0..CACHE_MS).contains(&(clock() - at))) {
         let _ = at;
         return Ok(body.clone());
     }

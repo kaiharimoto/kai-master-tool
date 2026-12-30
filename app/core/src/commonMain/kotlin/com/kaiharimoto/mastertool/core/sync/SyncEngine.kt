@@ -49,7 +49,7 @@ class SyncEngine(
         // A folder's own program may leave an older copy of a list beside it.
         val mine = manifests.filter { it.device == device }.maxByOrNull { it.at }
         val snapshot = local.snapshot()
-        val baseItems = GuideHistory.resume(state.items, mine?.takeIf { local.published(it.at) }, snapshot)
+        val baseItems = GuideHistory.resume(local.undone(state.items, snapshot), mine?.takeIf { local.published(it.at) }, snapshot)
         // What this device agreed and its own list lacks was cut off it: it is what it was, not gone from the place, nor new.
         if (mine != null && mine.items != baseItems) older = true
         val lacks = mine?.let { m -> baseItems.filterKeys { it !in m.items } }.orEmpty()
@@ -189,12 +189,13 @@ class SyncEngine(
             // Settings and Prep are looked at by who holds them (`takes`).
             if (bytes != null && rule != ConflictRule.MERGE && !SyncMerges.reads(path, rule, bytes)) return waits(path)
             // Said before it is done, where what comes is said after: ended in between, it comes back (B907).
-            if (bytes == null && InboundPath.guideDeck(path) == null) local.deletes(path, v)
+            if (bytes == null && InboundPath.guideDeck(path) == null) local.deletes(path, v, snapshot[path]?.let(Was::of))
             if (!install(path, bytes)) return refuse(path)
             if (bytes != null && path.startsWith("${Sync.GUIDE_RECOVERY}/") && path.endsWith("/${v.hash}.json")) recoveries += path
             received++
             agreed[path] = if (republish && bytes != null) send(path, bytes, clock()) else v
-            if (agreed[path] === v && v.content != null && InboundPath.guideDeck(path) == null) local.took(path, v)
+            // A deletion too, now that it is done: what is here again after this was put back (B1285).
+            if (agreed[path] === v && InboundPath.guideDeck(path) == null) local.took(path, v)
         }
 
         /**
@@ -482,7 +483,8 @@ class SyncEngine(
 
         private const val OWN_CUT = "This device's own list did not arrive whole from where you sync, so nothing was synced. It is read again at the next sync."
 
-        private val NAME = Regex("\"name\":(\"(?:[^\"\\\\]|\\\\.)*\")")
+        // `*+` gives nothing back: with `*` Java goes a call deeper for each sign, and a very long name ended the sync there (B1284).
+        private val NAME = Regex("\"name\":(\"(?:[^\"\\\\]|\\\\.)*+\")")
 
         /** What is said of another device's list that does not read: whose it is, where its beginning still says so, and what cures it. */
         private fun unread(name: String, bytes: ByteArray): String {

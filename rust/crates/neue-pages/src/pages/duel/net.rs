@@ -25,6 +25,7 @@ use neue_core::duel::net::hello_gate::HelloGate;
 use neue_core::duel::net::net_replay;
 use neue_core::duel::net::pair_code::{self, Table};
 use neue_core::duel::provenance::Provenance;
+use neue_core::duel::record::duel_results;
 use neue_core::duel::state::{Attack, PileKind};
 use neue_core::kotlin;
 
@@ -80,6 +81,11 @@ const NO_CODE: &str = "The code is not this table's.";
 const ELSEWHERE: &str = "This seat was taken up again from elsewhere.";
 /// What whoever only watches a room is told, as they press what is a player's.
 pub(super) const WATCHING: &str = "You are watching: sit down to play";
+/// `TableNet.OTHERS`: said as a duel of one's own is dealt, or played on from a replay, at a table of others.
+pub const OTHERS: &str =
+    "You are at a table with other people. Leave it first, in the Table menu, and then deal your own.";
+/// `TableNet.THEIRS_TO_KEEP`: why a guest keeps no replay.
+pub const THEIRS_TO_KEEP: &str = "This duel's log is with whoever hosts the table: it is kept there, not here.";
 /// The header of a guest's table, which has no log of its own.
 const REMOTE: &str = "remote";
 
@@ -394,6 +400,20 @@ impl Duels {
         !self.left() || self.net.table.is_some()
     }
 
+    /// `holdsTheScreen`: whether a table with another device needs this screen on (B1340): a phone put to sleep by its own
+    /// timeout, while the other player thinks or has yet to come, lets go of the table for both. Not once the game has ended, or
+    /// the table was left.
+    pub fn holds_the_screen(&self) -> bool {
+        let (open, duel) = match self.net.role {
+            Some(Role::Host) => (self.can_leave(), self.game.as_ref()),
+            Some(Role::Guest) => (!self.net.gone, self.net.remote.as_ref()),
+            None => (false, None),
+        };
+        // A table still waited at has the duel before it lying under it.
+        let waits = self.net.peer.is_none() || self.left();
+        open && (waits || duel.is_none_or(|g| duel_results::ending(&g.state).is_none()))
+    }
+
     /// `readBack()`: a duel played over a network stays at the host's seat when its table is left, and when it is read back from
     /// its file: it holds the other player's hidden cards, and this screen alone would turn them face-up.
     pub(super) fn read_back(&mut self) {
@@ -462,9 +482,11 @@ impl Duels {
         if self.net.guest() { self.net.remote.as_ref() } else { self.game.as_ref() }
     }
 
-    /// `keepRefusal`: why the duel in play may not be kept as a replay now.
+    /// `keepRefusal`: why the duel in play may not be kept as a replay now. A guest has no log of it to keep: the duel in play
+    /// here is another, left under that table.
     pub fn keep_refusal(&self) -> Option<&'static str> {
         net_replay::keep_refusal(self.networked(), self.live().map(|g| &*g.state))
+            .or_else(|| self.net.guest().then_some(THEIRS_TO_KEEP))
     }
 
     /// `reviewRefusal(record)`.

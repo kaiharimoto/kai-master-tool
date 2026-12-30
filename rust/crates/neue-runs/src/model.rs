@@ -8,6 +8,7 @@ use neue_ai::offers;
 use neue_ai::open_ai::OpenAiBackend;
 use neue_core::ai::agent_loop::ModelBackend;
 use neue_core::ai::crew::routes;
+use neue_core::ai::held::{HeldBackend, Standing};
 use neue_core::ai::providers::providers::{self, Provider, Wire};
 use neue_core::ai::wire::unreachable;
 use neue_core::ai::withheld::WithheldBackend;
@@ -30,11 +31,19 @@ pub struct Models {
     /// Whether a plan's command-line app runs on this device.
     desk: bool,
     pub secrets: Secrets,
+    /// Ai's settings as they stand while a model answers.
+    standing: Standing,
 }
 
 impl Models {
     pub fn new(root: DataRoot, secrets: Secrets, desk: bool) -> Self {
-        Self { root, desk, secrets }
+        Self { root, desk, secrets, standing: Standing::default() }
+    }
+
+    /// Every model held to what the person's settings are while it answers, which `standing` tells.
+    pub fn held_to(mut self, standing: Standing) -> Self {
+        self.standing = standing;
+        self
     }
 
     /// `newBackend(connection, tools)`: a model of its own, its requests ended by `stop`; `served` is the app's tools as a
@@ -44,6 +53,16 @@ impl Models {
     ///
     /// Why there is none to be had, in words.
     pub fn backend(
+        &self,
+        connection: &AiConnection,
+        served: Option<&McpHandle>,
+        stop: &Stop,
+    ) -> Result<Box<dyn ModelBackend + Send>, String> {
+        let inner = self.made(connection, served, stop)?;
+        Ok(Box::new(HeldBackend::held_to(inner, connection, &self.standing)))
+    }
+
+    fn made(
         &self,
         connection: &AiConnection,
         served: Option<&McpHandle>,

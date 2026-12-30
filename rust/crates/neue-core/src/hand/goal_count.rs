@@ -3,11 +3,8 @@
 //!
 //! Parity lane: `goal-count`.
 
-use crate::ai::distinct;
 use crate::deck::deck_groups::DeckGroups;
 use crate::hand::hand_goal::{self, Ask, HandGoal};
-use crate::hand::look::{self, Place};
-use crate::hand::name_list::{self, LongName};
 use crate::kotlin;
 use crate::model::card::CardId;
 use crate::world::goals;
@@ -15,9 +12,6 @@ use crate::world::hand_math::{Bound, HandCounter, MAX_SETS};
 
 /// `GoalCount.UNGROUPED`: the word for cards in no group.
 pub const UNGROUPED: &str = "Ungrouped";
-
-/// How a look is written.
-const LOOK_EXAMPLE: &str = "next(3, Traps)>=1 or next(3 after 1, Traps)>=1";
 
 /// `GoalCount.Odds`: a goal's chance going first, with five cards, and going second, with six.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -109,9 +103,6 @@ enum Word {
     Named(String),
 }
 
-/// What a clause counts, where, and between which counts.
-type Asked = (Word, Place, (i32, i32));
-
 /// `Ask.min` and `Ask.max`; none for one that asks nothing.
 fn range(ask: Ask) -> Option<(i32, i32)> {
     const NO_CEILING: i32 = 60;
@@ -128,28 +119,23 @@ fn range(ask: Ask) -> Option<(i32, i32)> {
 struct Counted {
     counter: HandCounter,
     branches: Vec<Vec<Bound>>,
-    /// Each card's sets, and the clauses, for a goal that looks past the hand.
-    looks: Option<(Vec<u64>, Vec<Vec<look::Clause>>)>,
     /// The cards named that the deck has none of.
     absent: Vec<String>,
 }
 
 impl Counted {
     fn of(goal: &HandGoal, over: Over) -> Result<Self, String> {
-        let grouped = |(group, ask): &(String, Ask)| Some((Word::Group(group.clone()), Place::Hand, range(*ask)?));
-        let asks: Vec<Asked> = goal.asks.iter().filter_map(grouped).collect();
-        let alternatives: Vec<Vec<Asked>> = if kotlin::is_blank(&goal.condition) {
+        let asks: Vec<(Word, (i32, i32))> =
+            goal.asks.iter().filter_map(|(group, ask)| Some((Word::Group(group.clone()), range(*ask)?))).collect();
+        let alternatives: Vec<Vec<(Word, (i32, i32))>> = if kotlin::is_blank(&goal.condition) {
             vec![Vec::new()]
         } else {
             let read = goals::parse(&goal.condition)?;
-            let named = |c: goals::Clause| {
-                let (place, word) = next(&c.word).unwrap_or((Place::Hand, &c.word));
-                (Word::Named(word.to_string()), place, (c.min, c.max))
-            };
+            let named = |c: goals::Clause| (Word::Named(c.word), (c.min, c.max));
             read.any.into_iter().map(|all| all.into_iter().map(named).collect()).collect()
         };
         let mut words: Vec<&Word> = Vec::new();
-        for (w, _, _) in asks.iter().chain(alternatives.iter().flatten()) {
+        for (w, _) in asks.iter().chain(alternatives.iter().flatten()) {
             if !words.contains(&w) {
                 words.push(w);
             }
@@ -159,26 +145,18 @@ impl Counted {
         if sets.len() > MAX_SETS {
             return Err(format!("at most {MAX_SETS} groups and cards at once"));
         }
-        let set = |w: &Word| words.iter().position(|x| *x == w).expect("a word counted");
-        let bound = |(w, _, (min, max)): &Asked| Bound { set: set(w), min: *min, max: *max };
-        let looks = asks.iter().chain(alternatives.iter().flatten()).any(|(_, place, _)| *place != Place::Hand);
-        let looks = looks.then(|| {
-            let sets_of = |c: &CardId| sets.iter().rev().fold(0, |all, s| all << 1 | u64::from(s.contains(c)));
-            let clause =
-                |(w, place, (min, max)): &Asked| look::Clause { place: *place, set: set(w), min: *min, max: *max };
-            let clauses = alternatives.iter().map(|alt| asks.iter().chain(alt).map(clause).collect()).collect();
-            (over.main.iter().map(sets_of).collect(), clauses)
-        });
+        let bound = |(w, (min, max)): &(Word, (i32, i32))| Bound {
+            set: words.iter().position(|x| *x == w).expect("a word counted"),
+            min: *min,
+            max: *max,
+        };
         let branches = alternatives.iter().map(|alt| asks.iter().chain(alt).map(bound).collect()).collect();
         let said = |ids: &[CardId]| ids.iter().map(|id| id.0.to_string()).collect::<Vec<_>>();
         let counter = HandCounter::of(&said(over.main), &sets.iter().map(|s| said(s)).collect::<Vec<_>>());
-        Ok(Self { counter, branches, looks, absent })
+        Ok(Self { counter, branches, absent })
     }
 
     fn at(&self, hand: i32) -> Result<f64, String> {
-        if let Some((deck, clauses)) = &self.looks {
-            return look::probability(deck, clauses, hand);
-        }
         if self.branches.iter().all(Vec::is_empty) {
             return Ok(1.0);
         }
@@ -197,11 +175,7 @@ fn members(word: &Word, over: Over, absent: &mut Vec<String>) -> Result<Vec<Card
     match word {
         Word::Group(id) if id == hand_goal::UNGROUPED => Ok(picked(over.main, |c| groups.group_of(c).is_none())),
         Word::Group(id) => Ok(picked(over.main, |c| groups.group_of(c) == Some(id))),
-        Word::Named(text) => {
-            // `reach(…)` nests as a list does, and is no list.
-            name_list::not_too_deep(text)?;
-            members_named(text, over, absent)
-        }
+        Word::Named(text) => named(text, over, absent),
     }
 }
 
@@ -213,113 +187,40 @@ fn inside<'a>(text: &'a str, word: &str) -> Option<&'a str> {
     (!rest.contains(['\n', '\r', '\u{85}', '\u{2028}', '\u{2029}'])).then_some(rest)
 }
 
-/// The place and the word of `next(3, …)` or `next(3 after 1, …)`; none for any other word.
-pub(crate) fn next(text: &str) -> Option<(Place, &str)> {
-    let (head, word) = inside(kotlin::trim(text), "next")?.split_once(',')?;
-    let head = kotlin::lowercase(head);
-    let mut said = head.split_ascii_whitespace();
-    let count = |n: &str| n.bytes().all(|b| b.is_ascii_digit()).then(|| n.parse::<i32>().ok()).flatten();
-    let cards = count(said.next()?).filter(|n| *n > 0)?;
-    let after = match (said.next(), said.next(), said.next()) {
-        (None, ..) => 0,
-        (Some("after"), Some(n), None) => count(n)?,
-        _ => return None,
-    };
-    // The name after the comma may stand in quotes, as it may anywhere.
-    let word = kotlin::trim(word);
-    let bare = word.strip_prefix('"').and_then(|w| w.strip_suffix('"')).filter(|w| !w.contains('"'));
-    Some((Place::Next { cards, after }, kotlin::trim(bare.unwrap_or(word))))
-}
-
-/// What a name stands for: cards of the deck, or a card it has none of.
-#[derive(Debug, Clone, PartialEq, Eq)]
-enum Member {
-    Card(CardId),
-    Absent(String),
-}
-
-/// A word's cards; what the deck has none of goes to `absent`. The deck's own names are tried first, so that a piece of one
-/// of them is never taken for another card it lacks.
-fn members_named(text: &str, over: Over, absent: &mut Vec<String>) -> Result<Vec<CardId>, String> {
-    let here = named(text, Over { known: None, ..over });
-    let read = if over.known.is_some() { here.or_else(|_| named(text, over)) } else { here }?;
-    let mut cards = Vec::new();
-    for member in read {
-        match member {
-            Member::Card(id) => cards.push(id),
-            Member::Absent(name) if !absent.contains(&name) => absent.push(name),
-            Member::Absent(_) => {}
-        }
-    }
-    Ok(cards)
-}
-
-fn named(text: &str, over: Over) -> Result<Vec<Member>, String> {
-    let of = |ids: Vec<CardId>| ids.into_iter().map(Member::Card).collect::<Vec<_>>();
-    let Over { main, groups, .. } = over;
+fn named(text: &str, over: Over, absent: &mut Vec<String>) -> Result<Vec<CardId>, String> {
+    let Over { main, groups, name, .. } = over;
     let t = kotlin::trim(text);
     if let Some(list) = inside(t, "any") {
-        return name_list::read(list, &long_names(over), |w| named(w.trim_matches('"'), over));
+        let mut all = Vec::new();
+        for one in kotlin::split(list, ',').map(|w| kotlin::trim(w).trim_matches('"')).filter(|w| !w.is_empty()) {
+            all.extend(named(one, over, absent)?);
+        }
+        return Ok(all);
     }
     if let Some(target) = inside(t, "reach") {
         let find = over.searchers.ok_or("reach(\u{2026}) needs the cards' text, which is not read here.")?;
-        let mut targets = named(target, over)?;
-        let cards: Vec<CardId> =
-            targets.iter().filter_map(|m| if let Member::Card(id) = m { Some(*id) } else { None }).collect();
-        targets.extend(of(find(&cards).into_iter().filter(|c| main.contains(c)).collect()));
+        let mut targets = named(target, over, absent)?;
+        let found = find(&targets);
+        targets.extend(found.into_iter().filter(|c| main.contains(c)));
         return Ok(targets);
     }
     if kotlin::equals_ignore_case(t, UNGROUPED) {
-        return Ok(of(picked(main, |c| groups.group_of(c).is_none())));
+        return Ok(picked(main, |c| groups.group_of(c).is_none()));
     }
-    if let Some(cards) = by_name(t, over) {
-        return Ok(of(cards));
+    if let Some(g) = groups.groups.iter().find(|g| kotlin::equals_ignore_case(&g.name, t)) {
+        return Ok(picked(main, |c| groups.group_of(c) == Some(&g.id)));
     }
-    if let Some(cards) = by_passcode(t, over) {
-        return Ok(of(cards));
+    let cards = picked(main, |c| name(c).is_some_and(|n| kotlin::equals_ignore_case(&n, t)));
+    if !cards.is_empty() {
+        return Ok(cards);
     }
     if over.known.is_some_and(|known| known(t)) {
-        return Ok(vec![Member::Absent(t.to_string())]);
-    }
-    if inside(t, "next").is_some() {
-        return Err(format!(
-            "\u{201c}{t}\u{201d} is no look at the Deck: write it like {LOOK_EXAMPLE}, outside any other brackets."
-        ));
+        if !absent.iter().any(|a| a == t) {
+            absent.push(t.to_string());
+        }
+        return Ok(Vec::new());
     }
     let mut known: Vec<&str> = groups.ordered().iter().map(|g| g.name.as_str()).collect();
     known.push(UNGROUPED);
     Err(format!("\u{201c}{t}\u{201d} is neither a group ({}) nor a card in the Main Deck.", known.join(", ")))
-}
-
-/// The cards of the group or the card named just `t`, whatever else that name could be read as.
-fn by_name(t: &str, over: Over) -> Option<Vec<CardId>> {
-    let Over { main, groups, name, .. } = over;
-    if let Some(g) = groups.groups.iter().find(|g| kotlin::equals_ignore_case(&g.name, t)) {
-        return Some(picked(main, |c| groups.group_of(c) == Some(&g.id)));
-    }
-    let cards = picked(main, |c| name(c).is_some_and(|n| kotlin::equals_ignore_case(&n, t)));
-    (!cards.is_empty()).then_some(cards)
-}
-
-/// The cards of the passcode `t`, by whichever artwork the deck holds; none when it is no passcode of the Main Deck.
-fn by_passcode(t: &str, over: Over) -> Option<Vec<CardId>> {
-    let code = t.bytes().all(|b| b.is_ascii_digit()).then(|| t.parse().ok())?.map(CardId)?;
-    if !over.main.contains(&code) {
-        return None;
-    }
-    let own = (over.name)(code);
-    Some(picked(over.main, |c| c == code || own.is_some() && (over.name)(c) == own))
-}
-
-/// The groups and the Main Deck's cards whose names a list would cut at their commas. By name alone, never as a condition
-/// reads a word: a name may look like a list itself.
-fn long_names(over: Over) -> Vec<LongName<Member>> {
-    let mut names: Vec<String> = over.groups.groups.iter().map(|g| g.name.clone()).collect();
-    names.extend(over.main.iter().filter_map(|c| (over.name)(*c)));
-    distinct(names)
-        .iter()
-        .filter_map(|n| {
-            LongName::of(n, || by_name(n, over).unwrap_or_default().into_iter().map(Member::Card).collect())
-        })
-        .collect()
 }

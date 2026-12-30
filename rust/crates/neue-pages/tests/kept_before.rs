@@ -467,3 +467,51 @@ fn the_first_escape_closes_the_question_whatever_was_open_as_the_files_dropped()
         assert!(!window.hands.app.dialog_open() && window.hands.app.builder.name == "One", "{open}");
     }
 }
+
+/// The covers a scanned deck came with are chosen for it once it is saved, for it alone and once (B1354).
+#[test]
+fn a_scanned_deck_s_covers_are_its_own_once_it_is_saved() {
+    let text = "#main\n900000009\n900000009\n900000008\n#extra\n!side\n";
+    let parsed = neue_core::ydk::ydk_codec::parse(text).document;
+    let miniz = neue_core::ydk::deck_qr::Miniz;
+    let code = neue_core::ydk::deck_qr::write("Scanned", &parsed, &[900_000_008, 900_000_009], &miniz, None);
+    let code = code.expect("writes").expect("fits").parts.concat();
+    let covers = |w: &Window, id: &str| library::covers(&w.hands.app, id).to_vec();
+    let own = vec![900_000_008, 900_000_009];
+    for away in [false, true] {
+        let save = |w: &mut Window| {
+            if away {
+                library::save_away(&mut w.hands.app, true);
+                w.hands.app.library.as_ref().expect("a library").settle();
+                library::heard(&mut w.hands.app).expect("asked").came.expect("saved");
+            } else {
+                library::save_builder(&mut w.hands.app).expect("saved");
+            }
+            w.hands.app.builder.deck_id.clone().expect("an id")
+        };
+        // Undone before it was saved, back to a deck deleted since: that one gets none of them, and put back it has them.
+        let mut w = changed(false);
+        library::save_builder(&mut w.hands.app).expect("saved");
+        neue_pages::imports::scanned(&mut w.hands.app, &code);
+        assert_eq!(w.hands.app.builder.name, "Scanned");
+        library::delete(&mut w.hands.app, "a").expect("deleted");
+        w.hands.app.builder.undo();
+        let other = save(&mut w);
+        assert_eq!(covers(&w, &other), Vec::<i32>::new());
+        w.hands.app.builder.redo();
+        let scanned = save(&mut w);
+        assert!(scanned != other && w.hands.app.builder.name == "Scanned");
+        assert_eq!(covers(&w, &scanned), own);
+        // Once: what is chosen for it later stands.
+        library::set_covers(&mut w.hands.app, &scanned, None);
+        w.hands.app.builder.undo();
+        w.hands.app.builder.redo();
+        assert_eq!(save(&mut w), scanned);
+        assert_eq!(covers(&w, &scanned), Vec::<i32>::new());
+        // A new deck in its place, not saved, takes none with it.
+        neue_pages::imports::scanned(&mut w.hands.app, &code);
+        w.hands.app.builder.new_deck();
+        let empty = save(&mut w);
+        assert_eq!(covers(&w, &empty), Vec::<i32>::new());
+    }
+}

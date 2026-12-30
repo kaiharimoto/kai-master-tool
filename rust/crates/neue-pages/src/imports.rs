@@ -7,6 +7,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use neue_core::kotlin;
+use neue_core::library::deck_library::deck_covers;
 use neue_core::web::web_codec;
 use neue_core::ydk::deck_exports;
 use neue_core::ydk::deck_file;
@@ -143,7 +144,9 @@ pub fn code(state: &mut BuilderState, text: &str) -> String {
                 return why;
             }
             let name = found.name.clone().unwrap_or_else(|| SCANNED.to_string());
-            adopt(state, found.parsed, &name)
+            let said = adopt(state, found.parsed, &name);
+            state.owes = found.covers.into_iter().take(deck_covers::MAX).collect();
+            said
         }
     }
 }

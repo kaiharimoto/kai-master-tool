@@ -11,6 +11,7 @@
 
 mod beside;
 mod crashes;
+mod ends;
 mod icon;
 mod keys;
 mod last_resort;
@@ -136,8 +137,6 @@ enum AppEvent {
     Stopped,
     /// A page's own thread's: the page reads what it has on the tick that follows (`Host::tick`).
     Woken,
-    /// A crash that keeps coming back, to be told.
-    Repeats(neue_host::crash::Repeat),
     /// A second start of the app, which asks for this one's window.
     Second(second::Asks),
     /// The system's screen reader's: it began to listen, asked for something, or left.
@@ -806,12 +805,6 @@ impl App {
         let event = match event {
             // Heard before the app is asked ([`Preview::user_event`]).
             AppEvent::Woken | AppEvent::Stopped | AppEvent::Second(_) => return,
-            AppEvent::Repeats(repeat) => {
-                // In place of the last crash's own note: this one says more.
-                self.host.app.notes.say(neue_host::crash::repeat_note(repeat, crashes::told));
-                self.ask_frame();
-                return;
-            }
             AppEvent::Minute(memory) => {
                 if let Some(guard) = &mut self.guard {
                     self.again |= self.host.guard(guard, &memory);
@@ -1121,8 +1114,6 @@ struct Preview {
     handed: Option<std::path::PathBuf>,
     /// The last run's crash, to be said in a note when no report stood for it.
     crashed: Option<String>,
-    /// The crash that keeps coming back, if one is to be told, until the app stands to tell it.
-    repeats: Option<std::sync::mpsc::Receiver<neue_host::crash::Repeat>>,
     /// The last run was closed, and not all of it could be kept in time.
     cut_short: bool,
     /// What this start did with the Kotlin app's data, said once the window is open.
@@ -1150,7 +1141,6 @@ impl Preview {
                         app.dropped(&file);
                     }
                     self.app = Some(app);
-                    self.await_repeats();
                 }
                 Err(why) => {
                     eprintln!("{TITLE}: {why}");
@@ -1171,20 +1161,6 @@ impl Preview {
         if let Some(app) = &mut self.app {
             app.open(event_loop);
         }
-    }
-}
-
-impl Preview {
-    /// Waits for the crash journal on a thread of its own, and hands the window a crash that keeps coming back.
-    fn await_repeats(&mut self) {
-        let Some(repeats) = self.repeats.take() else { return };
-        let proxy = self.proxy.clone();
-        // Where it cannot be started, the next launch tells it.
-        let _ = std::thread::Builder::new().name("a crash that repeats".into()).spawn(move || {
-            if let Ok(repeat) = repeats.recv() {
-                let _ = proxy.send_event(AppEvent::Repeats(repeat));
-            }
-        });
     }
 }
 
@@ -1348,7 +1324,14 @@ fn as_it_starts() {
     launch::program();
 }
 
-fn main() -> std::process::ExitCode {
+fn main() {
+    // Nothing of the app is left to let go of here.
+    let ended = run();
+    ends::now(u8::from(ended != std::process::ExitCode::SUCCESS));
+}
+
+/// The app from its start to its close, and how it ended.
+fn run() -> std::process::ExitCode {
     // A file's name may hold what is no letter at all, and `args` would end the program over it.
     let args: Vec<String> = std::env::args_os().skip(1).map(|word| word.to_string_lossy().into_owned()).collect();
     // §3's check on a copy of a data folder (`docs/rust/R2.md`), carried by the installed preview so kai can run it
@@ -1437,7 +1420,6 @@ fn main() -> std::process::ExitCode {
     let report = before.closes.map(|trace| Report::new(&trace, VERSION));
     let mut preview = Preview {
         crashed: before.trace.filter(|_| report.is_none()),
-        repeats: before.repeats,
         cut_short: before.cut_short,
         began,
         report,
@@ -1697,7 +1679,7 @@ mod tests {
     /// Before the folder is held, the first start's copy, the log and the window.
     #[test]
     fn the_library_is_asked_before_anything_is_written() {
-        let main = own().split("\nfn main() ").nth(1).expect("it starts");
+        let main = own().split("\nfn run() ").nth(1).expect("it starts");
         let at = |line: &str| main.find(line).unwrap_or_else(|| panic!("{line}"));
         let asked = at("over_no_library(root, &mut early)");
         for later in [
@@ -1729,7 +1711,12 @@ mod tests {
         std::fs::create_dir(&folder).expect("made");
         let root = neue_profile::DataRoot::open_taken_at(&folder).expect("the folder");
         let said = super::unkept_copy(Some(&root), &super::Stops::Damaged("made up".into()));
-        assert!(said.contains(&folder.display().to_string()) && said.contains(neue_store::check::DATABASE), "{said}");
+        // By its own path: the way here may go by a short name, or a link.
+        let library = root.file_path(neue_store::check::DATABASE).expect("a path");
+        assert!(
+            library.ends_with("data/kai_master_tool.db") && said.contains(&library.display().to_string()),
+            "{said}"
+        );
         assert!(said.contains("Do not delete it") && said.contains("Backups & restore"), "{said}");
         let open = super::unkept_copy(Some(&root), &super::Stops::Open);
         assert!(open == super::Stops::Open.to_string() && !open.contains("move"), "{open}");

@@ -114,6 +114,20 @@ pub fn diff(before: Option<&str>, after: Option<&str>) -> Result<(Vec<String>, V
     Ok((entries(added), entries(removed)))
 }
 
+/// Whether what `entry` says changed from `before` to `after`, a chapter or a part of the front, reads another way in `now` than it
+/// did in `after`: somebody has gone on with it since, and putting it back would take their words.
+///
+/// # Errors
+///
+/// As [`changes`].
+pub fn gone_on([before, after, now]: [Option<&str>; 3], (entry, added): (&str, bool)) -> Result<bool, Failure> {
+    let Some(of) = changes(before, after)?.into_iter().find(|c| c.entry == entry && c.added == added) else {
+        return Ok(false);
+    };
+    let same = |c: &Change| if of.chapter.is_some() { c.chapter == of.chapter } else { c.entry == of.entry };
+    Ok(changes(after, now)?.iter().any(same))
+}
+
 /// `BookReview.revert(before, now, entry, added)`: the file's text with one entry put back as `before` had it; none when
 /// no chapter is left of a book that was not there before, so the file goes. An entry the texts no longer list leaves
 /// `now` as it is.

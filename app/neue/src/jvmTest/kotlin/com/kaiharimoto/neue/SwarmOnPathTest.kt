@@ -4,6 +4,8 @@ import com.kaiharimoto.mastertool.core.ai.Usage
 import com.kaiharimoto.mastertool.core.ai.playbook.Play
 import com.kaiharimoto.mastertool.core.ai.playbook.Playbook
 import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookIds
+import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookPaths
+import com.kaiharimoto.mastertool.core.ai.playbook.Source
 import com.kaiharimoto.mastertool.core.ai.swarm.Campaign
 import com.kaiharimoto.mastertool.core.ai.swarm.CampaignEntry
 import com.kaiharimoto.mastertool.core.ai.swarm.CampaignKinds
@@ -39,9 +41,14 @@ import kotlin.test.assertNotEquals
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
+import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.model.Deck
+import com.kaiharimoto.mastertool.core.sync.SyncedDeck
+import com.kaiharimoto.neue.sync.NeueSyncLocal
+import com.kaiharimoto.neue.sync.SeenTimes
 import kotlinx.serialization.json.JsonObject
 import java.io.File
+import java.nio.file.Files
 import java.time.LocalTime
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
@@ -184,6 +191,36 @@ class SwarmOnPathTest {
     }
 
     /**
+     * The person changes a kept line as it is checked, and the check does not prove it: their words are never taken out with the
+     * Keep (B1366). The draft is held, which says so.
+     */
+    @Test
+    fun anEditMadeWhileAKeepIsCheckedIsNeverTakenBackWithIt() = runBlocking {
+        val h = TestHolders.make(scope)
+        on(h)
+        val deck = "deck-edited-" + UUID.randomUUID().toString().take(6)
+        val c = campaign(h, deck)
+        val learn = AiLearn(h = h, ai = h.ai)
+        val line = Play(id = "line-1", kind = Play.Kind.LINE, title = "A line", body = "Its steps.")
+        val d = principleDraft(c, deck).copy(ops = listOf(DraftCodec.add(line)))
+        val applied = KeepApply.apply(Playbook(deck), d, 5L).getOrThrow()
+        learn.save(applied.book)
+        val by = DecidedBy(keepers = listOf(Who("a", "openai", "g")))
+        h.swarm.saveDraft(d.copy(decided = JournalEntry(0, 0, c.id, "d1", deck = deck, outcome = JournalOutcome.KEPT, by = by)))
+        line(h, c, JournalEntry(1, 5, c.id, "d1", deck = deck, outcome = JournalOutcome.WAITING, reasons = listOf(KeepJournal.KEEPING), by = by, undo = applied.undo, items = applied.items))
+        val mine = "My own words, written while it was checked."
+        val once = AtomicBoolean()
+        h.swarm.moment = { at ->
+            if (at == Swarms.Moment.KEEP_SAVED && once.compareAndSet(false, true)) h.ai.playbookStored(deck)!!.let { b -> learn.save(b.with(b.entries.single().copy(body = mine))) }
+        }
+        // No such deck is saved, so the check cannot run.
+        h.swarm.judge(c.id, "d1")
+        assertTrue(once.get(), "it was checked")
+        assertEquals(listOf(mine), h.ai.playbookStored(deck)!!.entries.map { it.body })
+        assertEquals(DraftState.HELD, h.swarm.draft(c.id, "d1")!!.state)
+    }
+
+    /**
      * The app ended between a Keep's save and its journal line, and its campaign stopped, or paused, before that draft was looked
      * at again (B481): its entries are in the playbook, so the journal says who kept them at the next launch, and nobody is asked.
      */
@@ -290,6 +327,84 @@ class SwarmOnPathTest {
         h.swarm.campaigns.resume(c.id)
         assertSame(second, h.swarm.campaigns.loopOf(c.id))
         h.swarm.campaigns.stop(c.id)
+    }
+
+    /**
+     * A deck that is gone is studied no more, whoever deleted it (B1320): its campaign went on for ever, a unit paid for after
+     * another, and wrote a playbook and a book of a deck nobody can open.
+     */
+    @Test
+    fun aCampaignEndsWithItsDeck() = runBlocking {
+        val h = TestHolders.make(scope)
+        on(h)
+        val sync = NeueSyncLocal(h, SeenTimes(File(Files.createTempDirectory("seen").toFile(), "seen.json")) { 0L })
+        val ways = listOf<suspend (String) -> Unit>({ h.deps.deckRepository.delete(it); h.deckGone(it) }, { assertTrue(sync.apply(SyncedDeck.path(it), null)) })
+        ways.forEachIndexed { n, gone ->
+            val (deck, other) = listOf("deck-gone-$n-", "deck-stays-$n-").map { it + UUID.randomUUID().toString().take(6) }
+            listOf(deck, other).forEach { h.deps.deckRepository.save(it, it, Deck(List(40) { CardId(12580477) }, emptyList(), emptyList())) }
+            val (its, beside) = atRest(h, deck) to atRest(h, other)
+            val loop = h.swarm.campaigns.loopOf(its.id)!!
+            // One started by hand there waits for an advisor, who would be asked again and again.
+            val hand = principleDraft(its, deck, DraftState.AWAITING_KEEPER).copy(campaign = h.swarm.handCampaign(deck))
+            h.swarm.saveDraft(hand)
+            gone(deck)
+            assertEquals(Campaign.STOPPED, h.swarm.campaigns.view(its.id).state)
+            assertEquals("its deck was deleted", h.swarm.campaigns.log(its.id).last().why)
+            withTimeout(5_000) { loop.join() }
+            assertEquals(DraftState.UNDONE, h.swarm.draft(hand.campaign, hand.id)!!.state)
+            assertEquals(Campaign.RUNNING, h.swarm.campaigns.view(beside.id).state)
+            h.swarm.campaigns.stop(beside.id)
+        }
+    }
+
+    /** A deck deleted after its Keep was decided and before it landed: no playbook is made again for it (B1369). */
+    @Test
+    fun aKeepNeverLandsForADeckDeletedMeanwhile() = runBlocking {
+        val h = TestHolders.make(scope)
+        on(h)
+        val deck = "deck-went-" + UUID.randomUUID().toString().take(6)
+        val c = campaign(h, deck)
+        val hold = Play(id = "principle-1", kind = Play.Kind.PRINCIPLE, title = "Hold the lantern", body = "Keep the made-up lantern for their starter, and never for their second monster.", sources = listOf(Source("Ai's own study", "")))
+        val by = DecidedBy(keepers = listOf(Who("a", "openai", "g")))
+        val d = principleDraft(c, deck).copy(ops = listOf(DraftCodec.add(hold)), decided = JournalEntry(0, 0, c.id, "d1", deck = deck, outcome = JournalOutcome.KEPT, by = by))
+        h.swarm.saveDraft(d)
+        val lands = AtomicBoolean()
+        h.swarm.moment = { at -> if (at == Swarms.Moment.KEEP_LANDS) h.swarm.lost(deck).also { lands.set(true) } }
+        val said = h.swarm.judge(c.id, "d1")
+        assertTrue(lands.get(), said)
+        assertFalse(File(h.ai.files.root, PlaybookPaths.of(deck)).exists(), said)
+        assertEquals(DraftState.UNDONE, h.swarm.draft(c.id, "d1")!!.state)
+        assertTrue(h.swarm.journal(c.id).isEmpty())
+    }
+
+    /** A backup put the deck back, and its campaign, which the person goes on with: what that studies is judged, as before. */
+    @Test
+    fun aCampaignPutBackWithItsDeckIsJudgedAgain() = runBlocking {
+        val h = TestHolders.make(scope)
+        on(h)
+        val deck = "deck-back-" + UUID.randomUUID().toString().take(6)
+        suspend fun kept() = h.deps.deckRepository.save(deck, deck, Deck(List(40) { CardId(12580477) }, emptyList(), emptyList()))
+        kept()
+        val c = atRest(h, deck)
+        h.deps.deckRepository.delete(deck)
+        h.deckGone(deck)
+        kept()
+        h.swarm.campaigns.resume(c.id)
+        val d = principleDraft(c, deck)
+        h.swarm.saveDraft(d)
+        val said = h.swarm.judge(c.id, d.id)
+        h.swarm.campaigns.stop(c.id)
+        assertFalse("The deck was deleted" in said, said)
+    }
+
+    /** The same with Heavy Swarm switched off and nothing of it built since the app opened: it is not taken up as it is switched on. */
+    @Test
+    fun aCampaignAtRestEndsWithItsDeckToo() = runBlocking {
+        val c = campaign(TestHolders.make(scope), "deck-rest-" + UUID.randomUUID().toString().take(6))
+        val h = TestHolders.make(scope)
+        assertFalse(h.swarmStarted)
+        h.deckGone(c.deck)
+        assertEquals(Campaign.STOPPED, h.swarm.campaigns.view(c.id).state)
     }
 
     /** A phone's Go on and the desk's in the same moment begin one loop. */

@@ -74,11 +74,13 @@ pub fn hear(app: &mut App) -> bool {
         let mut changed = granted | crews.came(app);
         if beat != crews.told || left.is_some() {
             crews.told = beat;
-            let shown = on.as_ref().and_then(|id| engine.shown(id)).filter(|crew| !crew.tasks.is_empty());
+            let waits = on.as_ref().and_then(|id| engine.waits(id));
+            let shown =
+                on.as_ref().and_then(|id| engine.shown(id)).filter(|crew| waits.is_some() || !crew.tasks.is_empty());
             let used = on.as_ref().and_then(|id| engine.used(id));
             let tray = engine.tray();
-            changed |= shown != crews.shown || used != crews.used || tray != crews.tray;
-            (crews.shown, crews.used, crews.tray) = (shown, used, tray);
+            changed |= shown != crews.shown || used != crews.used || waits != crews.waits || tray != crews.tray;
+            (crews.shown, crews.used, crews.waits, crews.tray) = (shown, used, waits, tray);
         }
         crews.reads(app, &engine, on);
         changed
@@ -203,14 +205,18 @@ fn grants(app: &mut App) -> bool {
             }
             Wish::Say { conversation, words, by, plan, to } => {
                 let said = app.with(|ai: &mut AiState, app| {
-                    let there = ai.session().is_some_and(|s| s.id == conversation) && !ai.running();
+                    // On another connection than the one in use, what is said begins another conversation.
+                    let on = app.settings().ai.connection().map(|c| c.id.clone());
+                    let there =
+                        ai.session().is_some_and(|s| s.id == conversation && s.connection == on) && !ai.running();
                     if !there {
                         return false;
                     }
                     if let Some(plan) = plan {
                         ai.todos = plan;
                     }
-                    ai.says(app, &words, &by)
+                    // Said, and refused as it began, nobody answers it.
+                    ai.says(app, &words, &by) && ai.running()
                 });
                 let _ = to.send(said);
             }

@@ -24,7 +24,7 @@ use neue_core::ai::tool_tiers::{ALLOW, ASK, DENIED, OFF};
 use neue_core::ai::web::untrusted;
 use neue_core::json::{self, Element};
 use neue_core::kotlinx::Map;
-use neue_core::stored::generated::{AiConnection, Route, RoutePrefs, TierCeiling, TierPrefs};
+use neue_core::stored::generated::{AiConnection, AiPrefs, Route, RoutePrefs, TierCeiling, TierPrefs};
 use neue_net::live::Stop;
 
 fn preset(id: &str) -> RunProfile {
@@ -230,6 +230,70 @@ fn what_a_provider_is_asked_is_held_to_the_mode_and_the_profile() {
     assert_eq!((outside.of("free", "t1").len(), outside.of("free", "t2").len()), (1, 0));
     assert_eq!(outside.of("free", "t1"), [taint::PROVIDER_WEB]);
     assert!(room.crews.of("free").snapshot().spent.cost_usd.is_some_and(|cost| cost > 0.0));
+}
+
+/// What the provider may do by itself follows the settings as they stand at each round of an agent's (B1334): the person's own
+/// tier, its connection's limit, and that of the connection its conversation is on.
+#[test]
+fn an_agents_provider_is_held_to_the_settings_at_every_round() {
+    let ask = |of: &mut AiPrefs| of.tiers.outward = "ask".into();
+    let limited = |of: &mut AiPrefs| of.connections[0].ceiling.outward = "off".into();
+    for (changes, open) in
+        [(None, true), (Some(ask as fn(&mut AiPrefs)), false), (Some(limited as fn(&mut AiPrefs)), false)]
+    {
+        let room = Room::new();
+        held(&room.desk.prefs).tiers = TierPrefs { outward: ALLOW.into(), ..plain("{}") };
+        let asked = Arc::new(Mutex::new(Vec::new()));
+        let (a, prefs) = (asked.clone(), room.desk.clone());
+        room.mind(move |_, request, _| {
+            held(&a).push(request.server_web);
+            if !answered(request).is_empty() {
+                return vec![answers("Done")];
+            }
+            if let Some(changes) = changes {
+                changes(&mut held(&prefs.prefs));
+            }
+            vec![round(vec![call("a", "calculate", &[("expression", "1")])], used(1, 1, None))]
+        });
+        let role = agent_role::scout();
+        assert_eq!(room.crews.spawn(&Ask::new("s", Some(&role), "read")).refused, None);
+        ended(&room, "s");
+        assert_eq!(*held(&asked), [true, open]);
+    }
+}
+
+/// The same where the agent works on another connection than the one its conversation is on: the limit of either closes it, and a
+/// third's is nothing to it.
+#[test]
+fn an_agents_provider_is_held_to_its_own_connection_and_to_its_conversations() {
+    for (limited, open) in [("c-made", false), ("c-panel", false), ("c-other", true)] {
+        let room = Room::new();
+        {
+            let mut prefs = held(&room.desk.prefs);
+            prefs.tiers = TierPrefs { outward: ALLOW.into(), ..plain("{}") };
+            let others = ["c-panel", "c-other"].map(connection);
+            prefs.connections.extend(others);
+            prefs.active = Some("c-panel".into());
+            let to = Route { connection: "c-made".into(), ..plain("{}") };
+            prefs.routes = RoutePrefs { preset: "custom".into(), roles: Map(vec![("scout".into(), to)]) };
+        }
+        let asked = Arc::new(Mutex::new(Vec::new()));
+        let (a, desk) = (asked.clone(), room.desk.clone());
+        room.mind(move |on, request, _| {
+            held(&a).push((on.id.clone(), request.server_web));
+            if !answered(request).is_empty() {
+                return vec![answers("Done")];
+            }
+            let mut prefs = held(&desk.prefs);
+            let its = prefs.connections.iter_mut().find(|c| c.id == limited).expect("one of the three");
+            its.ceiling.outward = "off".into();
+            vec![round(vec![call("a", "calculate", &[("expression", "1")])], used(1, 1, None))]
+        });
+        assert_eq!(room.crews.spawn(&Ask::new("s", Some(&agent_role::scout()), "read")).refused, None);
+        ended(&room, "s");
+        let on = |web| ("c-made".to_string(), web);
+        assert_eq!(*held(&asked), [on(true), on(open)], "{limited} is limited");
+    }
 }
 
 /// A task is marked as reading outside from its start only where the provider's own web is in its hands: on a connection that has

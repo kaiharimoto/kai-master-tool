@@ -272,7 +272,9 @@ impl Engine {
 
     /// The deck's skills, the soul: `files.soul(name)`.
     pub(super) fn soul(&self, name: &str) -> String {
-        let (soul, writes) = soul_of(self.read(persona::FILE), name);
+        // One that is there and does not read now is its person's own, and is left as it is (B1418).
+        let Ok(kept) = self.known(persona::FILE) else { return persona::default(name) };
+        let (soul, writes) = soul_of(kept, name);
         if writes {
             let _ = self.write(persona::FILE, &soul);
         }
@@ -289,7 +291,7 @@ impl Engine {
     /// `files.known(path)`: none only when it is not there.
     pub(super) fn known(&self, path: &str) -> Result<Option<String>, Trouble> {
         match self.read(path) {
-            None if self.root.size(&at(path)).is_ok() => Err(unread(path).into()),
+            None if !self.root.is_none(&at(path)) => Err(unread(path).into()),
             text => Ok(text),
         }
     }
@@ -379,6 +381,17 @@ impl Engine {
         let mut all: Vec<Course> = folders.iter().filter_map(one).collect();
         all.sort_by_key(|c| std::cmp::Reverse(c.updated_at));
         all
+    }
+
+    /// How many courses there are whose file cannot be read now.
+    pub(super) fn unread(&self) -> usize {
+        let folders = self.root.list(&at(course::ROOT)).unwrap_or_default();
+        let one = |id: &&String| {
+            let file = at(&format!("{}/{id}/course.json", course::ROOT));
+            // The wall lets no file of two names through, and one that is not there is no course.
+            self.root.read(&file).is_err() && !self.root.is_none(&file)
+        };
+        folders.iter().filter(one).count()
     }
 
     /// Whether the connection the person has set is one no course is studied over.
@@ -518,7 +531,7 @@ impl Engine {
         // The day's pages are the account's, whichever course reads them.
         let (day, count) = self.loads();
         let spent = id.as_deref().and_then(|id| self.load(id)).is_some_and(|c| human_pace::spent(&c, now));
-        if spent || (day == now / DAY_MS && count >= human_pace::DAILY) {
+        if spent || human_pace::spent_on(day, count, now) {
             self.line("Resting: it has read as many pages today as a person would. It goes on tomorrow.");
             self.rest(human_pace::until_tomorrow(now))?;
         }
@@ -531,7 +544,8 @@ impl Engine {
             self.save(&human_pace::loaded(&course, now))?;
         }
         let (today, (day, count)) = (now / DAY_MS, self.loads());
-        self.overwrite(PACE, &format!("{today} {}", if day == today { count.saturating_add(1) } else { 1 }))?;
+        let (day, count) = if human_pace::counts(day, today) { (day, count.saturating_add(1)) } else { (today, 1) };
+        self.overwrite(PACE, &format!("{day} {count}"))?;
         Ok(result)
     }
 

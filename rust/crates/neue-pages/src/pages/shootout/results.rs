@@ -2,7 +2,7 @@
 //! card on one axis, the pairs, the opening patterns, the siding plans and the person's own reasons. A press on a number
 //! lists the hands it stands on.
 
-use neue_core::shootout::bench::shootout_results::{Behind, CALL_ALPHA, Call, CardCell, ShootoutResults};
+use neue_core::shootout::bench::shootout_results::{Behind, CALL_ALPHA, Call, ShootoutResults};
 use neue_core::shootout::bench::shootout_words as words;
 use neue_core::shootout::model::trial::Stratum;
 use neue_kit::layout::{Bias, Modifier, Node};
@@ -138,40 +138,6 @@ fn one_menu(app: &App, at: (f32, f32)) -> Option<Menu> {
     Some(Menu::new("shootoutone", at, r.strata.iter().map(row).collect()))
 }
 
-/// What the numbers say while no card is called, in a sentence that says what that is worth: the card with the highest of them all, where
-/// it was seen twice and even its 80 % range is over nothing; else that none stands out. None before ten hands. Two whose numbers read
-/// the same are both said: neither is the best of them.
-fn best_so_far(r: &ShootoutResults, name: &dyn Fn(i32) -> String) -> Option<String> {
-    if r.kept < FEWEST {
-        return None;
-    }
-    let hands = words::hands(r.kept);
-    let none = || Some(format!("No card stands out yet after {hands}."));
-    let rated = r.cards.iter().flat_map(|c| c.cells.iter().map(move |(s, cell)| (c.card, *s, cell)));
-    let rated: Vec<(i32, Stratum, &CardCell)> = rated.filter(|(.., cell)| cell.trials > 0).collect();
-    let highest = |a: &&(i32, Stratum, &CardCell), b: &&(i32, Stratum, &CardCell)| {
-        a.2.estimate.value.total_cmp(&b.2.estimate.value)
-    };
-    let Some(&(_, stratum, top)) = rated.iter().max_by(highest) else { return none() };
-    let worth = words::points(top.estimate.value);
-    let level: Vec<_> = rated.iter().filter(|(.., cell)| words::points(cell.estimate.value) == worth).collect();
-    if level.iter().any(|(_, s, cell)| *s != stratum || cell.trials < SEEN || cell.estimate.range80().0 <= 0.0) {
-        return none();
-    }
-    let who = match level[..] {
-        [(one, ..)] => format!("{} looks best", name(*one)),
-        [(one, ..), (two, ..)] => format!("{} and {} look best", name(*one), name(*two)),
-        _ => return none(),
-    };
-    let place = if r.strata.len() > 1 { format!(", {}", words::place(stratum)) } else { String::new() };
-    Some(format!("{who} so far{place}. After {hands} that is still a guess."))
-}
-
-/// How many hands it takes before anything is said of the cards.
-const FEWEST: usize = 10;
-/// In how many hands a card was held before it is named.
-const SEEN: usize = 2;
-
 impl Sheet<'_> {
     pub fn results(&self, room: Room) -> Node {
         let s = self.s;
@@ -248,14 +214,7 @@ impl Sheet<'_> {
         let write = self.act_unless("Write into the guide", OPENS, WRITE_UP, why.is_some(), why);
         let mut page = vec![self.row(12.0, vec![self.kit.section("So far"), write])];
         if calls.is_empty() {
-            let early = words::too_early(&r.settled, r.hands_to_settle());
-            // What the numbers say already, before how far they are to be trusted (IMPROVEMENTS 118).
-            if let Some(best) = best_so_far(r, &|card| self.numbered(card)) {
-                page.push(self.words(&best));
-                page.push(self.quiet(&early));
-            } else {
-                page.push(self.words(&early));
-            }
+            page.push(self.words(&words::too_early(&r.settled, r.hands_to_settle())));
         } else {
             let best = calls.iter().filter(|c| c.gains()).fold(None, |best: Option<&Call>, call| match best {
                 Some(best) if best.estimate.value >= call.estimate.value => Some(best),

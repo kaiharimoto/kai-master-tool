@@ -111,7 +111,7 @@ impl Files {
         if fs::symlink_metadata(&asked).is_err() {
             return Err(format!("No such file or folder: {rel}"));
         }
-        let place = fs::canonicalize(&asked).map_err(|_| format!("{rel} leads nowhere"))?;
+        let place = neue_profile::standing(&asked).map_err(|_| format!("{rel} leads nowhere"))?;
         let outside = || format!("{rel} leads outside the data folder");
         let own = place.strip_prefix(&self.real).ok().and_then(slashed).ok_or_else(outside)?;
         if let Some(why) = operator_files::refusal(&own) {

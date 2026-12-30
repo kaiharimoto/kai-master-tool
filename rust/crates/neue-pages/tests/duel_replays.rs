@@ -745,10 +745,11 @@ fn what_no_longer_fits_is_known_when_it_is_opened() {
 fn the_step_cut_is_the_one_just_played() {
     let mut t = desk();
     let entries = replay(&t).record.entries.clone();
-    for to in [4, 7, 9] {
+    // The clock stands: each kept is a file of its own under the next moment (B1269).
+    for (own, to) in [(MOMENT + 1, 4), (MOMENT + 2, 7), (MOMENT + 3, 9)] {
         t.duels(|d, _| d.close_replay());
         t.duels(|d, app| assert!(d.save_replay(app, "Again")));
-        t.duels(|d, _| assert!(d.open_replay(&format!("r{MOMENT}"), Some(to))));
+        t.duels(|d, _| assert!(d.open_replay(&format!("r{own}"), Some(to))));
         let from = replays::previous(&entries, to, ReplayUnit::Group);
         t.duels(|d, _| d.delete_step());
         let kept: Vec<_> = entries[..from].iter().chain(&entries[to..]).map(|e| e.action.clone()).collect();
@@ -854,6 +855,19 @@ fn a_replay_that_cannot_be_written_or_let_go_is_said() {
     t.duels(|d, _| d.delete_replay("odd"));
     assert!(t.note().starts_with("That replay could not be deleted: "), "{}", t.note());
     assert!(there.exists());
+}
+
+/// Where the folder will not say of any name whether it is free, one is looked for no longer than it takes to see that (B1422).
+#[cfg(unix)]
+#[test]
+fn a_replay_where_nothing_can_be_looked_at_is_refused_and_not_looked_for_without_end() {
+    let mut t = Table::desk();
+    std::fs::create_dir_all(folder(&t)).expect("a folder");
+    let elsewhere = tempfile::tempdir().expect("another folder");
+    std::os::unix::fs::symlink(elsewhere.path(), folder(&t).join("replays")).expect("linked");
+    assert!(!t.duels(|d, app| d.save_replay(app, "Kept?")));
+    assert!(t.note().starts_with("The replay could not be kept: "), "{}", t.note());
+    assert_eq!(std::fs::read_dir(elsewhere.path()).expect("listed").count(), 0);
 }
 
 /// The library's field: what is written there is kept under it, and the next begins empty.

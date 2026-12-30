@@ -469,8 +469,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "goal-count",
         file: COUNT,
-        from: "Member::Absent(name) if !absent.contains(&name) =>",
-        to: "Member::Absent(name) if absent.is_empty() =>",
+        from: "if !absent.iter().any(|a| a == t) {",
+        to: "if absent.is_empty() {",
         what: "only the first card the deck lost named",
     },
     Mutant {
@@ -616,8 +616,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "goal-count",
         file: COUNT,
-        from: "named(w.trim_matches('\"'), over)",
-        to: "named(&format!(\"\\\"{w}\\\"\"), over)",
+        from: ".trim_matches('\"')).filter(|w| !w.is_empty())",
+        to: ").filter(|w| !w.is_empty())",
         what: "quotes inside any() kept",
     },
     Mutant {
@@ -630,8 +630,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "goal-count",
         file: COUNT,
-        from: "targets.extend(of(find(&cards).into_iter().filter(|c| main.contains(c)).collect()));",
-        to: "targets = of(find(&cards).into_iter().filter(|c| main.contains(c)).collect());",
+        from: "targets.extend(found.into_iter().filter(|c| main.contains(c)));",
+        to: "targets = found.into_iter().filter(|c| main.contains(c)).collect();",
         what: "reach counts what searches a card, and not the card",
     },
     Mutant {

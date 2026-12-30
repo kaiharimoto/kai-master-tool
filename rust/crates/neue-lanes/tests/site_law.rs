@@ -27,11 +27,9 @@ const MAY: &[&str] = &[
     "neue-host/tests/waits.rs",
     "neue-core/src/site/mod.rs",
     "neue-core/src/site/git_blob.rs",
-    "neue-core/src/site/site_commit.rs",
     "neue-core/src/site/site_head.rs",
     "neue-core/src/site/site_publish.rs",
     "neue-core/tests/git_blob.rs",
-    "neue-core/tests/site_commit.rs",
     // A made-up site taken down, to see that a restart for memory waits for it.
     "neue-host/tests/waits.rs",
     "neue-lanes/src/lib.rs",

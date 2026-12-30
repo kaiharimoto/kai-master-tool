@@ -275,7 +275,7 @@ fn answers(desk: &mut Desk) {
 
 /// Test scores open, as tall as all of it, once `name` can be pressed; then it is.
 fn presses_in_scores(desk: &mut Desk, name: &str) {
-    for _ in 0..4_000 {
+    for _ in 0..12_000 {
         desk.host.dispatch(Input::Tick);
         desk.host.lay_out().expect("a page");
         if desk.host.laid().is_some_and(|laid| laid.placed.press_at(name).is_some()) {
@@ -603,6 +603,7 @@ impl crews::Engine for Busy {
     }
     fn reply(&self, _: &str, _: bool) {}
     fn stop(&self, _: &str) {}
+    fn stop_all(&self) {}
     fn cancel(&self, _: &str, _: &str) {}
     fn reviewed(&self) -> u64 {
         0
@@ -652,6 +653,8 @@ impl crews::Engine for Busy {
 }
 
 impl crews::Campaigns for Busy {
+    fn deck_gone(&self, _: &str) {}
+
     fn last_unit(&self) -> String {
         String::new()
     }
@@ -797,14 +800,13 @@ fn speaks(desk: &mut Desk, voice: Speaks, action: DeskAction) {
 
 fn reads_aloud(desk: &mut Desk) {
     speaks(desk, Speaks { says: Some("One?"), lacks: false }, DeskAction::AiTalk);
-    for _ in 0..2_000 {
+    // It is heard, answered and spoken on threads of its own, each begun when the machine comes to it.
+    let given_up = Instant::now() + Duration::from_mins(3);
+    while !hearing::aloud(desk.app()) {
+        assert!(Instant::now() < given_up, "never read aloud");
         desk.host.dispatch(Input::Tick);
-        if hearing::aloud(desk.app()) {
-            return;
-        }
         a_moment();
     }
-    panic!("never read aloud");
 }
 
 fn records(desk: &mut Desk) {

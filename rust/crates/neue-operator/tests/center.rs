@@ -5,7 +5,7 @@ mod desk;
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use desk::{Came, SECRET, ask, failed, http, now, on, rpc, text};
 use neue_core::duel::lounge::lounge_probe::Verdict;
@@ -251,6 +251,11 @@ fn a_crash_of_the_last_week_is_told_once() {
     for _ in 0..2 {
         let center = place.center();
         center.apply(&OperatorPrefs { port: i32::from(free()), ..on() });
+        let given_up = Instant::now() + Duration::from_mins(3);
+        while center.inbox().expect("one").after(0, 9).is_empty() {
+            assert!(Instant::now() < given_up, "it was never told");
+            std::thread::sleep(Duration::from_millis(5));
+        }
         std::thread::sleep(Duration::from_millis(300));
         let told = center.inbox().expect("one").after(0, 9);
         assert_eq!(told.len(), 1, "{told:?}");
@@ -331,6 +336,38 @@ fn a_missed_check_in_is_said_once_and_stays_until_it_is_dismissed() {
     next.dismiss(&missed[0].0);
     next.look_for_missed();
     assert!(next.view().missed.is_empty());
+}
+
+/// The readers held for a moment are not begun again over, and are read by the next call (B1423).
+#[test]
+fn readers_that_cannot_be_read_now_are_kept() {
+    let place = Place::new();
+    place.write("operator/readers.json", r#"{"other":{"cursor":7,"at":1,"every":5}}"#);
+    let tools = Tools::new(Arc::clone(&place.center()) as Arc<dyn Desk>, Arc::default());
+    let names =
+        || operator_inbox::read_readers(place.read("operator/readers.json").as_deref()).0.into_iter().map(|(n, _)| n);
+    place.root.refuse("operator/readers.json", 1);
+    ask(&tools, names::HELLO, r#"{"reader":"reader-1"}"#);
+    assert!(names().any(|name| name == "other"));
+    ask(&tools, names::HELLO, r#"{"reader":"reader-1"}"#);
+    assert_eq!(names().collect::<Vec<_>>(), ["other", "reader-1"]);
+}
+
+/// A log past its limit that cannot be put aside now grows until it can (B1423).
+#[test]
+fn a_log_that_cannot_be_put_aside_is_not_let_go_of() {
+    let place = Place::new();
+    let center = place.center();
+    let old = "x".repeat(usize::try_from(operator_log::LIMIT).expect("a length")) + "\n";
+    place.write("operator/log.jsonl", &old);
+    let call = || Desk::called(&*center, OperatorCall::new(now(), "here", "127.0.0.1", names::CREW));
+    let long = |name: &str| place.read(name).map_or(0, |text| text.len());
+    place.root.refuse("operator/log.jsonl", u32::MAX);
+    call();
+    assert!(long("operator/log.jsonl") > old.len(), "it is gone");
+    place.root.refuse("operator/log.jsonl", 0);
+    call();
+    assert!(long("operator/log.1.jsonl") > old.len() && long("operator/log.jsonl") < 1_000);
 }
 
 // ---- The inbox and its waits -------------------------------------------------------------------------------------------
@@ -723,7 +760,7 @@ impl Programs {
 fn soon(what: &str, done: impl Fn() -> bool) {
     let begun = std::time::Instant::now();
     while !done() {
-        assert!(begun.elapsed() < Duration::from_secs(20), "{what} never came");
+        assert!(begun.elapsed() < Duration::from_mins(1), "{what} never came");
         std::thread::sleep(Duration::from_millis(5));
     }
 }

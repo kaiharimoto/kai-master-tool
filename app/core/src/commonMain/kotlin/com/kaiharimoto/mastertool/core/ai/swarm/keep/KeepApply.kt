@@ -71,6 +71,16 @@ object KeepApply {
         return CrewReview.undoPlaybook(asWrite(now.deckId, undo), book)
     }
 
+    /**
+     * [undo] with each entry as [stored] holds it now where that is what the Keep set and a check run on it since; otherwise as
+     * the Keep set it, so that what another hand made of it is never taken for the Keep's own, and never taken back with it.
+     */
+    fun checkedSince(stored: Playbook?, undo: List<CrewWrite.EntryChange>): List<CrewWrite.EntryChange> = undo.map { c ->
+        val now = stored?.entry(c.id)
+        val want = c.after?.let(DraftCodec::play)
+        if (now != null && want != null && same(now, want)) c.copy(after = DraftCodec.encode(now)) else c
+    }
+
     /** [a] and [b] the same entry but for what a check sets on it: its proof, its confidence and its stamp. */
     fun same(a: Play, b: Play): Boolean = bare(a) == bare(b)
 

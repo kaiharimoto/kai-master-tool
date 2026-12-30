@@ -81,9 +81,9 @@ impl Frame {
     fn apply(&self, app: &mut App) {
         let crop = if self.chosen() { &self.crop[..] } else { &[] };
         let wrong = app.with(|present: &mut Presentations, _| {
-            let same = present.open().is_some_and(|open| Arc::ptr_eq(open, &self.p));
-            if !same || present.slide() != Some(&self.slide) {
-                return None;
+            // Another slide may have changed meanwhile: Ai writes while this is open. This one is made whole again, and may not (B1315).
+            if present.open().is_none_or(|open| open.id != self.p.id) || present.slide() != Some(&self.slide) {
+                return Some("The slide changed meanwhile, so the picture was left as it was. Frame it again.".into());
             }
             let reveal = self.reveal && self.chosen();
             let made = picture_detail::reframe(&self.slide, &self.id, crop, reveal, present.random());

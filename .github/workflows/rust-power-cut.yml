@@ -85,11 +85,12 @@ jobs:
           test -n "$said"
           echo "$said" >> "$GITHUB_STEP_SUMMARY"
 
-  # A first sync received, a later one and a restore, whose files are flushed some together (B1239, B1264 to B1267), in both apps.
+  # A first sync received, a later one, a restore, and a backup put back after the cut, whose files are flushed some together (B1239,
+  # B1264 to B1267, B1285, B1328), in both apps.
   batch:
     name: Cut inside a batch
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 150
     defaults:
       run:
         shell: bash
@@ -112,10 +113,10 @@ jobs:
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
 
-      - name: strace, which writes down every call
+      - name: strace, which writes down every call, and what the app is built with
         run: |
           sudo apt-get update -q
-          sudo apt-get install -y -q strace
+          sudo apt-get install -y -q strace libfreetype-dev libfontconfig1-dev libasound2-dev clang cmake
 
       # The runner has an Android SDK, and nothing here may use or accept it.
       - name: What is cut, built as the runner's own user
@@ -128,7 +129,7 @@ jobs:
         run: |
           code=0
           sudo -E env -u ANDROID_HOME -u ANDROID_SDK_ROOT -u ANDROID_NDK_HOME -u ANDROID_NDK_ROOT "PATH=$PATH" "HOME=$HOME" \
-            tools/rewrite/power-cut-batch.sh /dev/shm/batch --built "$PWD/../batch-built" --most 300 > batch.txt 2>&1 || code=$?
+            tools/rewrite/power-cut-batch.sh /dev/shm/batch --built "$PWD/../batch-built" --scenes first,again,restore,back --most 300 > batch.txt 2>&1 || code=$?
           cat batch.txt
           { echo "### Ended with $code"; echo '```'; cat batch.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           exit $code

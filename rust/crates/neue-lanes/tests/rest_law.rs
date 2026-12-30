@@ -80,7 +80,12 @@ const WAKES: &[(&str, &str)] = &[
 /// The files with a thread that waits by the clock, how many waits each holds, and why it draws nothing and ends.
 const SLEEPS: &[(&str, usize, &str)] = &[
     ("neue-ai/src/awake.rs", 1, "a second at a time while Ai's own sleep goes on, until its limit is over or it is"),
-    ("neue-ai/src/crews/carry_on.rs", 2, "once, before a crew's lead is asked to go on"),
+    (
+        "neue-ai/src/crews/carry_on.rs",
+        2,
+        "a moment before a swarm's root is cued, and again while it makes a summary or answers Claude; and a night's swarm \
+         waiting for its provider, until its time is up or it is stopped",
+    ),
     (
         "neue-ai/src/crews/clearing.rs",
         2,
@@ -100,6 +105,7 @@ const SLEEPS: &[(&str, usize, &str)] = &[
     ("neue-ai/src/crews/tray.rs", 1, "for the person's answer, no longer than its time, or until it is stopped"),
     ("neue-ai/src/programs/mod.rs", 3, "for what a command-line app says, until it ends or its time is up"),
     ("neue-ai/src/programs/tree.rs", 2, "once, for an app's last line after its end"),
+    ("neue-ai/src/swarm/campaigns.rs", 1, "for a deleted deck's campaign to end, a few seconds at most"),
     ("neue-ai/src/swarm/mod.rs", 1, "for its turn, until whoever has it is done or it is stopped itself"),
     ("neue-ai/src/talks.rs", 1, "for the conversations' files as the app closes, a few seconds at most"),
     ("neue-android/src/fetch.rs", 1, "between two requests, no faster than the site allows"),
@@ -246,8 +252,8 @@ const SLEEPS: &[(&str, usize, &str)] = &[
     ("neue-pages/src/sync/centre.rs", 1, "for a running sync's next question, eight thousandths of a second at most"),
     (
         "neue-pages/src/sync/stores.rs",
-        1,
-        "for another program to let go of the marks of the last sync, a few tries at most",
+        2,
+        "for another program to let go of a file or a folder the sync goes by, a few tries at most",
     ),
     ("neue-pages/src/tools/duel.rs", 1, "once a move of a line Ai plays out, so that it is watched"),
     ("neue-pages/src/tools/present.rs", 1, "for the pictures of a slide Ai looks at, twenty seconds at most"),
@@ -257,9 +263,9 @@ const SLEEPS: &[(&str, usize, &str)] = &[
     ("neue-prior/src/process.rs", 4, "for the trainer the person started, until it ends, is stopped or its time is up"),
     (
         "neue-profile/src/lib.rs",
-        2,
+        4,
         "for whoever holds a file to let it go as it is replaced: three times at most, and for what cost hours or money thirty, a \
-         second apart",
+         second apart; and for Windows to name the file that is there now, ten times at most, two thousandths of a second apart",
     ),
     ("neue-profile/src/lock.rs", 1, "for the app before this one to let its folder go, a few seconds at most"),
     ("neue-script/src/python.rs", 5, "for a Python the person allowed, until it ends, is stopped or its time is up"),
@@ -272,6 +278,11 @@ const SLEEPS: &[(&str, usize, &str)] = &[
         "neue-store/src/shelf.rs",
         3,
         "for the library's thread or whoever holds its file, no longer than whoever waits said",
+    ),
+    (
+        "neue-store/src/start.rs",
+        1,
+        "for whoever holds the app's own word of who was here last to let it go, five times at most, a twenty-fifth of a second apart",
     ),
     ("neue-takes/src/microphone.rs", 1, "silence at the clock's pace, while a take has no microphone"),
     ("neue-takes/src/phone.rs", 3, "for Java, and for its encoder, while a take or its video wants them"),
@@ -311,8 +322,8 @@ const ASKS: &[(&str, &str, usize, &str)] = &[
     (
         "send_event(",
         "neue-app/src/main.rs",
-        10,
-        "the pool, a picture, a dialog, a minute, a stop, a wake, a crash that repeats, the match's own, the Mac's menu, a second start",
+        9,
+        "the pool, a picture, a dialog, a minute, a stop, a wake, the match's own, the Mac's menu, a second start",
     ),
     ("send_event(", "neue-app/src/operator.rs", 1, "Claude at the desk asked the window something"),
     ("set_control_flow(", "neue-app/src/main.rs", 3, "until the earliest thing owed, or until something happens"),

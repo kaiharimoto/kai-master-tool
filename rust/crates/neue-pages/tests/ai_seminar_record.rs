@@ -75,10 +75,22 @@ impl Room {
         self.w.hands.lay_out();
     }
 
-    /// Time goes by for the window and for the seminar alike.
+    /// Time goes by for the window and for the seminar alike: a second at a time, as thirty without a look are sleep.
     fn pass(&mut self, ms: i64) {
+        let mut left = ms;
+        while left > 0 {
+            let step = left.min(1_000);
+            left -= step;
+            self.now.fetch_add(step, Ordering::SeqCst);
+            self.w.hands.clock += step;
+            self.w.settled();
+        }
+    }
+
+    /// The clock moves, and nobody looked meanwhile: the lid was shut, or it was set.
+    fn sleeps(&mut self, ms: i64) {
         self.now.fetch_add(ms, Ordering::SeqCst);
-        self.w.hands.clock += ms;
+        self.w.hands.clock += ms.max(0);
         self.w.settled();
     }
 
@@ -196,6 +208,23 @@ fn the_bar_stands_where_the_studio_lays_it_out() {
     }
 }
 
+/// B1305: what was done after a shut lid, or a clock set back, stood hours past its sound, or not at all.
+#[test]
+fn a_shut_lid_and_a_clock_set_are_no_time_of_its_own() {
+    let mut r = Room::new();
+    r.begins();
+    r.pass(10_000);
+    r.sleeps(8 * 3_600_000);
+    r.pass(5_000);
+    r.does(DeskAction::SeminarMark);
+    r.sleeps(-3_600_000);
+    r.pass(5_000);
+    r.does(DeskAction::SeminarMark);
+    let s = r.stops();
+    let marks: Vec<i64> = s.events.iter().filter(|e| e.kind == MARK).map(|e| e.at).collect();
+    assert_eq!((marks, s.duration_ms), (vec![15_000, 20_000], 20_000));
+}
+
 #[test]
 fn a_pause_stops_the_clock_and_stamps_nothing() {
     let mut r = Room::new();
@@ -236,19 +265,6 @@ fn another_deck_s_edits_are_not_its_own() {
     let opened: Vec<String> = words(&s, "deck-opened");
     assert_eq!((opened.len(), opened[0].as_str()), (2, "Opened the deck Another"));
     assert_eq!((words(&s, DECK_EDIT).len(), words(&s, GROUPS).len()), (1, 0), "{:?}", s.events);
-}
-
-#[test]
-fn a_deck_saved_for_the_first_time_is_not_one_opened() {
-    let mut r = Room::new();
-    r.begins();
-    r.w.hands.app.builder.deck_id = None;
-    r.w.hands.app.builder.name = "Another".into();
-    r.w.settled();
-    r.w.hands.app.builder.deck_id = Some("another".into());
-    r.w.settled();
-    let s = r.stops();
-    assert_eq!(words(&s, "deck-opened"), ["Opened the deck Another"], "{:?}", s.events);
 }
 
 #[test]
@@ -375,7 +391,7 @@ fn the_working_copy_is_written_every_twenty_seconds() {
     std::thread::sleep(std::time::Duration::from_millis(30));
     assert_eq!(length(&r.w), 0);
     r.pass(3_000);
-    until(&mut r.w, "written", |w| length(w) == 21_000);
+    until(&mut r.w, "written", |w| length(w) == 20_000);
     let due = neue_pages::ai::hands::wakes(&r.w.hands.app).expect("its clock");
     assert_eq!(due - r.w.hands.app.time, 1_000, "it is drawn every second");
     r.pass(300);

@@ -3,7 +3,7 @@
 after each of the system's calls, and the app started again on what each cut could leave (docs/rust/R8.md).
 
     power_cut_batch.py <folder> --home <a folder Kotlin wrote> --classpath <file> --rust <test program>
-                       [--apps rust,kotlin] [--scenes first,again,restore] [--most 400] [--mixed 4] [--seed 1] [--work 4]
+                       [--apps rust,kotlin] [--scenes first,again,restore,back] [--most 400] [--mixed 4] [--seed 1] [--work 4] [--steps A-B]
 
 Two made-up devices sync in one folder: a, which has much, and b, which is cut. What b did is taken down by strace, the disks are made by
 power_cut.py, and of them --most are taken by chance. On each, b starts as the app does, and it is asked:
@@ -14,6 +14,13 @@ power_cut.py, and of them --most are taken by chance. On each, b starts as the a
   TAKEN     a, which was never cut, has lost something by it once it syncs
   AGAIN     b meets a conflict, or keeps a copy, that it does not with no cut
   LEFT      a half-written file still lies in b's own folder after its sync, which is said and is no fault
+
+In the scene back the later sync is cut too, and before the next one the person puts a backup back, made while they still had what a has
+since deleted: a deck, a web, which keeps the time it had, a skill and a file of Ai's. An effect they copy back by hand, with its old time. It
+is asked then:
+
+  GONE      what was deleted here before the cut and put back by the person is not on both devices: it was deleted a second time
+  APART     the two devices do not hold the same
 
 They are counted apart by what a disk must do to leave them. One that keeps the order names were given in (ext4, NTFS and APFS, whose
 journals do) leaves kill, emptied, zeros, file and torn. One that does not (f2fs on a phone, btrfs, a memory card) leaves the rest too.
@@ -132,7 +139,17 @@ def files(n, word):
     """A few files of each kind that travels, of lengths from a line to some pages."""
     long = f"- [2027-12-29] Made up {word} {n}.\n" * (1 + n * 37 % 400)
     return {f"ai/decks/cut-{n}.md": long, f"ai/skills/cut-{n}/SKILL.md": f"---\nname: cut-{n}\ndescription: Made up {word}\n---\n{long}",
-            f"effects/{CARD + 100 + n}.js": f"// made up {word}\n{long.replace('- ', '// ')}"}
+            f"effects/{CARD + 100 + n}.js": f"// made up {word}\n{long.replace('- ', '// ')}",
+            f"deckversions/cut-{n}/made.json": json.dumps({"deckId": f"cut-{n}", "print": "made", "name": f"Made up {word}", "at": T0 - DAY, "main": [CARD + n % 20] * 40, "extra": [], "side": []}),
+            f"ai/sessions/cut-{n}.json": json.dumps({"id": f"cut-{n}", "title": f"Made up {word}", "createdAt": T0 - DAY, "updatedAt": T0 - DAY,
+                                                     "turns": [{"role": "USER", "parts": [{"type": "text", "text": long}]}]})}
+
+
+def backed_up(device, now):
+    """The name of a backup made now."""
+    before = set(os.listdir(f"{device.data}/backups"))
+    device.do(now, "backup")
+    return next(one for one in os.listdir(f"{device.data}/backups") if one not in before and one.endswith(".nmtbackup"))
 
 
 def scene(args, name, app, base, out):
@@ -168,6 +185,9 @@ def scene(args, name, app, base, out):
 
     a.start(now)
     changes(a, range(24), "one")
+    if name == "back":
+        web = json.loads(next(held for path, held in a.do(now, "holds").items() if path.startswith("webs/")))
+        a.do(now, "web", text=json.dumps({**web, "id": "cut-web", "name": "Made up one"}))
     a.sync(now)
     now += MINUTE
     b.start(now)
@@ -177,9 +197,14 @@ def scene(args, name, app, base, out):
     if name != "first":
         b.sync(now)
         now += MINUTE
-        if name == "again":
+        if name == "back":
+            more["name"] = backed_up(b, now)
+            now += MINUTE
+        if name in ("again", "back"):
             changes(a, range(8, 34), "two")
             a.do(now, "dropdeck", id="cut-1")
+            if name == "back":
+                a.do(now, "dropweb", id="cut-web")
             for path in files(1, ""):
                 os.remove(f"{a.data}/{path}")
             for of, way in (("book", ("chapters", "summary")), ("notes", ("marks", "note")), ("suggestions", ("items", "text"))):
@@ -192,10 +217,7 @@ def scene(args, name, app, base, out):
             a.do(now, "settings", text=json.dumps({**settings, "deckZoom": 0.75}))
             a.sync(now)
         else:
-            before = set(os.listdir(f"{b.data}/backups"))
-            b.do(now, "backup")
-            made = [one for one in os.listdir(f"{b.data}/backups") if one not in before and one.endswith(".nmtbackup")]
-            more["name"] = made[0]
+            more["name"] = backed_up(b, now)
             now += MINUTE
             changes(b, range(4, 20), "two")
             changes(b, range(40, 44), "new")
@@ -218,10 +240,14 @@ def scene(args, name, app, base, out):
     b.close(now)
     shutil.copytree(f"{base}/disk", f"{out}/was", symlinks=True)
     shutil.copytree(a.home, f"{out}/a", symlinks=True)
+    if name == "back":
+        path = f"effects/{CARD + 101}.js"
+        with open(f"{b.data}/{path}") as file:
+            by_hand = [path, file.read(), os.stat(f"{b.data}/{path}").st_mtime_ns]
     trace = f"{out}/trace"
     b.start(now, trace)
     step = "restore" if name == "restore" else "sync"
-    said = b.do(now, step, **more)
+    said = b.do(now, step, **(more if step == "restore" else {}))
     if said.get("problem"):
         raise Fault(f"the step itself: {said['problem']}")
     b.close(now)
@@ -234,7 +260,16 @@ def scene(args, name, app, base, out):
     b.start(now)
     plan = {"scene": name, "app": app, "now": now, "more": more, "was": was, "is": b.do(now, "holds"), "unread": unread, "said": said, "a_was": a_was}
     b.close(now)
+    if name == "back":
+        plan["by_hand"] = by_hand
     plan.update(after(a, b, plan))
+    if name == "back":
+        # With no cut at all it stays, or there is nothing to compare with.
+        gone = sorted(plan["was"].keys() - plan["is"].keys())
+        if not {"decks/cut-1.json", "webs/cut-web.json", "ai/decks/cut-1.md", "ai/skills/cut-1/SKILL.md", by_hand[0]} <= set(gone):
+            raise Fault(f"the step deleted only {gone}")
+        wrong = [path for path in gone if not plan["was"][path] == plan["b"].get(path) == plan["a"].get(path)]
+        print(f"{app}, back, with no cut: {'GONE ' + ', '.join(wrong) + ' again' if wrong else 'all that was put back stays'}")
     with open(f"{out}/uncut.json", "w") as file:
         json.dump(plan, file)
     return plan
@@ -243,6 +278,25 @@ def scene(args, name, app, base, out):
 def after(a, b, plan):
     """b syncs again (where it was restoring it restores again before the last), and then a."""
     now, out = plan["now"] + MINUTE, {}
+    if plan["scene"] == "back":
+        # The person puts the backup back, and closes the app: what it wrote has the time of this.
+        b.start(now)
+        b.do(now, "restore", **plan["more"])
+        b.close(now)
+        path, held, at = plan["by_hand"]
+        b.write(path, held, now)
+        os.utime(f"{b.data}/{path}", ns=(at, at))
+        now += MINUTE
+        for _ in range(2):
+            for device, which in ((b, "b"), (a, "a")):
+                device.start(now)
+                counts = device.sync(now)
+                if which == "b":
+                    out.setdefault("counts", counts)
+                out[which] = device.do(now, "holds")
+                device.close(now)
+            now += MINUTE
+        return out
     b.start(now)
     out["counts"] = b.sync(now)
     out["b"] = b.do(now, "holds")
@@ -335,6 +389,16 @@ def looked(args, base, out, plan, n, times):
     gone = [path for path in plan["a_was"] if path not in now["a"] and path in plan["a"]]
     if gone:
         return f"TAKEN {some(sorted(gone))} from a"
+    if plan["scene"] == "back":
+        gone = [path for path in plan["was"].keys() - plan["is"].keys() if path not in holds]
+        again = [path for path in gone if now["b"].get(path) != plan["was"][path] or now["a"].get(path) != plan["was"][path]]
+        if again:
+            return f"GONE {some(sorted(again))} again, though the person had put it back"
+        apart = set(differs(now["b"], now["a"])) - set(differs(plan["b"], plan["a"]))
+        if apart:
+            return f"APART {some(sorted(apart))}"
+        how = "deleted and put back" if gone else "not deleted yet"
+        return f"{how}, and well"
     last = ("b_again", "a_again") if plan["scene"] == "restore" else ("b", "a")
     for which in last:
         other = differs(now[which], plan[which])
@@ -353,11 +417,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("folder")
     for name in ("home", "classpath", "rust"):
-        parser.add_argument(f"--{name}", required=True)
+        parser.add_argument(f"--{name}", required=name != "classpath")  # That one is Kotlin's.
     parser.add_argument("--apps", default="rust,kotlin")
-    parser.add_argument("--scenes", default="first,again,restore")
+    parser.add_argument("--scenes", default="first,again,restore,back")
     for name, usual in (("most", 400), ("mixed", 4), ("seed", 1), ("work", os.cpu_count())):
         parser.add_argument(f"--{name}", type=int, default=usual)
+    parser.add_argument("--steps", help="only the cuts after these of the calls, 540-560")
     parser.add_argument("--worker", type=int)
     parser.add_argument("--out")
     args = parser.parse_args()
@@ -376,7 +441,7 @@ def main():
             scene(args, name, app, base, out)
             print(f"{app}, {name}: ", end="", flush=True)
             subprocess.run([sys.executable, f"{HERE}/power_cut.py", f"{out}/trace", f"{out}/was", f"{base}/disk", out, "--few", "2", "--after", "2",
-                            "--mixed", str(args.mixed), "--most", str(args.most), "--seed", str(args.seed)], check=True)
+                            "--mixed", str(args.mixed), "--most", str(args.most), "--seed", str(args.seed)] + (["--steps", args.steps] if args.steps else []), check=True)
             os.remove(f"{out}/trace")
             again = [sys.executable, os.path.abspath(__file__)] + sys.argv[1:] + ["--out", out, "--worker"]
             every = [subprocess.Popen(["unshare", "-m", "--propagation", "private"] + again + [str(n)]) for n in range(args.work)]

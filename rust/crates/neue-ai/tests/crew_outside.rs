@@ -174,6 +174,36 @@ fn what_is_told_meanwhile_waits_for_the_record() {
     assert_eq!((later.of("s", "t1"), later.unknown_of("s")), (vec![page], vec![Arrived]));
 }
 
+/// Everything forgotten while an agent is in the middle of a step, and a moment after a conversation was begun: neither puts a
+/// record of itself back, with the pages it read in it (B1361). The agent stays the reader it is.
+#[test]
+fn what_is_forgotten_puts_no_record_back() {
+    let room = Room::new();
+    let outside = room.crews.reviews().outside();
+    let page = |n: i32| format!("web: made-up page {n}");
+    outside.begun_here("s-was").expect("written");
+    outside.taint("s-was", "t1", &[page(1)]).expect("written");
+    outside.mark_here("s-new");
+    // Kept as conversations are: while its file is there it is not gone, whatever is being forgotten.
+    for id in ["s-was", "s-new"] {
+        room.put(&format!("../sessions/{id}.json"), "{}");
+    }
+    room.crews.reviews().forget(Vec::new());
+    outside.taint("s-was", "t1", &[page(2)]).expect("remembered");
+    outside.begun_here("s-new").expect("nothing to write");
+    let record = std::fs::read_to_string(room.path("s-was/outside.json")).expect("still there");
+    assert!(!record.contains(&page(2)) && !room.path("s-new").exists(), "nothing between the two steps: {record}");
+    room.crews.forget();
+    room.crews.settle();
+    assert!(!room.path("s-was").exists());
+    outside.taint("s-was", "t1", &[page(3)]).expect("remembered");
+    outside.begun_here("s-new").expect("nothing to write");
+    assert!(!room.path("s-was").exists() && !room.path("s-new").exists());
+    assert_eq!(outside.of("s-was", "t1"), [page(1), page(2), page(3)]);
+    outside.begun_here("s-after").expect("written");
+    assert!(room.path("s-after/outside.json").exists(), "one begun after it has its own");
+}
+
 /// A record that is damaged says nothing of who read what, and so everybody in it had read outside: cut off anywhere, or with
 /// a part in it that is no JSON, whichever task the part is under.
 #[test]

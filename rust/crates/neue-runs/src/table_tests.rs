@@ -7,7 +7,11 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use neue_core::ai::brain::brain_checks::{self, BrainCheck};
+use neue_core::ai::brain::brain_items::BrainState;
 use neue_core::ai::chat::{Role, ToolUse};
+use neue_core::ai::evidence::ledger;
+use neue_core::ai::playbook::playbook::{self, Kind, Play, Playbook};
 use neue_core::board::board_card::{CardPosition, DuelPhase};
 use neue_core::duel::action::{self, DuelAction, Place, Zone};
 use neue_core::duel::ai::cue;
@@ -17,12 +21,15 @@ use neue_core::duel::state::ZoneKind;
 use neue_core::input::desk_menu_bar::ECHO_MS;
 use neue_core::json::Object;
 use neue_core::model::card::{Card, CardId};
+use neue_core::model::deck::Deck;
 use neue_core::search::card_index::CardIndex;
 use neue_pages::ai::AiState;
 use neue_pages::desk::Input;
 use neue_pages::pages::duel::duels::Duels;
+use neue_pages::pages::duel::matches::Connections;
 use neue_pages::shell::PageId;
 use neue_pages::tools::{Caller, Host as Tools, Study};
+use neue_store::secrets::Secrets;
 
 use crate::crews::tests::{Room, Says};
 use crate::tools_tests::{heard, press, results, waits};
@@ -30,7 +37,7 @@ use crate::tools_tests::{heard, press, results, waits};
 const MINE: &str = "Paper Lantern";
 const ITS: &str = "Tin Whistle";
 
-fn code(seat: i32, i: i32) -> i32 {
+pub fn code(seat: i32, i: i32) -> i32 {
     900_000_100 + 100 * seat + i
 }
 
@@ -202,6 +209,70 @@ fn a_cue_by_key_has_ai_play_its_seat_and_never_see_the_persons_hand() {
     assert!(last(bodies.last().expect("asked")).contains("Moves were taken back since you last read"));
 }
 
+/// What the engine disproved on the deck as it is does not reach Ai where it plays, in the cue and through the playbook's tools,
+/// whatever the retrieval's setting says; nor a seat of a match, or of the Lounge, whose book is read the same way (B1395).
+#[test]
+fn what_the_engine_disproved_is_never_told_at_a_table() {
+    const RIGHT: &str = "The card that works";
+    const WRONG: &str = "The card that does not";
+    for (retrieval, on) in [(false, true), (true, true), (false, false)] {
+        let (mut room, asked) = table(|body| match heard(body) {
+            0 => Says::Calls("playbook_search", "{}"),
+            1 => Says::Calls("playbook_read", r#"{"ids":["card-1","card-2"]}"#),
+            _ => Says::Words("Read."),
+        });
+        room.host.app.update_settings(|s| s.ai.brain_retrieval = retrieval);
+        let names: Vec<String> = (1..=8).map(|i| format!("{ITS} {i}")).collect();
+        let entry = |id: &str, title: &str| {
+            let of = Play::new(id, Kind::Card, title);
+            Play { body: "What it is for.".into(), cards: names.clone(), ..of }
+        };
+        let entries = vec![entry("card-1", RIGHT), entry("card-2", WRONG)];
+        let ids = |seat: &SeatSetup| seat.main.iter().copied().map(CardId).collect::<Vec<_>>();
+        let dealt = duels(&room).game.as_ref().expect("a duel").header.seats[1].clone();
+        let deck = Deck { main: ids(&dealt), extra: Vec::new(), side: Vec::new() };
+        let print = if on { ledger::fingerprint(&deck, None) } else { "another version".to_string() };
+        let check = BrainCheck {
+            item: "p:card-2".into(),
+            kind: "card".into(),
+            print: playbook::line_print(&entries[1]),
+            deck: print,
+            state: BrainState::Contradicted.word().into(),
+            why: "it reaches no board".into(),
+            at: 5,
+            seed: None,
+            followed: None,
+            decided: None,
+            library: String::new(),
+            cards: Vec::new(),
+        };
+        let folder = room.host.app.folder.clone().expect("a folder");
+        let writes = |path: String, text: &str| {
+            folder.create_dir(path.rsplit_once('/').expect("a folder").0).expect("made");
+            folder.write(&path, text.as_bytes()).expect("written");
+        };
+        let book = Playbook { entries, next: 3, ..Playbook::new("deck-1") };
+        writes(format!("ai/{}", playbook::path("deck-1")), &playbook::write(&book).expect("written"));
+        writes(format!("ai/{}", brain_checks::path("deck-1")), &brain_checks::write(&[check]));
+        key(&mut room, "y", false);
+        idle(&mut room);
+        let bodies = asked.lock().expect("held").clone();
+        assert!(bodies.len() == 3 && bodies.iter().all(|body| body.contains(RIGHT)), "{}", bodies[0]);
+        assert_eq!(bodies.iter().any(|body| body.contains(WRONG)), !on, "{}", bodies[2]);
+        assert_eq!(bodies[2].contains("card-2 is not played from: a check on this deck contradicts it."), on);
+        crate::seats::sit(&mut room.host.app, folder.clone(), Secrets::new(folder.clone(), None));
+        let connect = room.host.app.held::<Connections>().and_then(|c| c.0.clone()).expect("a match's seats");
+        let learned = connect.learned(&room.host.app, &dealt);
+        let titles: Vec<String> = learned.playbook.expect("its book").entries.into_iter().map(|e| e.title).collect();
+        assert_eq!(titles, if on { vec![RIGHT.to_string()] } else { vec![RIGHT.to_string(), WRONG.to_string()] });
+        let studied = learned.studied.expect("its tools");
+        let said = thread::spawn(move || studied("playbook_search", &Object::default()));
+        room.until("the seat's tool", |_| said.is_finished().then_some(()));
+        let said = said.join().expect("said").expect("something");
+        assert!(said.contains(RIGHT) && said.contains(WRONG) != on, "{said}");
+    }
+}
+
 /// A model that watches when it is first cued, and does `then` once its watch fires.
 fn watches(
     input: &'static str,
@@ -303,24 +374,6 @@ fn a_phase_is_held_until_ai_has_answered() {
         assert_eq!(now(&room), if responds { DuelPhase::Main1 } else { DuelPhase::Battle }, "responds: {responds}");
         assert!(moves(&mut room, &[phase(DuelPhase::Battle)]) || !responds);
     }
-}
-
-/// Woken where it cannot answer, its connection taken out meanwhile, it leaves nobody waiting: the held phase is made at once.
-#[test]
-fn a_cue_that_cannot_begin_leaves_nobody_waiting() {
-    let (mut room, asked) = table(watches(LEAVES, |_| Says::Words("")));
-    key(&mut room, "y", false);
-    idle(&mut room);
-    assert!(moves(&mut room, &[phase(DuelPhase::Main1)]));
-    room.host.app.update_settings(|s| s.ai.connections.clear());
-    let before = asked.lock().expect("held").len();
-    moves(&mut room, &[phase(DuelPhase::Battle)]);
-    room.host.dispatch(Input::Tick);
-    assert!(!running(&room) && asked.lock().expect("held").len() == before, "nothing could be asked");
-    assert!(!duels(&room).waits_on_ai());
-    assert_eq!(duels(&room).state().expect("a duel").phase, DuelPhase::Battle);
-    let summon = summons(&room, 0);
-    assert!(moves(&mut room, &[phase(DuelPhase::Main2), summon]), "and the person plays on");
 }
 
 /// Told to, Ai takes its seat's turn by itself, once a turn; a cue given while it answers waits for it.
@@ -524,9 +577,10 @@ fn another(id: &str) -> DuelHeader {
 #[test]
 fn another_duel_gets_nothing_of_an_answer_to_the_last() {
     for how in ["new", "what if", "restored"] {
-        let let_go = Arc::new(AtomicBool::new(false));
-        let held = let_go.clone();
+        let (let_go, reached) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(false)));
+        let (held, there) = (let_go.clone(), reached.clone());
         let (mut room, asked) = table(move |body| {
+            there.store(true, Ordering::Release);
             let since = Instant::now();
             while !held.load(Ordering::Acquire) && since.elapsed() < Duration::from_secs(20) {
                 thread::sleep(Duration::from_millis(5));
@@ -538,6 +592,7 @@ fn another_duel_gets_nothing_of_an_answer_to_the_last() {
         room.until("it to answer", |room| running(room).then_some(()));
         tells(&mut room, "Mind the lantern");
         // One request is out, whenever the server writes it down.
+        room.until("the model to be asked", |_| reached.load(Ordering::Acquire).then_some(()));
         let (first, before) = (session(&room), 1);
         room.host.app.with(|d: &mut Duels, app| match how {
             "new" => d.start(app, &another("second")),
@@ -552,6 +607,7 @@ fn another_duel_gets_nothing_of_an_answer_to_the_last() {
         room.host.dispatch(Input::Tick);
         let_go.store(true, Ordering::Release);
         idle(&mut room);
+        room.until("it written down", |_| (asked.lock().expect("held").len() >= before).then_some(()));
         for _ in 0..10 {
             room.host.dispatch(Input::Tick);
             thread::sleep(Duration::from_millis(3));

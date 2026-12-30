@@ -14,7 +14,6 @@ import com.kaiharimoto.mastertool.core.ai.seminar.SeminarListening
 import com.kaiharimoto.mastertool.core.ai.seminar.SeminarPaths
 import com.kaiharimoto.mastertool.core.ai.seminar.SeminarRecorder
 import com.kaiharimoto.mastertool.core.ai.seminar.SeminarRecovery
-import com.kaiharimoto.mastertool.core.ai.seminar.SeminarVoice
 import com.kaiharimoto.mastertool.core.ai.seminar.Transcription
 import com.kaiharimoto.mastertool.core.ai.voice.VoiceModel
 import com.kaiharimoto.mastertool.core.async.Background
@@ -31,6 +30,7 @@ import com.kaiharimoto.neue.Note
 import com.kaiharimoto.neue.Page
 import com.kaiharimoto.neue.ai.AiFiles
 import com.kaiharimoto.neue.ai.voiceModel
+import com.kaiharimoto.neue.platform.AwakeClock
 import com.kaiharimoto.neue.platform.Capture
 import com.kaiharimoto.neue.platform.DiagnosticLog
 import com.kaiharimoto.neue.platform.LiveMic
@@ -87,10 +87,6 @@ class Seminars(private val h: NeueHolders) {
     var soundTrouble by mutableStateOf<String?>(null)
         private set
 
-    /** The microphone that has given no voice for a while, by name, until one comes ([SeminarVoice]); read by the bar. */
-    var noVoice by mutableStateOf<String?>(null)
-        private set
-
     /** The start dialog, open. */
     var asking by mutableStateOf(false)
 
@@ -128,12 +124,12 @@ class Seminars(private val h: NeueHolders) {
         // Never the id of one deleted this run, whose sound may still be let go of.
         while (files.file(SeminarPaths.path(deck, id)).exists() || synchronized(gone) { "$deck/$id" in silenced }) id = SeminarPaths.id(now, ++salt)
         val print = runCatching { Ledger.fingerprint(b.deck, b.index::byId) }.getOrDefault("")
-        val r = SeminarRecorder(id, deck, b.deckName, print, { System.currentTimeMillis() })
+        val awake = AwakeClock(System::currentTimeMillis)
+        val r = SeminarRecorder(id, deck, b.deckName, print, awake::read)
         r.start()
         recorder = r
         paused = false
         soundTrouble = null
-        noVoice = null
         // A working copy at once, so a crash in the first seconds leaves a seminar to recover, not a sound with no seminar.
         saveWorking(r.finish())
         // The microphone is the seminar's until it stops: whoever listened is stopped and told, and it is opened only once they
@@ -144,6 +140,13 @@ class Seminars(private val h: NeueHolders) {
         }
         hooks = scope.launch { listen(r) }
         scope.launch {
+            // not ambient: a look at the clock each second while a seminar records, so that a sleep is told from it; it draws nothing
+            while (recorder === r) {
+                awake.read()
+                delay(AwakeClock.LOOK_MS)
+            }
+        }
+        scope.launch {
             // not ambient: off the frame thread: the working copy saved each SAVE_MS while a seminar records
             while (recorder === r) {
                 delay(SAVE_MS)
@@ -153,10 +156,7 @@ class Seminars(private val h: NeueHolders) {
         DiagnosticLog.event("A seminar began ($id)")
     }
 
-    /**
-     * The microphone opened and writing [r]'s sound; said at once, in a note and on the bar, when it cannot be. Once it is, this
-     * returns only when the seminar stops: [watchVoice] listens until then.
-     */
+    /** The microphone opened and writing [r]'s sound; said at once, in a note and on the bar, when it cannot be. */
     private suspend fun openMic(r: SeminarRecorder, id: String) {
         val raw = SeminarAudio.rawOf(File(dataDir, SeminarPaths.audio(deck, id)))
         var m: LiveMic? = null
@@ -182,28 +182,6 @@ class Seminars(private val h: NeueHolders) {
             h.neue.note = Note("The seminar's sound could not be written: it is recording without your voice")
         } else {
             r.soundFrom = from
-            watchVoice(r, m, from)
-        }
-    }
-
-    /**
-     * Says so while [r] records and [m] gives no voice (IMPROVEMENTS 4, 21): on the bar until one comes, and once in a note when
-     * none has come since it opened, [from] on the seminar's clock: the wrong microphone, or a muted one. What is kept is the same.
-     */
-    private suspend fun watchVoice(r: SeminarRecorder, m: LiveMic, from: Long) = withContext(Dispatchers.Default) {
-        val voice = SeminarVoice()
-        // not ambient: off the frame thread: the microphone's level read while a seminar records; the bar is told only of a change
-        while (recorder === r) {
-            delay(SeminarVoice.EVERY_MS)
-            if (r.paused) continue
-            val was = voice.silent
-            val silent = voice.feed(m.level.value, r.elapsed - from)
-            if (silent == was) continue
-            withContext(Dispatchers.Main) {
-                if (recorder !== r) return@withContext
-                noVoice = if (silent) m.name else null
-                if (silent && !voice.heard) h.neue.note = Note("No voice heard yet: check that “${m.name}” is your microphone and is not muted")
-            }
         }
     }
 

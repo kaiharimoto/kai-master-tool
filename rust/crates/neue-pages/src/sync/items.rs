@@ -13,9 +13,11 @@ use std::rc::Rc;
 use neue_core::ai::chat::is_seat_text;
 use neue_core::backup::paths;
 use neue_core::json::{self, Element, Object};
+use neue_core::kotlinx::Map;
 use neue_core::sync::hash_order::HashOrdered;
 use neue_core::sync::sha256;
 use neue_core::sync::sync::{self, Ancestors, ConflictRule, LocalItem, SyncError, SyncLocal, SyncStore, Version};
+use neue_core::sync::taken::{self, Undone, Was};
 use neue_core::sync::{json_merge, sync_engine, synced_deck, synced_prefs};
 use neue_profile::DataRoot;
 use neue_profile::names::Names;
@@ -39,6 +41,8 @@ pub(super) trait Window {
         Ok(decks.iter().map(|_| None).collect())
     }
     fn copy(&self, deck: synced_deck::SyncedDeck, from: &str) -> Result<(), SyncError>;
+    /// Whether what stands open of `path` may be written over with this, and is on screen from now on ([`window::open_here`]).
+    fn open_here(&self, path: &str, text: &str) -> Result<bool, SyncError>;
     /// The library's mark (`memory.rs`).
     fn mark(&self) -> Result<String, SyncError>;
     /// The library marked anew: whether it is still the one marked `was`.
@@ -93,6 +97,17 @@ fn place(path: &str, windows: bool) -> Option<String> {
     (travels(folder, rel) && !rel.ends_with(".tmp")).then(|| format!("{folder}/{rel}"))
 }
 
+/// Whether there is anything at `path` on this device.
+pub(super) fn is_here(root: &DataRoot, library: &neue_store::Database, path: &str) -> bool {
+    if let Some(id) = synced_deck::id_of(path) {
+        return !matches!(neue_store::decks::by_id(library, id), Ok(None));
+    }
+    if let Some(id) = path.strip_prefix(WEBS).and_then(|name| name.strip_suffix(".json")) {
+        return neue_store::prefs::webs(library).map_or(true, |webs| webs.value.by_id(Some(id)).is_some());
+    }
+    place(path, cfg!(windows)).is_none_or(|at| !root.is_none(&at))
+}
+
 /// What came in this sync, by the word its screens go by (`changed`).
 pub(super) type Changed = BTreeSet<String>;
 
@@ -107,10 +122,18 @@ pub(super) struct Items<'a> {
     pub changed: RefCell<Changed>,
     /// How many things changed here stay here, a newer version of each waiting on the shelf to be read.
     pub waiting: Cell<usize>,
+    /// What waited on the shelf and was put aside, for its place was changed here meanwhile.
+    pub aside: RefCell<Vec<String>>,
     /// What went and came of the guides' artwork.
     pub art: Cell<Art>,
     /// The library's mark, where what comes may be written down as agreed before the sync ends.
     pub agrees: RefCell<Option<memory::Over>>,
+    /// The deletions that a sync that ended early wrote down, and may not have done.
+    pub undone: RefCell<Vec<Undone>>,
+    /// The times of this device's lists that earlier syncs put into the store and may not have ended after ([`memory::lists`]).
+    pub lists: RefCell<String>,
+    /// What was deleted from the shelf, where it waited unread: nothing is written down of it.
+    passed: RefCell<HashSet<String>>,
     /// The folders as the sync began with them.
     pub stores: RefCell<Option<Stores>>,
     names: Names,
@@ -139,13 +162,17 @@ impl<'a> Items<'a> {
         Ok(Self {
             window,
             root: root.clone(),
-            seen: RefCell::new(SeenTimes::read(root, Rc::clone(&clock))),
+            seen: RefCell::new(SeenTimes::read(root, Rc::clone(&clock))?),
             shelf: RefCell::new(Shelf::read(root)?),
             version: version.to_string(),
             changed: RefCell::default(),
             waiting: Cell::default(),
+            aside: RefCell::default(),
             art: Cell::default(),
             agrees: RefCell::default(),
+            undone: RefCell::default(),
+            lists: RefCell::default(),
+            passed: RefCell::default(),
             stores: RefCell::default(),
             names: window.names(),
             together: RefCell::new(Together::new(root)),
@@ -217,7 +244,8 @@ impl<'a> Items<'a> {
                 out.insert(path, item);
             }
         }
-        if self.stores.borrow().as_ref().is_some_and(|stores| !stores.stand(&self.root)) {
+        let stand = self.stores.borrow().as_ref().map_or(Ok(true), |stores| stores.stand(&self.root));
+        if !stand.map_err(SyncError::Said)? {
             return Err(SyncError::said("A folder on this device changed while it was read. Sync again."));
         }
         Ok(out)
@@ -307,6 +335,13 @@ impl<'a> Items<'a> {
                 }
                 (ConflictRule::Merge, Some(mine)) => {
                     sync_engine::joined(ConflictRule::Merge, None, mine, &bytes, true)?
+                }
+                // This device's stands, and the other is kept to be read.
+                (ConflictRule::Newer, Some(_)) => {
+                    if self.keep_aside(&path, &bytes, "another device")? {
+                        self.aside.borrow_mut().push(path.clone());
+                    }
+                    None
                 }
                 _ => None,
             };
@@ -436,6 +471,8 @@ impl<'a> Items<'a> {
             // One whose name differs only in capitals from a file here, on a disk that has one file for both, or is a folder's with
             // files in it, is kept aside: what is here is neither written over nor taken away.
             Some(at) if self.other(&at, bytes.is_some())? => Ok(Routed::unless(bytes)),
+            // What is changed here and not written yet waits on the shelf, and is looked at again by the next sync.
+            Some(at) if !self.may_take(path, &at, bytes, was)? => Ok(Routed::Unread),
             Some(at) => self.file(path, &at, bytes, was, window::MOVED).map(Routed::Put),
             None => Ok(Routed::unless(bytes)),
         }
@@ -472,6 +509,19 @@ impl<'a> Items<'a> {
         here
     }
 
+    /// Whether what came may take the place of the file `at`: what may stand open is asked for, but where its file is not the one the
+    /// sync found, which [`Self::file`] says.
+    fn may_take(&self, path: &str, at: &str, bytes: Option<&[u8]>, was: Option<&str>) -> Result<bool, SyncError> {
+        // A picture or a sound is nothing anybody writes in.
+        let text = bytes.and_then(|bytes| std::str::from_utf8(bytes).ok());
+        let Some(text) = text.filter(|_| window::stands_open(path)) else { return Ok(true) };
+        let now = self.root.read(at).ok().map(|now| sha256::hex(&now));
+        if now.as_deref() != was {
+            return Ok(true);
+        }
+        self.window.open_here(path, text)
+    }
+
     fn other(&self, at: &str, clear: bool) -> Result<bool, SyncError> {
         let no_place = self.root.no_place(at, clear);
         let other = no_place.and_then(|no_place| Ok(no_place || self.names.other(&self.root, at, clear)?));
@@ -503,7 +553,8 @@ impl<'a> Items<'a> {
         moved: &str,
     ) -> Result<Put, SyncError> {
         let unwritten = |why: neue_profile::Refusal| SyncError::Said(format!("A file could not be saved here: {why}"));
-        let there = self.root.size(at).is_ok();
+        // One that is there and cannot be looked at now is read, which says so.
+        let there = !self.root.is_none(at);
         let now = if there { Some(sha256::hex(&seen::read(&self.root, at)?)) } else { None };
         let gone_on = || {
             // One rewritten with the length and the time it had is read again by the next, or it would stop each.
@@ -522,7 +573,7 @@ impl<'a> Items<'a> {
             // Asked again once the new one is on the disk, which takes a moment: what is written here meanwhile stays.
             let same = || {
                 let now = self.root.read(at).ok().map(|now| sha256::hex(&now));
-                now.as_deref() == was && (now.is_some() || self.root.size(at).is_err())
+                now.as_deref() == was && (now.is_some() || self.root.is_none(at))
             };
             if !self.together.borrow_mut().write_if(at, bytes, same).map_err(unwritten)? {
                 return Err(gone_on());
@@ -732,12 +783,13 @@ impl SyncLocal for Items<'_> {
     }
 
     fn published(&self, at: i64) -> bool {
-        memory::published(&self.root, at)
+        memory::published(&self.lists.borrow(), at)
     }
 
     fn took(&self, path: &str, version: &Version) {
         // What this device made something else of is not here as it came, and only the shelf, written at the end, knows of it.
         let whole = !self.shelf.borrow().items().iter().any(|(on, _)| on == path);
+        let whole = whole && !(version.deleted && self.passed.borrow().contains(path));
         if whole && self.agrees.borrow().is_some() {
             self.told.borrow_mut().push((path.to_string(), version.clone()));
         }
@@ -761,13 +813,20 @@ impl SyncLocal for Items<'_> {
         self.together.borrow_mut().settle();
         let told = self.told.take();
         if let Some(over) = self.agrees.borrow().as_ref().filter(|_| !told.is_empty()) {
+            // Every test of a sync asks it: a power cut in between would have it said here, and gone.
+            debug_assert!(!self.together.borrow().owes(), "written down before its folder was waited for");
             memory::took(&self.root, over, told);
         }
     }
 
-    fn deletes(&self, path: &str, version: &Version) -> Result<(), SyncError> {
+    fn undone(&self, items: &Map<String, Version>, snapshot: &HashMap<String, LocalItem>) -> Map<String, Version> {
+        taken::stands(items, &self.undone.borrow(), snapshot)
+    }
+
+    fn deletes(&self, path: &str, version: &Version, was: Option<Was>) -> Result<(), SyncError> {
         // One that waits unread is on the shelf until the sync ends: said to be gone, it would go out again as made here.
         if self.unread(path) {
+            self.passed.borrow_mut().insert(path.to_string());
             return Ok(());
         }
         // The last line on a thing is what stands: one that came before it is written down first.
@@ -775,7 +834,7 @@ impl SyncLocal for Items<'_> {
         if came {
             self.settle();
         }
-        self.agrees.borrow().as_ref().map_or(Ok(()), |over| memory::deletes(&self.root, over, path, version))
+        self.agrees.borrow().as_ref().map_or(Ok(()), |over| memory::deletes(&self.root, over, (path, version), was))
     }
 
     fn keep_copy(&self, path: &str, bytes: &[u8], from: &str) -> Result<bool, SyncError> {

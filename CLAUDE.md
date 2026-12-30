@@ -996,7 +996,8 @@ Instrument Sans in two weights and three sizes. Master UI is history (`docs/mast
   range, the cut chance, Practise next, the roll's call, the rest of the room and the clock) — a new place that shows the
   event's odds reads it, never `TestStats.expected` alone. The field's lists last read are `<data>/field/` (device-only).
   **A Side Deck is read across the field** by `SideCoverage` (`Webs.coverage`), its legality by `SidingMath.legalAfter`
-  (the Lounge's rule) — a new place that judges plans uses both. **Cards like this** are `CardLikeness` (G.7: effect kinds,
+  (the Lounge's rule) — a new place that judges plans uses both, and **a plan Ai writes goes through `SidingJudge`** (1.3.9: refused
+  whole, with its reasons, never saved in part), a matchup's words through `MatchupWords`. **Cards like this** are `CardLikeness` (G.7: effect kinds,
   frame, stats, archetype, text; a group by its members' mean, never assigning), offering only what `Room` admits under
   the rules in force; the pool shows them most alike first (`CardFilter.ranked`). **A deck's versions** are
   `<data>/deckversions/<deck>/<print>.json` (G.8, `DeckVersions`, `h.versions`; synced, backed up, deleted with the deck;

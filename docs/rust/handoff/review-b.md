@@ -107,7 +107,15 @@
 - **B1080's last two roads** (reviewer A's and critic A's finds): a deck opened before or during Ai's exam is the page's once the exam is over
   and the page is on its setup, in both apps. The first is joined (`8432f05d4`, `761286b3d`); critic A reads the second.
 - **Passed on `hunt/ai`**: B478 and B479's mends, B480, and B481 with B482 as three pairs and `ee4dcc752`, run at `281b2c8c7`. B1159 is what is left.
-- **B1150** and B1180 mended in both apps on `review/b`, *Is it better?* with them; critic A reads them.
+- **B1150** and B1180 mended in both apps, *Is it better?* with them, the last of it `1c99e85ff`; critic A says yes, and they are joined.
+- **Passed on `rust-work/r72a-decks`**: `dd22f0db5` (B966), `4ed84d106`, `820b9b56c`, `ee495f466` (B1187), `3ff97b4fa` (B1065), run, with every
+  lane at `8a63f80ca`. B614's Rust half too; its Kotlin half left Search waiting after a replay, mended in `203e1d2fc`, on which reviewer A
+  gives the word. By reading only, and older: in zen a deck just under the window's height, with very wide gaps, can pass the window.
+- **`rust-work/r62-book`'s patches for the referee**: yes to the page and the wrong ports, played through on `15657aa4e` after `switched.sh`; the
+  rules are reviewer C's. 245 of 245 planted mistakes of the twelve lanes are caught. The page's base wants looking at again on the day.
+- **Passed on `hunt/platform`**: B576, `f2598bbf8` with `6fd94a43c` and `9ef8d729b`, and `0b1f45183`, run.
+- **Passed on `rust-work/r67c`**: one maths for every system, `5a1c9b0c7`, swept against Kotlin on 58,000 random inputs with no difference;
+  `acd332907` and `eba41b697` by reading. A series' chance in four decimals can read as on the other side of its bar, from a second attempt on.
 - **Passed on `rust-work/r76b`**: B752 (`5f54589c8b`), run.
 - **Passed on `rust-work/r712`**: `120b19c32`, `5fa95bfa1`, `066ca2bcf`, `d38b98afd`, run; the browser's page is CI's to compile.
 - **Passed on `rust-work/r67b-apps`**: B790 in Kotlin, `451ce9a38` with `7c50eb522`.
@@ -121,3 +129,45 @@
   `3d7115195`, `f605df4e4`, `05087b535`.
 - **Small, still open from R6.7a**: `ai/video` reads three answers with `json::parse`, which takes a key without quotes, where
   Kotlin refuses it (`gemini_video.rs` `read` and `names`, `you_tube.rs` `title_of`).
+
+**28 December, evening, for 1.3.8** (all read in both apps, run where it says so)
+
+- **Uneven tests** of 26 December: every test program but the pages' last ones. `b2435d49e` is for 1.3.7's tree alone, which is without B481's
+  mend: the line keeps the strict test (35 of 35 runs beside six busy loops).
+- **Passed, run**: Overnight and a campaign's unit that use their whole budget (`172829c41`, `e8b40e712`, `3b889f65f`, `415cc3f69`); r68a's
+  B1366 to B1369 (`07f269caf` to `7d1bf6e19`); B1380 (`9a08ab949`, `8b5af6c83`); the guard against going round and B1378 (`700a8b634`, `321c45c4a`,
+  `4605240dd`, `1beb4a66a`, `9fc74dfc5`) with its two mends (`f63a5d6fd`, `b4919f5f4`): parts marked *Enough* are not the rest of a campaign, and a
+  unit is refused by each connection once at most; the night change's Rust half (`5b6e01bf3`, `59123ac2d`, `6766c63a6`).
+- **Small, open**: with every part marked *Enough* the planner is still asked once a cycle. In Rust a sync asks nothing of a save still on its
+  way for a conversation that is not on screen (`came_elsewhere`); Kotlin asks (`saves.has`).
+- **Planted mistakes, all caught**: banlist-plan 19, duel-notation 6, duel-layout 15, goldfish-combos 20, remote-mail 24, crew-engine 59, swarm-keep 69,
+  swarm-campaign 53. swarm-rate let three past; r68a writes their cases. search-ladder 13, zen 20.
+- **The pages' 79 test files that wait** for a thread, a door or a process, at `af2d1b85d`, 5 to 60 runs each beside six busy loops: one
+  fell, `present_tools`, where a profile was made before the test could do anything meanwhile. The test's own fault: `cae67dcdef`
+  tries again up to five times (60 of 60 runs since), and still falls where the person is left no turn or has an edit taken back.
+
+**29 December, for 1.3.8: uneven tests of the other crates**
+
+- **neue-ai**, all 37 test programs, 10 runs alone and 10 beside six busy loops, at `1df114053f`: `swarm.rs` and `remote_attacked.rs` fell. Mine:
+  `7766892a01` (a part whose units all fail) and `60b21649ba` (a code seen over a shoulder), each seen failing with the real fault planted. The
+  other two of `swarm.rs` are B1404's and r68a's.
+- **neue-runs, -host, -operator, -net, -store, -takes, -sound, -script, -app and -lanes**, the same, at `55abca09b6` on Linux: 142 programs,
+  2,838 runs, none fell (the lanes' `parity` 8 times beside the loops, for its length). Not run: the 23 tests marked `ignore`, and what only
+  Windows, a Mac or Android builds.
+- **Read for the lead**: the first four pictures of `art_library.rs`, yes. The save of `present_out.rs`: every tick ends in `follow_rules`, so a
+  test's own `settled()` can hear what it means to wait for; the write is begun by `flush` and heard by `follow` alone (50 of 50 runs, where the form
+  before fell 1 in 35). No other page test moves the clock for as long as a thread takes and then keeps a redraw. `present_takes.rs`'s
+  count of frames, by reading: once a take records, its threads ask for no frame unless the disk has under 150 MB free. Nothing to mend.
+
+**29 December, evening: tests of the pages that hang on the real time, on chance or on made ids**
+
+- **How**: every test of `neue-pages` was run once with what it drew by chance written down, at `960a33878f` on Linux. The 237 that dealt, judged,
+  rolled, looked at the real clock for an answer or used Present ran 300 times each, and the 1,139 that made ids 60 times.
+- **Four faults of tests, mended**: a press lost as Present's check grows (`1bb130bc3b`), and the World's clock turning a minute between two
+  drawings (`be6fbb38c2` in `notch.rs`, `b3328b2a76` in `laid_once.rs`, where the Effects app over the World's desktop fell 1 of 60). In
+  `present_out.rs` a test also ended over a thread that was laying words out. A test that draws a World's page twice stops its clock.
+- **One fault of the app, B1411**, mended (`980d04c19d`, `f3385cc5d8`): it left by the ordinary exit, which took Skia's store of letters down under
+  a thread that was using it. It leaves by `ends::now` now. A test's program still leaves the old way: `exit -11` or `-6` with every test
+  `ok` is that, and waiting for the thread's work ends it.
+- **Known and older**: `lab`'s recording was stale at that commit; the line has it anew.
+- **Not run**: other hours and days than that day's, the tests marked `ignore`, Windows, a Mac and Android.

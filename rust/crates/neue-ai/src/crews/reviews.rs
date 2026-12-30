@@ -114,7 +114,7 @@ impl Reviews {
         self.held.lock().unwrap_or_else(PoisonError::into_inner).remove(&safe_id(of));
         let mark = mark(of);
         // A deleted conversation's stays for as long as one write of it waits ([`Reviews::gone`]), and goes with the last.
-        if self.outside.is_ended(of) || (self.files.size(&mark).is_some() && !self.outside.is_kept(of)) {
+        if self.outside.is_ended(of) || (!self.files.is_none(&mark) && !self.outside.is_kept(of)) {
             match core::left(Some(text)).map_err(|why| why.what)? {
                 None => self.files.remove_folder(&folder(of)),
                 Some(left) => {
@@ -132,6 +132,16 @@ impl Reviews {
     /// Whether `conversation` is kept nowhere any more, by the person's Delete here or on another device.
     fn deleted(&self, conversation: &str) -> bool {
         !self.outside.is_here(conversation) && !self.outside.is_kept(conversation)
+    }
+
+    /// `forget(crews)`: everything is forgotten, `crews` being those open in the app: every conversation there was is ended, so
+    /// that an agent still in the middle of a step, or one begun a moment ago, puts no record of itself back. What each had
+    /// read is remembered while the app runs, as [`Self::gone`]'s is. The caller empties the folder after.
+    pub fn forget(&self, crews: Vec<String>) {
+        let _turn = self.turn();
+        self.outside.all_end(crews.into_iter().chain(self.files.list(FOLDER)));
+        self.held.lock().unwrap_or_else(PoisonError::into_inner).clear();
+        self.revision.fetch_add(1, Ordering::AcqRel);
     }
 
     /// `gone(conversation)`, and what `AiFiles.deleteSession` does of its crew: it was deleted here, and all of its crew's goes

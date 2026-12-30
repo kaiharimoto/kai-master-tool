@@ -14,11 +14,13 @@ use neue_core::present::edit::edit_history::EditHistory;
 use neue_core::present::edit::editor_edits::{self, SlidePicks};
 use neue_core::present::edit::slide_zoom::{self, SlideZoom};
 use neue_core::present::edit::snap::Guide;
+use neue_core::present::present_codec;
 use neue_core::present::present_model::{Element, Presentation, Slide};
 use neue_core::present::slide_layouts::present_ids;
 use neue_core::present::stage::slide_camera;
 use neue_core::present::stage::webcam_layout::Box;
 use neue_core::present::themes;
+use neue_store::backup::Backup;
 use skia_safe::{Data, Image};
 
 use super::files::{Files, LARGEST, Read, media_name, valid_media};
@@ -415,14 +417,39 @@ impl Presentations {
         let Some(open) = &self.open else { return };
         let fresh = self.library.iter().find(|p| p.id == open.id && p.updated_at > open.updated_at).cloned();
         if let Some(fresh) = fresh.filter(|fresh| self.pending.iter().all(|p| p.of.id != fresh.id)) {
-            self.history.clear();
-            if self.slide_id.as_deref().is_none_or(|id| fresh.slide(id).is_none()) {
-                self.slide_id = fresh.slides.first().map(|slide| slide.id.clone());
-            }
-            self.selection.clear();
-            self.writing = None;
-            self.open = Some(fresh);
+            self.follows(fresh);
         }
+    }
+
+    /// `follows(fresh)`: in the editor, in place of what it was made of.
+    fn follows(&mut self, fresh: Arc<Presentation>) {
+        self.history.clear();
+        if self.slide_id.as_deref().is_none_or(|id| fresh.slide(id).is_none()) {
+            self.slide_id = fresh.slides.first().map(|slide| slide.id.clone());
+        }
+        self.selection.clear();
+        self.writing = None;
+        self.open = Some(fresh);
+    }
+
+    /// `cameElsewhere(id, text)`: the presentation `id` as another device saved it, about to be put in its file: in the editor from now
+    /// on where it is open there. A sync goes on for a while after, and an edit made meanwhile was written over it. False while an
+    /// edit made here is not written yet.
+    pub(crate) fn came_elsewhere(&mut self, id: &str, text: &str) -> bool {
+        if self.pending.iter().any(|pending| pending.of.id == id) {
+            return false;
+        }
+        let here = self.open.as_ref().is_some_and(|open| open.id == id);
+        let Some(fresh) = present_codec::decode(Some(text)).filter(|p| p.id == id).map(Arc::new) else { return !here };
+        // What was written here before is no longer the newest of it.
+        self.written.remove(id);
+        for p in self.library.iter_mut().filter(|p| p.id == id) {
+            *p = Arc::clone(&fresh);
+        }
+        if here {
+            self.follows(fresh);
+        }
+        true
     }
 
     /// `newId()`.
@@ -678,6 +705,57 @@ impl Presentations {
         }
     }
 
+    /// `putBack(p)`: a restore put `p` in its file, and that is what the presentation is from now on, whatever its time. An edit of the
+    /// person's that the disk had refused is let go of, or the next write would put it over what came back (B1337): it is the step
+    /// Undo goes back to where the presentation is open, and a copy beside it where it is not. What is said of that.
+    fn put_back(&mut self, back: Vec<Presentation>) -> String {
+        // All of them first: a copy that is saved writes whatever else still waits.
+        let mut all = Vec::new();
+        for p in back {
+            let at = self.pending.iter().position(|pending| pending.of.id == p.id);
+            all.push((p, at.map(|at| self.pending.remove(at).of)));
+        }
+        self.saved();
+        all.into_iter().map(|(p, refused)| self.put_one_back(p, refused)).collect()
+    }
+
+    /// Those of a backup's `entries` that a restore put back in their files, and that are open here or wait to be written.
+    fn came_back<'a>(&mut self, entries: impl Iterator<Item = (&'a str, &'a [u8])>) -> String {
+        self.turn += 1;
+        let here = |p: &Presentation| {
+            self.open.iter().chain(self.pending.iter().map(|pending| &pending.of)).any(|it| it.id == p.id)
+        };
+        let back = entries.filter_map(|(name, bytes)| self.files.is_back(name, bytes, self.turn));
+        let back: Vec<Presentation> = back.filter(here).collect();
+        self.put_back(back)
+    }
+
+    fn put_one_back(&mut self, p: Presentation, refused: Option<Arc<Presentation>>) -> String {
+        let (back, name) = (Arc::new(p), |p: &Presentation| format!("\u{201c}{}\u{201d}", p.name));
+        if let Some(it) = self.library.iter_mut().find(|it| it.id == back.id) {
+            *it = Arc::clone(&back);
+        }
+        if let Some(open) = self.open.clone().filter(|open| open.id == back.id) {
+            if open != back {
+                self.history.push(open, "Restore a backup", None);
+                self.history.seal();
+                self.open = Some(Arc::clone(&back));
+                if self.slide_id.as_deref().is_none_or(|id| back.slide(id).is_none()) {
+                    self.turn_to(back.slides.first().map(|slide| slide.id.as_str()));
+                }
+                self.selection.clear();
+                self.writing = None;
+            }
+            return refused.map_or_else(String::new, |mine| {
+                format!(". Your last change to {} had not been saved: Undo in Present brings it back", name(&mine))
+            });
+        }
+        refused.map_or_else(String::new, |mine| {
+            let copy = self.duplicate(&mine);
+            format!(". Your last change to {} had not been saved, and is kept as {}", name(&mine), name(&copy))
+        })
+    }
+
     /// Whether a change to a presentation is not in its file yet.
     pub fn unsaved(&self) -> bool {
         !self.pending.is_empty()
@@ -721,7 +799,7 @@ impl Presentations {
             while let Some(came) = work.next() {
                 match came {
                     Came::Found(done) => {
-                        // A write that went well changes nothing of what is seen.
+                        // A write that went well changes nothing of what is seen, but in the check ([`follow`]).
                         let problem = self.save_problem.is_some();
                         let quiet = matches!(done, Done::Wrote(_, Ok(())));
                         said.extend(self.did(done));
@@ -886,13 +964,17 @@ pub fn follow(app: &mut App) -> bool {
     if app.held::<Presentations>().is_none_or(|present| present.busy.is_empty()) {
         return false;
     }
-    let (said, changed) = app.with(|present: &mut Presentations, _| present.follow());
+    let ((said, changed), saved) = app.with(|present: &mut Presentations, _| {
+        let saving = present.saving();
+        (present.follow(), saving && !present.saving())
+    });
     let spoke = !said.is_empty();
     for words in said {
         app.note(words);
     }
     told_sync(app);
-    changed || spoke
+    // The check of its sources says "Saving here\u{2026}" until then, and no other place does.
+    changed || spoke || (saved && app.dialog_open())
 }
 
 /// `onSaved`: what was written or taken away is to travel.
@@ -931,6 +1013,15 @@ pub(crate) fn came(app: &mut App) {
     if app.held::<Presentations>().is_some_and(|present| present.loaded) {
         app.with(|present: &mut Presentations, _| present.load());
     }
+}
+
+/// The presentations a restore put back out of `backup` taken for what they are ([`Presentations::put_back`]), before anything that waits
+/// is written. What is said of it.
+pub(crate) fn restored(app: &mut App, backup: &Backup) -> String {
+    if app.held::<Presentations>().is_none() {
+        return String::new();
+    }
+    app.with(|present: &mut Presentations, _| present.came_back(backup.entries()))
 }
 
 /// The app ends: the last edit is in its file before this returns.
