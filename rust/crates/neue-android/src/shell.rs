@@ -13,8 +13,8 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use android_activity::input::{
-    Axis, ImeOptions, InputEvent, InputType, KeyAction, KeyEvent, MotionAction, MotionEvent, TextInputAction,
-    TextInputState, TextSpan, ToolType,
+    Axis, ImeOptions, InputEvent, InputType, KeyAction, KeyEvent, KeyMapChar, MotionAction, MotionEvent,
+    TextInputAction, TextInputState, TextSpan, ToolType,
 };
 use android_activity::ndk::configuration::{Keyboard, KeysHidden};
 use android_activity::{AndroidApp, InputStatus, MainEvent, PollEvent};
@@ -50,6 +50,7 @@ use crate::buttons::{self, Buttons};
 use crate::fetch::{self, Found};
 use crate::gl::{Gl, Target};
 use crate::handed::{self, Screen};
+use crate::keys::Waiting;
 use crate::log::{
     self, AI, BACK, COMPANION, CRASH, FRAME, IME, KEY, LAYOUT, LIFE, NET, SAVE, SCREEN, START, SURFACE, TOUCH, say,
     say_walk,
@@ -91,6 +92,17 @@ fn insets() -> (i32, i32, i32, i32) {
 /// Now, in epoch milliseconds.
 fn now() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |since| i64::try_from(since.as_millis()).unwrap_or(i64::MAX))
+}
+
+/// A key of a hardware keyboard as it was heard: its name in the shortcut table, whether it went down or came up, whether it is held,
+/// the modifiers with it, and what it types.
+#[derive(Clone, Copy)]
+struct Heard {
+    name: Option<&'static str>,
+    down: bool,
+    again: bool,
+    meta: u32,
+    types: Option<char>,
 }
 
 /// The field that has the keys: the page's search, the palette's or a dialog's over it, or one of the companion's.
@@ -170,7 +182,11 @@ struct Shell {
     /// The field that had the keys at the last look, which the soft keyboard was asked for, and the text and the caret, in
     /// bytes, the input method was last known to hold.
     typing: Option<Keys>,
-    held: (String, (usize, usize)),
+    held: text::Held,
+    /// What it was told of late, some of which may still come back.
+    told: text::Told,
+    /// An accent typed on a keyboard, which goes on the letter after it.
+    accent: Option<char>,
     /// What the screen was last asked for, and whether the sensors were.
     screen: Option<Screen>,
     /// Whether Back is the app's to take, as Java was last told.
@@ -296,6 +312,8 @@ pub fn run(app: &AndroidApp) {
         layouts: 0,
         typing: None,
         held: (String::new(), (0, 0)),
+        told: text::Told::default(),
+        accent: None,
         screen: None,
         takes_back: false,
         turns: Turns::default(),
@@ -990,36 +1008,61 @@ impl Shell {
     fn input(&mut self) {
         let app = self.app.clone();
         let Ok(mut events) = app.input_events_iter() else { return };
+        // The keys of the moment come first, then its fingers, then what the input method says.
+        let mut waiting = Waiting::default();
         loop {
-            let read = events.next(|event| match event {
-                InputEvent::MotionEvent(motion) => self.motion(motion),
-                InputEvent::KeyEvent(key) => self.key(key),
-                InputEvent::TextEvent(state) => self.text(state),
-                InputEvent::TextAction(TextInputAction::Go) if self.typing == Some(Keys::Palette) => {
-                    say(IME, "the keyboard's Go: the palette's row the keys are on");
-                    self.host.dispatch(Input::Key("enter", false, false, false));
-                    InputStatus::Handled
-                }
-                // A page's own field is ended as Enter ends it at a desk: the deck expected is added, and its share asked for.
-                InputEvent::TextAction(action) if matches!(self.typing, Some(Keys::Page { .. } | Keys::Secret)) => {
-                    say(IME, &format!("the keyboard's own key: {action:?}; the page's field is done"));
-                    let done = self.measure().map(|_| self.host.dispatch(Input::Key("enter", false, false, false)));
-                    // A field Enter does nothing in, as the one that finds a deck, lets go (`ImeAction.Search`).
-                    if !done.is_some_and(|outcome| outcome.handled) {
-                        self.let_go_of_keys();
+            let read = events.next(|event| {
+                match event {
+                    InputEvent::KeyEvent(key) => {
+                        let heard = self.heard(key);
+                        waiting.waits(key.event_time(), heard);
+                        return InputStatus::Handled;
                     }
-                    InputStatus::Handled
+                    InputEvent::MotionEvent(motion) => self.keys_before(&mut waiting, Some(motion.event_time())),
+                    _ => self.keys_before(&mut waiting, None),
                 }
-                InputEvent::TextAction(action) => {
-                    say(IME, &format!("the keyboard's own key: {action:?}; the field lets go"));
-                    self.let_go_of_keys();
-                    InputStatus::Handled
-                }
-                _ => InputStatus::Unhandled,
+                self.hears(event)
             });
             if !read {
                 break;
             }
+        }
+        self.keys_before(&mut waiting, None);
+    }
+
+    /// One event in its turn, but a key ([`Shell::key`]).
+    fn hears(&mut self, event: &InputEvent<'_>) -> InputStatus {
+        match event {
+            InputEvent::MotionEvent(motion) => self.motion(motion),
+            InputEvent::TextEvent(state) => self.text(state),
+            InputEvent::TextAction(TextInputAction::Go) if self.typing == Some(Keys::Palette) => {
+                say(IME, "the keyboard's Go: the palette's row the keys are on");
+                self.host.dispatch(Input::Key("enter", false, false, false));
+                InputStatus::Handled
+            }
+            // A page's own field is ended as Enter ends it at a desk: the deck expected is added, and its share asked for.
+            InputEvent::TextAction(action) if matches!(self.typing, Some(Keys::Page { .. } | Keys::Secret)) => {
+                say(IME, &format!("the keyboard's own key: {action:?}; the page's field is done"));
+                let done = self.measure().map(|_| self.host.dispatch(Input::Key("enter", false, false, false)));
+                // A field Enter does nothing in, as the one that finds a deck, lets go (`ImeAction.Search`).
+                if !done.is_some_and(|outcome| outcome.handled) {
+                    self.let_go_of_keys();
+                }
+                InputStatus::Handled
+            }
+            InputEvent::TextAction(action) => {
+                say(IME, &format!("the keyboard's own key: {action:?}; the field lets go"));
+                self.let_go_of_keys();
+                InputStatus::Handled
+            }
+            _ => InputStatus::Unhandled,
+        }
+    }
+
+    /// The keys of `waiting` that came before `time`, or all that are left, each done.
+    fn keys_before(&mut self, waiting: &mut Waiting<Heard>, time: Option<i64>) {
+        while let Some(key) = waiting.before(time) {
+            self.key(&key);
         }
     }
 
@@ -1132,28 +1175,83 @@ impl Shell {
         InputStatus::Handled
     }
 
-    /// A key of a hardware keyboard, through the desk's shortcut table. Back is none of them: Java tells of it (`backPressed`).
-    fn key(&mut self, key: &KeyEvent<'_>) -> InputStatus {
-        let code = u32::from(key.key_code()) as i32;
-        let Some(name) = keys::name(code) else { return InputStatus::Unhandled };
-        if key.action() == KeyAction::Up {
-            let outcome = self.host.dispatch(Input::LetGo(Some(name)));
-            return if outcome.handled { InputStatus::Handled } else { InputStatus::Unhandled };
-        }
-        if key.action() != KeyAction::Down {
-            return InputStatus::Unhandled;
+    /// A key of a hardware keyboard, as the desk's window hears one: first the desk's shortcut table and the keys a field has, and
+    /// what it types where it was none of those. Java hands them all over (`NeueActivity.createSurfaceView`), and each is heard in its
+    /// turn among the fingers: one that follows a tap at once finds the field the tap chose. Back is none of them: Java tells of it
+    /// (`backPressed`).
+    fn key(&mut self, key: &Heard) {
+        let Heard { name, down, again, meta, types } = *key;
+        if !down {
+            if let Some(name) = name {
+                self.host.dispatch(Input::LetGo(Some(name)));
+            }
+            return;
         }
         if self.measure().is_none() {
-            return InputStatus::Unhandled;
+            return;
         }
-        let (ctrl, shift, alt) = keys::modifiers(key.meta_state().0);
-        let input = match key.repeat_count() {
-            0 => Input::Key(name, ctrl, shift, alt),
-            _ => Input::Again(name, ctrl, shift, alt),
-        };
-        let outcome = self.host.dispatch(input);
-        say_walk(KEY, || format!("{name} ctrl {ctrl} shift {shift} alt {alt}: {outcome:?}"));
-        if outcome.handled { InputStatus::Handled } else { InputStatus::Unhandled }
+        let (ctrl, shift, alt) = keys::modifiers(meta);
+        let types = types.filter(|_| !ctrl);
+        if self.host.companion.as_ref().is_some_and(|open| open.field.is_some()) && !ctrl && name != Some("escape") {
+            self.companion_key(name, types);
+            return;
+        }
+        // Never what a key or a password is, which each of its letters would tell.
+        let hides = self.host.companion.is_none() && self.host.shell.hides(&mut self.host.app);
+        let written = keys::writes(meta) && types.is_some() && self.keys().is_some();
+        let outcome = name.filter(|_| !written).map(|name| {
+            let input = if again { Input::Again(name, ctrl, shift, alt) } else { Input::Key(name, ctrl, shift, alt) };
+            self.host.dispatch(input)
+        });
+        say_walk(KEY, || match name.filter(|_| !hides) {
+            Some(name) => format!("{name} ctrl {ctrl} shift {shift} alt {alt}: {outcome:?}"),
+            None if hides => "one of a key or a password".to_owned(),
+            None => "one with no name".to_owned(),
+        });
+        if outcome.is_none_or(|outcome| !outcome.handled)
+            && let Some(letter) = types
+            && self.keys().is_some()
+        {
+            self.host.dispatch(Input::Typed(letter.encode_utf8(&mut [0; 4])));
+        }
+    }
+
+    /// `key` as it is kept until its turn.
+    fn heard(&mut self, key: &KeyEvent<'_>) -> Heard {
+        let down = key.action() == KeyAction::Down;
+        Heard {
+            name: keys::name(u32::from(key.key_code()) as i32),
+            down,
+            again: key.repeat_count() > 0,
+            meta: key.meta_state().0,
+            types: if down { self.types(key) } else { None },
+        }
+    }
+
+    /// What `key` types on the keyboard it is on, with the accent before it; none for a key that types nothing.
+    fn types(&mut self, key: &KeyEvent<'_>) -> Option<char> {
+        let map = self.app.device_key_character_map(key.device_id()).ok()?;
+        match map.get(key.key_code(), key.meta_state()) {
+            Ok(KeyMapChar::Unicode(letter)) => {
+                let accent = self.accent.take();
+                let made = accent.and_then(|accent| map.get_dead_char(accent, letter).ok().flatten());
+                Some(made.unwrap_or(letter)).filter(|letter| !letter.is_control())
+            }
+            Ok(KeyMapChar::CombiningAccent(accent)) => {
+                self.accent = Some(accent);
+                None
+            }
+            _ => None,
+        }
+    }
+
+    /// The companion's field takes its words whole, as the input method says them.
+    fn companion_key(&mut self, name: Option<&str>, types: Option<char>) {
+        let Some((_, text, caret)) = self.keys() else { return };
+        let held = (text.to_string(), caret);
+        if let Some((text, (_, caret))) = text::after_key(&held, name, types) {
+            self.host.companion_typed(&text, caret, None);
+        }
     }
 
     /// Back: the companion's while it is open, for it covers the window, else the window's own chain
@@ -1181,7 +1279,12 @@ impl Shell {
         });
         let caret = text::byte(&state.text, state.selection.end);
         let from = text::byte(&state.text, state.selection.start);
-        self.held = (state.text.clone(), (from.min(caret), from.max(caret)));
+        let held = (state.text.clone(), (from.min(caret), from.max(caret)));
+        if self.told.is_late(&held, self.host.now()) {
+            say(IME, "what it was told before came back: nothing is written of it");
+            return InputStatus::Handled;
+        }
+        self.held = held;
         if self.host.companion.is_some() {
             if !self.host.companion_typed(&state.text, caret, composing) {
                 say(IME, "the field keeps what it held");
@@ -1248,6 +1351,7 @@ impl Shell {
                 compose_region: None,
             });
             self.held = (text, caret);
+            self.told.told(self.held.clone(), self.host.now());
         }
         if fresh {
             self.typing = Some(keys);

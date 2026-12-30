@@ -14,12 +14,12 @@ fn a_key_that_comes_up_and_a_screen_that_loses_the_keys_are_heard() {
         "MainEvent::LostFocus => { self.host.set_focused(false);",
         "MainEvent::GainedFocus => { self.host.set_focused(true);",
         "neue_pages::sound::sound_over(&mut host.app, system.clone(), Arc::new(SystemSpeaker));",
-        "if key.action() == KeyAction::Up { let outcome = self.host.dispatch(Input::LetGo(Some(name)));",
+        "if let Some(name) = name { self.host.dispatch(Input::LetGo(Some(name))); } return;",
     ] {
         assert_eq!(shell.matches(line).count(), 1, "{line}");
     }
     // Before anything that may turn the key away: a key is not down for ever because the page has no size.
-    let key = shell.split("fn key(&mut self, key: &KeyEvent<'_>) -> InputStatus {").nth(1).expect("it hears keys");
+    let key = shell.split("fn key(&mut self, key: &Heard) {").nth(1).expect("it hears keys");
     let (up, measured) = (key.find("Input::LetGo").expect("up"), key.find("self.measure()").expect("measured"));
     assert!(up < measured);
 }
@@ -345,6 +345,32 @@ fn an_update_that_came_out_of_sight_is_handed_over_as_the_person_comes_back() {
     ] {
         assert!(java.contains(line), "{line}");
     }
+}
+
+/// The text input beside the page takes no key until it is shown, and one that came before was lost (B1431). So a keyboard's keys go past
+/// it to the app, which has them in one row with the fingers and writes them itself; and no letter of a secret stands in the log.
+#[test]
+fn a_keyboards_letters_go_to_the_app_and_never_to_the_input_beside_it() {
+    let words = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let java = words(include_str!("../apk/src/main/java/rs/neue/preview/NeueActivity.java"));
+    assert!(java.contains(
+        "public void setOnKeyListener(View.OnKeyListener input) { super.setOnKeyListener((view, code, event) -> \
+         (event.getFlags() & KeyEvent.FLAG_SOFT_KEYBOARD) != 0 && input.onKey(view, code, event)); }"
+    ));
+    let shell = words(include_str!("../src/shell.rs"));
+    let key = shell.split_once("fn key(&mut self, key: &Heard) {").expect("it hears keys").1;
+    let key = key.split_once(" fn heard(").expect("each by its turn").0;
+    assert!(key.contains("self.host.dispatch(Input::Typed(letter.encode_utf8(&mut [0; 4])))"));
+    assert!(key.contains("match name.filter(|_| !hides)"), "a secret's letters are not said");
+    // Android's glue tells of a moment's keys before its fingers: each waits for those before it.
+    for line in [
+        "waiting.waits(key.event_time(), heard);",
+        "InputEvent::MotionEvent(motion) => self.keys_before(&mut waiting, Some(motion.event_time())),",
+        "_ => self.keys_before(&mut waiting, None), } self.hears(event)",
+    ] {
+        assert!(shell.contains(line), "{line}");
+    }
+    assert_eq!(shell.matches("self.key(").count(), 1, "by no other way");
 }
 
 /// Android 16 sends no key for Back: the activity asks for it beforehand, only while the app has something to close, and Rust is told
