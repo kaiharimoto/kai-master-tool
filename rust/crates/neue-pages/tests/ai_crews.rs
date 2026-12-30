@@ -382,6 +382,51 @@ fn a_question_taken_back_leaves_the_panel() {
     assert!(!w.says("Go on?") && yes.try_recv().is_err());
 }
 
+/// One question gone by itself, the next takes its place, and a hand on its way to *Do it* answers neither: what came is read
+/// first, a second and a half of it (B1387).
+#[test]
+fn a_question_that_takes_another_s_place_is_read_before_it_is_answered() {
+    let (mut w, _, acts) = desk(DESK);
+    let wishes = acts.at(|kept| kept.wishes.clone()).expect("the way");
+    let mut asks = |title: &str| {
+        let (to, said) = channel();
+        let gone: Arc<std::sync::atomic::AtomicBool> = Arc::default();
+        let (title, detail, action) = (title.into(), String::new(), "x".into());
+        wishes.make(Wish::Confirm { title, detail, action, to, gone: gone.clone() });
+        w.settled();
+        w.settled();
+        (gone, said)
+    };
+    let ((gone, _first), (_stays, second)) = (asks("Run it nightly?"), asks("Delete 3 decks?"));
+    assert!(w.says("Run it nightly?") && !w.says("Delete 3 decks?"), "{:?}", w.said());
+    gone.store(true, std::sync::atomic::Ordering::Release);
+    w.settled();
+    w.settled();
+    assert!(w.says("Delete 3 decks?"), "{:?}", w.said());
+    for name in ["ai:yes", "ai:no"] {
+        w.click(name);
+    }
+    assert!(second.try_recv().is_err() && w.says("Delete 3 decks?"), "a hand on its way answers nothing");
+    w.hands.wait(1_600);
+    w.click("ai:yes");
+    assert_eq!(second.try_recv(), Ok(true));
+
+    // One that comes as the one before it was answered was waited for, and takes its answer at once.
+    let mut asks = |title: &str| {
+        let (to, said) = channel();
+        let (title, detail, action) = (title.into(), String::new(), "x".into());
+        wishes.make(Wish::Confirm { title, detail, action, to, gone: Arc::default() });
+        w.settled();
+        w.settled();
+        said
+    };
+    let (first, second) = (asks("Run it nightly?"), asks("Delete 3 decks?"));
+    w.click("ai:yes");
+    w.settled();
+    w.click("ai:yes");
+    assert_eq!((first.try_recv(), second.try_recv()), (Ok(true), Ok(true)));
+}
+
 /// The start dialog over an engine: Start waits for what the routes come to, presses once, stays with its brief when nothing
 /// began, and goes when it did.
 #[test]

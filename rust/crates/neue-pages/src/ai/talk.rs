@@ -37,6 +37,8 @@ pub(super) const THOUGHT: &str = "ai:thought:";
 pub(super) const OPENS: &str = "ai:opens:";
 pub(super) const YES: &str = "ai:yes";
 pub(super) const NO: &str = "ai:no";
+/// Why a question takes no answer yet.
+const JUST_CAME: &str = "This question has just come up: read it first";
 /// What an answer to choose begins with, then its place.
 pub(super) const OPTION: &str = "ai:option:";
 pub(super) const OWN: &str = "ai:own";
@@ -590,13 +592,16 @@ impl Talk<'_> {
     /// `QuestionCard` and what is asked first; `numbered` where the digit keys choose the first answers.
     pub(super) fn asks(&self, ask: &Ask, numbered: bool) -> Node {
         let kit = self.kit();
+        // One that took another's place by itself is read before it is answered (B1387).
+        let settles = ask.settles.is_some();
         match &ask.what {
             Asked::Confirm { title, detail, .. } => {
-                let primary = ActionStyle { primary: true, ..ActionStyle::default() };
-                let actions = vec![
-                    self.action("Don't", NO.into(), ActionStyle::default()).outside(vec![kit.flush_start()]),
-                    self.action("Do it", YES.into(), primary),
-                ];
+                let action = |words: &str, name: &str, primary: bool| {
+                    let style = ActionStyle { primary, disabled: settles, ..ActionStyle::default() };
+                    kit.action(words, style).pressing(Press::new(name).unless(settles, Some(JUST_CAME)))
+                };
+                let actions =
+                    vec![action("Don't", NO, false).outside(vec![kit.flush_start()]), action("Do it", YES, true)];
                 let parts = vec![
                     kit.words(title, true, false),
                     kit.words(detail, false, false),
@@ -623,7 +628,7 @@ impl Talk<'_> {
                     let does = if *multiple { "Choose" } else { "Answer" };
                     let digit = (numbered && k < DIGITS).then(|| (k + 1).to_string());
                     let does = digit.as_ref().map_or_else(|| does.to_string(), |n| format!("{does} \u{b7} {n}"));
-                    let press = Press::new(format!("{OPTION}{k}")).caption(does);
+                    let press = Press::new(format!("{OPTION}{k}")).caption(does).unless(settles, Some(JUST_CAME));
                     kit.tag(option, chosen, digit.as_deref()).pressing(press)
                 });
                 let gap = kit.px(6.0);
@@ -634,8 +639,10 @@ impl Talk<'_> {
                 let typed = !kotlin::is_blank(ask.own.text());
                 if *multiple || typed {
                     let off = ask.picked.is_empty() && !typed;
+                    let why = if off { "Choose or type an answer" } else { JUST_CAME };
+                    let off = off || settles;
                     let style = ActionStyle { primary: true, disabled: off, ..ActionStyle::default() };
-                    let press = Press::new(ANSWER).unless(off, Some("Choose or type an answer"));
+                    let press = Press::new(ANSWER).unless(off, Some(why));
                     line.push(kit.action("Answer", style).pressing(press));
                 }
                 parts.push(Node::row(kit.px(8.0), Bias::CENTER, line));

@@ -107,7 +107,12 @@ pub(super) struct Ask {
     pub picked: Vec<String>,
     /// What is typed in answer.
     pub own: Field,
+    /// Until when, on the window's clock, it is only read, where it took another's place with nobody's press ([`SETTLES`]).
+    pub settles: Option<i64>,
 }
+
+/// How long what comes in another's place by itself takes no answer: a hand may be on its way to the one that stood there (B1387).
+pub(super) const SETTLES: i64 = 1_500;
 
 /// What the run has said and not yet put in the conversation.
 #[derive(Default)]
@@ -486,7 +491,14 @@ impl AiState {
             self.queue.push(&words, pictures, now());
         }
         self.served = served;
-        self.asks = asked.map(|what| Ask { id: 0, what, of_tool: false, picked: Vec::new(), own: Field::default() });
+        self.asks = asked.map(|what| Ask {
+            id: 0,
+            what,
+            of_tool: false,
+            picked: Vec::new(),
+            own: Field::default(),
+            settles: None,
+        });
         self.problem = problem;
         self.notice = notice;
     }
@@ -1181,7 +1193,8 @@ impl AiState {
                 }
             }
             Told::Asks { id, what } => {
-                self.asks = Some(Ask { id, what, of_tool: false, picked: Vec::new(), own: Field::default() });
+                self.asks =
+                    Some(Ask { id, what, of_tool: false, picked: Vec::new(), own: Field::default(), settles: None });
             }
             Told::Over { problem, .. } => {
                 let ran = self.answering.take();
@@ -1344,7 +1357,7 @@ impl AiState {
     pub(super) fn answered(&mut self, answer: &Answer) -> Option<u64> {
         // A yes is no answer to a question, nor words to a card: the one pressed may have gone as another came.
         let fits = |ask: &Ask| joined::is_question(&ask.what) == matches!(answer, Answer::Said(_));
-        let ask = self.asks.take_if(|ask| fits(ask))?;
+        let ask = self.asks.take_if(|ask| fits(ask) && ask.settles.is_none())?;
         if self.writing == Some(Writing::Own) {
             self.writing = None;
         }
