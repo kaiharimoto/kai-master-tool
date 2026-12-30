@@ -23,16 +23,22 @@ use neue_core::ai::crew::crew_review::{CrewWrite, KEPT, UNDONE};
 use neue_core::ai::crew::run_profile::{self, CLOCK, FREE_HAND, RunBudget, RunProfile};
 use neue_core::ai::evidence::ledger::{self, Status};
 use neue_core::ai::held;
+use neue_core::ai::playbook::playbook;
 use neue_core::ai::providers::providers::{Os, Provider};
 use neue_core::ai::swarm::campaign::RouteStep;
 use neue_core::ai::swarm::keep::keep_journal::JournalOutcome;
 use neue_core::ai::swarm::swarm_paths;
 use neue_core::ai::wire::unreachable::NoList;
 use neue_core::ai::{operator_words, tool_tiers};
+use neue_core::duel::effects::fx_codec::FxCodec;
+use neue_core::duel::effects::fx_ref;
+use neue_core::duel::search::ladder::bench;
 use neue_core::json::{self, Element, Object};
 
 use crate::quick::quick;
 use neue_core::kotlinx;
+use neue_core::model::card::CardId;
+use neue_core::model::deck::{Deck, DeckEntry};
 use neue_core::search::card_index::CardIndex;
 use neue_core::stored::generated::AiConnection;
 use neue_host::{Host, builder};
@@ -45,10 +51,12 @@ use neue_pages::ai::setup::{Ran, Ways, secret_name};
 use neue_pages::ai::{AiState, hands};
 use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Input};
+use neue_pages::library;
 use neue_pages::study::halt::Halt;
 use neue_pages::tools::Until;
 use neue_pages::tools::crews::Waits;
 use neue_profile::{DataRoot, Scratch};
+use neue_store::decks::{self, StoredDeck};
 use neue_store::secrets::Secrets;
 
 use super::Runs;
@@ -1184,4 +1192,91 @@ fn a_sleep_stopped_before_its_thread_began_asks_nothing() {
         assert_eq!((done.is_err(), asked == 0), (stopped, stopped), "{done:?}, asked {asked}");
         assert_eq!(room.root.files("ai/brain/d1").is_ok_and(|f| !f.is_empty()), !stopped);
     }
+}
+
+/// The ladder's first deck open and kept, with the effects of its cards written, for lines to be run on.
+fn on_the_bench(room: &mut Room) {
+    let folder = std::path::PathBuf::from(room.root.describe()).join("effects");
+    std::fs::create_dir_all(&folder).expect("a folder");
+    for script in &fx_ref::all_scripts() {
+        std::fs::write(folder.join(format!("{}.json", script.card)), FxCodec::encode(script)).expect("written");
+    }
+    let bench = &bench::decks()[0];
+    let ids = |codes: &[i32]| codes.iter().map(|c| CardId(*c)).collect::<Vec<_>>();
+    let deck = Deck { main: ids(&bench.main), extra: ids(&bench.extra), side: Vec::new() };
+    let app = &mut room.host.app;
+    app.builder.renew_pool(CardIndex::build(fx_ref::cards()));
+    let (id, name) = ("example-scouts".to_string(), "Example Scouts".to_string());
+    let entry = DeckEntry { id: id.clone(), name, deck, created_at: 1, updated_at: 1, notes: String::new() };
+    decks::put(app.library.as_deref().expect("a library"), &StoredDeck { entry, extended: None }).expect("kept");
+    assert!(library::load(app, &id));
+}
+
+/// The person writes in the playbook while an agent's line is run on the engine (B1446): the agent's write in the review is its check alone,
+/// and undone it leaves every entry of theirs.
+#[test]
+fn what_the_person_writes_during_a_check_is_not_the_agents() {
+    const BOOK: &str = "ai/playbooks/example-scouts.json";
+    const LINE: &str = r#"{"deckId":"example-scouts","entries":[{"id":"line-1","kind":"LINE","title":"The scout alone",
+        "needs":["Example Scout","Example Snare"],"steps":[{"card":"Example Scout","action":"Normal Summon"},{"card":"Example Snare","action":"Set"}],
+        "endBoard":"Example Scout on the field; set Example Snare","sources":[{"ref":"a made-up study"}]}]}"#;
+    let calls = Arc::new(AtomicBool::new(false));
+    let called = calls.clone();
+    let (mut room, _) = Room::new(move |body| {
+        let heard = body.matches("\"role\":\"tool\"").count();
+        match (body.contains("## Your role: worker"), heard) {
+            (true, 0) => {
+                called.store(true, Ordering::SeqCst);
+                Says::Calls("playbook_check", r#"{"ids":["line-1"]}"#)
+            }
+            (false, 0) => Says::Calls(
+                "agent_spawn",
+                r#"{"role":"worker","brief":"Check the line","claims":["write playbook:example-scouts"]}"#,
+            ),
+            (false, 1) => Says::Calls("agent_wait", r#"{"seconds":60}"#),
+            _ => Says::Words("Checked."),
+        }
+    });
+    on_the_bench(&mut room);
+    room.root.create_dir("ai/playbooks").expect("made");
+    room.root.write(BOOK, LINE.as_bytes()).expect("written");
+    let read = |room: &Room| {
+        let text = String::from_utf8(room.root.read(BOOK).expect("there")).expect("text");
+        playbook::read(Some(&text), "example-scouts").expect("it reads")
+    };
+    room.says("Check the scout's line.");
+    // An entry of theirs at every wake of the window from the call on, so some of them while the engine runs.
+    let mut theirs = Vec::new();
+    room.until("the check", |room| {
+        let mut book = read(room);
+        if book.entry("line-1").expect("the line").checked() {
+            return Some(());
+        }
+        if calls.load(Ordering::SeqCst) {
+            let id = format!("principle-{}", theirs.len() + 1);
+            let kept = format!(
+                r#"{{"deckId":"d","entries":[{{"id":"{id}","kind":"PRINCIPLE","title":"Theirs","body":"Wait for them."}}]}}"#
+            );
+            book.entries.extend(playbook::read(Some(&kept), "example-scouts").expect("it reads").entries);
+            room.root.write(BOOK, playbook::write(&book).expect("written").as_bytes()).expect("written");
+            theirs.push(id);
+        }
+        None
+    });
+    let talk = room.answered();
+    room.runs.crews().settle();
+    assert!(!theirs.is_empty());
+    let all = room.runs.crews().reviews().of(&talk.id);
+    let [one] = all.as_slice() else { panic!("{all:?}") };
+    let changed: Vec<&str> = one.entries.iter().map(|e| e.id.as_str()).collect();
+    assert_eq!((one.tool.as_str(), changed), ("playbook_check", vec!["line-1"]), "what the person wrote is no agent's");
+    let runs = room.runs.clone();
+    let (of, n) = (talk.id.clone(), one.n);
+    let undone = begun(move || Engine::undo(&*runs, &of, n));
+    room.until("undone", |_| undone.is_finished().then_some(()));
+    undone.join().expect("ended").expect("undone");
+    let book = read(&room);
+    let left: Vec<&str> = book.entries.iter().map(|p| p.id.as_str()).filter(|id| *id != "line-1").collect();
+    assert_eq!(left, theirs);
+    assert!(!book.entry("line-1").expect("the line").checked());
 }
