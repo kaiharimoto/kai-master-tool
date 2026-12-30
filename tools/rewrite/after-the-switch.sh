@@ -135,6 +135,8 @@ edit(f"{crates}/neue-android/tests/walks.rs",
      ('    let (six, made_up) = (at("tools/rewrite/day_six.py"), at("tools/android"));\n', ""),
      ('        ("six", vec!["python3", "-B", &six, "out", "--kotlin", "a.apk", "--rust", "b.apk", "--home", &made_up]),\n', ""),
      ('        ("tools/rewrite/day_six.py", "phone.front()\\n        phone.wait(25)"),\n', ""))
+# It presses and reads by day_six.py, which stands beside it then.
+edit("tools/release/update-on-android.py", ('sys.path.insert(0, f"{ROOT}/tools/rewrite")\n', ""))
 # What is said of a deck that could not be read was Kotlin's sentence: it stays one.
 edit(wiring,
      ('    let kotlin = include_str!("../../../../app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/platform/HandedFile.kt");\n    let words =\n', "    let words =\n"),
