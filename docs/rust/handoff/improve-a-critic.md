@@ -743,4 +743,8 @@ not kept alive by putting it aside, and only what is found after Claude's measur
 133's last mends (`48d7380df2`, `a8fea9e0f6`): **yes**. Its kept answers (`d182d4e739`): not yet. `memory_and_the_guide` fails at every run, since a version's file is
 named by a hash of its moment.
 
-Expected: nothing.
+**132, round 2 (30 Dec, `38eacf1c09`): not yet.** The longest card name and the stored proof are mended. Open, and with the builder:
+a run is still said to prove the free words of an action and an end board; `playbook_write` writes what is left of a call without
+checking it again; `set_front` and `set_outline` ask no rule; a person's complaint that repeats the mistake stops their rule. One round is left.
+
+Expected: 132's third round, 133's kept answers rewritten, 129's build, the scripted night.
