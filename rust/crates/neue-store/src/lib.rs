@@ -270,10 +270,14 @@ pub fn set_aside(root: &DataRoot, stamp: &str) -> Result<String, Refusal> {
     };
     // A folder that says nothing of any name has room for none.
     root.file_path(&named(1))?;
-    let mut n = 1;
-    while there(&named(n)) || JOURNALS.iter().any(|journal| there(&format!("{}{journal}", named(n)))) {
-        n += 1;
-    }
+    let free = |n: &u32| {
+        let name = named(*n);
+        !there(&name) && !JOURNALS.iter().any(|journal| there(&format!("{name}{journal}")))
+    };
+    // Of so many names one is free, but where the folder will not say so of any.
+    let Some(n) = (1..1_000).find(free) else {
+        return Err(Refusal::Io { path: named(1), error: "no name beside it is free".to_string() });
+    };
     let to = named(n);
     let mut moved: Vec<(String, String)> = Vec::new();
     for end in JOURNALS.into_iter().chain([""]) {
