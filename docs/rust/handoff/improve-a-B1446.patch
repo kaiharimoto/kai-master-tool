@@ -1,0 +1,239 @@
+From 332f36753ec0ca4576fda9f55fa6d06fe50769e9 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 30 Dec 2026 23:34:18 +0000
+Subject: [PATCH] Take a review's picture as a tool writes, so that what the
+ person wrote during a check is not the agent's (B1446)
+
+A line's check runs the engine off the window for seconds. The picture was
+taken before it, so an entry written meanwhile stood in the agent's write, and
+its Undo took it out.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Sk61mU96LpUd3SBkd3R9Ck
+---
+ rust/crates/neue-pages/src/tools/learn.rs  |  6 +-
+ rust/crates/neue-pages/src/tools/mod.rs    |  7 ++
+ rust/crates/neue-pages/src/tools/policy.rs | 15 +++-
+ rust/crates/neue-runs/src/crews_tests.rs   | 95 ++++++++++++++++++++++
+ 4 files changed, 116 insertions(+), 7 deletions(-)
+
+diff --git a/rust/crates/neue-pages/src/tools/learn.rs b/rust/crates/neue-pages/src/tools/learn.rs
+index 1a8cfb29b1..72218efb6c 100644
+--- a/rust/crates/neue-pages/src/tools/learn.rs
++++ b/rust/crates/neue-pages/src/tools/learn.rs
+@@ -752,7 +752,7 @@ fn check(app: &mut App, deck: &str, ids: &[String], unit: Unit<'_>) -> Reply {
+     away(app, "lines checked", run, move |app, ran| proved(app, &deck, &print, &ran, unit.as_ref()).into())
+ }
+ 
+-/// `does` on a thread of its own, which stops as the call is let go of; then what it found, on the window's.
++/// `does` on a thread of its own, which stops as the call is let go of; then what it found is written, on the window's.
+ pub(super) fn away<T: Send + 'static>(
+     app: &App,
+     name: &'static str,
+@@ -764,11 +764,11 @@ pub(super) fn away<T: Send + 'static>(
+         Err(why) => return Reply::Threw(why),
+     };
+     let mut then = Some(then);
+-    Reply::Waits(Box::new(move |app| {
++    Reply::Waits(Box::new(move |_| {
+         Poll::Ready(match work.next() {
+             None => return Poll::Pending,
+             Some(Came::Found(found)) => match then.take() {
+-                Some(then) => then(app, found),
++                Some(then) => Reply::Writes(Box::new(move |app| then(app, found))),
+                 None => Reply::Threw("it was answered already".into()),
+             },
+             Some(Came::Died(why)) => Reply::Threw(why),
+diff --git a/rust/crates/neue-pages/src/tools/mod.rs b/rust/crates/neue-pages/src/tools/mod.rs
+index 7dc23fccfc..2fba966762 100644
+--- a/rust/crates/neue-pages/src/tools/mod.rs
++++ b/rust/crates/neue-pages/src/tools/mod.rs
+@@ -134,6 +134,9 @@ pub enum Reply {
+     Asks(Asked, Then),
+     /// It is not done yet: asked again each time the window is woken.
+     Waits(Waits<Reply>),
++    /// What took its time is over, and this writes what it found. The review takes its picture of what stands now, not as the call began:
++    /// what the person or a sync wrote meanwhile is not the call's.
++    Writes(Box<dyn FnOnce(&mut App) -> Reply>),
+     /// Effects offered by an agent of a crew, whose profile says what comes of it.
+     Offers(Box<effects::Offering>),
+ }
+@@ -980,6 +983,10 @@ impl Host {
+                         }
+                     }
+                 }
++                Step::Replied(Reply::Writes(writes)) => match self.pictured(app, &mut judged) {
++                    Ok(()) => guarded(app, |app| Step::Replied(writes(app))),
++                    Err(why) => Step::Replied(Reply::Threw(why)),
++                },
+                 Step::Over(answer) => {
+                     let Answer { content, summary, is_error, pictures, .. } = self.finish(app, &judged, answer);
+                     let mut result = ToolResult::new(&judged.call.id, &judged.call.name, &content);
+diff --git a/rust/crates/neue-pages/src/tools/policy.rs b/rust/crates/neue-pages/src/tools/policy.rs
+index 7b3b6f6e7a..28aa97478c 100644
+--- a/rust/crates/neue-pages/src/tools/policy.rs
++++ b/rust/crates/neue-pages/src/tools/policy.rs
+@@ -207,11 +207,10 @@ impl Host {
+                 if let Some(why) = self.after_outside(app, j) {
+                     return no(why);
+                 }
++                if let Err(why) = self.pictured(app, j) {
++                    return Next::Step(Step::Replied(super::Reply::Threw(why)));
++                }
+                 if let Some(needs) = &j.needs {
+-                    j.before = match self.crews.snapshot(app, &spec.name, needs) {
+-                        Ok(before) => before,
+-                        Err(why) => return Next::Step(Step::Replied(super::Reply::Threw(why))),
+-                    };
+                     let deck = match &needs[..] {
+                         [only] if name == "reader_guide" => only.strip_prefix("deck:"),
+                         _ => None,
+@@ -227,6 +226,14 @@ impl Host {
+         }
+     }
+ 
++    /// What a reviewed call may change, as it stands now.
++    pub(super) fn pictured(&self, app: &App, j: &mut Judged) -> Result<(), String> {
++        if let Some(needs) = &j.needs {
++            j.before = self.crews.snapshot(app, &j.call.name, needs)?;
++        }
++        Ok(())
++    }
++
+     fn start(&mut self, app: &mut App, j: &mut Judged, spec: &ToolSpec) -> Next {
+         let name = spec.name.as_str();
+         // A run of the lab reads the app by its handlers as they are: the lab offered it what it may ask.
+diff --git a/rust/crates/neue-runs/src/crews_tests.rs b/rust/crates/neue-runs/src/crews_tests.rs
+index 1268e87b17..2640a69a90 100644
+--- a/rust/crates/neue-runs/src/crews_tests.rs
++++ b/rust/crates/neue-runs/src/crews_tests.rs
+@@ -23,16 +23,22 @@ use neue_core::ai::crew::crew_review::{CrewWrite, KEPT, UNDONE};
+ use neue_core::ai::crew::run_profile::{self, CLOCK, FREE_HAND, RunBudget, RunProfile};
+ use neue_core::ai::evidence::ledger::{self, Status};
+ use neue_core::ai::held;
++use neue_core::ai::playbook::playbook;
+ use neue_core::ai::providers::providers::{Os, Provider};
+ use neue_core::ai::swarm::campaign::RouteStep;
+ use neue_core::ai::swarm::keep::keep_journal::JournalOutcome;
+ use neue_core::ai::swarm::swarm_paths;
+ use neue_core::ai::wire::unreachable::NoList;
+ use neue_core::ai::{operator_words, tool_tiers};
++use neue_core::duel::effects::fx_codec::FxCodec;
++use neue_core::duel::effects::fx_ref;
++use neue_core::duel::search::ladder::bench;
+ use neue_core::json::{self, Element, Object};
+ 
+ use crate::quick::quick;
+ use neue_core::kotlinx;
++use neue_core::model::card::CardId;
++use neue_core::model::deck::{Deck, DeckEntry};
+ use neue_core::search::card_index::CardIndex;
+ use neue_core::stored::generated::AiConnection;
+ use neue_host::{Host, builder};
+@@ -45,10 +51,12 @@ use neue_pages::ai::setup::{Ran, Ways, secret_name};
+ use neue_pages::ai::{AiState, hands};
+ use neue_pages::builder::Form;
+ use neue_pages::desk::{Button, Input};
++use neue_pages::library;
+ use neue_pages::study::halt::Halt;
+ use neue_pages::tools::Until;
+ use neue_pages::tools::crews::Waits;
+ use neue_profile::{DataRoot, Scratch};
++use neue_store::decks::{self, StoredDeck};
+ use neue_store::secrets::Secrets;
+ 
+ use super::Runs;
+@@ -1185,3 +1193,90 @@ fn a_sleep_stopped_before_its_thread_began_asks_nothing() {
+         assert_eq!(room.root.files("ai/brain/d1").is_ok_and(|f| !f.is_empty()), !stopped);
+     }
+ }
++
++/// The ladder's first deck open and kept, with the effects of its cards written, for lines to be run on.
++fn on_the_bench(room: &mut Room) {
++    let folder = std::path::PathBuf::from(room.root.describe()).join("effects");
++    std::fs::create_dir_all(&folder).expect("a folder");
++    for script in &fx_ref::all_scripts() {
++        std::fs::write(folder.join(format!("{}.json", script.card)), FxCodec::encode(script)).expect("written");
++    }
++    let bench = &bench::decks()[0];
++    let ids = |codes: &[i32]| codes.iter().map(|c| CardId(*c)).collect::<Vec<_>>();
++    let deck = Deck { main: ids(&bench.main), extra: ids(&bench.extra), side: Vec::new() };
++    let app = &mut room.host.app;
++    app.builder.renew_pool(CardIndex::build(fx_ref::cards()));
++    let (id, name) = ("example-scouts".to_string(), "Example Scouts".to_string());
++    let entry = DeckEntry { id: id.clone(), name, deck, created_at: 1, updated_at: 1, notes: String::new() };
++    decks::put(app.library.as_deref().expect("a library"), &StoredDeck { entry, extended: None }).expect("kept");
++    assert!(library::load(app, &id));
++}
++
++/// The person writes in the playbook while an agent's line is run on the engine (B1446): the agent's write in the review is its check alone,
++/// and undone it leaves every entry of theirs.
++#[test]
++fn what_the_person_writes_during_a_check_is_not_the_agents() {
++    const BOOK: &str = "ai/playbooks/example-scouts.json";
++    const LINE: &str = r#"{"deckId":"example-scouts","entries":[{"id":"line-1","kind":"LINE","title":"The scout alone",
++        "needs":["Example Scout","Example Snare"],"steps":[{"card":"Example Scout","action":"Normal Summon"},{"card":"Example Snare","action":"Set"}],
++        "endBoard":"Example Scout on the field; set Example Snare","sources":[{"ref":"a made-up study"}]}]}"#;
++    let calls = Arc::new(AtomicBool::new(false));
++    let called = calls.clone();
++    let (mut room, _) = Room::new(move |body| {
++        let heard = body.matches("\"role\":\"tool\"").count();
++        match (body.contains("## Your role: worker"), heard) {
++            (true, 0) => {
++                called.store(true, Ordering::SeqCst);
++                Says::Calls("playbook_check", r#"{"ids":["line-1"]}"#)
++            }
++            (false, 0) => Says::Calls(
++                "agent_spawn",
++                r#"{"role":"worker","brief":"Check the line","claims":["write playbook:example-scouts"]}"#,
++            ),
++            (false, 1) => Says::Calls("agent_wait", r#"{"seconds":60}"#),
++            _ => Says::Words("Checked."),
++        }
++    });
++    on_the_bench(&mut room);
++    room.root.create_dir("ai/playbooks").expect("made");
++    room.root.write(BOOK, LINE.as_bytes()).expect("written");
++    let read = |room: &Room| {
++        let text = String::from_utf8(room.root.read(BOOK).expect("there")).expect("text");
++        playbook::read(Some(&text), "example-scouts").expect("it reads")
++    };
++    room.says("Check the scout's line.");
++    // An entry of theirs at every wake of the window from the call on, so some of them while the engine runs.
++    let mut theirs = Vec::new();
++    room.until("the check", |room| {
++        let mut book = read(room);
++        if book.entry("line-1").expect("the line").checked() {
++            return Some(());
++        }
++        if calls.load(Ordering::SeqCst) {
++            let id = format!("principle-{}", theirs.len() + 1);
++            let kept = format!(
++                r#"{{"deckId":"d","entries":[{{"id":"{id}","kind":"PRINCIPLE","title":"Theirs","body":"Wait for them."}}]}}"#
++            );
++            book.entries.extend(playbook::read(Some(&kept), "example-scouts").expect("it reads").entries);
++            room.root.write(BOOK, playbook::write(&book).expect("written").as_bytes()).expect("written");
++            theirs.push(id);
++        }
++        None
++    });
++    let talk = room.answered();
++    room.runs.crews().settle();
++    assert!(!theirs.is_empty());
++    let all = room.runs.crews().reviews().of(&talk.id);
++    let [one] = all.as_slice() else { panic!("{all:?}") };
++    let changed: Vec<&str> = one.entries.iter().map(|e| e.id.as_str()).collect();
++    assert_eq!((one.tool.as_str(), changed), ("playbook_check", vec!["line-1"]), "what the person wrote is no agent's");
++    let runs = room.runs.clone();
++    let (of, n) = (talk.id.clone(), one.n);
++    let undone = begun(move || Engine::undo(&*runs, &of, n));
++    room.until("undone", |_| undone.is_finished().then_some(()));
++    undone.join().expect("ended").expect("undone");
++    let book = read(&room);
++    let left: Vec<&str> = book.entries.iter().map(|p| p.id.as_str()).filter(|id| *id != "line-1").collect();
++    assert_eq!(left, theirs);
++    assert!(!book.entry("line-1").expect("the line").checked());
++}
+-- 
+2.43.0
+
