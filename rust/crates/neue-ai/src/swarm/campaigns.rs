@@ -31,6 +31,7 @@ use super::scheduler::CHECK;
 use super::study::Cut;
 use super::unit::Unit;
 use super::{HAND, Moment, Swarms, held};
+use crate::crews::running::kind;
 use crate::remote::kept;
 
 /// `TICK_MS`.
@@ -157,9 +158,21 @@ impl Swarms {
             let how = if entry.kind == kinds::PAUSED { "paused" } else { "stopped" };
             let why = if kotlin::is_blank(&entry.why) { "by the person" } else { &entry.why };
             self.0.app.event(&format!("heavy-swarm campaign {id} {how}: {why}"));
+            self.tells_claude(id, &format!("Campaign {id} {how}: {}", why.strip_prefix("paused: ").unwrap_or(why)));
         }
         self.0.home.changed();
         Ok(entry)
+    }
+
+    /// What the person is quietly told of a campaign, Claude at the desk is told too.
+    pub(super) fn tells(&self, campaign: &str, words: &str) {
+        self.0.home.tells(words);
+        self.tells_claude(campaign, words);
+    }
+
+    /// A campaign's word for Claude at the desk, by code: nobody there is told anything while the operator is off.
+    fn tells_claude(&self, campaign: &str, words: &str) {
+        self.0.app.tell(kind::CAMPAIGN, words, &[format!("campaign:{campaign}")]);
     }
 
     /// `save(c)`.

@@ -66,7 +66,7 @@ impl Swarms {
         } else {
             self.0.home.note(&format!("campaign {}: {waiting} drafts to review", c.id));
             let name = &c.name;
-            self.0.home.tells(&format!("{name}. {words}. It goes on meanwhile."));
+            self.tells(&c.id, &format!("{name}. {words}. It goes on meanwhile."));
         }
         Ok(())
     }
@@ -369,7 +369,7 @@ impl Swarms {
         let cycle = self.view(&c.id).cycle;
         self.append(&c.id, CampaignEntry { why, cycle, ..self.entry(kinds::BOARD) })?;
         if stands {
-            self.0.home.tells(&failover::stands_note(&c.name, &by));
+            self.tells(&c.id, &failover::stands_note(&c.name, &by));
         }
         Ok(())
     }

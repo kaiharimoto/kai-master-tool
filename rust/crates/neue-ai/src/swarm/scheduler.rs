@@ -335,7 +335,7 @@ impl Swarms {
         }
         let (mut resting, every) = self.resting(c, parts)?;
         if !begun.is_empty() {
-            self.0.home.tells(&rests::note(&c.name, &begun, every));
+            self.tells(&c.id, &rests::note(&c.name, &begun, every));
         }
         let again = if every { rests::again(&resting, &self.log_known(&c.id)?, self.now()) } else { Vec::new() };
         resting.retain(|p| !again.contains(p));

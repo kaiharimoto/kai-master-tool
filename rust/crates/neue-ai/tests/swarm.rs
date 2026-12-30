@@ -2462,6 +2462,50 @@ fn a_part_that_goes_round_in_circles_rests_and_is_taken_up_by_a_keep() {
     bed.swarms.stop(&c.id).expect("written");
 }
 
+/// Claude at the desk hears of what a campaign came to, by the campaign's own name for it (improvement 130): it was paused, and by
+/// what; it rests; it ended.
+#[test]
+fn claude_is_told_that_a_campaign_paused_rests_and_ended() {
+    let told = |bed: &Bed, c: &Campaign| -> Vec<String> {
+        let all = held(&bed.room.desk.told).clone().into_iter().filter(|(kind, ..)| kind == "campaign");
+        all.map(|(_, words, about)| {
+            assert_eq!(about, [format!("campaign:{}", c.id)]);
+            words
+        })
+        .collect()
+    };
+    let bed = studies("deck-heard", |n, _| principle(&format!("principle-{}", 40 + n)));
+    *held(&bed.desk.web) = Vec::new();
+    let c = bed.swarms.start(("deck-heard", "", "Lanterns"), None, None).expect("started");
+    comes("it rests", || !told(&bed, &c).is_empty());
+    assert_eq!(told(&bed, &c), *held(&bed.desk.told), "the person's own quiet note, and nothing else");
+    bed.swarms.pause(&c.id).expect("written");
+    bed.swarms.stop(&c.id).expect("written");
+    let id = &c.id;
+    assert_eq!(
+        told(&bed, &c)[1..],
+        [format!("Campaign {id} paused: by the person"), format!("Campaign {id} stopped: by the person")]
+    );
+
+    // One that nobody can do any more: once with why, and not a second time as the person's note.
+    let bed = self::bed();
+    bed.brains.book("deck-out", Vec::new());
+    bed.room.mind(|_, request, _| {
+        if request.tools.iter().any(|t| t.name == plan_admit::TOOL) {
+            return vec![answers("Nothing.")];
+        }
+        let message = "HTTP 404: model not found".to_string();
+        vec![BackendEvent::Failed { message, auth: false, retryable: false }]
+    });
+    let c = bed.swarms.start(("deck-out", "", "Out"), None, None).expect("started");
+    until("the person is told", || !held(&bed.desk.told).is_empty());
+    let heard = told(&bed, &c);
+    assert!(
+        heard.iter().all(|w| w.starts_with(&format!("Campaign {} paused: ", c.id)) && w.contains("404")),
+        "{heard:?}"
+    );
+}
+
 /// What the person marked Enough is written for by nobody, so it does not stand for work that goes on.
 #[test]
 fn parts_marked_enough_are_not_the_rest_of_the_campaign() {
