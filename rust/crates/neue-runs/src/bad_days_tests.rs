@@ -36,6 +36,12 @@ const RECKONED: [&str; 8] = [
     "silent for ever",
 ];
 
+/// What Rust says more of one day than Kotlin does, by either wire's words: Anthropic's account is empty, and it says what to do (LATER 46).
+const EMPTY: (&str, &str) = (
+    "nothing left to pay with",
+    ". There is no credit left with the provider: add some there, or choose another model.",
+);
+
 /// What is asked once the bad day is over.
 fn well(anthropic: bool) -> Value {
     let said = if anthropic {
@@ -230,7 +236,7 @@ fn a_providers_bad_days() {
         serde_json::from_str(&std::fs::read_to_string(at).expect("kept")).expect("JSON")
     };
     let (days, then) = (read("bad-days.json"), read("bad-days-told.json"));
-    let (mut wrong, mut reckoned) = (Vec::new(), Vec::new());
+    let (mut wrong, mut reckoned, mut more) = (Vec::new(), Vec::new(), 0);
     // Eight at a time, for most of it is waiting; each in a window of its own.
     for (days, then) in days.chunks(8).zip(then.chunks(8)) {
         let now: Vec<Value> = thread::scope(|scope| {
@@ -255,6 +261,12 @@ fn a_providers_bad_days() {
                 // Only where Kotlin counts nothing and there is something to count, and nothing else of that day.
                 if key == "used" && kotlin == "0 0" && now[key].as_str().is_some_and(|used| !used.starts_with("0 ")) {
                     reckoned.push(then["day"].as_str().expect("its name").to_string());
+                } else if then["day"] == EMPTY.0
+                    && kotlin
+                        .as_str()
+                        .is_some_and(|said| now[key] == format!("{}{}", said.trim_end_matches('.'), EMPTY.1).as_str())
+                {
+                    more += 1;
                 } else if now[key] != *kotlin {
                     wrong.push(format!("{}: {key}\n   Kotlin {kotlin}\n   Rust   {}", then["day"], now[key]));
                 }
@@ -262,5 +274,6 @@ fn a_providers_bad_days() {
         }
     }
     assert_eq!(reckoned, RECKONED, "whose cost is reckoned");
+    assert_eq!(more, 2, "its problem, and the answer after it");
     assert!(wrong.is_empty(), "{} differ:\n{}", wrong.len(), wrong.join("\n"));
 }
