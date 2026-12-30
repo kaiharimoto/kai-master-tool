@@ -56,8 +56,18 @@ fn write(desk: &mut Desk<'_>, i: &Object) -> Told {
             "Another deck was opened meanwhile: nothing is written. Say which deck's guide this is for, and try again.",
         );
     }
-    let app = &*desk.app;
     let action = tool_spec::string(i, "action").unwrap_or_default();
+    // Only what writes is held to the deck's rules.
+    let mut broken = lint::Deck::none();
+    if WRITES.contains(&action) {
+        broken = match lint::of(desk.app, &id) {
+            Ok(rules) => rules,
+            Err(why) => return no(why),
+        };
+        let heard = lint::said_in(desk.ran());
+        broken.hears(desk.app, &heard);
+    }
+    let app = &*desk.app;
     let path = guide_book::path(&id);
     let text = files::read(app, &path);
     if text.is_none() && files::there(app, &path) {
@@ -101,12 +111,6 @@ fn write(desk: &mut Desk<'_>, i: &Object) -> Told {
     let known = |name: &str| cards.by_name(name).map(|card| card.name.clone());
     let sided =
         |out: &[String], into: &[String]| siding_judge::judge(&list, out, into, cards).err().unwrap_or_default();
-    let mut broken = match lint::of(app, &id) {
-        Ok(broken) => broken,
-        Err(why) if WRITES.contains(&action) => return no(why),
-        Err(_) => lint::Deck::none(),
-    };
-    broken.hears(app, desk.ran());
     let asked = |claim: &Claim| broken.asks(app, claim);
     let ctx = Context {
         known: &known,

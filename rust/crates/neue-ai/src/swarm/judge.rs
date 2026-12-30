@@ -571,7 +571,10 @@ pub(super) fn claims(d: &Draft) -> Vec<(String, Claim)> {
     let one = |op: &DraftOp| {
         let play = draft::play(Some(&op.after))?;
         let ran = play.checked() || !d.passing(op).is_empty();
-        Some((op.id.clone(), claim::of_run(&play, true, ran)))
+        // The unit's own look-ups are kept with its draft.
+        let looked = d.evidence.iter().map(|s| (s.tool.as_str(), s.input.as_str(), s.content.as_str()));
+        let ruled = claim::looked_up(looked, &play.all_cards());
+        Some((op.id.clone(), claim::of_run(&play, ruled, ran)))
     };
     d.ops.iter().filter_map(one).collect()
 }

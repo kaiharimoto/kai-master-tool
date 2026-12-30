@@ -24,6 +24,9 @@ const PHRASE: usize = 12;
 pub(super) const CARDS: usize = 6;
 /// How near before "side out" an opponent stands who does it: "they often side out".
 const SUBJECT: usize = 2;
+/// What may stand before an instruction, and what may follow it.
+const BEGINS: &[&str] = &["please", "always", "now", "then", "ok", "okay", "yes"];
+const GOES_ON: &[&str] = &["now", "please", "always", "again", "against", "when", "if", "going", "for", "and"];
 /// How near before a phrase a "never" takes it back, and after it an "is wrong"; a card's name between them counts for nothing.
 const NEAR: usize = 4;
 /// The most words of a card's name.
@@ -46,6 +49,20 @@ impl Sentence {
     /// The card named at `at`: its words.
     fn named(&self, at: usize) -> Option<&[String]> {
         self.names.iter().find(|(from, ..)| *from == at).map(|(from, to, _)| &self.words[*from..*to])
+    }
+
+    /// Whether it says nothing beside moves, places and cards.
+    fn only_moves(&self) -> bool {
+        let named: Vec<Vec<String>> = self.names.iter().map(|(from, to, _)| self.words[*from..*to].to_vec()).collect();
+        only_moves(&self.words, &named)
+    }
+
+    /// The card named last before `at`, written as a name or one of `cards`: whose what is said there most likely is.
+    fn nearest(&self, at: usize, cards: &[Vec<String>]) -> Option<&[String]> {
+        let named = |(from, to, name): &&(usize, usize, bool)| {
+            *to <= at && (*name || cards.iter().any(|c| self.words[*from..*to] == **c))
+        };
+        self.names.iter().filter(named).max_by_key(|(from, ..)| *from).map(|(from, to, _)| &self.words[*from..*to])
     }
 
     fn names(&self, card: &[String]) -> bool {
@@ -97,6 +114,104 @@ fn sentences<'a>(texts: impl Iterator<Item = &'a String>, index: &CardIndex) -> 
         }
     }
     out
+}
+
+/// The words a step of a line, or the board it ends on, is written with where it only says what was done and where things are.
+const MOVES: &[&str] = &[
+    "normal",
+    "special",
+    "tribute",
+    "link",
+    "synchro",
+    "xyz",
+    "ritual",
+    "fusion",
+    "pendulum",
+    "flip",
+    "summon",
+    "set",
+    "activate",
+    "resolve",
+    "target",
+    "discard",
+    "send",
+    "banish",
+    "add",
+    "search",
+    "draw",
+    "attach",
+    "detach",
+    "equip",
+    "return",
+    "shuffle",
+    "destroy",
+    "reveal",
+    "place",
+    "it",
+    "its",
+    "effect",
+    "this",
+    "card",
+    "cards",
+    "monster",
+    "spell",
+    "trap",
+    "material",
+    "materials",
+    "the",
+    "a",
+    "an",
+    "your",
+    "own",
+    "from",
+    "to",
+    "in",
+    "on",
+    "into",
+    "onto",
+    "with",
+    "using",
+    "by",
+    "as",
+    "of",
+    "and",
+    "then",
+    "for",
+    "both",
+    "one",
+    "two",
+    "three",
+    "hand",
+    "deck",
+    "extra",
+    "gy",
+    "graveyard",
+    "field",
+    "board",
+    "zone",
+    "banished",
+    "face",
+    "up",
+    "down",
+    "attack",
+    "defense",
+    "position",
+    "copy",
+    "copies",
+];
+
+/// Whether `words` say nothing beside moves, places and `named` cards.
+pub(super) fn only_moves(words: &[String], named: &[Vec<String>]) -> bool {
+    let mut at = 0;
+    while at < words.len() {
+        let name = named.iter().filter(|n| !n.is_empty() && words[at..].starts_with(n)).map(Vec::len).max();
+        let move_or_count = |w: &String| MOVES.contains(&w.as_str()) || w.encode_utf16().all(kotlin::is_digit);
+        if name.is_none() && !move_or_count(&words[at]) {
+            return false;
+        }
+        at += name.unwrap_or(1);
+    }
+    true
 }
 
 /// Whether two names are one, however they are written.
@@ -270,13 +385,12 @@ pub fn named(text: &str, index: &CardIndex) -> Vec<String> {
 #[must_use]
 pub fn refuses(s: &Says, c: &Claim, index: &CardIndex) -> bool {
     // A phrase that is nowhere in it is looked for no further: to read the cards of a long text takes longer.
-    let read = |phrases: &[Vec<String>], proved: bool| {
-        let asked = c.texts.iter().filter(|t| proved || !c.ran.contains(t));
+    let read = |phrases: &[Vec<String>]| {
         let held = |t: &&String| {
             let t = plain(t);
             phrases.iter().all(|phrase| has(&t, phrase))
         };
-        sentences(asked.filter(held), index)
+        sentences(c.texts.iter().filter(held), index)
     };
     let named: Vec<Vec<String>> = s.cards.iter().map(|card| plain(card)).collect();
     match &*s.form {
@@ -285,9 +399,15 @@ pub fn refuses(s: &Says, c: &Claim, index: &CardIndex) -> bool {
         UNTRUE => s.cards.first().zip(named.first()).is_some_and(|(card, name)| {
             let about = c.cards.iter().all(|n| same_name(n, card)) && !c.cards.is_empty();
             let phrase = plain(&s.words);
-            read(std::slice::from_ref(&phrase), true)
-                .iter()
-                .any(|w| (about || w.names(name)) && !w.names_another(&named, &phrase) && says(w, &phrase))
+            // Said of the card named last before it. Where none is, of the one card there is, else it is in doubt.
+            let of = |w: &Sentence, at: usize| match w.nearest(at, &named) {
+                Some(card) => card == name.as_slice(),
+                None => (about || w.names(name)) && !w.names_another(&named, &phrase),
+            };
+            read(std::slice::from_ref(&phrase)).iter().any(|w| {
+                let mut said = found(&w.words, &phrase).filter(|at| !taken_back(w, *at, *at + phrase.len()));
+                said.any(|at| of(w, at))
+            })
         }),
         PROOF => {
             // A ruling is of the cards, and so of all that is said of them; a run proves what it ran and no word beside it.
@@ -300,7 +420,9 @@ pub fn refuses(s: &Says, c: &Claim, index: &CardIndex) -> bool {
             let on = |w: &Sentence| topic.is_empty() || topic.iter().any(|t| w.words.contains(t));
             let of = |w: &Sentence| (alone || all(&|card| w.names(&plain(card)))) && !w.names_another(&named, &[]);
             let texts: &[Vec<String>] = if alone { &[] } else { &named };
-            !ruled && read(texts, s.proof == RULING).iter().any(|w| on(w) && of(w))
+            // A line that was run needs no other proof of its moves.
+            let played = |w: &Sentence| s.proof != RULING && !c.ran.is_empty() && w.only_moves();
+            !ruled && read(texts).iter().any(|w| on(w) && of(w) && !played(w))
         }
         SOURCE => {
             let none = plain(&s.words);
@@ -316,7 +438,7 @@ pub fn refuses(s: &Says, c: &Claim, index: &CardIndex) -> bool {
                 };
                 !w.names.iter().any(inside)
             };
-            read(std::slice::from_ref(&never), true).iter().any(|w| found(&w.words, &never).any(|at| free(w, at)))
+            read(std::slice::from_ref(&never)).iter().any(|w| found(&w.words, &never).any(|at| free(w, at)))
         }
         _ => false,
     }
@@ -339,8 +461,19 @@ fn moves(s: &Says, out: &[String], into: &[String]) -> bool {
     (!s.out.is_empty() || !s.into.is_empty()) && in_it(&s.out, out) && in_it(&s.into, into)
 }
 
+/// Whether the person plainly tells to make the rule's move: a sentence that begins with it and goes on to nothing but against whom and
+/// when. All else they say of a card may be a complaint about Ai, and stops nothing.
+#[must_use]
+pub(super) fn instructs(s: &Says, c: &Claim, index: &CardIndex) -> bool {
+    told_so(s, c, index, true)
+}
+
 /// Whether a sentence tells its reader to make the rule's one move: "side out 2 Card", "side Card out".
 fn told(s: &Says, c: &Claim, index: &CardIndex) -> bool {
+    told_so(s, c, index, false)
+}
+
+fn told_so(s: &Says, c: &Claim, index: &CardIndex, plainly: bool) -> bool {
     let (card, way) = match (s.out.as_slice(), s.into.as_slice()) {
         ([card], []) => (plain(card), "out"),
         ([], [card]) => (plain(card), "in"),
@@ -361,12 +494,19 @@ fn told(s: &Says, c: &Claim, index: &CardIndex) -> bool {
             let sides = |i: &usize| matches!(w[*i].as_str(), "side" | "siding");
             (0..w.len()).filter(sides).filter(|i| !theirs(*i)).any(|i| {
                 let after = |at: usize| read.named(at) == Some(&card) && !taken_back(read, i, at + card.len());
-                if w.get(i + 1).is_some_and(|w| w == way) {
-                    after(next(w, i + 2))
+                let (at, end) = if w.get(i + 1).is_some_and(|w| w == way) {
+                    let at = next(w, i + 2);
+                    (at, at + card.len())
                 } else {
                     let at = next(w, i + 1);
-                    after(at) && w.get(at + card.len()).is_some_and(|w| w == way)
-                }
+                    if w.get(at + card.len()).is_none_or(|w| w != way) {
+                        return false;
+                    }
+                    (at, at + card.len() + 1)
+                };
+                let begins = w[..i].iter().all(|w| BEGINS.contains(&w.as_str()));
+                let ends = w.get(end).is_none_or(|w| GOES_ON.contains(&w.as_str()));
+                after(at) && (!plainly || begins && ends)
             })
         })
 }
@@ -378,11 +518,6 @@ fn found(w: &[String], phrase: &[String]) -> impl Iterator<Item = usize> {
 
 fn has(w: &[String], phrase: &[String]) -> bool {
     found(w, phrase).next().is_some()
-}
-
-/// Whether a sentence says a phrase, and does not take it back.
-fn says(w: &Sentence, phrase: &[String]) -> bool {
-    found(&w.words, phrase).any(|i| !taken_back(w, i, i + phrase.len()))
 }
 
 /// Whether what stands from `from` to `to` is said not to be: "it is a mistake to …", "… is wrong".

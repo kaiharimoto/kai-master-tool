@@ -188,7 +188,7 @@ fn rule(kit: &Kit, name: &str, of: &Ruled, at: usize) -> Node {
     };
     let mut actions: Vec<Node> = of.yes.then(|| press(kit, yes, format!("{YES}{at}"))).into_iter().collect();
     if of.rule.hand.is_empty() {
-        actions.extend([press(kit, "Turn off", format!("{STOP}{at}")), press(kit, "Undo", format!("{UNDO}{at}"))]);
+        actions.extend([press(kit, "Turn off", format!("{STOP}{at}")), press(kit, "Take away", format!("{UNDO}{at}"))]);
     }
     if !actions.is_empty() {
         parts.push(Node::flow_across(0, Bias::CENTER, 0, actions).outside(vec![kit.flush_start()]));

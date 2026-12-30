@@ -24,8 +24,9 @@ kai, 28 December 2026: "Add the ability to add a lint rule every time it makes a
 - **Who it is from decides how it begins.** The person's correction and a proof count at once. What Ai only thinks watches: it marks what it would refuse.
 - **It stops by itself** when what it refused is proved, or the person keeps or says it. A yes of theirs sets it going again, but not against a proof. A proof stops
   it for as long as the proof stands, asked anew each time: what is kept of one only tells why.
-- **A run proves what it ran** (`Claim::ran`, the part `line_print` covers): the steps' cards and actions, the end board, a decision's situation and choice. The
-  title, the reason, a step's result and the rest are held to the rules as any words are. No run proves a phrase, so none stops `never_words`.
+- **A run proves what it read and played** (`Claim::ran`): each step's card and the one verb its words name, written by the app. Everything else in an entry is the
+  writer's telling, the free words of an action, the end board and a decision's halves too, and is held to the rules as any words are. No run proves a phrase, so none
+  stops `never_words`. A line that was run needs no other proof (`needs_proof`) for a sentence that names only moves, places and cards.
 - **Undone is remembered**: the same rule is not made again but by the person.
 - **What it refused is kept with it**, thirty at the most and all counted, whole where it is no longer than 12,000 characters, so that what it alone refused can go
   through the other checks when it is turned off.
@@ -35,8 +36,8 @@ kai, 28 December 2026: "Add the ability to add a lint rule every time it makes a
 
 - **The code is in `ai/lint/`**, not `ai/rules/`: that folder holds the rules of the game Ai is told. The file is `ai/rules/<deck>.json`, as given out.
 - **A rule reads words, and in doubt refuses nothing.** A mistake put in other words gets past `not_true` and `never_words`. A card in running words is known by
-  its whole printed name, and at each place the longest name is read: nothing said of "Fox Den" is said of "Fox". A sentence that names a card the rule does not is in
-  doubt too, for `not_true` and `needs_proof`.
+  its whole printed name, and at each place the longest name is read: nothing said of "Fox Den" is said of "Fox". What a sentence says is said of the card named last
+  before it (`not_true`). A sentence that names a card the rule does not is in doubt for `needs_proof`.
 - **A plan is refused when it makes every move the rule names**, however many copies. *Never again* on a whole plan is therefore about those cards together, and
   naming one card is the stronger rule.
 - **A plan that does not say its turn is held to a rule for either turn.** Words that do not say their matchup are held to no rule of a matchup.
@@ -52,8 +53,12 @@ kai, 28 December 2026: "Add the ability to add a lint rule every time it makes a
 
 - **A door asks the rules last**, once every other check lets a thing through. So what a rule refuses, it alone refused, and that can come back when it is off.
 - **What is refused is said with the rule's own sentence**, and nothing else is lost with it: of several entries written together only the refused one is left out.
+- **What is left of a call goes through every other check again** once a rule has taken an entry out, until nothing is refused: its twin, passed over before, was read by none.
+- **The guide's front and the chapters it plans** are asked too, what is new of them alone. How the guide is to be written is told to Ai, and is no part of it.
+- **A unit's draft keeps the ruling it looked up**, so a rule made since that asks for one is held to that.
 - **Rules that cannot be read let nothing of Ai's be written.** The file is left as it is, and a draft of Heavy Swarm's waits.
-- **What the person says in the conversation that writes stops a rule first**, but a question does not. Their own Keep of a draft that only a rule refused stops it
+- **What the person says in the conversation that writes stops a rule** only where it is a plain instruction to make that very siding move: a sentence that begins with it.
+  They are told of it. Nothing they say stops `not_true` or `needs_proof`, for it is most often said of Ai's repeating the mistake, and Off is one press away. Their own Keep of a draft that only a rule refused stops it
   too; the operator's Keep does not.
 - **Who says what of a claim**: whether a ruling was looked up is read off what the app's own tool answered, and whether a run stands behind it off the entry's check
   or the draft's own runs. Nothing in a tool's input sets either.
@@ -65,7 +70,7 @@ kai, 28 December 2026: "Add the ability to add a lint rule every time it makes a
   A deck that has rules and nothing else known of it is in the list of decks too.
 - **Each rule says** its sentence, where it is from, how often it refused, the person's words about it, and why it waits or stopped. A yes is offered only where it would
   set the rule going.
-- **Off and Undo give back what the rule alone refused**, through every other check of its door. Nothing that comes back takes the place of anything: an entry is added,
+- **Off, and Take away (the Undo of the plan), give back what the rule alone refused**, through every other check of its door. Nothing that comes back takes the place of anything: an entry is added,
   a plan goes in where none stands, a chapter where there is none. The rest is listed with why.
 - **What an agent or a study wrote waits for the person's press on it**, since it may rest on words from outside the app. That press is their Keep.
 - **A number that was proved in the conversation it came from** needs its proof anew, so such an entry may be refused as it comes back, and that is said.

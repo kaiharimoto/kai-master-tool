@@ -10,8 +10,8 @@ use std::cell::RefCell;
 
 use neue_core::ai::brain::brain_items;
 use neue_core::ai::chat::ChatTurn;
-use neue_core::ai::evidence::evidence::Source;
 use neue_core::ai::lint::claim::{self, Claim, Move};
+use neue_core::ai::lint::forms;
 use neue_core::ai::lint::rule::{self, EVERY, Rules};
 use neue_core::ai::lint::standing::{self, Held, Judged, Kept};
 use neue_core::ai::playbook::playbook::{Kind, Play};
@@ -85,6 +85,11 @@ fn held(app: &App, deck: &str) -> Held {
     Held { proved: entries.iter().filter(|p| p.checked()).map(kept).collect(), said }
 }
 
+/// Everything the person said in `turns`, each with when.
+pub(crate) fn said_in(turns: &[ChatTurn]) -> Vec<(i64, String)> {
+    turns.iter().flat_map(|turn| turn.person_words().into_iter().map(|words| (turn.at, words))).collect()
+}
+
 impl Deck {
     /// Of no deck: what only reads asks no rule.
     pub(crate) fn none() -> Self {
@@ -98,15 +103,18 @@ impl Deck {
         !(self.own.rules.is_empty() && self.every.rules.is_empty())
     }
 
-    /// What the person said in the conversation that now writes: a rule they have spoken against since they made it stops first.
-    pub(crate) fn hears(&mut self, app: &App, turns: &[ChatTurn]) {
+    /// What the person said in the conversation that now writes ([`said_in`]): a rule they have plainly told against since they made it
+    /// stops first, and they are told of it.
+    pub(crate) fn hears(&mut self, app: &mut App, said: &[(i64, String)]) {
         if !self.some() {
             return;
         }
-        for turn in turns {
-            for words in turn.person_words() {
-                standing::heard(&mut self.own, &words, &app.builder.cards, turn.at);
-                standing::heard(&mut self.every, &words, &app.builder.cards, turn.at);
+        for (at, words) in said {
+            for rules in [&mut self.own, &mut self.every] {
+                for id in standing::heard(rules, words, &app.builder.cards, *at) {
+                    let rule = rules.rule(&id).map(|r| forms::sentence(&r.says)).unwrap_or_default();
+                    app.note(format!("Stopped, since you told {} to do it: {rule}", app.assistant()));
+                }
             }
         }
     }
@@ -196,12 +204,6 @@ pub(crate) fn call(caller: &Caller, deck: &str, tool: &str, input: &Object) -> S
     out.put("byItself", Element::literal(own.to_string()));
     out.put("input", Element::Object(input.clone()));
     to_text(&Element::Object(out))
-}
-
-/// Whether a ruling that names one of `cards` was looked up: by what the app's own tool answered, never by what is written of it.
-pub(crate) fn looked_up(sources: &[Source], cards: &[String]) -> bool {
-    let named = |s: &Source| cards.iter().any(|c| s.content.contains(c.as_str()) || s.input.contains(c.as_str()));
-    sources.iter().any(|s| s.tool == "rulings" && named(s))
 }
 
 /// What the rules of `deck` say of a draft's entries, by their ids: for Heavy Swarm's gates, which ask from a thread of their own. None

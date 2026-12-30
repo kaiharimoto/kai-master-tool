@@ -514,7 +514,8 @@ fn set_plan(at: &mut Desk<'_>, i: &Object) -> Said {
         Ok(rules) => rules,
         Err(why) => return Ok(Answer::fail(why)),
     };
-    rules.hears(at.app, at.proof());
+    let heard = lint::said_in(at.proof());
+    rules.hears(at.app, &heard);
     let (app, caller) = (&mut *at.app, at.caller);
     let Some(s) = stored(app, id)? else { return Ok(Answer::fail(format!("No deck {id}."))) };
     let against = must(i, "against")?;

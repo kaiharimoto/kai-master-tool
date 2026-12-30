@@ -259,13 +259,14 @@ fn prove(
 
 /// The rules made of Ai's mistakes, asked of what is new of a deck's guide or of its notes.
 fn by_the_rules(
-    desk: &Desk<'_>,
+    desk: &mut Desk<'_>,
     of: &str,
     (before, after): (&MemoryDoc, &MemoryDoc),
     i: &Object,
 ) -> Result<(), String> {
     let mut rules = lint::of(desk.app, of)?;
-    rules.hears(desk.app, desk.proof());
+    let heard = lint::said_in(desk.proof());
+    rules.hears(desk.app, &heard);
     let fresh: Vec<String> = after.entries.iter().filter(|e| !before.entries.contains(e)).cloned().collect();
     let broken = rules.asks(desk.app, &claim::of_words(fresh, Vec::new()));
     let scope = tool_spec::string(i, "scope").unwrap_or("guide");

@@ -1,11 +1,17 @@
 //! What is held to a deck's rules: whatever Ai writes, as one shape, whichever door it comes in by.
 
 use crate::ai::distinct;
+use crate::ai::playbook::line_read;
 use crate::ai::playbook::matchup_words;
-use crate::ai::playbook::playbook::{Going, Kind, Play};
+use crate::ai::playbook::playbook::{Going, Kind, Play, Step};
 use crate::kotlin;
 use crate::kotlinx_class;
 use crate::siding::deck_siding::Turn;
+
+use super::forms;
+
+/// The tool that looks a ruling up.
+pub const RULINGS: &str = "rulings";
 
 /// Going first, as a rule and a claim say it. Nothing is said of either.
 pub const FIRST: &str = "first";
@@ -45,7 +51,8 @@ kotlinx_class! {
         "sources" => pub sources: Vec<String> = Vec::new(),
         /// Whether a ruling that was looked up stands behind it: said by the app, never by the one who wrote it.
         "ruled" => pub ruled: bool = false,
-        /// Those of its words that a run of the engine proves, as they stand: the app's word too. The rest is only told beside them.
+        /// What a run of the engine proved of it, in the app's own words and never in the writer's: each step's card and what was done with
+        /// it. All else it says is only told.
         "ran" => pub ran: Vec<String> = Vec::new(),
         /// Whether it says what an opponent plays.
         "theirs" => pub theirs: bool = false,
@@ -73,6 +80,15 @@ pub fn turn(turn: Option<Turn>) -> &'static str {
     }
 }
 
+/// Whether a ruling that names one of `cards` was looked up: by what the app's own tool answered, never by what is written of it.
+/// `sources`: each tool with what it was asked and what it said.
+#[must_use]
+pub fn looked_up<'a>(mut sources: impl Iterator<Item = (&'a str, &'a str, &'a str)>, cards: &[String]) -> bool {
+    sources.any(|(tool, asked, said)| {
+        tool == RULINGS && cards.iter().any(|c| said.contains(c.as_str()) || asked.contains(c.as_str()))
+    })
+}
+
 /// An entry of the playbook, or one about to be. `ruled`: whether the app saw a ruling on its cards looked up for it.
 #[must_use]
 pub fn of_play(p: &Play, ruled: bool) -> Claim {
@@ -83,23 +99,17 @@ pub fn of_play(p: &Play, ruled: bool) -> Claim {
 #[must_use]
 pub fn of_run(p: &Play, ruled: bool, ran: bool) -> Claim {
     let some = |all: Vec<String>| all.into_iter().filter(|t| !kotlin::is_blank(t)).collect::<Vec<_>>();
-    // What a run is held to (`playbook::line_print`) is what it proves: the moves, the board they end on, and a decision's own two
-    // halves. How it is told, why, and what a step is said to do are the writer's words.
-    let mut shown: Vec<String> = p.steps.iter().map(|s| format!("{}: {}", s.card, s.action)).collect();
-    shown.push(p.end_board.clone());
-    let decided = [&p.situation, &p.choice].map(Clone::clone);
-    let of_a_decision = p.kind == Kind::Decision;
-    let told = p.steps.iter().map(|s| &s.result).chain([&p.body, &p.why]).chain(&p.through).chain(&p.weak_to);
-    let mut told: Vec<String> = told.cloned().collect();
-    if of_a_decision {
-        shown.extend(decided);
-    } else {
-        told.extend(decided);
-    }
-    let (shown, told) = (some(shown), some(told));
-    // A run is source enough for what it shows, with nothing but its name beside it.
-    let sourced = !ran || !told.is_empty();
-    let texts: Vec<String> = some([vec![p.title.clone()], told, shown.clone()].concat());
+    // What a run proves is what it read of a line and played: each step's card with the one verb its words name. Whatever else stands in an
+    // action, on the board or in a decision is the writer's telling, and `line_print` holding to it proves none of it.
+    let moves: Vec<String> = p.steps.iter().map(|s| format!("{}: {}", s.card, s.action)).collect();
+    let played = |s: &Step| line_read::verb(&s.action).map(|v| format!("{}: {}", s.card, v.words()));
+    let told = p.steps.iter().map(|s| &s.result).chain([&p.body, &p.why, &p.situation, &p.choice]);
+    let told = some(told.chain(&p.through).chain(&p.weak_to).cloned().collect());
+    let shown = some([moves, vec![p.end_board.clone()]].concat());
+    // A run is source enough for its moves, with nothing but its name beside them.
+    let named: Vec<Vec<String>> = p.all_cards().iter().map(|c| forms::plain(c)).collect();
+    let sourced = !ran || !told.is_empty() || !shown.iter().all(|t| forms::only_moves(&forms::plain(t), &named));
+    let texts: Vec<String> = some([vec![p.title.clone()], told, shown].concat());
     let plans = if p.kind == Kind::Matchup { matchup_words::plans(&texts.join("\n")) } else { Vec::new() };
     let going = match p.going {
         Going::First => FIRST,
@@ -120,7 +130,7 @@ pub fn of_run(p: &Play, ruled: bool, ran: bool) -> Claim {
         going: going.to_string(),
         sources: p.sources.iter().filter(|_| sourced).map(|s| s.ref_.clone()).collect(),
         ruled,
-        ran: if ran { shown } else { Vec::new() },
+        ran: if ran { p.steps.iter().filter_map(played).collect() } else { Vec::new() },
         theirs: matchup_words::about_them(p),
     }
 }
