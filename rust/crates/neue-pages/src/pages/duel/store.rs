@@ -212,7 +212,7 @@ mod tests {
         root.create_dir("duel").expect("made");
         root.write("duel/a.json", b"what was kept").expect("written");
         let at = root.file_path("duel/a.json").expect("its place");
-        std::fs::hard_link(&at, at.with_file_name("b.json")).expect("a second name");
+        std::fs::hard_link(&at, at.with_file_name("b.json")).expect("linked");
         let store = Store::under(Some(root.clone()), "duel");
         let parse = |text: &str| Some(text.to_string());
         assert_eq!(store.read("a.json", parse), Kept::Unread);
