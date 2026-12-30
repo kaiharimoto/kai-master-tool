@@ -1349,6 +1349,22 @@ public final class NeueActivity extends GameActivity {
         }
     }
 
+    /**
+     * A keyboard's own keys go to Rust in one row with the fingers, and never to the text input beside it. That one takes none until
+     * it is shown, some time after the tap that chose the field: whoever typed at once lost the first letters (B1431). What the soft
+     * keyboard sends as a key says so itself, and is its own.
+     */
+    @Override
+    protected InputEnabledSurfaceView createSurfaceView() {
+        return new InputEnabledSurfaceView(this) {
+            @Override
+            public void setOnKeyListener(View.OnKeyListener input) {
+                super.setOnKeyListener((view, code, event) ->
+                        (event.getFlags() & KeyEvent.FLAG_SOFT_KEYBOARD) != 0 && input.onKey(view, code, event));
+            }
+        };
+    }
+
     // Android's own asking is answered too, where it asks (`takesBack` and the one beside it): lint knows only the other half.
     @SuppressLint("GestureBackNavigation")
     @Override

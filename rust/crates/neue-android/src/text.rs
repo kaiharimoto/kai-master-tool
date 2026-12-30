@@ -33,9 +33,108 @@ pub fn units(text: &str) -> usize {
     text.encode_utf16().count()
 }
 
+/// What a field holds: its words, and what of them is chosen, in bytes.
+pub type Held = (String, (usize, usize));
+
+/// `held` after a key of a keyboard's own, for a field that takes its words whole: what the key types put in, or what its `name`
+/// does. None for a key that does nothing there.
+pub fn after_key((text, (from, to)): &Held, name: Option<&str>, types: Option<char>) -> Option<Held> {
+    let put = |from: usize, to: usize, words: &str| {
+        let at = from + words.len();
+        (format!("{}{words}{}", &text[..from], &text[to..]), (at, at))
+    };
+    let before = |at: usize| text[..at].char_indices().next_back().map_or(0, |(i, _)| i);
+    let after = |at: usize| text[at..].chars().next().map_or(at, |c| at + c.len_utf8());
+    let (from, to) = (*from, *to);
+    let stands = |at: usize| Some((text.clone(), (at, at)));
+    match name {
+        Some("backspace") if from == to => Some(put(before(from), to, "")),
+        Some("delete") if from == to => Some(put(from, after(to), "")),
+        Some("backspace" | "delete") => Some(put(from, to, "")),
+        Some("left") => stands(if from == to { before(from) } else { from }),
+        Some("right") => stands(if from == to { after(to) } else { to }),
+        Some("home") => stands(0),
+        Some("end") => stands(text.len()),
+        _ => types.map(|c| put(from, to, c.encode_utf8(&mut [0; 4]))),
+    }
+}
+
+/// What the input method was told a field holds, of late. It says what it holds each time it is begun anew, which is after
+/// each telling, on a thread of its own: what comes back may be an older telling, and taken for the person's it would undo
+/// the letters typed since.
+#[derive(Default)]
+pub struct Told {
+    /// Each with when another took its place; the last has none yet.
+    all: Vec<(Held, Option<i64>)>,
+}
+
+impl Told {
+    /// How long an older telling may be on its way back, in milliseconds. After that it is what the person did.
+    const LATE: i64 = 500;
+
+    /// The input method is told that the field holds `held`, at `now`.
+    pub fn told(&mut self, held: Held, now: i64) {
+        self.all.retain(|(_, over)| over.is_none_or(|over| now - over < Self::LATE));
+        if let Some((_, over @ None)) = self.all.last_mut() {
+            *over = Some(now);
+        }
+        self.all.push((held, None));
+    }
+
+    /// Whether `held`, heard at `now`, is an older telling come back.
+    pub fn is_late(&self, held: &Held, now: i64) -> bool {
+        let last = self.all.last().is_some_and(|(told, _)| told == held);
+        !last && self.all.iter().any(|(told, over)| told == held && over.is_some_and(|over| now - over < Self::LATE))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn held(text: &str, from: usize, to: usize) -> Held {
+        (text.to_string(), (from, to))
+    }
+
+    #[test]
+    fn a_key_writes_where_the_caret_stands() {
+        let key = |of: &Held, name: &str| after_key(of, Some(name), None);
+        let types = |of: &Held, c: char| after_key(of, None, Some(c)).expect("written");
+        assert_eq!(types(&held("", 0, 0), 'h'), held("h", 1, 1));
+        assert_eq!(types(&held("n\u{fc}e", 3, 3), '\u{fc}'), held("n\u{fc}\u{fc}e", 5, 5));
+        assert_eq!(types(&held("lantern", 1, 6), 'o'), held("lon", 2, 2), "over what is chosen");
+        // A letter by its name too, as every one that a shortcut may have.
+        assert_eq!(after_key(&held("a", 1, 1), Some("m"), Some('m')), Some(held("am", 2, 2)));
+        assert_eq!(key(&held("n\u{fc}", 3, 3), "backspace"), Some(held("n", 1, 1)));
+        assert_eq!(key(&held("n\u{fc}", 1, 1), "delete"), Some(held("n", 1, 1)));
+        assert_eq!(key(&held("lantern", 0, 4), "delete"), Some(held("ern", 0, 0)));
+        assert_eq!(key(&held("", 0, 0), "backspace"), Some(held("", 0, 0)));
+        assert_eq!(key(&held("", 0, 0), "delete"), Some(held("", 0, 0)));
+        assert_eq!(key(&held("n\u{fc}e", 3, 3), "left"), Some(held("n\u{fc}e", 1, 1)));
+        assert_eq!(key(&held("n\u{fc}e", 1, 1), "right"), Some(held("n\u{fc}e", 3, 3)));
+        assert_eq!(key(&held("neue", 1, 3), "right"), Some(held("neue", 3, 3)));
+        assert_eq!(
+            (key(&held("neue", 2, 2), "home"), key(&held("neue", 2, 2), "end")),
+            (Some(held("neue", 0, 0)), Some(held("neue", 4, 4)))
+        );
+        assert_eq!(key(&held("neue", 2, 2), "enter"), None);
+    }
+
+    /// Four letters typed at once; the input method says the second, begun anew after it, when the fourth stands.
+    #[test]
+    fn what_the_input_method_was_told_before_undoes_no_letter() {
+        let mut told = Told::default();
+        for (at, text) in ["", "h", "ht", "htt", "http"].into_iter().enumerate() {
+            told.told(held(text, text.len(), text.len()), 100 + at as i64);
+        }
+        assert!(told.is_late(&held("h", 1, 1), 110) && told.is_late(&held("", 0, 0), 110));
+        assert!(!told.is_late(&held("http", 4, 4), 110), "what stands");
+        assert!(!told.is_late(&held("https", 5, 5), 110), "the person's");
+        assert!(!told.is_late(&held("htt", 3, 3), 104 + 500), "a letter taken back a moment later is the person's too");
+        // The same words come to stand again: not late.
+        told.told(held("htt", 3, 3), 120);
+        assert!(!told.is_late(&held("htt", 3, 3), 121) && told.is_late(&held("http", 4, 4), 121));
+    }
 
     #[test]
     fn a_span_in_utf_16_units_is_found_in_bytes() {
