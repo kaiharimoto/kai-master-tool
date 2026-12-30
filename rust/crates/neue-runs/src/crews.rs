@@ -493,6 +493,10 @@ impl page::Engine for Runs {
         self.crews.budgeted(conversation)?.shown_used()
     }
 
+    fn cut_off(&self, conversation: &str) -> Option<String> {
+        self.crews.cut_off(conversation)
+    }
+
     fn profiled(&self, conversation: &str) -> bool {
         self.crews.profile_of(conversation).is_some()
     }

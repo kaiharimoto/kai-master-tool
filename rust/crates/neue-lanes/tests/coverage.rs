@@ -1561,6 +1561,17 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("ai/playbook/playbook_edits.rs", "ACCOUNT", "playbook_edits::from_person says it, which ai-playbook asks"),
     ("ai/playbook/playbook_edits.rs", "UNSAID", "playbook_write says it as it adds an entry, which tools_learn asks"),
     ("ai/check/fact_check.rs", "CORRECTS", "fact_check::correction begins with it, which fact-check asks"),
+    ("ai/crew/crew_engine.rs", "again", "`CrewEngine::new` is it with no call cut off, which crew-engine asks"),
+    (
+        "ai/crew/crew_engine.rs",
+        "cut_call",
+        "Rust's own, a model call that was cut off: neue-ai's tests/crew_cut_calls.rs and tests/hosted.rs ask it",
+    ),
+    (
+        "ai/wire/anthropic_stream.rs",
+        "told_so_far",
+        "Rust's own: neue-ai's tests/anthropic.rs stops an answer and asks it",
+    ),
     ("ai/wire/anthropic_stream.rs", "broken_off", "broken_off_by makes it, which anthropic-stream asks"),
     ("ai/wire/provider_trouble.rs", "BROKE_BEFORE", "OpenAiStream::finish says it, which ai-wire's streams ask"),
     ("ai/wire/provider_trouble.rs", "BROKE_AFTER", "OpenAiStream::finish says it, which ai-wire's streams ask"),

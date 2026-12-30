@@ -17,7 +17,7 @@ use neue_core::ai::chat::Usage;
 use neue_core::ai::crew::agent_role::AgentRole;
 use neue_core::ai::crew::crew_clock::LEAP_MS;
 use neue_core::ai::crew::crew_engine::{
-    Board, Call, CrewEngine, Effect, End, Gate, Made, Outcome, Spawn, Spawned, Waiting, Work,
+    Board, Call, CrewEngine, CutCall, Effect, End, Gate, Made, Outcome, Spawn, Spawned, Waiting, Work,
 };
 use neue_core::ai::crew::crew_fold::{CrewSnapshot, TaskView};
 use neue_core::ai::crew::crew_log::CrewEntry;
@@ -102,9 +102,23 @@ impl Crew {
     ///
     /// Its profile cannot be written.
     pub fn new(made: Made, works: Arc<dyn Works>, clock: Arc<dyn Clock>, ring: Ring) -> Result<Self, Failure> {
+        Self::again((made, Vec::new()), works, clock, ring)
+    }
+
+    /// The same, with the calls to a model the app ended under.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::new`]'s.
+    pub fn again(
+        (made, cut): (Made, Vec<CutCall>),
+        works: Arc<dyn Works>,
+        clock: Arc<dyn Clock>,
+        ring: Ring,
+    ) -> Result<Self, Failure> {
         let board = made.board.clone();
         let now = clock.now();
-        let engine = CrewEngine::new(made, now)?;
+        let engine = CrewEngine::again(made, cut, now)?;
         let held = Held {
             engine,
             tasks: BTreeMap::new(),
@@ -265,6 +279,11 @@ impl Crew {
     #[must_use]
     pub fn entries(&self) -> Vec<CrewEntry> {
         self.held().engine.entries().to_vec()
+    }
+
+    /// What `read` makes of its log so far.
+    pub(super) fn reads<T>(&self, read: impl FnOnce(&[CrewEntry]) -> T) -> T {
+        read(self.held().engine.entries())
     }
 
     /// `ended`: its run is over.
@@ -430,6 +449,12 @@ impl Crew {
         self.through(gate, Who::Root(stop)).map(|_| ())
     }
 
+    /// A model call of `from`'s that nobody took to its end ([`super::cut_calls`]).
+    pub(super) fn cut_call(&self, from: &str, used: &Usage, words: &str) {
+        let call = CutCall { from: from.to_string(), used: used.clone(), words: words.to_string() };
+        self.with(|engine, now| engine.cut_call(call, now));
+    }
+
     /// `beforeRootTool()`: the budget's words once it is spent, else none.
     ///
     /// # Errors
@@ -569,7 +594,15 @@ impl Task {
     ///
     /// It was stopped.
     pub fn spent(&self, spent: &Usage, served: &str) -> Result<(), Stopped> {
-        let gate = self.crew.with(|engine, now| engine.spent(self.id(), spent, served, now));
+        let gate = self.crew.with(|engine, now| {
+            // Called off as it was answered: it is paid for all the same.
+            if !engine.goes_on(self.id()) {
+                let call = CutCall { from: self.id().to_string(), used: spent.clone(), words: String::new() };
+                engine.cut_call(call, now);
+                return Gate::Stopped;
+            }
+            engine.spent(self.id(), spent, served, now)
+        });
         self.crew.through(gate, Who::Task(self.id())).map(|_| ())
     }
 

@@ -398,6 +398,12 @@ impl AnthropicStream {
         self.so_far.lost().into_iter().chain([failure]).collect()
     }
 
+    /// What it has cost so far, as the provider told.
+    #[must_use]
+    pub fn told_so_far(&self) -> Option<Usage> {
+        self.so_far.usage.clone()
+    }
+
     /// `goingBack(block)`: one of its blocks as the next request sends it back. The library has no name for a `fallback`
     /// block on the plain wire; any other it does not know is let go of: an empty one.
     fn going_back(&self, block: &Element) -> Object {

@@ -138,6 +138,12 @@ pub trait ModelBackend {
         !self.runs_own_loop()
     }
 
+    /// What the provider had told of the cost of the last turn, where that was stopped in the middle (LATER 39): nobody takes its
+    /// events any more. None where it had told nothing, or the turn came to its end.
+    fn told_so_far(&self) -> Option<Usage> {
+        None
+    }
+
     /// `turn(request)`: the answer's events, each pushed to `emit` as it comes; when `emit` answers
     /// [`ControlFlow::Break`] the run was stopped there, and the backend stops too and answers it. `inbox` is the
     /// request's queue (`TurnRequest.inbox`), handed only to a backend that runs its own loop and takes words mid-run.
@@ -156,6 +162,10 @@ impl<B: ModelBackend + ?Sized> ModelBackend for Box<B> {
 
     fn takes_queue_mid_run(&self) -> bool {
         (**self).takes_queue_mid_run()
+    }
+
+    fn told_so_far(&self) -> Option<Usage> {
+        (**self).told_so_far()
     }
 
     fn turn(

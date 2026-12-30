@@ -33,6 +33,7 @@ use neue_core::kotlinx::{self, Config};
 use neue_core::stored::generated::AiConnection;
 use neue_net::live::Stop;
 
+use super::cut_calls::Counted;
 use super::hosted::{Stopped, Task};
 use super::running::{Agent, Crews, folder, held, priced, runs_as_cli};
 use crate::helper::Unstopped;
@@ -301,6 +302,11 @@ impl Crews {
     /// `readTranscript(file)`: none when it cannot be read, or holds nothing.
     pub(super) fn transcript(&self, conversation: &str, task: &str) -> Option<Vec<ChatTurn>> {
         self.settle();
+        self.left_at(conversation, task)
+    }
+
+    /// The same as it is on the disk now, for whoever may not wait for what is on its way there.
+    pub(super) fn left_at(&self, conversation: &str, task: &str) -> Option<Vec<ChatTurn>> {
         let text = self.0.files.read(&Self::transcript_file(conversation, task))?;
         kotlinx::decode::<Vec<ChatTurn>>(&text, &JSON).ok().filter(|turns| !turns.is_empty())
     }
@@ -573,7 +579,16 @@ impl Crews {
             }
             task.goes_on()
         };
-        let (mut model, mut runner) = (Unstopped(model, &task.stop), Answering(answers.clone()));
+        let clock = self.0.traces.clock();
+        let mut model = Counted::new(
+            model,
+            on,
+            Box::new(move || clock.now()),
+            Box::new(|used, words| task.crew().cut_call(&task.work.task, used, words)),
+        );
+        // Taken up again, it goes on from the last answer it had.
+        model.goes_on_from(&task.crew().entries(), &task.work.task);
+        let (mut model, mut runner) = (Unstopped(&mut model, &task.stop), Answering(answers.clone()));
         let end = agent.run(&mut model, &mut runner, request, &mut |event| {
             trace.event(&event);
             if heard(event).is_ok() { ControlFlow::Continue(()) } else { ControlFlow::Break(()) }

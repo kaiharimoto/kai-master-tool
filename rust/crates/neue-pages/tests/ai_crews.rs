@@ -95,6 +95,11 @@ fn each_agent_is_said_and_stopped_and_taken_up_by_the_persons_press() {
     assert!(w.says(&format!("scout \u{b7} working \u{b7} {model} \u{b7} Reading the lists")), "{:?}", w.said());
     assert!(w.says(&format!("scout \u{b7} stopped \u{b7} {model} \u{b7} the app closed")));
     assert!(w.says(&format!("scout \u{b7} done \u{b7} {model}")) && w.says("1,234,567 tokens"));
+    // What calls that were cut off cost is reckoned, and said beside the count it is in.
+    assert!(!w.mentions("cut off"));
+    let words = "2 calls were cut off: counted at the most they can have cost.";
+    acts.changes(|kept| kept.cut_off = Some(words.into()));
+    until(&mut w, "the reckoned calls", |w| w.says(words));
     let mut ways = called(&w, "ai:crew:");
     ways.sort();
     assert_eq!(ways, ["ai:crew:on:t2", "ai:crew:stop", "ai:crew:stop:t1"]);

@@ -101,7 +101,9 @@ pub fn hear(app: &mut App) -> bool {
             let shown =
                 on.as_ref().and_then(|id| engine.shown(id)).filter(|crew| waits.is_some() || !crew.tasks.is_empty());
             let used = on.as_ref().and_then(|id| engine.used(id));
-            let tray = engine.tray();
+            let (tray, cut_off) = (engine.tray(), on.as_ref().and_then(|id| engine.cut_off(id)));
+            changed |= cut_off != crews.cut_off;
+            crews.cut_off = cut_off;
             changed |= shown != crews.shown || used != crews.used || waits != crews.waits || tray != crews.tray;
             (crews.shown, crews.used, crews.waits, crews.tray) = (shown, used, waits, tray);
         }

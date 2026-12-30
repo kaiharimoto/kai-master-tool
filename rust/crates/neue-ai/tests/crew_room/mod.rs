@@ -46,7 +46,7 @@ struct Made {
 
 impl ModelBackend for Made {
     fn runs_own_loop(&self) -> bool {
-        false
+        self.on.id.starts_with("own-loop")
     }
 
     fn turn(

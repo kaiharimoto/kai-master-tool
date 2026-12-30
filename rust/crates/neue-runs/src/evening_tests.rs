@@ -17,6 +17,7 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use neue_ai::crews::cut_calls::is_cut;
 use neue_ai::remote::standing::Runs as OnPhone;
 use neue_core::ai::asked::Said;
 use neue_core::ai::chat::{AiSession, ChatTurn, Part};
@@ -1209,8 +1210,10 @@ fn stop_at_any_moment_leaves_a_conversation_that_goes_on() {
         app.nobody_is_left_at_work();
         let kept =
             app.until("it is kept", |app| app.kept().into_iter().find(|s| s.id == talk.id && s.turns == talk.turns));
-        let crew = app.runs.crews().shown(&talk.id);
-        let spent = crew.map_or(0, |c| c.spent.input + c.spent.output);
+        // What was cut off is reckoned beside it, and no trace has it yet (LATER 39).
+        let log = app.runs.crews().of(&talk.id).entries();
+        let told = log.iter().filter(|e| e.kind == crew_log::SPENT && !is_cut(e));
+        let spent: i64 = told.map(|e| e.input + e.output).sum();
         // Rounds the person stopped are paid for too, and said so. An agent stopped as its answer comes is not charged for it.
         let (own, agents) = app.runs();
         assert_eq!(kept.usage.input + kept.usage.output, own, "{on}");

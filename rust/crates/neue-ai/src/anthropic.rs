@@ -9,6 +9,7 @@ use std::ops::ControlFlow;
 use std::time::Duration;
 
 use neue_core::ai::agent_loop::{BackendEvent, ModelBackend, TurnRequest};
+use neue_core::ai::chat::Usage;
 use neue_core::ai::queued::Queued;
 use neue_core::ai::wire::anthropic::{self, Request};
 use neue_core::ai::wire::anthropic_stream::{self, AnthropicStream, Wrong};
@@ -36,6 +37,8 @@ pub struct AnthropicBackend {
     base: Option<String>,
     stop: Stop,
     now: Box<dyn Fn() -> i64 + Send>,
+    /// What the turn that was stopped had cost so far.
+    so_far: Option<Usage>,
 }
 
 impl std::fmt::Debug for AnthropicBackend {
@@ -62,7 +65,7 @@ impl AnthropicBackend {
     /// ends what is under way.
     #[must_use]
     pub fn new(key: &str, base: Option<&str>, stop: Stop, now: Box<dyn Fn() -> i64 + Send>) -> Self {
-        Self { key: key.to_string(), base: base.map(str::to_string), stop, now }
+        Self { key: key.to_string(), base: base.map(str::to_string), stop, now, so_far: None }
     }
 
     /// Another run's stop: one that was stopped stays so.
@@ -199,7 +202,7 @@ impl AnthropicBackend {
 
     /// The answer, its last event given back; none when it was stopped, here or by whoever takes the events.
     fn answer(
-        &self,
+        &mut self,
         request: &TurnRequest,
         emit: &mut dyn FnMut(BackendEvent) -> ControlFlow<()>,
     ) -> Option<BackendEvent> {
@@ -229,6 +232,7 @@ impl AnthropicBackend {
                     Ok(events) => {
                         for event in events {
                             if emit(event).is_break() {
+                                self.so_far = stream.told_so_far();
                                 return None;
                             }
                         }
@@ -250,7 +254,10 @@ impl AnthropicBackend {
                     };
                     return self.told(stream.lost(&why, self.failed(&why, model)), emit);
                 }
-                Got::Head(_) | Got::Bytes(_) | Got::Stopped => return None,
+                Got::Head(_) | Got::Bytes(_) | Got::Stopped => {
+                    self.so_far = stream.told_so_far();
+                    return None;
+                }
             }
         }
     }
@@ -269,12 +276,17 @@ impl ModelBackend for AnthropicBackend {
         false
     }
 
+    fn told_so_far(&self) -> Option<Usage> {
+        self.so_far.clone()
+    }
+
     fn turn(
         &mut self,
         request: &TurnRequest,
         _inbox: Option<&mut dyn FnMut() -> Vec<Queued>>,
         emit: &mut dyn FnMut(BackendEvent) -> ControlFlow<()>,
     ) -> ControlFlow<()> {
+        self.so_far = None;
         match self.answer(request, emit) {
             Some(end) => emit(end),
             None => ControlFlow::Break(()),
