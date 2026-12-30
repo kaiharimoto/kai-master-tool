@@ -294,7 +294,8 @@ class Here(day_six.StandIn):
         self.types(words)
 
     def keeps_log(self):
-        """What it said is beside its pictures already."""
+        """What it said is beside its pictures already, and there is no log of a system's."""
+        return None
 
     def ends_typing(self):
         self.does("typed")
@@ -313,6 +314,8 @@ class Emulated(day_six.Emulator):
         self.adb("root")
         self.adb("wait-for-device")
         self.wait(3)
+        # Room for all of the walk: what a key's field said early on is looked for at the end.
+        self.adb("logcat", "-G", "16M")
         self.trusts(trust)
         for there, here in ((443, self.port), (MODEL, MODEL)):
             if self.adb("reverse", f"tcp:{there}", f"tcp:{here}").strip() not in ("", str(there)):
@@ -355,10 +358,14 @@ class Emulated(day_six.Emulator):
         self.shell(f"input tap {(l + r) // 2} {(t + b) // 2}; input text '{words.replace(' ', '%s')}'")
 
     def keeps_log(self):
-        """The app's own lines of the system's log, which hold no letter that is typed; the text input's own lines would."""
-        lines = [line for line in self.adb("logcat", "-d", "-v", "time").splitlines() if re.search(r" [A-Z]/(Neue\w+|AndroidRuntime)\b", line)]
+        """The app's own lines of the system's log; and of the whole of it how many lines there are, how many are the text input's own classes'
+        (rust/crates/neue-android/apk/build.gradle.kts takes those out), and which have the key that was typed; `adb` may write
+        down what this script asks of it."""
+        said = self.adb("logcat", "-d", "-v", "time").splitlines()
+        lines = [line for line in said if re.search(r" [A-Z]/(Neue\w+|AndroidRuntime)\b", line)]
         with open(f"{self.out}/neue-log.txt", "w", encoding="utf-8") as to:
             to.write("\n".join(lines) + "\n")
+        return len(said), sum(bool(re.search(r" [A-Z]/gti\.", line)) for line in said), [line for line in said if KEY in line and "/adbd" not in line]
 
     def anew(self):
         self.adb("uninstall", APP)
@@ -876,7 +883,11 @@ class Walk:
             self.note(f"- **it could not go on: {why}**")
             self.phone.picture("stopped")
             self.note(self.phone.stands())
-        self.phone.keeps_log()
+        if log := self.phone.keeps_log():
+            lines, theirs, keys = log
+            tags = sorted({re.sub(r"\(.*", "", line[19:]).strip() for line in keys})
+            self.held("the log", lines > 1000 and not theirs and not keys,
+                      f"in {lines} lines of the device's log, {theirs} are the text input's own and {len(keys)} have the key that was typed{': ' + ', '.join(tags) if tags else ''}")
         if self.plant:
             right = self.made and set(self.fell) == {self.plant}
             self.note(f"\nMistake {self.plant} was {'made' if self.made else 'to be made'}, and {'number ' + str(self.plant) + ' fell, and no other' if right else ('' if self.made else 'only after something else fell, or not at all: ') + 'what fell is ' + str(sorted(map(str, self.fell)))}.")
