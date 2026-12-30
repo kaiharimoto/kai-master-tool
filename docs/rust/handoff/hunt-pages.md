@@ -255,5 +255,8 @@ Each is a commit with a test that fell without it. What a person sees now, and t
   puts *key* and *busy*, and the campaign goes by that alone. With Anthropic and Gemini a person now reads "There is no credit left with the provider: …" too.
 - **61** Ai writes nothing over a web's or an event's notes that are longer than an answer holds (15,000 characters and more): it says why, and to tell the person. It reads such notes with
   their middle cut out too, so what it leaves out it may never have seen. It may still add to them, with all of them standing in what it writes.
+- **45** Ai World opens while its worlds are read away from the window: "Reading your worlds…" after a tenth of a second, and nothing where they are there by then. A new world asked for
+  meanwhile is made once they are. A tool of Ai's that needs a world before that still reads them where it stands. **Left out**: Duel's three files at its first look (half a second where each is
+  150 ms late), and the few of the one world that was open last, which are read as before.
 
 Not tried on a real phone, tablet or Windows. No row of `BUGS.md` or `LATER.md` is touched: they are the lead's to close as the pieces are taken.
