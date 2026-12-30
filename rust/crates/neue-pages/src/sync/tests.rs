@@ -2342,6 +2342,21 @@ fn as_sync_is_opened_what_was_deleted_is_said() {
         sync::decode(neue_core::kotlin::trim(now.strip_prefix(&lines).expect("after what was there"))).expect("a line");
     let gone = paths[..3].iter().map(|path| ((*path).to_string(), goes.clone())).collect();
     assert_eq!(said, Taken { device: "made-up".into(), items: Map(gone), last_sync: 5, was: Map::default() });
+
+    // Held by another program as the app opens, the journal is looked at once it is free: by what was here as it opened, for what is
+    // there since was put back (B1425).
+    root.write("sync/taken.jsonl", lines.as_bytes()).expect("as it was");
+    let (at, aside) = (root.file_path("sync/taken.jsonl").expect("it"), root.file_path("sync/aside").expect("beside"));
+    std::fs::rename(&at, &aside).expect("aside");
+    std::fs::create_dir(&at).expect("held");
+    reached_by(&mut app, std::sync::Arc::new(Nowhere), Secrets::new(root.clone(), None));
+    root.write("effects/900000778.js", b"// put back").expect("written");
+    super::follow(&mut app);
+    std::fs::remove_dir(&at).expect("free");
+    std::fs::rename(&aside, &at).expect("back");
+    super::follow(&mut app);
+    super::follow(&mut app);
+    assert_eq!(String::from_utf8(root.read("sync/taken.jsonl").expect("there")).expect("words"), now);
 }
 
 /// Rewritten with the length and the time it had, a file reads as unchanged until what came is refused; then it is read again.

@@ -266,6 +266,8 @@ pub struct SyncCenter {
     originals: Vec<String>,
     /// What the app before this one agreed could not be read as this one opened, and is asked for again before anything syncs.
     untaken: bool,
+    /// The journal of a sync that did not end could not be read as the app opened, and is looked at as soon as it can be.
+    unread: Option<memory::Unread>,
 }
 
 impl Held for SyncCenter {
@@ -301,6 +303,7 @@ impl Held for SyncCenter {
             checked_presents: None,
             originals: Vec::new(),
             untaken: false,
+            unread: None,
         }
     }
 }
@@ -777,8 +780,10 @@ fn reload(app: &mut App, changed: &Changed) {
 /// syncs before this, so what the Kotlin app agreed is taken over first ([`super::take_over`]): a word of it for the app's log, where it
 /// was taken or could not be.
 pub fn reached_by(app: &mut App, ways: Arc<dyn Ways>, secrets: Secrets) -> Option<String> {
-    let took = taken_over(app);
+    let both = app.folder.as_ref().zip(app.library.as_deref());
+    let (took, unread) = both.map(|(root, library)| super::takes_over(root, library)).unzip();
     app.with(|centre: &mut SyncCenter, app| {
+        centre.unread = unread.flatten();
         centre.untaken = took.as_ref().is_some_and(Result::is_err);
         (centre.ways, centre.secrets) = (Some(ways), Some(secrets));
         centre.look_for_the_key(&SyncCenter::prefs(app).clone());
@@ -808,6 +813,11 @@ pub fn follow(app: &mut App) -> bool {
         return false;
     }
     app.with(|centre: &mut SyncCenter, app| {
+        if let Some((root, library)) = app.folder.as_ref().zip(app.library.as_deref())
+            && centre.unread.as_ref().is_some_and(|unread| unread.again(root, library))
+        {
+            centre.unread = None;
+        }
         let mut any = centre.answer(app);
         centre.watch(app);
         let now = (centre.clock)();
