@@ -88,6 +88,8 @@ pub struct NightRuns {
     round: Option<i64>,
     runs: Option<Running>,
     shown: Option<Shown>,
+    /// Whether the section is on show: what comes of a run is drawn there and nowhere else.
+    seen: bool,
     /// Why the last run broke off, if it did.
     broke: Option<String>,
     /// The switch as it was last read; none where it does not read.
@@ -354,7 +356,7 @@ pub(super) fn forgotten(app: &mut App) -> Option<Switch> {
         if let Some(runs) = &n.runs {
             app.books.with(|| runs.work.stop());
         }
-        *n = NightRuns { on: n.on, ..NightRuns::default() };
+        *n = NightRuns { on: n.on, seen: n.seen, ..NightRuns::default() };
     });
     // One that does not read said something too, and most likely this.
     (switched(app) != Some(true)).then_some(Switch { on: false })
@@ -367,7 +369,12 @@ pub(super) fn load(app: &mut App) {
         Shown { deck, kept }
     });
     let on = switched(app);
-    app.with(|n: &mut NightRuns, _| (n.shown, n.on) = (shown, on));
+    app.with(|n: &mut NightRuns, _| (n.shown, n.on, n.seen) = (shown, on, true));
+}
+
+/// The section put away.
+pub(super) fn leaves(app: &mut App) {
+    app.with(|n: &mut NightRuns, _| (n.shown, n.seen) = (None, false));
 }
 
 /// What came of it since the last tick. Whether any of it is drawn.
@@ -375,7 +382,7 @@ pub(super) fn hear(app: &mut App) -> bool {
     if app.held::<NightRuns>().is_none_or(|n| n.runs.is_none()) {
         return false;
     }
-    let (any, judged) = app.with(|n: &mut NightRuns, _| {
+    let (any, judged, seen) = app.with(|n: &mut NightRuns, _| {
         let (mut any, mut judged) = (false, false);
         while let Some(came) = n.runs.as_ref().and_then(|r| r.work.next()) {
             let Some(runs) = n.runs.as_mut() else { break };
@@ -390,12 +397,13 @@ pub(super) fn hear(app: &mut App) -> bool {
             }
             any = true;
         }
-        (any, judged)
+        (any, judged, n.seen)
     });
-    if judged && app.held::<NightRuns>().is_some_and(|n| n.shown.is_some()) {
+    if judged && seen {
         load(app);
     }
-    any
+    // Most of a night nobody looks: the window draws nothing for it then.
+    any && seen
 }
 
 /// The switch turned over, and a run ended where it now says no.
@@ -450,7 +458,7 @@ pub(super) fn draw(kit: &Kit, app: &App) -> Vec<Node> {
                 parts.extend(lost(night).map(|words| quiet(&words)));
             }
             None => parts.push(quiet(&format!(
-                "Nothing is weighed for this deck yet. It is once a night brings its playbook a line that a run proved, and the \
+                "Nothing is weighed for this deck on this computer yet. It is once a night brings its playbook a line that a run proved, and the \
                  deck is in a web to play against. Until then {name} has shown no gain."
             ))),
         },
@@ -532,15 +540,20 @@ mod tests {
     }
 
     /// A run of `input` on a computer whose other programs take what `load` says, looked at every millisecond.
-    /// `reads` is told of each player seated whether it reads the lines.
+    /// `reads` is told of each player seated whether it reads the lines, and as the first game's two are, another program begins.
     fn runs(input: Input, load: &Arc<Mutex<f64>>, reads: &Arc<Mutex<Vec<bool>>>) -> Work<Told> {
         let (load, reads) = (Arc::clone(load), Arc::clone(reads));
+        let heavy = Arc::clone(&load);
         let loads: Loads = Arc::new(move || Some(Load { others: *load.lock().expect("a load"), cores: 8 }));
         let work = Work::begin("a test", Waker::default(), move |asked, tell| {
             let room =
                 Desk { loads, books: BookLock::default(), version: "1.0".into(), every: Duration::from_millis(1) };
             let sits = move |player: SearchPlayer| {
-                reads.lock().expect("seated").push(player.lines);
+                let mut reads = reads.lock().expect("seated");
+                reads.push(player.lines);
+                if reads.len() == 2 {
+                    *heavy.lock().expect("a load") = 6.0;
+                }
                 sat(player)
             };
             played(&input, asked, tell, &room, &sits).expect("played");
@@ -568,20 +581,22 @@ mod tests {
         let mut dealt = 0;
         assert!(matches!(beside(&runs(input(&root, &[1]), &load, &reads), &mut dealt), Came::Over), "the first look");
 
-        *load.lock().expect("a load") = 6.0;
         let work = runs(input(&root, &[1, 2]), &load, &reads);
         assert!(matches!(beside(&work, &mut dealt), Came::Found(Told::Waits(true))));
         let done = || kept(&root, "d").expect("read").expect("kept").running.expect("a run").done().0;
-        let stood = (dealt, done());
-        assert_eq!(stood.0, stood.1);
+        assert_eq!(
+            (dealt, done(), reads.lock().expect("seated").len()),
+            (0, 0, 2),
+            "the deal it came in the middle of"
+        );
         assert!(work.within(Duration::from_millis(300)).is_none(), "it plays on");
-        assert_eq!(done(), stood.1);
+        assert_eq!(done(), 0);
         *load.lock().expect("a load") = 0.0;
         assert!(matches!(beside(&work, &mut dealt), Came::Found(Told::Waits(false))));
-        while dealt == stood.0 {
+        while dealt == 0 {
             assert!(matches!(work.wait(), Came::Found(Told::Dealt(n, _)) if { dealt = n; true }));
         }
-        assert!(done() > stood.1);
+        assert!(done() > 0);
         // The deck's own seat reads its lines in both, and the field's never does.
         work.stop();
         while !matches!(work.wait(), Came::Over) {}

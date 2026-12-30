@@ -4,6 +4,8 @@
 
 use neue_pages_common as common;
 
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -19,6 +21,7 @@ use neue_core::stored::generated::WebLibrary;
 use neue_pages::ai::hands;
 use neue_pages::ai::nights::{self, NightRuns};
 use neue_pages::builder::Form;
+use neue_pages::prep::Prep;
 use neue_pages::shell::Held;
 use neue_pages::webs::Webs;
 
@@ -131,7 +134,11 @@ fn a_night_goes_on_where_it_was_cut_and_is_said_in_the_morning() {
     let first = kept(&w).expect("kept");
     assert_eq!((first.base.as_ref().map(|b| b.lines.len()), &first.running), (Some(1), &None));
     open(&mut w);
-    assert!(w.mentions("Nothing is weighed for this deck yet") && w.mentions("no model is asked"), "{:?}", w.said());
+    assert!(
+        w.mentions("Nothing is weighed for this deck on this computer yet") && w.mentions("no model is asked"),
+        "{:?}",
+        w.said()
+    );
 
     learns(&w, &[0, 6]);
     minute(&mut w, HOUR / 2);
@@ -158,10 +165,58 @@ fn a_night_goes_on_where_it_was_cut_and_is_said_in_the_morning() {
         (["Line 6".to_string()].as_slice(), Some(2))
     );
     until(&mut w, "said", |w| w.mentions("Better: over the same 48 deals"));
+}
 
+/// Everything in the data folder, but the nights' own files and what a library that is open keeps beside it.
+fn everything(w: &Window) -> BTreeMap<PathBuf, Vec<u8>> {
+    fn walks(at: &Path, all: &mut BTreeMap<PathBuf, Vec<u8>>) {
+        for file in std::fs::read_dir(at).expect("listed").flatten().map(|file| file.path()) {
+            if file.is_dir() {
+                walks(&file, all);
+            } else if !file.to_string_lossy().contains(".db") {
+                all.insert(file.clone(), std::fs::read(&file).expect("read"));
+            }
+        }
+    }
     let root = w.hands.app.folder.clone().expect("a folder");
-    let counted: Vec<String> = root.files("duel").unwrap_or_default();
-    assert!(counted.is_empty(), "no duel of anybody's: {counted:?}");
+    let ai = root.file_path("ai").expect("Ai's");
+    let mut all = BTreeMap::new();
+    walks(ai.parent().expect("the folder"), &mut all);
+    all.retain(|file, _| !file.starts_with(ai.join("brain")));
+    assert!(all.len() > 1, "there is a playbook at least");
+    all
+}
+
+/// While nobody looks at it a night draws nothing, however many deals it tells of; and when it is over, nothing else the app keeps is
+/// other than before: no record, no replay, no review, no game of an event's and nothing in the ledger they are counted by.
+#[test]
+fn a_night_draws_nothing_unseen_and_is_nobodys_games() {
+    let mut w = desk();
+    looked(&mut w);
+    learns(&w, &[0, 6]);
+    let games = |w: &mut Window| w.hands.app.with(|prep: &mut Prep, _| prep.doc().games.len());
+    let (before, was) = (everything(&w), games(&mut w));
+    minute(&mut w, HOUR);
+    let since = Instant::now();
+    while kept(&w).is_none_or(|n| n.running.is_none_or(|r| r.done().0 < 2)) {
+        assert!(since.elapsed() < Duration::from_mins(1), "two deals");
+        assert!(!hands::hear(&mut w.hands.app), "it is drawn for nobody");
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    nights::minute(&mut w.hands.app, true, true, HOUR);
+    all_but_one(&w);
+    minute(&mut w, HOUR + 60_000);
+    while at_work(&w) {
+        assert!(since.elapsed() < Duration::from_mins(1), "the last deal");
+        assert!(!hands::hear(&mut w.hands.app), "nor as it ends");
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    assert!(kept(&w).is_some_and(|n| n.last().is_some()));
+    let after = everything(&w);
+    let other = |file: &&PathBuf| after.get(*file) != before.get(*file);
+    let changed: Vec<_> = after.keys().chain(before.keys()).filter(other).collect();
+    assert_eq!(changed, Vec::<&PathBuf>::new());
+    assert_eq!(games(&mut w), was);
 }
 
 /// A no is kept, an unreadable one is still a no, and it outlives Ai's forgetting everything.
