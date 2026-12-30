@@ -728,4 +728,7 @@ that the app's own skill changed, games Ai logged do not count, and what a prove
 
 Held questions for Claude (`089e8d7948` and `874f889278`, `rust-work/r68a`): **yes**. The tray itself, which it stands on, was read by Reviewer B and not by me.
 
+The build of a skill's versions (`a7fe1402a1`, `edb124e0d8`, `9d6a44ae36`, `11a85a7f6b`): **yes**, once its kept answers are written and the whole parity has run.
+Each sync reads every kept text again: 0.97 s for 2,000 of them in a debug build, which the builder has as a should.
+
 Expected: nothing.
