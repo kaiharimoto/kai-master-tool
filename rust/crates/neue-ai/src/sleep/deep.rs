@@ -10,13 +10,12 @@ use crate::awake::{Limit, of_minutes};
 use crate::crews::hosted::Stopped;
 use neue_core::ai::agent_loop::{Thrown, ToolRunner};
 use neue_core::ai::blind_work;
-use neue_core::ai::brain::sleep::sleep::{self, DEEP, PROPOSED, STANDARD, SleepRecord};
+use neue_core::ai::brain::sleep::sleep::{DEEP, PROPOSED, STANDARD, SleepRecord};
 use neue_core::ai::brain::sleep::sleep_answers::{self, AFTER, ASKS, Asked, BEFORE, Question};
+use neue_core::ai::brain::sleep::sleep_half::{self, Half, Told};
 use neue_core::ai::brain::sleep::sleep_ops;
 use neue_core::ai::chat::{MODE_SLEEP, ToolResult, ToolUse, Usage};
 use neue_core::ai::providers::prices;
-use neue_core::kotlinx::{self, Config};
-use neue_core::kotlinx_class;
 use neue_core::stored::generated::SleepProfile;
 use neue_core::sync::sha256;
 use neue_net::live::Stop;
@@ -31,50 +30,8 @@ pub type Answers = BTreeMap<String, (Option<String>, Usage)>;
 /// How long asks that came to nothing are asked again.
 const AGAIN: Duration = Duration::from_mins(10);
 
-kotlinx_class! {
-    /// One answer of a Deep sleep's, as it came.
-    #[derive(Debug, Clone, PartialEq)]
-    pub(super) struct Told {
-        /// Its ask's key.
-        "ask" => pub ask: String,
-        /// The print of the message it answers: a brain that changed since asks something else.
-        "of" => pub of: String,
-        /// It.
-        "said" => pub said: String,
-        /// What it used.
-        "used" => pub used: Usage = Usage::default(),
-    }
-}
-
-kotlinx_class! {
-    /// What a Deep sleep has been answered so far, kept as it comes until its reading is (LATER 57): cut off, it was paid for.
-    #[derive(Debug, Clone, PartialEq)]
-    pub(super) struct Half {
-        /// The sleep's number.
-        "n" => pub n: i32,
-        /// The connection and the model asked.
-        "on" => pub on: String,
-        /// Its answers.
-        "told" => pub told: Vec<Told> = Vec::new(),
-    }
-}
-
-const JSON: Config = Config { ignore_unknown_keys: true, ..Config::DEFAULT };
-
-/// Where a deck's is, beside its sleeps and gone with them.
-fn half_path(deck: &str) -> String {
-    format!("{}/deep.json", sleep::sleeps_path(deck))
-}
-
-impl Half {
-    fn new(n: i32, terms: &Terms) -> Self {
-        Half { n, on: format!("{} {}", terms.connection.id, terms.connection.model), told: Vec::new() }
-    }
-
-    fn of(&self, (ask, message): &(String, String)) -> Option<&Told> {
-        let print = sha256::hex(message.as_bytes());
-        self.told.iter().find(|told| told.ask == *ask && told.of == print)
-    }
+fn new_half(n: i32, terms: &Terms) -> Half {
+    Half { n, on: format!("{} {}", terms.connection.id, terms.connection.model), told: Vec::new() }
 }
 
 /// No tools: whatever is called.
@@ -175,8 +132,8 @@ impl Sleep {
 
     /// What the sleep `r` has been answered on `terms`' model; nothing where another was.
     fn half(&self, r: &SleepRecord, terms: &Terms) -> Half {
-        let none = Half::new(r.n, terms);
-        let read = self.0.files.read(&half_path(&r.deck)).and_then(|text| kotlinx::decode::<Half>(&text, &JSON).ok());
+        let none = new_half(r.n, terms);
+        let read = self.0.files.read(&sleep_half::path(&r.deck)).and_then(|text| sleep_half::read(&text));
         read.filter(|half| (half.n, &half.on) == (none.n, &none.on)).unwrap_or(none)
     }
 
@@ -237,8 +194,8 @@ impl Sleep {
                     let of = sha256::hex(user.as_bytes());
                     half.told.push(Told { ask: id.clone(), of, said: said.clone(), used: came.used.clone() });
                     // Not kept, it is asked again if this is cut off, as it always was.
-                    if let Ok(text) = kotlinx::encode(&half, &JSON) {
-                        let _ = self.0.files.write(&half_path(&r.deck), Some(&text));
+                    if let Ok(text) = sleep_half::write(&half) {
+                        let _ = self.0.files.write(&sleep_half::path(&r.deck), Some(&text));
                     }
                 }
                 (came.said, came.used)
@@ -295,7 +252,7 @@ impl Sleep {
         };
         self.keep(&done)?;
         // Its reading is what they were kept for.
-        let _ = self.0.files.write(&half_path(&r.deck), None);
+        let _ = self.0.files.write(&sleep_half::path(&r.deck), None);
         Ok(done)
     }
 

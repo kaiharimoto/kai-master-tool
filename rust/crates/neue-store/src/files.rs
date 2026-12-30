@@ -10,7 +10,11 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use neue_core::ai::brain::{brain_checks, insight::hypotheses, sleep::sleep};
+use neue_core::ai::brain::{
+    brain_checks,
+    insight::hypotheses,
+    sleep::{sleep, sleep_half},
+};
 use neue_core::ai::chat::{AiSession, SESSION_JSON};
 use neue_core::ai::code::{code_package, code_reading, code_tools};
 use neue_core::ai::course::{course, page_snapshot, replay_library};
@@ -44,7 +48,7 @@ use neue_core::duel::record::duel_results;
 use neue_core::duel::search::search_version;
 use neue_core::json::{self, Element};
 use neue_core::kotlin;
-use neue_core::kotlinx;
+use neue_core::kotlinx::{self, Config, Map};
 use neue_core::present::present_codec;
 use neue_core::present::record::take;
 use neue_core::shootout::store::{shootout_log, shootout_priors};
@@ -102,6 +106,7 @@ const KINDS: &[(&str, Shape, Again)] = &[
     ("ai/brain/*/items.json", Whole, |t| sleep::write_marks(&sleep::read_marks(Some(t))?).ok()),
     ("ai/brain/*/archive.json", Whole, |t| sleep::write_archive(&sleep::read_archive(Some(t))?).ok()),
     ("ai/brain/*/sleep/*.json", Whole, |t| sleep::write_record(&sleep::read_record(Some(t))?).ok()),
+    ("ai/brain/*/deep.json", Whole, |t| sleep_half::write(&sleep_half::read(t)?).ok()),
     ("ai/brain/*/hypotheses.json", Whole, |t| hypotheses::write(&hypotheses::read(Some(t))).ok()),
     ("ai/brain/*/admitted.json", Whole, |t| code_tools::write_admitted(&code_tools::read_admitted(Some(t))).ok()),
     ("ai/brain/*/playbook-series.json", Whole, |t| {
@@ -135,6 +140,9 @@ const KINDS: &[(&str, Shape, Again)] = &[
         Some(lines(t, |one| gate_ledger::line(gate_ledger::read(Some(one)).first()?).ok()))
     }),
     ("ai/swarm/*/drafts/*.json", Whole, |t| draft::write(&draft::read(Some(t))?).ok()),
+    ("ai/remote/started.json", Whole, |t| {
+        kotlinx::encode(&kotlinx::decode::<Map<String, i64>>(t, &Config::DEFAULT).ok()?, &Config::DEFAULT).ok()
+    }),
     ("ai/remote/devices.json", Whole, |t| remote_devices::write(&remote_devices::read(Some(t))).ok()),
     ("duel/current.json", Whole, |t| DuelCodec::encode(&DuelCodec::decode(t)?).ok()),
     ("duel/replays/*.json", Whole, |t| DuelCodec::encode(&DuelCodec::decode(t)?).ok()),

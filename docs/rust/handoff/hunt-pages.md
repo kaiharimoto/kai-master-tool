@@ -227,7 +227,7 @@ Each is a commit with a test that fell without it. What a person sees now, and t
 - **43** The same *Start* within ten minutes begins nothing, and the phone reads which swarm was begun and when. It is kept in `ai/remote/started.json`.
 - **54** A second start asks the open window first, and only then waits for the library; closed while it waits, it writes no quit over an app that runs.
 - **57** A Deep sleep cut off while it is asked one at a time is gone on with at the next press: no tidying again, and only the answers that are
-  missing. Its cost line says how many are kept. They are in `sleep/deep.json` beside the deck's sleeps until the reading is written.
+  missing. Its cost line says how many are kept. They are in `deep.json` in the deck's own folder, beside its sleeps, until the reading is written.
 - **62** Ai's `undo` names each step as *History* does, and whose it was, and stops before one of the person's unless they asked. `run_action`'s too.
   Claude's steps by `desk_ai_tool` are Claude's; by `desk_action` they are the person's, as all it does is. Moves the lane `ai-catalogue`,
   and in `fixtures/tools/` the `undo` lines and those that count the tools' tokens. The tool's own words were cut by as much as its new switch takes:
