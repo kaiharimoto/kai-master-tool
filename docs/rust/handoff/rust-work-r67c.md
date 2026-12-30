@@ -508,3 +508,21 @@ time (`RemoteFeed.asks`; one of more than 2,000 characters goes as a name, to be
 print of all it showed (`telling::print_ask`): the deck, the question, the change as the desk reads it, the earlier noes. The desk's window
 (`tray::decided`) works the print out again and takes it as a press there. Nothing buzzes for a question: it can wait. An older desk says it does not
 read that kind of message; an older phone shows nothing of it. What no reader has: a phone's taking back at its desk (it is done at the desk).
+
+Ai reads what was answered by `held_questions`, and is told as it asks; it is put in no prompt, which every run would pay for.
+
+**Kai's second answer: the plan, nothing of it built** (what Ai read on the web goes in without a Keep once the check proves it, with undo; the rest is a
+question). *Taint means Keep* stands as it is until this is joined.
+
+- **Who judges**: code alone, as the write is put down, from the write itself, the deck's ledger and its prints. `operator_keep::verified` is the
+  start and is not enough: there Claude has read the words, and here nobody has. A proven number may have a sentence beside it that no check knows.
+- **So all of it is proven or it is a question.** A line: a current passed check of the app's own, and each field that the check does not run (title,
+  body, why, what stops it, when, against) empty, as it stood before, or of proven sentences. A guide entry: each sentence proven. **A proven sentence**
+  is a number of a checked proof on this deck among a fixed list of counting words and names of the deck's cards, or a card's own text, letter for letter.
+  A removal, a decision, a matchup, a chapter, a file, a package and memory other than a guide are always questions.
+- **Never by itself**: a conversation or task this desk does not know (`Unwatched`), a source that was not written down, a later write to the same place that waits, the
+  profile's own Hold, Heavy Swarm's drafts (its two advisors stay).
+- **Undo** is missing for what is kept: `Reviews::undo` takes a waiting write only. It takes one kept by the check too, as long as what it wrote stands.
+- **It is said**: "the app proved it: …" with its proofs under the write, apart from the person's own Keep; the report counts them.
+- **The rest**: one question a write (kind `crew-write`, `of` its conversation and number, `key` its content), the words whole, where they are from, and before and
+  after. Yes keeps it. **No undoes it**, for which `Kind` gets a row of its own; a write is one question and not one for each entry. More than thirty wait in the review as today.
