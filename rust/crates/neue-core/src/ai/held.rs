@@ -1,6 +1,7 @@
 //! `core/ai/HeldBackend.kt`: a model held to the person's settings as they stand at each step (B1334). A run lasts through a
 //! night, and what it began under may have been changed since.
 
+use crate::ai::chat::Usage;
 use std::collections::BTreeSet;
 use std::ops::ControlFlow;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -148,6 +149,10 @@ impl<B: ModelBackend> ModelBackend for HeldBackend<B> {
 
     fn held_to(&mut self, spent: &Spent) {
         self.inner.held_to(spent);
+    }
+
+    fn told_so_far(&self) -> Option<Usage> {
+        self.inner.told_so_far()
     }
 
     fn turn(

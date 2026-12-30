@@ -87,6 +87,10 @@ pub trait Engine: Send + Sync {
     }
     /// At once: `budgeted(conversation)?.shownUsed()`: how much of its budget is used; none where that cannot be measured.
     fn used(&self, conversation: &str) -> Option<f64>;
+    /// At once: what is said of the calls to a model that were cut off in its crew; none where none was.
+    fn cut_off(&self, _conversation: &str) -> Option<String> {
+        None
+    }
     /// At once: `profileOf(conversation) != null`: the person started it, and it works on when the panel turns elsewhere.
     fn profiled(&self, conversation: &str) -> bool;
     /// At once: the conversations whose crews have a task at work now, and how many.
@@ -344,6 +348,7 @@ pub struct Crews {
     /// The panel's conversation's crew, as it last was.
     pub(super) shown: Option<CrewSnapshot>,
     pub(super) used: Option<f64>,
+    pub(super) cut_off: Option<String>,
     pub(super) waits: Option<i64>,
     pub(super) tray: Vec<Row>,
     /// The conversation that was in the panel when it was last looked at.
@@ -376,6 +381,7 @@ impl Held for Crews {
             told: 0,
             shown: None,
             used: None,
+            cut_off: None,
             waits: None,
             tray: Vec::new(),
             was: None,

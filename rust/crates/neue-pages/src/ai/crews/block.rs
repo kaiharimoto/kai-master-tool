@@ -186,6 +186,7 @@ impl<'a> Block<'a> {
         if used > 0 {
             parts.push(kit.words(&format!("{} tokens", grouped(used)), false, true));
         }
+        parts.extend(self.crews.cut_off.as_ref().map(|words| kit.words(words, false, true)));
         if let Some(p) = &crew.profile {
             let words = format!("'{}' \u{b7} {}", p.name, budget(&p.budget, self.crews.used));
             parts.push(kit.words(&words, false, false));

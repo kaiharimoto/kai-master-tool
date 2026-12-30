@@ -811,7 +811,8 @@ impl Crews {
             }
         });
         let taken_up = !made.history.is_empty();
-        let crew = Crew::new(made, Arc::new(Host(hosting.clone())), self.0.traces.clock(), ring)?;
+        let cut = self.owed(conversation, profile.is_some(), &made.history);
+        let crew = Crew::again((made, cut), Arc::new(Host(hosting.clone())), self.0.traces.clock(), ring)?;
         // Shown as its log left it from the start, and not only once something more happens to it.
         if taken_up && !hosting.telling.swap(true, Ordering::SeqCst) {
             let (hosting, shared) = (hosting.clone(), self.0.clone());

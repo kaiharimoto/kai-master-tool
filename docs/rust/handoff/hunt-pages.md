@@ -233,9 +233,11 @@ Each is a commit with a test that fell without it. What a person sees now, and t
   and in `fixtures/tools/` the `undo` lines and those that count the tools' tokens. The tool's own words were cut by as much as its new switch takes:
   the panel's *≈41k* stands.
 
-**Left out: 39**, a call that is cut off is counted. It is four things and not one small one. Stop lets go of the run at once, so what the
-provider said comes to nobody: it has to be counted as the answer begins and the rest added at its end, which is another event through the
-wire, the loop, the traces, the conversation and a crew's budget, and moves the lanes of all of them. Counting a lost call at the size of the one
-before it is the crew engine's, for an agent called off and for a swarm taken up again. Proposed: two pieces, the budget's first.
+- **39**, its first piece: a call to a model that a stop, a *Stop* on an agent or the app's own end cut off counts against the swarm's budget, and so in a
+  campaign's. What the provider did not say is reckoned, and the swarm's block says so: "2 calls were cut off: counted at the most they can have cost."
+  The form, as reviewer A settled it, is `form-cut-calls.md`. A budget in dollars ends a little sooner where calls are cut off.
+
+**Left of 39**, its second piece: a trace and the conversation's own count still say nothing of a call that was cut off. A second opinion or a
+helper that is cut off inside a tool is counted nowhere yet.
 
 Not tried on a real phone, tablet or Windows. No row of `BUGS.md` or `LATER.md` is touched: they are the lead's to close as the pieces are taken.

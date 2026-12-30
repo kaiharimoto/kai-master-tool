@@ -17,6 +17,7 @@ use std::time::{Duration, Instant};
 
 use neue_ai::crews::agent::CrewRun;
 use neue_ai::crews::asked::Studied;
+use neue_ai::crews::cut_calls::RECKONED;
 use neue_ai::talks::Talks;
 use neue_core::ai::asked::Asked;
 use neue_core::ai::chat::{MODE_STUDY, MODE_WRITE, Usage};
@@ -622,6 +623,41 @@ fn shown(scene: &Scene, s: &CrewSnapshot) -> Value {
     }))
 }
 
+/// `ours` without the calls to a model that were cut off, which Kotlin writes nowhere (LATER 39): each line that says it is one of them
+/// taken out of the log, and what it counts out of the sums. Whose they were.
+fn without_cut_calls(ours: &mut Value) -> Vec<String> {
+    let (mut cut, mut whose) = (Vec::new(), Vec::new());
+    for (who, lines) in ours["log"].as_object_mut().expect("a log") {
+        lines.as_array_mut().expect("its lines").retain(|line| {
+            let is = line["kind"] == crew_log::SPENT && line["text"] == RECKONED;
+            if is {
+                cut.push((who.clone(), line.clone()));
+                whose.push(who.clone());
+            }
+            !is
+        });
+    }
+    let less = |sum: &mut Value, line: &Value| {
+        for (at, name) in ["input", "output", "cacheRead", "cacheWrite", "costUsd"].iter().enumerate() {
+            if let Some(of) = line[*name].as_i64() {
+                sum[at] = json!(sum[at].as_i64().expect("a number") - of);
+            } else {
+                assert!(line[*name].is_null(), "a cost, where nothing here has a price: {line}");
+            }
+        }
+    };
+    for (who, line) in &cut {
+        for shown in ["crew", "again"] {
+            let Some(crew) = ours.get_mut(shown) else { continue };
+            less(&mut crew["spent"], line);
+            for task in crew["tasks"].as_array_mut().expect("tasks").iter_mut().filter(|t| t["id"] == who.as_str()) {
+                less(&mut task["spent"], line);
+            }
+        }
+    }
+    whose
+}
+
 /// `ai/` of one folder put in another, as it stands.
 fn copied(from: &Path, to: &Path) {
     std::fs::create_dir_all(to).expect("a folder");
@@ -754,6 +790,14 @@ fn differs(at: &str, theirs: &Value, ours: &Value, out: &mut Vec<String>) {
     }
 }
 
+/// The scenes in which a call is cut off, and whose.
+const CUT_OFF: [&str; 4] = [
+    "one that stalls beside one that ends: t1",
+    "cut off in the night, its conversation opened at once: t2",
+    "cut off in the night, its conversation opened after its agents ended: t2",
+    "how else an agent ends: t5",
+];
+
 #[test]
 fn whole_crews_run_as_kotlin_ran_them() {
     let read = |name: &str| -> Value {
@@ -764,13 +808,21 @@ fn whole_crews_run_as_kotlin_ran_them() {
     let cards: Vec<_> = list(&kept, "cards").iter().map(said::card).collect();
     let only = std::env::var("NEUE_CREWS_ONLY").unwrap_or_default();
     let mut wrong = Vec::new();
-    let mut seen = 0;
+    let (mut seen, mut cut_off) = (0, Vec::new());
     for scene in list(&given, "scenes").iter().filter(|s| word(s, "name").contains(&only)) {
         let theirs = list(&kept, "scenes").iter().find(|s| s["name"] == scene["name"]).expect("played by Kotlin");
-        let ours = played(scene, &cards);
+        let mut ours = played(scene, &cards);
+        let cut = without_cut_calls(&mut ours);
+        if !cut.is_empty() {
+            cut_off.push(format!("{}: {}", word(scene, "name"), cut.join(" ")));
+        }
         differs(word(scene, "name"), theirs, &ours, &mut wrong);
         seen += 1;
     }
     assert!(seen > 0, "nothing was played");
+    assert!(
+        only.is_empty().then_some(&cut_off).is_none_or(|all| *all == CUT_OFF),
+        "calls cut off elsewhere: {cut_off:#?}"
+    );
     assert!(wrong.is_empty(), "{} places are not what Kotlin does:\n{}", wrong.len(), wrong.join("\n"));
 }

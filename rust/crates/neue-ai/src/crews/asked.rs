@@ -197,6 +197,14 @@ impl Crews {
         self.budgeted(conversation).map_or(Ok(()), |crew| crew.root_spent(&priced(used, on), stop))
     }
 
+    /// A model call of the root's that nobody took to its end, in the log of the crew the person started: also of one whose run is over,
+    /// since what it spent is read later.
+    pub(crate) fn root_cut(&self, conversation: &str, used: &Usage, words: &str) {
+        if let Some(open) = self.opened(conversation).filter(|open| open.profile.is_some()) {
+            open.crew.cut_call(crew_log::ROOT, used, words);
+        }
+    }
+
     /// `budgeted(conversation)?.beforeRootTool()`: why the crew's root may use no more tools, once its budget is known.
     ///
     /// # Errors

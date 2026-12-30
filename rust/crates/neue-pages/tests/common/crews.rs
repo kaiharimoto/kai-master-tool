@@ -21,6 +21,7 @@ use super::window::Window;
 #[derive(Default)]
 pub struct Kept {
     pub shown: Vec<(String, CrewSnapshot)>,
+    pub cut_off: Option<String>,
     pub profiled: Vec<String>,
     pub tray: Vec<Row>,
     pub writes: Vec<CrewWrite>,
@@ -85,6 +86,10 @@ impl Engine for Acts {
 
     fn used(&self, _: &str) -> Option<f64> {
         Some(0.856)
+    }
+
+    fn cut_off(&self, _: &str) -> Option<String> {
+        self.at(|kept| kept.cut_off.clone())
     }
 
     fn profiled(&self, of: &str) -> bool {

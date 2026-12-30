@@ -382,8 +382,11 @@ fn a_stop_ends_it_at_once_before_a_word_and_in_the_middle() {
             let mut backend = backend(&at, &stop);
             let (all, end) = events(&mut backend, &hi());
             assert_eq!((all.len(), end), (words, ControlFlow::Break(())), "{all:?}");
+            // What was told of its cost before the stop is known, though nobody takes an event any more.
+            assert_eq!(backend.told_so_far().is_some_and(|told| told.input > 0), words == 1);
             let took = stopped.join().expect("stopped").elapsed();
             assert_eq!(events(&mut backend, &hi()), (Vec::new(), ControlFlow::Break(())), "it stays stopped");
+            assert_eq!(backend.told_so_far(), None, "and of the next one nothing was told");
             assert_eq!(backend.models().map_err(|why| why.message), Err("Stopped.".to_string()));
             let (at, _asked) = server(vec![hello()]);
             let mut again = self::backend(&at, &stop);

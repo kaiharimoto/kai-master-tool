@@ -175,6 +175,12 @@ pub trait ModelBackend {
     /// Its answers are held to `spent` from now on, where it runs its own loop. Every other's rounds are this loop's own to count.
     fn held_to(&mut self, _spent: &Spent) {}
 
+    /// What the provider had told of the cost of the last turn, where that was stopped in the middle (LATER 39): nobody takes its
+    /// events any more. None where it had told nothing, or the turn came to its end.
+    fn told_so_far(&self) -> Option<Usage> {
+        None
+    }
+
     /// `turn(request)`: the answer's events, each pushed to `emit` as it comes; when `emit` answers
     /// [`ControlFlow::Break`] the run was stopped there, and the backend stops too and answers it. `inbox` is the
     /// request's queue (`TurnRequest.inbox`), handed only to a backend that runs its own loop and takes words mid-run.
@@ -197,6 +203,10 @@ impl<B: ModelBackend + ?Sized> ModelBackend for Box<B> {
 
     fn held_to(&mut self, spent: &Spent) {
         (**self).held_to(spent);
+    }
+
+    fn told_so_far(&self) -> Option<Usage> {
+        (**self).told_so_far()
     }
 
     fn turn(

@@ -37,6 +37,7 @@ use neue_core::stored::generated::{AiConnection, AiPrefs};
 use neue_net::live::Stop;
 
 use crate::crews::carry_on::Answered;
+use crate::crews::cut_calls::Counted;
 use crate::crews::running::Crews;
 use crate::helper::Looking;
 use crate::talks::Talks;
@@ -725,7 +726,8 @@ impl Running {
         let rounds = counted.map(|p| usize::try_from(p.sanitised().root_rounds()).unwrap_or(0)).or(rounds);
         let (effort, steps) = pace(&session, &prefs, &connection, &strength, rounds);
         if budget > 0 {
-            self.summarised(&connection, &mut *model, &*desk, &tools, budget, None)?;
+            let mut model = self.counted(&mut *model, (crews.as_ref(), &session.id, &connection));
+            self.summarised(&connection, &mut model, &*desk, &tools, budget, None)?;
         }
         // Set once: the same advisor on every later request of the conversation.
         let answered = session.turns.iter().any(|t| t.role == Role::Assistant);
@@ -787,7 +789,8 @@ impl Running {
             })),
             ..AgentLoop::default()
         };
-        let mut model = Unstopped { model: &mut *model, shared: &self.shared };
+        let mut counted = self.counted(&mut *model, (crews.as_ref(), &session.id, &connection));
+        let mut model = Unstopped { model: &mut counted, shared: &self.shared };
         let root = (crews.as_ref(), session.id.as_str(), &connection);
         let mut emit = |event| self.root_event(root, event);
         if words_only {
@@ -798,6 +801,25 @@ impl Running {
             return agent.run(&mut model, &mut runner, &request, &mut emit);
         }
         agent.run(&mut model, &mut *runner, &request, &mut emit)
+    }
+
+    /// `model`, its calls counted for the crew it is the root of though the run is stopped under them.
+    fn counted<'a>(
+        &'a self,
+        model: &'a mut dyn ModelBackend,
+        (crews, session, connection): (Option<&'a Crews>, &'a str, &'a AiConnection),
+    ) -> Counted<'a> {
+        let clock = self.shared.traces.clock();
+        Counted::new(
+            model,
+            connection,
+            Box::new(move || clock.now()),
+            Box::new(move |used, words| {
+                if let Some(crews) = crews {
+                    crews.root_cut(session, used, words);
+                }
+            }),
+        )
     }
 
     /// An event of a conversation's own run, with what its crew hears of it.
@@ -817,7 +839,13 @@ impl Running {
             AgentEvent::Round { usage, .. } => spent = Some(usage.clone()),
             _ => {}
         }
-        self.shared.event(event)?;
+        if self.shared.event(event).is_break() {
+            // Stopped in the moment it was answered: it is paid for all the same.
+            if let Some(spent) = spent {
+                crews.root_cut(session, &crate::crews::running::priced(&spent, connection), "");
+            }
+            return ControlFlow::Break(());
+        }
         // It spends from its crew's budget, read before its next tool: here, never on a thread of its own.
         match spent.map(|spent| crews.root_spent(session, &spent, connection, &self.stop)) {
             Some(Err(_)) => ControlFlow::Break(()),
