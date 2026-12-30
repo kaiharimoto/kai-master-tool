@@ -230,7 +230,8 @@ Each is a commit with a test that fell without it. What a person sees now, and t
   missing. Its cost line says how many are kept. They are in `sleep/deep.json` beside the deck's sleeps until the reading is written.
 - **62** Ai's `undo` names each step as *History* does, and whose it was, and stops before one of the person's unless they asked. `run_action`'s too.
   Claude's steps by `desk_ai_tool` are Claude's; by `desk_action` they are the person's, as all it does is. Moves the lane `ai-catalogue`,
-  the `undo` lines of `fixtures/tools/` and two that count the tools' tokens, and five pictures of `fixtures/ui/ai/`, whose *≈41k* is *≈42k*.
+  and in `fixtures/tools/` the `undo` lines and those that count the tools' tokens. The tool's own words were cut by as much as its new switch takes:
+  the panel's *≈41k* stands.
 
 **Left out: 39**, a call that is cut off is counted. It is four things and not one small one. Stop lets go of the run at once, so what the
 provider said comes to nobody: it has to be counted as the answer begins and the rest added at its end, which is another event through the

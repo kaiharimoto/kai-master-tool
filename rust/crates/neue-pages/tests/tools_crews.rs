@@ -869,7 +869,7 @@ fn ais_undo_stops_before_a_step_of_the_persons() {
     assert_eq!((first, said.is_error, left(&u)), ("Undid 2 steps", false, 5), "{rest}");
     assert_eq!(rest.matches("(yours)").count(), 2, "{rest}");
     let theirs = "The next step is the person's: \u{201c}";
-    let asks = "Take it back only if the person asked for that, with undo and persons_too: true.";
+    let asks = "Take it back only if the person asked for that, with undo and all: true.";
     assert!(rest.contains(theirs) && rest.ends_with(asks), "{rest}");
     for (tool, input) in [("undo", "{}"), ("run_action", r#"{"action":"UNDO"}"#)] {
         let said = u.panel(tool, input);
@@ -879,11 +879,11 @@ fn ais_undo_stops_before_a_step_of_the_persons() {
     // Put back, its steps are its own still; asked for, the person's goes too, and is said to be theirs.
     let said = u.panel("undo", r#"{"redo":true,"steps":2}"#);
     assert_eq!((said.content.matches("(yours)").count(), left(&u)), (2, 4), "{}", said.content);
-    let said = u.panel("undo", r#"{"steps":9,"persons_too":true}"#);
+    let said = u.panel("undo", r#"{"steps":9,"all":true}"#);
     assert_eq!((said.content.matches("(yours)").count(), said.content.matches("(the person's)").count()), (3, 1));
     assert_eq!(left(&u), 3);
     // The person's own undo asks nobody.
-    let _ = u.panel("undo", r#"{"redo":true,"steps":9,"persons_too":true}"#);
+    let _ = u.panel("undo", r#"{"redo":true,"steps":9,"all":true}"#);
     u.w.hands.app.builder.undo();
     assert!(u.w.hands.app.builder.history.can_redo());
 }

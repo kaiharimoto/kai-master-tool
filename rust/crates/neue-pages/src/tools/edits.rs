@@ -72,7 +72,7 @@ impl Group for Edits {
             "undo" => {
                 let steps = tool_spec::int(i, "steps").unwrap_or(1);
                 let of = |name| tool_spec::bool(i, name) == Some(true);
-                Ok(undo(desk, steps, of("redo"), of("persons_too")))
+                Ok(undo(desk, steps, of("redo"), of("all")))
             }
             "import_deck" => must("text").and_then(|text| import_deck(desk.app, text, string("name"))),
             "export_deck" => must("format").map(|format| export_deck(desk.app, format)),
@@ -841,7 +841,7 @@ pub(super) fn not_yours(desk: &Desk<'_>, redo: bool) -> Option<String> {
     let does = if redo { "Put it back" } else { "Take it back" };
     theirs.then(|| {
         format!(
-            "The next step is {whose}: \u{201c}{what}\u{201d}. {does} only if the person asked for that, with undo and persons_too: true."
+            "The next step is {whose}: \u{201c}{what}\u{201d}. {does} only if the person asked for that, with undo and all: true."
         )
     })
 }
