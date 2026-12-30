@@ -14,6 +14,7 @@ use neue_core::ai::crew::knowledge_reach::KnowledgeReach;
 use neue_core::ai::crew::run_profile::RunProfile;
 use neue_core::ai::evidence::evidence::Source;
 use neue_core::ai::playbook::playbook::{Check, Play, Playbook};
+use neue_core::ai::report::book::guide_book::GuideBook;
 use neue_core::stored::generated::AiConnection;
 
 use crate::shell::App;
@@ -71,6 +72,17 @@ pub trait Unit: Send + Sync + Debug {
     ///
     /// As [`Self::drafted`]'s.
     fn ran(&self, play: &Play, verdict: &str, words: &str, check: Option<Check>, at: i64) -> Result<(), String>;
+    /// The chapter of the guide it writes, by its id, and the entries of the playbook it teaches, by theirs; none for a unit of the
+    /// playbook's.
+    fn chapter(&self) -> Option<(String, Vec<String>)>;
+    /// The kept book with its own chapter on top.
+    fn guide(&self, stored: &GuideBook) -> GuideBook;
+    /// Its chapter written, `after` its book with the write in it.
+    ///
+    /// # Errors
+    ///
+    /// It writes anything else of the guide; and as [`Self::drafted`]'s.
+    fn chaptered(&self, stored: &GuideBook, after: &GuideBook, evidence: &[Source]) -> Result<(), String>;
     /// A decision or a ruling measured, which has no check to put on it: whether it held, and what was found.
     ///
     /// # Errors

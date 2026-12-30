@@ -172,6 +172,16 @@ else is refused, with why.\n\
     }
 }
 
+/// A worker of Heavy Swarm's that writes a chapter of the guide: it is given the guide's own tool, which no other worker has, in the
+/// place of the playbook's. Only the app starts one, and what it writes is a draft.
+#[must_use]
+pub fn chapter_writer() -> AgentRole {
+    let mut role = worker();
+    role.tools.retain(|t| !t.starts_with("playbook_") || t == "playbook_read" || t == "playbook_search");
+    role.tools.push("reader_guide".to_string());
+    role
+}
+
 /// The name of [`sleeper`].
 pub const SLEEPER: &str = "sleeper";
 

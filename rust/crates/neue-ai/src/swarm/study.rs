@@ -16,12 +16,14 @@ use neue_core::ai::held;
 use neue_core::ai::memory::ai_memory;
 use neue_core::ai::swarm::campaign::RUNNING;
 use neue_core::ai::swarm::campaign_decisions;
-use neue_core::ai::swarm::keep::draft::{AWAITING_KEEPER, Draft, OPEN, RETRY_MS, UNDONE, WAITING, Who};
+use neue_core::ai::swarm::keep::chapter::{self, Rests};
+use neue_core::ai::swarm::keep::draft::{AWAITING_KEEPER, Draft, DraftKind, OPEN, RETRY_MS, UNDONE, WAITING, Who};
 use neue_core::ai::tool_tiers::OFF;
 use neue_core::kotlin;
 use neue_core::stored::generated::AiConnection;
 use neue_net::live::Stop;
 
+use super::chapters::Teaches;
 use super::unit::Unit;
 use super::{HAND, Moment, PREFIX, Swarms, held};
 use crate::crews::asked::Ask;
@@ -45,6 +47,8 @@ pub(super) struct Runs<'a> {
     pub carried: Option<Draft>,
     pub against: &'a str,
     pub kind: &'a str,
+    /// The chapter of the guide it writes, for a unit that writes one.
+    pub teaches: Option<&'a Teaches>,
     /// The campaign step's own pinned model, empty for none, where the connection is a campaign order's step: the order decides
     /// the connection and the pin wins over the worker's route. None for a unit started by hand, which is routed as any worker.
     pub pin: Option<&'a str>,
@@ -199,6 +203,7 @@ impl Swarms {
                 carried: None,
                 against: "",
                 kind: "",
+                teaches: None,
                 pin: None,
                 since: self.0.crews.stops(),
                 began: &|_, _| Ok(()),
@@ -311,7 +316,8 @@ impl Swarms {
         if of.carried.is_none() && self.settled(of.campaign, of.unit) {
             return Ok(nothing(SETTLED.to_string(), of.connection));
         }
-        let (crews, at, worker) = (&self.0.crews, self.now(), agent_role::worker());
+        let worker = if of.teaches.is_some() { agent_role::chapter_writer() } else { agent_role::worker() };
+        let (crews, at) = (&self.0.crews, self.now());
         let named = |id: &str| ai_memory::safe_id(id);
         let conversation = format!("{PREFIX}{}-{}-{at}", named(of.campaign), named(of.unit));
         // The worker's route as the spawn resolves it: the connection it really runs on is its writer.
@@ -325,6 +331,7 @@ impl Swarms {
             (of.campaign, of.unit, of.deck),
             &conversation,
             start.clone(),
+            of.teaches.map(|t| t.chapter.clone()),
             Box::new(move |d| {
                 keeps.save_draft(d)?;
                 Ok(keeps.draft(&d.campaign, &d.id))
@@ -436,14 +443,21 @@ fn start_of(of: &Runs<'_>, on: &AiConnection, role: &str, at: i64) -> Draft {
     let (against, unit_kind) = (or(of.against, |d| &d.against), or(of.kind, |d| &d.unit_kind));
     let mut writers = of.carried.as_ref().map_or_else(Vec::new, Draft::all_writers);
     writers.retain(|w| *w != writer);
-    let start = of.carried.clone().unwrap_or_else(|| Draft {
+    let store = of.teaches.map_or_else(|| format!("playbook:{}", of.deck), |_| chapter::store(of.deck));
+    let mut start = of.carried.clone().unwrap_or_else(|| Draft {
         campaign: of.campaign.to_string(),
         unit: of.unit.to_string(),
         role: role.to_string(),
         at,
         deck: of.deck.to_string(),
-        ..Draft::new(of.unit, &format!("playbook:{}", of.deck))
+        ..Draft::new(of.unit, &store)
     });
+    // What a chapter is written on is written down by the app, as it was handed to the unit, and never as the unit says.
+    if let Some(t) = of.teaches {
+        start.kind = DraftKind::Chapter.word().to_string();
+        start.proofs = t.rests.iter().map(Rests::word).collect();
+        start.read = t.rests.iter().map(|r| format!("p:{}", r.id)).collect();
+    }
     Draft { writer, writers, state: OPEN.to_string(), against, unit_kind, ..start }
 }
 

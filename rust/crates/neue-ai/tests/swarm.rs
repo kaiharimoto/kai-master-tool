@@ -41,6 +41,7 @@ use neue_core::ai::playbook::playbook_ids;
 use neue_core::ai::report::book::guide_book;
 use neue_core::ai::swarm::campaign::{self, Campaign, Lanes, PAUSED, QuietHours, RUNNING, RouteStep, STOPPED};
 use neue_core::ai::swarm::campaign_log::{self, CampaignEntry, UNIT_QUEUED, kinds};
+use neue_core::ai::swarm::keep::chapter as keep_chapter;
 use neue_core::ai::swarm::keep::draft::{
     self, AWAITING_KEEPER, Draft, HELD, KEPT, OPEN, REFUSED, SITTING, UNDONE, WAITING, Who,
 };
@@ -626,6 +627,8 @@ fn all_minds(request: &TurnRequest) -> Vec<BackendEvent> {
         verdict(request, "keep", 4)
     } else if offers(plan_admit::TOOL) || !answered(request).is_empty() {
         vec![answers("Nothing more.")]
+    } else if offers("reader_guide") {
+        vec![call("reader_guide", r#"{"action":"write_chapter"}"#)]
     } else {
         vec![call("playbook_write", "{}")]
     }
@@ -2693,6 +2696,183 @@ fn over_forty_cycles_the_plan_and_the_decisions_are_worked_on() {
     assert!(told(&[
         "A mistake to learn from: g1, turn 2: held Made Answer; better was Made Extender (about 18 points"
     ]));
+}
+
+fn chapter_of(id: &str, title: &str, text: &str) -> guide_book::Chapter {
+    let text = json::to_text(&Element::string(text));
+    let c = format!(
+        r#"{{"id":"{id}","title":"{title}","sections":[{{"id":"{id}/s","title":"How","blocks":[{{"type":"text","id":"{id}/s/1","text":{text}}}]}}]}}"#
+    );
+    plain(&c)
+}
+
+/// A deck with one line that is proven, and a unit's hand that writes `text` as the chapter it was sent to write.
+fn teaches(deck: &str, text: fn(usize) -> String) -> (Bed, Campaign) {
+    let bed = bed();
+    bed.inside();
+    let proven = a_line("line-1");
+    bed.brains.book(deck, vec![Play { check: Some(proof(&proven)), ..proven }]);
+    *held(&bed.desk.deck) = Some(Deck { main: vec![CardId(900_000_001)], ..Deck::default() });
+    let (swarms, home, n) = (bed.swarms.clone(), bed.desk.clone(), AtomicUsize::new(0));
+    bed.room.hand(move |call, by| {
+        let unit = swarms.unit_of(&by.crew).expect("a unit");
+        let Some(id) = unit.chapter() else { return Ok(ToolResult::new(&call.id, &call.name, "Nothing written.")) };
+        let stored = guide_book::read(home.files.read(&guide_book::path(&unit.deck)).as_deref());
+        let stored = stored.unwrap_or_else(|| guide_book::GuideBook::new("Made"));
+        let own = chapter_of(id, "The lines", &text(n.fetch_add(1, Ordering::SeqCst)));
+        let after = keep_chapter::into(&unit.guide(&stored), &own);
+        unit.chaptered(&stored, &after, &[]).expect("drafted");
+        Ok(ToolResult::new(&call.id, &call.name, "Drafted."))
+    });
+    bed.room.mind(|_, request, _| all_minds(request));
+    *held(&bed.room.time.0) = Some(EVENING);
+    *held(&bed.desk.night) = Some(bed.room.time.clone());
+    bed.paced(|| TICK_MS);
+    let c = bed.campaign(deck);
+    // The lines themselves are left: what is asked here is the guide.
+    let line = |n: i32| self::line(n, 1, kinds::STEER);
+    bed.log(&c.id, &CampaignEntry { target: "lines".into(), part: ENOUGH.into(), ..line(2) });
+    bed.log(&c.id, &CampaignEntry { target: "plan".into(), part: ENOUGH.into(), ..line(3) });
+    (bed, c)
+}
+
+impl Bed {
+    fn guide(&self, deck: &str) -> Vec<guide_book::Chapter> {
+        let book = guide_book::read(self.files().read(&guide_book::path(deck)).as_deref());
+        let own = [regional_view::ID, progress_chapter::ID];
+        book.map(|b| b.chapters).unwrap_or_default().into_iter().filter(|c| !own.contains(&&*c.id)).collect()
+    }
+
+    fn settled(&self, c: &Campaign, outcome: JournalOutcome) -> JournalEntry {
+        let of = || self.swarms.journal(&c.id).into_iter().find(|e| e.outcome == outcome && e.kind == "chapter");
+        comes("a chapter is settled", || of().is_some());
+        of().expect("one")
+    }
+}
+
+/// The guide's chapters got no unit in forty cycles (B4). One is written on what is proven, kept by the advisor into the deck's own
+/// book, and is not written again while the guide teaches all there is; the person takes it back out, and again puts it in.
+#[test]
+fn a_chapter_is_written_on_what_is_proven_and_kept_into_the_guide() {
+    let (bed, c) = teaches("deck-teach", |_| "Open with Made Starter and search Made Extender.".into());
+    let briefs: Arc<Mutex<Vec<(String, String)>>> = Arc::default();
+    let offered: Arc<Mutex<Vec<Vec<String>>>> = Arc::default();
+    let (seen, tools) = (briefs.clone(), offered.clone());
+    bed.room.mind(move |_, request, _| {
+        let words = request.history[0].text();
+        if words.contains("reader_guide write_chapter") {
+            held(&tools).push(request.tools.iter().map(|t| t.name.clone()).collect());
+        }
+        held(&seen).push((request.system.clone(), words));
+        all_minds(request)
+    });
+    bed.swarms.restore();
+    let kept = bed.settled(&c, JournalOutcome::Kept);
+    assert_eq!((kept.title.as_str(), kept.resource.as_str()), ("Chapter: The lines", "guide:deck-teach"));
+    let of = |b: &Bed| b.guide("deck-teach").iter().map(|c| c.id.clone()).collect::<Vec<_>>();
+    assert_eq!(of(&bed), ["the-lines"]);
+    let told = held(&briefs).clone();
+    let unit = told.iter().find(|(_, b)| b.contains("reader_guide write_chapter")).expect("its brief");
+    assert!(unit.1.contains("Normal Summon Made Starter") && unit.1.contains("This unit is for: the guide's chapter"));
+    assert!(
+        held(&offered)
+            .iter()
+            .all(|tools| tools.contains(&"reader_guide".into()) && !tools.contains(&"playbook_write".into()))
+    );
+    let (system, advisor) = told.iter().find(|(_, b)| b.starts_with("# Draft ")).expect("the advisor's");
+    assert!(
+        system.contains("the chapter\nbelow") && advisor.contains("Open with Made Starter and search"),
+        "{advisor}"
+    );
+    // All of it is taught: no unit more, however long it runs.
+    let part = "guide:the-lines";
+    let units = || bed.queued_after(&c, part, 0);
+    let had = units();
+    let steps = Arc::new(AtomicUsize::new(0));
+    let count = steps.clone();
+    bed.paced(move || {
+        count.fetch_add(1, Ordering::SeqCst);
+        HOUR
+    });
+    comes("a day goes by", || steps.load(Ordering::SeqCst) > 24);
+    assert_eq!(units(), had);
+    bed.swarms.stop(&c.id).expect("written");
+    let rated = bed.swarms.ratings(&c.id).into_iter().find(|(id, _)| id == part).expect("rated").1;
+    assert!((rated.readings[0].value - 1.0).abs() < 1e-9, "{rated:?}");
+
+    assert_eq!(bed.reverse(&c.id, kept.n, JournalOutcome::Undone), "Undone.");
+    assert!(of(&bed).is_empty(), "out of the guide again");
+    let n = bed.swarms.journal(&c.id).last().expect("a line").n;
+    assert_eq!(bed.reverse(&c.id, n, JournalOutcome::Kept), "Kept: the chapter \u{201c}The lines\u{201d}.");
+    assert_eq!(of(&bed), ["the-lines"]);
+    // Gone on with since, the person's words are never taken away with it.
+    let mut book = guide_book::read(bed.files().read(&guide_book::path("deck-teach")).as_deref()).expect("a book");
+    book.chapters.iter_mut().find(|c| c.id == "the-lines").expect("it").title = "My lines".into();
+    let text = guide_book::write(&book).expect("written");
+    bed.files().write(&guide_book::path("deck-teach"), Some(&text)).expect("kept");
+    let n = bed.swarms.journal(&c.id).last().expect("a line").n;
+    let said = bed.reverse(&c.id, n, JournalOutcome::Undone);
+    assert!(said.contains("changed since it was kept"), "{said}");
+    assert_eq!(bed.guide("deck-teach")[0].title, "My lines");
+}
+
+/// A chapter of the person's own is not the study's to write over: what a unit makes of it is held for them, no advisor asked, and
+/// their own stands until they keep it.
+#[test]
+fn a_chapter_of_the_persons_is_held_for_them() {
+    let (bed, c) = teaches("deck-mine", |_| "Open with Made Starter.".into());
+    let mine = chapter_of("the-lines", "The lines", "My own words.");
+    let book = guide_book::GuideBook { chapters: vec![mine.clone()], ..guide_book::GuideBook::new("Made") };
+    let text = guide_book::write(&book).expect("written");
+    bed.files().write(&guide_book::path("deck-mine"), Some(&text)).expect("kept");
+    bed.room.mind(|_, request, _| {
+        assert!(!request.tools.iter().any(|t| t.name == keeper_verdict::TOOL), "no advisor is asked");
+        all_minds(request)
+    });
+    bed.swarms.restore();
+    let held_for = bed.settled(&c, JournalOutcome::Held);
+    bed.swarms.stop(&c.id).expect("written");
+    assert!(held_for.reasons[0].contains("is your own chapter"), "{:?}", held_for.reasons);
+    assert_eq!(bed.guide("deck-mine"), [mine]);
+    let said = bed.reverse(&c.id, held_for.n, JournalOutcome::Kept);
+    assert!(said.starts_with("Kept: the chapter"), "{said}");
+    assert!(
+        guide_book::write(&guide_book::GuideBook { chapters: bed.guide("deck-mine"), ..book })
+            .expect("text")
+            .contains("Open with")
+    );
+}
+
+/// A chapter that says more than what it teaches is refused by code, and no advisor sees it; and a Keep an app ended in, after the
+/// book and before its journal, is settled once and written once.
+#[test]
+fn a_chapter_is_refused_by_code_and_a_keep_cut_off_is_settled_once() {
+    let (bed, c) = teaches("deck-says", |_| "It opens 63 % of hands.".into());
+    bed.swarms.restore();
+    let no = bed.settled(&c, JournalOutcome::Refused);
+    bed.swarms.stop(&c.id).expect("written");
+    assert_eq!(no.by.gate, "G1 Numbers");
+    assert!(bed.guide("deck-says").is_empty());
+
+    let d = bed.swarms.draft(&c.id, &no.draft).expect("the draft");
+    let own = chapter_of("the-lines", "The lines", "Open with Made Starter.");
+    let decided =
+        JournalEntry { reasons: vec!["Clear.".into()], kind: "chapter".into(), ..entry(&c, 0, JournalOutcome::Kept) };
+    let cut = Draft {
+        id: "d9".into(),
+        ops: vec![keep_chapter::op(None, &own).expect("an op")],
+        state: WAITING.into(),
+        decided: Some(decided),
+        entry: 0,
+        ..d
+    };
+    bed.put(&cut);
+    let book = guide_book::GuideBook { chapters: vec![own], ..guide_book::GuideBook::new("Made") };
+    bed.files().write(&guide_book::path("deck-says"), Some(&guide_book::write(&book).expect("text"))).expect("kept");
+    let said = bed.judge(&cut);
+    assert!(said.starts_with("Kept by the advisor: the chapter"), "{said}");
+    assert_eq!((bed.guide("deck-says").len(), bed.state(&cut).as_str()), (1, KEPT));
+    assert!(bed.judge(&cut).contains("already kept"));
 }
 
 /// Units that fail for no reason of their work do not make a part rest: they are tried again an hour later, not at every step.
