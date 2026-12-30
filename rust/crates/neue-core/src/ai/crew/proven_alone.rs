@@ -13,7 +13,6 @@ use crate::ai::evidence::ledger::Proof;
 use crate::ai::questions::tray;
 use crate::ai::tool_spec;
 use crate::json::{self, Element, Object};
-use crate::sync::sha256;
 
 /// How many entries go in by themselves for one deck in one run: true lines without end crowd out what matters.
 pub const MOST: usize = 20;
@@ -27,14 +26,19 @@ const ASKED: [&str; 4] = ["cards", "at_least", "turn", "deck_id"];
 /// The chances going first and second of at least so many of some cards.
 pub type Odds = dyn Fn(&[String], i32) -> Option<(f64, f64)>;
 
-/// What is worked out where the write goes in, on the deck as it is.
+/// What is worked out where the write goes in, on the deck **the write is for**, as it is now: whoever makes it passes over the deck that a proof was
+/// asked of, which may be another.
 pub struct Here<'a> {
     /// The chances going first and second of at least so many of these cards, by their printed names, in the opening hand.
     pub odds: &'a Odds,
     /// A card's text by its exact printed name.
     pub text: &'a dyn Fn(&str) -> Option<String>,
-    /// What the person has said no to, by [`content`].
+    /// Whether the Main Deck holds a card, by its printed name. The odds of one it does not hold are true, and worth nothing.
+    pub held: &'a dyn Fn(&str) -> bool,
+    /// The entries the person has said no to in this place, as they were written then.
     pub refused: &'a [String],
+    /// The entries that stood there before the write.
+    pub stood: &'a [String],
 }
 
 impl std::fmt::Debug for Here<'_> {
@@ -43,11 +47,45 @@ impl std::fmt::Debug for Here<'_> {
     }
 }
 
-/// What an entry of `resource` says, whatever its capitals and signs: a no holds for it whoever writes it again.
-#[must_use]
-pub fn content(resource: &str, entry: &str) -> String {
-    sha256::hex_text(&format!("{resource}\n{}", tray::words(entry).join(" ")))
+/// What an entry is about, by which a no to one is a no to another.
+#[derive(PartialEq, Eq)]
+enum About {
+    /// Odds: what was asked and never what came out, which a change to the deck makes another number.
+    Odds(String, Vec<String>),
+    /// A card's text: the card, and the words.
+    Quote(String, String),
+    /// Anything else, by its words.
+    Words(Vec<String>),
 }
+
+fn about(entry: &str) -> About {
+    let asked = entry.strip_suffix("% of the time.").and_then(|e| e.rsplit_once("\u{201d}, "));
+    if let Some((asked, number)) = asked
+        && number.chars().all(|c| c.is_ascii_digit() || c == '.')
+        && let Some((says, cards)) = asked.split_once(" of \u{201c}")
+        && says.starts_with(OPENING)
+    {
+        let mut cards: Vec<String> = cards.split("\u{201d}, \u{201c}").map(str::to_string).collect();
+        cards.sort_unstable();
+        return About::Odds(says.to_string(), cards);
+    }
+    quoted(entry).map_or_else(
+        || About::Words(tray::words(entry)),
+        |(name, words)| About::Quote(name.to_string(), words.to_string()),
+    )
+}
+
+/// Whether a no to `one` holds for `other`: the same question, however its cards are ordered and whatever came out; a quote of the same card that holds
+/// the other or is held by it; or the same words.
+fn same_matter(one: &str, other: &str) -> bool {
+    match (about(one), about(other)) {
+        (About::Quote(a, one), About::Quote(b, other)) => a == b && (one.contains(&other) || other.contains(&one)),
+        (one, other) => one == other,
+    }
+}
+
+/// How the app's sentence of odds begins.
+const OPENING: &str = "Opening hand, going ";
 
 /// The sentences the app would write from a question to `hand_odds`, its numbers worked out now: one for each turn it asked about. None where it
 /// asked for more than the sentence would say.
@@ -60,24 +98,29 @@ pub fn odds_sentences(input: &Object, here: &Here<'_>) -> Vec<String> {
         && cards.len() <= CARDS
         && distinct(cards.iter().cloned()).len() == cards.len()
         && (1..=5).contains(&at_least)
-        && cards.iter().all(|name| (here.text)(name).is_some());
+        && cards.iter().all(|name| (here.text)(name).is_some() && (here.held)(name));
     if !known || !whole {
         return Vec::new();
     }
     let Some((first, second)) = (here.odds)(&cards, at_least) else { return Vec::new() };
     let of = cards.iter().map(|name| format!("\u{201c}{name}\u{201d}")).collect::<Vec<_>>().join(", ");
     let says = |turn: &str, odds: f64| {
-        format!("Opening hand, going {turn}: at least {at_least} of {of}, {:.1}% of the time.", odds * 100.0)
+        format!("{OPENING}{turn}: at least {at_least} of {of}, {:.1}% of the time.", odds * 100.0)
     };
     let turn = tool_spec::string(input, "turn").unwrap_or("both");
     let first = (turn != "second").then(|| says("first", first));
     first.into_iter().chain((turn != "first").then(|| says("second", second))).collect()
 }
 
+/// A card's name and what is quoted of it, where an entry is no more than that.
+fn quoted(entry: &str) -> Option<(&str, &str)> {
+    let (name, quoted) = entry.split_once(": \u{201c}")?;
+    Some((name, quoted.strip_suffix('\u{201d}').filter(|q| !q.is_empty())?))
+}
+
 /// Whether `entry` is a card's exact printed name and whole sentences of its text, as they are printed.
 fn quotes(entry: &str, here: &Here<'_>) -> bool {
-    let Some((name, quoted)) = entry.split_once(": \u{201c}") else { return false };
-    let Some(quoted) = quoted.strip_suffix('\u{201d}').filter(|q| !q.is_empty()) else { return false };
+    let Some((name, quoted)) = quoted(entry) else { return false };
     let Some(text) = (here.text)(name) else { return false };
     let begins = |at: usize| at == 0 || text[..at].ends_with(['\n', '\r']) || text[..at].ends_with(". ");
     let ends = |at: usize| {
@@ -119,8 +162,9 @@ pub fn guide(
     let guide = w.kind == crew_review::MEMORY && w.resource.starts_with("guide:");
     let whole = !guide || unknown || !w.removed.is_empty() || !w.pending();
     let mut out = Parted::default();
-    for entry in &w.added {
-        let refused = here.refused.contains(&content(&w.resource, entry));
+    // Each once; and of what stands there already there is nothing to say.
+    for entry in distinct(w.added.iter().cloned()).iter().filter(|entry| !here.stood.contains(entry)) {
+        let refused = here.refused.iter().any(|no| same_matter(no, entry));
         if !whole && !refused && out.proven.len() < room.min(MOST) && guide_entry(entry, &proofs(entry), here) {
             out.proven.push(entry.clone());
         } else {
