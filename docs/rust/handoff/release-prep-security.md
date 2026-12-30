@@ -81,32 +81,54 @@ The release's security and privacy (`docs/harness/briefs/rel-security.md`).
 
 ## The release that refuses itself (entry 133's third part), 30 December 2026
 
-**Built, not joined.** `tools/release/passed.py <commit>` answers yes, no or not known, with its reasons. `must-pass.json` beside it is what has to
-have passed. `passed-try.py` tries it on 45 made-up answers of GitHub's, and with `--planted` on 34 mistakes put into it one at a time, all of them seen.
-`docs/release/rust-release-gate.patch` puts it into `rust-release.yml` (first thing, and again before anything is written) and its trials into
-`rust.yml`. It goes in before or after the new Android key's patch, with the same result, and actionlint finds nothing. **The steps have not run on
-GitHub**; that the job's token may read actions and checks is by GitHub's documentation.
+**The lead takes this before the last 1.90**, once critic A has read it and the trial of the release that runs has ended. `.github/` is as it was on this branch.
 
-**What was asked before it: nothing.** `rust-release.yml` publishes whatever `main` is at that moment. `release-neue.yml` and `release.yml` ask nothing
-either, and begin by a pushed tag as well. They are left alone: after 2.0.0 they stay for the way back only.
+- `tools/release/passed.py <commit> [--main]`: yes, no or not known, with its reasons. It only reads, and runs by hand today.
+- `tools/release/must-pass.json`: what has to have passed (`rust.yml`, `rust-android.yml`, `rust-switch-trial.yml`, and `rust-release.yml` without `publish`), and which files are documents.
+- `tools/release/passed-try.py`: 56 made-up answers of GitHub's, each to be answered for its own reason, and the list held to the workflows. `--planted` puts 45 mistakes into the script one at
+  a time: all were seen. `--write` writes the jobs again after a change of the workflows; the switch's two scripts and `take-new-key.sh` do so themselves.
+- [`rust-release-gate.patch`](../../release/rust-release-gate.patch), for `publish` alone: `commit` is named, `main` is it, and the script says yes, first and again before anything is written
+  (`tools/release/may-publish.sh`). A trial is as it was.
+- [`release-by-hand.patch`](../../release/release-by-hand.patch), for `release.yml`: below.
+
+Tried with both patches in: `cargo test -p xtask` and `try-the-switch.sh`; the Android key's patches before and after them, with the same workflows at the end; actionlint. **Not tried: the
+steps on GitHub.** That the job's token may read actions and checks is by GitHub's documentation. If it may not, the answer is "not known" and nothing is published.
 
 | What could be got past | What it says now |
 | --- | --- |
-| A run of another commit; a branch's run read as main's | Runs are taken by the commit they name, never by branch. A commit that touched only words has no run: both are started by hand |
+| A run of another commit; a branch's run read as main's | Runs are taken by the commit they name, never by branch. One of an earlier commit counts only where nothing but listed documents changed since |
 | A pull request's run, or a copy of the repository's | Not counted. A pull request tests its merge, which is another tree |
-| A run that was stopped, or is still going | Not counted. Main's own run may still go on beside a whole one |
-| A job skipped, or not there | No, by the list of names. A run by hand from a branch outside `claude/` skips the wrong ports |
+| A run that was stopped, or is still going | Not counted. Main's own may still go on beside a whole one |
+| A job skipped, or not there | No, by the list of names |
 | A step skipped under a green job | No, unless the same job made it on another system, or the cache had it |
 | A step that failed under a green job | GitHub calls such a step passed (seen on at least five green jobs here), so the workflow is read as it stood at the commit: `continue-on-error` is a no, but for the one step that only reports |
-| One red job started again | No for good: a test failed on this commit. So is a whole green run after a red one |
+| One red job started again, or everything, or a commit of words laid on top | No for good: a test failed on this code. The mend is a new commit |
+| A job that never got a machine, or fell at a step that only fetches | May be started again, and is named |
 
 **To be decided by the reader or the lead**
 
-1. *A red test is a no for good.* A test that fails now and then so costs a new commit and a whole run, which is what running everything again costs. The
-   other way, whoever builds without being watched learns to ask again until it is green. A job that never got a machine, or fell while it
-   fetched something, may be started again: `rust.yml` 52624594930, green at its fourth attempt because no Mac came, is a yes.
-2. *The walk through the real window on a computer* (`rust-window-walk.yml`) is not on the list, though the report's part 9 names it: one of its nine runs so
-   far was green. It is one more entry in `must-pass.json` once it holds.
+1. *A red test is a no for good.* A test that fails now and then so costs a new commit and whole runs. I would keep it: whoever builds unwatched learns to ask again until it is green.
+2. *A download refused inside a step that also builds or tests* (Gradle's, cargo's) looks like any failure of that step, and is a no. `gradle-again.sh` asks three times before it gives up.
+3. `rust-window-walk.yml` is not on the list, though the report's part 9 names it: one of its nine runs so far was green.
 
-**What it cannot see**: a test taken out or loosened inside a job that stays, a shell line that swallows a failure, and a run stopped by hand while a test
-was failing. It also takes the script and the list from the commit it judges, so for changes nobody reads they have to come from `main`, not from the change.
+**What it cannot see**: a test taken out or loosened inside a job that stays, a shell line that swallows a failure, and a run stopped by hand while a test was failing. That no test
+reads a listed document is held by looking for lines that name one and open it, not by running without them. It takes the script and the list from
+the commit it judges, so for changes nobody reads they have to come from `main`, not from the change.
+
+### `release.yml` and `release-neue.yml`, read whole
+
+They stay as they are while they are the way back, but for the first line.
+
+| | `release.yml` (the APK) | `release-neue.yml` (the desk) |
+| --- | --- | --- |
+| **Begins by a pushed tag** | **Any `v*`, `v2.0.0` too. It then builds Kotlin's APK and lays it over the Rust one, whose file has the same name.** `rust-release.yml` publishes as GitHub's bot, whose tags start nothing; a release finished by hand after it fell would. A desk's release made by hand did start its workflow (51414903250) | `neue-v*`, but it stops at a number that is taken |
+| Whether the tests passed | Not asked | Not asked |
+| From `main` | Not asked: any branch | Not asked: any branch |
+| The number rises | **Not asked.** A lower one becomes a release, and a number that is out is written over with what another commit builds, while its tag stays | Asked |
+| Started before it is published | No | No |
+| All or nothing | One file | Published as the files go up, with no draft |
+| The certificate | Checked | None |
+
+So until the patch is in: **never publish or tag a `v*` release by hand.** Where `rust-release.yml` falls after its drafts were made and before anything is
+out, delete the drafts and start its last job again. Where the desk's is out and the APK's is not, that job cannot be started again as it is written: the APK's
+draft would have to be published by hand, so the patch has to be in by then.
