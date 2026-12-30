@@ -99,19 +99,22 @@ fn what_java_tells_is_read_by_its_kind() {
 
 #[test]
 fn the_devices_are_named_and_a_java_that_says_nothing_is_not_waited_for_once_nobody_wants_it() {
-    let java = Java::new(Box::new(|phone, what, number, _, _| match what {
-        "microphones" => phone.told(number, Told::Names(vec!["This device's microphone".into()])),
-        "cameras" => {}
-        _ => panic!("{what}"),
-    }));
-    let device = java.device();
-    assert_eq!(device.microphones(), ["This device's microphone"]);
-    let since = Instant::now();
-    let looks = AtomicUsize::new(0);
-    assert!(device.cameras(&|| looks.fetch_add(1, Ordering::SeqCst) < 2).is_err());
-    assert!(since.elapsed() < Duration::from_secs(5));
-    // Nothing is held for a list, so nothing is let go of.
-    assert_eq!(java.asked(), ["microphones 1", "cameras 2"]);
+    quick(Duration::from_secs(5), || {
+        let java = Java::new(Box::new(|phone, what, number, _, _| match what {
+            "microphones" => phone.told(number, Told::Names(vec!["This device's microphone".into()])),
+            "cameras" => {}
+            _ => panic!("{what}"),
+        }));
+        let device = java.device();
+        assert_eq!(device.microphones(), ["This device's microphone"]);
+        let since = Instant::now();
+        let looks = AtomicUsize::new(0);
+        assert!(device.cameras(&|| looks.fetch_add(1, Ordering::SeqCst) < 2).is_err());
+        let took = since.elapsed();
+        // Nothing is held for a list, so nothing is let go of.
+        assert_eq!(java.asked(), ["microphones 1", "cameras 2"]);
+        took
+    });
 }
 
 #[test]
