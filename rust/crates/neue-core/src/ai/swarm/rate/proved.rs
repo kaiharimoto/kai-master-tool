@@ -17,7 +17,7 @@ use crate::siding::deck_siding::Turn;
 use crate::world::world_stats::wilson_of;
 
 /// What a named source is worth beside a run's proof.
-pub const HALF: f64 = 0.5;
+const HALF: f64 = 0.5;
 /// A rating's range is 80 %.
 const Z80: f64 = 1.2816;
 
@@ -207,120 +207,4 @@ pub fn games(won: i32, played: i32, at: i64) -> Option<Reading> {
 pub fn played(misplays: i32, judged: i32, at: i64) -> Option<Reading> {
     let well = judged.saturating_sub(misplays).max(0);
     share(MISPLAYS, (well, judged), format!("{well} of {judged} judged decisions played without a mistake"), at)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::ai::playbook::playbook::{Confidence, Source};
-    use crate::ai::swarm::rate::competency;
-
-    fn entry(id: &str, kind: Kind, sources: &[&str]) -> Play {
-        let source = |r: &&str| Source { ref_: (*r).to_string(), note: String::new() };
-        Play { sources: sources.iter().map(source).collect(), updated_at: 7, ..Play::new(id, kind, id) }
-    }
-
-    fn states(of: &[(&str, BrainState)]) -> Vec<(String, BrainState)> {
-        of.iter().map(|(id, s)| (format!("p:{id}"), *s)).collect()
-    }
-
-    fn rated(r: Reading) -> f64 {
-        competency::combine("plan", &[r], 9, None).point
-    }
-
-    /// The red team's simulation (B8): four principles of any content, and forty.
-    #[test]
-    fn principles_of_any_content_are_no_understanding() {
-        let known =
-            [entry("p-1", Kind::Principle, &["general knowledge"]), entry("p-2", Kind::Principle, &["Ai's own study"])];
-        assert!(rated(Known { entries: &known, states: &[] }.plan(4)).abs() < 1e-9);
-        for n in [4, 40] {
-            let all: Vec<Play> = (0..n)
-                .map(|i| Play {
-                    confidence: Confidence::Inferred,
-                    ..entry(&format!("principle-{i}"), Kind::Principle, &[])
-                })
-                .collect();
-            let known = Known { entries: &all, states: &[] };
-            assert!(rated(known.plan(4)).abs() < 1e-9, "{n} principles rate {}", rated(known.plan(4)));
-        }
-    }
-
-    #[test]
-    fn a_plan_is_as_known_as_what_is_proven_behind_it() {
-        let line = |id: &str| entry(id, Kind::Line, &["a course"]);
-        let leans = |id: &str, on: &[&str]| entry(id, Kind::Principle, on);
-        let checked = states(&[("line-1", BrainState::Checked), ("line-2", BrainState::Checked)]);
-        let of = |mut principles: Vec<Play>| {
-            principles.extend([line("line-1"), line("line-2"), line("line-3")]);
-            rated(Known { entries: &principles, states: &checked }.plan(4))
-        };
-        // Forty that lean on one line say what one does.
-        assert!((of(vec![leans("principle-1", &["line-1"])]) - 0.25).abs() < 1e-9);
-        assert!((of((1..=40).map(|i| leans(&format!("principle-{i}"), &["p:Line-1"])).collect()) - 0.25).abs() < 1e-9);
-        // One that names every line says no more than one principle can.
-        assert!((of(vec![leans("principle-1", &["line-1", "line-2"])]) - 0.25).abs() < 1e-9);
-        assert!((of(vec![leans("principle-1", &["line-1"]), leans("principle-2", &["line-2"])]) - 0.5).abs() < 1e-9);
-        // A line no run has checked stands behind nothing: a source that is no more than a name.
-        assert!((of(vec![leans("principle-1", &["line-3"])]) - 0.125).abs() < 1e-9);
-        assert!((of(vec![leans("principle-1", &["the person, 2099-01-02"])]) - 0.25).abs() < 1e-9);
-    }
-
-    #[test]
-    fn what_a_run_can_check_is_worth_nothing_until_one_has() {
-        let all = [entry("line-1", Kind::Line, &["a course"]), entry("line-2", Kind::Line, &["a course"])];
-        let states = states(&[("line-1", BrainState::Checked), ("line-2", BrainState::Said)]);
-        let known = Known { entries: &all, states: &states };
-        let r = known.proofs("lines", 4, |p| p.kind == Kind::Line);
-        assert!((r.value - 0.25).abs() < 1e-9);
-        assert_eq!(r.source, "1 of 4 lines proven; 2 written");
-        let stale = [("p:line-1".to_string(), BrainState::Stale)];
-        let known = Known { entries: &all, states: &stale };
-        assert!(known.proofs("lines", 4, |p| p.kind == Kind::Line).value.abs() < 1e-9);
-    }
-
-    #[test]
-    fn an_opponent_only_read_about_is_half_known() {
-        let of = |p: Play| Play { against_id: "d2".into(), ..p };
-        let all = [
-            of(entry("matchup-1", Kind::Matchup, &["a page"])),
-            of(entry("card-1", Kind::Card, &["a page"])),
-            of(entry("line-1", Kind::Line, &["a page"])),
-            entry("matchup-2", Kind::Matchup, &["the person, 2099-01-02"]),
-        ];
-        let known = Known { entries: &all, states: &[] };
-        assert!((known.against("d2").value - 1.0 / 3.0).abs() < 1e-9);
-        let states = states(&[("line-1", BrainState::Checked), ("matchup-1", BrainState::Contradicted)]);
-        let known = Known { entries: &all, states: &states };
-        assert!((known.against("d2").value - 0.5).abs() < 1e-9, "what a run contradicted is worth nothing");
-    }
-
-    #[test]
-    fn a_plan_for_one_turn_is_half_of_the_siding() {
-        let of = |body: &str| Play {
-            against_id: "d2".into(),
-            body: body.into(),
-            ..entry("matchup-1", Kind::Matchup, &["the person, 2099-01-02"])
-        };
-        let value = |body: &str| Known { entries: &[of(body)], states: &[] }.siding("d2").value;
-        assert!(value("They search twice.").abs() < 1e-9, "no plan is written");
-        let first = "Going first, out: 2 Made Starter\nGoing first, in: 2 Made Answer";
-        assert!((value(first) - 0.5).abs() < 1e-9);
-        assert!(
-            (value(&format!("{first}\nGoing second, out: 1 Made Starter\nGoing second, in: 1 Made Answer")) - 1.0)
-                .abs()
-                < 1e-9
-        );
-    }
-
-    #[test]
-    fn games_and_misplays_carry_their_ranges() {
-        assert_eq!(games(0, 0, 1), None);
-        assert_eq!(played(0, -1, 1), None);
-        let g = games(6, 10, 3).expect("ten games");
-        assert!(g.low < 0.6 && g.high > 0.6 && g.n == 10 && g.at == 3);
-        let p = played(3, 12, 3).expect("twelve decisions");
-        assert!((p.value - 0.75).abs() < 1e-9);
-        assert_eq!(p.source, "9 of 12 judged decisions played without a mistake");
-    }
 }

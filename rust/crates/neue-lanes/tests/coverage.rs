@@ -2795,6 +2795,11 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("ai/swarm/rests.rs", "ALIKE", "repeats tells two entries alike by it"),
     ("ai/swarm/rests.rs", "WORDS", "repeats tells two entries alike by it"),
     ("ai/swarm/rests.rs", "FAILED_MS", "now and waiting tell units that failed lately by it"),
+    ("ai/swarm/keep/unit_job.rs", "STUDY_PLAN", "allocation::writing answers it for the game plan"),
+    ("ai/swarm/keep/unit_job.rs", "STUDY_DECISION", "allocation::writing answers it for the decisions"),
+    ("ai/swarm/keep/unit_job.rs", "CHAPTER", "allocation::writing answers it for the guide"),
+    ("ai/swarm/swarm_paths.rs", "taught", "deck_learning::paths names the deck's list of its chapters by it"),
+    ("ai/crew/agent_role.rs", "chapter_writer", "neue-ai's swarm runs a chapter's unit as it, and looks at its tools"),
     ("ai/swarm/rests.rs", "SHOWN", "shown lists so many of a part's drafts"),
     ("ai/swarm/rests.rs", "DECK", "turns says why a part is taken up with it"),
     ("ai/swarm/rests.rs", "TOUCHED", "turns says why a part is taken up with it"),
@@ -3935,6 +3940,16 @@ const OWN: &[(&str, &str, &str)] = &[
     ("sha1.rs", "of", "../neue-core/tests/sha1.rs"),
     ("sync/own_place.rs", "own_place", "../neue-core/tests/own_place.rs"),
     ("sync/own_place.rs", "OwnPlace", "../neue-core/tests/own_place.rs"),
+    ("ai/swarm/rate/worth.rs", "worth", "../neue-core/tests/swarm_studies.rs"),
+    ("ai/swarm/rate/worth.rs", "Mistakes", "../neue-core/tests/swarm_studies.rs"),
+    ("ai/swarm/rate/proved.rs", "proved", "../neue-core/tests/swarm_studies.rs"),
+    ("ai/swarm/rate/proved.rs", "Known", "../neue-core/tests/swarm_studies.rs"),
+    ("ai/swarm/rate/counted.rs", "counted", "../neue-core/tests/swarm_studies.rs"),
+    ("ai/swarm/rate/counted.rs", "Counted", "../neue-core/tests/swarm_studies.rs"),
+    ("ai/swarm/brief.rs", "brief", "../neue-core/tests/swarm_studies.rs"),
+    ("ai/swarm/brief.rs", "For", "../neue-core/tests/swarm_studies.rs"),
+    ("ai/swarm/keep/chapter.rs", "chapter", "../neue-core/tests/swarm_studies.rs"),
+    ("ai/swarm/keep/chapter.rs", "Rests", "../neue-core/tests/swarm_studies.rs"),
 ];
 
 /// A public function or constant, and whether it is called on a value (`.name(`) and not by a path.
