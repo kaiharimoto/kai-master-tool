@@ -12,7 +12,7 @@ another thing's own id.
 | --- | ---: |
 | The Rust app cannot read these yet | 6 |
 | The format is ported, and nothing in the app opens the file yet | 4 |
-| The Rust app opens these | 77 |
+| The Rust app opens these | 78 |
 | Made again when missing | 4 |
 | This device's own workings, nothing to move | 4 |
 
@@ -31,8 +31,8 @@ another thing's own id.
 
 | Path | What it holds | In Rust |
 | --- | --- | --- |
+| `ai/goals/*.json` | What is being worked towards for a deck: each goal, what proves it, what was tried and why it was dropped | `neue-core/src/ai/goal/record.rs` |
 | `ai/questions/*.json` | What Ai asked and waits for the person's yes or no on, and their answers | `neue-core/src/ai/questions/tray.rs` |
-| `ai/nights/*/*.json` | What a night of Ai's work came to for a deck | `neue-core/src/ai/report/night/report.rs` |
 | `ai/remote/devices.json, desk.json, mail-*` | Phones paired with this computer | `neue-core/src/ai/remote/remote_devices.rs` |
 | `updates/notes.json` | The notes of the releases read | `neue-core/src/crash/crash_status.rs` |
 
@@ -57,6 +57,7 @@ another thing's own id.
 | `ai/proposals/*.json` | Changes to a deck that Ai proposed | `neue-pages/src/tools/edits.rs` |
 | `ai/predictions.json` | Chances Ai gave, and how they came out | `neue-pages/src/tools/predict.rs` |
 | `ai/feedback.jsonl` | Good, not good and not now | `neue-pages/src/ai/feedback.rs` |
+| `ai/nights/*/*.json` | What a night of Ai's work came to for a deck | `neue-ai/src/nights.rs` |
 | `ai/traces/*.jsonl` | What each run of Ai did and cost | `neue-ai/src/traces.rs` |
 | `ai/brain/*/` | Sleep's marks, archive and records | `neue-ai/src/sleep/mod.rs` |
 | `ai/brain/*.checks.json` | The brain's own checks | `neue-pages/src/tools/brain.rs` |
