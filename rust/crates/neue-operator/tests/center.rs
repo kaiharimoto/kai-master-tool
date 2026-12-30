@@ -1,6 +1,9 @@
 //! The operator as the app holds it, with a real window behind it: `OperatorTokenTest` and `OperatorDigestHostTest` by name,
 //! what is on disk while it is off, and every tool called over HTTP with keys planted in every place that may hold one.
 
+#[path = "../../neue-sound/tests/common/quick.rs"]
+mod quick;
+
 mod desk;
 
 use std::path::{Path, PathBuf};
@@ -27,6 +30,7 @@ use neue_pages::lounge::center::TUNNEL;
 use neue_pages::shell::{App, Menu, Row};
 use neue_profile::DataRoot;
 use neue_store::secrets::Secrets;
+use quick::quick;
 
 const STORE: &str = "secrets/credentials.json";
 
@@ -655,17 +659,20 @@ fn the_window_answers_for_itself_and_a_picture_of_it_draws_nothing_on_the_screen
 
 #[test]
 fn a_window_that_does_not_answer_is_said_to_be_busy() {
-    let place = Place::new();
-    let window = place.window.clone();
-    let began = std::time::Instant::now();
-    assert!(
-        window.live(neue_operator::window::Runs::default()).is_err_and(|why| why.contains("did not answer in 3 s"))
-    );
-    assert!(began.elapsed() < Duration::from_secs(5));
-    // And it is not answered late: what nobody waits for is let go of.
-    let mut host = host(&place);
-    assert!(window.answer(&mut host, &|| panic!("nobody asks any more")));
-    assert!(!window.answer(&mut host, &About::default));
+    quick(Duration::from_secs(5), || {
+        let place = Place::new();
+        let window = place.window.clone();
+        let began = std::time::Instant::now();
+        assert!(
+            window.live(neue_operator::window::Runs::default()).is_err_and(|why| why.contains("did not answer in 3 s"))
+        );
+        let took = began.elapsed();
+        // And it is not answered late: what nobody waits for is let go of.
+        let mut host = host(&place);
+        assert!(window.answer(&mut host, &|| panic!("nobody asks any more")));
+        assert!(!window.answer(&mut host, &About::default));
+        took
+    });
 }
 
 #[test]

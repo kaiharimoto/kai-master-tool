@@ -40,6 +40,9 @@ pub mod lent;
 pub mod log;
 pub mod panics;
 pub mod pool;
+#[cfg(test)]
+#[path = "../../neue-sound/tests/common/quick.rs"]
+mod quick;
 pub mod reader;
 pub mod seed;
 pub mod session_end;

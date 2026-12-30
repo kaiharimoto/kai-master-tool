@@ -1,6 +1,9 @@
 //! The window's frame hosted as a window hosts it: the settings it changes kept a moment later and found again, the look and
 //! the size of the interface laid out with, a passing note that goes by itself, and Back.
 
+#[path = "../../neue-sound/tests/common/quick.rs"]
+mod quick;
+
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
@@ -22,6 +25,7 @@ use neue_pages::pages::duel::duels::Duels;
 use neue_pages::pages::duel::voice::{Heard, Speech};
 use neue_pages::shell::PageId;
 use neue_profile::DataRoot;
+use quick::quick;
 
 fn root() -> (tempfile::TempDir, DataRoot) {
     let dir = tempfile::tempdir().expect("a folder");
@@ -791,18 +795,21 @@ fn on_android_an_offer_stands_aside_for_the_setup_and_the_update() {
 /// Another program holds the library as the app closes: the change is kept all the same, and soon.
 #[test]
 fn a_library_that_is_held_neither_loses_a_change_nor_keeps_the_window_open() {
-    let (_dir, root) = root();
-    let mut host = open(&root);
-    host.app.builder.prefs.auto_save = false;
-    host.app.builder.deck.main.pop().expect("a card");
-    host.app.builder.dirty = true;
-    let at = root.file_path(neue_store::check::DATABASE).expect("the library");
-    let held = rusqlite::Connection::open(at).expect("opened");
-    held.execute_batch("BEGIN EXCLUSIVE").expect("held");
-    let began = Instant::now();
-    host.closing();
-    assert!(began.elapsed() < Duration::from_secs(5), "{:?}", began.elapsed());
-    assert_eq!(root.files("recovered").expect("listed").len(), 1);
+    quick(Duration::from_secs(5), || {
+        let (_dir, root) = root();
+        let mut host = open(&root);
+        host.app.builder.prefs.auto_save = false;
+        host.app.builder.deck.main.pop().expect("a card");
+        host.app.builder.dirty = true;
+        let at = root.file_path(neue_store::check::DATABASE).expect("the library");
+        let held = rusqlite::Connection::open(at).expect("opened");
+        held.execute_batch("BEGIN EXCLUSIVE").expect("held");
+        let began = Instant::now();
+        host.closing();
+        let took = began.elapsed();
+        assert_eq!(root.files("recovered").expect("listed").len(), 1);
+        took
+    });
 }
 
 /// The last move of a duel is in its file as the app closes, and as a phone puts it out of sight, though it is written away from
