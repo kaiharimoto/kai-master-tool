@@ -25,4 +25,6 @@ git apply --check "$both"
 git apply "$both"
 rm -f docs/release/release-yml.patch docs/release/rust-release-sign.patch
 ! grep -n 'KAIS-PRINT' "${workflows[@]}" || { echo "take-new-key: a place for the print is left" >&2; exit 1; }
+# The release has a job more, which has to have passed in its trial (tools/release/passed.py).
+python3 -I tools/release/passed-try.py --write
 echo "take-new-key: in, with the print $print. Look at git diff, run cargo test -p xtask, and commit it all as one."

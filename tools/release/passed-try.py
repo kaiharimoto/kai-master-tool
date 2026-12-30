@@ -402,7 +402,7 @@ def tries(passed, yaml):
 
 
 def fits(yaml):
-    """must-pass.json against the workflows as they stand here."""
+    """must-pass.json against the workflows as they stand here. What only a release does may be named before it is there: two patches wait."""
     wrong = []
     for file, rule in RULES.items():
         flow = yaml.safe_load((FLOWS / file).read_text())
@@ -411,7 +411,7 @@ def fits(yaml):
         if sorted(names) != sorted(rule['jobs'] + [name for name in rule['only_publishes'] if name in names]):
             wrong.append(f'{file}: its jobs and the list differ: {sorted(set(names) - set(rule["only_publishes"]) ^ set(rule["jobs"]))}')
         for key in KEYS:
-            wrong += [f'{file}: nothing is called “{name}” ({key})' for name in rule[key] if name not in steps | set(names)]
+            wrong += [f'{file}: nothing is called “{name}” ({key})' for name in rule[key] if key != 'only_publishes' and name not in steps]
     # No code opens one of the documents, as far as a line that names it says so.
     def git(*words):
         done = subprocess.run(['git', *words], cwd=HERE, capture_output=True, text=True)
@@ -487,7 +487,7 @@ def write(yaml):
         jobs = list(expanded(yaml.safe_load((FLOWS / file).read_text())))
         steps = {step for _, _, has in jobs for step, _ in has}
         names = [name for name, _, _ in jobs]
-        rules[file] = {'jobs': [name for name in names if name not in rule['only_publishes']], **{key: [name for name in rule[key] if name in steps | set(names)] for key in KEYS}}
+        rules[file] = {'jobs': [name for name in names if name not in rule['only_publishes']], **{key: [name for name in rule[key] if key == 'only_publishes' or name in steps] for key in KEYS}}
         for key, was in rule.items():
             for sign, names in (('-', set(was) - set(rules[file][key])), ('+', set(rules[file][key]) - set(was))):
                 for name in sorted(names):
