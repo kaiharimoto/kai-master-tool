@@ -324,3 +324,8 @@ In 1.3.7's update window the notes begin with what to do before updating and scr
 - The key is typed in Ai's setup, as a person does; after the update a made-up model has to be asked with it. So it is read out of the Keystore, and not only there.
 - Decided: a download is not taken up again by itself once leave is given; the person presses *Download* once more, and nothing is fetched.
 - Left as it is: `files/updates/` and `cache/updates/` each keep the last APK, about 35 MB, until the next update.
+- **The first run on emulators** (52721160627) lost the first letter of the second field: the app's fault, B1431, 9df47c0c6c. Three things of the text input beside the page (GameTextInput, android-activity 0.6.1):
+  it takes no key until it is shown, and a letter that came before went to the app, which wrote none; the glue tells of a moment's keys before its fingers, so on a slow frame a letter came before the tap
+  that chose its field; and what the input method was told comes back late. A keyboard's keys go past it now, are heard in their turn by their time, and are written as the desk writes them; `AltGr` and
+  accents too. What the soft keyboard sends as a key is its own as before. The Rust that only Android compiles, and the Java, were not compiled here.
+- The walk types the moment it has tapped, reads each field back and stops where a letter is missing. It never types again.
