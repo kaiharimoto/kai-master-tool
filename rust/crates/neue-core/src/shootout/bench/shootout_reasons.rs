@@ -44,6 +44,17 @@ pub fn clean(tags: &[String]) -> Vec<String> {
     TAGS.iter().filter(|t| tags.iter().any(|g| g == *t)).map(ToString::to_string).collect()
 }
 
+/// The reasons that still hold once an answer `was` given is made `to` (LATER 66): a loss made anything else is no
+/// brick of the person's any more, nor a win made anything else one of theirs. The others may be so of either.
+pub(crate) fn after_change(tags: &[String], was: Option<Answer>, to: Option<Answer>) -> Vec<String> {
+    let lost = |a: Option<Answer>| matches!(a, Some(Answer::ClearLoss | Answer::LeanLoss));
+    let won = |a: Option<Answer>| matches!(a, Some(Answer::ClearWin | Answer::LeanWin));
+    let over = |tag: &str| {
+        (tag == BRICKED && lost(was) && !lost(to)) || (tag == THEY_BRICKED && won(was) && !won(to))
+    };
+    tags.iter().filter(|tag| !over(tag)).cloned().collect()
+}
+
 /// `Reasons.toggled(tags, tag)`.
 #[must_use]
 pub fn toggled(tags: &[String], tag: &str) -> Vec<String> {
