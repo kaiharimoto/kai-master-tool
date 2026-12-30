@@ -2954,6 +2954,49 @@ fn a_seminars_part_whose_unit_broke_off_is_given_again() {
     }
 }
 
+/// Given up for want of a connection, but paid for where another had begun it: that is a try, and there are three of them. The log's line of
+/// its cost says whose it was (LATER 71).
+#[test]
+fn a_seminars_part_that_was_paid_for_each_time_is_given_three_times_in_all() {
+    let nobody = "failed: no connection can do it now. Tin refused it; Zinc, its key was refused";
+    // A cost with no name beside it, as an older app writes it, says nothing of whose it was.
+    for (paid, again) in [([true, true, true], false), ([true, false, true], true)] {
+        let bed = bed();
+        let c = bed.campaign("deck-paid");
+        bed.brains.book(&c.deck, Vec::new());
+        let path = neue_core::ai::seminar::seminar::path(&c.deck, "s-1");
+        let text = r#"{"id":"s-1","deckId":"deck-paid","startedAt":5,"transcription":{"state":"done"},"speech":[{"from":1000,"to":4000,"text":"open with the made-up lantern"}]}"#;
+        bed.files().write(&path, Some(text)).expect("kept");
+        for (k, paid) in (0..).zip(paid) {
+            let of = |n, kind: &str| CampaignEntry {
+                unit: format!("old-{k}"),
+                unit_kind: SEMINAR_READ.into(),
+                ..line(2 + 3 * k + n, 1, kind)
+            };
+            bed.log(&c.id, &CampaignEntry { target: "s-1#0".into(), ..of(0, kinds::UNIT_QUEUED) });
+            let unit = if paid { format!("old-{k}") } else { String::new() };
+            let spent = CampaignEntry { unit, unit_kind: String::new(), dollars: Some(0.2), ..of(1, kinds::SPENT) };
+            bed.log(&c.id, &spent);
+            bed.log(&c.id, &CampaignEntry { why: nobody.into(), ..of(2, kinds::UNIT_ENDED) });
+        }
+        bed.room.mind(|_, _, _| vec![answers("Nothing to draft.")]);
+        *held(&bed.room.time.0) = Some(EVENING);
+        *held(&bed.desk.night) = Some(bed.room.time.clone());
+        bed.swarms.restore();
+        let new = |e: &CampaignEntry| e.kind == kinds::UNIT_QUEUED && !e.unit.starts_with("old-");
+        until("a unit", || bed.swarms.log(&c.id).iter().any(new));
+        // And what a unit spends now is named as its.
+        let its = |e: &CampaignEntry| e.kind == kinds::SPENT && e.why == "a unit";
+        until("its cost", || bed.swarms.log(&c.id).iter().any(its));
+        bed.swarms.stop(&c.id).expect("written");
+        let log = bed.swarms.log(&c.id);
+        let first = log.iter().find(|e| new(e)).expect("a unit");
+        assert_eq!(first.unit_kind == SEMINAR_READ, again, "{paid:?}: {first:?}");
+        let spent = log.iter().find(|e| its(e)).expect("its cost");
+        assert!(log.iter().any(|e| new(e) && e.unit == spent.unit), "{spent:?}");
+    }
+}
+
 /// A seminar's part no connection could take rests an hour before it is given again, or it would hold what answers from the rest.
 #[test]
 fn a_seminars_part_given_up_is_given_again_an_hour_later() {

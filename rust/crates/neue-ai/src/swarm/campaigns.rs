@@ -442,7 +442,8 @@ impl Swarms {
             if u.kind != CHECK {
                 // What it spent died with the app: said, never guessed.
                 let why = "unpriced: the unit ended with the app".to_string();
-                self.append(id, CampaignEntry { connection: u.connection.clone(), why, ..self.entry(kinds::SPENT) })?;
+                let (unit, connection) = (u.unit.clone(), u.connection.clone());
+                self.append(id, CampaignEntry { unit, connection, why, ..self.entry(kinds::SPENT) })?;
             }
             let why = "the app restarted".to_string();
             self.append(id, CampaignEntry { unit: u.unit.clone(), why, ..self.entry(kinds::REQUEUED) })?;
@@ -616,6 +617,18 @@ impl Swarms {
         unpriced: bool,
         who: &str,
     ) -> Result<(), String> {
+        self.unit_spent((campaign, ""), connection, used, unpriced, who)
+    }
+
+    /// The same of a unit's, by its name: what was paid for is told from what no connection took (LATER 71).
+    pub(super) fn unit_spent(
+        &self,
+        (campaign, unit): (&str, &str),
+        connection: &AiConnection,
+        used: &Usage,
+        unpriced: bool,
+        who: &str,
+    ) -> Result<(), String> {
         // A unit started by hand has a log and no campaign file: its spend is logged all the same, against no line.
         let c = self.campaign(campaign);
         if c.is_none() && !campaign.starts_with(HAND) {
@@ -638,6 +651,7 @@ impl Swarms {
             model: connection.model.clone(),
             dollars,
             plan,
+            unit: unit.to_string(),
             why: who.to_string(),
             ..self.entry(kinds::SPENT)
         };
