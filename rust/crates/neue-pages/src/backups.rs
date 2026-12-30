@@ -49,6 +49,9 @@ const MARKER: &str = "backups/last-version.txt";
 const OWED: &str = "backups/owed.txt";
 /// Says which backup was last put back, by its name.
 const LAST: &str = "backups/last-restored.txt";
+/// Names the backup being put back, from before the first of it is written until the last is (LATER 53): there as the app opens, it
+/// ended in the middle.
+const HALF: &str = "backups/restoring.txt";
 /// How many are kept (`Backups.toDelete`'s `keep`).
 const KEPT: usize = 10;
 /// Its kind to the system (`deliverFile`).
@@ -420,6 +423,8 @@ impl Work {
         self.say(Told::Working(Some(RESTORING)));
         let connection = neue_store::open(&self.root).map_err(|_| failed(WENT_WRONG))?;
         let now = (self.clock)();
+        // A disk that takes no line of it takes none of the backup either, and that is said.
+        let _ = self.root.write(HALF, name.as_bytes());
         self.say(Told::PutsBack);
         let done = store::restore_work(&connection, &self.root, &backup, now);
         let made = date(backup.manifest.at, self.zone, now);
@@ -610,7 +615,7 @@ fn decks_here(all: usize, on_format: usize) -> String {
 pub fn began(app: &mut App, began: &Began) {
     let newer = not_kept_words(app);
     let said = match began {
-        Began::AsEver if newer.is_empty() => return,
+        Began::AsEver if half_restored(app, &newer) || newer.is_empty() => return,
         Began::AsEver => String::new(),
         Began::Gone => "The file with your decks is not in the data folder, though Neue was used here, so this is an empty Neue. If the \
                         file may come back, close Neue and wait for it. If not, \
@@ -653,6 +658,28 @@ pub fn began(app: &mut App, began: &Began) {
         Began::NotPutBack(why) => format!("Nothing was put back, and everything is as it was: {}", why_not(why)),
     };
     app.notes.say(Note::new(kotlin::trim_start(&format!("{said}{newer}"))).lasting(READ_IN));
+}
+
+/// Said as the app opens where it ended while a backup was being put back (LATER 53): some of it is here and the rest is not. It is said
+/// at every start until the person answers it. Whether it was.
+fn half_restored(app: &mut App, newer: &str) -> bool {
+    let read = app.folder.as_ref().and_then(|root| root.read(HALF).ok());
+    let Some(name) = read.map(|bytes| kotlin::trim(&String::from_utf8_lossy(&bytes)).to_string()) else { return false };
+    let words = format!(
+        "Neue was closed while \u{201c}{name}\u{201d} was being restored, so some of it is back and some is not. Restore it again, or \
+         the backup made before it (\u{201c}Before restoring\u{201d}) to have everything as it was.{newer}"
+    );
+    let ways = Note::new(words).lasting(READ_IN).with("Restore", |app| {
+        whole_again(app);
+        ask(app);
+    });
+    app.notes.say(ways.dismissed(|app| whole_again(app)));
+    true
+}
+
+/// No restore is half done any more.
+fn whole_again(app: &App) {
+    let _ = app.folder.as_ref().map(|root| root.remove_file(HALF));
 }
 
 /// The settings, the webs and Prep where they hold something this version does not know: it never saves over them ([`prefs::kept_as_it_is`]),
@@ -929,6 +956,7 @@ pub fn follow(app: &mut App) -> bool {
         match one {
             Told::Working(doing) => app.with(|backups: &mut Backups, _| backups.working = doing),
             Told::NotRestored => {
+                whole_again(app);
                 app.with(|backups: &mut Backups, _| backups.restoring = false);
                 present::holder::holds(app, false);
             }
@@ -956,9 +984,14 @@ pub fn follow(app: &mut App) -> bool {
                     backups.settling = true;
                     backups.told.0.clone()
                 });
+                let folder = app.folder.clone();
                 if let Some(library) = &mut app.library {
                     let _ = library.ask_each(move |library| {
                         let put = settings(library, &backup);
+                        // They are in, also where the window closes before it hears.
+                        if put.is_ok() {
+                            let _ = folder.map(|root| root.remove_file(HALF));
+                        }
                         // The window may have closed.
                         let _ = tell.send(Told::Settled(backup, said, put, stood, library.total_changes()));
                     });
@@ -979,6 +1012,7 @@ pub fn follow(app: &mut App) -> bool {
                 let stands = app.library.as_ref().is_some_and(|library| library.total_changes() == written);
                 let settings = if stands && stood(app) == *before { settings } else { put_settings(app, &backup) };
                 app.with(|backups: &mut Backups, _| (backups.working, backups.settling) = (None, false));
+                whole_again(app);
                 reread(app);
                 read_back(app, kept_pages::From::Backup);
                 let said = said + &over_edits(app);
@@ -1323,6 +1357,52 @@ mod tests {
         assert!((app.settings().scale - 1.25).abs() < f32::EPSILON);
         let said = app.notes.said().map(|note| note.words().to_string()).unwrap_or_default();
         assert!(said.starts_with(&full(1)), "{said}");
+    }
+
+    /// The app ended while a backup was put back: the next start says so, and each after it until it is answered; one that was put back
+    /// whole, or not at all, leaves nothing to say (LATER 53).
+    #[test]
+    fn a_restore_the_app_ended_in_is_said_at_the_next_start() {
+        let dir = tempfile::tempdir().expect("a scratch folder");
+        let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
+        let opens = |thread: bool| {
+            let mut app = crate::sync::app_in(&root);
+            if !thread {
+                at_once(&mut app, || 1_000);
+            }
+            began(&mut app, &Began::AsEver);
+            app
+        };
+        let said = |app: &App| app.notes.said().is_some_and(|n| n.words().contains("being restored") && n.acts());
+        let mut app = opens(false);
+        assert!(!said(&app));
+        app.update_settings(|settings| settings.scale = 1.5);
+        back_up(&mut app);
+        let file = app.with(|backups: &mut Backups, _| backups.kept()[0].file.clone());
+        let bytes = root.read(&format!("{DIR}/{file}")).expect("there");
+        restore(&mut app, file.clone(), bytes.clone());
+        assert!(!said(&opens(false)), "it was put back whole");
+        restore(&mut app, "torn".into(), b"no backup".to_vec());
+        assert!(!said(&opens(false)), "nothing of it was");
+        drop(app);
+        // Its thread does its work, and the window never comes to the settings.
+        let mut app = opens(true);
+        assert!(edits_kept(&mut app));
+        restore(&mut app, file.clone(), bytes);
+        let begun = std::time::Instant::now();
+        while root.read(HALF).is_err() {
+            assert!(begun.elapsed() < std::time::Duration::from_mins(1), "it begins");
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        let turn = turn(&mut app);
+        drop(turn.lock());
+        drop(app);
+        assert!(said(&opens(false)));
+        let mut app = opens(false);
+        assert!(said(&app) && app.notes.said().is_some_and(|n| n.words().contains(&file)), "until it is answered");
+        let does = app.notes.answer().expect("Restore");
+        does(&mut app);
+        assert!(app.dialog_open() && !said(&opens(false)));
     }
 
     /// While a backup is put back, a refused edit waits: closing the presentation, or changing another, tried it again and it landed on
