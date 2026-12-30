@@ -772,4 +772,7 @@ leaves the question dead for good, and a reason of Ai's is shown bare among the 
 **132, a line run before it is written (`99f6706057`): one must.** What the person writes during the run lands in the agent's write in the
 crew's review, whose Undo would take it out. The rest is right.
 
-Expected: that mend, improve-a's kept answers, the scripted night.
+**132, whole: yes**, `99f6706057` with `78fa2bdd9a` as well, on the builder's full check ending green. `playbook_check` had the same fault
+before any of this, on the lead's line too: the lead has it, for a number.
+
+Expected: improve-a's kept answers, the scripted night.
