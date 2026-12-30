@@ -720,8 +720,8 @@ class Walk:
             self.asks_for_it(6)
         phone.press("Download", then=3)
         phone.home()
-        # Android lets an app open a page for some ten seconds after it was left: the file comes after them.
-        phone.wait(3 if phone.here else 12)
+        # Android lets an app open a page for some seconds after it was left: it comes once they are over.
+        phone.wait(3 if phone.here else 15)
         github.holds.set()
         came = self.fetched()
         phone.wait(1 if phone.here else 4)
