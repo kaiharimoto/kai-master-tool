@@ -541,5 +541,5 @@ fn android_waits_until_all_is_kept() {
         java.split("protected void onStop() {").nth(1).expect("it stops").split("\n    }\n").next().expect("its end");
     let at = |line: &str| stop.find(line).unwrap_or_else(|| panic!("{line}"));
     assert!(at("long before = Rust.stops();") < at("super.onStop();"));
-    assert!(stop.trim_end().ends_with("Rust.kept(before);"), "nothing is left to do after it");
+    assert!(stop.ends_with(" Rust.kept(before);"), "nothing is left to do after it");
 }
