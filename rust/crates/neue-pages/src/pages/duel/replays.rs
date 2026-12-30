@@ -661,11 +661,8 @@ impl Duels {
     }
 
     /// The replay `id` as its file has it.
-    pub(super) fn replay_s_text(&self, id: &str) -> Option<String> {
-        match self.store.read(&format!("{FOLDER}/{id}{ENDS}"), |text| Some(text.to_string())) {
-            Kept::Read(text) => Some(text),
-            Kept::None | Kept::Unread => None,
-        }
+    pub(super) fn replay_s_text(&self, id: &str) -> Kept<String> {
+        self.store.read(&format!("{FOLDER}/{id}{ENDS}"), |text| Some(text.to_string()))
     }
 }
 
