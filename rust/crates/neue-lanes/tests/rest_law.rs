@@ -341,7 +341,12 @@ const ASKS: &[(&str, &str, usize, &str)] = &[
         8,
         "the system handed something over; a network only while somebody waits for one",
     ),
-    ("wake(", "neue-android/src/platform.rs", 9, "the system handed something over"),
+    (
+        "wake(",
+        "neue-android/src/platform.rs",
+        10,
+        "the system handed something over, or the input method said what it holds: after a telling, or by the person's hand",
+    ),
     ("wake(", "neue-android/src/reader.rs", 3, "a screen reader came, went or asked for something"),
     ("wake(", "neue-android/src/remote.rs", 1, "the desk or the owner answered the remote"),
     ("wake(", "neue-android/src/shell.rs", 1, "the data is kept, and the first start goes on"),
