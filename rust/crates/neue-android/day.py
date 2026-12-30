@@ -449,6 +449,8 @@ class Emulator(Phone):
 class StandIn(Phone):
     """The app over a folder on this computer, drawn on the processor."""
 
+    pkg = "stand_in"
+
     def __init__(self, out, _):
         self.out, self.folder, self.model = out, tempfile.mkdtemp(prefix="neue-day-"), f"http://127.0.0.1:{PORT}/v1"
         self.size, self.app = (1080, 2201), None
