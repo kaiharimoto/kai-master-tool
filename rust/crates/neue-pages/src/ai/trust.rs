@@ -33,7 +33,7 @@ use super::cards::Names;
 use super::context::labelled;
 use super::exams::{self, Exams, Progress, Trial};
 use super::memory::on_disk;
-use super::{ablation, hands, ladder, playbook_series, scores};
+use super::{ablation, hands, ladder, nights, playbook_series, scores};
 use crate::library;
 use crate::pages::duel::duels::Duels;
 use crate::prep::Prep;
@@ -201,6 +201,7 @@ impl Trust {
         ablation::read(app);
         ladder::load(app);
         playbook_series::load(app);
+        nights::load(app);
         let connection = app.settings().ai.connection().map(|c| c.id.clone());
         let from = app.folder.clone().map(|root| {
             let doc = app.with(|prep: &mut Prep, _| prep.doc().clone());
@@ -534,7 +535,8 @@ impl Trust {
             section(kit, n + 3, &format!("{name}'s predictions, against what happened"), said),
             section(kit, n + 4, &format!("Does the brain make {name} play better"), brain),
             section(kit, n + 5, "Does the search play better reading the playbook", playbook_series::draw(kit, app)),
-            section(kit, n + 6, "Do agents together answer better than one", self.together(kit, app)),
+            section(kit, n + 6, &format!("Does {name} play better after a night"), nights::draw(kit, app)),
+            section(kit, n + 7, "Do agents together answer better than one", self.together(kit, app)),
         ]
     }
 }
@@ -590,7 +592,7 @@ fn headline(set: &EvalSet, run: &EvalRun) -> String {
 }
 
 /// `3 Oct`, by the device's own clock, and `3 Oct, 14:05`.
-fn day(app: &App, at: i64) -> String {
+pub(super) fn day(app: &App, at: i64) -> String {
     let (_, month, day) = library::civil((at + (app.zone)(at)).div_euclid(86_400_000));
     let months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
     let month = usize::try_from(month - 1).ok().and_then(|m| months.get(m)).copied().unwrap_or_default();
@@ -698,7 +700,11 @@ impl Dialog for Trust {
             if let Some(id) = hands::reads(app, name) {
                 app.desk.viewing = Some(id);
             }
-        } else if !ablation::chose(app, name) && !ladder::chose(app, name) && !playbook_series::chose(app, name) {
+        } else if !ablation::chose(app, name)
+            && !ladder::chose(app, name)
+            && !playbook_series::chose(app, name)
+            && !nights::chose(app, name)
+        {
             match name {
                 REALLY => {
                     let set = self.asking.take().and_then(|n| self.sets.get(n));
