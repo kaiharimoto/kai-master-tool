@@ -775,4 +775,6 @@ crew's review, whose Undo would take it out. The rest is right.
 **132, whole: yes**, `99f6706057` with `78fa2bdd9a` as well, on the builder's full check ending green. `playbook_check` had the same fault
 before any of this, on the lead's line too: the lead has it, for a number.
 
+**Asking first, fitted to the tray reviewer B passed (`a09a8a6610`, siding's part): yes.**
+
 Expected: improve-a's kept answers, the scripted night.
