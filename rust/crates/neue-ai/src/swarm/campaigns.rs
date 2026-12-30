@@ -27,6 +27,7 @@ use neue_net::live::Stop;
 
 use super::files::{desk_id, lock_desk};
 use super::judge::short;
+use super::places::Places;
 use super::scheduler::CHECK;
 use super::study::Cut;
 use super::unit::Unit;
@@ -69,6 +70,7 @@ pub(crate) struct Campaigns {
     pub cycle: Mutex<BTreeMap<String, CycleRead>>,
     /// The units whose crews have ended, and that are still judged and written down: their lanes are free, and their parts are not.
     pub ending: Mutex<BTreeSet<String>>,
+    pub places: Places,
     /// Each line's failed checks in a row, and when the last was, by deck and line.
     pub failed_checks: Mutex<BTreeMap<String, (i32, i64)>>,
     /// The declarations whose series play in this run of the app.

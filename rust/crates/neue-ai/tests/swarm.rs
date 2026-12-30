@@ -2583,6 +2583,87 @@ fn a_part_whose_unit_is_ending_is_given_no_other() {
     bed.swarms.stop(&c.id).expect("written");
 }
 
+/// The desk's places are its campaigns' by turn: whichever looked first took every one that came free, and the other waited (B1408).
+#[test]
+fn a_place_that_comes_free_goes_to_the_campaign_that_has_fewer() {
+    let bed = studies("deck-one", another);
+    bed.brains.book("deck-two", Vec::new());
+    let (left, units): (Arc<AtomicUsize>, AtomicUsize) = Default::default();
+    let ends = left.clone();
+    bed.room.mind(move |_, request, stop| {
+        if request.tools.iter().any(|t| [keeper_verdict::TOOL, plan_admit::TOOL].contains(&&*t.name)) {
+            return holds(request);
+        }
+        // The first four are the first campaign's, and end as they are told to; those after them not at all.
+        let first = units.fetch_add(1, Ordering::SeqCst) < 4;
+        while !(first && ends.try_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1)).is_ok()) {
+            if stop.wait(Duration::from_millis(2)) {
+                return Vec::new();
+            }
+        }
+        vec![answers("Nothing more.")]
+    });
+    let looks: Arc<AtomicUsize> = Arc::default();
+    let looked = looks.clone();
+    *held(&bed.desk.pace) = Some(Arc::new(move || {
+        looked.fetch_add(1, Ordering::SeqCst);
+        1_000
+    }));
+    let begun = ["deck-one", "deck-two"].map(|deck| {
+        let c = Campaign { lanes: Lanes { per_connection: 4, ..Lanes::default() }, ..bed.campaign(deck) };
+        bed.keep(&c);
+        c
+    });
+    let at_work = |n: usize| bed.swarms.view(&begun[n].id).running().count();
+    let looks_again = || {
+        let since = looks.load(Ordering::SeqCst);
+        comes("both look again", || looks.load(Ordering::SeqCst) > since + 12);
+    };
+    bed.swarms.go_on(&begun[0].id).expect("begun");
+    comes("the first has every place", || at_work(0) == 4);
+    bed.swarms.go_on(&begun[1].id).expect("begun");
+    looks_again();
+    assert_eq!((at_work(0), at_work(1)), (4, 0));
+    for more in 1..=2 {
+        left.fetch_add(1, Ordering::SeqCst);
+        comes("one ends, and its place is taken", || left.load(Ordering::SeqCst) == 0 && at_work(0) + at_work(1) == 4);
+        looks_again();
+        assert_eq!((at_work(0), at_work(1)), (4 - more, more));
+    }
+    for c in &begun {
+        bed.swarms.stop(&c.id).expect("written");
+    }
+}
+
+/// A unit counts from the moment it is begun: a look before its crew was at work found its place free, and began another (B1408).
+#[test]
+fn a_unit_just_begun_has_its_place() {
+    let bed = studies("deck-one", another);
+    let over = Arc::new(AtomicBool::new(false));
+    let done = over.clone();
+    bed.at(Moment::UnitBegins, move || {
+        while !done.load(Ordering::SeqCst) {
+            thread::sleep(Duration::from_millis(1));
+        }
+    });
+    let looks: Arc<AtomicUsize> = Arc::default();
+    let looked = looks.clone();
+    *held(&bed.desk.pace) = Some(Arc::new(move || {
+        looked.fetch_add(1, Ordering::SeqCst);
+        TICK_MS
+    }));
+    let c = Campaign { lanes: Lanes { per_connection: 1, ..Lanes::default() }, ..bed.campaign("deck-one") };
+    bed.keep(&c);
+    bed.swarms.restore();
+    comes("one is begun", || bed.said(&c, kinds::UNIT_BEGAN) > 0);
+    let since = looks.load(Ordering::SeqCst);
+    comes("it looks again", || looks.load(Ordering::SeqCst) > since + 10);
+    assert_eq!(bed.said(&c, kinds::UNIT_BEGAN), 1);
+    over.store(true, Ordering::SeqCst);
+    comes("the next, in its turn", || bed.said(&c, kinds::UNIT_BEGAN) > 1);
+    bed.swarms.stop(&c.id).expect("written");
+}
+
 /// A night in which every unit brings something new and nobody keeps any of it: it goes on past twenty drafts that wait, told
 /// once, and no part of it rests.
 #[test]

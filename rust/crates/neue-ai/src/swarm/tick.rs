@@ -25,9 +25,10 @@ use neue_core::stored::generated::AiConnection;
 use neue_net::live::Stop;
 
 use super::judge::{pinned, short};
+use super::places::Room;
 use super::scheduler::{CHECK, Filling, SEMINAR_READ};
 use super::study::{Cut, Runs, SETTLED, UnitRan, waits};
-use super::{Local, Swarms, held};
+use super::{Local, Moment, Swarms, held};
 use crate::crews::uuid;
 
 /// `Rests.NO_PLAN`: why a cycle in which every part rests asks for no plan.
@@ -118,18 +119,29 @@ impl Swarms {
         Ok(self.fill(scope, c, stop)?)
     }
 
-    fn may_step(&self, c: &Campaign) -> bool {
+    pub(super) fn may_step(&self, c: &Campaign) -> bool {
         let prefs = self.0.app.prefs();
         decisions::may_step(self.view(&c.id).state, prefs.heavy_swarm, prefs.enabled)
     }
 
     /// The free lanes filled. Lanes are the desk's, shared by every campaign on it.
     fn fill<'s>(&self, scope: &'s Scope<'s, '_>, c: &Campaign, stop: &Stop) -> Result<(), String> {
-        let checks = |o: &Campaign| self.view(&o.id).running().filter(|u| u.kind == CHECK).count();
-        let mut running = held(&self.0.units).len() + self.all_campaigns().iter().map(checks).sum::<usize>();
+        let _looks = held(&self.0.campaigns.places.looks);
         let per = usize::try_from(c.lanes.per_connection).unwrap_or(0);
-        let lanes = per * self.connections().len().max(1);
-        if running >= lanes {
+        let mut room = self.room(c, per * self.connections().len().max(1));
+        let filled = self.fill_room(scope, c, &mut room, stop);
+        self.looked(c, &room);
+        filled
+    }
+
+    fn fill_room<'s>(
+        &self,
+        scope: &'s Scope<'s, '_>,
+        c: &Campaign,
+        room: &mut Room,
+        stop: &Stop,
+    ) -> Result<(), String> {
+        if !room.is() {
             return Ok(());
         }
         // Past the advisor's backlog only units that need no model start; and none writes while a sitting of the deck's exam reads what it would write.
@@ -156,21 +168,21 @@ impl Swarms {
                 },
             )?;
             if let Some(u) = self.view(&c.id).queued().find(|u| u.unit == unit) {
-                running += usize::from(self.launch(scope, c, u, stop)?);
+                room.takes(self.launch(scope, c, u, stop)?);
             }
         }
         // Units queued before, by a restart or a handover, go first, as the lanes allow. One that waits for a connection that is out
         // takes none, or four of them would hold every lane from what another connection can do (B1404).
         let mut stuck: Vec<UnitView> = Vec::new();
         for u in self.view(&c.id).queued() {
-            if running >= lanes {
-                return Ok(());
-            }
             if !writing && u.kind != CHECK {
                 continue;
             }
+            if !room.is() {
+                return Ok(());
+            }
             if self.launch(scope, c, u, stop)? {
-                running += 1;
+                room.takes(true);
             } else {
                 stuck.push(u.clone());
             }
@@ -182,11 +194,11 @@ impl Swarms {
         let view = self.view(&c.id);
         stuck.retain(|u| view.queued().any(|q| q.unit == u.unit));
         self.say_waits(c, &stuck, begins)?;
-        if running >= lanes {
+        if !room.is() {
             return Ok(());
         }
         let (mut resting, again) = self.rest_turn(c, &parts)?;
-        let free = lanes - running;
+        let free = room.free();
         // Nothing is queued that nobody can begin, nor for a part `MOST_WAIT` of whose units wait already: it would pile up a step
         // at a time.
         let full = |u: &&UnitView| stuck.iter().filter(|o| o.part == u.part).count() >= MOST_WAIT;
@@ -197,17 +209,17 @@ impl Swarms {
         // Every free lane chosen at once, its shares counted across the cycle; read again as each unit ends.
         let filling = Filling {
             lanes: if again > 0 { free.min(again) } else { free },
-            cycle_lanes: lanes,
+            cycle_lanes: room.lanes,
             writing: writing && begins,
             said_lines: self.said_lines(c),
             resting,
         };
         for choice in self.choose(c, &parts, &ratings, &filling)? {
-            if running >= lanes || stop.stopped() {
+            if stop.stopped() || !room.is() {
                 break;
             }
             let u = self.queue(c, &choice)?;
-            running += usize::from(self.launch(scope, c, &u, stop)?);
+            room.takes(self.launch(scope, c, &u, stop)?);
         }
         Ok(())
     }
@@ -284,7 +296,10 @@ impl Swarms {
                 ..self.unit_line(kinds::UNIT_BEGAN, &u)
             },
         )?;
+        let begun = self.begins(&u.unit);
         scope.spawn(move || {
+            let _begun = begun;
+            own.0.home.moment(Moment::UnitBegins);
             if let Err(Cut::Failed(why)) = own.run_one(&c, &u, &on, (&step.model, since), &stop) {
                 own.0.home.note(&format!("a unit of {} failed: {why}", c.id));
                 let line = CampaignEntry { why: short(&why), ..own.entry(kinds::FAILED) };
