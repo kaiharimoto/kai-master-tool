@@ -81,6 +81,13 @@ The tests are in `neue-core/tests/match_mends.rs`, one a bug by its number, but 
    Twenty-one answers are written: `duel-stores` 1, `ladder-book` 9, `match-run` 2, `search-versions` 2, `search-worlds` 2, one in each of the others but
    `match-series` and `search-ratings`, which step 2 alone makes whole. The whole run must then say `parity: 407 lanes, 71714 cases, 0 differing` (the numbers of
    that base). Before steps 2 and 3 it says 69 differing, in those twelve lanes and in no other.
+   Then two pictures of a finished match, `match-over` and `match-over-phone`, whose words say since patch 11 what was typed past the rules:
+
+   ```bash
+   NEUE_ANSWERS_WRITE=1 cargo test -p neue-pages --test duel_shots
+   ```
+
+   On the phone those words take three lines more and the table stands lower, whole.
 4. **The evening and the hands**: `cargo run --release -p xtask -- duel-gate --out r.txt`, read, then `duel-gate --write` (12 minutes on four threads),
    and `duel-gate --hands --write`. The evening's print here was `1981cb6951a4e245`; the hands' was `3d65c122e156b3fe`, 100 of the 1,000 tables not as kept (patches 14 and 16).
    **Both runs without `--write` end red here, and are meant to**: "the duel gate failed: … of 1000 duels are not as kept" (731 of the evening's with the first

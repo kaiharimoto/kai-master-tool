@@ -513,7 +513,7 @@ the unit's (they name parts as `rate/parts.rs` does), and `Home` gets one more r
 The lanes `swarm-rate`, `swarm-campaign` and `ai-words` answer otherwise on purpose and were written by the Rust app. No test that reads Kotlin's source
 moved. In `coverage.rs` the new names stand as Rust's own.
 
-**Reviewer A's first reading** (30 December): eleven points, all mended, and the nine faults no test saw have one each. A deck is rare by its share alone,
+**Reviewer A's yes**, 30 December, to 896beb4180 up to f7c38e5f14 with abe443e7e5 over them; they want to see the commit that puts the goal in. Their first reading had eleven points, all mended, and the nine faults no test saw have one each. A deck is rare by its share alone,
 never by what a mistake there costs; a chapter the person took out of the guide teaches nobody, and is not written again.
 
 **Left out, knowingly.** Rulings have no part of their own, for nothing says how often one comes up. `teach-back`, `series` and `map` units still
