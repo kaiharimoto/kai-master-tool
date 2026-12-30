@@ -3895,6 +3895,12 @@ const OWN: &[(&str, &str, &str)] = &[
     ("sha1.rs", "of", "../neue-core/tests/sha1.rs"),
     ("sync/own_place.rs", "own_place", "../neue-core/tests/own_place.rs"),
     ("sync/own_place.rs", "OwnPlace", "../neue-core/tests/own_place.rs"),
+    // Improvement 133, what a skill of Ai's has been.
+    ("ai/better/skill_versions.rs", "skill_versions", "../neue-core/tests/skill_versions.rs"),
+    ("ai/better/skill_versions.rs", "Change", "../neue-core/tests/skill_versions.rs"),
+    ("ai/better/skill_versions.rs", "Standing", "../neue-core/tests/skill_versions.rs"),
+    ("ai/better/skill_versions.rs", "Back", "../neue-core/tests/skill_versions.rs"),
+    ("ai/better/skill_versions.rs", "History", "../neue-core/tests/skill_versions.rs"),
 ];
 
 /// A public function or constant, and whether it is called on a value (`.name(`) and not by a path.
