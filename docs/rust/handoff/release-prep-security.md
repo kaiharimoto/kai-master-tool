@@ -78,3 +78,35 @@ The release's security and privacy (`docs/harness/briefs/rel-security.md`).
   tests pass, and 333 lanes with 52,132 cases differ nowhere (23 December, `c89c78d5a`).
 - **Not run.** The full Kotlin suites on the merged branch, the emulator walk of `android-smoke.yml`, Android 8.1, a real device,
   and `release.yml`'s own environment, Approve and publishing.
+
+## The release that refuses itself (entry 133's third part), 30 December 2026
+
+**Built, not joined.** `tools/release/passed.py <commit>` answers yes, no or not known, with its reasons. `must-pass.json` beside it is what has to
+have passed. `passed-try.py` tries it on 45 made-up answers of GitHub's, and with `--planted` on 34 mistakes put into it one at a time, all of them seen.
+`docs/release/rust-release-gate.patch` puts it into `rust-release.yml` (first thing, and again before anything is written) and its trials into
+`rust.yml`. It goes in before or after the new Android key's patch, with the same result, and actionlint finds nothing. **The steps have not run on
+GitHub**; that the job's token may read actions and checks is by GitHub's documentation.
+
+**What was asked before it: nothing.** `rust-release.yml` publishes whatever `main` is at that moment. `release-neue.yml` and `release.yml` ask nothing
+either, and begin by a pushed tag as well. They are left alone: after 2.0.0 they stay for the way back only.
+
+| What could be got past | What it says now |
+| --- | --- |
+| A run of another commit; a branch's run read as main's | Runs are taken by the commit they name, never by branch. A commit that touched only words has no run: both are started by hand |
+| A pull request's run, or a copy of the repository's | Not counted. A pull request tests its merge, which is another tree |
+| A run that was stopped, or is still going | Not counted. Main's own run may still go on beside a whole one |
+| A job skipped, or not there | No, by the list of names. A run by hand from a branch outside `claude/` skips the wrong ports |
+| A step skipped under a green job | No, unless the same job made it on another system, or the cache had it |
+| A step that failed under a green job | GitHub calls such a step passed (seen on at least five green jobs here), so the workflow is read as it stood at the commit: `continue-on-error` is a no, but for the one step that only reports |
+| One red job started again | No for good: a test failed on this commit. So is a whole green run after a red one |
+
+**To be decided by the reader or the lead**
+
+1. *A red test is a no for good.* A test that fails now and then so costs a new commit and a whole run, which is what running everything again costs. The
+   other way, whoever builds without being watched learns to ask again until it is green. A job that never got a machine, or fell while it
+   fetched something, may be started again: `rust.yml` 52624594930, green at its fourth attempt because no Mac came, is a yes.
+2. *The walk through the real window on a computer* (`rust-window-walk.yml`) is not on the list, though the report's part 9 names it: one of its nine runs so
+   far was green. It is one more entry in `must-pass.json` once it holds.
+
+**What it cannot see**: a test taken out or loosened inside a job that stays, a shell line that swallows a failure, and a run stopped by hand while a test
+was failing. It also takes the script and the list from the commit it judges, so for changes nobody reads they have to come from `main`, not from the change.
