@@ -446,9 +446,15 @@ impl Tools {
         let at = format!("{}/{READERS}", operator_log::FOLDER);
         let root = self.desk.data();
         let mut kept = self.kept();
-        let readers = kept.readers.get_or_insert_with(|| {
-            operator_inbox::read_readers(root.read(&at).ok().map(|b| kotlin::decode_to_string(&b)).as_deref())
-        });
+        if kept.readers.is_none() {
+            let read = root.read(&at).ok().map(|bytes| kotlin::decode_to_string(&bytes));
+            // Not read now, nothing is written over it and it is read by the next call (B1423).
+            if read.is_none() && !root.is_none(&at) {
+                return change(&mut operator_inbox::read_readers(None)).0;
+            }
+            kept.readers = Some(operator_inbox::read_readers(read.as_deref()));
+        }
+        let readers = kept.readers.get_or_insert_default();
         let (out, write) = change(readers);
         if write && root.create_dir(operator_log::FOLDER).is_ok() {
             let _ = root.write(&at, operator_inbox::write_readers(readers).as_bytes());

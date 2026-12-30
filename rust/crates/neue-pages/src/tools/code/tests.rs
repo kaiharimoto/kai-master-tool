@@ -384,3 +384,15 @@ fn a_new_version_makes_the_old_ones_numbers_stale() {
     b.propose("odds", "instrument", MAIN, TESTS, "");
     assert_eq!(status(&b), Status::Stale);
 }
+
+/// A file whose very path is refused for a moment is there: it is not taken for none, and nothing is written over it (B1422).
+#[test]
+fn a_file_nothing_can_be_said_of_is_not_written_over() {
+    let bench = Bench::new();
+    bench.shelf.write("brain/a/one.json", "kept").expect("written");
+    bench.root.refuse_place("ai/brain/a/one.json", true);
+    assert!(bench.shelf.known("brain/a/one.json").is_err());
+    bench.root.refuse_place("ai/brain/a/one.json", false);
+    bench.shelf.write("brain/a/one.json", "another").expect_err("it was not read");
+    assert_eq!(bench.root.read("ai/brain/a/one.json").expect("there"), b"kept");
+}

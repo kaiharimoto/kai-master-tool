@@ -18,6 +18,7 @@ import com.kaiharimoto.mastertool.core.layout.FormFactor
 import com.kaiharimoto.mastertool.core.layout.Posture
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.Note
+import com.kaiharimoto.neue.atWork
 import com.kaiharimoto.neue.builder.BuilderScripts
 import com.kaiharimoto.neue.builder.Draw
 import com.kaiharimoto.neue.builder.Step
@@ -29,9 +30,7 @@ import com.kaiharimoto.neue.shell.BarSlot
 import com.kaiharimoto.neue.shell.LocalBarSlot
 import com.kaiharimoto.neue.theme.NuLook
 import com.kaiharimoto.neue.theme.NuTheme
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -103,10 +102,7 @@ internal abstract class PageScript(protected val h: NeueHolders, protected val t
         val until = System.currentTimeMillis() + 20_000
         while (still < 6 && System.currentTimeMillis() < until) {
             test.waitForIdle()
-            // One of our own behind all that waits to begin: a worker that is only waking is not yet seen at work, and on a busy
-            // computer it may wake for longer than this looks.
-            runBlocking { withContext(Dispatchers.Default) {}; withContext(Dispatchers.IO) {} }
-            val busy = Thread.getAllStackTraces().keys.any { it.name.startsWith("DefaultDispatcher-worker") && it.state == Thread.State.RUNNABLE && it.stackTrace.firstOrNull()?.methodName != "park" }
+            val busy = runBlocking { atWork() }
             still = if (busy) 0 else still + 1
             Thread.sleep(2)
         }
